@@ -5,6 +5,9 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const MaterialProfile = preload("res://scripts/core/material_profile.gd")
 const Profile = preload("res://scripts/runtime2d/consumable_profile_2d.gd")
+const COLD_LIMITS := {"chill": Profile.CHILL_LIMIT, "frozen": Profile.ICE_LIMIT}
+const PLAYER_ICE_LIMIT := 8
+const PLAYER_SHORT_ICE_LIMIT := 5
 
 
 static func accepts_inactive(body: Body, effect: String) -> bool:
@@ -21,10 +24,26 @@ static func accepts_inactive(body: Body, effect: String) -> bool:
 	return false
 
 
+static func can_chill(body: Body) -> bool:
+	return body != null and body.get_parameter("alive") and (body is Fauna or body.record.category in [
+		"player", "cat", "mouse", "yeti", "trollik", "fox", "slime_fox", "lizard",
+		"glitch_fox", "return_cat", "double_rabbit", "arcane_creature"])
+
+
 static func apply(body: Body, effect: String, seconds: int) -> void:
 	var previous: String = body.thermal_state.get("mode", "")
 	var mode := ""
-	if effect == "HYDRO":
+	if effect in ["CHILL", "ICE"]:
+		if previous == "frozen" and effect == "CHILL":
+			return
+		mode = "chill" if effect == "CHILL" else "frozen"
+		if mode == "frozen" and body.record.category == "player":
+			seconds = mini(seconds, PLAYER_SHORT_ICE_LIMIT if seconds <= Profile.FREEZE_LIMIT else PLAYER_ICE_LIMIT)
+	elif previous == "frozen":
+		if effect == "PYRO":
+			body.thermal_state = {}
+		return
+	elif effect == "HYDRO":
 		# A splash first puts out existing fire. A separate dose can form the bubble.
 		if previous != "burn" and body.get_parameter("alive"):
 			mode = "wet"
@@ -70,10 +89,14 @@ static func valid_state(state: Variant, body: Body) -> bool:
 		return true
 	var mode: Variant = state.get("mode")
 	var remaining: Variant = state.get("remaining")
-	if state.size() != 2 or mode not in ["wet", "heat", "burn"] \
+	if state.size() != 2 or mode not in ["wet", "heat", "burn", "chill", "frozen"] \
 			or typeof(remaining) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(remaining)):
 		return false
 	if not body.get_parameter("alive") and (mode != "burn" or not accepts_inactive(body, "PYRO")):
 		return false
-	var maximum := Profile.HYDRO_LIMIT if mode == "wet" else Profile.PYRO_LIMIT
+	if COLD_LIMITS.has(mode) and not can_chill(body):
+		return false
+	var maximum: int = COLD_LIMITS.get(mode, Profile.HYDRO_LIMIT if mode == "wet" else Profile.PYRO_LIMIT)
+	if mode == "frozen" and body.record.category == "player":
+		maximum = PLAYER_ICE_LIMIT
 	return float(remaining) > 0.0 and float(remaining) <= maximum

@@ -197,7 +197,7 @@ func tick(delta: float) -> void:
 
 
 func _is_hostile(guard: Node) -> bool:
-	return guard.get_parameter("alive") and guard.get_parameter("ai_enabled") and not guard.is_alchemically_wet() \
+	return guard.get_parameter("alive") and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
 		and guard.get_parameter("luna_relation") == "HOSTILE" and guard.get_parameter("behavior_mode") == "CHASE" \
 		and guard.get_parameter("target_group") == "LUNA" and float(guard.get_parameter("speed")) > 0.0
 

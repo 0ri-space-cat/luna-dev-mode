@@ -10,8 +10,8 @@ const REBOUND := 0.66
 var effects: Array:
 	set(value):
 		effects = value
-		carries_electricity = effects.any(func(effect): return effect["id"] == "ELECTRO")
-var carries_electricity := false
+		reacts_with_water = effects.any(func(effect): return effect["id"] in ["ELECTRO", "CHILL", "ICE"])
+var reacts_with_water := false
 var hit_body: Callable
 var hit_water: Callable
 var landed: Callable
@@ -71,7 +71,7 @@ func _physics_process(delta: float) -> void:
 	if target != null:
 		queue_free()
 		landed.call(effects, target, position)
-	elif carries_electricity and hit_water.is_valid() and hit_water.call(effects, from, finish):
+	elif reacts_with_water and hit_water.is_valid() and hit_water.call(effects, from, finish):
 		queue_free()
 	elif hit_surface:
 		if landed.call(effects, null, Vector2(contact.x, contact.y), null, contact.z) or motion.grounded:

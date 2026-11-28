@@ -244,7 +244,7 @@ func tick_life_suspension(delta: float) -> void:
 
 
 func _can_act() -> bool:
-	return get_parameter("alive") and not get_parameter("asleep")
+	return get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
 
 
 func _allows_ride() -> bool:
@@ -342,7 +342,7 @@ func _wander_on_support(delta: float) -> Vector2:
 			return Vector2.ZERO
 	if autonomous_destination.is_finite():
 		var offset := autonomous_destination - position
-		var step_length := WALK_SPEED * delta * drive_multiplier
+		var step_length := WALK_SPEED * delta * movement_multiplier()
 		return offset.limit_length(step_length) / step_length if step_length > 0.0 else Vector2.ZERO
 	if profile_interest.is_finite():
 		var offset := profile_interest - position
@@ -477,6 +477,18 @@ func is_alchemically_wet() -> bool:
 	return thermal_state.get("mode") == "wet"
 
 
+func is_alchemically_frozen() -> bool:
+	return thermal_state.get("mode") == "frozen"
+
+
+func alchemy_pauses_pursuit() -> bool:
+	return is_alchemically_wet() or is_alchemically_frozen()
+
+
+func movement_multiplier() -> float:
+	return drive_multiplier * 0.5 if thermal_state.get("mode") == "chill" else drive_multiplier
+
+
 func take_nonlethal_damage(amount: int) -> void:
 	var minimum: int = int(record.registry.get_spec(record.category, "health")["min"])
 	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - amount))
@@ -487,6 +499,7 @@ func _update_thermal_tint() -> void:
 		return
 	match thermal_state.get("mode", ""):
 		"wet": _marker.self_modulate = Color("82aed4")
+		"chill", "frozen": _marker.self_modulate = Color("a0d7fd")
 		"heat", "burn": _marker.self_modulate = Color("ffb06d")
 		_: _marker.self_modulate = Color.WHITE
 
@@ -501,6 +514,12 @@ func _draw() -> void:
 			draw_arc(center, radius + 3.0, 0.0, TAU, 28, Color("93d8ff"), 1.6, true)
 			draw_circle(center + Vector2(radius - 2.0, 3.0), 1.8, Color("bce9ff"))
 			draw_circle(center + Vector2(-radius + 3.0, -4.0), 2.2, Color("bce9ff"))
+		"frozen":
+			var outline := PackedVector2Array([center + Vector2(-radius, 6), center + Vector2(-radius * 0.7, -radius),
+				center + Vector2(3, -radius - 4), center + Vector2(radius, -radius * 0.3),
+				center + Vector2(radius * 0.7, radius * 0.65), center + Vector2(-radius, 6)])
+			draw_colored_polygon(outline, Color(0.45, 0.82, 1.0, 0.24))
+			draw_polyline(outline, Color("a7dfff"), 1.6, true)
 		"burn":
 			for offset in [-5.0, 0.0, 5.0]:
 				var root := center + Vector2(offset, -2.0)

@@ -26,19 +26,22 @@ func _run() -> void:
 	assert(await _burn_and_extinguish())
 	assert(await _wet_creatures())
 	assert(await _melt_ice())
+	assert(await _cold_recipes())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Thermal: real throws, saved fire, water and Limbo, temporary pacification, Electro synergy and two thawed supports passed")
+	print("Thermal: real throws, saved fire, water and Limbo, temporary pacification, Electro synergy, two thawed supports, chilled movement and saved statues passed")
 	quit()
 
 
-func _mix(element: String, recipe: String) -> bool:
+func _mix(element: String, recipe: String, other_elements: Array[String] = []) -> bool:
 	var panel := home._alchemy_panel
 	for previous in panel.selected.duplicate():
 		panel._select(false, previous)
 	panel._select(true, element)
+	for other in other_elements:
+		panel._select(true, other)
 	panel._mix()
 	if panel._effect != recipe or panel._fill.disabled:
 		return false
@@ -134,15 +137,60 @@ func _melt_ice() -> bool:
 	assert(home.ice_remaining == 0.0 and not home._surfaces.has(Island.Meadows.ICE_SURFACE))
 	var shore := Vector2(1993, 874)
 	home._move_home_travelers(shore, home._entity_location(shore))
-	assert(_mix("Hydro", "ALC-R02"))
-	home._alchemy_panel._select(true, "Cryo")
-	home._alchemy_panel._mix()
-	assert(home._alchemy_panel._effect == "ALC-R20")
-	home._alchemy_panel.fill_effect.emit("ALC-R20")
-	assert(home.drink_flask() and home._surfaces.has(Island.Life.ICE[0]))
+	assert(_mix("Hydro", "ALC-R20", ["Cryo"]))
+	assert(home.drink_flask() and home._surfaces.has(Island.Life.ICE[0]) and not home.actor.is_alchemically_frozen())
 	assert(_mix("Pyro", "ALC-R03"))
 	assert(home._throw_flask(Vector2(1840, shore.y)) and await _finish_throw())
 	assert(home._lab_ice.remaining == 0.0 and not home._surfaces.has(Island.Life.ICE[0]))
+	return true
+
+
+func _cold_recipes() -> bool:
+	var bank := Vector2(1460, 346)
+	home._move_home_travelers(bank, home._entity_location(bank))
+	assert(_mix("Cryo", "ALC-R05"))
+	assert(home._throw_flask(Island.Meadows.ICE_BOUNDS.get_center()) and await _finish_throw())
+	assert(home.ice_remaining > 6.0 and home._surfaces.has(Island.Meadows.ICE_SURFACE))
+	assert(_mix("Hydro", "ALC-R37", ["Cryo", "Tempo"]))
+	assert(home._throw_flask(Island.Meadows.ICE_BOUNDS.get_center()) and await _finish_throw())
+	assert(home.ice_remaining > 74.0 and game.save_game() and game.load_game())
+	assert(home.ice_remaining > 74.0 and home._surfaces.has(Island.Meadows.ICE_SURFACE))
+	assert(_mix("Pyro", "ALC-R03"))
+	assert(home._throw_flask(Island.Meadows.ICE_BOUNDS.get_center()) and await _finish_throw())
+	assert(home.ice_remaining == 0.0)
+
+	var fox := home.get_natural_fauna(FOX) as Island.EntityBody
+	var patch := Vector2(370, 470)
+	home._move_home_travelers(patch, home._entity_location(patch))
+	home._place_friend(fox, patch + Vector2(93, 0), 0.0)
+	var speed: float = fox.get_parameter("speed")
+	assert(_mix("Cryo", "ALC-R05"))
+	assert(home._throw_flask(fox.position) and await _finish_throw())
+	assert(fox.thermal_state.get("mode") == "chill" and fox._can_act())
+	assert(is_equal_approx(fox.movement_multiplier(), speed / 4.0) and fox.get_parameter("speed") == speed)
+	assert(_mix("Cryo", "ALC-R20", ["Hydro"]))
+	assert(home._throw_flask(fox.position) and await _finish_throw())
+	assert(fox.is_alchemically_frozen() and not fox._can_act() and fox.get_parameter("alive"))
+	assert(fox.thermal_state["remaining"] <= 40.0)
+	assert(_mix("Hydro", "ALC-R37", ["Cryo", "Tempo"]))
+	assert(home._throw_flask(fox.position) and await _finish_throw())
+	assert(fox.thermal_state["remaining"] > 74.0)
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(FOX) as Island.EntityBody
+	assert(fox.is_alchemically_frozen() and not fox._can_act())
+	assert(_mix("Pyro", "ALC-R03"))
+	assert(home._throw_flask(fox.position) and await _finish_throw())
+	assert(fox.thermal_state.is_empty() and fox._can_act() and fox.get_parameter("speed") == speed)
+
+	assert(_mix("Cryo", "ALC-R20", ["Hydro"]))
+	assert(home.drink_flask() and home.actor.is_alchemically_frozen())
+	assert(not home.actor.accepts_player_input() and home.actor.thermal_state["remaining"] <= 5.0)
+	assert(home.world_clock.set_mode(Island.WorldClock.FAST))
+	for frame in 165:
+		await physics_frame
+		if home.actor.accepts_player_input():
+			break
+	assert(home.actor.accepts_player_input())
 	return true
 
 

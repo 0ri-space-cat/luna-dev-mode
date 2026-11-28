@@ -5,6 +5,8 @@ const FLIGHT_LIMIT := 45
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
 const FREEZE_LIMIT := 40
+const CHILL_LIMIT := 18
+const ICE_LIMIT := 90
 const DORMANT_LIMIT := 60
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
@@ -13,6 +15,8 @@ const MAX_EFFECTS := 6
 const EFFECTS := {
 	"HYDRO": {"argument": "SECONDS", "max": HYDRO_LIMIT, "food": false},
 	"PYRO": {"argument": "SECONDS", "max": PYRO_LIMIT, "food": false},
+	"CHILL": {"argument": "SECONDS", "max": CHILL_LIMIT, "food": false},
+	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
 	"HEAL": {"argument": "AMOUNT", "max": 100, "food": true},
 	"FLY": {"argument": "SECONDS", "max": FLIGHT_LIMIT, "food": true},
@@ -27,15 +31,17 @@ const EFFECTS := {
 const RECIPES := {
 	"ALC-R02": [{"id": "HYDRO", "value": 10}],
 	"ALC-R03": [{"id": "PYRO", "value": 8}],
+	"ALC-R05": [{"id": "CHILL", "value": 8}],
 	"ALC-R07": [{"id": "ELECTRO", "value": 8}],
 	"ALC-R08": [{"id": "GLOW", "value": GLOW_LIMIT}],
 	"ALC-R09": [{"id": "CLEAR"}],
 	"ALC-R12": [{"id": "HEAL", "value": 25}],
 	"ALC-R13": [{"id": "MORI"}],
-	"ALC-R20": [{"id": "FREEZE_WATER", "value": FREEZE_LIMIT}],
+	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
 	"ALC-R28": [{"id": "DORMANT", "value": DORMANT_LIMIT}],
 	"ALC-R30": [{"id": "NIGHT"}],
+	"ALC-R37": [{"id": "ICE", "value": 75}],
 }
 
 

@@ -501,7 +501,7 @@ func _physics_process(delta: float) -> void:
 			# Shallow feet can wade. A floating body has no swimming stroke.
 			drive_speed = lerpf(WALK_SPEED, 0.0, minf(fraction / 0.35, 1.0))
 
-	_move_with_contacts(direction.limit_length() * drive_speed * load_factor * drive_multiplier, delta, acceleration)
+	_move_with_contacts(direction.limit_length() * drive_speed * load_factor * movement_multiplier(), delta, acceleration)
 	if has_passenger() and (not _rider._clear_step(position, _rider.motion.elevation) \
 			or not _attachment_space_is_safe(_rider, _rider._carried)):
 		position = position_before
@@ -530,6 +530,10 @@ func _current_water() -> WaterVolume:
 			selected = volume
 			greatest_fraction = fraction
 	return selected
+
+
+func movement_multiplier() -> float:
+	return drive_multiplier
 
 
 func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> void:

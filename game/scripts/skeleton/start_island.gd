@@ -108,7 +108,7 @@ const Life = preload("res://scripts/skeleton/coastal_life_layout.gd")
 const ShellCollection = preload("res://scripts/skeleton/shell_collection_2d.gd")
 var shell_collection_ready := false
 var shell_collection_delivered := false
-const LAB_ICE_SECONDS := float(ConsumableProfile.FREEZE_LIMIT)
+const ICE_DURATION_LIMIT := float(ConsumableProfile.ICE_LIMIT)
 const CoastExtra = preload("res://scripts/skeleton/coast_observation_layout.gd")
 const LAKE_CHIBI_PREFIX := "W6_CHIBI_"
 const LAKE_PROP_PREFIX := "W6_PROP_COPY_"
@@ -203,7 +203,7 @@ const FlaskPortion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const FLASK_AIM_SECONDS := 0.33
 var mia_experienced := false
 var mia_route_step := 0
-var _lab_ice := ActiveDuration.new(LAB_ICE_SECONDS)
+var _lab_ice := ActiveDuration.new(ICE_DURATION_LIMIT)
 var _pool_water: WaterVolume
 var _initial_life_states: Array[Dictionary] = []
 var social := Social.new()
@@ -271,7 +271,7 @@ var _w8_open := false
 var _crystal_door_solid := false
 var _alchemy_light: PointLight2D
 var _coast_tide: WaterVolume
-var _ice_duration := ActiveDuration.new(Meadows.ICE_SECONDS)
+var _ice_duration := ActiveDuration.new(ICE_DURATION_LIMIT)
 var ice_remaining: float:
 	get:
 		return _ice_duration.remaining
@@ -2277,7 +2277,7 @@ func _tick_anomalies(delta: float) -> void:
 	anomalies.fox_echo_time = maxf(0.0, anomalies.fox_echo_time - delta)
 	var fox := entities.get_entity(Anomaly.FOX) as EntityBody
 	if _anomaly_available(fox, Anomaly.FOX_BOUNDS):
-		var hostile: bool = fox.get_parameter("luna_relation") == "HOSTILE" and not fox.is_alchemically_wet()
+		var hostile: bool = fox.get_parameter("luna_relation") == "HOSTILE" and not fox.alchemy_pauses_pursuit()
 		var target: Vector2 = Anomaly.FOX_ROUTE[anomalies.fox_index]
 		if hostile and Anomaly.FOX_BOUNDS.has_point(actor.position):
 			var away: Vector2 = (fox.position - actor.position).normalized()
@@ -3906,7 +3906,7 @@ func _new_flask_portion() -> FlaskPortion:
 	portion.surfaces = _surfaces
 	portion.walls = _walls
 	portion.hit_body = _find_flask_contact
-	portion.hit_water = _flask_electric_water_contact
+	portion.hit_water = _flask_water_contact
 	portion.landed = _apply_consumable
 	add_child(portion)
 	_flask_portion = portion
@@ -3938,7 +3938,7 @@ func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, 
 	return best
 
 
-func _flask_electric_water_contact(effects: Array, from: Vector3, finish: Vector3) -> bool:
+func _flask_water_contact(effects: Array, from: Vector3, finish: Vector3) -> bool:
 	var first: WaterVolume
 	var earliest := INF
 	var point := Vector2.INF
@@ -3978,16 +3978,27 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) or Thermal.accepts_inactive(body, id)
 
 
-func _ice_at(point: Vector2, height: float) -> ActiveDuration:
-	if not point.is_finite() or not is_finite(height):
-		return null
-	if _ice_duration.remaining > 0.0 and Meadows.ICE_BOUNDS.has_point(point) and Meadows.CREEK.has_point(point) \
-			and is_equal_approx(height, float(Meadows.ICE_SURFACE["height"])):
+func _ice_area(point: Vector2) -> ActiveDuration:
+	if Meadows.ICE_BOUNDS.has_point(point) and Meadows.CREEK.has_point(point):
 		return _ice_duration
-	if _lab_ice.remaining > 0.0 and (MiaLab.SHALLOW.has_point(point) or MiaLab.DEEP.has_point(point)):
-		for surface in Life.ICE:
-			if surface["bounds"].has_point(point) and is_equal_approx(height, float(surface["height"])):
-				return _lab_ice
+	if observation_fixture and (MiaLab.SHALLOW.has_point(point) or MiaLab.DEEP.has_point(point)):
+		return _lab_ice
+	return null
+
+
+func _ice_at(point: Vector2, height: float) -> ActiveDuration:
+	if not point.is_finite() or not is_zero_approx(height):
+		return null
+	var area := _ice_area(point)
+	return area if area != null and area.remaining > 0.0 else null
+
+
+func _near_ice_area(point: Vector2) -> ActiveDuration:
+	if _near_lab_water(point):
+		return _lab_ice
+	var shore := point.clamp(Meadows.ICE_BOUNDS.position, Meadows.ICE_BOUNDS.end)
+	if point.distance_squared_to(shore) <= Meadows.FREEZE_REACH * Meadows.FREEZE_REACH:
+		return _ice_duration
 	return null
 
 
@@ -3998,8 +4009,24 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 		if not neutralizing and not _accepts_inactive_flask(receiver, effects):
 			return false
 	var ice: ActiveDuration
+	var cold_support: ActiveDuration
+	if receiver != null and receiver._current_water() != null:
+		cold_support = _ice_area(receiver.position)
+	elif receiver != null and receiver.motion.grounded:
+		cold_support = _ice_at(receiver.position, receiver.motion.elevation)
+	elif receiver == null and (water != null or impact_height <= 0.0):
+		cold_support = _ice_area(impact)
+	var drink_near_water := receiver == actor and not impact.is_finite() and receiver.motion.grounded
+	var ice_support := _near_ice_area(actor.position) if drink_near_water and cold_support == null else cold_support
+	var can_chill := Thermal.can_chill(receiver)
 	for effect in effects:
 		match effect["id"]:
+			"CHILL":
+				if not can_chill and cold_support == null:
+					return false
+			"ICE":
+				if not can_chill and ice_support == null:
+					return false
 			"HYDRO":
 				if receiver == null:
 					return false
@@ -4031,6 +4058,12 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	for effect in effects:
 		var amount: int = int(effect.get("value", 0))
 		match effect["id"]:
+			"CHILL", "ICE":
+				var support := cold_support if effect["id"] == "CHILL" else ice_support
+				if support != null:
+					support.restore(maxf(support.remaining, amount))
+				if can_chill and not (effect["id"] == "ICE" and drink_near_water and support != null):
+					Thermal.apply(receiver, effect["id"], amount)
 			"HYDRO", "PYRO":
 				if receiver != null:
 					Thermal.apply(receiver, effect["id"], amount)
@@ -4931,13 +4964,13 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_debug_editor):
 		world_clock.advance(delta)
 		donut_refill = maxf(0.0, donut_refill - delta)
-		_ice_duration.tick(delta)
+		_ice_duration.tick(effect_delta)
 		_alchemy_glow.tick(effect_delta)
 		_tick_bubble(world_clock.sim_delta(delta))
 		_tick_duplicate(world_clock.sim_delta(delta))
 		_tick_lake(world_clock.sim_delta(delta))
 		_tick_shell_collection()
-		_lab_ice.tick(world_clock.sim_delta(delta))
+		_lab_ice.tick(effect_delta)
 		_tick_mia()
 		_tick_oni()
 		_tick_city()
@@ -5022,6 +5055,9 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  F3: Фонарь" + (" ✓" if antimemetic.active else "")
 	if not actor.electric_charge.is_empty():
 		_status.text += "  ·  Разряд %d с" % ceili(actor.electric_charge["remaining"])
+	match actor.thermal_state.get("mode", ""):
+		"frozen": _status.text += "  ·  Во льду %d с" % ceili(actor.thermal_state["remaining"])
+		"chill": _status.text += "  ·  Озноб %d с" % ceili(actor.thermal_state["remaining"])
 	_status.text += "  ·  F1: " + game_mode
 	if highland.camera_owned:
 		_status.text += "  ·  F4: " + highland.camera_mode
@@ -5548,7 +5584,7 @@ func interact() -> bool:
 				retreat_step = 0
 			return true
 		"Заморозить воду":
-			_ice_duration.start()
+			_ice_duration.restore(Meadows.ICE_SECONDS)
 			frost_cast.emit(Meadows.ICE_SECONDS)
 			return true
 		"Отдохнуть до утра":
@@ -6185,7 +6221,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	var next_experience: Variant = data.get("mia_experienced", false)
 	var next_mia_step: Variant = data.get("mia_route_step", 0)
-	var next_lab_ice := ActiveDuration.new(LAB_ICE_SECONDS)
+	var next_lab_ice := ActiveDuration.new(ICE_DURATION_LIMIT)
 	if not next_hourglass is bool or not next_experience is bool or not next_recipe is String \
 			or typeof(next_flask) not in [TYPE_INT, TYPE_FLOAT] or float(next_flask) not in [0.0, 1.0, 2.0] \
 			or typeof(next_mia_step) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(next_mia_step)) \
@@ -6256,7 +6292,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var meadow_state: Variant = data.get("meadows", {"ice_remaining": 0.0})
 	if not meadow_state is Dictionary:
 		return false
-	var next_ice := ActiveDuration.new(Meadows.ICE_SECONDS)
+	var next_ice := ActiveDuration.new(ICE_DURATION_LIMIT)
 	if not next_ice.restore(meadow_state.get("ice_remaining")):
 		return false
 	var layout: Variant = meadow_state.get("layout_version", 1)
