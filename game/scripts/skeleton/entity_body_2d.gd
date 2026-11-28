@@ -8,6 +8,10 @@ const Brain = preload("res://scripts/runtime2d/behavior_brain_2d.gd")
 const SEAT_HEIGHT := 16.0
 const SEAT_CAPACITY := 2.0
 const BODY_OBSTACLE_LAYER := 1 << 8
+const GLIDE_LIFT := 90.0
+const GLIDE_GRAVITY := 0.24
+const GLIDE_DRAG := 4.0
+const JET_THRUST := 1080.0
 var brain := Brain.new()
 var world_registry
 var navigation = null
@@ -26,6 +30,8 @@ var _ability_glow: PointLight2D
 var temporary_ability := ""
 var food_effects: Array = []
 var consumable_flight_remaining := 0.0
+var jet_remaining := 0.0
+var glide_remaining := 0.0
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
@@ -252,8 +258,37 @@ func _allows_ride() -> bool:
 	return super._allows_ride() and get_parameter("rideable") == true
 
 
+func has_potion_flight() -> bool:
+	return consumable_flight_remaining > 0.0 or jet_remaining > 0.0
+
+
+func tick_potion_movement(delta: float) -> void:
+	var had_potion_flight := has_potion_flight()
+	consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
+	jet_remaining = maxf(0.0, jet_remaining - delta)
+	glide_remaining = maxf(0.0, glide_remaining - delta)
+	if had_potion_flight and not has_potion_flight():
+		thrust_requested = false
+
+
+func start_glide(seconds: float) -> void:
+	if glide_remaining <= 0.0 and motion.grounded and not is_attached() and _current_water() == null:
+		motion.add_impulse(GLIDE_LIFT * _load_factor())
+	glide_remaining = maxf(glide_remaining, seconds)
+
+
+func _air_gravity(gravity: float) -> float:
+	if glide_remaining > 0.0 and not (thrust_requested and can_fly()):
+		return gravity * GLIDE_GRAVITY - motion.vertical_speed * GLIDE_DRAG
+	return gravity
+
+
+func _thrust_acceleration() -> float:
+	return JET_THRUST if jet_remaining > 0.0 else super._thrust_acceleration()
+
+
 func can_fly() -> bool:
-	if consumable_flight_remaining > 0.0 or temporary_ability == "FLY" or super.can_fly():
+	if has_potion_flight() or temporary_ability == "FLY" or super.can_fly():
 		return true
 	for entry in record.get_component("ABILITY_SET").get("instances", {}).values():
 		if entry["enabled"] and entry["ability_id"] == "FLY":
@@ -509,6 +544,13 @@ func _draw() -> void:
 	super._draw()
 	var center := Vector2(0, -motion.elevation - body_height() * 0.42)
 	var radius := maxf(foot_radius(), 6.0) + 3.0
+	if jet_remaining > 0.0 and thrust_requested and not is_attached() and _current_water() == null:
+		var nozzle := Vector2(0.0, -motion.elevation + 2.0)
+		draw_colored_polygon(PackedVector2Array([nozzle + Vector2(-5, 0), nozzle + Vector2(5, 0),
+			nozzle + Vector2(1, 16)]), Color("ff9271"))
+		draw_line(nozzle, nozzle + Vector2(1, 9), Color("fff1a3"), 2.0, true)
+	elif glide_remaining > 0.0 and not motion.grounded and not is_attached() and _current_water() == null:
+		draw_arc(center + Vector2(0, radius * 0.7), radius, 0.42, 2.72, 16, Color("bde4f5"), 1.6, true)
 	match thermal_state.get("mode", ""):
 		"wet":
 			draw_circle(center, radius + 3.0, Color(0.38, 0.76, 0.98, 0.18))

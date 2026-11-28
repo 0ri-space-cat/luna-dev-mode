@@ -160,6 +160,10 @@ func make_snapshot() -> Dictionary:
 		data["attachment"] = body.attachment_snapshot()
 		if body.consumable_flight_remaining > 0.0:
 			data["consumable_flight"] = body.consumable_flight_remaining
+		if body.jet_remaining > 0.0:
+			data["alchemy_jet"] = body.jet_remaining
+		if body.glide_remaining > 0.0:
+			data["alchemy_glide"] = body.glide_remaining
 		if body.consumable_glow_remaining > 0.0:
 			data["consumable_glow"] = body.consumable_glow_remaining
 		if body.life_suspended_remaining > 0.0:
@@ -257,6 +261,8 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		return null
 	if body != null:
 		var flight: Variant = state.get("consumable_flight", 0.0)
+		var jet: Variant = state.get("alchemy_jet", 0.0)
+		var glide: Variant = state.get("alchemy_glide", 0.0)
 		var glow: Variant = state.get("consumable_glow", 0.0)
 		var dormant: Variant = state.get("life_suspended", 0.0)
 		var charge: Variant = state.get("electric_charge", {})
@@ -273,10 +279,13 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 				or (float(dormant) > 0.0 and (body.get_parameter("alive") or not body.supports_consumable_life())):
 			body.free()
 			return null
-		if not _valid_effect_duration(flight, ConsumableProfile.FLIGHT_LIMIT) or not _valid_effect_duration(glow, ConsumableProfile.GLOW_LIMIT):
+		if not _valid_effect_duration(flight, ConsumableProfile.FLIGHT_LIMIT) or not _valid_effect_duration(glow, ConsumableProfile.GLOW_LIMIT) \
+				or not _valid_effect_duration(jet, ConsumableProfile.JET_LIMIT) or not _valid_effect_duration(glide, ConsumableProfile.GLIDE_LIMIT):
 			body.free()
 			return null
 		body.consumable_flight_remaining = float(flight)
+		body.jet_remaining = float(jet)
+		body.glide_remaining = float(glide)
 		body.consumable_glow_remaining = float(glow)
 		body.life_suspended_remaining = float(dormant)
 		body.location_id = _entity_location(body.position)

@@ -197,10 +197,12 @@ var flask_override: Variant = null
 var _consumable_editor: PanelContainer
 var _consumable_target := ""
 var mist: AlchemyMist
+var gust: AlchemyGust
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
 const AlchemyMist = preload("res://scripts/skeleton/alchemy_mist_2d.gd")
+const AlchemyGust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const FlaskPortion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const FLASK_AIM_SECONDS := 0.33
 var mia_experienced := false
@@ -3762,6 +3764,10 @@ func _setup_alchemy() -> void:
 	mist = AlchemyMist.new()
 	mist.z_index = 8
 	add_child(mist)
+	gust = AlchemyGust.new()
+	gust.home = self
+	gust.z_index = 8
+	add_child(gust)
 	var panel := AlchemyPanel.new()
 	$Interface.add_child(panel)
 	panel.try_effect.connect(_apply_lab_effect)
@@ -3959,7 +3965,8 @@ func _flask_water_contact(effects: Array, from: Vector3, finish: Vector3) -> boo
 		first = volume
 		earliest = fraction
 		point = candidate
-	return first != null and _apply_consumable(effects, null, point, first)
+	var heading := Vector2(finish.x - from.x, finish.y - from.y).normalized()
+	return first != null and _apply_consumable(effects, null, point, first, first.surface, heading)
 
 
 func _restore_flask_portion(data: Dictionary) -> void:
@@ -3980,7 +3987,8 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 	if effects.size() != 1:
 		return false
 	var id: String = effects[0]["id"]
-	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) or Thermal.accepts_inactive(body, id)
+	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
+		or (id == "WIND" and AlchemyGust.eligible(body)) or Thermal.accepts_inactive(body, id)
 
 
 func _ice_area(point: Vector2) -> ActiveDuration:
@@ -4008,7 +4016,7 @@ func _near_ice_area(point: Vector2) -> ActiveDuration:
 
 
 func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = Vector2.INF,
-		water: WaterVolume = null, impact_height: float = INF) -> bool:
+		water: WaterVolume = null, impact_height: float = INF, heading: Vector2 = Vector2.ZERO) -> bool:
 	if receiver != null and not receiver.get_parameter("alive"):
 		var neutralizing := receiver.life_suspended_remaining > 0.0 and effects == [{"id": "CLEAR"}]
 		if not neutralizing and not _accepts_inactive_flask(receiver, effects):
@@ -4026,8 +4034,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	var can_chill := Thermal.can_chill(receiver)
 	for effect in effects:
 		match effect["id"]:
-			"MIST":
-				if mist == null or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
+			"MIST", "WIND":
+				if (mist == null if effect["id"] == "MIST" else gust == null) \
+						or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
 					return false
 			"CHILL":
 				if not can_chill and cold_support == null:
@@ -4054,7 +4063,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						return false
 				elif receiver == null or not _near_lab_water(receiver.position):
 					return false
-			"HEAL", "FLY", "GLOW", "CLEAR":
+			"HEAL", "FLY", "JET", "GLIDE", "GLOW", "CLEAR":
 				if receiver == null:
 					return false
 			"SWIM":
@@ -4066,12 +4075,17 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	for effect in effects:
 		var amount: int = int(effect.get("value", 0))
 		match effect["id"]:
-			"MIST":
+			"MIST", "WIND":
 				var point := receiver.position if receiver != null else impact
 				var height := water.surface if water != null else impact_height
 				if receiver != null:
 					height = receiver.motion.elevation
-				mist.release_at(point, height, _entity_location(point), amount)
+				if effect["id"] == "MIST":
+					mist.release_at(point, height, _entity_location(point), amount)
+				else:
+					var direction_on_release := crystal_observer.facing if heading.is_zero_approx() else heading
+					var emitter := receiver if not impact.is_finite() else null
+					gust.release_at(Vector3(point.x, point.y, height + 10.0), direction_on_release, emitter, amount)
 			"CHILL", "ICE":
 				var support := cold_support if effect["id"] == "CHILL" else ice_support
 				if support != null:
@@ -4092,6 +4106,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					receiver.record.set_parameter("health", mini(normal, health + amount))
 			"FLY":
 				receiver.consumable_flight_remaining = maxf(receiver.consumable_flight_remaining, amount)
+			"JET":
+				receiver.jet_remaining = maxf(receiver.jet_remaining, amount)
+			"GLIDE":
+				receiver.start_glide(amount)
 			"GLOW":
 				if receiver == actor:
 					_alchemy_glow.restore(maxf(_alchemy_glow.remaining, amount))
@@ -4108,9 +4126,11 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					_lab_ice.restore(0.0)
 				else:
 					receiver.consumable_glow_remaining = 0.0
-				if receiver.consumable_flight_remaining > 0.0:
+				if receiver.has_potion_flight():
 					receiver.thrust_requested = false
-					receiver.consumable_flight_remaining = 0.0
+				receiver.consumable_flight_remaining = 0.0
+				receiver.jet_remaining = 0.0
+				receiver.glide_remaining = 0.0
 			"FREEZE_WATER":
 				_lab_ice.restore(float(amount))
 			"SWIM":
@@ -4956,14 +4976,15 @@ func _physics_process(delta: float) -> void:
 			electro.tick_body(body, effect_delta)
 		if body.life_suspended_remaining > 0.0:
 			body.tick_life_suspension(effect_delta)
-		if body.consumable_flight_remaining > 0.0:
-			body.consumable_flight_remaining = maxf(0.0, body.consumable_flight_remaining - effect_delta)
-			if body.consumable_flight_remaining == 0.0:
-				body.thrust_requested = false
+		body.tick_potion_movement(effect_delta)
+		if keyboard and body.has_potion_flight() and body.accepts_player_input():
+			body.thrust_requested = false
 		if body.consumable_glow_remaining > 0.0:
 			body.consumable_glow_remaining = maxf(0.0, body.consumable_glow_remaining - effect_delta)
 	if electro != null:
 		electro.tick(effect_delta)
+	if gust != null:
+		gust.tick(effect_delta)
 	if keyboard:
 		_apply_keyboard_input()
 		if not forest_dream_active():
@@ -5052,6 +5073,10 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  Пузырь %d" % ceili(_alchemy_bubble.remaining)
 	if actor.consumable_flight_remaining > 0.0:
 		_status.text += "  ·  Полёт %d с" % ceili(actor.consumable_flight_remaining)
+	if actor.jet_remaining > 0.0:
+		_status.text += "  ·  Тяга %d с" % ceili(actor.jet_remaining)
+	if actor.glide_remaining > 0.0:
+		_status.text += "  ·  Парение %d с" % ceili(actor.glide_remaining)
 	if flute_owned:
 		_status.text += "  ·  M: свирель"
 	if social.prism_owned:
@@ -5163,7 +5188,7 @@ func _apply_keyboard_input() -> void:
 		var body := entities.get_entity(identity) as EntityBody
 		if body.accepts_player_input():
 			body.swim_intent = float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_SHIFT))
-			if body.consumable_flight_remaining > 0.0:
+			if body.has_potion_flight():
 				body.thrust_requested = body.swim_intent > 0.0 and not forest_dream_active()
 
 
@@ -6657,6 +6682,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
 		return false
+	if gust != null:
+		gust.clear()
 	if mist != null:
 		mist.restore(next_mist)
 	if music_pavilion != null:

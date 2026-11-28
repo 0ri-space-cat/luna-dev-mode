@@ -89,24 +89,7 @@ func _nearest(source: Vector3, address: String, water: Water, visited: Dictionar
 
 
 func _clear_path(source: Vector3, target: Vector3) -> bool:
-	var from := Vector2(source.x, source.y)
-	var to := Vector2(target.x, target.y)
-	var low := minf(source.z, target.z)
-	for wall: Dictionary in home._walls:
-		if float(wall["height"]) <= low:
-			continue
-		var bounds: Rect2 = wall["bounds"]
-		if (bounds.has_point(from) and source.z < wall["height"]) or (bounds.has_point(to) and target.z < wall["height"]):
-			return false
-		var corners := [bounds.position, Vector2(bounds.end.x, bounds.position.y),
-			bounds.end, Vector2(bounds.position.x, bounds.end.y)]
-		for index in 4:
-			var hit: Variant = Geometry2D.segment_intersects_segment(from, to, corners[index], corners[(index + 1) % 4])
-			if hit != null:
-				var fraction := from.distance_to(hit) / maxf(from.distance_to(to), 0.001)
-				if lerpf(source.z, target.z, fraction) < float(wall["height"]):
-					return false
-	return true
+	return Body.segment_clears_walls(source, target, home._walls)
 
 
 func _affect(body: Body, in_water: bool, power: int) -> void:

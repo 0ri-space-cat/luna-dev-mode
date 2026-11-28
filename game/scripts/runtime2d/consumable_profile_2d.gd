@@ -2,6 +2,9 @@ extends RefCounted
 ## A bounded list of data operations. The editor and the saved item use this schema.
 
 const FLIGHT_LIMIT := 45
+const JET_LIMIT := 45
+const GLIDE_LIMIT := 60
+const WIND_LIMIT := 24
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
 const FREEZE_LIMIT := 40
@@ -22,6 +25,9 @@ const EFFECTS := {
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
 	"HEAL": {"argument": "AMOUNT", "max": 100, "food": true},
 	"FLY": {"argument": "SECONDS", "max": FLIGHT_LIMIT, "food": true},
+	"JET": {"argument": "SECONDS", "max": JET_LIMIT, "food": false},
+	"GLIDE": {"argument": "SECONDS", "max": GLIDE_LIMIT, "food": false},
+	"WIND": {"argument": "POWER", "max": WIND_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -33,6 +39,7 @@ const EFFECTS := {
 const RECIPES := {
 	"ALC-R02": [{"id": "HYDRO", "value": 10}],
 	"ALC-R03": [{"id": "PYRO", "value": 8}],
+	"ALC-R04": [{"id": "WIND", "value": 16}],
 	"ALC-R05": [{"id": "CHILL", "value": 8}],
 	"ALC-R07": [{"id": "ELECTRO", "value": 8}],
 	"ALC-R08": [{"id": "GLOW", "value": GLOW_LIMIT}],
@@ -42,8 +49,12 @@ const RECIPES := {
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
 	"ALC-R23": [{"id": "MIST", "value": 14}],
+	"ALC-R24": [{"id": "JET", "value": 12}],
+	"ALC-R25": [{"id": "GLIDE", "value": 14}],
 	"ALC-R28": [{"id": "DORMANT", "value": DORMANT_LIMIT}],
 	"ALC-R30": [{"id": "NIGHT"}],
+	"ALC-R34": [{"id": "JET", "value": 30}],
+	"ALC-R35": [{"id": "GLIDE", "value": 36}],
 	"ALC-R37": [{"id": "ICE", "value": 75}],
 }
 

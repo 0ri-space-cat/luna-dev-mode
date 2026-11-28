@@ -1,0 +1,72 @@
+extends Node2D
+## A brief impulse in the release direction, using existing body dynamics.
+
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
+const REACH := 150.0
+const HEIGHT := 44.0
+const WIDTH := 0.48
+const MASS_LIMIT := 4.0
+const MAX_PUSH_SPEED := 210.0
+const FLASH_SECONDS := 0.48
+
+var home: Node
+var _origin := Vector2.ZERO
+var _heading := Vector2.RIGHT
+var _remaining := 0.0
+
+
+func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int) -> void:
+	var center := Vector2(origin.x, origin.y)
+	var location: String = home._entity_location(center)
+	for identity in home.entities.list_ids():
+		var body := home.entities.get_entity(identity) as Body
+		if body == emitter or not eligible(body) or home._entity_location(body.position) != location:
+			continue
+		var offset := body.position - center
+		var ahead := offset.dot(heading)
+		if ahead < -body.foot_radius() or ahead > REACH \
+				or absf(offset.cross(heading)) > 18.0 + maxf(ahead, 0.0) * WIDTH:
+			continue
+		var height := body.motion.elevation + body.body_height() * 0.55
+		if absf(height - origin.z) > HEIGHT or not Body.segment_clears_walls(origin, Vector3(body.position.x, body.position.y, height), home._walls):
+			continue
+		var strength := 11.0 * power * lerpf(1.0, 0.35, maxf(ahead, 0.0) / REACH)
+		# A floor-level gust slides bodies. Water resistance and ordinary collision still apply.
+		body.apply_impulse(heading * minf(strength, body._total_mass() * MAX_PUSH_SPEED))
+	_origin = center - Vector2(0, origin.z)
+	_heading = heading
+	_remaining = FLASH_SECONDS
+	queue_redraw()
+
+
+static func eligible(body: Body) -> bool:
+	if not body.visible or body.is_attached() or body.has_passenger() \
+			or body._total_mass() > MASS_LIMIT:
+		return false
+	var category := body.record.category
+	return body.get_parameter("pickable") or body is Fauna \
+		or category in ["player", "cat", "mouse", "fox", "slime_fox", "trollik", "lizard", "arcane_creature"]
+
+
+func tick(delta: float) -> void:
+	if _remaining <= 0.0 or delta <= 0.0:
+		return
+	_remaining = maxf(0.0, _remaining - delta)
+	queue_redraw()
+
+
+func clear() -> void:
+	_remaining = 0.0
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _remaining <= 0.0:
+		return
+	var progress := 1.0 - _remaining / FLASH_SECONDS
+	var side := _heading.orthogonal()
+	for stripe in [-1, 0, 1]:
+		var end := _origin + _heading * REACH * (0.22 + progress * 0.78) + side * float(stripe) * (12.0 + progress * 36.0)
+		var tail := end - _heading * 28.0 - side * float(stripe) * 6.0
+		draw_line(tail, end, Color(0.72, 0.94, 1.0, 0.9 * (1.0 - progress)), 2.0, true)

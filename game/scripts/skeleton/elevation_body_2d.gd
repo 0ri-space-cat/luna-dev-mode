@@ -478,12 +478,13 @@ func _physics_process(delta: float) -> void:
 	var total_mass := _total_mass()
 	var load_factor := _load_factor()
 	var drive_speed := WALK_SPEED
-	var acceleration := -GRAVITY * gravity_scale * world_gravity_multiplier + environmental_wind.z / total_mass
+	var water := _current_water()
+	var gravity := -GRAVITY * gravity_scale * world_gravity_multiplier
+	var acceleration := (gravity if water != null else _air_gravity(gravity)) + environmental_wind.z / total_mass
 	if not environmental_wind.is_zero_approx():
 		_impulse_velocity = (_impulse_velocity + Vector2(environmental_wind.x, environmental_wind.y) * delta / total_mass).limit_length(MAX_IMPULSE_SPEED)
-	var water := _current_water()
 	if water == null and thrust_requested and can_fly():
-		acceleration += FLIGHT_ACCELERATION * load_factor
+		acceleration += _thrust_acceleration() * load_factor
 
 	if water != null:
 		var fraction := water.submerged_fraction(position, motion.elevation, body_height())
@@ -530,6 +531,14 @@ func _current_water() -> WaterVolume:
 			selected = volume
 			greatest_fraction = fraction
 	return selected
+
+
+func _air_gravity(gravity: float) -> float:
+	return gravity
+
+
+func _thrust_acceleration() -> float:
+	return FLIGHT_ACCELERATION
 
 
 func movement_multiplier() -> float:
@@ -634,3 +643,24 @@ func _apply_body_size(value: float) -> void:
 	if _marker != null:
 		_marker.scale = Vector2.ONE * value
 		queue_redraw()
+
+
+static func segment_clears_walls(source: Vector3, target: Vector3, walls: Array[Dictionary]) -> bool:
+	var from := Vector2(source.x, source.y)
+	var to := Vector2(target.x, target.y)
+	var low := minf(source.z, target.z)
+	for wall in walls:
+		if float(wall["height"]) <= low:
+			continue
+		var bounds: Rect2 = wall["bounds"]
+		if (bounds.has_point(from) and source.z < wall["height"]) or (bounds.has_point(to) and target.z < wall["height"]):
+			return false
+		var corners := [bounds.position, Vector2(bounds.end.x, bounds.position.y),
+			bounds.end, Vector2(bounds.position.x, bounds.end.y)]
+		for index in 4:
+			var hit: Variant = Geometry2D.segment_intersects_segment(from, to, corners[index], corners[(index + 1) % 4])
+			if hit != null:
+				var fraction := from.distance_to(hit) / maxf(from.distance_to(to), 0.001)
+				if lerpf(source.z, target.z, fraction) < float(wall["height"]):
+					return false
+	return true
