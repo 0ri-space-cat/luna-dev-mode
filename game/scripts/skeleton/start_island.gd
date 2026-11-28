@@ -198,11 +198,13 @@ var _consumable_editor: PanelContainer
 var _consumable_target := ""
 var mist: AlchemyMist
 var gust: AlchemyGust
+var spatial_shift: SpatialShift
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
 const AlchemyMist = preload("res://scripts/skeleton/alchemy_mist_2d.gd")
 const AlchemyGust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
+const SpatialShift = preload("res://scripts/skeleton/spatial_shift_2d.gd")
 const FlaskPortion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const FLASK_AIM_SECONDS := 0.33
 var mia_experienced := false
@@ -3769,6 +3771,10 @@ func _setup_alchemy() -> void:
 	gust.home = self
 	gust.z_index = 8
 	add_child(gust)
+	spatial_shift = SpatialShift.new()
+	spatial_shift.home = self
+	spatial_shift.z_index = 8
+	add_child(spatial_shift)
 	var panel := AlchemyPanel.new()
 	$Interface.add_child(panel)
 	panel.try_effect.connect(_apply_lab_effect)
@@ -4081,6 +4087,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					if receiver == actor:
 						$Interface/SaveNotice.text = "Для изменения размера нужно свободное место."
 					return false
+			"SHIFT":
+				if spatial_shift == null or not SpatialShift.accepts(receiver):
+					return false
 			"SWIM":
 				if receiver != actor:
 					return false
@@ -4129,6 +4138,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
 			"COSMO", "SHRINK", "GROW", "TITAN":
 				receiver.apply_size_potion(size_effect, amount)
+			"SHIFT":
+				if not spatial_shift.shift(receiver) and receiver == actor:
+					$Interface/SaveNotice.text = "В кадре нет безопасной точки для перемещения."
 			"GLOW":
 				if receiver == actor:
 					_alchemy_glow.restore(maxf(_alchemy_glow.remaining, amount))
@@ -5000,6 +5012,8 @@ func _physics_process(delta: float) -> void:
 		electro.tick(effect_delta)
 	if gust != null:
 		gust.tick(effect_delta)
+	if spatial_shift != null:
+		spatial_shift.tick(effect_delta)
 	if keyboard:
 		_apply_keyboard_input()
 		if not forest_dream_active():
@@ -6707,6 +6721,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if gust != null:
 		gust.clear()
+	if spatial_shift != null:
+		spatial_shift.clear()
 	if mist != null:
 		mist.restore(next_mist)
 	if music_pavilion != null:

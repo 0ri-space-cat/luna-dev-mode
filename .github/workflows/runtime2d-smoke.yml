@@ -127,6 +127,9 @@ jobs:
       - name: Test Cosmo, physical resizing and escape after expiry
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_size_alchemy.gd
+      - name: Test the spatial glitch and safe placement inside the visible frame
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_spatial_shift.gd
       - name: Test the alchemy mist, its saved geometry and pursuit recovery
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_mist.gd
