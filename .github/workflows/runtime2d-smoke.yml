@@ -130,6 +130,9 @@ jobs:
       - name: Test the spatial glitch and safe placement inside the visible frame
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_spatial_shift.gd
+      - name: Test the one-minute phase shift, position safety and durable history
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_phase_shift.gd
       - name: Test the alchemy mist, its saved geometry and pursuit recovery
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_mist.gd

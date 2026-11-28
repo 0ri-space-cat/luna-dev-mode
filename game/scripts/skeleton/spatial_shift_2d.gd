@@ -17,19 +17,38 @@ static func accepts(body: Body) -> bool:
 
 
 func shift(body: Body) -> bool:
-	var from := _project(body.position, body.motion.elevation, body.body_height())
+	_start_flash(body)
+	var from := _marks[0]
 	var frame := visible_world()
 	var room: Rect2 = home._room_view.bounds
 	var address: String = home._entity_location(body.position)
-	_marks = PackedVector2Array([from])
-	_remaining = FLASH_SECONDS
-	queue_redraw()
-
 	if not frame.has_point(from) or (room.has_area() and not room.has_point(body.position)):
 		return false
 	var landing := _choose_landing(body, frame, room, address)
 	if not landing.is_finite():
 		return false
+	_land(body, landing, address)
+	return true
+
+
+func phase_shift(body: Body, landing: Vector3) -> bool:
+	_start_flash(body)
+	var point := Vector2(landing.x, landing.y)
+	var address: String = home._entity_location(body.position)
+	if not landing.is_finite() or home._phase_scene(point) != home._phase_scene(body.position) \
+			or not _safe_landing(body, point, landing.z, address):
+		return false
+	_land(body, landing, address)
+	return true
+
+
+func _start_flash(body: Body) -> void:
+	_marks = PackedVector2Array([_project(body.position, body.motion.elevation, body.body_height())])
+	_remaining = FLASH_SECONDS
+	queue_redraw()
+
+
+func _land(body: Body, landing: Vector3, address: String) -> void:
 	var point := Vector2(landing.x, landing.y)
 	if body == home.actor:
 		home._move_home_travelers(point, address, landing.z)
@@ -42,7 +61,6 @@ func shift(body: Body) -> bool:
 		body.location_id = address
 		body._sync_projection()
 	_marks.append(_project(point, landing.z, body.body_height()))
-	return true
 
 
 func visible_world() -> Rect2:
@@ -91,8 +109,12 @@ func _choose_landing(body: Body, frame: Rect2, room: Rect2, address: String) -> 
 
 
 func _valid_landing(body: Body, point: Vector2, height: float, address: String) -> bool:
-	if point.distance_squared_to(body.position) < MIN_SHIFT * MIN_SHIFT or home._entity_location(point) != address \
-			or not body._is_dry(point, height) or not body.fits_walls_at(point, height, body.foot_radius()):
+	return point.distance_squared_to(body.position) >= MIN_SHIFT * MIN_SHIFT and _safe_landing(body, point, height, address)
+
+
+func _safe_landing(body: Body, point: Vector2, height: float, address: String) -> bool:
+	if home._entity_location(point) != address or not body._is_dry(point, height) \
+			or not body.fits_walls_at(point, height, body.foot_radius()):
 		return false
 	if not body.motion._has_support(point, height, home._surfaces, true):
 		return false

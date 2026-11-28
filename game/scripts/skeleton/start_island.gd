@@ -74,6 +74,8 @@ const Anomaly = preload("res://scripts/runtime2d/edge_anomaly_2d.gd")
 var anomalies := Anomaly.new()
 var _initial_anomaly_states: Array[Dictionary] = []
 const TimeHistory = preload("res://scripts/runtime2d/world_timeline_2d.gd")
+const PositionHistory = preload("res://scripts/runtime2d/position_history_2d.gd")
+var _phase_history := PositionHistory.new()
 var _time_history := TimeHistory.new()
 var _time_address := ""
 var _forward_remaining := 0.0
@@ -2392,9 +2394,13 @@ func _tick_local_time(delta: float) -> void:
 	var address := _entity_location(actor.position)
 	if address != _time_address:
 		_time_address = address
-		_time_history.reset(make_snapshot())
+		_time_history.reset(_time_button_snapshot())
 	elif _time_history.tick(delta):
-		_time_history.record(make_snapshot())
+		_time_history.record(_time_button_snapshot())
+
+
+func _time_button_snapshot() -> Dictionary:
+	return _make_adventure_snapshot(false)
 
 
 func rewind_local_time(seconds: float = 5.0) -> bool:
@@ -2427,9 +2433,11 @@ func rewind_local_time(seconds: float = 5.0) -> bool:
 	# Keep discoveries, artifacts, world clock, foreign bodies and profile journal.
 	if not apply_snapshot(candidate):
 		return false
+	for identity in local:
+		_phase_history.forget(identity)
 	_time_address = _entity_location(actor.position)
 	_time_history.commit_rewind(float(past["time"]))
-	_time_history.reset(make_snapshot())
+	_time_history.reset(_time_button_snapshot())
 	return true
 
 
@@ -4087,7 +4095,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					if receiver == actor:
 						$Interface/SaveNotice.text = "Для изменения размера нужно свободное место."
 					return false
-			"SHIFT":
+			"SHIFT", "PHASE_SHIFT":
 				if spatial_shift == null or not SpatialShift.accepts(receiver):
 					return false
 			"SWIM":
@@ -4141,6 +4149,11 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"SHIFT":
 				if not spatial_shift.shift(receiver) and receiver == actor:
 					$Interface/SaveNotice.text = "В кадре нет безопасной точки для перемещения."
+			"PHASE_SHIFT":
+				var past := _phase_history.past_position(receiver.entity_id, receiver.get_instance_id(), _phase_scene(receiver.position))
+				if not spatial_shift.phase_shift(receiver, past) and receiver == actor:
+					$Interface/SaveNotice.text = "У прежней точки сейчас нет безопасной опоры." if past.is_finite() \
+						else "Здесь ещё нет минутной истории движения."
 			"GLOW":
 				if receiver == actor:
 					_alchemy_glow.restore(maxf(_alchemy_glow.remaining, amount))
@@ -4930,6 +4943,9 @@ func teleport_known_location(address: String) -> bool:
 
 
 func _move_home_travelers(point: Vector2, address: String, height: float = 0.0) -> void:
+	if spatial_shift != null and _phase_scene(actor.position) != _phase_scene(point):
+		for traveler in actor.map_travelers():
+			_phase_history.forget(traveler.entity_id)
 	actor.position = point
 	actor.motion.reset_on_surface(point, height)
 	actor.direction = Vector2.ZERO
@@ -4948,6 +4964,7 @@ func _move_home_travelers(point: Vector2, address: String, height: float = 0.0) 
 
 func return_traveler(point: Vector2, height: float) -> void:
 	for body in actor.map_travelers():
+		_phase_history.forget(body.entity_id)
 		body.surfaces = _surfaces
 		body.walls = _walls
 		body.water_volumes = _water_volumes
@@ -4993,9 +5010,19 @@ func _physics_process(delta: float) -> void:
 		else:
 			_flask_hold = -1.0
 			queue_redraw()
-	for identity in entities.list_ids():
+	var sample_positions := spatial_shift != null and _phase_history.advance(effect_delta)
+	var bodies := entities.list_ids()
+	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
-		body.location_id = _entity_location(body.position)
+		var address := _entity_location(body.position)
+		if spatial_shift != null and address != body.location_id:
+			_phase_history.forget(identity)
+		body.location_id = address
+		if sample_positions:
+			var point := Vector3.INF
+			if body.motion.grounded and body.get_parameter("alive") and SpatialShift.accepts(body):
+				point = Vector3(body.position.x, body.position.y, body.motion.elevation)
+			_phase_history.observe(identity, body.get_instance_id(), _phase_scene(body.position), point)
 		body.luna_obscured = mist != null and mist.obscures(body, actor)
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, effect_delta)
@@ -5012,6 +5039,8 @@ func _physics_process(delta: float) -> void:
 		electro.tick(effect_delta)
 	if gust != null:
 		gust.tick(effect_delta)
+	if sample_positions:
+		_phase_history.keep_live(bodies)
 	if spatial_shift != null:
 		spatial_shift.tick(effect_delta)
 	if keyboard:
@@ -5153,16 +5182,25 @@ func _physics_process(delta: float) -> void:
 		_prompt.text = "Отпустить E · бросить"
 
 
-func _update_local_camera() -> void:
-	_sync_c6_facade()
-	var room := fairy_realm.view_bounds(actor.position) if fairy_realm != null else Rect2()
-	if music_pavilion != null and MusicPavilion.ROOM.has_point(actor.position):
-		room = MusicPavilion.ROOM
+func _room_bounds_at(point: Vector2) -> Rect2:
 	if _room_view != null:
 		for candidate in [City.CAFE, City.ROOM, City.WORKSHOP, City.SHOP, RuneRoom.KEY_ROOM, FairyBranch.ROOM]:
-			if candidate.has_point(actor.position):
-				room = candidate
-				break
+			if candidate.has_point(point):
+				return candidate
+	if music_pavilion != null and MusicPavilion.ROOM.has_point(point):
+		return MusicPavilion.ROOM
+	return fairy_realm.view_bounds(point) if fairy_realm != null else Rect2()
+
+
+func _phase_scene(point: Vector2) -> String:
+	var address := _entity_location(point)
+	var room := _room_bounds_at(point)
+	return "%s:%s" % [address, room.position] if room.has_area() else address
+
+
+func _update_local_camera() -> void:
+	_sync_c6_facade()
+	var room := _room_bounds_at(actor.position)
 	var changed_room := _room_view != null and room != _room_view.bounds
 	if room.has_area():
 		if changed_room and not _room_view.bounds.has_area():
@@ -6084,6 +6122,10 @@ func _toggle_debug_editor() -> void:
 
 
 func make_snapshot() -> Dictionary:
+	return _make_adventure_snapshot(true)
+
+
+func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	var data := super.make_snapshot()
 	if music_pavilion != null:
 		data["music_pavilion_origin"] = music_pavilion.snapshot()
@@ -6137,6 +6179,8 @@ func make_snapshot() -> Dictionary:
 		data["hourglass_owned"] = hourglass_owned
 		data["flask_state"] = flask_state
 		data["flask_effect"] = flask_effect
+		if include_phase_history and spatial_shift != null:
+			data["phase_history"] = _phase_history.snapshot()
 		if mist != null:
 			data["alchemy_mist"] = mist.snapshot()
 		if flask_override != null:
@@ -6202,6 +6246,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if int(schema) < ADDRESS_SCHEMA:
 		data = _migrate_home_addresses(data, int(schema))
+	var next_phase_history := PositionHistory.new()
+	if not next_phase_history.restore(data.get("phase_history", {}), _entity_limit()):
+		return false
 	var island: Variant = data.get("island")
 	var states: Variant = data.get("entities")
 	if not island is Dictionary or not states is Array:
@@ -6721,7 +6768,13 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if gust != null:
 		gust.clear()
+	_phase_history = next_phase_history
 	if spatial_shift != null:
+		var ids := entities.list_ids()
+		_phase_history.keep_live(ids)
+		for identity in ids:
+			var body := entities.get_entity(identity) as EntityBody
+			_phase_history.bind(identity, body.get_instance_id(), _phase_scene(body.position))
 		spatial_shift.clear()
 	if mist != null:
 		mist.restore(next_mist)
