@@ -8,6 +8,7 @@ const WIND_LIMIT := 24
 const STONE_LIMIT := 35
 const TITAN_LIMIT := 35
 const SIZE_POTION_LIMIT := 35
+const TEMPO_LIMIT := 32
 const SIZE_EFFECTS := ["COSMO", "SHRINK", "GROW", "TITAN"]
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
@@ -39,6 +40,7 @@ const EFFECTS := {
 	"GROW": {"argument": "SECONDS", "max": SIZE_POTION_LIMIT, "food": false},
 	"SHIFT": {"argument": "", "max": 0, "food": false},
 	"PHASE_SHIFT": {"argument": "", "max": 0, "food": false},
+	"TEMPO": {"argument": "SECONDS", "max": TEMPO_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -56,6 +58,7 @@ const RECIPES := {
 	"ALC-R07": [{"id": "ELECTRO", "value": 8}],
 	"ALC-R08": [{"id": "GLOW", "value": GLOW_LIMIT}],
 	"ALC-R09": [{"id": "CLEAR"}],
+	"ALC-R10": [{"id": "TEMPO", "value": 14}],
 	"ALC-R11": [{"id": "COSMO", "value": 14}],
 	"ALC-R12": [{"id": "HEAL", "value": 25}],
 	"ALC-R13": [{"id": "MORI"}],

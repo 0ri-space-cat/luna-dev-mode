@@ -166,6 +166,8 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_titan"] = body.titan_remaining
 		if not body.potion_size_mode.is_empty():
 			data["alchemy_size"] = {"mode": body.potion_size_mode, "remaining": body.potion_size_remaining}
+		if body.tempo_remaining > 0.0:
+			data["alchemy_tempo"] = {"fast": body.tempo_fast, "remaining": body.tempo_remaining}
 		if body.jet_remaining > 0.0:
 			data["alchemy_jet"] = body.jet_remaining
 		if body.glide_remaining > 0.0:
@@ -281,6 +283,14 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		body.free()
 		return null
 	if body != null:
+		var tempo: Variant = state.get("alchemy_tempo", {})
+		if not tempo is Dictionary or (not tempo.is_empty() and (tempo.size() != 2 or not tempo.get("fast") is bool \
+				or not _valid_effect_duration(tempo.get("remaining"), ConsumableProfile.TEMPO_LIMIT) \
+				or float(tempo["remaining"]) <= 0.0)):
+			body.free()
+			return null
+		body.tempo_fast = tempo.get("fast", false)
+		body.tempo_remaining = float(tempo.get("remaining", 0.0))
 		var flight: Variant = state.get("consumable_flight", 0.0)
 		var jet: Variant = state.get("alchemy_jet", 0.0)
 		var glide: Variant = state.get("alchemy_glide", 0.0)

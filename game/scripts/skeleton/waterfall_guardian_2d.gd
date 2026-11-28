@@ -168,7 +168,7 @@ func tick(delta: float) -> void:
 		return
 	actor.secondary_step_obstacle = guard
 	guard.collision_layer = guard.BODY_OBSTACLE_LAYER if _phase in ["charge", "opening"] else 0
-	_elapsed += delta
+	_elapsed += delta * guard.local_time_scale()
 	match _phase:
 		"den":
 			guard.autonomous_destination = DEN

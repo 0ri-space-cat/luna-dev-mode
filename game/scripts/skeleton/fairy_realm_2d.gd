@@ -290,7 +290,7 @@ func tick(delta: float) -> void:
 		var gap: Vector2 = player.position - fox.position
 		# A charge has momentum after Luna turns into the side pocket.
 		# A slow body still has to hit the actual wall with enough speed.
-		var rushing := maxf(0.0, float(state["rush_remaining"]) - delta)
+		var rushing := maxf(0.0, float(state["rush_remaining"]) - delta * fox.local_time_scale())
 		if can_chase and Map.EARLY.has_point(player.position) and gap.x > 22.0 and gap.x < 180.0 and absf(gap.y) < 78.0:
 			rushing = COMMITTED_RUSH
 		state["rush_remaining"] = rushing if can_chase else 0.0

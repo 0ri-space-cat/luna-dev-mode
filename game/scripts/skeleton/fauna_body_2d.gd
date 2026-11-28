@@ -110,7 +110,7 @@ func _physics_process(delta: float) -> void:
 	if aquatic_bounds.has_area():
 		configure_water(0.0, has_vital_swim())
 	if not get_parameter("alive") and life_suspended_remaining <= 0.0:
-		death_remaining = maxf(0.0, death_remaining - delta)
+		death_remaining = maxf(0.0, death_remaining - delta * local_time_scale())
 		_update_death_visual()
 		if death_remaining == 0.0 and _revive():
 			respawned.emit(entity_id)

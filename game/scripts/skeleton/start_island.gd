@@ -985,7 +985,7 @@ func _yuki_spawn_cat() -> bool:
 func _tick_yuki(delta: float) -> void:
 	if not observation_fixture:
 		return
-	yuki.advance(delta * WorldClock.MINUTES_PER_SIM_SECOND, _execute_yuki_rule)
+	yuki.advance(delta * WorldClock.MINUTES_PER_SIM_SECOND, _execute_yuki_rule, _yuki_host_time_scale)
 	_tick_mouse(delta)
 	_cleanup_yuki_cats(delta)
 	if yuki.ownership != 1 or yuki.observed:
@@ -996,6 +996,11 @@ func _tick_yuki(delta: float) -> void:
 			if cat.location_id == _entity_location(actor.position) and _within_reach(cat.position, cat.motion.elevation):
 				yuki.observed = true
 				return
+
+
+func _yuki_host_time_scale(identity: String) -> float:
+	var body := entities.get_entity(identity) as EntityBody
+	return body.local_time_scale() if body != null else 1.0
 
 
 func _open_yuki() -> bool:
@@ -1467,7 +1472,7 @@ func _tick_stamps(delta: float) -> void:
 	for id in city_tools.stamped.keys():
 		var target := entities.get_entity(id) as EntityBody
 		var grant: Dictionary = city_tools.stamped[id]
-		grant["remaining"] = maxf(0.0, float(grant["remaining"]) - delta)
+		grant["remaining"] = maxf(0.0, float(grant["remaining"]) - delta * (target.local_time_scale() if target != null else 1.0))
 		if target == null or grant["remaining"] <= 0.0:
 			if target != null:
 				target.temporary_ability = ""
@@ -2300,7 +2305,7 @@ func _tick_anomalies(delta: float) -> void:
 			target = Anomaly.FOX_ROUTE[anomalies.fox_index]
 		if anomalies.blink:
 			fox.autonomous_destination = Vector2.INF
-			anomalies.fox_elapsed = minf(1.6, anomalies.fox_elapsed + delta)
+			anomalies.fox_elapsed = minf(1.6, anomalies.fox_elapsed + delta * fox.local_time_scale())
 			if anomalies.fox_elapsed >= 1.6:
 				var prior: Vector2 = fox.position
 				if _anomaly_move(fox, target, Anomaly.FOX_BOUNDS):
@@ -2319,7 +2324,7 @@ func _tick_anomalies(delta: float) -> void:
 			anomalies.cat_index = (anomalies.cat_index + 1) % Anomaly.CAT_ROUTE.size()
 			target = Anomaly.CAT_ROUTE[anomalies.cat_index]
 		cat.autonomous_destination = target
-		anomalies.cat_elapsed += delta
+		anomalies.cat_elapsed += delta * cat.local_time_scale()
 		if anomalies.cat_elapsed >= 0.5:
 			anomalies.cat_elapsed = 0.0
 			anomalies.cat_history.append(cat.position)
@@ -2341,7 +2346,7 @@ func _tick_anomalies(delta: float) -> void:
 			anomalies.rabbit_index = (anomalies.rabbit_index + 1) % Anomaly.RABBIT_ROUTE.size()
 			target = Anomaly.RABBIT_ROUTE[anomalies.rabbit_index]
 		rabbit.autonomous_destination = target
-		anomalies.rabbit_elapsed += delta
+		anomalies.rabbit_elapsed += delta * rabbit.local_time_scale()
 		if anomalies.rabbit_elapsed >= 0.35:
 			anomalies.rabbit_elapsed = 0.0
 			anomalies.rabbit_echo = rabbit.position
@@ -4003,7 +4008,8 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 		return false
 	var id: String = effects[0]["id"]
 	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
-		or (id == "WIND" and AlchemyGust.eligible(body)) or Thermal.accepts_inactive(body, id)
+		or (id == "WIND" and AlchemyGust.eligible(body)) \
+		or (id == "TEMPO" and body.record.category in ["prop", "fridge"]) or Thermal.accepts_inactive(body, id)
 
 
 func _ice_area(point: Vector2) -> ActiveDuration:
@@ -4079,7 +4085,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						return false
 				elif receiver == null or not _near_lab_water(receiver.position):
 					return false
-			"HEAL", "FLY", "JET", "GLIDE", "GLOW", "CLEAR":
+			"HEAL", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
 			"STONE":
@@ -4142,6 +4148,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.jet_remaining = maxf(receiver.jet_remaining, amount)
 			"GLIDE":
 				receiver.start_glide(amount)
+			"TEMPO":
+				receiver.start_tempo(amount)
 			"STONE":
 				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
 			"COSMO", "SHRINK", "GROW", "TITAN":
@@ -5024,17 +5032,19 @@ func _physics_process(delta: float) -> void:
 				point = Vector3(body.position.x, body.position.y, body.motion.elevation)
 			_phase_history.observe(identity, body.get_instance_id(), _phase_scene(body.position), point)
 		body.luna_obscured = mist != null and mist.obscures(body, actor)
+		var body_delta := effect_delta * body.local_time_scale()
 		if not body.thermal_state.is_empty():
-			Thermal.tick_body(body, effect_delta)
+			Thermal.tick_body(body, body_delta)
 		if electro != null and not body.electric_charge.is_empty():
-			electro.tick_body(body, effect_delta)
+			electro.tick_body(body, body_delta)
 		if body.life_suspended_remaining > 0.0:
-			body.tick_life_suspension(effect_delta)
-		body.tick_body_potions(effect_delta)
+			body.tick_life_suspension(body_delta)
+		body.tick_body_potions(body_delta)
+		body.tick_tempo(effect_delta)
 		if keyboard and body.has_potion_flight() and body.accepts_player_input():
 			body.thrust_requested = false
 		if body.consumable_glow_remaining > 0.0:
-			body.consumable_glow_remaining = maxf(0.0, body.consumable_glow_remaining - effect_delta)
+			body.consumable_glow_remaining = maxf(0.0, body.consumable_glow_remaining - body_delta)
 	if electro != null:
 		electro.tick(effect_delta)
 	if gust != null:
@@ -5061,8 +5071,8 @@ func _physics_process(delta: float) -> void:
 		world_clock.advance(delta)
 		donut_refill = maxf(0.0, donut_refill - delta)
 		_ice_duration.tick(effect_delta)
-		_alchemy_glow.tick(effect_delta)
-		_tick_bubble(world_clock.sim_delta(delta))
+		_alchemy_glow.tick(effect_delta * actor.local_time_scale())
+		_tick_bubble(effect_delta * actor.local_time_scale())
 		_tick_duplicate(world_clock.sim_delta(delta))
 		_tick_lake(world_clock.sim_delta(delta))
 		_tick_shell_collection()
@@ -5139,6 +5149,9 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  Камень %d с" % ceili(actor.stone_remaining)
 	if actor.titan_remaining > 0.0:
 		_status.text += "  ·  Титан %d с" % ceili(actor.titan_remaining)
+	if actor.tempo_remaining > 0.0:
+		var mode := "Ускорение" if actor.tempo_fast else "Замедление"
+		_status.text += "  ·  %s %d с" % [mode, ceili(actor.tempo_remaining)]
 	if actor.potion_size_remaining > 0.0:
 		_status.text += "  ·  Размер %d с" % ceili(actor.potion_size_remaining)
 	elif not actor.potion_size_mode.is_empty():

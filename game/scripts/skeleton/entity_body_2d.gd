@@ -18,6 +18,8 @@ const TITAN_SIZE_FACTOR := 1.8
 const TITAN_MAX_SIZE := 3.0
 const SHRINK_FACTOR := 0.5
 const GROW_FACTOR := 1.6
+const LOCAL_SLOW := 0.55
+const LOCAL_FAST := 1.7
 var brain := Brain.new()
 var world_registry
 var navigation = null
@@ -42,6 +44,8 @@ var stone_remaining := 0.0
 var titan_remaining := 0.0
 var potion_size_mode := ""
 var potion_size_remaining := 0.0
+var tempo_remaining := 0.0
+var tempo_fast := false
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
@@ -272,6 +276,21 @@ func has_potion_flight() -> bool:
 	return consumable_flight_remaining > 0.0 or jet_remaining > 0.0
 
 
+func local_time_scale() -> float:
+	if tempo_remaining <= 0.0:
+		return 1.0
+	return LOCAL_FAST if tempo_fast else LOCAL_SLOW
+
+
+func start_tempo(seconds: float) -> void:
+	tempo_fast = randf() >= 0.5
+	tempo_remaining = seconds
+
+
+func tick_tempo(delta: float) -> void:
+	tempo_remaining = maxf(0.0, tempo_remaining - delta)
+
+
 func tick_body_potions(delta: float) -> void:
 	var had_potion_flight := has_potion_flight()
 	consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
@@ -297,6 +316,7 @@ func clear_body_potions() -> void:
 	jet_remaining = 0.0
 	glide_remaining = 0.0
 	stone_remaining = 0.0
+	tempo_remaining = 0.0
 	if titan_remaining > 0.0:
 		titan_remaining = 0.0
 		_apply_body_size(float(get_parameter("size")))
@@ -431,6 +451,7 @@ func jump() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	delta *= local_time_scale()
 	_sync_ability_glow()
 	if not _can_act():
 		_stop_active_motion()
@@ -651,6 +672,11 @@ func _draw() -> void:
 		draw_line(nozzle, nozzle + Vector2(1, 9), Color("fff1a3"), 2.0, true)
 	elif glide_remaining > 0.0 and not motion.grounded and not is_attached() and _current_water() == null:
 		draw_arc(center + Vector2(0, radius * 0.7), radius, 0.42, 2.72, 16, Color("bde4f5"), 1.6, true)
+	if tempo_remaining > 0.0:
+		var tint := Color("fcc277") if tempo_fast else Color("96d3ff")
+		var end := 1.6 if tempo_fast else 0.65
+		draw_arc(center, radius + 7.0, 0.1, end, 16, tint, 1.5, true)
+		draw_arc(center, radius + 7.0, PI + 0.1, PI + end, 16, tint, 1.5, true)
 	if stone_remaining > 0.0:
 		draw_arc(center, radius + 4.0, 0.0, TAU, 8, Color("aaa6b5"), 3.0, true)
 	match thermal_state.get("mode", ""):

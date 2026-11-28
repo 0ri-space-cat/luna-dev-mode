@@ -77,7 +77,7 @@ func has_active_cat_rule() -> bool:
 	return false
 
 
-func advance(minutes: float, execute: Callable) -> void:
+func advance(minutes: float, execute: Callable, host_scale: Callable = Callable()) -> void:
 	if not running or not is_finite(minutes) or minutes <= 0.0 or not execute.is_valid():
 		return
 	# At most one dispatch per rule per update, no recursive event execution.
@@ -85,7 +85,8 @@ func advance(minutes: float, execute: Callable) -> void:
 		if not rule["enabled"]:
 			continue
 		var period := float(rule["period"])
-		rule["elapsed"] = minf(period, float(rule["elapsed"]) + minutes)
+		var scale: float = host_scale.call(rule["host"]) if host_scale.is_valid() else 1.0
+		rule["elapsed"] = minf(period, float(rule["elapsed"]) + minutes * scale)
 		if rule["elapsed"] >= period:
 			rule["elapsed"] = 0.0
 			execute.call(rule)
