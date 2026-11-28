@@ -7,8 +7,12 @@ const SWIM_LIMIT := 30
 const FREEZE_LIMIT := 40
 const DORMANT_LIMIT := 60
 const ELECTRO_LIMIT := 16
+const HYDRO_LIMIT := 24
+const PYRO_LIMIT := 20
 const MAX_EFFECTS := 6
 const EFFECTS := {
+	"HYDRO": {"argument": "SECONDS", "max": HYDRO_LIMIT, "food": false},
+	"PYRO": {"argument": "SECONDS", "max": PYRO_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
 	"HEAL": {"argument": "AMOUNT", "max": 100, "food": true},
 	"FLY": {"argument": "SECONDS", "max": FLIGHT_LIMIT, "food": true},
@@ -21,6 +25,8 @@ const EFFECTS := {
 	"DORMANT": {"argument": "SECONDS", "max": DORMANT_LIMIT, "food": false},
 }
 const RECIPES := {
+	"ALC-R02": [{"id": "HYDRO", "value": 10}],
+	"ALC-R03": [{"id": "PYRO", "value": 8}],
 	"ALC-R07": [{"id": "ELECTRO", "value": 8}],
 	"ALC-R08": [{"id": "GLOW", "value": GLOW_LIMIT}],
 	"ALC-R09": [{"id": "CLEAR"}],

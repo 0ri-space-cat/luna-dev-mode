@@ -109,18 +109,19 @@ func _clear_path(source: Vector3, target: Vector3) -> bool:
 	return true
 
 
-func _affect(body: Body, wet: bool, power: int) -> void:
+func _affect(body: Body, in_water: bool, power: int) -> void:
 	if is_conductor(body):
 		if body.record.category == "fridge" and not body.get_parameter("alive") \
 				and body.life_suspended_remaining <= 0.0:
 			home.commands.execute_set(body, "alive", true, home.ENTITY_ID, "alchemy:electro")
 		return
-	_damage(body, power * (2 if wet else 1))
+	var wet := in_water or body.is_alchemically_wet()
+	body.take_nonlethal_damage(power * (2 if wet else 1))
 	var charge := body.electric_charge
 	body.electric_charge = {
 		"remaining": maxf(float(charge.get("remaining", 0.0)), WET_SECONDS if wet else DRY_SECONDS),
 		"entry_damage": maxi(int(charge.get("entry_damage", 0)), power * 3),
-		"armed": not wet,
+		"armed": not in_water,
 	}
 
 
@@ -137,17 +138,12 @@ func tick_body(body: Body, delta: float) -> void:
 	if body._current_water() == null:
 		charge["armed"] = true
 	elif charge["armed"]:
-		_damage(body, charge["entry_damage"])
+		body.take_nonlethal_damage(charge["entry_damage"])
 		charge["entry_damage"] = 0
 		charge["armed"] = false
 		_add_splash(_project(_probe(body)))
 		_flash = FLASH_SECONDS
 		queue_redraw()
-
-
-static func _damage(body: Body, amount: int) -> void:
-	var minimum: int = int(body.record.registry.get_spec(body.record.category, "health")["min"])
-	body.record.set_parameter("health", maxi(minimum, int(body.get_parameter("health")) - amount))
 
 
 static func valid_charge(state: Variant) -> bool:

@@ -55,6 +55,9 @@ func direction_for(actor: CharacterBody2D, registry, delta: float) -> Vector2:
 	var nearest_sq := INF
 	var target_position := Vector2.ZERO
 	for entry in options:
+		if mode == "CHASE" and entry["group"] == "LUNA" \
+				and actor.has_method("is_alchemically_wet") and actor.is_alchemically_wet():
+			continue
 		var d: float = actor.global_position.distance_squared_to(entry["position"])
 		if d < nearest_sq:
 			nearest_sq = d

@@ -9,6 +9,7 @@ const MAX_STEP_RISE := 6.0
 var elevation := 0.0
 var vertical_speed := 0.0
 var grounded := false
+var landing_contact := Vector3.INF
 var safe_margin := 14.0
 var _safe_position := Vector2.ZERO
 var _safe_elevation := 0.0
@@ -83,6 +84,8 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 		start = start.lerp(to, landing_time / remaining)
 		remaining -= landing_time
 		elevation = landing_height
+		if not landing_contact.is_finite():
+			landing_contact = Vector3(start.x, start.y, landing_height)
 		var rebound := impact_speed * bounciness
 		if rebound >= REST_SPEED:
 			vertical_speed = rebound
@@ -97,9 +100,11 @@ func recover() -> Vector2:
 	return _safe_position
 
 
-func snapshot() -> Dictionary:
+func snapshot(point: Vector2 = Vector2.INF, supports: Array[Dictionary] = []) -> Dictionary:
+	# A support can melt after this body moved but before the profile is written.
+	var on_support := grounded and (not point.is_finite() or _has_support(point, elevation, supports, false))
 	return {
-		"elevation": elevation, "vertical_speed": vertical_speed, "grounded": grounded,
+		"elevation": elevation, "vertical_speed": vertical_speed, "grounded": on_support,
 		"anchor": [_safe_position.x, _safe_position.y, _safe_elevation],
 	}
 

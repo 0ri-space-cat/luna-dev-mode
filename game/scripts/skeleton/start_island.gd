@@ -2277,7 +2277,7 @@ func _tick_anomalies(delta: float) -> void:
 	anomalies.fox_echo_time = maxf(0.0, anomalies.fox_echo_time - delta)
 	var fox := entities.get_entity(Anomaly.FOX) as EntityBody
 	if _anomaly_available(fox, Anomaly.FOX_BOUNDS):
-		var hostile: bool = fox.get_parameter("luna_relation") == "HOSTILE"
+		var hostile: bool = fox.get_parameter("luna_relation") == "HOSTILE" and not fox.is_alchemically_wet()
 		var target: Vector2 = Anomaly.FOX_ROUTE[anomalies.fox_index]
 		if hostile and Anomaly.FOX_BOUNDS.has_point(actor.position):
 			var away: Vector2 = (fox.position - actor.position).normalized()
@@ -3913,7 +3913,7 @@ func _new_flask_portion() -> FlaskPortion:
 	return portion
 
 
-func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, accept_conductors: bool) -> EntityBody:
+func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, effects: Array) -> EntityBody:
 	var start := Vector2(from.x, from.y)
 	var end := Vector2(finish.x, finish.y)
 	var length := start.distance_to(end)
@@ -3921,8 +3921,8 @@ func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, 
 	var first := INF
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
-		var conductive := accept_conductors and ElectricDischarge.is_conductor(body)
-		if not body.visible or (not body.get_parameter("alive") and body.life_suspended_remaining <= 0.0 and not conductive) \
+		if not body.visible or (not body.get_parameter("alive") and body.life_suspended_remaining <= 0.0 \
+				and not _accepts_inactive_flask(body, effects)) \
 				or (body == actor and not can_hit_thrower):
 			continue
 		var point := Geometry2D.get_closest_point_to_segment(body.position, start, end)
@@ -3971,15 +3971,45 @@ func _apply_alchemy(effect_id: String) -> bool:
 	return ConsumableProfile.RECIPES.has(effect_id) and _apply_consumable(ConsumableProfile.RECIPES[effect_id], actor)
 
 
+func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
+	if effects.size() != 1:
+		return false
+	var id: String = effects[0]["id"]
+	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) or Thermal.accepts_inactive(body, id)
+
+
+func _ice_at(point: Vector2, height: float) -> ActiveDuration:
+	if not point.is_finite() or not is_finite(height):
+		return null
+	if _ice_duration.remaining > 0.0 and Meadows.ICE_BOUNDS.has_point(point) and Meadows.CREEK.has_point(point) \
+			and is_equal_approx(height, float(Meadows.ICE_SURFACE["height"])):
+		return _ice_duration
+	if _lab_ice.remaining > 0.0 and (MiaLab.SHALLOW.has_point(point) or MiaLab.DEEP.has_point(point)):
+		for surface in Life.ICE:
+			if surface["bounds"].has_point(point) and is_equal_approx(height, float(surface["height"])):
+				return _lab_ice
+	return null
+
+
 func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = Vector2.INF,
-		water: WaterVolume = null) -> bool:
+		water: WaterVolume = null, impact_height: float = INF) -> bool:
 	if receiver != null and not receiver.get_parameter("alive"):
 		var neutralizing := receiver.life_suspended_remaining > 0.0 and effects == [{"id": "CLEAR"}]
-		var powering: bool = effects.size() == 1 and effects[0]["id"] == "ELECTRO" and ElectricDischarge.is_conductor(receiver)
-		if not (neutralizing or powering):
+		if not neutralizing and not _accepts_inactive_flask(receiver, effects):
 			return false
+	var ice: ActiveDuration
 	for effect in effects:
 		match effect["id"]:
+			"HYDRO":
+				if receiver == null:
+					return false
+			"PYRO":
+				if receiver == null:
+					ice = _ice_at(impact, impact_height)
+					if ice == null:
+						return false
+				elif receiver.motion.grounded:
+					ice = _ice_at(receiver.position, receiver.motion.elevation)
 			"ELECTRO":
 				if electro == null or not electro.can_start(receiver, water):
 					return false
@@ -4001,6 +4031,11 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	for effect in effects:
 		var amount: int = int(effect.get("value", 0))
 		match effect["id"]:
+			"HYDRO", "PYRO":
+				if receiver != null:
+					Thermal.apply(receiver, effect["id"], amount)
+				if effect["id"] == "PYRO" and ice != null:
+					ice.restore(0.0)
 			"ELECTRO":
 				electro.pulse(receiver, impact, water, amount)
 			"HEAL":
@@ -4017,6 +4052,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					receiver.consumable_glow_remaining = maxf(receiver.consumable_glow_remaining, amount)
 			"CLEAR":
 				receiver.electric_charge = {}
+				receiver.thermal_state = {}
 				if receiver.life_suspended_remaining > 0.0:
 					receiver.set_parameter("alive", true)
 				if receiver == actor:
@@ -4864,6 +4900,8 @@ func _physics_process(delta: float) -> void:
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
 		body.location_id = _entity_location(body.position)
+		if not body.thermal_state.is_empty():
+			Thermal.tick_body(body, effect_delta)
 		if electro != null and not body.electric_charge.is_empty():
 			electro.tick_body(body, effect_delta)
 		if body.life_suspended_remaining > 0.0:

@@ -1,0 +1,154 @@
+extends SceneTree
+
+const Scene = preload("res://scenes/skeleton/adventure.tscn")
+const Island = preload("res://scripts/skeleton/start_island.gd")
+const FOX := "M_QUIET_FOX_N"
+
+var path := "user://luna_thermal_test_%d.json" % OS.get_process_id()
+var game: Node
+var home: Island
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	Engine.time_scale = 2.0
+	game = Scene.instantiate()
+	game.profile_path = path
+	home = game.get_node("Home") as Island
+	home.keyboard = false
+	root.add_child(game)
+	await physics_frame
+	home.mia_experienced = true
+	home.flask_state = 1
+	assert(await _burn_and_extinguish())
+	assert(await _wet_creatures())
+	assert(await _melt_ice())
+	game.queue_free()
+	await process_frame
+	for file in [path, path + ".bak", path + ".next"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	print("Thermal: real throws, saved fire, water and Limbo, temporary pacification, Electro synergy and two thawed supports passed")
+	quit()
+
+
+func _mix(element: String, recipe: String) -> bool:
+	var panel := home._alchemy_panel
+	for previous in panel.selected.duplicate():
+		panel._select(false, previous)
+	panel._select(true, element)
+	panel._mix()
+	if panel._effect != recipe or panel._fill.disabled:
+		return false
+	panel.fill_effect.emit(recipe)
+	return home.flask_effect == recipe
+
+
+func _burn_and_extinguish() -> bool:
+	var branch := home.entities.get_entity(Island.Meadows.PLANK_ID) as Island.EntityBody
+	assert(branch.get_parameter("material") == "WOOD" and not branch.get_parameter("alive"))
+	var origin := branch.position - Vector2(95, 0)
+	home._move_home_travelers(origin, home._entity_location(origin))
+	assert(_mix("Pyro", "ALC-R03"))
+	assert(home._throw_flask(branch.position) and await _finish_throw())
+	assert(branch.thermal_state.get("mode") == "burn" and not branch.get_parameter("alive"))
+	assert(game.save_game() and game.load_game())
+	branch = home.entities.get_entity(Island.Meadows.PLANK_ID) as Island.EntityBody
+	assert(branch.thermal_state.get("mode") == "burn")
+	assert(_mix("Hydro", "ALC-R02"))
+	assert(home._throw_flask(branch.position) and await _finish_throw())
+	assert(branch.thermal_state.is_empty())
+
+	home._move_home_travelers(Vector2(1937, 879), home._entity_location(Vector2(1937, 879)))
+	assert(_mix("Pyro", "ALC-R03") and home.drink_flask())
+	assert(home.actor.thermal_state.get("mode") == "burn")
+	for frame in 36:
+		await physics_frame
+	assert(home.actor.get_parameter("health") < 100)
+	home.apply_player_input(Vector2.LEFT)
+	for frame in 70:
+		await physics_frame
+		if home.actor.thermal_state.is_empty():
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor._current_water() != null and home.actor.thermal_state.is_empty())
+	return true
+
+
+func _wet_creatures() -> bool:
+	var fox := home.get_natural_fauna(FOX) as Island.EntityBody
+	var patch := Vector2(370, 470)
+	home._move_home_travelers(patch, home._entity_location(patch))
+	home._place_friend(fox, patch + Vector2(93, 0), 0.0)
+	fox.location_id = home._entity_location(fox.position)
+	fox.set_parameter("ai_enabled", false)
+	fox.set_parameter("luna_relation", "HOSTILE")
+	fox.set_parameter("behavior_mode", "AUTO")
+	fox.set_parameter("target_group", "LUNA")
+	fox.set_parameter("sense_range", 3.0)
+	fox.brain.direction_for(fox, home.entities, 0.1)
+	assert(fox.brain.last_target_id == home.actor.entity_id)
+	assert(_mix("Hydro", "ALC-R02"))
+	assert(home._throw_flask(fox.position) and await _finish_throw())
+	assert(fox.is_alchemically_wet() and fox._current_water() == null)
+	assert(fox.brain.direction_for(fox, home.entities, 0.1) == Vector2.ZERO and fox.brain.last_target_id.is_empty())
+	assert(fox.get_parameter("luna_relation") == "HOSTILE" and fox.get_parameter("behavior_mode") == "AUTO")
+	var before_pause: Dictionary = fox.thermal_state.duplicate()
+	assert(game.system_pause.begin(Island.SystemPause.EDITOR, home, home.actor))
+	for frame in 6:
+		await physics_frame
+	assert(fox.thermal_state == before_pause)
+	game.system_pause.finish()
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(FOX) as Island.EntityBody
+	assert(fox.is_alchemically_wet() and fox.get_parameter("luna_relation") == "HOSTILE")
+	assert(home._apply_alchemy("ALC-R02") and home.actor.is_alchemically_wet() and not home.actor.temporary_swim)
+	assert(home._apply_alchemy("ALC-R09") and not home.actor.is_alchemically_wet())
+	var before: int = fox.get_parameter("health")
+	assert(_mix("Electro", "ALC-R07"))
+	assert(home._throw_flask(fox.position) and await _finish_throw())
+	assert(fox.get_parameter("health") == before - 16 and fox.electric_charge["armed"])
+	assert(fox.electric_charge["remaining"] > 8.0)
+	var guard := home.entities.get_entity(Island.WaterfallGuardian.ID) as Island.EntityBody
+	assert(home.waterfall_guardian._is_hostile(guard))
+	assert(home._apply_consumable([{"id": "HYDRO", "value": 1}], guard))
+	assert(not home.waterfall_guardian._is_hostile(guard) and guard.get_parameter("luna_relation") == "HOSTILE")
+	for frame in 55:
+		await physics_frame
+		if not guard.is_alchemically_wet():
+			break
+	assert(home.waterfall_guardian._is_hostile(guard))
+	return true
+
+
+func _melt_ice() -> bool:
+	var near_creek := Vector2(1460, 346)
+	home._move_home_travelers(near_creek, home._entity_location(near_creek))
+	home.freeze_selected = true
+	assert(home.interact() and home._surfaces.has(Island.Meadows.ICE_SURFACE))
+	home.freeze_selected = false
+	assert(_mix("Pyro", "ALC-R03"))
+	assert(home._throw_flask(Island.Meadows.ICE_BOUNDS.get_center()) and await _finish_throw())
+	assert(home.ice_remaining == 0.0 and not home._surfaces.has(Island.Meadows.ICE_SURFACE))
+	var shore := Vector2(1993, 874)
+	home._move_home_travelers(shore, home._entity_location(shore))
+	assert(_mix("Hydro", "ALC-R02"))
+	home._alchemy_panel._select(true, "Cryo")
+	home._alchemy_panel._mix()
+	assert(home._alchemy_panel._effect == "ALC-R20")
+	home._alchemy_panel.fill_effect.emit("ALC-R20")
+	assert(home.drink_flask() and home._surfaces.has(Island.Life.ICE[0]))
+	assert(_mix("Pyro", "ALC-R03"))
+	assert(home._throw_flask(Vector2(1840, shore.y)) and await _finish_throw())
+	assert(home._lab_ice.remaining == 0.0 and not home._surfaces.has(Island.Life.ICE[0]))
+	return true
+
+
+func _finish_throw() -> bool:
+	for frame in 145:
+		await physics_frame
+		if not is_instance_valid(home._flask_portion):
+			return true
+	return false

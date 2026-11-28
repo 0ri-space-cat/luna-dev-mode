@@ -533,6 +533,7 @@ func _current_water() -> WaterVolume:
 
 
 func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> void:
+	motion.landing_contact = Vector3.INF
 	var remaining := delta
 	for contact in range(MAX_CONTACTS):
 		velocity = drive + _impulse_velocity

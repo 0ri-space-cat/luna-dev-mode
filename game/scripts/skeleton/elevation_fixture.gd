@@ -130,7 +130,7 @@ func _body_snapshot(body: ElevationBody) -> Dictionary:
 		"id": body.entity_id,
 		"position": [body.position.x, body.position.y],
 		"flight_enabled": body.flight_enabled,
-		"motion": body.motion.snapshot(),
+		"motion": body.motion.snapshot(body.position, body.surfaces),
 		"water": body.water_snapshot(),
 		"dynamics": body.dynamics_snapshot(),
 	}

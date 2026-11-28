@@ -29,6 +29,11 @@ var consumable_flight_remaining := 0.0
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
+var thermal_state := {}:
+	set(value):
+		thermal_state = value
+		_update_thermal_tint()
+		queue_redraw()
 
 
 func get_world_location_id() -> String:
@@ -58,6 +63,7 @@ func _ready() -> void:
 	_marker.color = get_parameter("color")
 	_sync_ability_glow()
 	refresh_form_marker()
+	_update_thermal_tint()
 
 
 func refresh_form_marker() -> void:
@@ -467,12 +473,40 @@ func restore_editor(state: Variant) -> bool:
 	return set_parameter("color", Color.html(encoded))
 
 
+func is_alchemically_wet() -> bool:
+	return thermal_state.get("mode") == "wet"
+
+
+func take_nonlethal_damage(amount: int) -> void:
+	var minimum: int = int(record.registry.get_spec(record.category, "health")["min"])
+	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - amount))
+
+
+func _update_thermal_tint() -> void:
+	if not is_instance_valid(_marker):
+		return
+	match thermal_state.get("mode", ""):
+		"wet": _marker.self_modulate = Color("82aed4")
+		"heat", "burn": _marker.self_modulate = Color("ffb06d")
+		_: _marker.self_modulate = Color.WHITE
+
+
 func _draw() -> void:
 	super._draw()
-	if electric_charge.is_empty() or not get_parameter("alive"):
-		return
 	var center := Vector2(0, -motion.elevation - body_height() * 0.42)
 	var radius := maxf(foot_radius(), 6.0) + 3.0
+	match thermal_state.get("mode", ""):
+		"wet":
+			draw_circle(center, radius + 3.0, Color(0.38, 0.76, 0.98, 0.18))
+			draw_arc(center, radius + 3.0, 0.0, TAU, 28, Color("93d8ff"), 1.6, true)
+			draw_circle(center + Vector2(radius - 2.0, 3.0), 1.8, Color("bce9ff"))
+			draw_circle(center + Vector2(-radius + 3.0, -4.0), 2.2, Color("bce9ff"))
+		"burn":
+			for offset in [-5.0, 0.0, 5.0]:
+				var root := center + Vector2(offset, -2.0)
+				draw_line(root + Vector2(-1, 2), root + Vector2(2, -7.0 - absf(offset)), Color("ff8947"), 2.5, true)
+	if electric_charge.is_empty() or not get_parameter("alive"):
+		return
 	var tint := Color("ffe783") if electric_charge["entry_damage"] > 0 else Color("b8c7e2")
 	draw_arc(center, radius, -0.95, 0.85, 18, tint, 1.7, true)
 	draw_arc(center, radius, 2.2, 4.0, 18, tint, 1.7, true)

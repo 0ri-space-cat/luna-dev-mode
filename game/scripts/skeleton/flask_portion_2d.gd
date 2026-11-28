@@ -55,29 +55,30 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	var from := Vector3(position.x, position.y, motion.elevation)
-	var down := motion.vertical_speed < 0.0
 	var prior_recoveries := recoveries
 	super._physics_process(delta)
 	if recoveries != prior_recoveries:
 		queue_free()
 		return
-	var hit_surface := down and motion.vertical_speed > 0.0
-	if hit_surface:
+	var contact := motion.landing_contact
+	var hit_surface := contact.is_finite()
+	if hit_surface and motion.vertical_speed > 0.0:
 		bounced = true
 	if bounced:
 		configure_dynamics(1.0, 0.0)
 	var finish := Vector3(position.x, position.y, motion.elevation)
-	var target: Node = hit_body.call(from, finish, bounced, carries_electricity)
+	var target: Node = hit_body.call(from, finish, bounced, effects)
 	if target != null:
 		queue_free()
 		landed.call(effects, target, position)
 	elif carries_electricity and hit_water.is_valid() and hit_water.call(effects, from, finish):
 		queue_free()
+	elif hit_surface:
+		if landed.call(effects, null, Vector2(contact.x, contact.y), null, contact.z) or motion.grounded:
+			queue_free()
 	elif motion.grounded:
 		queue_free()
-		landed.call(effects, null, position)
-	elif hit_surface and landed.call(effects, null, position):
-		queue_free()
+		landed.call(effects, null, position, null, motion.elevation)
 
 
 func snapshot() -> Dictionary:

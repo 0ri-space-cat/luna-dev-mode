@@ -285,7 +285,8 @@ func tick(delta: float) -> void:
 	if state["phase"] == "demo":
 		fox.autonomous_destination = Map.EARLY_TO_LATE
 	elif state["phase"] == "replay":
-		var can_chase: bool = fox.get_parameter("ai_enabled") and fox.get_parameter("behavior_mode") == "CHASE"
+		var can_chase: bool = fox.get_parameter("ai_enabled") and fox.get_parameter("behavior_mode") == "CHASE" \
+			and not fox.is_alchemically_wet()
 		var gap: Vector2 = player.position - fox.position
 		# A charge has momentum after Luna turns into the side pocket.
 		# A slow body still has to hit the actual wall with enough speed.

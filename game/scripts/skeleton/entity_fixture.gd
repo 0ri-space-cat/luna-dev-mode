@@ -3,6 +3,7 @@ extends "res://scripts/skeleton/elevation_fixture.gd"
 
 const ConsumableProfile = preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const ElectricDischarge = preload("res://scripts/skeleton/electric_discharge_2d.gd")
+const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 const DebugEditor = preload("res://scripts/skeleton/entity_editor_debug.gd")
 var _debug_editor: DebugEditor
 
@@ -165,6 +166,8 @@ func make_snapshot() -> Dictionary:
 			data["life_suspended"] = body.life_suspended_remaining
 		if body.get_parameter("alive") and not body.electric_charge.is_empty():
 			data["electric_charge"] = body.electric_charge.duplicate(true)
+		if not body.thermal_state.is_empty() and Thermal.valid_state(body.thermal_state, body):
+			data["thermal"] = body.thermal_state.duplicate(true)
 		if body.record.category in ["food", "drink"]:
 			data["food"] = {"edible": body.get_parameter("edible"), "portions": body.get_parameter("portions")}
 			if not body.food_effects.is_empty():
@@ -261,6 +264,11 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 			body.free()
 			return null
 		body.electric_charge = charge.duplicate(true)
+		var thermal: Variant = state.get("thermal", {})
+		if not Thermal.valid_state(thermal, body):
+			body.free()
+			return null
+		body.thermal_state = thermal.duplicate(true)
 		if not _valid_effect_duration(dormant, ConsumableProfile.DORMANT_LIMIT) \
 				or (float(dormant) > 0.0 and (body.get_parameter("alive") or not body.supports_consumable_life())):
 			body.free()
