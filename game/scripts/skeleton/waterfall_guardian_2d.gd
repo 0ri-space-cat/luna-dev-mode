@@ -215,7 +215,7 @@ func _check_attack(actor: Node, guard: Node) -> void:
 	if distance > lerpf(26.0, RING_RADIUS, clampf(_elapsed / 0.58, 0.0, 1.0)):
 		return
 	_hit = true
-	var health := int(actor.get_parameter("health")) - DAMAGE
+	var health := int(actor.get_parameter("health")) - int(actor.damage_from_impact(DAMAGE))
 	if health <= 0 and _move(ARRIVAL):
 		actor.record.set_parameter("health", 100)
 		_begin("return")

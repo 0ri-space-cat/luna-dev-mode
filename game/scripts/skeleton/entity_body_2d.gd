@@ -12,6 +12,10 @@ const GLIDE_LIFT := 90.0
 const GLIDE_GRAVITY := 0.24
 const GLIDE_DRAG := 4.0
 const JET_THRUST := 1080.0
+const STONE_MASS_FACTOR := 4.0
+const TITAN_MASS_FACTOR := 5.0
+const TITAN_SIZE_FACTOR := 1.8
+const TITAN_MAX_SIZE := 3.0
 var brain := Brain.new()
 var world_registry
 var navigation = null
@@ -32,6 +36,8 @@ var food_effects: Array = []
 var consumable_flight_remaining := 0.0
 var jet_remaining := 0.0
 var glide_remaining := 0.0
+var stone_remaining := 0.0
+var titan_remaining := 0.0
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
@@ -151,7 +157,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 		if not checked["ok"]:
 			return false
 		var number := float(checked["value"])
-		if key == "size" and not _try_resize(number):
+		if key == "size" and not _try_resize(_active_body_size(number)):
 			return false
 		if key == "speed":
 			drive_multiplier = number / 2.0
@@ -262,13 +268,57 @@ func has_potion_flight() -> bool:
 	return consumable_flight_remaining > 0.0 or jet_remaining > 0.0
 
 
-func tick_potion_movement(delta: float) -> void:
+func tick_body_potions(delta: float) -> void:
 	var had_potion_flight := has_potion_flight()
 	consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
 	jet_remaining = maxf(0.0, jet_remaining - delta)
 	glide_remaining = maxf(0.0, glide_remaining - delta)
+	stone_remaining = maxf(0.0, stone_remaining - delta)
+	if titan_remaining > 0.0:
+		titan_remaining = maxf(0.0, titan_remaining - delta)
+		if titan_remaining == 0.0:
+			_apply_body_size(float(get_parameter("size")))
 	if had_potion_flight and not has_potion_flight():
 		thrust_requested = false
+
+
+func clear_body_potions() -> void:
+	if has_potion_flight():
+		thrust_requested = false
+	consumable_flight_remaining = 0.0
+	jet_remaining = 0.0
+	glide_remaining = 0.0
+	stone_remaining = 0.0
+	if titan_remaining > 0.0:
+		titan_remaining = 0.0
+		_apply_body_size(float(get_parameter("size")))
+
+
+func _active_body_size(base_size: float) -> float:
+	return minf(base_size * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE) if titan_remaining > 0.0 else base_size
+
+
+func can_become_titan() -> bool:
+	return titan_remaining > 0.0 or _can_resize(minf(float(get_parameter("size")) * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE))
+
+
+func become_titan(seconds: float) -> void:
+	titan_remaining = maxf(titan_remaining, seconds)
+	_apply_body_size(_active_body_size(float(get_parameter("size"))))
+
+
+func _attachment_form_is_stable() -> bool:
+	return titan_remaining <= 0.0
+
+
+func _mass_multiplier() -> float:
+	if titan_remaining > 0.0:
+		return TITAN_MASS_FACTOR
+	return STONE_MASS_FACTOR if stone_remaining > 0.0 else 1.0
+
+
+func damage_from_impact(amount: int) -> int:
+	return maxi(1, roundi(amount * 0.45)) if stone_remaining > 0.0 and amount > 0 else amount
 
 
 func start_glide(seconds: float) -> void:
@@ -443,6 +493,13 @@ func restore_control(state: Variant) -> bool:
 
 
 func _try_resize(value: float) -> bool:
+	if not _can_resize(value):
+		return false
+	_apply_body_size(value)
+	return true
+
+
+func _can_resize(value: float) -> bool:
 	if is_attached() or has_passenger():
 		return false
 	var radius := FOOT_RADIUS * value
@@ -466,7 +523,6 @@ func _try_resize(value: float) -> bool:
 				continue
 			if position.distance_to(other.position) < radius + other.foot_radius():
 				return false
-	_apply_body_size(value)
 	return true
 
 
@@ -483,7 +539,7 @@ func restore_movement(state: Variant) -> bool:
 			return false
 	var size_value := float(state["size"])
 	var speed_value := float(state["speed"])
-	_apply_body_size(size_value)
+	_apply_body_size(_active_body_size(size_value))
 	drive_multiplier = speed_value / 2.0
 	record.parameters["size"] = size_value
 	record.parameters["speed"] = speed_value
@@ -522,7 +578,12 @@ func alchemy_pauses_pursuit() -> bool:
 
 
 func movement_multiplier() -> float:
-	return drive_multiplier * 0.5 if thermal_state.get("mode") == "chill" else drive_multiplier
+	var multiplier := drive_multiplier
+	if thermal_state.get("mode") == "chill":
+		multiplier *= 0.5
+	if titan_remaining > 0.0:
+		multiplier *= 0.52
+	return multiplier
 
 
 func take_nonlethal_damage(amount: int) -> void:
@@ -551,6 +612,8 @@ func _draw() -> void:
 		draw_line(nozzle, nozzle + Vector2(1, 9), Color("fff1a3"), 2.0, true)
 	elif glide_remaining > 0.0 and not motion.grounded and not is_attached() and _current_water() == null:
 		draw_arc(center + Vector2(0, radius * 0.7), radius, 0.42, 2.72, 16, Color("bde4f5"), 1.6, true)
+	if stone_remaining > 0.0:
+		draw_arc(center, radius + 4.0, 0.0, TAU, 8, Color("aaa6b5"), 3.0, true)
 	match thermal_state.get("mode", ""):
 		"wet":
 			draw_circle(center, radius + 3.0, Color(0.38, 0.76, 0.98, 0.18))

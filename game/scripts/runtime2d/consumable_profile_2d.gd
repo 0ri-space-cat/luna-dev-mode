@@ -5,6 +5,8 @@ const FLIGHT_LIMIT := 45
 const JET_LIMIT := 45
 const GLIDE_LIMIT := 60
 const WIND_LIMIT := 24
+const STONE_LIMIT := 35
+const TITAN_LIMIT := 35
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
 const FREEZE_LIMIT := 40
@@ -28,6 +30,8 @@ const EFFECTS := {
 	"JET": {"argument": "SECONDS", "max": JET_LIMIT, "food": false},
 	"GLIDE": {"argument": "SECONDS", "max": GLIDE_LIMIT, "food": false},
 	"WIND": {"argument": "POWER", "max": WIND_LIMIT, "food": false},
+	"STONE": {"argument": "SECONDS", "max": STONE_LIMIT, "food": false},
+	"TITAN": {"argument": "SECONDS", "max": TITAN_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -37,6 +41,7 @@ const EFFECTS := {
 	"DORMANT": {"argument": "SECONDS", "max": DORMANT_LIMIT, "food": false},
 }
 const RECIPES := {
+	"ALC-R01": [{"id": "STONE", "value": 18}],
 	"ALC-R02": [{"id": "HYDRO", "value": 10}],
 	"ALC-R03": [{"id": "PYRO", "value": 8}],
 	"ALC-R04": [{"id": "WIND", "value": 16}],
@@ -51,6 +56,7 @@ const RECIPES := {
 	"ALC-R23": [{"id": "MIST", "value": 14}],
 	"ALC-R24": [{"id": "JET", "value": 12}],
 	"ALC-R25": [{"id": "GLIDE", "value": 14}],
+	"ALC-R26": [{"id": "TITAN", "value": 16}],
 	"ALC-R28": [{"id": "DORMANT", "value": DORMANT_LIMIT}],
 	"ALC-R30": [{"id": "NIGHT"}],
 	"ALC-R34": [{"id": "JET", "value": 30}],

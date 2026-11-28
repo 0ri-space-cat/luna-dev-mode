@@ -1492,9 +1492,10 @@ func gravity_pull(target_id: String = "") -> bool:
 			return false
 		return (waterfall_guardian != null and waterfall_guardian.pull_to_anchor()) or _mountain_anchor_pull()
 	var direction_to_actor: Vector2 = (actor.position - closest.position).normalized()
-	if float(closest.get_parameter("mass")) > 3.0:
+	var mass := closest._total_mass()
+	if mass > 3.0:
 		return actor.apply_impulse(-direction_to_actor * 145.0, 18.0)
-	return closest.apply_impulse(direction_to_actor * 115.0 * float(closest.get_parameter("mass")), 20.0)
+	return closest.apply_impulse(direction_to_actor * 115.0 * mass, 20.0)
 
 
 func _machine_on_plaza() -> bool:
@@ -4066,6 +4067,12 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"HEAL", "FLY", "JET", "GLIDE", "GLOW", "CLEAR":
 				if receiver == null:
 					return false
+			"STONE":
+				if receiver == null or receiver.is_attached():
+					return false
+			"TITAN":
+				if receiver == null or not receiver.can_become_titan():
+					return false
 			"SWIM":
 				if receiver != actor:
 					return false
@@ -4110,6 +4117,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.jet_remaining = maxf(receiver.jet_remaining, amount)
 			"GLIDE":
 				receiver.start_glide(amount)
+			"STONE":
+				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
+			"TITAN":
+				receiver.become_titan(amount)
 			"GLOW":
 				if receiver == actor:
 					_alchemy_glow.restore(maxf(_alchemy_glow.remaining, amount))
@@ -4126,11 +4137,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					_lab_ice.restore(0.0)
 				else:
 					receiver.consumable_glow_remaining = 0.0
-				if receiver.has_potion_flight():
-					receiver.thrust_requested = false
-				receiver.consumable_flight_remaining = 0.0
-				receiver.jet_remaining = 0.0
-				receiver.glide_remaining = 0.0
+				receiver.clear_body_potions()
 			"FREEZE_WATER":
 				_lab_ice.restore(float(amount))
 			"SWIM":
@@ -4976,7 +4983,7 @@ func _physics_process(delta: float) -> void:
 			electro.tick_body(body, effect_delta)
 		if body.life_suspended_remaining > 0.0:
 			body.tick_life_suspension(effect_delta)
-		body.tick_potion_movement(effect_delta)
+		body.tick_body_potions(effect_delta)
 		if keyboard and body.has_potion_flight() and body.accepts_player_input():
 			body.thrust_requested = false
 		if body.consumable_glow_remaining > 0.0:
@@ -5077,6 +5084,10 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  Тяга %d с" % ceili(actor.jet_remaining)
 	if actor.glide_remaining > 0.0:
 		_status.text += "  ·  Парение %d с" % ceili(actor.glide_remaining)
+	if actor.stone_remaining > 0.0:
+		_status.text += "  ·  Камень %d с" % ceili(actor.stone_remaining)
+	if actor.titan_remaining > 0.0:
+		_status.text += "  ·  Титан %d с" % ceili(actor.titan_remaining)
 	if flute_owned:
 		_status.text += "  ·  M: свирель"
 	if social.prism_owned:

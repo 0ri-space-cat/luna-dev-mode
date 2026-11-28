@@ -160,6 +160,10 @@ func make_snapshot() -> Dictionary:
 		data["attachment"] = body.attachment_snapshot()
 		if body.consumable_flight_remaining > 0.0:
 			data["consumable_flight"] = body.consumable_flight_remaining
+		if body.stone_remaining > 0.0:
+			data["alchemy_stone"] = body.stone_remaining
+		if body.titan_remaining > 0.0:
+			data["alchemy_titan"] = body.titan_remaining
 		if body.jet_remaining > 0.0:
 			data["alchemy_jet"] = body.jet_remaining
 		if body.glide_remaining > 0.0:
@@ -239,7 +243,16 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 	if state.has("life") != (version >= 1) or state.has("control") != (version >= 2) or state.has("movement") != (version >= 3) or state.has("editor") != (version >= 4) or state.has("gravity_scale") != (version >= 5) or state.has("attachment") != (version >= 6):
 		return null
 	var body := _build_entity(state)
-	if body != null and ((version >= 5 and not body.set_parameter("gravity_scale", state["gravity_scale"])) or (version >= 4 and not body.restore_editor(state["editor"])) or (version >= 3 and not body.restore_movement(state["movement"])) or not _restore_body_state(body, state) or (version >= 1 and not body.restore_life(state["life"])) or (version >= 2 and not body.restore_control(state["control"]))):
+	if body == null:
+		return null
+	var stone: Variant = state.get("alchemy_stone", 0.0)
+	var titan: Variant = state.get("alchemy_titan", 0.0)
+	if not _valid_effect_duration(stone, ConsumableProfile.STONE_LIMIT) or not _valid_effect_duration(titan, ConsumableProfile.TITAN_LIMIT):
+		body.free()
+		return null
+	body.stone_remaining = float(stone)
+	body.titan_remaining = float(titan)
+	if ((version >= 5 and not body.set_parameter("gravity_scale", state["gravity_scale"])) or (version >= 4 and not body.restore_editor(state["editor"])) or (version >= 3 and not body.restore_movement(state["movement"])) or not _restore_body_state(body, state) or (version >= 1 and not body.restore_life(state["life"])) or (version >= 2 and not body.restore_control(state["control"]))):
 		body.free()
 		return null
 	if body != null and body.record.category in ["food", "drink"]:

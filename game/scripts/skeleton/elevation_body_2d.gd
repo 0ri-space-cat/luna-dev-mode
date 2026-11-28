@@ -94,7 +94,7 @@ func configure_dynamics(mass: float, bounciness: float) -> bool:
 		return false
 	if bounciness < 0.0 or bounciness > 1.0:
 		return false
-	if is_attached() and mass > (CARRY_MASS_LIMIT if _carried else _carrier._seat_capacity):
+	if is_attached() and mass * _mass_multiplier() > (CARRY_MASS_LIMIT if _carried else _carrier._seat_capacity):
 		return false
 	_mass = mass
 	_bounciness = bounciness
@@ -366,15 +366,19 @@ func _attachment_height(carried: bool) -> float:
 	return body_height() if carried else _seat_height * body_size
 
 
+func _attachment_form_is_stable() -> bool:
+	return true
+
+
 func _can_attach(rider: SkeletonElevationBody2D, carried: bool) -> bool:
 	if not is_instance_valid(rider) or rider == self or has_passenger() or is_attached():
 		return false
-	if rider.is_attached() or rider.has_passenger():
+	if rider.is_attached() or rider.has_passenger() or not _attachment_form_is_stable() or not rider._attachment_form_is_stable():
 		return false
 	if carried:
-		if not rider._allows_pickup() or rider._mass > CARRY_MASS_LIMIT or rider.foot_radius() > foot_radius():
+		if not rider._allows_pickup() or rider._effective_mass() > CARRY_MASS_LIMIT or rider.foot_radius() > foot_radius():
 			return false
-	elif not _allows_ride() or rider._mass > _seat_capacity \
+	elif not _allows_ride() or rider._effective_mass() > _seat_capacity \
 			or rider.foot_radius() > foot_radius() * MAX_RIDER_FOOTPRINT_RATIO:
 		return false
 	return _attachment_space_is_safe(rider, carried)
@@ -454,12 +458,21 @@ func _recover_after_carrier_loss() -> void:
 		_sync_projection()
 
 
+func _mass_multiplier() -> float:
+	return 1.0
+
+
+func _effective_mass() -> float:
+	return _mass * _mass_multiplier()
+
+
 func _total_mass() -> float:
-	return _mass + _rider._mass if has_passenger() else _mass
+	var mass := _effective_mass()
+	return mass + _rider._effective_mass() if has_passenger() else mass
 
 
 func _load_factor() -> float:
-	return _mass / _total_mass()
+	return _effective_mass() / _total_mass()
 
 
 func can_fly() -> bool:
