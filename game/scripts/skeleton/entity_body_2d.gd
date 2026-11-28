@@ -16,6 +16,8 @@ const STONE_MASS_FACTOR := 4.0
 const TITAN_MASS_FACTOR := 5.0
 const TITAN_SIZE_FACTOR := 1.8
 const TITAN_MAX_SIZE := 3.0
+const SHRINK_FACTOR := 0.5
+const GROW_FACTOR := 1.6
 var brain := Brain.new()
 var world_registry
 var navigation = null
@@ -38,6 +40,8 @@ var jet_remaining := 0.0
 var glide_remaining := 0.0
 var stone_remaining := 0.0
 var titan_remaining := 0.0
+var potion_size_mode := ""
+var potion_size_remaining := 0.0
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
@@ -278,6 +282,10 @@ func tick_body_potions(delta: float) -> void:
 		titan_remaining = maxf(0.0, titan_remaining - delta)
 		if titan_remaining == 0.0:
 			_apply_body_size(float(get_parameter("size")))
+	if not potion_size_mode.is_empty() and delta > 0.0:
+		potion_size_remaining = maxf(0.0, potion_size_remaining - delta)
+		if potion_size_remaining == 0.0:
+			_finish_size_potion()
 	if had_potion_flight and not has_potion_flight():
 		thrust_requested = false
 
@@ -292,23 +300,54 @@ func clear_body_potions() -> void:
 	if titan_remaining > 0.0:
 		titan_remaining = 0.0
 		_apply_body_size(float(get_parameter("size")))
+	if not potion_size_mode.is_empty():
+		potion_size_remaining = 0.0
+		_finish_size_potion()
+
+
+func _finish_size_potion() -> void:
+	var baseline: float = get_parameter("size")
+	# A small body's exit stays open until there is room for the larger footprint.
+	if baseline > body_size and not _can_resize(baseline):
+		return
+	potion_size_mode = ""
+	_apply_body_size(baseline)
 
 
 func _active_body_size(base_size: float) -> float:
-	return minf(base_size * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE) if titan_remaining > 0.0 else base_size
+	var mode := "TITAN" if titan_remaining > 0.0 else potion_size_mode
+	return _potion_body_size(mode, base_size)
 
 
-func can_become_titan() -> bool:
-	return titan_remaining > 0.0 or _can_resize(minf(float(get_parameter("size")) * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE))
+static func _potion_body_size(mode: String, baseline: float) -> float:
+	match mode:
+		"SHRINK": return minf(baseline * SHRINK_FACTOR, 0.5)
+		"GROW": return minf(baseline * GROW_FACTOR, TITAN_MAX_SIZE)
+		"TITAN": return minf(baseline * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE)
+	return baseline
 
 
-func become_titan(seconds: float) -> void:
-	titan_remaining = maxf(titan_remaining, seconds)
+func can_apply_size_potion(mode: String) -> bool:
+	if is_attached() or has_passenger():
+		return false
+	var requested := _potion_body_size(mode, float(get_parameter("size")))
+	return is_equal_approx(requested, body_size) or _can_resize(requested)
+
+
+func apply_size_potion(mode: String, seconds: float) -> void:
+	if mode == "TITAN":
+		titan_remaining = maxf(titan_remaining, seconds)
+		potion_size_mode = ""
+		potion_size_remaining = 0.0
+	else:
+		titan_remaining = 0.0
+		potion_size_remaining = maxf(potion_size_remaining, seconds) if potion_size_mode == mode else seconds
+		potion_size_mode = mode
 	_apply_body_size(_active_body_size(float(get_parameter("size"))))
 
 
 func _attachment_form_is_stable() -> bool:
-	return titan_remaining <= 0.0
+	return titan_remaining <= 0.0 and potion_size_mode.is_empty()
 
 
 func _mass_multiplier() -> float:

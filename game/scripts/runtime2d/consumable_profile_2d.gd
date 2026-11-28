@@ -7,6 +7,8 @@ const GLIDE_LIMIT := 60
 const WIND_LIMIT := 24
 const STONE_LIMIT := 35
 const TITAN_LIMIT := 35
+const SIZE_POTION_LIMIT := 35
+const SIZE_EFFECTS := ["COSMO", "SHRINK", "GROW", "TITAN"]
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
 const FREEZE_LIMIT := 40
@@ -32,6 +34,9 @@ const EFFECTS := {
 	"WIND": {"argument": "POWER", "max": WIND_LIMIT, "food": false},
 	"STONE": {"argument": "SECONDS", "max": STONE_LIMIT, "food": false},
 	"TITAN": {"argument": "SECONDS", "max": TITAN_LIMIT, "food": false},
+	"COSMO": {"argument": "SECONDS", "max": SIZE_POTION_LIMIT, "food": false},
+	"SHRINK": {"argument": "SECONDS", "max": SIZE_POTION_LIMIT, "food": false},
+	"GROW": {"argument": "SECONDS", "max": SIZE_POTION_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -49,6 +54,7 @@ const RECIPES := {
 	"ALC-R07": [{"id": "ELECTRO", "value": 8}],
 	"ALC-R08": [{"id": "GLOW", "value": GLOW_LIMIT}],
 	"ALC-R09": [{"id": "CLEAR"}],
+	"ALC-R11": [{"id": "COSMO", "value": 14}],
 	"ALC-R12": [{"id": "HEAL", "value": 25}],
 	"ALC-R13": [{"id": "MORI"}],
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
@@ -62,6 +68,8 @@ const RECIPES := {
 	"ALC-R34": [{"id": "JET", "value": 30}],
 	"ALC-R35": [{"id": "GLIDE", "value": 36}],
 	"ALC-R37": [{"id": "ICE", "value": 75}],
+	"ALC-R43": [{"id": "SHRINK", "value": 18}],
+	"ALC-R44": [{"id": "GROW", "value": 18}],
 }
 
 
@@ -69,12 +77,17 @@ static func valid_effects(effects: Variant, food: bool) -> bool:
 	if not effects is Array or effects.size() > MAX_EFFECTS:
 		return false
 	var used := {}
+	var has_size_effect := false
 	for effect in effects:
 		if not effect is Dictionary:
 			return false
 		var id: Variant = effect.get("id")
 		if not id is String or not EFFECTS.has(id) or used.has(id):
 			return false
+		if id in SIZE_EFFECTS:
+			if has_size_effect:
+				return false
+			has_size_effect = true
 		var spec: Dictionary = EFFECTS[id]
 		if food and not spec["food"]:
 			return false

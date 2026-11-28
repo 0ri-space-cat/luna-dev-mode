@@ -164,6 +164,8 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_stone"] = body.stone_remaining
 		if body.titan_remaining > 0.0:
 			data["alchemy_titan"] = body.titan_remaining
+		if not body.potion_size_mode.is_empty():
+			data["alchemy_size"] = {"mode": body.potion_size_mode, "remaining": body.potion_size_remaining}
 		if body.jet_remaining > 0.0:
 			data["alchemy_jet"] = body.jet_remaining
 		if body.glide_remaining > 0.0:
@@ -250,8 +252,14 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 	if not _valid_effect_duration(stone, ConsumableProfile.STONE_LIMIT) or not _valid_effect_duration(titan, ConsumableProfile.TITAN_LIMIT):
 		body.free()
 		return null
+	var scale: Variant = state.get("alchemy_size", {})
+	if not _valid_size_potion(scale) or (not scale.is_empty() and (version < 3 or float(titan) > 0.0)):
+		body.free()
+		return null
 	body.stone_remaining = float(stone)
 	body.titan_remaining = float(titan)
+	body.potion_size_mode = scale.get("mode", "")
+	body.potion_size_remaining = float(scale.get("remaining", 0.0))
 	if ((version >= 5 and not body.set_parameter("gravity_scale", state["gravity_scale"])) or (version >= 4 and not body.restore_editor(state["editor"])) or (version >= 3 and not body.restore_movement(state["movement"])) or not _restore_body_state(body, state) or (version >= 1 and not body.restore_life(state["life"])) or (version >= 2 and not body.restore_control(state["control"]))):
 		body.free()
 		return null
@@ -306,6 +314,18 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 			body.free()
 			return null
 	return body
+
+
+func _valid_size_potion(data: Variant) -> bool:
+	if not data is Dictionary:
+		return false
+	if data.is_empty():
+		return true
+	var mode: Variant = data.get("mode")
+	var remaining: Variant = data.get("remaining")
+	return data.size() == 2 and mode in ["SHRINK", "GROW"] \
+		and _valid_effect_duration(remaining, ConsumableProfile.SIZE_POTION_LIMIT) \
+		and (mode == "SHRINK" or float(remaining) > 0.0)
 
 
 func _valid_effect_duration(value: Variant, maximum: float) -> bool:

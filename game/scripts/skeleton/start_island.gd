@@ -3527,7 +3527,7 @@ func perform_music(phrase: String) -> bool:
 		"M03":
 			if _music_original_scale > 0.0:
 				return true
-			var prior: float = actor.body_size
+			var prior: float = actor.get_parameter("size")
 			if not actor.set_parameter("size", minf(prior, 0.5)):
 				return false
 			_music_original_scale = prior
@@ -4033,6 +4033,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	var drink_near_water := receiver == actor and not impact.is_finite() and receiver.motion.grounded
 	var ice_support := _near_ice_area(actor.position) if drink_near_water and cold_support == null else cold_support
 	var can_chill := Thermal.can_chill(receiver)
+	var size_effect := ""
 	for effect in effects:
 		match effect["id"]:
 			"MIST", "WIND":
@@ -4070,8 +4071,15 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"STONE":
 				if receiver == null or receiver.is_attached():
 					return false
-			"TITAN":
-				if receiver == null or not receiver.can_become_titan():
+			"COSMO", "SHRINK", "GROW", "TITAN":
+				if receiver == null:
+					return false
+				size_effect = effect["id"]
+				if size_effect == "COSMO":
+					size_effect = "SHRINK" if randf() < 0.5 else "GROW"
+				if not receiver.can_apply_size_potion(size_effect):
+					if receiver == actor:
+						$Interface/SaveNotice.text = "Для изменения размера нужно свободное место."
 					return false
 			"SWIM":
 				if receiver != actor:
@@ -4119,8 +4127,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.start_glide(amount)
 			"STONE":
 				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
-			"TITAN":
-				receiver.become_titan(amount)
+			"COSMO", "SHRINK", "GROW", "TITAN":
+				receiver.apply_size_potion(size_effect, amount)
 			"GLOW":
 				if receiver == actor:
 					_alchemy_glow.restore(maxf(_alchemy_glow.remaining, amount))
@@ -5088,6 +5096,10 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  Камень %d с" % ceili(actor.stone_remaining)
 	if actor.titan_remaining > 0.0:
 		_status.text += "  ·  Титан %d с" % ceili(actor.titan_remaining)
+	if actor.potion_size_remaining > 0.0:
+		_status.text += "  ·  Размер %d с" % ceili(actor.potion_size_remaining)
+	elif not actor.potion_size_mode.is_empty():
+		_status.text += "  ·  Размер восстановится на свободном месте"
 	if flute_owned:
 		_status.text += "  ·  M: свирель"
 	if social.prism_owned:
