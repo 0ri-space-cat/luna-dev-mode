@@ -29,6 +29,7 @@ var consumable_flight_remaining := 0.0
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
+var luna_obscured := false
 var thermal_state := {}:
 	set(value):
 		thermal_state = value
@@ -482,7 +483,7 @@ func is_alchemically_frozen() -> bool:
 
 
 func alchemy_pauses_pursuit() -> bool:
-	return is_alchemically_wet() or is_alchemically_frozen()
+	return luna_obscured or is_alchemically_wet() or is_alchemically_frozen()
 
 
 func movement_multiplier() -> float:

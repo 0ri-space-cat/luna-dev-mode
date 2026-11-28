@@ -10,7 +10,7 @@ const REBOUND := 0.66
 var effects: Array:
 	set(value):
 		effects = value
-		reacts_with_water = effects.any(func(effect): return effect["id"] in ["ELECTRO", "CHILL", "ICE"])
+		reacts_with_water = effects.any(func(effect): return effect["id"] in ["ELECTRO", "CHILL", "ICE", "MIST"])
 var reacts_with_water := false
 var hit_body: Callable
 var hit_water: Callable

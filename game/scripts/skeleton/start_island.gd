@@ -196,9 +196,11 @@ var flask_effect := ""
 var flask_override: Variant = null
 var _consumable_editor: PanelContainer
 var _consumable_target := ""
+var mist: AlchemyMist
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
+const AlchemyMist = preload("res://scripts/skeleton/alchemy_mist_2d.gd")
 const FlaskPortion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const FLASK_AIM_SECONDS := 0.33
 var mia_experienced := false
@@ -3757,6 +3759,9 @@ func _setup_alchemy() -> void:
 	electro = ElectricDischarge.new()
 	electro.home = self
 	add_child(electro)
+	mist = AlchemyMist.new()
+	mist.z_index = 8
+	add_child(mist)
 	var panel := AlchemyPanel.new()
 	$Interface.add_child(panel)
 	panel.try_effect.connect(_apply_lab_effect)
@@ -4021,6 +4026,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	var can_chill := Thermal.can_chill(receiver)
 	for effect in effects:
 		match effect["id"]:
+			"MIST":
+				if mist == null or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
+					return false
 			"CHILL":
 				if not can_chill and cold_support == null:
 					return false
@@ -4058,6 +4066,12 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	for effect in effects:
 		var amount: int = int(effect.get("value", 0))
 		match effect["id"]:
+			"MIST":
+				var point := receiver.position if receiver != null else impact
+				var height := water.surface if water != null else impact_height
+				if receiver != null:
+					height = receiver.motion.elevation
+				mist.release_at(point, height, _entity_location(point), amount)
 			"CHILL", "ICE":
 				var support := cold_support if effect["id"] == "CHILL" else ice_support
 				if support != null:
@@ -4922,6 +4936,8 @@ func forest_dream_active() -> bool:
 
 func _physics_process(delta: float) -> void:
 	var effect_delta := world_clock.sim_delta(delta) if not is_instance_valid(_debug_editor) else 0.0
+	if mist != null:
+		mist.tick(effect_delta)
 	if keyboard and _flask_hold >= 0.0:
 		if Input.is_physical_key_pressed(KEY_E) and _can_use_flask():
 			_flask_hold += delta
@@ -4933,6 +4949,7 @@ func _physics_process(delta: float) -> void:
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
 		body.location_id = _entity_location(body.position)
+		body.luna_obscured = mist != null and mist.obscures(body, actor)
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, effect_delta)
 		if electro != null and not body.electric_charge.is_empty():
@@ -6058,6 +6075,8 @@ func make_snapshot() -> Dictionary:
 		data["hourglass_owned"] = hourglass_owned
 		data["flask_state"] = flask_state
 		data["flask_effect"] = flask_effect
+		if mist != null:
+			data["alchemy_mist"] = mist.snapshot()
 		if flask_override != null:
 			data["flask_override"] = flask_override.duplicate(true)
 		if is_instance_valid(_flask_portion) and not _flask_portion.is_queued_for_deletion():
@@ -6213,6 +6232,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_recipe: Variant = data.get("flask_effect", "")
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
+	var next_mist: Variant = data.get("alchemy_mist", [])
+	if not AlchemyMist.valid_snapshot(next_mist, _entity_location) or (mist == null and not next_mist.is_empty()):
+		return false
 	if not next_portion is Dictionary:
 		return false
 	if not next_portion.is_empty() and (next_flask == 0 or not FlaskPortion.valid_snapshot(next_portion)):
@@ -6635,6 +6657,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
 		return false
+	if mist != null:
+		mist.restore(next_mist)
 	if music_pavilion != null:
 		music_pavilion.restore(next_pavilion_origin)
 	if waterfall_guardian != null:

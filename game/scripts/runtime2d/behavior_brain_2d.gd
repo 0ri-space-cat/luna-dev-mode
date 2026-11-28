@@ -56,7 +56,7 @@ func direction_for(actor: CharacterBody2D, registry, delta: float) -> Vector2:
 	var target_position := Vector2.ZERO
 	for entry in options:
 		if mode == "CHASE" and entry["group"] == "LUNA" \
-				and actor.has_method("is_alchemically_wet") and actor.is_alchemically_wet():
+				and actor.has_method("alchemy_pauses_pursuit") and actor.alchemy_pauses_pursuit():
 			continue
 		var d: float = actor.global_position.distance_squared_to(entry["position"])
 		if d < nearest_sq:
