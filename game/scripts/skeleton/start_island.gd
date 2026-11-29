@@ -3216,6 +3216,10 @@ func _spawn_city() -> void:
 			City.CRATE:
 				body.set_parameter("mass", 1.3)
 				body.set_parameter("pickable", true)
+			City.UMBRELLA:
+				body.set_parameter("alive", true)
+				body.set_parameter("behavior_mode", "IDLE")
+				body.set_parameter("size", 0.75)
 	for entry in make_snapshot()["entities"]:
 		for definition in City.DEFINITIONS:
 			if entry["id"] == definition["id"]:
@@ -4012,7 +4016,9 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 	var id: String = effects[0]["id"]
 	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
 		or (id == "WIND" and AlchemyGust.eligible(body)) \
-		or (id == "TEMPO" and body.record.category in ["prop", "fridge"]) or Thermal.accepts_inactive(body, id)
+		or (id == "TEMPO" and body.record.category in ["prop", "fridge"]) \
+		or (id in ["ANIMATE_COMPANION", "ANIMATE_UMBRELLA"] and body.supports_animated_item()) \
+		or Thermal.accepts_inactive(body, id)
 
 
 func _ice_area(point: Vector2) -> ActiveDuration:
@@ -4091,6 +4097,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"HEAL", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
+			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
+				if receiver == null or not receiver.supports_animated_item():
+					return false
 			"STONE":
 				if receiver == null or receiver.is_attached():
 					return false
@@ -4157,6 +4166,12 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.start_glide(amount)
 			"TEMPO":
 				receiver.start_tempo(amount)
+			"ANIMATE_COMPANION":
+				if not receiver.start_animated_item("COMPANION", actor.entity_id, amount):
+					return false
+			"ANIMATE_UMBRELLA":
+				if not receiver.start_animated_item("UMBRELLA", actor.entity_id, amount):
+					return false
 			"WORLD_HASTE":
 				_world_haste.restore(maxf(_world_haste.remaining, amount))
 			"CHARM", "RAGE":

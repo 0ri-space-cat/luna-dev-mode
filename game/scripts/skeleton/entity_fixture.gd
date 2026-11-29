@@ -352,12 +352,24 @@ func _valid_alchemy_disposition(state: Variant, body: EntityBody) -> bool:
 		return true
 	var source: Variant = state.get("source")
 	var mode: Variant = state.get("mode")
+	var duration_limit: int = ConsumableProfile.ANIMATED_ITEM_LIMIT \
+		if mode in ["COMPANION", "UMBRELLA"] else ConsumableProfile.DISPOSITION_LIMIT
+	var base_valid: bool = source is String and source.length() <= 96 and source.is_valid_identifier() \
+		and source != body.entity_id \
+		and _valid_effect_duration(state.get("remaining"), duration_limit) \
+		and float(state["remaining"]) > 0.0 \
+		and _valid_effect_duration(state.get("cooldown"), EntityBody.ALCHEMY_SHOVE_INTERVAL)
+	if mode in ["COMPANION", "UMBRELLA"]:
+		var original_alive: Variant = state.get("original_alive")
+		var original_health: Variant = state.get("original_health")
+		var health_spec: Dictionary = body.record.registry.get_spec(body.record.category, "health")
+		return state.size() == 6 and body.supports_animated_item() and source == ENTITY_ID \
+			and original_alive is bool and typeof(original_health) == TYPE_INT \
+			and int(original_health) >= health_spec["min"] and int(original_health) <= health_spec["max"] \
+			and base_valid
 	return state.size() == 4 and body.supports_alchemy_disposition() \
 		and mode in ConsumableProfile.DISPOSITION_EFFECTS and source is String \
-		and source.length() <= 96 and source.is_valid_identifier() and source != body.entity_id \
-		and _valid_effect_duration(state.get("remaining"), ConsumableProfile.DISPOSITION_LIMIT) \
-		and float(state["remaining"]) > 0.0 \
-		and _valid_effect_duration(state.get("cooldown"), EntityBody.ALCHEMY_SHOVE_INTERVAL) \
+		and mode in ["CHARM", "RAGE"] and base_valid \
 		and (mode == "RAGE" or float(state["cooldown"]) == 0.0)
 
 

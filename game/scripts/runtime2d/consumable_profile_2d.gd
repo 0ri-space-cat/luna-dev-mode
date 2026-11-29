@@ -11,7 +11,7 @@ const SIZE_POTION_LIMIT := 35
 const TEMPO_LIMIT := 32
 const WORLD_HASTE_LIMIT := 60
 const DISPOSITION_LIMIT := 40
-const DISPOSITION_EFFECTS := ["CHARM", "RAGE"]
+const DISPOSITION_EFFECTS := ["CHARM", "RAGE", "COMPANION", "UMBRELLA"]
 const SIZE_EFFECTS := ["COSMO", "SHRINK", "GROW", "TITAN"]
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
@@ -20,6 +20,7 @@ const CHILL_LIMIT := 18
 const ICE_LIMIT := 90
 const MIST_LIMIT := 25
 const DORMANT_LIMIT := 60
+const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
@@ -47,6 +48,8 @@ const EFFECTS := {
 	"WORLD_HASTE": {"argument": "SECONDS", "max": WORLD_HASTE_LIMIT, "food": false},
 	"CHARM": {"argument": "SECONDS", "max": DISPOSITION_LIMIT, "food": false},
 	"RAGE": {"argument": "SECONDS", "max": DISPOSITION_LIMIT, "food": false},
+	"ANIMATE_COMPANION": {"argument": "SECONDS", "max": ANIMATED_ITEM_LIMIT, "food": false},
+	"ANIMATE_UMBRELLA": {"argument": "SECONDS", "max": ANIMATED_ITEM_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -70,6 +73,8 @@ const RECIPES := {
 	"ALC-R13": [{"id": "MORI"}],
 	"ALC-R14": [{"id": "CHARM", "value": 22}],
 	"ALC-R15": [{"id": "RAGE", "value": 18}],
+	"ALC-R31": [{"id": "ANIMATE_COMPANION", "value": ANIMATED_ITEM_LIMIT}],
+	"ALC-R32": [{"id": "ANIMATE_UMBRELLA", "value": ANIMATED_ITEM_LIMIT}],
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
 	"ALC-R23": [{"id": "MIST", "value": 14}],

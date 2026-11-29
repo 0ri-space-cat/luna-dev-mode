@@ -47,6 +47,7 @@ const TOFFI := "C0_TOFFI" # Stable historical ID; ordinary home is now the meado
 const YUKI := "C4_YUKI"
 const ORI := "C3_ORI"
 const CRATE := "C0_CRATE"
+const UMBRELLA := "C1_UMBRELLA"
 const BENCH_ROUTE := [Vector2(5020, 465), Vector2(4830, 465), Vector2(4685, 465)]
 const RAY_REST := Vector2(4615, 500)
 const DEFINITIONS := [
@@ -58,6 +59,7 @@ const DEFINITIONS := [
 	{"id": YUKI, "category": "yuki", "label": "Юки", "material": "FABRIC", "point": Vector2(5700, 620), "height": 0.0},
 	{"id": ORI, "category": "ori", "label": "Ори", "material": "FABRIC", "point": Vector2(6050, 620), "height": 0.0},
 	{"id": CRATE, "category": "prop", "label": "Ящик", "material": "WOOD", "point": Vector2(4670, 355), "height": 0.0},
+	{"id": UMBRELLA, "category": "prop", "label": "Зонтик", "material": "FABRIC", "point": Vector2(4780, 405), "height": 0.0},
 ]
 
 

@@ -23,6 +23,7 @@ const LOCAL_SLOW := 0.55
 const LOCAL_FAST := 1.7
 const ALCHEMY_DISPOSITION_RANGE := 200.0
 const ALCHEMY_SHOVE_INTERVAL := 1.5
+const ALCHEMY_PROTECTION_RANGE := 125.0
 var brain := Brain.new()
 var world_registry
 var navigation = null
@@ -94,7 +95,13 @@ func _ready() -> void:
 func refresh_form_marker() -> void:
 	if not is_instance_valid(_marker):
 		return
-	if record.category == "mouse":
+	if entity_id == "C1_UMBRELLA":
+		_marker.polygon = PackedVector2Array([
+			Vector2(-18, 0), Vector2(0, -27), Vector2(18, 0), Vector2(10, 0),
+			Vector2(7, -7), Vector2(4, 0), Vector2(3, 18), Vector2(7, 20),
+			Vector2(-2, 20), Vector2(1, 18), Vector2(-1, 0),
+		])
+	elif record.category == "mouse":
 		_marker.polygon = PackedVector2Array([Vector2(-12, 0), Vector2(-12, -11), Vector2(-7, -23), Vector2(-2, -15), Vector2(4, -15), Vector2(9, -23), Vector2(12, -9), Vector2(12, 0)])
 	elif record.category in ["cat", "fox"]:
 		_marker.polygon = PackedVector2Array([Vector2(-12, 0), Vector2(-13, -17), Vector2(-11, -29), Vector2(-3, -22), Vector2(3, -22), Vector2(11, -29), Vector2(13, -17), Vector2(12, 0)])
@@ -304,6 +311,33 @@ func supports_alchemy_disposition() -> bool:
 		or record.category in ["emot", "emot_giant", "fridge", "prop"])
 
 
+func supports_animated_item() -> bool:
+	return supports_consumable_life() and not is_attached() and not has_passenger() \
+		and get_parameter("control_source") == "NONE" and life_suspended_remaining <= 0.0
+
+
+func start_animated_item(mode: String, source: String, seconds: float) -> bool:
+	if not supports_animated_item() or mode not in ["COMPANION", "UMBRELLA"]:
+		return false
+	var original_alive: bool = alchemy_disposition.get("original_alive", get_parameter("alive"))
+	var original_health: int = alchemy_disposition.get("original_health", get_parameter("health"))
+	if not original_alive and not set_parameter("alive", true):
+		return false
+	var cooldown: float = alchemy_disposition.get("cooldown", 0.0) if mode == "UMBRELLA" else 0.0
+	alchemy_disposition = {
+		"mode": mode, "source": source, "remaining": seconds, "cooldown": cooldown,
+		"original_alive": original_alive, "original_health": original_health,
+	}
+	return true
+
+
+func _finish_animated_item() -> void:
+	if not alchemy_disposition.has("original_alive"):
+		return
+	set_parameter("alive", alchemy_disposition["original_alive"])
+	record.set_parameter("health", alchemy_disposition["original_health"])
+
+
 func start_alchemy_disposition(mode: String, source: String, seconds: float) -> void:
 	var cooldown: float = alchemy_disposition.get("cooldown", 0.0) if mode == "RAGE" else 0.0
 	alchemy_disposition = {"mode": mode, "source": source, "remaining": seconds, "cooldown": cooldown}
@@ -319,6 +353,7 @@ func tick_body_potions(delta: float) -> void:
 		alchemy_disposition["remaining"] = maxf(0.0, alchemy_disposition["remaining"] - delta)
 		alchemy_disposition["cooldown"] = maxf(0.0, alchemy_disposition["cooldown"] - delta)
 		if alchemy_disposition["remaining"] == 0.0 or not get_parameter("alive"):
+			_finish_animated_item()
 			alchemy_disposition.clear()
 	if titan_remaining > 0.0:
 		titan_remaining = maxf(0.0, titan_remaining - delta)
@@ -340,6 +375,7 @@ func clear_body_potions() -> void:
 	glide_remaining = 0.0
 	stone_remaining = 0.0
 	tempo_remaining = 0.0
+	_finish_animated_item()
 	alchemy_disposition.clear()
 	if titan_remaining > 0.0:
 		titan_remaining = 0.0
@@ -567,20 +603,40 @@ func _uses_alchemy_social_motion() -> bool:
 
 
 func _alchemy_social_target() -> SkeletonElevationBody2D:
-	if alchemy_disposition["mode"] == "CHARM":
-		var source := world_registry.get_entity(alchemy_disposition["source"]) as SkeletonElevationBody2D
-		if _can_sense_social_target(source) and position.distance_to(source.position) <= ALCHEMY_DISPOSITION_RANGE:
+	var mode: String = alchemy_disposition["mode"]
+	var source := world_registry.get_entity(alchemy_disposition["source"]) as SkeletonElevationBody2D
+	if mode in ["CHARM", "UMBRELLA"] and _can_sense_social_target(source):
+		if mode == "UMBRELLA":
+			var target := _nearest_social_target(true, source)
+			if target != null:
+				return target
 			return source
-		return null
-	if is_alchemically_wet():
+		return source if position.distance_to(source.position) <= ALCHEMY_DISPOSITION_RANGE else null
+	if mode == "COMPANION" and _can_sense_social_target(source):
+		var threat := _nearest_social_target(false, source, true)
+		if threat != null:
+			return threat
+		return source
+	if mode == "RAGE":
+		return _nearest_social_target(false, null)
+	return null
+
+
+func _nearest_social_target(exclude_luna: bool, source: SkeletonElevationBody2D,
+		protect_source: bool = false) -> SkeletonElevationBody2D:
+	if alchemy_disposition["mode"] == "RAGE" and is_alchemically_wet():
 		return null
 	var nearest: SkeletonElevationBody2D
 	var nearest_distance := INF
 	for entry: Dictionary in world_registry.candidates_2d(entity_id, global_position, "ANY", ALCHEMY_DISPOSITION_RANGE, location_id):
-		if entry["group"] == "LUNA" and luna_obscured:
+		if entry["group"] == "LUNA" and (exclude_luna or luna_obscured):
 			continue
 		var target := world_registry.get_entity(entry["id"]) as SkeletonElevationBody2D
 		if not _can_sense_social_target(target):
+			continue
+		if protect_source and (target == source or target.get_parameter("luna_relation") != "HOSTILE" \
+				or target.get_parameter("behavior_mode") != "CHASE" \
+				or source.position.distance_to(target.position) > ALCHEMY_PROTECTION_RANGE):
 			continue
 		var distance := position.distance_squared_to(target.position)
 		if distance < nearest_distance:
@@ -591,13 +647,18 @@ func _alchemy_social_target() -> SkeletonElevationBody2D:
 
 func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
 	var gap := foot_radius() + target.foot_radius()
-	if alchemy_disposition["mode"] == "CHARM":
+	var mode: String = alchemy_disposition["mode"]
+	if mode in ["CHARM", "UMBRELLA"] and target.entity_id == alchemy_disposition["source"]:
 		return _approach_on_support(target.position, gap + 12.0)
 	if position.distance_to(target.position) > gap + 7.0:
 		return _approach_on_support(target.position, gap + 7.0)
 	if alchemy_disposition["cooldown"] > 0.0 or not target.motion.grounded or target.has_passenger():
 		return Vector2.ZERO
 	var heading := position.direction_to(target.position)
+	if mode == "COMPANION" and target.entity_id != alchemy_disposition["source"]:
+		var source := world_registry.get_entity(alchemy_disposition["source"]) as SkeletonElevationBody2D
+		if source != null:
+			heading = (target.position - source.position).normalized()
 	var landing := target.position + heading * 22.0
 	var feet: float = target.motion.elevation
 	var force := 45.0 * minf(target._effective_mass(), 1.0)
@@ -763,6 +824,9 @@ func _draw() -> void:
 		var end := 1.6 if tempo_fast else 0.65
 		draw_arc(center, radius + 7.0, 0.1, end, 16, tint, 1.5, true)
 		draw_arc(center, radius + 7.0, PI + 0.1, PI + end, 16, tint, 1.5, true)
+	if not alchemy_disposition.is_empty():
+		var tint := Color("f49b67") if alchemy_disposition["mode"] in ["RAGE", "UMBRELLA"] else Color("dfb7fa")
+		draw_arc(center, radius + 11.0, 0.0, TAU, 20, tint, 1.5, true)
 	if stone_remaining > 0.0:
 		draw_arc(center, radius + 4.0, 0.0, TAU, 8, Color("aaa6b5"), 3.0, true)
 	match thermal_state.get("mode", ""):
