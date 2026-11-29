@@ -54,6 +54,7 @@ var alchemy_disposition := {}
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
+var garden_calm := false
 var root_remaining := 0.0
 var magnet_remaining := 0.0
 var angel_remaining := 0.0
@@ -669,6 +670,8 @@ func sensed_angel() -> SkeletonElevationBody2D:
 
 
 func _uses_alchemy_social_motion() -> bool:
+	if garden_calm and alchemy_disposition.get("mode") in ["RAGE", "UMBRELLA"]:
+		return false
 	return not alchemy_disposition.is_empty() and not is_attached() and not has_passenger() \
 		and get_parameter("control_source") == "NONE"
 
@@ -852,7 +855,7 @@ func is_alchemically_frozen() -> bool:
 
 
 func alchemy_pauses_pursuit() -> bool:
-	return root_remaining > 0.0 or luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
+	return garden_calm or root_remaining > 0.0 or luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
 
 
 func movement_multiplier() -> float:

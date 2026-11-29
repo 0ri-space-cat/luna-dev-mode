@@ -205,6 +205,8 @@ var spatial_shift: SpatialShift
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
+const AlchemyGarden = preload("res://scripts/skeleton/alchemy_garden_2d.gd")
+var garden: AlchemyGarden
 const AlchemyMist = preload("res://scripts/skeleton/alchemy_mist_2d.gd")
 const AlchemyGust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const SpatialShift = preload("res://scripts/skeleton/spatial_shift_2d.gd")
@@ -3787,6 +3789,9 @@ func _setup_alchemy() -> void:
 	mist = AlchemyMist.new()
 	mist.z_index = 8
 	add_child(mist)
+	garden = AlchemyGarden.new()
+	garden.z_index = 2
+	add_child(garden)
 	gust = AlchemyGust.new()
 	gust.home = self
 	gust.z_index = 8
@@ -4070,6 +4075,13 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				if (mist == null if effect["id"] == "MIST" else gust == null) \
 						or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
 					return false
+			"GARDEN":
+				if garden == null or water != null or (receiver != null and (not receiver.motion.grounded or receiver._current_water() != null)):
+					return false
+				var center := receiver.position if receiver != null else impact
+				var height := receiver.motion.elevation if receiver != null else impact_height
+				if not center.is_finite() or not is_finite(height) or not actor.motion._has_support(center, height, _surfaces, true):
+					return false
 			"ROOTS":
 				if (receiver == null and (not impact.is_finite() or water != null or not is_finite(impact_height))) \
 						or (not impact.is_finite() and receiver != null and not receiver.motion.grounded):
@@ -4148,6 +4160,11 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					var direction_on_release := crystal_observer.facing if heading.is_zero_approx() else heading
 					var emitter := receiver if not impact.is_finite() else null
 					gust.release_at(Vector3(point.x, point.y, height + 10.0), direction_on_release, emitter, amount)
+			"GARDEN":
+				var center := receiver.position if receiver != null else impact
+				var height := receiver.motion.elevation if receiver != null else impact_height
+				garden.grow_at(center, height, amount)
+				_update_garden(entities.list_ids(), 0)
 			"ROOTS":
 				var center := receiver.position if receiver != null else impact
 				var height := receiver.motion.elevation if receiver != null else impact_height
@@ -5052,6 +5069,29 @@ func _world_motion_scale() -> float:
 	return WORLD_HASTE_FACTOR if _world_haste.remaining > 0.0 else 1.0
 
 
+func _update_garden(bodies: Array[String], healing_ticks: int) -> void:
+	if garden == null:
+		return
+	var active := garden.time.remaining > 0.0
+	var room := _phase_scene(garden.center) if active else ""
+	for identity in bodies:
+		var body := entities.get_entity(identity) as EntityBody
+		body.garden_calm = false
+		if not active or not body.get_parameter("alive") or not body.visible \
+				or absf(body.motion.elevation - garden.height) > AlchemyGarden.HEIGHT \
+				or body.position.distance_squared_to(garden.center) > AlchemyGarden.RADIUS * AlchemyGarden.RADIUS \
+				or _phase_scene(body.position) != room:
+			continue
+		if body != actor and not (body is Fauna or body.supports_alchemy_disposition()):
+			continue
+		var from := Vector3(garden.center.x, garden.center.y, garden.height + 8.0)
+		var to := Vector3(body.position.x, body.position.y, body.motion.elevation + 8.0)
+		if EntityBody.segment_clears_walls(from, to, _walls):
+			body.garden_calm = true
+			if healing_ticks > 0:
+				body.heal_body(healing_ticks * 2)
+
+
 func _root_nearby(center: Vector2, height: float, duration: float) -> void:
 	var room := _phase_scene(center)
 	for identity in entities.list_ids():
@@ -5163,6 +5203,8 @@ func _physics_process(delta: float) -> void:
 	for source in magnet_sources:
 		_pull_magnetic_neighbors(source, bodies, effect_delta)
 	_update_angel_attraction(bodies, angel_sources)
+	if garden != null:
+		_update_garden(bodies, garden.tick(effect_delta))
 	if electro != null:
 		electro.tick(effect_delta)
 	if gust != null:
@@ -6322,6 +6364,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			data["phase_history"] = _phase_history.snapshot()
 		if mist != null:
 			data["alchemy_mist"] = mist.snapshot()
+		if garden != null and garden.time.remaining > 0.0:
+			data["alchemy_garden"] = garden.snapshot()
 		if flask_override != null:
 			data["flask_override"] = flask_override.duplicate(true)
 		if is_instance_valid(_flask_portion) and not _flask_portion.is_queued_for_deletion():
@@ -6480,6 +6524,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_recipe: Variant = data.get("flask_effect", "")
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
+	var next_garden: Variant = data.get("alchemy_garden", {})
+	if not AlchemyGarden.valid_snapshot(next_garden) or (garden == null and not next_garden.is_empty()):
+		return false
 	var next_mist: Variant = data.get("alchemy_mist", [])
 	if not AlchemyMist.valid_snapshot(next_mist, _entity_location) or (mist == null and not next_mist.is_empty()):
 		return false
@@ -6920,6 +6967,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		spatial_shift.clear()
 	if mist != null:
 		mist.restore(next_mist)
+	if garden != null:
+		garden.restore(next_garden)
+		_update_garden(entities.list_ids(), 0)
 	if music_pavilion != null:
 		music_pavilion.restore(next_pavilion_origin)
 	if waterfall_guardian != null:

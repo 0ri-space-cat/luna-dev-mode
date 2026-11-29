@@ -24,6 +24,7 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const GARDEN_LIMIT := 40
 const ROOT_LIMIT := 20
 const MAGNET_LIMIT := 30
 const ANGEL_LIMIT := 30
@@ -36,6 +37,7 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"GARDEN": {"argument": "SECONDS", "max": GARDEN_LIMIT, "food": false},
 	"ROOTS": {"argument": "SECONDS", "max": ROOT_LIMIT, "food": false},
 	"MAGNET": {"argument": "SECONDS", "max": MAGNET_LIMIT, "food": false},
 	"ANGEL_AURA": {"argument": "SECONDS", "max": ANGEL_LIMIT, "food": false},
@@ -94,6 +96,7 @@ const RECIPES := {
 	"ALC-R27": [{"id": "WORLD_HASTE", "value": WORLD_HASTE_LIMIT}],
 	"ALC-R28": [{"id": "DORMANT", "value": DORMANT_LIMIT}],
 	"ALC-R30": [{"id": "NIGHT"}],
+	"ALC-R33": [{"id": "GARDEN", "value": 24}],
 	"ALC-R34": [{"id": "JET", "value": 30}],
 	"ALC-R35": [{"id": "GLIDE", "value": 36}],
 	"ALC-R36": [{"id": "PHASE_SHIFT"}],

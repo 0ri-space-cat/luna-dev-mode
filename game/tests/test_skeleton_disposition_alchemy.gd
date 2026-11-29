@@ -34,6 +34,7 @@ func _run() -> void:
 	assert(await _rage(fox))
 	assert(await _underwater_reaction())
 	assert(await _angel())
+	assert(await _garden())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".tmp"]:
@@ -160,6 +161,40 @@ func _angel() -> bool:
 		await physics_frame
 	assert(fox.consumable_glow_remaining > 0.0 and fox.alchemy_regen_remaining > 0.0)
 	assert(neighbor.sensed_angel() == fox and home.actor.angel_remaining == 0.0)
+	return true
+
+
+func _garden() -> bool:
+	_move_luna(IN_MEADOW)
+	var fox := home.get_natural_fauna(FOX)
+	var outside := home.get_natural_fauna(SECOND_NEIGHBOR)
+	home._place_friend(fox, IN_MEADOW + Vector2(70, 0), 0.0)
+	home._place_friend(outside, Vector2(1295, 185), 0.0)
+	assert(fox.record.set_parameter("health", 33) and outside.record.set_parameter("health", 44))
+	assert(fox.set_parameter("luna_relation", "HOSTILE") and fox.set_parameter("behavior_mode", "CHASE"))
+	assert(home.actor.record.set_parameter("health", 70))
+	assert(_fill("Eterna", "ALC-R12"))
+	var panel := home._alchemy_panel
+	panel._select(true, "Hydro")
+	panel._select(true, "Flora")
+	panel._mix()
+	assert(panel._effect == "ALC-R33")
+	panel.fill_effect.emit("ALC-R33")
+	assert(await _throw_to(fox))
+	assert(fox.garden_calm and fox.alchemy_pauses_pursuit() and not outside.garden_calm)
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(FOX)
+	outside = home.get_natural_fauna(SECOND_NEIGHBOR)
+	assert(fox.garden_calm and home.garden.time.remaining > 0.0)
+	for frame in 45:
+		await physics_frame
+	assert(fox.get_parameter("health") > 33 and home.actor.get_parameter("health") > 70)
+	assert(outside.get_parameter("health") == 44)
+	assert(fox.get_parameter("luna_relation") == "HOSTILE")
+	home.garden.time.restore(0.05)
+	for frame in 5:
+		await physics_frame
+	assert(not fox.garden_calm and not fox.alchemy_pauses_pursuit() and home.garden.snapshot().is_empty())
 	return true
 
 
