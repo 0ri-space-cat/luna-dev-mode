@@ -176,6 +176,8 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_glide"] = body.glide_remaining
 		if body.consumable_glow_remaining > 0.0:
 			data["consumable_glow"] = body.consumable_glow_remaining
+		if body.ghost_phased:
+			data["alchemy_ghost"] = body.ghost_remaining
 		if body.root_remaining > 0.0 and body.motion.grounded and not body.is_attached():
 			data["alchemy_roots"] = body.root_remaining
 		if body.magnet_remaining > 0.0 and body.get_parameter("alive"):
@@ -310,6 +312,13 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		var jet: Variant = state.get("alchemy_jet", 0.0)
 		var glide: Variant = state.get("alchemy_glide", 0.0)
 		var glow: Variant = state.get("consumable_glow", 0.0)
+		if state.has("alchemy_ghost"):
+			var ghost: Variant = state["alchemy_ghost"]
+			if not _valid_effect_duration(ghost, ConsumableProfile.GHOST_LIMIT):
+				body.free()
+				return null
+			body.ghost_phased = true
+			body.ghost_remaining = float(ghost)
 		var roots: Variant = state.get("alchemy_roots", 0.0)
 		var magnet: Variant = state.get("alchemy_magnet", 0.0)
 		if not _valid_effect_duration(roots, ConsumableProfile.ROOT_LIMIT) \

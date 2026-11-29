@@ -54,6 +54,9 @@ var alchemy_disposition := {}
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
+var body_obstacle_enabled := false
+var ghost_phased := false
+var ghost_remaining := 0.0
 var garden_calm := false
 var root_remaining := 0.0
 var magnet_remaining := 0.0
@@ -94,6 +97,7 @@ func _ready() -> void:
 	super._ready()
 	_marker.color = get_parameter("color")
 	_sync_ability_glow()
+	_sync_ghost_alpha()
 	refresh_form_marker()
 	_update_thermal_tint()
 
@@ -378,6 +382,10 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 
 
 func tick_body_potions(delta: float) -> void:
+	if ghost_phased and delta > 0.0:
+		ghost_remaining = maxf(0.0, ghost_remaining - delta)
+		if ghost_remaining <= 0.0:
+			_finish_ghost()
 	root_remaining = maxf(0.0, root_remaining - delta) if motion.grounded and not is_attached() else 0.0
 	magnet_remaining = maxf(0.0, magnet_remaining - delta) if get_parameter("alive") else 0.0
 	angel_remaining = maxf(0.0, angel_remaining - delta) if get_parameter("alive") else 0.0
@@ -418,6 +426,9 @@ func heal_body(amount: int) -> void:
 
 
 func clear_body_potions() -> void:
+	if ghost_phased:
+		ghost_remaining = 0.0
+		_finish_ghost()
 	root_remaining = 0.0
 	magnet_remaining = 0.0
 	angel_remaining = 0.0
@@ -481,7 +492,7 @@ func apply_size_potion(mode: String, seconds: float) -> void:
 
 
 func _attachment_form_is_stable() -> bool:
-	return root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty()
+	return not ghost_phased and root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty()
 
 
 func _mass_multiplier() -> float:
@@ -500,8 +511,61 @@ func start_glide(seconds: float) -> void:
 	glide_remaining = maxf(glide_remaining, seconds)
 
 
+func start_ghost(seconds: float) -> void:
+	if not ghost_phased and motion.grounded and _current_water() == null and root_remaining <= 0.0:
+		motion.add_impulse(GLIDE_LIFT * _load_factor())
+	ghost_phased = true
+	ghost_remaining = maxf(ghost_remaining, seconds)
+	_sync_ghost_alpha()
+
+
+func _finish_ghost() -> void:
+	if not _ghost_position_clear(position, motion.elevation):
+		# Keep the body traversable while it is overlapping an obstacle.
+		# Ordinary wall and floor contacts still apply during recovery.
+		return
+	ghost_phased = false
+	_sync_ghost_alpha()
+
+
+func _ghost_position_clear(point: Vector2, feet: float) -> bool:
+	if not fits_walls_at(point, feet, foot_radius()):
+		return false
+	for identity in world_registry.list_ids():
+		var other = world_registry.get_entity(identity)
+		if other == self or other.is_attached() or other.ghost_phased:
+			continue
+		var blocks_us: bool = other.body_obstacle_enabled and other in [step_obstacle, secondary_step_obstacle]
+		var we_block: bool = body_obstacle_enabled and self in [other.step_obstacle, other.secondary_step_obstacle]
+		if not blocks_us and not we_block:
+			continue
+		var bottom: float = other.motion.elevation
+		var clearance: float = foot_radius() + other.foot_radius()
+		if feet < bottom + other.body_height() and feet + body_height() > bottom \
+				and point.distance_squared_to(other.position) < clearance * clearance:
+			return false
+	return true
+
+
+func set_body_obstacle(enabled: bool) -> void:
+	body_obstacle_enabled = enabled
+	_sync_body_obstacle_layer()
+
+
+func _sync_body_obstacle_layer() -> void:
+	collision_layer = (collision_layer & ~BODY_OBSTACLE_LAYER) \
+		| (BODY_OBSTACLE_LAYER if body_obstacle_enabled and not ghost_phased else 0)
+
+
+func _sync_ghost_alpha() -> void:
+	_sync_body_obstacle_layer()
+	if is_instance_valid(_marker):
+		_marker.modulate.a = 0.46 if ghost_phased else 1.0
+		queue_redraw()
+
+
 func _air_gravity(gravity: float) -> float:
-	if glide_remaining > 0.0 and not (thrust_requested and can_fly()):
+	if (glide_remaining > 0.0 or ghost_remaining > 0.0) and not (thrust_requested and can_fly()):
 		return gravity * GLIDE_GRAVITY - motion.vertical_speed * GLIDE_DRAG
 	return gravity
 
@@ -745,8 +809,10 @@ func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
 
 func _update_wall_mask(feet: float) -> void:
 	super._update_wall_mask(feet)
+	if ghost_phased:
+		return
 	for obstacle in [step_obstacle, secondary_step_obstacle]:
-		if not is_instance_valid(obstacle) or obstacle.is_attached() or _carrier == obstacle:
+		if not is_instance_valid(obstacle) or obstacle.is_attached() or _carrier == obstacle or obstacle.get("ghost_phased") == true:
 			continue
 		var bottom: float = obstacle.motion.elevation
 		if feet < bottom + obstacle.body_height() and feet + body_height() > bottom:

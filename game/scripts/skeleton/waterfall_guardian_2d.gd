@@ -145,7 +145,7 @@ func tick(delta: float) -> void:
 			_name.hide()
 			if actor.secondary_step_obstacle == guard:
 				actor.secondary_step_obstacle = home.entities.get_entity(home.AM.GIANT)
-			guard.collision_layer = 0
+			guard.set_body_obstacle(false)
 			guard.autonomous_destination = Vector2.INF
 			_begin("return")
 			queue_redraw()
@@ -160,14 +160,14 @@ func tick(delta: float) -> void:
 		_name.text = "Гигантский аксолотль · %d HP" % health
 	else:
 		actor.secondary_step_obstacle = null
-		guard.collision_layer = 0
+		guard.set_body_obstacle(false)
 		guard.autonomous_destination = Vector2.INF
 		if _phase != "den":
 			_begin("den")
 			queue_redraw()
 		return
 	actor.secondary_step_obstacle = guard
-	guard.collision_layer = guard.BODY_OBSTACLE_LAYER if _phase in ["charge", "opening"] else 0
+	guard.set_body_obstacle(_phase in ["charge", "opening"])
 	_elapsed += delta * guard.local_time_scale()
 	match _phase:
 		"den":

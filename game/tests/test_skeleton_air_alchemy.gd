@@ -31,11 +31,12 @@ func _run() -> void:
 	assert(await _jet())
 	assert(await _glide())
 	assert(await _roots_and_magnet())
+	assert(await _ghost())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Air alchemy: directional launch, mass and walls, saved jet ascent and shelf landing, passive glide, updraft, roots and magnetic attraction passed")
+	print("Air alchemy: directional launch, mass and walls, saved jet ascent and shelf landing, passive glide, updraft, roots, magnetic attraction and safe ghost recovery passed")
 	quit()
 
 
@@ -223,6 +224,56 @@ func _wait_for_portion() -> bool:
 		if not is_instance_valid(home._flask_portion):
 			return true
 	return false
+
+
+func _ghost() -> bool:
+	var west := Vector2(688, 374)
+	home._move_home_travelers(west, Island.ISLAND_ID)
+	var luna := home.actor as Island.EntityBody
+	var yeti := home.entities.get_entity(Island.BRIDGE_YETI_ID) as Island.EntityBody
+	assert(not luna._clear_step(yeti.position, 0.0))
+	assert(_mix("ALC-R29", ["Limbo", "Mori"]) and home.drink_flask())
+	assert(luna.ghost_phased and luna.ghost_remaining == 12.0 and luna.get_parameter("alive"))
+	assert(luna._clear_step(yeti.position, 0.0))
+	assert(not luna._clear_step(Vector2(688, 325), 0.0))
+	home.apply_player_input(Vector2.RIGHT)
+	for frame in 26:
+		await physics_frame
+		if luna.position.x >= 739.0:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(luna.position.x >= 739.0 and luna.motion.elevation > 0.0)
+	assert(game.save_game() and game.load_game())
+	luna = home.actor
+	assert(luna.ghost_phased and luna.ghost_remaining > 0.0 and luna._marker.modulate.a < 0.5)
+	assert(home._apply_alchemy("ALC-R09"))
+	assert(luna.ghost_phased and luna.ghost_remaining == 0.0)
+	assert(game.save_game() and game.load_game())
+	luna = home.actor
+	assert(luna.ghost_phased and luna.ghost_remaining == 0.0)
+	home.apply_player_input(Vector2.RIGHT)
+	for frame in 55:
+		await physics_frame
+		if not luna.ghost_phased:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(luna.position.x > 760.0 and not luna.ghost_phased and luna._marker.modulate.a == 1.0)
+
+	assert(_mix("ALC-R39", ["Eterna", "Mori", "Tempo"]) and home.drink_flask())
+	assert(luna.ghost_remaining == 32.0 and luna.ghost_phased)
+	luna.tick_body_potions(33.0)
+	assert(not luna.ghost_phased and luna.get_parameter("alive"))
+
+	# A thrown potion phases the hit body. Luna's own form stays ordinary.
+	home._move_home_travelers(west, Island.ISLAND_ID)
+	yeti = home.entities.get_entity(Island.BRIDGE_YETI_ID) as Island.EntityBody
+	assert(_mix("ALC-R29", ["Eterna", "Mori"]) and home._throw_flask(yeti.position))
+	assert(await _wait_for_portion())
+	assert(yeti.ghost_phased and not luna.ghost_phased)
+	assert(yeti.get_parameter("asleep") and luna._clear_step(yeti.position, 0.0), "sleep=%s clear=%s pos=%s→%s layer=%s" % [yeti.get_parameter("asleep"), luna._clear_step(yeti.position, 0.0), luna.position, yeti.position, yeti.collision_layer])
+	yeti.tick_body_potions(13.0)
+	assert(not yeti.ghost_phased and not luna._clear_step(yeti.position, 0.0))
+	return true
 
 
 func _land_on(height: float) -> bool:

@@ -4021,7 +4021,8 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 		return false
 	var id: String = effects[0]["id"]
 	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
-		or (id == "WIND" and AlchemyGust.eligible(body)) \
+		or (id in ["WIND", "GHOST"] and AlchemyGust.eligible(body)) \
+		or (id == "CLEAR" and body.ghost_phased) \
 		or (id == "TEMPO" and body.record.category in ["prop", "fridge"]) \
 		or (id in ["ANIMATE_COMPANION", "ANIMATE_UMBRELLA"] and body.supports_animated_item()) \
 		or Thermal.accepts_inactive(body, id)
@@ -4117,6 +4118,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
 				if receiver == null or not receiver.supports_animated_item():
 					return false
+			"GHOST":
+				if receiver == null or receiver.is_attached() or receiver.has_passenger() \
+						or (not receiver.get_parameter("alive") and not AlchemyGust.eligible(receiver)):
+					return false
 			"STONE":
 				if receiver == null or receiver.is_attached():
 					return false
@@ -4208,6 +4213,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				_world_haste.restore(maxf(_world_haste.remaining, amount))
 			"CHARM", "RAGE":
 				receiver.start_alchemy_disposition(effect["id"], actor.entity_id, amount)
+			"GHOST":
+				receiver.start_ghost(amount)
 			"STONE":
 				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
 			"COSMO", "SHRINK", "GROW", "TITAN":
@@ -5053,11 +5060,11 @@ func return_traveler(point: Vector2, height: float) -> void:
 
 func _connect_bridge_body() -> void:
 	var yeti := entities.get_entity(BRIDGE_YETI_ID) as EntityBody
-	yeti.collision_layer = EntityBody.BODY_OBSTACLE_LAYER
+	yeti.set_body_obstacle(true)
 	(actor as EntityBody).step_obstacle = yeti
 	var giant := entities.get_entity(AM.GIANT) as EntityBody
 	if giant != null:
-		giant.collision_layer = EntityBody.BODY_OBSTACLE_LAYER
+		giant.set_body_obstacle(true)
 	(actor as EntityBody).secondary_step_obstacle = giant
 
 
