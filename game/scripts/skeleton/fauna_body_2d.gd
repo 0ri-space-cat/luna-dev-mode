@@ -2,6 +2,7 @@ extends "res://scripts/skeleton/entity_body_2d.gd"
 ## Natural individuals keep their Entity and modules through a death cycle.
 
 signal respawned(identity: String)
+signal death_started(identity: String)
 
 const RESPAWN_SECONDS := 180.0
 const BLINK_SECONDS := 1.0
@@ -11,6 +12,8 @@ var birth_point := Vector2.ZERO
 var birth_height := 0.0
 var aquatic_bounds := Rect2()
 var death_remaining := 0.0
+var death_episode_id := ""
+var last_revived_death_episode_id := ""
 var _swim_direction := 1.0
 
 
@@ -32,7 +35,9 @@ func set_parameter(key: String, value: Variant) -> bool:
 	if value == get_parameter("alive"):
 		return true
 	if value:
-		return _revive()
+		if life_suspended_remaining <= 0.0 and death_remaining <= RESPAWN_SECONDS - BLINK_SECONDS:
+			return false
+		return _revive(false)
 	if is_attached():
 		_detach_from_carrier()
 	if has_passenger():
@@ -41,22 +46,30 @@ func set_parameter(key: String, value: Variant) -> bool:
 			passenger._detach_from_carrier()
 			passenger._recover_after_carrier_loss()
 	record.parameters["alive"] = false
-	death_remaining = RESPAWN_SECONDS
+	death_remaining = RESPAWN_SECONDS if life_suspended_remaining <= 0.0 else 0.0
+	death_episode_id = ""
+	last_revived_death_episode_id = ""
+	if life_suspended_remaining <= 0.0:
+		death_started.emit(entity_id)
 	_stop_active_motion()
 	return true
 
 
-func _revive() -> bool:
+func _revive(automatic: bool) -> bool:
 	if life_suspended_remaining <= 0.0:
-		if not fits_walls_at(birth_point, birth_height, foot_radius()) \
-				or not motion.start_on_safe_support(birth_point, birth_height, surfaces):
-			return false
-		position = birth_point
-		velocity = Vector2.ZERO
-		_impulse_velocity = Vector2.ZERO
+		if automatic:
+			if not fits_walls_at(birth_point, birth_height, foot_radius()) \
+					or not motion.start_on_safe_support(birth_point, birth_height, surfaces):
+				return false
+			position = birth_point
+			velocity = Vector2.ZERO
+			_impulse_velocity = Vector2.ZERO
+		else:
+			last_revived_death_episode_id = death_episode_id
 	record.parameters["alive"] = true
 	record.set_parameter("health", record.registry.get_spec(record.category, "health")["default"])
 	death_remaining = 0.0
+	death_episode_id = ""
 	life_suspended_remaining = 0.0
 	show()
 	if _marker != null:
@@ -65,9 +78,18 @@ func _revive() -> bool:
 	return true
 
 
+func set_death_episode_id(value: String) -> bool:
+	if get_parameter("alive") or life_suspended_remaining > 0.0 or death_remaining <= 0.0 \
+			or value.is_empty() or value.length() > 128:
+		return false
+	death_episode_id = value
+	return true
+
+
 func life_snapshot() -> Dictionary:
 	var data := super.life_snapshot()
 	data["respawn_remaining"] = death_remaining
+	data["death_episode_id"] = death_episode_id
 	return data
 
 
@@ -75,13 +97,18 @@ func restore_life(state: Variant) -> bool:
 	if not state is Dictionary or not state.get("alive") is bool or state.get("asleep") != false:
 		return false
 	var delay: Variant = state.get("respawn_remaining", 0.0)
+	var episode: Variant = state.get("death_episode_id", "")
 	if typeof(delay) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(delay)) \
-			or float(delay) < 0.0 or float(delay) > RESPAWN_SECONDS or (state["alive"] and float(delay) != 0.0):
+			or float(delay) < 0.0 or float(delay) > RESPAWN_SECONDS or (state["alive"] and float(delay) != 0.0) \
+			or not episode is String or episode.length() > 128 \
+			or (state["alive"] and not episode.is_empty()):
 		return false
 	if not _restore_health(state):
 		return false
 	record.parameters["alive"] = state["alive"]
 	death_remaining = float(delay)
+	death_episode_id = episode
+	last_revived_death_episode_id = ""
 	return true
 
 
@@ -112,7 +139,7 @@ func _physics_process(delta: float) -> void:
 	if not get_parameter("alive") and life_suspended_remaining <= 0.0:
 		death_remaining = maxf(0.0, death_remaining - delta * motion_time_scale())
 		_update_death_visual()
-		if death_remaining == 0.0 and _revive():
+		if death_remaining == 0.0 and _revive(true):
 			respawned.emit(entity_id)
 			return
 		elif not visible:

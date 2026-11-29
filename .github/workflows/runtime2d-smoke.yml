@@ -226,6 +226,9 @@ jobs:
       - name: Test animated alchemy items, protection, following and restoration
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_animated_items.gd
+      - name: Test M3.80 early IS_ALIVE revival and persistent episode counts
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_early_revival.gd
       - name: Test the Ancient Console and safe White Void visit
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_ancient_console.gd

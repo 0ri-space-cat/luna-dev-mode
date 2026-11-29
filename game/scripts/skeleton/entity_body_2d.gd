@@ -260,9 +260,12 @@ func supports_consumable_life() -> bool:
 
 
 func suspend_life(seconds: float) -> bool:
-	if not supports_consumable_life() or not get_parameter("alive") or not set_parameter("alive", false):
+	if not supports_consumable_life() or not get_parameter("alive"):
 		return false
 	life_suspended_remaining = seconds
+	if not set_parameter("alive", false):
+		life_suspended_remaining = 0.0
+		return false
 	return true
 
 
@@ -312,7 +315,8 @@ func supports_alchemy_disposition() -> bool:
 
 
 func supports_animated_item() -> bool:
-	return supports_consumable_life() and not is_attached() and not has_passenger() \
+	return record.category in ["prop", "fridge"] and supports_consumable_life() \
+		and not is_attached() and not has_passenger() \
 		and get_parameter("control_source") == "NONE" and life_suspended_remaining <= 0.0
 
 

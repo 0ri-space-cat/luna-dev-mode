@@ -14,6 +14,7 @@ const SystemPause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Observations = preload("res://scripts/runtime2d/administrator_observations_2d.gd")
 const Ecology = preload("res://scripts/runtime2d/ecology_journal_2d.gd")
 const Journal = preload("res://scripts/runtime2d/system_incident_journal_2d.gd")
+const CourtJournal = preload("res://scripts/runtime2d/administrator_court_journal_2d.gd")
 const RareDirector = preload("res://scripts/runtime2d/rare_encounter_director_2d.gd")
 const EventBus = preload("res://scripts/core/event_bus.gd")
 const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
@@ -32,6 +33,7 @@ var journal := Journal.new()
 var rare_encounters := RareDirector.new()
 var ecology := Ecology.new()
 var observations := Observations.new()
+var court_journal := CourtJournal.new()
 var _observation_presence_until := 0.0
 var _observation_next_at := 0.0
 var _observation_line := ""
@@ -77,6 +79,7 @@ func _ready() -> void:
 	home.commands.parameter_changed.connect(_on_parameter_changed)
 	home.commands.component_changed.connect(_on_component_changed)
 	home.fauna_respawned.connect(_on_fauna_respawned)
+	home.fauna_death_started.connect(_on_fauna_death_started)
 	home.help_completed.connect(_on_help_completed)
 	home.forest_bank_interacted.connect(_on_forest_press)
 	home.forest_bank_left.connect(_queue_forest_report)
@@ -180,9 +183,32 @@ func process_event(event: Dictionary) -> void:
 
 
 func _on_parameter_changed(change: Dictionary) -> void:
+	_record_death_evasion(change)
 	_observe_life_change(change)
 	_observe_yeti_change(change)
 	queue_world_event({"type": "PARAMETER_CHANGED", "change": change})
+
+
+func _on_fauna_death_started(identity: String) -> void:
+	var subject := home.get_natural_fauna(identity)
+	if subject == null:
+		return
+	var episode_id := court_journal.begin_death_episode(identity)
+	if episode_id.is_empty() or not subject.set_death_episode_id(episode_id):
+		return
+	_persist_home_history()
+
+
+func _record_death_evasion(change: Dictionary) -> void:
+	if change.get("parameter_id") != "alive" or change.get("before") != false \
+			or change.get("after") != true or change.get("initiator_id") != Island.ENTITY_ID \
+			or change.get("source_id") != "wand:luna":
+		return
+	var subject := home.get_natural_fauna(str(change.get("entity_id", "")))
+	if subject == null or subject.last_revived_death_episode_id.is_empty():
+		return
+	if court_journal.record_death_evasion(subject.last_revived_death_episode_id):
+		_persist_home_history()
 
 
 func _observe_yeti_change(change: Dictionary) -> void:
@@ -356,7 +382,8 @@ func _tick_rare_encounters(sample: float = -1.0) -> void:
 func _has_persistent_history() -> bool:
 	return white_discovered or journal.serial > 0 or not ecology.episodes.is_empty() or not ecology.help.is_empty() \
 		or not ecology.exposures.is_empty() or observations.wakes > 0 or observations.forest_count > 0 \
-		or not observations.pending.is_empty() or not observations.delivered.is_empty()
+		or not observations.pending.is_empty() or not observations.delivered.is_empty() \
+		or court_journal.death_serial > 0 or not court_journal.death_evasions.is_empty()
 
 
 func _persist_home_history() -> bool:
@@ -904,6 +931,9 @@ func _restore_profile(profile: Dictionary) -> bool:
 	var candidate_observations := Observations.new()
 	if not candidate_observations.restore(profile.get("observations", {})):
 		return false
+	var candidate_court := CourtJournal.new()
+	if not candidate_court.restore(profile.get("courts", candidate_court.snapshot())):
+		return false
 	var interrupted: Dictionary = profile["interrupted"]
 	var continuity: Dictionary = profile["state"]
 	var away: bool = profile["away"]
@@ -939,6 +969,7 @@ func _restore_profile(profile: Dictionary) -> bool:
 	home.clear_rare_presentation()
 	ecology = candidate_ecology
 	observations = candidate_observations
+	court_journal = candidate_court
 	if _away:
 		if not _activate_guest(guest_entry):
 			return false
@@ -1045,6 +1076,7 @@ func _write_profile(current: Journal, manual: Dictionary, state: Dictionary, int
 		away: bool, guest: Dictionary = {}) -> bool:
 	return _profile_valid and _store.write_snapshot({"format": Store.FORMAT, "kind": PROFILE_KIND,
 		"journal": current.snapshot(), "ecology": ecology.snapshot(), "observations": observations.snapshot(), "rare_encounters": rare_encounters.snapshot(),
+		"courts": court_journal.snapshot(),
 		"manual": manual, "state": state, "white_discovered": white_discovered, "meta": meta.snapshot(),
 		"away": away, "interrupted": interrupted, "guest": guest,
 		"guest_entry": outer.hosted_entry if away else ""}, profile_path)

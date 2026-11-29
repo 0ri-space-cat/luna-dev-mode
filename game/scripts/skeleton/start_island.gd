@@ -3,6 +3,7 @@ extends "res://scripts/skeleton/entity_fixture.gd"
 
 signal frost_cast(active_seconds: float)
 signal fauna_respawned(identity: String)
+signal fauna_death_started(identity: String)
 signal help_completed(outcome: String, identity: String)
 signal forest_bank_interacted
 signal forest_bank_left
@@ -4718,36 +4719,36 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if observation_fixture and QuietRegions.FAUNA.has(identity) and category == QuietRegions.FAUNA[identity]["category"]:
 		var region_resident := Fauna.new()
 		region_resident.birth_point = QuietRegions.FAUNA[identity]["point"]
-		region_resident.respawned.connect(fauna_respawned.emit)
-		return region_resident
+		return _track_fauna(region_resident)
 	if Meadows.QUIET_FAUNA.has(identity) and category == Meadows.QUIET_FAUNA[identity]["category"]:
 		var resident := Fauna.new()
 		resident.birth_point = Meadows.QUIET_FAUNA[identity]["point"]
-		resident.respawned.connect(fauna_respawned.emit)
-		return resident
+		return _track_fauna(resident)
 	if observation_fixture and Life.FAUNA.has(identity) and category == Life.FAUNA_CATEGORY[identity]:
 		var animal := Fauna.new()
 		animal.birth_point = Life.FAUNA[identity]
-		animal.respawned.connect(fauna_respawned.emit)
-		return animal
+		return _track_fauna(animal)
 	if observation_fixture and ecology_fixture and identity == MIRROR_SNAIL and category == "mirror_snail":
 		var snail := Fauna.new()
 		snail.birth_point = MIRROR_BIRTH
-		snail.respawned.connect(fauna_respawned.emit)
-		return snail
+		return _track_fauna(snail)
 	if identity == Meadows.FOX_ID and category == "fox":
 		var fox := Fauna.new()
 		fox.birth_point = FOX_START
-		fox.respawned.connect(fauna_respawned.emit)
-		return fox
+		return _track_fauna(fox)
 	if ecology_fixture and category == "fish" and FISH_POINTS.has(identity):
 		var fish := Fauna.new()
 		fish.birth_point = FISH_POINTS[identity]
 		fish.birth_height = Lake.BED_HEIGHT
 		fish.aquatic_bounds = Lake.POOL
-		fish.respawned.connect(fauna_respawned.emit)
-		return fish
+		return _track_fauna(fish)
 	return super._create_entity_body(identity, category)
+
+
+func _track_fauna(body: Fauna) -> Fauna:
+	body.respawned.connect(fauna_respawned.emit)
+	body.death_started.connect(fauna_death_started.emit)
+	return body
 
 
 func get_natural_fauna(identity: String) -> Fauna:
