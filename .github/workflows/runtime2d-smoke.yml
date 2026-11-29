@@ -217,12 +217,9 @@ jobs:
       - name: Test Administrator stasis, active cooldown and durable surrender
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_administrator_stasis.gd
-      - name: Test ecology across actual fauna, the ability bank and saved interventions
+      - name: Test M3.80 legacy Administrator migration without canceled sanctions
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
-        run: bash ci/run_godot_script.sh res://tests/test_skeleton_ecology.gd
-      - name: Test rare observations, exact bank report and saved delivery
-        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
-        run: bash ci/run_godot_script.sh res://tests/test_skeleton_administrator_observations.gd
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_m380_retired_reactions.gd
       - name: Test animated alchemy items, protection, following and restoration
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_animated_items.gd
