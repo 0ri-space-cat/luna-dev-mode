@@ -33,6 +33,7 @@ func _run() -> void:
 	assert(await _charm(fox))
 	assert(await _rage(fox))
 	assert(await _underwater_reaction())
+	assert(await _angel())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".tmp"]:
@@ -118,6 +119,47 @@ func _underwater_reaction() -> bool:
 	for frame in 20:
 		await physics_frame
 	assert(swimmer.position.y > point.y + 5.0 and Island.Lake.POOL.has_point(swimmer.position))
+	return true
+
+
+func _angel() -> bool:
+	_move_luna(IN_MEADOW)
+	var fox := home.get_natural_fauna(FOX)
+	home._place_friend(fox, IN_MEADOW + Vector2(74, 0), 0.0)
+	assert(fox.set_parameter("behavior_mode", "IDLE"))
+	assert(home.actor.record.set_parameter("health", 75))
+	assert(_fill("Eterna", "ALC-R12"))
+	var panel := home._alchemy_panel
+	panel._select(true, "Lumo")
+	panel._select(true, "Amora")
+	panel._mix()
+	assert(panel._effect == "ALC-R38")
+	panel.fill_effect.emit("ALC-R38")
+	assert(home.drink_flask())
+	assert(home.actor.angel_remaining > 0.0 and home.actor.alchemy_regen_remaining > 0.0)
+	assert(home._alchemy_glow.remaining > 0.0)
+	var before := fox.position.distance_to(home.actor.position)
+	for frame in 24:
+		await physics_frame
+	assert(fox.sensed_angel() == home.actor and fox.position.distance_to(home.actor.position) < before - 12.0)
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(FOX)
+	for frame in 3:
+		await physics_frame
+	assert(fox.sensed_angel() == home.actor)
+	assert(home._apply_consumable([{"id": "CLEAR"}], home.actor))
+	assert(fox.sensed_angel() == null and home.actor.alchemy_regen_remaining == 0.0 and home._alchemy_glow.remaining == 0.0)
+	assert(fox.get_parameter("luna_relation") == "AFRAID")
+	home._place_friend(fox, IN_MEADOW + Vector2(74, 0), 0.0)
+	_move_luna(IN_MEADOW)
+	var neighbor := home.get_natural_fauna(FIRST_NEIGHBOR)
+	home._place_friend(neighbor, IN_MEADOW + Vector2(74, 45), 0.0)
+	home._fill_flask("ALC-R38")
+	assert(await _throw_to(fox))
+	for frame in 3:
+		await physics_frame
+	assert(fox.consumable_glow_remaining > 0.0 and fox.alchemy_regen_remaining > 0.0)
+	assert(neighbor.sensed_angel() == fox and home.actor.angel_remaining == 0.0)
 	return true
 
 

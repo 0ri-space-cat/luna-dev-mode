@@ -54,6 +54,8 @@ var alchemy_disposition := {}
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
+var angel_remaining := 0.0
+var angel_source: SkeletonElevationBody2D
 var electric_charge := {}
 var luna_obscured := false
 var thermal_state := {}:
@@ -373,6 +375,7 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 
 
 func tick_body_potions(delta: float) -> void:
+	angel_remaining = maxf(0.0, angel_remaining - delta) if get_parameter("alive") else 0.0
 	if alchemy_regen_remaining > 0.0 and delta > 0.0:
 		var previous := alchemy_regen_remaining
 		alchemy_regen_remaining = maxf(0.0, previous - delta)
@@ -410,6 +413,7 @@ func heal_body(amount: int) -> void:
 
 
 func clear_body_potions() -> void:
+	angel_remaining = 0.0
 	alchemy_regen_remaining = 0.0
 	if has_potion_flight():
 		thrust_requested = false
@@ -571,6 +575,9 @@ func _physics_process(delta: float) -> void:
 func _wander_on_support(delta: float) -> Vector2:
 	if not motion.grounded or is_attached():
 		return Vector2.ZERO
+	var angel := sensed_angel()
+	if angel != null:
+		return _approach_on_support(angel.position, foot_radius() + angel.foot_radius() + 12.0)
 	if _uses_alchemy_social_motion():
 		var target := _alchemy_social_target()
 		if target != null:
@@ -638,6 +645,14 @@ func _can_sense_social_target(target: SkeletonElevationBody2D) -> bool:
 		and target.has_method("get_parameter") and target.call("get_parameter", "alive") \
 		and target.get("location_id") == location_id \
 		and absf(target.motion.elevation - motion.elevation) <= 16.0
+
+
+func sensed_angel() -> SkeletonElevationBody2D:
+	if not is_instance_valid(angel_source) or angel_source.get("angel_remaining") <= 0.0 \
+			or not _can_sense_social_target(angel_source) or is_attached() or has_passenger() \
+			or not get_parameter("ai_enabled") or get_parameter("control_source") != "NONE":
+		return null
+	return angel_source
 
 
 func _uses_alchemy_social_motion() -> bool:
@@ -824,7 +839,7 @@ func is_alchemically_frozen() -> bool:
 
 
 func alchemy_pauses_pursuit() -> bool:
-	return luna_obscured or is_alchemically_wet() or is_alchemically_frozen()
+	return luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
 
 
 func movement_multiplier() -> float:

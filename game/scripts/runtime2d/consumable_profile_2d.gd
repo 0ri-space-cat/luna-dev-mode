@@ -24,6 +24,7 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const ANGEL_LIMIT := 30
 const REGEN_LIMIT := 30
 const MAX_EFFECTS := 6
 const EFFECTS := {
@@ -33,6 +34,7 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"ANGEL_AURA": {"argument": "SECONDS", "max": ANGEL_LIMIT, "food": false},
 	"REGEN": {"argument": "SECONDS", "max": REGEN_LIMIT, "food": false},
 	"HEAL": {"argument": "AMOUNT", "max": 100, "food": true},
 	"FLY": {"argument": "SECONDS", "max": FLIGHT_LIMIT, "food": true},
@@ -90,6 +92,7 @@ const RECIPES := {
 	"ALC-R35": [{"id": "GLIDE", "value": 36}],
 	"ALC-R36": [{"id": "PHASE_SHIFT"}],
 	"ALC-R37": [{"id": "ICE", "value": 75}],
+	"ALC-R38": [{"id": "GLOW", "value": 18}, {"id": "REGEN", "value": 18}, {"id": "ANGEL_AURA", "value": 18}],
 	"ALC-R41": [{"id": "SHIFT"}],
 	"ALC-R43": [{"id": "SHRINK", "value": 18}],
 	"ALC-R44": [{"id": "GROW", "value": 18}],

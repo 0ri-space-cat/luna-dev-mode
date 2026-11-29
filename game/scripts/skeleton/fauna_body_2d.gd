@@ -175,6 +175,11 @@ func _wander_on_support(delta: float) -> Vector2:
 		return super._wander_on_support(delta)
 	var can_swim_here := has_vital_swim()
 	var limits := aquatic_bounds.grow(-20.0)
+	var angel := sensed_angel()
+	if can_swim_here and angel != null:
+		var point := angel.position.clamp(limits.position, limits.end)
+		var gap := foot_radius() + angel.foot_radius() + 12.0
+		return position.direction_to(point) if position.distance_to(point) > gap else Vector2.ZERO
 	if can_swim_here and _uses_alchemy_social_motion():
 		var stimulus := _alchemy_social_target()
 		if stimulus != null:

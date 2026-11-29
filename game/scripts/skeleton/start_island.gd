@@ -4095,7 +4095,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						return false
 				elif receiver == null or not _near_lab_water(receiver.position):
 					return false
-			"HEAL", "REGEN", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
+			"HEAL", "REGEN", "ANGEL_AURA", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
@@ -4161,6 +4161,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.heal_body(amount)
 			"REGEN":
 				receiver.alchemy_regen_remaining = maxf(receiver.alchemy_regen_remaining, amount)
+			"ANGEL_AURA":
+				receiver.angel_remaining = maxf(receiver.angel_remaining, amount)
 			"FLY":
 				receiver.consumable_flight_remaining = maxf(receiver.consumable_flight_remaining, amount)
 			"JET":
@@ -5040,6 +5042,22 @@ func _world_motion_scale() -> float:
 	return WORLD_HASTE_FACTOR if _world_haste.remaining > 0.0 else 1.0
 
 
+func _update_angel_attraction(bodies: Array[String], sources: Array[EntityBody]) -> void:
+	for identity in bodies:
+		var body := entities.get_entity(identity) as EntityBody
+		body.angel_source = null
+		if sources.is_empty() or not body.supports_alchemy_disposition():
+			continue
+		var best := EntityBody.ALCHEMY_DISPOSITION_RANGE ** 2
+		for source in sources:
+			var distance := body.position.distance_squared_to(source.position)
+			if distance >= best or not body._can_sense_social_target(source) \
+					or _phase_scene(body.position) != _phase_scene(source.position):
+				continue
+			best = distance
+			body.angel_source = source
+
+
 func _physics_process(delta: float) -> void:
 	var simulating := not is_instance_valid(_debug_editor)
 	if simulating:
@@ -5062,6 +5080,7 @@ func _physics_process(delta: float) -> void:
 			queue_redraw()
 	var sample_positions := spatial_shift != null and _phase_history.advance(personal_delta)
 	var bodies := entities.list_ids()
+	var angel_sources: Array[EntityBody] = []
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
 		var address := _entity_location(body.position)
@@ -5084,11 +5103,14 @@ func _physics_process(delta: float) -> void:
 		if body.life_suspended_remaining > 0.0:
 			body.tick_life_suspension(body_delta)
 		body.tick_body_potions(body_delta)
+		if body.angel_remaining > 0.0:
+			angel_sources.append(body)
 		body.tick_tempo(body_clock)
 		if keyboard and body.has_potion_flight() and body.accepts_player_input():
 			body.thrust_requested = false
 		if body.consumable_glow_remaining > 0.0:
 			body.consumable_glow_remaining = maxf(0.0, body.consumable_glow_remaining - body_delta)
+	_update_angel_attraction(bodies, angel_sources)
 	if electro != null:
 		electro.tick(effect_delta)
 	if gust != null:
