@@ -33,6 +33,8 @@ func _run() -> void:
 	var first_episode := fox.death_episode_id
 	var fall_position := fox.position
 	assert(not first_episode.is_empty())
+	fox._update_death_visual()
+	assert(not fox.visible and not game.home.get_wand_editor_tabs(identity).is_empty())
 	assert(game.home.request_wand_parameter_edit(identity, "IS_ALIVE", true))
 	assert(game.home.entities.get_entity(identity) == fox and fox.get_parameter("alive"))
 	assert(fox.position.distance_to(fall_position) < 1.0)

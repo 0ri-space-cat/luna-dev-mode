@@ -6093,7 +6093,11 @@ func _wand_target(target_id: String) -> EntityBody:
 	if target_id == Administrator.ID:
 		return administrator
 	var target := super._wand_target(target_id)
-	return null if (target is Fauna and not target.visible) or (_am_is_hidden(target) and not _am_revealed(target)) else target
+	# Blinking is visual. The fallen body remains editable for the whole window.
+	if target is Fauna and not target.is_in_early_revival_window():
+		if not target.visible or (not target.get_parameter("alive") and target.life_suspended_remaining <= 0.0):
+			return null
+	return null if _am_is_hidden(target) and not _am_revealed(target) else target
 
 
 func _wand_target_ids() -> Array[String]:

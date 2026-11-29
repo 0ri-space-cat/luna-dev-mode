@@ -21,6 +21,11 @@ func supports_consumable_life() -> bool:
 	return true
 
 
+func is_in_early_revival_window() -> bool:
+	return not get_parameter("alive") and life_suspended_remaining <= 0.0 \
+		and death_remaining > RESPAWN_SECONDS - BLINK_SECONDS
+
+
 func can_edit_parameter(key: String) -> bool:
 	if key == "alive":
 		return true
@@ -35,7 +40,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 	if value == get_parameter("alive"):
 		return true
 	if value:
-		if life_suspended_remaining <= 0.0 and death_remaining <= RESPAWN_SECONDS - BLINK_SECONDS:
+		if life_suspended_remaining <= 0.0 and not is_in_early_revival_window():
 			return false
 		return _revive(false)
 	if is_attached():
