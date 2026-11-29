@@ -54,6 +54,8 @@ var alchemy_disposition := {}
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
+var root_remaining := 0.0
+var magnet_remaining := 0.0
 var angel_remaining := 0.0
 var angel_source: SkeletonElevationBody2D
 var electric_charge := {}
@@ -375,6 +377,8 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 
 
 func tick_body_potions(delta: float) -> void:
+	root_remaining = maxf(0.0, root_remaining - delta) if motion.grounded and not is_attached() else 0.0
+	magnet_remaining = maxf(0.0, magnet_remaining - delta) if get_parameter("alive") else 0.0
 	angel_remaining = maxf(0.0, angel_remaining - delta) if get_parameter("alive") else 0.0
 	if alchemy_regen_remaining > 0.0 and delta > 0.0:
 		var previous := alchemy_regen_remaining
@@ -413,6 +417,8 @@ func heal_body(amount: int) -> void:
 
 
 func clear_body_potions() -> void:
+	root_remaining = 0.0
+	magnet_remaining = 0.0
 	angel_remaining = 0.0
 	alchemy_regen_remaining = 0.0
 	if has_potion_flight():
@@ -474,7 +480,7 @@ func apply_size_potion(mode: String, seconds: float) -> void:
 
 
 func _attachment_form_is_stable() -> bool:
-	return titan_remaining <= 0.0 and potion_size_mode.is_empty()
+	return root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty()
 
 
 func _mass_multiplier() -> float:
@@ -553,14 +559,14 @@ func _stop_active_motion() -> void:
 
 
 func jump() -> void:
-	if _can_act():
+	if _can_act() and root_remaining <= 0.0:
 		super.jump()
 
 
 func _physics_process(delta: float) -> void:
 	delta *= motion_time_scale()
 	_sync_ability_glow()
-	if not _can_act():
+	if not _can_act() or root_remaining > 0.0:
 		_stop_active_motion()
 	elif can_fly() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
 		direction = _rider.direction
@@ -570,6 +576,13 @@ func _physics_process(delta: float) -> void:
 	elif not accepts_player_input():
 		_stop_active_motion()
 	super._physics_process(delta)
+
+
+func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> void:
+	if root_remaining > 0.0:
+		_impulse_velocity = Vector2.ZERO
+		drive = Vector2.ZERO
+	super._move_with_contacts(drive, delta, acceleration)
 
 
 func _wander_on_support(delta: float) -> Vector2:
@@ -839,7 +852,7 @@ func is_alchemically_frozen() -> bool:
 
 
 func alchemy_pauses_pursuit() -> bool:
-	return luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
+	return root_remaining > 0.0 or luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
 
 
 func movement_multiplier() -> float:
@@ -885,6 +898,15 @@ func _draw() -> void:
 	if not alchemy_disposition.is_empty():
 		var tint := Color("f49b67") if alchemy_disposition["mode"] in ["RAGE", "UMBRELLA"] else Color("dfb7fa")
 		draw_arc(center, radius + 11.0, 0.0, TAU, 20, tint, 1.5, true)
+	if root_remaining > 0.0:
+		var feet := Vector2(0.0, -motion.elevation)
+		for side in [-1.0, 1.0]:
+			var start := feet + Vector2(side * (radius + 5.0), 4)
+			draw_polyline(PackedVector2Array([start, feet + Vector2(side * radius * 0.65, 0),
+				feet + Vector2(side * radius * 0.45, -10)]), Color("8ac575"), 2.2, true)
+	if magnet_remaining > 0.0:
+		draw_arc(center, radius + 9.0, 0.2, 2.9, 16, Color("e9a2e1"), 1.8, true)
+		draw_arc(center, radius + 9.0, 3.4, 6.1, 16, Color("a6cbf6"), 1.8, true)
 	if stone_remaining > 0.0:
 		draw_arc(center, radius + 4.0, 0.0, TAU, 8, Color("aaa6b5"), 3.0, true)
 	match thermal_state.get("mode", ""):

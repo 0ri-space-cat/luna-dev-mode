@@ -30,11 +30,12 @@ func _run() -> void:
 	assert(await _wind())
 	assert(await _jet())
 	assert(await _glide())
+	assert(await _roots_and_magnet())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Air alchemy: directional launch, mass and walls, saved jet ascent and shelf landing, passive glide and updraft passed")
+	print("Air alchemy: directional launch, mass and walls, saved jet ascent and shelf landing, passive glide, updraft, roots and magnetic attraction passed")
 	quit()
 
 
@@ -157,6 +158,71 @@ func _glide() -> bool:
 	assert(luna.glide_remaining == 0.0 and not luna.can_fly())
 	assert(await _land_on(48.0) and luna.recoveries == 0)
 	return true
+
+
+func _roots_and_magnet() -> bool:
+	var start := Vector2(365, 470)
+	home._move_home_travelers(start, home._entity_location(start))
+	var light := _place_animal(LIGHT, start + Vector2(54, 0), 1.0)
+	var heavy := _place_animal(HEAVY, start + Vector2(58, 30), 5.0)
+	var outside := _place_animal(BEHIND, start + Vector2(110, -26), 1.0)
+	assert(_mix("ALC-R06", ["Flora"]) and home.drink_flask())
+	assert(home.actor.root_remaining > 0.0 and light.root_remaining > 0.0)
+	assert(heavy.root_remaining == 0.0 and outside.root_remaining == 0.0)
+	assert(game.save_game() and game.load_game())
+	light = home.get_natural_fauna(LIGHT)
+	assert(light.root_remaining > 0.0 and light.apply_impulse(Vector2(100, 0)))
+	var held := light.position
+	home.apply_player_input(Vector2.LEFT)
+	home.actor.jump()
+	for frame in 8:
+		await physics_frame
+	assert(light.position.is_equal_approx(held) and home.actor.position.is_equal_approx(start))
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == 0.0)
+	home.apply_player_input(Vector2.ZERO)
+	assert(home._apply_alchemy("ALC-R09") and home.actor.root_remaining == 0.0)
+	assert(light.root_remaining > 0.0)
+
+	assert(_mix("ALC-R19", ["Geo", "Electro"]) and home.drink_flask())
+	assert(game.save_game() and game.load_game())
+	light = home.get_natural_fauna(LIGHT)
+	heavy = home.get_natural_fauna(HEAVY)
+	outside = home.get_natural_fauna(BEHIND)
+	assert(home.actor.magnet_remaining > 0.0)
+	var before := outside.position.distance_to(start)
+	for frame in 27:
+		await physics_frame
+	assert(outside.position.distance_to(start) < before - 12.0)
+	assert(light.position.is_equal_approx(held) and heavy.position.is_equal_approx(start + Vector2(58, 30)))
+	assert(home._apply_alchemy("ALC-R09") and home.actor.magnet_remaining == 0.0)
+	outside._impulse_velocity = Vector2.ZERO
+	await physics_frame
+	await physics_frame
+	assert(outside._impulse_velocity.is_zero_approx())
+
+	# A physical dose roots on contact, and a magnetic dose makes the hit body the source.
+	light = _place_animal(LIGHT, start + Vector2(100, 0), 1.0)
+	home._place_friend(outside, start + Vector2(100, -54), 0.0)
+	assert(_mix("ALC-R06", ["Flora"]) and home._throw_flask(light.position))
+	assert(await _wait_for_portion())
+	assert(light.root_remaining > 0.0 and outside.root_remaining > 0.0 and home.actor.root_remaining == 0.0)
+	assert(home._apply_consumable([{"id": "CLEAR"}], outside))
+	assert(_mix("ALC-R19", ["Geo", "Electro"]) and home._throw_flask(light.position))
+	assert(await _wait_for_portion())
+	assert(light.magnet_remaining > 0.0 and home.actor.magnet_remaining == 0.0)
+	var gap := outside.position.distance_to(light.position)
+	for frame in 18:
+		await physics_frame
+	assert(outside.position.distance_to(light.position) < gap - 8.0)
+	return true
+
+
+func _wait_for_portion() -> bool:
+	for frame in 100:
+		await physics_frame
+		if not is_instance_valid(home._flask_portion):
+			return true
+	return false
 
 
 func _land_on(height: float) -> bool:

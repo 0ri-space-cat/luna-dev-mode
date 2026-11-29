@@ -176,6 +176,10 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_glide"] = body.glide_remaining
 		if body.consumable_glow_remaining > 0.0:
 			data["consumable_glow"] = body.consumable_glow_remaining
+		if body.root_remaining > 0.0 and body.motion.grounded and not body.is_attached():
+			data["alchemy_roots"] = body.root_remaining
+		if body.magnet_remaining > 0.0 and body.get_parameter("alive"):
+			data["alchemy_magnet"] = body.magnet_remaining
 		if body.angel_remaining > 0.0 and body.get_parameter("alive"):
 			data["alchemy_angel"] = body.angel_remaining
 		if body.alchemy_regen_remaining > 0.0:
@@ -306,6 +310,16 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		var jet: Variant = state.get("alchemy_jet", 0.0)
 		var glide: Variant = state.get("alchemy_glide", 0.0)
 		var glow: Variant = state.get("consumable_glow", 0.0)
+		var roots: Variant = state.get("alchemy_roots", 0.0)
+		var magnet: Variant = state.get("alchemy_magnet", 0.0)
+		if not _valid_effect_duration(roots, ConsumableProfile.ROOT_LIMIT) \
+				or not _valid_effect_duration(magnet, ConsumableProfile.MAGNET_LIMIT) \
+				or (float(roots) > 0.0 and not body.motion.grounded) \
+				or (float(magnet) > 0.0 and not body.get_parameter("alive")):
+			body.free()
+			return null
+		body.root_remaining = float(roots)
+		body.magnet_remaining = float(magnet)
 		var angel: Variant = state.get("alchemy_angel", 0.0)
 		if not _valid_effect_duration(angel, ConsumableProfile.ANGEL_LIMIT) or (float(angel) > 0.0 and not body.get_parameter("alive")):
 			body.free()

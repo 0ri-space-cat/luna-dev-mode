@@ -24,6 +24,8 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const ROOT_LIMIT := 20
+const MAGNET_LIMIT := 30
 const ANGEL_LIMIT := 30
 const REGEN_LIMIT := 30
 const MAX_EFFECTS := 6
@@ -34,6 +36,8 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"ROOTS": {"argument": "SECONDS", "max": ROOT_LIMIT, "food": false},
+	"MAGNET": {"argument": "SECONDS", "max": MAGNET_LIMIT, "food": false},
 	"ANGEL_AURA": {"argument": "SECONDS", "max": ANGEL_LIMIT, "food": false},
 	"REGEN": {"argument": "SECONDS", "max": REGEN_LIMIT, "food": false},
 	"HEAL": {"argument": "AMOUNT", "max": 100, "food": true},
@@ -68,6 +72,7 @@ const RECIPES := {
 	"ALC-R03": [{"id": "PYRO", "value": 8}],
 	"ALC-R04": [{"id": "WIND", "value": 16}],
 	"ALC-R05": [{"id": "CHILL", "value": 8}],
+	"ALC-R06": [{"id": "ROOTS", "value": 8}],
 	"ALC-R07": [{"id": "ELECTRO", "value": 8}],
 	"ALC-R08": [{"id": "GLOW", "value": GLOW_LIMIT}],
 	"ALC-R09": [{"id": "CLEAR"}],
@@ -79,6 +84,7 @@ const RECIPES := {
 	"ALC-R15": [{"id": "RAGE", "value": 18}],
 	"ALC-R31": [{"id": "ANIMATE_COMPANION", "value": ANIMATED_ITEM_LIMIT}],
 	"ALC-R32": [{"id": "ANIMATE_UMBRELLA", "value": ANIMATED_ITEM_LIMIT}],
+	"ALC-R19": [{"id": "MAGNET", "value": 14}],
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
 	"ALC-R23": [{"id": "MIST", "value": 14}],

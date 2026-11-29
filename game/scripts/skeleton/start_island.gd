@@ -4070,6 +4070,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				if (mist == null if effect["id"] == "MIST" else gust == null) \
 						or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
 					return false
+			"ROOTS":
+				if (receiver == null and (not impact.is_finite() or water != null or not is_finite(impact_height))) \
+						or (not impact.is_finite() and receiver != null and not receiver.motion.grounded):
+					return false
 			"CHILL":
 				if not can_chill and cold_support == null:
 					return false
@@ -4095,7 +4099,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						return false
 				elif receiver == null or not _near_lab_water(receiver.position):
 					return false
-			"HEAL", "REGEN", "ANGEL_AURA", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
+			"HEAL", "REGEN", "ANGEL_AURA", "MAGNET", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
@@ -4144,6 +4148,12 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					var direction_on_release := crystal_observer.facing if heading.is_zero_approx() else heading
 					var emitter := receiver if not impact.is_finite() else null
 					gust.release_at(Vector3(point.x, point.y, height + 10.0), direction_on_release, emitter, amount)
+			"ROOTS":
+				var center := receiver.position if receiver != null else impact
+				var height := receiver.motion.elevation if receiver != null else impact_height
+				_root_nearby(center, height, amount)
+			"MAGNET":
+				receiver.magnet_remaining = maxf(receiver.magnet_remaining, amount)
 			"CHILL", "ICE":
 				var support := cold_support if effect["id"] == "CHILL" else ice_support
 				if support != null:
@@ -5042,6 +5052,43 @@ func _world_motion_scale() -> float:
 	return WORLD_HASTE_FACTOR if _world_haste.remaining > 0.0 else 1.0
 
 
+func _root_nearby(center: Vector2, height: float, duration: float) -> void:
+	var room := _phase_scene(center)
+	for identity in entities.list_ids():
+		var body := entities.get_entity(identity) as EntityBody
+		if not AlchemyGust.eligible(body) or not body.motion.grounded or absf(body.motion.elevation - height) > 12.0 \
+				or center.distance_squared_to(body.position) > 72.0 * 72.0 or _phase_scene(body.position) != room:
+			continue
+		if EntityBody.segment_clears_walls(Vector3(center.x, center.y, height + 6.0),
+				Vector3(body.position.x, body.position.y, body.motion.elevation + 6.0), _walls):
+			body.root_remaining = maxf(body.root_remaining, duration)
+
+
+func _pull_magnetic_neighbors(source: EntityBody, bodies: Array[String], delta: float) -> void:
+	if delta <= 0.0 or source.is_attached():
+		return
+	var room := _phase_scene(source.position)
+	var center := Vector3(source.position.x, source.position.y, source.motion.elevation + source.body_height() * 0.5)
+	for identity in bodies:
+		var body := entities.get_entity(identity) as EntityBody
+		if body == source or not AlchemyGust.eligible(body) or body.root_remaining > 0.0:
+			continue
+		var offset := source.position - body.position
+		var distance := offset.length()
+		if distance <= body.foot_radius() + source.foot_radius() + 8.0 or distance > 150.0 \
+				or absf(body.motion.elevation - source.motion.elevation) > 28.0 \
+				or _phase_scene(body.position) != room:
+			continue
+		var target := Vector3(body.position.x, body.position.y, body.motion.elevation + body.body_height() * 0.5)
+		if not EntityBody.segment_clears_walls(center, target, _walls):
+			continue
+		var heading := offset / distance
+		var speed_along_pull := body._impulse_velocity.dot(heading)
+		var force := minf(180.0 * delta, maxf(0.0, 115.0 - speed_along_pull) * body._total_mass())
+		if force > 0.0:
+			body.apply_impulse(heading * force)
+
+
 func _update_angel_attraction(bodies: Array[String], sources: Array[EntityBody]) -> void:
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
@@ -5081,6 +5128,7 @@ func _physics_process(delta: float) -> void:
 	var sample_positions := spatial_shift != null and _phase_history.advance(personal_delta)
 	var bodies := entities.list_ids()
 	var angel_sources: Array[EntityBody] = []
+	var magnet_sources: Array[EntityBody] = []
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
 		var address := _entity_location(body.position)
@@ -5103,6 +5151,8 @@ func _physics_process(delta: float) -> void:
 		if body.life_suspended_remaining > 0.0:
 			body.tick_life_suspension(body_delta)
 		body.tick_body_potions(body_delta)
+		if body.magnet_remaining > 0.0:
+			magnet_sources.append(body)
 		if body.angel_remaining > 0.0:
 			angel_sources.append(body)
 		body.tick_tempo(body_clock)
@@ -5110,6 +5160,8 @@ func _physics_process(delta: float) -> void:
 			body.thrust_requested = false
 		if body.consumable_glow_remaining > 0.0:
 			body.consumable_glow_remaining = maxf(0.0, body.consumable_glow_remaining - body_delta)
+	for source in magnet_sources:
+		_pull_magnetic_neighbors(source, bodies, effect_delta)
 	_update_angel_attraction(bodies, angel_sources)
 	if electro != null:
 		electro.tick(effect_delta)
