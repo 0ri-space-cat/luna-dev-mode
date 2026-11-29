@@ -9,6 +9,7 @@ const STONE_LIMIT := 35
 const TITAN_LIMIT := 35
 const SIZE_POTION_LIMIT := 35
 const TEMPO_LIMIT := 32
+const WORLD_HASTE_LIMIT := 60
 const SIZE_EFFECTS := ["COSMO", "SHRINK", "GROW", "TITAN"]
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
@@ -41,6 +42,7 @@ const EFFECTS := {
 	"SHIFT": {"argument": "", "max": 0, "food": false},
 	"PHASE_SHIFT": {"argument": "", "max": 0, "food": false},
 	"TEMPO": {"argument": "SECONDS", "max": TEMPO_LIMIT, "food": false},
+	"WORLD_HASTE": {"argument": "SECONDS", "max": WORLD_HASTE_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -68,6 +70,7 @@ const RECIPES := {
 	"ALC-R24": [{"id": "JET", "value": 12}],
 	"ALC-R25": [{"id": "GLIDE", "value": 14}],
 	"ALC-R26": [{"id": "TITAN", "value": 16}],
+	"ALC-R27": [{"id": "WORLD_HASTE", "value": WORLD_HASTE_LIMIT}],
 	"ALC-R28": [{"id": "DORMANT", "value": DORMANT_LIMIT}],
 	"ALC-R30": [{"id": "NIGHT"}],
 	"ALC-R34": [{"id": "JET", "value": 30}],

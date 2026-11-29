@@ -50,6 +50,7 @@ func _wall_contact(_collider: Object, _speed: float) -> void:
 func _physics_process(delta: float) -> void:
 	if is_queued_for_deletion():
 		return
+	delta *= world_motion_scale
 	_elapsed += delta
 	if _elapsed >= LIFETIME:
 		queue_free()

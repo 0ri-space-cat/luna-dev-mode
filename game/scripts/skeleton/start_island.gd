@@ -266,7 +266,9 @@ var _wand_hold := 0.0
 var has_donut := false
 var donut_refill := 0.0
 var retreat_step := -1
+const WORLD_HASTE_FACTOR := 2.0
 var world_clock := WorldClock.new()
+var _world_haste := ActiveDuration.new(ConsumableProfile.WORLD_HASTE_LIMIT)
 var coast_house_phase: int = WorldClock.Phase.EVENING
 var _alchemy_panel: PanelContainer
 var _alchemy_glow := ActiveDuration.new(GLOW_SECONDS)
@@ -3936,6 +3938,7 @@ func _new_flask_portion() -> FlaskPortion:
 	var portion := FlaskPortion.new()
 	portion.surfaces = _surfaces
 	portion.walls = _walls
+	portion.world_motion_scale = _world_motion_scale()
 	portion.hit_body = _find_flask_contact
 	portion.hit_water = _flask_water_contact
 	portion.landed = _apply_consumable
@@ -4104,7 +4107,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"SHIFT", "PHASE_SHIFT":
 				if spatial_shift == null or not SpatialShift.accepts(receiver):
 					return false
-			"SWIM":
+			"SWIM", "WORLD_HASTE":
 				if receiver != actor:
 					return false
 			"MORI", "DORMANT":
@@ -4150,6 +4153,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.start_glide(amount)
 			"TEMPO":
 				receiver.start_tempo(amount)
+			"WORLD_HASTE":
+				_world_haste.restore(maxf(_world_haste.remaining, amount))
 			"STONE":
 				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
 			"COSMO", "SHRINK", "GROW", "TITAN":
@@ -4173,6 +4178,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				if receiver.life_suspended_remaining > 0.0:
 					receiver.set_parameter("alive", true)
 				if receiver == actor:
+					_world_haste.restore(0.0)
 					_alchemy_glow.restore(0.0)
 					_clear_bubble()
 					_lab_ice.restore(0.0)
@@ -4852,6 +4858,7 @@ func set_home_active(active: bool) -> void:
 		for body in actor.map_travelers():
 			body.environmental_wind = Vector3.ZERO
 			body.world_gravity_multiplier = 1.0
+			body.world_motion_scale = 1.0
 	if active:
 		_update_local_camera()
 		_camera.make_current()
@@ -5006,8 +5013,20 @@ func forest_dream_active() -> bool:
 	return forest_depths != null and forest_depths.asleep and ForestDepths.is_dream(actor.position)
 
 
+func _world_motion_scale() -> float:
+	return WORLD_HASTE_FACTOR if _world_haste.remaining > 0.0 else 1.0
+
+
 func _physics_process(delta: float) -> void:
-	var effect_delta := world_clock.sim_delta(delta) if not is_instance_valid(_debug_editor) else 0.0
+	var simulating := not is_instance_valid(_debug_editor)
+	if simulating:
+		_world_haste.tick(delta)
+	var world_rate := _world_motion_scale()
+	var world_delta := delta * world_rate
+	var personal_delta := world_clock.sim_delta(delta) if simulating else 0.0
+	var effect_delta := personal_delta * world_rate
+	if is_instance_valid(_flask_portion):
+		_flask_portion.world_motion_scale = world_rate
 	if mist != null:
 		mist.tick(effect_delta)
 	if keyboard and _flask_hold >= 0.0:
@@ -5018,7 +5037,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			_flask_hold = -1.0
 			queue_redraw()
-	var sample_positions := spatial_shift != null and _phase_history.advance(effect_delta)
+	var sample_positions := spatial_shift != null and _phase_history.advance(personal_delta)
 	var bodies := entities.list_ids()
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
@@ -5032,7 +5051,9 @@ func _physics_process(delta: float) -> void:
 				point = Vector3(body.position.x, body.position.y, body.motion.elevation)
 			_phase_history.observe(identity, body.get_instance_id(), _phase_scene(body.position), point)
 		body.luna_obscured = mist != null and mist.obscures(body, actor)
-		var body_delta := effect_delta * body.local_time_scale()
+		body.world_motion_scale = 1.0 if body == actor else world_rate
+		var body_clock := personal_delta if body == actor else effect_delta
+		var body_delta := body_clock * body.local_time_scale()
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, body_delta)
 		if electro != null and not body.electric_charge.is_empty():
@@ -5040,7 +5061,7 @@ func _physics_process(delta: float) -> void:
 		if body.life_suspended_remaining > 0.0:
 			body.tick_life_suspension(body_delta)
 		body.tick_body_potions(body_delta)
-		body.tick_tempo(effect_delta)
+		body.tick_tempo(body_clock)
 		if keyboard and body.has_potion_flight() and body.accepts_player_input():
 			body.thrust_requested = false
 		if body.consumable_glow_remaining > 0.0:
@@ -5062,42 +5083,42 @@ func _physics_process(delta: float) -> void:
 	_sync_crystal_observation()
 	_sync_w8()
 	if fairy_realm != null:
-		fairy_realm.tick(world_clock.sim_delta(delta))
+		fairy_realm.tick(effect_delta)
 	if forest_depths != null:
-		forest_depths.tick(world_clock.sim_delta(delta), _tower_field_note_visible() and not forest_dream_active())
+		forest_depths.tick(effect_delta, _tower_field_note_visible() and not forest_dream_active())
 	if waterfall_guardian != null:
-		waterfall_guardian.tick(world_clock.sim_delta(delta))
-	if not is_instance_valid(_debug_editor):
-		world_clock.advance(delta)
-		donut_refill = maxf(0.0, donut_refill - delta)
+		waterfall_guardian.tick(effect_delta)
+	if simulating:
+		world_clock.advance(world_delta)
+		donut_refill = maxf(0.0, donut_refill - world_delta)
 		_ice_duration.tick(effect_delta)
-		_alchemy_glow.tick(effect_delta * actor.local_time_scale())
-		_tick_bubble(effect_delta * actor.local_time_scale())
-		_tick_duplicate(world_clock.sim_delta(delta))
-		_tick_lake(world_clock.sim_delta(delta))
+		_alchemy_glow.tick(personal_delta * actor.local_time_scale())
+		_tick_bubble(personal_delta * actor.local_time_scale())
+		_tick_duplicate(effect_delta)
+		_tick_lake(effect_delta)
 		_tick_shell_collection()
 		_lab_ice.tick(effect_delta)
 		_tick_mia()
 		_tick_oni()
 		_tick_city()
-		_tick_yuki(world_clock.sim_delta(delta))
+		_tick_yuki(effect_delta)
 		_tick_ori()
 		_tick_ori_helper()
 		_tick_city_friend_schedules()
 		_tick_leia()
 		_sync_leia_pose()
-		_tick_antimemetic(world_clock.sim_delta(delta))
+		_tick_antimemetic(effect_delta)
 		_sync_highland_forces()
-		_tick_edge(delta)
-		_tick_anomalies(world_clock.sim_delta(delta))
+		_tick_edge(world_delta)
+		_tick_anomalies(effect_delta)
 		_tick_local_time(delta)
 		if _mountain_echo > 0.0:
-			_mountain_echo = maxf(0.0, _mountain_echo - delta)
+			_mountain_echo = maxf(0.0, _mountain_echo - world_delta)
 			queue_redraw()
 		_tick_cafe(delta)
 		_observe_city_tools()
-		_tick_stamps(world_clock.sim_delta(delta))
-		_tick_music(world_clock.sim_delta(delta))
+		_tick_stamps(effect_delta)
+		_tick_music(effect_delta)
 		_tick_profile_attraction()
 		_update_yeti_route()
 		_refresh_plank_surface()
@@ -5149,6 +5170,8 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  Камень %d с" % ceili(actor.stone_remaining)
 	if actor.titan_remaining > 0.0:
 		_status.text += "  ·  Титан %d с" % ceili(actor.titan_remaining)
+	if _world_haste.remaining > 0.0:
+		_status.text += "  ·  Ускорение мира %d с" % ceili(_world_haste.remaining)
 	if actor.tempo_remaining > 0.0:
 		var mode := "Ускорение" if actor.tempo_fast else "Замедление"
 		_status.text += "  ·  %s %d с" % [mode, ceili(actor.tempo_remaining)]
@@ -6181,6 +6204,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	data["world_clock"] = world_clock.snapshot()
 	data["coast_house_phase"] = coast_house_phase
 	data["alchemy_glow"] = _alchemy_glow.remaining
+	if _world_haste.remaining > 0.0:
+		data["world_haste"] = _world_haste.remaining
 	data["alchemy_bubble"] = _alchemy_bubble.remaining
 	data["bubble_started"] = _bubble_started
 	if observation_fixture:
@@ -6398,6 +6423,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_duplicate: Variant = data.get("duplicate_elapsed", 0.0)
 	if typeof(next_duplicate) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(next_duplicate)) \
 			or float(next_duplicate) < 0.0 or float(next_duplicate) > DUPLICATE_INTERVAL:
+		return false
+	var next_world_haste := ActiveDuration.new(ConsumableProfile.WORLD_HASTE_LIMIT)
+	if not next_world_haste.restore(data.get("world_haste", 0.0)) or (not observation_fixture and next_world_haste.remaining > 0.0):
 		return false
 	var next_glow := ActiveDuration.new(GLOW_SECONDS)
 	var next_bubble := ActiveDuration.new(BUBBLE_SECONDS)
@@ -6889,6 +6917,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_sync_w8()
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)
+	_world_haste.restore(next_world_haste.remaining)
 	_alchemy_glow.restore(next_glow.remaining)
 	_alchemy_bubble.restore(next_bubble.remaining)
 	_bubble_started = next_started

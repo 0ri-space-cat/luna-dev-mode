@@ -36,6 +36,7 @@ var direction := Vector2.ZERO
 var gravity_scale := 1.0
 # Derived from current world compass and local wind, not a body edit.
 var world_gravity_multiplier := 1.0
+var world_motion_scale := 1.0
 var environmental_wind := Vector3.ZERO
 var flight_enabled := false
 var thrust_requested := false

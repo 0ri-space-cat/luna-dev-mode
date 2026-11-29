@@ -282,6 +282,10 @@ func local_time_scale() -> float:
 	return LOCAL_FAST if tempo_fast else LOCAL_SLOW
 
 
+func motion_time_scale() -> float:
+	return world_motion_scale * local_time_scale()
+
+
 func start_tempo(seconds: float) -> void:
 	tempo_fast = randf() >= 0.5
 	tempo_remaining = seconds
@@ -451,7 +455,7 @@ func jump() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	delta *= local_time_scale()
+	delta *= motion_time_scale()
 	_sync_ability_glow()
 	if not _can_act():
 		_stop_active_motion()
