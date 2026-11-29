@@ -219,7 +219,7 @@ func _life_recipes() -> bool:
 	assert(fox.record.set_parameter("health", 33))
 	assert(home._throw_flask(destination) and await _wait_for_contact())
 	assert(not fox.get_parameter("alive") and fox.death_remaining > 0.0 and fox.life_suspended_remaining == 0.0)
-	assert(game.ecology.episodes.size() == 1)
+	assert(game.ecology.episodes.is_empty()) # M3.80 retired the old ecology counter.
 	assert(home.request_wand_parameter_edit(identity, "IS_ALIVE", true))
 	assert(home.get_natural_fauna(identity) == fox and fox.get_parameter("health") == 100)
 	assert(fox.death_remaining == 0.0)
