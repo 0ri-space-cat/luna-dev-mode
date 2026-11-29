@@ -4110,6 +4110,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"SWIM", "WORLD_HASTE":
 				if receiver != actor:
 					return false
+			"CHARM", "RAGE":
+				if receiver == null or not receiver.supports_alchemy_disposition() \
+						or (effect["id"] == "RAGE" and receiver.entity_id == TAMAGOTCHI_PET):
+					return false
 			"MORI", "DORMANT":
 				if not _life_recipe_target(receiver):
 					return false
@@ -4155,6 +4159,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.start_tempo(amount)
 			"WORLD_HASTE":
 				_world_haste.restore(maxf(_world_haste.remaining, amount))
+			"CHARM", "RAGE":
+				receiver.start_alchemy_disposition(effect["id"], actor.entity_id, amount)
 			"STONE":
 				receiver.stone_remaining = maxf(receiver.stone_remaining, amount)
 			"COSMO", "SHRINK", "GROW", "TITAN":

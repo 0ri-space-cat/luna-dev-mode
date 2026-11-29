@@ -139,6 +139,9 @@ jobs:
       - name: Test world haste, separate player timing and live city schedules
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_world_haste.gd
+      - name: Test physical charm and rage, changing targets and saved disposition
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_disposition_alchemy.gd
       - name: Test the alchemy mist, its saved geometry and pursuit recovery
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_mist.gd

@@ -168,6 +168,8 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_size"] = {"mode": body.potion_size_mode, "remaining": body.potion_size_remaining}
 		if body.tempo_remaining > 0.0:
 			data["alchemy_tempo"] = {"fast": body.tempo_fast, "remaining": body.tempo_remaining}
+		if not body.alchemy_disposition.is_empty() and body.get_parameter("alive"):
+			data["alchemy_disposition"] = body.alchemy_disposition.duplicate()
 		if body.jet_remaining > 0.0:
 			data["alchemy_jet"] = body.jet_remaining
 		if body.glide_remaining > 0.0:
@@ -283,6 +285,11 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		body.free()
 		return null
 	if body != null:
+		var disposition: Variant = state.get("alchemy_disposition", {})
+		if not _valid_alchemy_disposition(disposition, body):
+			body.free()
+			return null
+		body.alchemy_disposition = disposition.duplicate()
 		var tempo: Variant = state.get("alchemy_tempo", {})
 		if not tempo is Dictionary or (not tempo.is_empty() and (tempo.size() != 2 or not tempo.get("fast") is bool \
 				or not _valid_effect_duration(tempo.get("remaining"), ConsumableProfile.TEMPO_LIMIT) \
@@ -336,6 +343,22 @@ func _valid_size_potion(data: Variant) -> bool:
 	return data.size() == 2 and mode in ["SHRINK", "GROW"] \
 		and _valid_effect_duration(remaining, ConsumableProfile.SIZE_POTION_LIMIT) \
 		and (mode == "SHRINK" or float(remaining) > 0.0)
+
+
+func _valid_alchemy_disposition(state: Variant, body: EntityBody) -> bool:
+	if not state is Dictionary:
+		return false
+	if state.is_empty():
+		return true
+	var source: Variant = state.get("source")
+	var mode: Variant = state.get("mode")
+	return state.size() == 4 and body.supports_alchemy_disposition() \
+		and mode in ConsumableProfile.DISPOSITION_EFFECTS and source is String \
+		and source.length() <= 96 and source.is_valid_identifier() and source != body.entity_id \
+		and _valid_effect_duration(state.get("remaining"), ConsumableProfile.DISPOSITION_LIMIT) \
+		and float(state["remaining"]) > 0.0 \
+		and _valid_effect_duration(state.get("cooldown"), EntityBody.ALCHEMY_SHOVE_INTERVAL) \
+		and (mode == "RAGE" or float(state["cooldown"]) == 0.0)
 
 
 func _valid_effect_duration(value: Variant, maximum: float) -> bool:

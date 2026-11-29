@@ -141,8 +141,15 @@ func _update_death_visual() -> void:
 func _wander_on_support(delta: float) -> Vector2:
 	if not aquatic_bounds.has_area():
 		return super._wander_on_support(delta)
+	var can_swim_here := has_vital_swim()
 	var limits := aquatic_bounds.grow(-20.0)
-	if profile_interest.is_finite() and has_vital_swim():
+	if can_swim_here and _uses_alchemy_social_motion():
+		var stimulus := _alchemy_social_target()
+		if stimulus != null:
+			var point := stimulus.position.clamp(limits.position, limits.end)
+			var gap := foot_radius() + stimulus.foot_radius() + (12.0 if alchemy_disposition["mode"] == "CHARM" else 7.0)
+			return position.direction_to(point) if position.distance_to(point) > gap else Vector2.ZERO
+	if can_swim_here and profile_interest.is_finite():
 		# Swim toward the stimulus only inside the actual water bounds.
 		var target := profile_interest.clamp(limits.position, limits.end)
 		if target.distance_to(position) <= profile_interest_gap:
@@ -152,4 +159,4 @@ func _wander_on_support(delta: float) -> Vector2:
 		_swim_direction = 1.0
 	elif position.x >= limits.end.x:
 		_swim_direction = -1.0
-	return Vector2(_swim_direction, 0.0) if has_vital_swim() else Vector2.ZERO
+	return Vector2(_swim_direction, 0.0) if can_swim_here else Vector2.ZERO

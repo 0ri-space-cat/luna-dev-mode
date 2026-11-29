@@ -10,6 +10,8 @@ const TITAN_LIMIT := 35
 const SIZE_POTION_LIMIT := 35
 const TEMPO_LIMIT := 32
 const WORLD_HASTE_LIMIT := 60
+const DISPOSITION_LIMIT := 40
+const DISPOSITION_EFFECTS := ["CHARM", "RAGE"]
 const SIZE_EFFECTS := ["COSMO", "SHRINK", "GROW", "TITAN"]
 const GLOW_LIMIT := 35
 const SWIM_LIMIT := 30
@@ -43,6 +45,8 @@ const EFFECTS := {
 	"PHASE_SHIFT": {"argument": "", "max": 0, "food": false},
 	"TEMPO": {"argument": "SECONDS", "max": TEMPO_LIMIT, "food": false},
 	"WORLD_HASTE": {"argument": "SECONDS", "max": WORLD_HASTE_LIMIT, "food": false},
+	"CHARM": {"argument": "SECONDS", "max": DISPOSITION_LIMIT, "food": false},
+	"RAGE": {"argument": "SECONDS", "max": DISPOSITION_LIMIT, "food": false},
 	"GLOW": {"argument": "SECONDS", "max": GLOW_LIMIT, "food": true},
 	"SWIM": {"argument": "SECONDS", "max": SWIM_LIMIT, "food": false},
 	"FREEZE_WATER": {"argument": "SECONDS", "max": FREEZE_LIMIT, "food": false},
@@ -64,6 +68,8 @@ const RECIPES := {
 	"ALC-R11": [{"id": "COSMO", "value": 14}],
 	"ALC-R12": [{"id": "HEAL", "value": 25}],
 	"ALC-R13": [{"id": "MORI"}],
+	"ALC-R14": [{"id": "CHARM", "value": 22}],
+	"ALC-R15": [{"id": "RAGE", "value": 18}],
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
 	"ALC-R23": [{"id": "MIST", "value": 14}],

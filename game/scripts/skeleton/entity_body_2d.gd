@@ -5,6 +5,7 @@ const EntityRecord = preload("res://scripts/core/entity_record.gd")
 const Parameters = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 
 const Brain = preload("res://scripts/runtime2d/behavior_brain_2d.gd")
+const HeroProfile = preload("res://scripts/skeleton/hero_profile_2d.gd")
 const SEAT_HEIGHT := 16.0
 const SEAT_CAPACITY := 2.0
 const BODY_OBSTACLE_LAYER := 1 << 8
@@ -20,6 +21,8 @@ const SHRINK_FACTOR := 0.5
 const GROW_FACTOR := 1.6
 const LOCAL_SLOW := 0.55
 const LOCAL_FAST := 1.7
+const ALCHEMY_DISPOSITION_RANGE := 200.0
+const ALCHEMY_SHOVE_INTERVAL := 1.5
 var brain := Brain.new()
 var world_registry
 var navigation = null
@@ -46,6 +49,7 @@ var potion_size_mode := ""
 var potion_size_remaining := 0.0
 var tempo_remaining := 0.0
 var tempo_fast := false
+var alchemy_disposition := {}
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var electric_charge := {}
@@ -295,12 +299,27 @@ func tick_tempo(delta: float) -> void:
 	tempo_remaining = maxf(0.0, tempo_remaining - delta)
 
 
+func supports_alchemy_disposition() -> bool:
+	return get_parameter("alive") and (record.category in HeroProfile.ANIMALS \
+		or record.category in ["emot", "emot_giant", "fridge", "prop"])
+
+
+func start_alchemy_disposition(mode: String, source: String, seconds: float) -> void:
+	var cooldown: float = alchemy_disposition.get("cooldown", 0.0) if mode == "RAGE" else 0.0
+	alchemy_disposition = {"mode": mode, "source": source, "remaining": seconds, "cooldown": cooldown}
+
+
 func tick_body_potions(delta: float) -> void:
 	var had_potion_flight := has_potion_flight()
 	consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
 	jet_remaining = maxf(0.0, jet_remaining - delta)
 	glide_remaining = maxf(0.0, glide_remaining - delta)
 	stone_remaining = maxf(0.0, stone_remaining - delta)
+	if not alchemy_disposition.is_empty():
+		alchemy_disposition["remaining"] = maxf(0.0, alchemy_disposition["remaining"] - delta)
+		alchemy_disposition["cooldown"] = maxf(0.0, alchemy_disposition["cooldown"] - delta)
+		if alchemy_disposition["remaining"] == 0.0 or not get_parameter("alive"):
+			alchemy_disposition.clear()
 	if titan_remaining > 0.0:
 		titan_remaining = maxf(0.0, titan_remaining - delta)
 		if titan_remaining == 0.0:
@@ -321,6 +340,7 @@ func clear_body_potions() -> void:
 	glide_remaining = 0.0
 	stone_remaining = 0.0
 	tempo_remaining = 0.0
+	alchemy_disposition.clear()
 	if titan_remaining > 0.0:
 		titan_remaining = 0.0
 		_apply_body_size(float(get_parameter("size")))
@@ -472,6 +492,10 @@ func _physics_process(delta: float) -> void:
 func _wander_on_support(delta: float) -> Vector2:
 	if not motion.grounded or is_attached():
 		return Vector2.ZERO
+	if _uses_alchemy_social_motion():
+		var target := _alchemy_social_target()
+		if target != null:
+			return _alchemy_social_direction(target)
 	if record.category == "mouse":
 		var nearest := 180.0
 		var flee := Vector2.ZERO
@@ -495,16 +519,7 @@ func _wander_on_support(delta: float) -> Vector2:
 		var step_length := WALK_SPEED * delta * movement_multiplier()
 		return offset.limit_length(step_length) / step_length if step_length > 0.0 else Vector2.ZERO
 	if profile_interest.is_finite():
-		var offset := profile_interest - position
-		if offset.length() <= profile_interest_gap:
-			return Vector2.ZERO
-		var approach := offset.normalized()
-		for angle in [0.0, 0.65, -0.65]:
-			var heading: Vector2 = approach.rotated(angle)
-			var ahead := position + heading * 22.0
-			if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
-				return heading
-		return Vector2.ZERO
+		return _approach_on_support(profile_interest, profile_interest_gap)
 	if music_interest.is_finite():
 		var offset := music_interest - position
 		if offset.length() <= 36.0:
@@ -523,6 +538,73 @@ func _wander_on_support(delta: float) -> Vector2:
 			return heading
 		brain.avoid_obstacle()
 		heading = brain.direction_for(self, world_registry, 0.0)
+	return Vector2.ZERO
+
+
+func _approach_on_support(point: Vector2, gap: float) -> Vector2:
+	var offset := point - position
+	if offset.length() <= gap:
+		return Vector2.ZERO
+	var approach := offset.normalized()
+	for angle in [0.0, 0.65, -0.65]:
+		var heading := approach.rotated(angle)
+		var ahead := position + heading * 22.0
+		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+			return heading
+	return Vector2.ZERO
+
+
+func _can_sense_social_target(target: SkeletonElevationBody2D) -> bool:
+	return target != null and target != self and target.is_visible_in_tree() and not target.is_attached() \
+		and target.has_method("get_parameter") and target.call("get_parameter", "alive") \
+		and target.get("location_id") == location_id \
+		and absf(target.motion.elevation - motion.elevation) <= 16.0
+
+
+func _uses_alchemy_social_motion() -> bool:
+	return not alchemy_disposition.is_empty() and not is_attached() and not has_passenger() \
+		and get_parameter("control_source") == "NONE"
+
+
+func _alchemy_social_target() -> SkeletonElevationBody2D:
+	if alchemy_disposition["mode"] == "CHARM":
+		var source := world_registry.get_entity(alchemy_disposition["source"]) as SkeletonElevationBody2D
+		if _can_sense_social_target(source) and position.distance_to(source.position) <= ALCHEMY_DISPOSITION_RANGE:
+			return source
+		return null
+	if is_alchemically_wet():
+		return null
+	var nearest: SkeletonElevationBody2D
+	var nearest_distance := INF
+	for entry: Dictionary in world_registry.candidates_2d(entity_id, global_position, "ANY", ALCHEMY_DISPOSITION_RANGE, location_id):
+		if entry["group"] == "LUNA" and luna_obscured:
+			continue
+		var target := world_registry.get_entity(entry["id"]) as SkeletonElevationBody2D
+		if not _can_sense_social_target(target):
+			continue
+		var distance := position.distance_squared_to(target.position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = target
+	return nearest
+
+
+func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
+	var gap := foot_radius() + target.foot_radius()
+	if alchemy_disposition["mode"] == "CHARM":
+		return _approach_on_support(target.position, gap + 12.0)
+	if position.distance_to(target.position) > gap + 7.0:
+		return _approach_on_support(target.position, gap + 7.0)
+	if alchemy_disposition["cooldown"] > 0.0 or not target.motion.grounded or target.has_passenger():
+		return Vector2.ZERO
+	var heading := position.direction_to(target.position)
+	var landing := target.position + heading * 22.0
+	var feet: float = target.motion.elevation
+	var force := 45.0 * minf(target._effective_mass(), 1.0)
+	if not heading.is_zero_approx() and target._clear_step(landing, feet) \
+			and is_equal_approx(target._dry_landing_height(landing, feet), feet) \
+			and target.apply_impulse(heading * force):
+		alchemy_disposition["cooldown"] = ALCHEMY_SHOVE_INTERVAL
 	return Vector2.ZERO
 
 
