@@ -98,6 +98,16 @@ func _run() -> void:
 	assert(home.ori.ownership == 1 and home.ori.serial == 2 and home.ori.order_id == first)
 	assert(home.entities.get_entity(first).has_active_ability("GLOW"))
 	assert(not home.entities.get_entity(second).has_active_ability("GLOW"))
+	# Tempo+Mori preserves the real created body and its finite ability through a save.
+	var summoned = home.entities.get_entity(first)
+	var components: Dictionary = summoned.record.get_components().duplicate(true)
+	assert(home._apply_consumable([{"id": "DORMANT", "value": 10}], summoned))
+	assert(not summoned.get_parameter("alive") and summoned.life_suspended_remaining > 0.0)
+	assert(home.apply_snapshot(home.make_snapshot()))
+	summoned = home.entities.get_entity(first)
+	assert(not summoned.get_parameter("alive") and summoned.record.get_components() == components)
+	summoned.tick_life_suspension(11.0)
+	assert(summoned.get_parameter("alive") and summoned.record.get_components() == components)
 	# Two creations suffice; no specific order, flight demonstration or extra module.
 	var current_ori = home.entities.get_entity(Island.City.ORI)
 	_place(home, current_ori.position + Vector2(0, 30))

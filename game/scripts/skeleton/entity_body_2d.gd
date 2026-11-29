@@ -53,6 +53,7 @@ var tempo_fast := false
 var alchemy_disposition := {}
 var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
+var alchemy_regen_remaining := 0.0
 var electric_charge := {}
 var luna_obscured := false
 var thermal_state := {}:
@@ -189,7 +190,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 		record.parameters[key] = checked["value"]
 		_stop_active_motion()
 		return true
-	if key == "alive" and record.category in ["fridge", "prop"] or key == "asleep" and record.category == "yeti":
+	if key == "alive" or key == "asleep":
 		if not value is bool:
 			return false
 		record.parameters[key] = value
@@ -244,7 +245,7 @@ func restore_life(state: Variant) -> bool:
 	var asleep: Variant = state.get("asleep")
 	if not alive is bool or not asleep is bool:
 		return false
-	if record.category not in ["fridge", "prop"] and alive != get_parameter("alive"):
+	if record.category not in ["fridge", "prop"] and not has_temporary_life_only() and alive != get_parameter("alive"):
 		return false
 	if record.category != "yeti" and asleep != get_parameter("asleep"):
 		return false
@@ -256,13 +257,26 @@ func restore_life(state: Variant) -> bool:
 
 
 func supports_consumable_life() -> bool:
-	return record.category in ["prop", "fridge"]
+	return record.category in ["prop", "fridge"] or has_temporary_life_only()
+
+
+func has_temporary_life_only() -> bool:
+	return entity_id.begins_with("ORI_CREATED_") or entity_id == "TAMAGOTCHI_PET"
+
+
+func can_suspend_life() -> bool:
+	return supports_consumable_life() and get_parameter("alive") \
+		and (not has_temporary_life_only() or (not is_attached() and not has_passenger()))
 
 
 func suspend_life(seconds: float) -> bool:
-	if not supports_consumable_life() or not get_parameter("alive"):
+	if not can_suspend_life() or not is_finite(seconds) or seconds <= 0.0:
 		return false
 	life_suspended_remaining = seconds
+	if has_temporary_life_only():
+		record.parameters["alive"] = false
+		_stop_active_motion()
+		return true
 	if not set_parameter("alive", false):
 		life_suspended_remaining = 0.0
 		return false
@@ -274,8 +288,18 @@ func tick_life_suspension(delta: float) -> void:
 		return
 	if delta < life_suspended_remaining:
 		life_suspended_remaining -= delta
-	elif set_parameter("alive", true):
+	else:
+		resume_suspended_life()
+
+
+func resume_suspended_life() -> void:
+	if life_suspended_remaining <= 0.0:
+		return
+	if has_temporary_life_only():
+		record.parameters["alive"] = true
 		life_suspended_remaining = 0.0
+	else:
+		set_parameter("alive", true)
 
 
 func _can_act() -> bool:
@@ -283,7 +307,8 @@ func _can_act() -> bool:
 
 
 func _allows_ride() -> bool:
-	return super._allows_ride() and get_parameter("rideable") == true
+	return super._allows_ride() and get_parameter("rideable") == true \
+		and (not has_temporary_life_only() or get_parameter("alive"))
 
 
 func has_potion_flight() -> bool:
@@ -348,6 +373,12 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 
 
 func tick_body_potions(delta: float) -> void:
+	if alchemy_regen_remaining > 0.0 and delta > 0.0:
+		var previous := alchemy_regen_remaining
+		alchemy_regen_remaining = maxf(0.0, previous - delta)
+		var restored := ceili(previous) - ceili(alchemy_regen_remaining)
+		if restored > 0 and get_parameter("alive"):
+			heal_body(restored)
 	var had_potion_flight := has_potion_flight()
 	consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
 	jet_remaining = maxf(0.0, jet_remaining - delta)
@@ -371,7 +402,15 @@ func tick_body_potions(delta: float) -> void:
 		thrust_requested = false
 
 
+func heal_body(amount: int) -> void:
+	var health: int = get_parameter("health")
+	var maximum: int = record.registry.get_spec(record.category, "health")["default"]
+	if health < maximum:
+		record.set_parameter("health", mini(maximum, health + amount))
+
+
 func clear_body_potions() -> void:
+	alchemy_regen_remaining = 0.0
 	if has_potion_flight():
 		thrust_requested = false
 	consumable_flight_remaining = 0.0

@@ -4095,7 +4095,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						return false
 				elif receiver == null or not _near_lab_water(receiver.position):
 					return false
-			"HEAL", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
+			"HEAL", "REGEN", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
@@ -4124,8 +4124,11 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				if receiver == null or not receiver.supports_alchemy_disposition() \
 						or (effect["id"] == "RAGE" and receiver.entity_id == TAMAGOTCHI_PET):
 					return false
-			"MORI", "DORMANT":
-				if not _life_recipe_target(receiver):
+			"MORI":
+				if not _life_recipe_target(receiver) or receiver.has_temporary_life_only():
+					return false
+			"DORMANT":
+				if receiver == null or receiver == actor or not receiver.can_suspend_life():
 					return false
 	for effect in effects:
 		var amount: int = int(effect.get("value", 0))
@@ -4155,10 +4158,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"ELECTRO":
 				electro.pulse(receiver, impact, water, amount)
 			"HEAL":
-				var health: int = receiver.get_parameter("health")
-				var normal: int = parameters.get_spec(receiver.record.category, "health")["default"]
-				if health < normal:
-					receiver.record.set_parameter("health", mini(normal, health + amount))
+				receiver.heal_body(amount)
+			"REGEN":
+				receiver.alchemy_regen_remaining = maxf(receiver.alchemy_regen_remaining, amount)
 			"FLY":
 				receiver.consumable_flight_remaining = maxf(receiver.consumable_flight_remaining, amount)
 			"JET":
@@ -4197,8 +4199,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"CLEAR":
 				receiver.electric_charge = {}
 				receiver.thermal_state = {}
-				if receiver.life_suspended_remaining > 0.0:
-					receiver.set_parameter("alive", true)
+				receiver.resume_suspended_life()
 				if receiver == actor:
 					_world_haste.restore(0.0)
 					_alchemy_glow.restore(0.0)

@@ -115,7 +115,7 @@ func _edit_flask() -> bool:
 	assert(home.access.set_wand_mode(Access.DEVELOPER))
 	home._open_flask_program()
 	var editor = home._consumable_editor
-	assert(editor.visible and editor._code.text == "HEAL 25")
+	assert(editor.visible and editor._code.text == "HEAL 25\nREGEN 12")
 	assert(home.actor.record.set_parameter("health", 65))
 	editor._code.text = "HEAL 19\nFREEZE_WATER 8"
 	assert(editor._apply_code())
@@ -126,7 +126,7 @@ func _edit_flask() -> bool:
 	home._fill_flask("ALC-R08")
 	assert(home.flask_override == null and home._flask_program()[0]["id"] == "GLOW")
 	assert(home.drink_flask() and home._alchemy_glow.remaining > 0.0)
-	assert(Profile.RECIPES["ALC-R12"] == [{"id": "HEAL", "value": 25}])
+	assert(Profile.RECIPES["ALC-R12"] == [{"id": "HEAL", "value": 25}, {"id": "REGEN", "value": 12}])
 	return true
 
 
@@ -153,6 +153,16 @@ func _throw_portions() -> bool:
 	assert(game.save_game() and game.load_game())
 	fox = home.entities.get_entity("TEST_POTION_RECEIVER")
 	assert(fox.consumable_glow_remaining > 0.0 and fox.get_parameter("health") == 66)
+	assert(home._apply_consumable(Profile.RECIPES["ALC-R12"], fox))
+	assert(fox.get_parameter("health") == 91)
+	assert(game.save_game() and game.load_game())
+	fox = home.entities.get_entity("TEST_POTION_RECEIVER")
+	assert(fox.alchemy_regen_remaining > 0.0)
+	fox.tick_body_potions(2.0)
+	assert(fox.get_parameter("health") == 93)
+	assert(home._apply_consumable([{"id": "CLEAR"}], fox))
+	fox.tick_body_potions(2.0)
+	assert(fox.get_parameter("health") == 93 and fox.alchemy_regen_remaining == 0.0)
 
 	home._move_home_travelers(Vector2(708, 365), Island.ISLAND_ID)
 	home._fill_flask("ALC-R08")

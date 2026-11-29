@@ -176,6 +176,8 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_glide"] = body.glide_remaining
 		if body.consumable_glow_remaining > 0.0:
 			data["consumable_glow"] = body.consumable_glow_remaining
+		if body.alchemy_regen_remaining > 0.0:
+			data["alchemy_regen"] = body.alchemy_regen_remaining
 		if body.life_suspended_remaining > 0.0:
 			data["life_suspended"] = body.life_suspended_remaining
 		if body.get_parameter("alive") and not body.electric_charge.is_empty():
@@ -302,6 +304,11 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		var jet: Variant = state.get("alchemy_jet", 0.0)
 		var glide: Variant = state.get("alchemy_glide", 0.0)
 		var glow: Variant = state.get("consumable_glow", 0.0)
+		var regeneration: Variant = state.get("alchemy_regen", 0.0)
+		if not _valid_effect_duration(regeneration, ConsumableProfile.REGEN_LIMIT):
+			body.free()
+			return null
+		body.alchemy_regen_remaining = float(regeneration)
 		var dormant: Variant = state.get("life_suspended", 0.0)
 		var charge: Variant = state.get("electric_charge", {})
 		if not ElectricDischarge.valid_charge(charge) or (not charge.is_empty() and not body.get_parameter("alive")):
@@ -315,6 +322,9 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		body.thermal_state = thermal.duplicate(true)
 		if not _valid_effect_duration(dormant, ConsumableProfile.DORMANT_LIMIT) \
 				or (float(dormant) > 0.0 and (body.get_parameter("alive") or not body.supports_consumable_life())):
+			body.free()
+			return null
+		if body.has_temporary_life_only() and not body.get_parameter("alive") and float(dormant) <= 0.0:
 			body.free()
 			return null
 		if not _valid_effect_duration(flight, ConsumableProfile.FLIGHT_LIMIT) or not _valid_effect_duration(glow, ConsumableProfile.GLOW_LIMIT) \

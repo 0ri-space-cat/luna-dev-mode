@@ -24,6 +24,7 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const REGEN_LIMIT := 30
 const MAX_EFFECTS := 6
 const EFFECTS := {
 	"HYDRO": {"argument": "SECONDS", "max": HYDRO_LIMIT, "food": false},
@@ -32,6 +33,7 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"REGEN": {"argument": "SECONDS", "max": REGEN_LIMIT, "food": false},
 	"HEAL": {"argument": "AMOUNT", "max": 100, "food": true},
 	"FLY": {"argument": "SECONDS", "max": FLIGHT_LIMIT, "food": true},
 	"JET": {"argument": "SECONDS", "max": JET_LIMIT, "food": false},
@@ -69,7 +71,7 @@ const RECIPES := {
 	"ALC-R09": [{"id": "CLEAR"}],
 	"ALC-R10": [{"id": "TEMPO", "value": 14}],
 	"ALC-R11": [{"id": "COSMO", "value": 14}],
-	"ALC-R12": [{"id": "HEAL", "value": 25}],
+	"ALC-R12": [{"id": "HEAL", "value": 25}, {"id": "REGEN", "value": 12}],
 	"ALC-R13": [{"id": "MORI"}],
 	"ALC-R14": [{"id": "CHARM", "value": 22}],
 	"ALC-R15": [{"id": "RAGE", "value": 18}],
