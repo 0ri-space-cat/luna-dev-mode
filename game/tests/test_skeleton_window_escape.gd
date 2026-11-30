@@ -99,6 +99,24 @@ func _run() -> void:
 	# independent voluntary encounter and movement assertions.
 	traveler.position = original_position
 	traveler.motion.reset_on_surface(original_position, 0.0)
+	# The inscription uses the real shared Prism and creates no knowledge flag.
+	traveler.position = Routes.CURSOR_INSCRIPTION
+	traveler.motion.reset_on_surface(traveler.position, 0.0)
+	assert(not game.outer.cursor_inscription_visible())
+	home.social.prism_owned = true
+	game.outer.keyboard = true
+	var prism_key := InputEventKey.new()
+	prism_key.keycode = KEY_P
+	prism_key.pressed = true
+	root.push_input(prism_key, true)
+	assert(home.prism_active and game.outer.cursor_inscription_visible())
+	assert(home._cursor_flags.is_empty() and not game.meta.merged)
+	root.push_input(prism_key, true)
+	assert(not home.prism_active and not game.outer.cursor_inscription_visible())
+	game.outer.keyboard = false
+	home.social.prism_owned = false
+	traveler.position = original_position
+	traveler.motion.reset_on_surface(original_position, 0.0)
 	# A physical approach, not a menu or automatic story flag.
 	assert(not game._commit_meta_event("MERGE") and not game.meta.merged)
 	assert(not game.outer.pixel_repeat and not game.outer.use_route())

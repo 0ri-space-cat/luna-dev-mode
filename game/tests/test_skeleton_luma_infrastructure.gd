@@ -44,6 +44,7 @@ func _run() -> void:
 	await physics_frame
 	assert(home.actor._is_dry(Works.BASIN.get_center(), 0.0))
 	assert(home.request_wand_parameter_edit(fountain.entity_id, "AUTONOMY", true))
+	assert(await _move_fountain_worker(fountain))
 
 	var lighter := _body(AM.CITY_LAMPLIGHTER)
 	_place(lighter.position + Vector2(0, 30))
@@ -128,3 +129,36 @@ func _lift() -> bool:
 			break
 		await physics_frame
 	return home.actor.motion.elevation < 1.0 and carrier.motion.elevation < 1.0 and home.actor.motion.grounded
+
+
+func _move_fountain_worker(worker: Entity) -> bool:
+	assert(home.access.set_wand_mode(home.AccessState.DEVELOPER))
+	home._camera.force_update_scroll()
+	var transform := home.get_global_transform_with_canvas()
+	var near := transform * (home.actor.position - Vector2(0, 12))
+	assert(home._try_open_cursor_editor(near))
+	assert(home.request_wand_parameter_edit(home.CURSOR_ID, "DRAG_ENTITIES", true))
+	home._toggle_debug_editor()
+	var start := worker.position
+	var projection := Vector2(0, worker.body_height() * 0.35)
+	var from := transform * (start - projection)
+	var to := transform * (start - projection + Vector2(0, 44))
+	home.keyboard = true
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = from
+	root.push_input(press, true)
+	var movement := InputEventMouseMotion.new()
+	movement.position = to
+	movement.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(movement, true)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = to
+	root.push_input(release, true)
+	home.keyboard = false
+	await physics_frame
+	await physics_frame
+	return worker.position.distance_to(start + Vector2(0, 44)) < 1.0 \
+		and home.actor._is_dry(Works.BASIN.get_center(), 0.0)

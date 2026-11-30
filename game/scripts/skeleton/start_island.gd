@@ -1627,7 +1627,7 @@ func _cursor_body_allowed(body: EntityBody) -> bool:
 	if body == actor:
 		return _cursor_flags.get("DRAG_PLAYER", false)
 	return _cursor_flags.get("DRAG_ENTITIES", false) and body.entity_id != PASSERBY and not body.has_passenger() \
-		and body.record.category in HeroProfile.ANIMALS and _wand_target(body.entity_id) == body
+		and (body.record.category in HeroProfile.ANIMALS or _am_is_hidden(body)) and _wand_target(body.entity_id) == body
 
 
 func _cursor_body_at(pointer: Vector2) -> EntityBody:
@@ -5803,7 +5803,8 @@ func _physics_process(delta: float) -> void:
 		_tick_mia()
 		_tick_oni()
 		_tick_city()
-		_city_infrastructure.tick(effect_delta)
+		if _city_infrastructure != null:
+			_city_infrastructure.tick(effect_delta)
 		_tick_yuki(effect_delta)
 		_tick_ori()
 		_tick_ori_helper()

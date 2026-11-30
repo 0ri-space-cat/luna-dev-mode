@@ -25,6 +25,7 @@ const GHOST_ENTRY := "P04_NIGHT_STATION"
 const BACKDROP_ENTRY := "INTERIOR_BACKDROP_ENTRY"
 const HOUSE_04 := "ET_LUMA_RES_04"
 const WHITE_ADDRESS := "META_WHITE_VOID"
+const CURSOR_INSCRIPTION := Vector2(791, 538)
 const DESKTOP := "DEV_VIRTUAL_DESKTOP"
 const DESKTOP_EXIT := Rect2(1000, 330, 90, 230)
 const ORDINARY_STOPS := [MEADOWS, LUMA, COAST]
@@ -58,6 +59,8 @@ var vortex_door_used: Callable
 var _vortex_landing_attempted := false
 var meta: MetaMemory
 var meta_commit: Callable
+var prism_on: Callable
+var prism_toggle: Callable
 var pixel_repeat := false
 var _meta_stage := 0
 var _meta_label: Label
@@ -360,6 +363,11 @@ func at_meta_encounter() -> bool:
 	return current_address == WHITE_ADDRESS and is_instance_valid(actor) and not actor.is_attached() and _at_area(META_APPROACH)
 
 
+func cursor_inscription_visible() -> bool:
+	return current_address == WHITE_ADDRESS and prism_on.is_valid() and prism_on.call() \
+		and actor.position.distance_to(CURSOR_INSCRIPTION) <= 144.0
+
+
 func _pixel_waiting() -> bool:
 	return meta != null and pixel_repeat and meta.merged and not meta.pixel_seen
 
@@ -617,9 +625,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		or not is_instance_valid(actor):
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
-	if return_to_host.is_valid() and key not in [KEY_E, KEY_C, KEY_TAB, KEY_ESCAPE]:
+	if return_to_host.is_valid() and key not in [KEY_E, KEY_C, KEY_TAB, KEY_ESCAPE, KEY_P]:
 		return
 	match key:
+		KEY_P:
+			if current_address != WHITE_ADDRESS or not prism_toggle.is_valid() or not prism_toggle.call():
+				return
 		KEY_E:
 			use_route()
 		KEY_F4:

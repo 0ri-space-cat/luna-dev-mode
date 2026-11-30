@@ -651,6 +651,8 @@ func _activate_guest(address: String, vortex_seconds: float = 0.0) -> bool:
 	guest.return_to_host = _return_to_home
 	guest.meta = meta
 	guest.meta_commit = _commit_meta_event
+	guest.prism_on = func(): return home.social.prism_owned and home.prism_active and home.crystal_observer.luna_eyes_open
+	guest.prism_toggle = home.toggle_prism
 	if address == OuterRoutes.DESKTOP:
 		guest.desktop_exit = _discover_white_from_desktop
 	if address == OuterRoutes.VORTEX_ENTRY:
@@ -743,6 +745,7 @@ func save_game() -> bool:
 		return false
 	var checkpoint := _continuity.duplicate(true) if _away else home.make_snapshot()
 	checkpoint["world_clock"] = home.world_clock.snapshot()
+	checkpoint["prism_active"] = home.prism_active
 	var guest := outer.make_snapshot() if _away else {}
 	var manual := checkpoint
 	if _away and outer.hosted_entry == OuterRoutes.WHITE_ADDRESS:

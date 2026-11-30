@@ -149,6 +149,13 @@ func _draw_white_void() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(810, 710), Routes.WHITE_ADDRESS, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("c4bed1"))
 	draw_rect(room.floor_bounds, Color("f5f1fb"))
 	draw_rect(room.floor_bounds, Color("c8bfd7"), false, 2.0)
+	if world.cursor_inscription_visible():
+		var trace := Routes.CURSOR_INSCRIPTION
+		var ink := Color("#6a8197")
+		draw_arc(trace, 15.0, 0.6, TAU - 0.4, 25, ink, 1.4, true)
+		draw_arc(trace, 21.0, 0.8, PI + 0.9, 20, ink, 1.1, true)
+		draw_polyline(PackedVector2Array([trace + Vector2(15, 5), trace + Vector2(8, -9),
+			trace + Vector2(25, -5), trace + Vector2(18, -1), trace + Vector2(25, 7)]), ink, 1.4, true)
 	var pad := room.action_bounds
 	draw_rect(pad, Color("e7dfee"))
 	draw_rect(pad.grow(-4.0), Color("9985b4"), false, 2.0)
