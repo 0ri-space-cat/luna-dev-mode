@@ -45,7 +45,7 @@ var white_discovered := false
 var meta := MetaMemory.new()
 var _guest_save: Dictionary = {}
 var _recovery_only := false
-var _recovery_bounds := Rect2()
+var _recovery_scene := ""
 var _ready_for_play := false
 var _profile_valid := true
 var _checkpoint_elapsed := 0.0
@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if system_pause.mode == SystemPause.RECOVERY and system_pause.freed \
 			and journal.pending.get("overload", false) and not _recovery_only \
-			and (not _recovery_bounds.has_point(home.actor.position) or home.beyond_recovery_ground()):
+			and (_recovery_scene != home._phase_scene(home.actor.position) or home.beyond_recovery_ground()):
 		_finish_recovery(true)
 
 
@@ -302,13 +302,8 @@ func _begin_recovery() -> void:
 	home.ancient_console.close()
 	home.hide_administrator()
 	home.close_recovery_overlays()
-	var view := home.get_viewport_rect()
 	var local_from_screen := home.get_global_transform_with_canvas().affine_inverse()
-	_recovery_bounds = local_from_screen * view
-	# If an authored camera is locked elsewhere, the window still starts with
-	# the traveler inside its loaded area. The log itself remains on screen.
-	_recovery_bounds = _recovery_bounds.expand(home.actor.position + Vector2(56, 56))
-	_recovery_bounds = _recovery_bounds.expand(home.actor.position - Vector2(56, 56))
+	_recovery_scene = home._phase_scene(home.actor.position)
 	system_pause.begin(SystemPause.RECOVERY, home, home.actor)
 	_recovery_view.begin(home, local_from_screen * Vector2(28, 152), not _recovery_only)
 

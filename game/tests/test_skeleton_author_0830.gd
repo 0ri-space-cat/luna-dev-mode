@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
+const Island = preload("res://scripts/skeleton/start_island.gd")
 const Adventure = preload("res://scripts/skeleton/adventure.gd")
 const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
 
@@ -22,7 +23,7 @@ func _press(code: Key) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.pressed = true
-	root.push_input(event)
+	root.push_input(event, true)
 
 
 func _run() -> void:
@@ -87,10 +88,91 @@ func _run() -> void:
 	assert(game.home.actor.position.is_equal_approx(game.home.SPAWN))
 	assert(game.home.city_tools.owned == ["BESTIARY", "LUNA_ROOM_DOOR"])
 	assert(game.load_game() and game.journal.history.back()["escaped"])
+	assert(await _exercise_cursor())
 
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
-	print("§08.30: map input, old profile migration and durable overload escape")
+	print("§08.30: map input, old profile migration, durable overload escape and cursor permissions")
 	quit()
+
+
+func _mouse(point: Vector2, pressed: bool, double_click: bool = false) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = point
+	event.pressed = pressed
+	event.double_click = double_click
+	root.push_input(event, true)
+
+
+func _drag(start: Vector2, end: Vector2) -> void:
+	_mouse(start, true)
+	var event := InputEventMouseMotion.new()
+	event.position = end
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(event, true)
+	_mouse(end, false)
+
+
+func _screen(home, point: Vector2) -> Vector2:
+	return home.get_global_transform_with_canvas() * point
+
+
+func _map_point(map, region: String) -> Vector2:
+	return map.get_global_transform_with_canvas() * map.point_for(region)
+
+
+func _exercise_cursor() -> bool:
+	var home := game.home
+	var near := _screen(home, home.actor.position - Vector2(0, 12))
+	assert(not home._try_open_cursor_editor(near))
+	assert(home.access.set_wand_mode(home.AccessState.DEVELOPER))
+	assert(not home._try_open_cursor_editor(Vector2(6, 12)))
+	assert(home._try_open_cursor_editor(near) and game.system_pause.mode == game.SystemPause.EDITOR)
+	assert(not game.white_discovered)
+	for toggle in home._debug_editor.find_children("*", "CheckBox", true, false):
+		toggle.button_pressed = true
+	for field in home.CURSOR_FIELDS:
+		assert(home._cursor_flags.get(field, false))
+	_press(KEY_ESCAPE)
+	assert(game.system_pause.mode.is_empty())
+
+	var start := home.actor.position
+	var height: float = home.actor.body_height() * 0.35
+	_drag(_screen(home, start - Vector2(0, height)), _screen(home, start + Vector2(35, -height)))
+	assert(home.actor.position.distance_to(start + Vector2(35, 0)) < 1.0)
+	var portrait := home.get_node("Interface/ProfilePortrait") as Control
+	_mouse(portrait.get_global_rect().get_center(), true, true)
+	assert(home._profile_panel.visible)
+	_press(KEY_ESCAPE)
+
+	_press(KEY_M)
+	var large := home._world_map
+	_drag(_map_point(large, home.ISLAND_ID), _map_point(large, home.Meadows.LOCATION_ID))
+	assert(home._entity_location(home.actor.position) == home.Meadows.LOCATION_ID)
+	assert(not large.point_for(game.OuterRoutes.WHITE_ADDRESS).is_finite())
+	_press(KEY_M)
+	var small := home._mini_map
+	_drag(_map_point(small, home.Meadows.LOCATION_ID), _map_point(small, home.ISLAND_ID))
+	assert(home._entity_location(home.actor.position) == home.ISLAND_ID)
+
+	assert(game.save_game() and game.load_game())
+	await physics_frame
+	assert(home._cursor_flags.size() == home.CURSOR_FIELDS.size())
+	assert(home.access.set_wand_mode(home.AccessState.ORDINARY))
+	_drag(_map_point(small, home.ISLAND_ID), _map_point(small, home.Meadows.LOCATION_ID))
+	assert(home._entity_location(home.actor.position) == home.ISLAND_ID)
+
+	assert(home.access.set_wand_mode(home.AccessState.DEVELOPER))
+	var cat := home.entities.get_entity(home.City.CAT) as Island.EntityBody
+	home._move_home_travelers(cat.position + Vector2(0, 50), home.City.CITY_ID)
+	home._camera.force_update_scroll()
+	var cat_origin := cat.position
+	var cat_projection := Vector2(0, cat.motion.elevation + cat.body_height() * 0.35)
+	_drag(_screen(home, cat_origin - cat_projection), _screen(home, cat_origin - cat_projection + Vector2(30, 0)))
+	assert(cat.position.distance_to(cat_origin + Vector2(30, 0)) < 1.0)
+	var resident := home.entities.get_entity(home.PASSERBY) as Island.EntityBody
+	assert(not home._cursor_body_allowed(resident))
+	return not game.white_discovered and not game.meta.merged

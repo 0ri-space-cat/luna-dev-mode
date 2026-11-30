@@ -113,9 +113,18 @@ func _run() -> void:
 	assert(home.place_portal(0))
 	_place(home, Edge.FALL_ENTRY)
 	assert(home.place_portal(1))
-	assert(home.interact() and player.position.distance_to(Edge.ENTRY) < 1.0)
+	player._impulse_velocity = Vector2(12, 0)
+	assert(home.interact() and player.position.distance_to(Edge.FALL_ENTRY) < 1.0)
+	home._tick_portal_journey(0.8)
+	assert(player.position.distance_to(Edge.FALL_ENTRY) < 1.0)
+	home._tick_portal_journey(0.21)
+	assert(player.position.distance_to(Edge.ENTRY) < 1.0)
+	assert(player._impulse_velocity.distance_to(Vector2(12, 0)) < 0.1)
 	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(home.make_snapshot()))
 	assert(home.apply_snapshot(snapshot) and home.edge.portal_owned and home.edge.time_owned)
+	player = home.actor
+	await _portal_fall(game, false)
+	await _portal_fall(game, true)
 	player = home.actor
 	# P04 is voluntary, separate from P01 and administrative exile.
 	_place(home, City.MEADOWS_STATION)
@@ -128,9 +137,10 @@ func _run() -> void:
 	assert(game.save_game())
 	assert(game.outer.apply_snapshot(game.outer.make_snapshot()))
 	assert(game._return_to_home() and not game._away and home.actor == player)
+	await create_timer(0.25).timeout
 	game.queue_free()
 	await process_frame
-	print("M3.174–185: edge, P01, independent P04, camera spans, cycle and portal identity")
+	print("Edge: P01, independent P04, portal transit, interrupted M01 and safe return")
 	quit()
 
 
@@ -140,3 +150,55 @@ func _reach(body: Node, point: Vector2, ticks: int) -> bool:
 			return true
 		await physics_frame
 	return false
+
+
+func _key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	root.push_input(event)
+
+
+func _portal_fall(game, has_flute: bool) -> void:
+	var home = game.home
+	var origin := Edge.ENTRY
+	_place(home, Edge.FALL_ENTRY)
+	assert(home.place_portal(1))
+	_place(home, origin)
+	assert(home.place_portal(0))
+	home.flute_owned = has_flute
+	assert(not home.perform_music("UUDDLRLL"))
+	home.keyboard = true
+	assert(home.interact())
+	_key(KEY_DELETE)
+	assert(home.edge.portal_a.is_empty() and home.edge.portal_b.is_empty())
+	var stage = home._portal_journey
+	assert(stage.stage == Island.PortalJourney.Stage.DISCONNECTED)
+	var start_time: float = game.journal.active_seconds
+	await process_frame
+	await process_frame
+	assert(game.journal.active_seconds > start_time and home.get_node("Interface").visible)
+	home._tick_portal_journey(6.0)
+	assert(stage.stage == Island.PortalJourney.Stage.FALL and stage.singing == not has_flute)
+	assert(not home.get_node("Interface").visible)
+	# A saved interrupted route restarts safely at the real entry, with both
+	# endpoints still removed. It never loads an inescapable fall.
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.position.is_equal_approx(origin) and home.get_node("Interface").visible)
+	assert(stage.stage == Island.PortalJourney.Stage.IDLE)
+	assert(home.edge.portal_a.is_empty() and home.edge.portal_b.is_empty())
+	assert(home.place_portal(0))
+	_place(home, Edge.FALL_ENTRY)
+	assert(home.place_portal(1))
+	_place(home, origin)
+	assert(home.interact())
+	_key(KEY_DELETE)
+	home._tick_portal_journey(6.0)
+	home._tick_portal_journey(75.0)
+	for key in [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT]:
+		_key(key)
+	assert(home.actor.location_id == Island.MusicPavilion.ID and home.flute_owned == has_flute)
+	assert(home.get_node("Interface").visible and not game.white_discovered and not game.meta.merged)
+	_place(home, Island.MusicPavilion.EXIT)
+	assert(home.interact() and home.actor.position.is_equal_approx(origin))
+	home.keyboard = false

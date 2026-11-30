@@ -134,6 +134,7 @@ const WandPair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const WAND_HOLD_SECONDS := 3.0
 const Meadows = preload("res://scripts/skeleton/meadows_layout.gd")
 const WorldClock = preload("res://scripts/runtime2d/world_clock_2d.gd")
+const PortalJourney = preload("res://scripts/skeleton/portal_journey_2d.gd")
 const EterniaMap = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const ActiveDuration = preload("res://scripts/runtime2d/active_duration_2d.gd")
 const ISLAND_ID := "ET_START_ISLAND"
@@ -167,6 +168,17 @@ const MAP_ROUTES := [
 ]
 var _mini_map: EterniaMap
 var _world_map: EterniaMap
+const CURSOR_ID := "PLAYER_CURSOR"
+const CURSOR_REACH := 36.0
+const CURSOR_FIELDS := ["DIRECT_HACK", "DRAG_ENTITIES", "MAP_INTERACTION", "DRAG_PLAYER"]
+var _cursor_flags: Dictionary = {}
+var _map_drag: EterniaMap
+var _body_drag: EntityBody
+var _body_drag_scene := ""
+var _body_drag_position := Vector2.INF
+var _profile_direct_mode := false
+var _portal_journey: PortalJourney
+var _portal_travelers: Dictionary = {}
 const FRIDGE_ID := "START_FRIDGE"
 const BRIDGE_YETI_ID := "START_YETI"
 const SPAWN := Vector2(320, 374)
@@ -276,6 +288,7 @@ var prism_active := false
 var music_focus := false
 var music := Music.new()
 var _note_audio: AudioStreamPlayer
+var _portal_voice: Dictionary = {}
 var _tones: Dictionary = {}
 var _attraction := ActiveDuration.new(ATTRACTION_SECONDS)
 var _music_original_scale := 0.0
@@ -572,6 +585,12 @@ func _ready() -> void:
 		$Interface.move_child(_room_view, 0)
 	_setup_profile_panel()
 	_setup_eternia_maps()
+	var portal_view := CanvasLayer.new()
+	portal_view.layer = 8
+	add_child(portal_view)
+	_portal_journey = PortalJourney.new()
+	portal_view.add_child(_portal_journey)
+	_portal_journey.hide()
 	wand_pair.original = projection
 	world_clock.minute_changed.connect(_update_world_light)
 	_ice_duration.active_changed.connect(_update_ice_support)
@@ -1417,6 +1436,8 @@ func beyond_recovery_ground() -> bool:
 
 
 func close_recovery_overlays() -> void:
+	_cancel_cursor_drag()
+	_end_portal_journey()
 	_world_map.hide()
 	_set_music_focus(false)
 	if is_instance_valid(_note_audio):
@@ -1458,6 +1479,174 @@ func _refresh_eternia_maps() -> void:
 		known.append(current)
 	_mini_map.show_places(known, current)
 	_world_map.show_places(known, current)
+
+
+func _cursor_rights() -> bool:
+	return visible and actor.accepts_player_input() and actor.get_parameter("alive") \
+		and access.wand_mode == AccessState.DEVELOPER and projection.carried \
+		and _portal_journey.stage == PortalJourney.Stage.IDLE and not forest_dream_active()
+
+
+func _cursor_is_near_luna(pointer: Vector2) -> bool:
+	var caster := to_global(actor.position - Vector2(0, actor.motion.elevation + 12.0))
+	return get_viewport_rect().has_point(pointer) \
+		and caster.distance_squared_to(get_canvas_transform().affine_inverse() * pointer) <= CURSOR_REACH * CURSOR_REACH
+
+
+func _try_open_cursor_editor(pointer: Vector2) -> bool:
+	if is_instance_valid(_debug_editor) or not _cursor_rights() or not _cursor_is_near_luna(pointer):
+		return false
+	_toggle_debug_editor(CURSOR_ID)
+	return is_instance_valid(_debug_editor)
+
+
+func _cancel_cursor_drag() -> void:
+	if is_instance_valid(_map_drag):
+		_map_drag.show_drag(Vector2.INF)
+	_map_drag = null
+	_body_drag = null
+	_body_drag_scene = ""
+	_body_drag_position = Vector2.INF
+	queue_redraw()
+
+
+func _cursor_can_use_map() -> bool:
+	return _cursor_flags.get("MAP_INTERACTION", false) \
+		and _mini_map.current == _entity_location(actor.position) and actor.motion.grounded and not actor.is_attached()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not keyboard or not event is InputEventMouse:
+		return
+	if not _cursor_rights() or is_instance_valid(_debug_editor) or _cursor_modal_open() \
+			or not get_viewport_rect().has_point(event.position):
+		if is_instance_valid(_map_drag) or is_instance_valid(_body_drag):
+			_cancel_cursor_drag()
+		return
+	if _cursor_can_use_map() and _handle_cursor_map(event):
+		get_viewport().set_input_as_handled()
+	elif _world_map.visible or _mini_map.get_global_rect().has_point(event.position):
+		if is_instance_valid(_body_drag):
+			_cancel_cursor_drag()
+	elif _handle_cursor_world(event):
+		get_viewport().set_input_as_handled()
+
+
+func _cursor_modal_open() -> bool:
+	return _profile_panel.visible or _frame_panel.visible or music_focus \
+		or (_city_tool_panel != null and _city_tool_panel.visible) \
+		or (_yuki_panel != null and _yuki_panel.visible) \
+		or (_ori_panel != null and _ori_panel.visible) \
+		or (_tamagotchi_panel != null and _tamagotchi_panel.visible) \
+		or (_alchemy_panel != null and _alchemy_panel.visible) \
+		or (_consumable_editor != null and _consumable_editor.visible) \
+		or (_evening_panel != null and _evening_panel.visible) \
+		or (ancient_console != null and ancient_console.is_open())
+
+
+func _handle_cursor_map(event: InputEventMouse) -> bool:
+	var map_view := _world_map if _world_map.visible else _mini_map
+	var pointer := map_view.get_global_transform_with_canvas().affine_inverse() * event.position
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and Rect2(Vector2.ZERO, map_view.size).has_point(pointer) \
+				and pointer.distance_to(map_view.point_for(map_view.current)) <= 12.0:
+			_map_drag = map_view
+			_map_drag.show_drag(pointer)
+			return true
+		if not event.pressed and is_instance_valid(_map_drag):
+			var address := map_view.region_at(pointer) if map_view == _map_drag else ""
+			_cancel_cursor_drag()
+			if not address.is_empty() and address != map_view.current:
+				for point in _ordinary_arrival_points(address):
+					if _ordinary_arrival_is_safe(address, point):
+						_frame_previous = Vector2.INF
+						_move_home_travelers(point, address)
+						_refresh_eternia_maps()
+						break
+			return true
+	if event is InputEventMouseMotion and _map_drag == map_view:
+		_map_drag.show_drag(pointer)
+		return true
+	return false
+
+
+func _handle_cursor_world(event: InputEventMouse) -> bool:
+	var pointer := get_global_transform_with_canvas().affine_inverse() * event.position
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed and is_instance_valid(_body_drag):
+			_finish_cursor_body_drag(pointer)
+			return true
+		if not event.pressed:
+			return false
+		if event.double_click and _cursor_flags.get("DIRECT_HACK", false) \
+				and $Interface/ProfilePortrait.get_global_rect().has_point(event.position):
+			return _open_profile_panel(true)
+		_body_drag = _cursor_body_at(pointer)
+		if is_instance_valid(_body_drag):
+			_body_drag_scene = _phase_scene(_body_drag.position)
+			return true
+	elif event is InputEventMouseMotion and is_instance_valid(_body_drag):
+		_body_drag_position = pointer
+		queue_redraw()
+		return true
+	return false
+
+
+func _cursor_body_allowed(body: EntityBody) -> bool:
+	if body == null or not body.visible or not body.get_parameter("alive") or body.is_attached() \
+			or body.vortex_captured or not body.motion.grounded:
+		return false
+	if body == actor:
+		return _cursor_flags.get("DRAG_PLAYER", false)
+	return _cursor_flags.get("DRAG_ENTITIES", false) and body.entity_id != PASSERBY and not body.has_passenger() \
+		and body.record.category in HeroProfile.ANIMALS and _wand_target(body.entity_id) == body
+
+
+func _cursor_body_at(pointer: Vector2) -> EntityBody:
+	var closest: EntityBody
+	var best := INF
+	var scene := _phase_scene(actor.position)
+	for identity in entities.list_ids():
+		var body := entities.get_entity(identity) as EntityBody
+		if not _cursor_body_allowed(body) or _phase_scene(body.position) != scene:
+			continue
+		var center := body.position - Vector2(0.0, body.motion.elevation + body.body_height() * 0.35)
+		var distance := center.distance_squared_to(pointer)
+		if distance <= pow(maxf(12.0, body.foot_radius()), 2.0) and distance < best:
+			closest = body
+			best = distance
+	return closest
+
+
+func _finish_cursor_body_drag(pointer: Vector2) -> void:
+	var body := _body_drag
+	var scene := _body_drag_scene
+	var moved := _body_drag_position.is_finite()
+	_cancel_cursor_drag()
+	if not moved or not _cursor_body_allowed(body) or _phase_scene(body.position) != scene:
+		return
+	var height := body.motion.elevation
+	var destination := pointer + Vector2(0.0, height + body.body_height() * 0.35)
+	if _phase_scene(destination) != scene or not body.motion._has_support(destination, height, _decks, true) \
+			or not body._is_dry(destination, height) or not body._clear_step(destination, height):
+		return
+	if body == actor:
+		if game_mode == "WINDOWED" and highland.camera_mode == "LOCKED" \
+				and not _frame_world_bounds().has_point(destination - Vector2(0, height)):
+			return
+		var address := _entity_location(destination)
+		if _ordinary_arrival_is_safe(address, destination, height):
+			_frame_previous = Vector2.INF
+			_move_home_travelers(destination, address, height)
+	elif body.fits_walls_at(destination, height, body.foot_radius()):
+		for identity in entities.list_ids():
+			var other := entities.get_entity(identity) as EntityBody
+			if other != body and other.visible and absf(other.motion.elevation - height) < other.body_height() \
+					and other.position.distance_to(destination) < body.foot_radius() + other.foot_radius():
+				return
+		body.position = destination
+		body.motion.reset_on_surface(destination, height)
+		body._sync_projection()
 
 
 func _observe_city_tools() -> void:
@@ -2648,19 +2837,19 @@ func _interact_edge() -> bool:
 		"Взять Портал-ган":
 			edge.portal_owned = true
 			queue_redraw()
-			$Interface/SaveNotice.text = "Портал-ган · F10 / F11: установить концы на устойчивой поверхности"
+			$Interface/SaveNotice.text = "Портал-ган · F10 / F11 — поставить, Delete — убрать оба"
 			return true
 		"Пройти через стационарный портал":
 			return _portal_transfer(Edge.PORTAL_B_EXIT, PI / 2.0) if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 else _portal_transfer(Edge.PORTAL_A_EXIT, -PI / 2.0)
 		"Пройти через переносной портал":
 			var a := Vector2(edge.portal_a[0], edge.portal_a[1])
 			var b := Vector2(edge.portal_b[0], edge.portal_b[1])
-			return _portal_transfer(b, 0.0) if actor.position.distance_to(a) <= 22.0 else _portal_transfer(a, 0.0)
+			return _start_portal_journey(b if actor.position.distance_to(a) <= 22.0 else a)
 	return false
 
 
 func place_portal(which: int) -> bool:
-	if not edge.portal_owned or which not in [0, 1] or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
+	if _portal_journey.stage != PortalJourney.Stage.IDLE or not edge.portal_owned or which not in [0, 1] or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
 		return false
 	var point: Vector2 = actor.position
 	if not can_return_traveler(point, 0.0) or not actor._is_dry(point, 0.0):
@@ -2674,6 +2863,71 @@ func place_portal(which: int) -> bool:
 		edge.portal_b = [point.x, point.y]
 	queue_redraw()
 	return true
+
+
+func _start_portal_journey(destination: Vector2) -> bool:
+	if _portal_journey.stage != PortalJourney.Stage.IDLE \
+			or not _ordinary_arrival_is_safe(_entity_location(destination), destination):
+		return false
+	_portal_journey.start(destination, actor._impulse_velocity)
+	for traveler in actor.map_travelers():
+		_portal_travelers[traveler] = [traveler.process_mode, traveler.visible]
+		traveler.process_mode = Node.PROCESS_MODE_DISABLED
+		traveler.hide()
+	actor.direction = Vector2.ZERO
+	actor._impulse_velocity = Vector2.ZERO
+	return true
+
+
+func clear_portals() -> bool:
+	if not edge.portal_owned or (edge.portal_a.is_empty() and edge.portal_b.is_empty()):
+		return false
+	edge.portal_a.clear()
+	edge.portal_b.clear()
+	_portal_journey.disconnect_portals()
+	queue_redraw()
+	return true
+
+
+func _tick_portal_journey(delta: float) -> void:
+	var journey := _portal_journey
+	if journey.stage == PortalJourney.Stage.IDLE:
+		return
+	journey.elapsed += delta
+	match journey.stage:
+		PortalJourney.Stage.TRANSIT:
+			if journey.elapsed >= PortalJourney.TRANSIT_SECONDS:
+				_end_portal_journey()
+				if _portal_transfer(journey.destination, 0.0):
+					actor._impulse_velocity = journey.impulse
+		PortalJourney.Stage.DISCONNECTED:
+			if journey.elapsed >= PortalJourney.WORLD_SECONDS:
+				$Interface.hide()
+				journey.begin_fall(not flute_owned)
+		PortalJourney.Stage.FALL:
+			journey.queue_redraw()
+
+
+func _end_portal_journey() -> void:
+	if _portal_journey.stage == PortalJourney.Stage.IDLE:
+		return
+	for traveler in _portal_travelers:
+		if is_instance_valid(traveler) and not traveler.is_queued_for_deletion():
+			traveler.process_mode = _portal_travelers[traveler][0]
+			traveler.visible = _portal_travelers[traveler][1]
+	_portal_travelers.clear()
+	_portal_journey.reset()
+	$Interface.show()
+
+
+func _portal_fall_note(letter: String) -> void:
+	if _portal_journey.stage != PortalJourney.Stage.FALL:
+		return
+	var completed := _portal_journey.enter_note(letter)
+	_note_audio.stream = _portal_voice[letter] if _portal_journey.singing else _tones[letter]
+	_note_audio.play()
+	if completed and music_pavilion != null and music_pavilion.play():
+		_end_portal_journey()
 
 
 func _valid_edge_anchor(anchor: Array) -> bool:
@@ -2754,12 +3008,13 @@ func _setup_profile_panel() -> void:
 	_profile_panel.hide()
 
 
-func _profile_edit_allowed() -> bool:
+func _profile_edit_allowed(direct: bool = false) -> bool:
 	if not observation_fixture or not visible or not $Interface.visible or not is_instance_valid(actor) or actor.entity_id != ENTITY_ID or not actor.accepts_player_input():
 		return false
 	if access.wand_mode != AccessState.DEVELOPER or wand_pair.held.is_empty() or not wand_pair.active().carried or not actor.motion.grounded or not is_zero_approx(float(actor.motion.elevation)) or actor.is_attached() or actor.has_passenger() or is_instance_valid(_debug_editor):
 		return false
-	return HeroProfile.within_projected_control(actor, _camera, $Interface/ProfilePortrait, 24.0)
+	return (_cursor_flags.get("DIRECT_HACK", false) and _cursor_rights()) if direct \
+		else HeroProfile.within_projected_control(actor, _camera, $Interface/ProfilePortrait, 24.0)
 
 
 func _completed_profile_branches() -> Dictionary:
@@ -2767,7 +3022,8 @@ func _completed_profile_branches() -> Dictionary:
 
 
 func request_profile_change(profile_id: String) -> bool:
-	if not hero_profile.choose(profile_id, _completed_profile_branches(), _profile_edit_allowed()):
+	var direct := _profile_direct_mode and _profile_panel.visible
+	if not hero_profile.choose(profile_id, _completed_profile_branches(), _profile_edit_allowed(direct)):
 		return false
 	$Interface/ProfilePortrait.text = HeroProfile.NAMES[hero_profile.active]
 	_sync_antimemetic_visibility()
@@ -2776,9 +3032,10 @@ func request_profile_change(profile_id: String) -> bool:
 	return true
 
 
-func _open_profile_panel() -> bool:
-	if not _profile_edit_allowed() or not is_instance_valid(_profile_panel):
+func _open_profile_panel(direct: bool = false) -> bool:
+	if not _profile_edit_allowed(direct) or not is_instance_valid(_profile_panel):
 		return false
+	_profile_direct_mode = direct
 	_profile_panel.configure(hero_profile.available(_completed_profile_branches()), hero_profile.active, request_profile_change)
 	apply_player_input(Vector2.ZERO)
 	return true
@@ -3569,6 +3826,7 @@ func _setup_flute() -> void:
 	add_child(_note_audio)
 	for letter in Music.GLYPHS:
 		_tones[letter] = Music.tone(letter)
+		_portal_voice[letter] = Music.tone(letter, true)
 
 
 func _can_take_flute() -> bool:
@@ -4932,6 +5190,11 @@ func _holds_ecology_catalog() -> bool:
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	if target_id == CURSOR_ID:
+		if not is_instance_valid(_debug_editor) or not _cursor_rights() or parameter_id not in CURSOR_FIELDS or not value is bool:
+			return false
+		_cursor_flags[parameter_id] = value
+		return true
 	if forest_dream_active():
 		return false
 	if parameter_id == "SWIM_ENABLED":
@@ -5036,6 +5299,7 @@ func set_home_active(active: bool) -> void:
 	if not active and is_instance_valid(_tamagotchi_panel):
 		_tamagotchi_panel.hide()
 	if not active:
+		_cancel_cursor_drag()
 		_world_map.hide()
 	process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_DISABLED
 	visible = active
@@ -5286,6 +5550,7 @@ func _update_angel_attraction(bodies: Array[String], sources: Array[EntityBody])
 
 
 func _physics_process(delta: float) -> void:
+	_tick_portal_journey(delta)
 	var simulating := not is_instance_valid(_debug_editor)
 	if simulating:
 		_world_haste.tick(delta)
@@ -5315,7 +5580,7 @@ func _physics_process(delta: float) -> void:
 		alchemy_vortex.tick(effect_delta, bodies)
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
-		if body.vortex_captured:
+		if body.vortex_captured or body in _portal_travelers:
 			continue
 		var address := _entity_location(body.position)
 		if spatial_shift != null and address != body.location_id:
@@ -5547,7 +5812,7 @@ func _update_local_camera() -> void:
 
 func _apply_keyboard_input() -> void:
 	sprint_requested = false
-	if _world_map.visible:
+	if _world_map.visible or _portal_journey.stage != PortalJourney.Stage.IDLE:
 		apply_player_input(Vector2.ZERO)
 		return
 	if _consumable_editor != null and _consumable_editor.visible:
@@ -5557,7 +5822,7 @@ func _apply_keyboard_input() -> void:
 		apply_player_input(Vector2.ZERO)
 		return
 	if is_instance_valid(_profile_panel) and _profile_panel.visible:
-		if not _profile_edit_allowed():
+		if not _profile_edit_allowed(_profile_direct_mode):
 			_profile_panel.hide()
 		apply_player_input(Vector2.ZERO)
 		return
@@ -5908,6 +6173,8 @@ func _update_ice_support(active: bool) -> void:
 
 
 func interact() -> bool:
+	if _portal_journey.stage != PortalJourney.Stage.IDLE:
+		return false
 	if not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor):
 		return false
 	if music_pavilion != null and MusicPavilion.ROOM.has_point(actor.position):
@@ -6135,8 +6402,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.keycode == KEY_E and _release_flask_use(get_global_mouse_position()):
 			get_viewport().set_input_as_handled()
 		return
+	if _portal_journey.stage != PortalJourney.Stage.IDLE:
+		match event.keycode:
+			KEY_DELETE: clear_portals()
+			KEY_UP: _portal_fall_note("U")
+			KEY_DOWN: _portal_fall_note("D")
+			KEY_LEFT: _portal_fall_note("L")
+			KEY_RIGHT: _portal_fall_note("R")
+			KEY_ESCAPE, KEY_F5, KEY_F9: return
+		get_viewport().set_input_as_handled()
+		return
 	if _world_map.visible:
 		if event.keycode in [KEY_ESCAPE, KEY_M]:
+			_cancel_cursor_drag()
 			_world_map.hide()
 		get_viewport().set_input_as_handled()
 		return
@@ -6268,6 +6546,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F8:
 			if rewind_local_time():
 				get_viewport().set_input_as_handled()
+		KEY_DELETE:
+			if clear_portals():
+				get_viewport().set_input_as_handled()
 		KEY_F10:
 			if place_portal(0):
 				get_viewport().set_input_as_handled()
@@ -6306,6 +6587,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if cycle_hourglass():
 				get_viewport().set_input_as_handled()
 		KEY_TAB:
+			if _try_open_cursor_editor(get_viewport().get_mouse_position()):
+				get_viewport().set_input_as_handled()
+				return
 			if get_wand_editor_tabs(Administrator.ID).is_empty() and _open_profile_panel():
 				get_viewport().set_input_as_handled()
 				return
@@ -6413,6 +6697,13 @@ func _wand_target_ids() -> Array[String]:
 
 
 func get_wand_editor_tabs(target_id: String) -> Dictionary:
+	if target_id == CURSOR_ID:
+		if not _cursor_rights():
+			return {}
+		var fields: Array[Dictionary] = []
+		for key: String in CURSOR_FIELDS:
+			fields.append({"id": key, "label": key, "kind": "bool", "value": _cursor_flags.get(key, false)})
+		return {"Общее": fields}
 	if target_id == ECOLOGY_CATALOG:
 		return {}
 	var tabs := super.get_wand_editor_tabs(target_id)
@@ -6470,8 +6761,10 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 	return tabs
 
 
-func _toggle_debug_editor() -> void:
-	if not is_instance_valid(_debug_editor) and not get_wand_editor_tabs(Administrator.ID).is_empty():
+func _toggle_debug_editor(selected: String = "") -> void:
+	if not selected.is_empty():
+		_open_debug_editor(selected)
+	elif not is_instance_valid(_debug_editor) and not get_wand_editor_tabs(Administrator.ID).is_empty():
 		_open_debug_editor(Administrator.ID)
 	else:
 		super._toggle_debug_editor()
@@ -6507,6 +6800,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	data["game_mode"] = game_mode
 	data["player_effort"] = {"mana": player_mana, "stamina": player_stamina}
 	data["hero_profile"] = hero_profile.active
+	if not _cursor_flags.is_empty():
+		data["cursor"] = _cursor_flags.duplicate()
 	# FORWARD is a transient autonomy lease. Disk/recovery saves preserve the
 	# physical result but return the player to ordinary input on restoration.
 	if not _forward_behavior.is_empty():
@@ -6606,6 +6901,12 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 
 
 func apply_snapshot(data: Dictionary) -> bool:
+	var next_cursor: Variant = data.get("cursor", {})
+	if not next_cursor is Dictionary:
+		return false
+	for key in next_cursor:
+		if key not in CURSOR_FIELDS or not next_cursor[key] is bool:
+			return false
 	var next_pavilion_origin: Variant = data.get("music_pavilion_origin", [])
 	if music_pavilion != null and not MusicPavilion.valid_snapshot(next_pavilion_origin):
 		return false
@@ -7168,6 +7469,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
 		return false
+	_end_portal_journey()
+	_cancel_cursor_drag()
+	_cursor_flags = next_cursor.duplicate()
 	player_mana = float(next_effort["mana"])
 	player_stamina = float(next_effort["stamina"])
 	sprint_requested = false
@@ -7615,6 +7919,8 @@ func _saved_plank_surface(state: Dictionary) -> Dictionary:
 
 
 func _draw() -> void:
+	if _body_drag_position.is_finite():
+		draw_arc(_body_drag_position, 12.0, 0.0, TAU, 24, Color("#ffde9c"), 2.0, true)
 	for index in _decks.size():
 		var deck: Rect2 = _decks[index]["bounds"]
 		var color := Color("7c6a72") if index == 1 else Color("4b655c")
