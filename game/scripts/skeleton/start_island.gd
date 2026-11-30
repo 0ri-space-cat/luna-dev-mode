@@ -4974,7 +4974,11 @@ func set_home_active(active: bool) -> void:
 	$Interface.visible = active
 	_camera.enabled = active
 	if not active:
+		sprint_requested = false
+		_sprint_exhausted = false
 		for body in actor.map_travelers():
+			if body is EntityBody:
+				body.sprinting = false
 			body.environmental_wind = Vector3.ZERO
 			body.world_gravity_multiplier = 1.0
 			body.world_motion_scale = 1.0

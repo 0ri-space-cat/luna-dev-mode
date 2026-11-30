@@ -195,8 +195,9 @@ func _vortex() -> bool:
 
 	var player := home.actor
 	var wand := home.wand_pair.snapshot()
+	player.sprinting = true
 	assert(home.drink_flask())
-	assert(game._away and game.outer.hosted_entry == Outer.VORTEX_ENTRY)
+	assert(game._away and game.outer.hosted_entry == Outer.VORTEX_ENTRY and not player.sprinting)
 	assert(game.outer.actor == player and game.outer.current_address == Outer.BLACK_VOID)
 	assert(not game.outer.use_route() and not game.white_discovered)
 	assert(game.save_game())
