@@ -24,6 +24,7 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const ENERGY_LIMIT := 30
 const VORTEX_LIMIT := 18
 const SINK_LIMIT := 20
 const SUPPORT_LIMIT := 60
@@ -42,6 +43,7 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"ENERGY": {"argument": "SECONDS", "max": ENERGY_LIMIT, "food": false},
 	"VORTEX": {"argument": "SECONDS", "max": VORTEX_LIMIT, "food": false},
 	"SINK": {"argument": "SECONDS", "max": SINK_LIMIT, "food": false},
 	"MAGMA": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
@@ -103,6 +105,7 @@ const RECIPES := {
 	"ALC-R19": [{"id": "MAGNET", "value": 14}],
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
+	"ALC-R22": [{"id": "ENERGY", "value": 16}],
 	"ALC-R23": [{"id": "MIST", "value": 14}],
 	"ALC-R24": [{"id": "JET", "value": 12}],
 	"ALC-R25": [{"id": "GLIDE", "value": 14}],

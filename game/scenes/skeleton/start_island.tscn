@@ -31,14 +31,20 @@ vertical_alignment = 1
 offset_left = 132.0
 offset_top = 20.0
 
-[node name="Prompt" type="Label" parent="Interface"]
+[node name="Resources" type="Label" parent="Interface"]
 offset_left = 24.0
 offset_top = 52.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+
+[node name="Prompt" type="Label" parent="Interface"]
+offset_left = 24.0
+offset_top = 76.0
 
 [node name="Controls" type="Label" parent="Interface"]
 offset_left = 24.0
 offset_top = 738.0
-text = "WASD / стрелки — движение   ·   Пробел — прыжок   ·   E — действие   ·   Tab — взлом   ·   Esc — меню"
+text = "WASD / стрелки — движение   ·   Shift — бег   ·   Пробел — прыжок   ·   E — действие   ·   Tab — взлом   ·   Esc — меню"
 
 [node name="SaveNotice" type="Label" parent="Interface"]
 offset_left = 24.0

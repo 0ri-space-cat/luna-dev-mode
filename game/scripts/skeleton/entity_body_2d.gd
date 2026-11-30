@@ -56,6 +56,8 @@ var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
 var body_obstacle_enabled := false
+var energy_remaining := 0.0
+var sprinting := false
 var vortex_captured := false
 var sink_remaining := 0.0
 var ghost_phased := false
@@ -385,6 +387,7 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 
 
 func tick_body_potions(delta: float) -> void:
+	energy_remaining = maxf(0.0, energy_remaining - delta)
 	if sink_remaining > 0.0 and delta > 0.0:
 		if not get_parameter("alive") or delta >= sink_remaining:
 			finish_sink()
@@ -434,6 +437,7 @@ func heal_body(amount: int) -> void:
 
 
 func clear_body_potions() -> void:
+	energy_remaining = 0.0
 	finish_sink()
 	if ghost_phased:
 		ghost_remaining = 0.0
@@ -989,6 +993,10 @@ func alchemy_pauses_pursuit() -> bool:
 
 func movement_multiplier() -> float:
 	var multiplier := drive_multiplier
+	if energy_remaining > 0.0:
+		multiplier *= 2.0
+	if sprinting:
+		multiplier *= 1.45
 	if thermal_state.get("mode") == "chill":
 		multiplier *= 0.5
 	if titan_remaining > 0.0:

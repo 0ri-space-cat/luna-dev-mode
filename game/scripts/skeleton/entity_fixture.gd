@@ -176,6 +176,8 @@ func make_snapshot() -> Dictionary:
 			data["alchemy_glide"] = body.glide_remaining
 		if body.consumable_glow_remaining > 0.0:
 			data["consumable_glow"] = body.consumable_glow_remaining
+		if body.energy_remaining > 0.0:
+			data["alchemy_energy"] = body.energy_remaining
 		if body.sink_remaining > 0.0:
 			data["alchemy_sink"] = body.sink_remaining
 		if body.ghost_phased:
@@ -314,6 +316,11 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		var jet: Variant = state.get("alchemy_jet", 0.0)
 		var glide: Variant = state.get("alchemy_glide", 0.0)
 		var glow: Variant = state.get("consumable_glow", 0.0)
+		var energy: Variant = state.get("alchemy_energy", 0.0)
+		if not _valid_effect_duration(energy, ConsumableProfile.ENERGY_LIMIT):
+			body.free()
+			return null
+		body.energy_remaining = float(energy)
 		var sink: Variant = state.get("alchemy_sink", 0.0)
 		if not _valid_effect_duration(sink, ConsumableProfile.SINK_LIMIT) \
 				or (float(sink) > 0.0 and (body.motion.grounded or not is_zero_approx(body.motion.vertical_speed) \

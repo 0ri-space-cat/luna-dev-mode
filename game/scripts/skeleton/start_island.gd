@@ -293,6 +293,16 @@ var _ice_duration := ActiveDuration.new(ICE_DURATION_LIMIT)
 var ice_remaining: float:
 	get:
 		return _ice_duration.remaining
+const RESOURCE_MAX := 100.0
+const MANA_REGEN := 4.0
+const FROST_MANA_COST := 8.0
+const RUN_COST := 18.0
+const STAMINA_REGEN := 14.0
+var player_mana := RESOURCE_MAX
+var player_stamina := RESOURCE_MAX
+var sprint_requested := false
+var _sprint_exhausted := false
+
 var freeze_selected := false
 var _initial_meadow_states: Array[Dictionary] = []
 var _initial_quiet_states: Array[Dictionary] = []
@@ -4149,7 +4159,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						return false
 				elif receiver == null or not _near_lab_water(receiver.position):
 					return false
-			"HEAL", "REGEN", "ANGEL_AURA", "MAGNET", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
+			"HEAL", "REGEN", "ANGEL_AURA", "MAGNET", "ENERGY", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
@@ -4237,6 +4247,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				electro.pulse(receiver, impact, water, amount)
 			"HEAL":
 				receiver.heal_body(amount)
+			"ENERGY":
+				receiver.energy_remaining = maxf(receiver.energy_remaining, amount)
 			"REGEN":
 				receiver.alchemy_regen_remaining = maxf(receiver.alchemy_regen_remaining, amount)
 			"ANGEL_AURA":
@@ -5279,6 +5291,7 @@ func _physics_process(delta: float) -> void:
 		_apply_keyboard_input()
 		if not forest_dream_active():
 			tick_wand_self_hack(delta, Input.is_physical_key_pressed(KEY_TAB))
+	_tick_player_effort(personal_delta)
 	if not actor.direction.is_zero_approx():
 		crystal_observer.facing = actor.direction.normalized()
 	_sync_crystal_observation()
@@ -5342,6 +5355,8 @@ func _physics_process(delta: float) -> void:
 	var sleeping := forest_dream_active()
 	$Interface/Controls.visible = not sleeping
 	$Interface/ProfilePortrait.visible = not sleeping
+	$Interface/Resources.visible = not sleeping
+	$Interface/Resources.text = "Здоровье %d  ·  Мана %d  ·  Выносливость %d" % [actor.get_parameter("health"), floori(player_mana), floori(player_stamina)]
 	$Interface/SaveNotice.visible = not sleeping
 	if sleeping:
 		_status.text = forest_depths.address_glimpse()
@@ -5458,6 +5473,7 @@ func _update_local_camera() -> void:
 
 
 func _apply_keyboard_input() -> void:
+	sprint_requested = false
 	if _consumable_editor != null and _consumable_editor.visible:
 		if (_consumable_target.is_empty() and not _can_edit_flask_program()) \
 				or (not _consumable_target.is_empty() and _editable_food(_consumable_target) == null):
@@ -5496,6 +5512,7 @@ func _apply_keyboard_input() -> void:
 			return
 		ancient_console.close()
 	super._apply_keyboard_input()
+	sprint_requested = Input.is_physical_key_pressed(KEY_SHIFT)
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
 		if body.accepts_player_input():
@@ -5775,8 +5792,30 @@ func _set_plank_surface(surface: Dictionary) -> void:
 		_surfaces.append(surface)
 
 
+func _tick_player_effort(delta: float) -> void:
+	if delta <= 0.0:
+		actor.sprinting = false
+		return
+	player_mana = minf(RESOURCE_MAX, player_mana + MANA_REGEN * delta)
+	var powered: bool = actor.energy_remaining > 0.0
+	if not sprint_requested:
+		_sprint_exhausted = false
+	var can_run: bool = sprint_requested and actor.accepts_player_input() and actor.motion.grounded \
+		and not actor.direction.is_zero_approx() and not actor.is_attached() and not actor.has_passenger() \
+		and actor.root_remaining <= 0.0 and actor._current_water() == null and not forest_dream_active()
+	actor.sprinting = can_run and (powered or (not _sprint_exhausted and player_stamina >= RUN_COST * delta))
+	if actor.sprinting:
+		if not powered:
+			player_stamina = maxf(0.0, player_stamina - RUN_COST * delta)
+	else:
+		if can_run and not powered and player_stamina < RUN_COST * delta:
+			_sprint_exhausted = true
+		player_stamina = minf(RESOURCE_MAX, player_stamina + STAMINA_REGEN * delta)
+
+
 func _can_freeze_creek() -> bool:
-	if ice_remaining > 0.0 or not projection.carried or not actor.motion.grounded:
+	if ice_remaining > 0.0 or not projection.carried or not actor.motion.grounded \
+			or (actor.energy_remaining <= 0.0 and player_mana < FROST_MANA_COST):
 		return false
 	if frost_cast_allowed.is_valid() and not frost_cast_allowed.call():
 		return false
@@ -5938,6 +5977,8 @@ func interact() -> bool:
 				retreat_step = 0
 			return true
 		"Заморозить воду":
+			if actor.energy_remaining <= 0.0:
+				player_mana -= FROST_MANA_COST
 			_ice_duration.restore(Meadows.ICE_SECONDS)
 			frost_cast.emit(Meadows.ICE_SECONDS)
 			return true
@@ -6378,6 +6419,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["fairy_realm"] = fairy_realm.snapshot()
 	data["address_schema"] = ADDRESS_SCHEMA
 	data["game_mode"] = game_mode
+	data["player_effort"] = {"mana": player_mana, "stamina": player_stamina}
 	data["hero_profile"] = hero_profile.active
 	# FORWARD is a transient autonomy lease. Disk/recovery saves preserve the
 	# physical result but return the player to ordinary input on restoration.
@@ -6590,6 +6632,12 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_recipe: Variant = data.get("flask_effect", "")
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
+	var next_effort: Variant = data.get("player_effort", {"mana": RESOURCE_MAX, "stamina": RESOURCE_MAX})
+	if not next_effort is Dictionary or next_effort.size() != 2:
+		return false
+	for value in [next_effort.get("mana"), next_effort.get("stamina")]:
+		if not _valid_effect_duration(value, RESOURCE_MAX):
+			return false
 	var next_vortex: Variant = data.get("alchemy_vortex", {})
 	if (alchemy_vortex != null and not alchemy_vortex.valid_snapshot(next_vortex, data["entities"])) \
 			or (alchemy_vortex == null and next_vortex != {}):
@@ -7034,6 +7082,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
 		return false
+	player_mana = float(next_effort["mana"])
+	player_stamina = float(next_effort["stamina"])
+	sprint_requested = false
+	_sprint_exhausted = false
 	_restore_flask_portion(next_portion)
 	if alchemy_vortex != null:
 		alchemy_vortex.restore(next_vortex)

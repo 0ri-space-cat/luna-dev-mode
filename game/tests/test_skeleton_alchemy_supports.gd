@@ -28,11 +28,12 @@ func _run() -> void:
 	assert(await _grass_bridge())
 	assert(await _sink())
 	assert(await _vortex())
+	assert(_energy())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking, vortex return and transactional saves passed")
+	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking, vortex return, energy and transactional saves passed")
 	quit()
 
 
@@ -208,4 +209,34 @@ func _vortex() -> bool:
 			break
 	assert(not game._away and home.actor == player and home.actor.position.is_equal_approx(origin))
 	assert(home.actor.motion.grounded and not game.white_discovered and home.wand_pair.snapshot() == wand)
+	return true
+
+func _energy() -> bool:
+	var bank := Vector2(1508, 348)
+	home._move_home_travelers(bank, Island.Meadows.LOCATION_ID)
+	home.freeze_selected = true
+	home.player_mana = 2.0
+	home.player_stamina = 33.0
+	assert(not home._can_freeze_creek())
+	var walking_speed: float = home.actor.movement_multiplier()
+	assert(_mix("ALC-R22", ["Hydro", "Electro"]) and home.drink_flask())
+	assert(is_equal_approx(home.actor.movement_multiplier(), walking_speed * 2.0))
+	assert(home._can_freeze_creek() and home.interact())
+	assert(home.ice_remaining > 0.0 and home.player_mana == 2.0)
+	home.sprint_requested = true
+	home.apply_player_input(Vector2.LEFT)
+	home._tick_player_effort(0.5)
+	assert(home.actor.sprinting and home.player_stamina == 33.0)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.energy_remaining > 0.0 and home.player_stamina == 33.0)
+	assert(is_equal_approx(home.player_mana, 4.0))
+	assert(home._apply_alchemy("ALC-R09"))
+	home._ice_duration.restore(0.0)
+	assert(not home._can_freeze_creek())
+	home.player_mana = 12.0
+	assert(home.interact() and home.player_mana == 4.0)
+	home.sprint_requested = true
+	home.apply_player_input(Vector2.LEFT)
+	home._tick_player_effort(0.5)
+	assert(home.actor.sprinting and home.player_stamina == 24.0)
 	return true
