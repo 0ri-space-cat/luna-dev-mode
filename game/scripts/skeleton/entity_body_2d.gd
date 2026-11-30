@@ -259,7 +259,7 @@ func restore_life(state: Variant) -> bool:
 	var asleep: Variant = state.get("asleep")
 	if not alive is bool or not asleep is bool:
 		return false
-	if record.category not in ["fridge", "prop"] and not has_temporary_life_only() and alive != get_parameter("alive"):
+	if not can_edit_parameter("alive") and not has_temporary_life_only() and alive != get_parameter("alive"):
 		return false
 	if record.category != "yeti" and asleep != get_parameter("asleep"):
 		return false

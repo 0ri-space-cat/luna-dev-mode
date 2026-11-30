@@ -85,8 +85,14 @@ var ghost_ride_requested: Callable
 var meta_merged: Callable
 var ghost_offer := ""
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
+const LunaClone = preload("res://scripts/skeleton/luna_clone_2d.gd")
+const CAMERA_TARGET_ID := "OBSERVATION_CAMERA"
+const SELF_TARGET_ID := "LUNA_SELF"
+const SELF_FIELDS := ["gravity_scale", "speed", "color", "ai_enabled", "control_source"]
 const Highland = preload("res://scripts/runtime2d/highland_artifacts_2d.gd")
 var highland := Highland.new()
+var _editor_luna: EntityBody
+var _return_control: Button
 var _initial_highland_states: Array[Dictionary] = []
 var _mountain_echo := 0.0
 const AM = preload("res://scripts/runtime2d/antimemetic_2d.gd")
@@ -585,6 +591,15 @@ func _ready() -> void:
 		$Interface.move_child(_room_view, 0)
 	_setup_profile_panel()
 	_setup_eternia_maps()
+	_return_control = Button.new()
+	_return_control.text = "Вернуть управление Луне"
+	_return_control.pressed.connect(return_to_luna)
+	$Interface.add_child(_return_control)
+	_return_control.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_return_control.offset_left = -105.0
+	_return_control.offset_right = 105.0
+	_return_control.offset_top = 100.0
+	_return_control.hide()
 	var portal_view := CanvasLayer.new()
 	portal_view.layer = 8
 	add_child(portal_view)
@@ -3009,12 +3024,16 @@ func _setup_profile_panel() -> void:
 
 
 func _profile_edit_allowed(direct: bool = false) -> bool:
-	if not observation_fixture or not visible or not $Interface.visible or not is_instance_valid(actor) or actor.entity_id != ENTITY_ID or not actor.accepts_player_input():
+	var focus := active_luna_body()
+	if not observation_fixture or not visible or not $Interface.visible or focus == null:
 		return false
-	if access.wand_mode != AccessState.DEVELOPER or wand_pair.held.is_empty() or not wand_pair.active().carried or not actor.motion.grounded or not is_zero_approx(float(actor.motion.elevation)) or actor.is_attached() or actor.has_passenger() or is_instance_valid(_debug_editor):
+	if access.wand_mode != AccessState.DEVELOPER or wand_pair.held.is_empty() or not wand_pair.active().carried \
+			or not focus.motion.grounded or not is_zero_approx(focus.motion.elevation) or focus.is_attached() \
+			or focus.has_passenger() or is_instance_valid(_debug_editor):
 		return false
-	return (_cursor_flags.get("DIRECT_HACK", false) and _cursor_rights()) if direct \
-		else HeroProfile.within_projected_control(actor, _camera, $Interface/ProfilePortrait, 24.0)
+	if direct:
+		return _cursor_flags.get("DIRECT_HACK", false)
+	return HeroProfile.within_projected_control(focus, _camera, $Interface/ProfilePortrait, 24.0)
 
 
 func _completed_profile_branches() -> Dictionary:
@@ -3157,8 +3176,90 @@ func _tick_window_frame() -> bool:
 	return false
 
 
+func _camera_subject() -> EntityBody:
+	var target := entities.get_entity(highland.camera_target) as EntityBody
+	if target != null and target.get_parameter("alive") and target.visible:
+		return target
+	if not highland.camera_target.is_empty():
+		highland.camera_target = ""
+		if not actor.accepts_player_input():
+			for identity in entities.list_ids():
+				var candidate := entities.get_entity(identity) as EntityBody
+				if candidate is LunaClone and candidate.accepts_player_input():
+					highland.camera_target = candidate.entity_id
+					return candidate
+	return actor
+
+
+func active_luna_body() -> EntityBody:
+	var focus := _camera_subject() if highland.camera_mode == "FOLLOW" else actor
+	if focus is LunaClone and focus.accepts_player_input():
+		return focus
+	return actor if actor.accepts_player_input() else null
+
+
+func _wand_caster() -> EntityBody:
+	return active_luna_body()
+
+
+func _luna_self_rights() -> bool:
+	return active_luna_body() != null and visible and projection.carried \
+		and access.wand_mode == AccessState.DEVELOPER and not forest_dream_active()
+
+
+func _camera_focus_options() -> Array[Dictionary]:
+	var choices: Array[Dictionary] = [{"name": "Луна", "value": ""}]
+	var extent := _camera.get_viewport_rect().size / _camera.zoom
+	var bounds := Rect2(_camera.get_screen_center_position() - extent * 0.5, extent)
+	for identity in entities.list_ids():
+		var body := _wand_target(identity)
+		if body == null or body == actor or not body.visible or not body.get_parameter("alive"):
+			continue
+		if identity != highland.camera_target and not bounds.has_point(body.position - Vector2(0, body.motion.elevation)):
+			continue
+		choices.append({"name": body.record.display_name + " · " + identity, "value": identity})
+	return choices
+
+
+func _set_camera_target(identity: Variant) -> bool:
+	if not _luna_self_rights() or not highland.camera_owned or not identity is String:
+		return false
+	if not _camera_focus_options().any(func(choice): return choice["value"] == identity):
+		return false
+	highland.camera_target = identity
+	_update_local_camera()
+	_camera.reset_smoothing()
+	_sync_mountain_bridge()
+	return true
+
+
+func _self_editor_fields() -> Array[Dictionary]:
+	var focus := active_luna_body()
+	var fields: Array[Dictionary] = []
+	if focus is LunaClone:
+		fields.append({"id": "LUNA_FORM", "label": "LUNA_FORM", "kind": "enum",
+			"value": "CHIBI" if focus.get_parameter("size") < 0.75 else "CLASSIC",
+			"choices": [{"name": "CHIBI", "value": "CHIBI"}, {"name": "CLASSIC", "value": "CLASSIC"}]})
+	for key: String in SELF_FIELDS:
+		var spec := parameters.get_spec(focus.record.category, key)
+		if not spec.is_empty() and focus.can_edit_parameter(key):
+			spec["value"] = focus.get_parameter(key)
+			fields.append(spec)
+	return fields
+
+
+func _edit_active_luna(key: String, value: Variant) -> bool:
+	var focus := _editor_luna
+	if not is_instance_valid(focus) or not _luna_self_rights() or focus != active_luna_body():
+		return false
+	if key == "LUNA_FORM":
+		return focus is LunaClone and value in ["CHIBI", "CLASSIC"] \
+			and focus.set_parameter("size", 0.5 if value == "CHIBI" else 1.0)
+	return key in SELF_FIELDS and focus.set_parameter(key, value)
+
+
 func toggle_camera_lock() -> bool:
-	if not highland.camera_owned or is_instance_valid(_debug_editor) or not (actor as EntityBody).accepts_player_input():
+	if not highland.camera_owned or is_instance_valid(_debug_editor) or active_luna_body() == null:
 		return false
 	if highland.camera_mode == "FOLLOW":
 		if _room_view != null and _room_view.visible:
@@ -3182,6 +3283,7 @@ func return_to_luna() -> bool:
 	if not super.return_to_luna():
 		return false
 	highland.camera_mode = "FOLLOW"
+	highland.camera_target = ""
 	_reset_window_frame()
 	_update_local_camera()
 	_camera.reset_smoothing()
@@ -5127,6 +5229,8 @@ func request_install_duplicate(target_id: String) -> bool:
 
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
+	if category == "chibi_luna" and identity.begins_with(LAKE_CHIBI_PREFIX):
+		return LunaClone.new()
 	if waterfall_guardian_enabled and identity == WaterfallGuardian.ID and category == AxolotlGuard.CATEGORY:
 		var guard := AxolotlGuard.new()
 		guard.birth_point = WaterfallGuardian.DEN
@@ -5190,6 +5294,10 @@ func _holds_ecology_catalog() -> bool:
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	if target_id == CAMERA_TARGET_ID:
+		return is_instance_valid(_debug_editor) and parameter_id == "FOLLOW_TARGET" and _set_camera_target(value)
+	if target_id == SELF_TARGET_ID:
+		return is_instance_valid(_debug_editor) and _edit_active_luna(parameter_id, value)
 	if target_id == CURSOR_ID:
 		if not is_instance_valid(_debug_editor) or not _cursor_rights() or parameter_id not in CURSOR_FIELDS or not value is bool:
 			return false
@@ -5790,7 +5898,9 @@ func _phase_scene(point: Vector2) -> String:
 
 func _update_local_camera() -> void:
 	_sync_c6_facade()
-	var room := _room_bounds_at(actor.position)
+	var focus := _camera_subject() if highland.camera_mode == "FOLLOW" else actor
+	_return_control.visible = active_luna_body() == null
+	var room := _room_bounds_at(focus.position)
 	var changed_room := _room_view != null and room != _room_view.bounds
 	if room.has_area():
 		if changed_room and not _room_view.bounds.has_area():
@@ -5802,7 +5912,7 @@ func _update_local_camera() -> void:
 		if changed_room:
 			_camera.zoom = _outdoor_camera_zoom
 	else:
-		_camera.position = actor.position
+		_camera.position = focus.position
 		_camera.zoom = Vector2(1.25, 1.25)
 	if changed_room:
 		_room_view.set_room(room)
@@ -6556,7 +6666,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if place_portal(1):
 				get_viewport().set_input_as_handled()
 		KEY_F4:
-			if toggle_camera_lock():
+			if event.shift_pressed and highland.camera_owned and _luna_self_rights():
+				_toggle_debug_editor(CAMERA_TARGET_ID)
+				get_viewport().set_input_as_handled()
+			elif toggle_camera_lock():
 				get_viewport().set_input_as_handled()
 		KEY_F6:
 			if cycle_compass():
@@ -6587,6 +6700,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if cycle_hourglass():
 				get_viewport().set_input_as_handled()
 		KEY_TAB:
+			if event.shift_pressed and _luna_self_rights():
+				_toggle_debug_editor(SELF_TARGET_ID)
+				get_viewport().set_input_as_handled()
+				return
 			if _try_open_cursor_editor(get_viewport().get_mouse_position()):
 				get_viewport().set_input_as_handled()
 				return
@@ -6697,6 +6814,11 @@ func _wand_target_ids() -> Array[String]:
 
 
 func get_wand_editor_tabs(target_id: String) -> Dictionary:
+	if target_id == CAMERA_TARGET_ID and highland.camera_owned and _luna_self_rights():
+		return {"Камера": [{"id": "FOLLOW_TARGET", "label": "FOLLOW_TARGET", "kind": "enum",
+			"value": highland.camera_target, "choices": _camera_focus_options()}]}
+	if target_id == SELF_TARGET_ID and _luna_self_rights():
+		return {"Луна": _self_editor_fields()}
 	if target_id == CURSOR_ID:
 		if not _cursor_rights():
 			return {}
@@ -6763,6 +6885,9 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 
 func _toggle_debug_editor(selected: String = "") -> void:
 	if not selected.is_empty():
+		if is_instance_valid(_debug_editor):
+			return
+		_editor_luna = active_luna_body() if selected == SELF_TARGET_ID else null
 		_open_debug_editor(selected)
 	elif not is_instance_valid(_debug_editor) and not get_wand_editor_tabs(Administrator.ID).is_empty():
 		_open_debug_editor(Administrator.ID)
@@ -6773,7 +6898,8 @@ func _toggle_debug_editor(selected: String = "") -> void:
 		if editor_open:
 			_debug_editor.process_mode = Node.PROCESS_MODE_ALWAYS
 			if system_pause.mode.is_empty():
-				system_pause.begin(SystemPause.EDITOR, self, actor)
+				var player_body := active_luna_body()
+				system_pause.begin(SystemPause.EDITOR, self, player_body if player_body != null else actor)
 		elif system_pause.mode == SystemPause.EDITOR:
 			system_pause.finish()
 		return

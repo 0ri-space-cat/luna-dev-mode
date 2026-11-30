@@ -223,6 +223,9 @@ jobs:
       - name: Check §08.30 maps and overload escape
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_author_0830.gd
+      - name: Test clone control, real bridge III and camera recovery
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_luna_clone.gd
       - name: Test M3.80 legacy Administrator migration without canceled sanctions
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_m380_retired_reactions.gd
