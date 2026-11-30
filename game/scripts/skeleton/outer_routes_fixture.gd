@@ -841,13 +841,4 @@ func _in_range(value: Variant, maximum: float, minimum: float = 0.0) -> bool:
 
 
 func _draw() -> void:
-	if hosted_entry != VORTEX_ENTRY:
-		return
-	draw_rect(Rect2(-1280, -800, 3840, 2400), Color("110d23"))
-	for index in range(64):
-		var point := Vector2(float((index * 359) % 1290), float((index * 173) % 810))
-		draw_circle(point, 0.8 + float(index % 3) * 0.55, Color(0.72, 0.64, 0.92, 0.36))
-	if vortex_bounds.has_area():
-		var center := vortex_bounds.get_center()
-		for index in range(5):
-			draw_arc(center, 33.0 + index * 20.0, 0.0, TAU, 42, Color(0.66, 0.5, 0.89, 0.19), 1.6, true)
+	pass

@@ -29,7 +29,8 @@ func _process(delta: float) -> void:
 	var traveler := world.traveler_visual
 	var movement := actor.direction
 	var running := world.current_address == Routes.BUFFER and not world.cracking
-	var walking := (running or actor.motion.grounded) and movement.length_squared() > 0.08
+	var drifting := world.hosted_entry == Routes.VORTEX_ENTRY
+	var walking := not drifting and (running or actor.motion.grounded) and movement.length_squared() > 0.08
 	if movement.length_squared() > 0.08:
 		_facing = posmod(roundi(movement.angle() / (PI / 4.0)), 8)
 	var column := 0
@@ -40,12 +41,16 @@ func _process(delta: float) -> void:
 		_walk_cycle = 0.0
 	traveler.region_rect = Rect2(Vector2(column, VIEW_ROWS[_facing]) * CELL, CELL)
 	traveler.flip_h = _facing in [3, 4, 5]
-	traveler.position = (actor.position - Vector2(0, actor.motion.elevation)).round()
+	var bob := sin(_animated_time * 3.2) * 5.0 if drifting else 0.0
+	traveler.position = (actor.position - Vector2(0, actor.motion.elevation + bob)).round()
 	queue_redraw()
 
 
 func _draw() -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.actor):
+		return
+	if world.hosted_entry == Routes.VORTEX_ENTRY:
+		_draw_vortex()
 		return
 	match world.current_address:
 		Routes.BUFFER:
@@ -64,6 +69,17 @@ func _draw() -> void:
 		draw_set_transform(world.actor.position, 0.0, Vector2(1.0, 0.38))
 		draw_circle(Vector2.ZERO, 21.0, Color(0.04, 0.03, 0.12, 0.49))
 		draw_set_transform(Vector2.ZERO)
+
+
+func _draw_vortex() -> void:
+	draw_rect(Rect2(-1280, -800, 3840, 2400), Color("110d23"))
+	for index in range(64):
+		var point := Vector2(float((index * 359) % 1290), float((index * 173) % 810))
+		draw_circle(point, 0.8 + float(index % 3) * 0.55, Color(0.72, 0.64, 0.92, 0.36))
+	if world.vortex_bounds.has_area():
+		var center := world.vortex_bounds.get_center()
+		for index in range(5):
+			draw_arc(center, 33.0 + index * 20.0, 0.0, TAU, 42, Color(0.66, 0.5, 0.89, 0.19), 1.6, true)
 
 
 func _draw_buffer() -> void:
