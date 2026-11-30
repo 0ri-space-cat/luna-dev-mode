@@ -7,6 +7,7 @@ signal ended(mode: String)
 const RECOVERY := "recovery"
 const EDITOR := "editor"
 const STASIS := "stasis"
+const COURT := "court"
 const RESISTIBLE := [EDITOR, STASIS, RECOVERY]
 const BREAKOUT_ATTEMPTS := 3
 const STASIS_GRACE := 0.55
@@ -28,7 +29,7 @@ func _ready() -> void:
 
 
 func begin(reason: String, scope: Node, traveler: SkeletonElevationBody2D, limit: float = 0.0) -> bool:
-	if not mode.is_empty() or reason not in [RECOVERY, EDITOR, STASIS] \
+	if not mode.is_empty() or reason not in [RECOVERY, EDITOR, STASIS, COURT] \
 			or not is_instance_valid(scope) or not is_instance_valid(traveler) \
 			or (reason == STASIS and limit <= 0.0):
 		return false

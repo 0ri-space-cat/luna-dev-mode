@@ -90,6 +90,8 @@ const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
 const LunaClone = preload("res://scripts/skeleton/luna_clone_2d.gd")
 const CAMERA_TARGET_ID := "OBSERVATION_CAMERA"
 const SELF_TARGET_ID := "LUNA_SELF"
+const COURT_TARGET_ID := "LUNA_COURT_MODIFIER"
+const CourtJournal = preload("res://scripts/runtime2d/administrator_court_journal_2d.gd")
 const SELF_FIELDS := ["gravity_scale", "speed", "color", "ai_enabled", "control_source"]
 const Highland = preload("res://scripts/runtime2d/highland_artifacts_2d.gd")
 var highland := Highland.new()
@@ -313,6 +315,8 @@ var _fish_surfaces: Array[Dictionary] = []
 var wand_pair := WandPair.new()
 var wand_mode_requested: Callable
 var frost_cast_allowed: Callable
+var court_effect: Callable
+var dismiss_court_effect: Callable
 var restriction_text: Callable
 var system_pause: SystemPause
 var administrator: Administrator
@@ -4866,7 +4870,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				if effect["id"] == "PYRO" and ice != null:
 					ice.restore(0.0)
 			"ELECTRO":
-				electro.pulse(receiver, impact, water, amount)
+				var power := amount
+				if impact.is_finite() and _court_effect_id() == CourtJournal.CRUELTY:
+					power = maxi(1, roundi(float(power) * 0.85))
+				electro.pulse(receiver, impact, water, power)
 			"HEAL":
 				receiver.heal_body(amount)
 			"ENERGY":
@@ -6456,7 +6463,8 @@ func _tick_player_effort(delta: float) -> void:
 	if delta <= 0.0:
 		actor.sprinting = false
 		return
-	player_mana = minf(RESOURCE_MAX, player_mana + MANA_REGEN * delta)
+	var mana_scale := 0.85 if _court_effect_id() == CourtJournal.EVASION else 1.0
+	player_mana = minf(RESOURCE_MAX, player_mana + MANA_REGEN * mana_scale * delta)
 	var powered: bool = actor.energy_remaining > 0.0
 	if not sprint_requested:
 		_sprint_exhausted = false
@@ -6913,6 +6921,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_toggle_debug_editor(SELF_TARGET_ID)
 				get_viewport().set_input_as_handled()
 				return
+			if event.shift_pressed and not _court_effect_field().is_empty():
+				_toggle_debug_editor(COURT_TARGET_ID)
+				get_viewport().set_input_as_handled()
+				return
 			var pointer := get_viewport().get_mouse_position()
 			if _backpack_edit_permission():
 				var slot := backpack.slot_at(pointer)
@@ -7047,7 +7059,14 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 		return {"Камера": [{"id": "FOLLOW_TARGET", "label": "FOLLOW_TARGET", "kind": "enum",
 			"value": highland.camera_target, "choices": _camera_focus_options()}]}
 	if target_id == SELF_TARGET_ID and _luna_self_rights():
-		return {"Луна": _self_editor_fields()}
+		var fields := _self_editor_fields()
+		var modifier := _court_effect_field()
+		if not modifier.is_empty():
+			fields.append(modifier)
+		return {"Луна": fields}
+	if target_id == COURT_TARGET_ID:
+		var modifier := _court_effect_field()
+		return {} if modifier.is_empty() else {"Луна": [modifier]}
 	if target_id == CURSOR_ID:
 		if not _cursor_rights():
 			return {}
@@ -7110,6 +7129,28 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 	if not tabs.is_empty() and _ordinary_copy_source(_wand_target(target_id)):
 		tabs["Общее"].append({"id": "COPY", "label": "Copy", "kind": "action", "value": "Copy", "footer": true, "repeatable": true, "action": func(): return not request_wand_copy(target_id).is_empty()})
 	return tabs
+
+
+func _court_effect_id() -> String:
+	return str(court_effect.call()) if court_effect.is_valid() else ""
+
+
+func _court_effect_field() -> Dictionary:
+	if not visible or not projection.carried or active_luna_body() != actor or forest_dream_active() \
+			or is_inside_backpack() or not dismiss_court_effect.is_valid():
+		return {}
+	var label: String
+	match _court_effect_id():
+		CourtJournal.INDECENCY:
+			label = "Перезарядка заморозки"
+		CourtJournal.CRUELTY:
+			label = "Сила электрического броска"
+		CourtJournal.EVASION:
+			label = "Восстановление маны"
+		_:
+			return {}
+	return {"id": COURT_TARGET_ID, "label": label, "kind": "action", "value": "Снять",
+		"action": dismiss_court_effect}
 
 
 func _toggle_debug_editor(selected: String = "") -> void:

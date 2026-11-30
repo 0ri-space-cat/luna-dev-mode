@@ -15,6 +15,7 @@ const Observations = preload("res://scripts/runtime2d/administrator_observations
 const Ecology = preload("res://scripts/runtime2d/ecology_journal_2d.gd")
 const Journal = preload("res://scripts/runtime2d/system_incident_journal_2d.gd")
 const CourtJournal = preload("res://scripts/runtime2d/administrator_court_journal_2d.gd")
+const CourtPresentation = preload("res://scripts/skeleton/court_presentation_2d.gd")
 const RareDirector = preload("res://scripts/runtime2d/rare_encounter_director_2d.gd")
 const EventBus = preload("res://scripts/core/event_bus.gd")
 const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
@@ -24,6 +25,7 @@ const GUEST_OFFSET := Vector2(6000, 0)
 const PROFILE_KIND := "luna_adventure"
 const CHECKPOINT_SECONDS := 0.5
 const JOURNAL_FLUSH_SECONDS := 30.0
+const HEARING_SECONDS := 5.0
 const SAVABLE_ROUTE_ENTRIES := [OuterRoutes.MEADOWS, OuterRoutes.LUMA, OuterRoutes.BUFFER,
 	OuterRoutes.GHOST_ENTRY, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.DESKTOP, OuterRoutes.VORTEX_ESCAPE_ENTRY]
 
@@ -54,6 +56,8 @@ var _profile_valid := true
 var _checkpoint_elapsed := 0.0
 var _journal_elapsed := 0.0
 var _pause_menu: PauseMenu
+var _court_view: CourtPresentation
+var _court_seconds := 0.0
 
 @onready var home: Island = $Home
 @onready var _recovery_view: RecoveryView = $Recovery
@@ -68,6 +72,8 @@ func _ready() -> void:
 	home.vortex_visit_requested = _start_vortex_visit
 	home.frost_cast_allowed = _allow_frost
 	home.restriction_text = _restriction_label
+	home.court_effect = _active_court_effect
+	home.dismiss_court_effect = _dismiss_court_effect
 	home.frost_cast.connect(_on_frost_cast)
 	home.wand_mode_requested = _commit_wand_mode
 	home.public_ride_requested = _start_public_ride
@@ -94,7 +100,8 @@ func _ready() -> void:
 	_ready_for_play = true
 	if not _away and _interrupted.is_empty():
 		mark_safe_state()
-		_present_encounter()
+		if profile.is_empty() or not _start_pending_hearing():
+			_present_encounter()
 
 
 func _notification(what: int) -> void:
@@ -103,9 +110,16 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_court_view):
+		_court_seconds -= delta
+		if _court_seconds <= 0.0:
+			_finish_hearing()
+		return
 	if not _ready_for_play or _simulation_suspended():
 		return
 	journal.advance(delta)
+	if not court_journal.effect.is_empty() and _active_court_effect().is_empty():
+		court_journal.clear_effect()
 	_tick_rare_encounters()
 	if is_instance_valid(home.administrator) and not journal.encounter_is_active():
 		home.hide_administrator()
@@ -114,6 +128,7 @@ func _process(delta: float) -> void:
 	if _checkpoint_elapsed >= CHECKPOINT_SECONDS:
 		_checkpoint_elapsed = 0.0
 		mark_safe_state()
+		_update_kill_records()
 		if not _away and journal.encounter_is_active() and not is_instance_valid(home.administrator):
 			home.show_administrator(_commit_mercy)
 	if _has_persistent_history() and _interrupted.is_empty():
@@ -180,6 +195,7 @@ func process_event(event: Dictionary) -> void:
 
 
 func _on_parameter_changed(change: Dictionary) -> void:
+	_record_confirmable_kill(change)
 	_record_death_evasion(change)
 	queue_world_event({"type": "PARAMETER_CHANGED", "change": change})
 
@@ -201,14 +217,104 @@ func _on_fauna_death_started(identity: String) -> void:
 
 func _record_death_evasion(change: Dictionary) -> void:
 	if change.get("parameter_id") != "alive" or change.get("before") != false \
-			or change.get("after") != true or change.get("initiator_id") != Island.ENTITY_ID \
+			or change.get("after") != true or change.get("action") != "SET" or change.get("initiator_id") != Island.ENTITY_ID \
 			or change.get("source_id") != "wand:luna":
 		return
 	var subject := home.get_natural_fauna(str(change.get("entity_id", "")))
 	if subject == null or subject.last_revived_death_episode_id.is_empty():
 		return
 	if court_journal.record_death_evasion(subject.last_revived_death_episode_id):
+		court_journal.kills.erase(subject.last_revived_death_episode_id)
 		_persist_home_history()
+
+
+func _record_confirmable_kill(change: Dictionary) -> void:
+	if change.get("parameter_id") != "alive" or change.get("before") != true \
+			or change.get("after") != false or change.get("action") != "SET" \
+			or change.get("initiator_id") != Island.ENTITY_ID or change.get("source_id") != "wand:luna":
+		return
+	var subject := home.get_natural_fauna(str(change.get("entity_id", "")))
+	if subject == null or subject.get_parameter("luna_relation") in ["HOSTILE", "ANGER"]:
+		return
+	if court_journal.suspect_kill(subject.death_episode_id):
+		_persist_home_history()
+
+
+func _update_kill_records() -> void:
+	if _away or not _interrupted.is_empty():
+		return
+	var changed := false
+	for episode: String in court_journal.kills.keys():
+		if court_journal.kills[episode]:
+			continue
+		var subject := home.get_natural_fauna(episode.get_slice(":", 1))
+		if subject == null or subject.death_episode_id != episode:
+			court_journal.kills.erase(episode)
+			changed = true
+		elif not subject.is_in_early_revival_window():
+			court_journal.kills[episode] = true
+			changed = true
+	if changed:
+		_persist_home_history()
+
+
+func _start_pending_hearing() -> bool:
+	if not _profile_valid or journal.encounter_is_active() or _continuity.is_empty() \
+			or not home.actor.motion.grounded or home.actor.is_attached() \
+			or not home.can_return_traveler(home.actor.position, home.actor.motion.elevation) \
+			or not home.actor._is_dry(home.actor.position, home.actor.motion.elevation) \
+			or home.forest_dream_active() or home.is_inside_backpack():
+		return false
+	_update_kill_records()
+	var case_id := court_journal.next_case(journal.active_seconds)
+	if case_id.is_empty() or not system_pause.begin(SystemPause.COURT, home, home.actor):
+		return false
+	var previous := court_journal.hearing
+	court_journal.hearing = case_id
+	if not _persist_home_history():
+		court_journal.hearing = previous
+		system_pause.finish()
+		return false
+	var line: String
+	match case_id:
+		CourtJournal.INDECENCY:
+			line = "%d раз. Серьёзно?" % court_journal.count_case(case_id)
+		CourtJournal.CRUELTY:
+			line = "В Этернии стало заметно тише."
+		CourtJournal.EVASION:
+			line = "Смерть не предполагает кнопку отмены. Хотя, видимо, предполагает."
+	_court_view = CourtPresentation.new(line)
+	_court_seconds = HEARING_SECONDS
+	add_child(_court_view)
+	return true
+
+
+func _finish_hearing() -> void:
+	var before := court_journal.snapshot()
+	court_journal.close_hearing(journal.active_seconds)
+	var written := _persist_home_history()
+	if not written:
+		court_journal.restore(before)
+	_court_view.queue_free()
+	_court_view = null
+	system_pause.finish()
+	if not written:
+		_notice("Луна вернулась. Запись слушания пока недоступна")
+
+
+func _active_court_effect() -> String:
+	return court_journal.active_effect(journal.active_seconds)
+
+
+func _dismiss_court_effect() -> bool:
+	if _active_court_effect().is_empty() or _away or system_pause.mode != SystemPause.EDITOR:
+		return false
+	var before := court_journal.snapshot()
+	court_journal.clear_effect()
+	if _persist_home_history():
+		return true
+	court_journal.restore(before)
+	return false
 
 
 func _has_confirmed_overload(source: Journal) -> bool:
@@ -733,8 +839,19 @@ func _reactivate_home(checkpoint: Dictionary) -> void:
 func apply_local_rollback(checkpoint: Dictionary) -> bool:
 	if _away or not _interrupted.is_empty() or _simulation_suspended(false):
 		return false
+	var current_deaths: Array[String] = []
+	for episode: String in court_journal.kills:
+		var subject := home.get_natural_fauna(episode.get_slice(":", 1))
+		if subject != null and subject.death_episode_id == episode:
+			current_deaths.append(episode)
 	if not _apply_home_snapshot(checkpoint):
 		return false
+	for episode in current_deaths:
+		var subject := home.get_natural_fauna(episode.get_slice(":", 1))
+		if subject == null or subject.death_episode_id != episode:
+			court_journal.kills.erase(episode)
+	if current_deaths.any(func(episode): return not court_journal.kills.has(episode)):
+		_persist_home_history()
 	mark_safe_state()
 	if journal.encounter_is_active():
 		_present_encounter()
@@ -742,7 +859,7 @@ func apply_local_rollback(checkpoint: Dictionary) -> bool:
 
 
 func save_game() -> bool:
-	if not _interrupted.is_empty() or is_instance_valid(_impostor):
+	if not _interrupted.is_empty() or is_instance_valid(_impostor) or is_instance_valid(_court_view):
 		return false
 	var checkpoint := _continuity.duplicate(true) if _away else home.make_snapshot()
 	checkpoint["world_clock"] = home.world_clock.snapshot()
@@ -877,6 +994,10 @@ func _restore_profile(profile: Dictionary) -> bool:
 	var courts: Variant = profile.get("courts", {"death_serial": 0, "death_evasions": []})
 	if not candidate_court.restore(courts):
 		return false
+	if candidate_court.effect_until > candidate.active_seconds + CourtJournal.EFFECT_SECONDS \
+			or candidate_court.next_hearing_at > candidate.active_seconds + CourtJournal.HEARING_INTERVAL \
+			or candidate_court.frost_ready_at > candidate.active_seconds + Island.Meadows.ICE_SECONDS * 1.1 + 0.01:
+		return false
 	if not courts.has("forest_interactions"):
 		candidate_court.forest_interactions = candidate_observations.forest_count
 		candidate_court.forest_case_adjudicated = candidate_observations.delivered.has(Observations.FOREST)
@@ -1002,14 +1123,17 @@ func _finish_mercy() -> void:
 
 
 func _on_frost_cast(base_seconds: float) -> void:
-	if journal.record_frost_cast(base_seconds):
-		var checkpoint := home.make_snapshot()
-		if _write_profile(journal, _manual, checkpoint, {}, false):
-			_continuity = checkpoint
+	var overload_cooldown := journal.record_frost_cast(base_seconds)
+	if _active_court_effect() == CourtJournal.INDECENCY:
+		court_journal.frost_ready_at = journal.active_seconds + base_seconds * 1.1
+		_persist_home_history()
+	elif overload_cooldown:
+		_persist_home_history()
 
 
 func _allow_frost() -> bool:
-	return journal.allow_frost()
+	return journal.allow_frost() and (_active_court_effect() != CourtJournal.INDECENCY \
+		or journal.active_seconds >= court_journal.frost_ready_at)
 
 
 func _restriction_label() -> String:
