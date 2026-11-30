@@ -116,6 +116,8 @@ func candidates_2d(origin_id: String, position: Vector2, target_group: String,
 		var target: Node = get_entity(entity_id)
 		if not (target is Node2D):
 			continue
+		if target.has_method("is_stowed") and target.call("is_stowed"):
+			continue
 		if not location_id.is_empty():
 			if not target.has_method("get_world_location_id") or str(target.call("get_world_location_id")) != location_id:
 				continue

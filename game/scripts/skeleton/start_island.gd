@@ -180,6 +180,11 @@ const MAP_ROUTES := [
 ]
 var _mini_map: EterniaMap
 var _world_map: EterniaMap
+const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")
+var backpack: Backpack
+var _cell_editor_layer: CanvasLayer
+var _dragged_slot := -1
+var _backpack_editor_slot := -1
 const CURSOR_ID := "PLAYER_CURSOR"
 const CURSOR_REACH := 36.0
 const CURSOR_FIELDS := ["DIRECT_HACK", "DRAG_ENTITIES", "MAP_INTERACTION", "DRAG_PLAYER"]
@@ -588,7 +593,11 @@ func _starts_alive(category: String) -> bool:
 
 
 func _editor_parent() -> Node:
-	return $Interface
+	return _cell_editor_layer if is_inside_backpack() else $Interface
+
+
+func is_inside_backpack() -> bool:
+	return backpack != null and backpack.active_slot >= 0
 
 
 func _ready() -> void:
@@ -601,6 +610,12 @@ func _ready() -> void:
 		$Interface.move_child(_room_view, 0)
 	_setup_profile_panel()
 	_setup_eternia_maps()
+	if observation_fixture:
+		backpack = Backpack.new()
+		backpack.setup(self, $Interface)
+		_cell_editor_layer = CanvasLayer.new()
+		_cell_editor_layer.layer = 7
+		add_child(_cell_editor_layer)
 	_return_control = Button.new()
 	_return_control.text = "Вернуть управление Луне"
 	_return_control.pressed.connect(return_to_luna)
@@ -1529,6 +1544,9 @@ func _try_open_cursor_editor(pointer: Vector2) -> bool:
 
 
 func _cancel_cursor_drag() -> void:
+	_dragged_slot = -1
+	if backpack != null:
+		backpack.show_drag(Vector2.INF)
 	if is_instance_valid(_map_drag):
 		_map_drag.show_drag(Vector2.INF)
 	_map_drag = null
@@ -1546,18 +1564,153 @@ func _cursor_can_use_map() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if not keyboard or not event is InputEventMouse:
 		return
-	if not _cursor_rights() or is_instance_valid(_debug_editor) or _cursor_modal_open() \
+	if is_instance_valid(_debug_editor) or _cursor_modal_open() or not actor.accepts_player_input() \
+			or _portal_journey.stage != PortalJourney.Stage.IDLE or forest_dream_active() \
 			or not get_viewport_rect().has_point(event.position):
-		if is_instance_valid(_map_drag) or is_instance_valid(_body_drag):
+		if is_instance_valid(_map_drag) or is_instance_valid(_body_drag) or _dragged_slot >= 0:
 			_cancel_cursor_drag()
 		return
-	if _cursor_can_use_map() and _handle_cursor_map(event):
+	if not _world_map.visible and backpack != null and _handle_backpack_mouse(event):
+		get_viewport().set_input_as_handled()
+		return
+	if _cursor_rights() and _cursor_can_use_map() and _handle_cursor_map(event):
 		get_viewport().set_input_as_handled()
 	elif _world_map.visible or _mini_map.get_global_rect().has_point(event.position):
 		if is_instance_valid(_body_drag):
 			_cancel_cursor_drag()
-	elif _handle_cursor_world(event):
+	elif (backpack != null or _cursor_rights()) and _handle_cursor_world(event):
 		get_viewport().set_input_as_handled()
+
+
+func _handle_backpack_mouse(event: InputEventMouse) -> bool:
+	if event is InputEventMouseMotion and _dragged_slot >= 0:
+		var body := entities.get_entity(backpack.items[_dragged_slot]) as EntityBody
+		if body != null:
+			backpack.show_drag(event.position, body.get_parameter("color"))
+		return true
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	var index := backpack.slot_at(event.position)
+	if event.pressed:
+		if index >= 0:
+			if event.double_click and _cursor_rights() and _cursor_flags.get("DIRECT_HACK", false):
+				_toggle_debug_editor(Backpack.SLOT_PREFIX + str(index))
+			elif not backpack.items[index].is_empty():
+				_dragged_slot = index
+			return true
+		return backpack.click_header(event.position)
+	if _dragged_slot >= 0:
+		_drop_backpack_item(_dragged_slot, index, event.position)
+		_cancel_cursor_drag()
+		return true
+	if index >= 0:
+		if is_instance_valid(_body_drag) and _body_drag_position.is_finite() and _cursor_body_allowed(_body_drag):
+			_put_in_backpack(_body_drag, index)
+		_cancel_cursor_drag()
+		return true
+	if backpack.opened and Rect2(Vector2.ZERO, backpack.size).has_point(backpack.screen_local(event.position)):
+		_cancel_cursor_drag()
+		return true
+	return false
+
+
+func _ordinary_backpack_prop(body: EntityBody) -> bool:
+	return body.record.category in ["prop", "food", "drink"] and body._allows_pickup() \
+		and body.entity_id not in [LunaDoor.ID, ECOLOGY_CATALOG]
+
+
+func _backpack_snapshot_item(entry: Dictionary) -> bool:
+	var identity: String = entry["id"]
+	var category: Variant = entry.get("category")
+	var attachment: Variant = entry.get("attachment")
+	if identity in [ENTITY_ID, LunaDoor.ID, ECOLOGY_CATALOG, PASSERBY, TAMAGOTCHI_PET, BRIDGE_YETI_ID] \
+			or not attachment is Dictionary or attachment.get("carrier_id") != "":
+		return false
+	var life: Variant = entry.get("life")
+	var living: bool = life is Dictionary and life.get("alive") == true
+	return (category in ["prop", "food", "drink"] and attachment.get("pickable") == true) \
+		or (living and (category in HeroProfile.ANIMALS or AM.SPECIES.has(category)))
+
+
+func _put_in_backpack(body: EntityBody, index: int) -> bool:
+	if not backpack.items[index].is_empty() or _phase_scene(body.position) != _body_drag_scene:
+		return false
+	if body == actor:
+		return _cursor_rights() and _cursor_flags.get("DRAG_PLAYER", false) and backpack.enter(index, body)
+	if body.has_passenger() or body.entity_id in [TAMAGOTCHI_PET, BRIDGE_YETI_ID] \
+			or not body.motion._has_support(body.position, body.motion.elevation, _decks, true) \
+			or not body._is_dry(body.position, body.motion.elevation):
+		return false
+	if not backpack.slot_solid(index):
+		return _drop_beside_luna(body)
+	backpack.items[index] = body.entity_id
+	body.set_stowed(true)
+	_phase_history.forget(body.entity_id)
+	backpack.queue_redraw()
+	return true
+
+
+func _drop_backpack_item(source: int, destination: int, screen: Vector2) -> void:
+	var body := entities.get_entity(backpack.items[source]) as EntityBody
+	if body == null or source == destination:
+		return
+	if destination >= 0 and backpack.slot_solid(destination):
+		if backpack.items[destination].is_empty():
+			backpack.items[destination] = body.entity_id
+		else:
+			return
+	elif destination >= 0:
+		if not _drop_beside_luna(body):
+			return
+	else:
+		if _mini_map.get_global_rect().has_point(screen):
+			return
+		var point := get_global_transform_with_canvas().affine_inverse() * screen + Vector2(0, actor.motion.elevation)
+		if not _drop_inventory_body(body, point):
+			return
+	backpack.items[source] = ""
+	backpack.queue_redraw()
+
+
+func _drop_beside_luna(body: EntityBody) -> bool:
+	var radius: float = actor.foot_radius() + body.foot_radius() + 8.0
+	for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+		if _drop_inventory_body(body, actor.position + direction * radius):
+			return true
+	return false
+
+
+func _drop_inventory_body(body: EntityBody, point: Vector2) -> bool:
+	var height: float = actor.motion.elevation
+	if not _within_reach(point, height) or _phase_scene(point) != _phase_scene(actor.position) \
+			or not body.motion._has_support(point, height, _decks, true) or not body._is_dry(point, height) \
+			or not body.fits_walls_at(point, height, body.foot_radius()) or not actor._clear_step(point, height):
+		return false
+	for identity in entities.list_ids():
+		var other := entities.get_entity(identity) as EntityBody
+		if other != body and not other.stowed and absf(other.motion.elevation - height) < other.body_height() \
+				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
+			return false
+	body.position = point
+	body.location_id = _entity_location(point)
+	body.motion.reset_on_surface(point, height)
+	body.set_stowed(false)
+	if _am_is_hidden(body):
+		body.visible = _am_revealed(body)
+	body._sync_projection()
+	_phase_history.forget(body.entity_id)
+	return true
+
+
+func _backpack_edit_permission() -> bool:
+	return backpack != null and backpack.opened and _cursor_rights()
+
+
+func _backpack_slot_id(target: String) -> int:
+	if not target.begins_with(Backpack.SLOT_PREFIX):
+		return -1
+	var suffix := target.trim_prefix(Backpack.SLOT_PREFIX)
+	return int(suffix) if suffix.is_valid_int() else -1
 
 
 func _cursor_modal_open() -> bool:
@@ -1606,7 +1759,7 @@ func _handle_cursor_world(event: InputEventMouse) -> bool:
 			return true
 		if not event.pressed:
 			return false
-		if event.double_click and _cursor_flags.get("DIRECT_HACK", false) \
+		if event.double_click and _cursor_rights() and _cursor_flags.get("DIRECT_HACK", false) \
 				and $Interface/ProfilePortrait.get_global_rect().has_point(event.position):
 			return _open_profile_panel(true)
 		_body_drag = _cursor_body_at(pointer)
@@ -1621,8 +1774,12 @@ func _handle_cursor_world(event: InputEventMouse) -> bool:
 
 
 func _cursor_body_allowed(body: EntityBody) -> bool:
-	if body == null or not body.visible or not body.get_parameter("alive") or body.is_attached() \
+	if body == null or not body.visible or body.stowed or body.is_attached() \
 			or body.vortex_captured or not body.motion.grounded:
+		return false
+	if backpack != null and _ordinary_backpack_prop(body) and _within_reach(body.position, body.motion.elevation):
+		return true
+	if not _cursor_rights() or not body.get_parameter("alive"):
 		return false
 	if body == actor:
 		return _cursor_flags.get("DRAG_PLAYER", false)
@@ -1791,7 +1948,7 @@ func gravity_pull(target_id: String = "") -> bool:
 	var distance := 190.0
 	for id in entities.list_ids():
 		var target := entities.get_entity(id) as EntityBody
-		if target == null or target == actor or target.is_attached() or target.has_passenger() or target.location_id != _entity_location(actor.position) or target.record.category not in ["prop", "fridge"] or (not target_id.is_empty() and target_id != id):
+		if target == null or target.stowed or target == actor or target.is_attached() or target.has_passenger() or target.location_id != _entity_location(actor.position) or target.record.category not in ["prop", "fridge"] or (not target_id.is_empty() and target_id != id):
 			continue
 		if id in [ECOLOGY_CATALOG, Meadows.PLANK_ID, City.BENCH, LAKE_STONE_ID, BRIDGE_YETI_ID]:
 			continue
@@ -3320,7 +3477,7 @@ func return_to_luna() -> bool:
 
 func _has_valley_wind() -> bool:
 	var source := entities.get_entity(AM.WIND_EMOT) as EntityBody
-	return source != null and source.get_parameter("alive") and source.get_parameter("asleep") \
+	return source != null and not source.stowed and source.get_parameter("alive") and source.get_parameter("asleep") \
 		and source.motion.grounded and is_zero_approx(source.motion.elevation) \
 		and not source.is_attached() and AM.WIND_NEST.has_point(source.position)
 
@@ -3435,7 +3592,7 @@ func _sync_antimemetic_visibility(record_observations: bool = false) -> void:
 		var body := entities.get_entity(definition["id"]) as EntityBody
 		if body == null:
 			continue
-		body.visible = _am_revealed(body)
+		body.visible = not body.stowed and _am_revealed(body)
 		if record_observations and body.visible and _am_gaze(body):
 			antimemetic.observe(body.record.category)
 			if body.entity_id == AM.GIANT and (City.HIDDEN_STREET.has_point(actor.position) or AM.NICHE.has_point(actor.position)):
@@ -5337,6 +5494,13 @@ func _holds_ecology_catalog() -> bool:
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	if target_id == Backpack.CAPACITY_ID:
+		return is_instance_valid(_debug_editor) and _backpack_edit_permission() \
+			and parameter_id == "SLOT_CAPACITY" and value is int and backpack.set_capacity(value)
+	var slot := _backpack_slot_id(target_id)
+	if slot >= 0:
+		return slot == _backpack_editor_slot and is_instance_valid(_debug_editor) and _backpack_edit_permission() \
+			and parameter_id == "COLLISION" and value is bool and backpack.set_solid(slot, value)
 	if target_id == CAMERA_TARGET_ID:
 		return is_instance_valid(_debug_editor) and parameter_id == "FOLLOW_TARGET" and _set_camera_target(value)
 	if target_id == SELF_TARGET_ID:
@@ -5537,7 +5701,7 @@ func _ordinary_arrival_is_safe(address: String, point: Vector2, height: float = 
 	var travelers := actor.map_travelers()
 	for identity in entities.list_ids():
 		var other := entities.get_entity(identity) as EntityBody
-		if other == null or other in travelers:
+		if other == null or other.stowed or other in travelers:
 			continue
 		for body in travelers:
 			if other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
@@ -5722,7 +5886,7 @@ func _physics_process(delta: float) -> void:
 			_flask_hold = -1.0
 			queue_redraw()
 	var sample_positions := spatial_shift != null and _phase_history.advance(personal_delta)
-	var bodies := entities.list_ids()
+	var bodies := entities.list_ids().filter(func(identity): return not (entities.get_entity(identity) as EntityBody).stowed)
 	var angel_sources: Array[EntityBody] = []
 	var magnet_sources: Array[EntityBody] = []
 	if alchemy_supports != null:
@@ -6749,7 +6913,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_toggle_debug_editor(SELF_TARGET_ID)
 				get_viewport().set_input_as_handled()
 				return
-			if _try_open_cursor_editor(get_viewport().get_mouse_position()):
+			var pointer := get_viewport().get_mouse_position()
+			if _backpack_edit_permission():
+				var slot := backpack.slot_at(pointer)
+				if slot >= 0:
+					_toggle_debug_editor(Backpack.SLOT_PREFIX + str(slot))
+					get_viewport().set_input_as_handled()
+					return
+				if Backpack.HEADER.has_point(backpack.screen_local(pointer)):
+					_toggle_debug_editor(Backpack.CAPACITY_ID)
+					get_viewport().set_input_as_handled()
+					return
+			if _try_open_cursor_editor(pointer):
 				get_viewport().set_input_as_handled()
 				return
 			if get_wand_editor_tabs(Administrator.ID).is_empty() and _open_profile_panel():
@@ -6845,6 +7020,8 @@ func _wand_target(target_id: String) -> EntityBody:
 		return administrator
 	var target := super._wand_target(target_id)
 	# Blinking is visual. The fallen body remains editable for the whole window.
+	if target != null and target.stowed:
+		return null
 	if target is Fauna and not target.is_in_early_revival_window():
 		if not target.visible or (not target.get_parameter("alive") and target.life_suspended_remaining <= 0.0):
 			return null
@@ -6859,6 +7036,13 @@ func _wand_target_ids() -> Array[String]:
 
 
 func get_wand_editor_tabs(target_id: String) -> Dictionary:
+	if target_id == Backpack.CAPACITY_ID and _backpack_edit_permission():
+		return {"Рюкзак": [{"id": "SLOT_CAPACITY", "label": "SLOT_CAPACITY", "kind": "enum",
+			"value": backpack.items.size(), "choices": [{"name": "9", "value": 9}, {"name": "18", "value": 18}, {"name": "27", "value": 27}]}]}
+	var slot := _backpack_slot_id(target_id)
+	if slot >= 0 and _backpack_edit_permission() and slot < backpack.items.size() \
+			and backpack.items[slot].is_empty() and (not is_inside_backpack() or backpack.active_slot == slot):
+		return {"Ячейка": [{"id": "COLLISION", "label": "COLLISION", "kind": "bool", "value": backpack.slot_solid(slot)}]}
 	if target_id == CAMERA_TARGET_ID and highland.camera_owned and _luna_self_rights():
 		return {"Камера": [{"id": "FOLLOW_TARGET", "label": "FOLLOW_TARGET", "kind": "enum",
 			"value": highland.camera_target, "choices": _camera_focus_options()}]}
@@ -6933,20 +7117,34 @@ func _toggle_debug_editor(selected: String = "") -> void:
 		if is_instance_valid(_debug_editor):
 			return
 		_editor_luna = active_luna_body() if selected == SELF_TARGET_ID else null
+		_backpack_editor_slot = _backpack_slot_id(selected)
 		_open_debug_editor(selected)
 	elif not is_instance_valid(_debug_editor) and not get_wand_editor_tabs(Administrator.ID).is_empty():
 		_open_debug_editor(Administrator.ID)
 	else:
 		super._toggle_debug_editor()
 	var editor_open := is_instance_valid(_debug_editor)
+	if not editor_open:
+		_backpack_editor_slot = -1
 	if system_pause != null:
 		if editor_open:
 			_debug_editor.process_mode = Node.PROCESS_MODE_ALWAYS
 			if system_pause.mode.is_empty():
 				var player_body := active_luna_body()
-				system_pause.begin(SystemPause.EDITOR, self, player_body if player_body != null else actor)
+				if is_inside_backpack():
+					backpack.editor_opening()
+				var scope: Node = backpack if is_inside_backpack() else self
+				system_pause.begin(SystemPause.EDITOR, scope, player_body if player_body != null else actor)
 		elif system_pause.mode == SystemPause.EDITOR:
 			system_pause.finish()
+			if is_inside_backpack():
+				backpack.editor_closed()
+		return
+	if is_inside_backpack():
+		if editor_open:
+			backpack.editor_opening()
+		else:
+			backpack.editor_closed()
 		return
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
@@ -6959,6 +7157,9 @@ func make_snapshot() -> Dictionary:
 
 func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	var data := super.make_snapshot()
+	if backpack != null:
+		data["backpack"] = backpack.snapshot()
+		backpack.keep_world_anchor(data["entities"], ENTITY_ID)
 	if _city_infrastructure != null:
 		_city_infrastructure.align_saved_platform_contacts(data["entities"])
 	if music_pavilion != null:
@@ -7080,6 +7281,14 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 
 
 func apply_snapshot(data: Dictionary) -> bool:
+	if data.has("backpack"):
+		if backpack == null or not Backpack.valid_state(data["backpack"], data.get("entities"), _backpack_snapshot_item):
+			return false
+		var vortex: Variant = data.get("alchemy_vortex")
+		if vortex is Dictionary and vortex.get("captured") is Array:
+			for identity in vortex["captured"]:
+				if identity in data["backpack"]["items"]:
+					return false
 	var lit: Variant = data.get("city_lamp_count", 0)
 	var lift_phase: Variant = data.get("city_lift_phase", 0.0)
 	if not CityTools.number(lit, 0.0, CityInfrastructure.LAMPS.size()) or float(lit) != floorf(float(lit)) \
@@ -7667,6 +7876,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	_end_portal_journey()
 	_cancel_cursor_drag()
+	if backpack != null:
+		backpack.end_session(false)
+		backpack.restore(data.get("backpack", {}))
 	_cursor_flags = next_cursor.duplicate()
 	player_mana = float(next_effort["mana"])
 	player_stamina = float(next_effort["stamina"])

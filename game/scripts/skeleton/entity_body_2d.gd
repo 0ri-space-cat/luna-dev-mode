@@ -59,6 +59,7 @@ var body_obstacle_enabled := false
 var energy_remaining := 0.0
 var sprinting := false
 var vortex_captured := false
+var stowed := false
 var sink_remaining := 0.0
 var ghost_phased := false
 var ghost_remaining := 0.0
@@ -77,7 +78,21 @@ var thermal_state := {}:
 
 
 func get_world_location_id() -> String:
-	return location_id
+	return "" if stowed else location_id
+
+
+func is_stowed() -> bool:
+	return stowed
+
+
+func set_stowed(value: bool) -> void:
+	stowed = value
+	visible = not value
+	process_mode = Node.PROCESS_MODE_DISABLED if value else Node.PROCESS_MODE_INHERIT
+	if value:
+		_stop_active_motion()
+		_impulse_velocity = Vector2.ZERO
+		velocity = Vector2.ZERO
 
 
 func get_parameter(key: String) -> Variant:
@@ -317,11 +332,11 @@ func resume_suspended_life() -> void:
 
 
 func _can_act() -> bool:
-	return not vortex_captured and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
+	return not stowed and not vortex_captured and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
 
 
 func _allows_ride() -> bool:
-	return super._allows_ride() and get_parameter("rideable") == true \
+	return not stowed and super._allows_ride() and get_parameter("rideable") == true \
 		and (not has_temporary_life_only() or get_parameter("alive"))
 
 
@@ -653,13 +668,13 @@ func can_swim() -> bool:
 
 
 func _allows_pickup() -> bool:
-	return can_edit_parameter("pickable") and get_parameter("pickable") == true
+	return not stowed and can_edit_parameter("pickable") and get_parameter("pickable") == true
 
 
 func _release_is_clear(point: Vector2, floor: float, feet: float) -> bool:
 	for identity in world_registry.list_ids():
 		var other := world_registry.get_entity(identity) as SkeletonElevationBody2D
-		if other == null or other == self or other == _carrier:
+		if other == null or other == self or other == _carrier or (other.has_method("is_stowed") and other.call("is_stowed")):
 			continue
 		if floor >= other.motion.elevation + other.body_height() or other.motion.elevation >= feet + body_height():
 			continue
@@ -689,7 +704,7 @@ func jump() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if vortex_captured:
+	if vortex_captured or stowed:
 		return
 	if sink_remaining > 0.0:
 		_stop_active_motion()

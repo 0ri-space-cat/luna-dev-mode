@@ -101,7 +101,7 @@ func _tick_cup_collector(cleaner: Entity, slot: int) -> void:
 	var cup_id: String = CUPS.keys()[slot]
 	var cup := _body(cup_id)
 	var marked: Vector2 = CUPS[cup_id]
-	if cup == null:
+	if cup == null or cup.stowed:
 		return
 	if cup.is_carried_by(cleaner):
 		cleaner.autonomous_destination = marked + Vector2(0, -21)
@@ -141,7 +141,7 @@ func _sync_lift(carry: bool) -> void:
 	_clear_platform()
 	_carrier_surfaces.assign(_host._surfaces)
 	carrier.surfaces = _carrier_surfaces
-	if carrier.get_parameter("alive") and not carrier.is_attached():
+	if carrier.get_parameter("alive") and not carrier.is_attached() and not carrier.stowed:
 		_set_platform(carrier.position, carrier.motion.elevation)
 	if carry and not prior.is_empty() and not _platform.is_empty():
 		_carry_platform_riders(carrier, prior)
@@ -180,6 +180,8 @@ func align_saved_platform_contacts(states: Array) -> void:
 		if not before.has_point(point) or not is_equal_approx(state["motion"]["elevation"], before_height):
 			continue
 		var body := _body(state["id"])
+		if body != null and body.stowed:
+			continue
 		if body == null or not body.fits_walls_at(point + offset, next_height, body.foot_radius()):
 			state["motion"]["grounded"] = false
 			continue
@@ -218,7 +220,7 @@ func _carry_platform_riders(carrier: Entity, prior: Dictionary) -> void:
 	var offset := new_bounds.position - old_bounds.position
 	for id: String in _host.entities.list_ids():
 		var body := _body(id)
-		if body == null or body == carrier or body.is_attached() or not body.motion.grounded:
+		if body == null or body.stowed or body == carrier or body.is_attached() or not body.motion.grounded:
 			continue
 		if not is_equal_approx(body.motion.elevation, prior["height"]) or not old_bounds.has_point(body.position):
 			continue

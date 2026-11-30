@@ -226,6 +226,9 @@ jobs:
       - name: Check §08.30 maps and overload escape
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_author_0830.gd
+      - name: Test physical backpack, cell collision and profile recovery
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_backpack.gd
       - name: Test clone control, real bridge III and camera recovery
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_luna_clone.gd

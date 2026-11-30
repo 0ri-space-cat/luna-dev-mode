@@ -166,8 +166,9 @@ func _handle_suspended_key(key: Key) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _simulation_suspended() -> bool:
-	return get_tree().paused or is_instance_valid(_impostor) or not system_pause.mode.is_empty()
+func _simulation_suspended(include_backpack: bool = true) -> bool:
+	return get_tree().paused or is_instance_valid(_impostor) or not system_pause.mode.is_empty() \
+		or (include_backpack and home.is_inside_backpack())
 
 
 func queue_world_event(event: Dictionary) -> bool:
@@ -275,7 +276,7 @@ func _on_overflow(reason: String) -> void:
 
 
 func mark_safe_state() -> bool:
-	if _away or not _interrupted.is_empty() or not is_instance_valid(home.actor):
+	if _away or not _interrupted.is_empty() or not is_instance_valid(home.actor) or home.is_inside_backpack():
 		return false
 	var body := home.actor
 	if not body.motion.grounded or body.is_attached() \
@@ -730,7 +731,7 @@ func _reactivate_home(checkpoint: Dictionary) -> void:
 
 
 func apply_local_rollback(checkpoint: Dictionary) -> bool:
-	if _away or not _interrupted.is_empty() or _simulation_suspended():
+	if _away or not _interrupted.is_empty() or _simulation_suspended(false):
 		return false
 	if not _apply_home_snapshot(checkpoint):
 		return false
@@ -764,7 +765,7 @@ func save_game() -> bool:
 
 
 func load_game() -> bool:
-	if _simulation_suspended():
+	if _simulation_suspended(false):
 		return false
 	if _away:
 		if outer.hosted_entry == OuterRoutes.VORTEX_ENTRY:
