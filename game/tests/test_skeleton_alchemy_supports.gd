@@ -25,11 +25,12 @@ func _run() -> void:
 	assert(await _magma())
 	assert(await _tree())
 	assert(await _grass_bridge())
+	assert(await _sink())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing and transactional saves passed")
+	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking and transactional saves passed")
 	quit()
 
 
@@ -133,4 +134,34 @@ func _grass_bridge() -> bool:
 	home.apply_player_input(Vector2.ZERO)
 	assert(home.actor.position.x > 1640.0 and home.actor.motion.grounded)
 	assert(not home._apply_consumable([{"id": "GRASS_BRIDGE", "value": 30}], null, Vector2(1573, 490), null, 0.0))
+	return true
+
+func _sink() -> bool:
+	var point := Vector2(375, 470)
+	home._move_home_travelers(point, Island.ISLAND_ID)
+	assert(_mix("ALC-R16", ["Geo", "Hydro"]) and home.drink_flask())
+	assert(home.actor.sink_remaining > 0.0 and home.actor.motion.elevation == -Island.EntityBody.SINK_DEPTH)
+	home.apply_player_input(Vector2.RIGHT)
+	home.actor.apply_impulse(Vector2(100, 0), 50.0)
+	for frame in 8:
+		await physics_frame
+	assert(home.actor.position == point and home.actor.motion.elevation == -Island.EntityBody.SINK_DEPTH)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.sink_remaining > 0.0 and not home.actor.motion.grounded)
+	assert(home._apply_alchemy("ALC-R09"))
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == 0.0 and home.actor.sink_remaining == 0.0)
+
+	var target := home.get_natural_fauna("M_QUIET_FOX_N")
+	var origin := Vector2(1290, 120)
+	home._move_home_travelers(origin, Island.Meadows.LOCATION_ID)
+	home._place_friend(target, origin + Vector2(0, 78), 0.0)
+	assert(target.set_parameter("ai_enabled", false) and target.set_parameter("size", 1.3))
+	assert(_mix("ALC-R16", ["Geo", "Hydro"]) and home._throw_flask(target.position))
+	for frame in 100:
+		await physics_frame
+		if not is_instance_valid(home._flask_portion):
+			break
+	assert(target.sink_remaining > 0.0 and home.actor.sink_remaining == 0.0)
+	target.tick_body_potions(9.0)
+	assert(target.sink_remaining == 0.0 and target.motion.grounded and target.motion.elevation == 0.0)
 	return true

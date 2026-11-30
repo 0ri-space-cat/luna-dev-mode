@@ -24,6 +24,7 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const SINK_LIMIT := 20
 const SUPPORT_LIMIT := 60
 const SUPPORT_EFFECTS := ["MAGMA", "TREE_SUPPORT", "GRASS_BRIDGE"]
 const GHOST_LIMIT := 45
@@ -40,6 +41,7 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"SINK": {"argument": "SECONDS", "max": SINK_LIMIT, "food": false},
 	"MAGMA": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
 	"TREE_SUPPORT": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
 	"GRASS_BRIDGE": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
@@ -93,6 +95,7 @@ const RECIPES := {
 	"ALC-R15": [{"id": "RAGE", "value": 18}],
 	"ALC-R31": [{"id": "ANIMATE_COMPANION", "value": ANIMATED_ITEM_LIMIT}],
 	"ALC-R32": [{"id": "ANIMATE_UMBRELLA", "value": ANIMATED_ITEM_LIMIT}],
+	"ALC-R16": [{"id": "SINK", "value": 8}],
 	"ALC-R17": [{"id": "MAGMA", "value": 24}],
 	"ALC-R18": [{"id": "TREE_SUPPORT", "value": 26}],
 	"ALC-R19": [{"id": "MAGNET", "value": 14}],
@@ -149,6 +152,8 @@ static func valid_effects(effects: Variant, food: bool) -> bool:
 		elif effect.size() != 2 or not whole_in_range(effect.get("value"), 1, spec["max"]):
 			return false
 		used[id] = true
+	if used.has("SINK") and (has_size_effect or used.has("SHIFT") or used.has("PHASE_SHIFT")):
+		return false
 	return not used.has("MORI") or used.size() == 1
 
 

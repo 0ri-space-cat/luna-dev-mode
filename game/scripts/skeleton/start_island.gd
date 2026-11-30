@@ -2095,6 +2095,7 @@ func _cafe_plan() -> Dictionary:
 
 
 func _place_friend(body: EntityBody, point: Vector2, height: float) -> void:
+	body.finish_sink()
 	body.position = point
 	body.motion.reset_on_surface(point, height)
 	body.location_id = _entity_location(point)
@@ -4135,6 +4136,9 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
 				if receiver == null or not receiver.supports_animated_item():
 					return false
+			"SINK":
+				if receiver == null or not receiver.can_sink():
+					return false
 			"GHOST":
 				if receiver == null or receiver.is_attached() or receiver.has_passenger() \
 						or (not receiver.get_parameter("alive") and not AlchemyGust.eligible(receiver)):
@@ -4153,7 +4157,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 						$Interface/SaveNotice.text = "Для изменения размера нужно свободное место."
 					return false
 			"SHIFT", "PHASE_SHIFT":
-				if spatial_shift == null or not SpatialShift.accepts(receiver):
+				if spatial_shift == null or not SpatialShift.accepts(receiver) or receiver.sink_remaining > 0.0:
 					return false
 			"SWIM", "WORLD_HASTE":
 				if receiver != actor:
@@ -4232,6 +4236,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				_world_haste.restore(maxf(_world_haste.remaining, amount))
 			"CHARM", "RAGE":
 				receiver.start_alchemy_disposition(effect["id"], actor.entity_id, amount)
+			"SINK":
+				receiver.start_sink(amount)
 			"GHOST":
 				receiver.start_ghost(amount)
 			"STONE":
@@ -5039,6 +5045,7 @@ func _move_home_travelers(point: Vector2, address: String, height: float = 0.0) 
 	if spatial_shift != null and _phase_scene(actor.position) != _phase_scene(point):
 		for traveler in actor.map_travelers():
 			_phase_history.forget(traveler.entity_id)
+	actor.finish_sink()
 	actor.position = point
 	actor.motion.reset_on_surface(point, height)
 	actor.direction = Vector2.ZERO

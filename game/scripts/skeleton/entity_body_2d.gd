@@ -8,6 +8,7 @@ const Brain = preload("res://scripts/runtime2d/behavior_brain_2d.gd")
 const HeroProfile = preload("res://scripts/skeleton/hero_profile_2d.gd")
 const SEAT_HEIGHT := 16.0
 const SEAT_CAPACITY := 2.0
+const SINK_DEPTH := 16.0
 const BODY_OBSTACLE_LAYER := 1 << 8
 const GLIDE_LIFT := 90.0
 const GLIDE_GRAVITY := 0.24
@@ -55,6 +56,7 @@ var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
 var body_obstacle_enabled := false
+var sink_remaining := 0.0
 var ghost_phased := false
 var ghost_remaining := 0.0
 var garden_calm := false
@@ -97,7 +99,7 @@ func _ready() -> void:
 	super._ready()
 	_marker.color = get_parameter("color")
 	_sync_ability_glow()
-	_sync_ghost_alpha()
+	_sync_potion_projection()
 	refresh_form_marker()
 	_update_thermal_tint()
 
@@ -382,6 +384,11 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 
 
 func tick_body_potions(delta: float) -> void:
+	if sink_remaining > 0.0 and delta > 0.0:
+		if not get_parameter("alive") or delta >= sink_remaining:
+			finish_sink()
+		else:
+			sink_remaining -= delta
 	if ghost_phased and delta > 0.0:
 		ghost_remaining = maxf(0.0, ghost_remaining - delta)
 		if ghost_remaining <= 0.0:
@@ -426,6 +433,7 @@ func heal_body(amount: int) -> void:
 
 
 func clear_body_potions() -> void:
+	finish_sink()
 	if ghost_phased:
 		ghost_remaining = 0.0
 		_finish_ghost()
@@ -492,7 +500,7 @@ func apply_size_potion(mode: String, seconds: float) -> void:
 
 
 func _attachment_form_is_stable() -> bool:
-	return not ghost_phased and root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty()
+	return not ghost_phased and sink_remaining <= 0.0 and root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty()
 
 
 func _mass_multiplier() -> float:
@@ -511,12 +519,51 @@ func start_glide(seconds: float) -> void:
 	glide_remaining = maxf(glide_remaining, seconds)
 
 
+func apply_impulse(planar: Vector2, vertical: float = 0.0) -> bool:
+	return sink_remaining <= 0.0 and super.apply_impulse(planar, vertical)
+
+
+func can_sink() -> bool:
+	if sink_remaining > 0.0:
+		return true
+	return motion.grounded and not is_attached() and not has_passenger() and _current_water() == null \
+		and motion.elevation - SINK_DEPTH >= RECOVERY_HEIGHT \
+		and fits_walls_at(position, motion.elevation - SINK_DEPTH, foot_radius()) \
+		and motion._has_support(position, motion.elevation, surfaces, true)
+
+
+func start_sink(seconds: float) -> void:
+	if sink_remaining <= 0.0:
+		motion.elevation -= SINK_DEPTH
+		motion.grounded = false
+		motion.vertical_speed = 0.0
+		_stop_active_motion()
+		velocity = Vector2.ZERO
+		_impulse_velocity = Vector2.ZERO
+	sink_remaining = maxf(sink_remaining, seconds)
+	_sync_potion_projection()
+	_sync_projection()
+
+
+func finish_sink() -> void:
+	if sink_remaining <= 0.0:
+		return
+	sink_remaining = 0.0
+	motion.elevation += SINK_DEPTH
+	motion.grounded = motion._has_support(position, motion.elevation, surfaces, false)
+	motion.vertical_speed = 0.0
+	velocity = Vector2.ZERO
+	_impulse_velocity = Vector2.ZERO
+	_sync_potion_projection()
+	_sync_projection()
+
+
 func start_ghost(seconds: float) -> void:
 	if not ghost_phased and motion.grounded and _current_water() == null and root_remaining <= 0.0:
 		motion.add_impulse(GLIDE_LIFT * _load_factor())
 	ghost_phased = true
 	ghost_remaining = maxf(ghost_remaining, seconds)
-	_sync_ghost_alpha()
+	_sync_potion_projection()
 
 
 func _finish_ghost() -> void:
@@ -525,7 +572,7 @@ func _finish_ghost() -> void:
 		# Ordinary wall and floor contacts still apply during recovery.
 		return
 	ghost_phased = false
-	_sync_ghost_alpha()
+	_sync_potion_projection()
 
 
 func _ghost_position_clear(point: Vector2, feet: float) -> bool:
@@ -554,13 +601,13 @@ func set_body_obstacle(enabled: bool) -> void:
 
 func _sync_body_obstacle_layer() -> void:
 	collision_layer = (collision_layer & ~BODY_OBSTACLE_LAYER) \
-		| (BODY_OBSTACLE_LAYER if body_obstacle_enabled and not ghost_phased else 0)
+		| (BODY_OBSTACLE_LAYER if body_obstacle_enabled and not ghost_phased and sink_remaining <= 0.0 else 0)
 
 
-func _sync_ghost_alpha() -> void:
+func _sync_potion_projection() -> void:
 	_sync_body_obstacle_layer()
 	if is_instance_valid(_marker):
-		_marker.modulate.a = 0.46 if ghost_phased else 1.0
+		_marker.modulate.a = 0.46 if ghost_phased or sink_remaining > 0.0 else 1.0
 		queue_redraw()
 
 
@@ -629,6 +676,11 @@ func jump() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if sink_remaining > 0.0:
+		_stop_active_motion()
+		velocity = Vector2.ZERO
+		_impulse_velocity = Vector2.ZERO
+		return
 	delta *= motion_time_scale()
 	_sync_ability_glow()
 	if not _can_act() or root_remaining > 0.0:
@@ -921,7 +973,7 @@ func is_alchemically_frozen() -> bool:
 
 
 func alchemy_pauses_pursuit() -> bool:
-	return garden_calm or root_remaining > 0.0 or luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
+	return sink_remaining > 0.0 or garden_calm or root_remaining > 0.0 or luna_obscured or is_alchemically_wet() or is_alchemically_frozen() or sensed_angel() != null
 
 
 func movement_multiplier() -> float:
@@ -967,6 +1019,9 @@ func _draw() -> void:
 	if not alchemy_disposition.is_empty():
 		var tint := Color("f49b67") if alchemy_disposition["mode"] in ["RAGE", "UMBRELLA"] else Color("dfb7fa")
 		draw_arc(center, radius + 11.0, 0.0, TAU, 20, tint, 1.5, true)
+	if sink_remaining > 0.0:
+		var ground := Vector2(0.0, -motion.elevation - SINK_DEPTH)
+		draw_arc(ground, radius + 4.0, 0.0, TAU, 19, Color("a1ae7f"), 2.0, true)
 	if root_remaining > 0.0:
 		var feet := Vector2(0.0, -motion.elevation)
 		for side in [-1.0, 1.0]:
