@@ -70,9 +70,12 @@ func accept(reason: String, overload: bool) -> bool:
 	return true
 
 
-func acknowledge(wall_time: float = 0.0) -> void:
+func acknowledge(wall_time: float = 0.0, escaped: bool = false) -> void:
 	if pending.is_empty():
 		return
+	if escaped and pending["overload"]:
+		pending["action"] = NONE
+		pending["escaped"] = true
 	match pending["action"]:
 		RESET_WAND:
 			wand_mode = Access.ORDINARY
@@ -166,6 +169,7 @@ func restore(value: Variant) -> bool:
 	if previous_stage != stage:
 		return false
 	if not next_pending.is_empty() and (not _valid_incident(next_pending, latest, previous_time, end_time) \
+			or next_pending.has("escaped") \
 			or (_stage(next_pending["action"]) > 0 and _stage(next_pending["action"]) != mini(stage + 1, ACTIONS.size() - 1))):
 		return false
 	var pressure: Variant = value.get("instability", 0.0)
@@ -234,7 +238,8 @@ func _valid_incident(entry: Variant, id: int, earlier: float, later: float) -> b
 		and entry.get("overload") is bool and _number(entry.get("time")) \
 		and float(entry["time"]) >= earlier and float(entry["time"]) <= later \
 		and entry.get("action") in ACTIONS \
-		and (entry["overload"] or entry["action"] == NONE)
+		and (entry["overload"] or entry["action"] == NONE) \
+		and (not entry.has("escaped") or (entry["escaped"] == true and entry["overload"] and entry["action"] == NONE))
 
 
 func _stage(action: String) -> int:

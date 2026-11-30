@@ -134,6 +134,7 @@ const WandPair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const WAND_HOLD_SECONDS := 3.0
 const Meadows = preload("res://scripts/skeleton/meadows_layout.gd")
 const WorldClock = preload("res://scripts/runtime2d/world_clock_2d.gd")
+const EterniaMap = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const ActiveDuration = preload("res://scripts/runtime2d/active_duration_2d.gd")
 const ISLAND_ID := "ET_START_ISLAND"
 const AREA_LABELS := {
@@ -150,6 +151,22 @@ const AREA_LABELS := {
 	Mountain.MOUNTAIN: "Горы", Mountain.UPDRAFT: "Долина восходящего ветра", Mountain.SKY: "Небесные острова", Mountain.ORACLE: "Обзор Оракула",
 	Edge.ID: "Забытый край", Edge.SERVICE: "Служебный карман", Edge.BANK: "Скрытый берег", Edge.REFUGE: "Убежище",
 }
+const MAP_LANDMARKS := {
+	ISLAND_ID: [Vector2(0.15, 0.66), "Стартовый остров"],
+	Meadows.LOCATION_ID: [Vector2(0.36, 0.50), "Большие луга"],
+	City.CITY_ID: [Vector2(0.29, 0.15), "Люма"],
+	ForestBank.LOCATION_ID: [Vector2(0.58, 0.67), "Лес фей"],
+	Valley.LOCATION_ID: [Vector2(0.76, 0.42), "Долина водопадов"],
+	Coast.LOCATION_ID: [Vector2(0.87, 0.75), "Побережье"],
+	Mountain.MOUNTAIN: [Vector2(0.59, 0.14), "Горы"],
+}
+const MAP_ROUTES := [
+	[ISLAND_ID, Meadows.LOCATION_ID], [Meadows.LOCATION_ID, City.CITY_ID],
+	[Meadows.LOCATION_ID, ForestBank.LOCATION_ID], [ForestBank.LOCATION_ID, Valley.LOCATION_ID],
+	[Valley.LOCATION_ID, Coast.LOCATION_ID], [Meadows.LOCATION_ID, Mountain.MOUNTAIN],
+]
+var _mini_map: EterniaMap
+var _world_map: EterniaMap
 const FRIDGE_ID := "START_FRIDGE"
 const BRIDGE_YETI_ID := "START_YETI"
 const SPAWN := Vector2(320, 374)
@@ -554,6 +571,7 @@ func _ready() -> void:
 		$Interface.add_child(_room_view)
 		$Interface.move_child(_room_view, 0)
 	_setup_profile_panel()
+	_setup_eternia_maps()
 	wand_pair.original = projection
 	world_clock.minute_changed.connect(_update_world_light)
 	_ice_duration.active_changed.connect(_update_ice_support)
@@ -1230,8 +1248,8 @@ func _open_ori() -> bool:
 
 const CityTools = preload("res://scripts/runtime2d/city_tools_2d.gd")
 const PASSERBY := "C1_PASSERBY"
-const TOOL_POINTS := {"BESTIARY": Vector2(5960, 650), "REALITY_STAMP": Vector2(6160, 660), "GRAVITY_GUN": SecretFinds.GRAVITY_POINT, "PIXEL_GLOBE": Vector2(4780, 285)}
-const TOOL_NAMES := {"BESTIARY": "Бестиарий", "REALITY_STAMP": "Штамп реальности", "GRAVITY_GUN": "Гравипушка", "PIXEL_GLOBE": "Глобус", "LUNA_ROOM_DOOR": "Дверь Луны"}
+const TOOL_POINTS := {"BESTIARY": Vector2(5960, 650), "REALITY_STAMP": Vector2(6160, 660), "GRAVITY_GUN": SecretFinds.GRAVITY_POINT}
+const TOOL_NAMES := {"BESTIARY": "Бестиарий", "REALITY_STAMP": "Штамп реальности", "GRAVITY_GUN": "Гравипушка", "LUNA_ROOM_DOOR": "Дверь Луны"}
 const ORI_PLAZA := Vector2(5170, 525)
 const ORI_EXIT := Vector2(5930, 685)
 var city_tools := CityTools.new()
@@ -1387,6 +1405,61 @@ func _ordinary_public_addresses() -> Array[String]:
 	return [ISLAND_ID, Meadows.LOCATION_ID, ForestBank.LOCATION_ID, Valley.LOCATION_ID, Lake.LOCATION_ID, Valley.CRYSTAL_ID, Coast.LOCATION_ID, City.CITY_ID, City.CAFE_ID, City.HOME_ID, Mountain.MOUNTAIN, Mountain.UPDRAFT, Mountain.SKY, Mountain.ORACLE]
 
 
+func beyond_recovery_ground() -> bool:
+	if actor.motion.elevation >= -18.0 or not actor._is_dry(actor.position, actor.motion.elevation):
+		return false
+	# Falling through an opening onto another loaded floor is not an exit.
+	for deck: Dictionary in _decks:
+		var bounds: Rect2 = deck["bounds"]
+		if bounds.grow(16.0).has_point(actor.position):
+			return false
+	return true
+
+
+func close_recovery_overlays() -> void:
+	_world_map.hide()
+	_set_music_focus(false)
+	if is_instance_valid(_note_audio):
+		_note_audio.stop()
+
+
+func _setup_eternia_maps() -> void:
+	_mini_map = EterniaMap.new()
+	_mini_map.miniature = true
+	_world_map = EterniaMap.new()
+	for map_view in [_mini_map, _world_map]:
+		map_view.landmarks = MAP_LANDMARKS
+		map_view.routes = MAP_ROUTES
+		map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		$Interface.add_child(map_view)
+	_mini_map.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_mini_map.offset_left = -200
+	_mini_map.offset_right = -16
+	_mini_map.offset_top = 18
+	_mini_map.offset_bottom = 135
+	_world_map.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_world_map.offset_left = -290
+	_world_map.offset_right = 290
+	_world_map.offset_top = -180
+	_world_map.offset_bottom = 180
+	_world_map.hide()
+	_mini_map.show_places([ISLAND_ID], ISLAND_ID)
+	_world_map.show_places([ISLAND_ID], ISLAND_ID)
+
+
+func _refresh_eternia_maps() -> void:
+	var here := _entity_location(actor.position)
+	var current := here if MAP_LANDMARKS.has(here) else ""
+	var known: Array[String] = [ISLAND_ID]
+	for region in city_tools.visited:
+		if MAP_LANDMARKS.has(region) and region not in known:
+			known.append(region)
+	if not current.is_empty() and current not in known:
+		known.append(current)
+	_mini_map.show_places(known, current)
+	_world_map.show_places(known, current)
+
+
 func _observe_city_tools() -> void:
 	if not observation_fixture:
 		return
@@ -1428,13 +1501,6 @@ func _show_city_tool(key: String) -> bool:
 					names.append(AM.SPECIES[species])
 				hidden_entries.text = "\n".join(names)
 				content.add_child(hidden_entries)
-		"PIXEL_GLOBE":
-			var map := Label.new()
-			var lines: PackedStringArray = []
-			for address in city_tools.visited:
-				lines.append(AREA_LABELS.get(address, "Посещённое место"))
-			map.text = "\n".join(lines)
-			content.add_child(map)
 		"REALITY_STAMP":
 			for ability in ["GLOW", "FLY"]:
 				var button := Button.new()
@@ -4969,6 +5035,8 @@ func set_home_active(active: bool) -> void:
 		_evening_panel.hide()
 	if not active and is_instance_valid(_tamagotchi_panel):
 		_tamagotchi_panel.hide()
+	if not active:
+		_world_map.hide()
 	process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_DISABLED
 	visible = active
 	$Interface.visible = active
@@ -5341,6 +5409,7 @@ func _physics_process(delta: float) -> void:
 		_update_yeti_route()
 		_refresh_plank_surface()
 	_update_alchemy_light()
+	_refresh_eternia_maps()
 	if _alchemy_panel != null and _alchemy_panel.visible and not _at_alchemy_station() and flask_state == 0:
 		_alchemy_panel.hide()
 	var at_bank := _at_forest_bank()
@@ -5400,7 +5469,7 @@ func _physics_process(delta: float) -> void:
 	elif not actor.potion_size_mode.is_empty():
 		_status.text += "  ·  Размер восстановится на свободном месте"
 	if flute_owned:
-		_status.text += "  ·  M: свирель"
+		_status.text += "  ·  V: свирель"
 	if social.prism_owned:
 		_status.text += "  ·  P: Призма" + (" ✓" if prism_active else "")
 	if music_focus:
@@ -5478,6 +5547,9 @@ func _update_local_camera() -> void:
 
 func _apply_keyboard_input() -> void:
 	sprint_requested = false
+	if _world_map.visible:
+		apply_player_input(Vector2.ZERO)
+		return
 	if _consumable_editor != null and _consumable_editor.visible:
 		if (_consumable_target.is_empty() and not _can_edit_flask_program()) \
 				or (not _consumable_target.is_empty() and _editable_food(_consumable_target) == null):
@@ -6063,6 +6135,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.keycode == KEY_E and _release_flask_use(get_global_mouse_position()):
 			get_viewport().set_input_as_handled()
 		return
+	if _world_map.visible:
+		if event.keycode in [KEY_ESCAPE, KEY_M]:
+			_world_map.hide()
+		get_viewport().set_input_as_handled()
+		return
 	if forest_dream_active():
 		if event.keycode == KEY_E:
 			interact()
@@ -6132,7 +6209,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_set_music_focus(false)
 				if not perform_music(phrase):
 					$Interface/SaveNotice.text = "Мелодия не изменила окружение."
-			KEY_ESCAPE, KEY_M: _set_music_focus(false)
+			KEY_ESCAPE, KEY_V: _set_music_focus(false)
+			KEY_M:
+				_set_music_focus(false)
+				_world_map.show()
 		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(_frame_panel) and _frame_panel.visible:
@@ -6153,9 +6233,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_B:
 			if _show_city_tool("BESTIARY"):
 				get_viewport().set_input_as_handled()
-		KEY_V:
-			if _show_city_tool("PIXEL_GLOBE"):
-				get_viewport().set_input_as_handled()
 		KEY_N:
 			if _show_city_tool("REALITY_STAMP"):
 				get_viewport().set_input_as_handled()
@@ -6175,6 +6252,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if _open_yuki():
 				get_viewport().set_input_as_handled()
 		KEY_M:
+			if not is_instance_valid(_debug_editor) and actor.accepts_player_input():
+				_refresh_eternia_maps()
+				_world_map.show()
+				get_viewport().set_input_as_handled()
+		KEY_V:
 			if _set_music_focus(true):
 				get_viewport().set_input_as_handled()
 		KEY_P:

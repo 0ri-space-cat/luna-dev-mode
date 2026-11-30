@@ -45,6 +45,7 @@ var white_discovered := false
 var meta := MetaMemory.new()
 var _guest_save: Dictionary = {}
 var _recovery_only := false
+var _recovery_bounds := Rect2()
 var _ready_for_play := false
 var _profile_valid := true
 var _checkpoint_elapsed := 0.0
@@ -117,6 +118,13 @@ func _process(delta: float) -> void:
 		if _journal_elapsed >= JOURNAL_FLUSH_SECONDS:
 			_journal_elapsed = 0.0
 			_write_profile(journal, _manual, _continuity, {}, _away, _guest_save)
+
+
+func _physics_process(_delta: float) -> void:
+	if system_pause.mode == SystemPause.RECOVERY and system_pause.freed \
+			and journal.pending.get("overload", false) and not _recovery_only \
+			and (not _recovery_bounds.has_point(home.actor.position) or home.beyond_recovery_ground()):
+		_finish_recovery(true)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -293,11 +301,19 @@ func _begin_recovery() -> void:
 	events.clear_pending()
 	home.ancient_console.close()
 	home.hide_administrator()
+	home.close_recovery_overlays()
+	var view := home.get_viewport_rect()
+	var local_from_screen := home.get_global_transform_with_canvas().affine_inverse()
+	_recovery_bounds = local_from_screen * view
+	# If an authored camera is locked elsewhere, the window still starts with
+	# the traveler inside its loaded area. The log itself remains on screen.
+	_recovery_bounds = _recovery_bounds.expand(home.actor.position + Vector2(56, 56))
+	_recovery_bounds = _recovery_bounds.expand(home.actor.position - Vector2(56, 56))
 	system_pause.begin(SystemPause.RECOVERY, home, home.actor)
-	_recovery_view.begin()
+	_recovery_view.begin(home, local_from_screen * Vector2(28, 152), not _recovery_only)
 
 
-func _finish_recovery() -> void:
+func _finish_recovery(escaped: bool = false) -> void:
 	if _interrupted.is_empty():
 		return
 	if recovery.pending and not recovery.recover(_apply_home_snapshot):
@@ -310,16 +326,18 @@ func _finish_recovery() -> void:
 		mark_safe_state()
 		return
 	system_pause.finish()
-	var action: String = journal.pending["action"]
+	var action: String = Journal.NONE if escaped else journal.pending["action"]
 	var candidate := _copy_journal()
-	candidate.acknowledge(Time.get_unix_time_from_system())
+	candidate.acknowledge(Time.get_unix_time_from_system(), escaped)
 	var checkpoint := home.make_snapshot()
 	_overlay_wand_mode(checkpoint, candidate)
-	var travel := action == Journal.REMOVE_LUNA
-	if travel and not _activate_guest(OuterRoutes.BLACK_VOID):
+	var travel := escaped or action == Journal.REMOVE_LUNA
+	var entry := OuterRoutes.OVERLOAD_ENTRY if escaped else OuterRoutes.BLACK_VOID
+	if travel and not _activate_guest(entry):
 		_abort_display("Точка прибытия недоступна")
 		return
-	if not _write_profile(candidate, _manual, checkpoint, {}, travel):
+	var guest := outer.make_snapshot() if escaped else {}
+	if not _write_profile(candidate, _manual, checkpoint, {}, travel, guest):
 		if travel:
 			_reactivate_home(checkpoint)
 		_abort_display("Восстановление не записалось")
@@ -328,10 +346,12 @@ func _finish_recovery() -> void:
 	_continuity = checkpoint
 	_interrupted = {}
 	_away = travel
-	_guest_save = {}
+	_guest_save = guest
 	if not journal.wand_mode.is_empty():
 		home.access.set_wand_mode(journal.wand_mode)
-	_recovery_view.hide()
+	_recovery_view.end()
+	if escaped:
+		return
 	if not travel:
 		mark_safe_state()
 	match action:
@@ -349,7 +369,7 @@ func _finish_recovery() -> void:
 
 
 func _abort_display(message: String) -> void:
-	_recovery_view.hide()
+	_recovery_view.end()
 	system_pause.finish()
 	_notice(message)
 
@@ -643,7 +663,7 @@ func _reactivate_home(checkpoint: Dictionary) -> void:
 			continue
 		var point := Vector2(entity["position"][0], entity["position"][1])
 		var height := float(entity["motion"]["elevation"])
-		if outer.hosted_entry in [OuterRoutes.WHITE_ADDRESS, OuterRoutes.DESKTOP, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.BUFFER, OuterRoutes.VORTEX_ENTRY] and not home.can_return_traveler(point, height):
+		if outer.hosted_entry in [OuterRoutes.WHITE_ADDRESS, OuterRoutes.DESKTOP, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.BUFFER, OuterRoutes.VORTEX_ENTRY, OuterRoutes.OVERLOAD_ENTRY] and not home.can_return_traveler(point, height):
 			point = Island.AncientConsole.RETURN_POINT
 			height = 0.0
 			if not home.can_return_traveler(point, height):
@@ -811,8 +831,10 @@ func _restore_profile(profile: Dictionary) -> bool:
 	var guest_entry: Variant = profile.get("guest_entry", OuterRoutes.BLACK_VOID if away else "")
 	if interrupted.is_empty() != candidate.pending.is_empty() \
 			or (away and (not interrupted.is_empty() or continuity.is_empty() \
-				or (guest_entry not in SAVABLE_ROUTE_ENTRIES and guest_entry not in [OuterRoutes.BLACK_VOID, OuterRoutes.WHITE_ADDRESS]))) \
+				or (guest_entry not in SAVABLE_ROUTE_ENTRIES and guest_entry not in [OuterRoutes.BLACK_VOID, OuterRoutes.WHITE_ADDRESS, OuterRoutes.OVERLOAD_ENTRY]))) \
 			or (guest_entry == OuterRoutes.BLACK_VOID and candidate.applied != 2) \
+			or (guest_entry == OuterRoutes.OVERLOAD_ENTRY and (candidate.history.is_empty() \
+				or not candidate.history.back().get("escaped", false))) \
 			or (not away and guest_entry != ""):
 		return false
 	var guest_save: Variant = profile.get("guest", {})

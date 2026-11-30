@@ -181,13 +181,13 @@ func _overloads(count: int) -> bool:
 
 
 func _recovered() -> bool:
-	var saw_error := false
-	for tick in 130:
-		saw_error = saw_error or game._recovery_view.get_node("Message").text == "ERROR. CHARACTER NOT FOUND."
-		if game._interrupted.is_empty():
-			return saw_error
-		await physics_frame
-	return false
+	var message: String = game._recovery_view.get_node("Message").text
+	if not message.begins_with("Simulation suspended"):
+		return false
+	# Exercise the presentation deadline without waiting ten seconds per intervention.
+	game._recovery_view._process(game.RecoveryView.DURATION)
+	await physics_frame
+	return game._interrupted.is_empty()
 
 
 func _wait_for_stasis_end() -> bool:

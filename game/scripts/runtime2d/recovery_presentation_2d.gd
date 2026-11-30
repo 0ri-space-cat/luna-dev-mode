@@ -1,63 +1,47 @@
 extends CanvasLayer
-## One in-game report sequence. The caller commits the shared recovery afterward.
+## The recovery log has a fixed origin in the suspended world.
 
 signal finished
-const DURATION := 1.65
-const COLLAPSE_END := 0.55
-const BOOT_END := 1.18
+const DURATION := 10.0
 
 var elapsed := 0.0
 var active := false
+var _world: Node2D
+var _anchor := Vector2.ZERO
 
-@onready var _veil: ColorRect = $Veil
 @onready var _text: Label = $Message
-@onready var _shards: Node2D = $Fractures
 
 
 func _ready() -> void:
-	_shards.draw.connect(_draw_fractures)
 	hide()
 
 
-func begin() -> void:
+func begin(world: Node2D, anchor: Vector2, recorded: bool) -> void:
+	_world = world
+	_anchor = anchor
 	elapsed = 0.0
 	active = true
+	_text.text = "Simulation suspended\nEvent queue cleared\nRecovery checkpoint selected"
+	if recorded:
+		_text.text += "\nIncident recorded"
 	show()
-	_update_frame()
+	_update_position()
+
+
+func end() -> void:
+	active = false
+	hide()
 
 
 func _process(delta: float) -> void:
 	if not active:
 		return
+	_update_position()
 	elapsed = minf(elapsed + delta, DURATION)
-	_update_frame()
 	if elapsed >= DURATION:
 		active = false
 		finished.emit()
 
 
-func _update_frame() -> void:
-	_shards.visible = elapsed < COLLAPSE_END
-	if _shards.visible:
-		_veil.color = Color(0.08, 0.06, 0.16, 0.25 + 0.71 * elapsed / COLLAPSE_END)
-		_text.text = ""
-		_shards.queue_redraw()
-	elif elapsed < BOOT_END:
-		_veil.color = Color("171321")
-		_text.text = "ETERNIA  /  LOADING %02d%%" % int(100.0 * (elapsed - COLLAPSE_END) / (BOOT_END - COLLAPSE_END))
-	else:
-		_veil.color = Color("171321")
-		_text.text = "ERROR. CHARACTER NOT FOUND."
-
-
-func _draw_fractures() -> void:
-	var bounds := get_viewport().get_visible_rect().size
-	var spread := elapsed / COLLAPSE_END
-	var center := bounds * Vector2(0.52, 0.47)
-	for index in 9:
-		var direction := Vector2.from_angle(float(index) * TAU / 9.0)
-		var bend := direction.rotated(0.34 if index % 2 == 0 else -0.34)
-		var points := PackedVector2Array([center, center + direction * 190.0 * spread,
-			center + bend * 330.0 * spread + direction * 100.0 * spread,
-			center + direction * 840.0 * spread])
-		_shards.draw_polyline(points, Color("d2b9ee"), 2.0)
+func _update_position() -> void:
+	_text.position = _world.get_global_transform_with_canvas() * _anchor

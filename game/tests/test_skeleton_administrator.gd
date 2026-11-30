@@ -257,13 +257,13 @@ func _walk(target: Vector2) -> bool:
 
 
 func _wait_for_recovery() -> bool:
-	var saw_error := false
-	for tick in 100:
-		saw_error = saw_error or game._recovery_view.get_node("Message").text == "ERROR. CHARACTER NOT FOUND."
-		if game._interrupted.is_empty():
-			return saw_error and not paused
-		await physics_frame
-	return false
+	var message: String = game._recovery_view.get_node("Message").text
+	if not message.begins_with("Simulation suspended"):
+		return false
+	# Exercise the presentation deadline without waiting ten seconds per intervention.
+	game._recovery_view._process(game.RecoveryView.DURATION)
+	await physics_frame
+	return game._interrupted.is_empty() and not paused
 
 
 func _reach_pad() -> bool:

@@ -7,6 +7,7 @@ signal ended(mode: String)
 const RECOVERY := "recovery"
 const EDITOR := "editor"
 const STASIS := "stasis"
+const RESISTIBLE := [EDITOR, STASIS, RECOVERY]
 const BREAKOUT_ATTEMPTS := 3
 const STASIS_GRACE := 0.55
 
@@ -64,7 +65,7 @@ func finish() -> void:
 
 
 func resist(direction: Vector2) -> bool:
-	if mode not in [EDITOR, STASIS] or not direction.is_finite() or direction.is_zero_approx() \
+	if mode not in RESISTIBLE or not direction.is_finite() or direction.is_zero_approx() \
 			or not is_instance_valid(_traveler):
 		return false
 	if freed:
@@ -84,7 +85,7 @@ func resist(direction: Vector2) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if not keyboard or freed or mode not in [EDITOR, STASIS] \
+	if not keyboard or freed or mode not in RESISTIBLE \
 			or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode

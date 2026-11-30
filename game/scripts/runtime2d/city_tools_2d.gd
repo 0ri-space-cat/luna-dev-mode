@@ -1,7 +1,8 @@
 extends RefCounted
 ## Ordinary discoveries, experiment provenance and temporary grants. No rare
 ## module is copied into ABILITY_SET; the stamp only creates a timed adapter.
-const TOOLS := ["BESTIARY", "REALITY_STAMP", "GRAVITY_GUN", "PIXEL_GLOBE", "LUNA_ROOM_DOOR"]
+const TOOLS := ["BESTIARY", "REALITY_STAMP", "GRAVITY_GUN", "LUNA_ROOM_DOOR"]
+const RETIRED_TOOL := "PIXEL_GLOBE"
 const SPECIES := {"cat": "Коты", "fox": "Лисы", "ray": "Скаты", "lizard": "Ящерицы", "trollik": "Троллики", "fish": "Рыбы", "giant_axolotl": "Гигантский аксолотль", "mirror_snail": "Зеркальные улитки", "crab": "Крабы", "turtle": "Черепахи", "yeti": "Йетти", "mouse": "Мыши", "glitch_fox": "Глитч-лисы", "return_cat": "Возвратные коты", "double_rabbit": "Двоящиеся кролики"}
 const STAMP_SECONDS := 8.0
 var owned: Array[String] = []
@@ -51,7 +52,7 @@ static func checked_ids(value: Variant, limit: int, allowed: Array = []) -> bool
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or data.size() != 9:
 		return false
-	if not checked_ids(data.get("owned"), TOOLS.size(), TOOLS) or not checked_ids(data.get("seen"), SPECIES.size(), SPECIES.keys()) or not checked_ids(data.get("visited"), 16):
+	if not checked_ids(data.get("owned"), TOOLS.size() + 1, TOOLS + [RETIRED_TOOL]) or not checked_ids(data.get("seen"), SPECIES.size(), SPECIES.keys()) or not checked_ids(data.get("visited"), 16):
 		return false
 	if not number(data.get("cleanup"), 0.0, 10.0) or not number(data.get("mouse_size"), 0.0, 2.0) or not number(data.get("mouse_time"), 0.0, 10.0):
 		return false
@@ -72,6 +73,7 @@ func restore(data: Variant) -> bool:
 		if not id is String or not id.begins_with("YUKI_CAT_") or not id.trim_prefix("YUKI_CAT_").is_valid_int() or not number(cats[id], 0.5, 2.0):
 			return false
 	owned.assign(data["owned"])
+	owned.erase(RETIRED_TOOL)
 	seen.assign(data["seen"])
 	visited.assign(data["visited"])
 	stamped = grants.duplicate(true)

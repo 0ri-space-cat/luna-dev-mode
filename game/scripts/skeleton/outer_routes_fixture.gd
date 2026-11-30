@@ -17,6 +17,7 @@ const SUBSPACE := "DEV_OUTER_SUBSPACE"
 const EDGE := "DEV_OUTER_EDGE"
 const BLACK_VOID := "DEV_OUTER_BLACK_VOID"
 # Hosted journey provenance, not a second public address.
+const OVERLOAD_ENTRY := "OVERLOAD_ESCAPE"
 const VORTEX_ENTRY := "P06_VORTEX_VISIT"
 const GHOST_ENTRY := "P04_NIGHT_STATION"
 # Internal provenance only, not a public Location ID or teleport destination.
@@ -100,7 +101,7 @@ func mount_host_traveler(body: ElevationBody, host_access: Access, host_clock: C
 	world_clock = host_clock
 	last_safe_address = MEADOWS
 	last_safe_point = router.locations[MEADOWS]["entries"]["entry"]
-	var arrived := _enter_void("ghost" if hosted_entry == GHOST_ENTRY else "entry") if hosted_entry in [BLACK_VOID, GHOST_ENTRY, BACKDROP_ENTRY, VORTEX_ENTRY] else _move_to_address(hosted_entry)
+	var arrived := _enter_void("ghost" if hosted_entry == GHOST_ENTRY else "entry") if hosted_entry in [BLACK_VOID, GHOST_ENTRY, BACKDROP_ENTRY, VORTEX_ENTRY, OVERLOAD_ENTRY] else _move_to_address(hosted_entry)
 	if not arrived:
 		actor = null
 		return false

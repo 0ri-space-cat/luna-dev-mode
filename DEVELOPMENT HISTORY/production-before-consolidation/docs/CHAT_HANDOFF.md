@@ -1,5 +1,8 @@
 # LUNA: Dev Mode — короткая память проекта
 
+> **Архив.** Текущее состояние и передача работы по ревизии 30.11.2026 находятся в [§12 единого мануала](../../../docs/manual/00_LUNA_PRODUCTION_MANUAL.md#12-передача-следующей-модели--точное-следующее-действие).
+
+
 **Оперативный статус:** S1/S3, schema 20. Q22 перенесён и проверен; WINDOWED+LOCKED+DEVELOPER+GAME_FRAME, отдельный виртуальный desktop, первый физический White Void и сохранение открытия внесены. 26-глифовый латинский ключ, храм SPAWN CAT, монумент без перевода. [7256a61: 4/4 success](https://github.com/0ri-space-cat/luna-dev-mode/actions/runs/46008067231); [eab57f4: 4/4 success](https://github.com/0ri-space-cat/luna-dev-mode/actions/runs/46008659080); [9d0fab8: 3/4, отказ нового window_escape:33](https://github.com/0ri-space-cat/luna-dev-mode/actions/runs/46008763289); [b6f4ed5: CI выполняется](https://github.com/0ri-space-cat/luna-dev-mode/actions/runs/46009327144). Физический первый маршрут и комната ещё требуют успешного CI. [README](../README.md), [SKELETON_BUILD_HANDOFF](SKELETON_BUILD_HANDOFF.md), §12 мануала.
 
 **ТЕКУЩАЯ ЗАДАЧА:** [SKELETON_BUILD_HANDOFF](SKELETON_BUILD_HANDOFF.md) — S0 аудит существующих сборок и сохранений, затем миграция S1–S4. Не продолжать старую очередь из исторических отчётов. Авторская ревизия §08.26–08.29: ручной латинский шифр/Призма без перевода, 30 ракушек через знакомую Copy, главная Прото в водопадах, один интерьерный выход на задник/HUD/Black Void, Oni расследует, расходники зеркальны после DEVELOPER, конечные модули, 2D+Z модульный мир и статичные румбоксы. Код и CI пока не мигрированы.
