@@ -49,9 +49,6 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.actor):
 		return
-	if world.hosted_entry == Routes.VORTEX_ENTRY:
-		_draw_vortex()
-		return
 	match world.current_address:
 		Routes.BUFFER:
 			_draw_buffer()
@@ -69,17 +66,6 @@ func _draw() -> void:
 		draw_set_transform(world.actor.position, 0.0, Vector2(1.0, 0.38))
 		draw_circle(Vector2.ZERO, 21.0, Color(0.04, 0.03, 0.12, 0.49))
 		draw_set_transform(Vector2.ZERO)
-
-
-func _draw_vortex() -> void:
-	draw_rect(Rect2(-1280, -800, 3840, 2400), Color("110d23"))
-	for index in range(64):
-		var point := Vector2(float((index * 359) % 1290), float((index * 173) % 810))
-		draw_circle(point, 0.8 + float(index % 3) * 0.55, Color(0.72, 0.64, 0.92, 0.36))
-	if world.vortex_bounds.has_area():
-		var center := world.vortex_bounds.get_center()
-		for index in range(5):
-			draw_arc(center, 33.0 + index * 20.0, 0.0, TAU, 42, Color(0.66, 0.5, 0.89, 0.19), 1.6, true)
 
 
 func _draw_buffer() -> void:
@@ -179,6 +165,10 @@ func _draw_black_void() -> void:
 		draw_circle(place, 1 if index % 7 else 2, Color("61547d"))
 	for surface in room.support_surfaces():
 		_draw_floor(surface["bounds"], Color("504660"))
+	if world.hosted_entry == Routes.VORTEX_ENTRY:
+		var center := room.floor_bounds.get_center()
+		for index in 5:
+			draw_arc(center, 33.0 + index * 20.0, 0.0, TAU, 42, Color(0.66, 0.5, 0.89, 0.19), 1.6, true)
 	for index in 9:
 		var point := Vector2(378.0 + float(index) * 53.0, 442 + sin(float(index) * 0.82) * 16.0)
 		var glow := 0.55 + 0.35 * sin(_animated_time * 3.0 - float(index) * 0.54)

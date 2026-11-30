@@ -18,13 +18,14 @@ const CourtJournal = preload("res://scripts/runtime2d/administrator_court_journa
 const RareDirector = preload("res://scripts/runtime2d/rare_encounter_director_2d.gd")
 const EventBus = preload("res://scripts/core/event_bus.gd")
 const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
+const VortexImpostor = preload("res://scripts/skeleton/vortex_impostor_2d.gd")
 const PauseMenu = preload("res://scripts/skeleton/adventure_pause_menu_2d.gd")
 const GUEST_OFFSET := Vector2(6000, 0)
 const PROFILE_KIND := "luna_adventure"
 const CHECKPOINT_SECONDS := 0.5
 const JOURNAL_FLUSH_SECONDS := 30.0
 const SAVABLE_ROUTE_ENTRIES := [OuterRoutes.MEADOWS, OuterRoutes.LUMA, OuterRoutes.BUFFER,
-	OuterRoutes.GHOST_ENTRY, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.DESKTOP]
+	OuterRoutes.GHOST_ENTRY, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.DESKTOP, OuterRoutes.VORTEX_ESCAPE_ENTRY]
 
 @export var profile_path := "user://luna_adventure.json"
 var journal := Journal.new()
@@ -44,6 +45,8 @@ var _away := false
 var white_discovered := false
 var meta := MetaMemory.new()
 var _guest_save: Dictionary = {}
+var _impostor_seen := false
+var _impostor: VortexImpostor
 var _recovery_only := false
 var _recovery_scene := ""
 var _ready_for_play := false
@@ -128,7 +131,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not _ready_for_play or get_tree().paused or not event is InputEventKey or not event.pressed or event.echo:
+	if not _ready_for_play or get_tree().paused or is_instance_valid(_impostor) or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 	if not system_pause.mode.is_empty():
@@ -164,7 +167,7 @@ func _handle_suspended_key(key: Key) -> void:
 
 
 func _simulation_suspended() -> bool:
-	return get_tree().paused or not system_pause.mode.is_empty()
+	return get_tree().paused or is_instance_valid(_impostor) or not system_pause.mode.is_empty()
 
 
 func queue_world_event(event: Dictionary) -> bool:
@@ -241,7 +244,7 @@ func _tick_rare_encounters(sample: float = -1.0) -> void:
 
 
 func _has_persistent_history() -> bool:
-	return white_discovered or journal.serial > 0 or not ecology.episodes.is_empty() or not ecology.help.is_empty() \
+	return white_discovered or _impostor_seen or journal.serial > 0 or not ecology.episodes.is_empty() or not ecology.help.is_empty() \
 		or not ecology.exposures.is_empty() or observations.wakes > 0 or observations.forest_count > 0 \
 		or not observations.pending.is_empty() or not observations.delivered.is_empty() \
 		or court_journal.death_serial > 0 or not court_journal.death_evasions.is_empty() \
@@ -564,16 +567,46 @@ func _finish_public_ride(destination: String) -> bool:
 			break
 	if not arrival.is_finite():
 		return _return_to_home()
+	var first_escape := outer.hosted_entry == OuterRoutes.VORTEX_ESCAPE_ENTRY and not _impostor_seen
 	_reactivate_home(_continuity)
+	var origin := home.actor.position
+	var origin_height := home.actor.motion.elevation
 	home._move_home_travelers(arrival, address)
 	var checkpoint := home.make_snapshot()
 	_continuity = checkpoint
 	_away = false
 	_guest_save = {}
 	mark_safe_state()
+	if first_escape:
+		_impostor_seen = true
 	if not _write_profile(journal, _manual, checkpoint, {}, false):
+		if first_escape:
+			_impostor_seen = false
 		_notice("Луна прибыла. Запись точки пока недоступна")
+	elif first_escape:
+		_stage_vortex_impostor(origin, origin_height, arrival, address)
 	return true
+
+
+func _stage_vortex_impostor(origin: Vector2, height: float, arrival: Vector2, address: String) -> void:
+	# The profile already points to the safe destination. The staged controls
+	# can be interrupted at any frame without saving a duplicate traveler.
+	home._move_home_travelers(origin, home._entity_location(origin), height)
+	home.process_mode = Node.PROCESS_MODE_DISABLED
+	_impostor = VortexImpostor.new()
+	add_child(_impostor)
+	_impostor.ended.connect(_finish_vortex_impostor.bind(arrival, address), CONNECT_ONE_SHOT)
+	_impostor.stage(home, origin, height)
+
+
+func _finish_vortex_impostor(arrival: Vector2, address: String) -> void:
+	home.actor.show()
+	home.process_mode = Node.PROCESS_MODE_PAUSABLE
+	home._camera.make_current()
+	home._move_home_travelers(arrival, address)
+	_impostor.queue_free()
+	_impostor = null
+	mark_safe_state()
 
 
 func _start_vortex_visit(seconds: float) -> bool:
@@ -591,6 +624,24 @@ func _start_vortex_visit(seconds: float) -> bool:
 	return true
 
 
+func _retain_vortex_visit() -> bool:
+	if not _away or outer.hosted_entry != OuterRoutes.VORTEX_ENTRY or not outer.on_vortex_island():
+		return false
+	outer.hosted_entry = OuterRoutes.VORTEX_ESCAPE_ENTRY
+	var guest := outer.make_snapshot()
+	if not _write_profile(journal, _manual, _continuity, {}, true, guest):
+		outer.hosted_entry = OuterRoutes.VORTEX_ENTRY
+		return false
+	_guest_save = guest
+	return true
+
+
+func _take_vortex_door() -> bool:
+	if not _away or outer.hosted_entry != OuterRoutes.VORTEX_ESCAPE_ENTRY or outer.vortex_seconds > 0.0 or not outer.at_vortex_door():
+		return false
+	return _finish_public_ride(OuterRoutes.LUMA)
+
+
 func _activate_guest(address: String, vortex_seconds: float = 0.0) -> bool:
 	var guest: OuterRoutes = OUTER.instantiate()
 	guest.position = GUEST_OFFSET
@@ -602,7 +653,11 @@ func _activate_guest(address: String, vortex_seconds: float = 0.0) -> bool:
 	guest.meta_commit = _commit_meta_event
 	if address == OuterRoutes.DESKTOP:
 		guest.desktop_exit = _discover_white_from_desktop
-	if address in SAVABLE_ROUTE_ENTRIES and address != OuterRoutes.DESKTOP:
+	if address == OuterRoutes.VORTEX_ENTRY:
+		guest.vortex_landed = _retain_vortex_visit
+	if address in [OuterRoutes.VORTEX_ENTRY, OuterRoutes.VORTEX_ESCAPE_ENTRY]:
+		guest.vortex_door_used = _take_vortex_door
+	elif address in SAVABLE_ROUTE_ENTRIES and address != OuterRoutes.DESKTOP:
 		guest.public_arrival = _finish_public_ride
 	add_child(guest)
 	var player := home.actor as Island.EntityBody
@@ -658,7 +713,7 @@ func _reactivate_home(checkpoint: Dictionary) -> void:
 			continue
 		var point := Vector2(entity["position"][0], entity["position"][1])
 		var height := float(entity["motion"]["elevation"])
-		if outer.hosted_entry in [OuterRoutes.WHITE_ADDRESS, OuterRoutes.DESKTOP, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.BUFFER, OuterRoutes.VORTEX_ENTRY, OuterRoutes.OVERLOAD_ENTRY] and not home.can_return_traveler(point, height):
+		if outer.hosted_entry in [OuterRoutes.WHITE_ADDRESS, OuterRoutes.DESKTOP, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.BUFFER, OuterRoutes.VORTEX_ENTRY, OuterRoutes.VORTEX_ESCAPE_ENTRY, OuterRoutes.OVERLOAD_ENTRY] and not home.can_return_traveler(point, height):
 			point = Island.AncientConsole.RETURN_POINT
 			height = 0.0
 			if not home.can_return_traveler(point, height):
@@ -684,7 +739,7 @@ func apply_local_rollback(checkpoint: Dictionary) -> bool:
 
 
 func save_game() -> bool:
-	if not _interrupted.is_empty():
+	if not _interrupted.is_empty() or is_instance_valid(_impostor):
 		return false
 	var checkpoint := _continuity.duplicate(true) if _away else home.make_snapshot()
 	checkpoint["world_clock"] = home.world_clock.snapshot()
@@ -797,8 +852,9 @@ func _overlay_wand_mode(checkpoint: Dictionary, source: Journal) -> void:
 func _restore_profile(profile: Dictionary) -> bool:
 	var candidate := Journal.new()
 	var discovered: Variant = profile.get("white_discovered", false)
+	var next_impostor: Variant = profile.get("vortex_impostor_seen", false)
 	var next_meta := MetaMemory.new()
-	if not discovered is bool or not next_meta.restore(profile.get("meta", {})) or (next_meta.merged and not discovered):
+	if not discovered is bool or not next_impostor is bool or not next_meta.restore(profile.get("meta", {})) or (next_meta.merged and not discovered):
 		return false
 	if profile.get("kind") != PROFILE_KIND or not candidate.restore(profile.get("journal")) \
 			or not profile.get("state") is Dictionary or not profile.get("manual") is Dictionary \
@@ -851,6 +907,7 @@ func _restore_profile(profile: Dictionary) -> bool:
 	_interrupted = checkpoint if not interrupted.is_empty() else interrupted
 	_away = profile["away"]
 	white_discovered = discovered
+	_impostor_seen = next_impostor
 	meta = next_meta
 	journal = candidate
 	rare_encounters = candidate_rare
@@ -967,7 +1024,7 @@ func _write_profile(current: Journal, manual: Dictionary, state: Dictionary, int
 		"journal": current.snapshot(), "ecology": ecology.snapshot(), "observations": observations.snapshot(), "rare_encounters": rare_encounters.snapshot(),
 		"courts": court_journal.snapshot(),
 		"manual": manual, "state": state, "white_discovered": white_discovered, "meta": meta.snapshot(),
-		"away": away, "interrupted": interrupted, "guest": guest,
+		"away": away, "interrupted": interrupted, "guest": guest, "vortex_impostor_seen": _impostor_seen,
 		"guest_entry": outer.hosted_entry if away else ""}, profile_path)
 
 

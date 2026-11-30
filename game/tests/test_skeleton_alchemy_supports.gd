@@ -33,7 +33,7 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking, vortex return, energy and transactional saves passed")
+	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking, vortex return, physical door, unique impostor, energy and transactional saves passed")
 	quit()
 
 
@@ -210,7 +210,86 @@ func _vortex() -> bool:
 			break
 	assert(not game._away and home.actor == player and home.actor.position.is_equal_approx(origin))
 	assert(home.actor.motion.grounded and not game.white_discovered and home.wand_pair.snapshot() == wand)
+
+	var before_escape := home.make_snapshot()
+	assert(await _walk_vortex_door(player))
+	assert(game.outer.use_route() and game._impostor_seen)
+	assert(not game._away and is_instance_valid(game._impostor) and home.actor == player)
+	assert(not player.visible and home.get_node("Interface").visible)
+	var original_count := home.entities.list_ids().size()
+	var apparition := game._impostor.apparition as Island.ElevationBody
+	var starting_position := apparition.position
+	Input.action_press("ui_right")
+	for frame in 15:
+		await physics_frame
+	Input.action_release("ui_right")
+	assert(apparition.position.x > starting_position.x)
+	var committed: Dictionary = game._store.read_snapshot(path)
+	assert(committed["vortex_impostor_seen"])
+	var resume_path := path.trim_suffix(".json") + "_resume.json"
+	assert(game._store.write_snapshot(committed, resume_path))
+	var resumed := Scene.instantiate()
+	resumed.profile_path = resume_path
+	resumed.get_node("Home").keyboard = false
+	root.add_child(resumed)
+	assert(resumed._profile_valid and resumed._impostor_seen and not is_instance_valid(resumed._impostor))
+	assert(resumed.home.actor.visible and resumed.home.actor.location_id == Island.City.CITY_ID)
+	resumed.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(resume_path))
+	for frame in 245:
+		if not is_instance_valid(game._impostor):
+			break
+		await physics_frame
+	assert(not is_instance_valid(game._impostor) and player.visible)
+	assert(home.actor == player and player.location_id == Island.City.CITY_ID)
+	assert(home.entities.list_ids().size() == original_count)
+	assert(not game.white_discovered and home.wand_pair.snapshot() == wand)
+
+	assert(game.apply_local_rollback(before_escape) and game._impostor_seen)
+	player = home.actor
+	assert(await _walk_vortex_door(player))
+	assert(game.outer.use_route())
+	assert(not game._away and not is_instance_valid(game._impostor))
+	assert(home.actor == player and player.location_id == Island.City.CITY_ID)
+	assert(game.save_game() and game.load_game() and game._impostor_seen)
 	return true
+
+
+func _walk_vortex_door(player: Island.ElevationBody) -> bool:
+	if not home.drink_flask() or not game._away:
+		return false
+	var door: Vector2 = game.outer._room.vortex_door_bounds.get_center()
+	for frame in 285:
+		if not game._away or game.outer.hosted_entry == Outer.VORTEX_ESCAPE_ENTRY:
+			break
+		await _drift_toward(Vector2(620, 265) - player.position)
+	if not game._away or game.outer.hosted_entry != Outer.VORTEX_ESCAPE_ENTRY:
+		return false
+	assert(game.outer.on_vortex_island() and game.outer.actor == player)
+	assert(game.save_game())
+	var saved: Dictionary = game._store.read_snapshot(path)
+	assert(saved["away"] and saved["guest_entry"] == Outer.VORTEX_ESCAPE_ENTRY)
+	assert(game.load_game() and game.outer.on_vortex_island())
+	for frame in 300:
+		if game.outer.at_vortex_door() and game.outer.vortex_seconds <= 0.0:
+			return true
+		await _drift_toward(door - player.position)
+	return false
+
+
+func _drift_toward(offset: Vector2) -> void:
+	var direction := offset.normalized()
+	var horizontal := "ui_right" if offset.x > 0 else "ui_left"
+	var vertical := "ui_down" if offset.y > 0 else "ui_up"
+	if absf(offset.x) > 7.0:
+		Input.action_press(horizontal, absf(direction.x))
+	if absf(offset.y) > 7.0:
+		Input.action_press(vertical, absf(direction.y))
+	await physics_frame
+	Input.action_release(horizontal)
+	Input.action_release(vertical)
+
 
 func _energy() -> bool:
 	var bank := Vector2(1508, 348)

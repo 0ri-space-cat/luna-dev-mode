@@ -19,6 +19,7 @@ const BLACK_VOID := "DEV_OUTER_BLACK_VOID"
 # Hosted journey provenance, not a second public address.
 const OVERLOAD_ENTRY := "OVERLOAD_ESCAPE"
 const VORTEX_ENTRY := "P06_VORTEX_VISIT"
+const VORTEX_ESCAPE_ENTRY := "P06_VORTEX_ESCAPE"
 const GHOST_ENTRY := "P04_NIGHT_STATION"
 # Internal provenance only, not a public Location ID or teleport destination.
 const BACKDROP_ENTRY := "INTERIOR_BACKDROP_ENTRY"
@@ -52,7 +53,9 @@ var _desktop_crossing := false
 var public_arrival: Callable
 var hosted_entry := BLACK_VOID
 var vortex_seconds := 0.0
-var vortex_bounds := Rect2()
+var vortex_landed: Callable
+var vortex_door_used: Callable
+var _vortex_landing_attempted := false
 var meta: MetaMemory
 var meta_commit: Callable
 var pixel_repeat := false
@@ -101,7 +104,7 @@ func mount_host_traveler(body: ElevationBody, host_access: Access, host_clock: C
 	world_clock = host_clock
 	last_safe_address = MEADOWS
 	last_safe_point = router.locations[MEADOWS]["entries"]["entry"]
-	var arrived := _enter_void("ghost" if hosted_entry == GHOST_ENTRY else "entry") if hosted_entry in [BLACK_VOID, GHOST_ENTRY, BACKDROP_ENTRY, VORTEX_ENTRY, OVERLOAD_ENTRY] else _move_to_address(hosted_entry)
+	var arrived := _enter_void("ghost" if hosted_entry == GHOST_ENTRY else "entry") if hosted_entry in [BLACK_VOID, GHOST_ENTRY, BACKDROP_ENTRY, VORTEX_ENTRY, VORTEX_ESCAPE_ENTRY, OVERLOAD_ENTRY] else _move_to_address(hosted_entry)
 	if not arrived:
 		actor = null
 		return false
@@ -113,13 +116,10 @@ func mount_host_traveler(body: ElevationBody, host_access: Access, host_clock: C
 		traveler.hide()
 	actor._update_rider_position()
 	if hosted_entry == VORTEX_ENTRY:
-		var size := Vector2(210, 138)
-		vortex_bounds = Rect2(actor.position - size * 0.5, size).intersection((_room as RouteRoom).travel_bounds)
-		_room.hide()
 		_status.text = "Чёрная Пустота"
 		_action_hint.text = ""
 		_address_input.hide()
-		queue_redraw()
+	_show_vortex_door()
 	return true
 
 
@@ -314,6 +314,8 @@ func _near_record() -> bool:
 func use_route() -> bool:
 	if hosted_entry == VORTEX_ENTRY:
 		return false
+	if hosted_entry == VORTEX_ESCAPE_ENTRY and at_vortex_door() and vortex_door_used.is_valid():
+		return vortex_seconds <= 0.0 and vortex_door_used.call()
 	match current_address:
 		MEADOWS, LUMA:
 			return _board_station_ghost() or enter_nearby_door() or begin_station_ride()
@@ -491,6 +493,26 @@ func _reset_frame() -> void:
 	exploration.buffer_from_house = false
 
 
+func on_vortex_island() -> bool:
+	if current_address != BLACK_VOID or not actor.motion.grounded:
+		return false
+	var room := _room as RouteRoom
+	for floor in room.other_floors:
+		if floor.encloses(room.vortex_door_bounds) and floor.grow(-actor.motion.safe_margin).has_point(actor.position):
+			return is_equal_approx(actor.motion.elevation, room.floor_height)
+	return false
+
+
+func at_vortex_door() -> bool:
+	return current_address == BLACK_VOID and _at_area((_room as RouteRoom).vortex_door_bounds)
+
+
+func _show_vortex_door() -> void:
+	var room := _room as RouteRoom
+	room.vortex_door_visible = hosted_entry == VORTEX_ESCAPE_ENTRY
+	room.queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(actor):
 		return
@@ -499,13 +521,24 @@ func _physics_process(delta: float) -> void:
 		if return_to_host.is_valid() and return_to_host.call():
 			return
 	if hosted_entry == VORTEX_ENTRY:
-		vortex_seconds = maxf(0.0, vortex_seconds - delta)
-		if vortex_seconds == 0.0 and return_to_host.is_valid() and return_to_host.call():
-			return
 		var input := _keyboard_movement().limit_length() if keyboard else Vector2.ZERO
-		actor.position = actor.position.clamp(vortex_bounds.position, vortex_bounds.end)
+		var bounds := (_room as RouteRoom).travel_bounds.grow(-1.0)
+		actor.position = actor.position.clamp(bounds.position, bounds.end)
 		_tick_drift(delta, input, keyboard and Input.is_physical_key_pressed(KEY_SPACE))
+		var landed := on_vortex_island()
+		if landed and not _vortex_landing_attempted:
+			_vortex_landing_attempted = true
+			if vortex_landed.is_valid() and vortex_landed.call():
+				_show_vortex_door()
+				return
+		elif not landed:
+			_vortex_landing_attempted = false
+		vortex_seconds = maxf(0.0, vortex_seconds - delta)
+		if vortex_seconds == 0.0 and return_to_host.is_valid():
+			return_to_host.call()
 		return
+	if hosted_entry == VORTEX_ESCAPE_ENTRY:
+		vortex_seconds = maxf(0.0, vortex_seconds - delta)
 	world_clock.advance(delta)
 	if world_clock.phase() != Clock.Phase.NIGHT:
 		exploration.station_ghost = ""
@@ -648,6 +681,8 @@ func _update_interface() -> void:
 
 func _contextual_action() -> String:
 	var room := _room as RouteRoom
+	if hosted_entry == VORTEX_ESCAPE_ENTRY and at_vortex_door():
+		return "E · пройти через дверь" if vortex_seconds <= 0.0 else ""
 	if _near_record():
 		return "E · прочесть запись" if _record_text.is_empty() else _record_text
 	_record_text = ""
@@ -688,6 +723,8 @@ func make_snapshot() -> Dictionary:
 	data["clock"] = world_clock.snapshot()
 	data["outer_exploration"] = exploration.snapshot()
 	data["pixel_repeat"] = pixel_repeat if current_address == WHITE_ADDRESS else false
+	if hosted_entry == VORTEX_ESCAPE_ENTRY and vortex_seconds > 0.0:
+		data["vortex_remaining"] = vortex_seconds
 	data["journey"] = {
 		"destination": ride_destination, "elapsed": ride_elapsed, "outward": outward_elapsed,
 		"cracking": cracking, "crack_elapsed": crack_elapsed, "drift": [_drift.x, _drift.y],
@@ -697,6 +734,10 @@ func make_snapshot() -> Dictionary:
 
 func apply_snapshot(data: Dictionary) -> bool:
 	data = _migrate_void_address(data)
+	var remaining: Variant = data.get("vortex_remaining", 0.0)
+	if typeof(remaining) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(remaining)) or float(remaining) < 0.0 \
+			or (data.has("vortex_remaining") and (hosted_entry != VORTEX_ESCAPE_ENTRY or float(remaining) > 30.0)):
+		return false
 	var safe: Variant = data.get("last_safe")
 	var journey: Variant = data.get("journey")
 	var clock := Clock.new()
@@ -708,7 +749,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if (address == WHITE_ADDRESS) != white_visit or (address == DESKTOP) != (return_to_host.is_valid() and hosted_entry == DESKTOP):
 		return false
-	if return_to_host.is_valid() and hosted_entry in [GHOST_ENTRY, BACKDROP_ENTRY] and address != BLACK_VOID:
+	if return_to_host.is_valid() and hosted_entry in [GHOST_ENTRY, BACKDROP_ENTRY, VORTEX_ESCAPE_ENTRY] and address != BLACK_VOID:
 		return false
 	if return_to_host.is_valid() and hosted_entry == BUFFER and address not in [BUFFER, SUBSPACE]:
 		return false
@@ -756,6 +797,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	crack_elapsed = journey["crack_elapsed"]
 	_drift = Vector2(float(journey["drift"][0]), float(journey["drift"][1]))
 	actor.gravity_scale = 0.0 if current_address == BLACK_VOID else 1.0
+	vortex_seconds = float(remaining)
+	_show_vortex_door()
 	return true
 
 
