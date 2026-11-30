@@ -56,6 +56,7 @@ var consumable_glow_remaining := 0.0
 var life_suspended_remaining := 0.0
 var alchemy_regen_remaining := 0.0
 var body_obstacle_enabled := false
+var vortex_captured := false
 var sink_remaining := 0.0
 var ghost_phased := false
 var ghost_remaining := 0.0
@@ -314,7 +315,7 @@ func resume_suspended_life() -> void:
 
 
 func _can_act() -> bool:
-	return get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
+	return not vortex_captured and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
 
 
 func _allows_ride() -> bool:
@@ -519,8 +520,16 @@ func start_glide(seconds: float) -> void:
 	glide_remaining = maxf(glide_remaining, seconds)
 
 
+func set_vortex_captured(captured: bool) -> void:
+	vortex_captured = captured
+	visible = not captured and get_parameter("alive")
+	_stop_active_motion()
+	velocity = Vector2.ZERO
+	_impulse_velocity = Vector2.ZERO
+
+
 func apply_impulse(planar: Vector2, vertical: float = 0.0) -> bool:
-	return sink_remaining <= 0.0 and super.apply_impulse(planar, vertical)
+	return not vortex_captured and sink_remaining <= 0.0 and super.apply_impulse(planar, vertical)
 
 
 func can_sink() -> bool:
@@ -676,6 +685,8 @@ func jump() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if vortex_captured:
+		return
 	if sink_remaining > 0.0:
 		_stop_active_motion()
 		velocity = Vector2.ZERO

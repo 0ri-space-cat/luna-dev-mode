@@ -61,6 +61,7 @@ func _ready() -> void:
 	home.managed_save = true
 	home.system_pause = system_pause
 	system_pause.ended.connect(_on_pause_ended)
+	home.vortex_visit_requested = _start_vortex_visit
 	home.frost_cast_allowed = _allow_frost
 	home.restriction_text = _restriction_label
 	home.frost_cast.connect(_on_frost_cast)
@@ -553,12 +554,28 @@ func _finish_public_ride(destination: String) -> bool:
 	return true
 
 
-func _activate_guest(address: String) -> bool:
+func _start_vortex_visit(seconds: float) -> bool:
+	var actor := home.actor
+	if _away or _simulation_suspended() or not _interrupted.is_empty() or not actor.motion.grounded \
+			or actor.is_attached() or actor.has_passenger() or not actor._is_dry(actor.position, actor.motion.elevation) \
+			or not home.can_return_traveler(actor.position, actor.motion.elevation):
+		return false
+	var checkpoint := home.make_snapshot()
+	if not _activate_guest(OuterRoutes.VORTEX_ENTRY, seconds):
+		return false
+	_continuity = checkpoint
+	_away = true
+	_guest_save = {}
+	return true
+
+
+func _activate_guest(address: String, vortex_seconds: float = 0.0) -> bool:
 	var leaving_bank := home._at_forest_bank()
 	var guest: OuterRoutes = OUTER.instantiate()
 	guest.position = GUEST_OFFSET
 	guest.process_mode = Node.PROCESS_MODE_PAUSABLE
 	guest.hosted_entry = address
+	guest.vortex_seconds = vortex_seconds
 	guest.return_to_host = _return_to_home
 	guest.meta = meta
 	guest.meta_commit = _commit_meta_event
@@ -622,7 +639,7 @@ func _reactivate_home(checkpoint: Dictionary) -> void:
 			continue
 		var point := Vector2(entity["position"][0], entity["position"][1])
 		var height := float(entity["motion"]["elevation"])
-		if outer.hosted_entry in [OuterRoutes.WHITE_ADDRESS, OuterRoutes.DESKTOP, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.BUFFER] and not home.can_return_traveler(point, height):
+		if outer.hosted_entry in [OuterRoutes.WHITE_ADDRESS, OuterRoutes.DESKTOP, OuterRoutes.BACKDROP_ENTRY, OuterRoutes.BUFFER, OuterRoutes.VORTEX_ENTRY] and not home.can_return_traveler(point, height):
 			point = Island.AncientConsole.RETURN_POINT
 			height = 0.0
 			if not home.can_return_traveler(point, height):
@@ -673,6 +690,8 @@ func load_game() -> bool:
 	if _simulation_suspended():
 		return false
 	if _away:
+		if outer.hosted_entry == OuterRoutes.VORTEX_ENTRY:
+			return _return_to_home()
 		return not _guest_save.is_empty() and outer.apply_snapshot(_guest_save)
 	if not _interrupted.is_empty():
 		_begin_recovery()
@@ -916,6 +935,9 @@ func _restriction_label() -> String:
 
 func _write_profile(current: Journal, manual: Dictionary, state: Dictionary, interrupted: Dictionary,
 		away: bool, guest: Dictionary = {}) -> bool:
+	if away and is_instance_valid(outer) and outer.hosted_entry == OuterRoutes.VORTEX_ENTRY:
+		away = false
+		guest = {}
 	return _profile_valid and _store.write_snapshot({"format": Store.FORMAT, "kind": PROFILE_KIND,
 		"journal": current.snapshot(), "ecology": ecology.snapshot(), "observations": observations.snapshot(), "rare_encounters": rare_encounters.snapshot(),
 		"courts": court_journal.snapshot(),

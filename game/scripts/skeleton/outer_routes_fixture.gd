@@ -17,6 +17,7 @@ const SUBSPACE := "DEV_OUTER_SUBSPACE"
 const EDGE := "DEV_OUTER_EDGE"
 const BLACK_VOID := "DEV_OUTER_BLACK_VOID"
 # Hosted journey provenance, not a second public address.
+const VORTEX_ENTRY := "P06_VORTEX_VISIT"
 const GHOST_ENTRY := "P04_NIGHT_STATION"
 # Internal provenance only, not a public Location ID or teleport destination.
 const BACKDROP_ENTRY := "INTERIOR_BACKDROP_ENTRY"
@@ -49,6 +50,8 @@ var _desktop_previous := Vector2.INF
 var _desktop_crossing := false
 var public_arrival: Callable
 var hosted_entry := BLACK_VOID
+var vortex_seconds := 0.0
+var vortex_bounds := Rect2()
 var meta: MetaMemory
 var meta_commit: Callable
 var pixel_repeat := false
@@ -97,7 +100,7 @@ func mount_host_traveler(body: ElevationBody, host_access: Access, host_clock: C
 	world_clock = host_clock
 	last_safe_address = MEADOWS
 	last_safe_point = router.locations[MEADOWS]["entries"]["entry"]
-	var arrived := _enter_void("ghost" if hosted_entry == GHOST_ENTRY else "entry") if hosted_entry in [BLACK_VOID, GHOST_ENTRY, BACKDROP_ENTRY] else _move_to_address(hosted_entry)
+	var arrived := _enter_void("ghost" if hosted_entry == GHOST_ENTRY else "entry") if hosted_entry in [BLACK_VOID, GHOST_ENTRY, BACKDROP_ENTRY, VORTEX_ENTRY] else _move_to_address(hosted_entry)
 	if not arrived:
 		actor = null
 		return false
@@ -108,6 +111,14 @@ func mount_host_traveler(body: ElevationBody, host_access: Access, host_clock: C
 		traveler.reparent_for_map(self)
 		traveler.hide()
 	actor._update_rider_position()
+	if hosted_entry == VORTEX_ENTRY:
+		var size := Vector2(210, 138)
+		vortex_bounds = Rect2(actor.position - size * 0.5, size).intersection((_room as RouteRoom).travel_bounds)
+		_room.hide()
+		_status.text = "Чёрная Пустота"
+		_action_hint.text = ""
+		_address_input.hide()
+		queue_redraw()
 	return true
 
 
@@ -300,6 +311,8 @@ func _near_record() -> bool:
 
 
 func use_route() -> bool:
+	if hosted_entry == VORTEX_ENTRY:
+		return false
 	match current_address:
 		MEADOWS, LUMA:
 			return _board_station_ghost() or enter_nearby_door() or begin_station_ride()
@@ -484,6 +497,14 @@ func _physics_process(delta: float) -> void:
 		white_presentation.clear()
 		if return_to_host.is_valid() and return_to_host.call():
 			return
+	if hosted_entry == VORTEX_ENTRY:
+		vortex_seconds = maxf(0.0, vortex_seconds - delta)
+		if vortex_seconds == 0.0 and return_to_host.is_valid() and return_to_host.call():
+			return
+		var input := _keyboard_movement().limit_length() if keyboard else Vector2.ZERO
+		actor.position = actor.position.clamp(vortex_bounds.position, vortex_bounds.end)
+		_tick_drift(delta, input, keyboard and Input.is_physical_key_pressed(KEY_SPACE))
+		return
 	world_clock.advance(delta)
 	if world_clock.phase() != Clock.Phase.NIGHT:
 		exploration.station_ghost = ""
@@ -556,6 +577,8 @@ func _tick_drift(delta: float, input: Vector2, brake: bool) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if hosted_entry == VORTEX_ENTRY:
+		return
 	if not keyboard or not event is InputEventKey or not event.pressed or event.echo \
 		or not is_instance_valid(actor):
 		return
@@ -818,4 +841,13 @@ func _in_range(value: Variant, maximum: float, minimum: float = 0.0) -> bool:
 
 
 func _draw() -> void:
-	pass
+	if hosted_entry != VORTEX_ENTRY:
+		return
+	draw_rect(Rect2(-1280, -800, 3840, 2400), Color("110d23"))
+	for index in range(64):
+		var point := Vector2(float((index * 359) % 1290), float((index * 173) % 810))
+		draw_circle(point, 0.8 + float(index % 3) * 0.55, Color(0.72, 0.64, 0.92, 0.36))
+	if vortex_bounds.has_area():
+		var center := vortex_bounds.get_center()
+		for index in range(5):
+			draw_arc(center, 33.0 + index * 20.0, 0.0, TAU, 42, Color(0.66, 0.5, 0.89, 0.19), 1.6, true)

@@ -2,6 +2,7 @@ extends SceneTree
 
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Island = preload("res://scripts/skeleton/start_island.gd")
+const Outer = preload("res://scripts/skeleton/outer_routes_fixture.gd")
 
 var path := "user://luna_alchemy_supports_%d.json" % OS.get_process_id()
 var game: Node
@@ -26,11 +27,12 @@ func _run() -> void:
 	assert(await _tree())
 	assert(await _grass_bridge())
 	assert(await _sink())
+	assert(await _vortex())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking and transactional saves passed")
+	print("Alchemy supports: hot magma, cooled stone, climbing a tree, bridge crossing, sinking, vortex return and transactional saves passed")
 	quit()
 
 
@@ -164,4 +166,46 @@ func _sink() -> bool:
 	assert(target.sink_remaining > 0.0 and home.actor.sink_remaining == 0.0)
 	target.tick_body_potions(9.0)
 	assert(target.sink_remaining == 0.0 and target.motion.grounded and target.motion.elevation == 0.0)
+	return true
+
+func _vortex() -> bool:
+	var origin := Vector2(1680, 700)
+	home._move_home_travelers(origin, Island.Meadows.LOCATION_ID)
+	var fox := home.get_natural_fauna("M_QUIET_FOX_N")
+	var neighbor := home.get_natural_fauna("M_QUIET_FOX_S")
+	home._place_friend(fox, origin + Vector2(75, 0), 0.0)
+	home._place_friend(neighbor, origin + Vector2(75, 58), 0.0)
+	assert(fox.set_parameter("ai_enabled", false) and fox.set_parameter("size", 1.3))
+	assert(neighbor.set_parameter("ai_enabled", false))
+	assert(_mix("ALC-R42", ["Cosmo", "Limbo", "Geo"]) and home._throw_flask(fox.position))
+	for frame in 140:
+		await physics_frame
+		if fox.vortex_captured and neighbor.vortex_captured:
+			break
+	assert(fox.vortex_captured and neighbor.vortex_captured)
+	assert(not fox.visible and not neighbor.visible and not game._away)
+	var captured_at := fox.position
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna("M_QUIET_FOX_N")
+	assert(fox.vortex_captured and fox.position == captured_at and not fox.visible)
+	home.alchemy_vortex.tick(18.0, home.entities.list_ids())
+	assert(fox.visible and not fox.vortex_captured and fox.position == captured_at)
+	assert(fox == home.get_natural_fauna("M_QUIET_FOX_N"))
+
+	var player := home.actor
+	var wand := home.wand_pair.snapshot()
+	assert(home.drink_flask())
+	assert(game._away and game.outer.hosted_entry == Outer.VORTEX_ENTRY)
+	assert(game.outer.actor == player and game.outer.current_address == Outer.BLACK_VOID)
+	assert(not game.outer.use_route() and not game.white_discovered)
+	assert(game.save_game())
+	var saved: Dictionary = game._store.read_snapshot(path)
+	assert(not saved["away"] and saved["guest"].is_empty())
+	game.outer.vortex_seconds = 0.04
+	for frame in 12:
+		await physics_frame
+		if not game._away:
+			break
+	assert(not game._away and home.actor == player and home.actor.position.is_equal_approx(origin))
+	assert(home.actor.motion.grounded and not game.white_discovered and home.wand_pair.snapshot() == wand)
 	return true

@@ -205,6 +205,9 @@ var spatial_shift: SpatialShift
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
+const AlchemyVortex = preload("res://scripts/skeleton/alchemy_vortex_2d.gd")
+var alchemy_vortex: AlchemyVortex
+var vortex_visit_requested: Callable
 const AlchemySupports = preload("res://scripts/skeleton/alchemy_supports_2d.gd")
 var alchemy_supports: AlchemySupports
 const AlchemyGarden = preload("res://scripts/skeleton/alchemy_garden_2d.gd")
@@ -3799,6 +3802,10 @@ func _setup_alchemy() -> void:
 	alchemy_supports.home = self
 	alchemy_supports.z_index = 2
 	add_child(alchemy_supports)
+	alchemy_vortex = AlchemyVortex.new()
+	alchemy_vortex.home = self
+	alchemy_vortex.z_index = 4
+	add_child(alchemy_vortex)
 	gust = AlchemyGust.new()
 	gust.home = self
 	gust.z_index = 8
@@ -4078,12 +4085,24 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	var can_chill := Thermal.can_chill(receiver)
 	var size_effect := ""
 	var support_plan := {}
+	var vortex_center := Vector3.INF
 	for effect in effects:
 		match effect["id"]:
 			"MIST", "WIND":
 				if (mist == null if effect["id"] == "MIST" else gust == null) \
 						or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
 					return false
+			"VORTEX":
+				if not impact.is_finite():
+					if receiver != actor or not vortex_visit_requested.is_valid():
+						return false
+				else:
+					var center := receiver.position if receiver != null else impact
+					var height := receiver.motion.elevation if receiver != null else impact_height
+					if alchemy_vortex == null or alchemy_vortex.remaining > 0.0 or water != null \
+							or not is_finite(height) or not alchemy_vortex.has_origin_support(center, height):
+						return false
+					vortex_center = Vector3(center.x, center.y, height)
 			"MAGMA", "TREE_SUPPORT", "GRASS_BRIDGE":
 				if alchemy_supports == null or (receiver != null and not receiver.motion.grounded) \
 						or (water != null and effect["id"] != "GRASS_BRIDGE") \
@@ -4186,6 +4205,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					var direction_on_release := crystal_observer.facing if heading.is_zero_approx() else heading
 					var emitter := receiver if not impact.is_finite() else null
 					gust.release_at(Vector3(point.x, point.y, height + 10.0), direction_on_release, emitter, amount)
+			"VORTEX":
+				if not vortex_center.is_finite():
+					return vortex_visit_requested.call(float(amount))
+				alchemy_vortex.open_at(Vector2(vortex_center.x, vortex_center.y), vortex_center.z, amount)
 			"MAGMA", "TREE_SUPPORT", "GRASS_BRIDGE":
 				alchemy_supports.place(support_plan)
 			"GARDEN":
@@ -5204,8 +5227,12 @@ func _physics_process(delta: float) -> void:
 	var magnet_sources: Array[EntityBody] = []
 	if alchemy_supports != null:
 		alchemy_supports.tick(effect_delta, bodies)
+	if alchemy_vortex != null:
+		alchemy_vortex.tick(effect_delta, bodies)
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
+		if body.vortex_captured:
+			continue
 		var address := _entity_location(body.position)
 		if spatial_shift != null and address != body.location_id:
 			_phase_history.forget(identity)
@@ -6399,6 +6426,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			data["phase_history"] = _phase_history.snapshot()
 		if mist != null:
 			data["alchemy_mist"] = mist.snapshot()
+		if alchemy_vortex != null and alchemy_vortex.remaining > 0.0:
+			data["alchemy_vortex"] = alchemy_vortex.snapshot()
 		if alchemy_supports != null:
 			data["alchemy_supports"] = alchemy_supports.snapshot()
 		if garden != null and garden.time.remaining > 0.0:
@@ -6561,6 +6590,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_recipe: Variant = data.get("flask_effect", "")
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
+	var next_vortex: Variant = data.get("alchemy_vortex", {})
+	if (alchemy_vortex != null and not alchemy_vortex.valid_snapshot(next_vortex, data["entities"])) \
+			or (alchemy_vortex == null and next_vortex != {}):
+		return false
 	var next_supports: Variant = data.get("alchemy_supports", [])
 	if (alchemy_supports != null and not alchemy_supports.valid_snapshot(next_supports)) \
 			or (alchemy_supports == null and next_supports != []):
@@ -7002,6 +7035,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 					_surfaces.erase(surface)
 		return false
 	_restore_flask_portion(next_portion)
+	if alchemy_vortex != null:
+		alchemy_vortex.restore(next_vortex)
 	if gust != null:
 		gust.clear()
 	_phase_history = next_phase_history
