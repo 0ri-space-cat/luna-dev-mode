@@ -73,6 +73,7 @@ func _ready() -> void:
 	home.meta_merged = func(): return meta.merged
 	home.commands.parameter_changed.connect(_on_parameter_changed)
 	home.fauna_death_started.connect(_on_fauna_death_started)
+	home.forest_bank_interacted.connect(_on_forest_bank_interacted)
 	home.ancient_console.command_submitted.connect(_on_ancient_command)
 	_pause_menu = PauseMenu.new()
 	add_child(_pause_menu)
@@ -171,6 +172,11 @@ func _on_parameter_changed(change: Dictionary) -> void:
 	queue_world_event({"type": "PARAMETER_CHANGED", "change": change})
 
 
+func _on_forest_bank_interacted() -> void:
+	if not _away and _interrupted.is_empty() and court_journal.record_forest_interaction():
+		_persist_home_history()
+
+
 func _on_fauna_death_started(identity: String) -> void:
 	var subject := home.get_natural_fauna(identity)
 	if subject == null:
@@ -230,7 +236,8 @@ func _has_persistent_history() -> bool:
 	return white_discovered or journal.serial > 0 or not ecology.episodes.is_empty() or not ecology.help.is_empty() \
 		or not ecology.exposures.is_empty() or observations.wakes > 0 or observations.forest_count > 0 \
 		or not observations.pending.is_empty() or not observations.delivered.is_empty() \
-		or court_journal.death_serial > 0 or not court_journal.death_evasions.is_empty()
+		or court_journal.death_serial > 0 or not court_journal.death_evasions.is_empty() \
+		or court_journal.forest_interactions > 0
 
 
 func _persist_home_history() -> bool:
@@ -570,7 +577,6 @@ func _start_vortex_visit(seconds: float) -> bool:
 
 
 func _activate_guest(address: String, vortex_seconds: float = 0.0) -> bool:
-	var leaving_bank := home._at_forest_bank()
 	var guest: OuterRoutes = OUTER.instantiate()
 	guest.position = GUEST_OFFSET
 	guest.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -597,8 +603,6 @@ func _activate_guest(address: String, vortex_seconds: float = 0.0) -> bool:
 	guest.add_child(camera)
 	camera.make_current()
 	outer = guest
-	if leaving_bank:
-		observations.queue_forest_report()
 	return true
 
 
@@ -795,8 +799,12 @@ func _restore_profile(profile: Dictionary) -> bool:
 	if not candidate_observations.restore(profile.get("observations", {})):
 		return false
 	var candidate_court := CourtJournal.new()
-	if not candidate_court.restore(profile.get("courts", candidate_court.snapshot())):
+	var courts: Variant = profile.get("courts", {"death_serial": 0, "death_evasions": []})
+	if not candidate_court.restore(courts):
 		return false
+	if not courts.has("forest_interactions"):
+		candidate_court.forest_interactions = candidate_observations.forest_count
+		candidate_court.forest_case_adjudicated = candidate_observations.delivered.has(Observations.FOREST)
 	var interrupted: Dictionary = profile["interrupted"]
 	var continuity: Dictionary = profile["state"]
 	var away: bool = profile["away"]

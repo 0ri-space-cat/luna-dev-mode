@@ -44,11 +44,44 @@ func _run() -> void:
 	assert(not is_instance_valid(game.home.administrator))
 	assert(game.observations.pending.size() == 1)
 
+	# Accepted interactions are separate from the retired comments and survivor log.
+	var before := game.home.make_snapshot()
+	var bank: Vector2 = game.home.forest_bank.INTERACTION_POINT
+	game.home._move_home_travelers(bank + Vector2(0, 34), game.home.forest_bank.LOCATION_ID)
+	assert(game.home.interact() and game.home.interact())
+	assert(game.court_journal.forest_interactions == 2)
+	assert(game.apply_local_rollback(before))
+	assert(game.court_journal.forest_interactions == 2 and game.observations.forest_count == 0)
+
+	game.queue_free()
+	await process_frame
+	_open_game()
+	await physics_frame
+	assert(game._profile_valid and game.court_journal.forest_interactions == 2)
+	assert(not game.court_journal.forest_case_adjudicated and not is_instance_valid(game.home.administrator))
+
+	# A previously delivered response migrates as an already heard case.
+	var legacy: Dictionary = game._store.read_snapshot(_path)
+	legacy["courts"].erase("forest_interactions")
+	legacy["courts"].erase("forest_case_adjudicated")
+	legacy["observations"]["forest_count"] = 5
+	legacy["observations"]["delivered"] = [Observations.FOREST]
+	assert(game._store.write_snapshot(legacy, _path))
+	game.queue_free()
+	await process_frame
+	_open_game()
+	await physics_frame
+	assert(game._profile_valid and game.court_journal.forest_case_adjudicated)
+	assert(game.court_journal.forest_interactions == 5)
+	game.home._move_home_travelers(bank + Vector2(0, 34), game.home.forest_bank.LOCATION_ID)
+	assert(game.home.interact() and game.court_journal.forest_interactions == 5)
+	assert(not is_instance_valid(game.home.administrator))
+
 	game.queue_free()
 	await process_frame
 	for file in [_path, _path + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("M3.80 legacy admin migration: old observation and ecology records load without remarks, sanctions or spell restrictions")
+	print("M3.80 legacy admin migration: old observation and ecology records migrate without remarks, sanctions or spell restrictions, and accepted interactions survive rollback and restart")
 	quit()
 
 
