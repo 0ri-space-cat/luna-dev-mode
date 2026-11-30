@@ -205,6 +205,8 @@ var spatial_shift: SpatialShift
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
+const AlchemySupports = preload("res://scripts/skeleton/alchemy_supports_2d.gd")
+var alchemy_supports: AlchemySupports
 const AlchemyGarden = preload("res://scripts/skeleton/alchemy_garden_2d.gd")
 var garden: AlchemyGarden
 const AlchemyMist = preload("res://scripts/skeleton/alchemy_mist_2d.gd")
@@ -3792,6 +3794,10 @@ func _setup_alchemy() -> void:
 	garden = AlchemyGarden.new()
 	garden.z_index = 2
 	add_child(garden)
+	alchemy_supports = AlchemySupports.new()
+	alchemy_supports.home = self
+	alchemy_supports.z_index = 2
+	add_child(alchemy_supports)
 	gust = AlchemyGust.new()
 	gust.home = self
 	gust.z_index = 8
@@ -4070,11 +4076,22 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 	var ice_support := _near_ice_area(actor.position) if drink_near_water and cold_support == null else cold_support
 	var can_chill := Thermal.can_chill(receiver)
 	var size_effect := ""
+	var support_plan := {}
 	for effect in effects:
 		match effect["id"]:
 			"MIST", "WIND":
 				if (mist == null if effect["id"] == "MIST" else gust == null) \
 						or (receiver == null and not (impact.is_finite() and (water != null or is_finite(impact_height)))):
+					return false
+			"MAGMA", "TREE_SUPPORT", "GRASS_BRIDGE":
+				if alchemy_supports == null or (receiver != null and not receiver.motion.grounded) \
+						or (water != null and effect["id"] != "GRASS_BRIDGE") \
+						or (not impact.is_finite() and effect["id"] == "GRASS_BRIDGE"):
+					return false
+				var point := receiver.position if receiver != null else impact
+				var height := receiver.motion.elevation if receiver != null else impact_height
+				support_plan = alchemy_supports.plan(effect["id"], point, height, float(effect["value"]))
+				if not alchemy_supports.can_place(support_plan):
 					return false
 			"GARDEN":
 				if garden == null or water != null or (receiver != null and (not receiver.motion.grounded or receiver._current_water() != null)):
@@ -4165,6 +4182,8 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 					var direction_on_release := crystal_observer.facing if heading.is_zero_approx() else heading
 					var emitter := receiver if not impact.is_finite() else null
 					gust.release_at(Vector3(point.x, point.y, height + 10.0), direction_on_release, emitter, amount)
+			"MAGMA", "TREE_SUPPORT", "GRASS_BRIDGE":
+				alchemy_supports.place(support_plan)
 			"GARDEN":
 				var center := receiver.position if receiver != null else impact
 				var height := receiver.motion.elevation if receiver != null else impact_height
@@ -5176,6 +5195,8 @@ func _physics_process(delta: float) -> void:
 	var bodies := entities.list_ids()
 	var angel_sources: Array[EntityBody] = []
 	var magnet_sources: Array[EntityBody] = []
+	if alchemy_supports != null:
+		alchemy_supports.tick(effect_delta, bodies)
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
 		var address := _entity_location(body.position)
@@ -6371,6 +6392,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			data["phase_history"] = _phase_history.snapshot()
 		if mist != null:
 			data["alchemy_mist"] = mist.snapshot()
+		if alchemy_supports != null:
+			data["alchemy_supports"] = alchemy_supports.snapshot()
 		if garden != null and garden.time.remaining > 0.0:
 			data["alchemy_garden"] = garden.snapshot()
 		if flask_override != null:
@@ -6531,6 +6554,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_recipe: Variant = data.get("flask_effect", "")
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
+	var next_supports: Variant = data.get("alchemy_supports", [])
+	if (alchemy_supports != null and not alchemy_supports.valid_snapshot(next_supports)) \
+			or (alchemy_supports == null and next_supports != []):
+		return false
 	var next_garden: Variant = data.get("alchemy_garden", {})
 	if not AlchemyGarden.valid_snapshot(next_garden) or (garden == null and not next_garden.is_empty()):
 		return false
@@ -6922,7 +6949,6 @@ func apply_snapshot(data: Dictionary) -> bool:
 			_surfaces.append(Crystal.BRIDGE)
 	var previous_lab_ice := _lab_ice.remaining
 	_lab_ice.restore(next_lab_ice.remaining)
-	_restore_flask_portion(next_portion)
 	if electro != null:
 		electro.clear_flash()
 	var previous_ice := ice_remaining
@@ -6937,7 +6963,13 @@ func apply_snapshot(data: Dictionary) -> bool:
 	if forest_depths != null:
 		previous_depths = forest_depths.snapshot()
 		forest_depths.restore(next_depths)
+	var previous_supports: Array[Dictionary] = []
+	if alchemy_supports != null:
+		previous_supports = alchemy_supports.snapshot()
+		alchemy_supports.restore(next_supports)
 	if not super.apply_snapshot(candidate):
+		if alchemy_supports != null:
+			alchemy_supports.restore(previous_supports)
 		if forest_depths != null:
 			forest_depths.restore(previous_depths)
 		if fairy_realm != null:
@@ -6962,6 +6994,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
 		return false
+	_restore_flask_portion(next_portion)
 	if gust != null:
 		gust.clear()
 	_phase_history = next_phase_history

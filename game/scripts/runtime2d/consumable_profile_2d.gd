@@ -24,6 +24,8 @@ const ANIMATED_ITEM_LIMIT := DORMANT_LIMIT
 const ELECTRO_LIMIT := 16
 const HYDRO_LIMIT := 24
 const PYRO_LIMIT := 20
+const SUPPORT_LIMIT := 60
+const SUPPORT_EFFECTS := ["MAGMA", "TREE_SUPPORT", "GRASS_BRIDGE"]
 const GHOST_LIMIT := 45
 const GARDEN_LIMIT := 40
 const ROOT_LIMIT := 20
@@ -38,6 +40,9 @@ const EFFECTS := {
 	"ICE": {"argument": "SECONDS", "max": ICE_LIMIT, "food": false},
 	"MIST": {"argument": "SECONDS", "max": MIST_LIMIT, "food": false},
 	"ELECTRO": {"argument": "POWER", "max": ELECTRO_LIMIT, "food": false},
+	"MAGMA": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
+	"TREE_SUPPORT": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
+	"GRASS_BRIDGE": {"argument": "SECONDS", "max": SUPPORT_LIMIT, "food": false},
 	"GHOST": {"argument": "SECONDS", "max": GHOST_LIMIT, "food": false},
 	"GARDEN": {"argument": "SECONDS", "max": GARDEN_LIMIT, "food": false},
 	"ROOTS": {"argument": "SECONDS", "max": ROOT_LIMIT, "food": false},
@@ -88,6 +93,8 @@ const RECIPES := {
 	"ALC-R15": [{"id": "RAGE", "value": 18}],
 	"ALC-R31": [{"id": "ANIMATE_COMPANION", "value": ANIMATED_ITEM_LIMIT}],
 	"ALC-R32": [{"id": "ANIMATE_UMBRELLA", "value": ANIMATED_ITEM_LIMIT}],
+	"ALC-R17": [{"id": "MAGMA", "value": 24}],
+	"ALC-R18": [{"id": "TREE_SUPPORT", "value": 26}],
 	"ALC-R19": [{"id": "MAGNET", "value": 14}],
 	"ALC-R20": [{"id": "ICE", "value": FREEZE_LIMIT}],
 	"ALC-R21": [{"id": "SWIM", "value": SWIM_LIMIT}],
@@ -106,6 +113,7 @@ const RECIPES := {
 	"ALC-R37": [{"id": "ICE", "value": 75}],
 	"ALC-R38": [{"id": "GLOW", "value": 18}, {"id": "REGEN", "value": 18}, {"id": "ANGEL_AURA", "value": 18}],
 	"ALC-R39": [{"id": "GHOST", "value": 32}],
+	"ALC-R40": [{"id": "GRASS_BRIDGE", "value": 30}],
 	"ALC-R41": [{"id": "SHIFT"}],
 	"ALC-R43": [{"id": "SHRINK", "value": 18}],
 	"ALC-R44": [{"id": "GROW", "value": 18}],
@@ -117,12 +125,17 @@ static func valid_effects(effects: Variant, food: bool) -> bool:
 		return false
 	var used := {}
 	var has_size_effect := false
+	var has_support_effect := false
 	for effect in effects:
 		if not effect is Dictionary:
 			return false
 		var id: Variant = effect.get("id")
 		if not id is String or not EFFECTS.has(id) or used.has(id):
 			return false
+		if id in SUPPORT_EFFECTS:
+			if has_support_effect:
+				return false
+			has_support_effect = true
 		if id in SIZE_EFFECTS:
 			if has_size_effect:
 				return false
