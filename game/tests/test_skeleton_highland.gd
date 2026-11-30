@@ -78,6 +78,7 @@ func _run() -> void:
 	var bad: Dictionary = state.duplicate(true)
 	bad["highland"]["camera_owned"] = false
 	assert(not home.apply_snapshot(bad))
+	await create_timer(0.25).timeout
 	game.queue_free()
 	await process_frame
 	print("M3.162–173 mountain geography, camera, compass, wind, ray and saved observer")

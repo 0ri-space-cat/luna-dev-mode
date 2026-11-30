@@ -74,6 +74,8 @@ var edge := EdgeState.new()
 const Anomaly = preload("res://scripts/runtime2d/edge_anomaly_2d.gd")
 var anomalies := Anomaly.new()
 var _initial_anomaly_states: Array[Dictionary] = []
+const TimeRuin = preload("res://scripts/skeleton/time_ruin_2d.gd")
+var _time_ruin: TimeRuin
 const TimeHistory = preload("res://scripts/runtime2d/world_timeline_2d.gd")
 const PositionHistory = preload("res://scripts/runtime2d/position_history_2d.gd")
 var _phase_history := PositionHistory.new()
@@ -95,6 +97,7 @@ var _editor_luna: EntityBody
 var _return_control: Button
 var _initial_highland_states: Array[Dictionary] = []
 var _mountain_echo := 0.0
+const WindEmot = preload("res://scripts/skeleton/wind_emot_2d.gd")
 const AM = preload("res://scripts/runtime2d/antimemetic_2d.gd")
 var antimemetic := AM.new()
 var _initial_am_states: Array[Dictionary] = []
@@ -364,6 +367,8 @@ func _location_id() -> String:
 
 
 func _entity_location(point: Vector2) -> String:
+	if observation_fixture and TimeRuin.owns(point):
+		return Mountain.MOUNTAIN
 	if music_pavilion_enabled and MusicPavilion.ROOM.has_point(point):
 		return MusicPavilion.ID
 	if waterfall_guardian_enabled and WaterfallGuardian.owns(point):
@@ -616,6 +621,7 @@ func _ready() -> void:
 	if observation_fixture:
 		ground.append_array(ForestBank.DECKS + [FRIDGE_COURT, FRIDGE_PATH])
 		ground.append_array(QuietRegions.decks())
+		ground.append(TimeRuin.APPROACH)
 		ground.append_array([RuneRoom.KEY_PATH, RuneRoom.KEY_ROOM, FairyBranch.ROOM])
 		ground.append_array(ShellCollection.DECKS)
 		ground.append_array([W8.APPROACH, W8.LANDING, W8.ROOM])
@@ -731,6 +737,8 @@ func _ready() -> void:
 		_setup_flute()
 		_setup_antimemetic()
 		_setup_highland()
+		_time_ruin = TimeRuin.new()
+		_time_ruin.setup(self)
 		_setup_anomalies()
 		_spawn_quiet_region_fauna()
 		_setup_f2_food()
@@ -2700,8 +2708,16 @@ func _time_button_snapshot() -> Dictionary:
 
 
 func rewind_local_time(seconds: float = 5.0) -> bool:
+	if not is_finite(seconds) or seconds <= 0.0 or seconds > TimeHistory.MAX_REWIND_SECONDS:
+		return false
 	if not edge.time_owned or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) or _forward_remaining > 0.0 or actor.is_attached() or actor.has_passenger() or _time_address != _entity_location(actor.position):
 		return false
+	if _time_ruin != null and not _time_ruin.standing and TimeRuin.THRESHOLD.has_point(actor.position):
+		if not actor.motion.grounded or _time_history.cooldown_remaining > 0.0 or not _time_ruin.restore_history():
+			return false
+		_time_history.commit_rewind(_time_history.elapsed)
+		_time_history.reset(_time_button_snapshot())
+		return true
 	var past := _time_history.preview(seconds)
 	if past.is_empty():
 		return false
@@ -2982,6 +2998,9 @@ func _highland_action() -> String:
 	var oracle := entities.get_entity(Mountain.ORACLE_ID) as EntityBody
 	if _friend_available(oracle) and oracle.location_id == _entity_location(actor.position) and _within_reach(oracle.position, oracle.motion.elevation):
 		return "Поговорить с Оракулом"
+	if _time_ruin != null and _time_ruin.standing and TimeRuin.FLOOR["bounds"].has_point(actor.position) \
+			and _within_reach(TimeRuin.RECORD):
+		return "Рассмотреть каменную запись"
 	if Mountain.H4.has_point(actor.position) and _within_reach(Mountain.H4_NOTE):
 		return "Рассмотреть старые рисунки"
 	return ""
@@ -3001,6 +3020,9 @@ func _interact_highland() -> bool:
 			return true
 		"Поговорить с Оракулом":
 			$Interface/SaveNotice.text = "Оракул: Заметила, как лёгкие вещи подхватывает ветер? Тяжёлые иногда даже не шелохнутся."
+			return true
+		"Рассмотреть каменную запись":
+			$Interface/SaveNotice.text = Music.arrows(Music.PHRASES["M07"]) if prism_active and crystal_observer.luna_eyes_open else "На камне сохранились выцветшие линии."
 			return true
 		"Рассмотреть старые рисунки":
 			$Interface/SaveNotice.text = "На листе три рисунка одной скалы. Палочка рядом — разрыв. Палочка вдали — цельный контур. На третьем две перекрывающиеся области."
@@ -3291,14 +3313,22 @@ func return_to_luna() -> bool:
 	return true
 
 
+func _has_valley_wind() -> bool:
+	var source := entities.get_entity(AM.WIND_EMOT) as EntityBody
+	return source != null and source.get_parameter("alive") and source.get_parameter("asleep") \
+		and source.motion.grounded and is_zero_approx(source.motion.elevation) \
+		and not source.is_attached() and AM.WIND_NEST.has_point(source.position)
+
+
 func _sync_highland_forces() -> void:
 	if not observation_fixture:
 		return
+	var wind := _has_valley_wind()
 	for id in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
 		if body == null:
 			continue
-		body.environmental_wind = Mountain.wind_at(body.position, body.motion.elevation)
+		body.environmental_wind = Mountain.wind_at(body.position, body.motion.elevation) if wind and id != AM.WIND_EMOT else Vector3.ZERO
 		body.world_gravity_multiplier = float(Mountain.STRENGTHS[highland.gravity_index]) if highland.compass_owned else 1.0
 
 
@@ -3347,7 +3377,9 @@ func _setup_antimemetic() -> void:
 			continue
 		body.set_parameter("size", definition["size"])
 		body.set_parameter("speed", definition["speed"])
-		body.set_parameter("behavior_mode", "IDLE" if definition["id"] == AM.GIANT else "WANDER")
+		body.set_parameter("behavior_mode", "IDLE" if definition["id"] in [AM.GIANT, AM.WIND_EMOT] else "WANDER")
+		if definition["id"] == AM.WIND_EMOT:
+			body.set_parameter("asleep", true)
 		body.set_parameter("color", Color("87bfe8") if definition["id"] == AM.GIANT else Color("f49fc9"))
 		body.hide()
 	for state in make_snapshot()["entities"]:
@@ -5229,6 +5261,8 @@ func request_install_duplicate(target_id: String) -> bool:
 
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
+	if identity == AM.WIND_EMOT and category == "emot":
+		return WindEmot.new()
 	if category == "chibi_luna" and identity.begins_with(LAKE_CHIBI_PREFIX):
 		return LunaClone.new()
 	if waterfall_guardian_enabled and identity == WaterfallGuardian.ID and category == AxolotlGuard.CATEGORY:
@@ -6937,6 +6971,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 				entry["editor"]["behavior_mode"] = _forward_behavior
 	if observation_fixture:
 		data["observation_layout"] = 1
+		if _time_ruin != null and _time_ruin.standing:
+			data["time_ruin_restored"] = true
 	if ecology_fixture:
 		data["ecology_layout"] = 1
 		for entry in data["entities"]:
@@ -7005,7 +7041,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["social"] = social.snapshot()
 		data["friend_extra_layout"] = 1
 		data["evening"] = _evening_snapshot()
-		data["am_layout"] = 1
+		data["am_layout"] = 2
 		data["antimemetic"] = antimemetic.snapshot()
 		data["highland_layout"] = 1
 		data["highland"] = highland.snapshot()
@@ -7027,6 +7063,9 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 
 
 func apply_snapshot(data: Dictionary) -> bool:
+	var next_ruin: Variant = data.get("time_ruin_restored", false)
+	if not next_ruin is bool or (next_ruin and _time_ruin == null):
+		return false
 	var next_cursor: Variant = data.get("cursor", {})
 	if not next_cursor is Dictionary:
 		return false
@@ -7463,14 +7502,14 @@ func apply_snapshot(data: Dictionary) -> bool:
 		elif candidate["friend_extra_layout"] != 1:
 			return false
 	if observation_fixture:
-		if not candidate.has("am_layout"):
+		if candidate.get("am_layout", 0) in [0, 1]:
 			if _initial_am_states.size() != AM.DEFINITIONS.size():
 				return false
 			candidate = candidate.duplicate(true)
 			for initial in _initial_am_states:
 				if not candidate["entities"].any(func(entry): return entry.get("id") == initial["id"]):
 					candidate["entities"].append(initial.duplicate(true))
-		elif candidate["am_layout"] != 1:
+		elif candidate["am_layout"] != 2:
 			return false
 	if observation_fixture:
 		if not candidate.has("highland_layout"):
@@ -7568,7 +7607,12 @@ func apply_snapshot(data: Dictionary) -> bool:
 	if alchemy_supports != null:
 		previous_supports = alchemy_supports.snapshot()
 		alchemy_supports.restore(next_supports)
+	var previous_ruin := _time_ruin != null and _time_ruin.standing
+	if _time_ruin != null:
+		_time_ruin.apply_state(next_ruin)
 	if not super.apply_snapshot(candidate):
+		if _time_ruin != null:
+			_time_ruin.apply_state(previous_ruin)
 		if alchemy_supports != null:
 			alchemy_supports.restore(previous_supports)
 		if forest_depths != null:
@@ -8090,7 +8134,9 @@ func _draw() -> void:
 		RuneRoom.draw_on(self)
 		City.draw_on(self)
 		_draw_antimemetic()
-		Mountain.draw_on(self, highland.compass_owned, highland.camera_owned, actor.position, prism_active, _mountain_echo)
+		Mountain.draw_on(self, highland.compass_owned, highland.camera_owned, actor.position, prism_active, _mountain_echo, _has_valley_wind())
+		if _time_ruin != null:
+			_time_ruin.draw_on(self, Music.arrows(Music.PHRASES["M07"]) if prism_active and crystal_observer.luna_eyes_open else "")
 		Valley.draw_field_note(self, Mountain.H4_NOTE, true, Color("e3d3ad"))
 		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned)
 		_draw_anomalies()

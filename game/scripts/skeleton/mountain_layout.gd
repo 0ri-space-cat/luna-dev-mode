@@ -73,7 +73,7 @@ static func wind_at(point: Vector2, height: float) -> Vector3:
 	return Vector3(95.0, -18.0, 210.0) if WIND.has_point(point) and height < 110.0 else Vector3.ZERO
 
 
-static func draw_on(canvas: Node2D, compass_owned: bool, camera_owned: bool, player_point: Vector2, prism: bool, echo: float) -> void:
+static func draw_on(canvas: Node2D, compass_owned: bool, camera_owned: bool, player_point: Vector2, prism: bool, echo: float, wind: bool) -> void:
 	var font := ThemeDB.fallback_font
 	for area in GROUND:
 		canvas.draw_rect(area, Color("827e90"))
@@ -85,9 +85,10 @@ static func draw_on(canvas: Node2D, compass_owned: bool, camera_owned: bool, pla
 		canvas.draw_rect(Rect2(projected.position, projected.size + Vector2(0, 6)), Color("5e536b"))
 		canvas.draw_rect(projected, Color("b3a9b2"))
 		canvas.draw_rect(projected.grow(-3), Color("dfd1bc"), false, 1.0)
-	for i in range(4):
-		var p := WIND.position + Vector2(14 + i * 20, 70 - i * 12)
-		canvas.draw_line(p, p + Vector2(17, -31), Color("d7e4ed"), 1.5)
+	if wind:
+		for i in range(4):
+			var p := WIND.position + Vector2(14 + i * 20, 70 - i * 12)
+			canvas.draw_line(p, p + Vector2(17, -31), Color("d7e4ed"), 1.5)
 	canvas.draw_string(font, ENTRY + Vector2(-50, -40), "Горная тропа")
 	canvas.draw_string(font, Vector2(1465, 1555), "Восходящий ветер")
 	if not compass_owned:

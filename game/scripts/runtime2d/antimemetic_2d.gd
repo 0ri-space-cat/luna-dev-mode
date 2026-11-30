@@ -2,12 +2,15 @@ extends RefCounted
 ## Permanent L1 ecology. The state of perception never creates or deletes a body.
 const GIANT := "C6_WALKING_GIANT"
 const JOY := "M2_JOY_EMOT"
+const WIND_EMOT := "H1_WIND_EMOT"
+const WIND_NEST := Rect2(1618, 1624, 45, 50)
 const CURIOUS := "F3_CURIOUS_EMOT"
 const SPECIES := {"emot": "Эмоты", "emot_giant": "Шагающие гиганты"}
 const DEFINITIONS := [
 	{"id": GIANT, "category": "emot_giant", "label": "Шагающий гигант", "material": "FABRIC", "point": Vector2(5310, 155), "size": 2.0, "speed": 0.65},
 	{"id": JOY, "category": "emot", "label": "Радостный эмот", "material": "FABRIC", "point": Vector2(1745, 420), "size": 0.8, "speed": 0.7},
 	{"id": CURIOUS, "category": "emot", "label": "Любопытный эмот", "material": "FABRIC", "point": Vector2(2150, 118), "size": 0.8, "speed": 0.6},
+	{"id": WIND_EMOT, "category": "emot", "label": "Спящий эмот", "material": "FABRIC", "point": Vector2(1640, 1648), "size": 1.15, "speed": 0.65},
 ]
 const GIANT_RANGE := Rect2(5205, 112, 145, 128)
 const NICHE := Rect2(5055, 108, 85, 76)

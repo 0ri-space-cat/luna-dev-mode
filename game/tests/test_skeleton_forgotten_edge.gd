@@ -102,6 +102,8 @@ func _run() -> void:
 	home.edge.elapsed = Edge.CYCLE_SECONDS - 0.1
 	home._tick_edge(0.2)
 	assert(home.edge.time_owned and home._surfaces.has(Edge.CYCLE_SPAN))
+	assert(await _walk_time_ruin(game))
+	player = home.actor
 	# One portable original and two saved anchors; stationary portal rotates impulse.
 	_place(home, Edge.PORTAL_A)
 	player._impulse_velocity = Vector2(12, 0)
@@ -140,7 +142,7 @@ func _run() -> void:
 	await create_timer(0.25).timeout
 	game.queue_free()
 	await process_frame
-	print("Edge: P01, independent P04, portal transit, interrupted M01 and safe return")
+	print("Edge: P01, independent P04, restored ruin, portal transit, interrupted M01 and safe return")
 	quit()
 
 
@@ -202,3 +204,41 @@ func _portal_fall(game, has_flute: bool) -> void:
 	_place(home, Island.MusicPavilion.EXIT)
 	assert(home.interact() and home.actor.position.is_equal_approx(origin))
 	home.keyboard = false
+
+
+func _walk_time_ruin(game) -> bool:
+	var home = game.home
+	var ruin = home._time_ruin
+	var threshold := Vector2(1970, 1427)
+	_place(home, threshold)
+	await physics_frame
+	await physics_frame
+	assert(not ruin.standing and not home.actor.motion._has_support(ruin.RECORD, 0.0, home._decks, true))
+	home.hourglass_owned = true
+	assert(home.cycle_hourglass() and not ruin.standing)
+	home.cycle_hourglass()
+	home.cycle_hourglass()
+	assert(home.rewind_local_time() and ruin.standing)
+	assert(home.actor.position.is_equal_approx(threshold) and home.edge.time_owned)
+	assert(home.actor.motion._has_support(ruin.RECORD, 0.0, home._decks, true))
+	assert(not home.actor.fits_walls_at(Vector2(2007, 1388), 0.0, 10.0))
+	for frame in 130:
+		if home.actor.position.x > 2040.0:
+			break
+		home.apply_player_input(Vector2.RIGHT)
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.x > 2040.0 and home.actor.motion.grounded)
+	assert(home._highland_action() == "Рассмотреть каменную запись")
+	assert(home.interact() and not home.get_node("Interface/SaveNotice").text.contains("↓"))
+	for site: String in home.Social.ONI_SITES:
+		home.social.observe_with_oni(site)
+	home.social.prism_owned = true
+	home.set_luna_eyes(true)
+	assert(home.toggle_prism() and home.interact())
+	assert(home.get_node("Interface/SaveNotice").text == home.Music.arrows(home.Music.PHRASES["M07"]))
+	assert(game.save_game() and game.load_game() and ruin.standing)
+	var invalid: Dictionary = home.make_snapshot()
+	invalid["time_ruin_restored"] = false
+	assert(not home.apply_snapshot(invalid) and ruin.standing)
+	return true

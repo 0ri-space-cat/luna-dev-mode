@@ -261,7 +261,7 @@ func restore_life(state: Variant) -> bool:
 		return false
 	if not can_edit_parameter("alive") and not has_temporary_life_only() and alive != get_parameter("alive"):
 		return false
-	if record.category != "yeti" and asleep != get_parameter("asleep"):
+	if not can_edit_parameter("asleep") and asleep != get_parameter("asleep"):
 		return false
 	if not _restore_health(state):
 		return false
