@@ -97,6 +97,9 @@ var _editor_luna: EntityBody
 var _return_control: Button
 var _initial_highland_states: Array[Dictionary] = []
 var _mountain_echo := 0.0
+const CityInfrastructure = preload("res://scripts/skeleton/city_infrastructure_2d.gd")
+const LiftEmot = preload("res://scripts/skeleton/lift_emot_2d.gd")
+var _city_infrastructure: CityInfrastructure
 const WindEmot = preload("res://scripts/skeleton/wind_emot_2d.gd")
 const AM = preload("res://scripts/runtime2d/antimemetic_2d.gd")
 var antimemetic := AM.new()
@@ -575,7 +578,9 @@ func _entity_limit() -> int:
 	# keep their original limit. Individual copy systems remain capped.
 	if not observation_fixture:
 		return super._entity_limit()
-	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED 		+ (2 if fairy_realm_enabled else 0) + (1 if waterfall_guardian_enabled else 0) + 1
+	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
+		+ (2 if fairy_realm_enabled else 0) + (1 if waterfall_guardian_enabled else 0) + 1 \
+		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size()
 
 
 func _starts_alive(category: String) -> bool:
@@ -3377,13 +3382,15 @@ func _setup_antimemetic() -> void:
 			continue
 		body.set_parameter("size", definition["size"])
 		body.set_parameter("speed", definition["speed"])
-		body.set_parameter("behavior_mode", "IDLE" if definition["id"] in [AM.GIANT, AM.WIND_EMOT] else "WANDER")
+		body.set_parameter("behavior_mode", "IDLE" if definition["id"] in [AM.GIANT, AM.WIND_EMOT] or definition["id"] in AM.CITY_WORKERS else "WANDER")
 		if definition["id"] == AM.WIND_EMOT:
 			body.set_parameter("asleep", true)
 		body.set_parameter("color", Color("87bfe8") if definition["id"] == AM.GIANT else Color("f49fc9"))
 		body.hide()
+	_city_infrastructure = CityInfrastructure.new()
+	_city_infrastructure.setup(self)
 	for state in make_snapshot()["entities"]:
-		if AM.DEFINITIONS.any(func(definition): return definition["id"] == state["id"]):
+		if CityInfrastructure.CUPS.has(state["id"]) or AM.DEFINITIONS.any(func(definition): return definition["id"] == state["id"]):
 			_initial_am_states.append(state.duplicate(true))
 	_am_audio = AudioStreamPlayer2D.new()
 	_am_audio.max_distance = 400.0
@@ -5261,6 +5268,8 @@ func request_install_duplicate(target_id: String) -> bool:
 
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
+	if identity == AM.CITY_LIFT and category == "emot":
+		return LiftEmot.new()
 	if identity == AM.WIND_EMOT and category == "emot":
 		return WindEmot.new()
 	if category == "chibi_luna" and identity.begins_with(LAKE_CHIBI_PREFIX):
@@ -5794,6 +5803,7 @@ func _physics_process(delta: float) -> void:
 		_tick_mia()
 		_tick_oni()
 		_tick_city()
+		_city_infrastructure.tick(effect_delta)
 		_tick_yuki(effect_delta)
 		_tick_ori()
 		_tick_ori_helper()
@@ -6948,6 +6958,8 @@ func make_snapshot() -> Dictionary:
 
 func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	var data := super.make_snapshot()
+	if _city_infrastructure != null:
+		_city_infrastructure.align_saved_platform_contacts(data["entities"])
 	if music_pavilion != null:
 		data["music_pavilion_origin"] = music_pavilion.snapshot()
 	if waterfall_guardian != null:
@@ -7041,7 +7053,11 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["social"] = social.snapshot()
 		data["friend_extra_layout"] = 1
 		data["evening"] = _evening_snapshot()
-		data["am_layout"] = 2
+		data["am_layout"] = 3
+		if _city_infrastructure != null:
+			if _city_infrastructure.lit > 0:
+				data["city_lamp_count"] = _city_infrastructure.lit
+			data["city_lift_phase"] = _city_infrastructure._lift_time
 		data["antimemetic"] = antimemetic.snapshot()
 		data["highland_layout"] = 1
 		data["highland"] = highland.snapshot()
@@ -7063,6 +7079,11 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 
 
 func apply_snapshot(data: Dictionary) -> bool:
+	var lit: Variant = data.get("city_lamp_count", 0)
+	var lift_phase: Variant = data.get("city_lift_phase", 0.0)
+	if not CityTools.number(lit, 0.0, CityInfrastructure.LAMPS.size()) or float(lit) != floorf(float(lit)) \
+			or not CityTools.number(lift_phase, 0.0, CityInfrastructure.LIFT_CYCLE):
+		return false
 	var next_ruin: Variant = data.get("time_ruin_restored", false)
 	if not next_ruin is bool or (next_ruin and _time_ruin == null):
 		return false
@@ -7502,14 +7523,14 @@ func apply_snapshot(data: Dictionary) -> bool:
 		elif candidate["friend_extra_layout"] != 1:
 			return false
 	if observation_fixture:
-		if candidate.get("am_layout", 0) in [0, 1]:
-			if _initial_am_states.size() != AM.DEFINITIONS.size():
+		if candidate.get("am_layout", 0) in [0, 1, 2]:
+			if _initial_am_states.size() != AM.DEFINITIONS.size() + CityInfrastructure.CUPS.size():
 				return false
 			candidate = candidate.duplicate(true)
 			for initial in _initial_am_states:
 				if not candidate["entities"].any(func(entry): return entry.get("id") == initial["id"]):
 					candidate["entities"].append(initial.duplicate(true))
-		elif candidate["am_layout"] != 2:
+		elif candidate["am_layout"] != 3:
 			return false
 	if observation_fixture:
 		if not candidate.has("highland_layout"):
@@ -7610,7 +7631,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var previous_ruin := _time_ruin != null and _time_ruin.standing
 	if _time_ruin != null:
 		_time_ruin.apply_state(next_ruin)
+	if _city_infrastructure != null:
+		_city_infrastructure.stage_lift(candidate["entities"])
 	if not super.apply_snapshot(candidate):
+		if _city_infrastructure != null:
+			_city_infrastructure.sync()
 		if _time_ruin != null:
 			_time_ruin.apply_state(previous_ruin)
 		if alchemy_supports != null:
@@ -7774,6 +7799,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_update_alchemy_light()
 	world_clock.restore(next_clock.snapshot())
 	_update_world_light()
+	if _city_infrastructure != null:
+		_city_infrastructure.lit = int(lit)
+		_city_infrastructure._lift_time = float(lift_phase)
+		_city_infrastructure.sync()
 	has_donut = food
 	donut_refill = float(refill)
 	retreat_step = int(step)
@@ -7782,7 +7811,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 		ancient_console.close()
 	_connect_bridge_body()
 	_configure_plank_marker(entities.get_entity(Meadows.PLANK_ID) as EntityBody)
-	_camera.position = actor.position
+	_update_local_camera()
+	_camera.reset_smoothing()
 	return true
 
 
@@ -7952,6 +7982,10 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 		for definition in FRIEND_EXTRA:
 			var friend_body: EntityBody = candidates.get(definition["id"])
 			if friend_body == null or friend_body.record.category != definition["category"]:
+				return false
+		for id: String in CityInfrastructure.CUPS:
+			var cup: EntityBody = candidates.get(id)
+			if cup == null or cup.record.category != "prop":
 				return false
 		var passerby: EntityBody = candidates.get(PASSERBY)
 		if passerby == null or passerby.record.category not in ["resident", "mouse"]:
@@ -8133,6 +8167,8 @@ func _draw() -> void:
 		FairyBranch.draw_on(self)
 		RuneRoom.draw_on(self)
 		City.draw_on(self)
+		if _city_infrastructure != null:
+			_city_infrastructure.draw_on(self)
 		_draw_antimemetic()
 		Mountain.draw_on(self, highland.compass_owned, highland.camera_owned, actor.position, prism_active, _mountain_echo, _has_valley_wind())
 		if _time_ruin != null:

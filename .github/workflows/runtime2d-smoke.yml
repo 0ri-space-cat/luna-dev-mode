@@ -175,6 +175,9 @@ jobs:
       - name: Test Q10 and permanent antimemetic perception
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_antimemetic.gd
+      - name: Test the four physical services in Luma
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_luma_infrastructure.gd
       - name: Test highland geometry and independent camera and compass
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_highland.gd

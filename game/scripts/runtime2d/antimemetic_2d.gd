@@ -4,6 +4,13 @@ const GIANT := "C6_WALKING_GIANT"
 const JOY := "M2_JOY_EMOT"
 const WIND_EMOT := "H1_WIND_EMOT"
 const WIND_NEST := Rect2(1618, 1624, 45, 50)
+const CITY_FOUNTAIN := "C1_FOUNTAIN_EMOT"
+const CITY_LAMPLIGHTER := "C1_LAMPLIGHTER_EMOT"
+const CITY_CLEANER_WEST := "C1_WEST_CLEANER_EMOT"
+const CITY_CLEANER_EAST := "C1_EAST_CLEANER_EMOT"
+const CITY_LIFT := "C1_LIFT_EMOT"
+const CITY_LIFT_POINT := Vector2(5110, 357)
+const CITY_WORKERS := [CITY_FOUNTAIN, CITY_LAMPLIGHTER, CITY_CLEANER_WEST, CITY_CLEANER_EAST, CITY_LIFT]
 const CURIOUS := "F3_CURIOUS_EMOT"
 const SPECIES := {"emot": "Эмоты", "emot_giant": "Шагающие гиганты"}
 const DEFINITIONS := [
@@ -11,6 +18,11 @@ const DEFINITIONS := [
 	{"id": JOY, "category": "emot", "label": "Радостный эмот", "material": "FABRIC", "point": Vector2(1745, 420), "size": 0.8, "speed": 0.7},
 	{"id": CURIOUS, "category": "emot", "label": "Любопытный эмот", "material": "FABRIC", "point": Vector2(2150, 118), "size": 0.8, "speed": 0.6},
 	{"id": WIND_EMOT, "category": "emot", "label": "Спящий эмот", "material": "FABRIC", "point": Vector2(1640, 1648), "size": 1.15, "speed": 0.65},
+	{"id": CITY_FOUNTAIN, "category": "emot", "label": "Эмот у фонтана", "material": "FABRIC", "point": Vector2(5274, 499), "size": 0.8, "speed": 0.85},
+	{"id": CITY_LAMPLIGHTER, "category": "emot", "label": "Фонарщик", "material": "FABRIC", "point": Vector2(5020, 390), "size": 0.77, "speed": 1.1},
+	{"id": CITY_CLEANER_WEST, "category": "emot", "label": "Эмот-уборщик", "material": "FABRIC", "point": Vector2(5090, 520), "size": 0.65, "speed": 1.1},
+	{"id": CITY_CLEANER_EAST, "category": "emot", "label": "Эмот-уборщик", "material": "FABRIC", "point": Vector2(5160, 530), "size": 0.65, "speed": 1.1},
+	{"id": CITY_LIFT, "category": "emot", "label": "Крылатый эмот", "material": "FABRIC", "point": CITY_LIFT_POINT, "size": 1.1, "speed": 1.0},
 ]
 const GIANT_RANGE := Rect2(5205, 112, 145, 128)
 const NICHE := Rect2(5055, 108, 85, 76)
