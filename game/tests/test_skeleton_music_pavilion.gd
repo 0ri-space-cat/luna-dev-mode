@@ -55,7 +55,17 @@ func _run() -> void:
 	assert(home.perform_music(M01))
 	var obstruction := home.spawn_entity({"id": "TEST_RETURN_STONE", "category": "prop",
 		"label": "Камень", "material": "STONE"}, occupied, 0.0)
-	assert(obstruction != null and await _walk(Map.EXIT) and home.interact())
+	assert(obstruction != null and await _walk(Map.EXIT))
+	# Test exact physical return with a body vertically separated from Luna.
+	# Elevation is a controlled fixture here, not a granted flight ability.
+	obstruction.motion.elevation = 2.0
+	assert(not home._ordinary_arrival_is_safe(Island.ISLAND_ID, occupied))
+	obstruction.motion.elevation = home.actor.body_height() + 2.0
+	assert(home._ordinary_arrival_is_safe(Island.ISLAND_ID, occupied))
+	assert(home.interact() and home.actor.position.is_equal_approx(occupied))
+	assert(home.perform_music(M01))
+	obstruction.motion.reset_on_surface(occupied, 0.0)
+	assert(await _walk(Map.EXIT) and home.interact())
 	assert(home.actor.location_id == Island.ISLAND_ID and home.actor.position.distance_to(occupied) == 25.0)
 	assert(home.perform_music(M01))
 	var invalid := home.make_snapshot()

@@ -1692,8 +1692,7 @@ func _drop_inventory_body(body: EntityBody, point: Vector2) -> bool:
 		return false
 	for identity in entities.list_ids():
 		var other := entities.get_entity(identity) as EntityBody
-		if other != body and not other.stowed and absf(other.motion.elevation - height) < other.body_height() \
-				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
+		if _placement_overlaps(body, point, height, other):
 			return false
 	body.position = point
 	body.location_id = _entity_location(point)
@@ -1830,8 +1829,7 @@ func _finish_cursor_body_drag(pointer: Vector2) -> void:
 	elif body.fits_walls_at(destination, height, body.foot_radius()):
 		for identity in entities.list_ids():
 			var other := entities.get_entity(identity) as EntityBody
-			if other != body and other.visible and absf(other.motion.elevation - height) < other.body_height() \
-					and other.position.distance_to(destination) < body.foot_radius() + other.foot_radius():
+			if _placement_overlaps(body, destination, height, other):
 				return
 		body.position = destination
 		body.motion.reset_on_surface(destination, height)
@@ -2213,16 +2211,7 @@ func _pet_spawn_point(body: EntityBody) -> Vector2:
 		var point: Vector2 = actor.position + offset
 		if _entity_location(point) != _entity_location(actor.position) or not _friend_safe(body, point, height):
 			continue
-		var clear := true
-		for id in entities.list_ids():
-			var other := entities.get_entity(id) as EntityBody
-			if other == null or height >= other.motion.elevation + other.body_height() or other.motion.elevation >= height + body.body_height():
-				continue
-			if point.distance_to(other.position) < body.foot_radius() + other.foot_radius():
-				clear = false
-				break
-		if clear:
-			return point
+		return point
 	return Vector2.INF
 
 
@@ -2340,7 +2329,7 @@ func _friend_safe(body: EntityBody, point: Vector2, height: float, ignore: Array
 		if id == body.entity_id or id in ignore:
 			continue
 		var other := entities.get_entity(id) as EntityBody
-		if other != null and absf(other.motion.elevation - height) < 1.0 and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
+		if _placement_overlaps(body, point, height, other):
 			return false
 	return true
 
@@ -5757,6 +5746,18 @@ func _ordinary_arrival_points(address: String) -> Array[Vector2]:
 	return []
 
 
+# Physical placement uses the same XY footprint and vertical body intervals
+# for travel, inventory, cursor placement and autonomous return. A stowed
+# body has no physical occupancy; visibility alone does not remove a body.
+func _placement_overlaps(body: ElevationBody, point: Vector2, height: float, other: EntityBody) -> bool:
+	if other == null or other == body or other.stowed:
+		return false
+	var other_height: float = other.motion.elevation
+	if height >= other_height + other.body_height() or other_height >= height + body.body_height():
+		return false
+	return point.distance_to(other.position) < other.foot_radius() + body.foot_radius()
+
+
 func _ordinary_arrival_is_safe(address: String, point: Vector2, height: float = 0.0) -> bool:
 	if _entity_location(point) != address or not can_return_traveler(point, height) or not actor._is_dry(point, height):
 		return false
@@ -5766,7 +5767,8 @@ func _ordinary_arrival_is_safe(address: String, point: Vector2, height: float = 
 		if other == null or other.stowed or other in travelers:
 			continue
 		for body in travelers:
-			if other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
+			var feet: float = height if body == actor else height + actor._attachment_height(body._carried)
+			if _placement_overlaps(body, point, feet, other):
 				return false
 	if actor.has_passenger():
 		var rider := actor._rider

@@ -98,6 +98,13 @@ func _run() -> void:
 	_place(home.actor, blocked)
 	home.actor.location_id = home._entity_location(blocked)
 	assert(not home._friend_safe(yuki, blocked, float(yuki_origin[2])))
+	# A partially elevated body still overlaps; a fully separated body does
+	# not. Neither visibility nor an arbitrary one-pixel tolerance decides.
+	home.actor.motion.elevation = float(yuki_origin[2]) + 2.0
+	assert(not home._friend_safe(yuki, blocked, float(yuki_origin[2])))
+	home.actor.motion.elevation = float(yuki_origin[2]) + yuki.body_height() + 2.0
+	assert(home._friend_safe(yuki, blocked, float(yuki_origin[2])))
+	home.actor.motion.reset_on_surface(blocked, 0.0)
 	home._tick_cafe(0.1)
 	assert(not home.evening_origins.has(Island.City.YUKI))
 	assert(home.entities.get_entity(Island.City.YUKI) == yuki)
