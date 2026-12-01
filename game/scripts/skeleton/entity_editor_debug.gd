@@ -29,6 +29,10 @@ func _add_input(row: HBoxContainer, spec: Dictionary, submit: Callable) -> void:
 	var key: String = spec["id"]
 	var initial: Variant = spec["value"]
 	match spec["kind"]:
+		"read_only":
+			var value := Label.new()
+			value.text = str(initial)
+			row.add_child(value)
 		"action":
 			var button := Button.new()
 			button.text = initial

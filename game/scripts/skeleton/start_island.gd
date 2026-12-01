@@ -327,6 +327,8 @@ var system_pause: SystemPause
 var administrator: Administrator
 var managed_save := false
 var _wand_hold := 0.0
+var _wand_tab_pending := false
+var _wand_editor_target := ""
 var has_donut := false
 var donut_refill := 0.0
 var retreat_step := -1
@@ -369,10 +371,10 @@ var freeze_selected: bool:
 		if not observation_fixture:
 			_legacy_freeze_selected = value
 		elif value:
-			wand_magic.select(1)
-			_active_city_tool = "wand"
+			if wand_magic.select_spell(1):
+				_active_city_tool = "wand"
 		elif _active_city_tool == "wand" and wand_magic.selected == 1:
-			wand_magic.select(0)
+			_active_city_tool = ""
 var _initial_meadow_states: Array[Dictionary] = []
 var _initial_quiet_states: Array[Dictionary] = []
 var _initial_quiet_region_states: Array[Dictionary] = []
@@ -1656,7 +1658,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			and not (backpack != null and backpack.opened and Rect2(Vector2.ZERO, backpack.size).has_point(backpack.screen_local(event.position))) \
 			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-		if select_wand_spell(posmod(wand_magic.selected + step, WandMagic.SPELLS.size())):
+		if select_wand_spell(wand_magic.cycle_slot(step)):
 			get_viewport().set_input_as_handled()
 			return
 	if _cursor_rights() and _cursor_can_use_map() and _handle_cursor_map(event):
@@ -4974,7 +4976,10 @@ func cast_wand_spell(aim: Vector2) -> bool:
 			or not aim.is_finite():
 		return false
 	var index: int = wand_magic.selected
+	if index < 0:
+		return false
 	var spell: Dictionary = WandMagic.SPELLS[index]
+	var power := wand_magic.power(index)
 	var direction: Vector2 = (aim - actor.position).normalized()
 	if direction.is_zero_approx() or wand_magic.cooldowns[index] > 0.0 \
 			or (actor.energy_remaining <= 0.0 and player_mana < float(spell["mana"])):
@@ -4987,17 +4992,17 @@ func cast_wand_spell(aim: Vector2) -> bool:
 		if gust == null:
 			return false
 		gust.release_at(Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 10.0),
-			direction, actor, int(spell["power"]))
+			direction, actor, power)
 	else:
 		var portion := _new_wand_shot(index)
-		portion.effects = [{"id": spell["effect"], "value": spell["power"]}]
+		portion.effects = [{"id": spell["effect"], "value": power}]
 		portion.launch(actor.position, actor.motion.elevation + actor.body_height() * 0.52,
 			direction, actor.motion.snapshot()["anchor"])
 	if actor.energy_remaining <= 0.0:
 		player_mana -= float(spell["mana"])
 	wand_magic.cooldowns[index] = float(spell["cooldown"])
 	if index == 1:
-		frost_cast.emit(float(spell["power"]))
+		frost_cast.emit(float(power))
 	return true
 
 
@@ -5932,6 +5937,8 @@ func _holds_ecology_catalog() -> bool:
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	if target_id in [WandPair.ORIGINAL, WandPair.DUPLICATE]:
+		return _edit_other_wand(target_id, parameter_id, value)
 	if target_id == Administrator.ID and access.wand_mode != AccessState.DEVELOPER:
 		return false
 	if target_id == Backpack.CAPACITY_ID:
@@ -6492,9 +6499,9 @@ func _physics_process(delta: float) -> void:
 	_status.text = "%s  ·  %s  ·  %s" % [area, PHASE_LABELS[local_phase], wand]
 	if has_donut:
 		_status.text += "  ·  Пончик"
-	if observation_fixture and _active_city_tool == "wand" and projection.carried:
+	if observation_fixture and _active_city_tool == "wand" and projection.carried and wand_magic.selected >= 0:
 		var selected: Dictionary = WandMagic.SPELLS[wand_magic.selected]
-		_status.text += "  ·  %d: %s" % [wand_magic.selected + 1, selected["name"]]
+		_status.text += "  ·  %d: %s" % [wand_magic.slots.find(wand_magic.selected) + 1, selected["name"]]
 		if wand_magic.cooldowns[wand_magic.selected] > 0.0:
 			_status.text += " %.1f с" % wand_magic.cooldowns[wand_magic.selected]
 	elif freeze_selected:
@@ -6561,7 +6568,8 @@ func _physics_process(delta: float) -> void:
 		_prompt.text = "Отпустить E · бросить"
 	elif action.is_empty() and observation_fixture and _active_city_tool == "wand" and projection.carried \
 			and not is_instance_valid(_debug_editor) and not _cursor_modal_open() and not _world_map.visible:
-		_prompt.text = "1 Огонь · 2 Лёд · 3 Молния · 4 Ветер   /   E — применить"
+		var slots := wand_magic.slot_text()
+		_prompt.text = "" if slots.is_empty() else slots + "   /   E — применить"
 
 
 func _room_bounds_at(point: Vector2) -> Rect2:
@@ -7116,6 +7124,8 @@ func interact() -> bool:
 			return _set_wand_mode(AccessState.PLAYFUL)
 		"Коснуться воды палочкой":
 			var duplicated := wand_pair.duplicate_in_water(Lake.SHORE + Vector2(17, 0), Lake.LOCATION_ID)
+			if duplicated:
+				wand_magic.sync_pair(wand_pair.retained, true)
 			queue_redraw()
 			return duplicated
 		"Поговорить о хлебушке":
@@ -7145,10 +7155,11 @@ func interact() -> bool:
 		"Заморозить воду":
 			if actor.energy_remaining <= 0.0:
 				player_mana -= FROST_MANA_COST
-			_ice_duration.restore(Meadows.ICE_SECONDS)
+			var duration := float(wand_magic.power(1)) if observation_fixture else Meadows.ICE_SECONDS
+			_ice_duration.restore(duration)
 			if observation_fixture:
 				wand_magic.cooldowns[1] = float(WandMagic.SPELLS[1]["cooldown"])
-			frost_cast.emit(Meadows.ICE_SECONDS)
+			frost_cast.emit(duration)
 			return true
 		"Отдохнуть до утра":
 			return world_clock.set_time_of_day(WorldClock.MORNING_MINUTE)
@@ -7178,7 +7189,9 @@ func exchange_nearby_wand() -> bool:
 	if not wand_pair.exchange(actor.position, _entity_location(actor.position)):
 		return false
 	projection = wand_pair.active()
+	wand_magic.sync_pair(wand_pair.retained, wand_pair.duplicate != null)
 	_wand_hold = 0.0
+	_wand_tab_pending = false
 	queue_redraw()
 	return true
 
@@ -7197,6 +7210,46 @@ func drop_held_wand() -> bool:
 	return true
 
 
+func _other_wand_id() -> String:
+	return WandPair.DUPLICATE if wand_pair.retained == WandPair.ORIGINAL else WandPair.ORIGINAL
+
+
+func _can_edit_other_wand(target_id: String) -> bool:
+	return observation_fixture and target_id == _other_wand_id() \
+		and access.wand_mode in [AccessState.PLAYFUL, AccessState.DEVELOPER] \
+		and actor.accepts_player_input() and actor.motion.grounded and not actor.is_attached() \
+		and not forest_dream_active() and not is_inside_backpack() \
+		and not _cursor_modal_open() and not _world_map.visible \
+		and _portal_journey.stage == PortalJourney.Stage.IDLE \
+		and wand_pair.can_hack_other(actor.position, _entity_location(actor.position))
+
+
+func _wand_settings_tabs(target_id: String) -> Dictionary:
+	if not _can_edit_other_wand(target_id):
+		return {}
+	wand_magic.sync_pair(wand_pair.retained, true)
+	var config: Dictionary = wand_magic.loadouts[target_id]
+	var fields: Array[Dictionary] = []
+	for index in WandMagic.SPELLS.size():
+		var spell: Dictionary = WandMagic.SPELLS[index]
+		fields.append({"id": "SPELL_ENABLED_" + str(index), "label": spell["name"], "kind": "bool", "value": config["slots"].has(index)})
+		fields.append({"id": "SPELL_POWER_" + str(index), "label": "   " + spell["name"] + (" · время" if index in [0, 1] else " · сила"), "kind": "int",
+			"value": config["powers"][index], "min": 1, "max": WandMagic.POWER_LIMITS[index], "step": 1})
+	return {"Общее": [{"id": "ACCESS_LEVEL", "label": "ACCESS_LEVEL", "kind": "read_only", "value": access.wand_mode}],
+		"Заклинания": fields}
+
+
+func _edit_other_wand(target_id: String, key: String, value: Variant) -> bool:
+	if _wand_editor_target != target_id or not is_instance_valid(_debug_editor) or not _can_edit_other_wand(target_id):
+		return false
+	for index in WandMagic.SPELLS.size():
+		if key == "SPELL_ENABLED_" + str(index):
+			return value is bool and wand_magic.set_enabled(target_id, index, value)
+		if key == "SPELL_POWER_" + str(index):
+			return wand_magic.set_power(target_id, index, value)
+	return false
+
+
 func _can_hack_second_wand() -> bool:
 	return access.wand_mode == AccessState.PLAYFUL and (actor as EntityBody).accepts_player_input() \
 		and actor.motion.grounded and not is_instance_valid(_debug_editor) \
@@ -7211,6 +7264,7 @@ func tick_wand_self_hack(delta: float, held_down: bool) -> bool:
 	if _wand_hold < WAND_HOLD_SECONDS:
 		return false
 	_wand_hold = 0.0
+	_wand_tab_pending = false
 	return _set_wand_mode(AccessState.DEVELOPER)
 
 
@@ -7224,6 +7278,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not keyboard or not event is InputEventKey or event.echo:
 		return
 	if not event.pressed:
+		if event.keycode == KEY_TAB and _wand_tab_pending:
+			_wand_tab_pending = false
+			if _can_edit_other_wand(_other_wand_id()) and not is_instance_valid(_debug_editor):
+				_toggle_debug_editor(_other_wand_id())
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_E and _release_flask_use(get_global_mouse_position()):
 			get_viewport().set_input_as_handled()
 		return
@@ -7449,7 +7509,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_frame_switch.grab_focus()
 				get_viewport().set_input_as_handled()
 				return
-			if not _can_hack_second_wand() or not get_wand_editor_tabs(Administrator.ID).is_empty():
+			if not is_instance_valid(_debug_editor) and get_wand_editor_tabs(Administrator.ID).is_empty() and _can_edit_other_wand(_other_wand_id()):
+				_wand_tab_pending = true
+			else:
 				_toggle_debug_editor()
 			get_viewport().set_input_as_handled()
 		KEY_1, KEY_2, KEY_3, KEY_4:
@@ -7549,6 +7611,8 @@ func _wand_target_ids() -> Array[String]:
 
 
 func get_wand_editor_tabs(target_id: String) -> Dictionary:
+	if target_id in [WandPair.ORIGINAL, WandPair.DUPLICATE]:
+		return _wand_settings_tabs(target_id)
 	if target_id == Administrator.ID and access.wand_mode != AccessState.DEVELOPER:
 		return {}
 	if target_id == Backpack.CAPACITY_ID and _backpack_edit_permission():
@@ -7662,6 +7726,7 @@ func _toggle_debug_editor(selected: String = "") -> void:
 			return
 		_editor_luna = active_luna_body() if selected == SELF_TARGET_ID else null
 		_backpack_editor_slot = _backpack_slot_id(selected)
+		_wand_editor_target = selected if selected in [WandPair.ORIGINAL, WandPair.DUPLICATE] else ""
 		_open_debug_editor(selected)
 	elif not is_instance_valid(_debug_editor) and not get_wand_editor_tabs(Administrator.ID).is_empty():
 		_open_debug_editor(Administrator.ID)
@@ -7670,6 +7735,7 @@ func _toggle_debug_editor(selected: String = "") -> void:
 	var editor_open := is_instance_valid(_debug_editor)
 	if not editor_open:
 		_backpack_editor_slot = -1
+		_wand_editor_target = ""
 	if system_pause != null:
 		if editor_open:
 			_debug_editor.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -7768,6 +7834,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["flask_state"] = flask_state
 		data["flask_effect"] = flask_effect
 		var shot := _wand_shot.snapshot() if is_instance_valid(_wand_shot) and not _wand_shot.is_queued_for_deletion() else {}
+		wand_magic.sync_pair(wand_pair.retained, wand_pair.duplicate != null)
 		data["wand_magic"] = wand_magic.snapshot(shot)
 		if include_phase_history and spatial_shift != null:
 			data["phase_history"] = _phase_history.snapshot()
@@ -7967,7 +8034,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
 	var next_magic := WandMagic.new()
-	var magic_raw: Variant = data.get("wand_magic", next_magic.snapshot({}))
+	var magic_raw: Variant = data.get("wand_magic", {"selected": 0, "cooldowns": [0.0, 0.0, 0.0, 0.0], "shot": {}})
 	if not next_magic.restore(magic_raw) or (not observation_fixture and data.has("wand_magic")):
 		return false
 	var next_effort: Variant = data.get("player_effort", {"mana": RESOURCE_MAX, "stamina": RESOURCE_MAX})
@@ -8061,6 +8128,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var legacy_held := WandPair.ORIGINAL if next_projection.carried else ""
 	var wand_data: Variant = data.get("wand_pair", {"held": legacy_held, "retained": WandPair.ORIGINAL, "duplicate": {}})
 	if not pair.restore(next_projection, wand_data):
+		return false
+	if not next_magic.align_restored_pair(pair, not magic_raw.has("loadouts")):
 		return false
 	if pair.duplicate != null and (not _valid_ground_wand(pair.original) or not _valid_ground_wand(pair.duplicate)):
 		return false
@@ -8556,6 +8625,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	wand_pair = pair
 	projection = wand_pair.active()
 	_wand_hold = 0.0
+	_wand_tab_pending = false
+	_wand_editor_target = ""
 	_sync_w8()
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)

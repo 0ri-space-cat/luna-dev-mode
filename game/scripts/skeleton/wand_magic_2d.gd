@@ -8,15 +8,97 @@ const SPELLS := [
 	{"id": "WIND", "name": "Ветер", "effect": "WIND", "power": 16, "mana": 6.0, "cooldown": 0.8, "color": Color("b1efcf")},
 ]
 const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
-var selected := 0
+const Pair = preload("res://scripts/skeleton/wand_pair_2d.gd")
+const POWER_LIMITS := [20, 40, 16, 24]
+# Physical settings and selection belong to the wand. Spell recovery belongs
+# to the caster and is deliberately shared across both instances.
+var loadouts := {Pair.ORIGINAL: _defaults()}
+var retained := Pair.ORIGINAL
 var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var selected: int:
+	get:
+		return int(loadouts[retained]["selected"])
+var slots: Array:
+	get:
+		return loadouts[retained]["slots"]
 
 
-func select(index: int) -> bool:
-	if index < 0 or index >= SPELLS.size():
+static func _defaults() -> Dictionary:
+	return {"slots": [0, 1, 2, 3], "selected": 0, "powers": [8, 7, 8, 16]}
+
+
+func sync_pair(identity: String, has_duplicate: bool) -> void:
+	if has_duplicate and not loadouts.has(Pair.DUPLICATE):
+		loadouts[Pair.DUPLICATE] = loadouts[Pair.ORIGINAL].duplicate(true)
+	retained = identity
+
+
+func select(slot: int) -> bool:
+	if slot < 0 or slot >= slots.size() or slots[slot] < 0:
 		return false
-	selected = index
+	loadouts[retained]["selected"] = slots[slot]
 	return true
+
+
+func select_spell(index: int) -> bool:
+	return select(slots.find(index))
+
+
+func cycle_slot(step: int) -> int:
+	if step not in [-1, 1]:
+		return -1
+	var start := slots.find(selected)
+	for offset in range(1, slots.size() + 1):
+		var slot := posmod(start + offset * step, slots.size())
+		if slots[slot] >= 0:
+			return slot
+	return -1
+
+
+func power(index: int) -> int:
+	return int(loadouts[retained]["powers"][index])
+
+
+func set_enabled(identity: String, index: int, enabled: bool) -> bool:
+	if not loadouts.has(identity) or index < 0 or index >= SPELLS.size():
+		return false
+	var config: Dictionary = loadouts[identity]
+	var positions: Array = config["slots"]
+	var current := positions.find(index)
+	if enabled:
+		if current >= 0:
+			return true
+		var empty := positions.find(-1)
+		if empty < 0:
+			return false
+		positions[empty] = index
+		if config["selected"] < 0:
+			config["selected"] = index
+	elif current >= 0:
+		positions[current] = -1
+		if config["selected"] == index:
+			config["selected"] = -1
+			for spell in positions:
+				if spell >= 0:
+					config["selected"] = spell
+					break
+	return true
+
+
+func set_power(identity: String, index: int, value: Variant) -> bool:
+	if not loadouts.has(identity) or index < 0 or index >= SPELLS.size() or not value is int \
+			or value < 1 or value > POWER_LIMITS[index]:
+		return false
+	loadouts[identity]["powers"][index] = value
+	return true
+
+
+func slot_text() -> String:
+	var labels: PackedStringArray = []
+	for slot in slots.size():
+		if slots[slot] >= 0:
+			labels.append("%d %s" % [slot + 1, SPELLS[slots[slot]]["name"]])
+	return " · ".join(labels)
 
 
 func tick(delta: float) -> void:
@@ -25,25 +107,60 @@ func tick(delta: float) -> void:
 
 
 func snapshot(shot: Dictionary) -> Dictionary:
-	return {"selected": selected, "cooldowns": cooldowns.duplicate(), "shot": shot}
+	return {"selected": selected, "cooldowns": cooldowns.duplicate(), "shot": shot,
+		"loadouts": loadouts.duplicate(true), "retained": retained}
 
 
 static func projectile_index(effects: Array) -> int:
 	if effects.size() != 1 or not effects[0] is Dictionary:
 		return -1
 	for index in 3:
-		if effects[0].get("id") == SPELLS[index]["effect"] and effects[0].get("value") == SPELLS[index]["power"]:
+		if effects[0].get("id") == SPELLS[index]["effect"] and _integer_between(effects[0].get("value"), 1, POWER_LIMITS[index]):
 			return index
 	return -1
 
 
-func restore(raw: Variant) -> bool:
+static func _integer_between(value: Variant, low: int, high: int) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) \
+		and float(value) == floorf(float(value)) and float(value) >= low and float(value) <= high
+
+
+static func _validated_config(raw: Variant) -> Dictionary:
 	if not raw is Dictionary or raw.size() != 3:
+		return {}
+	var positions: Variant = raw.get("slots")
+	var powers: Variant = raw.get("powers")
+	var choice: Variant = raw.get("selected")
+	if not positions is Array or positions.size() != 4 or not powers is Array or powers.size() != SPELLS.size() \
+			or not _integer_between(choice, -1, SPELLS.size() - 1):
+		return {}
+	var result := {"slots": [], "powers": [], "selected": int(choice)}
+	var seen := {}
+	for position in positions:
+		if not _integer_between(position, -1, SPELLS.size() - 1):
+			return {}
+		var index := int(position)
+		if index >= 0:
+			if seen.has(index):
+				return {}
+			seen[index] = true
+		result["slots"].append(index)
+	if (seen.is_empty() and choice != -1) or (not seen.is_empty() and not seen.has(int(choice))):
+		return {}
+	for index in powers.size():
+		if not _integer_between(powers[index], 1, POWER_LIMITS[index]):
+			return {}
+		result["powers"].append(int(powers[index]))
+	return result
+
+
+func restore(raw: Variant) -> bool:
+	if not raw is Dictionary or raw.size() not in [3, 5]:
 		return false
 	var slot: Variant = raw.get("selected")
 	var times: Variant = raw.get("cooldowns")
 	var shot: Variant = raw.get("shot")
-	if typeof(slot) not in [TYPE_INT, TYPE_FLOAT] or float(slot) not in [0.0, 1.0, 2.0, 3.0] \
+	if not _integer_between(slot, -1, SPELLS.size() - 1) \
 			or not times is Array or times.size() != SPELLS.size() or not shot is Dictionary:
 		return false
 	for index in times.size():
@@ -53,7 +170,37 @@ func restore(raw: Variant) -> bool:
 			return false
 	if not shot.is_empty() and (not Portion.valid_snapshot(shot) or shot["bounced"] or projectile_index(shot["effects"]) < 0):
 		return false
-	selected = int(slot)
+	var next_loadouts := {}
+	var next_retained := Pair.ORIGINAL
+	if raw.size() == 3:
+		if slot < 0:
+			return false
+		next_loadouts[Pair.ORIGINAL] = _defaults()
+		next_loadouts[Pair.ORIGINAL]["selected"] = int(slot)
+	else:
+		var records: Variant = raw.get("loadouts")
+		if not records is Dictionary or records.size() not in [1, 2] or not records.has(Pair.ORIGINAL) \
+				or raw.get("retained") not in [Pair.ORIGINAL, Pair.DUPLICATE] or not records.has(raw["retained"]):
+			return false
+		for identity in records:
+			if identity not in [Pair.ORIGINAL, Pair.DUPLICATE]:
+				return false
+			var config := _validated_config(records[identity])
+			if config.is_empty():
+				return false
+			next_loadouts[identity] = config
+		next_retained = raw["retained"]
+		if next_loadouts[next_retained]["selected"] != int(slot):
+			return false
+	loadouts = next_loadouts
+	retained = next_retained
 	for index in times.size():
 		cooldowns[index] = float(times[index])
 	return true
+
+
+func align_restored_pair(pair: Pair, legacy: bool) -> bool:
+	if legacy:
+		sync_pair(pair.retained, pair.duplicate != null)
+		return true
+	return retained == pair.retained and loadouts.has(Pair.DUPLICATE) == (pair.duplicate != null)

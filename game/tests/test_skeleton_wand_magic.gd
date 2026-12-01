@@ -32,6 +32,8 @@ func _run() -> void:
 	assert(await _lightning_and_wind())
 	assert(home.access.wand_mode == home.AccessState.ORDINARY and home.flask_state == 0)
 	assert(game.journal.serial == 0)
+	assert(home.apply_snapshot(baseline))
+	assert(await _two_wands())
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:
@@ -98,6 +100,52 @@ func _lightning_and_wind() -> bool:
 	assert(home.exchange_nearby_wand())
 	home.player_mana = 0.0
 	assert(home.select_wand_spell(0) and not home.cast_wand_spell(start))
+	return true
+
+
+func _two_wands() -> bool:
+	var point := Vector2(370, 470)
+	home._move_home_travelers(point, home._entity_location(point))
+	var pair := home.wand_pair
+	var first := home.WandPair.ORIGINAL
+	var second := home.WandPair.DUPLICATE
+	assert(pair.duplicate_in_water(point + Vector2(20, 0), home._entity_location(point)))
+	assert(home.get_wand_editor_tabs(second).is_empty())
+	assert(home._set_wand_mode(home.AccessState.PLAYFUL))
+	assert(home.get_wand_editor_tabs(second).has("Заклинания"))
+	assert(home.get_wand_editor_tabs(first).is_empty())
+	assert(not home.request_wand_parameter_edit(second, "SPELL_POWER_0", 18))
+	home._toggle_debug_editor(second)
+	assert(is_instance_valid(home._debug_editor))
+	assert(home.request_wand_parameter_edit(second, "SPELL_ENABLED_1", false))
+	assert(home.request_wand_parameter_edit(second, "SPELL_POWER_0", 18))
+	assert(not home.request_wand_parameter_edit(second, "SPELL_POWER_0", 21))
+	assert(not home.request_wand_parameter_edit(second, "ACCESS_LEVEL", home.AccessState.DEVELOPER))
+	home._toggle_debug_editor()
+	assert(home.wand_magic.power(0) == 8 and home.wand_magic.slots == [0, 1, 2, 3])
+	assert(home.exchange_nearby_wand())
+	assert(home.wand_pair.held == second and home.wand_magic.power(0) == 18)
+	assert(home.wand_magic.slots == [0, -1, 2, 3] and not home.select_wand_spell(1))
+	assert(home.select_wand_spell(0) and home.wand_magic.cycle_slot(1) == 2)
+	assert(home.cast_wand_spell(point + Vector2(95, 0)))
+	assert(home._wand_shot.effects[0]["value"] == 18)
+	assert(home.exchange_nearby_wand() and home.wand_magic.power(0) == 8)
+	assert(home.wand_magic.cooldowns[0] > 0.0)
+	assert(not home.cast_wand_spell(point + Vector2(95, 0)))
+	assert(game.save_game() and game.load_game())
+	assert(home.wand_pair.held == first and home._wand_shot.effects[0]["value"] == 18)
+	var corrupted: Dictionary = home.make_snapshot()
+	corrupted["wand_magic"]["loadouts"][second]["slots"] = [0, 0, 2, 3]
+	assert(not home.apply_snapshot(corrupted) and home.wand_pair.held == first)
+	assert(home.exchange_nearby_wand())
+	assert(home.wand_magic.power(0) == 18 and home.wand_magic.slots[1] == -1)
+	home._toggle_debug_editor(first)
+	assert(is_instance_valid(home._debug_editor))
+	assert(home.request_wand_parameter_edit(first, "SPELL_ENABLED_0", false))
+	assert(home.request_wand_parameter_edit(first, "SPELL_ENABLED_0", true))
+	assert(home.wand_magic.loadouts[first]["slots"] == [0, 1, 2, 3])
+	home._toggle_debug_editor()
+	assert(await _finish_shot())
 	return true
 
 
