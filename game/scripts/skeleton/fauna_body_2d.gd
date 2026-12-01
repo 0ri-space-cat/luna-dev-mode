@@ -139,6 +139,9 @@ func is_vitally_deprived() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if magic_stasis_remaining > 0.0:
+		super._physics_process(delta)
+		return
 	if aquatic_bounds.has_area():
 		configure_water(0.0, has_vital_swim())
 	if not get_parameter("alive") and life_suspended_remaining <= 0.0:
@@ -175,6 +178,9 @@ func _wander_on_support(delta: float) -> Vector2:
 		return super._wander_on_support(delta)
 	var can_swim_here := has_vital_swim()
 	var limits := aquatic_bounds.grow(-20.0)
+	if can_swim_here and magic_illusion_target.is_finite():
+		var illusion := magic_illusion_target.clamp(limits.position, limits.end)
+		return position.direction_to(illusion) if position.distance_to(illusion) > 14.0 else Vector2.ZERO
 	var angel := sensed_angel()
 	if can_swim_here and angel != null:
 		var point := angel.position.clamp(limits.position, limits.end)

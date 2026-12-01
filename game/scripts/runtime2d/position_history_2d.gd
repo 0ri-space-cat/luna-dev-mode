@@ -61,14 +61,16 @@ func keep_live(ids: Array[String]) -> void:
 			forget(identity)
 
 
-func past_position(identity: String, instance: int, scene: String) -> Vector3:
+func past_position(identity: String, instance: int, scene: String, seconds: int = LOOKBACK) -> Vector3:
+	if seconds < 1 or seconds > LOOKBACK:
+		return Vector3.INF
 	var track: Dictionary = _tracks.get(identity, {})
 	if track.get("scene") != scene or _instances.get(identity, instance) != instance:
 		return Vector3.INF
 	var samples: Array = track["samples"]
 	for index in range(samples.size() - 1, -1, -1):
 		var sample: Array = samples[index]
-		if sample[0] <= _tick - LOOKBACK:
+		if sample[0] <= _tick - seconds:
 			return Vector3(sample[1], sample[2], sample[3]) if sample.size() == 4 else Vector3.INF
 	return Vector3.INF
 

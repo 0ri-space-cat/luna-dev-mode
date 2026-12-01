@@ -34,6 +34,10 @@ func _run() -> void:
 	assert(game.journal.serial == 0)
 	assert(home.apply_snapshot(baseline))
 	assert(await _two_wands())
+	assert(home.apply_snapshot(baseline))
+	assert(await _space_and_time())
+	assert(home.apply_snapshot(baseline))
+	assert(await _projections())
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:
@@ -146,6 +150,97 @@ func _two_wands() -> bool:
 	assert(home.wand_magic.loadouts[first]["slots"] == [0, 1, 2, 3])
 	home._toggle_debug_editor()
 	assert(await _finish_shot())
+	return true
+
+
+func _equip(indices: Array) -> bool:
+	var point := Vector2(370, 470)
+	home._move_home_travelers(point, home._entity_location(point))
+	var second := home.WandPair.DUPLICATE
+	assert(home.wand_pair.duplicate_in_water(point + Vector2(20, 0), home._entity_location(point)))
+	assert(home._set_wand_mode(home.AccessState.PLAYFUL))
+	home._toggle_debug_editor(second)
+	assert(is_instance_valid(home._debug_editor))
+	assert(not home.request_wand_parameter_edit(second, "SPELL_ENABLED_4", true))
+	for index in 4:
+		assert(home.request_wand_parameter_edit(second, "SPELL_ENABLED_" + str(index), false))
+	for index in indices:
+		assert(home.request_wand_parameter_edit(second, "SPELL_ENABLED_" + str(index), true))
+	home._toggle_debug_editor()
+	assert(home.exchange_nearby_wand())
+	return true
+
+
+func _space_and_time() -> bool:
+	assert(_equip([4, 5, 6, 7]))
+	var target := Vector2(373, 502)
+	var fox := home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
+	var fox_start := Vector2(463, 502)
+	home._place_friend(fox, fox_start, 0.0)
+	assert(fox.set_parameter("ai_enabled", false))
+	assert(home.select_wand_spell(0))
+	var mana := home.player_mana
+	assert(not home.cast_wand_spell(Vector2(1300, 350)) and home.player_mana == mana)
+	assert(home.cast_wand_spell(target) and home.actor.position == target)
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(fox.position))
+	assert(home.actor.position == fox_start and fox.position == target)
+	var past := Vector2(440, 455)
+	home._place_friend(fox, past, 0.0)
+	var history := home._phase_history
+	for sample in 12:
+		while not history.advance(0.25):
+			pass
+		history.observe(fox.entity_id, fox.get_instance_id(), home._phase_scene(fox.position),
+			Vector3(fox.position.x, fox.position.y, 0.0))
+		if sample == 1:
+			home._place_friend(fox, target, 0.0)
+	assert(fox.record.set_parameter("health", 72))
+	assert(home.select_wand_spell(2) and home.cast_wand_spell(fox.position))
+	assert(fox.position == past and fox.get_parameter("health") == 72)
+	assert(fox.apply_impulse(Vector2(60, 0)))
+	var impulse := fox._impulse_velocity
+	var frozen_position := fox.position
+	assert(home.select_wand_spell(3) and home.cast_wand_spell(fox.position))
+	assert(fox.magic_stasis_remaining > 0.0 and not fox.apply_impulse(Vector2(100, 0)))
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
+	assert(fox.magic_stasis_remaining > 0.0 and fox._impulse_velocity == impulse)
+	for frame in 5:
+		await physics_frame
+	assert(fox.position == frozen_position and fox._impulse_velocity == impulse)
+	for frame in 180:
+		await physics_frame
+		if fox.magic_stasis_remaining <= 0.0:
+			break
+	assert(fox.magic_stasis_remaining <= 0.0)
+	for frame in 5:
+		await physics_frame
+	assert(fox.position.x > frozen_position.x)
+	return true
+
+
+func _projections() -> bool:
+	assert(_equip([8, 9]))
+	var actor := home.actor as Island.EntityBody
+	var origin := actor.position
+	var fox := home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
+	home._place_friend(fox, Vector2(463, 502), 0.0)
+	assert(fox.set_parameter("ai_enabled", true))
+	assert(fox.set_parameter("behavior_mode", "IDLE"))
+	var count := home.entities.count_live()
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(Vector2(420, 502)))
+	assert(fox.magic_illusion_target == Vector2(420, 502))
+	assert(fox._wander_on_support(0.1).x < 0.0 and home.entities.count_live() == count)
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(actor.position))
+	assert(home.phantom_active() and home.wand_spatial.phantom_deadline - Time.get_ticks_msec() <= 5000)
+	assert(not home.interact() and not home.cast_wand_spell(actor.position) and not game.save_game())
+	home.apply_player_input(Vector2.RIGHT)
+	home.wand_spatial._process(0.1)
+	assert(home.wand_spatial.phantom_position.x > origin.x and actor.position == origin)
+	assert(home.entities.count_live() == count)
+	home.wand_spatial.phantom_deadline = Time.get_ticks_msec() - 1
+	home.wand_spatial._process(0.0)
+	assert(not home.phantom_active() and actor.position == origin)
 	return true
 
 

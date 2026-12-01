@@ -163,6 +163,8 @@ func make_snapshot() -> Dictionary:
 		data["editor"] = body.editor_snapshot()
 		data["gravity_scale"] = body.get_parameter("gravity_scale")
 		data["attachment"] = body.attachment_snapshot()
+		if body.magic_stasis_remaining > 0.0:
+			data["magic_stasis"] = body.magic_stasis_remaining
 		if body.consumable_flight_remaining > 0.0:
 			data["consumable_flight"] = body.consumable_flight_remaining
 		if body.stone_remaining > 0.0:
@@ -387,6 +389,11 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		body.glide_remaining = float(glide)
 		body.consumable_glow_remaining = float(glow)
 		body.life_suspended_remaining = float(dormant)
+		var stasis: Variant = state.get("magic_stasis", 0.0)
+		if not _valid_effect_duration(stasis, 5.0) or (float(stasis) > 0.0 and (body.entity_id == ENTITY_ID or not body.get_parameter("alive") or body.sink_remaining > 0.0 or body.ghost_phased)):
+			body.free()
+			return null
+		body.magic_stasis_remaining = float(stasis)
 		body.location_id = _entity_location(body.position)
 		if state.get("location_id") != body.location_id:
 			body.free()
@@ -462,7 +469,8 @@ func _restore_attachments(states: Array, candidates: Dictionary) -> bool:
 			return false
 		if not carrier_id.is_empty():
 			var carrier_body: EntityBody = candidates.get(carrier_id)
-			if carrier_body == null or not carrier_body.restore_rider(candidates[state["id"]], carried):
+			var passenger: EntityBody = candidates[state["id"]]
+			if carrier_body == null or carrier_body.magic_stasis_remaining > 0.0 or passenger.magic_stasis_remaining > 0.0 or not carrier_body.restore_rider(passenger, carried):
 				return false
 		elif carried:
 			return false

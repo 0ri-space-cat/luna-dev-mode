@@ -1,20 +1,27 @@
 extends RefCounted
-## First elemental slice, with one shared physical reaction pipeline.
+## Fixed catalogue: elemental and spatial/temporal spells, four physical slots.
 ## Values are DEV tuning, not a new consumable recipe catalogue.
 const SPELLS := [
 	{"id": "FIREBALL", "name": "Огонь", "effect": "PYRO", "power": 8, "mana": 10.0, "cooldown": 1.0, "color": Color("f6a065")},
 	{"id": "FREEZE", "name": "Лёд", "effect": "ICE", "power": 7, "mana": 8.0, "cooldown": 1.0, "color": Color("a6d9fc")},
 	{"id": "LIGHTNING", "name": "Молния", "effect": "ELECTRO", "power": 8, "mana": 12.0, "cooldown": 1.5, "color": Color("f4e580")},
 	{"id": "WIND", "name": "Ветер", "effect": "WIND", "power": 16, "mana": 6.0, "cooldown": 0.8, "color": Color("b1efcf")},
+	{"id": "BLINK", "name": "Скачок", "power": 120, "mana": 12.0, "cooldown": 3.0},
+	{"id": "SWAP", "name": "Обмен", "power": 120, "mana": 16.0, "cooldown": 4.0},
+	{"id": "TIME_ECHO", "name": "Эхо времени", "power": 10, "mana": 18.0, "cooldown": 5.0},
+	{"id": "STASIS", "name": "Стазис", "power": 3, "mana": 16.0, "cooldown": 6.0},
+	{"id": "ILLUSION", "name": "Иллюзия", "power": 6, "mana": 10.0, "cooldown": 8.0},
+	{"id": "PHANTOM", "name": "Фантом", "power": 5, "mana": 15.0, "cooldown": 8.0},
 ]
 const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Pair = preload("res://scripts/skeleton/wand_pair_2d.gd")
-const POWER_LIMITS := [20, 40, 16, 24]
+const POWER_LIMITS := [20, 40, 16, 24, 180, 180, 60, 5, 8, 5]
+const POWER_DEFAULTS := [8, 7, 8, 16, 120, 120, 10, 3, 6, 5]
 # Physical settings and selection belong to the wand. Spell recovery belongs
 # to the caster and is deliberately shared across both instances.
 var loadouts := {Pair.ORIGINAL: _defaults()}
 var retained := Pair.ORIGINAL
-var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var selected: int:
 	get:
 		return int(loadouts[retained]["selected"])
@@ -24,7 +31,7 @@ var slots: Array:
 
 
 static func _defaults() -> Dictionary:
-	return {"slots": [0, 1, 2, 3], "selected": 0, "powers": [8, 7, 8, 16]}
+	return {"slots": [0, 1, 2, 3], "selected": 0, "powers": POWER_DEFAULTS.duplicate()}
 
 
 func sync_pair(identity: String, has_duplicate: bool) -> void:
@@ -125,19 +132,19 @@ static func _integer_between(value: Variant, low: int, high: int) -> bool:
 		and float(value) == floorf(float(value)) and float(value) >= low and float(value) <= high
 
 
-static func _validated_config(raw: Variant) -> Dictionary:
+static func _validated_config(raw: Variant, catalogue_size: int) -> Dictionary:
 	if not raw is Dictionary or raw.size() != 3:
 		return {}
 	var positions: Variant = raw.get("slots")
 	var powers: Variant = raw.get("powers")
 	var choice: Variant = raw.get("selected")
-	if not positions is Array or positions.size() != 4 or not powers is Array or powers.size() != SPELLS.size() \
-			or not _integer_between(choice, -1, SPELLS.size() - 1):
+	if not positions is Array or positions.size() != 4 or not powers is Array or powers.size() != catalogue_size \
+			or not _integer_between(choice, -1, catalogue_size - 1):
 		return {}
 	var result := {"slots": [], "powers": [], "selected": int(choice)}
 	var seen := {}
 	for position in positions:
-		if not _integer_between(position, -1, SPELLS.size() - 1):
+		if not _integer_between(position, -1, catalogue_size - 1):
 			return {}
 		var index := int(position)
 		if index >= 0:
@@ -151,6 +158,8 @@ static func _validated_config(raw: Variant) -> Dictionary:
 		if not _integer_between(powers[index], 1, POWER_LIMITS[index]):
 			return {}
 		result["powers"].append(int(powers[index]))
+	for index in range(catalogue_size, SPELLS.size()):
+		result["powers"].append(POWER_DEFAULTS[index])
 	return result
 
 
@@ -160,8 +169,10 @@ func restore(raw: Variant) -> bool:
 	var slot: Variant = raw.get("selected")
 	var times: Variant = raw.get("cooldowns")
 	var shot: Variant = raw.get("shot")
-	if not _integer_between(slot, -1, SPELLS.size() - 1) \
-			or not times is Array or times.size() != SPELLS.size() or not shot is Dictionary:
+	if not times is Array or times.size() not in [4, SPELLS.size()] or not shot is Dictionary:
+		return false
+	var catalogue_size: int = times.size()
+	if not _integer_between(slot, -1, catalogue_size - 1) or (raw.size() == 3 and catalogue_size != 4):
 		return false
 	for index in times.size():
 		var time: Variant = times[index]
@@ -185,7 +196,7 @@ func restore(raw: Variant) -> bool:
 		for identity in records:
 			if identity not in [Pair.ORIGINAL, Pair.DUPLICATE]:
 				return false
-			var config := _validated_config(records[identity])
+			var config := _validated_config(records[identity], catalogue_size)
 			if config.is_empty():
 				return false
 			next_loadouts[identity] = config
@@ -194,8 +205,8 @@ func restore(raw: Variant) -> bool:
 			return false
 	loadouts = next_loadouts
 	retained = next_retained
-	for index in times.size():
-		cooldowns[index] = float(times[index])
+	for index in cooldowns.size():
+		cooldowns[index] = float(times[index]) if index < catalogue_size else 0.0
 	return true
 
 

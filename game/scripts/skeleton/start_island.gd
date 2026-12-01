@@ -268,6 +268,8 @@ const AlchemyGust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const SpatialShift = preload("res://scripts/skeleton/spatial_shift_2d.gd")
 const FlaskPortion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const WandMagic = preload("res://scripts/skeleton/wand_magic_2d.gd")
+const WandSpatial = preload("res://scripts/skeleton/wand_spatial_magic_2d.gd")
+var wand_spatial: WandSpatial
 const FLASK_AIM_SECONDS := 0.33
 var mia_experienced := false
 var mia_route_step := 0
@@ -1131,7 +1133,7 @@ func _tick_yuki(delta: float) -> void:
 
 func _yuki_host_time_scale(identity: String) -> float:
 	var body := entities.get_entity(identity) as EntityBody
-	return body.local_time_scale() if body != null else 1.0
+	return (0.0 if body.magic_stasis_remaining > 0.0 else body.local_time_scale()) if body != null else 1.0
 
 
 func _open_yuki() -> bool:
@@ -1643,6 +1645,9 @@ func _cursor_can_use_map() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not keyboard or not event is InputEventMouse:
+		return
+	if phantom_active():
+		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(_debug_editor) or _cursor_modal_open() or not actor.accepts_player_input() \
 			or _portal_journey.stage != PortalJourney.Stage.IDLE or forest_dream_active() \
@@ -2434,7 +2439,7 @@ func _friend_at_cafe(id: String) -> bool:
 
 
 func _friend_available(body: EntityBody) -> bool:
-	return body != null and body.visible and body.get_parameter("alive") and body.get_parameter("ai_enabled") and not body.is_attached() and not body.has_passenger() and body.motion.grounded
+	return body != null and body.magic_stasis_remaining <= 0.0 and body.visible and body.get_parameter("alive") and body.get_parameter("ai_enabled") and not body.is_attached() and not body.has_passenger() and body.motion.grounded
 
 
 func _friend_safe(body: EntityBody, point: Vector2, height: float, ignore: Array = []) -> bool:
@@ -2498,7 +2503,7 @@ func _near_city_resident() -> bool:
 
 # Only ordinary, visible and calm locations can host rare presentations.
 func _rare_safe() -> bool:
-	if not observation_fixture or not visible or not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.is_attached() or actor.has_passenger() or not is_zero_approx(float(actor.motion.elevation)):
+	if phantom_active() or not observation_fixture or not visible or not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.is_attached() or actor.has_passenger() or not is_zero_approx(float(actor.motion.elevation)):
 		return false
 	if evening_stage in [1, 2, 3] or music_focus or not crystal_observer.luna_eyes_open or is_instance_valid(_debug_editor) or is_instance_valid(administrator) or (ancient_console != null and ancient_console.is_open()):
 		return false
@@ -3746,7 +3751,7 @@ func _sync_highland_forces() -> void:
 
 
 func _sync_mountain_bridge() -> void:
-	if not observation_fixture:
+	if not observation_fixture or phantom_active():
 		return
 	_camera.force_update_scroll()
 	var extent := _camera.get_viewport_rect().size / _camera.zoom
@@ -4789,6 +4794,9 @@ func _near_lab_water(point: Vector2) -> bool:
 
 
 func _setup_alchemy() -> void:
+	wand_spatial = WandSpatial.new()
+	wand_spatial.home = self
+	add_child(wand_spatial)
 	electro = ElectricDischarge.new()
 	electro.home = self
 	add_child(electro)
@@ -4918,7 +4926,7 @@ func _commit_food_program(profile: Dictionary, target_id: String) -> bool:
 
 
 func _can_use_flask() -> bool:
-	return flask_state > 0 and not flask_effect.is_empty() and not forest_dream_active() \
+	return not phantom_active() and flask_state > 0 and not flask_effect.is_empty() and not forest_dream_active() \
 		and (actor as EntityBody).accepts_player_input() and not is_instance_valid(_debug_editor) \
 		and not (_alchemy_panel != null and _alchemy_panel.visible) \
 		and not (_consumable_editor != null and _consumable_editor.visible)
@@ -4960,7 +4968,7 @@ func _throw_flask(aim: Vector2) -> bool:
 
 # Elemental magic is available before the rift, not a flask or an access upgrade.
 func select_wand_spell(index: int) -> bool:
-	if not observation_fixture or not projection.carried or _cursor_modal_open() \
+	if phantom_active() or not observation_fixture or not projection.carried or _cursor_modal_open() \
 			or is_instance_valid(_debug_editor) or not wand_magic.select(index):
 		return false
 	_active_city_tool = "wand"
@@ -4968,8 +4976,12 @@ func select_wand_spell(index: int) -> bool:
 	return true
 
 
+func phantom_active() -> bool:
+	return is_instance_valid(wand_spatial) and wand_spatial.phantom_active()
+
+
 func cast_wand_spell(aim: Vector2) -> bool:
-	if not observation_fixture or _active_city_tool != "wand" or not projection.carried \
+	if phantom_active() or not observation_fixture or _active_city_tool != "wand" or not projection.carried \
 			or active_luna_body() != actor or not actor.accepts_player_input() \
 			or is_instance_valid(_debug_editor) or _cursor_modal_open() or _world_map.visible \
 			or forest_dream_active() or is_inside_backpack() or _portal_journey.stage != PortalJourney.Stage.IDLE \
@@ -4981,14 +4993,17 @@ func cast_wand_spell(aim: Vector2) -> bool:
 	var spell: Dictionary = WandMagic.SPELLS[index]
 	var power := wand_magic.power(index)
 	var direction: Vector2 = (aim - actor.position).normalized()
-	if direction.is_zero_approx() or wand_magic.cooldowns[index] > 0.0 \
+	if (index < 4 and direction.is_zero_approx()) or wand_magic.cooldowns[index] > 0.0 \
 			or (actor.energy_remaining <= 0.0 and player_mana < float(spell["mana"])):
 		return false
 	if index == 1 and frost_cast_allowed.is_valid() and not frost_cast_allowed.call():
 		return false
-	if index != 3 and is_instance_valid(_wand_shot):
+	if index < 3 and is_instance_valid(_wand_shot):
 		return false
-	if index == 3:
+	if index >= 4:
+		if wand_spatial == null or not wand_spatial.cast(index, aim, power):
+			return false
+	elif index == 3:
 		if gust == null:
 			return false
 		gust.release_at(Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 10.0),
@@ -5937,6 +5952,8 @@ func _holds_ecology_catalog() -> bool:
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	if phantom_active():
+		return false
 	if target_id in [WandPair.ORIGINAL, WandPair.DUPLICATE]:
 		return _edit_other_wand(target_id, parameter_id, value)
 	if target_id == Administrator.ID and access.wand_mode != AccessState.DEVELOPER:
@@ -6342,6 +6359,8 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(_wand_shot):
 		_wand_shot.world_motion_scale = world_rate
 	wand_magic.tick(personal_delta)
+	if wand_spatial != null:
+		wand_spatial.tick(personal_delta)
 	if mist != null:
 		mist.tick(effect_delta)
 	if keyboard and _flask_hold >= 0.0:
@@ -6377,6 +6396,8 @@ func _physics_process(delta: float) -> void:
 		body.world_motion_scale = 1.0 if body == actor else world_rate
 		var body_clock := personal_delta if body == actor else effect_delta
 		var body_delta := body_clock * body.local_time_scale()
+		if body.magic_stasis_remaining > 0.0:
+			continue
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, body_delta)
 		if electro != null and not body.electric_charge.is_empty():
@@ -6566,6 +6587,8 @@ func _physics_process(delta: float) -> void:
 		_prompt.text = ""
 	elif _flask_hold >= FLASK_AIM_SECONDS:
 		_prompt.text = "Отпустить E · бросить"
+	elif phantom_active():
+		_prompt.text = "Фантом · Esc — вернуться к телу"
 	elif action.is_empty() and observation_fixture and _active_city_tool == "wand" and projection.carried \
 			and not is_instance_valid(_debug_editor) and not _cursor_modal_open() and not _world_map.visible:
 		var slots := wand_magic.slot_text()
@@ -6604,7 +6627,7 @@ func _update_local_camera() -> void:
 		if changed_room:
 			_camera.zoom = _outdoor_camera_zoom
 	else:
-		_camera.position = focus.position
+		_camera.position = wand_spatial.phantom_position if phantom_active() else focus.position
 		_camera.zoom = Vector2(1.25, 1.25)
 	if changed_room:
 		_room_view.set_room(room)
@@ -6613,6 +6636,10 @@ func _update_local_camera() -> void:
 
 
 func apply_player_input(movement: Vector2, jump_requested: bool = false) -> void:
+	if phantom_active():
+		wand_spatial.move_phantom(movement)
+		super.apply_player_input(Vector2.ZERO)
+		return
 	var grounded: bool = is_instance_valid(actor) and actor.motion.grounded
 	super.apply_player_input(movement, jump_requested)
 	if jump_requested and grounded and meadow_well != null and not actor.motion.grounded and actor.motion.vertical_speed > 0.0:
@@ -6621,6 +6648,12 @@ func apply_player_input(movement: Vector2, jump_requested: bool = false) -> void
 
 func _apply_keyboard_input() -> void:
 	sprint_requested = false
+	if phantom_active():
+		var movement := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		movement.x += float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+		movement.y += float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
+		apply_player_input(movement)
+		return
 	if _world_map.visible or _portal_journey.stage != PortalJourney.Stage.IDLE:
 		apply_player_input(Vector2.ZERO)
 		return
@@ -6788,6 +6821,8 @@ func _use_tunnel(point: Vector2, address: String) -> bool:
 
 
 func _nearby_action() -> String:
+	if phantom_active():
+		return ""
 	if meadow_well != null and not meadow_well.action().is_empty():
 		return meadow_well.action()
 	if music_pavilion != null and MusicPavilion.ROOM.has_point(actor.position):
@@ -6991,6 +7026,8 @@ func _update_ice_support(active: bool) -> void:
 
 
 func interact() -> bool:
+	if phantom_active():
+		return false
 	if _portal_journey.stage != PortalJourney.Stage.IDLE:
 		return false
 	if not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor):
@@ -7183,7 +7220,7 @@ func interact() -> bool:
 
 
 func exchange_nearby_wand() -> bool:
-	if not (actor as EntityBody).accepts_player_input() or not actor.motion.grounded \
+	if phantom_active() or not (actor as EntityBody).accepts_player_input() or not actor.motion.grounded \
 			or not actor.motion._has_support(actor.position, actor.motion.elevation, _surfaces, true):
 		return false
 	if not wand_pair.exchange(actor.position, _entity_location(actor.position)):
@@ -7197,7 +7234,7 @@ func exchange_nearby_wand() -> bool:
 
 
 func drop_held_wand() -> bool:
-	if not observation_fixture or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
+	if phantom_active() or not observation_fixture or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
 		return false
 	# Dropping on a conditional span would remove its own source of support.
 	if not can_return_traveler(actor.position, 0.0) or not actor._is_dry(actor.position, 0.0):
@@ -7215,7 +7252,7 @@ func _other_wand_id() -> String:
 
 
 func _can_edit_other_wand(target_id: String) -> bool:
-	return observation_fixture and target_id == _other_wand_id() \
+	return not phantom_active() and observation_fixture and target_id == _other_wand_id() \
 		and access.wand_mode in [AccessState.PLAYFUL, AccessState.DEVELOPER] \
 		and actor.accepts_player_input() and actor.motion.grounded and not actor.is_attached() \
 		and not forest_dream_active() and not is_inside_backpack() \
@@ -7232,8 +7269,10 @@ func _wand_settings_tabs(target_id: String) -> Dictionary:
 	var fields: Array[Dictionary] = []
 	for index in WandMagic.SPELLS.size():
 		var spell: Dictionary = WandMagic.SPELLS[index]
+		if index in [0, 4]:
+			fields.append({"id": "CATEGORY_" + str(index), "label": "Элементальные" if index == 0 else "Пространственно-временные", "kind": "read_only", "value": ""})
 		fields.append({"id": "SPELL_ENABLED_" + str(index), "label": spell["name"], "kind": "bool", "value": config["slots"].has(index)})
-		fields.append({"id": "SPELL_POWER_" + str(index), "label": "   " + spell["name"] + (" · время" if index in [0, 1] else " · сила"), "kind": "int",
+		fields.append({"id": "SPELL_POWER_" + str(index), "label": "   " + spell["name"] + (" · дальность" if index in [4, 5] else (" · время" if index in [0, 1, 6, 7, 8, 9] else " · сила")), "kind": "int",
 			"value": config["powers"][index], "min": 1, "max": WandMagic.POWER_LIMITS[index], "step": 1})
 	return {"Общее": [{"id": "ACCESS_LEVEL", "label": "ACCESS_LEVEL", "kind": "read_only", "value": access.wand_mode}],
 		"Заклинания": fields}
@@ -7251,7 +7290,7 @@ func _edit_other_wand(target_id: String, key: String, value: Variant) -> bool:
 
 
 func _can_hack_second_wand() -> bool:
-	return access.wand_mode == AccessState.PLAYFUL and (actor as EntityBody).accepts_player_input() \
+	return not phantom_active() and access.wand_mode == AccessState.PLAYFUL and (actor as EntityBody).accepts_player_input() \
 		and actor.motion.grounded and not is_instance_valid(_debug_editor) \
 		and wand_pair.can_hack_other(actor.position, _entity_location(actor.position))
 
@@ -7276,6 +7315,11 @@ func _set_wand_mode(mode: String) -> bool:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not keyboard or not event is InputEventKey or event.echo:
+		return
+	if phantom_active():
+		if event.pressed and event.keycode == KEY_ESCAPE:
+			wand_spatial.end_phantom()
+		get_viewport().set_input_as_handled()
 		return
 	if not event.pressed:
 		if event.keycode == KEY_TAB and _wand_tab_pending:
@@ -8500,6 +8544,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	_end_portal_journey()
 	_cancel_cursor_drag()
+	if wand_spatial != null:
+		wand_spatial.clear_transient()
 	if backpack != null:
 		backpack.end_session(false)
 		backpack.restore(data.get("backpack", {}))

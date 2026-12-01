@@ -36,6 +36,8 @@ var secondary_step_obstacle: SkeletonElevationBody2D
 var autonomous_destination := Vector2.INF
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
+var magic_stasis_remaining := 0.0
+var magic_illusion_target := Vector2.INF
 # Transient musical interest; never overwrites autonomous scripts or saved relationships.
 var music_interest := Vector2.INF
 # Transient innate attraction, never serialized as a permanent relationship.
@@ -334,11 +336,11 @@ func resume_suspended_life() -> void:
 
 
 func _can_act() -> bool:
-	return not stowed and not vortex_captured and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
+	return not stowed and not vortex_captured and magic_stasis_remaining <= 0.0 and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
 
 
 func _allows_ride() -> bool:
-	return not stowed and super._allows_ride() and get_parameter("rideable") == true \
+	return not stowed and magic_stasis_remaining <= 0.0 and super._allows_ride() and get_parameter("rideable") == true \
 		and (not has_temporary_life_only() or get_parameter("alive"))
 
 
@@ -550,7 +552,7 @@ func set_vortex_captured(captured: bool) -> void:
 
 
 func apply_impulse(planar: Vector2, vertical: float = 0.0) -> bool:
-	return not vortex_captured and sink_remaining <= 0.0 and super.apply_impulse(planar, vertical)
+	return not vortex_captured and magic_stasis_remaining <= 0.0 and sink_remaining <= 0.0 and super.apply_impulse(planar, vertical)
 
 
 func can_sink() -> bool:
@@ -670,7 +672,7 @@ func can_swim() -> bool:
 
 
 func _allows_pickup() -> bool:
-	return not stowed and can_edit_parameter("pickable") and get_parameter("pickable") == true
+	return not stowed and magic_stasis_remaining <= 0.0 and can_edit_parameter("pickable") and get_parameter("pickable") == true
 
 
 func _release_is_clear(point: Vector2, floor: float, feet: float) -> bool:
@@ -706,6 +708,9 @@ func jump() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if magic_stasis_remaining > 0.0:
+		magic_stasis_remaining = maxf(0.0, magic_stasis_remaining - delta)
+		return
 	if vortex_captured or stowed:
 		return
 	if sink_remaining > 0.0:
@@ -737,6 +742,8 @@ func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> v
 func _wander_on_support(delta: float) -> Vector2:
 	if not motion.grounded or is_attached():
 		return Vector2.ZERO
+	if magic_illusion_target.is_finite():
+		return _approach_on_support(magic_illusion_target, foot_radius() + 14.0)
 	var angel := sensed_angel()
 	if angel != null:
 		return _approach_on_support(angel.position, foot_radius() + angel.foot_radius() + 12.0)

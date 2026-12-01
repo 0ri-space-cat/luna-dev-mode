@@ -11,12 +11,20 @@ func populate(tabs: Dictionary, submit: Callable) -> void:
 		var page := VBoxContainer.new()
 		page.name = title
 		stack.add_child(page)
+		var rows := page
+		if tabs[title].size() > 10:
+			var scroll := ScrollContainer.new()
+			scroll.custom_minimum_size = Vector2(340, 360)
+			scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			page.add_child(scroll)
+			rows = VBoxContainer.new()
+			scroll.add_child(rows)
 		for spec in tabs[title]:
 			if spec.get("footer", false):
 				_add_input(footer, spec, submit)
 				continue
 			var row := HBoxContainer.new()
-			page.add_child(row)
+			rows.add_child(row)
 			var label := Label.new()
 			label.text = spec["label"]
 			label.custom_minimum_size.x = 160

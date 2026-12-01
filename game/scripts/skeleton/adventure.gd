@@ -150,6 +150,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not _ready_for_play or get_tree().paused or is_instance_valid(_impostor) or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+	if not _away and home.phantom_active():
+		if key == KEY_ESCAPE:
+			home.wand_spatial.end_phantom()
+		get_viewport().set_input_as_handled()
+		return
 	if not system_pause.mode.is_empty():
 		_handle_suspended_key(key)
 		return
@@ -865,6 +870,8 @@ func apply_local_rollback(checkpoint: Dictionary) -> bool:
 
 
 func save_game() -> bool:
+	if not _away and home.phantom_active():
+		return false
 	if not _interrupted.is_empty() or is_instance_valid(_impostor) or is_instance_valid(_court_view):
 		return false
 	var checkpoint := _continuity.duplicate(true) if _away else home.make_snapshot()
@@ -888,6 +895,8 @@ func save_game() -> bool:
 
 
 func load_game() -> bool:
+	if not _away and home.phantom_active():
+		return false
 	if _simulation_suspended(false):
 		return false
 	if _away:

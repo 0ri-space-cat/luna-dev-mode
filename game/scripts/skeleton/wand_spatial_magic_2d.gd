@@ -1,0 +1,245 @@
+extends Node2D
+## Six bounded effects within the current physical scene. Projections are
+## deliberately never registered in the entity registry or observation system.
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const AIM_RADIUS := 28.0
+const TARGET_REACH := 150.0
+const ILLUSION_REACH := 150.0
+const PHANTOM_REACH := 200.0
+const PHANTOM_SPEED := 100.0
+var home: Node
+var illusion_position := Vector2.INF
+var illusion_height := 0.0
+var illusion_scene := ""
+var illusion_remaining := 0.0
+var phantom_position := Vector2.INF
+var phantom_height := 0.0
+var phantom_scene := ""
+var phantom_origin := Vector2.ZERO
+var phantom_deadline := 0
+var phantom_direction := Vector2.ZERO
+var _showed_stasis := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	z_index = 12
+
+
+func phantom_active() -> bool:
+	return phantom_deadline > 0
+
+
+func _compatible(body: Body) -> bool:
+	return is_instance_valid(body) and body.visible and not body.stowed \
+		and not body.vortex_captured and not body.is_attached() and not body.has_passenger() \
+		and body.sink_remaining <= 0.0 and not body.ghost_phased and body.magic_stasis_remaining <= 0.0
+
+
+func _point(body: Body) -> Vector3:
+	return Vector3(body.position.x, body.position.y, body.motion.elevation)
+
+
+func _clear_path(from: Vector3, to: Vector3) -> bool:
+	return Body.segment_clears_walls(from + Vector3(0, 0, 8), to + Vector3(0, 0, 8), home._walls)
+
+
+func _local(body: Body, point: Vector3, reach: float) -> bool:
+	return point.is_finite() and _point(body).distance_to(point) <= reach \
+		and home._phase_scene(body.position) == home._phase_scene(Vector2(point.x, point.y)) \
+		and _clear_path(_point(body), point)
+
+
+func _safe(body: Body, point: Vector3, ignore: Array = []) -> bool:
+	var planar := Vector2(point.x, point.y)
+	# Stable authored support: observation-dependent or temporary bridges
+	# cannot become an arrival anchor as a side effect of moving the camera.
+	return body.motion._has_support(planar, point.z, home._decks, true) \
+		and home._friend_safe(body, planar, point.z, ignore)
+
+
+func _aim_landing(body: Body, aim: Vector2, reach: float) -> Vector3:
+	var heights: Array[float] = [body.motion.elevation]
+	for surface in home._decks:
+		var height: float = surface["height"]
+		if not heights.has(height):
+			heights.append(height)
+	for height in heights:
+		var planar := aim + Vector2(0, height)
+		var point := Vector3(planar.x, planar.y, height)
+		if _point(body).distance_to(point) >= 16.0 and _local(body, point, reach) and _safe(body, point):
+			return point
+	return Vector3.INF
+
+
+func _target(caster: Body, aim: Vector2, reach: float) -> Body:
+	var nearest := AIM_RADIUS * AIM_RADIUS
+	var result: Body
+	for identity in home.entities.list_ids():
+		var body := home.entities.get_entity(identity) as Body
+		if body == caster or not _compatible(body) or not _local(caster, _point(body), reach):
+			continue
+		var feet := body.position - Vector2(0, body.motion.elevation)
+		var head := feet - Vector2(0, body.body_height())
+		var probe := Geometry2D.get_closest_point_to_segment(aim, feet, head)
+		var distance := aim.distance_squared_to(probe)
+		if distance < nearest:
+			nearest = distance
+			result = body
+	return result
+
+
+func cast(index: int, aim: Vector2, power: int) -> bool:
+	var caster := home.actor as Body
+	if not _compatible(caster) or not caster.motion.grounded or phantom_active():
+		return false
+	if index != 9 and not home.spatial_shift.visible_world().has_point(aim):
+		return false
+	match index:
+		4: # BLINK
+			var landing := _aim_landing(caster, aim, float(power))
+			if not landing.is_finite():
+				return false
+			return home.spatial_shift.phase_shift(caster, landing)
+		5: # SWAP: both destinations are checked before changing either body.
+			var target := _target(caster, aim, float(power))
+			if target == null or not target.motion.grounded or not target.get_parameter("alive"):
+				return false
+			var origin := _point(caster)
+			var destination := _point(target)
+			if not _safe(caster, destination, [target.entity_id]) or not _safe(target, origin, [caster.entity_id]):
+				return false
+			var address: String = home._entity_location(caster.position)
+			home.spatial_shift._start_flash(target)
+			home.spatial_shift._land(target, origin, address)
+			home.spatial_shift._land(caster, destination, address)
+			return true
+		6: # TIME_ECHO: real, per-instance position history only.
+			var target := _target(caster, aim, TARGET_REACH)
+			if target == null or not target.get_parameter("alive"):
+				return false
+			var past: Vector3 = home._phase_history.past_position(target.entity_id, target.get_instance_id(),
+				home._phase_scene(target.position), power)
+			if not past.is_finite() or not _safe(target, past) or not _local(target, past, PHANTOM_REACH):
+				return false
+			return home.spatial_shift.phase_shift(target, past)
+		7: # STASIS: preserve physical impulse and elevation in the body.
+			var target := _target(caster, aim, TARGET_REACH)
+			if target == null or not target.get_parameter("alive"):
+				return false
+			for identity in home.entities.list_ids():
+				var body := home.entities.get_entity(identity) as Body
+				if body.magic_stasis_remaining > 0.0:
+					return false
+			target.magic_stasis_remaining = float(power)
+			target._stop_active_motion()
+			return true
+		8: # ILLUSION: a visual stimulus, no collision body or inventory.
+			var landing := _aim_landing(caster, aim, ILLUSION_REACH)
+			if not landing.is_finite():
+				return false
+			illusion_position = Vector2(landing.x, landing.y)
+			illusion_height = landing.z
+			illusion_scene = home._phase_scene(illusion_position)
+			illusion_remaining = float(power)
+			_update_illusion_targets()
+			queue_redraw()
+			return true
+		9: # PHANTOM: independent, real-time capped scouting projection.
+			home.apply_player_input(Vector2.ZERO)
+			phantom_origin = caster.position
+			phantom_position = caster.position
+			phantom_height = caster.motion.elevation
+			phantom_scene = home._phase_scene(caster.position)
+			phantom_direction = Vector2.ZERO
+			phantom_deadline = Time.get_ticks_msec() + mini(power, 5) * 1000
+			queue_redraw()
+			return true
+	return false
+
+
+func _update_illusion_targets() -> void:
+	var stimulus := Vector3(illusion_position.x, illusion_position.y, illusion_height)
+	for identity in home.entities.list_ids():
+		var body := home.entities.get_entity(identity) as Body
+		body.magic_illusion_target = Vector2.INF
+		if illusion_remaining <= 0.0 or body == home.actor or not _compatible(body) \
+				or not body._can_act() or not body.get_parameter("ai_enabled") \
+				or home._phase_scene(body.position) != illusion_scene \
+				or absf(body.motion.elevation - illusion_height) > 16.0 \
+				or _point(body).distance_to(stimulus) > ILLUSION_REACH or not _clear_path(_point(body), stimulus):
+			continue
+		body.magic_illusion_target = illusion_position
+
+
+func tick(delta: float) -> void:
+	var was_active := illusion_remaining > 0.0
+	if was_active:
+		illusion_remaining = maxf(0.0, illusion_remaining - delta)
+		_update_illusion_targets()
+	var frozen := false
+	for identity in home.entities.list_ids():
+		if (home.entities.get_entity(identity) as Body).magic_stasis_remaining > 0.0:
+			frozen = true
+			break
+	if was_active or frozen or _showed_stasis:
+		queue_redraw()
+	_showed_stasis = frozen
+
+
+func move_phantom(direction: Vector2) -> void:
+	if phantom_active() and direction.is_finite():
+		phantom_direction = direction.limit_length()
+
+
+func _process(delta: float) -> void:
+	if not phantom_active():
+		return
+	if Time.get_ticks_msec() >= phantom_deadline or not home.is_visible_in_tree() or not home.can_process() \
+			or not is_instance_valid(home.actor) or not home.actor.accepts_player_input():
+		end_phantom()
+		return
+	var candidate := phantom_position + phantom_direction * PHANTOM_SPEED * minf(delta, 0.1)
+	if candidate.distance_to(phantom_origin) <= PHANTOM_REACH and home._phase_scene(candidate) == phantom_scene \
+			and _clear_path(Vector3(phantom_position.x, phantom_position.y, phantom_height),
+				Vector3(candidate.x, candidate.y, phantom_height)):
+		phantom_position = candidate
+	queue_redraw()
+
+
+func end_phantom() -> void:
+	phantom_deadline = 0
+	phantom_position = Vector2.INF
+	phantom_direction = Vector2.ZERO
+	if is_instance_valid(home.actor) and home.is_visible_in_tree():
+		home._update_local_camera()
+		home._camera.reset_smoothing()
+	queue_redraw()
+
+
+func clear_transient() -> void:
+	if phantom_active():
+		end_phantom()
+	illusion_remaining = 0.0
+	illusion_position = Vector2.INF
+	_update_illusion_targets()
+	queue_redraw()
+
+
+func _draw() -> void:
+	if illusion_remaining > 0.0:
+		_draw_echo(illusion_position - Vector2(0, illusion_height), Color(0.67, 0.76, 1.0, 0.55))
+	if phantom_active():
+		_draw_echo(phantom_position - Vector2(0, phantom_height), Color(0.76, 0.96, 1.0, 0.8))
+	if is_instance_valid(home):
+		for identity in home.entities.list_ids():
+			var body := home.entities.get_entity(identity) as Body
+			if body.magic_stasis_remaining > 0.0:
+				draw_arc(body.position - Vector2(0, body.motion.elevation + 8.0), body.foot_radius() + 8.0,
+					0.0, TAU, 28, Color(0.65, 0.85, 1.0, 0.8), 2.0, true)
+
+
+func _draw_echo(point: Vector2, tint: Color) -> void:
+	draw_circle(point - Vector2(0, 18), 8.0, tint)
+	draw_circle(point - Vector2(0, 6), 11.0, tint)
+	draw_arc(point, 14.0, 0.0, TAU, 24, tint, 1.5, true)
