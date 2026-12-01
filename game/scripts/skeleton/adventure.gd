@@ -72,6 +72,8 @@ func _ready() -> void:
 	system_pause.ended.connect(_on_pause_ended)
 	home.vortex_visit_requested = _start_vortex_visit
 	home.frost_cast_allowed = _allow_frost
+	home.supernova_work_requested = _reserve_supernova_work
+	home.supernova_pressure = func(): return events.reserved_work
 	home.restriction_text = _restriction_label
 	home.court_effect = _active_court_effect
 	home.dismiss_court_effect = _dismiss_court_effect
@@ -119,6 +121,7 @@ func _process(delta: float) -> void:
 	if not _ready_for_play or _simulation_suspended():
 		return
 	journal.advance(delta)
+	events.advance_work(delta)
 	if not court_journal.effect.is_empty() and _active_court_effect().is_empty():
 		court_journal.clear_effect()
 	_tick_rare_encounters()
@@ -373,6 +376,13 @@ func _persist_home_history() -> bool:
 		return false
 	_continuity = checkpoint
 	return true
+
+
+func _reserve_supernova_work() -> bool:
+	if _away or _simulation_suspended() or not _interrupted.is_empty() or not mark_safe_state():
+		return false
+	# Real shared simulation work, not a series of fabricated queue events.
+	return events.reserve_work(72.0)
 
 
 func demonstrate_overload() -> bool:

@@ -38,6 +38,9 @@ func _run() -> void:
 	assert(await _space_and_time())
 	assert(home.apply_snapshot(baseline))
 	assert(await _projections())
+	assert(home.apply_snapshot(baseline))
+	assert(_catalogue_migration())
+	assert(_late_magic())
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:
@@ -249,6 +252,63 @@ func _projections() -> bool:
 	home.wand_spatial.phantom_deadline = Time.get_ticks_msec() - 1
 	home.wand_spatial._process(0.0)
 	assert(not home.phantom_active() and actor.position == origin and not home.wand_spatial.is_processing())
+	return true
+
+
+func _catalogue_migration() -> bool:
+	var magic := Magic.new()
+	var old := magic.snapshot({})
+	old["cooldowns"].resize(10)
+	for config in old["loadouts"].values():
+		config["powers"].resize(10)
+		config["slots"] = [4, 5, 6, 9]
+		config["selected"] = 4
+	old["selected"] = 4
+	assert(magic.restore(old))
+	assert(magic.slots == [4, 5, 6, 9] and magic.selected == 4 and magic.cooldowns.size() == 12)
+	assert(magic.loadouts[magic.retained]["powers"].size() == 12 and not magic.slots.has(Magic.SUPERNOVA))
+	assert(not magic.set_enabled(magic.retained, Magic.HACK, true))
+	return true
+
+
+func _late_magic() -> bool:
+	assert(_equip([Magic.SUPERNOVA, Magic.HACK]))
+	var fox := home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
+	home._place_friend(fox, home.actor.position + Vector2(55, 0), 0.0)
+	assert(fox.set_parameter("ai_enabled", false))
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(home.actor.position))
+	assert(fox._impulse_velocity.x > 0.0 and game.journal.serial == 0 and game.events.reserved_work == 72.0)
+	assert(not home.cast_wand_spell(home.actor.position))
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(home.actor.position + Vector2(120, 0)))
+	assert(home._wand_shot.reflects and home._wand_shot.wall_reflection_only)
+	var shot := home._wand_shot.snapshot()
+	assert(not home.FlaskPortion.valid_snapshot(shot) and home.FlaskPortion.valid_snapshot(shot, true))
+	assert(game.save_game() and game.load_game() and home._wand_shot.reflects)
+	home._wand_shot.free()
+	home._open_hack_impact(home.actor.entity_id, home.actor.get_instance_id())
+	assert(not is_instance_valid(home._debug_editor))
+	assert(home._set_wand_mode(home.AccessState.DEVELOPER))
+	home._open_hack_impact(home.actor.entity_id, home.actor.get_instance_id())
+	assert(is_instance_valid(home._debug_editor))
+	home._toggle_debug_editor()
+	fox = home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
+	home._place_friend(fox, home.actor.position + Vector2(130, 0), 0.0)
+	home._open_hack_impact(fox.entity_id, fox.get_instance_id())
+	assert(is_instance_valid(home._debug_editor))
+	home._toggle_debug_editor()
+	assert(home.get_wand_editor_tabs(fox.entity_id).is_empty())
+	game.events.clear_pending()
+	# Refill for a controlled rapid-cast test; mana is tested independently above.
+	home.player_mana = home.RESOURCE_MAX
+	home.wand_magic.tick(2.0)
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(home.actor.position))
+	home.wand_magic.tick(2.0)
+	game.events.advance_work(2.0)
+	assert(home.cast_wand_spell(home.actor.position))
+	home.wand_magic.tick(2.0)
+	game.events.advance_work(2.0)
+	# The third rapid cast crosses the shared budget. No fabricated events.
+	assert(not home.cast_wand_spell(home.actor.position) and not game.journal.pending.is_empty())
 	return true
 
 

@@ -14,6 +14,7 @@ var home: Node
 var _origin := Vector2.ZERO
 var _heading := Vector2.RIGHT
 var _remaining := 0.0
+var _radial := false
 
 
 func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int) -> void:
@@ -34,8 +35,30 @@ func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int) ->
 		var strength := 11.0 * power * lerpf(1.0, 0.35, maxf(ahead, 0.0) / REACH)
 		# A floor-level gust slides bodies. Water resistance and ordinary collision still apply.
 		body.apply_impulse(heading * minf(strength, body._total_mass() * MAX_PUSH_SPEED))
+	_radial = false
 	_origin = center - Vector2(0, origin.z)
 	_heading = heading
+	_remaining = FLASH_SECONDS
+	queue_redraw()
+
+
+func release_radial(origin: Vector3, emitter: Body, power: int) -> void:
+	var center := Vector2(origin.x, origin.y)
+	var scene: String = home._phase_scene(center)
+	for identity in home.entities.list_ids():
+		var body := home.entities.get_entity(identity) as Body
+		if body == emitter or body.stowed or not eligible(body) or home._phase_scene(body.position) != scene:
+			continue
+		var offset := body.position - center
+		var distance := offset.length()
+		var height := body.motion.elevation + body.body_height() * 0.55
+		if distance <= 0.001 or distance > REACH or absf(height - origin.z) > HEIGHT \
+				or not Body.segment_clears_walls(origin, Vector3(body.position.x, body.position.y, height), home._walls):
+			continue
+		var strength := 16.0 * power * lerpf(1.0, 0.25, distance / REACH)
+		body.apply_impulse(offset.normalized() * minf(strength, body._total_mass() * MAX_PUSH_SPEED))
+	_radial = true
+	_origin = center - Vector2(0, origin.z)
 	_remaining = FLASH_SECONDS
 	queue_redraw()
 
@@ -65,6 +88,11 @@ func _draw() -> void:
 	if _remaining <= 0.0:
 		return
 	var progress := 1.0 - _remaining / FLASH_SECONDS
+	if _radial:
+		var radius := REACH * (0.12 + progress * 0.88)
+		draw_arc(_origin, radius, 0.0, TAU, 48, Color(1.0, 0.7, 0.37, 1.0 - progress), 4.0, true)
+		draw_circle(_origin, 24.0 * (1.0 - progress), Color(1.0, 0.93, 0.72, 0.5 * (1.0 - progress)))
+		return
 	var side := _heading.orthogonal()
 	for stripe in [-1, 0, 1]:
 		var end := _origin + _heading * REACH * (0.22 + progress * 0.78) + side * float(stripe) * (12.0 + progress * 36.0)

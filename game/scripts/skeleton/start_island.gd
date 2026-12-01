@@ -322,6 +322,10 @@ var _fish_surfaces: Array[Dictionary] = []
 var wand_pair := WandPair.new()
 var wand_mode_requested: Callable
 var frost_cast_allowed: Callable
+var supernova_work_requested: Callable
+var supernova_pressure: Callable
+const HACK_IMPACT_REACH := 260.0
+var _hack_editor_body: EntityBody
 var court_effect: Callable
 var dismiss_court_effect: Callable
 var restriction_text: Callable
@@ -4993,14 +4997,18 @@ func cast_wand_spell(aim: Vector2) -> bool:
 	var spell: Dictionary = WandMagic.SPELLS[index]
 	var power := wand_magic.power(index)
 	var direction: Vector2 = (aim - actor.position).normalized()
-	if (index < 4 and direction.is_zero_approx()) or wand_magic.cooldowns[index] > 0.0 \
+	if ((index < 4 or index == WandMagic.HACK) and direction.is_zero_approx()) or wand_magic.cooldowns[index] > 0.0 \
 			or (actor.energy_remaining <= 0.0 and player_mana < float(spell["mana"])):
 		return false
 	if index == 1 and frost_cast_allowed.is_valid() and not frost_cast_allowed.call():
 		return false
-	if index < 3 and is_instance_valid(_wand_shot):
+	if (index < 3 or index == WandMagic.HACK) and is_instance_valid(_wand_shot):
 		return false
-	if index >= 4:
+	if index == WandMagic.SUPERNOVA:
+		if gust == null or not supernova_work_requested.is_valid() or not supernova_work_requested.call():
+			return false
+		gust.release_radial(Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 10.0), actor, power)
+	elif index >= 4 and index != WandMagic.HACK:
 		if wand_spatial == null or not wand_spatial.cast(index, aim, power):
 			return false
 	elif index == 3:
@@ -5023,17 +5031,54 @@ func cast_wand_spell(aim: Vector2) -> bool:
 
 func _new_wand_shot(index: int) -> FlaskPortion:
 	var portion := FlaskPortion.new()
-	portion.reflects = false
+	portion.reflects = index == WandMagic.HACK
+	portion.wall_reflection_only = portion.reflects
 	portion.projectile_tint = WandMagic.SPELLS[index]["color"]
 	portion.surfaces = _surfaces
 	portion.walls = _walls
 	portion.world_motion_scale = _world_motion_scale()
 	portion.hit_body = _find_flask_contact
 	portion.hit_water = _flask_water_contact
-	portion.landed = _apply_consumable
+	portion.landed = _apply_hack_hit if index == WandMagic.HACK else _apply_consumable
 	add_child(portion)
 	_wand_shot = portion
 	return portion
+
+
+func _apply_hack_hit(_effects: Array, receiver: EntityBody, _impact: Vector2, _water: WaterVolume, _height: float, _heading: Vector2) -> bool:
+	if is_instance_valid(receiver):
+		_open_hack_impact.call_deferred(receiver.entity_id, receiver.get_instance_id())
+	return true
+
+
+func _open_hack_impact(identity: String, instance: int) -> void:
+	if not visible or is_instance_valid(_debug_editor) or phantom_active() or _cursor_modal_open() or _world_map.visible \
+			or not projection.carried or active_luna_body() != actor or forest_dream_active() or is_inside_backpack() \
+			or _portal_journey.stage != PortalJourney.Stage.IDLE or (system_pause != null and not system_pause.mode.is_empty()):
+		return
+	var target := _wand_target(identity)
+	if not is_instance_valid(target) or target.get_instance_id() != instance or not target.visible \
+			or _phase_scene(target.position) != _phase_scene(actor.position):
+		return
+	if target == actor:
+		if _luna_self_rights():
+			_toggle_debug_editor(SELF_TARGET_ID)
+		return
+	# Only the actually struck entity gets the temporary extended reach. System
+	# targets (including the Administrator) retain their ordinary permissions.
+	if target.entity_id == Administrator.ID:
+		return
+	_hack_editor_body = target
+	_toggle_debug_editor(identity)
+	if not is_instance_valid(_debug_editor):
+		_hack_editor_body = null
+
+
+func _wand_edit_reach(target: EntityBody) -> float:
+	if is_instance_valid(target) and is_instance_valid(_hack_editor_body) and target == _hack_editor_body \
+			and target.visible and _phase_scene(target.position) == _phase_scene(actor.position):
+		return HACK_IMPACT_REACH
+	return super._wand_edit_reach(target)
 
 
 func _restore_wand_shot(data: Dictionary) -> void:
@@ -5066,6 +5111,9 @@ func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, 
 	var first := INF
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
+		if effects.size() == 1 and effects[0].get("id") == WandMagic.HACK_EFFECT \
+				and (body.stowed or (_am_is_hidden(body) and not _am_revealed(body)) or _phase_scene(body.position) != _phase_scene(actor.position)):
+			continue
 		if not body.visible or (not body.get_parameter("alive") and body.life_suspended_remaining <= 0.0 \
 				and not _accepts_inactive_flask(body, effects)) \
 				or (body == actor and not can_hit_thrower):
@@ -5121,7 +5169,7 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 	if effects.size() != 1:
 		return false
 	var id: String = effects[0]["id"]
-	return (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
+	return id == WandMagic.HACK_EFFECT or (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
 		or (id in ["WIND", "GHOST"] and AlchemyGust.eligible(body)) \
 		or (id == "CLEAR" and body.ghost_phased) \
 		or (id == "TEMPO" and body.record.category in ["prop", "fridge"]) \
@@ -6527,6 +6575,8 @@ func _physics_process(delta: float) -> void:
 			_status.text += " %.1f с" % wand_magic.cooldowns[wand_magic.selected]
 	elif freeze_selected:
 		_status.text += "  ·  Заморозка"
+	if supernova_pressure.is_valid() and float(supernova_pressure.call()) >= 80.0:
+		_status.text += "  ·  ▲ Нестабильность"
 	if not crystal_observer.luna_eyes_open:
 		_status.text += "  ·  Глаза закрыты"
 	if _alchemy_bubble.remaining > 0.0:
@@ -7267,11 +7317,15 @@ func _wand_settings_tabs(target_id: String) -> Dictionary:
 	wand_magic.sync_pair(wand_pair.retained, true)
 	var config: Dictionary = wand_magic.loadouts[target_id]
 	var fields: Array[Dictionary] = []
-	for index in WandMagic.SPELLS.size():
+	for index in [0, 1, 2, 3, WandMagic.SUPERNOVA, 4, 5, 6, 7, 8, 9, WandMagic.HACK]:
 		var spell: Dictionary = WandMagic.SPELLS[index]
-		if index in [0, 4]:
-			fields.append({"id": "CATEGORY_" + str(index), "label": "Элементальные" if index == 0 else "Пространственно-временные", "kind": "read_only", "value": ""})
+		if index in [0, 4, WandMagic.HACK]:
+			fields.append({"id": "CATEGORY_" + str(index), "label": "Элементальные" if index == 0 else ("???" if index == WandMagic.HACK else "Пространственно-временные"), "kind": "read_only", "value": ""})
 		fields.append({"id": "SPELL_ENABLED_" + str(index), "label": spell["name"], "kind": "bool", "value": config["slots"].has(index)})
+		if index == WandMagic.SUPERNOVA:
+			fields.append({"id": "SUPERNOVA_WARNING", "label": "▲ Нестабильное заклинание.", "kind": "read_only", "value": "Рекомендуем не включать до отладки.", "warning": true})
+		if index == WandMagic.HACK:
+			continue
 		fields.append({"id": "SPELL_POWER_" + str(index), "label": "   " + spell["name"] + (" · дальность" if index in [4, 5] else (" · время" if index in [0, 1, 6, 7, 8, 9] else " · сила")), "kind": "int",
 			"value": config["powers"][index], "min": 1, "max": WandMagic.POWER_LIMITS[index], "step": 1})
 	return {"Общее": [{"id": "ACCESS_LEVEL", "label": "ACCESS_LEVEL", "kind": "read_only", "value": access.wand_mode}],
@@ -7778,6 +7832,7 @@ func _toggle_debug_editor(selected: String = "") -> void:
 		super._toggle_debug_editor()
 	var editor_open := is_instance_valid(_debug_editor)
 	if not editor_open:
+		_hack_editor_body = null
 		_backpack_editor_slot = -1
 		_wand_editor_target = ""
 	if system_pause != null:
@@ -8684,6 +8739,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_wand_hold = 0.0
 	_wand_tab_pending = false
 	_wand_editor_target = ""
+	_hack_editor_body = null
 	_sync_w8()
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)

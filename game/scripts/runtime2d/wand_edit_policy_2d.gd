@@ -8,7 +8,7 @@ var last_error := ""
 
 
 func authorize(player: Node2D, target: Node2D, current_location_id: String,
-		wand_projection, tool_access, parameter_registry, parameter_id: String) -> bool:
+		wand_projection, tool_access, parameter_registry, parameter_id: String, reach: float = REACH_PX) -> bool:
 	last_error = ""
 	if not is_instance_valid(player) or not is_instance_valid(target):
 		return _fail("MISSING_ENTITY")
@@ -18,7 +18,7 @@ func authorize(player: Node2D, target: Node2D, current_location_id: String,
 		return _fail("WAND_NOT_CARRIED")
 	if str(player.get_world_location_id()) != current_location_id or str(target.get_world_location_id()) != current_location_id:
 		return _fail("OTHER_LOCATION")
-	if player.global_position.distance_squared_to(target.global_position) > REACH_PX * REACH_PX:
+	if player.global_position.distance_squared_to(target.global_position) > reach * reach:
 		return _fail("OUT_OF_REACH")
 	if player == target:
 		return _fail("REQUIRES_SELF_HACK_FLOW")

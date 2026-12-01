@@ -135,17 +135,22 @@ func request_wand_parameter_edit(target_id: String, parameter_id: String, value:
 		return false
 	var target := _wand_target(target_id)
 	var key := Parameters.storage_id(parameter_id)
-	if not wand_policy.authorize(caster, target, _entity_location(caster.position), projection, access, parameters, key):
+	var reach := _wand_edit_reach(target)
+	if not wand_policy.authorize(caster, target, _entity_location(caster.position), projection, access, parameters, key, reach):
 		return false
 	var offset := caster.global_position - target.global_position
 	var height_gap: float = caster.motion.elevation - target.motion.elevation
-	if Vector3(offset.x, offset.y, height_gap).length_squared() > WandPolicy.REACH_PX * WandPolicy.REACH_PX:
+	if Vector3(offset.x, offset.y, height_gap).length_squared() > reach * reach:
 		return false
 	return commands.execute_set(target, key, value, caster.entity_id, "wand:luna")
 
 
 func _wand_caster() -> EntityBody:
 	return actor as EntityBody
+
+
+func _wand_edit_reach(_target: EntityBody) -> float:
+	return WandPolicy.REACH_PX
 
 
 func make_snapshot() -> Dictionary:
@@ -567,11 +572,12 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 	if caster == null or not caster.accepts_player_input():
 		return {}
 	var target := _wand_target(target_id)
-	if not wand_policy.authorize(caster, target, _entity_location(caster.position), projection, access, parameters, "mass"):
+	var reach := _wand_edit_reach(target)
+	if not wand_policy.authorize(caster, target, _entity_location(caster.position), projection, access, parameters, "mass", reach):
 		return {}
 	var offset := Vector3(caster.position.x - target.position.x, caster.position.y - target.position.y,
 		caster.motion.elevation - target.motion.elevation)
-	if offset.length_squared() > WandPolicy.REACH_PX * WandPolicy.REACH_PX:
+	if offset.length_squared() > reach * reach:
 		return {}
 	var tabs := {}
 	for tab in Parameters.EDITOR_TABS:

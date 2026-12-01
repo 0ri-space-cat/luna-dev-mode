@@ -16,12 +16,14 @@ var _active_depth := 0
 var _active_root := 0
 var dropped_count := 0
 var processed_count := 0
+const WORK_DECAY_PER_SECOND := 20.0
+var reserved_work := 0.0
 
 
 func enqueue(event: Dictionary) -> bool:
 	if str(event.get("type", "")).is_empty():
 		return false
-	if _queue.size() >= MAX_QUEUE:
+	if float(_queue.size()) + reserved_work >= MAX_QUEUE:
 		_drop("Queue capacity exceeded")
 		return false
 	var queued: Dictionary = event.duplicate(true)
@@ -57,6 +59,21 @@ func drain(rule_engine) -> int:
 	return handled
 
 
+func advance_work(delta: float) -> void:
+	if is_finite(delta) and delta > 0.0:
+		reserved_work = maxf(0.0, reserved_work - delta * WORK_DECAY_PER_SECOND)
+
+
+func reserve_work(amount: float) -> bool:
+	if not is_finite(amount) or amount <= 0.0 or amount > MAX_QUEUE:
+		return false
+	if reserved_work + _queue.size() + amount > MAX_QUEUE:
+		_drop("Queue capacity exceeded")
+		return false
+	reserved_work += amount
+	return true
+
+
 func pending_count() -> int:
 	return _queue.size()
 
@@ -68,3 +85,4 @@ func _drop(reason: String) -> void:
 
 func clear_pending() -> void:
 	_queue.clear()
+	reserved_work = 0.0

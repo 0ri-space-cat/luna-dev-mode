@@ -27,6 +27,8 @@ func populate(tabs: Dictionary, submit: Callable) -> void:
 			rows.add_child(row)
 			var label := Label.new()
 			label.text = spec["label"]
+			if spec.get("warning", false):
+				label.add_theme_color_override("font_color", Color("f47d82"))
 			label.custom_minimum_size.x = 160
 			row.add_child(label)
 			_add_input(row, spec, submit)

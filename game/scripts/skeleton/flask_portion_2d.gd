@@ -19,6 +19,7 @@ var _elapsed := 0.0
 var bounced := false
 # Elemental bolts use the same motion and contacts but do not reflect.
 var reflects := true
+var wall_reflection_only := false
 var projectile_tint := Color("9fefe0")
 
 
@@ -40,7 +41,7 @@ func launch(point: Vector2, height: float, direction: Vector2, anchor: Array) ->
 
 
 func _surface_bounciness() -> float:
-	return 0.0 if bounced or not reflects else super._surface_bounciness()
+	return 0.0 if bounced or not reflects or wall_reflection_only else super._surface_bounciness()
 
 
 func _wall_contact(_collider: Object, _speed: float) -> void:
@@ -49,6 +50,8 @@ func _wall_contact(_collider: Object, _speed: float) -> void:
 		return
 	if bounced:
 		configure_dynamics(1.0, 0.0)
+		if wall_reflection_only:
+			queue_free()
 		return
 	bounced = true
 
@@ -97,8 +100,9 @@ func snapshot() -> Dictionary:
 		"elapsed": _elapsed, "bounced": bounced}
 
 
-static func valid_snapshot(data: Variant) -> bool:
-	if not data is Dictionary or data.size() != 6 or not Profile.valid_effects(data.get("effects"), false) \
+static func valid_snapshot(data: Variant, allow_wand_signal: bool = false) -> bool:
+	if not data is Dictionary or data.size() != 6 \
+			or not (Profile.valid_effects(data.get("effects"), false) or (allow_wand_signal and data.get("effects") == [{"id": "WAND_SIGNAL", "value": 1}])) \
 			or not _valid_pair(data.get("position"), 100000.0) or not _valid_pair(data.get("impulse"), SPEED + 1.0) \
 			or not data.get("motion") is Dictionary or not data.get("bounced") is bool:
 		return false

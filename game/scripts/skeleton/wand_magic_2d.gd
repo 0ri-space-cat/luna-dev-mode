@@ -1,6 +1,9 @@
 extends RefCounted
 ## Fixed catalogue: elemental and spatial/temporal spells, four physical slots.
 ## Values are DEV tuning, not a new consumable recipe catalogue.
+const SUPERNOVA := 10
+const HACK := 11
+const HACK_EFFECT := "WAND_SIGNAL"
 const SPELLS := [
 	{"id": "FIREBALL", "name": "Огонь", "effect": "PYRO", "power": 8, "mana": 10.0, "cooldown": 1.0, "color": Color("f6a065")},
 	{"id": "FREEZE", "name": "Лёд", "effect": "ICE", "power": 7, "mana": 8.0, "cooldown": 1.0, "color": Color("a6d9fc")},
@@ -12,16 +15,18 @@ const SPELLS := [
 	{"id": "STASIS", "name": "Стазис", "power": 3, "mana": 16.0, "cooldown": 6.0},
 	{"id": "ILLUSION", "name": "Иллюзия", "power": 6, "mana": 10.0, "cooldown": 8.0},
 	{"id": "PHANTOM", "name": "Фантом", "power": 5, "mana": 15.0, "cooldown": 8.0},
+	{"id": "SUPERNOVA", "name": "Сверхновая", "power": 20, "mana": 24.0, "cooldown": 2.0},
+	{"id": "HACK_SPELL", "name": "▓▒?░", "effect": HACK_EFFECT, "power": 1, "mana": 12.0, "cooldown": 2.0, "color": Color("d990f8")},
 ]
 const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Pair = preload("res://scripts/skeleton/wand_pair_2d.gd")
-const POWER_LIMITS := [20, 40, 16, 24, 180, 180, 60, 5, 8, 5]
-const POWER_DEFAULTS := [8, 7, 8, 16, 120, 120, 10, 3, 6, 5]
+const POWER_LIMITS := [20, 40, 16, 24, 180, 180, 60, 5, 8, 5, 32, 1]
+const POWER_DEFAULTS := [8, 7, 8, 16, 120, 120, 10, 3, 6, 5, 20, 1]
 # Physical settings and selection belong to the wand. Spell recovery belongs
 # to the caster and is deliberately shared across both instances.
 var loadouts := {Pair.ORIGINAL: _defaults()}
 var retained := Pair.ORIGINAL
-var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var selected: int:
 	get:
 		return int(loadouts[retained]["selected"])
@@ -121,7 +126,7 @@ func snapshot(shot: Dictionary) -> Dictionary:
 static func projectile_index(effects: Array) -> int:
 	if effects.size() != 1 or not effects[0] is Dictionary:
 		return -1
-	for index in 3:
+	for index in [0, 1, 2, HACK]:
 		if effects[0].get("id") == SPELLS[index]["effect"] and _integer_between(effects[0].get("value"), 1, POWER_LIMITS[index]):
 			return index
 	return -1
@@ -169,7 +174,7 @@ func restore(raw: Variant) -> bool:
 	var slot: Variant = raw.get("selected")
 	var times: Variant = raw.get("cooldowns")
 	var shot: Variant = raw.get("shot")
-	if not times is Array or times.size() not in [4, SPELLS.size()] or not shot is Dictionary:
+	if not times is Array or times.size() not in [4, 10, SPELLS.size()] or not shot is Dictionary:
 		return false
 	var catalogue_size: int = times.size()
 	if not _integer_between(slot, -1, catalogue_size - 1) or (raw.size() == 3 and catalogue_size != 4):
@@ -179,8 +184,12 @@ func restore(raw: Variant) -> bool:
 		if typeof(time) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(time)) \
 				or float(time) < 0.0 or float(time) > SPELLS[index]["cooldown"]:
 			return false
-	if not shot.is_empty() and (not Portion.valid_snapshot(shot) or shot["bounced"] or projectile_index(shot["effects"]) < 0):
-		return false
+	if not shot.is_empty():
+		if not Portion.valid_snapshot(shot, true):
+			return false
+		var projectile := projectile_index(shot["effects"])
+		if projectile < 0 or projectile >= catalogue_size or (shot["bounced"] and projectile != HACK):
+			return false
 	var next_loadouts := {}
 	var next_retained := Pair.ORIGINAL
 	if raw.size() == 3:
