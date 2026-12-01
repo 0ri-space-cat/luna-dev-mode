@@ -33,7 +33,33 @@ func _key(code: Key, shift: bool = false) -> void:
 	root.push_input(event, true)
 
 
+func _check_bounded_evidence() -> void:
+	var evidence := Cases.new()
+	var first := ""
+	for index in Cases.KILL_RECORDS_PER_VICTIM:
+		var episode := evidence.begin_death_episode("SAME_FAUNA")
+		if first.is_empty():
+			first = episode
+		assert(evidence.suspect_kill(episode) and evidence.confirm_kill(episode))
+	var pending := evidence.begin_death_episode("SAME_FAUNA")
+	assert(evidence.suspect_kill(pending))
+	assert(evidence.count_case(Cases.CRUELTY) == Cases.KILL_RECORDS_PER_VICTIM)
+	assert(evidence.kills.has(first))
+	# Save during the revival window, then rescue the animal.
+	var loaded := Cases.new()
+	assert(loaded.restore(evidence.snapshot()))
+	loaded.kills.erase(pending)
+	assert(loaded.count_case(Cases.CRUELTY) == Cases.KILL_RECORDS_PER_VICTIM)
+	assert(loaded.kills.has(first))
+	var settled := loaded.begin_death_episode("SAME_FAUNA")
+	assert(loaded.suspect_kill(settled) and loaded.confirm_kill(settled))
+	assert(not loaded.kills.has(first) and loaded.kills[settled])
+	assert(loaded.count_case(Cases.CRUELTY) == Cases.KILL_RECORDS_PER_VICTIM)
+	assert(not loaded.confirm_kill(settled))
+
+
 func _run() -> void:
+	_check_bounded_evidence()
 	_open()
 	assert(game._profile_valid and not is_instance_valid(game._court_view))
 	var home := game.home
@@ -56,7 +82,20 @@ func _run() -> void:
 	game._update_kill_records()
 	assert(game.court_journal.kills.is_empty())
 	assert(home.request_wand_parameter_edit(identity, "IS_ALIVE", true))
-	assert(home.request_wand_parameter_edit(identity, "IS_ALIVE", false))
+	var before_dormant := game.court_journal.death_serial
+	assert(home._apply_consumable([{"id": "DORMANT", "value": 2}], fox, fox.position))
+	game._update_kill_records()
+	assert(game.court_journal.kills.is_empty() and game.court_journal.death_serial == before_dormant)
+	fox.resume_suspended_life()
+	assert(fox.get_parameter("alive"))
+	# The real lethal alchemy command has its own source in the command audit.
+	checkpoint = home.make_snapshot()
+	assert(home._apply_consumable([{"id": "MORI"}], fox, fox.position))
+	var canceled_mori := fox.death_episode_id
+	assert(game.court_journal.kills.has(canceled_mori) and game.court_journal.count_case(Cases.CRUELTY) == 0)
+	assert(game.apply_local_rollback(checkpoint) and not game.court_journal.kills.has(canceled_mori))
+	fox = home.get_natural_fauna(identity)
+	assert(home._apply_consumable([{"id": "MORI"}], fox, fox.position))
 	var settled := fox.death_episode_id
 	fox.death_remaining -= Island.Fauna.BLINK_SECONDS + 0.1
 	game._update_kill_records()
@@ -68,7 +107,7 @@ func _run() -> void:
 	for index in range(1, Cases.CRUELTY_THRESHOLD):
 		var episode := cases.begin_death_episode("PAST_FAUNA_%d" % (index % Cases.DISTINCT_VICTIMS))
 		assert(cases.suspect_kill(episode))
-		cases.kills[episode] = true
+		assert(cases.confirm_kill(episode))
 	while cases.death_evasions.size() < Cases.REVIVAL_THRESHOLD:
 		assert(cases.record_death_evasion(cases.begin_death_episode(identity)))
 	var bank: Vector2 = home.forest_bank.INTERACTION_POINT + Vector2(0, 34)

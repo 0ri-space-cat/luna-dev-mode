@@ -57,16 +57,32 @@ func suspect_kill(episode_id: String) -> bool:
 	if CRUELTY in closed_cases or kills.has(episode_id) \
 			or not _valid_episode_id(episode_id, death_serial):
 		return false
-	var victim := episode_id.get_slice(":", 1)
-	var earlier: Array[String] = []
-	for recorded: String in kills:
-		if kills[recorded] and recorded.get_slice(":", 1) == victim:
-			earlier.append(recorded)
-	if earlier.size() >= KILL_RECORDS_PER_VICTIM:
-		kills.erase(earlier.front())
 	if kills.size() >= MAX_KILL_RECORDS:
 		return false
 	kills[episode_id] = false
+	return true
+
+
+func confirm_kill(episode_id: String) -> bool:
+	if not kills.has(episode_id) or kills[episode_id]:
+		return false
+	# A suspected death may still be revived or rolled back. Only a
+	# confirmed death may displace a previous confirmed record.
+	var victim := episode_id.get_slice(":", 1)
+	var count := 0
+	var oldest := ""
+	var oldest_serial := MAX_SERIAL
+	for recorded: String in kills:
+		if not kills[recorded] or recorded.get_slice(":", 1) != victim:
+			continue
+		count += 1
+		var serial := int(recorded.get_slice(":", 0).trim_prefix("D"))
+		if oldest.is_empty() or serial < oldest_serial:
+			oldest = recorded
+			oldest_serial = serial
+	if count >= KILL_RECORDS_PER_VICTIM:
+		kills.erase(oldest)
+	kills[episode_id] = true
 	return true
 
 

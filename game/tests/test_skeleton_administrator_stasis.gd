@@ -110,6 +110,9 @@ func _run() -> void:
 	assert(game.home.world_clock.snapshot() == frozen_clock)
 	game._handle_suspended_key(KEY_TAB)
 	assert(is_instance_valid(game.home._debug_editor))
+	# A separately imposed court effect is outside the mercy transaction.
+	game.court_journal.hearing = Adventure.CourtJournal.CRUELTY
+	game.court_journal.close_hearing(game.journal.active_seconds)
 	var dropdown := _find_dropdown(game.home._debug_editor)
 	assert(dropdown != null and dropdown.get_item_text(1) == Admin.MERCY)
 	dropdown.item_selected.emit(1)
@@ -118,6 +121,7 @@ func _run() -> void:
 	assert(game.system_pause.mode.is_empty() and game.journal.attitude == Journal.MERCY)
 	assert(game.journal.restriction_remaining() == 0.0 and not is_instance_valid(game.home.administrator))
 	assert(game.home.access.wand_mode == Access.DEVELOPER)
+	assert(game._active_court_effect() == Adventure.CourtJournal.CRUELTY)
 	assert(game.load_game() and game.journal.attitude == Journal.MERCY)
 	var resolution := game.journal.serial
 	await _restart()
@@ -126,6 +130,18 @@ func _run() -> void:
 	assert(game.journal.serial == resolution + 2 and game.journal.applied == 5)
 	assert(game.journal.history[-1]["action"] == Journal.NONE and game.system_pause.mode.is_empty())
 	assert(not is_instance_valid(game.home.administrator))
+	assert(game._active_court_effect() == Adventure.CourtJournal.CRUELTY)
+	# Mercy has no authority over a later independent hearing.
+	game.journal.advance(Adventure.CourtJournal.HEARING_INTERVAL)
+	game.court_journal.forest_interactions = Adventure.CourtJournal.FOREST_THRESHOLD
+	assert(game.save_game())
+	var history := game.journal.history.duplicate(true)
+	await _restart()
+	assert(game.journal.attitude == Journal.MERCY and game.court_journal.hearing == Adventure.CourtJournal.INDECENCY)
+	assert(game.system_pause.mode == Pause.COURT)
+	game._process(Adventure.HEARING_SECONDS)
+	assert(game._active_court_effect() == Adventure.CourtJournal.INDECENCY)
+	assert(game.journal.history == history and game.journal.attitude == Journal.MERCY)
 
 	game.queue_free()
 	await process_frame

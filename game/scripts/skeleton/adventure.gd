@@ -229,9 +229,11 @@ func _record_death_evasion(change: Dictionary) -> void:
 
 
 func _record_confirmable_kill(change: Dictionary) -> void:
+	# Only explicit Luna-owned lethal commands carry proven causality.
+	# ELECTRO is nonlethal, DORMANT temporary, and environmental deaths unproven.
 	if change.get("parameter_id") != "alive" or change.get("before") != true \
 			or change.get("after") != false or change.get("action") != "SET" \
-			or change.get("initiator_id") != Island.ENTITY_ID or change.get("source_id") != "wand:luna":
+			or change.get("initiator_id") != Island.ENTITY_ID or change.get("source_id") not in ["wand:luna", "alchemy:mori"]:
 		return
 	var subject := home.get_natural_fauna(str(change.get("entity_id", "")))
 	if subject == null or subject.get_parameter("luna_relation") in ["HOSTILE", "ANGER"]:
@@ -252,8 +254,7 @@ func _update_kill_records() -> void:
 			court_journal.kills.erase(episode)
 			changed = true
 		elif not subject.is_in_early_revival_window():
-			court_journal.kills[episode] = true
-			changed = true
+			changed = court_journal.confirm_kill(episode) or changed
 	if changed:
 		_persist_home_history()
 
