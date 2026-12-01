@@ -141,13 +141,18 @@ func _run() -> void:
 	game.journal.advance(Adventure.CourtJournal.HEARING_INTERVAL)
 	game.court_journal.forest_interactions = Adventure.CourtJournal.FOREST_THRESHOLD
 	assert(game.save_game())
-	var history := game.journal.history.duplicate(true)
+	# Compare against the actual serialized history, rather than a different
+	# floating-point representation of active time in the live test fixture.
+	var saved_history: Array = Profile.new().read_snapshot(_file)["journal"]["history"]
+	var last_serial := game.journal.serial
 	await _restart()
+	assert(game._profile_valid and game.journal.serial == last_serial)
+	assert(game.journal.history == saved_history)
 	assert(game.journal.attitude == Journal.MERCY and game.court_journal.hearing == Adventure.CourtJournal.INDECENCY)
 	assert(game.system_pause.mode == Pause.COURT)
 	game._process(Adventure.HEARING_SECONDS)
 	assert(game._active_court_effect() == Adventure.CourtJournal.INDECENCY)
-	assert(game.journal.history == history and game.journal.attitude == Journal.MERCY)
+	assert(game.journal.history == saved_history and game.journal.attitude == Journal.MERCY)
 
 	game.queue_free()
 	await process_frame
