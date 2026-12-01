@@ -2614,9 +2614,28 @@ func _tick_cafe(delta: float) -> void:
 			var body := entities.get_entity(id) as EntityBody
 			var origin: Array = evening_origins[id]
 			var point := Vector2(origin[0], origin[1])
-			if _friend_available(body) and _friend_safe(body, point, float(origin[2])):
-				_place_friend(body, point, float(origin[2]))
+			if not _friend_available(body):
+				continue
+			var height := float(origin[2])
+			var return_point := _cafe_return_point(body, point, height)
+			if return_point.is_finite():
+				_place_friend(body, return_point, height)
 				evening_origins.erase(id)
+
+
+func _cafe_return_point(body: EntityBody, origin: Vector2, height: float) -> Vector2:
+	# Preserve the exact origin whenever possible. A moved prop or Luna
+	# standing there must not permanently suspend this friend's schedule.
+	if _friend_safe(body, origin, height):
+		return origin
+	var origin_scene := _phase_scene(origin)
+	for radius in [16.0, 32.0, 48.0, 64.0]:
+		for sector in 8:
+			var point := origin + Vector2.RIGHT.rotated(float(sector) * TAU / 8.0) * float(radius)
+			if _phase_scene(point) == origin_scene and _friend_safe(body, point, height):
+				return point
+	# No passage through a wall, different room, or water. Retry later.
+	return Vector2.INF
 
 
 func finish_cafe_evening() -> bool:
@@ -2646,6 +2665,28 @@ func ordinary_finale_voice() -> String:
 	return line
 
 
+func _cafe_evening_dialogue() -> String:
+	# Shared memories are conditional on what really happened. Ordinary
+	# conversation is sufficient; no optional quest or discovery is named.
+	var lines: Array[String] = [
+		"Юки пододвигает к Луне последний пончик.",
+		"Ори: Подожди, у этой зверушки на салфетке должны быть уши побольше.",
+		"Мия: А по-моему, пончик был нарисован лучше.",
+	]
+	if leia_turtle_seen:
+		lines.append("Лея: Помните черепашку? До чего же медленно она шла!")
+	else:
+		lines.append("Лея улыбается и придвигает свободную тарелку ближе к краю стола.")
+	lines.append("Тоффи: А завтра опять куда-нибудь?")
+	if social.oni_sites.has("W1"):
+		lines.append("Они: Может, к озеру. Хочу ещё раз посмотреть на отражение башни.")
+	elif social.oni_sites.has("K6"):
+		lines.append("Они: Может, к морю. Там каждый раз другой берег.")
+	else:
+		lines.append("Они: Ага. Но сейчас давайте посидим.")
+	return "\n\n".join(lines)
+
+
 func _show_evening_panel() -> void:
 	for child in _evening_panel.get_children():
 		_evening_panel.remove_child(child)
@@ -2671,7 +2712,7 @@ func _show_evening_panel() -> void:
 			label.text = "Лиловеет небо. Друзья собираются в кафе…"
 			button.hide()
 		2:
-			label.text = "Юки, Ори, Мия, Лея, Тоффи, Они и Луна.\n\n— Завтра опять куда-нибудь?\n— Ага. Но сейчас давайте посидим."
+			label.text = _cafe_evening_dialogue()
 			button.text = "Завершить вечер"
 			button.pressed.connect(func(): finish_cafe_evening())
 		3:

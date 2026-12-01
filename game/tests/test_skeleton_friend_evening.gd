@@ -78,12 +78,33 @@ func _run() -> void:
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
 	assert(home.evening_stage == 2 and home.evening_origins.size() == 6)
 	assert(home.social.invitations.size() == 6)
+	var dialogue: String = home._cafe_evening_dialogue()
+	assert("черепашку" in dialogue and "отражение башни" in dialogue and not "к морю" in dialogue)
+	# A profile without the optional memories has ordinary conversation.
+	var turtle_seen: bool = home.leia_turtle_seen
+	home.leia_turtle_seen = false
+	assert(not "черепашку" in home._cafe_evening_dialogue())
+	home.leia_turtle_seen = turtle_seen
 	assert(home.finish_cafe_evening())
 	assert(home.ordinary_finale_voice().contains("Помоги мне") and not home.ordinary_finale_voice().contains("отголосок"))
 	assert(not game.white_discovered and not game.meta.merged and not game.meta.pixel_seen)
 	home._finish_ordinary_credits()
 	assert(home.evening_stage == 4 and not home.begin_cafe_evening())
+	# Occupy Yuki's real former location with Luna before the return tick.
+	# The same friend must resume the same room, without overlapping Luna.
+	var yuki_origin: Array = home.evening_origins[Island.City.YUKI]
+	var blocked := Vector2(yuki_origin[0], yuki_origin[1])
+	var yuki = home.entities.get_entity(Island.City.YUKI)
+	_place(home.actor, blocked)
+	home.actor.location_id = home._entity_location(blocked)
+	assert(not home._friend_safe(yuki, blocked, float(yuki_origin[2])))
 	home._tick_cafe(0.1)
+	assert(not home.evening_origins.has(Island.City.YUKI))
+	assert(home.entities.get_entity(Island.City.YUKI) == yuki)
+	assert(home._phase_scene(yuki.position) == home._phase_scene(blocked))
+	assert(yuki.position.distance_to(blocked) <= 64.01 and yuki.position.distance_to(blocked) >= yuki.foot_radius() + home.actor.foot_radius())
+	_place(home.actor, Island.CAFE_TALK)
+	home.actor.location_id = home._entity_location(home.actor.position)
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
 	# Cafe-first ordering: actual physical discovery, not a seeded flag.
 	assert(not game._visit_white_void())
