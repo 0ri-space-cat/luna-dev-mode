@@ -57,7 +57,48 @@ func _run() -> void:
 	assert(await _reach(ori, Routes.ORI_CAFE_INSIDE[-1], 720), "Ori night cafe position: %s" % str(ori.position))
 	assert(home.entities.get_entity(Island.City.ORI) == ori and ori.location_id == Island.City.CAFE_ID)
 	assert(home.evening_stage == 0 and home.social.invitations.is_empty())
+	# RE11 is an ordinary causal episode, using the existing visitor and toast.
+	var bread = home.entities.get_entity(Island.City.BREAD)
+	assert(bread != null and not bread.get_parameter("alive"))
+	var table_point: Vector2 = bread.position
+	assert(bread.set_parameter("alive", true))
+	assert(bread.set_parameter("ai_enabled", false))
+	home._tick_cafe_bread()
+	assert(bread.autonomous_destination == Vector2.INF)
+	for tick in 12:
+		await physics_frame
+	assert(bread.position.distance_to(table_point) < 1.0)
+	assert(bread.set_parameter("ai_enabled", true))
+	assert(bread.set_parameter("speed", 1.5))
+	var social_before: Dictionary = home.social.snapshot()
+	var count_before: int = home.entities.list_ids().size()
+	for tick in 240:
+		if bread.motion.grounded and is_zero_approx(bread.motion.elevation) and bread.position.distance_to(Island.CAFE_BREAD_HIDE_POINT) < 12.0:
+			break
+		await physics_frame
+	assert(bread.motion.grounded and is_zero_approx(bread.motion.elevation) and Island.CAFE_BREAD_ESCAPE.has_point(bread.position),
+		"RE11 toast did not leave the real table: %s Z=%s" % [bread.position, bread.motion.elevation])
+	assert(home.entities.get_entity(Island.City.BREAD) == bread and home.entities.list_ids().size() == count_before)
+	assert(home.social.snapshot() == social_before and not game._has_confirmed_overload(game.journal))
+	home.actor.position = Vector2(5680, 372)
+	home.actor.motion.reset_on_surface(home.actor.position, 0.0)
+	home.actor.location_id = home._entity_location(home.actor.position)
+	assert(home._cafe_bread_action() == "Поговорить о хлебушке")
+	# Ordinary meeting and invitation retain priority over optional chatter.
+	assert(home.interact() and home.social.meetings.has("ORI"))
+	assert(home.interact() and home.social.invitations.has("ORI"))
+	assert(home.interact() and home.get_node("Interface/SaveNotice").text.contains("намазать"))
+	assert(bread.set_parameter("behavior_mode", "IDLE"))
+	home._tick_cafe_bread()
+	assert(bread.autonomous_destination == Vector2.INF and home._cafe_bread_action().is_empty())
+	assert(bread.set_parameter("behavior_mode", "WANDER"))
+	home.actor.position = Island.SPAWN
+	home.actor.motion.reset_on_surface(home.actor.position, 0.0)
+	home.actor.location_id = home._entity_location(home.actor.position)
+	var bread_point: Vector2 = bread.position
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
+	bread = home.entities.get_entity(Island.City.BREAD)
+	assert(bread != null and bread.get_parameter("alive") and bread.position.distance_to(bread_point) < 1.0)
 	yuki = home.entities.get_entity(Island.City.YUKI)
 	ori = home.entities.get_entity(Island.City.ORI)
 	mia = home.entities.get_entity(Island.Life.MIA_ID)

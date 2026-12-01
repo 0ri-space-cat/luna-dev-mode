@@ -2081,6 +2081,9 @@ const FRIEND_EXTRA := [
 	{"id": "F1_TROLLIK", "category": "trollik", "label": "Троллик", "material": "FABRIC", "point": Vector2(2026, -28)},
 ]
 const CAFE_TALK := Vector2(5620, 365)
+# RE11: temporary shelter on the existing cafe floor, beyond the table edge.
+const CAFE_BREAD_HIDE_POINT := Vector2(5720, 352)
+const CAFE_BREAD_ESCAPE := Rect2(5680, 330, 92, 48)
 const CAFE_SEATS := [Vector2(5645, 280), Vector2(5645, 330), Vector2(5690, 370), Vector2(5750, 370), Vector2(5795, 330), Vector2(5795, 280), Vector2(5690, 255), Vector2(5750, 255)]
 var leia_turtle_seen := false
 var leia_free := false
@@ -2560,6 +2563,56 @@ func _place_friend(body: EntityBody, point: Vector2, height: float) -> void:
 	body.profile_interest_gap = 0.0
 	body.velocity = Vector2.ZERO
 	body._sync_projection()
+
+
+# RE11 uses the original toast and an ordinary visitor, never an anomaly roll.
+# The same Entity crosses the actual table edge and lands using shared 2D+Z.
+func _cafe_bread_visitor() -> EntityBody:
+	if not observation_fixture or evening_stage in [1, 2, 3] or world_clock.phase() != WorldClock.Phase.NIGHT:
+		return null
+	var visitor := entities.get_entity(City.ORI) as EntityBody
+	if not _schedule_available(visitor) or not visitor._can_act() or visitor.location_id != City.CAFE_ID:
+		return null
+	if visitor.position.distance_to(City.TABLE["bounds"].get_center()) > 145.0:
+		return null
+	return visitor
+
+
+func _cafe_bread_available(bread: EntityBody) -> bool:
+	return bread != null and bread.visible and bread._can_act() and bread.get_parameter("ai_enabled") \
+		and bread.get_parameter("behavior_mode") == "WANDER" and bread.get_parameter("control_source") == "NONE" \
+		and not bread.is_attached() and not bread.has_passenger() and bread.root_remaining <= 0.0 \
+		and bread.sink_remaining <= 0.0 and bread.location_id == City.CAFE_ID
+
+
+func _tick_cafe_bread() -> void:
+	if not observation_fixture:
+		return
+	var bread := entities.get_entity(City.BREAD) as EntityBody
+	if bread == null:
+		return
+	var table: Rect2 = City.TABLE["bounds"]
+	# Stay local to the table and its shelter. Never recall a carried or
+	# relocated toast, replace it, override an edited AI, or teleport it.
+	var local := table.has_point(bread.position) or CAFE_BREAD_ESCAPE.has_point(bread.position)
+	if _cafe_bread_available(bread) and local and bread.motion.elevation <= float(City.TABLE["height"]) + 0.1 \
+			and _cafe_bread_visitor() != null and _friend_safe(bread, CAFE_BREAD_HIDE_POINT, 0.0):
+		bread.autonomous_destination = CAFE_BREAD_HIDE_POINT
+	elif bread.autonomous_destination == CAFE_BREAD_HIDE_POINT:
+		bread.autonomous_destination = Vector2.INF
+
+
+func _cafe_bread_action() -> String:
+	if not observation_fixture or not actor.motion.grounded or actor.is_attached() or actor.has_passenger() \
+			or _entity_location(actor.position) != City.CAFE_ID:
+		return ""
+	var visitor := _cafe_bread_visitor()
+	var bread := entities.get_entity(City.BREAD) as EntityBody
+	if visitor == null or not _within_reach(visitor.position, visitor.motion.elevation) or not _cafe_bread_available(bread):
+		return ""
+	if not bread.motion.grounded or not is_zero_approx(bread.motion.elevation) or not CAFE_BREAD_ESCAPE.has_point(bread.position):
+		return ""
+	return "Поговорить о хлебушке"
 
 
 func _cafe_near() -> bool:
@@ -6088,6 +6141,7 @@ func _physics_process(delta: float) -> void:
 		_tick_ori()
 		_tick_ori_helper()
 		_tick_city_friend_schedules()
+		_tick_cafe_bread()
 		_tick_leia()
 		_sync_leia_pose()
 		_tick_antimemetic(effect_delta)
@@ -6539,6 +6593,9 @@ func _nearby_action() -> String:
 		return "Отдохнуть до утра" if _rest_until_morning() else "Отдохнуть до ночи"
 	if freeze_selected and _can_freeze_creek():
 		return "Заморозить воду"
+	var bread_action := _cafe_bread_action()
+	if not bread_action.is_empty():
+		return bread_action
 	if _near_city_resident():
 		return "Поговорить с прохожим"
 	if _near_ori_customer():
@@ -6746,6 +6803,11 @@ func interact() -> bool:
 			var duplicated := wand_pair.duplicate_in_water(Lake.SHORE + Vector2(17, 0), Lake.LOCATION_ID)
 			queue_redraw()
 			return duplicated
+		"Поговорить о хлебушке":
+			if _cafe_bread_action().is_empty():
+				return false
+			$Interface/SaveNotice.text = "Ори: Я даже не успел его намазать."
+			return true
 		"Поговорить с прохожим":
 			if not _near_city_resident():
 				return false
