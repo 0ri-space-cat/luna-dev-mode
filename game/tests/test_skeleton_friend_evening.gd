@@ -79,11 +79,11 @@ func _run() -> void:
 	assert(home.evening_stage == 2 and home.evening_origins.size() == 6)
 	assert(home.social.invitations.size() == 6)
 	var dialogue: String = home._cafe_evening_dialogue()
-	assert("черепашку" in dialogue and "отражение башни" in dialogue and not "к морю" in dialogue)
+	assert("черепашка" in dialogue and "отражение башни" in dialogue and not "к морю" in dialogue)
 	# A profile without the optional memories has ordinary conversation.
 	var turtle_seen: bool = home.leia_turtle_seen
 	home.leia_turtle_seen = false
-	assert(not "черепашку" in home._cafe_evening_dialogue())
+	assert(not "черепашка" in home._cafe_evening_dialogue())
 	home.leia_turtle_seen = turtle_seen
 	assert(home.finish_cafe_evening())
 	assert(home.ordinary_finale_voice().contains("Помоги мне") and not home.ordinary_finale_voice().contains("отголосок"))

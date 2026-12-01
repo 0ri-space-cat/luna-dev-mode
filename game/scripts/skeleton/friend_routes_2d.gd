@@ -17,7 +17,8 @@ const YUKI_OUTSIDE := [Vector2(4935, 290), Vector2(4995, 325), Vector2(5030, 340
 const ORI_INSIDE := [Vector2(6050, 620), Vector2(6050, 680), Vector2(5970, 680)]
 const ORI_OUTSIDE := [Vector2(5190, 660), Vector2(5190, 590), Vector2(5100, 560)]
 # The public cafe door is also a real route for the same Ori at night.
-const ORI_NIGHT_OUTSIDE := ORI_OUTSIDE + [Vector2(5100, 480), Vector2(5130, 380), Vector2(5130, 315)]
+const ORI_NIGHT_OUTSIDE := [Vector2(5190, 660), Vector2(5190, 590), Vector2(5100, 560),
+	Vector2(5100, 480), Vector2(5130, 380), Vector2(5130, 315)]
 const ORI_CAFE_INSIDE := [Vector2(5590, 390), Vector2(5590, 345), Vector2(5645, 330)]
 const LEIA_PATH := [Vector2(2058, -28), Vector2(2058, -65), Vector2(1900, -65), Vector2(1885, -145), Vector2(1885, -260)]
 
