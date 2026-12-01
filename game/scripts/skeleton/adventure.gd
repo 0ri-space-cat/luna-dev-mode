@@ -5,6 +5,7 @@ signal gameplay_event(event: Dictionary)
 signal intervention_applied(action: String)
 
 const Island = preload("res://scripts/skeleton/start_island.gd")
+const MeadowWell = preload("res://scripts/skeleton/meadow_well_2d.gd")
 const MetaMemory = preload("res://scripts/skeleton/meta_memory_2d.gd")
 const OuterRoutes = preload("res://scripts/skeleton/outer_routes_fixture.gd")
 const OUTER = preload("res://scenes/skeleton/outer_routes.tscn")
@@ -728,6 +729,8 @@ func _start_vortex_visit(seconds: float) -> bool:
 	var checkpoint := home.make_snapshot()
 	if not _activate_guest(OuterRoutes.VORTEX_ENTRY, seconds):
 		return false
+	# Transient vortex has no entry write. Commit its local departure now.
+	_publish_guest_well(checkpoint, _guest_well_state(checkpoint))
 	_continuity = checkpoint
 	_away = true
 	_guest_save = {}
@@ -1048,6 +1051,8 @@ func _restore_profile(profile: Dictionary) -> bool:
 	if _away:
 		if not _activate_guest(guest_entry):
 			return false
+		# Older guest envelopes may still contain an active meadow role.
+		_publish_guest_well(_continuity, _guest_well_state(_continuity))
 		if not guest_save.is_empty():
 			if outer.apply_snapshot(guest_save):
 				_guest_save = guest_save
@@ -1148,17 +1153,41 @@ func _restriction_label() -> String:
 	return "  ·  Ограничение магии %d:%02d" % [floori(seconds / 60.0), seconds % 60]
 
 
+# Only an active local well role needs normalization. Keep the rest of the
+# home checkpoint and the independent F9 checkpoint untouched.
+func _guest_well_state(checkpoint: Dictionary) -> Dictionary:
+	var raw: Variant = checkpoint.get("meadow_well", null)
+	if home.meadow_well == null or not raw is Dictionary or raw.get("stage") not in ["open", "replay"]:
+		return {}
+	return MeadowWell.guest_departure(raw)
+
+
+func _publish_guest_well(checkpoint: Dictionary, departure: Dictionary) -> void:
+	if departure.is_empty():
+		return
+	checkpoint["meadow_well"] = departure
+	home.meadow_well.restore(departure)
+
+
 func _write_profile(current: Journal, manual: Dictionary, state: Dictionary, interrupted: Dictionary,
 		away: bool, guest: Dictionary = {}) -> bool:
+	var departure := _guest_well_state(state) if away else {}
+	var durable_state := state
+	if not departure.is_empty():
+		durable_state = state.duplicate()
+		durable_state["meadow_well"] = departure
 	if away and is_instance_valid(outer) and outer.hosted_entry == OuterRoutes.VORTEX_ENTRY:
 		away = false
 		guest = {}
-	return _profile_valid and _store.write_snapshot({"format": Store.FORMAT, "kind": PROFILE_KIND,
+	var written := _profile_valid and _store.write_snapshot({"format": Store.FORMAT, "kind": PROFILE_KIND,
 		"journal": current.snapshot(), "ecology": ecology.snapshot(), "observations": observations.snapshot(), "rare_encounters": rare_encounters.snapshot(),
 		"courts": court_journal.snapshot(),
-		"manual": manual, "state": state, "white_discovered": white_discovered, "meta": meta.snapshot(),
+		"manual": manual, "state": durable_state, "white_discovered": white_discovered, "meta": meta.snapshot(),
 		"away": away, "interrupted": interrupted, "guest": guest, "vortex_impostor_seen": _impostor_seen,
 		"guest_entry": outer.hosted_entry if away else ""}, profile_path)
+	if written:
+		_publish_guest_well(state, departure)
+	return written
 
 
 func _copy_journal() -> Journal:

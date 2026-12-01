@@ -178,6 +178,58 @@ func _run() -> void:
 	assert(home.rewind_local_time(2.0), "Time Button could not rewind its recorded meadow history")
 	assert(home.actor.position == Well.TRIGGER and home.edge.time_owned)
 	assert(home.meadow_well.snapshot() == preserved and home.actor.accepts_player_input())
+	# RE67 appearance: record actual edits on the authoritative body, not
+	# a separate echo inventory. Legacy coordinate-only samples still load.
+	assert(home.apply_snapshot(baseline))
+	home._move_home_travelers(Well.TRIGGER, Meadows.LOCATION_ID)
+	home.meadow_well.tick(0.25)
+	var original: Array = home.meadow_well.state["trail"][0].duplicate()
+	assert(home.actor.set_parameter("size", 1.25))
+	assert(home.actor.set_parameter("color", Color(0.25, 0.5, 0.75, 1.0)))
+	assert(home.access.set_wand_mode(home.AccessState.PLAYFUL))
+	home.meadow_well.tick(0.5)
+	var changed: Array = home.meadow_well.state["trail"].back()
+	assert(changed[4] == 1.25 and changed.slice(5, 9) == [0.25, 0.5, 0.75, 1.0] and changed[9] == home.AccessState.PLAYFUL)
+	assert(home.meadow_well.state["trail"][0] == original)
+	assert(game.save_game() and game.load_game())
+	assert(home.meadow_well.state["trail"].back() == changed and home.actor.body_size == 1.25)
+	var legacy: Dictionary = home.make_snapshot()
+	legacy["meadow_well"]["trail"][0] = original.slice(0, 5)
+	assert(home.apply_snapshot(legacy) and home.meadow_well.state["trail"][0].size() == 5)
+	# A genuine guest mount freezes Home. It must close a local role before
+	# the guest checkpoint is persisted, even when returning to the same XY.
+	assert(home.apply_snapshot(baseline))
+	home._move_home_travelers(Well.TRIGGER, Meadows.LOCATION_ID)
+	home.meadow_well.tick(0.25)
+	var origin: Vector2 = home.actor.position
+	var active: Dictionary = home.meadow_well.snapshot()
+	var active_copy: Dictionary = Well.guest_departure(active)
+	assert(active["stage"] == "open" and active_copy["stage"] == "ripple" and active_copy["outcome"] == "declined")
+	assert(Well.valid_snapshot(active_copy) and active_copy["trail"].is_empty())
+	var old_replay: Dictionary = replay.duplicate(true)
+	var finished_replay: Dictionary = Well.guest_departure(old_replay)
+	assert(old_replay["stage"] == "replay" and finished_replay["outcome"] == "followed" and Well.valid_snapshot(finished_replay))
+	var guest_ids: Array = home.entities.list_ids()
+	var guest_backpack: Dictionary = home.backpack.snapshot()
+	# Exercise the actual hosted M08 entry hook (artifact acquisition is
+	# outside this regression). Failure to write must preserve the open role.
+	game._profile_valid = false
+	assert(not game._start_musical_buffer() and not game._away)
+	game._profile_valid = true
+	assert(home.meadow_well.snapshot() == active and home.actor.position == origin)
+	assert(game._start_musical_buffer() and game._away)
+	assert(home.meadow_well.state["stage"] == "ripple" and game._continuity["meadow_well"] == active_copy)
+	assert(_disk_state()["stage"] == "ripple" and _disk_state()["outcome"] == "declined")
+	assert(game.save_game() and game.load_game())
+	game.queue_free()
+	await process_frame
+	_open()
+	assert(game._profile_valid and game._away and home.meadow_well.state["stage"] == "ripple")
+	assert(game._return_to_home() and home.actor.position == origin)
+	home.meadow_well.tick(Well.RIPPLE)
+	assert(home.meadow_well.state["stage"] == "closed" and home.meadow_well.state["outcome"] == "declined")
+	assert(home.entities.list_ids() == guest_ids and home.backpack.snapshot() == guest_backpack)
+	assert(game.journal.serial == 0 and not game.white_discovered)
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp"]:

@@ -176,6 +176,20 @@ func note_jump() -> void:
 
 # Non-physical moves can never finish a jump lease. A local teleport can
 # still be recorded as a discontinuity; leaving the region closes the role.
+# Hosted scenes pause the ordinary map, so this transition cannot wait for
+# tick(). Prepare a detached snapshot without mutating the live episode:
+# the caller publishes it only after committing the guest departure.
+static func guest_departure(raw: Dictionary) -> Dictionary:
+	var next := raw.duplicate(true)
+	next["armed"] = false
+	if next["stage"] in ["open", "replay"]:
+		next["outcome"] = "followed" if next["stage"] == "replay" else "declined"
+		next["stage"] = "ripple"
+		next["trail"] = []
+		next["replay"] = 0.0
+	return next
+
+
 func on_travel(point: Vector2, address: String) -> void:
 	state["armed"] = false
 	if state["stage"] in ["open", "replay"] and (address != Meadows.LOCATION_ID or not AREA.has_point(point)):
