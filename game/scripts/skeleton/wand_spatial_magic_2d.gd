@@ -18,12 +18,13 @@ var phantom_scene := ""
 var phantom_origin := Vector2.ZERO
 var phantom_deadline := 0
 var phantom_direction := Vector2.ZERO
-var _showed_stasis := false
+var _stasis_target: Body
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	z_index = 12
+	set_process(false)
 
 
 func phantom_active() -> bool:
@@ -127,12 +128,12 @@ func cast(index: int, aim: Vector2, power: int) -> bool:
 			var target := _target(caster, aim, TARGET_REACH)
 			if target == null or not target.get_parameter("alive"):
 				return false
-			for identity in home.entities.list_ids():
-				var body := home.entities.get_entity(identity) as Body
-				if body.magic_stasis_remaining > 0.0:
-					return false
+			if _stasis_active():
+				return false
+			_stasis_target = target
 			target.magic_stasis_remaining = float(power)
 			target._stop_active_motion()
+			queue_redraw()
 			return true
 		8: # ILLUSION: a visual stimulus, no collision body or inventory.
 			var landing := _aim_landing(caster, aim, ILLUSION_REACH)
@@ -153,6 +154,7 @@ func cast(index: int, aim: Vector2, power: int) -> bool:
 			phantom_scene = home._phase_scene(caster.position)
 			phantom_direction = Vector2.ZERO
 			phantom_deadline = Time.get_ticks_msec() + mini(power, 5) * 1000
+			set_process(true)
 			queue_redraw()
 			return true
 	return false
@@ -172,19 +174,21 @@ func _update_illusion_targets() -> void:
 		body.magic_illusion_target = illusion_position
 
 
+func _stasis_active() -> bool:
+	return is_instance_valid(_stasis_target) and _stasis_target.magic_stasis_remaining > 0.0
+
+
 func tick(delta: float) -> void:
-	var was_active := illusion_remaining > 0.0
-	if was_active:
+	# Ordinary travel never needs an extra registry traversal per physics frame.
+	if illusion_remaining > 0.0:
 		illusion_remaining = maxf(0.0, illusion_remaining - delta)
 		_update_illusion_targets()
-	var frozen := false
-	for identity in home.entities.list_ids():
-		if (home.entities.get_entity(identity) as Body).magic_stasis_remaining > 0.0:
-			frozen = true
-			break
-	if was_active or frozen or _showed_stasis:
 		queue_redraw()
-	_showed_stasis = frozen
+	if _stasis_active():
+		queue_redraw()
+	elif _stasis_target != null or is_instance_valid(_stasis_target):
+		_stasis_target = null
+		queue_redraw()
 
 
 func move_phantom(direction: Vector2) -> void:
@@ -209,6 +213,7 @@ func _process(delta: float) -> void:
 
 func end_phantom() -> void:
 	phantom_deadline = 0
+	set_process(false)
 	phantom_position = Vector2.INF
 	phantom_direction = Vector2.ZERO
 	if is_instance_valid(home.actor) and home.is_visible_in_tree():
@@ -223,6 +228,14 @@ func clear_transient() -> void:
 	illusion_remaining = 0.0
 	illusion_position = Vector2.INF
 	_update_illusion_targets()
+	# Called after transactional body reconstruction, so the single saved target
+	# must be rebound to the new physical instance, never to the freed one.
+	_stasis_target = null
+	for identity in home.entities.list_ids():
+		var body := home.entities.get_entity(identity) as Body
+		if body.magic_stasis_remaining > 0.0:
+			_stasis_target = body
+			break
 	queue_redraw()
 
 
@@ -231,12 +244,10 @@ func _draw() -> void:
 		_draw_echo(illusion_position - Vector2(0, illusion_height), Color(0.67, 0.76, 1.0, 0.55))
 	if phantom_active():
 		_draw_echo(phantom_position - Vector2(0, phantom_height), Color(0.76, 0.96, 1.0, 0.8))
-	if is_instance_valid(home):
-		for identity in home.entities.list_ids():
-			var body := home.entities.get_entity(identity) as Body
-			if body.magic_stasis_remaining > 0.0:
-				draw_arc(body.position - Vector2(0, body.motion.elevation + 8.0), body.foot_radius() + 8.0,
-					0.0, TAU, 28, Color(0.65, 0.85, 1.0, 0.8), 2.0, true)
+	if _stasis_active():
+		var body := _stasis_target
+		draw_arc(body.position - Vector2(0, body.motion.elevation + 8.0), body.foot_radius() + 8.0,
+			0.0, TAU, 28, Color(0.65, 0.85, 1.0, 0.8), 2.0, true)
 
 
 func _draw_echo(point: Vector2, tint: Color) -> void:

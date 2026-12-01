@@ -205,6 +205,13 @@ func _space_and_time() -> bool:
 	assert(game.save_game() and game.load_game())
 	fox = home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
 	assert(fox.magic_stasis_remaining > 0.0 and fox._impulse_velocity == impulse)
+	assert(home.wand_spatial._stasis_target == fox)
+	var malformed: Dictionary = home.make_snapshot()
+	for state in malformed["entities"]:
+		if state["id"] != fox.entity_id and state["id"] != home.actor.entity_id and state["life"]["alive"]:
+			state["magic_stasis"] = 1.0
+			break
+	assert(not home.apply_snapshot(malformed) and home.wand_spatial._stasis_target == fox)
 	for frame in 5:
 		await physics_frame
 	assert(fox.position == frozen_position and fox._impulse_velocity == impulse)
@@ -233,6 +240,7 @@ func _projections() -> bool:
 	assert(fox._wander_on_support(0.1).x < 0.0 and home.entities.count_live() == count)
 	assert(home.select_wand_spell(1) and home.cast_wand_spell(actor.position))
 	assert(home.phantom_active() and home.wand_spatial.phantom_deadline - Time.get_ticks_msec() <= 5000)
+	assert(home.wand_spatial.is_processing())
 	assert(not home.interact() and not home.cast_wand_spell(actor.position) and not game.save_game())
 	home.apply_player_input(Vector2.RIGHT)
 	home.wand_spatial._process(0.1)
@@ -240,7 +248,7 @@ func _projections() -> bool:
 	assert(home.entities.count_live() == count)
 	home.wand_spatial.phantom_deadline = Time.get_ticks_msec() - 1
 	home.wand_spatial._process(0.0)
-	assert(not home.phantom_active() and actor.position == origin)
+	assert(not home.phantom_active() and actor.position == origin and not home.wand_spatial.is_processing())
 	return true
 
 

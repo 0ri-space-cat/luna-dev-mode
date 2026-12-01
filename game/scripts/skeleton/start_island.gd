@@ -7989,6 +7989,17 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var states: Variant = data.get("entities")
 	if not island is Dictionary or not states is Array:
 		return false
+	var stasis_count := 0
+	for state in states:
+		if not state is Dictionary:
+			return false
+		var duration: Variant = state.get("magic_stasis", 0.0)
+		if not _valid_effect_duration(duration, 5.0):
+			return false
+		if float(duration) > 0.0:
+			stasis_count += 1
+			if stasis_count > 1:
+				return false
 	var next_access := AccessState.new()
 	var next_projection := WandProjection.new()
 	var next_clock := WorldClock.new()
