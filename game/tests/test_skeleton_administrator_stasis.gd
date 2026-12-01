@@ -73,18 +73,21 @@ func _run() -> void:
 	# Drive the real frost action. The base ice timer can finish first while
 	# the temporary cooldown still exists, including after a local load.
 	_place_luna(Vector2(1488, 351))
-	game.home.freeze_selected = true
+	assert(game.home.select_wand_spell(1))
 	assert(game.home.interact())
 	var duration: float = game.home.ice_remaining
 	assert(is_equal_approx(duration, game.home.Meadows.ICE_SECONDS))
 	assert(not game.journal.allow_frost())
 	assert(game.save_game())
 	game.home._ice_duration.tick(duration + 0.01)
+	game.home.wand_magic.tick(duration + 0.01)
 	game.journal.advance(duration + 0.05)
 	assert(game.home.ice_remaining == 0.0 and not game.home.interact())
 	assert(game.load_game())
-	assert(not game.journal.allow_frost())
+	assert(not game.journal.allow_frost() and game.home.freeze_selected)
+	assert(game.home.wand_magic.cooldowns[1] > 0.0)
 	game.home._ice_duration.tick(duration + 0.01)
+	game.home.wand_magic.tick(duration + 0.01)
 	game.journal.advance(Journal.EXTRA_FROST_COOLDOWN)
 	assert(game.journal.allow_frost() and game.home.interact())
 	var end_time := game.journal.restriction_until

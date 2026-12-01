@@ -294,13 +294,15 @@ func _drift_toward(offset: Vector2) -> void:
 func _energy() -> bool:
 	var bank := Vector2(1508, 348)
 	home._move_home_travelers(bank, Island.Meadows.LOCATION_ID)
-	home.freeze_selected = true
+	assert(home.select_wand_spell(1))
 	home.player_mana = 2.0
 	home.player_stamina = 33.0
 	assert(not home._can_freeze_creek())
 	var walking_speed: float = home.actor.movement_multiplier()
 	assert(_mix("ALC-R22", ["Hydro", "Electro"]) and home.drink_flask())
 	assert(is_equal_approx(home.actor.movement_multiplier(), walking_speed * 2.0))
+	assert(not home.freeze_selected and home.wand_magic.selected == 1)
+	assert(home.select_wand_spell(1))
 	assert(home._can_freeze_creek() and home.interact())
 	assert(home.ice_remaining > 0.0 and home.player_mana == 2.0)
 	home.sprint_requested = true
@@ -314,7 +316,10 @@ func _energy() -> bool:
 	home._ice_duration.restore(0.0)
 	assert(not home._can_freeze_creek())
 	home.player_mana = 12.0
-	assert(home.interact() and home.player_mana == 4.0)
+	# CLEAR removes the energy and ice effects, not the saved wand cooldown.
+	assert(home.freeze_selected and not home._can_freeze_creek())
+	home.wand_magic.tick(1.0)
+	assert(home._can_freeze_creek() and home.interact() and home.player_mana == 4.0)
 	home.sprint_requested = true
 	home.apply_player_input(Vector2.LEFT)
 	home._tick_player_effort(0.5)

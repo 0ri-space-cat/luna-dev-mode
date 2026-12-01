@@ -359,7 +359,20 @@ var player_stamina := RESOURCE_MAX
 var sprint_requested := false
 var _sprint_exhausted := false
 
-var freeze_selected := false
+# Legacy bare-island fixtures retain their frost toggle. Adventure derives
+# it from the actual selected instrument and slot, never a second flag.
+var _legacy_freeze_selected := false
+var freeze_selected: bool:
+	get:
+		return (_active_city_tool == "wand" and wand_magic.selected == 1) if observation_fixture else _legacy_freeze_selected
+	set(value):
+		if not observation_fixture:
+			_legacy_freeze_selected = value
+		elif value:
+			wand_magic.select(1)
+			_active_city_tool = "wand"
+		elif _active_city_tool == "wand" and wand_magic.selected == 1:
+			wand_magic.select(0)
 var _initial_meadow_states: Array[Dictionary] = []
 var _initial_quiet_states: Array[Dictionary] = []
 var _initial_quiet_region_states: Array[Dictionary] = []
@@ -4756,7 +4769,6 @@ func _fill_flask(effect_id: String) -> void:
 		flask_effect = effect_id
 		flask_override = null
 		_active_city_tool = ""
-		freeze_selected = false
 		_alchemy_panel.hide()
 		$Interface/SaveNotice.text = "Состав в склянке: " + AlchemyPanel.Recipes.NAMES[effect_id]
 
@@ -4951,7 +4963,6 @@ func select_wand_spell(index: int) -> bool:
 		return false
 	_active_city_tool = "wand"
 	_flask_hold = -1.0
-	freeze_selected = index == 1
 	return true
 
 
@@ -7464,7 +7475,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif flask_state > 0 and _alchemy_panel != null:
 					_active_city_tool = ""
-					freeze_selected = false
 					_alchemy_panel.configure_access(true, true, false, _can_edit_flask_program())
 					_alchemy_panel.show()
 					apply_player_input(Vector2.ZERO)
@@ -8465,8 +8475,6 @@ func apply_snapshot(data: Dictionary) -> bool:
 		_city_tool_panel.hide()
 	ori = next_ori
 	_active_city_tool = "wand" if observation_fixture else ""
-	if observation_fixture:
-		freeze_selected = wand_magic.selected == 1
 	if is_instance_valid(_ori_panel):
 		_ori_panel.hide()
 	yuki = next_yuki
