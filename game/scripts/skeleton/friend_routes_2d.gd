@@ -21,6 +21,13 @@ const ORI_NIGHT_OUTSIDE := [Vector2(5190, 660), Vector2(5190, 590), Vector2(5100
 	Vector2(5100, 480), Vector2(5130, 380), Vector2(5130, 315)]
 const ORI_CAFE_INSIDE := [Vector2(5590, 390), Vector2(5590, 345), Vector2(5645, 330)]
 const LEIA_PATH := [Vector2(2058, -28), Vector2(2058, -65), Vector2(1900, -65), Vector2(1885, -145), Vector2(1885, -260)]
+# RE44: existing shrine, stepped ridge and ordinary mountain road to M3.
+# No address jump or dependency on the invisible mountain bridge.
+const ORACLE_PATH := [Vector2(1945, 1585), Vector2(1668, 1585), Vector2(1668, 1540),
+	Vector2(1520, 1540), Vector2(1520, 680), Vector2(1845, 620)]
+# Working window, deliberately short; final rarity and timing need playtests.
+const ORACLE_WALK_START := 16 * 60 + 20
+const ORACLE_WALK_END := 16 * 60 + 40
 
 
 static func toffi_meadow_time(minute: int) -> bool:

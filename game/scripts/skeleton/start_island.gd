@@ -3282,6 +3282,21 @@ func _setup_highland() -> void:
 			_initial_highland_states.append(state.duplicate(true))
 
 
+# RE44: one ordinary Oracle, with a repeatable shrine window.
+# Route progress is derived from the actual body position after reload or edits.
+func _tick_oracle_route() -> void:
+	if not observation_fixture:
+		return
+	var oracle := entities.get_entity(Mountain.ORACLE_ID) as EntityBody
+	if oracle == null:
+		return
+	if not _schedule_available(oracle) or not oracle._can_act() or oracle.root_remaining > 0.0 or oracle.sink_remaining > 0.0:
+		oracle.autonomous_destination = Vector2.INF
+		return
+	var visiting := world_clock.is_in_window(FriendRoutes.ORACLE_WALK_START, FriendRoutes.ORACLE_WALK_END)
+	oracle.autonomous_destination = FriendRoutes.next_point(oracle.position, FriendRoutes.ORACLE_PATH, visiting)
+
+
 func _highland_action() -> String:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():
 		return ""
@@ -6142,6 +6157,7 @@ func _physics_process(delta: float) -> void:
 		_tick_ori_helper()
 		_tick_city_friend_schedules()
 		_tick_cafe_bread()
+		_tick_oracle_route()
 		_tick_leia()
 		_sync_leia_pose()
 		_tick_antimemetic(effect_delta)
