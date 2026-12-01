@@ -31,6 +31,9 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/luna-2d-parse.log; then
             exit 1
           fi
+      - name: Test RE67 ordinary meadow well and local time roles
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_meadow_well.gd
       - name: Test new skeleton elevation, supports and recovery
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_elevation.gd
@@ -160,9 +163,6 @@ jobs:
       - name: Test rare encounter budget and actual overload-gated reflection
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_rare_encounters.gd
-      - name: Test RE67 ordinary meadow well and local time roles
-        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
-        run: bash ci/run_godot_script.sh res://tests/test_skeleton_meadow_well.gd
       - name: Test Ori catalog, physical creation and finite light transfer
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_ori.gd

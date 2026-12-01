@@ -3,6 +3,7 @@ extends SceneTree
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Well = preload("res://scripts/skeleton/meadow_well_2d.gd")
 const Meadows = preload("res://scripts/skeleton/meadows_layout.gd")
+const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
 var path := "user://luna_meadow_well_%d.json" % OS.get_process_id()
 var game: Node
 var home: Node
@@ -41,14 +42,22 @@ func _run() -> void:
 		await physics_frame
 	assert(home.meadow_well.snapshot() == before_pause)
 	paused = false
+	assert(game.system_pause.begin(game.SystemPause.STASIS, home, home.actor, 2.0))
+	for frame in 5:
+		await physics_frame
+	assert(home.meadow_well.snapshot() == before_pause)
+	game.system_pause.finish()
 	assert(await _walk(Vector2(1340, 800)))
 	assert(home.meadow_well.state["trail"].size() >= 2)
 	assert(game.save_game())
-	var recorded: Dictionary = home.meadow_well.snapshot()
+	var recorded: Dictionary = _disk_state()
+	assert(recorded["stage"] == "open" and recorded["trail"].size() == home.meadow_well.state["trail"].size())
+	assert(is_equal_approx(float(recorded["elapsed"]), float(home.meadow_well.state["elapsed"])))
 	game.queue_free()
 	await process_frame
 	_open()
-	assert(game._profile_valid and home.meadow_well.snapshot() == recorded)
+	assert(game._profile_valid, "RE67 open profile failed to restore")
+	assert(home.meadow_well.snapshot() == recorded, "RE67 open state differs: %s vs %s" % [home.meadow_well.snapshot(), recorded])
 	assert(await _walk(Vector2(1340, 960)))
 	assert(await _walk(Well.APPROACH))
 	assert(home._nearby_action() == "Заглянуть в колодец" and home.interact())
@@ -69,11 +78,13 @@ func _run() -> void:
 	bad["meadow_well"]["trail"][0][0] = -1.0
 	assert(not home.apply_snapshot(bad) and home.actor == traveler)
 	assert(game.save_game())
-	var replay: Dictionary = home.meadow_well.snapshot()
+	var replay: Dictionary = _disk_state()
+	assert(replay["stage"] == "replay" and replay["trail"].size() == home.meadow_well.state["trail"].size())
 	game.queue_free()
 	await process_frame
 	_open()
-	assert(game._profile_valid and home.meadow_well.snapshot() == replay)
+	assert(game._profile_valid, "RE67 replay profile failed to restore")
+	assert(home.meadow_well.snapshot() == replay, "RE67 replay state differs")
 	# Deviating from the recorded route is permitted and closes safely.
 	var point: Vector2 = home.actor.position
 	home.meadow_well.tick(float(replay["elapsed"]) + 1.0)
@@ -103,12 +114,34 @@ func _run() -> void:
 	assert(home.actor.position == refusal and home.meadow_well.state["stage"] == "closed")
 	assert(game.save_game() and game.load_game())
 	assert(home.meadow_well.state["outcome"] == "declined" and home.actor.position == refusal)
+	# Starting a jump and then using another movement mechanism cannot
+	# fake the landing witness. The same well remains physically usable.
+	assert(home.apply_snapshot(baseline))
+	home._move_home_travelers(Well.TRIGGER, Meadows.LOCATION_ID)
+	home.meadow_well.tick(0.25)
+	home._move_home_travelers(Well.APPROACH, Meadows.LOCATION_ID)
+	home.apply_player_input(Vector2.DOWN, true)
+	assert(home.meadow_well.state["armed"])
+	home._move_home_travelers(Well.CENTER, Meadows.LOCATION_ID, Well.BOTTOM)
+	assert(not home.meadow_well.state["armed"])
+	home.meadow_well.tick(0.25)
+	assert(home.meadow_well.state["stage"] == "open" and home.actor.position == Well.CENTER)
+	assert(home.interact())
+	home._move_home_travelers(home.SPAWN, home.ISLAND_ID)
+	assert(home.meadow_well.state["stage"] == "ripple" and home.meadow_well.state["outcome"] == "declined")
+	home.meadow_well.tick(Well.RIPPLE)
+	assert(home.meadow_well.state["stage"] == "closed" and home.actor.position == home.SPAWN)
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 	print("RE67: real jump, two local time roles, both outcomes, pause, persistence and ordinary well")
 	quit()
+
+
+func _disk_state() -> Dictionary:
+	var profile: Dictionary = Store.new().read_snapshot(path)
+	return profile["state"]["meadow_well"]
 
 
 func _walk(target: Vector2) -> bool:

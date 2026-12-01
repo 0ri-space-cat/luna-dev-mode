@@ -2948,6 +2948,9 @@ func rewind_local_time(seconds: float = 5.0) -> bool:
 	if _time_address == Edge.SERVICE:
 		candidate["edge"]["elapsed"] = previous["edge"]["elapsed"]
 	# Keep discoveries, artifacts, world clock, foreign bodies and profile journal.
+	# Repositioning through REWIND is not a physical well jump.
+	if candidate.has("meadow_well"):
+		candidate["meadow_well"]["armed"] = false
 	if not apply_snapshot(candidate):
 		return false
 	for identity in local:
@@ -5834,6 +5837,8 @@ func teleport_known_location(address: String) -> bool:
 
 
 func _move_home_travelers(point: Vector2, address: String, height: float = 0.0) -> void:
+	if meadow_well != null:
+		meadow_well.on_travel(point, address)
 	if spatial_shift != null and _phase_scene(actor.position) != _phase_scene(point):
 		for traveler in actor.map_travelers():
 			_phase_history.forget(traveler.entity_id)
@@ -5855,6 +5860,8 @@ func _move_home_travelers(point: Vector2, address: String, height: float = 0.0) 
 
 
 func return_traveler(point: Vector2, height: float) -> void:
+	if meadow_well != null:
+		meadow_well.on_travel(point, _entity_location(point))
 	for body in actor.map_travelers():
 		_phase_history.forget(body.entity_id)
 		body.surfaces = _surfaces
