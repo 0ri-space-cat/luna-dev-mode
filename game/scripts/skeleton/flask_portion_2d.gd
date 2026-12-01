@@ -17,12 +17,15 @@ var hit_water: Callable
 var landed: Callable
 var _elapsed := 0.0
 var bounced := false
+# Elemental bolts use the same motion and contacts but do not reflect.
+var reflects := true
+var projectile_tint := Color("9fefe0")
 
 
 func _ready() -> void:
 	super._ready()
 	_apply_body_size(0.22)
-	_marker.color = Color("9fefe0")
+	_marker.color = projectile_tint
 	planar_impact.connect(_wall_contact)
 
 
@@ -31,16 +34,19 @@ func launch(point: Vector2, height: float, direction: Vector2, anchor: Array) ->
 	position = point
 	motion.elevation = height
 	motion.grounded = false
-	configure_dynamics(1.0, REBOUND)
+	configure_dynamics(1.0, REBOUND if reflects else 0.0)
 	apply_impulse(direction * SPEED, RISE)
 	_sync_projection()
 
 
 func _surface_bounciness() -> float:
-	return 0.0 if bounced else super._surface_bounciness()
+	return 0.0 if bounced or not reflects else super._surface_bounciness()
 
 
 func _wall_contact(_collider: Object, _speed: float) -> void:
+	if not reflects:
+		queue_free()
+		return
 	if bounced:
 		configure_dynamics(1.0, 0.0)
 		return
@@ -58,6 +64,8 @@ func _physics_process(delta: float) -> void:
 	var from := Vector3(position.x, position.y, motion.elevation)
 	var prior_recoveries := recoveries
 	super._physics_process(delta)
+	if is_queued_for_deletion():
+		return
 	if recoveries != prior_recoveries:
 		queue_free()
 		return
@@ -118,6 +126,6 @@ func restore(data: Dictionary) -> bool:
 	bounced = data["bounced"]
 	_elapsed = float(data["elapsed"])
 	_impulse_velocity = Vector2(data["impulse"][0], data["impulse"][1])
-	configure_dynamics(1.0, 0.0 if bounced else REBOUND)
+	configure_dynamics(1.0, 0.0 if bounced or not reflects else REBOUND)
 	_sync_projection()
 	return true

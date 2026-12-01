@@ -254,6 +254,8 @@ var spatial_shift: SpatialShift
 var electro: ElectricDischarge
 var _flask_hold := -1.0
 var _flask_portion: FlaskPortion
+var _wand_shot: FlaskPortion
+var wand_magic := WandMagic.new()
 const AlchemyVortex = preload("res://scripts/skeleton/alchemy_vortex_2d.gd")
 var alchemy_vortex: AlchemyVortex
 var vortex_visit_requested: Callable
@@ -265,6 +267,7 @@ const AlchemyMist = preload("res://scripts/skeleton/alchemy_mist_2d.gd")
 const AlchemyGust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const SpatialShift = preload("res://scripts/skeleton/spatial_shift_2d.gd")
 const FlaskPortion = preload("res://scripts/skeleton/flask_portion_2d.gd")
+const WandMagic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const FLASK_AIM_SECONDS := 0.33
 var mia_experienced := false
 var mia_route_step := 0
@@ -1137,7 +1140,7 @@ const ORI_CREATED_PREFIX := "ORI_CREATED_"
 var ori := OriCatalog.new()
 var _ori_panel: PanelContainer
 var _initial_ori_states: Array[Dictionary] = []
-var _active_city_tool := ""
+var _active_city_tool := "wand"
 
 
 func _setup_ori() -> void:
@@ -1635,6 +1638,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _world_map.visible and backpack != null and _handle_backpack_mouse(event):
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton and event.pressed and _active_city_tool == "wand" \
+			and not _world_map.visible and not _mini_map.get_global_rect().has_point(event.position) \
+			and not (backpack != null and backpack.opened and Rect2(Vector2.ZERO, backpack.size).has_point(backpack.screen_local(event.position))) \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+		if select_wand_spell(posmod(wand_magic.selected + step, WandMagic.SPELLS.size())):
+			get_viewport().set_input_as_handled()
+			return
 	if _cursor_rights() and _cursor_can_use_map() and _handle_cursor_map(event):
 		get_viewport().set_input_as_handled()
 	elif _world_map.visible or _mini_map.get_global_rect().has_point(event.position):
@@ -4744,6 +4755,8 @@ func _fill_flask(effect_id: String) -> void:
 	if flask_state > 0 and effect_id in AlchemyPanel.IMPLEMENTED:
 		flask_effect = effect_id
 		flask_override = null
+		_active_city_tool = ""
+		freeze_selected = false
 		_alchemy_panel.hide()
 		$Interface/SaveNotice.text = "Состав в склянке: " + AlchemyPanel.Recipes.NAMES[effect_id]
 
@@ -4929,6 +4942,76 @@ func _throw_flask(aim: Vector2) -> bool:
 	portion.launch(actor.position, actor.motion.elevation + actor.body_height() * 0.52,
 		direction, actor.motion.snapshot()["anchor"])
 	return true
+
+
+# Elemental magic is available before the rift, not a flask or an access upgrade.
+func select_wand_spell(index: int) -> bool:
+	if not observation_fixture or not projection.carried or _cursor_modal_open() \
+			or is_instance_valid(_debug_editor) or not wand_magic.select(index):
+		return false
+	_active_city_tool = "wand"
+	_flask_hold = -1.0
+	freeze_selected = index == 1
+	return true
+
+
+func cast_wand_spell(aim: Vector2) -> bool:
+	if not observation_fixture or _active_city_tool != "wand" or not projection.carried \
+			or active_luna_body() != actor or not actor.accepts_player_input() \
+			or is_instance_valid(_debug_editor) or _cursor_modal_open() or _world_map.visible \
+			or forest_dream_active() or is_inside_backpack() or _portal_journey.stage != PortalJourney.Stage.IDLE \
+			or not aim.is_finite():
+		return false
+	var index: int = wand_magic.selected
+	var spell: Dictionary = WandMagic.SPELLS[index]
+	var direction: Vector2 = (aim - actor.position).normalized()
+	if direction.is_zero_approx() or wand_magic.cooldowns[index] > 0.0 \
+			or (actor.energy_remaining <= 0.0 and player_mana < float(spell["mana"])):
+		return false
+	if index == 1 and frost_cast_allowed.is_valid() and not frost_cast_allowed.call():
+		return false
+	if index != 3 and is_instance_valid(_wand_shot):
+		return false
+	if index == 3:
+		if gust == null:
+			return false
+		gust.release_at(Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 10.0),
+			direction, actor, int(spell["power"]))
+	else:
+		var portion := _new_wand_shot(index)
+		portion.effects = [{"id": spell["effect"], "value": spell["power"]}]
+		portion.launch(actor.position, actor.motion.elevation + actor.body_height() * 0.52,
+			direction, actor.motion.snapshot()["anchor"])
+	if actor.energy_remaining <= 0.0:
+		player_mana -= float(spell["mana"])
+	wand_magic.cooldowns[index] = float(spell["cooldown"])
+	if index == 1:
+		frost_cast.emit(float(spell["power"]))
+	return true
+
+
+func _new_wand_shot(index: int) -> FlaskPortion:
+	var portion := FlaskPortion.new()
+	portion.reflects = false
+	portion.projectile_tint = WandMagic.SPELLS[index]["color"]
+	portion.surfaces = _surfaces
+	portion.walls = _walls
+	portion.world_motion_scale = _world_motion_scale()
+	portion.hit_body = _find_flask_contact
+	portion.hit_water = _flask_water_contact
+	portion.landed = _apply_consumable
+	add_child(portion)
+	_wand_shot = portion
+	return portion
+
+
+func _restore_wand_shot(data: Dictionary) -> void:
+	if is_instance_valid(_wand_shot):
+		_wand_shot.free()
+	if not data.is_empty():
+		var portion := _new_wand_shot(WandMagic.projectile_index(data["effects"]))
+		if not portion.restore(data):
+			portion.free()
 
 
 func _new_flask_portion() -> FlaskPortion:
@@ -6238,6 +6321,9 @@ func _physics_process(delta: float) -> void:
 	var effect_delta := personal_delta * world_rate
 	if is_instance_valid(_flask_portion):
 		_flask_portion.world_motion_scale = world_rate
+	if is_instance_valid(_wand_shot):
+		_wand_shot.world_motion_scale = world_rate
+	wand_magic.tick(personal_delta)
 	if mist != null:
 		mist.tick(effect_delta)
 	if keyboard and _flask_hold >= 0.0:
@@ -6395,7 +6481,12 @@ func _physics_process(delta: float) -> void:
 	_status.text = "%s  ·  %s  ·  %s" % [area, PHASE_LABELS[local_phase], wand]
 	if has_donut:
 		_status.text += "  ·  Пончик"
-	if freeze_selected:
+	if observation_fixture and _active_city_tool == "wand" and projection.carried:
+		var selected: Dictionary = WandMagic.SPELLS[wand_magic.selected]
+		_status.text += "  ·  %d: %s" % [wand_magic.selected + 1, selected["name"]]
+		if wand_magic.cooldowns[wand_magic.selected] > 0.0:
+			_status.text += " %.1f с" % wand_magic.cooldowns[wand_magic.selected]
+	elif freeze_selected:
 		_status.text += "  ·  Заморозка"
 	if not crystal_observer.luna_eyes_open:
 		_status.text += "  ·  Глаза закрыты"
@@ -6457,6 +6548,9 @@ func _physics_process(delta: float) -> void:
 		_prompt.text = ""
 	elif _flask_hold >= FLASK_AIM_SECONDS:
 		_prompt.text = "Отпустить E · бросить"
+	elif action.is_empty() and observation_fixture and _active_city_tool == "wand" and projection.carried \
+			and not is_instance_valid(_debug_editor) and not _cursor_modal_open() and not _world_map.visible:
+		_prompt.text = "1 Огонь · 2 Лёд · 3 Молния · 4 Ветер   /   E — применить"
 
 
 func _room_bounds_at(point: Vector2) -> Rect2:
@@ -6860,6 +6954,7 @@ func _tick_player_effort(delta: float) -> void:
 
 func _can_freeze_creek() -> bool:
 	if ice_remaining > 0.0 or not projection.carried or not actor.motion.grounded \
+			or (observation_fixture and wand_magic.cooldowns[1] > 0.0) \
 			or (actor.energy_remaining <= 0.0 and player_mana < FROST_MANA_COST):
 		return false
 	if frost_cast_allowed.is_valid() and not frost_cast_allowed.call():
@@ -7040,6 +7135,8 @@ func interact() -> bool:
 			if actor.energy_remaining <= 0.0:
 				player_mana -= FROST_MANA_COST
 			_ice_duration.restore(Meadows.ICE_SECONDS)
+			if observation_fixture:
+				wand_magic.cooldowns[1] = float(WandMagic.SPELLS[1]["cooldown"])
 			frost_cast.emit(Meadows.ICE_SECONDS)
 			return true
 		"Отдохнуть до утра":
@@ -7298,6 +7395,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				elif _active_city_tool == "ori" and ori.ownership > 0:
 					if not catalog_repeat().is_empty():
 						get_viewport().set_input_as_handled()
+				elif _active_city_tool == "wand":
+					if cast_wand_spell(get_global_mouse_position()):
+						get_viewport().set_input_as_handled()
 				elif _begin_flask_use():
 					get_viewport().set_input_as_handled()
 		KEY_L:
@@ -7341,12 +7441,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if not _can_hack_second_wand() or not get_wand_editor_tabs(Administrator.ID).is_empty():
 				_toggle_debug_editor()
 			get_viewport().set_input_as_handled()
-		KEY_2:
-			if not is_instance_valid(_debug_editor):
-				freeze_selected = true
-		KEY_1, KEY_3, KEY_4:
-			if not is_instance_valid(_debug_editor):
-				freeze_selected = false
+		KEY_1, KEY_2, KEY_3, KEY_4:
+			if observation_fixture:
+				if select_wand_spell(event.keycode - KEY_1):
+					get_viewport().set_input_as_handled()
+			elif not is_instance_valid(_debug_editor):
+				freeze_selected = event.keycode == KEY_2
 		KEY_ESCAPE:
 			if is_instance_valid(_debug_editor):
 				_toggle_debug_editor()
@@ -7364,6 +7464,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif flask_state > 0 and _alchemy_panel != null:
 					_active_city_tool = ""
+					freeze_selected = false
 					_alchemy_panel.configure_access(true, true, false, _can_edit_flask_program())
 					_alchemy_panel.show()
 					apply_player_input(Vector2.ZERO)
@@ -7656,6 +7757,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["hourglass_owned"] = hourglass_owned
 		data["flask_state"] = flask_state
 		data["flask_effect"] = flask_effect
+		var shot := _wand_shot.snapshot() if is_instance_valid(_wand_shot) and not _wand_shot.is_queued_for_deletion() else {}
+		data["wand_magic"] = wand_magic.snapshot(shot)
 		if include_phase_history and spatial_shift != null:
 			data["phase_history"] = _phase_history.snapshot()
 		if mist != null:
@@ -7853,6 +7956,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var next_recipe: Variant = data.get("flask_effect", "")
 	var next_flask_override: Variant = data.get("flask_override")
 	var next_portion: Variant = data.get("flask_portion", {})
+	var next_magic := WandMagic.new()
+	var magic_raw: Variant = data.get("wand_magic", next_magic.snapshot({}))
+	if not next_magic.restore(magic_raw) or (not observation_fixture and data.has("wand_magic")):
+		return false
 	var next_effort: Variant = data.get("player_effort", {"mana": RESOURCE_MAX, "stamina": RESOURCE_MAX})
 	if not next_effort is Dictionary or next_effort.size() != 2:
 		return false
@@ -8323,6 +8430,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	sprint_requested = false
 	_sprint_exhausted = false
 	_restore_flask_portion(next_portion)
+	wand_magic = next_magic
+	_restore_wand_shot(magic_raw["shot"])
 	if alchemy_vortex != null:
 		alchemy_vortex.restore(next_vortex)
 	if gust != null:
@@ -8355,7 +8464,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 	if is_instance_valid(_city_tool_panel):
 		_city_tool_panel.hide()
 	ori = next_ori
-	_active_city_tool = ""
+	_active_city_tool = "wand" if observation_fixture else ""
+	if observation_fixture:
+		freeze_selected = wand_magic.selected == 1
 	if is_instance_valid(_ori_panel):
 		_ori_panel.hide()
 	yuki = next_yuki
