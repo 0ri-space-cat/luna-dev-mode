@@ -1187,7 +1187,7 @@ func _ori_large_cat_line() -> String:
 	return ""
 
 
-# RE22/50: an actual alchemical state on an ordinary object or local water
+# RE22: an actual alchemical state on an ordinary object or local water
 # changes Mia's remark; no recipe, reward, reset or added test prop.
 func _mia_experiment_line() -> String:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():
@@ -1204,9 +1204,8 @@ func _mia_experiment_line() -> String:
 			continue
 		if item.position.distance_to(mia.position) > 100.0 or absf(item.motion.elevation - mia.motion.elevation) > 12.0:
 			continue
-		if item.is_alchemically_frozen():
-			return "Мия: Так. Я вообще-то собиралась сделать другое. Но это интереснее."
-		if item.has_active_ability("GLOW") or item.consumable_glow_remaining > 0.0:
+		if item.get_parameter("alive") and (item.has_active_ability("GLOW") \
+				or item.temporary_ability == "GLOW" or item.consumable_glow_remaining > 0.0):
 			return "Мия: С таким светом здесь даже опыты выглядят иначе."
 	if _lab_ice.remaining > 0.0 and mia.position.distance_to(MiaLab.SHALLOW.get_center()) <= 160.0:
 		return "Мия: Вода уже замёрзла. Посмотри, какая получилась поверхность."
@@ -2636,6 +2635,7 @@ func _place_friend(body: EntityBody, point: Vector2, height: float) -> void:
 	body.motion.reset_on_surface(point, height)
 	body.location_id = _entity_location(point)
 	body.autonomous_destination = Vector2.INF
+	body.ambient_destination = Vector2.INF
 	body.music_interest = Vector2.INF
 	body.profile_interest = Vector2.INF
 	body.profile_interest_gap = 0.0
@@ -4647,11 +4647,16 @@ func _tick_fox_procession() -> void:
 	var first := entities.get_entity("M_QUIET_FOX_N") as EntityBody
 	var second := entities.get_entity("M_QUIET_FOX_S") as EntityBody
 	var turtle := entities.get_entity("M_QUIET_TURTLE_N") as EntityBody
-	if first == null or second == null:
+	# Clear only this encounter's goals; other routes and scripted destinations
+	# remain authoritative, including when a fox has been moved out of M1.
+	if first != null:
+		first.ambient_destination = Vector2.INF
+	if second != null:
+		second.ambient_destination = Vector2.INF
+	if first == null or second == null or turtle == null:
 		return
-	first.autonomous_destination = Vector2.INF
-	second.autonomous_destination = Vector2.INF
-	if turtle == null or not _ambient_walker(first) or not _ambient_walker(second):
+	if first.autonomous_destination.is_finite() or second.autonomous_destination.is_finite() \
+			or not _ambient_walker(first) or not _ambient_walker(second):
 		return
 	# Restrict to one connected dry patch; no automatic reunion across regions.
 	var bank := Meadows.M1_BANK
@@ -4661,8 +4666,8 @@ func _tick_fox_procession() -> void:
 	var second_goal := _ambient_follow_point(second, first, bank)
 	if not second_goal.is_finite():
 		return
-	first.autonomous_destination = goal
-	second.autonomous_destination = second_goal
+	first.ambient_destination = goal
+	second.ambient_destination = second_goal
 
 
 func _take_hourglass() -> bool:

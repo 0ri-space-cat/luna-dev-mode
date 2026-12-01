@@ -142,9 +142,11 @@ func _melt_ice() -> bool:
 	assert(_mix("Pyro", "ALC-R03"))
 	assert(home._throw_flask(Vector2(1840, shore.y)) and await _finish_throw())
 	assert(home._lab_ice.remaining == 0.0 and not home._surfaces.has(Island.Life.ICE[0]))
-	# RE22: Mia notices the actual icy surface only when locally present.
+	# RE22: isolate the physical experiment from Mia's separate Q08 walk.
+	# Place her on the east side of Luna, not between the flask and the ice.
+	home.mia_route_step = Island.Life.MIA_ROUTE.size()
 	var mia := home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
-	home._place_friend(mia, Vector2(1965, 852), 0.0)
+	home._place_friend(mia, Vector2(2020, 874), 0.0)
 	home._move_home_travelers(Vector2(1993, 874), home._entity_location(Vector2(1993, 874)))
 	assert(home._mia_experiment_line().is_empty())
 	assert(_mix("Hydro", "ALC-R20", ["Cryo"]) and home.drink_flask())
@@ -154,16 +156,22 @@ func _melt_ice() -> bool:
 	assert(home._mia_experiment_line().contains("замёрзла") and home.social.snapshot() == social_before)
 	assert(_mix("Pyro", "ALC-R03"))
 	assert(home._throw_flask(Vector2(1840, shore.y)) and await _finish_throw())
+	assert(home._lab_ice.remaining == 0.0 and not home._surfaces.has(Island.Life.ICE[0]))
 	assert(home._mia_experiment_line().is_empty())
-	# RE50: same ordinary object, actually affected by a supported cold effect.
+	# RE22: a genuine glowing object, using the existing ALIVE and GLOW laws.
+	# RE50's wet-object cold contract remains open; do not pretend a dead dry
+	# prop accepts the living-creature ice recipe or change the global rules.
 	mia = home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
-	home._place_friend(mia, Vector2(1965, 852), 0.0)
 	var branch := home.entities.get_entity(Island.Meadows.PLANK_ID) as Island.EntityBody
-	home._place_friend(branch, Vector2(1950, 880), 0.0)
-	assert(home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R20"], branch))
-	assert(branch.is_alchemically_frozen() and home._mia_experiment_line().contains("интереснее"))
-	assert(home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R03"], branch))
-	assert(home._mia_experiment_line().is_empty() and home.social.snapshot() == social_before)
+	home._place_friend(branch, Vector2(1950, 900), 0.0)
+	assert(not home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R20"], branch))
+	assert(not branch.is_alchemically_frozen() and home._mia_experiment_line().is_empty())
+	assert(branch.set_parameter("alive", true))
+	assert(home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R08"], branch))
+	assert(branch.consumable_glow_remaining > 0.0 and home._mia_experiment_line().contains("светом"))
+	assert(home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R09"], branch))
+	assert(branch.consumable_glow_remaining == 0.0 and home._mia_experiment_line().is_empty())
+	assert(branch.set_parameter("alive", false) and home.social.snapshot() == social_before)
 	return true
 
 

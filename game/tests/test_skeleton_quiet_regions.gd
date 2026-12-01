@@ -82,7 +82,8 @@ func _run() -> void:
 	home._place_friend(second, Vector2(1350, 270), 0.0)
 	var count: int = home.entities.list_ids().size()
 	home._tick_fox_procession()
-	assert(first.autonomous_destination.is_finite() and second.autonomous_destination.is_finite())
+	assert(first.ambient_destination.is_finite() and second.ambient_destination.is_finite())
+	assert(not first.autonomous_destination.is_finite() and not second.autonomous_destination.is_finite())
 	var previous: Vector2 = first.position
 	for tick in 45:
 		if first.position.distance_to(previous) > 8.0:
@@ -91,7 +92,14 @@ func _run() -> void:
 	assert(first.position.distance_to(previous) > 8.0 and first.motion.grounded and second.motion.grounded)
 	assert(second.set_parameter("behavior_mode", "IDLE"))
 	home._tick_fox_procession()
-	assert(not first.autonomous_destination.is_finite() and not second.autonomous_destination.is_finite())
+	assert(not first.ambient_destination.is_finite() and not second.ambient_destination.is_finite())
+	# A separate authored goal is not owned by RE35 and must survive its tick.
+	assert(second.set_parameter("behavior_mode", "WANDER"))
+	var independent := Vector2(1450, 280)
+	first.autonomous_destination = independent
+	home._tick_fox_procession()
+	assert(first.autonomous_destination == independent)
+	assert(not first.ambient_destination.is_finite() and not second.ambient_destination.is_finite())
 	assert(home.entities.list_ids().size() == count and home.social.meetings.is_empty())
 	game.queue_free()
 	await process_frame
