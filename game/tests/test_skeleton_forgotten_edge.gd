@@ -106,6 +106,11 @@ func _run() -> void:
 	player = home.actor
 	# One portable original and two saved anchors; stationary portal rotates impulse.
 	_place(home, Edge.PORTAL_A)
+	# A grounded body on a different Z plane cannot use the floor portal
+	# solely because its projected XY location matches.
+	player.motion.elevation = 18.0
+	assert(home._edge_action() != "Пройти через стационарный портал")
+	player.motion.reset_on_surface(Edge.PORTAL_A, 0.0)
 	player._impulse_velocity = Vector2(12, 0)
 	assert(home.interact() and player.position.distance_to(Edge.PORTAL_B_EXIT) < 1.0)
 	assert(player._impulse_velocity.distance_to(Vector2(0, 12)) < 0.1)
@@ -115,6 +120,9 @@ func _run() -> void:
 	assert(home.place_portal(0))
 	_place(home, Edge.FALL_ENTRY)
 	assert(home.place_portal(1))
+	player.motion.elevation = 18.0
+	assert(home._edge_action() != "Пройти через переносной портал")
+	player.motion.reset_on_surface(Edge.FALL_ENTRY, 0.0)
 	player._impulse_velocity = Vector2(12, 0)
 	assert(home.interact() and player.position.distance_to(Edge.FALL_ENTRY) < 1.0)
 	home._tick_portal_journey(0.8)

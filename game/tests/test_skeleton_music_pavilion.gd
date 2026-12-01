@@ -38,6 +38,19 @@ func _run() -> void:
 	assert(home.interact() and home.actor.position.is_equal_approx(source))
 	assert(home.actor.location_id == Island.Valley.TOWER_ID and home.actor.motion.elevation == height)
 
+	# An object left in the pavilion must not disable the entire melody.
+	var hub_blocker := home.spawn_entity({"id": "TEST_HUB_STONE", "category": "prop",
+		"label": "Камень", "material": "STONE"}, Map.CENTER, 0.0)
+	assert(hub_blocker != null and not home._ordinary_arrival_is_safe(Map.ID, Map.CENTER))
+	assert(home.perform_music(M01) and home.actor.location_id == Map.ID)
+	assert(home.actor.position != Map.CENTER and Map.ROOM.has_point(home.actor.position))
+	assert(hub_blocker.position == Map.CENTER and home.music_pavilion.origin == origin)
+	assert(await _walk(Map.EXIT) and home.interact())
+	assert(home.actor.position.is_equal_approx(source) and home.actor.motion.elevation == height)
+	var parked := Map.ROOM.position + Vector2(36, 36)
+	hub_blocker.position = parked
+	hub_blocker.motion.reset_on_surface(parked, 0.0)
+
 	for port in Map.PORTS:
 		var address: String = port["address"]
 		assert(address not in home.city_tools.visited)

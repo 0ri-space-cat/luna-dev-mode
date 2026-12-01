@@ -36,10 +36,18 @@ func play() -> bool:
 	if not home.can_return_traveler(point, height):
 		var safe: Array = home.actor.motion.snapshot()["anchor"]
 		next_origin = Vector3(safe[0], safe[1], safe[2])
-	if not _move(CENTER, ID):
-		return false
-	origin = next_origin
-	return true
+	if _move(CENTER, ID):
+		origin = next_origin
+		return true
+	# A moved prop may occupy the center. Keep the same room and use its
+	# existing physical landing contract, never push or delete the blocker.
+	for radius in [32.0, 64.0, 96.0, 128.0]:
+		for sector in 8:
+			var candidate: Vector2 = CENTER + Vector2.DOWN.rotated(float(sector) * TAU / 8.0) * float(radius)
+			if ROOM.has_point(candidate) and _move(candidate, ID):
+				origin = next_origin
+				return true
+	return false
 
 
 func action(point: Vector2) -> Dictionary:

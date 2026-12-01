@@ -3014,11 +3014,11 @@ func _edge_action() -> String:
 	if address == Edge.SERVICE and _within_reach(Edge.DESK) and Edge.D4_DESK.has_point(actor.position) and not edge.time_owned:
 		return "Взять Кнопку времени"
 	if Edge.D8.has_point(actor.position):
-		if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 or actor.position.distance_to(Edge.PORTAL_B) <= 24.0:
+		if is_zero_approx(actor.motion.elevation) and (actor.position.distance_to(Edge.PORTAL_A) <= 24.0 or actor.position.distance_to(Edge.PORTAL_B) <= 24.0):
 			return "Пройти через стационарный портал"
 		if not edge.portal_owned and _within_reach(Vector2(3460, 1445)):
 			return "Взять Портал-ган"
-	if edge.portal_owned and edge.portal_a.size() == 2 and edge.portal_b.size() == 2 and (actor.position.distance_to(Vector2(edge.portal_a[0], edge.portal_a[1])) <= 22.0 or actor.position.distance_to(Vector2(edge.portal_b[0], edge.portal_b[1])) <= 22.0):
+	if edge.portal_owned and is_zero_approx(actor.motion.elevation) and edge.portal_a.size() == 2 and edge.portal_b.size() == 2 and (actor.position.distance_to(Vector2(edge.portal_a[0], edge.portal_a[1])) <= 22.0 or actor.position.distance_to(Vector2(edge.portal_b[0], edge.portal_b[1])) <= 22.0):
 		return "Пройти через переносной портал"
 	return ""
 
