@@ -184,9 +184,59 @@ func _run() -> void:
 	assert(scene.actor.motion._has_support(scene.actor.position, 18.0, scene._decks, true))
 	var music_save: Dictionary = scene.make_snapshot()
 	assert(scene.apply_snapshot(music_save) and scene.flute_owned and scene.actor.motion.elevation == 18.0)
+	# RE23: the ordinary current moves the real shell, then the existing
+	# crab reacts on dry ground. Test setup only positions the bodies.
+	scene._place_friend(scene.actor, scene.SPAWN, 0.0)
+	assert(scene.world_clock.set_time_of_day(Clock.MORNING_MINUTE))
+	var shell = scene.entities.get_entity(scene.Life.SHELL_ID)
+	var crab = scene.entities.get_entity(scene.Life.CRAB_ID)
+	assert(shell != null and crab != null)
+	scene._place_friend(shell, scene.Life.SHELL_START + Vector2(0, -8), 0.0)
+	var shell_start: Vector2 = shell.position
+	scene._place_friend(crab, Vector2(2630, 882), 0.0)
+	assert(crab.set_parameter("behavior_mode", "WANDER"))
+	assert(crab.set_parameter("ai_enabled", false))
+	var crab_start: Vector2 = crab.position
+	var count_before: int = scene.entities.list_ids().size()
+	var social_before: Dictionary = scene.social.snapshot()
+	scene._tick_coastal_shell_interest()
+	assert(not crab.autonomous_destination.is_finite())
+	assert(scene.world_clock.set_time_of_day(Clock.START_MINUTE + 60))
+	for tick in 160:
+		if shell.position.x > shell_start.x + 20.0:
+			break
+		await physics_frame
+	assert(shell.position.x > shell_start.x + 20.0, "RE23 real tide: %s" % shell.position)
+	assert(crab.position.distance_to(crab_start) < 1.0)
+	assert(crab.set_parameter("ai_enabled", true))
+	assert(crab.set_parameter("speed", 1.5))
+	scene._tick_coastal_shell_interest()
+	assert(crab.autonomous_destination.is_finite())
+	for tick in 120:
+		if crab.position.distance_to(crab_start) > 22.0:
+			break
+		await physics_frame
+	assert(crab.position.distance_to(crab_start) > 22.0 and crab.motion.grounded and crab._is_dry(crab.position, 0.0))
+	assert(scene.entities.get_entity(scene.Life.CRAB_ID) == crab and scene.entities.get_entity(scene.Life.SHELL_ID) == shell)
+	assert(scene.entities.list_ids().size() == count_before and scene.social.snapshot() == social_before)
+	assert(crab.set_parameter("behavior_mode", "IDLE"))
+	scene._tick_coastal_shell_interest()
+	assert(not crab.autonomous_destination.is_finite())
+	var shore_save: Dictionary = JSON.parse_string(JSON.stringify(scene.make_snapshot()))
+	var saved_shell: Vector2 = shell.position
+	var saved_crab: Vector2 = crab.position
+	assert(scene.apply_snapshot(shore_save))
+	shell = scene.entities.get_entity(scene.Life.SHELL_ID)
+	crab = scene.entities.get_entity(scene.Life.CRAB_ID)
+	assert(shell.position.distance_to(saved_shell) < 1.0 and crab.position.distance_to(saved_crab) < 1.0)
+	assert(crab.get_parameter("behavior_mode") == "IDLE")
+	assert(crab.set_parameter("behavior_mode", "WANDER"))
+	scene._place_friend(shell, Vector2(2520, 890), 0.0)
+	scene._tick_coastal_shell_interest()
+	assert(not crab.autonomous_destination.is_finite())
 	scene.queue_free()
 	await process_frame
-	print("M3.98–104: coast, unique artifacts, friend ledger and flute effects passed")
+	print("M3.98–104: coast, unique artifacts, friend ledger, flute effects and RE23 tide interest passed")
 	quit()
 
 

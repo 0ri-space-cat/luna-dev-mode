@@ -4488,6 +4488,33 @@ func _spawn_coastal_life() -> void:
 			_initial_life_states.append(entry)
 
 
+# RE23: the same coastal crab notices the displaced, ordinary shell.
+# The shared tide and contacts move the shell, never this adapter.
+func _tick_coastal_shell_interest() -> void:
+	if not observation_fixture or _pool_water == null:
+		return
+	var crab := entities.get_entity(Life.CRAB_ID) as EntityBody
+	if crab == null:
+		return
+	crab.autonomous_destination = Vector2.INF
+	var shell := entities.get_entity(Life.SHELL_ID) as EntityBody
+	if not _friend_available(crab) or not crab._can_act() or crab.get_parameter("behavior_mode") != "WANDER" \
+			or crab.get_parameter("control_source") != "NONE" or crab.root_remaining > 0.0 or crab.sink_remaining > 0.0 \
+			or crab.music_interest.is_finite() or crab.location_id != Coast.LOCATION_ID:
+		return
+	if shell == null or shell.stowed or shell.vortex_captured or not shell.visible or shell.is_attached() or shell.has_passenger() \
+			or shell.location_id != Coast.LOCATION_ID or _pool_water.surface < 2.0 \
+			or not Life.SHELL_INTEREST.has_point(shell.position) or shell.position.distance_to(Life.SHELL_START) < 16.0:
+		return
+	# A safe dry observation point follows the real position of the object.
+	# Displaced crabs outside the local beach are never recalled here.
+	if not Coast.BEACH.has_point(crab.position) or crab.position.distance_to(shell.position) > 260.0:
+		return
+	var point := Vector2(clampf(shell.position.x, 2658.0, 2748.0), Life.CRAB_BANK_Y)
+	if absf(crab.motion.elevation) < 0.1 and crab._is_dry(crab.position, 0.0) and _friend_safe(crab, point, 0.0):
+		crab.autonomous_destination = point
+
+
 func _take_hourglass() -> bool:
 	if hourglass_owned or not observation_fixture or _entity_location(actor.position) != Coast.HOUSE_ID \
 			or not actor.motion.grounded or actor.position.distance_to(Life.HOURGLASS_POINT) > 20.0:
@@ -6172,6 +6199,7 @@ func _physics_process(delta: float) -> void:
 		_observe_city_tools()
 		_tick_stamps(effect_delta)
 		_tick_music(effect_delta)
+		_tick_coastal_shell_interest()
 		_tick_profile_attraction()
 		_update_yeti_route()
 		_refresh_plank_surface()

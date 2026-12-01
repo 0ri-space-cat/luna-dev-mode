@@ -14,6 +14,9 @@ const TURTLE_ID := "K1_TURTLE"
 const FAUNA := {CRAB_ID: Vector2(2475, 885), TURTLE_ID: Vector2(2690, 925)}
 const FAUNA_CATEGORY := {CRAB_ID: "crab", TURTLE_ID: "turtle"}
 const SHELL_START := Vector2(2665, 808)
+# RE23: dry south bank of the existing tidal basin. No new support.
+const SHELL_INTEREST := Rect2(2640, 780, 135, 80)
+const CRAB_BANK_Y := 855.0
 const STONE_START := Vector2(2715, 818)
 const ICE := [
 	{"bounds": Rect2(1775, 825, 150, 90), "height": 0.0, "safe": false, "feature_id": "MIA_ICE"},
