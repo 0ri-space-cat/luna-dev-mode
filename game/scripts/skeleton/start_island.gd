@@ -3096,7 +3096,7 @@ func _start_portal_journey(destination: Vector2) -> bool:
 	if _portal_journey.stage != PortalJourney.Stage.IDLE \
 			or not _ordinary_arrival_is_safe(_entity_location(destination), destination):
 		return false
-	_portal_journey.start(destination, actor._impulse_velocity)
+	_portal_journey.start(actor.position, destination, actor._impulse_velocity)
 	for traveler in actor.map_travelers():
 		_portal_travelers[traveler] = [traveler.process_mode, traveler.visible]
 		traveler.process_mode = Node.PROCESS_MODE_DISABLED
@@ -3127,6 +3127,9 @@ func _tick_portal_journey(delta: float) -> void:
 				_end_portal_journey()
 				if _portal_transfer(journey.destination, 0.0):
 					actor._impulse_velocity = journey.impulse
+				else:
+					_restore_portal_origin(journey.entry)
+					$Interface/SaveNotice.text = "Портал не открылся."
 		PortalJourney.Stage.DISCONNECTED:
 			if journey.elapsed >= PortalJourney.WORLD_SECONDS:
 				$Interface.hide()
@@ -3147,14 +3150,44 @@ func _end_portal_journey() -> void:
 	$Interface.show()
 
 
+# A transit can outlive a safe landing: the rest of the world keeps moving.
+# Recover the same traveler group, not a second Luna or an invented route.
+func _restore_portal_origin(entry: Vector2) -> bool:
+	var address := _entity_location(entry)
+	var scene := _phase_scene(entry)
+	if _ordinary_arrival_is_safe(address, entry):
+		_move_home_travelers(entry, address)
+		return true
+	for radius in [16.0, 32.0, 48.0, 64.0]:
+		for sector in 8:
+			var point: Vector2 = entry + Vector2.RIGHT.rotated(float(sector) * TAU / 8.0) * float(radius)
+			if _phase_scene(point) == scene and _ordinary_arrival_is_safe(address, point):
+				_move_home_travelers(point, address)
+				return true
+	var safe: Vector3 = actor.emergency_anchor
+	var point := Vector2(safe.x, safe.y)
+	if safe.is_finite() and _ordinary_arrival_is_safe(_entity_location(point), point, safe.z):
+		_move_home_travelers(point, _entity_location(point), safe.z)
+		return true
+	# No artificial landing on an unsafe floor. The caller still restores
+	# input and visibility so ordinary movement/recovery can resume.
+	return false
+
+
 func _portal_fall_note(letter: String) -> void:
 	if _portal_journey.stage != PortalJourney.Stage.FALL:
 		return
 	var completed := _portal_journey.enter_note(letter)
 	_note_audio.stream = _portal_voice[letter] if _portal_journey.singing else _tones[letter]
 	_note_audio.play()
-	if completed and music_pavilion != null and music_pavilion.play():
+	if not completed:
+		return
+	if music_pavilion != null and music_pavilion.play():
 		_end_portal_journey()
+		return
+	_restore_portal_origin(_portal_journey.entry)
+	_end_portal_journey()
+	$Interface/SaveNotice.text = "Музыкальный проход не открылся."
 
 
 func _valid_edge_anchor(anchor: Array) -> bool:

@@ -10,15 +10,17 @@ enum Stage { IDLE, TRANSIT, DISCONNECTED, FALL }
 
 var stage := Stage.IDLE
 var elapsed := 0.0
+var entry := Vector2.ZERO
 var destination := Vector2.ZERO
 var impulse := Vector2.ZERO
 var phrase := ""
 var singing := false
 
 
-func start(exit_point: Vector2, entry_impulse: Vector2) -> void:
+func start(entry_point: Vector2, exit_point: Vector2, entry_impulse: Vector2) -> void:
 	stage = Stage.TRANSIT
 	elapsed = 0.0
+	entry = entry_point
 	destination = exit_point
 	impulse = entry_impulse
 

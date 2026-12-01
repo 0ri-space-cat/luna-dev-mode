@@ -135,6 +135,7 @@ func _run() -> void:
 	player = home.actor
 	await _portal_fall(game, false)
 	await _portal_fall(game, true)
+	_portal_fall_without_safe_hub(game)
 	player = home.actor
 	# P04 is voluntary, separate from P01 and administrative exile.
 	_place(home, City.MEADOWS_STATION)
@@ -211,6 +212,50 @@ func _portal_fall(game, has_flute: bool) -> void:
 	assert(home.get_node("Interface").visible and not game.white_discovered and not game.meta.merged)
 	_place(home, Island.MusicPavilion.EXIT)
 	assert(home.interact() and home.actor.position.is_equal_approx(origin))
+	home.keyboard = false
+
+
+func _portal_fall_without_safe_hub(game) -> void:
+	var home = game.home
+	var origin := Edge.ENTRY
+	_place(home, Edge.FALL_ENTRY)
+	assert(home.place_portal(1))
+	_place(home, origin)
+	assert(home.place_portal(0))
+	var spare := origin + Vector2(0, 40)
+	var blocker = home.spawn_entity({"id": "TEST_PORTAL_ORIGIN_STONE", "category": "prop",
+		"label": "Камень", "material": "STONE"}, spare, 0.0)
+	assert(blocker != null)
+	home.keyboard = true
+	assert(home.interact())
+	_key(KEY_DELETE)
+	# While Luna is absent, a real body takes her old place. Temporarily
+	# remove the hub's safe deck from the landing query: no candidate can
+	# be accepted. This fixture is restored before the next physics frame.
+	blocker.position = origin
+	blocker.motion.reset_on_surface(origin, 0.0)
+	var deck_index := -1
+	for index in home._decks.size():
+		if home._decks[index]["bounds"] == Island.MusicPavilion.ROOM:
+			deck_index = index
+			break
+	assert(deck_index >= 0)
+	var deck: Dictionary = home._decks[deck_index]
+	home._decks.remove_at(deck_index)
+	assert(not home._ordinary_arrival_is_safe(Island.MusicPavilion.ID, Island.MusicPavilion.CENTER))
+	home._tick_portal_journey(6.0)
+	home._tick_portal_journey(75.0)
+	for key in [KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT]:
+		_key(key)
+	home._decks.insert(deck_index, deck)
+	assert(home._portal_journey.stage == Island.PortalJourney.Stage.IDLE)
+	assert(home.actor.visible and home.actor.accepts_player_input() and home.get_node("Interface").visible)
+	assert(home.actor.location_id == Edge.ID and home._phase_scene(home.actor.position) == home._phase_scene(origin))
+	assert(home.actor.position.distance_to(origin) <= 64.01 and home.actor.position.distance_to(origin) >= home.actor.foot_radius() + blocker.foot_radius())
+	assert(blocker.position == origin and home.edge.portal_a.is_empty() and home.edge.portal_b.is_empty())
+	assert(not game.white_discovered and not game.meta.merged)
+	assert(game.save_game() and game.load_game())
+	assert(home._portal_journey.stage == Island.PortalJourney.Stage.IDLE and home.edge.portal_a.is_empty() and home.edge.portal_b.is_empty())
 	home.keyboard = false
 
 
