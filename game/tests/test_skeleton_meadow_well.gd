@@ -70,8 +70,15 @@ func _run() -> void:
 	assert(home.meadow_well.state["armed"] and not home.actor.motion.grounded)
 	assert(game.save_game())
 	var airborne: Dictionary = _disk_state()
-	assert(airborne["armed"] and game.load_game())
-	assert(home.meadow_well.snapshot() == airborne and not home.actor.motion.grounded)
+	var live_airborne: Dictionary = home.meadow_well.snapshot()
+	assert(airborne["armed"], "The disk snapshot lost the physical jump witness")
+	assert(game.load_game(), "F9 rejected the airborne snapshot")
+	assert(home.meadow_well.snapshot() == live_airborne and not home.actor.motion.grounded, "F9 did not preserve the airborne state")
+	game.queue_free()
+	await process_frame
+	_open()
+	assert(game._profile_valid, "Airborne disk profile rejected")
+	assert(home.meadow_well.snapshot() == airborne and not home.actor.motion.grounded, "Disk restart changed the armed jump")
 	var traveler = home.actor
 	var identities: Array = home.entities.list_ids()
 	var wand: Dictionary = home.wand_pair.snapshot()
