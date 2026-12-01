@@ -20,9 +20,11 @@ const ORI_OUTSIDE := [Vector2(5190, 660), Vector2(5190, 590), Vector2(5100, 560)
 const ORI_NIGHT_OUTSIDE := [Vector2(5190, 660), Vector2(5190, 590), Vector2(5100, 560),
 	Vector2(5100, 480), Vector2(5130, 380), Vector2(5130, 315)]
 const ORI_CAFE_INSIDE := [Vector2(5590, 390), Vector2(5590, 345), Vector2(5645, 330)]
-const LEIA_PATH := [Vector2(2058, -28), Vector2(2058, -65), Vector2(1900, -65), Vector2(1885, -145), Vector2(1885, -260)]
+# Keep ordinary walkers on the east dry edge of F3, clear of the hidden
+# flute's 6/12/18 Z steps. They meet at one physical height.
+const LEIA_PATH := [Vector2(2058, -28), Vector2(2058, -65), Vector2(1960, -65), Vector2(1960, -145), Vector2(1960, -245)]
 # RE13: a different ordinary path to the same quiet forest, not a follower clone.
-const LEIA_TURTLE_PATH := [Vector2(1910, -28), Vector2(1910, -65), Vector2(1925, -145), Vector2(1925, -220)]
+const LEIA_TURTLE_PATH := [Vector2(1910, -28), Vector2(1910, -65), Vector2(1942, -145), Vector2(1942, -205)]
 # RE44: existing shrine, stepped ridge and ordinary mountain road to M3.
 # No address jump or dependency on the invisible mountain bridge.
 const ORACLE_PATH := [Vector2(1945, 1585), Vector2(1668, 1585), Vector2(1668, 1540),

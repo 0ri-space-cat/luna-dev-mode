@@ -124,9 +124,22 @@ func _run() -> void:
 	var forest_count: int = home.entities.list_ids().size()
 	assert(await _reach(leia, Routes.LEIA_PATH[-1], 600), "RE13 Leia at %s" % leia.position)
 	assert(await _reach(turtle, Routes.LEIA_TURTLE_PATH[-1], 600), "RE13 turtle at %s" % turtle.position)
-	assert(home._leia_reunion_line().contains("черепашка"))
+	# Reaching an XY waypoint alone is insufficient: both residents must
+	# actually stop on the same dry plane, away from the hidden flute steps.
+	for tick in 45:
+		if leia.motion.grounded and turtle.motion.grounded and leia.position.distance_to(Routes.LEIA_PATH[-1]) < 7.0 and turtle.position.distance_to(Routes.LEIA_TURTLE_PATH[-1]) < 7.0:
+			break
+		await physics_frame
+	var reunion_state := "Leia %s Z=%s grounded=%s; turtle %s Z=%s grounded=%s" % [leia.position, leia.motion.elevation, leia.motion.grounded, turtle.position, turtle.motion.elevation, turtle.motion.grounded]
+	assert(leia.motion.grounded and turtle.motion.grounded and is_zero_approx(leia.motion.elevation) and is_zero_approx(turtle.motion.elevation), reunion_state)
+	assert(home._leia_reunion_line().contains("черепашка"), reunion_state)
 	assert(home.entities.get_entity(Island.LEIA_TURTLE) == turtle and home.entities.list_ids().size() == forest_count)
-	home._place_friend(home.actor, Vector2(1845, -230), 0.0)
+	# Equal XY never grants recognition across different elevation planes.
+	var same_plane: Vector2 = turtle.position
+	turtle.motion.elevation = 18.0
+	assert(home._leia_reunion_line().is_empty())
+	home._place_friend(turtle, same_plane, 0.0)
+	home._place_friend(home.actor, Vector2(1960, -280), 0.0)
 	assert(home.interact() and home.social.meetings.has("LEIA") and not home.tamagotchi_owned)
 	assert(home.get_node("Interface/SaveNotice").text.contains("наша черепашка"))
 	assert(home.interact() and home.social.invitations.has("LEIA") and not home.tamagotchi_owned)
