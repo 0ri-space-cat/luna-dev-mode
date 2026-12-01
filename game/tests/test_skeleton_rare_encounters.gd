@@ -30,6 +30,15 @@ func _check_budget() -> void:
 	bad["consumed"] = [Director.REFLECTION, Director.REFLECTION]
 	assert(not copy.restore(bad, 5100.0, true))
 	assert(copy.consumed == director.consumed)
+	# Independent JSON-rounded relative deadlines can differ by less than a frame.
+	var rounded := Director.new()
+	var fractional := 720.123456789
+	assert(not rounded.consider(fractional, true, 100.0, Director.REFLECTION, 1.0))
+	var rounded_state := rounded.snapshot()
+	rounded_state["next_window"] += 0.000001
+	assert(copy.restore(rounded_state, fractional, true))
+	rounded_state["next_window"] += 1.0
+	assert(not copy.restore(rounded_state, fractional, true))
 	assert(Director.chance(false, 100.0, Director.REFLECTION) == 0.0)
 	assert(Director.chance(true, 100.0, Director.REFLECTION) <= 0.08)
 	assert(Director.chance(true, 100.0, Director.HAND) < 0.01)

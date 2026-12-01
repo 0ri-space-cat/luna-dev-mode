@@ -66,7 +66,7 @@ func restore(data: Variant, now: float, confirmed: bool) -> bool:
 		last_area = ""
 		clear_active()
 		return true
-	if data.size() != 4 or not _time(data.get("next_window"), now + WINDOW_SECONDS) or not _time(data.get("cooldown_until"), now + COOLDOWN_SECONDS) or not data.get("consumed") is Array:
+	if data.size() != 4 or not _time(data.get("next_window"), now + WINDOW_SECONDS + 0.01) or not _time(data.get("cooldown_until"), now + COOLDOWN_SECONDS + 0.01) or not data.get("consumed") is Array:
 		return false
 	var ids: Array[String] = []
 	for identity in data["consumed"]:

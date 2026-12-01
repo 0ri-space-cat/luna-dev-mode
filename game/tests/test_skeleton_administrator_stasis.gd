@@ -124,7 +124,13 @@ func _run() -> void:
 	assert(game._active_court_effect() == Adventure.CourtJournal.CRUELTY)
 	assert(game.load_game() and game.journal.attitude == Journal.MERCY)
 	var resolution := game.journal.serial
+	var saved := Profile.new().read_snapshot(_file)
+	var persisted := Journal.new()
+	assert(persisted.restore(saved["journal"]), "Mercy incident history must round-trip")
+	assert(Adventure.RareDirector.new().restore(saved["rare_encounters"], persisted.active_seconds, true), "Rare window deadlines must round-trip")
+	assert(Adventure.CourtJournal.new().restore(saved["courts"]), "Independent court evidence must round-trip")
 	await _restart()
+	assert(game._profile_valid, "Adventure must accept the mercy profile")
 	assert(game.journal.serial == resolution and game.journal.attitude == Journal.MERCY)
 	assert(await _overloads(2))
 	assert(game.journal.serial == resolution + 2 and game.journal.applied == 5)

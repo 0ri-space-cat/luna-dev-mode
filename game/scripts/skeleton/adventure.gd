@@ -247,7 +247,7 @@ func _update_kill_records() -> void:
 		return
 	var changed := false
 	for episode: String in court_journal.kills.keys():
-		if court_journal.kills[episode]:
+		if not court_journal.kills.has(episode) or court_journal.kills[episode]:
 			continue
 		var subject := home.get_natural_fauna(episode.get_slice(":", 1))
 		if subject == null or subject.death_episode_id != episode:
@@ -997,8 +997,10 @@ func _restore_profile(profile: Dictionary) -> bool:
 	var courts: Variant = profile.get("courts", {"death_serial": 0, "death_evasions": []})
 	if not candidate_court.restore(courts):
 		return false
-	if candidate_court.effect_until > candidate.active_seconds + CourtJournal.EFFECT_SECONDS \
-			or candidate_court.next_hearing_at > candidate.active_seconds + CourtJournal.HEARING_INTERVAL \
+	# Older JSON saves rounded independent clock values; accept only a
+	# sub-frame tolerance at relative deadline bounds.
+	if candidate_court.effect_until > candidate.active_seconds + CourtJournal.EFFECT_SECONDS + 0.01 \
+			or candidate_court.next_hearing_at > candidate.active_seconds + CourtJournal.HEARING_INTERVAL + 0.01 \
 			or candidate_court.frost_ready_at > candidate.active_seconds + Island.Meadows.ICE_SECONDS * 1.1 + 0.01:
 		return false
 	if not courts.has("forest_interactions"):

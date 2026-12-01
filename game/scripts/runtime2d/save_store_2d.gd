@@ -14,7 +14,8 @@ func write_snapshot(data: Dictionary, path: String = PATH) -> bool:
 		return _fail("Unsupported 2D save format")
 	if not path.begins_with("user://") or not path.ends_with(".json"):
 		return _fail("Saves must use a user:// JSON file")
-	var encoded: String = JSON.stringify(data)
+	# Independent active-time deadlines must survive a round trip at full precision.
+	var encoded: String = JSON.stringify(data, "", true, true)
 	if encoded.to_utf8_buffer().size() > MAX_SAVE_BYTES:
 		return _fail("Save exceeds the 4 MiB safety limit")
 	# Reject any dictionary that cannot be serialized back as a JSON object.
