@@ -2133,14 +2133,19 @@ func _tick_leia() -> void:
 	var turtle := entities.get_entity(LEIA_TURTLE) as EntityBody
 	if leia == null or turtle == null:
 		return
-	if not leia_turtle_seen and _attraction.remaining <= 0.0 and _schedule_available(turtle):
-		turtle.autonomous_destination = LEIA_SEAT
-		if turtle.position.distance_to(LEIA_SEAT) < 8.0:
-			turtle.autonomous_destination = Vector2.INF
-			if actor.position.distance_to(leia.position) < 90.0 and actor.position.distance_to(turtle.position) < 110.0:
-				leia_turtle_seen = true
-	else:
-		turtle.autonomous_destination = Vector2.INF
+	var evening := world_clock.phase() in [WorldClock.Phase.EVENING, WorldClock.Phase.NIGHT]
+	# RE13: after the original crowd has physically dispersed, the same turtle
+	# has its own walk. Music and edited AI retain precedence.
+	turtle.autonomous_destination = Vector2.INF
+	if _attraction.remaining <= 0.0 and _schedule_available(turtle) and turtle._can_act() \
+			and turtle.root_remaining <= 0.0 and turtle.sink_remaining <= 0.0:
+		if leia_free:
+			turtle.autonomous_destination = FriendRoutes.next_point(turtle.position, FriendRoutes.LEIA_TURTLE_PATH, evening)
+		elif not leia_turtle_seen and turtle.position.distance_to(LEIA_SEAT) >= 8.0:
+			turtle.autonomous_destination = LEIA_SEAT
+		if not leia_turtle_seen and turtle.position.distance_to(LEIA_SEAT) < 8.0 \
+				and actor.position.distance_to(leia.position) < 90.0 and actor.position.distance_to(turtle.position) < 110.0:
+			leia_turtle_seen = true
 	if not _schedule_available(leia):
 		leia.autonomous_destination = Vector2.INF
 		return
@@ -2169,6 +2174,23 @@ func _sync_leia_pose() -> void:
 	leia._marker.polygon = PackedVector2Array([Vector2(-12, 0), Vector2(-12, -16), Vector2(-4, -16), Vector2(-4, -5), Vector2(4, -5), Vector2(4, -19), Vector2(12, -19), Vector2(12, 0)]) if buried else PackedVector2Array([Vector2(-12, 0), Vector2(-12, -18), Vector2(0, -32), Vector2(12, -18), Vector2(12, 0)])
 
 
+# RE13: recognition depends on the original bodies meeting in F3, rather
+# than a spawned animal, a reward, or a remembered player quest.
+func _leia_reunion_line() -> String:
+	if not observation_fixture or _friend_at_cafe(LEIA_ID):
+		return ""
+	var leia := entities.get_entity(LEIA_ID) as EntityBody
+	var turtle := entities.get_entity(LEIA_TURTLE) as EntityBody
+	if not _friend_available(leia) or not leia._can_act() or turtle == null or not turtle.visible \
+			or not turtle.get_parameter("alive") or turtle.stowed or turtle.vortex_captured or turtle.is_attached() \
+			or not turtle.motion.grounded or not QuietRegions.FOREST.has_point(leia.position) \
+			or not QuietRegions.FOREST.has_point(turtle.position):
+		return ""
+	if leia.position.distance_to(turtle.position) > 85.0 or absf(leia.motion.elevation - turtle.motion.elevation) > 12.0:
+		return ""
+	return "Лея: О, это же наша черепашка! И ты сюда добралась."
+
+
 func _leia_action() -> String:
 	if not observation_fixture or not actor.motion.grounded:
 		return ""
@@ -2179,13 +2201,17 @@ func _leia_action() -> String:
 		return "Посмотреть на черепашку с Леей" if leia_turtle_seen else "Поговорить с Леей"
 	if leia_free and not tamagotchi_owned:
 		return "Помочь Лее"
-	return ""
+	return "Поговорить о черепашке" if not _leia_reunion_line().is_empty() else ""
 
 
 func _interact_leia() -> bool:
 	var action := _leia_action()
 	if action.is_empty():
 		return false
+	var reunion := _leia_reunion_line()
+	if action == "Поговорить о черепашке":
+		$Interface/SaveNotice.text = reunion
+		return true
 	social.complete("LEIA")
 	if action == "Помочь Лее":
 		tamagotchi_owned = true
@@ -2193,6 +2219,8 @@ func _interact_leia() -> bool:
 		$Interface/SaveNotice.text = "Лея: Спасибо! Теперь мы можем пройти. Получено: Тамагочи."
 	else:
 		$Interface/SaveNotice.text = "Лея: Смотри, черепашка добралась!" if leia_turtle_seen else "Лея: Привет! Кажется, меня тут очень любят."
+	if not reunion.is_empty():
+		$Interface/SaveNotice.text += "\n" + reunion
 	return true
 
 

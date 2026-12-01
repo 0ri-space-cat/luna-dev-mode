@@ -109,9 +109,51 @@ func _run() -> void:
 	assert(await _reach(mia, Island.Life.MIA_START, 360), "Mia return position: %s" % str(mia.position))
 	assert(home.entities.get_entity(Island.City.YUKI) == yuki and home.entities.get_entity(Island.City.ORI) == ori)
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
+	# RE13: after reaching the original exit, Leia and the same turtle
+	# walk independently into F3. The placements only set up the free path.
+	var leia = home.entities.get_entity(Island.LEIA_ID)
+	var turtle = home.entities.get_entity(Island.LEIA_TURTLE)
+	assert(leia != null and turtle != null and not home.tamagotchi_owned)
+	home._place_friend(leia, Island.LEIA_EXIT, 0.0)
+	home._place_friend(turtle, Island.LEIA_SEAT, 0.0)
+	home._tick_leia()
+	assert(home.leia_free)
+	assert(leia.set_parameter("speed", 2.5))
+	assert(turtle.set_parameter("speed", 2.5))
+	assert(home.world_clock.set_time_of_day(18 * 60))
+	var forest_count: int = home.entities.list_ids().size()
+	assert(await _reach(leia, Routes.LEIA_PATH[-1], 600), "RE13 Leia at %s" % leia.position)
+	assert(await _reach(turtle, Routes.LEIA_TURTLE_PATH[-1], 600), "RE13 turtle at %s" % turtle.position)
+	assert(home._leia_reunion_line().contains("черепашка"))
+	assert(home.entities.get_entity(Island.LEIA_TURTLE) == turtle and home.entities.list_ids().size() == forest_count)
+	home._place_friend(home.actor, Vector2(1845, -230), 0.0)
+	assert(home.interact() and home.social.meetings.has("LEIA") and not home.tamagotchi_owned)
+	assert(home.get_node("Interface/SaveNotice").text.contains("наша черепашка"))
+	assert(home.interact() and home.social.invitations.has("LEIA") and not home.tamagotchi_owned)
+	# The recognition follows actual positions rather than a remembered flag.
+	var turtle_point: Vector2 = turtle.position
+	home._place_friend(turtle, Island.LEIA_SEAT, 0.0)
+	assert(home._leia_reunion_line().is_empty())
+	home._place_friend(turtle, turtle_point, 0.0)
+	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
+	leia = home.entities.get_entity(Island.LEIA_ID)
+	turtle = home.entities.get_entity(Island.LEIA_TURTLE)
+	assert(home._leia_reunion_line().contains("черепашка") and not home.tamagotchi_owned)
+	assert(turtle.set_parameter("ai_enabled", false))
+	var forest_stop: Vector2 = turtle.position
+	home._place_friend(home.actor, Island.SPAWN, 0.0)
+	assert(home.world_clock.set_time_of_day(9 * 60))
+	for tick in 15:
+		await physics_frame
+	assert(turtle.position.distance_to(forest_stop) < 1.0)
+	assert(turtle.set_parameter("ai_enabled", true))
+	assert(await _reach(turtle, Island.LEIA_SEAT, 600), "RE13 turtle return: %s" % turtle.position)
+	assert(await _reach(leia, Island.LEIA_EXIT, 600), "RE13 Leia return: %s" % leia.position)
+	assert(home._leia_reunion_line().is_empty() and not home.tamagotchi_owned)
+	assert(home.entities.get_entity(Island.LEIA_TURTLE) == turtle and home.entities.list_ids().size() == forest_count)
 	game.queue_free()
 	await process_frame
-	print("Ordinary friend schedules, threshold travel, stable identity, save and autonomy passed")
+	print("Ordinary friend schedules, threshold travel, stable identity, save, autonomy and RE13 passed")
 	quit()
 
 
