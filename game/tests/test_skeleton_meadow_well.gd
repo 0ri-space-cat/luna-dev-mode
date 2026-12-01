@@ -62,16 +62,27 @@ func _run() -> void:
 	assert(await _walk(Well.APPROACH))
 	assert(home._nearby_action() == "Заглянуть в колодец" and home.interact())
 	assert(home.meadow_well.state["stage"] == "open")
+	assert(home.world_clock.set_time_of_day(720.0))
+	# Save after genuine jump input, before the physical landing. A disk
+	# rollback preserves the witness, without starting a second jump.
+	home.apply_player_input(Vector2.DOWN, true)
+	await physics_frame
+	assert(home.meadow_well.state["armed"] and not home.actor.motion.grounded)
+	assert(game.save_game())
+	var airborne: Dictionary = _disk_state()
+	assert(airborne["armed"] and game.load_game())
+	assert(home.meadow_well.snapshot() == airborne and not home.actor.motion.grounded)
 	var traveler = home.actor
 	var identities: Array = home.entities.list_ids()
 	var wand: Dictionary = home.wand_pair.snapshot()
 	var social: Dictionary = home.social.snapshot()
-	assert(home.world_clock.set_time_of_day(720.0))
-	# Real jump input, movement, collision and landing in the well.
-	assert(await _jump_inside("replay"))
+	var backpack: Dictionary = home.backpack.snapshot()
+	# Real movement, collision and landing in the well after reload.
+	assert(await _jump_inside("replay", false), "Saved jump did not complete")
 	assert(home.actor == traveler and home.actor.position.distance_to(Well.APPEAR) <= 90.0)
 	assert(home.actor.accepts_player_input() and home.meadow_well.state["trail"].size() >= 3)
 	assert(home.entities.list_ids() == identities and home.wand_pair.snapshot() == wand)
+	assert(home.backpack.snapshot() == backpack)
 	assert(home.social.snapshot() == social and home.world_clock.minute_of_day() >= 720)
 	assert(game.journal.serial == 0 and not game.white_discovered and not game.meta.merged)
 	var bad: Dictionary = home.make_snapshot()
@@ -85,6 +96,16 @@ func _run() -> void:
 	_open()
 	assert(game._profile_valid, "RE67 replay profile failed to restore")
 	assert(home.meadow_well.snapshot() == replay, "RE67 replay state differs")
+	var replay_checkpoint: Dictionary = home.make_snapshot()
+	# Also walk back along the actual road while the past role is running.
+	assert(await _walk(Vector2(1340, 960)))
+	assert(await _walk(Well.APPROACH))
+	if home.meadow_well.state["stage"] == "replay":
+		home.meadow_well.tick(float(replay["elapsed"]) + 1.0)
+	home.meadow_well.tick(Well.RIPPLE)
+	assert(home.meadow_well.state["stage"] == "closed" and home.meadow_well.state["outcome"] == "followed")
+	assert(home.actor.position.distance_to(Well.APPROACH) < 4.0)
+	assert(home.apply_snapshot(replay_checkpoint))
 	# Deviating from the recorded route is permitted and closes safely.
 	var point: Vector2 = home.actor.position
 	home.meadow_well.tick(float(replay["elapsed"]) + 1.0)
@@ -131,6 +152,25 @@ func _run() -> void:
 	assert(home.meadow_well.state["stage"] == "ripple" and home.meadow_well.state["outcome"] == "declined")
 	home.meadow_well.tick(Well.RIPPLE)
 	assert(home.meadow_well.state["stage"] == "closed" and home.actor.position == home.SPAWN)
+	# Exercise the existing Time Button against its actual recorded history.
+	# The artifact is fixture-owned here, not another new unlock path.
+	assert(home.apply_snapshot(baseline))
+	home.edge.time_owned = true
+	home._move_home_travelers(Well.TRIGGER, Meadows.LOCATION_ID)
+	home.meadow_well.tick(0.25)
+	home._tick_local_time(0.1)
+	for index in 8:
+		home._tick_local_time(0.25)
+	home._move_home_travelers(Well.APPROACH, Meadows.LOCATION_ID)
+	for index in 4:
+		home._tick_local_time(0.25)
+	home.apply_player_input(Vector2.DOWN, true)
+	assert(home.meadow_well.state["armed"])
+	var preserved: Dictionary = home.meadow_well.snapshot()
+	preserved["armed"] = false
+	assert(home.rewind_local_time(2.0), "Time Button could not rewind its recorded meadow history")
+	assert(home.actor.position == Well.TRIGGER and home.edge.time_owned)
+	assert(home.meadow_well.snapshot() == preserved and home.actor.accepts_player_input())
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp"]:
@@ -156,8 +196,8 @@ func _walk(target: Vector2) -> bool:
 	return false
 
 
-func _jump_inside(expected_stage: String) -> bool:
-	home.apply_player_input(Vector2.DOWN, true)
+func _jump_inside(expected_stage: String, start_jump: bool = true) -> bool:
+	home.apply_player_input(Vector2.DOWN, start_jump)
 	for frame in 140:
 		await physics_frame
 		if expected_stage == "replay" and home.meadow_well.state["stage"] == "replay":
