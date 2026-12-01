@@ -419,7 +419,9 @@ func _begin_recovery() -> void:
 
 
 func _finish_recovery(escaped: bool = false) -> void:
-	if _interrupted.is_empty():
+	# A failed incident write deliberately has no durable interrupted envelope.
+	# The in-memory checkpoint still has to restore and release the world.
+	if _interrupted.is_empty() and not _recovery_only:
 		return
 	if recovery.pending and not recovery.recover(_apply_home_snapshot):
 		_abort_display("Снимок восстановления недоступен")

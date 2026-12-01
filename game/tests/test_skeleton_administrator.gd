@@ -157,8 +157,13 @@ func _run() -> void:
 
 	# An unavailable profile cannot prevent the ordinary technical recovery.
 	game.profile_path = "res://unwritable_adventure_test.json"
-	assert(game.demonstrate_overload() and await _wait_for_recovery())
-	assert(game.journal.serial == final_serial and game.journal.applied == 2)
+	for attempt in 2:
+		assert(game.demonstrate_overload() and await _wait_for_recovery())
+		assert(game.journal.serial == final_serial and game.journal.applied == 2)
+		assert(not game._recovery_only and not game.recovery.pending)
+		assert(game.system_pause.mode.is_empty() and not game._recovery_view.active)
+		assert(game.home.process_mode != Node.PROCESS_MODE_DISABLED)
+		assert(game.home.actor.position.is_equal_approx(return_point))
 
 	game.queue_free()
 	await process_frame
@@ -263,7 +268,8 @@ func _wait_for_recovery() -> bool:
 	# Exercise the presentation deadline without waiting ten seconds per intervention.
 	game._recovery_view._process(game.RecoveryView.DURATION)
 	await physics_frame
-	return game._interrupted.is_empty() and not paused
+	return game._interrupted.is_empty() and not game.recovery.pending \
+		and game.system_pause.mode.is_empty() and not paused
 
 
 func _reach_pad() -> bool:
