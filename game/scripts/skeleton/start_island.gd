@@ -15,6 +15,7 @@ const WaterfallGuardian = preload("res://scripts/skeleton/waterfall_guardian_2d.
 const AxolotlGuard = preload("res://scripts/skeleton/axolotl_guard_2d.gd")
 const FairyMap = preload("res://scripts/skeleton/fairy_realm_layout.gd")
 const FairyRealm = preload("res://scripts/skeleton/fairy_realm_2d.gd")
+const MeadowWell = preload("res://scripts/skeleton/meadow_well_2d.gd")
 const FairyFox = preload("res://scripts/skeleton/fairy_slime_fox_2d.gd")
 const CanopyResident = preload("res://scripts/skeleton/fairy_canopy_resident_2d.gd")
 const FairyBranch = preload("res://scripts/skeleton/fairy_branch_layout.gd")
@@ -289,6 +290,7 @@ var waterfall_guardian: WaterfallGuardian
 var forest_depths: ForestDepths
 @export var fairy_realm_enabled := false
 var fairy_realm: FairyRealm
+var meadow_well: MeadowWell
 var _outdoor_camera_zoom := Vector2(1.25, 1.25)
 const WindowFrame = preload("res://scripts/skeleton/window_frame_2d.gd")
 var game_mode := "FULLSCREEN"
@@ -645,6 +647,7 @@ func _ready() -> void:
 	if observation_fixture:
 		ground.append_array(ForestBank.DECKS + [FRIDGE_COURT, FRIDGE_PATH])
 		ground.append_array(QuietRegions.decks())
+		ground.append_array(MeadowWell.GROUND)
 		ground.append(TimeRuin.APPROACH)
 		ground.append_array([RuneRoom.KEY_PATH, RuneRoom.KEY_ROOM, FairyBranch.ROOM])
 		ground.append_array(ShellCollection.DECKS)
@@ -666,6 +669,8 @@ func _ready() -> void:
 	if observation_fixture:
 		for tread in Coast.ESCAPE_DECKS + Valley.TOWER_DECKS + MiaLab.ELEVATED + CoastExtra.SHELF_STEPS + [City.TABLE] + Mountain.STAIRS + Edge.LOWER_STEPS + [Edge.LOWER] + SecretFinds.GRAVITY_STEPS + SecretFinds.FLUTE_STEPS + FairyBranch.STEPS:
 			_decks.append(tread.duplicate())
+	if observation_fixture:
+		_decks.append(MeadowWell.FLOOR)
 	_surfaces.assign(_decks)
 	if waterfall_guardian_enabled:
 		_surfaces.append(WaterfallGuardian.BED)
@@ -712,6 +717,7 @@ func _ready() -> void:
 		_walls.append_array(Mountain.ROOT_WALLS)
 		_walls.append_array(RuneRoom.WALLS)
 		_walls.append(Mountain.ANCHOR_WALL)
+		_walls.append_array(MeadowWell.RIM)
 	if ancient_console_enabled:
 		_walls.append({"bounds": AncientConsole.CONSOLE_BODY, "height": 92.0, "layer": 2})
 	if fairy_realm_enabled:
@@ -766,6 +772,9 @@ func _ready() -> void:
 		_setup_anomalies()
 		_spawn_quiet_region_fauna()
 		_setup_f2_food()
+		meadow_well = MeadowWell.new()
+		add_child(meadow_well)
+		meadow_well.mount(self)
 	if ancient_console_enabled:
 		ancient_console = AncientConsole.new()
 		add_child(ancient_console)
@@ -6047,6 +6056,8 @@ func _physics_process(delta: float) -> void:
 	_sync_w8()
 	if fairy_realm != null:
 		fairy_realm.tick(effect_delta)
+	if meadow_well != null and _portal_journey.stage == PortalJourney.Stage.IDLE and not is_inside_backpack():
+		meadow_well.tick(personal_delta)
 	if forest_depths != null:
 		forest_depths.tick(effect_delta, _tower_field_note_visible() and not forest_dream_active())
 	if waterfall_guardian != null:
@@ -6226,6 +6237,13 @@ func _update_local_camera() -> void:
 		_camera.force_update_scroll()
 
 
+func apply_player_input(movement: Vector2, jump_requested: bool = false) -> void:
+	var grounded: bool = is_instance_valid(actor) and actor.motion.grounded
+	super.apply_player_input(movement, jump_requested)
+	if jump_requested and grounded and meadow_well != null and not actor.motion.grounded and actor.motion.vertical_speed > 0.0:
+		meadow_well.note_jump()
+
+
 func _apply_keyboard_input() -> void:
 	sprint_requested = false
 	if _world_map.visible or _portal_journey.stage != PortalJourney.Stage.IDLE:
@@ -6395,6 +6413,8 @@ func _use_tunnel(point: Vector2, address: String) -> bool:
 
 
 func _nearby_action() -> String:
+	if meadow_well != null and not meadow_well.action().is_empty():
+		return meadow_well.action()
 	if music_pavilion != null and MusicPavilion.ROOM.has_point(actor.position):
 		return music_pavilion.action(actor.position).get("name", "") if actor.motion.grounded and not actor.is_attached() else ""
 	if forest_depths != null:
@@ -6594,6 +6614,8 @@ func interact() -> bool:
 		return false
 	if not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor):
 		return false
+	if meadow_well != null and not meadow_well.action().is_empty():
+		return meadow_well.interact()
 	if music_pavilion != null and MusicPavilion.ROOM.has_point(actor.position):
 		var port := music_pavilion.action(actor.position)
 		return actor.motion.grounded and not actor.is_attached() and not port.is_empty() and music_pavilion.interact(port)
@@ -7303,6 +7325,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["forest_depths"] = forest_depths.snapshot()
 	if fairy_realm != null:
 		data["fairy_realm"] = fairy_realm.snapshot()
+	if meadow_well != null:
+		data["meadow_well"] = meadow_well.snapshot()
 	data["address_schema"] = ADDRESS_SCHEMA
 	data["game_mode"] = game_mode
 	data["player_effort"] = {"mana": player_mana, "stamina": player_stamina}
@@ -7444,6 +7468,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	var next_realm: Variant = data.get("fairy_realm", FairyRealm.START)
 	if fairy_realm != null and not FairyRealm.valid_snapshot(next_realm):
+		return false
+	var next_well: Variant = data.get("meadow_well", MeadowWell.START)
+	if meadow_well != null and not MeadowWell.valid_snapshot(next_well):
 		return false
 	var next_game_mode: Variant = data.get("game_mode", "FULLSCREEN")
 	if next_game_mode not in ["FULLSCREEN", "WINDOWED"]:
@@ -8126,6 +8153,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_sync_crystal_observation()
 	if fairy_realm != null:
 		fairy_realm.finish_snapshot()
+	if meadow_well != null:
+		meadow_well.restore(next_well)
 	access = next_access
 	wand_pair = pair
 	projection = wand_pair.active()
@@ -8489,6 +8518,8 @@ func _draw() -> void:
 	draw_string(font, RIFT_SPOT + Vector2(-28, 48), "Разлом")
 	draw_string(font, Vector2(1005, 339), "К Большим лугам →")
 	Meadows.draw_on(self, ice_remaining > 0.0)
+	if meadow_well != null:
+		meadow_well.draw_geometry(self)
 	Lake.draw_on(self)
 	if observation_fixture:
 		Valley.draw_on(self, world_clock.phase() == WorldClock.Phase.EVENING)
