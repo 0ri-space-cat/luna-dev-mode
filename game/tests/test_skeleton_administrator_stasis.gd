@@ -32,6 +32,12 @@ func _run() -> void:
 	assert(await _overloads(2))
 	assert(game.journal.applied == 3 and game.journal.encounter == Journal.PARLEY)
 	assert("Пожалуйста" in game.home.get_node("Interface/SaveNotice").text)
+	assert(not game._away and game.outer == null and game.home.administrator.get_parent() == game.home)
+	assert(game.home.get_wand_editor_tabs(Admin.ID).is_empty())
+	assert(not game.home.request_wand_parameter_edit(Admin.ID, "LUNA_RELATION", Admin.MERCY))
+	assert(game.journal.attitude == Journal.ANGER)
+	# Seed a legitimate restored DEVELOPER mode through the same persistent mode request.
+	assert(game.home._set_wand_mode(Access.DEVELOPER))
 	assert(game.home.get_wand_editor_tabs(Admin.ID).has("Отношения"))
 	assert(not game.home.request_wand_parameter_edit(Admin.ID, "MASS", 6.0))
 	var early := Journal.new()
@@ -107,7 +113,7 @@ func _run() -> void:
 	await process_frame
 	assert(game.system_pause.mode.is_empty() and game.journal.attitude == Journal.MERCY)
 	assert(game.journal.restriction_remaining() == 0.0 and not is_instance_valid(game.home.administrator))
-	assert(game.home.access.wand_mode == Access.PLAYFUL)
+	assert(game.home.access.wand_mode == Access.DEVELOPER)
 	assert(game.load_game() and game.journal.attitude == Journal.MERCY)
 	var resolution := game.journal.serial
 	await _restart()

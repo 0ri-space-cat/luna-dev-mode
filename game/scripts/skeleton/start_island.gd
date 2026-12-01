@@ -5501,6 +5501,8 @@ func _holds_ecology_catalog() -> bool:
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	if target_id == Administrator.ID and access.wand_mode != AccessState.DEVELOPER:
+		return false
 	if target_id == Backpack.CAPACITY_ID:
 		return is_instance_valid(_debug_editor) and _backpack_edit_permission() \
 			and parameter_id == "SLOT_CAPACITY" and value is int and backpack.set_capacity(value)
@@ -7048,6 +7050,8 @@ func _wand_target_ids() -> Array[String]:
 
 
 func get_wand_editor_tabs(target_id: String) -> Dictionary:
+	if target_id == Administrator.ID and access.wand_mode != AccessState.DEVELOPER:
+		return {}
 	if target_id == Backpack.CAPACITY_ID and _backpack_edit_permission():
 		return {"Рюкзак": [{"id": "SLOT_CAPACITY", "label": "SLOT_CAPACITY", "kind": "enum",
 			"value": backpack.items.size(), "choices": [{"name": "9", "value": 9}, {"name": "18", "value": 18}, {"name": "27", "value": 27}]}]}
