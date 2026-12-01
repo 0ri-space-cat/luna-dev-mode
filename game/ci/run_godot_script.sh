@@ -13,7 +13,7 @@ trap 'rm -f "$log"' EXIT
 # The refuge regression retraces both passages and simulates the NPC schedule.
 budget=40s
 case "$1" in
-  res://tests/test_skeleton_administrator.gd|res://tests/test_skeleton_proto_refuge.gd) budget=80s ;;
+  res://tests/test_skeleton_administrator.gd|res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd) budget=80s ;;
   res://tests/test_skeleton_luma_city.gd|res://tests/test_skeleton_meta_first_campaign.gd) budget=170s ;;
 esac
 set +e

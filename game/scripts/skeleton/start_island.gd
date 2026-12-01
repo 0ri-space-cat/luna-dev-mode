@@ -2674,7 +2674,7 @@ func _cafe_evening_dialogue() -> String:
 		"Мия: А по-моему, пончик был нарисован лучше.",
 	]
 	if leia_turtle_seen:
-		lines.append("Лея: Помните черепашку? До чего же медленно она шла!")
+		lines.append("Лея: Всё вспоминаю, как черепашка шла. До чего же медленно!")
 	else:
 		lines.append("Лея улыбается и придвигает свободную тарелку ближе к краю стола.")
 	lines.append("Тоффи: А завтра опять куда-нибудь?")
@@ -3684,10 +3684,22 @@ func _tick_city_friend_schedules() -> void:
 			if evening and _friend_threshold(body, inside[-1], outside[0]):
 				continue
 			body.autonomous_destination = FriendRoutes.next_point(body.position, inside, evening)
+		elif id == City.ORI and City.CAFE.has_point(body.position):
+			var night := world_clock.phase() == WorldClock.Phase.NIGHT
+			if not night and _friend_threshold(body, FriendRoutes.ORI_CAFE_INSIDE[0], City.DOORS[0]["outside"]):
+				continue
+			body.autonomous_destination = FriendRoutes.next_point(body.position, FriendRoutes.ORI_CAFE_INSIDE, night)
 		elif _entity_location(body.position) == City.CITY_ID:
 			if not evening and _friend_threshold(body, outside[0], inside[-1]):
 				continue
-			body.autonomous_destination = FriendRoutes.next_point(body.position, outside, evening)
+			if id == City.ORI:
+				var night := world_clock.phase() == WorldClock.Phase.NIGHT
+				if night and _friend_threshold(body, City.DOORS[0]["outside"], FriendRoutes.ORI_CAFE_INSIDE[0]):
+					continue
+				var goal := FriendRoutes.ORI_NIGHT_OUTSIDE.size() - 1 if night else (outside.size() - 1 if evening else 0)
+				body.autonomous_destination = FriendRoutes.next_point_toward(body.position, FriendRoutes.ORI_NIGHT_OUTSIDE, goal)
+			else:
+				body.autonomous_destination = FriendRoutes.next_point(body.position, outside, evening)
 		else:
 			body.autonomous_destination = Vector2.INF
 
