@@ -69,6 +69,30 @@ func _run() -> void:
 	invalid["entities"] = invalid["entities"].filter(func(record): return record["id"] != "F_QUIET_FOX")
 	assert(not home.apply_snapshot(invalid))
 	assert(home.get_natural_fauna("F_QUIET_FOX") != null)
+	# RE35: actual three existing bodies arranged on the dry M1 bank.
+	var first = home.get_natural_fauna("M_QUIET_FOX_N")
+	var second = home.get_natural_fauna("M_QUIET_FOX_S")
+	var turtle = home.get_natural_fauna("M_QUIET_TURTLE_N")
+	for animal in [first, second, turtle]:
+		assert(animal.set_parameter("behavior_mode", "WANDER"))
+		assert(animal.set_parameter("luna_relation", "NEUTRAL"))
+		assert(animal.set_parameter("speed", 1.5))
+	home._place_friend(turtle, Vector2(1470, 270), 0.0)
+	home._place_friend(first, Vector2(1410, 270), 0.0)
+	home._place_friend(second, Vector2(1350, 270), 0.0)
+	var count: int = home.entities.list_ids().size()
+	home._tick_fox_procession()
+	assert(first.autonomous_destination.is_finite() and second.autonomous_destination.is_finite())
+	var previous: Vector2 = first.position
+	for tick in 45:
+		if first.position.distance_to(previous) > 8.0:
+			break
+		await physics_frame
+	assert(first.position.distance_to(previous) > 8.0 and first.motion.grounded and second.motion.grounded)
+	assert(second.set_parameter("behavior_mode", "IDLE"))
+	home._tick_fox_procession()
+	assert(not first.autonomous_destination.is_finite() and not second.autonomous_destination.is_finite())
+	assert(home.entities.list_ids().size() == count and home.social.meetings.is_empty())
 	game.queue_free()
 	await process_frame
 	print("Quiet regional ground: six local walks, persistent fauna, both old layouts and recovery passed")

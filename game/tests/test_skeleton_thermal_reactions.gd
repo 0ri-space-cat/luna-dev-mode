@@ -142,6 +142,28 @@ func _melt_ice() -> bool:
 	assert(_mix("Pyro", "ALC-R03"))
 	assert(home._throw_flask(Vector2(1840, shore.y)) and await _finish_throw())
 	assert(home._lab_ice.remaining == 0.0 and not home._surfaces.has(Island.Life.ICE[0]))
+	# RE22: Mia notices the actual icy surface only when locally present.
+	var mia := home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
+	home._place_friend(mia, Vector2(1965, 852), 0.0)
+	home._move_home_travelers(Vector2(1993, 874), home._entity_location(Vector2(1993, 874)))
+	assert(home._mia_experiment_line().is_empty())
+	assert(_mix("Hydro", "ALC-R20", ["Cryo"]) and home.drink_flask())
+	assert(home._mia_experiment_line().contains("замёрзла"))
+	var social_before := home.social.snapshot()
+	assert(game.save_game() and game.load_game())
+	assert(home._mia_experiment_line().contains("замёрзла") and home.social.snapshot() == social_before)
+	assert(_mix("Pyro", "ALC-R03"))
+	assert(home._throw_flask(Vector2(1840, shore.y)) and await _finish_throw())
+	assert(home._mia_experiment_line().is_empty())
+	# RE50: same ordinary object, actually affected by a supported cold effect.
+	mia = home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
+	home._place_friend(mia, Vector2(1965, 852), 0.0)
+	var branch := home.entities.get_entity(Island.Meadows.PLANK_ID) as Island.EntityBody
+	home._place_friend(branch, Vector2(1950, 880), 0.0)
+	assert(home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R20"], branch))
+	assert(branch.is_alchemically_frozen() and home._mia_experiment_line().contains("интереснее"))
+	assert(home._apply_consumable(home.ConsumableProfile.RECIPES["ALC-R03"], branch))
+	assert(home._mia_experiment_line().is_empty() and home.social.snapshot() == social_before)
 	return true
 
 

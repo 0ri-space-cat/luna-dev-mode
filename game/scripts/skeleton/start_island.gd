@@ -1166,6 +1166,53 @@ func _near_ori() -> bool:
 	return observation_fixture and ecology_fixture and friend_body != null and City.SHOP.has_point(actor.position) and City.SHOP.has_point(friend_body.position) and friend_body.get_parameter("alive") and _within_reach(friend_body.position, friend_body.motion.elevation) and (actor as EntityBody).accepts_player_input()
 
 
+# Ordinary optional remarks are derived from currently present entities.
+# RE38: the already created cat's actual size and placement matter.
+func _ori_large_cat_line() -> String:
+	if not _near_ori() or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():
+		return ""
+	var ori_body := entities.get_entity(City.ORI) as EntityBody
+	if not _friend_available(ori_body) or not ori_body._can_act():
+		return ""
+	for identity in entities.list_ids():
+		if not identity.begins_with(ORI_CREATED_PREFIX):
+			continue
+		var pet := entities.get_entity(identity) as EntityBody
+		if pet == null or pet.record.category != "cat" or not pet.visible or not pet.get_parameter("alive") \
+				or pet.stowed or pet.vortex_captured or pet.is_attached() or not pet.motion.grounded \
+				or not City.SHOP.has_point(pet.position) or pet.body_size < 1.6:
+			continue
+		if pet.position.distance_to(ori_body.position) <= 100.0 and absf(pet.motion.elevation - ori_body.motion.elevation) < 12.0:
+			return "Ори: Кажется, этому котику скоро понадобится собственное кресло."
+	return ""
+
+
+# RE22/50: an actual alchemical state on an ordinary object or local water
+# changes Mia's remark; no recipe, reward, reset or added test prop.
+func _mia_experiment_line() -> String:
+	if not observation_fixture or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():
+		return ""
+	var mia := entities.get_entity(Life.MIA_ID) as EntityBody
+	if not _friend_available(mia) or not mia._can_act() or _friend_at_cafe(Life.MIA_ID) \
+			or not MiaLab.contains(mia.position) or not MiaLab.contains(actor.position) \
+			or _entity_location(mia.position) != _entity_location(actor.position) or not _within_reach(mia.position, mia.motion.elevation):
+		return ""
+	for identity in entities.list_ids():
+		var item := entities.get_entity(identity) as EntityBody
+		if item == null or item.record.category not in ["prop", "fridge"] or not item.visible \
+				or item.stowed or item.vortex_captured or item.is_attached() or not MiaLab.contains(item.position):
+			continue
+		if item.position.distance_to(mia.position) > 100.0 or absf(item.motion.elevation - mia.motion.elevation) > 12.0:
+			continue
+		if item.is_alchemically_frozen():
+			return "Мия: Так. Я вообще-то собиралась сделать другое. Но это интереснее."
+		if item.has_active_ability("GLOW") or item.consumable_glow_remaining > 0.0:
+			return "Мия: С таким светом здесь даже опыты выглядят иначе."
+	if _lab_ice.remaining > 0.0 and mia.position.distance_to(MiaLab.SHALLOW.get_center()) <= 160.0:
+		return "Мия: Вода уже замёрзла. Посмотри, какая получилась поверхность."
+	return ""
+
+
 func _ori_action() -> String:
 	if not _near_ori():
 		return ""
@@ -1173,7 +1220,7 @@ func _ori_action() -> String:
 		return "Одолжить Каталог Ори"
 	if ori.ownership == 1 and ori.serial >= 2:
 		return "Поделиться с Ори своими созданиями"
-	return ""
+	return "Поговорить о котике" if not _ori_large_cat_line().is_empty() else ""
 
 
 func _interact_ori() -> bool:
@@ -1187,6 +1234,9 @@ func _interact_ori() -> bool:
 			city_tools.ori_stage = 3
 			social.complete("ORI")
 			$Interface/SaveNotice.text = "Ори: Когда наиграешься, приходи ещё. Каталог твой!"
+			return true
+		"Поговорить о котике":
+			$Interface/SaveNotice.text = _ori_large_cat_line()
 			return true
 	return false
 
@@ -4543,6 +4593,78 @@ func _tick_coastal_shell_interest() -> void:
 		crab.autonomous_destination = point
 
 
+# RE19: after the water recedes, a different existing resident inspects
+# the stranded shell from the dry south bank. Nothing moves the item here.
+func _tick_coastal_turtle_interest() -> void:
+	if not observation_fixture or _pool_water == null:
+		return
+	var turtle := entities.get_entity(Life.TURTLE_ID) as EntityBody
+	if turtle == null:
+		return
+	turtle.autonomous_destination = Vector2.INF
+	var shell := entities.get_entity(Life.SHELL_ID) as EntityBody
+	if not _ambient_walker(turtle) or shell == null or not shell.visible or shell.stowed or shell.vortex_captured \
+			or shell.is_attached() or shell.has_passenger() or _pool_water.surface > 0.1 \
+			or shell.location_id != Coast.LOCATION_ID or not shell.motion.grounded \
+			or not Life.SHELL_INTEREST.has_point(shell.position) or shell.position.distance_to(Life.SHELL_START) < 16.0:
+		return
+	if not Coast.BEACH.has_point(turtle.position) or turtle.position.distance_to(shell.position) > 185.0:
+		return
+	var point := Vector2(clampf(shell.position.x, 2658.0, 2748.0), Life.CRAB_BANK_Y + 18.0)
+	if _friend_safe(turtle, point, 0.0):
+		turtle.autonomous_destination = point
+
+
+# Preserve explicit AI edits, ability influences and local ground.
+func _ambient_walker(body: EntityBody) -> bool:
+	return _friend_available(body) and body._can_act() and body.get_parameter("behavior_mode") == "WANDER" \
+		and body.get_parameter("control_source") == "NONE" and body.get_parameter("luna_relation") == "NEUTRAL" \
+		and body.root_remaining <= 0.0 and body.sink_remaining <= 0.0 and not body.music_interest.is_finite() \
+		and not hero_profile.attracts_animals() and is_zero_approx(body.motion.elevation) and body._is_dry(body.position, 0.0)
+
+
+# RE35: two actual foxes may fall into line behind a nearby ordinary turtle
+# on the dry M1 bank. Their goals are recomputed from actual positions.
+func _ambient_follow_point(follower: EntityBody, leader: EntityBody, bounds: Rect2) -> Vector2:
+	if not _ambient_walker(follower) or not _ambient_walker(leader) \
+			or follower.location_id != leader.location_id or not bounds.has_point(follower.position) or not bounds.has_point(leader.position):
+		return Vector2.INF
+	var distance := follower.position.distance_to(leader.position)
+	if distance > 100.0:
+		return Vector2.INF
+	var gap := follower.foot_radius() + leader.foot_radius() + 10.0
+	if distance <= gap:
+		return follower.position
+	var point := leader.position + leader.position.direction_to(follower.position) * gap
+	if not bounds.has_point(point) or not _friend_safe(follower, point, 0.0):
+		return Vector2.INF
+	return point
+
+
+func _tick_fox_procession() -> void:
+	if not observation_fixture:
+		return
+	var first := entities.get_entity("M_QUIET_FOX_N") as EntityBody
+	var second := entities.get_entity("M_QUIET_FOX_S") as EntityBody
+	var turtle := entities.get_entity("M_QUIET_TURTLE_N") as EntityBody
+	if first == null or second == null:
+		return
+	first.autonomous_destination = Vector2.INF
+	second.autonomous_destination = Vector2.INF
+	if turtle == null or not _ambient_walker(first) or not _ambient_walker(second):
+		return
+	# Restrict to one connected dry patch; no automatic reunion across regions.
+	var bank := Meadows.M1_BANK
+	var goal := _ambient_follow_point(first, turtle, bank)
+	if not goal.is_finite():
+		return
+	var second_goal := _ambient_follow_point(second, first, bank)
+	if not second_goal.is_finite():
+		return
+	first.autonomous_destination = goal
+	second.autonomous_destination = second_goal
+
+
 func _take_hourglass() -> bool:
 	if hourglass_owned or not observation_fixture or _entity_location(actor.position) != Coast.HOUSE_ID \
 			or not actor.motion.grounded or actor.position.distance_to(Life.HOURGLASS_POINT) > 20.0:
@@ -6228,6 +6350,8 @@ func _physics_process(delta: float) -> void:
 		_tick_stamps(effect_delta)
 		_tick_music(effect_delta)
 		_tick_coastal_shell_interest()
+		_tick_coastal_turtle_interest()
+		_tick_fox_procession()
 		_tick_profile_attraction()
 		_update_yeti_route()
 		_refresh_plank_surface()
@@ -6629,6 +6753,8 @@ func _nearby_action() -> String:
 		return "Посмотреть вместе с Они"
 	if _at_alchemy_station():
 		return "Алхимическая установка"
+	if not _mia_experiment_line().is_empty():
+		return "Обсудить опыт с Мией"
 	if at_ancient_console():
 		return "Осмотреть Древнюю Консоль"
 	var tower_action := _tower_action()
@@ -6847,6 +6973,12 @@ func interact() -> bool:
 			return _take_flute()
 		"Посмотреть вместе с Они":
 			return _observe_with_oni()
+		"Обсудить опыт с Мией":
+			var line := _mia_experiment_line()
+			if line.is_empty():
+				return false
+			$Interface/SaveNotice.text = line
+			return true
 		"Алхимическая установка":
 			_alchemy_panel.configure_access(false, flask_state > 0, _can_borrow_flask())
 			_alchemy_panel.show()

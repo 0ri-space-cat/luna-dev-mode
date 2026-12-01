@@ -234,6 +234,29 @@ func _run() -> void:
 	scene._place_friend(shell, Vector2(2520, 890), 0.0)
 	scene._tick_coastal_shell_interest()
 	assert(not crab.autonomous_destination.is_finite())
+	# RE19: low-tide stranded shell, a different persistent animal reacts.
+	assert(scene.world_clock.set_time_of_day(Clock.MORNING_MINUTE))
+	scene._place_friend(shell, Vector2(2720, 828), 0.0)
+	var turtle = scene.entities.get_entity(scene.Life.TURTLE_ID)
+	scene._place_friend(turtle, Vector2(2690, 925), 0.0)
+	assert(turtle.set_parameter("behavior_mode", "WANDER"))
+	assert(turtle.set_parameter("speed", 1.5))
+	scene._tick_coastal_turtle_interest()
+	assert(turtle.autonomous_destination.is_finite())
+	var turtle_start: Vector2 = turtle.position
+	for tick in 100:
+		if turtle.position.distance_to(turtle_start) > 16.0:
+			break
+		await physics_frame
+	assert(turtle.position.distance_to(turtle_start) > 16.0 and turtle.motion.grounded)
+	assert(scene.entities.get_entity(scene.Life.TURTLE_ID) == turtle and scene.entities.list_ids().size() == count_before)
+	assert(turtle.set_parameter("ai_enabled", false))
+	scene._tick_coastal_turtle_interest()
+	assert(not turtle.autonomous_destination.is_finite())
+	scene._place_friend(shell, Vector2(2520, 890), 0.0)
+	assert(turtle.set_parameter("ai_enabled", true))
+	scene._tick_coastal_turtle_interest()
+	assert(not turtle.autonomous_destination.is_finite())
 	scene.queue_free()
 	await process_frame
 	print("M3.98–104: coast, unique artifacts, friend ledger, flute effects and RE23 tide interest passed")
