@@ -14,6 +14,10 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 
+func _meta_first() -> bool:
+	return false
+
+
 func _run() -> void:
 	Engine.time_scale = 2.0
 	var game = _open_adventure()
@@ -105,6 +109,18 @@ func _run() -> void:
 	assert(await _wait_for_arrival(game, Island.Meadows.LOCATION_ID))
 	assert(home.actor == player and home.actor.location_id == Island.Meadows.LOCATION_ID)
 	assert(home.entities.get_entity(City.BREAD).get_parameter("alive"))
+	if _meta_first():
+		# Three genuine invitations already exist; the remaining three must
+		# still be earned through actual meetings after the optional finale.
+		assert(home.social.invitations.size() == 3 and not home.social.can_gather())
+		assert(await _walk(home, Vector2(1925, 530)))
+		assert(await _finish_meta_route(game))
+		assert(game.meta.merged and home.evening_stage == 0)
+		assert(home.social.invitations.size() == 3)
+		assert(home.set_game_mode("FULLSCREEN") and home.toggle_camera_lock())
+		assert(home.highland.camera_mode == "FOLLOW" and home.actor.location_id == Island.ISLAND_ID)
+		for point in [Vector2(510, 374), Vector2(1020, 373), Vector2(1300, 373), Vector2(1300, 606)]:
+			assert(await _walk(home, point))
 	assert(await _finish_public_campaign(game))
 	game.queue_free()
 	await process_frame
@@ -116,13 +132,18 @@ func _run() -> void:
 	assert(await _walk(home, City.DOORS[0]["inside"]))
 	assert(home.interact() and home.actor.location_id == City.CITY_ID)
 	assert(await _ride_to(game, City.BOARD, Island.Meadows.LOCATION_ID))
-	assert(await _verify_optional_anomaly(game))
-	assert(await _finish_meta_route(game))
+	if _meta_first():
+		assert(game.white_discovered and game.meta.merged and home.evening_stage == 4)
+		assert(home.social.invitations.size() == 6 and home.ordinary_finale_voice().contains("отголосок"))
+		assert(game.save_game())
+	else:
+		assert(await _verify_optional_anomaly(game))
+		assert(await _finish_meta_route(game))
 	game.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + ".bak"))
-	print("Alpha campaign: fresh island, six invitations, ordinary credits, safe restart and physical first White Void with voluntary merge passed")
+	print("Alpha campaign: fresh island, six invitations, both finales, safe restart; meta first=%s" % _meta_first())
 	quit()
 
 
@@ -159,7 +180,7 @@ func _finish_public_campaign(game: Node) -> bool:
 		"Mia at %s, clock=%s, prompt=%s" % [home.entities.get_entity(Island.Life.MIA_ID).position,
 			home.world_clock.minute_of_day(), home._nearby_action()])
 	assert(home.interact() and home.social.can_gather())
-	assert(not home.flute_owned and not home.tamagotchi_owned and not home.social.prism_owned)
+	assert(home.flute_owned == _meta_first() and not home.tamagotchi_owned and not home.social.prism_owned)
 	assert(home.ori.ownership == 0 and home.yuki.ownership == 0 and home.flask_state == 0)
 	for point in [Vector2(2075, 1080), Vector2(2075, 1020), Vector2(2075, 960),
 		Vector2(2075, 910), Vector2(2075, 740), Vector2(2145, 731), Vector2(2150, 489),
@@ -181,7 +202,8 @@ func _finish_public_campaign(game: Node) -> bool:
 	assert(home.interact())
 	_press_evening_button(home, "Завершить вечер")
 	assert(home.evening_stage == 3 and home.ordinary_finale_voice().contains("Помоги мне"))
-	assert(not game.white_discovered and not game.meta.merged)
+	assert(game.white_discovered == _meta_first() and game.meta.merged == _meta_first())
+	assert(home.ordinary_finale_voice().contains("отголосок") == _meta_first())
 	_press_evening_button(home, "Далее")
 	_press_evening_button(home, "Продолжить игру")
 	assert(home.evening_stage == 4)
@@ -284,7 +306,7 @@ func _finish_meta_route(game: Node) -> bool:
 	game.outer.actor.direction = Vector2.ZERO
 	assert(game.outer.at_meta_encounter())
 	assert(game.outer.use_route() and game.outer.use_route() and game.outer.use_route())
-	assert(game.meta.merged and home.evening_stage == 4 and not game.meta.pixel_seen)
+	assert(game.meta.merged and home.evening_stage == (0 if _meta_first() else 4) and not game.meta.pixel_seen)
 	game.outer.actor.direction = Vector2.RIGHT
 	for tick in 200:
 		if game.outer._at_action():
@@ -294,7 +316,7 @@ func _finish_meta_route(game: Node) -> bool:
 	assert(game.outer.use_route() and not game._away)
 	assert(game.save_game())
 	var saved_state := Store.new().read_snapshot(profile)
-	assert(saved_state["white_discovered"] and saved_state["meta"]["merged"] and saved_state["state"]["evening"]["stage"] == 4)
+	assert(saved_state["white_discovered"] and saved_state["meta"]["merged"] and saved_state["state"]["evening"]["stage"] == (0 if _meta_first() else 4))
 	return true
 
 

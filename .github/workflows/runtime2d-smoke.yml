@@ -97,6 +97,9 @@ jobs:
       - name: Test the uninterrupted ordinary campaign, save and return
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_luma_city.gd
+      - name: Test fresh meta-first campaign, six real invitations and ordinary ending
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_meta_first_campaign.gd
       - name: Test Fairy Realm travel, physical time loop and canopy observation
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_fairy_realm.gd
