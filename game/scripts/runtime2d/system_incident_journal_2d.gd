@@ -16,6 +16,9 @@ const STASIS_SECONDS := 8.0
 const RESTRICTION_SECONDS := 360.0
 const EXTRA_FROST_COOLDOWN := 4.0
 const WINDOW_SECONDS := 900.0
+# Active play, not wall time or recovery time. Old history already contains
+# the timestamps needed for this gate, so no profile schema change is needed.
+const INTERVENTION_INTERVAL := 180.0
 const FIRST_THRESHOLD := 3
 const NEXT_THRESHOLD := 2
 const MAX_SERIAL := 2147483647
@@ -50,20 +53,21 @@ func accept(reason: String, overload: bool) -> bool:
 		return false
 	serial += 1
 	var action := NONE
-	if overload and attitude != MERCY:
+	if overload and attitude != MERCY and not encounter_is_active():
 		var count := 1
+		var interval_ready := true
 		for index in range(history.size() - 1, -1, -1):
 			var incident := history[index]
-			if incident["action"] != NONE or active_seconds - float(incident["time"]) > WINDOW_SECONDS:
+			var age := active_seconds - float(incident["time"])
+			if incident["action"] != NONE:
+				interval_ready = age >= INTERVENTION_INTERVAL
+				break
+			if age > WINDOW_SECONDS:
 				break
 			if incident["overload"]:
 				count += 1
-		var threshold := NEXT_THRESHOLD
-		if applied == 0:
-			threshold = FIRST_THRESHOLD
-		elif applied in [_stage(PARLEY), _stage(STARE)]:
-			threshold = 1
-		if count >= threshold:
+		var threshold := FIRST_THRESHOLD if applied == 0 else NEXT_THRESHOLD
+		if interval_ready and count >= threshold:
 			action = ACTIONS[mini(applied + 1, ACTIONS.size() - 1)]
 	pending = {"id": serial, "reason": reason.substr(0, 128), "overload": overload,
 		"time": active_seconds, "action": action}

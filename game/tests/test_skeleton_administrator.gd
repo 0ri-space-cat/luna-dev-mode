@@ -16,6 +16,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_instability_contract()
+	_check_intervention_timing()
 	Engine.time_scale = 3.0
 	_open_playable_world()
 	await physics_frame
@@ -114,6 +115,7 @@ func _run() -> void:
 	assert(game.demonstrate_overload() and await _wait_for_recovery())
 	assert(game.journal.applied == 1 and game.home.actor.has_passenger())
 	var return_point := game.home.actor.position
+	game.journal.advance(Journal.INTERVENTION_INTERVAL)
 	assert(game.demonstrate_overload())
 	assert(game.journal.pending["action"] == Journal.REMOVE_LUNA)
 	assert(await _wait_for_recovery())
@@ -171,6 +173,43 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_profile + ".bak"))
 	print("ADMIN: playable island, W6, overload, durable reset and physical Void round trip passed")
 	quit()
+
+
+func _check_intervention_timing() -> void:
+	var current := Journal.new()
+	for index in Journal.FIRST_THRESHOLD:
+		assert(current.accept("OVERLOAD", true))
+		current.acknowledge()
+	assert(current.applied == 1)
+	# A burst is still real instability, but cannot skip the interval.
+	for index in 5:
+		assert(current.accept("OVERLOAD", true))
+		assert(current.pending["action"] == Journal.NONE)
+		current.acknowledge()
+	current.advance(Journal.INTERVENTION_INTERVAL - 1.0)
+	var loaded := Journal.new()
+	assert(loaded.restore(current.snapshot()))
+	assert(loaded.accept("OVERLOAD", true) and loaded.pending["action"] == Journal.NONE)
+	loaded.acknowledge()
+	loaded.advance(1.0)
+	assert(loaded.applied == 1)
+	assert(loaded.accept("INTEGRITY_FAULT", false) and loaded.pending["action"] == Journal.NONE)
+	loaded.acknowledge()
+	assert(loaded.accept("OVERLOAD", true) and loaded.pending["action"] == Journal.REMOVE_LUNA)
+	loaded.acknowledge(0.0, true)
+	assert(loaded.applied == 1 and loaded.history[-1]["escaped"])
+	assert(loaded.accept("OVERLOAD", true) and loaded.pending["action"] == Journal.REMOVE_LUNA)
+	loaded.acknowledge()
+	assert(loaded.applied == 2)
+	# A solitary incident after a long stable interval is not enough.
+	loaded.advance(Journal.WINDOW_SECONDS + 1.0)
+	assert(loaded.accept("OVERLOAD", true) and loaded.pending["action"] == Journal.NONE)
+	loaded.acknowledge()
+	assert(loaded.accept("OVERLOAD", true) and loaded.pending["action"] == Journal.PARLEY)
+	loaded.acknowledge()
+	assert(loaded.applied == 3)
+	assert(loaded.accept("OVERLOAD", true) and loaded.pending["action"] == Journal.NONE)
+	loaded.acknowledge()
 
 
 func _check_instability_contract() -> void:

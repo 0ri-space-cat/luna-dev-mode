@@ -29,6 +29,7 @@ func _run() -> void:
 	assert(game.system_pause.mode.is_empty())
 	_place_luna(Vector2(387, 310))
 
+	game.journal.advance(Journal.INTERVENTION_INTERVAL)
 	assert(await _overloads(2))
 	assert(game.journal.applied == 3 and game.journal.encounter == Journal.PARLEY)
 	assert("Пожалуйста" in game.home.get_node("Interface/SaveNotice").text)
@@ -44,12 +45,14 @@ func _run() -> void:
 	assert(early.restore(game.journal.snapshot()) and early.surrender())
 	assert(early.accept("AFTER_EARLY_HACK", true) and early.pending["action"] == Journal.NONE)
 
-	assert(await _overloads(1))
+	game.journal.advance(Journal.INTERVENTION_INTERVAL)
+	assert(await _overloads(2))
 	assert(game.journal.applied == 4 and game.journal.encounter == Journal.STARE)
 	assert(is_instance_valid(game.home.administrator))
 	assert(game.home.get_node("Interface/SaveNotice").text.is_empty())
 
-	assert(await _overloads(1))
+	game.journal.advance(Journal.INTERVENTION_INTERVAL)
+	assert(await _overloads(2))
 	assert(game.system_pause.mode == Pause.STASIS and game.journal.applied == 5)
 	assert(not game.home.request_wand_parameter_edit(Admin.ID, "LUNA_RELATION", Admin.MERCY))
 	var serial := game.journal.serial
@@ -90,6 +93,7 @@ func _run() -> void:
 	expiry.advance(Journal.RESTRICTION_SECONDS)
 	assert(expiry.restriction_remaining() == 0.0 and expiry.allow_frost())
 
+	game.journal.advance(Journal.INTERVENTION_INTERVAL)
 	assert(await _overloads(2))
 	assert(game.system_pause.mode == Pause.STASIS)
 	assert(is_equal_approx(game.journal.restriction_until, end_time))
@@ -142,6 +146,8 @@ func _open_world() -> void:
 func _seed_previous_release() -> bool:
 	var old := Journal.new()
 	for step in 5:
+		if step == Journal.FIRST_THRESHOLD:
+			old.advance(Journal.INTERVENTION_INTERVAL)
 		if not old.accept("Queue capacity exceeded", true):
 			return false
 		old.acknowledge()
