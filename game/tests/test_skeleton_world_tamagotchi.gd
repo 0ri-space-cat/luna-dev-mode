@@ -49,6 +49,7 @@ func _run() -> void:
 	assert(home.tamagotchi_install("GLOW"))
 	assert(home._apply_consumable([{"id": "RAGE", "value": 20}], turtle))
 	assert(turtle.get_parameter("luna_relation") == "FRIEND" and turtle.alchemy_disposition["mode"] == "RAGE")
+	assert(not turtle.can_directly_harm(Island.ENTITY_ID))
 	assert(not turtle.set_parameter("luna_relation", "HOSTILE"))
 	assert(home.toggle_tamagotchi() and turtle.stowed and not turtle.visible)
 	assert(home._wand_target(identity) == null)
@@ -69,6 +70,7 @@ func _run() -> void:
 	assert(home.ability_bank.amount(Island.ENTITY_ID, "GLOW") == 0)
 	assert(home.tamagotchi_release() and not home.has_tamagotchi_pet())
 	assert(turtle.get_parameter("luna_relation") == "NEUTRAL" and _body(identity) == turtle)
+	assert(turtle.can_directly_harm(Island.ENTITY_ID))
 
 	var giant := _body(Guard.ID)
 	_place(Guard.DEN - Vector2(30, 0))

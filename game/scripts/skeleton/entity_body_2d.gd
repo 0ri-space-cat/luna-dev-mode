@@ -105,6 +105,11 @@ func set_stowed(value: bool) -> void:
 		velocity = Vector2.ZERO
 
 
+# Personal loyalty blocks outgoing directed harm, not damage from the world.
+func can_directly_harm(target_id: String) -> bool:
+	return not stowed and (companion_owner.is_empty() or target_id != companion_owner)
+
+
 func get_parameter(key: String) -> Variant:
 	if key == "luna_relation" and not companion_owner.is_empty():
 		return "FRIEND"
@@ -802,7 +807,7 @@ func _wander_on_support(delta: float) -> Vector2:
 		var flee := Vector2.ZERO
 		for id in world_registry.list_ids():
 			var cat = world_registry.get_entity(id)
-			if cat == self or cat.record.category != "cat" or cat.location_id != location_id:
+			if cat == self or cat.stowed or cat.record.category != "cat" or cat.location_id != location_id:
 				continue
 			var gap: float = cat.position.distance_to(position)
 			if gap < nearest:
@@ -911,7 +916,7 @@ func _nearest_social_target(exclude_luna: bool, source: SkeletonElevationBody2D,
 		if entry["group"] == "LUNA" and (exclude_luna or luna_obscured):
 			continue
 		var target := world_registry.get_entity(entry["id"]) as SkeletonElevationBody2D
-		if not _can_sense_social_target(target):
+		if not _can_sense_social_target(target) or (alchemy_disposition["mode"] == "RAGE" and not can_directly_harm(target.entity_id)):
 			continue
 		if protect_source and (target == source or target.get_parameter("luna_relation") != "HOSTILE" \
 				or target.get_parameter("behavior_mode") != "CHASE" \
@@ -925,9 +930,11 @@ func _nearest_social_target(exclude_luna: bool, source: SkeletonElevationBody2D,
 
 
 func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
+	if stowed:
+		return Vector2.ZERO
 	var gap := foot_radius() + target.foot_radius()
 	var mode: String = alchemy_disposition["mode"]
-	if target.entity_id == companion_owner:
+	if not can_directly_harm(target.entity_id):
 		return _approach_on_support(target.position, gap + 12.0)
 	if mode in ["CHARM", "UMBRELLA"] and target.entity_id == alchemy_disposition["source"]:
 		return _approach_on_support(target.position, gap + 12.0)

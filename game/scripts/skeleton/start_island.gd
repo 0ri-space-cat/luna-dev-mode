@@ -2634,6 +2634,21 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 	return true
 
 
+# Use an actual nearby portion and the existing consumable rules.
+# Care has no timer, death penalty, or extra currency in this slice.
+func tamagotchi_feed() -> bool:
+	if not _pet_tool_available():
+		return false
+	var pet := _world_pet() if not _world_pet_id.is_empty() else _created_pet()
+	if pet == null or not pet._can_act() or not pet.visible or not _near_world_pet(pet) or pet.is_attached():
+		return false
+	var food := _nearby_food()
+	if food == null or not _apply_consumable(food.food_effects, pet):
+		return false
+	food.set_parameter("portions", int(food.get_parameter("portions")) - 1)
+	return true
+
+
 func tamagotchi_install(ability: String) -> bool:
 	if not _pet_tool_available() or ability not in ["GLOW", "FLY"]:
 		return false
@@ -4861,8 +4876,13 @@ func _tick_axolotls(delta: float) -> void:
 		if animal != null:
 			local.append(animal)
 	var guard := entities.get_entity(WaterfallGuardian.ID) as Axolotl
-	if guard != null:
+	if guard != null and not guard.stowed:
 		local.append(guard)
+	elif guard != null:
+		guard.attention = null
+		_axolotl_pair = ""
+		_axolotl_rivalry = false
+		_axolotl_contact = 0.0
 	for body in local:
 		var nearest: Axolotl
 		var distance := Axolotl.MATE_REACH ** 2
@@ -4886,7 +4906,7 @@ func _tick_axolotls(delta: float) -> void:
 			body.ambient_destination = at_bank + Vector2(-24, -12) if swims else at_bank
 		else:
 			body.ambient_destination = Vector2.INF
-	if guard == null:
+	if guard == null or guard.stowed:
 		return
 	var other := guard.attention as Axolotl
 	var key := other.entity_id if is_instance_valid(other) else ""
@@ -5704,8 +5724,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				if receiver != actor:
 					return false
 			"CHARM", "RAGE":
-				if receiver == null or not receiver.supports_alchemy_disposition() \
-						or (effect["id"] == "RAGE" and receiver.entity_id == _created_pet_id):
+				if receiver == null or not receiver.supports_alchemy_disposition():
 					return false
 			"MORI":
 				if not _life_recipe_target(receiver) or receiver.has_temporary_life_only():
@@ -6002,7 +6021,7 @@ func _nearby_food() -> EntityBody:
 	var distance := INF
 	for identity in entities.list_ids():
 		var target := entities.get_entity(identity) as EntityBody
-		if target.record.category not in ["food", "drink"] or not target.get_parameter("edible") or int(target.get_parameter("portions")) <= 0:
+		if target.stowed or not target.visible or target.record.category not in ["food", "drink"] or not target.get_parameter("edible") or int(target.get_parameter("portions")) <= 0:
 			continue
 		if target.location_id != _entity_location(actor.position) or (target.is_attached() and not (actor.has_passenger() and actor._rider == target)):
 			continue

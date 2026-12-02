@@ -200,7 +200,7 @@ func tick(delta: float) -> void:
 	if guard == null or _bar == null:
 		return
 	var actor = home.actor
-	if not owns(actor.position) or not owns(guard.position):
+	if guard.stowed or not owns(actor.position) or not owns(guard.position):
 		if _was_here:
 			_was_here = false
 			_bar.hide()
@@ -270,7 +270,7 @@ func tick(delta: float) -> void:
 
 
 func _is_hostile(guard: Node) -> bool:
-	return guard.companion_owner.is_empty() and guard._can_act() and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
+	return guard.can_directly_harm(home.actor.entity_id) and guard._can_act() and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
 		and not _mutual_attention(guard) \
 		and guard.get_parameter("luna_relation") == "HOSTILE" and guard.get_parameter("behavior_mode") == "CHASE" \
 		and guard.get_parameter("target_group") == "LUNA" and float(guard.get_parameter("speed")) > 0.0
@@ -288,7 +288,7 @@ func _begin(next: String) -> void:
 
 
 func _check_attack(actor: Node, guard: Node) -> void:
-	if _hit or guard.companion_owner == actor.entity_id or _elapsed > 0.58 or actor.motion.elevation >= 19.0:
+	if _hit or not guard.can_directly_harm(actor.entity_id) or _elapsed > 0.58 or actor.motion.elevation >= 19.0:
 		return
 	var distance: float = actor.position.distance_to(guard.position)
 	if distance > lerpf(26.0, RING_RADIUS, clampf(_elapsed / 0.58, 0.0, 1.0)):

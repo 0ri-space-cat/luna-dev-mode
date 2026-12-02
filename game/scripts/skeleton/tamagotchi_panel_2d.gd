@@ -12,6 +12,7 @@ var _title: Label
 var _apply_button: Button
 var _pick_button: Button
 var _release_button: Button
+var _feed_button: Button
 var _toggle_button: Button
 var _install_button: Button
 
@@ -55,6 +56,10 @@ func _ready() -> void:
 	_release_button.text = "Отпустить"
 	_release_button.pressed.connect(_release)
 	layout.add_child(_release_button)
+	_feed_button = Button.new()
+	_feed_button.text = "Покормить ближайшей едой"
+	_feed_button.pressed.connect(_feed)
+	layout.add_child(_feed_button)
 	_module = OptionButton.new()
 	_module.add_item("GLOW")
 	_module.add_item("FLY")
@@ -97,6 +102,7 @@ func _refresh() -> void:
 	_apply_button.text = "Изменить размер" if from_world else ("Изменить спутника" if occupied else "Создать")
 	_pick_button.visible = not occupied
 	_release_button.visible = occupied
+	_feed_button.visible = occupied
 	_toggle_button.visible = occupied
 	_module.visible = occupied
 	_bank.visible = occupied
@@ -123,6 +129,11 @@ func _release() -> void:
 		_message.text = "Спутник отпущен"
 	else:
 		_message.text = "Найди свободную опору рядом с Луной"
+
+
+func _feed() -> void:
+	_message.text = "Спутник получил порцию" if world.tamagotchi_feed() else "Нужны спутник рядом и доступная ему порция еды"
+	_refresh()
 
 
 func _toggle() -> void:

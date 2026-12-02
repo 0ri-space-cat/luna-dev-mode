@@ -140,6 +140,8 @@ func is_vitally_deprived() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if stowed:
+		return
 	if magic_stasis_remaining > 0.0:
 		super._physics_process(delta)
 		return
