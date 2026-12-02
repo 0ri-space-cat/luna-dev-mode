@@ -44,8 +44,9 @@ func _surface_bounciness() -> float:
 	return 0.0 if bounced or not reflects or wall_reflection_only else super._surface_bounciness()
 
 
-func _wall_contact(_collider: Object, _speed: float) -> void:
-	if not reflects:
+func _wall_contact(collider: Object, _speed: float) -> void:
+	if not reflects or not is_instance_valid(collider) or not collider.get_meta("reflects_projectiles", false):
+		configure_dynamics(1.0, 0.0)
 		queue_free()
 		return
 	if bounced:

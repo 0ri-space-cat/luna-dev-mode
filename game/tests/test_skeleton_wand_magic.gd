@@ -40,6 +40,8 @@ func _run() -> void:
 	assert(await _projections())
 	assert(home.apply_snapshot(baseline))
 	assert(_catalogue_migration())
+	assert(await _cave_interactions())
+	assert(home.apply_snapshot(baseline))
 	assert(_late_magic())
 	game.queue_free()
 	await process_frame
@@ -271,6 +273,70 @@ func _catalogue_migration() -> bool:
 	return true
 
 
+func _cave_interactions() -> bool:
+	assert(_equip([Magic.HACK, 9]))
+	var origin := Vector2(1708, 1140)
+	var wall_aim := Vector2(1746, 1140)
+	home._move_home_travelers(origin, home._entity_location(origin), 18.0)
+	assert(home._phase_scene(origin) == home._phase_scene(wall_aim))
+	assert(not home.actor.fits_walls_at(wall_aim, 18.0, home.actor.foot_radius()))
+	# Actual Lumo portion returns to the player from the existing cave niche.
+	home.mia_experienced = true
+	home.flask_state = 1
+	home._fill_flask("ALC-R08")
+	assert(not home._mia_niche_has_light())
+	assert(home._throw_flask(wall_aim))
+	var bounced := false
+	for frame in 90:
+		await physics_frame
+		if not is_instance_valid(home._flask_portion):
+			break
+		bounced = bounced or home._flask_portion.bounced
+	assert(bounced and not is_instance_valid(home._flask_portion))
+	assert(home._alchemy_glow.remaining > 0.0 and home._mia_niche_has_light())
+	home._alchemy_glow.restore(0.0)
+	home._update_alchemy_light()
+	assert(not home._mia_niche_illuminated)
+	# The same wall and actual collision path under both access levels.
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(wall_aim))
+	bounced = false
+	for frame in 90:
+		await physics_frame
+		if not is_instance_valid(home._wand_shot):
+			break
+		bounced = bounced or home._wand_shot.bounced
+	await process_frame
+	assert(bounced and not is_instance_valid(home._debug_editor))
+	assert(home.access.wand_mode == home.AccessState.PLAYFUL)
+	assert(home._set_wand_mode(home.AccessState.DEVELOPER))
+	home.wand_magic.tick(2.0)
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(wall_aim))
+	bounced = false
+	for frame in 90:
+		await physics_frame
+		if not is_instance_valid(home._wand_shot):
+			break
+		if home._wand_shot.bounced and not bounced:
+			bounced = true
+			var reflected := home._wand_shot.snapshot()
+			assert(game.save_game() and game.load_game())
+			assert(home._wand_shot.snapshot() == reflected)
+	await process_frame
+	assert(bounced and is_instance_valid(home._debug_editor))
+	home._toggle_debug_editor()
+	# Projection can cross the ordinary rock; the body and ownership stay put.
+	var count := home.entities.count_live()
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(origin))
+	home.wand_spatial.move_phantom(Vector2.RIGHT)
+	for step in 7:
+		home.wand_spatial._process(0.1)
+	assert(home.wand_spatial.phantom_position.x > 1752.0)
+	assert(home.actor.position == origin and home.entities.count_live() == count)
+	home.wand_spatial.end_phantom()
+	assert(not home.phantom_active() and home.actor.position == origin)
+	return true
+
+
 func _late_magic() -> bool:
 	assert(_equip([Magic.SUPERNOVA, Magic.HACK]))
 	var fox := home.get_natural_fauna("M_QUIET_FOX_N") as Island.EntityBody
@@ -309,6 +375,10 @@ func _late_magic() -> bool:
 	game.events.advance_work(2.0)
 	# The third rapid cast crosses the shared budget. No fabricated events.
 	assert(not home.cast_wand_spell(home.actor.position) and not game.journal.pending.is_empty())
+	var safe_origin: Vector2 = home.actor.position
+	game._finish_recovery()
+	assert(game.journal.pending.is_empty() and game.journal.serial == 1 and game.events.reserved_work == 0.0)
+	assert(home.actor.position == safe_origin and home.wand_magic.slots.has(Magic.SUPERNOVA))
 	return true
 
 

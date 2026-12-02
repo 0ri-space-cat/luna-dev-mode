@@ -16,6 +16,10 @@ const WEST_STEP_2 := Rect2(1690, 980, 70, 70)
 const UPPER := Rect2(1660, 1035, 450, 90)
 const NICHE := Rect2(1650, 1090, 145, 110)
 const UPPER_VIEW := Vector2(1875, 1080)
+# Existing dry niche: a short polished rock edge, with walkable routes around both ends.
+const NICHE_WALL := {"bounds": Rect2(1740, 1115, 12, 45), "height": 92.0, "layer": 2, "reflects_projectiles": true, "phantom_permeable": true}
+const NICHE_CRYSTAL := Vector2(1690, 1140)
+const NICHE_LIGHT_REACH := 95.0
 const LOWER_ENTRY := Vector2(1980, 865)
 const DECKS := [APPROACH, TRAIL, LAB, LOWER, FAR_BANK, DRY_SIDE]
 const ELEVATED := [
@@ -42,7 +46,7 @@ static func contains(point: Vector2) -> bool:
 	return false
 
 
-static func draw_on(canvas: Node2D) -> void:
+static func draw_on(canvas: Node2D, niche_lit: bool = false) -> void:
 	canvas.draw_rect(LAB, Color("8b8d79"))
 	canvas.draw_rect(Rect2(2055, 735, 70, 25), Color("445b60"))
 	for x in range(2063, 2120, 16):
@@ -56,7 +60,12 @@ static func draw_on(canvas: Node2D) -> void:
 		canvas.draw_rect(surface["bounds"], Color("858e83"))
 		canvas.draw_rect(surface["bounds"], Color("64746b"), false, 2.0)
 	canvas.draw_rect(NICHE, Color("303a43"))
-	for point in [Vector2(1690, 1140), Vector2(1740, 1160)]:
-		canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-9, 5), point + Vector2(0, -18), point + Vector2(10, 5)]), Color("759aa6"))
+	for point in [NICHE_CRYSTAL, Vector2(1718, 1168)]:
+		canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-9, 5), point + Vector2(0, -18), point + Vector2(10, 5)]), Color("ace8eb") if niche_lit else Color("51616b"))
+		if niche_lit:
+			canvas.draw_line(point + Vector2(0, -18), point + Vector2(3, 3), Color("e4faff"), 2.0, true)
+	var rock: Rect2 = NICHE_WALL["bounds"]
+	canvas.draw_rect(rock, Color("657f87"))
+	canvas.draw_line(rock.position + Vector2(2, 1), Vector2(rock.position.x + 2, rock.end.y - 1), Color("b8d7d9"), 2.0, true)
 	canvas.draw_string(ThemeDB.fallback_font, Vector2(1660, 875), "Пещера")
 	canvas.draw_string(ThemeDB.fallback_font, Vector2(1840, 1070), "Верхний уступ")

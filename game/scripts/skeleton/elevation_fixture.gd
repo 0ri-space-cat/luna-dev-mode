@@ -258,6 +258,7 @@ func _build_wall(wall: Dictionary, mount: Node2D = null) -> StaticBody2D:
 	solid.position = bounds.get_center()
 	solid.collision_layer = wall["layer"]
 	solid.collision_mask = 0
+	solid.set_meta("reflects_projectiles", bool(wall.get("reflects_projectiles", false)))
 	var collider := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
 	shape.size = bounds.size

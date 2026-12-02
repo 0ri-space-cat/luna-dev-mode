@@ -45,6 +45,16 @@ func _clear_path(from: Vector3, to: Vector3) -> bool:
 	return Body.segment_clears_walls(from + Vector3(0, 0, 8), to + Vector3(0, 0, 8), home._walls)
 
 
+func _phantom_path(from: Vector3, to: Vector3) -> bool:
+	# Only explicitly ordinary permeable geometry is ignored. All existing
+	# protected walls and address/room boundaries remain solid to projections.
+	var barriers: Array[Dictionary] = []
+	for wall in home._walls:
+		if not wall.get("phantom_permeable", false):
+			barriers.append(wall)
+	return Body.segment_clears_walls(from + Vector3(0, 0, 8), to + Vector3(0, 0, 8), barriers)
+
+
 func _local(body: Body, point: Vector3, reach: float) -> bool:
 	return point.is_finite() and _point(body).distance_to(point) <= reach \
 		and home._phase_scene(body.position) == home._phase_scene(Vector2(point.x, point.y)) \
@@ -205,7 +215,7 @@ func _process(delta: float) -> void:
 		return
 	var candidate := phantom_position + phantom_direction * PHANTOM_SPEED * minf(delta, 0.1)
 	if candidate.distance_to(phantom_origin) <= PHANTOM_REACH and home._phase_scene(candidate) == phantom_scene \
-			and _clear_path(Vector3(phantom_position.x, phantom_position.y, phantom_height),
+			and _phantom_path(Vector3(phantom_position.x, phantom_position.y, phantom_height),
 				Vector3(candidate.x, candidate.y, phantom_height)):
 		phantom_position = candidate
 	queue_redraw()

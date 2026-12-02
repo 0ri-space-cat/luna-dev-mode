@@ -224,8 +224,8 @@ const ISLAND_DECKS: Array[Dictionary] = [
 	{"bounds": Rect2(850, 244, 350, 306), "height": 0.0},
 ]
 const BRIDGE_RAILS: Array[Dictionary] = [
-	{"bounds": Rect2(656, 326, 199, 18), "height": 92.0, "layer": 1},
-	{"bounds": Rect2(656, 404, 199, 18), "height": 92.0, "layer": 1},
+	{"bounds": Rect2(656, 326, 199, 18), "height": 92.0, "layer": 1, "reflects_projectiles": true},
+	{"bounds": Rect2(656, 404, 199, 18), "height": 92.0, "layer": 1, "reflects_projectiles": true},
 ]
 
 @export var ecology_fixture := false
@@ -352,6 +352,7 @@ var _w8_wall: StaticBody2D
 var _w8_open := false
 var _crystal_door_solid := false
 var _alchemy_light: PointLight2D
+var _mia_niche_illuminated := false
 var _coast_tide: WaterVolume
 var _ice_duration := ActiveDuration.new(ICE_DURATION_LIMIT)
 var ice_remaining: float:
@@ -742,6 +743,7 @@ func _ready() -> void:
 		_walls.append_array(RuneRoom.WALLS)
 		_walls.append(Mountain.ANCHOR_WALL)
 		_walls.append_array(MeadowWell.RIM)
+		_walls.append(MiaLab.NICHE_WALL)
 	if ancient_console_enabled:
 		_walls.append({"bounds": AncientConsole.CONSOLE_BODY, "height": 92.0, "layer": 2})
 	if fairy_realm_enabled:
@@ -1231,6 +1233,8 @@ func _mia_experiment_line() -> String:
 		if item.get_parameter("alive") and (item.has_active_ability("GLOW") \
 				or item.temporary_ability == "GLOW" or item.consumable_glow_remaining > 0.0):
 			return "Мия: С таким светом здесь даже опыты выглядят иначе."
+	if _mia_niche_illuminated and mia.position.distance_to(MiaLab.NICHE_CRYSTAL) <= 100.0:
+		return "Мия: Смотри, как свет играет на мокрых кристаллах!"
 	if _lab_ice.remaining > 0.0 and mia.position.distance_to(MiaLab.SHALLOW.get_center()) <= 160.0:
 		return "Мия: Вода уже замёрзла. Посмотри, какая получилась поверхность."
 	return ""
@@ -5483,10 +5487,35 @@ func _tick_bubble(delta: float) -> void:
 			_clear_bubble()
 
 
+func _mia_niche_has_light() -> bool:
+	# Presentation derived from actual local light sources. No discovery flag,
+	# reward, new recipe or observer. Avoid a registry scan outside the cave.
+	if not observation_fixture or actor.position.distance_to(MiaLab.NICHE_CRYSTAL) > 220.0:
+		return false
+	var crystal := Vector3(MiaLab.NICHE_CRYSTAL.x, MiaLab.NICHE_CRYSTAL.y, 26.0)
+	for identity in entities.list_ids():
+		var body := entities.get_entity(identity) as EntityBody
+		if not body.visible or body.stowed or not body.get_parameter("alive") \
+				or body.position.distance_to(MiaLab.NICHE_CRYSTAL) > MiaLab.NICHE_LIGHT_REACH \
+				or _phase_scene(body.position) != _phase_scene(MiaLab.NICHE_CRYSTAL):
+			continue
+		var glowing := body.has_active_ability("GLOW") or body.temporary_ability == "GLOW" \
+			or body.consumable_glow_remaining > 0.0 or (body == actor and _alchemy_glow.remaining > 0.0)
+		var source := Vector3(body.position.x, body.position.y, body.motion.elevation + 12.0)
+		if glowing and source.distance_to(crystal) <= MiaLab.NICHE_LIGHT_REACH \
+				and EntityBody.segment_clears_walls(source, crystal, _walls):
+			return true
+	return false
+
+
 func _update_alchemy_light() -> void:
 	if _alchemy_light != null:
 		_alchemy_light.position = actor.position - Vector2(0, actor.motion.elevation + 12.0)
 		_alchemy_light.enabled = _alchemy_glow.remaining > 0.0
+	var lit := _mia_niche_has_light()
+	if lit != _mia_niche_illuminated:
+		_mia_niche_illuminated = lit
+		queue_redraw()
 
 
 func _spawn_meadow_entities() -> void:
@@ -9111,7 +9140,7 @@ func _draw() -> void:
 			if music_pavilion != null:
 				draw_string(ThemeDB.fallback_font, Valley.TOWER_MAP + Vector2(-16, -9),
 					Music.arrows(Music.PHRASES["M01"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("a3e0ff"))
-		MiaLab.draw_on(self)
+		MiaLab.draw_on(self, _mia_niche_illuminated)
 		Tunnel.draw_on(self)
 		Crystal.draw_on(self, _crystal_door_solid)
 		W8.draw_on(self, _w8_open, hero_profile.sees_underside(crystal_observer.luna_eyes_open))
