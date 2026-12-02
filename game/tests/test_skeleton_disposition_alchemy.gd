@@ -32,14 +32,13 @@ func _run() -> void:
 	assert(fox.set_parameter("behavior_mode", "IDLE"))
 	assert(await _charm(fox))
 	assert(await _rage(fox))
-	assert(await _underwater_reaction())
 	assert(await _angel())
 	assert(await _garden())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak", path + ".tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Disposition alchemy: physical doses, source follow, changing targets, dry shove, bounded swimming, save and recovery passed")
+	print("Disposition alchemy: physical doses, source follow, changing targets, dry shove, save and recovery passed")
 	quit()
 
 
@@ -106,20 +105,6 @@ func _rage(fox: Island.Fauna) -> bool:
 		await physics_frame
 	assert(fox.alchemy_disposition.is_empty())
 	assert(fox.get_parameter("luna_relation") == "AFRAID" and fox.get_parameter("behavior_mode") == "IDLE")
-	return true
-
-
-func _underwater_reaction() -> bool:
-	var swimmer := home.get_natural_fauna("DEV_POOL_FISH_A")
-	var neighbor := home.get_natural_fauna("DEV_POOL_FISH_B")
-	var point := Vector2(2550, 375)
-	home._place_friend(swimmer, point, Island.Lake.BED_HEIGHT)
-	home._place_friend(neighbor, point + Vector2(0, 50), Island.Lake.BED_HEIGHT)
-	assert(neighbor.set_parameter("ai_enabled", false))
-	assert(home._apply_consumable([{"id": "RAGE", "value": 1}], swimmer))
-	for frame in 20:
-		await physics_frame
-	assert(swimmer.position.y > point.y + 5.0 and Island.Lake.POOL.has_point(swimmer.position))
 	return true
 
 

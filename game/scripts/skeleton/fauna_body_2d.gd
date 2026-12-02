@@ -10,12 +10,9 @@ const BLINK_COUNT := 5
 
 var birth_point := Vector2.ZERO
 var birth_height := 0.0
-var aquatic_bounds := Rect2()
-var aquatic_habitat := ""
 var death_remaining := 0.0
 var death_episode_id := ""
 var last_revived_death_episode_id := ""
-var _swim_direction := 1.0
 
 
 func supports_consumable_life() -> bool:
@@ -119,35 +116,12 @@ func restore_life(state: Variant) -> bool:
 	return true
 
 
-func has_vital_swim() -> bool:
-	return swim_in(record.get_components())
-
-
-static func swim_in(components: Dictionary) -> bool:
-	var abilities: Dictionary = components.get("ABILITY_SET", {})
-	if "SWIM" in abilities.get("ids", []):
-		return true
-	for instance in abilities.get("instances", {}).values():
-		if instance["ability_id"] == "SWIM" and instance["enabled"]:
-			return true
-	return false
-
-
-func is_vitally_deprived() -> bool:
-	if not aquatic_bounds.has_area() or not get_parameter("alive") or has_vital_swim():
-		return false
-	var water := _current_water()
-	return water != null and water.submerged_fraction(position, motion.elevation, body_height()) >= 0.65
-
-
 func _physics_process(delta: float) -> void:
 	if stowed:
 		return
 	if magic_stasis_remaining > 0.0:
 		super._physics_process(delta)
 		return
-	if aquatic_bounds.has_area():
-		configure_water(0.0, has_vital_swim())
 	if not get_parameter("alive") and life_suspended_remaining <= 0.0:
 		death_remaining = maxf(0.0, death_remaining - delta * motion_time_scale())
 		_update_death_visual()
@@ -175,35 +149,3 @@ func _update_death_visual() -> void:
 		return
 	var elapsed := RESPAWN_SECONDS - death_remaining
 	visible = elapsed < BLINK_SECONDS and floori(elapsed / BLINK_SECONDS * BLINK_COUNT * 2.0) % 2 == 0
-
-
-func _wander_on_support(delta: float) -> Vector2:
-	if not aquatic_bounds.has_area():
-		return super._wander_on_support(delta)
-	var can_swim_here := has_vital_swim()
-	var limits := aquatic_bounds.grow(-20.0)
-	if can_swim_here and magic_illusion_target.is_finite():
-		var illusion := magic_illusion_target.clamp(limits.position, limits.end)
-		return position.direction_to(illusion) if position.distance_to(illusion) > 14.0 else Vector2.ZERO
-	var angel := sensed_angel()
-	if can_swim_here and angel != null:
-		var point := angel.position.clamp(limits.position, limits.end)
-		var gap := foot_radius() + angel.foot_radius() + 12.0
-		return position.direction_to(point) if position.distance_to(point) > gap else Vector2.ZERO
-	if can_swim_here and _uses_alchemy_social_motion():
-		var stimulus := _alchemy_social_target()
-		if stimulus != null:
-			var point := stimulus.position.clamp(limits.position, limits.end)
-			var gap := foot_radius() + stimulus.foot_radius() + (12.0 if alchemy_disposition["mode"] == "CHARM" else 7.0)
-			return position.direction_to(point) if position.distance_to(point) > gap else Vector2.ZERO
-	if can_swim_here and profile_interest.is_finite():
-		# Swim toward the stimulus only inside the actual water bounds.
-		var target := profile_interest.clamp(limits.position, limits.end)
-		if target.distance_to(position) <= profile_interest_gap:
-			return Vector2.ZERO
-		return (target - position).normalized()
-	if position.x <= limits.position.x:
-		_swim_direction = 1.0
-	elif position.x >= limits.end.x:
-		_swim_direction = -1.0
-	return Vector2(_swim_direction, 0.0) if can_swim_here else Vector2.ZERO

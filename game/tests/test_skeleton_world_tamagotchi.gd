@@ -98,41 +98,39 @@ func _run() -> void:
 	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
 	assert(_body(Guard.ID).location_id == Island.ISLAND_ID and _body(identity).has_active_ability("GLOW"))
 
-	# The same natural fish can be recalled, but must be summoned into its
-	# actual supported habitat. Its vital module and identity are conserved.
-	var fish := _body("DEV_POOL_FISH_A") as Island.Fauna
-	var fish_id := fish.entity_id
-	_place(Vector2(2478, 375))
-	home._place_friend(fish, Vector2(2530, 375), Island.Lake.BED_HEIGHT)
-	assert(home.tamagotchi_bind(fish_id) and home.toggle_tamagotchi() and fish.stowed)
-	assert(not home._in_fish_reach(fish))
-	_place(Island.SPAWN)
-	assert(not home.toggle_tamagotchi() and fish.stowed)
-	assert(game.save_game() and game.load_game())
-	fish = _body(fish_id) as Island.Fauna
-	assert(fish.stowed and fish.has_vital_swim())
-	_place(Vector2(2478, 375))
-	assert(home.toggle_tamagotchi() and not fish.stowed and fish.has_vital_swim())
-	assert(fish.motion.elevation == Island.Lake.BED_HEIGHT and fish.aquatic_bounds.has_point(fish.position))
-	assert(home.tamagotchi_release() and _body(fish_id) == fish and not home.has_tamagotchi_pet())
-	assert(home.tamagotchi_bind(fish_id) and home.toggle_tamagotchi())
-	_place(Vector2(2210, 426))
-	assert(home.can_return_traveler(home.actor.position, 0.0))
-	assert(home.toggle_tamagotchi() and _body(fish_id) == fish and not fish.stowed)
-	assert(fish.aquatic_habitat == "W1" and Island.Valley.ORDINARY_POOL.has_point(fish.position))
-	assert(fish.get_parameter("alive") and fish.motion.grounded and fish.has_vital_swim())
-	var wrong_water := home.make_snapshot()
-	for entry: Dictionary in wrong_water["entities"]:
-		if entry["id"] == fish_id:
-			entry["aquatic_home"]["habitat"] = "W6"
-	assert(not home.apply_snapshot(wrong_water) and home._world_pet() == fish)
-	assert(home.tamagotchi_release() and game.save_game() and game.load_game())
-	fish = _body(fish_id) as Island.Fauna
-	assert(not home.has_tamagotchi_pet() and fish.aquatic_habitat == "W1" and fish.has_vital_swim())
-	assert(fish.set_parameter("alive", false))
-	fish.death_remaining = 0.0
-	fish._physics_process(0.0)
-	assert(_body(fish_id) == fish and fish.get_parameter("alive") and Island.Valley.ORDINARY_POOL.has_point(fish.position))
+	# An older profile can contain underwater fixtures and an occupied slot.
+	# Loading it preserves real progress and removes only those old fixtures.
+	_place(Island.Lake.SHORE)
+	var legacy := home.make_snapshot()
+	for entry: Dictionary in legacy["entities"]:
+		var point := Vector2(float(entry["position"][0]), float(entry["position"][1]))
+		if Island.Lake.POOL.has_point(point):
+			assert(not entry["life"]["alive"])
+		if entry["id"] == Island.ENTITY_ID:
+			entry["components"]["ABILITY_BANK"] = {"instances": {
+				"SWIM_DEV_POOL_FISH_B": {"ability_id": "SWIM", "enabled": true, "protected": false},
+			}}
+	for retired in Island.RETIRED_ECOLOGY_IDS:
+		assert(_body(retired) == null and not home.tamagotchi_bind(retired))
+		legacy["entities"].append({"id": retired, "category": "fish"})
+	legacy["ecology_layout"] = 1
+	legacy["city_tools"]["seen"].append("fish")
+	legacy["backpack"]["items"][0] = "DEV_POOL_FISH_C"
+	legacy["yuki"]["next_id"] = 2
+	legacy["yuki"]["rules"].append({
+		"id": 1, "host": "DEV_ECOLOGY_CATALOG", "action": "SET_ALIVE",
+		"value": true, "period": 1, "elapsed": 0.0, "enabled": true,
+	})
+	legacy["tamagotchi_world_pet"] = {"id": "DEV_POOL_FISH_A", "stowed": true}
+	assert(home.apply_snapshot(legacy) and not home.has_tamagotchi_pet())
+	assert(legacy.has("tamagotchi_world_pet"))
+	assert(home.tamagotchi_owned and _body(identity).has_active_ability("GLOW"))
+	assert(home.ability_bank.amount(Island.ENTITY_ID, "SWIM") == 0)
+	assert(home.backpack.items[0].is_empty() and home.yuki.rules.is_empty())
+	assert(not home.city_tools.seen.has("fish"))
+	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
+	for retired in Island.RETIRED_ECOLOGY_IDS:
+		assert(_body(retired) == null)
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:

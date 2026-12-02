@@ -107,6 +107,13 @@ func _refresh() -> void:
 	_module.visible = occupied
 	_bank.visible = occupied
 	_install_button.visible = occupied
+	var duplicate: int = world.ability_bank.amount(world.ENTITY_ID, "DUPLICATE")
+	if duplicate > 0 and _module.item_count == 2:
+		_module.add_item("DUPLICATE")
+	elif duplicate == 0 and _module.item_count == 3:
+		if _module.selected == 2:
+			_module.select(0)
+		_module.remove_item(2)
 	_bank.text = "Общий банк: GLOW %d / FLY %d" % [world.ability_bank.amount(world.ENTITY_ID, "GLOW"), world.ability_bank.amount(world.ENTITY_ID, "FLY")]
 
 

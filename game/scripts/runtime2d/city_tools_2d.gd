@@ -3,7 +3,7 @@ extends RefCounted
 ## module is copied into ABILITY_SET; the stamp only creates a timed adapter.
 const TOOLS := ["BESTIARY", "REALITY_STAMP", "GRAVITY_GUN", "LUNA_ROOM_DOOR"]
 const RETIRED_TOOL := "PIXEL_GLOBE"
-const SPECIES := {"cat": "Коты", "fox": "Лисы", "ray": "Скаты", "lizard": "Ящерицы", "trollik": "Троллики", "fish": "Рыбы", "giant_axolotl": "Гигантский аксолотль", "mirror_snail": "Зеркальные улитки", "crab": "Крабы", "turtle": "Черепахи", "yeti": "Йетти", "mouse": "Мыши", "glitch_fox": "Глитч-лисы", "return_cat": "Возвратные коты", "double_rabbit": "Двоящиеся кролики"}
+const SPECIES := {"cat": "Коты", "fox": "Лисы", "ray": "Скаты", "lizard": "Ящерицы", "trollik": "Троллики", "giant_axolotl": "Гигантский аксолотль", "mirror_snail": "Зеркальные улитки", "crab": "Крабы", "turtle": "Черепахи", "yeti": "Йетти", "mouse": "Мыши", "glitch_fox": "Глитч-лисы", "return_cat": "Возвратные коты", "double_rabbit": "Двоящиеся кролики"}
 const STAMP_SECONDS := 8.0
 var owned: Array[String] = []
 var seen: Array[String] = []

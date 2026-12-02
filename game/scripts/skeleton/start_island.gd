@@ -41,9 +41,8 @@ const Administrator = preload("res://scripts/skeleton/administrator_body_2d.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const AbilityBank = preload("res://scripts/core/ability_bank_service.gd")
 const FOX_START := Vector2(1684, 414)
-const ECOLOGY_CATALOG := "DEV_ECOLOGY_CATALOG"
-const CATALOG_SPOT := Vector2(2413, 486)
-const SWIM_MODULE := {"ability_id": "SWIM", "enabled": true, "protected": false}
+# Retired Adventure test entities, recognized only when reading old saves.
+const RETIRED_ECOLOGY_IDS := ["DEV_ECOLOGY_CATALOG", "DEV_POOL_FISH_A", "DEV_POOL_FISH_B", "DEV_POOL_FISH_C"]
 const MIRROR_SNAIL := "W7_MIRROR_SNAIL"
 const MIRROR_BIRTH := Vector2(3000, 465)
 const DUPLICATE_MODULE_ID := "DUPLICATE_W7_MIRROR_SNAIL"
@@ -52,17 +51,8 @@ const DUPLICATE_INTERVAL := 12.0
 const DUPLICATE_LIMIT := 4
 const DUPLICATE_PREFIX := "DUPLICATE_W7_COPY_"
 const DUPLICATE_CATEGORIES := ["mirror_snail", "fox", "trollik"]
-const FISH_POINTS := {
-	"DEV_POOL_FISH_A": Vector2(2532, 375),
-	"DEV_POOL_FISH_B": Vector2(2559, 424),
-	"DEV_POOL_FISH_C": Vector2(2576, 476),
-}
 const Lake = preload("res://scripts/skeleton/duplicate_lake_layout.gd")
 const Valley = preload("res://scripts/skeleton/valley_dry_layout.gd")
-const FISH_HABITATS := {
-	"W6": {"bounds": Lake.POOL, "height": Lake.BED_HEIGHT},
-	"W1": {"bounds": Valley.ORDINARY_POOL, "height": Valley.ORDINARY_BED},
-}
 const RareDirector = preload("res://scripts/runtime2d/rare_encounter_director_2d.gd")
 const RarePresentation = preload("res://scripts/skeleton/rare_encounter_presentation_2d.gd")
 const RARE_REFLECTION_BANK := Rect2(2044, 385, 32, 64)
@@ -248,7 +238,6 @@ var ancient_console: AncientConsole
 var _was_at_bank := false
 var _initial_observation_states: Array[Dictionary] = []
 var ability_bank := AbilityBank.new(entities, commands)
-var _initial_ecology_states: Array[Dictionary] = []
 var _initial_mirror_state: Dictionary = {}
 var _duplicate_elapsed := 0.0
 var _lake_elapsed := 0.0
@@ -332,7 +321,6 @@ var _portal_voice: Dictionary = {}
 var _tones: Dictionary = {}
 var _attraction := ActiveDuration.new(ATTRACTION_SECONDS)
 var _music_original_scale := 0.0
-var _fish_surfaces: Array[Dictionary] = []
 var wand_pair := WandPair.new()
 var wand_mode_requested: Callable
 var frost_cast_allowed: Callable
@@ -634,7 +622,7 @@ func _entity_limit() -> int:
 
 
 func _starts_alive(category: String) -> bool:
-	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "fish", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
+	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
 
 
 func _editor_parent() -> Node:
@@ -744,7 +732,6 @@ func _ready() -> void:
 		_surfaces.append({"bounds": Valley.ORDINARY_POOL, "height": Valley.ORDINARY_BED, "safe": false})
 		_water_volumes.append(WaterVolume.new(Valley.ORDINARY_POOL, Valley.ORDINARY_BED, 0.0, Vector2.ZERO, 1.2))
 	_surfaces.append({"bounds": Lake.POOL, "height": Lake.BED_HEIGHT, "safe": false})
-	_fish_surfaces.assign([{"bounds": Lake.POOL, "height": Lake.BED_HEIGHT}])
 	_water_volumes.append(WaterVolume.new(Lake.POOL, Lake.BED_HEIGHT, 0.0, Vector2.ZERO, 1.2))
 	_water_volumes.append(WaterVolume.new(Meadows.CREEK, Meadows.CREEK_BED, 0.0,
 		Vector2(0, 18), 1.5))
@@ -788,8 +775,6 @@ func _ready() -> void:
 	_connect_bridge_body()
 	_spawn_meadow_entities()
 	_spawn_quiet_meadow_fauna()
-	if ecology_fixture:
-		_spawn_ecology_fixture()
 	if observation_fixture:
 		_spawn_observation_fixture()
 		_setup_alchemy()
@@ -1354,12 +1339,7 @@ func catalog_create(data: Dictionary) -> String:
 		creature.set_parameter("luna_relation", data["relation"])
 		if data["relation"] == "FRIEND":
 			creature.set_parameter("behavior_mode", "FOLLOW")
-		var bank: Dictionary = actor.record.get_component("ABILITY_BANK").get("instances", {})
-		for instance_id in bank:
-			if ORI_MODULES.get(instance_id, "") == data["ability"] and not str(data["ability"]).is_empty():
-				if ability_bank.move_instance(ENTITY_ID, identity, instance_id, false) and data["ability"] == "FLY":
-					creature.set_parameter("rideable", true)
-				break
+		_install_banked_ability(creature, data["ability"])
 		return identity
 	return ""
 
@@ -1368,18 +1348,28 @@ func catalog_editable_targets() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if ori.ownership == 0:
 		return result
+	var duplicate_available := ability_bank.amount(ENTITY_ID, "DUPLICATE") > 0
 	for id in entities.list_ids():
 		var target := entities.get_entity(id) as EntityBody
-		if target != null and (id == City.CAT or id.begins_with(ORI_CREATED_PREFIX)) and target.record.category in OriCatalog.FORMS and _stamp_target_allowed(target):
+		if not _near_live_artifact_target(target):
+			continue
+		if _catalog_can_change_form(target) or (duplicate_available and target.record.category in DUPLICATE_CATEGORIES):
 			result.append({"id": id, "label": target.record.display_name + " (" + id + ")"})
 	return result
+
+
+func _catalog_can_change_form(target: EntityBody) -> bool:
+	var identity := target.entity_id
+	return (identity == City.CAT or identity.begins_with(ORI_CREATED_PREFIX)) and target.record.category in OriCatalog.FORMS
 
 
 func catalog_change_form(id: String, form: String) -> bool:
 	if ori.ownership == 0 or form not in ori.known or not catalog_editable_targets().any(func(item): return item["id"] == id):
 		return false
 	var target := entities.get_entity(id) as EntityBody
-	if target.is_attached() or target.has_passenger():
+	if not _catalog_can_change_form(target) or target.is_attached() or target.has_passenger() \
+			or (target.record.get_component("ABILITY_SET").get("instances", {}).has(DUPLICATE_MODULE_ID) \
+				and form not in DUPLICATE_CATEGORIES):
 		return false
 	# Same Node, ID, body size, relationship, behavior, attachments and components.
 	target.record.category = form
@@ -1394,8 +1384,19 @@ func catalog_install_existing(id: String, ability: String) -> bool:
 	if ori.ownership == 0 or ability not in OriCatalog.MODULES or ability.is_empty() or not catalog_editable_targets().any(func(item): return item["id"] == id):
 		return false
 	var target := entities.get_entity(id) as EntityBody
+	if not _catalog_can_change_form(target) and ability != "DUPLICATE":
+		return false
+	return _install_banked_ability(target, ability)
+
+
+func _install_banked_ability(target: EntityBody, ability: String) -> bool:
+	if ability == "DUPLICATE":
+		return target.record.category in DUPLICATE_CATEGORIES \
+			and ability_bank.move_instance(ENTITY_ID, target.entity_id, DUPLICATE_MODULE_ID, false)
+	if ability not in ["GLOW", "FLY"]:
+		return false
 	for instance_id in actor.record.get_component("ABILITY_BANK").get("instances", {}):
-		if ORI_MODULES.get(instance_id, "") == ability and ability_bank.move_instance(ENTITY_ID, id, instance_id, false):
+		if ORI_MODULES.get(instance_id, "") == ability and ability_bank.move_instance(ENTITY_ID, target.entity_id, instance_id, false):
 			if ability == "FLY":
 				target.set_parameter("rideable", true)
 			return true
@@ -1745,14 +1746,14 @@ func _handle_backpack_mouse(event: InputEventMouse) -> bool:
 
 func _ordinary_backpack_prop(body: EntityBody) -> bool:
 	return body.record.category in ["prop", "food", "drink"] and body._allows_pickup() \
-		and body.entity_id not in [LunaDoor.ID, ECOLOGY_CATALOG]
+		and body.entity_id != LunaDoor.ID
 
 
 func _backpack_snapshot_item(entry: Dictionary) -> bool:
 	var identity: String = entry["id"]
 	var category: Variant = entry.get("category")
 	var attachment: Variant = entry.get("attachment")
-	if identity in [ENTITY_ID, LunaDoor.ID, ECOLOGY_CATALOG, PASSERBY, BRIDGE_YETI_ID] \
+	if identity in [ENTITY_ID, LunaDoor.ID, PASSERBY, BRIDGE_YETI_ID] \
 			or not attachment is Dictionary or attachment.get("carrier_id") != "":
 		return false
 	var life: Variant = entry.get("life")
@@ -2031,11 +2032,17 @@ func _select_stamp(ability: String) -> void:
 
 
 func _bank_open() -> bool:
-	return ori.ownership > 0 or tamagotchi_owned or "REALITY_STAMP" in city_tools.owned or _holds_ecology_catalog()
+	return ori.ownership > 0 or tamagotchi_owned or "REALITY_STAMP" in city_tools.owned
+
+
+func _near_live_artifact_target(target: EntityBody) -> bool:
+	return target != null and target.get_parameter("alive") and target.visible and not target.stowed \
+		and not target.is_carried() and target.location_id == _entity_location(actor.position) \
+		and _within_reach(target.position, target.motion.elevation)
 
 
 func _stamp_target_allowed(target: EntityBody) -> bool:
-	return target != null and target.record.category in OriCatalog.FORMS and target.get_parameter("alive") and target.visible and not target.is_carried() and target.location_id == _entity_location(actor.position) and _within_reach(target.position, target.motion.elevation)
+	return _near_live_artifact_target(target) and target.record.category in OriCatalog.FORMS
 
 
 func stamp_ability(target_id: String, ability: String) -> bool:
@@ -2078,7 +2085,7 @@ func gravity_pull(target_id: String = "") -> bool:
 		var target := entities.get_entity(id) as EntityBody
 		if target == null or target.stowed or target == actor or target.is_attached() or target.has_passenger() or target.location_id != _entity_location(actor.position) or target.record.category not in ["prop", "fridge"] or (not target_id.is_empty() and target_id != id):
 			continue
-		if id in [ECOLOGY_CATALOG, Meadows.PLANK_ID, City.BENCH, LAKE_STONE_ID, BRIDGE_YETI_ID]:
+		if id in [Meadows.PLANK_ID, City.BENCH, LAKE_STONE_ID, BRIDGE_YETI_ID]:
 			continue
 		var gap: float = target.position.distance_to(actor.position)
 		if gap < distance and gap > target.foot_radius() + actor.foot_radius() + 3.0 and absf(target.motion.elevation - actor.motion.elevation) <= 35.0:
@@ -2405,8 +2412,7 @@ func has_tamagotchi_pet() -> bool:
 func _world_pet_species(identity: String, category: String) -> bool:
 	return identity not in [BRIDGE_YETI_ID, PASSERBY, City.RAY] \
 		and (identity == WaterfallGuardian.ID and category == AxolotlGuard.CATEGORY \
-		or category == "fish" and FISH_POINTS.has(identity) \
-		or category in HeroProfile.ANIMALS and category not in ["fish", "glitch_fox", "return_cat", "double_rabbit"])
+		or category in HeroProfile.ANIMALS and category not in ["glitch_fox", "return_cat", "double_rabbit"])
 
 
 func _tamagotchi_can_bind(body: EntityBody) -> bool:
@@ -2414,8 +2420,6 @@ func _tamagotchi_can_bind(body: EntityBody) -> bool:
 			or not body.visible or not body.get_parameter("alive") or body.stowed or body.vortex_captured \
 			or body.magic_stasis_remaining > 0.0 or not body.motion.grounded or body.is_attached() or body.has_passenger() \
 			or _phase_scene(body.position) != _phase_scene(actor.position) or not _within_reach(body.position, body.motion.elevation):
-		return false
-	if body is Fauna and body.aquatic_bounds.has_area() and not _pet_water_support(body, body.position, body.motion.elevation):
 		return false
 	if body.get_parameter("asleep"):
 		return true
@@ -2515,40 +2519,15 @@ func _near_world_pet(body: EntityBody) -> bool:
 func _can_recall_world_pet(body: EntityBody) -> bool:
 	return body.get_parameter("alive") and body.motion.grounded and not body.is_attached() and not body.has_passenger() \
 		and not body.vortex_captured and body.magic_stasis_remaining <= 0.0 \
-		and _pet_recall_support(body) \
+		and body._is_dry(body.position, body.motion.elevation) \
+		and body.motion._has_support(body.position, body.motion.elevation, _decks, true) \
 		and not city_tools.stamped.has(body.entity_id) and not yuki.rules.any(func(rule): return rule["host"] == body.entity_id)
-
-
-func _fish_site_is_wet(body: Fauna, habitat: Dictionary, point: Vector2) -> bool:
-	var footprint: Rect2 = habitat["bounds"]
-	var height: float = habitat["height"]
-	if not footprint.grow(-body.foot_radius()).has_point(point):
-		return false
-	for water in _water_volumes:
-		if water.bounds == footprint and is_equal_approx(water.bottom, height):
-			return water.submerged_fraction(point, height, body.body_height()) >= 0.65
-	return false
-
-
-func _pet_water_support(body: Fauna, point: Vector2, height: float) -> bool:
-	var habitat: Dictionary = FISH_HABITATS.get(body.aquatic_habitat, {})
-	return not habitat.is_empty() and is_equal_approx(height, habitat["height"]) and body.has_vital_swim() \
-		and _fish_site_is_wet(body, habitat, point)
-
-
-func _pet_recall_support(body: EntityBody) -> bool:
-	if body is Fauna and body.aquatic_bounds.has_area():
-		return _pet_water_support(body, body.position, body.motion.elevation)
-	return body._is_dry(body.position, body.motion.elevation) \
-		and body.motion._has_support(body.position, body.motion.elevation, _decks, true)
 
 
 func _toggle_world_pet(body: EntityBody) -> bool:
 	if body.stowed:
 		if not actor.motion.grounded or actor.is_attached():
 			return false
-		if body is Fauna and not body.aquatic_habitat.is_empty():
-			return _summon_aquatic_pet(body)
 		var point := _pet_spawn_point(body)
 		var height: float = actor.motion.elevation
 		if not point.is_finite() or not body.motion.start_on_safe_support(point, height, body.surfaces):
@@ -2562,42 +2541,6 @@ func _toggle_world_pet(body: EntityBody) -> bool:
 	_phase_history.forget(body.entity_id)
 	commands.clear_history()
 	return true
-
-
-func _summon_aquatic_pet(body: Fauna) -> bool:
-	if not body.has_vital_swim():
-		return false
-	var scene := _phase_scene(actor.position)
-	for key: String in FISH_HABITATS:
-		var habitat: Dictionary = FISH_HABITATS[key]
-		var bounds: Rect2 = habitat["bounds"]
-		var inside := bounds.grow(-body.foot_radius() - 3.0)
-		if not inside.has_area():
-			continue
-		var nearest: Vector2 = actor.position.clamp(inside.position, inside.end - Vector2.ONE)
-		for point: Vector2 in [nearest, nearest + Vector2(0, 18), nearest - Vector2(0, 18),
-				nearest + Vector2(18, 0), nearest - Vector2(18, 0)]:
-			var height: float = habitat["height"]
-			if _phase_scene(point) != scene or not _within_reach(point, height) \
-					or not _fish_site_is_wet(body, habitat, point) or not body.fits_walls_at(point, height, body.foot_radius()) \
-					or entities.list_ids().any(func(identity): return _placement_overlaps(body, point, height, entities.get_entity(identity))):
-				continue
-			if body.aquatic_habitat != key:
-				_set_aquatic_home(body, key, point)
-			_place_friend(body, point, height)
-			body.set_stowed(false)
-			return true
-	return false
-
-
-func _set_aquatic_home(body: Fauna, key: String, point: Vector2) -> void:
-	var habitat: Dictionary = FISH_HABITATS[key]
-	body.aquatic_habitat = key
-	body.aquatic_bounds = habitat["bounds"]
-	body.birth_point = point
-	body.birth_height = habitat["height"]
-	body.emergency_anchor = Vector3(point.x, point.y, body.birth_height)
-	body.surfaces = [habitat]
 
 
 func _pet_spawn_point(body: EntityBody) -> Vector2:
@@ -2616,6 +2559,8 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 	var pet := _created_pet()
 	if pet != null:
 		if not pet.get_parameter("alive") or pet.is_attached() or pet.has_passenger() or not pet.motion.grounded or pet.location_id != _entity_location(actor.position) or not _within_reach(pet.position, pet.motion.elevation):
+			return false
+		if pet.record.get_component("ABILITY_SET").get("instances", {}).has(DUPLICATE_MODULE_ID) and form not in DUPLICATE_CATEGORIES:
 			return false
 		# Resize first: geometry rejection must leave the original form and color intact.
 		if not pet.set_parameter("size", size):
@@ -2684,17 +2629,12 @@ func tamagotchi_feed() -> bool:
 
 
 func tamagotchi_install(ability: String) -> bool:
-	if not _pet_tool_available() or ability not in ["GLOW", "FLY"]:
+	if not _pet_tool_available() or ability not in ["GLOW", "FLY", "DUPLICATE"]:
 		return false
 	var pet := _world_pet() if not _world_pet_id.is_empty() else _created_pet()
 	if pet == null or pet.stowed or not pet.get_parameter("alive") or not _within_reach(pet.position, pet.motion.elevation) or pet.location_id != _entity_location(actor.position):
 		return false
-	for instance_id in actor.record.get_component("ABILITY_BANK").get("instances", {}):
-		if ORI_MODULES.get(instance_id, "") == ability and ability_bank.move_instance(ENTITY_ID, pet.entity_id, instance_id, false):
-			if ability == "FLY":
-				pet.set_parameter("rideable", true)
-			return true
-	return false
+	return _install_banked_ability(pet, ability)
 
 
 func toggle_tamagotchi() -> bool:
@@ -6210,23 +6150,6 @@ func awake_fridges_nearby() -> int:
 	return count
 
 
-func _spawn_ecology_fixture() -> void:
-	for identity in FISH_POINTS:
-		var fish := spawn_entity({"id": identity, "category": "fish", "label": "Рыба",
-			"material": "FABRIC"}, FISH_POINTS[identity], Lake.BED_HEIGHT)
-		if fish != null:
-			fish.record.set_component("ABILITY_SET", {"instances": {_swim_id(identity): SWIM_MODULE}})
-			fish.set_parameter("size", 0.56)
-			fish.set_parameter("speed", 0.48)
-	var tool := spawn_entity({"id": ECOLOGY_CATALOG, "category": "prop", "label": "Каталог · технический",
-		"material": "METAL"}, CATALOG_SPOT, 0.0)
-	if tool != null:
-		tool.set_parameter("pickable", true)
-	for entry in make_snapshot()["entities"]:
-		if entry["id"] == ECOLOGY_CATALOG or FISH_POINTS.has(entry["id"]):
-			_initial_ecology_states.append(entry)
-
-
 func _spawn_lake_stone() -> void:
 	var stone := spawn_entity({"id": LAKE_STONE_ID, "category": "prop", "label": "Гладкий камень", "material": "STONE"},
 		Lake.STONE_START, 0.0)
@@ -6248,7 +6171,7 @@ func _lake_place_point() -> Vector2:
 	if not observation_fixture or not actor.has_passenger() or not actor.motion.grounded:
 		return Vector2.INF
 	var item := actor._rider as EntityBody
-	if item == null or not item.is_carried() or item.record.category != "prop" or item.entity_id in [ECOLOGY_CATALOG, LunaDoor.ID]:
+	if item == null or not item.is_carried() or item.record.category != "prop" or item.entity_id == LunaDoor.ID:
 		return Vector2.INF
 	var point := Vector2(2507, clampf(actor.position.y, 405.0, 445.0))
 	if point.distance_to(actor.position) > 58.0 or not Lake.SHALLOW_SURFACE["bounds"].has_point(point):
@@ -6280,7 +6203,7 @@ func _spawn_lake_chibi() -> bool:
 
 
 func _copy_lake_prop(source: EntityBody) -> bool:
-	if source == null or source.record.category != "prop" or source.entity_id == ECOLOGY_CATALOG \
+	if source == null or source.record.category != "prop" \
 			or source.entity_id == LunaDoor.ID or source.entity_id.begins_with(LAKE_PROP_PREFIX) or source.is_attached() or not _lake_wet(source):
 		return false
 	var identity := LAKE_PROP_PREFIX + source.entity_id
@@ -6394,7 +6317,7 @@ func _duplicate_self(source: EntityBody) -> bool:
 
 
 func _can_transfer_duplicate(target: EntityBody) -> bool:
-	if not ecology_fixture or not observation_fixture or target == null or not _holds_ecology_catalog() \
+	if not ecology_fixture or not observation_fixture or target == null or not _bank_open() \
 			or target.record.category not in DUPLICATE_CATEGORIES or not target.get_parameter("alive") \
 			or not target.visible or target.location_id != _entity_location(actor.position):
 		return false
@@ -6405,12 +6328,6 @@ func request_extract_duplicate(target_id: String) -> bool:
 	var target := entities.get_entity(target_id) as EntityBody
 	return _can_transfer_duplicate(target) \
 		and ability_bank.move_instance(ENTITY_ID, target_id, DUPLICATE_MODULE_ID, true)
-
-
-func request_install_duplicate(target_id: String) -> bool:
-	var target := entities.get_entity(target_id) as EntityBody
-	return _can_transfer_duplicate(target) \
-		and ability_bank.move_instance(ENTITY_ID, target_id, DUPLICATE_MODULE_ID, false)
 
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
@@ -6456,13 +6373,6 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 		var fox := Fauna.new()
 		fox.birth_point = FOX_START
 		return _track_fauna(fox)
-	if ecology_fixture and category == "fish" and FISH_POINTS.has(identity):
-		var fish := Fauna.new()
-		fish.birth_point = FISH_POINTS[identity]
-		fish.birth_height = Lake.BED_HEIGHT
-		fish.aquatic_bounds = Lake.POOL
-		fish.aquatic_habitat = "W6"
-		return _track_fauna(fish)
 	return super._create_entity_body(identity, category)
 
 
@@ -6476,17 +6386,6 @@ func get_natural_fauna(identity: String) -> Fauna:
 	if identity == WaterfallGuardian.ID:
 		return null # A guardian fight is self-defense, not an ecology episode.
 	return entities.get_entity(identity) as Fauna
-
-
-func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
-	if body is Fauna and body.aquatic_bounds.has_area():
-		return body.motion.start_on_safe_support(point, height, body.surfaces)
-	return super._spawn_on_support(body, point, height)
-
-
-func _holds_ecology_catalog() -> bool:
-	var item := entities.get_entity(ECOLOGY_CATALOG) as EntityBody
-	return item != null and item.is_carried_by(actor)
 
 
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
@@ -6514,61 +6413,7 @@ func request_wand_parameter_edit(target_id: String, parameter_id: String, value:
 		return true
 	if forest_dream_active():
 		return false
-	if parameter_id == "SWIM_ENABLED":
-		return value is bool and _set_swim_enabled(target_id, value)
 	return super.request_wand_parameter_edit(target_id, parameter_id, value)
-
-
-func _set_swim_enabled(target_id: String, enabled: bool) -> bool:
-	var target := get_natural_fauna(target_id)
-	if not _holds_ecology_catalog() or not _in_fish_reach(target) \
-			or not wand_policy.authorize(actor, target, _entity_location(actor.position), projection, access, parameters, "mass"):
-		return false
-	var before: Dictionary = target.record.get_components()
-	var after := before.duplicate(true)
-	var module: Dictionary = after.get("ABILITY_SET", {}).get("instances", {}).get(_swim_id(target_id), {})
-	if module.is_empty():
-		return false
-	if module["enabled"] == enabled:
-		return true
-	module["enabled"] = enabled
-	var steps: Array[Dictionary] = [{"kind": "components", "entity_id": target_id,
-		"target": target, "before": before, "after": after}]
-	return commands.execute_batch(steps, ENTITY_ID, "wand:ability_enabled")
-
-
-func request_extract_swim(target_id: String) -> bool:
-	var target := get_natural_fauna(target_id)
-	if not _holds_ecology_catalog() or not _in_fish_reach(target) \
-			or not wand_policy.authorize(actor, target, _entity_location(actor.position), projection, access, parameters, "mass"):
-		return false
-	return ability_bank.move_instance(ENTITY_ID, target_id, _swim_id(target_id), true)
-
-
-func request_restore_swim(target_id: String) -> bool:
-	var target := get_natural_fauna(target_id)
-	return _holds_ecology_catalog() and _in_fish_reach(target) \
-		and ability_bank.move_instance(ENTITY_ID, target_id, _swim_id(target_id), false)
-
-
-func _restore_nearby_swim() -> bool:
-	for identity in FISH_POINTS:
-		if request_restore_swim(identity):
-			return true
-	return false
-
-
-func _in_fish_reach(target: Fauna) -> bool:
-	if target == null or target.stowed or not target.aquatic_bounds.has_area() or not target.get_parameter("alive") \
-			or target.location_id != _entity_location(actor.position) or not (actor as EntityBody).accepts_player_input():
-		return false
-	var offset: Vector2 = actor.position - target.position
-	var height_gap: float = actor.motion.elevation - target.motion.elevation
-	return Vector3(offset.x, offset.y, height_gap).length_squared() <= WandPolicy.REACH_PX * WandPolicy.REACH_PX
-
-
-func _swim_id(identity: String) -> String:
-	return "SWIM_" + identity
 
 
 func _configure_plank_marker(plank: EntityBody) -> void:
@@ -6591,9 +6436,6 @@ func _configure_body(body: ElevationBody, entity_id: String) -> void:
 		body.emergency_anchor = Vector3(WaterfallGuardian.DEN.x, WaterfallGuardian.DEN.y, 0.0)
 	if fairy_realm_enabled and entity_id == FairyMap.FOX_ID:
 		body.emergency_anchor = Vector3(FairyMap.FOX_LATE.x, FairyMap.FOX_LATE.y, 0.0)
-	if body is Fauna and body.aquatic_bounds.has_area():
-		body.surfaces = _fish_surfaces
-		body.emergency_anchor = Vector3(body.birth_point.x, body.birth_point.y, body.birth_height)
 
 
 func set_home_active(active: bool) -> void:
@@ -8142,8 +7984,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif ori.ownership > 0 and _open_ori():
 					get_viewport().set_input_as_handled()
-				elif _restore_nearby_swim():
-					get_viewport().set_input_as_handled()
 		KEY_F5:
 			if not managed_save and _store.write_snapshot(make_snapshot(), SAVE_PATH):
 				$Interface/SaveNotice.text = "Сохранено"
@@ -8240,8 +8080,6 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 		for key: String in CURSOR_FIELDS:
 			fields.append({"id": key, "label": key, "kind": "bool", "value": _cursor_flags.get(key, false)})
 		return {"Общее": fields}
-	if target_id == ECOLOGY_CATALOG:
-		return {}
 	var tabs := super.get_wand_editor_tabs(target_id)
 	if target_id == Administrator.ID and not tabs.is_empty():
 		return {} if tabs["Отношения"].is_empty() else {"Отношения": tabs["Отношения"]}
@@ -8257,26 +8095,12 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 				var rule_id := int(rule["id"])
 				var enabled: bool = rule["enabled"]
 				tabs["Общее"].append({"id": "YUKI_RULE_" + str(rule_id), "label": "SCRIPT " + str(rule_id), "kind": "action", "value": "Стоп" if enabled else "Пуск", "action": func(): return yuki.set_enabled(rule_id, not enabled)})
-	if not tabs.is_empty() and _holds_ecology_catalog() and FISH_POINTS.has(target_id):
-		var target := get_natural_fauna(target_id)
-		if target != null and target.get_parameter("alive"):
-			var module_id := _swim_id(target_id)
-			if target.record.get_component("ABILITY_SET").get("instances", {}).has(module_id):
-				tabs["Способности"] = [
-					{"id": "SWIM_ENABLED", "label": "SWIM", "kind": "bool", "value": target.has_vital_swim()},
-					{"id": module_id, "label": "SWIM", "kind": "action", "value": "В банк",
-						"action": func(): return request_extract_swim(target_id)},
-				]
 	if not tabs.is_empty() and _can_transfer_duplicate(entities.get_entity(target_id) as EntityBody):
 		var target := entities.get_entity(target_id) as EntityBody
 		var installed: Dictionary = target.record.get_component("ABILITY_SET").get("instances", {})
-		var bank: Dictionary = actor.record.get_component("ABILITY_BANK").get("instances", {})
 		if installed.has(DUPLICATE_MODULE_ID):
 			tabs["Способности"] = [{"id": DUPLICATE_MODULE_ID, "label": "DUPLICATE", "kind": "action",
 				"value": "В банк", "action": func(): return request_extract_duplicate(target_id)}]
-		elif bank.has(DUPLICATE_MODULE_ID):
-			tabs["Способности"] = [{"id": DUPLICATE_MODULE_ID, "label": "DUPLICATE", "kind": "action",
-				"value": "Установить", "action": func(): return request_install_duplicate(target_id)}]
 	if not tabs.is_empty() and _bank_open():
 		var target := entities.get_entity(target_id) as EntityBody
 		if _can_extract_ori(target):
@@ -8409,7 +8233,6 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		if _time_ruin != null and _time_ruin.standing:
 			data["time_ruin_restored"] = true
 	if ecology_fixture:
-		data["ecology_layout"] = 1
 		for entry in data["entities"]:
 			entry["components"] = entities.get_entity(entry["id"]).record.get_components()
 		if observation_fixture:
@@ -8508,7 +8331,44 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	return data
 
 
+func _migrate_retired_ecology(data: Dictionary) -> Dictionary:
+	var states: Variant = data.get("entities")
+	if not states is Array or not states.any(func(entry): return entry is Dictionary and entry.get("id") in RETIRED_ECOLOGY_IDS):
+		return data
+	var migrated := data.duplicate(true)
+	var entries: Array = migrated["entities"]
+	migrated["entities"] = entries.filter(func(entry): return not entry is Dictionary or entry.get("id") not in RETIRED_ECOLOGY_IDS)
+	for entry in migrated["entities"]:
+		if not entry is Dictionary or not entry.get("components") is Dictionary:
+			continue
+		for component in ["ABILITY_SET", "ABILITY_BANK"]:
+			var abilities: Variant = entry["components"].get(component)
+			if not abilities is Dictionary or not abilities.get("instances") is Dictionary:
+				continue
+			for retired in RETIRED_ECOLOGY_IDS:
+				abilities["instances"].erase("SWIM_" + retired)
+	var pet: Variant = migrated.get("tamagotchi_world_pet")
+	if pet is Dictionary and pet.get("id") in RETIRED_ECOLOGY_IDS:
+		migrated.erase("tamagotchi_world_pet")
+	var bag: Variant = migrated.get("backpack")
+	if bag is Dictionary and bag.get("items") is Array:
+		for index in bag["items"].size():
+			if bag["items"][index] in RETIRED_ECOLOGY_IDS:
+				bag["items"][index] = ""
+	var vortex: Variant = migrated.get("alchemy_vortex")
+	if vortex is Dictionary and vortex.get("captured") is Array:
+		vortex["captured"] = vortex["captured"].filter(func(id): return id not in RETIRED_ECOLOGY_IDS)
+	var tools: Variant = migrated.get("city_tools")
+	if tools is Dictionary and tools.get("seen") is Array:
+		tools["seen"].erase("fish")
+	var laptop: Variant = migrated.get("yuki")
+	if laptop is Dictionary and laptop.get("rules") is Array:
+		laptop["rules"] = laptop["rules"].filter(func(rule): return not rule is Dictionary or rule.get("host") not in RETIRED_ECOLOGY_IDS)
+	return migrated
+
+
 func apply_snapshot(data: Dictionary) -> bool:
+	data = _migrate_retired_ecology(data)
 	if data.has("backpack"):
 		if backpack == null or not Backpack.valid_state(data["backpack"], data.get("entities"), _backpack_snapshot_item):
 			return false
@@ -8872,12 +8732,6 @@ func apply_snapshot(data: Dictionary) -> bool:
 					continue
 				if not candidate["entities"].any(func(saved): return saved.get("id") == entry["id"]):
 					candidate["entities"].append(entry.duplicate(true))
-	if ecology_fixture and not candidate.has("ecology_layout"):
-		candidate = candidate.duplicate(true)
-		for entry in _initial_ecology_states:
-			candidate["entities"].append(entry)
-	elif ecology_fixture and candidate["ecology_layout"] != 1:
-		return false
 	if observation_fixture and not candidate.has("observation_layout"):
 		candidate = candidate.duplicate(true)
 		for entry in _initial_observation_states:
@@ -9380,9 +9234,6 @@ func _valid_world_pet_snapshot(pet: Variant, data: Dictionary, states: Array) ->
 
 
 func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
-	if state.has("aquatic_home"):
-		if not body is Fauna or body.aquatic_habitat.is_empty() or not _restore_aquatic_home(body, state["aquatic_home"]):
-			return false
 	if not _restoring_legacy_cave:
 		return super._restore_body_state(body, state)
 	var motion_state: Variant = state.get("motion")
@@ -9400,29 +9251,6 @@ func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
 	if safe.is_finite():
 		relocated["motion"]["anchor"] = [safe.x, safe.y, anchor[2]]
 	return super._restore_body_state(body, relocated)
-
-
-func _body_snapshot(body: ElevationBody) -> Dictionary:
-	var state := super._body_snapshot(body)
-	if body is Fauna and not body.aquatic_habitat.is_empty():
-		state["aquatic_home"] = {"habitat": body.aquatic_habitat, "position": [body.birth_point.x, body.birth_point.y]}
-	return state
-
-
-func _restore_aquatic_home(body: Fauna, raw: Variant) -> bool:
-	if not raw is Dictionary or raw.size() != 2 or not raw.get("habitat") is String or not FISH_HABITATS.has(raw["habitat"]):
-		return false
-	var xy: Variant = raw.get("position")
-	if not xy is Array or xy.size() != 2 or not CityTools.number(xy[0], -100000.0, 100000.0) \
-			or not CityTools.number(xy[1], -100000.0, 100000.0):
-		return false
-	var point := Vector2(float(xy[0]), float(xy[1]))
-	var habitat: Dictionary = FISH_HABITATS[raw["habitat"]]
-	var bounds: Rect2 = habitat["bounds"]
-	if not bounds.has_point(point) or not body.fits_walls_at(point, habitat["height"], body.foot_radius()):
-		return false
-	_set_aquatic_home(body, raw["habitat"], point)
-	return true
 
 
 func _legacy_cave_clearance(body: ElevationBody, raw: Variant, height: Variant, require_support: bool) -> Vector2:
@@ -9701,13 +9529,6 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 				return false
 		for module_id in ORI_MODULES:
 			counts[module_id] = 0
-	var catalog: EntityBody = candidates.get(ECOLOGY_CATALOG)
-	if catalog == null or catalog.record.category != "prop":
-		return false
-	for identity in FISH_POINTS:
-		if not candidates.get(identity) is Fauna:
-			return false
-		counts[_swim_id(identity)] = 0
 	for identity in candidates:
 		for component in ["ABILITY_SET", "ABILITY_BANK"]:
 			var items := AbilityBank.instances(candidates[identity].record.get_components(), component)
@@ -9729,11 +9550,6 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 						return false
 					counts[module] += 1
 					continue
-				if items[module]["ability_id"] != "SWIM" or items[module]["protected"] \
-						or (component == "ABILITY_BANK" and identity != ENTITY_ID) \
-						or (component == "ABILITY_SET" and module != _swim_id(identity)):
-					return false
-				counts[module] += 1
 	return counts.values().all(func(count): return count == 1)
 
 

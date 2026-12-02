@@ -77,17 +77,17 @@ func open_for(owner_world: Node) -> void:
 	for form in world.ori.known:
 		_forms.add_item(Catalog.FORMS[form])
 		_forms.set_item_metadata(_forms.item_count - 1, form)
+	_refresh_bank()
 	if not world.ori.template.is_empty():
 		var saved: Dictionary = world.ori.template
 		for index in _forms.item_count:
 			if _forms.get_item_metadata(index) == saved["form"]:
 				_forms.select(index)
 		_relations.select(Catalog.RELATIONS.find(saved["relation"]))
-		_ability.select(Catalog.MODULES.find(saved["ability"]))
+		_ability.select(Catalog.MODULES.find(saved["ability"]) if saved["ability"] != "DUPLICATE" or _ability.item_count == 4 else 0)
 		_size.value = float(saved["size"])
 	_message.text = ""
 	_refresh_targets()
-	_refresh_bank()
 	show()
 
 
@@ -110,9 +110,17 @@ func _install_existing() -> void:
 		return
 	_message.text = "Модуль установлен" if world.catalog_install_existing(str(_targets.get_item_metadata(_targets.selected)), Catalog.MODULES[_ability.selected]) else "Нет доступного экземпляра или форма несовместима"
 	_refresh_bank()
+	_refresh_targets()
 
 
 func _refresh_bank() -> void:
+	var duplicate: int = world.ability_bank.amount(world.ENTITY_ID, "DUPLICATE")
+	if duplicate > 0 and _ability.item_count == 3:
+		_ability.add_item("DUPLICATE")
+	elif duplicate == 0 and _ability.item_count == 4:
+		if _ability.selected == 3:
+			_ability.select(0)
+		_ability.remove_item(3)
 	_bank.text = "Банк: GLOW %d  /  FLY %d. WALK свободен." % [world.ability_bank.amount(world.ENTITY_ID, "GLOW"), world.ability_bank.amount(world.ENTITY_ID, "FLY")]
 
 

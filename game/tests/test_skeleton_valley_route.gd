@@ -311,8 +311,13 @@ func _run() -> void:
 	assert(child.record.get_component("ABILITY_SET").get("instances", {}).is_empty())
 	assert(ecology.ability_bank.move_instance(ecology.ENTITY_ID, snail.entity_id, ecology.DUPLICATE_MODULE_ID, true))
 	assert(ecology._duplicate_holder() == null and not ecology._duplicate_self(snail))
-	assert(ecology.ability_bank.move_instance(ecology.ENTITY_ID, child.entity_id, ecology.DUPLICATE_MODULE_ID, false))
+	assert(not ecology.catalog_install_existing(child.entity_id, "DUPLICATE"))
+	ecology.ori.ownership = 1
+	ecology.actor.position = child.position + Vector2(32, 0)
+	ecology.actor.motion.reset_on_surface(ecology.actor.position, child.motion.elevation)
+	assert(ecology.catalog_install_existing(child.entity_id, "DUPLICATE"))
 	assert(ecology._duplicate_holder() == child)
+	ecology.ori.ownership = 0
 	var child_id: String = child.entity_id
 	var duplicate_save: Dictionary = ecology.make_snapshot()
 	assert(ecology.apply_snapshot(duplicate_save))

@@ -2,7 +2,7 @@ extends RefCounted
 ## One catalog and one shared ability bank. Form discovery is independent of modules.
 const FORMS := {"cat": "Котик", "fox": "Лисичка", "ray": "Скат", "lizard": "Ящерка", "trollik": "Троллик"}
 const RELATIONS := ["FRIEND", "NEUTRAL", "HOSTILE", "AFRAID"]
-const MODULES := ["", "GLOW", "FLY"]
+const MODULES := ["", "GLOW", "FLY", "DUPLICATE"]
 const MAX_SERIAL := 999999 # Stable ID bound; live bodies are limited by the shared world.
 var ownership := 0
 var known: Array[String] = []
