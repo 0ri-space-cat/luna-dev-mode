@@ -115,6 +115,24 @@ func _run() -> void:
 	assert(home.toggle_tamagotchi() and not fish.stowed and fish.has_vital_swim())
 	assert(fish.motion.elevation == Island.Lake.BED_HEIGHT and fish.aquatic_bounds.has_point(fish.position))
 	assert(home.tamagotchi_release() and _body(fish_id) == fish and not home.has_tamagotchi_pet())
+	assert(home.tamagotchi_bind(fish_id) and home.toggle_tamagotchi())
+	_place(Vector2(2210, 426))
+	assert(home.can_return_traveler(home.actor.position, 0.0))
+	assert(home.toggle_tamagotchi() and _body(fish_id) == fish and not fish.stowed)
+	assert(fish.aquatic_habitat == "W1" and Island.Valley.ORDINARY_POOL.has_point(fish.position))
+	assert(fish.get_parameter("alive") and fish.motion.grounded and fish.has_vital_swim())
+	var wrong_water := home.make_snapshot()
+	for entry: Dictionary in wrong_water["entities"]:
+		if entry["id"] == fish_id:
+			entry["aquatic_home"]["habitat"] = "W6"
+	assert(not home.apply_snapshot(wrong_water) and home._world_pet() == fish)
+	assert(home.tamagotchi_release() and game.save_game() and game.load_game())
+	fish = _body(fish_id) as Island.Fauna
+	assert(not home.has_tamagotchi_pet() and fish.aquatic_habitat == "W1" and fish.has_vital_swim())
+	assert(fish.set_parameter("alive", false))
+	fish.death_remaining = 0.0
+	fish._physics_process(0.0)
+	assert(_body(fish_id) == fish and fish.get_parameter("alive") and Island.Valley.ORDINARY_POOL.has_point(fish.position))
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:

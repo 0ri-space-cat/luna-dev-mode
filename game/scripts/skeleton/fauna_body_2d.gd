@@ -11,6 +11,7 @@ const BLINK_COUNT := 5
 var birth_point := Vector2.ZERO
 var birth_height := 0.0
 var aquatic_bounds := Rect2()
+var aquatic_habitat := ""
 var death_remaining := 0.0
 var death_episode_id := ""
 var last_revived_death_episode_id := ""

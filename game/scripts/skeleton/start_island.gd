@@ -59,6 +59,10 @@ const FISH_POINTS := {
 }
 const Lake = preload("res://scripts/skeleton/duplicate_lake_layout.gd")
 const Valley = preload("res://scripts/skeleton/valley_dry_layout.gd")
+const FISH_HABITATS := {
+	"W6": {"bounds": Lake.POOL, "height": Lake.BED_HEIGHT},
+	"W1": {"bounds": Valley.ORDINARY_POOL, "height": Valley.ORDINARY_BED},
+}
 const RareDirector = preload("res://scripts/runtime2d/rare_encounter_director_2d.gd")
 const RarePresentation = preload("res://scripts/skeleton/rare_encounter_presentation_2d.gd")
 const RARE_REFLECTION_BANK := Rect2(2044, 385, 32, 64)
@@ -2515,12 +2519,21 @@ func _can_recall_world_pet(body: EntityBody) -> bool:
 		and not city_tools.stamped.has(body.entity_id) and not yuki.rules.any(func(rule): return rule["host"] == body.entity_id)
 
 
+func _fish_site_is_wet(body: Fauna, habitat: Dictionary, point: Vector2) -> bool:
+	var footprint: Rect2 = habitat["bounds"]
+	var height: float = habitat["height"]
+	if not footprint.grow(-body.foot_radius()).has_point(point):
+		return false
+	for water in _water_volumes:
+		if water.bounds == footprint and is_equal_approx(water.bottom, height):
+			return water.submerged_fraction(point, height, body.body_height()) >= 0.65
+	return false
+
+
 func _pet_water_support(body: Fauna, point: Vector2, height: float) -> bool:
-	# The current aquatic fauna have an authored pool and bed. Do not invent
-	# a dry habitat or silently transfer their vital SWIM instance.
-	return body.has_vital_swim() and body.aquatic_bounds.grow(-body.foot_radius()).has_point(point) \
-		and body.motion._has_support(point, height, body.surfaces, true) \
-		and not body._is_dry(point, height)
+	var habitat: Dictionary = FISH_HABITATS.get(body.aquatic_habitat, {})
+	return not habitat.is_empty() and is_equal_approx(height, habitat["height"]) and body.has_vital_swim() \
+		and _fish_site_is_wet(body, habitat, point)
 
 
 func _pet_recall_support(body: EntityBody) -> bool:
@@ -2530,16 +2543,14 @@ func _pet_recall_support(body: EntityBody) -> bool:
 		and body.motion._has_support(body.position, body.motion.elevation, _decks, true)
 
 
-func _pet_arrival_height(body: EntityBody) -> float:
-	return body.birth_height if body is Fauna and body.aquatic_bounds.has_area() else actor.motion.elevation
-
-
 func _toggle_world_pet(body: EntityBody) -> bool:
 	if body.stowed:
 		if not actor.motion.grounded or actor.is_attached():
 			return false
+		if body is Fauna and not body.aquatic_habitat.is_empty():
+			return _summon_aquatic_pet(body)
 		var point := _pet_spawn_point(body)
-		var height := _pet_arrival_height(body)
+		var height: float = actor.motion.elevation
 		if not point.is_finite() or not body.motion.start_on_safe_support(point, height, body.surfaces):
 			return false
 		_place_friend(body, point, height)
@@ -2553,24 +2564,47 @@ func _toggle_world_pet(body: EntityBody) -> bool:
 	return true
 
 
+func _summon_aquatic_pet(body: Fauna) -> bool:
+	if not body.has_vital_swim():
+		return false
+	var scene := _phase_scene(actor.position)
+	for key: String in FISH_HABITATS:
+		var habitat: Dictionary = FISH_HABITATS[key]
+		var bounds: Rect2 = habitat["bounds"]
+		var inside := bounds.grow(-body.foot_radius() - 3.0)
+		if not inside.has_area():
+			continue
+		var nearest: Vector2 = actor.position.clamp(inside.position, inside.end - Vector2.ONE)
+		for point: Vector2 in [nearest, nearest + Vector2(0, 18), nearest - Vector2(0, 18),
+				nearest + Vector2(18, 0), nearest - Vector2(18, 0)]:
+			var height: float = habitat["height"]
+			if _phase_scene(point) != scene or not _within_reach(point, height) \
+					or not _fish_site_is_wet(body, habitat, point) or not body.fits_walls_at(point, height, body.foot_radius()) \
+					or entities.list_ids().any(func(identity): return _placement_overlaps(body, point, height, entities.get_entity(identity))):
+				continue
+			if body.aquatic_habitat != key:
+				_set_aquatic_home(body, key, point)
+			_place_friend(body, point, height)
+			body.set_stowed(false)
+			return true
+	return false
+
+
+func _set_aquatic_home(body: Fauna, key: String, point: Vector2) -> void:
+	var habitat: Dictionary = FISH_HABITATS[key]
+	body.aquatic_habitat = key
+	body.aquatic_bounds = habitat["bounds"]
+	body.birth_point = point
+	body.birth_height = habitat["height"]
+	body.emergency_anchor = Vector3(point.x, point.y, body.birth_height)
+	body.surfaces = [habitat]
+
+
 func _pet_spawn_point(body: EntityBody) -> Vector2:
-	var height := _pet_arrival_height(body)
+	var height: float = actor.motion.elevation
 	for offset in [Vector2(42, 0), Vector2(-42, 0), Vector2(0, 42), Vector2(0, -42), Vector2(58, 48), Vector2(-58, 48), Vector2(58, -48), Vector2(-58, -48)]:
 		var point: Vector2 = actor.position + offset
-		if _phase_scene(point) != _phase_scene(actor.position):
-			continue
-		if body is Fauna and body.aquatic_bounds.has_area():
-			if not _within_reach(point, height) or not _pet_water_support(body, point, height) \
-					or not body.fits_walls_at(point, height, body.foot_radius()):
-				continue
-			var occupied := false
-			for identity in entities.list_ids():
-				if _placement_overlaps(body, point, height, entities.get_entity(identity) as EntityBody):
-					occupied = true
-					break
-			if occupied:
-				continue
-		elif not _friend_safe(body, point, height):
+		if _phase_scene(point) != _phase_scene(actor.position) or not _friend_safe(body, point, height):
 			continue
 		return point
 	return Vector2.INF
@@ -6427,6 +6461,7 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 		fish.birth_point = FISH_POINTS[identity]
 		fish.birth_height = Lake.BED_HEIGHT
 		fish.aquatic_bounds = Lake.POOL
+		fish.aquatic_habitat = "W6"
 		return _track_fauna(fish)
 	return super._create_entity_body(identity, category)
 
@@ -9345,6 +9380,9 @@ func _valid_world_pet_snapshot(pet: Variant, data: Dictionary, states: Array) ->
 
 
 func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
+	if state.has("aquatic_home"):
+		if not body is Fauna or body.aquatic_habitat.is_empty() or not _restore_aquatic_home(body, state["aquatic_home"]):
+			return false
 	if not _restoring_legacy_cave:
 		return super._restore_body_state(body, state)
 	var motion_state: Variant = state.get("motion")
@@ -9362,6 +9400,29 @@ func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
 	if safe.is_finite():
 		relocated["motion"]["anchor"] = [safe.x, safe.y, anchor[2]]
 	return super._restore_body_state(body, relocated)
+
+
+func _body_snapshot(body: ElevationBody) -> Dictionary:
+	var state := super._body_snapshot(body)
+	if body is Fauna and not body.aquatic_habitat.is_empty():
+		state["aquatic_home"] = {"habitat": body.aquatic_habitat, "position": [body.birth_point.x, body.birth_point.y]}
+	return state
+
+
+func _restore_aquatic_home(body: Fauna, raw: Variant) -> bool:
+	if not raw is Dictionary or raw.size() != 2 or not raw.get("habitat") is String or not FISH_HABITATS.has(raw["habitat"]):
+		return false
+	var xy: Variant = raw.get("position")
+	if not xy is Array or xy.size() != 2 or not CityTools.number(xy[0], -100000.0, 100000.0) \
+			or not CityTools.number(xy[1], -100000.0, 100000.0):
+		return false
+	var point := Vector2(float(xy[0]), float(xy[1]))
+	var habitat: Dictionary = FISH_HABITATS[raw["habitat"]]
+	var bounds: Rect2 = habitat["bounds"]
+	if not bounds.has_point(point) or not body.fits_walls_at(point, habitat["height"], body.foot_radius()):
+		return false
+	_set_aquatic_home(body, raw["habitat"], point)
+	return true
 
 
 func _legacy_cave_clearance(body: ElevationBody, raw: Variant, height: Variant, require_support: bool) -> Vector2:
