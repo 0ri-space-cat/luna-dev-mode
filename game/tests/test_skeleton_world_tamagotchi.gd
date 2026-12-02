@@ -102,17 +102,21 @@ func _run() -> void:
 	# Loading it preserves real progress and removes only those old fixtures.
 	_place(Island.Lake.SHORE)
 	var legacy := home.make_snapshot()
+	var retired_pet := {"id": "DEV_POOL_FISH_A", "components": {}}
 	for entry: Dictionary in legacy["entities"]:
 		var point := Vector2(float(entry["position"][0]), float(entry["position"][1]))
 		if Island.Lake.POOL.has_point(point):
 			assert(not entry["life"]["alive"])
+		if entry["id"] == Island.ORI_FLY_DONOR:
+			retired_pet["components"]["ABILITY_SET"] = entry["components"]["ABILITY_SET"]
+			entry["components"].erase("ABILITY_SET")
 		if entry["id"] == Island.ENTITY_ID:
 			entry["components"]["ABILITY_BANK"] = {"instances": {
 				"SWIM_DEV_POOL_FISH_B": {"ability_id": "SWIM", "enabled": true, "protected": false},
 			}}
 	for retired in Island.RETIRED_ADVENTURE_IDS:
 		assert(_body(retired) == null and not home.tamagotchi_bind(retired))
-		legacy["entities"].append({"id": retired})
+		legacy["entities"].append(retired_pet if retired == retired_pet["id"] else {"id": retired})
 	legacy["ecology_layout"] = 1
 	legacy["observation_layout"] = 1
 	legacy["city_tools"]["seen"].append("fish")
@@ -127,6 +131,8 @@ func _run() -> void:
 	assert(legacy.has("tamagotchi_world_pet"))
 	assert(home.tamagotchi_owned and _body(identity).has_active_ability("GLOW"))
 	assert(home.ability_bank.amount(Island.ENTITY_ID, "SWIM") == 0)
+	assert(home.ability_bank.amount(Island.ENTITY_ID, "FLY") == 1)
+	assert(not _body(Island.ORI_FLY_DONOR).has_active_ability("FLY"))
 	assert(home.backpack.items[0].is_empty() and home.yuki.rules.is_empty())
 	assert(not home.city_tools.seen.has("fish"))
 	assert(_body(Island.FRIDGE_ID) != null and _body(Island.YUKI_FRIDGE) != null)

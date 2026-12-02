@@ -8313,10 +8313,28 @@ func _migrate_retired_fixtures(data: Dictionary) -> Dictionary:
 		return data
 	var migrated := data.duplicate(true)
 	var entries: Array = migrated["entities"]
+	var reclaimed := {}
+	for entry in entries:
+		if not entry is Dictionary or entry.get("id") not in RETIRED_ADVENTURE_IDS or not entry.get("components") is Dictionary:
+			continue
+		var abilities: Variant = entry["components"].get("ABILITY_SET")
+		if not abilities is Dictionary or not abilities.get("instances") is Dictionary:
+			continue
+		var installed: Dictionary = abilities["instances"]
+		for module: String in ORI_MODULES:
+			if installed.has(module):
+				reclaimed[module] = installed[module]
 	migrated["entities"] = entries.filter(func(entry): return not entry is Dictionary or entry.get("id") not in RETIRED_ADVENTURE_IDS)
 	for entry in migrated["entities"]:
 		if not entry is Dictionary or not entry.get("components") is Dictionary:
 			continue
+		if entry.get("id") == ENTITY_ID and not reclaimed.is_empty():
+			var bank: Variant = entry["components"].get("ABILITY_BANK", {})
+			if bank is Dictionary and bank.get("instances", {}) is Dictionary:
+				var instances: Dictionary = bank.get("instances", {})
+				instances.merge(reclaimed)
+				bank["instances"] = instances
+				entry["components"]["ABILITY_BANK"] = bank
 		for component in ["ABILITY_SET", "ABILITY_BANK"]:
 			var abilities: Variant = entry["components"].get(component)
 			if not abilities is Dictionary or not abilities.get("instances") is Dictionary:
