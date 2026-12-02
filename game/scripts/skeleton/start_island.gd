@@ -8550,7 +8550,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	# Old profiles used the first stable ID as the slot marker. An explicit
 	# empty slot in the new envelope must not re-adopt a released animal.
-	var legacy_created := states.any(func(entry): return entry is Dictionary and entry.get("id") == TAMAGOTCHI_PET)
+	var legacy_created: bool = states.any(func(entry): return entry is Dictionary and entry.get("id") == TAMAGOTCHI_PET)
 	var next_created: Variant = data.get("tamagotchi_created", {"id": TAMAGOTCHI_PET if legacy_created else "", "serial": 1 if legacy_created else 0})
 	if not next_created is Dictionary or next_created.size() != 2 or not next_created.get("id") is String:
 		return false
