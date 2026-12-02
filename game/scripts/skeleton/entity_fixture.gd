@@ -94,6 +94,8 @@ func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
 func _spawn_is_occupied(point: Vector2, height: float) -> bool:
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
+		if body.stowed:
+			continue
 		if height >= body.motion.elevation + body.body_height() or body.motion.elevation >= height + ElevationBody.BODY_HEIGHT:
 			continue
 		if body.position.distance_to(point) < ElevationBody.FOOT_RADIUS + body.foot_radius():

@@ -1667,6 +1667,17 @@ func _cursor_can_use_map() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if not keyboard or not event is InputEventMouse:
 		return
+	if _selecting_world_pet:
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				var pointer: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+				var body := _world_pet_at(pointer)
+				if body != null and tamagotchi_bind(body.entity_id):
+					_finish_world_pet_selection()
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				_finish_world_pet_selection()
+		get_viewport().set_input_as_handled()
+		return
 	if phantom_active():
 		get_viewport().set_input_as_handled()
 		return
@@ -1752,6 +1763,7 @@ func _put_in_backpack(body: EntityBody, index: int) -> bool:
 	if body == actor:
 		return _cursor_rights() and _cursor_flags.get("DRAG_PLAYER", false) and backpack.enter(index, body)
 	if body.has_passenger() or body.entity_id in [TAMAGOTCHI_PET, BRIDGE_YETI_ID] \
+			or body.entity_id == _world_pet_id \
 			or not body.motion._has_support(body.position, body.motion.elevation, _decks, true) \
 			or not body._is_dry(body.position, body.motion.elevation):
 		return false
@@ -2195,6 +2207,8 @@ const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer
 # A recalled entity is absent from the live registry; its complete record travels in saves.
 var _recalled_pet: Dictionary = {}
+var _world_pet_id := ""
+var _selecting_world_pet := false
 var evening_stage := 0
 var evening_origins: Dictionary = {}
 var _evening_delay := 0.0
@@ -2334,6 +2348,10 @@ func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> Enti
 
 
 func pet_configuration() -> Dictionary:
+	var companion := _world_pet()
+	if companion != null:
+		return {"form": companion.record.category, "color": companion.get_parameter("color"),
+			"size": companion.get_parameter("size"), "name": companion.record.display_name}
 	var pet := entities.get_entity(TAMAGOTCHI_PET) as EntityBody
 	if pet != null:
 		return {"form": pet.record.category, "color": pet.get_parameter("color"), "size": pet.get_parameter("size")}
@@ -2343,21 +2361,144 @@ func pet_configuration() -> Dictionary:
 
 
 func _pet_tool_available() -> bool:
-	return observation_fixture and ecology_fixture and tamagotchi_owned and (actor as EntityBody).accepts_player_input() and not is_instance_valid(_debug_editor)
+	return observation_fixture and ecology_fixture and tamagotchi_owned and (actor as EntityBody).accepts_player_input() \
+		and not is_instance_valid(_debug_editor) and not forest_dream_active() and not is_inside_backpack() \
+		and _portal_journey.stage == PortalJourney.Stage.IDLE and visible
+
+
+func _world_pet() -> EntityBody:
+	return entities.get_entity(_world_pet_id) as EntityBody if not _world_pet_id.is_empty() else null
+
+
+func has_tamagotchi_pet() -> bool:
+	return not _world_pet_id.is_empty() or not _recalled_pet.is_empty() or entities.get_entity(TAMAGOTCHI_PET) != null
+
+
+func _world_pet_species(identity: String, category: String) -> bool:
+	return identity not in [BRIDGE_YETI_ID, PASSERBY, City.RAY, TAMAGOTCHI_PET] \
+		and (identity == WaterfallGuardian.ID and category == AxolotlGuard.CATEGORY \
+		or category in HeroProfile.ANIMALS and category not in ["fish", "glitch_fox", "return_cat", "double_rabbit"])
+
+
+func _tamagotchi_can_bind(body: EntityBody) -> bool:
+	if body == null or not _world_pet_species(body.entity_id, body.record.category) or body != _wand_target(body.entity_id) \
+			or not body.visible or not body.get_parameter("alive") or body.stowed or body.vortex_captured \
+			or body.magic_stasis_remaining > 0.0 or not body.motion.grounded or body.is_attached() or body.has_passenger() \
+			or _phase_scene(body.position) != _phase_scene(actor.position) or not _within_reach(body.position, body.motion.elevation):
+		return false
+	if body.get_parameter("asleep"):
+		return true
+	if body is AxolotlGuard:
+		return not waterfall_guardian._is_hostile(body)
+	return body.get_parameter("luna_relation") != "HOSTILE" and body.alchemy_disposition.get("mode") != "RAGE" \
+		and (body.get_parameter("behavior_mode") != "CHASE" or body.get_parameter("target_group") != "LUNA")
+
+
+func _world_pet_at(pointer: Vector2) -> EntityBody:
+	var closest: EntityBody
+	var best := INF
+	for identity in entities.list_ids():
+		var body := entities.get_entity(identity) as EntityBody
+		if not _tamagotchi_can_bind(body):
+			continue
+		var center := body.position - Vector2(0, body.motion.elevation + body.body_height() * 0.35)
+		var distance := pointer.distance_squared_to(center)
+		if distance < best and distance <= pow(maxf(12.0, body.foot_radius()), 2.0):
+			closest = body
+			best = distance
+	return closest
+
+
+func begin_world_pet_selection() -> bool:
+	if not _pet_tool_available() or has_tamagotchi_pet():
+		return false
+	_selecting_world_pet = true
+	_tamagotchi_panel.hide()
+	_cancel_cursor_drag()
+	apply_player_input(Vector2.ZERO)
+	$Interface/SaveNotice.text = "Выбери существо рядом с Луной · Esc — отмена"
+	return true
+
+
+func _finish_world_pet_selection() -> void:
+	_selecting_world_pet = false
+	$Interface/SaveNotice.text = ""
+	_open_tamagotchi()
+
+
+func tamagotchi_bind(identity: String) -> bool:
+	var body := entities.get_entity(identity) as EntityBody
+	if not _pet_tool_available() or has_tamagotchi_pet() or not _tamagotchi_can_bind(body):
+		return false
+	_world_pet_id = identity
+	body.companion_owner = ENTITY_ID
+	return true
+
+
+func tamagotchi_resize(size: float) -> bool:
+	var body := _world_pet()
+	if not _pet_tool_available() or body == null or not body.get_parameter("alive"):
+		return false
+	if not body.stowed and not _near_world_pet(body):
+		return false
+	return body.set_parameter("size", size)
+
+
+func tamagotchi_release() -> bool:
+	var body := _world_pet()
+	if not _pet_tool_available() or body == null or not body.get_parameter("alive"):
+		return false
+	if body.stowed:
+		if not _toggle_world_pet(body):
+			return false
+	elif not _can_recall_world_pet(body) or not _near_world_pet(body):
+		return false
+	body.companion_owner = ""
+	_world_pet_id = ""
+	return true
+
+
+func _near_world_pet(body: EntityBody) -> bool:
+	return _phase_scene(body.position) == _phase_scene(actor.position) and _within_reach(body.position, body.motion.elevation)
+
+
+func _can_recall_world_pet(body: EntityBody) -> bool:
+	return body.get_parameter("alive") and body.motion.grounded and not body.is_attached() and not body.has_passenger() \
+		and not body.vortex_captured and body.magic_stasis_remaining <= 0.0 and body._is_dry(body.position, body.motion.elevation) \
+		and body.motion._has_support(body.position, body.motion.elevation, _decks, true) \
+		and not city_tools.stamped.has(body.entity_id) and not yuki.rules.any(func(rule): return rule["host"] == body.entity_id)
+
+
+func _toggle_world_pet(body: EntityBody) -> bool:
+	if body.stowed:
+		if not actor.motion.grounded or actor.is_attached():
+			return false
+		var point := _pet_spawn_point(body)
+		if not point.is_finite() or not body.motion.start_on_safe_support(point, actor.motion.elevation, body.surfaces):
+			return false
+		_place_friend(body, point, actor.motion.elevation)
+		body.set_stowed(false)
+		return true
+	if not _can_recall_world_pet(body):
+		return false
+	body.set_stowed(true)
+	_phase_history.forget(body.entity_id)
+	commands.clear_history()
+	return true
 
 
 func _pet_spawn_point(body: EntityBody) -> Vector2:
 	var height: float = actor.motion.elevation
 	for offset in [Vector2(42, 0), Vector2(-42, 0), Vector2(0, 42), Vector2(0, -42), Vector2(58, 48), Vector2(-58, 48), Vector2(58, -48), Vector2(-58, -48)]:
 		var point: Vector2 = actor.position + offset
-		if _entity_location(point) != _entity_location(actor.position) or not _friend_safe(body, point, height):
+		if _phase_scene(point) != _phase_scene(actor.position) or not _friend_safe(body, point, height):
 			continue
 		return point
 	return Vector2.INF
 
 
 func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
-	if not _pet_tool_available() or not TAMAGOTCHI_FORMS.has(form) or not parameters.normalize(form, "color", color)["ok"] or not parameters.normalize(form, "size", size)["ok"]:
+	if not _pet_tool_available() or not _world_pet_id.is_empty() or not TAMAGOTCHI_FORMS.has(form) or not parameters.normalize(form, "color", color)["ok"] or not parameters.normalize(form, "size", size)["ok"]:
 		return false
 	var pet := entities.get_entity(TAMAGOTCHI_PET) as EntityBody
 	if pet != null:
@@ -2407,11 +2548,11 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 func tamagotchi_install(ability: String) -> bool:
 	if not _pet_tool_available() or ability not in ["GLOW", "FLY"]:
 		return false
-	var pet := entities.get_entity(TAMAGOTCHI_PET) as EntityBody
-	if pet == null or not pet.get_parameter("alive") or not _within_reach(pet.position, pet.motion.elevation) or pet.location_id != _entity_location(actor.position):
+	var pet := _world_pet() if not _world_pet_id.is_empty() else entities.get_entity(TAMAGOTCHI_PET) as EntityBody
+	if pet == null or pet.stowed or not pet.get_parameter("alive") or not _within_reach(pet.position, pet.motion.elevation) or pet.location_id != _entity_location(actor.position):
 		return false
 	for instance_id in actor.record.get_component("ABILITY_BANK").get("instances", {}):
-		if ORI_MODULES.get(instance_id, "") == ability and ability_bank.move_instance(ENTITY_ID, TAMAGOTCHI_PET, instance_id, false):
+		if ORI_MODULES.get(instance_id, "") == ability and ability_bank.move_instance(ENTITY_ID, pet.entity_id, instance_id, false):
 			if ability == "FLY":
 				pet.set_parameter("rideable", true)
 			return true
@@ -2421,8 +2562,13 @@ func tamagotchi_install(ability: String) -> bool:
 func toggle_tamagotchi() -> bool:
 	if not _pet_tool_available():
 		return false
+	var companion := _world_pet()
+	if companion != null:
+		return _toggle_world_pet(companion)
 	var pet := entities.get_entity(TAMAGOTCHI_PET) as EntityBody
 	if pet == null:
+		if _recalled_pet.is_empty():
+			return _open_tamagotchi()
 		var setup := pet_configuration()
 		return tamagotchi_configure(setup["form"], setup["color"], float(setup["size"]))
 	# Never remove a carrier, a carried body, a temporary stamp, or a live program host.
@@ -6325,6 +6471,7 @@ func set_home_active(active: bool) -> void:
 	if not active and is_instance_valid(_tamagotchi_panel):
 		_tamagotchi_panel.hide()
 	if not active:
+		_selecting_world_pet = false
 		_cancel_cursor_drag()
 		_world_map.hide()
 		if is_instance_valid(_songbird_audio):
@@ -6925,7 +7072,7 @@ func _apply_keyboard_input() -> void:
 	if is_instance_valid(_frame_panel) and _frame_panel.visible:
 		apply_player_input(Vector2.ZERO)
 		return
-	if is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible:
+	if _selecting_world_pet or (is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible):
 		apply_player_input(Vector2.ZERO)
 		return
 	if is_instance_valid(_evening_panel) and _evening_panel.visible:
@@ -7574,6 +7721,11 @@ func _set_wand_mode(mode: String) -> bool:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not keyboard or not event is InputEventKey or event.echo:
 		return
+	if _selecting_world_pet:
+		if event.pressed and event.keycode == KEY_ESCAPE:
+			_finish_world_pet_selection()
+		get_viewport().set_input_as_handled()
+		return
 	if phantom_active():
 		if event.pressed and event.keycode == KEY_ESCAPE:
 			wand_spatial.end_phantom()
@@ -8119,6 +8271,9 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			data["tamagotchi_recalled"] = not _recalled_pet.is_empty()
 			if not _recalled_pet.is_empty():
 				data["entities"].append(_recalled_pet.duplicate(true))
+			var companion := _world_pet()
+			if companion != null:
+				data["tamagotchi_world_pet"] = {"id": companion.entity_id, "stowed": companion.stowed}
 	data["island"] = {
 		"access": access.snapshot(), "projection": wand_pair.original.snapshot(), "has_donut": has_donut,
 		"donut_refill": donut_refill, "retreat_step": retreat_step,
@@ -8317,6 +8472,15 @@ func apply_snapshot(data: Dictionary) -> bool:
 			return false
 	if pet_count > 1 or (next_recalled and (pet_count != 1 or next_tools.stamped.has(TAMAGOTCHI_PET) or next_yuki.rules.any(func(rule): return rule["host"] == TAMAGOTCHI_PET))):
 		return false
+	var next_world_pet: Variant = data.get("tamagotchi_world_pet", {})
+	if not _valid_world_pet_snapshot(next_world_pet, data, states) \
+			or (not next_world_pet.is_empty() and (pet_count > 0 or not next_evening["tamagotchi"] \
+				or not observation_fixture or not ecology_fixture)):
+		return false
+	if next_world_pet.get("stowed", false):
+		var identity: String = next_world_pet["id"]
+		if next_tools.stamped.has(identity) or next_yuki.rules.any(func(rule): return rule["host"] == identity):
+			return false
 	var next_anomalies := Anomaly.new()
 	if not next_anomalies.restore(data.get("anomalies", next_anomalies.snapshot())):
 		return false
@@ -8920,6 +9084,12 @@ func apply_snapshot(data: Dictionary) -> bool:
 	leia_turtle_seen = next_evening["turtle_seen"]
 	leia_free = next_evening["leia_free"]
 	tamagotchi_owned = next_evening["tamagotchi"]
+	_selecting_world_pet = false
+	_world_pet_id = next_world_pet.get("id", "")
+	var restored_companion := _world_pet()
+	if restored_companion != null:
+		restored_companion.companion_owner = ENTITY_ID
+		restored_companion.set_stowed(next_world_pet["stowed"])
 	_recalled_pet.clear()
 	if next_recalled:
 		var recalled := entities.get_entity(TAMAGOTCHI_PET) as EntityBody
@@ -9004,6 +9174,38 @@ func apply_snapshot(data: Dictionary) -> bool:
 
 # Validate old bodies using the normal restored footprint, then move only
 # positions or safe anchors intersecting the new W2 ledge.
+func _valid_world_pet_snapshot(pet: Variant, data: Dictionary, states: Array) -> bool:
+	if not pet is Dictionary:
+		return false
+	if pet.is_empty():
+		return true
+	var identity: Variant = pet.get("id")
+	if pet.size() != 2 or not identity is String or not identity.is_valid_identifier() or not pet.get("stowed") is bool:
+		return false
+	if identity in data.get("backpack", {}).get("items", []):
+		return false
+	var vortex: Variant = data.get("alchemy_vortex", {})
+	if pet["stowed"] and vortex is Dictionary and vortex.get("captured", []) is Array and identity in vortex.get("captured", []):
+		return false
+	var found := false
+	for entry in states:
+		if not entry is Dictionary:
+			return false
+		var attachment: Variant = entry.get("attachment")
+		if pet["stowed"] and attachment is Dictionary and attachment.get("carrier_id") == identity:
+			return false
+		if entry.get("id") != identity:
+			continue
+		if not entry.get("category") is String or not _world_pet_species(identity, entry["category"]):
+			return false
+		if pet["stowed"] and (not attachment is Dictionary or attachment.get("carrier_id") != "" \
+				or not entry.get("motion") is Dictionary or entry["motion"].get("grounded") != true \
+				or not entry.get("life") is Dictionary or entry["life"].get("alive") != true):
+			return false
+		found = true
+	return found
+
+
 func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
 	if not _restoring_legacy_cave:
 		return super._restore_body_state(body, state)
@@ -9314,7 +9516,10 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 				if not counts.has(module):
 					continue
 				if ORI_MODULES.has(module):
-					if items[module]["ability_id"] != ORI_MODULES[module] or items[module]["protected"] or (component == "ABILITY_BANK" and identity != ENTITY_ID) or (component == "ABILITY_SET" and candidates[identity].record.category not in OriCatalog.FORMS):
+					var category: String = candidates[identity].record.category
+					var compatible := category in OriCatalog.FORMS or _world_pet_species(identity, category)
+					if items[module]["ability_id"] != ORI_MODULES[module] or items[module]["protected"] \
+							or (component == "ABILITY_BANK" and identity != ENTITY_ID) or (component == "ABILITY_SET" and not compatible):
 						return false
 					counts[module] += 1
 					continue

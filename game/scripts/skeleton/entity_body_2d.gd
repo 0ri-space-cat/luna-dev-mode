@@ -69,6 +69,7 @@ var energy_remaining := 0.0
 var sprinting := false
 var vortex_captured := false
 var stowed := false
+var companion_owner := ""
 var sink_remaining := 0.0
 var ghost_phased := false
 var ghost_remaining := 0.0
@@ -105,12 +106,16 @@ func set_stowed(value: bool) -> void:
 
 
 func get_parameter(key: String) -> Variant:
+	if key == "luna_relation" and not companion_owner.is_empty():
+		return "FRIEND"
 	if key == "asleep" and sleep_remaining > 0.0:
 		return true
 	return record.get_parameter(key)
 
 
 func can_edit_parameter(key: String) -> bool:
+	if key == "luna_relation" and not companion_owner.is_empty():
+		return false
 	if key in ["edible", "portions"]:
 		return record.category in ["food", "drink"]
 	if key == "alive":
@@ -186,7 +191,7 @@ func _sync_ability_glow() -> void:
 
 
 func set_parameter(key: String, value: Variant) -> bool:
-	if not can_edit_parameter(key):
+	if not can_edit_parameter(key) or (key == "luna_relation" and not companion_owner.is_empty()):
 		return false
 	if key in ["edible", "portions"]:
 		return record.set_parameter(key, value)
@@ -750,6 +755,13 @@ func _physics_process(delta: float) -> void:
 	elif can_fly() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
 		direction = _rider.direction
 		thrust_requested = _rider.swim_intent > 0.0
+	elif not companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE":
+		var owner_body := world_registry.get_entity(companion_owner) as SkeletonElevationBody2D
+		direction = Vector2.ZERO
+		thrust_requested = false
+		swim_intent = 0.0
+		if motion.grounded and not is_attached() and _can_sense_social_target(owner_body):
+			direction = _approach_on_support(owner_body.position, foot_radius() + owner_body.foot_radius() + 14.0)
 	elif get_parameter("ai_enabled"):
 		if can_fly() and autonomous_flight_target.is_finite() and not magic_illusion_target.is_finite():
 			var offset := Vector2(autonomous_flight_target.x, autonomous_flight_target.y) - position
@@ -915,6 +927,8 @@ func _nearest_social_target(exclude_luna: bool, source: SkeletonElevationBody2D,
 func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
 	var gap := foot_radius() + target.foot_radius()
 	var mode: String = alchemy_disposition["mode"]
+	if target.entity_id == companion_owner:
+		return _approach_on_support(target.position, gap + 12.0)
 	if mode in ["CHARM", "UMBRELLA"] and target.entity_id == alchemy_disposition["source"]:
 		return _approach_on_support(target.position, gap + 12.0)
 	if position.distance_to(target.position) > gap + 7.0:
@@ -1025,7 +1039,7 @@ func restore_movement(state: Variant) -> bool:
 func editor_snapshot() -> Dictionary:
 	var data := {"color": get_parameter("color").to_html()}
 	for key in Parameters.BEHAVIOR_FIELDS:
-		data[key] = get_parameter(key)
+		data[key] = record.get_parameter(key)
 	return data
 
 

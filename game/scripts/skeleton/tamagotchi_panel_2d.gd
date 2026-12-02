@@ -8,6 +8,12 @@ var _size: HSlider
 var _module: OptionButton
 var _message: Label
 var _bank: Label
+var _title: Label
+var _apply_button: Button
+var _pick_button: Button
+var _release_button: Button
+var _toggle_button: Button
+var _install_button: Button
 
 
 func _ready() -> void:
@@ -18,9 +24,8 @@ func _ready() -> void:
 	offset_bottom = 155
 	var layout := VBoxContainer.new()
 	add_child(layout)
-	var title := Label.new()
-	title.text = "Тамагочи · спутник Луны"
-	layout.add_child(title)
+	_title = Label.new()
+	layout.add_child(_title)
 	_form = OptionButton.new()
 	_form.add_item("Котик")
 	_form.add_item("Лисичка")
@@ -35,24 +40,31 @@ func _ready() -> void:
 	_size.step = 0.1
 	_size.value = 0.8
 	layout.add_child(_size)
-	var apply := Button.new()
-	apply.text = "Создать / изменить спутника"
-	apply.pressed.connect(_apply)
-	layout.add_child(apply)
-	var toggle := Button.new()
-	toggle.text = "Позвать / отозвать"
-	toggle.pressed.connect(_toggle)
-	layout.add_child(toggle)
+	_apply_button = Button.new()
+	_apply_button.pressed.connect(_apply)
+	layout.add_child(_apply_button)
+	_pick_button = Button.new()
+	_pick_button.text = "Добавить существо из мира"
+	_pick_button.pressed.connect(_pick)
+	layout.add_child(_pick_button)
+	_toggle_button = Button.new()
+	_toggle_button.text = "Позвать / отозвать"
+	_toggle_button.pressed.connect(_toggle)
+	layout.add_child(_toggle_button)
+	_release_button = Button.new()
+	_release_button.text = "Отпустить"
+	_release_button.pressed.connect(_release)
+	layout.add_child(_release_button)
 	_module = OptionButton.new()
 	_module.add_item("GLOW")
 	_module.add_item("FLY")
 	layout.add_child(_module)
 	_bank = Label.new()
 	layout.add_child(_bank)
-	var install := Button.new()
-	install.text = "Установить экземпляр из банка"
-	install.pressed.connect(_install)
-	layout.add_child(install)
+	_install_button = Button.new()
+	_install_button.text = "Установить экземпляр из банка"
+	_install_button.pressed.connect(_install)
+	layout.add_child(_install_button)
 	_message = Label.new()
 	layout.add_child(_message)
 	var close := Button.new()
@@ -76,13 +88,41 @@ func open_for(owner_world: Node) -> void:
 
 
 func _refresh() -> void:
+	var live_pet: Dictionary = world.pet_configuration()
+	var from_world := live_pet.has("name")
+	var occupied: bool = world.has_tamagotchi_pet()
+	_title.text = "Тамагочи · " + str(live_pet.get("name", "спутник Луны"))
+	_form.visible = not from_world
+	_color.visible = not from_world
+	_apply_button.text = "Изменить размер" if from_world else ("Изменить спутника" if occupied else "Создать")
+	_pick_button.visible = not occupied
+	_release_button.visible = from_world
+	_toggle_button.visible = occupied
+	_module.visible = occupied
+	_bank.visible = occupied
+	_install_button.visible = occupied
 	_bank.text = "Общий банк: GLOW %d / FLY %d" % [world.ability_bank.amount(world.ENTITY_ID, "GLOW"), world.ability_bank.amount(world.ENTITY_ID, "FLY")]
 
 
 func _apply() -> void:
+	if world.pet_configuration().has("name"):
+		_message.text = "Размер изменён" if world.tamagotchi_resize(_size.value) else "Подойди к спутнику или освободи место"
+		return
 	var form := "fox" if _form.selected == 1 else "cat"
 	_message.text = "Спутник готов" if world.tamagotchi_configure(form, Parameters.PALETTE[_color.selected]["value"], _size.value) else "Подойди к спутнику или найди свободную опору"
 	_refresh()
+
+
+func _pick() -> void:
+	world.begin_world_pet_selection()
+
+
+func _release() -> void:
+	if world.tamagotchi_release():
+		open_for(world)
+		_message.text = "Спутник отпущен"
+	else:
+		_message.text = "Найди свободную опору рядом с Луной"
 
 
 func _toggle() -> void:
