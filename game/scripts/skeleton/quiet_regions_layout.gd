@@ -12,6 +12,7 @@ const LAKE := Rect2(2600, 125, 145, 175)
 const EDGE := Rect2(3510, 795, 110, 175)
 const V1_REGION_COUNT := 4
 const V2_FAUNA_IDS := ["W_QUIET_LIZARD", "W_QUIET_TURTLE"]
+const SONGBIRD_NEIGHBOR := "F0_SONGBIRD_TURTLE"
 const REGIONS := [
 	{"bounds": FOREST, "address": "ET_FAIRY_FOREST", "entry": Vector2(1890, -75), "view": Vector2(1890, -300)},
 	{"bounds": COAST, "address": "ET_COAST", "entry": Vector2(2290, 795), "view": Vector2(2290, 1010)},
@@ -21,6 +22,7 @@ const REGIONS := [
 	{"bounds": EDGE, "address": "ET_FORGOTTEN_EDGE", "entry": Vector2(3565, 1000), "view": Vector2(3565, 825)},
 ]
 const FAUNA := {
+	SONGBIRD_NEIGHBOR: {"category": "turtle", "label": "Черепашка", "point": Vector2(1923, 144), "size": 0.62, "speed": 0.5},
 	"F_QUIET_FOX": {"category": "fox", "label": "Лисичка", "point": Vector2(1815, -240), "size": 0.8, "speed": 0.8},
 	"F_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(1940, -275), "size": 0.7, "speed": 0.3},
 	"K_QUIET_CRAB": {"category": "crab", "label": "Краб", "point": Vector2(2250, 900), "size": 0.6, "speed": 0.5},

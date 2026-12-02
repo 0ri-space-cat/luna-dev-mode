@@ -118,6 +118,9 @@ jobs:
       - name: Test W1 axolotl courtship, actual M02 escort and guardian jealousy
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_axolotl_encounter.gd
+      - name: Test F0 songbird, real sleep, saved alcove and wake-safe exit
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_lullaby_niche.gd
       - name: Test M08 in Adventure, return and deliberate P01
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 2 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_musical_buffer.gd

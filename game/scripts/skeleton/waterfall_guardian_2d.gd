@@ -1,6 +1,5 @@
 extends Node2D
-## An optional W2-to-W6 route. The narrow span is real ground; the guardian
-## occupies it only while recovering from a charge.
+## The narrow span and alcove belong to the same optional encounter behind the waterfall.
 
 const ID := "W4_WATERFALL_GUARDIAN"
 const PLACE := "ET_WATERFALL_GUARDIAN"
@@ -13,7 +12,13 @@ const RECESS := Rect2(8535, 3096, 110, 134)
 const LOWER_LEDGE := Rect2(8618, 3037, 102, 127)
 const POOL := Rect2(8470, 3020, 298, 214)
 const BED := {"bounds": POOL, "height": -36.0, "safe": false}
-const DECKS := [WEST, EAST, SPAN, RECESS, LOWER_LEDGE]
+const NICHE := Rect2(8830, 3218, 118, 108)
+const NICHE_STEPS := [
+	{"bounds": Rect2(8853, 3263, 68, 23), "height": 6.0, "walk_up": true},
+	{"bounds": Rect2(8843, 3281, 88, 42), "height": 12.0, "walk_up": true},
+]
+const NICHE_SHELF := Vector2(8887, 3304)
+const DECKS := [WEST, EAST, SPAN, RECESS, LOWER_LEDGE, NICHE]
 const ARRIVAL := Vector2(8270, 3105)
 const LEAVE := Vector2(8240, 3105)
 const FAR_EXIT := Vector2(8954, 3105)
@@ -38,7 +43,7 @@ var _name: Label
 
 
 static func owns(point: Vector2) -> bool:
-	return WEST.has_point(point) or EAST.has_point(point) or POOL.has_point(point) or SPAN.has_point(point)
+	return WEST.has_point(point) or EAST.has_point(point) or POOL.has_point(point) or SPAN.has_point(point) or NICHE.has_point(point)
 
 
 func mount(world: Node) -> void:
@@ -304,6 +309,10 @@ func _draw() -> void:
 	draw_rect(POOL, Color("385f70"))
 	draw_rect(WEST, Color("698684"))
 	draw_rect(EAST, Color("738788"))
+	draw_rect(NICHE, Color("647f79"))
+	for step: Dictionary in NICHE_STEPS:
+		var bounds: Rect2 = step["bounds"]
+		draw_rect(Rect2(bounds.position - Vector2(0, step["height"]), bounds.size), Color("8ba69a"))
 	draw_rect(RECESS, Color("496f7d"))
 	draw_rect(LOWER_LEDGE, Color("738788"))
 	draw_rect(SPAN, Color("7a8e8d"))

@@ -1,0 +1,92 @@
+extends SceneTree
+
+const Scene = preload("res://scenes/skeleton/adventure.tscn")
+const Adventure = preload("res://scripts/skeleton/adventure.gd")
+const Island = Adventure.Island
+const Map = Island.WaterfallGuardian
+const Finds = Island.SecretFinds
+const Turtle = Island.QuietRegions.SONGBIRD_NEIGHBOR
+
+var game: Adventure
+var home: Island
+var profile := "user://luna_lullaby_niche_%d.json" % OS.get_process_id()
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	Engine.time_scale = 3.0
+	game = Scene.instantiate()
+	game.profile_path = profile
+	home = game.get_node("Home")
+	home.keyboard = false
+	root.add_child(game)
+	await physics_frame
+	var legacy := home.make_snapshot()
+	legacy["quiet_regions_layout"] = 2
+	legacy["entities"] = legacy["entities"].filter(func(entry): return entry["id"] != Turtle)
+	assert(game.apply_local_rollback(legacy) and game.apply_local_rollback(legacy))
+	var turtle := home.get_natural_fauna(Turtle)
+	assert(turtle != null and not home.flute_owned)
+	home._move_home_travelers(Vector2(1895, 221), home.ForestBank.LOCATION_ID)
+	assert(await _walk_to(Vector2(1897, 158)))
+	var phrase_heard := false
+	for frame in 220:
+		await physics_frame
+		phrase_heard = phrase_heard or home._songbird_audio.playing
+		if turtle.get_parameter("asleep"):
+			break
+	assert(phrase_heard and turtle.get_parameter("asleep") and turtle.get_parameter("alive"))
+	assert(not home.flute_owned and not game.white_discovered)
+	assert(game.save_game() and game.load_game())
+	turtle = home.get_natural_fauna(Turtle)
+	assert(turtle.sleep_remaining > 0.0 and turtle.get_parameter("alive"))
+	for point: Vector2 in [Vector2(1900, 52), Finds.FLUTE_ENTRY, Finds.FLUTE_POINT]:
+		assert(await _walk_to(point))
+	assert(home.interact() and home.flute_owned)
+	for point: Vector2 in [Finds.FLUTE_ENTRY, Vector2(1900, 68), Vector2(2140, 95),
+		Vector2(2140, 225), Vector2(2162, 328), Map.ENTRY]:
+		assert(await _walk_to(point))
+	assert(home.interact() and home.actor.location_id == Map.PLACE)
+	assert(await _walk_to(Vector2(8508, 3105)))
+	assert(home._set_music_focus(true))
+	for letter in home.Music.PHRASES["M11"]:
+		assert(home._play_note(letter))
+	assert(home.perform_music(home.music.phrase) and home._set_music_focus(false))
+	var giant := home.entities.get_entity(Map.ID) as Island.AxolotlGuard
+	assert(giant.get_parameter("alive") and giant.sleep_remaining > 0.0)
+	for point: Vector2 in [Vector2(8802, 3105), Vector2(8887, 3197), Map.NICHE_SHELF]:
+		assert(await _walk_to(point))
+	assert(home.actor.location_id == Map.PLACE and home.actor.motion.grounded)
+	assert(is_equal_approx(home.actor.motion.elevation, 12.0))
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.motion.elevation == 12.0 and home.actor.position.distance_to(Map.NICHE_SHELF) <= 6.0)
+	giant = home.entities.get_entity(Map.ID) as Island.AxolotlGuard
+	giant.take_nonlethal_damage(1)
+	assert(not giant.get_parameter("asleep"))
+	for point: Vector2 in [Vector2(8887, 3197), Vector2(8900, 3105), Map.FAR_EXIT]:
+		assert(await _walk_to(point))
+	assert(home.interact() and home.actor.location_id == Island.Lake.LOCATION_ID)
+	assert(home.actor.motion.grounded and not game.white_discovered and home.social.meetings.is_empty())
+
+	game.queue_free()
+	await process_frame
+	for suffix in ["", ".bak", ".tmp", ".next"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
+	print("Songbird: audible clue, shared sleep, physical alcove, saved shelf and safe exit after wake")
+	quit()
+
+
+func _walk_to(destination: Vector2) -> bool:
+	for frame in 280:
+		var offset: Vector2 = destination - home.actor.position
+		if offset.length() <= 5.0:
+			home.apply_player_input(Vector2.ZERO)
+			return true
+		home.apply_player_input(offset.normalized())
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	print("Unable to reach ", destination, " from ", home.actor.position, " at Z ", home.actor.motion.elevation)
+	return false

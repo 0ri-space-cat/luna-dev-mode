@@ -322,6 +322,8 @@ var prism_active := false
 var music_focus := false
 var music := Music.new()
 var _note_audio: AudioStreamPlayer
+var _songbird_audio: AudioStreamPlayer2D
+var _songbird_rest := 1.5
 var _portal_voice: Dictionary = {}
 var _tones: Dictionary = {}
 var _attraction := ActiveDuration.new(ATTRACTION_SECONDS)
@@ -699,6 +701,8 @@ func _ready() -> void:
 		ground.append(MusicPavilion.ROOM)
 	for bounds in ground:
 		_decks.append({"bounds": bounds, "height": 0.0})
+	if waterfall_guardian_enabled:
+		_decks.append_array(WaterfallGuardian.NICHE_STEPS)
 	if observation_fixture:
 		for tread in Coast.ESCAPE_DECKS + Valley.TOWER_DECKS + MiaLab.ELEVATED + CoastExtra.SHELF_STEPS + [City.TABLE] + Mountain.STAIRS + Edge.LOWER_STEPS + [Edge.LOWER] + SecretFinds.GRAVITY_STEPS + SecretFinds.FLUTE_STEPS + FairyBranch.STEPS:
 			_decks.append(tread.duplicate())
@@ -4434,6 +4438,40 @@ func _setup_flute() -> void:
 	for letter in Music.GLYPHS:
 		_tones[letter] = Music.tone(letter)
 		_portal_voice[letter] = Music.tone(letter, true)
+	_songbird_audio = AudioStreamPlayer2D.new()
+	_songbird_audio.position = SecretFinds.SONGBIRD - Vector2(0, 20)
+	_songbird_audio.volume_db = -14.0
+	_songbird_audio.max_distance = 145.0
+	var sample := (_tones["U"] as AudioStreamWAV).duplicate() as AudioStreamWAV
+	var phrase := PackedByteArray()
+	for letter in Music.PHRASES["M11"]:
+		phrase.append_array(_tones[letter].data)
+	sample.data = phrase
+	_songbird_audio.stream = sample
+	_songbird_audio.finished.connect(_on_songbird_finished)
+	add_child(_songbird_audio)
+
+
+func _tick_songbird(delta: float) -> void:
+	if not is_instance_valid(_songbird_audio):
+		return
+	var turtle := get_natural_fauna(QuietRegions.SONGBIRD_NEIGHBOR)
+	var perch: Vector2 = SecretFinds.SONGBIRD
+	if turtle != null:
+		var home_bank := turtle.location_id == ForestBank.LOCATION_ID and turtle.position.distance_squared_to(perch) <= 100.0 ** 2
+		var path := Vector2(10.0, -22.0) if int(world_clock.minute_of_day()) % 6 >= 3 else Vector2.ZERO
+		turtle.ambient_destination = turtle.birth_point + path if home_bank else Vector2.INF
+	if delta <= 0.0 or actor.position.distance_squared_to(perch) > 118.0 ** 2 \
+			or _phase_scene(actor.position) != _phase_scene(perch) or music_focus or _songbird_audio.playing:
+		return
+	_songbird_rest = maxf(0.0, _songbird_rest - delta)
+	if _songbird_rest <= 0.0:
+		_songbird_audio.play()
+		_songbird_rest = 16.0
+
+
+func _on_songbird_finished() -> void:
+	_sing_lullaby(SecretFinds.SONGBIRD, 12.0, 72.0, 6.0)
 
 
 func _can_take_flute() -> bool:
@@ -6289,6 +6327,8 @@ func set_home_active(active: bool) -> void:
 	if not active:
 		_cancel_cursor_drag()
 		_world_map.hide()
+		if is_instance_valid(_songbird_audio):
+			_songbird_audio.stop()
 	process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_DISABLED
 	visible = active
 	$Interface.visible = active
@@ -6689,6 +6729,7 @@ func _physics_process(delta: float) -> void:
 		_observe_city_tools()
 		_tick_stamps(effect_delta)
 		_tick_music(effect_delta)
+		_tick_songbird(effect_delta)
 		_tick_axolotls(effect_delta)
 		_tick_coastal_shell_interest()
 		_tick_coastal_turtle_interest()
@@ -8085,7 +8126,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	data["meadows"] = {"ice_remaining": ice_remaining, "layout_version": 2}
 	data["quiet_meadow_layout"] = 1
 	if observation_fixture:
-		data["quiet_regions_layout"] = 2
+		data["quiet_regions_layout"] = 3
 		data["f2_food_layout"] = 2
 		data["shell_collection"] = {"ready": shell_collection_ready, "delivered": shell_collection_delivered}
 	data["world_clock"] = world_clock.snapshot()
@@ -8485,14 +8526,16 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if observation_fixture:
 		var quiet_version: Variant = candidate.get("quiet_regions_layout", 0)
-		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0]:
+		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0]:
 			return false
-		if int(quiet_version) < 2:
+		if int(quiet_version) < 3:
 			if _initial_quiet_region_states.size() != QuietRegions.FAUNA.size():
 				return false
 			candidate = candidate.duplicate(true)
 			for entry in _initial_quiet_region_states:
-				if int(quiet_version) == 1 and entry["id"] not in QuietRegions.V2_FAUNA_IDS:
+				if int(quiet_version) == 2 and entry["id"] != QuietRegions.SONGBIRD_NEIGHBOR:
+					continue
+				if int(quiet_version) == 1 and entry["id"] not in QuietRegions.V2_FAUNA_IDS and entry["id"] != QuietRegions.SONGBIRD_NEIGHBOR:
 					continue
 				if not candidate["entities"].any(func(saved): return saved.get("id") == entry["id"]):
 					candidate["entities"].append(entry.duplicate(true))
@@ -8899,6 +8942,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 	prism_active = next_prism
 	_music_original_scale = float(next_music_scale)
 	_attraction.restore(next_attraction.remaining)
+	if is_instance_valid(_songbird_audio):
+		_songbird_audio.stop()
+		_songbird_rest = 1.5
 	music_focus = false
 	music.clear()
 	hourglass_owned = next_hourglass
