@@ -30,19 +30,19 @@ const AncientConsole = preload("res://scripts/skeleton/ancient_console_2d.gd")
 const CONSOLE_FOX := {"category": "fox", "label": "Лисичка", "material": "FABRIC"}
 const CONSOLE_SPAWN_OFFSETS := [Vector2(-48, 26), Vector2(48, 26), Vector2(-72, -5),
 	Vector2(72, -5), Vector2(-48, -35), Vector2(48, -35), Vector2(0, 60)]
-const FRIDGE_COURT := Rect2(1416, -22, 307, 205)
-const FRIDGE_PATH := Rect2(1643, 130, 105, 125)
-const COURT_FRIDGES := {
-	"DEV_FRIDGE_A": Vector2(1463, 28), "DEV_FRIDGE_B": Vector2(1530, 28), "DEV_FRIDGE_C": Vector2(1597, 28),
-	"DEV_FRIDGE_D": Vector2(1463, 106), "DEV_FRIDGE_E": Vector2(1530, 106), "DEV_FRIDGE_F": Vector2(1597, 106),
-}
+const MEADOW_SIDE_CLEARING := Rect2(1416, -22, 307, 205)
+const MEADOW_CLEARING_PATH := Rect2(1643, 130, 105, 125)
 const SystemPause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Administrator = preload("res://scripts/skeleton/administrator_body_2d.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const AbilityBank = preload("res://scripts/core/ability_bank_service.gd")
 const FOX_START := Vector2(1684, 414)
 # Retired Adventure test entities, recognized only when reading old saves.
-const RETIRED_ECOLOGY_IDS := ["DEV_ECOLOGY_CATALOG", "DEV_POOL_FISH_A", "DEV_POOL_FISH_B", "DEV_POOL_FISH_C"]
+const RETIRED_FISH_IDS := ["DEV_POOL_FISH_A", "DEV_POOL_FISH_B", "DEV_POOL_FISH_C"]
+const RETIRED_ADVENTURE_IDS := RETIRED_FISH_IDS + [
+	"DEV_ECOLOGY_CATALOG", "DEV_FRIDGE_A", "DEV_FRIDGE_B", "DEV_FRIDGE_C",
+	"DEV_FRIDGE_D", "DEV_FRIDGE_E", "DEV_FRIDGE_F",
+]
 const MIRROR_SNAIL := "W7_MIRROR_SNAIL"
 const MIRROR_BIRTH := Vector2(3000, 465)
 const DUPLICATE_MODULE_ID := "DUPLICATE_W7_MIRROR_SNAIL"
@@ -236,7 +236,6 @@ const BRIDGE_RAILS: Array[Dictionary] = [
 var forest_bank: ForestBank
 var ancient_console: AncientConsole
 var _was_at_bank := false
-var _initial_observation_states: Array[Dictionary] = []
 var ability_bank := AbilityBank.new(entities, commands)
 var _initial_mirror_state: Dictionary = {}
 var _duplicate_elapsed := 0.0
@@ -672,7 +671,7 @@ func _ready() -> void:
 	_decks.assign(ISLAND_DECKS)
 	var ground := Meadows.DECKS + Lake.DECKS
 	if observation_fixture:
-		ground.append_array(ForestBank.DECKS + [FRIDGE_COURT, FRIDGE_PATH])
+		ground.append_array(ForestBank.DECKS + [MEADOW_SIDE_CLEARING, MEADOW_CLEARING_PATH])
 		ground.append_array(QuietRegions.decks())
 		ground.append_array(MeadowWell.GROUND)
 		ground.append(TimeRuin.APPROACH)
@@ -776,7 +775,8 @@ func _ready() -> void:
 	_spawn_meadow_entities()
 	_spawn_quiet_meadow_fauna()
 	if observation_fixture:
-		_spawn_observation_fixture()
+		forest_bank = FOREST_BANK_SCENE.instantiate()
+		add_child(forest_bank)
 		_setup_alchemy()
 		_setup_crystal_observation()
 		_setup_w8()
@@ -6097,19 +6097,6 @@ func _spawn_axolotls() -> void:
 			_initial_axolotls.append(entry)
 
 
-func _spawn_observation_fixture() -> void:
-	forest_bank = FOREST_BANK_SCENE.instantiate()
-	add_child(forest_bank)
-	for identity in COURT_FRIDGES:
-		var fridge := spawn_entity({"id": identity, "category": "fridge", "label": "Холодильник",
-			"material": "METAL"}, COURT_FRIDGES[identity], 0.0)
-		if fridge != null:
-			fridge.set_parameter("behavior_mode", "IDLE")
-	for state in make_snapshot()["entities"]:
-		if COURT_FRIDGES.has(state["id"]):
-			_initial_observation_states.append(state)
-
-
 func _at_forest_bank() -> bool:
 	return forest_bank != null and ForestBank.MEANDER.has_point(actor.position) \
 		and ForestBank.FOREST.has_point(actor.position)
@@ -6138,16 +6125,6 @@ func spawn_console_species(species_id: String) -> bool:
 				fox.set_parameter("behavior_mode", "IDLE")
 				return true
 	return false
-
-
-func awake_fridges_nearby() -> int:
-	var count := 0
-	for identity in entities.query_ids({"category": "fridge", "alive": true}, MAX_ENTITIES):
-		var fridge := entities.get_entity(identity) as EntityBody
-		if fridge.visible and fridge.location_id == actor.location_id \
-				and fridge.position.distance_squared_to(actor.position) <= 290.0 * 290.0:
-			count += 1
-	return count
 
 
 func _spawn_lake_stone() -> void:
@@ -8228,7 +8205,6 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 				entry["control"] = {"ai_enabled": false, "control_source": "PLAYER"}
 				entry["editor"]["behavior_mode"] = _forward_behavior
 	if observation_fixture:
-		data["observation_layout"] = 1
 		data["axolotl_layout"] = 1
 		if _time_ruin != null and _time_ruin.standing:
 			data["time_ruin_restored"] = true
@@ -8331,13 +8307,13 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	return data
 
 
-func _migrate_retired_ecology(data: Dictionary) -> Dictionary:
+func _migrate_retired_fixtures(data: Dictionary) -> Dictionary:
 	var states: Variant = data.get("entities")
-	if not states is Array or not states.any(func(entry): return entry is Dictionary and entry.get("id") in RETIRED_ECOLOGY_IDS):
+	if not states is Array or not states.any(func(entry): return entry is Dictionary and entry.get("id") in RETIRED_ADVENTURE_IDS):
 		return data
 	var migrated := data.duplicate(true)
 	var entries: Array = migrated["entities"]
-	migrated["entities"] = entries.filter(func(entry): return not entry is Dictionary or entry.get("id") not in RETIRED_ECOLOGY_IDS)
+	migrated["entities"] = entries.filter(func(entry): return not entry is Dictionary or entry.get("id") not in RETIRED_ADVENTURE_IDS)
 	for entry in migrated["entities"]:
 		if not entry is Dictionary or not entry.get("components") is Dictionary:
 			continue
@@ -8345,30 +8321,30 @@ func _migrate_retired_ecology(data: Dictionary) -> Dictionary:
 			var abilities: Variant = entry["components"].get(component)
 			if not abilities is Dictionary or not abilities.get("instances") is Dictionary:
 				continue
-			for retired in RETIRED_ECOLOGY_IDS:
+			for retired in RETIRED_FISH_IDS:
 				abilities["instances"].erase("SWIM_" + retired)
 	var pet: Variant = migrated.get("tamagotchi_world_pet")
-	if pet is Dictionary and pet.get("id") in RETIRED_ECOLOGY_IDS:
+	if pet is Dictionary and pet.get("id") in RETIRED_ADVENTURE_IDS:
 		migrated.erase("tamagotchi_world_pet")
 	var bag: Variant = migrated.get("backpack")
 	if bag is Dictionary and bag.get("items") is Array:
 		for index in bag["items"].size():
-			if bag["items"][index] in RETIRED_ECOLOGY_IDS:
+			if bag["items"][index] in RETIRED_ADVENTURE_IDS:
 				bag["items"][index] = ""
 	var vortex: Variant = migrated.get("alchemy_vortex")
 	if vortex is Dictionary and vortex.get("captured") is Array:
-		vortex["captured"] = vortex["captured"].filter(func(id): return id not in RETIRED_ECOLOGY_IDS)
+		vortex["captured"] = vortex["captured"].filter(func(id): return id not in RETIRED_ADVENTURE_IDS)
 	var tools: Variant = migrated.get("city_tools")
 	if tools is Dictionary and tools.get("seen") is Array:
 		tools["seen"].erase("fish")
 	var laptop: Variant = migrated.get("yuki")
 	if laptop is Dictionary and laptop.get("rules") is Array:
-		laptop["rules"] = laptop["rules"].filter(func(rule): return not rule is Dictionary or rule.get("host") not in RETIRED_ECOLOGY_IDS)
+		laptop["rules"] = laptop["rules"].filter(func(rule): return not rule is Dictionary or rule.get("host") not in RETIRED_ADVENTURE_IDS)
 	return migrated
 
 
 func apply_snapshot(data: Dictionary) -> bool:
-	data = _migrate_retired_ecology(data)
+	data = _migrate_retired_fixtures(data)
 	if data.has("backpack"):
 		if backpack == null or not Backpack.valid_state(data["backpack"], data.get("entities"), _backpack_snapshot_item):
 			return false
@@ -8732,12 +8708,6 @@ func apply_snapshot(data: Dictionary) -> bool:
 					continue
 				if not candidate["entities"].any(func(saved): return saved.get("id") == entry["id"]):
 					candidate["entities"].append(entry.duplicate(true))
-	if observation_fixture and not candidate.has("observation_layout"):
-		candidate = candidate.duplicate(true)
-		for entry in _initial_observation_states:
-			candidate["entities"].append(entry)
-	elif observation_fixture and candidate["observation_layout"] != 1:
-		return false
 	if observation_fixture and ecology_fixture:
 		if not candidate.has("crystal_fauna_layout"):
 			if _initial_mirror_state.is_empty():
@@ -9500,10 +9470,6 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 					return false
 		if prop_count > LAKE_PROP_LIMIT:
 			return false
-		for identity in COURT_FRIDGES:
-			var fridge: EntityBody = candidates.get(identity)
-			if fridge == null or fridge.record.category != "fridge":
-				return false
 	if not ecology_fixture:
 		return super._validate_saved_entities(candidates)
 	var counts := {}

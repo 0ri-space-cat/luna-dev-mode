@@ -98,7 +98,7 @@ func _run() -> void:
 	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
 	assert(_body(Guard.ID).location_id == Island.ISLAND_ID and _body(identity).has_active_ability("GLOW"))
 
-	# An older profile can contain underwater fixtures and an occupied slot.
+	# An older profile can contain retired Adventure fixtures and an occupied slot.
 	# Loading it preserves real progress and removes only those old fixtures.
 	_place(Island.Lake.SHORE)
 	var legacy := home.make_snapshot()
@@ -110,15 +110,16 @@ func _run() -> void:
 			entry["components"]["ABILITY_BANK"] = {"instances": {
 				"SWIM_DEV_POOL_FISH_B": {"ability_id": "SWIM", "enabled": true, "protected": false},
 			}}
-	for retired in Island.RETIRED_ECOLOGY_IDS:
+	for retired in Island.RETIRED_ADVENTURE_IDS:
 		assert(_body(retired) == null and not home.tamagotchi_bind(retired))
-		legacy["entities"].append({"id": retired, "category": "fish"})
+		legacy["entities"].append({"id": retired})
 	legacy["ecology_layout"] = 1
+	legacy["observation_layout"] = 1
 	legacy["city_tools"]["seen"].append("fish")
 	legacy["backpack"]["items"][0] = "DEV_POOL_FISH_C"
 	legacy["yuki"]["next_id"] = 2
 	legacy["yuki"]["rules"].append({
-		"id": 1, "host": "DEV_ECOLOGY_CATALOG", "action": "SET_ALIVE",
+		"id": 1, "host": "DEV_FRIDGE_A", "action": "SET_ALIVE",
 		"value": true, "period": 1, "elapsed": 0.0, "enabled": true,
 	})
 	legacy["tamagotchi_world_pet"] = {"id": "DEV_POOL_FISH_A", "stowed": true}
@@ -128,8 +129,9 @@ func _run() -> void:
 	assert(home.ability_bank.amount(Island.ENTITY_ID, "SWIM") == 0)
 	assert(home.backpack.items[0].is_empty() and home.yuki.rules.is_empty())
 	assert(not home.city_tools.seen.has("fish"))
+	assert(_body(Island.FRIDGE_ID) != null and _body(Island.YUKI_FRIDGE) != null)
 	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
-	for retired in Island.RETIRED_ECOLOGY_IDS:
+	for retired in Island.RETIRED_ADVENTURE_IDS:
 		assert(_body(retired) == null)
 	game.queue_free()
 	await process_frame
