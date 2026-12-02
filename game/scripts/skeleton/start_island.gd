@@ -2213,7 +2213,7 @@ const CAFE_SEATS := [Vector2(5645, 280), Vector2(5645, 330), Vector2(5690, 370),
 var leia_turtle_seen := false
 var leia_free := false
 var tamagotchi_owned := false
-const TAMAGOTCHI_PET := "TAMAGOTCHI_PET"
+const TAMAGOTCHI_PET := EntityBody.COMPOSED_PET_ID
 const TAMAGOTCHI_FORMS := {"cat": "Котик", "fox": "Лисичка"}
 const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer

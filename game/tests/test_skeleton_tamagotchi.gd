@@ -126,6 +126,14 @@ func _run() -> void:
 	assert(home._created_pet().entity_id == two["tamagotchi_created"]["id"] and home.entities.get_entity(Island.TAMAGOTCHI_PET).has_active_ability("GLOW"))
 	assert(home.ability_bank.amount(home.ENTITY_ID, "GLOW") == 0)
 
+	second = home._created_pet()
+	assert(home._apply_consumable([{"id": "DORMANT", "value": 10}], second))
+	assert(not second.get_parameter("alive") and not home.toggle_tamagotchi())
+	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
+	second = home._created_pet()
+	assert(second.entity_id == two["tamagotchi_created"]["id"] and not second.get_parameter("alive"))
+	assert(home._apply_consumable([{"id": "CLEAR"}], second) and second.get_parameter("alive"))
+
 	# Real food portions: the fixture places the existing cafe plate near
 	# Luna. Hidden food is unavailable, and recall cannot consume portions.
 	var snack = home.entities.get_entity(Island.CAFE_SNACK)

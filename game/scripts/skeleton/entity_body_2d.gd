@@ -6,6 +6,7 @@ const Parameters = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 
 const Brain = preload("res://scripts/runtime2d/behavior_brain_2d.gd")
 const HeroProfile = preload("res://scripts/skeleton/hero_profile_2d.gd")
+const COMPOSED_PET_ID := "TAMAGOTCHI_PET"
 const SEAT_HEIGHT := 16.0
 const SEAT_CAPACITY := 2.0
 const SINK_DEPTH := 16.0
@@ -313,7 +314,7 @@ func supports_consumable_life() -> bool:
 
 
 func has_temporary_life_only() -> bool:
-	return entity_id.begins_with("ORI_CREATED_") or entity_id == "TAMAGOTCHI_PET"
+	return entity_id.begins_with("ORI_CREATED_") or entity_id == COMPOSED_PET_ID or entity_id.begins_with(COMPOSED_PET_ID + "_")
 
 
 func can_suspend_life() -> bool:
