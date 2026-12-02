@@ -1063,7 +1063,8 @@ func return_yuki_loan() -> bool:
 
 
 func _yuki_host_allowed(body: EntityBody) -> bool:
-	return body != null and body.record.category in ["fridge", "prop", "cat", "fox", "ray", "trollik", "crab", "turtle", "mirror_snail"]
+	return body != null and not body.stowed \
+		and body.record.category in ["fridge", "prop", "cat", "fox", "ray", "trollik", "crab", "turtle", "mirror_snail"]
 
 
 func yuki_nearby_hosts() -> Array[Dictionary]:
@@ -1134,7 +1135,7 @@ func _tick_yuki(delta: float) -> void:
 	for identity in entities.list_ids():
 		if identity.begins_with(YUKI_CAT_PREFIX):
 			var cat := entities.get_entity(identity) as EntityBody
-			if cat.location_id == _entity_location(actor.position) and _within_reach(cat.position, cat.motion.elevation):
+			if cat.visible and not cat.stowed and cat.location_id == _entity_location(actor.position) and _within_reach(cat.position, cat.motion.elevation):
 				yuki.observed = true
 				return
 
@@ -6220,7 +6221,7 @@ func _tick_duplicate(delta: float) -> void:
 
 
 func _duplicate_self(source: EntityBody) -> bool:
-	if source == null or source != _duplicate_holder() or not source.get_parameter("alive") \
+	if source == null or source.stowed or source != _duplicate_holder() or not source.get_parameter("alive") \
 			or source.record.category not in DUPLICATE_CATEGORIES or not source.motion.grounded \
 			or source.is_attached() or source.has_passenger():
 		return false

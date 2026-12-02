@@ -60,6 +60,10 @@ func _run() -> void:
 	assert(home._wand_target(pet.entity_id) == null)
 	assert(not home.entities.query_ids({"category": "fox"}, 24).has(pet.entity_id))
 	assert(not home._apply_consumable([{"id": "RAGE", "value": 20}], pet))
+	home.yuki.ownership = 1
+	assert(not home.install_yuki_rule(pet.entity_id, "EVERY 1 SET SELF SPEED 2"))
+	assert(not home._execute_yuki_rule({"host": pet.entity_id, "action": "SET_SPEED", "value": 2.0}))
+	home.yuki.ownership = 0
 	assert(home.tamagotchi_configure("fox", pink, 1.1))
 	assert(home._created_pet() == pet and pet.stowed and is_equal_approx(float(pet.get_parameter("size")), 1.1))
 	assert(home.tamagotchi_configure("fox", pink, 0.7))
