@@ -21,6 +21,19 @@ const NICHE_WALL := {"bounds": Rect2(1740, 1115, 12, 45), "height": 92.0, "layer
 const NICHE_CRYSTAL := Vector2(1690, 1140)
 const NICHE_LIGHT_REACH := 95.0
 const LOWER_ENTRY := Vector2(1980, 865)
+
+
+static func grass_support(point: Vector2) -> Dictionary:
+	# The same finite temporary bridge spans the existing cave water only
+	# where both natural banks support it. No new land or safe anchor.
+	if point.x < DEEP.position.x - 24.0 or point.x > SHALLOW.end.x + 24.0:
+		return {}
+	var bounds := Rect2(Vector2(DEEP.position.x - 10.0, point.y - 21.0), Vector2(SHALLOW.end.x - DEEP.position.x + 20.0, 42.0))
+	if bounds.position.y < SHALLOW.position.y + 4.0 or bounds.end.y > SHALLOW.end.y - 4.0:
+		return {}
+	if not FAR_BANK.encloses(Rect2(bounds.position, Vector2(10.0, 42.0))) or not LOWER.encloses(Rect2(Vector2(SHALLOW.end.x, bounds.position.y), Vector2(10.0, 42.0))):
+		return {}
+	return {"bounds": bounds, "height": 0.0, "safe": false}
 const DECKS := [APPROACH, TRAIL, LAB, LOWER, FAR_BANK, DRY_SIDE]
 const ELEVATED := [
 	{"bounds": EAST_STEP_1, "height": 6.0, "walk_up": true},

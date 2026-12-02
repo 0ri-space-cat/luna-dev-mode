@@ -34,6 +34,8 @@ var location_id := ""
 var step_obstacle: SkeletonElevationBody2D
 var secondary_step_obstacle: SkeletonElevationBody2D
 var autonomous_destination := Vector2.INF
+# Transient flight intent, derived from ordinary resident schedule.
+var autonomous_flight_target := Vector3.INF
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
 var magic_stasis_remaining := 0.0
@@ -365,6 +367,10 @@ func start_tempo(seconds: float) -> void:
 
 func tick_tempo(delta: float) -> void:
 	tempo_remaining = maxf(0.0, tempo_remaining - delta)
+
+
+func supports_illusion_interest() -> bool:
+	return record.category in HeroProfile.ANIMALS or record.category in ["emot", "emot_giant"]
 
 
 func supports_alchemy_disposition() -> bool:
@@ -726,7 +732,13 @@ func _physics_process(delta: float) -> void:
 		direction = _rider.direction
 		thrust_requested = _rider.swim_intent > 0.0
 	elif get_parameter("ai_enabled"):
-		direction = _wander_on_support(delta)
+		if can_fly() and autonomous_flight_target.is_finite() and not magic_illusion_target.is_finite():
+			var offset := Vector2(autonomous_flight_target.x, autonomous_flight_target.y) - position
+			direction = (offset / 45.0).limit_length(0.35)
+			thrust_requested = motion.elevation + motion.vertical_speed * 0.18 < autonomous_flight_target.z
+		else:
+			thrust_requested = false
+			direction = _wander_on_support(delta)
 	elif not accepts_player_input():
 		_stop_active_motion()
 	super._physics_process(delta)

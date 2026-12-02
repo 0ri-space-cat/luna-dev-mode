@@ -114,11 +114,15 @@ func cast(index: int, aim: Vector2, power: int) -> bool:
 			return home.spatial_shift.phase_shift(caster, landing)
 		5: # SWAP: both destinations are checked before changing either body.
 			var target := _target(caster, aim, float(power))
-			if target == null or not target.motion.grounded or not target.get_parameter("alive"):
+			if target == null or not target.get_parameter("alive"):
 				return false
 			var origin := _point(caster)
 			var destination := _point(target)
-			if not _safe(caster, destination, [target.entity_id]) or not _safe(target, origin, [caster.entity_id]):
+			if not _safe(target, origin, [caster.entity_id]):
+				return false
+			if not target.motion.grounded:
+				return _swap_airborne(caster, target, origin, destination)
+			if not _safe(caster, destination, [target.entity_id]):
 				return false
 			var address: String = home._entity_location(caster.position)
 			home.spatial_shift._start_flash(target)
@@ -170,13 +174,57 @@ func cast(index: int, aim: Vector2, power: int) -> bool:
 	return false
 
 
+func _swap_airborne(caster: Body, target: Body, origin: Vector3, destination: Vector3) -> bool:
+	# A real flying body supplies the destination, never a camera/conditional
+	# surface. The receiving body needs empty dry volume and a stable floor
+	# below, and retains its own previously reached recovery anchor.
+	if not target.can_fly() or not _safe(caster, origin, [target.entity_id]):
+		return false
+	var planar := Vector2(destination.x, destination.y)
+	if not caster.fits_walls_at(planar, destination.z, caster.foot_radius()) or not caster._is_dry(planar, destination.z):
+		return false
+	var supported := false
+	for deck in home._decks:
+		var height: float = deck["height"]
+		if height < destination.z and destination.z - height <= PHANTOM_REACH \
+				and caster.motion._has_support(planar, height, home._decks, true) \
+				and caster.fits_walls_at(planar, height, caster.foot_radius()) and caster._is_dry(planar, height):
+			supported = true
+			break
+	if not supported:
+		return false
+	for identity in home.entities.list_ids():
+		var other := home.entities.get_entity(identity) as Body
+		if other != caster and other != target and home._placement_overlaps(caster, planar, destination.z, other):
+			return false
+	var address: String = home._entity_location(caster.position)
+	var target_impulse := target._impulse_velocity
+	var caster_impulse := caster._impulse_velocity
+	home.spatial_shift._start_flash(target)
+	home.spatial_shift._land(target, origin, address)
+	target._impulse_velocity = target_impulse
+	# Do not call _land for an airborne point: it would make a false anchor.
+	caster.position = planar
+	caster.motion.elevation = destination.z
+	caster.motion.grounded = false
+	caster.motion.vertical_speed = 0.0
+	caster._stop_active_motion()
+	caster._impulse_velocity = caster_impulse
+	caster.velocity = Vector2.ZERO
+	caster.location_id = address
+	caster._sync_projection()
+	home._update_local_camera()
+	home._camera.reset_smoothing()
+	return true
+
+
 func _update_illusion_targets() -> void:
 	var stimulus := Vector3(illusion_position.x, illusion_position.y, illusion_height)
 	for identity in home.entities.list_ids():
 		var body := home.entities.get_entity(identity) as Body
 		body.magic_illusion_target = Vector2.INF
 		if illusion_remaining <= 0.0 or body == home.actor or not _compatible(body) \
-				or not body._can_act() or not body.get_parameter("ai_enabled") \
+				or not body._can_act() or not body.get_parameter("ai_enabled") or not body.supports_illusion_interest() \
 				or home._phase_scene(body.position) != illusion_scene \
 				or absf(body.motion.elevation - illusion_height) > 16.0 \
 				or _point(body).distance_to(stimulus) > ILLUSION_REACH or not _clear_path(_point(body), stimulus):

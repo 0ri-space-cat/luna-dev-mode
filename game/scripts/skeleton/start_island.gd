@@ -3414,6 +3414,30 @@ func _tick_oracle_route() -> void:
 	oracle.autonomous_destination = FriendRoutes.next_point(oracle.position, FriendRoutes.ORACLE_PATH, visiting)
 
 
+func _tick_highland_ray() -> void:
+	if not observation_fixture:
+		return
+	var ray := entities.get_entity(Mountain.RAY_ID) as EntityBody
+	if ray == null:
+		return
+	ray.autonomous_flight_target = Vector3.INF
+	# A local animal alternates between a resting window and ordinary flight.
+	# Edited AI, loss of FLY, carried/ridden bodies and stasis retain precedence.
+	if not ray._can_act() or not ray.get_parameter("ai_enabled") or ray.get_parameter("control_source") != "NONE" \
+			or ray.get_parameter("behavior_mode") != "IDLE" or not ray.can_fly() or ray.is_attached() or ray.has_passenger() \
+			or ray.root_remaining > 0.0 or not Mountain.H3.has_point(ray.position) \
+			or actor.position.distance_to(Mountain.RAY_POINT) > 260.0:
+		return
+	var minute := int(world_clock.minute_of_day()) % 8
+	if minute >= 4:
+		var point := Mountain.RAY_POINT + Vector2(32.0, 12.0)
+		ray.autonomous_flight_target = Vector3(point.x, point.y, 42.0)
+	elif ray.motion.grounded:
+		ray.autonomous_destination = Mountain.RAY_POINT if ray.position.distance_to(Mountain.RAY_POINT) > 6.0 else Vector2.INF
+	else:
+		ray.autonomous_destination = Vector2.INF
+
+
 func _highland_action() -> String:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():
 		return ""
@@ -6542,6 +6566,7 @@ func _physics_process(delta: float) -> void:
 		_tick_city_friend_schedules()
 		_tick_cafe_bread()
 		_tick_oracle_route()
+		_tick_highland_ray()
 		_tick_leia()
 		_sync_leia_pose()
 		_tick_antimemetic(effect_delta)

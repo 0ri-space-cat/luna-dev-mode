@@ -42,6 +42,12 @@ func _run() -> void:
 	assert(_catalogue_migration())
 	assert(await _cave_interactions())
 	assert(home.apply_snapshot(baseline))
+	assert(await _highland_air_magic())
+	assert(home.apply_snapshot(baseline))
+	assert(await _forest_illusion())
+	assert(home.apply_snapshot(baseline))
+	assert(await _cave_grass_bridge())
+	assert(home.apply_snapshot(baseline))
 	assert(_late_magic())
 	game.queue_free()
 	await process_frame
@@ -334,6 +340,106 @@ func _cave_interactions() -> bool:
 	assert(home.actor.position == origin and home.entities.count_live() == count)
 	home.wand_spatial.end_phantom()
 	assert(not home.phantom_active() and home.actor.position == origin)
+	return true
+
+
+func _highland_air_magic() -> bool:
+	assert(_equip([5, 7]))
+	var origin := Vector2(1825, 1735)
+	home._move_home_travelers(origin, home._entity_location(origin))
+	assert(home.world_clock.set_time_of_day(9 * 60 + 1))
+	var ray := home.entities.get_entity(Island.Mountain.RAY_ID) as Island.EntityBody
+	assert(ray.can_fly() and ray.motion.grounded)
+	# Real take-off from the existing H3 resident, not a synthetic target.
+	for frame in 100:
+		await physics_frame
+		if not ray.motion.grounded and ray.motion.elevation >= 22.0:
+			break
+	assert(not ray.motion.grounded and ray.motion.elevation >= 22.0)
+	assert(ray.apply_impulse(Vector2(18, 0), 15.0))
+	var airborne := ray.position
+	var height := ray.motion.elevation
+	var vertical := ray.motion.vertical_speed
+	var impulse := ray._impulse_velocity
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(airborne - Vector2(0, height + 8.0)))
+	assert(ray.magic_stasis_remaining > 0.0)
+	assert(game.save_game() and game.load_game())
+	ray = home.entities.get_entity(Island.Mountain.RAY_ID) as Island.EntityBody
+	assert(ray.motion.elevation == height and ray.motion.vertical_speed == vertical and ray._impulse_velocity == impulse)
+	for frame in 140:
+		await physics_frame
+		if ray.magic_stasis_remaining <= 0.0:
+			break
+	assert(ray.magic_stasis_remaining <= 0.0)
+	var destination := ray.position
+	var destination_height := ray.motion.elevation
+	assert(not ray.motion.grounded and destination_height > 0.0)
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(destination - Vector2(0, destination_height + 8.0)))
+	assert(home.actor.position == destination and not home.actor.motion.grounded and ray.position == origin)
+	assert(home.actor.motion.snapshot()["anchor"] == [origin.x, origin.y, 0.0])
+	assert(game.save_game() and game.load_game())
+	assert(not home.actor.motion.grounded and home.actor.motion.elevation == destination_height)
+	for frame in 100:
+		await physics_frame
+		if home.actor.motion.grounded:
+			break
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == 0.0)
+	return true
+
+
+func _forest_illusion() -> bool:
+	assert(_equip([8]))
+	var origin := Vector2(2010, 106)
+	var lure := Vector2(2010, 55)
+	home._move_home_travelers(origin, home._entity_location(origin))
+	var leia := home.entities.get_entity(Island.LEIA_ID) as Island.EntityBody
+	var fox := home.entities.get_entity("F1_FOX") as Island.EntityBody
+	var trollik := home.entities.get_entity("F1_TROLLIK") as Island.EntityBody
+	assert(not home.leia_free and not home.tamagotchi_owned)
+	var original_fox := fox.position
+	var original_trollik := trollik.position
+	var count := home.entities.count_live()
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(lure))
+	assert(fox.magic_illusion_target == lure and trollik.magic_illusion_target == lure and not leia.magic_illusion_target.is_finite())
+	for frame in 180:
+		await physics_frame
+		if home.leia_free:
+			break
+	assert(home.leia_free and leia.position.distance_to(Island.LEIA_EXIT) < 8.0)
+	assert(fox.position.distance_to(original_fox) > 20.0 and trollik.position.distance_to(original_trollik) > 20.0)
+	assert(home.entities.count_live() == count and not home.tamagotchi_owned)
+	return true
+
+
+func _cave_grass_bridge() -> bool:
+	var bank := Vector2(1960, 870)
+	home._move_home_travelers(bank, home._entity_location(bank))
+	home.mia_experienced = true
+	home.flask_state = 1
+	home._fill_flask("ALC-R40")
+	assert(home._throw_flask(Vector2(1820, 870)))
+	for frame in 110:
+		await physics_frame
+		if not is_instance_valid(home._flask_portion):
+			break
+	assert(home.alchemy_supports.snapshot().size() == 1)
+	assert(home.alchemy_supports.snapshot()[0]["kind"] == "GRASS_BRIDGE")
+	home.apply_player_input(Vector2.LEFT)
+	for frame in 90:
+		await physics_frame
+		if home.actor.position.x < 1870.0:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.motion.grounded and Island.MiaLab.SHALLOW.has_point(home.actor.position))
+	assert(game.save_game() and game.load_game() and home.actor.motion.grounded)
+	home.apply_player_input(Vector2.LEFT)
+	for frame in 100:
+		await physics_frame
+		if home.actor.position.x < 1760.0:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(Island.MiaLab.FAR_BANK.has_point(home.actor.position) and home.actor.motion.grounded)
+	assert(home.alchemy_supports.plan("GRASS_BRIDGE", Vector2(1850, 828), 0.0, 30.0).is_empty())
 	return true
 
 

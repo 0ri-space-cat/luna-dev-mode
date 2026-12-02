@@ -2,6 +2,7 @@ extends Node2D
 ## Temporary surfaces share the same 2D+Z resolver as the authored terrain.
 
 const Meadows = preload("res://scripts/skeleton/meadows_layout.gd")
+const MiaLab = preload("res://scripts/skeleton/mia_lab_layout.gd")
 const Profile = preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
@@ -17,13 +18,16 @@ func plan(kind: String, point: Vector2, height: float, seconds: float) -> Dictio
 	if kind not in KINDS or not point.is_finite() or not is_finite(height):
 		return {}
 	if kind == "GRASS_BRIDGE":
-		if not is_zero_approx(height) or home._entity_location(point) != Meadows.LOCATION_ID \
-				or point.x < Meadows.CREEK.position.x - 24.0 or point.x > Meadows.CREEK.end.x + 24.0:
+		if not is_zero_approx(height):
 			return {}
-		var center := Vector2(Meadows.CREEK.get_center().x, point.y)
-		if Meadows.plank_support(center, 1.0).is_empty():
+		if home._entity_location(point) == Meadows.LOCATION_ID and point.x >= Meadows.CREEK.position.x - 24.0 and point.x <= Meadows.CREEK.end.x + 24.0:
+			point.x = Meadows.CREEK.get_center().x
+			if Meadows.plank_support(point, 1.0).is_empty():
+				return {}
+		elif not MiaLab.grass_support(point).is_empty() and MiaLab.contains(point):
+			point.x = (MiaLab.DEEP.position.x + MiaLab.SHALLOW.end.x) * 0.5
+		else:
 			return {}
-		point = center
 	else:
 		var base := Rect2(point - Vector2(21, 19), Vector2(42, 38))
 		var room: String = home._phase_scene(point)
@@ -103,7 +107,7 @@ func _point(entry: Dictionary) -> Vector2:
 
 func _surface(entry: Dictionary) -> Dictionary:
 	if entry["kind"] == "GRASS_BRIDGE":
-		var bridge := Meadows.plank_support(_point(entry), 1.0)
+		var bridge := MiaLab.grass_support(_point(entry)) if MiaLab.contains(_point(entry)) else Meadows.plank_support(_point(entry), 1.0)
 		bridge["alchemy_support"] = "GRASS_BRIDGE"
 		return bridge
 	var size := Vector2(42, 38)
