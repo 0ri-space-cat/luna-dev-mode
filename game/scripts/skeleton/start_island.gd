@@ -2217,7 +2217,6 @@ const TAMAGOTCHI_FORMS := {"cat": "Котик", "fox": "Лисичка"}
 const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer
 # A recalled entity is absent from the live registry; its complete record travels in saves.
-var _recalled_pet: Dictionary = {}
 # Slot identity is separate from the durable identity of a created animal.
 var _created_pet_id := ""
 var _created_pet_serial := 0
@@ -2355,8 +2354,7 @@ func _interact_leia() -> bool:
 
 
 func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> EntityBody:
-	# Keep one capacity slot for the dormant record included in snapshots.
-	if str(definition.get("id", "")).begins_with(TAMAGOTCHI_PET) or (not _recalled_pet.is_empty() and entities.count_live() >= _entity_limit() - 1):
+	if str(definition.get("id", "")).begins_with(TAMAGOTCHI_PET):
 		return null
 	return super.spawn_entity(definition, point, height)
 
@@ -2386,12 +2384,10 @@ func pet_configuration() -> Dictionary:
 	var companion := _world_pet()
 	if companion != null:
 		return {"form": companion.record.category, "color": companion.get_parameter("color"),
-			"size": companion.get_parameter("size"), "name": companion.record.display_name}
+			"size": companion.get_parameter("size"), "name": companion.record.display_name, "stowed": companion.stowed}
 	var pet := _created_pet()
 	if pet != null:
-		return {"form": pet.record.category, "color": pet.get_parameter("color"), "size": pet.get_parameter("size")}
-	if not _recalled_pet.is_empty():
-		return {"form": _recalled_pet["category"], "color": Color.html(_recalled_pet["editor"]["color"]), "size": _recalled_pet["movement"]["size"]}
+		return {"form": pet.record.category, "color": pet.get_parameter("color"), "size": pet.get_parameter("size"), "stowed": pet.stowed}
 	return {"form": "cat", "color": Color("b790dd"), "size": 0.8}
 
 
@@ -2474,49 +2470,35 @@ func tamagotchi_resize(size: float) -> bool:
 	var body := _world_pet()
 	if not _pet_tool_available() or body == null or not body.get_parameter("alive"):
 		return false
-	if not body.stowed and not _near_world_pet(body):
+	if not body.stowed and not _companion_nearby(body):
 		return false
 	return body.set_parameter("size", size)
 
 
+func _active_companion() -> EntityBody:
+	return _world_pet() if not _world_pet_id.is_empty() else _created_pet()
+
+
 func tamagotchi_release() -> bool:
-	if not _pet_tool_available():
+	var body := _active_companion()
+	if not _pet_tool_available() or body == null or not body.get_parameter("alive"):
 		return false
-	var body := _world_pet()
-	if body != null:
-		if not body.get_parameter("alive"):
+	if body.stowed:
+		if not _toggle_companion(body):
 			return false
-		if body.stowed:
-			if not _toggle_world_pet(body):
-				return false
-		elif not _can_recall_world_pet(body) or not _near_world_pet(body):
-			return false
-		body.companion_owner = ""
-		_world_pet_id = ""
-		return true
-	# A composed companion stays the same Entity after release. The slot,
-	# not its record, is cleared. A recalled one first needs a safe arrival.
-	if _created_pet_id.is_empty():
-		return false
-	body = _created_pet()
-	if body == null:
-		if _recalled_pet.is_empty() or not toggle_tamagotchi():
-			return false
-		body = _created_pet()
-	elif not _can_recall_world_pet(body) or not _near_world_pet(body):
-		return false
-	if body == null or not body.get_parameter("alive"):
+	elif not _can_recall_companion(body) or not _companion_nearby(body):
 		return false
 	body.companion_owner = ""
+	_world_pet_id = ""
 	_created_pet_id = ""
 	return true
 
 
-func _near_world_pet(body: EntityBody) -> bool:
+func _companion_nearby(body: EntityBody) -> bool:
 	return _phase_scene(body.position) == _phase_scene(actor.position) and _within_reach(body.position, body.motion.elevation)
 
 
-func _can_recall_world_pet(body: EntityBody) -> bool:
+func _can_recall_companion(body: EntityBody) -> bool:
 	return body.get_parameter("alive") and body.motion.grounded and not body.is_attached() and not body.has_passenger() \
 		and not body.vortex_captured and body.magic_stasis_remaining <= 0.0 \
 		and body._is_dry(body.position, body.motion.elevation) \
@@ -2524,7 +2506,7 @@ func _can_recall_world_pet(body: EntityBody) -> bool:
 		and not city_tools.stamped.has(body.entity_id) and not yuki.rules.any(func(rule): return rule["host"] == body.entity_id)
 
 
-func _toggle_world_pet(body: EntityBody) -> bool:
+func _toggle_companion(body: EntityBody) -> bool:
 	if body.stowed:
 		if not actor.motion.grounded or actor.is_attached():
 			return false
@@ -2535,12 +2517,20 @@ func _toggle_world_pet(body: EntityBody) -> bool:
 		_place_friend(body, point, height)
 		body.set_stowed(false)
 		return true
-	if not _can_recall_world_pet(body):
+	if not _can_recall_companion(body) or not _companion_storage_is_safe(body):
 		return false
+	# Hidden bodies use permanent support for snapshots even when the district
+	# of recall later changes. Their next real placement happens on summon.
+	_place_friend(body, SPAWN, 0.0)
 	body.set_stowed(true)
 	_phase_history.forget(body.entity_id)
 	commands.clear_history()
 	return true
+
+
+func _companion_storage_is_safe(body: EntityBody) -> bool:
+	return body.motion._has_support(SPAWN, 0.0, _decks, true) \
+		and body.fits_walls_at(SPAWN, 0.0, body.foot_radius()) and body._is_dry(SPAWN, 0.0)
 
 
 func _pet_spawn_point(body: EntityBody) -> Vector2:
@@ -2558,7 +2548,7 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 		return false
 	var pet := _created_pet()
 	if pet != null:
-		if not pet.get_parameter("alive") or pet.is_attached() or pet.has_passenger() or not pet.motion.grounded or pet.location_id != _entity_location(actor.position) or not _within_reach(pet.position, pet.motion.elevation):
+		if not pet.get_parameter("alive") or pet.is_attached() or pet.has_passenger() or not pet.motion.grounded or (not pet.stowed and not _companion_nearby(pet)):
 			return false
 		if pet.record.get_component("ABILITY_SET").get("instances", {}).has(DUPLICATE_MODULE_ID) and form not in DUPLICATE_CATEGORIES:
 			return false
@@ -2573,26 +2563,19 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 		return true
 	if not actor.motion.grounded or actor.is_attached() or entities.count_live() >= _entity_limit():
 		return false
-	var next_serial := _created_pet_serial
-	if _recalled_pet.is_empty():
-		if not _created_pet_id.is_empty() or next_serial >= 999999:
-			return false
-		next_serial += 1
-		var identity := _created_pet_identity(next_serial)
-		if entities.get_entity(identity) != null or entities.was_deleted(identity):
-			return false
-		pet = _build_entity({"id": identity, "category": form, "label": "Питомец Луны", "material": "FABRIC"})
-		if pet == null:
-			return false
-		pet.set_parameter("luna_relation", "FRIEND")
-		pet.set_parameter("behavior_mode", "FOLLOW")
-		pet.set_parameter("target_group", "LUNA")
-		pet.set_parameter("follow_distance", 1.0)
-	else:
-		pet = _build_saved_entity(_recalled_pet, 6)
-		if pet == null:
-			return false
-		pet.record.category = form
+	if not _created_pet_id.is_empty() or _created_pet_serial >= 999999:
+		return false
+	var next_serial := _created_pet_serial + 1
+	var identity := _created_pet_identity(next_serial)
+	if entities.get_entity(identity) != null or entities.was_deleted(identity):
+		return false
+	pet = _build_entity({"id": identity, "category": form, "label": "Питомец Луны", "material": "FABRIC"})
+	if pet == null:
+		return false
+	pet.set_parameter("luna_relation", "FRIEND")
+	pet.set_parameter("behavior_mode", "FOLLOW")
+	pet.set_parameter("target_group", "LUNA")
+	pet.set_parameter("follow_distance", 1.0)
 	if not pet.restore_movement({"size": size, "speed": pet.get_parameter("speed")}) or not pet.set_parameter("color", color):
 		pet.free()
 		return false
@@ -2608,7 +2591,6 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 	_created_pet_id = pet.entity_id
 	_created_pet_serial = next_serial
 	pet.companion_owner = ENTITY_ID
-	_recalled_pet.clear()
 	add_child(pet)
 	return true
 
@@ -2618,8 +2600,8 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 func tamagotchi_feed() -> bool:
 	if not _pet_tool_available():
 		return false
-	var pet := _world_pet() if not _world_pet_id.is_empty() else _created_pet()
-	if pet == null or not pet._can_act() or not pet.visible or not _near_world_pet(pet) or pet.is_attached():
+	var pet := _active_companion()
+	if pet == null or not pet._can_act() or not pet.visible or not _companion_nearby(pet) or pet.is_attached():
 		return false
 	var food := _nearby_food()
 	if food == null or not _apply_consumable(food.food_effects, pet):
@@ -2631,8 +2613,8 @@ func tamagotchi_feed() -> bool:
 func tamagotchi_install(ability: String) -> bool:
 	if not _pet_tool_available() or ability not in ["GLOW", "FLY", "DUPLICATE"]:
 		return false
-	var pet := _world_pet() if not _world_pet_id.is_empty() else _created_pet()
-	if pet == null or pet.stowed or not pet.get_parameter("alive") or not _within_reach(pet.position, pet.motion.elevation) or pet.location_id != _entity_location(actor.position):
+	var pet := _active_companion()
+	if pet == null or pet.stowed or not pet.get_parameter("alive") or not _companion_nearby(pet):
 		return false
 	return _install_banked_ability(pet, ability)
 
@@ -2640,34 +2622,8 @@ func tamagotchi_install(ability: String) -> bool:
 func toggle_tamagotchi() -> bool:
 	if not _pet_tool_available():
 		return false
-	var companion := _world_pet()
-	if companion != null:
-		return _toggle_world_pet(companion)
-	var pet := _created_pet()
-	if pet == null:
-		if _recalled_pet.is_empty():
-			return _open_tamagotchi()
-		var setup := pet_configuration()
-		return tamagotchi_configure(setup["form"], setup["color"], float(setup["size"]))
-	# Never remove a carrier, a carried body, a temporary stamp, or a live program host.
-	if not _can_recall_world_pet(pet):
-		return false
-	if not pet.motion._has_support(SPAWN, 0.0, pet.surfaces, true) or not pet.fits_walls_at(SPAWN, 0.0, pet.foot_radius()) or not pet._is_dry(SPAWN, 0.0):
-		return false
-	# The inactive snapshot uses a stable dry anchor, not a conditional bridge.
-	# No active body is left there: the move, record and unregister are synchronous.
-	_place_friend(pet, SPAWN, 0.0)
-	for state in make_snapshot()["entities"]:
-		if state["id"] == _created_pet_id:
-			_recalled_pet = state.duplicate(true)
-			break
-	if _recalled_pet.is_empty():
-		return false
-	entities.unregister_entity(_created_pet_id)
-	# History may reference the removed Node; the saved Entity ID and components survive.
-	commands.clear_history()
-	pet.free()
-	return true
+	var pet := _active_companion()
+	return _open_tamagotchi() if pet == null else _toggle_companion(pet)
 
 
 func _open_tamagotchi() -> bool:
@@ -5992,12 +5948,13 @@ func _nearby_food() -> EntityBody:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached():
 		return null
 	var closest: EntityBody
+	var scene := _phase_scene(actor.position)
 	var distance := INF
 	for identity in entities.list_ids():
 		var target := entities.get_entity(identity) as EntityBody
 		if target.stowed or not target.visible or target.record.category not in ["food", "drink"] or not target.get_parameter("edible") or int(target.get_parameter("portions")) <= 0:
 			continue
-		if target.location_id != _entity_location(actor.position) or (target.is_attached() and not (actor.has_passenger() and actor._rider == target)):
+		if _phase_scene(target.position) != scene or (target.is_attached() and not (actor.has_passenger() and actor._rider == target)):
 			continue
 		var gap := Vector3(target.position.x - actor.position.x, target.position.y - actor.position.y, target.motion.elevation - actor.motion.elevation).length()
 		if gap <= 36.0 and gap < distance:
@@ -8213,9 +8170,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			entry["components"] = entities.get_entity(entry["id"]).record.get_components()
 		if observation_fixture:
 			data["tamagotchi_created"] = {"id": _created_pet_id, "serial": _created_pet_serial}
-			data["tamagotchi_recalled"] = not _recalled_pet.is_empty()
-			if not _recalled_pet.is_empty():
-				data["entities"].append(_recalled_pet.duplicate(true))
+			var composed := _created_pet()
+			data["tamagotchi_recalled"] = composed != null and composed.stowed
 			var companion := _world_pet()
 			if companion != null:
 				data["tamagotchi_world_pet"] = {"id": companion.entity_id, "stowed": companion.stowed}
@@ -8486,15 +8442,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 				return false
 		if not next_created_id.is_empty() and identity == next_created_id:
 			pet_count += 1
-			if next_recalled:
-				var attachment: Variant = entry.get("attachment")
-				if not attachment is Dictionary or attachment.get("carrier_id") != "" or entry.get("position") != [SPAWN.x, SPAWN.y]:
-					return false
-		if next_recalled and entry.get("attachment") is Dictionary and entry["attachment"].get("carrier_id") == next_created_id:
-			return false
 	if pet_count != (0 if next_created_id.is_empty() else 1):
 		return false
-	if next_recalled and (pet_count != 1 or next_tools.stamped.has(next_created_id) or next_yuki.rules.any(func(rule): return rule["host"] == next_created_id)):
+	if next_recalled and (pet_count != 1 \
+			or not _valid_world_pet_snapshot({"id": next_created_id, "stowed": true}, data, states) \
+			or next_tools.stamped.has(next_created_id) or next_yuki.rules.any(func(rule): return rule["host"] == next_created_id)):
 		return false
 	var next_world_pet: Variant = data.get("tamagotchi_world_pet", {})
 	if not _valid_world_pet_snapshot(next_world_pet, data, states) \
@@ -9098,23 +9050,15 @@ func apply_snapshot(data: Dictionary) -> bool:
 	tamagotchi_owned = next_evening["tamagotchi"]
 	_selecting_world_pet = false
 	_world_pet_id = next_world_pet.get("id", "")
-	var restored_companion := _world_pet()
-	if restored_companion != null:
-		restored_companion.companion_owner = ENTITY_ID
-		restored_companion.set_stowed(next_world_pet["stowed"])
 	_created_pet_id = next_created_id
 	_created_pet_serial = next_created_serial
-	_recalled_pet.clear()
-	var created_companion := _created_pet()
-	if created_companion != null:
-		created_companion.companion_owner = ENTITY_ID
-	if next_recalled:
-		for entry in candidate["entities"]:
-			if entry["id"] == _created_pet_id:
-				_recalled_pet = entry.duplicate(true)
-				break
-		entities.unregister_entity(_created_pet_id)
-		created_companion.free()
+	var restored_companion := _active_companion()
+	if restored_companion != null:
+		restored_companion.companion_owner = ENTITY_ID
+		var stowed: bool = next_world_pet.get("stowed", next_recalled)
+		if stowed and _companion_storage_is_safe(restored_companion):
+			_place_friend(restored_companion, SPAWN, 0.0)
+		restored_companion.set_stowed(stowed)
 	if is_instance_valid(_tamagotchi_panel):
 		_tamagotchi_panel.hide()
 	evening_stage = int(next_evening["stage"])

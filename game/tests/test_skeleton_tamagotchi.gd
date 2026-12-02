@@ -14,7 +14,7 @@ func _place(body: Node, point: Vector2) -> void:
 
 func _run() -> void:
 	var game = Scene.instantiate()
-	game.profile_path = "user://luna_tamagotchi_regression.json"
+	game.profile_path = "user://luna_tamagotchi_regression_%d.json" % OS.get_process_id()
 	game.get_node("Home").keyboard = false
 	root.add_child(game)
 	await physics_frame
@@ -52,19 +52,47 @@ func _run() -> void:
 	assert(home._apply_consumable([{"id": "CLEAR"}], pet))
 	assert(pet.get_parameter("alive") and pet.has_active_ability("GLOW"))
 	assert(home.toggle_tamagotchi())
-	assert(home.entities.get_entity(Island.TAMAGOTCHI_PET) == null)
+	assert(home._created_pet() == pet and pet.stowed and not pet.visible)
+	assert(home._open_tamagotchi())
+	assert(home._tamagotchi_panel._toggle_button.text == "Позвать")
+	assert(home._tamagotchi_panel._feed_button.disabled and home._tamagotchi_panel._install_button.disabled)
+	home._tamagotchi_panel.hide()
+	assert(home._wand_target(pet.entity_id) == null)
+	assert(not home.entities.query_ids({"category": "fox"}, 24).has(pet.entity_id))
+	assert(not home._apply_consumable([{"id": "RAGE", "value": 20}], pet))
+	assert(home.tamagotchi_configure("fox", pink, 1.1))
+	assert(home._created_pet() == pet and pet.stowed and is_equal_approx(float(pet.get_parameter("size")), 1.1))
+	assert(home.tamagotchi_configure("fox", pink, 0.7))
 	var dormant: Dictionary = home.make_snapshot()
 	assert(dormant["tamagotchi_recalled"])
 	assert(dormant["entities"].filter(func(entry): return entry["id"] == Island.TAMAGOTCHI_PET).size() == 1)
+	dormant.erase("tamagotchi_created")
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(dormant))))
-	assert(home.entities.get_entity(Island.TAMAGOTCHI_PET) == null and home.ability_bank.amount(home.ENTITY_ID, "GLOW") == 0)
+	pet = home._created_pet()
+	assert(pet != null and pet.stowed and pet.has_active_ability("GLOW"))
+	assert(home.ability_bank.amount(home.ENTITY_ID, "GLOW") == 0)
 	var bad: Dictionary = dormant.duplicate(true)
 	bad["evening"]["tamagotchi"] = false
 	assert(not home.apply_snapshot(bad))
+	bad = dormant.duplicate(true)
+	bad["alchemy_vortex"] = {"captured": [Island.TAMAGOTCHI_PET]}
+	assert(not home.apply_snapshot(bad) and home._created_pet() == pet and pet.stowed)
+	assert(await _visit_luma(game))
+	pet = home._created_pet()
+	assert(pet != null and pet.stowed and pet.has_active_ability("GLOW"))
+	var workshop: Dictionary = Island.City.DOORS[2]
+	home._move_home_travelers(workshop["outside"], Island.City.CITY_ID)
+	assert(home.interact() and Island.City.WORKSHOP.has_point(home.actor.position))
 	assert(home.toggle_tamagotchi())
-	pet = home.entities.get_entity(Island.TAMAGOTCHI_PET)
-	assert(pet != null and pet.record.category == "fox" and pet.has_active_ability("GLOW"))
+	assert(home._created_pet() == pet and not pet.stowed and Island.City.WORKSHOP.has_point(pet.position))
+	assert(pet.record.category == "fox" and pet.has_active_ability("GLOW"))
 	assert(pet.get_parameter("color") == pink and is_equal_approx(float(pet.get_parameter("size")), 0.7))
+	assert(game.save_game() and game.load_game())
+	pet = home._created_pet()
+	assert(pet != null and Island.City.WORKSHOP.has_point(pet.position) and pet.has_active_ability("GLOW"))
+	home._move_home_travelers(Island.SPAWN, Island.ISLAND_ID)
+	assert(home.toggle_tamagotchi() and home.toggle_tamagotchi())
+	assert(home._created_pet() == pet and not pet.stowed)
 	assert(home.apply_snapshot(home.make_snapshot()))
 	pet = home.entities.get_entity(Island.TAMAGOTCHI_PET)
 	# Legacy saves infer the first created ID. New saves explicitly separate
@@ -110,7 +138,22 @@ func _run() -> void:
 	assert(not home.tamagotchi_feed() and snack.get_parameter("portions") == 0)
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
 	assert(home.entities.get_entity(Island.CAFE_SNACK).get_parameter("portions") == 0)
+	var path: String = game.profile_path
 	game.queue_free()
 	await process_frame
-	print("M3.144–149: one companion, persistent recall and finite module")
+	for suffix in ["", ".bak", ".tmp", ".next"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+	print("Tamagotchi: same live body, stowed editing, legacy save, public ride, city interior and finite modules")
 	quit()
+
+
+func _visit_luma(game: Node) -> bool:
+	var home = game.home
+	home._move_home_travelers(Island.City.MEADOWS_STATION, Island.Meadows.LOCATION_ID)
+	if not home.interact() or not game._away or not game.save_game() or not game.load_game():
+		return false
+	for frame in 440:
+		if not game._away:
+			return home.actor.location_id == Island.City.CITY_ID
+		await physics_frame
+	return false

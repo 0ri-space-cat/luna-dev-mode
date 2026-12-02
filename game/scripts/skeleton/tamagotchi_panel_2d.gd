@@ -49,7 +49,6 @@ func _ready() -> void:
 	_pick_button.pressed.connect(_pick)
 	layout.add_child(_pick_button)
 	_toggle_button = Button.new()
-	_toggle_button.text = "Позвать / отозвать"
 	_toggle_button.pressed.connect(_toggle)
 	layout.add_child(_toggle_button)
 	_release_button = Button.new()
@@ -96,6 +95,7 @@ func _refresh() -> void:
 	var live_pet: Dictionary = world.pet_configuration()
 	var from_world := live_pet.has("name")
 	var occupied: bool = world.has_tamagotchi_pet()
+	var stowed: bool = live_pet.get("stowed", false)
 	_title.text = "Тамагочи · " + str(live_pet.get("name", "спутник Луны"))
 	_form.visible = not from_world
 	_color.visible = not from_world
@@ -103,10 +103,13 @@ func _refresh() -> void:
 	_pick_button.visible = not occupied
 	_release_button.visible = occupied
 	_feed_button.visible = occupied
+	_feed_button.disabled = stowed
 	_toggle_button.visible = occupied
+	_toggle_button.text = "Позвать" if stowed else "Отозвать"
 	_module.visible = occupied
 	_bank.visible = occupied
 	_install_button.visible = occupied
+	_install_button.disabled = stowed
 	var duplicate: int = world.ability_bank.amount(world.ENTITY_ID, "DUPLICATE")
 	if duplicate > 0 and _module.item_count == 2:
 		_module.add_item("DUPLICATE")
@@ -144,7 +147,10 @@ func _feed() -> void:
 
 
 func _toggle() -> void:
-	_message.text = "Готово" if world.toggle_tamagotchi() else "Сейчас нельзя безопасно позвать или отозвать спутника"
+	if world.toggle_tamagotchi():
+		_message.text = "Спутник в Тамагочи" if world.pet_configuration().get("stowed", false) else "Спутник рядом"
+	else:
+		_message.text = "Сейчас нельзя безопасно позвать или отозвать спутника"
 	_refresh()
 
 

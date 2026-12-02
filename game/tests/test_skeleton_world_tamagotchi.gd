@@ -139,6 +139,20 @@ func _run() -> void:
 	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
 	for retired in Island.RETIRED_ADVENTURE_IDS:
 		assert(_body(retired) == null)
+
+	# A real city resident can be chosen from its own ordinary screen.
+	var cat := _body(Island.City.CAT)
+	_place(cat.position - Vector2(29, 0))
+	await physics_frame
+	assert(home._open_tamagotchi() and home.begin_world_pet_selection())
+	_click(cat)
+	assert(home._world_pet() == cat and home._tamagotchi_panel.visible)
+	assert(home.toggle_tamagotchi() and cat.stowed)
+	_place(Island.SPAWN)
+	assert(home.toggle_tamagotchi() and home._world_pet() == cat and cat.location_id == Island.ISLAND_ID)
+	assert(home.tamagotchi_release() and _body(Island.City.CAT) == cat)
+	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
+	assert(_body(Island.City.CAT).location_id == Island.ISLAND_ID)
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:

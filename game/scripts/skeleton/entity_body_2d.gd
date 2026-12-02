@@ -1011,10 +1011,10 @@ func _can_resize(value: float) -> bool:
 	candidate.safe_margin = 14.0 * value
 	if not candidate.load_snapshot(state, position, surfaces, RECOVERY_HEIGHT):
 		return false
-	if value > body_size:
+	if value > body_size and not stowed:
 		for identity in world_registry.list_ids():
 			var other = world_registry.get_entity(identity)
-			if other == self:
+			if other == self or other.get("stowed") == true:
 				continue
 			if motion.elevation >= other.motion.elevation + other.body_height() or other.motion.elevation >= motion.elevation + BODY_HEIGHT * value:
 				continue
