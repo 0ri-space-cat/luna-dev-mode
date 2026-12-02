@@ -96,7 +96,7 @@ func _refresh() -> void:
 	_color.visible = not from_world
 	_apply_button.text = "Изменить размер" if from_world else ("Изменить спутника" if occupied else "Создать")
 	_pick_button.visible = not occupied
-	_release_button.visible = from_world
+	_release_button.visible = occupied
 	_toggle_button.visible = occupied
 	_module.visible = occupied
 	_bank.visible = occupied
