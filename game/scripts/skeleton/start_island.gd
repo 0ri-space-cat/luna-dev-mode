@@ -2377,6 +2377,7 @@ func has_tamagotchi_pet() -> bool:
 func _world_pet_species(identity: String, category: String) -> bool:
 	return identity not in [BRIDGE_YETI_ID, PASSERBY, City.RAY, TAMAGOTCHI_PET] \
 		and (identity == WaterfallGuardian.ID and category == AxolotlGuard.CATEGORY \
+		or category == "fish" and FISH_POINTS.has(identity) \
 		or category in HeroProfile.ANIMALS and category not in ["fish", "glitch_fox", "return_cat", "double_rabbit"])
 
 
@@ -2385,6 +2386,8 @@ func _tamagotchi_can_bind(body: EntityBody) -> bool:
 			or not body.visible or not body.get_parameter("alive") or body.stowed or body.vortex_captured \
 			or body.magic_stasis_remaining > 0.0 or not body.motion.grounded or body.is_attached() or body.has_passenger() \
 			or _phase_scene(body.position) != _phase_scene(actor.position) or not _within_reach(body.position, body.motion.elevation):
+		return false
+	if body is Fauna and body.aquatic_bounds.has_area() and not _pet_water_support(body, body.position, body.motion.elevation):
 		return false
 	if body.get_parameter("asleep"):
 		return true
@@ -2464,9 +2467,28 @@ func _near_world_pet(body: EntityBody) -> bool:
 
 func _can_recall_world_pet(body: EntityBody) -> bool:
 	return body.get_parameter("alive") and body.motion.grounded and not body.is_attached() and not body.has_passenger() \
-		and not body.vortex_captured and body.magic_stasis_remaining <= 0.0 and body._is_dry(body.position, body.motion.elevation) \
-		and body.motion._has_support(body.position, body.motion.elevation, _decks, true) \
+		and not body.vortex_captured and body.magic_stasis_remaining <= 0.0 \
+		and _pet_recall_support(body) \
 		and not city_tools.stamped.has(body.entity_id) and not yuki.rules.any(func(rule): return rule["host"] == body.entity_id)
+
+
+func _pet_water_support(body: Fauna, point: Vector2, height: float) -> bool:
+	# The current aquatic fauna have an authored pool and bed. Do not invent
+	# a dry habitat or silently transfer their vital SWIM instance.
+	return body.has_vital_swim() and body.aquatic_bounds.grow(-body.foot_radius()).has_point(point) \
+		and body.motion._has_support(point, height, body.surfaces, true) \
+		and not body._is_dry(point, height)
+
+
+func _pet_recall_support(body: EntityBody) -> bool:
+	if body is Fauna and body.aquatic_bounds.has_area():
+		return _pet_water_support(body, body.position, body.motion.elevation)
+	return body._is_dry(body.position, body.motion.elevation) \
+		and body.motion._has_support(body.position, body.motion.elevation, _decks, true)
+
+
+func _pet_arrival_height(body: EntityBody) -> float:
+	return body.birth_height if body is Fauna and body.aquatic_bounds.has_area() else actor.motion.elevation
 
 
 func _toggle_world_pet(body: EntityBody) -> bool:
@@ -2474,9 +2496,10 @@ func _toggle_world_pet(body: EntityBody) -> bool:
 		if not actor.motion.grounded or actor.is_attached():
 			return false
 		var point := _pet_spawn_point(body)
-		if not point.is_finite() or not body.motion.start_on_safe_support(point, actor.motion.elevation, body.surfaces):
+		var height := _pet_arrival_height(body)
+		if not point.is_finite() or not body.motion.start_on_safe_support(point, height, body.surfaces):
 			return false
-		_place_friend(body, point, actor.motion.elevation)
+		_place_friend(body, point, height)
 		body.set_stowed(false)
 		return true
 	if not _can_recall_world_pet(body):
@@ -2488,10 +2511,23 @@ func _toggle_world_pet(body: EntityBody) -> bool:
 
 
 func _pet_spawn_point(body: EntityBody) -> Vector2:
-	var height: float = actor.motion.elevation
+	var height := _pet_arrival_height(body)
 	for offset in [Vector2(42, 0), Vector2(-42, 0), Vector2(0, 42), Vector2(0, -42), Vector2(58, 48), Vector2(-58, 48), Vector2(58, -48), Vector2(-58, -48)]:
 		var point: Vector2 = actor.position + offset
-		if _phase_scene(point) != _phase_scene(actor.position) or not _friend_safe(body, point, height):
+		if _phase_scene(point) != _phase_scene(actor.position):
+			continue
+		if body is Fauna and body.aquatic_bounds.has_area():
+			if not _within_reach(point, height) or not _pet_water_support(body, point, height) \
+					or not body.fits_walls_at(point, height, body.foot_radius()):
+				continue
+			var occupied := false
+			for identity in entities.list_ids():
+				if _placement_overlaps(body, point, height, entities.get_entity(identity) as EntityBody):
+					occupied = true
+					break
+			if occupied:
+				continue
+		elif not _friend_safe(body, point, height):
 			continue
 		return point
 	return Vector2.INF
@@ -5499,6 +5535,8 @@ func _near_ice_area(point: Vector2) -> ActiveDuration:
 
 func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = Vector2.INF,
 		water: WaterVolume = null, impact_height: float = INF, heading: Vector2 = Vector2.ZERO) -> bool:
+	if receiver != null and receiver.stowed:
+		return false
 	if receiver != null and not receiver.get_parameter("alive"):
 		var neutralizing := receiver.life_suspended_remaining > 0.0 and effects == [{"id": "CLEAR"}]
 		if not neutralizing and not _accepts_inactive_flask(receiver, effects):
@@ -6414,7 +6452,7 @@ func _restore_nearby_swim() -> bool:
 
 
 func _in_fish_reach(target: Fauna) -> bool:
-	if target == null or not target.aquatic_bounds.has_area() or not target.get_parameter("alive") \
+	if target == null or target.stowed or not target.aquatic_bounds.has_area() or not target.get_parameter("alive") \
 			or target.location_id != _entity_location(actor.position) or not (actor as EntityBody).accepts_player_input():
 		return false
 	var offset: Vector2 = actor.position - target.position

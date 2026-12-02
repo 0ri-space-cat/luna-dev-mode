@@ -52,6 +52,8 @@ func _run() -> void:
 	assert(not turtle.set_parameter("luna_relation", "HOSTILE"))
 	assert(home.toggle_tamagotchi() and turtle.stowed and not turtle.visible)
 	assert(home._wand_target(identity) == null)
+	assert(identity not in home.entities.query_ids({"category": turtle.record.category}))
+	assert(not home._apply_consumable([{"id": "RAGE", "value": 20}], turtle))
 	assert(not home._spawn_is_occupied(turtle.position, turtle.motion.elevation))
 	assert(game.save_game())
 	var malformed := home.make_snapshot()
@@ -93,6 +95,24 @@ func _run() -> void:
 	assert(home.tamagotchi_release() and giant.get_parameter("luna_relation") == "HOSTILE")
 	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
 	assert(_body(Guard.ID).location_id == Island.ISLAND_ID and _body(identity).has_active_ability("GLOW"))
+
+	# The same natural fish can be recalled, but must be summoned into its
+	# actual supported habitat. Its vital module and identity are conserved.
+	var fish := _body("DEV_POOL_FISH_A") as Island.Fauna
+	var fish_id := fish.entity_id
+	_place(Vector2(2478, 375))
+	home._place_friend(fish, Vector2(2530, 375), Island.Lake.BED_HEIGHT)
+	assert(home.tamagotchi_bind(fish_id) and home.toggle_tamagotchi() and fish.stowed)
+	assert(not home._in_fish_reach(fish))
+	_place(Island.SPAWN)
+	assert(not home.toggle_tamagotchi() and fish.stowed)
+	assert(game.save_game() and game.load_game())
+	fish = _body(fish_id) as Island.Fauna
+	assert(fish.stowed and fish.has_vital_swim())
+	_place(Vector2(2478, 375))
+	assert(home.toggle_tamagotchi() and not fish.stowed and fish.has_vital_swim())
+	assert(fish.motion.elevation == Island.Lake.BED_HEIGHT and fish.aquatic_bounds.has_point(fish.position))
+	assert(home.tamagotchi_release() and _body(fish_id) == fish and not home.has_tamagotchi_pet())
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:

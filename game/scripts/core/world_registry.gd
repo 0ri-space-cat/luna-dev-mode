@@ -178,6 +178,8 @@ func query_ids(selector: Dictionary, limit: int = 16) -> Array[String]:
 		var actor: Node = get_entity(entity_id)
 		if actor == null or not actor.has_method("get_parameter"):
 			continue
+		if actor.has_method("is_stowed") and actor.call("is_stowed"):
+			continue
 		var record: Variant = actor.get("record")
 		if record == null:
 			continue
