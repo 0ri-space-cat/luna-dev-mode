@@ -1,0 +1,140 @@
+extends SceneTree
+
+const Scene = preload("res://scenes/skeleton/adventure.tscn")
+const Adventure = preload("res://scripts/skeleton/adventure.gd")
+const Island = Adventure.Island
+const Map = Island.WaterfallGuardian
+const W1 = Island.Valley
+const PINK := "W1_AXOLOTL_PINK"
+const GOLD := "W1_AXOLOTL_GOLD"
+
+var game: Adventure
+var home: Island
+var profile := "user://luna_axolotl_encounter_%d.json" % OS.get_process_id()
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	Engine.time_scale = 3.0
+	game = Scene.instantiate()
+	game.profile_path = profile
+	home = game.get_node("Home")
+	home.keyboard = false
+	root.add_child(game)
+	await physics_frame
+	var legacy := home.make_snapshot()
+	legacy.erase("axolotl_layout")
+	legacy["entities"] = legacy["entities"].filter(func(entry): return not W1.AXOLOTLS.has(entry["id"]))
+	assert(game.apply_local_rollback(legacy) and game.apply_local_rollback(legacy))
+	assert(home.entities.query_ids({"category": Island.Axolotl.SPECIES}).size() == W1.AXOLOTLS.size())
+	assert(home._set_wand_mode(home.AccessState.PLAYFUL))
+	home._move_home_travelers(Island.SecretFinds.FLUTE_POINT, home.ForestBank.LOCATION_ID, Island.SecretFinds.FLUTE_HEIGHT)
+	assert(home.interact() and home.flute_owned)
+	home._move_home_travelers(Vector2(2210, 426), W1.LOCATION_ID)
+	assert(home.world_clock.set_time_of_day(9 * 60 + 4))
+	var pink := _body(PINK)
+	var gold := _body(GOLD)
+	for frame in 30:
+		await physics_frame
+		if pink.emotion == "AFFECTION" and gold.emotion == "AFFECTION":
+			break
+	assert(pink.attention == gold and gold.attention == pink and pink.emotion == "AFFECTION")
+	assert(pink.get_parameter("luna_relation") == "NEUTRAL" and gold.get_parameter("luna_relation") == "NEUTRAL")
+	assert(home.world_clock.set_time_of_day(9 * 60))
+	for frame in 46:
+		await physics_frame
+		if W1.ORDINARY_POOL.has_point(pink.position) and W1.ORDINARY_POOL.has_point(gold.position) \
+				and pink.motion.elevation < -1.0 and gold.motion.elevation < -1.0:
+			break
+	assert(pink.motion.elevation < -1.0 and gold.motion.elevation < -1.0)
+	assert(home.perform_music(home.Music.PHRASES["M02"]))
+	for frame in 70:
+		await physics_frame
+		if pink.motion.grounded and not W1.ORDINARY_POOL.has_point(pink.position):
+			break
+	assert(pink.motion.grounded and not W1.ORDINARY_POOL.has_point(pink.position),
+		"M02 bank approach: %s at height %s" % [pink.position, pink.motion.elevation])
+	for target: Vector2 in [Vector2(2208, 382), Vector2(2208, 351), Map.ENTRY]:
+		assert(await _walk_to(target))
+	for frame in 50:
+		await physics_frame
+		if home.waterfall_guardian._following_axolotl() != null:
+			break
+	assert(home.waterfall_guardian._following_axolotl() != null,
+		"M02 portal approach: %s and %s while Luna is %s" % [pink.position, gold.position, home.actor.position])
+	assert(home.interact() and home.actor.location_id == Map.PLACE)
+	var visitor: Island.Axolotl
+	for identity: String in W1.AXOLOTLS:
+		var animal := _body(identity)
+		if animal.location_id == Map.PLACE:
+			assert(visitor == null)
+			visitor = animal
+	assert(visitor != null and visitor.position.distance_to(home.actor.position) < 55.0)
+	var visitor_id := visitor.entity_id
+	assert(visitor == pink or visitor == gold)
+	assert(home.request_wand_parameter_edit(visitor_id, "LUNA_RELATION", "FRIEND"))
+	assert(home.request_wand_parameter_edit(visitor_id, "BEHAVIOR_MODE", "FOLLOW"))
+	assert(await _walk_to(Vector2(8511, 3105)))
+	var guard := _body(Map.ID)
+	assert(await _wait_for(guard, "AFFECTION"))
+	assert(guard.attention == visitor and visitor.attention == guard)
+	assert(not home.waterfall_guardian._is_hostile(guard) and guard.get_parameter("luna_relation") == "HOSTILE")
+
+	assert(home._apply_consumable([{"id": "CHARM", "value": 20}], visitor))
+	assert(await _wait_for(guard, "JEALOUS") and home.waterfall_guardian._is_hostile(guard))
+	assert(home._apply_consumable([{"id": "CLEAR"}], visitor))
+	assert(await _wait_for(guard, "AFFECTION") and not home.waterfall_guardian._is_hostile(guard))
+	assert(home.request_wand_parameter_edit(visitor_id, "LUNA_RELATION", "LOVE"))
+	assert(await _wait_for(guard, "JEALOUS"))
+	assert(game.save_game() and game.load_game())
+	visitor = _body(visitor_id)
+	guard = _body(Map.ID)
+	assert(visitor.location_id == Map.PLACE and visitor.get_parameter("luna_relation") == "LOVE")
+	assert(await _wait_for(guard, "JEALOUS"))
+	assert(home.request_wand_parameter_edit(visitor_id, "LUNA_RELATION", "FRIEND"))
+	assert(await _wait_for(guard, "AFFECTION"))
+	assert(await _walk_to(Map.LEAVE))
+	for frame in 80:
+		await physics_frame
+		if home.waterfall_guardian._following_axolotl() == visitor:
+			break
+	assert(home.waterfall_guardian._following_axolotl() == visitor)
+	assert(home.interact() and home.actor.location_id == W1.LOCATION_ID)
+	assert(visitor.location_id == W1.LOCATION_ID and not game.white_discovered and home.social.meetings.is_empty())
+
+	game.queue_free()
+	await process_frame
+	for suffix in ["", ".bak", ".tmp", ".next"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
+	print("Axolotls: mutual W1 cues, real M02 escort, FOLLOW, Amora and LOVE jealousy, saved identity and safe retreat passed")
+	quit()
+
+
+func _body(identity: String) -> Island.Axolotl:
+	return home.entities.get_entity(identity) as Island.Axolotl
+
+
+func _wait_for(body: Island.Axolotl, mood: String) -> bool:
+	for frame in 160:
+		await physics_frame
+		if body.emotion == mood:
+			return true
+	print("Expected ", mood, ", got ", body.emotion, " at ", body.position,
+		" with ", body.attention.position if is_instance_valid(body.attention) else "no nearby axolotl")
+	return false
+
+
+func _walk_to(destination: Vector2) -> bool:
+	for frame in 260:
+		var offset: Vector2 = destination - home.actor.position
+		if offset.length() <= 5.0:
+			home.apply_player_input(Vector2.ZERO)
+			return true
+		home.apply_player_input(offset.normalized() * 0.38)
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	print("Unable to reach ", destination, " from ", home.actor.position)
+	return false

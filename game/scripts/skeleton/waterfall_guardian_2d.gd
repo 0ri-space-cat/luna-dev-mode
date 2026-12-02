@@ -112,8 +112,43 @@ func _move(point: Vector2) -> bool:
 	var address: String = home._entity_location(point)
 	if not home._ordinary_arrival_is_safe(address, point):
 		return false
+	var visitor = _following_axolotl() if point == ARRIVAL or point in RETURN_POINTS else null
 	home._move_home_travelers(point, address)
+	if visitor != null:
+		_place_visitor(visitor, point, address)
 	return true
+
+
+func _following_axolotl() -> Node:
+	var player = home.actor
+	var nearest: Node
+	var distance := 62.0
+	for identity: String in home.entities.query_ids({"category": "axolotl", "alive": true}):
+		var animal = home.entities.get_entity(identity)
+		var gap: float = animal.position.distance_to(player.position)
+		if animal.location_id != player.location_id or gap >= distance or not animal._can_act() \
+				or not animal.get_parameter("ai_enabled") or animal.get_parameter("control_source") != "NONE" \
+				or animal.is_attached() or animal.has_passenger() or absf(animal.motion.elevation - player.motion.elevation) > 12.0:
+			continue
+		var heard: bool = animal.music_interest.is_finite() and animal.get_parameter("luna_relation") not in ["HOSTILE", "AFRAID"]
+		if not heard and not animal.follows_luna():
+			continue
+		distance = gap
+		nearest = animal
+	return nearest
+
+
+func _place_visitor(visitor: Node, point: Vector2, address: String) -> void:
+	for offset: Vector2 in [Vector2(29, 21), Vector2(-29, 21), Vector2(0, -36), Vector2(0, 36)]:
+		var arrival := point + offset
+		if home._entity_location(arrival) != address or not visitor.motion._has_support(arrival, 0.0, home._decks, true) \
+				or not visitor.fits_walls_at(arrival, 0.0, visitor.foot_radius()) or not visitor._is_dry(arrival, 0.0):
+			continue
+		if home.entities.list_ids().any(func(identity):
+			return home._placement_overlaps(visitor, arrival, 0.0, home.entities.get_entity(identity))):
+			continue
+		home._place_friend(visitor, arrival, 0.0)
+		return
 
 
 func pull_to_anchor() -> bool:
@@ -184,6 +219,17 @@ func tick(delta: float) -> void:
 		actor.secondary_step_obstacle = null
 		guard.set_body_obstacle(false)
 		guard.autonomous_destination = Vector2.INF
+		if _mutual_attention(guard):
+			var other = guard.attention
+			var distance: float = guard.position.distance_to(other.position)
+			var space: float = guard.foot_radius() + other.foot_radius() + 10.0
+			guard.autonomous_destination = guard.position
+			if distance > space:
+				var towards: Vector2 = guard.position.direction_to(other.position)
+				var approach: Vector2 = other.position - towards * space
+				if guard._clear_step(guard.position + towards * 12.0, guard.motion.elevation) \
+						and guard.motion._has_support(approach, guard.motion.elevation, home._decks, true):
+					guard.autonomous_destination = approach
 		if _phase != "den":
 			_begin("den")
 			queue_redraw()
@@ -220,8 +266,14 @@ func tick(delta: float) -> void:
 
 func _is_hostile(guard: Node) -> bool:
 	return guard._can_act() and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
+		and not _mutual_attention(guard) \
 		and guard.get_parameter("luna_relation") == "HOSTILE" and guard.get_parameter("behavior_mode") == "CHASE" \
 		and guard.get_parameter("target_group") == "LUNA" and float(guard.get_parameter("speed")) > 0.0
+
+
+func _mutual_attention(guard: Node) -> bool:
+	return guard.emotion == "AFFECTION" and is_instance_valid(guard.attention) \
+		and guard.can_court(guard.attention) and guard.attention._can_act() and not guard.attention.loves_luna()
 
 
 func _begin(next: String) -> void:

@@ -13,6 +13,12 @@ const ForestDepths = preload("res://scripts/skeleton/forest_depths_2d.gd")
 const MusicPavilion = preload("res://scripts/skeleton/music_pavilion_2d.gd")
 const WaterfallGuardian = preload("res://scripts/skeleton/waterfall_guardian_2d.gd")
 const AxolotlGuard = preload("res://scripts/skeleton/axolotl_guard_2d.gd")
+const Axolotl = preload("res://scripts/skeleton/axolotl_body_2d.gd")
+var _initial_axolotls: Array[Dictionary] = []
+var _axolotl_contact := 0.0
+var _axolotl_pair := ""
+var _axolotl_rivalry := false
+var _axolotl_sample := 0.0
 const FairyMap = preload("res://scripts/skeleton/fairy_realm_layout.gd")
 const FairyRealm = preload("res://scripts/skeleton/fairy_realm_2d.gd")
 const MeadowWell = preload("res://scripts/skeleton/meadow_well_2d.gd")
@@ -618,11 +624,11 @@ func _entity_limit() -> int:
 		return super._entity_limit()
 	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
 		+ (2 if fairy_realm_enabled else 0) + (1 if waterfall_guardian_enabled else 0) + 1 \
-		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size()
+		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size()
 
 
 func _starts_alive(category: String) -> bool:
-	return category in [AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "fish", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
+	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "fish", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
 
 
 func _editor_parent() -> Node:
@@ -799,6 +805,7 @@ func _ready() -> void:
 		_time_ruin.setup(self)
 		_setup_anomalies()
 		_spawn_quiet_region_fauna()
+		_spawn_axolotls()
 		_setup_f2_food()
 		meadow_well = MeadowWell.new()
 		add_child(meadow_well)
@@ -4562,11 +4569,68 @@ func _tick_music(delta: float) -> void:
 	for identity in entities.list_ids():
 		var animal := entities.get_entity(identity) as EntityBody
 		animal.music_interest = Vector2.INF
-		if _attraction.remaining <= 0.0 or animal.record.category not in ["fox", "trollik", "crab", "turtle", "mirror_snail"] \
+		if _attraction.remaining <= 0.0 or animal.record.category not in ["fox", "trollik", "crab", "turtle", "mirror_snail", Axolotl.SPECIES] \
 				or animal.location_id != _entity_location(actor.position) or animal.position.distance_to(actor.position) > 160.0 \
 				or not animal.get_parameter("alive") or not animal.visible:
 			continue
 		animal.music_interest = actor.position
+
+
+func _tick_axolotls(delta: float) -> void:
+	_axolotl_sample += delta
+	if _axolotl_sample < 0.15:
+		return
+	var elapsed := _axolotl_sample
+	_axolotl_sample = 0.0
+	var local: Array[Axolotl] = []
+	for identity: String in entities.query_ids({"category": Axolotl.SPECIES}):
+		var animal := entities.get_entity(identity) as Axolotl
+		if animal != null:
+			local.append(animal)
+	var guard := entities.get_entity(WaterfallGuardian.ID) as Axolotl
+	if guard != null:
+		local.append(guard)
+	for body in local:
+		var nearest: Axolotl
+		var distance := Axolotl.MATE_REACH ** 2
+		for other in local:
+			if other == body or not body.can_court(other) or not other.can_court(body):
+				continue
+			var gap := body.position.distance_squared_to(other.position)
+			if gap < distance:
+				nearest = other
+				distance = gap
+		body.attention = nearest if body == guard or not body.loves_luna() else null
+	for body in local:
+		if body == guard:
+			continue
+		var other := body.attention as Axolotl
+		var mutual := is_instance_valid(other) and other.attention == body and body.position.distance_to(other.position) <= 68.0
+		body.cue("AFFECTION" if mutual else ("INTEREST" if other != null else ""))
+		if body.location_id == Valley.LOCATION_ID and Valley.W1_EAST.grow(20.0).has_point(body.position):
+			var at_bank: Vector2 = body.birth_point
+			var swims := int(world_clock.minute_of_day()) % 8 >= 4
+			body.ambient_destination = at_bank + Vector2(-24, -12) if swims else at_bank
+		else:
+			body.ambient_destination = Vector2.INF
+	if guard == null:
+		return
+	var other := guard.attention as Axolotl
+	var key := other.entity_id if is_instance_valid(other) else ""
+	var rivalry := not key.is_empty() and other.loves_luna()
+	if key != _axolotl_pair or rivalry != _axolotl_rivalry:
+		_axolotl_pair = key
+		_axolotl_rivalry = rivalry
+		_axolotl_contact = 0.0
+	_axolotl_contact += elapsed if not key.is_empty() else 0.0
+	if key.is_empty():
+		guard.cue("")
+	elif _axolotl_contact < Axolotl.CONTACT_SECONDS:
+		guard.cue("INTEREST")
+	elif rivalry:
+		guard.cue("JEALOUS")
+	else:
+		guard.cue("AFFECTION" if other.attention == guard and guard.position.distance_to(other.position) <= 85.0 else "INTEREST")
 
 
 func _tick_shell_collection() -> void:
@@ -5748,6 +5812,23 @@ func _spawn_quiet_region_fauna() -> void:
 			_initial_quiet_region_states.append(entry.duplicate(true))
 
 
+func _spawn_axolotls() -> void:
+	for identity: String in Valley.AXOLOTLS:
+		var data: Dictionary = Valley.AXOLOTLS[identity]
+		var body := spawn_entity({"id": identity, "category": Axolotl.SPECIES,
+			"label": "Аксолотль", "material": "FABRIC"}, data["point"], 0.0) as Axolotl
+		if body == null:
+			push_error("Could not place " + identity)
+			continue
+		body.configure_water(0.0, true)
+		body.set_parameter("size", 0.65)
+		body.set_parameter("speed", 0.85)
+		body.set_parameter("color", data["color"])
+	for entry: Dictionary in make_snapshot()["entities"]:
+		if Valley.AXOLOTLS.has(entry["id"]):
+			_initial_axolotls.append(entry)
+
+
 func _spawn_observation_fixture() -> void:
 	forest_bank = FOREST_BANK_SCENE.instantiate()
 	add_child(forest_bank)
@@ -6014,7 +6095,13 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if waterfall_guardian_enabled and identity == WaterfallGuardian.ID and category == AxolotlGuard.CATEGORY:
 		var guard := AxolotlGuard.new()
 		guard.birth_point = WaterfallGuardian.DEN
+		guard.luna_id = ENTITY_ID
 		return guard
+	if observation_fixture and category == Axolotl.SPECIES:
+		var amphibian := Axolotl.new()
+		amphibian.birth_point = Valley.AXOLOTLS.get(identity, {}).get("point", Valley.W1_EAST.get_center())
+		amphibian.luna_id = ENTITY_ID
+		return _track_fauna(amphibian)
 	if fairy_realm_enabled and identity == FairyMap.FOX_ID and category == "slime_fox":
 		return FairyFox.new()
 	if fairy_realm_enabled and identity == FairyMap.CANOPY_RESIDENT and category == "fairy":
@@ -6602,6 +6689,7 @@ func _physics_process(delta: float) -> void:
 		_observe_city_tools()
 		_tick_stamps(effect_delta)
 		_tick_music(effect_delta)
+		_tick_axolotls(effect_delta)
 		_tick_coastal_shell_interest()
 		_tick_coastal_turtle_interest()
 		_tick_fox_procession()
@@ -7979,6 +8067,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 				entry["editor"]["behavior_mode"] = _forward_behavior
 	if observation_fixture:
 		data["observation_layout"] = 1
+		data["axolotl_layout"] = 1
 		if _time_ruin != null and _time_ruin.standing:
 			data["time_ruin_restored"] = true
 	if ecology_fixture:
@@ -8595,6 +8684,15 @@ func apply_snapshot(data: Dictionary) -> bool:
 				candidate["entities"].append(waterfall_guardian.initial_guard.duplicate(true))
 		elif candidate["guardian_layout"] != 1:
 			return false
+	if observation_fixture and not candidate.has("axolotl_layout"):
+		if _initial_axolotls.size() != Valley.AXOLOTLS.size():
+			return false
+		candidate = candidate.duplicate(true)
+		for initial: Dictionary in _initial_axolotls:
+			if not candidate["entities"].any(func(entry): return entry.get("id") == initial["id"]):
+				candidate["entities"].append(initial.duplicate(true))
+	elif observation_fixture and candidate["axolotl_layout"] != 1:
+		return false
 	var plank: Dictionary = {}
 	for state in candidate["entities"]:
 		if state is Dictionary and state.get("id") == Meadows.PLANK_ID and state.get("category") == "prop":
@@ -9051,6 +9149,9 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 		if not resident is Fauna or resident.record.category != Meadows.QUIET_FAUNA[identity]["category"]:
 			return false
 	if observation_fixture:
+		for identity in Valley.AXOLOTLS:
+			if not candidates.get(identity) is Axolotl:
+				return false
 		for identity in QuietRegions.FAUNA:
 			var region_resident: EntityBody = candidates.get(identity)
 			if not region_resident is Fauna or region_resident.record.category != QuietRegions.FAUNA[identity]["category"]:

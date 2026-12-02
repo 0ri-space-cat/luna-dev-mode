@@ -53,7 +53,7 @@ func _init() -> void:
 	})
 	register_parameter({
 		"id": "luna_relation", "label": "LUNA_RELATION", "display_name": "Отношение к Луне", "kind": "enum", "default": "NEUTRAL",
-		"choices": [{"name":"NEUTRAL","value":"NEUTRAL"},{"name":"FRIEND","value":"FRIEND"},{"name":"HOSTILE","value":"HOSTILE"},{"name":"AFRAID","value":"AFRAID"}],
+		"choices": [{"name":"NEUTRAL","value":"NEUTRAL"},{"name":"FRIEND","value":"FRIEND"},{"name":"HOSTILE","value":"HOSTILE"},{"name":"AFRAID","value":"AFRAID"},{"name":"LOVE","value":"LOVE"}],
 		"hint": "Любит меня, боится или хочет прибить."
 	})
 	register_parameter({

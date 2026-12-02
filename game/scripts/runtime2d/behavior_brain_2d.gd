@@ -34,7 +34,7 @@ func direction_for(actor: CharacterBody2D, registry, delta: float) -> Vector2:
 	var mode := str(actor.get_parameter("behavior_mode"))
 	if mode == "AUTO":
 		match str(actor.get_parameter("luna_relation")):
-			"FRIEND": mode = "FOLLOW"
+			"FRIEND", "LOVE": mode = "FOLLOW"
 			"HOSTILE": mode = "CHASE"
 			"AFRAID": mode = "FLEE"
 			_: mode = "WANDER"

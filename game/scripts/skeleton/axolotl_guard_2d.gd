@@ -1,4 +1,4 @@
-extends "res://scripts/skeleton/fauna_body_2d.gd"
+extends "res://scripts/skeleton/axolotl_body_2d.gd"
 ## The waterfall guardian is an ordinary living Entity with a saved body.
 
 const CATEGORY := "giant_axolotl"

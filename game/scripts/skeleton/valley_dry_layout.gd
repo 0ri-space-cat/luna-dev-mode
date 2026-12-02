@@ -16,6 +16,11 @@ const W1_WEST := Rect2(2035, 365, 45, 110)
 const W1_SOUTH := Rect2(2035, 465, 190, 45)
 const W1_EAST := Rect2(2170, 365, 55, 110)
 const W1_DECKS := [W1_NORTH, W1_WEST, W1_SOUTH, W1_EAST]
+const AXOLOTLS := {
+	"W1_AXOLOTL_PINK": {"point": Vector2(2188, 427), "color": Color("#ed9fbd")},
+	"W1_AXOLOTL_GOLD": {"point": Vector2(2186, 455), "color": Color("#e8c770")},
+	"W1_AXOLOTL_ROSE": {"point": Vector2(2059, 434), "color": Color("#d88fa9")},
+}
 const CRYSTAL_ID := "ET_CRYSTAL_CAVES"
 const W7_APPROACH := Rect2(2770, 375, 150, 88)
 const W7_NICHE := Rect2(2870, 300, 245, 200)

@@ -12,7 +12,7 @@ const NAMES := {LUNA: "Луна", ONI: "Они", YUKI: "Юки", ORI: "Ори", 
 const DESCRIPTIONS := {LUNA: "Обычный профиль", YUKI: "Общие возможности", MIA: "Общие возможности", ORI: "Общие возможности", LEIA: "Зверьки тянутся к Лее", TOFFI: "Видит незримых существ", ONI: "Изнанка с закрытыми глазами"}
 # Authored animal categories in the current graybox; no size condition.
 const ANIMALS := ["cat", "fox", "ray", "lizard", "trollik", "crab", "turtle",
-	"mirror_snail", "fish", "octopus", "mouse", "yeti", "glitch_fox", "return_cat", "double_rabbit"]
+	"mirror_snail", "fish", "axolotl", "octopus", "mouse", "yeti", "glitch_fox", "return_cat", "double_rabbit"]
 var active := LUNA
 
 
