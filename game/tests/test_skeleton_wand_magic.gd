@@ -42,6 +42,8 @@ func _run() -> void:
 	assert(_catalogue_migration())
 	assert(await _cave_interactions())
 	assert(home.apply_snapshot(baseline))
+	assert(_cave_legacy_clearance())
+	assert(home.apply_snapshot(baseline))
 	assert(await _highland_air_magic())
 	assert(home.apply_snapshot(baseline))
 	assert(await _forest_illusion())
@@ -377,8 +379,10 @@ func _highland_air_magic() -> bool:
 	assert(home.select_wand_spell(0) and home.cast_wand_spell(destination - Vector2(0, destination_height + 8.0)))
 	assert(home.actor.position == destination and not home.actor.motion.grounded and ray.position == origin)
 	assert(home.actor.motion.snapshot()["anchor"] == [origin.x, origin.y, 0.0])
+	var swapped_height := home.actor.motion.elevation
+	assert(is_equal_approx(swapped_height, destination_height))
 	assert(game.save_game() and game.load_game())
-	assert(not home.actor.motion.grounded and home.actor.motion.elevation == destination_height)
+	assert(not home.actor.motion.grounded and home.actor.motion.elevation == swapped_height)
 	for frame in 100:
 		await physics_frame
 		if home.actor.motion.grounded:
@@ -440,6 +444,38 @@ func _cave_grass_bridge() -> bool:
 	home.apply_player_input(Vector2.ZERO)
 	assert(Island.MiaLab.FAR_BANK.has_point(home.actor.position) and home.actor.motion.grounded)
 	assert(home.alchemy_supports.plan("GRASS_BRIDGE", Vector2(1850, 828), 0.0, 30.0).is_empty())
+	assert(game.load_game() and Island.MiaLab.SHALLOW.has_point(home.actor.position))
+	home.alchemy_supports.tick(45.0, home.entities.list_ids())
+	for frame in 20:
+		await physics_frame
+	assert(home.alchemy_supports.snapshot().is_empty() and home.actor.motion.elevation < 0.0)
+	home.apply_player_input(Vector2.RIGHT)
+	for frame in 170:
+		await physics_frame
+		if Island.MiaLab.LOWER.has_point(home.actor.position) and home.actor.motion.grounded:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(Island.MiaLab.LOWER.has_point(home.actor.position) and home.actor.motion.grounded)
+	return true
+
+
+func _cave_legacy_clearance() -> bool:
+	var original := Vector2(1746, 1137)
+	var approach := Vector2(1700, 1137)
+	home._move_home_travelers(approach, home._entity_location(approach), 18.0)
+	var state := home.make_snapshot()
+	for entry: Dictionary in state["entities"]:
+		if entry["id"] == Island.ENTITY_ID:
+			entry["position"] = [original.x, original.y]
+			entry["motion"]["anchor"] = [original.x, original.y, 18.0]
+	assert(not home.apply_snapshot(state))
+	state["address_schema"] = Island.CAVE_CLEARANCE_SCHEMA - 1
+	assert(home.apply_snapshot(state))
+	var safe := home.actor.position
+	assert(safe.distance_to(original) < 30.0 and safe != original)
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == 18.0)
+	assert(home.actor.motion.snapshot()["anchor"] == [safe.x, safe.y, 18.0])
+	assert(game.save_game() and game.load_game() and home.actor.position == safe)
 	return true
 
 

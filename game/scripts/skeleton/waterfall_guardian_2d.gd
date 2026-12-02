@@ -133,6 +133,28 @@ func restore() -> void:
 	_hit = false
 
 
+func schedule_editor_roar(editor: Control) -> void:
+	var guard = home.entities.get_entity(ID)
+	if guard == null or not _can_interrupt_editor(guard):
+		return
+	var window := editor.get_instance_id()
+	var body: int = guard.get_instance_id()
+	get_tree().create_timer(0.5, true, false, true).timeout.connect(func():
+		if not is_instance_valid(home) or not is_instance_valid(home._debug_editor) \
+				or home._debug_editor.get_instance_id() != window:
+			return
+		var current = home.entities.get_entity(ID)
+		if current == null or current.get_instance_id() != body or not _can_interrupt_editor(current):
+			return
+		home._toggle_debug_editor()
+		home.get_node("Interface/SaveNotice").text = "Гигантский аксолотль взревел.")
+
+
+func _can_interrupt_editor(guard: Node) -> bool:
+	return _is_hostile(guard) and guard.visible and owns(home.actor.position) \
+		and owns(guard.position) and home.actor.position.distance_to(guard.position) <= 235.0
+
+
 func tick(delta: float) -> void:
 	var guard = home.entities.get_entity(ID)
 	if guard == null or _bar == null:
@@ -197,7 +219,7 @@ func tick(delta: float) -> void:
 
 
 func _is_hostile(guard: Node) -> bool:
-	return guard.get_parameter("alive") and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
+	return guard._can_act() and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
 		and guard.get_parameter("luna_relation") == "HOSTILE" and guard.get_parameter("behavior_mode") == "CHASE" \
 		and guard.get_parameter("target_group") == "LUNA" and float(guard.get_parameter("speed")) > 0.0
 

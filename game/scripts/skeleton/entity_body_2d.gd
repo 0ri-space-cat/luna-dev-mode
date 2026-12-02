@@ -36,6 +36,9 @@ var secondary_step_obstacle: SkeletonElevationBody2D
 var autonomous_destination := Vector2.INF
 # Transient flight intent, derived from ordinary resident schedule.
 var autonomous_flight_target := Vector3.INF
+var _autonomous_flight_engaged := false
+const MAX_SLEEP_SECONDS := 40.0
+var sleep_remaining := 0.0
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
 var magic_stasis_remaining := 0.0
@@ -102,6 +105,8 @@ func set_stowed(value: bool) -> void:
 
 
 func get_parameter(key: String) -> Variant:
+	if key == "asleep" and sleep_remaining > 0.0:
+		return true
 	return record.get_parameter(key)
 
 
@@ -231,6 +236,8 @@ func set_parameter(key: String, value: Variant) -> bool:
 		record.parameters[key] = value
 		if key == "alive" and value:
 			life_suspended_remaining = 0.0
+		elif not value:
+			sleep_remaining = 0.0
 		if not _can_act():
 			_stop_active_motion()
 		return true
@@ -254,7 +261,7 @@ func configure_dynamics(mass: float, bounciness: float) -> bool:
 	return true
 
 func life_snapshot() -> Dictionary:
-	var data := {"alive": get_parameter("alive"), "asleep": get_parameter("asleep")}
+	var data := {"alive": get_parameter("alive"), "asleep": record.get_parameter("asleep")}
 	var health: int = get_parameter("health")
 	if health != record.registry.get_spec(record.category, "health")["default"]:
 		data["health"] = health
@@ -310,6 +317,7 @@ func suspend_life(seconds: float) -> bool:
 	life_suspended_remaining = seconds
 	if has_temporary_life_only():
 		record.parameters["alive"] = false
+		sleep_remaining = 0.0
 		_stop_active_motion()
 		return true
 	if not set_parameter("alive", false):
@@ -713,6 +721,16 @@ func jump() -> void:
 		super.jump()
 
 
+func try_fall_asleep(seconds: float) -> bool:
+	if not is_finite(seconds) or seconds <= 0.0 or not get_parameter("alive") or not visible \
+			or stowed or vortex_captured or is_attached() or has_passenger() \
+			or (not motion.grounded and not (can_swim() and _current_water() != null)):
+		return false
+	sleep_remaining = maxf(sleep_remaining, minf(seconds, MAX_SLEEP_SECONDS))
+	_stop_active_motion()
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if magic_stasis_remaining > 0.0:
 		magic_stasis_remaining = maxf(0.0, magic_stasis_remaining - delta)
@@ -725,6 +743,7 @@ func _physics_process(delta: float) -> void:
 		_impulse_velocity = Vector2.ZERO
 		return
 	delta *= motion_time_scale()
+	sleep_remaining = maxf(0.0, sleep_remaining - delta)
 	_sync_ability_glow()
 	if not _can_act() or root_remaining > 0.0:
 		_stop_active_motion()
@@ -736,8 +755,11 @@ func _physics_process(delta: float) -> void:
 			var offset := Vector2(autonomous_flight_target.x, autonomous_flight_target.y) - position
 			direction = (offset / 45.0).limit_length(0.35)
 			thrust_requested = motion.elevation + motion.vertical_speed * 0.18 < autonomous_flight_target.z
+			_autonomous_flight_engaged = true
 		else:
-			thrust_requested = false
+			if _autonomous_flight_engaged:
+				thrust_requested = false
+				_autonomous_flight_engaged = false
 			direction = _wander_on_support(delta)
 	elif not accepts_player_input():
 		_stop_active_motion()
@@ -1045,6 +1067,8 @@ func movement_multiplier() -> float:
 
 
 func take_nonlethal_damage(amount: int) -> void:
+	if amount > 0:
+		sleep_remaining = 0.0
 	var minimum: int = int(record.registry.get_spec(record.category, "health")["min"])
 	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - amount))
 
@@ -1062,6 +1086,9 @@ func _update_thermal_tint() -> void:
 func _draw() -> void:
 	super._draw()
 	var center := Vector2(0, -motion.elevation - body_height() * 0.42)
+	if sleep_remaining > 0.0:
+		draw_string(ThemeDB.fallback_font, center + Vector2(7.0, -body_height() * 0.55), "z z",
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, Color("ddd0fa"))
 	var radius := maxf(foot_radius(), 6.0) + 3.0
 	if jet_remaining > 0.0 and thrust_requested and not is_attached() and _current_water() == null:
 		var nozzle := Vector2(0.0, -motion.elevation + 2.0)

@@ -63,7 +63,9 @@ var rare_elapsed := 0.0
 var rare_body_scale := 1.0
 var rare_tint := Color.WHITE
 const Coast = preload("res://scripts/skeleton/coast_layout.gd")
-const ADDRESS_SCHEMA := 20
+const ADDRESS_SCHEMA := 21
+const CAVE_CLEARANCE_SCHEMA := 21
+var _restoring_legacy_cave := false
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const RuneRoom = preload("res://scripts/skeleton/rune_room_layout.gd")
 const QuietRegions = preload("res://scripts/skeleton/quiet_regions_layout.gd")
@@ -4505,12 +4507,30 @@ func perform_music(phrase: String) -> bool:
 			return musical_buffer_requested.is_valid() and musical_buffer_requested.call()
 		"M09":
 			return _am_music_response()
+		"M11":
+			return _sing_lullaby(actor.position, actor.motion.elevation, 170.0, 30.0)
 		"M06":
 			for point in [CoastExtra.HIGH_VIEW, Vector2(2410, 818), Vector2(2430, 818)]:
 				if _ordinary_arrival_is_safe(Coast.LOCATION_ID, point, 18.0):
 					_move_home_travelers(point, Coast.LOCATION_ID, 18.0)
 					return true
 	return false
+
+
+func _sing_lullaby(point: Vector2, height: float, reach: float, seconds: float) -> bool:
+	var heard := false
+	var scene := _phase_scene(point)
+	var origin := Vector3(point.x, point.y, height + 12.0)
+	for id in entities.list_ids():
+		var animal := entities.get_entity(id) as EntityBody
+		if not (animal is Fauna or animal.record.category in HeroProfile.ANIMALS) \
+				or animal.position.distance_squared_to(point) > reach * reach or _phase_scene(animal.position) != scene:
+			continue
+		var ears := Vector3(animal.position.x, animal.position.y, animal.motion.elevation + 12.0)
+		if origin.distance_squared_to(ears) <= reach * reach \
+				and EntityBody.segment_clears_walls(origin, ears, _walls) and animal.try_fall_asleep(seconds):
+			heard = true
+	return heard
 
 
 func _tick_profile_attraction() -> void:
@@ -5451,6 +5471,7 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"CLEAR":
 				receiver.electric_charge = {}
 				receiver.thermal_state = {}
+				receiver.sleep_remaining = 0.0
 				receiver.resume_suspended_life()
 				if receiver == actor:
 					_world_haste.restore(0.0)
@@ -7872,6 +7893,14 @@ func _court_effect_field() -> Dictionary:
 		"action": dismiss_court_effect}
 
 
+func _open_debug_editor(selected: String) -> void:
+	var already_open := is_instance_valid(_debug_editor)
+	super._open_debug_editor(selected)
+	if not already_open and is_instance_valid(_debug_editor) \
+			and waterfall_guardian != null and selected == WaterfallGuardian.ID:
+		waterfall_guardian.schedule_editor_roar(_debug_editor)
+
+
 func _toggle_debug_editor(selected: String = "") -> void:
 	if not selected.is_empty():
 		if is_instance_valid(_debug_editor):
@@ -8087,7 +8116,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	if next_game_mode not in ["FULLSCREEN", "WINDOWED"]:
 		return false
 	var schema: Variant = data.get("address_schema", 0)
-	if typeof(schema) not in [TYPE_INT, TYPE_FLOAT] or float(schema) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, float(ADDRESS_SCHEMA)]:
+	if not CityTools.number(schema, 0.0, ADDRESS_SCHEMA) or float(schema) != floorf(float(schema)):
 		return false
 	if int(schema) < ADDRESS_SCHEMA:
 		data = _migrate_home_addresses(data, int(schema))
@@ -8631,7 +8660,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 		_time_ruin.apply_state(next_ruin)
 	if _city_infrastructure != null:
 		_city_infrastructure.stage_lift(candidate["entities"])
-	if not super.apply_snapshot(candidate):
+	_restoring_legacy_cave = observation_fixture and int(schema) < CAVE_CLEARANCE_SCHEMA
+	var restored := super.apply_snapshot(candidate)
+	_restoring_legacy_cave = false
+	if not restored:
 		if _city_infrastructure != null:
 			_city_infrastructure.sync()
 		if _time_ruin != null:
@@ -8826,9 +8858,55 @@ func apply_snapshot(data: Dictionary) -> bool:
 	return true
 
 
-# Migrate only location-bearing records from the old schema. Leave all
-# positions, attachment IDs, modules and timers untouched. The normal
-# snapshot validator still checks every position and physical support.
+# Validate old bodies using the normal restored footprint, then move only
+# positions or safe anchors intersecting the new W2 ledge.
+func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
+	if not _restoring_legacy_cave:
+		return super._restore_body_state(body, state)
+	var motion_state: Variant = state.get("motion")
+	if not motion_state is Dictionary:
+		return super._restore_body_state(body, state)
+	var point := _legacy_cave_clearance(body, state.get("position"), motion_state.get("elevation"),
+		motion_state.get("grounded") == true)
+	var anchor: Variant = motion_state.get("anchor")
+	var safe := _legacy_cave_clearance(body, anchor, anchor[2], true) if anchor is Array and anchor.size() == 3 else Vector2.INF
+	if not point.is_finite() and not safe.is_finite():
+		return super._restore_body_state(body, state)
+	var relocated := state.duplicate(true)
+	if point.is_finite():
+		relocated["position"] = [point.x, point.y]
+	if safe.is_finite():
+		relocated["motion"]["anchor"] = [safe.x, safe.y, anchor[2]]
+	return super._restore_body_state(body, relocated)
+
+
+func _legacy_cave_clearance(body: ElevationBody, raw: Variant, height: Variant, require_support: bool) -> Vector2:
+	if not raw is Array or raw.size() not in [2, 3] \
+			or not CityTools.number(raw[0], -100000.0, 100000.0) \
+			or not CityTools.number(raw[1], -100000.0, 100000.0) \
+			or not CityTools.number(height, ElevationBody.RECOVERY_HEIGHT, MiaLab.NICHE_WALL["height"]):
+		return Vector2.INF
+	var point := Vector2(float(raw[0]), float(raw[1]))
+	var radius := body.foot_radius()
+	if ElevationBody.clears_walls(point, float(height), radius, [MiaLab.NICHE_WALL]):
+		return Vector2.INF
+	var bounds: Rect2 = MiaLab.NICHE_WALL["bounds"]
+	var nearest := Vector2.INF
+	var distance := INF
+	for option: Vector2 in [Vector2(bounds.position.x - radius - 1.0, point.y),
+		Vector2(bounds.end.x + radius + 1.0, point.y), Vector2(point.x, bounds.position.y - radius - 1.0),
+		Vector2(point.x, bounds.end.y + radius + 1.0)]:
+		if _entity_location(option) != _entity_location(point) \
+				or not ElevationBody.clears_walls(option, float(height), radius, body.walls) \
+				or (require_support and not body.motion._has_support(option, float(height), body.surfaces, true)):
+			continue
+		if point.distance_squared_to(option) < distance:
+			nearest = option
+			distance = point.distance_squared_to(option)
+	return nearest
+
+
+# Migrate the authored location IDs before validating snapshot geometry.
 func _migrate_home_addresses(source: Dictionary, previous_schema: int) -> Dictionary:
 	var result := source.duplicate(true)
 	var states: Variant = result.get("entities")

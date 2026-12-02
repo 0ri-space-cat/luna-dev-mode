@@ -51,6 +51,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 			passenger._detach_from_carrier()
 			passenger._recover_after_carrier_loss()
 	record.parameters["alive"] = false
+	sleep_remaining = 0.0
 	death_remaining = RESPAWN_SECONDS if life_suspended_remaining <= 0.0 else 0.0
 	death_episode_id = ""
 	last_revived_death_episode_id = ""

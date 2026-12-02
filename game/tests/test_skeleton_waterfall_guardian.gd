@@ -27,6 +27,7 @@ func _run() -> void:
 	assert(game.apply_local_rollback(old_save))
 	var guard = home.entities.get_entity(Map.ID)
 	assert(guard != null and guard.get_parameter("alive"))
+	assert(_learn_lullaby())
 	home._move_home_travelers(Vector2(2160, 299), Island.Valley.LOCATION_ID)
 	assert(await _walk([Vector2(2162, 328), Map.ENTRY]) and home.interact())
 	assert(home.actor.location_id == Map.PLACE and home.access.wand_mode == Access.ORDINARY)
@@ -84,14 +85,63 @@ func _fight_and_edit(guard: Node) -> bool:
 	assert(reached_above and home.actor.position.x >= 8633.0, str(home.actor.position))
 	assert(guard.get_parameter("luna_relation") == "HOSTILE")
 	assert(not home.get_wand_editor_tabs(Map.ID).is_empty())
+	home._toggle_debug_editor()
+	assert(is_instance_valid(home._debug_editor) and game.system_pause.mode == game.SystemPause.EDITOR)
+	await create_timer(0.65, true, false, true).timeout
+	assert(not is_instance_valid(home._debug_editor) and game.system_pause.mode.is_empty())
+	assert("взревел" in home.get_node("Interface/SaveNotice").text and home.access.wand_mode == Access.PLAYFUL)
+	home._open_hack_impact(Map.ID, guard.get_instance_id())
+	assert(is_instance_valid(home._debug_editor))
+	await create_timer(0.65, true, false, true).timeout
+	assert(not is_instance_valid(home._debug_editor) and game.system_pause.mode.is_empty())
+	assert(_play_lullaby() and guard.get_parameter("alive") and guard.get_parameter("asleep"))
+	assert(guard.sleep_remaining > 20.0 and guard.life_suspended_remaining == 0.0)
+	assert(game.save_game() and game.load_game())
+	guard = home.entities.get_entity(Map.ID)
+	assert(guard.get_parameter("asleep") and guard.sleep_remaining > 20.0)
+	home._toggle_debug_editor(Map.ID)
+	assert(is_instance_valid(home._debug_editor))
+	await create_timer(0.65, true, false, true).timeout
+	assert(is_instance_valid(home._debug_editor))
+	home._toggle_debug_editor()
+	guard.take_nonlethal_damage(1)
+	assert(not guard.get_parameter("asleep") and guard.get_parameter("alive"))
 	assert(home.request_wand_parameter_edit(Map.ID, "HEALTH", 54))
 	assert(home.request_wand_parameter_edit(Map.ID, "LUNA_RELATION", "FRIEND"))
+	home._toggle_debug_editor(Map.ID)
+	assert(is_instance_valid(home._debug_editor))
+	await create_timer(0.65, true, false, true).timeout
+	assert(is_instance_valid(home._debug_editor))
+	home._toggle_debug_editor()
 	assert(game.save_game() and game.load_game())
 	await physics_frame
 	guard = home.entities.get_entity(Map.ID)
 	assert(guard.get_parameter("health") == 54 and guard.get_parameter("luna_relation") == "FRIEND")
 	assert(home.actor.get_parameter("health") == 75 and guard.collision_layer == 0)
 	return true
+
+
+func _learn_lullaby() -> bool:
+	var hiding_place := Island.SecretFinds
+	home._move_home_travelers(hiding_place.FLUTE_POINT, home.ForestBank.LOCATION_ID, hiding_place.FLUTE_HEIGHT)
+	assert(home.interact() and home.flute_owned)
+	var fox := home.entities.get_entity("F1_FOX") as Island.EntityBody
+	var point := fox.position + Vector2(0, 35)
+	home._move_home_travelers(point, home._entity_location(point))
+	assert(_play_lullaby() and fox.get_parameter("alive") and fox.get_parameter("asleep"))
+	assert(not home.entities.get_entity(Map.ID).get_parameter("asleep"))
+	fox.take_nonlethal_damage(1)
+	assert(not fox.get_parameter("asleep"))
+	return true
+
+
+func _play_lullaby() -> bool:
+	assert(home._set_music_focus(true))
+	for letter in home.Music.PHRASES["M11"]:
+		assert(home._play_note(letter))
+	var heard := home.perform_music(home.music.phrase)
+	home._set_music_focus(false)
+	return heard
 
 
 func _walk(points: Array) -> bool:
