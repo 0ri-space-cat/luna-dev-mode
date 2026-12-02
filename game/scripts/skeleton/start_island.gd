@@ -38,8 +38,8 @@ const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const AbilityBank = preload("res://scripts/core/ability_bank_service.gd")
 const FOX_START := Vector2(1684, 414)
 # Retired Adventure test entities, recognized only when reading old saves.
-const RETIRED_FISH_IDS := ["DEV_POOL_FISH_A", "DEV_POOL_FISH_B", "DEV_POOL_FISH_C"]
-const RETIRED_ADVENTURE_IDS := RETIRED_FISH_IDS + [
+const RETIRED_ADVENTURE_IDS := [
+	"DEV_POOL_FISH_A", "DEV_POOL_FISH_B", "DEV_POOL_FISH_C",
 	"DEV_ECOLOGY_CATALOG", "DEV_FRIDGE_A", "DEV_FRIDGE_B", "DEV_FRIDGE_C",
 	"DEV_FRIDGE_D", "DEV_FRIDGE_E", "DEV_FRIDGE_F",
 ]
@@ -8321,8 +8321,9 @@ func _migrate_retired_fixtures(data: Dictionary) -> Dictionary:
 			var abilities: Variant = entry["components"].get(component)
 			if not abilities is Dictionary or not abilities.get("instances") is Dictionary:
 				continue
-			for retired in RETIRED_FISH_IDS:
-				abilities["instances"].erase("SWIM_" + retired)
+			for retired in RETIRED_ADVENTURE_IDS:
+				if retired.begins_with("DEV_POOL_FISH_"):
+					abilities["instances"].erase("SWIM_" + retired)
 	var pet: Variant = migrated.get("tamagotchi_world_pet")
 	if pet is Dictionary and pet.get("id") in RETIRED_ADVENTURE_IDS:
 		migrated.erase("tamagotchi_world_pet")
