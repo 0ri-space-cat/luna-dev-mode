@@ -22,6 +22,9 @@ func _run() -> void:
 	home.keyboard = false
 	root.add_child(game)
 	await physics_frame
+	var baseline: Dictionary = home.make_snapshot()
+	assert(await _ordinary_wand_at_workshop())
+	assert(home.apply_snapshot(baseline))
 	home.mia_experienced = true
 	home.flask_state = 1
 	home._alchemy_panel._select(true, "Electro")
@@ -37,8 +40,44 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Electro: inactive C4 device, four unique targets, real water contact, saved single entry shock and neutralization passed")
+	print("Electro: ordinary wand and potion on the C4 device, four unique targets, real water contact, saved single entry shock and neutralization passed")
 	quit()
+
+
+func _ordinary_wand_at_workshop() -> bool:
+	var door: Dictionary = Island.City.DOORS[2]
+	var fridge := home.entities.get_entity(Island.YUKI_FRIDGE) as Island.EntityBody
+	assert(door["id"] == "workshop" and fridge != null and not fridge.get_parameter("alive"))
+	assert(home.access.wand_mode == home.AccessState.ORDINARY and home.flask_state == 0)
+	home._move_home_travelers(door["outside"], Island.City.CITY_ID)
+	assert(home.interact() and Island.City.WORKSHOP.has_point(home.actor.position))
+	assert(await _walk_to(fridge.position - Vector2(63, 0)))
+	var programs: Dictionary = home.yuki.snapshot()
+	assert(home.select_wand_spell(2) and home.cast_wand_spell(fridge.position))
+	assert(home.player_mana == 88.0 and home.wand_magic.cooldowns[2] == 1.5)
+	for frame in 90:
+		await physics_frame
+		if not is_instance_valid(home._wand_shot):
+			break
+	assert(fridge.get_parameter("alive") and fridge.get_parameter("health") == 100)
+	assert(home.yuki.snapshot() == programs)
+	assert(game.save_game() and game.load_game())
+	fridge = home.entities.get_entity(Island.YUKI_FRIDGE) as Island.EntityBody
+	assert(fridge.get_parameter("alive") and home.yuki.snapshot() == programs)
+	assert(await _walk_to(door["inside"]))
+	assert(home.interact() and home.actor.position.distance_to(door["outside"]) <= 4.0)
+	return true
+
+
+func _walk_to(point: Vector2) -> bool:
+	for frame in 100:
+		var offset: Vector2 = point - home.actor.position
+		if offset.length() <= 4.0:
+			break
+		home.apply_player_input(offset.normalized())
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	return home.actor.position.distance_to(point) <= 4.0
 
 
 func _power_device() -> bool:

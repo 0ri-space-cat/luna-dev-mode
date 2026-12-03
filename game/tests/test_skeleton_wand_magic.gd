@@ -138,17 +138,36 @@ func _fire() -> bool:
 
 func _ice_and_fire() -> bool:
 	var shore := Vector2(1460, 346)
+	var opposite_bank := Vector2(1660, 346)
 	var water := Island.Meadows.ICE_BOUNDS.get_center()
 	home._move_home_travelers(shore, home._entity_location(shore))
 	assert(home.select_wand_spell(1) and home.freeze_selected)
 	assert(home.cast_wand_spell(water))
 	assert(await _finish_shot())
 	assert(home.ice_remaining > 0.0 and home._surfaces.has(Island.Meadows.ICE_SURFACE))
+	assert(await _walk_dry_meadow(water))
+	assert(Island.Meadows.CREEK.has_point(home.actor.position) and home.actor.motion.elevation == 0.0)
+	assert(await _walk_dry_meadow(opposite_bank))
 	assert(home.select_wand_spell(0) and not home.freeze_selected)
 	assert(home.cast_wand_spell(water))
 	assert(await _finish_shot())
 	assert(home.ice_remaining == 0.0 and not home._surfaces.has(Island.Meadows.ICE_SURFACE))
+	for point in [Vector2(1900, 346), Vector2(1900, 597), Vector2(1377, 597), Vector2(1377, 346), shore]:
+		assert(await _walk_dry_meadow(point))
+	assert(home.actor.location_id == Island.Meadows.LOCATION_ID)
 	return true
+
+
+func _walk_dry_meadow(point: Vector2) -> bool:
+	for frame in 210:
+		var offset: Vector2 = point - home.actor.position
+		if offset.length() <= 5.0:
+			break
+		home.apply_player_input(offset.normalized())
+		await physics_frame
+		assert(home.actor.motion.grounded and home.actor._current_water() == null)
+	home.apply_player_input(Vector2.ZERO)
+	return home.actor.position.distance_to(point) <= 5.0
 
 
 func _lightning_and_wind() -> bool:
