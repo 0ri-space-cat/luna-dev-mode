@@ -13,8 +13,10 @@ var _apply_button: Button
 var _pick_button: Button
 var _release_button: Button
 var _feed_button: Button
+var _food_id := ""
 var _toggle_button: Button
 var _install_button: Button
+var _refresh_remaining := 0.0
 
 
 func _ready() -> void:
@@ -91,25 +93,44 @@ func open_for(owner_world: Node) -> void:
 	show()
 
 
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(world) or not world.has_tamagotchi_pet():
+		return
+	_refresh_remaining -= delta
+	if _refresh_remaining <= 0.0:
+		_refresh_remaining = 0.25
+		_refresh()
+
+
 func _refresh() -> void:
 	var live_pet: Dictionary = world.pet_configuration()
 	var from_world := live_pet.has("name")
 	var occupied: bool = world.has_tamagotchi_pet()
 	var stowed: bool = live_pet.get("stowed", false)
+	var alive: bool = live_pet.get("alive", true)
 	_title.text = "Тамагочи · " + str(live_pet.get("name", "спутник Луны"))
+	if not alive:
+		_title.text += " · " + ("Временная остановка жизни" if live_pet.get("suspended", false) else "Спутник недоступен")
 	_form.visible = not from_world
 	_color.visible = not from_world
 	_apply_button.text = "Изменить размер" if from_world else ("Изменить спутника" if occupied else "Создать")
 	_pick_button.visible = not occupied
+	_apply_button.disabled = not alive
 	_release_button.visible = occupied
+	_release_button.disabled = not alive
 	_feed_button.visible = occupied
-	_feed_button.disabled = stowed
+	var food = world.tamagotchi_food() if occupied and alive and not stowed else null
+	_food_id = "" if food == null else food.entity_id
+	_feed_button.disabled = _food_id.is_empty()
+	_feed_button.text = "Покормить" if food == null else "Покормить · %s (%d)" % [
+		food.record.display_name, food.get_parameter("portions")]
 	_toggle_button.visible = occupied
+	_toggle_button.disabled = not alive
 	_toggle_button.text = "Позвать" if stowed else "Отозвать"
 	_module.visible = occupied
 	_bank.visible = occupied
 	_install_button.visible = occupied
-	_install_button.disabled = stowed
+	_install_button.disabled = stowed or not alive
 	var duplicate: int = world.ability_bank.amount(world.ENTITY_ID, "DUPLICATE")
 	if duplicate > 0 and _module.item_count == 2:
 		_module.add_item("DUPLICATE")
@@ -142,7 +163,7 @@ func _release() -> void:
 
 
 func _feed() -> void:
-	_message.text = "Спутник получил порцию" if world.tamagotchi_feed() else "Нужны спутник рядом и доступная ему порция еды"
+	_message.text = "Спутник получил порцию" if not _food_id.is_empty() and world.tamagotchi_feed(_food_id) else "Нужны спутник рядом и доступная ему порция еды"
 	_refresh()
 
 

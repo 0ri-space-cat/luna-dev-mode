@@ -2385,10 +2385,12 @@ func pet_configuration() -> Dictionary:
 	var companion := _world_pet()
 	if companion != null:
 		return {"form": companion.record.category, "color": companion.get_parameter("color"),
-			"size": companion.get_parameter("size"), "name": companion.record.display_name, "stowed": companion.stowed}
+			"size": companion.get_parameter("size"), "name": companion.record.display_name,
+			"stowed": companion.stowed, "alive": companion.get_parameter("alive"), "suspended": companion.life_suspended_remaining > 0.0}
 	var pet := _created_pet()
 	if pet != null:
-		return {"form": pet.record.category, "color": pet.get_parameter("color"), "size": pet.get_parameter("size"), "stowed": pet.stowed}
+		return {"form": pet.record.category, "color": pet.get_parameter("color"), "size": pet.get_parameter("size"),
+			"stowed": pet.stowed, "alive": pet.get_parameter("alive"), "suspended": pet.life_suspended_remaining > 0.0}
 	return {"form": "cat", "color": Color("b790dd"), "size": 0.8}
 
 
@@ -2596,16 +2598,20 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 	return true
 
 
-# Use an actual nearby portion and the existing consumable rules.
-# Care has no timer, death penalty, or extra currency in this slice.
-func tamagotchi_feed() -> bool:
+func tamagotchi_food(identity: String = "") -> EntityBody:
 	if not _pet_tool_available():
-		return false
+		return null
 	var pet := _active_companion()
 	if pet == null or not pet._can_act() or not pet.visible or not _companion_nearby(pet) or pet.is_attached():
-		return false
-	var food := _nearby_food()
-	if food == null or not _apply_consumable(food.food_effects, pet):
+		return null
+	var from := Vector3(actor.position.x, actor.position.y, actor.motion.elevation + actor.body_height() * 0.5)
+	var to := Vector3(pet.position.x, pet.position.y, pet.motion.elevation + pet.body_height() * 0.5)
+	return _nearby_food(true, identity) if EntityBody.segment_clears_walls(from, to, _walls) else null
+
+
+func tamagotchi_feed(identity: String = "") -> bool:
+	var food := tamagotchi_food(identity)
+	if food == null or not _apply_consumable(food.food_effects, _active_companion()):
 		return false
 	food.set_parameter("portions", int(food.get_parameter("portions")) - 1)
 	return true
@@ -5945,22 +5951,29 @@ func _use_fairy_door() -> bool:
 	return false
 
 
-func _nearby_food() -> EntityBody:
+func _nearby_food(require_clear_path: bool = false, expected_id: String = "") -> EntityBody:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached():
 		return null
 	var closest: EntityBody
 	var scene := _phase_scene(actor.position)
 	var distance := INF
+	var source := Vector3(actor.position.x, actor.position.y, actor.motion.elevation + actor.body_height() * 0.5)
 	for identity in entities.list_ids():
+		if not expected_id.is_empty() and identity != expected_id:
+			continue
 		var target := entities.get_entity(identity) as EntityBody
 		if target.stowed or not target.visible or target.record.category not in ["food", "drink"] or not target.get_parameter("edible") or int(target.get_parameter("portions")) <= 0:
 			continue
 		if _phase_scene(target.position) != scene or (target.is_attached() and not (actor.has_passenger() and actor._rider == target)):
 			continue
 		var gap := Vector3(target.position.x - actor.position.x, target.position.y - actor.position.y, target.motion.elevation - actor.motion.elevation).length()
-		if gap <= 36.0 and gap < distance:
-			closest = target
-			distance = gap
+		if gap > 36.0 or gap >= distance:
+			continue
+		var point := Vector3(target.position.x, target.position.y, target.motion.elevation + target.body_height() * 0.5)
+		if require_clear_path and not EntityBody.segment_clears_walls(source, point, _walls):
+			continue
+		closest = target
+		distance = gap
 	return closest
 
 

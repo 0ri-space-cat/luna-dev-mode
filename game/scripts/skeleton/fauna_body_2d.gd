@@ -62,10 +62,10 @@ func set_parameter(key: String, value: Variant) -> bool:
 func _revive(automatic: bool) -> bool:
 	if life_suspended_remaining <= 0.0:
 		if automatic:
-			if not fits_walls_at(birth_point, birth_height, foot_radius()) \
-					or not motion.start_on_safe_support(birth_point, birth_height, surfaces):
+			var point := _respawn_point()
+			if not point.is_finite() or not motion.start_on_safe_support(point, birth_height, surfaces):
 				return false
-			position = birth_point
+			position = point
 			velocity = Vector2.ZERO
 			_impulse_velocity = Vector2.ZERO
 		else:
@@ -80,6 +80,26 @@ func _revive(automatic: bool) -> bool:
 		_marker.rotation = 0.0
 		_sync_projection()
 	return true
+
+
+func _respawn_point() -> Vector2:
+	# Prefer the authored birth point and keep alternatives in its immediate
+	# surroundings. Never displace a living body or use a temporary bridge.
+	if _can_respawn_at(birth_point):
+		return birth_point
+	var step := maxf(foot_radius(), FOOT_RADIUS) * 2.0
+	for distance: float in [step, step * 2.0]:
+		for offset: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP,
+				Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var point := birth_point + offset * distance
+			if _can_respawn_at(point):
+				return point
+	return Vector2.INF
+
+
+func _can_respawn_at(point: Vector2) -> bool:
+	return motion._has_support(point, birth_height, surfaces, true) \
+		and fits_walls_at(point, birth_height, foot_radius()) and _release_is_clear(point, birth_height, birth_height)
 
 
 func set_death_episode_id(value: String) -> bool:

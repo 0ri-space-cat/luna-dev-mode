@@ -24,6 +24,8 @@ func _open() -> void:
 func _run() -> void:
 	_open()
 	await physics_frame
+	_place(Island.RIFT_SPOT - Vector2(0, 44))
+	assert(home.interact() and home.access.wand_mode == "PLAYFUL")
 	var leia := _body(Island.LEIA_ID)
 	home._place_friend(leia, Island.LEIA_EXIT, 0.0)
 	_place(Island.LEIA_EXIT + Vector2(0, 30))
@@ -68,6 +70,7 @@ func _run() -> void:
 	assert(game._profile_valid and home._world_pet() == turtle and turtle.stowed)
 	assert(home.toggle_tamagotchi() and not turtle.stowed and turtle.has_active_ability("GLOW"))
 	assert(home.ability_bank.amount(Island.ENTITY_ID, "GLOW") == 0)
+	turtle = _check_natural_revival(identity)
 	assert(home.tamagotchi_release() and not home.has_tamagotchi_pet())
 	assert(turtle.get_parameter("luna_relation") == "NEUTRAL" and _body(identity) == turtle)
 	assert(turtle.can_directly_harm(Island.ENTITY_ID))
@@ -159,6 +162,35 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 	print("World Tamagotchi: cursor, unique slot, wildlife and giant, ownership, safe recall and release")
 	quit()
+
+
+func _check_natural_revival(identity: String) -> Island.Fauna:
+	var companion := _body(identity) as Island.Fauna
+	assert(companion != null)
+	assert(home._apply_consumable([{"id": "MORI"}], companion))
+	assert(companion.is_in_early_revival_window() and home.has_tamagotchi_pet())
+	assert(not home.toggle_tamagotchi() and not home.tamagotchi_release() and home.tamagotchi_food() == null)
+	assert(game.save_game() and game.load_game())
+	companion = _body(identity) as Island.Fauna
+	assert(home._world_pet() == companion and companion.is_in_early_revival_window())
+	assert(home.request_wand_parameter_edit(identity, "IS_ALIVE", true) and companion.has_active_ability("GLOW"))
+	assert(home._world_pet() == companion and not companion.can_directly_harm(Island.ENTITY_ID))
+	assert(home._apply_consumable([{"id": "MORI"}], companion))
+	companion.death_remaining = Island.Fauna.RESPAWN_SECONDS - Island.Fauna.BLINK_SECONDS
+	assert(not home.request_wand_parameter_edit(identity, "IS_ALIVE", true))
+	_place(companion.birth_point)
+	var occupied: Vector2 = home.actor.position
+	companion.death_remaining = 0.0
+	var walls := companion.walls
+	companion.walls = [{"bounds": Rect2(occupied - Vector2(90, 90), Vector2(180, 180)), "height": 80.0}]
+	companion._physics_process(0.0)
+	assert(home._world_pet() == companion and not companion.get_parameter("alive"))
+	companion.walls = walls
+	companion._physics_process(0.0)
+	assert(home._world_pet() == companion and companion.get_parameter("alive") and companion.has_active_ability("GLOW"))
+	assert(companion.position.distance_to(occupied) >= companion.foot_radius() + home.actor.foot_radius())
+	assert(companion.motion.grounded and home.actor.position == occupied)
+	return companion
 
 
 func _place(point: Vector2) -> void:
