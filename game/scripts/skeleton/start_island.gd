@@ -3514,24 +3514,51 @@ func _workshop_outbound(body: EntityBody = null) -> bool:
 	return _portal_transfer(destination, _workshop_turn(), body)
 
 
+func _body_fits_portal_mouth(body: EntityBody) -> bool:
+	return body.visible and not body.is_queued_for_deletion() and not body.is_attached() and not body.has_passenger() \
+		and not body.vortex_captured and body.sink_remaining <= 0.0 and body.foot_radius() <= Edge.PORTAL_MOUTH_RADIUS
+
+
+func _can_feed_floor_portal(body: EntityBody) -> bool:
+	return body != actor and not body.accepts_player_input() and body.motion.grounded and is_zero_approx(body.motion.elevation) \
+		and body.velocity.length_squared() >= 1.0
+
+
+func _approaches_portal_mouth(body: EntityBody, mouth: Vector2) -> bool:
+	var offset := mouth - body.position
+	return offset.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and offset.dot(body.velocity) > 0.0
+
+
+func _tick_portable_portal_body(body: EntityBody, a: Vector2, b: Vector2) -> bool:
+	if not _can_feed_floor_portal(body) or not _body_fits_portal_mouth(body):
+		return false
+	var from_a := _approaches_portal_mouth(body, a)
+	if not from_a and not _approaches_portal_mouth(body, b):
+		return false
+	var source := a if from_a else b
+	var scene := _phase_scene(body.position)
+	if scene != _phase_scene(actor.position) or scene != _phase_scene(source) \
+			or actor.position.distance_to(body.position) > PORTAL_AIM_REACH \
+			or not EntityBody.segment_clears_walls(Vector3(body.position.x, body.position.y, 8.0),
+				Vector3(source.x, source.y, 8.0), _walls):
+		return false
+	return _portal_transfer(b if from_a else a, 0.0, body)
+
+
 func _tick_stationary_portal(body: EntityBody, delta: float) -> void:
-	if body.is_attached() or body.has_passenger() or body.vortex_captured or body.sink_remaining > 0.0 \
-			or not body.visible or body.foot_radius() > Edge.PORTAL_MOUTH_RADIUS:
+	if not _body_fits_portal_mouth(body):
 		return
-	var to_a := Edge.PORTAL_A - body.position
-	var in_a := to_a.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS
 	var fall_speed := -body.motion.vertical_speed
 	var mouth_height := maxf(9.0, fall_speed * delta * body.motion_time_scale() + 1.0)
-	if edge.workshop_aimed and in_a and body.motion.elevation >= 0.0 and body.motion.elevation <= mouth_height \
-			and fall_speed > 40.0:
+	if edge.workshop_aimed and body.position.distance_to(Edge.PORTAL_A) <= Edge.PORTAL_MOUTH_RADIUS \
+			and body.motion.elevation >= 0.0 and body.motion.elevation <= mouth_height and fall_speed > 40.0:
 		_launch_from_workshop(body)
 		return
-	if body.accepts_player_input() or not is_zero_approx(body.motion.elevation) or body.velocity.length_squared() < 1.0:
+	if not _can_feed_floor_portal(body):
 		return
-	var to_b := _workshop_exit_mouth() - body.position
-	if in_a and to_a.dot(body.velocity) > 0.0:
+	if _approaches_portal_mouth(body, Edge.PORTAL_A):
 		_workshop_outbound(body)
-	elif to_b.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and to_b.dot(body.velocity) > 0.0:
+	elif _approaches_portal_mouth(body, _workshop_exit_mouth()):
 		_portal_transfer(Edge.PORTAL_A_EXIT, -_workshop_turn(), body)
 
 
@@ -6962,6 +6989,10 @@ func _physics_process(delta: float) -> void:
 	var angel_sources: Array[EntityBody] = []
 	var magnet_sources: Array[EntityBody] = []
 	var workshop_active := observation_fixture and effect_delta > 0.0 and Edge.D8.has_point(actor.position)
+	var portable_pair := effect_delta > 0.0 and _portal_journey.stage == PortalJourney.Stage.IDLE \
+		and edge.portal_a.size() == 2 and edge.portal_b.size() == 2
+	var portal_a := Vector2(edge.portal_a[0], edge.portal_a[1]) if portable_pair else Vector2.INF
+	var portal_b := Vector2(edge.portal_b[0], edge.portal_b[1]) if portable_pair else Vector2.INF
 	if alchemy_supports != null:
 		alchemy_supports.tick(effect_delta, bodies)
 	if alchemy_vortex != null:
@@ -6985,7 +7016,8 @@ func _physics_process(delta: float) -> void:
 		var body_delta := body_clock * body.local_time_scale()
 		if body.magic_stasis_remaining > 0.0:
 			continue
-		if workshop_active and Edge.D8.has_point(body.position):
+		var used_portable := portable_pair and _tick_portable_portal_body(body, portal_a, portal_b)
+		if not used_portable and workshop_active and Edge.D8.has_point(body.position):
 			_tick_stationary_portal(body, delta)
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, body_delta)

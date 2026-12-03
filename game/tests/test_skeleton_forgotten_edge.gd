@@ -119,6 +119,7 @@ func _run() -> void:
 	assert(home.interact() and player.position.distance_to(Edge.PORTAL_B_EXIT) < 1.0)
 	assert(player._impulse_velocity.distance_to(Vector2(0, 12)) < 0.1)
 	assert(await _walk_workshop_launch(game))
+	assert(await _send_body_through_portable_pair(game))
 	player = home.actor
 	assert(home.edge.portal_owned)
 	home._move_home_travelers(Edge.ENTRY, Edge.ID)
@@ -242,6 +243,60 @@ func _walk_workshop_launch(game) -> bool:
 	assert(home._edge_action() == Edge.WORKSHOP_RESET and home.interact())
 	assert(not home.edge.workshop_aimed and home.edge.portal_owned)
 	assert(game.save_game() and game.load_game() and home.edge.portal_owned)
+	return true
+
+
+func _send_body_through_portable_pair(game) -> bool:
+	var home: Island = game.home
+	var initial: Dictionary = home.make_snapshot()
+	var source := Edge.FALL_ENTRY
+	var destination := Edge.DESK
+	home._move_home_travelers(destination, Edge.SERVICE)
+	assert(home.place_portal(1))
+	home._move_home_travelers(source, Edge.ID)
+	assert(home.place_portal(0))
+	var shell := home.entities.get_entity(Island.Life.SHELL_ID) as Island.EntityBody
+	var blocker := home.entities.get_entity(Island.Life.STONE_ID) as Island.EntityBody
+	home._place_friend(blocker, destination, 0.0)
+	var start := source - Vector2(33, 0)
+	var caster := source - Vector2(75, 0)
+	home._move_home_travelers(caster, Edge.ID)
+	home._place_friend(shell, start, 0.0)
+	shell._impulse_velocity = Vector2.ZERO
+	assert(home.select_wand_spell(3) and home.cast_wand_spell(shell.position))
+	for frame in 65:
+		await physics_frame
+	assert(shell.position.x > start.x + 16.0 and shell.location_id == Edge.ID)
+	assert(home.actor.position == caster and home.entities.get_entity(Island.Life.SHELL_ID) == shell)
+	home._place_friend(blocker, destination + Vector2(45, 0), 0.0)
+	home._place_friend(shell, start, 0.0)
+	shell._impulse_velocity = Vector2.ZERO
+	assert(home.cast_wand_spell(shell.position))
+	for frame in 50:
+		await physics_frame
+		if shell.location_id == Edge.SERVICE:
+			break
+	assert(shell.location_id == Edge.SERVICE and shell.position.distance_to(destination) < 10.0)
+	assert(shell._impulse_velocity.x > 0.0 and home.actor.position == caster)
+	assert(game.save_game() and game.load_game())
+	shell = home.entities.get_entity(Island.Life.SHELL_ID) as Island.EntityBody
+	assert(shell.location_id == Edge.SERVICE and shell._impulse_velocity.x > 0.0)
+	for frame in 65:
+		if home.wand_magic.cooldowns[3] <= 0.0:
+			break
+		await physics_frame
+	caster = destination + Vector2(70, 0)
+	home._move_home_travelers(caster, Edge.SERVICE)
+	home._place_friend(shell, destination + Vector2(30, 0), 0.0)
+	shell._impulse_velocity = Vector2.ZERO
+	assert(home.select_wand_spell(3) and home.cast_wand_spell(shell.position))
+	for frame in 50:
+		await physics_frame
+		if shell.location_id == Edge.ID:
+			break
+	assert(shell.position.distance_to(source) < 10.0 and shell.location_id == Edge.ID)
+	assert(shell._impulse_velocity.x < 0.0 and home.actor.position == caster)
+	assert(home.apply_snapshot(initial))
 	return true
 
 
