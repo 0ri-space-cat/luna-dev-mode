@@ -68,6 +68,59 @@ func _walk_to(home: Island, point: Vector2) -> bool:
 	return home.actor.position.distance_to(point) <= 5.0 and home.actor.motion.grounded
 
 
+func _sky_portal_returns_to_ordinary_world(game) -> bool:
+	var home: Island = game.home
+	var luna := home.actor
+	assert(not home.shoot_portal_at_sky())
+	home._move_home_travelers(Edge.PORTAL_GUN, Edge.ID, Edge.WORKSHOP_SHELF["height"])
+	assert(home.interact() and home.edge.portal_owned)
+	home._move_home_travelers(Edge.ENTRY, Edge.ID)
+	assert(home.place_portal(0) and home.place_portal(1, Edge.FALL_ENTRY))
+	var saved_pair: Dictionary = home.edge.snapshot()
+	var shell := home.entities.get_entity(Island.Life.SHELL_ID) as Island.EntityBody
+	home._place_friend(shell, Edge.ENTRY + Vector2(23, 0), 0.0)
+	assert(home.interact_with_attachment(shell.entity_id) and luna._rider == shell)
+	var shot := InputEventKey.new()
+	shot.keycode = KEY_F11
+	shot.ctrl_pressed = true
+	shot.pressed = true
+	home.keyboard = true
+	root.push_input(shot, true)
+	home.keyboard = false
+	assert(home._portal_journey.stage == home.PortalJourney.Stage.SKY_TRANSIT)
+	assert(not luna.visible and not shell.visible and not game.save_game())
+	assert(not home.shoot_portal_at_sky() and not home.place_portal(1))
+	var unavailable := home._portal_journey.destination
+	var blocker := home.entities.get_entity(Island.Life.STONE_ID) as Island.EntityBody
+	home._place_friend(blocker, unavailable, 0.0)
+	for frame in 45:
+		await physics_frame
+		if home._portal_journey.stage == home.PortalJourney.Stage.SKY_DESCENT:
+			break
+	assert(home._portal_journey.stage == home.PortalJourney.Stage.SKY_DESCENT)
+	assert(home.actor == luna and luna.visible and shell.visible and luna._rider == shell)
+	assert(luna.position != unavailable and luna.location_id in home._ordinary_public_addresses())
+	assert(luna.location_id != Edge.ID and not home._room_bounds_at(luna.position).has_area())
+	assert(luna.motion.elevation > 0.0 and not luna.motion.grounded and not game.save_game())
+	for frame in 45:
+		await physics_frame
+		if home._portal_journey.stage == home.PortalJourney.Stage.SKY_LANDING:
+			break
+	assert(home._portal_journey.stage == home.PortalJourney.Stage.SKY_LANDING)
+	assert(luna.motion.grounded and luna.motion.elevation == 0.0 and luna.recoveries == 0)
+	for frame in 30:
+		await physics_frame
+		if not home.sky_portal_active():
+			break
+	assert(not home.sky_portal_active() and not game._away)
+	assert(home.edge.portal_a == saved_pair["portal_a"] and home.edge.portal_b == saved_pair["portal_b"])
+	var arrival: Vector2 = luna.position
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.position == arrival and home.actor._rider.entity_id == Island.Life.SHELL_ID)
+	assert(home.edge.portal_a == saved_pair["portal_a"] and home.edge.portal_b == saved_pair["portal_b"])
+	return true
+
+
 func _run() -> void:
 	Engine.time_scale = 3.0
 	var game = Scene.instantiate()
@@ -113,10 +166,11 @@ func _run() -> void:
 	assert(home.start_time_forward())
 	home._tick_local_time(6.0)
 	assert(home.actor.accepts_player_input())
+	assert(await _sky_portal_returns_to_ordinary_world(game))
 	var profile: String = game.profile_path
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".next", ".tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
-	print("M3.186–195: anomalous fauna, local rewind and bounded autonomy")
+	print("M3.186–195: anomalous fauna, local rewind, bounded autonomy and safe public sky drop")
 	quit()

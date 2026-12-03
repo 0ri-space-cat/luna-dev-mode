@@ -399,7 +399,7 @@ func _on_overflow(reason: String) -> void:
 
 
 func mark_safe_state() -> bool:
-	if _away or not _interrupted.is_empty() or not is_instance_valid(home.actor) or home.is_inside_backpack():
+	if _away or not _interrupted.is_empty() or not is_instance_valid(home.actor) or home.is_inside_backpack() or home.sky_portal_active():
 		return false
 	var body := home.actor
 	if not body.motion.grounded or body.is_attached() \
@@ -880,7 +880,7 @@ func apply_local_rollback(checkpoint: Dictionary) -> bool:
 
 
 func save_game() -> bool:
-	if not _away and home.phantom_active():
+	if not _away and (home.phantom_active() or home.sky_portal_active()):
 		return false
 	if not _interrupted.is_empty() or is_instance_valid(_impostor) or is_instance_valid(_court_view):
 		return false

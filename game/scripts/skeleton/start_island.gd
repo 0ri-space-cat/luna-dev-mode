@@ -3578,7 +3578,7 @@ func _interact_edge() -> bool:
 		"Взять Портал-ган":
 			edge.portal_owned = true
 			queue_redraw()
-			$Interface/SaveNotice.text = "Портал-ган · F10 / F11 — у ног, с Shift — по курсору, Delete — убрать оба"
+			$Interface/SaveNotice.text = "Портал-ган · F10 / F11 — у ног, Shift — по курсору, Ctrl+F11 — в небо, Delete — убрать оба"
 			return true
 		"Пройти через стационарный портал":
 			return _workshop_outbound() if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 else _portal_transfer(Edge.PORTAL_A_EXIT, -_workshop_turn())
@@ -3590,12 +3590,65 @@ func _interact_edge() -> bool:
 
 
 const PORTAL_AIM_REACH := 180.0
+const SKY_PORTAL_REGIONS := [ISLAND_ID, Meadows.LOCATION_ID, City.CITY_ID, ForestBank.LOCATION_ID,
+	Valley.LOCATION_ID, Coast.LOCATION_ID, Mountain.MOUNTAIN]
+
+
+func sky_portal_active() -> bool:
+	return _portal_journey != null and _portal_journey.stage in [
+		PortalJourney.Stage.SKY_TRANSIT, PortalJourney.Stage.SKY_DESCENT, PortalJourney.Stage.SKY_LANDING]
+
+
+func shoot_portal_at_sky() -> bool:
+	if not _can_place_portable_portal() or not visible or _cursor_modal_open() \
+			or forest_dream_active() or is_inside_backpack() or _world_map.visible:
+		return false
+	var destination := _choose_sky_portal_landing()
+	if not destination.is_finite():
+		return false
+	_portal_journey.start(actor.position, destination, Vector2.ZERO)
+	_portal_journey.stage = PortalJourney.Stage.SKY_TRANSIT
+	_hold_portal_travelers()
+	queue_redraw()
+	return true
+
+
+func _choose_sky_portal_landing() -> Vector2:
+	# These are public exterior regions with physical ground underneath the sky.
+	var candidates: Array[Vector2] = []
+	for address in SKY_PORTAL_REGIONS:
+		for point in _ordinary_arrival_points(address):
+			if _sky_landing_is_safe(address, point):
+				candidates.append(point)
+	return candidates.pick_random() if not candidates.is_empty() else Vector2.INF
+
+
+func _sky_landing_is_safe(address: String, point: Vector2) -> bool:
+	if address not in SKY_PORTAL_REGIONS or _room_bounds_at(point).has_area() or not _ordinary_arrival_is_safe(address, point):
+		return false
+	for traveler in actor.map_travelers():
+		var clearance: float = traveler.body_height()
+		if traveler != actor:
+			clearance += actor._attachment_height(traveler._carried)
+		if not ElevationBody.clears_walls(point, PortalJourney.SKY_DROP_HEIGHT, traveler.foot_radius(), _walls):
+			return false
+		for surface: Dictionary in _surfaces:
+			var height: float = surface["height"]
+			var bounds: Rect2 = surface["bounds"]
+			if height > 0.0 and height <= PortalJourney.SKY_DROP_HEIGHT + clearance \
+					and bounds.grow(traveler.foot_radius()).has_point(point):
+				return false
+	return true
+
+
+func _can_place_portable_portal() -> bool:
+	return _portal_journey.stage == PortalJourney.Stage.IDLE and edge.portal_owned \
+		and (actor as EntityBody).accepts_player_input() and not is_instance_valid(_debug_editor) \
+		and not actor.is_attached() and actor.motion.grounded and is_zero_approx(actor.motion.elevation)
 
 
 func place_portal(which: int, aim: Vector2 = Vector2.INF) -> bool:
-	if _portal_journey.stage != PortalJourney.Stage.IDLE or not edge.portal_owned or which not in [0, 1] \
-			or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) \
-			or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
+	if which not in [0, 1] or not _can_place_portable_portal():
 		return false
 	var point: Vector2 = actor.position
 	if aim != Vector2.INF:
@@ -3629,13 +3682,17 @@ func _start_portal_journey(destination: Vector2) -> bool:
 			or not _ordinary_arrival_is_safe(_entity_location(destination), destination):
 		return false
 	_portal_journey.start(actor.position, destination, actor._impulse_velocity)
+	_hold_portal_travelers()
+	return true
+
+
+func _hold_portal_travelers() -> void:
 	for traveler in actor.map_travelers():
 		_portal_travelers[traveler] = [traveler.process_mode, traveler.visible]
 		traveler.process_mode = Node.PROCESS_MODE_DISABLED
 		traveler.hide()
 	actor.direction = Vector2.ZERO
 	actor._impulse_velocity = Vector2.ZERO
-	return true
 
 
 func clear_portals() -> bool:
@@ -3668,18 +3725,70 @@ func _tick_portal_journey(delta: float) -> void:
 				journey.begin_fall(not flute_owned)
 		PortalJourney.Stage.FALL:
 			journey.queue_redraw()
+		PortalJourney.Stage.SKY_TRANSIT:
+			queue_redraw()
+			if journey.elapsed >= PortalJourney.SKY_FLASH_SECONDS:
+				_arrive_from_sky_portal()
+		PortalJourney.Stage.SKY_DESCENT:
+			if actor.motion.grounded or journey.elapsed >= PortalJourney.SKY_DESCENT_LIMIT:
+				_finish_sky_drop()
+		PortalJourney.Stage.SKY_LANDING:
+			queue_redraw()
+			if journey.elapsed >= PortalJourney.SKY_LANDING_SECONDS:
+				_end_portal_journey()
 
 
-func _end_portal_journey() -> void:
-	if _portal_journey.stage == PortalJourney.Stage.IDLE:
+func _arrive_from_sky_portal() -> void:
+	var destination := _portal_journey.destination
+	if not _sky_landing_is_safe(_entity_location(destination), destination):
+		destination = _choose_sky_portal_landing()
+	if not destination.is_finite():
+		_return_from_failed_sky_drop()
 		return
+	_release_portal_travelers()
+	_portal_journey.destination = destination
+	_move_home_travelers(destination, _entity_location(destination))
+	actor.motion.elevation = PortalJourney.SKY_DROP_HEIGHT
+	actor.motion.grounded = false
+	actor._sync_projection()
+	actor._update_rider_position()
+	_portal_journey.stage = PortalJourney.Stage.SKY_DESCENT
+	_portal_journey.elapsed = 0.0
+
+
+func _finish_sky_drop() -> void:
+	if not actor.motion.grounded or not is_zero_approx(actor.motion.elevation) \
+			or not _sky_landing_is_safe(actor.location_id, actor.position):
+		var replacement := _choose_sky_portal_landing()
+		if not replacement.is_finite():
+			_return_from_failed_sky_drop()
+			return
+		_move_home_travelers(replacement, _entity_location(replacement))
+	_portal_journey.stage = PortalJourney.Stage.SKY_LANDING
+	_portal_journey.elapsed = 0.0
+
+
+func _return_from_failed_sky_drop() -> void:
+	var entry := _portal_journey.entry
+	_end_portal_journey()
+	_restore_portal_origin(entry)
+
+
+func _release_portal_travelers() -> void:
 	for traveler in _portal_travelers:
 		if is_instance_valid(traveler) and not traveler.is_queued_for_deletion():
 			traveler.process_mode = _portal_travelers[traveler][0]
 			traveler.visible = _portal_travelers[traveler][1]
 	_portal_travelers.clear()
+
+
+func _end_portal_journey() -> void:
+	if _portal_journey.stage == PortalJourney.Stage.IDLE:
+		return
+	_release_portal_travelers()
 	_portal_journey.reset()
 	$Interface.show()
+	queue_redraw()
 
 
 # A transit can outlive a safe landing: the rest of the world keeps moving.
@@ -7971,7 +8080,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if place_portal(0, get_global_mouse_position() if event.shift_pressed else Vector2.INF):
 				get_viewport().set_input_as_handled()
 		KEY_F11:
-			if place_portal(1, get_global_mouse_position() if event.shift_pressed else Vector2.INF):
+			if (shoot_portal_at_sky() if event.ctrl_pressed else place_portal(1, get_global_mouse_position() if event.shift_pressed else Vector2.INF)):
 				get_viewport().set_input_as_handled()
 		KEY_F4:
 			if event.shift_pressed and highland.camera_owned and _luna_self_rights():
@@ -9677,6 +9786,21 @@ func _saved_plank_surface(state: Dictionary) -> Dictionary:
 	return Meadows.plank_support(Vector2(float(point[0]), float(point[1])), float(size))
 
 
+func _draw_sky_portal() -> void:
+	if _portal_journey.stage == PortalJourney.Stage.SKY_TRANSIT:
+		var point := _portal_journey.entry
+		var progress := clampf(_portal_journey.elapsed / PortalJourney.SKY_FLASH_SECONDS, 0.0, 1.0)
+		draw_arc(point - Vector2(0, 12), 18.0, 0.0, TAU, 24, Color(0.87, 0.65, 0.97, 1.0 - progress), 3.0)
+		draw_line(point, point - Vector2(0, 30.0 + 110.0 * progress),
+			Color(0.87, 0.65, 0.97, 1.0 - progress), 3.0, true)
+	elif _portal_journey.stage == PortalJourney.Stage.SKY_LANDING:
+		var progress := clampf(_portal_journey.elapsed / PortalJourney.SKY_LANDING_SECONDS, 0.0, 1.0)
+		var side := actor.position + Vector2(actor.foot_radius(), -actor.body_height() * 0.46)
+		var hand := side + Vector2(5, sin(progress * TAU) * 2.0)
+		draw_line(side + Vector2(1, -5), hand, Color("e5c9ed"), 4.0, true)
+		draw_circle(hand, 2.4, Color("f1d0ae"))
+
+
 func _draw() -> void:
 	if _body_drag_position.is_finite():
 		draw_arc(_body_drag_position, 12.0, 0.0, TAU, 24, Color("#ffde9c"), 2.0, true)
@@ -9735,6 +9859,7 @@ func _draw() -> void:
 		_draw_anomalies()
 		if rare_kind == RareDirector.HAND:
 			RarePresentation.draw_on(self, rare_kind, rare_anchor, rare_elapsed, rare_body_scale, rare_tint)
+		_draw_sky_portal()
 		for endpoint in [edge.portal_a, edge.portal_b]:
 			if endpoint.size() == 2:
 				draw_arc(Vector2(endpoint[0], endpoint[1]) - Vector2(0, 15), 18.0, 0, TAU, 32, Color("dfa5f7"), 3.0)
