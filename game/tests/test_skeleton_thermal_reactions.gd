@@ -21,6 +21,9 @@ func _run() -> void:
 	home.keyboard = false
 	root.add_child(game)
 	await physics_frame
+	var baseline: Dictionary = home.make_snapshot()
+	assert(await _ordinary_wand_at_mia_lab())
+	assert(home.apply_snapshot(baseline))
 	home.mia_experienced = true
 	home.flask_state = 1
 	assert(await _burn_and_extinguish())
@@ -33,6 +36,36 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("Thermal: real throws, saved fire, water and Limbo, temporary pacification, Electro synergy, two thawed supports, chilled movement and saved statues passed")
 	quit()
+
+
+func _ordinary_wand_at_mia_lab() -> bool:
+	assert(home.world_clock.set_time_of_day(9 * 60))
+	var mia := home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
+	assert(mia.position.distance_to(Island.Life.MIA_START) < 3.0)
+	var shore := Vector2(1993, 874)
+	var shallows := Vector2(1886, 874)
+	home._move_home_travelers(shore, home._entity_location(shore))
+	assert(home.access.wand_mode == home.AccessState.ORDINARY and home.flask_state == 0)
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(shallows) and await _finish_wand_shot())
+	assert(home._lab_ice.remaining > 0.0 and home._surfaces.has(Island.Life.ICE[0]))
+	var near_mia := mia.position + Vector2(-14, 8)
+	home._move_home_travelers(near_mia, home._entity_location(near_mia))
+	assert(home._mia_experiment_line().contains("замёрзла"))
+	home._move_home_travelers(shore, home._entity_location(shore))
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(shallows) and await _finish_wand_shot())
+	assert(home._lab_ice.remaining == 0.0 and not home._surfaces.has(Island.Life.ICE[0]))
+	home._move_home_travelers(near_mia, home._entity_location(near_mia))
+	assert(home._mia_experiment_line().is_empty())
+	assert(home.flask_state == 0 and not ("MIA" in home.social.meetings))
+	return true
+
+
+func _finish_wand_shot() -> bool:
+	for frame in 90:
+		await physics_frame
+		if not is_instance_valid(home._wand_shot):
+			return true
+	return false
 
 
 func _mix(element: String, recipe: String, other_elements: Array[String] = []) -> bool:

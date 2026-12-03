@@ -1221,8 +1221,7 @@ func _ori_large_cat_line() -> String:
 	return ""
 
 
-# RE22: an actual alchemical state on an ordinary object or local water
-# changes Mia's remark; no recipe, reward, reset or added test prop.
+# RE22: Mia comments on effects still present in the lab or on the water.
 func _mia_experiment_line() -> String:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():
 		return ""
@@ -1243,8 +1242,11 @@ func _mia_experiment_line() -> String:
 			return "Мия: С таким светом здесь даже опыты выглядят иначе."
 	if _mia_niche_illuminated and mia.position.distance_to(MiaLab.NICHE_CRYSTAL) <= 100.0:
 		return "Мия: Смотри, как свет играет на мокрых кристаллах!"
-	if _lab_ice.remaining > 0.0 and mia.position.distance_to(MiaLab.SHALLOW.get_center()) <= 160.0:
-		return "Мия: Вода уже замёрзла. Посмотри, какая получилась поверхность."
+	if _lab_ice.remaining > 0.0:
+		var ice_bounds: Rect2 = Life.ICE[0]["bounds"]
+		var closest_ice := mia.position.clamp(ice_bounds.position, ice_bounds.end)
+		if mia.position.distance_to(closest_ice) <= 160.0:
+			return "Мия: Вода уже замёрзла. Посмотри, какая получилась поверхность."
 	return ""
 
 
