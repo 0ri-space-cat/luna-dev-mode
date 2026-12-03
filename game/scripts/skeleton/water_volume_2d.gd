@@ -6,6 +6,8 @@ var bottom: float
 var surface: float
 var flow: Vector2
 var resistance: float
+## Shared only by sections of the same continuous water body.
+var conductive_body: StringName
 # Optional physical resting-body threshold for shallow rough beds.
 var ground_hold_mass := INF
 

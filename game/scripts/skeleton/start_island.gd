@@ -720,7 +720,9 @@ func _ready() -> void:
 		_water_volumes.append(WaterVolume.new(Tunnel.WATER, Tunnel.BED, 0.0, Vector2.ZERO, 1.2))
 		for water in MiaLab.WATER:
 			_surfaces.append(water.duplicate())
-			_water_volumes.append(WaterVolume.new(water["bounds"], water["height"], 0.0, Vector2.ZERO, 1.2))
+			var volume := WaterVolume.new(water["bounds"], water["height"], 0.0, Vector2.ZERO, 1.2)
+			volume.conductive_body = MiaLab.WATER_BODY
+			_water_volumes.append(volume)
 		_surfaces.append({"bounds": Coast.FOAM_BRIDGE, "height": 0.0, "safe": false, "feature_id": Coast.FOAM_BRIDGE_ID})
 		_surfaces.append({"bounds": Coast.TIDAL_MOUTH, "height": 0.0, "safe": false})
 		_coast_tide = WaterVolume.new(Coast.TIDAL_MOUTH, 0.0, Coast.tide_height(world_clock.minute_of_day()), Vector2(-60, 0), 2.0)
@@ -5145,6 +5147,7 @@ func _borrow_flask() -> bool:
 		return false
 	flask_state = 1
 	mia_route_step = 0
+	_alchemy_panel.configure_access(false, true, false)
 	$Interface/SaveNotice.text = "Мия: Сюда! Здесь просто чудесно. Как доберёшься, покажу."
 	queue_redraw()
 	return true
@@ -5152,7 +5155,8 @@ func _borrow_flask() -> bool:
 
 func _mia_at_upper() -> bool:
 	var mia := entities.get_entity(Life.MIA_ID) as EntityBody
-	return flask_state == 1 and mia_route_step >= Life.MIA_ROUTE.size() and mia != null \
+	return flask_state == 1 and mia_route_step >= Life.MIA_ROUTE.size() and _friend_available(mia) \
+		and MiaLab.UPPER.has_point(mia.position) and MiaLab.UPPER.has_point(actor.position) \
 		and actor.motion.grounded and actor.motion.elevation >= 18.0 \
 		and _within_reach(mia.position, mia.motion.elevation)
 
@@ -7259,6 +7263,8 @@ func _nearby_action() -> String:
 	var station := _city_station_destination()
 	if not station.is_empty():
 		return "Рейс в Люму" if station == City.CITY_ID else "Рейс на Большие луга"
+	if _mia_at_upper():
+		return "Поговорить с Мией"
 	if not _ordinary_friend_target().is_empty():
 		return "Поговорить"
 	if not _friend_invitation_target().is_empty():
@@ -7295,8 +7301,6 @@ func _nearby_action() -> String:
 	if observation_fixture and not hourglass_owned and actor.motion.grounded \
 			and _entity_location(actor.position) == Coast.HOUSE_ID and actor.position.distance_to(Life.HOURGLASS_POINT) <= 20.0:
 		return "Взять Песочные часы"
-	if _mia_at_upper():
-		return "Поговорить с Мией"
 	if _can_take_flute():
 		return "Взять свирель"
 	if not _oni_site().is_empty():
@@ -7472,6 +7476,8 @@ func interact() -> bool:
 	var station := _city_station_destination()
 	if not station.is_empty():
 		return public_ride_requested.call(station)
+	if _mia_at_upper():
+		return _gift_flask()
 	if _meet_ordinary_friend():
 		return true
 	if _invite_nearby_friend():
@@ -7520,8 +7526,6 @@ func interact() -> bool:
 			return false
 		"Взять Песочные часы":
 			return _take_hourglass()
-		"Поговорить с Мией":
-			return _gift_flask()
 		"Взять свирель":
 			return _take_flute()
 		"Посмотреть вместе с Они":

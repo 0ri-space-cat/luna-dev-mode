@@ -25,6 +25,8 @@ func _run() -> void:
 	var baseline: Dictionary = home.make_snapshot()
 	assert(await _ordinary_wand_at_workshop())
 	assert(home.apply_snapshot(baseline))
+	assert(await _cave_pool_conducts_between_depths())
+	assert(home.apply_snapshot(baseline))
 	home.mia_experienced = true
 	home.flask_state = 1
 	home._alchemy_panel._select(true, "Electro")
@@ -40,7 +42,7 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Electro: ordinary wand and potion on the C4 device, four unique targets, real water contact, saved single entry shock and neutralization passed")
+	print("Electro: ordinary wand and potion on the C4 device, connected W2 depths, four unique targets, real water contact, saved single entry shock and neutralization passed")
 	quit()
 
 
@@ -66,6 +68,33 @@ func _ordinary_wand_at_workshop() -> bool:
 	assert(fridge.get_parameter("alive") and home.yuki.snapshot() == programs)
 	assert(await _walk_to(door["inside"]))
 	assert(home.interact() and home.actor.position.distance_to(door["outside"]) <= 4.0)
+	return true
+
+
+func _cave_pool_conducts_between_depths() -> bool:
+	var shallows := home.get_natural_fauna(CREATURES[0]) as Island.EntityBody
+	var deep := home.get_natural_fauna(CREATURES[1]) as Island.EntityBody
+	# Reuse two existing targets to isolate conduction across the actual cave beds.
+	home._place_friend(shallows, Vector2(1884, 899), -4.0)
+	home._place_friend(deep, Vector2(1817, 894), -24.0)
+	shallows.set_parameter("ai_enabled", false)
+	deep.set_parameter("ai_enabled", false)
+	var shallow_volume := shallows._current_water()
+	var deep_volume := deep._current_water()
+	assert(shallow_volume != null and deep_volume != null and shallow_volume != deep_volume)
+	assert(shallow_volume.conductive_body == Island.MiaLab.WATER_BODY)
+	assert(deep_volume.conductive_body == Island.MiaLab.WATER_BODY and home._pool_water.conductive_body == &"")
+	var bank := Vector2(1993, 858)
+	home._move_home_travelers(bank, home._entity_location(bank))
+	assert(home.select_wand_spell(2) and home.cast_wand_spell(Vector2(1850, 858)))
+	for frame in 90:
+		await physics_frame
+		if not is_instance_valid(home._wand_shot):
+			break
+	assert(not is_instance_valid(home._wand_shot))
+	assert(shallows.get_parameter("health") < 100 and deep.get_parameter("health") < 100)
+	assert(home.electro._segments.size() == 2 and home.actor.get_parameter("health") == 100)
+	assert(not shallows.electric_charge["armed"] and not deep.electric_charge["armed"])
 	return true
 
 

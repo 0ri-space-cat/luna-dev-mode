@@ -24,6 +24,8 @@ func _run() -> void:
 	var baseline: Dictionary = home.make_snapshot()
 	assert(await _ordinary_wand_at_mia_lab())
 	assert(home.apply_snapshot(baseline))
+	assert(await _borrow_and_keep_mia_flask())
+	assert(home.apply_snapshot(baseline))
 	home.mia_experienced = true
 	home.flask_state = 1
 	assert(await _burn_and_extinguish())
@@ -34,7 +36,7 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak", path + ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Thermal: real throws, saved fire, water and Limbo, temporary pacification, Electro synergy, two thawed supports, chilled movement and saved statues passed")
+	print("Thermal: Mia's original flask loan, dry route and gift; real throws, saved fire, water and Limbo, temporary pacification, Electro synergy, two thawed supports, chilled movement and saved statues passed")
 	quit()
 
 
@@ -58,6 +60,53 @@ func _ordinary_wand_at_mia_lab() -> bool:
 	assert(home._mia_experiment_line().is_empty())
 	assert(home.flask_state == 0 and not ("MIA" in home.social.meetings))
 	return true
+
+
+func _borrow_and_keep_mia_flask() -> bool:
+	assert(home.world_clock.set_time_of_day(9 * 60))
+	var station := Island.MiaLab.STATION
+	home._move_home_travelers(station, home._entity_location(station))
+	var panel := home._alchemy_panel
+	assert(home.interact() and panel.visible and not panel._borrow.visible)
+	panel._buttons["Lumo"].button_pressed = true
+	panel._mix()
+	assert(not panel._try.disabled)
+	panel._try.pressed.emit()
+	assert(home.mia_experienced and not panel.visible and "MIA" in home.social.meetings)
+	assert(home.interact() and panel._borrow.visible and not panel._fill.visible)
+	panel._borrow.pressed.emit()
+	assert(home.flask_state == 1 and panel.visible and panel._fill.visible and not panel._borrow.visible)
+	panel._fill.pressed.emit()
+	assert(home.flask_effect == "ALC-R08" and not panel.visible)
+	assert(game.save_game() and game.load_game())
+	assert(home.flask_state == 1 and home.flask_effect == "ALC-R08" and home._context_tools().count("") == 1)
+	for point in [Vector2(2075, 875), Vector2(2075, 950), Vector2(2075, 1010),
+			Vector2(2075, 1080), Vector2(1905, 1080)]:
+		assert(await _walk_to_lab_point(point))
+	for frame in 150:
+		if home._mia_at_upper():
+			break
+		await physics_frame
+	var friends_before := home.social.snapshot()
+	assert(home._friend_invitation_target() == "MIA")
+	assert(home._nearby_action() == "Поговорить с Мией" and home.interact())
+	assert(home.flask_state == 2 and home.flask_effect == "ALC-R08" and home.social.snapshot() == friends_before)
+	assert(home._nearby_action() == "Пригласить в кафе" and home.interact())
+	assert(game.save_game() and game.load_game())
+	assert(home.flask_state == 2 and home._context_tools().count("") == 1)
+	assert(home.actor.recoveries == 0)
+	return true
+
+
+func _walk_to_lab_point(point: Vector2) -> bool:
+	for frame in 160:
+		var offset: Vector2 = point - home.actor.position
+		if offset.length() <= 4.0:
+			break
+		home.apply_player_input(offset.normalized())
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	return home.actor.position.distance_to(point) <= 4.0 and home.actor.motion.grounded
 
 
 func _finish_wand_shot() -> bool:

@@ -71,7 +71,9 @@ func _nearest(source: Vector3, address: String, water: Water, visited: Dictionar
 		var body := home.entities.get_entity(identity) as Body
 		if not _compatible(body) or home._entity_location(body.position) != address:
 			continue
-		var shared_water := water != null and body._current_water() == water
+		var bath := body._current_water()
+		var shared_water := water != null and bath != null and (water == bath \
+			or (water.conductive_body != &"" and water.conductive_body == bath.conductive_body))
 		if only_in_water and not shared_water:
 			continue
 		var point := _probe(body)
