@@ -65,6 +65,7 @@ const PORTAL_A_EXIT := Vector2(3395, 1310)
 const PORTAL_B_EXIT := Vector2(3510, 1410)
 const CYCLE_SECONDS := 72.0
 const INTACT_SECONDS := 60.0
+const WARNING_SECONDS := 3.0
 
 
 static func legacy_refuge_point(point: Vector2) -> bool:
@@ -116,11 +117,19 @@ static func address_v18(point: Vector2) -> String:
 	return ""
 
 
+static func collapse_progress(elapsed: float) -> float:
+	return clampf((elapsed - (INTACT_SECONDS - WARNING_SECONDS)) / WARNING_SECONDS, 0.0, 1.0)
+
+
 static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_owned: bool) -> void:
 	var font := ThemeDB.fallback_font
 	for region in GROUND:
 		canvas.draw_rect(region, Color("827b9c"))
 		canvas.draw_rect(region.grow(-4), Color("b4a9c9"), false, 1.5)
+	# A worn crossing joins the two ordinary arrivals to the dry coastal exit.
+	var return_path := PackedVector2Array([ENTRY, Vector2(3480, 1138), FALL_ENTRY, RETURN])
+	canvas.draw_polyline(return_path, Color("9186a2"), 16.0, true)
+	canvas.draw_polyline(return_path, Color("a498af"), 5.0, true)
 	for p in [Vector2(3370, 1080), Vector2(3520, 960), Vector2(3620, 1100), Vector2(3740, 1180)]:
 		canvas.draw_rect(Rect2(p, Vector2(45, 30)), Color("625d7d"))
 		canvas.draw_rect(Rect2(p + Vector2(15, 9), Vector2(13, 12)), Color("e6c89b"))
@@ -135,11 +144,7 @@ static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_own
 	canvas.draw_rect(WATER, Color("597d9f"))
 	for x in range(int(WATER.position.x) + 10, int(WATER.end.x) - 10, 18):
 		canvas.draw_line(Vector2(x, WATER.position.y + 7), Vector2(x + 4, WATER.end.y - 7), Color("a4c9e0"), 2.0)
-	if elapsed < INTACT_SECONDS:
-		canvas.draw_rect(CYCLE_SPAN["bounds"], Color("8f7e89"))
-	else:
-		for p in [Vector2(3690, 1340), Vector2(3730, 1370)]:
-			canvas.draw_rect(Rect2(p, Vector2(25, 17)), Color("5d526d"))
+	_draw_cycle_span(canvas, elapsed)
 	canvas.draw_rect(Rect2(DESK - Vector2(22, 12), Vector2(44, 24)), Color("8e736d"))
 	if not time_owned:
 		canvas.draw_circle(DESK, 8.0, Color("dfc58d"))
@@ -154,3 +159,22 @@ static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_own
 	for offset in [Vector2(-12, -6), Vector2(-12, 6), Vector2(12, -6)]:
 		canvas.draw_line(ONI_RECORD + offset, ONI_RECORD + offset.normalized() * 4.0, Color("625d7d"), 1.5)
 		canvas.draw_circle(ONI_RECORD + offset, 2.0, Color("625d7d"))
+
+
+static func _draw_cycle_span(canvas: Node2D, elapsed: float) -> void:
+	if elapsed >= INTACT_SECONDS:
+		for piece in [Vector2(3690, 1340), Vector2(3730, 1370)]:
+			canvas.draw_rect(Rect2(piece, Vector2(25, 17)), Color("5d526d"))
+		return
+	var bounds: Rect2 = CYCLE_SPAN["bounds"]
+	canvas.draw_rect(bounds, Color("8f7e89"))
+	var warning := collapse_progress(elapsed)
+	for row in range(3):
+		var y := bounds.position.y + 21.0 + row * 28.0
+		var amount := warning * (2.0 + row)
+		canvas.draw_line(Vector2(bounds.position.x + 5.0, y),
+			Vector2(bounds.end.x - 5.0, y + amount), Color("6e5c70"), 5.0)
+	if warning > 0.0:
+		var crack := PackedVector2Array([Vector2(3697, 1326), Vector2(3714, 1347),
+			Vector2(3704, 1361), Vector2(3722, 1394)])
+		canvas.draw_polyline(crack, Color(0.34, 0.26, 0.36, warning), 2.0 + warning, true)

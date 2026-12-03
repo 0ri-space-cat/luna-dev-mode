@@ -3436,7 +3436,7 @@ func _tick_edge(delta: float) -> void:
 		_surfaces.append(Edge.CYCLE_SPAN)
 	elif not intact:
 		_surfaces.erase(Edge.CYCLE_SPAN)
-	if was_intact != intact:
+	if was_intact != intact or (intact and Edge.collapse_progress(edge.elapsed) > 0.0):
 		queue_redraw()
 	if not ghost_offer.is_empty() and (world_clock.phase() != WorldClock.Phase.NIGHT or actor.position.distance_to(_ghost_point()) > 180.0):
 		ghost_offer = ""

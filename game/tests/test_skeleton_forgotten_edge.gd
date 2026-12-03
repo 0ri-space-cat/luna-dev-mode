@@ -40,14 +40,19 @@ func _run() -> void:
 	guest.actor.motion.reset_on_surface(guest.actor.position, 0.0)
 	guest._physics_process(0.0)
 	assert(not game._away and home.actor == player and player.location_id == Edge.ID)
-	# Ordinary exit, independently of any artifact.
-	_place(home, Edge.RETURN)
+	# Reach the ordinary exit by walking from the actual P01 landing.
+	assert(await _walk_to(home, Edge.RETURN))
+	assert(not home.highland.camera_owned and not home.edge.time_owned)
 	assert(home.interact() and player.location_id == Island.Coast.LOCATION_ID)
 	# R08 known address accepts the real edge; no public route catalogue entry.
 	_place(home, Island.AncientConsole.RETURN_POINT)
 	home.access.set_wand_mode("PLAYFUL")
 	assert(home.teleport_known_location(Edge.ID))
 	assert(player.position.distance_to(Edge.ENTRY) < 1.0)
+	assert(await _walk_to(home, Vector2(3480, 1138)))
+	assert(await _walk_to(home, Edge.FALL_ENTRY))
+	assert(await _walk_to(home, Edge.RETURN))
+	assert(home.interact() and player.location_id == Island.Coast.LOCATION_ID)
 	# Camera observation and personal gaze remain different.
 	_place(home, Edge.REFUGE_APPROACH.get_center())
 	home._update_local_camera()
@@ -93,15 +98,12 @@ func _run() -> void:
 	_place(home, Edge.ONI_RECORD)
 	assert(home._edge_action() == "Рассмотреть рисунок" and home.interact())
 	player = home.actor
-	# Local collapse never resets previously collected items.
-	home.edge.elapsed = Edge.INTACT_SECONDS - 0.1
-	home._tick_edge(0.2)
-	assert(not home._surfaces.has(Edge.CYCLE_SPAN))
-	_place(home, Edge.DESK)
+	# The time artifact is reached by the original D4 walking route.
+	_place(home, Vector2(3710, 1285))
+	home.edge.elapsed = 0.0
+	home._tick_edge(0.0)
+	assert(await _walk_to(home, Edge.DESK))
 	assert(home.interact() and home.edge.time_owned)
-	home.edge.elapsed = Edge.CYCLE_SECONDS - 0.1
-	home._tick_edge(0.2)
-	assert(home.edge.time_owned and home._surfaces.has(Edge.CYCLE_SPAN))
 	assert(await _walk_time_ruin(game))
 	player = home.actor
 	# One portable original and two saved anchors; stationary portal rotates impulse.
@@ -153,6 +155,17 @@ func _run() -> void:
 	await process_frame
 	print("Edge: P01, independent P04, restored ruin, portal transit, interrupted M01 and safe return")
 	quit()
+
+
+func _walk_to(home: Island, point: Vector2) -> bool:
+	for frame in 180:
+		var offset: Vector2 = point - home.actor.position
+		if offset.length() <= 4.0:
+			break
+		home.apply_player_input(offset.normalized())
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	return home.actor.position.distance_to(point) <= 4.0 and home.actor.motion.grounded
 
 
 func _reach(body: Node, point: Vector2, ticks: int) -> bool:

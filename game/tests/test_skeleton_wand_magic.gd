@@ -35,6 +35,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _blink_to_coastal_rim())
 	assert(home.apply_snapshot(baseline))
+	assert(await _time_button_with_late_wand())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -530,6 +532,42 @@ func _blink_to_coastal_rim() -> bool:
 	assert(await _walk_dry_to(inner_rim) and home.actor.location_id == coast.GROTTO_ID)
 	assert(await _walk_dry_to(rim) and home.actor.location_id == coast.LOCATION_ID)
 	assert(home.actor.recoveries == 0)
+	return true
+
+
+func _time_button_with_late_wand() -> bool:
+	assert(_equip([4, 9]))
+	var edge_map := Island.Edge
+	var approach := Vector2(3710, 1308)
+	var unstable := Vector2(3710, 1363)
+	var far_bank := Vector2(3710, 1414)
+	home._move_home_travelers(approach, edge_map.SERVICE)
+	home.edge.elapsed = edge_map.INTACT_SECONDS + 1.0
+	home._tick_edge(0.0)
+	await physics_frame
+	assert(not home._surfaces.has(edge_map.CYCLE_SPAN))
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(approach))
+	home.apply_player_input(Vector2.DOWN)
+	for frame in 90:
+		await physics_frame
+		if home.wand_spatial.phantom_position.y >= far_bank.y:
+			break
+	assert(home.wand_spatial.phantom_position.y >= far_bank.y)
+	assert(home.actor.position == approach and not home.interact() and not home.edge.time_owned)
+	home.wand_spatial.end_phantom()
+	assert(home.select_wand_spell(0))
+	var mana: float = home.player_mana
+	assert(not home.cast_wand_spell(unstable) and home.player_mana == mana)
+	assert(home.cast_wand_spell(far_bank) and home.actor.position == far_bank)
+	assert(home.interact() and home.edge.time_owned)
+	# Wait out the normal Blink cooldown without changing the state of the deck.
+	for frame in 105:
+		if home.wand_magic.cooldowns[4] <= 0.0:
+			break
+		await physics_frame
+	assert(not home._surfaces.has(edge_map.CYCLE_SPAN))
+	assert(home.cast_wand_spell(approach) and home.actor.position == approach)
+	assert(home.actor.recoveries == 0 and home.edge.time_owned)
 	return true
 
 
