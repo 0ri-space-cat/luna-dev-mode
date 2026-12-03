@@ -161,46 +161,53 @@ func _run() -> void:
 
 func _send_loose_body_through_rings(game) -> bool:
 	var home: Island = game.home
-	var stone_id := Island.Life.STONE_ID
-	var stone := home.entities.get_entity(stone_id) as Island.EntityBody
-	assert(stone != null and not home.edge.portal_owned)
+	var shell_id := Island.Life.SHELL_ID
+	var shell := home.entities.get_entity(shell_id) as Island.EntityBody
+	assert(shell != null and not home.edge.portal_owned)
 	var initial: Dictionary = home.make_snapshot()
 	var before_count := home.entities.count_live()
 	var west := Edge.PORTAL_A - Vector2(30, 0)
 	# An occupied exit rejects the loose body even though the entrance is open.
 	home._move_home_travelers(Edge.PORTAL_B_EXIT, Edge.ID)
-	home._place_friend(stone, west, 0.0)
-	stone._impulse_velocity = Vector2.ZERO
-	assert(stone.apply_impulse(Vector2(640, 0)))
+	home._place_friend(shell, west, 0.0)
+	shell._impulse_velocity = Vector2.ZERO
+	assert(shell.apply_impulse(Vector2(40, 0)))
 	for frame in 30:
 		await physics_frame
-	assert(stone.position.x > west.x + 14.0 and stone.position.x < 3480.0)
+	assert(shell.position.x > west.x + 14.0 and shell.position.x < 3480.0)
 	assert(home.actor.position == Edge.PORTAL_B_EXIT)
-	# The same stone travels when the physical destination is clear.
-	home._move_home_travelers(Vector2(3415, 1355), Edge.ID)
-	home._place_friend(stone, west, 0.0)
-	stone._impulse_velocity = Vector2.ZERO
-	assert(stone.apply_impulse(Vector2(640, 0)))
+	# With the exit clear, use the ordinary wand's Wind to send the same shell.
+	var caster_east := Edge.PORTAL_A + Vector2(65, 0)
+	home._move_home_travelers(caster_east, Edge.ID)
+	home._place_friend(shell, Edge.PORTAL_A + Vector2(30, 0), 0.0)
+	shell._impulse_velocity = Vector2.ZERO
+	assert(home.select_wand_spell(3) and home.cast_wand_spell(shell.position))
 	for frame in 45:
 		await physics_frame
-		if stone.position.x > 3480.0:
+		if shell.position.x > 3480.0:
 			break
-	assert(absf(stone.position.x - Edge.PORTAL_B_EXIT.x) < 1.0)
-	assert(stone._impulse_velocity.y > 0.0 and absf(stone._impulse_velocity.x) < 1.0)
-	assert(home.entities.get_entity(stone_id) == stone and home.entities.count_live() == before_count)
+	assert(absf(shell.position.x - Edge.PORTAL_B_EXIT.x) < 1.0)
+	assert(shell._impulse_velocity.y < 0.0 and absf(shell._impulse_velocity.x) < 1.0)
+	assert(home.entities.get_entity(shell_id) == shell and home.entities.count_live() == before_count)
 	assert(game.save_game() and game.load_game())
-	stone = home.entities.get_entity(stone_id) as Island.EntityBody
-	assert(stone.position.x > 3480.0 and not home.edge.portal_owned)
-	home._place_friend(stone, Edge.PORTAL_B + Vector2(30, 0), 0.0)
-	stone._impulse_velocity = Vector2.ZERO
-	assert(stone.apply_impulse(Vector2(-640, 0)))
+	shell = home.entities.get_entity(shell_id) as Island.EntityBody
+	assert(shell.position.x > 3480.0 and not home.edge.portal_owned)
+	for frame in 80:
+		if home.wand_magic.cooldowns[3] <= 0.0:
+			break
+		await physics_frame
+	var caster_west := Edge.PORTAL_B - Vector2(65, 0)
+	home._move_home_travelers(caster_west, Edge.ID)
+	home._place_friend(shell, Edge.PORTAL_B - Vector2(30, 0), 0.0)
+	shell._impulse_velocity = Vector2.ZERO
+	assert(home.select_wand_spell(3) and home.cast_wand_spell(shell.position))
 	for frame in 45:
 		await physics_frame
-		if stone.position.x < 3480.0:
+		if shell.position.x < 3480.0:
 			break
-	assert(absf(stone.position.x - Edge.PORTAL_A_EXIT.x) < 1.0, str(stone.position))
-	assert(stone._impulse_velocity.y > 0.0 and absf(stone._impulse_velocity.x) < 1.0)
-	assert(home.actor.position == Vector2(3415, 1355))
+	assert(absf(shell.position.x - Edge.PORTAL_A_EXIT.x) < 1.0, str(shell.position))
+	assert(shell._impulse_velocity.y < 0.0 and absf(shell._impulse_velocity.x) < 1.0)
+	assert(home.actor.position == caster_west)
 	assert(home.apply_snapshot(initial))
 	return true
 
