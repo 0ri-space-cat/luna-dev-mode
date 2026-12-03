@@ -548,11 +548,9 @@ func _time_button_with_late_wand() -> bool:
 	assert(not home._surfaces.has(edge_map.CYCLE_SPAN))
 	assert(home.select_wand_spell(1) and home.cast_wand_spell(approach))
 	home.apply_player_input(Vector2.DOWN)
-	for frame in 90:
-		await physics_frame
-		if home.wand_spatial.phantom_position.y >= far_bank.y:
-			break
-	assert(home.wand_spatial.phantom_position.y >= far_bank.y)
+	while home.phantom_active() and home.wand_spatial.phantom_position.y < far_bank.y:
+		await process_frame
+	assert(home.phantom_active(), "The projection must reach the far bank within its real-time limit")
 	assert(home.actor.position == approach and not home.interact() and not home.edge.time_owned)
 	home.wand_spatial.end_phantom()
 	assert(home.select_wand_spell(0))

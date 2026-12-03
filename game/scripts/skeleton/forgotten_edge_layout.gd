@@ -59,6 +59,7 @@ const LEGACY_NOTE := Vector2(4520, 1260)
 const NOTE := Vector2(3410, 145)
 # Working D2 site, distinct from the relocated main refuge.
 const ONI_RECORD := Vector2(3520, 1180)
+const PORTAL_MOUTH_RADIUS := 18.0
 const PORTAL_A := Vector2(3360, 1310)
 const PORTAL_B := Vector2(3545, 1410)
 const PORTAL_A_EXIT := Vector2(3395, 1310)

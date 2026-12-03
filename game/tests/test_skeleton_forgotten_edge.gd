@@ -106,7 +106,9 @@ func _run() -> void:
 	assert(home.interact() and home.edge.time_owned)
 	assert(await _walk_time_ruin(game))
 	player = home.actor
-	# One portable original and two saved anchors; stationary portal rotates impulse.
+	# The stationary rings work before Luna owns the portable artifact.
+	assert(await _send_loose_body_through_rings(game))
+	player = home.actor
 	_place(home, Edge.PORTAL_A)
 	# A grounded body on a different Z plane cannot use the floor portal
 	# solely because its projected XY location matches.
@@ -155,6 +157,52 @@ func _run() -> void:
 	await process_frame
 	print("Edge: P01, independent P04, restored ruin, portal transit, interrupted M01 and safe return")
 	quit()
+
+
+func _send_loose_body_through_rings(game) -> bool:
+	var home: Island = game.home
+	var stone_id := Island.Life.STONE_ID
+	var stone := home.entities.get_entity(stone_id) as Island.EntityBody
+	assert(stone != null and not home.edge.portal_owned)
+	var initial: Dictionary = home.make_snapshot()
+	var before_count := home.entities.count_live()
+	var west := Edge.PORTAL_A - Vector2(30, 0)
+	# An occupied exit rejects the loose body even though the entrance is open.
+	home._move_home_travelers(Edge.PORTAL_B_EXIT, Edge.ID)
+	home._place_friend(stone, west, 0.0)
+	stone._impulse_velocity = Vector2.ZERO
+	assert(stone.apply_impulse(Vector2(640, 0)))
+	for frame in 30:
+		await physics_frame
+	assert(stone.position.x > west.x + 14.0 and stone.position.x < 3480.0)
+	assert(home.actor.position == Edge.PORTAL_B_EXIT)
+	# The same stone travels when the physical destination is clear.
+	home._move_home_travelers(Vector2(3415, 1355), Edge.ID)
+	home._place_friend(stone, west, 0.0)
+	stone._impulse_velocity = Vector2.ZERO
+	assert(stone.apply_impulse(Vector2(640, 0)))
+	for frame in 45:
+		await physics_frame
+		if stone.position.x > 3480.0:
+			break
+	assert(absf(stone.position.x - Edge.PORTAL_B_EXIT.x) < 1.0)
+	assert(stone._impulse_velocity.y > 0.0 and absf(stone._impulse_velocity.x) < 1.0)
+	assert(home.entities.get_entity(stone_id) == stone and home.entities.count_live() == before_count)
+	assert(game.save_game() and game.load_game())
+	stone = home.entities.get_entity(stone_id) as Island.EntityBody
+	assert(stone.position.x > 3480.0 and not home.edge.portal_owned)
+	home._place_friend(stone, Edge.PORTAL_B + Vector2(30, 0), 0.0)
+	stone._impulse_velocity = Vector2.ZERO
+	assert(stone.apply_impulse(Vector2(-640, 0)))
+	for frame in 45:
+		await physics_frame
+		if stone.position.x < 3480.0:
+			break
+	assert(absf(stone.position.x - Edge.PORTAL_A_EXIT.x) < 1.0, str(stone.position))
+	assert(stone._impulse_velocity.y > 0.0 and absf(stone._impulse_velocity.x) < 1.0)
+	assert(home.actor.position == Vector2(3415, 1355))
+	assert(home.apply_snapshot(initial))
+	return true
 
 
 func _walk_to(home: Island, point: Vector2) -> bool:

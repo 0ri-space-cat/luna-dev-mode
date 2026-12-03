@@ -3479,16 +3479,36 @@ func _edge_action() -> String:
 	return ""
 
 
-func _portal_transfer(destination: Vector2, turn: float) -> bool:
-	var address := _entity_location(destination)
-	if not _ordinary_arrival_is_safe(address, destination):
-		return false
-	var planar: Vector2 = actor._impulse_velocity.rotated(turn)
-	var drive: Vector2 = actor.direction.rotated(turn)
-	_move_home_travelers(destination, address)
-	actor._impulse_velocity = planar
-	actor.direction = drive
+func _portal_transfer(destination: Vector2, turn: float, body: EntityBody = null) -> bool:
+	var traveler := body if body != null else actor as EntityBody
+	var planar: Vector2 = traveler._impulse_velocity.rotated(turn)
+	var drive: Vector2 = traveler.direction.rotated(turn)
+	if traveler == actor:
+		var address := _entity_location(destination)
+		if not _ordinary_arrival_is_safe(address, destination):
+			return false
+		_move_home_travelers(destination, address)
+	else:
+		if not _friend_safe(traveler, destination, 0.0):
+			return false
+		_place_friend(traveler, destination, 0.0)
+	traveler._impulse_velocity = planar
+	traveler.direction = drive
 	return true
+
+
+func _tick_stationary_portal(body: EntityBody) -> void:
+	if body == actor or body.accepts_player_input() or body.is_attached() or body.has_passenger() \
+			or body.vortex_captured or body.sink_remaining > 0.0 or not body.visible \
+			or not is_zero_approx(body.motion.elevation) or body.foot_radius() > Edge.PORTAL_MOUTH_RADIUS \
+			or body.velocity.length_squared() < 1.0:
+		return
+	var to_a := Edge.PORTAL_A - body.position
+	var to_b := Edge.PORTAL_B - body.position
+	if to_a.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and to_a.dot(body.velocity) > 0.0:
+		_portal_transfer(Edge.PORTAL_B_EXIT, PI / 2.0, body)
+	elif to_b.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and to_b.dot(body.velocity) > 0.0:
+		_portal_transfer(Edge.PORTAL_A_EXIT, -PI / 2.0, body)
 
 
 func _interact_edge() -> bool:
@@ -6776,6 +6796,7 @@ func _physics_process(delta: float) -> void:
 	var bodies := entities.list_ids().filter(func(identity): return not (entities.get_entity(identity) as EntityBody).stowed)
 	var angel_sources: Array[EntityBody] = []
 	var magnet_sources: Array[EntityBody] = []
+	var workshop_active := observation_fixture and effect_delta > 0.0 and Edge.D8.has_point(actor.position)
 	if alchemy_supports != null:
 		alchemy_supports.tick(effect_delta, bodies)
 	if alchemy_vortex != null:
@@ -6799,6 +6820,8 @@ func _physics_process(delta: float) -> void:
 		var body_delta := body_clock * body.local_time_scale()
 		if body.magic_stasis_remaining > 0.0:
 			continue
+		if workshop_active and Edge.D8.has_point(body.position):
+			_tick_stationary_portal(body)
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, body_delta)
 		if electro != null and not body.electric_charge.is_empty():
