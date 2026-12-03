@@ -27,6 +27,8 @@ func _run() -> void:
 	assert(not home.select_wand_spell(4))
 	assert(await _context_wheel_hud())
 	assert(home.apply_snapshot(baseline))
+	assert(await _echo_yuki_bench())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -240,7 +242,7 @@ func _two_wands() -> bool:
 	return true
 
 
-func _equip(indices: Array) -> bool:
+func _equip(indices: Array, echo_seconds: int = 0) -> bool:
 	var point := Vector2(370, 470)
 	home._move_home_travelers(point, home._entity_location(point))
 	var second := home.WandPair.DUPLICATE
@@ -253,8 +255,36 @@ func _equip(indices: Array) -> bool:
 		assert(home.request_wand_parameter_edit(second, "SPELL_ENABLED_" + str(index), false))
 	for index in indices:
 		assert(home.request_wand_parameter_edit(second, "SPELL_ENABLED_" + str(index), true))
+	if echo_seconds > 0:
+		assert(home.request_wand_parameter_edit(second, "SPELL_POWER_6", echo_seconds))
 	home._toggle_debug_editor()
 	assert(home.exchange_nearby_wand())
+	return true
+
+
+func _echo_yuki_bench() -> bool:
+	assert(_equip([6], 1))
+	var start := Vector2(4985, 517)
+	home._move_home_travelers(start, Island.City.CITY_ID)
+	var bench := home.entities.get_entity(Island.City.BENCH) as Island.EntityBody
+	assert(bench != null and bench.get_parameter("alive") and home.city_bench_active)
+	var route_start := bench.position
+	var past := Vector3.INF
+	for frame in 130:
+		await physics_frame
+		past = home._phase_history.past_position(bench.entity_id, bench.get_instance_id(),
+			home._phase_scene(bench.position), 1)
+		if past.is_finite() and bench.position.x < past.x - 12.0 and home.city_bench_observed:
+			break
+	assert(past.is_finite() and past.x > bench.position.x + 12.0 and bench.position.x < route_start.x)
+	var active_step := home.city_bench_step
+	var programs := home.yuki.snapshot()
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(bench.position))
+	assert(bench.position.is_equal_approx(Vector2(past.x, past.y)) and home.actor.position == start)
+	assert(home.city_bench_active and home.city_bench_step == active_step and home.yuki.snapshot() == programs)
+	for frame in 24:
+		await physics_frame
+	assert(bench.position.x < past.x - 5.0)
 	return true
 
 
