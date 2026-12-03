@@ -2611,7 +2611,8 @@ func tamagotchi_care_status() -> Dictionary:
 	if pet == null:
 		return {}
 	return {"fullness": _tamagotchi_care.hunger_remaining / TamagotchiCare.FED_SECONDS,
-		"mood": _tamagotchi_care.mood}
+		"mood": _tamagotchi_care.mood,
+		"hungry": _tamagotchi_care.hunger_remaining <= TamagotchiCare.HUNGRY_WARNING_SECONDS}
 
 
 func tamagotchi_care_action(action: String) -> bool:
@@ -6910,9 +6911,6 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  K: Каталог, L: повтор"
 	if tamagotchi_owned:
 		_status.text += "  ·  Z: Тамагочи"
-		var companion := _active_companion()
-		if companion != null and companion.stowed and _tamagotchi_care.hunger_remaining <= TamagotchiCare.HUNGRY_WARNING_SECONDS:
-			_status.text += " · Питомец голоден"
 	if antimemetic.stage > 0:
 		_status.text += "  ·  F3: Фонарь" + (" ✓" if antimemetic.active else "")
 	if not actor.electric_charge.is_empty():

@@ -144,7 +144,7 @@ func _run() -> void:
 	assert(home.tamagotchi_care_status() == before_care)
 	assert(home.toggle_tamagotchi() and second.stowed)
 	home._tick_tamagotchi_care(Island.TamagotchiCare.FED_SECONDS + 3600.0)
-	assert(second.get_parameter("alive") and home.tamagotchi_care_status() == {"fullness": 0.0, "mood": 0.0})
+	assert(second.get_parameter("alive") and home.tamagotchi_care_status() == {"fullness": 0.0, "mood": 0.0, "hungry": true})
 	var hungry: Dictionary = JSON.parse_string(JSON.stringify(home.make_snapshot()))
 	var corrupt: Dictionary = hungry.duplicate(true)
 	corrupt["tamagotchi_care"]["id"] = Island.TAMAGOTCHI_PET
@@ -158,7 +158,7 @@ func _run() -> void:
 		var button: Button = panel._care_buttons[action]
 		assert(button.is_visible_in_tree() and not button.disabled and button.text.is_empty())
 		assert(button.icon != null and not button.tooltip_text.is_empty())
-	assert(panel._fullness.value == 0.0 and panel._mood.value == 0.0)
+	assert(panel._fullness_title.text == "Голоден" and panel._fullness.value == 0.0 and panel._mood.value == 0.0)
 	assert(home.toggle_tamagotchi() and not second.stowed)
 	assert(second.movement_multiplier() < normal_drive and second.get_parameter("speed") == 2.0)
 	var follow_start: Vector2 = home.actor.position + Vector2(90, 0)
@@ -170,7 +170,7 @@ func _run() -> void:
 	var snapshot_before: Dictionary = home.make_snapshot()
 	for action: String in ["sleep", "wash", "treat", "sleep"]:
 		panel._care_buttons[action].pressed.emit()
-	assert(panel._message.text == "Питомец вздремнул" and panel._fullness.value == 1.0)
+	assert(panel._message.text == "Питомец вздремнул" and panel._fullness_title.text == "Сытость" and panel._fullness.value == 1.0)
 	assert(second.movement_multiplier() == normal_drive and not second.get_parameter("asleep"))
 	assert(home.entities.get_entity(Island.CAFE_SNACK).get_parameter("portions") == portions)
 	var snapshot_after: Dictionary = home.make_snapshot()

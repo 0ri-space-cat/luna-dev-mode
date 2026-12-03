@@ -29,6 +29,7 @@ var _release_button: Button
 var _care_row: HBoxContainer
 var _care_stats: VBoxContainer
 var _fullness: ProgressBar
+var _fullness_title: Label
 var _mood: ProgressBar
 var _care_buttons := {}
 var _toggle_button: Button
@@ -76,8 +77,11 @@ func _ready() -> void:
 	layout.add_child(_release_button)
 	_care_stats = VBoxContainer.new()
 	layout.add_child(_care_stats)
-	_fullness = _add_care_meter("Сытость")
-	_mood = _add_care_meter("Настроение")
+	_fullness_title = Label.new()
+	_fullness = _add_care_meter(_fullness_title)
+	var mood_title := Label.new()
+	mood_title.text = "Настроение"
+	_mood = _add_care_meter(mood_title)
 	_care_row = HBoxContainer.new()
 	_care_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	layout.add_child(_care_row)
@@ -110,11 +114,9 @@ func _ready() -> void:
 	hide()
 
 
-func _add_care_meter(caption: String) -> ProgressBar:
+func _add_care_meter(title: Label) -> ProgressBar:
 	var row := HBoxContainer.new()
 	_care_stats.add_child(row)
-	var title := Label.new()
-	title.text = caption
 	title.custom_minimum_size.x = 100
 	row.add_child(title)
 	var meter := ProgressBar.new()
@@ -180,6 +182,7 @@ func _refresh() -> void:
 	var care: Dictionary = world.tamagotchi_care_status()
 	_care_stats.visible = occupied
 	_care_row.visible = occupied
+	_fullness_title.text = "Голоден" if care.get("hungry", false) else "Сытость"
 	_fullness.value = float(care.get("fullness", 0.0))
 	_mood.value = float(care.get("mood", 0.0))
 	for button: Button in _care_buttons.values():
