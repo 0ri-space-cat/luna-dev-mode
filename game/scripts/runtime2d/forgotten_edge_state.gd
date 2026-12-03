@@ -3,16 +3,19 @@ extends RefCounted
 var elapsed := 0.0
 var time_owned := false
 var portal_owned := false
+var workshop_aimed := false
 var portal_a: Array = []
 var portal_b: Array = []
 
 
 func snapshot() -> Dictionary:
-	return {"elapsed": elapsed, "time_owned": time_owned, "portal_owned": portal_owned, "portal_a": portal_a.duplicate(), "portal_b": portal_b.duplicate()}
+	return {"elapsed": elapsed, "time_owned": time_owned, "portal_owned": portal_owned, "workshop_aimed": workshop_aimed, "portal_a": portal_a.duplicate(), "portal_b": portal_b.duplicate()}
 
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or data.size() != 5 or not data.get("time_owned") is bool or not data.get("portal_owned") is bool:
+	if not data is Dictionary or data.size() != (6 if data.has("workshop_aimed") else 5) or not data.get("time_owned") is bool or not data.get("portal_owned") is bool:
+		return false
+	if not data.get("workshop_aimed", false) is bool:
 		return false
 	var phase: Variant = data.get("elapsed")
 	if typeof(phase) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(phase)) or float(phase) < 0.0 or float(phase) >= 72.0:
@@ -31,6 +34,7 @@ func restore(data: Variant) -> bool:
 	elapsed = float(phase)
 	time_owned = data["time_owned"]
 	portal_owned = data["portal_owned"]
+	workshop_aimed = data.get("workshop_aimed", false)
 	return true
 
 

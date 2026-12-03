@@ -698,7 +698,7 @@ func _ready() -> void:
 	if waterfall_guardian_enabled:
 		_decks.append_array(WaterfallGuardian.NICHE_STEPS)
 	if observation_fixture:
-		for tread in Coast.ESCAPE_DECKS + Valley.TOWER_DECKS + MiaLab.ELEVATED + CoastExtra.SHELF_STEPS + [City.TABLE] + Mountain.STAIRS + Edge.LOWER_STEPS + [Edge.LOWER] + SecretFinds.GRAVITY_STEPS + SecretFinds.FLUTE_STEPS + FairyBranch.STEPS:
+		for tread in Coast.ESCAPE_DECKS + Valley.TOWER_DECKS + MiaLab.ELEVATED + CoastExtra.SHELF_STEPS + [City.TABLE] + Mountain.STAIRS + Edge.WORKSHOP_DECKS + Edge.LOWER_STEPS + [Edge.LOWER] + SecretFinds.GRAVITY_STEPS + SecretFinds.FLUTE_STEPS + FairyBranch.STEPS:
 			_decks.append(tread.duplicate())
 	if observation_fixture:
 		_decks.append(MeadowWell.FLOOR)
@@ -3470,9 +3470,13 @@ func _edge_action() -> String:
 	if address == Edge.SERVICE and _within_reach(Edge.DESK) and Edge.D4_DESK.has_point(actor.position) and not edge.time_owned:
 		return "Взять Кнопку времени"
 	if Edge.D8.has_point(actor.position):
-		if is_zero_approx(actor.motion.elevation) and (actor.position.distance_to(Edge.PORTAL_A) <= 24.0 or actor.position.distance_to(Edge.PORTAL_B) <= 24.0):
+		if is_zero_approx(actor.motion.elevation) and (actor.position.distance_to(Edge.PORTAL_A) <= 24.0 or actor.position.distance_to(_workshop_exit_mouth()) <= 24.0):
 			return "Пройти через стационарный портал"
-		if not edge.portal_owned and _within_reach(Vector2(3460, 1445)):
+		if actor.position.distance_to(Edge.WORKSHOP_CONTROL) <= 23.0 and is_zero_approx(actor.motion.elevation):
+			return Edge.WORKSHOP_RESET if edge.workshop_aimed else Edge.WORKSHOP_REAIM
+		if not edge.portal_owned and is_equal_approx(actor.motion.elevation, Edge.WORKSHOP_SHELF["height"]) \
+				and (Edge.WORKSHOP_SHELF["bounds"] as Rect2).has_point(actor.position) \
+				and _within_reach(Edge.PORTAL_GUN, Edge.WORKSHOP_SHELF["height"]):
 			return "Взять Портал-ган"
 	if edge.portal_owned and is_zero_approx(actor.motion.elevation) and edge.portal_a.size() == 2 and edge.portal_b.size() == 2 and (actor.position.distance_to(Vector2(edge.portal_a[0], edge.portal_a[1])) <= 22.0 or actor.position.distance_to(Vector2(edge.portal_b[0], edge.portal_b[1])) <= 22.0):
 		return "Пройти через переносной портал"
@@ -3497,18 +3501,48 @@ func _portal_transfer(destination: Vector2, turn: float, body: EntityBody = null
 	return true
 
 
-func _tick_stationary_portal(body: EntityBody) -> void:
-	if body == actor or body.accepts_player_input() or body.is_attached() or body.has_passenger() \
-			or body.vortex_captured or body.sink_remaining > 0.0 or not body.visible \
-			or not is_zero_approx(body.motion.elevation) or body.foot_radius() > Edge.PORTAL_MOUTH_RADIUS \
-			or body.velocity.length_squared() < 1.0:
+func _workshop_exit_mouth() -> Vector2:
+	return Edge.WORKSHOP_LAUNCH if edge.workshop_aimed else Edge.PORTAL_B
+
+
+func _workshop_turn() -> float:
+	return PI / 4.0 if edge.workshop_aimed else PI / 2.0
+
+
+func _workshop_outbound(body: EntityBody = null) -> bool:
+	var destination := Edge.WORKSHOP_LAUNCH if edge.workshop_aimed else Edge.PORTAL_B_EXIT
+	return _portal_transfer(destination, _workshop_turn(), body)
+
+
+func _tick_stationary_portal(body: EntityBody, delta: float) -> void:
+	if body.is_attached() or body.has_passenger() or body.vortex_captured or body.sink_remaining > 0.0 \
+			or not body.visible or body.foot_radius() > Edge.PORTAL_MOUTH_RADIUS:
 		return
 	var to_a := Edge.PORTAL_A - body.position
-	var to_b := Edge.PORTAL_B - body.position
-	if to_a.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and to_a.dot(body.velocity) > 0.0:
-		_portal_transfer(Edge.PORTAL_B_EXIT, PI / 2.0, body)
+	var in_a := to_a.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS
+	var fall_speed := -body.motion.vertical_speed
+	var mouth_height := maxf(9.0, fall_speed * delta * body.motion_time_scale() + 1.0)
+	if edge.workshop_aimed and in_a and body.motion.elevation >= 0.0 and body.motion.elevation <= mouth_height \
+			and fall_speed > 40.0:
+		_launch_from_workshop(body)
+		return
+	if body.accepts_player_input() or not is_zero_approx(body.motion.elevation) or body.velocity.length_squared() < 1.0:
+		return
+	var to_b := _workshop_exit_mouth() - body.position
+	if in_a and to_a.dot(body.velocity) > 0.0:
+		_workshop_outbound(body)
 	elif to_b.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and to_b.dot(body.velocity) > 0.0:
-		_portal_transfer(Edge.PORTAL_A_EXIT, -PI / 2.0, body)
+		_portal_transfer(Edge.PORTAL_A_EXIT, -_workshop_turn(), body)
+
+
+func _launch_from_workshop(body: EntityBody) -> void:
+	# The outlet reorients the incoming 2D+Z velocity without adding speed.
+	var speed := Vector3(body.velocity.x, body.velocity.y, body.motion.vertical_speed).length()
+	if not _workshop_outbound(body):
+		return
+	body.direction = Vector2.ZERO
+	body._impulse_velocity = Vector2.RIGHT * (speed * cos(Edge.WORKSHOP_PITCH))
+	body.motion.add_impulse(speed * sin(Edge.WORKSHOP_PITCH))
 
 
 func _interact_edge() -> bool:
@@ -3537,13 +3571,17 @@ func _interact_edge() -> bool:
 			queue_redraw()
 			$Interface/SaveNotice.text = "Кнопка времени · F8: назад / F12: вперёд"
 			return true
+		Edge.WORKSHOP_REAIM, Edge.WORKSHOP_RESET:
+			edge.workshop_aimed = not edge.workshop_aimed
+			queue_redraw()
+			return true
 		"Взять Портал-ган":
 			edge.portal_owned = true
 			queue_redraw()
 			$Interface/SaveNotice.text = "Портал-ган · F10 / F11 — поставить, Delete — убрать оба"
 			return true
 		"Пройти через стационарный портал":
-			return _portal_transfer(Edge.PORTAL_B_EXIT, PI / 2.0) if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 else _portal_transfer(Edge.PORTAL_A_EXIT, -PI / 2.0)
+			return _workshop_outbound() if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 else _portal_transfer(Edge.PORTAL_A_EXIT, -_workshop_turn())
 		"Пройти через переносной портал":
 			var a := Vector2(edge.portal_a[0], edge.portal_a[1])
 			var b := Vector2(edge.portal_b[0], edge.portal_b[1])
@@ -6821,7 +6859,7 @@ func _physics_process(delta: float) -> void:
 		if body.magic_stasis_remaining > 0.0:
 			continue
 		if workshop_active and Edge.D8.has_point(body.position):
-			_tick_stationary_portal(body)
+			_tick_stationary_portal(body, delta)
 		if not body.thermal_state.is_empty():
 			Thermal.tick_body(body, body_delta)
 		if electro != null and not body.electric_charge.is_empty():
@@ -9675,7 +9713,7 @@ func _draw() -> void:
 		if _time_ruin != null:
 			_time_ruin.draw_on(self, Music.arrows(Music.PHRASES["M07"]) if prism_active and crystal_observer.luna_eyes_open else "")
 		Valley.draw_field_note(self, Mountain.H4_NOTE, true, Color("e3d3ad"))
-		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned)
+		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned, edge.workshop_aimed)
 		_draw_anomalies()
 		if rare_kind == RareDirector.HAND:
 			RarePresentation.draw_on(self, rare_kind, rare_anchor, rare_elapsed, rare_body_scale, rare_tint)

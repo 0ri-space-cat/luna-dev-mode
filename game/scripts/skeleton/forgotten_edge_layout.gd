@@ -64,6 +64,16 @@ const PORTAL_A := Vector2(3360, 1310)
 const PORTAL_B := Vector2(3545, 1410)
 const PORTAL_A_EXIT := Vector2(3395, 1310)
 const PORTAL_B_EXIT := Vector2(3510, 1410)
+const WORKSHOP_CONTROL := Vector2(3410, 1380)
+const WORKSHOP_LAUNCH := Vector2(3458, 1382)
+const WORKSHOP_PITCH := PI * 0.345
+const WORKSHOP_DROP := {"bounds": Rect2(3320, 1245, 75, 47), "height": 54.0}
+const WORKSHOP_SHELF := {"bounds": Rect2(3490, 1350, 90, 65), "height": 28.0}
+const WORKSHOP_DECKS := [WORKSHOP_DROP, WORKSHOP_SHELF]
+const PORTAL_GUN := Vector2(3550, 1382)
+const WORKSHOP_REAIM := "Направить выход к полке"
+const WORKSHOP_RESET := "Вернуть напольный выход"
+
 const CYCLE_SECONDS := 72.0
 const INTACT_SECONDS := 60.0
 const WARNING_SECONDS := 3.0
@@ -122,7 +132,7 @@ static func collapse_progress(elapsed: float) -> float:
 	return clampf((elapsed - (INTACT_SECONDS - WARNING_SECONDS)) / WARNING_SECONDS, 0.0, 1.0)
 
 
-static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_owned: bool) -> void:
+static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_owned: bool, workshop_aimed: bool) -> void:
 	var font := ThemeDB.fallback_font
 	for region in GROUND:
 		canvas.draw_rect(region, Color("827b9c"))
@@ -149,10 +159,7 @@ static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_own
 	canvas.draw_rect(Rect2(DESK - Vector2(22, 12), Vector2(44, 24)), Color("8e736d"))
 	if not time_owned:
 		canvas.draw_circle(DESK, 8.0, Color("dfc58d"))
-	for point in [PORTAL_A, PORTAL_B]:
-		canvas.draw_arc(point - Vector2(0, 18), 19.0, 0.0, TAU, 32, Color("b7d9ee"), 4.0)
-	if not portal_owned:
-		canvas.draw_rect(Rect2(Vector2(3450, 1440), Vector2(20, 9)), Color("d9b5e6"))
+	_draw_workshop(canvas, portal_owned, workshop_aimed)
 	canvas.draw_rect(Rect2(NOTE - Vector2(25, 12), Vector2(50, 24)), Color("8e736d"))
 	canvas.draw_rect(Rect2(NOTE - Vector2(9, 7), Vector2(18, 14)), Color("e3d6c6"))
 	# Technical map of broken relations on a sheet, not a portrait or address.
@@ -160,6 +167,26 @@ static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_own
 	for offset in [Vector2(-12, -6), Vector2(-12, 6), Vector2(12, -6)]:
 		canvas.draw_line(ONI_RECORD + offset, ONI_RECORD + offset.normalized() * 4.0, Color("625d7d"), 1.5)
 		canvas.draw_circle(ONI_RECORD + offset, 2.0, Color("625d7d"))
+
+
+static func _draw_workshop(canvas: Node2D, portal_owned: bool, aimed: bool) -> void:
+	var outlet := WORKSHOP_LAUNCH if aimed else PORTAL_B
+	for point in [PORTAL_A, outlet]:
+		canvas.draw_arc(point - Vector2(0, 18), 19.0, 0.0, TAU, 32, Color("b7d9ee"), 4.0)
+	var signal_color := Color("b7d9ee") if aimed else Color("9085a2")
+	canvas.draw_rect(Rect2(WORKSHOP_CONTROL - Vector2(10, 7), Vector2(20, 14)), signal_color)
+	if aimed:
+		var direction := Vector2(cos(WORKSHOP_PITCH), -sin(WORKSHOP_PITCH))
+		canvas.draw_line(outlet - Vector2(0, 18), outlet + direction * 52.0, signal_color, 3.0, true)
+	for support: Dictionary in WORKSHOP_DECKS:
+		var bounds: Rect2 = support["bounds"]
+		bounds.position.y -= float(support["height"])
+		canvas.draw_rect(Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("5e526e"))
+		canvas.draw_rect(bounds, Color("9b90a9"))
+		canvas.draw_rect(bounds.grow(-3), Color("bfb2ca"), false, 1.0)
+	if not portal_owned:
+		canvas.draw_rect(Rect2(PORTAL_GUN - Vector2(10, WORKSHOP_SHELF["height"] + 5.0),
+			Vector2(20, 9)), Color("d9b5e6"))
 
 
 static func _draw_cycle_span(canvas: Node2D, elapsed: float) -> void:

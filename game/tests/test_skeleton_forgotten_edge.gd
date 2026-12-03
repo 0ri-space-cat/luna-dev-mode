@@ -118,8 +118,9 @@ func _run() -> void:
 	player._impulse_velocity = Vector2(12, 0)
 	assert(home.interact() and player.position.distance_to(Edge.PORTAL_B_EXIT) < 1.0)
 	assert(player._impulse_velocity.distance_to(Vector2(0, 12)) < 0.1)
-	_place(home, Vector2(3460, 1445))
-	assert(home.interact() and home.edge.portal_owned)
+	assert(await _walk_workshop_launch(game))
+	player = home.actor
+	assert(home.edge.portal_owned)
 	_place(home, Edge.ENTRY)
 	assert(home.place_portal(0))
 	_place(home, Edge.FALL_ENTRY)
@@ -155,8 +156,81 @@ func _run() -> void:
 	await create_timer(0.25).timeout
 	game.queue_free()
 	await process_frame
-	print("Edge: P01, independent P04, restored ruin, portal transit, interrupted M01 and safe return")
+	print("Edge: P01, independent P04, restored ruin, D8 redirected launch, portable transit, interrupted M01 and safe return")
 	quit()
+
+
+func _walk_workshop_launch(game) -> bool:
+	var home: Island = game.home
+	var shelf: Rect2 = Edge.WORKSHOP_SHELF["bounds"]
+	var level: float = Edge.WORKSHOP_SHELF["height"]
+	var before: Dictionary = home.make_snapshot()
+	before["edge"].erase("workshop_aimed")
+	assert(home.apply_snapshot(before) and not home.edge.workshop_aimed)
+	assert(not home.edge.portal_owned)
+	_place(home, Edge.PORTAL_GUN)
+	assert(home._edge_action() != "Взять Портал-ган")
+	_place(home, Edge.WORKSHOP_CONTROL)
+	assert(home._edge_action() == Edge.WORKSHOP_REAIM and home.interact())
+	assert(game.save_game() and game.load_game() and home.edge.workshop_aimed)
+	var invalid: Dictionary = home.make_snapshot()
+	invalid["edge"]["workshop_aimed"] = 1
+	assert(not home.apply_snapshot(invalid) and home.edge.workshop_aimed)
+	# Entering on foot redirects the exit without granting extra vertical momentum.
+	_place(home, Edge.PORTAL_A)
+	assert(home.interact() and home.actor.position == Edge.WORKSHOP_LAUNCH)
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == 0.0)
+	assert(home.interact() and home.actor.position == Edge.PORTAL_A_EXIT)
+	assert(await _walk_to(home, Edge.PORTAL_A))
+	assert(home.interact() and home.actor.position == Edge.WORKSHOP_LAUNCH)
+	var jump_start := Vector2(3360, 1320)
+	var upper_point := Vector2(3360, 1270)
+	assert(await _walk_to(home, Vector2(3458, 1310)))
+	assert(await _walk_to(home, jump_start))
+	home.apply_player_input(Vector2.UP, true)
+	for frame in 100:
+		var offset: Vector2 = upper_point - home.actor.position
+		home.apply_player_input(offset.limit_length(3.0) / 3.0)
+		await physics_frame
+		if home.actor.motion.grounded and home.actor.motion.elevation == Edge.WORKSHOP_DROP["height"]:
+			break
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == Edge.WORKSHOP_DROP["height"])
+	# Walk off the high edge over the inbound mouth. The game supplies the fall.
+	for frame in 100:
+		var offset: Vector2 = Edge.PORTAL_A - home.actor.position
+		home.apply_player_input(offset.limit_length(3.0) / 3.0)
+		await physics_frame
+		if home.actor.position.x > Edge.WORKSHOP_LAUNCH.x - 3.0:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.x > Edge.WORKSHOP_LAUNCH.x - 3.0 and home.actor.motion.vertical_speed > 0.0)
+	assert(home.actor._impulse_velocity.x > 0.0 and not home.actor.motion.grounded)
+	var impulse: Vector2 = home.actor._impulse_velocity
+	var upward: float = home.actor.motion.vertical_speed
+	assert(game.save_game() and game.load_game() and home.edge.workshop_aimed)
+	assert(home.actor._impulse_velocity.is_equal_approx(impulse))
+	assert(not home.actor.motion.grounded and is_equal_approx(home.actor.motion.vertical_speed, upward))
+	for frame in 115:
+		await physics_frame
+		if home.actor.motion.grounded:
+			break
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == level and shelf.has_point(home.actor.position))
+	assert(await _walk_to(home, Edge.PORTAL_GUN))
+	assert(home.interact() and home.edge.portal_owned)
+	assert(home._edge_action() != "Взять Портал-ган")
+	# The shelf also has an ordinary safe drop to the same workshop.
+	home.apply_player_input(Vector2.DOWN)
+	for frame in 80:
+		await physics_frame
+		if home.actor.motion.grounded and home.actor.motion.elevation == 0.0:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.motion.grounded and home.actor.motion.elevation == 0.0 and Edge.D8.has_point(home.actor.position))
+	assert(await _walk_to(home, Edge.WORKSHOP_CONTROL))
+	assert(home._edge_action() == Edge.WORKSHOP_RESET and home.interact())
+	assert(not home.edge.workshop_aimed and home.edge.portal_owned)
+	assert(game.save_game() and game.load_game() and home.edge.portal_owned)
+	return true
 
 
 func _send_loose_body_through_rings(game) -> bool:
