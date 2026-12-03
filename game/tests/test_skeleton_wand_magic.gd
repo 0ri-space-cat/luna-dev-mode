@@ -25,6 +25,8 @@ func _run() -> void:
 	baseline.erase("wand_magic")
 	assert(home.apply_snapshot(baseline) and home.wand_magic.selected == 0)
 	assert(not home.select_wand_spell(4))
+	assert(await _context_wheel_hud())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -57,6 +59,59 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 	print("Wand magic: ordinary four slots, shared thermal/electric/wind contacts, mana, saved cooldown and flight, no flask or access upgrade passed")
 	quit()
+
+
+func _context_wheel_hud() -> bool:
+	home.keyboard = true
+	home._refresh_wand_hud()
+	await process_frame
+	var hud := home._wand_hud
+	assert(hud.is_visible_in_tree() and hud._tool.tooltip_text.begins_with("Палочка"))
+	for slot in 4:
+		assert(hud._slots[slot].visible and hud._slots[slot].text.begins_with(str(slot + 1)))
+	var spell_area := Vector2(400, 180)
+	var tool_center := hud._tool.get_global_rect().get_center()
+	await _scroll_at(tool_center)
+	assert(home._active_city_tool == "wand" and home.wand_magic.selected == 0)
+	await _scroll_at(spell_area)
+	assert(home.wand_magic.selected == 1 and hud._slots[1].button_pressed)
+	hud._slots[2].pressed.emit()
+	assert(home.wand_magic.selected == 2 and hud._slots[2].button_pressed)
+	home.wand_magic.cooldowns[2] = 1.5
+	home._refresh_wand_hud()
+	assert("1.5 с" in hud._slots[2].text)
+	# Exercise the same owned-tool list used by the story rewards.
+	home.tamagotchi_owned = true
+	await _scroll_at(tool_center)
+	assert(home._active_city_tool == "tamagotchi" and home.wand_magic.selected == 2)
+	assert(not hud._slots[2].visible and hud._tool.tooltip_text.begins_with("Тамагочи"))
+	await _scroll_at(spell_area)
+	assert(home._active_city_tool == "tamagotchi" and home.wand_magic.selected == 2)
+	await _scroll_at(tool_center)
+	assert(home._active_city_tool == "wand" and home.wand_magic.selected == 2)
+	assert(hud._slots[2].visible and home.wand_magic.cooldowns[2] > 0.0)
+	home._world_map.show()
+	await _scroll_at(spell_area)
+	assert(not hud.visible and home.wand_magic.selected == 2)
+	home._world_map.hide()
+	home._refresh_wand_hud()
+	assert(home.drop_held_wand())
+	home._refresh_wand_hud()
+	assert(not hud._slots[2].visible)
+	assert(home.exchange_nearby_wand())
+	home.keyboard = false
+	return true
+
+
+func _scroll_at(point: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	event.position = point
+	event.global_position = point
+	event.pressed = true
+	root.push_input(event, true)
+	await physics_frame
+	await process_frame
 
 
 func _fire() -> bool:

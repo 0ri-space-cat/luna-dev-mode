@@ -105,14 +105,6 @@ func set_power(identity: String, index: int, value: Variant) -> bool:
 	return true
 
 
-func slot_text() -> String:
-	var labels: PackedStringArray = []
-	for slot in slots.size():
-		if slots[slot] >= 0:
-			labels.append("%d %s" % [slot + 1, SPELLS[slots[slot]]["name"]])
-	return " · ".join(labels)
-
-
 func tick(delta: float) -> void:
 	for index in cooldowns.size():
 		cooldowns[index] = maxf(0.0, cooldowns[index] - delta)

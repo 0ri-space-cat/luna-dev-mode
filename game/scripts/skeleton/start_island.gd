@@ -643,6 +643,9 @@ func _ready() -> void:
 	_setup_profile_panel()
 	_setup_eternia_maps()
 	if observation_fixture:
+		_wand_hud = WandHud.new()
+		_wand_hud.spell_selected.connect(_choose_hud_spell)
+		$Interface.add_child(_wand_hud)
 		backpack = Backpack.new()
 		backpack.setup(self, $Interface)
 		_cell_editor_layer = CanvasLayer.new()
@@ -1167,6 +1170,8 @@ var ori := OriCatalog.new()
 var _ori_panel: PanelContainer
 var _initial_ori_states: Array[Dictionary] = []
 var _active_city_tool := "wand"
+const WandHud = preload("res://scripts/skeleton/wand_hud_2d.gd")
+var _wand_hud: WandHud
 
 
 func _setup_ori() -> void:
@@ -1696,14 +1701,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _world_map.visible and backpack != null and _handle_backpack_mouse(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.pressed and _active_city_tool == "wand" \
-			and not _world_map.visible and not _mini_map.get_global_rect().has_point(event.position) \
-			and not (backpack != null and backpack.opened and Rect2(Vector2.ZERO, backpack.size).has_point(backpack.screen_local(event.position))) \
-			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-		if select_wand_spell(wand_magic.cycle_slot(step)):
-			get_viewport().set_input_as_handled()
-			return
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
+			and _handle_context_wheel(event.position, 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1):
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(_wand_hud) and _wand_hud.contains_controls(event.position):
+		if event is InputEventMouseButton and not event.pressed:
+			_cancel_cursor_drag()
+		return
 	if _cursor_rights() and _cursor_can_use_map() and _handle_cursor_map(event):
 		get_viewport().set_input_as_handled()
 	elif _world_map.visible or _mini_map.get_global_rect().has_point(event.position):
@@ -1711,6 +1717,55 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cancel_cursor_drag()
 	elif (backpack != null or _cursor_rights()) and _handle_cursor_world(event):
 		get_viewport().set_input_as_handled()
+
+
+func _context_tools() -> Array[String]:
+	var available: Array[String] = []
+	if projection.carried:
+		available.append("wand")
+	if flask_state > 0:
+		available.append("")
+	if yuki.ownership > 0:
+		available.append("yuki")
+	if ori.ownership > 0:
+		available.append("ori")
+	if tamagotchi_owned:
+		available.append("tamagotchi")
+	return available
+
+
+func _handle_context_wheel(point: Vector2, step: int) -> bool:
+	if _world_map.visible or _mini_map.get_global_rect().has_point(point) \
+			or (backpack != null and backpack.opened and Rect2(Vector2.ZERO, backpack.size).has_point(backpack.screen_local(point))):
+		return false
+	if is_instance_valid(_wand_hud) and _wand_hud.tool_at(point):
+		var tools := _context_tools()
+		if not tools.is_empty():
+			var current := tools.find(_active_city_tool)
+			_active_city_tool = tools.front() if current == -1 else tools[posmod(current + step, tools.size())]
+			_flask_hold = -1.0
+			_refresh_wand_hud()
+		return true
+	if _active_city_tool == "wand" and select_wand_spell(wand_magic.cycle_slot(step)):
+		_refresh_wand_hud()
+		return true
+	return false
+
+
+func _choose_hud_spell(index: int) -> void:
+	select_wand_spell(index)
+	_refresh_wand_hud()
+
+
+func _refresh_wand_hud() -> void:
+	if not is_instance_valid(_wand_hud):
+		return
+	if not visible or is_instance_valid(_debug_editor) or _cursor_modal_open() or _world_map.visible \
+			or not actor.accepts_player_input() or _portal_journey.stage != PortalJourney.Stage.IDLE \
+			or forest_dream_active() or is_inside_backpack() or phantom_active():
+		_wand_hud.hide()
+	else:
+		_wand_hud.refresh(_active_city_tool, _context_tools(), wand_magic)
 
 
 func _handle_backpack_mouse(event: InputEventMouse) -> bool:
@@ -6851,6 +6906,7 @@ func _physics_process(delta: float) -> void:
 	$Interface/Resources.visible = not sleeping
 	$Interface/Resources.text = "Здоровье %d  ·  Мана %d  ·  Выносливость %d" % [actor.get_parameter("health"), floori(player_mana), floori(player_stamina)]
 	$Interface/SaveNotice.visible = not sleeping
+	_refresh_wand_hud()
 	if sleeping:
 		_status.text = forest_depths.address_glimpse()
 		var sleep_action := _nearby_action()
@@ -6863,12 +6919,7 @@ func _physics_process(delta: float) -> void:
 	_status.text = "%s  ·  %s  ·  %s" % [area, PHASE_LABELS[local_phase], wand]
 	if has_donut:
 		_status.text += "  ·  Пончик"
-	if observation_fixture and _active_city_tool == "wand" and projection.carried and wand_magic.selected >= 0:
-		var selected: Dictionary = WandMagic.SPELLS[wand_magic.selected]
-		_status.text += "  ·  %d: %s" % [wand_magic.slots.find(wand_magic.selected) + 1, selected["name"]]
-		if wand_magic.cooldowns[wand_magic.selected] > 0.0:
-			_status.text += " %.1f с" % wand_magic.cooldowns[wand_magic.selected]
-	elif freeze_selected:
+	if freeze_selected and not observation_fixture:
 		_status.text += "  ·  Заморозка"
 	if supernova_pressure.is_valid() and float(supernova_pressure.call()) >= 80.0:
 		_status.text += "  ·  ▲ Нестабильность"
@@ -6936,8 +6987,7 @@ func _physics_process(delta: float) -> void:
 		_prompt.text = "Фантом · Esc — вернуться к телу"
 	elif action.is_empty() and observation_fixture and _active_city_tool == "wand" and projection.carried \
 			and not is_instance_valid(_debug_editor) and not _cursor_modal_open() and not _world_map.visible:
-		var slots := wand_magic.slot_text()
-		_prompt.text = "" if slots.is_empty() else slots + "   /   E — применить"
+		_prompt.text = "E — применить" if wand_magic.selected >= 0 else ""
 
 
 func _room_bounds_at(point: Vector2) -> Rect2:
@@ -7867,7 +7917,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				elif _active_city_tool == "wand":
 					if cast_wand_spell(get_global_mouse_position()):
 						get_viewport().set_input_as_handled()
-				elif _begin_flask_use():
+				elif _active_city_tool.is_empty() and _begin_flask_use():
 					get_viewport().set_input_as_handled()
 		KEY_L:
 			if not is_instance_valid(_debug_editor) and not catalog_repeat().is_empty():
@@ -7929,9 +7979,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if not is_instance_valid(_debug_editor):
 				if _active_city_tool == "tamagotchi" and _open_tamagotchi():
 					get_viewport().set_input_as_handled()
-				elif ori.ownership > 0 and (_near_ori() or _active_city_tool == "ori") and _open_ori():
+				elif _active_city_tool == "ori" and _open_ori():
 					get_viewport().set_input_as_handled()
-				elif yuki.ownership > 0 and (_near_yuki() or _active_city_tool == "yuki" or flask_state == 0) and _open_yuki():
+				elif _active_city_tool == "yuki" and _open_yuki():
+					get_viewport().set_input_as_handled()
+				elif _active_city_tool == "wand" and _near_ori() and _open_ori():
+					get_viewport().set_input_as_handled()
+				elif (_active_city_tool == "wand" and _near_yuki() or flask_state == 0) and _open_yuki():
 					get_viewport().set_input_as_handled()
 				elif flask_state > 0 and _alchemy_panel != null:
 					_active_city_tool = ""
