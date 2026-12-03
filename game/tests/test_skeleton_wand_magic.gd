@@ -31,6 +31,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _blink_on_mountain_stairs())
 	assert(home.apply_snapshot(baseline))
+	assert(await _blink_back_through_start_island())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -473,6 +475,33 @@ func _blink_on_mountain_stairs() -> bool:
 	assert(home.actor.position == top and home.player_mana == mana and home.wand_magic.cooldowns[4] == 0.0)
 	assert(home.cast_wand_spell(origin))
 	assert(home.actor.position == origin and home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0)
+	return true
+
+
+func _blink_back_through_start_island() -> bool:
+	assert(_equip([4]))
+	# A return from the meadows, with the original sleeping yeti still on the bridge.
+	var trail := Vector2(1020, 374)
+	var west := Vector2(685, 374)
+	var yeti := home.entities.get_entity(Island.BRIDGE_YETI_ID) as Island.EntityBody
+	assert(yeti.get_parameter("asleep"))
+	home._move_home_travelers(trail, Island.ISLAND_ID)
+	home.apply_player_input(Vector2.LEFT)
+	for frame in 130:
+		await physics_frame
+		if home.actor.position.x < 790.0 and absf(home.actor.velocity.x) < 0.1:
+			break
+	home.apply_player_input(Vector2.ZERO)
+	var stopped := home.actor.position
+	assert(stopped.x > yeti.position.x and stopped.x < 790.0 and home.actor.motion.grounded)
+	var mana := home.player_mana
+	assert(home.select_wand_spell(0) and not home.cast_wand_spell(yeti.position))
+	assert(home.player_mana == mana and home.wand_magic.cooldowns[4] == 0.0)
+	assert(home.spatial_shift.visible_world().has_point(west))
+	assert(home.cast_wand_spell(west))
+	assert(home.actor.position == west and home.actor.motion.grounded)
+	assert(yeti.position == Island.BRIDGE_SPOT and yeti.get_parameter("asleep") and home.retreat_step == -1)
+	assert(not home.has_donut and home.actor.recoveries == 0)
 	return true
 
 
