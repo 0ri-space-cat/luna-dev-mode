@@ -55,7 +55,7 @@ func _run() -> void:
 	assert(home._created_pet() == pet and pet.stowed and not pet.visible)
 	assert(home._open_tamagotchi())
 	assert(home._tamagotchi_panel._toggle_button.text == "Позвать")
-	assert(home._tamagotchi_panel._feed_button.disabled and home._tamagotchi_panel._install_button.disabled)
+	assert(not home._tamagotchi_panel._feed_button.disabled and home._tamagotchi_panel._install_button.disabled)
 	home._tamagotchi_panel.hide()
 	assert(home._wand_target(pet.entity_id) == null)
 	assert(not home.entities.query_ids({"category": "fox"}, 24).has(pet.entity_id))
@@ -134,41 +134,21 @@ func _run() -> void:
 	assert(second.entity_id == two["tamagotchi_created"]["id"] and not second.get_parameter("alive"))
 	assert(home._apply_consumable([{"id": "CLEAR"}], second) and second.get_parameter("alive"))
 
-	# Real food portions: the fixture places the existing cafe plate near
-	# Luna. Hidden food is unavailable, and recall cannot consume portions.
+	# UI-only care can be used away from the animal and from world food.
 	var snack = home.entities.get_entity(Island.CAFE_SNACK)
-	home._place_friend(snack, home.actor.position + Vector2(0, -22), 0.0)
 	var portions: int = snack.get_parameter("portions")
-	assert(portions == 2 and home._open_tamagotchi() and home._tamagotchi_panel._feed_button.visible)
+	var before_care: Dictionary = home.make_snapshot()
+	assert(home._open_tamagotchi())
 	var panel = home._tamagotchi_panel
-	assert(not panel._feed_button.disabled and "Тарелка с пончиками (2)" in panel._feed_button.text)
-	var pollen = home.entities.get_entity(Island.FAIRY_POLLEN)
-	var pollen_origin: Vector2 = pollen.position
-	home._place_friend(pollen, home.actor.position + Vector2(0, 29), 0.0)
-	snack.set_stowed(true)
-	# If the displayed portion vanishes, the click must not use another food.
+	assert(panel._feed_button.visible and not panel._feed_button.disabled and panel._feed_button.text == "Покормить")
 	panel._feed_button.pressed.emit()
-	assert(snack.get_parameter("portions") == portions and pollen.get_parameter("portions") == 2)
-	home._place_friend(pollen, pollen_origin, 0.0)
+	assert(panel._message.text == "Питомец поел ♡")
+	assert(snack.get_parameter("portions") == portions and home.make_snapshot() == before_care)
+	assert(home.toggle_tamagotchi() and home._created_pet().stowed)
 	panel._refresh()
-	assert(panel._feed_button.disabled and not home.tamagotchi_feed() and snack.get_parameter("portions") == portions)
-	snack.set_stowed(false)
-	var barrier := {"bounds": Rect2(home.actor.position + Vector2(-8, -15), Vector2(16, 5)), "height": 36.0, "layer": 2}
-	home._walls.append(barrier)
-	panel._refresh()
-	assert(panel._feed_button.disabled and not home.tamagotchi_feed() and snack.get_parameter("portions") == portions)
-	home._walls.erase(barrier)
-	panel._refresh()
+	assert(not panel._feed_button.disabled)
 	panel._feed_button.pressed.emit()
-	assert(snack.get_parameter("portions") == portions - 1 and "(1)" in panel._feed_button.text)
-	assert(home.toggle_tamagotchi())
-	assert(not home.tamagotchi_feed() and snack.get_parameter("portions") == portions - 1)
-	assert(home.toggle_tamagotchi() and home.tamagotchi_feed() and snack.get_parameter("portions") == 0)
-	assert(not home.tamagotchi_feed() and snack.get_parameter("portions") == 0)
-	panel._refresh()
-	assert(panel._feed_button.disabled)
-	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
-	assert(home.entities.get_entity(Island.CAFE_SNACK).get_parameter("portions") == 0)
+	assert(home._created_pet().stowed and snack.get_parameter("portions") == portions)
 	var path: String = game.profile_path
 	game.queue_free()
 	await process_frame

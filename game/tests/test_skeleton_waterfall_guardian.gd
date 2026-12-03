@@ -90,8 +90,13 @@ func _fight_and_edit(guard: Node) -> bool:
 	await create_timer(0.65, true, false, true).timeout
 	assert(not is_instance_valid(home._debug_editor) and game.system_pause.mode.is_empty())
 	assert("взревел" in home.get_node("Interface/SaveNotice").text and home.access.wand_mode == Access.PLAYFUL)
-	home._open_hack_impact(Map.ID, guard.get_instance_id())
-	assert(is_instance_valid(home._debug_editor))
+	assert(home.wand_magic.set_enabled(home.wand_pair.held, 0, false))
+	assert(home.wand_magic.set_enabled(home.wand_pair.held, Island.WandMagic.HACK, true))
+	assert(await _open_guard_editor_with_shot(guard))
+	var near_hit: Vector2 = home.actor.position
+	home._move_home_travelers(guard.position + Vector2(245, 0), Map.PLACE)
+	assert(director._can_interrupt_editor(guard))
+	home._move_home_travelers(near_hit, Map.PLACE)
 	await create_timer(0.65, true, false, true).timeout
 	assert(not is_instance_valid(home._debug_editor) and game.system_pause.mode.is_empty())
 	assert(_play_lullaby() and guard.get_parameter("alive") and guard.get_parameter("asleep"))
@@ -103,6 +108,11 @@ func _fight_and_edit(guard: Node) -> bool:
 	assert(is_instance_valid(home._debug_editor))
 	await create_timer(0.65, true, false, true).timeout
 	assert(is_instance_valid(home._debug_editor))
+	home._toggle_debug_editor()
+	await create_timer(2.1).timeout
+	assert(await _open_guard_editor_with_shot(guard))
+	await create_timer(0.65, true, false, true).timeout
+	assert(is_instance_valid(home._debug_editor) and guard.get_parameter("asleep"))
 	home._toggle_debug_editor()
 	guard.take_nonlethal_damage(1)
 	assert(not guard.get_parameter("asleep") and guard.get_parameter("alive"))
@@ -119,6 +129,18 @@ func _fight_and_edit(guard: Node) -> bool:
 	assert(guard.get_parameter("health") == 54 and guard.get_parameter("luna_relation") == "FRIEND")
 	assert(home.actor.get_parameter("health") == 75 and guard.collision_layer == 0)
 	return true
+
+
+func _open_guard_editor_with_shot(guard: Node) -> bool:
+	if not home.select_wand_spell(0) or not home.cast_wand_spell(guard.position):
+		return false
+	if not is_instance_valid(home._wand_shot) or is_instance_valid(home._debug_editor):
+		return false
+	for frame in 45:
+		if is_instance_valid(home._debug_editor):
+			return home._hack_editor_body == guard
+		await physics_frame
+	return false
 
 
 func _learn_lullaby() -> bool:

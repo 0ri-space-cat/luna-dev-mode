@@ -169,7 +169,7 @@ func _check_natural_revival(identity: String) -> Island.Fauna:
 	assert(companion != null)
 	assert(home._apply_consumable([{"id": "MORI"}], companion))
 	assert(companion.is_in_early_revival_window() and home.has_tamagotchi_pet())
-	assert(not home.toggle_tamagotchi() and not home.tamagotchi_release() and home.tamagotchi_food() == null)
+	assert(not home.toggle_tamagotchi() and not home.tamagotchi_release())
 	assert(game.save_game() and game.load_game())
 	companion = _body(identity) as Island.Fauna
 	assert(home._world_pet() == companion and companion.is_in_early_revival_window())

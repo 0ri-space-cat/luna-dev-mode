@@ -13,7 +13,6 @@ var _apply_button: Button
 var _pick_button: Button
 var _release_button: Button
 var _feed_button: Button
-var _food_id := ""
 var _toggle_button: Button
 var _install_button: Button
 var _refresh_remaining := 0.0
@@ -58,7 +57,7 @@ func _ready() -> void:
 	_release_button.pressed.connect(_release)
 	layout.add_child(_release_button)
 	_feed_button = Button.new()
-	_feed_button.text = "Покормить ближайшей едой"
+	_feed_button.text = "Покормить"
 	_feed_button.pressed.connect(_feed)
 	layout.add_child(_feed_button)
 	_module = OptionButton.new()
@@ -119,11 +118,7 @@ func _refresh() -> void:
 	_release_button.visible = occupied
 	_release_button.disabled = not alive
 	_feed_button.visible = occupied
-	var food = world.tamagotchi_food() if occupied and alive and not stowed else null
-	_food_id = "" if food == null else food.entity_id
-	_feed_button.disabled = _food_id.is_empty()
-	_feed_button.text = "Покормить" if food == null else "Покормить · %s (%d)" % [
-		food.record.display_name, food.get_parameter("portions")]
+	_feed_button.disabled = not occupied or not alive
 	_toggle_button.visible = occupied
 	_toggle_button.disabled = not alive
 	_toggle_button.text = "Позвать" if stowed else "Отозвать"
@@ -163,7 +158,9 @@ func _release() -> void:
 
 
 func _feed() -> void:
-	_message.text = "Спутник получил порцию" if not _food_id.is_empty() and world.tamagotchi_feed(_food_id) else "Нужны спутник рядом и доступная ему порция еды"
+	var pet: Dictionary = world.pet_configuration()
+	if world.has_tamagotchi_pet() and pet.get("alive", false):
+		_message.text = "Питомец поел ♡"
 	_refresh()
 
 

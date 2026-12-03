@@ -191,8 +191,14 @@ func schedule_editor_roar(editor: Control) -> void:
 
 
 func _can_interrupt_editor(guard: Node) -> bool:
-	return _is_hostile(guard) and guard.visible and owns(home.actor.position) \
-		and owns(guard.position) and home.actor.position.distance_to(guard.position) <= 235.0
+	if not _is_hostile(guard) or not guard.visible or not owns(home.actor.position) or not owns(guard.position):
+		return false
+	# A real spell hit can open the same editor beyond ordinary wand reach.
+	# Its existing range must also apply to the guardian's response.
+	var offset: Vector2 = guard.position - home.actor.position
+	var height_gap: float = guard.motion.elevation - home.actor.motion.elevation
+	var reach: float = home._wand_edit_reach(guard)
+	return Vector3(offset.x, offset.y, height_gap).length_squared() <= reach * reach
 
 
 func tick(delta: float) -> void:

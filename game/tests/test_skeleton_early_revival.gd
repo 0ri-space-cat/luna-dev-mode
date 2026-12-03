@@ -29,7 +29,7 @@ func _run() -> void:
 	var components: Dictionary = fox.record.get_components()
 	assert(game.home.request_wand_parameter_edit(identity, "IS_ALIVE", false))
 	assert(not fox.get_parameter("alive") and fox.death_remaining > 0.0)
-	fox.death_remaining = Island.Fauna.RESPAWN_SECONDS - Island.Fauna.BLINK_SECONDS + 0.25
+	fox.death_remaining = Island.Fauna.RESPAWN_SECONDS - 3.75
 	var first_episode := fox.death_episode_id
 	var fall_position := fox.position
 	assert(not first_episode.is_empty())
@@ -46,7 +46,7 @@ func _run() -> void:
 	var before_second_death := game.home.make_snapshot()
 	assert(game.home.request_wand_parameter_edit(identity, "IS_ALIVE", false))
 	fox = game.home.get_natural_fauna(identity)
-	fox.death_remaining = Island.Fauna.RESPAWN_SECONDS - Island.Fauna.BLINK_SECONDS - 0.1
+	fox.death_remaining = Island.Fauna.RESPAWN_SECONDS - 4.0
 	assert(not game.home.request_wand_parameter_edit(identity, "IS_ALIVE", true))
 	assert(not fox.get_parameter("alive"))
 	fox.death_remaining = 0.0
@@ -74,7 +74,7 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak", path + ".tmp"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("M3.80 early revival: one second window, same entity, full health, stable modules, auto respawn, save/load and rollback-safe episode counts passed")
+	print("M3.80 early revival: four-second window, same entity, full health, stable modules, auto respawn, save/load and rollback-safe episode counts passed")
 	quit()
 
 

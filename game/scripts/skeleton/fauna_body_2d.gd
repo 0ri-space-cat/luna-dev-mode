@@ -5,7 +5,7 @@ signal respawned(identity: String)
 signal death_started(identity: String)
 
 const RESPAWN_SECONDS := 180.0
-const BLINK_SECONDS := 1.0
+const BLINK_SECONDS := 4.0
 const BLINK_COUNT := 5
 
 var birth_point := Vector2.ZERO
