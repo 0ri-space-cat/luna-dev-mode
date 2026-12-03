@@ -70,17 +70,18 @@ func _safe(body: Body, point: Vector3, ignore: Array = []) -> bool:
 
 
 func _aim_landing(body: Body, aim: Vector2, reach: float) -> Vector3:
-	var heights: Array[float] = [body.motion.elevation]
-	for surface in home._decks:
+	# Several ground heights can project to one cursor pixel. Resolve which
+	# surface is visible first so a failed cast never lands underneath it.
+	var landing := Vector3.INF
+	for surface: Dictionary in home._decks:
 		var height: float = surface["height"]
-		if not heights.has(height):
-			heights.append(height)
-	for height in heights:
-		var planar := aim + Vector2(0, height)
-		var point := Vector3(planar.x, planar.y, height)
-		if _point(body).distance_to(point) >= 16.0 and _local(body, point, reach) and _safe(body, point):
-			return point
-	return Vector3.INF
+		var point := aim + Vector2(0, height)
+		var bounds: Rect2 = surface["bounds"]
+		if bounds.has_point(point) and (not landing.is_finite() or height > landing.z):
+			landing = Vector3(point.x, point.y, height)
+	if not landing.is_finite() or _point(body).distance_to(landing) < 16.0:
+		return Vector3.INF
+	return landing if _local(body, landing, reach) and _safe(body, landing) else Vector3.INF
 
 
 func _target(caster: Body, aim: Vector2, reach: float) -> Body:

@@ -29,6 +29,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _echo_yuki_bench())
 	assert(home.apply_snapshot(baseline))
+	assert(await _blink_on_mountain_stairs())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -446,6 +448,31 @@ func _cave_interactions() -> bool:
 	assert(home.actor.position == origin and home.entities.count_live() == count)
 	home.wand_spatial.end_phantom()
 	assert(not home.phantom_active() and home.actor.position == origin)
+	return true
+
+
+func _blink_on_mountain_stairs() -> bool:
+	assert(_equip([4]))
+	# The top tread projects over a real part of the lower mountain trail.
+	var origin := Vector2(1740, 1530)
+	var top := Vector2(1830, 1586)
+	home._move_home_travelers(origin, Island.Mountain.MOUNTAIN)
+	await physics_frame
+	home._update_local_camera()
+	assert(home.select_wand_spell(0))
+	assert(home.cast_wand_spell(top - Vector2(0, 18)))
+	assert(home.actor.position == top and home.actor.motion.elevation == 18.0)
+	assert(home.actor.motion.grounded and home.actor.location_id == Island.Mountain.MOUNTAIN)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.position == top and home.actor.motion.snapshot()["anchor"] == [top.x, top.y, 18.0])
+	home.wand_magic.tick(3.0)
+	var mana := home.player_mana
+	var oracle := Island.Mountain.ORACLE_POINT
+	assert(home._entity_location(oracle) == Island.Mountain.ORACLE)
+	assert(not home.cast_wand_spell(oracle - Vector2(0, 18)))
+	assert(home.actor.position == top and home.player_mana == mana and home.wand_magic.cooldowns[4] == 0.0)
+	assert(home.cast_wand_spell(origin))
+	assert(home.actor.position == origin and home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0)
 	return true
 
 
