@@ -1,6 +1,20 @@
 extends PanelContainer
 ## Temporary skeleton editor: one companion; no separate bank or editable loyalty.
 const Parameters = preload("res://scripts/skeleton/entity_parameters_2d.gd")
+const CARE_ACTIONS := {
+	"treat": {"hint": "Дать вкусняшку", "reply": "Питомец поел ♡", "color": "ffc0d0", "shape": [
+		"............", ".##......##.", ".###....###.", "..########..",
+		"..##.##.##..", "..########..", "..########..", ".###....###.",
+		".##......##.", "............", "............", "............"]},
+	"sleep": {"hint": "Уложить спать", "reply": "Питомец вздремнул", "color": "e3cf9b", "shape": [
+		"............", ".....#...#..", "...##...###.", "..###....#..",
+		".####.......", ".####.......", ".#####......", ".######...#.",
+		"..########..", "...######...", "....####....", "............"]},
+	"wash": {"hint": "Помыть", "reply": "Питомец чистый", "color": "a9dce8", "shape": [
+		"............", ".........##.", "........#..#", ".....#...##.",
+		"....###.....", "...#####....", "..#######...", "..###.###...",
+		"..##.####...", "...#####....", "....###.....", "............"]},
+}
 var world
 var _form: OptionButton
 var _color: OptionButton
@@ -12,7 +26,11 @@ var _title: Label
 var _apply_button: Button
 var _pick_button: Button
 var _release_button: Button
-var _feed_button: Button
+var _care_row: HBoxContainer
+var _care_stats: VBoxContainer
+var _fullness: ProgressBar
+var _mood: ProgressBar
+var _care_buttons := {}
 var _toggle_button: Button
 var _install_button: Button
 var _refresh_remaining := 0.0
@@ -56,10 +74,23 @@ func _ready() -> void:
 	_release_button.text = "Отпустить"
 	_release_button.pressed.connect(_release)
 	layout.add_child(_release_button)
-	_feed_button = Button.new()
-	_feed_button.text = "Покормить"
-	_feed_button.pressed.connect(_feed)
-	layout.add_child(_feed_button)
+	_care_stats = VBoxContainer.new()
+	layout.add_child(_care_stats)
+	_fullness = _add_care_meter("Сытость")
+	_mood = _add_care_meter("Настроение")
+	_care_row = HBoxContainer.new()
+	_care_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_child(_care_row)
+	for action: String in CARE_ACTIONS:
+		var definition: Dictionary = CARE_ACTIONS[action]
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(42, 38)
+		button.tooltip_text = definition["hint"]
+		button.icon = _care_icon(definition)
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.pressed.connect(_care.bind(action))
+		_care_row.add_child(button)
+		_care_buttons[action] = button
 	_module = OptionButton.new()
 	_module.add_item("GLOW")
 	_module.add_item("FLY")
@@ -77,6 +108,35 @@ func _ready() -> void:
 	close.pressed.connect(hide)
 	layout.add_child(close)
 	hide()
+
+
+func _add_care_meter(caption: String) -> ProgressBar:
+	var row := HBoxContainer.new()
+	_care_stats.add_child(row)
+	var title := Label.new()
+	title.text = caption
+	title.custom_minimum_size.x = 100
+	row.add_child(title)
+	var meter := ProgressBar.new()
+	meter.max_value = 1.0
+	meter.step = 0.001
+	meter.show_percentage = false
+	meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(meter)
+	return meter
+
+
+func _care_icon(definition: Dictionary) -> Texture2D:
+	var mask: Array = definition["shape"]
+	var color := Color.html(definition["color"])
+	var art := Image.create_empty(12, 12, false, Image.FORMAT_RGBA8)
+	for y in range(mask.size()):
+		var line: String = mask[y]
+		for x in range(line.length()):
+			if line[x] == "#":
+				art.set_pixel(x, y, color)
+	art.resize(24, 24, Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(art)
 
 
 func open_for(owner_world: Node) -> void:
@@ -117,8 +177,13 @@ func _refresh() -> void:
 	_apply_button.disabled = not alive
 	_release_button.visible = occupied
 	_release_button.disabled = not alive
-	_feed_button.visible = occupied
-	_feed_button.disabled = not occupied or not alive
+	var care: Dictionary = world.tamagotchi_care_status()
+	_care_stats.visible = occupied
+	_care_row.visible = occupied
+	_fullness.value = float(care.get("fullness", 0.0))
+	_mood.value = float(care.get("mood", 0.0))
+	for button: Button in _care_buttons.values():
+		button.disabled = not occupied or not alive
 	_toggle_button.visible = occupied
 	_toggle_button.disabled = not alive
 	_toggle_button.text = "Позвать" if stowed else "Отозвать"
@@ -157,10 +222,9 @@ func _release() -> void:
 		_message.text = "Найди свободную опору рядом с Луной"
 
 
-func _feed() -> void:
-	var pet: Dictionary = world.pet_configuration()
-	if world.has_tamagotchi_pet() and pet.get("alive", false):
-		_message.text = "Питомец поел ♡"
+func _care(action: String) -> void:
+	if world.tamagotchi_care_action(action):
+		_message.text = CARE_ACTIONS[action]["reply"]
 	_refresh()
 
 

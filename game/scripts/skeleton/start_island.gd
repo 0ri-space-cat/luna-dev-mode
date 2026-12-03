@@ -2214,6 +2214,8 @@ var leia_turtle_seen := false
 var leia_free := false
 var tamagotchi_owned := false
 const TAMAGOTCHI_PET := EntityBody.COMPOSED_PET_ID
+const TamagotchiCare = preload("res://scripts/skeleton/tamagotchi_care_2d.gd")
+var _tamagotchi_care := TamagotchiCare.new()
 const TAMAGOTCHI_FORMS := {"cat": "Котик", "fox": "Лисичка"}
 const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer
@@ -2465,7 +2467,9 @@ func tamagotchi_bind(identity: String) -> bool:
 	if not _pet_tool_available() or has_tamagotchi_pet() or not _tamagotchi_can_bind(body):
 		return false
 	_world_pet_id = identity
+	_tamagotchi_care = TamagotchiCare.new()
 	body.companion_owner = ENTITY_ID
+	body.companion_mood = _tamagotchi_care.mood
 	return true
 
 
@@ -2492,8 +2496,10 @@ func tamagotchi_release() -> bool:
 	elif not _can_recall_companion(body) or not _companion_nearby(body):
 		return false
 	body.companion_owner = ""
+	body.companion_mood = 1.0
 	_world_pet_id = ""
 	_created_pet_id = ""
+	_tamagotchi_care = TamagotchiCare.new()
 	return true
 
 
@@ -2593,9 +2599,36 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 		return false
 	_created_pet_id = pet.entity_id
 	_created_pet_serial = next_serial
+	_tamagotchi_care = TamagotchiCare.new()
 	pet.companion_owner = ENTITY_ID
+	pet.companion_mood = _tamagotchi_care.mood
 	add_child(pet)
 	return true
+
+
+func tamagotchi_care_status() -> Dictionary:
+	var pet := _active_companion()
+	if pet == null:
+		return {}
+	return {"fullness": _tamagotchi_care.hunger_remaining / TamagotchiCare.FED_SECONDS,
+		"mood": _tamagotchi_care.mood}
+
+
+func tamagotchi_care_action(action: String) -> bool:
+	var pet := _active_companion()
+	if not _pet_tool_available() or pet == null or not pet.get_parameter("alive") or not _tamagotchi_care.interact(action):
+		return false
+	pet.companion_mood = _tamagotchi_care.mood
+	return true
+
+
+func _tick_tamagotchi_care(delta: float) -> void:
+	if delta <= 0.0 or not visible:
+		return
+	var pet := _active_companion()
+	if pet != null and pet.stowed and pet.get_parameter("alive"):
+		_tamagotchi_care.advance(delta)
+		pet.companion_mood = _tamagotchi_care.mood
 
 
 func tamagotchi_install(ability: String) -> bool:
@@ -6659,6 +6692,7 @@ func _physics_process(delta: float) -> void:
 	var world_delta := delta * world_rate
 	var personal_delta := world_clock.sim_delta(delta) if simulating else 0.0
 	var effect_delta := personal_delta * world_rate
+	_tick_tamagotchi_care(delta if personal_delta > 0.0 else 0.0)
 	if is_instance_valid(_flask_portion):
 		_flask_portion.world_motion_scale = world_rate
 	if is_instance_valid(_wand_shot):
@@ -6876,6 +6910,9 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  K: Каталог, L: повтор"
 	if tamagotchi_owned:
 		_status.text += "  ·  Z: Тамагочи"
+		var companion := _active_companion()
+		if companion != null and companion.stowed and _tamagotchi_care.hunger_remaining <= TamagotchiCare.HUNGRY_WARNING_SECONDS:
+			_status.text += " · Питомец голоден"
 	if antimemetic.stage > 0:
 		_status.text += "  ·  F3: Фонарь" + (" ✓" if antimemetic.active else "")
 	if not actor.electric_charge.is_empty():
@@ -8163,6 +8200,9 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			var companion := _world_pet()
 			if companion != null:
 				data["tamagotchi_world_pet"] = {"id": companion.entity_id, "stowed": companion.stowed}
+			var cared_for := _active_companion()
+			if cared_for != null:
+				data["tamagotchi_care"] = _tamagotchi_care.snapshot(cared_for.entity_id)
 	data["island"] = {
 		"access": access.snapshot(), "projection": wand_pair.original.snapshot(), "has_donut": has_donut,
 		"donut_refill": donut_refill, "retreat_step": retreat_step,
@@ -8445,6 +8485,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 		var identity: String = next_world_pet["id"]
 		if next_tools.stamped.has(identity) or next_yuki.rules.any(func(rule): return rule["host"] == identity):
 			return false
+	var next_care := TamagotchiCare.new()
+	var care_id: String = next_world_pet.get("id", next_created_id)
+	if not next_care.restore(data.get("tamagotchi_care", {}), care_id):
+		return false
 	var next_anomalies := Anomaly.new()
 	if not next_anomalies.restore(data.get("anomalies", next_anomalies.snapshot())):
 		return false
@@ -9040,9 +9084,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_world_pet_id = next_world_pet.get("id", "")
 	_created_pet_id = next_created_id
 	_created_pet_serial = next_created_serial
+	_tamagotchi_care = next_care
 	var restored_companion := _active_companion()
 	if restored_companion != null:
 		restored_companion.companion_owner = ENTITY_ID
+		restored_companion.companion_mood = _tamagotchi_care.mood
 		var stowed: bool = next_world_pet.get("stowed", next_recalled)
 		if stowed and _companion_storage_is_safe(restored_companion):
 			_place_friend(restored_companion, SPAWN, 0.0)

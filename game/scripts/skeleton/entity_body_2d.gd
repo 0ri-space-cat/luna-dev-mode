@@ -71,6 +71,12 @@ var sprinting := false
 var vortex_captured := false
 var stowed := false
 var companion_owner := ""
+var companion_mood := 1.0:
+	set(value):
+		var was_low := companion_mood < 0.5
+		companion_mood = value
+		if was_low != (companion_mood < 0.5):
+			queue_redraw()
 var sink_remaining := 0.0
 var ghost_phased := false
 var ghost_remaining := 0.0
@@ -1077,6 +1083,8 @@ func alchemy_pauses_pursuit() -> bool:
 
 func movement_multiplier() -> float:
 	var multiplier := drive_multiplier
+	if not companion_owner.is_empty() and companion_mood < 0.5:
+		multiplier *= lerpf(0.65, 1.0, companion_mood * 2.0)
 	if energy_remaining > 0.0:
 		multiplier *= 2.0
 	if sprinting:
@@ -1111,6 +1119,10 @@ func _draw() -> void:
 	if sleep_remaining > 0.0:
 		draw_string(ThemeDB.fallback_font, center + Vector2(7.0, -body_height() * 0.55), "z z",
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, Color("ddd0fa"))
+	elif not companion_owner.is_empty() and companion_mood < 0.5 and get_parameter("alive"):
+		var cue := center - Vector2(0, body_height() * 0.66)
+		for offset: float in [-5.0, 0.0, 5.0]:
+			draw_circle(cue + Vector2(offset, 0), 1.3, Color("a99dbb"))
 	var radius := maxf(foot_radius(), 6.0) + 3.0
 	if jet_remaining > 0.0 and thrust_requested and not is_attached() and _current_water() == null:
 		var nozzle := Vector2(0.0, -motion.elevation + 2.0)
