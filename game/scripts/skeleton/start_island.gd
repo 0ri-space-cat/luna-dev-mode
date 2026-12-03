@@ -3578,7 +3578,7 @@ func _interact_edge() -> bool:
 		"Взять Портал-ган":
 			edge.portal_owned = true
 			queue_redraw()
-			$Interface/SaveNotice.text = "Портал-ган · F10 / F11 — поставить, Delete — убрать оба"
+			$Interface/SaveNotice.text = "Портал-ган · F10 / F11 — у ног, с Shift — по курсору, Delete — убрать оба"
 			return true
 		"Пройти через стационарный портал":
 			return _workshop_outbound() if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 else _portal_transfer(Edge.PORTAL_A_EXIT, -_workshop_turn())
@@ -3589,10 +3589,19 @@ func _interact_edge() -> bool:
 	return false
 
 
-func place_portal(which: int) -> bool:
-	if _portal_journey.stage != PortalJourney.Stage.IDLE or not edge.portal_owned or which not in [0, 1] or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
+const PORTAL_AIM_REACH := 180.0
+
+
+func place_portal(which: int, aim: Vector2 = Vector2.INF) -> bool:
+	if _portal_journey.stage != PortalJourney.Stage.IDLE or not edge.portal_owned or which not in [0, 1] \
+			or not (actor as EntityBody).accepts_player_input() or is_instance_valid(_debug_editor) \
+			or actor.is_attached() or not actor.motion.grounded or not is_zero_approx(actor.motion.elevation):
 		return false
 	var point: Vector2 = actor.position
+	if aim != Vector2.INF:
+		if not _portal_aim_reaches(aim):
+			return false
+		point = aim
 	if not can_return_traveler(point, 0.0) or not actor._is_dry(point, 0.0):
 		return false
 	var other: Array = edge.portal_b if which == 0 else edge.portal_a
@@ -3604,6 +3613,15 @@ func place_portal(which: int) -> bool:
 		edge.portal_b = [point.x, point.y]
 	queue_redraw()
 	return true
+
+
+func _portal_aim_reaches(point: Vector2) -> bool:
+	if spatial_shift == null or not point.is_finite() or actor.position.distance_to(point) > PORTAL_AIM_REACH \
+			or _phase_scene(actor.position) != _phase_scene(point) or not spatial_shift.visible_world().has_point(point):
+		return false
+	var origin: Vector2 = actor.position
+	return EntityBody.segment_clears_walls(Vector3(origin.x, origin.y, 8.0),
+		Vector3(point.x, point.y, 8.0), _walls) and _ordinary_arrival_is_safe(_entity_location(point), point)
 
 
 func _start_portal_journey(destination: Vector2) -> bool:
@@ -7950,10 +7968,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if clear_portals():
 				get_viewport().set_input_as_handled()
 		KEY_F10:
-			if place_portal(0):
+			if place_portal(0, get_global_mouse_position() if event.shift_pressed else Vector2.INF):
 				get_viewport().set_input_as_handled()
 		KEY_F11:
-			if place_portal(1):
+			if place_portal(1, get_global_mouse_position() if event.shift_pressed else Vector2.INF):
 				get_viewport().set_input_as_handled()
 		KEY_F4:
 			if event.shift_pressed and highland.camera_owned and _luna_self_rights():
