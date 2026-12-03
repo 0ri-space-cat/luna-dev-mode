@@ -33,6 +33,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _blink_back_through_start_island())
 	assert(home.apply_snapshot(baseline))
+	assert(await _blink_to_coastal_rim())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -151,20 +153,20 @@ func _ice_and_fire() -> bool:
 	assert(home.cast_wand_spell(water))
 	assert(await _finish_shot())
 	assert(home.ice_remaining > 0.0 and home._surfaces.has(Island.Meadows.ICE_SURFACE))
-	assert(await _walk_dry_meadow(water))
+	assert(await _walk_dry_to(water))
 	assert(Island.Meadows.CREEK.has_point(home.actor.position) and home.actor.motion.elevation == 0.0)
-	assert(await _walk_dry_meadow(opposite_bank))
+	assert(await _walk_dry_to(opposite_bank))
 	assert(home.select_wand_spell(0) and not home.freeze_selected)
 	assert(home.cast_wand_spell(water))
 	assert(await _finish_shot())
 	assert(home.ice_remaining == 0.0 and not home._surfaces.has(Island.Meadows.ICE_SURFACE))
 	for point in [Vector2(1900, 346), Vector2(1900, 597), Vector2(1377, 597), Vector2(1377, 346), shore]:
-		assert(await _walk_dry_meadow(point))
+		assert(await _walk_dry_to(point))
 	assert(home.actor.location_id == Island.Meadows.LOCATION_ID)
 	return true
 
 
-func _walk_dry_meadow(point: Vector2) -> bool:
+func _walk_dry_to(point: Vector2) -> bool:
 	for frame in 210:
 		var offset: Vector2 = point - home.actor.position
 		if offset.length() <= 5.0:
@@ -502,6 +504,32 @@ func _blink_back_through_start_island() -> bool:
 	assert(home.actor.position == west and home.actor.motion.grounded)
 	assert(yeti.position == Island.BRIDGE_SPOT and yeti.get_parameter("asleep") and home.retreat_step == -1)
 	assert(not home.has_donut and home.actor.recoveries == 0)
+	return true
+
+
+func _blink_to_coastal_rim() -> bool:
+	assert(_equip([4]))
+	assert(home.world_clock.set_time_of_day(12 * 60))
+	var coast := Island.Coast
+	var origin := Vector2(2732, 720)
+	var rim := Vector2(2788, 720)
+	var inner_rim := Vector2(2840, 720)
+	home._move_home_travelers(origin, coast.LOCATION_ID)
+	await physics_frame
+	assert(home._coast_tide.surface == 30.0)
+	assert(await _walk_dry_to(rim) and home.actor.motion.elevation == 0.0)
+	assert(await _walk_dry_to(origin))
+	assert(home.select_wand_spell(0))
+	var mana := home.player_mana
+	assert(not home.cast_wand_spell(inner_rim - Vector2(0, 18)))
+	assert(home.player_mana == mana and home.wand_magic.cooldowns[4] == 0.0)
+	assert(home.cast_wand_spell(rim - Vector2(0, 18)))
+	assert(home.actor.position == rim and home.actor.motion.elevation == 18.0)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.location_id == coast.LOCATION_ID and home.actor.motion.elevation == 18.0)
+	assert(await _walk_dry_to(inner_rim) and home.actor.location_id == coast.GROTTO_ID)
+	assert(await _walk_dry_to(rim) and home.actor.location_id == coast.LOCATION_ID)
+	assert(home.actor.recoveries == 0)
 	return true
 
 

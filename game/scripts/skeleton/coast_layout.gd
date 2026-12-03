@@ -27,7 +27,8 @@ const GROTTO_ENTRY := Vector2(2950, 880)
 const ESCAPE_STEP_1 := Rect2(2950, 790, 70, 70)
 const ESCAPE_STEP_2 := Rect2(2950, 735, 70, 70)
 const ESCAPE_STEP_3 := Rect2(2950, 680, 70, 70)
-const ESCAPE_TOP := Rect2(2785, 680, 235, 70)
+# Enough stable stone overlaps the exterior bank for a physical arrival.
+const ESCAPE_TOP := Rect2(2770, 680, 250, 70)
 const ESCAPE_DECKS := [
 	{"bounds": ESCAPE_STEP_1, "height": 6.0, "walk_up": true},
 	{"bounds": ESCAPE_STEP_2, "height": 12.0, "walk_up": true},
