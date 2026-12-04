@@ -47,8 +47,9 @@ const ELEVATED := [
 	{"bounds": NICHE, "height": 18.0},
 ]
 const WATER_BODY := &"MIA_CAVE_POOL"
+const SHALLOW_FLOOR := {"bounds": SHALLOW, "height": -4.0, "safe": false}
 const WATER := [
-	{"bounds": SHALLOW, "height": -4.0, "safe": false},
+	SHALLOW_FLOOR,
 	{"bounds": DEEP, "height": -24.0, "safe": false},
 ]
 

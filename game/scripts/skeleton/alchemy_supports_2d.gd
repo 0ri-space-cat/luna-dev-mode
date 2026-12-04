@@ -31,9 +31,19 @@ func plan(kind: String, point: Vector2, height: float, seconds: float) -> Dictio
 	else:
 		var base := Rect2(point - Vector2(21, 19), Vector2(42, 38))
 		var room: String = home._phase_scene(point)
+		# The existing W2 shallows have a solid bed just below the shore.
+		# A cooled foothold can rise above this water, but cannot span deep water.
+		var shallow_magma: bool = kind == "MAGMA" and MiaLab.SHALLOW.has_point(point) \
+			and home._surfaces.has(MiaLab.SHALLOW_FLOOR) \
+			and is_equal_approx(height, float(MiaLab.SHALLOW_FLOOR["height"]))
+		var base_height := 0.0 if shallow_magma else height
 		for corner in [base.position, Vector2(base.end.x, base.position.y), Vector2(base.position.x, base.end.y), base.end]:
-			if home._phase_scene(corner) != room or not home._decks.any(func(deck):
-					return deck.get("safe", true) and is_equal_approx(float(deck["height"]), height) and deck["bounds"].has_point(corner)):
+			if home._phase_scene(corner) != room:
+				return {}
+			if shallow_magma and MiaLab.SHALLOW.has_point(corner):
+				continue
+			if not home._decks.any(func(deck):
+					return deck.get("safe", true) and is_equal_approx(float(deck["height"]), base_height) and deck["bounds"].has_point(corner)):
 				return {}
 		if not Body.clears_walls(point, height, 27.0, home._walls):
 			return {}

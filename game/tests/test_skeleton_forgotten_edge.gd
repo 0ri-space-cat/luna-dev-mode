@@ -98,11 +98,7 @@ func _run() -> void:
 	_place(home, Edge.ONI_RECORD)
 	assert(home._edge_action() == "Рассмотреть рисунок" and home.interact())
 	player = home.actor
-	# The time artifact is reached by the original D4 walking route.
-	_place(home, Vector2(3710, 1285))
-	home.edge.elapsed = 0.0
-	home._tick_edge(0.0)
-	assert(await _walk_to(home, Edge.DESK))
+	assert(await _walk_cycle_during_world_pause(game))
 	assert(home.interact() and home.edge.time_owned)
 	assert(await _walk_time_ruin(game))
 	player = home.actor
@@ -354,6 +350,54 @@ func _send_loose_body_through_rings(game) -> bool:
 	assert(home.actor.position == caster_west)
 	assert(home.apply_snapshot(initial))
 	return true
+
+
+func _walk_cycle_during_world_pause(game: Node) -> bool:
+	var home := game.home as Island
+	var north := Vector2(3710, 1285)
+	var span: Vector2 = Edge.CYCLE_SPAN["bounds"].get_center()
+	_place(home, north)
+	home.edge.elapsed = Edge.INTACT_SECONDS - 2.0
+	home._tick_edge(0.0)
+	assert(await _walk_to(home, span))
+	assert(game.save_game() and game.load_game() and home.actor.motion.grounded)
+	var incompatible: Dictionary = home.make_snapshot()
+	incompatible["edge"]["elapsed"] = Edge.INTACT_SECONDS + 1.0
+	assert(not home.apply_snapshot(incompatible), "D4: a collapsed floor cannot load a grounded body on the span")
+	assert(home._surfaces.has(Edge.CYCLE_SPAN) and home.actor.motion.grounded)
+	assert(home.actor.position.distance_to(span) < 4.0)
+	# A world pause preserves the actual phase, while Luna can free her own
+	# movement with the common pause law. The local spell remains separate.
+	var pause: Node = game.system_pause
+	pause.keyboard = false
+	assert(pause.begin(pause.EDITOR, home, home.actor))
+	for press in pause.BREAKOUT_ATTEMPTS:
+		assert(pause.resist(Vector2.DOWN))
+	var phase: float = home.edge.elapsed
+	assert(await _walk_to(home, Edge.DESK))
+	assert(home.edge.elapsed == phase and home._surfaces.has(Edge.CYCLE_SPAN))
+	pause.finish()
+	for frame in 150:
+		if not home._surfaces.has(Edge.CYCLE_SPAN):
+			break
+		await physics_frame
+	assert(not home._surfaces.has(Edge.CYCLE_SPAN))
+	assert(game.save_game() and game.load_game())
+	assert(not home._surfaces.has(Edge.CYCLE_SPAN) and home.actor.motion.grounded)
+	assert(home.actor.recoveries == 0)
+	assert(pause.begin(pause.EDITOR, home, home.actor))
+	for press in pause.BREAKOUT_ATTEMPTS:
+		assert(pause.resist(Vector2.UP))
+	phase = home.edge.elapsed
+	for frame in 100:
+		if home.actor.recoveries > 0:
+			break
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.edge.elapsed == phase and not home._surfaces.has(Edge.CYCLE_SPAN))
+	assert(home.actor.recoveries == 1 and Edge.D4_DESK.has_point(home.actor.position))
+	pause.finish()
+	return home._edge_action() == "Взять Кнопку времени" and not home.edge.time_owned
 
 
 func _walk_to(home: Island, point: Vector2) -> bool:

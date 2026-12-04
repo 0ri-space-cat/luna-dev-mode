@@ -31,7 +31,7 @@ func _run() -> void:
 	var cases: Array[Callable] = [_ghost_roots, _roots_on_trollik, _sink_on_trollik,
 		_garden_and_healing, _magnetic_branch, _wind_on_meadow_branch, _stone_in_mountain_wind, _vortex_native_fox,
 		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
-		_long_ice_crossing, _long_air_route, _cave_temporary_supports,
+		_long_ice_crossing, _long_air_route, _cave_temporary_supports, _magma_on_shallow_bed,
 		_bubble_retreat, _spatial_glitch_meadow, _fog_on_trollik,
 		_phase_bridge_crossing]
 	var failures: Array[String] = []
@@ -497,6 +497,40 @@ func _cave_temporary_supports() -> bool:
 	assert(game.save_game() and game.load_game() and home.actor.motion.elevation == 22.0)
 	assert(await _walk(Vector2(2020, 910)) and await _land())
 	return home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0
+
+
+func _magma_on_shallow_bed() -> bool:
+	var shallow := Vector2(1890, 862)
+	var stretch := Vector2(1876, 862)
+	var bank := Vector2(1940, 862)
+	var far_bank := Vector2(1760, 862)
+	assert(home.alchemy_supports.plan("MAGMA", Island.MiaLab.DEEP.get_center(), -24.0, 24.0).is_empty())
+	assert(home.alchemy_supports.plan("MAGMA", Vector2(1869, 862), -4.0, 24.0).is_empty())
+	_move(Vector2(2040, 862))
+	assert(_mix("ALC-R17", ["Geo", "Pyro"]) and home._throw_flask(shallow) and await _portion())
+	assert(await _walk(Vector2(2020, 862)))
+	assert(home._throw_flask(shallow) and await _portion())
+	var patches: Array[Dictionary] = home.alchemy_supports.snapshot()
+	assert(patches.size() == 2)
+	assert(patches.all(func(patch): return patch["height"] == -4.0 and patch["cool"] > 0.0))
+	assert(not home.actor.motion._has_support(stretch, 1.0, home._surfaces, false))
+	assert(game.save_game() and game.load_game())
+	assert(home.alchemy_supports.snapshot() == patches)
+	assert(await _walk(bank))
+	for frame in 150:
+		if home.actor.motion._has_support(stretch, 1.0, home._surfaces, false):
+			break
+		await physics_frame
+	assert(home.actor.motion._has_support(stretch, 1.0, home._surfaces, false))
+	assert(await _walk(stretch) and home.actor.motion.grounded)
+	assert(home.actor.motion.elevation == 1.0 and home.actor._is_dry(home.actor.position, 1.0))
+	assert(game.save_game() and game.load_game() and home.actor.motion.elevation == 1.0)
+	home.apply_player_input(Vector2.LEFT, true)
+	assert(await _walk(far_bank) and await _land() and home.actor.motion.elevation == 0.0)
+	home.apply_player_input(Vector2.RIGHT, true)
+	assert(await _walk(stretch) and await _land() and home.actor.motion.elevation == 1.0)
+	assert(await _walk(bank) and await _land() and home.actor.motion.elevation == 0.0)
+	return home.actor.recoveries == 0 and not home.actor.motion._has_support(stretch, 1.0, home._decks, true)
 
 
 func _bubble_retreat() -> bool:

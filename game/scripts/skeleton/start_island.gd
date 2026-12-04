@@ -3508,15 +3508,19 @@ func _tick_edge(delta: float) -> void:
 	var was_intact := edge.elapsed < Edge.INTACT_SECONDS
 	edge.elapsed = fposmod(edge.elapsed + world_clock.sim_delta(delta), Edge.CYCLE_SECONDS)
 	var intact := edge.elapsed < Edge.INTACT_SECONDS
-	if intact and not _surfaces.has(Edge.CYCLE_SPAN):
-		_surfaces.append(Edge.CYCLE_SPAN)
-	elif not intact:
-		_surfaces.erase(Edge.CYCLE_SPAN)
+	_set_edge_cycle_surface(intact)
 	if was_intact != intact or (intact and Edge.collapse_progress(edge.elapsed) > 0.0):
 		queue_redraw()
 	if not ghost_offer.is_empty() and (world_clock.phase() != WorldClock.Phase.NIGHT or actor.position.distance_to(_ghost_point()) > 180.0):
 		ghost_offer = ""
 		queue_redraw()
+
+
+func _set_edge_cycle_surface(intact: bool) -> void:
+	if intact and not _surfaces.has(Edge.CYCLE_SPAN):
+		_surfaces.append(Edge.CYCLE_SPAN)
+	elif not intact:
+		_surfaces.erase(Edge.CYCLE_SPAN)
 
 
 func _ghost_point() -> Vector2:
@@ -9553,9 +9557,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 			luma_observation.set_door(false)
 	var previous_bridge := _surfaces.has(Crystal.BRIDGE)
 	var previous_coast_bridge := _surfaces.has(CoastExtra.BRIDGE)
+	var previous_edge_cycle := _surfaces.has(Edge.CYCLE_SPAN)
 	var previous_edge_surfaces: Array[Dictionary] = []
 	if observation_fixture:
-		for surface in [Edge.R07, Edge.BRIDGE, Edge.CYCLE_SPAN]:
+		_set_edge_cycle_surface(next_edge.elapsed < Edge.INTACT_SECONDS)
+		for surface in [Edge.R07, Edge.BRIDGE]:
 			if _surfaces.has(surface):
 				previous_edge_surfaces.append(surface)
 			else:
@@ -9635,7 +9641,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 				_surfaces.erase(Mountain.CAMERA_BRIDGE)
 			if not previous_luma_roof:
 				_surfaces.erase(LumaObservation.ROOF_BRIDGE)
-			for surface in [Edge.R07, Edge.BRIDGE, Edge.CYCLE_SPAN]:
+			_set_edge_cycle_surface(previous_edge_cycle)
+			for surface in [Edge.R07, Edge.BRIDGE]:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
 		return false
