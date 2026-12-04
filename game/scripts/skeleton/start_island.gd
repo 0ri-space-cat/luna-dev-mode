@@ -368,6 +368,8 @@ var _w8_open := false
 var _crystal_door_solid := false
 var _alchemy_light: PointLight2D
 var _mia_niche_illuminated := false
+var _mia_fern: Node2D
+var _coast_m06_visible := false
 var _coast_tide: WaterVolume
 var _ice_duration := ActiveDuration.new(ICE_DURATION_LIMIT)
 var ice_remaining: float:
@@ -830,6 +832,8 @@ func _ready() -> void:
 		_setup_alchemy()
 		_setup_crystal_observation()
 		_setup_w8()
+		_mia_fern = MiaLab.create_fern()
+		add_child(_mia_fern)
 		mountain_h7 = MountainH7.new()
 		add_child(mountain_h7)
 		mountain_h7.mount(self)
@@ -6351,6 +6355,26 @@ func _mia_niche_has_light() -> bool:
 	return false
 
 
+func _coast_m06_text() -> String:
+	if not observation_fixture or actor.position.distance_squared_to(CoastExtra.M06_SHELL) > 48.0 ** 2 \
+			or absf(actor.motion.elevation) > 6.0 or not social.prism_owned or not prism_active \
+			or not crystal_observer.luna_eyes_open or _entity_location(actor.position) != Coast.LOCATION_ID:
+		return ""
+	return Music.arrows(Music.PHRASES["M06"])
+
+
+func _sync_local_clues() -> void:
+	if is_instance_valid(_mia_fern) and is_instance_valid(actor):
+		var revealed := MiaLab.fern_revealed(actor.position, actor.motion.elevation)
+		if _mia_fern.visible == revealed:
+			_mia_fern.visible = not revealed
+			queue_redraw()
+	var visible_note := not _coast_m06_text().is_empty()
+	if visible_note != _coast_m06_visible:
+		_coast_m06_visible = visible_note
+		queue_redraw()
+
+
 func _update_alchemy_light() -> void:
 	if _alchemy_light != null:
 		_alchemy_light.position = actor.position - Vector2(0, actor.motion.elevation + 12.0)
@@ -7475,6 +7499,7 @@ func _phase_scene(point: Vector2) -> String:
 
 func _update_local_camera() -> void:
 	_sync_c6_facade()
+	_sync_local_clues()
 	var focus := _camera_subject() if highland.camera_mode == "FOLLOW" else actor
 	_return_control.visible = active_luna_body() == null
 	var room := _room_bounds_at(focus.position)
@@ -10215,13 +10240,14 @@ func _draw() -> void:
 			if music_pavilion != null:
 				draw_string(ThemeDB.fallback_font, Valley.TOWER_MAP + Vector2(-16, -9),
 					Music.arrows(Music.PHRASES["M01"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("a3e0ff"))
-		MiaLab.draw_on(self, _mia_niche_illuminated)
+		MiaLab.draw_on(self, _mia_niche_illuminated, is_instance_valid(_mia_fern) and not _mia_fern.visible)
 		Tunnel.draw_on(self)
 		Crystal.draw_on(self, _crystal_door_solid)
 		W8.draw_on(self, _w8_open, hero_profile.sees_underside(crystal_observer.luna_eyes_open))
 		CoastExtra.draw_on(self)
 		Lake.draw_shallow_on(self)
 		Coast.draw_on(self, coast_house_phase, world_clock.phase(), Coast.tide_height(world_clock.minute_of_day()))
+		CoastExtra.draw_m06_on(self, _coast_m06_text())
 		Life.draw_on(self, Coast.tide_height(world_clock.minute_of_day()) * 8.0 / 30.0, hourglass_owned, flask_state, _lab_ice.remaining > 0.0)
 		ShellCollection.draw_on(self)
 		Visits.draw_on(self, flute_owned, prism_active)

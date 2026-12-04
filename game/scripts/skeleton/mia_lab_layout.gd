@@ -21,6 +21,9 @@ const NICHE_WALL := {"bounds": Rect2(1740, 1115, 12, 45), "height": 92.0, "layer
 const NICHE_CRYSTAL := Vector2(1690, 1140)
 const NICHE_LIGHT_REACH := 95.0
 const LOWER_ENTRY := Vector2(1980, 865)
+const FERN_ID := "FG_WATERFALL_HANGING_FERN"
+const FERN_NOTE := Vector2(1663, 1170)
+const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 
 
 static func grass_support(point: Vector2) -> Dictionary:
@@ -60,7 +63,28 @@ static func contains(point: Vector2) -> bool:
 	return false
 
 
-static func draw_on(canvas: Node2D, niche_lit: bool = false) -> void:
+# A foreground silhouette, not a physical wall or an extra secret address.
+static func fern_revealed(point: Vector2, height: float) -> bool:
+	return NICHE.has_point(point) and point.x < 1734.0 and point.y >= 1100.0 and height >= 17.5
+
+
+static func create_fern() -> Node2D:
+	var fern := Node2D.new()
+	fern.name = FERN_ID
+	fern.z_index = 40
+	var base := Vector2(1653, 1098)
+	for index in range(7):
+		var leaf := Polygon2D.new()
+		var end := Vector2(1715 + float(index % 2) * 23.0, 1114 + float(index) * 11.0)
+		var stem := base.lerp(Vector2(1660, 1175), float(index) / 8.0)
+		leaf.polygon = PackedVector2Array([stem, stem + Vector2(9, -9), end + Vector2(0, -7),
+			end, end + Vector2(-14, 8), stem + Vector2(4, 9)])
+		leaf.color = Color("456c59").lerp(Color("75977a"), float(index % 3) / 3.0)
+		fern.add_child(leaf)
+	return fern
+
+
+static func draw_on(canvas: Node2D, niche_lit: bool = false, fern_open: bool = false) -> void:
 	canvas.draw_rect(LAB, Color("8b8d79"))
 	canvas.draw_rect(Rect2(2055, 735, 70, 25), Color("445b60"))
 	for x in range(2063, 2120, 16):
@@ -81,5 +105,13 @@ static func draw_on(canvas: Node2D, niche_lit: bool = false) -> void:
 	var rock: Rect2 = NICHE_WALL["bounds"]
 	canvas.draw_rect(rock, Color("657f87"))
 	canvas.draw_line(rock.position + Vector2(2, 1), Vector2(rock.position.x + 2, rock.end.y - 1), Color("b8d7d9"), 2.0, true)
+	if fern_open:
+		# Old experiment in the existing dry niche; the flask is scenery only.
+		canvas.draw_rect(Rect2(FERN_NOTE + Vector2(-4, -4), Vector2(72, 26)), Color("aaa796"))
+		Runes.draw_encoded(canvas, Runes.encode("SCALE"), FERN_NOTE, Color("4c5158"), 0.62)
+		canvas.draw_circle(FERN_NOTE + Vector2(51, 15), 3.0, Color("5b717a"), false, 1.0)
+		canvas.draw_circle(FERN_NOTE + Vector2(61, 13), 6.0, Color("5b717a"), false, 1.0)
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(1665, 1152), Vector2(1665, 1143),
+			Vector2(1670, 1143), Vector2(1670, 1152), Vector2(1676, 1160), Vector2(1659, 1160)]), Color("73999a"))
 	canvas.draw_string(ThemeDB.fallback_font, Vector2(1660, 875), "Пещера")
 	canvas.draw_string(ThemeDB.fallback_font, Vector2(1840, 1070), "Верхний уступ")

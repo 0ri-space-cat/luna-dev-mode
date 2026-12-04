@@ -22,6 +22,8 @@ func _run() -> void:
 	root.add_child(game)
 	await physics_frame
 	var baseline: Dictionary = home.make_snapshot()
+	assert(await _mia_fern_walk())
+	assert(home.apply_snapshot(baseline))
 	assert(await _ordinary_wand_at_mia_lab())
 	assert(home.apply_snapshot(baseline))
 	assert(await _borrow_and_keep_mia_flask())
@@ -312,3 +314,22 @@ func _finish_throw() -> bool:
 		if not is_instance_valid(home._flask_portion):
 			return true
 	return false
+
+
+func _mia_fern_walk() -> bool:
+	var start := Vector2(1725, 880)
+	home._move_home_travelers(start, home._entity_location(start))
+	assert(home._mia_fern.visible and home.flask_state == 0)
+	var social_before: Dictionary = home.social.snapshot()
+	var access_before: Dictionary = home.access.snapshot()
+	var count_before: int = home.entities.list_ids().size()
+	for point in [Vector2(1725, 950), Vector2(1725, 1010), Vector2(1725, 1080)]:
+		assert(await _walk_to_lab_point(point))
+	assert(home.actor.motion.elevation == 18.0 and home._mia_fern.visible)
+	assert(await _walk_to_lab_point(Vector2(1725, 1125)))
+	assert(not home._mia_fern.visible and home.wand_pair.original.carried)
+	assert(game.save_game() and game.load_game() and not home._mia_fern.visible)
+	assert(home.flask_state == 0 and home.entities.list_ids().size() == count_before)
+	for point in [Vector2(1725, 1080), Vector2(1725, 1010), Vector2(1725, 950), start]:
+		assert(await _walk_to_lab_point(point))
+	return home._mia_fern.visible and home.actor.recoveries == 0 and home.social.snapshot() == social_before and home.access.snapshot() == access_before

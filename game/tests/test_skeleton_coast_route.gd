@@ -190,6 +190,7 @@ func _run() -> void:
 	assert(scene.actor.motion._has_support(scene.actor.position, 18.0, scene._decks, true))
 	var music_save: Dictionary = scene.make_snapshot()
 	assert(scene.apply_snapshot(music_save) and scene.flute_owned and scene.actor.motion.elevation == 18.0)
+	assert(await _m06_shelf_and_note(scene))
 	# RE23: the ordinary current moves the real shell, then the existing
 	# crab reacts on dry ground. Test setup only positions the bodies.
 	scene._place_friend(scene.actor, scene.SPAWN, 0.0)
@@ -360,3 +361,35 @@ func _walk_to(scene: Node, point: Vector2) -> bool:
 	scene.apply_player_input(Vector2.ZERO)
 	push_error("Could not walk to %s at %s" % [point, scene.actor.position])
 	return false
+
+
+func _m06_shelf_and_note(scene: Node) -> bool:
+	# The note is neither a prerequisite nor an unlock; the first performance
+	# already occurred before reading it. Descend using the existing treads.
+	for point in [Vector2(2445, 818), Vector2(2445, 860), Vector2(2445, 910), Vector2(2445, 940),
+			Vector2(2620, 880), Vector2(2720, 820), CoastExtra.M06_SHELL]:
+		assert(await _walk_to(scene, point), "M06 dry return %s" % point)
+	assert(scene.actor.motion.elevation == 0.0 and scene.actor.location_id == Coast.LOCATION_ID)
+	assert(scene._coast_m06_text().is_empty())
+	var social_before: Dictionary = scene.social.snapshot()
+	# Seed a valid late social state for this independent instrument test.
+	# The save validator still requires both actual Oni site records.
+	for site in ["K6", "W1"]:
+		if site not in scene.social.oni_sites:
+			assert(scene.social.observe_with_oni(site))
+	scene.social.prism_owned = true
+	assert(scene.toggle_prism() and scene._coast_m06_text() == scene.Music.arrows("RDRUL"))
+	scene.set_luna_eyes(false)
+	assert(scene._coast_m06_text().is_empty())
+	scene.set_luna_eyes(true)
+	assert(scene.apply_snapshot(scene.make_snapshot()) and not scene._coast_m06_text().is_empty())
+	assert(scene.toggle_prism() and scene._coast_m06_text().is_empty())
+	assert(scene.social.restore(social_before) and scene.social.snapshot() == social_before)
+	assert(scene.world_clock.set_time_of_day(Clock.MORNING_MINUTE))
+	assert(scene.perform_music("RDRUL") and scene.actor.motion.elevation == 18.0)
+	assert(scene.actor.location_id == Coast.LOCATION_ID and scene.actor._is_dry(scene.actor.position, 18.0))
+	assert(scene.world_clock.set_time_of_day(Clock.NIGHT_MINUTE))
+	assert(scene.perform_music("RDRUL") and scene.actor.motion.elevation == 18.0)
+	for point in [Vector2(2445, 818), Vector2(2445, 860), Vector2(2445, 910), Vector2(2445, 940)]:
+		assert(await _walk_to(scene, point), "M06 high-tide descent %s" % point)
+	return scene.actor.motion.elevation == 0.0 and scene.actor.recoveries == 0 and scene.actor._is_dry(scene.actor.position, 0.0)

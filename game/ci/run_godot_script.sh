@@ -20,7 +20,7 @@ trap 'rm -f "$log"' EXIT
 # Forgotten Edge exercises both hosted entries plus multiple portal journeys.
 budget=40s
 case "$1" in
-  res://tests/test_skeleton_wand_magic.gd|res://tests/test_skeleton_valley_route.gd) budget=60s ;;
+  res://tests/test_skeleton_wand_magic.gd|res://tests/test_skeleton_valley_route.gd|res://tests/test_skeleton_coast_route.gd) budget=60s ;;
   res://tests/test_skeleton_administrator.gd) budget=120s ;;
   res://tests/test_skeleton_city_tools.gd|res://tests/test_skeleton_fairy_realm.gd|res://tests/test_skeleton_highland.gd) budget=80s ;;
   res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;

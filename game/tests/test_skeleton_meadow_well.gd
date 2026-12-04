@@ -30,7 +30,7 @@ func _run() -> void:
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(baseline))))
 	assert(home.meadow_well.state["stage"] == "unseen")
 	# A distant tall wall must never activate the low well rim while jumping.
-	var rim_walls: Array = home._walls.filter(func(wall: Dictionary): return int(wall["layer"]) & Well.RIM_LAYER != 0)
+	var rim_walls: Array = home._walls.filter(func(wall: Dictionary): return (int(wall["layer"]) & Well.RIM_LAYER) != 0)
 	assert(rim_walls.size() == Well.RIM.size(), "RE67 reserved rim bit overlaps a distant wall")
 	home.actor._update_wall_mask(16.0)
 	assert((home.actor.collision_mask & Well.RIM_LAYER) == 0, "RE67 rim still solid above its physical height")

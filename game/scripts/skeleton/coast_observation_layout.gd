@@ -6,6 +6,8 @@ const SHELF_STEPS := [
 	{"bounds": Rect2(2350, 795, 130, 45), "height": 18.0, "walk_up": true},
 ]
 const HIGH_VIEW := Vector2(2385, 818)
+# Fixed shell fragment on the dry exterior K3 bank, separate from collectable shells.
+const M06_SHELL := Vector2(2734, 730)
 const BRIDGE_ID := "BRIDGE_II_COAST_GROTTO"
 const BRIDGE := {"bounds": Rect2(3035, 865, 90, 55), "height": 0.0, "safe": false, "feature_id": BRIDGE_ID}
 const LOWER := {"bounds": Rect2(3010, 850, 145, 85), "height": -18.0, "safe": false}
@@ -33,3 +35,16 @@ static func draw_on(canvas: Node2D) -> void:
 	for point in [Vector2(3038, 867), Vector2(3038, 917), Vector2(3120, 867), Vector2(3120, 917)]:
 		canvas.draw_circle(point, 3.0, Color("d6e6df"))
 	canvas.draw_string(ThemeDB.fallback_font, HIGH_VIEW + Vector2(-22, 5), "Полка")
+
+
+static func draw_m06_on(canvas: Node2D, reading: String) -> void:
+	canvas.draw_colored_polygon(PackedVector2Array([M06_SHELL + Vector2(-10, 4), M06_SHELL + Vector2(-8, -6),
+		M06_SHELL + Vector2(0, -12), M06_SHELL + Vector2(9, -7), M06_SHELL + Vector2(12, 4)]), Color("c2b5a2"))
+	for index in 4:
+		canvas.draw_line(M06_SHELL + Vector2(-7 + index * 4, -4), M06_SHELL + Vector2(1, 4),
+			Color("9b8e86"), 1.0, true)
+	if not reading.is_empty():
+		canvas.draw_string(ThemeDB.fallback_font, M06_SHELL + Vector2(-36, -22), reading,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("a3e0ff"))
+		canvas.draw_circle(M06_SHELL + Vector2(0, -16), 2.5, Color("a3e0ff"))
+		canvas.draw_line(M06_SHELL + Vector2(2, -16), M06_SHELL + Vector2(2, -24), Color("a3e0ff"), 1.3, true)
