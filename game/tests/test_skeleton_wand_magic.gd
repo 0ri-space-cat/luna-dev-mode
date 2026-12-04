@@ -53,6 +53,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _projections())
 	assert(home.apply_snapshot(baseline))
+	assert(await _phantom_great_tree())
+	assert(home.apply_snapshot(baseline))
 	assert(_catalogue_migration())
 	assert(await _cave_interactions())
 	assert(home.apply_snapshot(baseline))
@@ -785,3 +787,33 @@ func _wind_on_meadow_branch() -> bool:
 	assert(branch.get_parameter("pickable") and home.entities.list_ids().size() == count)
 	assert(home._plank_surface.is_empty() and home.access.wand_mode == home.AccessState.ORDINARY)
 	return home.actor.recoveries == 0 and home.wand_pair.original.carried
+
+func _phantom_great_tree() -> bool:
+	assert(_equip([9]))
+	# Existing meadow, original Camera, actual gap: no placed test entity
+	# or modified wall. The projection is smaller than the ordinary body.
+	var origin := Vector2(1770, 345)
+	home._move_home_travelers(origin, Island.Meadows.LOCATION_ID)
+	await physics_frame
+	assert(home._great_tree.visible and not home._great_tree_camera_revealed)
+	assert(home.actor.body_size == 1.0 and not home.highland.camera_owned)
+	var entity_count := home.entities.count_live()
+	var access_before: Dictionary = home.access.snapshot()
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(origin))
+	home.apply_player_input(Vector2.UP)
+	while home.phantom_active() and home.wand_spatial.phantom_position.y > Island.Mountain.CAMERA_POINT.y + 2.0:
+		await process_frame
+	assert(home.phantom_active(), "M2: scouting projection expired before reaching the pocket")
+	home.apply_player_input(Vector2.ZERO)
+	await physics_frame
+	await process_frame
+	assert(Island.Mountain.TREE_POCKET.has_point(home.wand_spatial.phantom_position))
+	assert(not home._great_tree.visible and home._great_tree_camera_revealed, "M2: Camera remains hidden from the scouting view")
+	assert(home.actor.position.is_equal_approx(origin) and home.actor.body_size == 1.0)
+	assert(home._nearby_action().is_empty() and not home.interact() and not game.save_game())
+	assert(not home.highland.camera_owned and home.entities.count_live() == entity_count)
+	home.wand_spatial.end_phantom()
+	assert(not home.phantom_active() and home._great_tree.visible and not home._great_tree_camera_revealed)
+	assert(home.actor.position.is_equal_approx(origin) and home.actor.location_id == Island.Meadows.LOCATION_ID)
+	assert(not home.highland.camera_owned and home.access.snapshot() == access_before)
+	return true

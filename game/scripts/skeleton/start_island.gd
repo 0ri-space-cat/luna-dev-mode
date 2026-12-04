@@ -370,6 +370,7 @@ var _alchemy_light: PointLight2D
 var _mia_niche_illuminated := false
 var _mia_fern: Node2D
 var _great_tree: Node2D
+var _great_tree_camera_revealed := false
 var _coast_m06_visible := false
 var _coast_tide: WaterVolume
 var _ice_duration := ActiveDuration.new(ICE_DURATION_LIMIT)
@@ -6366,9 +6367,25 @@ func _coast_m06_text() -> String:
 	return Music.arrows(Music.PHRASES["M06"])
 
 
+# Ordinary scenic occlusion follows the scouting view, not a second
+# observer. Physical interaction, bridges and gaze still use the real body.
+func _great_tree_visual_point() -> Vector2:
+	var point: Vector2 = actor.position
+	var height: float = actor.motion.elevation
+	if phantom_active():
+		point = wand_spatial.phantom_position
+		height = wand_spatial.phantom_height
+	return point if absf(height) <= 6.0 else Vector2.INF
+
+
 func _sync_local_clues() -> void:
 	if is_instance_valid(_great_tree) and is_instance_valid(actor):
-		_great_tree.visible = not Meadows.tree_revealed(actor.position, actor.motion.elevation)
+		var view_point := _great_tree_visual_point()
+		_great_tree.visible = not Meadows.tree_revealed(view_point, 0.0)
+		var reveal_camera := Mountain.TREE_POCKET.has_point(view_point) and not highland.camera_owned
+		if reveal_camera != _great_tree_camera_revealed:
+			_great_tree_camera_revealed = reveal_camera
+			queue_redraw()
 	if is_instance_valid(_mia_fern) and is_instance_valid(actor):
 		var revealed := MiaLab.fern_revealed(actor.position, actor.motion.elevation)
 		if _mia_fern.visible == revealed:
@@ -10263,7 +10280,7 @@ func _draw() -> void:
 		if _city_infrastructure != null:
 			_city_infrastructure.draw_on(self)
 		_draw_antimemetic()
-		Mountain.draw_on(self, highland.compass_owned, highland.camera_owned, actor.position, prism_active, _mountain_echo, _has_valley_wind())
+		Mountain.draw_on(self, highland.compass_owned, highland.camera_owned, _great_tree_visual_point(), prism_active, _mountain_echo, _has_valley_wind())
 		if _time_ruin != null:
 			_time_ruin.draw_on(self, Music.arrows(Music.PHRASES["M07"]) if prism_active and crystal_observer.luna_eyes_open else "")
 		Valley.draw_field_note(self, Mountain.H4_NOTE, true, Color("e3d3ad"))
