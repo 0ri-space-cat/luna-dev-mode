@@ -31,7 +31,7 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Forest Depths: physical ruins gate, small and ghost crossings, Phantom scouting, dry camp and valley road, musical and address visits, sleep fall and awakening passed")
+	print("Forest Depths: physical ruins gate, Phantom and ghost crossings, wading, natural frogs, M09, dry camp and valley road, both dream contexts passed")
 	quit()
 
 
@@ -136,16 +136,18 @@ func _awake_visit() -> bool:
 
 
 func _sleep_visit() -> bool:
-	assert(await _walk([Vector2(2210, 90), Map.LOWLAND_NOTES]))
+	assert(await _walk([Vector2(2210, 116), Vector2(2130, 116), Vector2(2130, 66), Map.LOWLAND_NOTES]))
+	assert(await _lowland())
 	var emot := home.entities.get_entity(Island.AM.CURIOUS) as Island.EntityBody
 	assert(not home.prism_active and not home.antimemetic.active and emot != null and not emot.visible)
-	var far_bank: Vector2 = Island.AM.F3_EMOT_WALK[2]
-	var early_bank: Vector2 = Island.AM.F3_EMOT_WALK[0]
-	var phase_minute := 0 if emot.position.distance_to(early_bank) > emot.position.distance_to(far_bank) else 8
-	assert(home.world_clock.set_time_of_day(phase_minute))
+	var farthest := 0
+	for index in Island.AM.F3_EMOT_WALK.size():
+		if emot.position.distance_squared_to(Island.AM.F3_EMOT_WALK[index]) > emot.position.distance_squared_to(Island.AM.F3_EMOT_WALK[farthest]):
+			farthest = index
+	assert(home.world_clock.set_time_of_day(farthest * 4))
 	for frame in 50:
 		await physics_frame
-		if home._am_audio.pitch_scale > 1.0:
+		if home._am_audio.pitch_scale > 1.0 and (home._am_tracks.get(emot.entity_id, []) as Array).size() >= 2:
 			break
 	assert(Island.AM.F3_EMOT_BANK.has_point(emot.position) and home._am_audio.pitch_scale > 1.0)
 	assert((home._am_tracks[emot.entity_id] as Array).size() >= 2)
@@ -153,7 +155,7 @@ func _sleep_visit() -> bool:
 		"M09 at %s (%s), emot at %s (%s), flute: %s, clear: %s" % [home.actor.position, home.actor.location_id,
 			emot.position, emot.location_id, home.flute_owned, home._am_line_clear(emot.position)])
 	assert(home.entities.get_entity(Island.AM.CURIOUS) == emot and not emot.visible)
-	assert(await _walk([Vector2(2140, 125), Vector2(2120, 270)]))
+	assert(await _walk([Vector2(2131, 70), Vector2(2132, 123), Vector2(2150, 150), Vector2(2120, 270)]))
 	assert(home.actor.location_id == Island.Valley.LOCATION_ID and home._nearby_action().is_empty())
 	assert(await _walk([Vector2(2120, 158), Vector2(2025, 158), Map.ORDINARY_CAMP]))
 	assert(home.actor.location_id == Island.ForestBank.LOCATION_ID)
@@ -196,6 +198,36 @@ func _sleep_visit() -> bool:
 	invalid["forest_depths"]["asleep"] = true
 	assert(not game.apply_local_rollback(invalid) and home.actor.position.is_equal_approx(Map.CAMP))
 	return true
+
+
+func _lowland() -> bool:
+	var mint_id: String = Island.QuietRegions.FROG_IDS[0]
+	var mint := home.get_natural_fauna(mint_id) as Island.SquareFrog
+	var peach := home.get_natural_fauna(Island.QuietRegions.FROG_IDS[1]) as Island.SquareFrog
+	assert(mint != null and peach != null and mint.visible and peach.visible)
+	assert(mint.get_parameter("alive") and peach.get_parameter("alive") and not mint.has_active_ability("POISON"))
+	assert(mint.get_parameter("color") != peach.get_parameter("color"))
+	var hopped := false
+	var croaked := false
+	for tick in 100:
+		await physics_frame
+		hopped = hopped or mint.motion.elevation > 4.0
+		croaked = croaked or mint._croak.playing
+		if hopped and croaked:
+			break
+	assert(hopped and croaked and home._am_echo_remaining == 0.0)
+	for tick in 50:
+		if mint.motion.grounded:
+			break
+		await physics_frame
+	assert(home._tamagotchi_can_bind(mint))
+	assert(await _walk([Map.LOWLAND_WATER.get_center()]))
+	assert(not home.actor._is_dry(home.actor.position, home.actor.motion.elevation))
+	assert(home.actor.recoveries == 0 and home.actor.motion.grounded)
+	assert(game.save_game() and game.load_game())
+	assert(Map.LOWLAND_WATER.has_point(home.actor.position) and home.get_natural_fauna(mint_id) is Island.SquareFrog)
+	assert(await _walk([Map.LOWLAND_NOTES]))
+	return home.actor._is_dry(home.actor.position, home.actor.motion.elevation)
 
 
 func _walk(points: Array) -> bool:

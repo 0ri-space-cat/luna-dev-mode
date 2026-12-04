@@ -13,6 +13,7 @@ const EDGE := Rect2(3510, 795, 110, 175)
 const V1_REGION_COUNT := 4
 const V2_FAUNA_IDS := ["W_QUIET_LIZARD", "W_QUIET_TURTLE"]
 const SONGBIRD_NEIGHBOR := "F0_SONGBIRD_TURTLE"
+const FROG_IDS := ["F3_SQUARE_FROG_MINT", "F3_SQUARE_FROG_PEACH"]
 const REGIONS := [
 	{"bounds": FOREST, "address": "ET_FAIRY_FOREST", "entry": Vector2(1890, -75), "view": Vector2(1890, -300)},
 	{"bounds": COAST, "address": "ET_COAST", "entry": Vector2(2290, 795), "view": Vector2(2290, 1010)},
@@ -22,6 +23,8 @@ const REGIONS := [
 	{"bounds": EDGE, "address": "ET_FORGOTTEN_EDGE", "entry": Vector2(3565, 1000), "view": Vector2(3565, 825)},
 ]
 const FAUNA := {
+	FROG_IDS[0]: {"category": "frog", "label": "Квадратная лягушка", "point": Vector2(2082, 65), "size": 0.62, "speed": 0.65, "color": Color("8ed7bd"), "walk": Vector2(2098, 63)},
+	FROG_IDS[1]: {"category": "frog", "label": "Квадратная лягушка", "point": Vector2(2062, 92), "size": 0.66, "speed": 0.57, "color": Color("efb68e"), "walk": Vector2(2077, 91)},
 	SONGBIRD_NEIGHBOR: {"category": "turtle", "label": "Черепашка", "point": Vector2(1923, 144), "size": 0.62, "speed": 0.5},
 	"F_QUIET_FOX": {"category": "fox", "label": "Лисичка", "point": Vector2(1815, -240), "size": 0.8, "speed": 0.8},
 	"F_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(1940, -275), "size": 0.7, "speed": 0.3},

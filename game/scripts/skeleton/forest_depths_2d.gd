@@ -18,7 +18,9 @@ const ARCH := {"bounds": Rect2(1631, -376, 16, 109), "layer": 1024, "height": 11
 const ROOT := {"bounds": Rect2(1631, -267, 16, 24), "layer": 2, "height": 112.0}
 const ORDINARY_CAMP := Vector2(2010, 151)
 const CAMP := Vector2(2125, 4)
-const LOWLAND_NOTES := Vector2(2163, 88)
+const LOWLAND_NOTES := Vector2(2116, 64)
+const LOWLAND_WATER := Rect2(2089, 75, 35, 38)
+const LOWLAND_DEPTH := 3.0
 const NICHE_TRAIL := Rect2(2155, -120, 38, 112)
 const NICHE := Vector2(2171, -92)
 const SHRINE := Vector2(1764, -318)
@@ -216,6 +218,10 @@ func _draw() -> void:
 	draw_circle(ORDINARY_CAMP + Vector2(0, -2), 3.0, Color("ffe2a0"))
 	draw_rect(Rect2(ORDINARY_CAMP + Vector2(14, -7), Vector2(24, 14)), Color("c5b5a3"))
 	draw_rect(Rect2(ORDINARY_CAMP + Vector2(22, -7), Vector2(16, 14)), Color("ad858c"))
+	draw_rect(LOWLAND_WATER.grow(5.0), Color("797567"))
+	draw_rect(LOWLAND_WATER, Color("647f79"))
+	draw_line(LOWLAND_WATER.position + Vector2(5, 11), LOWLAND_WATER.position + Vector2(26, 11),
+		Color("91a795"), 1.0, true)
 	_draw_notes("M09", LOWLAND_NOTES, Color("e4d6b6"))
 	draw_circle(CAMP, 8.0, Color("e8a279"))
 	draw_rect(Rect2(CAMP + Vector2(10, -13), Vector2(23, 19)), Color("bca6a3"))

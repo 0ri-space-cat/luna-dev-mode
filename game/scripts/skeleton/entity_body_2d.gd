@@ -170,6 +170,10 @@ func refresh_form_marker() -> void:
 		_marker.polygon = PackedVector2Array([Vector2(-20, -10), Vector2(-10, -21), Vector2(0, -17), Vector2(10, -21), Vector2(20, -10), Vector2(0, 0)])
 	elif record.category == "lizard":
 		_marker.polygon = PackedVector2Array([Vector2(-16, -4), Vector2(-8, -17), Vector2(7, -17), Vector2(13, -9), Vector2(20, -2), Vector2(8, 0), Vector2(-8, 0)])
+	elif record.category == "frog":
+		_marker.polygon = PackedVector2Array([Vector2(-13, 0), Vector2(-13, -5), Vector2(-10, -5),
+			Vector2(-10, -19), Vector2(-3, -19), Vector2(-3, -16), Vector2(3, -16), Vector2(3, -19),
+			Vector2(10, -19), Vector2(10, -5), Vector2(13, -5), Vector2(13, 0)])
 	elif record.category == "emot":
 		_marker.polygon = PackedVector2Array([Vector2(-12, 0), Vector2(-16, -12), Vector2(-10, -26), Vector2(0, -30), Vector2(10, -26), Vector2(16, -12), Vector2(12, 0)])
 	elif record.category == "emot_giant":

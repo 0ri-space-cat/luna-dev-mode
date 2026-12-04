@@ -69,6 +69,7 @@ var _restoring_legacy_cave := false
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const RuneRoom = preload("res://scripts/skeleton/rune_room_layout.gd")
 const QuietRegions = preload("res://scripts/skeleton/quiet_regions_layout.gd")
+const SquareFrog = preload("res://scripts/skeleton/square_frog_2d.gd")
 const SecretFinds = preload("res://scripts/skeleton/secret_finds_layout.gd")
 const FriendRoutes = preload("res://scripts/skeleton/friend_routes_2d.gd")
 const Edge = preload("res://scripts/skeleton/forgotten_edge_layout.gd")
@@ -622,7 +623,7 @@ func _entity_limit() -> int:
 
 
 func _starts_alive(category: String) -> bool:
-	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
+	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "frog", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
 
 
 func _editor_parent() -> Node:
@@ -690,6 +691,7 @@ func _ready() -> void:
 		ground.append_array(FairyMap.decks())
 	if forest_depths_enabled:
 		ground.append_array(ForestDepths.decks())
+		_water_volumes.append(WaterVolume.new(ForestDepths.LOWLAND_WATER, 0.0, ForestDepths.LOWLAND_DEPTH, Vector2.ZERO, 1.2))
 	if waterfall_guardian_enabled:
 		ground.append_array(WaterfallGuardian.DECKS)
 	if music_pavilion_enabled:
@@ -6463,6 +6465,8 @@ func _spawn_quiet_region_fauna() -> void:
 		body.set_parameter("size", definition["size"])
 		body.set_parameter("speed", definition["speed"])
 		body.set_parameter("behavior_mode", "WANDER")
+		if definition.has("color"):
+			body.set_parameter("color", definition["color"])
 	for entry in make_snapshot()["entities"]:
 		if QuietRegions.FAUNA.has(entry["id"]):
 			_initial_quiet_region_states.append(entry.duplicate(true))
@@ -6719,8 +6723,16 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if observation_fixture and identity == LunaDoor.ID and category == "prop":
 		return LunaDoor.new()
 	if observation_fixture and QuietRegions.FAUNA.has(identity) and category == QuietRegions.FAUNA[identity]["category"]:
-		var region_resident := Fauna.new()
-		region_resident.birth_point = QuietRegions.FAUNA[identity]["point"]
+		var definition: Dictionary = QuietRegions.FAUNA[identity]
+		var region_resident: Fauna
+		if category == "frog":
+			var frog := SquareFrog.new()
+			frog.bank_point = definition["walk"]
+			frog.listener_id = ENTITY_ID
+			region_resident = frog
+		else:
+			region_resident = Fauna.new()
+		region_resident.birth_point = definition["point"]
 		return _track_fauna(region_resident)
 	if Meadows.QUIET_FAUNA.has(identity) and category == Meadows.QUIET_FAUNA[identity]["category"]:
 		var resident := Fauna.new()
@@ -8639,7 +8651,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	data["meadows"] = {"ice_remaining": ice_remaining, "layout_version": 2}
 	data["quiet_meadow_layout"] = 1
 	if observation_fixture:
-		data["quiet_regions_layout"] = 3
+		data["quiet_regions_layout"] = 4
 		data["f2_food_layout"] = 2
 		data["shell_collection"] = {"ready": shell_collection_ready, "delivered": shell_collection_delivered}
 	data["world_clock"] = world_clock.snapshot()
@@ -9127,16 +9139,22 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if observation_fixture:
 		var quiet_version: Variant = candidate.get("quiet_regions_layout", 0)
-		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0]:
+		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0]:
 			return false
-		if int(quiet_version) < 3:
+		if int(quiet_version) < 4:
 			if _initial_quiet_region_states.size() != QuietRegions.FAUNA.size():
 				return false
 			candidate = candidate.duplicate(true)
 			for entry in _initial_quiet_region_states:
-				if int(quiet_version) == 2 and entry["id"] != QuietRegions.SONGBIRD_NEIGHBOR:
-					continue
-				if int(quiet_version) == 1 and entry["id"] not in QuietRegions.V2_FAUNA_IDS and entry["id"] != QuietRegions.SONGBIRD_NEIGHBOR:
+				var identity: String = entry["id"]
+				var introduced := 1
+				if identity in QuietRegions.FROG_IDS:
+					introduced = 4
+				elif identity == QuietRegions.SONGBIRD_NEIGHBOR:
+					introduced = 3
+				elif identity in QuietRegions.V2_FAUNA_IDS:
+					introduced = 2
+				if int(quiet_version) >= introduced:
 					continue
 				if not candidate["entities"].any(func(saved): return saved.get("id") == entry["id"]):
 					candidate["entities"].append(entry.duplicate(true))
