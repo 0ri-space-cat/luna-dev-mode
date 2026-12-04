@@ -35,6 +35,7 @@ func _run() -> void:
 	assert(home.social.meetings.is_empty() and home.social.invitations.is_empty())
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
 	assert(home.flute_owned and "GRAVITY_GUN" in home.city_tools.owned)
+	assert(await _great_tree_camera(game, home))
 	# F2: shrink alone at ground level is insufficient; ordinary branch stairs provide height.
 	_place(home, Island.FairyBranch.ENTRY)
 	assert(home.perform_music(Island.Music.PHRASES["M03"]))
@@ -118,3 +119,35 @@ func _walk_to(home: Node, target: Vector2) -> bool:
 	home.apply_player_input(Vector2.ZERO)
 	push_error("Find approach: %s at %s, Z=%s" % [target, home.actor.position, home.actor.motion.elevation])
 	return false
+
+
+func _great_tree_camera(game: Node, home: Island) -> bool:
+	var city_before: Dictionary = home.city_tools.snapshot()
+	var social_before: Dictionary = home.social.snapshot()
+	var access_before: Dictionary = home.access.snapshot()
+	var meadow := Island.Meadows.LOCATION_ID
+	home._move_home_travelers(Vector2(1850, 350), meadow)
+	assert(home._great_tree.visible and not home.highland.camera_owned)
+	for point in [Vector2(1840, 320), Vector2(1840, 270)]:
+		assert(await _walk_to(home, point))
+	assert(not home._great_tree.visible and home.actor.body_size == 1.0 and not home.highland.camera_owned)
+	assert(game.save_game() and game.load_game() and not home._great_tree.visible)
+	for point in [Vector2(1840, 350), Vector2(1770, 345)]:
+		assert(await _walk_to(home, point))
+	assert(home._great_tree.visible)
+	home.apply_player_input(Vector2.UP)
+	for frame in 30:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(not Island.Mountain.TREE_POCKET.has_point(home.actor.position) and not home.highland.camera_owned)
+	assert(not home._highland_action().contains("Камеру"))
+	assert(home.perform_music(Island.Music.PHRASES["M03"]))
+	assert(await _walk_to(home, Island.Mountain.CAMERA_POINT))
+	assert(home._highland_action() == "Взять Камеру" and home.interact())
+	assert(home.highland.camera_owned and not home._great_tree.visible)
+	assert(game.save_game() and game.load_game() and home.highland.camera_owned)
+	assert(home._highland_action().is_empty())
+	assert(await _walk_to(home, Vector2(1770, 345)))
+	assert(home.perform_music(Island.Music.PHRASES["M04"]))
+	assert(home._great_tree.visible and home.actor.body_size == 1.0 and home.actor.recoveries == 0)
+	return home.actor.location_id == meadow and home.social.snapshot() == social_before and home.access.snapshot() == access_before and home.city_tools.snapshot() == city_before

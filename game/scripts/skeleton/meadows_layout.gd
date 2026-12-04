@@ -36,6 +36,9 @@ const PLANK_START := Vector2(1435, 410)
 const PLANK_SIZE := Vector2(124, 42)
 const PLANK_BANK_OVERLAP := 8.0
 const CAMP_SPOT := Vector2(1290, 495)
+const TREE_ID := "FG_MEADOWS_GREAT_TREE"
+const TREE_REAR := Rect2(1680, 207, 183, 85)
+const TREE_ROOT_APPROACH := Rect2(1740, 270, 60, 53)
 
 
 static func plank_support(point: Vector2, scale_factor: float) -> Dictionary:
@@ -73,3 +76,31 @@ static func draw_on(canvas: Node2D, frozen: bool) -> void:
 	canvas.draw_circle(CAMP_SPOT, 9.0, Color("f4ad62"))
 	canvas.draw_circle(CAMP_SPOT + Vector2(0, -3), 4.0, Color("ffe2a0"))
 	canvas.draw_rect(Rect2(CAMP_SPOT + Vector2(20, -9), Vector2(30, 18)), Color("d0afbc"))
+
+
+# Ordinary occlusion around the existing roots. Physical walls and the single
+# Camera remain in Mountain.ROOT_WALLS / TREE_POCKET; no new geometry or item.
+static func tree_revealed(point: Vector2, height: float) -> bool:
+	return absf(height) <= 6.0 and (TREE_REAR.has_point(point) or TREE_ROOT_APPROACH.has_point(point))
+
+
+static func create_great_tree() -> Node2D:
+	var tree := Node2D.new()
+	tree.name = TREE_ID
+	tree.z_index = 40
+	var trunk := Polygon2D.new()
+	trunk.color = Color("7c7165")
+	trunk.polygon = PackedVector2Array([Vector2(1747, 217), Vector2(1793, 217),
+		Vector2(1797, 288), Vector2(1816, 307), Vector2(1795, 313),
+		Vector2(1770, 294), Vector2(1745, 313), Vector2(1724, 307), Vector2(1743, 281)])
+	tree.add_child(trunk)
+	for crown: Rect2 in [Rect2(1688, 159, 100, 92), Rect2(1740, 144, 106, 105), Rect2(1778, 184, 82, 77)]:
+		var leaf := Polygon2D.new()
+		var points := PackedVector2Array()
+		for index in 12:
+			var angle := TAU * float(index) / 12.0
+			points.append(crown.get_center() + Vector2(cos(angle), sin(angle)) * crown.size * 0.5)
+		leaf.polygon = points
+		leaf.color = Color("779680")
+		tree.add_child(leaf)
+	return tree

@@ -369,6 +369,7 @@ var _crystal_door_solid := false
 var _alchemy_light: PointLight2D
 var _mia_niche_illuminated := false
 var _mia_fern: Node2D
+var _great_tree: Node2D
 var _coast_m06_visible := false
 var _coast_tide: WaterVolume
 var _ice_duration := ActiveDuration.new(ICE_DURATION_LIMIT)
@@ -834,6 +835,8 @@ func _ready() -> void:
 		_setup_w8()
 		_mia_fern = MiaLab.create_fern()
 		add_child(_mia_fern)
+		_great_tree = Meadows.create_great_tree()
+		add_child(_great_tree)
 		mountain_h7 = MountainH7.new()
 		add_child(mountain_h7)
 		mountain_h7.mount(self)
@@ -6364,6 +6367,8 @@ func _coast_m06_text() -> String:
 
 
 func _sync_local_clues() -> void:
+	if is_instance_valid(_great_tree) and is_instance_valid(actor):
+		_great_tree.visible = not Meadows.tree_revealed(actor.position, actor.motion.elevation)
 	if is_instance_valid(_mia_fern) and is_instance_valid(actor):
 		var revealed := MiaLab.fern_revealed(actor.position, actor.motion.elevation)
 		if _mia_fern.visible == revealed:

@@ -353,8 +353,12 @@ func _walk_to(scene: Node, point: Vector2) -> bool:
 		var offset: Vector2 = point - scene.actor.position
 		if offset.length_squared() < 9.0:
 			scene.apply_player_input(Vector2.ZERO)
-			await physics_frame
-			return scene.actor.motion.grounded
+			for settle in 45:
+				await physics_frame
+				if scene.actor.motion.grounded:
+					return scene.actor.position.distance_to(point) < 3.0
+			push_error("Coast landing %s at %s Z=%s" % [point, scene.actor.position, scene.actor.motion.elevation])
+			return false
 		var step_length: float = scene.actor.WALK_SPEED * Engine.time_scale / Engine.physics_ticks_per_second
 		scene.apply_player_input((offset / step_length).limit_length())
 		await physics_frame

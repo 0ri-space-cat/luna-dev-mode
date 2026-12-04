@@ -41,6 +41,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
 	assert(home.apply_snapshot(baseline))
+	assert(await _wind_on_meadow_branch())
+	assert(home.apply_snapshot(baseline))
 	assert(await _lightning_and_wind())
 	assert(home.access.wand_mode == home.AccessState.ORDINARY and home.flask_state == 0)
 	assert(game.journal.serial == 0)
@@ -754,3 +756,32 @@ func _finish_shot() -> bool:
 		if not is_instance_valid(home._wand_shot):
 			return true
 	return false
+
+
+func _wind_on_meadow_branch() -> bool:
+	var meadow := Island.Meadows.LOCATION_ID
+	var branch := home.entities.get_entity(Island.Meadows.PLANK_ID) as Island.EntityBody
+	var initial := branch.position
+	var health: int = branch.get_parameter("health")
+	var mass: float = branch.get_parameter("mass")
+	var count: int = home.entities.list_ids().size()
+	# The original branch lies on the west bank. Wind slides it away from
+	# the creek, without a new prop, spell or special-case movement.
+	home._move_home_travelers(initial + Vector2(70, 0), meadow)
+	assert(home.select_wand_spell(3) and home.cast_wand_spell(initial))
+	for frame in 12:
+		await physics_frame
+	assert(branch.position.x < initial.x - 3.0 and branch._impulse_velocity.x < 0.0)
+	var moved := branch.position
+	assert(game.save_game() and game.load_game())
+	branch = home.entities.get_entity(Island.Meadows.PLANK_ID) as Island.EntityBody
+	assert(branch.position.distance_to(moved) < 1.0 and branch._impulse_velocity.x < 0.0)
+	for frame in 90:
+		await physics_frame
+		if branch._impulse_velocity.length() < 1.0:
+			break
+	assert(branch.position.x < moved.x and branch.motion.grounded and branch.location_id == meadow)
+	assert(branch.get_parameter("health") == health and branch.get_parameter("mass") == mass)
+	assert(branch.get_parameter("pickable") and home.entities.list_ids().size() == count)
+	assert(home._plank_surface.is_empty() and home.access.wand_mode == home.AccessState.ORDINARY)
+	return home.actor.recoveries == 0 and home.wand_pair.original.carried

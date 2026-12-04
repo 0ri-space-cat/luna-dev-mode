@@ -108,6 +108,11 @@ func _walk_to_lab_point(point: Vector2) -> bool:
 		home.apply_player_input(offset.normalized())
 		await physics_frame
 	home.apply_player_input(Vector2.ZERO)
+	# A descending body needs time to make contact with the lower shelf.
+	for frame in 45:
+		if home.actor.motion.grounded:
+			break
+		await physics_frame
 	return home.actor.position.distance_to(point) <= 4.0 and home.actor.motion.grounded
 
 
@@ -331,5 +336,5 @@ func _mia_fern_walk() -> bool:
 	assert(game.save_game() and game.load_game() and not home._mia_fern.visible)
 	assert(home.flask_state == 0 and home.entities.list_ids().size() == count_before)
 	for point in [Vector2(1725, 1080), Vector2(1725, 1010), Vector2(1725, 950), start]:
-		assert(await _walk_to_lab_point(point))
+		assert(await _walk_to_lab_point(point), "W2 fern return %s at %s Z=%s" % [point, home.actor.position, home.actor.motion.elevation])
 	return home._mia_fern.visible and home.actor.recoveries == 0 and home.social.snapshot() == social_before and home.access.snapshot() == access_before
