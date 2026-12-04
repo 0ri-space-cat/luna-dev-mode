@@ -28,9 +28,11 @@ func _run() -> void:
 	home.mia_experienced = true
 	home.flask_state = 1
 	var baseline: Dictionary = home.make_snapshot()
-	var cases: Array[Callable] = [_ghost_roots, _roots_and_sink_on_trollik,
+	var cases: Array[Callable] = [_ghost_roots, _roots_on_trollik, _sink_on_trollik,
 		_garden_and_healing, _magnetic_branch, _vortex_native_fox,
-		_energy_and_world_haste, _night_at_station]
+		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
+		_long_ice_crossing, _long_air_route, _cave_temporary_supports,
+		_bubble_retreat, _spatial_glitch_meadow]
 	var failures: Array[String] = []
 	for check in cases:
 		var name := String(check.get_method())
@@ -52,7 +54,7 @@ func _run() -> void:
 		printerr("WORLD_ALCHEMY failures: " + ", ".join(failures))
 		quit(1)
 		return
-	print("World alchemy: all seven independent contexts passed")
+	print("World alchemy: all %d independent contexts passed" % cases.size())
 	quit()
 
 
@@ -135,7 +137,7 @@ func _ghost_roots() -> bool:
 	return home.access.snapshot() == rights
 
 
-func _roots_and_sink_on_trollik() -> bool:
+func _roots_on_trollik() -> bool:
 	var troll := home.entities.get_entity(Meadow.TROLLIK_ID) as Island.EntityBody
 	assert(troll != null and troll.get_parameter("behavior_mode") == "CHASE")
 	_move(troll.position + Vector2(0, 64))
@@ -143,7 +145,10 @@ func _roots_and_sink_on_trollik() -> bool:
 	var behavior: String = troll.get_parameter("behavior_mode")
 	assert(_mix("ALC-R06", ["Flora"]) and home._throw_flask(troll.position))
 	assert(await _portion())
-	assert(troll.root_remaining > 0.0 and home.actor.root_remaining == 0.0)
+	# R06 is an area effect, not a single-target projectile. The caster
+	# is inside its radius on this close approach, and is rooted as well.
+	assert(troll.root_remaining > 0.0, "R06 missed the natural trollik")
+	assert(home.actor.root_remaining > 0.0, "R06 must also root the nearby caster")
 	var held := troll.position
 	assert(game.save_game() and game.load_game())
 	troll = home.entities.get_entity(id) as Island.EntityBody
@@ -157,6 +162,18 @@ func _roots_and_sink_on_trollik() -> bool:
 			break
 	assert(troll.root_remaining <= 0.0)
 	assert(troll.get_parameter("behavior_mode") == behavior)
+	assert(home.actor.root_remaining <= 0.0)
+	return troll.entity_id == id
+
+
+func _sink_on_trollik() -> bool:
+	# A fresh baseline separates the single-target recipe from the area
+	# effect. No target is relocated or its pursuit disabled.
+	var troll := home.entities.get_entity(Meadow.TROLLIK_ID) as Island.EntityBody
+	assert(troll != null and troll.get_parameter("behavior_mode") == "CHASE")
+	_move(troll.position + Vector2(0, 64))
+	var id := troll.entity_id
+	var behavior: String = troll.get_parameter("behavior_mode")
 	assert(_mix("ALC-R16", ["Geo", "Hydro"]) and home._throw_flask(troll.position))
 	assert(await _portion())
 	assert(troll.sink_remaining > 0.0 and home.actor.sink_remaining == 0.0)
@@ -300,3 +317,177 @@ func _night_at_station() -> bool:
 	assert(home.ghost_offer == Meadow.LOCATION_ID and not game._away)
 	assert(not home.highland.camera_owned and not game.white_discovered)
 	return true
+
+
+func _size_at_great_tree() -> bool:
+	var start := Vector2(1770, 345)
+	var pocket := Island.Mountain.CAMERA_POINT
+	_move(start)
+	var luna := home.actor as Island.EntityBody
+	var mass := luna._total_mass()
+	var rights: Dictionary = home.access.snapshot()
+	assert(_mix("ALC-R44", ["Cosmo", "Eterna"]) and home.drink_flask())
+	assert(luna.body_size > 1.0 and is_equal_approx(luna._total_mass(), mass))
+	assert(not luna._clear_step(pocket, 0.0))
+	assert(_mix("ALC-R09", ["Limbo"]) and home.drink_flask())
+	assert(luna.body_size == 1.0)
+	assert(_mix("ALC-R26", ["Cosmo", "Geo"]) and home.drink_flask())
+	assert(luna.body_size > 1.0 and luna._total_mass() > mass)
+	assert(not luna._clear_step(pocket, 0.0))
+	assert(_mix("ALC-R09", ["Limbo"]) and home.drink_flask())
+	assert(_mix("ALC-R43", ["Cosmo", "Limbo"]) and home.drink_flask())
+	assert(luna.body_size == 0.5 and await _walk(pocket))
+	assert(luna.motion.grounded and home._highland_action() == "Взять Камеру")
+	assert(home.interact() and home.highland.camera_owned)
+	assert(await _walk(Vector2(1770, 312)))
+	assert(_mix("ALC-R09", ["Limbo"]) and home.drink_flask())
+	assert(luna.body_size == 0.5 and luna.potion_size_remaining == 0.0)
+	assert(game.save_game() and game.load_game())
+	luna = home.actor
+	assert(luna.body_size == 0.5 and luna.potion_size_remaining == 0.0)
+	assert(await _walk(start))
+	assert(luna.body_size == 1.0 and luna.recoveries == 0 and home.highland.camera_owned)
+	return home.access.snapshot() == rights
+
+
+func _long_ice_crossing() -> bool:
+	var west := Vector2(1480, 348)
+	var east := Vector2(1660, 348)
+	var water := Meadow.ICE_BOUNDS.get_center()
+	_move(west)
+	assert(_mix("ALC-R20", ["Hydro", "Cryo"]) and home._throw_flask(water))
+	assert(await _portion() and home.ice_remaining > 0.0)
+	var normal := home.ice_remaining
+	assert(_mix("ALC-R37", ["Hydro", "Cryo", "Tempo"]) and home._throw_flask(water))
+	assert(await _portion() and home.ice_remaining > normal)
+	assert(home._surfaces.has(Meadow.ICE_SURFACE))
+	assert(await _walk(water) and home.actor.motion.grounded)
+	assert(game.save_game() and game.load_game() and home.actor.motion.grounded)
+	assert(await _walk(east) and home.actor.motion.grounded)
+	assert(await _walk(west) and home.actor.motion.grounded)
+	assert(home.ice_remaining > normal and home.actor.recoveries == 0)
+	assert(_mix("ALC-R03", ["Pyro"]) and home._throw_flask(water))
+	assert(await _portion() and home.ice_remaining == 0.0)
+	assert(not home._surfaces.has(Meadow.ICE_SURFACE))
+	# Existing dry detour remains available after either ice recipe melts.
+	for point in [Vector2(1377, 348), Vector2(1377, 597), Vector2(1900, 597), Vector2(1900, 348), east]:
+		assert(await _walk(point, 240) and home.actor.motion.grounded)
+	return home.actor.recoveries == 0 and home.actor._current_water() == null
+
+
+func _long_air_route() -> bool:
+	var start := Vector2(1970, 1840)
+	var high := Vector2(2020, 1848)
+	home._move_home_travelers(start, Island.Mountain.SKY, 18.0)
+	var luna := home.actor as Island.EntityBody
+	assert(_mix("ALC-R24", ["Pyro", "Anemo"]) and home.drink_flask())
+	assert(luna.jet_remaining == 12.0)
+	assert(_mix("ALC-R34", ["Pyro", "Anemo", "Tempo"]) and home.drink_flask())
+	assert(luna.jet_remaining == 30.0 and luna.has_potion_flight())
+	luna.thrust_requested = true
+	for frame in 60:
+		await physics_frame
+		if luna.motion.elevation > 56.0:
+			break
+	assert(luna.motion.elevation > 56.0)
+	luna.thrust_requested = false
+	assert(await _walk(high))
+	assert(await _land() and luna.motion.elevation == 48.0)
+	assert(game.save_game() and game.load_game())
+	luna = home.actor
+	assert(luna.jet_remaining > 12.0)
+	assert(_mix("ALC-R09", ["Limbo"]) and home.drink_flask())
+	assert(not luna.can_fly())
+	assert(_mix("ALC-R25", ["Anemo", "Cosmo"]) and home.drink_flask())
+	assert(luna.glide_remaining == 14.0)
+	assert(_mix("ALC-R35", ["Anemo", "Cosmo", "Tempo"]) and home.drink_flask())
+	assert(luna.glide_remaining == 36.0 and not luna.can_fly())
+	assert(await _land() and luna.motion.elevation == 48.0)
+	assert(await _walk(start))
+	assert(await _land() and luna.motion.elevation == 18.0)
+	assert(luna.glide_remaining > 14.0 and luna.recoveries == 0)
+	return luna.location_id == Island.Mountain.SKY
+
+
+func _cave_temporary_supports() -> bool:
+	# Lower dry W2 shelf: no invented bridge over the water. Both surfaces
+	# are real short-lived footholds on the original supported floor.
+	var center := Vector2(1980, 865)
+	var side := center - Vector2(32, 0)
+	_move(center)
+	assert(_mix("ALC-R17", ["Geo", "Pyro"]) and home.drink_flask())
+	assert(not home.actor.motion._has_support(center, 5.0, home._surfaces, false))
+	assert(await _walk(side))
+	for frame in 150:
+		await physics_frame
+		if home.actor.motion._has_support(center, 5.0, home._surfaces, false):
+			break
+	assert(home.actor.motion._has_support(center, 5.0, home._surfaces, false))
+	assert(await _walk(center) and home.actor.motion.elevation == 5.0)
+	assert(await _walk(side) and await _land() and home.actor.motion.elevation == 0.0)
+	var tree := Vector2(1980, 910)
+	assert(await _walk(tree))
+	assert(_mix("ALC-R18", ["Geo", "Flora"]) and home.drink_flask())
+	assert(home.actor.motion._has_support(tree, 22.0, home._surfaces, false))
+	assert(not home.actor.motion._has_support(tree, 22.0, home._decks, true))
+	home.actor.jump()
+	assert(await _land() and home.actor.motion.elevation == 22.0)
+	assert(game.save_game() and game.load_game() and home.actor.motion.elevation == 22.0)
+	assert(await _walk(Vector2(2020, 910)) and await _land())
+	return home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0
+
+
+func _bubble_retreat() -> bool:
+	var start := Island.Tunnel.W1_RETURN
+	_move(start)
+	var luna := home.actor as Island.EntityBody
+	assert(not luna.can_swim() and home._tunnel_action().is_empty())
+	assert(_mix("ALC-R21", ["Anemo", "Hydro"]) and home.drink_flask())
+	assert(luna.can_swim() and not home._bubble_started)
+	assert(game.save_game() and game.load_game())
+	luna = home.actor
+	home.apply_player_input(Vector2.DOWN)
+	for frame in 180:
+		await physics_frame
+		if home._tunnel_action() == "Нырнуть в тоннель":
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(home._bubble_started and home._tunnel_action() == "Нырнуть в тоннель")
+	assert(home.interact() and luna.location_id == Island.Tunnel.LOCATION_ID)
+	home.apply_player_input(Vector2.RIGHT)
+	for frame in 100:
+		await physics_frame
+		if not luna._is_dry(luna.position, luna.motion.elevation):
+			break
+	home.apply_player_input(Vector2.ZERO)
+	assert(not luna._is_dry(luna.position, luna.motion.elevation))
+	# Deliberate cancellation in water must recover on the reached side,
+	# never grant the far-side exit or permanent swimming.
+	assert(_mix("ALC-R09", ["Limbo"]) and home.drink_flask())
+	assert(not luna.can_swim() and luna.motion.grounded)
+	assert(Island.Tunnel.WEST.has_point(luna.position) and luna.location_id == Island.Tunnel.LOCATION_ID)
+	assert(await _walk(Island.Tunnel.WEST_EXIT))
+	assert(home.interact() and luna._is_dry(luna.position, luna.motion.elevation))
+	return luna.location_id != Island.Tunnel.LOCATION_ID and not luna.can_swim()
+
+
+func _spatial_glitch_meadow() -> bool:
+	var start := Vector2(1840, 350)
+	_move(start)
+	var count := home.entities.count_live()
+	var rights: Dictionary = home.access.snapshot()
+	var address: String = home.actor.location_id
+	assert(_mix("ALC-R41", ["Cosmo", "Electro"]))
+	for attempt in 3:
+		var old: Vector2 = home.actor.position
+		var view: Rect2 = home.spatial_shift.visible_world()
+		assert(home.drink_flask())
+		assert(old.distance_to(home.actor.position) >= home.SpatialShift.MIN_SHIFT)
+		assert(home.actor.location_id == address and home.actor.motion.grounded)
+		assert(home.actor._is_dry(home.actor.position, home.actor.motion.elevation))
+		assert(home.actor.fits_walls_at(home.actor.position, home.actor.motion.elevation, home.actor.foot_radius()))
+		assert(view.has_point(home.actor.position - Vector2(0, home.actor.motion.elevation)))
+		assert(home.actor.motion._has_support(home.actor.position, home.actor.motion.elevation, home._decks, true))
+	assert(game.save_game() and game.load_game())
+	assert(not home.highland.camera_owned and home.entities.count_live() == count)
+	return home.access.snapshot() == rights and home.actor.location_id == address
