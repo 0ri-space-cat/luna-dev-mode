@@ -29,7 +29,7 @@ func _run() -> void:
 	home.flask_state = 1
 	var baseline: Dictionary = home.make_snapshot()
 	var cases: Array[Callable] = [_ghost_roots, _roots_on_trollik, _sink_on_trollik,
-		_garden_and_healing, _magnetic_branch, _vortex_native_fox,
+		_garden_and_healing, _magnetic_branch, _wind_on_meadow_branch, _stone_in_mountain_wind, _vortex_native_fox,
 		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
 		_long_ice_crossing, _long_air_route, _cave_temporary_supports,
 		_bubble_retreat, _spatial_glitch_meadow, _fog_on_trollik,
@@ -244,10 +244,11 @@ func _vortex_native_fox() -> bool:
 	assert(fox != null and Meadow.M2.has_point(fox.position))
 	var id := fox.entity_id
 	var count := home.entities.count_live()
-	# Establish a valid grounded history before the body is removed from play.
-	assert(await _wait_phase_tick(home._phase_history._tick + 2))
-	assert(home._phase_history.past_position(id, fox.get_instance_id(), home._phase_scene(fox.position), 1).is_finite())
-	_move(fox.position - Vector2(44, 0))
+	# Start from the natural western approach while the fox is near its
+	# authored spawn. The next movement sample must precede the capture.
+	var approach := fox.position - Vector2(44, 0)
+	assert(home._ordinary_arrival_is_safe(Meadow.LOCATION_ID, approach))
+	_move(approach)
 	assert(_mix("ALC-R42", ["Cosmo", "Limbo", "Geo"]) and home._throw_flask(fox.position))
 	for frame in 150:
 		await physics_frame
@@ -258,7 +259,10 @@ func _vortex_native_fox() -> bool:
 	assert(game.save_game() and game.load_game())
 	fox = home.entities.get_entity(id) as Island.EntityBody
 	assert(fox.vortex_captured and fox.position == captured_at)
-	assert(await _wait_phase_tick(home._phase_history._tick + 2))
+	assert(await _wait_phase_tick(home._phase_history._tick + 1))
+	assert(home._phase_history.past_position(id, fox.get_instance_id(), home._phase_scene(fox.position), 1).is_finite(),
+		"R42: the sample before capture should still be available")
+	assert(await _wait_phase_tick(home._phase_history._tick + 1))
 	assert(fox.vortex_captured)
 	assert(not home._phase_history.past_position(id, fox.get_instance_id(), home._phase_scene(fox.position), 1).is_finite(), "R42: captured seconds must not inherit the last grounded sample")
 	assert(game.save_game() and game.load_game())
@@ -271,6 +275,54 @@ func _vortex_native_fox() -> bool:
 	assert(not fox.vortex_captured and fox.visible and fox.get_parameter("alive"))
 	assert(home.entities.count_live() == count and not game.white_discovered and not game._away)
 	return fox.entity_id == id and fox.location_id == Meadow.LOCATION_ID
+
+
+func _wind_on_meadow_branch() -> bool:
+	var branch := home.entities.get_entity(Meadow.PLANK_ID) as Island.EntityBody
+	assert(branch != null and branch.position == Meadow.PLANK_START)
+	var origin := branch.position + Vector2(64, 0)
+	assert(home._ordinary_arrival_is_safe(Meadow.LOCATION_ID, origin))
+	_move(origin)
+	var start := branch.position
+	var mass := branch._total_mass()
+	assert(_mix("ALC-R04", ["Anemo"]))
+	home.apply_player_input(Vector2.LEFT)
+	await physics_frame
+	await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.crystal_observer.facing == Vector2.LEFT and home.drink_flask())
+	assert(branch._impulse_velocity.x < 0.0)
+	for frame in 20:
+		await physics_frame
+	assert(start.x - branch.position.x > 3.0 and branch.motion.grounded)
+	var moved := branch.position
+	assert(game.save_game() and game.load_game())
+	branch = home.entities.get_entity(Meadow.PLANK_ID) as Island.EntityBody
+	assert(branch.position == moved and is_equal_approx(branch._total_mass(), mass))
+	return branch.get_parameter("pickable") and home._plank_surface.is_empty() and home.actor.recoveries == 0
+
+
+func _stone_in_mountain_wind() -> bool:
+	var wind := Island.Mountain.WIND.get_center()
+	assert(home._has_valley_wind() and home._ordinary_arrival_is_safe(Island.Mountain.UPDRAFT, wind))
+	_move(wind)
+	var baseline: Dictionary = home.make_snapshot()
+	for frame in 15:
+		await physics_frame
+	var drift := home.actor.position.x - wind.x
+	assert(drift > 3.0, "R01: the native H1 current must move Luna before drinking")
+	assert(home.apply_snapshot(baseline))
+	var mass := home.actor._total_mass()
+	assert(_mix("ALC-R01", ["Geo"]) and home.drink_flask())
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.stone_remaining > 0.0 and home.actor._total_mass() > mass)
+	for frame in 15:
+		await physics_frame
+	assert(home.actor.position.x - wind.x < drift * 0.5)
+	assert(_mix("ALC-R09", ["Limbo"]) and home.drink_flask())
+	assert(home.actor.stone_remaining == 0.0 and is_equal_approx(home.actor._total_mass(), mass))
+	assert(home._has_valley_wind() and home.actor.recoveries == 0)
+	return home.actor.location_id == Island.Mountain.UPDRAFT
 
 
 func _energy_and_world_haste() -> bool:

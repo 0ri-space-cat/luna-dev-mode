@@ -27,6 +27,7 @@ const DECKS := [
 const AWNING_ID := "FG_LUMA_TRANSIT_AWNING"
 const AWNING := Rect2(4508, 331, 105, 50)
 const POCKET := Rect2(4517, 338, 90, 38)
+const AWNING_HEIGHT := 26.0
 
 var home: Node
 var _eye_wall: StaticBody2D
@@ -86,7 +87,8 @@ func sync_gaze() -> void:
 
 func sync_awning() -> void:
 	if is_instance_valid(_awning) and is_instance_valid(home.actor):
-		_awning.visible = not POCKET.has_point(home.actor.position)
+		var under_awning: bool = POCKET.has_point(home.actor.position) and home.actor.motion.elevation < AWNING_HEIGHT
+		_awning.visible = not under_awning
 
 
 func awning_revealed() -> bool:

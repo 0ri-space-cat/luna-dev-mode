@@ -313,6 +313,19 @@ func _station_awning(game: Node, home: Island) -> bool:
 	assert(not home.luma_observation.awning_revealed())
 	assert(await _walk_foundation(home, [Vector2(4560, 355)]))
 	assert(home.luma_observation.awning_revealed())
+	home.apply_player_input(Vector2.ZERO, true)
+	for frame in 30:
+		await physics_frame
+		if home.actor.motion.elevation >= Island.LumaObservation.AWNING_HEIGHT + 5.0:
+			break
+	assert(home.actor.motion.elevation > Island.LumaObservation.AWNING_HEIGHT)
+	assert(not home.luma_observation.awning_revealed())
+	for frame in 80:
+		await physics_frame
+		if home.actor.motion.grounded:
+			break
+	await physics_frame
+	assert(home.actor.motion.grounded and home.luma_observation.awning_revealed())
 	assert(game.save_game() and game.load_game())
 	assert(home.luma_observation.awning_revealed())
 	assert(not home.flute_owned and not game.white_discovered and home.wand_pair.original.carried)
