@@ -93,6 +93,7 @@ var ghost_ride_requested: Callable
 var meta_merged: Callable
 var ghost_offer := ""
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
+const MountainH7 = preload("res://scripts/skeleton/mountain_h7_2d.gd")
 const LunaClone = preload("res://scripts/skeleton/luna_clone_2d.gd")
 const CAMERA_TARGET_ID := "OBSERVATION_CAMERA"
 const PORTAL_SETTINGS_ID := "PORTAL_GUN_SETTINGS"
@@ -116,6 +117,7 @@ var _initial_am_states: Array[Dictionary] = []
 var _am_definitions: Array = []
 var forest_underside: ForestUnderside
 var coast_underside: CoastUnderside
+var mountain_h7: MountainH7
 var _coast_wash: WaterVolume
 var _am_tracks: Dictionary = {}
 var _am_audio: AudioStreamPlayer2D
@@ -429,6 +431,10 @@ func _entity_location(point: Vector2) -> String:
 	if fairy_realm_enabled and FairyMap.owns(point):
 		return FairyMap.ID
 	if observation_fixture:
+		if MountainH7.on_overlook(point):
+			return Mountain.MOUNTAIN
+		if MountainH7.owns(point):
+			return Mountain.SKY
 		if CoastUnderside.owns(point):
 			return Coast.LOCATION_ID
 		var underside_address := W8.address(point)
@@ -709,8 +715,11 @@ func _ready() -> void:
 	for bounds in ground:
 		_decks.append({"bounds": bounds, "height": 0.0})
 	if observation_fixture:
-		for bounds: Rect2 in [CoastUnderside.APPROACH, CoastUnderside.NICHE, CoastUnderside.INSIDE]:
+		for bounds: Rect2 in [CoastUnderside.APPROACH, CoastUnderside.NICHE, CoastUnderside.INSIDE,
+				MountainH7.OVERLOOK_PATH, MountainH7.OVERLOOK] + MountainH7.DECKS:
 			_decks.append({"bounds": bounds, "height": 0.0, "draw_default": false})
+		_decks.append_array(MountainH7.RISE)
+		_decks.append_array(MountainH7.WIND_RISE)
 	if forest_depths_enabled:
 		_decks.append_array(ForestDepths.LEAF_BANKS)
 	if waterfall_guardian_enabled:
@@ -731,6 +740,8 @@ func _ready() -> void:
 	if fairy_realm_enabled:
 		_surfaces.append(FairyMap.CANOPY_LOWER)
 	if observation_fixture:
+		_surfaces.append({"bounds": MountainH7.LOWER, "height": -24.0})
+		_surfaces.append({"bounds": MountainH7.WIND_LOWER, "height": -24.0})
 		_surfaces.append({"bounds": Edge.WATER, "height": -48.0, "safe": false})
 		_water_volumes.append(WaterVolume.new(Edge.WATER, -48.0, -5.0, Vector2(0, -230), 3.0))
 		_surfaces.append(Edge.CYCLE_SPAN)
@@ -809,6 +820,9 @@ func _ready() -> void:
 		_setup_alchemy()
 		_setup_crystal_observation()
 		_setup_w8()
+		mountain_h7 = MountainH7.new()
+		add_child(mountain_h7)
+		mountain_h7.mount(self)
 		if ecology_fixture:
 			_spawn_mirror_snail()
 		_spawn_lake_stone()
@@ -1034,6 +1048,8 @@ func _sync_crystal_observation() -> void:
 		_surfaces.erase(CoastExtra.BRIDGE)
 	# Reclose only after the actual body clears the doorway, never crush it.
 	_set_crystal_door(crystal_observer.luna_eyes_open and not _door_occupied())
+	if mountain_h7 != null:
+		mountain_h7.sync_gaze()
 
 
 # The notebook and its physical experimental carrier share the regular world.
@@ -7252,6 +7268,8 @@ func _physics_process(delta: float) -> void:
 		forest_underside.sync()
 	if coast_underside != null:
 		coast_underside.tick(effect_delta)
+	if mountain_h7 != null:
+		mountain_h7.sync()
 	if fairy_realm != null:
 		fairy_realm.tick(effect_delta)
 	if meadow_well != null and _portal_journey.stage == PortalJourney.Stage.IDLE and not is_inside_backpack():
@@ -7425,6 +7443,8 @@ func _phase_scene(point: Vector2) -> String:
 	var address := _entity_location(point)
 	if observation_fixture and CoastUnderside.INSIDE.has_point(point):
 		return "%s/%s" % [address, CoastUnderside.DOOR["feature_id"]]
+	if observation_fixture and MountainH7.beyond_threshold(point):
+		return "%s/%s" % [address, MountainH7.DOOR["feature_id"]]
 	var room := _room_bounds_at(point)
 	return "%s:%s" % [address, room.position] if room.has_area() else address
 
@@ -7666,6 +7686,10 @@ func _nearby_action() -> String:
 		var cliff_action := coast_underside.action()
 		if not cliff_action.is_empty():
 			return cliff_action
+	if mountain_h7 != null:
+		var mountain_door := mountain_h7.action()
+		if not mountain_door.is_empty():
+			return mountain_door
 	var fairy_door := _fairy_door_action()
 	if not fairy_door.is_empty():
 		return fairy_door
@@ -7884,6 +7908,8 @@ func interact() -> bool:
 		return _interact_w8()
 	if coast_underside != null and not coast_underside.action().is_empty():
 		return coast_underside.interact()
+	if mountain_h7 != null and not mountain_h7.action().is_empty():
+		return mountain_h7.interact()
 	if _ghost_action():
 		return ghost_ride_requested.call()
 	if not _edge_action().is_empty():
@@ -9421,8 +9447,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var previous_door := _crystal_door_solid
 	var previous_w8_open := _w8_open
 	var previous_w8_wall := _walls.has(W8.SEAM)
-	var previous_forest_crossing := Vector2i.ZERO
-	var previous_coast_crossing := Vector2i.ZERO
+	var previous_passages := {}
+	var previous_mountain_gaze := Vector2i.ZERO
 	if observation_fixture:
 		var saved_point := Vector2.INF
 		for entry in candidate["entities"]:
@@ -9433,12 +9459,13 @@ func apply_snapshot(data: Dictionary) -> bool:
 		if not saved_point.is_finite():
 			return false
 		_set_w8_open(pair.outside_all_on_plane(saved_point))
-		if forest_underside != null:
-			previous_forest_crossing = forest_underside.state()
-			forest_underside.stage_save(pair, saved_point, candidate["entities"])
-		if coast_underside != null:
-			previous_coast_crossing = coast_underside.state()
-			coast_underside.stage_save(pair, saved_point, candidate["entities"])
+		for passage in [forest_underside, coast_underside, mountain_h7]:
+			if passage != null:
+				previous_passages[passage] = passage.state()
+				passage.stage_save(pair, saved_point, candidate["entities"])
+		if mountain_h7 != null:
+			previous_mountain_gaze = mountain_h7.gaze_state()
+			mountain_h7.apply_gaze_state(Vector2i(1, 0))
 	var previous_bridge := _surfaces.has(Crystal.BRIDGE)
 	var previous_coast_bridge := _surfaces.has(CoastExtra.BRIDGE)
 	var previous_edge_surfaces: Array[Dictionary] = []
@@ -9494,10 +9521,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 			alchemy_supports.restore(previous_supports)
 		if forest_depths != null:
 			forest_depths.restore(previous_depths)
-		if forest_underside != null:
-			forest_underside.apply_state(previous_forest_crossing)
-		if coast_underside != null:
-			coast_underside.apply_state(previous_coast_crossing)
+		for passage in previous_passages:
+			passage.apply_state(previous_passages[passage])
+		if mountain_h7 != null:
+			mountain_h7.apply_gaze_state(previous_mountain_gaze)
 		if fairy_realm != null:
 			fairy_realm.stage_snapshot(previous_realm)
 			fairy_realm.finish_snapshot()
@@ -9664,6 +9691,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 		forest_underside.sync()
 	if coast_underside != null:
 		coast_underside.tick(0.0)
+	if mountain_h7 != null:
+		mountain_h7.sync()
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)
 	_world_haste.restore(next_world_haste.remaining)
@@ -10117,7 +10146,8 @@ func _draw() -> void:
 		draw_rect(deck, color)
 	for wall in _walls:
 		if wall["bounds"] not in [ForestBank.REST_SPOT, AncientConsole.CONSOLE_BODY, AM.MONUMENT["bounds"], Mountain.ANCHOR_WALL["bounds"],
-				ForestUnderside.CLIFF_SEAM["bounds"], CoastUnderside.CLIFF_SEAM["bounds"], CoastUnderside.DOOR["bounds"]]:
+				ForestUnderside.CLIFF_SEAM["bounds"], CoastUnderside.CLIFF_SEAM["bounds"], CoastUnderside.DOOR["bounds"],
+				MountainH7.CLIFF["bounds"], MountainH7.DOOR["bounds"], MountainH7.EYE_DOOR["bounds"]]:
 			draw_rect(wall["bounds"], Color("b5a0b0"))
 	draw_rect(Rect2(FRIDGE_SPOT - Vector2(55, 35), Vector2(110, 70)), Color("657572"))
 	draw_circle(RIFT_SPOT, 22.0, Color("3c3354"))

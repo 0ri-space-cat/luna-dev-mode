@@ -19,12 +19,38 @@ func mount_passage(world: Node, wall: Dictionary, footprint: Rect2, support: Dic
 	_wall = wall
 	_support = support
 	_footprint = footprint
-	_seam = home._build_wall(_wall, self)
+	_seam = mount_wall(wall)
+
+
+func mount_wall(definition: Dictionary) -> StaticBody2D:
+	var collider := home._build_wall(definition, self) as StaticBody2D
 	home._surfaces.pop_back()
-	home._walls.append(_wall)
+	home._walls.append(definition)
+	return collider
 
 
 func retreat_from(_point: Vector2) -> bool:
+	return false
+
+
+func threshold_action(door: Dictionary, handle: Vector2, near_side: Rect2, inside: Rect2, enter: String, leave: String) -> String:
+	var actor := home.actor as Body
+	if not actor.motion.grounded or actor.is_attached() or actor.has_passenger() \
+			or not is_zero_approx(actor.motion.elevation) or actor.position.distance_squared_to(handle) > 33.0 ** 2:
+		return ""
+	if inside.has_point(actor.position):
+		return leave
+	if near_side.has_point(actor.position) and open and home.wand_pair.clear_rectangle_on_plane(door["bounds"]):
+		return enter
+	return ""
+
+
+func cross_threshold(address: String, destinations: Array) -> bool:
+	for point: Vector2 in destinations:
+		if home._ordinary_arrival_is_safe(address, point):
+			home._move_home_travelers(point, address)
+			sync()
+			return true
 	return false
 
 

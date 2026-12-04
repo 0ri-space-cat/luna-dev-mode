@@ -2,6 +2,7 @@ extends SceneTree
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Island = preload("res://scripts/skeleton/start_island.gd")
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
+const H7 = preload("res://scripts/skeleton/mountain_h7_2d.gd")
 const Routes = preload("res://scripts/skeleton/friend_routes_2d.gd")
 
 
@@ -114,11 +115,107 @@ func _run() -> void:
 	assert(home.entities.get_entity(Mountain.ORACLE_ID) == oracle and home.entities.list_ids().size() == count_before)
 	_place(home, home.actor, oracle.position + Vector2(-32, 0), 18.0)
 	assert(home._highland_action() == "Поговорить с Оракулом")
+	Engine.time_scale = 2.0
+	assert(await _arch_overlook(game, home))
+	assert(await _personal_gaze_route(game, home))
+	assert(await _field_route(game, home))
 	await create_timer(0.25).timeout
 	game.queue_free()
 	await process_frame
-	print("M3.162–173 mountain geography, camera, compass, wind, ray and saved observer")
+	print("Highland: ordinary road, wind, camera, Oracle, H2 arch and both independent H7 branches passed")
 	quit()
+
+
+func _arch_overlook(game: Node, home: Island) -> bool:
+	var public_path := Vector2(1730, 1533)
+	home._move_home_travelers(public_path, Mountain.MOUNTAIN)
+	await process_frame
+	assert(home.mountain_h7._arch_cover.visible)
+	assert(await _walk_h7(home, [Vector2(1730, 1475)]))
+	assert(not home.mountain_h7._arch_cover.visible and home.wand_pair.original.carried)
+	assert(home.actor.location_id == Mountain.MOUNTAIN and not home.mountain_h7.open)
+	assert(game.save_game() and game.load_game())
+	assert(await _walk_h7(home, [public_path]))
+	return home.mountain_h7._arch_cover.visible
+
+
+func _personal_gaze_route(game: Node, home: Island) -> bool:
+	var approach := Vector2(1790, 1745)
+	home._move_home_travelers(approach, Mountain.SKY)
+	home.crystal_observer.facing = Vector2.LEFT
+	home.set_luna_eyes(true)
+	assert(not home._surfaces.has(H7.WIND_BRIDGE) and home._walls.has(H7.EYE_DOOR))
+	home.crystal_observer.facing = Vector2.RIGHT
+	home.set_luna_eyes(true)
+	assert(home._surfaces.has(H7.WIND_BRIDGE) and home._walls.has(H7.EYE_DOOR))
+	assert(home.wand_pair.original.carried and not home.mountain_h7.open)
+	home.set_luna_eyes(false)
+	assert(home._surfaces.has(H7.WIND_BRIDGE) and not home._walls.has(H7.EYE_DOOR))
+	assert(await _walk_h7(home, [Vector2(1732, 1745)]))
+	assert(game.save_game() and game.load_game() and not home.crystal_observer.luna_eyes_open)
+	assert(await _walk_h7(home, [Vector2(1691, 1745)]))
+	home.set_luna_eyes(true)
+	assert(home._walls.has(H7.EYE_DOOR))
+	assert(await _walk_h7(home, [Vector2(1691, 1796)]))
+	assert(home.actor.motion.elevation == -24.0)
+	assert(await _walk_h7(home, [Vector2(1807, 1796), Vector2(1840, 1770)]))
+	return home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0
+
+
+func _field_route(game: Node, home: Island) -> bool:
+	var approach := Vector2(1855, 1832)
+	var span := Vector2(1855, 2038)
+	assert(await _walk_h7(home, [approach]))
+	var route := home.mountain_h7
+	assert(not route.open and route.action().is_empty() and home._walls.has(H7.CLIFF))
+	home.apply_player_input(Vector2.DOWN)
+	for frame in 22:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.y < H7.CLIFF["bounds"].position.y)
+
+	home._move_home_travelers(Vector2(1515, 1430), Mountain.MOUNTAIN)
+	assert(home.wand_pair.duplicate_in_water(Vector2(1950, 1810), Mountain.SKY))
+	home.wand_magic.sync_pair(home.wand_pair.retained, true)
+	home.wand_pair.duplicate.radius = 80.0
+	assert(home.drop_held_wand())
+	home._move_home_travelers(approach, Mountain.SKY)
+	await process_frame
+	assert(not route.open and home.wand_pair.outside_all_on_plane(approach))
+	home.wand_pair.duplicate.radius = 28.0
+	await process_frame
+	assert(route.open and await _walk_h7(home, [H7.OUTSIDE[0]]))
+	assert(home.interact() and H7.BALCONY.has_point(home.actor.position))
+	assert(await _walk_h7(home, [span]))
+	assert(home.actor.motion.elevation == 0.0 and game.save_game() and game.load_game())
+	assert(await _walk_h7(home, [Vector2(1855, 2091)]))
+	home.wand_pair.duplicate.radius = 100.0
+	await process_frame
+	assert(not route.open and not home._surfaces.has(H7.SKY_BRIDGE))
+	assert(game.save_game() and game.load_game() and H7.SHELF.has_point(home.actor.position))
+	assert(await _walk_h7(home, [span]) and home.actor.motion.elevation == -24.0)
+	assert(await _walk_h7(home, [Vector2(1903, 2046), Vector2(1903, 1988), H7.INSIDE[0]]))
+	assert(home.actor.motion.elevation == 0.0 and home.interact() and H7.NICHE.has_point(home.actor.position))
+	assert(route.action().is_empty() and await _walk_h7(home, [approach]))
+	assert(home._walls.has(H7.CLIFF) and home.actor.location_id == Mountain.SKY)
+	return home.actor.recoveries == 0
+
+
+func _walk_h7(home: Island, destinations: Array) -> bool:
+	for point: Vector2 in destinations:
+		for frame in 240:
+			var gap: Vector2 = point - home.actor.position
+			if gap.length_squared() < 9.0 and home.actor.motion.grounded:
+				break
+			home.apply_player_input((gap / 12.0).limit_length())
+			await physics_frame
+		home.apply_player_input(Vector2.ZERO)
+		if home.actor.position.distance_to(point) >= 3.0 or not home.actor.motion.grounded:
+			push_error("H7 approach %s stopped at %s, Z=%s" % [point, home.actor.position, home.actor.motion.elevation])
+			return false
+		await physics_frame
+	return true
+
 
 func _walk_to(body: Node, destination: Vector2, ticks: int) -> bool:
 	for tick in ticks:

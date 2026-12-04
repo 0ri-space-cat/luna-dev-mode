@@ -10,7 +10,6 @@ const NICHE := Rect2(2838, 1154, 88, 89)
 const INSIDE := Rect2(2838, 1248, 88, 84)
 const DOOR := {"bounds": Rect2(2837, 1241, 90, 9), "height": 110.0, "layer": 8192,
 	"feature_id": "DOOR_UNDERSIDE_COAST"}
-const DOOR_REACH := 33.0
 const OUTSIDE_POINTS := [Vector2(2874, 1221), Vector2(2897, 1218), Vector2(2860, 1207)]
 const INSIDE_POINTS := [Vector2(2874, 1268), Vector2(2860, 1277), Vector2(2889, 1277)]
 const WASH := Rect2(2898, 1253, 28, 57)
@@ -29,9 +28,7 @@ static func owns(point: Vector2) -> bool:
 
 func mount(world: Node) -> void:
 	mount_passage(world, CLIFF_SEAM, CLIFF_SEAM["bounds"])
-	home._build_wall(DOOR, self)
-	home._surfaces.pop_back()
-	home._walls.append(DOOR)
+	mount_wall(DOOR)
 	var shell := home.entities.get_entity(SHELL_ID) as EntityBody
 	if shell != null:
 		shell.hide()
@@ -67,31 +64,16 @@ func tick(delta: float) -> void:
 
 
 func action() -> String:
-	var actor := home.actor as Body
-	if not actor.motion.grounded or actor.is_attached() or actor.has_passenger() \
-			or not is_zero_approx(actor.motion.elevation):
-		return ""
-	var threshold: Rect2 = DOOR["bounds"]
-	var handle := Vector2(2874, threshold.get_center().y)
-	if actor.position.distance_squared_to(handle) > DOOR_REACH * DOOR_REACH:
-		return ""
-	if INSIDE.has_point(actor.position):
-		return "Вернуться к берегу"
-	if NICHE.has_point(actor.position) and open and home.wand_pair.clear_rectangle_on_plane(threshold):
-		return "Пройти через дверь в скале"
-	return ""
+	return threshold_action(DOOR, Vector2(2874, 1245), NICHE, INSIDE, "Пройти через дверь в скале", "Вернуться к берегу")
 
 
 func interact() -> bool:
 	if action().is_empty():
 		return false
-	var returning := INSIDE.has_point(home.actor.position)
-	for point: Vector2 in OUTSIDE_POINTS if returning else INSIDE_POINTS:
-		if home._ordinary_arrival_is_safe(Coast.LOCATION_ID, point):
-			home._move_home_travelers(point, Coast.LOCATION_ID)
-			tick(0.0)
-			return true
-	return false
+	var moved := cross_threshold(Coast.LOCATION_ID, OUTSIDE_POINTS if INSIDE.has_point(home.actor.position) else INSIDE_POINTS)
+	if moved:
+		tick(0.0)
+	return moved
 
 
 func foam_alpha() -> float:
