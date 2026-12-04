@@ -180,7 +180,13 @@ func _great_tree_camera(game: Node, home: Island) -> bool:
 		var species: String = seen_after[index]
 		assert(species in local_species and species not in observed, "Unexpected Bestiary discovery: %s" % species)
 		observed.append(species)
+	# Yuki's autonomous normalization scans once per second throughout
+	# Eternia, even when there are no generated cats. Its saved phase is
+	# not a gameplay mutation caused by the Camera route.
+	assert(city_before["cat_sizes"].is_empty() and city_after["cat_sizes"].is_empty())
+	assert(Island.CityTools.number(city_before["cleanup"], 0.0, 1.0) and float(city_before["cleanup"]) < 1.0)
+	assert(Island.CityTools.number(city_after["cleanup"], 0.0, 1.0) and float(city_after["cleanup"]) < 1.0, "Autonomous cleanup phase out of range")
 	for key in city_before:
-		if key not in ["seen", "visited"]:
+		if key not in ["seen", "visited", "cleanup"]:
 			assert(city_after[key] == city_before[key], "Camera route changed unrelated city state: %s" % key)
 	return true
