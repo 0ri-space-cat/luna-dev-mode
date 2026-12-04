@@ -27,11 +27,12 @@ func _run() -> void:
 	assert(await _garden())
 	assert(await _awake_visit())
 	assert(await _sleep_visit())
+	assert(await _leaf_bridge())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Forest Depths: physical ruins gate, Phantom and ghost crossings, wading, natural frogs, M09, dry camp and valley road, both dream contexts passed")
+	print("Forest Depths: ruins, Phantom and ghost crossings, wading, frogs, M09, both camps, dream and permanent leaf bridge passed")
 	quit()
 
 
@@ -138,8 +139,15 @@ func _awake_visit() -> bool:
 func _sleep_visit() -> bool:
 	assert(await _walk([Vector2(2210, 116), Vector2(2130, 116), Vector2(2130, 66), Map.LOWLAND_NOTES]))
 	assert(await _lowland())
+	var older_bank := home.make_snapshot()
+	for entry: Dictionary in older_bank["entities"]:
+		if entry["id"] == Island.AM.CURIOUS:
+			entry["position"] = [2095.0, 130.0]
+			entry["motion"] = {"elevation": 0.0, "vertical_speed": 0.0, "grounded": true, "anchor": [2095.0, 130.0, 0.0]}
+	assert(home.apply_snapshot(older_bank))
 	var emot := home.entities.get_entity(Island.AM.CURIOUS) as Island.EntityBody
 	assert(not home.prism_active and not home.antimemetic.active and emot != null and not emot.visible)
+	assert(emot.position.is_equal_approx(Vector2(2100, 130)))
 	var farthest := 0
 	for index in Island.AM.F3_EMOT_WALK.size():
 		if emot.position.distance_squared_to(Island.AM.F3_EMOT_WALK[index]) > emot.position.distance_squared_to(Island.AM.F3_EMOT_WALK[farthest]):
@@ -228,6 +236,23 @@ func _lowland() -> bool:
 	assert(Map.LOWLAND_WATER.has_point(home.actor.position) and home.get_natural_fauna(mint_id) is Island.SquareFrog)
 	assert(await _walk([Map.LOWLAND_NOTES]))
 	return home.actor._is_dry(home.actor.position, home.actor.motion.elevation)
+
+
+func _leaf_bridge() -> bool:
+	var bridge_center := Map.LEAF_BRIDGE.get_center()
+	assert(await _walk([Vector2(1980, 40), Vector2(1889, 61), Vector2(1900, 101), Vector2(1972, 102)]))
+	assert(home.actor.motion.elevation == Map.LEAF_HEIGHT)
+	home.forest_depths._leaf_time = 3.2
+	assert(await _walk([bridge_center]))
+	assert(home.forest_depths._leaf_time >= 2.3 and home.actor.motion.elevation == Map.LEAF_HEIGHT)
+	assert(not game.mark_safe_state())
+	assert(game.save_game() and game.load_game() and home.actor.motion.elevation == Map.LEAF_HEIGHT)
+	assert(await _walk([Vector2(2040, 102)]))
+	assert(home.actor.motion.elevation == Map.LEAF_HEIGHT and game.mark_safe_state())
+	assert(await _walk([Vector2(2040, 141), Vector2(1994, 140), bridge_center]))
+	assert(home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0)
+	assert(home.actor.location_id == Island.ForestBank.LOCATION_ID and home.access.wand_mode == Access.ORDINARY)
+	return true
 
 
 func _walk(points: Array) -> bool:

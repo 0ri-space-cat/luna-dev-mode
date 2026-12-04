@@ -698,6 +698,8 @@ func _ready() -> void:
 		ground.append(MusicPavilion.ROOM)
 	for bounds in ground:
 		_decks.append({"bounds": bounds, "height": 0.0})
+	if forest_depths_enabled:
+		_decks.append_array(ForestDepths.LEAF_BANKS)
 	if waterfall_guardian_enabled:
 		_decks.append_array(WaterfallGuardian.NICHE_STEPS)
 	if observation_fixture:
@@ -706,6 +708,9 @@ func _ready() -> void:
 	if observation_fixture:
 		_decks.append(MeadowWell.FLOOR)
 	_surfaces.assign(_decks)
+	if forest_depths_enabled:
+		_surfaces.append({"bounds": ForestDepths.LEAF_BRIDGE, "height": ForestDepths.LEAF_HEIGHT,
+			"safe": false, "feature_id": ForestDepths.LEAF_BRIDGE_ID})
 	if waterfall_guardian_enabled:
 		_surfaces.append(WaterfallGuardian.BED)
 		_water_volumes.append(WaterVolume.new(WaterfallGuardian.POOL, -36.0, 0.0, Vector2.ZERO, 1.8))
@@ -9648,15 +9653,17 @@ func _valid_world_pet_snapshot(pet: Variant, data: Dictionary, states: Array) ->
 
 
 func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
-	if not _restoring_legacy_cave:
+	var forest_emot := body.entity_id == AM.CURIOUS
+	if not _restoring_legacy_cave and not forest_emot:
 		return super._restore_body_state(body, state)
 	var motion_state: Variant = state.get("motion")
 	if not motion_state is Dictionary:
 		return super._restore_body_state(body, state)
-	var point := _legacy_cave_clearance(body, state.get("position"), motion_state.get("elevation"),
+	var clearance := _f3_emot_bank_clearance if forest_emot else _legacy_cave_clearance
+	var point: Vector2 = clearance.call(body, state.get("position"), motion_state.get("elevation"),
 		motion_state.get("grounded") == true)
 	var anchor: Variant = motion_state.get("anchor")
-	var safe := _legacy_cave_clearance(body, anchor, anchor[2], true) if anchor is Array and anchor.size() == 3 else Vector2.INF
+	var safe: Vector2 = clearance.call(body, anchor, anchor[2], true) if anchor is Array and anchor.size() == 3 else Vector2.INF
 	if not point.is_finite() and not safe.is_finite():
 		return super._restore_body_state(body, state)
 	var relocated := state.duplicate(true)
@@ -9665,6 +9672,25 @@ func _restore_body_state(body: ElevationBody, state: Dictionary) -> bool:
 	if safe.is_finite():
 		relocated["motion"]["anchor"] = [safe.x, safe.y, anchor[2]]
 	return super._restore_body_state(body, relocated)
+
+
+func _f3_emot_bank_clearance(body: ElevationBody, raw: Variant, height: Variant, require_support: bool) -> Vector2:
+	# Earlier bank waypoints approached the monument closer than a normal
+	# emot footprint. Move only that contact to the same side of the wall.
+	var stone: Rect2 = AM.MONUMENT["bounds"]
+	if not raw is Array or raw.size() not in [2, 3] \
+			or not CityTools.number(raw[0], stone.end.x, stone.end.x + 12.0) \
+			or not CityTools.number(raw[1], stone.position.y - 3.0, stone.end.y + 3.0) \
+			or not CityTools.number(height, 0.0, 0.0):
+		return Vector2.INF
+	var point := Vector2(float(raw[0]), float(raw[1]))
+	if ElevationBody.clears_walls(point, 0.0, body.foot_radius(), [AM.MONUMENT]):
+		return Vector2.INF
+	point.x = maxf(2100.0, stone.end.x + body.foot_radius() + 1.0)
+	if not body.fits_walls_at(point, 0.0, body.foot_radius()) \
+			or (require_support and not body.motion._has_support(point, 0.0, body.surfaces, true)):
+		return Vector2.INF
+	return point
 
 
 func _legacy_cave_clearance(body: ElevationBody, raw: Variant, height: Variant, require_support: bool) -> Vector2:

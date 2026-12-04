@@ -12,8 +12,8 @@ const CITY_LIFT := "C1_LIFT_EMOT"
 const CITY_LIFT_POINT := Vector2(5110, 357)
 const CITY_WORKERS := [CITY_FOUNTAIN, CITY_LAMPLIGHTER, CITY_CLEANER_WEST, CITY_CLEANER_EAST, CITY_LIFT]
 const CURIOUS := "F3_CURIOUS_EMOT"
-const F3_EMOT_WALK := [Vector2(2119, 118), Vector2(2126, 139), Vector2(2095, 139), Vector2(2094, 117)]
-const F3_EMOT_BANK := Rect2(2089, 113, 44, 33)
+const F3_EMOT_WALK := [Vector2(2119, 118), Vector2(2128, 142), Vector2(2101, 142), Vector2(2100, 118)]
+const F3_EMOT_BANK := Rect2(2098, 113, 35, 38)
 const SPECIES := {"emot": "Эмоты", "emot_giant": "Шагающие гиганты"}
 const DEFINITIONS := [
 	{"id": GIANT, "category": "emot_giant", "label": "Шагающий гигант", "material": "FABRIC", "point": Vector2(5310, 155), "size": 2.0, "speed": 0.65},

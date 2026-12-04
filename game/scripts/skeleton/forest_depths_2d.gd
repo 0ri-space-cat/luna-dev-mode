@@ -21,6 +21,19 @@ const CAMP := Vector2(2125, 4)
 const LOWLAND_NOTES := Vector2(2116, 64)
 const LOWLAND_WATER := Rect2(2089, 75, 35, 38)
 const LOWLAND_DEPTH := 3.0
+const LEAF_BRIDGE_ID := "BRIDGE_I_FOREST"
+const LEAF_HEIGHT := 24.0
+const LEAF_BRIDGE := Rect2(1987, 91, 37, 22)
+const LEAF_BANKS := [
+	{"bounds": Rect2(1918, 82, 30, 40), "height": 6.0, "walk_up": true},
+	{"bounds": Rect2(1930, 82, 30, 40), "height": 12.0, "walk_up": true},
+	{"bounds": Rect2(1942, 82, 30, 40), "height": 18.0, "walk_up": true},
+	{"bounds": Rect2(1954, 82, 35, 40), "height": LEAF_HEIGHT, "walk_up": true},
+	{"bounds": Rect2(2021, 73, 38, 54), "height": LEAF_HEIGHT},
+]
+const LEAF_CYCLE := 5.0
+const LEAF_FALL := 0.9
+const LEAF_REST := 0.8
 const NICHE_TRAIL := Rect2(2155, -120, 38, 112)
 const NICHE := Vector2(2171, -92)
 const SHRINE := Vector2(1764, -318)
@@ -45,6 +58,7 @@ var asleep := false
 var _first_glimpse := 0.0
 var _previous_prism := false
 var _return_from := Vector2.INF
+var _leaf_time := 0.0
 
 
 static func decks() -> Array[Rect2]:
@@ -186,6 +200,10 @@ func tick(delta: float, prism: bool) -> void:
 		queue_redraw()
 	_first_glimpse = maxf(0.0, _first_glimpse - delta)
 	var actor = home.actor
+	if delta > 0.0:
+		_leaf_time = fposmod(_leaf_time + delta, LEAF_CYCLE)
+		if LEAF_BRIDGE.get_center().distance_squared_to(actor.position) < 225.0 ** 2:
+			queue_redraw()
 	if not is_dream(actor.position):
 		asleep = false
 		_return_from = Vector2.INF
@@ -213,6 +231,7 @@ func _draw() -> void:
 	for point: Vector2 in [Vector2(1535, -355), Vector2(1575, -355), Vector2(1690, -353), Vector2(1758, -350)]:
 		draw_arc(point, 14.0, PI, TAU, 14, Color("e0d2b6"), 3.0, true)
 		draw_line(point + Vector2(15, -1), point + Vector2(15, 28), Color("e0d2b6"), 3.0, true)
+	_draw_leaf_bridge()
 	draw_circle(ORDINARY_CAMP, 11.0, Color("6a574a"))
 	draw_circle(ORDINARY_CAMP, 6.0, Color("f4ad62"))
 	draw_circle(ORDINARY_CAMP + Vector2(0, -2), 3.0, Color("ffe2a0"))
@@ -250,3 +269,21 @@ func _draw() -> void:
 func _draw_notes(identity: String, point: Vector2, tint: Color = Color("b0cef1")) -> void:
 	draw_string(ThemeDB.fallback_font, point - Vector2(30, 0),
 		Music.arrows(Music.PHRASES[identity]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)
+
+
+func _draw_leaf_bridge() -> void:
+	draw_rect(Rect2(1987, 86, 37, 33), Color("67816b"))
+	for bank: Dictionary in LEAF_BANKS:
+		var bounds: Rect2 = bank["bounds"]
+		bounds.position.y -= float(bank["height"])
+		draw_rect(bounds, Color("7e8d70"))
+		draw_line(bounds.position, Vector2(bounds.end.x, bounds.position.y), Color("a6ab83"), 1.0, true)
+	for index in 3:
+		var age := _leaf_time - index * 0.28
+		if age < 0.0 or age >= LEAF_FALL + LEAF_REST:
+			continue
+		var feet := LEAF_BRIDGE.position + Vector2(6.0 + index * 11.0, 6.0 + 5.0 * (index % 2))
+		var falling := 1.0 - minf(age / LEAF_FALL, 1.0)
+		var point := feet - Vector2(sin(falling * PI * 3.0) * 5.0, LEAF_HEIGHT + falling * 36.0)
+		draw_colored_polygon(PackedVector2Array([point - Vector2(4, 0), point - Vector2(0, 2),
+			point + Vector2(4, 0), point + Vector2(0, 2)]), Color("d5bd79"))
