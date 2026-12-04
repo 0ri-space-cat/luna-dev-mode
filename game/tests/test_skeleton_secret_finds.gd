@@ -52,10 +52,48 @@ func _run() -> void:
 	assert(await _walk_to(home, Island.FairyBranch.ENTRY))
 	assert(home.perform_music(Island.Music.PHRASES["M04"]))
 	assert(home.actor.recoveries == 0)
+	assert(await _portal_shrink_at_fairy_house(game))
+	var profile: String = game.profile_path
 	game.queue_free()
 	await process_frame
-	print("Independent elevated finds, physical approach and return, one original each and persistence passed")
+	for suffix in ["", ".bak", ".next", ".tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
+	print("Independent elevated finds, physical approach and return, one original each and portal shrink at the fairy house passed")
 	quit()
+
+
+func _portal_shrink_at_fairy_house(game) -> bool:
+	var home: Island = game.home
+	var site := Island.FairyBranch
+	var source: Vector2 = home._ordinary_arrival_points(Island.ForestBank.LOCATION_ID)[0]
+	# Seed only late ownership and access. The room, stairs, settings and return
+	# are the same physical features and interactions Adventure exposes.
+	home.edge.portal_owned = true
+	assert(home.access.set_wand_mode(home.AccessState.DEVELOPER))
+	home._move_home_travelers(site.ENTRY, home._entity_location(site.ENTRY))
+	assert(home.place_portal(1))
+	home._move_home_travelers(source, home._entity_location(source))
+	assert(home.place_portal(0))
+	home._toggle_debug_editor(home.PORTAL_SETTINGS_ID)
+	assert(home.request_wand_parameter_edit(home.PORTAL_SETTINGS_ID, "SIZE_B", 0.5))
+	home._toggle_debug_editor()
+	var original_size: float = home.actor.body_size
+	assert(home.interact())
+	home._tick_portal_journey(1.1)
+	assert(home.actor.position == site.ENTRY and home.actor.body_size == 0.5)
+	assert(home._fairy_door_action().is_empty())
+	assert(await _walk_to(home, site.DOOR))
+	assert(home.actor.motion.elevation == site.HEIGHT and home._fairy_door_action() == "Войти в домик феи")
+	assert(home.interact() and home.actor.location_id == site.ID and home.actor.body_size == 0.5)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.location_id == site.ID and home.actor.body_size == 0.5)
+	assert(home.interact() and home.actor.motion.elevation == site.HEIGHT)
+	assert(await _walk_to(home, site.ENTRY))
+	assert(home.interact())
+	home._tick_portal_journey(1.1)
+	assert(home.actor.position == source and is_equal_approx(home.actor.body_size, original_size))
+	assert(home.actor.recoveries == 0)
+	return true
 
 
 func _place(home: Node, point: Vector2) -> void:
