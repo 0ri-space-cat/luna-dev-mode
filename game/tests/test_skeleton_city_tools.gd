@@ -2,6 +2,7 @@ extends SceneTree
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Island = preload("res://scripts/skeleton/start_island.gd")
 const PROFILE := "user://luna_city_tools_regression.json"
+const C7 = preload("res://scripts/skeleton/luma_underside_2d.gd")
 
 
 func _initialize() -> void:
@@ -23,6 +24,9 @@ func _run() -> void:
 	root.add_child(game)
 	await physics_frame
 	var home = game.home
+	var baseline: Dictionary = home.make_snapshot()
+	assert(await _foundation_route(game, home))
+	assert(home.apply_snapshot(baseline))
 	# Ordinary resident is the same physical body as the later machine target.
 	var resident = home.entities.get_entity(Island.PASSERBY)
 	_place(home, resident.position + Vector2(0, 30))
@@ -168,3 +172,64 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROFILE + ".bak"))
 	print("M3.123–132: city finds, bestiary, real pull, finite temporary stamp, resident transformation, physical unique door and legacy migration")
 	quit()
+
+
+func _foundation_route(game: Node, home: Island) -> bool:
+	var city := Island.City.CITY_ID
+	var approach := Vector2(5000, 747)
+	var span := Vector2(5000, 954)
+	var shelf := Vector2(5000, 1002)
+	var route := home.luma_underside
+	var recoveries: int = home.actor.recoveries
+	home._move_home_travelers(Vector2(5000, 690), city)
+	assert(await _walk_foundation(home, [approach]))
+	assert(not route.open and route.action().is_empty() and home._walls.has(C7.FOUNDATION))
+	home.apply_player_input(Vector2.DOWN)
+	for frame in 22:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.y < C7.FOUNDATION["bounds"].position.y)
+	home._move_home_travelers(Vector2(4840, 430), city)
+	assert(home.wand_pair.duplicate_in_water(Vector2(5080, 710), city))
+	home.wand_magic.sync_pair(home.wand_pair.retained, true)
+	home.wand_pair.duplicate.radius = 80.0
+	assert(home.drop_held_wand())
+	home._move_home_travelers(Vector2(5000, 690), city)
+	assert(await _walk_foundation(home, [approach]))
+	assert(home.wand_pair.outside_all_on_plane(approach) and not route.open)
+	home.wand_pair.duplicate.radius = 28.0
+	await process_frame
+	assert(route.open and await _walk_foundation(home, [C7.OUTSIDE[0]]))
+	assert(home.interact() and C7.BALCONY.has_point(home.actor.position))
+	assert(home.actor.location_id == city and home._phase_scene(home.actor.position).ends_with("DOOR_UNDERSIDE_LUMA"))
+	assert(await _walk_foundation(home, [span]))
+	assert(home.actor.motion.elevation == 0.0 and game.save_game() and game.load_game())
+	assert(await _walk_foundation(home, [shelf]))
+	home.wand_pair.duplicate.radius = 400.0
+	await process_frame
+	assert(not route.open and not home._surfaces.has(C7.BRIDGE))
+	assert(game.save_game() and game.load_game() and C7.SHELF.has_point(home.actor.position))
+	assert(await _walk_foundation(home, [span]) and home.actor.motion.elevation == -24.0)
+	assert(await _walk_foundation(home, [Vector2(5063, 993), Vector2(5063, 936), C7.INSIDE[0]]))
+	assert(home.actor.motion.elevation == 0.0 and home.interact())
+	assert(C7.NICHE.has_point(home.actor.position) and route.action().is_empty())
+	assert(await _walk_foundation(home, [approach]))
+	assert(home._walls.has(C7.FOUNDATION) and home.actor.location_id == city)
+	assert(not home.highland.camera_owned and home.highland.camera_mode == "FOLLOW")
+	return home.actor.recoveries == recoveries
+
+
+func _walk_foundation(home: Island, destinations: Array) -> bool:
+	for point: Vector2 in destinations:
+		for frame in 300:
+			var gap: Vector2 = point - home.actor.position
+			if gap.length_squared() < 9.0 and home.actor.motion.grounded:
+				break
+			home.apply_player_input((gap / 12.0).limit_length())
+			await physics_frame
+		home.apply_player_input(Vector2.ZERO)
+		if home.actor.position.distance_to(point) >= 3.0 or not home.actor.motion.grounded:
+			push_error("C7 approach %s stopped at %s, Z=%s" % [point, home.actor.position, home.actor.motion.elevation])
+			return false
+		await physics_frame
+	return true
