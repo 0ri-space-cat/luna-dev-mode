@@ -16,7 +16,8 @@ const ROOF_BRIDGE := {"bounds": Rect2(5363, 659, 122, 43), "height": 18.0, "safe
 	"feature_id": "BRIDGE_CAMERA_LUMA_ROOFTOP"}
 const STORE_APPROACH := Rect2(4760, 195, 88, 35)
 const STORE := Rect2(4760, 117, 88, 85)
-const EYE_DOOR := {"bounds": Rect2(4758, 193, 92, 12), "height": 110.0, "layer": 524288,
+## Unique elevation bit; 524288 belongs to the low RE67 well rim.
+const EYE_DOOR := {"bounds": Rect2(4758, 193, 92, 12), "height": 110.0, "layer": 1048576,
 	"feature_id": "DOOR_EYES_CLOSED_LUMA"}
 const DECKS := [
 	{"bounds": ROOF_LOWER, "height": 0.0, "draw_default": false},

@@ -29,6 +29,12 @@ func _run() -> void:
 	baseline.erase("meadow_well")
 	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(baseline))))
 	assert(home.meadow_well.state["stage"] == "unseen")
+	# A distant tall wall must never activate the low well rim while jumping.
+	var rim_walls: Array = home._walls.filter(func(wall: Dictionary): return int(wall["layer"]) & Well.RIM_LAYER != 0)
+	assert(rim_walls.size() == Well.RIM.size(), "RE67 reserved rim bit overlaps a distant wall")
+	home.actor._update_wall_mask(16.0)
+	assert((home.actor.collision_mask & Well.RIM_LAYER) == 0, "RE67 rim still solid above its physical height")
+	home.actor._update_wall_mask(home.actor.motion.elevation)
 	assert(home._ordinary_arrival_is_safe(Meadows.LOCATION_ID, Well.CENTER, Well.BOTTOM))
 	assert(not home._ordinary_arrival_is_safe(Meadows.LOCATION_ID, Well.CENTER, 0.0))
 	# Only the beginning of the side walk is fixture-positioned.
