@@ -28,24 +28,31 @@ func _run() -> void:
 	home.mia_experienced = true
 	home.flask_state = 1
 	var baseline: Dictionary = home.make_snapshot()
-	assert(await _ghost_roots())
-	assert(home.apply_snapshot(baseline))
-	assert(await _roots_and_sink_on_trollik())
-	assert(home.apply_snapshot(baseline))
-	assert(await _garden_and_healing())
-	assert(home.apply_snapshot(baseline))
-	assert(await _magnetic_branch())
-	assert(home.apply_snapshot(baseline))
-	assert(await _vortex_native_fox())
-	assert(home.apply_snapshot(baseline))
-	assert(await _energy_and_world_haste())
-	assert(home.apply_snapshot(baseline))
-	assert(await _night_at_station())
+	var cases: Array[Callable] = [_ghost_roots, _roots_and_sink_on_trollik,
+		_garden_and_healing, _magnetic_branch, _vortex_native_fox,
+		_energy_and_world_haste, _night_at_station]
+	var failures: Array[String] = []
+	for check in cases:
+		var name := String(check.get_method())
+		if not home.apply_snapshot(baseline):
+			failures.append(name + ": baseline restore")
+			# A broken baseline cannot be used for any independent case.
+			break
+		var passed: Variant = await check.call()
+		if passed == true:
+			print("WORLD_ALCHEMY PASS: " + name)
+		else:
+			failures.append(name)
+			print("WORLD_ALCHEMY FAIL: " + name)
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
-	print("World alchemy: M2 ghost/root/sink/garden/healing/vortex, M1 magnet, D4 energy/haste and M3 night passed")
+	if not failures.is_empty():
+		printerr("WORLD_ALCHEMY failures: " + ", ".join(failures))
+		quit(1)
+		return
+	print("World alchemy: all seven independent contexts passed")
 	quit()
 
 
