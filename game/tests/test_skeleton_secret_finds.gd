@@ -126,12 +126,22 @@ func _great_tree_camera(game: Node, home: Island) -> bool:
 	var social_before: Dictionary = home.social.snapshot()
 	var access_before: Dictionary = home.access.snapshot()
 	var meadow := Island.Meadows.LOCATION_ID
+	# Map and Bestiary accumulate observations during an ordinary walk, even
+	# before their items are owned. Only local discoveries may be appended.
+	var local_species: Array[String] = []
+	for identity in home.entities.list_ids():
+		var body = home.entities.get_entity(identity)
+		if body != null and body.location_id == meadow and body.record.category in Island.CityTools.SPECIES:
+			if body.record.category not in local_species:
+				local_species.append(body.record.category)
 	home._move_home_travelers(Vector2(1850, 350), meadow)
 	assert(home._great_tree.visible and not home.highland.camera_owned)
 	for point in [Vector2(1840, 320), Vector2(1840, 270)]:
 		assert(await _walk_to(home, point))
 	assert(not home._great_tree.visible and home.actor.body_size == 1.0 and not home.highland.camera_owned)
+	var observations_before_save: Dictionary = home.city_tools.snapshot()
 	assert(game.save_game() and game.load_game() and not home._great_tree.visible)
+	assert(home.city_tools.snapshot() == observations_before_save, "Tree approach: observations changed on reload")
 	for point in [Vector2(1840, 350), Vector2(1770, 345)]:
 		assert(await _walk_to(home, point))
 	assert(home._great_tree.visible)
@@ -145,9 +155,32 @@ func _great_tree_camera(game: Node, home: Island) -> bool:
 	assert(await _walk_to(home, Island.Mountain.CAMERA_POINT))
 	assert(home._highland_action() == "Взять Камеру" and home.interact())
 	assert(home.highland.camera_owned and not home._great_tree.visible)
+	observations_before_save = home.city_tools.snapshot()
 	assert(game.save_game() and game.load_game() and home.highland.camera_owned)
+	assert(home.city_tools.snapshot() == observations_before_save, "Camera pocket: observations changed on reload")
 	assert(home._highland_action().is_empty())
 	assert(await _walk_to(home, Vector2(1770, 345)))
 	assert(home.perform_music(Island.Music.PHRASES["M04"]))
 	assert(home._great_tree.visible and home.actor.body_size == 1.0 and home.actor.recoveries == 0)
-	return home.actor.location_id == meadow and home.social.snapshot() == social_before and home.access.snapshot() == access_before and home.city_tools.snapshot() == city_before
+	assert(home.actor.location_id == meadow, "Camera return changed the meadow address")
+	assert(home.social.snapshot() == social_before, "Camera route changed friendships")
+	assert(home.access.snapshot() == access_before, "Camera route changed access")
+	var city_after: Dictionary = home.city_tools.snapshot()
+	var expected_visits: Array = city_before["visited"].duplicate()
+	if meadow not in expected_visits:
+		expected_visits.append(meadow)
+	assert(city_after["visited"] == expected_visits, "Camera route must discover only its ordinary meadow address")
+	var seen_before: Array = city_before["seen"]
+	var seen_after: Array = city_after["seen"]
+	assert(seen_after.size() >= seen_before.size(), "Camera route lost Bestiary observations")
+	for index in seen_before.size():
+		assert(seen_after[index] == seen_before[index], "Existing Bestiary observations changed")
+	var observed: Array = seen_before.duplicate()
+	for index in range(seen_before.size(), seen_after.size()):
+		var species: String = seen_after[index]
+		assert(species in local_species and species not in observed, "Unexpected Bestiary discovery: %s" % species)
+		observed.append(species)
+	for key in city_before:
+		if key not in ["seen", "visited"]:
+			assert(city_after[key] == city_before[key], "Camera route changed unrelated city state: %s" % key)
+	return true
