@@ -32,7 +32,8 @@ func _run() -> void:
 		_garden_and_healing, _magnetic_branch, _vortex_native_fox,
 		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
 		_long_ice_crossing, _long_air_route, _cave_temporary_supports,
-		_bubble_retreat, _spatial_glitch_meadow]
+		_bubble_retreat, _spatial_glitch_meadow, _fog_on_trollik,
+		_phase_bridge_crossing]
 	var failures: Array[String] = []
 	for check in cases:
 		var name := String(check.get_method())
@@ -243,6 +244,9 @@ func _vortex_native_fox() -> bool:
 	assert(fox != null and Meadow.M2.has_point(fox.position))
 	var id := fox.entity_id
 	var count := home.entities.count_live()
+	# Establish a valid grounded history before the body is removed from play.
+	assert(await _wait_phase_tick(home._phase_history._tick + 2))
+	assert(home._phase_history.past_position(id, fox.get_instance_id(), home._phase_scene(fox.position), 1).is_finite())
 	_move(fox.position - Vector2(44, 0))
 	assert(_mix("ALC-R42", ["Cosmo", "Limbo", "Geo"]) and home._throw_flask(fox.position))
 	for frame in 150:
@@ -254,6 +258,12 @@ func _vortex_native_fox() -> bool:
 	assert(game.save_game() and game.load_game())
 	fox = home.entities.get_entity(id) as Island.EntityBody
 	assert(fox.vortex_captured and fox.position == captured_at)
+	assert(await _wait_phase_tick(home._phase_history._tick + 2))
+	assert(fox.vortex_captured)
+	assert(not home._phase_history.past_position(id, fox.get_instance_id(), home._phase_scene(fox.position), 1).is_finite(), "R42: captured seconds must not inherit the last grounded sample")
+	assert(game.save_game() and game.load_game())
+	fox = home.entities.get_entity(id) as Island.EntityBody
+	assert(fox.vortex_captured and not home._phase_history.past_position(id, fox.get_instance_id(), home._phase_scene(fox.position), 1).is_finite())
 	for frame in 360:
 		await physics_frame
 		if not fox.vortex_captured:
@@ -491,3 +501,87 @@ func _spatial_glitch_meadow() -> bool:
 	assert(game.save_game() and game.load_game())
 	assert(not home.highland.camera_owned and home.entities.count_live() == count)
 	return home.access.snapshot() == rights and home.actor.location_id == address
+
+
+func _wait_phase_tick(target: int) -> bool:
+	for frame in 2400:
+		if home._phase_history._tick >= target:
+			return true
+		await physics_frame
+	return false
+
+
+func _fog_on_trollik() -> bool:
+	var troll := home.entities.get_entity(Meadow.TROLLIK_ID) as Island.EntityBody
+	assert(troll != null and troll.get_parameter("behavior_mode") == "CHASE")
+	var identity := troll.entity_id
+	var relation: String = troll.get_parameter("luna_relation")
+	var behavior: String = troll.get_parameter("behavior_mode")
+	_move(troll.position + Vector2(0, 64))
+	assert(not home.mist.obscures(troll, home.actor))
+	assert(_mix("ALC-R23", ["Hydro", "Pyro"]) and home.drink_flask())
+	await physics_frame
+	await physics_frame
+	assert(home.mist.obscures(troll, home.actor) and troll.luna_obscured)
+	assert(game.save_game() and game.load_game())
+	troll = home.entities.get_entity(identity) as Island.EntityBody
+	assert(home.mist.obscures(troll, home.actor))
+	for frame in 480:
+		await physics_frame
+		if home.mist.snapshot().is_empty():
+			break
+	assert(home.mist.snapshot().is_empty())
+	await physics_frame
+	assert(not troll.luna_obscured and not home.mist.obscures(troll, home.actor))
+	assert(troll.entity_id == identity and troll.get_parameter("luna_relation") == relation)
+	return troll.get_parameter("behavior_mode") == behavior
+
+
+func _phase_bridge_crossing() -> bool:
+	# Same authored M1 creek as the ice case: no new surface fixture or object.
+	var west := Vector2(1480, 348)
+	var east := Vector2(1660, 348)
+	var water := Vector2(Meadow.CREEK.get_center().x, 348)
+	_move(west)
+	var rights: Dictionary = home.access.snapshot()
+	var count := home.entities.count_live()
+	var id: String = home.actor.entity_id
+	assert(_mix("ALC-R40", ["Geo", "Hydro", "Flora"]))
+	assert(not home.drink_flask(), "R40 is a medium effect, not a self buff")
+	assert(await _wait_phase_tick(home._phase_history._tick + 1))
+	var bank_tick: int = home._phase_history._tick
+	var bank_position: Vector2 = home.actor.position
+	assert(home._throw_flask(water) and await _portion())
+	assert(home.alchemy_supports.snapshot().size() == 1)
+	assert(await _walk(water) and home.actor.motion.grounded)
+	assert(Meadow.CREEK.has_point(home.actor.position))
+	assert(await _wait_phase_tick(home._phase_history._tick + 1))
+	var bridge_tick: int = home._phase_history._tick
+	var bridge_position: Vector2 = home.actor.position
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.motion.grounded and home.alchemy_supports.snapshot().size() == 1)
+	assert(await _walk(east) and home.actor.motion.grounded)
+	assert(await _walk(west) and home.actor.motion.grounded)
+	assert(await _walk(Vector2(1377, 348)) and home.actor.motion.grounded)
+	# Wait in real physics, never seed the history or advance its counter by hand.
+	Engine.time_scale = 4.0
+	var reached := await _wait_phase_tick(bank_tick + 60)
+	Engine.time_scale = 2.0
+	assert(reached and home._phase_history._tick == bank_tick + 60)
+	assert(home.alchemy_supports.snapshot().is_empty())
+	assert(home.actor.position.distance_to(bank_position) > 60.0)
+	var old: Vector3 = home._phase_history.past_position(id, home.actor.get_instance_id(), home._phase_scene(home.actor.position))
+	assert(old.is_equal_approx(Vector3(bank_position.x, bank_position.y, 0.0)))
+	assert(_mix("ALC-R36", ["Cosmo", "Limbo", "Tempo"]))
+	assert(game.save_game() and game.load_game())
+	var minute: int = home.world_clock.minute_of_day()
+	var health: int = home.actor.get_parameter("health")
+	assert(home.drink_flask() and home.actor.position.is_equal_approx(bank_position))
+	assert(home.world_clock.minute_of_day() == minute and home.actor.get_parameter("health") == health)
+	assert(await _wait_phase_tick(bridge_tick + 60))
+	var unsafe: Vector3 = home._phase_history.past_position(id, home.actor.get_instance_id(), home._phase_scene(home.actor.position))
+	assert(unsafe.is_equal_approx(Vector3(bridge_position.x, bridge_position.y, 0.0)))
+	assert(home.drink_flask() and home.actor.position.is_equal_approx(bank_position), "R36 must refuse the expired bridge")
+	assert(home.actor.motion.grounded and home.actor.recoveries == 0)
+	assert(home.actor.entity_id == id and home.entities.count_live() == count)
+	return home.access.snapshot() == rights and not home.highland.camera_owned and not game.white_discovered
