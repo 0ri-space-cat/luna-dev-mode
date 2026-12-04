@@ -2277,6 +2277,8 @@ const CAFE_TALK := Vector2(5620, 365)
 const CAFE_BREAD_HIDE_POINT := Vector2(5720, 352)
 const CAFE_BREAD_ESCAPE := Rect2(5680, 330, 92, 48)
 const CAFE_SEATS := [Vector2(5645, 280), Vector2(5645, 330), Vector2(5690, 370), Vector2(5750, 370), Vector2(5795, 330), Vector2(5795, 280), Vector2(5690, 255), Vector2(5750, 255)]
+const CAFE_GATHER_SECONDS := 1.8
+const CAFE_SEATING_GRACE := 3.0
 var leia_turtle_seen := false
 var leia_free := false
 var tamagotchi_owned := false
@@ -3033,7 +3035,7 @@ func begin_cafe_evening() -> bool:
 	if evening_stage != 0 or not _cafe_near() or not social.can_gather() or _cafe_plan().size() != 6:
 		return false
 	evening_stage = 1
-	_evening_delay = 1.8
+	_evening_delay = CAFE_GATHER_SECONDS
 	world_clock.set_time_of_day(WorldClock.EVENING_MINUTE + 30)
 	_show_evening_panel()
 	return true
@@ -3048,6 +3050,8 @@ func _tick_cafe(delta: float) -> void:
 			return
 		var plan := _cafe_plan()
 		if plan.size() != 6:
+			if _evening_delay > -CAFE_SEATING_GRACE:
+				return
 			evening_stage = 0
 			social.legacy_evening = false
 			_evening_panel.hide()
@@ -9550,7 +9554,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	evening_stage = int(next_evening["stage"])
 	evening_origins = next_evening["origins"].duplicate(true)
 	_sync_leia_pose()
-	_evening_delay = 1.8
+	_evening_delay = CAFE_GATHER_SECONDS
 	if is_instance_valid(_evening_panel):
 		_evening_panel.hide()
 	oni_route_index = int(next_oni)

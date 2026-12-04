@@ -71,7 +71,18 @@ func _run() -> void:
 	var same = home.entities.get_entity(Island.City.YUKI)
 	same.set_parameter("speed", 1.1)
 	assert(home.begin_cafe_evening())
+	same.magic_stasis_remaining = 0.8
 	home._tick_cafe(2.0)
+	assert(home.evening_stage == 1 and home.evening_origins.is_empty())
+	home._tick_cafe(3.0)
+	assert(home.evening_stage == 0 and home.social.invitations.size() == 6)
+	same.magic_stasis_remaining = 0.0
+	assert(home.begin_cafe_evening())
+	same.magic_stasis_remaining = 0.8
+	home._tick_cafe(2.0)
+	assert(home.evening_stage == 1)
+	same.magic_stasis_remaining = 0.0
+	home._tick_cafe(0.1)
 	assert(home.evening_stage == 2)
 	assert(home.entities.get_entity(Island.City.YUKI) == same)
 	assert(is_equal_approx(float(same.get_parameter("speed")), 1.1))
