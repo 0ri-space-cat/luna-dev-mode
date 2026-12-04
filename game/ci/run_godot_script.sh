@@ -12,12 +12,15 @@ trap 'rm -f "$log"' EXIT
 # the default start to the ordinary credits and the physical White Void route.
 # The refuge regression retraces both passages and simulates the NPC schedule.
 # Wand magic walks multiple regions and waits for physical and real-time effects.
+# Valley route also performs every address-schema migration, the tunnel round trip,
+# and a second ecology scene; the 40s budget expired at its final success message.
 # Forest Depths walks the ruins, dry valley road and dream in one profile.
 # Forgotten Edge exercises both hosted entries plus multiple portal journeys.
 budget=40s
 case "$1" in
-  res://tests/test_skeleton_wand_magic.gd) budget=60s ;;
+  res://tests/test_skeleton_wand_magic.gd|res://tests/test_skeleton_valley_route.gd) budget=60s ;;
   res://tests/test_skeleton_administrator.gd) budget=120s ;;
+  res://tests/test_skeleton_city_tools.gd) budget=80s ;;
   res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
   res://tests/test_skeleton_meta_first_campaign.gd) budget=170s ;;
   res://tests/test_skeleton_luma_city.gd) budget=240s ;;

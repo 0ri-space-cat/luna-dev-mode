@@ -3,6 +3,7 @@ const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Island = preload("res://scripts/skeleton/start_island.gd")
 const PROFILE := "user://luna_city_tools_regression.json"
 const C7 = preload("res://scripts/skeleton/luma_underside_2d.gd")
+const Observe = preload("res://scripts/skeleton/luma_observation_2d.gd")
 
 
 func _initialize() -> void:
@@ -26,6 +27,12 @@ func _run() -> void:
 	var home = game.home
 	var baseline: Dictionary = home.make_snapshot()
 	assert(await _foundation_route(game, home))
+	assert(home.apply_snapshot(baseline))
+	assert(await _city_eye_door(game, home))
+	assert(home.apply_snapshot(baseline))
+	assert(await _city_roof(game, home))
+	assert(home.apply_snapshot(baseline))
+	assert(await _station_awning(game, home))
 	assert(home.apply_snapshot(baseline))
 	# Ordinary resident is the same physical body as the later machine target.
 	var resident = home.entities.get_entity(Island.PASSERBY)
@@ -233,3 +240,81 @@ func _walk_foundation(home: Island, destinations: Array) -> bool:
 			return false
 		await physics_frame
 	return true
+
+
+func _city_eye_door(game: Node, home: Island) -> bool:
+	var city := Island.City.CITY_ID
+	var entry := Vector2(4804, 225)
+	var threshold := Vector2(4804, 199)
+	var inside := Vector2(4804, 163)
+	home._move_home_travelers(entry, city)
+	assert(home.luma_observation.door_solid())
+	home.apply_player_input(Vector2.UP)
+	for frame in 22:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.y > Observe.EYE_DOOR["bounds"].end.y)
+	home.crystal_observer.facing = Vector2.DOWN
+	home.set_luna_eyes(true)
+	assert(home.luma_observation.door_solid())
+	home.set_luna_eyes(false)
+	assert(not home.luma_observation.door_solid())
+	assert(await _walk_foundation(home, [threshold]))
+	home.set_luna_eyes(true)
+	assert(not home.luma_observation.door_solid())
+	assert(game.save_game() and game.load_game() and not home.luma_observation.door_solid())
+	assert(await _walk_foundation(home, [inside]))
+	assert(home.luma_observation.door_solid())
+	assert(game.save_game() and game.load_game() and home.luma_observation.door_solid())
+	home.set_luna_eyes(false)
+	assert(await _walk_foundation(home, [entry]))
+	home.set_luna_eyes(true)
+	return home.luma_observation.door_solid() and not home.highland.camera_owned and home.wand_pair.original.carried
+
+
+func _city_roof(game: Node, home: Island) -> bool:
+	var city := Island.City.CITY_ID
+	var foot := Vector2(5225, 680)
+	var near := Vector2(5345, 680)
+	var far := Vector2(5507, 680)
+	home._move_home_travelers(foot, city)
+	assert(await _walk_foundation(home, [near]))
+	assert(home.actor.motion.elevation == 18.0)
+	home._update_local_camera()
+	home._camera.reset_smoothing()
+	home._sync_mountain_bridge()
+	assert(not home._surfaces.has(Observe.ROOF_BRIDGE))
+	home.set_luna_eyes(false)
+	assert(not home._surfaces.has(Observe.ROOF_BRIDGE))
+	home.set_luna_eyes(true)
+	# The actual Camera is acquired at its established place, not from C7.
+	home._move_home_travelers(Island.Mountain.CAMERA_POINT, home._entity_location(Island.Mountain.CAMERA_POINT))
+	assert(home.interact() and home.highland.camera_owned)
+	home._move_home_travelers(Island.City.ARRIVAL, city)
+	assert(home.toggle_camera_lock())
+	home._move_home_travelers(foot, city)
+	assert(await _walk_foundation(home, [near]))
+	assert(home._surfaces.has(Observe.ROOF_BRIDGE) and home.wand_pair.original.carried)
+	assert(await _walk_foundation(home, [Observe.ROOF_BRIDGE["bounds"].get_center()]))
+	assert(home.actor.motion.elevation == 18.0 and game.save_game() and game.load_game())
+	assert(await _walk_foundation(home, [far]))
+	assert(home.actor.motion.elevation == 18.0)
+	assert(home.return_to_luna() and not home._surfaces.has(Observe.ROOF_BRIDGE))
+	assert(await _walk_foundation(home, [Vector2(5420, 680)]))
+	assert(home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0)
+	return await _walk_foundation(home, [Vector2(5420, 727), Vector2(5340, 727), Vector2(5225, 727)])
+
+
+func _station_awning(game: Node, home: Island) -> bool:
+	var social_before := home.social.snapshot()
+	var access_before := home.access.snapshot()
+	var city := Island.City.CITY_ID
+	home._move_home_travelers(Island.City.ARRIVAL, city)
+	assert(not home.luma_observation.awning_revealed())
+	assert(await _walk_foundation(home, [Vector2(4560, 355)]))
+	assert(home.luma_observation.awning_revealed())
+	assert(game.save_game() and game.load_game())
+	assert(home.luma_observation.awning_revealed())
+	assert(not home.flute_owned and not game.white_discovered and home.wand_pair.original.carried)
+	assert(await _walk_foundation(home, [Island.City.ARRIVAL]))
+	return not home.luma_observation.awning_revealed() and home.social.snapshot() == social_before and home.access.snapshot() == access_before

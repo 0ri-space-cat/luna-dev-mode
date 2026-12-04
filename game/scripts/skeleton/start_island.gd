@@ -95,6 +95,7 @@ var ghost_offer := ""
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
 const MountainH7 = preload("res://scripts/skeleton/mountain_h7_2d.gd")
 const LumaUnderside = preload("res://scripts/skeleton/luma_underside_2d.gd")
+const LumaObservation = preload("res://scripts/skeleton/luma_observation_2d.gd")
 const LunaClone = preload("res://scripts/skeleton/luna_clone_2d.gd")
 const CAMERA_TARGET_ID := "OBSERVATION_CAMERA"
 const PORTAL_SETTINGS_ID := "PORTAL_GUN_SETTINGS"
@@ -120,6 +121,7 @@ var forest_underside: ForestUnderside
 var coast_underside: CoastUnderside
 var mountain_h7: MountainH7
 var luma_underside: LumaUnderside
+var luma_observation: LumaObservation
 var _coast_wash: WaterVolume
 var _am_tracks: Dictionary = {}
 var _am_audio: AudioStreamPlayer2D
@@ -433,7 +435,7 @@ func _entity_location(point: Vector2) -> String:
 	if fairy_realm_enabled and FairyMap.owns(point):
 		return FairyMap.ID
 	if observation_fixture:
-		if LumaUnderside.owns(point):
+		if LumaUnderside.owns(point) or LumaObservation.owns(point):
 			return City.CITY_ID
 		if MountainH7.on_overlook(point):
 			return Mountain.MOUNTAIN
@@ -725,6 +727,7 @@ func _ready() -> void:
 		_decks.append_array(MountainH7.RISE)
 		_decks.append_array(MountainH7.WIND_RISE)
 		_decks.append_array(LumaUnderside.RISE)
+		_decks.append_array(LumaObservation.DECKS)
 	if forest_depths_enabled:
 		_decks.append_array(ForestDepths.LEAF_BANKS)
 	if waterfall_guardian_enabled:
@@ -832,6 +835,9 @@ func _ready() -> void:
 		luma_underside = LumaUnderside.new()
 		add_child(luma_underside)
 		luma_underside.mount(self)
+		luma_observation = LumaObservation.new()
+		add_child(luma_observation)
+		luma_observation.mount(self)
 		if ecology_fixture:
 			_spawn_mirror_snail()
 		_spawn_lake_stone()
@@ -1059,6 +1065,8 @@ func _sync_crystal_observation() -> void:
 	_set_crystal_door(crystal_observer.luna_eyes_open and not _door_occupied())
 	if mountain_h7 != null:
 		mountain_h7.sync_gaze()
+	if luma_observation != null:
+		luma_observation.sync_gaze()
 
 
 # The notebook and its physical experimental carrier share the regular world.
@@ -4451,7 +4459,7 @@ func _sync_mountain_bridge() -> void:
 	_camera.force_update_scroll()
 	var extent := _camera.get_viewport_rect().size / _camera.zoom
 	var view := Rect2(_camera.get_screen_center_position() - extent * 0.5, extent)
-	for surface in [Mountain.CAMERA_BRIDGE, Edge.R07, Edge.BRIDGE]:
+	for surface in [Mountain.CAMERA_BRIDGE, Edge.R07, Edge.BRIDGE, LumaObservation.ROOF_BRIDGE]:
 		var bounds: Rect2 = surface["bounds"]
 		var projected := Rect2(bounds.position - Vector2(0, float(surface["height"])), bounds.size)
 		var solid := Solidity.solid_for(Solidity.WHEN_UNOBSERVED, Solidity.CAMERA, {"player_camera": view.intersects(projected)})
@@ -4848,6 +4856,8 @@ func _spawn_city() -> void:
 
 
 func _sync_c6_facade() -> void:
+	if luma_observation != null:
+		luma_observation.sync_awning()
 	if is_instance_valid(_c6_facade) and is_instance_valid(actor):
 		_c6_facade.visible = not City.c6_behind_facade(actor.position, actor.motion.elevation)
 
@@ -9468,6 +9478,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var previous_w8_wall := _walls.has(W8.SEAM)
 	var previous_passages := {}
 	var previous_mountain_gaze := Vector2i.ZERO
+	var previous_luma_door := true
 	if observation_fixture:
 		var saved_point := Vector2.INF
 		for entry in candidate["entities"]:
@@ -9485,6 +9496,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		if mountain_h7 != null:
 			previous_mountain_gaze = mountain_h7.gaze_state()
 			mountain_h7.apply_gaze_state(Vector2i(1, 0))
+		if luma_observation != null:
+			previous_luma_door = luma_observation.door_solid()
+			luma_observation.set_door(false)
 	var previous_bridge := _surfaces.has(Crystal.BRIDGE)
 	var previous_coast_bridge := _surfaces.has(CoastExtra.BRIDGE)
 	var previous_edge_surfaces: Array[Dictionary] = []
@@ -9495,6 +9509,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 			else:
 				_surfaces.append(surface)
 	var previous_mountain_bridge := _surfaces.has(Mountain.CAMERA_BRIDGE)
+	var previous_luma_roof := _surfaces.has(LumaObservation.ROOF_BRIDGE)
+	if observation_fixture and not previous_luma_roof:
+		_surfaces.append(LumaObservation.ROOF_BRIDGE)
 	if observation_fixture and not previous_mountain_bridge:
 		_surfaces.append(Mountain.CAMERA_BRIDGE)
 	if observation_fixture:
@@ -9544,6 +9561,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 			passage.apply_state(previous_passages[passage])
 		if mountain_h7 != null:
 			mountain_h7.apply_gaze_state(previous_mountain_gaze)
+		if luma_observation != null:
+			luma_observation.set_door(previous_luma_door)
 		if fairy_realm != null:
 			fairy_realm.stage_snapshot(previous_realm)
 			fairy_realm.finish_snapshot()
@@ -9562,6 +9581,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 				_surfaces.erase(CoastExtra.BRIDGE)
 			if not previous_mountain_bridge:
 				_surfaces.erase(Mountain.CAMERA_BRIDGE)
+			if not previous_luma_roof:
+				_surfaces.erase(LumaObservation.ROOF_BRIDGE)
 			for surface in [Edge.R07, Edge.BRIDGE, Edge.CYCLE_SPAN]:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
@@ -10169,7 +10190,7 @@ func _draw() -> void:
 		if wall["bounds"] not in [ForestBank.REST_SPOT, AncientConsole.CONSOLE_BODY, AM.MONUMENT["bounds"], Mountain.ANCHOR_WALL["bounds"],
 				ForestUnderside.CLIFF_SEAM["bounds"], CoastUnderside.CLIFF_SEAM["bounds"], CoastUnderside.DOOR["bounds"],
 				MountainH7.CLIFF["bounds"], MountainH7.DOOR["bounds"], MountainH7.EYE_DOOR["bounds"],
-				LumaUnderside.FOUNDATION["bounds"], LumaUnderside.DOOR["bounds"]]:
+				LumaUnderside.FOUNDATION["bounds"], LumaUnderside.DOOR["bounds"], LumaObservation.EYE_DOOR["bounds"]]:
 			draw_rect(wall["bounds"], Color("b5a0b0"))
 	draw_rect(Rect2(FRIDGE_SPOT - Vector2(55, 35), Vector2(110, 70)), Color("657572"))
 	draw_circle(RIFT_SPOT, 22.0, Color("3c3354"))
