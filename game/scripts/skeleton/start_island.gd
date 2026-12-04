@@ -728,6 +728,7 @@ func _ready() -> void:
 		_decks.append_array(MountainH7.WIND_RISE)
 		_decks.append_array(LumaUnderside.RISE)
 		_decks.append_array(LumaObservation.DECKS)
+		_decks.append_array(LumaObservation.ROOF_STEPS)
 	if forest_depths_enabled:
 		_decks.append_array(ForestDepths.LEAF_BANKS)
 	if waterfall_guardian_enabled:

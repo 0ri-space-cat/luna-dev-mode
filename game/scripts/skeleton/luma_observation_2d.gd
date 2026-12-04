@@ -22,7 +22,7 @@ const DECKS := [
 	{"bounds": ROOF_LOWER, "height": 0.0, "draw_default": false},
 	{"bounds": STORE_APPROACH, "height": 0.0, "draw_default": false},
 	{"bounds": STORE, "height": 0.0, "draw_default": false},
-] + ROOF_STEPS
+]
 const AWNING_ID := "FG_LUMA_TRANSIT_AWNING"
 const AWNING := Rect2(4508, 331, 105, 50)
 const POCKET := Rect2(4517, 338, 90, 38)
