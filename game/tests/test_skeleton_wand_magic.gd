@@ -43,6 +43,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _wind_on_meadow_branch())
 	assert(home.apply_snapshot(baseline))
+	assert(await _swap_meadow_banks())
+	assert(home.apply_snapshot(baseline))
 	assert(await _lightning_and_wind())
 	assert(home.access.wand_mode == home.AccessState.ORDINARY and home.flask_state == 0)
 	assert(game.journal.serial == 0)
@@ -254,7 +256,7 @@ func _two_wands() -> bool:
 	return true
 
 
-func _equip(indices: Array, echo_seconds: int = 0) -> bool:
+func _equip(indices: Array, echo_seconds: int = 0, swap_reach: int = 0) -> bool:
 	var point := Vector2(370, 470)
 	home._move_home_travelers(point, home._entity_location(point))
 	var second := home.WandPair.DUPLICATE
@@ -269,6 +271,8 @@ func _equip(indices: Array, echo_seconds: int = 0) -> bool:
 		assert(home.request_wand_parameter_edit(second, "SPELL_ENABLED_" + str(index), true))
 	if echo_seconds > 0:
 		assert(home.request_wand_parameter_edit(second, "SPELL_POWER_6", echo_seconds))
+	if swap_reach > 0:
+		assert(home.request_wand_parameter_edit(second, "SPELL_POWER_5", swap_reach))
 	home._toggle_debug_editor()
 	assert(home.exchange_nearby_wand())
 	return true
@@ -817,3 +821,38 @@ func _phantom_great_tree() -> bool:
 	assert(home.actor.position.is_equal_approx(origin) and home.actor.location_id == Island.Meadows.LOCATION_ID)
 	assert(not home.highland.camera_owned and home.access.snapshot() == access_before)
 	return true
+
+func _swap_meadow_banks() -> bool:
+	# Return with a legitimately configured late wand. The fox is the existing
+	# M2 resident; neither its position nor its behavior is seeded by this test.
+	assert(_equip([5], 0, 180))
+	var meadow := Island.Meadows.LOCATION_ID
+	var fox := home.entities.get_entity(Island.Meadows.FOX_ID) as Island.EntityBody
+	assert(fox != null and fox.motion.grounded and Island.Meadows.M2.has_point(fox.position))
+	var east := fox.position
+	var west := Vector2(1510, east.y)
+	assert(Island.Meadows.M1_BANK.has_point(west) and east.distance_to(west) <= 180.0)
+	home._move_home_travelers(west, meadow)
+	var count := home.entities.count_live()
+	var fox_health: int = fox.get_parameter("health")
+	var fox_size: float = fox.get_parameter("size")
+	var social_before: Dictionary = home.social.snapshot()
+	assert(home.ice_remaining == 0.0 and home._plank_surface.is_empty())
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(east), "M1: physical exchange across the original creek failed")
+	assert(home.actor.position == east and fox.position == west)
+	assert(home.actor.motion.grounded and fox.motion.grounded)
+	assert(home.actor._current_water() == null and fox._current_water() == null)
+	assert(home.actor.location_id == meadow and fox.location_id == meadow)
+	assert(home.ice_remaining == 0.0 and home._plank_surface.is_empty())
+	assert(home.entities.count_live() == count and home.social.snapshot() == social_before)
+	assert(fox.get_parameter("health") == fox_health and fox.get_parameter("size") == fox_size)
+	assert(game.save_game() and game.load_game())
+	fox = home.entities.get_entity(Island.Meadows.FOX_ID) as Island.EntityBody
+	assert(home.actor.position == east and fox.position == west and home.wand_magic.cooldowns[5] > 0.0)
+	assert(home.entities.count_live() == count and fox.get_parameter("health") == fox_health)
+	# Dry return around M3, without another exchange or a temporary bridge.
+	for point in [Vector2(1900, east.y), Vector2(1900, 597), Vector2(1377, 597), Vector2(1377, 346), Vector2(1460, 346)]:
+		assert(await _walk_dry_to(point), "M1 SWAP dry return failed at %s" % point)
+	assert(home.actor.recoveries == 0 and home.actor.location_id == meadow)
+	assert(home.ice_remaining == 0.0 and home._plank_surface.is_empty())
+	return home.social.snapshot() == social_before
