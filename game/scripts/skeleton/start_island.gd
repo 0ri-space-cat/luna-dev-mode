@@ -7273,6 +7273,10 @@ func _physics_process(delta: float) -> void:
 	for identity in bodies:
 		var body := entities.get_entity(identity) as EntityBody
 		if body.vortex_captured or body in _portal_travelers:
+			# An unavailable body has no grounded position in the active world.
+			# Record the missing second instead of extending its last valid sample.
+			if sample_positions:
+				_phase_history.observe(identity, body.get_instance_id(), _phase_scene(body.position), Vector3.INF)
 			continue
 		var address := _entity_location(body.position)
 		if spatial_shift != null and address != body.location_id:
