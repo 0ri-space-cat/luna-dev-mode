@@ -78,7 +78,10 @@ var companion_mood := 1.0:
 		if was_low != (companion_mood < 0.5):
 			queue_redraw()
 var sink_remaining := 0.0
-var ghost_phased := false
+var ghost_phased := false:
+	set(value):
+		ghost_phased = value
+		motion.anchor_clearance = _ghost_anchor_clear if value else Callable()
 var ghost_remaining := 0.0
 var garden_calm := false
 var root_remaining := 0.0
@@ -632,10 +635,18 @@ func start_ghost(seconds: float) -> void:
 func _finish_ghost() -> void:
 	if not _ghost_position_clear(position, motion.elevation):
 		# Keep the body traversable while it is overlapping an obstacle.
-		# Ordinary wall and floor contacts still apply during recovery.
+		# Solid walls and floor contacts still apply during recovery.
 		return
 	ghost_phased = false
 	_sync_potion_projection()
+
+
+func _ghost_anchor_clear(point: Vector2, height: float) -> bool:
+	return fits_walls_at(point, height, foot_radius())
+
+
+func _ignores_wall_in_motion(wall: Dictionary) -> bool:
+	return ghost_phased and wall.get("ghost_permeable", false)
 
 
 func _ghost_position_clear(point: Vector2, feet: float) -> bool:

@@ -12,9 +12,13 @@ const GARDEN := Rect2(1510, -376, 290, 152)
 # The former site is an ordinary clearing beside the older key path.
 const OLD_CLEARING := Rect2(1830, -376, 290, 152)
 const OLD_TRAIL := Rect2(1850, -267, 66, 170)
-const ARCH := {"bounds": Rect2(1631, -376, 16, 109), "layer": 32, "height": 112.0}
+# The musical stone has a separate collision layer from Fairy Realm's barrier.
+const ARCH := {"bounds": Rect2(1631, -376, 16, 109), "layer": 1024, "height": 112.0,
+	"phantom_permeable": true, "ghost_permeable": true}
 const ROOT := {"bounds": Rect2(1631, -267, 16, 24), "layer": 2, "height": 112.0}
+const ORDINARY_CAMP := Vector2(2010, 151)
 const CAMP := Vector2(2125, 4)
+const LOWLAND_NOTES := Vector2(2163, 88)
 const NICHE_TRAIL := Rect2(2155, -120, 38, 112)
 const NICHE := Vector2(2171, -92)
 const SHRINE := Vector2(1764, -318)
@@ -207,6 +211,12 @@ func _draw() -> void:
 	for point: Vector2 in [Vector2(1535, -355), Vector2(1575, -355), Vector2(1690, -353), Vector2(1758, -350)]:
 		draw_arc(point, 14.0, PI, TAU, 14, Color("e0d2b6"), 3.0, true)
 		draw_line(point + Vector2(15, -1), point + Vector2(15, 28), Color("e0d2b6"), 3.0, true)
+	draw_circle(ORDINARY_CAMP, 11.0, Color("6a574a"))
+	draw_circle(ORDINARY_CAMP, 6.0, Color("f4ad62"))
+	draw_circle(ORDINARY_CAMP + Vector2(0, -2), 3.0, Color("ffe2a0"))
+	draw_rect(Rect2(ORDINARY_CAMP + Vector2(14, -7), Vector2(24, 14)), Color("c5b5a3"))
+	draw_rect(Rect2(ORDINARY_CAMP + Vector2(22, -7), Vector2(16, 14)), Color("ad858c"))
+	_draw_notes("M09", LOWLAND_NOTES, Color("e4d6b6"))
 	draw_circle(CAMP, 8.0, Color("e8a279"))
 	draw_rect(Rect2(CAMP + Vector2(10, -13), Vector2(23, 19)), Color("bca6a3"))
 	draw_rect(NICHE_TRAIL.grow(-6.0), Color("55795b"), false, 1.5)
@@ -231,6 +241,6 @@ func _draw() -> void:
 	draw_arc(SQUARE, 25.0, 0, TAU, 36, Color("c4b3d3"), 2.0, true)
 
 
-func _draw_notes(identity: String, point: Vector2) -> void:
+func _draw_notes(identity: String, point: Vector2, tint: Color = Color("b0cef1")) -> void:
 	draw_string(ThemeDB.fallback_font, point - Vector2(30, 0),
-		Music.arrows(Music.PHRASES[identity]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("b0cef1"))
+		Music.arrows(Music.PHRASES[identity]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)

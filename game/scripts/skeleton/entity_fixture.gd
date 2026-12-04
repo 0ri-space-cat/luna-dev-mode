@@ -294,6 +294,13 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 	body.titan_remaining = float(titan)
 	body.potion_size_mode = scale.get("mode", "")
 	body.potion_size_remaining = float(scale.get("remaining", 0.0))
+	if state.has("alchemy_ghost"):
+		var ghost: Variant = state["alchemy_ghost"]
+		if not _valid_effect_duration(ghost, ConsumableProfile.GHOST_LIMIT):
+			body.free()
+			return null
+		body.ghost_phased = true
+		body.ghost_remaining = float(ghost)
 	if ((version >= 5 and not body.set_parameter("gravity_scale", state["gravity_scale"])) or (version >= 4 and not body.restore_editor(state["editor"])) or (version >= 3 and not body.restore_movement(state["movement"])) or not _restore_body_state(body, state) or (version >= 1 and not body.restore_life(state["life"])) or (version >= 2 and not body.restore_control(state["control"]))):
 		body.free()
 		return null
@@ -344,13 +351,6 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 			body.free()
 			return null
 		body.sink_remaining = float(sink)
-		if state.has("alchemy_ghost"):
-			var ghost: Variant = state["alchemy_ghost"]
-			if not _valid_effect_duration(ghost, ConsumableProfile.GHOST_LIMIT):
-				body.free()
-				return null
-			body.ghost_phased = true
-			body.ghost_remaining = float(ghost)
 		var roots: Variant = state.get("alchemy_roots", 0.0)
 		var magnet: Variant = state.get("alchemy_magnet", 0.0)
 		if not _valid_effect_duration(roots, ConsumableProfile.ROOT_LIMIT) \

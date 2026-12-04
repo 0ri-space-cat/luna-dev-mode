@@ -31,7 +31,7 @@ func _run() -> void:
 	await process_frame
 	for file in [path, path + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Forest Depths: physical ruins gate and bypass, musical and address visits, sleep fall and awakening, one geometry and one saved profile passed")
+	print("Forest Depths: physical ruins gate, small and ghost crossings, Phantom scouting, dry camp and valley road, musical and address visits, sleep fall and awakening passed")
 	quit()
 
 
@@ -47,6 +47,11 @@ func _garden() -> bool:
 	home.apply_player_input(Vector2.ZERO)
 	assert(home.actor.position.x < Map.ARCH["bounds"].position.x and home._walls.has(Map.ARCH))
 	assert(not home.perform_music(Island.Music.PHRASES["M05"]))
+	var baseline := home.make_snapshot()
+	assert(await _scout_closed_arch())
+	assert(home.apply_snapshot(baseline))
+	assert(await _cross_closed_arch_in_ghost_form())
+	assert(home.apply_snapshot(baseline))
 	assert(home.actor.set_parameter("size", 0.5))
 	assert(await _walk([Vector2(1605, -233.5), Vector2(1670, -233.5), Vector2(1670, -319)]))
 	assert(home.actor.set_parameter("size", 1.0) and home._walls.has(Map.ARCH))
@@ -56,6 +61,61 @@ func _garden() -> bool:
 	assert(not home._walls.has(Map.ARCH) and game.save_game() and game.load_game())
 	assert(not home._walls.has(Map.ARCH) and home.forest_depths.gate_open)
 	assert(await _walk([Vector2(1595, -319), Vector2(1710, -315), Map.SHRINE]))
+	assert(not home.perform_music(Island.Music.PHRASES["M09"]))
+	return true
+
+
+func _scout_closed_arch() -> bool:
+	# The late spell is equipped here so normal acquisition is independent of the test route.
+	var held: String = home.wand_pair.held
+	assert(home.access.set_wand_mode(Access.DEVELOPER))
+	assert(home.wand_magic.set_enabled(held, 0, false))
+	assert(home.wand_magic.set_enabled(held, 9, true))
+	home.social.prism_owned = true
+	home.flute_owned = true
+	assert(home.toggle_prism())
+	var origin: Vector2 = home.actor.position
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(origin))
+	home.apply_player_input(Vector2.RIGHT)
+	while home.phantom_active() and home.wand_spatial.phantom_position.x < Map.SHRINE.x - 12.0:
+		await process_frame
+	assert(home.phantom_active() and home.wand_spatial.phantom_position.x >= Map.SHRINE.x - 12.0)
+	assert(home.actor.position == origin and home._walls.has(Map.ARCH) and home.forest_depths._previous_prism)
+	assert(not home.interact() and not home.perform_music(Island.Music.PHRASES["M10"]) and not game.save_game())
+	home.wand_spatial.end_phantom()
+	assert(home.actor.position == origin and not home.phantom_active())
+	return true
+
+
+func _cross_closed_arch_in_ghost_form() -> bool:
+	home.mia_experienced = true
+	home.flask_state = 1
+	home._fill_flask("ALC-R29")
+	assert(home.drink_flask() and home.actor.ghost_phased)
+	var inside: Vector2 = (Map.ARCH["bounds"] as Rect2).get_center()
+	inside.y = home.actor.position.y
+	assert(await _walk([inside]))
+	var ghost := home.actor as Island.EntityBody
+	assert(ghost.ghost_phased and not ghost.fits_walls_at(ghost.position, ghost.motion.elevation, ghost.foot_radius()))
+	var anchor: Array = ghost.motion.snapshot()["anchor"]
+	assert(float(anchor[0]) < Map.ARCH["bounds"].position.x)
+	assert(not game.mark_safe_state())
+	assert(home._apply_alchemy("ALC-R09") and ghost.ghost_phased and ghost.ghost_remaining == 0.0)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.ghost_phased and home.actor.ghost_remaining == 0.0 and home.actor.motion.snapshot()["anchor"] == anchor)
+	var invalid := home.make_snapshot()
+	for entry in invalid["entities"]:
+		if entry["id"] == Island.ENTITY_ID:
+			entry.erase("alchemy_ghost")
+	assert(not home.apply_snapshot(invalid) and home.actor.ghost_phased)
+	assert(await _walk([Vector2(1690, inside.y), Map.SHRINE]))
+	assert(not home.actor.ghost_phased and home._walls.has(Map.ARCH))
+	# Ordinary geometry obstructs the same body again after the effect ends.
+	home.apply_player_input(Vector2.LEFT)
+	for frame in 75:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.x > Map.ARCH["bounds"].end.x and home.actor.recoveries == 0)
 	return true
 
 
@@ -76,7 +136,40 @@ func _awake_visit() -> bool:
 
 
 func _sleep_visit() -> bool:
-	assert(await _walk([Vector2(2230, 81), Vector2(2155, 45), Map.CAMP]))
+	assert(await _walk([Vector2(2210, 90), Map.LOWLAND_NOTES]))
+	var emot := home.entities.get_entity(Island.AM.CURIOUS) as Island.EntityBody
+	assert(not home.prism_active and not home.antimemetic.active and emot != null and not emot.visible)
+	var far_bank: Vector2 = Island.AM.F3_EMOT_WALK[2]
+	var early_bank: Vector2 = Island.AM.F3_EMOT_WALK[0]
+	var phase_minute := 0 if emot.position.distance_to(early_bank) > emot.position.distance_to(far_bank) else 8
+	assert(home.world_clock.set_time_of_day(phase_minute))
+	for frame in 50:
+		await physics_frame
+		if home._am_audio.pitch_scale > 1.0:
+			break
+	assert(Island.AM.F3_EMOT_BANK.has_point(emot.position) and home._am_audio.pitch_scale > 1.0)
+	assert((home._am_tracks[emot.entity_id] as Array).size() >= 2)
+	assert(home.perform_music(Island.Music.PHRASES["M09"]) and home._am_echo_id == emot.entity_id,
+		"M09 at %s (%s), emot at %s (%s), flute: %s, clear: %s" % [home.actor.position, home.actor.location_id,
+			emot.position, emot.location_id, home.flute_owned, home._am_line_clear(emot.position)])
+	assert(home.entities.get_entity(Island.AM.CURIOUS) == emot and not emot.visible)
+	assert(await _walk([Vector2(2140, 125), Vector2(2120, 270)]))
+	assert(home.actor.location_id == Island.Valley.LOCATION_ID and home._nearby_action().is_empty())
+	assert(await _walk([Vector2(2120, 158), Vector2(2025, 158), Map.ORDINARY_CAMP]))
+	assert(home.actor.location_id == Island.ForestBank.LOCATION_ID)
+	assert(home.world_clock.set_time_of_day(Island.WorldClock.START_MINUTE))
+	assert(home.access.set_wand_mode(Access.ORDINARY))
+	var ordinary_position := home.actor.position
+	assert(home._nearby_action() == "Отдохнуть до ночи" and home.interact())
+	assert(home.world_clock.minute_of_day() == Island.WorldClock.NIGHT_MINUTE)
+	assert(home.actor.position == ordinary_position and not home.forest_dream_active())
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.position == ordinary_position and home.world_clock.minute_of_day() == Island.WorldClock.NIGHT_MINUTE)
+	assert(home._nearby_action() == "Отдохнуть до утра" and home.interact())
+	assert(home.world_clock.minute_of_day() == Island.WorldClock.MORNING_MINUTE and not home.forest_dream_active())
+
+	assert(await _walk([Vector2(2010, 75), Vector2(2155, 45), Map.CAMP]))
+	assert(home._nearby_action() == "Отдохнуть")
 	assert(home.interact())
 	var dreams := home.forest_depths
 	assert(home.forest_dream_active() and home.actor.position.is_equal_approx(Map.ARRIVAL))
@@ -97,7 +190,7 @@ func _sleep_visit() -> bool:
 	assert(await _walk([Vector2(8620, 1150), Vector2(8710, 1150), Vector2(8722, 1214),
 		Vector2(8900, 1224), Map.SQUARE]))
 	assert(home.interact() and not home.forest_dream_active() and home.actor.position.is_equal_approx(Map.CAMP))
-	assert(home.flute_owned and home.access.wand_mode == Access.PLAYFUL)
+	assert(home.flute_owned and home.access.wand_mode == Access.ORDINARY)
 	assert(home.social.meetings.is_empty() and not game.white_discovered)
 	var invalid: Dictionary = home.make_snapshot()
 	invalid["forest_depths"]["asleep"] = true

@@ -12,10 +12,11 @@ trap 'rm -f "$log"' EXIT
 # the default start to the ordinary credits and the physical White Void route.
 # The refuge regression retraces both passages and simulates the NPC schedule.
 # Wand magic walks multiple regions and waits for physical and real-time effects.
+# Forest Depths walks the ruins, dry valley road and dream in one profile.
 budget=40s
 case "$1" in
   res://tests/test_skeleton_wand_magic.gd) budget=60s ;;
-  res://tests/test_skeleton_administrator.gd|res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd) budget=80s ;;
+  res://tests/test_skeleton_administrator.gd|res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd) budget=80s ;;
   res://tests/test_skeleton_luma_city.gd|res://tests/test_skeleton_meta_first_campaign.gd) budget=170s ;;
 esac
 set +e

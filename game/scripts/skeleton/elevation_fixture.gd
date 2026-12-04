@@ -200,7 +200,7 @@ func _restore_body_state(candidate: ElevationBody, body: Dictionary) -> bool:
 		return false
 	var anchor: Array = candidate.motion.snapshot()["anchor"]
 	var anchor_point := Vector2(float(anchor[0]), float(anchor[1]))
-	if not candidate.fits_walls_at(candidate.position, candidate.motion.elevation, candidate.foot_radius()) \
+	if not candidate.fits_motion_walls_at(candidate.position, candidate.motion.elevation) \
 			or not candidate.fits_walls_at(anchor_point, float(anchor[2]), candidate.foot_radius()):
 		return false
 	if body.has("dynamics"):

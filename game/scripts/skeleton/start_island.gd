@@ -4636,6 +4636,11 @@ func _tick_antimemetic(delta: float) -> void:
 	if not observation_fixture:
 		return
 	_tick_toffi_route()
+	var curious := entities.get_entity(AM.CURIOUS) as EntityBody
+	if curious != null:
+		var phase := int(world_clock.minute_of_day() / 4.0) % AM.F3_EMOT_WALK.size()
+		curious.ambient_destination = AM.F3_EMOT_WALK[phase] \
+			if AM.F3_EMOT_BANK.has_point(curious.position) and _ambient_walker(curious, false) else Vector2.INF
 	var giant := entities.get_entity(AM.GIANT) as EntityBody
 	if giant != null and giant.get_parameter("ai_enabled") and giant.get_parameter("behavior_mode") == "IDLE" and not giant.is_attached() and not giant.has_passenger():
 		# The personal gaze is a stimulus even before the player can perceive the body.
@@ -4657,14 +4662,17 @@ func _tick_antimemetic(delta: float) -> void:
 	_am_echo_remaining = maxf(0.0, _am_echo_remaining - delta)
 	for definition in AM.DEFINITIONS:
 		var body := entities.get_entity(definition["id"]) as EntityBody
-		if body == null or body.location_id != _entity_location(actor.position) or body.position.distance_to(actor.position) > 330.0:
+		if body == null or body.stowed or not body.get_parameter("alive") \
+				or body.location_id != _entity_location(actor.position) or body.position.distance_to(actor.position) > 330.0:
 			continue
 		var tracks: Array = _am_tracks.get(body.entity_id, [])
 		if tracks.is_empty() or body.position.distance_to(tracks[-1]) > (22.0 if body.entity_id == AM.GIANT else 17.0):
-			if not tracks.is_empty() and body.entity_id == AM.GIANT and is_instance_valid(_am_audio):
-				_am_audio.position = body.position
-				_am_audio.stream = _am_stomp
-				_am_audio.play()
+			if not tracks.is_empty() and is_instance_valid(_am_audio):
+				if body.entity_id == AM.GIANT:
+					_play_am_sound(body.position, _am_stomp)
+				elif body == curious and body.motion.grounded and not body.is_attached() \
+						and not music_focus and _am_echo_remaining == 0.0 and body.position.distance_to(actor.position) < 120.0:
+					_play_am_sound(body.position, _am_stomp, 2.2, -22.0)
 			tracks.append(body.position)
 			if tracks.size() > 4:
 				tracks.pop_front()
@@ -4689,7 +4697,8 @@ func _am_music_response() -> bool:
 	var distance := 175.0
 	for id in [AM.JOY, AM.CURIOUS]:
 		var body := entities.get_entity(id) as EntityBody
-		if body == null or not body.get_parameter("alive") or body.location_id != _entity_location(actor.position) or not _am_line_clear(body.position):
+		if body == null or body.stowed or not body.get_parameter("alive") \
+				or body.location_id != _entity_location(actor.position) or not _am_line_clear(body.position):
 			continue
 		var gap: float = body.position.distance_to(actor.position)
 		if gap < distance:
@@ -4699,11 +4708,17 @@ func _am_music_response() -> bool:
 		return false
 	_am_echo_id = nearest.entity_id
 	_am_echo_remaining = 3.0
-	_am_audio.position = nearest.position
-	_am_audio.stream = Music.tone("L")
-	_am_audio.play()
+	_play_am_sound(nearest.position, Music.tone("L"))
 	queue_redraw()
 	return true
+
+
+func _play_am_sound(point: Vector2, sample: AudioStreamWAV, pitch: float = 1.0, volume: float = -10.0) -> void:
+	_am_audio.position = point
+	_am_audio.stream = sample
+	_am_audio.pitch_scale = pitch
+	_am_audio.volume_db = volume
+	_am_audio.play()
 
 
 func _draw_antimemetic() -> void:
@@ -5110,7 +5125,7 @@ func _play_note(letter: String) -> bool:
 
 
 func perform_music(phrase: String) -> bool:
-	if forest_dream_active() or not flute_owned or not (actor as EntityBody).accepts_player_input() \
+	if phantom_active() or forest_dream_active() or not flute_owned or not (actor as EntityBody).accepts_player_input() \
 			or actor.is_attached() or actor.has_passenger() or not actor.motion.grounded:
 		return false
 	var melody := Music.resolve(phrase)
@@ -5398,8 +5413,10 @@ func _tick_coastal_turtle_interest() -> void:
 
 
 # Preserve explicit AI edits, ability influences and local ground.
-func _ambient_walker(body: EntityBody) -> bool:
-	return _friend_available(body) and body._can_act() and body.get_parameter("behavior_mode") == "WANDER" \
+func _ambient_walker(body: EntityBody, require_visible: bool = true) -> bool:
+	return body != null and (body.visible or not require_visible) and body._can_act() \
+		and body.get_parameter("ai_enabled") and body.motion.grounded and not body.is_attached() \
+		and not body.has_passenger() and body.get_parameter("behavior_mode") == "WANDER" \
 		and body.get_parameter("control_source") == "NONE" and body.get_parameter("luna_relation") == "NEUTRAL" \
 		and body.root_remaining <= 0.0 and body.sink_remaining <= 0.0 and not body.music_interest.is_finite() \
 		and not hero_profile.attracts_animals() and is_zero_approx(body.motion.elevation) and body._is_dry(body.position, 0.0)
@@ -7681,8 +7698,7 @@ func _nearby_action() -> String:
 				and actor.position.distance_squared_to(plank.position) <= ElevationBody.BOARD_RADIUS * ElevationBody.BOARD_RADIUS \
 				and absf(actor.motion.elevation - plank.motion.elevation) <= ElevationBody.BOARD_HEIGHT:
 			return "Взять ветвь"
-	if actor.motion.grounded and not actor.is_attached() \
-			and actor.position.distance_squared_to(Meadows.CAMP_SPOT) <= CAMP_REACH * CAMP_REACH:
+	if _at_ordinary_camp():
 		return "Отдохнуть до утра" if _rest_until_morning() else "Отдохнуть до ночи"
 	if freeze_selected and _can_freeze_creek():
 		return "Заморозить воду"
@@ -7694,6 +7710,14 @@ func _nearby_action() -> String:
 	if _near_ori_customer():
 		return "Поговорить с посетителем"
 	return ""
+
+
+func _at_ordinary_camp() -> bool:
+	if not actor.motion.grounded or actor.is_attached():
+		return false
+	var reach_squared := CAMP_REACH * CAMP_REACH
+	return actor.position.distance_squared_to(Meadows.CAMP_SPOT) <= reach_squared \
+		or (forest_depths != null and actor.position.distance_squared_to(ForestDepths.ORDINARY_CAMP) <= reach_squared)
 
 
 func _rest_until_morning() -> bool:

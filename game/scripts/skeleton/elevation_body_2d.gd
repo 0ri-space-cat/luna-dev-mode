@@ -598,8 +598,17 @@ func _surface_bounciness() -> float:
 func _update_wall_mask(feet: float) -> void:
 	collision_mask = 0
 	for wall in walls:
-		if feet < float(wall["height"]) - ElevationMotion.EPSILON:
+		if feet < float(wall["height"]) - ElevationMotion.EPSILON and not _ignores_wall_in_motion(wall):
 			collision_mask |= int(wall["layer"])
+
+
+func _ignores_wall_in_motion(_wall: Dictionary) -> bool:
+	return false
+
+
+func fits_motion_walls_at(point: Vector2, height: float) -> bool:
+	var obstacles := walls.filter(func(wall: Dictionary): return not _ignores_wall_in_motion(wall))
+	return clears_walls(point, height, foot_radius(), obstacles)
 
 
 func _sync_projection() -> void:

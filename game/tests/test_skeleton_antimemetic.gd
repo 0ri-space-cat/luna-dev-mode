@@ -77,6 +77,9 @@ func _run() -> void:
 	home.flute_owned = true
 	assert(home.perform_music("UDRDLU"))
 	assert(home._am_echo_id == AM.CURIOUS and not home.entities.get_entity(AM.CURIOUS).visible)
+	assert(home.toggle_lantern() and home.entities.get_entity(AM.CURIOUS).visible)
+	assert(home.perform_music("UDRDLU") and home._am_echo_id == AM.CURIOUS)
+	assert(home.toggle_lantern() and not home.entities.get_entity(AM.CURIOUS).visible)
 	# Monument is physical before reveal, and uses two independent channels.
 	_place(home, home.actor, Vector2(2030, 110))
 	home._tick_antimemetic(0.1)
@@ -109,6 +112,7 @@ func _run() -> void:
 	home._sync_antimemetic_visibility()
 	var curious = home.entities.get_entity(AM.CURIOUS)
 	assert(curious.visible and home._am_revealed(curious))
+	assert(home.perform_music("UDRDLU") and home._am_echo_id == curious.entity_id)
 	assert(not home._monument_visible()) # innate vision is not the artifact
 	var no_q10: Dictionary = toffi_save.duplicate(true)
 	no_q10["antimemetic"] = AM.new().snapshot()

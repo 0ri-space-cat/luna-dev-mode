@@ -11,6 +11,7 @@ var vertical_speed := 0.0
 var grounded := false
 var landing_contact := Vector3.INF
 var safe_margin := 14.0
+var anchor_clearance: Callable
 var _safe_position := Vector2.ZERO
 var _safe_elevation := 0.0
 
@@ -211,7 +212,8 @@ func _support_interval(from: Vector2, delta: Vector2, bounds: Rect2) -> Vector2:
 
 
 func _update_anchor(point: Vector2, surfaces: Array[Dictionary]) -> void:
-	if _has_support(point, elevation, surfaces, true):
+	if _has_support(point, elevation, surfaces, true) \
+			and (not anchor_clearance.is_valid() or anchor_clearance.call(point, elevation)):
 		_safe_position = point
 		_safe_elevation = elevation
 

@@ -403,7 +403,8 @@ func mark_safe_state() -> bool:
 		return false
 	var body := home.actor
 	if not body.motion.grounded or body.is_attached() \
-			or not body.motion._has_support(body.position, body.motion.elevation, home._decks, true):
+			or not body.motion._has_support(body.position, body.motion.elevation, home._decks, true) \
+			or not body.fits_walls_at(body.position, body.motion.elevation, body.foot_radius()):
 		return false
 	return recovery.capture(home.make_snapshot(), _is_home_snapshot)
 
