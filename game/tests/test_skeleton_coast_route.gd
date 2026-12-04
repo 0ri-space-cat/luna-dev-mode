@@ -4,6 +4,7 @@ const Start = preload("res://scenes/skeleton/start_island.tscn")
 const Valley = preload("res://scripts/skeleton/valley_dry_layout.gd")
 const Coast = preload("res://scripts/skeleton/coast_layout.gd")
 const CoastExtra = preload("res://scripts/skeleton/coast_observation_layout.gd")
+const Under = preload("res://scripts/skeleton/coast_underside_2d.gd")
 const Meadows = preload("res://scripts/skeleton/meadows_layout.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
 
@@ -116,6 +117,11 @@ func _run() -> void:
 		assert(await _walk_to(scene, point), "foam bridge %s" % point)
 		assert(scene.actor.recoveries == 0)
 	assert(not scene.actor.motion._has_support(Vector2(2520, 975), 0.0, scene.actor.surfaces, true))
+	scene.coast_underside._foam_time = Under.FOAM_DURATION + 0.1
+	assert(scene.coast_underside.foam_alpha() == 0.0)
+	assert(await _walk_to(scene, Vector2(2520, 970)))
+	assert(scene.actor.motion.grounded and scene.coast_underside.foam_alpha() == 0.0)
+	assert(await _walk_to(scene, Coast.BEACH_ENTRY))
 	# K6 is independent of the grotto and the deeper R07 route.
 	for point in [Vector2(2750, 940), Vector2(2770, 1040), Coast.CAPE_VIEW,
 			Vector2(2770, 1040), Vector2(2750, 940), Coast.BEACH_ENTRY]:
@@ -257,10 +263,88 @@ func _run() -> void:
 	assert(turtle.set_parameter("ai_enabled", true))
 	scene._tick_coastal_turtle_interest()
 	assert(not turtle.autonomous_destination.is_finite())
+	assert(await _cliff_visit(scene))
+	assert(await _r07_visit(scene))
 	scene.queue_free()
 	await process_frame
-	print("M3.98–104: coast, unique artifacts, friend ledger, flute effects and RE23 tide interest passed")
+	print("Coast: tides, two-field cliff, hidden door, dry return, physical shells, foam support and independent R07 passed")
 	quit()
+
+
+func _cliff_visit(scene: Node) -> bool:
+	var shore := Vector2(2874, 1126)
+	var site := scene.coast_underside as Under
+	scene._move_home_travelers(shore, Coast.LOCATION_ID)
+	var old: Dictionary = scene.make_snapshot()
+	old["coastal_life_layout"] = 1
+	old["entities"] = old["entities"].filter(func(entry): return entry["id"] != Under.SHELL_ID)
+	assert(scene.apply_snapshot(old))
+	assert(not site.open and site.action().is_empty())
+	assert(scene.entities.get_entity(Under.SHELL_ID) != null)
+	scene.apply_player_input(Vector2.DOWN)
+	for frame in 20:
+		await physics_frame
+	scene.apply_player_input(Vector2.ZERO)
+	assert(scene.actor.position.y < Under.CLIFF_SEAM["bounds"].position.y)
+	assert(scene._entity_location(scene.actor.position) == Coast.LOCATION_ID)
+
+	# The grounded duplicate covers the cliff, while Luna herself is outside.
+	scene._move_home_travelers(Vector2(2620, 850), Coast.LOCATION_ID)
+	assert(scene.wand_pair.duplicate_in_water(Vector2(2960, 1080), Coast.LOCATION_ID))
+	scene.wand_magic.sync_pair(scene.wand_pair.retained, true)
+	scene.wand_pair.duplicate.radius = 80.0
+	assert(scene.drop_held_wand())
+	scene._move_home_travelers(shore, Coast.LOCATION_ID)
+	await physics_frame
+	assert(scene.wand_pair.outside_all_on_plane(shore) and not site.open)
+	scene.wand_pair.duplicate.radius = 50.0
+	await process_frame
+	assert(site.open and await _walk_to(scene, Under.OUTSIDE_POINTS[0]))
+	assert(scene.interact() and Under.INSIDE.has_point(scene.actor.position))
+	assert(scene.actor.location_id == Coast.LOCATION_ID)
+
+	assert(scene.world_clock.set_time_of_day(Clock.MORNING_MINUTE))
+	var shell = scene.entities.get_entity(Under.SHELL_ID)
+	assert(shell.visible and scene._coast_wash.surface == 0.0)
+	scene._place_friend(shell, Under.SHELL_START, 0.0)
+	assert(scene.world_clock.set_time_of_day(Clock.NIGHT_MINUTE))
+	for frame in 65:
+		await physics_frame
+		if shell.position.y > Under.SHELL_START.y + 7.0:
+			break
+	assert(shell.position.y > Under.SHELL_START.y + 7.0)
+	assert(scene.actor._is_dry(scene.actor.position, scene.actor.motion.elevation))
+
+	scene.wand_pair.duplicate.radius = 100.0
+	await process_frame
+	assert(not site.open and scene.apply_snapshot(scene.make_snapshot()))
+	assert(scene.interact() and Under.NICHE.has_point(scene.actor.position))
+	assert(site.action().is_empty() and not site.open)
+	assert(await _walk_to(scene, shore))
+	assert(scene.actor.recoveries == 0 and scene.actor.location_id == Coast.LOCATION_ID)
+	assert(scene._walls.has(Under.CLIFF_SEAM))
+	assert(await _walk_to(scene, Coast.CAPE_VIEW))
+	return scene._entity_location(scene.actor.position) == Coast.LOCATION_ID
+
+
+func _r07_visit(scene: Node) -> bool:
+	var edge := scene.Edge.R07 as Dictionary
+	scene._update_local_camera()
+	scene._camera.reset_smoothing()
+	scene._sync_mountain_bridge()
+	assert(not scene._surfaces.has(edge) and not scene.coast_underside.open)
+	scene.highland.camera_owned = true
+	scene.highland.camera_mode = "LOCKED"
+	scene.highland.camera_lock = Vector2(900, 350)
+	scene._update_local_camera()
+	scene._camera.reset_smoothing()
+	scene._sync_mountain_bridge()
+	assert(scene._surfaces.has(edge))
+	for point in [Vector2(2980, 1085), Vector2(3080, 1085), Vector2(3220, 1085), scene.Edge.RETURN]:
+		assert(await _walk_to(scene, point))
+	assert(scene.actor.location_id == scene.Edge.ID and not scene.coast_underside.open)
+	assert(scene.interact() and scene.actor.location_id == Coast.LOCATION_ID)
+	return scene.actor.recoveries == 0
 
 
 func _walk_to(scene: Node, point: Vector2) -> bool:

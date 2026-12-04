@@ -101,9 +101,6 @@ static func draw_on(canvas: Node2D, local_phase: int, outside_phase: int, tide: 
 		var angle := float(local_phase) * PI / 2.0 - PI / 2.0
 		canvas.draw_line(point, point + Vector2.from_angle(angle) * 7.0, Color("3f3845"), 2.0)
 	canvas.draw_rect(FOAM_LANDING, Color("a6a397"))
-	# Foam reveals the otherwise unrendered solid bridge.
-	for y in range(955, 1000, 9):
-		canvas.draw_line(Vector2(2501, y), Vector2(2544, y + 2), Color("b9d9d7"), 1.3)
 	canvas.draw_rect(GROTTO_EXTERIOR, Color("a6a397"))
 	canvas.draw_rect(TIDAL_MOUTH, Color("827b72").lerp(Color("527f94"), tide / 30.0))
 	canvas.draw_rect(GROTTO_ROOM, Color("7b8584"))

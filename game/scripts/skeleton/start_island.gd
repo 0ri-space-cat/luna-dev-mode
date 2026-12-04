@@ -64,6 +64,7 @@ var rare_elapsed := 0.0
 var rare_body_scale := 1.0
 var rare_tint := Color.WHITE
 const Coast = preload("res://scripts/skeleton/coast_layout.gd")
+const CoastUnderside = preload("res://scripts/skeleton/coast_underside_2d.gd")
 const ADDRESS_SCHEMA := 21
 const CAVE_CLEARANCE_SCHEMA := 21
 var _restoring_legacy_cave := false
@@ -114,6 +115,8 @@ var antimemetic := AM.new()
 var _initial_am_states: Array[Dictionary] = []
 var _am_definitions: Array = []
 var forest_underside: ForestUnderside
+var coast_underside: CoastUnderside
+var _coast_wash: WaterVolume
 var _am_tracks: Dictionary = {}
 var _am_audio: AudioStreamPlayer2D
 var _am_stomp: AudioStreamWAV
@@ -426,6 +429,8 @@ func _entity_location(point: Vector2) -> String:
 	if fairy_realm_enabled and FairyMap.owns(point):
 		return FairyMap.ID
 	if observation_fixture:
+		if CoastUnderside.owns(point):
+			return Coast.LOCATION_ID
 		var underside_address := W8.address(point)
 		if not underside_address.is_empty():
 			return underside_address
@@ -623,7 +628,7 @@ func _entity_limit() -> int:
 	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
 		+ (2 if fairy_realm_enabled else 0) + (1 if waterfall_guardian_enabled else 0) + 1 \
 		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size() \
-		+ (1 if forest_depths_enabled else 0)
+		+ 1 + (1 if forest_depths_enabled else 0)
 
 
 func _starts_alive(category: String) -> bool:
@@ -703,6 +708,9 @@ func _ready() -> void:
 		ground.append(MusicPavilion.ROOM)
 	for bounds in ground:
 		_decks.append({"bounds": bounds, "height": 0.0})
+	if observation_fixture:
+		for bounds: Rect2 in [CoastUnderside.APPROACH, CoastUnderside.NICHE, CoastUnderside.INSIDE]:
+			_decks.append({"bounds": bounds, "height": 0.0, "draw_default": false})
 	if forest_depths_enabled:
 		_decks.append_array(ForestDepths.LEAF_BANKS)
 	if waterfall_guardian_enabled:
@@ -744,6 +752,8 @@ func _ready() -> void:
 		_pool_water = WaterVolume.new(Life.POOL, 0.0, Coast.tide_height(world_clock.minute_of_day()) * 8.0 / 30.0, Vector2(28, 0), 2.0)
 		_pool_water.ground_hold_mass = 4.0
 		_water_volumes.append(_pool_water)
+		_coast_wash = WaterVolume.new(CoastUnderside.WASH, 0.0, 0.0, Vector2(0, 16), 1.8)
+		_water_volumes.append(_coast_wash)
 		_surfaces.append({"bounds": Valley.RAIN_BRIDGE, "height": 0.0, "safe": false, "feature_id": Valley.RAIN_BRIDGE_ID})
 		_surfaces.append({"bounds": Coast.SEA, "height": Coast.SEA_BED, "safe": false})
 		_water_volumes.append(WaterVolume.new(Coast.SEA, Coast.SEA_BED, 0.0, Vector2(8, 0), 1.2))
@@ -803,6 +813,9 @@ func _ready() -> void:
 			_spawn_mirror_snail()
 		_spawn_lake_stone()
 		_spawn_coastal_life()
+		coast_underside = CoastUnderside.new()
+		add_child(coast_underside)
+		coast_underside.mount(self)
 		_spawn_oni()
 		_spawn_city()
 		_setup_city_tools()
@@ -5381,8 +5394,15 @@ func _spawn_coastal_life() -> void:
 	if stone != null:
 		stone.set_parameter("mass", 5.0)
 		stone.set_parameter("size", 0.6)
+	var washed_shell := spawn_entity({"id": CoastUnderside.SHELL_ID, "category": "prop", "label": "Пустая ракушка",
+		"material": "STONE"}, CoastUnderside.SHELL_START, 0.0)
+	if washed_shell != null:
+		washed_shell.set_parameter("mass", 0.25)
+		washed_shell.set_parameter("size", 0.55)
+		washed_shell.set_parameter("pickable", true)
+		washed_shell.configure_water(0.1, false)
 	for entry in make_snapshot()["entities"]:
-		if entry["id"] in [Life.MIA_ID, Life.SHELL_ID, Life.STONE_ID] or Life.FAUNA.has(entry["id"]):
+		if entry["id"] in [Life.MIA_ID, Life.SHELL_ID, Life.STONE_ID, CoastUnderside.SHELL_ID] or Life.FAUNA.has(entry["id"]):
 			_initial_life_states.append(entry)
 
 
@@ -7230,6 +7250,8 @@ func _physics_process(delta: float) -> void:
 	_sync_w8()
 	if forest_underside != null:
 		forest_underside.sync()
+	if coast_underside != null:
+		coast_underside.tick(effect_delta)
 	if fairy_realm != null:
 		fairy_realm.tick(effect_delta)
 	if meadow_well != null and _portal_journey.stage == PortalJourney.Stage.IDLE and not is_inside_backpack():
@@ -7401,6 +7423,8 @@ func _room_bounds_at(point: Vector2) -> Rect2:
 
 func _phase_scene(point: Vector2) -> String:
 	var address := _entity_location(point)
+	if observation_fixture and CoastUnderside.INSIDE.has_point(point):
+		return "%s/%s" % [address, CoastUnderside.DOOR["feature_id"]]
 	var room := _room_bounds_at(point)
 	return "%s:%s" % [address, room.position] if room.has_area() else address
 
@@ -7503,6 +7527,8 @@ func _update_world_light(_minute: int = 0) -> void:
 		_coast_tide.surface = Coast.tide_height(world_clock.minute_of_day())
 	if _pool_water != null:
 		_pool_water.surface = Coast.tide_height(world_clock.minute_of_day()) * 8.0 / 30.0
+	if _coast_wash != null:
+		_coast_wash.surface = Coast.tide_height(world_clock.minute_of_day()) * 5.0 / 30.0
 	var phase: int = world_clock.phase()
 	if observation_fixture and is_instance_valid(actor) and Coast.HOUSE_ROOM.has_point(actor.position):
 		phase = coast_house_phase
@@ -7636,6 +7662,10 @@ func _nearby_action() -> String:
 	var w8_action := _w8_action()
 	if not w8_action.is_empty():
 		return w8_action
+	if coast_underside != null:
+		var cliff_action := coast_underside.action()
+		if not cliff_action.is_empty():
+			return cliff_action
 	var fairy_door := _fairy_door_action()
 	if not fairy_door.is_empty():
 		return fairy_door
@@ -7852,6 +7882,8 @@ func interact() -> bool:
 			return fairy_realm.interact(threshold)
 	if not _w8_action().is_empty():
 		return _interact_w8()
+	if coast_underside != null and not coast_underside.action().is_empty():
+		return coast_underside.interact()
 	if _ghost_action():
 		return ghost_ride_requested.call()
 	if not _edge_action().is_empty():
@@ -8689,7 +8721,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["lake_elapsed"] = _lake_elapsed
 		data["lake_entered"] = _lake_entered
 	if observation_fixture:
-		data["coastal_life_layout"] = 1
+		data["coastal_life_layout"] = 2
 		data["hourglass_owned"] = hourglass_owned
 		data["flask_state"] = flask_state
 		data["flask_effect"] = flask_effect
@@ -9198,11 +9230,19 @@ func apply_snapshot(data: Dictionary) -> bool:
 		elif candidate["lake_layout"] != 1:
 			return false
 	if observation_fixture:
-		if not candidate.has("coastal_life_layout"):
+		var coastal_layout: Variant = candidate.get("coastal_life_layout", 0)
+		if coastal_layout in [0, 1]:
+			if not _initial_life_states.any(func(entry): return entry["id"] == CoastUnderside.SHELL_ID):
+				return false
 			candidate = candidate.duplicate(true)
 			for entry in _initial_life_states:
-				candidate["entities"].append(entry.duplicate(true))
-		elif candidate["coastal_life_layout"] != 1:
+				if coastal_layout == 1 and entry["id"] != CoastUnderside.SHELL_ID:
+					continue
+				if not candidate["entities"].any(func(saved): return saved["id"] == entry["id"]):
+					candidate["entities"].append(entry.duplicate(true))
+		elif coastal_layout != 2:
+			return false
+		if not candidate["entities"].any(func(entry): return entry["id"] == CoastUnderside.SHELL_ID and entry["category"] == "prop"):
 			return false
 	if observation_fixture:
 		if not candidate.has("friend_layout"):
@@ -9382,6 +9422,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var previous_w8_open := _w8_open
 	var previous_w8_wall := _walls.has(W8.SEAM)
 	var previous_forest_crossing := Vector2i.ZERO
+	var previous_coast_crossing := Vector2i.ZERO
 	if observation_fixture:
 		var saved_point := Vector2.INF
 		for entry in candidate["entities"]:
@@ -9395,6 +9436,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		if forest_underside != null:
 			previous_forest_crossing = forest_underside.state()
 			forest_underside.stage_save(pair, saved_point, candidate["entities"])
+		if coast_underside != null:
+			previous_coast_crossing = coast_underside.state()
+			coast_underside.stage_save(pair, saved_point, candidate["entities"])
 	var previous_bridge := _surfaces.has(Crystal.BRIDGE)
 	var previous_coast_bridge := _surfaces.has(CoastExtra.BRIDGE)
 	var previous_edge_surfaces: Array[Dictionary] = []
@@ -9452,6 +9496,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 			forest_depths.restore(previous_depths)
 		if forest_underside != null:
 			forest_underside.apply_state(previous_forest_crossing)
+		if coast_underside != null:
+			coast_underside.apply_state(previous_coast_crossing)
 		if fairy_realm != null:
 			fairy_realm.stage_snapshot(previous_realm)
 			fairy_realm.finish_snapshot()
@@ -9616,6 +9662,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_sync_w8()
 	if forest_underside != null:
 		forest_underside.sync()
+	if coast_underside != null:
+		coast_underside.tick(0.0)
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)
 	_world_haste.restore(next_world_haste.remaining)
@@ -10061,12 +10109,15 @@ func _draw() -> void:
 	if _body_drag_position.is_finite():
 		draw_arc(_body_drag_position, 12.0, 0.0, TAU, 24, Color("#ffde9c"), 2.0, true)
 	for index in _decks.size():
+		if not _decks[index].get("draw_default", true):
+			continue
 		var deck: Rect2 = _decks[index]["bounds"]
 		var color := Color("7c6a72") if index == 1 else Color("4b655c")
 		draw_rect(deck.grow(5.0), Color("2b393d"))
 		draw_rect(deck, color)
 	for wall in _walls:
-		if wall["bounds"] not in [ForestBank.REST_SPOT, AncientConsole.CONSOLE_BODY, AM.MONUMENT["bounds"], Mountain.ANCHOR_WALL["bounds"], ForestUnderside.CLIFF_SEAM["bounds"]]:
+		if wall["bounds"] not in [ForestBank.REST_SPOT, AncientConsole.CONSOLE_BODY, AM.MONUMENT["bounds"], Mountain.ANCHOR_WALL["bounds"],
+				ForestUnderside.CLIFF_SEAM["bounds"], CoastUnderside.CLIFF_SEAM["bounds"], CoastUnderside.DOOR["bounds"]]:
 			draw_rect(wall["bounds"], Color("b5a0b0"))
 	draw_rect(Rect2(FRIDGE_SPOT - Vector2(55, 35), Vector2(110, 70)), Color("657572"))
 	draw_circle(RIFT_SPOT, 22.0, Color("3c3354"))

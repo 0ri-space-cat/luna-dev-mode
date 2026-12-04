@@ -81,11 +81,16 @@ func _scout_closed_arch() -> bool:
 	home.social.prism_owned = true
 	home.flute_owned = true
 	assert(home.toggle_prism())
+	assert(await _walk([Vector2(1614, -318)]))
 	var origin: Vector2 = home.actor.position
 	assert(home.select_wand_spell(0) and home.cast_wand_spell(origin))
 	home.apply_player_input(Vector2.RIGHT)
-	while home.phantom_active() and home.wand_spatial.phantom_position.x < Map.SHRINE.x - 12.0:
-		await process_frame
+	# Feed the projection the same bounded update on fast and slow runners.
+	# Its independent real-time expiration is exercised by the spell suite.
+	for step in 80:
+		if home.wand_spatial.phantom_position.x >= Map.SHRINE.x - 12.0:
+			break
+		home.wand_spatial._process(0.025)
 	assert(home.phantom_active() and home.wand_spatial.phantom_position.x >= Map.SHRINE.x - 12.0)
 	assert(home.actor.position == origin and home._walls.has(Map.ARCH) and home.forest_depths._previous_prism)
 	assert(not home.interact() and not home.perform_music(Island.Music.PHRASES["M10"]) and not game.save_game())

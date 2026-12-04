@@ -4,6 +4,8 @@ const PATH := Rect2(2330, 815, 90, 305)
 const COVE := Rect2(2330, 1080, 410, 250)
 const DECKS := [PATH, COVE]
 const ENTRY := Vector2(2375, 1095)
+const OVERHANG_ID := "FG_COAST_CLIFF_OVERHANG"
+const OVERHANG_ENTRY := Rect2(2330, 1069, 90, 52)
 const TRAY := Rect2(2520, 1100, 205, 185)
 const OCTOPUS := "K1_COLLECTION_OCTOPUS"
 const OCTOPUS_POINT := Vector2(2685, 1300)
@@ -15,6 +17,10 @@ const LABEL := "Маленькая ракушка"
 
 static func natural_id(index: int) -> String:
 	return NATURAL_PREFIX + str(index)
+
+
+static func behind_overhang(point: Vector2, height: float) -> bool:
+	return height <= 15.0 and (OVERHANG_ENTRY.has_point(point) or COVE.has_point(point))
 
 
 static func indexed_id(identity: String, prefix: String, maximum: int) -> bool:

@@ -24,10 +24,13 @@ func _run() -> void:
 	assert(await _walk(home, Island.RIFT_SPOT + Vector2(0, -44)))
 	assert(home.interact() and home.access.wand_mode == "PLAYFUL")
 	_place(home, Coast.BEACH_ENTRY)
+	await physics_frame
+	assert(home.coast_underside._overhang.visible and not home.coast_underside.open)
 	for point in [Vector2(2440, 830), Vector2(2375, 830), Cove.ENTRY]:
 		assert(await _walk(home, point), "Cove route: %s / %s" % [point, home.actor.position])
 	await physics_frame
 	assert(home.shell_collection_ready and home.actor.recoveries == 0)
+	assert(not home.coast_underside._overhang.visible and home.wand_pair.original.carried)
 	for index in range(1, Cove.REQUIRED + 1):
 		assert(home.entities.get_entity(Cove.natural_id(index)) != null)
 	assert(Cove.identical_count(home.entities) == 0)
@@ -58,6 +61,10 @@ func _run() -> void:
 	bad["entities"] = bad["entities"].filter(func(entry): return entry["id"] != Cove.natural_id(2))
 	assert(not home.apply_snapshot(bad))
 	assert(home.entities.get_entity(Cove.natural_id(2)) != null)
+	assert(not home.coast_underside._overhang.visible)
+	for point in [Vector2(2710, 1296), Vector2(2710, 1095), Cove.ENTRY, Vector2(2375, 1030)]:
+		assert(await _walk(home, point))
+	assert(home.coast_underside._overhang.visible and home.shell_collection_delivered)
 	home.queue_free()
 	await process_frame
 	print("K1: real dry route, 30 independent shells, repeatable Copy, identical matching and persistent delivery passed")
