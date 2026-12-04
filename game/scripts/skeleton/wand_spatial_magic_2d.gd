@@ -2,6 +2,7 @@ extends Node2D
 ## Six bounded effects within the current physical scene. Projections are
 ## deliberately never registered in the entity registry or observation system.
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Edge = preload("res://scripts/skeleton/forgotten_edge_layout.gd")
 const AIM_RADIUS := 28.0
 const TARGET_REACH := 150.0
 const ILLUSION_REACH := 150.0
@@ -19,6 +20,7 @@ var phantom_origin := Vector2.ZERO
 var phantom_deadline := 0
 var phantom_direction := Vector2.ZERO
 var _stasis_target: Body
+var _span_stasis_drawn := false
 
 
 func _ready() -> void:
@@ -140,14 +142,17 @@ func cast(index: int, aim: Vector2, power: int) -> bool:
 				return false
 			return home.spatial_shift.phase_shift(target, past)
 		7: # STASIS: preserve physical impulse and elevation in the body.
-			var target := _target(caster, aim, TARGET_REACH)
-			if target == null or not target.get_parameter("alive"):
-				return false
 			if _stasis_active():
 				return false
-			_stasis_target = target
-			target.magic_stasis_remaining = float(power)
-			target._stop_active_motion()
+			var target := _target(caster, aim, TARGET_REACH)
+			if target != null and target.get_parameter("alive"):
+				_stasis_target = target
+				target.magic_stasis_remaining = float(power)
+				target._stop_active_motion()
+			elif _aims_at_span(caster, aim):
+				home.edge_span.stasis_remaining = float(power)
+			else:
+				return false
 			queue_redraw()
 			return true
 		8: # ILLUSION: a visual stimulus, no collision body or inventory.
@@ -233,8 +238,18 @@ func _update_illusion_targets() -> void:
 		body.magic_illusion_target = illusion_position
 
 
+func _aims_at_span(caster: Body, aim: Vector2) -> bool:
+	if not home.edge_span.is_exposed() or not home.observation_fixture:
+		return false
+	var height: float = home.edge_span.motion.elevation
+	var bounds: Rect2 = Edge.CYCLE_SPAN["bounds"]
+	var point := aim + Vector2(0, height)
+	return bounds.has_point(point) and _local(caster, Vector3(point.x, point.y, height), TARGET_REACH)
+
+
 func _stasis_active() -> bool:
-	return is_instance_valid(_stasis_target) and _stasis_target.magic_stasis_remaining > 0.0
+	return (is_instance_valid(_stasis_target) and _stasis_target.magic_stasis_remaining > 0.0) \
+		or home.edge_span.stasis_remaining > 0.0
 
 
 func tick(delta: float) -> void:
@@ -243,11 +258,12 @@ func tick(delta: float) -> void:
 		illusion_remaining = maxf(0.0, illusion_remaining - delta)
 		_update_illusion_targets()
 		queue_redraw()
-	if _stasis_active():
+	if _stasis_active() or _span_stasis_drawn:
 		queue_redraw()
 	elif _stasis_target != null or is_instance_valid(_stasis_target):
 		_stasis_target = null
 		queue_redraw()
+	_span_stasis_drawn = home.edge_span.stasis_remaining > 0.0
 
 
 func move_phantom(direction: Vector2) -> void:
@@ -303,10 +319,14 @@ func _draw() -> void:
 		_draw_echo(illusion_position - Vector2(0, illusion_height), Color(0.67, 0.76, 1.0, 0.55))
 	if phantom_active():
 		_draw_echo(phantom_position - Vector2(0, phantom_height), Color(0.76, 0.96, 1.0, 0.8))
-	if _stasis_active():
+	if is_instance_valid(_stasis_target) and _stasis_target.magic_stasis_remaining > 0.0:
 		var body := _stasis_target
 		draw_arc(body.position - Vector2(0, body.motion.elevation + 8.0), body.foot_radius() + 8.0,
 			0.0, TAU, 28, Color(0.65, 0.85, 1.0, 0.8), 2.0, true)
+	elif home.edge_span.stasis_remaining > 0.0:
+		var bounds: Rect2 = Edge.CYCLE_SPAN["bounds"]
+		bounds.position.y -= home.edge_span.motion.elevation
+		draw_rect(bounds.grow(2.0), Color(0.65, 0.85, 1.0, 0.8), false, 2.0)
 
 
 func _draw_echo(point: Vector2, tint: Color) -> void:

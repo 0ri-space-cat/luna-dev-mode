@@ -39,6 +39,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _time_button_with_late_wand())
 	assert(home.apply_snapshot(baseline))
+	assert(await _stasis_on_collapsing_span())
+	assert(home.apply_snapshot(baseline))
 	assert(await _fire())
 	assert(home.apply_snapshot(baseline))
 	assert(await _ice_and_fire())
@@ -577,6 +579,70 @@ func _time_button_with_late_wand() -> bool:
 	assert(home.cast_wand_spell(approach) and home.actor.position == approach)
 	assert(home.actor.recoveries == 0 and home.edge.time_owned)
 	return true
+
+
+func _stasis_on_collapsing_span() -> bool:
+	assert(_equip([7]))
+	var edge := Island.Edge
+	var approach := Vector2(3710, 1285)
+	var crossing := Vector2(3710, 1360)
+	home._move_home_travelers(approach, edge.SERVICE)
+	home.edge.elapsed = edge.INTACT_SECONDS - 0.3
+	home._tick_edge(0.0)
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(crossing))
+	assert(await _walk_dry_to(crossing))
+	assert(home.edge.elapsed > edge.INTACT_SECONDS and home.edge_span.stasis_remaining > 0.0)
+	assert(home._surfaces.has(edge.CYCLE_SPAN) and home.actor.motion.elevation == 0.0)
+	assert(_save_and_restore_span())
+	assert(await _walk_dry_to(edge.DESK))
+	assert(home.interact() and home.edge.time_owned)
+	for frame in 130:
+		if home.edge_span.motion.elevation < -4.0:
+			break
+		await physics_frame
+	assert(home.edge_span.stasis_remaining == 0.0 and home.edge_span.is_exposed())
+	assert(home.edge_span.motion.vertical_speed < 0.0 and not home._surfaces.has(edge.CYCLE_SPAN))
+	assert(_save_and_restore_span())
+	var falling_height := home.edge_span.motion.elevation
+	await physics_frame
+	await physics_frame
+	assert(home.edge_span.motion.elevation < falling_height and home.edge.time_owned)
+	for frame in 390:
+		if home._surfaces.has(edge.CYCLE_SPAN):
+			break
+		await physics_frame
+	assert(home._surfaces.has(edge.CYCLE_SPAN) and home._edge_action() != "Взять Кнопку времени")
+	assert(await _walk_dry_to(approach))
+	# A later attempt catches a beam that already has downward velocity.
+	home.edge.elapsed = edge.INTACT_SECONDS - 0.08
+	for frame in 20:
+		if home.edge_span.motion.elevation < -5.0:
+			break
+		await physics_frame
+	var moving_height := home.edge_span.motion.elevation
+	var moving_speed := home.edge_span.motion.vertical_speed
+	assert(moving_height < 0.0 and moving_speed < 0.0)
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(crossing - Vector2(0, moving_height)))
+	for frame in 12:
+		await physics_frame
+	assert(home.edge_span.motion.elevation == moving_height and home.edge_span.motion.vertical_speed == moving_speed)
+	assert(_save_and_restore_span())
+	for frame in 140:
+		if home.edge_span.stasis_remaining <= 0.0:
+			break
+		await physics_frame
+	await physics_frame
+	await physics_frame
+	assert(home.edge_span.motion.elevation < moving_height and home.edge_span.motion.vertical_speed < moving_speed)
+	return home.actor.recoveries == 0 and home.edge.time_owned
+
+
+func _save_and_restore_span() -> bool:
+	var phase: float = home.edge.elapsed
+	var motion: Dictionary = home.edge_span.snapshot()
+	var point: Vector2 = home.actor.position
+	return game.save_game() and game.load_game() and home.edge.elapsed == phase \
+		and home.edge_span.snapshot() == motion and home.actor.position == point
 
 
 func _highland_air_magic() -> bool:

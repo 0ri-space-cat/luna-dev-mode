@@ -44,6 +44,7 @@ func _collapse_and_reopen(game) -> bool:
 	assert(not home.edge.time_owned)
 	assert(game.save_game() and game.load_game())
 	assert(not home._surfaces.has(Edge.CYCLE_SPAN) and Edge.D4.has_point(home.actor.position))
+	assert(await _retreat_from_collapsed_span(game))
 	# Let the same local simulation restore the bridge on its own.
 	for frame in 265:
 		await physics_frame
@@ -61,11 +62,27 @@ func _walk_to(home: Island, point: Vector2) -> bool:
 	for frame in 100:
 		var offset: Vector2 = point - home.actor.position
 		if offset.length() <= 5.0:
-			break
-		home.apply_player_input(offset.normalized())
+			home.apply_player_input(Vector2.ZERO)
+			if home.actor.motion.grounded:
+				break
+		else:
+			home.apply_player_input(offset.normalized())
 		await physics_frame
 	home.apply_player_input(Vector2.ZERO)
 	return home.actor.position.distance_to(point) <= 5.0 and home.actor.motion.grounded
+
+
+func _retreat_from_collapsed_span(game: Node) -> bool:
+	var home := game.home as Island
+	var head := Vector2(3780, 1295)
+	var shelf := Vector2(3780, 1361)
+	assert(await _walk_to(home, head))
+	assert(await _walk_to(home, shelf))
+	assert(home.actor.motion.elevation == -18.0 and home.actor.location_id == Edge.SERVICE)
+	assert(game.save_game() and game.load_game())
+	assert(home.actor.motion.elevation == -18.0 and not home._surfaces.has(Edge.CYCLE_SPAN))
+	assert(await _walk_to(home, head) and home.actor.motion.elevation == 0.0)
+	return await _walk_to(home, Vector2(3710, 1285)) and not home.edge.time_owned
 
 
 func _sky_portal_returns_to_ordinary_world(game) -> bool:

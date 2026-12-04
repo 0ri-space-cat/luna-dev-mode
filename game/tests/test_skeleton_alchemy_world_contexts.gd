@@ -29,7 +29,8 @@ func _run() -> void:
 	home.flask_state = 1
 	var baseline: Dictionary = home.make_snapshot()
 	var cases: Array[Callable] = [_ghost_roots, _roots_on_trollik, _sink_on_trollik,
-		_garden_and_healing, _magnetic_branch, _wind_on_meadow_branch, _stone_in_mountain_wind, _vortex_native_fox,
+		_garden_and_healing, _magnetic_branch, _wind_on_meadow_branch, _stone_in_mountain_wind,
+		_vortex_native_fox, _dormancy_on_meadow_fox,
 		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
 		_long_ice_crossing, _long_air_route, _cave_temporary_supports, _magma_on_shallow_bed,
 		_bubble_retreat, _spatial_glitch_meadow, _fog_on_trollik,
@@ -244,9 +245,10 @@ func _vortex_native_fox() -> bool:
 	assert(fox != null and Meadow.M2.has_point(fox.position))
 	var id := fox.entity_id
 	var count := home.entities.count_live()
-	# Start from the natural western approach while the fox is near its
-	# authored spawn. The next movement sample must precede the capture.
-	var approach := fox.position - Vector2(44, 0)
+	# Record its first grounded sample, then throw from close enough that the
+	# potion hits the small moving body instead of landing on a distant bank.
+	assert(await _wait_phase_tick(1))
+	var approach := fox.position + Vector2(0, 20)
 	assert(home._ordinary_arrival_is_safe(Meadow.LOCATION_ID, approach))
 	_move(approach)
 	assert(_mix("ALC-R42", ["Cosmo", "Limbo", "Geo"]) and home._throw_flask(fox.position))
@@ -275,6 +277,30 @@ func _vortex_native_fox() -> bool:
 	assert(not fox.vortex_captured and fox.visible and fox.get_parameter("alive"))
 	assert(home.entities.count_live() == count and not game.white_discovered and not game._away)
 	return fox.entity_id == id and fox.location_id == Meadow.LOCATION_ID
+
+
+func _dormancy_on_meadow_fox() -> bool:
+	var fox := home.get_natural_fauna(Meadow.FOX_ID)
+	assert(fox != null and fox.can_suspend_life() and Meadow.M2.has_point(fox.position))
+	var identity: String = fox.entity_id
+	var population := home.entities.count_live()
+	var relation: String = fox.get_parameter("luna_relation")
+	# A short cast is needed to hit the small body before the potion arcs over it.
+	var approach := fox.position + Vector2(0, 20)
+	assert(home._ordinary_arrival_is_safe(Meadow.LOCATION_ID, approach))
+	_move(approach)
+	assert(_mix("ALC-R28", ["Tempo", "Mori"]))
+	assert(not home.drink_flask() and home.actor.get_parameter("alive"))
+	assert(home._throw_flask(fox.position) and await _portion())
+	assert(fox.visible and not fox.get_parameter("alive") and fox.life_suspended_remaining > 0.0)
+	assert(fox.death_remaining == 0.0 and game.ecology.episodes.is_empty())
+	var held_at: Vector2 = fox.position
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(identity)
+	assert(fox.visible and fox.position == held_at and fox.life_suspended_remaining > 0.0)
+	assert(_mix("ALC-R09", ["Limbo"]) and home._throw_flask(fox.position) and await _portion())
+	assert(fox.get_parameter("alive") and fox.life_suspended_remaining == 0.0 and fox.death_remaining == 0.0)
+	return fox.get_parameter("luna_relation") == relation and home.entities.count_live() == population
 
 
 func _wind_on_meadow_branch() -> bool:

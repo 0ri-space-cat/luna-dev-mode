@@ -28,6 +28,15 @@ const R07 := {"bounds": Rect2(2970, 1060, 250, 55), "height": 0.0, "safe": false
 const LEGACY_BRIDGE := Rect2(4090, 1080, 260, 65)
 const BRIDGE := {"bounds": Rect2(2980, -35, 260, 65), "height": 0.0, "safe": false, "feature_id": "BRIDGE_III_FORGOTTEN"}
 const CYCLE_SPAN := {"bounds": Rect2(3670, 1310, 85, 100), "height": 0.0, "safe": false}
+# The rock outside the collapsing span is stable in either phase. Its treads
+# return to the entrance without giving a second route to the Time Button.
+const CYCLE_RETREAT := Rect2(3756, 1316, 49, 60)
+const CYCLE_RETREAT_STEPS := [
+	{"bounds": CYCLE_RETREAT, "height": -18.0, "walk_up": true, "draw_default": false},
+	{"bounds": Rect2(3756, 1310, 49, 35), "height": -12.0, "walk_up": true, "draw_default": false},
+	{"bounds": Rect2(3756, 1300, 49, 33), "height": -6.0, "walk_up": true, "draw_default": false},
+	{"bounds": Rect2(3756, 1299, 49, 31), "height": 0.0, "walk_up": true, "draw_default": false},
+]
 const LEGACY_LOWER := Rect2(4075, 1130, 260, 100)
 const LEGACY_WATER := Rect2(4100, 1045, 230, 85)
 const LOWER := {"bounds": Rect2(2965, 15, 260, 100), "height": -48.0}
@@ -98,7 +107,7 @@ static func address(point: Vector2) -> String:
 	for surface in LOWER_STEPS:
 		if surface["bounds"].has_point(point):
 			return "ET_WATERFALL_VALLEY"
-	if D4.has_point(point) or D4_DESK.has_point(point) or CYCLE_SPAN["bounds"].has_point(point):
+	if D4.has_point(point) or D4_DESK.has_point(point) or CYCLE_SPAN["bounds"].has_point(point) or CYCLE_RETREAT.has_point(point):
 		return SERVICE
 	for region in [D0, D1, D2, D3, D4, D4_DESK, D8, D5_TRAIL, D5]:
 		if region.has_point(point):
@@ -132,7 +141,8 @@ static func collapse_progress(elapsed: float) -> float:
 	return clampf((elapsed - (INTACT_SECONDS - WARNING_SECONDS)) / WARNING_SECONDS, 0.0, 1.0)
 
 
-static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_owned: bool, workshop_aimed: bool) -> void:
+static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_owned: bool, workshop_aimed: bool,
+		span_height: float, span_exposed: bool) -> void:
 	var font := ThemeDB.fallback_font
 	for region in GROUND:
 		canvas.draw_rect(region, Color("827b9c"))
@@ -155,7 +165,12 @@ static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_own
 	canvas.draw_rect(WATER, Color("597d9f"))
 	for x in range(int(WATER.position.x) + 10, int(WATER.end.x) - 10, 18):
 		canvas.draw_line(Vector2(x, WATER.position.y + 7), Vector2(x + 4, WATER.end.y - 7), Color("a4c9e0"), 2.0)
-	_draw_cycle_span(canvas, elapsed)
+	_draw_cycle_span(canvas, elapsed, span_height, span_exposed)
+	for step: Dictionary in CYCLE_RETREAT_STEPS:
+		var bounds: Rect2 = step["bounds"]
+		bounds.position.y -= float(step["height"])
+		canvas.draw_rect(bounds.grow(2.0), Color("4e465a"))
+		canvas.draw_rect(bounds, Color("837a8d"))
 	canvas.draw_rect(Rect2(DESK - Vector2(22, 12), Vector2(44, 24)), Color("8e736d"))
 	if not time_owned:
 		canvas.draw_circle(DESK, 8.0, Color("dfc58d"))
@@ -189,12 +204,13 @@ static func _draw_workshop(canvas: Node2D, portal_owned: bool, aimed: bool) -> v
 			Vector2(20, 9)), Color("d9b5e6"))
 
 
-static func _draw_cycle_span(canvas: Node2D, elapsed: float) -> void:
-	if elapsed >= INTACT_SECONDS:
+static func _draw_cycle_span(canvas: Node2D, elapsed: float, height: float, exposed: bool) -> void:
+	if not exposed:
 		for piece in [Vector2(3690, 1340), Vector2(3730, 1370)]:
 			canvas.draw_rect(Rect2(piece, Vector2(25, 17)), Color("5d526d"))
 		return
 	var bounds: Rect2 = CYCLE_SPAN["bounds"]
+	bounds.position.y -= height
 	canvas.draw_rect(bounds, Color("8f7e89"))
 	var warning := collapse_progress(elapsed)
 	for row in range(3):
@@ -205,4 +221,6 @@ static func _draw_cycle_span(canvas: Node2D, elapsed: float) -> void:
 	if warning > 0.0:
 		var crack := PackedVector2Array([Vector2(3697, 1326), Vector2(3714, 1347),
 			Vector2(3704, 1361), Vector2(3722, 1394)])
+		for index in crack.size():
+			crack[index].y -= height
 		canvas.draw_polyline(crack, Color(0.34, 0.26, 0.36, warning), 2.0 + warning, true)

@@ -76,6 +76,8 @@ const SecretFinds = preload("res://scripts/skeleton/secret_finds_layout.gd")
 const FriendRoutes = preload("res://scripts/skeleton/friend_routes_2d.gd")
 const Edge = preload("res://scripts/skeleton/forgotten_edge_layout.gd")
 const EdgeState = preload("res://scripts/runtime2d/forgotten_edge_state.gd")
+const CycleSpan = preload("res://scripts/skeleton/cycle_span_2d.gd")
+var edge_span := CycleSpan.new()
 var edge := EdgeState.new()
 const Anomaly = preload("res://scripts/runtime2d/edge_anomaly_2d.gd")
 var anomalies := Anomaly.new()
@@ -733,6 +735,7 @@ func _ready() -> void:
 		_decks.append_array(LumaUnderside.RISE)
 		_decks.append_array(LumaObservation.DECKS)
 		_decks.append_array(LumaObservation.ROOF_STEPS)
+		_decks.append_array(Edge.CYCLE_RETREAT_STEPS)
 	if forest_depths_enabled:
 		_decks.append_array(ForestDepths.LEAF_BANKS)
 	if waterfall_guardian_enabled:
@@ -758,7 +761,7 @@ func _ready() -> void:
 		_surfaces.append({"bounds": LumaUnderside.LOWER, "height": -24.0, "safe": false})
 		_surfaces.append({"bounds": Edge.WATER, "height": -48.0, "safe": false})
 		_water_volumes.append(WaterVolume.new(Edge.WATER, -48.0, -5.0, Vector2(0, -230), 3.0))
-		_surfaces.append(Edge.CYCLE_SPAN)
+		edge_span.update_support(_surfaces)
 		_surfaces.append(Crystal.LOWER)
 		_surfaces.append(CoastExtra.LOWER)
 		_surfaces.append(Lake.SHALLOW_SURFACE)
@@ -3502,25 +3505,22 @@ func _stop_time_forward() -> void:
 	_forward_behavior = ""
 
 
-func _tick_edge(delta: float) -> void:
+func _tick_edge(delta: float, pause_delta: float = 0.0) -> void:
 	if not observation_fixture:
 		return
 	var was_intact := edge.elapsed < Edge.INTACT_SECONDS
-	edge.elapsed = fposmod(edge.elapsed + world_clock.sim_delta(delta), Edge.CYCLE_SECONDS)
+	var cycle_delta := world_clock.sim_delta(delta)
+	edge.elapsed = fposmod(edge.elapsed + cycle_delta, Edge.CYCLE_SECONDS)
 	var intact := edge.elapsed < Edge.INTACT_SECONDS
-	_set_edge_cycle_surface(intact)
-	if was_intact != intact or (intact and Edge.collapse_progress(edge.elapsed) > 0.0):
+	var previous_height := edge_span.motion.elevation
+	var falling_delta := minf(cycle_delta, edge.elapsed - Edge.INTACT_SECONDS) if was_intact and not intact else cycle_delta
+	edge_span.tick(intact, falling_delta, pause_delta)
+	edge_span.update_support(_surfaces)
+	if previous_height != edge_span.motion.elevation or was_intact != intact or (intact and Edge.collapse_progress(edge.elapsed) > 0.0):
 		queue_redraw()
 	if not ghost_offer.is_empty() and (world_clock.phase() != WorldClock.Phase.NIGHT or actor.position.distance_to(_ghost_point()) > 180.0):
 		ghost_offer = ""
 		queue_redraw()
-
-
-func _set_edge_cycle_surface(intact: bool) -> void:
-	if intact and not _surfaces.has(Edge.CYCLE_SPAN):
-		_surfaces.append(Edge.CYCLE_SPAN)
-	elif not intact:
-		_surfaces.erase(Edge.CYCLE_SPAN)
 
 
 func _ghost_point() -> Vector2:
@@ -7380,7 +7380,7 @@ func _physics_process(delta: float) -> void:
 		_sync_leia_pose()
 		_tick_antimemetic(effect_delta)
 		_sync_highland_forces()
-		_tick_edge(world_delta)
+		_tick_edge(world_delta, delta)
 		_tick_anomalies(effect_delta)
 		_tick_local_time(delta)
 		if _mountain_echo > 0.0:
@@ -8882,6 +8882,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["highland_layout"] = 1
 		data["highland"] = highland.snapshot()
 		data["edge"] = edge.snapshot()
+		if edge_span.stasis_remaining > 0.0 or (edge.elapsed >= Edge.INTACT_SECONDS and edge_span.is_exposed()):
+			data["edge_span_motion"] = edge_span.snapshot()
 		data["anomaly_layout"] = 1
 		data["anomalies"] = anomalies.snapshot()
 		data["oni_route_index"] = oni_route_index
@@ -9101,6 +9103,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	var next_edge := EdgeState.new()
 	if not next_edge.restore(data.get("edge", next_edge.snapshot())) or not _valid_edge_anchor(next_edge.portal_a) or not _valid_edge_anchor(next_edge.portal_b):
+		return false
+	var next_span := CycleSpan.new()
+	if (data.has("edge_span_motion") and not observation_fixture) \
+			or not next_span.restore(data.get("edge_span_motion"), next_edge.elapsed < Edge.INTACT_SECONDS) \
+			or (next_span.stasis_remaining > 0.0 and stasis_count > 0):
 		return false
 	var next_highland := Highland.new()
 	if not next_highland.restore(data.get("highland", next_highland.snapshot())):
@@ -9557,10 +9564,10 @@ func apply_snapshot(data: Dictionary) -> bool:
 			luma_observation.set_door(false)
 	var previous_bridge := _surfaces.has(Crystal.BRIDGE)
 	var previous_coast_bridge := _surfaces.has(CoastExtra.BRIDGE)
-	var previous_edge_cycle := _surfaces.has(Edge.CYCLE_SPAN)
 	var previous_edge_surfaces: Array[Dictionary] = []
 	if observation_fixture:
-		_set_edge_cycle_surface(next_edge.elapsed < Edge.INTACT_SECONDS)
+		edge_span.clear_support(_surfaces)
+		next_span.update_support(_surfaces)
 		for surface in [Edge.R07, Edge.BRIDGE]:
 			if _surfaces.has(surface):
 				previous_edge_surfaces.append(surface)
@@ -9641,7 +9648,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 				_surfaces.erase(Mountain.CAMERA_BRIDGE)
 			if not previous_luma_roof:
 				_surfaces.erase(LumaObservation.ROOF_BRIDGE)
-			_set_edge_cycle_surface(previous_edge_cycle)
+			next_span.clear_support(_surfaces)
+			edge_span.update_support(_surfaces)
 			for surface in [Edge.R07, Edge.BRIDGE]:
 				if not previous_edge_surfaces.has(surface):
 					_surfaces.erase(surface)
@@ -9711,6 +9719,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	antimemetic = next_am
 	highland = next_highland
 	edge = next_edge
+	edge_span = next_span
 	anomalies = next_anomalies
 	_forward_remaining = 0.0
 	_forward_behavior = ""
@@ -10295,7 +10304,7 @@ func _draw() -> void:
 		if _time_ruin != null:
 			_time_ruin.draw_on(self, Music.arrows(Music.PHRASES["M07"]) if prism_active and crystal_observer.luna_eyes_open else "")
 		Valley.draw_field_note(self, Mountain.H4_NOTE, true, Color("e3d3ad"))
-		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned, edge.workshop_aimed)
+		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned, edge.workshop_aimed, edge_span.motion.elevation, edge_span.is_exposed())
 		_draw_anomalies()
 		if rare_kind == RareDirector.HAND:
 			RarePresentation.draw_on(self, rare_kind, rare_anchor, rare_elapsed, rare_body_scale, rare_tint)
