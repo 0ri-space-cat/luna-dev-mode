@@ -92,6 +92,7 @@ var ghost_offer := ""
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
 const LunaClone = preload("res://scripts/skeleton/luna_clone_2d.gd")
 const CAMERA_TARGET_ID := "OBSERVATION_CAMERA"
+const PORTAL_SETTINGS_ID := "PORTAL_GUN_SETTINGS"
 const SELF_TARGET_ID := "LUNA_SELF"
 const COURT_TARGET_ID := "LUNA_COURT_MODIFIER"
 const CourtJournal = preload("res://scripts/runtime2d/administrator_court_journal_2d.gd")
@@ -3478,22 +3479,22 @@ func _edge_action() -> String:
 				and (Edge.WORKSHOP_SHELF["bounds"] as Rect2).has_point(actor.position) \
 				and _within_reach(Edge.PORTAL_GUN, Edge.WORKSHOP_SHELF["height"]):
 			return "Взять Портал-ган"
-	if edge.portal_owned and is_zero_approx(actor.motion.elevation) and edge.portal_a.size() == 2 and edge.portal_b.size() == 2 and (actor.position.distance_to(Vector2(edge.portal_a[0], edge.portal_a[1])) <= 22.0 or actor.position.distance_to(Vector2(edge.portal_b[0], edge.portal_b[1])) <= 22.0):
+	if edge.portal_owned and is_zero_approx(actor.motion.elevation) and edge.portal_a.size() == 2 and edge.portal_b.size() == 2 and _near_portable_portal() >= 0:
 		return "Пройти через переносной портал"
 	return ""
 
 
-func _portal_transfer(destination: Vector2, turn: float, body: EntityBody = null) -> bool:
+func _portal_transfer(destination: Vector2, turn: float, body: EntityBody = null, arrival_checked: bool = false) -> bool:
 	var traveler := body if body != null else actor as EntityBody
 	var planar: Vector2 = traveler._impulse_velocity.rotated(turn)
 	var drive: Vector2 = traveler.direction.rotated(turn)
 	if traveler == actor:
 		var address := _entity_location(destination)
-		if not _ordinary_arrival_is_safe(address, destination):
+		if not arrival_checked and not _ordinary_arrival_is_safe(address, destination):
 			return false
 		_move_home_travelers(destination, address)
 	else:
-		if not _friend_safe(traveler, destination, 0.0):
+		if not arrival_checked and not _friend_safe(traveler, destination, 0.0):
 			return false
 		_place_friend(traveler, destination, 0.0)
 	traveler._impulse_velocity = planar
@@ -3514,9 +3515,9 @@ func _workshop_outbound(body: EntityBody = null) -> bool:
 	return _portal_transfer(destination, _workshop_turn(), body)
 
 
-func _body_fits_portal_mouth(body: EntityBody) -> bool:
+func _body_fits_portal_mouth(body: EntityBody, radius: float = Edge.PORTAL_MOUTH_RADIUS) -> bool:
 	return body.visible and not body.is_queued_for_deletion() and not body.is_attached() and not body.has_passenger() \
-		and not body.vortex_captured and body.sink_remaining <= 0.0 and body.foot_radius() <= Edge.PORTAL_MOUTH_RADIUS
+		and not body.vortex_captured and body.sink_remaining <= 0.0 and body.foot_radius() <= radius
 
 
 func _can_feed_floor_portal(body: EntityBody) -> bool:
@@ -3524,25 +3525,33 @@ func _can_feed_floor_portal(body: EntityBody) -> bool:
 		and body.velocity.length_squared() >= 1.0
 
 
-func _approaches_portal_mouth(body: EntityBody, mouth: Vector2) -> bool:
+func _approaches_portal_mouth(body: EntityBody, mouth: Vector2, radius: float = Edge.PORTAL_MOUTH_RADIUS) -> bool:
 	var offset := mouth - body.position
-	return offset.length_squared() <= Edge.PORTAL_MOUTH_RADIUS * Edge.PORTAL_MOUTH_RADIUS and offset.dot(body.velocity) > 0.0
+	return offset.length_squared() <= radius * radius and offset.dot(body.velocity) > 0.0
 
 
 func _tick_portable_portal_body(body: EntityBody, a: Vector2, b: Vector2) -> bool:
-	if not _can_feed_floor_portal(body) or not _body_fits_portal_mouth(body):
+	if not _can_feed_floor_portal(body):
 		return false
-	var from_a := _approaches_portal_mouth(body, a)
-	if not from_a and not _approaches_portal_mouth(body, b):
+	var from_a := _approaches_portal_mouth(body, a, _portable_portal_radius(0))
+	if not from_a and not _approaches_portal_mouth(body, b, _portable_portal_radius(1)):
 		return false
+	var which := 0 if from_a else 1
 	var source := a if from_a else b
 	var scene := _phase_scene(body.position)
-	if scene != _phase_scene(actor.position) or scene != _phase_scene(source) \
+	if not _body_fits_portal_mouth(body, _portable_portal_radius(which)) \
+			or scene != _phase_scene(actor.position) or scene != _phase_scene(source) \
 			or actor.position.distance_to(body.position) > PORTAL_AIM_REACH \
 			or not EntityBody.segment_clears_walls(Vector3(body.position.x, body.position.y, 8.0),
 				Vector3(source.x, source.y, 8.0), _walls):
 		return false
-	return _portal_transfer(b if from_a else a, 0.0, body)
+	var destination := b if from_a else a
+	var travelers: Array[SkeletonElevationBody2D] = [body]
+	var sizes := _portable_arrival_sizes(travelers, destination, which)
+	if sizes.is_empty():
+		return false
+	body.apply_precise_size(sizes[0])
+	return _portal_transfer(destination, 0.0, body, true)
 
 
 func _tick_stationary_portal(body: EntityBody, delta: float) -> void:
@@ -3610,9 +3619,7 @@ func _interact_edge() -> bool:
 		"Пройти через стационарный портал":
 			return _workshop_outbound() if actor.position.distance_to(Edge.PORTAL_A) <= 24.0 else _portal_transfer(Edge.PORTAL_A_EXIT, -_workshop_turn())
 		"Пройти через переносной портал":
-			var a := Vector2(edge.portal_a[0], edge.portal_a[1])
-			var b := Vector2(edge.portal_b[0], edge.portal_b[1])
-			return _start_portal_journey(b if actor.position.distance_to(a) <= 22.0 else a)
+			return _start_portal_journey(_near_portable_portal())
 	return false
 
 
@@ -3704,11 +3711,118 @@ func _portal_aim_reaches(point: Vector2) -> bool:
 		Vector3(point.x, point.y, 8.0), _walls) and _ordinary_arrival_is_safe(_entity_location(point), point)
 
 
-func _start_portal_journey(destination: Vector2) -> bool:
-	if _portal_journey.stage != PortalJourney.Stage.IDLE \
-			or not _ordinary_arrival_is_safe(_entity_location(destination), destination):
+func _portable_portal_point(which: int) -> Vector2:
+	var endpoint := edge.portal_a if which == 0 else edge.portal_b
+	return Vector2(endpoint[0], endpoint[1]) if endpoint.size() == 2 else Vector2.INF
+
+
+func _portable_portal_radius(which: int) -> float:
+	return Edge.PORTAL_MOUTH_RADIUS * float(edge.portal_settings[which]["scale"])
+
+
+func _near_portable_portal() -> int:
+	for which in 2:
+		if actor.position.distance_to(_portable_portal_point(which)) <= _portable_portal_radius(which) + 4.0:
+			return which
+	return -1
+
+
+func _portal_settings_reachable(point: Vector2) -> bool:
+	return point.is_finite() and _within_reach(point) and _phase_scene(point) == _phase_scene(actor.position) \
+		and EntityBody.segment_clears_walls(Vector3(actor.position.x, actor.position.y, 8.0),
+			Vector3(point.x, point.y, 8.0), _walls)
+
+
+func _portal_settings_allowed() -> bool:
+	return edge.portal_owned and _luna_self_rights() and active_luna_body() == actor and not is_inside_backpack() \
+		and _portal_journey.stage == PortalJourney.Stage.IDLE \
+		and (_portal_settings_reachable(_portable_portal_point(0)) or _portal_settings_reachable(_portable_portal_point(1)))
+
+
+func _pointing_at_portable_portal(pointer: Vector2) -> bool:
+	if not _portal_settings_allowed():
 		return false
-	_portal_journey.start(actor.position, destination, actor._impulse_velocity)
+	for which in 2:
+		var point := _portable_portal_point(which)
+		var radius := _portable_portal_radius(which)
+		if _portal_settings_reachable(point) and pointer.distance_to(point - Vector2(0, radius * 0.83)) <= radius + 4.0:
+			return true
+	return false
+
+
+func _portal_settings_tabs() -> Dictionary:
+	if not _portal_settings_allowed():
+		return {}
+	var swatches: Array[Dictionary] = []
+	for index in EdgeState.PORTAL_COLORS.size():
+		swatches.append({"name": EdgeState.PORTAL_COLOR_NAMES[index], "value": index})
+	var fields: Array[Dictionary] = []
+	for which in 2:
+		var suffix := "A" if which == 0 else "B"
+		fields.append({"id": "SIZE_" + suffix, "label": "Размер " + suffix, "kind": "float",
+			"min": EdgeState.PORTAL_MIN_SCALE, "max": EdgeState.PORTAL_MAX_SCALE, "step": 0.05,
+			"value": edge.portal_settings[which]["scale"]})
+		fields.append({"id": "COLOR_" + suffix, "label": "Цвет " + suffix, "kind": "color",
+			"value": edge.portal_settings[which]["color"], "choices": swatches})
+	return {"Портал-ган": fields}
+
+
+func _edit_portal_setting(key: String, value: Variant) -> bool:
+	if not is_instance_valid(_debug_editor) or _wand_editor_target != PORTAL_SETTINGS_ID or not _portal_settings_allowed():
+		return false
+	var which := 0 if key.ends_with("_A") else 1
+	match key:
+		"SIZE_A", "SIZE_B":
+			if not EdgeState.valid_portal_scale(value):
+				return false
+			edge.portal_settings[which]["scale"] = float(value)
+		"COLOR_A", "COLOR_B":
+			if not EdgeState.valid_portal_color(value):
+				return false
+			edge.portal_settings[which]["color"] = int(value)
+		_:
+			return false
+	queue_redraw()
+	return true
+
+
+func _portable_arrival_sizes(travelers: Array[SkeletonElevationBody2D], destination: Vector2, from: int) -> Array[float]:
+	var result: Array[float] = []
+	if from not in [0, 1] or not destination.is_finite():
+		return result
+	var input_radius := _portable_portal_radius(from)
+	var output_radius := _portable_portal_radius(1 - from)
+	var ratio := output_radius / input_radius
+	var carrier := travelers[0]
+	var support := ElevationBody.ElevationMotion.new()
+	support.safe_margin = carrier.motion.safe_margin * ratio
+	if not support._has_support(destination, 0.0, _decks, true):
+		return result
+	for traveler: EntityBody in travelers:
+		var proposed := snappedf(float(traveler.get_parameter("size")) * ratio, 0.000000001)
+		var radius := traveler.foot_radius() * ratio
+		var feet := 0.0 if traveler == carrier else carrier._attachment_height(traveler._carried) * ratio
+		# A capped size effect cannot pass as a reversible change.
+		if not traveler.valid_precise_size(proposed) or traveler.foot_radius() > input_radius + 0.001 \
+				or radius > output_radius + 0.001 or not traveler.fits_walls_at(destination, feet, radius) \
+				or not traveler._is_dry(destination, feet) \
+				or not is_equal_approx(traveler._active_body_size(proposed), traveler.body_size * ratio):
+			return []
+		for identity in entities.list_ids():
+			var other := entities.get_entity(identity) as EntityBody
+			if other not in travelers and _placement_overlaps(traveler, destination, feet, other, ratio):
+				return []
+		result.append(proposed)
+	return result
+
+
+func _start_portal_journey(from: int) -> bool:
+	if _portal_journey.stage != PortalJourney.Stage.IDLE or from not in [0, 1]:
+		return false
+	var destination := _portable_portal_point(1 - from)
+	if _portable_arrival_sizes(actor.map_travelers(), destination, from).is_empty():
+		return false
+	_portal_journey.start(actor.position, destination, actor._impulse_velocity, from)
 	_hold_portal_travelers()
 	return true
 
@@ -3740,8 +3854,13 @@ func _tick_portal_journey(delta: float) -> void:
 	match journey.stage:
 		PortalJourney.Stage.TRANSIT:
 			if journey.elapsed >= PortalJourney.TRANSIT_SECONDS:
+				var travelers := actor.map_travelers()
+				var sizes := _portable_arrival_sizes(travelers, journey.destination, journey.source_portal)
 				_end_portal_journey()
-				if _portal_transfer(journey.destination, 0.0):
+				if not sizes.is_empty():
+					for index in travelers.size():
+						(travelers[index] as EntityBody).apply_precise_size(sizes[index])
+					_portal_transfer(journey.destination, 0.0, null, true)
 					actor._impulse_velocity = journey.impulse
 				else:
 					_restore_portal_origin(journey.entry)
@@ -6633,6 +6752,8 @@ func request_wand_parameter_edit(target_id: String, parameter_id: String, value:
 			and parameter_id == "COLLISION" and value is bool and backpack.set_solid(slot, value)
 	if target_id == CAMERA_TARGET_ID:
 		return is_instance_valid(_debug_editor) and parameter_id == "FOLLOW_TARGET" and _set_camera_target(value)
+	if target_id == PORTAL_SETTINGS_ID:
+		return _edit_portal_setting(parameter_id, value)
 	if target_id == SELF_TARGET_ID:
 		return is_instance_valid(_debug_editor) and _edit_active_luna(parameter_id, value)
 	if target_id == CURSOR_ID:
@@ -6774,13 +6895,13 @@ func _ordinary_arrival_points(address: String) -> Array[Vector2]:
 # Physical placement uses the same XY footprint and vertical body intervals
 # for travel, inventory, cursor placement and autonomous return. A stowed
 # body has no physical occupancy; visibility alone does not remove a body.
-func _placement_overlaps(body: ElevationBody, point: Vector2, height: float, other: EntityBody) -> bool:
+func _placement_overlaps(body: ElevationBody, point: Vector2, height: float, other: EntityBody, size_ratio: float = 1.0) -> bool:
 	if other == null or other == body or other.stowed:
 		return false
 	var other_height: float = other.motion.elevation
-	if height >= other_height + other.body_height() or other_height >= height + body.body_height():
+	if height >= other_height + other.body_height() or other_height >= height + body.body_height() * size_ratio:
 		return false
-	return point.distance_to(other.position) < other.foot_radius() + body.foot_radius()
+	return point.distance_to(other.position) < other.foot_radius() + body.foot_radius() * size_ratio
 
 
 func _ordinary_arrival_is_safe(address: String, point: Vector2, height: float = 0.0) -> bool:
@@ -8171,6 +8292,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					_toggle_debug_editor(Backpack.CAPACITY_ID)
 					get_viewport().set_input_as_handled()
 					return
+			if not is_instance_valid(_debug_editor) and _pointing_at_portable_portal(get_global_mouse_position()):
+				_toggle_debug_editor(PORTAL_SETTINGS_ID)
+				get_viewport().set_input_as_handled()
+				return
 			if _try_open_cursor_editor(pointer):
 				get_viewport().set_input_as_handled()
 				return
@@ -8298,6 +8423,8 @@ func get_wand_editor_tabs(target_id: String) -> Dictionary:
 	if slot >= 0 and _backpack_edit_permission() and slot < backpack.items.size() \
 			and backpack.items[slot].is_empty() and (not is_inside_backpack() or backpack.active_slot == slot):
 		return {"Ячейка": [{"id": "COLLISION", "label": "COLLISION", "kind": "bool", "value": backpack.slot_solid(slot)}]}
+	if target_id == PORTAL_SETTINGS_ID:
+		return _portal_settings_tabs()
 	if target_id == CAMERA_TARGET_ID and highland.camera_owned and _luna_self_rights():
 		return {"Камера": [{"id": "FOLLOW_TARGET", "label": "FOLLOW_TARGET", "kind": "enum",
 			"value": highland.camera_target, "choices": _camera_focus_options()}]}
@@ -8394,7 +8521,7 @@ func _toggle_debug_editor(selected: String = "") -> void:
 			return
 		_editor_luna = active_luna_body() if selected == SELF_TARGET_ID else null
 		_backpack_editor_slot = _backpack_slot_id(selected)
-		_wand_editor_target = selected if selected in [WandPair.ORIGINAL, WandPair.DUPLICATE] else ""
+		_wand_editor_target = selected if selected in [WandPair.ORIGINAL, WandPair.DUPLICATE, PORTAL_SETTINGS_ID] else ""
 		_open_debug_editor(selected)
 	elif not is_instance_valid(_debug_editor) and not get_wand_editor_tabs(Administrator.ID).is_empty():
 		_open_debug_editor(Administrator.ID)
@@ -9892,9 +10019,13 @@ func _draw() -> void:
 		if rare_kind == RareDirector.HAND:
 			RarePresentation.draw_on(self, rare_kind, rare_anchor, rare_elapsed, rare_body_scale, rare_tint)
 		_draw_sky_portal()
-		for endpoint in [edge.portal_a, edge.portal_b]:
-			if endpoint.size() == 2:
-				draw_arc(Vector2(endpoint[0], endpoint[1]) - Vector2(0, 15), 18.0, 0, TAU, 32, Color("dfa5f7"), 3.0)
+		for which in 2:
+			var point := _portable_portal_point(which)
+			if not point.is_finite():
+				continue
+			var radius := _portable_portal_radius(which)
+			var color: Color = EdgeState.PORTAL_COLORS[int(edge.portal_settings[which]["color"])]
+			draw_arc(point - Vector2(0, radius * 0.83), radius, 0, TAU, 32, color, 3.0)
 		if not ghost_offer.is_empty():
 			var p := _ghost_point()
 			draw_colored_polygon(PackedVector2Array([p + Vector2(-25, -7), p + Vector2(0, -22), p + Vector2(25, -7), p + Vector2(0, 8)]), Color(0.68, 0.87, 0.98, 0.72))

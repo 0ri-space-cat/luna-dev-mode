@@ -1034,18 +1034,29 @@ func movement_snapshot() -> Dictionary:
 	return {"size": get_parameter("size"), "speed": get_parameter("speed")}
 
 
-func restore_movement(state: Variant) -> bool:
-	if not state is Dictionary or state.size() != 2:
+func valid_precise_size(value: Variant) -> bool:
+	if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
 		return false
-	for key in ["size", "speed"]:
-		var checked: Dictionary = record.registry.normalize(record.category, key, state.get(key))
-		if not checked["ok"] or not is_equal_approx(float(state[key]), float(checked["value"])):
-			return false
-	var size_value := float(state["size"])
+	var spec: Dictionary = record.registry.get_spec(record.category, "size")
+	return not spec.is_empty() and float(value) >= float(spec["min"]) and float(value) <= float(spec["max"])
+
+
+# A portal validates the destination before applying its non-rounded size.
+# The normal editor still uses the shared parameter step.
+func apply_precise_size(value: float) -> void:
+	record.parameters["size"] = value
+	_apply_body_size(_active_body_size(value))
+
+
+func restore_movement(state: Variant) -> bool:
+	if not state is Dictionary or state.size() != 2 or not valid_precise_size(state.get("size")):
+		return false
+	var checked: Dictionary = record.registry.normalize(record.category, "speed", state.get("speed"))
+	if not checked["ok"] or not is_equal_approx(float(state["speed"]), float(checked["value"])):
+		return false
 	var speed_value := float(state["speed"])
-	_apply_body_size(_active_body_size(size_value))
+	apply_precise_size(float(state["size"]))
 	drive_multiplier = speed_value / 2.0
-	record.parameters["size"] = size_value
 	record.parameters["speed"] = speed_value
 	return true
 

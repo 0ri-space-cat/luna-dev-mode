@@ -255,7 +255,9 @@ func _send_body_through_portable_pair(game) -> bool:
 	assert(home.place_portal(1))
 	home._move_home_travelers(source, Edge.ID)
 	assert(home.place_portal(0))
+	home.edge.portal_settings[1]["scale"] = 1.25
 	var shell := home.entities.get_entity(Island.Life.SHELL_ID) as Island.EntityBody
+	var original_size := shell.body_size
 	var blocker := home.entities.get_entity(Island.Life.STONE_ID) as Island.EntityBody
 	home._place_friend(blocker, destination, 0.0)
 	var start := source - Vector2(33, 0)
@@ -266,7 +268,7 @@ func _send_body_through_portable_pair(game) -> bool:
 	assert(home.select_wand_spell(3) and home.cast_wand_spell(shell.position))
 	for frame in 65:
 		await physics_frame
-	assert(shell.position.x > start.x + 16.0 and shell.location_id == Edge.ID)
+	assert(shell.position.x > start.x + 16.0 and shell.location_id == Edge.ID and shell.body_size == original_size)
 	assert(home.actor.position == caster and home.entities.get_entity(Island.Life.SHELL_ID) == shell)
 	home._place_friend(blocker, destination + Vector2(45, 0), 0.0)
 	home._place_friend(shell, start, 0.0)
@@ -281,6 +283,7 @@ func _send_body_through_portable_pair(game) -> bool:
 	assert(game.save_game() and game.load_game())
 	shell = home.entities.get_entity(Island.Life.SHELL_ID) as Island.EntityBody
 	assert(shell.location_id == Edge.SERVICE and shell._impulse_velocity.x > 0.0)
+	assert(is_equal_approx(shell.body_size, original_size * 1.25))
 	for frame in 65:
 		if home.wand_magic.cooldowns[3] <= 0.0:
 			break
@@ -295,7 +298,7 @@ func _send_body_through_portable_pair(game) -> bool:
 		if shell.location_id == Edge.ID:
 			break
 	assert(shell.position.distance_to(source) < 10.0 and shell.location_id == Edge.ID)
-	assert(shell._impulse_velocity.x < 0.0 and home.actor.position == caster)
+	assert(shell._impulse_velocity.x < 0.0 and home.actor.position == caster and is_equal_approx(shell.body_size, original_size))
 	assert(home.apply_snapshot(initial))
 	return true
 
