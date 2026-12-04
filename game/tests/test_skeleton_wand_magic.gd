@@ -29,6 +29,8 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _echo_yuki_bench())
 	assert(home.apply_snapshot(baseline))
+	assert(await _echo_and_stasis_mia())
+	assert(home.apply_snapshot(baseline))
 	assert(await _blink_on_mountain_stairs())
 	assert(home.apply_snapshot(baseline))
 	assert(await _blink_back_through_start_island())
@@ -856,3 +858,57 @@ func _swap_meadow_banks() -> bool:
 	assert(home.actor.recoveries == 0 and home.actor.location_id == meadow)
 	assert(home.ice_remaining == 0.0 and home._plank_surface.is_empty())
 	return home.social.snapshot() == social_before
+
+func _echo_and_stasis_mia() -> bool:
+	# Use the existing evening walk in W2, without borrowing the flask,
+	# moving Mia by a fixture, or inserting samples into position history.
+	assert(_equip([6, 7], 1))
+	var origin := Vector2(2020, 825)
+	home._move_home_travelers(origin, home._entity_location(origin))
+	assert(home.world_clock.set_time_of_day(18 * 60))
+	var mia := home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
+	assert(mia != null and mia.motion.grounded and home.flask_state == 0)
+	var social_before: Dictionary = home.social.snapshot()
+	var access_before: Dictionary = home.access.snapshot()
+	var count := home.entities.count_live()
+	var health: int = mia.get_parameter("health")
+	var past := Vector3.INF
+	for frame in 150:
+		await physics_frame
+		past = home._phase_history.past_position(mia.entity_id, mia.get_instance_id(), home._phase_scene(mia.position), 1)
+		if past.is_finite() and mia.motion.grounded and mia.position.y > past.y + 12.0:
+			break
+	assert(past.is_finite() and mia.position.y > past.y + 12.0, "W2: evening walk did not produce a usable history")
+	assert(home._entity_location(mia.position) == home._entity_location(origin))
+	var moved := mia.position
+	assert(game.save_game() and game.load_game())
+	mia = home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
+	assert(mia.position.is_equal_approx(moved))
+	assert(home._phase_history.past_position(mia.entity_id, mia.get_instance_id(), home._phase_scene(mia.position), 1) == past)
+	assert(home.select_wand_spell(0) and home.cast_wand_spell(mia.position), "W2: saved history could not be used by TIME_ECHO")
+	var restored := Vector2(past.x, past.y)
+	assert(mia.position.is_equal_approx(restored) and home.actor.position == origin)
+	assert(mia.get_parameter("health") == health and mia.motion.grounded)
+	# The real schedule remains in force, but Stasis briefly holds its body.
+	assert(home.select_wand_spell(1) and home.cast_wand_spell(mia.position))
+	assert(mia.magic_stasis_remaining > 0.0 and home.wand_spatial._stasis_target == mia)
+	assert(game.save_game() and game.load_game())
+	mia = home.entities.get_entity(Island.Life.MIA_ID) as Island.EntityBody
+	assert(home.wand_spatial._stasis_target == mia and mia.magic_stasis_remaining > 0.0)
+	for frame in 12:
+		await physics_frame
+		assert(mia.position.is_equal_approx(restored) and mia.magic_stasis_remaining > 0.0)
+	for frame in 150:
+		await physics_frame
+		if mia.magic_stasis_remaining <= 0.0:
+			break
+	assert(mia.magic_stasis_remaining <= 0.0)
+	for frame in 90:
+		await physics_frame
+		if mia.position.y > restored.y + 8.0:
+			break
+	assert(mia.position.y > restored.y + 8.0, "W2: Mia did not resume her evening walk")
+	assert(mia.get_parameter("health") == health and home.actor.position == origin)
+	assert(home.entities.count_live() == count and home.flask_state == 0)
+	assert(home.social.snapshot() == social_before and home.access.snapshot() == access_before)
+	return true
