@@ -45,12 +45,15 @@ const H4_NOTE := Vector2(2115, 1880)
 const H6_RUNE := Vector2(1885, 1445)
 const TREE_POCKET := Rect2(1740, 244, 60, 61)
 const CAMERA_POINT := Vector2(1770, 265)
+# The tree's ordinary roots have a distinct collision bit. A shared solid
+# wall bit would keep them solid even when a ghost excludes these walls.
+const ROOT_WALL_LAYER := 512
 const ROOT_WALLS := [
-	{"bounds": Rect2(1725, 230, 90, 14), "height": 110.0, "layer": 2},
-	{"bounds": Rect2(1725, 244, 15, 76), "height": 110.0, "layer": 2},
-	{"bounds": Rect2(1800, 244, 15, 76), "height": 110.0, "layer": 2},
-	{"bounds": Rect2(1740, 305, 21, 15), "height": 110.0, "layer": 2},
-	{"bounds": Rect2(1779, 305, 21, 15), "height": 110.0, "layer": 2},
+	{"bounds": Rect2(1725, 230, 90, 14), "height": 110.0, "layer": ROOT_WALL_LAYER, "ghost_permeable": true},
+	{"bounds": Rect2(1725, 244, 15, 76), "height": 110.0, "layer": ROOT_WALL_LAYER, "ghost_permeable": true},
+	{"bounds": Rect2(1800, 244, 15, 76), "height": 110.0, "layer": ROOT_WALL_LAYER, "ghost_permeable": true},
+	{"bounds": Rect2(1740, 305, 21, 15), "height": 110.0, "layer": ROOT_WALL_LAYER, "ghost_permeable": true},
+	{"bounds": Rect2(1779, 305, 21, 15), "height": 110.0, "layer": ROOT_WALL_LAYER, "ghost_permeable": true},
 ]
 const STRENGTHS := [1.0, 0.5, 0.25, 1.5]
 
