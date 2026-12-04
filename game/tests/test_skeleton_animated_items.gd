@@ -26,7 +26,11 @@ func _run() -> void:
 	await physics_frame
 	home.mia_experienced = true
 	home.flask_state = 1
+	assert(home.access.set_wand_mode(home.AccessState.PLAYFUL))
+	assert(home.access.set_wand_mode(home.AccessState.DEVELOPER))
+	var baseline: Dictionary = home.make_snapshot()
 	assert(await _companion())
+	assert(home.apply_snapshot(baseline))
 	assert(await _umbrella())
 	game.queue_free()
 	await process_frame
@@ -43,7 +47,9 @@ func _companion() -> bool:
 	home._place_friend(umbrella, START + Vector2(72, 0), 0.0)
 	assert(umbrella.set_parameter("alive", false))
 	var original_health: int = umbrella.get_parameter("health")
-	assert(_fill(["Eterna", "Amora"], "ALC-R31") and await _throw_to(umbrella))
+	assert(_fill(["Eterna", "Amora"], "ALC-R31"))
+	assert(home._commit_flask_program({"effects": [{"id": "ANIMATE_COMPANION", "value": 4}]}))
+	assert(await _throw_to(umbrella))
 	assert(umbrella.get_parameter("alive") and umbrella.alchemy_disposition["mode"] == "COMPANION")
 	assert(umbrella.alchemy_disposition["source"] == home.actor.entity_id)
 	assert(game.save_game() and game.load_game())
@@ -54,12 +60,14 @@ func _companion() -> bool:
 	home._place_friend(fox, START + Vector2(95, 0), 0.0)
 	assert(fox.set_parameter("luna_relation", "HOSTILE"))
 	assert(fox.set_parameter("behavior_mode", "CHASE"))
-	assert(umbrella._alchemy_social_target() == fox)
-	umbrella._alchemy_social_direction(fox)
-	assert(fox._impulse_velocity.x > 0.0 and umbrella.alchemy_disposition["cooldown"] > 0.0)
-	umbrella.alchemy_disposition["remaining"] = 0.2
-	for frame in 10:
+	assert(fox.set_parameter("target_group", "LUNA"))
+	for frame in 15:
 		await physics_frame
+		if umbrella.alchemy_disposition["cooldown"] > 0.0:
+			break
+	assert(umbrella._alchemy_social_target() == fox)
+	assert(fox._impulse_velocity.x > 0.0 and umbrella.alchemy_disposition["cooldown"] > 0.0)
+	assert(await _wait_for_expiry(umbrella))
 	assert(not umbrella.get_parameter("alive") and umbrella.get_parameter("health") == original_health)
 	assert(umbrella.entity_id == UMBRELLA and umbrella.alchemy_disposition.is_empty())
 	return true
@@ -70,7 +78,9 @@ func _umbrella() -> bool:
 	var umbrella := home.entities.get_entity(UMBRELLA) as Island.EntityBody
 	home._place_friend(umbrella, START + Vector2(72, 0), 0.0)
 	assert(umbrella.set_parameter("alive", true))
-	assert(_fill(["Eterna", "Odio"], "ALC-R32") and await _throw_to(umbrella))
+	assert(_fill(["Eterna", "Odio"], "ALC-R32"))
+	assert(home._commit_flask_program({"effects": [{"id": "ANIMATE_UMBRELLA", "value": 4}]}))
+	assert(await _throw_to(umbrella))
 	assert(umbrella.get_parameter("alive") and umbrella.alchemy_disposition["mode"] == "UMBRELLA")
 	assert(game.save_game() and game.load_game())
 	umbrella = home.entities.get_entity(UMBRELLA)
@@ -91,9 +101,7 @@ func _umbrella() -> bool:
 	assert(umbrella.position.distance_to(home.actor.position) < distance_before)
 	assert(home.actor.get_parameter("health") == health)
 	assert(umbrella.get_parameter("alive"))
-	umbrella.alchemy_disposition["remaining"] = 0.2
-	for frame in 30:
-		await physics_frame
+	assert(await _wait_for_expiry(umbrella))
 	assert(umbrella.get_parameter("alive") and umbrella.alchemy_disposition.is_empty())
 	assert(umbrella.entity_id == UMBRELLA)
 	return true
@@ -124,3 +132,11 @@ func _throw_to(target: Island.EntityBody) -> bool:
 
 func _move_luna(point: Vector2) -> void:
 	home._move_home_travelers(point, home._entity_location(point))
+
+
+func _wait_for_expiry(item: Island.EntityBody) -> bool:
+	for frame in 160:
+		if item.alchemy_disposition.is_empty():
+			return true
+		await physics_frame
+	return false

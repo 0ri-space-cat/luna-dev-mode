@@ -31,6 +31,7 @@ func _run() -> void:
 	var cases: Array[Callable] = [_ghost_roots, _roots_on_trollik, _sink_on_trollik,
 		_garden_and_healing, _magnetic_branch, _wind_on_meadow_branch, _stone_in_mountain_wind,
 		_vortex_native_fox, _dormancy_on_meadow_fox,
+		_animation_on_city_umbrella, _meadow_branch_defends_luna,
 		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
 		_long_ice_crossing, _long_air_route, _cave_temporary_supports, _magma_on_shallow_bed,
 		_bubble_retreat, _spatial_glitch_meadow, _fog_on_trollik,
@@ -301,6 +302,95 @@ func _dormancy_on_meadow_fox() -> bool:
 	assert(_mix("ALC-R09", ["Limbo"]) and home._throw_flask(fox.position) and await _portion())
 	assert(fox.get_parameter("alive") and fox.life_suspended_remaining == 0.0 and fox.death_remaining == 0.0)
 	return fox.get_parameter("luna_relation") == relation and home.entities.count_live() == population
+
+
+func _animation_on_city_umbrella() -> bool:
+	var city := Island.City
+	var umbrella := home.entities.get_entity(city.UMBRELLA) as Island.EntityBody
+	var ray := home.entities.get_entity(city.RAY) as Island.EntityBody
+	var initial := umbrella.position
+	var health: int = home.actor.get_parameter("health")
+	var source := initial + Vector2(0, 21)
+	assert(home._ordinary_arrival_is_safe(city.CITY_ID, source))
+	_move(source)
+	assert(_mix("ALC-R31", ["Eterna", "Amora"]) and home._throw_flask(umbrella.position) and await _portion())
+	assert(umbrella.alchemy_disposition.get("mode") == "COMPANION")
+	# Give the item time to reach its normal following distance. In this
+	# street nobody is pursuing Luna, including the resting ray.
+	assert(await _walk(source + Vector2(40, 0)))
+	for frame in 27:
+		await physics_frame
+	assert(umbrella.position.distance_to(initial) > 10.0)
+	assert(umbrella.alchemy_disposition["cooldown"] == 0.0 and home.actor._impulse_velocity == Vector2.ZERO)
+	assert(game.save_game() and game.load_game())
+	umbrella = home.entities.get_entity(city.UMBRELLA)
+	ray = home.entities.get_entity(city.RAY)
+	assert(umbrella.alchemy_disposition.get("mode") == "COMPANION")
+	assert(_mix("ALC-R32", ["Eterna", "Odio"]) and home._throw_flask(umbrella.position) and await _portion())
+	assert(umbrella.alchemy_disposition.get("mode") == "UMBRELLA")
+	for frame in 210:
+		if umbrella.alchemy_disposition["cooldown"] > 0.0:
+			break
+		await physics_frame
+	assert(umbrella.alchemy_disposition["cooldown"] > 0.0)
+	assert(umbrella._alchemy_social_target() != home.actor and home.actor._impulse_velocity == Vector2.ZERO)
+	var bench := home.entities.get_entity(city.BENCH) as Island.EntityBody
+	assert(ray._impulse_velocity.length() > 0.0 or bench._impulse_velocity.length() > 0.0)
+	assert(ray.get_parameter("alive") and home.actor.get_parameter("health") == health)
+	assert(game.save_game() and game.load_game())
+	umbrella = home.entities.get_entity(city.UMBRELLA)
+	assert(umbrella.alchemy_disposition.get("mode") == "UMBRELLA" and umbrella.get_parameter("alive"))
+	return umbrella.alchemy_disposition["original_alive"] and umbrella.location_id == city.CITY_ID
+
+
+func _meadow_branch_defends_luna() -> bool:
+	var id := Meadow.PLANK_ID
+	var branch := home.entities.get_entity(id) as Island.EntityBody
+	var trollik := home.entities.get_entity(Meadow.TROLLIK_ID) as Island.EntityBody
+	assert(not branch.get_parameter("alive") and trollik.get_parameter("behavior_mode") == "CHASE")
+	var original_health: int = branch.get_parameter("health")
+	_move(Meadow.PLANK_START + Vector2(0, 21))
+	assert(home.interact() and branch.is_carried())
+	for point in [Vector2(1377, 435), Vector2(1377, 597), Vector2(1900, 597), Vector2(1900, 410)]:
+		assert(await _walk(point, 300) and home.actor.motion.grounded)
+	assert(home.actor.try_place_carried(Vector2(1890, 385), 0.0))
+	assert(_mix("ALC-R31", ["Eterna", "Amora"]) and home._throw_flask(branch.position) and await _portion())
+	assert(branch.get_parameter("alive") and branch.alchemy_disposition.get("mode") == "COMPANION")
+	for frame in 150:
+		if branch.alchemy_disposition["cooldown"] > 0.0:
+			break
+		await physics_frame
+	assert(trollik.is_pursuing(home.actor.entity_id) and branch.alchemy_disposition["cooldown"] > 0.0)
+	assert(trollik._impulse_velocity.dot(trollik.position - home.actor.position) > 0.0)
+	assert(home.actor._impulse_velocity == Vector2.ZERO and home._plank_surface.is_empty())
+	assert(game.save_game() and game.load_game())
+	branch = home.entities.get_entity(id)
+	assert(branch.get_parameter("alive") and not branch.alchemy_disposition["original_alive"])
+	var lived_for: float = branch.alchemy_disposition["remaining"]
+	assert(_mix("ALC-R14", ["Amora"]) and await _cast_at_branch(branch))
+	assert(branch.alchemy_social_mode() == "CHARM" and branch.alchemy_disposition["remaining"] < lived_for)
+	var snapshot: Dictionary = home.make_snapshot()
+	var saved_branch: Dictionary = snapshot["entities"].filter(func(entry): return entry["id"] == id)[0]
+	var saved_mood: float = saved_branch["alchemy_disposition"]["attitude"]["remaining"]
+	await physics_frame
+	await physics_frame
+	assert(saved_branch["alchemy_disposition"]["attitude"]["remaining"] == saved_mood)
+	assert(branch.alchemy_disposition["attitude"]["remaining"] < saved_mood)
+	assert(game.save_game() and game.load_game())
+	branch = home.entities.get_entity(id)
+	assert(branch.alchemy_social_mode() == "CHARM" and not branch.alchemy_disposition["original_alive"])
+	assert(_mix("ALC-R09", ["Limbo"]) and await _cast_at_branch(branch))
+	assert(not branch.get_parameter("alive") and branch.alchemy_disposition.is_empty())
+	return branch.get_parameter("health") == original_health and branch.get_parameter("pickable")
+
+
+func _cast_at_branch(branch: Island.EntityBody) -> bool:
+	for direction: Vector2 in [Vector2.DOWN, Vector2.RIGHT, Vector2.LEFT, Vector2.UP]:
+		var approach := branch.position + direction * 26.0
+		if home._ordinary_arrival_is_safe(Meadow.LOCATION_ID, approach):
+			_move(approach)
+			return home._throw_flask(branch.position) and await _portion()
+	return false
 
 
 func _wind_on_meadow_branch() -> bool:

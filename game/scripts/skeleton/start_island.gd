@@ -2562,7 +2562,7 @@ func _tamagotchi_can_bind(body: EntityBody) -> bool:
 		return true
 	if body is AxolotlGuard:
 		return not waterfall_guardian._is_hostile(body)
-	return body.get_parameter("luna_relation") != "HOSTILE" and body.alchemy_disposition.get("mode") != "RAGE" \
+	return body.get_parameter("luna_relation") != "HOSTILE" and body.alchemy_social_mode() != "RAGE" \
 		and (body.get_parameter("behavior_mode") != "CHASE" or body.get_parameter("target_group") != "LUNA")
 
 

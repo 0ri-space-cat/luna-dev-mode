@@ -117,7 +117,9 @@ func set_stowed(value: bool) -> void:
 
 # Personal loyalty blocks outgoing directed harm, not damage from the world.
 func can_directly_harm(target_id: String) -> bool:
-	return not stowed and (companion_owner.is_empty() or target_id != companion_owner)
+	if stowed or (not companion_owner.is_empty() and target_id == companion_owner):
+		return false
+	return target_id != alchemy_disposition.get("source") or alchemy_disposition.get("mode") not in ["COMPANION", "UMBRELLA"]
 
 
 func get_parameter(key: String) -> Variant:
@@ -440,6 +442,11 @@ func _finish_animated_item() -> void:
 
 func start_alchemy_disposition(mode: String, source: String, seconds: float) -> void:
 	var cooldown: float = alchemy_disposition.get("cooldown", 0.0) if mode == "RAGE" else 0.0
+	if alchemy_disposition.has("original_alive"):
+		# A mood can change while the effect that keeps the item alive runs on.
+		alchemy_disposition["attitude"] = {"mode": mode, "remaining": seconds}
+		alchemy_disposition["cooldown"] = cooldown
+		return
 	alchemy_disposition = {"mode": mode, "source": source, "remaining": seconds, "cooldown": cooldown}
 
 
@@ -471,9 +478,17 @@ func tick_body_potions(delta: float) -> void:
 	if not alchemy_disposition.is_empty():
 		alchemy_disposition["remaining"] = maxf(0.0, alchemy_disposition["remaining"] - delta)
 		alchemy_disposition["cooldown"] = maxf(0.0, alchemy_disposition["cooldown"] - delta)
+		var attitude: Dictionary = alchemy_disposition.get("attitude", {})
+		if not attitude.is_empty():
+			attitude["remaining"] = maxf(0.0, attitude["remaining"] - delta)
+			if attitude["remaining"] == 0.0:
+				alchemy_disposition.erase("attitude")
 		if alchemy_disposition["remaining"] == 0.0 or not get_parameter("alive"):
+			var source: String = alchemy_disposition["source"]
 			_finish_animated_item()
 			alchemy_disposition.clear()
+			if get_parameter("alive") and not attitude.is_empty() and attitude["remaining"] > 0.0:
+				start_alchemy_disposition(attitude["mode"], source, attitude["remaining"])
 	if titan_remaining > 0.0:
 		titan_remaining = maxf(0.0, titan_remaining - delta)
 		if titan_remaining == 0.0:
@@ -893,6 +908,13 @@ func _can_sense_social_target(target: SkeletonElevationBody2D) -> bool:
 		and absf(target.motion.elevation - motion.elevation) <= 16.0
 
 
+func is_pursuing(identity: String) -> bool:
+	return _can_act() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE" \
+		and not alchemy_pauses_pursuit() and not _uses_alchemy_social_motion() \
+		and not autonomous_destination.is_finite() and not magic_illusion_target.is_finite() \
+		and brain.last_resolved_mode == "CHASE" and brain.last_target_id == identity
+
+
 func sensed_angel() -> SkeletonElevationBody2D:
 	if not is_instance_valid(angel_source) or angel_source.get("angel_remaining") <= 0.0 \
 			or not _can_sense_social_target(angel_source) or is_attached() or has_passenger() \
@@ -901,15 +923,20 @@ func sensed_angel() -> SkeletonElevationBody2D:
 	return angel_source
 
 
+func alchemy_social_mode() -> String:
+	var attitude: Dictionary = alchemy_disposition.get("attitude", {})
+	return attitude.get("mode", alchemy_disposition.get("mode", ""))
+
+
 func _uses_alchemy_social_motion() -> bool:
-	if garden_calm and alchemy_disposition.get("mode") in ["RAGE", "UMBRELLA"]:
+	if garden_calm and alchemy_social_mode() in ["RAGE", "UMBRELLA"]:
 		return false
 	return not alchemy_disposition.is_empty() and not is_attached() and not has_passenger() \
 		and get_parameter("control_source") == "NONE"
 
 
 func _alchemy_social_target() -> SkeletonElevationBody2D:
-	var mode: String = alchemy_disposition["mode"]
+	var mode := alchemy_social_mode()
 	var source := world_registry.get_entity(alchemy_disposition["source"]) as SkeletonElevationBody2D
 	if mode in ["CHARM", "UMBRELLA"] and _can_sense_social_target(source):
 		if mode == "UMBRELLA":
@@ -930,7 +957,8 @@ func _alchemy_social_target() -> SkeletonElevationBody2D:
 
 func _nearest_social_target(exclude_luna: bool, source: SkeletonElevationBody2D,
 		protect_source: bool = false) -> SkeletonElevationBody2D:
-	if alchemy_disposition["mode"] == "RAGE" and is_alchemically_wet():
+	var mode := alchemy_social_mode()
+	if mode == "RAGE" and is_alchemically_wet():
 		return null
 	var nearest: SkeletonElevationBody2D
 	var nearest_distance := INF
@@ -938,10 +966,10 @@ func _nearest_social_target(exclude_luna: bool, source: SkeletonElevationBody2D,
 		if entry["group"] == "LUNA" and (exclude_luna or luna_obscured):
 			continue
 		var target := world_registry.get_entity(entry["id"]) as SkeletonElevationBody2D
-		if not _can_sense_social_target(target) or (alchemy_disposition["mode"] == "RAGE" and not can_directly_harm(target.entity_id)):
+		if not _can_sense_social_target(target) or (mode == "RAGE" and not can_directly_harm(target.entity_id)):
 			continue
-		if protect_source and (target == source or target.get_parameter("luna_relation") != "HOSTILE" \
-				or target.get_parameter("behavior_mode") != "CHASE" \
+		if protect_source and (target == source or not target.has_method("is_pursuing") \
+				or not target.is_pursuing(source.entity_id) \
 				or source.position.distance_to(target.position) > ALCHEMY_PROTECTION_RANGE):
 			continue
 		var distance := position.distance_squared_to(target.position)
@@ -955,7 +983,7 @@ func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
 	if stowed:
 		return Vector2.ZERO
 	var gap := foot_radius() + target.foot_radius()
-	var mode: String = alchemy_disposition["mode"]
+	var mode := alchemy_social_mode()
 	if not can_directly_harm(target.entity_id):
 		return _approach_on_support(target.position, gap + 12.0)
 	if mode in ["CHARM", "UMBRELLA"] and target.entity_id == alchemy_disposition["source"]:
@@ -1163,7 +1191,7 @@ func _draw() -> void:
 		draw_arc(center, radius + 7.0, 0.1, end, 16, tint, 1.5, true)
 		draw_arc(center, radius + 7.0, PI + 0.1, PI + end, 16, tint, 1.5, true)
 	if not alchemy_disposition.is_empty():
-		var tint := Color("f49b67") if alchemy_disposition["mode"] in ["RAGE", "UMBRELLA"] else Color("dfb7fa")
+		var tint := Color("f49b67") if alchemy_social_mode() in ["RAGE", "UMBRELLA"] else Color("dfb7fa")
 		draw_arc(center, radius + 11.0, 0.0, TAU, 20, tint, 1.5, true)
 	if sink_remaining > 0.0:
 		var ground := Vector2(0.0, -motion.elevation - SINK_DEPTH)

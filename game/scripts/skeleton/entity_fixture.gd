@@ -183,7 +183,7 @@ func make_snapshot() -> Dictionary:
 		if body.tempo_remaining > 0.0:
 			data["alchemy_tempo"] = {"fast": body.tempo_fast, "remaining": body.tempo_remaining}
 		if not body.alchemy_disposition.is_empty() and body.get_parameter("alive"):
-			data["alchemy_disposition"] = body.alchemy_disposition.duplicate()
+			data["alchemy_disposition"] = body.alchemy_disposition.duplicate(true)
 		if body.jet_remaining > 0.0:
 			data["alchemy_jet"] = body.jet_remaining
 		if body.glide_remaining > 0.0:
@@ -326,7 +326,7 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		if not _valid_alchemy_disposition(disposition, body):
 			body.free()
 			return null
-		body.alchemy_disposition = disposition.duplicate()
+		body.alchemy_disposition = disposition.duplicate(true)
 		var tempo: Variant = state.get("alchemy_tempo", {})
 		if not tempo is Dictionary or (not tempo.is_empty() and (tempo.size() != 2 or not tempo.get("fast") is bool \
 				or not _valid_effect_duration(tempo.get("remaining"), ConsumableProfile.TEMPO_LIMIT) \
@@ -446,7 +446,13 @@ func _valid_alchemy_disposition(state: Variant, body: EntityBody) -> bool:
 		var original_alive: Variant = state.get("original_alive")
 		var original_health: Variant = state.get("original_health")
 		var health_spec: Dictionary = body.record.registry.get_spec(body.record.category, "health")
-		return state.size() == 6 and body.supports_animated_item() and source == ENTITY_ID \
+		var attitude: Variant = state.get("attitude", {})
+		var attitude_valid: bool = attitude is Dictionary and (not state.has("attitude") or (attitude.size() == 2 \
+			and attitude.get("mode") in ["CHARM", "RAGE"] \
+			and _valid_effect_duration(attitude.get("remaining"), ConsumableProfile.DISPOSITION_LIMIT) \
+			and float(attitude["remaining"]) > 0.0))
+		return state.size() == 6 + int(state.has("attitude")) and attitude_valid \
+			and body.supports_animated_item() and source == ENTITY_ID \
 			and original_alive is bool and typeof(original_health) == TYPE_INT \
 			and int(original_health) >= health_spec["min"] and int(original_health) <= health_spec["max"] \
 			and base_valid
