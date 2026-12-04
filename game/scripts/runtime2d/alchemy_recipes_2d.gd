@@ -46,6 +46,7 @@ const RECIPES := {
 	"Cosmo+Geo+Limbo": "ALC-R42",
 	"Cosmo+Limbo": "ALC-R43",
 	"Cosmo+Eterna": "ALC-R44",
+	"Limbo+Tempo": "ALC-R45",
 	"Cryo+Geo": "ALC-R01",
 	"Lumo+Pyro": "ALC-R08",
 	"Hydro+Limbo": "ALC-R09",
@@ -104,6 +105,7 @@ const NAMES := {
 	"ALC-R42": "Зелье чёрной дыры",
 	"ALC-R43": "Зелье уменьшения",
 	"ALC-R44": "Зелье увеличения",
+	"ALC-R45": "Сонное зелье",
 }
 
 

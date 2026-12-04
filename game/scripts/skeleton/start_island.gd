@@ -287,6 +287,7 @@ const WandMagic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const WandSpatial = preload("res://scripts/skeleton/wand_spatial_magic_2d.gd")
 var wand_spatial: WandSpatial
 const FLASK_AIM_SECONDS := 0.33
+const SELF_SLEEP_LIMIT := 4.0
 var mia_experienced := false
 var mia_route_step := 0
 var _lab_ice := ActiveDuration.new(ICE_DURATION_LIMIT)
@@ -6146,6 +6147,12 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 			"HEAL", "REGEN", "ANGEL_AURA", "MAGNET", "ENERGY", "FLY", "JET", "GLIDE", "GLOW", "CLEAR", "TEMPO":
 				if receiver == null:
 					return false
+			"SLEEP":
+				if receiver == null or not receiver.can_fall_asleep() \
+						or (receiver == actor and (not actor.motion.grounded \
+							or not can_return_traveler(actor.position, actor.motion.elevation) \
+							or not actor._is_dry(actor.position, actor.motion.elevation))):
+					return false
 			"ANIMATE_COMPANION", "ANIMATE_UMBRELLA":
 				if receiver == null or not receiver.supports_animated_item():
 					return false
@@ -6247,6 +6254,10 @@ func _apply_consumable(effects: Array, receiver: EntityBody, impact: Vector2 = V
 				receiver.start_glide(amount)
 			"TEMPO":
 				receiver.start_tempo(amount)
+			"SLEEP":
+				var seconds := minf(float(amount), SELF_SLEEP_LIMIT) if receiver == actor else float(amount)
+				if not receiver.try_fall_asleep(seconds):
+					return false
 			"ANIMATE_COMPANION":
 				if not receiver.start_animated_item("COMPANION", actor.entity_id, amount):
 					return false
@@ -7450,6 +7461,8 @@ func _physics_process(delta: float) -> void:
 		_status.text += "  ·  Парение %d с" % ceili(actor.glide_remaining)
 	if actor.stone_remaining > 0.0:
 		_status.text += "  ·  Камень %d с" % ceili(actor.stone_remaining)
+	if actor.sleep_remaining > 0.0:
+		_status.text += "  ·  Сон %d с" % ceili(actor.sleep_remaining)
 	if actor.titan_remaining > 0.0:
 		_status.text += "  ·  Титан %d с" % ceili(actor.titan_remaining)
 	if _world_haste.remaining > 0.0:

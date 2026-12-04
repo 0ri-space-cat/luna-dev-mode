@@ -5,6 +5,7 @@ const EntityRecord = preload("res://scripts/core/entity_record.gd")
 const Parameters = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 
 const Brain = preload("res://scripts/runtime2d/behavior_brain_2d.gd")
+const ConsumableProfile = preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const HeroProfile = preload("res://scripts/skeleton/hero_profile_2d.gd")
 const COMPOSED_PET_ID := "TAMAGOTCHI_PET"
 const SEAT_HEIGHT := 16.0
@@ -38,7 +39,7 @@ var autonomous_destination := Vector2.INF
 # Transient flight intent, derived from ordinary resident schedule.
 var autonomous_flight_target := Vector3.INF
 var _autonomous_flight_engaged := false
-const MAX_SLEEP_SECONDS := 40.0
+const MAX_SLEEP_SECONDS := float(ConsumableProfile.SLEEP_LIMIT)
 var sleep_remaining := 0.0
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
@@ -768,10 +769,14 @@ func jump() -> void:
 		super.jump()
 
 
+func can_fall_asleep() -> bool:
+	return get_parameter("alive") and visible and not stowed and not vortex_captured \
+		and not is_attached() and not has_passenger() \
+		and (motion.grounded or (can_swim() and _current_water() != null))
+
+
 func try_fall_asleep(seconds: float) -> bool:
-	if not is_finite(seconds) or seconds <= 0.0 or not get_parameter("alive") or not visible \
-			or stowed or vortex_captured or is_attached() or has_passenger() \
-			or (not motion.grounded and not (can_swim() and _current_water() != null)):
+	if not is_finite(seconds) or seconds <= 0.0 or not can_fall_asleep():
 		return false
 	sleep_remaining = maxf(sleep_remaining, minf(seconds, MAX_SLEEP_SECONDS))
 	_stop_active_motion()

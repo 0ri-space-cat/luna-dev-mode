@@ -99,6 +99,13 @@ func _fight_and_edit(guard: Node) -> bool:
 	home._move_home_travelers(near_hit, Map.PLACE)
 	await create_timer(0.65, true, false, true).timeout
 	assert(not is_instance_valid(home._debug_editor) and game.system_pause.mode.is_empty())
+	assert(await _throw_sleep_at_guard(guard))
+	guard = home.entities.get_entity(Map.ID)
+	assert(guard.get_parameter("asleep") and guard.get_parameter("alive") and not director._is_hostile(guard))
+	assert(not director._can_interrupt_editor(guard) and guard.collision_layer == 0)
+	assert(await _walk([Vector2(8515, 3105), near_hit]) and guard.get_parameter("asleep"))
+	guard.take_nonlethal_damage(1)
+	assert(not guard.get_parameter("asleep"))
 	assert(_play_lullaby() and guard.get_parameter("alive") and guard.get_parameter("asleep"))
 	assert(guard.sleep_remaining > 20.0 and guard.life_suspended_remaining == 0.0)
 	assert(game.save_game() and game.load_game())
@@ -128,6 +135,23 @@ func _fight_and_edit(guard: Node) -> bool:
 	guard = home.entities.get_entity(Map.ID)
 	assert(guard.get_parameter("health") == 54 and guard.get_parameter("luna_relation") == "FRIEND")
 	assert(home.actor.get_parameter("health") == 75 and guard.collision_layer == 0)
+	return true
+
+
+func _throw_sleep_at_guard(guard: Node) -> bool:
+	home.mia_experienced = true
+	home.flask_state = 1
+	home._fill_flask("ALC-R45")
+	assert(home._throw_flask(guard.position))
+	for frame in 100:
+		await physics_frame
+		if not is_instance_valid(home._flask_portion):
+			break
+	assert(guard.get_parameter("alive") and guard.get_parameter("asleep"))
+	assert(guard.life_suspended_remaining == 0.0 and guard.sleep_remaining > 0.0)
+	assert(game.save_game() and game.load_game())
+	await physics_frame
+	await physics_frame
 	return true
 
 

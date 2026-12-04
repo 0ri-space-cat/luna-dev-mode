@@ -11,6 +11,7 @@ const SIZE_POTION_LIMIT := 35
 const TEMPO_LIMIT := 32
 const WORLD_HASTE_LIMIT := 60
 const DISPOSITION_LIMIT := 40
+const SLEEP_LIMIT := 40
 const DISPOSITION_EFFECTS := ["CHARM", "RAGE", "COMPANION", "UMBRELLA"]
 const SIZE_EFFECTS := ["COSMO", "SHRINK", "GROW", "TITAN"]
 const GLOW_LIMIT := 35
@@ -80,6 +81,7 @@ const EFFECTS := {
 	"NIGHT": {"argument": "", "max": 0, "food": false},
 	"MORI": {"argument": "", "max": 0, "food": false},
 	"DORMANT": {"argument": "SECONDS", "max": DORMANT_LIMIT, "food": false},
+	"SLEEP": {"argument": "SECONDS", "max": SLEEP_LIMIT, "food": false},
 }
 const RECIPES := {
 	"ALC-R01": [{"id": "STONE", "value": 18}],
@@ -126,6 +128,7 @@ const RECIPES := {
 	"ALC-R42": [{"id": "VORTEX", "value": 9}],
 	"ALC-R43": [{"id": "SHRINK", "value": 18}],
 	"ALC-R44": [{"id": "GROW", "value": 18}],
+	"ALC-R45": [{"id": "SLEEP", "value": 20}],
 }
 
 
@@ -161,6 +164,9 @@ static func valid_effects(effects: Variant, food: bool) -> bool:
 	if used.has("VORTEX") and used.size() != 1:
 		return false
 	if used.has("SINK") and (has_size_effect or used.has("SHIFT") or used.has("PHASE_SHIFT")):
+		return false
+	if used.has("SLEEP") and (used.has("DORMANT") or used.has("SINK") or used.has("GHOST") \
+			or used.has("SHIFT") or used.has("PHASE_SHIFT")):
 		return false
 	return not used.has("MORI") or used.size() == 1
 

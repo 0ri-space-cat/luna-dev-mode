@@ -195,7 +195,8 @@ func _run() -> void:
 	for point in [Vector2(2055, 351), Vector2(2130, 351), Vector2(2240, 351),
 			Vector2(2240, 525), Vector2(2140, 525), Vector2(2140, 730), Mia.STATION]:
 		assert(await _walk_to(scene, point), "Mia approach %s" % point)
-	assert(Recipes.RECIPES.size() == 56 and Recipes.NAMES.size() == 44)
+	assert(Recipes.RECIPES.size() == 57 and Recipes.NAMES.size() == 45)
+	assert(Recipes.resolve(["Tempo", "Limbo"]) == "ALC-R45")
 	assert(Recipes.resolve(["Limbo", "Lumo"]) == "ALC-R30")
 	assert(Recipes.resolve(["Pyro", "Lumo"]) == "ALC-R08")
 	assert(Recipes.resolve(["Lumo", "Lumo"]).is_empty())

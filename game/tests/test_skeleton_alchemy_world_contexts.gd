@@ -30,7 +30,7 @@ func _run() -> void:
 	var baseline: Dictionary = home.make_snapshot()
 	var cases: Array[Callable] = [_ghost_roots, _roots_on_trollik, _sink_on_trollik,
 		_garden_and_healing, _magnetic_branch, _wind_on_meadow_branch, _stone_in_mountain_wind,
-		_vortex_native_fox, _dormancy_on_meadow_fox,
+		_vortex_native_fox, _dormancy_on_meadow_fox, _sleep_on_meadow_fox_and_luna,
 		_animation_on_city_umbrella, _meadow_branch_defends_luna,
 		_energy_and_world_haste, _night_at_station, _size_at_great_tree,
 		_long_ice_crossing, _long_air_route, _cave_temporary_supports, _magma_on_shallow_bed,
@@ -302,6 +302,40 @@ func _dormancy_on_meadow_fox() -> bool:
 	assert(_mix("ALC-R09", ["Limbo"]) and home._throw_flask(fox.position) and await _portion())
 	assert(fox.get_parameter("alive") and fox.life_suspended_remaining == 0.0 and fox.death_remaining == 0.0)
 	return fox.get_parameter("luna_relation") == relation and home.entities.count_live() == population
+
+
+func _sleep_on_meadow_fox_and_luna() -> bool:
+	var fox := home.get_natural_fauna(Meadow.FOX_ID)
+	var identity: String = fox.entity_id
+	var health: int = fox.get_parameter("health")
+	var approach := fox.position + Vector2(0, 20)
+	assert(home._ordinary_arrival_is_safe(Meadow.LOCATION_ID, approach))
+	_move(approach)
+	assert(_mix("ALC-R45", ["Tempo", "Limbo"]) and not home._alchemy_panel._try.disabled)
+	assert(home._throw_flask(fox.position) and await _portion())
+	assert(fox.get_parameter("asleep") and fox.get_parameter("alive") and fox.visible)
+	assert(fox.life_suspended_remaining == 0.0 and fox.death_remaining == 0.0)
+	var asleep_at: Vector2 = fox.position
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(identity)
+	assert(fox.sleep_remaining > 0.0 and fox.position == asleep_at)
+	assert(_mix("ALC-R09", ["Limbo"]) and home._throw_flask(fox.position) and await _portion())
+	assert(not fox.get_parameter("asleep") and fox.get_parameter("alive"))
+	assert(fox.get_parameter("health") == health and game.ecology.episodes.is_empty())
+	assert(_mix("ALC-R45", ["Limbo", "Tempo"]) and home.drink_flask())
+	assert(home.actor.sleep_remaining <= 4.0 and not home.actor.accepts_player_input())
+	var before: Vector2 = home.actor.position
+	assert(game.save_game() and game.load_game() and home.actor.get_parameter("asleep"))
+	for frame in 15:
+		home.apply_player_input(Vector2.RIGHT, true)
+		await physics_frame
+	assert(home.actor.position == before and home.actor.motion.grounded)
+	for frame in 150:
+		if home.actor.accepts_player_input():
+			break
+		await physics_frame
+	assert(home.actor.accepts_player_input() and home.actor.get_parameter("alive"))
+	return await _walk(before + Vector2(20, 0)) and home.actor.recoveries == 0
 
 
 func _animation_on_city_umbrella() -> bool:
