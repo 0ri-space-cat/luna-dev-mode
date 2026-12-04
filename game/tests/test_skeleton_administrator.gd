@@ -292,7 +292,13 @@ func _walk(target: Vector2) -> bool:
 		if offset.length_squared() < 76.0:
 			game.home.apply_player_input(Vector2.ZERO)
 			await physics_frame
-			return true
+			# Traversing a forest tread can bring the feet to the destination
+			# before gravity settles the body onto the ordinary trail.
+			for settle in 24:
+				if game.home.actor.motion.grounded:
+					return true
+				await physics_frame
+			return false
 		game.home.apply_player_input(offset.normalized())
 		await physics_frame
 	game.home.apply_player_input(Vector2.ZERO)

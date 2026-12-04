@@ -10,6 +10,7 @@ signal forest_bank_left
 
 const ForestBank = preload("res://scripts/skeleton/forest_bank_2d.gd")
 const ForestDepths = preload("res://scripts/skeleton/forest_depths_2d.gd")
+const ForestUnderside = preload("res://scripts/skeleton/forest_underside_2d.gd")
 const MusicPavilion = preload("res://scripts/skeleton/music_pavilion_2d.gd")
 const WaterfallGuardian = preload("res://scripts/skeleton/waterfall_guardian_2d.gd")
 const AxolotlGuard = preload("res://scripts/skeleton/axolotl_guard_2d.gd")
@@ -111,6 +112,8 @@ const WindEmot = preload("res://scripts/skeleton/wind_emot_2d.gd")
 const AM = preload("res://scripts/runtime2d/antimemetic_2d.gd")
 var antimemetic := AM.new()
 var _initial_am_states: Array[Dictionary] = []
+var _am_definitions: Array = []
+var forest_underside: ForestUnderside
 var _am_tracks: Dictionary = {}
 var _am_audio: AudioStreamPlayer2D
 var _am_stomp: AudioStreamWAV
@@ -418,7 +421,7 @@ func _entity_location(point: Vector2) -> String:
 	if forest_depths_enabled:
 		if ForestDepths.is_dream(point):
 			return ForestDepths.ID
-		if ForestDepths.is_garden_walk(point):
+		if ForestDepths.is_garden_walk(point) or ForestDepths.is_root_hollow(point) or ForestUnderside.owns(point):
 			return ForestBank.LOCATION_ID
 	if fairy_realm_enabled and FairyMap.owns(point):
 		return FairyMap.ID
@@ -619,7 +622,8 @@ func _entity_limit() -> int:
 		return super._entity_limit()
 	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
 		+ (2 if fairy_realm_enabled else 0) + (1 if waterfall_guardian_enabled else 0) + 1 \
-		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size()
+		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size() \
+		+ (1 if forest_depths_enabled else 0)
 
 
 func _starts_alive(category: String) -> bool:
@@ -691,6 +695,7 @@ func _ready() -> void:
 		ground.append_array(FairyMap.decks())
 	if forest_depths_enabled:
 		ground.append_array(ForestDepths.decks())
+		ground.append(ForestUnderside.APPROACH)
 		_water_volumes.append(WaterVolume.new(ForestDepths.LOWLAND_WATER, 0.0, ForestDepths.LOWLAND_DEPTH, Vector2.ZERO, 1.2))
 	if waterfall_guardian_enabled:
 		ground.append_array(WaterfallGuardian.DECKS)
@@ -711,6 +716,7 @@ func _ready() -> void:
 	if forest_depths_enabled:
 		_surfaces.append({"bounds": ForestDepths.LEAF_BRIDGE, "height": ForestDepths.LEAF_HEIGHT,
 			"safe": false, "feature_id": ForestDepths.LEAF_BRIDGE_ID})
+		_surfaces.append_array(ForestUnderside.LANDINGS)
 	if waterfall_guardian_enabled:
 		_surfaces.append(WaterfallGuardian.BED)
 		_water_volumes.append(WaterVolume.new(WaterfallGuardian.POOL, -36.0, 0.0, Vector2.ZERO, 1.8))
@@ -829,6 +835,9 @@ func _ready() -> void:
 		forest_depths = ForestDepths.new()
 		add_child(forest_depths)
 		forest_depths.mount(self)
+		forest_underside = ForestUnderside.new()
+		add_child(forest_underside)
+		forest_underside.mount(self)
 	if waterfall_guardian_enabled:
 		waterfall_guardian = WaterfallGuardian.new()
 		add_child(waterfall_guardian)
@@ -4436,14 +4445,17 @@ func _mountain_anchor_pull() -> bool:
 
 
 func _setup_antimemetic() -> void:
-	for definition in AM.DEFINITIONS:
+	_am_definitions.assign(AM.DEFINITIONS)
+	if forest_depths_enabled:
+		_am_definitions.append(ForestUnderside.RESIDENT)
+	for definition in _am_definitions:
 		var body := spawn_entity(definition, definition["point"], 0.0)
 		if body == null:
 			push_error("Could not place permanent L1 entity " + definition["id"])
 			continue
 		body.set_parameter("size", definition["size"])
 		body.set_parameter("speed", definition["speed"])
-		body.set_parameter("behavior_mode", "IDLE" if definition["id"] in [AM.GIANT, AM.WIND_EMOT] or definition["id"] in AM.CITY_WORKERS else "WANDER")
+		body.set_parameter("behavior_mode", "IDLE" if definition["id"] in [AM.GIANT, AM.WIND_EMOT, ForestUnderside.GLADE_EMOT] or definition["id"] in AM.CITY_WORKERS else "WANDER")
 		if definition["id"] == AM.WIND_EMOT:
 			body.set_parameter("asleep", true)
 		body.set_parameter("color", Color("87bfe8") if definition["id"] == AM.GIANT else Color("f49fc9"))
@@ -4451,7 +4463,7 @@ func _setup_antimemetic() -> void:
 	_city_infrastructure = CityInfrastructure.new()
 	_city_infrastructure.setup(self)
 	for state in make_snapshot()["entities"]:
-		if CityInfrastructure.CUPS.has(state["id"]) or AM.DEFINITIONS.any(func(definition): return definition["id"] == state["id"]):
+		if CityInfrastructure.CUPS.has(state["id"]) or _am_definitions.any(func(definition): return definition["id"] == state["id"]):
 			_initial_am_states.append(state.duplicate(true))
 	_am_audio = AudioStreamPlayer2D.new()
 	_am_audio.max_distance = 400.0
@@ -4492,7 +4504,7 @@ func _am_gaze(body: EntityBody) -> bool:
 func _sync_antimemetic_visibility(record_observations: bool = false) -> void:
 	if not observation_fixture:
 		return
-	for definition in AM.DEFINITIONS:
+	for definition in _am_definitions:
 		var body := entities.get_entity(definition["id"]) as EntityBody
 		if body == null:
 			continue
@@ -4671,7 +4683,7 @@ func _tick_antimemetic(delta: float) -> void:
 	_sync_antimemetic_visibility(true)
 	var redraw := antimemetic.visit(AM.MONUMENT_ZONE.has_point(actor.position))
 	_am_echo_remaining = maxf(0.0, _am_echo_remaining - delta)
-	for definition in AM.DEFINITIONS:
+	for definition in _am_definitions:
 		var body := entities.get_entity(definition["id"]) as EntityBody
 		if body == null or body.stowed or not body.get_parameter("alive") \
 				or body.location_id != _entity_location(actor.position) or body.position.distance_to(actor.position) > 330.0:
@@ -4706,7 +4718,7 @@ func monument_read() -> String:
 func _am_music_response() -> bool:
 	var nearest: EntityBody
 	var distance := 175.0
-	for id in [AM.JOY, AM.CURIOUS]:
+	for id in [AM.JOY, AM.CURIOUS, ForestUnderside.GLADE_EMOT]:
 		var body := entities.get_entity(id) as EntityBody
 		if body == null or body.stowed or not body.get_parameter("alive") \
 				or body.location_id != _entity_location(actor.position) or not _am_line_clear(body.position):
@@ -7216,6 +7228,8 @@ func _physics_process(delta: float) -> void:
 		crystal_observer.facing = actor.direction.normalized()
 	_sync_crystal_observation()
 	_sync_w8()
+	if forest_underside != null:
+		forest_underside.sync()
 	if fairy_realm != null:
 		fairy_realm.tick(effect_delta)
 	if meadow_well != null and _portal_journey.stage == PortalJourney.Stage.IDLE and not is_inside_backpack():
@@ -8716,7 +8730,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["social"] = social.snapshot()
 		data["friend_extra_layout"] = 1
 		data["evening"] = _evening_snapshot()
-		data["am_layout"] = 3
+		data["am_layout"] = 4
 		if _city_infrastructure != null:
 			if _city_infrastructure.lit > 0:
 				data["city_lamp_count"] = _city_infrastructure.lit
@@ -9298,14 +9312,17 @@ func apply_snapshot(data: Dictionary) -> bool:
 		elif candidate["friend_extra_layout"] != 1:
 			return false
 	if observation_fixture:
-		if candidate.get("am_layout", 0) in [0, 1, 2]:
-			if _initial_am_states.size() != AM.DEFINITIONS.size() + CityInfrastructure.CUPS.size():
+		var am_version: Variant = candidate.get("am_layout", 0)
+		if am_version in [0, 1, 2, 3]:
+			if _initial_am_states.size() != _am_definitions.size() + CityInfrastructure.CUPS.size():
 				return false
 			candidate = candidate.duplicate(true)
 			for initial in _initial_am_states:
+				if am_version == 3 and initial["id"] != ForestUnderside.GLADE_EMOT:
+					continue
 				if not candidate["entities"].any(func(entry): return entry.get("id") == initial["id"]):
 					candidate["entities"].append(initial.duplicate(true))
-		elif candidate["am_layout"] != 3:
+		elif am_version != 4:
 			return false
 	if observation_fixture:
 		if not candidate.has("highland_layout"):
@@ -9364,6 +9381,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var previous_door := _crystal_door_solid
 	var previous_w8_open := _w8_open
 	var previous_w8_wall := _walls.has(W8.SEAM)
+	var previous_forest_crossing := Vector2i.ZERO
 	if observation_fixture:
 		var saved_point := Vector2.INF
 		for entry in candidate["entities"]:
@@ -9374,6 +9392,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 		if not saved_point.is_finite():
 			return false
 		_set_w8_open(pair.outside_all_on_plane(saved_point))
+		if forest_underside != null:
+			previous_forest_crossing = forest_underside.state()
+			forest_underside.stage_save(pair, saved_point, candidate["entities"])
 	var previous_bridge := _surfaces.has(Crystal.BRIDGE)
 	var previous_coast_bridge := _surfaces.has(CoastExtra.BRIDGE)
 	var previous_edge_surfaces: Array[Dictionary] = []
@@ -9429,6 +9450,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 			alchemy_supports.restore(previous_supports)
 		if forest_depths != null:
 			forest_depths.restore(previous_depths)
+		if forest_underside != null:
+			forest_underside.apply_state(previous_forest_crossing)
 		if fairy_realm != null:
 			fairy_realm.stage_snapshot(previous_realm)
 			fairy_realm.finish_snapshot()
@@ -9591,6 +9614,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_wand_editor_target = ""
 	_hack_editor_body = null
 	_sync_w8()
+	if forest_underside != null:
+		forest_underside.sync()
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)
 	_world_haste.restore(next_world_haste.remaining)
@@ -9883,7 +9908,7 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 			var highland_resident: EntityBody = candidates.get(id)
 			if highland_resident == null or highland_resident.record.category != ("oracle" if id == Mountain.ORACLE_ID else "ray"):
 				return false
-		for definition in AM.DEFINITIONS:
+		for definition in _am_definitions:
 			var hidden: EntityBody = candidates.get(definition["id"])
 			if hidden == null or hidden.record.category != definition["category"]:
 				return false
@@ -10041,7 +10066,7 @@ func _draw() -> void:
 		draw_rect(deck.grow(5.0), Color("2b393d"))
 		draw_rect(deck, color)
 	for wall in _walls:
-		if wall["bounds"] not in [ForestBank.REST_SPOT, AncientConsole.CONSOLE_BODY, AM.MONUMENT["bounds"], Mountain.ANCHOR_WALL["bounds"]]:
+		if wall["bounds"] not in [ForestBank.REST_SPOT, AncientConsole.CONSOLE_BODY, AM.MONUMENT["bounds"], Mountain.ANCHOR_WALL["bounds"], ForestUnderside.CLIFF_SEAM["bounds"]]:
 			draw_rect(wall["bounds"], Color("b5a0b0"))
 	draw_rect(Rect2(FRIDGE_SPOT - Vector2(55, 35), Vector2(110, 70)), Color("657572"))
 	draw_circle(RIFT_SPOT, 22.0, Color("3c3354"))

@@ -21,6 +21,11 @@ const CAMP := Vector2(2125, 4)
 const LOWLAND_NOTES := Vector2(2116, 64)
 const LOWLAND_WATER := Rect2(2089, 75, 35, 38)
 const LOWLAND_DEPTH := 3.0
+const ROOT_HOLLOW_ID := "FG_FOREST_ROOT_HOLLOW"
+const ROOT_HOLLOW_TRAIL := Rect2(2200, -72, 39, 33)
+const ROOT_HOLLOW := Rect2(2223, -114, 44, 80)
+const ROOT_COVER_WALK := Rect2(2215, -114, 52, 80)
+const STOCK_LIST := ["STOCK", "LEAVES 12", "POLLEN 3"]
 const LEAF_BRIDGE_ID := "BRIDGE_I_FOREST"
 const LEAF_HEIGHT := 24.0
 const LEAF_BRIDGE := Rect2(1987, 91, 37, 22)
@@ -59,11 +64,12 @@ var _first_glimpse := 0.0
 var _previous_prism := false
 var _return_from := Vector2.INF
 var _leaf_time := 0.0
+var _root_cover: Polygon2D
 
 
 static func decks() -> Array[Rect2]:
 	var result: Array[Rect2] = [GARDEN_ENTRY, GARDEN_LINK, GARDEN_TRAIL, GARDEN,
-		OLD_CLEARING, OLD_TRAIL, DREAM_CAMP, DREAM_BANK, DREAM_SQUARE]
+		OLD_CLEARING, OLD_TRAIL, ROOT_HOLLOW_TRAIL, ROOT_HOLLOW, DREAM_CAMP, DREAM_BANK, DREAM_SQUARE]
 	result.append_array(FRAGMENTS)
 	return result
 
@@ -78,11 +84,22 @@ static func is_dream(point: Vector2) -> bool:
 		or DREAM_SQUARE.has_point(point) or FRAGMENTS.any(func(deck): return deck.has_point(point))
 
 
+static func is_root_hollow(point: Vector2) -> bool:
+	return ROOT_HOLLOW_TRAIL.has_point(point) or ROOT_HOLLOW.has_point(point)
+
+
 func mount(world: Node) -> void:
 	home = world
 	home._walls.append(ARCH)
 	_gate = home._build_wall(ARCH, self)
 	_gate_top = home._surfaces.back()
+	_root_cover = Polygon2D.new()
+	_root_cover.z_index = 4
+	_root_cover.color = Color("566e59")
+	_root_cover.polygon = PackedVector2Array([Vector2(2204, -42), Vector2(2207, -101),
+		Vector2(2236, -122), Vector2(2269, -112), Vector2(2270, -47), Vector2(2253, -38),
+		Vector2(2237, -57), Vector2(2221, -46)])
+	add_child(_root_cover)
 	queue_redraw()
 
 
@@ -200,6 +217,10 @@ func tick(delta: float, prism: bool) -> void:
 		queue_redraw()
 	_first_glimpse = maxf(0.0, _first_glimpse - delta)
 	var actor = home.actor
+	var cover_visible: bool = not ROOT_COVER_WALK.has_point(actor.position) or actor.motion.elevation > 22.0
+	if _root_cover.visible != cover_visible:
+		_root_cover.visible = cover_visible
+		queue_redraw()
 	if delta > 0.0:
 		_leaf_time = fposmod(_leaf_time + delta, LEAF_CYCLE)
 		if LEAF_BRIDGE.get_center().distance_squared_to(actor.position) < 225.0 ** 2:
@@ -232,6 +253,7 @@ func _draw() -> void:
 		draw_arc(point, 14.0, PI, TAU, 14, Color("e0d2b6"), 3.0, true)
 		draw_line(point + Vector2(15, -1), point + Vector2(15, 28), Color("e0d2b6"), 3.0, true)
 	_draw_leaf_bridge()
+	_draw_root_hollow()
 	draw_circle(ORDINARY_CAMP, 11.0, Color("6a574a"))
 	draw_circle(ORDINARY_CAMP, 6.0, Color("f4ad62"))
 	draw_circle(ORDINARY_CAMP + Vector2(0, -2), 3.0, Color("ffe2a0"))
@@ -287,3 +309,15 @@ func _draw_leaf_bridge() -> void:
 		var point := feet - Vector2(sin(falling * PI * 3.0) * 5.0, LEAF_HEIGHT + falling * 36.0)
 		draw_colored_polygon(PackedVector2Array([point - Vector2(4, 0), point - Vector2(0, 2),
 			point + Vector2(4, 0), point + Vector2(0, 2)]), Color("d5bd79"))
+
+
+func _draw_root_hollow() -> void:
+	draw_rect(ROOT_HOLLOW_TRAIL, Color("7e8d70"))
+	draw_rect(ROOT_HOLLOW, Color("807a68"))
+	if _root_cover.visible:
+		return
+	var paper := Rect2(2229, -118, 34, 24)
+	draw_rect(paper, Color("d7c6a0"))
+	for index in STOCK_LIST.size():
+		Runes.draw_encoded(self, Runes.encode(STOCK_LIST[index]), paper.position + Vector2(2, 2 + index * 7),
+			Color("5a5545"), 0.23)

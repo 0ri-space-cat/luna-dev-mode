@@ -67,6 +67,15 @@ func outside_all_on_plane(point: Vector2) -> bool:
 	return true
 
 
+func clear_rectangle_on_plane(bounds: Rect2) -> bool:
+	for field in [original, duplicate]:
+		if field != null:
+			var closest: Vector2 = field.ground_position.clamp(bounds.position, bounds.end)
+			if field.carried or field.ground_position.distance_squared_to(closest) <= field.radius * field.radius:
+				return false
+	return true
+
+
 func snapshot() -> Dictionary:
 	return {"held": held, "retained": retained,
 		"duplicate": {} if duplicate == null else duplicate.snapshot()}

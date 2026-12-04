@@ -3,6 +3,7 @@ extends SceneTree
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Island = preload("res://scripts/skeleton/start_island.gd")
 const Map = preload("res://scripts/skeleton/forest_depths_2d.gd")
+const Under = preload("res://scripts/skeleton/forest_underside_2d.gd")
 const Access = preload("res://scripts/runtime2d/access_state_2d.gd")
 var path := "user://luna_forest_depths_test_%d.json" % OS.get_process_id()
 var game: Node
@@ -23,16 +24,21 @@ func _run() -> void:
 	await physics_frame
 	var old_save := home.make_snapshot()
 	old_save.erase("forest_depths")
+	old_save["am_layout"] = 3
+	old_save["entities"] = old_save["entities"].filter(func(entry): return entry["id"] != Under.GLADE_EMOT)
 	assert(game.apply_local_rollback(old_save))
+	assert(home.entities.get_entity(Under.GLADE_EMOT) != null)
 	assert(await _garden())
 	assert(await _awake_visit())
 	assert(await _sleep_visit())
 	assert(await _leaf_bridge())
+	assert(await _field_crossing())
+	assert(await _root_hollow())
 	game.queue_free()
 	await process_frame
 	for file in [path, path + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("Forest Depths: ruins, Phantom and ghost crossings, wading, frogs, M09, both camps, dream and permanent leaf bridge passed")
+	print("Forest Depths: ruins, both camps, lowland, dream, leaf bridge, two-field cliff passage and ordinary root hollow passed")
 	quit()
 
 
@@ -252,6 +258,91 @@ func _leaf_bridge() -> bool:
 	assert(await _walk([Vector2(2040, 141), Vector2(1994, 140), bridge_center]))
 	assert(home.actor.motion.elevation == 0.0 and home.actor.recoveries == 0)
 	assert(home.actor.location_id == Island.ForestBank.LOCATION_ID and home.access.wand_mode == Access.ORDINARY)
+	return true
+
+
+func _field_crossing() -> bool:
+	var forest := Island.ForestBank.LOCATION_ID
+	var approach := Vector2(1817, -56)
+	var far_bank := Vector2(1687, -56)
+	var span := Vector2(1740, -56)
+	assert(await _walk([Vector2(1870, 62), Vector2(1850, -56), approach]))
+	var route := home.forest_underside
+	assert(not route.open and not home._surfaces.has(Under.SPAN) and home._nearby_action().is_empty())
+	home.apply_player_input(Vector2.LEFT)
+	for tick in 32:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.x > Under.FOOTPRINT.end.x and home._walls.has(Under.CLIFF_SEAM))
+
+	# Stage the two already authored wand instances, then use an ordinary drop.
+	# A wand on the far shore reaches the span but cannot reach Luna here.
+	home._move_home_travelers(Vector2(2180, 142), forest)
+	var other_shore := Vector2(1652, 10)
+	assert(home.wand_pair.duplicate_in_water(other_shore, home._entity_location(other_shore)))
+	home.wand_magic.sync_pair(home.wand_pair.retained, true)
+	home.wand_pair.duplicate.radius = 110.0
+	assert(home.drop_held_wand())
+	home._move_home_travelers(approach, forest)
+	await process_frame
+	assert(home.wand_pair.outside_all_on_plane(home.actor.position) and not route.open)
+	home.wand_pair.duplicate.radius = 40.0
+	await process_frame
+	assert(route.open and home._surfaces.has(Under.SPAN))
+
+	assert(await _walk([Vector2(1785, -56)]))
+	home.wand_pair.duplicate.radius = 110.0
+	await process_frame
+	assert(not route.open and not home._walls.has(Under.CLIFF_SEAM))
+	assert(game.save_game() and game.load_game() and not home._walls.has(Under.CLIFF_SEAM))
+	assert(await _walk([approach]))
+	assert(home._walls.has(Under.CLIFF_SEAM) and not home._surfaces.has(Under.SPAN))
+
+	home.wand_pair.duplicate.radius = 28.0
+	await process_frame
+	assert(route.open and await _walk([span]))
+	assert(home.actor.motion.elevation == 0.0 and game.save_game() and game.load_game())
+	home.wand_pair.duplicate.radius = 110.0
+	await process_frame
+	assert(not home._surfaces.has(Under.SPAN))
+	assert(await _walk([span]) and home.actor.motion.elevation == -30.0)
+	assert(await _lower_return())
+
+	home.wand_pair.duplicate.radius = 28.0
+	await process_frame
+	assert(await _walk([approach, span, far_bank]))
+	var emot := home.entities.get_entity(Under.GLADE_EMOT) as Island.EntityBody
+	assert(route.open and not emot.visible and emot.get_parameter("alive"))
+	assert(home.perform_music(Island.Music.PHRASES["M09"]) and home._am_echo_id == emot.entity_id)
+	home.wand_pair.duplicate.radius = 110.0
+	await process_frame
+	assert(not route.open and Under.GLADE.has_point(home.actor.position))
+	assert(game.save_game() and game.load_game())
+	assert(await _walk([Vector2(1687, -27)]) and home.actor.motion.elevation == -30.0)
+	assert(await _lower_return())
+	assert(home.actor.recoveries == 0 and home.access.wand_mode == Access.ORDINARY)
+	return true
+
+
+func _lower_return() -> bool:
+	assert(await _walk([Vector2(1740, -27), Vector2(1740, 24), Vector2(1870, 24)]))
+	return home.actor.motion.elevation == 0.0 and home.actor.location_id == Island.ForestBank.LOCATION_ID
+
+
+func _root_hollow() -> bool:
+	var forest := Island.ForestBank.LOCATION_ID
+	home._move_home_travelers(Vector2(2180, 142), forest)
+	assert(home.exchange_nearby_wand())
+	var public_edge := Vector2(2203, 10)
+	home._move_home_travelers(public_edge, forest)
+	await physics_frame
+	assert(home.forest_depths._root_cover.visible and not home.forest_underside.open)
+	assert(await _walk([Vector2(2203, -54), Vector2(2244, -54), Vector2(2244, -82)]))
+	assert(Map.ROOT_HOLLOW.has_point(home.actor.position) and home.actor.location_id == forest)
+	assert(not home.forest_depths._root_cover.visible and home.actor.body_size == 1.0 and not home.prism_active)
+	assert(game.save_game() and game.load_game())
+	assert(await _walk([Vector2(2244, -54), Vector2(2203, -54), public_edge]))
+	assert(home.forest_depths._root_cover.visible and home.actor.recoveries == 0)
 	return true
 
 

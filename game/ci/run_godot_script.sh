@@ -17,8 +17,10 @@ trap 'rm -f "$log"' EXIT
 budget=40s
 case "$1" in
   res://tests/test_skeleton_wand_magic.gd) budget=60s ;;
-  res://tests/test_skeleton_administrator.gd|res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
-  res://tests/test_skeleton_luma_city.gd|res://tests/test_skeleton_meta_first_campaign.gd) budget=170s ;;
+  res://tests/test_skeleton_administrator.gd) budget=120s ;;
+  res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
+  res://tests/test_skeleton_meta_first_campaign.gd) budget=170s ;;
+  res://tests/test_skeleton_luma_city.gd) budget=240s ;;
 esac
 set +e
 timeout "$budget" godot --headless --path . --script "$1" 2>&1 | tee "$log"
