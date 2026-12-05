@@ -39,6 +39,7 @@ func _run() -> void:
 	assert(not home.soot_gift_position.is_finite())
 	assert(await _gaze_and_light())
 	assert(await _independent_glow())
+	assert(await _furniture_cover())
 	# The actual Lumo source is sensed geometrically; no extra observation power.
 	home.mia_experienced = true
 	home.flask_state = 1
@@ -86,9 +87,10 @@ func _run() -> void:
 	for entry in legacy["entities"]:
 		var p := Vector2(float(entry["position"][0]), float(entry["position"][1]))
 		if House.ROOM.has_point(p):
+			assert(House.PREVIOUS_ROOM.has_point(p))
 			entry["position"][1] -= House.RELOCATION.y
 		var anchor: Array = entry["motion"]["anchor"]
-		if House.ROOM.has_point(Vector2(float(anchor[0]), float(anchor[1]))):
+		if House.PREVIOUS_ROOM.has_point(Vector2(float(anchor[0]), float(anchor[1]))):
 			anchor[1] -= House.RELOCATION.y
 	legacy.erase("phase_history")
 	assert(home.apply_snapshot(legacy))
@@ -236,6 +238,87 @@ func _independent_glow() -> bool:
 	source = home.entities.get_entity(home.ORI_GLOW_DONOR) as Island.EntityBody
 	assert(source != null and source.position.is_equal_approx(original_position) and source.has_active_ability("GLOW"))
 	print("SOOT MODULE GLOW PASS: actual unique ability, independent position and restoration")
+	return true
+
+
+# Real cover in the northern nook, keeping the previous room and scene ID.
+func _furniture_cover() -> bool:
+	var baseline: Dictionary = home.make_snapshot()
+	var address := Island.ForestBank.LOCATION_ID
+	var scene_id := "%s:%s" % [address, House.PREVIOUS_ROOM.position]
+	var rest: Vector2 = House.REST_POINTS[0]
+	assert(home._phase_scene(House.CENTER) == scene_id and home._phase_scene(rest) == scene_id)
+	# A v6 body could stand on the old north wall top. The retained lintel
+	# preserves that support without closing the new ground-level opening.
+	var old_top := baseline.duplicate(true)
+	for entry in old_top["entities"]:
+		if entry["id"] == Island.ENTITY_ID:
+			entry["position"] = [1860.0, -723.0]
+			entry["motion"]["elevation"] = 96.0
+			entry["motion"]["vertical_speed"] = 0.0
+			entry["motion"]["grounded"] = true
+	assert(home.apply_snapshot(old_top) and home.actor.motion.grounded and home.actor.motion.elevation == 96.0)
+	assert(home.apply_snapshot(baseline))
+	# Stage only the beginning of a native resident's route, not the result.
+	var start := Vector2(1860, -689)
+	home._move_home_travelers(Vector2(1860, -660), address)
+	var subject := home.get_natural_fauna("F3A_SOOT_04")
+	subject.position = start
+	subject.motion.reset_on_surface(start, 0.0)
+	subject.location_id = address
+	subject.direction = Vector2.ZERO
+	subject.velocity = Vector2.ZERO
+	subject._sync_projection()
+	home.set_luna_eyes(true)
+	home.crystal_observer.facing = Vector2.UP
+	var eyes := Vector3(home.actor.position.x, home.actor.position.y, 12.0)
+	var sample := Vector3(start.x, start.y, subject.body_height() * 0.5)
+	assert(Island.EntityBody.segment_clears_walls(eyes, sample, home._walls))
+	for frame in 340:
+		await physics_frame
+		if subject.position.distance_to(rest) <= 5.0:
+			break
+	sample = Vector3(subject.position.x, subject.position.y, subject.body_height() * 0.5)
+	var furniture: Array[Dictionary] = []
+	furniture.assign(House.FURNITURE)
+	assert(subject.position.distance_to(rest) <= 5.0 and subject.position.distance_to(start) > 100.0,
+		"SOOT furniture retreat pos=%s target=%s" % [subject.position, subject.soot_destination])
+	assert(subject.visible and subject.motion.grounded and not Island.EntityBody.segment_clears_walls(eyes, sample, furniture))
+	for frame in 25:
+		await physics_frame
+	assert(subject.position.distance_to(rest) <= 5.0 and not home.soot_gift_position.is_finite())
+	var hidden := subject.position
+	assert(game.save_game() and game.load_game())
+	subject = home.get_natural_fauna("F3A_SOOT_04")
+	assert(subject.position.is_equal_approx(hidden) and subject.visible)
+	home.set_luna_eyes(true)
+	home.crystal_observer.facing = Vector2.DOWN
+	for frame in 340:
+		await physics_frame
+		if subject.position.y > -710.0:
+			break
+	assert(subject.position.y > -710.0 and subject.motion.grounded and home.crystal_observer.luna_eyes_open,
+		"SOOT furniture emergence pos=%s target=%s" % [subject.position, subject.soot_destination])
+	assert(not home.soot_gift_position.is_finite())
+	# Both collision and light use that exact furniture, not a local fake.
+	home._move_home_travelers(Vector2(1860, -764), address)
+	home.mia_experienced = true
+	home.flask_state = 1
+	assert(home._apply_alchemy("ALC-R08"))
+	var shade_sample := Vector3(rest.x, rest.y, 8.0)
+	assert(home.actor.position.distance_to(rest) < 76.0)
+	assert(home._nearest_local_light(shade_sample, 76.0, home._active_local_lights()) == null)
+	home.apply_player_input(Vector2.UP)
+	for frame in 30:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.position.y >= -779.0 + home.actor.foot_radius() - 0.5 and home.actor.recoveries == 0)
+	assert(home._apply_alchemy("ALC-R09"))
+	assert(await _walk(Vector2(1803, -764)) and await _walk(Vector2(1803, -835)) and await _walk(rest))
+	assert(home.actor.motion.grounded and home.actor.recoveries == 0 and home.actor.location_id == address)
+	assert(await _walk(Vector2(1803, -835)) and await _walk(Vector2(1803, -695)) and await _walk(House.CENTER))
+	assert(home.apply_snapshot(baseline))
+	print("SOOT FURNITURE PASS: physical retreat, real occlusion, emergence, saved body, lintel and ordinary return")
 	return true
 
 

@@ -827,6 +827,8 @@ func _ready() -> void:
 		_walls.append(WaterfallGuardian.ANCHOR_WALL)
 	for wall in _walls:
 		_build_wall(wall)
+	if observation_fixture:
+		_surfaces.append(SootHouse.NORTH_LINTEL)
 	commands.configure_world(entities)
 	access.set_wand_mode(AccessState.ORDINARY)
 	actor = spawn_entity(PLAYER_DEFINITION, SPAWN, 0.0)
@@ -6442,6 +6444,32 @@ func _soot_can_choose(body: EntityBody) -> bool:
 		and not body.music_interest.is_finite() and not body.profile_interest.is_finite() and body.alchemy_disposition.is_empty()
 
 
+func _soot_route_step(body: EntityBody, target: Vector2) -> Vector2:
+	return SootHouse.route_step(body.position, target, body.foot_radius(), body.motion.elevation)
+
+
+func _soot_cover_step(body: EntityBody, eyes: Vector3, facing: Vector2) -> Vector2:
+	if not SootHouse.ROOM.has_point(actor.position) or not is_zero_approx(body.motion.elevation):
+		return Vector2.INF
+	var best := INF
+	var destination := Vector2.INF
+	for rest: Vector2 in SootHouse.REST_POINTS:
+		var offset: Vector2 = rest - actor.position
+		var distance := body.position.distance_squared_to(rest)
+		if distance >= best or distance > 180.0 ** 2 or offset.length_squared() > 190.0 ** 2 \
+				or offset.normalized().dot(facing) <= 0.32 or not body.fits_walls_at(rest, 0.0, body.foot_radius()):
+			continue
+		var sample := Vector3(rest.x, rest.y, body.body_height() * 0.5)
+		if EntityBody.segment_clears_walls(eyes, sample, _walls):
+			continue
+		var step := _soot_route_step(body, rest)
+		if not step.is_finite() or (distance > 9.0 and body._approach_on_support(step, 3.0, true).is_zero_approx()):
+			continue
+		best = distance
+		destination = step
+	return destination
+
+
 func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 	if not observation_fixture:
 		return
@@ -6464,7 +6492,7 @@ func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 		var shade: Vector2 = SootHouse.BIRTHS[identity]
 		var inside := SootHouse.ROOM.has_point(body.position)
 		if body.position.distance_to(shade) < 290.0 and _phase_scene(body.position) == _phase_scene(shade):
-			body.soot_destination = shade
+			body.soot_destination = _soot_route_step(body, shade)
 		var sample := Vector3(body.position.x, body.position.y, body.motion.elevation + body.body_height() * 0.5)
 		var light := _nearest_local_light(sample, 76.0, lights, body) if not lights.is_empty() else null
 		if light != null:
@@ -6472,8 +6500,15 @@ func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 			continue
 		var offset: Vector2 = body.position - actor.position
 		var same_scene := offset.length_squared() <= 210.0 ** 2 and _phase_scene(body.position) == _phase_scene(actor.position)
-		var seen := same_scene and crystal_observer.luna_eyes_open and offset.normalized().dot(crystal_observer.facing) > 0.32 \
-			and EntityBody.segment_clears_walls(eyes, sample, _walls)
+		var gaze := same_scene and crystal_observer.luna_eyes_open and offset.normalized().dot(crystal_observer.facing) > 0.32
+		# When the same gaze still points toward the real shelter, the body
+		# can remain occluded instead of repeatedly emerging and retreating.
+		if gaze and inside and identity in SootHouse.HOUSE_IDS:
+			var cover := _soot_cover_step(body, eyes, crystal_observer.facing)
+			if cover.is_finite():
+				body.soot_destination = cover
+				continue
+		var seen := gaze and EntityBody.segment_clears_walls(eyes, sample, _walls)
 		if seen:
 			# Run toward a familiar dark corner if it lies farther from Luna;
 			# otherwise take an ordinary safe step away from her gaze.
@@ -6481,7 +6516,7 @@ func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 				# At the familiar shade the animal may settle. If the route
 				# there is obstructed, do not freeze facing Luna: fall back
 				# to the ordinary safe retreat using actual support.
-				if body.position.distance_to(shade) <= 3.0 or not body._approach_on_support(shade, 3.0).is_zero_approx():
+				if body.position.distance_to(shade) <= 3.0 or not body._approach_on_support(body.soot_destination, 3.0, true).is_zero_approx():
 					continue
 			body.soot_destination = Vector2.INF
 			body.soot_avoidance_source = actor.position
@@ -6493,8 +6528,11 @@ func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 		var radius := (43.0 if calm else 90.0) + float(index % 2) * 15.0
 		var target: Vector2 = actor.position + Vector2.RIGHT.rotated(angle) * radius
 		if SootHouse.ROOM.grow(-18.0).has_point(target) and body.fits_walls_at(target, 0.0, body.foot_radius()):
-			body.soot_destination = target
-		if calm and offset.length() <= 68.0 and absf(body.motion.elevation - actor.motion.elevation) <= 8.0:
+			var step := _soot_route_step(body, target)
+			if step.is_finite():
+				body.soot_destination = step
+		if calm and offset.length() <= 68.0 and absf(body.motion.elevation - actor.motion.elevation) <= 8.0 \
+				and EntityBody.segment_clears_walls(eyes, sample, _walls):
 			near_count += 1
 			if donor == null or offset.length_squared() > donor.position.distance_squared_to(actor.position):
 				donor = body
@@ -6556,8 +6594,11 @@ func _tick_soot_delivery(calm: bool) -> void:
 	if donor.position.distance_to(actor.position) > reach + 7.0:
 		for angle: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
 			var point: Vector2 = actor.position + offset.rotated(angle) * reach
-			if SootHouse.ROOM.grow(-16.0).has_point(point) and not donor._approach_on_support(point, 3.0).is_zero_approx():
-				donor.soot_destination = point
+			if not SootHouse.ROOM.grow(-16.0).has_point(point) or not donor.fits_walls_at(point, 0.0, donor.foot_radius()):
+				continue
+			var step := _soot_route_step(donor, point)
+			if step.is_finite() and not donor._approach_on_support(step, 3.0, true).is_zero_approx():
+				donor.soot_destination = step
 				return
 	# Deposit the exact carried food on nearby dry support. No second spawn.
 	for radius: float in [25.0, 30.0, 34.0]:
@@ -6566,6 +6607,9 @@ func _tick_soot_delivery(calm: bool) -> void:
 			if donor.position.distance_to(point) > 24.0 or not SootHouse.ROOM.grow(-16.0).has_point(point):
 				continue
 			if not is_equal_approx(treat._dry_landing_height(point, 0.0), 0.0):
+				continue
+			if not EntityBody.segment_clears_walls(Vector3(donor.position.x, donor.position.y, donor.motion.elevation + 4.0),
+					Vector3(point.x, point.y, 4.0), _walls):
 				continue
 			if donor.try_place_carried(point, 0.0):
 				_finish_soot_delivery(point)
@@ -6585,7 +6629,9 @@ func _finish_soot_delivery(point: Vector2) -> void:
 func _soot_note_near() -> bool:
 	return soot_gift_position.is_finite() and crystal_observer.luna_eyes_open and actor.motion.grounded \
 		and not actor.is_attached() and SootHouse.ROOM.has_point(actor.position) \
-		and actor.position.distance_to(soot_gift_position) <= 46.0
+		and actor.position.distance_to(soot_gift_position) <= 46.0 \
+		and EntityBody.segment_clears_walls(Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 12.0),
+			Vector3(soot_gift_position.x, soot_gift_position.y, 4.0), _walls)
 
 
 func _soot_note_text() -> String:
@@ -7776,6 +7822,9 @@ func _room_bounds_at(point: Vector2) -> Rect2:
 
 func _phase_scene(point: Vector2) -> String:
 	var address := _entity_location(point)
+	if observation_fixture and SootHouse.ROOM.has_point(point):
+		# The room grew northward, but the saved scene identity did not change.
+		return "%s:%s" % [address, SootHouse.PREVIOUS_ROOM.position]
 	if observation_fixture and CoastUnderside.INSIDE.has_point(point):
 		return "%s/%s" % [address, CoastUnderside.DOOR["feature_id"]]
 	if observation_fixture and LumaUnderside.beyond_threshold(point):
@@ -7797,7 +7846,7 @@ func _update_local_camera() -> void:
 		if changed_room and not _room_view.bounds.has_area():
 			_outdoor_camera_zoom = _camera.zoom
 		_camera.position = room.get_center()
-		_camera.zoom = Vector2(1.8, 1.8) if room == SootHouse.ROOM else Vector2(2.25, 2.25)
+		_camera.zoom = Vector2(1.4, 1.4) if room == SootHouse.ROOM else Vector2(2.25, 2.25)
 	elif highland.camera_mode == "LOCKED" and highland.camera_owned:
 		_camera.position = highland.camera_lock
 		if changed_room:

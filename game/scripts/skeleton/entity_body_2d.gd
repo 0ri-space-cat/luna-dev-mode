@@ -911,7 +911,9 @@ func _wander_on_support(delta: float) -> Vector2:
 					return escape
 			return Vector2.ZERO
 		if soot_destination.is_finite():
-			return _approach_on_support(soot_destination, 3.0)
+			var heading := _approach_on_support(soot_destination, 3.0, true)
+			var step_length := WALK_SPEED * delta * movement_multiplier()
+			return heading * minf(1.0, position.distance_to(soot_destination) / maxf(step_length, 0.001))
 	if ambient_destination.is_finite() and get_parameter("behavior_mode") == "WANDER" and get_parameter("luna_relation") == "NEUTRAL":
 		var offset := ambient_destination - position
 		var step_length := WALK_SPEED * delta * movement_multiplier()
@@ -929,14 +931,15 @@ func _wander_on_support(delta: float) -> Vector2:
 	return Vector2.ZERO
 
 
-func _approach_on_support(point: Vector2, gap: float) -> Vector2:
+func _approach_on_support(point: Vector2, gap: float, short_probe: bool = false) -> Vector2:
 	var offset := point - position
 	if offset.length() <= gap:
 		return Vector2.ZERO
 	var approach := offset.normalized()
+	var probe := minf(22.0, offset.length()) if short_probe else 22.0
 	for angle in [0.0, 0.65, -0.65]:
 		var heading := approach.rotated(angle)
-		var ahead := position + heading * 22.0
+		var ahead := position + heading * probe
 		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
 			return heading
 	return Vector2.ZERO
