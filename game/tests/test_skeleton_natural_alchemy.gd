@@ -4,6 +4,8 @@ extends SceneTree
 const Scene = preload("res://scenes/skeleton/adventure.tscn")
 const Island = preload("res://scripts/skeleton/start_island.gd")
 const Meadow = Island.Meadows
+const FlaskFlight = preload("res://scripts/skeleton/flask_portion_2d.gd")
+const FlightBody = preload("res://scripts/skeleton/elevation_body_2d.gd")
 const RESIDENTS := [Meadow.TROLLIK_ID, Island.LEIA_TURTLE, "F1_FOX", "F1_TROLLIK"]
 const TURTLE := "M_QUIET_TURTLE_N"
 const RAGE_FOX := "M_QUIET_FOX_S"
@@ -87,20 +89,59 @@ func _mix(element: String, recipe: String) -> bool:
 
 
 func _cast_near(body: Island.EntityBody, extra: float = 2.0) -> bool:
-	var address: String = home._entity_location(body.position)
+	# Aim at the actual body, not at a fixed fixture. Small animals can be
+	# below the upward part of the ordinary flask arc; give the dose room
+	# to descend rather than mistaking a ground impact for a successful cast.
 	var reach: float = home.actor.foot_radius() + body.foot_radius() + extra
-	for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
-		var approach := body.position + direction * reach
-		if not home._ordinary_arrival_is_safe(address, approach, body.motion.elevation):
-			continue
-		home._move_home_travelers(approach, address, body.motion.elevation)
-		if not home._throw_flask(body.position):
-			return false
-		for frame in 120:
-			await physics_frame
-			if not is_instance_valid(home._flask_portion):
+	var release_height: float = home.actor.body_height() * 0.52
+	var speed: float = FlaskFlight.SPEED
+	var rise: float = FlaskFlight.RISE
+	var gravity: float = FlightBody.GRAVITY
+	var drag: float = FlightBody.AIR_DRAG
+	var entry_time: float = maxf(0.0, reach - body.foot_radius() - 2.5) / speed
+	var entry_height: float = release_height + rise * entry_time - 0.5 * gravity * entry_time * entry_time
+	var fall_time: float = (rise + sqrt(maxf(0.0, rise * rise + 2.0 * gravity * (release_height - body.body_height() * 0.5)))) / gravity
+	var fall_reach: float = maxf(reach, speed * (1.0 - exp(-drag * fall_time)) / drag)
+	var distances: Array[float] = [reach, fall_reach] if entry_height < body.body_height() - 1.0 else [fall_reach, reach]
+	for distance: float in distances:
+		for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP,
+				Vector2(1, 1).normalized(), Vector2(-1, 1).normalized(), Vector2(1, -1).normalized(), Vector2(-1, -1).normalized()]:
+			var address: String = home._entity_location(body.position)
+			var aim: Vector2 = body.position
+			if distance > reach + 1.0:
+				# This is only an aiming estimate; the actual dose still follows
+				# the shared physics, and the animal is never stopped or moved.
+				aim += body.velocity * fall_time
+			var approach: Vector2 = aim + direction * distance
+			if not home._ordinary_arrival_is_safe(address, approach, body.motion.elevation):
+				continue
+			home._move_home_travelers(approach, address, body.motion.elevation)
+			if not home._throw_flask(aim):
+				return false
+			# Observe and delegate the real impact callback, exactly once.
+			# A rejected or wrong-body impact is a failure, never a reroll.
+			var impact_result: Dictionary = {"receiver": "", "applied": false}
+			var original: Callable = home._flask_portion.landed
+			home._flask_portion.landed = func(effects: Array, receiver, point: Vector2, water, height: float, heading: Vector2) -> bool:
+				var accepted: bool = original.call(effects, receiver, point, water, height, heading)
+				impact_result["receiver"] = receiver.entity_id if receiver != null else ""
+				impact_result["applied"] = accepted
+				return accepted
+			for frame in 120:
+				await physics_frame
+				if not is_instance_valid(home._flask_portion):
+					break
+			if is_instance_valid(home._flask_portion):
+				return false
+			if impact_result["receiver"] == body.entity_id and impact_result["applied"]:
 				return true
-		return false
+			print("NATURAL CAST: ", home.flask_effect, " expected=", body.entity_id,
+				" receiver=", impact_result["receiver"], " applied=", impact_result["applied"],
+				" size=", body.body_size, " approach=", approach, " aim=", aim, " target=", body.position)
+			if impact_result["receiver"] != "" or impact_result["applied"]:
+				return false
+			# A pure miss has no effect; the next physical attempt uses a new
+			# safe approach and the target's current simulated position.
 	return false
 
 
