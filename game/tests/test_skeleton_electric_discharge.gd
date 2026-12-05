@@ -8,6 +8,7 @@ const CREATURES := ["M_QUIET_FOX_N", "M_QUIET_TURTLE_N", "M_QUIET_FOX_S", "M_QUI
 var path := "user://luna_electro_test_%d.json" % OS.get_process_id()
 var game: Node
 var home: Island
+var expected_after_entry: int
 
 
 func _initialize() -> void:
@@ -138,7 +139,12 @@ func _save_charge_and_walk_into_water() -> bool:
 		var body = home.get_natural_fauna(CREATURES[index])
 		home._place_friend(body, Vector2(430 + 50 * index, 470), 0.0)
 		body.set_parameter("ai_enabled", false)
-	assert(home.drink_flask() and home.actor.get_parameter("health") == 92)
+	# The physical workshop discharge can arc back to Luna. Measure this
+	# independent self-dose from the actual health carried out of the workshop.
+	var before: int = home.actor.get_parameter("health")
+	assert(before >= 32)
+	assert(home.drink_flask() and home.actor.get_parameter("health") == before - 8)
+	expected_after_entry = before - 8 - 24
 	for index in CREATURES.size():
 		var body = home.get_natural_fauna(CREATURES[index])
 		assert(body.get_parameter("health") == 94 + index * 2)
@@ -155,14 +161,14 @@ func _save_charge_and_walk_into_water() -> bool:
 	home.apply_player_input(Vector2.LEFT)
 	for frame in 70:
 		await physics_frame
-		if home.actor.get_parameter("health") == 68:
+		if home.actor.get_parameter("health") == expected_after_entry:
 			break
 	home.apply_player_input(Vector2.ZERO)
 	assert(home.actor._current_water() != null)
-	assert(home.actor.get_parameter("health") == 68 and home.actor.electric_charge["entry_damage"] == 0)
+	assert(home.actor.get_parameter("health") == expected_after_entry and home.actor.electric_charge["entry_damage"] == 0)
 	for frame in 20:
 		await physics_frame
-	assert(home.actor.get_parameter("health") == 68)
+	assert(home.actor.get_parameter("health") == expected_after_entry)
 	home._move_home_travelers(entry, home._entity_location(entry))
 	await physics_frame
 	assert(home.actor.electric_charge["entry_damage"] == 0 and not home.actor.electric_charge["armed"])
@@ -186,7 +192,7 @@ func _throw_into_water() -> bool:
 		"wet targets: %s and %s" % [first.get_parameter("health"), second.get_parameter("health")])
 	assert(first.electric_charge["remaining"] > 8.0 and not first.electric_charge["armed"])
 	assert(second.electric_charge["remaining"] > 8.0 and not second.electric_charge["armed"])
-	assert(home.actor.get_parameter("health") == 68)
+	assert(home.actor.get_parameter("health") == expected_after_entry)
 	return true
 
 

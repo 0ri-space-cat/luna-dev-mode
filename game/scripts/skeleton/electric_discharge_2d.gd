@@ -4,6 +4,7 @@ extends Node2D
 const MaterialProfile = preload("res://scripts/core/material_profile.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
+const HeroProfile = preload("res://scripts/skeleton/hero_profile_2d.gd")
 const Water = preload("res://scripts/skeleton/water_volume_2d.gd")
 const Profile = preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const DRY_SECONDS := 7.0
@@ -32,7 +33,8 @@ func can_start(receiver: Body, water: Water) -> bool:
 
 func _compatible(body: Body) -> bool:
 	return is_conductor(body) or (body != null and body.visible and body.get_parameter("alive") \
-		and not body.is_queued_for_deletion() and (body == home.actor or body is Fauna))
+		and not body.is_queued_for_deletion() and (body == home.actor or body is Fauna \
+			or body.record.category in HeroProfile.ANIMALS))
 
 
 func pulse(receiver: Body, point: Vector2, water: Water, power: int) -> void:

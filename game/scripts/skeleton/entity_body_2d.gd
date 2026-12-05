@@ -201,8 +201,14 @@ func has_active_ability(ability_id: String) -> bool:
 	return false
 
 
+func emits_local_light() -> bool:
+	var alive: bool = get_parameter("alive")
+	return (consumable_glow_remaining > 0.0 and (alive or record.category in ["prop", "fridge"])) \
+		or (alive and (has_active_ability("GLOW") or temporary_ability == "GLOW"))
+
+
 func _sync_ability_glow() -> void:
-	var enabled: bool = (has_active_ability("GLOW") or temporary_ability == "GLOW" or consumable_glow_remaining > 0.0) and bool(get_parameter("alive"))
+	var enabled := emits_local_light()
 	if enabled and not is_instance_valid(_ability_glow):
 		_ability_glow = PointLight2D.new()
 		var gradient := Gradient.new()

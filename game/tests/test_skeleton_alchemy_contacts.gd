@@ -23,6 +23,9 @@ func _run() -> void:
 	home.mia_experienced = true
 	home.flask_state = 1
 	var baseline: Dictionary = home.make_snapshot()
+	assert(await _glow_on_native_branch())
+	print("WORLD_CONTACT PASS: R08 light on original inanimate branch")
+	assert(home.apply_snapshot(baseline))
 	assert(await _water_and_electro_on_native_trollik())
 	print("WORLD_CONTACT PASS: R02/R07 native meadow pursuer")
 	assert(home.apply_snapshot(baseline))
@@ -70,6 +73,25 @@ func _cast_near(body: Island.EntityBody) -> bool:
 			home._move_home_travelers(approach, Meadow.LOCATION_ID, body.motion.elevation)
 			return home._throw_flask(body.position) and await _finish_throw()
 	return false
+
+
+func _glow_on_native_branch() -> bool:
+	var branch := home.entities.get_entity(Meadow.PLANK_ID) as Island.EntityBody
+	assert(branch != null and not branch.get_parameter("alive") and not branch.emits_local_light())
+	assert(_mix("Lumo", "ALC-R08") and await _cast_near(branch))
+	assert(not branch.get_parameter("alive") and branch.consumable_glow_remaining > 0.0)
+	await physics_frame
+	assert(branch.emits_local_light() and is_instance_valid(branch._ability_glow) and branch._ability_glow.enabled)
+	assert(home._alchemy_glow.remaining == 0.0)
+	assert(game.save_game() and game.load_game())
+	branch = home.entities.get_entity(Meadow.PLANK_ID) as Island.EntityBody
+	await physics_frame
+	assert(branch.emits_local_light() and not branch.get_parameter("alive"))
+	assert(branch._ability_glow.enabled and home._alchemy_glow.remaining == 0.0)
+	assert(_mix("Limbo", "ALC-R09") and await _cast_near(branch))
+	await physics_frame
+	return not branch.emits_local_light() and not branch._ability_glow.enabled \
+		and not branch.get_parameter("alive") and branch.position == Meadow.PLANK_START
 
 
 func _native_trollik() -> Island.EntityBody:

@@ -1318,8 +1318,7 @@ func _mia_experiment_line() -> String:
 			continue
 		if item.position.distance_to(mia.position) > 100.0 or absf(item.motion.elevation - mia.motion.elevation) > 12.0:
 			continue
-		if item.get_parameter("alive") and (item.has_active_ability("GLOW") \
-				or item.temporary_ability == "GLOW" or item.consumable_glow_remaining > 0.0):
+		if item.emits_local_light():
 			return "Мия: С таким светом здесь даже опыты выглядят иначе."
 	if _mia_niche_illuminated and mia.position.distance_to(MiaLab.NICHE_CRYSTAL) <= 100.0:
 		return "Мия: Смотри, как свет играет на мокрых кристаллах!"
@@ -6050,8 +6049,8 @@ func _accepts_inactive_flask(body: EntityBody, effects: Array) -> bool:
 	var id: String = effects[0]["id"]
 	return id == WandMagic.HACK_EFFECT or (id == "ELECTRO" and ElectricDischarge.is_conductor(body)) \
 		or (id in ["WIND", "GHOST"] and AlchemyGust.eligible(body)) \
-		or (id == "CLEAR" and body.ghost_phased) \
-		or (id == "TEMPO" and body.record.category in ["prop", "fridge"]) \
+		or (id == "CLEAR" and (body.ghost_phased or body.consumable_glow_remaining > 0.0)) \
+		or (id in ["TEMPO", "GLOW"] and body.record.category in ["prop", "fridge"]) \
 		or (id in ["ANIMATE_COMPANION", "ANIMATE_UMBRELLA"] and body.supports_animated_item()) \
 		or Thermal.accepts_inactive(body, id)
 
@@ -6382,12 +6381,11 @@ func _mia_niche_has_light() -> bool:
 	var crystal := Vector3(MiaLab.NICHE_CRYSTAL.x, MiaLab.NICHE_CRYSTAL.y, 26.0)
 	for identity in entities.list_ids():
 		var body := entities.get_entity(identity) as EntityBody
-		if not body.visible or body.stowed or not body.get_parameter("alive") \
+		if not body.visible or body.stowed \
 				or body.position.distance_to(MiaLab.NICHE_CRYSTAL) > MiaLab.NICHE_LIGHT_REACH \
 				or _phase_scene(body.position) != _phase_scene(MiaLab.NICHE_CRYSTAL):
 			continue
-		var glowing := body.has_active_ability("GLOW") or body.temporary_ability == "GLOW" \
-			or body.consumable_glow_remaining > 0.0 or (body == actor and _alchemy_glow.remaining > 0.0)
+		var glowing := body.emits_local_light() or (body == actor and _alchemy_glow.remaining > 0.0)
 		var source := Vector3(body.position.x, body.position.y, body.motion.elevation + 12.0)
 		if glowing and source.distance_to(crystal) <= MiaLab.NICHE_LIGHT_REACH \
 				and EntityBody.segment_clears_walls(source, crystal, _walls):
