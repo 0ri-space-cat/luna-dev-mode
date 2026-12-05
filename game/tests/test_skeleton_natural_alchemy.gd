@@ -156,8 +156,16 @@ func _tempo_and_cosmo() -> bool:
 		if body.potion_size_mode.is_empty():
 			break
 		await physics_frame
-	return body.potion_size_mode.is_empty() and is_equal_approx(body.body_size, size) \
+	var restored := body.potion_size_mode.is_empty() and is_equal_approx(body.body_size, size) \
 		and body.get_parameter("speed") == speed and body.record.get_components() == components
+	if not restored:
+		print("NATURAL R10/R11 restore failed: mode=", body.potion_size_mode,
+			" remaining=", body.potion_size_remaining, " body_size=", body.body_size,
+			" expected_size=", size, " speed=", body.get_parameter("speed"),
+			" expected_speed=", speed, " components_match=", body.record.get_components() == components,
+			" room_for_original_size=", body._can_resize(size), " turtle_position=", body.position,
+			" luna_position=", home.actor.position, " elevation=", body.motion.elevation)
+	return restored
 
 
 func _charm_forest_fox() -> bool:
