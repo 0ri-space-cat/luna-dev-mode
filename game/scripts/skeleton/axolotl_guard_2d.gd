@@ -18,7 +18,11 @@ func _ready() -> void:
 
 
 func play_editor_roar() -> void:
-	# Presentation of the actual interruption, not another attack or an access flag.
+	play_guard_roar()
+
+
+func play_guard_roar() -> void:
+	# Local feedback for an actual reaction, not an extra attack or access flag.
 	_roar_remaining = ROAR_SECONDS
 	_roar_audio.play()
 	queue_redraw()

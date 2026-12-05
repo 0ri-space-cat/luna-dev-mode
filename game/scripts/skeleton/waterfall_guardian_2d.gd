@@ -43,6 +43,7 @@ var _phase := "den"
 var _elapsed := 0.0
 var _hit := false
 var _was_here := false
+var _reward_alarm := false
 var _bar: ProgressBar
 var _name: Label
 
@@ -239,6 +240,7 @@ func restore() -> void:
 	_phase = "return"
 	_elapsed = 0.0
 	_hit = false
+	_reward_alarm = false
 
 
 func schedule_editor_roar(editor: Control) -> void:
@@ -278,6 +280,7 @@ func tick(delta: float) -> void:
 	if guard.stowed or not owns(actor.position) or not owns(guard.position):
 		if _was_here:
 			_was_here = false
+			_reward_alarm = false
 			_bar.hide()
 			_name.hide()
 			if actor.secondary_step_obstacle == guard:
@@ -289,6 +292,13 @@ func tick(delta: float) -> void:
 		return
 	_was_here = true
 	var hostile := _is_hostile(guard)
+	# When courtship would otherwise keep him calm, the missing physical
+	# shell is a readable alarm. No extra damage, editor close or ownership
+	# changes occur here. Replacing the shell restores the ordinary response.
+	var alarm := hostile and _mutual_attention(guard) and home.observation_fixture and not familiar_reward_present()
+	if alarm and not _reward_alarm:
+		guard.play_guard_roar()
+	_reward_alarm = alarm
 	_bar.visible = hostile
 	_name.visible = hostile
 	var health: int = guard.get_parameter("health")

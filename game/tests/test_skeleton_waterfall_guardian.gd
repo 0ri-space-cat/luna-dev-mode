@@ -104,7 +104,14 @@ func _fight_and_edit(guard: Node) -> bool:
 	guard = home.entities.get_entity(Map.ID)
 	assert(guard.get_parameter("asleep") and guard.get_parameter("alive") and not director._is_hostile(guard))
 	assert(not director._can_interrupt_editor(guard) and guard.collision_layer == 0)
-	assert(await _walk([Vector2(8515, 3105), near_hit]) and guard.get_parameter("asleep"))
+	# R45 is an independent way to collect the original, without music or
+	# creating a shell. Walk from the actual successful potion throw.
+	assert(await _walk([Vector2(8802, 3105), Vector2(8887, 3197), Map.NICHE_SHELF]))
+	assert(guard.get_parameter("asleep") and home.actor.motion.elevation == Map.COMPASS_HEIGHT)
+	assert(home._nearby_action() == "Взять Гравитационный компас" and home.interact())
+	assert(home.highland.compass_owned and home.entities.get_entity(Map.COMPASS_ID) == null)
+	assert(not director.familiar_reward_present() and not director._is_hostile(guard))
+	assert(await _walk([Vector2(8887, 3197), Vector2(8802, 3105), Vector2(8515, 3105), near_hit]) and guard.get_parameter("asleep"))
 	guard.take_nonlethal_damage(1)
 	assert(not guard.get_parameter("asleep"))
 	assert(_play_lullaby() and guard.get_parameter("alive") and guard.get_parameter("asleep"))
