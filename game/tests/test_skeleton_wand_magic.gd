@@ -380,8 +380,9 @@ func _projections() -> bool:
 	assert(home.wand_spatial.is_processing())
 	assert(not home.interact() and not home.cast_wand_spell(actor.position) and not game.save_game())
 	home.apply_player_input(Vector2.RIGHT)
-	home.wand_spatial._process(0.1)
-	assert(home.wand_spatial.phantom_position.x > origin.x and actor.position == origin)
+	while home.phantom_active() and home.wand_spatial.phantom_position.x <= origin.x + 5.0:
+		await process_frame
+	assert(home.phantom_active() and home.wand_spatial.phantom_position.x > origin.x and actor.position == origin)
 	assert(home.entities.count_live() == count)
 	home.wand_spatial.phantom_deadline = Time.get_ticks_msec() - 1
 	home.wand_spatial._process(0.0)
@@ -460,9 +461,9 @@ func _cave_interactions() -> bool:
 	var count := home.entities.count_live()
 	assert(home.select_wand_spell(1) and home.cast_wand_spell(origin))
 	home.wand_spatial.move_phantom(Vector2.RIGHT)
-	for step in 7:
-		home.wand_spatial._process(0.1)
-	assert(home.wand_spatial.phantom_position.x > 1752.0)
+	while home.phantom_active() and home.wand_spatial.phantom_position.x <= 1752.0:
+		await process_frame
+	assert(home.phantom_active() and home.wand_spatial.phantom_position.x > 1752.0)
 	assert(home.actor.position == origin and home.entities.count_live() == count)
 	home.wand_spatial.end_phantom()
 	assert(not home.phantom_active() and home.actor.position == origin)
@@ -563,6 +564,7 @@ func _time_button_with_late_wand() -> bool:
 	while home.phantom_active() and home.wand_spatial.phantom_position.y < far_bank.y:
 		await process_frame
 	assert(home.phantom_active(), "The projection must reach the far bank within its real-time limit")
+	print("PHANTOM PASS: actual real-time crossing without transferring body")
 	assert(home.actor.position == approach and not home.interact() and not home.edge.time_owned)
 	home.wand_spatial.end_phantom()
 	assert(home.select_wand_spell(0))

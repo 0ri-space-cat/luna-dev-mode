@@ -18,6 +18,7 @@ var phantom_height := 0.0
 var phantom_scene := ""
 var phantom_origin := Vector2.ZERO
 var phantom_deadline := 0
+var _phantom_last_tick_usec := 0
 var phantom_direction := Vector2.ZERO
 var _stasis_target: Body
 var _span_stasis_drawn := false
@@ -173,6 +174,7 @@ func cast(index: int, aim: Vector2, power: int) -> bool:
 			phantom_height = caster.motion.elevation
 			phantom_scene = home._phase_scene(caster.position)
 			phantom_direction = Vector2.ZERO
+			_phantom_last_tick_usec = Time.get_ticks_usec()
 			phantom_deadline = Time.get_ticks_msec() + mini(power, 5) * 1000
 			set_process(true)
 			queue_redraw()
@@ -271,23 +273,35 @@ func move_phantom(direction: Vector2) -> void:
 		phantom_direction = direction.limit_length()
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if not phantom_active():
 		return
+	var now := Time.get_ticks_usec()
 	if Time.get_ticks_msec() >= phantom_deadline or not home.is_visible_in_tree() or not home.can_process() \
 			or not is_instance_valid(home.actor) or not home.actor.accepts_player_input():
 		end_phantom()
 		return
-	var candidate := phantom_position + phantom_direction * PHANTOM_SPEED * minf(delta, 0.1)
-	if candidate.distance_to(phantom_origin) <= PHANTOM_REACH and home._phase_scene(candidate) == phantom_scene \
-			and _phantom_path(Vector3(phantom_position.x, phantom_position.y, phantom_height),
-				Vector3(candidate.x, candidate.y, phantom_height)):
+	# Both the scouting speed and its expiry use the same monotonic clock.
+	# Engine time scale and dropped render frames cannot silently consume
+	# the available travel distance. Substeps retain all geometry checks.
+	var remaining := maxf(0.0, float(now - _phantom_last_tick_usec) / 1000000.0)
+	_phantom_last_tick_usec = now
+	if phantom_direction.is_zero_approx():
+		return
+	while remaining > 0.000001:
+		var step := minf(remaining, 0.05)
+		var candidate := phantom_position + phantom_direction * PHANTOM_SPEED * step
+		if candidate.distance_to(phantom_origin) > PHANTOM_REACH or home._phase_scene(candidate) != phantom_scene \
+				or not _phantom_path(Vector3(phantom_position.x, phantom_position.y, phantom_height),
+					Vector3(candidate.x, candidate.y, phantom_height)):
+			break
 		phantom_position = candidate
+		remaining -= step
 	queue_redraw()
-
 
 func end_phantom() -> void:
 	phantom_deadline = 0
+	_phantom_last_tick_usec = 0
 	set_process(false)
 	phantom_position = Vector2.INF
 	phantom_direction = Vector2.ZERO
