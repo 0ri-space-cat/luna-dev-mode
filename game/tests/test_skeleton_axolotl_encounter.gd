@@ -83,10 +83,20 @@ func _run() -> void:
 	assert(guard.attention == visitor and visitor.attention == guard)
 	assert(not home.waterfall_guardian._is_hostile(guard) and guard.get_parameter("luna_relation") == "HOSTILE")
 
-	assert(home._apply_consumable([{"id": "CHARM", "value": 20}], visitor))
+	home.mia_experienced = true
+	home.flask_state = 1
+	assert(await _throw_at_visitor(visitor, "ALC-R14"))
 	assert(await _wait_for(guard, "JEALOUS") and home.waterfall_guardian._is_hostile(guard))
-	assert(home._apply_consumable([{"id": "CLEAR"}], visitor))
+	assert(game.save_game() and game.load_game())
+	visitor = _body(visitor_id)
+	guard = _body(Map.ID)
+	assert(visitor.alchemy_social_mode() == "CHARM" and visitor.get_parameter("luna_relation") == "FRIEND")
+	assert(await _wait_for(guard, "JEALOUS"))
+	assert(await _throw_at_visitor(visitor, "ALC-R09"))
 	assert(await _wait_for(guard, "AFFECTION") and not home.waterfall_guardian._is_hostile(guard))
+	assert(home.request_wand_parameter_edit(visitor_id, "BEHAVIOR_MODE", "FLEE"))
+	assert(home.waterfall_guardian._is_hostile(guard), "The guard must react as soon as the visitor stops reciprocating")
+	assert(home.request_wand_parameter_edit(visitor_id, "BEHAVIOR_MODE", "FOLLOW"))
 	assert(home.request_wand_parameter_edit(visitor_id, "LUNA_RELATION", "LOVE"))
 	assert(await _wait_for(guard, "JEALOUS"))
 	assert(game.save_game() and game.load_game())
@@ -115,6 +125,24 @@ func _run() -> void:
 
 func _body(identity: String) -> Island.Axolotl:
 	return home.entities.get_entity(identity) as Island.Axolotl
+
+
+func _throw_at_visitor(visitor: Island.Axolotl, recipe: String) -> bool:
+	var reach := home.actor.foot_radius() + visitor.foot_radius() + 2.0
+	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+		var approach := visitor.position + direction * reach
+		if not home._ordinary_arrival_is_safe(Map.PLACE, approach, visitor.motion.elevation):
+			continue
+		home._move_home_travelers(approach, Map.PLACE, visitor.motion.elevation)
+		home._fill_flask(recipe)
+		if not home._throw_flask(visitor.position):
+			return false
+		for frame in 110:
+			await physics_frame
+			if not is_instance_valid(home._flask_portion):
+				return visitor.loves_luna() == (recipe == "ALC-R14")
+		return false
+	return false
 
 
 func _wait_for(body: Island.Axolotl, mood: String) -> bool:

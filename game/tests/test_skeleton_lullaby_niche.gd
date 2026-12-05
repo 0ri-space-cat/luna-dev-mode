@@ -33,14 +33,19 @@ func _run() -> void:
 	home._move_home_travelers(Vector2(1895, 221), home.ForestBank.LOCATION_ID)
 	assert(await _walk_to(Vector2(1897, 158)))
 	var phrase_heard := false
+	var heard_notes := {}
 	for frame in 220:
 		await physics_frame
 		phrase_heard = phrase_heard or home._songbird_audio.playing
+		if home._songbird_note >= 0:
+			heard_notes[home._songbird_note] = true
 		if turtle.get_parameter("asleep"):
 			break
 	assert(phrase_heard and turtle.get_parameter("asleep") and turtle.get_parameter("alive"))
+	assert(heard_notes.size() >= 4 and heard_notes.has(0) and heard_notes.has(5))
 	assert(not home.flute_owned and not game.white_discovered)
 	assert(game.save_game() and game.load_game())
+	assert(home._songbird_note == -1)
 	turtle = home.get_natural_fauna(Turtle)
 	assert(turtle.sleep_remaining > 0.0 and turtle.get_parameter("alive"))
 	# Reproduce an audio completion arriving while the shared editor scope

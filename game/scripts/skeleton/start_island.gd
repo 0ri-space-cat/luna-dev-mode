@@ -333,6 +333,8 @@ var music := Music.new()
 var _note_audio: AudioStreamPlayer
 var _songbird_audio: AudioStreamPlayer2D
 var _songbird_rest := 1.5
+var _songbird_note_length := 0.0
+var _songbird_note := -1
 var _songbird_pending_sleep := false
 var _portal_voice: Dictionary = {}
 var _tones: Dictionary = {}
@@ -5137,8 +5139,12 @@ func _setup_flute() -> void:
 	_songbird_audio.max_distance = 145.0
 	var sample := (_tones["U"] as AudioStreamWAV).duplicate() as AudioStreamWAV
 	var phrase := PackedByteArray()
+	var gap := PackedByteArray()
+	gap.resize(int(sample.mix_rate * 0.06) * 2)
+	_songbird_note_length = float(sample.data.size() + gap.size()) / (2.0 * sample.mix_rate)
 	for letter in Music.PHRASES["M11"]:
 		phrase.append_array(_tones[letter].data)
+		phrase.append_array(gap)
 	sample.data = phrase
 	_songbird_audio.stream = sample
 	_songbird_audio.finished.connect(_on_songbird_finished)
@@ -5146,21 +5152,26 @@ func _setup_flute() -> void:
 
 
 func _tick_songbird(delta: float) -> void:
-	if not is_instance_valid(_songbird_audio):
+	if not is_instance_valid(_songbird_audio) or delta <= 0.0:
 		return
 	var turtle := get_natural_fauna(QuietRegions.SONGBIRD_NEIGHBOR)
 	var perch: Vector2 = SecretFinds.SONGBIRD
-	# Audio completion can be emitted independently of the paused world.
-	# Apply the shared effect only on an active simulation tick.
-	if delta > 0.0 and _songbird_pending_sleep:
-		_songbird_pending_sleep = false
-		_sing_lullaby(perch, 12.0, 72.0, 6.0)
 	if turtle != null:
 		var home_bank := turtle.location_id == ForestBank.LOCATION_ID and turtle.position.distance_squared_to(perch) <= 100.0 ** 2
 		var path := Vector2(10.0, -22.0) if int(world_clock.minute_of_day()) % 6 >= 3 else Vector2.ZERO
 		turtle.ambient_destination = turtle.birth_point + path if home_bank else Vector2.INF
-	if delta <= 0.0 or actor.position.distance_squared_to(perch) > 118.0 ** 2 \
-			or _phase_scene(actor.position) != _phase_scene(perch) or music_focus or _songbird_audio.playing:
+	if _songbird_pending_sleep:
+		_songbird_pending_sleep = false
+		_sing_lullaby(perch, SecretFinds.SONGBIRD_HEIGHT, 72.0, 6.0)
+	var listening := _hears_lullaby(perch, SecretFinds.SONGBIRD_HEIGHT, actor, 118.0)
+	_songbird_audio.volume_db = -14.0 if listening else -80.0
+	var note := -1
+	if listening and _songbird_audio.playing:
+		note = mini(Music.PHRASES["M11"].length() - 1, int(_songbird_audio.get_playback_position() / _songbird_note_length))
+	if note != _songbird_note:
+		_songbird_note = note
+		queue_redraw()
+	if not listening or music_focus or _songbird_audio.playing:
 		return
 	_songbird_rest = maxf(0.0, _songbird_rest - delta)
 	if _songbird_rest <= 0.0:
@@ -5169,7 +5180,16 @@ func _tick_songbird(delta: float) -> void:
 
 
 func _on_songbird_finished() -> void:
+	# Audio completion can arrive between simulation steps. The world applies
+	# sleep only when it is processing, following ordinary pause rules.
 	_songbird_pending_sleep = true
+
+
+func _stop_songbird() -> void:
+	if is_instance_valid(_songbird_audio):
+		_songbird_audio.stop()
+	_songbird_note = -1
+	_songbird_pending_sleep = false
 
 
 func _can_take_flute() -> bool:
@@ -5262,18 +5282,20 @@ func perform_music(phrase: String) -> bool:
 
 func _sing_lullaby(point: Vector2, height: float, reach: float, seconds: float) -> bool:
 	var heard := false
-	var scene := _phase_scene(point)
-	var origin := Vector3(point.x, point.y, height + 12.0)
 	for id in entities.list_ids():
 		var animal := entities.get_entity(id) as EntityBody
-		if not (animal is Fauna or animal.record.category in HeroProfile.ANIMALS) \
-				or animal.position.distance_squared_to(point) > reach * reach or _phase_scene(animal.position) != scene:
+		if not (animal is Fauna or animal.record.category in HeroProfile.ANIMALS):
 			continue
-		var ears := Vector3(animal.position.x, animal.position.y, animal.motion.elevation + 12.0)
-		if origin.distance_squared_to(ears) <= reach * reach \
-				and EntityBody.segment_clears_walls(origin, ears, _walls) and animal.try_fall_asleep(seconds):
+		if _hears_lullaby(point, height, animal, reach) and animal.try_fall_asleep(seconds):
 			heard = true
 	return heard
+
+
+func _hears_lullaby(point: Vector2, height: float, listener: EntityBody, reach: float) -> bool:
+	var origin := Vector3(point.x, point.y, height + 12.0)
+	var ears := Vector3(listener.position.x, listener.position.y, listener.motion.elevation + 12.0)
+	return origin.distance_squared_to(ears) <= reach * reach and _phase_scene(listener.position) == _phase_scene(point) \
+		and EntityBody.segment_clears_walls(origin, ears, _walls)
 
 
 func _tick_profile_attraction() -> void:
@@ -6984,9 +7006,7 @@ func set_home_active(active: bool) -> void:
 		_selecting_world_pet = false
 		_cancel_cursor_drag()
 		_world_map.hide()
-		if is_instance_valid(_songbird_audio):
-			_songbird_audio.stop()
-		_songbird_pending_sleep = false
+		_stop_songbird()
 	process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_DISABLED
 	visible = active
 	$Interface.visible = active
@@ -9786,10 +9806,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	prism_active = next_prism
 	_music_original_scale = float(next_music_scale)
 	_attraction.restore(next_attraction.remaining)
-	if is_instance_valid(_songbird_audio):
-		_songbird_audio.stop()
-		_songbird_rest = 1.5
-	_songbird_pending_sleep = false
+	_stop_songbird()
+	_songbird_rest = 1.5
 	music_focus = false
 	music.clear()
 	hourglass_owned = next_hourglass
@@ -10314,7 +10332,7 @@ func _draw() -> void:
 		Life.draw_on(self, Coast.tide_height(world_clock.minute_of_day()) * 8.0 / 30.0, hourglass_owned, flask_state, _lab_ice.remaining > 0.0)
 		ShellCollection.draw_on(self)
 		Visits.draw_on(self, flute_owned, prism_active)
-		SecretFinds.draw_on(self, actor.position, actor.motion.elevation, "GRAVITY_GUN" in city_tools.owned, flute_owned)
+		SecretFinds.draw_on(self, actor.position, actor.motion.elevation, "GRAVITY_GUN" in city_tools.owned, flute_owned, _songbird_note)
 		FairyBranch.draw_on(self)
 		RuneRoom.draw_on(self)
 		City.draw_on(self)

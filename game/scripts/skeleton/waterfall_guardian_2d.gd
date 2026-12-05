@@ -287,8 +287,10 @@ func _is_hostile(guard: Node) -> bool:
 
 
 func _mutual_attention(guard: Node) -> bool:
-	return guard.emotion == "AFFECTION" and is_instance_valid(guard.attention) \
-		and guard.can_court(guard.attention) and guard.attention._can_act() and not guard.attention.loves_luna()
+	var partner: Node = guard.attention
+	return guard.emotion == "AFFECTION" and is_instance_valid(partner) \
+		and partner.attention == guard and not partner.loves_luna() \
+		and guard.can_court(partner) and partner.can_court(guard)
 
 
 func _begin(next: String) -> void:
