@@ -27,6 +27,9 @@ func _run() -> void:
 	assert(home._entity_location(Vector2(1725, 880)) == Island.Valley.LOCATION_ID)
 	assert(not Mountain.H2.intersects(Island.MiaLab.DEEP))
 	assert(not home.toggle_camera_lock() and not home.cycle_compass())
+	var before_sky: Dictionary = home.make_snapshot()
+	assert(await _ordinary_sky_ride(home))
+	assert(home.apply_snapshot(before_sky))
 	assert(not home.actor.fits_walls_at(Vector2(1770, 312), 0.0, 11.0))
 	assert(home.actor.fits_walls_at(Vector2(1770, 312), 0.0, 5.5))
 	_place(home, home.actor, Mountain.CAMERA_POINT)
@@ -134,6 +137,73 @@ func _run() -> void:
 	await process_frame
 	print("Highland: ordinary road, wind, camera, Oracle, H2 arch and both independent H7 branches passed")
 	quit()
+
+
+func _ordinary_sky_ride(home: Island) -> bool:
+	Engine.time_scale = 2.0
+	# A legacy unmodified ray must be strong enough for the same ride.
+	var previous: Dictionary = home.make_snapshot()
+	previous["highland_layout"] = 1
+	for entry in previous["entities"]:
+		if entry["id"] == Mountain.RAY_ID:
+			entry["dynamics"]["mass"] = 1.2
+	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(previous))))
+	var ray := home.entities.get_entity(Mountain.RAY_ID) as Island.EntityBody
+	assert(is_equal_approx(float(ray.get_parameter("mass")), Mountain.RAY_MASS))
+	var edited: Dictionary = previous.duplicate(true)
+	for entry in edited["entities"]:
+		if entry["id"] == Mountain.RAY_ID:
+			entry["dynamics"]["mass"] = 2.4
+	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(edited))))
+	assert(is_equal_approx(float(home.entities.get_entity(Mountain.RAY_ID).get_parameter("mass")), 2.4))
+	assert(home.apply_snapshot(previous))
+	ray = home.entities.get_entity(Mountain.RAY_ID) as Island.EntityBody
+	var approach := Mountain.RAY_POINT + Vector2(-40, 0)
+	home._move_home_travelers(approach, Mountain.SKY)
+	assert(home.world_clock.set_time_of_day(539.0))
+	# Watch the original resident actually rise and bank before approaching.
+	for frame in 130:
+		if ray.motion.elevation > 25.0 and ray.position.x > Mountain.RAY_POINT.x + 40.0:
+			break
+		await physics_frame
+	assert(ray.motion.elevation > 25.0 and ray.position.x > Mountain.RAY_POINT.x + 40.0)
+	assert(home.world_clock.set_time_of_day(544.0))
+	assert(await _walk_to(ray, Mountain.RAY_POINT, 150))
+	assert(await _walk_h7(home, [Mountain.RAY_POINT + Vector2(-23, 0)]))
+	assert(home.interact_with_attachment() and home.actor.is_riding())
+	# These are the same vertical and horizontal inputs as Space and WASD.
+	home.actor.swim_intent = 1.0
+	for frame in 100:
+		if ray.motion.elevation >= 67.0:
+			break
+		await physics_frame
+	assert(ray.motion.elevation >= 67.0 and ray.has_passenger(), "Mounted H3 rise: %s (%s)" % [ray.motion.elevation, ray._load_factor()])
+	var shelf := Mountain.HIGH_SHELF_VIEW
+	for frame in 200:
+		var offset := shelf - ray.position
+		if offset.length() <= 4.0:
+			break
+		home.apply_player_input((offset / 14.0).limit_length())
+		home.actor.swim_intent = 1.0 if ray.motion.elevation + ray.motion.vertical_speed * 0.45 < 84.0 else 0.0
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	home.actor.swim_intent = 0.0
+	assert(ray.position.distance_to(shelf) <= 4.0 and ray.motion.elevation > 48.0, "H4 arrival: %s, %s" % [ray.position, ray.motion.elevation])
+	# Save the real rider and carrier on the same airborne trajectory.
+	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(home.make_snapshot()))))
+	ray = home.entities.get_entity(Mountain.RAY_ID) as Island.EntityBody
+	assert(ray.has_passenger() and home.actor.is_riding())
+	for frame in 90:
+		if ray.motion.grounded:
+			break
+		await physics_frame
+	assert(ray.motion.grounded and is_equal_approx(ray.motion.elevation, 48.0))
+	assert(home.interact_with_attachment() and not home.actor.is_riding())
+	assert(await _walk_h7(home, [Vector2(2020, 1890), Vector2(1972, 1880), Vector2(1958, 1815)]))
+	assert(home.actor.recoveries == 0 and not home.highland.compass_owned and not home.flute_owned)
+	Engine.time_scale = 1.0
+	print("H3 RAY PASS: ordinary boarding, steered flight, air save and landing on the H4 shelf")
+	return true
 
 
 func _arch_overlook(game: Node, home: Island) -> bool:

@@ -3,7 +3,7 @@ extends RefCounted
 ## These are extensions of existing canonical addresses, never secret entrances.
 
 const SootHouse = preload("res://scripts/skeleton/soot_house_layout.gd")
-const LAYOUT_VERSION := 7
+const LAYOUT_VERSION := 8
 const FOREST := Rect2(1760, -350, 225, 255)
 const COAST := Rect2(2215, 820, 125, 230)
 const CITY := Rect2(5320, 420, 185, 270)
@@ -15,6 +15,7 @@ const EDGE := Rect2(3510, 795, 110, 175)
 const V1_REGION_COUNT := 4
 const V2_FAUNA_IDS := ["W_QUIET_LIZARD", "W_QUIET_TURTLE"]
 const SONGBIRD_NEIGHBOR := "F0_SONGBIRD_TURTLE"
+const GROTTO_CRAB := "K5_GROTTO_CRAB"
 const FROG_IDS := ["F3_SQUARE_FROG_MINT", "F3_SQUARE_FROG_PEACH"]
 const REGIONS := [
 	{"bounds": FOREST, "address": "ET_FAIRY_FOREST", "entry": Vector2(1890, -75), "view": Vector2(1890, -300)},
@@ -50,6 +51,7 @@ const FAUNA := {
 	SONGBIRD_NEIGHBOR: {"category": "turtle", "label": "Черепашка", "point": Vector2(1923, 144), "size": 0.62, "speed": 0.5},
 	"F_QUIET_FOX": {"category": "fox", "label": "Лисичка", "point": Vector2(1815, -240), "size": 0.8, "speed": 0.8},
 	"F_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(1940, -275), "size": 0.7, "speed": 0.3},
+	GROTTO_CRAB: {"category": "crab", "label": "Краб", "point": Vector2(2926, 932), "size": 0.58, "speed": 0.4, "behavior": "IDLE"},
 	"K_QUIET_CRAB": {"category": "crab", "label": "Краб", "point": Vector2(2250, 900), "size": 0.6, "speed": 0.5},
 	"K_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(2305, 960), "size": 0.8, "speed": 0.3},
 	"C_QUIET_CAT": {"category": "cat", "label": "Котик", "point": Vector2(5440, 620), "size": 0.7, "speed": 0.9},

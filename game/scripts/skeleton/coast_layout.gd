@@ -13,6 +13,7 @@ const HOUSE_OUTSIDE := Vector2(2550, 740)
 const HOUSE_INSIDE := Vector2(3250, 850)
 const DIAL_OUTSIDE := Vector2(2400, 735)
 const DIAL_INSIDE := Vector2(3375, 790)
+const WINDOW_NOTE := Vector2(2619, 704)
 # K1 optional invisible foam bridge, K3 tidal mouth, K5 dry grotto and
 # K6 ordinary headland. The upper escape is made of actual elevation treads.
 const GROTTO_ID := "ET_COAST_SEA_GROTTO"
@@ -89,6 +90,9 @@ static func draw_on(canvas: Node2D, local_phase: int, outside_phase: int, tide: 
 	canvas.draw_rect(Rect2(2500, 671, 35, 24), PHASE_COLORS[local_phase])
 	canvas.draw_rect(Rect2(2565, 671, 30, 24), PHASE_COLORS[outside_phase])
 	canvas.draw_rect(Rect2(2540, 691, 20, 17), Color("d4b77c") if local_phase == outside_phase else Color("544a58"))
+	canvas.draw_rect(Rect2(WINDOW_NOTE - Vector2(6, 9), Vector2(13, 11)), Color("ded0aa"))
+	canvas.draw_line(WINDOW_NOTE + Vector2(-4, -5), WINDOW_NOTE + Vector2(4, -5), Color("867566"), 1.0)
+	canvas.draw_line(WINDOW_NOTE + Vector2(-4, -2), WINDOW_NOTE + Vector2(2, -2), Color("867566"), 1.0)
 	canvas.draw_rect(HOUSE_ROOM, Color("998579"))
 	canvas.draw_rect(Rect2(3220, 765, 75, 24), PHASE_COLORS[local_phase])
 	canvas.draw_rect(Rect2(3325, 765, 75, 24), PHASE_COLORS[outside_phase])
@@ -102,7 +106,17 @@ static func draw_on(canvas: Node2D, local_phase: int, outside_phase: int, tide: 
 		canvas.draw_line(point, point + Vector2.from_angle(angle) * 7.0, Color("3f3845"), 2.0)
 	canvas.draw_rect(FOAM_LANDING, Color("a6a397"))
 	canvas.draw_rect(GROTTO_EXTERIOR, Color("a6a397"))
-	canvas.draw_rect(TIDAL_MOUTH, Color("827b72").lerp(Color("527f94"), tide / 30.0))
+	# The stain stays at the high-water mark. The water surface follows
+	# the same physical height used by swimming and the dry lower passage.
+	canvas.draw_rect(TIDAL_MOUTH, Color("827b72"))
+	var high_mark := Rect2(TIDAL_MOUTH.position - Vector2(0, 30), Vector2(TIDAL_MOUTH.size.x, 30))
+	canvas.draw_rect(high_mark, Color("686d6e"))
+	canvas.draw_line(high_mark.position, high_mark.position + Vector2(high_mark.size.x, 0), Color("a6a595"), 2.0)
+	if tide > 0.0:
+		var water := Rect2(TIDAL_MOUTH.position - Vector2(0, tide), TIDAL_MOUTH.size)
+		canvas.draw_rect(water, Color("527f94"))
+		canvas.draw_line(Vector2(water.position.x, water.end.y), water.end, Color("a4c5ca"), 2.0)
+		canvas.draw_line(water.get_center() - Vector2(48, 0), water.get_center() + Vector2(37, 0), Color("84a9b5"), 1.0)
 	canvas.draw_rect(GROTTO_ROOM, Color("7b8584"))
 	canvas.draw_rect(ESCAPE_TOP, Color("9b9892"))
 	for tread in [ESCAPE_STEP_1, ESCAPE_STEP_2, ESCAPE_STEP_3]:

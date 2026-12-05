@@ -37,9 +37,12 @@ const ANCHOR := Vector3(2050, 1810, 48)
 const ANCHOR_WALL := {"bounds": Rect2(2040, 1803, 20, 16), "height": 84.0, "layer": 2}
 const ORACLE_ID := "H5_ORACLE"
 const RAY_ID := "H3_FREE_RAY"
+const RAY_MASS := 3.2
 const FLY_INSTANCE := "FLY_H3_RAY"
 const ORACLE_POINT := Vector2(1945, 1585)
 const RAY_POINT := Vector2(1860, 1735)
+const RAY_TURN := Vector2(1947, 1801)
+const HIGH_SHELF_VIEW := Vector2(2050, 1868)
 const M07_SOURCE := Vector2(2070, 1880)
 const H4_NOTE := Vector2(2115, 1880)
 const H6_RUNE := Vector2(1885, 1445)
@@ -88,6 +91,11 @@ static func draw_on(canvas: Node2D, _compass_owned: bool, camera_owned: bool, pl
 		canvas.draw_rect(Rect2(projected.position, projected.size + Vector2(0, 6)), Color("5e536b"))
 		canvas.draw_rect(projected, Color("b3a9b2"))
 		canvas.draw_rect(projected.grow(-3), Color("dfd1bc"), false, 1.0)
+	# The resting area and the upper shelf share the same warm rock rims.
+	# Draw them on the actual surfaces so the higher landing is readable.
+	canvas.draw_arc(RAY_POINT, 17.0, 0.1, 2.85, 18, Color("dfd1bc"), 2.0, true)
+	var shelf_edge := HIGH_SHELF_VIEW - Vector2(0, 48)
+	canvas.draw_line(shelf_edge + Vector2(-33, 17), shelf_edge + Vector2(31, 17), Color("dfd1bc"), 2.0, true)
 	if wind:
 		for i in range(4):
 			var p := WIND.position + Vector2(14 + i * 20, 70 - i * 12)

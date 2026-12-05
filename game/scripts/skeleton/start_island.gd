@@ -4104,7 +4104,7 @@ func _setup_highland() -> void:
 	ray.set_parameter("behavior_mode", "IDLE")
 	ray.set_parameter("size", 1.35)
 	ray.set_parameter("rideable", true)
-	ray.set_parameter("mass", 1.2)
+	ray.set_parameter("mass", Mountain.RAY_MASS)
 	if ecology_fixture:
 		ray.record.set_component("ABILITY_SET", {"instances": {Mountain.FLY_INSTANCE: {"ability_id": "FLY", "enabled": true, "protected": false}}})
 	else:
@@ -4143,14 +4143,16 @@ func _tick_highland_ray() -> void:
 			or ray.root_remaining > 0.0 or not Mountain.H3.has_point(ray.position) \
 			or actor.position.distance_to(Mountain.RAY_POINT) > 260.0:
 		return
+	# The same ray makes a short turn toward the shelf and descends back
+	# to the lower resting stone. Boarding leaves steering to the rider.
 	var minute := int(world_clock.minute_of_day()) % 8
-	if minute >= 4:
-		var point := Mountain.RAY_POINT + Vector2(32.0, 12.0)
-		ray.autonomous_flight_target = Vector3(point.x, point.y, 42.0)
-	elif ray.motion.grounded:
-		ray.autonomous_destination = Mountain.RAY_POINT if ray.position.distance_to(Mountain.RAY_POINT) > 6.0 else Vector2.INF
+	if minute >= 3 and minute < 6:
+		ray.autonomous_flight_target = Vector3(Mountain.RAY_TURN.x, Mountain.RAY_TURN.y, 42.0)
+	elif minute >= 6 or not ray.motion.grounded:
+		var altitude := 42.0 if minute == 6 else 0.0
+		ray.autonomous_flight_target = Vector3(Mountain.RAY_POINT.x, Mountain.RAY_POINT.y, altitude)
 	else:
-		ray.autonomous_destination = Vector2.INF
+		ray.autonomous_destination = Mountain.RAY_POINT if ray.position.distance_to(Mountain.RAY_POINT) > 6.0 else Vector2.INF
 
 
 func _highland_action() -> String:
@@ -6925,7 +6927,7 @@ func _spawn_quiet_region_fauna() -> void:
 			continue
 		body.set_parameter("size", definition["size"])
 		body.set_parameter("speed", definition["speed"])
-		body.set_parameter("behavior_mode", "WANDER")
+		body.set_parameter("behavior_mode", definition.get("behavior", "WANDER"))
 		if definition.has("color"):
 			body.set_parameter("color", definition["color"])
 	for entry in make_snapshot()["entities"]:
@@ -8039,6 +8041,8 @@ func _coast_house_action() -> String:
 			return "Повернуть циферблат"
 		if _within_reach(Coast.HOUSE_OUTSIDE):
 			return "Войти в дом" if coast_house_phase == world_clock.phase() else ""
+		if crystal_observer.luna_eyes_open and _within_reach(Coast.WINDOW_NOTE):
+			return "Прочитать записку у окна"
 	return ""
 
 
@@ -8455,6 +8459,9 @@ func interact() -> bool:
 			return _use_tower_door(true)
 		"Выйти из Башни":
 			return _use_tower_door(false)
+		"Прочитать записку у окна":
+			$Interface/SaveNotice.text = "Сегодня в полдень вышла на крыльцо. Моя тень едва доставала до ступеньки, а за левым окном тень от рамы уже тянулась через всю комнату. В правом окне всё было как снаружи."
+			return true
 		"Повернуть циферблат":
 			coast_house_phase = (coast_house_phase + 1) % 4
 			_update_world_light()
@@ -9248,7 +9255,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 				data["city_lamp_count"] = _city_infrastructure.lit
 			data["city_lift_phase"] = _city_infrastructure._lift_time
 		data["antimemetic"] = antimemetic.snapshot()
-		data["highland_layout"] = 1
+		data["highland_layout"] = 2
 		data["highland"] = highland.snapshot()
 		data["edge"] = edge.snapshot()
 		if edge_span.stasis_remaining > 0.0 or (edge.elapsed >= Edge.INTACT_SECONDS and edge_span.is_exposed()):
@@ -9724,7 +9731,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if observation_fixture:
 		var quiet_version: Variant = candidate.get("quiet_regions_layout", 0)
-		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]:
+		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]:
 			return false
 		if int(quiet_version) < QuietRegions.LAYOUT_VERSION:
 			if _initial_quiet_region_states.size() != QuietRegions.FAUNA.size():
@@ -9733,7 +9740,9 @@ func apply_snapshot(data: Dictionary) -> bool:
 			for entry in _initial_quiet_region_states:
 				var identity: String = entry["id"]
 				var introduced := 1
-				if identity in SootHouse.IDS:
+				if identity == QuietRegions.GROTTO_CRAB:
+					introduced = 8
+				elif identity in SootHouse.IDS:
 					introduced = 5
 				elif identity in QuietRegions.FROG_IDS:
 					introduced = 4
@@ -9909,7 +9918,14 @@ func apply_snapshot(data: Dictionary) -> bool:
 			for initial in _initial_highland_states:
 				if not candidate["entities"].any(func(entry): return entry.get("id") == initial["id"]):
 					candidate["entities"].append(initial.duplicate(true))
-		elif candidate["highland_layout"] != 1:
+		elif candidate["highland_layout"] == 1:
+			candidate = candidate.duplicate(true)
+			for entry in candidate["entities"]:
+				if entry is Dictionary and entry.get("id") == Mountain.RAY_ID and entry.get("dynamics") is Dictionary:
+					var old_mass: Variant = entry["dynamics"].get("mass")
+					if typeof(old_mass) in [TYPE_INT, TYPE_FLOAT] and is_equal_approx(float(old_mass), 1.2):
+						entry["dynamics"]["mass"] = Mountain.RAY_MASS
+		elif candidate["highland_layout"] != 2:
 			return false
 	if observation_fixture:
 		if not candidate.has("anomaly_layout"):

@@ -78,6 +78,12 @@ func _run() -> void:
 	assert(scene.coast_house_phase == Clock.Phase.EVENING)
 	assert(not scene.interact())
 	assert(scene.actor.location_id == Coast.LOCATION_ID)
+	assert(await _walk_to(scene, Coast.WINDOW_NOTE))
+	var note_world_time: int = scene.world_clock.phase()
+	assert(scene._coast_house_action() == "Прочитать записку у окна" and scene.interact())
+	assert(scene.get_node("Interface/SaveNotice").text.contains("за левым окном"))
+	assert(not scene.hourglass_owned and scene.coast_house_phase == Clock.Phase.EVENING)
+	assert(scene.world_clock.phase() == note_world_time)
 	assert(await _walk_to(scene, Coast.DIAL_OUTSIDE))
 	for step in range(3):
 		assert(scene.interact())
@@ -147,7 +153,17 @@ func _run() -> void:
 	assert(scene.world_clock.set_time_of_day(Clock.START_MINUTE + 60))
 	assert(scene._coast_tide.submerged_fraction(Vector2(2810, 880), 0.0, scene.actor.body_height()) > 0.9)
 	assert(scene.actor._is_dry(Coast.GROTTO_ENTRY, 0.0))
+	var crab_id: String = scene.QuietRegions.GROTTO_CRAB
+	var cave_crab = scene.get_natural_fauna(crab_id)
+	assert(cave_crab != null and cave_crab.location_id == Coast.GROTTO_ID)
+	assert(cave_crab.motion.grounded and cave_crab._current_water() == null)
 	var grotto_save: Dictionary = scene.make_snapshot()
+	var old_grotto: Dictionary = grotto_save.duplicate(true)
+	old_grotto["quiet_regions_layout"] = 7
+	old_grotto["entities"] = old_grotto["entities"].filter(func(state): return state["id"] != crab_id)
+	assert(scene.apply_snapshot(JSON.parse_string(JSON.stringify(old_grotto))))
+	assert(scene.get_natural_fauna(crab_id).location_id == Coast.GROTTO_ID)
+	assert(scene.actor.location_id == Coast.GROTTO_ID)
 	assert(scene.apply_snapshot(grotto_save) and scene.actor.location_id == Coast.GROTTO_ID)
 	assert(scene._coast_tide.surface == 30.0)
 	# Natural treads rise above the mouth, ending with a one-way ordinary drop.
