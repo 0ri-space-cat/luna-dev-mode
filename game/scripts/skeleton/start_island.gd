@@ -415,6 +415,8 @@ var _initial_meadow_states: Array[Dictionary] = []
 var _initial_quiet_states: Array[Dictionary] = []
 var _initial_quiet_region_states: Array[Dictionary] = []
 var soot_gift_position := Vector2.INF
+# A pending gift is a real carried entity; only the safe origin is stored.
+var soot_delivery_origin := Vector2.INF
 var _soot_trust_time := 0.0
 var _initial_f2_food_states: Array[Dictionary] = []
 const CAFE_SNACK := "C2_CAFE_SNACK"
@@ -6417,7 +6419,11 @@ func _mia_niche_has_light() -> bool:
 
 
 func _soot_can_choose(body: EntityBody) -> bool:
-	return _friend_available(body) and body._can_act() and not body.stowed and not body.vortex_captured \
+	# The donor's ordinary carry slot is occupied by the one genuine treat.
+	# Any other passenger or edited/controlled body still overrides this AI.
+	var gift_carrier: bool = body.has_passenger() and body._rider.entity_id == SootHouse.GIFT_ID and body._rider.is_carried_by(body)
+	return body.visible and body.motion.grounded and not body.is_attached() and (not body.has_passenger() or gift_carrier) \
+		and body.get_parameter("ai_enabled") and body._can_act() and not body.stowed and not body.vortex_captured \
 		and body.get_parameter("behavior_mode") == "WANDER" and body.get_parameter("luna_relation") == "NEUTRAL" \
 		and body.get_parameter("control_source") == "NONE" and body.companion_owner.is_empty() \
 		and not body.autonomous_destination.is_finite() and not body.magic_illusion_target.is_finite() \
@@ -6473,8 +6479,11 @@ func _tick_soot_colony(delta: float) -> void:
 			body.soot_destination = target
 		if calm and offset.length() <= 68.0 and absf(body.motion.elevation - actor.motion.elevation) <= 8.0:
 			near_count += 1
-			if donor == null or offset.length_squared() < donor.position.distance_squared_to(actor.position):
+			if donor == null or offset.length_squared() > donor.position.distance_squared_to(actor.position):
 				donor = body
+	if soot_delivery_origin.is_finite() and not soot_gift_position.is_finite():
+		_tick_soot_delivery(calm)
+		return
 	if soot_gift_position.is_finite() or not calm or near_count < SOOT_TRUST_COUNT:
 		_soot_trust_time = 0.0
 		return
@@ -6484,27 +6493,76 @@ func _tick_soot_colony(delta: float) -> void:
 
 
 func _place_soot_gift(donor: EntityBody) -> void:
-	if soot_gift_position.is_finite() or entities.get_entity(SootHouse.GIFT_ID) != null:
+	if soot_gift_position.is_finite() or soot_delivery_origin.is_finite() or entities.get_entity(SootHouse.GIFT_ID) != null:
 		return
-	# One real gift placed beside an actually present donor, using the normal
-	# spawn/support/occupancy checks. No replacement animals or reward gate.
-	for radius: float in [25.0, 34.0, 44.0, 55.0]:
-		for sector in 12:
-			var point: Vector2 = actor.position + Vector2.DOWN.rotated(TAU * float(sector) / 12.0) * radius
-			if not SootHouse.ROOM.grow(-16.0).has_point(point) or donor.position.distance_to(point) > 58.0:
+	# Take a real treat from a clear nearby spot, then use the same physical
+	# attachment as Luna's carried objects. A failed pickup leaves it intact.
+	var outward: Vector2 = actor.position.direction_to(donor.position)
+	for radius: float in [21.0, 25.0, 28.0]:
+		for angle: float in [0.0, 0.65, -0.65, 1.3, -1.3, PI]:
+			var point := donor.position + outward.rotated(angle) * radius
+			if not SootHouse.ROOM.grow(-16.0).has_point(point):
 				continue
 			var treat := spawn_entity({"id": SootHouse.GIFT_ID, "category": "food", "label": "Угощение чернушек", "material": "FABRIC"}, point, 0.0)
 			if treat == null:
 				continue
 			treat.set_parameter("size", 0.5)
+			treat.set_parameter("mass", 0.2)
 			treat.set_parameter("pickable", true)
 			treat.set_parameter("portions", 1)
 			treat.food_effects = [{"id": "HEAL", "value": 8}]
-			soot_gift_position = point
+			soot_delivery_origin = point
 			_soot_trust_time = 0.0
-			$Interface/SaveNotice.text = "Рядом тихонько зашуршала бумажка."
-			queue_redraw()
+			if donor.try_pick_up(treat):
+				return
+			# No deletion/recreation, even when magic or a moved prop prevents pickup.
+			_finish_soot_delivery(point)
 			return
+
+
+func _tick_soot_delivery(calm: bool) -> void:
+	var treat := entities.get_entity(SootHouse.GIFT_ID) as EntityBody
+	if treat == null:
+		return
+	var donor := treat._carrier as EntityBody if treat.is_carried() else null
+	if donor == null or donor.entity_id not in SootHouse.HOUSE_IDS:
+		# A broken/intercepted carry must never lose or duplicate earned knowledge.
+		# If the treat was moved elsewhere, the note remains at its safe origin.
+		_finish_soot_delivery(treat.position if treat.motion.grounded and SootHouse.ROOM.grow(-16.0).has_point(treat.position) else soot_delivery_origin)
+		return
+	if not calm or not _soot_can_choose(donor) or donor.soot_avoidance_source.is_finite() or not SootHouse.ROOM.has_point(donor.position):
+		return
+	var offset: Vector2 = actor.position.direction_to(donor.position)
+	if offset.is_zero_approx():
+		offset = Vector2.RIGHT
+	var reach: float = maxf(25.0, actor.foot_radius() + donor.foot_radius() + 8.0)
+	if donor.position.distance_to(actor.position) > reach + 7.0:
+		for angle: float in [0.0, 0.5, -0.5, 1.0, -1.0]:
+			var point: Vector2 = actor.position + offset.rotated(angle) * reach
+			if SootHouse.ROOM.grow(-16.0).has_point(point) and not donor._approach_on_support(point, 3.0).is_zero_approx():
+				donor.soot_destination = point
+				return
+	# Deposit the exact carried food on nearby dry support. No second spawn.
+	for radius: float in [25.0, 30.0, 34.0]:
+		for angle: float in [0.0, 0.65, -0.65, 1.3, -1.3, PI]:
+			var point: Vector2 = actor.position + offset.rotated(angle) * radius
+			if donor.position.distance_to(point) > 24.0 or not SootHouse.ROOM.grow(-16.0).has_point(point):
+				continue
+			if not is_equal_approx(treat._dry_landing_height(point, 0.0), 0.0):
+				continue
+			if donor.try_place_carried(point, 0.0):
+				_finish_soot_delivery(point)
+				return
+
+
+func _finish_soot_delivery(point: Vector2) -> void:
+	if soot_gift_position.is_finite():
+		return
+	soot_gift_position = point
+	soot_delivery_origin = Vector2.INF
+	_soot_trust_time = 0.0
+	$Interface/SaveNotice.text = "Рядом тихонько зашуршала бумажка."
+	queue_redraw()
 
 
 func _soot_note_near() -> bool:
@@ -8997,6 +9055,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["quiet_regions_layout"] = QuietRegions.LAYOUT_VERSION
 		if soot_gift_position.is_finite():
 			data["soot_house_gift"] = [soot_gift_position.x, soot_gift_position.y]
+		elif soot_delivery_origin.is_finite():
+			data["soot_house_delivery"] = [soot_delivery_origin.x, soot_delivery_origin.y]
 		data["f2_food_layout"] = 2
 		data["shell_collection"] = {"ready": shell_collection_ready, "delivered": shell_collection_delivered}
 	data["world_clock"] = world_clock.snapshot()
@@ -9200,8 +9260,21 @@ func apply_snapshot(data: Dictionary) -> bool:
 		next_soot_gift = Vector2(float(raw_soot_gift[0]), float(raw_soot_gift[1]))
 		if not SootHouse.ROOM.grow(-16.0).has_point(next_soot_gift):
 			return false
+	var next_soot_delivery := Vector2.INF
+	var raw_soot_delivery: Variant = data.get("soot_house_delivery", [])
+	if not raw_soot_delivery is Array or raw_soot_delivery.size() not in [0, 2]:
+		return false
+	if raw_soot_delivery.size() == 2:
+		if not observation_fixture or next_soot_gift.is_finite():
+			return false
+		for coordinate in raw_soot_delivery:
+			if typeof(coordinate) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(coordinate)):
+				return false
+		next_soot_delivery = Vector2(float(raw_soot_delivery[0]), float(raw_soot_delivery[1]))
+		if not SootHouse.ROOM.grow(-16.0).has_point(next_soot_delivery):
+			return false
 	var saved_treats: Array = states.filter(func(entry): return entry is Dictionary and entry.get("id") == SootHouse.GIFT_ID)
-	if saved_treats.size() != (1 if next_soot_gift.is_finite() else 0):
+	if saved_treats.size() != (1 if next_soot_gift.is_finite() or next_soot_delivery.is_finite() else 0):
 		return false
 	if not saved_treats.is_empty() and saved_treats[0].get("category") != "food":
 		return false
@@ -10024,6 +10097,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)
 	soot_gift_position = next_soot_gift
+	soot_delivery_origin = next_soot_delivery
 	_soot_trust_time = 0.0
 	_world_haste.restore(next_world_haste.remaining)
 	_alchemy_glow.restore(next_glow.remaining)
@@ -10195,6 +10269,7 @@ func _migrate_soot_house(source: Dictionary) -> Dictionary:
 		for entry in states:
 			_shift_old_soot_body(entry)
 	_shift_old_soot_point(result.get("soot_house_gift"))
+	_shift_old_soot_point(result.get("soot_house_delivery"))
 	_shift_old_soot_point(result.get("music_pavilion_origin"))
 	var island: Variant = result.get("island")
 	if island is Dictionary and island.get("projection") is Dictionary:

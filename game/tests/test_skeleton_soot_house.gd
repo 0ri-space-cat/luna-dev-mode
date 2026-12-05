@@ -47,14 +47,31 @@ func _run() -> void:
 	assert(home._nearest_local_light(probe, 76.0, home._active_local_lights()) == null)
 	# Ordinary stationary closed-eye visit, no control or relocation of fauna.
 	home.set_luna_eyes(false)
-	for frame in 360:
+	var carried_once := false
+	for frame in 480:
 		await physics_frame
+		if not carried_once and home.soot_delivery_origin.is_finite():
+			var parcel := home.entities.get_entity(House.GIFT_ID) as Island.EntityBody
+			assert(parcel != null and parcel.is_carried() and parcel._carrier.entity_id in House.HOUSE_IDS)
+			var donor_id: String = parcel._carrier.entity_id
+			var donor_position: Vector2 = parcel._carrier.position
+			assert(game.save_game() and game.load_game())
+			parcel = home.entities.get_entity(House.GIFT_ID) as Island.EntityBody
+			assert(parcel.is_carried() and parcel._carrier.entity_id == donor_id and parcel._carrier.position.is_equal_approx(donor_position))
+			assert(home.soot_delivery_origin.is_finite() and not home.soot_gift_position.is_finite())
+			# Opening eyes interrupts the approach without deleting the parcel.
+			home.set_luna_eyes(true)
+			for pause_frame in 12:
+				await physics_frame
+			assert(not home.soot_gift_position.is_finite() and parcel.is_carried())
+			home.set_luna_eyes(false)
+			carried_once = true
 		if home.soot_gift_position.is_finite():
 			break
-	assert(home.soot_gift_position.is_finite(), "Colony did not gather: trust=%s" % home._soot_trust_time)
+	assert(carried_once and home.soot_gift_position.is_finite(), "Colony did not deliver: trust=%s" % home._soot_trust_time)
 	var position: Vector2 = home.soot_gift_position
 	var treat := home.entities.get_entity(House.GIFT_ID) as Island.EntityBody
-	assert(treat != null and treat.record.category == "food" and treat.get_parameter("portions") == 1)
+	assert(treat != null and treat.record.category == "food" and treat.get_parameter("portions") == 1 and not treat.is_attached())
 	var population: int = home.entities.count_live()
 	assert(game.save_game() and game.load_game())
 	assert(home.soot_gift_position == position and home.entities.count_live() == population)
