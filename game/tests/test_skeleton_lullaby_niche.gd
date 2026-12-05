@@ -86,7 +86,9 @@ func _run() -> void:
 	assert(home.actor.motion.elevation == 12.0 and home.actor.position.distance_to(Map.NICHE_SHELF) <= 6.0)
 	giant = home.entities.get_entity(Map.ID) as Island.AxolotlGuard
 	assert(giant.get_parameter("asleep") and not home.highland.compass_owned)
-	assert(home.waterfall_guardian.familiar_reward_present())
+	var original := home.entities.get_entity(Map.COMPASS_ID) as Island.EntityBody
+	assert(original != null)
+	assert(home.waterfall_guardian.familiar_reward_present(), "Compass position=%s Z=%s grounded=%s size=%s color=%s" % [original.position, original.motion.elevation, original.motion.grounded, original.body_size, original.get_parameter("color")])
 	assert(home._nearby_action() == "Взять Гравитационный компас" and home.interact())
 	assert(home.highland.compass_owned and home.entities.get_entity(Map.COMPASS_ID) == null)
 	assert(not home.waterfall_guardian.familiar_reward_present())

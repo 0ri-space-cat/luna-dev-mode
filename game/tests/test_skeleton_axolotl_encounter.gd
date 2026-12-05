@@ -31,7 +31,9 @@ func _run() -> void:
 	legacy["entities"] = legacy["entities"].filter(func(entry): return not W1.AXOLOTLS.has(entry["id"]) and entry["id"] != Map.COMPASS_ID)
 	assert(game.apply_local_rollback(legacy) and game.apply_local_rollback(legacy))
 	assert(not home.highland.compass_owned and home.entities.get_entity(Map.COMPASS_ID) != null)
-	assert(home.waterfall_guardian.familiar_reward_present())
+	var migrated_compass := home.entities.get_entity(Map.COMPASS_ID) as Island.EntityBody
+	assert(is_equal_approx(migrated_compass.body_size, Map.COMPASS_SIZE) and migrated_compass.get_parameter("color") == Map.COMPASS_COLOR)
+	assert(home.waterfall_guardian.familiar_reward_present(), "Migrated original must be recognizable on its actual support")
 	assert(home.entities.query_ids({"category": Island.Axolotl.SPECIES}).size() == W1.AXOLOTLS.size())
 	assert(home._set_wand_mode(home.AccessState.PLAYFUL))
 	home._move_home_travelers(Island.SecretFinds.FLUTE_POINT, home.ForestBank.LOCATION_ID, Island.SecretFinds.FLUTE_HEIGHT)

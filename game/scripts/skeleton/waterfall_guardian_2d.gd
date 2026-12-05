@@ -21,7 +21,10 @@ const NICHE_SHELF := Vector2(8887, 3304)
 const COMPASS_ID := "W4_GRAVITY_COMPASS"
 const COMPASS_LABEL := "Гравитационный компас"
 const COMPASS_HEIGHT := 12.0
-const COMPASS_COLOR := Color("e5c98c")
+## The shared editor uses six palette colors and a 0.1 size step.
+## Keep the values already normalized in the first physical-reward saves.
+const COMPASS_COLOR := Color("b790dd")
+const COMPASS_SIZE := 0.7
 const DECKS := [WEST, EAST, SPAN, RECESS, LOWER_LEDGE, NICHE]
 const ARRIVAL := Vector2(8270, 3105)
 const LEAVE := Vector2(8240, 3105)
@@ -76,9 +79,8 @@ func mount(world: Node) -> void:
 		if compass == null:
 			push_error("Could not place the original Gravity Compass on its shelf")
 		else:
-			compass.set_parameter("size", 0.65)
-			compass.set_parameter("color", COMPASS_COLOR)
-			compass.set_parameter("pickable", true)
+			if not compass.set_parameter("size", COMPASS_SIZE) or not compass.set_parameter("color", COMPASS_COLOR) or not compass.set_parameter("pickable", true):
+				push_error("Gravity Compass initialization rejected a shared parameter")
 			for entity in home.make_snapshot()["entities"]:
 				if entity["id"] == COMPASS_ID:
 					initial_compass = entity.duplicate(true)
@@ -142,7 +144,7 @@ func familiar_reward_present() -> bool:
 				and NICHE_STEPS[1]["bounds"].has_point(body.position) \
 				and is_equal_approx(body.motion.elevation, COMPASS_HEIGHT) \
 				and body.get_parameter("color") == COMPASS_COLOR \
-				and is_equal_approx(float(body.body_size), 0.65):
+				and is_equal_approx(float(body.body_size), COMPASS_SIZE):
 			return true
 	return false
 
