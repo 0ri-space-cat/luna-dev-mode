@@ -361,7 +361,7 @@ func _free_leia_with_amora() -> bool:
 			break
 		assert(home.interact())
 	assert(home.tamagotchi_owned and home.social.meetings.count("LEIA") == 1)
-	assert(home._leia_action() != "Помочь Лее")
+	assert(home._leia_action() != "Поговорить с освободившейся Леей")
 	assert(game.save_game() and game.load_game())
 	return home.leia_free and home.tamagotchi_owned and home.social.meetings.count("LEIA") == 1 \
-		and home._leia_action() != "Помочь Лее" and home.entities.count_live() == count
+		and home._leia_action() != "Поговорить с освободившейся Леей" and home.entities.count_live() == count

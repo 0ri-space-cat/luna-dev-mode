@@ -53,6 +53,29 @@ func _run() -> void:
 	for identity in Quiet.FAUNA:
 		assert(is_equal_approx(float(home.get_natural_fauna(identity).get_parameter("speed")), 1.3))
 	assert(game.mark_safe_state())
+	# The old W6 shore has no native wildlife. Keep the two saved bodies
+	# and edits, and preserve a body the player already moved elsewhere.
+	var shore := saved.duplicate(true)
+	shore["quiet_regions_layout"] = 6
+	var old_shore := Vector2(2630, 205)
+	var moved_by_player := Vector2(2250, 399)
+	for entry in shore["entities"]:
+		if entry["id"] == "W_QUIET_LIZARD":
+			entry["position"] = [old_shore.x, old_shore.y]
+			entry["location_id"] = Island.Lake.LOCATION_ID
+			entry["motion"]["anchor"] = [old_shore.x, old_shore.y, 0.0]
+		elif entry["id"] == "W_QUIET_TURTLE":
+			entry["position"] = [moved_by_player.x, moved_by_player.y]
+			entry["location_id"] = Island.Valley.LOCATION_ID
+			entry["motion"]["anchor"] = [moved_by_player.x, moved_by_player.y, 0.0]
+	assert(home.apply_snapshot(shore))
+	var cave_lizard = home.get_natural_fauna("W_QUIET_LIZARD")
+	assert(cave_lizard.position == Quiet.FAUNA["W_QUIET_LIZARD"]["point"])
+	assert(home._entity_location(cave_lizard.position) == Island.Valley.LOCATION_ID)
+	assert(is_equal_approx(float(cave_lizard.get_parameter("speed")), 1.3))
+	assert(home.get_natural_fauna("W_QUIET_TURTLE").position == moved_by_player)
+	assert(home.apply_snapshot(home.make_snapshot()))
+	assert(home.get_natural_fauna("W_QUIET_TURTLE").position == moved_by_player)
 	# The v1 profile keeps its edited animals and gains later residents.
 	# Missing v1 residents still cause the record to be rejected.
 	var v1 := saved.duplicate(true)

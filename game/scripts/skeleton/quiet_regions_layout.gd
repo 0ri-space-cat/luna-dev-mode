@@ -3,7 +3,7 @@ extends RefCounted
 ## These are extensions of existing canonical addresses, never secret entrances.
 
 const SootHouse = preload("res://scripts/skeleton/soot_house_layout.gd")
-const LAYOUT_VERSION := 6
+const LAYOUT_VERSION := 7
 const FOREST := Rect2(1760, -350, 225, 255)
 const COAST := Rect2(2215, 820, 125, 230)
 const CITY := Rect2(5320, 420, 185, 270)
@@ -53,8 +53,8 @@ const FAUNA := {
 	"K_QUIET_CRAB": {"category": "crab", "label": "Краб", "point": Vector2(2250, 900), "size": 0.6, "speed": 0.5},
 	"K_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(2305, 960), "size": 0.8, "speed": 0.3},
 	"C_QUIET_CAT": {"category": "cat", "label": "Котик", "point": Vector2(5440, 620), "size": 0.7, "speed": 0.9},
-	"W_QUIET_LIZARD": {"category": "lizard", "label": "Ящерка", "point": Vector2(2630, 205), "size": 0.6, "speed": 0.8},
-	"W_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(2710, 240), "size": 0.9, "speed": 0.4},
+	"W_QUIET_LIZARD": {"category": "lizard", "label": "Ящерка", "point": Vector2(1710, 872), "size": 0.6, "speed": 0.8},
+	"W_QUIET_TURTLE": {"category": "turtle", "label": "Черепашка", "point": Vector2(1965, 913), "size": 0.9, "speed": 0.4},
 }
 
 

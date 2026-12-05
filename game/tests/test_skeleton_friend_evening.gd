@@ -28,12 +28,13 @@ func _run() -> void:
 	var turtle = home.entities.get_entity(Island.LEIA_TURTLE)
 	assert(leia != null and turtle != null)
 	_place(home.actor, Island.LEIA_START + Vector2(0, 25))
-	# First contact needs neither music nor the turtle's staged arrival.
+	# A greeting is available before the turtle reaches Leia.
 	assert(not home.flute_owned and not home.leia_turtle_seen)
-	assert(home.interact())
+	assert(home.interact() and not home.social.meetings.has("LEIA"))
 	_place(turtle, Island.LEIA_SEAT)
 	home._tick_leia()
 	assert(home.leia_turtle_seen)
+	assert(home.interact() and home.social.meetings.has("LEIA"))
 	assert(home.interact() and home.social.invitations.has("LEIA"))
 	assert(home.social.meetings.has("LEIA") and not home.tamagotchi_owned)
 	_place(home.actor, Island.CAFE_TALK)

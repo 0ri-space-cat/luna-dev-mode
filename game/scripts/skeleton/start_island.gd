@@ -2434,15 +2434,25 @@ func _tick_leia() -> void:
 	if leia_free:
 		leia.autonomous_destination = FriendRoutes.next_point(leia.position, FriendRoutes.LEIA_PATH, world_clock.phase() in [WorldClock.Phase.EVENING, WorldClock.Phase.NIGHT])
 		return
-	var blocked := false
-	for id in ["F1_FOX", "F1_TROLLIK"]:
-		var animal := entities.get_entity(id) as EntityBody
-		if animal != null and animal.get_parameter("alive") and Geometry2D.get_closest_point_to_segment(animal.position, leia.position, LEIA_EXIT).distance_to(animal.position) < leia.foot_radius() + animal.foot_radius() + 5.0:
-			blocked = true
+	# The original crowd blocks the root only while physically occupying
+	# Leia's route. Music, illusion, carrying and size/elevation edits all
+	# use the same test and let Leia reach the exit under her own movement.
+	var blocked := _leia_crowd_blocks(leia, "F1_FOX") or _leia_crowd_blocks(leia, "F1_TROLLIK")
 	leia.autonomous_destination = Vector2.INF if blocked else LEIA_EXIT
 	if leia.position.distance_to(LEIA_EXIT) < 8.0 and leia.motion.grounded:
 		leia_free = true
 		leia.autonomous_destination = Vector2.INF
+
+
+func _leia_crowd_blocks(leia: EntityBody, identity: String) -> bool:
+	var animal := entities.get_entity(identity) as EntityBody
+	if animal == null or not animal.visible or animal.stowed or animal.vortex_captured or not animal.get_parameter("alive"):
+		return false
+	var height := animal.motion.elevation - leia.motion.elevation
+	if height >= leia.body_height() or height + animal.body_height() <= 0.0:
+		return false
+	var nearest := Geometry2D.get_closest_point_to_segment(animal.position, leia.position, LEIA_EXIT)
+	return nearest.distance_to(animal.position) < leia.foot_radius() + animal.foot_radius() + 5.0
 
 
 func _sync_leia_pose() -> void:
@@ -2479,10 +2489,10 @@ func _leia_action() -> String:
 	var leia := entities.get_entity(LEIA_ID) as EntityBody
 	if not _friend_available(leia) or actor.is_attached() or _entity_location(actor.position) != _entity_location(leia.position) or not _within_reach(leia.position, leia.motion.elevation) or _friend_at_cafe(LEIA_ID):
 		return ""
+	if leia_free and not tamagotchi_owned:
+		return "Поговорить с освободившейся Леей"
 	if not social.meetings.has("LEIA"):
 		return "Посмотреть на черепашку с Леей" if leia_turtle_seen else "Поговорить с Леей"
-	if leia_free and not tamagotchi_owned:
-		return "Помочь Лее"
 	return "Поговорить о черепашке" if not _leia_reunion_line().is_empty() else ""
 
 
@@ -2494,15 +2504,16 @@ func _interact_leia() -> bool:
 	if action == "Поговорить о черепашке":
 		$Interface/SaveNotice.text = reunion
 		return true
+	if action == "Поговорить с Леей":
+		$Interface/SaveNotice.text = "Лея: Привет! Видишь черепашку? Давай дадим ей немного места."
+		return true
 	social.complete("LEIA")
-	if action == "Помочь Лее":
+	if action == "Поговорить с освободившейся Леей":
 		tamagotchi_owned = true
 		_active_city_tool = "tamagotchi"
-		$Interface/SaveNotice.text = "Лея: Спасибо! Теперь мы можем пройти. Получено: Тамагочи."
+		$Interface/SaveNotice.text = "Лея: Я их обожаю. Но иногда хотелось бы иметь хотя бы полметра личного пространства. Получено: Тамагочи."
 	else:
-		$Interface/SaveNotice.text = "Лея: Смотри, черепашка добралась!" if leia_turtle_seen else "Лея: Привет! Кажется, меня тут очень любят."
-	if not reunion.is_empty():
-		$Interface/SaveNotice.text += "\n" + reunion
+		$Interface/SaveNotice.text = "Лея: Смотри, черепашка добралась!"
 	return true
 
 
@@ -6492,7 +6503,7 @@ func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 		var shade: Vector2 = SootHouse.BIRTHS[identity]
 		var inside := SootHouse.ROOM.has_point(body.position)
 		if body.position.distance_to(shade) < 290.0 and _phase_scene(body.position) == _phase_scene(shade):
-			body.soot_destination = _soot_route_step(body, shade)
+			body.soot_destination = shade if body.position.distance_squared_to(shade) <= 9.0 else _soot_route_step(body, shade)
 		var sample := Vector3(body.position.x, body.position.y, body.motion.elevation + body.body_height() * 0.5)
 		var light := _nearest_local_light(sample, 76.0, lights, body) if not lights.is_empty() else null
 		if light != null:
@@ -9278,6 +9289,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 	data = _migrate_retired_fixtures(data)
 	if observation_fixture and data.get("quiet_regions_layout") in [5, 5.0]:
 		data = _migrate_soot_house(data)
+	if observation_fixture and data.get("quiet_regions_layout", 0) in [0, 1, 2, 3, 4, 6]:
+		data = _migrate_cave_residents(data)
 	if data.has("backpack"):
 		if backpack == null or not Backpack.valid_state(data["backpack"], data.get("entities"), _backpack_snapshot_item):
 			return false
@@ -9664,7 +9677,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if observation_fixture:
 		var quiet_version: Variant = candidate.get("quiet_regions_layout", 0)
-		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]:
+		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]:
 			return false
 		if int(quiet_version) < QuietRegions.LAYOUT_VERSION:
 			if _initial_quiet_region_states.size() != QuietRegions.FAUNA.size():
@@ -10395,7 +10408,54 @@ func _migrate_soot_house(source: Dictionary) -> Dictionary:
 			var track: Variant = history["tracks"][identity]
 			if track is Dictionary and track.get("scene") == old_scene:
 				history["tracks"].erase(identity)
-	result["quiet_regions_layout"] = QuietRegions.LAYOUT_VERSION
+	result["quiet_regions_layout"] = 6
+	return result
+
+
+func _migrate_cave_residents(source: Dictionary) -> Dictionary:
+	var states: Variant = source.get("entities")
+	if not states is Array:
+		return source
+	var result := source.duplicate(true)
+	var carriers := {}
+	for entry in states:
+		if entry is Dictionary and entry.get("attachment") is Dictionary:
+			var carrier: Variant = entry["attachment"].get("carrier_id", "")
+			if carrier in QuietRegions.V2_FAUNA_IDS:
+				carriers[carrier] = true
+	var unavailable: Array = []
+	for storage in ["backpack", "alchemy_vortex"]:
+		var bag: Variant = source.get(storage)
+		if bag is Dictionary:
+			var occupants: Variant = bag.get("items" if storage == "backpack" else "captured")
+			if occupants is Array:
+				unavailable.append_array(occupants)
+	var history: Variant = result.get("phase_history")
+	for entry in result["entities"]:
+		if not entry is Dictionary or entry.get("id") not in QuietRegions.V2_FAUNA_IDS or entry["id"] in unavailable:
+			continue
+		var identity: String = entry["id"]
+		var stored: Variant = entry.get("position")
+		var motion: Variant = entry.get("motion")
+		var attachment: Variant = entry.get("attachment", {})
+		if not stored is Array or stored.size() != 2 or not motion is Dictionary or not attachment is Dictionary:
+			continue
+		if not CityTools.number(stored[0], QuietRegions.LAKE.position.x, QuietRegions.LAKE.end.x) \
+				or not CityTools.number(stored[1], QuietRegions.LAKE.position.y, QuietRegions.LAKE.end.y):
+			continue
+		var point := Vector2(float(stored[0]), float(stored[1]))
+		if not QuietRegions.LAKE.has_point(point) or motion.get("grounded") != true \
+				or attachment.get("carrier_id", "") != "" or carriers.has(identity):
+			continue
+		# Keep the original individual, its edits and effects. Only the old
+		# shore placement and its recovery anchor move to the dry cave bank.
+		var destination: Vector2 = QuietRegions.FAUNA[identity]["point"]
+		entry["position"] = [destination.x, destination.y]
+		entry["location_id"] = _entity_location(destination)
+		motion["anchor"] = [destination.x, destination.y, 0.0]
+		motion["elevation"] = 0.0
+		if history is Dictionary and history.get("tracks") is Dictionary:
+			history["tracks"].erase(identity)
 	return result
 
 
