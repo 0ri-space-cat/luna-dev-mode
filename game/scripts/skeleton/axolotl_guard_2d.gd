@@ -2,6 +2,63 @@ extends "res://scripts/skeleton/axolotl_body_2d.gd"
 ## The waterfall guardian is an ordinary living Entity with a saved body.
 
 const CATEGORY := "giant_axolotl"
+const ROAR_SECONDS := 0.9
+
+var _roar_audio: AudioStreamPlayer2D
+var _roar_remaining := 0.0
+
+
+func _ready() -> void:
+	super._ready()
+	_roar_audio = AudioStreamPlayer2D.new()
+	_roar_audio.max_distance = 320.0
+	_roar_audio.volume_db = -13.0
+	_roar_audio.stream = _roar_sample()
+	add_child(_roar_audio)
+
+
+func play_editor_roar() -> void:
+	# Presentation of the actual interruption, not another attack or an access flag.
+	_roar_remaining = ROAR_SECONDS
+	_roar_audio.play()
+	queue_redraw()
+
+
+static func _roar_sample() -> AudioStreamWAV:
+	# Temporary graybox sound, deliberately distinct from the four flute notes.
+	var sample := AudioStreamWAV.new()
+	sample.format = AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate = 22050
+	var frames := 13230
+	var bytes := PackedByteArray()
+	bytes.resize(frames * 2)
+	for index in range(frames):
+		var seconds := float(index) / float(sample.mix_rate)
+		var envelope := minf(1.0, float(index) / 850.0) * minf(1.0, float(frames - index) / 4400.0)
+		var phase := TAU * (155.0 * seconds - 42.0 * seconds * seconds)
+		var growl := sin(phase + sin(TAU * 17.0 * seconds) * 0.42) * 0.60 \
+			+ sin(phase * 2.03) * 0.24 + sin(phase * 3.08) * 0.16
+		bytes.encode_s16(index * 2, roundi(growl * envelope * 8500.0))
+	sample.data = bytes
+	return sample
+
+
+func _physics_process(delta: float) -> void:
+	if _roar_remaining > 0.0:
+		_roar_remaining = maxf(0.0, _roar_remaining - delta)
+		queue_redraw()
+	super._physics_process(delta)
+
+
+func _draw() -> void:
+	super._draw()
+	if _roar_remaining <= 0.0:
+		return
+	var progress := 1.0 - _roar_remaining / ROAR_SECONDS
+	var center := Vector2(0, -motion.elevation - body_height())
+	var tint := Color(1.0, 0.68, 0.51, 1.0 - progress)
+	for index in range(2):
+		draw_arc(center, 16.0 + index * 8.0 + progress * 22.0, PI + 0.4, TAU - 0.4, 24, tint, 2.0, true)
 
 
 func can_edit_parameter(key: String) -> bool:
