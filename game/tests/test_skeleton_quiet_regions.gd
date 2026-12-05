@@ -48,7 +48,7 @@ func _run() -> void:
 		assert(animal.record.category == Quiet.FAUNA[identity]["category"])
 		assert(animal.set_parameter("speed", 1.3))
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(home.make_snapshot()))
-	assert(saved["address_schema"] == Island.ADDRESS_SCHEMA and saved["quiet_regions_layout"] == 4)
+	assert(saved["address_schema"] == Island.ADDRESS_SCHEMA and saved["quiet_regions_layout"] == Quiet.LAYOUT_VERSION)
 	assert(home.apply_snapshot(saved))
 	for identity in Quiet.FAUNA:
 		assert(is_equal_approx(float(home.get_natural_fauna(identity).get_parameter("speed")), 1.3))
@@ -59,18 +59,28 @@ func _run() -> void:
 	v1["address_schema"] = 17
 	v1["quiet_regions_layout"] = 1
 	v1["entities"] = v1["entities"].filter(func(record):
-		return record["id"] not in Quiet.V2_FAUNA_IDS and record["id"] != Quiet.SONGBIRD_NEIGHBOR)
+		return record["id"] not in Quiet.V2_FAUNA_IDS and record["id"] != Quiet.SONGBIRD_NEIGHBOR and record["id"] not in Quiet.SootHouse.IDS)
 	assert(home.apply_snapshot(v1))
 	assert(is_equal_approx(float(home.get_natural_fauna("F_QUIET_FOX").get_parameter("speed")), 1.3))
 	assert(home.get_natural_fauna("W_QUIET_LIZARD") != null)
 	assert(home.get_natural_fauna(Quiet.SONGBIRD_NEIGHBOR) != null)
 	var v3 := saved.duplicate(true)
 	v3["quiet_regions_layout"] = 3
-	v3["entities"] = v3["entities"].filter(func(record): return record["id"] not in Quiet.FROG_IDS)
+	v3["entities"] = v3["entities"].filter(func(record): return record["id"] not in Quiet.FROG_IDS and record["id"] not in Quiet.SootHouse.IDS)
 	assert(home.apply_snapshot(v3))
 	assert(is_equal_approx(float(home.get_natural_fauna("F_QUIET_FOX").get_parameter("speed")), 1.3))
 	for identity: String in Quiet.FROG_IDS:
 		assert(home.get_natural_fauna(identity) is Island.SquareFrog)
+	var v4 := saved.duplicate(true)
+	v4["quiet_regions_layout"] = 4
+	v4["entities"] = v4["entities"].filter(func(record): return record["id"] not in Quiet.SootHouse.IDS)
+	assert(home.apply_snapshot(v4))
+	assert(is_equal_approx(float(home.get_natural_fauna("F_QUIET_FOX").get_parameter("speed")), 1.3))
+	for identity: String in Quiet.SootHouse.IDS:
+		assert(home.get_natural_fauna(identity) != null)
+	var invalid_v5 := saved.duplicate(true)
+	invalid_v5["entities"] = invalid_v5["entities"].filter(func(record): return record["id"] != Quiet.SootHouse.IDS[0])
+	assert(not home.apply_snapshot(invalid_v5))
 	var malformed := v1.duplicate(true)
 	malformed["entities"] = malformed["entities"].filter(func(record): return record["id"] != "F_QUIET_FOX")
 	assert(not home.apply_snapshot(malformed))

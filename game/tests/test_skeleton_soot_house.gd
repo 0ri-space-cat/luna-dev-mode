@@ -1,0 +1,103 @@
+extends SceneTree
+## Actual F3a, natural colony, unique gift and existing musical pavilion.
+const Scene = preload("res://scenes/skeleton/adventure.tscn")
+const Island = preload("res://scripts/skeleton/start_island.gd")
+const House = Island.SootHouse
+var game: Node
+var home: Island
+var profile := "user://luna_soot_house_%d.json" % OS.get_process_id()
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	Engine.time_scale = 2.0
+	game = Scene.instantiate()
+	game.profile_path = profile
+	home = game.get_node("Home") as Island
+	home.keyboard = false
+	root.add_child(game)
+	await physics_frame
+	var address := Island.ForestBank.LOCATION_ID
+	assert(House.HOUSE_IDS.size() >= 15 and House.OUTSIDE_IDS.size() > 0)
+	for identity: String in House.IDS:
+		var body := home.get_natural_fauna(identity)
+		assert(body != null and body.get_parameter("alive") and body.record.category == "soot_sprite")
+	assert(home._ordinary_arrival_is_safe(address, House.APPROACH))
+	home._move_home_travelers(House.APPROACH, address)
+	assert(await _walk(House.CENTER))
+	assert(home._room_view.bounds == House.ROOM and home.actor.location_id == address)
+	assert(not home.soot_gift_position.is_finite() and home.entities.get_entity(House.GIFT_ID) == null)
+	home.set_luna_eyes(true)
+	for frame in 45:
+		await physics_frame
+	assert(not home.soot_gift_position.is_finite())
+	# The actual Lumo source is sensed geometrically; no extra observation power.
+	home.mia_experienced = true
+	home.flask_state = 1
+	assert(home._apply_alchemy("ALC-R08"))
+	var probe := Vector3(home.actor.position.x, home.actor.position.y, home.actor.motion.elevation + 12.0)
+	assert(home._nearest_local_light(probe, 76.0, home._active_local_lights()) == home.actor)
+	assert(home._apply_alchemy("ALC-R09"))
+	assert(home._nearest_local_light(probe, 76.0, home._active_local_lights()) == null)
+	# Ordinary stationary closed-eye visit, no control or relocation of fauna.
+	home.set_luna_eyes(false)
+	for frame in 360:
+		await physics_frame
+		if home.soot_gift_position.is_finite():
+			break
+	assert(home.soot_gift_position.is_finite(), "Colony did not gather: trust=%s" % home._soot_trust_time)
+	var position: Vector2 = home.soot_gift_position
+	var treat := home.entities.get_entity(House.GIFT_ID) as Island.EntityBody
+	assert(treat != null and treat.record.category == "food" and treat.get_parameter("portions") == 1)
+	var population: int = home.entities.count_live()
+	assert(game.save_game() and game.load_game())
+	assert(home.soot_gift_position == position and home.entities.count_live() == population)
+	home.set_luna_eyes(true)
+	if home.actor.position.distance_to(position) > 30.0:
+		assert(await _walk(position + (home.actor.position - position).normalized() * 25.0))
+	assert(home._soot_note_text() == Island.Music.arrows(Island.Music.PHRASES["M01"]))
+	assert(not home.perform_music(Island.Music.PHRASES["M01"]))
+	assert(not home.social.prism_owned)
+	assert(home._eat_nearby_food())
+	treat = home.entities.get_entity(House.GIFT_ID)
+	assert(treat.get_parameter("portions") == 0)
+	assert(game.save_game() and game.load_game())
+	assert(home.entities.get_entity(House.GIFT_ID).get_parameter("portions") == 0)
+	assert(home.soot_gift_position == position)
+	home.flute_owned = true
+	var origin: Vector2 = home.actor.position
+	assert(home.perform_music(Island.Music.PHRASES["M01"]))
+	assert(home.actor.location_id == Island.MusicPavilion.ID)
+	assert(await _walk(Island.MusicPavilion.EXIT) and home.interact())
+	assert(House.ROOM.has_point(home.actor.position) and home.actor.position.distance_to(origin) <= 60.0)
+	assert(home.actor.location_id == address)
+	home.set_luna_eyes(false)
+	for frame in 90:
+		await physics_frame
+	assert(home.soot_gift_position == position and home.entities.count_live() == population)
+	assert(home.entities.get_entity(House.GIFT_ID).get_parameter("portions") == 0)
+	home.set_luna_eyes(true)
+	assert(await _walk(House.ENTRY) and await _walk(House.APPROACH))
+	assert(not home._room_view.bounds.has_area() and home.actor.recoveries == 0)
+	assert(home.social.meetings.is_empty() and home.access.wand_mode == home.AccessState.ORDINARY)
+	game.queue_free()
+	await process_frame
+	for suffix in ["", ".bak", ".tmp", ".next"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
+	print("SOOT HOUSE PASS: physical visit, light query, closed-eye trust, saved unique gift, real M01 and exit")
+	quit()
+
+
+func _walk(point: Vector2) -> bool:
+	for frame in 240:
+		var gap: Vector2 = point - home.actor.position
+		if gap.length() <= 3.0:
+			home.apply_player_input(Vector2.ZERO)
+			return true
+		home.apply_player_input(gap.limit_length(5.8) / 5.8)
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	return false

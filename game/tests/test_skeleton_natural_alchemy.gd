@@ -116,6 +116,9 @@ func _mortal_trollik() -> bool:
 	assert(game.save_game() and game.load_game())
 	body = home.get_natural_fauna(Meadow.TROLLIK_ID)
 	assert(not body.get_parameter("alive") and body.death_episode_id == episode)
+	# Explicitly arrange existing post-rift access for this isolated test.
+	# ORDINARY intentionally cannot edit IS_ALIVE.
+	assert(home._set_wand_mode(home.AccessState.PLAYFUL))
 	# The brief visible window is the real opportunity to revive the same body.
 	for frame in 90:
 		if body.visible and home.request_wand_parameter_edit(Meadow.TROLLIK_ID, "IS_ALIVE", true):

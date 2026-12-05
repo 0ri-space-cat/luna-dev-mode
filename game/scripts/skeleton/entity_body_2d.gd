@@ -43,6 +43,9 @@ const MAX_SLEEP_SECONDS := float(ConsumableProfile.SLEEP_LIMIT)
 var sleep_remaining := 0.0
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
+# Soot stimuli are derived from real local gaze/light, never persisted as AI edits.
+var soot_destination := Vector2.INF
+var soot_avoidance_source := Vector2.INF
 var magic_stasis_remaining := 0.0
 var magic_illusion_target := Vector2.INF
 # Transient musical interest; never overwrites autonomous scripts or saved relationships.
@@ -182,6 +185,11 @@ func refresh_form_marker() -> void:
 		_marker.polygon = PackedVector2Array([Vector2(-20, -10), Vector2(-10, -21), Vector2(0, -17), Vector2(10, -21), Vector2(20, -10), Vector2(0, 0)])
 	elif record.category == "lizard":
 		_marker.polygon = PackedVector2Array([Vector2(-16, -4), Vector2(-8, -17), Vector2(7, -17), Vector2(13, -9), Vector2(20, -2), Vector2(8, 0), Vector2(-8, 0)])
+	elif record.category == "soot_sprite":
+		# Provisional original silhouette; the final sprites remain on art pause.
+		_marker.polygon = PackedVector2Array([Vector2(-10, 0), Vector2(-14, -8),
+			Vector2(-10, -14), Vector2(-14, -20), Vector2(-5, -18), Vector2(0, -25),
+			Vector2(5, -18), Vector2(14, -20), Vector2(10, -14), Vector2(14, -8), Vector2(10, 0)])
 	elif record.category == "frog":
 		_marker.polygon = PackedVector2Array([Vector2(-13, 0), Vector2(-13, -5), Vector2(-10, -5),
 			Vector2(-10, -19), Vector2(-3, -19), Vector2(-3, -16), Vector2(3, -16), Vector2(3, -19),
@@ -891,6 +899,19 @@ func _wander_on_support(delta: float) -> Vector2:
 		var ahead := position + approach * 22.0
 		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
 			return approach
+	if record.category == "soot_sprite" and get_parameter("behavior_mode") == "WANDER" and get_parameter("luna_relation") == "NEUTRAL":
+		if soot_avoidance_source.is_finite():
+			var away := (position - soot_avoidance_source).normalized()
+			if away.is_zero_approx():
+				away = Vector2.RIGHT
+			for angle: float in [0.0, 0.65, -0.65, 1.3, -1.3]:
+				var escape := away.rotated(angle)
+				var ahead := position + escape * 22.0
+				if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+					return escape
+			return Vector2.ZERO
+		if soot_destination.is_finite():
+			return _approach_on_support(soot_destination, 3.0)
 	if ambient_destination.is_finite() and get_parameter("behavior_mode") == "WANDER" and get_parameter("luna_relation") == "NEUTRAL":
 		var offset := ambient_destination - position
 		var step_length := WALK_SPEED * delta * movement_multiplier()

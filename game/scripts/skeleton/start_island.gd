@@ -72,6 +72,9 @@ var _restoring_legacy_cave := false
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const RuneRoom = preload("res://scripts/skeleton/rune_room_layout.gd")
 const QuietRegions = preload("res://scripts/skeleton/quiet_regions_layout.gd")
+const SootHouse = preload("res://scripts/skeleton/soot_house_layout.gd")
+const SOOT_TRUST_SECONDS := 2.4
+const SOOT_TRUST_COUNT := 4
 const SquareFrog = preload("res://scripts/skeleton/square_frog_2d.gd")
 const SecretFinds = preload("res://scripts/skeleton/secret_finds_layout.gd")
 const FriendRoutes = preload("res://scripts/skeleton/friend_routes_2d.gd")
@@ -411,6 +414,8 @@ var freeze_selected: bool:
 var _initial_meadow_states: Array[Dictionary] = []
 var _initial_quiet_states: Array[Dictionary] = []
 var _initial_quiet_region_states: Array[Dictionary] = []
+var soot_gift_position := Vector2.INF
+var _soot_trust_time := 0.0
 var _initial_f2_food_states: Array[Dictionary] = []
 const CAFE_SNACK := "C2_CAFE_SNACK"
 const FAIRY_POLLEN := "F2_FAIRY_POLLEN"
@@ -648,14 +653,14 @@ func _entity_limit() -> int:
 	# keep their original limit. Individual copy systems remain capped.
 	if not observation_fixture:
 		return super._entity_limit()
-	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
+	return 81 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
 		+ (2 if fairy_realm_enabled else 0) + (2 if waterfall_guardian_enabled else 0) + 1 \
 		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size() \
 		+ 1 + (1 if forest_depths_enabled else 0)
 
 
 func _starts_alive(category: String) -> bool:
-	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "frog", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit"] or super._starts_alive(category)
+	return category in [Axolotl.SPECIES, AxolotlGuard.CATEGORY, "octopus", "fairy", "fox", "trollik", "mirror_snail", "chibi_luna", "mia", "crab", "turtle", "frog", "oni", "cat", "ray", "toffi", "yuki", "ori", "lizard", "resident", "mouse", "leia", "emot", "emot_giant", "oracle", "glitch_fox", "return_cat", "double_rabbit", "soot_sprite"] or super._starts_alive(category)
 
 
 func _editor_parent() -> Node:
@@ -808,6 +813,7 @@ func _ready() -> void:
 		_walls.append(Mountain.ANCHOR_WALL)
 		_walls.append_array(MeadowWell.RIM)
 		_walls.append(MiaLab.NICHE_WALL)
+		_walls.append_array(SootHouse.WALLS)
 	if ancient_console_enabled:
 		_walls.append({"bounds": AncientConsole.CONSOLE_BODY, "height": 92.0, "layer": 2})
 	if fairy_realm_enabled:
@@ -6374,24 +6380,141 @@ func _tick_bubble(delta: float) -> void:
 			_clear_bubble()
 
 
+# Shared geometric light query. Only actual visible local sources count;
+# rooms, height and walls are part of the same world contract as Mia's niche.
+func _active_local_lights() -> Array[EntityBody]:
+	var lights: Array[EntityBody] = []
+	for identity in entities.list_ids():
+		var body := entities.get_entity(identity) as EntityBody
+		if not body.visible or body.stowed or body.vortex_captured:
+			continue
+		if body.emits_local_light() or (body == actor and _alchemy_glow.remaining > 0.0):
+			lights.append(body)
+	return lights
+
+
+func _nearest_local_light(point: Vector3, reach: float, lights: Array[EntityBody], excluded: EntityBody = null) -> EntityBody:
+	var nearest: EntityBody
+	var best := reach * reach
+	var scene := _phase_scene(Vector2(point.x, point.y))
+	for body in lights:
+		if body == excluded:
+			continue
+		var source := Vector3(body.position.x, body.position.y, body.motion.elevation + 12.0)
+		var distance := source.distance_squared_to(point)
+		if distance > best or _phase_scene(body.position) != scene or not EntityBody.segment_clears_walls(source, point, _walls):
+			continue
+		best = distance
+		nearest = body
+	return nearest
+
+
 func _mia_niche_has_light() -> bool:
-	# Presentation derived from actual local light sources. No discovery flag,
-	# reward, new recipe or observer. Avoid a registry scan outside the cave.
 	if not observation_fixture or actor.position.distance_to(MiaLab.NICHE_CRYSTAL) > 220.0:
 		return false
 	var crystal := Vector3(MiaLab.NICHE_CRYSTAL.x, MiaLab.NICHE_CRYSTAL.y, 26.0)
-	for identity in entities.list_ids():
+	return _nearest_local_light(crystal, MiaLab.NICHE_LIGHT_REACH, _active_local_lights()) != null
+
+
+func _soot_can_choose(body: EntityBody) -> bool:
+	return _friend_available(body) and body._can_act() and not body.stowed and not body.vortex_captured \
+		and body.get_parameter("behavior_mode") == "WANDER" and body.get_parameter("luna_relation") == "NEUTRAL" \
+		and body.get_parameter("control_source") == "NONE" and body.companion_owner.is_empty() \
+		and not body.autonomous_destination.is_finite() and not body.magic_illusion_target.is_finite() \
+		and not body.music_interest.is_finite() and not body.profile_interest.is_finite() and body.alchemy_disposition.is_empty()
+
+
+func _tick_soot_colony(delta: float) -> void:
+	if not observation_fixture:
+		return
+	var luna_in_house := SootHouse.ROOM.has_point(actor.position) and actor.motion.grounded \
+		and not actor.is_attached() and not actor.has_passenger() and active_luna_body() == actor
+	var calm := luna_in_house and not crystal_observer.luna_eyes_open and actor.accepts_player_input() \
+		and actor.direction.is_zero_approx() and actor.velocity.length_squared() < 25.0 and not phantom_active()
+	var lights := _active_local_lights()
+	var near_count := 0
+	var donor: EntityBody
+	var eyes := Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 12.0)
+	for identity in SootHouse.IDS:
 		var body := entities.get_entity(identity) as EntityBody
-		if not body.visible or body.stowed \
-				or body.position.distance_to(MiaLab.NICHE_CRYSTAL) > MiaLab.NICHE_LIGHT_REACH \
-				or _phase_scene(body.position) != _phase_scene(MiaLab.NICHE_CRYSTAL):
+		if body == null:
 			continue
-		var glowing := body.emits_local_light() or (body == actor and _alchemy_glow.remaining > 0.0)
-		var source := Vector3(body.position.x, body.position.y, body.motion.elevation + 12.0)
-		if glowing and source.distance_to(crystal) <= MiaLab.NICHE_LIGHT_REACH \
-				and EntityBody.segment_clears_walls(source, crystal, _walls):
-			return true
-	return false
+		body.soot_destination = Vector2.INF
+		body.soot_avoidance_source = Vector2.INF
+		if not _soot_can_choose(body):
+			continue
+		var shade: Vector2 = SootHouse.BIRTHS[identity]
+		var inside := SootHouse.ROOM.has_point(body.position)
+		if body.position.distance_to(shade) < 290.0 and _phase_scene(body.position) == _phase_scene(shade):
+			body.soot_destination = shade
+		var sample := Vector3(body.position.x, body.position.y, body.motion.elevation + body.body_height() * 0.5)
+		var light := _nearest_local_light(sample, 76.0, lights, body) if not lights.is_empty() else null
+		if light != null:
+			body.soot_avoidance_source = light.position
+			continue
+		var offset: Vector2 = body.position - actor.position
+		var same_scene := offset.length_squared() <= 210.0 ** 2 and _phase_scene(body.position) == _phase_scene(actor.position)
+		var seen := same_scene and crystal_observer.luna_eyes_open and offset.normalized().dot(crystal_observer.facing) > 0.32 \
+			and EntityBody.segment_clears_walls(eyes, sample, _walls)
+		if seen:
+			# Run toward a familiar dark corner if it lies farther from Luna;
+			# otherwise take an ordinary safe step away from her gaze.
+			if body.soot_destination.is_finite() and shade.distance_to(actor.position) >= offset.length():
+				continue
+			body.soot_avoidance_source = actor.position
+			continue
+		if not (luna_in_house and inside and identity in SootHouse.HOUSE_IDS):
+			continue
+		var index: int = SootHouse.HOUSE_IDS.find(identity)
+		var angle := TAU * float(index) / float(SootHouse.HOUSE_IDS.size())
+		var radius := (43.0 if calm else 90.0) + float(index % 2) * 15.0
+		var target: Vector2 = actor.position + Vector2.RIGHT.rotated(angle) * radius
+		if SootHouse.ROOM.grow(-18.0).has_point(target) and body.fits_walls_at(target, 0.0, body.foot_radius()):
+			body.soot_destination = target
+		if calm and offset.length() <= 68.0 and absf(body.motion.elevation - actor.motion.elevation) <= 8.0:
+			near_count += 1
+			if donor == null or offset.length_squared() < donor.position.distance_squared_to(actor.position):
+				donor = body
+	if soot_gift_position.is_finite() or not calm or near_count < SOOT_TRUST_COUNT:
+		_soot_trust_time = 0.0
+		return
+	_soot_trust_time = minf(SOOT_TRUST_SECONDS, _soot_trust_time + delta)
+	if _soot_trust_time >= SOOT_TRUST_SECONDS and donor != null:
+		_place_soot_gift(donor)
+
+
+func _place_soot_gift(donor: EntityBody) -> void:
+	if soot_gift_position.is_finite() or entities.get_entity(SootHouse.GIFT_ID) != null:
+		return
+	# One real gift placed beside an actually present donor, using the normal
+	# spawn/support/occupancy checks. No replacement animals or reward gate.
+	for radius: float in [25.0, 34.0, 44.0, 55.0]:
+		for sector in 12:
+			var point: Vector2 = actor.position + Vector2.DOWN.rotated(TAU * float(sector) / 12.0) * radius
+			if not SootHouse.ROOM.grow(-16.0).has_point(point) or donor.position.distance_to(point) > 58.0:
+				continue
+			var treat := spawn_entity({"id": SootHouse.GIFT_ID, "category": "food", "label": "Угощение чернушек", "material": "FABRIC"}, point, 0.0)
+			if treat == null:
+				continue
+			treat.set_parameter("size", 0.5)
+			treat.set_parameter("pickable", true)
+			treat.set_parameter("portions", 1)
+			treat.food_effects = [{"id": "HEAL", "value": 8}]
+			soot_gift_position = point
+			_soot_trust_time = 0.0
+			$Interface/SaveNotice.text = "Рядом тихонько зашуршала бумажка."
+			queue_redraw()
+			return
+
+
+func _soot_note_near() -> bool:
+	return soot_gift_position.is_finite() and crystal_observer.luna_eyes_open and actor.motion.grounded \
+		and not actor.is_attached() and SootHouse.ROOM.has_point(actor.position) \
+		and actor.position.distance_to(soot_gift_position) <= 46.0
+
+
+func _soot_note_text() -> String:
+	return Music.arrows(Music.PHRASES["M01"]) if _soot_note_near() else ""
 
 
 func _coast_m06_text() -> String:
@@ -7443,6 +7566,7 @@ func _physics_process(delta: float) -> void:
 		_update_yeti_route()
 		_refresh_plank_surface()
 	_update_alchemy_light()
+	_tick_soot_colony(personal_delta)
 	_refresh_eternia_maps()
 	if _alchemy_panel != null and _alchemy_panel.visible and not _at_alchemy_station() and flask_state == 0:
 		_alchemy_panel.hide()
@@ -7553,7 +7677,7 @@ func _physics_process(delta: float) -> void:
 
 func _room_bounds_at(point: Vector2) -> Rect2:
 	if _room_view != null:
-		for candidate in [City.CAFE, City.ROOM, City.WORKSHOP, City.SHOP, RuneRoom.KEY_ROOM, FairyBranch.ROOM]:
+		for candidate in [City.CAFE, City.ROOM, City.WORKSHOP, City.SHOP, RuneRoom.KEY_ROOM, FairyBranch.ROOM, SootHouse.ROOM]:
 			if candidate.has_point(point):
 				return candidate
 	if music_pavilion != null and MusicPavilion.ROOM.has_point(point):
@@ -7584,7 +7708,7 @@ func _update_local_camera() -> void:
 		if changed_room and not _room_view.bounds.has_area():
 			_outdoor_camera_zoom = _camera.zoom
 		_camera.position = room.get_center()
-		_camera.zoom = Vector2(2.25, 2.25)
+		_camera.zoom = Vector2(1.8, 1.8) if room == SootHouse.ROOM else Vector2(2.25, 2.25)
 	elif highland.camera_mode == "LOCKED" and highland.camera_owned:
 		_camera.position = highland.camera_lock
 		if changed_room:
@@ -7836,6 +7960,8 @@ func _nearby_action() -> String:
 		return "Поговорить с осьминогом"
 	if _nearby_food() != null:
 		return "Съесть порцию"
+	if _soot_note_near():
+		return "Прочитать записку"
 	var station := _city_station_destination()
 	if not station.is_empty():
 		return "Рейс в Люму" if station == City.CITY_ID else "Рейс на Большие луга"
@@ -8098,6 +8224,9 @@ func interact() -> bool:
 			return _use_fairy_door()
 		"Съесть порцию":
 			return _eat_nearby_food()
+		"Прочитать записку":
+			$Interface/SaveNotice.text = _soot_note_text()
+			return not _soot_note_text().is_empty()
 		"Поговорить с осьминогом":
 			return _talk_octopus()
 		"Пройти через Дверь Луны":
@@ -8865,7 +8994,9 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	data["meadows"] = {"ice_remaining": ice_remaining, "layout_version": 2}
 	data["quiet_meadow_layout"] = 1
 	if observation_fixture:
-		data["quiet_regions_layout"] = 4
+		data["quiet_regions_layout"] = QuietRegions.LAYOUT_VERSION
+		if soot_gift_position.is_finite():
+			data["soot_house_gift"] = [soot_gift_position.x, soot_gift_position.y]
 		data["f2_food_layout"] = 2
 		data["shell_collection"] = {"ready": shell_collection_ready, "delivered": shell_collection_delivered}
 	data["world_clock"] = world_clock.snapshot()
@@ -9053,6 +9184,24 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var island: Variant = data.get("island")
 	var states: Variant = data.get("entities")
 	if not island is Dictionary or not states is Array:
+		return false
+	var next_soot_gift := Vector2.INF
+	var raw_soot_gift: Variant = data.get("soot_house_gift", [])
+	if not raw_soot_gift is Array or raw_soot_gift.size() not in [0, 2]:
+		return false
+	if raw_soot_gift.size() == 2:
+		if not observation_fixture:
+			return false
+		for coordinate in raw_soot_gift:
+			if typeof(coordinate) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(coordinate)):
+				return false
+		next_soot_gift = Vector2(float(raw_soot_gift[0]), float(raw_soot_gift[1]))
+		if not SootHouse.ROOM.grow(-16.0).has_point(next_soot_gift):
+			return false
+	var saved_treats: Array = states.filter(func(entry): return entry is Dictionary and entry.get("id") == SootHouse.GIFT_ID)
+	if saved_treats.size() != (1 if next_soot_gift.is_finite() else 0):
+		return false
+	if not saved_treats.is_empty() and saved_treats[0].get("category") != "food":
 		return false
 	var stasis_count := 0
 	for state in states:
@@ -9360,16 +9509,18 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if observation_fixture:
 		var quiet_version: Variant = candidate.get("quiet_regions_layout", 0)
-		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0]:
+		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]:
 			return false
-		if int(quiet_version) < 4:
+		if int(quiet_version) < QuietRegions.LAYOUT_VERSION:
 			if _initial_quiet_region_states.size() != QuietRegions.FAUNA.size():
 				return false
 			candidate = candidate.duplicate(true)
 			for entry in _initial_quiet_region_states:
 				var identity: String = entry["id"]
 				var introduced := 1
-				if identity in QuietRegions.FROG_IDS:
+				if identity in SootHouse.IDS:
+					introduced = 5
+				elif identity in QuietRegions.FROG_IDS:
 					introduced = 4
 				elif identity == QuietRegions.SONGBIRD_NEIGHBOR:
 					introduced = 3
@@ -9870,6 +10021,8 @@ func apply_snapshot(data: Dictionary) -> bool:
 		luma_underside.sync()
 	queue_redraw()
 	coast_house_phase = int(next_house_phase)
+	soot_gift_position = next_soot_gift
+	_soot_trust_time = 0.0
 	_world_haste.restore(next_world_haste.remaining)
 	_alchemy_glow.restore(next_glow.remaining)
 	_alchemy_bubble.restore(next_bubble.remaining)
@@ -10362,6 +10515,12 @@ func _draw() -> void:
 		FairyBranch.draw_on(self)
 		RuneRoom.draw_on(self)
 		City.draw_on(self)
+		SootHouse.draw_on(self)
+		if soot_gift_position.is_finite():
+			var note := soot_gift_position + Vector2(-10, -16)
+			draw_rect(Rect2(note, Vector2(19, 13)), Color("f6e5bb"))
+			draw_line(note + Vector2(3, 5), note + Vector2(15, 5), Color("826e74"), 1.0)
+			draw_line(note + Vector2(3, 9), note + Vector2(12, 9), Color("826e74"), 1.0)
 		if _city_infrastructure != null:
 			_city_infrastructure.draw_on(self)
 		_draw_antimemetic()
