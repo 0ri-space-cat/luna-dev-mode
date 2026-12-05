@@ -187,6 +187,7 @@ func schedule_editor_roar(editor: Control) -> void:
 		if current == null or current.get_instance_id() != body or not _can_interrupt_editor(current):
 			return
 		home._toggle_debug_editor()
+		current.play_editor_roar()
 		home.get_node("Interface/SaveNotice").text = "Гигантский аксолотль взревел.")
 
 
