@@ -24,6 +24,13 @@ func play_editor_roar() -> void:
 	queue_redraw()
 
 
+func clear_editor_roar() -> void:
+	_roar_remaining = 0.0
+	if is_instance_valid(_roar_audio):
+		_roar_audio.stop()
+	queue_redraw()
+
+
 static func _roar_sample() -> AudioStreamWAV:
 	# Temporary graybox sound, deliberately distinct from the four flute notes.
 	var sample := AudioStreamWAV.new()
