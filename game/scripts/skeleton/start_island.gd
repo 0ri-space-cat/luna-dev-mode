@@ -6442,14 +6442,14 @@ func _soot_can_choose(body: EntityBody) -> bool:
 		and not body.music_interest.is_finite() and not body.profile_interest.is_finite() and body.alchemy_disposition.is_empty()
 
 
-func _tick_soot_colony(delta: float) -> void:
+func _tick_soot_colony(delta: float, sources: Variant = null) -> void:
 	if not observation_fixture:
 		return
 	var luna_in_house := SootHouse.ROOM.has_point(actor.position) and actor.motion.grounded \
 		and not actor.is_attached() and not actor.has_passenger() and active_luna_body() == actor
 	var calm: bool = luna_in_house and not crystal_observer.luna_eyes_open and actor.accepts_player_input() \
 		and actor.direction.is_zero_approx() and actor.velocity.length_squared() < 25.0 and not phantom_active()
-	var lights := _active_local_lights()
+	var lights: Array[EntityBody] = _active_local_lights() if sources == null else sources
 	var near_count := 0
 	var donor: EntityBody
 	var eyes := Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 12.0)
@@ -6630,13 +6630,15 @@ func _sync_local_clues() -> void:
 		queue_redraw()
 
 
-func _update_alchemy_light() -> void:
+func _update_alchemy_light(sources: Variant = null) -> void:
 	if _alchemy_light != null:
 		_alchemy_light.position = actor.position - Vector2(0, actor.motion.elevation + 12.0)
 		_alchemy_light.enabled = _alchemy_glow.remaining > 0.0
+	if not observation_fixture:
+		return
 	# Derive both reflections from one set of actual sources. Luna's position
 	# is not a light switch: an independent carrier or locked camera may remain.
-	var lights: Array[EntityBody] = _active_local_lights() if observation_fixture else []
+	var lights: Array[EntityBody] = _active_local_lights() if sources == null else sources
 	var lit := _mia_niche_has_light(lights)
 	if lit != _mia_niche_illuminated:
 		_mia_niche_illuminated = lit
@@ -7647,8 +7649,13 @@ func _physics_process(delta: float) -> void:
 		_tick_profile_attraction()
 		_update_yeti_route()
 		_refresh_plank_surface()
-	_update_alchemy_light()
-	_tick_soot_colony(personal_delta)
+	if observation_fixture:
+		# Both reactions share a single typed snapshot of the real sources.
+		var lights := _active_local_lights()
+		_update_alchemy_light(lights)
+		_tick_soot_colony(personal_delta, lights)
+	else:
+		_update_alchemy_light()
 	_refresh_eternia_maps()
 	if _alchemy_panel != null and _alchemy_panel.visible and not _at_alchemy_station() and flask_state == 0:
 		_alchemy_panel.hide()
