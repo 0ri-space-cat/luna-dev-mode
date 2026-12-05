@@ -168,6 +168,9 @@ func pull_to_anchor() -> bool:
 func restore() -> void:
 	# Telegraphs restart after loading. The saved guardian retains its position,
 	# health and parameters; the shared physics carries it back to its recess.
+	var guard = home.entities.get_entity(ID)
+	if is_instance_valid(guard):
+		guard.clear_editor_roar()
 	_phase = "return"
 	_elapsed = 0.0
 	_hit = false
