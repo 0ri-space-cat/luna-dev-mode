@@ -9136,6 +9136,8 @@ func _migrate_retired_fixtures(data: Dictionary) -> Dictionary:
 
 func apply_snapshot(data: Dictionary) -> bool:
 	data = _migrate_retired_fixtures(data)
+	if observation_fixture and data.get("quiet_regions_layout") in [5, 5.0]:
+		data = _migrate_soot_house(data)
 	if data.has("backpack"):
 		if backpack == null or not Backpack.valid_state(data["backpack"], data.get("entities"), _backpack_snapshot_item):
 			return false
@@ -9509,7 +9511,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	if observation_fixture:
 		var quiet_version: Variant = candidate.get("quiet_regions_layout", 0)
-		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]:
+		if typeof(quiet_version) not in [TYPE_FLOAT, TYPE_INT] or float(quiet_version) not in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]:
 			return false
 		if int(quiet_version) < QuietRegions.LAYOUT_VERSION:
 			if _initial_quiet_region_states.size() != QuietRegions.FAUNA.size():
@@ -10154,6 +10156,94 @@ func _legacy_cave_clearance(body: ElevationBody, raw: Variant, height: Variant, 
 
 
 # Migrate the authored location IDs before validating snapshot geometry.
+# v5 F3a overlapped old forest clearings. Translate only coordinates that
+# belonged to the old interior, keep stable IDs and ordinary exterior routes.
+func _shift_old_soot_point(raw: Variant) -> bool:
+	if not raw is Array or raw.size() not in [2, 3]:
+		return false
+	for value in raw:
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
+			return false
+	var point := Vector2(float(raw[0]), float(raw[1]))
+	if not SootHouse.LEGACY_ROOM.has_point(point):
+		return false
+	raw[1] = point.y + SootHouse.RELOCATION.y
+	return true
+
+
+func _shift_old_soot_xy(entry: Variant) -> void:
+	if not entry is Dictionary:
+		return
+	var point := [entry.get("x"), entry.get("y")]
+	if _shift_old_soot_point(point):
+		entry["x"] = point[0]
+		entry["y"] = point[1]
+
+
+func _shift_old_soot_body(entry: Variant) -> void:
+	if not entry is Dictionary:
+		return
+	_shift_old_soot_point(entry.get("position"))
+	if entry.get("motion") is Dictionary:
+		_shift_old_soot_point(entry["motion"].get("anchor"))
+
+
+func _migrate_soot_house(source: Dictionary) -> Dictionary:
+	var result := source.duplicate(true)
+	var states: Variant = result.get("entities")
+	if states is Array:
+		for entry in states:
+			_shift_old_soot_body(entry)
+	_shift_old_soot_point(result.get("soot_house_gift"))
+	_shift_old_soot_point(result.get("music_pavilion_origin"))
+	var island: Variant = result.get("island")
+	if island is Dictionary and island.get("projection") is Dictionary:
+		_shift_old_soot_point(island["projection"].get("position"))
+	var pair: Variant = result.get("wand_pair")
+	if pair is Dictionary and pair.get("duplicate") is Dictionary:
+		_shift_old_soot_point(pair["duplicate"].get("position"))
+	var highland_state: Variant = result.get("highland")
+	if highland_state is Dictionary:
+		_shift_old_soot_point(highland_state.get("camera_lock"))
+	var edge_state: Variant = result.get("edge")
+	if edge_state is Dictionary:
+		_shift_old_soot_point(edge_state.get("portal_a"))
+		_shift_old_soot_point(edge_state.get("portal_b"))
+	var evening: Variant = result.get("evening")
+	if evening is Dictionary and evening.get("origins") is Dictionary:
+		for origin in evening["origins"].values():
+			_shift_old_soot_point(origin)
+	_shift_old_soot_xy(result.get("luna_door_session"))
+	_shift_old_soot_xy(result.get("alchemy_garden"))
+	var vortex: Variant = result.get("alchemy_vortex")
+	if vortex is Dictionary:
+		_shift_old_soot_point(vortex.get("point"))
+	var clouds: Variant = result.get("alchemy_mist")
+	if clouds is Array:
+		for cloud in clouds:
+			if cloud is Dictionary:
+				_shift_old_soot_point(cloud.get("point"))
+	var supports: Variant = result.get("alchemy_supports")
+	if supports is Array:
+		for support in supports:
+			_shift_old_soot_xy(support)
+	_shift_old_soot_body(result.get("flask_portion"))
+	var magic: Variant = result.get("wand_magic")
+	if magic is Dictionary:
+		_shift_old_soot_body(magic.get("shot"))
+	# Old phase tracks remain valid only in the same actual physical room.
+	# Drop tracks tied to the relocated room rather than replay old coordinates.
+	var history: Variant = result.get("phase_history")
+	if history is Dictionary and history.get("tracks") is Dictionary:
+		var old_scene := "%s:%s" % [ForestBank.LOCATION_ID, SootHouse.LEGACY_ROOM.position]
+		for identity in history["tracks"].keys():
+			var track: Variant = history["tracks"][identity]
+			if track is Dictionary and track.get("scene") == old_scene:
+				history["tracks"].erase(identity)
+	result["quiet_regions_layout"] = QuietRegions.LAYOUT_VERSION
+	return result
+
+
 func _migrate_home_addresses(source: Dictionary, previous_schema: int) -> Dictionary:
 	var result := source.duplicate(true)
 	var states: Variant = result.get("entities")

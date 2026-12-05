@@ -166,12 +166,29 @@ func _charm_forest_fox() -> bool:
 	var behavior: String = body.get_parameter("behavior_mode")
 	assert(_mix("Amora", "ALC-R14") and await _cast_near(body))
 	assert(body.alchemy_social_mode() == "CHARM" and body._alchemy_social_target() == home.actor)
+	# The original fox can face different directions after the physical cast.
+	# Pick a genuinely reachable point on the open forest floor, then let
+	# the unchanged animal cover distance toward its source without relocation.
 	var before: Vector2 = body.position
-	home.apply_player_input(Vector2.DOWN)
-	for frame in 30:
+	var address: String = home._entity_location(before)
+	var destination := Vector2.INF
+	for heading: Vector2 in [Vector2.DOWN, Vector2.UP, Vector2(0.7, 0.7), Vector2(-0.7, 0.7), Vector2.RIGHT, Vector2.LEFT]:
+		var point := before + heading.normalized() * 78.0
+		if not home._ordinary_arrival_is_safe(address, point, body.motion.elevation):
+			continue
+		if body._approach_on_support(point, 30.0).is_zero_approx():
+			continue
+		destination = point
+		break
+	assert(destination.is_finite())
+	home._move_home_travelers(destination, address, body.motion.elevation)
+	var initial: float = body.position.distance_to(destination)
+	for frame in 120:
 		await physics_frame
-	home.apply_player_input(Vector2.ZERO)
-	assert(body.position.y > before.y + 5.0 and body._alchemy_social_target() == home.actor)
+		if body.position.distance_to(destination) < initial - 8.0:
+			break
+	assert(body.position.distance_to(destination) < initial - 8.0 and body.position.distance_to(before) > 5.0 \
+		and body._alchemy_social_target() == home.actor)
 	assert(game.save_game() and game.load_game())
 	body = home.get_natural_fauna("F1_FOX")
 	assert(body.alchemy_social_mode() == "CHARM" and body._alchemy_social_target() == home.actor)

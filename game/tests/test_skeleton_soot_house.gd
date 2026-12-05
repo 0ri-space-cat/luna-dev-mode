@@ -21,6 +21,9 @@ func _run() -> void:
 	root.add_child(game)
 	await physics_frame
 	var address := Island.ForestBank.LOCATION_ID
+	assert(not House.ROOM.intersects(Island.ForestDepths.GARDEN) and not House.ROOM.intersects(Island.ForestDepths.OLD_CLEARING))
+	for wall in House.WALLS:
+		assert(not wall["bounds"].intersects(Island.ForestDepths.GARDEN) and not wall["bounds"].intersects(Island.ForestDepths.OLD_CLEARING))
 	assert(House.HOUSE_IDS.size() >= 15 and House.OUTSIDE_IDS.size() > 0)
 	for identity: String in House.IDS:
 		var body := home.get_natural_fauna(identity)
@@ -55,6 +58,25 @@ func _run() -> void:
 	var population: int = home.entities.count_live()
 	assert(game.save_game() and game.load_game())
 	assert(home.soot_gift_position == position and home.entities.count_live() == population)
+	# Exercise a real v5 snapshot with the old coordinates and one already
+	# delivered gift. Reverse the layout offset, never reconstruct entities.
+	var current: Dictionary = home.make_snapshot()
+	var legacy := current.duplicate(true)
+	legacy["quiet_regions_layout"] = 5
+	legacy["soot_house_gift"][1] -= House.RELOCATION.y
+	for entry in legacy["entities"]:
+		var p := Vector2(float(entry["position"][0]), float(entry["position"][1]))
+		if House.ROOM.has_point(p):
+			entry["position"][1] -= House.RELOCATION.y
+		var anchor: Array = entry["motion"]["anchor"]
+		if House.ROOM.has_point(Vector2(float(anchor[0]), float(anchor[1]))):
+			anchor[1] -= House.RELOCATION.y
+	legacy.erase("phase_history")
+	assert(home.apply_snapshot(legacy))
+	assert(home.soot_gift_position == position and home.entities.count_live() == population)
+	assert(home._room_view.bounds == House.ROOM)
+	assert(home.entities.get_entity(House.GIFT_ID).get_parameter("portions") == 1)
+	assert(home.apply_snapshot(current))
 	home.set_luna_eyes(true)
 	if home.actor.position.distance_to(position) > 30.0:
 		assert(await _walk(position + (home.actor.position - position).normalized() * 25.0))

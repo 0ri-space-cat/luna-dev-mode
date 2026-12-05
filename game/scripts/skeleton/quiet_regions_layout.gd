@@ -3,7 +3,7 @@ extends RefCounted
 ## These are extensions of existing canonical addresses, never secret entrances.
 
 const SootHouse = preload("res://scripts/skeleton/soot_house_layout.gd")
-const LAYOUT_VERSION := 5
+const LAYOUT_VERSION := 6
 const FOREST := Rect2(1760, -350, 225, 255)
 const COAST := Rect2(2215, 820, 125, 230)
 const CITY := Rect2(5320, 420, 185, 270)
@@ -59,7 +59,7 @@ const FAUNA := {
 
 
 static func address(point: Vector2, include_v2: bool = true) -> String:
-	if include_v2 and SootHouse.FLOOR.has_point(point):
+	if include_v2 and (SootHouse.FLOOR.has_point(point) or SootHouse.PORCH.has_point(point)):
 		return "ET_FAIRY_FOREST"
 	for index in range(REGIONS.size() if include_v2 else V1_REGION_COUNT):
 		var region: Dictionary = REGIONS[index]
@@ -73,5 +73,5 @@ static func decks() -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for region in REGIONS:
 		result.append(region["bounds"])
-	result.append(SootHouse.FLOOR)
+	result.append_array([SootHouse.FLOOR, SootHouse.PORCH])
 	return result
