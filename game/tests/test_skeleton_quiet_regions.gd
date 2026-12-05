@@ -68,7 +68,7 @@ func _run() -> void:
 			entry["position"] = [moved_by_player.x, moved_by_player.y]
 			entry["location_id"] = Island.Valley.LOCATION_ID
 			entry["motion"]["anchor"] = [moved_by_player.x, moved_by_player.y, 0.0]
-	assert(home.apply_snapshot(shore))
+	assert(home.apply_snapshot(JSON.parse_string(JSON.stringify(shore))))
 	var cave_lizard = home.get_natural_fauna("W_QUIET_LIZARD")
 	assert(cave_lizard.position == Quiet.FAUNA["W_QUIET_LIZARD"]["point"])
 	assert(home._entity_location(cave_lizard.position) == Island.Valley.LOCATION_ID)

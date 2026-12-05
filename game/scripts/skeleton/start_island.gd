@@ -261,7 +261,7 @@ var _initial_mirror_state: Dictionary = {}
 var _duplicate_elapsed := 0.0
 var _lake_elapsed := 0.0
 var _lake_entered := false
-var _initial_lake_stone: Dictionary = {}
+var _initial_valley_stones: Array[Dictionary] = []
 var hourglass_owned := false
 var flask_state := 0 # 0 Mia, 1 loan, 2 gift. One original.
 var flask_effect := ""
@@ -294,6 +294,8 @@ const FLASK_AIM_SECONDS := 0.33
 const SELF_SLEEP_LIMIT := 4.0
 var mia_experienced := false
 var mia_route_step := 0
+enum MiaCaveExperience { ARRIVAL, WATER, ICE, CRYSTALS }
+var mia_cave_experience := MiaCaveExperience.ARRIVAL
 var _lab_ice := ActiveDuration.new(ICE_DURATION_LIMIT)
 var _pool_water: WaterVolume
 var _initial_life_states: Array[Dictionary] = []
@@ -656,7 +658,7 @@ func _entity_limit() -> int:
 	# keep their original limit. Individual copy systems remain capped.
 	if not observation_fixture:
 		return super._entity_limit()
-	return 81 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
+	return 82 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
 		+ (2 if fairy_realm_enabled else 0) + (2 if waterfall_guardian_enabled else 0) + 1 \
 		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size() \
 		+ 1 + (1 if forest_depths_enabled else 0)
@@ -868,7 +870,7 @@ func _ready() -> void:
 		luma_observation.mount(self)
 		if ecology_fixture:
 			_spawn_mirror_snail()
-		_spawn_lake_stone()
+		_spawn_valley_stones()
 		_spawn_coastal_life()
 		coast_underside = CoastUnderside.new()
 		add_child(coast_underside)
@@ -2489,11 +2491,13 @@ func _leia_action() -> String:
 	var leia := entities.get_entity(LEIA_ID) as EntityBody
 	if not _friend_available(leia) or actor.is_attached() or _entity_location(actor.position) != _entity_location(leia.position) or not _within_reach(leia.position, leia.motion.elevation) or _friend_at_cafe(LEIA_ID):
 		return ""
+	if not _leia_reunion_line().is_empty():
+		return "Поговорить о черепашке"
 	if leia_free and not tamagotchi_owned:
 		return "Поговорить с освободившейся Леей"
 	if not social.meetings.has("LEIA"):
 		return "Посмотреть на черепашку с Леей" if leia_turtle_seen else "Поговорить с Леей"
-	return "Поговорить о черепашке" if not _leia_reunion_line().is_empty() else ""
+	return ""
 
 
 func _interact_leia() -> bool:
@@ -2502,6 +2506,7 @@ func _interact_leia() -> bool:
 		return false
 	var reunion := _leia_reunion_line()
 	if action == "Поговорить о черепашке":
+		social.complete("LEIA")
 		$Interface/SaveNotice.text = reunion
 		return true
 	if action == "Поговорить с Леей":
@@ -5630,8 +5635,9 @@ func _borrow_flask() -> bool:
 		return false
 	flask_state = 1
 	mia_route_step = 0
+	mia_cave_experience = MiaCaveExperience.ARRIVAL
 	_alchemy_panel.configure_access(false, true, false)
-	$Interface/SaveNotice.text = "Мия: Сюда! Здесь просто чудесно. Как доберёшься, покажу."
+	$Interface/SaveNotice.text = "Мия: Пойдём к верхнему уступу. Оттуда видно водопады!"
 	queue_redraw()
 	return true
 
@@ -5668,11 +5674,40 @@ func _tick_mia() -> void:
 	mia.autonomous_destination = target
 
 
+func _remember_mia_cave_experience() -> void:
+	if flask_state != 1 or actor.is_attached() or not MiaLab.contains(actor.position) \
+			or not crystal_observer.luna_eyes_open or not actor.accepts_player_input() or phantom_active():
+		return
+	# Remember only what Luna actually experiences in this cave. An effect
+	# can wear off before she reaches Mia. The conversation can still refer to it.
+	if _mia_niche_illuminated and MiaLab.NICHE.has_point(actor.position) \
+			and absf(actor.motion.elevation - 18.0) <= 16.0:
+		var eyes := Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 12.0)
+		var crystal := Vector3(MiaLab.NICHE_CRYSTAL.x, MiaLab.NICHE_CRYSTAL.y, 26.0)
+		if EntityBody.segment_clears_walls(eyes, crystal, _walls):
+			mia_cave_experience = MiaCaveExperience.CRYSTALS
+	if mia_cave_experience < MiaCaveExperience.ICE and actor.motion.grounded \
+			and _ice_at(actor.position, actor.motion.elevation) == _lab_ice:
+		mia_cave_experience = MiaCaveExperience.ICE
+	if mia_cave_experience == MiaCaveExperience.ARRIVAL and actor.can_swim():
+		var water := actor._current_water()
+		if water != null and water.conductive_body == MiaLab.WATER_BODY:
+			mia_cave_experience = MiaCaveExperience.WATER
+
+
 func _gift_flask() -> bool:
 	if not _mia_at_upper():
 		return false
 	flask_state = 2
-	$Interface/SaveNotice.text = "Мия: Оставь склянку себе!"
+	var line := "Вот ты и добралась! Отсюда хорошо видно водопады."
+	match mia_cave_experience:
+		MiaCaveExperience.CRYSTALS:
+			line = "Заметила, как кристаллы переливаются от света? Из-за них я сюда и хожу."
+		MiaCaveExperience.ICE:
+			line = "Я видела лёд на заводи. Хорошая получилась опора, правда?"
+		MiaCaveExperience.WATER:
+			line = "Ты попробовала пройти через воду? У самого дна камни совсем другого цвета."
+	$Interface/SaveNotice.text = "Мия: " + line + " Оставь склянку себе!"
 	return true
 
 
@@ -6945,17 +6980,18 @@ func spawn_console_species(species_id: String) -> bool:
 	return false
 
 
-func _spawn_lake_stone() -> void:
-	var stone := spawn_entity({"id": LAKE_STONE_ID, "category": "prop", "label": "Гладкий камень", "material": "STONE"},
-		Lake.STONE_START, 0.0)
-	if stone == null:
-		return
-	stone.set_parameter("pickable", true)
-	stone.set_parameter("size", 0.55)
-	stone.set_parameter("mass", 0.7)
+func _spawn_valley_stones() -> void:
+	var starts := {Valley.RAIN_STONE_ID: Valley.RAIN_STONE_START, LAKE_STONE_ID: Lake.STONE_START}
+	for identity: String in starts:
+		var stone := spawn_entity({"id": identity, "category": "prop", "label": "Гладкий камень", "material": "STONE"},
+			starts[identity], 0.0)
+		if stone != null:
+			stone.set_parameter("pickable", true)
+			stone.set_parameter("size", 0.55)
+			stone.set_parameter("mass", 0.7)
 	for entry in make_snapshot()["entities"]:
-		if entry["id"] == LAKE_STONE_ID:
-			_initial_lake_stone = entry
+		if starts.has(entry["id"]):
+			_initial_valley_stones.append(entry)
 
 
 func _lake_wet(body: EntityBody) -> bool:
@@ -7710,6 +7746,8 @@ func _physics_process(delta: float) -> void:
 		# Both reactions share a single typed snapshot of the real sources.
 		var lights := _active_local_lights()
 		_update_alchemy_light(lights)
+		if simulating:
+			_remember_mia_cave_experience()
 		_tick_soot_colony(personal_delta, lights)
 	else:
 		_update_alchemy_light()
@@ -9158,7 +9196,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 	data["alchemy_bubble"] = _alchemy_bubble.remaining
 	data["bubble_started"] = _bubble_started
 	if observation_fixture:
-		data["lake_layout"] = 1
+		data["lake_layout"] = 2
 		data["lake_elapsed"] = _lake_elapsed
 		data["lake_entered"] = _lake_entered
 	if observation_fixture:
@@ -9185,6 +9223,7 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			data["flask_portion"] = _flask_portion.snapshot()
 		data["mia_experienced"] = mia_experienced
 		data["mia_route_step"] = mia_route_step
+		data["mia_cave_experience"] = mia_cave_experience
 		data["lab_ice"] = _lab_ice.remaining
 		data["city_layout"] = 1
 		data["luna_door_layout"] = LunaDoor.LAYOUT_VERSION
@@ -9287,10 +9326,14 @@ func _migrate_retired_fixtures(data: Dictionary) -> Dictionary:
 
 func apply_snapshot(data: Dictionary) -> bool:
 	data = _migrate_retired_fixtures(data)
-	if observation_fixture and data.get("quiet_regions_layout") in [5, 5.0]:
-		data = _migrate_soot_house(data)
-	if observation_fixture and data.get("quiet_regions_layout", 0) in [0, 1, 2, 3, 4, 6]:
-		data = _migrate_cave_residents(data)
+	if observation_fixture:
+		var region_layout: Variant = data.get("quiet_regions_layout", 0)
+		if typeof(region_layout) in [TYPE_INT, TYPE_FLOAT]:
+			var layout := float(region_layout)
+			if layout == 5.0:
+				data = _migrate_soot_house(data)
+			if layout in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]:
+				data = _migrate_cave_residents(data)
 	if data.has("backpack"):
 		if backpack == null or not Backpack.valid_state(data["backpack"], data.get("entities"), _backpack_snapshot_item):
 			return false
@@ -9539,11 +9582,15 @@ func apply_snapshot(data: Dictionary) -> bool:
 		return false
 	var next_experience: Variant = data.get("mia_experienced", false)
 	var next_mia_step: Variant = data.get("mia_route_step", 0)
+	var next_cave_experience: Variant = data.get("mia_cave_experience", MiaCaveExperience.ARRIVAL)
 	var next_lab_ice := ActiveDuration.new(ICE_DURATION_LIMIT)
 	if not next_hourglass is bool or not next_experience is bool or not next_recipe is String \
 			or typeof(next_flask) not in [TYPE_INT, TYPE_FLOAT] or float(next_flask) not in [0.0, 1.0, 2.0] \
 			or typeof(next_mia_step) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(next_mia_step)) \
 			or float(next_mia_step) != floorf(float(next_mia_step)) or int(next_mia_step) < 0 or int(next_mia_step) > Life.MIA_ROUTE.size() \
+		or typeof(next_cave_experience) not in [TYPE_INT, TYPE_FLOAT] \
+		or float(next_cave_experience) not in [0.0, 1.0, 2.0, 3.0] \
+		or (next_flask == 0 and next_cave_experience != MiaCaveExperience.ARRIVAL) \
 			or (next_recipe != "" and (next_flask == 0 or next_recipe not in AlchemyPanel.IMPLEMENTED)) \
 			or (next_flask > 0 and not next_experience) or not next_lab_ice.restore(data.get("lab_ice", 0.0)):
 		return false
@@ -9707,13 +9754,18 @@ func apply_snapshot(data: Dictionary) -> bool:
 		elif candidate["crystal_fauna_layout"] != 1:
 			return false
 	if observation_fixture:
-		if not candidate.has("lake_layout"):
-			if _initial_lake_stone.is_empty():
+		var lake_layout: Variant = candidate.get("lake_layout", 0)
+		if typeof(lake_layout) not in [TYPE_INT, TYPE_FLOAT] or float(lake_layout) not in [0.0, 1.0, 2.0]:
+			return false
+		if lake_layout < 2:
+			if _initial_valley_stones.size() != 2:
 				return false
 			candidate = candidate.duplicate(true)
-			candidate["entities"].append(_initial_lake_stone.duplicate(true))
-		elif candidate["lake_layout"] != 1:
-			return false
+			for entry in _initial_valley_stones:
+				if lake_layout == 1 and entry["id"] != Valley.RAIN_STONE_ID:
+					continue
+				if not candidate["entities"].any(func(saved): return saved.get("id") == entry["id"]):
+					candidate["entities"].append(entry.duplicate(true))
 	if observation_fixture:
 		var coastal_layout: Variant = candidate.get("coastal_life_layout", 0)
 		if coastal_layout in [0, 1]:
@@ -10161,6 +10213,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	flask_override = next_flask_override.duplicate(true) if next_flask_override != null else null
 	mia_experienced = next_experience
 	mia_route_step = int(next_mia_step)
+	mia_cave_experience = int(next_cave_experience) as MiaCaveExperience
 	_duplicate_elapsed = float(next_duplicate)
 	_lake_elapsed = float(next_lake_elapsed)
 	_lake_entered = next_lake_entered
@@ -10663,9 +10716,10 @@ func _validate_saved_entities(candidates: Dictionary) -> bool:
 		var oni: EntityBody = candidates.get(Visits.ONI_ID)
 		if oni == null or oni.record.category != "oni":
 			return false
-		var stone: EntityBody = candidates.get(LAKE_STONE_ID)
-		if stone == null or stone.record.category != "prop":
-			return false
+		for identity in [Valley.RAIN_STONE_ID, LAKE_STONE_ID]:
+			var stone: EntityBody = candidates.get(identity)
+			if stone == null or stone.record.category != "prop":
+				return false
 		var prop_count := 0
 		for identity in candidates:
 			if identity.begins_with(LAKE_CHIBI_PREFIX):

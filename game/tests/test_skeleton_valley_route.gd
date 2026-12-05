@@ -36,6 +36,8 @@ func _run() -> void:
 			assert(scene.actor.location_id == Valley.LOCATION_ID)
 		else:
 			assert(scene.actor.location_id == Lake.LOCATION_ID)
+		if point == Vector2(2130, 305):
+			assert(await _rain_bridge_stone(scene, point))
 		if point == Vector2(2265, 425):
 			assert(await _w4_light(scene))
 	assert(Lake.LOCATION_ID == "ET_DUPLICATE_LAKE_CAVERN" and Lake.FEATURE_ID == "ET_DUPLICATE_LAKE")
@@ -429,6 +431,32 @@ func _w4_body_light(scene: Node) -> bool:
 	assert(not source.emits_local_light() and not scene._w4_crystal_has_light()
 		and not scene._w4_crystal_illuminated)
 	print("W4 BODY GLOW PASS: independent carrier, remote observer, saved effect and natural expiry")
+	return true
+
+
+func _rain_bridge_stone(scene: Node, return_point: Vector2) -> bool:
+	var legacy: Dictionary = scene.make_snapshot()
+	legacy["lake_layout"] = 1
+	legacy["entities"] = legacy["entities"].filter(func(state): return state["id"] != Valley.RAIN_STONE_ID)
+	assert(scene.apply_snapshot(JSON.parse_string(JSON.stringify(legacy))))
+	var stone = scene.entities.get_entity(Valley.RAIN_STONE_ID)
+	assert(stone != null and stone.position == Valley.RAIN_STONE_START)
+	assert(await _walk_to(scene, Valley.RAIN_STONE_START - Vector2(56, 0)))
+	assert(scene.select_wand_spell(3) and scene.cast_wand_spell(stone.position))
+	assert(stone._impulse_velocity.x > 0.0)
+	for frame in 90:
+		await physics_frame
+		if stone._impulse_velocity.length() < 1.0:
+			break
+	assert(stone.motion.grounded and Valley.RAIN_BRIDGE.has_point(stone.position), str(stone.position))
+	assert(not scene.actor.motion._has_support(stone.position, 0.0, scene._decks, true))
+	assert(await _walk_to(scene, return_point))
+	var moved: Vector2 = stone.position
+	assert(scene.apply_snapshot(JSON.parse_string(JSON.stringify(scene.make_snapshot()))))
+	stone = scene.entities.get_entity(Valley.RAIN_STONE_ID)
+	assert(stone != null and stone.position.is_equal_approx(moved))
+	assert(scene.actor.recoveries == 0)
+	print("W0 PASS: ordinary wind, physical hidden support, saved stone and dry return")
 	return true
 
 

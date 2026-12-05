@@ -89,10 +89,33 @@ func _borrow_and_keep_mia_flask() -> bool:
 		if home._mia_at_upper():
 			break
 		await physics_frame
+	# Mia offers the flask even after the ordinary dry approach. Step into
+	# the niche and use the borrowed flask to see its real reflected light.
+	assert(home._mia_at_upper() and home.mia_cave_experience == home.MiaCaveExperience.ARRIVAL)
+	assert(home._nearby_action() == "Поговорить с Мией")
+	# Clear the lab's earlier sample before approaching the niche.
+	home._apply_consumable([{"id": "CLEAR"}], home.actor)
+	for point in [Vector2(1725, 1080), Vector2(1725, 1125)]:
+		assert(await _walk_to_lab_point(point))
+	assert(not home._mia_niche_has_light() and home.mia_cave_experience == home.MiaCaveExperience.ARRIVAL)
+	assert(home.drink_flask())
+	await physics_frame
+	await physics_frame
+	assert(home._mia_niche_illuminated and home.mia_cave_experience == home.MiaCaveExperience.CRYSTALS)
+	var old_loan := home.make_snapshot()
+	old_loan.erase("mia_cave_experience")
+	assert(game.save_game() and home.apply_snapshot(old_loan))
+	assert(home.flask_state == 1 and home.mia_cave_experience == home.MiaCaveExperience.ARRIVAL)
+	assert(game.load_game() and home.mia_cave_experience == home.MiaCaveExperience.CRYSTALS)
+	home._apply_consumable([{"id": "CLEAR"}], home.actor)
+	assert(not home._mia_niche_has_light())
+	for point in [Vector2(1725, 1080), Vector2(1905, 1080)]:
+		assert(await _walk_to_lab_point(point))
 	var friends_before := home.social.snapshot()
 	assert(home._friend_invitation_target() == "MIA")
 	assert(home._nearby_action() == "Поговорить с Мией" and home.interact())
 	assert(home.flask_state == 2 and home.flask_effect == "ALC-R08" and home.social.snapshot() == friends_before)
+	assert(home.get_node("Interface/SaveNotice").text.contains("кристаллы"))
 	assert(home._nearby_action() == "Пригласить в кафе" and home.interact())
 	assert(game.save_game() and game.load_game())
 	assert(home.flask_state == 2 and home._context_tools().count("") == 1)

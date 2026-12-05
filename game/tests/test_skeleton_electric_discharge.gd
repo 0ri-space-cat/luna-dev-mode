@@ -185,9 +185,10 @@ func _throw_into_water() -> bool:
 	home._place_friend(first, Vector2(1884, 861), -4.0)
 	home._place_friend(second, Vector2(1875, 838), -4.0)
 	assert(first._current_water() != null and first._current_water() == second._current_water())
-	var shore := Vector2(2040, 900)
+	# Cast upstream of the resident turtle so the portion hits the water.
+	var shore := Vector2(2040, 870)
 	home._move_home_travelers(shore, home._entity_location(shore))
-	assert(home._throw_flask(Vector2(1870, 900)) and await _finish_throw())
+	assert(home._throw_flask(Vector2(1870, 870)) and await _finish_throw())
 	assert(first.get_parameter("health") == 78 and second.get_parameter("health") == 84,
 		"wet targets: %s and %s" % [first.get_parameter("health"), second.get_parameter("health")])
 	assert(first.electric_charge["remaining"] > 8.0 and not first.electric_charge["armed"])
