@@ -38,6 +38,7 @@ const Administrator = preload("res://scripts/skeleton/administrator_body_2d.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const AbilityBank = preload("res://scripts/core/ability_bank_service.gd")
 const FOX_START := Vector2(1684, 414)
+const TROLLIK_START := Vector2(1870, 325)
 # Retired Adventure test entities, recognized only when reading old saves.
 const RETIRED_ADVENTURE_IDS := [
 	"DEV_POOL_FISH_A", "DEV_POOL_FISH_B", "DEV_POOL_FISH_C",
@@ -6447,7 +6448,7 @@ func _spawn_meadow_entities() -> void:
 	}, FOX_START, 0.0)
 	var trollik := spawn_entity({
 		"id": Meadows.TROLLIK_ID, "category": "trollik", "label": "Троллик", "material": "FABRIC",
-	}, Vector2(1870, 325), 0.0)
+	}, TROLLIK_START, 0.0)
 	var plank := spawn_entity({
 		"id": Meadows.PLANK_ID, "category": "prop", "label": "Упавшая ветвь", "material": "WOOD",
 	}, Meadows.PLANK_START, 0.0)
@@ -6907,10 +6908,18 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 		var snail := Fauna.new()
 		snail.birth_point = MIRROR_BIRTH
 		return _track_fauna(snail)
-	if identity == Meadows.FOX_ID and category == "fox":
-		var fox := Fauna.new()
-		fox.birth_point = FOX_START
-		return _track_fauna(fox)
+	if (identity == Meadows.FOX_ID and category == "fox") or (identity == Meadows.TROLLIK_ID and category == "trollik"):
+		var animal := Fauna.new()
+		animal.birth_point = FOX_START if identity == Meadows.FOX_ID else TROLLIK_START
+		return _track_fauna(animal)
+	if observation_fixture:
+		# The original F1 animals are ordinary natural fauna. Only Leia herself
+		# stays a protected story character; no replacement bodies are spawned.
+		for definition in FRIEND_EXTRA:
+			if identity == definition["id"] and category == definition["category"] and category in HeroProfile.ANIMALS:
+				var animal := Fauna.new()
+				animal.birth_point = definition["point"]
+				return _track_fauna(animal)
 	return super._create_entity_body(identity, category)
 
 

@@ -142,6 +142,9 @@ jobs:
       - name: Test natural meadow pursuit, thermal contacts and mortal alchemy
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_contacts.gd
+      - name: Test authored meadow and forest life, natural Tempo, Cosmo and disposition contacts
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_natural_alchemy.gd
       - name: Test alchemical surfaces and transactional saves
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_supports.gd

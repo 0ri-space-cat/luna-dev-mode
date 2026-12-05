@@ -1,0 +1,202 @@
+extends SceneTree
+## The actual authored M2 and F1 residents use the same persistent life and
+## alchemy rules as quiet-region fauna. No spawned or reconfigured test targets.
+const Scene = preload("res://scenes/skeleton/adventure.tscn")
+const Island = preload("res://scripts/skeleton/start_island.gd")
+const Meadow = Island.Meadows
+const RESIDENTS := [Meadow.TROLLIK_ID, Island.LEIA_TURTLE, "F1_FOX", "F1_TROLLIK"]
+const TURTLE := "M_QUIET_TURTLE_N"
+const RAGE_FOX := "M_QUIET_FOX_S"
+const RAGE_NEIGHBOR := "M_QUIET_TURTLE_S"
+
+var game: Node
+var home: Island
+var profile := "user://luna_natural_alchemy_%d.json" % OS.get_process_id()
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	Engine.time_scale = 2.0
+	game = Scene.instantiate()
+	game.profile_path = profile
+	home = game.get_node("Home") as Island
+	home.keyboard = false
+	root.add_child(game)
+	await physics_frame
+	home.mia_experienced = true
+	home.flask_state = 1
+	var baseline: Dictionary = home.make_snapshot()
+	assert(_legacy_life(baseline))
+	print("NATURAL PASS: legacy M2/F1 life records")
+	assert(await _mortal_trollik())
+	print("NATURAL PASS: R13 native trollik, saved death and early wand revival")
+	assert(home.apply_snapshot(baseline))
+	assert(await _tempo_and_cosmo())
+	print("NATURAL PASS: R10/R11 native turtle, local effects and saved restoration")
+	assert(home.apply_snapshot(baseline))
+	assert(await _charm_forest_fox())
+	print("NATURAL PASS: R14 original forest animal follows without rewriting behavior")
+	assert(home.apply_snapshot(baseline))
+	assert(await _rage_natural_group())
+	print("NATURAL PASS: R15 natural meadow group, non-player target and restoration")
+	game.queue_free()
+	await process_frame
+	for suffix in ["", ".bak", ".tmp", ".next"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
+	quit()
+
+
+func _legacy_life(baseline: Dictionary) -> bool:
+	var legacy := baseline.duplicate(true)
+	var expected := {}
+	for entry in legacy["entities"]:
+		if entry["id"] not in RESIDENTS:
+			continue
+		var body := home.get_natural_fauna(entry["id"])
+		assert(body != null and body.get_parameter("alive"))
+		expected[entry["id"]] = {"position": body.position, "movement": body.movement_snapshot(),
+			"editor": body.editor_snapshot(), "components": body.record.get_components()}
+		# This is precisely the old generic EntityBody life record.
+		entry["life"].erase("respawn_remaining")
+		entry["life"].erase("death_episode_id")
+	assert(expected.size() == RESIDENTS.size() and home.apply_snapshot(legacy))
+	for identity in RESIDENTS:
+		var body := home.get_natural_fauna(identity)
+		assert(body != null and body.get_parameter("alive") and body.death_remaining == 0.0)
+		assert(body.position.is_equal_approx(expected[identity]["position"]))
+		assert(body.movement_snapshot() == expected[identity]["movement"])
+		assert(body.editor_snapshot() == expected[identity]["editor"])
+		assert(body.record.get_components() == expected[identity]["components"])
+	assert(home.get_natural_fauna(Island.LEIA_ID) == null)
+	return home.entities.count_live() == baseline["entities"].size()
+
+
+func _mix(element: String, recipe: String) -> bool:
+	var panel := home._alchemy_panel
+	for previous in panel.selected.duplicate():
+		panel._select(false, previous)
+	panel._select(true, element)
+	panel._mix()
+	if panel._effect != recipe or panel._fill.disabled:
+		return false
+	panel.fill_effect.emit(recipe)
+	return home.flask_effect == recipe
+
+
+func _cast_near(body: Island.EntityBody, extra: float = 2.0) -> bool:
+	var address: String = home._entity_location(body.position)
+	var reach: float = home.actor.foot_radius() + body.foot_radius() + extra
+	for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+		var approach := body.position + direction * reach
+		if not home._ordinary_arrival_is_safe(address, approach, body.motion.elevation):
+			continue
+		home._move_home_travelers(approach, address, body.motion.elevation)
+		if not home._throw_flask(body.position):
+			return false
+		for frame in 120:
+			await physics_frame
+			if not is_instance_valid(home._flask_portion):
+				return true
+		return false
+	return false
+
+
+func _mortal_trollik() -> bool:
+	var body := home.get_natural_fauna(Meadow.TROLLIK_ID)
+	var population := home.entities.count_live()
+	var behavior: String = body.get_parameter("behavior_mode")
+	var components: Dictionary = body.record.get_components()
+	assert(_mix("Mori", "ALC-R13") and await _cast_near(body))
+	assert(not body.get_parameter("alive") and body.is_in_early_revival_window())
+	var episode: String = body.death_episode_id
+	assert(not episode.is_empty() and body.death_remaining > Island.Fauna.RESPAWN_SECONDS - 4.0)
+	assert(game.save_game() and game.load_game())
+	body = home.get_natural_fauna(Meadow.TROLLIK_ID)
+	assert(not body.get_parameter("alive") and body.death_episode_id == episode)
+	# The brief visible window is the real opportunity to revive the same body.
+	for frame in 90:
+		if body.visible and home.request_wand_parameter_edit(Meadow.TROLLIK_ID, "IS_ALIVE", true):
+			break
+		await physics_frame
+	assert(body.get_parameter("alive") and body.death_remaining == 0.0 and body.last_revived_death_episode_id == episode)
+	assert(body.record.get_components() == components and body.get_parameter("behavior_mode") == behavior)
+	return home.entities.count_live() == population
+
+
+func _tempo_and_cosmo() -> bool:
+	var body := home.get_natural_fauna(TURTLE)
+	var size: float = body.get_parameter("size")
+	var speed: float = body.get_parameter("speed")
+	var components: Dictionary = body.record.get_components()
+	assert(_mix("Tempo", "ALC-R10") and await _cast_near(body))
+	assert(body.tempo_remaining > 0.0 and body.local_time_scale() != 1.0)
+	var factor: float = body.local_time_scale()
+	assert(is_equal_approx(factor, body.LOCAL_FAST if body.tempo_fast else body.LOCAL_SLOW))
+	assert(home.world_clock.mode == Island.WorldClock.NORMAL and home.actor.local_time_scale() == 1.0)
+	assert(game.save_game() and game.load_game())
+	body = home.get_natural_fauna(TURTLE)
+	assert(is_equal_approx(body.local_time_scale(), factor) and body.get_parameter("speed") == speed)
+	assert(_mix("Limbo", "ALC-R09") and await _cast_near(body))
+	assert(body.local_time_scale() == 1.0)
+	assert(_mix("Cosmo", "ALC-R11") and await _cast_near(body, body.foot_radius() + 8.0))
+	assert(body.potion_size_mode in ["SHRINK", "GROW"] and body.potion_size_remaining > 0.0)
+	var altered: float = body.body_size
+	assert(not is_equal_approx(altered, size) and body.get_parameter("size") == size)
+	assert(game.save_game() and game.load_game())
+	body = home.get_natural_fauna(TURTLE)
+	assert(is_equal_approx(body.body_size, altered))
+	assert(_mix("Limbo", "ALC-R09") and await _cast_near(body, 10.0))
+	for frame in 30:
+		if body.potion_size_mode.is_empty():
+			break
+		await physics_frame
+	return body.potion_size_mode.is_empty() and is_equal_approx(body.body_size, size) \
+		and body.get_parameter("speed") == speed and body.record.get_components() == components
+
+
+func _charm_forest_fox() -> bool:
+	var body := home.get_natural_fauna("F1_FOX")
+	var relation: String = body.get_parameter("luna_relation")
+	var behavior: String = body.get_parameter("behavior_mode")
+	assert(_mix("Amora", "ALC-R14") and await _cast_near(body))
+	assert(body.alchemy_social_mode() == "CHARM" and body._alchemy_social_target() == home.actor)
+	var before: Vector2 = body.position
+	home.apply_player_input(Vector2.DOWN)
+	for frame in 30:
+		await physics_frame
+	home.apply_player_input(Vector2.ZERO)
+	assert(body.position.y > before.y + 5.0 and body._alchemy_social_target() == home.actor)
+	assert(game.save_game() and game.load_game())
+	body = home.get_natural_fauna("F1_FOX")
+	assert(body.alchemy_social_mode() == "CHARM" and body._alchemy_social_target() == home.actor)
+	assert(_mix("Limbo", "ALC-R09") and await _cast_near(body))
+	return body.alchemy_disposition.is_empty() and body.get_parameter("luna_relation") == relation \
+		and body.get_parameter("behavior_mode") == behavior and home.social.meetings.is_empty()
+
+
+func _rage_natural_group() -> bool:
+	var fox := home.get_natural_fauna(RAGE_FOX)
+	var neighbor := home.get_natural_fauna(RAGE_NEIGHBOR)
+	var relation: String = fox.get_parameter("luna_relation")
+	var behavior: String = fox.get_parameter("behavior_mode")
+	var health: int = neighbor.get_parameter("health")
+	assert(_mix("Odio", "ALC-R15") and await _cast_near(fox))
+	assert(fox.alchemy_social_mode() == "RAGE")
+	# Remove Luna from the local encounter, leaving both animals at their
+	# actual simulated positions. The anger must find a non-player target.
+	home._move_home_travelers(Island.SPAWN, Island.ISLAND_ID)
+	assert(fox._alchemy_social_target() == neighbor)
+	for frame in 180:
+		await physics_frame
+		if fox.alchemy_disposition.get("cooldown", 0.0) > 0.0:
+			break
+	assert(fox.alchemy_disposition.get("cooldown", 0.0) > 0.0 and neighbor.get_parameter("health") == health)
+	assert(game.save_game() and game.load_game())
+	fox = home.get_natural_fauna(RAGE_FOX)
+	assert(fox.alchemy_social_mode() == "RAGE")
+	assert(_mix("Limbo", "ALC-R09") and await _cast_near(fox))
+	return fox.alchemy_disposition.is_empty() and fox.get_parameter("luna_relation") == relation \
+		and fox.get_parameter("behavior_mode") == behavior
