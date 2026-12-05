@@ -90,6 +90,7 @@ func _fight_and_edit(guard: Node) -> bool:
 	await create_timer(0.65, true, false, true).timeout
 	assert(not is_instance_valid(home._debug_editor) and game.system_pause.mode.is_empty())
 	assert("взревел" in home.get_node("Interface/SaveNotice").text and home.access.wand_mode == Access.PLAYFUL)
+	assert(guard._roar_remaining > 0.0 and guard._roar_audio.stream.get_length() > 0.5)
 	assert(home.wand_magic.set_enabled(home.wand_pair.held, 0, false))
 	assert(home.wand_magic.set_enabled(home.wand_pair.held, Island.WandMagic.HACK, true))
 	assert(await _open_guard_editor_with_shot(guard))
