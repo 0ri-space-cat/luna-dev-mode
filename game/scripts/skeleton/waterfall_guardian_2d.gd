@@ -295,7 +295,7 @@ func tick(delta: float) -> void:
 	# When courtship would otherwise keep him calm, the missing physical
 	# shell is a readable alarm. No extra damage, editor close or ownership
 	# changes occur here. Replacing the shell restores the ordinary response.
-	var alarm := hostile and _mutual_attention(guard) and home.observation_fixture and not familiar_reward_present()
+	var alarm: bool = hostile and _mutual_attention(guard) and home.observation_fixture and not familiar_reward_present()
 	if alarm and not _reward_alarm:
 		guard.play_guard_roar()
 	_reward_alarm = alarm
