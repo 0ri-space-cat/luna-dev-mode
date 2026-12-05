@@ -378,6 +378,7 @@ var _w8_open := false
 var _crystal_door_solid := false
 var _alchemy_light: PointLight2D
 var _mia_niche_illuminated := false
+var _w4_crystal_illuminated := false
 var _mia_fern: Node2D
 var _great_tree: Node2D
 var _great_tree_camera_revealed := false
@@ -6418,6 +6419,15 @@ func _mia_niche_has_light() -> bool:
 	return _nearest_local_light(crystal, MiaLab.NICHE_LIGHT_REACH, _active_local_lights()) != null
 
 
+# W4 is an ordinary dry passage. This is a derived reflection, not a
+# saved unlock, route condition, or additional source of magic light.
+func _w4_crystal_has_light() -> bool:
+	if not observation_fixture or actor.position.distance_to(Valley.W4_CRYSTAL) > 220.0:
+		return false
+	var crystal := Vector3(Valley.W4_CRYSTAL.x, Valley.W4_CRYSTAL.y, 18.0)
+	return _nearest_local_light(crystal, Valley.W4_LIGHT_REACH, _active_local_lights()) != null
+
+
 func _soot_can_choose(body: EntityBody) -> bool:
 	# The donor's ordinary carry slot is occupied by the one genuine treat.
 	# Any other passenger or edited/controlled body still overrides this AI.
@@ -6620,6 +6630,10 @@ func _update_alchemy_light() -> void:
 	var lit := _mia_niche_has_light()
 	if lit != _mia_niche_illuminated:
 		_mia_niche_illuminated = lit
+		queue_redraw()
+	var w4_lit := _w4_crystal_has_light()
+	if w4_lit != _w4_crystal_illuminated:
+		_w4_crystal_illuminated = w4_lit
 		queue_redraw()
 
 
@@ -10657,7 +10671,7 @@ func _draw() -> void:
 		meadow_well.draw_geometry(self)
 	Lake.draw_on(self)
 	if observation_fixture:
-		Valley.draw_on(self, world_clock.phase() == WorldClock.Phase.EVENING)
+		Valley.draw_on(self, world_clock.phase() == WorldClock.Phase.EVENING, _w4_crystal_illuminated)
 		if rare_kind == RareDirector.REFLECTION:
 			RarePresentation.draw_on(self, rare_kind, rare_anchor, rare_elapsed, rare_body_scale, rare_tint)
 		if _tower_field_note_visible():

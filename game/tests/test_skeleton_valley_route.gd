@@ -36,6 +36,8 @@ func _run() -> void:
 			assert(scene.actor.location_id == Valley.LOCATION_ID)
 		else:
 			assert(scene.actor.location_id == Lake.LOCATION_ID)
+		if point == Vector2(2265, 425):
+			assert(await _w4_light(scene))
 	assert(Lake.LOCATION_ID == "ET_DUPLICATE_LAKE_CAVERN" and Lake.FEATURE_ID == "ET_DUPLICATE_LAKE")
 	assert(scene.wand_pair.duplicate_in_water(Lake.SHORE + Vector2(17, 0), Lake.LOCATION_ID))
 	var saved: Dictionary = scene.make_snapshot()
@@ -345,6 +347,45 @@ func _run() -> void:
 	await process_frame
 	print("M3.89: unique DUPLICATE module and independent mirror offspring passed")
 	quit()
+
+# Isolated optional R08 use on the actual W4 walk. Restore the ordinary
+# equipment-free snapshot before continuing the same route to the lake.
+func _w4_light(scene: Node) -> bool:
+	scene._update_alchemy_light()
+	assert(not scene._w4_crystal_has_light() and not scene._w4_crystal_illuminated)
+	var ordinary: Dictionary = scene.make_snapshot()
+	var surfaces_before: int = scene._surfaces.size()
+	var origin: Vector2 = scene.actor.position
+	# Test setup represents already owning Mia's flask, not a W4 reward.
+	scene.mia_experienced = true
+	scene.flask_state = 1
+	scene._fill_flask("ALC-R08")
+	assert(scene.drink_flask())
+	await physics_frame
+	scene._update_alchemy_light()
+	assert(scene._w4_crystal_has_light() and scene._w4_crystal_illuminated)
+	var glowing: Dictionary = scene.make_snapshot()
+	assert(scene.apply_snapshot(glowing))
+	scene._update_alchemy_light()
+	assert(scene._w4_crystal_illuminated and scene.actor.position.distance_to(origin) < 3.0)
+	# The same actual local light cannot illuminate the crystal across the
+	# independently addressed lake partition; walking remains available.
+	assert(await _walk_to(scene, Vector2(2340, 425)))
+	scene._update_alchemy_light()
+	assert(scene._alchemy_glow.remaining > 0.0 and not scene._w4_crystal_has_light())
+	assert(await _walk_to(scene, Vector2(2265, 425)))
+	scene._update_alchemy_light()
+	assert(scene._w4_crystal_illuminated)
+	scene._fill_flask("ALC-R09")
+	assert(scene.drink_flask())
+	scene._update_alchemy_light()
+	assert(not scene._w4_crystal_illuminated and scene._surfaces.size() == surfaces_before)
+	assert(scene.apply_snapshot(ordinary))
+	scene._update_alchemy_light()
+	assert(not scene._w4_crystal_illuminated and scene.actor.position.distance_to(origin) < 3.0)
+	print("W4 PASS: real local R08 reflection, save, distance/address, neutralization and ordinary route")
+	return true
+
 
 func _walk_to(scene: Node, point: Vector2) -> bool:
 	for tick in range(180):

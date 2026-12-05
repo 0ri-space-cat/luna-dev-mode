@@ -9,6 +9,9 @@ const F5 := Rect2(2070, 140, 120, 145)
 const W0 := Rect2(2070, 250, 200, 112)
 const W2 := Rect2(2200, 330, 105, 145)
 const W4 := Rect2(2250, 385, 100, 90)
+# Graybox reflection on the existing dry stone edge, outside the walked line.
+const W4_CRYSTAL := Vector2(2263, 397)
+const W4_LIGHT_REACH := 85.0
 const ORDINARY_POOL := Rect2(2080, 375, 90, 90)
 const ORDINARY_BED := -32.0
 const W1_NORTH := Rect2(2035, 340, 190, 35)
@@ -90,7 +93,7 @@ static func location_at_v1(point: Vector2) -> String:
 	return ""
 
 
-static func draw_on(canvas: Node2D, tower_visible: bool) -> void:
+static func draw_on(canvas: Node2D, tower_visible: bool, w4_lit: bool = false) -> void:
 	canvas.draw_rect(ORDINARY_POOL, Color("527f86"))
 	canvas.draw_rect(ORDINARY_POOL.grow(-5), Color("7baba9"), false, 2.0)
 	for y in range(385, 460, 18):
@@ -99,6 +102,7 @@ static func draw_on(canvas: Node2D, tower_visible: bool) -> void:
 	canvas.draw_string(font, Vector2(2085, 280), "Каскады")
 	canvas.draw_string(font, Vector2(2038, 500), "Тихое озеро")
 	canvas.draw_string(font, Vector2(2205, 370), "Речная тропа")
+	_draw_w4_crystal(canvas, w4_lit)
 	# The persistent reflection is clipped to the lake footprint; the
 	# ordinary exterior silhouette exists only in the evening.
 	var reflection := PackedVector2Array([Vector2(2110, 393), Vector2(2140, 393),
@@ -130,6 +134,21 @@ static func draw_on(canvas: Node2D, tower_visible: bool) -> void:
 		canvas.draw_colored_polygon(PackedVector2Array([point + Vector2(-12, 7), point + Vector2(-8, -20), point + Vector2(3, -30), point + Vector2(14, -10), point + Vector2(12, 7)]), Color("7886aa"))
 		canvas.draw_line(point + Vector2(3, -30), point + Vector2(3, 7), Color("bac6df"), 2.0)
 	canvas.draw_string(font, Vector2(2895, 386), "Кристальные пещеры")
+
+
+# Existing blue glimmer remains readable without equipment. Additional
+# highlights respond only to the same local light query as the Mia niche.
+static func _draw_w4_crystal(canvas: Node2D, lit: bool) -> void:
+	var p := W4_CRYSTAL
+	var facet := Color("a2dce7") if lit else Color("567d96")
+	var edge := Color("d2f3ef") if lit else Color("80acbf")
+	canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, 6), p + Vector2(-6, -12),
+		p + Vector2(2, -22), p + Vector2(10, -5), p + Vector2(8, 6)]), facet)
+	canvas.draw_line(p + Vector2(2, -22), p + Vector2(2, 6), edge, 1.5)
+	if lit:
+		canvas.draw_line(p + Vector2(-6, -12), p + Vector2(2, -4), edge, 1.0)
+		canvas.draw_line(p + Vector2(2, -4), p + Vector2(10, -5), edge, 1.0)
+		canvas.draw_circle(p + Vector2(12, 4), 2.0, edge)
 
 
 # DEV diagram of the same field observation in two independent places.
