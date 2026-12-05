@@ -113,13 +113,22 @@ func _power_device() -> bool:
 	var fridge := home.entities.get_entity(Island.YUKI_FRIDGE) as Island.EntityBody
 	assert(fridge != null and not fridge.get_parameter("alive"))
 	home.yuki.running = false
-	var origin := fridge.position - Vector2(75, 0)
-	home._move_home_travelers(origin, home._entity_location(origin))
+	var door: Dictionary = Island.City.DOORS[2]
+	home._move_home_travelers(door["outside"], Island.City.CITY_ID)
+	assert(home.interact() and Island.City.WORKSHOP.has_point(home.actor.position))
+	assert(await _walk_to(fridge.position - Vector2(63, 0)))
+	var programs: Dictionary = home.yuki.snapshot()
 	assert(home._throw_flask(fridge.position) and await _finish_throw())
 	assert(fridge.get_parameter("alive") and fridge.get_parameter("health") == 100)
 	var yuki := home.entities.get_entity(Island.City.YUKI) as Island.EntityBody
 	assert(not home._apply_consumable(Profile.RECIPES["ALC-R07"], yuki))
 	assert(yuki.get_parameter("health") == 100 and not home.yuki.running)
+	assert(home.yuki.snapshot() == programs)
+	assert(game.save_game() and game.load_game())
+	fridge = home.entities.get_entity(Island.YUKI_FRIDGE) as Island.EntityBody
+	assert(fridge.get_parameter("alive") and home.yuki.snapshot() == programs)
+	assert(await _walk_to(door["inside"]))
+	assert(home.interact() and home.actor.position.distance_to(door["outside"]) <= 4.0)
 	return true
 
 

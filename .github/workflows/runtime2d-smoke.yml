@@ -139,6 +139,9 @@ jobs:
       - name: Test alchemy in existing world contexts
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_world_contexts.gd
+      - name: Test natural meadow pursuit, thermal contacts and mortal alchemy
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_contacts.gd
       - name: Test alchemical surfaces and transactional saves
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_supports.gd

@@ -111,11 +111,19 @@ func _can_take_compass() -> bool:
 		return false
 	var body = home.entities.get_entity(COMPASS_ID)
 	var actor = home.actor
-	return body != null and body.visible and not body.stowed and not body.is_attached() \
-		and not body.has_passenger() and body.motion.grounded and actor.motion.grounded \
-		and not actor.is_attached() and not actor.has_passenger() \
-		and home._phase_scene(body.position) == home._phase_scene(actor.position) \
-		and home._within_reach(body.position, body.motion.elevation)
+	if body == null or not _physical_reward(body) or body.has_passenger() or not actor.motion.grounded \
+			or actor.is_attached() or actor.has_passenger() \
+			or home._phase_scene(body.position) != home._phase_scene(actor.position) \
+			or not home._within_reach(body.position, body.motion.elevation):
+		return false
+	return home.EntityBody.segment_clears_walls(
+		Vector3(actor.position.x, actor.position.y, actor.motion.elevation + 12.0),
+		Vector3(body.position.x, body.position.y, body.motion.elevation + 8.0), home._walls)
+
+
+func _physical_reward(body: Node) -> bool:
+	return body.visible and not body.stowed and not body.is_attached() and body.motion.grounded \
+		and not body.vortex_captured and not body.ghost_phased and body.sink_remaining <= 0.0
 
 
 func _take_compass() -> bool:
@@ -140,8 +148,7 @@ func familiar_reward_present() -> bool:
 		var body = home.entities.get_entity(identity)
 		if body == null or body.record.category != "prop" or body.record.display_name != COMPASS_LABEL:
 			continue
-		if body.visible and not body.stowed and not body.is_attached() and body.motion.grounded \
-				and NICHE_STEPS[1]["bounds"].has_point(body.position) \
+		if _physical_reward(body) and NICHE_STEPS[1]["bounds"].has_point(body.position) \
 				and is_equal_approx(body.motion.elevation, COMPASS_HEIGHT) \
 				and body.get_parameter("color") == COMPASS_COLOR \
 				and is_equal_approx(float(body.body_size), COMPASS_SIZE):
