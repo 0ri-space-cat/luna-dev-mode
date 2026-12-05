@@ -53,6 +53,7 @@ func _run() -> void:
 	assert(await _walk_to(home, Edge.FALL_ENTRY))
 	assert(await _walk_to(home, Edge.RETURN))
 	assert(home.interact() and player.location_id == Island.Coast.LOCATION_ID)
+	print("EDGE STAGE: P01 physical return and known address passed")
 	# Camera observation and personal gaze remain different.
 	_place(home, Edge.REFUGE_APPROACH.get_center())
 	home._update_local_camera()
@@ -98,10 +99,12 @@ func _run() -> void:
 	_place(home, Edge.ONI_RECORD)
 	assert(home._edge_action() == "Рассмотреть рисунок" and home.interact())
 	player = home.actor
+	print("EDGE STAGE: camera bridge, permanent clue and Oni round trip passed")
 	assert(await _walk_cycle_during_world_pause(game))
 	assert(home.interact() and home.edge.time_owned)
 	assert(await _walk_time_ruin(game))
 	player = home.actor
+	print("EDGE STAGE: world pause and time ruin passed")
 	# The stationary rings work before Luna owns the portable artifact.
 	assert(await _send_loose_body_through_rings(game))
 	player = home.actor
@@ -114,7 +117,9 @@ func _run() -> void:
 	player._impulse_velocity = Vector2(12, 0)
 	assert(home.interact() and player.position.distance_to(Edge.PORTAL_B_EXIT) < 1.0)
 	assert(player._impulse_velocity.distance_to(Vector2(0, 12)) < 0.1)
+	print("EDGE STAGE: stationary rings and rotated impulse passed")
 	assert(await _walk_workshop_launch(game))
+	print("EDGE STAGE: workshop redirected launch passed")
 	assert(await _send_body_through_portable_pair(game))
 	player = home.actor
 	assert(home.edge.portal_owned)
@@ -151,6 +156,7 @@ func _run() -> void:
 	await _portal_fall(game, true)
 	_portal_fall_without_safe_hub(game)
 	player = home.actor
+	print("EDGE STAGE: portable portal, save and interrupted falls passed")
 	# P04 is voluntary, separate from P01 and administrative exile.
 	_place(home, City.MEADOWS_STATION)
 	home.world_clock.set_time_of_day(home.WorldClock.NIGHT_MINUTE)

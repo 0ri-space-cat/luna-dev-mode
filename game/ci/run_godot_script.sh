@@ -35,7 +35,10 @@ case "$1" in
   # assertion changes. Remaining timeouts must still fail and be diagnosed.
   res://tests/test_skeleton_quiet_regions.gd) budget=60s ;;
   res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_forest_depths.gd) budget=120s ;;
-  res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
+  res://tests/test_skeleton_friend_routes.gd) budget=80s ;;
+  # Forgotten Edge passed in 61s and 63s on runs 47542796924/47545107235,
+  # but exhausted 80s twice on slower runners without assertion errors.
+  res://tests/test_skeleton_forgotten_edge.gd) budget=120s ;;
   res://tests/test_skeleton_meta_first_campaign.gd|res://tests/test_skeleton_luma_city.gd) budget=240s ;;
 esac
 set +e
