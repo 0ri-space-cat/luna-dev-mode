@@ -44,6 +44,9 @@ func _run() -> void:
 	assert(home.apply_snapshot(baseline))
 	assert(await _rage_natural_group())
 	print("NATURAL PASS: R15 natural meadow group, non-player target and restoration")
+	assert(home.apply_snapshot(baseline))
+	assert(await _free_leia_with_amora())
+	print("NATURAL PASS: F1 actual Amora liberation, ordinary meeting and unique saved Tamagotchi")
 	game.queue_free()
 	await process_frame
 	for suffix in ["", ".bak", ".tmp", ".next"]:
@@ -271,3 +274,64 @@ func _rage_natural_group() -> bool:
 	assert(_mix("Limbo", "ALC-R09") and await _cast_near(fox))
 	return fox.alchemy_disposition.is_empty() and fox.get_parameter("luna_relation") == relation \
 		and fox.get_parameter("behavior_mode") == behavior
+
+func _free_leia_with_amora() -> bool:
+	# Use the untouched authored F1 residents. No edits to their base AI,
+	# no manual movement of Leia or the crowd and no flute or illusion.
+	var leia := home.entities.get_entity(Island.LEIA_ID) as Island.EntityBody
+	var fox := home.get_natural_fauna("F1_FOX")
+	var trollik := home.get_natural_fauna("F1_TROLLIK")
+	assert(leia != null and fox != null and trollik != null)
+	assert(not home.leia_free and not home.tamagotchi_owned and not home.flute_owned)
+	var origins: Dictionary = {}
+	var records: Dictionary = {}
+	for animal in [fox, trollik]:
+		origins[animal.entity_id] = animal.position
+		records[animal.entity_id] = {"behavior": animal.get_parameter("behavior_mode"),
+			"relation": animal.get_parameter("luna_relation"), "components": animal.record.get_components()}
+	var count: int = home.entities.count_live()
+	var leia_origin: Vector2 = leia.position
+	assert(_mix("Amora", "ALC-R14") and await _cast_near(trollik))
+	assert(trollik.alchemy_social_mode() == "CHARM")
+	assert(_mix("Amora", "ALC-R14") and await _cast_near(fox))
+	assert(fox.alchemy_social_mode() == "CHARM" and trollik.alchemy_social_mode() == "CHARM")
+	var lure := Vector2(2010, 106)
+	var address: String = home._entity_location(lure)
+	assert(home._ordinary_arrival_is_safe(address, lure))
+	home._move_home_travelers(lure, address)
+	assert(fox._alchemy_social_target() == home.actor and trollik._alchemy_social_target() == home.actor)
+	for frame in 240:
+		if home.leia_free:
+			break
+		await physics_frame
+	assert(home.leia_free and leia.motion.grounded and leia.position.distance_to(Island.LEIA_EXIT) < 8.0,
+		"F1 physical Amora path: Leia %s, fox %s, trollik %s" % [leia.position, fox.position, trollik.position])
+	assert(leia.position.distance_to(leia_origin) > 80.0 and not home.tamagotchi_owned)
+	for animal in [fox, trollik]:
+		assert(animal.position.distance_to(origins[animal.entity_id]) > 20.0)
+		assert(animal.get_parameter("behavior_mode") == records[animal.entity_id]["behavior"])
+		assert(animal.get_parameter("luna_relation") == records[animal.entity_id]["relation"])
+		assert(animal.record.get_components() == records[animal.entity_id]["components"])
+	# Liberation alone must not award the artifact or manufacture a meeting.
+	assert(home.social.meetings.is_empty() and home.entities.count_live() == count)
+	assert(game.save_game() and game.load_game())
+	leia = home.entities.get_entity(Island.LEIA_ID) as Island.EntityBody
+	assert(home.leia_free and not home.tamagotchi_owned and home.social.meetings.is_empty())
+	var talk := Vector2.INF
+	for heading: Vector2 in [Vector2.DOWN, Vector2.RIGHT, Vector2.UP, Vector2.LEFT]:
+		var point := leia.position + heading * 32.0
+		if home._ordinary_arrival_is_safe(home._entity_location(leia.position), point, leia.motion.elevation):
+			talk = point
+			break
+	assert(talk.is_finite())
+	home._move_home_travelers(talk, home._entity_location(leia.position), leia.motion.elevation)
+	# Ordinary interaction may also invite the same friend to the cafe.
+	for attempt in 3:
+		if home.tamagotchi_owned:
+			break
+		assert(home.interact())
+	assert(home.tamagotchi_owned and home.social.meetings.count("LEIA") == 1)
+	assert(home._leia_action() != "Помочь Лее")
+	assert(game.save_game() and game.load_game())
+	return home.leia_free and home.tamagotchi_owned and home.social.meetings.count("LEIA") == 1 \
+		and home._leia_action() != "Помочь Лее" and home.entities.count_live() == count
