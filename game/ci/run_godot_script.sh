@@ -19,12 +19,16 @@ trap 'rm -f "$log"' EXIT
 # run 1023 reached their 40s limits with no script error reported.
 # Forgotten Edge exercises both hosted entries plus multiple portal journeys.
 # World alchemy includes a real minute of sampled movement and independent reloads.
+# Run 1049 timed out after 22 passing alchemy cases and the wand suite.
+# The expanded guardian route also includes two real sleep methods and reloads.
+# Raise only the measured long-suite wall-clock limits; assertions and log checks stay intact.
 budget=40s
 case "$1" in
   res://tests/test_skeleton_valley_route.gd|res://tests/test_skeleton_coast_route.gd|res://tests/test_skeleton_thermal_reactions.gd) budget=60s ;;
   res://tests/test_skeleton_administrator.gd) budget=120s ;;
-  res://tests/test_skeleton_city_tools.gd|res://tests/test_skeleton_fairy_realm.gd|res://tests/test_skeleton_highland.gd|res://tests/test_skeleton_secret_finds.gd|res://tests/test_skeleton_wand_magic.gd) budget=80s ;;
-  res://tests/test_skeleton_alchemy_world_contexts.gd) budget=150s ;;
+  res://tests/test_skeleton_city_tools.gd|res://tests/test_skeleton_fairy_realm.gd|res://tests/test_skeleton_highland.gd|res://tests/test_skeleton_secret_finds.gd) budget=80s ;;
+  res://tests/test_skeleton_wand_magic.gd|res://tests/test_skeleton_waterfall_guardian.gd) budget=150s ;;
+  res://tests/test_skeleton_alchemy_world_contexts.gd) budget=240s ;;
   res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
   res://tests/test_skeleton_meta_first_campaign.gd|res://tests/test_skeleton_luma_city.gd) budget=240s ;;
 esac
