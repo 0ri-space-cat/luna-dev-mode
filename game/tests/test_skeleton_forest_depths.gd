@@ -85,13 +85,13 @@ func _scout_closed_arch() -> bool:
 	var origin: Vector2 = home.actor.position
 	assert(home.select_wand_spell(0) and home.cast_wand_spell(origin))
 	home.apply_player_input(Vector2.RIGHT)
-	# Feed the projection the same bounded update on fast and slow runners.
-	# Its independent real-time expiration is exercised by the spell suite.
-	for step in 80:
-		if home.wand_spatial.phantom_position.x >= Map.SHRINE.x - 12.0:
-			break
-		home.wand_spatial._process(0.025)
-	assert(home.phantom_active() and home.wand_spatial.phantom_position.x >= Map.SHRINE.x - 12.0)
+	# PHANTOM now moves and expires on the same monotonic real clock.
+	# Let its actual process run; expiration also bounds this wait.
+	while home.phantom_active() and home.wand_spatial.phantom_position.x < Map.SHRINE.x - 12.0:
+		await process_frame
+	assert(home.phantom_active() and home.wand_spatial.phantom_position.x >= Map.SHRINE.x - 12.0,
+		"PHANTOM must reach the shrine through the closed arch within five real seconds")
+	print("FOREST PHANTOM PASS: shrine reached without moving Luna")
 	assert(home.actor.position == origin and home._walls.has(Map.ARCH) and home.forest_depths._previous_prism)
 	assert(not home.interact() and not home.perform_music(Island.Music.PHRASES["M10"]) and not game.save_game())
 	home.wand_spatial.end_phantom()
