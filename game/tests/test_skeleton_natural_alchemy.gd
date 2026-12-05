@@ -156,7 +156,7 @@ func _tempo_and_cosmo() -> bool:
 		if body.potion_size_mode.is_empty():
 			break
 		await physics_frame
-	var restored := body.potion_size_mode.is_empty() and is_equal_approx(body.body_size, size) \
+	var restored: bool = body.potion_size_mode.is_empty() and is_equal_approx(body.body_size, size) \
 		and body.get_parameter("speed") == speed and body.record.get_components() == components
 	if not restored:
 		print("NATURAL R10/R11 restore failed: mode=", body.potion_size_mode,
