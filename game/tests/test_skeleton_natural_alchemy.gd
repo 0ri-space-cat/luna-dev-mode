@@ -102,7 +102,9 @@ func _cast_near(body: Island.EntityBody, extra: float = 2.0) -> bool:
 	var entry_height: float = release_height + rise * entry_time - 0.5 * gravity * entry_time * entry_time
 	var fall_time: float = (rise + sqrt(maxf(0.0, rise * rise + 2.0 * gravity * (release_height - body.body_height() * 0.5)))) / gravity
 	var fall_reach: float = maxf(reach, speed * (1.0 - exp(-drag * fall_time)) / drag)
-	var distances: Array[float] = [reach, fall_reach] if entry_height < body.body_height() - 1.0 else [fall_reach, reach]
+	var distances: Array[float] = [reach, fall_reach]
+	if entry_height >= body.body_height() - 1.0:
+		distances.reverse()
 	for distance: float in distances:
 		for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP,
 				Vector2(1, 1).normalized(), Vector2(-1, 1).normalized(), Vector2(1, -1).normalized(), Vector2(-1, -1).normalized()]:
