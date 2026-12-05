@@ -29,7 +29,13 @@ case "$1" in
   res://tests/test_skeleton_city_tools.gd|res://tests/test_skeleton_fairy_realm.gd|res://tests/test_skeleton_highland.gd|res://tests/test_skeleton_secret_finds.gd|res://tests/test_skeleton_natural_alchemy.gd|res://tests/test_skeleton_soot_house.gd) budget=80s ;;
   res://tests/test_skeleton_wand_magic.gd|res://tests/test_skeleton_waterfall_guardian.gd|res://tests/test_skeleton_axolotl_encounter.gd|res://tests/test_skeleton_lullaby_niche.gd) budget=150s ;;
   res://tests/test_skeleton_alchemy_world_contexts.gd) budget=240s ;;
-  res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forest_depths.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
+  # Runs 47544617586 and 47545107235 exhausted these wall-clock limits without
+  # assertion errors. Run 47539623970 passed in 53s / 29s / 54s respectively.
+  # Allow approximately twice the observed successful time; no game-time or
+  # assertion changes. Remaining timeouts must still fail and be diagnosed.
+  res://tests/test_skeleton_quiet_regions.gd) budget=60s ;;
+  res://tests/test_skeleton_proto_refuge.gd|res://tests/test_skeleton_forest_depths.gd) budget=120s ;;
+  res://tests/test_skeleton_friend_routes.gd|res://tests/test_skeleton_forgotten_edge.gd) budget=80s ;;
   res://tests/test_skeleton_meta_first_campaign.gd|res://tests/test_skeleton_luma_city.gd) budget=240s ;;
 esac
 set +e

@@ -101,12 +101,15 @@ func _cast_near(body: Island.EntityBody, extra: float = 2.0) -> bool:
 	var rise: float = FlaskFlight.RISE
 	var gravity: float = FlightBody.GRAVITY
 	var drag: float = FlightBody.AIR_DRAG
-	var entry_time: float = maxf(0.0, reach - body.foot_radius() - 2.5) / speed
-	var entry_height: float = release_height + rise * entry_time - 0.5 * gravity * entry_time * entry_time
+	# The first planar edge is insufficient: at a discrete physics step
+	# the contact sample may already be near the body's center, higher
+	# on the rising arc. Prefer a descending cast for short bodies.
+	var center_time: float = reach / speed
+	var center_height: float = release_height + rise * center_time - 0.5 * gravity * center_time * center_time
 	var fall_time: float = (rise + sqrt(maxf(0.0, rise * rise + 2.0 * gravity * (release_height - body.body_height() * 0.5)))) / gravity
 	var fall_reach: float = maxf(reach, speed * (1.0 - exp(-drag * fall_time)) / drag)
 	var distances: Array[float] = [reach, fall_reach]
-	if entry_height >= body.body_height() - 1.0:
+	if center_height >= body.body_height() - 1.0:
 		distances.reverse()
 	for distance: float in distances:
 		for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP,
