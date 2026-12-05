@@ -142,12 +142,30 @@ func _throw_sleep_at_guard(guard: Node) -> bool:
 	home.mia_experienced = true
 	home.flask_state = 1
 	home._fill_flask("ALC-R45")
-	assert(home._throw_flask(guard.position))
-	for frame in 100:
-		await physics_frame
-		if not is_instance_valid(home._flask_portion):
+	# Let the moving guardian complete its normal charge and aim from the
+	# dry far-side span, outside the attack ring. A missed throw is not sleep.
+	assert(await _walk([Vector2(8695, 3105)]))
+	var director := home.waterfall_guardian
+	var hit := false
+	for attempt in 3:
+		var opportunity := false
+		for frame in 420:
+			await physics_frame
+			if director._phase == "opening" and director._elapsed < 2.4 \
+					and guard.can_fall_asleep() and guard.position.distance_to(Map.CHOKE) < 12.0:
+				opportunity = true
+				break
+		assert(opportunity, "Guardian did not present a grounded opening for an aimed throw")
+		assert(home._throw_flask(guard.position))
+		for frame in 120:
+			await physics_frame
+			if not is_instance_valid(home._flask_portion):
+				break
+		assert(not is_instance_valid(home._flask_portion), "Sleep portion never finished its flight")
+		if guard.get_parameter("asleep"):
+			hit = true
 			break
-	assert(guard.get_parameter("alive") and guard.get_parameter("asleep"))
+	assert(hit and guard.get_parameter("alive"), "Real sleep portion missed guardian: phase=%s guard=%s Luna=%s" % [director._phase, guard.position, home.actor.position])
 	assert(guard.life_suspended_remaining == 0.0 and guard.sleep_remaining > 0.0)
 	assert(game.save_game() and game.load_game())
 	await physics_frame
