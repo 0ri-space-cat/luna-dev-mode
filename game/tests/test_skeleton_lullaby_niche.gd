@@ -85,6 +85,18 @@ func _run() -> void:
 	assert(game.save_game() and game.load_game())
 	assert(home.actor.motion.elevation == 12.0 and home.actor.position.distance_to(Map.NICHE_SHELF) <= 6.0)
 	giant = home.entities.get_entity(Map.ID) as Island.AxolotlGuard
+	assert(giant.get_parameter("asleep") and not home.highland.compass_owned)
+	assert(home.waterfall_guardian.familiar_reward_present())
+	assert(home._nearby_action() == "Взять Гравитационный компас" and home.interact())
+	assert(home.highland.compass_owned and home.entities.get_entity(Map.COMPASS_ID) == null)
+	assert(not home.waterfall_guardian.familiar_reward_present())
+	assert(home.cycle_compass() and home.highland.gravity_index == 1)
+	assert(game.save_game() and game.load_game())
+	assert(home.highland.compass_owned and home.highland.gravity_index == 1 and home.entities.get_entity(Map.COMPASS_ID) == null)
+	# Restore normal gravity before comparing the established exit route.
+	for index in 3:
+		assert(home.cycle_compass())
+	giant = home.entities.get_entity(Map.ID) as Island.AxolotlGuard
 	giant.take_nonlethal_damage(1)
 	assert(not giant.get_parameter("asleep"))
 	for point: Vector2 in [Vector2(8887, 3197), Vector2(8900, 3105), Map.FAR_EXIT]:

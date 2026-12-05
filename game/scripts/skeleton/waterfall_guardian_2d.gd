@@ -18,6 +18,10 @@ const NICHE_STEPS := [
 	{"bounds": Rect2(8843, 3281, 88, 42), "height": 12.0, "walk_up": true},
 ]
 const NICHE_SHELF := Vector2(8887, 3304)
+const COMPASS_ID := "W4_GRAVITY_COMPASS"
+const COMPASS_LABEL := "Гравитационный компас"
+const COMPASS_HEIGHT := 12.0
+const COMPASS_COLOR := Color("e5c98c")
 const DECKS := [WEST, EAST, SPAN, RECESS, LOWER_LEDGE, NICHE]
 const ARRIVAL := Vector2(8270, 3105)
 const LEAVE := Vector2(8240, 3105)
@@ -34,6 +38,7 @@ const OPENING := 3.5
 
 var home: Node
 var initial_guard: Dictionary
+var initial_compass: Dictionary
 var _phase := "den"
 var _elapsed := 0.0
 var _hit := false
@@ -64,6 +69,19 @@ func mount(world: Node) -> void:
 		if entity["id"] == ID:
 			initial_guard = entity.duplicate(true)
 			break
+	if home.observation_fixture:
+		var compass = home.spawn_entity({"id": COMPASS_ID, "category": "prop", "label": COMPASS_LABEL,
+			"material": "METAL"}, NICHE_SHELF, COMPASS_HEIGHT)
+		if compass == null:
+			push_error("Could not place the original Gravity Compass on its shelf")
+		else:
+			compass.set_parameter("size", 0.65)
+			compass.set_parameter("color", COMPASS_COLOR)
+			compass.set_parameter("pickable", true)
+			for entity in home.make_snapshot()["entities"]:
+				if entity["id"] == COMPASS_ID:
+					initial_compass = entity.duplicate(true)
+					break
 	_bar = ProgressBar.new()
 	_bar.max_value = guard.record.registry.get_spec(guard.record.category, "health")["default"]
 	_bar.show_percentage = false
@@ -85,7 +103,52 @@ func mount(world: Node) -> void:
 	home.get_node("Interface").add_child(_name)
 
 
+func _can_take_compass() -> bool:
+	if not home.observation_fixture or home.highland.compass_owned:
+		return false
+	var body = home.entities.get_entity(COMPASS_ID)
+	var actor = home.actor
+	return body != null and body.visible and not body.stowed and not body.is_attached() \
+		and not body.has_passenger() and body.motion.grounded and actor.motion.grounded \
+		and not actor.is_attached() and not actor.has_passenger() \
+		and home._phase_scene(body.position) == home._phase_scene(actor.position) \
+		and home._within_reach(body.position, body.motion.elevation)
+
+
+func _take_compass() -> bool:
+	if not _can_take_compass():
+		return false
+	var body = home.entities.get_entity(COMPASS_ID)
+	home.entities.unregister_entity(COMPASS_ID)
+	home._phase_history.forget(COMPASS_ID)
+	body.hide()
+	body.queue_free()
+	home.highland.compass_owned = true
+	home._sync_highland_forces()
+	home.get_node("Interface/SaveNotice").text = "Гравитационный компас · F6: изменить силу гравитации"
+	home.queue_redraw()
+	return true
+
+
+func familiar_reward_present() -> bool:
+	# A recognizable physical shell is enough. Never use an original/copy
+	# identifier or the ownership flag for the guardian's perception.
+	for identity in home.entities.list_ids():
+		var body = home.entities.get_entity(identity)
+		if body == null or body.record.category != "prop" or body.record.display_name != COMPASS_LABEL:
+			continue
+		if body.visible and not body.stowed and not body.is_attached() and body.motion.grounded \
+				and NICHE_STEPS[1]["bounds"].has_point(body.position) \
+				and is_equal_approx(body.motion.elevation, COMPASS_HEIGHT) \
+				and body.get_parameter("color") == COMPASS_COLOR \
+				and is_equal_approx(float(body.body_size), 0.65):
+			return true
+	return false
+
+
 func action(point: Vector2) -> String:
+	if _can_take_compass():
+		return "Взять Гравитационный компас"
 	if POOL.has_point(point) and home.actor.motion.elevation < -18.0:
 		return "Выбраться на берег"
 	if point.distance_squared_to(ENTRY) <= REACH * REACH:
@@ -98,6 +161,8 @@ func action(point: Vector2) -> String:
 
 
 func interact(point: Vector2) -> bool:
+	if _can_take_compass():
+		return _take_compass()
 	if POOL.has_point(point) and home.actor.motion.elevation < -18.0:
 		return _move(ARRIVAL)
 	if point.distance_squared_to(ENTRY) <= REACH * REACH:
@@ -281,7 +346,7 @@ func tick(delta: float) -> void:
 
 func _is_hostile(guard: Node) -> bool:
 	return guard.can_directly_harm(home.actor.entity_id) and guard._can_act() and guard.get_parameter("ai_enabled") and not guard.alchemy_pauses_pursuit() \
-		and not _mutual_attention(guard) \
+		and (not _mutual_attention(guard) or (home.observation_fixture and not familiar_reward_present())) \
 		and guard.get_parameter("luna_relation") == "HOSTILE" and guard.get_parameter("behavior_mode") == "CHASE" \
 		and guard.get_parameter("target_group") == "LUNA" and float(guard.get_parameter("speed")) > 0.0
 

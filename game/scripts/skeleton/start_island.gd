@@ -648,7 +648,7 @@ func _entity_limit() -> int:
 	if not observation_fixture:
 		return super._entity_limit()
 	return 80 + QuietRegions.FAUNA.size() + WAND_COPY_LIMIT + ShellCollection.REQUIRED \
-		+ (2 if fairy_realm_enabled else 0) + (1 if waterfall_guardian_enabled else 0) + 1 \
+		+ (2 if fairy_realm_enabled else 0) + (2 if waterfall_guardian_enabled else 0) + 1 \
 		+ 1 + AM.CITY_WORKERS.size() + CityInfrastructure.CUPS.size() + Valley.AXOLOTLS.size() \
 		+ 1 + (1 if forest_depths_enabled else 0)
 
@@ -4131,8 +4131,6 @@ func _highland_action() -> String:
 		return ""
 	if not highland.camera_owned and Mountain.TREE_POCKET.has_point(actor.position) and _within_reach(Mountain.CAMERA_POINT):
 		return "Взять Камеру"
-	if not highland.compass_owned and Mountain.H1.has_point(actor.position) and _within_reach(Mountain.COMPASS):
-		return "Взять Гравитационный компас"
 	var oracle := entities.get_entity(Mountain.ORACLE_ID) as EntityBody
 	if _friend_available(oracle) and oracle.location_id == _entity_location(actor.position) and _within_reach(oracle.position, oracle.motion.elevation):
 		return "Поговорить с Оракулом"
@@ -4149,11 +4147,6 @@ func _interact_highland() -> bool:
 		"Взять Камеру":
 			highland.camera_owned = true
 			$Interface/SaveNotice.text = "Камера · F4: следовать за Луной / оставить кадр"
-			queue_redraw()
-			return true
-		"Взять Гравитационный компас":
-			highland.compass_owned = true
-			$Interface/SaveNotice.text = "Компас · F6: изменить силу гравитации"
 			queue_redraw()
 			return true
 		"Поговорить с Оракулом":
@@ -6576,7 +6569,7 @@ func _ordinary_copy_source(target: EntityBody) -> bool:
 		return false
 	# Explicit ordinary source set: no artifact, structural puzzle prop, NPC,
 	# finite ability or special machine is silently made replicable.
-	return target.entity_id in [City.CRATE, City.BREAD, CAFE_SNACK, LAKE_STONE_ID] or target.entity_id.begins_with(WAND_COPY_PREFIX) or ShellCollection.is_shell(target.entity_id)
+	return target.entity_id in [City.CRATE, City.BREAD, CAFE_SNACK, LAKE_STONE_ID, WaterfallGuardian.COMPASS_ID] or target.entity_id.begins_with(WAND_COPY_PREFIX) or ShellCollection.is_shell(target.entity_id)
 
 
 func request_wand_copy(target_id: String) -> String:
@@ -6596,6 +6589,10 @@ func request_wand_copy(target_id: String) -> String:
 	if identity.is_empty():
 		return ""
 	var offsets: Array = ShellCollection.offsets() if shell_source else [Vector2(42, 0), Vector2(-42, 0), Vector2(0, 42), Vector2(0, -42), Vector2(42, 42), Vector2(-42, 42), Vector2(42, -42), Vector2(-42, -42)]
+	if source.record.display_name == WaterfallGuardian.COMPASS_LABEL:
+		# Two nearby positions on the existing elevated shelf. Copies still use
+		# ordinary support and occupancy checks, with the same shared cap.
+		offsets = [Vector2(28, 0), Vector2(-28, 0)] + offsets
 	for offset in offsets:
 		var point: Vector2 = source.position + offset
 		if _entity_location(point) != _entity_location(source.position):
@@ -6979,6 +6976,8 @@ func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	body.emergency_anchor = Vector3(SPAWN.x, SPAWN.y, 0.0)
 	if waterfall_guardian_enabled and entity_id == WaterfallGuardian.ID:
 		body.emergency_anchor = Vector3(WaterfallGuardian.DEN.x, WaterfallGuardian.DEN.y, 0.0)
+	if waterfall_guardian_enabled and entity_id == WaterfallGuardian.COMPASS_ID:
+		body.emergency_anchor = Vector3(WaterfallGuardian.NICHE_SHELF.x, WaterfallGuardian.NICHE_SHELF.y, WaterfallGuardian.COMPASS_HEIGHT)
 	if fairy_realm_enabled and entity_id == FairyMap.FOX_ID:
 		body.emergency_anchor = Vector3(FairyMap.FOX_LATE.x, FairyMap.FOX_LATE.y, 0.0)
 
@@ -8814,6 +8813,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 		data["music_pavilion_origin"] = music_pavilion.snapshot()
 	if waterfall_guardian != null:
 		data["guardian_layout"] = 1
+		if observation_fixture:
+			data["guardian_reward_layout"] = 1
 	if forest_depths != null:
 		data["forest_depths"] = forest_depths.snapshot()
 	if fairy_realm != null:
@@ -9558,6 +9559,24 @@ func apply_snapshot(data: Dictionary) -> bool:
 				candidate["entities"].append(waterfall_guardian.initial_guard.duplicate(true))
 		elif candidate["guardian_layout"] != 1:
 			return false
+		if observation_fixture:
+			var reward_layout: Variant = candidate.get("guardian_reward_layout", 0)
+			if not CityTools.number(reward_layout, 0.0, 1.0) or float(reward_layout) != floorf(float(reward_layout)):
+				return false
+			var originals := 0
+			for entry in candidate["entities"]:
+				if entry is Dictionary and entry.get("id") == WaterfallGuardian.COMPASS_ID:
+					if entry.get("category") != "prop" or entry.get("label") != WaterfallGuardian.COMPASS_LABEL:
+						return false
+					originals += 1
+			if int(reward_layout) == 0 and not next_highland.compass_owned and originals == 0:
+				if waterfall_guardian.initial_compass.is_empty():
+					return false
+				candidate = candidate.duplicate(true)
+				candidate["entities"].append(waterfall_guardian.initial_compass.duplicate(true))
+				originals = 1
+			if originals != (0 if next_highland.compass_owned else 1):
+				return false
 	if observation_fixture and not candidate.has("axolotl_layout"):
 		if _initial_axolotls.size() != Valley.AXOLOTLS.size():
 			return false

@@ -106,6 +106,7 @@ func _run() -> void:
 	assert(await _wait_for(guard, "JEALOUS"))
 	assert(home.request_wand_parameter_edit(visitor_id, "LUNA_RELATION", "FRIEND"))
 	assert(await _wait_for(guard, "AFFECTION"))
+	# Finish the original social route before exploring the optional reward.
 	assert(await _walk_to(Map.LEAVE))
 	for frame in 80:
 		await physics_frame
@@ -114,6 +115,7 @@ func _run() -> void:
 	assert(home.waterfall_guardian._following_axolotl() == visitor)
 	assert(home.interact() and home.actor.location_id == W1.LOCATION_ID)
 	assert(visitor.location_id == W1.LOCATION_ID and not game.white_discovered and home.social.meetings.is_empty())
+	assert(await _compass_substitution())
 
 	game.queue_free()
 	await process_frame
@@ -166,3 +168,40 @@ func _walk_to(destination: Vector2) -> bool:
 	home.apply_player_input(Vector2.ZERO)
 	print("Unable to reach ", destination, " from ", home.actor.position)
 	return false
+
+
+func _compass_substitution() -> bool:
+	# Independent old, unowned profile: exactly one physical original migrates.
+	var legacy := home.make_snapshot()
+	legacy.erase("guardian_reward_layout")
+	legacy["entities"] = legacy["entities"].filter(func(entry): return entry["id"] != Map.COMPASS_ID)
+	assert(not home.highland.compass_owned and game.apply_local_rollback(legacy))
+	assert(game.apply_local_rollback(home.make_snapshot()))
+	var original := home.entities.get_entity(Map.COMPASS_ID) as Island.EntityBody
+	assert(original != null and home.waterfall_guardian.familiar_reward_present())
+	# The earlier test already walked the entire M02/courtship route. This
+	# independent shelf fixture isolates actual physical copy and pickup.
+	home._move_home_travelers(Map.NICHE_SHELF - Vector2(0, 12), Map.PLACE, Map.COMPASS_HEIGHT)
+	assert(home.get_wand_editor_tabs(Map.COMPASS_ID).has("Общее"))
+	var shell_id := home.request_wand_copy(Map.COMPASS_ID)
+	assert(not shell_id.is_empty() and shell_id != Map.COMPASS_ID)
+	var shell := home.entities.get_entity(shell_id) as Island.EntityBody
+	assert(shell != null and shell.record.display_name == original.record.display_name)
+	assert(shell.get_parameter("color") == original.get_parameter("color"))
+	assert(not home.cycle_compass())
+	assert(home._nearby_action() == "Взять Гравитационный компас" and home.interact())
+	assert(home.highland.compass_owned and home.entities.get_entity(Map.COMPASS_ID) == null)
+	assert(home.waterfall_guardian.familiar_reward_present())
+	assert(game.save_game() and game.load_game())
+	shell = home.entities.get_entity(shell_id) as Island.EntityBody
+	assert(shell != null and home.waterfall_guardian.familiar_reward_present())
+	# Carrying the shell removes its physical presence, even while nearby.
+	home.apply_player_input(Vector2.ZERO)
+	assert(home.actor.try_pick_up(shell))
+	assert(not home.waterfall_guardian.familiar_reward_present())
+	assert(home.highland.compass_owned and home.cycle_compass())
+	assert(home.actor.try_drop())
+	assert(game.save_game() and game.load_game())
+	assert(home.highland.compass_owned and home.entities.get_entity(Map.COMPASS_ID) == null)
+	assert(home.entities.get_entity(shell_id) != null)
+	return true

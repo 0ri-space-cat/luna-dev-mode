@@ -159,7 +159,16 @@ func _ready() -> void:
 func refresh_form_marker() -> void:
 	if not is_instance_valid(_marker):
 		return
-	if entity_id == "C1_UMBRELLA":
+	if record.category == "prop" and record.display_name == "Гравитационный компас":
+		# The shape is shared by the unique original and any ordinary copy.
+		_marker.polygon = PackedVector2Array([Vector2(0, -26), Vector2(12, -16),
+			Vector2(9, -5), Vector2(0, 0), Vector2(-9, -5), Vector2(-12, -16)])
+		var needle := Line2D.new()
+		needle.points = PackedVector2Array([Vector2(-4, -7), Vector2(4, -19)])
+		needle.width = 3.0
+		needle.default_color = Color("705272")
+		_marker.add_child(needle)
+	elif entity_id == "C1_UMBRELLA":
 		_marker.polygon = PackedVector2Array([
 			Vector2(-18, 0), Vector2(0, -27), Vector2(18, 0), Vector2(10, 0),
 			Vector2(7, -7), Vector2(4, 0), Vector2(3, 18), Vector2(7, 20),

@@ -32,8 +32,18 @@ func _run() -> void:
 	_place(home, home.actor, Mountain.CAMERA_POINT)
 	assert(home.interact() and home.highland.camera_owned)
 	_place(home, home.actor, Mountain.COMPASS)
-	assert(home.interact() and home.highland.compass_owned)
-	assert(home.cycle_compass() and home.actor.world_gravity_multiplier == 0.5)
+	assert(home._highland_action() != "Взять Гравитационный компас" and not home.cycle_compass())
+	# A pre-transfer profile with an already acquired original must keep its
+	# ownership and current gravity, without spawning a second original.
+	var legacy: Dictionary = home.make_snapshot()
+	legacy.erase("guardian_reward_layout")
+	legacy["entities"] = legacy["entities"].filter(func(entry): return entry["id"] != Island.WaterfallGuardian.COMPASS_ID)
+	legacy["highland"]["compass_owned"] = true
+	legacy["highland"]["gravity_index"] = 1
+	assert(home.apply_snapshot(legacy) and home.highland.compass_owned)
+	assert(home.entities.get_entity(Island.WaterfallGuardian.COMPASS_ID) == null)
+	assert(home.actor.world_gravity_multiplier == 0.5)
+	assert(home.apply_snapshot(home.make_snapshot()) and home.highland.gravity_index == 1)
 	assert(home.actor.get_parameter("gravity_scale") == 1.0)
 	_place(home, home.actor, Mountain.WIND.get_center())
 	home._sync_highland_forces()

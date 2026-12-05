@@ -76,7 +76,7 @@ static func wind_at(point: Vector2, height: float) -> Vector3:
 	return Vector3(95.0, -18.0, 210.0) if WIND.has_point(point) and height < 110.0 else Vector3.ZERO
 
 
-static func draw_on(canvas: Node2D, compass_owned: bool, camera_owned: bool, player_point: Vector2, prism: bool, echo: float, wind: bool) -> void:
+static func draw_on(canvas: Node2D, _compass_owned: bool, camera_owned: bool, player_point: Vector2, prism: bool, echo: float, wind: bool) -> void:
 	var font := ThemeDB.fallback_font
 	for area in GROUND:
 		canvas.draw_rect(area, Color("827e90"))
@@ -94,9 +94,6 @@ static func draw_on(canvas: Node2D, compass_owned: bool, camera_owned: bool, pla
 			canvas.draw_line(p, p + Vector2(17, -31), Color("d7e4ed"), 1.5)
 	canvas.draw_string(font, ENTRY + Vector2(-50, -40), "Горная тропа")
 	canvas.draw_string(font, Vector2(1465, 1555), "Восходящий ветер")
-	if not compass_owned:
-		canvas.draw_circle(COMPASS, 9.0, Color("e5c98c"))
-		canvas.draw_line(COMPASS - Vector2(5, 0), COMPASS + Vector2(5, -6), Color("705272"), 2.0)
 	var shrine := Rect2(1910, 1538, 77, 20)
 	canvas.draw_rect(shrine, Color("795c60"))
 	canvas.draw_polyline(PackedVector2Array([shrine.position + Vector2(-12, 0), shrine.position + Vector2(10, -16), shrine.position + Vector2(67, -16), shrine.end - Vector2(-12, 20)]), Color("b88783"), 4.0)
