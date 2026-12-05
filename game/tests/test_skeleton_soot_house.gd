@@ -38,6 +38,7 @@ func _run() -> void:
 		await physics_frame
 	assert(not home.soot_gift_position.is_finite())
 	assert(await _gaze_and_light())
+	assert(await _independent_glow())
 	# The actual Lumo source is sensed geometrically; no extra observation power.
 	home.mia_experienced = true
 	home.flask_state = 1
@@ -205,6 +206,36 @@ func _gaze_and_light() -> bool:
 	assert(home.apply_snapshot(baseline))
 	assert(not home.soot_gift_position.is_finite() and not home.soot_delivery_origin.is_finite())
 	print("SOOT LIGHT PASS: real light causes retreat independently of gaze; clear restores normal goals")
+	return true
+
+
+# The real neon lizard from Ori's shop owns the original GLOW module.
+# Stage that existing body locally; the test does not mint a second module.
+func _independent_glow() -> bool:
+	var baseline: Dictionary = home.make_snapshot()
+	var source := home.entities.get_entity(home.ORI_GLOW_DONOR) as Island.EntityBody
+	assert(source != null and source.has_active_ability("GLOW"))
+	var original_position := source.position
+	var point := House.CENTER + Vector2(0, -50)
+	assert(source.fits_walls_at(point, 0.0, source.foot_radius()))
+	source.position = point
+	source.motion.reset_on_surface(point, 0.0)
+	source.location_id = Island.ForestBank.LOCATION_ID
+	source._sync_projection()
+	await physics_frame
+	var sample := Vector3(House.CENTER.x, House.CENTER.y, 12.0)
+	assert(home._alchemy_glow.remaining == 0.0 and source.emits_local_light())
+	assert(home._nearest_local_light(sample, 76.0, home._active_local_lights()) == source)
+	var remote := House.CENTER + Vector2(0, -120)
+	source.position = remote
+	source.motion.reset_on_surface(remote, 0.0)
+	source._sync_projection()
+	await physics_frame
+	assert(source.emits_local_light() and home._nearest_local_light(sample, 76.0, home._active_local_lights()) == null)
+	assert(home.apply_snapshot(baseline))
+	source = home.entities.get_entity(home.ORI_GLOW_DONOR) as Island.EntityBody
+	assert(source != null and source.position.is_equal_approx(original_position) and source.has_active_ability("GLOW"))
+	print("SOOT MODULE GLOW PASS: actual unique ability, independent position and restoration")
 	return true
 
 

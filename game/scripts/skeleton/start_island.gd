@@ -6412,20 +6412,22 @@ func _nearest_local_light(point: Vector3, reach: float, lights: Array[EntityBody
 	return nearest
 
 
-func _mia_niche_has_light() -> bool:
-	if not observation_fixture or actor.position.distance_to(MiaLab.NICHE_CRYSTAL) > 220.0:
+func _mia_niche_has_light(lights: Variant = null) -> bool:
+	if not observation_fixture:
 		return false
 	var crystal := Vector3(MiaLab.NICHE_CRYSTAL.x, MiaLab.NICHE_CRYSTAL.y, 26.0)
-	return _nearest_local_light(crystal, MiaLab.NICHE_LIGHT_REACH, _active_local_lights()) != null
+	var sources: Array[EntityBody] = _active_local_lights() if lights == null else lights
+	return _nearest_local_light(crystal, MiaLab.NICHE_LIGHT_REACH, sources) != null
 
 
 # W4 is an ordinary dry passage. This is a derived reflection, not a
 # saved unlock, route condition, or additional source of magic light.
-func _w4_crystal_has_light() -> bool:
-	if not observation_fixture or actor.position.distance_to(Valley.W4_CRYSTAL) > 220.0:
+func _w4_crystal_has_light(lights: Variant = null) -> bool:
+	if not observation_fixture:
 		return false
 	var crystal := Vector3(Valley.W4_CRYSTAL.x, Valley.W4_CRYSTAL.y, 18.0)
-	return _nearest_local_light(crystal, Valley.W4_LIGHT_REACH, _active_local_lights()) != null
+	var sources: Array[EntityBody] = _active_local_lights() if lights == null else lights
+	return _nearest_local_light(crystal, Valley.W4_LIGHT_REACH, sources) != null
 
 
 func _soot_can_choose(body: EntityBody) -> bool:
@@ -6632,11 +6634,14 @@ func _update_alchemy_light() -> void:
 	if _alchemy_light != null:
 		_alchemy_light.position = actor.position - Vector2(0, actor.motion.elevation + 12.0)
 		_alchemy_light.enabled = _alchemy_glow.remaining > 0.0
-	var lit := _mia_niche_has_light()
+	# Derive both reflections from one set of actual sources. Luna's position
+	# is not a light switch: an independent carrier or locked camera may remain.
+	var lights: Array[EntityBody] = _active_local_lights() if observation_fixture else []
+	var lit := _mia_niche_has_light(lights)
 	if lit != _mia_niche_illuminated:
 		_mia_niche_illuminated = lit
 		queue_redraw()
-	var w4_lit := _w4_crystal_has_light()
+	var w4_lit := _w4_crystal_has_light(lights)
 	if w4_lit != _w4_crystal_illuminated:
 		_w4_crystal_illuminated = w4_lit
 		queue_redraw()

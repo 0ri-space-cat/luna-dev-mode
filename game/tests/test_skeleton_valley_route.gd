@@ -384,6 +384,51 @@ func _w4_light(scene: Node) -> bool:
 	scene._update_alchemy_light()
 	assert(not scene._w4_crystal_illuminated and scene.actor.position.distance_to(origin) < 3.0)
 	print("W4 PASS: real local R08 reflection, save, distance/address, neutralization and ordinary route")
+	assert(await _w4_body_light(scene))
+	assert(scene.apply_snapshot(ordinary))
+	return true
+
+
+# Stage an existing regional animal at the dry crystal, then exercise the
+# normal effect receiver and countdown. No new entity or unlock is created.
+func _w4_body_light(scene: Node) -> bool:
+	var identity := "W_QUIET_LIZARD"
+	var source = scene.get_natural_fauna(identity)
+	assert(source != null and not source.emits_local_light())
+	var point := Vector2(2250, 399)
+	assert(source.fits_walls_at(point, 0.0, source.foot_radius()))
+	source.position = point
+	source.motion.reset_on_surface(point, 0.0)
+	source.location_id = Valley.LOCATION_ID
+	assert(source.set_parameter("behavior_mode", "IDLE"))
+	source._sync_projection()
+	assert(scene._apply_consumable(scene.ConsumableProfile.RECIPES["ALC-R08"], source))
+	await physics_frame
+	assert(source.emits_local_light() and scene._w4_crystal_illuminated)
+	assert(scene._alchemy_glow.remaining == 0.0)
+	var remote := Vector2(2140, 190)
+	assert(remote.distance_to(Valley.W4_CRYSTAL) > 220.0)
+	scene._move_home_travelers(remote, Valley.FOREST_ID)
+	await physics_frame
+	assert(scene._w4_crystal_has_light() and scene._w4_crystal_illuminated)
+	var saved: Dictionary = scene.make_snapshot()
+	assert(scene.apply_snapshot(saved))
+	source = scene.get_natural_fauna(identity)
+	assert(source != null and source.emits_local_light() and scene._w4_crystal_illuminated)
+	assert(scene._apply_consumable([{"id": "CLEAR"}], source))
+	assert(not scene._w4_crystal_has_light())
+	# A shorter valid GLOW payload tests natural expiration without skipping
+	# the timer or changing the authored default R08 duration.
+	assert(scene._apply_consumable([{"id": "GLOW", "value": 2}], source))
+	assert(scene._w4_crystal_has_light())
+	for frame in 180:
+		await physics_frame
+		if source.consumable_glow_remaining <= 0.0:
+			break
+	await physics_frame
+	assert(not source.emits_local_light() and not scene._w4_crystal_has_light()
+		and not scene._w4_crystal_illuminated)
+	print("W4 BODY GLOW PASS: independent carrier, remote observer, saved effect and natural expiry")
 	return true
 
 
