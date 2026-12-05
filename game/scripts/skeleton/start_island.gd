@@ -6429,7 +6429,7 @@ func _tick_soot_colony(delta: float) -> void:
 		return
 	var luna_in_house := SootHouse.ROOM.has_point(actor.position) and actor.motion.grounded \
 		and not actor.is_attached() and not actor.has_passenger() and active_luna_body() == actor
-	var calm := luna_in_house and not crystal_observer.luna_eyes_open and actor.accepts_player_input() \
+	var calm: bool = luna_in_house and not crystal_observer.luna_eyes_open and actor.accepts_player_input() \
 		and actor.direction.is_zero_approx() and actor.velocity.length_squared() < 25.0 and not phantom_active()
 	var lights := _active_local_lights()
 	var near_count := 0

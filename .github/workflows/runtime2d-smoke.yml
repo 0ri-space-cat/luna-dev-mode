@@ -31,6 +31,12 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/luna-2d-parse.log; then
             exit 1
           fi
+      - name: Test soot colony house, actual gaze, unique M01 gift and physical return
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_soot_house.gd
+      - name: Test authored meadow and forest life, natural Tempo, Cosmo and disposition contacts
+        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
+        run: bash ci/run_godot_script.sh res://tests/test_skeleton_natural_alchemy.gd
       - name: Test four ordinary elemental wand spells and saved physical casts
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 1 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_wand_magic.gd
@@ -142,12 +148,6 @@ jobs:
       - name: Test natural meadow pursuit, thermal contacts and mortal alchemy
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_contacts.gd
-      - name: Test soot colony house, actual gaze, unique M01 gift and physical return
-        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
-        run: bash ci/run_godot_script.sh res://tests/test_skeleton_soot_house.gd
-      - name: Test authored meadow and forest life, natural Tempo, Cosmo and disposition contacts
-        if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 3 }}
-        run: bash ci/run_godot_script.sh res://tests/test_skeleton_natural_alchemy.gd
       - name: Test alchemical surfaces and transactional saves
         if: ${{ !cancelled() && steps.parse.outcome == 'success' && matrix.shard == 0 }}
         run: bash ci/run_godot_script.sh res://tests/test_skeleton_alchemy_supports.gd
