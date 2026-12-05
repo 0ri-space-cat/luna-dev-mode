@@ -91,19 +91,42 @@ func _mix(element: String, recipe: String) -> bool:
 	return home.flask_effect == recipe
 
 
+# Estimate a clear physical line before committing a dose. This is only
+# test-side player positioning/aiming, never a substitute for real collision.
+func _cast_lane_clear(target: Island.EntityBody, start: Vector2, aim: Vector2, flight_time: float) -> bool:
+	var heading := start.direction_to(aim)
+	var finish := aim + heading * 12.0
+	for identity in home.entities.list_ids():
+		var other := home.entities.get_entity(identity) as Island.EntityBody
+		if other == null or other == target or other == home.actor or not other.visible or other.stowed:
+			continue
+		if not other.get_parameter("alive") and other.life_suspended_remaining <= 0.0:
+			continue
+		if other.motion.elevation > target.motion.elevation + 35.0 \
+				or other.motion.elevation + other.body_height() < target.motion.elevation:
+			continue
+		var velocity: Vector2 = other.velocity * other.motion_time_scale()
+		# Keep the entire swept lane clear, conservatively including the
+		# neighbor's expected travel during the throw and a small margin.
+		for fraction: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			var predicted: Vector2 = other.position + velocity * flight_time * fraction
+			var nearest := Geometry2D.get_closest_point_to_segment(predicted, start, finish)
+			if nearest.distance_to(predicted) <= other.foot_radius() + 6.0:
+				return false
+	return true
+
+
 func _cast_near(body: Island.EntityBody, extra: float = 2.0) -> bool:
-	# Aim at the actual body, not at a fixed fixture. Small animals can be
-	# below the upward part of the ordinary flask arc; give the dose room
-	# to descend rather than mistaking a ground impact for a successful cast.
+	# A load resets velocity before the next simulated movement. Observe two
+	# ordinary physics steps, rather than lead a moving animal from stale data.
+	await physics_frame
+	await physics_frame
 	var reach: float = home.actor.foot_radius() + body.foot_radius() + extra
 	var release_height: float = home.actor.body_height() * 0.52
 	var speed: float = FlaskFlight.SPEED
 	var rise: float = FlaskFlight.RISE
 	var gravity: float = FlightBody.GRAVITY
 	var drag: float = FlightBody.AIR_DRAG
-	# The first planar edge is insufficient: at a discrete physics step
-	# the contact sample may already be near the body's center, higher
-	# on the rising arc. Prefer a descending cast for short bodies.
 	var center_time: float = reach / speed
 	var center_height: float = release_height + rise * center_time - 0.5 * gravity * center_time * center_time
 	var fall_time: float = (rise + sqrt(maxf(0.0, rise * rise + 2.0 * gravity * (release_height - body.body_height() * 0.5)))) / gravity
@@ -111,47 +134,51 @@ func _cast_near(body: Island.EntityBody, extra: float = 2.0) -> bool:
 	var distances: Array[float] = [reach, fall_reach]
 	if center_height >= body.body_height() - 1.0:
 		distances.reverse()
-	for distance: float in distances:
-		for direction: Vector2 in [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.UP,
-				Vector2(1, 1).normalized(), Vector2(-1, 1).normalized(), Vector2(1, -1).normalized(), Vector2(-1, -1).normalized()]:
-			var address: String = home._entity_location(body.position)
-			var aim: Vector2 = body.position
-			if distance > reach + 1.0:
-				# This is only an aiming estimate; the actual dose still follows
-				# the shared physics, and the animal is never stopped or moved.
-				aim += body.velocity * fall_time
-			var approach: Vector2 = aim + direction * distance
-			if not home._ordinary_arrival_is_safe(address, approach, body.motion.elevation):
-				continue
-			home._move_home_travelers(approach, address, body.motion.elevation)
-			if not home._throw_flask(aim):
-				return false
-			# Observe and delegate the real impact callback, exactly once.
-			# A rejected or wrong-body impact is a failure, never a reroll.
-			var impact_result: Dictionary = {"receiver": "", "applied": false}
-			var original: Callable = home._flask_portion.landed
-			home._flask_portion.landed = func(effects: Array, receiver, point: Vector2, water, height: float, heading: Vector2) -> bool:
-				var accepted: bool = original.call(effects, receiver, point, water, height, heading)
-				impact_result["receiver"] = receiver.entity_id if receiver != null else ""
-				impact_result["applied"] = accepted
-				return accepted
-			for frame in 120:
-				await physics_frame
-				if not is_instance_valid(home._flask_portion):
-					break
-			if is_instance_valid(home._flask_portion):
-				return false
-			if impact_result["receiver"] == body.entity_id and impact_result["applied"]:
-				return true
-			print("NATURAL CAST: ", home.flask_effect, " expected=", body.entity_id,
-				" receiver=", impact_result["receiver"], " applied=", impact_result["applied"],
-				" size=", body.body_size, " approach=", approach, " aim=", aim, " target=", body.position)
-			if impact_result["receiver"] != "" or impact_result["applied"]:
-				return false
-			# A pure miss has no effect; the next physical attempt uses a new
-			# safe approach and the target's current simulated position.
+	# Wait for naturally changing gaps if the crowd currently masks every
+	# viable approach. A real wrong-target application still fails immediately.
+	for window in 6:
+		for distance: float in distances:
+			var descending: bool = distance > reach + 1.0
+			if not descending and center_height >= body.body_height() + 2.5:
+				continue # The near arc goes above this small body.
+			var flight_time: float = fall_time if descending else center_time
+			for index in 16:
+				var direction := Vector2.DOWN.rotated(TAU * float(index) / 16.0)
+				var address: String = home._entity_location(body.position)
+				var aim: Vector2 = body.position
+				aim += body.velocity * body.motion_time_scale() * flight_time
+				var approach: Vector2 = aim + direction * distance
+				if not home._ordinary_arrival_is_safe(address, approach, body.motion.elevation):
+					continue
+				if not _cast_lane_clear(body, approach, aim, flight_time):
+					continue
+				home._move_home_travelers(approach, address, body.motion.elevation)
+				if not home._throw_flask(aim):
+					return false
+				var impact_result: Dictionary = {"receiver": "", "applied": false}
+				var original: Callable = home._flask_portion.landed
+				home._flask_portion.landed = func(effects: Array, receiver, point: Vector2, water, height: float, heading: Vector2) -> bool:
+					var accepted: bool = original.call(effects, receiver, point, water, height, heading)
+					impact_result["receiver"] = receiver.entity_id if receiver != null else ""
+					impact_result["applied"] = accepted
+					return accepted
+				for frame in 120:
+					await physics_frame
+					if not is_instance_valid(home._flask_portion):
+						break
+				if is_instance_valid(home._flask_portion):
+					return false
+				if impact_result["receiver"] == body.entity_id and impact_result["applied"]:
+					return true
+				print("NATURAL CAST: ", home.flask_effect, " expected=", body.entity_id,
+					" receiver=", impact_result["receiver"], " applied=", impact_result["applied"],
+					" size=", body.body_size, " approach=", approach, " aim=", aim, " target=", body.position)
+				if impact_result["receiver"] != "" or impact_result["applied"]:
+					return false
+		for frame in 6:
+			await physics_frame
+	print("NATURAL CAST: no successful clear lane for ", body.entity_id, " at ", body.position)
 	return false
-
 
 func _mortal_trollik() -> bool:
 	var body := home.get_natural_fauna(Meadow.TROLLIK_ID)
