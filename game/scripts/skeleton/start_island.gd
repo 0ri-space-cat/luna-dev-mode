@@ -333,6 +333,7 @@ var music := Music.new()
 var _note_audio: AudioStreamPlayer
 var _songbird_audio: AudioStreamPlayer2D
 var _songbird_rest := 1.5
+var _songbird_pending_sleep := false
 var _portal_voice: Dictionary = {}
 var _tones: Dictionary = {}
 var _attraction := ActiveDuration.new(ATTRACTION_SECONDS)
@@ -5149,6 +5150,11 @@ func _tick_songbird(delta: float) -> void:
 		return
 	var turtle := get_natural_fauna(QuietRegions.SONGBIRD_NEIGHBOR)
 	var perch: Vector2 = SecretFinds.SONGBIRD
+	# Audio completion can be emitted independently of the paused world.
+	# Apply the shared effect only on an active simulation tick.
+	if delta > 0.0 and _songbird_pending_sleep:
+		_songbird_pending_sleep = false
+		_sing_lullaby(perch, 12.0, 72.0, 6.0)
 	if turtle != null:
 		var home_bank := turtle.location_id == ForestBank.LOCATION_ID and turtle.position.distance_squared_to(perch) <= 100.0 ** 2
 		var path := Vector2(10.0, -22.0) if int(world_clock.minute_of_day()) % 6 >= 3 else Vector2.ZERO
@@ -5163,7 +5169,7 @@ func _tick_songbird(delta: float) -> void:
 
 
 func _on_songbird_finished() -> void:
-	_sing_lullaby(SecretFinds.SONGBIRD, 12.0, 72.0, 6.0)
+	_songbird_pending_sleep = true
 
 
 func _can_take_flute() -> bool:
@@ -6980,6 +6986,7 @@ func set_home_active(active: bool) -> void:
 		_world_map.hide()
 		if is_instance_valid(_songbird_audio):
 			_songbird_audio.stop()
+		_songbird_pending_sleep = false
 	process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_DISABLED
 	visible = active
 	$Interface.visible = active
@@ -9782,6 +9789,7 @@ func apply_snapshot(data: Dictionary) -> bool:
 	if is_instance_valid(_songbird_audio):
 		_songbird_audio.stop()
 		_songbird_rest = 1.5
+	_songbird_pending_sleep = false
 	music_focus = false
 	music.clear()
 	hourglass_owned = next_hourglass
