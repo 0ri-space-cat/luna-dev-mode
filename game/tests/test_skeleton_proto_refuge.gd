@@ -41,8 +41,19 @@ func _run() -> void:
 	assert(await _walk_to(home, Vector2(3350, 70)))
 	assert(await _walk_to(home, Edge.NOTE))
 	assert(home.actor.location_id == Edge.REFUGE and home.actor.recoveries == 0)
-	assert(home.interact() and home.get_node("Interface/SaveNotice").text.contains("GAME_FRAME"))
+	assert(home.interact() and home.get_node("Interface/SaveNotice").text.contains("следов"))
+	assert(not home.get_node("Interface/SaveNotice").text.contains("GAME_FRAME"))
+	assert(home._refuge_note_runes().is_empty())
+	home.social.prism_owned = true
+	assert(home.toggle_prism() and home.interact())
+	assert(home._refuge_note_runes() == home.Runes.encode(Edge.REFUGE_RUNE_SOURCE))
+	assert(home.get_node("Interface/SaveNotice").text.contains("руны"))
 	assert(not home.get_node("Interface/SaveNotice").text.contains("META_WHITE_VOID"))
+	home.set_luna_eyes(false)
+	assert(home._refuge_note_runes().is_empty() and home._edge_action().is_empty())
+	home.set_luna_eyes(true)
+	assert(home.toggle_prism())
+	home.social.prism_owned = false
 	var old: Dictionary = JSON.parse_string(JSON.stringify(home.make_snapshot()))
 	old["address_schema"] = 18
 	for record in old["entities"]:

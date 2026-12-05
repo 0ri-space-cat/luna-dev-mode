@@ -66,7 +66,7 @@ var rare_body_scale := 1.0
 var rare_tint := Color.WHITE
 const Coast = preload("res://scripts/skeleton/coast_layout.gd")
 const CoastUnderside = preload("res://scripts/skeleton/coast_underside_2d.gd")
-const ADDRESS_SCHEMA := 21
+const ADDRESS_SCHEMA := 22
 const CAVE_CLEARANCE_SCHEMA := 21
 var _restoring_legacy_cave := false
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
@@ -442,6 +442,8 @@ func _location_id() -> String:
 
 
 func _entity_location(point: Vector2) -> String:
+	if observation_fixture and Edge.R07_RETREAT.has_point(point):
+		return Coast.LOCATION_ID
 	if observation_fixture and TimeRuin.owns(point):
 		return Mountain.MOUNTAIN
 	if music_pavilion_enabled and MusicPavilion.ROOM.has_point(point):
@@ -774,6 +776,8 @@ func _ready() -> void:
 		_surfaces.append({"bounds": MountainH7.LOWER, "height": -24.0})
 		_surfaces.append({"bounds": MountainH7.WIND_LOWER, "height": -24.0})
 		_surfaces.append({"bounds": LumaUnderside.LOWER, "height": -24.0, "safe": false})
+		_surfaces.append(Edge.R07_LOWER)
+		_surfaces.append_array(Edge.R07_STEPS)
 		_surfaces.append({"bounds": Edge.WATER, "height": -48.0, "safe": false})
 		_water_volumes.append(WaterVolume.new(Edge.WATER, -48.0, -5.0, Vector2(0, -230), 3.0))
 		edge_span.update_support(_surfaces)
@@ -3566,6 +3570,12 @@ func _ghost_action() -> bool:
 	return observation_fixture and ghost_ride_requested.is_valid() and not ghost_offer.is_empty() and world_clock.phase() == WorldClock.Phase.NIGHT and actor.motion.grounded and not actor.is_attached() and actor.position.distance_to(_ghost_point()) <= 20.0
 
 
+func _refuge_note_runes() -> String:
+	if not _tower_field_note_visible() or actor.position.distance_to(Edge.NOTE) > 90.0:
+		return ""
+	return Runes.encode(Edge.REFUGE_RUNE_SOURCE)
+
+
 func _edge_action() -> String:
 	if not observation_fixture or not actor.motion.grounded or actor.is_attached():
 		return ""
@@ -3576,7 +3586,7 @@ func _edge_action() -> String:
 		return "Поговорить с Они"
 	if address == Edge.ID and _within_reach(Edge.ONI_RECORD):
 		return "Рассмотреть рисунок"
-	if address == Edge.REFUGE and _within_reach(Edge.NOTE):
+	if address == Edge.REFUGE and crystal_observer.luna_eyes_open and _within_reach(Edge.NOTE):
 		return "Прочесть личную запись"
 	if address == Edge.SERVICE and _within_reach(Edge.DESK) and Edge.D4_DESK.has_point(actor.position) and not edge.time_owned:
 		return "Взять Кнопку времени"
@@ -3710,7 +3720,10 @@ func _interact_edge() -> bool:
 			$Interface/SaveNotice.text = "Несколько линий сходятся к пустому месту. На полях — зачёркнутые варианты и вопросительный знак."
 			return true
 		"Прочесть личную запись":
-			$Interface/SaveNotice.text = "На листе прямоугольник окна (WINDOWED). След шагов продолжается за его границей; рядом незаконченный рисунок GAME_FRAME и рабочего стола."
+			$Interface/SaveNotice.text = "На листе нарисовано окно. Цепочка следов обрывается у рамки и продолжается снаружи. За ней намечен угол какого-то стола."
+			if not _refuge_note_runes().is_empty():
+				$Interface/SaveNotice.text += " Под Призмой на полях проступают руны."
+			queue_redraw()
 			return true
 		"Взять Кнопку времени":
 			edge.time_owned = true
@@ -10589,6 +10602,9 @@ func _migrate_address_entry(entry: Dictionary, is_field: bool, previous_schema: 
 		if typeof(coordinate) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(coordinate)):
 			return
 	var point := Vector2(float(raw[0]), float(raw[1]))
+	if observation_fixture and canonical == Edge.ID and Edge.R07_RETREAT.has_point(point) and Edge.R07["bounds"].has_point(point):
+		entry["location_id"] = Coast.LOCATION_ID
+		return
 	if observation_fixture and previous_schema >= 16 and previous_schema <= 18 and canonical == Edge.address_v18(point) and _shift_legacy_refuge_xy(raw):
 		entry["location_id"] = _entity_location(point + Edge.REFUGE_OFFSET)
 		return
@@ -10903,7 +10919,7 @@ func _draw() -> void:
 		if _time_ruin != null:
 			_time_ruin.draw_on(self, Music.arrows(Music.PHRASES["M07"]) if prism_active and crystal_observer.luna_eyes_open else "")
 		Valley.draw_field_note(self, Mountain.H4_NOTE, true, Color("e3d3ad"))
-		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned, edge.workshop_aimed, edge_span.motion.elevation, edge_span.is_exposed())
+		Edge.draw_on(self, edge.elapsed, edge.time_owned, edge.portal_owned, edge.workshop_aimed, edge_span.motion.elevation, edge_span.is_exposed(), _refuge_note_runes())
 		_draw_anomalies()
 		if rare_kind == RareDirector.HAND:
 			RarePresentation.draw_on(self, rare_kind, rare_anchor, rare_elapsed, rare_body_scale, rare_tint)

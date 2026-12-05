@@ -25,6 +25,16 @@ const D7 := Rect2(3320, 55, 160, 155)
 const LEGACY_GROUND := [D0, D1, D2, D3, D4, D4_DESK, D8, D5_TRAIL, D5, LEGACY_D6, LEGACY_D7]
 const GROUND := [D0, D1, D2, D3, D4, D4_DESK, D8, D5_TRAIL, D5, REFUGE_PATH, REFUGE_APPROACH, D6, D7]
 const R07 := {"bounds": Rect2(2970, 1060, 250, 55), "height": 0.0, "safe": false, "feature_id": "BRIDGE_CAMERA_COAST_EDGE"}
+const R07_RETREAT := Rect2(2966, 1052, 87, 90)
+const R07_LOWER := {"bounds": R07_RETREAT, "height": -24.0, "safe": false}
+const R07_STEPS := [
+	{"bounds": Rect2(3002, 1101, 38, 31), "height": -18.0, "walk_up": true, "safe": false},
+	{"bounds": Rect2(2987, 1101, 34, 31), "height": -12.0, "walk_up": true, "safe": false},
+	{"bounds": Rect2(2972, 1101, 34, 31), "height": -6.0, "walk_up": true, "safe": false},
+	{"bounds": Rect2(2945, 1101, 46, 31), "height": 0.0, "walk_up": true, "safe": false},
+]
+const REFUGE_RUNE_SOURCE := "GAME_MODE WINDOWED"
+const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const LEGACY_BRIDGE := Rect2(4090, 1080, 260, 65)
 const BRIDGE := {"bounds": Rect2(2980, -35, 260, 65), "height": 0.0, "safe": false, "feature_id": "BRIDGE_III_FORGOTTEN"}
 const CYCLE_SPAN := {"bounds": Rect2(3670, 1310, 85, 100), "height": 0.0, "safe": false}
@@ -142,11 +152,20 @@ static func collapse_progress(elapsed: float) -> float:
 
 
 static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_owned: bool, workshop_aimed: bool,
-		span_height: float, span_exposed: bool) -> void:
+		span_height: float, span_exposed: bool, refuge_runes: String = "") -> void:
 	var font := ThemeDB.fallback_font
 	for region in GROUND:
 		canvas.draw_rect(region, Color("827b9c"))
 		canvas.draw_rect(region.grow(-4), Color("b4a9c9"), false, 1.5)
+	# The visible bottom of the coastal gap and its stairs have actual support.
+	var retreat_view := Rect2(R07_RETREAT.position + Vector2(0, 24), R07_RETREAT.size)
+	canvas.draw_rect(retreat_view, Color("546070"))
+	canvas.draw_line(retreat_view.position, retreat_view.position + Vector2(retreat_view.size.x, 0), Color("7c8990"), 2.0)
+	for step: Dictionary in R07_STEPS:
+		var footprint: Rect2 = step["bounds"]
+		footprint.position.y -= float(step["height"])
+		canvas.draw_rect(footprint, Color("798183"))
+		canvas.draw_rect(footprint, Color("a6a39c"), false, 1.0)
 	# A worn crossing joins the two ordinary arrivals to the dry coastal exit.
 	var return_path := PackedVector2Array([ENTRY, Vector2(3480, 1138), FALL_ENTRY, RETURN])
 	canvas.draw_polyline(return_path, Color("9186a2"), 16.0, true)
@@ -177,6 +196,13 @@ static func draw_on(canvas: Node2D, elapsed: float, time_owned: bool, portal_own
 	_draw_workshop(canvas, portal_owned, workshop_aimed)
 	canvas.draw_rect(Rect2(NOTE - Vector2(25, 12), Vector2(50, 24)), Color("8e736d"))
 	canvas.draw_rect(Rect2(NOTE - Vector2(9, 7), Vector2(18, 14)), Color("e3d6c6"))
+	# An incomplete sketch, with footprints running past a drawn frame.
+	var frame := Rect2(NOTE + Vector2(-7, -5), Vector2(9, 7))
+	canvas.draw_rect(frame, Color("655d6b"), false, 1.0)
+	for offset in [Vector2(-3, 0), Vector2(1, -2), Vector2(5, 0)]:
+		canvas.draw_circle(NOTE + offset, 0.9, Color("655d6b"))
+	if not refuge_runes.is_empty():
+		Runes.draw_encoded(canvas, refuge_runes, NOTE + Vector2(-51, -29), Color("a3e0ff"), 0.48)
 	# Technical map of broken relations on a sheet, not a portrait or address.
 	canvas.draw_rect(Rect2(ONI_RECORD - Vector2(18, 12), Vector2(36, 24)), Color("d9d0bc"))
 	for offset in [Vector2(-12, -6), Vector2(-12, 6), Vector2(12, -6)]:

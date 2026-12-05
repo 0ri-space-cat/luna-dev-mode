@@ -54,6 +54,8 @@ func _run() -> void:
 	assert(await _walk_to(home, Edge.RETURN))
 	assert(home.interact() and player.location_id == Island.Coast.LOCATION_ID)
 	print("EDGE STAGE: P01 physical return and known address passed")
+	assert(await _walk_r07(home))
+	print("EDGE STAGE: R07 failed approach, physical retreat and intentional crossing passed")
 	# Camera observation and personal gaze remain different.
 	_place(home, Edge.REFUGE_APPROACH.get_center())
 	home._update_local_camera()
@@ -404,6 +406,39 @@ func _walk_cycle_during_world_pause(game: Node) -> bool:
 	assert(home.actor.recoveries == 1 and Edge.D4_DESK.has_point(home.actor.position))
 	pause.finish()
 	return home._edge_action() == "Взять Кнопку времени" and not home.edge.time_owned
+
+
+func _walk_r07(home: Island) -> bool:
+	# A wrong first step must stop at a real lower shelf on the coast.
+	assert(not home.highland.camera_owned)
+	assert(await _walk_to(home, Vector2(3046, 1085)), "R07 lower landing at %s, Z=%s" % [home.actor.position, home.actor.motion.elevation])
+	assert(is_equal_approx(home.actor.motion.elevation, -24.0))
+	assert(home.actor.location_id == Island.Coast.LOCATION_ID and home.actor.recoveries == 0)
+	for point in [Vector2(3028, 1115), Vector2(2997, 1115), Vector2(2967, 1115), Edge.COAST_RETURN]:
+		assert(await _walk_to(home, point), "R07 shore retreat at %s, Z=%s" % [home.actor.position, home.actor.motion.elevation])
+	assert(is_zero_approx(home.actor.motion.elevation) and home.actor.recoveries == 0)
+
+	# Take the real Camera, hold the familiar coast in view, then leave that frame.
+	_place(home, Island.Mountain.CAMERA_POINT)
+	assert(home.interact() and home.highland.camera_owned)
+	_place(home, Island.Coast.ENTRY)
+	assert(home.toggle_camera_lock())
+	for point in [Vector2(2440, 805), Island.Coast.BEACH_ENTRY, Vector2(2750, 940),
+			Vector2(2770, 1040), Edge.COAST_RETURN, Vector2(3028, 1085)]:
+		assert(await _walk_to(home, point), "R07 crossing at %s" % home.actor.position)
+	assert(home._surfaces.has(Edge.R07) and is_zero_approx(home.actor.motion.elevation))
+	# A schema-21 profile assigned this near part of the bridge to the Edge.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(home.make_snapshot()))
+	old["address_schema"] = 21
+	for entry in old["entities"]:
+		if entry["id"] == Island.ENTITY_ID:
+			entry["location_id"] = Edge.ID
+	assert(home.apply_snapshot(old) and home.actor.location_id == Island.Coast.LOCATION_ID)
+	assert(await _walk_to(home, Vector2(3216, 1085)) and home.actor.location_id == Edge.ID)
+	assert(await _walk_to(home, Edge.RETURN) and home.interact())
+	assert(home.actor.location_id == Island.Coast.LOCATION_ID and home.actor.recoveries == 0)
+	assert(home.return_to_luna())
+	return true
 
 
 func _walk_to(home: Island, point: Vector2) -> bool:
