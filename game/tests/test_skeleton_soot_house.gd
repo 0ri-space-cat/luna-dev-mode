@@ -37,6 +37,7 @@ func _run() -> void:
 	for frame in 45:
 		await physics_frame
 	assert(not home.soot_gift_position.is_finite())
+	assert(await _gaze_and_light())
 	# The actual Lumo source is sensed geometrically; no extra observation power.
 	home.mia_experienced = true
 	home.flask_state = 1
@@ -128,6 +129,83 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(profile + suffix))
 	print("SOOT HOUSE PASS: physical visit, light query, closed-eye trust, saved unique gift, real M01 and exit")
 	quit()
+
+
+# Independent tests of physical gaze, looking away and light. The colony
+# is never moved, frozen or reconfigured; only the real observer changes.
+func _gaze_and_light() -> bool:
+	var baseline: Dictionary = home.make_snapshot()
+	var subject := home.get_natural_fauna("F3A_SOOT_10")
+	assert(subject != null and home._soot_can_choose(subject))
+	home.apply_player_input(Vector2.ZERO)
+	home.set_luna_eyes(true)
+	home.crystal_observer.facing = Vector2.LEFT
+	for frame in 100:
+		await physics_frame
+	var start: float = subject.position.distance_to(home.actor.position)
+	# The west resident has a familiar shade farther west than its
+	# unobserved ring target. Look east with the eyes still open.
+	home.crystal_observer.facing = Vector2.RIGHT
+	for frame in 100:
+		await physics_frame
+		if subject.position.distance_to(home.actor.position) < start - 9.0:
+			break
+	var emerged: float = subject.position.distance_to(home.actor.position)
+	assert(emerged < start - 9.0 and home.crystal_observer.luna_eyes_open,
+		"SOOT gaze emergence: start=%s emerged=%s pos=%s target=%s" % [start, emerged, subject.position, subject.soot_destination])
+	home.crystal_observer.facing = home.actor.position.direction_to(subject.position)
+	for frame in 100:
+		await physics_frame
+		if subject.position.distance_to(home.actor.position) > emerged + 8.0:
+			break
+	assert(subject.position.distance_to(home.actor.position) > emerged + 8.0,
+		"SOOT gaze retreat: emerged=%s now=%s pos=%s" % [emerged, subject.position.distance_to(home.actor.position), subject.position])
+	assert(not home.soot_gift_position.is_finite() and not home.soot_delivery_origin.is_finite())
+	print("SOOT GAZE PASS: open-eye emergence and renewed physical retreat")
+	assert(home.apply_snapshot(baseline))
+	# Closed eyes remain unchanged throughout the light comparison.
+	home.set_luna_eyes(false)
+	var nearby: Island.EntityBody
+	for frame in 160:
+		await physics_frame
+		for identity in House.HOUSE_IDS:
+			var body := home.get_natural_fauna(identity)
+			if home._soot_can_choose(body) and body.position.distance_to(home.actor.position) <= 58.0:
+				nearby = body
+				break
+		if nearby != null:
+			break
+	assert(nearby != null and not home.soot_gift_position.is_finite())
+	var identity: String = nearby.entity_id
+	var before: float = nearby.position.distance_to(home.actor.position)
+	home.mia_experienced = true
+	home.flask_state = 1
+	home._fill_flask("ALC-R08")
+	assert(home.drink_flask())
+	home._tick_soot_colony(0.0)
+	assert(nearby.soot_avoidance_source.is_equal_approx(home.actor.position))
+	for frame in 45:
+		await physics_frame
+		if nearby.position.distance_to(home.actor.position) > before + 8.0:
+			break
+	assert(not home.crystal_observer.luna_eyes_open and nearby.position.distance_to(home.actor.position) > before + 8.0,
+		"SOOT light retreat %s: before=%s now=%s" % [identity, before, nearby.position.distance_to(home.actor.position)])
+	home._fill_flask("ALC-R09")
+	assert(home.drink_flask())
+	home._tick_soot_colony(0.0)
+	assert(not nearby.soot_avoidance_source.is_finite() and nearby.soot_destination.is_finite())
+	var escaped: float = nearby.position.distance_to(home.actor.position)
+	for frame in 100:
+		await physics_frame
+		if nearby.position.distance_to(home.actor.position) < escaped - 5.0:
+			break
+	# Some ring slots are already near the escaped position. The local
+	# stimulus must be absent and the ordinary destination remains active.
+	assert(not nearby.soot_avoidance_source.is_finite() and nearby.soot_destination.is_finite())
+	assert(home.apply_snapshot(baseline))
+	assert(not home.soot_gift_position.is_finite() and not home.soot_delivery_origin.is_finite())
+	print("SOOT LIGHT PASS: real light causes retreat independently of gaze; clear restores normal goals")
+	return true
 
 
 func _walk(point: Vector2) -> bool:

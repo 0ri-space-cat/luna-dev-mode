@@ -6476,7 +6476,12 @@ func _tick_soot_colony(delta: float) -> void:
 			# Run toward a familiar dark corner if it lies farther from Luna;
 			# otherwise take an ordinary safe step away from her gaze.
 			if body.soot_destination.is_finite() and shade.distance_to(actor.position) >= offset.length():
-				continue
+				# At the familiar shade the animal may settle. If the route
+				# there is obstructed, do not freeze facing Luna: fall back
+				# to the ordinary safe retreat using actual support.
+				if body.position.distance_to(shade) <= 3.0 or not body._approach_on_support(shade, 3.0).is_zero_approx():
+					continue
+			body.soot_destination = Vector2.INF
 			body.soot_avoidance_source = actor.position
 			continue
 		if not (luna_in_house and inside and identity in SootHouse.HOUSE_IDS):
