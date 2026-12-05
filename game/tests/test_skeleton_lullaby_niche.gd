@@ -43,6 +43,22 @@ func _run() -> void:
 	assert(game.save_game() and game.load_game())
 	turtle = home.get_natural_fauna(Turtle)
 	assert(turtle.sleep_remaining > 0.0 and turtle.get_parameter("alive"))
+	# Reproduce an audio completion arriving while the shared editor scope
+	# is stopped. The real audible clue above remains independently tested.
+	turtle.take_nonlethal_damage(1)
+	assert(not turtle.get_parameter("asleep"))
+	assert(game.system_pause.begin(Island.SystemPause.EDITOR, home, home.actor))
+	home._on_songbird_finished()
+	for frame in 8:
+		await physics_frame
+	assert(not turtle.get_parameter("asleep") and home._songbird_pending_sleep)
+	game.system_pause.finish()
+	for frame in 8:
+		await physics_frame
+		if turtle.get_parameter("asleep"):
+			break
+	assert(turtle.get_parameter("asleep") and not home._songbird_pending_sleep)
+	assert(game.save_game() and game.load_game() and not home._songbird_pending_sleep)
 	for point: Vector2 in [Vector2(1900, 52), Finds.FLUTE_ENTRY, Finds.FLUTE_POINT]:
 		assert(await _walk_to(point))
 	assert(home.interact() and home.flute_owned)
