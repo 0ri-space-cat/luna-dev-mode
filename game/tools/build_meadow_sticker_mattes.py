@@ -21,7 +21,7 @@ def smoothstep(low, high, value):
     return t * t * (3 - 2 * t)
 
 
-def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_baked_ink=False):
+def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_baked_ink=False, opacity_floor=0.0):
     with Image.open(ROOT / art_path) as source:
         art = source.convert("RGBA").resize((width * SCALE, height * SCALE), Image.Resampling.LANCZOS)
     alpha = art.getchannel("A")
@@ -36,6 +36,10 @@ def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_b
         ink = 1 - smoothstep(.30, .47, np.maximum(pixels[..., 0], pixels[..., 1]))
         exterior = 1 - smoothstep(.11, .82, proximity)
         alpha = Image.fromarray(np.rint(a * (1 - ink * exterior) * 255).astype("uint8"))
+    if opacity_floor > 0.0:
+        # Keep the actual icon contour, not the transparent halo surrounding it.
+        alpha_values = np.asarray(alpha) / 255.0
+        alpha = Image.fromarray(np.rint(smoothstep(opacity_floor, .92, alpha_values) * 255).astype("uint8"))
     expanded = Image.new("L", ((width + 2 * PAD) * SCALE, (height + 2 * PAD) * SCALE))
     expanded.paste(alpha, (PAD * SCALE, PAD * SCALE))
     def coating(color, thickness):
@@ -62,8 +66,12 @@ if __name__ == "__main__":
         write_matte(f"clock_{phase}", f"clock/meadows_signal/{phase}.webp", 194, 69, 2.65, 1.65)
     write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.35, 1.55, trim_baked_ink=True)
     write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 1.55, trim_baked_ink=True)
-    # Existing slot art already contains a dark border. Preserve it; add only
-    # a narrow ink extension and light edge so adjacent cards never touch.
-    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, .25, 1.0)
+    # Match the backpack edge while leaving a gap between adjacent cards.
+    # The HUD insets the drawn slot face without shrinking the hit target.
+    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, 1.05, 1.35)
     for tool in ("prism", "camera", "compass", "hourglass", "scroll"):
         write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 1.55)
+
+    for icon in ("heart", "gem", "bolt"):
+        write_matte(f"vital_{icon}", f"vitals/light/{icon}.png", 42, 42,
+                    1.1, .85, opacity_floor=.34)

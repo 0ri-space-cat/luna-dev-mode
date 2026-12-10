@@ -19,7 +19,7 @@ func _test() -> void:
 	for id in ["PORTRAIT","HEALTH","MANA","STAMINA"]:
 		assert(hud.hit(hud.screen(hud.anchor_for(id)))==id)
 	# The enlarged portrait and far end of each gauge are real targets.
-	assert(is_equal_approx(hud.vital_block_scale(), 1.5 * hud.vitals_scale(v)))
+	assert(is_equal_approx(hud.vital_block_scale(), 1.43 * hud.vitals_scale(v)))
 	assert(hud.hit(Vector2(61, 58) * hud.vital_block_scale() + Vector2(59,0) * hud.vitals_scale(v)) == "PORTRAIT")
 	assert(hud.hit(Vector2(345,94) * hud.vital_block_scale())=="STAMINA")
 	assert(hud._bag_shadow.texture == hud._soft_shadow)
