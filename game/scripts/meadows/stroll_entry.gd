@@ -13,6 +13,7 @@ const TREE_FOOT := Vector2(970, 500)
 const TREE_ART_CONTACT := Vector2(103, 250)
 const TreeBase := Rect2(TREE_FOOT - Vector2(20, 10), Vector2(40, 20))
 var layer := Node2D.new()
+var tree_visual: Sprite2D
 var moon := Visual.new()
 var cam := Camera2D.new()
 var route := Router.new()
@@ -102,11 +103,11 @@ func _build_art() -> void:
 		_fall_frames.append(fall)
 	layer.y_sort_enabled = true
 	add_child(layer)
-	var tree := Sprite2D.new()
-	tree.texture = load(WORLD + "maple.webp")
-	tree.position = TREE_FOOT
-	layer.add_child(tree)
-	tree.offset = tree.texture.get_size() * 0.5 - TREE_ART_CONTACT
+	tree_visual = Sprite2D.new()
+	tree_visual.texture = load(WORLD + "maple.webp")
+	tree_visual.position = TREE_FOOT
+	layer.add_child(tree_visual)
+	tree_visual.offset = tree_visual.texture.get_size() * 0.5 - TREE_ART_CONTACT
 	var shade := Sprite2D.new()
 	shade.texture = _tree_contact_shadow()
 	shade.position = TREE_FOOT + Vector2(0, 3)
