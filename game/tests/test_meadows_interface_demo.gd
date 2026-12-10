@@ -18,6 +18,11 @@ func _test() -> void:
 	assert(is_equal_approx(hud.vitals_scale(Vector2(960,720)),.75))
 	for id in ["PORTRAIT","HEALTH","MANA","STAMINA"]:
 		assert(hud.hit(hud.screen(hud.anchor_for(id)))==id)
+	# The enlarged portrait and far end of each gauge are real targets.
+	assert(is_equal_approx(hud.vital_block_scale(), 1.5 * hud.vitals_scale(v)))
+	assert(hud.hit(Vector2(61, 58) * hud.vital_block_scale() + Vector2(59,0) * hud.vitals_scale(v)) == "PORTRAIT")
+	assert(hud.hit(Vector2(345,94) * hud.vital_block_scale())=="STAMINA")
+	assert(is_equal_approx(hud.HUD_CONTOUR_WIDTH, 166.0 * .025))
 	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(63,115)))).is_empty())
 	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(420,65)))).is_empty())
 	assert(hud.hit(hud.map_rect().get_center())=="MINIMAP")
@@ -55,6 +60,7 @@ func _test() -> void:
 	await physics_frame
 	assert(hud.items.size()==6)
 	assert(hud.mouse_down(hud.screen(hud.bag_rect().get_center())))
+	assert(hud._bag_art.texture.resource_path.ends_with("/backpack_open.webp"))
 	assert(hud.bag_open and hud.hit(hud.screen(hud.slot_rect(0).get_center()))=="ITEM_HEALTH_POTION")
 	assert(hud.mouse_down(hud.tool_center()))
 	assert(hud.wheel_open)

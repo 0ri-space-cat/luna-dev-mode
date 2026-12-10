@@ -11,7 +11,7 @@ const SPELL_REACH := 102.0
 const SPELL_FIRST_ANGLE := -113.0
 const SPELL_ANGLE_STEP := -25.0
 # Approved tool treatment 04: translucent lilac glass plus two distinct colored arcs.
-const TOOL_HALO_INK := Color("#28183c")
+const HUD_CONTOUR_INK := Color("#29183c")
 const TOOL_HALO_GLASS := Color("#dfc8f4bc")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
@@ -36,7 +36,8 @@ const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
 const CLOCK_PHASE_INK := [Color("#ffe1c1"), Color("#c4fffb"), Color("#ffdafa"), Color("#d4e6ff")]
 const CLOCK_TEXT_CENTER := 151.0
 # Match the minimap shader's 2.5% silhouette stroke on its 166 px base size.
-const CLOCK_INK_OUTSET := 4.15
+const HUD_CONTOUR_WIDTH := 4.15
+const CLOCK_INK_OUTSET := HUD_CONTOUR_WIDTH
 const CLOCK_ART_SILHOUETTE := Rect2(1.5, 1.5, 191.0, 64.0)
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
@@ -49,6 +50,8 @@ const RESOURCE_ICONS: Array[Texture2D] = [
 const VITAL_SHADOW = preload("res://assets/meadows_slice/ui/vitals/light/backing.png")
 const PORTRAIT_HALO = preload("res://assets/meadows_slice/ui/vitals/light/ring-halo.png")
 const BAR_HALO = preload("res://assets/meadows_slice/ui/vitals/light/bar-halo.png")
+const VITAL_MAGNIFICATION := 1.5
+const BAG_EDGE = preload("res://assets/meadows_slice/ui/inventory/backpack_edge.gdshader")
 const PORTRAIT_CENTER := Vector2(63, 61)
 const PORTRAIT_RADIUS := 47.0
 const VITAL_ORIGIN := Vector2(111, 12)
@@ -88,7 +91,13 @@ var map_large := false
 var _world_map := WORLD_MAP.new()
 var _map_plate := ColorRect.new()
 var _spell_images: Array[AtlasTexture] = []
-var bag_open := false
+var _bag_art := TextureRect.new()
+var bag_open := false:
+	set(value):
+		bag_open = value
+		if _bag_art.is_inside_tree():
+			_update_bag_art()
+		queue_redraw()
 var items: Array[String] = ["HEALTH_POTION","MAP","DONUT","","",""]
 var locked_slots: Array[int] = []
 var slot_selected := -1
@@ -107,7 +116,7 @@ func setup(view: Node) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
-	_clock_outline.bg_color = Color("#29183c")
+	_clock_outline.bg_color = HUD_CONTOUR_INK
 	_clock_outline.set_corner_radius_all(roundi(15.0 + CLOCK_INK_OUTSET))
 	_clock_outline.corner_detail = 12
 	for spell in SPELL_ART:
@@ -124,6 +133,14 @@ func setup(view: Node) -> void:
 	plate_material.set_shader_parameter("map_art", MAP_ART)
 	_map_plate.material = plate_material
 	add_child(_map_plate)
+	_bag_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bag_art.show_behind_parent = true
+	_bag_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bag_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var bag_material := ShaderMaterial.new()
+	bag_material.shader = BAG_EDGE
+	_bag_art.material = bag_material
+	add_child(_bag_art)
 	add_child(_world_map)
 	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_map.landmarks = WORLD_MAP.LANDMARKS
@@ -139,6 +156,7 @@ func _resize_map() -> void:
 	_world_map.size = Vector2(680,440)*vitals_scale(visible_size)
 	_world_map.position = (visible_size-_world_map.size)*.5
 	_update_minimap_plate()
+	_update_bag_art()
 	queue_redraw()
 
 
@@ -148,6 +166,13 @@ func _update_minimap_plate() -> void:
 	_map_plate.position = padded.position
 	_map_plate.size = padded.size
 	_map_plate.visible = map_visible
+
+func _update_bag_art() -> void:
+	var r := bag_rect()
+	_bag_art.texture = art("inventory/backpack_open" if bag_open else "inventory/backpack_closed")
+	_bag_art.position = screen(r.position)
+	_bag_art.size = screen(r.size)
+
 
 func toggle_world_map() -> void:
 	map_large = not map_large
@@ -208,7 +233,7 @@ func active_tool() -> String:
 
 func hit(point: Vector2) -> String:
 	var p := logical(point)
-	var q := point / vitals_scale(get_viewport_rect().size)
+	var q := point / vital_block_scale()
 	if q.distance_to(PORTRAIT_CENTER) <= PORTRAIT_RADIUS+3.0:return "PORTRAIT"
 	for i in 3:
 		if vital_row_rect(i).has_point(q):return ["HEALTH","MANA","STAMINA"][i]
@@ -283,7 +308,7 @@ func wheel_slot(hub: Vector2, i: int) -> Vector2:
 
 func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
-	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
 	draw_set_transform(clock_rect().position,0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
 	draw_clock()
@@ -291,7 +316,6 @@ func _draw() -> void:
 	if map_visible:
 		draw_map()
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
-	draw_texture_rect(art("inventory/backpack_open" if bag_open else "inventory/backpack_closed"),bag_rect(),false)
 	if bag_open:
 		for i in items.size():
 			var r := slot_rect(i)
@@ -329,13 +353,17 @@ func selection_extent(id:String)->Vector2:
 		"CLOCK":return logical(clock_rect().size*.5)
 	return Vector2(36,28)
 
-# Only this block keeps one scale on both axes. Coordinates are shared with
-# the pointer and the editor so the clickable areas track the visible pixels.
+# Preserve aspect ratio independently of the stretched world canvas.
 static func vitals_scale(viewport_size: Vector2) -> float:
 	return minf(viewport_size.x / DESIGN.x, viewport_size.y / DESIGN.y)
 
+# Only the portrait and resource block are magnified. Rendering, hit targets
+# and editor selection share that scale; the clock and map keep their size.
+func vital_block_scale() -> float:
+	return VITAL_MAGNIFICATION * vitals_scale(get_viewport_rect().size)
+
 func vitals_anchor(point: Vector2) -> Vector2:
-	return logical(point * vitals_scale(get_viewport_rect().size))
+	return logical(point * vital_block_scale())
 
 func vital_row_rect(i: int) -> Rect2:
 	return Rect2(VITAL_ORIGIN+Vector2(0,i*VITAL_ROW),Vector2(VITAL_WIDTH,VITAL_ROW))
@@ -432,17 +460,19 @@ func clock_line(label: String, baseline: float, point_size: int, color: Color) -
 # All rings scale within the existing pointer bounds.
 func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	var weight := clampf(radius / 24.0, 0.85, 2.4)
-	var rim := radius - weight * .6
-	draw_arc(center + Vector2(0.55, .9) * weight, rim + weight * .3, 0.0, TAU, 64,
-		Color("#21143386"), weight * 1.1, true)
-	draw_circle(center, rim, TOOL_HALO_GLASS, true, -1.0, true)
-	draw_arc(center, rim, 0.0, TAU, 64, TOOL_HALO_INK, weight * 1.25, true)
-	draw_arc(center, radius - weight * 2.25, 0.0, TAU, 64,
+	var glass_radius := radius - HUD_CONTOUR_WIDTH
+	var upper_radius := glass_radius - maxf(.85, weight * .65)
+	var lower_radius := upper_radius - weight * 2.4
+	draw_arc(center + Vector2(.6, 1.1), radius - .65, 0.0, TAU, 96, Color("#21143386"), 2.1, true)
+	# Paint the outline as a ring so the center remains translucent.
+	draw_circle(center, glass_radius + .6, TOOL_HALO_GLASS, true, -1.0, true)
+	draw_arc(center, radius - HUD_CONTOUR_WIDTH * .5, 0.0, TAU, 96, HUD_CONTOUR_INK, HUD_CONTOUR_WIDTH, true)
+	draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
-	draw_arc(center, radius - weight * 2.25, deg_to_rad(187.0), deg_to_rad(315.0), 42,
+	draw_arc(center, upper_radius, deg_to_rad(187.0), deg_to_rad(315.0), 42,
 		Color(TOOL_HALO_LILAC, .92 * intensity), weight * 1.12, true)
-	draw_arc(center, radius - weight * 4.65, deg_to_rad(24.0), deg_to_rad(128.0), 36,
+	draw_arc(center, lower_radius, deg_to_rad(24.0), deg_to_rad(128.0), 36,
 		Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
