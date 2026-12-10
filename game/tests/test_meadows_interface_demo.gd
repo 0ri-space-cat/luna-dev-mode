@@ -74,7 +74,23 @@ func _test() -> void:
 	assert(hud.mouse_up(hud.screen(hud.wheel_slot(hud.wheel_center(),0))))
 	assert(not hud.wheel_open and hud.active_tool()=="wand")
 	assert(hud.hit(hud.tool_center()) == "WAND_SLOT")
+	# A phase banner only intercepts the pointer while on screen, and a
+	# minute change within the same phase must not make it appear again.
+	hud.step_phase_banner(.25)
 	assert(hud.hit(hud.clock_rect().get_center()) == "CLOCK")
+	assert(is_equal_approx(hud.clock_rect().get_center().x, v.x * .5))
+	hud.step_phase_banner(3.1)
+	meadow.world_clock.set_time_of_day(823.0)
+	hud.step_phase_banner(.25)
+	assert(hud.hit(hud.clock_rect().get_center()).is_empty())
+	for check in [[380.0, 0], [800.0, 1], [1155.0, 2], [1420.0, 3]]:
+		meadow.world_clock.set_time_of_day(check[0])
+		hud.step_phase_banner(.25)
+		assert(hud._phase_banner_index == check[1])
+		assert(hud.phase_banner_opacity() > .9)
+		assert(hud.hit(hud.clock_rect().get_center()) == "CLOCK")
+	meadow.world_clock.set_time_of_day(800.0)
+	hud.step_phase_banner(.25)
 	assert(hud.hit(hud.map_rect().get_center()) == "MINIMAP")
 	for slot in 4:
 		var center: Vector2 = hud.spell_center(slot)

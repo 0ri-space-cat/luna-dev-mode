@@ -9,12 +9,6 @@ const STICKER_INK := Color("#3f154e")
 const STICKER_SHADOW_TINT := Color(1.0, 1.0, 1.0, .72)
 const STICKER_MATTE_PAD := 6.0
 const STICKER_MATTE_ROOT := "res://assets/meadows_slice/ui/sticker_mattes/"
-const CLOCK_MATTES: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_morning.png"),
-	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_day.png"),
-	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_evening.png"),
-	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_night.png"),
-]
 const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
 const SLOT_CARD_SIDE := 52.0
@@ -31,7 +25,6 @@ const TOOL_HALO_GLASS := Color("#ead9f8d3")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
 const WAND_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
-const CLOCK_SIZE := Vector2(194, 69)
 const DESIGN := Vector2(1280, 720)
 # The texture is a decorative illustration, not a projected collision plate.
 # Map playable ground to the illustrated clearing, separate from the silhouettes.
@@ -41,15 +34,18 @@ const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
 const SPELL_COUNT := 4
-const CLOCK_ART: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/clock/meadows_signal/morning.webp"),
-	preload("res://assets/meadows_slice/ui/clock/meadows_signal/day.webp"),
-	preload("res://assets/meadows_slice/ui/clock/meadows_signal/evening.webp"),
-	preload("res://assets/meadows_slice/ui/clock/meadows_signal/night.webp"),
+const PHASE_ICONS: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/morning.svg"),
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/day.svg"),
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/evening.svg"),
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/night.svg"),
 ]
 const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
-const CLOCK_PHASE_INK := [Color("#ffe1c1"), Color("#c4fffb"), Color("#ffdafa"), Color("#d4e6ff")]
-const CLOCK_TEXT_CENTER := 151.0
+const PHASE_INK := [Color("#ffe3c3"), Color("#fff1cc"), Color("#ffe1f6"), Color("#e1e9ff")]
+const PHASE_FONT_SIZE := 19
+const PHASE_ICON_WIDTH := 37.0
+const PHASE_GAP := 8.0
+const PHASE_BANNER_SECONDS := 3.0
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
 const RESOURCE_COLORS := [Color("#fa67d3"), Color("#50e3ff"), Color("#ffd15f")]
@@ -125,9 +121,12 @@ var target := ""
 var _art := {}
 var _portrait: Texture2D
 var _soft_shadow := GradientTexture2D.new()
+var _phase_banner_index := -1
+var _phase_banner_elapsed := PHASE_BANNER_SECONDS
 
 func setup(view: Node) -> void:
 	owner_view = view
+	step_phase_banner(0.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
@@ -233,10 +232,28 @@ func map_rect() -> Rect2:
 	var size_px := Vector2.ONE*(166.0+6.0*zoom_steps)*k
 	return Rect2(Vector2(visible_size.x-size_px.x-10.0*k,8.0*k),size_px)
 
+# The phase title occupies the old top-center title zone, not the minimap corner.
 func clock_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
-	var map := map_rect()
-	return Rect2(Vector2(map.position.x - (CLOCK_SIZE.x + 12.0) * k, 12.0 * k), CLOCK_SIZE * k)
+	var title := PHASE_WORDS[maxi(_phase_banner_index, 0)] as String
+	var text_width := PIXEL.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE).x
+	var size_px := Vector2(PHASE_ICON_WIDTH + PHASE_GAP + text_width, PHASE_ICON_WIDTH) * k
+	return Rect2(Vector2((get_viewport_rect().size.x - size_px.x) * .5, 15.0 * k), size_px)
+
+
+func step_phase_banner(dt: float) -> void:
+	if owner_view == null:
+		return
+	var current: int = owner_view.world_clock.phase()
+	if current != _phase_banner_index:
+		_phase_banner_index = current
+		_phase_banner_elapsed = 0.0
+	_phase_banner_elapsed = minf(_phase_banner_elapsed + dt, PHASE_BANNER_SECONDS)
+
+
+func phase_banner_opacity() -> float:
+	return smoothstep(0.0, .20, _phase_banner_elapsed) * (1.0 -
+		smoothstep(PHASE_BANNER_SECONDS - .45, PHASE_BANNER_SECONDS, _phase_banner_elapsed))
 
 
 func tool_center() -> Vector2:
@@ -272,7 +289,7 @@ func hit(point: Vector2) -> String:
 	if q.distance_to(PORTRAIT_CENTER) <= PORTRAIT_RADIUS+3.0:return "PORTRAIT"
 	for i in 3:
 		if vital_row_rect(i).has_point(q):return ["HEALTH","MANA","STAMINA"][i]
-	if clock_rect().has_point(point):return "CLOCK"
+	if phase_banner_opacity() > .25 and clock_rect().has_point(point):return "CLOCK"
 	if map_visible and map_rect().has_point(point):return "MINIMAP"
 	if bag_rect().has_point(p):return "BACKPACK"
 	if bag_open:
@@ -383,8 +400,8 @@ func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
-	draw_set_transform(clock_rect().position,0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
-	draw_clock()
+	if phase_banner_opacity() > 0.0:
+		draw_phase_banner()
 	draw_set_transform(Vector2.ZERO)
 	if map_visible:
 		draw_map()
@@ -510,25 +527,27 @@ func draw_vitals() -> void:
 		var amount_width := PIXEL.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		word(Vector2(bar.end.x - amount_width, row.position.y + 13), amount, 10, Color("#fff7ff"))
 
-func draw_clock() -> void:
-	var phase: int = owner_view.world_clock.phase()
-	draw_texture_rect(_soft_shadow, Rect2(-25.0, -20.0, 244.0, 116.0), false, STICKER_SHADOW_TINT)
-	var face := Rect2(Vector2.ZERO, CLOCK_SIZE)
-	draw_texture_rect(CLOCK_MATTES[phase], face.grow(STICKER_MATTE_PAD), false)
-	draw_texture_rect(CLOCK_ART[phase], face, false)
-	clock_line(PHASE_WORDS[phase], 28.0, 7, CLOCK_PHASE_INK[phase])
-	clock_line(clock_string(), 45.0, 12, Color("#fff3ff"))
-
-func clock_line(label: String, baseline: float, point_size: int, color: Color) -> void:
-	var width := PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
-	var anchor := Vector2(CLOCK_TEXT_CENTER-width*0.5,baseline)
-	draw_string_outline(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, point_size, 1, Color("#28183cbd"))
-	draw_string(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, point_size, color)
+func draw_phase_banner() -> void:
+	var opacity := phase_banner_opacity()
+	var phase := _phase_banner_index
+	var face := clock_rect()
+	var k := vitals_scale(get_viewport_rect().size)
+	draw_set_transform(face.position, 0, Vector2.ONE * k)
+	var backing := Rect2(Vector2.ZERO, face.size / k).grow_individual(19.0, 7.0, 19.0, 10.0)
+	draw_texture_rect(_soft_shadow, backing, false, Color(1.0, 1.0, 1.0, opacity * .85))
+	draw_texture_rect(PHASE_ICONS[phase], Rect2(Vector2.ZERO, Vector2.ONE * PHASE_ICON_WIDTH),
+		false, Color(1.0, 1.0, 1.0, opacity))
+	var label := PHASE_WORDS[phase] as String
+	var anchor := Vector2(PHASE_ICON_WIDTH + PHASE_GAP, 24.0)
+	draw_string_outline(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE,
+		2, Color(Color("#301b49"), opacity))
+	draw_string(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE,
+		Color(PHASE_INK[phase], opacity))
 
 
 # Common material for the selected wand and spell buttons.
 # All rings scale within the existing pointer bounds.
-func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
+func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true) -> void:
 	var weight := clampf(radius / 24.0, 0.85, 2.4)
 	var glass_radius := radius - .9
 	var upper_radius := glass_radius - maxf(2.5, weight * 1.8)
@@ -544,8 +563,9 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
 	draw_arc(center, upper_radius, deg_to_rad(187.0), deg_to_rad(315.0), 42,
 		Color(TOOL_HALO_LILAC, .92 * intensity), weight * 1.12, true)
-	draw_arc(center, lower_radius, deg_to_rad(24.0), deg_to_rad(128.0), 36,
-		Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
+	if cyan_band:
+		draw_arc(center, lower_radius, deg_to_rad(24.0), deg_to_rad(128.0), 36,
+			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
 func draw_tools() -> void:
@@ -566,7 +586,7 @@ func draw_tools() -> void:
 				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
-		draw_double_halo(Vector2.ZERO, 51.0, 1.0)
+		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
 		# The approved symbol is separate from the holder so it stays untouched.
 		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
 	else:
@@ -630,6 +650,7 @@ func corners(center:Vector2,extent:Vector2,c:Color)->void:
 			var p:=center+Vector2(u*extent.x,v*extent.y)
 			draw_polyline(PackedVector2Array([p-Vector2(9*u,0),p,p-Vector2(0,9*v)]),c,3.0,true)
 
+# Exact time is only a read-only developer editor value, never a play HUD label.
 func clock_string() -> String:
 	var minute: int = owner_view.minute_of_day()
 	return "%02d:%02d" % [floori(float(minute)/60),minute%60]

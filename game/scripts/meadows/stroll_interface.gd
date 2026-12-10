@@ -125,6 +125,8 @@ func _process(dt: float) -> void:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
 		_fx.material.set_shader_parameter("strength",0.58)
+	if pause_world.mode.is_empty():
+		hud.step_phase_banner(dt)
 	hud.queue_redraw()
 
 func can_pick_advanced() -> bool:
