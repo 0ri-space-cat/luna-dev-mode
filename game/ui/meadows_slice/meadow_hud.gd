@@ -6,7 +6,10 @@ const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#3d255e")
 const TOOL_ORIGIN := Vector2(1201, 647)
 const DESIGN := Vector2(1280, 720)
-const MAP_SIZE_WORLD := Vector2(1280,720)
+# The texture is a decorative illustration, not a projected collision plate.
+# Map playable ground to the illustrated clearing, separate from the silhouettes.
+const MAP_FIELD := Rect2(162,325,978,238)
+const MAP_CLEARING := Rect2(.23,.49,.59,.31)
 const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
@@ -21,7 +24,7 @@ const VITAL_ROW := 31.0
 const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
 const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
-const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow.svg")
+const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
 const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/stickers/luna.svg")
 const MAP_STICKERS := {
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers/tree.svg"),
@@ -90,11 +93,11 @@ func screen(point: Vector2) -> Vector2:
 	return point * (get_viewport_rect().size / DESIGN)
 
 # Rect in viewport pixels, with a uniform scale and top-right anchoring;
-# the art and live points use one linear transform from the stage's world.
+# the decorative art stays square while live markers follow the clearing.
 func map_rect() -> Rect2:
 	var visible_size := get_viewport_rect().size
 	var k := vitals_scale(visible_size)
-	var size_px := Vector2(176.0+6.0*zoom_steps,99.0+3.375*zoom_steps)*k
+	var size_px := Vector2.ONE*(166.0+6.0*zoom_steps)*k
 	return Rect2(Vector2(visible_size.x-size_px.x-10.0*k,8.0*k),size_px)
 
 func map_origin() -> Vector2:
@@ -102,7 +105,8 @@ func map_origin() -> Vector2:
 
 func map_screen_point(world: Vector2) -> Vector2:
 	var r := map_rect()
-	return r.position + (world / MAP_SIZE_WORLD) * r.size
+	var in_field := ((world-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE)
+	return r.position + (MAP_CLEARING.position + in_field * MAP_CLEARING.size) * r.size
 
 func bag_rect() -> Rect2:
 	return Rect2(10,552 if bag_open else 571,127,156 if bag_open else 137)
@@ -325,7 +329,8 @@ func draw_map() -> void:
 	var marks: Dictionary = owner_view.map_points()
 	var k := vitals_scale(get_viewport_rect().size)
 	for kind in marks:
-		if not MAP_STICKERS.has(kind):continue
+		# The public maple is drawn into the decorative landmark; do not double it.
+		if kind=="tree" or not MAP_STICKERS.has(kind):continue
 		draw_sticker(MAP_STICKERS[kind],map_screen_point(marks[kind]),23.0*k)
 	draw_sticker(MAP_PLAYER,map_screen_point(owner_view.actor.position),26.0*k)
 
