@@ -1,0 +1,33 @@
+extends RefCounted
+## Canonical color balance for the shared Meadows Luna atlas manifest.
+## Banks with props use the same material; caller supplies the original bank and cel index.
+const ROOT := "res://assets/meadows_slice/characters/luna/"
+const UNIFORMS := [&"crown_delta",&"fabric_delta",&"trim_delta",&"hair_delta",&"shorts_delta",&"skin_delta",&"ink_delta"]
+const SHADER = preload("res://assets/meadows_slice/characters/luna/canonical_palette.gdshader")
+var pose_rows: Dictionary = {}
+var pose_material := ShaderMaterial.new()
+var _last := ""
+
+func _init() -> void:
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "luna_palette.json"))
+	if not doc is Dictionary:
+		push_error("Missing Meadows Luna palette catalog")
+		return
+	pose_rows = doc.get("poses", {})
+	pose_material.shader = SHADER
+
+func has_pose(bank: String, slot: int) -> bool:
+	return pose_rows.get(bank, {}).has(str(slot))
+
+func select(bank: String, slot: int) -> void:
+	var token := "%s#%d" % [bank, slot]
+	if token == _last:
+		return
+	_last = token
+	var row: Dictionary = pose_rows.get(bank, {}).get(str(slot), {})
+	var y: Array = row.get("y", [0.0, 620.0])
+	var colors: Array = row.get("rgb", [])
+	pose_material.set_shader_parameter(&"cel_y", Vector2(y[0], y[1]))
+	for i in UNIFORMS.size():
+		var delta: Array = colors[i] if i < colors.size() else [0.0, 0.0, 0.0]
+		pose_material.set_shader_parameter(UNIFORMS[i], Vector3(delta[0], delta[1], delta[2]))

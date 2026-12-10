@@ -14,6 +14,12 @@ func _test() -> void:
 	assert(meadow.entities.get_entity(body.entity_id) == body)
 	assert(meadow._location_id() == body.location_id)
 	assert(meadow.route.resolve_address(meadow.LevelID, 0, "from_east").get("ok"))
+	for heading in meadow.moon.DIRECTIONS:
+		assert(meadow.moon.palette.has_pose("empty/idle/%s" % heading, 0))
+	for bank in meadow.moon._catalog:
+		var clip0: Dictionary = meadow.moon._catalog[bank]
+		for slot in clip0["frames"].size():
+			assert(meadow.moon.palette.has_pose(bank, slot), "palette must cover every archived cel")
 	assert(meadow.moon._scale_calibration.size() == 8)
 	for heading in meadow.moon.DIRECTIONS:
 		assert(float(meadow.moon._scale_calibration[String(heading)]["idle"]) > 0.97)

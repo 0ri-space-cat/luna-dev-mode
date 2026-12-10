@@ -1,6 +1,7 @@
 extends Node2D
 ## Draws the project sprite banks against the body's real ground position.
 ## A quarantined atlas is never loaded, including as a fallback.
+const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
 const DIRECTIONS := [&"east", &"south_east", &"south", &"south_west", &"west", &"north_west", &"north", &"north_east"]
 const WORLD_PER_ATLAS_PIXEL := 1.38
@@ -16,12 +17,17 @@ var _cache: Dictionary = {}
 var _cel: Texture2D
 var _anchor := Vector2.ZERO
 var _shadow := _contact_shadow()
+var _sprite := Sprite2D.new()
+var palette := Palette.new()
 var direction: StringName = &"south"
 var visual_state := "idle"
 var source_key := ""
 var gait_ms := 0.0
 
 func _ready() -> void:
+	_sprite.centered = false
+	_sprite.material = palette.pose_material
+	add_child(_sprite)
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "manifest.json"))
 	if not doc is Dictionary:
 		push_error("Missing Meadows sprite registry")
@@ -53,6 +59,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		visual_state = "idle"
 		flip_empty_motion_x = false
 		source_key = ""
+		palette.select("empty/idle/%s" % direction, 0)
 	else:
 		if key != source_key:
 			var old_clip: Dictionary = _catalog.get(source_key, {})
@@ -80,8 +87,8 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		# Correct their display handedness only here, never in an item bank or idle.
 		flip_empty_motion_x = direction in [&"west", &"north_west", &"south_west"]
 		source_key = key
-	set_meta("lift", elevation)
-	queue_redraw()
+		palette.select(key, slot)
+	_sync_sprite(elevation)
 
 func _pose_scale(facing: StringName, state: String, slot: int) -> float:
 	var row: Dictionary = _scale_calibration.get(String(facing), {})
@@ -99,14 +106,17 @@ func _duration(clip: Dictionary) -> float:
 
 func _draw() -> void:
 	draw_texture_rect(_shadow, Rect2(-34, -9, 68, 18), false, Color(1,1,1,0.65))
+
+func _sync_sprite(lift: float) -> void:
+	_sprite.texture = _cel
 	if _cel == null:
 		return
 	var per_pixel := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
 	var f := per_pixel * visual_scale_factor
-	var lift: float = get_meta("lift", 0.0)
-	if flip_empty_motion_x:
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1, 1))
-	draw_texture_rect(_cel, Rect2(-_anchor * f + Vector2.UP * lift, _cel.get_size() * f), false)
+	_sprite.flip_h = flip_empty_motion_x
+	var anchor_x := _cel.get_width() - _anchor.x if flip_empty_motion_x else _anchor.x
+	_sprite.position = Vector2(-anchor_x * f, -_anchor.y * f - lift)
+	_sprite.scale = Vector2(f, f)
 
 func _contact_shadow() -> Texture2D:
 	var im := Image.create_empty(64, 24, false, Image.FORMAT_RGBA8)
