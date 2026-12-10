@@ -10,6 +10,12 @@ const SPELL_RADIUS := 19.0
 const SPELL_REACH := 102.0
 const SPELL_FIRST_ANGLE := -113.0
 const SPELL_ANGLE_STEP := -25.0
+# Approved tool treatment 04: plum glass plus two distinct colored arcs.
+const TOOL_HALO_INK := Color("#28183c")
+const TOOL_HALO_GLASS := Color("#35224de8")
+const TOOL_HALO_LILAC := Color("#dda8ff")
+const TOOL_HALO_CYAN := Color("#82dce9")
+const WAND_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
 const CLOCK_SIZE := Vector2(194, 69)
 const DESIGN := Vector2(1280, 720)
 # The texture is a decorative illustration, not a projected collision plate.
@@ -322,10 +328,9 @@ func vital_row_rect(i: int) -> Rect2:
 func draw_portrait() -> void:
 	var c := PORTRAIT_CENTER
 	var r := PORTRAIT_RADIUS
-	# Use the same dark purple weight as the map and inventory silhouettes.
-	draw_circle(c+Vector2(1.0,2.0),r+5.0,Color("#241634a8"),true,-1,true)
-	draw_circle(c,r+4.4,Color("#28183c"),true,-1,true)
-	draw_circle(c,r+1.6,Color("#e9baff"),true,-1,true)
+	# Thin dark outline, without an extra shadow or larger outer silhouette.
+	draw_circle(c, r + 2.4, TOOL_HALO_INK, true, -1.0, true)
+	draw_circle(c, r + 0.9, Color("#dfaff4"), true, -1.0, true)
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	for i in 96:
@@ -385,27 +390,48 @@ func clock_line(label: String, baseline: float, point_size: int, color: Color) -
 	var width := PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
 	draw_string(PIXEL,Vector2(CLOCK_TEXT_CENTER-width*0.5,baseline),label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size,color)
 
+# Common material for the selected wand and spell buttons.
+# All rings scale within the existing pointer bounds.
+func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
+	var weight := clampf(radius / 24.0, 0.85, 2.4)
+	var rim := radius - weight * .6
+	draw_arc(center + Vector2(0.55, .9) * weight, rim + weight * .3, 0.0, TAU, 64,
+		Color("#21143386"), weight * 1.1, true)
+	draw_circle(center, rim, TOOL_HALO_GLASS, true, -1.0, true)
+	draw_arc(center, rim, 0.0, TAU, 64, TOOL_HALO_INK, weight * 1.25, true)
+	draw_arc(center, radius - weight * 2.25, 0.0, TAU, 64,
+		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
+	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
+	draw_arc(center, radius - weight * 2.25, deg_to_rad(187.0), deg_to_rad(315.0), 42,
+		Color(TOOL_HALO_LILAC, .92 * intensity), weight * 1.12, true)
+	draw_arc(center, radius - weight * 4.65, deg_to_rad(24.0), deg_to_rad(128.0), 36,
+		Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
+
+
 func draw_tools() -> void:
 	if active_tool() == "wand":
 		for i in SPELL_COUNT:
 			var p := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
 			var chosen: bool = i == owner_view.magic.selected
 			var cooldown: float = owner_view.magic.cooldowns[i]
-			draw_circle(p + Vector2(1, 2), SPELL_RADIUS + 2.0, Color("#281b43a8"), true, -1.0, true)
-			draw_circle(p, SPELL_RADIUS + 1.0, INK, true, -1.0, true)
-			draw_circle(p, SPELL_RADIUS - 1.6, Color("#f5ddff") if chosen else Color("#e3d2f3"), true, -1.0, true)
+			draw_double_halo(p, SPELL_RADIUS + 1.0, 1.0 if chosen else .75)
 			var art_size := _spell_images[i].get_size()
-			var icon_size := art_size * (28.0 / maxf(art_size.x, art_size.y))
+			var icon_size := art_size * (26.0 / maxf(art_size.x, art_size.y))
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:
-				draw_arc(p, SPELL_RADIUS - 3.0, 0.0, TAU, 48, Color("#fff1fe"), 1.1, true)
+				draw_arc(p, SPELL_RADIUS + 1.8, deg_to_rad(199.0), deg_to_rad(311.0), 32,
+					Color("#fff1fe"), 1.1, true)
 			if cooldown > 0.0:
 				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
-	var icon := art("tools/radial/" + active_tool())
-	draw_texture_rect(icon, Rect2(Vector2.ONE * -TOOL_ICON_RADIUS, Vector2.ONE * TOOL_ICON_RADIUS * 2.0), false)
+		draw_double_halo(Vector2.ZERO, 51.0, 1.0)
+		# The approved symbol is separate from the holder so it stays untouched.
+		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
+	else:
+		var icon := art("tools/radial/" + active_tool())
+		draw_texture_rect(icon, Rect2(Vector2.ONE * -TOOL_ICON_RADIUS, Vector2.ONE * TOOL_ICON_RADIUS * 2.0), false)
 
 
 func draw_map() -> void:
