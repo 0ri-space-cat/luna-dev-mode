@@ -46,7 +46,7 @@ func _test() -> void:
 	assert(hud.items.size()==6)
 	assert(hud.mouse_down(hud.screen(hud.bag_rect().get_center())))
 	assert(hud.bag_open and hud.hit(hud.screen(hud.slot_rect(0).get_center()))=="ITEM_HEALTH_POTION")
-	assert(hud.mouse_down(hud.screen(hud.TOOL_ORIGIN)))
+	assert(hud.mouse_down(hud.tool_center()))
 	assert(hud.wheel_open)
 	assert(hud.mouse_up(hud.screen(hud.wheel_slot(hud.wheel_center(),0))))
 	assert(not hud.wheel_open and hud.active_tool()=="wand")
