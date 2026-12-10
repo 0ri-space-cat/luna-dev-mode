@@ -19,11 +19,20 @@ func _init() -> void:
 func has_pose(bank: String, slot: int) -> bool:
 	return pose_rows.get(bank, {}).has(str(slot))
 
+static func ink_finish_for(bank: String) -> float:
+	if bank in ["empty/walk/east", "empty/walk/west"]:
+		return 1.0
+	if bank == "wand/cast/east":
+		return 0.32
+	return 0.0
+
+
 func select(bank: String, slot: int) -> void:
 	var token := "%s#%d" % [bank, slot]
 	if token == _last:
 		return
 	_last = token
+	pose_material.set_shader_parameter(&"ink_finish", ink_finish_for(bank))
 	var row: Dictionary = pose_rows.get(bank, {}).get(str(slot), {})
 	var y: Array = row.get("y", [0.0, 620.0])
 	var colors: Array = row.get("rgb", [])

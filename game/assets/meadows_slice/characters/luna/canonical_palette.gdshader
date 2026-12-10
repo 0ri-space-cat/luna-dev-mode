@@ -8,12 +8,43 @@ uniform vec3 hair_delta = vec3(0.0);
 uniform vec3 shorts_delta = vec3(0.0);
 uniform vec3 skin_delta = vec3(0.0);
 uniform vec3 ink_delta = vec3(0.0);
+// Scoped to the softer profile walk. Source atlas geometry and UVs stay intact.
+uniform float ink_finish : hint_range(0.0, 1.0) = 0.0;
+
+float tone(vec3 rgb) {
+	return dot(rgb, vec3(0.25, 0.60, 0.15));
+}
+
+vec4 refine_line(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w, float amount) {
+	// Use a four-way, sub-texel footprint instead of a blur/sharpen pass over
+	// the character. Avoid RGB from transparent padding and keep the stroke core.
+	float luma = tone(c.rgb);
+	vec4 edge = vec4(tone(n.rgb), tone(s.rgb), tone(e.rgb), tone(w.rgb)) - luma;
+	vec4 candidates = smoothstep(vec4(0.045), vec4(0.22), edge)
+		* smoothstep(vec4(0.62), vec4(0.94), vec4(n.a, s.a, e.a, w.a));
+	float aggregate = dot(candidates, vec4(1.0));
+	vec3 pigment = (n.rgb * candidates.x + s.rgb * candidates.y + e.rgb * candidates.z
+		+ w.rgb * candidates.w) / max(aggregate, 0.0001);
+	float shoulder = smoothstep(0.065, 0.18, luma) * (1.0 - smoothstep(0.24, 0.43, luma))
+		* smoothstep(0.48, 0.95, c.a);
+	c.rgb = mix(c.rgb, pigment, 0.52 * amount * shoulder * min(aggregate, 1.0));
+	c.a = mix(c.a, smoothstep(0.12, 0.88, c.a), 0.48 * amount);
+	return c;
+}
 
 float span(float t, float lo0, float lo1, float hi0, float hi1) {
 	return smoothstep(lo0, lo1, t) * (1.0 - smoothstep(hi0, hi1, t));
 }
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
+	if (ink_finish > 0.0 && c.a > 0.0) {
+		vec2 tap = TEXTURE_PIXEL_SIZE * 0.90;
+		c = refine_line(c,
+			texture(TEXTURE, UV - vec2(0.0, tap.y)),
+			texture(TEXTURE, UV + vec2(0.0, tap.y)),
+			texture(TEXTURE, UV + vec2(tap.x, 0.0)),
+			texture(TEXTURE, UV - vec2(tap.x, 0.0)), ink_finish);
+	}
 	vec3 rgb = c.rgb * 255.0;
 	float y = clamp((UV.y / TEXTURE_PIXEL_SIZE.y - cel_y.x) / max(cel_y.y - cel_y.x, 1.0), 0.0, 1.0);
 	float r = rgb.r, g = rgb.g, b = rgb.b;

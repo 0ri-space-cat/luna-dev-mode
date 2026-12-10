@@ -1,0 +1,90 @@
+{
+  "leya-eyes-hand-source.zip": {
+    "bytes": 4459349,
+    "sha256": "be36f11ac08395fe1370e115a37fc7fa8f6790024087632e546cf39f581df2d0",
+    "parts": [
+      "leya-eyes-hand-source.zip"
+    ]
+  },
+  "luna-empty-motion-hd-source.zip": {
+    "bytes": 20887914,
+    "sha256": "eb15114a43e02e7fead91134e80c48b9667f5bdde0c812d1e01511ad52a778cd",
+    "parts": [
+      "luna-empty-motion-hd-source.zip.part01",
+      "luna-empty-motion-hd-source.zip.part02",
+      "luna-empty-motion-hd-source.zip.part03",
+      "luna-empty-motion-hd-source.zip.part04",
+      "luna-empty-motion-hd-source.zip.part05",
+      "luna-empty-motion-hd-source.zip.part06"
+    ]
+  },
+  "luna-item-hd-source.zip": {
+    "bytes": 20381559,
+    "sha256": "5d747eeeeb4ba4658aada0ffcd9ee386333ea28460342d0528e7ef99f8a530e7",
+    "parts": [
+      "luna-item-hd-source.zip.part01",
+      "luna-item-hd-source.zip.part02",
+      "luna-item-hd-source.zip.part03",
+      "luna-item-hd-source.zip.part04",
+      "luna-item-hd-source.zip.part05",
+      "luna-item-hd-source.zip.part06"
+    ]
+  },
+  "meadows-composition-selection-v42.zip": {
+    "bytes": 17665932,
+    "sha256": "a5637559ef4036bb27bdfd3154ab8cc5604ed861387ce8ebce791e916aca72d1",
+    "parts": [
+      "meadows-composition-selection-v42.zip.part01",
+      "meadows-composition-selection-v42.zip.part02",
+      "meadows-composition-selection-v42.zip.part03",
+      "meadows-composition-selection-v42.zip.part04",
+      "meadows-composition-selection-v42.zip.part05"
+    ]
+  },
+  "meadows-composition-start.zip": {
+    "bytes": 3585284,
+    "sha256": "b3da859eda9cf22cdafe670953ae5342287f268620fd964f847ec2b7e149fb8d",
+    "parts": [
+      "meadows-composition-start.zip"
+    ]
+  },
+  "miya-sprite-qa-source.zip": {
+    "bytes": 11008366,
+    "sha256": "c83f8ba064a2b5314eaae30d3018b4153abd7992f4a9a695221cc59c6c4da333",
+    "parts": [
+      "miya-sprite-qa-source.zip.part01",
+      "miya-sprite-qa-source.zip.part02",
+      "miya-sprite-qa-source.zip.part03"
+    ]
+  },
+  "oni-ori-contact-source.zip": {
+    "bytes": 3575754,
+    "sha256": "4a77ab8d5803f03e2dec51176b9faea5574ef56634548cc57337c4d62213da08",
+    "parts": [
+      "oni-ori-contact-source.zip"
+    ]
+  },
+  "roster-dismount-source.zip": {
+    "bytes": 4968870,
+    "sha256": "f0d4e805a852befa8343ce1660b95730ebf0768093511d3f81d15a8ba63820e6",
+    "parts": [
+      "roster-dismount-source.zip.part01",
+      "roster-dismount-source.zip.part02"
+    ]
+  },
+  "toffi-forward-v4-source.zip": {
+    "bytes": 2924132,
+    "sha256": "9914893d80e15d54f4b015a3d8ee40ae2f2fcfb5307ea8c2319c02666b7e15f2",
+    "parts": [
+      "toffi-forward-v4-source.zip"
+    ]
+  },
+  "yuki-coat-source.zip": {
+    "bytes": 6945756,
+    "sha256": "a9bde89ac9dc0e8ba0a25fff0dcb04b126e66ac10158f4c1e7a1791ca79f4410",
+    "parts": [
+      "yuki-coat-source.zip.part01",
+      "yuki-coat-source.zip.part02"
+    ]
+  }
+}
