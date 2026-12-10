@@ -4,8 +4,10 @@ signal picked(target: String)
 const ROOT := "res://assets/meadows_slice/ui/"
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#3d255e")
-# Warm white sampled from the approved minimap's outer sticker edge.
+# Two strokes and a quiet, independent shadow, like the approved minimap.
 const STICKER_RIM := Color("#fef9f6")
+const STICKER_INK := Color("#3f154e")
+const STICKER_SHADOW_TINT := Color(1.0, 1.0, 1.0, .72)
 const STICKER_MATTE_PAD := 6.0
 const STICKER_MATTE_ROOT := "res://assets/meadows_slice/ui/sticker_mattes/"
 const CLOCK_MATTES: Array[Texture2D] = [
@@ -146,6 +148,7 @@ func setup(view: Node) -> void:
 	_bag_shadow.show_behind_parent = true
 	_bag_shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bag_shadow.texture = _soft_shadow
+	_bag_shadow.self_modulate = STICKER_SHADOW_TINT
 	add_child(_bag_shadow)
 	_bag_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bag_matte.show_behind_parent = true
@@ -339,7 +342,7 @@ func _draw() -> void:
 		for i in items.size():
 			var shade := slot_rect(i).grow(10.0)
 			shade.position.y += 3.0
-			draw_texture_rect(_soft_shadow, shade, false)
+			draw_texture_rect(_soft_shadow, shade, false, STICKER_SHADOW_TINT)
 		for i in items.size():
 			var r := slot_rect(i)
 			draw_texture_rect(SLOT_MATTE, r.grow(STICKER_MATTE_PAD), false)
@@ -468,7 +471,7 @@ func draw_vitals() -> void:
 
 func draw_clock() -> void:
 	var phase: int = owner_view.world_clock.phase()
-	draw_texture_rect(_soft_shadow, Rect2(-25.0, -20.0, 244.0, 116.0), false)
+	draw_texture_rect(_soft_shadow, Rect2(-25.0, -20.0, 244.0, 116.0), false, STICKER_SHADOW_TINT)
 	var face := Rect2(Vector2.ZERO, CLOCK_SIZE)
 	draw_texture_rect(CLOCK_MATTES[phase], face.grow(STICKER_MATTE_PAD), false)
 	draw_texture_rect(CLOCK_ART[phase], face, false)
@@ -490,10 +493,16 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	var upper_radius := glass_radius - maxf(2.5, weight * 1.8)
 	var lower_radius := upper_radius - weight * 2.4
 	var shade := Vector2.ONE * (radius * 1.45 + 3.0)
-	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false)
-	var rim_width := 2.4 if radius < 30.0 else 3.6
-	draw_arc(center, glass_radius + rim_width * .45, 0.0, TAU, 96, STICKER_RIM, rim_width, true)
+	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false, STICKER_SHADOW_TINT)
+	var ink_width := 1.95 if radius < 30.0 else 2.65
+	var light_width := 1.1 if radius < 30.0 else 1.65
+	var ink_inner := glass_radius - .4
+	var transition := ink_inner + ink_width
+	# Slight overlap prevents a translucent seam between the antialiased strokes.
 	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)
+	draw_arc(center, transition + (light_width - .35) * .5, 0.0, TAU, 96,
+		STICKER_RIM, light_width + .35, true)
+	draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
 	draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
@@ -530,7 +539,7 @@ func draw_tools() -> void:
 		var face := Rect2(Vector2.ONE * -TOOL_ICON_RADIUS, Vector2.ONE * TOOL_ICON_RADIUS * 2.0)
 		var shade := face.grow(17.0)
 		shade.position.y += 4.0
-		draw_texture_rect(_soft_shadow, shade, false)
+		draw_texture_rect(_soft_shadow, shade, false, STICKER_SHADOW_TINT)
 		if not _tool_mattes.has(tool):
 			var path := STICKER_MATTE_ROOT + "tool_" + tool + ".png"
 			_tool_mattes[tool] = load(path) if ResourceLoader.exists(path) else null

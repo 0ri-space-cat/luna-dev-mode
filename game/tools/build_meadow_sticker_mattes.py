@@ -1,4 +1,4 @@
-"""Rebuild cream silhouette mattes from their existing transparent HUD art.
+"""Rebuild plum-and-cream silhouette mattes from their existing transparent HUD art.
 
 Run with Python, Pillow, NumPy, and SciPy. Original art is never rewritten.
 """
@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1] / "assets/meadows_slice/ui"
 DEST = ROOT / "sticker_mattes"
 SCALE = 4
 PAD = 6
-RIM = "#fef9f6"  # Rounded exterior sample from approved painted Meadows map.
+RIM = "#fef9f6"  # Warm exterior highlight of the approved minimap.
+INK = "#3f154e"  # Deep plum on the interior edge of that same plate.
 
 
 def smoothstep(low, high, value):
@@ -20,7 +21,7 @@ def smoothstep(low, high, value):
     return t * t * (3 - 2 * t)
 
 
-def write_matte(name, art_path, width, height, thickness, *, trim_baked_ink=False):
+def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_baked_ink=False):
     with Image.open(ROOT / art_path) as source:
         art = source.convert("RGBA").resize((width * SCALE, height * SCALE), Image.Resampling.LANCZOS)
     alpha = art.getchannel("A")
@@ -37,13 +38,19 @@ def write_matte(name, art_path, width, height, thickness, *, trim_baked_ink=Fals
         alpha = Image.fromarray(np.rint(a * (1 - ink * exterior) * 255).astype("uint8"))
     expanded = Image.new("L", ((width + 2 * PAD) * SCALE, (height + 2 * PAD) * SCALE))
     expanded.paste(alpha, (PAD * SCALE, PAD * SCALE))
-    radius = round(thickness * SCALE)
-    yy, xx = np.ogrid[-radius:radius + 1, -radius:radius + 1]
-    disk = xx * xx + yy * yy <= radius * radius
-    edge = maximum_filter(np.asarray(expanded), footprint=disk, mode="constant")
-    mask = Image.fromarray(edge).filter(ImageFilter.GaussianBlur(SCALE * .20))
-    rgba = Image.new("RGBA", expanded.size, RIM)
-    rgba.putalpha(mask)
+    def coating(color, thickness):
+        radius = round(thickness * SCALE)
+        yy, xx = np.ogrid[-radius:radius + 1, -radius:radius + 1]
+        disk = xx * xx + yy * yy <= radius * radius
+        edge = maximum_filter(np.asarray(expanded), footprint=disk, mode="constant")
+        mask = Image.fromarray(edge).filter(ImageFilter.GaussianBlur(SCALE * .16))
+        pass_image = Image.new("RGBA", expanded.size, color)
+        pass_image.putalpha(mask)
+        return pass_image
+
+    # Composite the dark inner silhouette over the wider, thinner light edge.
+    # Both are obscured by the real art; the effect never paints its details.
+    rgba = Image.alpha_composite(coating(RIM, inner_ink + outer_light), coating(INK, inner_ink))
     rgba.resize(((width + 2 * PAD) * 2, (height + 2 * PAD) * 2), Image.Resampling.LANCZOS).save(
         DEST / f"{name}.png", optimize=True
     )
@@ -52,10 +59,11 @@ def write_matte(name, art_path, width, height, thickness, *, trim_baked_ink=Fals
 if __name__ == "__main__":
     DEST.mkdir(parents=True, exist_ok=True)
     for phase in ("morning", "day", "evening", "night"):
-        write_matte(f"clock_{phase}", f"clock/meadows_signal/{phase}.webp", 194, 69, 3.7)
-    write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.8, trim_baked_ink=True)
-    write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.8, trim_baked_ink=True)
-    # Adjacent cards are only three logical pixels apart.
-    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, 1.3)
+        write_matte(f"clock_{phase}", f"clock/meadows_signal/{phase}.webp", 194, 69, 2.65, 1.65)
+    write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.35, 1.55, trim_baked_ink=True)
+    write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 1.55, trim_baked_ink=True)
+    # Existing slot art already contains a dark border. Preserve it; add only
+    # a narrow ink extension and light edge so adjacent cards never touch.
+    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, .25, 1.0)
     for tool in ("prism", "camera", "compass", "hourglass", "scroll"):
-        write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 3.4)
+        write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 1.55)
