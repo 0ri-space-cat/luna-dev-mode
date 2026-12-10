@@ -4,6 +4,20 @@ signal picked(target: String)
 const ROOT := "res://assets/meadows_slice/ui/"
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#3d255e")
+# Warm white sampled from the approved minimap's outer sticker edge.
+const STICKER_RIM := Color("#fef9f6")
+const STICKER_MATTE_PAD := 6.0
+const STICKER_MATTE_ROOT := "res://assets/meadows_slice/ui/sticker_mattes/"
+const CLOCK_MATTES: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_morning.png"),
+	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_day.png"),
+	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_evening.png"),
+	preload("res://assets/meadows_slice/ui/sticker_mattes/clock_night.png"),
+]
+const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
+const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
+const SLOT_MATTE = preload("res://assets/meadows_slice/ui/sticker_mattes/inventory_slot.png")
+
 const TOOL_FROM_CORNER := Vector2(79, 73)
 const TOOL_ICON_RADIUS := 65.0
 const SPELL_RADIUS := 19.0
@@ -82,6 +96,8 @@ var map_large := false
 var _world_map := WORLD_MAP.new()
 var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
+var _bag_matte := TextureRect.new()
+var _tool_mattes := {}
 var _bag_art := TextureRect.new()
 var bag_open := false:
 	set(value):
@@ -131,6 +147,11 @@ func setup(view: Node) -> void:
 	_bag_shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bag_shadow.texture = _soft_shadow
 	add_child(_bag_shadow)
+	_bag_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bag_matte.show_behind_parent = true
+	_bag_matte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bag_matte.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_bag_matte)
 	_bag_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bag_art.show_behind_parent = true
 	_bag_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -162,6 +183,10 @@ func _update_bag_art() -> void:
 	_bag_art.texture = art("inventory/backpack_open" if bag_open else "inventory/backpack_closed")
 	_bag_art.position = screen(r.position)
 	_bag_art.size = screen(r.size)
+	var matte := r.grow(STICKER_MATTE_PAD)
+	_bag_matte.texture = BAG_MATTE_OPEN if bag_open else BAG_MATTE_CLOSED
+	_bag_matte.position = screen(matte.position)
+	_bag_matte.size = screen(matte.size)
 	var shadow := r.grow_individual(20.0, 11.0, 20.0, 22.0)
 	_bag_shadow.position = screen(shadow.position)
 	_bag_shadow.size = screen(shadow.size)
@@ -310,8 +335,14 @@ func _draw() -> void:
 		draw_map()
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if bag_open:
+		# Paint the entire row's soft shadows before the neighboring stickers.
+		for i in items.size():
+			var shade := slot_rect(i).grow(10.0)
+			shade.position.y += 3.0
+			draw_texture_rect(_soft_shadow, shade, false)
 		for i in items.size():
 			var r := slot_rect(i)
+			draw_texture_rect(SLOT_MATTE, r.grow(STICKER_MATTE_PAD), false)
 			draw_texture_rect(art("inventory/slots/5"),r,false,Color(1,0.70,0.70) if i in locked_slots else Color.WHITE)
 			if not items[i].is_empty():
 				draw_texture_rect(art("inventory/items/"+ITEM_ART[items[i]]),Rect2(r.position+Vector2(10,12),Vector2(33,33)),false)
@@ -438,7 +469,9 @@ func draw_vitals() -> void:
 func draw_clock() -> void:
 	var phase: int = owner_view.world_clock.phase()
 	draw_texture_rect(_soft_shadow, Rect2(-25.0, -20.0, 244.0, 116.0), false)
-	draw_texture_rect(CLOCK_ART[phase],Rect2(Vector2.ZERO,CLOCK_SIZE),false)
+	var face := Rect2(Vector2.ZERO, CLOCK_SIZE)
+	draw_texture_rect(CLOCK_MATTES[phase], face.grow(STICKER_MATTE_PAD), false)
+	draw_texture_rect(CLOCK_ART[phase], face, false)
 	clock_line(PHASE_WORDS[phase], 28.0, 7, CLOCK_PHASE_INK[phase])
 	clock_line(clock_string(), 45.0, 12, Color("#fff3ff"))
 
@@ -458,6 +491,8 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	var lower_radius := upper_radius - weight * 2.4
 	var shade := Vector2.ONE * (radius * 1.45 + 3.0)
 	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false)
+	var rim_width := 2.4 if radius < 30.0 else 3.6
+	draw_arc(center, glass_radius + rim_width * .45, 0.0, TAU, 96, STICKER_RIM, rim_width, true)
 	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)
 	draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
@@ -490,8 +525,19 @@ func draw_tools() -> void:
 		# The approved symbol is separate from the holder so it stays untouched.
 		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
 	else:
-		var icon := art("tools/radial/" + active_tool())
-		draw_texture_rect(icon, Rect2(Vector2.ONE * -TOOL_ICON_RADIUS, Vector2.ONE * TOOL_ICON_RADIUS * 2.0), false)
+		var tool := active_tool()
+		var icon := art("tools/radial/" + tool)
+		var face := Rect2(Vector2.ONE * -TOOL_ICON_RADIUS, Vector2.ONE * TOOL_ICON_RADIUS * 2.0)
+		var shade := face.grow(17.0)
+		shade.position.y += 4.0
+		draw_texture_rect(_soft_shadow, shade, false)
+		if not _tool_mattes.has(tool):
+			var path := STICKER_MATTE_ROOT + "tool_" + tool + ".png"
+			_tool_mattes[tool] = load(path) if ResourceLoader.exists(path) else null
+		var matte: Texture2D = _tool_mattes[tool]
+		if matte != null:
+			draw_texture_rect(matte, face.grow(STICKER_MATTE_PAD), false)
+		draw_texture_rect(icon, face, false)
 
 
 func draw_map() -> void:
