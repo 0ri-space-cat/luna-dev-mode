@@ -4,7 +4,6 @@ signal picked(target: String)
 const ROOT := "res://assets/meadows_slice/ui/"
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#3d255e")
-const MAP_ORIGIN := Vector2(1178, 92)
 const TOOL_ORIGIN := Vector2(1201, 647)
 const DESIGN := Vector2(1280, 720)
 const MAP_SIZE_WORLD := Vector2(1280,720)
@@ -21,29 +20,25 @@ const VITAL_ORIGIN := Vector2(111, 12)
 const VITAL_ROW := 31.0
 const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
-const MAP_LAND := [
-	[Vector2(0,0),Vector2(.44,0),Vector2(.53,.19),Vector2(.38,.28),Vector2(.19,.28),Vector2(.06,.53),Vector2(0,.62)],
-	[Vector2(.73,.03),Vector2(1,0),Vector2(1,.46),Vector2(.92,.44),Vector2(.85,.25),Vector2(.76,.19)],
-	[Vector2(.55,.93),Vector2(.77,.71),Vector2(.91,.67),Vector2(1,.51),Vector2(1,1),Vector2(.54,1)],
-]
-const STREAMS := [
-	[Vector2(.41,.015),Vector2(.445,.11),Vector2(.425,.20),Vector2(.50,.225),Vector2(.61,.15),Vector2(.73,.18),Vector2(.86,.25),Vector2(1,.37)],
-	[Vector2(.13,.21),Vector2(.151,.29),Vector2(.144,.43),Vector2(.053,.51),Vector2(.02,.59)],
-]
-# Hand-placed details from the landscape composition, not collision geometry.
-const MAP_TERRACES := [
-	[Vector2(.01,.17),Vector2(.13,.21),Vector2(.21,.17),Vector2(.30,.16),Vector2(.34,.10),Vector2(.39,.08)],
-	[Vector2(.77,.10),Vector2(.83,.14),Vector2(.9,.16),Vector2(.98,.20)],
-	[Vector2(.57,.94),Vector2(.69,.85),Vector2(.82,.81),Vector2(.93,.68)],
-]
-const MAP_FLOWERS := [Vector2(.29,.38),Vector2(.35,.29),Vector2(.42,.43),Vector2(.55,.28),Vector2(.66,.38),Vector2(.74,.58),Vector2(.37,.70),Vector2(.22,.62)]
-const MAP_GROVES := [Vector2(.02,.23),Vector2(.075,.19),Vector2(.11,.12),Vector2(.057,.07),
-	Vector2(.98,.37),Vector2(.92,.44),Vector2(.83,.71),Vector2(.77,.83),Vector2(.67,.89)]
+const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
+const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow.svg")
+const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/stickers/luna.svg")
+const MAP_STICKERS := {
+	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers/tree.svg"),
+	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers/fox.svg"),
+	"cat": preload("res://assets/meadows_slice/ui/minimap/stickers/cat.svg"),
+	"fridge": preload("res://assets/meadows_slice/ui/minimap/stickers/fridge.svg"),
+	"slime": preload("res://assets/meadows_slice/ui/minimap/stickers/slime.svg"),
+	"DONUT": preload("res://assets/meadows_slice/ui/minimap/stickers/donut.svg"),
+	"HEALTH_POTION": preload("res://assets/meadows_slice/ui/minimap/stickers/potion.svg"),
+	"MAP": preload("res://assets/meadows_slice/ui/minimap/stickers/map.svg"),
+}
 
 var owner_view: Node
 var zoom_steps := 0
 var map_visible := true
 var map_large := false
+var _world_map := WORLD_MAP.new()
 var bag_open := false
 var items: Array[String] = ["HEALTH_POTION","MAP","DONUT","","",""]
 var locked_slots: Array[int] = []
@@ -60,8 +55,28 @@ var _portrait: Texture2D
 func setup(view: Node) -> void:
 	owner_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	get_viewport().size_changed.connect(queue_redraw)
+	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
+	add_child(_world_map)
+	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_map.landmarks = WORLD_MAP.LANDMARKS
+	_world_map.routes = WORLD_MAP.ROUTES
+	# QA fixture only visits Meadows; never fabricate the player's campaign discoveries.
+	var known: Array[String] = [WORLD_MAP.Meadows.LOCATION_ID]
+	_world_map.show_places(known,known[0])
+	_world_map.hide()
+	_resize_map()
+
+func _resize_map() -> void:
+	var visible_size := get_viewport_rect().size
+	_world_map.size = Vector2(680,440)*vitals_scale(visible_size)
+	_world_map.position = (visible_size-_world_map.size)*.5
+	queue_redraw()
+
+func toggle_world_map() -> void:
+	map_large = not map_large
+	_world_map.visible = map_large
+	queue_redraw()
 
 func art(key: String) -> Texture2D:
 	if not _art.has(key):
@@ -74,8 +89,20 @@ func logical(point: Vector2) -> Vector2:
 func screen(point: Vector2) -> Vector2:
 	return point * (get_viewport_rect().size / DESIGN)
 
+# Rect in viewport pixels, with a uniform scale and top-right anchoring;
+# the art and live points use one linear transform from the stage's world.
+func map_rect() -> Rect2:
+	var visible_size := get_viewport_rect().size
+	var k := vitals_scale(visible_size)
+	var size_px := Vector2(176.0+6.0*zoom_steps,99.0+3.375*zoom_steps)*k
+	return Rect2(Vector2(visible_size.x-size_px.x-10.0*k,8.0*k),size_px)
+
 func map_origin() -> Vector2:
-	return Vector2(640,354) if map_large else MAP_ORIGIN
+	return logical(map_rect().get_center())
+
+func map_screen_point(world: Vector2) -> Vector2:
+	var r := map_rect()
+	return r.position + (world / MAP_SIZE_WORLD) * r.size
 
 func bag_rect() -> Rect2:
 	return Rect2(10,552 if bag_open else 571,127,156 if bag_open else 137)
@@ -93,7 +120,7 @@ func hit(point: Vector2) -> String:
 	for i in 3:
 		if vital_row_rect(i).has_point(q):return ["HEALTH","MANA","STAMINA"][i]
 	if Rect2(893,15,184,68).has_point(p):return "CLOCK"
-	if map_visible and p.distance_to(map_origin()) < (237.0 if map_large else 88.0):return "MINIMAP"
+	if map_visible and map_rect().has_point(point):return "MINIMAP"
 	if bag_rect().has_point(p):return "BACKPACK"
 	if bag_open:
 		for i in items.size():
@@ -124,24 +151,15 @@ func anchor_for(id: String) -> Vector2:
 	return Vector2(640,360)
 
 func mouse_down(point: Vector2) -> bool:
-	var p := logical(point)
+	if map_large:return true
 	var id := hit(point)
 	if surveying:
 		picked.emit(id)
 		return true
-	if map_visible:
-		var z := p - map_origin()
-		var r := 219.0 if map_large else 74.0
-		if z.distance_to(Vector2(r*.85,r*.56)) <= 14:
-			zoom_steps = mini(zoom_steps + 1,3)
-			return true
-		if z.distance_to(Vector2(r*.66,r*.82)) <= 14:
-			zoom_steps = maxi(zoom_steps - 1,0)
-			return true
 	match id:
 		"BACKPACK":bag_open = not bag_open;slot_selected = -1;return true
 		"WAND_SLOT":tool_down=true;wheel_open=true;return true
-		"MINIMAP":map_large = not map_large;return true
+		"MINIMAP":toggle_world_map();return true
 	if id.begins_with("SPELL_"):
 		owner_view.magic.select(int(id.trim_prefix("SPELL_")))
 		return true
@@ -175,7 +193,10 @@ func _draw() -> void:
 	draw_vitals()
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	draw_clock()
-	if map_visible:draw_map(map_origin(),219 if map_large else 77)
+	if map_visible:
+		draw_set_transform(Vector2.ZERO)
+		draw_map()
+		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	draw_texture_rect(art("inventory/backpack_open" if bag_open else "inventory/backpack_closed"),bag_rect(),false)
 	if bag_open:
 		for i in items.size():
@@ -205,7 +226,7 @@ func selection_extent(id:String)->Vector2:
 	match id:
 		"LUNA":return Vector2(69,118)
 		"MEADOW_MAPLE":return Vector2(118,135)
-		"MINIMAP":return Vector2.ONE*(219.0 if map_large else 86.0)
+		"MINIMAP":return logical(map_rect().size*.5)
 		"BACKPACK":return bag_rect().size*.54
 		"PORTRAIT":return vitals_anchor(Vector2.ONE*(PORTRAIT_RADIUS+4.0))
 		"HEALTH","MANA","STAMINA":return vitals_anchor(Vector2(VITAL_WIDTH*.5,VITAL_ROW*.47))
@@ -299,59 +320,18 @@ func draw_tools() -> void:
 	var icon := art("tools/radial/"+active_tool())
 	draw_texture_rect(icon,Rect2(TOOL_ORIGIN-Vector2(66,66),Vector2(132,132)),false)
 
-func map_vec(uv: Vector2, center: Vector2, r: float) -> Vector2:
-	var zoom := 1.0 + zoom_steps*.16
-	var q := (uv-Vector2(.5,.5))*1.78*zoom
-	return center+q.limit_length(.98)*r
-
-func draw_map(c: Vector2,r: float) -> void:
-	draw_circle(c+Vector2(2,3),r+7,INK,true,-1,true)
-	draw_circle(c,r+5,Color("#b28ad6"),true,-1,true)
-	draw_circle(c,r+2,Color("#563871"),true,-1,true)
-	draw_circle(c,r,Color("#a9c45a"),true,-1,true)
-	for j in MAP_LAND.size():
-		var p := PackedVector2Array()
-		for uv in MAP_LAND[j]:p.append(map_vec(uv,c,r))
-		draw_colored_polygon(p,[Color("#608357"),Color("#7fa557"),Color("#647f62")][j])
-	for line in MAP_TERRACES:
-		var p := PackedVector2Array()
-		for uv in line:p.append(map_vec(uv,c,r-4))
-		draw_polyline(p,Color("#805c83"),r*.052,true)
-		draw_polyline(p,Color("#ba9db8"),r*.024,true)
-	for uv in MAP_GROVES:
-		var q:=map_vec(uv,c,r-9)
-		draw_circle(q+Vector2(1,2),r*.052,Color("#56774d"),true,-1,true)
-		draw_circle(q,r*.045,Color("#77a954"),true,-1,true)
-	for uv in MAP_FLOWERS:
-		var q:=map_vec(uv,c,r-4)
-		draw_circle(q,r*.021,Color("#efc3b4"),true,-1,true)
-		draw_circle(q+Vector2(r*.03,r*.013),r*.014,Color("#f5dd9d"),true,-1,true)
-
-	for line in STREAMS:
-		var p := PackedVector2Array()
-		for uv in line:p.append(map_vec(uv,c,r-4))
-		draw_polyline(p,Color("#446f8a"),r*.085,true)
-		draw_polyline(p,Color("#6ccce2"),r*.050,true)
+func draw_map() -> void:
+	draw_texture_rect(MAP_ART,map_rect(),false)
 	var marks: Dictionary = owner_view.map_points()
+	var k := vitals_scale(get_viewport_rect().size)
 	for kind in marks:
-		var pos := map_vec(marks[kind] / MAP_SIZE_WORLD,c,r-12)
-		var pin := art("minimap/markers/"+kind)
-		var side := 28.0 if map_large else 18.0
-		draw_texture_rect(pin,Rect2(pos-Vector2.ONE*side*.5,Vector2.ONE*side),false)
-	var marker := map_vec(owner_view.actor.position / MAP_SIZE_WORLD,c,r-8)
-	var tri := PackedVector2Array([marker+Vector2(0,-7),marker+Vector2(5,5),marker+Vector2(0,3),marker+Vector2(-5,5)])
-	draw_colored_polygon(tri,Color("#713ac7"))
-	var outline := tri.duplicate()
-	outline.append(tri[0])
-	draw_polyline(outline,Color("#f5dffd"),1.1,true)
-	zoom_button(c+Vector2(r*.85,r*.56),true)
-	zoom_button(c+Vector2(r*.66,r*.82),false)
+		if not MAP_STICKERS.has(kind):continue
+		draw_sticker(MAP_STICKERS[kind],map_screen_point(marks[kind]),23.0*k)
+	draw_sticker(MAP_PLAYER,map_screen_point(owner_view.actor.position),26.0*k)
 
-func zoom_button(p:Vector2,plus:bool)->void:
-	draw_circle(p,10,INK,true,-1,true)
-	draw_circle(p-Vector2(0,1),8,Color("#e5c5f8"),true,-1,true)
-	draw_line(p-Vector2(4,1),p+Vector2(4,-1),INK,2,true)
-	if plus:draw_line(p-Vector2(0,5),p+Vector2(0,3),INK,2,true)
+func draw_sticker(tex: Texture2D, foot: Vector2, width: float) -> void:
+	var dimensions := Vector2(width,width*tex.get_height()/tex.get_width())
+	draw_texture_rect(tex,Rect2(foot-dimensions*Vector2(.5,.91),dimensions),false)
 
 func word(p:Vector2,text:String,font_size:int,c:Color)->void:
 	draw_string_outline(PIXEL,p,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,2,Color("#29193c"))

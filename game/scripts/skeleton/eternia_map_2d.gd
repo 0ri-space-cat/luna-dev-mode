@@ -1,6 +1,28 @@
 extends Control
 ## A schematic of the ordinary travel network. Its diagram coordinates do not
 ## grant a destination in the simulation.
+const ISLAND_ID := "ET_START_ISLAND"
+const Meadows = preload("res://scripts/skeleton/meadows_layout.gd")
+const City = preload("res://scripts/skeleton/luma_city_layout.gd")
+const ForestBank = preload("res://scripts/skeleton/forest_bank_2d.gd")
+const Valley = preload("res://scripts/skeleton/valley_dry_layout.gd")
+const Coast = preload("res://scripts/skeleton/coast_layout.gd")
+const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
+const LANDMARKS := {
+	ISLAND_ID: [Vector2(0.15, 0.66), "Стартовый остров"],
+	Meadows.LOCATION_ID: [Vector2(0.36, 0.50), "Большие луга"],
+	City.CITY_ID: [Vector2(0.29, 0.15), "Люма"],
+	ForestBank.LOCATION_ID: [Vector2(0.58, 0.67), "Лес фей"],
+	Valley.LOCATION_ID: [Vector2(0.76, 0.42), "Долина водопадов"],
+	Coast.LOCATION_ID: [Vector2(0.87, 0.75), "Побережье"],
+	Mountain.MOUNTAIN: [Vector2(0.59, 0.14), "Горы"],
+}
+const ROUTES := [
+	[ISLAND_ID, Meadows.LOCATION_ID], [Meadows.LOCATION_ID, City.CITY_ID],
+	[Meadows.LOCATION_ID, ForestBank.LOCATION_ID], [ForestBank.LOCATION_ID, Valley.LOCATION_ID],
+	[Valley.LOCATION_ID, Coast.LOCATION_ID], [Meadows.LOCATION_ID, Mountain.MOUNTAIN],
+]
+
 const INK := Color("#ece8ff")
 const BORDER := Color("#695c8a")
 const ROUTE := Color("#afa0cc")

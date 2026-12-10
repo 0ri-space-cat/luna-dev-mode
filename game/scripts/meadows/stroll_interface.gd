@@ -120,6 +120,12 @@ func hold_step(dt: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if hud.map_large:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var map_key: Key = event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
+			if map_key in [KEY_ESCAPE,KEY_M]:hud.toggle_world_map()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and not event.echo:
 		var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
 		if key==KEY_TAB:
@@ -128,13 +134,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif key==KEY_HOME and event.pressed and _target.is_empty():
 			return_to_luna()
-		elif key==KEY_ESCAPE and event.pressed and (not _target.is_empty() or hud.surveying or hud.map_large):
-			if hud.map_large and _target.is_empty() and not hud.surveying:hud.map_large=false
-			else:close_target()
+		elif key==KEY_ESCAPE and event.pressed and (not _target.is_empty() or hud.surveying):
+			close_target()
 			get_viewport().set_input_as_handled()
 		elif event.pressed and _target.is_empty() and not hud.surveying:
 			if key==KEY_M:
-				hud.map_large=not hud.map_large
+				hud.toggle_world_map()
 				hud.map_visible=true
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4] and hud.active_tool()=="wand":
 				magic.select(int(key)-int(KEY_1))

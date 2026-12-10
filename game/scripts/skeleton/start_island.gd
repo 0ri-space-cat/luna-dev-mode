@@ -189,20 +189,8 @@ const AREA_LABELS := {
 	Mountain.MOUNTAIN: "Горы", Mountain.UPDRAFT: "Долина восходящего ветра", Mountain.SKY: "Небесные острова", Mountain.ORACLE: "Обзор Оракула",
 	Edge.ID: "Забытый край", Edge.SERVICE: "Служебный карман", Edge.BANK: "Скрытый берег", Edge.REFUGE: "Убежище",
 }
-const MAP_LANDMARKS := {
-	ISLAND_ID: [Vector2(0.15, 0.66), "Стартовый остров"],
-	Meadows.LOCATION_ID: [Vector2(0.36, 0.50), "Большие луга"],
-	City.CITY_ID: [Vector2(0.29, 0.15), "Люма"],
-	ForestBank.LOCATION_ID: [Vector2(0.58, 0.67), "Лес фей"],
-	Valley.LOCATION_ID: [Vector2(0.76, 0.42), "Долина водопадов"],
-	Coast.LOCATION_ID: [Vector2(0.87, 0.75), "Побережье"],
-	Mountain.MOUNTAIN: [Vector2(0.59, 0.14), "Горы"],
-}
-const MAP_ROUTES := [
-	[ISLAND_ID, Meadows.LOCATION_ID], [Meadows.LOCATION_ID, City.CITY_ID],
-	[Meadows.LOCATION_ID, ForestBank.LOCATION_ID], [ForestBank.LOCATION_ID, Valley.LOCATION_ID],
-	[Valley.LOCATION_ID, Coast.LOCATION_ID], [Meadows.LOCATION_ID, Mountain.MOUNTAIN],
-]
+const MAP_LANDMARKS := EterniaMap.LANDMARKS
+const MAP_ROUTES := EterniaMap.ROUTES
 var _mini_map: EterniaMap
 var _world_map: EterniaMap
 const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")

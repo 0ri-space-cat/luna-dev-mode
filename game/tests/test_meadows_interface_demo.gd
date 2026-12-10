@@ -19,6 +19,26 @@ func _test() -> void:
 		assert(hud.hit(hud.screen(hud.anchor_for(id)))==id)
 	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(63,115)))).is_empty())
 	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(420,65)))).is_empty())
+	assert(hud.hit(hud.map_rect().get_center())=="MINIMAP")
+	assert(hud.map_screen_point(Vector2.ZERO)==hud.map_rect().position)
+	assert(hud.map_screen_point(Vector2(1280,720)).is_equal_approx(hud.map_rect().end))
+	assert(hud.map_screen_point(meadow.TREE_FOOT).x>hud.map_rect().get_center().x)
+	assert(not meadow.map_points().has("tree"))
+	meadow.actor.position=meadow.TREE_FOOT-Vector2(45,0)
+	await physics_frame
+	await physics_frame
+	assert(meadow.map_points().get("tree")==meadow.TREE_FOOT)
+	var m := InputEventKey.new()
+	m.keycode=KEY_M
+	m.pressed=true
+	meadow._input(m)
+	assert(hud.map_large and hud._world_map.visible)
+	assert(hud._world_map.discovered==[hud.WORLD_MAP.Meadows.LOCATION_ID])
+	assert(not hud._world_map.discovered.has(hud.WORLD_MAP.ISLAND_ID))
+	meadow._input(m)
+	assert(not hud.map_large and not hud._world_map.visible)
+	meadow.actor.position=Vector2(240,440)
+	await physics_frame
 	assert(hud.items.size()==6)
 	assert(hud.mouse_down(hud.screen(hud.bag_rect().get_center())))
 	assert(hud.bag_open and hud.hit(hud.screen(hud.slot_rect(0).get_center()))=="ITEM_HEALTH_POTION")
