@@ -62,6 +62,13 @@ func _test() -> void:
 	assert(hud.mouse_down(hud.screen(hud.bag_rect().get_center())))
 	assert(hud._bag_art.texture.resource_path.ends_with("/backpack_open.webp"))
 	assert(hud.bag_open and hud.hit(hud.screen(hud.slot_rect(0).get_center()))=="ITEM_HEALTH_POTION")
+	for i in hud.items.size():
+		var card: Rect2 = hud.slot_visual_rect(i)
+		assert(is_equal_approx(card.size.x, card.size.y), "the inventory card must stay square")
+		assert(card.get_center().is_equal_approx(hud.screen(hud.slot_rect(i).get_center())))
+		if i > 0:
+			var prior: Rect2 = hud.slot_visual_rect(i - 1)
+			assert(card.position.x > prior.end.x, "neighboring sticker contours must stay separate")
 	assert(hud.mouse_down(hud.tool_center()))
 	assert(hud.wheel_open)
 	assert(hud.mouse_up(hud.screen(hud.wheel_slot(hud.wheel_center(),0))))

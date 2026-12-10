@@ -18,8 +18,8 @@ const CLOCK_MATTES: Array[Texture2D] = [
 ]
 const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
-const SLOT_MATTE = preload("res://assets/meadows_slice/ui/sticker_mattes/inventory_slot.png")
-const SLOT_FACE = preload("res://assets/meadows_slice/ui/sticker_mattes/inventory_slot_face.png")
+const SLOT_CARD_SIDE := 52.0
+const SLOT_CARD := Rect2(-26, -26, SLOT_CARD_SIDE, SLOT_CARD_SIDE)
 
 const TOOL_FROM_CORNER := Vector2(79, 73)
 const TOOL_ICON_RADIUS := 65.0
@@ -102,6 +102,12 @@ var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
 var _bag_matte := TextureRect.new()
 var _tool_mattes := {}
+var _slot_rim: StyleBoxFlat
+var _slot_ink: StyleBoxFlat
+var _slot_bevel: StyleBoxFlat
+var _slot_lilac: StyleBoxFlat
+var _slot_locked: StyleBoxFlat
+var _slot_focus: StyleBoxFlat
 var _bag_art := TextureRect.new()
 var bag_open := false:
 	set(value):
@@ -127,6 +133,15 @@ func setup(view: Node) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
+	_slot_rim = slot_plate(STICKER_RIM, 16)
+	_slot_ink = slot_plate(Color("#2a0941"), 14)
+	_slot_bevel = slot_plate(Color("#65238e"), 12)
+	_slot_lilac = slot_plate(Color("#ae46e1"), 11)
+	_slot_locked = slot_plate(Color("#a342a2"), 11)
+	_slot_focus = slot_plate(Color("#8eeaff"), 10)
+	_slot_focus.draw_center = false
+	_slot_focus.border_color = Color("#8eeaff")
+	_slot_focus.set_border_width_all(2)
 	var falloff := Gradient.new()
 	falloff.offsets = PackedFloat32Array([0.0, .48, .70, .86, 1.0])
 	falloff.colors = PackedColorArray([
@@ -329,6 +344,45 @@ func wheel_center() -> Vector2:
 func wheel_slot(hub: Vector2, i: int) -> Vector2:
 	return hub + Vector2.UP.rotated(TAU * float(i) / 8.0) * 115.0
 
+static func slot_plate(tone: Color, radius: int) -> StyleBoxFlat:
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = tone
+	plate.set_corner_radius_all(radius)
+	plate.corner_detail = 12
+	return plate
+
+
+func slot_visual_rect(i: int) -> Rect2:
+	var side := Vector2.ONE * SLOT_CARD_SIDE * vitals_scale(get_viewport_rect().size)
+	return Rect2(screen(slot_rect(i).get_center()) - side * .5, side)
+
+
+func draw_inventory_cards() -> void:
+	var scale_px := vitals_scale(get_viewport_rect().size)
+	# Paint the entire row's soft shadows before the neighboring stickers.
+	for i in items.size():
+		var shade := slot_visual_rect(i).grow_individual(9.0 * scale_px, 7.0 * scale_px,
+			9.0 * scale_px, 16.0 * scale_px)
+		shade.position.y += 3.5 * scale_px
+		draw_texture_rect(_soft_shadow, shade, false, Color(1.0, 1.0, 1.0, .82))
+	for i in items.size():
+		# Use a uniform scale even when the scene viewport is proportionally taller.
+		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
+		draw_style_box(_slot_rim, SLOT_CARD)
+		draw_style_box(_slot_ink, SLOT_CARD.grow(-1.8))
+		draw_style_box(_slot_bevel, SLOT_CARD.grow(-4.3))
+		draw_style_box(_slot_locked if i in locked_slots else _slot_lilac, SLOT_CARD.grow(-5.45))
+		draw_line(Vector2(-11, -17.5), Vector2(11, -17.5), Color("#e5a5ff80"), 1.05, true)
+		if items[i].is_empty():
+			draw_circle(Vector2.ZERO, 1.35, Color("#f0c2ffb0"), true, -1.0, true)
+		else:
+			draw_texture_rect(art("inventory/items/" + ITEM_ART[items[i]]),
+				Rect2(-16.5, -16.5, 33, 33), false)
+		if slot_selected == i:
+			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
@@ -338,23 +392,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if map_visible:
 		draw_map()
-	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if bag_open:
-		# Paint the entire row's soft shadows before the neighboring stickers.
-		for i in items.size():
-			var shade := slot_rect(i).grow_individual(9.0, 7.0, 9.0, 16.0)
-			shade.position.y += 3.5
-			draw_texture_rect(_soft_shadow, shade, false, Color(1.0, 1.0, 1.0, .82))
-		for i in items.size():
-			var r := slot_rect(i)
-			var face := r.grow_individual(-.9, -.45, -.9, -.45)
-			var matte := Rect2(face.position - Vector2.ONE * STICKER_MATTE_PAD * face.size / r.size,
-				(r.size + Vector2.ONE * STICKER_MATTE_PAD * 2.0) * face.size / r.size)
-			draw_texture_rect(SLOT_MATTE, matte, false)
-			draw_texture_rect(SLOT_FACE,face,false,Color(1,0.70,0.70) if i in locked_slots else Color.WHITE)
-			if not items[i].is_empty():
-				draw_texture_rect(art("inventory/items/"+ITEM_ART[items[i]]),Rect2(r.position+Vector2(10,12),Vector2(33,33)),false)
-			if slot_selected==i:frame(r.grow(-1),Color("#8eeaff"),2.0)
+		draw_inventory_cards()
+	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if slot_selected>=0 and bag_open and slot_selected<items.size():
 		var labels := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 		word(Vector2(470,697),labels.get(items[slot_selected],""),12,Color("#fff2ff"))
@@ -500,8 +540,8 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	var shade := Vector2.ONE * (radius * 1.45 + 3.0)
 	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false, STICKER_SHADOW_TINT)
 	var ink_width := 1.95 if radius < 30.0 else 2.65
-	var light_width := 1.1 if radius < 30.0 else 1.65
-	var ink_inner := glass_radius - .4
+	var light_width := 1.35 if radius < 30.0 else 1.9
+	var ink_inner := glass_radius - .55
 	var transition := ink_inner + ink_width
 	# Slight overlap prevents a translucent seam between the antialiased strokes.
 	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)

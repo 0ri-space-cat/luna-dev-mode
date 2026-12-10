@@ -56,32 +56,11 @@ def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_b
     )
 
 
-def write_slot_face():
-    # The approved bag sets the range: its purple pocket, lid and deep seam ink.
-    # This transfer preserves the slot's bevels and alpha; loot art is separate.
-    with Image.open(ROOT / "inventory/slots/5.webp") as source:
-        pixels = np.array(source.convert("RGBA"))
-    source_green = (0, 32, 38, 65, 90, 123, 129, 154, 181, 224, 255)
-    target_palette = np.array([
-        (29, 0, 47), (42, 9, 65), (60, 16, 85), (101, 35, 142),
-        (138, 47, 181), (174, 70, 225), (184, 79, 235), (219, 113, 250),
-        (238, 165, 252), (251, 220, 255), (255, 251, 255),
-    ])
-    tone = pixels[..., 1].copy()
-    for channel in range(3):
-        pixels[..., channel] = np.rint(np.interp(tone, source_green, target_palette[:, channel]))
-    Image.fromarray(pixels).save(DEST / "inventory_slot_face.png", optimize=True)
-
-
 if __name__ == "__main__":
     DEST.mkdir(parents=True, exist_ok=True)
     for phase in ("morning", "day", "evening", "night"):
-        write_matte(f"clock_{phase}", f"clock/meadows_signal/{phase}.webp", 194, 69, 2.65, 1.65)
-    write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.35, 1.55, trim_baked_ink=True)
-    write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 1.55, trim_baked_ink=True)
-    # Match the backpack edge while leaving a gap between adjacent cards.
-    # The HUD insets the drawn slot face without shrinking the hit target.
-    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, .65, 1.55)
-    write_slot_face()
+        write_matte(f"clock_{phase}", f"clock/meadows_signal/{phase}.webp", 194, 69, 2.65, 1.90)
+    write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.35, 1.80, trim_baked_ink=True)
+    write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 1.80, trim_baked_ink=True)
     for tool in ("prism", "camera", "compass", "hourglass", "scroll"):
-        write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 1.55)
+        write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 1.80)
