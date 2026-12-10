@@ -1,8 +1,8 @@
 {
   "banks": {
     "empty/walk/east": {
-      "atlas": "review/empty/walk/east.webp",
-      "status": "review_left_arm",
+      "atlas": "empty/walk/east.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -49,11 +49,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
     },
     "empty/walk/north": {
-      "atlas": "empty/walk/north.webp",
-      "status": "source",
+      "atlas": "review/empty/walk/north.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -100,11 +101,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/walk/north_east": {
-      "atlas": "empty/walk/north_east.webp",
-      "status": "source",
+      "atlas": "review/empty/walk/north_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -151,11 +153,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/walk/north_west": {
-      "atlas": "empty/walk/north_west.webp",
-      "status": "source",
+      "atlas": "review/empty/walk/north_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -202,11 +205,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/walk/south": {
-      "atlas": "empty/walk/south.webp",
-      "status": "source",
+      "atlas": "review/empty/walk/south.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -253,11 +257,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/walk/south_east": {
-      "atlas": "empty/walk/south_east.webp",
-      "status": "source",
+      "atlas": "review/empty/walk/south_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -304,11 +309,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/walk/south_west": {
-      "atlas": "empty/walk/south_west.webp",
-      "status": "source",
+      "atlas": "review/empty/walk/south_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -355,11 +361,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/walk/west": {
       "atlas": "empty/walk/west.webp",
-      "status": "source",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -406,11 +413,12 @@
           ],
           "ms": 273
         }
-      ]
+      ],
+      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
     },
     "empty/run/east": {
       "atlas": "empty/run/east.webp",
-      "status": "source",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -457,11 +465,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
     },
     "empty/run/north": {
-      "atlas": "empty/run/north.webp",
-      "status": "source",
+      "atlas": "review/empty/run/north.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -508,11 +517,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/run/north_east": {
-      "atlas": "empty/run/north_east.webp",
-      "status": "source",
+      "atlas": "review/empty/run/north_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -559,11 +569,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/run/north_west": {
-      "atlas": "empty/run/north_west.webp",
-      "status": "source",
+      "atlas": "review/empty/run/north_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -610,11 +621,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/run/south": {
-      "atlas": "empty/run/south.webp",
-      "status": "source",
+      "atlas": "review/empty/run/south.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -661,11 +673,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/run/south_east": {
-      "atlas": "empty/run/south_east.webp",
-      "status": "source",
+      "atlas": "review/empty/run/south_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -712,11 +725,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/run/south_west": {
-      "atlas": "empty/run/south_west.webp",
-      "status": "source",
+      "atlas": "review/empty/run/south_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -763,11 +777,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "empty/run/west": {
       "atlas": "empty/run/west.webp",
-      "status": "source",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -814,11 +829,12 @@
           ],
           "ms": 120
         }
-      ]
+      ],
+      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
     },
     "wand/walk/east": {
       "atlas": "review/wand/walk/east.webp",
-      "status": "review_left_arm",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -870,11 +886,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/south_east": {
-      "atlas": "wand/walk/south_east.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/south_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -926,11 +943,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/south": {
-      "atlas": "wand/walk/south.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/south.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -982,11 +1000,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/south_west": {
-      "atlas": "wand/walk/south_west.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/south_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1038,11 +1057,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/west": {
-      "atlas": "wand/walk/west.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1094,11 +1114,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/north_west": {
-      "atlas": "wand/walk/north_west.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/north_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1150,11 +1171,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/north": {
-      "atlas": "wand/walk/north.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/north.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1206,11 +1228,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/walk/north_east": {
-      "atlas": "wand/walk/north_east.webp",
-      "status": "source",
+      "atlas": "review/wand/walk/north_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1262,11 +1285,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/east": {
-      "atlas": "wand/run/east.webp",
-      "status": "source",
+      "atlas": "review/wand/run/east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1318,11 +1342,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/south_east": {
-      "atlas": "wand/run/south_east.webp",
-      "status": "source",
+      "atlas": "review/wand/run/south_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1374,11 +1399,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/south": {
-      "atlas": "wand/run/south.webp",
-      "status": "source",
+      "atlas": "review/wand/run/south.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1430,11 +1456,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/south_west": {
-      "atlas": "wand/run/south_west.webp",
-      "status": "source",
+      "atlas": "review/wand/run/south_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1486,11 +1513,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/west": {
-      "atlas": "wand/run/west.webp",
-      "status": "source",
+      "atlas": "review/wand/run/west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1542,11 +1570,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/north_west": {
-      "atlas": "wand/run/north_west.webp",
-      "status": "source",
+      "atlas": "review/wand/run/north_west.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1598,11 +1627,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/north": {
-      "atlas": "wand/run/north.webp",
-      "status": "source",
+      "atlas": "review/wand/run/north.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1654,11 +1684,12 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/run/north_east": {
-      "atlas": "wand/run/north_east.webp",
-      "status": "source",
+      "atlas": "review/wand/run/north_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -1710,7 +1741,8 @@
           "prop_visible": true
         }
       ],
-      "hand": "anatomical_right"
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
     },
     "wand/cast/east": {
       "atlas": "wand/cast/east.webp",
@@ -1767,7 +1799,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/south_east": {
       "atlas": "wand/cast/south_east.webp",
@@ -1824,7 +1857,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/south": {
       "atlas": "wand/cast/south.webp",
@@ -1881,7 +1915,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/south_west": {
       "atlas": "wand/cast/south_west.webp",
@@ -1938,7 +1973,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/west": {
       "atlas": "wand/cast/west.webp",
@@ -1995,7 +2031,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/north_west": {
       "atlas": "wand/cast/north_west.webp",
@@ -2052,7 +2089,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/north": {
       "atlas": "wand/cast/north.webp",
@@ -2109,7 +2147,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "wand/cast/north_east": {
       "atlas": "wand/cast/north_east.webp",
@@ -2166,7 +2205,8 @@
         }
       ],
       "hand": "anatomical_right",
-      "release_frame": 1
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "item/prism/east": {
       "atlas": "item/prism/east.webp",
@@ -2214,11 +2254,12 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "item/prism/south_east": {
-      "atlas": "item/prism/south_east.webp",
-      "status": "source",
+      "atlas": "review/item/prism/south_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -2262,11 +2303,12 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "secondary empty fist in front"
     },
     "item/prism/south": {
-      "atlas": "item/prism/south.webp",
-      "status": "source",
+      "atlas": "review/item/prism/south.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -2310,7 +2352,8 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "secondary empty fist in front"
     },
     "item/prism/south_west": {
       "atlas": "item/prism/south_west.webp",
@@ -2358,7 +2401,8 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "item/prism/west": {
       "atlas": "item/prism/west.webp",
@@ -2406,7 +2450,8 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "item/prism/north_west": {
       "atlas": "item/prism/north_west.webp",
@@ -2454,7 +2499,8 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "item/prism/north": {
       "atlas": "item/prism/north.webp",
@@ -2502,11 +2548,12 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
     },
     "item/prism/north_east": {
-      "atlas": "item/prism/north_east.webp",
-      "status": "source",
+      "atlas": "review/item/prism/north_east.webp",
+      "status": "review_hand_pose",
       "source_canvas": [
         840,
         620
@@ -2550,7 +2597,8 @@
       ],
       "hand": "anatomical_right",
       "hold_frame": 0,
-      "use_frame": 1
+      "use_frame": 1,
+      "hand_review_note": "rear diagonal prop visible; review occlusion and support"
     }
   },
   "idle": {
@@ -2559,12 +2607,22 @@
       "north_east": "empty/idle/north_east.webp",
       "north_west": "empty/idle/north_west.webp",
       "south": "empty/idle/south.webp",
-      "south_east": "empty/idle/south_east.webp",
       "east": "empty/idle/east.webp",
       "west": "empty/idle/west.webp",
+      "south_east": "empty/idle/south_east.webp",
       "south_west": "empty/idle/south_west.webp"
     },
-    "anchor": "bottom_center"
+    "anchor": "bottom_center",
+    "review": {
+      "south_east": {
+        "atlas": "review/empty/idle/south_east.webp",
+        "reason": "legacy raised empty fist"
+      },
+      "south_west": {
+        "atlas": "review/empty/idle/south_west.webp",
+        "reason": "legacy raised empty fist"
+      }
+    }
   },
   "cast_inbetweens": {
     "space_scale": 0.4,
@@ -2573,5 +2631,216 @@
       "west"
     ],
     "status": "preview_review"
+  },
+  "hand_state_contract": "hand_states.json",
+  "legacy_banks": {
+    "empty/run/east": {
+      "atlas": "review/empty/run/east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/run/west": {
+      "atlas": "review/empty/run/west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/walk/east": {
+      "atlas": "review/empty/walk/east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/walk/west": {
+      "atlas": "review/empty/walk/west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    }
   }
 }

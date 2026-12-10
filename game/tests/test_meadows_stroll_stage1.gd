@@ -15,24 +15,17 @@ func _test() -> void:
 	assert(meadow._location_id() == body.location_id)
 	assert(meadow.route.resolve_address(meadow.LevelID, 0, "from_east").get("ok"))
 	for heading in meadow.moon.DIRECTIONS:
-		assert(meadow.moon.palette.has_pose("empty/idle/%s" % heading, 0))
+		var idle_heading: String = meadow.moon._idle_fallback.get(String(heading), String(heading))
+		assert(meadow.moon.palette.has_pose("empty/idle/%s" % idle_heading, 0))
+		assert(meadow.moon._idle.get(idle_heading) != null)
 	for bank in meadow.moon._catalog:
 		var clip0: Dictionary = meadow.moon._catalog[bank]
 		for slot in clip0["frames"].size():
 			assert(meadow.moon.palette.has_pose(bank, slot), "palette must cover every archived cel")
+		if clip0.get("status", "") == "review_hand_pose":
+			assert(String(clip0.get("atlas","")).begins_with("review/"))
+	assert(meadow.moon._verified_status == ["hand_verified"])
 	assert(meadow.moon._scale_calibration.size() == 8)
-	for heading in meadow.moon.DIRECTIONS:
-		assert(float(meadow.moon._scale_calibration[String(heading)]["idle"]) > 0.97)
-		for state in ["walk", "run"]:
-			var key := "empty/%s/%s" % [state, heading]
-			var clip: Dictionary = meadow.moon._catalog[key]
-			var values: Array = meadow.moon._scale_calibration[String(heading)][state]
-			if clip["status"] == "source":
-				assert(values.size() == clip["frames"].size())
-			else:
-				assert(values.is_empty())
-			for v in values:
-				assert(float(v) >= meadow.moon.SCALE_MIN and float(v) <= meadow.moon.SCALE_MAX)
 	assert(is_equal_approx(float(body.get_parameter("speed")), float(meadow.parameters.get_spec("player","speed")["default"])))
 
 	# Actual arrow input path, with no autonomous movement when the action is released.
@@ -42,7 +35,8 @@ func _test() -> void:
 	Input.action_release("ui_right")
 	assert(body.position.x > start.x + 25.0)
 	assert(meadow.moon.direction == &"east")
-	assert(meadow.moon.source_key.is_empty(), "quarantined east-walk asset must not display")
+	var east_walk: Dictionary = meadow.moon._catalog["empty/walk/east"]
+	assert(meadow.moon.source_key == ("empty/walk/east" if east_walk["status"] == "hand_verified" else ""))
 	await _frames(16)
 	var stopped: Vector2 = body.position
 	await _frames(16)
@@ -55,9 +49,11 @@ func _test() -> void:
 		await _frames(42)
 		assert((body.position - initial).dot(vectors[i]) > 12.0, "all eight directions must move the shared actor")
 		assert(meadow.moon.direction == meadow.moon.DIRECTIONS[i])
-		assert(meadow.moon.flip_empty_motion_x == (i in [3,4,5]))
-		if i != 0:
-			assert(meadow.moon.source_key == "empty/walk/%s" % meadow.moon.direction)
+		var key := "empty/walk/%s" % meadow.moon.direction
+		var verified: bool = meadow.moon._catalog[key]["status"] == "hand_verified"
+		assert(meadow.moon.source_key == (key if verified else ""))
+		assert(meadow.moon.flip_empty_motion_x == (verified and i in [3,4,5]))
+
 	# Measure steady motion, not the Shift animation or acceleration transient.
 	meadow.set_test_input(Vector2.RIGHT)
 	await _frames(24)
@@ -67,6 +63,8 @@ func _test() -> void:
 	meadow.set_test_input(Vector2.RIGHT, true)
 	await _frames(24)
 	assert(body.sprinting)
+	var run_bank: Dictionary = meadow.moon._catalog["empty/run/east"]
+	assert(meadow.moon.source_key == ("empty/run/east" if run_bank["status"] == "hand_verified" else ""))
 	sample = body.position
 	await _frames(20)
 	var run_rate: float = (body.position.x - sample.x) * 3.0

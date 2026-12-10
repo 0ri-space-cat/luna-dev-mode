@@ -9,6 +9,9 @@ const IDLE_HEIGHT_WORLD := 228.0
 const SCALE_MIN := 0.973
 const SCALE_MAX := 1.027
 var _catalog: Dictionary = {}
+var _idle_fallback: Dictionary = {}
+var _verified_status: Array = []
+var sprite_idle_direction: StringName = &"south"
 var _idle: Dictionary = {}
 var _scale_calibration: Dictionary = {}
 var visual_scale_factor := 1.0
@@ -33,6 +36,12 @@ func _ready() -> void:
 		push_error("Missing Meadows sprite registry")
 		return
 	_catalog = doc.get("banks", {})
+	var hands: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "hand_states.json"))
+	if not hands is Dictionary:
+		push_error("Missing Meadows hand-state contract")
+		return
+	_idle_fallback = hands.get("idle_fallback", {})
+	_verified_status = hands.get("permitted_unarmed_bank_status", [])
 	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "world_scale.json"))
 	if sizes is Dictionary:
 		_scale_calibration = sizes
@@ -47,19 +56,20 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 	var next_state := ("run" if running else "walk") if walking else "idle"
 	var key := "empty/%s/%s" % [next_state, direction]
 	var clip: Dictionary = _catalog.get(key, {})
-	if clip.get("status", "") != "source" or str(clip.get("atlas", "")).begins_with("review/"):
+	if not _verified_status.has(clip.get("status", "")) or str(clip.get("atlas", "")).begins_with("review/"):
 		clip = {}
-	# No east walk art from review: show the clean stance while traversal is tested.
+	# Use the relaxed pose while friendly art is missing; never show an obsolete glove pose.
 	if next_state == "idle" or clip.is_empty():
-		_cel = _idle.get(String(direction))
+		sprite_idle_direction = StringName(_idle_fallback.get(String(direction), String(direction)))
+		_cel = _idle.get(String(sprite_idle_direction))
 		if _cel != null:
 			_anchor = Vector2(_cel.get_width() * 0.5, _cel.get_height())
-		visual_scale_factor = _pose_scale(direction, "idle", 0)
+		visual_scale_factor = _pose_scale(sprite_idle_direction, "idle", 0)
 		gait_ms = 0.0
 		visual_state = "idle"
 		flip_empty_motion_x = false
 		source_key = ""
-		palette.select("empty/idle/%s" % direction, 0)
+		palette.select("empty/idle/%s" % sprite_idle_direction, 0)
 	else:
 		if key != source_key:
 			var old_clip: Dictionary = _catalog.get(source_key, {})

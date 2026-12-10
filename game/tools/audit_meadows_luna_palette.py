@@ -59,8 +59,10 @@ def median(rows):
   result.append(np.median(vals,axis=0) if vals else np.full(3,np.nan))
  return result
 def cat(k):return k[0].rsplit('/',1)[0]
-sources=[s for k,(s,h) in raw.items() if cat(k) in ('empty/walk','empty/run') and M['banks'][k[0]]['status']=='source']
-canonical=median(sources)
+# Fixed majority reference from the original walk/run audit (d48757b).
+# Archived hand states may change status, but must not change the art direction.
+canonical=np.array([[162,98,194],[155,93,187.5],[243.25,131,195],[249,177,221],
+                    [242.5,125,194],[247,205.25,186],[44,4,57.75]])
 print('canonical',np.array(canonical))
 for cat0 in sorted(set(map(cat,raw))):
  rows=[s for k,(s,h) in raw.items() if cat(k)==cat0]
