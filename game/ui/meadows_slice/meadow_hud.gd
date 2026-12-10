@@ -15,6 +15,11 @@ const SPELL_AT := [Vector2(1157,555),Vector2(1124,591),Vector2(1106,632),Vector2
 const PHASE_ARC := ["morning","day","evening","night"]
 const RESOURCE_COLORS := [Color("#ee77dc"),Color("#55d8f8"),Color("#ffd565")]
 const RESOURCE_ICONS := ["health","mana","stamina"]
+const PORTRAIT_CENTER := Vector2(63, 61)
+const PORTRAIT_RADIUS := 47.0
+const VITAL_ORIGIN := Vector2(111, 12)
+const VITAL_ROW := 31.0
+const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
 const MAP_LAND := [
 	[Vector2(0,0),Vector2(.44,0),Vector2(.53,.19),Vector2(.38,.28),Vector2(.19,.28),Vector2(.06,.53),Vector2(0,.62)],
@@ -50,17 +55,13 @@ var tool_down := false
 var surveying := false
 var target := ""
 var _art := {}
-var _portrait: AtlasTexture
+var _portrait: Texture2D
 
 func setup(view: Node) -> void:
 	owner_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(queue_redraw)
-	var tex := AtlasTexture.new()
-	tex.atlas = art("vitals/approved_visual_reference")
-	tex.region = Rect2(13,44,378,606)
-	tex.filter_clip = true
-	_portrait = tex
+	_portrait = art("vitals/portrait-luna-clean-v1")
 
 func art(key: String) -> Texture2D:
 	if not _art.has(key):
@@ -87,9 +88,10 @@ func active_tool() -> String:
 
 func hit(point: Vector2) -> String:
 	var p := logical(point)
-	if p.distance_to(Vector2(70,80)) < 67.0:return "PORTRAIT"
-	if Rect2(145,11,308,169).has_point(p):
-		return ["HEALTH","MANA","STAMINA"][clampi(floori((p.y-11.0)/55.0),0,2)]
+	var q := point / vitals_scale(get_viewport_rect().size)
+	if q.distance_to(PORTRAIT_CENTER) <= PORTRAIT_RADIUS+3.0:return "PORTRAIT"
+	for i in 3:
+		if vital_row_rect(i).has_point(q):return ["HEALTH","MANA","STAMINA"][i]
 	if Rect2(893,15,184,68).has_point(p):return "CLOCK"
 	if map_visible and p.distance_to(map_origin()) < (237.0 if map_large else 88.0):return "MINIMAP"
 	if bag_rect().has_point(p):return "BACKPACK"
@@ -104,10 +106,10 @@ func hit(point: Vector2) -> String:
 
 func anchor_for(id: String) -> Vector2:
 	match id:
-		"PORTRAIT":return Vector2(70,81)
-		"HEALTH":return Vector2(285,42)
-		"MANA":return Vector2(285,98)
-		"STAMINA":return Vector2(285,152)
+		"PORTRAIT":return vitals_anchor(PORTRAIT_CENTER)
+		"HEALTH":return vitals_anchor(vital_row_rect(0).get_center())
+		"MANA":return vitals_anchor(vital_row_rect(1).get_center())
+		"STAMINA":return vitals_anchor(vital_row_rect(2).get_center())
 		"CLOCK":return Vector2(975,52)
 		"MINIMAP":return map_origin()
 		"BACKPACK":return bag_rect().get_center()
@@ -169,8 +171,9 @@ func wheel_slot(hub: Vector2, i: int) -> Vector2:
 
 func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
-	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
 	draw_vitals()
+	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	draw_clock()
 	if map_visible:draw_map(map_origin(),219 if map_large else 77)
 	draw_texture_rect(art("inventory/backpack_open" if bag_open else "inventory/backpack_closed"),bag_rect(),false)
@@ -204,27 +207,77 @@ func selection_extent(id:String)->Vector2:
 		"MEADOW_MAPLE":return Vector2(118,135)
 		"MINIMAP":return Vector2.ONE*(219.0 if map_large else 86.0)
 		"BACKPACK":return bag_rect().size*.54
-		"PORTRAIT":return Vector2(66,78)
-		"HEALTH","MANA","STAMINA":return Vector2(152,22)
+		"PORTRAIT":return vitals_anchor(Vector2.ONE*(PORTRAIT_RADIUS+4.0))
+		"HEALTH","MANA","STAMINA":return vitals_anchor(Vector2(VITAL_WIDTH*.5,VITAL_ROW*.47))
 		"CLOCK":return Vector2(94,32)
 	return Vector2(36,28)
+
+# Only this block keeps one scale on both axes. Coordinates are shared with
+# the pointer and the editor so the clickable areas track the visible pixels.
+static func vitals_scale(viewport_size: Vector2) -> float:
+	return minf(viewport_size.x / DESIGN.x, viewport_size.y / DESIGN.y)
+
+func vitals_anchor(point: Vector2) -> Vector2:
+	return logical(point * vitals_scale(get_viewport_rect().size))
+
+func vital_row_rect(i: int) -> Rect2:
+	return Rect2(VITAL_ORIGIN+Vector2(0,i*VITAL_ROW),Vector2(VITAL_WIDTH,VITAL_ROW))
+
+func draw_portrait() -> void:
+	var c := PORTRAIT_CENTER
+	var r := PORTRAIT_RADIUS
+	draw_circle(c,r+9,Color("#a065ef22"),true,-1,true)
+	draw_circle(c,r+5,Color("#a065ef55"),true,-1,true)
+	draw_circle(c,r+3,INK,true,-1,true)
+	draw_circle(c,r+1.6,Color("#e9baff"),true,-1,true)
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 96:
+		var direction := Vector2.from_angle(TAU*float(i)/96.0)
+		points.append(c+direction*r)
+		uvs.append(Vector2.ONE*.5+direction*.5)
+	draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,_portrait)
+	draw_arc(c,r,0,TAU,96,Color("#c982f2"),1.1,true)
+
+func gauge_points(r: Rect2) -> PackedVector2Array:
+	var cut := minf(4.0,minf(r.size.x*.25,r.size.y*.5))
+	var p := r.position
+	var e := r.end
+	var m := r.get_center().y
+	return PackedVector2Array([Vector2(p.x,m),Vector2(p.x+cut,p.y),Vector2(e.x-cut,p.y),
+		Vector2(e.x,m),Vector2(e.x-cut,e.y),Vector2(p.x+cut,e.y)])
+
+func gauge_edge(p: PackedVector2Array,c: Color,width: float) -> void:
+	var outline := p.duplicate()
+	outline.append(p[0])
+	draw_polyline(outline,c,width,true)
 
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
 	var maxs: Array = owner_view.max_vitals()
-	var back := Rect2(95,18,351,153)
-	round_panel(back,Color(0.15,0.08,0.23,0.45),Color(0.35,0.19,0.48,0.6),16)
-	draw_texture_rect(_portrait,Rect2(9,12,124,147),false)
+	round_panel(Rect2(89,8,283,108),Color(0.13,0.07,0.22,0.35),Color("#744f9b72"),13)
+	draw_portrait()
 	for i in 3:
-		var y := 29.0 + i*50.0
+		var row := vital_row_rect(i)
 		var c: Color = RESOURCE_COLORS[i]
-		var bar := Rect2(169,y+17,257,12)
-		draw_texture_rect(art("vitals/icons/"+RESOURCE_ICONS[i]),Rect2(130,y-1,31,34),false)
-		word(Vector2(169,y+5),RESOURCE_WORDS[i],10,Color("#fff0ff"))
-		word(Vector2(327,y+5),"%d / %d" % [roundi(vals[i]),roundi(maxs[i])],10,Color("#fff0ff"))
-		round_panel(bar,Color("#322044"),c.darkened(0.18),3)
+		var bar := Rect2(row.position+Vector2(31,18),Vector2(VITAL_WIDTH-37,8))
+		var icon := art("vitals/icons/"+RESOURCE_ICONS[i])
+		var scale_factor := 24.0/maxf(icon.get_width(),icon.get_height())
+		var icon_size := icon.get_size()*scale_factor
+		draw_texture_rect(icon,Rect2(row.position+Vector2(3,3)+(Vector2.ONE*24.0-icon_size)*.5,icon_size),false)
+		word(row.position+Vector2(31,13),RESOURCE_WORDS[i],10,Color("#fff0ff"))
+		var amount := "%d / %d" % [roundi(vals[i]),roundi(maxs[i])]
+		var amount_width := PIXEL.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+		word(Vector2(bar.end.x-amount_width,row.position.y+13),amount,10,Color("#fff0ff"))
+		var track := gauge_points(bar)
+		gauge_edge(track,Color(c,.18),6.0)
+		draw_colored_polygon(track,Color("#302046"))
+		gauge_edge(track,c.lightened(.22),1.25)
 		var frac := clampf(float(vals[i])/maxf(float(maxs[i]),1.0),0.0,1.0)
-		if frac>0.0:draw_rect(Rect2(bar.position+Vector2(3,3),Vector2((bar.size.x-6)*frac,6)),c)
+		if frac>0.0:
+			var fill := bar.grow(-1.1)
+			fill.size.x *= frac
+			draw_colored_polygon(gauge_points(fill),c)
 
 func draw_clock() -> void:
 	var minute: int = owner_view.minute_of_day()

@@ -12,6 +12,13 @@ func _test() -> void:
 	var v: Vector2 = meadow.get_viewport_rect().size
 	var empty := v * Vector2(0.61,0.72)
 	assert(hud.hit(empty).is_empty() and meadow.world_hit(empty).is_empty())
+	assert(is_equal_approx(hud.vitals_scale(Vector2(1280,800)),1.0))
+	assert(is_equal_approx(hud.vitals_scale(Vector2(1920,720)),1.0))
+	assert(is_equal_approx(hud.vitals_scale(Vector2(960,720)),.75))
+	for id in ["PORTRAIT","HEALTH","MANA","STAMINA"]:
+		assert(hud.hit(hud.screen(hud.anchor_for(id)))==id)
+	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(63,115)))).is_empty())
+	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(420,65)))).is_empty())
 	assert(hud.items.size()==6)
 	assert(hud.mouse_down(hud.screen(hud.bag_rect().get_center())))
 	assert(hud.bag_open and hud.hit(hud.screen(hud.slot_rect(0).get_center()))=="ITEM_HEALTH_POTION")
