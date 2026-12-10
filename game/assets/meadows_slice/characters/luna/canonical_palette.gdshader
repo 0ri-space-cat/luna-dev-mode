@@ -35,6 +35,25 @@ vec4 refine_line(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w, float amount) {
 float span(float t, float lo0, float lo1, float hi0, float hi1) {
 	return smoothstep(lo0, lo1, t) * (1.0 - smoothstep(hi0, hi1, t));
 }
+// One art-direction grade for every Luna pose, after per-cel matching.
+// Operates on unpremultiplied sRGB; masks are soft and atlas-position agnostic.
+uniform float luna_vivid : hint_range(0.0, 1.0) = 1.0;
+
+vec3 grade_luna(vec3 base, float opacity) {
+	vec3 px = base * 255.0;
+	float r = px.r, g = px.g, b = px.b;
+	float mid = span(r, 54., 96., 206., 233.);
+	float violet = mid * smoothstep(6., 23., b-r)
+		* smoothstep(27., 55., min(r, b)-g) * smoothstep(85., 144., b);
+	float pink = smoothstep(160., 219., r) * span(r-b, -2., 12., 70., 95.)
+		* smoothstep(10., 33., b-g) * (1.0-smoothstep(212., 241., g));
+	float skin = smoothstep(186., 226., r) * span(r-g, 10., 26., 69., 94.)
+		* span(g-b, 3., 12., 40., 58.) * smoothstep(132., 176., b);
+	vec3 lift = violet * vec3(9., 5., 16.) + pink * vec3(3., -4., 7.) + skin * vec3(3., 1., 6.);
+	float mask = smoothstep(.40, .90, opacity) * luna_vivid;
+	return clamp(base + (lift * mask / 255.0), vec3(0.0), vec3(1.0));
+}
+
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	if (ink_finish > 0.0 && c.a > 0.0) {
@@ -63,5 +82,6 @@ void fragment() {
 	float protect_edge = smoothstep(.37,.80,c.a);
 	vec3 delta = crown*crown_delta+fabric*fabric_delta+trim*trim_delta+hair*hair_delta+shorts*shorts_delta+skin*skin_delta+ink*ink_delta;
 	c.rgb = clamp((rgb + delta*protect_edge/max(1.0,(crown+fabric+trim+hair+shorts+skin+ink)*protect_edge))/255.0, 0.0, 1.0);
+	c.rgb = grade_luna(c.rgb, c.a);
 	COLOR = c;
 }

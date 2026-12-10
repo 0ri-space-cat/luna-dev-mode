@@ -20,7 +20,16 @@ const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
 const SPELL_COUNT := 4
-const PHASE_ARC := ["morning","day","evening","night"]
+const CLOCK_ART: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/morning.svg"),
+	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/day.svg"),
+	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/evening.svg"),
+	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/night.svg"),
+]
+const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
+const CLOCK_TEXT_CENTER := 151.0
+const MAP_PLAYER_WIDTH := 36.0
+const MAP_ENTITY_WIDTH := 23.0
 const RESOURCE_COLORS := [Color("#ee77dc"),Color("#55d8f8"),Color("#ffd565")]
 const RESOURCE_ICONS := ["health","mana","stamina"]
 const PORTRAIT_CENTER := Vector2(63, 61)
@@ -33,20 +42,18 @@ const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
 const MAP_BORDER = preload("res://assets/meadows_slice/ui/minimap/map_outline.gdshader")
 const MAP_OUTLINE_PADDING := 0.036
-const WOOD_STICKER = preload("res://assets/meadows_slice/world/firewood_test.svg")
-const STONE_STICKER = preload("res://assets/meadows_slice/world/firestone_test.svg")
-const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/stickers/luna.svg")
+const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/clean/luna.svg")
 const MAP_STICKERS := {
-	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers/tree.svg"),
-	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers/fox.svg"),
-	"cat": preload("res://assets/meadows_slice/ui/minimap/stickers/cat.svg"),
-	"fridge": preload("res://assets/meadows_slice/ui/minimap/stickers/fridge.svg"),
-	"wood": WOOD_STICKER,
-	"stone": STONE_STICKER,
-	"slime": preload("res://assets/meadows_slice/ui/minimap/stickers/slime.svg"),
-	"DONUT": preload("res://assets/meadows_slice/ui/minimap/stickers/donut.svg"),
-	"HEALTH_POTION": preload("res://assets/meadows_slice/ui/minimap/stickers/potion.svg"),
-	"MAP": preload("res://assets/meadows_slice/ui/minimap/stickers/map.svg"),
+	"tree": preload("res://assets/meadows_slice/ui/minimap/clean/tree.svg"),
+	"fox": preload("res://assets/meadows_slice/ui/minimap/clean/fox.svg"),
+	"cat": preload("res://assets/meadows_slice/ui/minimap/clean/cat.svg"),
+	"fridge": preload("res://assets/meadows_slice/ui/minimap/clean/fridge.svg"),
+	"wood": preload("res://assets/meadows_slice/ui/minimap/clean/wood.svg"),
+	"stone": preload("res://assets/meadows_slice/ui/minimap/clean/stone.svg"),
+	"slime": preload("res://assets/meadows_slice/ui/minimap/clean/slime.svg"),
+	"DONUT": preload("res://assets/meadows_slice/ui/minimap/clean/donut.svg"),
+	"HEALTH_POTION": preload("res://assets/meadows_slice/ui/minimap/clean/potion.svg"),
+	"MAP": preload("res://assets/meadows_slice/ui/minimap/clean/map.svg"),
 }
 
 var owner_view: Node
@@ -315,9 +322,9 @@ func vital_row_rect(i: int) -> Rect2:
 func draw_portrait() -> void:
 	var c := PORTRAIT_CENTER
 	var r := PORTRAIT_RADIUS
-	draw_circle(c,r+9,Color("#a065ef22"),true,-1,true)
-	draw_circle(c,r+5,Color("#a065ef55"),true,-1,true)
-	draw_circle(c,r+3,INK,true,-1,true)
+	# Use the same dark purple weight as the map and inventory silhouettes.
+	draw_circle(c+Vector2(1.0,2.0),r+5.0,Color("#241634a8"),true,-1,true)
+	draw_circle(c,r+4.4,Color("#28183c"),true,-1,true)
 	draw_circle(c,r+1.6,Color("#e9baff"),true,-1,true)
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
@@ -369,13 +376,14 @@ func draw_vitals() -> void:
 			draw_colored_polygon(gauge_points(fill),c)
 
 func draw_clock() -> void:
-	var minute: int = owner_view.minute_of_day()
 	var phase: int = owner_view.world_clock.phase()
-	var display := Vector2.ZERO
-	var im := art("clock/"+PHASE_ARC[phase])
-	draw_texture_rect(im,Rect2(display,CLOCK_SIZE),false)
-	draw_rect(Rect2(display+Vector2(124,29),Vector2(58,26)),[Color("#715080"),Color("#3a5988"),Color("#694880"),Color("#3e3b71")][phase])
-	word(display+Vector2(126,46),"%02d:%02d" % [floori(float(minute)/60),minute%60],10,Color("#f9eaff"))
+	draw_texture_rect(CLOCK_ART[phase],Rect2(Vector2.ZERO,CLOCK_SIZE),false)
+	clock_line(PHASE_WORDS[phase],28.0,7,Color("#57346e"))
+	clock_line(clock_string(),45.0,11,Color("#34204e"))
+
+func clock_line(label: String, baseline: float, point_size: int, color: Color) -> void:
+	var width := PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
+	draw_string(PIXEL,Vector2(CLOCK_TEXT_CENTER-width*0.5,baseline),label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size,color)
 
 func draw_tools() -> void:
 	if active_tool() == "wand":
@@ -410,8 +418,8 @@ func draw_map() -> void:
 		var point: Dictionary = marks[identity]
 		var sticker: Texture2D = MAP_STICKERS.get(point["kind"])
 		if sticker != null:
-			draw_sticker(sticker, map_screen_point(point["position"]), 20.0 * k)
-	draw_sticker(MAP_PLAYER, map_screen_point(owner_view.actor.position), 26.0 * k)
+			draw_sticker(sticker, map_screen_point(point["position"]), MAP_ENTITY_WIDTH * k)
+	draw_sticker(MAP_PLAYER, map_screen_point(owner_view.actor.position), MAP_PLAYER_WIDTH * k)
 
 func draw_sticker(tex: Texture2D, foot: Vector2, width: float) -> void:
 	var dimensions := Vector2(width,width*tex.get_height()/tex.get_width())
