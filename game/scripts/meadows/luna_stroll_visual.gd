@@ -4,8 +4,13 @@ extends Node2D
 const BANK := "res://assets/meadows_slice/characters/luna/"
 const DIRECTIONS := [&"east", &"south_east", &"south", &"south_west", &"west", &"north_west", &"north", &"north_east"]
 const WORLD_PER_ATLAS_PIXEL := 1.38
+const IDLE_HEIGHT_WORLD := 228.0
+const SCALE_MIN := 0.973
+const SCALE_MAX := 1.027
 var _catalog: Dictionary = {}
 var _idle: Dictionary = {}
+var _scale_calibration: Dictionary = {}
+var visual_scale_factor := 1.0
 var _cache: Dictionary = {}
 var _cel: Texture2D
 var _anchor := Vector2.ZERO
@@ -21,6 +26,9 @@ func _ready() -> void:
 		push_error("Missing Meadows sprite registry")
 		return
 	_catalog = doc.get("banks", {})
+	var sizes: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "world_scale.json"))
+	if sizes is Dictionary:
+		_scale_calibration = sizes
 	for key in doc.get("idle", {}).get("files", {}):
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
@@ -39,6 +47,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		_cel = _idle.get(String(direction))
 		if _cel != null:
 			_anchor = Vector2(_cel.get_width() * 0.5, _cel.get_height())
+		visual_scale_factor = _pose_scale(direction, "idle", 0)
 		gait_ms = 0.0
 		visual_state = "idle"
 		source_key = ""
@@ -63,10 +72,19 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 			_cache[cache_key] = tex
 		_cel = _cache[cache_key]
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
+		visual_scale_factor = _pose_scale(direction, next_state, slot)
 		visual_state = next_state
 		source_key = key
 	set_meta("lift", elevation)
 	queue_redraw()
+
+func _pose_scale(facing: StringName, state: String, slot: int) -> float:
+	var row: Dictionary = _scale_calibration.get(String(facing), {})
+	var value: Variant = row.get(state, 1.0)
+	if value is Array:
+		value = value[slot] if slot >= 0 and slot < value.size() else 1.0
+	# Keep this visual-only and uniformly scaled around the existing ground anchor.
+	return clampf(float(value), SCALE_MIN, SCALE_MAX)
 
 func _duration(clip: Dictionary) -> float:
 	var total := 0.0
@@ -78,7 +96,8 @@ func _draw() -> void:
 	draw_texture_rect(_shadow, Rect2(-34, -9, 68, 18), false, Color(1,1,1,0.65))
 	if _cel == null:
 		return
-	var f := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else 228.0 / float(_cel.get_height())
+	var per_pixel := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
+	var f := per_pixel * visual_scale_factor
 	var lift: float = get_meta("lift", 0.0)
 	draw_texture_rect(_cel, Rect2(-_anchor * f + Vector2.UP * lift, _cel.get_size() * f), false)
 

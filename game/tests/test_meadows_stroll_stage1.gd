@@ -14,6 +14,19 @@ func _test() -> void:
 	assert(meadow.entities.get_entity(body.entity_id) == body)
 	assert(meadow._location_id() == body.location_id)
 	assert(meadow.route.resolve_address(meadow.LevelID, 0, "from_east").get("ok"))
+	assert(meadow.moon._scale_calibration.size() == 8)
+	for heading in meadow.moon.DIRECTIONS:
+		assert(float(meadow.moon._scale_calibration[String(heading)]["idle"]) > 0.97)
+		for state in ["walk", "run"]:
+			var key := "empty/%s/%s" % [state, heading]
+			var clip: Dictionary = meadow.moon._catalog[key]
+			var values: Array = meadow.moon._scale_calibration[String(heading)][state]
+			if clip["status"] == "source":
+				assert(values.size() == clip["frames"].size())
+			else:
+				assert(values.is_empty())
+			for v in values:
+				assert(float(v) >= meadow.moon.SCALE_MIN and float(v) <= meadow.moon.SCALE_MAX)
 	assert(is_equal_approx(float(body.get_parameter("speed")), float(meadow.parameters.get_spec("player","speed")["default"])))
 
 	# Actual arrow input path, with no autonomous movement when the action is released.
