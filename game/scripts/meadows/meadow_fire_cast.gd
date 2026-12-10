@@ -1,6 +1,5 @@
 extends Node2D
-## First elemental connection for the Meadows playable route. The catalogue
-## and reactions are Adventure's; this node owns the release pose and presentation.
+## One release pipeline for the Meadows wand. Adventure owns spell tuning and reactions.
 const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
@@ -13,6 +12,7 @@ const RECOVER := 0.47
 const AIR_SPEED := 770.0
 const MAX_FLIGHT := 0.47
 const MIN_AIM := 104.0
+const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE]
 
 class BurnCue extends Node2D:
 	# Presentation reads the actual reaction, including duration and pause.
@@ -50,6 +50,8 @@ var bodies: Array[Node] = []
 var shot: Portion
 var fx := Effect.new()
 var clock := -1.0
+var element := Effect.Element.FIRE
+var _reacted := false
 var aim := Vector2.ZERO
 var aim_height := 0.0
 var impact_clock := -1.0
@@ -95,15 +97,17 @@ func point_for_click(projected: Vector2) -> Vector3:
 	return Vector3(projected.x, projected.y, 0.0)
 
 func can_start(magic: RefCounted, mana: float) -> bool:
-	return clock < 0.0 and not is_instance_valid(shot) and _has_budget(magic, mana)
+	return clock < 0.0 and not is_instance_valid(shot) and _has_budget(magic, mana, magic.selected)
 
-func _has_budget(magic: RefCounted, mana: float) -> bool:
-	return magic.selected == 0 and magic.cooldowns[0] <= 0.0 and mana >= float(Magic.SPELLS[0]["mana"])
+func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
+	return spell_index in IMPLEMENTED and magic.selected == spell_index \
+		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(Magic.SPELLS[spell_index]["mana"])
 
-func begin(target: Vector3, origin: Vector2) -> bool:
+func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
 	var ray := Vector2(target.x, target.y) - origin
 	if not target.is_finite() or ray.x < MIN_AIM or absf(ray.y) > ray.x * 0.65:
-		return false # Stage A: test only the reviewed east art, without a mirrored wand.
+		return false # Only the reviewed east swing is playable.
+	element = spell_index
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
 	clock = 0.0
@@ -119,7 +123,7 @@ func cancel_windup() -> void:
 func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	var spent := 0.0
 	if clock >= 0.0:
-		if clock < RELEASE and (not may_cast or not _has_budget(world.magic, world.mana)):
+		if clock < RELEASE and (not may_cast or not _has_budget(world.magic, world.mana, element)):
 			cancel_windup()
 		else:
 			var before := clock
@@ -132,7 +136,7 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 			elif clock < RELEASE:
 				var tip: Vector2 = world.moon.show_east_cast(0, world.actor.motion.elevation)
 				var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
-				fx.present(Effect.Element.FIRE, p, p + Vector2.RIGHT, clock / RELEASE, 0.0, -1.0)
+				fx.present(element, p, p + Vector2.RIGHT, clock / RELEASE, 0.0, -1.0)
 			else:
 				world.moon.show_east_cast(1 if clock < FOLLOW else 2, world.actor.motion.elevation)
 	for body in bodies:
@@ -151,11 +155,12 @@ func _release(world: Node, tip: Vector2) -> float:
 	var time_with_drag := (1.0 - exp(-drag * duration)) / drag
 	var shot_velocity := (planar / time_with_drag).limit_length(AIR_SPEED)
 	var vertical := (aim_height - height) / duration + SkeletonElevationBody2D.GRAVITY * duration * 0.5
-	var spell: Dictionary = Magic.SPELLS[0]
-	world.magic.cooldowns[0] = float(spell["cooldown"])
+	var spell: Dictionary = Magic.SPELLS[element]
+	world.magic.cooldowns[element] = float(spell["cooldown"])
 	releases += 1
 	terminal = &""
 	last_receiver = &""
+	_reacted = false
 	_air_age = 0.0
 	_head = origin - Vector2(0, height)
 	_start = _head
@@ -175,7 +180,7 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot.walls = world._walls
 	shot.hit_body = _find_body
 	shot.landed = _apply_contact
-	shot.effects = [{"id": spell["effect"], "value": world.magic.power(0)}]
+	shot.effects = [{"id": spell["effect"], "value": world.magic.power(element)}]
 	shot.flight_ended.connect(_finished)
 	add_child(shot)
 	shot._marker.hide()
@@ -195,10 +200,17 @@ func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Arra
 	return found
 
 func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node, _height: float, _heading: Vector2) -> bool:
-	if not is_instance_valid(body) or (not body.get_parameter("alive") and not Thermal.accepts_inactive(body, effects[0]["id"])):
+	if not is_instance_valid(body):
 		return false
-	Thermal.apply(body, effects[0]["id"], int(effects[0]["value"]))
-	return body.thermal_state.get("mode") in ["burn", "heat"]
+	var effect: String = effects[0]["id"]
+	if effect == "ICE" and not Thermal.can_chill(body):
+		return false
+	if not body.get_parameter("alive") and not Thermal.accepts_inactive(body, effect):
+		return false
+	var previous: Dictionary = body.thermal_state.duplicate()
+	Thermal.apply(body, effect, int(effects[0]["value"]))
+	_reacted = previous != body.thermal_state
+	return _reacted
 
 func _finished(reason: StringName, p: Vector3, body: Node) -> void:
 	terminal = reason
@@ -215,9 +227,13 @@ func _update_effect(delta: float) -> void:
 		for body in bodies:
 			if is_instance_valid(body) and body.entity_id == last_receiver:
 				burning = body.thermal_state.get("mode") == "burn"
-		fx.present_fire_contact(impact_pos, impact_clock, burning)
+		if element == Effect.Element.FIRE:
+			fx.present_fire_contact(impact_pos, impact_clock, burning)
+		else:
+			fx.present(element, impact_pos - _travel.normalized() * 40.0, impact_pos, 0.0, 1.0, impact_clock)
 		impact_clock += delta
-		if impact_clock > 0.48:
+		var duration := 1.34 if element == Effect.Element.ICE else 0.48
+		if impact_clock > duration:
 			impact_clock = -1.0
 			fx.clear()
 	elif is_instance_valid(shot) and not shot.is_queued_for_deletion():
@@ -226,7 +242,7 @@ func _update_effect(delta: float) -> void:
 			_travel = p - _head
 		_head = p
 		_air_age += delta
-		fx.present_projectile(Effect.Element.FIRE, p, _travel, _air_age / 0.32, p.distance_to(_start))
+		fx.present_projectile(element, p, _travel, _air_age / 0.32, p.distance_to(_start))
 
 	for body in bodies:
 		if not is_instance_valid(body):
@@ -236,6 +252,9 @@ func _update_effect(delta: float) -> void:
 		var burning: bool = body.thermal_state.get("mode") == "burn"
 		cue.strength = clampf(float(body.thermal_state.get("remaining", 0.0)) * 2.8, 0.0, 1.0) if burning else 0.0
 		cue.phase = cue.phase + delta if burning else 0.0
-		sprite.modulate = Color.WHITE.lerp(Color("#ffc68e"), cue.strength * 0.52)
+		var tint: Color = body.get_parameter("color") if body.record.category == "fox" else Color.WHITE
+		if body.thermal_state.get("mode") == "frozen":
+			tint = tint.lerp(Color("#a3e6ff"), 0.62)
+		sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
 		cue.queue_redraw()
 		body.queue_redraw()

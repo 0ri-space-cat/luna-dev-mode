@@ -26,15 +26,15 @@ func _test() -> void:
 	assert(not wood.get_parameter("alive") and not stone.get_parameter("alive"))
 	assert(wood.body_height() >= 53.0)
 	var stack := _to_screen(Vector2(545,413))
-	assert(meadow.request_fire_at(stack))
-	assert(not meadow.request_fire_at(stack),"duplicate windup")
+	assert(meadow.request_cast_at(stack))
+	assert(not meadow.request_cast_at(stack),"duplicate windup")
 	assert(fire.releases == 0 and meadow.mana == 100.0)
 	for i in 20:
 		await physics_frame
 		if fire.releases == 1:break
 	assert(fire.releases == 1 and is_equal_approx(meadow.mana,90.0),"mana consumed once on release")
 	assert(meadow.moon.visual_state == "cast" and not meadow.moon.flip_empty_motion_x)
-	assert(not meadow.request_fire_at(stack),"cooldown")
+	assert(not meadow.request_cast_at(stack),"cooldown")
 	assert(is_instance_valid(fire.shot))
 	assert(fire.fx.start.distance_to(fire.shot.projected_position()) <= 24.0,"VFX starts at real projectile")
 	assert(is_equal_approx(fire.shot.effects[0]["value"],meadow.magic.power(0)))
@@ -55,34 +55,34 @@ func _test() -> void:
 	assert(ash_time < 8.0 and ash_time > 7.0)
 	await _frames(40)
 	assert(meadow._water_seconds > water)
-	assert(meadow.request_fire_at(_to_screen(Vector2(559,492))))
+	assert(meadow.request_cast_at(_to_screen(Vector2(559,492))))
 	await _frames(54)
 	assert(fire.terminal == &"body" and fire.last_receiver == fire.STONE,"physical stone contact")
 	assert(stone.thermal_state.is_empty(),"stone cannot burn")
 	await _frames(25)
-	assert(meadow.request_fire_at(_to_screen(Vector2(600,377))))
+	assert(meadow.request_cast_at(_to_screen(Vector2(600,377))))
 	await _frames(57)
 	assert(fire.terminal == &"ground" and fire.last_receiver.is_empty(),"miss does not hit a body")
 	await _frames(38)
 
 	meadow.mana = 1.0
-	assert(not meadow.request_fire_at(stack))
+	assert(not meadow.request_cast_at(stack))
 	meadow.mana = 100.0
 	meadow.projection.carried = false
-	assert(not meadow.request_fire_at(stack))
+	assert(not meadow.request_cast_at(stack))
 	meadow.projection.carried = true
 	meadow.magic.select(2)
-	assert(not meadow.request_fire_at(stack),"other elements unauthorized by stage")
+	assert(not meadow.request_cast_at(stack),"other elements unauthorized by stage")
 	meadow.magic.select(0)
-	assert(not meadow.request_fire_at(_to_screen(Vector2(196,440))),"not a mirrored west cast")
-	assert(meadow.request_fire_at(stack))
+	assert(not meadow.request_cast_at(_to_screen(Vector2(196,440))),"not a mirrored west cast")
+	assert(meadow.request_cast_at(stack))
 	meadow.hud.surveying = true
 	assert(meadow.open_target("MEADOW_MAPLE"))
 	await _frames(20)
 	meadow.close_target()
 	await _frames(25)
 	assert(fire.releases == 3 and meadow.mana == 100.0,"opening cancels pre-release; no queued cast")
-	assert(meadow.request_fire_at(stack))
+	assert(meadow.request_cast_at(stack))
 	meadow.projection.carried = false
 	await _frames(25)
 	meadow.projection.carried = true
@@ -90,14 +90,14 @@ func _test() -> void:
 
 	meadow.actor.position = Vector2(885,440)
 	await _frames(50)
-	assert(meadow.request_fire_at(_to_screen(Vector2(1190,435))))
+	assert(meadow.request_cast_at(_to_screen(Vector2(1190,435))))
 	await _frames(53)
 	assert(fire.terminal == &"wall" and fire.last_receiver.is_empty(),"in-flight collision with the east boundary")
 	assert(fire.impact_pos.x <= 1140.0)
 	await _frames(30)
 	meadow.actor.position = Vector2(1084,443)
 	await _frames(33)
-	assert(meadow.request_fire_at(_to_screen(Vector2(1220,443))))
+	assert(meadow.request_cast_at(_to_screen(Vector2(1220,443))))
 	await _frames(39)
 	assert(fire.terminal == &"wall" and not is_instance_valid(fire.shot),"wand cannot launch beyond a nearby wall")
 	assert(fire.impact_pos.x <= 1140.0)
