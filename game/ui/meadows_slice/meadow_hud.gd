@@ -5,7 +5,6 @@ const ROOT := "res://assets/meadows_slice/ui/"
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#3d255e")
 # Two strokes and a quiet, independent shadow, like the approved minimap.
-const STICKER_RIM := Color("#fef9f6")
 const STICKER_INK := Color("#3f154e")
 const STICKER_SHADOW_TINT := Color(1.0, 1.0, 1.0, .72)
 const STICKER_MATTE_PAD := 6.0
@@ -102,7 +101,6 @@ var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
 var _bag_matte := TextureRect.new()
 var _tool_mattes := {}
-var _slot_rim: StyleBoxFlat
 var _slot_ink: StyleBoxFlat
 var _slot_bevel: StyleBoxFlat
 var _slot_lilac: StyleBoxFlat
@@ -133,7 +131,6 @@ func setup(view: Node) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
-	_slot_rim = slot_plate(STICKER_RIM, 16)
 	_slot_ink = slot_plate(Color("#2a0941"), 14)
 	_slot_bevel = slot_plate(Color("#65238e"), 12)
 	_slot_lilac = slot_plate(Color("#ae46e1"), 11)
@@ -368,7 +365,6 @@ func draw_inventory_cards() -> void:
 	for i in items.size():
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
-		draw_style_box(_slot_rim, SLOT_CARD)
 		draw_style_box(_slot_ink, SLOT_CARD.grow(-1.8))
 		draw_style_box(_slot_bevel, SLOT_CARD.grow(-4.3))
 		draw_style_box(_slot_locked if i in locked_slots else _slot_lilac, SLOT_CARD.grow(-5.45))
@@ -540,13 +536,8 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	var shade := Vector2.ONE * (radius * 1.45 + 3.0)
 	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false, STICKER_SHADOW_TINT)
 	var ink_width := 1.95 if radius < 30.0 else 2.65
-	var light_width := 1.35 if radius < 30.0 else 1.9
 	var ink_inner := glass_radius - .55
-	var transition := ink_inner + ink_width
-	# Slight overlap prevents a translucent seam between the antialiased strokes.
 	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)
-	draw_arc(center, transition + (light_width - .35) * .5, 0.0, TAU, 96,
-		STICKER_RIM, light_width + .35, true)
 	draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
 	draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
@@ -569,8 +560,8 @@ func draw_tools() -> void:
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:
-				draw_arc(p, SPELL_RADIUS + 1.8, deg_to_rad(199.0), deg_to_rad(311.0), 32,
-					Color("#fff1fe"), 1.1, true)
+				draw_arc(p, SPELL_RADIUS - .55, deg_to_rad(199.0), deg_to_rad(311.0), 32,
+					Color("#ddb9ff"), 1.1, true)
 			if cooldown > 0.0:
 				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,

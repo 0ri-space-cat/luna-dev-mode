@@ -50,7 +50,8 @@ def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_b
 
     # Composite the dark inner silhouette over the wider, thinner light edge.
     # Both are obscured by the real art; the effect never paints its details.
-    rgba = Image.alpha_composite(coating(RIM, inner_ink + outer_light), coating(INK, inner_ink))
+    ink = coating(INK, inner_ink)
+    rgba = Image.alpha_composite(coating(RIM, inner_ink + outer_light), ink) if outer_light > 0 else ink
     rgba.resize(((width + 2 * PAD) * 2, (height + 2 * PAD) * 2), Image.Resampling.LANCZOS).save(
         DEST / f"{name}.png", optimize=True
     )
@@ -60,7 +61,7 @@ if __name__ == "__main__":
     DEST.mkdir(parents=True, exist_ok=True)
     for phase in ("morning", "day", "evening", "night"):
         write_matte(f"clock_{phase}", f"clock/meadows_signal/{phase}.webp", 194, 69, 2.65, 1.90)
-    write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.35, 1.80, trim_baked_ink=True)
-    write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 1.80, trim_baked_ink=True)
+    write_matte("backpack_closed", "inventory/backpack_closed.webp", 127, 137, 2.35, 0, trim_baked_ink=True)
+    write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 0, trim_baked_ink=True)
     for tool in ("prism", "camera", "compass", "hourglass", "scroll"):
-        write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 1.80)
+        write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 0)
