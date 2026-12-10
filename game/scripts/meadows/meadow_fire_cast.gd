@@ -12,7 +12,8 @@ const RECOVER := 0.47
 const AIR_SPEED := 770.0
 const MAX_FLIGHT := 0.47
 const MIN_AIM := 104.0
-const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT]
+const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
+const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
 class BurnCue extends Node2D:
 	# Presentation reads the actual reaction, including duration and pause.
@@ -54,6 +55,9 @@ var element := Effect.Element.FIRE
 var _reacted := false
 var _receiver: Node2D
 var electric := preload("res://scripts/skeleton/electric_discharge_2d.gd").new()
+var gust := Gust.new()
+var _gust_origin := Vector2.ZERO
+var _gust_end := Vector2.ZERO
 var aim := Vector2.ZERO
 var aim_height := 0.0
 var impact_clock := -1.0
@@ -73,6 +77,8 @@ func _ready() -> void:
 	fx.z_index = 3
 	add_child(fx)
 	add_child(electric)
+	gust.hide()
+	add_child(gust)
 
 func add_target(body: Node2D, art: Texture2D) -> void:
 	bodies.append(body)
@@ -187,7 +193,12 @@ func _release(world: Node, tip: Vector2) -> float:
 		var check := caster.position.lerp(origin, float(step) / steps)
 		if not caster.fits_walls_at(check, height, 2.5):
 			_finished(&"wall", Vector3(check.x, check.y, height), null)
+			_gust_origin = _start
+			_gust_end = impact_pos
 			return float(spell["mana"])
+	if element == Effect.Element.WIND:
+		_release_gust(world, caster, caster.position.direction_to(aim), height)
+		return float(spell["mana"])
 	shot = Portion.new()
 	shot.reflects = false
 	shot.process_physics_priority = -1
@@ -201,6 +212,24 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot._marker.hide()
 	shot.launch_velocity(origin, height, shot_velocity, vertical, caster.motion.snapshot()["anchor"])
 	return float(spell["mana"])
+
+func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2, visual_height: float) -> void:
+	var ground_origin := caster.position
+	var force_height := caster.motion.elevation + 10.0
+	gust.home = world
+	gust.release_at(Vector3(ground_origin.x, ground_origin.y, force_height),
+		heading, caster, world.magic.power(element))
+	var end := ground_origin
+	for distance in range(6, int(Gust.REACH) + 1, 6):
+		var point := ground_origin + heading * distance
+		if not caster.fits_walls_at(point, force_height, 2.5):
+			break
+		end = point
+	_gust_origin = _start
+	_gust_end = end - Vector2(0.0, visual_height)
+	terminal = &"gust"
+	impact_clock = 0.0
+
 
 func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Array) -> Node:
 	var found: Node
@@ -250,6 +279,9 @@ func _update_effect(delta: float) -> void:
 				burning = body.thermal_state.get("mode") == "burn"
 		if element == Effect.Element.FIRE:
 			fx.present_fire_contact(impact_pos, impact_clock, burning)
+		elif element == Effect.Element.WIND:
+			var progress := minf(1.0, 0.23 + impact_clock / 0.13)
+			fx.present(element, _gust_origin, _gust_end, 0.0, progress, impact_clock)
 		elif element == Effect.Element.BOLT:
 			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
 			fx.present(element, _start, impact_pos, 0.0, 1.0, impact_clock)

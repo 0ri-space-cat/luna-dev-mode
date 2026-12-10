@@ -57,6 +57,28 @@ func _test() -> void:
 	assert(wand.last_receiver == wand.STONE and wand.fx.target_outline.is_empty())
 	assert(meadow.entities.get_entity(String(wand.STONE)).electric_charge.is_empty())
 	print("MEADOWS BOLT OK: conductive contact, no golden outline or charge on stone")
+	await _frames(65)
+	var light = _wind_body("WIND_TEST_LIGHT", Vector2(347, 416), 1.0)
+	var heavy = _wind_body("WIND_TEST_HEAVY", Vector2(347, 469), 3.0)
+	meadow.magic.select(3)
+	meadow.mana = 100.0
+
+	assert(meadow.request_cast_at(_screen(Vector2(545, 440))))
+	for i in 20:
+		await physics_frame
+		if wand.terminal == &"gust":
+			break
+	assert(wand.terminal == &"gust" and is_equal_approx(meadow.mana, 94.0))
+	await _frames(8)
+	assert(light.position.x > heavy.position.x and heavy.position.x > 347.0)
+	print("MEADOWS WIND OK: shared mana, genuine directional impulse scaled by mass")
 	meadow.queue_free()
 	await process_frame
 	quit(0)
+
+func _wind_body(identity: String, point: Vector2, mass: float) -> Node:
+	var body = meadow.spawn_entity({"id": identity, "category": "prop", "label": "Проверка ветра",
+		"material": "WOOD"}, point, 0.0)
+	assert(is_instance_valid(body))
+	assert(body.set_parameter("pickable", true) and body.set_parameter("mass", mass))
+	return body
