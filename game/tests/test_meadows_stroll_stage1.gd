@@ -38,7 +38,21 @@ func _test() -> void:
 		assert(meadow.moon.direction == meadow.moon.DIRECTIONS[i])
 		if i != 0:
 			assert(meadow.moon.source_key == "empty/walk/%s" % meadow.moon.direction)
+	# Measure steady motion, not the Shift animation or acceleration transient.
+	meadow.set_test_input(Vector2.RIGHT)
+	await _frames(24)
+	var sample: Vector2 = body.position
+	await _frames(20)
+	var walk_rate: float = (body.position.x - sample.x) * 3.0
 	meadow.set_test_input(Vector2.RIGHT, true)
+	await _frames(24)
+	assert(body.sprinting)
+	sample = body.position
+	await _frames(20)
+	var run_rate: float = (body.position.x - sample.x) * 3.0
+	print("Meadows sprint check: %.1f px/s walk, %.1f px/s run; %.2fx" % [walk_rate, run_rate, run_rate / walk_rate])
+	assert(walk_rate > 20.0 and run_rate > 1.95 * walk_rate)
+	assert(is_equal_approx(float(body.get_parameter("speed")), float(meadow.parameters.get_spec("player","speed")["default"])))
 	await _frames(465)
 	assert(body.position.x > 1080.0 and body.position.x < 1140.0)
 	assert(body.motion.grounded and body.recoveries == 0)

@@ -46,7 +46,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		if key != source_key:
 			var old_clip: Dictionary = _catalog.get(source_key, {})
 			gait_ms = fposmod(gait_ms, _duration(old_clip)) / _duration(old_clip) * _duration(clip)
-		gait_ms += distance * (5.0 if running else 8.0)
+		gait_ms += distance * (3.85 if running else 8.0)
 		var frames: Array = clip["frames"]
 		var phase := fposmod(gait_ms, _duration(clip))
 		var slot := 0

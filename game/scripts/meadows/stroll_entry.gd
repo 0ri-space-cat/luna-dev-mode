@@ -8,8 +8,10 @@ const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const EXTENT := Vector2i(1280,720)
 const FIELD := Rect2(162, 325, 978, 238)
-const TREE_FOOT := Vector2(1027, 477)
-const TreeBase := Rect2(1007, 467, 40, 20)
+const TREE_FOOT := Vector2(970, 500)
+# Local point inside the root fan, not the bottom of the texture rectangle.
+const TREE_ART_CONTACT := Vector2(103, 250)
+const TreeBase := Rect2(TREE_FOOT - Vector2(20, 10), Vector2(40, 20))
 var layer := Node2D.new()
 var moon := Visual.new()
 var cam := Camera2D.new()
@@ -104,13 +106,42 @@ func _build_art() -> void:
 	tree.texture = load(WORLD + "maple.webp")
 	tree.position = TREE_FOOT
 	layer.add_child(tree)
-	tree.offset.y = -tree.texture.get_height() / 2.0
+	tree.offset = tree.texture.get_size() * 0.5 - TREE_ART_CONTACT
 	var shade := Sprite2D.new()
-	shade.texture = moon._shadow
-	shade.position = TREE_FOOT
+	shade.texture = _tree_contact_shadow()
+	shade.position = TREE_FOOT + Vector2(0, 3)
 	shade.z_index = -1
-	shade.scale = Vector2(1.45,0.77)
+	shade.scale = Vector2(1.0,1.0)
 	layer.add_child(shade)
+	for tuft in [Vector2(-39, 3), Vector2(29, 7)]:
+		_add_root_grass(TREE_FOOT + tuft)
+
+func _add_root_grass(point: Vector2) -> void:
+	# Two short clumps pass in front of the side roots; the trunk stays visible.
+	var tuft := Node2D.new()
+	tuft.position = point
+	layer.add_child(tuft)
+	var blades := [
+		PackedVector2Array([Vector2(-8,2),Vector2(-11,-6),Vector2(-3,-1),Vector2(-3,2)]),
+		PackedVector2Array([Vector2(-4,2),Vector2(-4,-9),Vector2(1,-2),Vector2(2,2)]),
+		PackedVector2Array([Vector2(0,2),Vector2(9,-6),Vector2(6,1),Vector2(4,3)]),
+	]
+	var greens := [Color("#99ba25"),Color("#c1d93c"),Color("#a8c627")]
+	for i in blades.size():
+		var blade := Polygon2D.new()
+		blade.polygon = blades[i]
+		blade.color = greens[i]
+		tuft.add_child(blade)
+
+func _tree_contact_shadow() -> Texture2D:
+	var im := Image.create_empty(118, 26, false, Image.FORMAT_RGBA8)
+	for y in range(im.get_height()):
+		for x in range(im.get_width()):
+			var r := Vector2((x-58.5)/58.5, (y-12.5)/12.5).length()
+			var ambient := pow(maxf(0.0, 1.0-r), 1.6) * 0.28
+			var contact := clampf(1.0-Vector2((x-58.5)/39.0, (y-12.5)/7.0).length(), 0.0, 1.0) * 0.32
+			im.set_pixel(x, y, Color(0.21, 0.26, 0.08, ambient + contact))
+	return ImageTexture.create_from_image(im)
 
 func _physics_process(dt: float) -> void:
 	var travel := actor.position.distance_to(_prev)
@@ -120,8 +151,11 @@ func _physics_process(dt: float) -> void:
 	var run := _route_run if _driven else Input.is_physical_key_pressed(KEY_SHIFT)
 	_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, dt * 5.0)
 	var drive := Vector2(movement.x,movement.y * 0.72)
+	var body := actor as EntityBody
+	# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
+	body.sprinting = run and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
 	apply_player_input(drive * _gait)
-	moon.show_pose(movement, travel, run and _gait > 0.79, actor.motion.elevation)
+	moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
 	_water_seconds += dt
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
