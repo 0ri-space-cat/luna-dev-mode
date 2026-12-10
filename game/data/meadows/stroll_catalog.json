@@ -1,0 +1,10 @@
+{
+  "locations": [
+    {
+      "id": "ET_MEADOWS_ART_TEST",
+      "scene": "res://scenes/meadows/stroll_entry.tscn",
+      "entries": { "entry": [240, 440], "from_east": [1035, 394] }
+    }
+  ],
+  "doors": []
+}

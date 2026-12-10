@@ -1,0 +1,91 @@
+extends Node2D
+## Draws the project sprite banks against the body's real ground position.
+## A quarantined atlas is never loaded, including as a fallback.
+const BANK := "res://assets/meadows_slice/characters/luna/"
+const DIRECTIONS := [&"east", &"south_east", &"south", &"south_west", &"west", &"north_west", &"north", &"north_east"]
+const WORLD_PER_ATLAS_PIXEL := 1.38
+var _catalog: Dictionary = {}
+var _idle: Dictionary = {}
+var _cache: Dictionary = {}
+var _cel: Texture2D
+var _anchor := Vector2.ZERO
+var _shadow := _contact_shadow()
+var direction: StringName = &"south"
+var visual_state := "idle"
+var source_key := ""
+var gait_ms := 0.0
+
+func _ready() -> void:
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "manifest.json"))
+	if not doc is Dictionary:
+		push_error("Missing Meadows sprite registry")
+		return
+	_catalog = doc.get("banks", {})
+	for key in doc.get("idle", {}).get("files", {}):
+		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
+	show_pose(Vector2.ZERO, 0.0, false, 0.0)
+
+func show_pose(input: Vector2, distance: float, running: bool, elevation: float) -> void:
+	var walking := input.length_squared() > 0.002 and distance > 0.035
+	if input.length_squared() > 0.002:
+		direction = DIRECTIONS[posmod(roundi(input.angle() / (PI / 4.0)), 8)]
+	var next_state := ("run" if running else "walk") if walking else "idle"
+	var key := "empty/%s/%s" % [next_state, direction]
+	var clip: Dictionary = _catalog.get(key, {})
+	if clip.get("status", "") != "source" or str(clip.get("atlas", "")).begins_with("review/"):
+		clip = {}
+	# No east walk art from review: show the clean stance while traversal is tested.
+	if next_state == "idle" or clip.is_empty():
+		_cel = _idle.get(String(direction))
+		if _cel != null:
+			_anchor = Vector2(_cel.get_width() * 0.5, _cel.get_height())
+		gait_ms = 0.0
+		visual_state = "idle"
+		source_key = ""
+	else:
+		if key != source_key:
+			var old_clip: Dictionary = _catalog.get(source_key, {})
+			gait_ms = fposmod(gait_ms, _duration(old_clip)) / _duration(old_clip) * _duration(clip)
+		gait_ms += distance * (5.0 if running else 8.0)
+		var frames: Array = clip["frames"]
+		var phase := fposmod(gait_ms, _duration(clip))
+		var slot := 0
+		while slot < frames.size() - 1 and phase >= float(frames[slot]["ms"]):
+			phase -= float(frames[slot]["ms"])
+			slot += 1
+		var cache_key := "%s/%d" % [key, slot]
+		if not _cache.has(cache_key):
+			var region: Array = frames[slot]["rect"]
+			var tex := AtlasTexture.new()
+			tex.atlas = load(BANK + str(clip["atlas"]))
+			tex.region = Rect2(region[0], region[1], region[2], region[3])
+			tex.filter_clip = true
+			_cache[cache_key] = tex
+		_cel = _cache[cache_key]
+		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
+		visual_state = next_state
+		source_key = key
+	set_meta("lift", elevation)
+	queue_redraw()
+
+func _duration(clip: Dictionary) -> float:
+	var total := 0.0
+	for frame in clip.get("frames", []):
+		total += float(frame["ms"])
+	return maxf(total, 1.0)
+
+func _draw() -> void:
+	draw_texture_rect(_shadow, Rect2(-34, -9, 68, 18), false, Color(1,1,1,0.65))
+	if _cel == null:
+		return
+	var f := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else 228.0 / float(_cel.get_height())
+	var lift: float = get_meta("lift", 0.0)
+	draw_texture_rect(_cel, Rect2(-_anchor * f + Vector2.UP * lift, _cel.get_size() * f), false)
+
+func _contact_shadow() -> Texture2D:
+	var im := Image.create_empty(64, 24, false, Image.FORMAT_RGBA8)
+	for y in range(24):
+		for x in range(64):
+			var r := Vector2((x-31.5) / 31.5, (y-11.5) / 11.5).length()
+			im.set_pixel(x, y, Color(0.13,0.09,0.23,0.38 * clampf((1.0-r)*1.8, 0.0, 1.0)))
+	return ImageTexture.create_from_image(im)

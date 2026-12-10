@@ -1,0 +1,147 @@
+extends "res://scripts/skeleton/entity_fixture.gd"
+## Authoring entry in the Adventure project. Not the campaign entry point.
+## Same entity, movement and parameter registry as the campaign; no stage save.
+const Router = preload("res://scripts/runtime2d/location_router_2d.gd")
+const Visual = preload("res://scripts/meadows/luna_stroll_visual.gd")
+const Catalog := "res://data/meadows/stroll_catalog.json"
+const LevelID := "ET_MEADOWS_ART_TEST"
+const WORLD := "res://assets/meadows_slice/world/"
+const EXTENT := Vector2i(1280,720)
+const FIELD := Rect2(162, 325, 978, 238)
+const TREE_FOOT := Vector2(1027, 477)
+const TreeBase := Rect2(1007, 467, 40, 20)
+var layer := Node2D.new()
+var moon := Visual.new()
+var cam := Camera2D.new()
+var route := Router.new()
+var _fall_frames: Array[Sprite2D] = []
+var _entrance := Vector2(240,440)
+var _prev := Vector2.ZERO
+var _water_seconds := 0.0
+var _route_input := Vector2.ZERO
+var _route_run := false
+var _driven := false
+var _gait := 0.0
+
+func _location_id() -> String:
+	return LevelID
+
+func _ready() -> void:
+	if not route.load_catalog_json(Catalog):
+		push_error(route.last_error)
+		set_physics_process(false)
+		return
+	var entry := route.resolve_address(LevelID)
+	if not entry.get("ok",false):
+		set_physics_process(false)
+		return
+	_entrance = entry["position"]
+	_prepare_map()
+	commands.configure_world(entities)
+	_build_art()
+	actor = spawn_entity(PLAYER_DEFINITION, _entrance, 0.0)
+	if not is_instance_valid(actor):
+		push_error("Meadows entry unsuitable: no dry support")
+		set_physics_process(false)
+		return
+	actor.reparent(layer, true)
+	actor._marker.hide()
+	actor.self_modulate.a = 0.0 # Hide fixture artwork, not the child sprite or collision body.
+	actor.add_child(moon)
+	_prev = actor.position
+	cam.position = Vector2(640, 360)
+	cam.zoom = Vector2(1.24, 1.24)
+	cam.limit_left = 0
+	cam.limit_top = 0
+	cam.limit_right = EXTENT.x
+	cam.limit_bottom = EXTENT.y
+	cam.position_smoothing_enabled = true
+	cam.position_smoothing_speed = 7.5
+	add_child(cam)
+	cam.make_current()
+	_update_camera()
+	cam.reset_smoothing()
+
+func _prepare_map() -> void:
+	_decks.assign([{"bounds":FIELD,"height":0.0}])
+	_surfaces.assign(_decks)
+	var b := FIELD
+	var walls := [
+		Rect2(b.position - Vector2(42,42), Vector2(b.size.x+84,42)),
+		Rect2(Vector2(b.position.x-42,b.end.y), Vector2(b.size.x+84,42)),
+		Rect2(b.position - Vector2(42,0), Vector2(42,b.size.y)),
+		Rect2(Vector2(b.end.x,b.position.y), Vector2(42,b.size.y)),
+		Rect2(1072,520,68,43), TreeBase,
+	]
+	for wall in walls:
+		var record := {"bounds":wall,"height":250.0,"layer":1}
+		_walls.append(record)
+		_build_wall(record)
+
+func _configure_body(body: ElevationBody, entity_id: String) -> void:
+	super._configure_body(body, entity_id)
+	body.emergency_anchor = Vector3(_entrance.x,_entrance.y,0.0)
+
+func _build_art() -> void:
+	var plate := Sprite2D.new()
+	plate.texture = load(WORLD + "meadow.webp")
+	plate.centered = false
+	plate.z_index = -20
+	add_child(plate)
+	for spec in [["far",Vector2(477,29)], ["near",Vector2(106,195)]]:
+		var fall := Sprite2D.new()
+		fall.texture = load(WORLD + "falls_%s.webp" % spec[0])
+		fall.hframes = 4
+		fall.vframes = 3
+		fall.centered = false
+		fall.z_index = -19
+		fall.position = spec[1]
+		add_child(fall)
+		_fall_frames.append(fall)
+	layer.y_sort_enabled = true
+	add_child(layer)
+	var tree := Sprite2D.new()
+	tree.texture = load(WORLD + "maple.webp")
+	tree.position = TREE_FOOT
+	layer.add_child(tree)
+	tree.offset.y = -tree.texture.get_height() / 2.0
+	var shade := Sprite2D.new()
+	shade.texture = moon._shadow
+	shade.position = TREE_FOOT
+	shade.z_index = -1
+	shade.scale = Vector2(1.45,0.77)
+	layer.add_child(shade)
+
+func _physics_process(dt: float) -> void:
+	var travel := actor.position.distance_to(_prev)
+	_prev = actor.position
+	var movement := _route_input if _driven else _keyboard_movement()
+	movement = movement.limit_length()
+	var run := _route_run if _driven else Input.is_physical_key_pressed(KEY_SHIFT)
+	_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, dt * 5.0)
+	var drive := Vector2(movement.x,movement.y * 0.72)
+	apply_player_input(drive * _gait)
+	moon.show_pose(movement, travel, run and _gait > 0.79, actor.motion.elevation)
+	_water_seconds += dt
+	for fall in _fall_frames:
+		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
+	_update_camera()
+
+func _update_camera() -> void:
+	var view := get_viewport_rect().size / cam.zoom
+	var half := view * 0.5
+	var anchor := actor.position.lerp(Vector2(640,360),0.18)
+	cam.position = Vector2(
+		clampf(anchor.x, half.x, maxf(half.x, EXTENT.x-half.x)) if view.x < EXTENT.x else EXTENT.x*0.5,
+		clampf(anchor.y-88.0, half.y, maxf(half.y, EXTENT.y-half.y)) if view.y < EXTENT.y else EXTENT.y*0.5)
+
+# Headless contract tests drive the same movement method; normal entry has no scripted input.
+func set_test_input(value: Vector2, run: bool = false) -> void:
+	_driven = true
+	_route_input = value
+	_route_run = run
+
+func _unhandled_key_input(_event: InputEvent) -> void:
+	pass
+func _draw() -> void:
+	pass
