@@ -19,6 +19,7 @@ const CLOCK_MATTES: Array[Texture2D] = [
 const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
 const SLOT_MATTE = preload("res://assets/meadows_slice/ui/sticker_mattes/inventory_slot.png")
+const SLOT_FACE = preload("res://assets/meadows_slice/ui/sticker_mattes/inventory_slot_face.png")
 
 const TOOL_FROM_CORNER := Vector2(79, 73)
 const TOOL_ICON_RADIUS := 65.0
@@ -57,11 +58,6 @@ const RESOURCE_ICONS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/vitals/light/heart.png"),
 	preload("res://assets/meadows_slice/ui/vitals/light/gem.png"),
 	preload("res://assets/meadows_slice/ui/vitals/light/bolt.png"),
-]
-const RESOURCE_MATTES: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/sticker_mattes/vital_heart.png"),
-	preload("res://assets/meadows_slice/ui/sticker_mattes/vital_gem.png"),
-	preload("res://assets/meadows_slice/ui/sticker_mattes/vital_bolt.png"),
 ]
 const VITAL_SHADOW = preload("res://assets/meadows_slice/ui/vitals/light/backing.png")
 const PORTRAIT_HALO = preload("res://assets/meadows_slice/ui/vitals/light/ring-halo.png")
@@ -346,16 +342,16 @@ func _draw() -> void:
 	if bag_open:
 		# Paint the entire row's soft shadows before the neighboring stickers.
 		for i in items.size():
-			var shade := slot_rect(i).grow(10.0)
-			shade.position.y += 3.0
-			draw_texture_rect(_soft_shadow, shade, false, STICKER_SHADOW_TINT)
+			var shade := slot_rect(i).grow_individual(9.0, 7.0, 9.0, 16.0)
+			shade.position.y += 3.5
+			draw_texture_rect(_soft_shadow, shade, false, Color(1.0, 1.0, 1.0, .82))
 		for i in items.size():
 			var r := slot_rect(i)
 			var face := r.grow_individual(-.9, -.45, -.9, -.45)
 			var matte := Rect2(face.position - Vector2.ONE * STICKER_MATTE_PAD * face.size / r.size,
 				(r.size + Vector2.ONE * STICKER_MATTE_PAD * 2.0) * face.size / r.size)
 			draw_texture_rect(SLOT_MATTE, matte, false)
-			draw_texture_rect(art("inventory/slots/5"),face,false,Color(1,0.70,0.70) if i in locked_slots else Color.WHITE)
+			draw_texture_rect(SLOT_FACE,face,false,Color(1,0.70,0.70) if i in locked_slots else Color.WHITE)
 			if not items[i].is_empty():
 				draw_texture_rect(art("inventory/items/"+ITEM_ART[items[i]]),Rect2(r.position+Vector2(10,12),Vector2(33,33)),false)
 			if slot_selected==i:frame(r.grow(-1),Color("#8eeaff"),2.0)
@@ -409,8 +405,7 @@ func draw_portrait() -> void:
 	var r := PORTRAIT_RADIUS
 	draw_texture_rect(PORTRAIT_HALO, Rect2(c - Vector2.ONE * 60.0, Vector2.ONE * 120.0),
 		false, Color("#bb7bff"))
-	draw_circle(c, r + 2.9, STICKER_RIM, true, -1.0, true)
-	draw_circle(c, r + 1.95, STICKER_INK, true, -1.0, true)
+	draw_circle(c, r + 2.4, Color("#2f194d"), true, -1.0, true)
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	for i in 96:
@@ -418,7 +413,8 @@ func draw_portrait() -> void:
 		points.append(c+direction*r)
 		uvs.append(Vector2.ONE*.5+direction*.5)
 	draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,_portrait)
-	draw_arc(c, r - .12, 0.0, TAU, 96, Color("#dcbbff"), .72, true)
+	draw_arc(c, r + 0.6, 0.0, TAU, 96, Color("#bd83fa"), 2.7, true)
+	draw_arc(c, r + 0.9, 0.0, TAU, 96, Color("#f9eaff"), 1.5, true)
 
 func gauge_points(r: Rect2) -> PackedVector2Array:
 	var cut := minf(4.0,minf(r.size.x*.25,r.size.y*.5))
@@ -446,22 +442,20 @@ func draw_bar_halo(bar: Rect2, tone: Color, strength: float) -> void:
 		Rect2(136, 0, 28, 64), modulate_halo)
 
 func draw_vital_bar(bar: Rect2, c: Color, fraction: float) -> void:
-	var rail := gauge_points(bar)
 	draw_bar_halo(bar, c, .30)
-	if fraction > 0.0:
-		var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
-		draw_bar_halo(fill, c, .72)
-	# Complete edge is stable when the resource drains; only its colored fill moves.
+	var rail := gauge_points(bar)
 	draw_colored_polygon(rail, Color("#2b173d"))
-	if fraction > 0.0:
-		var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
-		var face := gauge_points(fill)
-		var core := c.lerp(Color.WHITE, .40)
-		var bevel := c.darkened(.12)
-		draw_polygon(face, PackedColorArray([c, core, core, c, bevel, bevel]))
-		gauge_edge(face, c.lerp(Color.WHITE, .64), .65)
-	gauge_edge(rail, STICKER_RIM, 3.65)
-	gauge_edge(rail, STICKER_INK, 1.85)
+	gauge_edge(rail, Color("#28183c"), 2.1)
+	gauge_edge(rail, c.darkened(.15), .8)
+	if fraction <= 0.0:
+		return
+	var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
+	var face := gauge_points(fill)
+	draw_bar_halo(fill, c, .90)
+	var core := c.lerp(Color.WHITE, .40)
+	var bevel := c.darkened(.12)
+	draw_polygon(face, PackedColorArray([c, core, core, c, bevel, bevel]))
+	gauge_edge(face, c.lerp(Color.WHITE, .75), 1.20)
 
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
@@ -474,7 +468,6 @@ func draw_vitals() -> void:
 		var fraction := clampf(float(vals[i]) / maxf(float(maxs[i]), 1.0), 0.0, 1.0)
 		draw_vital_bar(bar, RESOURCE_COLORS[i], fraction)
 		var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
-		draw_texture_rect(RESOURCE_MATTES[i], icon_area.grow(STICKER_MATTE_PAD), false)
 		draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
 		word(row.position + Vector2(30, 13), RESOURCE_WORDS[i], 10, Color("#fff7ff"))
 		var amount := "%d / %d" % [roundi(vals[i]), roundi(maxs[i])]

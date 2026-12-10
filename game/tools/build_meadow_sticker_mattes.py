@@ -21,7 +21,7 @@ def smoothstep(low, high, value):
     return t * t * (3 - 2 * t)
 
 
-def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_baked_ink=False, opacity_floor=0.0):
+def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_baked_ink=False):
     with Image.open(ROOT / art_path) as source:
         art = source.convert("RGBA").resize((width * SCALE, height * SCALE), Image.Resampling.LANCZOS)
     alpha = art.getchannel("A")
@@ -36,10 +36,6 @@ def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_b
         ink = 1 - smoothstep(.30, .47, np.maximum(pixels[..., 0], pixels[..., 1]))
         exterior = 1 - smoothstep(.11, .82, proximity)
         alpha = Image.fromarray(np.rint(a * (1 - ink * exterior) * 255).astype("uint8"))
-    if opacity_floor > 0.0:
-        # Keep the actual icon contour, not the transparent halo surrounding it.
-        alpha_values = np.asarray(alpha) / 255.0
-        alpha = Image.fromarray(np.rint(smoothstep(opacity_floor, .92, alpha_values) * 255).astype("uint8"))
     expanded = Image.new("L", ((width + 2 * PAD) * SCALE, (height + 2 * PAD) * SCALE))
     expanded.paste(alpha, (PAD * SCALE, PAD * SCALE))
     def coating(color, thickness):
@@ -60,6 +56,23 @@ def write_matte(name, art_path, width, height, inner_ink, outer_light, *, trim_b
     )
 
 
+def write_slot_face():
+    # The approved bag sets the range: its purple pocket, lid and deep seam ink.
+    # This transfer preserves the slot's bevels and alpha; loot art is separate.
+    with Image.open(ROOT / "inventory/slots/5.webp") as source:
+        pixels = np.array(source.convert("RGBA"))
+    source_green = (0, 32, 38, 65, 90, 123, 129, 154, 181, 224, 255)
+    target_palette = np.array([
+        (29, 0, 47), (42, 9, 65), (60, 16, 85), (101, 35, 142),
+        (138, 47, 181), (174, 70, 225), (184, 79, 235), (219, 113, 250),
+        (238, 165, 252), (251, 220, 255), (255, 251, 255),
+    ])
+    tone = pixels[..., 1].copy()
+    for channel in range(3):
+        pixels[..., channel] = np.rint(np.interp(tone, source_green, target_palette[:, channel]))
+    Image.fromarray(pixels).save(DEST / "inventory_slot_face.png", optimize=True)
+
+
 if __name__ == "__main__":
     DEST.mkdir(parents=True, exist_ok=True)
     for phase in ("morning", "day", "evening", "night"):
@@ -68,10 +81,7 @@ if __name__ == "__main__":
     write_matte("backpack_open", "inventory/backpack_open.webp", 127, 156, 2.35, 1.55, trim_baked_ink=True)
     # Match the backpack edge while leaving a gap between adjacent cards.
     # The HUD insets the drawn slot face without shrinking the hit target.
-    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, 1.05, 1.35)
+    write_matte("inventory_slot", "inventory/slots/5.webp", 53, 59, .65, 1.55)
+    write_slot_face()
     for tool in ("prism", "camera", "compass", "hourglass", "scroll"):
         write_matte(f"tool_{tool}", f"tools/radial/{tool}.webp", 130, 130, 2.25, 1.55)
-
-    for icon in ("heart", "gem", "bolt"):
-        write_matte(f"vital_{icon}", f"vitals/light/{icon}.png", 42, 42,
-                    1.1, .85, opacity_floor=.34)
