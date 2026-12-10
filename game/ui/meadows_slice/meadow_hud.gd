@@ -34,6 +34,9 @@ const CLOCK_ART: Array[Texture2D] = [
 ]
 const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
 const CLOCK_TEXT_CENTER := 151.0
+# Match the minimap shader's 2.5% silhouette stroke on its 166 px base size.
+const CLOCK_INK_OUTSET := 4.15
+const CLOCK_ART_SILHOUETTE := Rect2(1.5, 1.5, 191.0, 64.0)
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
 const RESOURCE_COLORS := [Color("#ee77dc"),Color("#55d8f8"),Color("#ffd565")]
@@ -90,12 +93,16 @@ var target := ""
 var _art := {}
 var _portrait: Texture2D
 var _vital_backplate := StyleBoxFlat.new()
+var _clock_outline := StyleBoxFlat.new()
 
 func setup(view: Node) -> void:
 	owner_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
+	_clock_outline.bg_color = Color("#29183c")
+	_clock_outline.set_corner_radius_all(roundi(15.0 + CLOCK_INK_OUTSET))
+	_clock_outline.corner_detail = 12
 	_vital_backplate.bg_color = Color("#21173396")
 	_vital_backplate.border_color = Color("#271638b0")
 	_vital_backplate.set_border_width_all(1)
@@ -391,6 +398,7 @@ func draw_vitals() -> void:
 
 func draw_clock() -> void:
 	var phase: int = owner_view.world_clock.phase()
+	draw_style_box(_clock_outline, CLOCK_ART_SILHOUETTE.grow(CLOCK_INK_OUTSET))
 	draw_texture_rect(CLOCK_ART[phase],Rect2(Vector2.ZERO,CLOCK_SIZE),false)
 	clock_line(PHASE_WORDS[phase],28.0,7,Color("#57346e"))
 	clock_line(clock_string(),45.0,11,Color("#34204e"))
