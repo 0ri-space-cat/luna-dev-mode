@@ -12,7 +12,7 @@ const RECOVER := 0.47
 const AIR_SPEED := 770.0
 const MAX_FLIGHT := 0.47
 const MIN_AIM := 104.0
-const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE]
+const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT]
 
 class BurnCue extends Node2D:
 	# Presentation reads the actual reaction, including duration and pause.
@@ -52,6 +52,8 @@ var fx := Effect.new()
 var clock := -1.0
 var element := Effect.Element.FIRE
 var _reacted := false
+var _receiver: Node2D
+var electric := preload("res://scripts/skeleton/electric_discharge_2d.gd").new()
 var aim := Vector2.ZERO
 var aim_height := 0.0
 var impact_clock := -1.0
@@ -64,11 +66,13 @@ var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
 var _air_age := 0.0
 var _sprites := {}
+var _outlines := {}
 var _cues := {}
 
 func _ready() -> void:
 	fx.z_index = 3
 	add_child(fx)
+	add_child(electric)
 
 func add_target(body: Node2D, art: Texture2D) -> void:
 	bodies.append(body)
@@ -78,6 +82,11 @@ func add_target(body: Node2D, art: Texture2D) -> void:
 	body.add_child(sprite)
 	body._marker.hide()
 	_sprites[body] = sprite
+	var pixels := art.get_image()
+	if pixels != null:
+		var bitmap := BitMap.new()
+		bitmap.create_from_image_alpha(pixels, 0.48)
+		_outlines[body] = bitmap.opaque_to_polygons(Rect2i(Vector2i.ZERO, pixels.get_size()), 2.2)
 	var cue := BurnCue.new()
 	cue.position = Vector2(5,-art.get_height()*0.72)
 	body.add_child(cue)
@@ -142,6 +151,9 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	for body in bodies:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time)
+			electric.tick_body(body, active_time)
+	electric.tick_body(world.actor, active_time)
+	electric.tick(active_time)
 	_update_effect(active_time)
 	return spent
 
@@ -150,10 +162,11 @@ func _release(world: Node, tip: Vector2) -> float:
 	var origin := caster.position + Vector2(tip.x, 0.0)
 	var height := caster.motion.elevation - tip.y
 	var planar := aim - origin
-	var duration := clampf(planar.length() / AIR_SPEED, 0.095, MAX_FLIGHT)
+	var speed := AIR_SPEED * 1.65 if element == Effect.Element.BOLT else AIR_SPEED
+	var duration := clampf(planar.length() / speed, 0.095, MAX_FLIGHT)
 	var drag := SkeletonElevationBody2D.AIR_DRAG
 	var time_with_drag := (1.0 - exp(-drag * duration)) / drag
-	var shot_velocity := (planar / time_with_drag).limit_length(AIR_SPEED)
+	var shot_velocity := (planar / time_with_drag).limit_length(speed)
 	var vertical := (aim_height - height) / duration + SkeletonElevationBody2D.GRAVITY * duration * 0.5
 	var spell: Dictionary = Magic.SPELLS[element]
 	world.magic.cooldowns[element] = float(spell["cooldown"])
@@ -161,6 +174,8 @@ func _release(world: Node, tip: Vector2) -> float:
 	terminal = &""
 	last_receiver = &""
 	_reacted = false
+	_receiver = null
+	electric.home = world
 	_air_age = 0.0
 	_head = origin - Vector2(0, height)
 	_start = _head
@@ -203,6 +218,11 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 	if not is_instance_valid(body):
 		return false
 	var effect: String = effects[0]["id"]
+	if effect == "ELECTRO":
+		_reacted = electric.can_start(body, null)
+		if _reacted:
+			electric.pulse(body, body.position, null, int(effects[0]["value"]))
+		return _reacted
 	if effect == "ICE" and not Thermal.can_chill(body):
 		return false
 	if not body.get_parameter("alive") and not Thermal.accepts_inactive(body, effect):
@@ -214,6 +234,7 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 
 func _finished(reason: StringName, p: Vector3, body: Node) -> void:
 	terminal = reason
+	_receiver = body
 	last_receiver = StringName(body.entity_id) if is_instance_valid(body) else &""
 	impact_pos = Vector2(p.x, p.y - p.z)
 	if reason in [&"body", &"wall", &"ground"]:
@@ -229,6 +250,9 @@ func _update_effect(delta: float) -> void:
 				burning = body.thermal_state.get("mode") == "burn"
 		if element == Effect.Element.FIRE:
 			fx.present_fire_contact(impact_pos, impact_clock, burning)
+		elif element == Effect.Element.BOLT:
+			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
+			fx.present(element, _start, impact_pos, 0.0, 1.0, impact_clock)
 		else:
 			fx.present(element, impact_pos - _travel.normalized() * 40.0, impact_pos, 0.0, 1.0, impact_clock)
 		impact_clock += delta
@@ -242,7 +266,11 @@ func _update_effect(delta: float) -> void:
 			_travel = p - _head
 		_head = p
 		_air_age += delta
-		fx.present_projectile(element, p, _travel, _air_age / 0.32, p.distance_to(_start))
+		fx.target_outline.clear()
+		if element == Effect.Element.BOLT:
+			fx.present(element, _start, p, 0.0, 1.0, -1.0)
+		else:
+			fx.present_projectile(element, p, _travel, _air_age / 0.32, p.distance_to(_start))
 
 	for body in bodies:
 		if not is_instance_valid(body):
@@ -258,3 +286,17 @@ func _update_effect(delta: float) -> void:
 		sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
 		cue.queue_redraw()
 		body.queue_redraw()
+
+func _outline(body: Node2D) -> PackedVector2Array:
+	var outline := PackedVector2Array()
+	if not is_instance_valid(body) or not _outlines.has(body):
+		return outline
+	var sprite: Sprite2D = _sprites[body]
+	var polygons: Array = _outlines[body]
+	var largest := PackedVector2Array()
+	for polygon in polygons:
+		if polygon.size() > largest.size():
+			largest = polygon
+	for point in largest:
+		outline.append(to_local(sprite.to_global(sprite.get_rect().position + point)))
+	return outline

@@ -71,7 +71,7 @@ func _test() -> void:
 	meadow.projection.carried = false
 	assert(not meadow.request_cast_at(stack))
 	meadow.projection.carried = true
-	meadow.magic.select(2)
+	meadow.magic.select(3)
 	assert(not meadow.request_cast_at(stack),"other elements unauthorized by stage")
 	meadow.magic.select(0)
 	assert(not meadow.request_cast_at(_to_screen(Vector2(196,440))),"not a mirrored west cast")
