@@ -10,9 +10,9 @@ const SPELL_RADIUS := 19.0
 const SPELL_REACH := 102.0
 const SPELL_FIRST_ANGLE := -113.0
 const SPELL_ANGLE_STEP := -25.0
-# Approved tool treatment 04: plum glass plus two distinct colored arcs.
+# Approved tool treatment 04: translucent lilac glass plus two distinct colored arcs.
 const TOOL_HALO_INK := Color("#28183c")
-const TOOL_HALO_GLASS := Color("#35224ddc")
+const TOOL_HALO_GLASS := Color("#dfc8f4bc")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
 const WAND_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
@@ -27,20 +27,28 @@ const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
 const SPELL_COUNT := 4
 const CLOCK_ART: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/morning.svg"),
-	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/day.svg"),
-	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/evening.svg"),
-	preload("res://assets/meadows_slice/ui/clock/meadow_panorama/night.svg"),
+	preload("res://assets/meadows_slice/ui/clock/meadows_signal/morning.webp"),
+	preload("res://assets/meadows_slice/ui/clock/meadows_signal/day.webp"),
+	preload("res://assets/meadows_slice/ui/clock/meadows_signal/evening.webp"),
+	preload("res://assets/meadows_slice/ui/clock/meadows_signal/night.webp"),
 ]
 const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
+const CLOCK_PHASE_INK := [Color("#ffe1c1"), Color("#c4fffb"), Color("#ffdafa"), Color("#d4e6ff")]
 const CLOCK_TEXT_CENTER := 151.0
 # Match the minimap shader's 2.5% silhouette stroke on its 166 px base size.
 const CLOCK_INK_OUTSET := 4.15
 const CLOCK_ART_SILHOUETTE := Rect2(1.5, 1.5, 191.0, 64.0)
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
-const RESOURCE_COLORS := [Color("#ee77dc"),Color("#55d8f8"),Color("#ffd565")]
-const RESOURCE_ICONS := ["health","mana","stamina"]
+const RESOURCE_COLORS := [Color("#fa67d3"), Color("#50e3ff"), Color("#ffd15f")]
+const RESOURCE_ICONS: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/vitals/light/heart.png"),
+	preload("res://assets/meadows_slice/ui/vitals/light/gem.png"),
+	preload("res://assets/meadows_slice/ui/vitals/light/bolt.png"),
+]
+const VITAL_SHADOW = preload("res://assets/meadows_slice/ui/vitals/light/backing.png")
+const PORTRAIT_HALO = preload("res://assets/meadows_slice/ui/vitals/light/ring-halo.png")
+const BAR_HALO = preload("res://assets/meadows_slice/ui/vitals/light/bar-halo.png")
 const PORTRAIT_CENTER := Vector2(63, 61)
 const PORTRAIT_RADIUS := 47.0
 const VITAL_ORIGIN := Vector2(111, 12)
@@ -92,7 +100,6 @@ var surveying := false
 var target := ""
 var _art := {}
 var _portrait: Texture2D
-var _vital_backplate := StyleBoxFlat.new()
 var _clock_outline := StyleBoxFlat.new()
 
 func setup(view: Node) -> void:
@@ -103,13 +110,6 @@ func setup(view: Node) -> void:
 	_clock_outline.bg_color = Color("#29183c")
 	_clock_outline.set_corner_radius_all(roundi(15.0 + CLOCK_INK_OUTSET))
 	_clock_outline.corner_detail = 12
-	_vital_backplate.bg_color = Color("#21173396")
-	_vital_backplate.border_color = Color("#271638b0")
-	_vital_backplate.set_border_width_all(1)
-	_vital_backplate.corner_radius_top_left = 54
-	_vital_backplate.corner_radius_bottom_left = 54
-	_vital_backplate.corner_radius_top_right = 10
-	_vital_backplate.corner_radius_bottom_right = 10
 	for spell in SPELL_ART:
 		var texture := art("tools/art/" + spell)
 		var clip := AtlasTexture.new()
@@ -343,9 +343,9 @@ func vital_row_rect(i: int) -> Rect2:
 func draw_portrait() -> void:
 	var c := PORTRAIT_CENTER
 	var r := PORTRAIT_RADIUS
-	# Thin dark outline, without an extra shadow or larger outer silhouette.
-	draw_circle(c, r + 2.4, TOOL_HALO_INK, true, -1.0, true)
-	draw_circle(c, r + 0.9, Color("#dfaff4"), true, -1.0, true)
+	draw_texture_rect(PORTRAIT_HALO, Rect2(c - Vector2.ONE * 60.0, Vector2.ONE * 120.0),
+		false, Color("#bb7bff"))
+	draw_circle(c, r + 2.4, Color("#2f194d"), true, -1.0, true)
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	for i in 96:
@@ -353,7 +353,8 @@ func draw_portrait() -> void:
 		points.append(c+direction*r)
 		uvs.append(Vector2.ONE*.5+direction*.5)
 	draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,_portrait)
-	draw_arc(c,r,0,TAU,96,Color("#c982f2"),1.1,true)
+	draw_arc(c, r + 0.6, 0.0, TAU, 96, Color("#bd83fa"), 2.7, true)
+	draw_arc(c, r + 0.9, 0.0, TAU, 96, Color("#f9eaff"), 1.5, true)
 
 func gauge_points(r: Rect2) -> PackedVector2Array:
 	var cut := minf(4.0,minf(r.size.x*.25,r.size.y*.5))
@@ -368,44 +369,64 @@ func gauge_edge(p: PackedVector2Array,c: Color,width: float) -> void:
 	outline.append(p[0])
 	draw_polyline(outline,c,width,true)
 
+# Retain a symmetric falloff on both pointed ends at every fill level.
+func draw_bar_halo(bar: Rect2, tone: Color, strength: float) -> void:
+	var r := bar.grow_individual(10.0, 11.0, 10.0, 11.0)
+	var cap := minf(14.0, r.size.x * 0.45)
+	var modulate_halo := Color(tone, strength)
+	draw_texture_rect_region(BAR_HALO, Rect2(r.position, Vector2(cap, r.size.y)),
+		Rect2(0, 0, 28, 64), modulate_halo)
+	draw_texture_rect_region(BAR_HALO, Rect2(r.position + Vector2(cap, 0), Vector2(r.size.x - cap * 2.0, r.size.y)),
+		Rect2(28, 0, 108, 64), modulate_halo)
+	draw_texture_rect_region(BAR_HALO, Rect2(Vector2(r.end.x - cap, r.position.y), Vector2(cap, r.size.y)),
+		Rect2(136, 0, 28, 64), modulate_halo)
+
+func draw_vital_bar(bar: Rect2, c: Color, fraction: float) -> void:
+	draw_bar_halo(bar, c, .30)
+	var rail := gauge_points(bar)
+	draw_colored_polygon(rail, Color("#2b173d"))
+	gauge_edge(rail, Color("#28183c"), 2.1)
+	gauge_edge(rail, c.darkened(.15), .8)
+	if fraction <= 0.0:
+		return
+	var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
+	var face := gauge_points(fill)
+	draw_bar_halo(fill, c, .90)
+	var core := c.lerp(Color.WHITE, .40)
+	var bevel := c.darkened(.12)
+	draw_polygon(face, PackedColorArray([c, core, core, c, bevel, bevel]))
+	gauge_edge(face, c.lerp(Color.WHITE, .75), 1.20)
+
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
 	var maxs: Array = owner_view.max_vitals()
-	draw_style_box(_vital_backplate, Rect2(9, 6, 365, 110))
+	draw_texture_rect(VITAL_SHADOW, Rect2(0, 0, 400, 142), false)
 	draw_portrait()
 	for i in 3:
 		var row := vital_row_rect(i)
-		var c: Color = RESOURCE_COLORS[i]
-		var bar := Rect2(row.position+Vector2(31,18),Vector2(VITAL_WIDTH-37,8))
-		var icon := art("vitals/icons/"+RESOURCE_ICONS[i])
-		var scale_factor := 24.0/maxf(icon.get_width(),icon.get_height())
-		var icon_size := icon.get_size()*scale_factor
-		draw_texture_rect(icon,Rect2(row.position+Vector2(3,3)+(Vector2.ONE*24.0-icon_size)*.5,icon_size),false)
-		word(row.position+Vector2(31,13),RESOURCE_WORDS[i],10,Color("#fff0ff"))
-		var amount := "%d / %d" % [roundi(vals[i]),roundi(maxs[i])]
-		var amount_width := PIXEL.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
-		word(Vector2(bar.end.x-amount_width,row.position.y+13),amount,10,Color("#fff0ff"))
-		var track := gauge_points(bar)
-		gauge_edge(track,Color("#2e1b45"),6.0)
-		gauge_edge(track,Color(c,.28),3.7)
-		draw_colored_polygon(track,Color("#302046"))
-		gauge_edge(track,c.lightened(.22),1.25)
-		var frac := clampf(float(vals[i])/maxf(float(maxs[i]),1.0),0.0,1.0)
-		if frac>0.0:
-			var fill := bar.grow(-1.1)
-			fill.size.x *= frac
-			draw_colored_polygon(gauge_points(fill),c)
+		var bar := Rect2(row.position + Vector2(30, 18), Vector2(VITAL_WIDTH - 36, 10))
+		var fraction := clampf(float(vals[i]) / maxf(float(maxs[i]), 1.0), 0.0, 1.0)
+		draw_vital_bar(bar, RESOURCE_COLORS[i], fraction)
+		var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
+		draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
+		word(row.position + Vector2(30, 13), RESOURCE_WORDS[i], 10, Color("#fff7ff"))
+		var amount := "%d / %d" % [roundi(vals[i]), roundi(maxs[i])]
+		var amount_width := PIXEL.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		word(Vector2(bar.end.x - amount_width, row.position.y + 13), amount, 10, Color("#fff7ff"))
 
 func draw_clock() -> void:
 	var phase: int = owner_view.world_clock.phase()
 	draw_style_box(_clock_outline, CLOCK_ART_SILHOUETTE.grow(CLOCK_INK_OUTSET))
 	draw_texture_rect(CLOCK_ART[phase],Rect2(Vector2.ZERO,CLOCK_SIZE),false)
-	clock_line(PHASE_WORDS[phase],28.0,7,Color("#57346e"))
-	clock_line(clock_string(),45.0,11,Color("#34204e"))
+	clock_line(PHASE_WORDS[phase], 28.0, 7, CLOCK_PHASE_INK[phase])
+	clock_line(clock_string(), 45.0, 12, Color("#fff3ff"))
 
 func clock_line(label: String, baseline: float, point_size: int, color: Color) -> void:
 	var width := PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
-	draw_string(PIXEL,Vector2(CLOCK_TEXT_CENTER-width*0.5,baseline),label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size,color)
+	var anchor := Vector2(CLOCK_TEXT_CENTER-width*0.5,baseline)
+	draw_string_outline(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, point_size, 1, Color("#28183cbd"))
+	draw_string(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, point_size, color)
+
 
 # Common material for the selected wand and spell buttons.
 # All rings scale within the existing pointer bounds.
