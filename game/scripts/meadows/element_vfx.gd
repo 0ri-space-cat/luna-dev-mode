@@ -221,7 +221,7 @@ func _ice(head: Vector2) -> void:
 	# One jagged, visibly crystalline stream, not a colored flight ribbon.
 	if impact<0.0 or impact<.095:
 		var decay := 1. if impact<0. else 1.-smoothstep(.0,.095,impact)
-		var span := minf(187.,start.distance_to(head)+13.)
+		var span := minf(187., _live_reach if is_finite(_live_reach) else start.distance_to(head) + 13.0)
 		for i in 12:
 			var u := float(i)/11.
 			var off := sin(float(i)*2.399 + flight*3.)*(9.+32.*u)

@@ -88,11 +88,11 @@ func _casting_allowed() -> bool:
 		return false
 	return developer_demo and projection.carried and hud.active_tool() == "wand" and _target.is_empty() 		and pause_world.mode.is_empty() and not hud.surveying and not hud.map_large and not hud.wheel_open 		and _tab_clock < 0.0 and (_route_input if _driven else _keyboard_movement()).is_zero_approx()
 
-func request_fire_at(screen: Vector2) -> bool:
+func request_cast_at(screen: Vector2) -> bool:
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
 		return false
 	var projected := get_viewport().get_canvas_transform().affine_inverse() * screen
-	return fire.begin(fire.point_for_click(projected), actor.position)
+	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected)
 
 func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
@@ -176,15 +176,16 @@ func _input(event: InputEvent) -> void:
 				hud.toggle_world_map()
 				hud.map_visible=true
 			elif key==KEY_E:
-				request_fire_at(get_viewport().get_mouse_position())
+				request_cast_at(get_viewport().get_mouse_position())
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4] and hud.active_tool()=="wand":
 				if int(key)-int(KEY_1) != magic.slots.find(magic.selected):
 					fire.cancel_windup()
 				magic.select(int(key)-int(KEY_1))
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and _target.is_empty():
+		var previous_spell := magic.selected
 		if (hud.mouse_down(event.position) if event.pressed else hud.mouse_up(event.position)):
-			if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != 0):
+			if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 				fire.cancel_windup()
 			get_viewport().set_input_as_handled()
 

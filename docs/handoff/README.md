@@ -13,7 +13,7 @@
 |---|---|---|
 | Сборка Adventure | [`game/project.godot`](../../game/project.godot), [`adventure.tscn`](../../game/scenes/skeleton/adventure.tscn) | Обычный F5; не подменять Лугами |
 | Игровые Большие луга | [`interface_demo.tscn`](../../game/scenes/meadows/interface_demo.tscn), [слой игры](../../game/scripts/meadows/stroll_interface.gd), [HUD](../../game/ui/meadows_slice/) | F6 в тестовой сцене. Ходьба, бег, коллизии, карта, рюкзак, круг инструментов, длинный Tab, шкалы, вода |
-| Огонь | [Игровой выпуск](../../game/scripts/meadows/meadow_fire_cast.gd), [тест](../../game/tests/test_meadows_fire.gd), общий WandMagic/FlaskPortion/Thermal | Реальный выстрел вправо. `1`, цель справа, `E`. Тестовые дрова и камень, мана и пауза. Остальные направления не заявлены |
+| Четыре стихии | [Игровой выпуск](../../game/scripts/meadows/meadow_fire_cast.gd), [тест огня](../../game/tests/test_meadows_fire.gd), [тест остальных стихий](../../game/tests/test_meadows_elements.gd) | В игровом входе: `1–4`, цель справа, `E`. Настоящие контакты, реакции, мана и пауза. Другие направления выпуска и ледяная опора на водном объёме пока не заявлены |
 | Облик четырёх стихий | [`spell_vfx_preview.tscn`](../../game/scenes/meadows/spell_vfx_preview.tscn), [общий визуальный эффект](../../game/scripts/meadows/element_vfx.gd), [огонь/молния](../../assets/approved/hud/references/spell-vfx-v1/), [лёд/ветер](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/references/) | Выбранный облик, не четыре реализованных заклинания |
 | Рисовка, вода, карта, HUD и спрайты | [Игровые ресурсы](../../game/assets/meadows_slice/), [канонический банк Луны](../../game/assets/meadows_slice/characters/luna/), [ростер](../../assets/production/characters/), [прочие утверждённые слои](../../assets/approved/) | Визуал не заменяет проверку; учитывай manifest, hand states и статусы review. Карта M пока схема, не финальный рисованный атлас |
 | Окно взлома и выбор цели | [Неоновый эталон окна](../../assets/approved/hud/references/hack-neon-v1/), [визуальные пробы и редактируемые источники](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/) | В сцене работает упрощённый редактор; точный внешний вид и обычный Tab по существу ещё нужно подключить. Экранный CRT уже используется |
@@ -26,6 +26,7 @@ godot --headless --path game --editor --import --quit
 godot --headless --path game --script res://tests/test_meadows_stroll_stage1.gd
 godot --headless --path game --script res://tests/test_meadows_interface_demo.gd
 godot --headless --path game --script res://tests/test_meadows_fire.gd
+godot --headless --path game --script res://tests/test_meadows_elements.gd
 godot --path game res://scenes/meadows/interface_demo.tscn
 ```
 
