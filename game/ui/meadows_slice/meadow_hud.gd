@@ -255,7 +255,7 @@ func gauge_edge(p: PackedVector2Array,c: Color,width: float) -> void:
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
 	var maxs: Array = owner_view.max_vitals()
-	round_panel(Rect2(89,8,283,108),Color(0.13,0.07,0.22,0.35),Color("#744f9b72"),13)
+	round_panel(Rect2(89,8,283,108),Color(0.08,0.045,0.14,0.39),Color("#744f9b72"),13)
 	draw_portrait()
 	for i in 3:
 		var row := vital_row_rect(i)
