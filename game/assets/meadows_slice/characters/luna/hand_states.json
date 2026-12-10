@@ -10,5 +10,13 @@
   "permitted_unarmed_bank_status": [
     "hand_verified"
   ],
-  "legacy_exception": null
+  "legacy_exception": null,
+  "approved_unarmed_run_reference": {
+    "profile_source": "Archive review, 10.12.2026",
+    "keys": [
+      "empty/run/east",
+      "empty/run/west"
+    ],
+    "note": "Оригинальный боковой бег без предметов сохранён без перерисовки по авторскому подтверждению; это естественный беговой мах. Опущенная и расслабленная кисть обязательна на ходьбе."
+  }
 }

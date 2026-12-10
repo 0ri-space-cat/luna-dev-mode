@@ -24,6 +24,11 @@ func _test() -> void:
 			assert(meadow.moon.palette.has_pose(bank, slot), "palette must cover every archived cel")
 		if clip0.get("status", "") == "review_hand_pose":
 			assert(String(clip0.get("atlas","")).begins_with("review/"))
+	for heading in ["east", "west"]:
+		var atlas := "res://assets/meadows_slice/characters/luna/"
+		var relative := "empty/run/%s.webp" % heading
+		assert(FileAccess.get_sha256(atlas + relative) == FileAccess.get_sha256(atlas + "review/" + relative),
+			"approved profile run must use the exact archived pixels")
 	assert(meadow.moon._verified_status == ["hand_verified"])
 	assert(meadow.moon._scale_calibration.size() == 8)
 	assert(is_equal_approx(float(body.get_parameter("speed")), float(meadow.parameters.get_spec("player","speed")["default"])))

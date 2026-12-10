@@ -50,7 +50,7 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
+      "hand_review_note": "corrected four-frame profile: relaxed near hand by the hip, far arm occluded; no reaching gesture"
     },
     "empty/walk/north": {
       "atlas": "review/empty/walk/north.webp",
@@ -414,7 +414,7 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
+      "hand_review_note": "corrected four-frame profile: relaxed near hand by the hip, far arm occluded; no reaching gesture"
     },
     "empty/run/east": {
       "atlas": "empty/run/east.webp",
@@ -466,7 +466,7 @@
           "ms": 120
         }
       ],
-      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
+      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting."
     },
     "empty/run/north": {
       "atlas": "review/empty/run/north.webp",
@@ -830,7 +830,7 @@
           "ms": 120
         }
       ],
-      "hand_review_note": "new whole-frame profile, low hand swing; diagonals are still disabled"
+      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting."
     },
     "wand/walk/east": {
       "atlas": "review/wand/walk/east.webp",
