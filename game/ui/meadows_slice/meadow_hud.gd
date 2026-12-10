@@ -12,7 +12,7 @@ const SPELL_FIRST_ANGLE := -113.0
 const SPELL_ANGLE_STEP := -25.0
 # Approved tool treatment 04: plum glass plus two distinct colored arcs.
 const TOOL_HALO_INK := Color("#28183c")
-const TOOL_HALO_GLASS := Color("#35224de8")
+const TOOL_HALO_GLASS := Color("#35224ddc")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
 const WAND_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
@@ -89,12 +89,20 @@ var surveying := false
 var target := ""
 var _art := {}
 var _portrait: Texture2D
+var _vital_backplate := StyleBoxFlat.new()
 
 func setup(view: Node) -> void:
 	owner_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
+	_vital_backplate.bg_color = Color("#21173396")
+	_vital_backplate.border_color = Color("#271638b0")
+	_vital_backplate.set_border_width_all(1)
+	_vital_backplate.corner_radius_top_left = 54
+	_vital_backplate.corner_radius_bottom_left = 54
+	_vital_backplate.corner_radius_top_right = 10
+	_vital_backplate.corner_radius_bottom_right = 10
 	for spell in SPELL_ART:
 		var texture := art("tools/art/" + spell)
 		var clip := AtlasTexture.new()
@@ -356,6 +364,7 @@ func gauge_edge(p: PackedVector2Array,c: Color,width: float) -> void:
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
 	var maxs: Array = owner_view.max_vitals()
+	draw_style_box(_vital_backplate, Rect2(9, 6, 365, 110))
 	draw_portrait()
 	for i in 3:
 		var row := vital_row_rect(i)

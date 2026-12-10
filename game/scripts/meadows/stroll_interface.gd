@@ -15,6 +15,7 @@ const SELF_FIELDS := ["gravity_scale","speed","color","ai_enabled","control_sour
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
 const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 @export var qa_stone_enabled := false
+@export var qa_wood_enabled := false
 @export var developer_demo := false
 var hud:=Hud.new()
 var editor:=Editor.new()
@@ -73,10 +74,10 @@ func _ready() -> void:
 		_consumables[id]=EntityRecord.new(id,category,ITEM_NAMES[id],parameters,{})
 
 	layer.add_child(fire)
-	if developer_demo:
+	if developer_demo and qa_wood_enabled:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
-		if qa_stone_enabled:
-			_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
+	if developer_demo and qa_stone_enabled:
+		_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
 
 
 func _add_cast_target(id: StringName, label: String, material: String, at: Vector2, file: String, size: float) -> void:
