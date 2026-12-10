@@ -11,6 +11,7 @@ var _catalog: Dictionary = {}
 var _idle: Dictionary = {}
 var _scale_calibration: Dictionary = {}
 var visual_scale_factor := 1.0
+var flip_empty_motion_x := false
 var _cache: Dictionary = {}
 var _cel: Texture2D
 var _anchor := Vector2.ZERO
@@ -50,6 +51,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		visual_scale_factor = _pose_scale(direction, "idle", 0)
 		gait_ms = 0.0
 		visual_state = "idle"
+		flip_empty_motion_x = false
 		source_key = ""
 	else:
 		if key != source_key:
@@ -74,6 +76,9 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
 		visual_scale_factor = _pose_scale(direction, next_state, slot)
 		visual_state = next_state
+		# The archived westward empty-hand locomotion cels are east-facing.
+		# Correct their display handedness only here, never in an item bank or idle.
+		flip_empty_motion_x = direction in [&"west", &"north_west", &"south_west"]
 		source_key = key
 	set_meta("lift", elevation)
 	queue_redraw()
@@ -99,6 +104,8 @@ func _draw() -> void:
 	var per_pixel := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
 	var f := per_pixel * visual_scale_factor
 	var lift: float = get_meta("lift", 0.0)
+	if flip_empty_motion_x:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1, 1))
 	draw_texture_rect(_cel, Rect2(-_anchor * f + Vector2.UP * lift, _cel.get_size() * f), false)
 
 func _contact_shadow() -> Texture2D:

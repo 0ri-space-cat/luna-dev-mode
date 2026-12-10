@@ -49,6 +49,7 @@ func _test() -> void:
 		await _frames(42)
 		assert((body.position - initial).dot(vectors[i]) > 12.0, "all eight directions must move the shared actor")
 		assert(meadow.moon.direction == meadow.moon.DIRECTIONS[i])
+		assert(meadow.moon.flip_empty_motion_x == (i in [3,4,5]))
 		if i != 0:
 			assert(meadow.moon.source_key == "empty/walk/%s" % meadow.moon.direction)
 	# Measure steady motion, not the Shift animation or acceleration transient.
