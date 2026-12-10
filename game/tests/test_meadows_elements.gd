@@ -20,6 +20,7 @@ func _screen(point: Vector2) -> Vector2:
 
 func _test() -> void:
 	meadow = Entry.instantiate()
+	meadow.qa_stone_enabled = true
 	root.add_child(meadow)
 	await _frames(3)
 	wand = meadow.fire

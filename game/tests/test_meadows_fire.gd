@@ -17,6 +17,8 @@ func _to_screen(p: Vector2) -> Vector2:
 
 func _test() -> void:
 	meadow = Entry.instantiate()
+	meadow.qa_maple_enabled = true
+	meadow.qa_stone_enabled = true
 	root.add_child(meadow)
 	await _frames(3)
 	fire = meadow.fire

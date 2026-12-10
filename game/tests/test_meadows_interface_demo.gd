@@ -6,6 +6,7 @@ func _initialize() -> void:
 
 func _test() -> void:
 	var meadow = Entry.instantiate()
+	meadow.qa_maple_enabled = true
 	root.add_child(meadow)
 	await physics_frame
 	var hud: Control = meadow.hud

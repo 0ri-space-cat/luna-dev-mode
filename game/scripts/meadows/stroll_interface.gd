@@ -14,6 +14,7 @@ const RESOURCE_MAX := 100.0
 const SELF_FIELDS := ["gravity_scale","speed","color","ai_enabled","control_source"]
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
 const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
+@export var qa_stone_enabled := false
 @export var developer_demo := false
 var hud:=Hud.new()
 var editor:=Editor.new()
@@ -65,7 +66,8 @@ func _ready() -> void:
 	backpack.items.assign(hud.items)
 	add_child(backpack)
 	backpack.hide()
-	_maple_record=EntityRecord.new("MEADOW_MAPLE","plant","Клён",parameters,{})
+	if is_instance_valid(tree_visual):
+		_maple_record=EntityRecord.new("MEADOW_MAPLE","plant","Клён",parameters,{})
 	for id in ["HEALTH_POTION","DONUT"]:
 		var category: String = "drink" if id=="HEALTH_POTION" else "food"
 		_consumables[id]=EntityRecord.new(id,category,ITEM_NAMES[id],parameters,{})
@@ -73,7 +75,8 @@ func _ready() -> void:
 	layer.add_child(fire)
 	if developer_demo:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
-		_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
+		if qa_stone_enabled:
+			_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
 
 
 func _add_cast_target(id: StringName, label: String, material: String, at: Vector2, file: String, size: float) -> void:
@@ -99,7 +102,7 @@ func _physics_process(dt: float) -> void:
 		return
 	super._physics_process(dt)
 	world_clock.advance(dt)
-	if actor.position.distance_to(TREE_FOOT)<245.0:
+	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
 	magic.tick(dt)
 	mana=minf(RESOURCE_MAX,mana+4.0*dt)
@@ -201,7 +204,7 @@ func world_hit(point: Vector2) -> String:
 	var projected:=Rect2(foot+Vector2(-63,-254),Vector2(126,256))
 	if projected.has_point(point):return "LUNA"
 	var rel:=point-maple_screen()
-	if Rect2(-125,-302,250,310).has_point(rel):return "MEADOW_MAPLE"
+	if is_instance_valid(tree_visual) and Rect2(-125,-302,250,310).has_point(rel):return "MEADOW_MAPLE"
 	return ""
 
 func vitals() -> Array:
@@ -256,6 +259,7 @@ func target_schema(id: String) -> Dictionary:
 				tabs[tab].append(spec)
 			return {"title":"Луна","tabs":tabs}
 		"MEADOW_MAPLE":
+			if _maple_record == null:return {}
 			var spec:=parameters.get_spec("plant","color").duplicate()
 			spec["value"]=_maple_record.get_parameter("color")
 			return _single("Клён","Облик",spec)
@@ -330,7 +334,7 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 				moon._sprite.modulate=_luna_tint
 			return true
 		"MEADOW_MAPLE":
-			if field!="color" or not _maple_record.set_parameter(field,value):return false
+			if not is_instance_valid(tree_visual) or _maple_record == null or field!="color" or not _maple_record.set_parameter(field,value):return false
 			tree_visual.modulate=value
 			return true
 		"MANA":mana=float(value);return true

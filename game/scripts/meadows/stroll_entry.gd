@@ -12,6 +12,8 @@ const TREE_FOOT := Vector2(970, 500)
 # Local point inside the root fan, not the bottom of the texture rectangle.
 const TREE_ART_CONTACT := Vector2(103, 250)
 const TreeBase := Rect2(TREE_FOOT - Vector2(20, 10), Vector2(40, 20))
+## Optional collision/shadow/hack fixture; never part of the default meadow view.
+@export var qa_maple_enabled := false
 var layer := Node2D.new()
 var tree_visual: Sprite2D
 var moon := Visual.new()
@@ -74,8 +76,10 @@ func _prepare_map() -> void:
 		Rect2(Vector2(b.position.x-42,b.end.y), Vector2(b.size.x+84,42)),
 		Rect2(b.position - Vector2(42,0), Vector2(42,b.size.y)),
 		Rect2(Vector2(b.end.x,b.position.y), Vector2(42,b.size.y)),
-		Rect2(1072,520,68,43), TreeBase,
+		Rect2(1072,520,68,43),
 	]
+	if qa_maple_enabled:
+		walls.append(TreeBase)
 	for wall in walls:
 		var record := {"bounds":wall,"height":250.0,"layer":1}
 		_walls.append(record)
@@ -103,6 +107,8 @@ func _build_art() -> void:
 		_fall_frames.append(fall)
 	layer.y_sort_enabled = true
 	add_child(layer)
+	if not qa_maple_enabled:
+		return
 	tree_visual = Sprite2D.new()
 	tree_visual.texture = load(WORLD + "maple.webp")
 	tree_visual.position = TREE_FOOT
