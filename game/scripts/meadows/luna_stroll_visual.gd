@@ -100,6 +100,32 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		palette.select(key, slot)
 	_sync_sprite(elevation)
 
+# The accepted first-pass animation has an anatomical right-hand east clip.
+# Do not mirror this or silently use the unarmed stance for other releases.
+func show_east_cast(slot: int, elevation: float) -> Vector2:
+	const KEY := "wand/cast/east"
+	const TIPS := [Vector2(180, 72), Vector2(215, 83), Vector2(193, 137)]
+	var clip: Dictionary = _catalog[KEY]
+	var cache_key := "%s/%d" % [KEY, slot]
+	if not _cache.has(cache_key):
+		var rect: Array = clip["frames"][slot]["rect"]
+		var tex := AtlasTexture.new()
+		tex.atlas = load(BANK + str(clip["atlas"]))
+		tex.region = Rect2(rect[0], rect[1], rect[2], rect[3])
+		tex.filter_clip = true
+		_cache[cache_key] = tex
+	_cel = _cache[cache_key]
+	_anchor = Vector2(clip["pivot"][0], clip["pivot"][1])
+	source_key = KEY
+	direction = &"east"
+	visual_state = "cast"
+	flip_empty_motion_x = false
+	visual_scale_factor = 1.0
+	palette.select(KEY, slot)
+	_sync_sprite(elevation)
+	return (TIPS[slot] - _anchor) * WORLD_PER_ATLAS_PIXEL
+
+
 func _pose_scale(facing: StringName, state: String, slot: int) -> float:
 	var row: Dictionary = _scale_calibration.get(String(facing), {})
 	var value: Variant = row.get(state, 1.0)

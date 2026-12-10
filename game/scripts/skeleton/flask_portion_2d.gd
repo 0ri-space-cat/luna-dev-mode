@@ -1,5 +1,8 @@
 extends "res://scripts/skeleton/elevation_body_2d.gd"
 ## A thrown dose owns its launch profile and follows the common 2D+Z physics.
+## Contact is distinct from the lifetime of the node (e.g. timeout or recovery).
+signal flight_ended(reason: StringName, point: Vector3, receiver: Node)
+
 
 const Profile = preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const LIFETIME := 3.0
@@ -31,12 +34,16 @@ func _ready() -> void:
 
 
 func launch(point: Vector2, height: float, direction: Vector2, anchor: Array) -> void:
+	launch_velocity(point, height, direction * SPEED, RISE, anchor)
+
+
+func launch_velocity(point: Vector2, height: float, planar: Vector2, vertical: float, anchor: Array) -> void:
 	motion.reset_on_surface(Vector2(anchor[0], anchor[1]), anchor[2])
 	position = point
 	motion.elevation = height
 	motion.grounded = false
 	configure_dynamics(1.0, REBOUND if reflects else 0.0)
-	apply_impulse(direction * SPEED, RISE)
+	apply_impulse(planar, vertical)
 	_sync_projection()
 
 
@@ -44,15 +51,39 @@ func _surface_bounciness() -> float:
 	return 0.0 if bounced or not reflects or wall_reflection_only else super._surface_bounciness()
 
 
+func _finish(reason: StringName, point: Vector3, receiver: Node = null) -> void:
+	if not is_queued_for_deletion():
+		queue_free()
+		flight_ended.emit(reason, point, receiver)
+
+
+func projected_position() -> Vector2:
+	return position - Vector2(0, motion.elevation)
+
+
+static func body_contact_distance(body: SkeletonElevationBody2D, from: Vector3, finish: Vector3) -> float:
+	var start := Vector2(from.x, from.y)
+	var end := Vector2(finish.x, finish.y)
+	var point := Geometry2D.get_closest_point_to_segment(body.position, start, end)
+	if point.distance_squared_to(body.position) > pow(body.foot_radius() + 2.5, 2):
+		return INF
+	var length := start.distance_to(end)
+	var distance := start.distance_to(point)
+	var height := lerpf(from.z, finish.z, distance / length) if length > 0.001 else finish.z
+	if height < body.motion.elevation or height > body.motion.elevation + body.body_height():
+		return INF
+	return distance
+
+
 func _wall_contact(collider: Object, _speed: float) -> void:
 	if not reflects or not is_instance_valid(collider) or not collider.get_meta("reflects_projectiles", false):
 		configure_dynamics(1.0, 0.0)
-		queue_free()
+		_finish(&"wall", Vector3(position.x, position.y, motion.elevation))
 		return
 	if bounced:
 		configure_dynamics(1.0, 0.0)
 		if wall_reflection_only:
-			queue_free()
+			_finish(&"wall", Vector3(position.x, position.y, motion.elevation))
 		return
 	bounced = true
 
@@ -63,7 +94,7 @@ func _physics_process(delta: float) -> void:
 	delta *= world_motion_scale
 	_elapsed += delta
 	if _elapsed >= LIFETIME:
-		queue_free()
+		_finish(&"timeout", Vector3(position.x, position.y, motion.elevation))
 		return
 	var from := Vector3(position.x, position.y, motion.elevation)
 	var prior_recoveries := recoveries
@@ -71,7 +102,7 @@ func _physics_process(delta: float) -> void:
 	if is_queued_for_deletion():
 		return
 	if recoveries != prior_recoveries:
-		queue_free()
+		_finish(&"recovery", from)
 		return
 	var contact := motion.landing_contact
 	var hit_surface := contact.is_finite()
@@ -83,15 +114,15 @@ func _physics_process(delta: float) -> void:
 	var heading := _impulse_velocity.normalized()
 	var target: Node = hit_body.call(from, finish, bounced, effects)
 	if target != null:
-		queue_free()
+		_finish(&"body", finish, target)
 		landed.call(effects, target, position, null, motion.elevation, heading)
 	elif reacts_with_water and hit_water.is_valid() and hit_water.call(effects, from, finish):
-		queue_free()
+		_finish(&"water", finish)
 	elif hit_surface:
 		if landed.call(effects, null, Vector2(contact.x, contact.y), null, contact.z, heading) or motion.grounded:
-			queue_free()
+			_finish(&"ground", contact)
 	elif motion.grounded:
-		queue_free()
+		_finish(&"ground", finish)
 		landed.call(effects, null, position, null, motion.elevation, heading)
 
 

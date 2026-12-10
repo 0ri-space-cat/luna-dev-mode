@@ -6043,9 +6043,6 @@ func _new_flask_portion() -> FlaskPortion:
 
 
 func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, effects: Array) -> EntityBody:
-	var start := Vector2(from.x, from.y)
-	var end := Vector2(finish.x, finish.y)
-	var length := start.distance_to(end)
 	var best: EntityBody
 	var first := INF
 	for identity in entities.list_ids():
@@ -6057,13 +6054,7 @@ func _find_flask_contact(from: Vector3, finish: Vector3, can_hit_thrower: bool, 
 				and not _accepts_inactive_flask(body, effects)) \
 				or (body == actor and not can_hit_thrower):
 			continue
-		var point := Geometry2D.get_closest_point_to_segment(body.position, start, end)
-		if point.distance_squared_to(body.position) > pow(body.foot_radius() + 2.5, 2):
-			continue
-		var distance := start.distance_to(point)
-		var height := lerpf(from.z, finish.z, distance / length) if length > 0.001 else finish.z
-		if height < body.motion.elevation or height > body.motion.elevation + body.body_height():
-			continue
+		var distance := FlaskPortion.body_contact_distance(body, from, finish)
 		if distance < first:
 			best = body
 			first = distance

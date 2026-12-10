@@ -7,6 +7,7 @@ const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")
+const Fire = preload("res://scripts/meadows/meadow_fire_cast.gd")
 const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
 const RESOURCE_MAX := 100.0
@@ -32,6 +33,7 @@ var _fx_time:=0.0
 var _consumables:={}
 var _luna_tint:=Color.WHITE
 var _maple_record
+var fire := Fire.new()
 
 func _ready() -> void:
 	super._ready()
@@ -68,6 +70,30 @@ func _ready() -> void:
 		var category: String = "drink" if id=="HEALTH_POTION" else "food"
 		_consumables[id]=EntityRecord.new(id,category,ITEM_NAMES[id],parameters,{})
 
+	layer.add_child(fire)
+	if developer_demo:
+		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
+		_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
+
+
+func _add_cast_target(id: StringName, label: String, material: String, at: Vector2, file: String, size: float) -> void:
+	var target := spawn_entity({"id": String(id), "category": "prop", "label": label, "material": material}, at, 0.0)
+	if is_instance_valid(target):
+		target.reparent(layer, true)
+		target.set_parameter("size", size)
+		fire.add_target(target, load(WORLD + file))
+
+func _casting_allowed() -> bool:
+	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded:
+		return false
+	return developer_demo and projection.carried and hud.active_tool() == "wand" and _target.is_empty() 		and pause_world.mode.is_empty() and not hud.surveying and not hud.map_large and not hud.wheel_open 		and _tab_clock < 0.0 and (_route_input if _driven else _keyboard_movement()).is_zero_approx()
+
+func request_fire_at(screen: Vector2) -> bool:
+	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
+		return false
+	var projected := get_viewport().get_canvas_transform().affine_inverse() * screen
+	return fire.begin(fire.point_for_click(projected), actor.position)
+
 func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
 		return
@@ -77,6 +103,7 @@ func _physics_process(dt: float) -> void:
 		_known_map_points["tree"]=TREE_FOOT
 	magic.tick(dt)
 	mana=minf(RESOURCE_MAX,mana+4.0*dt)
+	mana -= fire.advance(dt, self, _casting_allowed())
 	if not Input.is_physical_key_pressed(KEY_SHIFT):
 		_effort_exhausted=false
 	# QA keeps traversal from the previous milestone intact. Ordinary entry
@@ -118,6 +145,10 @@ func hold_step(dt: float) -> void:
 		_tab_clock=-1.0
 		hud.surveying=true
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		fire.cancel_windup()
+
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
 	if hud.map_large:
@@ -129,7 +160,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.echo:
 		var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
 		if key==KEY_TAB:
-			if event.pressed:press_tab(get_viewport().get_mouse_position())
+			if event.pressed:
+				fire.cancel_windup()
+				press_tab(get_viewport().get_mouse_position())
 			else:_tab_clock=-1.0
 			get_viewport().set_input_as_handled()
 		elif key==KEY_HOME and event.pressed and _target.is_empty():
@@ -139,12 +172,20 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.pressed and _target.is_empty() and not hud.surveying:
 			if key==KEY_M:
+				fire.cancel_windup()
 				hud.toggle_world_map()
 				hud.map_visible=true
+			elif key==KEY_E:
+				request_fire_at(get_viewport().get_mouse_position())
+				get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4] and hud.active_tool()=="wand":
+				if int(key)-int(KEY_1) != magic.slots.find(magic.selected):
+					fire.cancel_windup()
 				magic.select(int(key)-int(KEY_1))
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and _target.is_empty():
 		if (hud.mouse_down(event.position) if event.pressed else hud.mouse_up(event.position)):
+			if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != 0):
+				fire.cancel_windup()
 			get_viewport().set_input_as_handled()
 
 func luna_screen() -> Vector2:
@@ -180,6 +221,7 @@ func open_target(id: String) -> bool:
 	var spec:=target_schema(id)
 	if spec.is_empty():return false
 	if not pause_world.begin(Pause.EDITOR,layer,actor):return false
+	fire.cancel_windup()
 	hud.surveying=false
 	hud.target=id
 	_target=id

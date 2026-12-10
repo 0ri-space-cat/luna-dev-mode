@@ -28,10 +28,14 @@ var drawable := false
 var hit := true
 var target_outline := PackedVector2Array() # optional and already projected
 var target_ground := Vector2.ZERO
+var _live_reach := INF
+var _small_contact := false
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
 	element = kind
+	_live_reach = INF
+	_small_contact = false
 	start = from
 	contact = to
 	lane = from.direction_to(to) if from.distance_to(to)>0.01 else Vector2.RIGHT
@@ -41,6 +45,20 @@ func present(kind: int, from: Vector2, to: Vector2, windup: float,
 	hit = landed
 	drawable = true
 	queue_redraw()
+
+# Live motion supplies the already projected head and tangent. Flight age
+# animates the flame profile; it does not interpolate a synthetic position.
+func present_projectile(kind: int, head: Vector2, heading: Vector2, age: float, traveled: float) -> void:
+	present(kind, head, head, 0.0, age, -1.0)
+	_live_reach = maxf(24.0, traveled + 19.0)
+	if not heading.is_zero_approx():
+		lane = heading.normalized()
+
+
+func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void:
+	present(Element.FIRE, point, point, 0.0, 1.0, seconds)
+	_small_contact = not ignited
+
 
 func clear() -> void:
 	drawable = false
@@ -92,6 +110,14 @@ func _ribbon(a: PackedVector2Array, sizes: PackedFloat32Array, col: Color) -> vo
 func _fire(head: Vector2) -> void:
 	if impact >= 0.0:
 		if not hit:return
+		if _small_contact:
+			var brief := clampf(1.0 - impact / 0.24, 0.0, 1.0)
+			if brief > 0.0:
+				_spark(contact, 17.0 * brief, Color(HONEY, brief), .28)
+				for i in 4:
+					var spray := Vector2.from_angle(-PI + float(i) * .75)
+					_spark(contact + spray * impact * 160.0, 3.8 * brief, Color(ORANGE, brief))
+			return
 		var decay := maxf(0.,1.-impact/.48)
 		if decay<=0.:return
 		var pop := (1.-pow(1.-clampf(impact/.11,0.,1.),3.))*decay
@@ -120,14 +146,14 @@ func _fire(head: Vector2) -> void:
 		_ribbon(points,thick,ORANGE)
 		_spark(start,10.*charge,HONEY)
 		return
-	var reach := minf(224.,72.+166.*flight)
+	var reach := minf(_live_reach,minf(224.,72.+166.*flight))
 	for l in 3:
 		var path := PackedVector2Array()
 		var widths := PackedFloat32Array()
 		for i in SAMPLES:
 			var u := float(i)/float(SAMPLES-1)
 			var k := float(l)-1.
-			path.append(head-lane*(u*(reach-18.*absf(k)))+_basis()*(sin(u*TAU*(.86+.17*k)-flight*9.+k )*29.*u + k*u*28.))
+			path.append(head-lane*(u*maxf(0.0,reach-18.*absf(k)))+_basis()*(sin(u*TAU*(.86+.17*k)-flight*9.+k )*29.*u + k*u*28.))
 			var thickness := 26. + 7.*sin(u*9.+flight*13.+k)
 			widths.append(maxf(.6,pow(1.-u,.85)*thickness*(1. if l==1 else .58)))
 		_ribbon(path,widths,[MAGENTA,ORANGE,MAGENTA.lightened(.13)][l])
@@ -138,7 +164,7 @@ func _fire(head: Vector2) -> void:
 	_disc(head,19.,ORANGE)
 	_disc(head+lane*2.,17.,HONEY)
 	_disc(head+lane*4.,12.5,WHITE_HOT)
-	_spark(head-lane*58.+_basis()*12.,4.,ORANGE,flight*7.)
+	_spark(head-lane*minf(58.0,_live_reach)+_basis()*12.,4.,ORANGE,flight*7.)
 
 func _shard(p: Vector2, axis: Vector2, r: float, color: Color, alpha: float) -> void:
 	if alpha<.04 or r<2.:return
