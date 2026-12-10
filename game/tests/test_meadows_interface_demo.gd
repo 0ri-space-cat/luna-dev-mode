@@ -33,6 +33,15 @@ func _test() -> void:
 	await physics_frame
 	await physics_frame
 	assert(meadow.map_points().get("tree")==meadow.TREE_FOOT)
+	var tree_marker: Dictionary = hud.map_marker("tree", meadow.map_points()["tree"])
+	assert(tree_marker["position"] == meadow.TREE_FOOT)
+	assert(tree_marker["texture"].resource_path.ends_with("/stickers_02/tree.svg"))
+	for kind in ["fridge", "fox", "DONUT"]:
+		var marker: Dictionary = hud.map_marker("test_identity", {"kind":kind, "position":Vector2(350,410)})
+		assert(marker["position"] == Vector2(350,410))
+		assert(marker["texture"].resource_path.ends_with("/stickers_02/%s.svg" % kind.to_lower()))
+	assert(hud.map_marker("missing", null).is_empty())
+	assert(hud.MAP_PLAYER.resource_path.ends_with("/stickers_02/luna.svg"))
 	var m := InputEventKey.new()
 	m.keycode=KEY_M
 	m.pressed=true

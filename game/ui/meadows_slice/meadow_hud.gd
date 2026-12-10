@@ -59,16 +59,16 @@ const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
 const MAP_BORDER = preload("res://assets/meadows_slice/ui/minimap/map_outline.gdshader")
 const MAP_OUTLINE_PADDING := 0.036
-const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/clean/luna.svg")
+const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
 const MAP_STICKERS := {
-	"tree": preload("res://assets/meadows_slice/ui/minimap/clean/tree.svg"),
-	"fox": preload("res://assets/meadows_slice/ui/minimap/clean/fox.svg"),
+	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
+	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg"),
 	"cat": preload("res://assets/meadows_slice/ui/minimap/clean/cat.svg"),
-	"fridge": preload("res://assets/meadows_slice/ui/minimap/clean/fridge.svg"),
+	"fridge": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fridge.svg"),
 	"wood": preload("res://assets/meadows_slice/ui/minimap/clean/wood.svg"),
 	"stone": preload("res://assets/meadows_slice/ui/minimap/clean/stone.svg"),
 	"slime": preload("res://assets/meadows_slice/ui/minimap/clean/slime.svg"),
-	"DONUT": preload("res://assets/meadows_slice/ui/minimap/clean/donut.svg"),
+	"DONUT": preload("res://assets/meadows_slice/ui/minimap/stickers_02/donut.svg"),
 	"HEALTH_POTION": preload("res://assets/meadows_slice/ui/minimap/clean/potion.svg"),
 	"MAP": preload("res://assets/meadows_slice/ui/minimap/clean/map.svg"),
 }
@@ -476,14 +476,24 @@ func draw_map() -> void:
 	var marks: Dictionary = owner_view.map_points()
 	var k := vitals_scale(get_viewport_rect().size)
 	for identity in marks:
-		# The public maple is drawn into the decorative landmark.
-		if identity == "tree":
-			continue
-		var point: Dictionary = marks[identity]
-		var sticker: Texture2D = MAP_STICKERS.get(point["kind"])
-		if sticker != null:
-			draw_sticker(sticker, map_screen_point(point["position"]), MAP_ENTITY_WIDTH * k)
+		var marker := map_marker(String(identity), marks[identity])
+		if not marker.is_empty():
+			draw_sticker(marker["texture"], map_screen_point(marker["position"]), MAP_ENTITY_WIDTH * k)
 	draw_sticker(MAP_PLAYER, map_screen_point(owner_view.actor.position), MAP_PLAYER_WIDTH * k)
+
+# Current discoveries store Vector2 coordinates. Later attached scene systems
+# can use a distinct entity identity and a separate marker kind.
+func map_marker(identity: String, record: Variant) -> Dictionary:
+	var kind := identity
+	var position: Variant = record
+	if record is Dictionary:
+		kind = str(record.get("kind", identity))
+		position = record.get("position")
+	var texture: Texture2D = MAP_STICKERS.get(kind)
+	if texture == null or not position is Vector2:
+		return {}
+	return {"texture": texture, "position": position}
+
 
 func draw_sticker(tex: Texture2D, foot: Vector2, width: float) -> void:
 	var dimensions := Vector2(width,width*tex.get_height()/tex.get_width())
