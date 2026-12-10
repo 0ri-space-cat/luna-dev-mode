@@ -13,10 +13,10 @@ const ROCK_POINTS := [Vector2(-56,-10),Vector2(-65,-25),Vector2(-58,-69),Vector2
 const FOX_POINTS := [Vector2(-43,-8),Vector2(-51,-26),Vector2(-45,-55),Vector2(-48,-81),Vector2(-19,-66),Vector2(18,-66),Vector2(50,-82),Vector2(48,-55),Vector2(54,-30),Vector2(43,-8),Vector2(3,4)]
 const KINDS := [0,1,1,2,3]
 const NAMES := ["ОГОНЬ", "ЛЁД", "ЛЁД", "МОЛНИЯ", "ВЕТЕР"]
-const CAPTIONS := ["Лента → комета", "Кристаллы на месте удара", "Кристаллы вокруг цели", "Копьё → контур цели", "Спирали и волна по траве"]
-const SEGMENT := 3.04
-const PRE := .56
-const FLIGHT := [.65,.55,.55,.32,.78]
+const CAPTIONS := ["Лента → комета", "Кристаллы на месте удара", "Кристаллы вокруг цели", "Копьё → контур цели", "Две мятные спирали"]
+const SEGMENT := 2.60
+const PRE := .39
+const FLIGHT := [.30,.25,.25,.085,.38]
 
 var elapsed := -.38
 var fx := Effect.new()
@@ -89,15 +89,12 @@ func _preview(i: int,t: float) -> void:
 	if kind==Effect.Element.WIND:end=Vector2(850,415)
 	fx.target_outline = _outline(FOX_POINTS if i==2 else ROCK_POINTS) if i in [2,3] else PackedVector2Array()
 	fx.target_ground = ROCK_GROUND
-	fx.grass.clear()
-	if kind==Effect.Element.WIND:
-		for j in 17:
-			fx.grass.append(Vector2(495.+j*20.+9.*sin(j*3.2),486.+35.*pow(sin(j*1.7),2.)))
-	var u := clampf((t-PRE)/FLIGHT[i],0.,1.)
-	if t<.24 and kind!=Effect.Element.WIND:
+	var raw := clampf((t-PRE)/FLIGHT[i],0.,1.)
+	var u := 1.-pow(1.-raw,2.) if kind==Effect.Element.BOLT else raw
+	if t<.14:
 		fx.clear()
 	else:
-		fx.present(kind,HELD_TIP if t<PRE else TIP,end,clampf((t-.24)/(PRE-.24),0.,1.),u,t-PRE-FLIGHT[i] if u>=1. else -1.)
+		fx.present(kind,HELD_TIP if t<PRE else TIP,end,clampf((t-.14)/(PRE-.14),0.,1.),u,t-PRE-FLIGHT[i] if raw>=1. else -1.)
 	queue_redraw()
 
 func _outline(points: Array) -> PackedVector2Array:

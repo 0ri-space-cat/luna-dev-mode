@@ -28,7 +28,6 @@ var drawable := false
 var hit := true
 var target_outline := PackedVector2Array() # optional and already projected
 var target_ground := Vector2.ZERO
-var grass := PackedVector2Array() # prepared in scenes that have grass
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
@@ -95,10 +94,14 @@ func _fire(head: Vector2) -> void:
 		if not hit:return
 		var decay := maxf(0.,1.-impact/.48)
 		if decay<=0.:return
-		var pop := (1.-pow(1.-clampf(impact/.19,0.,1.),3.))*decay
-		_disc(contact,20.*pop,Color(MAGENTA,.28*decay))
-		_disc(contact,12.*pop,Color(ORANGE,.85*decay))
-		_spark(contact,19.*pop,Color(WHITE_HOT,decay),.28)
+		var pop := (1.-pow(1.-clampf(impact/.11,0.,1.),3.))*decay
+		var ellipse := 18.+60.*smoothstep(0.,.26,impact)
+		draw_set_transform(contact+Vector2(0.,15.),0.,Vector2(1.,.34))
+		draw_arc(Vector2.ZERO,ellipse,0.,TAU,48,Color(ORANGE,.60*decay),5.*decay,true)
+		draw_set_transform(Vector2.ZERO)
+		_disc(contact,32.*pop,Color(MAGENTA,.28*decay))
+		_disc(contact,18.*pop,Color(ORANGE,.85*decay))
+		_spark(contact,30.*pop,Color(WHITE_HOT,decay),.28)
 		for j in 6:
 			var d := Vector2.from_angle(-PI+float(j)*.58)
 			var p := contact+d*(14.+float(j%3)*13.)*impact*5.
@@ -110,85 +113,105 @@ func _fire(head: Vector2) -> void:
 		for i in 20:
 			var u := float(i)/19.
 			if u>charge:break
-			points.append(start+lane*(40.*u-30.)+_basis()*(-34.*sin(PI*u)))
-			thick.append(maxf(.5,11.*sin(u*PI)*charge))
+			points.append(start+lane*(56.*u-48.)+_basis()*(-49.*sin(PI*u)))
+			thick.append(maxf(.5,18.*sin(u*PI)*charge))
 		_ribbon(points,thick,Color(MAGENTA,.9))
 		for i in thick.size():thick[i]*=.64
 		_ribbon(points,thick,ORANGE)
 		_spark(start,10.*charge,HONEY)
 		return
-	var reach := minf(194.,55.+156.*flight)
+	var reach := minf(224.,72.+166.*flight)
 	for l in 3:
 		var path := PackedVector2Array()
 		var widths := PackedFloat32Array()
 		for i in SAMPLES:
 			var u := float(i)/float(SAMPLES-1)
 			var k := float(l)-1.
-			path.append(head-lane*(u*(reach-18.*absf(k)))+_basis()*(sin(u*TAU*(.86+.17*k)-flight*9.+k )*22.*u + k*u*24.))
-			var thickness := 19. + 5.*sin(u*9.+flight*13.+k)
+			path.append(head-lane*(u*(reach-18.*absf(k)))+_basis()*(sin(u*TAU*(.86+.17*k)-flight*9.+k )*29.*u + k*u*28.))
+			var thickness := 26. + 7.*sin(u*9.+flight*13.+k)
 			widths.append(maxf(.6,pow(1.-u,.85)*thickness*(1. if l==1 else .58)))
 		_ribbon(path,widths,[MAGENTA,ORANGE,MAGENTA.lightened(.13)][l])
 		if l==1:
 			for i in widths.size():widths[i]*=.55
 			_ribbon(path,widths,HONEY)
-	_disc(head,21.,Color(ORANGE,.20))
-	_disc(head,14.4,ORANGE)
-	_disc(head+lane*2.,13.5,HONEY)
-	_disc(head+lane*4.,9.0,WHITE_HOT)
+	_disc(head,29.,Color(ORANGE,.20))
+	_disc(head,19.,ORANGE)
+	_disc(head+lane*2.,17.,HONEY)
+	_disc(head+lane*4.,12.5,WHITE_HOT)
 	_spark(head-lane*58.+_basis()*12.,4.,ORANGE,flight*7.)
 
-func _diamond(p: Vector2, direction: Vector2, size: float) -> void:
-	var n := Vector2(-direction.y,direction.x)
-	var a := p+direction*size
-	var b := p+n*size*.43
-	var c := p-direction*size
-	var d := p-n*size*.43
-	_poly(PackedVector2Array([a,b,c,d]),ICE_DARK)
-	_poly(PackedVector2Array([a.lerp(p,.12), b.lerp(p,.18),c.lerp(p,.12),d.lerp(p,.18)]),ICE_A)
-	_poly(PackedVector2Array([a.lerp(p,.12),p,c.lerp(p,.12),d.lerp(p,.18)]),ICE_B)
-	_stroke(PackedVector2Array([c.lerp(p,.30),p,a.lerp(p,.21)]),Color.WHITE,1.3)
+func _shard(p: Vector2, axis: Vector2, r: float, color: Color, alpha: float) -> void:
+	if alpha<.04 or r<2.:return
+	var n := Vector2(-axis.y,axis.x)
+	var a := p+axis*r
+	var b := p+axis*r*.16+n*r*.34
+	var c := p-axis*r*.50+n*r*.28
+	var d := p-axis*r*.84-n*r*.12
+	var e := p-axis*r*.08-n*r*.40
+	var corner := p+axis*r*.15-n*r*.01
+	var shape := PackedVector2Array([a,b,c,d,e])
+	_poly(shape,Color(color,alpha))
+	_poly(PackedVector2Array([a,corner,d,e]),Color(color.lightened(.42),alpha))
+	_poly(PackedVector2Array([a,b,c,corner]),Color(color.darkened(.13),alpha))
+	shape.append(a)
+	_stroke(shape,Color(ICE_DARK,.77*alpha),1.25)
+	_stroke(PackedVector2Array([d.lerp(corner,.24),corner,a.lerp(corner,.15)]),Color("#f4ffff",.93*alpha),1.5)
 
 func _crystal(p: Vector2, height: float, radius: float, angle: float, hue: int, alpha: float) -> void:
 	if height<3.:return
 	var axis := Vector2.UP.rotated(angle)
 	var n := Vector2(-axis.y,axis.x)
-	var tip := p+axis*height
-	var crown := p+axis*height*.70
-	var a := p-n*radius*.75
-	var b := crown-n*radius
-	var c := crown+n*radius
-	var d := p+n*radius*.72
-	var ridge := crown+n*radius*.13
-	var bottom := p+n*radius*.10
+	var tip := p+axis*height+n*radius*.23
+	var shoulder := p+axis*height*.73
+	var left := shoulder-n*radius
+	var right := shoulder+n*radius+axis*height*.04
+	var low_left := p-n*radius*.70+axis*height*.08
+	var low_right := p+n*radius*.68+axis*height*.11
+	var ridge := shoulder+n*radius*.08+axis*height*.15
+	var bottom := p+n*radius*.07
 	var glass: Color = [ICE_A,ICE_B,ICE_C][hue%3]
-	var silhouette := PackedVector2Array([a,b,tip,c,d])
-	_poly(silhouette,Color(glass,alpha))
-	_poly(PackedVector2Array([a,b,tip,ridge,bottom]),Color(glass.lightened(.34),alpha))
-	_poly(PackedVector2Array([bottom,ridge,tip,c,d]),Color(glass.darkened(.17),alpha))
-	_poly(PackedVector2Array([b,tip,ridge]),Color("#eafaff",.86*alpha))
-	var outlined := silhouette.duplicate()
-	outlined.append(a)
-	_stroke(outlined,Color(ICE_DARK,.93*alpha),2.6)
-	_stroke(PackedVector2Array([bottom,ridge,tip]),Color("#e3ffff",.88*alpha),1.6)
-	_stroke(PackedVector2Array([a.lerp(b,.40),a.lerp(b,.78)]),Color("#f8ffff",.85*alpha),2.0)
+	var shape := PackedVector2Array([low_left,left,tip,right,low_right,bottom])
+	_poly(shape,Color(glass,alpha))
+	_poly(PackedVector2Array([low_left,left,ridge,bottom]),Color(glass.lightened(.31),alpha))
+	_poly(PackedVector2Array([bottom,ridge,right,low_right]),Color(glass.darkened(.22),alpha))
+	_poly(PackedVector2Array([left,tip,ridge]),Color("#ebfdff",.97*alpha))
+	_poly(PackedVector2Array([tip,right,ridge]),Color(glass.lightened(.20),alpha))
+	# Reflected bands follow the planes; don't draw noisy lines across all faces.
+	_poly(PackedVector2Array([low_left.lerp(left,.33),low_left.lerp(left,.46),
+		bottom.lerp(ridge,.65),bottom.lerp(ridge,.52)]),Color("#efffff",.60*alpha))
+	_poly(PackedVector2Array([bottom.lerp(ridge,.24),low_right.lerp(right,.38),
+		low_right.lerp(right,.56),bottom.lerp(ridge,.38)]),Color(glass.lightened(.50),.50*alpha))
+	var edge := shape.duplicate()
+	edge.append(low_left)
+	_stroke(edge,Color(ICE_DARK,.93*alpha),2.65)
+	_stroke(PackedVector2Array([bottom,ridge,tip]),Color("#e6feff",.95*alpha),2.2)
+	_stroke(PackedVector2Array([left.lerp(tip,.13),left.lerp(tip,.72)]),Color("#fcffff",.95*alpha),2.2)
+	_stroke(PackedVector2Array([low_right.lerp(right,.15),low_right.lerp(right,.59)]),Color(glass.lightened(.53),.78*alpha),1.3)
 
 func _ice(head: Vector2) -> void:
 	if flight<=0.0 and impact<0.0:
 		_spark(start,11.*charge,ICE_A,PI*.25)
 		return
-	if impact<0.0:
-		var trail := PackedVector2Array([head-lane*minf(65.,280.*flight),head-lane*18.,head])
-		_stroke(trail,Color(ICE_A,.47),7.)
-		_stroke(trail,Color("#e7ffff",.88),2.)
-		_diamond(head,lane,13.)
-		return
+	# One jagged, visibly crystalline stream, not a colored flight ribbon.
+	if impact<0.0 or impact<.095:
+		var decay := 1. if impact<0. else 1.-smoothstep(.0,.095,impact)
+		var span := minf(187.,start.distance_to(head)+13.)
+		for i in 12:
+			var u := float(i)/11.
+			var off := sin(float(i)*2.399 + flight*3.)*(9.+32.*u)
+			var pos := head-lane*u*span+_basis()*off
+			var spin := lane.rotated(sin(i*1.35+flight*4.)*.52)
+			var col: Color = [ICE_A,ICE_B,ICE_C][i%3]
+			_shard(pos,spin,(11.+float((i*3)%7)*2.)*(1.-u*.40),col,decay*(1.-u*.40))
+		_shard(head+lane*4.,lane,25.,ICE_A,decay)
+	if impact<0.0:return
 	if not hit:return
 	var living := not target_outline.is_empty()
 	var base := target_ground if living else contact
 	var fade := 1.-smoothstep(.88,1.33,impact)
 	if fade<=0.:return
-	var growth := 1.-pow(1.-clampf(impact/.32,0.,1.),3.)
-	var width := (64. if living else 53.)*growth
+	var growth := 1.-pow(1.-clampf(impact/.23,0.,1.),3.)
+	var width := (78. if living else 75.)*growth
 	draw_set_transform(base,0.,Vector2(1.,.34))
 	draw_circle(Vector2.ZERO,width,Color(ICE_A,.43*fade),true,-1,true)
 	draw_arc(Vector2.ZERO,width,0.,TAU,36,Color("#e4faff",.9*fade),3.0,true)
@@ -200,40 +223,61 @@ func _ice(head: Vector2) -> void:
 		_stroke(outline,Color("#c5f8ff",.85*fade*growth),3.)
 	for j in [0,4,1,3,2,5,6]:
 		var data: Array = [[-46.,-7.,46.,10.,-.54],[-34.,-4.,89.,15.,-.34],[0.,-13.,123.,20.,.11],[27.,-8.,91.,16.,.48],[47.,-2.,56.,10.,.79],[-22.,12.,44.,11.,-.56],[17.,13.,38.,9.,.48]][j]
-		var phase := clampf((impact-.033*float(j%4))/.37,0.,1.)
+		var phase := clampf((impact-.022*float(j%4))/.26,0.,1.)
 		var g := 1.-pow(1.-phase,3.)
 		var glaze := .62 if living and j in [2,3] else .95
-		var sizing := .59 if living and j in [2,5,6] else 1.
-		_crystal(base+Vector2(data[0],data[1])*growth,data[2]*g*sizing,data[3]*g,data[4],j,fade*glaze)
+		var sizing := .71 if living and j in [2,5,6] else 1.27
+		_crystal(base+Vector2(data[0],data[1])*growth*1.22,data[2]*g*sizing,data[3]*g*(1.20 if living else 1.43),data[4],j,fade*glaze)
 	for i in 4:
 		var point := base+Vector2(-67.+i*43.,-96.+i%2*28.)*growth
 		_spark(point,8.*sin(clampf((impact-.05*i)/.52,0.,1.)*PI)*fade,Color("#f1ffff",fade))
+
+	for i in 7:
+		var t := minf(impact,.37)
+		var amp := 1.-smoothstep(.09,.40,impact)
+		var axis := Vector2.from_angle(-PI+float(i)*.46)
+		_shard(base+axis*(20.+float(i%3)*16.)*t*5.,axis,7.+i%3*2.,ICE_A,amp)
 
 func _electric(head: Vector2) -> void:
 	if impact<0.0 and flight<=0.0:
 		_spark(start,11.*charge,BOLT_GOLD)
 		return
-	var tail := head - lane*minf(120.,start.distance_to(head))
-	var fade := 1.-smoothstep(.0,.13,impact) if impact>=0.0 else 1.
+	# Built like a tapered lance: a violent extension on release, then a short
+	# thinner residual discharge. No bright global strobe or regular zigzag train.
+	var length := start.distance_to(contact)
+	var reach := minf(length,maxf(start.distance_to(head),12.))
+	var fade := 1.-smoothstep(.047,.16,impact) if impact>=0.0 else 1.
 	if fade>0.:
-		var path := PackedVector2Array()
-		for i in 9:
-			var u := float(i)/8.
-			var off := (1. if i%2==0 else -1.)*(7.+float((i*5)%4)*3.)
-			path.append(tail.lerp(head,u)+_basis()*off*sin(PI*u)*minf(.95,start.distance_to(head)/88.))
-		_stroke(path,Color(BOLT_EDGE,.17*fade),25.)
-		_stroke(path,Color(BOLT_EDGE,fade),14.)
-		_stroke(path,Color(BOLT_GOLD,fade),9.)
-		_stroke(path,Color(WHITE_HOT,fade),4.4)
+		var a := PackedVector2Array()
+		var widths := PackedFloat32Array()
+		var side := _basis()
+		var bends := [0.,-13.,15.,-34.,25.,-18.,24.,-16.,0.]
+		var fractions := [0.,.13,.21,.38,.48,.65,.74,.91,1.]
+		for i in bends.size():
+			var u: float = fractions[i]
+			a.append(start+lane*reach*u+side*bends[i]*minf(1.,reach/170.))
+			widths.append(maxf(.5,fade*(4.+19.*sin(PI*u)*(1.-u*.55))))
+		_stroke(a,Color(BOLT_EDGE,.17*fade),35.)
+		_ribbon(a,widths,Color("#633195",.95*fade))
+		for i in widths.size():widths[i]*=.74
+		_ribbon(a,widths,Color(BOLT_GOLD,fade))
+		for i in widths.size():widths[i]*=.46
+		_ribbon(a,widths,Color("#fffce1",fade))
+		if reach>length*.7:
+			for i in [3,6]:
+				var sign_of := -1. if i==3 else 1.
+				var branch := PackedVector2Array([a[i],a[i]+lane*22.+side*26.*sign_of,a[i]+lane*16.+side*42.*sign_of])
+				_stroke(branch,Color(BOLT_EDGE,.75*fade),5.2)
+				_stroke(branch,Color(BOLT_GOLD,.9*fade),2.5)
 	if impact<0.0 or not hit:return
 	var life := 1.-smoothstep(.20,.64,impact)
 	if life<=0.:return
-	_spark(contact,25.*pow(life,2.)*(1.-smoothstep(.0,.27,impact)),Color(BOLT_GOLD,life),.42)
+	_spark(contact,38.*pow(life,2.)*(1.-smoothstep(.0,.27,impact)),Color(BOLT_GOLD,life),.42)
 	if target_outline.size()<3:return
 	var outline := target_outline.duplicate()
 	outline.append(outline[0])
-	_stroke(outline,Color(BOLT_GOLD,.20*life),13.)
-	_stroke(outline,Color(BOLT_GOLD,.90*life),4.)
+	_stroke(outline,Color(BOLT_GOLD,.28*life),18.)
+	_stroke(outline,Color(BOLT_GOLD,.94*life),5.8)
 	var along := fposmod(impact*2.7+.26,1.)*float(target_outline.size())
 	var segment := floori(along)
 	var point := outline[segment].lerp(outline[segment+1],fposmod(along,1.))
@@ -242,19 +286,18 @@ func _electric(head: Vector2) -> void:
 func _wind(head: Vector2) -> void:
 	if flight<=0.0 and impact<0.0:
 		_spark(start,8.*charge,MILK)
-		draw_grass(contact,1.)
 		return
 	var life := 1.-smoothstep(.0,.40,impact) if impact>=0.0 else 1.
 	if life>0.:
-		var span := minf(192.,22.+start.distance_to(head))
+		var span := minf(235.,32.+start.distance_to(head))
 		for strand in 2:
 			var path := PackedVector2Array()
 			var sizes := PackedFloat32Array()
 			for i in SAMPLES:
 				var u := float(i)/float(SAMPLES-1)
 				var wave := sin(u*TAU*1.28 + flight*8.+strand*PI)
-				path.append(head-lane*(u*span)+_basis()*wave*27.*sin(PI*u))
-				sizes.append(maxf(.5,11.*pow(maxf(0.,sin(PI*u)),.85)*life))
+				path.append(head-lane*(u*span)+_basis()*wave*42.*sin(PI*u))
+				sizes.append(maxf(.5,17.*pow(maxf(0.,sin(PI*u)),.85)*life))
 			_ribbon(path,sizes,Color(MINT,.58*life))
 			for i in sizes.size():sizes[i]*=.50
 			_ribbon(path,sizes,Color(MILK,.88*life))
@@ -264,17 +307,3 @@ func _wind(head: Vector2) -> void:
 			var r := Vector2.from_angle(flight*5.+u*5.)
 			var n := Vector2(-r.y,r.x)
 			_poly(PackedVector2Array([p-r*8.,p-n*4.,p+r*10.,p+n*5.]),Color("#98c956",.91*life))
-	draw_grass(head,impact)
-
-func draw_grass(head: Vector2, elapsed: float) -> void:
-	for i in grass.size():
-		var p := grass[i]
-		var falloff := exp(-pow((p-head).dot(lane)/79.,2.)) if elapsed<0. else exp(-pow((p-contact).dot(lane)/79.,2.))*(1.-smoothstep(.0,.48,elapsed))
-		var scale_x := 1.+.35*sin(i*3.4)
-		for j in 3:
-			var s := float(j)-1.
-			var root_pos := p+Vector2(s*5.,0.)
-			var tip := root_pos+lane*24.*falloff+Vector2(s*7.,-23.*scale_x+9.*falloff)
-			var mid := root_pos.lerp(tip,.57)+Vector2(2.,0.)
-			_poly(PackedVector2Array([root_pos+Vector2(-3,0),mid+Vector2(-3,0),tip,mid+Vector2(3,1),root_pos+Vector2(3,0)]),
-				[Color("#78a83a"),Color("#c0da55"),Color("#9ebb44")][j])
