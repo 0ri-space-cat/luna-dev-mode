@@ -22,7 +22,7 @@ func _test() -> void:
 	assert(is_equal_approx(hud.vital_block_scale(), 1.5 * hud.vitals_scale(v)))
 	assert(hud.hit(Vector2(61, 58) * hud.vital_block_scale() + Vector2(59,0) * hud.vitals_scale(v)) == "PORTRAIT")
 	assert(hud.hit(Vector2(345,94) * hud.vital_block_scale())=="STAMINA")
-	assert(is_equal_approx(hud.HUD_CONTOUR_WIDTH, 166.0 * .025))
+	assert(hud._bag_shadow.texture == hud._soft_shadow)
 	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(63,115)))).is_empty())
 	assert(hud.hit(hud.screen(hud.vitals_anchor(Vector2(420,65)))).is_empty())
 	assert(hud.hit(hud.map_rect().get_center())=="MINIMAP")

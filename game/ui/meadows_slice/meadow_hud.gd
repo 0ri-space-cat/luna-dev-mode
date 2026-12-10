@@ -11,7 +11,6 @@ const SPELL_REACH := 102.0
 const SPELL_FIRST_ANGLE := -113.0
 const SPELL_ANGLE_STEP := -25.0
 # Approved tool treatment 04: translucent lilac glass plus two distinct colored arcs.
-const HUD_CONTOUR_INK := Color("#29183c")
 const TOOL_HALO_GLASS := Color("#dfc8f4bc")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
@@ -35,10 +34,6 @@ const CLOCK_ART: Array[Texture2D] = [
 const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
 const CLOCK_PHASE_INK := [Color("#ffe1c1"), Color("#c4fffb"), Color("#ffdafa"), Color("#d4e6ff")]
 const CLOCK_TEXT_CENTER := 151.0
-# Match the minimap shader's 2.5% silhouette stroke on its 166 px base size.
-const HUD_CONTOUR_WIDTH := 4.15
-const CLOCK_INK_OUTSET := HUD_CONTOUR_WIDTH
-const CLOCK_ART_SILHOUETTE := Rect2(1.5, 1.5, 191.0, 64.0)
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
 const RESOURCE_COLORS := [Color("#fa67d3"), Color("#50e3ff"), Color("#ffd15f")]
@@ -60,8 +55,6 @@ const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
 const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
-const MAP_BORDER = preload("res://assets/meadows_slice/ui/minimap/map_outline.gdshader")
-const MAP_OUTLINE_PADDING := 0.036
 const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
 const MAP_STICKERS := {
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
@@ -80,17 +73,15 @@ var owner_view: Node
 var zoom_steps := 0:
 	set(value):
 		zoom_steps = value
-		if is_instance_valid(_map_plate) and _map_plate.is_inside_tree():
-			_update_minimap_plate()
+		queue_redraw()
 var map_visible := true:
 	set(value):
 		map_visible = value
-		if is_instance_valid(_map_plate):
-			_map_plate.visible = value
+		queue_redraw()
 var map_large := false
 var _world_map := WORLD_MAP.new()
-var _map_plate := ColorRect.new()
 var _spell_images: Array[AtlasTexture] = []
+var _bag_shadow := TextureRect.new()
 var _bag_art := TextureRect.new()
 var bag_open := false:
 	set(value):
@@ -109,16 +100,25 @@ var surveying := false
 var target := ""
 var _art := {}
 var _portrait: Texture2D
-var _clock_outline := StyleBoxFlat.new()
+var _soft_shadow := GradientTexture2D.new()
 
 func setup(view: Node) -> void:
 	owner_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
-	_clock_outline.bg_color = HUD_CONTOUR_INK
-	_clock_outline.set_corner_radius_all(roundi(15.0 + CLOCK_INK_OUTSET))
-	_clock_outline.corner_detail = 12
+	var falloff := Gradient.new()
+	falloff.offsets = PackedFloat32Array([0.0, .48, .70, .86, 1.0])
+	falloff.colors = PackedColorArray([
+		Color("#20193266"), Color("#20193255"), Color("#20193231"),
+		Color("#20193211"), Color("#20193200"),
+	])
+	_soft_shadow.gradient = falloff
+	_soft_shadow.width = 192
+	_soft_shadow.height = 192
+	_soft_shadow.fill = GradientTexture2D.FILL_RADIAL
+	_soft_shadow.fill_from = Vector2(.5,.5)
+	_soft_shadow.fill_to = Vector2(1.0,.5)
 	for spell in SPELL_ART:
 		var texture := art("tools/art/" + spell)
 		var clip := AtlasTexture.new()
@@ -126,13 +126,11 @@ func setup(view: Node) -> void:
 		clip.region = Rect2(texture.get_image().get_used_rect())
 		clip.filter_clip = true
 		_spell_images.append(clip)
-	_map_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_map_plate.show_behind_parent = true
-	var plate_material := ShaderMaterial.new()
-	plate_material.shader = MAP_BORDER
-	plate_material.set_shader_parameter("map_art", MAP_ART)
-	_map_plate.material = plate_material
-	add_child(_map_plate)
+	_bag_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bag_shadow.show_behind_parent = true
+	_bag_shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bag_shadow.texture = _soft_shadow
+	add_child(_bag_shadow)
 	_bag_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bag_art.show_behind_parent = true
 	_bag_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -155,23 +153,18 @@ func _resize_map() -> void:
 	var visible_size := get_viewport_rect().size
 	_world_map.size = Vector2(680,440)*vitals_scale(visible_size)
 	_world_map.position = (visible_size-_world_map.size)*.5
-	_update_minimap_plate()
 	_update_bag_art()
 	queue_redraw()
 
-
-func _update_minimap_plate() -> void:
-	var r := map_rect()
-	var padded := r.grow(r.size.x * MAP_OUTLINE_PADDING)
-	_map_plate.position = padded.position
-	_map_plate.size = padded.size
-	_map_plate.visible = map_visible
 
 func _update_bag_art() -> void:
 	var r := bag_rect()
 	_bag_art.texture = art("inventory/backpack_open" if bag_open else "inventory/backpack_closed")
 	_bag_art.position = screen(r.position)
 	_bag_art.size = screen(r.size)
+	var shadow := r.grow_individual(20.0, 11.0, 20.0, 22.0)
+	_bag_shadow.position = screen(shadow.position)
+	_bag_shadow.size = screen(shadow.size)
 
 
 func toggle_world_map() -> void:
@@ -444,7 +437,7 @@ func draw_vitals() -> void:
 
 func draw_clock() -> void:
 	var phase: int = owner_view.world_clock.phase()
-	draw_style_box(_clock_outline, CLOCK_ART_SILHOUETTE.grow(CLOCK_INK_OUTSET))
+	draw_texture_rect(_soft_shadow, Rect2(-25.0, -20.0, 244.0, 116.0), false)
 	draw_texture_rect(CLOCK_ART[phase],Rect2(Vector2.ZERO,CLOCK_SIZE),false)
 	clock_line(PHASE_WORDS[phase], 28.0, 7, CLOCK_PHASE_INK[phase])
 	clock_line(clock_string(), 45.0, 12, Color("#fff3ff"))
@@ -460,13 +453,12 @@ func clock_line(label: String, baseline: float, point_size: int, color: Color) -
 # All rings scale within the existing pointer bounds.
 func draw_double_halo(center: Vector2, radius: float, intensity: float) -> void:
 	var weight := clampf(radius / 24.0, 0.85, 2.4)
-	var glass_radius := radius - HUD_CONTOUR_WIDTH
-	var upper_radius := glass_radius - maxf(.85, weight * .65)
+	var glass_radius := radius - .9
+	var upper_radius := glass_radius - maxf(2.5, weight * 1.8)
 	var lower_radius := upper_radius - weight * 2.4
-	draw_arc(center + Vector2(.6, 1.1), radius - .65, 0.0, TAU, 96, Color("#21143386"), 2.1, true)
-	# Paint the outline as a ring so the center remains translucent.
-	draw_circle(center, glass_radius + .6, TOOL_HALO_GLASS, true, -1.0, true)
-	draw_arc(center, radius - HUD_CONTOUR_WIDTH * .5, 0.0, TAU, 96, HUD_CONTOUR_INK, HUD_CONTOUR_WIDTH, true)
+	var shade := Vector2.ONE * (radius * 1.45 + 3.0)
+	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false)
+	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)
 	draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
@@ -505,6 +497,11 @@ func draw_tools() -> void:
 func draw_map() -> void:
 	var marks: Dictionary = owner_view.map_points()
 	var k := vitals_scale(get_viewport_rect().size)
+	var map := map_rect()
+	var shade := map.grow(k * 23.0)
+	shade.position.y += k * 5.0
+	draw_texture_rect(_soft_shadow, shade, false)
+	draw_texture_rect(MAP_ART, map, false)
 	for identity in marks:
 		var marker := map_marker(String(identity), marks[identity])
 		if not marker.is_empty():

@@ -1,16 +1,18 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Contract the baked outer alpha by a fraction of a source pixel. The straps,
-// ink inside the folds, colors and the clickable rectangle stay untouched.
+// Remove the baked dark exterior edging without changing the purple fabric,
+// golden clasps, or any of the internal linework of either bag frame.
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	float edge = 1.0;
-	for (int i = 0; i < 8; i++) {
-		float angle = float(i) * TAU / 8.0;
-		vec2 uv = UV + vec2(cos(angle), sin(angle)) * TEXTURE_PIXEL_SIZE * 0.22;
+	for (int i = 0; i < 16; i++) {
+		float angle = float(i) * TAU / 16.0;
+		vec2 uv = UV + vec2(cos(angle), sin(angle)) * TEXTURE_PIXEL_SIZE * 5.1;
 		vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
 		edge = min(edge, texture(TEXTURE, clamp(uv, vec2(0.0), vec2(1.0))).a * inside.x * inside.y);
 	}
-	COLOR = vec4(tex.rgb, min(tex.a, edge));
+	float dark_ink = 1.0 - smoothstep(0.30, 0.47, max(tex.r, tex.g));
+	float exterior = 1.0 - smoothstep(0.11, 0.82, edge);
+	COLOR = vec4(tex.rgb, tex.a * (1.0 - exterior * dark_ink));
 }
