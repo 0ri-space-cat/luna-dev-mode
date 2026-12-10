@@ -1,0 +1,2577 @@
+{
+  "banks": {
+    "empty/walk/east": {
+      "atlas": "review/empty/walk/east.webp",
+      "status": "review_left_arm",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/north": {
+      "atlas": "empty/walk/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/north_east": {
+      "atlas": "empty/walk/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/north_west": {
+      "atlas": "empty/walk/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/south": {
+      "atlas": "empty/walk/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/south_east": {
+      "atlas": "empty/walk/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/south_west": {
+      "atlas": "empty/walk/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/walk/west": {
+      "atlas": "empty/walk/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ]
+    },
+    "empty/run/east": {
+      "atlas": "empty/run/east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/north": {
+      "atlas": "empty/run/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/north_east": {
+      "atlas": "empty/run/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/north_west": {
+      "atlas": "empty/run/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/south": {
+      "atlas": "empty/run/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/south_east": {
+      "atlas": "empty/run/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/south_west": {
+      "atlas": "empty/run/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/west": {
+      "atlas": "empty/run/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "wand/walk/east": {
+      "atlas": "review/wand/walk/east.webp",
+      "status": "review_left_arm",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/south_east": {
+      "atlas": "wand/walk/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/south": {
+      "atlas": "wand/walk/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/south_west": {
+      "atlas": "wand/walk/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/west": {
+      "atlas": "wand/walk/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/north_west": {
+      "atlas": "wand/walk/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/north": {
+      "atlas": "wand/walk/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/walk/north_east": {
+      "atlas": "wand/walk/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/east": {
+      "atlas": "wand/run/east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/south_east": {
+      "atlas": "wand/run/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/south": {
+      "atlas": "wand/run/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/south_west": {
+      "atlas": "wand/run/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/west": {
+      "atlas": "wand/run/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/north_west": {
+      "atlas": "wand/run/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 67,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 83,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 100,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/north": {
+      "atlas": "wand/run/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/run/north_east": {
+      "atlas": "wand/run/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 67,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 83,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 100,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right"
+    },
+    "wand/cast/east": {
+      "atlas": "wand/cast/east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/south_east": {
+      "atlas": "wand/cast/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/south": {
+      "atlas": "wand/cast/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/south_west": {
+      "atlas": "wand/cast/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": false
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/west": {
+      "atlas": "wand/cast/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": false
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/north_west": {
+      "atlas": "wand/cast/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/north": {
+      "atlas": "wand/cast/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "wand/cast/north_east": {
+      "atlas": "wand/cast/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1
+    },
+    "item/prism/east": {
+      "atlas": "item/prism/east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/south_east": {
+      "atlas": "item/prism/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/south": {
+      "atlas": "item/prism/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/south_west": {
+      "atlas": "item/prism/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/west": {
+      "atlas": "item/prism/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/north_west": {
+      "atlas": "item/prism/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": false
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/north": {
+      "atlas": "item/prism/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    },
+    "item/prism/north_east": {
+      "atlas": "item/prism/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1
+    }
+  },
+  "idle": {
+    "files": {
+      "north": "empty/idle/north.webp",
+      "north_east": "empty/idle/north_east.webp",
+      "north_west": "empty/idle/north_west.webp",
+      "south": "empty/idle/south.webp",
+      "south_east": "empty/idle/south_east.webp",
+      "east": "empty/idle/east.webp",
+      "west": "empty/idle/west.webp",
+      "south_west": "empty/idle/south_west.webp"
+    },
+    "anchor": "bottom_center"
+  },
+  "cast_inbetweens": {
+    "space_scale": 0.4,
+    "directions": [
+      "east",
+      "west"
+    ],
+    "status": "preview_review"
+  }
+}

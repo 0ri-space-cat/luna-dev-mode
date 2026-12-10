@@ -1,0 +1,446 @@
+{
+  "inventory/backpack_closed": {
+    "file": "inventory/backpack_closed.webp",
+    "offset": [
+      10,
+      571
+    ],
+    "size": [
+      127,
+      137
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/backpack_open": {
+    "file": "inventory/backpack_open.webp",
+    "offset": [
+      10,
+      552
+    ],
+    "size": [
+      127,
+      156
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/slots/0": {
+    "file": "inventory/slots/0.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      53,
+      60
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/slots/1": {
+    "file": "inventory/slots/1.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      53,
+      60
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/slots/2": {
+    "file": "inventory/slots/2.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      53,
+      60
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/slots/3": {
+    "file": "inventory/slots/3.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      53,
+      60
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/slots/4": {
+    "file": "inventory/slots/4.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      53,
+      60
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/slots/5": {
+    "file": "inventory/slots/5.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      53,
+      60
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/items/potion": {
+    "file": "inventory/items/potion.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      143,
+      160
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/items/map": {
+    "file": "inventory/items/map.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      160,
+      157
+    ],
+    "canvas_scale": 1
+  },
+  "inventory/items/donut": {
+    "file": "inventory/items/donut.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      160,
+      149
+    ],
+    "canvas_scale": 1
+  },
+  "vitals/approved_visual_reference": {
+    "file": "vitals/approved_visual_reference.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      1255,
+      696
+    ],
+    "canvas_scale": 1
+  },
+  "vitals/icons/health": {
+    "file": "vitals/icons/health.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      192,
+      192
+    ],
+    "canvas_scale": 1
+  },
+  "vitals/icons/mana": {
+    "file": "vitals/icons/mana.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      192,
+      192
+    ],
+    "canvas_scale": 1
+  },
+  "vitals/icons/stamina": {
+    "file": "vitals/icons/stamina.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      192,
+      192
+    ],
+    "canvas_scale": 1
+  },
+  "clock/morning": {
+    "file": "clock/morning.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      194,
+      69
+    ],
+    "canvas_scale": 1
+  },
+  "clock/day": {
+    "file": "clock/day.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      194,
+      69
+    ],
+    "canvas_scale": 1
+  },
+  "clock/evening": {
+    "file": "clock/evening.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      194,
+      69
+    ],
+    "canvas_scale": 1
+  },
+  "clock/night": {
+    "file": "clock/night.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      194,
+      69
+    ],
+    "canvas_scale": 1
+  },
+  "minimap/approved_visual_reference": {
+    "file": "minimap/approved_visual_reference.webp",
+    "offset": [
+      1090,
+      11
+    ],
+    "size": [
+      174,
+      176
+    ],
+    "canvas_scale": 1
+  },
+  "minimap/markers/fox": {
+    "file": "minimap/markers/fox.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      30,
+      31
+    ],
+    "canvas_scale": 1
+  },
+  "minimap/markers/fridge": {
+    "file": "minimap/markers/fridge.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      30,
+      31
+    ],
+    "canvas_scale": 1
+  },
+  "minimap/markers/tree": {
+    "file": "minimap/markers/tree.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      30,
+      31
+    ],
+    "canvas_scale": 1
+  },
+  "tools/wand_and_spells_visual_reference": {
+    "file": "tools/wand_and_spells_visual_reference.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      220,
+      186
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/wand": {
+    "file": "tools/radial/wand.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/prism": {
+    "file": "tools/radial/prism.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/compass": {
+    "file": "tools/radial/compass.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/scroll": {
+    "file": "tools/radial/scroll.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/camera": {
+    "file": "tools/radial/camera.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/hourglass": {
+    "file": "tools/radial/hourglass.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/radial/empty": {
+    "file": "tools/radial/empty.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      134,
+      134
+    ],
+    "canvas_scale": 1
+  },
+  "tools/art/wand": {
+    "file": "tools/art/wand.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      144,
+      144
+    ],
+    "canvas_scale": 1
+  },
+  "tools/art/fire": {
+    "file": "tools/art/fire.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      144,
+      144
+    ],
+    "canvas_scale": 1
+  },
+  "tools/art/ice": {
+    "file": "tools/art/ice.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      144,
+      144
+    ],
+    "canvas_scale": 1
+  },
+  "tools/art/bolt": {
+    "file": "tools/art/bolt.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      144,
+      144
+    ],
+    "canvas_scale": 1
+  },
+  "tools/art/wind": {
+    "file": "tools/art/wind.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      144,
+      144
+    ],
+    "canvas_scale": 1
+  },
+  "hacking/panel_fox_layout_reference": {
+    "file": "hacking/panel_fox_layout_reference.webp",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      318,
+      410
+    ],
+    "canvas_scale": 1
+  }
+}
