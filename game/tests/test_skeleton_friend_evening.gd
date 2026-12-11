@@ -15,6 +15,10 @@ func _place(body: Node, point: Vector2) -> void:
 	body.motion.reset_on_surface(point, 0.0)
 
 func _run() -> void:
+	var portrait_qa := OS.get_environment("NPC_PORTRAIT_QA_PATH")
+	if not portrait_qa.is_empty():
+		root.content_scale_size = Vector2i(1280,800)
+		root.size = Vector2i(1280,800)
 	_check_social_migration()
 	_check_profile_gates()
 	var game = Scene.instantiate()
@@ -92,6 +96,27 @@ func _run() -> void:
 	assert(home.social.invitations.size() == 6)
 	var dialogue: String = home._cafe_evening_dialogue()
 	assert("черепашка" in dialogue and "отражение башни" in dialogue and not "к морю" in dialogue)
+	home._show_evening_panel()
+	var portrait_rows: VBoxContainer = home._evening_panel.find_child("NpcPortraitDialogue",true,false)
+	assert(portrait_rows != null and portrait_rows.is_visible_in_tree())
+	var icon := portrait_rows.find_child("SpeakerPortrait",true,false) as TextureRect
+	var line := portrait_rows.find_child("Line",true,false) as Label
+	var next := portrait_rows.find_child("NextLine",true,false) as Button
+	var previous := portrait_rows.find_child("PreviousLine",true,false) as Button
+	assert(icon.texture.resource_path.ends_with("/stickers-large/yuki.png"))
+	assert(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and icon.stretch_mode == TextureRect.STRETCH_KEEP_CENTERED)
+	assert(icon.texture.get_width() > 48 and previous.disabled)
+	for i in 4:
+		next.pressed.emit()
+	assert(icon.texture.resource_path.ends_with("/stickers-large/toffi.png") and line.text == "А завтра опять куда-нибудь?")
+	if not portrait_qa.is_empty():
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(portrait_qa) == OK)
+	next.pressed.emit()
+	assert(next.disabled and icon.texture.resource_path.ends_with("/stickers-large/oni.png"))
+	previous.pressed.emit()
+	assert(not next.disabled and icon.texture.resource_path.ends_with("/stickers-large/toffi.png"))
 	# A profile without the optional memories has ordinary conversation.
 	var turtle_seen: bool = home.leia_turtle_seen
 	home.leia_turtle_seen = false

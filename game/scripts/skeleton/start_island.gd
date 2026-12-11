@@ -8,6 +8,7 @@ signal help_completed(outcome: String, identity: String)
 signal forest_bank_interacted
 signal forest_bank_left
 
+const NpcPortraitDialogue = preload("res://ui/dialogue/npc_portrait_dialogue.gd")
 const ForestBank = preload("res://scripts/skeleton/forest_bank_2d.gd")
 const ForestDepths = preload("res://scripts/skeleton/forest_depths_2d.gd")
 const ForestUnderside = preload("res://scripts/skeleton/forest_underside_2d.gd")
@@ -3209,27 +3210,35 @@ func ordinary_finale_voice() -> String:
 	return line
 
 
-func _cafe_evening_dialogue() -> String:
-	# Shared memories are conditional on what really happened. Ordinary
-	# conversation is sufficient; no optional quest or discovery is named.
-	var lines: Array[String] = [
-		"Юки пододвигает к Луне последний пончик.",
-		"Ори: Подожди, у этой зверушки на салфетке должны быть уши побольше.",
-		"Мия: А по-моему, пончик был нарисован лучше.",
+func _cafe_evening_lines() -> Array[Dictionary]:
+	# Dialogue content and conditions are unchanged; speaker IDs choose portraits.
+	var lines: Array[Dictionary] = [
+		{"speaker":"YUKI", "text":"Юки пододвигает к Луне последний пончик."},
+		{"speaker":"ORI", "text":"Подожди, у этой зверушки на салфетке должны быть уши побольше."},
+		{"speaker":"MIA", "text":"А по-моему, пончик был нарисован лучше."},
 	]
 	if leia_turtle_seen:
-		lines.append("Лея: Всё вспоминаю, как черепашка шла. До чего же медленно!")
+		lines.append({"speaker":"LEIA","text":"Всё вспоминаю, как черепашка шла. До чего же медленно!"})
 	else:
-		lines.append("Лея улыбается и придвигает свободную тарелку ближе к краю стола.")
-	lines.append("Тоффи: А завтра опять куда-нибудь?")
+		lines.append({"speaker":"LEIA","text":"Лея улыбается и придвигает свободную тарелку ближе к краю стола."})
+	lines.append({"speaker":"TOFFI","text":"А завтра опять куда-нибудь?"})
 	if social.oni_sites.has("W1"):
-		lines.append("Они: Может, к озеру. Хочу ещё раз посмотреть на отражение башни.")
+		lines.append({"speaker":"ONI","text":"Может, к озеру. Хочу ещё раз посмотреть на отражение башни."})
 	elif social.oni_sites.has("K6"):
-		lines.append("Они: Может, к морю. Там каждый раз другой берег.")
+		lines.append({"speaker":"ONI","text":"Может, к морю. Там каждый раз другой берег."})
 	else:
-		lines.append("Они: Ага. Но сейчас давайте посидим.")
-	return "\n\n".join(lines)
+		lines.append({"speaker":"ONI","text":"Ага. Но сейчас давайте посидим."})
+	return lines
 
+
+func _cafe_evening_dialogue() -> String:
+	# Keep the original text-only representation for narrative checks.
+	var result: Array[String] = []
+	for row: Dictionary in _cafe_evening_lines():
+		var body := str(row["text"])
+		var name := str(NpcPortraitDialogue.CAPTIONS[row["speaker"]])
+		result.append(body if body.begins_with(name + " ") else name + ": " + body)
+	return "\n\n".join(result)
 
 func _show_evening_panel() -> void:
 	for child in _evening_panel.get_children():
@@ -3256,7 +3265,10 @@ func _show_evening_panel() -> void:
 			label.text = "Лиловеет небо. Друзья собираются в кафе…"
 			button.hide()
 		2:
-			label.text = _cafe_evening_dialogue()
+			label.hide()
+			var illustrated := NpcPortraitDialogue.build(_cafe_evening_lines())
+			box.add_child(illustrated)
+			box.move_child(illustrated,0)
 			button.text = "Завершить вечер"
 			button.pressed.connect(func(): finish_cafe_evening())
 		3:
