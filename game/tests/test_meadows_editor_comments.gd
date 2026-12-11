@@ -52,6 +52,7 @@ func _test() -> void:
 		if candidate.get_meta("comment_field") == "asleep":
 			asleep_row = candidate
 	assert(asleep_row != null and asleep_row.has_meta("readonly_switch"))
+	assert(ui._comment_rows[4].get_child(1).text == "PICK_ALLOWED")
 	var sleep_switch := asleep_row.get_meta("readonly_switch") as CheckButton
 	assert(sleep_switch.disabled and not sleep_switch.button_pressed and not ui.controls.has("asleep"))
 
@@ -81,6 +82,7 @@ func _test() -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(path)==OK)
 	ui.show_tab("Разум")
+	assert(ui._comment_rows[0].get_child(1).text == "AI_AUTONOMY" and ui.controls.has("ai_enabled"))
 	assert(not ui._comment_panel.visible, "Changing tabs dismisses a previously visible thought.")
 	assert(scene.commit_target("MEADOWS_FOX", {"ai_enabled":false}))
 	assert(not fox.get_parameter("ai_enabled"))

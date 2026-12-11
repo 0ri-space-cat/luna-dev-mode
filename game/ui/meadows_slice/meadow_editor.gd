@@ -9,12 +9,15 @@ const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
 const COMMENT_DELAY := .44
 const COMMENT_SIZE := Vector2(236,89)
 const ROW_LABEL_MAX := 11
+# Player-facing captions only; save values, chart keys and permissions are unchanged.
+const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED"}
+
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
-const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-painted.webp")
+const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-silhouette.png")
 const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/hack/luna-comment-head.svg")
 const PARAMETER_ICON_KEYS := [
 	"health","alive","asleep","size","color","mass","gravity_scale","rideable",
@@ -238,7 +241,7 @@ func show_tab(tab: String) -> void:
 		accent.hide()
 		row.set_meta("hover_accent", accent)
 
-		_label(row,Rect2(11,0,123,26),str(field.get("label",key)).to_upper(),ROW_LABEL_MAX)
+		_label(row,Rect2(11,0,123,26),str(APPROVED_LABELS.get(key.to_lower(),field.get("label",key))).to_upper(),ROW_LABEL_MAX)
 		var icon := _parameter_icon(key)
 		if icon != null:
 			var glyph := _texture(row,icon,Rect2(2,1,24,24))
