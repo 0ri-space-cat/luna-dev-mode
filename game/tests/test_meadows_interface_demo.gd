@@ -112,6 +112,7 @@ func _test() -> void:
 	hud.update_pointer_feedback(diary.get_center(), true, 1.0 / 60.0)
 	assert(hud._diary_art.get_rect().get_center().is_equal_approx(diary.get_center()))
 	assert(hud._diary_art.get_rect().size.x > diary.size.x)
+	assert(hud.DIARY_ART.resource_path.ends_with("/luna-diary-lilac-ribbon.webp"))
 	assert(hud._diary_art.texture.get_size() == Vector2(840,758))
 	assert(hud._diary_art.texture.get_image().has_mipmaps())
 	hud.update_pointer_feedback(empty, true, 1.0)
