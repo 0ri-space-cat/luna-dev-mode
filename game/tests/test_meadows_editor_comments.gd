@@ -68,7 +68,7 @@ func _test() -> void:
 	assert(ui._comment_panel.visible)
 	assert(ui._comment_line.text == Comments.line_for("luna","MEADOWS_FOX",row.get_meta("comment_field")))
 	assert(ui._comment_face.texture == ui.COMMENT_LUNA)
-	assert(ui.COMMENT_LUNA.resource_path == "res://assets/dialogue/stickers/luna.png")
+	assert(ui.COMMENT_LUNA.resource_path == "res://assets/dialogue/stickers/luna-chibi.png")
 	assert(ui._comment_face.texture.get_size() == Vector2(48,48))
 	assert(ui._comment_face.size == Vector2(48,48))
 	assert(ui._comment_face.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)

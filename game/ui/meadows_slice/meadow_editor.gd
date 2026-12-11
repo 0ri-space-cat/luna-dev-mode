@@ -23,7 +23,7 @@ const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
 const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-outline.svg")
-const COMMENT_LUNA = preload("res://assets/dialogue/stickers/luna.png")
+const COMMENT_LUNA = preload("res://assets/dialogue/stickers/luna-chibi.png")
 const PARAMETER_ICON_KEYS := [
 	"health","alive","asleep","size","color","mass","gravity_scale","rideable",
 	"pickable","edible","portions","bounciness","ai_enabled","control_source","sense_range","speed",
