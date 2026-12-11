@@ -11,6 +11,7 @@ func _test() -> void:
 		root.content_scale_size = Vector2i(1280,720)
 		root.size = Vector2i(1280,720)
 	var meadow = Entry.instantiate()
+	meadow.qa_turtle_enabled = true
 	root.add_child(meadow)
 	await physics_frame
 	var turtle = meadow.entities.get_entity("MEADOWS_TURTLE")

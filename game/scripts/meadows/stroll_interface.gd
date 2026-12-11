@@ -35,6 +35,7 @@ const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
 const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 @export var qa_stone_enabled := false
 @export var qa_wood_enabled := false
+@export var qa_turtle_enabled := false
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
 var hud:=Hud.new()
@@ -156,9 +157,8 @@ func _ready() -> void:
 	if is_instance_valid(_fox):
 		_fox_cel = FaunaSprite.new()
 		_fox.add_child(_fox_cel)
-	# F6 fixture only. Borrow the existing quiet-meadows turtle scale and speed,
-	# not its story coordinates, identity, or saved state.
-	if developer_demo:
+	# The turtle remains available for its narrow regression, not the live F6 scene.
+	if qa_turtle_enabled:
 		_turtle = _spawn_demo_fauna(TURTLE_ID, "turtle", "Черепашка", TURTLE_PATH, 1.0, 1.35)
 		if is_instance_valid(_turtle):
 			_turtle.set_parameter("size", .8)
@@ -225,8 +225,6 @@ func _tick_demo_fauna(dt: float) -> void:
 		var body := route_state["body"] as EntityBody
 		if not is_instance_valid(body):
 			continue
-		if actor.position.distance_to(body.position) < 240.0:
-			_known_map_points[route_state["kind"]] = {"kind":route_state["kind"],"position":body.position}
 		if not body.get_parameter("alive") or body.get_parameter("asleep") or not body.get_parameter("ai_enabled") \
 				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL":
 			body.autonomous_destination = Vector2.INF
@@ -441,7 +439,13 @@ func active_character_key() -> String:
 	return "LUNA"
 
 func map_points() -> Dictionary:
-	return _known_map_points.duplicate()
+	var marks := _known_map_points.duplicate()
+	# Moving markers bind to the real body, never to the last patrol sample.
+	if is_instance_valid(_fox) and not _fox.stowed:
+		marks[FOX_ID] = {"kind":"fox","position":_fox.position}
+	if qa_turtle_enabled and is_instance_valid(_turtle) and not _turtle.stowed:
+		marks["turtle"] = {"kind":"turtle","position":_turtle.position}
+	return marks
 
 func _picked_target(id: String) -> void:
 	if id.is_empty():id=world_hit(get_viewport().get_mouse_position())
