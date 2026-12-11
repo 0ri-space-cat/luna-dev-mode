@@ -73,16 +73,26 @@ func _test() -> void:
 	_key(scene,KEY_E)
 	assert(scene.actor.is_riding() and fox._rider == scene.actor)
 	assert(not scene.actor.try_pick_up(fox), "No carrying the mount while riding.")
+	var unchanged_rider_scale: float = scene.actor.body_size
 	var mount_start: Vector2 = fox.position
 	scene.set_test_input(Vector2(.85,.2))
 	for i in 32:
 		await physics_frame
 	assert(fox.position.distance_to(mount_start) > 5.0 and scene.actor.position.is_equal_approx(fox.position))
+	await process_frame
 	assert(scene.moon.visual_state == "fox_ride")
+	assert(scene.actor.body_size == unchanged_rider_scale and is_equal_approx(scene.moon._sprite.scale.x,177.0 / 370.0 * unchanged_rider_scale))
+	assert(visual._rider_foreground.visible and visual._rider_foreground.texture == visual.texture)
+	var mount_knee := Vector2(267,562) if visual.flip_h else Vector2(333,562)
+	var actual_knee: Vector2 = scene.moon._sprite.position + mount_knee * scene.moon._sprite.scale
+	assert(actual_knee.distance_to(visual.saddle_contact()) < 1.0, "Rider's knee contact must follow the actual animated back.")
 	await _capture(qa,"верхом")
 	scene.set_test_input(Vector2.ZERO)
 	_key(scene,KEY_E)
 	assert(not scene.actor.is_attached() and not fox.has_passenger())
+	await physics_frame
+	await physics_frame
+	assert(not visual._rider_foreground.visible and scene.actor.body_size == unchanged_rider_scale)
 	await _grounded(scene.actor)
 	scene.actor.position = fox.position - Vector2(26,0)
 	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)

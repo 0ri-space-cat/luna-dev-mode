@@ -165,6 +165,7 @@ func _ready() -> void:
 		_fox_cel = FaunaSprite.new()
 		_fox_cel.fox_motion = true
 		_fox.add_child(_fox_cel)
+		_fox_cel.riding_surface_updated.connect(_layout_fox_rider)
 	# The turtle remains available for its narrow regression, not the live F6 scene.
 	if qa_turtle_enabled:
 		_turtle = _spawn_demo_fauna(TURTLE_ID, "turtle", "Черепашка", TURTLE_PATH, 1.0, 1.35)
@@ -300,15 +301,17 @@ func _update_fox_attachments(dt: float) -> void:
 		var raised := _attachment_start.lerp(grip + Vector2(-12,10),smoothstep(0.0,1.0,_attachment_progress))
 		raised.y -= sin(_attachment_progress * PI) * 6.0
 		_fox_cel.display_shift = raised
-	elif actor.is_riding() and _fox._rider == actor:
-		var size := float(_fox.get_parameter("size"))
-		var saddle := maxf(0.0,40.0 * size - _fox.seat_snapshot()["height"] * _fox.body_size)
-		var rear := (17.0 if _fox_cel.flip_h else -17.0) * size
-		moon.show_fox_ride(actor.motion.elevation, _fox_cel.flip_h, Vector2(rear,saddle), _attachment_start,_attachment_progress)
+
 
 
 func _keyboard_movement() -> Vector2:
 	return Vector2.ZERO if tool_window.visible or hud.catalog_open else super._keyboard_movement()
+
+
+func _layout_fox_rider() -> void:
+	# Emitted only after the actual mount's body and visual cel are updated.
+	if actor.is_riding() and _fox._rider == actor and pause_world.mode.is_empty():
+		moon.show_fox_ride(_fox_cel.saddle_contact(),_fox_cel.flip_h,actor.body_size,_attachment_start,_attachment_progress)
 
 
 func _process(dt: float) -> void:

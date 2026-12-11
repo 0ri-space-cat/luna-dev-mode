@@ -1,6 +1,9 @@
 extends Sprite2D
+signal riding_surface_updated
 ## Anchored four-cel Meadow wildlife; physics and life remain on the Entity.
 ## Defaults retain the original fox bank. Configure other authored banks before adding the node.
+# Per-cel source-pixel contact on the torso ridge, just behind the neck.
+const SADDLE_CELS := [Vector2(146,183), Vector2(146,183), Vector2(145,181), Vector2(147,183)]
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 var cels: Array[Texture2D] = [
@@ -18,6 +21,8 @@ var pose := "idle"
 var tail_phase := 0.0
 var _art_scale := 1.0
 var _fox_material: ShaderMaterial
+var _rider_foreground: Sprite2D
+var _rider_material: ShaderMaterial
 var step_distance := 7.0
 var blink_period := 3.8
 var phase := 0.0
@@ -36,6 +41,14 @@ func _ready() -> void:
 		_fox_material = ShaderMaterial.new()
 		_fox_material.shader = FOX_SECONDARY
 		material = _fox_material
+		_rider_material = ShaderMaterial.new()
+		_rider_material.shader = FOX_SECONDARY
+		_rider_material.set_shader_parameter("foreground_only", true)
+		_rider_foreground = Sprite2D.new()
+		_rider_foreground.material = _rider_material
+		_rider_foreground.z_index = 5
+		_rider_foreground.hide()
+		add_child(_rider_foreground)
 	_update_cel(0,0.0)
 
 func _physics_process(dt: float) -> void:
@@ -102,8 +115,18 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	_fox_material.set_shader_parameter("sniff",sniff)
 	var lift := body.motion.elevation if not carried else 0.0
 	_update_cel(index,lift)
+	_rider_foreground.visible = body.has_rider()
+	if _rider_foreground.visible:
+		_rider_foreground.texture = texture
+		_rider_foreground.flip_h = flip_h
+		_rider_foreground.offset = offset
+		_rider_material.set_shader_parameter("tail_phase",tail_phase)
+		_rider_material.set_shader_parameter("tail_amount",force)
+		_rider_material.set_shader_parameter("sniff",sniff)
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if tint == Color("#b790dd") else tint
+	if _rider_foreground.visible:
+		riding_surface_updated.emit()
 
 
 func _update_cel(which: int,height: float) -> void:
@@ -122,3 +145,12 @@ func _update_cel(which: int,height: float) -> void:
 	flip_h = _facing
 	offset = Vector2(-anchor.x if _facing else anchor.x,anchor.y)
 	position = display_shift - Vector2(0,height)
+
+
+func saddle_contact() -> Vector2:
+	# Return the currently visible back point in body-local space, including
+	# facing, size, cel offset and actual elevation. Not a fixed air offset.
+	var source: Vector2 = SADDLE_CELS[cel_index]
+	if flip_h:
+		source.x = texture.get_width() - source.x
+	return position + (source - texture.get_size() * .5 + offset) * scale

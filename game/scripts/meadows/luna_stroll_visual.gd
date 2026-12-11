@@ -186,20 +186,22 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	return (TIPS[slot] - _anchor) * WORLD_PER_ATLAS_PIXEL
 
 
-func show_fox_ride(elevation: float, fox_west: bool, display_saddle: Vector2, entry: Vector2, progress: float) -> void:
+func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: Vector2, progress: float) -> void:
 	visual_state = "fox_ride"
 	_hide_contact = true
 	queue_redraw()
 	_sprite.z_index = 3
 	_sprite.texture = _ride_cels[0 if progress < .63 else 1]
 	_sprite.flip_h = fox_west
-	var factor := 177.0 / 370.0
-	# Source sheet baseline is the knee contact, not the bottom of the texture.
+	# Use the actual player's scale. Mounting never changes it.
+	var factor := 177.0 / 370.0 * rider_scale
+	var knee := Vector2(333,562) if progress >= .63 else Vector2(334,565)
+	if fox_west:
+		knee.x = 600.0 - knee.x
 	var settle := smoothstep(0.0,1.0,progress)
-	var landing := Vector2(display_saddle.x,-elevation-display_saddle.y)
-	var contact := entry.lerp(landing,settle)
+	var contact := entry.lerp(saddle,settle)
 	contact.y -= sin(progress * PI) * 7.0
-	_sprite.position = contact + Vector2(-300 * factor,-570.0 * factor)
+	_sprite.position = contact - knee * factor
 	_sprite.scale = Vector2.ONE * factor
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("",0)
