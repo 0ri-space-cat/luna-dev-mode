@@ -57,6 +57,10 @@ func present(magic, near: Vector2, screen: Vector2) -> void:
 		_slots.add_child(button)
 	show()
 	reset_size()
+	place_near(near, screen)
+
+
+func place_near(near: Vector2, screen: Vector2) -> void:
 	var panel_size := get_combined_minimum_size()
 	position = Vector2(
 		clampf(near.x - panel_size.x, 12.0, maxf(12.0, screen.x - panel_size.x - 12.0)),

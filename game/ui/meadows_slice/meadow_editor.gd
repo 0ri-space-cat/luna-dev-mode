@@ -86,6 +86,10 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		show_tab(str(data.keys()[0]))
 	show()
 	reset_size()
+	place_near(near, screen_size)
+
+
+func place_near(near: Vector2, screen_size: Vector2) -> void:
 	var pw := maxf(size.x,315)
 	var ph := maxf(size.y,330)
 	var left:=near.x-pw-50

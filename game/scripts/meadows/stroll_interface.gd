@@ -73,6 +73,7 @@ func _ready() -> void:
 	hud_layer.add_child(tool_window)
 	tool_window.dismissed.connect(tool_window.hide)
 	tool_window.spell_selected.connect(_choose_tool_spell)
+	get_viewport().size_changed.connect(_reposition_panels)
 	pause_world.keyboard=false # Breakout is a later design in this route.
 	add_child(pause_world)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
@@ -204,7 +205,8 @@ func hold_step(dt: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
 		fire.cancel_windup()
-		_cancel_bag_drag()
+		_cancel_pointer_gesture()
+		_tab_clock = -1.0
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
@@ -233,8 +235,17 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif key==KEY_HOME and event.pressed and _target.is_empty():
 			return_to_luna()
-		elif key==KEY_ESCAPE and event.pressed and (not _target.is_empty() or hud.surveying):
-			close_target()
+		elif key == KEY_ESCAPE and event.pressed:
+			if not _target.is_empty() or hud.surveying:
+				close_target()
+			elif hud.wheel_open or not _drag_id.is_empty() or _tab_clock >= 0.0:
+				_cancel_pointer_gesture()
+				_tab_clock = -1.0
+			elif hud.bag_open:
+				hud.bag_open = false
+				hud.slot_selected = -1
+			else:
+				return
 			get_viewport().set_input_as_handled()
 		elif event.pressed and _target.is_empty() and not hud.surveying:
 			if key==KEY_M:
@@ -518,6 +529,28 @@ func _bag_slot_at(screen: Vector2) -> int:
 		if hud.slot_rect(slot).has_point(hud.logical(screen)):
 			return slot
 	return -1
+
+
+func _cancel_pointer_gesture() -> void:
+	_cancel_bag_drag()
+	hud.wheel_open = false
+	hud.tool_down = false
+
+
+func _reposition_panels() -> void:
+	var visible_size := get_viewport_rect().size
+	if tool_window.visible:
+		tool_window.place_near(hud.tool_center(), visible_size)
+	if editor.visible:
+		var near: Vector2
+		if _ordinary_target:
+			var body := _inventory_bodies.get(_target) as EntityBody
+			if not is_instance_valid(body):
+				return
+			near = body.get_global_transform_with_canvas().origin + Vector2(0, -18)
+		else:
+			near = hud.screen(hud.anchor_for(_target))
+		editor.place_near(near, visible_size)
 
 
 func _cancel_bag_drag() -> void:
