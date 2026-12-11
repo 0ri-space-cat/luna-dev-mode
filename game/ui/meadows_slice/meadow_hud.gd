@@ -42,7 +42,10 @@ const PHASE_PLATES: Array[Texture2D] = [
 ]
 const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
 const PHASE_INK := [Color("#ffe9d6"), Color("#fff3d4"), Color("#fff0fa"), Color("#eaf5ff")]
-const PHASE_FONT_SIZE := 13
+# Cloud silhouettes are not rectangular. These optical centers keep the
+# pixel lettering and its outline on the solid, quiet cloud in each plate.
+const PHASE_TEXT_BASELINES := [Vector2(90, 28), Vector2(89, 29), Vector2(87, 28), Vector2(88, 28)]
+const PHASE_TEXT_SIZES := [13, 13, 12, 13]
 const PHASE_PLATE_SIZE := Vector2(140.0, 40.0)
 const PHASE_BANNER_SECONDS := 3.0
 const MAP_PLAYER_WIDTH := 36.0
@@ -538,12 +541,14 @@ func draw_phase_banner() -> void:
 	draw_texture_rect(_soft_shadow, backing, false, Color(1.0, 1.0, 1.0, opacity * .92))
 	draw_texture_rect(PHASE_PLATES[phase], art, false, Color(1.0, 1.0, 1.0, opacity))
 	var label := PHASE_WORDS[phase] as String
-	var width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE).x
-	var anchor := Vector2(roundf(PHASE_PLATE_SIZE.x * .675 - width * .5), 26.0)
-	draw_string_outline(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE,
-		1, Color(Color("#251638"), opacity))
-	draw_string(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE,
-		Color(PHASE_INK[phase], opacity))
+	var font_size: int = PHASE_TEXT_SIZES[phase]
+	var center: Vector2 = PHASE_TEXT_BASELINES[phase]
+	var width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+	var anchor := Vector2(roundf(center.x - width * .5), center.y)
+	draw_string_outline(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
+		2, Color(Color("#2a153d"), opacity))
+	draw_string(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
+		Color(PHASE_INK[phase].lerp(Color.WHITE, .52), opacity))
 
 
 # Common material for the selected wand and spell buttons.
