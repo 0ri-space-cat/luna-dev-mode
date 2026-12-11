@@ -77,6 +77,18 @@ func _test() -> void:
 	assert(hud.mouse_up(hud.screen(hud.wheel_slot(hud.wheel_center(),0))))
 	assert(not hud.wheel_open and hud.active_tool()=="wand")
 	assert(hud.hit(hud.tool_center()) == "WAND_SLOT")
+	var hover_bag: Vector2 = hud.screen(hud.bag_rect().get_center())
+	assert(hud.hover_target_at(hover_bag) == "BACKPACK")
+	hud.update_pointer_feedback(hover_bag, true)
+	assert(hud._hover_target == "BACKPACK")
+	assert(hud._bag_art.material.get_shader_parameter("hovered") == true)
+	hud.update_pointer_feedback(hover_bag, false)
+	assert(hud._hover_target.is_empty() and hud._bag_art.material.get_shader_parameter("hovered") == false)
+	assert(hud.hover_target_at(hud.tool_center()) == "WAND_SLOT")
+	for i in 4:
+		assert(hud.hover_target_at(hud.spell_center(i)) == "SPELL_%d" % i)
+	assert(hud.hover_target_at(empty).is_empty())
+
 	# The clock is readable and accessible at any game time.
 	assert(hud.hit(hud.clock_rect().get_center()) == "CLOCK")
 	var clock_row: Rect2 = hud.clock_rect()
@@ -88,6 +100,7 @@ func _test() -> void:
 	var portrait: Vector2 = hud.screen(hud.anchor_for("PORTRAIT"))
 	assert(is_equal_approx(diary.get_center().x, portrait.x))
 	assert(diary.position.y > portrait.y + 60.0 * hud.vital_block_scale())
+	assert(diary.size.is_equal_approx(Vector2(116,112) * hud.vitals_scale(v)))
 	assert(hud.hit(diary.get_center()) == "LUNA_DIARY" and hud.mouse_down(diary.get_center()))
 	assert(hud.hit(map_plate.get_center()) == "MINIMAP")
 	meadow.world_clock.set_time_of_day(823.0)

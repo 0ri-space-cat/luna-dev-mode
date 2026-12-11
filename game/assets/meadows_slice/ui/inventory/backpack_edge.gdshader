@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+uniform bool hovered = false;
+
 // Remove the baked dark exterior edging without changing the purple fabric,
 // golden clasps, or any of the internal linework of either bag frame.
 void fragment() {
@@ -14,5 +16,11 @@ void fragment() {
 	}
 	float dark_ink = 1.0 - smoothstep(0.30, 0.47, max(tex.r, tex.g));
 	float exterior = 1.0 - smoothstep(0.11, 0.82, edge);
-	COLOR = vec4(tex.rgb, tex.a * (1.0 - exterior * dark_ink));
+	vec3 rgb = tex.rgb;
+	float opacity = tex.a * (1.0 - exterior * dark_ink);
+	if (hovered) {
+		rgb = mix(rgb, vec3(1.0, 0.77, 0.96), 0.17 + 0.72 * exterior);
+		opacity = mix(opacity, tex.a, 0.78 * exterior);
+	}
+	COLOR = vec4(rgb, opacity);
 }

@@ -38,7 +38,10 @@ const SPELL_COUNT := 4
 const CLOCK_SIZE := Vector2(110.0, 34.0)
 const CLOCK_TEXT_BASELINE := 24.0
 const DIARY_ART = preload("res://assets/meadows_slice/ui/diary/luna-diary.webp")
-const DIARY_SIZE := Vector2(58.0, 56.0)
+const DIARY_SIZE := Vector2(116.0, 112.0)
+const CURSOR_DEFAULT = preload("res://assets/ui/cursor/prism.png")
+const CURSOR_HOVER = preload("res://assets/ui/cursor/prism_hover.png")
+const CURSOR_HOTSPOT := Vector2(4,4)
 const CLOCK_TEXT_SIZE := 21
 const CLOCK_TEXT_X_SCALE := .86
 const MAP_PLAYER_WIDTH := 36.0
@@ -98,6 +101,7 @@ var _slot_lilac: StyleBoxFlat
 var _slot_locked: StyleBoxFlat
 var _slot_focus: StyleBoxFlat
 var _bag_art := TextureRect.new()
+var _hover_target := ""
 var bag_open := false:
 	set(value):
 		bag_open = value
@@ -200,6 +204,41 @@ func _update_bag_art() -> void:
 	var shadow := r.grow_individual(20.0, 11.0, 20.0, 22.0)
 	_bag_shadow.position = screen(shadow.position)
 	_bag_shadow.size = screen(shadow.size)
+
+
+# Only controls that can actually respond ask for the interaction pointer.
+func hover_target_at(point: Vector2) -> String:
+	if not get_viewport_rect().has_point(point):
+		return ""
+	var id := hit(point)
+	if id == "BACKPACK" or id.begins_with("SPELL_"):
+		return id
+	if id == "WAND_SLOT" and (active_tool() != "wand" or owner_view.projection.carried):
+		return id
+	return ""
+
+
+func update_pointer_feedback(point: Vector2, enabled: bool) -> void:
+	var next := hover_target_at(point) if enabled else ""
+	if next == _hover_target:
+		return
+	var pointer_changed := next.is_empty() != _hover_target.is_empty()
+	_hover_target = next
+	(_bag_art.material as ShaderMaterial).set_shader_parameter("hovered", next == "BACKPACK")
+	if pointer_changed:
+		_set_hover_cursor(not next.is_empty())
+	queue_redraw()
+
+
+func _set_hover_cursor(lit: bool) -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.set_custom_mouse_cursor(CURSOR_HOVER if lit else CURSOR_DEFAULT,
+			Input.CURSOR_ARROW, CURSOR_HOTSPOT)
+
+
+func _exit_tree() -> void:
+	if not _hover_target.is_empty():
+		_set_hover_cursor(false)
 
 
 func toggle_world_map() -> void:
@@ -579,6 +618,11 @@ func draw_prism_tool(center: Vector2, radius: float) -> void:
 	draw_texture_rect(PRISM_FOREGROUND, Rect2(center - icon * 0.5, icon), false)
 
 
+func draw_hover_rim(center: Vector2, radius: float) -> void:
+	draw_arc(center, radius, 0.0, TAU, 64, Color("#efd9ff6e"), 5.0, true)
+	draw_arc(center, radius, 0.0, TAU, 64, Color("#fff1c8"), 1.65, true)
+
+
 func draw_tools() -> void:
 	if active_tool() == "wand" and not owner_view.projection.carried:
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
@@ -589,6 +633,8 @@ func draw_tools() -> void:
 			var chosen: bool = i == owner_view.magic.selected
 			var cooldown: float = owner_view.magic.cooldowns[i]
 			draw_double_halo(p, SPELL_RADIUS + 1.0, 1.0 if chosen else .75)
+			if _hover_target == "SPELL_%d" % i:
+				draw_hover_rim(p, SPELL_RADIUS + 1.5)
 			var art_size := _spell_images[i].get_size()
 			var icon_size := art_size * (26.0 / maxf(art_size.x, art_size.y))
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
@@ -619,6 +665,9 @@ func draw_tools() -> void:
 		if matte != null:
 			draw_texture_rect(matte, face.grow(STICKER_MATTE_PAD), false)
 		draw_texture_rect(icon, face, false)
+
+	if _hover_target == "WAND_SLOT":
+		draw_hover_rim(Vector2.ZERO, 51.5)
 
 
 func draw_map() -> void:
