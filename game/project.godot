@@ -12,6 +12,8 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 window/size/viewport_width=1280
 window/size/viewport_height=800
 window/stretch/mode="canvas_items"
+mouse_cursor/custom_image="res://assets/ui/cursor/prism.png"
+mouse_cursor/custom_image_hotspot=Vector2(4, 4)
 
 [rendering]
 
