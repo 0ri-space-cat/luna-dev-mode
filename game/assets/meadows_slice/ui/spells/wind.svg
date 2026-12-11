@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
- <circle cx="32" cy="32" r="29" fill="#a5e79e" stroke="#42694e" stroke-width="3.1"/>
- <circle cx="32" cy="32" r="25" fill="none" stroke="#ddf6ab" stroke-width="1.4"/>
- <g fill="none" stroke="#326f5d" stroke-width="3.45" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M17 25h18c5 0 8-2 8-5 0-5-7-6-8-2"/>
-  <path d="M13 34h27c5 0 8-2 8-5 0-4-5-5-7-2"/>
-  <path d="M19 43h14c5 0 8 2 8 5 0 4-6 5-7 1"/>
- </g>
+ <circle cx="32" cy="32" r="29" fill="#d9c8ef" stroke="#50366b" stroke-width="3.1"/>
+ <circle cx="32" cy="32" r="25.6" fill="none" stroke="#f1e4ff" stroke-width="1.1"/>
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+
+ <g stroke="#2f7051" stroke-width="6.3"><path d="M14 23c7-2 12 4 18 0 5-3 3-10-2-10-3 0-5 2-5 4"/><path d="M11 33c11-4 21 3 31 1 8-2 12-8 9-15-2-5-9-7-13-3-3 3-3 6-1 8"/><path d="M16 43c8-3 16-3 23 0 6 3 5 10 0 11-4 1-7-2-7-5"/></g>
+ <g stroke="#a8e79b" stroke-width="3.1"><path d="M14 23c7-2 12 4 18 0 5-3 3-10-2-10-3 0-5 2-5 4"/><path d="M11 33c11-4 21 3 31 1 8-2 12-8 9-15-2-5-9-7-13-3-3 3-3 6-1 8"/><path d="M16 43c8-3 16-3 23 0 6 3 5 10 0 11-4 1-7-2-7-5"/></g>
+</g>
 </svg>
