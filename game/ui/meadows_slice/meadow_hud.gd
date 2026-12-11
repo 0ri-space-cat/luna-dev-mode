@@ -40,12 +40,11 @@ const PHASE_PLATES: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/clock/map_stickers/evening.webp"),
 	preload("res://assets/meadows_slice/ui/clock/map_stickers/night.webp"),
 ]
-const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
 const PHASE_INK := [Color("#ffe9d6"), Color("#fff3d4"), Color("#fff0fa"), Color("#eaf5ff")]
 # Cloud silhouettes are not rectangular. These optical centers keep the
 # pixel lettering and its outline on the solid, quiet cloud in each plate.
 const PHASE_TEXT_BASELINES := [Vector2(90, 28), Vector2(89, 29), Vector2(87, 28), Vector2(88, 28)]
-const PHASE_TEXT_SIZES := [13, 13, 12, 13]
+const CLOCK_TEXT_SIZE := 13
 const PHASE_PLATE_SIZE := Vector2(140.0, 40.0)
 const PHASE_BANNER_SECONDS := 3.0
 const MAP_PLAYER_WIDTH := 36.0
@@ -241,6 +240,11 @@ func clock_rect() -> Rect2:
 	var size_px := PHASE_PLATE_SIZE * k
 	var top := map.end.y + 7.0 * k if map_visible else 12.0 * k
 	return Rect2(Vector2(map.get_center().x - size_px.x * .5, top), size_px)
+
+
+func clock_label() -> String:
+	var minute: int = owner_view.world_clock.minute_of_day()
+	return "%02d:%02d" % [floori(minute / 60.0), minute % 60]
 
 
 func step_phase_banner(dt: float) -> void:
@@ -540,8 +544,8 @@ func draw_phase_banner() -> void:
 	backing.position.y += 5.0
 	draw_texture_rect(_soft_shadow, backing, false, Color(1.0, 1.0, 1.0, opacity * .92))
 	draw_texture_rect(PHASE_PLATES[phase], art, false, Color(1.0, 1.0, 1.0, opacity))
-	var label := PHASE_WORDS[phase] as String
-	var font_size: int = PHASE_TEXT_SIZES[phase]
+	var label := clock_label()
+	var font_size := CLOCK_TEXT_SIZE
 	var center: Vector2 = PHASE_TEXT_BASELINES[phase]
 	var width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
 	var anchor := Vector2(roundf(center.x - width * .5), center.y)
