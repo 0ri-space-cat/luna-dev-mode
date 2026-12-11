@@ -142,8 +142,7 @@ func _ready() -> void:
 			body._marker.hide()
 	hud.items.assign(backpack.items)
 
-	_ground_wand.texture = Hud.WAND_FOREGROUND
-	_ground_wand.scale = Vector2.ONE * (46.0 / maxf(_ground_wand.texture.get_width(), _ground_wand.texture.get_height()))
+	_refresh_ground_wand_art()
 	_ground_wand.rotation = -.50
 	_ground_wand.hide()
 	layer.add_child(_ground_wand)
@@ -818,6 +817,11 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	return true
 
 
+func _refresh_ground_wand_art() -> void:
+	_ground_wand.texture = hud.wand_presentation()["art"]
+	_ground_wand.scale = Vector2.ONE * (46.0 / maxf(_ground_wand.texture.get_width(), _ground_wand.texture.get_height()))
+
+
 func _can_grab_ground_wand(screen: Vector2) -> bool:
 	return not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
 		and actor.position.distance_to(projection.ground_position) <= WandPolicy.REACH_PX \
@@ -841,6 +845,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor, point, height):
 			return
 		if projection.drop_at(point, _entity_location(point)):
+			_refresh_ground_wand_art()
 			_ground_wand.position = point - Vector2(0, height + 5.0)
 			_ground_wand.show()
 	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":

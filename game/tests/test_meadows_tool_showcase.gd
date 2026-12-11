@@ -37,6 +37,17 @@ func _test() -> void:
 			assert(Tools.visual(id) != null, id)
 	var hud = scene.hud
 	assert(hud.active_tool() == "wand")
+	assert(hud.catalog_label("wand") == "Палочка Луны")
+	assert(hud.catalog_label("camera") == "Камера" and hud.catalog_label("stamp") == "Штамп")
+	assert(hud.catalog_label("lantern") == "Фонарь" and hud.catalog_label("catalog") == "Каталог")
+	assert(hud.catalog_label("laptop") == "Ноутбук" and hud.catalog_label("mia-lab") == "Лаборатория")
+	assert(is_equal_approx(hud.diary_rect().get_center().x,hud.clock_rect().get_center().x))
+	assert(hud.diary_rect().position.y > hud.clock_rect().end.y)
+	assert(hud.hit(hud.diary_rect().get_center()) == "LUNA_DIARY")
+	hud.zoom_steps += 1
+	assert(hud._diary_art.position.is_equal_approx(hud.diary_rect().position))
+	hud.zoom_steps -= 1
+
 	assert(hud.favorites.size() == 8 and hud.favorites.count("") == 2)
 	for id: String in Tools.IDs:
 		if id != "wand":

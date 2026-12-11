@@ -36,12 +36,19 @@ const WHEEL_PAGE_SIZE := 8
 const FAVORITE_RING_RADIUS := 128.0
 const CATALOG_BOUNDS := Rect2(364, 100, 552, 520)
 const CATALOG_HUB := Vector2(42, 30)
-const CATALOG_NAMES := [
-	"Палочка\nЛуны", "Призма", "Гравипушка", "Портал-ган",
-	"Грави-\nкомпас", "Камера\nнаблюдения", "Ноутбук\nЮки", "Песочные\nчасы",
-	"Кнопка\nвремени", "Лаборатория\nМии", "Фонарь\nТоффи", "Каталог\nОри",
-	"Дверь Луны", "Тамагочи", "Бестиарий", "Штамп\nреальности",
-]
+const CATALOG_NAMES := {
+	"prism":"Призма", "gravity-gun":"Гравипушка", "portal-gun":"Портал-ган",
+	"compass":"Грави-компас", "camera":"Камера", "laptop":"Ноутбук",
+	"hourglass":"Песочные\nчасы", "time-button":"Кнопка\nвремени", "mia-lab":"Лаборатория",
+	"lantern":"Фонарь", "catalog":"Каталог", "luna-door":"Дверь",
+	"tamagotchi":"Тамагочи", "bestiary":"Бестиарий", "stamp":"Штамп",
+}
+# Same item/abilities for every profile; approved names and art are presentation only.
+const WAND_PRESENTATION := {
+	"LUNA": {"label":"Палочка Луны", "art":WAND_FOREGROUND},
+}
+const SELECT_GLOW := Color("#d582ff")
+const SELECT_CORE := Color("#fff1ff")
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 # Same order as the four existing spell IDs; vectors are HUD-only.
 const SPELL_ART: Array[Texture2D] = [
@@ -113,10 +120,14 @@ var owner_view: Node
 var zoom_steps := 0:
 	set(value):
 		zoom_steps = value
+		if _diary_art.is_inside_tree():
+			_layout_diary()
 		queue_redraw()
 var map_visible := true:
 	set(value):
 		map_visible = value
+		if _diary_art.is_inside_tree():
+			_layout_diary()
 		queue_redraw()
 var map_large := false
 var _world_map := WORLD_MAP.new()
@@ -339,9 +350,8 @@ func clock_rect() -> Rect2:
 func diary_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
 	var size_px := DIARY_SIZE * k
-	var center_x := PORTRAIT_CENTER.x * vital_block_scale()
-	var top := (PORTRAIT_CENTER.y + 60.0) * vital_block_scale() + 10.0 * k
-	return Rect2(Vector2(center_x - size_px.x * .5, top), size_px)
+	var clock := clock_rect()
+	return Rect2(Vector2(clock.get_center().x - size_px.x * .5, clock.end.y + 5.0 * k), size_px)
 
 
 func tool_center() -> Vector2:
@@ -640,7 +650,7 @@ func _draw() -> void:
 		var k := vitals_scale(get_viewport_rect().size)
 		var ghost: Texture2D
 		if dragged_item == "WAND_TOOL":
-			ghost = WAND_FOREGROUND
+			ghost = wand_presentation()["art"]
 		elif dragged_item.begins_with("TOOL_PREVIEW/"):
 			ghost = showcase_tool_art(dragged_item.trim_prefix("TOOL_PREVIEW/"))
 		elif ITEM_ART.has(dragged_item):
@@ -774,7 +784,7 @@ func draw_clock() -> void:
 
 # Common material for the selected wand and spell buttons.
 # All rings scale within the existing pointer bounds.
-func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true) -> void:
+func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true, selected: bool = false) -> void:
 	var weight := clampf(radius / 24.0, 0.85, 2.4)
 	var glass_radius := radius - .9
 	var upper_radius := glass_radius - maxf(2.5, weight * 1.8)
@@ -784,7 +794,10 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 	var ink_width := 1.95 if radius < 30.0 else 2.65
 	var ink_inner := glass_radius - .55
 	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)
-	draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
+	if selected:
+		draw_selected_ring(center, ink_inner + ink_width * .5, ink_width)
+	else:
+		draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
 	draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
@@ -795,17 +808,23 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
+func draw_selected_ring(center: Vector2, radius: float, width: float) -> void:
+	draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.15), width + 10.0, true)
+	draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.30), width + 6.0, true)
+	draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.78), width + 2.4, true)
+	draw_arc(center, radius, 0.0, TAU, 96, SELECT_CORE, width, true)
+
+
 func draw_catalog_hub(hub: Vector2, mouse: Vector2) -> void:
 	var a := wheel_hub_opacity(mouse)
 	if a < .01:
 		return
 	var rect := Rect2(hub - CATALOG_HUB, CATALOG_HUB * 2.0)
-	draw_style_box(slot_plate(Color(.23,.11,.34,a * .94), 14), rect)
-	var ink := Color(.98,.90,1.0,a)
-	for i in 4:
-		var offset := Vector2((i % 2) * 9 - 7, floori(i / 2.0) * 9 - 18)
-		draw_rect(Rect2(hub + offset, Vector2(5,5)), ink)
-	draw_string(PIXEL, hub + Vector2(-39,16), "Все", HORIZONTAL_ALIGNMENT_CENTER, 78, 13, ink)
+	draw_style_box(slot_plate(Color(TOOL_HALO_GLASS, TOOL_HALO_GLASS.a * a), 14), rect)
+	var ink := Color(.34,.18,.47,a)
+	for i in 9:
+		var offset := Vector2((i % 3) * 9 - 12, floori(i / 3.0) * 9 - 12)
+		draw_style_box(slot_plate(ink, 1), Rect2(hub + offset, Vector2(6,6)))
 
 
 func draw_catalog() -> void:
@@ -813,8 +832,7 @@ func draw_catalog() -> void:
 	draw_texture_rect(_soft_shadow,CATALOG_BOUNDS.grow(40),false)
 	draw_style_box(_slot_ink,CATALOG_BOUNDS.grow(2))
 	draw_style_box(slot_plate(Color("#f0defa"), 13),CATALOG_BOUNDS)
-	draw_string(PIXEL,CATALOG_BOUNDS.position + Vector2(22,34),"Все инструменты",HORIZONTAL_ALIGNMENT_LEFT,-1,21,INK)
-	draw_string(PIXEL,CATALOG_BOUNDS.position + Vector2(362,32),"Звёзды  %d / %d" % [favorites.size() - favorites.count(""),favorites.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,INK)
+	draw_string(PIXEL,CATALOG_BOUNDS.position + Vector2(22,34),"Все артефакты",HORIZONTAL_ALIGNMENT_LEFT,-1,19,INK)
 	var cross := CATALOG_BOUNDS.position + Vector2(CATALOG_BOUNDS.size.x - 24,25)
 	draw_line(cross-Vector2(5,5),cross+Vector2(5,5),INK,2.0,true)
 	draw_line(cross-Vector2(-5,5),cross+Vector2(-5,5),INK,2.0,true)
@@ -825,16 +843,24 @@ func draw_catalog() -> void:
 		var tone := Color("#dec5f1") if tile.has_point(point) or id == active_tool() else Color("#f9efff")
 		draw_style_box(slot_plate(tone, 10),tile)
 		if id == active_tool():
-			draw_style_box(_slot_focus,tile)
-		paint_tool_foreground(tile.position + Vector2(60.5,34),65.0,id,1.0 if carried else .35)
+			for width in [6, 3, 1]:
+				var border := slot_plate(Color.TRANSPARENT, 10)
+				border.draw_center = false
+				border.border_color = SELECT_CORE if width == 1 else Color(SELECT_GLOW,.23 if width == 6 else .56)
+				border.set_border_width_all(width)
+				draw_style_box(border,tile)
+		paint_tool_foreground(tile.position + Vector2(60.5,34),61.0,id,1.0 if carried else .35)
 		# Stars sit in their own target; clicking them never changes the active tool.
 		var star := catalog_star(tile)
 		var pinned := favorites.has(id)
 		draw_catalog_star(star.get_center(),pinned,pinned or favorites.has(""),star.has_point(point))
-		var lines: PackedStringArray = CATALOG_NAMES[index].split("\n")
+		var lines: PackedStringArray = catalog_label(id).split("\n")
 		for line in lines.size():
-			draw_string(PIXEL,tile.position + Vector2(6,82 + line * 12 if lines.size() > 1 else 89),
-				lines[line],HORIZONTAL_ALIGNMENT_LEFT,86,10,INK)
+			var font_size := 9
+			while font_size > 7 and PIXEL.get_string_size(lines[line],HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > 85.0:
+				font_size -= 1
+			draw_string(PIXEL,tile.position + Vector2(7,81 + line * 11 if lines.size() > 1 else 88),
+				lines[line],HORIZONTAL_ALIGNMENT_LEFT,85,font_size,INK)
 
 
 func draw_catalog_star(center: Vector2, pinned: bool, enabled: bool, hovered: bool) -> void:
@@ -847,15 +873,23 @@ func draw_catalog_star(center: Vector2, pinned: bool, enabled: bool, hovered: bo
 	draw_polyline(path,Color("#94601f") if pinned else (Color("#62437a") if enabled else Color("#ad95b9")),2.0 if hovered and enabled else 1.45,true)
 
 
+func wand_presentation() -> Dictionary:
+	return WAND_PRESENTATION.get(owner_view.active_character_key(), WAND_PRESENTATION["LUNA"])
+
+
+func catalog_label(id: String) -> String:
+	if id == "wand":
+		return str(wand_presentation()["label"])
+	return CATALOG_NAMES.get(id, "")
+
+
 func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: float = 1.0, selected: bool = false) -> void:
-	draw_double_halo(center,radius,.82,false)
-	if selected:
-		draw_arc(center,44.0,0.0,TAU,64,Color("#f3d3ff"),2.1,true)
-	paint_tool_foreground(center, radius * (2.08 if id == "wand" else 1.85), id, opacity)
+	draw_double_halo(center,radius,.82,false,selected)
+	paint_tool_foreground(center, radius * (1.87 if id == "wand" else 1.73), id, opacity)
 
 
 func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: float = 1.0) -> void:
-	var tex := WAND_FOREGROUND if id == "wand" else showcase_tool_art(id)
+	var tex: Texture2D = wand_presentation()["art"] if id == "wand" else showcase_tool_art(id)
 	if tex == null:
 		return
 	var dims := tex.get_size()
@@ -895,8 +929,7 @@ func draw_tools() -> void:
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:
-				draw_arc(p, SPELL_RADIUS + 1.4, deg_to_rad(197.0), deg_to_rad(310.0), 32,
-					Color("#fff2df"), 1.6, true)
+				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)
 			if cooldown > 0.0:
 				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
@@ -904,7 +937,7 @@ func draw_tools() -> void:
 		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
 		# The approved symbol is separate from the holder so it stays untouched.
-		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
+		draw_texture_rect(wand_presentation()["art"], Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
 	elif owner_view.tool_showcase_enabled:
 		paint_showcase_tool(Vector2.ZERO,51.0,active_tool())
 	elif active_tool() == "prism":
