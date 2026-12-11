@@ -3,14 +3,13 @@ extends Node2D
 ## A quarantined atlas is never loaded, including as a fallback.
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
-const CAST_IDLE = preload(BANK + "empty/idle/east.webp")
-const CAST_AIM_ARM = preload(BANK + "wand/detail/east-01.webp")
-const CAST_LOWER_ARM = preload(BANK + "wand/detail/east-02.webp")
-const CAST_WAND_DEFAULT = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
-const CAST_WAND_GRIP := Vector2(56,139)
-const CAST_WAND_TIP := Vector2(138,53)
-const CAST_WAND_SCALE := .405
-const CAST_GRIPS := [Vector2(470,271),Vector2(539,263),Vector2(493,347)]
+const CAST_BANK := "wand/spell/east"
+const CAST_READY := 0
+const CAST_LEVEL := 1
+const CAST_LOWER := 2
+const CAST_UP := 3
+const CAST_DOWN := 4
+const CAST_SLOPE := 0.27
 const FOX_RIDE = preload(BANK + "interactions/fox-ride.webp")
 const FOX_PALM = preload(BANK + "interactions/fox-palm.webp")
 const FOX_PALM_REGION := Rect2(318,70,605,1094)
@@ -50,9 +49,7 @@ var _hide_contact := false
 var _carry_texture := AtlasTexture.new()
 var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
-var _cast_wand := Sprite2D.new()
-var _cast_palette := Palette.new()
-var _cast_canvas := GradientTexture2D.new()
+var _east_cast_cels: Array[Texture2D] = []
 var palette := Palette.new()
 var direction: StringName = &"south"
 var visual_state := "idle"
@@ -72,21 +69,6 @@ func _ready() -> void:
 		frame.region = Rect2(i * 600,0,600,600)
 		frame.filter_clip = true
 		_ride_cels.append(frame)
-	_cast_canvas.width = 250
-	_cast_canvas.height = 280
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color.WHITE,Color.WHITE])
-	_cast_canvas.gradient = ramp
-	_cast_palette.select("empty/idle/east",0)
-	_cast_palette.pose_material.set_shader_parameter("east_cast_detail",true)
-	_cast_palette.pose_material.set_shader_parameter("east_idle",CAST_IDLE)
-	_cast_wand.texture = CAST_WAND_DEFAULT
-	_cast_wand.centered = false
-	_cast_wand.offset = -CAST_WAND_GRIP
-	_cast_wand.scale = Vector2.ONE * CAST_WAND_SCALE
-	_cast_wand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	add_child(_cast_wand)
-	_cast_wand.hide()
 	_sprite.centered = false
 	_sprite.material = palette.pose_material
 	add_child(_sprite)
@@ -95,6 +77,8 @@ func _ready() -> void:
 		push_error("Missing Meadows sprite registry")
 		return
 	_catalog = doc.get("banks", {})
+	for frame: Dictionary in _catalog[CAST_BANK]["frames"]:
+		_east_cast_cels.append(load(BANK + str(frame["file"])))
 	var hands: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "hand_states.json"))
 	if not hands is Dictionary:
 		push_error("Missing Meadows hand-state contract")
@@ -110,7 +94,6 @@ func _ready() -> void:
 
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float) -> void:
 	cast_pose_frame = -1
-	_cast_wand.hide()
 	_sprite.material = palette.pose_material
 	_sprite.z_index = 0
 	if _hide_contact:
@@ -188,41 +171,41 @@ func advance_idle(dt: float, stationary: bool) -> void:
 			(clock >= 9.44 and clock < 9.54)):
 		_sprite.texture = SOUTH_BLINK
 
-# The accepted first-pass animation has an anatomical right-hand east clip.
-# Do not mirror this or silently use the unarmed stance for other releases.
-func show_east_cast(slot: int, elevation: float, aim_local: Vector2 = Vector2.INF,
-		wand_skin: Texture2D = CAST_WAND_DEFAULT) -> Vector2:
-	# Slot 1 is the aimed extended right arm. Slot 2 raises/lowers from rest.
-	# Keep the idle's own head, backpack and feet through the entire shot.
-	var aiming := slot == 1
-	var donor := CAST_AIM_ARM if aiming else CAST_LOWER_ARM
-	var s := IDLE_HEIGHT_WORLD / float(CAST_IDLE.get_height())
-	var idle_anchor := Vector2(75.0,280.0)
-	var mapped_grip: Vector2 = (CAST_GRIPS[1 if aiming else 2] - Vector2(420.,258.)) * Vector2(.56,.535) + Vector2(79.,115.)
-	var grip: Vector2 = (mapped_grip - idle_anchor) * s
-	var native_angle := (CAST_WAND_TIP - CAST_WAND_GRIP).angle()
-	var pointing := .49
-	if aiming:
-		pointing = clampf((aim_local - grip).angle(),-.48,.77) if aim_local.is_finite() else -.12
-	_cast_wand.texture = wand_skin
-	_cast_wand.position = grip - Vector2(0,elevation)
-	_cast_wand.rotation = pointing - native_angle
-	_cast_wand.show()
-	_cast_palette.pose_material.set_shader_parameter("east_cast_pose",1 if aiming else 2)
-	_cast_palette.pose_material.set_shader_parameter("east_arm",donor)
-	_sprite.material = _cast_palette.pose_material
-	_sprite.texture = _cast_canvas
+# Every pose is drawn as a whole sprite with the small wand already in the
+# right hand. The game never rotates the arm, composites it, or samples HUD art.
+func pick_east_cast(projected_aim: Vector2) -> int:
+	var palm := Vector2(59.0,-130.0)
+	var ray := projected_aim - palm
+	if ray.y < -maxf(ray.x, 62.0) * CAST_SLOPE:
+		return CAST_UP
+	if ray.y > maxf(ray.x, 62.0) * CAST_SLOPE:
+		return CAST_DOWN
+	return CAST_LEVEL
+
+
+func show_east_cast(slot: int, elevation: float) -> Vector2:
+	var clip: Dictionary = _catalog[CAST_BANK]
+	var frame: Dictionary = clip["frames"][slot]
+	var foot := Vector2(float(frame["foot"][0]),float(frame["foot"][1]))
+	var tip := Vector2(float(frame["tip"][0]),float(frame["tip"][1]))
+	var scale_world := IDLE_HEIGHT_WORLD / float(clip["drawn_height"])
+	_cel = _east_cast_cels[slot]
+	_sprite.texture = _cel
+	_sprite.material = palette.pose_material
 	_sprite.flip_h = false
-	_sprite.position = -idle_anchor * s - Vector2(0,elevation)
-	_sprite.scale = Vector2.ONE * s
-	source_key = "wand/cast/east"
+	_sprite.z_index = 0
+	_sprite.position = -foot * scale_world - Vector2(0,elevation)
+	_sprite.scale = Vector2.ONE * scale_world
+	source_key = CAST_BANK
 	direction = &"east"
 	visual_state = "cast"
 	cast_pose_frame = slot
 	_idle_weight = 0.0
 	flip_empty_motion_x = false
 	visual_scale_factor = 1.0
-	return grip + (CAST_WAND_TIP - CAST_WAND_GRIP).rotated(_cast_wand.rotation) * CAST_WAND_SCALE
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
+	palette.select(CAST_BANK,slot)
+	return (tip - foot) * scale_world
 
 
 func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: Vector2, progress: float) -> void:

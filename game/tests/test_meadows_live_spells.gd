@@ -64,12 +64,13 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 		if contact_at < 0 and not scene.fire.terminal.is_empty():
 			contact_at = i
 		if scene.fire._hold_wand() and scene.fire.releases == 1 and (slot != 3 or scene.fire.impact_clock < .37):
-			assert(scene.moon.cast_pose_frame == 1, "The wand is still extended during the visible cast.")
-			assert(scene.moon._cast_wand.visible and scene.moon._cast_wand.texture == scene.hud.wand_presentation()["art"])
-			assert(scene.moon._sprite.material.get_shader_parameter("east_idle") == scene.moon.CAST_IDLE)
-			assert(is_equal_approx(scene.moon._sprite.scale.y,228.0 / scene.moon.CAST_IDLE.get_height()))
+			assert(scene.moon.cast_pose_frame == scene.fire._aim_pose, "One authored aim cel stays through the visible cast.")
+			assert(scene.moon.source_key == scene.moon.CAST_BANK)
+			assert(scene.moon._sprite.texture == scene.moon._east_cast_cels[scene.fire._aim_pose])
+			assert(scene.moon._sprite.material == scene.moon.palette.pose_material)
+			assert(is_equal_approx(scene.moon._sprite.scale.y,228.0 / 672.0))
 			saw_hold = true
-		if scene.moon.cast_pose_frame == 2:
+		if scene.moon.cast_pose_frame == scene.moon.CAST_LOWER:
 			assert(not scene.fire._hold_wand())
 			saw_release = true
 		if not wall_enabled:

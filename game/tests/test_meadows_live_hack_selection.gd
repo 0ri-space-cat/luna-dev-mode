@@ -36,11 +36,20 @@ func _test() -> void:
 			if i%2 == 0:
 				await _capture(movie,take)
 				take+=1
+	# Opening Tab during the beginning of a spell must not freeze a cast cel.
+	# In the recorded visual demo we enter normally, without a synthetic cast.
+	if preview.is_empty() and movie.is_empty():
+		var origin: Vector2 = meadow.actor.position
+		assert(meadow.fire.begin(Vector3(origin.x + 185,origin.y,0),origin,0))
+		for i in 4:
+			await physics_frame
+		assert(meadow.moon.cast_pose_frame == meadow.moon.CAST_READY)
 	var tab:=InputEventKey.new()
 	tab.keycode=KEY_TAB
 	tab.pressed=true
 	meadow._input(tab)
 	assert(meadow._target == "MEADOWS_FOX" and meadow.editor.visible)
+	assert(meadow.moon.cast_pose_frame == -1 and meadow.fire.clock < 0.0)
 	assert(meadow.selection.visible and not meadow._fox_cel.visible and meadow.selection.ghost.visible)
 	var frozen: Vector2 = fox.position
 	var water: float = meadow._water_seconds

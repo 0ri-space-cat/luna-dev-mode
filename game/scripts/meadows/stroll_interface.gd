@@ -562,6 +562,9 @@ func _selection_rect(id: String, center: Vector2, visual: Sprite2D) -> Rect2:
 	return Rect2(center-Vector2(25,25)*k,Vector2(50,50)*k)
 
 func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
+	# Frozen editor snapshots never inherit a spell pose from the previous tick.
+	if moon.visual_state == "cast":
+		moon.show_pose(Vector2.ZERO,0.0,false,actor.motion.elevation)
 	var visual := _visual_for_target(id)
 	var rect := _selection_rect(id,near,visual)
 	selection.start(rect,visual)

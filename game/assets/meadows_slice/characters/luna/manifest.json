@@ -1,5 +1,68 @@
 {
   "banks": {
+    "wand/spell/east": {
+      "status": "production",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 672,
+      "frames": [
+        {
+          "file": "wand/spell/east/ready.webp",
+          "foot": [
+            199,
+            692
+          ],
+          "tip": [
+            345,
+            269
+          ]
+        },
+        {
+          "file": "wand/spell/east/level.webp",
+          "foot": [
+            199,
+            692
+          ],
+          "tip": [
+            427,
+            291
+          ]
+        },
+        {
+          "file": "wand/spell/east/lower.webp",
+          "foot": [
+            199,
+            692
+          ],
+          "tip": [
+            351,
+            462
+          ]
+        },
+        {
+          "file": "wand/spell/east/up.webp",
+          "foot": [
+            199,
+            692
+          ],
+          "tip": [
+            410,
+            225
+          ]
+        },
+        {
+          "file": "wand/spell/east/down.webp",
+          "foot": [
+            199,
+            692
+          ],
+          "tip": [
+            416,
+            378
+          ]
+        }
+      ]
+    },
     "empty/walk/east": {
       "atlas": "empty/walk/east.webp",
       "status": "hand_verified",

@@ -92,6 +92,7 @@ var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
 var _air_age := 0.0
 var _body_contact := Vector3.INF
+var _aim_pose := -1
 var _cast_heading := Vector2.RIGHT
 var _recovery_age := -1.0
 var _sprites := {}
@@ -161,11 +162,12 @@ func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
 	var ray := Vector2(target.x, target.y) - origin
 	if not target.is_finite() or ray.x < MIN_AIM or absf(ray.y) > ray.x * 0.65:
-		return false # Only the reviewed east swing is playable.
+		return false # Only the east-facing spell art is playable here.
 	element = spell_index
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
 	_cast_heading = ray.normalized()
+	_aim_pose = -1
 	clock = 0.0
 	_recovery_age = -1.0
 	impact_clock = -1.0
@@ -183,14 +185,17 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 		if clock < RELEASE_TIMES[element] and (not may_cast or not _has_budget(world.magic, world.mana, element)):
 			cancel_windup()
 		else:
+			if _aim_pose < 0:
+				var projected: Vector2 = aim - Vector2(0,aim_height) - world.actor.position
+				_aim_pose = world.moon.pick_east_cast(projected)
 			var before := clock
 			clock += active_time
 			if before < RELEASE_TIMES[element] and clock >= RELEASE_TIMES[element]:
-				var tip: Vector2 = _show_cast_pose(world,1)
+				var tip: Vector2 = _show_cast_pose(world,_aim_pose)
 				spent = _release(world, tip)
 			if clock < RELEASE_TIMES[element]:
 				var charge := clock / float(RELEASE_TIMES[element])
-				var tip := _show_cast_pose(world,2 if charge < .43 else 1)
+				var tip := _show_cast_pose(world,world.moon.CAST_READY if charge < .43 else _aim_pose)
 				if charge >= .43:
 					var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
 					fx.present(element, p, p + _cast_heading, (charge-.43)/.57, 0.0, -1.0)
@@ -198,13 +203,13 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 				# Hold the authored extended-hand cel until confirmed contact or
 				# the final visible portion of wind, not an arbitrary cast clock.
 				_recovery_age = -1.0
-				_show_cast_pose(world,1)
+				_show_cast_pose(world,_aim_pose)
 			else:
 				_recovery_age = maxf(0.0,_recovery_age + active_time)
 				if _recovery_age >= RECOVER:
 					clock = -1.0
 				else:
-					_show_cast_pose(world,2)
+					_show_cast_pose(world,world.moon.CAST_LOWER)
 	for body in bodies:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time)
@@ -215,8 +220,7 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	return spent
 
 func _show_cast_pose(world: Node, slot: int) -> Vector2:
-	var target := aim - Vector2(0,aim_height) - Vector2(world.actor.position)
-	return world.moon.show_east_cast(slot,world.actor.motion.elevation,target,world.hud.wand_presentation()["art"])
+	return world.moon.show_east_cast(slot,world.actor.motion.elevation)
 
 
 func _hold_wand() -> bool:
@@ -230,7 +234,7 @@ func _release(world: Node, tip: Vector2) -> float:
 	var origin := caster.position + Vector2(tip.x, 0.0)
 	var height := caster.motion.elevation - tip.y
 	# A nearby aimed body must not disappear behind the wand's spawn point.
-	# Short casts start inside the reach of the swing and still use the real ray.
+	# Short casts start inside the reach of the wand and still use the real ray.
 	if aim.x - caster.position.x < tip.x + 44.0:
 		origin = caster.position.lerp(aim,.18)
 		if aim_height > 0.0:
@@ -256,6 +260,11 @@ func _release(world: Node, tip: Vector2) -> float:
 	_head = origin - Vector2(0, height)
 	_start = _head
 	_travel = Vector2(shot_velocity.x, shot_velocity.y - vertical)
+	# Wind travels along the floor; an upward hand pose must not make it
+	# ignore ground obstacles or stop at a ledge above a clear floor.
+	if element == Effect.Element.WIND:
+		_release_gust(world, caster, caster.position.direction_to(aim))
+		return float(spell["mana"])
 	# Don't teleport the portion past a thin wall between shoulder and tip.
 	var launch_distance := caster.position.distance_to(origin)
 	var steps := maxi(1, ceili(launch_distance / 3.0))
@@ -266,9 +275,6 @@ func _release(world: Node, tip: Vector2) -> float:
 			_gust_origin = _start
 			_gust_end = impact_pos
 			return float(spell["mana"])
-	if element == Effect.Element.WIND:
-		_release_gust(world, caster, caster.position.direction_to(aim), height)
-		return float(spell["mana"])
 	shot = Portion.new()
 	shot.reflects = false
 	shot.process_physics_priority = -1
@@ -283,7 +289,7 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot.launch_velocity(origin, height, shot_velocity, vertical, caster.motion.snapshot()["anchor"])
 	return float(spell["mana"])
 
-func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2, _visual_height: float) -> void:
+func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2) -> void:
 	var ground_origin := caster.position
 	var force_height := caster.motion.elevation + 10.0
 	gust.home = world
