@@ -80,7 +80,7 @@ func _test() -> void:
 	var map_plate: Rect2 = hud.map_rect()
 	assert(is_equal_approx(clock_row.get_center().x, map_plate.get_center().x))
 	assert(clock_row.position.y > map_plate.end.y and not clock_row.intersects(map_plate))
-	assert(clock_row.size.is_equal_approx(Vector2(126,34)*hud.vitals_scale(v)))
+	assert(clock_row.size.is_equal_approx(Vector2(136,36)*hud.vitals_scale(v)))
 	assert(hud.hit(map_plate.get_center()) == "MINIMAP")
 	meadow.world_clock.set_time_of_day(823.0)
 	assert(hud.clock_string() == "13:43")

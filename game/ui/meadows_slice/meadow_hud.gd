@@ -40,10 +40,10 @@ const CLOCK_ICONS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/clock/phase_icons/evening.svg"),
 	preload("res://assets/meadows_slice/ui/clock/phase_icons/night.svg"),
 ]
-const CLOCK_ROW_SIZE := Vector2(126.0, 34.0)
-const CLOCK_ICON_AREA := Rect2(1.0, 1.0, 32.0, 32.0)
-const CLOCK_TEXT_ORIGIN := Vector2(40.0, 27.0)
-const CLOCK_TEXT_SIZE := 19
+const CLOCK_ROW_SIZE := Vector2(136.0, 36.0)
+const CLOCK_ICON_AREA := Rect2(1.0, 2.0, 32.0, 32.0)
+const CLOCK_TEXT_ORIGIN := Vector2(40.0, 29.0)
+const CLOCK_TEXT_SIZE := 21
 const CLOCK_TEXT_X_SCALE := .86
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
@@ -519,7 +519,7 @@ func draw_clock() -> void:
 		Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
 	var label := clock_string()
 	draw_string_outline(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-		CLOCK_TEXT_SIZE, 4, Color("#281632"))
+		CLOCK_TEXT_SIZE, 6, Color("#281632"))
 	draw_string(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		CLOCK_TEXT_SIZE, Color("#fff9ed"))
 
