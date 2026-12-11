@@ -25,6 +25,7 @@ const TOOL_HALO_GLASS := Color("#ead9f8d3")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
 const WAND_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
+const PRISM_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/prism.webp")
 const DESIGN := Vector2(1280, 720)
 # The texture is a decorative illustration, not a projected collision plate.
 # Map playable ground to the illustrated clearing, separate from the silhouettes.
@@ -406,7 +407,11 @@ func _draw() -> void:
 		var hub := wheel_center()
 		for i in 8:
 			var p := wheel_slot(hub,i)
-			draw_texture_rect(art("tools/radial/"+(available_tools[i] if i<available_tools.size() else "empty")),Rect2(p-Vector2(44,44),Vector2(88,88)),false)
+			var tool: String = available_tools[i] if i < available_tools.size() else "empty"
+			if tool == "prism":
+				draw_prism_tool(p, 43.0)
+			else:
+				draw_texture_rect(art("tools/radial/" + tool), Rect2(p - Vector2(44,44), Vector2(88,88)), false)
 	if not dragged_item.is_empty():
 		draw_set_transform(Vector2.ZERO)
 		var k := vitals_scale(get_viewport_rect().size)
@@ -563,6 +568,13 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
+func draw_prism_tool(center: Vector2, radius: float) -> void:
+	draw_double_halo(center, radius, 1.0, false)
+	var art_size := PRISM_FOREGROUND.get_size()
+	var icon := art_size * (radius * 1.32 / maxf(art_size.x, art_size.y))
+	draw_texture_rect(PRISM_FOREGROUND, Rect2(center - icon * 0.5, icon), false)
+
+
 func draw_tools() -> void:
 	if active_tool() == "wand" and not owner_view.projection.carried:
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
@@ -587,6 +599,8 @@ func draw_tools() -> void:
 		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
 		# The approved symbol is separate from the holder so it stays untouched.
 		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
+	elif active_tool() == "prism":
+		draw_prism_tool(Vector2.ZERO, 51.0)
 	else:
 		var tool := active_tool()
 		var icon := art("tools/radial/" + tool)

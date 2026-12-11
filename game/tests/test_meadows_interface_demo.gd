@@ -69,6 +69,9 @@ func _test() -> void:
 		if i > 0:
 			var prior: Rect2 = hud.slot_visual_rect(i - 1)
 			assert(card.position.x > prior.end.x, "neighboring sticker contours must stay separate")
+	assert(hud.available_tools == ["wand"], "Approved art is not a grant of a tool")
+	assert(hud.PRISM_FOREGROUND.get_size() == Vector2(414, 367))
+	assert(hud.PRISM_FOREGROUND.get_image().get_format() == Image.FORMAT_RGBA8)
 	assert(hud.mouse_down(hud.tool_center()))
 	assert(hud.wheel_open)
 	assert(hud.mouse_up(hud.screen(hud.wheel_slot(hud.wheel_center(),0))))
