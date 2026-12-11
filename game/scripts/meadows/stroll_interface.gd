@@ -6,10 +6,11 @@ const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
+const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const FOX_ID := "MEADOWS_FOX"
-const FOX_PATH := [Vector2(686,463),Vector2(748,475),Vector2(784,449),Vector2(719,437)]
+const FOX_PATH := FoxBody.SCOUT_POINTS
 const TURTLE_ID := "MEADOWS_TURTLE"
 const TURTLE_PATH := [Vector2(431,527),Vector2(478,521),Vector2(502,541),Vector2(453,545)]
 const TURTLE_CELS: Array[Texture2D] = [
@@ -43,6 +44,10 @@ var editor:=Editor.new()
 var selection := HackSelection.new()
 var _fox: EntityBody
 var _fox_cel: Sprite2D
+var _fox_contact: Sprite2D
+var _carry_steps := 0.0
+var _attachment_progress := 1.0
+var _attachment_start := Vector2.ZERO
 var _turtle: EntityBody
 var _turtle_cel: Sprite2D
 var _ambient_patrols: Dictionary = {}
@@ -155,7 +160,10 @@ func _ready() -> void:
 
 	_fox = _spawn_demo_fauna(FOX_ID, "fox", "Лисичка", FOX_PATH, .8, .95)
 	if is_instance_valid(_fox):
+		_fox.set_parameter("speed", .9)
+		_fox.configure_seat(24.0, EntityBody.SEAT_CAPACITY, false)
 		_fox_cel = FaunaSprite.new()
+		_fox_cel.fox_motion = true
 		_fox.add_child(_fox_cel)
 	# The turtle remains available for its narrow regression, not the live F6 scene.
 	if qa_turtle_enabled:
@@ -186,6 +194,8 @@ func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
 	shadow.scale = Vector2(.42,.52)
 	shadow.position = Vector2(0,1.0)
 	body.add_child(shadow)
+	if id == FOX_ID:
+		_fox_contact = shadow
 	_ambient_patrols[id] = {"body":body,"kind":kind,"path":path,"leg":1,
 		"rest":initial_rest,"rest_between_legs":rest_between_legs}
 	return body
@@ -199,7 +209,7 @@ func _add_cast_target(id: StringName, label: String, material: String, at: Vecto
 		fire.add_target(target, load(WORLD + file))
 
 func _casting_allowed() -> bool:
-	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded:
+	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.has_passenger():
 		return false
 	return developer_demo and projection.carried and hud.active_tool() == "wand" and _target.is_empty() 		and pause_world.mode.is_empty() and not hud.surveying and not hud.map_large and not hud.wheel_open and not tool_window.visible 		and _tab_clock < 0.0 and (_route_input if _driven else _keyboard_movement()).is_zero_approx()
 
@@ -213,10 +223,14 @@ func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
-	if (identity == FOX_ID and category == "fox") or (identity == TURTLE_ID and category == "turtle"):
-		var body := Fauna.new()
-		body.birth_point = FOX_PATH[0] if identity == FOX_ID else TURTLE_PATH[0]
-		return body
+	if identity == FOX_ID and category == "fox":
+		var fox := FoxBody.new()
+		fox.birth_point = FOX_PATH[0]
+		return fox
+	if identity == TURTLE_ID and category == "turtle":
+		var turtle := Fauna.new()
+		turtle.birth_point = TURTLE_PATH[0]
+		return turtle
 	return super._create_entity_body(identity,category)
 
 
@@ -225,6 +239,8 @@ func _tick_demo_fauna(dt: float) -> void:
 		var body := route_state["body"] as EntityBody
 		if not is_instance_valid(body):
 			continue
+		if body.entity_id == FOX_ID:
+			continue # The fox body owns its species behavior.
 		if not body.get_parameter("alive") or body.get_parameter("asleep") or not body.get_parameter("ai_enabled") \
 				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL":
 			body.autonomous_destination = Vector2.INF
@@ -250,6 +266,7 @@ func _physics_process(dt: float) -> void:
 	if tool_window.visible:
 		_route_input = Vector2.ZERO
 	super._physics_process(dt)
+	_update_fox_attachments(dt)
 	_route_input = previous_drive
 	world_clock.advance(dt)
 	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
@@ -267,6 +284,28 @@ func _physics_process(dt: float) -> void:
 			actor.sprinting=false
 			_effort_exhausted=true
 	stamina=clampf(stamina+(-18.0 if actor.sprinting else 14.0)*dt,0.0,RESOURCE_MAX)
+
+func _update_fox_attachments(dt: float) -> void:
+	if not is_instance_valid(_fox) or not is_instance_valid(_fox_cel):
+		return
+	var carrying := _fox.is_carried_by(actor)
+	_fox_contact.visible = not carrying
+	_fox_cel.display_shift = Vector2.ZERO
+	_attachment_progress = minf(1.0,_attachment_progress + dt / .25)
+	if carrying:
+		_carry_steps = _carry_steps + dt * 13.0 if actor.velocity.length() > 5.0 else 0.0
+		var grip: Vector2 = moon.show_fox_carry(actor.motion.elevation,_carry_steps)
+		# The existing right-palm contact supports the same fox's belly;
+		# the attachment itself still uses the shared physical carrier.
+		var raised := _attachment_start.lerp(grip + Vector2(-12,10),smoothstep(0.0,1.0,_attachment_progress))
+		raised.y -= sin(_attachment_progress * PI) * 6.0
+		_fox_cel.display_shift = raised
+	elif actor.is_riding() and _fox._rider == actor:
+		var size := float(_fox.get_parameter("size"))
+		var saddle := maxf(0.0,40.0 * size - _fox.seat_snapshot()["height"] * _fox.body_size)
+		var rear := (17.0 if _fox_cel.flip_h else -17.0) * size
+		moon.show_fox_ride(actor.motion.elevation, _fox_cel.flip_h, Vector2(rear,saddle), _attachment_start,_attachment_progress)
+
 
 func _keyboard_movement() -> Vector2:
 	return Vector2.ZERO if tool_window.visible or hud.catalog_open else super._keyboard_movement()
@@ -368,7 +407,8 @@ func _input(event: InputEvent) -> void:
 				hud.toggle_world_map()
 				hud.map_visible=true
 			elif key == KEY_E:
-				_apply_active(get_viewport().get_mouse_position(), true)
+				if not _try_fox_interaction(event.shift_pressed):
+					_apply_active(get_viewport().get_mouse_position(), true)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
 				if _toggle_tool_window():
@@ -391,6 +431,29 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _apply_active(event.position):
 				get_viewport().set_input_as_handled()
+
+
+func _try_fox_interaction(prefer_pickup: bool = false) -> bool:
+	if not is_instance_valid(_fox) or not actor.accepts_player_input() or not pause_world.mode.is_empty() \
+			or hud.map_large or hud.wheel_open or tool_window.visible:
+		return false
+	if actor.is_riding() and _fox._rider == actor:
+		actor.try_dismount()
+		return true
+	if _fox.is_carried_by(actor):
+		actor.try_drop()
+		return true
+	if not _can_use_scene_controls() or actor.position.distance_to(_fox.position) > actor.BOARD_RADIUS or not _item_is_in_front(_fox):
+		return false
+	if not actor.motion.grounded or not _fox.motion.grounded or not _fox.get_parameter("alive"):
+		return false
+	var start: Vector2 = actor.position - _fox.position
+	var attached := actor.try_pick_up(_fox) if prefer_pickup else interact_with_attachment(FOX_ID)
+	if attached:
+		_attachment_start = -start if _fox.is_carried_by(actor) else start
+		_attachment_progress = 0.0
+		fire.cancel_windup()
+	return attached or prefer_pickup
 
 
 func _select_spell_slot(slot: int) -> bool:

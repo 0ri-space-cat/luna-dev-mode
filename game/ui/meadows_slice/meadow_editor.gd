@@ -31,7 +31,8 @@ const PARAMETER_ICON_KEYS := [
 	"slot_capacity","collision","active_tool","power","location",
 ]
 const PARAMETER_ICON_ALIASES := {"scale":"size","base_color":"color","move_speed":"speed",
-	"is_alive":"alive","autonomy":"ai_enabled","restitution":"bounciness"}
+	"is_alive":"alive","autonomy":"ai_enabled","restitution":"bounciness",
+	"run_up_distance":"speed","pounce_power":"bounciness"}
 const VALUE_PORTRAIT = preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp")
 const SIZE := Vector2(318, 410)
 const INK := Color("#f8eeff")

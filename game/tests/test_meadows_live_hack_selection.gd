@@ -17,6 +17,11 @@ func _test() -> void:
 	var first: Vector2 = fox.position
 	for i in range(90): await physics_frame
 	assert(fox.position.distance_to(first) > 1.0, "registered fox must actually walk")
+	for i in 75:
+		if fox.motion.grounded:
+			break
+		await physics_frame
+	assert(fox.motion.grounded)
 	meadow.actor.position=fox.position-Vector2(55,0)
 	meadow.actor.motion.reset_on_surface(meadow.actor.position,0.0)
 	meadow.moon.direction=&"east"

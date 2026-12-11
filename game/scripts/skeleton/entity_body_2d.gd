@@ -806,6 +806,10 @@ func try_fall_asleep(seconds: float) -> bool:
 	return true
 
 
+func _can_use_rider_drive() -> bool:
+	return can_fly()
+
+
 func _physics_process(delta: float) -> void:
 	if magic_stasis_remaining > 0.0:
 		magic_stasis_remaining = maxf(0.0, magic_stasis_remaining - delta)
@@ -822,9 +826,9 @@ func _physics_process(delta: float) -> void:
 	_sync_ability_glow()
 	if not _can_act() or root_remaining > 0.0:
 		_stop_active_motion()
-	elif can_fly() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
+	elif _can_use_rider_drive() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
 		direction = _rider.direction
-		thrust_requested = _rider.swim_intent > 0.0
+		thrust_requested = can_fly() and _rider.swim_intent > 0.0
 	elif not companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE":
 		var owner_body := world_registry.get_entity(companion_owner) as SkeletonElevationBody2D
 		direction = Vector2.ZERO

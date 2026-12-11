@@ -3,6 +3,13 @@ extends Node2D
 ## A quarantined atlas is never loaded, including as a fallback.
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
+const FOX_RIDE = preload(BANK + "interactions/fox-ride.webp")
+const FOX_PALM = preload(BANK + "interactions/fox-palm.webp")
+const FOX_PALM_REGION := Rect2(318,70,605,1094)
+const FOX_PALM_FOOT := Vector2(649,1158)
+const FOX_PALM_GRIP := Vector2(632,658)
+const FOX_PALM_SCALE := 228.0 / 1080.0
+
 const DIRECTIONS := [&"east", &"south_east", &"south", &"south_west", &"west", &"north_west", &"north", &"north_east"]
 const WORLD_PER_ATLAS_PIXEL := 1.38
 const IDLE_HEIGHT_WORLD := 228.0
@@ -31,6 +38,9 @@ var _cache: Dictionary = {}
 var _cel: Texture2D
 var _anchor := Vector2.ZERO
 var _shadow := _contact_shadow()
+var _hide_contact := false
+var _carry_texture := AtlasTexture.new()
+var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
 var palette := Palette.new()
 var direction: StringName = &"south"
@@ -41,6 +51,15 @@ var idle_time := 0.0
 var _idle_weight := 0.0
 
 func _ready() -> void:
+	_carry_texture.atlas = FOX_PALM
+	_carry_texture.region = FOX_PALM_REGION
+	_carry_texture.filter_clip = true
+	for i in 2:
+		var frame := AtlasTexture.new()
+		frame.atlas = FOX_RIDE
+		frame.region = Rect2(i * 600,0,600,600)
+		frame.filter_clip = true
+		_ride_cels.append(frame)
 	_sprite.centered = false
 	_sprite.material = palette.pose_material
 	add_child(_sprite)
@@ -63,6 +82,10 @@ func _ready() -> void:
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float) -> void:
+	_sprite.z_index = 0
+	if _hide_contact:
+		_hide_contact = false
+		queue_redraw()
 	var walking := input.length_squared() > 0.002 and distance > 0.035
 	if input.length_squared() > 0.002:
 		direction = DIRECTIONS[posmod(roundi(input.angle() / (PI / 4.0)), 8)]
@@ -163,6 +186,40 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	return (TIPS[slot] - _anchor) * WORLD_PER_ATLAS_PIXEL
 
 
+func show_fox_ride(elevation: float, fox_west: bool, display_saddle: Vector2, entry: Vector2, progress: float) -> void:
+	visual_state = "fox_ride"
+	_hide_contact = true
+	queue_redraw()
+	_sprite.z_index = 3
+	_sprite.texture = _ride_cels[0 if progress < .63 else 1]
+	_sprite.flip_h = fox_west
+	var factor := 177.0 / 370.0
+	# Source sheet baseline is the knee contact, not the bottom of the texture.
+	var settle := smoothstep(0.0,1.0,progress)
+	var landing := Vector2(display_saddle.x,-elevation-display_saddle.y)
+	var contact := entry.lerp(landing,settle)
+	contact.y -= sin(progress * PI) * 7.0
+	_sprite.position = contact + Vector2(-300 * factor,-570.0 * factor)
+	_sprite.scale = Vector2.ONE * factor
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
+	palette.select("",0)
+
+
+func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
+	visual_state = "fox_carry"
+	_hide_contact = false
+	queue_redraw()
+	_sprite.z_index = 0
+	_sprite.texture = _carry_texture
+	_sprite.flip_h = false # Authored anatomical right hand; no mirroring.
+	_sprite.scale = Vector2.ONE * FOX_PALM_SCALE
+	var step_bob := sin(step_motion) * 1.1 if step_motion > 0.0 else 0.0
+	_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * FOX_PALM_SCALE + Vector2(0,step_bob-elevation)
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
+	palette.select("",0)
+	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * FOX_PALM_SCALE + Vector2(0,step_bob-elevation)
+
+
 func _pose_scale(facing: StringName, state: String, slot: int) -> float:
 	var row: Dictionary = _scale_calibration.get(String(facing), {})
 	var value: Variant = row.get(state, 1.0)
@@ -178,6 +235,8 @@ func _duration(clip: Dictionary) -> float:
 	return maxf(total, 1.0)
 
 func _draw() -> void:
+	if _hide_contact:
+		return
 	draw_texture_rect(_shadow, Rect2(-34, -9, 68, 18), false, Color(1,1,1,0.65))
 
 func _sync_sprite(lift: float) -> void:

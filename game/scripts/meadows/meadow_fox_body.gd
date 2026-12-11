@@ -1,0 +1,92 @@
+extends "res://scripts/skeleton/fauna_body_2d.gd"
+## Species behavior in the art slice, using the same body, jump and edits as Adventure.
+const SCOUT_POINTS := [Vector2(686,463), Vector2(748,475), Vector2(784,449), Vector2(719,437)]
+const POUNCE_IMPULSE := 157.0
+const RESTS := [.58, .92, .50, .78]
+var activity := "sniff"
+var face_right := true
+var _rest := .72
+var _leg := 1
+var _air_drive := Vector2.ZERO
+var _leg_distance := 0.0
+var _last_walk := Vector2.INF
+var _hops := 0
+
+func can_edit_parameter(key: String) -> bool:
+	return key in Parameters.FOX_FIELDS or super.can_edit_parameter(key)
+
+func set_parameter(key: String, value: Variant) -> bool:
+	if key in Parameters.FOX_FIELDS:
+		return record.set_parameter(key,value)
+	return super.set_parameter(key,value)
+
+
+func _allows_ride() -> bool:
+	return _can_act() and super._allows_ride()
+
+func _can_use_rider_drive() -> bool:
+	return true
+
+func _wander_on_support(dt: float) -> Vector2:
+	if is_attached():
+		activity = "held"
+		return Vector2.ZERO
+	if get_parameter("behavior_mode") != "WANDER" or get_parameter("luna_relation") != "NEUTRAL" \
+			or magic_illusion_target.is_finite() or profile_interest.is_finite() or music_interest.is_finite():
+		activity = "walk"
+		return super._wander_on_support(dt)
+	if not motion.grounded:
+		activity = "air"
+		return _air_drive
+	if _air_drive != Vector2.ZERO:
+		_air_drive = Vector2.ZERO
+		_rest = .19
+	if _last_walk.is_finite() and activity in ["walk","trot"]:
+		_leg_distance += minf(position.distance_to(_last_walk),8.0)
+	_last_walk = position
+	if _rest > 0.0:
+		_rest -= dt
+		activity = "sniff"
+		var visitor := world_registry.get_entity("DEV_ELEVATION_ACTOR") as SkeletonElevationBody2D
+		var notice := clampf(float(get_parameter("sense_range")) * 8.0, 20.0, 115.0)
+		if is_instance_valid(visitor) and position.distance_to(visitor.position) < notice:
+			if absf(visitor.position.x - position.x) > 4.0:
+				face_right = visitor.position.x > position.x
+		return Vector2.ZERO
+	var target: Vector2 = SCOUT_POINTS[_leg]
+	var distance := position.distance_to(target)
+	if distance < 8.0:
+		_rest = RESTS[_leg]
+		_leg = (_leg + 1) % SCOUT_POINTS.size()
+		_leg_distance = 0.0
+		activity = "sniff"
+		return Vector2.ZERO
+	var heading := position.direction_to(target)
+	var ahead := position + heading * minf(distance,22.0)
+	if not is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) or not _clear_step(ahead, motion.elevation):
+		_rest = .32
+		_leg = (_leg + 1) % SCOUT_POINTS.size()
+		_leg_distance = 0.0
+		return Vector2.ZERO
+	if absf(heading.x) > .12:
+		face_right = heading.x > 0.0
+	var hop_leg := _leg in [1,3]
+	var run_up := float(get_parameter("run_up_distance"))
+	var power := float(get_parameter("pounce_power"))
+	var can_hop: bool = hop_leg and get_parameter("speed") >= .2 and gravity_scale >= .55 \
+		and power > 0.0 and _leg_distance > run_up and distance > 20.0
+	var hop_distance := clampf(distance - 4.0, 10.0, 38.0)
+	var safe_end := position + heading * hop_distance
+	if can_hop and _clear_step(safe_end,motion.elevation) \
+			and is_equal_approx(_dry_landing_height(safe_end,motion.elevation),motion.elevation):
+		_hops += 1
+		_leg_distance = -200.0 # No second takeoff on the same leg.
+		var launch := POUNCE_IMPULSE * power * _load_factor()
+		var predicted_time := 2.0 * launch / maxf(1.0,GRAVITY * gravity_scale * world_gravity_multiplier)
+		var projected_stride := WALK_SPEED * maxf(.01,predicted_time) * maxf(.01,movement_multiplier())
+		_air_drive = heading * minf(.62,hop_distance / projected_stride)
+		motion.add_impulse(launch)
+		activity = "air"
+		return _air_drive
+	activity = "trot" if hop_leg and _leg_distance > run_up * .72 else "walk"
+	return heading * (1.0 if activity == "trot" else .70)

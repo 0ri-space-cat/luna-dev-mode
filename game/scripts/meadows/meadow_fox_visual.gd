@@ -1,6 +1,7 @@
 extends Sprite2D
 ## Anchored four-cel Meadow wildlife; physics and life remain on the Entity.
 ## Defaults retain the original fox bank. Configure other authored banks before adding the node.
+const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 var cels: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/fox-0.webp"),
@@ -10,6 +11,13 @@ var cels: Array[Texture2D] = [
 ]
 var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
 var visual_height := 76.0
+var fox_motion := false
+var display_shift := Vector2.ZERO
+var cel_index := 0
+var pose := "idle"
+var tail_phase := 0.0
+var _art_scale := 1.0
+var _fox_material: ShaderMaterial
 var step_distance := 7.0
 var blink_period := 3.8
 var phase := 0.0
@@ -23,7 +31,11 @@ func _ready() -> void:
 	_last = body.global_position
 	for tex in cels:
 		_bounds.append(tex.get_image().get_used_rect())
-	region_enabled = true
+	region_enabled = not fox_motion
+	if fox_motion:
+		_fox_material = ShaderMaterial.new()
+		_fox_material.shader = FOX_SECONDARY
+		material = _fox_material
 	_update_cel(0,0.0)
 
 func _physics_process(dt: float) -> void:
@@ -32,6 +44,9 @@ func _physics_process(dt: float) -> void:
 	_last = body.global_position
 	phase += dt
 	var frame_idx := 0
+	if fox_motion:
+		_animate_fox(body, travel, dt)
+		return
 	if not body.get_parameter("alive") or body.get_parameter("asleep"):
 		frame_idx = 3
 	elif travel.length() > .17:
@@ -44,15 +59,66 @@ func _physics_process(dt: float) -> void:
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if tint == Color("#b790dd") else tint
 
+func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
+	var active: bool = body.get_parameter("alive") and not body.get_parameter("asleep")
+	var carried := body.is_carried()
+	var move := travel.length() > .21 and not carried
+	var index := 0
+	var force := 0.0
+	pose = "idle"
+	if not active:
+		pose = "rest"
+		index = 3
+	elif carried:
+		pose = "held"
+		index = 3 if fposmod(phase, 3.1) > 2.92 else 0
+		force = .70
+	elif not body.motion.grounded:
+		pose = "leap" if body.motion.vertical_speed > 0 else "land"
+		index = 2 if body.motion.vertical_speed > 0 else 1
+		force = .40
+	elif move:
+		pose = "trot" if travel.length() > .98 else "walk"
+		gait += travel.length()
+		index = [0,1,0,2][floori(gait / (5.5 if pose == "trot" else 7.0)) % 4]
+		force = .70 if pose == "walk" else 1.0
+	else:
+		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
+		if fposmod(phase, blink_period) > blink_period - .15:
+			index = 3
+		force = .85 if pose == "sniff" else .62
+	_art_scale = .68 if carried else 1.0
+	z_index = 4 if carried else 0
+	if carried:
+		_facing = true
+	elif absf(travel.x) > .12:
+		_facing = travel.x < 0
+	elif pose == "sniff":
+		_facing = not bool(body.get("face_right"))
+	tail_phase += dt * (10.0 if pose == "trot" else (7.5 if carried else 4.8))
+	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
+	_fox_material.set_shader_parameter("tail_phase",tail_phase)
+	_fox_material.set_shader_parameter("tail_amount",force)
+	_fox_material.set_shader_parameter("sniff",sniff)
+	var lift := body.motion.elevation if not carried else 0.0
+	_update_cel(index,lift)
+	var tint: Color = body.get_parameter("color")
+	modulate = Color.WHITE if tint == Color("#b790dd") else tint
+
+
 func _update_cel(which: int,height: float) -> void:
+	cel_index = which
 	var crop := _bounds[which]
 	texture = cels[which]
 	region_rect = crop
 	var body := get_parent() as EntityBody
-	var k := visual_height*float(body.get_parameter("size"))/float(crop.size.y)
+	var k := visual_height*_art_scale*float(body.get_parameter("size"))/float(crop.size.y)
 	scale = Vector2.ONE*k
 	var contact: Vector2 = contacts[which]
 	var anchor := (Vector2(.5,.5)-contact)*Vector2(crop.size)
+	if fox_motion:
+		# Keep the raw texture's transparent bleed so tail motion is never cropped.
+		anchor = texture.get_size() * .5 - Vector2(crop.position) - contact * Vector2(crop.size)
 	flip_h = _facing
 	offset = Vector2(-anchor.x if _facing else anchor.x,anchor.y)
-	position.y = -height
+	position = display_shift - Vector2(0,height)

@@ -1,0 +1,108 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _key(scene: Node, code: Key, shift: bool = false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	event.shift_pressed = shift
+	scene._input(event)
+
+
+func _capture(path: String, file: String) -> void:
+	if path.is_empty():
+		return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(path + "/" + file + ".png") == OK)
+
+
+func _grounded(body: Node) -> void:
+	for i in 100:
+		if body.motion.grounded:
+			break
+		await physics_frame
+	assert(body.motion.grounded)
+
+
+func _test() -> void:
+	var qa := OS.get_environment("MEADOWS_LIVE_FOX_QA")
+	if not qa.is_empty():
+		root.content_scale_size = Vector2i(1280,720)
+		root.size = Vector2i(1280,720)
+	var scene = Entry.instantiate()
+	root.add_child(scene)
+	await physics_frame
+	assert(not is_instance_valid(scene.entities.get_entity("MEADOWS_TURTLE")))
+	var fox = scene.entities.get_entity("MEADOWS_FOX")
+	var visual = scene._fox_cel
+	assert(fox.get_parameter("alive") and not fox.get_parameter("rideable") and not fox.get_parameter("pickable"))
+	var motions := {}
+	var frames := {}
+	var top := 0.0
+	var proof := false
+	for i in 275:
+		await physics_frame
+		motions[visual.pose] = true
+		frames[visual.cel_index] = true
+		top = maxf(top,fox.motion.elevation)
+		if not proof and fox.motion.elevation > 13.0:
+			proof = true
+			await _capture(qa,"прыжок")
+	assert(top > 15.0 and motions.has("sniff") and motions.has("leap") and motions.has("land"))
+	assert(frames.size() == 4 and visual.tail_phase > 1.0)
+	await _grounded(fox)
+	scene.actor.position = fox.position - Vector2(26,0)
+	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)
+	scene.moon.direction = &"east"
+	_key(scene,KEY_TAB)
+	assert(scene.editor.visible and scene._target == "MEADOWS_FOX")
+	assert(fox.can_edit_parameter("run_up_distance") and fox.can_edit_parameter("pounce_power"))
+	assert(not scene.commit_target("MEADOWS_FOX",{"pounce_power":8.0}))
+	assert(scene.commit_target("MEADOWS_FOX",{
+		"pounce_power":.8,"run_up_distance":18.0, "ai_enabled":false,
+		"rideable":true,"pickable":true,
+	}))
+	assert(is_equal_approx(fox.get_parameter("pounce_power"),.8) and fox.get_parameter("run_up_distance") == 18.0)
+	assert(fox.get_parameter("rideable") and fox.get_parameter("pickable"))
+	await physics_frame
+	_key(scene,KEY_E)
+	assert(scene.actor.is_riding() and fox._rider == scene.actor)
+	assert(not scene.actor.try_pick_up(fox), "No carrying the mount while riding.")
+	var mount_start: Vector2 = fox.position
+	scene.set_test_input(Vector2(.85,.2))
+	for i in 32:
+		await physics_frame
+	assert(fox.position.distance_to(mount_start) > 5.0 and scene.actor.position.is_equal_approx(fox.position))
+	assert(scene.moon.visual_state == "fox_ride")
+	await _capture(qa,"верхом")
+	scene.set_test_input(Vector2.ZERO)
+	_key(scene,KEY_E)
+	assert(not scene.actor.is_attached() and not fox.has_passenger())
+	await _grounded(scene.actor)
+	scene.actor.position = fox.position - Vector2(26,0)
+	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)
+	scene.moon.direction = &"east"
+	_key(scene,KEY_E,true)
+	assert(fox.is_carried_by(scene.actor) and not scene.actor.is_riding())
+	assert(not fox.try_board(scene.actor), "No mounting the fox while it is carried.")
+	var carry_start: Vector2 = fox.position
+	scene.set_test_input(Vector2(.85,.2))
+	for i in 30:
+		await physics_frame
+	assert(fox.position.distance_to(carry_start) > 8.0 and fox.position.is_equal_approx(scene.actor.position))
+	assert(scene.moon.visual_state == "fox_carry" and visual.pose == "held" and not scene._fox_contact.visible)
+	await _capture(qa,"на-руке")
+	scene.set_test_input(Vector2.ZERO)
+	_key(scene,KEY_E)
+	assert(not scene.actor.has_passenger() and not fox.is_attached())
+	await _grounded(fox)
+	assert(scene.entities.get_entity("MEADOWS_FOX") == fox and scene.map_points()["MEADOWS_FOX"]["position"] == fox.position)
+	print("MEADOWS LIVE FOX OK — sniff, gait, blink, tail, physical pounce, TAB species fields, E ride/steer/release, Shift+E right-hand carry/release")
+	scene.queue_free()
+	await process_frame
+	quit(0)

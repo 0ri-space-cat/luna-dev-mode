@@ -19,12 +19,13 @@ const ADMIN_RELATION := {
 const PHYSICS_FIELDS := ["mass", "bounciness"]
 const BEHAVIOR_FIELDS := ["behavior_mode", "target_group", "sense_range", "follow_distance", "luna_relation"]
 const ATTACHMENT_FIELDS := ["rideable", "pickable"]
+const FOX_FIELDS := ["run_up_distance", "pounce_power"]
 const EDITOR_TABS := {
 	"Общее": ["alive", "health", "asleep", "rideable", "pickable", "edible", "portions"],
 	"Облик": ["size", "color"],
 	"Физика": ["mass", "bounciness", "gravity_scale"],
 	"Разум": ["ai_enabled", "control_source", "sense_range"],
-	"Поведение": ["speed", "behavior_mode", "target_group", "follow_distance"],
+	"Поведение": ["speed", "behavior_mode", "target_group", "follow_distance", "run_up_distance", "pounce_power"],
 	"Отношения": ["luna_relation"],
 }
 
@@ -48,6 +49,13 @@ func _init() -> void:
 	register_parameter({"id": "pickable", "label": "PICKABLE", "kind": "bool", "default": false, "hint": "Можно поднять"})
 	register_parameter({"id": "control_source", "label": "CONTROL_SOURCE", "kind": "enum", "default": "NONE", "choices": [{"name": "NONE", "value": "NONE"}, {"name": "PLAYER", "value": "PLAYER"}], "hint": "Источник управления"})
 
+	register_parameter({"id":"run_up_distance", "label":"RUN_UP_DISTANCE", "kind":"float",
+		"min":6.0, "max":44.0, "step":1.0, "default":20.0, "categories":["fox"],
+		"hint":"Сколько лисичка пробегает перед прыжком."})
+	register_parameter({"id":"pounce_power", "label":"POUNCE_POWER", "kind":"float",
+		"min":0.0, "max":1.5, "step":.05, "default":1.0, "categories":["fox"],
+		"hint":"С какой силой отталкивается от земли. Ноль — не прыгает."})
+
 
 static func storage_id(parameter_id: String) -> String:
 	var key := parameter_id.to_lower()
@@ -63,8 +71,10 @@ func get_spec(category: String, parameter_id: String) -> Dictionary:
 func normalize(category: String, parameter_id: String, proposed: Variant) -> Dictionary:
 	if category == "administrator" and parameter_id == "luna_relation":
 		return _normalize_using_spec(ADMIN_RELATION, proposed)
-	if parameter_id in PHYSICS_FIELDS or parameter_id in ["size", "speed", "sense_range", "follow_distance", "gravity_scale"]:
+	if parameter_id in PHYSICS_FIELDS or parameter_id in FOX_FIELDS or parameter_id in ["size", "speed", "sense_range", "follow_distance", "gravity_scale"]:
 		var spec := get_spec(category, parameter_id)
+		if spec.is_empty():
+			return {"ok": false, "error": "Unsupported parameter for this entity"}
 		if typeof(proposed) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(proposed)):
 			return {"ok": false, "error": "Expected a finite number"}
 		if float(proposed) < spec["min"] or float(proposed) > spec["max"]:
