@@ -5,7 +5,7 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
-func _fixture(element: int, ledge: bool, height: float, expected_pose: int = 3) -> void:
+func _fixture(element: int, ledge: bool, height: float) -> void:
 	var scene = Entry.instantiate()
 	root.add_child(scene)
 	await physics_frame
@@ -38,7 +38,7 @@ func _fixture(element: int, ledge: bool, height: float, expected_pose: int = 3) 
 	var extended := false
 	for i in 60:
 		await physics_frame
-		if scene.moon.cast_pose_frame == expected_pose:
+		if scene.moon.cast_pose_frame == scene.moon.CAST_LEVEL:
 			extended = true
 		if scene.moon.cast_pose_frame == scene.moon.CAST_LOWER:
 			lowered = true
@@ -58,7 +58,7 @@ func _test() -> void:
 	for element in 3:
 		await _fixture(element,false,210.0)
 	await _fixture(0,true,210.0)
-	await _fixture(0,false,118.0,1)
+	await _fixture(0,false,118.0)
 	await _fixture(3,false,210.0)
 	print("MEADOWS SPELL ELEVATION OK: three direct shots reach high fox, solid ledge blocks, floor wind leaves high fox alone")
 	quit()

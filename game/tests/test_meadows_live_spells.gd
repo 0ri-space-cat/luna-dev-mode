@@ -64,12 +64,12 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 		if contact_at < 0 and not scene.fire.terminal.is_empty():
 			contact_at = i
 		if scene.fire._hold_wand() and scene.fire.releases == 1 and (slot != 3 or scene.fire.impact_clock < .37):
-			assert(scene.moon.cast_pose_frame == scene.fire._aim_pose, "One authored aim cel stays through the visible cast.")
-			assert(scene.moon.source_key == scene.moon.CAST_BANK)
-			assert(scene.moon._sprite.texture == scene.moon._east_cast_cels[scene.fire._aim_pose])
+			assert(scene.moon.cast_pose_frame == scene.moon.CAST_LEVEL, "One authored aim cel stays through the visible cast.")
+			assert(scene.moon.source_key == "wand/recovered/east")
+			assert(scene.moon._sprite.texture == scene.moon._east_cast_cels[scene.moon.CAST_LEVEL])
 			assert(scene.moon._sprite.material == scene.moon.palette.pose_material)
 			var clip: Dictionary = scene.moon._catalog[scene.moon.CAST_BANK]
-			var cel: Dictionary = clip["frames"][scene.fire._aim_pose]
+			var cel: Dictionary = clip["frames"][scene.moon.CAST_LEVEL]
 			var sole: Array = cel["foot"]
 			var tip: Array = cel["tip"]
 			var grip: Array = cel["grip"]

@@ -1,5 +1,59 @@
 {
   "banks": {
+    "wand/recovered/east": {
+      "status": "playtest",
+      "source": "Right Hand v3, 2026-12-09; East archive cels with masked pigment cleanup approved for F6 trial",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 478,
+      "frames": [
+        {
+          "file": "wand/recovered/east/cast_00.png",
+          "foot": [
+            395,
+            549
+          ],
+          "tip": [
+            522,
+            189
+          ],
+          "grip": [
+            472,
+            265
+          ]
+        },
+        {
+          "file": "wand/recovered/east/cast_01.png",
+          "foot": [
+            394,
+            549
+          ],
+          "tip": [
+            624,
+            237
+          ],
+          "grip": [
+            537,
+            269
+          ]
+        },
+        {
+          "file": "wand/recovered/east/cast_02.png",
+          "foot": [
+            395,
+            549
+          ],
+          "tip": [
+            568,
+            404
+          ],
+          "grip": [
+            508,
+            355
+          ]
+        }
+      ]
+    },
     "wand/spell/east": {
       "status": "production",
       "hand": "anatomical_right",

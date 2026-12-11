@@ -3,13 +3,10 @@ extends Node2D
 ## A quarantined atlas is never loaded, including as a fallback.
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
-const CAST_BANK := "wand/spell/east"
+const CAST_BANK := "wand/recovered/east"
 const CAST_READY := 0
 const CAST_LEVEL := 1
 const CAST_LOWER := 2
-const CAST_UP := 3
-const CAST_DOWN := 4
-const CAST_SLOPE := 0.27
 const FOX_RIDE = preload(BANK + "interactions/fox-ride.webp")
 const FOX_PALM = preload(BANK + "interactions/fox-palm.webp")
 const FOX_PALM_REGION := Rect2(318,70,605,1094)
@@ -173,16 +170,6 @@ func advance_idle(dt: float, stationary: bool) -> void:
 
 # Every pose is drawn as a whole sprite with the small wand already in the
 # right hand. The game never rotates the arm, composites it, or samples HUD art.
-func pick_east_cast(projected_aim: Vector2) -> int:
-	var palm := Vector2(59.0,-130.0)
-	var ray := projected_aim - palm
-	if ray.y < -maxf(ray.x, 62.0) * CAST_SLOPE:
-		return CAST_UP
-	if ray.y > maxf(ray.x, 62.0) * CAST_SLOPE:
-		return CAST_DOWN
-	return CAST_LEVEL
-
-
 func show_east_cast(slot: int, elevation: float) -> Vector2:
 	var clip: Dictionary = _catalog[CAST_BANK]
 	var frame: Dictionary = clip["frames"][slot]

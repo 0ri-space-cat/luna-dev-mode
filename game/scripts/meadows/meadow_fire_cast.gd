@@ -92,7 +92,6 @@ var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
 var _air_age := 0.0
 var _body_contact := Vector3.INF
-var _aim_pose := -1
 var _cast_heading := Vector2.RIGHT
 var _recovery_age := -1.0
 var _sprites := {}
@@ -167,7 +166,6 @@ func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
 	_cast_heading = ray.normalized()
-	_aim_pose = -1
 	clock = 0.0
 	_recovery_age = -1.0
 	impact_clock = -1.0
@@ -185,17 +183,14 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 		if clock < RELEASE_TIMES[element] and (not may_cast or not _has_budget(world.magic, world.mana, element)):
 			cancel_windup()
 		else:
-			if _aim_pose < 0:
-				var projected: Vector2 = aim - Vector2(0,aim_height) - world.actor.position
-				_aim_pose = world.moon.pick_east_cast(projected)
 			var before := clock
 			clock += active_time
 			if before < RELEASE_TIMES[element] and clock >= RELEASE_TIMES[element]:
-				var tip: Vector2 = _show_cast_pose(world,_aim_pose)
+				var tip: Vector2 = _show_cast_pose(world,world.moon.CAST_LEVEL)
 				spent = _release(world, tip)
 			if clock < RELEASE_TIMES[element]:
 				var charge := clock / float(RELEASE_TIMES[element])
-				var tip := _show_cast_pose(world,world.moon.CAST_READY if charge < .43 else _aim_pose)
+				var tip := _show_cast_pose(world,world.moon.CAST_READY if charge < .43 else world.moon.CAST_LEVEL)
 				if charge >= .43:
 					var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
 					fx.present(element, p, p + _cast_heading, (charge-.43)/.57, 0.0, -1.0)
@@ -203,7 +198,7 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 				# Hold the authored extended-hand cel until confirmed contact or
 				# the final visible portion of wind, not an arbitrary cast clock.
 				_recovery_age = -1.0
-				_show_cast_pose(world,_aim_pose)
+				_show_cast_pose(world,world.moon.CAST_LEVEL)
 			else:
 				_recovery_age = maxf(0.0,_recovery_age + active_time)
 				if _recovery_age >= RECOVER:
