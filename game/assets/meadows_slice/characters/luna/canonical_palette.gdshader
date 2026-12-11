@@ -65,6 +65,53 @@ float idle_falloff(vec2 p, vec2 c, vec2 radii) {
 	return 1.0 - smoothstep(0.14, 1.0, length((p - c) / radii));
 }
 
+// Show the exact east idle around a local, high-resolution right-arm patch.
+// The baked prop in the archived donor is clipped; its replacement is a
+// separate current Moonstone texture in the scene graph.
+uniform bool east_cast_detail = false;
+uniform int east_cast_pose = 1;
+uniform sampler2D east_idle : filter_linear, repeat_disable;
+uniform sampler2D east_arm : filter_linear, repeat_disable;
+
+vec4 east_cast_sample(vec2 p) {
+	vec2 idle_uv = p / vec2(150.,280.);
+	vec4 base = texture(east_idle,clamp(idle_uv,vec2(0.),vec2(1.)));
+	base.a *= 1.0-step(150.,p.x);
+	// Torso landmarks map shoulder and hoodie hem, not the older head or shoes.
+	vec2 registered = p - vec2(79.,115.);
+	registered.y -= 5.3 * smoothstep(143.,175.,p.y);
+	vec2 donor_px = registered / vec2(.56,.535) + vec2(420.,258.);
+	vec4 donor = texture(east_arm,clamp(donor_px/vec2(840.,620.),vec2(0.),vec2(1.)));
+	float wand_clip = east_cast_pose == 1
+		? 1.0-smoothstep(551.0,557.5,donor_px.x)
+		: 1.0-smoothstep(501.0,510.0,donor_px.x);
+	donor.a *= wand_clip;
+	float sleeve = smoothstep(.055,.105,donor.b-donor.r)
+		* smoothstep(.13,.21,donor.b-donor.g) * smoothstep(.26,.41,donor.b);
+	donor.rgb = clamp(donor.rgb + sleeve * vec3(.010,-.022,.052),vec3(0.),vec3(1.));
+	float patch = smoothstep(59.,75.,p.x) * smoothstep(104.,116.,p.y)
+		* (1.0-smoothstep(185.,193.,p.y));
+	if (east_cast_pose == 1) {
+		// Keep the idle's visible kitty patch below the extended sleeve.
+		float badge = smoothstep(94.0,98.0,p.x) * (1.0-smoothstep(106.0,110.0,p.x))
+			* smoothstep(126.0,130.0,p.y) * (1.0-smoothstep(137.0,141.0,p.y));
+		patch *= 1.0-badge;
+	}
+	// Outside the idle silhouette the stretched sleeve needs a crisp
+	// silhouette, without the fade used on the matching hoodie seam.
+	if (p.x > 119.0 && east_cast_pose == 1) {
+		patch = max(patch,(1.0-smoothstep(140.0,149.0,p.y))*smoothstep(100.0,109.0,p.y));
+	}
+	// The hem outline belongs to the idle shorts, not the longer donor hoodie.
+	float keep_hem = smoothstep(97.0,103.0,p.x) * (1.0-smoothstep(108.0,115.0,p.x))
+		* smoothstep(181.,189.,p.y);
+	patch *= 1.0-keep_hem;
+	float a = mix(base.a,donor.a,patch);
+	vec3 rgb = mix(base.rgb*base.a,donor.rgb*donor.a,patch) / max(a,.0001);
+	return vec4(rgb,a);
+}
+
+
 void fragment() {
 	vec2 sample_uv = UV;
 	if (idle_weight > 0.0) {
@@ -87,6 +134,9 @@ void fragment() {
 			texture(TEXTURE, UV + vec2(0.0, tap.y)),
 			texture(TEXTURE, UV + vec2(tap.x, 0.0)),
 			texture(TEXTURE, UV - vec2(tap.x, 0.0)), ink_finish);
+	}
+	if (east_cast_detail) {
+		c = east_cast_sample(UV * vec2(250.,280.));
 	}
 	vec3 rgb = c.rgb * 255.0;
 	float y = clamp((UV.y / TEXTURE_PIXEL_SIZE.y - cel_y.x) / max(cel_y.y - cel_y.x, 1.0), 0.0, 1.0);

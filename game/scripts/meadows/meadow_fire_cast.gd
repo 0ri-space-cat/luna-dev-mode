@@ -7,9 +7,9 @@ const Effect = preload("res://scripts/meadows/element_vfx.gd")
 const WOOD := &"MEADOW_FIREWOOD_TEST"
 const STONE := &"MEADOW_STONE_TEST"
 # Local animation/flight tuning. Mana, cooldowns and powers stay in WandMagic.
-const RELEASE_TIMES := [.150, .167, .117, .133]
+const RELEASE_TIMES := [.226, .250, .196, .218]
 const FLIGHT_SPEEDS := [1020.0, 885.0, 2120.0, 0.0]
-const RECOVER := .104
+const RECOVER := .18
 const WIND_VISIBLE := .40
 const MAX_FLIGHT := .42
 const MIN_AIM := 58.0
@@ -186,23 +186,25 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 			var before := clock
 			clock += active_time
 			if before < RELEASE_TIMES[element] and clock >= RELEASE_TIMES[element]:
-				var tip: Vector2 = world.moon.show_east_cast(1, world.actor.motion.elevation)
+				var tip: Vector2 = _show_cast_pose(world,1)
 				spent = _release(world, tip)
 			if clock < RELEASE_TIMES[element]:
-				var tip: Vector2 = world.moon.show_east_cast(0, world.actor.motion.elevation)
-				var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
-				fx.present(element, p, p + _cast_heading, clock / RELEASE_TIMES[element], 0.0, -1.0)
+				var charge := clock / float(RELEASE_TIMES[element])
+				var tip := _show_cast_pose(world,2 if charge < .43 else 1)
+				if charge >= .43:
+					var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
+					fx.present(element, p, p + _cast_heading, (charge-.43)/.57, 0.0, -1.0)
 			elif _hold_wand():
 				# Hold the authored extended-hand cel until confirmed contact or
 				# the final visible portion of wind, not an arbitrary cast clock.
 				_recovery_age = -1.0
-				world.moon.show_east_cast(1, world.actor.motion.elevation)
+				_show_cast_pose(world,1)
 			else:
 				_recovery_age = maxf(0.0,_recovery_age + active_time)
 				if _recovery_age >= RECOVER:
 					clock = -1.0
 				else:
-					world.moon.show_east_cast(2, world.actor.motion.elevation)
+					_show_cast_pose(world,2)
 	for body in bodies:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time)
@@ -211,6 +213,11 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	electric.tick(active_time)
 	_update_effect(active_time)
 	return spent
+
+func _show_cast_pose(world: Node, slot: int) -> Vector2:
+	var target := aim - Vector2(0,aim_height) - Vector2(world.actor.position)
+	return world.moon.show_east_cast(slot,world.actor.motion.elevation,target,world.hud.wand_presentation()["art"])
+
 
 func _hold_wand() -> bool:
 	if element == Effect.Element.WIND:

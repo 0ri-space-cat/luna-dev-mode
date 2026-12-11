@@ -65,13 +65,16 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 			contact_at = i
 		if scene.fire._hold_wand() and scene.fire.releases == 1 and (slot != 3 or scene.fire.impact_clock < .37):
 			assert(scene.moon.cast_pose_frame == 1, "The wand is still extended during the visible cast.")
+			assert(scene.moon._cast_wand.visible and scene.moon._cast_wand.texture == scene.hud.wand_presentation()["art"])
+			assert(scene.moon._sprite.material.get_shader_parameter("east_idle") == scene.moon.CAST_IDLE)
+			assert(is_equal_approx(scene.moon._sprite.scale.y,228.0 / scene.moon.CAST_IDLE.get_height()))
 			saw_hold = true
 		if scene.moon.cast_pose_frame == 2:
 			assert(not scene.fire._hold_wand())
 			saw_release = true
 		if not wall_enabled:
 			await _shot(qa,slot,i)
-	assert(scene.fire.releases == 1 and release_at in range(6,13) and contact_at >= release_at)
+	assert(scene.fire.releases == 1 and release_at in range(10,17) and contact_at >= release_at)
 	if wall_enabled:
 		assert(scene.fire.terminal == &"wall" and scene.fire.last_receiver.is_empty() and fox.get_parameter("health") == health)
 	else:
