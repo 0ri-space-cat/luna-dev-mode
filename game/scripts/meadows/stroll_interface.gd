@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
@@ -27,6 +28,7 @@ const Fire = preload("res://scripts/meadows/meadow_fire_cast.gd")
 const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
 const DRAG_WAND := "WAND_TOOL"
+const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
 const RESOURCE_MAX := 100.0
 const SELF_FIELDS := ["gravity_scale","speed","color","ai_enabled","control_source"]
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
@@ -34,6 +36,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var qa_stone_enabled := false
 @export var qa_wood_enabled := false
 @export var developer_demo := false
+@export var tool_showcase_enabled := false
 var hud:=Hud.new()
 var editor:=Editor.new()
 var selection := HackSelection.new()
@@ -63,6 +66,8 @@ var _drag_slot := -1
 var _drag_start := Vector2.ZERO
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
+var _showcase_ground: Dictionary = {}
+var _showcase_shadow: GradientTexture2D
 var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
@@ -87,6 +92,8 @@ func _ready() -> void:
 	add_child(hud_layer)
 	hud_layer.add_child(hud)
 	hud.setup(self)
+	if tool_showcase_enabled:
+		hud.available_tools.assign(ToolShowcase.IDs)
 	hud.picked.connect(_picked_target)
 	hud_layer.add_child(selection)
 	hud_layer.add_child(editor)
@@ -366,9 +373,8 @@ func _input(event: InputEvent) -> void:
 				_select_spell_slot(int(key)-int(KEY_1))
 	elif event is InputEventMouseButton and _target.is_empty():
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			if event.pressed and _select_spell_slot(magic.cycle_slot(
-				1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-			)):
+			var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+			if event.pressed and (hud.step_wheel_page(step) or _select_spell_slot(magic.cycle_slot(step))):
 				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
@@ -729,7 +735,7 @@ func _reposition_panels() -> void:
 
 
 func _cancel_bag_drag() -> void:
-	if _drag_id == DRAG_WAND:
+	if _drag_id == DRAG_WAND or _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
 		hud.wheel_open = false
 		hud.tool_down = false
 	_drag_id = ""
@@ -765,8 +771,15 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			_drag_id = DRAG_WAND
 			_drag_slot = 0 # Carried tool, not a consumable slot.
 			hud.mouse_down(event.position)
+		elif tool_showcase_enabled and hud.hit(event.position) == "WAND_SLOT" and 				hud.active_tool() != "wand" and tool_is_carried(hud.active_tool()):
+			_drag_id = DRAG_PREVIEW_PREFIX + hud.active_tool()
+			_drag_slot = 0
+			hud.mouse_down(event.position)
 		elif _can_grab_ground_wand(event.position):
 			_drag_id = DRAG_WAND
+			_drag_slot = -1
+		elif not _showcase_tool_at(event.position).is_empty():
+			_drag_id = DRAG_PREVIEW_PREFIX + _showcase_tool_at(event.position)
 			_drag_slot = -1
 		elif slot >= 0:
 			if backpack.items[slot].is_empty() or not backpack.slot_solid(slot):
@@ -790,6 +803,8 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	var moved := event.position.distance_to(_drag_start) >= 9.0
 	if _drag_id == DRAG_WAND:
 		_finish_wand_drag(event.position, moved)
+	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
+		_finish_tool_preview_drag(_drag_id.trim_prefix(DRAG_PREVIEW_PREFIX), event.position, moved)
 	elif moved and hud.bag_open and _can_use_scene_controls():
 		_finish_bag_drag(event.position)
 	_cancel_bag_drag()
@@ -807,13 +822,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		# A release on a wheel icon still chooses that tool. Only an explicit
 		# drag onto reachable ground drops the wand while the backpack is open.
 		if hud.wheel_open:
-			var pos: Vector2 = hud.logical(screen)
-			var hub: Vector2 = hud.wheel_center()
-			var radial_hit := false
-			for i in 8:
-				if pos.distance_to(hud.wheel_slot(hub, i)) < 42.0:
-					radial_hit = true
-					break
+			var radial_hit := hud.wheel_slot_at(screen) >= 0
 			hud.mouse_up(screen)
 			if radial_hit:
 				return
@@ -831,6 +840,101 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		if actor._clear_step(projection.ground_position, actor.motion.elevation) \
 			and projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
 			_ground_wand.hide()
+
+
+func tool_is_carried(id: String) -> bool:
+	if id == "wand":
+		return projection.carried
+	return not _showcase_ground.has(id)
+
+
+func _showcase_tool_at(screen: Vector2) -> String:
+	if not tool_showcase_enabled or not hud.hit(screen).is_empty():
+		return ""
+	for id: String in _showcase_ground:
+		var item: Dictionary = _showcase_ground[id]
+		var icon: Sprite2D = item["icon"]
+		var image_rect := icon.get_global_transform_with_canvas() * icon.get_rect()
+		var near: Vector2 = item["point"]
+		if image_rect.grow(5.0).has_point(screen) and actor.position.distance_to(near) <= WandPolicy.REACH_PX:
+			return id
+	return ""
+
+
+func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void:
+	if not tool_showcase_enabled:
+		return
+	if _drag_slot >= 0:
+		if hud.wheel_open:
+			var radial_hit := hud.wheel_slot_at(screen) >= 0
+			hud.mouse_up(screen)
+			if radial_hit:
+				return
+		if not moved or not hud.bag_open or not _can_use_scene_controls() or not hud.hit(screen).is_empty():
+			return
+		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
+		var height: float = actor.motion.elevation
+		point.y += height
+		_place_showcase_tool(id,point,height)
+	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
+		_pick_showcase_tool(id)
+
+
+func _place_showcase_tool(id: String, point: Vector2, height: float) -> bool:
+	if not tool_showcase_enabled or id == "wand" or not ToolShowcase.GROUND_EDGE.has(id) or _showcase_ground.has(id):
+		return false
+	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
+		return false
+	for other: Dictionary in _showcase_ground.values():
+		var foot: Vector2 = other["point"]
+		if foot.distance_to(point) < 18.0:
+			return false
+	var art := ToolShowcase.visual(id)
+	if art == null:
+		return false
+	if _showcase_shadow == null:
+		_showcase_shadow = GradientTexture2D.new()
+		var ramp := Gradient.new()
+		ramp.colors = PackedColorArray([Color(.11,.05,.16,.30),Color(.11,.05,.16,0)])
+		_showcase_shadow.gradient = ramp
+		_showcase_shadow.fill = GradientTexture2D.FILL_RADIAL
+		_showcase_shadow.fill_from = Vector2(.5,.5)
+		_showcase_shadow.fill_to = Vector2(1,.5)
+		_showcase_shadow.width = 64
+		_showcase_shadow.height = 64
+	var anchor := Node2D.new()
+	layer.add_child(anchor)
+	anchor.position = point - Vector2(0,height)
+	var shadow := Sprite2D.new()
+	shadow.texture = _showcase_shadow
+	shadow.scale = Vector2(.54,.16)
+	anchor.add_child(shadow)
+	var icon := Sprite2D.new()
+	icon.texture = art
+	var k: float = ToolShowcase.GROUND_EDGE[id] / maxf(art.get_width(),art.get_height())
+	icon.scale = Vector2.ONE * k
+	icon.rotation = 0.0 if id == "luna-door" else -.10
+	var end := Vector2(0,-art.get_height()*k*.46)
+	icon.position = end + Vector2(0,-15)
+	anchor.add_child(icon)
+	_showcase_ground[id] = {"node":anchor,"icon":icon,"point":point}
+	anchor.create_tween().tween_property(icon,"position",end,.17).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	return true
+
+
+func _pick_showcase_tool(id: String) -> bool:
+	if not tool_showcase_enabled or not _showcase_ground.has(id):
+		return false
+	var item: Dictionary = _showcase_ground[id]
+	var position_2d: Vector2 = item["point"]
+	if actor.position.distance_to(position_2d) > WandPolicy.REACH_PX or not actor._clear_step(position_2d,actor.motion.elevation):
+		return false
+	item["node"].queue_free()
+	_showcase_ground.erase(id)
+	var slot := hud.available_tools.find(id)
+	if slot >= 0:
+		hud.tool_index = slot
+	return true
 
 
 func _finish_bag_drag(screen: Vector2) -> void:

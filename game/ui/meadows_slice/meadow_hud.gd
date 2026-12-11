@@ -31,7 +31,8 @@ const DESIGN := Vector2(1280, 720)
 # Map playable ground to the illustrated clearing, separate from the silhouettes.
 const MAP_FIELD := Rect2(162,325,978,238)
 const MAP_CLEARING := Rect2(.23,.49,.59,.31)
-const ART_TOOLS := ["wand","prism"]
+const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
+const WHEEL_PAGE_SIZE := 8
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 # Same order as the four existing spell IDs; vectors are HUD-only.
 const SPELL_ART: Array[Texture2D] = [
@@ -138,6 +139,7 @@ var drag_screen := Vector2.ZERO
 var available_tools: Array[String] = ["wand"]
 var tool_index := 0
 var wheel_open := false
+var wheel_page := 0
 var tool_down := false
 var surveying := false
 var target := ""
@@ -406,9 +408,10 @@ func mouse_down(point: Vector2) -> bool:
 		"LUNA_DIARY":return true # Book contents are a separate feature; do not cast through it.
 		"BACKPACK":bag_open = not bag_open;slot_selected = -1;return true
 		"WAND_SLOT":
-			if active_tool() != "wand" or owner_view.projection.carried:
+			if owner_view.tool_showcase_enabled or active_tool() != "wand" or owner_view.projection.carried:
 				slot_selected = -1
 				tool_down = true
+				wheel_page = floori(float(tool_index) / WHEEL_PAGE_SIZE)
 				wheel_open = true
 			return true
 		"MINIMAP":toggle_world_map();return true
@@ -424,18 +427,45 @@ func mouse_down(point: Vector2) -> bool:
 func mouse_up(point: Vector2) -> bool:
 	if not tool_down:return false
 	tool_down=false
-	var p := logical(point)
-	var center := wheel_center()
-	for i in available_tools.size():
-		if p.distance_to(wheel_slot(center,i)) < 42:
-			tool_index=i
-			break
+	var slot := wheel_slot_at(point)
+	if slot >= 0:
+		var i := wheel_page * WHEEL_PAGE_SIZE + slot
+		if i < available_tools.size() and owner_view.tool_is_carried(available_tools[i]):
+			tool_index = i
 	wheel_open=false
+	queue_redraw()
 	return true
+
+
+func wheel_pages() -> int:
+	return maxi(1,ceili(float(available_tools.size()) / WHEEL_PAGE_SIZE))
+
+
+func step_wheel_page(step: int) -> bool:
+	if not wheel_open:
+		return false
+	wheel_page = posmod(wheel_page + step, wheel_pages())
+	queue_redraw()
+	return true
+
+
+func wheel_slot_at(point: Vector2) -> int:
+	var p := logical(point)
+	var hub := wheel_center()
+	for i in WHEEL_PAGE_SIZE:
+		if p.distance_to(wheel_slot(hub,i)) < 42.0:
+			return i
+	return -1
+
+
+func showcase_tool_art(id: String) -> Texture2D:
+	if not _art.has("showcase/" + id):
+		_art["showcase/" + id] = ToolShowcase.visual(id)
+	return _art.get("showcase/" + id) as Texture2D
 
 func wheel_center() -> Vector2:
 	var raw := logical(owner_view.luna_screen() - Vector2(0,100))
-	return Vector2(clampf(raw.x,150,1130),clampf(raw.y,148,572))
+	return Vector2(clampf(raw.x,159,1121),clampf(raw.y,159,561))
 
 func wheel_slot(hub: Vector2, i: int) -> Vector2:
 	return hub + Vector2.UP.rotated(TAU * float(i) / 8.0) * 115.0
@@ -498,17 +528,42 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if wheel_open:
 		var hub := wheel_center()
-		for i in 8:
+		for i in WHEEL_PAGE_SIZE:
 			var p := wheel_slot(hub,i)
-			var tool: String = available_tools[i] if i < available_tools.size() else "empty"
-			if tool == "prism":
-				draw_prism_tool(p, 43.0)
+			var idx := wheel_page * WHEEL_PAGE_SIZE + i
+			var tool: String = available_tools[idx] if idx < available_tools.size() else "empty"
+			if owner_view.tool_showcase_enabled and tool != "empty":
+				var carried: bool = owner_view.tool_is_carried(tool)
+				paint_showcase_tool(p,43.0,tool,1.0 if carried else .28)
+				if idx == tool_index:
+					draw_arc(p,44.0,0.0,TAU,64,Color("#f3d3ff"),2.1,true)
+			elif tool == "prism":
+				draw_prism_tool(p,43.0)
 			else:
 				draw_texture_rect(art("tools/radial/" + tool), Rect2(p - Vector2(44,44), Vector2(88,88)), false)
+		if wheel_pages() > 1:
+			var page_tag := hub + Vector2(0,53)
+			var box := Rect2(page_tag - Vector2(58,11),Vector2(116,26))
+			draw_style_box(_slot_ink,box)
+			var caption := "%d / %d" % [wheel_page+1,wheel_pages()]
+			draw_string(PIXEL,box.position + Vector2(10,17),caption,HORIZONTAL_ALIGNMENT_CENTER,96,10,Color("#f9e5ff"))
+			var here := wheel_slot_at(get_viewport().get_mouse_position())
+			var i := wheel_page * WHEEL_PAGE_SIZE + here
+			if here >= 0 and i < available_tools.size():
+				var name: String = ToolShowcase.LABELS[available_tools[i]]
+				var title := Rect2(hub + Vector2(-114,-51),Vector2(228,26))
+				draw_style_box(_slot_ink,title)
+				draw_string(PIXEL,title.position + Vector2(7,17),name,HORIZONTAL_ALIGNMENT_CENTER,214,10,Color("#f9e5ff"))
 	if not dragged_item.is_empty():
 		draw_set_transform(Vector2.ZERO)
 		var k := vitals_scale(get_viewport_rect().size)
-		var ghost: Texture2D = WAND_FOREGROUND if dragged_item == "WAND_TOOL" else art("inventory/items/" + ITEM_ART[dragged_item])
+		var ghost: Texture2D
+		if dragged_item == "WAND_TOOL":
+			ghost = WAND_FOREGROUND
+		elif dragged_item.begins_with("TOOL_PREVIEW/"):
+			ghost = showcase_tool_art(dragged_item.trim_prefix("TOOL_PREVIEW/"))
+		elif ITEM_ART.has(dragged_item):
+			ghost = art("inventory/items/" + ITEM_ART[dragged_item])
 		if ghost != null:
 			draw_texture_rect(ghost, Rect2(drag_screen - Vector2.ONE * 17.0 * k, Vector2.ONE * 34.0 * k), false,
 				Color(1.0, 1.0, 1.0, .85))
@@ -659,6 +714,16 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
+func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: float = 1.0) -> void:
+	draw_double_halo(center,radius,.82,false)
+	var tex := WAND_FOREGROUND if id == "wand" else showcase_tool_art(id)
+	if tex == null:
+		return
+	var dims := tex.get_size()
+	var icon := dims * (radius * (1.96 if id == "wand" else 1.40) / maxf(dims.x,dims.y))
+	draw_texture_rect(tex,Rect2(center - icon * .5,icon),false,Color(1,1,1,opacity))
+
+
 func draw_prism_tool(center: Vector2, radius: float) -> void:
 	draw_double_halo(center, radius, 1.0, false)
 	var art_size := PRISM_FOREGROUND.get_size()
@@ -673,7 +738,7 @@ func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
 
 func draw_tools() -> void:
 	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
-	if active_tool() == "wand" and not owner_view.projection.carried:
+	if not owner_view.tool_is_carried(active_tool()):
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
 		return
 	if active_tool() == "wand":
@@ -701,6 +766,8 @@ func draw_tools() -> void:
 		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
 		# The approved symbol is separate from the holder so it stays untouched.
 		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
+	elif owner_view.tool_showcase_enabled:
+		paint_showcase_tool(Vector2.ZERO,51.0,active_tool())
 	elif active_tool() == "prism":
 		draw_prism_tool(Vector2.ZERO, 51.0)
 	else:
