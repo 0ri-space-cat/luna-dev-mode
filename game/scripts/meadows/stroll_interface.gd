@@ -477,6 +477,8 @@ func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
 	var rect := _selection_rect(id,near,visual)
 	selection.start(rect,visual)
 	editor.open_target(id,spec,rect.get_center(),get_viewport_rect().size)
+	editor.comment_avoid = _hack_window_avoid(id)
+	editor.comment_avoid.append(rect.grow(8))
 	editor.place_around(rect,get_viewport_rect().size,_hack_window_avoid(id))
 	editor.modulate.a=0.0
 

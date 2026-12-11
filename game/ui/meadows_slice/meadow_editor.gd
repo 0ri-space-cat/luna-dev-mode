@@ -4,13 +4,22 @@ extends Control
 signal submitted(target: String, values: Dictionary)
 signal dismissed
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome.png")
+const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome-soft-violet.png")
+const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
+const COMMENT_DELAY := .44
+const COMMENT_SIZE := Vector2(236,89)
+const ROW_LABEL_MAX := 11
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
 const FIELD_ART = preload("res://assets/meadows_slice/ui/hack/field-icons.png")
+const EXTRA_FIELDS = preload("res://assets/meadows_slice/ui/hack/extra-parameter-icons.svg")
+const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
+const EXTRA_ICON_KEYS := ["rideable","pickable","edible","portions","bounciness","ai_enabled",
+	"control_source","sense_range","speed","behavior_mode","target_group","follow_distance",
+	"luna_relation","mana","stamina","zoom","time","slot_capacity","collision","active_tool","power","location"]
 const VALUE_PORTRAIT = preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp")
 const PARAM_ICONS := {"health":0,"alive":1,"asleep":2,"size":3,"scale":3,"color":4,"base_color":4,"mass":5,"gravity_scale":6}
 const SIZE := Vector2(318, 410)
@@ -28,11 +37,25 @@ var section: Label
 var _art_origin: TextureRect
 var _active_tab := ""
 var _slot_tabs: Array[String] = []
+var _scroll: ScrollContainer
+var _comment_panel: Panel
+var _comment_face: TextureRect
+var _comment_name: Label
+var _comment_line: Label
+var _comment_key := ""
+var _comment_timer := 0.0
+var _comment_speaker := "luna"
+var _comment_portrait: Texture2D = COMMENT_LUNA
+var comment_avoid: Array[Rect2] = []
+var _comment_rows: Array[Control] = []
+var _comment_fade: Tween
 
 func _ready() -> void:
 	size = SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
+	_create_comment_panel()
+	visibility_changed.connect(_clear_comment)
 	hide()
 
 func _layout(c: Control, bounds: Rect2) -> void:
@@ -84,10 +107,14 @@ func _hit(parent: Control, bounds: Rect2, tip: String, cb: Callable) -> Button:
 
 func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: Vector2) -> void:
 	id = target
+	_comment_speaker = str(spec.get("comment_speaker", "luna"))
+	_comment_portrait = spec.get("comment_portrait", COMMENT_LUNA) as Texture2D
+	_clear_comment()
+	_comment_rows.clear()
 	pending.clear()
 	controls.clear()
 	for child in get_children():
-		if child == _art_origin:
+		if child == _art_origin or child == _comment_panel:
 			continue
 		remove_child(child)
 		child.queue_free()
@@ -128,14 +155,14 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(divider)
 	_layout(divider,Rect2(29,149,260,1))
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	_layout(scroll,Rect2(30,157,258,174))
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
+	_layout(_scroll,Rect2(30,155,258,175))
 	list = VBoxContainer.new()
-	list.add_theme_constant_override("separation",6)
+	list.add_theme_constant_override("separation",3)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	_scroll.add_child(list)
 	result = _label(self,Rect2(30,330,257,19),str(spec.get("hint","")),7,MUTED)
 	if not entries.is_empty():
 		show_tab(str(entries.keys()[0]))
@@ -172,6 +199,8 @@ func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> v
 
 func show_tab(tab: String) -> void:
 	if not entries.has(tab): return
+	_clear_comment()
+	_comment_rows.clear()
 	_active_tab = tab
 	var tab_index := maxi(0,_slot_tabs.find(tab))
 	tabs.texture = _cut(TAB_ART,Rect2(0,64*tab_index,318,64))
@@ -186,19 +215,23 @@ func show_tab(tab: String) -> void:
 		var value: Variant = pending.get(key,field.get("value",false))
 		var row := ColorRect.new()
 		row.color = Color("#482b6b" if i%2 else "#3a225b")
-		row.custom_minimum_size = Vector2(250,30)
+		row.custom_minimum_size = Vector2(250,26)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		list.add_child(row)
-		_label(row,Rect2(11,2,133,26),str(field.get("label",key)).to_upper(),7)
-		var icon_slot: int = PARAM_ICONS.get(key.to_lower(),-1)
-		if icon_slot >= 0:
-			_texture(row,_cut(FIELD_ART,Rect2(24*icon_slot,0,24,24)),Rect2(2,3,24,24))
+		row.set_meta("comment_field", key)
+		_comment_rows.append(row)
+		_label(row,Rect2(11,0,123,26),str(field.get("label",key)).to_upper(),ROW_LABEL_MAX)
+		var icon := _parameter_icon(key)
+		if icon != null:
+			var glyph := _texture(row,icon,Rect2(2,1,24,24))
+			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		var field_label := row.get_child(0) as Label
-		field_label.position.x = 30 if icon_slot >= 0 else 11
-		field_label.size.x = 108 if icon_slot >= 0 else 133
+		field_label.position.x = 30 if icon != null else 11
+		field_label.size.x = 104 if icon != null else 123
+		field_label.add_theme_font_size_override("font_size", _fit_row_label(field_label.text,field_label.size.x))
 		var kind: String = field.get("kind","")
 		if field.get("readonly",false):
-			_label(row,Rect2(150,2,96,26),str(value),7,MUTED,true)
+			_label(row,Rect2(150,0,96,26),str(value),10,MUTED,true)
 		elif kind == "bool":
 			var sw := CheckButton.new()
 			sw.flat = true
@@ -208,8 +241,8 @@ func show_tab(tab: String) -> void:
 				sw.add_theme_icon_override(n,ImageTexture.create_from_image(Image.create_empty(1,1,false,Image.FORMAT_RGBA8)))
 			sw.button_pressed = bool(value)
 			row.add_child(sw)
-			_layout(sw,Rect2(199,4,43,23))
-			var picture := _texture(row,_switch_skin(bool(value)),Rect2(180,-11,95,71))
+			_layout(sw,Rect2(199,2,43,22))
+			var picture := _texture(row,_switch_skin(bool(value)),Rect2(180,-13,95,71))
 			sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
 			controls[key] = sw
 		elif kind in ["enum","color"]:
@@ -220,9 +253,9 @@ func show_tab(tab: String) -> void:
 				drop.set_item_metadata(i_opt,opt["value"])
 				if opt["value"] == value: drop.select(i_opt)
 			drop.item_selected.connect(func(idx: int):pending[key]=drop.get_item_metadata(idx))
-			drop.add_theme_font_size_override("font_size",10)
+			drop.add_theme_font_size_override("font_size",11)
 			row.add_child(drop)
-			_layout(drop,Rect2(144,3,111,25))
+			_layout(drop,Rect2(141,1,109,24))
 			controls[key] = drop
 		else:
 			var slider := HSlider.new()
@@ -230,32 +263,32 @@ func show_tab(tab: String) -> void:
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(139,13,66,7))
+			_texture(row,TRACK,Rect2(139,11,66,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
 			var update_progress := func(v: float):
 				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
-				_layout(progress,Rect2(143,15,58.0 * clampf(t,0.0,1.0),2))
+				_layout(progress,Rect2(143,13,58.0 * clampf(t,0.0,1.0),2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,KNOB)
 			row.add_child(slider)
-			_layout(slider,Rect2(135,4,66,23))
+			_layout(slider,Rect2(135,2,66,22))
 			var box := LineEdit.new()
 			box.text = _format_value(slider.value,kind)
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",PIXEL)
-			box.add_theme_font_size_override("font_size",7)
+			box.add_theme_font_size_override("font_size",9)
 			var capsule := StyleBoxTexture.new()
 			capsule.texture = NUM_FRAME
 			box.add_theme_stylebox_override("normal",capsule)
 			box.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 			row.add_child(box)
-			_layout(box,Rect2(209,4,39,22))
+			_layout(box,Rect2(205,2,44,22))
 			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				if new_text.is_valid_float():
@@ -265,6 +298,152 @@ func show_tab(tab: String) -> void:
 					update_progress.call(n))
 			controls[key] = slider
 		i += 1
+
+func _parameter_icon(key: String) -> Texture2D:
+	var canonical := key.to_lower()
+	var old_slot: int = PARAM_ICONS.get(canonical,-1)
+	if old_slot >= 0:
+		return _cut(FIELD_ART,Rect2(24*old_slot,0,24,24))
+	var slot := EXTRA_ICON_KEYS.find(canonical)
+	if slot < 0:
+		return null
+	return _cut(EXTRA_FIELDS,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64))
+
+
+func _fit_row_label(content: String, width: float) -> int:
+	for pts in range(ROW_LABEL_MAX, 7, -1):
+		if PIXEL.get_string_size(content, HORIZONTAL_ALIGNMENT_LEFT, -1, pts).x <= width:
+			return pts
+	return 8
+
+
+func _create_comment_panel() -> void:
+	_comment_panel = Panel.new()
+	_comment_panel.size = COMMENT_SIZE
+	_comment_panel.z_index = 12
+	_comment_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color("#33204e")
+	card.border_color = Color("#ca8cfa")
+	card.set_border_width_all(1)
+	card.set_corner_radius_all(8)
+	card.shadow_color = Color("#180c29a8")
+	card.shadow_size = 5
+	card.shadow_offset = Vector2(0,3)
+	_comment_panel.add_theme_stylebox_override("panel",card)
+	add_child(_comment_panel)
+	_comment_face = _texture(_comment_panel,COMMENT_LUNA,Rect2(9,15,39,39))
+	_comment_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_comment_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_comment_name = _label(_comment_panel,Rect2(54,9,170,16),"ЛУНА",10,Color("#e7b1ff"))
+	_comment_line = _label(_comment_panel,Rect2(54,29,171,50),"",10)
+	_comment_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_comment_line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_comment_panel.hide()
+
+
+func _process(dt: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_step_comment_hover(get_viewport().get_mouse_position(), dt,
+		get_window().has_focus() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+
+
+func _clear_comment() -> void:
+	_comment_key = ""
+	_comment_timer = 0.0
+	if is_instance_valid(_comment_fade):
+		_comment_fade.kill()
+	if is_instance_valid(_comment_panel):
+		_comment_panel.hide()
+
+
+func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
+	if not enabled or modulate.a < .95 or not is_instance_valid(_scroll) \
+			or not _scroll.get_global_rect().has_point(at):
+		_clear_comment()
+		return
+	var row: Control
+	for candidate in _comment_rows:
+		if candidate.get_global_rect().has_point(at):
+			row = candidate
+			break
+	if row == null:
+		_clear_comment()
+		return
+	var key := str(row.get_meta("comment_field"))
+	var line := Comments.line_for(_comment_speaker,id,key)
+	if line.is_empty():
+		_clear_comment()
+		return
+	if key != _comment_key:
+		_clear_comment()
+		_comment_key = key
+	_comment_timer += dt
+	if _comment_timer < COMMENT_DELAY:
+		return
+	var bounds := _comment_bounds(row.get_global_rect(), get_global_rect(), get_viewport_rect().size,
+		COMMENT_SIZE * scale, comment_avoid, line)
+	_comment_panel.position = (bounds.position - get_global_rect().position) / scale
+	_comment_panel.size = bounds.size / scale
+	var compact := _comment_panel.size.x < COMMENT_SIZE.x - 1.0
+	if compact:
+		_layout(_comment_face,Rect2(10,7,25,25))
+		_layout(_comment_name,Rect2(42,10,_comment_panel.size.x-52,17))
+		_layout(_comment_line,Rect2(11,36,_comment_panel.size.x-22,_comment_panel.size.y-45))
+	else:
+		_layout(_comment_face,Rect2(9,15,39,39))
+		_layout(_comment_name,Rect2(54,9,_comment_panel.size.x-65,16))
+		_layout(_comment_line,Rect2(54,29,_comment_panel.size.x-65,_comment_panel.size.y-38))
+	if _comment_panel.visible:
+		return
+	_comment_face.texture = _comment_portrait
+	_comment_name.text = "ЛУНА" if _comment_speaker == "luna" else _comment_speaker.to_upper()
+	_comment_line.text = line
+	_comment_panel.modulate.a = 0.0
+	_comment_panel.show()
+	_comment_fade = create_tween()
+	_comment_fade.tween_property(_comment_panel,"modulate:a",1.0,.12)
+
+
+static func _comment_bounds(row: Rect2, editor: Rect2, viewport: Vector2, dim: Vector2,
+		avoid: Array[Rect2] = [], line: String = "") -> Rect2:
+	var margin := Vector2.ONE * 10.0
+	var factor := dim.x / COMMENT_SIZE.x
+	var best := INF
+	var result := Rect2(margin,dim)
+	var spots: Array[Rect2] = []
+	# A slightly narrower card by the row is better than a full-width one
+	# across Luna's sprite or at the bottom of the scene.
+	for right: bool in [true,false]:
+		var available := viewport.x - editor.end.x - 20.0 if right else editor.position.x - 20.0
+		if available < 164.0 * factor:
+			continue
+		var face := Vector2(minf(dim.x,available),dim.y)
+		var compact := face.x < dim.x - 1.0
+		var text_width := face.x / factor - (22.0 if compact else 65.0)
+		var text_height := PIXEL.get_multiline_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,text_width,10).y
+		face.y = maxf(face.y, ceilf((text_height * 1.31 + (52.0 if compact else 44.0)) * factor))
+		var x := editor.end.x + 10.0 if right else editor.position.x - face.x - 10.0
+		for y in [row.get_center().y - face.y * .5,row.position.y - face.y - 15.0,
+				row.end.y + 15.0,editor.position.y - face.y - 6.0,editor.end.y + 6.0]:
+			spots.append(Rect2(Vector2(x,y),face))
+	if spots.is_empty():
+		spots.append(Rect2(Vector2(row.end.x - dim.x,row.end.y + 8.0),dim))
+		spots.append(Rect2(Vector2(row.end.x - dim.x,row.position.y - dim.y - 8.0),dim))
+	for spot in spots:
+		var cap := (viewport - spot.size - margin).max(margin)
+		var anchor := spot.position.clamp(margin,cap).floor()
+		var bubble := Rect2(anchor,spot.size)
+		var cost := bubble.intersection(row).get_area() * 40.0
+		cost += bubble.get_center().distance_to(row.get_center()) + (dim.x - spot.size.x) * .35
+		for rect in avoid:
+			cost += bubble.intersection(rect).get_area() * 4.0
+		if cost < best:
+			best = cost
+			result = bubble
+	return result
+
 
 func _format_value(v: float, kind: String) -> String:
 	return str(roundi(v)) if kind == "int" else "%.2f" % v

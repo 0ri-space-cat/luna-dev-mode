@@ -1,0 +1,81 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
+const Parameters = preload("res://scripts/skeleton/entity_parameters_2d.gd")
+const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _test() -> void:
+	var path := OS.get_environment("HACK_COMMENT_QA_PATH")
+	if not path.is_empty():
+		root.content_scale_size = Vector2i(1280,720)
+		root.size = Vector2i(1280,720)
+	var scene = Entry.instantiate()
+	root.add_child(scene)
+	await physics_frame
+	var fox = scene.entities.get_entity("MEADOWS_FOX")
+	scene.actor.position = fox.position - Vector2(54,0)
+	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)
+	scene.moon.direction = &"east"
+	scene.cam.position_smoothing_enabled = false
+	await physics_frame
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	scene._input(tab)
+	assert(scene._target == "MEADOWS_FOX")
+	for i in 44:
+		await process_frame
+	var ui: Control = scene.editor
+	assert(ui.modulate.a > .99 and ui.get_global_rect().size == Vector2(318,410))
+	assert(ui.CHROME.resource_path.ends_with("/chrome-soft-violet.png"))
+	var row: Control = ui._comment_rows[0]
+	var label := row.get_child(0) as Label
+	assert(label.get_theme_font_size("font_size") > 7 and row.size.y == 26)
+	assert(ui.list.get_theme_constant("separation") == 3)
+	for fields: Array in Parameters.EDITOR_TABS.values():
+		for key: String in fields:
+			assert(ui._parameter_icon(key) != null, key + " must have a distinct parameter glyph")
+	for key: String in ["MANA","STAMINA","ZOOM","TIME","SLOT_CAPACITY","ACTIVE_TOOL","POWER","COLLISION","LOCATION"]:
+		assert(ui._parameter_icon(key) != null, key + " must have a HUD glyph")
+	assert(ui._parameter_icon("speed").region != ui._parameter_icon("follow_distance").region)
+
+	var pos := row.get_global_rect().get_center()
+	ui._step_comment_hover(pos, .20, true)
+	assert(not ui._comment_panel.visible, "No popup while skimming rows.")
+	ui._step_comment_hover(pos, .25, true)
+	assert(ui._comment_panel.visible)
+	assert(ui._comment_line.text == Comments.line_for("luna","MEADOWS_FOX","health"))
+	assert(ui._comment_face.texture == ui.COMMENT_LUNA)
+	assert(not ui._comment_panel.get_global_rect().intersects(row.get_global_rect()))
+	assert(ui._comment_panel.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+	assert(ui._comment_line.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+	assert(root.get_visible_rect().encloses(ui._comment_panel.get_global_rect()))
+	ui._step_comment_hover(pos, .5, false)
+	assert(not ui._comment_panel.visible)
+	assert(Comments.line_for("luna","MEADOWS_FOX","speed") != Comments.line_for("luna","MEADOWS_TURTLE","speed"))
+	assert(Comments.line_for("ori","MEADOWS_FOX","speed").is_empty())
+	for width in [720, 960, 1280]:
+		var screen := Vector2(width,720)
+		var rect := Rect2(Vector2(width * .25,120),Vector2(318,410))
+		var anchor := Rect2(rect.position + Vector2(25,155),Vector2(255,26))
+		assert(Rect2(Vector2.ZERO,screen).encloses(Editor._comment_bounds(anchor,rect,screen,Vector2(236,89))))
+	if not path.is_empty():
+		Input.warp_mouse(pos)
+		for i in 49:
+			await process_frame
+		assert(ui._comment_panel.visible and ui._comment_panel.modulate.a > .95,
+			"Native hovering must open and animate the comment.")
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(path)==OK)
+	ui.show_tab("Разум")
+	assert(not ui._comment_panel.visible, "Changing tabs dismisses a previously visible thought.")
+	assert(scene.commit_target("MEADOWS_FOX", {"ai_enabled":false}))
+	assert(not fox.get_parameter("ai_enabled"))
+	print("MEADOWS EDITOR COMMENTS OK — dense rows, new violet fill, delayed Luna bubble, edge fit, live edit")
+	scene.queue_free()
+	await process_frame
+	quit()
