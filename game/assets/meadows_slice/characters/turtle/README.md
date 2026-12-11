@@ -1,0 +1,2 @@
+# Temporary authored turtle bank · Meadows F6
+Four legacy presentation frames `turtle-0..3.webp` from the Meadows delivery. Preview art reused at its original 300×217 dimensions. Frame 0 is resting/idle, 1 and 2 alternate steps, 3 is a blink. These are QA cels, not a finished production turtle locomotion or revival bank. Physical speed, permissions, support and target identity are not embedded in the art.

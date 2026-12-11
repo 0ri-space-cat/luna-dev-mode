@@ -5,10 +5,19 @@ const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
-const FoxSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const FOX_ID := "MEADOWS_FOX"
 const FOX_PATH := [Vector2(686,463),Vector2(748,475),Vector2(784,449),Vector2(719,437)]
+const TURTLE_ID := "MEADOWS_TURTLE"
+const TURTLE_PATH := [Vector2(431,527),Vector2(478,521),Vector2(502,541),Vector2(453,545)]
+const TURTLE_CELS: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/characters/turtle/turtle-0.webp"),
+	preload("res://assets/meadows_slice/characters/turtle/turtle-1.webp"),
+	preload("res://assets/meadows_slice/characters/turtle/turtle-2.webp"),
+	preload("res://assets/meadows_slice/characters/turtle/turtle-3.webp"),
+]
+
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
@@ -30,8 +39,9 @@ var editor:=Editor.new()
 var selection := HackSelection.new()
 var _fox: EntityBody
 var _fox_cel: Sprite2D
-var _fox_leg := 1
-var _fox_rest := .8
+var _turtle: EntityBody
+var _turtle_cel: Sprite2D
+var _ambient_patrols: Dictionary = {}
 var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
 var magic:=Magic.new()
@@ -136,18 +146,43 @@ func _ready() -> void:
 	if developer_demo and qa_stone_enabled:
 		_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
 
-	_fox = spawn_entity({"id":FOX_ID,"category":"fox","label":"Лисичка","material":"FABRIC"}, FOX_PATH[0],0.0)
+	_fox = _spawn_demo_fauna(FOX_ID, "fox", "Лисичка", FOX_PATH, .8, .95)
 	if is_instance_valid(_fox):
-		_fox.reparent(layer,true)
-		_fox._marker.hide()
-		_fox.self_modulate.a = 0.0
-		var shadow := Sprite2D.new()
-		shadow.texture = _tree_contact_shadow()
-		shadow.scale = Vector2(.42,.52)
-		shadow.position = Vector2(0,1.0)
-		_fox.add_child(shadow)
-		_fox_cel = FoxSprite.new()
+		_fox_cel = FaunaSprite.new()
 		_fox.add_child(_fox_cel)
+	# F6 fixture only. Borrow the existing quiet-meadows turtle scale and speed,
+	# not its story coordinates, identity, or saved state.
+	if developer_demo:
+		_turtle = _spawn_demo_fauna(TURTLE_ID, "turtle", "Черепашка", TURTLE_PATH, 1.0, 1.35)
+		if is_instance_valid(_turtle):
+			_turtle.set_parameter("size", .8)
+			_turtle.set_parameter("speed", .4)
+			var sprite := FaunaSprite.new()
+			sprite.cels.assign(TURTLE_CELS)
+			sprite.contacts.assign([Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97)])
+			sprite.visual_height = 81.0
+			sprite.step_distance = 4.0
+			sprite.blink_period = 5.2
+			_turtle_cel = sprite
+			_turtle.add_child(_turtle_cel)
+
+
+func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
+		initial_rest: float, rest_between_legs: float) -> EntityBody:
+	var body := spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"}, path[0],0.0)
+	if not is_instance_valid(body):
+		return null
+	body.reparent(layer,true)
+	body._marker.hide()
+	body.self_modulate.a = 0.0
+	var shadow := Sprite2D.new()
+	shadow.texture = _tree_contact_shadow()
+	shadow.scale = Vector2(.42,.52)
+	shadow.position = Vector2(0,1.0)
+	body.add_child(shadow)
+	_ambient_patrols[id] = {"body":body,"kind":kind,"path":path,"leg":1,
+		"rest":initial_rest,"rest_between_legs":rest_between_legs}
+	return body
 
 
 func _add_cast_target(id: StringName, label: String, material: String, at: Vector2, file: String, size: float) -> void:
@@ -169,34 +204,39 @@ func request_cast_at(screen: Vector2) -> bool:
 	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected)
 
 func _starts_alive(category: String) -> bool:
-	return category == "fox" or super._starts_alive(category)
+	return category in ["fox", "turtle"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
-	if identity == FOX_ID and category == "fox":
+	if (identity == FOX_ID and category == "fox") or (identity == TURTLE_ID and category == "turtle"):
 		var body := Fauna.new()
-		body.birth_point = FOX_PATH[0]
+		body.birth_point = FOX_PATH[0] if identity == FOX_ID else TURTLE_PATH[0]
 		return body
 	return super._create_entity_body(identity,category)
 
-func _tick_demo_fox(dt: float) -> void:
-	if not is_instance_valid(_fox): return
-	if actor.position.distance_to(_fox.position)<240.0:
-		_known_map_points["fox"] = {"kind":"fox","position":_fox.position}
-	if not _fox.get_parameter("alive") or _fox.get_parameter("asleep") or not _fox.get_parameter("ai_enabled") \
-			or _fox.get_parameter("behavior_mode") != "WANDER" or _fox.get_parameter("luna_relation") != "NEUTRAL":
-		_fox.autonomous_destination = Vector2.INF
-		return
-	if _fox_rest > 0.0:
-		_fox_rest -= dt
-		_fox.autonomous_destination = Vector2.INF
-		return
-	var point: Vector2 = FOX_PATH[_fox_leg]
-	if _fox.position.distance_to(point) < 9.0:
-		_fox_leg=(_fox_leg+1)%FOX_PATH.size()
-		_fox_rest=.95
-		_fox.autonomous_destination=Vector2.INF
-	else:
-		_fox.autonomous_destination=point
+
+func _tick_demo_fauna(dt: float) -> void:
+	for route_state: Dictionary in _ambient_patrols.values():
+		var body := route_state["body"] as EntityBody
+		if not is_instance_valid(body):
+			continue
+		if actor.position.distance_to(body.position) < 240.0:
+			_known_map_points[route_state["kind"]] = {"kind":route_state["kind"],"position":body.position}
+		if not body.get_parameter("alive") or body.get_parameter("asleep") or not body.get_parameter("ai_enabled") \
+				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL":
+			body.autonomous_destination = Vector2.INF
+			continue
+		if route_state["rest"] > 0.0:
+			route_state["rest"] -= dt
+			body.autonomous_destination = Vector2.INF
+			continue
+		var path: Array = route_state["path"]
+		var point: Vector2 = path[route_state["leg"]]
+		if body.position.distance_to(point) < 9.0:
+			route_state["leg"] = (route_state["leg"] + 1) % path.size()
+			route_state["rest"] = route_state["rest_between_legs"]
+			body.autonomous_destination = Vector2.INF
+		else:
+			body.autonomous_destination = point
 
 
 func _physics_process(dt: float) -> void:
@@ -210,7 +250,7 @@ func _physics_process(dt: float) -> void:
 	world_clock.advance(dt)
 	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
-	_tick_demo_fox(dt)
+	_tick_demo_fauna(dt)
 	magic.tick(dt)
 	mana=minf(RESOURCE_MAX,mana+4.0*dt)
 	mana -= fire.advance(dt, self, _casting_allowed())
@@ -410,6 +450,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 		"LUNA": return moon._sprite
 		"MEADOW_MAPLE": return tree_visual
 		FOX_ID: return _fox_cel
+		TURTLE_ID: return _turtle_cel
 	var body := entities.get_entity(id) as EntityBody
 	if is_instance_valid(body):
 		for child in body.get_children():
@@ -876,8 +917,8 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			tabs[tab] = applicable
 		if tabs.is_empty(): return {}
 	var schema := {"title":body.record.display_name,"tabs":tabs}
-	if body.entity_id == FOX_ID:
-		schema["portrait"] = FOX_PORTRAIT
+	if _ambient_patrols.has(body.entity_id):
+		schema["portrait"] = FOX_PORTRAIT if body.entity_id == FOX_ID else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
 		var general: Array = tabs.get("Общее",[])
 		var hp := _readonly("health",body.get_parameter("health"))
