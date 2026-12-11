@@ -19,7 +19,7 @@ func _test() -> void:
 	for id in ["PORTRAIT","HEALTH","MANA","STAMINA"]:
 		assert(hud.hit(hud.screen(hud.anchor_for(id)))==id)
 	# The enlarged portrait and far end of each gauge are real targets.
-	assert(is_equal_approx(hud.vital_block_scale(), 1.43 * hud.vitals_scale(v)))
+	assert(is_equal_approx(hud.vital_block_scale(), 1.38 * hud.vitals_scale(v)))
 	assert(hud.hit(Vector2(61, 58) * hud.vital_block_scale() + Vector2(59,0) * hud.vitals_scale(v)) == "PORTRAIT")
 	assert(hud.hit(Vector2(345,94) * hud.vital_block_scale())=="STAMINA")
 	assert(hud._bag_shadow.texture == hud._soft_shadow)
@@ -78,7 +78,12 @@ func _test() -> void:
 	# minute change within the same phase must not make it appear again.
 	hud.step_phase_banner(.25)
 	assert(hud.hit(hud.clock_rect().get_center()) == "CLOCK")
-	assert(is_equal_approx(hud.clock_rect().get_center().x, v.x * .5))
+	var phase_plate: Rect2 = hud.clock_rect()
+	var map_plate: Rect2 = hud.map_rect()
+	assert(is_equal_approx(phase_plate.get_center().x, map_plate.get_center().x))
+	assert(phase_plate.position.y > map_plate.end.y and not phase_plate.intersects(map_plate))
+	assert(phase_plate.size.is_equal_approx(Vector2(140,40)*hud.vitals_scale(v)))
+	assert(hud.hit(map_plate.get_center()) == "MINIMAP")
 	hud.step_phase_banner(3.1)
 	meadow.world_clock.set_time_of_day(823.0)
 	hud.step_phase_banner(.25)

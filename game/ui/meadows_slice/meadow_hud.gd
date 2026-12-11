@@ -34,17 +34,16 @@ const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
 const SPELL_COUNT := 4
-const PHASE_ICONS: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/morning.svg"),
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/day.svg"),
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/evening.svg"),
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/night.svg"),
+const PHASE_PLATES: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/clock/map_stickers/morning.webp"),
+	preload("res://assets/meadows_slice/ui/clock/map_stickers/day.webp"),
+	preload("res://assets/meadows_slice/ui/clock/map_stickers/evening.webp"),
+	preload("res://assets/meadows_slice/ui/clock/map_stickers/night.webp"),
 ]
 const PHASE_WORDS := ["УТРО", "ДЕНЬ", "ВЕЧЕР", "НОЧЬ"]
-const PHASE_INK := [Color("#ffe3c3"), Color("#fff1cc"), Color("#ffe1f6"), Color("#e1e9ff")]
-const PHASE_FONT_SIZE := 19
-const PHASE_ICON_WIDTH := 37.0
-const PHASE_GAP := 8.0
+const PHASE_INK := [Color("#ffe9d6"), Color("#fff3d4"), Color("#fff0fa"), Color("#eaf5ff")]
+const PHASE_FONT_SIZE := 13
+const PHASE_PLATE_SIZE := Vector2(140.0, 40.0)
 const PHASE_BANNER_SECONDS := 3.0
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
@@ -57,7 +56,7 @@ const RESOURCE_ICONS: Array[Texture2D] = [
 const VITAL_SHADOW = preload("res://assets/meadows_slice/ui/vitals/light/backing.png")
 const PORTRAIT_HALO = preload("res://assets/meadows_slice/ui/vitals/light/ring-halo.png")
 const BAR_HALO = preload("res://assets/meadows_slice/ui/vitals/light/bar-halo.png")
-const VITAL_MAGNIFICATION := 1.43
+const VITAL_MAGNIFICATION := 1.38
 const VITAL_SHADOW_TINT := Color(1.0, 1.0, 1.0, .87)
 const BAG_EDGE = preload("res://assets/meadows_slice/ui/inventory/backpack_edge.gdshader")
 const PORTRAIT_CENTER := Vector2(63, 61)
@@ -232,13 +231,13 @@ func map_rect() -> Rect2:
 	var size_px := Vector2.ONE*(166.0+6.0*zoom_steps)*k
 	return Rect2(Vector2(visible_size.x-size_px.x-10.0*k,8.0*k),size_px)
 
-# The phase title occupies the old top-center title zone, not the minimap corner.
+# Draw beneath the minimap without touching its artwork or click area.
 func clock_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
-	var title := PHASE_WORDS[maxi(_phase_banner_index, 0)] as String
-	var text_width := PIXEL.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE).x
-	var size_px := Vector2(PHASE_ICON_WIDTH + PHASE_GAP + text_width, PHASE_ICON_WIDTH) * k
-	return Rect2(Vector2((get_viewport_rect().size.x - size_px.x) * .5, 15.0 * k), size_px)
+	var map := map_rect()
+	var size_px := PHASE_PLATE_SIZE * k
+	var top := map.end.y + 7.0 * k if map_visible else 12.0 * k
+	return Rect2(Vector2(map.get_center().x - size_px.x * .5, top), size_px)
 
 
 func step_phase_banner(dt: float) -> void:
@@ -533,14 +532,16 @@ func draw_phase_banner() -> void:
 	var face := clock_rect()
 	var k := vitals_scale(get_viewport_rect().size)
 	draw_set_transform(face.position, 0, Vector2.ONE * k)
-	var backing := Rect2(Vector2.ZERO, face.size / k).grow_individual(19.0, 7.0, 19.0, 10.0)
-	draw_texture_rect(_soft_shadow, backing, false, Color(1.0, 1.0, 1.0, opacity * .85))
-	draw_texture_rect(PHASE_ICONS[phase], Rect2(Vector2.ZERO, Vector2.ONE * PHASE_ICON_WIDTH),
-		false, Color(1.0, 1.0, 1.0, opacity))
+	var art := Rect2(Vector2.ZERO, PHASE_PLATE_SIZE)
+	var backing := art.grow(20.0)
+	backing.position.y += 5.0
+	draw_texture_rect(_soft_shadow, backing, false, Color(1.0, 1.0, 1.0, opacity * .92))
+	draw_texture_rect(PHASE_PLATES[phase], art, false, Color(1.0, 1.0, 1.0, opacity))
 	var label := PHASE_WORDS[phase] as String
-	var anchor := Vector2(PHASE_ICON_WIDTH + PHASE_GAP, 24.0)
+	var width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE).x
+	var anchor := Vector2(roundf(PHASE_PLATE_SIZE.x * .675 - width * .5), 26.0)
 	draw_string_outline(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE,
-		2, Color(Color("#301b49"), opacity))
+		1, Color(Color("#251638"), opacity))
 	draw_string(PIXEL, anchor, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, PHASE_FONT_SIZE,
 		Color(PHASE_INK[phase], opacity))
 
