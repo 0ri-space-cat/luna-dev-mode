@@ -8,14 +8,19 @@
   <path d="m29 184 9-125q1-19 20-21l95-11q19-3 19 14l-11 125-108 6q-16 0-24 12Z" fill="#bd50ee"/>
   <path d="M38 59q1-16 15-20L45 173q-9 3-16 11Z" fill="#963ac7" stroke-width="4.3"/>
   <path d="M56 47l-7 114" fill="none" stroke="#743091" stroke-width="2.5"/>
-  <!-- Pencil: one pink body plane, a muted violet band and a wood tip. -->
-  <path d="m140 197 48-130q5-13 18-10 13 4 9 18l-46 130-26 20Z" fill="#f394d0"/>
+ </g>
+ <!-- The pencil sits closer against the fore-edge; lacquer, band and wood stay flat. -->
+ <g transform="translate(-8 0)" stroke="#2f123e" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m140 197 48-130q5-13 18-10 13 4 9 18l-46 130-26 20Z" fill="#f394d0" stroke-width="6.3"/>
+  <path d="m164 199 31-87 5 1-33 89Z" fill="#d663b0" stroke="none"/>
   <path d="m140 197 29 8-26 20Z" fill="#ffe1ab" stroke-width="4.2"/>
-  <path d="m142 216 9 2-8 7Z" fill="#523061" stroke="none"/>
-  <path d="m180 88 27 9-6 15-26-9Z" fill="#dfa5ed" stroke-width="4.2"/>
+  <path d="m143 199 7 11 15-6" fill="#eabb93" stroke="none"/>
+  <path d="m142 216 10 2-9 7Z" fill="#523061" stroke="none"/>
+  <path d="m179 89 28 8-6 15-26-9Z" fill="#dfa5ed" stroke-width="4.2"/>
+  <path d="m179 98 23 7" fill="none" stroke="#ad63b8" stroke-width="2.4"/>
+  <path d="m187 72 26 8" fill="none" stroke="#cd63a4" stroke-width="2.8"/>
  </g>
  <!-- Luna's stamped design. These two shapes are artwork, not lighting. -->
- <path d="M127 76c-19-4-33 10-34 25-2 17 10 29 26 29 8 0 15-4 19-9-6 14-17 22-33 21-19-1-33-16-33-34 0-21 17-37 37-36 7 0 13 2 18 4Z" fill="#ffe2a0"/>
+ <path d="M128 76C112 76 101 86 99 100c-2 16 8 27 22 27 7 0 12-3 17-8-4 14-16 24-33 23-19-1-33-16-33-34 0-21 17-37 37-36 7 0 13 2 19 4Z" fill="#ffe2a0" stroke="#502351" stroke-width="3.1" stroke-linejoin="round"/>
  <path d="M143 60q1 7 9 9-8 2-9 9-2-7-10-9 8-2 10-9Z" fill="#ffe6aa"/>
- <path d="m164 199 31-87 5 1-33 89Z" fill="#d663b0"/>
 </svg>
