@@ -179,19 +179,35 @@ func _input(event: InputEvent) -> void:
 				fire.cancel_windup()
 				hud.toggle_world_map()
 				hud.map_visible=true
-			elif key==KEY_E:
-				request_cast_at(get_viewport().get_mouse_position())
+			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
+				_select_spell_slot(int(key)-int(KEY_1))
+	elif event is InputEventMouseButton and _target.is_empty():
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			if event.pressed and _select_spell_slot(magic.cycle_slot(
+				1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+			)):
 				get_viewport().set_input_as_handled()
-			elif key in [KEY_1,KEY_2,KEY_3,KEY_4] and hud.active_tool()=="wand":
-				if int(key)-int(KEY_1) != magic.slots.find(magic.selected):
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			var previous_spell := magic.selected
+			if (hud.mouse_down(event.position) if event.pressed else hud.mouse_up(event.position)):
+				if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 					fire.cancel_windup()
-				magic.select(int(key)-int(KEY_1))
-	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and _target.is_empty():
-		var previous_spell := magic.selected
-		if (hud.mouse_down(event.position) if event.pressed else hud.mouse_up(event.position)):
-			if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
-				fire.cancel_windup()
-			get_viewport().set_input_as_handled()
+				get_viewport().set_input_as_handled()
+			elif event.pressed and request_cast_at(event.position):
+				get_viewport().set_input_as_handled()
+
+
+func _select_spell_slot(slot: int) -> bool:
+	if not actor.accepts_player_input() or not projection.carried or hud.active_tool() != "wand" \
+		or hud.surveying or hud.map_large or hud.wheel_open or not pause_world.mode.is_empty():
+		return false
+	var previous := magic.selected
+	if not magic.select(slot):
+		return false
+	if magic.selected != previous:
+		fire.cancel_windup()
+	return true
+
 
 func luna_screen() -> Vector2:
 	return get_viewport().get_canvas_transform() * actor.position

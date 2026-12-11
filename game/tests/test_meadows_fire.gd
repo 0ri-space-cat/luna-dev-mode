@@ -29,7 +29,42 @@ func _test() -> void:
 	assert(not wood.get_parameter("alive") and not stone.get_parameter("alive"))
 	assert(wood.body_height() >= 53.0)
 	var stack := _to_screen(Vector2(545,413))
-	assert(meadow.request_cast_at(stack))
+	# Drive the actual button handler: HUD claims clicks before the world.
+	var input := InputEventMouseButton.new()
+	input.button_index = MOUSE_BUTTON_WHEEL_UP
+	input.pressed = true
+	input.position = stack
+	meadow._input(input)
+	assert(meadow.magic.selected == 3)
+	input.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	meadow._input(input)
+	assert(meadow.magic.selected == 0)
+	input.button_index = MOUSE_BUTTON_LEFT
+	input.position = meadow.hud.spell_center(1)
+	meadow._input(input)
+	assert(meadow.magic.selected == 1 and fire.clock < 0.0)
+	input.position = meadow.hud.spell_center(0)
+	meadow._input(input)
+	assert(meadow.magic.selected == 0 and fire.clock < 0.0)
+	input.position = meadow.hud.screen(meadow.hud.bag_rect().get_center())
+	meadow._input(input)
+	input.position = meadow.hud.screen(meadow.hud.slot_rect(0).get_center())
+	meadow._input(input)
+	assert(meadow.hud.slot_selected == 0 and fire.clock < 0.0)
+	input.position = meadow.hud.screen(meadow.hud.bag_rect().get_center())
+	meadow._input(input)
+	var interact := InputEventKey.new()
+	interact.keycode = KEY_E
+	interact.pressed = true
+	meadow._input(interact)
+	assert(fire.clock < 0.0, "E is no longer a spell input")
+	input.position = stack
+	input.pressed = false
+	meadow._input(input)
+	assert(fire.clock < 0.0, "release is not a spell input")
+	input.pressed = true
+	meadow._input(input)
+	assert(fire.clock >= 0.0, "LMB over the world starts the physical cast")
 	assert(not meadow.request_cast_at(stack),"duplicate windup")
 	assert(fire.releases == 0 and meadow.mana == 100.0)
 	for i in 20:
