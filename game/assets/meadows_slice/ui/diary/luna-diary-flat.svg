@@ -4,12 +4,15 @@
   <!-- Back cover and the single, flat block of pages. -->
   <path d="M60 236 114 87Q119 64 144 62l143-9q34-1 35 25l-26 223q-2 23-25 28H81q-40 0-40-35 1-30 19-58Z" fill="#72349f"/>
   <path d="M72 256h185l-12 57H80q-29 0-29-27 0-21 21-30Z" fill="#ffe5aa"/>
-  <path d="M73 292h166" fill="none" stroke="#cb8e6d" stroke-width="5"/>
-  <!-- One cover color, one inset band; no gradients or specular glints. -->
-  <path d="M39 285 77 91q9-47 57-49l140-8q26-2 24 24l-43 208H80q-32 0-41 19Z" fill="#bd4ef5"/>
-  <path d="M54 257 87 93q8-34 47-37l139-7q13-1 11 13l-39 189H82q-14 0-28 6Z" fill="none" stroke="#8c33bf" stroke-width="5.5"/>
+  <path d="M75 292h156m-144 10h79" fill="none" stroke="#cb8e6d" stroke-width="4"/>
+  <!-- Flat cloth, facing and edge binding, all from the backpack's palette. -->
+  <path d="M39 285 77 91q9-47 57-49l140-8q26-2 24 24l-43 208H80q-32 0-41 19Z" fill="#b84ded"/>
  </g>
- <path d="M218 97a64 64 0 1 0-1 117 54 54 0 0 1 1-117Z" fill="#ffe0a2" transform="rotate(-16 170 150)"/>
+ <path d="M82 242h159l38-184 5-5v10l-39 188H82q-14 0-27 6l3-12q10-3 24-3Z" fill="#9d3dc9"/>
+ <path d="M59 249 89 94q7-33 47-36l135-8" fill="none" stroke="#dc7cfa" stroke-width="5.5" stroke-linecap="round"/>
+ <!-- Center the moon's visible mass on the cover plane, not on the pencil. -->
+ <path d="M215 104c-23-8-45 3-53 23-8 22 4 43 23 51 15 6 30 3 42-7-11 20-30 30-52 28-29-2-50-22-52-50-1-30 23-54 52-55 14-1 27 3 40 10Z" fill="#ffe2a0" transform="translate(6 6)"/>
+ <path d="M243 72q2 12 13 14-11 3-13 15-3-12-14-15 11-2 14-14Z" fill="#ffe9c3"/>
  <!-- Pencil uses the same pink as the backpack patch, with a darker flat side. -->
  <g stroke="#2d103e" stroke-width="9.5" stroke-linejoin="round">
   <path d="M218 302 318 99q8-17 23-19 20 0 24 18 2 7-2 16L264 319l-48 24Z" fill="#ff9fda"/>
