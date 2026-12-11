@@ -1,4 +1,4 @@
 # Luna’s diary · HUD icon
 
 Source: [approved 06 moon design](../../../../../docs/design/media/hud/luna-diary-06-moon.webp).
-The book and pencil use the approved illustration with its board background masked out, an antialiased plum contour, a thin pale outer line, and a soft offset shadow. Hover adds a diffuse glow behind that contour. Keep this icon separate from the Bestiary, Ori’s Catalog and inventory/tools.
+The painting keeps the approved cover, crescent and pencil. The uneven edge has been replaced by a single dark silhouette, rebuilt at 840×758 from the traced outline. In the HUD it is minified with linear mipmaps. Hover changes scale only.

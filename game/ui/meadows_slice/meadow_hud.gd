@@ -8,8 +8,6 @@ const INK := Color("#3d255e")
 const STICKER_INK := Color("#3f154e")
 const STICKER_SHADOW_TINT := Color(1.0, 1.0, 1.0, .72)
 const STICKER_MATTE_PAD := 6.0
-const STICKER_HOVER_SHADER = preload("res://assets/meadows_slice/ui/sticker_hover.gdshader")
-const STICKER_HOVER_PAD := 11.0 # Same logical padding as the shader UV expansion.
 const STICKER_MATTE_ROOT := "res://assets/meadows_slice/ui/sticker_mattes/"
 const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
@@ -41,9 +39,9 @@ const CLOCK_SIZE := Vector2(110.0, 34.0)
 const CLOCK_TEXT_BASELINE := 24.0
 const DIARY_ART = preload("res://assets/meadows_slice/ui/diary/luna-diary.webp")
 const DIARY_SIZE := Vector2(116.0, 112.0)
-const CURSOR_DEFAULT = preload("res://assets/ui/cursor/prism.png")
-const CURSOR_HOVER = preload("res://assets/ui/cursor/prism_hover.png")
-const CURSOR_HOTSPOT := Vector2(4,4)
+const HOVER_SCALE := 1.06
+const HOVER_RESPONSE := 20.0
+const HOVER_IDS: Array[String] = ["BACKPACK", "LUNA_DIARY", "WAND_SLOT", "SPELL_0", "SPELL_1", "SPELL_2", "SPELL_3"]
 const CLOCK_TEXT_SIZE := 21
 const CLOCK_TEXT_X_SCALE := .86
 const MAP_PLAYER_WIDTH := 36.0
@@ -95,7 +93,6 @@ var map_large := false
 var _world_map := WORLD_MAP.new()
 var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
-var _sticker_hover := TextureRect.new()
 var _diary_art := TextureRect.new()
 var _bag_matte := TextureRect.new()
 var _tool_mattes := {}
@@ -106,6 +103,7 @@ var _slot_locked: StyleBoxFlat
 var _slot_focus: StyleBoxFlat
 var _bag_art := TextureRect.new()
 var _hover_target := ""
+var _hover_scales := PackedFloat32Array([1.0,1.0,1.0,1.0,1.0,1.0,1.0])
 var bag_open := false:
 	set(value):
 		bag_open = value
@@ -165,15 +163,6 @@ func setup(view: Node) -> void:
 	_bag_shadow.texture = _soft_shadow
 	_bag_shadow.self_modulate = STICKER_SHADOW_TINT
 	add_child(_bag_shadow)
-	_sticker_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sticker_hover.show_behind_parent = true
-	_sticker_hover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_sticker_hover.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var glow := ShaderMaterial.new()
-	glow.shader = STICKER_HOVER_SHADER
-	_sticker_hover.material = glow
-	_sticker_hover.hide()
-	add_child(_sticker_hover)
 	_bag_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bag_matte.show_behind_parent = true
 	_bag_matte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -190,8 +179,10 @@ func setup(view: Node) -> void:
 	_diary_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_diary_art.show_behind_parent = true
 	_diary_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_diary_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_diary_art.texture = DIARY_ART
+	_diary_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var diary_image := DIARY_ART.get_image()
+	diary_image.generate_mipmaps()
+	_diary_art.texture = ImageTexture.create_from_image(diary_image)
 	add_child(_diary_art)
 	add_child(_world_map)
 	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -207,26 +198,41 @@ func _resize_map() -> void:
 	var visible_size := get_viewport_rect().size
 	_world_map.size = Vector2(680,440)*vitals_scale(visible_size)
 	_world_map.position = (visible_size-_world_map.size)*.5
-	var diary := diary_rect()
-	_diary_art.position = diary.position
-	_diary_art.size = diary.size
+	_layout_diary()
 	_update_bag_art()
 	queue_redraw()
 
 
 func _update_bag_art() -> void:
-	var r := bag_rect()
 	_bag_art.texture = art("inventory/backpack_open" if bag_open else "inventory/backpack_closed")
-	_bag_art.position = screen(r.position)
-	_bag_art.size = screen(r.size)
-	var matte := r.grow(STICKER_MATTE_PAD)
 	_bag_matte.texture = BAG_MATTE_OPEN if bag_open else BAG_MATTE_CLOSED
-	_bag_matte.position = screen(matte.position)
-	_bag_matte.size = screen(matte.size)
-	var shadow := r.grow_individual(20.0, 11.0, 20.0, 22.0)
-	_bag_shadow.position = screen(shadow.position)
-	_bag_shadow.size = screen(shadow.size)
-	_update_sticker_hover()
+	_layout_bag()
+
+
+func _scale_face(r: Rect2, pivot: Vector2, factor: float) -> Rect2:
+	return Rect2(pivot + (r.position - pivot) * factor, r.size * factor)
+
+
+func _place_art(node: TextureRect, r: Rect2) -> void:
+	node.position = r.position
+	node.size = r.size
+
+
+func _layout_bag() -> void:
+	var r := bag_rect()
+	var pivot := r.get_center()
+	var factor := _hover_scales[0]
+	var matte := _scale_face(r.grow(STICKER_MATTE_PAD), pivot, factor)
+	var shadow := _scale_face(r.grow_individual(20.0, 11.0, 20.0, 22.0), pivot, factor)
+	r = _scale_face(r, pivot, factor)
+	_place_art(_bag_art, Rect2(screen(r.position), screen(r.size)))
+	_place_art(_bag_matte, Rect2(screen(matte.position), screen(matte.size)))
+	_place_art(_bag_shadow, Rect2(screen(shadow.position), screen(shadow.size)))
+
+
+func _layout_diary() -> void:
+	var r := diary_rect()
+	_place_art(_diary_art, _scale_face(r, r.get_center(), _hover_scales[1]))
 
 
 # Show hover feedback on visible controls, including the reserved diary icon.
@@ -241,51 +247,22 @@ func hover_target_at(point: Vector2) -> String:
 	return ""
 
 
-func update_pointer_feedback(point: Vector2, enabled: bool) -> void:
-	var next := hover_target_at(point) if enabled else ""
-	if next == _hover_target:
-		return
-	var pointer_changed := next.is_empty() != _hover_target.is_empty()
-	_hover_target = next
-	_update_sticker_hover()
-	if pointer_changed:
-		_set_hover_cursor(not next.is_empty())
+func update_pointer_feedback(point: Vector2, enabled: bool, dt: float) -> void:
+	_hover_target = hover_target_at(point) if enabled else ""
+	var weight := 1.0 - exp(-maxf(0.0,dt) * HOVER_RESPONSE)
+	for i in HOVER_IDS.size():
+		var want := HOVER_SCALE if HOVER_IDS[i] == _hover_target else 1.0
+		var prev := _hover_scales[i]
+		var next := lerpf(prev, want, weight)
+		if absf(next - want) < .00015:
+			next = want
+		if is_equal_approx(prev, next):
+			continue
+		_hover_scales[i] = next
+		match i:
+			0: _layout_bag()
+			1: _layout_diary()
 	queue_redraw()
-
-
-func _update_sticker_hover() -> void:
-	var face: Rect2
-	var source: Texture2D
-	match _hover_target:
-		"BACKPACK":
-			face = _bag_matte.get_rect()
-			source = _bag_matte.texture
-		"LUNA_DIARY":
-			face = diary_rect()
-			source = DIARY_ART
-		_:
-			_sticker_hover.hide()
-			return
-	var k := vitals_scale(get_viewport_rect().size)
-	var padded := face.grow(STICKER_HOVER_PAD * k)
-	_sticker_hover.texture = source
-	_sticker_hover.position = padded.position
-	_sticker_hover.size = padded.size
-	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("art_size", face.size / k)
-	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("sticker_art", source)
-	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("soft_only", _hover_target == "LUNA_DIARY")
-	_sticker_hover.show()
-
-
-func _set_hover_cursor(lit: bool) -> void:
-	if DisplayServer.get_name() != "headless":
-		Input.set_custom_mouse_cursor(CURSOR_HOVER if lit else CURSOR_DEFAULT,
-			Input.CURSOR_ARROW, CURSOR_HOTSPOT)
-
-
-func _exit_tree() -> void:
-	if not _hover_target.is_empty():
-		_set_hover_cursor(false)
 
 
 func toggle_world_map() -> void:
@@ -664,23 +641,24 @@ func draw_prism_tool(center: Vector2, radius: float) -> void:
 	draw_texture_rect(PRISM_FOREGROUND, Rect2(center - icon * 0.5, icon), false)
 
 
-func draw_hover_rim(center: Vector2, radius: float) -> void:
-	draw_arc(center, radius, 0.0, TAU, 64, Color("#efd9ff6e"), 5.0, true)
-	draw_arc(center, radius, 0.0, TAU, 64, Color("#fff1c8"), 1.65, true)
+func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
+	var k := vitals_scale(get_viewport_rect().size)
+	draw_set_transform(tool_center() + offset * k, 0, Vector2.ONE * (k * factor))
 
 
 func draw_tools() -> void:
+	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 	if active_tool() == "wand" and not owner_view.projection.carried:
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
 		return
 	if active_tool() == "wand":
 		for i in SPELL_COUNT:
-			var p := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
+			var offset := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
+			_set_tool_draw_scale(offset, _hover_scales[3 + i])
+			var p := Vector2.ZERO
 			var chosen: bool = i == owner_view.magic.selected
 			var cooldown: float = owner_view.magic.cooldowns[i]
 			draw_double_halo(p, SPELL_RADIUS + 1.0, 1.0 if chosen else .75)
-			if _hover_target == "SPELL_%d" % i:
-				draw_hover_rim(p, SPELL_RADIUS + 1.5)
 			var art_size := _spell_images[i].get_size()
 			var icon_size := art_size * (26.0 / maxf(art_size.x, art_size.y))
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
@@ -692,6 +670,7 @@ func draw_tools() -> void:
 				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
+		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
 		# The approved symbol is separate from the holder so it stays untouched.
 		draw_texture_rect(WAND_FOREGROUND, Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
@@ -712,8 +691,6 @@ func draw_tools() -> void:
 			draw_texture_rect(matte, face.grow(STICKER_MATTE_PAD), false)
 		draw_texture_rect(icon, face, false)
 
-	if _hover_target == "WAND_SLOT":
-		draw_hover_rim(Vector2.ZERO, 51.5)
 
 
 func draw_map() -> void:

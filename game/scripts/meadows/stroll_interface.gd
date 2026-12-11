@@ -240,7 +240,7 @@ func _process(dt: float) -> void:
 		editor.modulate.a = selection.panel_opacity()
 		editor.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
-		get_window().has_focus() and _can_use_scene_controls() and _drag_id.is_empty())
+		get_window().has_focus() and _can_use_scene_controls() and _drag_id.is_empty(), dt)
 	hud.queue_redraw()
 
 func can_pick_advanced() -> bool:
