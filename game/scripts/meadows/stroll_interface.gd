@@ -445,6 +445,7 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 		Rect2(hud.screen(hud.bag_rect().position),hud.bag_rect().size*k).grow(4),
 		Rect2(view-Vector2(278,155)*k,Vector2(278,155)*k),
 		hud.map_rect().merge(hud.clock_rect()),
+		hud.diary_rect().grow(4.0 * k),
 	]
 	if id != "LUNA" and is_instance_valid(moon._sprite):
 		obstacles.append(_selection_rect("LUNA",luna_screen(),moon._sprite))

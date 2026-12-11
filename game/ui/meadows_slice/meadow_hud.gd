@@ -41,9 +41,11 @@ const CLOCK_ICONS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/clock/phase_icons/evening.svg"),
 	preload("res://assets/meadows_slice/ui/clock/phase_icons/night.svg"),
 ]
-const CLOCK_ROW_SIZE := Vector2(136.0, 36.0)
-const CLOCK_ICON_AREA := Rect2(1.0, 2.0, 32.0, 32.0)
-const CLOCK_TEXT_ORIGIN := Vector2(40.0, 29.0)
+const CLOCK_STACK_SIZE := Vector2(110.0, 61.0)
+const CLOCK_TEXT_BASELINE := 23.0
+const CLOCK_ICON_SIZE := 34.0
+const DIARY_ART = preload("res://assets/meadows_slice/ui/diary/luna-diary.webp")
+const DIARY_SIZE := Vector2(58.0, 56.0)
 const CLOCK_TEXT_SIZE := 21
 const CLOCK_TEXT_X_SCALE := .86
 const MAP_PLAYER_WIDTH := 36.0
@@ -235,9 +237,23 @@ func map_rect() -> Rect2:
 func clock_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
 	var map := map_rect()
-	var size_px := CLOCK_ROW_SIZE * k
+	var size_px := CLOCK_STACK_SIZE * k
 	var top := map.end.y + 7.0 * k if map_visible else 12.0 * k
 	return Rect2(Vector2(map.get_center().x - size_px.x * .5, top), size_px)
+
+func clock_icon_rect() -> Rect2:
+	var k := vitals_scale(get_viewport_rect().size)
+	var stack := clock_rect()
+	return Rect2(Vector2(stack.get_center().x - CLOCK_ICON_SIZE * .5 * k,
+		stack.position.y + 26.0 * k), Vector2.ONE * CLOCK_ICON_SIZE * k)
+
+
+func diary_rect() -> Rect2:
+	var k := vitals_scale(get_viewport_rect().size)
+	var size_px := DIARY_SIZE * k
+	var center_x := PORTRAIT_CENTER.x * vital_block_scale()
+	var top := (PORTRAIT_CENTER.y + 60.0) * vital_block_scale() + 10.0 * k
+	return Rect2(Vector2(center_x - size_px.x * .5, top), size_px)
 
 
 func tool_center() -> Vector2:
@@ -274,6 +290,7 @@ func hit(point: Vector2) -> String:
 	for i in 3:
 		if vital_row_rect(i).has_point(q):return ["HEALTH","MANA","STAMINA"][i]
 	if clock_rect().has_point(point):return "CLOCK"
+	if diary_rect().has_point(point):return "LUNA_DIARY"
 	if map_visible and map_rect().has_point(point):return "MINIMAP"
 	if bag_rect().has_point(p):return "BACKPACK"
 	if bag_open:
@@ -312,6 +329,7 @@ func mouse_down(point: Vector2) -> bool:
 		picked.emit(id)
 		return true
 	match id:
+		"LUNA_DIARY":return true # Book contents are a separate feature; do not cast through it.
 		"BACKPACK":bag_open = not bag_open;slot_selected = -1;return true
 		"WAND_SLOT":
 			if active_tool() != "wand" or owner_view.projection.carried:
@@ -390,6 +408,8 @@ func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect(DIARY_ART, diary_rect(), false)
 	draw_clock()
 	draw_set_transform(Vector2.ZERO)
 	if map_visible:
@@ -424,7 +444,7 @@ func _draw() -> void:
 		word(Vector2(435,694),"Выбери цель",11,Color("#e4faff"))
 		var id := hit(get_viewport().get_mouse_position())
 		if id.is_empty():id = owner_view.world_hit(get_viewport().get_mouse_position())
-		if not id.is_empty():corners(anchor_for(id),selection_extent(id),Color("#a8f3ff"))
+		if not id.is_empty() and id != "LUNA_DIARY":corners(anchor_for(id),selection_extent(id),Color("#a8f3ff"))
 	if not target.is_empty():
 		corners(anchor_for(target),selection_extent(target),Color("#a8f3ff"))
 
@@ -532,13 +552,13 @@ func draw_clock() -> void:
 	var phase: int = owner_view.world_clock.phase()
 	var face := clock_rect()
 	var k := vitals_scale(get_viewport_rect().size)
-	draw_set_transform(face.position, 0, Vector2.ONE * k)
-	draw_texture_rect(CLOCK_ICONS[phase], CLOCK_ICON_AREA, false)
+	draw_texture_rect(CLOCK_ICONS[phase], clock_icon_rect(), false)
 
-	# The row has no plate: only outlined, high-contrast type over the world.
-	draw_set_transform(face.position + CLOCK_TEXT_ORIGIN * k, 0,
-		Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
+	# Center the actual label (not its former row) above the phase icon.
 	var label := clock_string()
+	var label_width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, CLOCK_TEXT_SIZE).x
+	draw_set_transform(Vector2(face.get_center().x - label_width * CLOCK_TEXT_X_SCALE * k * .5,
+		face.position.y + CLOCK_TEXT_BASELINE * k), 0, Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
 	draw_string_outline(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		CLOCK_TEXT_SIZE, 6, Color("#281632"))
 	draw_string(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
