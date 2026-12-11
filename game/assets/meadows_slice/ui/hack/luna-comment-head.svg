@@ -1,20 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="93" height="93" viewBox="1 1 62 62">
-  <g stroke="#613b77" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M17 25Q20 21 32 21Q44 21 47 25L48 35Q55 40 51 46Q56 54 48 57Q42 63 36 58Q32 61 28 58Q22 63 16 57Q8 54 13 46Q9 40 16 35Z" fill="#ec89cd"/>
-    <path d="M20 33Q21 27 32 27Q43 27 44 33L45 44Q44 53 32 55Q20 53 19 44Z" fill="#ffdbbf"/>
-    <path d="M17 29L18 17Q18 7 28 5Q37 3 45 13L51 18L43 19L46 27Z" fill="#cd9ff5"/>
-    <path d="M17 25Q27 24 44 19L46 27L16 32Z" fill="#e476c1" stroke-width="2"/>
-    <path d="M7 32Q18 25 36 23Q49 21 56 24Q61 28 54 31Q39 32 17 38Q7 39 7 32Z" fill="#c19af3"/>
-    <path d="M28 8L30 13L35 15L30 17L28 22L26 17L21 15L26 13Z" fill="#ffdf95" stroke="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="2 1 60 60">
+  <!-- Approved vector option 05; neutral resting face for parameter tooltips. -->
+  <g stroke="#5f3971" stroke-width="2.05" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#df85c4" d="M16 31q-7 5-5 12l-3 7q2 5 10 4 3 7 10 2l4 2 4-2q7 5 10-2 8 1 10-4l-3-7q2-7-5-12z"/>
+<path fill="#ffdcc2" d="M20 33q5 1 12-4 7 5 12 4l1 9q-1 10-13 13-12-3-13-13z"/>
+<path fill="#9765d5" d="M12 30q8-11 9-19 1-6 9-8 10-1 19 13l7 4-8 1 1 8z"/>
+<path fill="#df81bf" stroke="none" d="M15 25q14-1 31-8l-1 5 2 5-35 5z"/>
+<path fill="#c29cf1" d="M5 34q0-5 20-10 27-7 34-3 4 4-4 7-22 4-41 11-7 1-9-5z"/>
+<path fill="#ffe194" stroke="none" d="M29 7l2 4 5 1-5 2-2 5-2-5-5-2 5-1z"/>
+<path d="M22 38q2-3 5-2m10 0q3-1 5 2" fill="none" stroke="#99587f" stroke-width="1.7"/>
+<ellipse cx="25.5" cy="41.5" rx="3" ry="3.8" fill="#593660" stroke="none"/><ellipse cx="38.5" cy="41.5" rx="3" ry="3.8" fill="#593660" stroke="none"/>
+<path d="M25 40h.1m13 0h.1" stroke="#fff4e8" stroke-width="1.9"/>
+<path d="M30 48.5h4" fill="none" stroke="#905271" stroke-width="1.6"/>
   </g>
-  <!-- Paired eyes share exactly the same geometry and sit on the same baseline. -->
-  <g fill="#4a2d68">
-    <ellipse cx="25.3" cy="42.5" rx="2.9" ry="3.9"/>
-    <ellipse cx="38.7" cy="42.5" rx="2.9" ry="3.9"/>
-  </g>
-  <g fill="#fff5ed">
-    <circle cx="24.6" cy="41.4" r="1"/>
-    <circle cx="38" cy="41.4" r="1"/>
-  </g>
-  <path d="M29.5 48Q32 50.3 34.5 48" fill="none" stroke="#794960" stroke-width="1.8" stroke-linecap="round"/>
 </svg>
