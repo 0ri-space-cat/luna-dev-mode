@@ -74,9 +74,10 @@ const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
 # Keep the original marker as the fallback for an unknown/older profile.
 const MAP_PLAYER_FALLBACK = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
+const MAP_CHIBI_LUNA = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna-chibi.svg")
 const MAP_PLAYER_BY_PROFILE := {
-	"LUNA": preload("res://assets/dialogue/stickers/luna.png"),
-	"LUNA_CHIBI": preload("res://assets/dialogue/stickers/luna-chibi.png"),
+	"LUNA": MAP_CHIBI_LUNA,
+	"LUNA_CHIBI": MAP_CHIBI_LUNA,
 	"ONI": preload("res://assets/dialogue/stickers/oni.png"),
 	"YUKI": preload("res://assets/dialogue/stickers/yuki.png"),
 	"TOFFI": preload("res://assets/dialogue/stickers/toffi.png"),
@@ -87,7 +88,7 @@ const MAP_PLAYER_BY_PROFILE := {
 const MAP_STICKERS := {
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
 	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg"),
-	"turtle": preload("res://assets/meadows_slice/characters/turtle/turtle-0.webp"),
+	"turtle": preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle.svg"),
 	"cat": preload("res://assets/meadows_slice/ui/minimap/clean/cat.svg"),
 	"fridge": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fridge.svg"),
 	"wood": preload("res://assets/meadows_slice/ui/minimap/clean/wood.svg"),
@@ -744,6 +745,7 @@ func refresh_map_player() -> void:
 	var current := map_player_texture(owner_view.active_character_key())
 	if _map_player_icon.texture != current:
 		_map_player_icon.texture = current
+		_map_player_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if current == MAP_CHIBI_LUNA or current == MAP_PLAYER_FALLBACK else CanvasItem.TEXTURE_FILTER_NEAREST
 	var k := vitals_scale(get_viewport_rect().size)
 	var width := maxf(1.0, roundf(MAP_PLAYER_WIDTH * k))
 	var dimensions := Vector2(width, maxf(1.0, roundf(width * current.get_height() / current.get_width())))
