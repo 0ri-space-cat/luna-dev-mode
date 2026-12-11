@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="758" viewBox="0 0 420 379">
+ <path d="M37 289 74 87Q83 36 139 33L283 27Q311 26 320 57L327 68Q348 66 367 79Q380 93 367 126L308 303Q299 328 271 335L226 357Q207 364 197 346H79Q33 345 33 310Z" transform="translate(0 6)" fill="#1e0f2c" opacity=".22"/>
+ <g stroke="#2d103e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Back cover and the single, flat block of pages. -->
+  <path d="M60 236 114 87Q119 64 144 62l143-9q34-1 35 25l-26 223q-2 23-25 28H81q-40 0-40-35 1-30 19-58Z" fill="#72349f"/>
+  <path d="M72 256h185l-12 57H80q-29 0-29-27 0-21 21-30Z" fill="#ffe5aa"/>
+  <path d="M73 292h166" fill="none" stroke="#cb8e6d" stroke-width="5"/>
+  <!-- One cover color, one inset band; no gradients or specular glints. -->
+  <path d="M39 285 77 91q9-47 57-49l140-8q26-2 24 24l-43 208H80q-32 0-41 19Z" fill="#bd4ef5"/>
+  <path d="M54 257 87 93q8-34 47-37l139-7q13-1 11 13l-39 189H82q-14 0-28 6Z" fill="none" stroke="#8c33bf" stroke-width="5.5"/>
+ </g>
+ <path d="M218 97a64 64 0 1 0-1 117 54 54 0 0 1 1-117Z" fill="#ffe0a2" transform="rotate(-16 170 150)"/>
+ <!-- Pencil uses the same pink as the backpack patch, with a darker flat side. -->
+ <g stroke="#2d103e" stroke-width="9.5" stroke-linejoin="round">
+  <path d="M218 302 318 99q8-17 23-19 20 0 24 18 2 7-2 16L264 319l-48 24Z" fill="#ff9fda"/>
+  <path d="M218 302 264 319l-48 24Z" fill="#ffe5aa"/>
+  <path d="m306 125 46 21-12 25-46-21Z" fill="#f3c7f5"/>
+ </g>
+ <path d="m256 310 81-166 9 4-82 168Z" fill="#d95cb0"/>
+ <path d="m216 343 1-17 14 8Z" fill="#2d103e"/>
+</svg>

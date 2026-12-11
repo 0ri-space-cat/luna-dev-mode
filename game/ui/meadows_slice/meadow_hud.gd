@@ -43,7 +43,7 @@ const SPELL_ART: Array[Texture2D] = [
 const SPELL_COUNT := 4
 const CLOCK_SIZE := Vector2(110.0, 34.0)
 const CLOCK_TEXT_BASELINE := 24.0
-const DIARY_ART = preload("res://assets/meadows_slice/ui/diary/luna-diary.webp")
+const DIARY_ART = preload("res://assets/meadows_slice/ui/diary/luna-diary-flat.svg")
 const DIARY_SIZE := Vector2(116.0, 112.0)
 const HOVER_SCALE := 1.06
 const HOVER_RESPONSE := 20.0
@@ -663,14 +663,16 @@ func draw_tools() -> void:
 			var p := Vector2.ZERO
 			var chosen: bool = i == owner_view.magic.selected
 			var cooldown: float = owner_view.magic.cooldowns[i]
-			draw_double_halo(p, SPELL_RADIUS + 1.0, 1.0 if chosen else .75)
+			var shade := Vector2.ONE * (SPELL_RADIUS + 11.0)
+			draw_texture_rect(_soft_shadow, Rect2(p + Vector2(0, 2.0) - shade, shade * 2.0),
+				false, STICKER_SHADOW_TINT)
 			var art_size := _spell_images[i].get_size()
-			var icon_size := art_size * (29.0 / maxf(art_size.x, art_size.y))
+			var icon_size := art_size * (40.0 / maxf(art_size.x, art_size.y))
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:
-				draw_arc(p, SPELL_RADIUS - .55, deg_to_rad(199.0), deg_to_rad(311.0), 32,
-					Color("#ddb9ff"), 1.1, true)
+				draw_arc(p, SPELL_RADIUS + 1.4, deg_to_rad(197.0), deg_to_rad(310.0), 32,
+					Color("#fff2df"), 1.6, true)
 			if cooldown > 0.0:
 				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
