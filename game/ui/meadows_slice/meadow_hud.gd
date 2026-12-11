@@ -96,6 +96,7 @@ var _world_map := WORLD_MAP.new()
 var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
 var _sticker_hover := TextureRect.new()
+var _diary_art := TextureRect.new()
 var _bag_matte := TextureRect.new()
 var _tool_mattes := {}
 var _slot_ink: StyleBoxFlat
@@ -186,6 +187,12 @@ func setup(view: Node) -> void:
 	bag_material.shader = BAG_EDGE
 	_bag_art.material = bag_material
 	add_child(_bag_art)
+	_diary_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_diary_art.show_behind_parent = true
+	_diary_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_diary_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_diary_art.texture = DIARY_ART
+	add_child(_diary_art)
 	add_child(_world_map)
 	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_map.landmarks = WORLD_MAP.LANDMARKS
@@ -200,6 +207,9 @@ func _resize_map() -> void:
 	var visible_size := get_viewport_rect().size
 	_world_map.size = Vector2(680,440)*vitals_scale(visible_size)
 	_world_map.position = (visible_size-_world_map.size)*.5
+	var diary := diary_rect()
+	_diary_art.position = diary.position
+	_diary_art.size = diary.size
 	_update_bag_art()
 	queue_redraw()
 
@@ -263,6 +273,7 @@ func _update_sticker_hover() -> void:
 	_sticker_hover.size = padded.size
 	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("art_size", face.size / k)
 	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("sticker_art", source)
+	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("soft_only", _hover_target == "LUNA_DIARY")
 	_sticker_hover.show()
 
 
@@ -470,7 +481,6 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
 	draw_set_transform(Vector2.ZERO)
-	draw_texture_rect(DIARY_ART, diary_rect(), false)
 	draw_clock()
 	draw_set_transform(Vector2.ZERO)
 	if map_visible:

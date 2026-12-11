@@ -6,6 +6,7 @@ const Visual = preload("res://scripts/meadows/luna_stroll_visual.gd")
 const Catalog := "res://data/meadows/stroll_catalog.json"
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
+const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
 const EXTENT := Vector2i(1280,720)
 const FIELD := Rect2(162, 325, 978, 238)
 const TREE_FOOT := Vector2(970, 500)
@@ -95,9 +96,12 @@ func _build_art() -> void:
 	plate.centered = false
 	plate.z_index = -20
 	add_child(plate)
+	var fall_material := ShaderMaterial.new()
+	fall_material.shader = FALL_EDGES
 	for spec in [["far",Vector2(477,29)], ["near",Vector2(106,195)]]:
 		var fall := Sprite2D.new()
 		fall.texture = load(WORLD + "falls_%s.webp" % spec[0])
+		fall.material = fall_material
 		fall.hframes = 4
 		fall.vframes = 3
 		fall.centered = false
