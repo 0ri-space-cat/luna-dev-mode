@@ -8,12 +8,14 @@ const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome-soft-violet.pn
 const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
 const COMMENT_DELAY := .44
 const COMMENT_SIZE := Vector2(236,89)
-const ROW_LABEL_MAX := 11
+const ROW_LABEL_PT := 10
+const ROW_LABEL_BOUNDS := Rect2(30,0,140,26)
 # Player-facing captions only; save values, chart keys and permissions are unchanged.
 const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
 
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
+const SWITCH_LOCK = preload("res://assets/meadows_slice/ui/hack/switch-lock.svg")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
@@ -57,9 +59,13 @@ var _comment_rows: Array[Control] = []
 var _comment_fade: Tween
 var _hover_row: Control
 var _row_focus_style: StyleBoxFlat
+var _row_font: FontVariation
 
 func _ready() -> void:
 	size = SIZE
+	_row_font = FontVariation.new()
+	_row_font.base_font = PIXEL
+	_row_font.spacing_glyph = -1
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
 	_row_focus_style = StyleBoxFlat.new()
@@ -241,20 +247,22 @@ func show_tab(tab: String) -> void:
 		accent.hide()
 		row.set_meta("hover_accent", accent)
 
-		_label(row,Rect2(11,0,123,26),str(APPROVED_LABELS.get(key.to_lower(),field.get("label",key))).to_upper(),ROW_LABEL_MAX)
+		var caption := str(APPROVED_LABELS.get(key.to_lower(),field.get("label",key))).to_upper()
+		var field_label := _label(row,ROW_LABEL_BOUNDS,caption,ROW_LABEL_PT)
+		field_label.add_theme_font_override("font",_row_font)
+		field_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if _row_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,ROW_LABEL_PT).x > ROW_LABEL_BOUNDS.size.x:
+			field_label.mouse_filter = Control.MOUSE_FILTER_PASS
+			field_label.tooltip_text = caption
 		var icon := _parameter_icon(key)
 		if icon != null:
 			var glyph := _texture(row,icon,Rect2(2,1,24,24))
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var field_label := row.get_child(1) as Label
-		field_label.position.x = 30 if icon != null else 11
-		field_label.size.x = 104 if icon != null else 123
-		field_label.add_theme_font_size_override("font_size", _fit_row_label(field_label.text,field_label.size.x))
 		var kind: String = field.get("kind","")
 		if value is bool and field.get("readonly",false):
 			_add_switch(row,key,value,true)
 		elif field.get("readonly",false):
-			_label(row,Rect2(150,0,96,26),str(value),10,MUTED,true)
+			_label(row,Rect2(172,0,76,26),str(value),10,MUTED,true)
 		elif kind == "bool":
 			_add_switch(row,key,bool(value),false)
 		elif kind in ["enum","color"]:
@@ -267,7 +275,7 @@ func show_tab(tab: String) -> void:
 			drop.item_selected.connect(func(idx: int):pending[key]=drop.get_item_metadata(idx))
 			drop.add_theme_font_size_override("font_size",11)
 			row.add_child(drop)
-			_layout(drop,Rect2(141,1,109,24))
+			_layout(drop,Rect2(172,1,78,24))
 			controls[key] = drop
 		else:
 			var slider := HSlider.new()
@@ -275,21 +283,21 @@ func show_tab(tab: String) -> void:
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(139,11,66,7))
+			_texture(row,TRACK,Rect2(174,11,40,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
 			var update_progress := func(v: float):
 				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
-				_layout(progress,Rect2(143,13,58.0 * clampf(t,0.0,1.0),2))
+				_layout(progress,Rect2(176,13,36.0 * clampf(t,0.0,1.0),2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,KNOB)
 			row.add_child(slider)
-			_layout(slider,Rect2(135,2,66,22))
+			_layout(slider,Rect2(172,2,43,22))
 			var box := LineEdit.new()
 			box.text = _format_value(slider.value,kind)
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -300,7 +308,7 @@ func show_tab(tab: String) -> void:
 			box.add_theme_stylebox_override("normal",capsule)
 			box.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 			row.add_child(box)
-			_layout(box,Rect2(205,2,44,22))
+			_layout(box,Rect2(216,2,34,22))
 			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				if new_text.is_valid_float():
@@ -320,13 +328,15 @@ func _add_switch(row: Control, key: String, value: bool, locked: bool) -> void:
 		sw.add_theme_icon_override(n,ImageTexture.create_from_image(Image.create_empty(1,1,false,Image.FORMAT_RGBA8)))
 	sw.button_pressed = value
 	row.add_child(sw)
-	_layout(sw,Rect2(199,2,43,22))
+	_layout(sw,Rect2(206,0,49,26))
 	var picture := _texture(row,_switch_skin(value),Rect2(180,-13,95,71))
 	if locked:
 		sw.disabled = true
 		sw.focus_mode = Control.FOCUS_NONE
 		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		picture.modulate = Color(1,1,1,.64)
+		picture.modulate = Color(1,1,1,.85)
+		var lock_mark := _texture(row,SWITCH_LOCK,Rect2(192,7,12,12))
+		row.set_meta("readonly_lock_mark", lock_mark)
 		row.set_meta("readonly_switch", sw)
 		return
 	sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
@@ -339,13 +349,6 @@ func _parameter_icon(key: String) -> Texture2D:
 	if slot < 0:
 		return null
 	return _cut(PARAMETER_ART,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64))
-
-
-func _fit_row_label(content: String, width: float) -> int:
-	for pts in range(ROW_LABEL_MAX, 7, -1):
-		if PIXEL.get_string_size(content, HORIZONTAL_ALIGNMENT_LEFT, -1, pts).x <= width:
-			return pts
-	return 8
 
 
 func _create_comment_panel() -> void:
