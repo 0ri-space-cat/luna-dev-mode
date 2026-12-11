@@ -47,28 +47,26 @@ func _test() -> void:
 	ui._step_comment_hover(pos, .20, true)
 	assert(not ui._comment_panel.visible, "No popup while skimming rows.")
 	assert((row.get_meta("hover_accent") as Panel).visible, "The row highlights before the thought appears.")
-	var asleep_row: Control
+	var captions := {}
 	for candidate: Control in ui._comment_rows:
-		if candidate.get_meta("comment_field") == "asleep":
-			asleep_row = candidate
-	assert(asleep_row != null and asleep_row.has_meta("readonly_switch"))
-	assert(asleep_row.get_meta("readonly_lock_mark").texture == ui.SWITCH_LOCK)
-	assert(not ui._comment_rows[4].has_meta("readonly_lock_mark"))
+		captions[candidate.get_meta("comment_field")] = (candidate.get_child(1) as Label).text
+	assert(not captions.has("asleep") and not captions.has("health"))
+	assert(captions["alive"] == "IS_ALIVE" and captions["rideable"] == "RIDE_ALLOWED" and captions["pickable"] == "PICK_ALLOWED")
 	var pick_switch := ui.controls["pickable"] as CheckButton
 	assert(not pick_switch.button_pressed and not pick_switch.disabled)
 	pick_switch.button_pressed = true
 	assert(ui.pending["pickable"] == true)
 	pick_switch.button_pressed = false
-	assert(asleep_row.get_child(1).text == "IS_ASLEEP")
-	assert(ui._comment_rows[1].get_child(1).text == "IS_ALIVE")
 	assert(ui.PARAMETER_ART.resource_path.ends_with("/parameter-icons-outline.svg"))
-	assert(ui._comment_rows[4].get_child(1).text == "PICK_ALLOWED")
-	var sleep_switch := asleep_row.get_meta("readonly_switch") as CheckButton
-	assert(sleep_switch.disabled and not sleep_switch.button_pressed and not ui.controls.has("asleep"))
+	var filtered := Editor.editable_tabs({
+		"Смешанная": [{"id":"asleep","readonly":true}, {"id":"rideable","kind":"bool"}],
+		"Пустая": [{"id":"time","readonly":true}],
+	})
+	assert(filtered.keys() == ["Смешанная"] and filtered["Смешанная"].size() == 1)
 
 	ui._step_comment_hover(pos, .25, true)
 	assert(ui._comment_panel.visible)
-	assert(ui._comment_line.text == Comments.line_for("luna","MEADOWS_FOX","health"))
+	assert(ui._comment_line.text == Comments.line_for("luna","MEADOWS_FOX",row.get_meta("comment_field")))
 	assert(ui._comment_face.texture == ui.COMMENT_LUNA)
 	assert(not ui._comment_panel.get_global_rect().intersects(row.get_global_rect()))
 	assert(ui._comment_panel.mouse_filter == Control.MOUSE_FILTER_IGNORE)
@@ -100,7 +98,8 @@ func _test() -> void:
 			var field_label := field_row.get_child(1) as Label
 			assert(field_label.position.x == ui.ROW_LABEL_BOUNDS.position.x)
 			assert(field_label.get_theme_font_size("font_size") == ui.ROW_LABEL_PT)
-			var line_font := field_label.get_theme_font("font")
+			var line_font := field_label.get_theme_font("font") as FontVariation
+			assert(line_font == ui._row_font and line_font.spacing_glyph == ui.ROW_LABEL_TRACKING)
 			assert(line_font.get_string_size(field_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,ui.ROW_LABEL_PT).x <= field_label.size.x, field_label.text + " should not be truncated")
 	assert(scene.commit_target("MEADOWS_FOX", {"ai_enabled":false}))
 	assert(not fox.get_parameter("ai_enabled"))

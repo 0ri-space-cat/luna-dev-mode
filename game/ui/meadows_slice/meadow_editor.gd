@@ -9,13 +9,13 @@ const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
 const COMMENT_DELAY := .44
 const COMMENT_SIZE := Vector2(236,89)
 const ROW_LABEL_PT := 10
+const ROW_LABEL_TRACKING := -1
 const ROW_LABEL_BOUNDS := Rect2(30,0,140,26)
 # Player-facing captions only; save values, chart keys and permissions are unchanged.
-const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
+const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","rideable":"RIDE_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
 
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
-const SWITCH_LOCK = preload("res://assets/meadows_slice/ui/hack/switch-lock.svg")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
@@ -65,7 +65,7 @@ func _ready() -> void:
 	size = SIZE
 	_row_font = FontVariation.new()
 	_row_font.base_font = PIXEL
-	_row_font.spacing_glyph = -1
+	_row_font.spacing_glyph = ROW_LABEL_TRACKING
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
 	_row_focus_style = StyleBoxFlat.new()
@@ -124,6 +124,18 @@ func _hit(parent: Control, bounds: Rect2, tip: String, cb: Callable) -> Button:
 	_layout(button, bounds)
 	return button
 
+static func editable_tabs(source: Dictionary) -> Dictionary:
+	var filtered := {}
+	for tab: String in source:
+		var editable: Array[Dictionary] = []
+		for field: Dictionary in source[tab]:
+			if not field.get("readonly",false):
+				editable.append(field)
+		if not editable.is_empty():
+			filtered[tab] = editable
+	return filtered
+
+
 func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: Vector2) -> void:
 	id = target
 	_comment_speaker = str(spec.get("comment_speaker", "luna"))
@@ -137,7 +149,10 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 			continue
 		remove_child(child)
 		child.queue_free()
-	entries = spec.get("tabs", {})
+	entries = editable_tabs(spec.get("tabs", {}))
+	if entries.is_empty():
+		hide()
+		return
 	var title := str(spec.get("title", target))
 	var portrait := spec.get("portrait") as Texture2D
 	if portrait == null and id in ["LUNA","PORTRAIT"]:
@@ -259,12 +274,8 @@ func show_tab(tab: String) -> void:
 			var glyph := _texture(row,icon,Rect2(2,1,24,24))
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		var kind: String = field.get("kind","")
-		if value is bool and field.get("readonly",false):
-			_add_switch(row,key,value,true)
-		elif field.get("readonly",false):
-			_label(row,Rect2(172,0,76,26),str(value),10,MUTED,true)
-		elif kind == "bool":
-			_add_switch(row,key,bool(value),false)
+		if kind == "bool":
+			_add_switch(row,key,bool(value))
 		elif kind in ["enum","color"]:
 			var drop := OptionButton.new()
 			for i_opt in field.get("choices",[]).size():
@@ -319,7 +330,7 @@ func show_tab(tab: String) -> void:
 			controls[key] = slider
 		i += 1
 
-func _add_switch(row: Control, key: String, value: bool, locked: bool) -> void:
+func _add_switch(row: Control, key: String, value: bool) -> void:
 	var sw := CheckButton.new()
 	sw.flat = true
 	for n in ["normal","hover","pressed","disabled","focus"]:
@@ -330,15 +341,6 @@ func _add_switch(row: Control, key: String, value: bool, locked: bool) -> void:
 	row.add_child(sw)
 	_layout(sw,Rect2(206,0,49,26))
 	var picture := _texture(row,_switch_skin(value),Rect2(180,-13,95,71))
-	if locked:
-		sw.disabled = true
-		sw.focus_mode = Control.FOCUS_NONE
-		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		picture.modulate = Color(1,1,1,.85)
-		var lock_mark := _texture(row,SWITCH_LOCK,Rect2(192,7,12,12))
-		row.set_meta("readonly_lock_mark", lock_mark)
-		row.set_meta("readonly_switch", sw)
-		return
 	sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
 	controls[key] = sw
 

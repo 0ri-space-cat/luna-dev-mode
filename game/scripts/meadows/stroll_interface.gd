@@ -432,7 +432,7 @@ func _picked_target(id: String) -> void:
 func open_target(id: String) -> bool:
 	if not hud.surveying or not can_pick_advanced() or not _target.is_empty():return false
 	var spec:=target_schema(id)
-	if spec.is_empty():return false
+	if Editor.editable_tabs(spec.get("tabs",{})).is_empty():return false
 	if not pause_world.begin(Pause.EDITOR,layer,actor):return false
 	fire.cancel_windup()
 	hud.surveying=false
@@ -922,14 +922,6 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if _ambient_patrols.has(body.entity_id):
 		schema["portrait"] = FOX_PORTRAIT if body.entity_id == FOX_ID else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
-		var general: Array = tabs.get("Общее",[])
-		var hp := _readonly("health",body.get_parameter("health"))
-		hp["label"] = "HEALTH"
-		var sleep := _readonly("asleep",body.get_parameter("asleep"))
-		sleep["label"] = "ASLEEP"
-		general.insert(0,hp)
-		general.insert(mini(2,general.size()),sleep)
-		tabs["Общее"] = general
 	return schema
 
 
