@@ -133,7 +133,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	add_child(scroll)
 	_layout(scroll,Rect2(30,157,258,174))
 	list = VBoxContainer.new()
-	list.add_theme_constant_override("separation",7)
+	list.add_theme_constant_override("separation",6)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	result = _label(self,Rect2(30,330,257,19),str(spec.get("hint","")),7,MUTED)
@@ -143,14 +143,32 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	place_near(near, screen_size)
 
 func place_near(near: Vector2, screen_size: Vector2) -> void:
-	var factor := minf(1.0, minf((screen_size.x-24.0)/SIZE.x,(screen_size.y-24.0)/SIZE.y))
-	scale = Vector2.ONE * maxf(.1, factor)
-	var dim := SIZE * scale
-	var right := near.x + 42
-	var left := near.x - dim.x - 42
-	var right_room := screen_size.x - right
-	var x := right if right_room >= dim.x + 12 or left < 12 and right_room >= near.x else left
-	position = Vector2(clampf(x,12,maxf(12,screen_size.x-dim.x-12)),clampf(near.y-dim.y*.42,12,maxf(12,screen_size.y-dim.y-12))).round()
+	place_around(Rect2(near,Vector2.ZERO),screen_size,[])
+
+func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> void:
+	# Port the cost order from placement36_reference.py, using viewport rects.
+	var margin := Vector2(15,14)
+	var factor := minf(1.0,minf((screen_size.x-2.0*margin.x)/SIZE.x,(screen_size.y-2.0*margin.y)/SIZE.y))
+	scale = Vector2.ONE*maxf(.1,factor)
+	var dim := SIZE*scale
+	var edge := (screen_size-dim-margin).max(margin)
+	var cy := target.get_center().y
+	var ys: Array[float] = [cy-dim.y*.47,target.position.y-14.0,margin.y,edge.y]
+	for obstacle in avoid:
+		ys.append(obstacle.position.y-dim.y-6.0)
+		ys.append(obstacle.end.y+6.0)
+	var best := INF
+	for nominal: float in [target.end.x+18.0,target.position.x-18.0-dim.x]:
+		var x := clampf(nominal,margin.x,edge.x)
+		for raw: float in ys:
+			var y := clampf(raw,margin.y,edge.y)
+			var r := Rect2(x,y,dim.x,dim.y)
+			var cost := r.intersection(target).get_area()*100.0 + absf(nominal-x)*15.0 + absf(y+dim.y*.47-cy)
+			for obstacle in avoid:
+				cost += r.intersection(obstacle).get_area()*5.0
+			if cost < best:
+				best=cost
+				position=Vector2(x,y).floor()
 
 func show_tab(tab: String) -> void:
 	if not entries.has(tab): return
@@ -168,7 +186,7 @@ func show_tab(tab: String) -> void:
 		var value: Variant = pending.get(key,field.get("value",false))
 		var row := ColorRect.new()
 		row.color = Color("#482b6b" if i%2 else "#3a225b")
-		row.custom_minimum_size = Vector2(250,31)
+		row.custom_minimum_size = Vector2(250,30)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		list.add_child(row)
 		_label(row,Rect2(11,2,133,26),str(field.get("label",key)).to_upper(),7)
@@ -190,8 +208,8 @@ func show_tab(tab: String) -> void:
 				sw.add_theme_icon_override(n,ImageTexture.create_from_image(Image.create_empty(1,1,false,Image.FORMAT_RGBA8)))
 			sw.button_pressed = bool(value)
 			row.add_child(sw)
-			_layout(sw,Rect2(207,4,43,23))
-			var picture := _texture(row,_switch_skin(bool(value)),Rect2(188,-11,95,71))
+			_layout(sw,Rect2(199,4,43,23))
+			var picture := _texture(row,_switch_skin(bool(value)),Rect2(180,-11,95,71))
 			sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
 			controls[key] = sw
 		elif kind in ["enum","color"]:

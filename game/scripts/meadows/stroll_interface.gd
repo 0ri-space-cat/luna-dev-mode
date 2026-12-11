@@ -3,6 +3,12 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
+const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
+const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
+const FoxSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
+const FOX_ID := "MEADOWS_FOX"
+const FOX_PATH := [Vector2(686,463),Vector2(748,475),Vector2(784,449),Vector2(719,437)]
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
@@ -21,6 +27,11 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var developer_demo := false
 var hud:=Hud.new()
 var editor:=Editor.new()
+var selection := HackSelection.new()
+var _fox: EntityBody
+var _fox_cel: Sprite2D
+var _fox_leg := 1
+var _fox_rest := .8
 var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
 var magic:=Magic.new()
@@ -67,6 +78,7 @@ func _ready() -> void:
 	hud_layer.add_child(hud)
 	hud.setup(self)
 	hud.picked.connect(_picked_target)
+	hud_layer.add_child(selection)
 	hud_layer.add_child(editor)
 	editor.submitted.connect(commit_target)
 	editor.dismissed.connect(close_target)
@@ -124,6 +136,19 @@ func _ready() -> void:
 	if developer_demo and qa_stone_enabled:
 		_add_cast_target(Fire.STONE, "Тестовый камень", "STONE", Vector2(559,516), "firestone_test.svg", 1.9)
 
+	_fox = spawn_entity({"id":FOX_ID,"category":"fox","label":"Лисичка","material":"FABRIC"}, FOX_PATH[0],0.0)
+	if is_instance_valid(_fox):
+		_fox.reparent(layer,true)
+		_fox._marker.hide()
+		_fox.self_modulate.a = 0.0
+		var shadow := Sprite2D.new()
+		shadow.texture = _tree_contact_shadow()
+		shadow.scale = Vector2(.42,.52)
+		shadow.position = Vector2(0,1.0)
+		_fox.add_child(shadow)
+		_fox_cel = FoxSprite.new()
+		_fox.add_child(_fox_cel)
+
 
 func _add_cast_target(id: StringName, label: String, material: String, at: Vector2, file: String, size: float) -> void:
 	var target := spawn_entity({"id": String(id), "category": "prop", "label": label, "material": material}, at, 0.0)
@@ -143,6 +168,37 @@ func request_cast_at(screen: Vector2) -> bool:
 	var projected := get_viewport().get_canvas_transform().affine_inverse() * screen
 	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected)
 
+func _starts_alive(category: String) -> bool:
+	return category == "fox" or super._starts_alive(category)
+
+func _create_entity_body(identity: String, category: String) -> EntityBody:
+	if identity == FOX_ID and category == "fox":
+		var body := Fauna.new()
+		body.birth_point = FOX_PATH[0]
+		return body
+	return super._create_entity_body(identity,category)
+
+func _tick_demo_fox(dt: float) -> void:
+	if not is_instance_valid(_fox): return
+	if actor.position.distance_to(_fox.position)<240.0:
+		_known_map_points["fox"] = {"kind":"fox","position":_fox.position}
+	if not _fox.get_parameter("alive") or _fox.get_parameter("asleep") or not _fox.get_parameter("ai_enabled") \
+			or _fox.get_parameter("behavior_mode") != "WANDER" or _fox.get_parameter("luna_relation") != "NEUTRAL":
+		_fox.autonomous_destination = Vector2.INF
+		return
+	if _fox_rest > 0.0:
+		_fox_rest -= dt
+		_fox.autonomous_destination = Vector2.INF
+		return
+	var point: Vector2 = FOX_PATH[_fox_leg]
+	if _fox.position.distance_to(point) < 9.0:
+		_fox_leg=(_fox_leg+1)%FOX_PATH.size()
+		_fox_rest=.95
+		_fox.autonomous_destination=Vector2.INF
+	else:
+		_fox.autonomous_destination=point
+
+
 func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
 		return
@@ -154,6 +210,7 @@ func _physics_process(dt: float) -> void:
 	world_clock.advance(dt)
 	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
+	_tick_demo_fox(dt)
 	magic.tick(dt)
 	mana=minf(RESOURCE_MAX,mana+4.0*dt)
 	mana -= fire.advance(dt, self, _casting_allowed())
@@ -178,6 +235,10 @@ func _process(dt: float) -> void:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
 		_fx.material.set_shader_parameter("strength",0.58)
+	if selection.visible:
+		selection.step(dt)
+		editor.modulate.a = selection.panel_opacity()
+		editor.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.queue_redraw()
 
 func can_pick_advanced() -> bool:
@@ -302,6 +363,12 @@ func world_hit(point: Vector2) -> String:
 	if not is_instance_valid(actor):return ""
 	var foot:=luna_screen()
 	var projected:=Rect2(foot+Vector2(-63,-254),Vector2(126,256))
+	for id: String in entities.list_ids():
+		var body := entities.get_entity(id) as EntityBody
+		if body == actor or body.stowed or not body.visible: continue
+		var art := _visual_for_target(id)
+		if is_instance_valid(art) and (art.get_global_transform_with_canvas()*art.get_rect()).has_point(point):
+			return id
 	if projected.has_point(point):return "LUNA"
 	var rel:=point-maple_screen()
 	if is_instance_valid(tree_visual) and Rect2(-125,-302,250,310).has_point(rel):return "MEADOW_MAPLE"
@@ -327,13 +394,64 @@ func open_target(id: String) -> bool:
 	if not pause_world.begin(Pause.EDITOR,layer,actor):return false
 	fire.cancel_windup()
 	hud.surveying=false
-	hud.target=id
+	hud.target=""
+	_ordinary_target = id != "LUNA" and is_instance_valid(entities.get_entity(id))
 	_target=id
 	_fx_time=0.0
 	_fx.material.set_shader_parameter("elapsed",0.0)
 	_fx.show()
-	editor.open_target(id,spec,hud.screen(hud.anchor_for(id)),get_viewport_rect().size)
+	_open_window(id,spec,hud.screen(hud.anchor_for(id)))
 	return true
+
+func _visual_for_target(id: String) -> Sprite2D:
+	match id:
+		"LUNA": return moon._sprite
+		"MEADOW_MAPLE": return tree_visual
+		FOX_ID: return _fox_cel
+	var body := entities.get_entity(id) as EntityBody
+	if is_instance_valid(body):
+		for child in body.get_children():
+			if child is Sprite2D and child.texture != null and child.visible:
+				return child
+	return null
+
+func _selection_rect(id: String, center: Vector2, visual: Sprite2D) -> Rect2:
+	if is_instance_valid(visual) and visual.texture != null:
+		var frame := visual.get_rect()
+		return visual.get_global_transform_with_canvas()*frame
+	var viewport := get_viewport_rect().size
+	var k := hud.vitals_scale(viewport)
+	match id:
+		"MINIMAP": return hud.map_rect()
+		"CLOCK": return hud.clock_rect()
+		"HEALTH","MANA","STAMINA": return Rect2(center-Vector2(155,15)*k,Vector2(310,30)*k)
+		"PORTRAIT": return Rect2(center-Vector2(51,48)*k,Vector2(102,96)*k)
+		"BACKPACK","WAND_SLOT": return Rect2(center-Vector2(42,40)*k,Vector2(84,80)*k)
+	return Rect2(center-Vector2(25,25)*k,Vector2(50,50)*k)
+
+func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
+	var visual := _visual_for_target(id)
+	var rect := _selection_rect(id,near,visual)
+	selection.start(rect,visual)
+	editor.open_target(id,spec,rect.get_center(),get_viewport_rect().size)
+	editor.place_around(rect,get_viewport_rect().size,_hack_window_avoid(id))
+	editor.modulate.a=0.0
+
+func _hack_window_avoid(id: String) -> Array[Rect2]:
+	var view := get_viewport_rect().size
+	var k := hud.vitals_scale(view)
+	var obstacles: Array[Rect2] = [
+		Rect2(Vector2(0,0),Vector2(426,115)*hud.vital_block_scale()),
+		Rect2(hud.screen(hud.bag_rect().position),hud.bag_rect().size*k).grow(4),
+		Rect2(view-Vector2(278,155)*k,Vector2(278,155)*k),
+		hud.map_rect().merge(hud.clock_rect()),
+	]
+	if id != "LUNA" and is_instance_valid(moon._sprite):
+		obstacles.append(_selection_rect("LUNA",luna_screen(),moon._sprite))
+	if hud.bag_open:
+		for i in hud.items.size():
+			obstacles.append(hud.slot_visual_rect(i))
+	return obstacles
 
 func close_target() -> void:
 	_ordinary_target=false
@@ -341,6 +459,7 @@ func close_target() -> void:
 	_target=""
 	hud.surveying=false
 	hud.target=""
+	selection.stop()
 	editor.hide()
 	_fx.hide()
 	pause_world.finish()
@@ -383,6 +502,8 @@ func target_schema(id: String) -> Dictionary:
 		var slot:=int(id.trim_prefix("BACKPACK_SLOT_"))
 		if slot<0 or slot>=hud.items.size() or not hud.items[slot].is_empty():return {}
 		return _single("Пустая ячейка","Ячейка",{"id":"COLLISION","kind":"bool","value":backpack.slot_solid(slot)})
+	if is_instance_valid(entities.get_entity(id)) and id != "LUNA":
+		return _ordinary_item_spec(entities.get_entity(id) as EntityBody)
 	if id.begins_with("ITEM_") and id.trim_prefix("ITEM_") in hud.items:
 		var item:=id.trim_prefix("ITEM_")
 		var rec: Variant=_consumables.get(item)
@@ -550,7 +671,9 @@ func _reposition_panels() -> void:
 			near = body.get_global_transform_with_canvas().origin + Vector2(0, -18)
 		else:
 			near = hud.screen(hud.anchor_for(_target))
-		editor.place_near(near, visible_size)
+		var rect := _selection_rect(_target,near,selection.source)
+		selection.relocate(rect)
+		editor.place_around(rect,visible_size,_hack_window_avoid(_target))
 
 
 func _cancel_bag_drag() -> void:
@@ -748,7 +871,20 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			applicable.append(field)
 		if not applicable.is_empty():
 			tabs[tab] = applicable
-	return {} if tabs.is_empty() else {"title":body.record.display_name,"tabs":tabs}
+		if tabs.is_empty(): return {}
+	var schema := {"title":body.record.display_name,"tabs":tabs}
+	if body.entity_id == FOX_ID:
+		schema["portrait"] = FOX_PORTRAIT
+		schema["subtitle"] = "Луговая фауна"
+		var general: Array = tabs.get("Общее",[])
+		var hp := _readonly("health",body.get_parameter("health"))
+		hp["label"] = "HEALTH"
+		var sleep := _readonly("asleep",body.get_parameter("asleep"))
+		sleep["label"] = "ASLEEP"
+		general.insert(0,hp)
+		general.insert(mini(2,general.size()),sleep)
+		tabs["Общее"] = general
+	return schema
 
 
 func _open_ordinary_item() -> bool:
@@ -771,11 +907,11 @@ func _open_ordinary_item() -> bool:
 	_cancel_bag_drag()
 	_ordinary_target = true
 	_target = chosen.entity_id
-	hud.target = "GROUND_ITEM"
+	hud.target = ""
 	_fx_time = 0.0
 	_fx.material.set_shader_parameter("elapsed", 0.0)
 	_fx.show()
-	editor.open_target(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18), get_viewport_rect().size)
+	_open_window(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18))
 	return true
 
 
@@ -789,7 +925,8 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	var allowed := {}
 	for tab: String in spec["tabs"]:
 		for field: Dictionary in spec["tabs"][tab]:
-			allowed[field["id"]] = true
+			if not field.get("readonly",false):
+				allowed[field["id"]] = true
 	for key: String in values:
 		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
 			editor.result.text = "Этот параметр недоступен или значение не подходит."
