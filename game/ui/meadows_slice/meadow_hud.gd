@@ -35,15 +35,8 @@ const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
 const SPELL_COUNT := 4
-const CLOCK_ICONS: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/morning.svg"),
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/day.svg"),
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/evening.svg"),
-	preload("res://assets/meadows_slice/ui/clock/phase_icons/night.svg"),
-]
-const CLOCK_STACK_SIZE := Vector2(110.0, 61.0)
-const CLOCK_TEXT_BASELINE := 23.0
-const CLOCK_ICON_SIZE := 34.0
+const CLOCK_SIZE := Vector2(110.0, 34.0)
+const CLOCK_TEXT_BASELINE := 24.0
 const DIARY_ART = preload("res://assets/meadows_slice/ui/diary/luna-diary.webp")
 const DIARY_SIZE := Vector2(58.0, 56.0)
 const CLOCK_TEXT_SIZE := 21
@@ -237,16 +230,9 @@ func map_rect() -> Rect2:
 func clock_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
 	var map := map_rect()
-	var size_px := CLOCK_STACK_SIZE * k
+	var size_px := CLOCK_SIZE * k
 	var top := map.end.y + 7.0 * k if map_visible else 12.0 * k
 	return Rect2(Vector2(map.get_center().x - size_px.x * .5, top), size_px)
-
-func clock_icon_rect() -> Rect2:
-	var k := vitals_scale(get_viewport_rect().size)
-	var stack := clock_rect()
-	return Rect2(Vector2(stack.get_center().x - CLOCK_ICON_SIZE * .5 * k,
-		stack.position.y + 26.0 * k), Vector2.ONE * CLOCK_ICON_SIZE * k)
-
 
 func diary_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
@@ -549,12 +535,10 @@ func draw_vitals() -> void:
 		word(Vector2(bar.end.x - amount_width, row.position.y + 13), amount, 10, Color("#fff7ff"))
 
 func draw_clock() -> void:
-	var phase: int = owner_view.world_clock.phase()
 	var face := clock_rect()
 	var k := vitals_scale(get_viewport_rect().size)
-	draw_texture_rect(CLOCK_ICONS[phase], clock_icon_rect(), false)
 
-	# Center the actual label (not its former row) above the phase icon.
+	# Center the actual label beneath the minimap without a plate or phase icon.
 	var label := clock_string()
 	var label_width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, CLOCK_TEXT_SIZE).x
 	draw_set_transform(Vector2(face.get_center().x - label_width * CLOCK_TEXT_X_SCALE * k * .5,
