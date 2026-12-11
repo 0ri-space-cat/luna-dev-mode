@@ -72,7 +72,18 @@ const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
 const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
-const MAP_PLAYER = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
+# Keep the original marker as the fallback for an unknown/older profile.
+const MAP_PLAYER_FALLBACK = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
+const MAP_PLAYER_BY_PROFILE := {
+	"LUNA": preload("res://assets/dialogue/stickers/luna.png"),
+	"LUNA_CHIBI": preload("res://assets/dialogue/stickers/luna-chibi.png"),
+	"ONI": preload("res://assets/dialogue/stickers/oni.png"),
+	"YUKI": preload("res://assets/dialogue/stickers/yuki.png"),
+	"TOFFI": preload("res://assets/dialogue/stickers/toffi.png"),
+	"MIA": preload("res://assets/dialogue/stickers/miya.png"),
+	"ORI": preload("res://assets/dialogue/stickers/ori.png"),
+	"LEIA": preload("res://assets/dialogue/stickers/leya.png"),
+}
 const MAP_STICKERS := {
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
 	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg"),
@@ -98,6 +109,7 @@ var map_visible := true:
 		queue_redraw()
 var map_large := false
 var _world_map := WORLD_MAP.new()
+var _map_player_icon := TextureRect.new()
 var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
 var _diary_art := TextureRect.new()
@@ -190,6 +202,11 @@ func setup(view: Node) -> void:
 	diary_image.generate_mipmaps()
 	_diary_art.texture = ImageTexture.create_from_image(diary_image)
 	add_child(_diary_art)
+	# Isolate nearest filtering to this one pixel sprite; keep the map art smooth.
+	_map_player_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_player_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_map_player_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_map_player_icon)
 	add_child(_world_map)
 	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_map.landmarks = WORLD_MAP.LANDMARKS
@@ -206,6 +223,7 @@ func _resize_map() -> void:
 	_world_map.position = (visible_size-_world_map.size)*.5
 	_layout_diary()
 	_update_bag_art()
+	refresh_map_player()
 	queue_redraw()
 
 
@@ -713,7 +731,26 @@ func draw_map() -> void:
 		var marker := map_marker(String(identity), marks[identity])
 		if not marker.is_empty():
 			draw_sticker(marker["texture"], map_screen_point(marker["position"]), MAP_ENTITY_WIDTH * k)
-	draw_sticker(MAP_PLAYER, map_screen_point(owner_view.actor.position), MAP_PLAYER_WIDTH * k)
+
+
+static func map_player_texture(profile: String) -> Texture2D:
+	return MAP_PLAYER_BY_PROFILE.get(profile.to_upper(), MAP_PLAYER_FALLBACK)
+
+
+func refresh_map_player() -> void:
+	if not is_instance_valid(owner_view) or not is_instance_valid(owner_view.actor) or not map_visible:
+		_map_player_icon.hide()
+		return
+	var current := map_player_texture(owner_view.active_character_key())
+	if _map_player_icon.texture != current:
+		_map_player_icon.texture = current
+	var k := vitals_scale(get_viewport_rect().size)
+	var width := maxf(1.0, roundf(MAP_PLAYER_WIDTH * k))
+	var dimensions := Vector2(width, maxf(1.0, roundf(width * current.get_height() / current.get_width())))
+	var foot := map_screen_point(owner_view.actor.position)
+	_map_player_icon.position = (foot - dimensions * Vector2(.5,.91)).round()
+	_map_player_icon.size = dimensions
+	_map_player_icon.show()
 
 # Current discoveries store Vector2 coordinates. Later attached scene systems
 # can use a distinct entity identity and a separate marker kind.

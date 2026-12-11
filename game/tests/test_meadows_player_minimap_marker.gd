@@ -1,0 +1,43 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _test() -> void:
+	var picture := OS.get_environment("MEADOWS_MAP_STICKER_QA_PNG")
+	if not picture.is_empty():
+		root.content_scale_size = Vector2i(1280,720)
+		root.size = Vector2i(1280,720)
+	var meadow = Entry.instantiate()
+	root.add_child(meadow)
+	await physics_frame
+	var hud: Control = meadow.hud
+	assert(meadow.active_character_key() == "LUNA")
+	assert(hud._map_player_icon.visible and hud._map_player_icon.texture == hud.map_player_texture("LUNA"))
+	assert(hud._map_player_icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)
+	assert(hud._map_player_icon.texture.resource_path == "res://assets/dialogue/stickers/luna.png")
+	assert(hud.map_player_texture("LUNA_CHIBI").resource_path.ends_with("/luna-chibi.png"))
+	assert(hud.map_player_texture("UNREGISTERED") == hud.MAP_PLAYER_FALLBACK)
+	for key: String in ["LUNA","LUNA_CHIBI","ONI","YUKI","TOFFI","MIA","ORI","LEIA"]:
+		assert(hud.map_player_texture(key).get_size() == Vector2(48,48))
+	var at: Vector2 = hud._map_player_icon.position
+	var saved := Vector2(meadow.actor.position)
+	meadow.actor.position = saved + Vector2(96,0)
+	hud.refresh_map_player()
+	assert(hud._map_player_icon.position.x > at.x)
+	meadow.actor.position = saved
+	hud.map_visible = false
+	hud.refresh_map_player()
+	assert(not hud._map_player_icon.visible)
+	hud.map_visible = true
+	hud.refresh_map_player()
+	assert(hud._map_player_icon.visible)
+	if not picture.is_empty():
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(picture) == OK)
+	print("MEADOWS PLAYER MAP STICKER OK — eight profile icons, Luna in F6, stable tracking, nearest, visibility")
+	meadow.queue_free()
+	await process_frame
+	quit(0)

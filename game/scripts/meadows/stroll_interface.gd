@@ -281,6 +281,7 @@ func _process(dt: float) -> void:
 		editor.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
 		get_window().has_focus() and _can_use_scene_controls() and _drag_id.is_empty(), dt)
+	hud.refresh_map_player()
 	hud.queue_redraw()
 
 func can_pick_advanced() -> bool:
@@ -422,6 +423,11 @@ func max_vitals() -> Array:
 	return [_health_capacity,RESOURCE_MAX,RESOURCE_MAX]
 func minute_of_day() -> int:
 	return world_clock.minute_of_day()
+# Meadows F6 has one playable form. A multi-hero scene can return its real
+# profile/form key here without introducing a second profile state in the HUD.
+func active_character_key() -> String:
+	return "LUNA"
+
 func map_points() -> Dictionary:
 	return _known_map_points.duplicate()
 

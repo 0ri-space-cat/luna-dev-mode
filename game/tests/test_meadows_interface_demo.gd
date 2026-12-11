@@ -46,7 +46,7 @@ func _test() -> void:
 		assert(marker["position"] == Vector2(350,410))
 		assert(marker["texture"].resource_path.ends_with("/stickers_02/%s.svg" % kind.to_lower()))
 	assert(hud.map_marker("missing", null).is_empty())
-	assert(hud.MAP_PLAYER.resource_path.ends_with("/stickers_02/luna.svg"))
+	assert(hud.MAP_PLAYER_FALLBACK.resource_path.ends_with("/stickers_02/luna.svg"))
 	var m := InputEventKey.new()
 	m.keycode=KEY_M
 	m.pressed=true
