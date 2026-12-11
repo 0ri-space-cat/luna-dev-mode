@@ -10,14 +10,14 @@ const COMMENT_DELAY := .44
 const COMMENT_SIZE := Vector2(236,89)
 const ROW_LABEL_MAX := 11
 # Player-facing captions only; save values, chart keys and permissions are unchanged.
-const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED"}
+const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
 
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
-const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-silhouette.png")
+const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-outline.svg")
 const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/hack/luna-comment-head.svg")
 const PARAMETER_ICON_KEYS := [
 	"health","alive","asleep","size","color","mass","gravity_scale","rideable",
@@ -435,8 +435,8 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 	_comment_panel.size = bounds.size / scale
 	var compact := _comment_panel.size.x < COMMENT_SIZE.x - 1.0
 	if compact:
-		_layout(_comment_face,Rect2(10,7,25,25))
-		_layout(_comment_name,Rect2(42,10,_comment_panel.size.x-52,17))
+		_layout(_comment_face,Rect2(10,5,31,31))
+		_layout(_comment_name,Rect2(46,12,_comment_panel.size.x-56,17))
 		_layout(_comment_line,Rect2(11,36,_comment_panel.size.x-22,_comment_panel.size.y-45))
 	else:
 		_layout(_comment_face,Rect2(9,15,39,39))

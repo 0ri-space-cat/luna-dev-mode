@@ -52,6 +52,9 @@ func _test() -> void:
 		if candidate.get_meta("comment_field") == "asleep":
 			asleep_row = candidate
 	assert(asleep_row != null and asleep_row.has_meta("readonly_switch"))
+	assert(asleep_row.get_child(1).text == "IS_ASLEEP")
+	assert(ui._comment_rows[1].get_child(1).text == "IS_ALIVE")
+	assert(ui.PARAMETER_ART.resource_path.ends_with("/parameter-icons-outline.svg"))
 	assert(ui._comment_rows[4].get_child(1).text == "PICK_ALLOWED")
 	var sleep_switch := asleep_row.get_meta("readonly_switch") as CheckButton
 	assert(sleep_switch.disabled and not sleep_switch.button_pressed and not ui.controls.has("asleep"))
