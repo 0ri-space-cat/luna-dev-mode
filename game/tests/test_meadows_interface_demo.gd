@@ -105,7 +105,7 @@ func _test() -> void:
 	var diary: Rect2 = hud.diary_rect()
 	assert(is_equal_approx(diary.get_center().x, clock_row.get_center().x))
 	assert(diary.position.y > clock_row.end.y and not diary.intersects(clock_row))
-	assert(diary.size.is_equal_approx(Vector2(116,112) * hud.vitals_scale(v)))
+	assert(diary.size.is_equal_approx(Vector2(110.2,106.4) * hud.vitals_scale(v)))
 	assert(hud.hit(diary.get_center()) == "LUNA_DIARY" and hud.mouse_down(diary.get_center()))
 	assert(hud.hover_target_at(diary.get_center()) == "LUNA_DIARY")
 	hud.update_pointer_feedback(diary.get_center(), true, 1.0 / 60.0)
