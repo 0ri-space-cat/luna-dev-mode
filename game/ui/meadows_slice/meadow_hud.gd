@@ -34,17 +34,17 @@ const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 const SPELL_ART := ["fire","ice","bolt","wind"]
 const SPELL_COUNT := 4
-const PHASE_PLATES: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/ui/clock/map_stickers/morning.webp"),
-	preload("res://assets/meadows_slice/ui/clock/map_stickers/day.webp"),
-	preload("res://assets/meadows_slice/ui/clock/map_stickers/evening.webp"),
-	preload("res://assets/meadows_slice/ui/clock/map_stickers/night.webp"),
+const CLOCK_ICONS: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/morning.svg"),
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/day.svg"),
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/evening.svg"),
+	preload("res://assets/meadows_slice/ui/clock/phase_icons/night.svg"),
 ]
-# Optical centers sit within the clouds, clear of the illustrations and rim.
-const CLOCK_BASELINES := [Vector2(85, 31), Vector2(84, 31), Vector2(84, 30), Vector2(84, 30)]
-const CLOCK_TEXT_SIZE := 13
-const CLOCK_TEXT_X_SCALE := .80
-const PHASE_PLATE_SIZE := Vector2(140.0, 40.0)
+const CLOCK_ROW_SIZE := Vector2(126.0, 34.0)
+const CLOCK_ICON_AREA := Rect2(1.0, 1.0, 32.0, 32.0)
+const CLOCK_TEXT_ORIGIN := Vector2(40.0, 27.0)
+const CLOCK_TEXT_SIZE := 19
+const CLOCK_TEXT_X_SCALE := .86
 const MAP_PLAYER_WIDTH := 36.0
 const MAP_ENTITY_WIDTH := 23.0
 const RESOURCE_COLORS := [Color("#fa67d3"), Color("#50e3ff"), Color("#ffd15f")]
@@ -232,7 +232,7 @@ func map_rect() -> Rect2:
 func clock_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
 	var map := map_rect()
-	var size_px := PHASE_PLATE_SIZE * k
+	var size_px := CLOCK_ROW_SIZE * k
 	var top := map.end.y + 7.0 * k if map_visible else 12.0 * k
 	return Rect2(Vector2(map.get_center().x - size_px.x * .5, top), size_px)
 
@@ -512,19 +512,14 @@ func draw_clock() -> void:
 	var face := clock_rect()
 	var k := vitals_scale(get_viewport_rect().size)
 	draw_set_transform(face.position, 0, Vector2.ONE * k)
-	var art := Rect2(Vector2.ZERO, PHASE_PLATE_SIZE)
-	var backing := art.grow(20.0)
-	backing.position.y += 5.0
-	draw_texture_rect(_soft_shadow, backing, false, Color(1.0, 1.0, 1.0, .92))
-	draw_texture_rect(PHASE_PLATES[phase], art, false)
+	draw_texture_rect(CLOCK_ICONS[phase], CLOCK_ICON_AREA, false)
+
+	# The row has no plate: only outlined, high-contrast type over the world.
+	draw_set_transform(face.position + CLOCK_TEXT_ORIGIN * k, 0,
+		Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
 	var label := clock_string()
-	var width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, CLOCK_TEXT_SIZE).x
-	var center: Vector2 = CLOCK_BASELINES[phase]
-	# Narrow only the horizontal advance, keeping the cap height readable.
-	var anchor := Vector2(roundf(center.x - width * CLOCK_TEXT_X_SCALE * .5), center.y)
-	draw_set_transform(face.position + anchor * k, 0, Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
 	draw_string_outline(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-		CLOCK_TEXT_SIZE, 2, Color("#281632"))
+		CLOCK_TEXT_SIZE, 4, Color("#281632"))
 	draw_string(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		CLOCK_TEXT_SIZE, Color("#fff9ed"))
 
