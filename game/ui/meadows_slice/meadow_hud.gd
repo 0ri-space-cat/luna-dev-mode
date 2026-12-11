@@ -8,6 +8,8 @@ const INK := Color("#3d255e")
 const STICKER_INK := Color("#3f154e")
 const STICKER_SHADOW_TINT := Color(1.0, 1.0, 1.0, .72)
 const STICKER_MATTE_PAD := 6.0
+const STICKER_HOVER_SHADER = preload("res://assets/meadows_slice/ui/sticker_hover.gdshader")
+const STICKER_HOVER_PAD := 11.0 # Same logical padding as the shader UV expansion.
 const STICKER_MATTE_ROOT := "res://assets/meadows_slice/ui/sticker_mattes/"
 const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
@@ -93,6 +95,7 @@ var map_large := false
 var _world_map := WORLD_MAP.new()
 var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
+var _sticker_hover := TextureRect.new()
 var _bag_matte := TextureRect.new()
 var _tool_mattes := {}
 var _slot_ink: StyleBoxFlat
@@ -161,6 +164,15 @@ func setup(view: Node) -> void:
 	_bag_shadow.texture = _soft_shadow
 	_bag_shadow.self_modulate = STICKER_SHADOW_TINT
 	add_child(_bag_shadow)
+	_sticker_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sticker_hover.show_behind_parent = true
+	_sticker_hover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sticker_hover.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var glow := ShaderMaterial.new()
+	glow.shader = STICKER_HOVER_SHADER
+	_sticker_hover.material = glow
+	_sticker_hover.hide()
+	add_child(_sticker_hover)
 	_bag_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bag_matte.show_behind_parent = true
 	_bag_matte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -204,14 +216,15 @@ func _update_bag_art() -> void:
 	var shadow := r.grow_individual(20.0, 11.0, 20.0, 22.0)
 	_bag_shadow.position = screen(shadow.position)
 	_bag_shadow.size = screen(shadow.size)
+	_update_sticker_hover()
 
 
-# Only controls that can actually respond ask for the interaction pointer.
+# Show hover feedback on visible controls, including the reserved diary icon.
 func hover_target_at(point: Vector2) -> String:
 	if not get_viewport_rect().has_point(point):
 		return ""
 	var id := hit(point)
-	if id == "BACKPACK" or id.begins_with("SPELL_"):
+	if id in ["BACKPACK", "LUNA_DIARY"] or id.begins_with("SPELL_"):
 		return id
 	if id == "WAND_SLOT" and (active_tool() != "wand" or owner_view.projection.carried):
 		return id
@@ -224,10 +237,33 @@ func update_pointer_feedback(point: Vector2, enabled: bool) -> void:
 		return
 	var pointer_changed := next.is_empty() != _hover_target.is_empty()
 	_hover_target = next
-	(_bag_art.material as ShaderMaterial).set_shader_parameter("hovered", next == "BACKPACK")
+	_update_sticker_hover()
 	if pointer_changed:
 		_set_hover_cursor(not next.is_empty())
 	queue_redraw()
+
+
+func _update_sticker_hover() -> void:
+	var face: Rect2
+	var source: Texture2D
+	match _hover_target:
+		"BACKPACK":
+			face = _bag_matte.get_rect()
+			source = _bag_matte.texture
+		"LUNA_DIARY":
+			face = diary_rect()
+			source = DIARY_ART
+		_:
+			_sticker_hover.hide()
+			return
+	var k := vitals_scale(get_viewport_rect().size)
+	var padded := face.grow(STICKER_HOVER_PAD * k)
+	_sticker_hover.texture = source
+	_sticker_hover.position = padded.position
+	_sticker_hover.size = padded.size
+	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("art_size", face.size / k)
+	(_sticker_hover.material as ShaderMaterial).set_shader_parameter("sticker_art", source)
+	_sticker_hover.show()
 
 
 func _set_hover_cursor(lit: bool) -> void:
