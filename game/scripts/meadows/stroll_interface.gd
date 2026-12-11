@@ -544,7 +544,7 @@ func _reposition_panels() -> void:
 	if editor.visible:
 		var near: Vector2
 		if _ordinary_target:
-			var body := _inventory_bodies.get(_target) as EntityBody
+			var body := entities.get_entity(_target) as EntityBody
 			if not is_instance_valid(body):
 				return
 			near = body.get_global_transform_with_canvas().origin + Vector2(0, -18)
@@ -726,12 +726,29 @@ func _item_is_in_front(body: EntityBody) -> bool:
 func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if not is_instance_valid(body) or not projection.carried or hud.active_tool() != "wand" or not _item_is_in_front(body):
 		return {}
-	var key := "mass" if body.record.category == "prop" else "portions"
-	if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
+	if body == actor:
 		return {}
-	var spec: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
-	spec["value"] = body.get_parameter(key)
-	return _single(ITEM_NAMES[body.entity_id], "Общее", spec)
+	if _inventory_bodies.has(body.entity_id):
+		var key := "mass" if body.record.category == "prop" else "portions"
+		if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
+			return {}
+		var spec: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
+		spec["value"] = body.get_parameter(key)
+		return _single(ITEM_NAMES[body.entity_id], "Общее", spec)
+	var tabs := {}
+	for tab: String in Parameters.EDITOR_TABS:
+		var applicable: Array[Dictionary] = []
+		for key: String in Parameters.EDITOR_TABS[tab]:
+			if not body.can_edit_parameter(key):
+				continue
+			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
+				continue
+			var field: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
+			field["value"] = body.get_parameter(key)
+			applicable.append(field)
+		if not applicable.is_empty():
+			tabs[tab] = applicable
+	return {} if tabs.is_empty() else {"title":body.record.display_name,"tabs":tabs}
 
 
 func _open_ordinary_item() -> bool:
@@ -740,8 +757,8 @@ func _open_ordinary_item() -> bool:
 	var chosen: EntityBody
 	var spec := {}
 	var distance := INF
-	for id: String in _inventory_bodies:
-		var item := _inventory_bodies[id] as EntityBody
+	for id: String in entities.list_ids():
+		var item := entities.get_entity(id) as EntityBody
 		var candidate := _ordinary_item_spec(item)
 		if candidate.is_empty() or actor.position.distance_squared_to(item.position) >= distance:
 			continue
@@ -765,13 +782,21 @@ func _open_ordinary_item() -> bool:
 func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	if id != _target or pause_world.mode != Pause.EDITOR:
 		return false
-	var body := _inventory_bodies.get(id) as EntityBody
+	var body := entities.get_entity(id) as EntityBody
 	var spec := _ordinary_item_spec(body)
 	if spec.is_empty():
 		return false
-	var key: String = spec["tabs"]["Общее"][0]["id"]
-	if values.size() > 1 or (not values.is_empty() and (not values.has(key) or not request_wand_parameter_edit(id, key, values[key]))):
-		editor.result.text = "Этот параметр недоступен или значение не подходит."
-		return false
+	var allowed := {}
+	for tab: String in spec["tabs"]:
+		for field: Dictionary in spec["tabs"][tab]:
+			allowed[field["id"]] = true
+	for key: String in values:
+		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
+			editor.result.text = "Этот параметр недоступен или значение не подходит."
+			return false
+	for key: String in values:
+		if not request_wand_parameter_edit(id, key, values[key]):
+			editor.result.text = "Объект не принимает это значение."
+			return false
 	close_target()
 	return true
