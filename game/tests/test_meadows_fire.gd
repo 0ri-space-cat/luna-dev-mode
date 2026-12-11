@@ -53,11 +53,6 @@ func _test() -> void:
 	assert(meadow.hud.slot_selected == 0 and fire.clock < 0.0)
 	input.position = meadow.hud.screen(meadow.hud.bag_rect().get_center())
 	meadow._input(input)
-	var interact := InputEventKey.new()
-	interact.keycode = KEY_E
-	interact.pressed = true
-	meadow._input(interact)
-	assert(fire.clock < 0.0, "E is no longer a spell input")
 	input.position = stack
 	input.pressed = false
 	meadow._input(input)

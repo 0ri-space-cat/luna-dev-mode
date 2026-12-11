@@ -1,0 +1,108 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+var meadow
+var hud
+
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _mouse(point: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = point
+	meadow._input(event)
+
+
+func _key(code: Key, down: bool = true) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = down
+	meadow._input(event)
+
+
+func _slot(i: int) -> Vector2:
+	return hud.screen(hud.slot_rect(i).get_center())
+
+
+func _test() -> void:
+	meadow = Entry.instantiate()
+	root.add_child(meadow)
+	await physics_frame
+	await physics_frame
+	hud = meadow.hud
+	var bag: Vector2 = hud.screen(hud.bag_rect().get_center())
+	var world: Vector2 = root.get_canvas_transform() * (meadow.actor.position + Vector2(70, 0))
+
+	_key(KEY_ENTER)
+	assert(meadow.tool_window.visible and meadow.pause_world.mode.is_empty())
+	_mouse(world, true)
+	assert(meadow.fire.clock < 0.0, "window must consume world uses")
+	meadow.tool_window.spell_selected.emit(2)
+	assert(meadow.magic.selected == 2)
+	_key(KEY_ESCAPE)
+	assert(not meadow.tool_window.visible)
+	meadow.projection.carried = false
+	_key(KEY_ENTER)
+	assert(not meadow.tool_window.visible)
+	meadow.projection.carried = true
+
+	_mouse(bag, true)
+	_mouse(bag, false)
+	assert(hud.bag_open)
+	_mouse(_slot(0), true)
+	_mouse(_slot(0), false)
+	assert(hud.slot_selected == 0 and meadow.fire.clock < 0.0)
+	meadow.actor.take_nonlethal_damage(50)
+	_key(KEY_E)
+	assert(meadow.actor.get_parameter("health") == 75 and meadow.actor.alchemy_regen_remaining == 12.0)
+	assert(hud.items[0].is_empty() and hud.slot_selected == -1 and meadow.fire.clock < 0.0)
+
+	var donut = meadow.entities.get_entity("DONUT")
+	assert(donut.stowed)
+	_mouse(_slot(2), true)
+	_mouse(_slot(3), false)
+	assert(hud.items[2].is_empty() and hud.items[3] == "DONUT" and donut.stowed)
+	_mouse(_slot(3), true)
+	_mouse(world, false)
+	assert(hud.items[3].is_empty() and not donut.stowed)
+	assert(meadow.entities.get_entity("DONUT") == donut)
+	meadow.moon.direction = &"west"
+	_key(KEY_TAB)
+	assert(meadow._target.is_empty())
+	_key(KEY_TAB, false)
+	meadow.projection.carried = false
+	meadow.moon.direction = &"east"
+	_key(KEY_TAB)
+	assert(meadow._target.is_empty())
+	meadow.projection.carried = true
+	_key(KEY_TAB)
+	assert(meadow._target == "DONUT" and meadow.editor.visible)
+	assert(not meadow.commit_target("DONUT", {"material": "WOOD"}))
+	assert(meadow.commit_target("DONUT", {"portions": 2}))
+	assert(donut.get_parameter("portions") == 2 and meadow.pause_world.mode.is_empty())
+	_mouse(world - Vector2(0, 12), true)
+	_mouse(_slot(4), false)
+	assert(donut.stowed and hud.items[4] == "DONUT")
+	_mouse(world, true)
+	assert(donut.get_parameter("portions") == 1 and meadow.fire.clock < 0.0)
+	_mouse(world, false)
+	assert(donut.get_parameter("portions") == 1, "do not consume twice on mouse release")
+	var tool: Vector2 = hud.tool_center()
+	var drop: Vector2 = root.get_canvas_transform() * (meadow.actor.position + Vector2(63, 63))
+	_key(KEY_G)
+	assert(meadow.projection.carried, "G must not drop a tool")
+	_mouse(tool, true)
+	_mouse(drop, false)
+	assert(not meadow.projection.carried and meadow._ground_wand.visible)
+	_key(KEY_ENTER)
+	assert(not meadow.tool_window.visible)
+	_key(KEY_E)
+	assert(meadow.fire.clock < 0.0)
+	_mouse(meadow._ground_wand.get_global_transform_with_canvas().origin, true)
+	_mouse(tool, false)
+	assert(meadow.projection.carried and not meadow._ground_wand.visible)
+	print("MEADOWS CONTROLS OK: Enter, shared E/LMB use, real item/wand drag and front-only Tab")
+	quit()

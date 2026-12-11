@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
@@ -10,6 +11,7 @@ const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")
 const Fire = preload("res://scripts/meadows/meadow_fire_cast.gd")
 const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
+const DRAG_WAND := "WAND_TOOL"
 const RESOURCE_MAX := 100.0
 const SELF_FIELDS := ["gravity_scale","speed","color","ai_enabled","control_source"]
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
@@ -19,6 +21,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var developer_demo := false
 var hud:=Hud.new()
 var editor:=Editor.new()
+var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
 var magic:=Magic.new()
 var backpack:=Backpack.new()
@@ -33,6 +36,12 @@ var _target:=""
 var _fx:=ColorRect.new()
 var _fx_time:=0.0
 var _consumables:={}
+var _inventory_bodies: Dictionary = {}
+var _drag_id := ""
+var _drag_slot := -1
+var _drag_start := Vector2.ZERO
+var _ordinary_target := false
+var _ground_wand := Sprite2D.new()
 var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
@@ -61,6 +70,9 @@ func _ready() -> void:
 	hud_layer.add_child(editor)
 	editor.submitted.connect(commit_target)
 	editor.dismissed.connect(close_target)
+	hud_layer.add_child(tool_window)
+	tool_window.dismissed.connect(tool_window.hide)
+	tool_window.spell_selected.connect(_choose_tool_spell)
 	pause_world.keyboard=false # Breakout is a later design in this route.
 	add_child(pause_world)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
@@ -69,10 +81,42 @@ func _ready() -> void:
 	backpack.hide()
 	if is_instance_valid(tree_visual):
 		_maple_record=EntityRecord.new("MEADOW_MAPLE","plant","Клён",parameters,{})
-	for id in ["HEALTH_POTION","DONUT"]:
-		var category: String = "drink" if id=="HEALTH_POTION" else "food"
-		_consumables[id]=EntityRecord.new(id,category,ITEM_NAMES[id],parameters,{})
+	for id: String in ITEM_NAMES:
+		var category := "drink" if id == "HEALTH_POTION" else ("food" if id == "DONUT" else "prop")
+		var body := spawn_entity({"id": id, "category": category, "label": ITEM_NAMES[id], "material": parameters.get_spec(category, "material")["default"]}, FIELD.get_center(), 0.0)
+		if not is_instance_valid(body):
+			# Do not display a slot for an item that has no registered instance.
+			var slot := backpack.items.find(id)
+			if slot >= 0:
+				backpack.items[slot] = ""
+			continue
+		body.reparent(layer, true)
+		body.set_parameter("pickable", true)
+		body.set_parameter("size", 0.45)
+		body.set_stowed(true)
+		_inventory_bodies[id] = body
+		if category != "prop":
+			_consumables[id] = body.record
+		if id == "HEALTH_POTION":
+			body.food_effects.assign(ConsumableProfile.RECIPES["ALC-R12"])
+			body.set_parameter("edible", true)
+			body.set_parameter("portions", 1)
+		elif id == "DONUT":
+			body.set_parameter("edible", true)
+		var item := Sprite2D.new()
+		item.texture = hud.art("inventory/items/" + Hud.ITEM_ART[id])
+		item.position = Vector2(0, -14)
+		if item.texture != null:
+			item.scale = Vector2.ONE * (37.0 / maxf(item.texture.get_width(), item.texture.get_height()))
+			body.add_child(item)
+			body._marker.hide()
+	hud.items.assign(backpack.items)
 
+	_ground_wand.texture = Hud.WAND_FOREGROUND
+	_ground_wand.scale = Vector2.ONE * (46.0 / maxf(_ground_wand.texture.get_width(), _ground_wand.texture.get_height()))
+	_ground_wand.rotation = -.50
+	_ground_wand.hide()
+	layer.add_child(_ground_wand)
 	layer.add_child(fire)
 	if developer_demo and qa_wood_enabled:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
@@ -90,7 +134,7 @@ func _add_cast_target(id: StringName, label: String, material: String, at: Vecto
 func _casting_allowed() -> bool:
 	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded:
 		return false
-	return developer_demo and projection.carried and hud.active_tool() == "wand" and _target.is_empty() 		and pause_world.mode.is_empty() and not hud.surveying and not hud.map_large and not hud.wheel_open 		and _tab_clock < 0.0 and (_route_input if _driven else _keyboard_movement()).is_zero_approx()
+	return developer_demo and projection.carried and hud.active_tool() == "wand" and _target.is_empty() 		and pause_world.mode.is_empty() and not hud.surveying and not hud.map_large and not hud.wheel_open and not tool_window.visible 		and _tab_clock < 0.0 and (_route_input if _driven else _keyboard_movement()).is_zero_approx()
 
 func request_cast_at(screen: Vector2) -> bool:
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
@@ -101,7 +145,11 @@ func request_cast_at(screen: Vector2) -> bool:
 func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
 		return
+	var previous_drive := _route_input
+	if tool_window.visible:
+		_route_input = Vector2.ZERO
 	super._physics_process(dt)
+	_route_input = previous_drive
 	world_clock.advance(dt)
 	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
@@ -117,6 +165,10 @@ func _physics_process(dt: float) -> void:
 			actor.sprinting=false
 			_effort_exhausted=true
 	stamina=clampf(stamina+(-18.0 if actor.sprinting else 14.0)*dt,0.0,RESOURCE_MAX)
+
+func _keyboard_movement() -> Vector2:
+	return Vector2.ZERO if tool_window.visible else super._keyboard_movement()
+
 
 func _process(dt: float) -> void:
 	if _tab_clock>=0.0:
@@ -152,9 +204,18 @@ func hold_step(dt: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
 		fire.cancel_windup()
+		_cancel_bag_drag()
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if tool_window.visible:
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event) in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+			tool_window.hide()
+			get_viewport().set_input_as_handled()
+		return
+	if _handle_bag_motion(event):
+		get_viewport().set_input_as_handled()
+		return
 	if hud.map_large:
 		if event is InputEventKey and event.pressed and not event.echo:
 			var map_key: Key = event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
@@ -166,7 +227,8 @@ func _input(event: InputEvent) -> void:
 		if key==KEY_TAB:
 			if event.pressed:
 				fire.cancel_windup()
-				press_tab(get_viewport().get_mouse_position())
+				if not _open_ordinary_item():
+					press_tab(get_viewport().get_mouse_position())
 			else:_tab_clock=-1.0
 			get_viewport().set_input_as_handled()
 		elif key==KEY_HOME and event.pressed and _target.is_empty():
@@ -179,6 +241,12 @@ func _input(event: InputEvent) -> void:
 				fire.cancel_windup()
 				hud.toggle_world_map()
 				hud.map_visible=true
+			elif key == KEY_E:
+				_apply_active(get_viewport().get_mouse_position(), true)
+				get_viewport().set_input_as_handled()
+			elif key in [KEY_ENTER, KEY_KP_ENTER]:
+				if _toggle_tool_window():
+					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
 				_select_spell_slot(int(key)-int(KEY_1))
 	elif event is InputEventMouseButton and _target.is_empty():
@@ -188,12 +256,15 @@ func _input(event: InputEvent) -> void:
 			)):
 				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if _handle_bag_drag_button(event):
+				get_viewport().set_input_as_handled()
+				return
 			var previous_spell := magic.selected
 			if (hud.mouse_down(event.position) if event.pressed else hud.mouse_up(event.position)):
 				if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 					fire.cancel_windup()
 				get_viewport().set_input_as_handled()
-			elif event.pressed and request_cast_at(event.position):
+			elif event.pressed and _apply_active(event.position):
 				get_viewport().set_input_as_handled()
 
 
@@ -202,6 +273,7 @@ func _select_spell_slot(slot: int) -> bool:
 		or hud.surveying or hud.map_large or hud.wheel_open or not pause_world.mode.is_empty():
 		return false
 	var previous := magic.selected
+	hud.slot_selected = -1
 	if not magic.select(slot):
 		return false
 	if magic.selected != previous:
@@ -253,6 +325,7 @@ func open_target(id: String) -> bool:
 	return true
 
 func close_target() -> void:
+	_ordinary_target=false
 	_tab_clock=-1.0
 	_target=""
 	hud.surveying=false
@@ -316,6 +389,8 @@ func _readonly(id:String,value:Variant)->Dictionary:
 	return {"id":id,"value":value,"readonly":true}
 
 func commit_target(id: String, values: Dictionary) -> bool:
+	if _ordinary_target:
+		return _commit_ordinary_item(id, values)
 	if id!=_target or not can_pick_advanced() or pause_world.mode!=Pause.EDITOR:return false
 	var schema:=target_schema(id)
 	var edits: Dictionary={}
@@ -376,3 +451,294 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 		var rec:Variant=_consumables.get(id.trim_prefix("ITEM_"))
 		return rec!=null and rec.set_parameter(field,value)
 	return false
+
+
+func _event_key(event: InputEventKey) -> Key:
+	return event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+
+
+func _can_use_scene_controls() -> bool:
+	return is_instance_valid(actor) and actor.accepts_player_input() and actor.motion.grounded \
+		and _target.is_empty() and pause_world.mode.is_empty() and not hud.surveying \
+		and not hud.map_large and not hud.wheel_open and not tool_window.visible and _tab_clock < 0.0
+
+
+func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
+	if not _can_use_scene_controls() or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
+		return false
+	var slot: int = hud.slot_selected
+	if slot < 0 or slot >= backpack.items.size() or backpack.items[slot].is_empty():
+		return request_cast_at(screen)
+	var id: String = backpack.items[slot]
+	if id == "MAP":
+		fire.cancel_windup()
+		hud.toggle_world_map()
+		return true
+	var body := _inventory_bodies.get(id) as EntityBody
+	if not is_instance_valid(body) or not body.stowed or not body.get_parameter("edible"):
+		return false
+	var portions := int(body.get_parameter("portions"))
+	if portions < 1:
+		return false
+	fire.cancel_windup()
+	for effect: Dictionary in body.food_effects:
+		match effect["id"]:
+			"HEAL": actor.heal_body(int(effect["value"]))
+			"REGEN": actor.alchemy_regen_remaining = maxf(actor.alchemy_regen_remaining, float(effect["value"]))
+	if not body.set_parameter("portions", portions - 1):
+		return false
+	if portions == 1:
+		backpack.items[slot] = ""
+		hud.items.assign(backpack.items)
+		hud.slot_selected = -1
+	return true
+
+
+func _toggle_tool_window() -> bool:
+	if not _can_use_scene_controls() or hud.active_tool() != "wand" or not projection.carried:
+		return false
+	fire.cancel_windup()
+	_cancel_bag_drag()
+	apply_player_input(Vector2.ZERO)
+	tool_window.present(magic, hud.tool_center(), get_viewport_rect().size)
+	return true
+
+
+func _choose_tool_spell(slot: int) -> void:
+	if not tool_window.visible or not projection.carried or not magic.select(slot):
+		return
+	hud.slot_selected = -1
+	tool_window.present(magic, hud.tool_center(), get_viewport_rect().size)
+
+
+func _bag_slot_at(screen: Vector2) -> int:
+	if not hud.bag_open:
+		return -1
+	for slot in backpack.items.size():
+		if hud.slot_rect(slot).has_point(hud.logical(screen)):
+			return slot
+	return -1
+
+
+func _cancel_bag_drag() -> void:
+	if _drag_id == DRAG_WAND:
+		hud.wheel_open = false
+		hud.tool_down = false
+	_drag_id = ""
+	_drag_slot = -1
+	hud.dragged_item = ""
+	hud.queue_redraw()
+
+
+func _handle_bag_motion(event: InputEvent) -> bool:
+	if not event is InputEventMouseMotion or _drag_id.is_empty():
+		return false
+	hud.drag_screen = event.position
+	if event.position.distance_to(_drag_start) >= 9.0:
+		hud.dragged_item = _drag_id
+	hud.queue_redraw()
+	return true
+
+
+func _body_at_screen(screen: Vector2) -> EntityBody:
+	for id: String in _inventory_bodies:
+		var body := _inventory_bodies[id] as EntityBody
+		if not body.stowed and body.visible and 			Rect2(-25.0, -37.0, 50.0, 45.0).has_point(body.get_global_transform_with_canvas().affine_inverse() * screen):
+			return body
+	return null
+
+
+func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
+	if event.pressed:
+		if not hud.bag_open or not _can_use_scene_controls():
+			return false
+		var slot := _bag_slot_at(event.position)
+		if hud.hit(event.position) == "WAND_SLOT" and projection.carried and hud.active_tool() == "wand":
+			_drag_id = DRAG_WAND
+			_drag_slot = 0 # Carried tool, not a consumable slot.
+			hud.mouse_down(event.position)
+		elif _can_grab_ground_wand(event.position):
+			_drag_id = DRAG_WAND
+			_drag_slot = -1
+		elif slot >= 0:
+			if backpack.items[slot].is_empty() or not backpack.slot_solid(slot):
+				return false
+			_drag_id = backpack.items[slot]
+			_drag_slot = slot
+			hud.slot_selected = slot
+		elif hud.hit(event.position).is_empty():
+			var body := _body_at_screen(event.position)
+			if not is_instance_valid(body) or not _body_reachable(body):
+				return false
+			_drag_id = body.entity_id
+			_drag_slot = -1
+		else:
+			return false
+		fire.cancel_windup()
+		_drag_start = event.position
+		return true
+	if _drag_id.is_empty():
+		return false
+	var moved := event.position.distance_to(_drag_start) >= 9.0
+	if _drag_id == DRAG_WAND:
+		_finish_wand_drag(event.position, moved)
+	elif moved and hud.bag_open and _can_use_scene_controls():
+		_finish_bag_drag(event.position)
+	_cancel_bag_drag()
+	return true
+
+
+func _can_grab_ground_wand(screen: Vector2) -> bool:
+	return not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
+		and actor.position.distance_to(projection.ground_position) <= WandPolicy.REACH_PX \
+		and _ground_wand.get_rect().has_point(_ground_wand.get_global_transform_with_canvas().affine_inverse() * screen)
+
+
+func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
+	if _drag_slot >= 0:
+		# A release on a wheel icon still chooses that tool. Only an explicit
+		# drag onto reachable ground drops the wand while the backpack is open.
+		if hud.wheel_open:
+			var pos: Vector2 = hud.logical(screen)
+			var hub: Vector2 = hud.wheel_center()
+			var radial_hit := false
+			for i in 8:
+				if pos.distance_to(hud.wheel_slot(hub, i)) < 42.0:
+					radial_hit = true
+					break
+			hud.mouse_up(screen)
+			if radial_hit:
+				return
+		if not moved or not hud.bag_open or not _can_use_scene_controls() or not hud.hit(screen).is_empty():
+			return
+		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
+		var height: float = actor.motion.elevation
+		point.y += height
+		if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor, point, height):
+			return
+		if projection.drop_at(point, _entity_location(point)):
+			_ground_wand.position = point - Vector2(0, height + 5.0)
+			_ground_wand.show()
+	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
+		if actor._clear_step(projection.ground_position, actor.motion.elevation) \
+			and projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
+			_ground_wand.hide()
+
+
+func _finish_bag_drag(screen: Vector2) -> void:
+	var body := _inventory_bodies.get(_drag_id) as EntityBody
+	if not is_instance_valid(body):
+		return
+	var destination := _bag_slot_at(screen)
+	if destination >= 0:
+		if not backpack.slot_solid(destination) or destination == _drag_slot:
+			return
+		if _drag_slot >= 0 and backpack.items[_drag_slot] == _drag_id and body.stowed:
+			var occupant: String = backpack.items[destination]
+			backpack.items[destination] = _drag_id
+			backpack.items[_drag_slot] = occupant
+		elif _drag_slot == -1 and backpack.items[destination].is_empty() and _body_reachable(body):
+			backpack.items[destination] = _drag_id
+			body.set_stowed(true)
+		else:
+			return
+		hud.slot_selected = destination
+	elif _drag_slot >= 0 and backpack.items[_drag_slot] == _drag_id and body.stowed and hud.hit(screen).is_empty():
+		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
+		var height: float = actor.motion.elevation
+		point.y += height
+		if not _can_drop_at(body, point, height):
+			return
+		body.position = point
+		body.location_id = _entity_location(point)
+		body.motion.reset_on_surface(point, height)
+		body.set_stowed(false)
+		body._sync_projection()
+		backpack.items[_drag_slot] = ""
+		hud.slot_selected = -1
+	else:
+		return
+	hud.items.assign(backpack.items)
+
+
+func _can_drop_at(body: EntityBody, point: Vector2, height: float) -> bool:
+	if not point.is_finite() or not FIELD.has_point(point) or actor.position.distance_to(point) > WandPolicy.REACH_PX \
+		or not body.motion._has_support(point, height, _decks, true) or not body._is_dry(point, height) \
+		or not body.fits_walls_at(point, height, body.foot_radius()) or not actor._clear_step(point, height):
+		return false
+	for id in entities.list_ids():
+		var other := entities.get_entity(id) as EntityBody
+		if other != body and not other.stowed and absf(other.motion.elevation - height) < other.body_height() \
+			and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
+			return false
+	return true
+
+
+func _body_reachable(body: EntityBody) -> bool:
+	var gap := body.position - actor.position
+	var height: float = body.motion.elevation - actor.motion.elevation
+	return not body.stowed and body.visible and body.motion.grounded \
+		and body.get_world_location_id() == _entity_location(actor.position) \
+		and Vector3(gap.x, gap.y, height).length_squared() <= pow(WandPolicy.REACH_PX, 2.0) \
+		and actor._clear_step(body.position, body.motion.elevation, body)
+
+
+func _item_is_in_front(body: EntityBody) -> bool:
+	var direction := Visual.DIRECTIONS.find(moon.direction)
+	var gap := body.position - actor.position
+	return direction >= 0 and not gap.is_zero_approx() and _body_reachable(body) \
+		and Vector2.from_angle(direction * PI / 4.0).dot(gap.normalized()) >= .70
+
+
+func _ordinary_item_spec(body: EntityBody) -> Dictionary:
+	if not is_instance_valid(body) or not projection.carried or hud.active_tool() != "wand" or not _item_is_in_front(body):
+		return {}
+	var key := "mass" if body.record.category == "prop" else "portions"
+	if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
+		return {}
+	var spec: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
+	spec["value"] = body.get_parameter(key)
+	return _single(ITEM_NAMES[body.entity_id], "Общее", spec)
+
+
+func _open_ordinary_item() -> bool:
+	if not _can_use_scene_controls() or not projection.carried or hud.active_tool() != "wand":
+		return false
+	var chosen: EntityBody
+	var spec := {}
+	var distance := INF
+	for id: String in _inventory_bodies:
+		var item := _inventory_bodies[id] as EntityBody
+		var candidate := _ordinary_item_spec(item)
+		if candidate.is_empty() or actor.position.distance_squared_to(item.position) >= distance:
+			continue
+		distance = actor.position.distance_squared_to(item.position)
+		chosen = item
+		spec = candidate
+	if not is_instance_valid(chosen) or not pause_world.begin(Pause.EDITOR, layer, actor):
+		return false
+	fire.cancel_windup()
+	_cancel_bag_drag()
+	_ordinary_target = true
+	_target = chosen.entity_id
+	hud.target = "GROUND_ITEM"
+	_fx_time = 0.0
+	_fx.material.set_shader_parameter("elapsed", 0.0)
+	_fx.show()
+	editor.open_target(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18), get_viewport_rect().size)
+	return true
+
+
+func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
+	if id != _target or pause_world.mode != Pause.EDITOR:
+		return false
+	var body := _inventory_bodies.get(id) as EntityBody
+	var spec := _ordinary_item_spec(body)
+	if spec.is_empty():
+		return false
+	var key: String = spec["tabs"]["Общее"][0]["id"]
+	if values.size() > 1 or (not values.is_empty() and (not values.has(key) or not request_wand_parameter_edit(id, key, values[key]))):
+		editor.result.text = "Этот параметр недоступен или значение не подходит."
+		return false
+	close_target()
+	return true

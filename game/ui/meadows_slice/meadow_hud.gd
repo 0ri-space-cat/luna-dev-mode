@@ -111,6 +111,8 @@ var bag_open := false:
 var items: Array[String] = ["HEALTH_POTION","MAP","DONUT","","",""]
 var locked_slots: Array[int] = []
 var slot_selected := -1
+var dragged_item := ""
+var drag_screen := Vector2.ZERO
 var available_tools: Array[String] = ["wand"]
 var tool_index := 0
 var wheel_open := false
@@ -278,7 +280,7 @@ func hit(point: Vector2) -> String:
 			if slot_rect(i).has_point(p):return ("BACKPACK_SLOT_%d" % i) if items[i].is_empty() else ("ITEM_"+items[i])
 	var k := vitals_scale(get_viewport_rect().size)
 	if not wheel_open and point.distance_to(tool_center()) < 53.0 * k:return "WAND_SLOT"
-	if active_tool() == "wand":
+	if active_tool() == "wand" and owner_view.projection.carried:
 		for i in SPELL_COUNT:
 			if point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
 	return ""
@@ -310,10 +312,16 @@ func mouse_down(point: Vector2) -> bool:
 		return true
 	match id:
 		"BACKPACK":bag_open = not bag_open;slot_selected = -1;return true
-		"WAND_SLOT":tool_down=true;wheel_open=true;return true
+		"WAND_SLOT":
+			if active_tool() != "wand" or owner_view.projection.carried:
+				slot_selected = -1
+				tool_down = true
+				wheel_open = true
+			return true
 		"MINIMAP":toggle_world_map();return true
 	if id.begins_with("SPELL_"):
 		owner_view.magic.select(int(id.trim_prefix("SPELL_")))
+		slot_selected = -1
 		return true
 	if id.begins_with("ITEM_"):
 		slot_selected = items.find(id.trim_prefix("ITEM_"))
@@ -399,7 +407,15 @@ func _draw() -> void:
 		for i in 8:
 			var p := wheel_slot(hub,i)
 			draw_texture_rect(art("tools/radial/"+(available_tools[i] if i<available_tools.size() else "empty")),Rect2(p-Vector2(44,44),Vector2(88,88)),false)
+	if not dragged_item.is_empty():
+		draw_set_transform(Vector2.ZERO)
+		var k := vitals_scale(get_viewport_rect().size)
+		var ghost: Texture2D = WAND_FOREGROUND if dragged_item == "WAND_TOOL" else art("inventory/items/" + ITEM_ART[dragged_item])
+		if ghost != null:
+			draw_texture_rect(ghost, Rect2(drag_screen - Vector2.ONE * 17.0 * k, Vector2.ONE * 34.0 * k), false,
+				Color(1.0, 1.0, 1.0, .85))
 	if surveying:
+		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 		word(Vector2(435,694),"Выбери цель",11,Color("#e4faff"))
 		var id := hit(get_viewport().get_mouse_position())
 		if id.is_empty():id = owner_view.world_hit(get_viewport().get_mouse_position())
@@ -548,6 +564,9 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 
 
 func draw_tools() -> void:
+	if active_tool() == "wand" and not owner_view.projection.carried:
+		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
+		return
 	if active_tool() == "wand":
 		for i in SPELL_COUNT:
 			var p := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
