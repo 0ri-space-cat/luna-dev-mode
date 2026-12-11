@@ -74,16 +74,16 @@ const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
 # Keep the original marker as the fallback for an unknown/older profile.
 const MAP_PLAYER_FALLBACK = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
-const MAP_CHIBI_LUNA = preload("res://assets/dialogue/stickers/luna-chibi.png")
+const MAP_CHIBI_LUNA = preload("res://assets/meadows_slice/ui/minimap/heroes/luna-chibi.png")
 const MAP_PLAYER_BY_PROFILE := {
 	"LUNA": MAP_CHIBI_LUNA,
 	"LUNA_CHIBI": MAP_CHIBI_LUNA,
-	"ONI": preload("res://assets/dialogue/stickers/oni.png"),
-	"YUKI": preload("res://assets/dialogue/stickers/yuki.png"),
-	"TOFFI": preload("res://assets/dialogue/stickers/toffi.png"),
-	"MIA": preload("res://assets/dialogue/stickers/miya.png"),
-	"ORI": preload("res://assets/dialogue/stickers/ori.png"),
-	"LEIA": preload("res://assets/dialogue/stickers/leya.png"),
+	"ONI": preload("res://assets/meadows_slice/ui/minimap/heroes/oni.png"),
+	"YUKI": preload("res://assets/meadows_slice/ui/minimap/heroes/yuki.png"),
+	"TOFFI": preload("res://assets/meadows_slice/ui/minimap/heroes/toffi.png"),
+	"MIA": preload("res://assets/meadows_slice/ui/minimap/heroes/miya.png"),
+	"ORI": preload("res://assets/meadows_slice/ui/minimap/heroes/ori.png"),
+	"LEIA": preload("res://assets/meadows_slice/ui/minimap/heroes/leya.png"),
 }
 const MAP_STICKERS := {
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
