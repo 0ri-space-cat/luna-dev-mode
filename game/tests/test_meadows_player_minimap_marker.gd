@@ -16,12 +16,12 @@ func _test() -> void:
 	var hud: Control = meadow.hud
 	assert(meadow.active_character_key() == "LUNA")
 	assert(hud._map_player_icon.visible and hud._map_player_icon.texture == hud.map_player_texture("LUNA"))
-	assert(hud._map_player_icon.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR)
-	assert(hud._map_player_icon.texture.resource_path == "res://assets/meadows_slice/ui/minimap/stickers_02/luna-chibi.svg")
+	assert(hud._map_player_icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)
+	assert(hud._map_player_icon.texture.resource_path == "res://assets/dialogue/stickers/luna-chibi.png")
 	assert(hud.map_player_texture("LUNA_CHIBI") == hud.map_player_texture("LUNA"))
 	assert(hud.map_marker("turtle", Vector2(350,410)).texture.resource_path.ends_with("/stickers_02/turtle.svg"))
 	assert(hud.map_player_texture("UNREGISTERED") == hud.MAP_PLAYER_FALLBACK)
-	for key: String in ["ONI","YUKI","TOFFI","MIA","ORI","LEIA"]:
+	for key: String in ["LUNA","LUNA_CHIBI","ONI","YUKI","TOFFI","MIA","ORI","LEIA"]:
 		assert(hud.map_player_texture(key).get_size() == Vector2(48,48))
 	var at: Vector2 = hud._map_player_icon.position
 	var saved := Vector2(meadow.actor.position)
@@ -38,7 +38,7 @@ func _test() -> void:
 	if not picture.is_empty():
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(picture) == OK)
-	print("MEADOWS PLAYER MAP STICKER OK — dedicated Chibi and turtle glyphs, stable tracking, visibility")
+	print("MEADOWS PLAYER MAP STICKER OK — approved Chibi sticker and dedicated turtle glyph, stable tracking, visibility")
 	meadow.queue_free()
 	await process_frame
 	quit(0)
