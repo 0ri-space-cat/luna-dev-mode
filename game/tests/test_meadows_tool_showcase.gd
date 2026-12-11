@@ -31,20 +31,53 @@ func _test() -> void:
 	root.add_child(scene)
 	await physics_frame
 	assert(scene.tool_showcase_enabled and scene.hud.available_tools == Tools.IDs)
-	assert(scene.hud.available_tools.size() == 16 and scene.hud.wheel_pages() == 2)
+	assert(scene.hud.available_tools.size() == 16)
 	for id: String in Tools.IDs:
 		if id != "wand":
 			assert(Tools.visual(id) != null, id)
 	var hud = scene.hud
 	assert(hud.active_tool() == "wand")
-	hud.mouse_down(hud.tool_center())
-	assert(hud.wheel_open and hud.wheel_page == 0)
-	await _capture(qa + "/wheel-1.png" if not qa.is_empty() else "")
+	assert(hud.favorites.size() == 8 and hud.favorites.count("") == 2)
+	for id: String in Tools.IDs:
+		if id != "wand":
+			var texture := Tools.visual(id)
+			assert(texture.get_image().has_mipmaps(), id)
+			if id != "prism":
+				assert(maxi(texture.get_width(),texture.get_height()) > 256, id)
+	# Open the existing quick wheel, then release over its independent center.
+	scene._input(_mouse(hud.tool_center(),true))
+	assert(hud.wheel_open and hud.wheel_tool(0) == "wand")
+	assert(hud.wheel_hub_opacity(hud.tool_center()) == 0.0)
+	var center: Vector2 = hud.screen(hud.wheel_center())
+	assert(hud.wheel_hub_opacity(center) > .99)
+	assert(hud.wheel_hub_opacity(center + Vector2(32,0)) < 1.0)
+	await _capture(qa + "/wheel.png" if not qa.is_empty() else "")
+	if not qa.is_empty():
+		Input.warp_mouse(center)
+		await _capture(qa + "/wheel-center.png")
 	scene._input(_mouse(hud.tool_center(),true,MOUSE_BUTTON_WHEEL_DOWN))
-	assert(hud.wheel_page == 1 and scene.magic.selected == 0)
-	await _capture(qa + "/wheel-2.png" if not qa.is_empty() else "")
-	hud.mouse_up(hud.screen(hud.wheel_slot(hud.wheel_center(),4)))
-	assert(not hud.wheel_open and hud.active_tool() == "luna-door")
+	assert(scene.magic.selected == 0)
+	scene._input(_mouse(center,false))
+	assert(not hud.wheel_open and hud.catalog_open)
+	# Last two open slots accept stars; the next outline can't pin until one is removed.
+	for index: int in [10,11,12]:
+		var star: Vector2 = hud.catalog_star(hud.catalog_tile(index)).get_center()
+		star = root.get_visible_rect().size * .5 + (star - Vector2(640,360)) * hud.vitals_scale(root.get_visible_rect().size)
+		scene._input(_mouse(star,true))
+		scene._input(_mouse(star,false))
+	assert(hud.favorites.has("lantern") and hud.favorites.has("catalog") and not hud.favorites.has("luna-door"))
+	assert(hud.active_tool() == "wand" and hud.catalog_open)
+	if not qa.is_empty():
+		await _capture(qa + "/catalog.png")
+	var release_star: Vector2 = hud.catalog_star(hud.catalog_tile(11)).get_center()
+	release_star = root.get_visible_rect().size * .5 + (release_star - Vector2(640,360)) * hud.vitals_scale(root.get_visible_rect().size)
+	scene._input(_mouse(release_star,false))
+	assert(not hud.favorites.has("catalog") and hud.catalog_open)
+	var door: Vector2 = hud.catalog_tile(12).get_center()
+	door = root.get_visible_rect().size * .5 + (door - Vector2(640,360)) * hud.vitals_scale(root.get_visible_rect().size)
+	scene._input(_mouse(door,true))
+	scene._input(_mouse(door,false))
+	assert(not hud.catalog_open and hud.active_tool() == "luna-door" and not hud.favorites.has("luna-door"))
 	var before: float = scene.mana
 	assert(not scene.request_cast_at(scene.luna_screen() + Vector2(70,0)))
 	assert(not scene._toggle_tool_window() and is_equal_approx(before,scene.mana))
@@ -92,7 +125,7 @@ func _test() -> void:
 		hud.tool_index = hud.available_tools.find("lantern")
 		await create_timer(.22).timeout
 		await _capture(qa + "/ground.png")
-	print("MEADOWS TOOL SHOWCASE OK — 16 approved silhouettes, two provisional pages, preview drop and pickup, no abilities granted")
+	print("MEADOWS TOOL SHOWCASE OK — 16 full-size approved silhouettes, eight favorites, independent center and catalog, preview drop/pickup")
 	scene.queue_free()
 	await process_frame
 	quit()

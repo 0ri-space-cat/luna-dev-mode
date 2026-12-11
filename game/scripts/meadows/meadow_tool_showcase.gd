@@ -21,9 +21,15 @@ const GROUND_EDGE := {
 	"tamagotchi":45.0,"bestiary":47.0,"stamp":42.0,
 }
 
+static var _visuals: Dictionary = {}
+
+
 static func visual(id: String) -> Texture2D:
-	if id == "prism":
-		return PRISM
 	if id == "wand" or not IDs.has(id):
 		return null
-	return load(ROOT + id + ".webp") as Texture2D
+	if not _visuals.has(id):
+		var source: Texture2D = PRISM if id == "prism" else load(ROOT + id + ".webp")
+		var image := source.get_image()
+		image.generate_mipmaps()
+		_visuals[id] = ImageTexture.create_from_image(image)
+	return _visuals[id] as Texture2D

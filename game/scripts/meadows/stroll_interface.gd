@@ -272,7 +272,7 @@ func _physics_process(dt: float) -> void:
 	stamina=clampf(stamina+(-18.0 if actor.sprinting else 14.0)*dt,0.0,RESOURCE_MAX)
 
 func _keyboard_movement() -> Vector2:
-	return Vector2.ZERO if tool_window.visible else super._keyboard_movement()
+	return Vector2.ZERO if tool_window.visible or hud.catalog_open else super._keyboard_movement()
 
 
 func _process(dt: float) -> void:
@@ -326,6 +326,13 @@ func _input(event: InputEvent) -> void:
 			tool_window.hide()
 			get_viewport().set_input_as_handled()
 		return
+	if hud.catalog_open:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			hud.catalog_release(event.position)
+		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event) == KEY_ESCAPE:
+			hud.catalog_open = false
+		get_viewport().set_input_as_handled()
+		return
 	if _handle_bag_motion(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -374,7 +381,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and _target.is_empty():
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-			if event.pressed and (hud.step_wheel_page(step) or _select_spell_slot(magic.cycle_slot(step))):
+			if event.pressed and (hud.wheel_open or _select_spell_slot(magic.cycle_slot(step))):
 				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
@@ -822,7 +829,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		# A release on a wheel icon still chooses that tool. Only an explicit
 		# drag onto reachable ground drops the wand while the backpack is open.
 		if hud.wheel_open:
-			var radial_hit := hud.wheel_slot_at(screen) >= 0
+			var radial_hit := hud.wheel_slot_at(screen) >= 0 or (tool_showcase_enabled and hud.wheel_center_hit(screen))
 			hud.mouse_up(screen)
 			if radial_hit:
 				return
@@ -866,7 +873,7 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 		return
 	if _drag_slot >= 0:
 		if hud.wheel_open:
-			var radial_hit := hud.wheel_slot_at(screen) >= 0
+			var radial_hit := hud.wheel_slot_at(screen) >= 0 or (tool_showcase_enabled and hud.wheel_center_hit(screen))
 			hud.mouse_up(screen)
 			if radial_hit:
 				return
@@ -910,6 +917,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float) -> bool:
 	shadow.scale = Vector2(.54,.16)
 	anchor.add_child(shadow)
 	var icon := Sprite2D.new()
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.texture = art
 	var k: float = ToolShowcase.GROUND_EDGE[id] / maxf(art.get_width(),art.get_height())
 	icon.scale = Vector2.ONE * k

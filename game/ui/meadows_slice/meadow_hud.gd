@@ -33,6 +33,15 @@ const MAP_FIELD := Rect2(162,325,978,238)
 const MAP_CLEARING := Rect2(.23,.49,.59,.31)
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8
+const FAVORITE_RING_RADIUS := 128.0
+const CATALOG_BOUNDS := Rect2(364, 100, 552, 520)
+const CATALOG_HUB := Vector2(42, 30)
+const CATALOG_NAMES := [
+	"Палочка\nЛуны", "Призма", "Гравипушка", "Портал-ган",
+	"Грави-\nкомпас", "Камера\nнаблюдения", "Ноутбук\nЮки", "Песочные\nчасы",
+	"Кнопка\nвремени", "Лаборатория\nМии", "Фонарь\nТоффи", "Каталог\nОри",
+	"Дверь Луны", "Тамагочи", "Бестиарий", "Штамп\nреальности",
+]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
 # Same order as the four existing spell IDs; vectors are HUD-only.
 const SPELL_ART: Array[Texture2D] = [
@@ -139,7 +148,8 @@ var drag_screen := Vector2.ZERO
 var available_tools: Array[String] = ["wand"]
 var tool_index := 0
 var wheel_open := false
-var wheel_page := 0
+var favorites: Array[String] = ["wand", "prism", "gravity-gun", "portal-gun", "compass", "camera", "", ""]
+var catalog_open := false
 var tool_down := false
 var surveying := false
 var target := ""
@@ -149,6 +159,8 @@ var _soft_shadow := GradientTexture2D.new()
 
 func setup(view: Node) -> void:
 	owner_view = view
+	if view.tool_showcase_enabled:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
@@ -411,7 +423,6 @@ func mouse_down(point: Vector2) -> bool:
 			if owner_view.tool_showcase_enabled or active_tool() != "wand" or owner_view.projection.carried:
 				slot_selected = -1
 				tool_down = true
-				wheel_page = floori(float(tool_index) / WHEEL_PAGE_SIZE)
 				wheel_open = true
 			return true
 		"MINIMAP":toggle_world_map();return true
@@ -425,37 +436,104 @@ func mouse_down(point: Vector2) -> bool:
 	return not id.is_empty()
 
 func mouse_up(point: Vector2) -> bool:
-	if not tool_down:return false
-	tool_down=false
-	var slot := wheel_slot_at(point)
-	if slot >= 0:
-		var i := wheel_page * WHEEL_PAGE_SIZE + slot
-		if i < available_tools.size() and owner_view.tool_is_carried(available_tools[i]):
-			tool_index = i
-	wheel_open=false
-	queue_redraw()
-	return true
-
-
-func wheel_pages() -> int:
-	return maxi(1,ceili(float(available_tools.size()) / WHEEL_PAGE_SIZE))
-
-
-func step_wheel_page(step: int) -> bool:
-	if not wheel_open:
+	if not tool_down:
 		return false
-	wheel_page = posmod(wheel_page + step, wheel_pages())
+	tool_down = false
+	var slot := wheel_slot_at(point)
+	if owner_view.tool_showcase_enabled and wheel_center_hit(point):
+		catalog_open = true
+	elif slot >= 0:
+		activate_tool(wheel_tool(slot))
+	wheel_open = false
 	queue_redraw()
 	return true
+
+
+func activate_tool(id: String) -> bool:
+	var index := available_tools.find(id)
+	if index < 0 or not owner_view.tool_is_carried(id):
+		return false
+	tool_index = index
+	slot_selected = -1
+	return true
+
+
+func wheel_tool(slot: int) -> String:
+	var entries := favorites if owner_view.tool_showcase_enabled else available_tools
+	return entries[slot] if slot >= 0 and slot < entries.size() else ""
+
+
+func wheel_ui_point(point: Vector2) -> Vector2:
+	if not owner_view.tool_showcase_enabled:
+		return logical(point)
+	# Circular in screen space, even in a 16:10 or ultrawide viewport.
+	var size := get_viewport_rect().size
+	var k := vitals_scale(size)
+	var screen_hub := screen(wheel_center())
+	return wheel_center() + (point - screen_hub) / k
+
+
+func wheel_hub_opacity(point: Vector2) -> float:
+	var offset := (wheel_ui_point(point) - wheel_center()) / (CATALOG_HUB * 1.85)
+	return 1.0 - smoothstep(.20, 1.0, offset.length())
+
+
+func wheel_center_hit(point: Vector2) -> bool:
+	return Rect2(wheel_center() - CATALOG_HUB, CATALOG_HUB * 2.0).has_point(wheel_ui_point(point))
 
 
 func wheel_slot_at(point: Vector2) -> int:
-	var p := logical(point)
+	var p := wheel_ui_point(point)
 	var hub := wheel_center()
 	for i in WHEEL_PAGE_SIZE:
-		if p.distance_to(wheel_slot(hub,i)) < 42.0:
+		if p.distance_to(wheel_slot(hub,i)) < 43.0:
 			return i
 	return -1
+
+
+func toggle_favorite(id: String) -> bool:
+	if not available_tools.has(id):
+		return false
+	var old := favorites.find(id)
+	if old >= 0:
+		favorites[old] = ""
+	else:
+		var free := favorites.find("")
+		if free < 0:
+			return false
+		favorites[free] = id
+	queue_redraw()
+	return true
+
+
+func catalog_ui_point(point: Vector2) -> Vector2:
+	var size := get_viewport_rect().size
+	return DESIGN * .5 + (point - size * .5) / vitals_scale(size)
+
+
+func catalog_tile(index: int) -> Rect2:
+	return Rect2(CATALOG_BOUNDS.position + Vector2(22 + (index % 4) * 129, 57 + floori(index / 4.0) * 107), Vector2(121, 100))
+
+
+func catalog_star(tile: Rect2) -> Rect2:
+	return Rect2(tile.end - Vector2(34, 32), Vector2(30, 28))
+
+
+func catalog_release(screen_point: Vector2) -> void:
+	var point := catalog_ui_point(screen_point)
+	if not CATALOG_BOUNDS.has_point(point) or Rect2(CATALOG_BOUNDS.end.x - 46, CATALOG_BOUNDS.position.y + 8, 39, 37).has_point(point):
+		catalog_open = false
+		return
+	for index in available_tools.size():
+		var tile := catalog_tile(index)
+		if not tile.has_point(point):
+			continue
+		var id := available_tools[index]
+		if catalog_star(tile).has_point(point):
+			toggle_favorite(id)
+		elif activate_tool(id):
+			catalog_open = false
+		return
 
 
 func showcase_tool_art(id: String) -> Texture2D:
@@ -464,11 +542,15 @@ func showcase_tool_art(id: String) -> Texture2D:
 	return _art.get("showcase/" + id) as Texture2D
 
 func wheel_center() -> Vector2:
-	var raw := logical(owner_view.luna_screen() - Vector2(0,100))
+	var raw := logical(owner_view.luna_screen() - Vector2(0,151 if owner_view.tool_showcase_enabled else 100))
+	if owner_view.tool_showcase_enabled:
+		var k := vitals_scale(get_viewport_rect().size)
+		var margin := logical(Vector2.ONE * 177.0 * k)
+		return raw.clamp(margin, DESIGN - margin)
 	return Vector2(clampf(raw.x,159,1121),clampf(raw.y,159,561))
 
 func wheel_slot(hub: Vector2, i: int) -> Vector2:
-	return hub + Vector2.UP.rotated(TAU * float(i) / 8.0) * 115.0
+	return hub + Vector2.UP.rotated(TAU * float(i) / 8.0) * (FAVORITE_RING_RADIUS if owner_view.tool_showcase_enabled else 115.0)
 
 static func slot_plate(tone: Color, radius: int) -> StyleBoxFlat:
 	var plate := StyleBoxFlat.new()
@@ -528,32 +610,31 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if wheel_open:
 		var hub := wheel_center()
+		if owner_view.tool_showcase_enabled:
+			var k := vitals_scale(get_viewport_rect().size)
+			draw_set_transform(screen(hub) - hub * k, 0, Vector2.ONE * k)
 		for i in WHEEL_PAGE_SIZE:
 			var p := wheel_slot(hub,i)
-			var idx := wheel_page * WHEEL_PAGE_SIZE + i
-			var tool: String = available_tools[idx] if idx < available_tools.size() else "empty"
-			if owner_view.tool_showcase_enabled and tool != "empty":
-				var carried: bool = owner_view.tool_is_carried(tool)
-				paint_showcase_tool(p,43.0,tool,1.0 if carried else .28)
-				if idx == tool_index:
-					draw_arc(p,44.0,0.0,TAU,64,Color("#f3d3ff"),2.1,true)
+			var tool := wheel_tool(i)
+			if owner_view.tool_showcase_enabled:
+				if tool.is_empty():
+					draw_double_halo(p,43.0,.82,false)
+					draw_line(p - Vector2(8,0),p + Vector2(8,0),Color("#704b87"),1.9,true)
+					draw_line(p - Vector2(0,8),p + Vector2(0,8),Color("#704b87"),1.9,true)
+				else:
+					var carried: bool = owner_view.tool_is_carried(tool)
+					paint_showcase_tool(p,43.0,tool,1.0 if carried else .28, tool == active_tool())
 			elif tool == "prism":
 				draw_prism_tool(p,43.0)
 			else:
-				draw_texture_rect(art("tools/radial/" + tool), Rect2(p - Vector2(44,44), Vector2(88,88)), false)
-		if wheel_pages() > 1:
-			var page_tag := hub + Vector2(0,53)
-			var box := Rect2(page_tag - Vector2(58,11),Vector2(116,26))
-			draw_style_box(_slot_ink,box)
-			var caption := "%d / %d" % [wheel_page+1,wheel_pages()]
-			draw_string(PIXEL,box.position + Vector2(10,17),caption,HORIZONTAL_ALIGNMENT_CENTER,96,10,Color("#f9e5ff"))
-			var here := wheel_slot_at(get_viewport().get_mouse_position())
-			var i := wheel_page * WHEEL_PAGE_SIZE + here
-			if here >= 0 and i < available_tools.size():
-				var name: String = ToolShowcase.LABELS[available_tools[i]]
-				var title := Rect2(hub + Vector2(-114,-51),Vector2(228,26))
-				draw_style_box(_slot_ink,title)
-				draw_string(PIXEL,title.position + Vector2(7,17),name,HORIZONTAL_ALIGNMENT_CENTER,214,10,Color("#f9e5ff"))
+				draw_texture_rect(art("tools/radial/" + ("empty" if tool.is_empty() else tool)), Rect2(p - Vector2(44,44), Vector2(88,88)), false)
+		if owner_view.tool_showcase_enabled:
+			draw_catalog_hub(hub, get_viewport().get_mouse_position())
+	if catalog_open:
+		var size := get_viewport_rect().size
+		var k := vitals_scale(size)
+		draw_set_transform(size * .5 - DESIGN * .5 * k, 0, Vector2.ONE * k)
+		draw_catalog()
 	if not dragged_item.is_empty():
 		draw_set_transform(Vector2.ZERO)
 		var k := vitals_scale(get_viewport_rect().size)
@@ -714,13 +795,71 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
-func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: float = 1.0) -> void:
+func draw_catalog_hub(hub: Vector2, mouse: Vector2) -> void:
+	var a := wheel_hub_opacity(mouse)
+	if a < .01:
+		return
+	var rect := Rect2(hub - CATALOG_HUB, CATALOG_HUB * 2.0)
+	draw_style_box(slot_plate(Color(.23,.11,.34,a * .94), 14), rect)
+	var ink := Color(.98,.90,1.0,a)
+	for i in 4:
+		var offset := Vector2((i % 2) * 9 - 7, floori(i / 2.0) * 9 - 18)
+		draw_rect(Rect2(hub + offset, Vector2(5,5)), ink)
+	draw_string(PIXEL, hub + Vector2(-39,16), "Все", HORIZONTAL_ALIGNMENT_CENTER, 78, 13, ink)
+
+
+func draw_catalog() -> void:
+	var point := catalog_ui_point(get_viewport().get_mouse_position())
+	draw_texture_rect(_soft_shadow,CATALOG_BOUNDS.grow(40),false)
+	draw_style_box(_slot_ink,CATALOG_BOUNDS.grow(2))
+	draw_style_box(slot_plate(Color("#f0defa"), 13),CATALOG_BOUNDS)
+	draw_string(PIXEL,CATALOG_BOUNDS.position + Vector2(22,34),"Все инструменты",HORIZONTAL_ALIGNMENT_LEFT,-1,21,INK)
+	draw_string(PIXEL,CATALOG_BOUNDS.position + Vector2(362,32),"Звёзды  %d / %d" % [favorites.size() - favorites.count(""),favorites.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,INK)
+	var cross := CATALOG_BOUNDS.position + Vector2(CATALOG_BOUNDS.size.x - 24,25)
+	draw_line(cross-Vector2(5,5),cross+Vector2(5,5),INK,2.0,true)
+	draw_line(cross-Vector2(-5,5),cross+Vector2(-5,5),INK,2.0,true)
+	for index in available_tools.size():
+		var id := available_tools[index]
+		var tile := catalog_tile(index)
+		var carried: bool = owner_view.tool_is_carried(id)
+		var tone := Color("#dec5f1") if tile.has_point(point) or id == active_tool() else Color("#f9efff")
+		draw_style_box(slot_plate(tone, 10),tile)
+		if id == active_tool():
+			draw_style_box(_slot_focus,tile)
+		paint_tool_foreground(tile.position + Vector2(60.5,34),65.0,id,1.0 if carried else .35)
+		# Stars sit in their own target; clicking them never changes the active tool.
+		var star := catalog_star(tile)
+		var pinned := favorites.has(id)
+		draw_catalog_star(star.get_center(),pinned,pinned or favorites.has(""),star.has_point(point))
+		var lines: PackedStringArray = CATALOG_NAMES[index].split("\n")
+		for line in lines.size():
+			draw_string(PIXEL,tile.position + Vector2(6,82 + line * 12 if lines.size() > 1 else 89),
+				lines[line],HORIZONTAL_ALIGNMENT_LEFT,86,10,INK)
+
+
+func draw_catalog_star(center: Vector2, pinned: bool, enabled: bool, hovered: bool) -> void:
+	var path := PackedVector2Array()
+	for i in 10:
+		path.append(center + Vector2.UP.rotated(TAU * i / 10.0) * (9.0 if i % 2 == 0 else 4.2))
+	if pinned:
+		draw_colored_polygon(path,Color("#ffdf6d"))
+	path.append(path[0])
+	draw_polyline(path,Color("#94601f") if pinned else (Color("#62437a") if enabled else Color("#ad95b9")),2.0 if hovered and enabled else 1.45,true)
+
+
+func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: float = 1.0, selected: bool = false) -> void:
 	draw_double_halo(center,radius,.82,false)
+	if selected:
+		draw_arc(center,44.0,0.0,TAU,64,Color("#f3d3ff"),2.1,true)
+	paint_tool_foreground(center, radius * (2.08 if id == "wand" else 1.85), id, opacity)
+
+
+func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: float = 1.0) -> void:
 	var tex := WAND_FOREGROUND if id == "wand" else showcase_tool_art(id)
 	if tex == null:
 		return
 	var dims := tex.get_size()
-	var icon := dims * (radius * (1.96 if id == "wand" else 1.40) / maxf(dims.x,dims.y))
+	var icon := dims * (edge / maxf(dims.x,dims.y))
 	draw_texture_rect(tex,Rect2(center - icon * .5,icon),false,Color(1,1,1,opacity))
 
 
