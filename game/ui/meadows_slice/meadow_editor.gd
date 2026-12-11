@@ -212,15 +212,17 @@ func show_tab(tab: String) -> void:
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.value = float(value)
-			var rail := StyleBoxTexture.new()
-			rail.texture = TRACK
-			slider.add_theme_stylebox_override("slider",rail)
-			var fill := StyleBoxFlat.new()
-			fill.bg_color = Color("#f8f8fb")
-			fill.content_margin_top = 1.0
-			fill.content_margin_bottom = 1.0
-			slider.add_theme_stylebox_override("grabber_area",fill)
-			slider.add_theme_stylebox_override("grabber_area_highlight",fill)
+			_texture(row,TRACK,Rect2(139,13,66,7))
+			var progress := ColorRect.new()
+			progress.color = Color("#f8f8fb")
+			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(progress)
+			var update_progress := func(v: float):
+				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
+				_layout(progress,Rect2(143,15,58.0 * clampf(t,0.0,1.0),2))
+			update_progress.call(slider.value)
+			for style in ["slider","grabber_area","grabber_area_highlight"]:
+				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,KNOB)
 			row.add_child(slider)
@@ -236,12 +238,13 @@ func show_tab(tab: String) -> void:
 			box.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 			row.add_child(box)
 			_layout(box,Rect2(209,4,39,22))
-			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind))
+			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				if new_text.is_valid_float():
 					var n := new_text.to_float()
 					pending[key] = roundi(n) if kind=="int" else n
-					slider.set_value_no_signal(n))
+					slider.set_value_no_signal(n)
+					update_progress.call(n))
 			controls[key] = slider
 		i += 1
 
