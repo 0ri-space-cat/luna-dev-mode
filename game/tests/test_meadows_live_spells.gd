@@ -1,0 +1,105 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const FOX := &"MEADOWS_FOX"
+const NAMES := ["fire","ice","lightning","wind"]
+var frame_id := 0
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _shot(qa: String, slot: int, local_frame: int) -> void:
+	if qa.is_empty() or local_frame % 2 != 0:
+		return
+	await RenderingServer.frame_post_draw
+	var picture := root.get_texture().get_image()
+	assert(picture.save_jpg(qa + "/%s-%04d.jpg" % [NAMES[slot],frame_id],.93) == OK)
+	frame_id += 1
+
+
+func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
+	var scene = Entry.instantiate()
+	root.add_child(scene)
+	await physics_frame
+	var fox = scene.entities.get_entity(FOX)
+	assert(is_instance_valid(fox) and scene.fire.bodies.has(fox))
+	fox.set_parameter("ai_enabled",false)
+	# Same actor, foe and world depth for all four release measurements.
+	scene.actor.position = Vector2(510,450)
+	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)
+	scene.moon.direction = &"east"
+	fox.position = Vector2(708,453)
+	fox.motion.reset_on_surface(fox.position,0.0)
+	scene.cam.position_smoothing_enabled = false
+	scene.cam.zoom = Vector2.ONE * (1.45 if not qa.is_empty() else 1.24)
+	if wall_enabled:
+		var record := {"bounds":Rect2(662,416,5,80),"height":250.0,"layer":1}
+		scene._walls.append(record)
+		scene._build_wall(record)
+	for i in 3:
+		await physics_frame
+	var aim: Vector2 = fox.position + Vector2(0,-45)
+	var point: Vector2 = scene.get_viewport().get_canvas_transform() * aim
+	var start: Vector2 = fox.position
+	var health: int = fox.get_parameter("health")
+	assert(scene.magic.select(slot))
+	var cast := InputEventMouseButton.new()
+	cast.button_index = MOUSE_BUTTON_LEFT
+	cast.position = point
+	cast.pressed = true
+	var click_plane: Vector3 = scene.fire.point_for_click(aim)
+	assert(is_equal_approx(click_plane.x,fox.position.x) and click_plane.z > 3.0)
+	scene._input(cast)
+	assert(scene.fire.clock >= 0.0 and scene.fire.releases == 0)
+	var release_at := -1
+	var contact_at := -1
+	frame_id = 0
+	for i in (84 if not qa.is_empty() else 53):
+		await physics_frame
+		if scene.fire.releases == 1 and release_at < 0:
+			release_at = i
+			assert(scene.mana < 100.0)
+		if contact_at < 0 and not scene.fire.terminal.is_empty():
+			contact_at = i
+		if not wall_enabled:
+			await _shot(qa,slot,i)
+	assert(scene.fire.releases == 1 and release_at in range(6,13) and contact_at >= release_at)
+	if wall_enabled:
+		assert(scene.fire.terminal == &"wall" and scene.fire.last_receiver.is_empty() and fox.get_parameter("health") == health)
+	else:
+		match slot:
+			0:
+				assert(scene.fire.last_receiver == FOX and fox.thermal_state.get("mode") == "burn")
+			1:
+				assert(scene.fire.last_receiver == FOX and fox.thermal_state.get("mode") == "frozen")
+				assert(scene.fire._frozen_cues[fox].drawable and fox.position.is_equal_approx(start))
+				fox.thermal_state = {}
+				await physics_frame
+				await physics_frame
+				assert(not scene.fire._frozen_cues[fox].drawable)
+			2:
+				assert(scene.fire.last_receiver == FOX and fox.get_parameter("health") < health and not fox.electric_charge.is_empty())
+				assert(absf(scene.fire.impact_pos.x - fox.position.x) < 14.0,"Fast swept VFX contact should not appear beyond the fox.")
+			3:
+				assert(scene.fire.terminal == &"gust" and fox.position.x > start.x + 7.0)
+				assert(is_equal_approx(scene.fire._gust_origin.distance_to(scene.fire._gust_end),scene.fire.MEADOW_GUST_REACH))
+	assert(not scene.magic.cooldowns.is_empty())
+	scene.queue_free()
+	await process_frame
+	return {"release":release_at,"contact":contact_at,"travel":contact_at-release_at}
+
+
+func _test() -> void:
+	var qa := OS.get_environment("MEADOWS_LIVE_SPELLS_QA")
+	if not qa.is_empty():
+		root.content_scale_size = Vector2i(1280,720)
+		root.size = Vector2i(1280,720)
+	var results := []
+	var capture_from := OS.get_environment("MEADOWS_LIVE_SPELLS_QA_FROM")
+	for i in 4:
+		results.append(await _trial(i,qa if capture_from.is_empty() or i >= int(capture_from) else ""))
+	assert(results[2]["travel"] < results[0]["travel"] and results[0]["travel"] <= results[1]["travel"])
+	assert(results[3]["travel"] == 0)
+	await _trial(2,"",true)
+	print("MEADOWS LIVE SPELLS OK: four real fox contacts, timing by element (60 Hz), fast bolt stopped by thin wall; ",results)
+	quit()

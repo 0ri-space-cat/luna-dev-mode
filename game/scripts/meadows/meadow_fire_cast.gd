@@ -6,12 +6,13 @@ const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 const Effect = preload("res://scripts/meadows/element_vfx.gd")
 const WOOD := &"MEADOW_FIREWOOD_TEST"
 const STONE := &"MEADOW_STONE_TEST"
-const RELEASE := 0.225
-const FOLLOW := 0.335
-const RECOVER := 0.47
-const AIR_SPEED := 770.0
-const MAX_FLIGHT := 0.47
-const MIN_AIM := 104.0
+# Local animation/flight tuning. Mana, cooldowns and powers stay in WandMagic.
+const RELEASE_TIMES := [.150, .167, .117, .133]
+const FLIGHT_SPEEDS := [1110.0, 960.0, 2320.0, 0.0]
+const RECOVER := .365
+const MAX_FLIGHT := .42
+const MIN_AIM := 58.0
+const MEADOW_GUST_REACH := 228.0
 const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
@@ -69,8 +70,12 @@ var _head := Vector2.ZERO
 var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
 var _air_age := 0.0
+var _body_contact := Vector3.INF
+var _cast_heading := Vector2.RIGHT
 var _sprites := {}
-var _outlines := {}
+var _outlines := {} # Cached by cel texture, so an animated fox keeps its outline.
+var _moving_sprites := {}
+var _frozen_cues := {}
 var _cues := {}
 
 func _ready() -> void:
@@ -81,22 +86,30 @@ func _ready() -> void:
 	add_child(gust)
 
 func add_target(body: Node2D, art: Texture2D) -> void:
-	bodies.append(body)
 	var sprite := Sprite2D.new()
 	sprite.texture = art
 	sprite.position.y = -art.get_height() * 0.5 + 6.0
 	body.add_child(sprite)
 	body._marker.hide()
+	track_body(body, sprite, false)
+
+
+func track_body(body: Node2D, sprite: Sprite2D, moving_sprite: bool = true) -> void:
+	if not is_instance_valid(body) or not is_instance_valid(sprite) or bodies.has(body):
+		return
+	bodies.append(body)
 	_sprites[body] = sprite
-	var pixels := art.get_image()
-	if pixels != null:
-		var bitmap := BitMap.new()
-		bitmap.create_from_image_alpha(pixels, 0.48)
-		_outlines[body] = bitmap.opaque_to_polygons(Rect2i(Vector2i.ZERO, pixels.get_size()), 2.2)
-	var cue := BurnCue.new()
-	cue.position = Vector2(5,-art.get_height()*0.72)
-	body.add_child(cue)
-	_cues[body] = cue
+	_moving_sprites[body] = moving_sprite
+	var burn := BurnCue.new()
+	burn.position = Vector2(8,-21) if moving_sprite else Vector2(5,-sprite.texture.get_height()*0.72)
+	burn.z_index = 2
+	body.add_child(burn)
+	_cues[body] = burn
+	var frozen := Effect.new()
+	frozen.z_index = 4
+	add_child(frozen)
+	_frozen_cues[body] = frozen
+
 
 func point_for_click(projected: Vector2) -> Vector3:
 	# Depth comes from the visible body, not the minimap or HUD. This
@@ -106,6 +119,8 @@ func point_for_click(projected: Vector2) -> Vector3:
 			continue
 		var art: Sprite2D = _sprites[body]
 		if art.get_rect().has_point(art.to_local(projected)):
+			if _moving_sprites[body]:
+				return Vector3(body.position.x,body.position.y,body.motion.elevation + body.body_height() * .48)
 			var h: float = body.motion.elevation + body.body_height() * 0.42
 			return Vector3(projected.x, projected.y + h, h) if absf(projected.y + h - body.position.y) <= body.foot_radius() \
 				else Vector3(projected.x, body.position.y, clampf(body.position.y - projected.y, body.motion.elevation, body.motion.elevation + body.body_height() - 3.0))
@@ -125,35 +140,36 @@ func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
 	element = spell_index
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
+	_cast_heading = ray.normalized()
 	clock = 0.0
 	impact_clock = -1.0
 	fx.clear()
 	return true
 
 func cancel_windup() -> void:
-	if clock >= 0.0 and clock < RELEASE:
+	if clock >= 0.0 and clock < RELEASE_TIMES[element]:
 		clock = -1.0
 		fx.clear()
 
 func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	var spent := 0.0
 	if clock >= 0.0:
-		if clock < RELEASE and (not may_cast or not _has_budget(world.magic, world.mana, element)):
+		if clock < RELEASE_TIMES[element] and (not may_cast or not _has_budget(world.magic, world.mana, element)):
 			cancel_windup()
 		else:
 			var before := clock
 			clock += active_time
-			if before < RELEASE and clock >= RELEASE:
+			if before < RELEASE_TIMES[element] and clock >= RELEASE_TIMES[element]:
 				var tip: Vector2 = world.moon.show_east_cast(1, world.actor.motion.elevation)
 				spent = _release(world, tip)
 			if clock >= RECOVER:
 				clock = -1.0
-			elif clock < RELEASE:
+			elif clock < RELEASE_TIMES[element]:
 				var tip: Vector2 = world.moon.show_east_cast(0, world.actor.motion.elevation)
 				var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
-				fx.present(element, p, p + Vector2.RIGHT, clock / RELEASE, 0.0, -1.0)
+				fx.present(element, p, p + _cast_heading, clock / RELEASE_TIMES[element], 0.0, -1.0)
 			else:
-				world.moon.show_east_cast(1 if clock < FOLLOW else 2, world.actor.motion.elevation)
+				world.moon.show_east_cast(1 if clock < RELEASE_TIMES[element] + .083 else 2, world.actor.motion.elevation)
 	for body in bodies:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time)
@@ -167,9 +183,16 @@ func _release(world: Node, tip: Vector2) -> float:
 	var caster: SkeletonElevationBody2D = world.actor
 	var origin := caster.position + Vector2(tip.x, 0.0)
 	var height := caster.motion.elevation - tip.y
+	# A nearby aimed body must not disappear behind the wand's spawn point.
+	# Short casts start inside the reach of the swing and still use the real ray.
+	if aim.x - caster.position.x < tip.x + 44.0:
+		origin = caster.position.lerp(aim,.18)
+		if aim_height > 0.0:
+			height = lerpf(caster.motion.elevation + caster.body_height() * .74,aim_height,.22)
 	var planar := aim - origin
-	var speed := AIR_SPEED * 1.65 if element == Effect.Element.BOLT else AIR_SPEED
-	var duration := clampf(planar.length() / speed, 0.095, MAX_FLIGHT)
+	var speed: float = FLIGHT_SPEEDS[element] if element != Effect.Element.WIND else 960.0
+	var min_duration := .043 if element == Effect.Element.BOLT else .075
+	var duration := clampf(planar.length() / speed, min_duration, MAX_FLIGHT)
 	var drag := SkeletonElevationBody2D.AIR_DRAG
 	var time_with_drag := (1.0 - exp(-drag * duration)) / drag
 	var shot_velocity := (planar / time_with_drag).limit_length(speed)
@@ -181,6 +204,7 @@ func _release(world: Node, tip: Vector2) -> float:
 	last_receiver = &""
 	_reacted = false
 	_receiver = null
+	_body_contact = Vector3.INF
 	electric.home = world
 	_air_age = 0.0
 	_head = origin - Vector2(0, height)
@@ -213,20 +237,21 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot.launch_velocity(origin, height, shot_velocity, vertical, caster.motion.snapshot()["anchor"])
 	return float(spell["mana"])
 
-func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2, visual_height: float) -> void:
+func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2, _visual_height: float) -> void:
 	var ground_origin := caster.position
 	var force_height := caster.motion.elevation + 10.0
 	gust.home = world
 	gust.release_at(Vector3(ground_origin.x, ground_origin.y, force_height),
-		heading, caster, world.magic.power(element))
+		heading, caster, world.magic.power(element), MEADOW_GUST_REACH)
 	var end := ground_origin
-	for distance in range(6, int(Gust.REACH) + 1, 6):
+	for distance in range(6, int(MEADOW_GUST_REACH) + 1, 6):
 		var point := ground_origin + heading * distance
 		if not caster.fits_walls_at(point, force_height, 2.5):
 			break
 		end = point
-	_gust_origin = _start
-	_gust_end = end - Vector2(0.0, visual_height)
+	# Front moves across the same finite corridor as the impulse.
+	_gust_origin = ground_origin - Vector2(0, force_height)
+	_gust_end = end - Vector2(0.0, force_height)
 	terminal = &"gust"
 	impact_clock = 0.0
 
@@ -241,6 +266,10 @@ func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Arra
 		if distance < best:
 			best = distance
 			found = body
+	_body_contact = Vector3.INF
+	if is_instance_valid(found):
+		var length := Vector2(from.x,from.y).distance_to(Vector2(finish.x,finish.y))
+		_body_contact = from.lerp(finish,clampf(best / maxf(length,.001),0.0,1.0))
 	return found
 
 func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node, _height: float, _heading: Vector2) -> bool:
@@ -265,7 +294,8 @@ func _finished(reason: StringName, p: Vector3, body: Node) -> void:
 	terminal = reason
 	_receiver = body
 	last_receiver = StringName(body.entity_id) if is_instance_valid(body) else &""
-	impact_pos = Vector2(p.x, p.y - p.z)
+	var point := _body_contact if reason == &"body" and _body_contact.is_finite() else p
+	impact_pos = Vector2(point.x, point.y - point.z)
 	if reason in [&"body", &"wall", &"ground"]:
 		impact_clock = 0.0
 	else:
@@ -274,21 +304,26 @@ func _finished(reason: StringName, p: Vector3, body: Node) -> void:
 func _update_effect(delta: float) -> void:
 	if impact_clock >= 0.0:
 		var burning := false
+		var trapped: bool = element == Effect.Element.ICE and is_instance_valid(_receiver) and _receiver.thermal_state.get("mode") == "frozen"
 		for body in bodies:
 			if is_instance_valid(body) and body.entity_id == last_receiver:
 				burning = body.thermal_state.get("mode") == "burn"
 		if element == Effect.Element.FIRE:
 			fx.present_fire_contact(impact_pos, impact_clock, burning)
 		elif element == Effect.Element.WIND:
-			var progress := minf(1.0, 0.23 + impact_clock / 0.13)
-			fx.present(element, _gust_origin, _gust_end, 0.0, progress, impact_clock)
+			var progress := lerpf(.20,1.0,smoothstep(0.0,.12,impact_clock))
+			fx.present(element, _start, _gust_end, 0.0, progress, impact_clock)
 		elif element == Effect.Element.BOLT:
 			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
 			fx.present(element, _start, impact_pos, 0.0, 1.0, impact_clock)
 		else:
-			fx.present(element, impact_pos - _travel.normalized() * 40.0, impact_pos, 0.0, 1.0, impact_clock)
+			fx.present(element, impact_pos - _travel.normalized() * 40.0, impact_pos, 0.0, 1.0, impact_clock, not trapped)
 		impact_clock += delta
-		var duration := 1.34 if element == Effect.Element.ICE else 0.48
+		var duration := .48
+		if element == Effect.Element.ICE:
+			duration = .20 if trapped else 1.34
+		elif element == Effect.Element.BOLT:
+			duration = .60
 		if impact_clock > duration:
 			impact_clock = -1.0
 			fx.clear()
@@ -312,23 +347,41 @@ func _update_effect(delta: float) -> void:
 		var burning: bool = body.thermal_state.get("mode") == "burn"
 		cue.strength = clampf(float(body.thermal_state.get("remaining", 0.0)) * 2.8, 0.0, 1.0) if burning else 0.0
 		cue.phase = cue.phase + delta if burning else 0.0
-		var tint: Color = body.get_parameter("color") if body.record.category == "fox" else Color.WHITE
-		if body.thermal_state.get("mode") == "frozen":
-			tint = tint.lerp(Color("#a3e6ff"), 0.62)
-		sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
+		var frozen: bool = body.thermal_state.get("mode") == "frozen"
+		var shell: Node2D = _frozen_cues[body]
+		if frozen:
+			var shell_age: float = shell.impact + delta if shell.drawable else 0.0
+			shell.present_frozen_shell(to_local(body.global_position - Vector2(0,body.motion.elevation)),
+				_outline(body), maxf(34.0,sprite.get_rect().size.x * absf(sprite.scale.x)),
+				shell_age,float(body.thermal_state.get("remaining",0.0)))
+		elif shell.drawable:
+			shell.clear()
+		if not _moving_sprites[body]:
+			var tint := Color("#a3e6ff").lightened(.28) if frozen else Color.WHITE
+			sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
 		cue.queue_redraw()
 		body.queue_redraw()
 
 func _outline(body: Node2D) -> PackedVector2Array:
 	var outline := PackedVector2Array()
-	if not is_instance_valid(body) or not _outlines.has(body):
+	if not is_instance_valid(body) or not _sprites.has(body):
 		return outline
 	var sprite: Sprite2D = _sprites[body]
-	var polygons: Array = _outlines[body]
-	var largest := PackedVector2Array()
-	for polygon in polygons:
-		if polygon.size() > largest.size():
-			largest = polygon
-	for point in largest:
-		outline.append(to_local(sprite.to_global(sprite.get_rect().position + point)))
+	if sprite.texture == null:
+		return outline
+	if not _outlines.has(sprite.texture):
+		var pixels := sprite.texture.get_image()
+		if pixels == null:
+			return outline
+		var bitmap := BitMap.new()
+		bitmap.create_from_image_alpha(pixels, .48)
+		var largest := PackedVector2Array()
+		for polygon in bitmap.opaque_to_polygons(Rect2i(Vector2i.ZERO,pixels.get_size()), 3.2):
+			if polygon.size() > largest.size():
+				largest = polygon
+		_outlines[sprite.texture] = largest
+	var bounds := sprite.get_rect()
+	for source: Vector2 in _outlines[sprite.texture]:
+		var pixel := Vector2(bounds.size.x - source.x,source.y) if sprite.flip_h else source
+		outline.append(to_local(sprite.to_global(bounds.position + pixel)))
 	return outline

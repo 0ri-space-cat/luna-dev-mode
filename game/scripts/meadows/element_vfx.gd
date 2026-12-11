@@ -30,10 +30,14 @@ var target_outline := PackedVector2Array() # optional and already projected
 var target_ground := Vector2.ZERO
 var _live_reach := INF
 var _small_contact := false
+var _frozen_shell := false
+var _shell_width := 0.0
+var _shell_remaining := 0.0
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
 	element = kind
+	_frozen_shell = false
 	_live_reach = INF
 	_small_contact = false
 	start = from
@@ -60,12 +64,27 @@ func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void
 	_small_contact = not ignited
 
 
+func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float, age: float, remaining: float) -> void:
+	_frozen_shell = true
+	target_ground = base
+	target_outline = shape
+	_shell_width = width
+	_shell_remaining = remaining
+	impact = age
+	drawable = true
+	queue_redraw()
+
+
 func clear() -> void:
 	drawable = false
+	target_outline.clear()
 	queue_redraw()
 
 func _draw() -> void:
 	if not drawable:return
+	if _frozen_shell:
+		_draw_frozen_shell()
+		return
 	var head := start.lerp(contact,flight)
 	match element:
 		Element.FIRE:_fire(head)
@@ -264,6 +283,27 @@ func _ice(head: Vector2) -> void:
 		var axis := Vector2.from_angle(-PI+float(i)*.46)
 		_shard(base+axis*(20.+float(i%3)*16.)*t*5.,axis,7.+i%3*2.,ICE_A,amp)
 
+func _draw_frozen_shell() -> void:
+	var base := target_ground
+	var size := clampf(_shell_width / 85.0,.45,2.1)
+	var fade := smoothstep(0.0,.45,_shell_remaining)
+	var grow := 1.0 - pow(1.0 - clampf(impact/.19,0.0,1.0),3.0)
+	if grow <= 0.0 or fade <= 0.0:
+		return
+	if target_outline.size() >= 3:
+		_poly(target_outline,Color(ICE_A,.23*fade*grow))
+		var edge := target_outline.duplicate()
+		edge.append(edge[0])
+		_stroke(edge,Color(ICE_B,.53*fade*grow),5.0)
+		_stroke(edge,Color("#d9fdff",.82*fade*grow),2.1)
+	for i in 5:
+		var x := [-41.,-26.,16.,36.,-1.][i] as float
+		var y := [-6.,0.,1.,-5.,8.][i] as float
+		var h := [56.,36.,31.,54.,22.][i] as float
+		var angle := [-.35,-.19,.25,.38,.08][i] as float
+		_crystal(base + Vector2(x,y) * size,h*size*grow,(8.0+i%2*3.0)*size*grow,angle,i,fade*.81)
+
+
 func _electric(head: Vector2) -> void:
 	if impact<0.0 and flight<=0.0:
 		_spark(start,11.*charge,BOLT_GOLD)
@@ -272,18 +312,20 @@ func _electric(head: Vector2) -> void:
 	# thinner residual discharge. No bright global strobe or regular zigzag train.
 	var length := start.distance_to(contact)
 	var reach := minf(length,maxf(start.distance_to(head),12.))
-	var fade := 1.-smoothstep(.047,.16,impact) if impact>=0.0 else 1.
+	var fade := 1.-smoothstep(.032,.13,impact) if impact>=0.0 else 1.
 	if fade>0.:
 		var a := PackedVector2Array()
 		var widths := PackedFloat32Array()
 		var side := _basis()
 		var bends := [0.,-13.,15.,-34.,25.,-18.,24.,-16.,0.]
+		if impact > .049:
+			bends = [0.,-9.,21.,-26.,17.,-24.,29.,-8.,0.]
 		var fractions := [0.,.13,.21,.38,.48,.65,.74,.91,1.]
 		for i in bends.size():
 			var u: float = fractions[i]
 			a.append(start+lane*reach*u+side*bends[i]*minf(1.,reach/170.))
 			widths.append(maxf(.5,fade*(4.+19.*sin(PI*u)*(1.-u*.55))))
-		_stroke(a,Color(BOLT_EDGE,.17*fade),35.)
+		_stroke(a,Color(BOLT_EDGE,.13*fade),27.)
 		_ribbon(a,widths,Color("#633195",.95*fade))
 		for i in widths.size():widths[i]*=.74
 		_ribbon(a,widths,Color(BOLT_GOLD,fade))
@@ -315,7 +357,7 @@ func _wind(head: Vector2) -> void:
 		return
 	var life := 1.-smoothstep(.0,.40,impact) if impact>=0.0 else 1.
 	if life>0.:
-		var span := minf(235.,32.+start.distance_to(head))
+		var span := minf(205.,start.distance_to(head))
 		for strand in 2:
 			var path := PackedVector2Array()
 			var sizes := PackedFloat32Array()
@@ -327,9 +369,3 @@ func _wind(head: Vector2) -> void:
 			_ribbon(path,sizes,Color(MINT,.58*life))
 			for i in sizes.size():sizes[i]*=.50
 			_ribbon(path,sizes,Color(MILK,.88*life))
-		for id in 3:
-			var u := float(id)/3.
-			var p := head-lane*(22.+u*120.)+_basis()*sin(flight*12.+u*7.)*19.
-			var r := Vector2.from_angle(flight*5.+u*5.)
-			var n := Vector2(-r.y,r.x)
-			_poly(PackedVector2Array([p-r*8.,p-n*4.,p+r*10.,p+n*5.]),Color("#98c956",.91*life))

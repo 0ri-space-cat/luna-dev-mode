@@ -166,6 +166,7 @@ func _ready() -> void:
 		_fox_cel.fox_motion = true
 		_fox.add_child(_fox_cel)
 		_fox_cel.riding_surface_updated.connect(_layout_fox_rider)
+		fire.track_body(_fox,_fox_cel)
 	# The turtle remains available for its narrow regression, not the live F6 scene.
 	if qa_turtle_enabled:
 		_turtle = _spawn_demo_fauna(TURTLE_ID, "turtle", "Черепашка", TURTLE_PATH, 1.0, 1.35)
