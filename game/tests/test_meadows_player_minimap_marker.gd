@@ -19,7 +19,9 @@ func _test() -> void:
 	assert(hud._map_player_icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)
 	assert(hud._map_player_icon.texture.resource_path == "res://assets/meadows_slice/ui/minimap/heroes/luna-chibi.png")
 	assert(hud.map_player_texture("LUNA_CHIBI") == hud.map_player_texture("LUNA"))
-	assert(hud.map_marker("turtle", Vector2(350,410)).texture.resource_path.ends_with("/stickers_02/turtle.svg"))
+	var turtle_texture := hud.map_marker("turtle", Vector2(350,410)).texture as Texture2D
+	assert(turtle_texture.resource_path.ends_with("/stickers_02/turtle-gold.png"))
+	assert(turtle_texture.get_size() == Vector2(23,23))
 	assert(hud.map_player_texture("UNREGISTERED") == hud.MAP_PLAYER_FALLBACK)
 	for key: String in ["LUNA","LUNA_CHIBI","ONI","YUKI","TOFFI","MIA","ORI","LEIA"]:
 		assert(hud.map_player_texture(key).get_size() == Vector2(36,36))

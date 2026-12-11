@@ -88,7 +88,7 @@ const MAP_PLAYER_BY_PROFILE := {
 const MAP_STICKERS := {
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
 	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg"),
-	"turtle": preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle.svg"),
+	"turtle": preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle-gold.png"),
 	"cat": preload("res://assets/meadows_slice/ui/minimap/clean/cat.svg"),
 	"fridge": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fridge.svg"),
 	"wood": preload("res://assets/meadows_slice/ui/minimap/clean/wood.svg"),
