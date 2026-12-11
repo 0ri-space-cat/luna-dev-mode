@@ -819,12 +819,10 @@ func draw_catalog_hub(hub: Vector2, mouse: Vector2) -> void:
 	var a := wheel_hub_opacity(mouse)
 	if a < .01:
 		return
-	var rect := Rect2(hub - CATALOG_HUB, CATALOG_HUB * 2.0)
-	draw_style_box(slot_plate(Color(TOOL_HALO_GLASS, TOOL_HALO_GLASS.a * a), 14), rect)
-	var ink := Color(.34,.18,.47,a)
+	var ink := Color(.98,.93,1.0,a)
 	for i in 9:
-		var offset := Vector2((i % 3) * 9 - 12, floori(i / 3.0) * 9 - 12)
-		draw_style_box(slot_plate(ink, 1), Rect2(hub + offset, Vector2(6,6)))
+		var offset := Vector2((i % 3) * 9 - 12.5, floori(i / 3.0) * 9 - 12.5)
+		draw_style_box(slot_plate(ink, 1), Rect2(hub + offset, Vector2(7,7)))
 
 
 func draw_catalog() -> void:
