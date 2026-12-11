@@ -8,6 +8,9 @@ const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome-soft-violet.pn
 const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
 const COMMENT_DELAY := .44
 const COMMENT_SIZE := Vector2(236,89)
+const COMMENT_PORTRAIT_EDGE := 48.0
+const COMMENT_BODY_LEFT := 66.0
+const COMMENT_BODY_TOP_COMPACT := 55.0
 const ROW_LABEL_PT := 10
 const ROW_LABEL_TRACKING := -1
 const ROW_LABEL_BOUNDS := Rect2(30,0,140,26)
@@ -20,7 +23,7 @@ const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
 const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-outline.svg")
-const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/hack/luna-comment-head.svg")
+const COMMENT_LUNA = preload("res://assets/dialogue/stickers/luna.png")
 const PARAMETER_ICON_KEYS := [
 	"health","alive","asleep","size","color","mass","gravity_scale","rideable",
 	"pickable","edible","portions","bounciness","ai_enabled","control_source","sense_range","speed",
@@ -368,11 +371,11 @@ func _create_comment_panel() -> void:
 	card.shadow_offset = Vector2(0,3)
 	_comment_panel.add_theme_stylebox_override("panel",card)
 	add_child(_comment_panel)
-	_comment_face = _texture(_comment_panel,COMMENT_LUNA,Rect2(9,15,39,39))
-	_comment_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_comment_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_comment_name = _label(_comment_panel,Rect2(54,9,170,16),"ЛУНА",10,Color("#e7b1ff"))
-	_comment_line = _label(_comment_panel,Rect2(54,29,171,50),"",10)
+	_comment_face = _texture(_comment_panel,COMMENT_LUNA,Rect2(9,15,COMMENT_PORTRAIT_EDGE,COMMENT_PORTRAIT_EDGE))
+	_comment_face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_comment_face.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	_comment_name = _label(_comment_panel,Rect2(COMMENT_BODY_LEFT,9,159,16),"ЛУНА",10,Color("#e7b1ff"))
+	_comment_line = _label(_comment_panel,Rect2(COMMENT_BODY_LEFT,29,159,50),"",10)
 	_comment_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_comment_line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_comment_panel.hide()
@@ -440,16 +443,19 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 	_comment_panel.size = bounds.size / scale
 	var compact := _comment_panel.size.x < COMMENT_SIZE.x - 1.0
 	if compact:
-		_layout(_comment_face,Rect2(10,5,31,31))
-		_layout(_comment_name,Rect2(46,12,_comment_panel.size.x-56,17))
-		_layout(_comment_line,Rect2(11,36,_comment_panel.size.x-22,_comment_panel.size.y-45))
+		_layout(_comment_face,Rect2(9,5,COMMENT_PORTRAIT_EDGE,COMMENT_PORTRAIT_EDGE))
+		_layout(_comment_name,Rect2(COMMENT_BODY_LEFT,20,_comment_panel.size.x-COMMENT_BODY_LEFT-11.0,17))
+		_layout(_comment_line,Rect2(11,COMMENT_BODY_TOP_COMPACT,_comment_panel.size.x-22,_comment_panel.size.y-COMMENT_BODY_TOP_COMPACT-9.0))
 	else:
-		_layout(_comment_face,Rect2(9,15,39,39))
-		_layout(_comment_name,Rect2(54,9,_comment_panel.size.x-65,16))
-		_layout(_comment_line,Rect2(54,29,_comment_panel.size.x-65,_comment_panel.size.y-38))
+		_layout(_comment_face,Rect2(9,15,COMMENT_PORTRAIT_EDGE,COMMENT_PORTRAIT_EDGE))
+		_layout(_comment_name,Rect2(COMMENT_BODY_LEFT,9,_comment_panel.size.x-COMMENT_BODY_LEFT-11.0,16))
+		_layout(_comment_line,Rect2(COMMENT_BODY_LEFT,29,_comment_panel.size.x-COMMENT_BODY_LEFT-11.0,_comment_panel.size.y-38))
 	if _comment_panel.visible:
 		return
-	_comment_face.texture = _comment_portrait
+	_comment_face.texture = _comment_portrait if _comment_portrait != null else COMMENT_LUNA
+	var native_sticker := _comment_face.texture.get_size() == Vector2.ONE * COMMENT_PORTRAIT_EDGE
+	_comment_face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if native_sticker else CanvasItem.TEXTURE_FILTER_LINEAR
+	_comment_face.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED if native_sticker else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_comment_name.text = "ЛУНА" if _comment_speaker == "luna" else _comment_speaker.to_upper()
 	_comment_line.text = line
 	_comment_panel.modulate.a = 0.0
@@ -473,9 +479,9 @@ static func _comment_bounds(row: Rect2, editor: Rect2, viewport: Vector2, dim: V
 			continue
 		var face := Vector2(minf(dim.x,available),dim.y)
 		var compact := face.x < dim.x - 1.0
-		var text_width := face.x / factor - (22.0 if compact else 65.0)
+		var text_width := face.x / factor - (22.0 if compact else COMMENT_BODY_LEFT + 11.0)
 		var text_height := PIXEL.get_multiline_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,text_width,10).y
-		face.y = maxf(face.y, ceilf((text_height * 1.31 + (52.0 if compact else 44.0)) * factor))
+		face.y = maxf(face.y, ceilf((text_height * 1.31 + (COMMENT_BODY_TOP_COMPACT + 16.0 if compact else 44.0)) * factor))
 		var x := editor.end.x + 10.0 if right else editor.position.x - face.x - 10.0
 		for y in [row.get_center().y - face.y * .5,row.position.y - face.y - 15.0,
 				row.end.y + 15.0,editor.position.y - face.y - 6.0,editor.end.y + 6.0]:
