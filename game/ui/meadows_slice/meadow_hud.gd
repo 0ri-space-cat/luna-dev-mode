@@ -41,7 +41,7 @@ const PHASE_PLATES: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/clock/map_stickers/night.webp"),
 ]
 # Optical centers sit within the clouds, clear of the illustrations and rim.
-const CLOCK_BASELINES := [Vector2(85, 27), Vector2(84, 28), Vector2(84, 27), Vector2(84, 27)]
+const CLOCK_BASELINES := [Vector2(85, 31), Vector2(84, 31), Vector2(84, 30), Vector2(84, 30)]
 const CLOCK_TEXT_SIZE := 13
 const CLOCK_TEXT_X_SCALE := .80
 const PHASE_PLATE_SIZE := Vector2(140.0, 40.0)
@@ -524,7 +524,7 @@ func draw_clock() -> void:
 	var anchor := Vector2(roundf(center.x - width * CLOCK_TEXT_X_SCALE * .5), center.y)
 	draw_set_transform(face.position + anchor * k, 0, Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
 	draw_string_outline(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-		CLOCK_TEXT_SIZE, 3, Color("#281632"))
+		CLOCK_TEXT_SIZE, 2, Color("#281632"))
 	draw_string(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		CLOCK_TEXT_SIZE, Color("#fff9ed"))
 
