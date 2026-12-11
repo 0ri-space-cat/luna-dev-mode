@@ -271,7 +271,17 @@ func _release(world: Node, tip: Vector2) -> float:
 	for step in range(1, steps + 1):
 		var check := caster.position.lerp(origin, float(step) / steps)
 		if not caster.fits_walls_at(check, height, 2.5):
-			_finished(&"wall", Vector3(check.x, check.y, height), null)
+			# Report the entry from its clear side. A different authored wand length
+			# must not shift a flash through the wall by one coarse sample.
+			var clear := caster.position.lerp(origin, float(step - 1) / steps)
+			var blocked := check
+			for i in 7:
+				var probe := clear.lerp(blocked,0.5)
+				if caster.fits_walls_at(probe,height,2.5):
+					clear = probe
+				else:
+					blocked = probe
+			_finished(&"wall", Vector3(clear.x, clear.y, height), null)
 			_gust_origin = _start
 			_gust_end = impact_pos
 			return float(spell["mana"])

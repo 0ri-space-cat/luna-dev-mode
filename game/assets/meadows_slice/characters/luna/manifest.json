@@ -4,64 +4,85 @@
       "status": "production",
       "hand": "anatomical_right",
       "allow_mirror": false,
-      "drawn_height": 672,
+      "drawn_height": 473,
       "frames": [
         {
           "file": "wand/spell/east/ready.webp",
           "foot": [
-            199,
-            692
+            243,
+            490
           ],
           "tip": [
-            345,
-            269
+            365,
+            156
+          ],
+          "grip": [
+            317,
+            211
           ]
         },
         {
           "file": "wand/spell/east/level.webp",
           "foot": [
-            199,
-            692
+            243,
+            490
           ],
           "tip": [
-            427,
-            291
+            438,
+            191
+          ],
+          "grip": [
+            360,
+            204
           ]
         },
         {
           "file": "wand/spell/east/lower.webp",
           "foot": [
-            199,
-            692
+            243,
+            490
           ],
           "tip": [
-            351,
-            462
+            387,
+            325
+          ],
+          "grip": [
+            320,
+            284
           ]
         },
         {
           "file": "wand/spell/east/up.webp",
           "foot": [
-            199,
-            692
+            243,
+            490
           ],
           "tip": [
-            410,
-            225
+            415,
+            138
+          ],
+          "grip": [
+            353,
+            177
           ]
         },
         {
           "file": "wand/spell/east/down.webp",
           "foot": [
-            199,
-            692
+            243,
+            490
           ],
           "tip": [
-            416,
-            378
+            418,
+            290
+          ],
+          "grip": [
+            345,
+            265
           ]
         }
-      ]
+      ],
+      "width_calibration": 1.09
     },
     "empty/walk/east": {
       "atlas": "empty/walk/east.webp",

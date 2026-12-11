@@ -68,7 +68,14 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 			assert(scene.moon.source_key == scene.moon.CAST_BANK)
 			assert(scene.moon._sprite.texture == scene.moon._east_cast_cels[scene.fire._aim_pose])
 			assert(scene.moon._sprite.material == scene.moon.palette.pose_material)
-			assert(is_equal_approx(scene.moon._sprite.scale.y,228.0 / 672.0))
+			var clip: Dictionary = scene.moon._catalog[scene.moon.CAST_BANK]
+			var cel: Dictionary = clip["frames"][scene.fire._aim_pose]
+			var sole: Array = cel["foot"]
+			var tip: Array = cel["tip"]
+			var grip: Array = cel["grip"]
+			assert(is_equal_approx(scene.moon._sprite.scale.y * float(clip["drawn_height"]),scene.moon.IDLE_HEIGHT_WORLD))
+			assert(absf(scene.moon._sprite.position.y + float(sole[1])*scene.moon._sprite.scale.y) < .001)
+			assert(Vector2(float(tip[0])-float(grip[0]),float(tip[1])-float(grip[1])).length() / float(clip["drawn_height"]) > .115)
 			saw_hold = true
 		if scene.moon.cast_pose_frame == scene.moon.CAST_LOWER:
 			assert(not scene.fire._hold_wand())

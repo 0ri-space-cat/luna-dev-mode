@@ -189,13 +189,16 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	var foot := Vector2(float(frame["foot"][0]),float(frame["foot"][1]))
 	var tip := Vector2(float(frame["tip"][0]),float(frame["tip"][1]))
 	var scale_world := IDLE_HEIGHT_WORLD / float(clip["drawn_height"])
+	# One calibration for the bank, matched to the established east profile.
+	# The whole image, sole and wand tip use the same transform in every cel.
+	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world)
 	_cel = _east_cast_cels[slot]
 	_sprite.texture = _cel
 	_sprite.material = palette.pose_material
 	_sprite.flip_h = false
 	_sprite.z_index = 0
-	_sprite.position = -foot * scale_world - Vector2(0,elevation)
-	_sprite.scale = Vector2.ONE * scale_world
+	_sprite.position = -foot * draw_scale - Vector2(0,elevation)
+	_sprite.scale = draw_scale
 	source_key = CAST_BANK
 	direction = &"east"
 	visual_state = "cast"
@@ -205,7 +208,7 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	visual_scale_factor = 1.0
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select(CAST_BANK,slot)
-	return (tip - foot) * scale_world
+	return (tip - foot) * draw_scale
 
 
 func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: Vector2, progress: float) -> void:
