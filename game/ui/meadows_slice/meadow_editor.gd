@@ -14,14 +14,17 @@ const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
-const FIELD_ART = preload("res://assets/meadows_slice/ui/hack/field-icons.png")
-const EXTRA_FIELDS = preload("res://assets/meadows_slice/ui/hack/extra-parameter-icons.svg")
-const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
-const EXTRA_ICON_KEYS := ["rideable","pickable","edible","portions","bounciness","ai_enabled",
-	"control_source","sense_range","speed","behavior_mode","target_group","follow_distance",
-	"luna_relation","mana","stamina","zoom","time","slot_capacity","collision","active_tool","power","location"]
+const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-painted.webp")
+const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/hack/luna-comment-head.svg")
+const PARAMETER_ICON_KEYS := [
+	"health","alive","asleep","size","color","mass","gravity_scale","rideable",
+	"pickable","edible","portions","bounciness","ai_enabled","control_source","sense_range","speed",
+	"behavior_mode","target_group","follow_distance","luna_relation","mana","stamina","zoom","time",
+	"slot_capacity","collision","active_tool","power","location",
+]
+const PARAMETER_ICON_ALIASES := {"scale":"size","base_color":"color","move_speed":"speed",
+	"is_alive":"alive","autonomy":"ai_enabled","restitution":"bounciness"}
 const VALUE_PORTRAIT = preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp")
-const PARAM_ICONS := {"health":0,"alive":1,"asleep":2,"size":3,"scale":3,"color":4,"base_color":4,"mass":5,"gravity_scale":6}
 const SIZE := Vector2(318, 410)
 const INK := Color("#f8eeff")
 const MUTED := Color("#cfb3e8")
@@ -49,13 +52,20 @@ var _comment_portrait: Texture2D = COMMENT_LUNA
 var comment_avoid: Array[Rect2] = []
 var _comment_rows: Array[Control] = []
 var _comment_fade: Tween
+var _hover_row: Control
+var _row_focus_style: StyleBoxFlat
 
 func _ready() -> void:
 	size = SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
+	_row_focus_style = StyleBoxFlat.new()
+	_row_focus_style.bg_color = Color("#e4acff16")
+	_row_focus_style.border_color = Color("#d29af390")
+	_row_focus_style.set_border_width_all(1)
+	_row_focus_style.set_corner_radius_all(3)
 	_create_comment_panel()
-	visibility_changed.connect(_clear_comment)
+	visibility_changed.connect(_clear_row_hover)
 	hide()
 
 func _layout(c: Control, bounds: Rect2) -> void:
@@ -109,7 +119,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	id = target
 	_comment_speaker = str(spec.get("comment_speaker", "luna"))
 	_comment_portrait = spec.get("comment_portrait", COMMENT_LUNA) as Texture2D
-	_clear_comment()
+	_clear_row_hover()
 	_comment_rows.clear()
 	pending.clear()
 	controls.clear()
@@ -199,7 +209,7 @@ func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> v
 
 func show_tab(tab: String) -> void:
 	if not entries.has(tab): return
-	_clear_comment()
+	_clear_row_hover()
 	_comment_rows.clear()
 	_active_tab = tab
 	var tab_index := maxi(0,_slot_tabs.find(tab))
@@ -220,31 +230,30 @@ func show_tab(tab: String) -> void:
 		list.add_child(row)
 		row.set_meta("comment_field", key)
 		_comment_rows.append(row)
+		var accent := Panel.new()
+		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		accent.add_theme_stylebox_override("panel", _row_focus_style)
+		row.add_child(accent)
+		accent.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		accent.hide()
+		row.set_meta("hover_accent", accent)
+
 		_label(row,Rect2(11,0,123,26),str(field.get("label",key)).to_upper(),ROW_LABEL_MAX)
 		var icon := _parameter_icon(key)
 		if icon != null:
 			var glyph := _texture(row,icon,Rect2(2,1,24,24))
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var field_label := row.get_child(0) as Label
+		var field_label := row.get_child(1) as Label
 		field_label.position.x = 30 if icon != null else 11
 		field_label.size.x = 104 if icon != null else 123
 		field_label.add_theme_font_size_override("font_size", _fit_row_label(field_label.text,field_label.size.x))
 		var kind: String = field.get("kind","")
-		if field.get("readonly",false):
+		if value is bool and field.get("readonly",false):
+			_add_switch(row,key,value,true)
+		elif field.get("readonly",false):
 			_label(row,Rect2(150,0,96,26),str(value),10,MUTED,true)
 		elif kind == "bool":
-			var sw := CheckButton.new()
-			sw.flat = true
-			for n in ["normal","hover","pressed","disabled","focus"]:
-				sw.add_theme_stylebox_override(n,StyleBoxEmpty.new())
-			for n in ["checked","unchecked","checked_disabled","unchecked_disabled"]:
-				sw.add_theme_icon_override(n,ImageTexture.create_from_image(Image.create_empty(1,1,false,Image.FORMAT_RGBA8)))
-			sw.button_pressed = bool(value)
-			row.add_child(sw)
-			_layout(sw,Rect2(199,2,43,22))
-			var picture := _texture(row,_switch_skin(bool(value)),Rect2(180,-13,95,71))
-			sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
-			controls[key] = sw
+			_add_switch(row,key,bool(value),false)
 		elif kind in ["enum","color"]:
 			var drop := OptionButton.new()
 			for i_opt in field.get("choices",[]).size():
@@ -299,15 +308,34 @@ func show_tab(tab: String) -> void:
 			controls[key] = slider
 		i += 1
 
+func _add_switch(row: Control, key: String, value: bool, locked: bool) -> void:
+	var sw := CheckButton.new()
+	sw.flat = true
+	for n in ["normal","hover","pressed","disabled","focus"]:
+		sw.add_theme_stylebox_override(n,StyleBoxEmpty.new())
+	for n in ["checked","unchecked","checked_disabled","unchecked_disabled"]:
+		sw.add_theme_icon_override(n,ImageTexture.create_from_image(Image.create_empty(1,1,false,Image.FORMAT_RGBA8)))
+	sw.button_pressed = value
+	row.add_child(sw)
+	_layout(sw,Rect2(199,2,43,22))
+	var picture := _texture(row,_switch_skin(value),Rect2(180,-13,95,71))
+	if locked:
+		sw.disabled = true
+		sw.focus_mode = Control.FOCUS_NONE
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		picture.modulate = Color(1,1,1,.64)
+		row.set_meta("readonly_switch", sw)
+		return
+	sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
+	controls[key] = sw
+
+
 func _parameter_icon(key: String) -> Texture2D:
 	var canonical := key.to_lower()
-	var old_slot: int = PARAM_ICONS.get(canonical,-1)
-	if old_slot >= 0:
-		return _cut(FIELD_ART,Rect2(24*old_slot,0,24,24))
-	var slot := EXTRA_ICON_KEYS.find(canonical)
+	var slot := PARAMETER_ICON_KEYS.find(PARAMETER_ICON_ALIASES.get(canonical,canonical))
 	if slot < 0:
 		return null
-	return _cut(EXTRA_FIELDS,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64))
+	return _cut(PARAMETER_ART,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64))
 
 
 func _fit_row_label(content: String, width: float) -> int:
@@ -358,10 +386,25 @@ func _clear_comment() -> void:
 		_comment_panel.hide()
 
 
+func _set_row_hover(row: Control) -> void:
+	if _hover_row == row:
+		return
+	if is_instance_valid(_hover_row):
+		(_hover_row.get_meta("hover_accent") as Panel).hide()
+	_hover_row = row
+	if is_instance_valid(_hover_row):
+		(_hover_row.get_meta("hover_accent") as Panel).show()
+
+
+func _clear_row_hover() -> void:
+	_set_row_hover(null)
+	_clear_comment()
+
+
 func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 	if not enabled or modulate.a < .95 or not is_instance_valid(_scroll) \
 			or not _scroll.get_global_rect().has_point(at):
-		_clear_comment()
+		_clear_row_hover()
 		return
 	var row: Control
 	for candidate in _comment_rows:
@@ -369,8 +412,9 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 			row = candidate
 			break
 	if row == null:
-		_clear_comment()
+		_clear_row_hover()
 		return
+	_set_row_hover(row)
 	var key := str(row.get_meta("comment_field"))
 	var line := Comments.line_for(_comment_speaker,id,key)
 	if line.is_empty():

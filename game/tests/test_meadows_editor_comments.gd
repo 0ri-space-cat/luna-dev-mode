@@ -33,7 +33,7 @@ func _test() -> void:
 	assert(ui.modulate.a > .99 and ui.get_global_rect().size == Vector2(318,410))
 	assert(ui.CHROME.resource_path.ends_with("/chrome-soft-violet.png"))
 	var row: Control = ui._comment_rows[0]
-	var label := row.get_child(0) as Label
+	var label := row.get_child(1) as Label
 	assert(label.get_theme_font_size("font_size") > 7 and row.size.y == 26)
 	assert(ui.list.get_theme_constant("separation") == 3)
 	for fields: Array in Parameters.EDITOR_TABS.values():
@@ -46,6 +46,15 @@ func _test() -> void:
 	var pos := row.get_global_rect().get_center()
 	ui._step_comment_hover(pos, .20, true)
 	assert(not ui._comment_panel.visible, "No popup while skimming rows.")
+	assert((row.get_meta("hover_accent") as Panel).visible, "The row highlights before the thought appears.")
+	var asleep_row: Control
+	for candidate: Control in ui._comment_rows:
+		if candidate.get_meta("comment_field") == "asleep":
+			asleep_row = candidate
+	assert(asleep_row != null and asleep_row.has_meta("readonly_switch"))
+	var sleep_switch := asleep_row.get_meta("readonly_switch") as CheckButton
+	assert(sleep_switch.disabled and not sleep_switch.button_pressed and not ui.controls.has("asleep"))
+
 	ui._step_comment_hover(pos, .25, true)
 	assert(ui._comment_panel.visible)
 	assert(ui._comment_line.text == Comments.line_for("luna","MEADOWS_FOX","health"))
@@ -55,7 +64,7 @@ func _test() -> void:
 	assert(ui._comment_line.mouse_filter == Control.MOUSE_FILTER_IGNORE)
 	assert(root.get_visible_rect().encloses(ui._comment_panel.get_global_rect()))
 	ui._step_comment_hover(pos, .5, false)
-	assert(not ui._comment_panel.visible)
+	assert(not ui._comment_panel.visible and not (row.get_meta("hover_accent") as Panel).visible)
 	assert(Comments.line_for("luna","MEADOWS_FOX","speed") != Comments.line_for("luna","MEADOWS_TURTLE","speed"))
 	assert(Comments.line_for("ori","MEADOWS_FOX","speed").is_empty())
 	for width in [720, 960, 1280]:
