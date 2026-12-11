@@ -26,7 +26,7 @@ func _test() -> void:
 	var movie := OS.get_environment("HACK_QA_VIDEO")
 	var take := 0
 	if not movie.is_empty():
-		for i in range(24):
+		for i in range(4):
 			await process_frame
 			if i%2 == 0:
 				await _capture(movie,take)
