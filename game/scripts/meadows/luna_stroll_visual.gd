@@ -6,6 +6,17 @@ const BANK := "res://assets/meadows_slice/characters/luna/"
 const DIRECTIONS := [&"east", &"south_east", &"south", &"south_west", &"west", &"north_west", &"north", &"north_east"]
 const WORLD_PER_ATLAS_PIXEL := 1.38
 const IDLE_HEIGHT_WORLD := 228.0
+const IDLE_HAIR := {
+ &"south": [Vector2(39, 121), Vector2(99, 108)],
+ &"south_east": [Vector2(25, 122), Vector2(116, 106)],
+ &"east": [Vector2(29, 120), Vector2(51, 102)],
+ &"north_east": [Vector2(34, 119), Vector2(63, 112)],
+ &"north": [Vector2(47, 115), Vector2(80, 117)],
+ &"north_west": [Vector2(79, 122), Vector2(105, 126)],
+ &"west": [Vector2(118, 117), Vector2(90, 110)],
+ &"south_west": [Vector2(125, 130), Vector2(103, 119)],
+}
+const SOUTH_BLINK = preload(BANK + "empty/idle_detail/south_blink.webp")
 const SCALE_MIN := 0.973
 const SCALE_MAX := 1.027
 var _catalog: Dictionary = {}
@@ -26,6 +37,8 @@ var direction: StringName = &"south"
 var visual_state := "idle"
 var source_key := ""
 var gait_ms := 0.0
+var idle_time := 0.0
+var _idle_weight := 0.0
 
 func _ready() -> void:
 	_sprite.centered = false
@@ -100,6 +113,28 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		palette.select(key, slot)
 	_sync_sprite(elevation)
 
+# The world physics clock stops when the hacking panel freezes the world.
+# Apply only to the actual idle artwork, never to missing-motion fallbacks.
+func advance_idle(dt: float, stationary: bool) -> void:
+	var active := stationary and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
+	_idle_weight = move_toward(_idle_weight, 1.0, dt * 5.0) if active else 0.0
+	palette.pose_material.set_shader_parameter(&"idle_weight", _idle_weight)
+	if not active:
+		return
+	idle_time += dt
+	var hair: Array = IDLE_HAIR[sprite_idle_direction]
+	palette.pose_material.set_shader_parameter(&"idle_phase", idle_time)
+	palette.pose_material.set_shader_parameter(&"idle_hair_a", hair[0])
+	palette.pose_material.set_shader_parameter(&"idle_hair_b", hair[1])
+	palette.pose_material.set_shader_parameter(&"idle_chest", Vector2(_cel.get_width() * 0.5, 151.0))
+	# Only the registered south cel has matching closed lids.
+	var clock := fposmod(idle_time, 12.25)
+	if direction == &"south" and sprite_idle_direction == &"south" and (
+			(clock >= 1.73 and clock < 1.83) or
+			(clock >= 5.51 and clock < 5.61) or
+			(clock >= 9.44 and clock < 9.54)):
+		_sprite.texture = SOUTH_BLINK
+
 # The accepted first-pass animation has an anatomical right-hand east clip.
 # Do not mirror this or silently use the unarmed stance for other releases.
 func show_east_cast(slot: int, elevation: float) -> Vector2:
@@ -119,6 +154,8 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	source_key = KEY
 	direction = &"east"
 	visual_state = "cast"
+	_idle_weight = 0.0
+	palette.pose_material.set_shader_parameter(&"idle_weight", 0.0)
 	flip_empty_motion_x = false
 	visual_scale_factor = 1.0
 	palette.select(KEY, slot)

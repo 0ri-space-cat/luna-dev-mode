@@ -54,8 +54,32 @@ vec3 grade_luna(vec3 base, float opacity) {
 	return clamp(base + (lift * mask / 255.0), vec3(0.0), vec3(1.0));
 }
 
+// Secondary idle motion is local in texture pixels, not a rescale of the pose.
+uniform float idle_phase = 0.0;
+uniform float idle_weight = 0.0;
+uniform vec2 idle_hair_a = vec2(0.0);
+uniform vec2 idle_hair_b = vec2(0.0);
+uniform vec2 idle_chest = vec2(0.0);
+
+float idle_falloff(vec2 p, vec2 c, vec2 radii) {
+	return 1.0 - smoothstep(0.14, 1.0, length((p - c) / radii));
+}
+
 void fragment() {
-	vec4 c = texture(TEXTURE, UV);
+	vec2 sample_uv = UV;
+	if (idle_weight > 0.0) {
+		vec2 p = UV / TEXTURE_PIXEL_SIZE;
+		float a = idle_falloff(p, idle_hair_a, vec2(23.0, 25.0));
+		float b = idle_falloff(p, idle_hair_b, vec2(17.0, 21.0));
+		float breath = idle_falloff(p, idle_chest, vec2(24.0, 21.0));
+		vec2 drift = 2.45 * a * vec2(sin(idle_phase * 2.15), 0.60 * cos(idle_phase * 1.73));
+		drift += 1.5 * b * vec2(sin(idle_phase * 2.08 + 1.5), 0.58 * cos(idle_phase * 1.81 + 1.1));
+		drift.y -= 1.08 * breath * sin(idle_phase * 1.65);
+		vec2 dist = min(p, (1.0 - UV) / TEXTURE_PIXEL_SIZE);
+		float edge = smoothstep(0.0, 3.0, min(dist.x, dist.y));
+		sample_uv -= drift * TEXTURE_PIXEL_SIZE * (idle_weight * edge);
+	}
+	vec4 c = texture(TEXTURE, sample_uv);
 	if (ink_finish > 0.0 && c.a > 0.0) {
 		vec2 tap = TEXTURE_PIXEL_SIZE * 0.90;
 		c = refine_line(c,
