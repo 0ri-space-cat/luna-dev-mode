@@ -1,24 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="758" viewBox="0 0 420 379">
- <path d="M37 289 74 87Q83 36 139 33L283 27Q311 26 320 57L327 68Q348 66 367 79Q380 93 367 126L308 303Q299 328 271 335L226 357Q207 364 197 346H79Q33 345 33 310Z" transform="translate(0 6)" fill="#1e0f2c" opacity=".22"/>
- <g stroke="#2d103e" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Back cover and the single, flat block of pages. -->
-  <path d="M60 236 114 87Q119 64 144 62l143-9q34-1 35 25l-26 223q-2 23-25 28H81q-40 0-40-35 1-30 19-58Z" fill="#72349f"/>
-  <path d="M72 256h185l-12 57H80q-29 0-29-27 0-21 21-30Z" fill="#ffe5aa"/>
-  <path d="M75 292h156m-144 10h79" fill="none" stroke="#cb8e6d" stroke-width="4"/>
-  <!-- Flat cloth, facing and edge binding, all from the backpack's palette. -->
-  <path d="M39 285 77 91q9-47 57-49l140-8q26-2 24 24l-43 208H80q-32 0-41 19Z" fill="#b84ded"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="758" viewBox="0 0 240 240">
+ <g stroke="#2f123e" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Rounded back board and cream fore-edge. -->
+  <path d="M56 157l107-9 12 30-7 21q-4 10-17 11l-99 4q-24 0-25-23-1-24 29-34Z" fill="#8536b5"/>
+  <path d="M55 171l109-8-7 35-102 5q-17 1-17-15-1-14 17-17Z" fill="#ffe1ab" stroke-width="5"/>
+  <path d="m51 185 107-5m-102 13 55-2" stroke="#c58d6f" stroke-width="2.8" fill="none"/>
+  <!-- The cover and spine are separate solid color shapes. -->
+  <path d="m29 184 9-125q1-19 20-21l95-11q19-3 19 14l-11 125-108 6q-16 0-24 12Z" fill="#bd50ee"/>
+  <path d="M38 59q1-16 15-20L45 173q-9 3-16 11Z" fill="#963ac7" stroke-width="4.3"/>
+  <path d="M56 47l-7 114" fill="none" stroke="#743091" stroke-width="2.5"/>
+  <!-- Pencil: one pink body plane, a muted violet band and a wood tip. -->
+  <path d="m140 197 48-130q5-13 18-10 13 4 9 18l-46 130-26 20Z" fill="#f394d0"/>
+  <path d="m140 197 29 8-26 20Z" fill="#ffe1ab" stroke-width="4.2"/>
+  <path d="m142 216 9 2-8 7Z" fill="#523061" stroke="none"/>
+  <path d="m180 88 27 9-6 15-26-9Z" fill="#dfa5ed" stroke-width="4.2"/>
  </g>
- <path d="M82 242h159l38-184 5-5v10l-39 188H82q-14 0-27 6l3-12q10-3 24-3Z" fill="#9d3dc9"/>
- <path d="M59 249 89 94q7-33 47-36l135-8" fill="none" stroke="#dc7cfa" stroke-width="5.5" stroke-linecap="round"/>
- <!-- Center the moon's visible mass on the cover plane, not on the pencil. -->
- <path d="M215 104c-23-8-45 3-53 23-8 22 4 43 23 51 15 6 30 3 42-7-11 20-30 30-52 28-29-2-50-22-52-50-1-30 23-54 52-55 14-1 27 3 40 10Z" fill="#ffe2a0" transform="translate(6 6)"/>
- <path d="M243 72q2 12 13 14-11 3-13 15-3-12-14-15 11-2 14-14Z" fill="#ffe9c3"/>
- <!-- Pencil uses the same pink as the backpack patch, with a darker flat side. -->
- <g stroke="#2d103e" stroke-width="9.5" stroke-linejoin="round">
-  <path d="M218 302 318 99q8-17 23-19 20 0 24 18 2 7-2 16L264 319l-48 24Z" fill="#ff9fda"/>
-  <path d="M218 302 264 319l-48 24Z" fill="#ffe5aa"/>
-  <path d="m306 125 46 21-12 25-46-21Z" fill="#f3c7f5"/>
- </g>
- <path d="m256 310 81-166 9 4-82 168Z" fill="#d95cb0"/>
- <path d="m216 343 1-17 14 8Z" fill="#2d103e"/>
+ <!-- Luna's stamped design. These two shapes are artwork, not lighting. -->
+ <path d="M127 76c-19-4-33 10-34 25-2 17 10 29 26 29 8 0 15-4 19-9-6 14-17 22-33 21-19-1-33-16-33-34 0-21 17-37 37-36 7 0 13 2 18 4Z" fill="#ffe2a0"/>
+ <path d="M143 60q1 7 9 9-8 2-9 9-2-7-10-9 8-2 10-9Z" fill="#ffe6aa"/>
+ <path d="m164 199 31-87 5 1-33 89Z" fill="#d663b0"/>
 </svg>
