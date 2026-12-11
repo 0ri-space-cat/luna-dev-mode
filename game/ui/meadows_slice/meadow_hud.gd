@@ -34,6 +34,9 @@ const MAP_CLEARING := Rect2(.23,.49,.59,.31)
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8
 const FAVORITE_RING_RADIUS := 128.0
+# Long diagonal silhouettes need more inset than square-ish artifacts.
+const WAND_ICON_TO_RADIUS := 1.70
+const PRISM_ICON_TO_RADIUS := 1.48
 const CATALOG_BOUNDS := Rect2(364, 100, 552, 520)
 const CATALOG_HUB := Vector2(42, 30)
 const CATALOG_NAMES := {
@@ -883,7 +886,12 @@ func catalog_label(id: String) -> String:
 
 func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: float = 1.0, selected: bool = false) -> void:
 	draw_double_halo(center,radius,.82,false,selected)
-	paint_tool_foreground(center, radius * (1.87 if id == "wand" else 1.73), id, opacity)
+	var ratio := 1.73
+	if id == "wand":
+		ratio = WAND_ICON_TO_RADIUS
+	elif id == "prism":
+		ratio = PRISM_ICON_TO_RADIUS
+	paint_tool_foreground(center, radius * ratio, id, opacity)
 
 
 func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: float = 1.0) -> void:
@@ -898,7 +906,7 @@ func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: fl
 func draw_prism_tool(center: Vector2, radius: float) -> void:
 	draw_double_halo(center, radius, 1.0, false)
 	var art_size := PRISM_FOREGROUND.get_size()
-	var icon := art_size * (radius * 1.32 / maxf(art_size.x, art_size.y))
+	var icon := art_size * (radius * 1.26 / maxf(art_size.x, art_size.y))
 	draw_texture_rect(PRISM_FOREGROUND, Rect2(center - icon * 0.5, icon), false)
 
 
@@ -935,7 +943,7 @@ func draw_tools() -> void:
 		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
 		# The approved symbol is separate from the holder so it stays untouched.
-		draw_texture_rect(wand_presentation()["art"], Rect2(Vector2.ONE * -52.0, Vector2.ONE * 104.0), false)
+		paint_tool_foreground(Vector2.ZERO, 51.0 * WAND_ICON_TO_RADIUS, "wand")
 	elif owner_view.tool_showcase_enabled:
 		paint_showcase_tool(Vector2.ZERO,51.0,active_tool())
 	elif active_tool() == "prism":
