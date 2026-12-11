@@ -33,7 +33,13 @@ const MAP_FIELD := Rect2(162,325,978,238)
 const MAP_CLEARING := Rect2(.23,.49,.59,.31)
 const ART_TOOLS := ["wand","prism"]
 const ITEM_ART := {"": "", "HEALTH_POTION":"potion","MAP":"map","DONUT":"donut"}
-const SPELL_ART := ["fire","ice","bolt","wind"]
+# Same order as the four existing spell IDs; vectors are HUD-only.
+const SPELL_ART: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/ui/spells/fire.svg"),
+	preload("res://assets/meadows_slice/ui/spells/ice.svg"),
+	preload("res://assets/meadows_slice/ui/spells/lightning.svg"),
+	preload("res://assets/meadows_slice/ui/spells/wind.svg"),
+]
 const SPELL_COUNT := 4
 const CLOCK_SIZE := Vector2(110.0, 34.0)
 const CLOCK_TEXT_BASELINE := 24.0
@@ -150,8 +156,7 @@ func setup(view: Node) -> void:
 	_soft_shadow.fill = GradientTexture2D.FILL_RADIAL
 	_soft_shadow.fill_from = Vector2(.5,.5)
 	_soft_shadow.fill_to = Vector2(1.0,.5)
-	for spell in SPELL_ART:
-		var texture := art("tools/art/" + spell)
+	for texture in SPELL_ART:
 		var clip := AtlasTexture.new()
 		clip.atlas = texture
 		clip.region = Rect2(texture.get_image().get_used_rect())
@@ -660,7 +665,7 @@ func draw_tools() -> void:
 			var cooldown: float = owner_view.magic.cooldowns[i]
 			draw_double_halo(p, SPELL_RADIUS + 1.0, 1.0 if chosen else .75)
 			var art_size := _spell_images[i].get_size()
-			var icon_size := art_size * (26.0 / maxf(art_size.x, art_size.y))
+			var icon_size := art_size * (29.0 / maxf(art_size.x, art_size.y))
 			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:

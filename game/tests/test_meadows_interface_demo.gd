@@ -88,6 +88,10 @@ func _test() -> void:
 	assert(hud._hover_target.is_empty() and hud._bag_art.get_rect().is_equal_approx(resting_bag))
 	assert(hud.hover_target_at(hud.tool_center()) == "WAND_SLOT")
 	for i in 4:
+		assert(hud._spell_images[i].atlas.resource_path.ends_with(["/fire.svg","/ice.svg","/lightning.svg","/wind.svg"][i]))
+		assert(hud._spell_images[i].region.has_area())
+
+	for i in 4:
 		assert(hud.hover_target_at(hud.spell_center(i)) == "SPELL_%d" % i)
 	assert(hud.hover_target_at(empty).is_empty())
 
