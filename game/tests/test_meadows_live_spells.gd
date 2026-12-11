@@ -54,6 +54,8 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 	var release_at := -1
 	var contact_at := -1
 	frame_id = 0
+	var saw_hold := false
+	var saw_release := false
 	for i in (84 if not qa.is_empty() else 53):
 		await physics_frame
 		if scene.fire.releases == 1 and release_at < 0:
@@ -61,27 +63,46 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 			assert(scene.mana < 100.0)
 		if contact_at < 0 and not scene.fire.terminal.is_empty():
 			contact_at = i
+		if scene.fire._hold_wand() and scene.fire.releases == 1 and (slot != 3 or scene.fire.impact_clock < .37):
+			assert(scene.moon.cast_pose_frame == 1, "The wand is still extended during the visible cast.")
+			saw_hold = true
+		if scene.moon.cast_pose_frame == 2:
+			assert(not scene.fire._hold_wand())
+			saw_release = true
 		if not wall_enabled:
 			await _shot(qa,slot,i)
 	assert(scene.fire.releases == 1 and release_at in range(6,13) and contact_at >= release_at)
 	if wall_enabled:
 		assert(scene.fire.terminal == &"wall" and scene.fire.last_receiver.is_empty() and fox.get_parameter("health") == health)
 	else:
+		assert(saw_hold and saw_release)
 		match slot:
 			0:
 				assert(scene.fire.last_receiver == FOX and fox.thermal_state.get("mode") == "burn")
+				assert(fox.get_parameter("health") < health,"Fire changes the tracked entity's real HP.")
+				assert(scene._fox_cel._fox_material.get_shader_parameter("heat") > .9)
+				assert(scene.fire._cues[fox].flame_roots().size() == 3)
+				var burned_hp: int = fox.get_parameter("health")
+				for tick in 78:
+					await physics_frame
+				assert(fox.get_parameter("health") < burned_hp,"Burn keeps reducing HP over active time.")
 			1:
 				assert(scene.fire.last_receiver == FOX and fox.thermal_state.get("mode") == "frozen")
 				assert(scene.fire._frozen_cues[fox].drawable and fox.position.is_equal_approx(start))
-				fox.thermal_state = {}
+				assert(fox.get_parameter("health") == health and not fox._can_act())
+				# Advance the actual timer and verify both control and visual thaw.
+				for tick in 445:
+					if fox.thermal_state.is_empty():
+						break
+					await physics_frame
 				await physics_frame
-				await physics_frame
-				assert(not scene.fire._frozen_cues[fox].drawable)
+				assert(fox._can_act() and not scene.fire._frozen_cues[fox].drawable and fox.get_parameter("health") == health)
 			2:
 				assert(scene.fire.last_receiver == FOX and fox.get_parameter("health") < health and not fox.electric_charge.is_empty())
 				assert(absf(scene.fire.impact_pos.x - fox.position.x) < 14.0,"Fast swept VFX contact should not appear beyond the fox.")
 			3:
-				assert(scene.fire.terminal == &"gust" and fox.position.x > start.x + 7.0)
+				assert(scene.fire.terminal == &"gust" and fox.position.x > start.x + 30.0)
+				assert(fox.get_parameter("health") == health)
 				assert(is_equal_approx(scene.fire._gust_origin.distance_to(scene.fire._gust_end),scene.fire.MEADOW_GUST_REACH))
 	assert(not scene.magic.cooldowns.is_empty())
 	scene.queue_free()

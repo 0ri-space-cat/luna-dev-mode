@@ -17,7 +17,7 @@ var _remaining := 0.0
 var _radial := false
 
 
-func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, reach: float = REACH) -> void:
+func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, reach: float = REACH, push_scale: float = 1.0) -> void:
 	var center := Vector2(origin.x, origin.y)
 	var location: String = home._entity_location(center)
 	for identity in home.entities.list_ids():
@@ -32,7 +32,7 @@ func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, re
 		var height := body.motion.elevation + body.body_height() * 0.55
 		if absf(height - origin.z) > HEIGHT or not Body.segment_clears_walls(origin, Vector3(body.position.x, body.position.y, height), home._walls):
 			continue
-		var strength := 11.0 * power * lerpf(1.0, 0.35, maxf(ahead, 0.0) / reach)
+		var strength := 11.0 * power * push_scale * lerpf(1.0, 0.35, maxf(ahead, 0.0) / reach)
 		# A floor-level gust slides bodies. Water resistance and ordinary collision still apply.
 		body.apply_impulse(heading * minf(strength, body._total_mass() * MAX_PUSH_SPEED))
 	_radial = false

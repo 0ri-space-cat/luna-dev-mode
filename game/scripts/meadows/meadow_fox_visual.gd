@@ -4,6 +4,12 @@ signal riding_surface_updated
 ## Defaults retain the original fox bank. Configure other authored banks before adding the node.
 # Per-cel source-pixel contact on the torso ridge, just behind the neck.
 const SADDLE_CELS := [Vector2(146,183), Vector2(146,183), Vector2(145,181), Vector2(147,183)]
+const FIRE_TIPS := [
+	[Vector2(145,28),Vector2(264,8),Vector2(62,95)],
+	[Vector2(145,25),Vector2(265,7),Vector2(65,96)],
+	[Vector2(145,30),Vector2(263,8),Vector2(66,92)],
+	[Vector2(146,28),Vector2(264,8),Vector2(64,97)],
+]
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 var cels: Array[Texture2D] = [
@@ -110,6 +116,8 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_facing = not bool(body.get("face_right"))
 	tail_phase += dt * (10.0 if pose == "trot" else (7.5 if carried else 4.8))
 	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
+	var heat := clampf(float(body.thermal_state.get("remaining",0.0)) * 2.8,0.0,1.0) if body.thermal_state.get("mode") == "burn" else 0.0
+	_fox_material.set_shader_parameter("heat",heat)
 	_fox_material.set_shader_parameter("tail_phase",tail_phase)
 	_fox_material.set_shader_parameter("tail_amount",force)
 	_fox_material.set_shader_parameter("sniff",sniff)
@@ -120,6 +128,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_rider_foreground.texture = texture
 		_rider_foreground.flip_h = flip_h
 		_rider_foreground.offset = offset
+		_rider_material.set_shader_parameter("heat",heat)
 		_rider_material.set_shader_parameter("tail_phase",tail_phase)
 		_rider_material.set_shader_parameter("tail_amount",force)
 		_rider_material.set_shader_parameter("sniff",sniff)
@@ -154,3 +163,21 @@ func saddle_contact() -> Vector2:
 	if flip_h:
 		source.x = texture.get_width() - source.x
 	return position + (source - texture.get_size() * .5 + offset) * scale
+
+
+func fire_tips() -> PackedVector2Array:
+	var points := PackedVector2Array()
+	if not fox_motion or texture == null:
+		return points
+	var dims := texture.get_size()
+	for i in 3:
+		var pixel: Vector2 = FIRE_TIPS[cel_index][i]
+		if i == 2:
+			var uv := pixel / dims
+			var amount: float = _fox_material.get_shader_parameter("tail_amount")
+			var mask := (1.0 - smoothstep(.13,.39,uv.x)) * smoothstep(.19,.33,uv.y) * (1.0 - smoothstep(.75,.91,uv.y))
+			pixel += Vector2(cos(tail_phase) * .010 * dims.x, sin(tail_phase) * .033 * dims.y) * mask * amount
+		if flip_h:
+			pixel.x = dims.x - pixel.x
+		points.append(to_global(pixel - dims*.5 + offset))
+	return points

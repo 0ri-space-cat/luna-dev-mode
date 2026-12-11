@@ -4,6 +4,7 @@ shader_type canvas_item;
 uniform float tail_phase = 0.0;
 uniform float tail_amount = 1.0;
 uniform float sniff = 0.0;
+uniform float heat = 0.0;
 uniform bool foreground_only = false;
 varying vec4 tint;
 
@@ -19,6 +20,17 @@ void fragment() {
 	float head = smoothstep(0.48, 0.65, uv.x) * (1.0 - smoothstep(0.46, 0.72, uv.y));
 	uv.y -= 0.020 * sniff * head;
 	COLOR = texture(TEXTURE, uv) * tint;
+	if (heat > .001) {
+		vec2 edge_sample = 2.7 * TEXTURE_PIXEL_SIZE;
+		float nearby = min(min(texture(TEXTURE,uv + vec2(edge_sample.x,0.)).a,
+			texture(TEXTURE,uv - vec2(edge_sample.x,0.)).a),
+			min(texture(TEXTURE,uv + vec2(0.,edge_sample.y)).a,
+			texture(TEXTURE,uv - vec2(0.,edge_sample.y)).a));
+		float edge = clamp(COLOR.a - nearby, 0., 1.);
+		float shift = .40 * heat + .50 * heat * edge;
+		vec3 ember = mix(vec3(1.,.28,.21),vec3(1.,.57,.32), edge);
+		COLOR.rgb = mix(COLOR.rgb, ember, shift);
+	}
 	if (foreground_only) {
 		// Redraw the same animated head/ears and tail in front of the rider.
 		// The fox's shoulder, back and legs stay on the normal body layer.

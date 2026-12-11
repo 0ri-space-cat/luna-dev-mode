@@ -45,6 +45,7 @@ var _sprite := Sprite2D.new()
 var palette := Palette.new()
 var direction: StringName = &"south"
 var visual_state := "idle"
+var cast_pose_frame := -1
 var source_key := ""
 var gait_ms := 0.0
 var idle_time := 0.0
@@ -82,6 +83,7 @@ func _ready() -> void:
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float) -> void:
+	cast_pose_frame = -1
 	_sprite.z_index = 0
 	if _hide_contact:
 		_hide_contact = false
@@ -177,6 +179,7 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	source_key = KEY
 	direction = &"east"
 	visual_state = "cast"
+	cast_pose_frame = slot
 	_idle_weight = 0.0
 	palette.pose_material.set_shader_parameter(&"idle_weight", 0.0)
 	flip_empty_motion_x = false

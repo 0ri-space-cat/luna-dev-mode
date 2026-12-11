@@ -8,11 +8,15 @@ const WOOD := &"MEADOW_FIREWOOD_TEST"
 const STONE := &"MEADOW_STONE_TEST"
 # Local animation/flight tuning. Mana, cooldowns and powers stay in WandMagic.
 const RELEASE_TIMES := [.150, .167, .117, .133]
-const FLIGHT_SPEEDS := [1110.0, 960.0, 2320.0, 0.0]
-const RECOVER := .365
+const FLIGHT_SPEEDS := [1020.0, 885.0, 2120.0, 0.0]
+const RECOVER := .104
+const WIND_VISIBLE := .40
 const MAX_FLIGHT := .42
 const MIN_AIM := 58.0
 const MEADOW_GUST_REACH := 228.0
+const MEADOW_GUST_PUSH := 1.75
+const SCORCH_HP := 2
+const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
@@ -20,29 +24,46 @@ class BurnCue extends Node2D:
 	# Presentation reads the actual reaction, including duration and pause.
 	var phase := 0.0
 	var strength := 0.0
+	var tip_source: Sprite2D
+
+	func flame_roots() -> PackedVector2Array:
+		var roots := PackedVector2Array()
+		if is_instance_valid(tip_source):
+			for point: Vector2 in tip_source.fire_tips():
+				roots.append(to_local(point))
+			return roots
+		for i in 3:
+			roots.append(Vector2(-19.0 + i * 18.0, -4.0 + absf(i - 1) * 5.0))
+		return roots
 
 	func _draw() -> void:
 		if strength < 0.025:
 			return
-		for i in 3:
-			var foot := Vector2(-19.0 + i * 18.0, -4.0 + absf(i - 1) * 5.0)
+		var roots := flame_roots()
+		var small := is_instance_valid(tip_source)
+		for i in roots.size():
+			var foot := roots[i] + (Vector2(0,1.7) if small else Vector2.ZERO)
 			var wave := sin(phase * 11.0 + i * 2.2)
-			var h := 28.0 - absf(i - 1) * 8.0 + wave * 4.0
-			var tip := foot + Vector2(wave * 6.0 - 4.0, -h)
+			var h := (14.5 + float(i % 3) * 2.0 + wave * 3.0) if small else 28.0 - absf(i - 1) * 8.0 + wave * 4.0
+			var tip := foot + Vector2(wave * (3.3 if small else 6.0) - 2.0, -h)
 			# Monotone edges in height keep the cel shape simple even as it dies down.
 			var f := PackedVector2Array([foot + Vector2(-7, 2),
 				foot + Vector2(-9, -h * 0.30), foot + Vector2(tip.x - foot.x - 4, -h * 0.67),
 				tip, foot + Vector2(tip.x - foot.x + 6, -h * 0.67),
 				foot + Vector2(9, -h * 0.30), foot + Vector2(6, 2)])
 			for j in f.size():
-				f[j] = foot.lerp(f[j], strength)
-			draw_colored_polygon(f, Color("#db5578"))
+				var local := f[j] - foot
+				local.x *= .55 if small else 1.0
+				f[j] = foot + local * strength
+			draw_colored_polygon(f, Color("#bd3552") if small else Color("#db5578"))
 			for j in f.size():
 				f[j] = foot.lerp(f[j], 0.77) + Vector2(1, -0.5)
 			draw_colored_polygon(f, Color("#ff914d"))
 			for j in f.size():
 				f[j] = foot.lerp(f[j], 0.62)
 			draw_colored_polygon(f, Color("#ffe585"))
+			if small and i != 2:
+				continue
 			var drift := fposmod(phase * 1.65 + float(i) * 0.31, 1.0)
 			var ember := tip + Vector2(-8.0 * drift + wave, -18.0 * drift)
 			draw_circle(ember, 2.0 * (1.0-drift) * strength, Color(1.0, 0.83, 0.40, 1.0-drift), true, -1.0, true)
@@ -72,6 +93,7 @@ var _start := Vector2.ZERO
 var _air_age := 0.0
 var _body_contact := Vector3.INF
 var _cast_heading := Vector2.RIGHT
+var _recovery_age := -1.0
 var _sprites := {}
 var _outlines := {} # Cached by cel texture, so an animated fox keeps its outline.
 var _moving_sprites := {}
@@ -101,8 +123,11 @@ func track_body(body: Node2D, sprite: Sprite2D, moving_sprite: bool = true) -> v
 	_sprites[body] = sprite
 	_moving_sprites[body] = moving_sprite
 	var burn := BurnCue.new()
-	burn.position = Vector2(8,-21) if moving_sprite else Vector2(5,-sprite.texture.get_height()*0.72)
-	burn.z_index = 2
+	if sprite.has_method("fire_tips"):
+		burn.tip_source = sprite
+	else:
+		burn.position = Vector2(8,-21) if moving_sprite else Vector2(5,-sprite.texture.get_height()*0.72)
+	burn.z_index = 6 if is_instance_valid(burn.tip_source) else 2
 	body.add_child(burn)
 	_cues[body] = burn
 	var frozen := Effect.new()
@@ -142,6 +167,7 @@ func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
 	aim_height = target.z
 	_cast_heading = ray.normalized()
 	clock = 0.0
+	_recovery_age = -1.0
 	impact_clock = -1.0
 	fx.clear()
 	return true
@@ -162,14 +188,21 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 			if before < RELEASE_TIMES[element] and clock >= RELEASE_TIMES[element]:
 				var tip: Vector2 = world.moon.show_east_cast(1, world.actor.motion.elevation)
 				spent = _release(world, tip)
-			if clock >= RECOVER:
-				clock = -1.0
-			elif clock < RELEASE_TIMES[element]:
+			if clock < RELEASE_TIMES[element]:
 				var tip: Vector2 = world.moon.show_east_cast(0, world.actor.motion.elevation)
 				var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
 				fx.present(element, p, p + _cast_heading, clock / RELEASE_TIMES[element], 0.0, -1.0)
+			elif _hold_wand():
+				# Hold the authored extended-hand cel until confirmed contact or
+				# the final visible portion of wind, not an arbitrary cast clock.
+				_recovery_age = -1.0
+				world.moon.show_east_cast(1, world.actor.motion.elevation)
 			else:
-				world.moon.show_east_cast(1 if clock < RELEASE_TIMES[element] + .083 else 2, world.actor.motion.elevation)
+				_recovery_age = maxf(0.0,_recovery_age + active_time)
+				if _recovery_age >= RECOVER:
+					clock = -1.0
+				else:
+					world.moon.show_east_cast(2, world.actor.motion.elevation)
 	for body in bodies:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time)
@@ -178,6 +211,12 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	electric.tick(active_time)
 	_update_effect(active_time)
 	return spent
+
+func _hold_wand() -> bool:
+	if element == Effect.Element.WIND:
+		return impact_clock >= 0.0 and impact_clock < WIND_VISIBLE
+	return terminal.is_empty() and is_instance_valid(shot) and not shot.is_queued_for_deletion()
+
 
 func _release(world: Node, tip: Vector2) -> float:
 	var caster: SkeletonElevationBody2D = world.actor
@@ -242,7 +281,7 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	var force_height := caster.motion.elevation + 10.0
 	gust.home = world
 	gust.release_at(Vector3(ground_origin.x, ground_origin.y, force_height),
-		heading, caster, world.magic.power(element), MEADOW_GUST_REACH)
+		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH)
 	var end := ground_origin
 	for distance in range(6, int(MEADOW_GUST_REACH) + 1, 6):
 		var point := ground_origin + heading * distance
@@ -287,6 +326,10 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 		return false
 	var previous: Dictionary = body.thermal_state.duplicate()
 	Thermal.apply(body, effect, int(effects[0]["value"]))
+	# A live creature registers the singe on the hit, then standard burn ticks
+	# continue. Fire that thaws ice instead never inflicts this burn damage.
+	if effect == "PYRO" and body is Fauna and body.thermal_state.get("mode") == "burn":
+		body.take_nonlethal_damage(SCORCH_HP)
 	_reacted = previous != body.thermal_state
 	return _reacted
 
@@ -311,7 +354,7 @@ func _update_effect(delta: float) -> void:
 		if element == Effect.Element.FIRE:
 			fx.present_fire_contact(impact_pos, impact_clock, burning)
 		elif element == Effect.Element.WIND:
-			var progress := lerpf(.20,1.0,smoothstep(0.0,.12,impact_clock))
+			var progress := lerpf(.20,1.0,smoothstep(0.0,.136,impact_clock))
 			fx.present(element, _start, _gust_end, 0.0, progress, impact_clock)
 		elif element == Effect.Element.BOLT:
 			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
