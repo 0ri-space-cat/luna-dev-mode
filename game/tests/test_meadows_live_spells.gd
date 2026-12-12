@@ -97,7 +97,9 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 				assert(scene.fire.last_receiver == FOX and fox.thermal_state.get("mode") == "burn")
 				assert(fox.get_parameter("health") < health,"Fire changes the tracked entity's real HP.")
 				assert(scene._fox_cel._fox_material.get_shader_parameter("heat") > .9)
-				assert(scene.fire._cues[fox].flame_roots().size() == 3)
+				var flame: Node2D = scene.fire._cues[fox]
+				assert(flame.z_index < scene._fox_cel.z_index and flame.get_parent() == fox)
+				assert(flame.target_bounds.has_area() and flame.strength > .9)
 				var burned_hp: int = fox.get_parameter("health")
 				for tick in 78:
 					await physics_frame

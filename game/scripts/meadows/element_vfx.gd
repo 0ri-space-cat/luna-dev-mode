@@ -29,6 +29,7 @@ var hit := true
 var target_outline := PackedVector2Array() # optional and already projected
 var target_ground := Vector2.ZERO
 var _live_reach := INF
+var _root := Vector2.ZERO
 var _small_contact := false
 var _frozen_shell := false
 var _shell_width := 0.0
@@ -52,9 +53,10 @@ func present(kind: int, from: Vector2, to: Vector2, windup: float,
 
 # Live motion supplies the already projected head and tangent. Flight age
 # animates the flame profile; it does not interpolate a synthetic position.
-func present_projectile(kind: int, head: Vector2, heading: Vector2, age: float, traveled: float) -> void:
+func present_projectile(kind: int, muzzle: Vector2, head: Vector2, heading: Vector2, age: float) -> void:
 	present(kind, head, head, 0.0, age, -1.0)
-	_live_reach = maxf(24.0, traveled + 19.0)
+	_root = muzzle
+	_live_reach = head.distance_to(muzzle)
 	if not heading.is_zero_approx():
 		lane = heading.normalized()
 
@@ -153,37 +155,38 @@ func _fire(head: Vector2) -> void:
 			_spark(p,(3.+float(j%3))*decay,Color(HONEY,decay),float(j))
 		return
 	if flight<=0.0:
-		var points := PackedVector2Array()
-		var thick := PackedFloat32Array()
-		for i in 20:
-			var u := float(i)/19.
-			if u>charge:break
-			points.append(start+lane*(56.*u-48.)+_basis()*(-49.*sin(PI*u)))
-			thick.append(maxf(.5,18.*sin(u*PI)*charge))
-		_ribbon(points,thick,Color(MAGENTA,.9))
-		for i in thick.size():thick[i]*=.64
-		_ribbon(points,thick,ORANGE)
-		_spark(start,10.*charge,HONEY)
+		# A compact ember charges IN the star, not on a detached overhead arc.
+		var r := 2.2 + 5.0*charge
+		_disc(start,r*1.6,Color(ORANGE,.23*charge))
+		_spark(start,r,Color(HONEY,.91*charge),charge*.8)
+		_disc(start,r*.37,Color(WHITE_HOT,charge))
 		return
 	var reach := minf(_live_reach,minf(224.,72.+166.*flight))
+	var live := is_finite(_live_reach)
+	var growth := lerpf(.20,1.0,smoothstep(0.0,39.0,_live_reach)) if live else 1.0
+	var tail := head - lane*reach
+	if live and reach >= _live_reach-.1:
+		tail = _root
 	for l in 3:
 		var path := PackedVector2Array()
 		var widths := PackedFloat32Array()
 		for i in SAMPLES:
 			var u := float(i)/float(SAMPLES-1)
 			var k := float(l)-1.
-			path.append(head-lane*(u*maxf(0.0,reach-18.*absf(k)))+_basis()*(sin(u*TAU*(.86+.17*k)-flight*9.+k )*29.*u + k*u*28.))
-			var thickness := 26. + 7.*sin(u*9.+flight*13.+k)
+			var flow := sin(u*TAU*(.86+.17*k)-flight*9.+k)*29.*sin(PI*u)
+			path.append(head.lerp(tail,u)+_basis()*(flow + k*sin(PI*u)*28.)*growth)
+			var thickness := (26. + 7.*sin(u*9.+flight*13.+k))*growth
 			widths.append(maxf(.6,pow(1.-u,.85)*thickness*(1. if l==1 else .58)))
 		_ribbon(path,widths,[MAGENTA,ORANGE,MAGENTA.lightened(.13)][l])
 		if l==1:
 			for i in widths.size():widths[i]*=.55
 			_ribbon(path,widths,HONEY)
-	_disc(head,29.,Color(ORANGE,.20))
-	_disc(head,19.,ORANGE)
-	_disc(head+lane*2.,17.,HONEY)
-	_disc(head+lane*4.,12.5,WHITE_HOT)
-	_spark(head-lane*minf(58.0,_live_reach)+_basis()*12.,4.,ORANGE,flight*7.)
+	_disc(head,29.*growth,Color(ORANGE,.20))
+	_disc(head,19.*growth,ORANGE)
+	_disc(head+lane*2.*growth,17.*growth,HONEY)
+	_disc(head+lane*4.*growth,12.5*growth,WHITE_HOT)
+	if not live or _live_reach > 46.0:
+		_spark(head-lane*minf(58.0,_live_reach)+_basis()*12.,4.,ORANGE,flight*7.)
 
 func _shard(p: Vector2, axis: Vector2, r: float, color: Color, alpha: float) -> void:
 	if alpha<.04 or r<2.:return
@@ -243,7 +246,7 @@ func _ice(head: Vector2) -> void:
 		var span := minf(187., _live_reach if is_finite(_live_reach) else start.distance_to(head) + 13.0)
 		for i in 12:
 			var u := float(i)/11.
-			var off := sin(float(i)*2.399 + flight*3.)*(9.+32.*u)
+			var off := sin(float(i)*2.399 + flight*3.)*(9.+32.*u) * smoothstep(0.0,44.0,span)
 			var pos := head-lane*u*span+_basis()*off
 			var spin := lane.rotated(sin(i*1.35+flight*4.)*.52)
 			var col: Color = [ICE_A,ICE_B,ICE_C][i%3]

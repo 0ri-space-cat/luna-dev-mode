@@ -39,6 +39,11 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var qa_turtle_enabled := false
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
+## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
+@export var cursor_aim_enabled := true
+const LOOK_DEADZONE := 34.0
+var _aim_pointer := Vector2.INF
+var _last_cursor_heading := Vector2.ZERO
 var hud:=Hud.new()
 var editor:=Editor.new()
 var selection := HackSelection.new()
@@ -213,7 +218,24 @@ func _add_cast_target(id: StringName, label: String, material: String, at: Vecto
 func _casting_allowed() -> bool:
 	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.has_passenger():
 		return false
-	return developer_demo and projection.carried and hud.active_tool() == "wand" and _target.is_empty() 		and pause_world.mode.is_empty() and not hud.surveying and not hud.map_large and not hud.wheel_open and not tool_window.visible 		and _tab_clock < 0.0 and (_route_input if _driven else _keyboard_movement()).is_zero_approx()
+	return developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls() \
+		and not hud.catalog_open and _drag_id.is_empty() and (cursor_aim_enabled or (_route_input if _driven else _keyboard_movement()).is_zero_approx())
+
+
+func _look_input() -> Vector2:
+	if not developer_demo or not cursor_aim_enabled or not _aim_pointer.is_finite() \
+			or actor.is_riding() or actor.has_passenger():
+		return Vector2.ZERO
+	if not _can_use_scene_controls() or not _drag_id.is_empty() or hud.catalog_open \
+			or not get_viewport_rect().has_point(_aim_pointer) or not hud.hit(_aim_pointer).is_empty():
+		return _last_cursor_heading
+	var projected := get_viewport().get_canvas_transform().affine_inverse() * _aim_pointer
+	var target := fire.point_for_click(projected)
+	var heading := Vector2(target.x,target.y) - actor.position
+	if heading.length_squared() > LOOK_DEADZONE * LOOK_DEADZONE:
+		_last_cursor_heading = heading.normalized()
+	return _last_cursor_heading
+
 
 func request_cast_at(screen: Vector2) -> bool:
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
@@ -361,6 +383,8 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if event is InputEventMouse:
+		_aim_pointer = event.position
 	if tool_window.visible:
 		if event is InputEventKey and event.pressed and not event.echo and _event_key(event) in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
 			tool_window.hide()

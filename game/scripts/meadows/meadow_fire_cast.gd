@@ -21,52 +21,46 @@ const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
 class BurnCue extends Node2D:
-	# Presentation reads the actual reaction, including duration and pause.
+	# A single layered silhouette lives behind the actual animated creature.
 	var phase := 0.0
 	var strength := 0.0
-	var tip_source: Sprite2D
+	var target_bounds := Rect2()
+	var rim := PackedVector2Array()
 
-	func flame_roots() -> PackedVector2Array:
-		var roots := PackedVector2Array()
-		if is_instance_valid(tip_source):
-			for point: Vector2 in tip_source.fire_tips():
-				roots.append(to_local(point))
-			return roots
-		for i in 3:
-			roots.append(Vector2(-19.0 + i * 18.0, -4.0 + absf(i - 1) * 5.0))
-		return roots
+	func _curve(points: PackedVector2Array, a: Vector2, b: Vector2, c: Vector2) -> void:
+		var from := points[-1]
+		for i in range(1, 8):
+			points.append(from.bezier_interpolate(a,b,c,float(i)/7.0))
+
+	func _flame(base: Vector2, width: float, height: float, sway: float, tint: Color) -> void:
+		var p := PackedVector2Array([base + Vector2(-width*.33,0)])
+		_curve(p,base+Vector2(-width*.60,-height*.20),base+Vector2(-width*.47,-height*.43),base+Vector2(-width*.29,-height*.59))
+		_curve(p,base+Vector2(-width*.17,-height*.72),base+Vector2(-width*.13,-height*.79),base+Vector2(-width*.25+sway,-height))
+		_curve(p,base+Vector2(width*.16+sway,-height*.88),base+Vector2(width*.34,-height*.76),base+Vector2(width*.29,-height*.50))
+		_curve(p,base+Vector2(width*.43,-height*.57),base+Vector2(width*.31,-height*.66),base+Vector2(width*.40,-height*.69))
+		_curve(p,base+Vector2(width*.58,-height*.44),base+Vector2(width*.64,-height*.13),base+Vector2(width*.36,0))
+		_curve(p,base+Vector2(width*.16,height*.06),base+Vector2(-width*.17,height*.06),p[0])
+		draw_colored_polygon(p,tint)
 
 	func _draw() -> void:
-		if strength < 0.025:
+		if strength < 0.025 or not target_bounds.has_area():
 			return
-		var roots := flame_roots()
-		var small := is_instance_valid(tip_source)
-		for i in roots.size():
-			var foot := roots[i] + (Vector2(0,1.7) if small else Vector2.ZERO)
-			var wave := sin(phase * 11.0 + i * 2.2)
-			var h := (14.5 + float(i % 3) * 2.0 + wave * 3.0) if small else 28.0 - absf(i - 1) * 8.0 + wave * 4.0
-			var tip := foot + Vector2(wave * (3.3 if small else 6.0) - 2.0, -h)
-			# Monotone edges in height keep the cel shape simple even as it dies down.
-			var f := PackedVector2Array([foot + Vector2(-7, 2),
-				foot + Vector2(-9, -h * 0.30), foot + Vector2(tip.x - foot.x - 4, -h * 0.67),
-				tip, foot + Vector2(tip.x - foot.x + 6, -h * 0.67),
-				foot + Vector2(9, -h * 0.30), foot + Vector2(6, 2)])
-			for j in f.size():
-				var local := f[j] - foot
-				local.x *= .55 if small else 1.0
-				f[j] = foot + local * strength
-			draw_colored_polygon(f, Color("#bd3552") if small else Color("#db5578"))
-			for j in f.size():
-				f[j] = foot.lerp(f[j], 0.77) + Vector2(1, -0.5)
-			draw_colored_polygon(f, Color("#ff914d"))
-			for j in f.size():
-				f[j] = foot.lerp(f[j], 0.62)
-			draw_colored_polygon(f, Color("#ffe585"))
-			if small and i != 2:
-				continue
-			var drift := fposmod(phase * 1.65 + float(i) * 0.31, 1.0)
-			var ember := tip + Vector2(-8.0 * drift + wave, -18.0 * drift)
-			draw_circle(ember, 2.0 * (1.0-drift) * strength, Color(1.0, 0.83, 0.40, 1.0-drift), true, -1.0, true)
+		var shimmer := sin(phase * 9.0)
+		var width := target_bounds.size.x * lerpf(.53, .89, strength)
+		var height := target_bounds.size.y * (1.14 + shimmer * .065) * lerpf(.52, 1.0, strength)
+		var base := Vector2(target_bounds.get_center().x,target_bounds.end.y-target_bounds.size.y*.05)
+		var sway := sin(phase * 7.0) * width * .13
+		_flame(base,width,height,sway,Color("#d64a41",.89*strength))
+		_flame(base,width*.84,height*.92,sway*.76,Color("#ff9249",strength))
+		_flame(base,width*.57,height*.72,sway*.53,Color("#ffdd78",strength))
+		# Soft outer amber and one fine highlight; artwork remains in front.
+		if rim.size() > 2:
+			draw_polyline(rim,Color("#ff9853",.39*strength),8.0,true)
+			draw_polyline(rim,Color("#ffce83",.80*strength),3.0,true)
+		for i in 3:
+			var drift := fposmod(phase * .81 + i * .31,1.0)
+			var p := base + Vector2((i-1)*width*.28 + sin(phase*4.0+i)*4.0,-height*(.73+.61*drift))
+			draw_circle(p,(2.7-i*.36)*(1.0-drift),Color("#ffe98a",.8*strength*sin(drift*PI)),true,-1.0,true)
 
 
 var bodies: Array[Node] = []
@@ -90,6 +84,7 @@ var releases := 0
 var _head := Vector2.ZERO
 var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
+var _visual_muzzle := Vector2.ZERO
 var _air_age := 0.0
 var _body_contact := Vector3.INF
 var _cast_facing: StringName = &"east"
@@ -124,11 +119,8 @@ func track_body(body: Node2D, sprite: Sprite2D, moving_sprite: bool = true) -> v
 	_sprites[body] = sprite
 	_moving_sprites[body] = moving_sprite
 	var burn := BurnCue.new()
-	if sprite.has_method("fire_tips"):
-		burn.tip_source = sprite
-	else:
-		burn.position = Vector2(8,-21) if moving_sprite else Vector2(5,-sprite.texture.get_height()*0.72)
-	burn.z_index = 6 if is_instance_valid(burn.tip_source) else 2
+	# Under the creature, still above the backdrop and water.
+	burn.z_index = -1
 	body.add_child(burn)
 	_cues[body] = burn
 	var frozen := Effect.new()
@@ -232,6 +224,7 @@ func _hold_wand() -> bool:
 
 func _release(world: Node, tip: Vector2) -> float:
 	var caster: SkeletonElevationBody2D = world.actor
+	_visual_muzzle = caster.position + tip - Vector2(0,caster.motion.elevation)
 	var depth: float = world.moon.cast_reach(_cast_facing) * signf(_cast_heading.y)
 	var muzzle := Vector2(tip.x,depth)
 	var origin := caster.position + muzzle
@@ -383,10 +376,10 @@ func _update_effect(delta: float) -> void:
 			fx.present_fire_contact(impact_pos, impact_clock, burning)
 		elif element == Effect.Element.WIND:
 			var progress := lerpf(.20,1.0,smoothstep(0.0,.136,impact_clock))
-			fx.present(element, _start, _gust_end, 0.0, progress, impact_clock)
+			fx.present(element, _visual_muzzle, _gust_end, 0.0, progress, impact_clock)
 		elif element == Effect.Element.BOLT:
 			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
-			fx.present(element, _start, impact_pos, 0.0, 1.0, impact_clock)
+			fx.present(element, _visual_muzzle, impact_pos, 0.0, 1.0, impact_clock)
 		else:
 			fx.present(element, impact_pos - _travel.normalized() * 40.0, impact_pos, 0.0, 1.0, impact_clock, not trapped)
 		impact_clock += delta
@@ -406,9 +399,12 @@ func _update_effect(delta: float) -> void:
 		_air_age += delta
 		fx.target_outline.clear()
 		if element == Effect.Element.BOLT:
-			fx.present(element, _start, p, 0.0, 1.0, -1.0)
+			fx.present(element, _visual_muzzle, p, 0.0, 1.0, -1.0)
 		else:
-			fx.present_projectile(element, p, _travel, _air_age / 0.32, p.distance_to(_start))
+			# For a near target the collision ray may be backed up to avoid
+			# spanning an entity; art still emerges from the registered star.
+			var visible_head := (_visual_muzzle + p - _start).lerp(p,smoothstep(0.0,.078,_air_age))
+			fx.present_projectile(element, _visual_muzzle, visible_head, _travel, _air_age / 0.32)
 
 	for body in bodies:
 		if not is_instance_valid(body):
@@ -418,6 +414,18 @@ func _update_effect(delta: float) -> void:
 		var burning: bool = body.thermal_state.get("mode") == "burn"
 		cue.strength = clampf(float(body.thermal_state.get("remaining", 0.0)) * 2.8, 0.0, 1.0) if burning else 0.0
 		cue.phase = cue.phase + delta if burning else 0.0
+		if burning:
+			var art_outline := _outline(body)
+			if not art_outline.is_empty():
+				var bounds := Rect2(cue.to_local(to_global(art_outline[0])), Vector2.ZERO)
+				var rim := PackedVector2Array()
+				for point in art_outline:
+					var local := cue.to_local(to_global(point))
+					bounds = bounds.expand(local)
+					rim.append(local)
+				rim.append(rim[0])
+				cue.target_bounds = bounds
+				cue.rim = rim
 		var frozen: bool = body.thermal_state.get("mode") == "frozen"
 		var shell: Node2D = _frozen_cues[body]
 		if frozen:

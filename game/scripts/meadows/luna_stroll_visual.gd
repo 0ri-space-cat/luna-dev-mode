@@ -55,6 +55,7 @@ var visual_state := "idle"
 var cast_pose_frame := -1
 var source_key := ""
 var gait_ms := 0.0
+var _gait_bank := ""
 var idle_time := 0.0
 var _idle_weight := 0.0
 
@@ -91,7 +92,7 @@ func _ready() -> void:
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
-func show_pose(input: Vector2, distance: float, running: bool, elevation: float) -> void:
+func show_pose(input: Vector2, distance: float, running: bool, elevation: float, look: Vector2 = Vector2.ZERO) -> void:
 	cast_pose_frame = -1
 	_sprite.material = palette.pose_material
 	_sprite.z_index = 0
@@ -99,8 +100,9 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 		_hide_contact = false
 		queue_redraw()
 	var walking := input.length_squared() > 0.002 and distance > 0.035
-	if input.length_squared() > 0.002:
-		direction = DIRECTIONS[posmod(roundi(input.angle() / (PI / 4.0)), 8)]
+	var facing := look if look.length_squared() > .002 else input
+	if facing.length_squared() > .002:
+		direction = DIRECTIONS[posmod(roundi(facing.angle() / (PI / 4.0)), 8)]
 	var next_state := ("run" if running else "walk") if walking else "idle"
 	var key := "empty/%s/%s" % [next_state, direction]
 	var clip: Dictionary = _catalog.get(key, {})
@@ -114,15 +116,19 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float)
 			_anchor = Vector2(_cel.get_width() * 0.5, _cel.get_height())
 		visual_scale_factor = _pose_scale(sprite_idle_direction, "idle", 0)
 		gait_ms = 0.0
+		_gait_bank = ""
 		visual_state = "idle"
 		flip_empty_motion_x = false
 		source_key = ""
 		palette.select("empty/idle/%s" % sprite_idle_direction, 0)
 	else:
-		if key != source_key:
-			var old_clip: Dictionary = _catalog.get(source_key, {})
+		if key != _gait_bank:
+			var old_clip: Dictionary = _catalog.get(_gait_bank, {})
 			gait_ms = fposmod(gait_ms, _duration(old_clip)) / _duration(old_clip) * _duration(clip)
-		gait_ms += distance * (3.85 if running else 8.0)
+			_gait_bank = key
+		# Reuse the authentic directional bank in reverse when backing up.
+		var gait_sign := -1.0 if input.normalized().dot(Vector2.from_angle(float(DIRECTIONS.find(direction))*PI/4.0)) < -.35 else 1.0
+		gait_ms += distance * (3.85 if running else 8.0) * gait_sign
 		var frames: Array = clip["frames"]
 		var phase := fposmod(gait_ms, _duration(clip))
 		var slot := 0

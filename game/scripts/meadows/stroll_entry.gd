@@ -166,12 +166,15 @@ func _physics_process(dt: float) -> void:
 	# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
 	body.sprinting = run and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
 	apply_player_input(drive * _gait)
-	moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
+	moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation, _look_input())
 	moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
 	_water_seconds += dt
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
 	_update_camera()
+
+func _look_input() -> Vector2:
+	return Vector2.ZERO # Non-meadow and scripted motion retain movement facing.
 
 func _update_camera() -> void:
 	var view := get_viewport_rect().size / cam.zoom

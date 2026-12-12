@@ -27,8 +27,8 @@ void fragment() {
 			min(texture(TEXTURE,uv + vec2(0.,edge_sample.y)).a,
 			texture(TEXTURE,uv - vec2(0.,edge_sample.y)).a));
 		float edge = clamp(COLOR.a - nearby, 0., 1.);
-		float shift = .40 * heat + .50 * heat * edge;
-		vec3 ember = mix(vec3(1.,.28,.21),vec3(1.,.57,.32), edge);
+		float shift = .19 * heat + .67 * heat * edge;
+		vec3 ember = mix(vec3(1.,.42,.19),vec3(1.,.70,.31), edge);
 		COLOR.rgb = mix(COLOR.rgb, ember, shift);
 	}
 	if (foreground_only) {
