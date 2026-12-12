@@ -10,6 +10,8 @@ const FIRE_TIPS := [
 	[Vector2(145,30),Vector2(263,8),Vector2(66,92)],
 	[Vector2(146,28),Vector2(264,8),Vector2(64,97)],
 ]
+# Registration of the expression to the original mouth/forehead in each cel.
+const FACE_OFFSETS := [Vector2(0,0), Vector2(-2,-2), Vector2(-5,0), Vector2(-3,0)]
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 var cels: Array[Texture2D] = [
@@ -97,15 +99,18 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		index = 2 if body.motion.vertical_speed > 0 else 1
 		force = .40
 	elif move:
-		pose = "trot" if travel.length() > .98 else "walk"
+		pose = "panic" if body.get("_panic_running") else ("trot" if travel.length() > .98 else "walk")
 		gait += travel.length()
-		index = [0,1,0,2][floori(gait / (5.5 if pose == "trot" else 7.0)) % 4]
+		index = [0,1,0,2][floori(gait / (5.5 if pose in ["panic","trot"] else 7.0)) % 4]
 		force = .70 if pose == "walk" else 1.0
 	else:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
 		if fposmod(phase, blink_period) > blink_period - .15:
 			index = 3
 		force = .85 if pose == "sniff" else .62
+	var fright: float = clampf(float(body.get("spell_fright_remaining")) * 8.0, 0.0, 1.0) if active else 0.0
+	if fright > 0.0 and index == 3:
+		index = 0 # A blink isn't a usable base for the alert expression.
 	_art_scale = .68 if carried else 1.0
 	z_index = 4 if carried else 0
 	if carried:
@@ -114,13 +119,15 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_facing = travel.x < 0
 	elif pose == "sniff":
 		_facing = not bool(body.get("face_right"))
-	tail_phase += dt * (10.0 if pose == "trot" else (7.5 if carried else 4.8))
+	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else 4.8)))
 	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
 	var heat := clampf(float(body.thermal_state.get("remaining",0.0)) * 2.8,0.0,1.0) if body.thermal_state.get("mode") == "burn" else 0.0
 	_fox_material.set_shader_parameter("heat",heat)
 	_fox_material.set_shader_parameter("tail_phase",tail_phase)
 	_fox_material.set_shader_parameter("tail_amount",force)
-	_fox_material.set_shader_parameter("sniff",sniff)
+	_fox_material.set_shader_parameter("sniff",sniff * (1.0-fright))
+	_fox_material.set_shader_parameter("alarm",fright)
+	_fox_material.set_shader_parameter("face_offset",FACE_OFFSETS[index])
 	var lift := body.motion.elevation if not carried else 0.0
 	_update_cel(index,lift)
 	_rider_foreground.visible = body.has_rider()
@@ -131,7 +138,9 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_rider_material.set_shader_parameter("heat",heat)
 		_rider_material.set_shader_parameter("tail_phase",tail_phase)
 		_rider_material.set_shader_parameter("tail_amount",force)
-		_rider_material.set_shader_parameter("sniff",sniff)
+		_rider_material.set_shader_parameter("sniff",sniff * (1.0-fright))
+		_rider_material.set_shader_parameter("alarm",fright)
+		_rider_material.set_shader_parameter("face_offset",FACE_OFFSETS[index])
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if tint == Color("#b790dd") else tint
 	if _rider_foreground.visible:

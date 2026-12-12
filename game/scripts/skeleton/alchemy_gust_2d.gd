@@ -17,7 +17,8 @@ var _remaining := 0.0
 var _radial := false
 
 
-func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, reach: float = REACH, push_scale: float = 1.0) -> void:
+func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, reach: float = REACH, push_scale: float = 1.0) -> Array[Body]:
+	var struck: Array[Body] = []
 	var center := Vector2(origin.x, origin.y)
 	var location: String = home._entity_location(center)
 	for identity in home.entities.list_ids():
@@ -35,11 +36,13 @@ func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, re
 		var strength := 11.0 * power * push_scale * lerpf(1.0, 0.35, maxf(ahead, 0.0) / reach)
 		# A floor-level gust slides bodies. Water resistance and ordinary collision still apply.
 		body.apply_impulse(heading * minf(strength, body._total_mass() * MAX_PUSH_SPEED))
+		struck.append(body)
 	_radial = false
 	_origin = center - Vector2(0, origin.z)
 	_heading = heading
 	_remaining = FLASH_SECONDS
 	queue_redraw()
+	return struck
 
 
 func release_radial(origin: Vector3, emitter: Body, power: int) -> void:

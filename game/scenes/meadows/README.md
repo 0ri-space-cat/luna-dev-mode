@@ -38,3 +38,24 @@ Run from the repo root with a display and the GL Compatibility renderer:
 LUNA_PROOF=/tmp/luna-sprite-proof godot --path game --rendering-method gl_compatibility \
   -s res://tools/qa_meadows_sprite_finish.gd
 ```
+
+### Prism sandbox
+
+Select **Призма** in the existing wheel or artifact catalog. F6's two rune
+inscriptions are world-mounted and become visible with the Prism selected and
+carried. Switch tools or drop it via the open backpack to hide them; picking it
+up restores the lens. With a clear sight line only, this displays information,
+not invisible geometry, wildlife, or any activation or automatic translation.
+
+To place another sample, add a Node2D with `prism_inscription_2d.gd` under
+`PrismInscriptions`, set `parameter_id`, and place its sight point on the accessible
+side of the surface. The shared rune renderer is the approved Stone Grid A–Z:
+one continuous mark per letter, attached square notches, updated V and S.
+An inscription reveals with a brief sweep and a small same-color echo; only the
+glow pulses after the letters settle. All glyphs use one gold hue; underscores receive
+extra horizontal room. The alphabet and encoded parameter identifiers are
+shared with Adventure's rune key, not redefined per map.
+
+QA: `godot --headless --path game --fixed-fps 60 -s res://tests/test_meadows_prism.gd`.
+For full scene PNGs, use GL Compatibility and set `MEADOWS_PRISM_PROOF` to an
+existing writable directory.

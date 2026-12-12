@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
@@ -82,6 +83,7 @@ var _showcase_shadow: GradientTexture2D
 var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
+@onready var _prism_inscriptions := get_node_or_null("PrismInscriptions") as Node2D
 
 func _ready() -> void:
 	super._ready()
@@ -337,7 +339,23 @@ func _layout_fox_rider() -> void:
 		moon.show_fox_ride(_fox_cel.saddle_contact(),_fox_cel.flip_h,actor.body_size,_attachment_start,_attachment_progress)
 
 
+func prism_held() -> bool:
+	return is_instance_valid(actor) and hud.active_tool() == "prism" and tool_is_carried("prism")
+
+
+func _sync_prism_inscriptions() -> void:
+	if not is_instance_valid(actor) or not is_instance_valid(_prism_inscriptions):
+		return
+	var active := prism_held()
+	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
+	for child in _prism_inscriptions.get_children():
+		var sign := child as PrismInscription
+		if sign != null:
+			sign.present(active, active and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls))
+
+
 func _process(dt: float) -> void:
+	_sync_prism_inscriptions()
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:

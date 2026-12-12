@@ -10,11 +10,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	assert(Runes.MASKS.size() == 26)
+	assert(Runes.GLYPHS.size() == 26)
 	var seen := {}
-	for index in 26:
-		assert(not seen.has(Runes.MASKS[index]))
-		seen[Runes.MASKS[index]] = true
+	for raw: String in Runes.GLYPHS:
+		var pieces := raw.split(";")
+		assert(pieces.size() == 2 and not seen.has(pieces[0]))
+		seen[pieces[0]] = true
+		var strokes := pieces[0].split(" ", false)
+		assert(strokes.size() >= 2)
+		for point: String in strokes:
+			assert(point.length() == 2 and point[0] in "0123456" and point[1] in "0123456")
+		for notch: String in pieces[1].split(" ", false):
+			assert(notch in strokes, "Square notch must be on its glyph, not detached")
 	var encoded := Runes.encode(Runes.ALPHABET)
 	assert(encoded.length() == 26 and encoded != Runes.ALPHABET)
 	assert(Runes.encode("CAT") == Runes.encode("CAT") and Runes.encode("CAT") != "CAT")

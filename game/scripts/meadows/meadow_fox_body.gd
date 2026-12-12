@@ -11,6 +11,51 @@ var _air_drive := Vector2.ZERO
 var _leg_distance := 0.0
 var _last_walk := Vector2.INF
 var _hops := 0
+const SCARE_RUN_SPEED := 1.82
+var spell_fright_remaining := 0.0
+var spell_flee_remaining := 0.0
+var _flee_heading := Vector2.ZERO
+var _panic_running := false
+
+
+func react_to_spell(effect: String, away: Vector2) -> void:
+	if not get_parameter("alive") or get_parameter("asleep"):
+		return
+	spell_fright_remaining = maxf(spell_fright_remaining, 1.15)
+	match effect:
+		"PYRO", "ELECTRO":
+			_flee_heading = away.normalized() if not away.is_zero_approx() else Vector2.RIGHT * (1.0 if face_right else -1.0)
+			spell_flee_remaining = 1.38 if effect == "PYRO" else 1.17
+			spell_fright_remaining = maxf(spell_fright_remaining, spell_flee_remaining + .22)
+		"ICE":
+			spell_flee_remaining = 0.0
+
+
+func _physics_process(dt: float) -> void:
+	spell_fright_remaining = maxf(0.0, spell_fright_remaining - dt)
+	spell_flee_remaining = maxf(0.0, spell_flee_remaining - dt)
+	_panic_running = false
+	super._physics_process(dt)
+
+
+func movement_multiplier() -> float:
+	return super.movement_multiplier() * (SCARE_RUN_SPEED if _panic_running else 1.0)
+
+
+func _panic_drive() -> Vector2:
+	# Continue away from the contact, bending along a wall or edge instead of
+	# running repeatedly into it. These are ordinary support/footprint checks.
+	for angle in [0.0, .66, -.66, 1.22, -1.22, 1.85, -1.85, PI]:
+		var aim := _flee_heading.rotated(angle)
+		var ahead := position + aim * 27.0
+		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+			_flee_heading = aim
+			if absf(aim.x) > .12:
+				face_right = aim.x > 0.0
+			_panic_running = true
+			return aim
+	return Vector2.ZERO
+
 
 func can_edit_parameter(key: String) -> bool:
 	return key in Parameters.FOX_FIELDS or super.can_edit_parameter(key)
@@ -31,6 +76,9 @@ func _wander_on_support(dt: float) -> Vector2:
 	if is_attached():
 		activity = "held"
 		return Vector2.ZERO
+	if spell_flee_remaining > 0.0 and get_parameter("control_source") == "NONE" and motion.grounded:
+		activity = "panic"
+		return _panic_drive()
 	if get_parameter("behavior_mode") != "WANDER" or get_parameter("luna_relation") != "NEUTRAL" \
 			or magic_illusion_target.is_finite() or profile_interest.is_finite() or music_interest.is_finite():
 		activity = "walk"

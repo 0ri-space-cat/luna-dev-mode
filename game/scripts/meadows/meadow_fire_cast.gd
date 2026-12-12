@@ -301,8 +301,10 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	var ground_origin := caster.position
 	var force_height := caster.motion.elevation + 10.0
 	gust.home = world
-	gust.release_at(Vector3(ground_origin.x, ground_origin.y, force_height),
+	var struck := gust.release_at(Vector3(ground_origin.x, ground_origin.y, force_height),
 		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH)
+	for body in struck:
+		_notify_spell_hit(body, "WIND", heading)
 	var end := ground_origin
 	for distance in range(6, int(MEADOW_GUST_REACH) + 1, 6):
 		var point := ground_origin + heading * distance
@@ -332,7 +334,12 @@ func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Arra
 		_body_contact = from.lerp(finish,clampf(best / maxf(length,.001),0.0,1.0))
 	return found
 
-func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node, _height: float, _heading: Vector2) -> bool:
+func _notify_spell_hit(body: Node, effect: String, heading: Vector2) -> void:
+	if body.has_method("react_to_spell"):
+		body.react_to_spell(effect, heading)
+
+
+func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node, _height: float, heading: Vector2) -> bool:
 	if not is_instance_valid(body):
 		return false
 	var effect: String = effects[0]["id"]
@@ -340,6 +347,7 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 		_reacted = electric.can_start(body, null)
 		if _reacted:
 			electric.pulse(body, body.position, null, int(effects[0]["value"]))
+			_notify_spell_hit(body, effect, heading)
 		return _reacted
 	if effect == "ICE" and not Thermal.can_chill(body):
 		return false
@@ -352,6 +360,7 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 	if effect == "PYRO" and body is Fauna and body.thermal_state.get("mode") == "burn":
 		body.take_nonlethal_damage(SCORCH_HP)
 	_reacted = previous != body.thermal_state
+	_notify_spell_hit(body, effect, heading)
 	return _reacted
 
 func _finished(reason: StringName, p: Vector3, body: Node) -> void:

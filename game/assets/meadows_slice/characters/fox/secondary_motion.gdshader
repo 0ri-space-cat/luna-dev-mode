@@ -5,11 +5,20 @@ uniform float tail_phase = 0.0;
 uniform float tail_amount = 1.0;
 uniform float sniff = 0.0;
 uniform float heat = 0.0;
+uniform float alarm = 0.0;
+uniform vec2 face_offset = vec2(0.);
 uniform bool foreground_only = false;
 varying vec4 tint;
 
 void vertex() {
 	tint = COLOR;
+}
+
+float face_stroke(vec2 p, vec2 a, vec2 b, float radius) {
+	vec2 step_to = b - a;
+	vec2 offset = p - a;
+	float t = clamp(dot(offset, step_to) / dot(step_to, step_to), 0., 1.);
+	return 1. - smoothstep(radius - .7, radius + .7, length(offset - step_to * t));
 }
 
 void fragment() {
@@ -19,7 +28,25 @@ void fragment() {
 	uv.x -= cos(tail_phase) * 0.010 * tail * tail_amount;
 	float head = smoothstep(0.48, 0.65, uv.x) * (1.0 - smoothstep(0.46, 0.72, uv.y));
 	uv.y -= 0.020 * sniff * head;
-	COLOR = texture(TEXTURE, uv) * tint;
+	vec4 texel = texture(TEXTURE, uv);
+	if (alarm > .001) {
+		vec2 face = uv / TEXTURE_PIXEL_SIZE - face_offset;
+		// Redraw the little smile as a dark, shallow open mouth. Color for the
+		// muzzle comes from the same painted cel, with feathered boundaries.
+		vec2 muzzle = face - vec2(273., 163.);
+		float replace_smile = 1. - smoothstep(.60, 1., length(muzzle / vec2(16.7, 9.0)));
+		vec3 cream = texture(TEXTURE, vec2(face.x, 171.) * TEXTURE_PIXEL_SIZE + face_offset * TEXTURE_PIXEL_SIZE).rgb;
+		texel.rgb = mix(texel.rgb, cream, replace_smile * alarm);
+		float opening = 1. - smoothstep(.82, 1.08, length((face - vec2(273., 164.5)) / vec2(10.3, 5.3)));
+		float tongue = 1. - smoothstep(.73, 1.06, length((face - vec2(273., 167.)) / vec2(5.0, 1.45)));
+		vec3 ink = vec3(.24,.065,.28);
+		texel.rgb = mix(texel.rgb, mix(ink, vec3(.78,.31,.48), tongue * .66), opening * alarm);
+		float brows = max(max(face_stroke(face,vec2(217.,115.),vec2(227.,107.),2.2),
+			face_stroke(face,vec2(227.,107.),vec2(240.,107.8),2.1)),
+			face_stroke(face,vec2(272.,101.),vec2(284.,99.),1.8));
+		texel.rgb = mix(texel.rgb, ink, brows * alarm * .74);
+	}
+	COLOR = texel * tint;
 	if (heat > .001) {
 		vec2 edge_sample = 2.7 * TEXTURE_PIXEL_SIZE;
 		float nearby = min(min(texture(TEXTURE,uv + vec2(edge_sample.x,0.)).a,
