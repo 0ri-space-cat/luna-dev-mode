@@ -11,6 +11,8 @@ const STICKER_MATTE_PAD := 6.0
 const STICKER_MATTE_ROOT := "res://assets/meadows_slice/ui/sticker_mattes/"
 const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_closed.png")
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
+const BAG_COLUMNS := 6
+const BAG_MAX := BAG_COLUMNS * 10
 const SLOT_CARD_SIDE := 52.0
 const SLOT_CARD := Rect2(-26, -26, SLOT_CARD_SIDE, SLOT_CARD_SIDE)
 
@@ -379,7 +381,10 @@ func bag_rect() -> Rect2:
 	return Rect2(10,552 if bag_open else 571,127,156 if bag_open else 137)
 
 func slot_rect(i: int) -> Rect2:
-	return Rect2(144+56*(i % 6),638-56*floori(float(i)/6.0),53,59)
+	# Keep the bottom row anchored. Ten disjoint hit rows clear the vitals.
+	var row := floori(float(i) / BAG_COLUMNS)
+	var center := Vector2(170.5 + 56 * (i % BAG_COLUMNS), 667.5 - 53 * row)
+	return Rect2(center - Vector2(26.5, 26.5), Vector2(53, 53))
 
 func active_tool() -> String:
 	return available_tools[tool_index]

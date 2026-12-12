@@ -326,7 +326,12 @@ func show_tab(tab: String) -> void:
 			_layout(box,Rect2(216,2,34,22))
 			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
-				if new_text.is_valid_float():
+				if key == "SLOT_CAPACITY":
+					pending[key] = new_text.to_int() if new_text.is_valid_int() and new_text.length() <= 9 else null
+					if pending[key] != null:
+						slider.set_value_no_signal(pending[key])
+						update_progress.call(slider.value)
+				elif new_text.is_valid_float():
 					var n := new_text.to_float()
 					pending[key] = roundi(n) if kind=="int" else n
 					slider.set_value_no_signal(n)
