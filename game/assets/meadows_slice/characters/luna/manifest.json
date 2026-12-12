@@ -1,5 +1,705 @@
 {
   "banks": {
+    "wand/aim/south": {
+      "status": "active_f6",
+      "source": "empty/idle/south.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/south",
+      "depth_reach": 47,
+      "sheet": "wand/facings/south.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            125.39,
+            212.5
+          ],
+          "grip": [
+            114,
+            170
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            131.34,
+            209.53
+          ],
+          "grip": [
+            118,
+            163
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            124.19,
+            216.11
+          ],
+          "grip": [
+            116,
+            174
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            130.35,
+            209.66
+          ],
+          "grip": [
+            117,
+            166
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/south_east": {
+      "status": "active_f6",
+      "source": "empty/idle/south_east.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/south_east",
+      "depth_reach": 68,
+      "sheet": "wand/facings/south_east.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            186.28,
+            197.74
+          ],
+          "grip": [
+            155,
+            163
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            227.31,
+            162
+          ],
+          "grip": [
+            175,
+            145
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            172.86,
+            206.29
+          ],
+          "grip": [
+            148,
+            168
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            207.9,
+            181.86
+          ],
+          "grip": [
+            165,
+            154
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/south_west": {
+      "status": "active_f6",
+      "source": "empty/idle/south_west.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/south_west",
+      "depth_reach": 68,
+      "sheet": "wand/facings/south_west.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            111,
+            133
+          ],
+          "grip": [
+            111,
+            133
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            27.41,
+            156.37
+          ],
+          "grip": [
+            81,
+            144
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            28.45,
+            200.99
+          ],
+          "grip": [
+            63,
+            172
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            48.45,
+            183.39
+          ],
+          "grip": [
+            89,
+            155
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/west": {
+      "status": "active_f6",
+      "source": "empty/idle/west.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/west",
+      "depth_reach": 0,
+      "sheet": "wand/facings/west.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            129,
+            133
+          ],
+          "grip": [
+            129,
+            133
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            20,
+            132
+          ],
+          "grip": [
+            75,
+            132
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            38.45,
+            200.99
+          ],
+          "grip": [
+            73,
+            172
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            43.29,
+            175.24
+          ],
+          "grip": [
+            87,
+            152
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/north_east": {
+      "status": "active_f6",
+      "source": "empty/idle/north_east.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/north_east",
+      "depth_reach": 66,
+      "sheet": "wand/facings/north_east.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            212.52,
+            172.25
+          ],
+          "grip": [
+            171,
+            152
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            248.43,
+            94.89
+          ],
+          "grip": [
+            199,
+            119
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            204.19,
+            190.69
+          ],
+          "grip": [
+            170,
+            163
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            237.05,
+            134
+          ],
+          "grip": [
+            187,
+            134
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/north_west": {
+      "status": "active_f6",
+      "source": "empty/idle/north_west.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/north_west",
+      "depth_reach": 66,
+      "sheet": "wand/facings/north_west.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            158,
+            134
+          ],
+          "grip": [
+            158,
+            134
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            35.45,
+            109.09
+          ],
+          "grip": [
+            80,
+            128
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            158,
+            134
+          ],
+          "grip": [
+            158,
+            134
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            44.07,
+            144.07
+          ],
+          "grip": [
+            89,
+            148
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/north": {
+      "status": "active_f6",
+      "source": "empty/idle/north.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/north",
+      "depth_reach": 39,
+      "sheet": "wand/facings/north.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            221.79,
+            151.73
+          ],
+          "grip": [
+            180,
+            151
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            217.13,
+            80.25
+          ],
+          "grip": [
+            190,
+            119
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            212.76,
+            174.11
+          ],
+          "grip": [
+            174,
+            160
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            223.51,
+            117.38
+          ],
+          "grip": [
+            182,
+            135
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
     "wand/east-master": {
       "status": "active_f6",
       "source": "empty/idle/east.webp; corrected horizontal aim approved on 12 December; transition cels use the same anchored master",

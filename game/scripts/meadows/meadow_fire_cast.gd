@@ -92,6 +92,7 @@ var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
 var _air_age := 0.0
 var _body_contact := Vector3.INF
+var _cast_facing: StringName = &"east"
 var _cast_heading := Vector2.RIGHT
 var _recovery_age := -1.0
 var _sprites := {}
@@ -160,8 +161,8 @@ func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 
 func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
 	var ray := Vector2(target.x, target.y) - origin
-	if not target.is_finite() or ray.x < MIN_AIM or absf(ray.y) > ray.x * 0.65:
-		return false # Only the east-facing spell art is playable here.
+	if not target.is_finite() or ray.length_squared() < MIN_AIM * MIN_AIM:
+		return false # No valid direction from a point at Luna's feet.
 	element = spell_index
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
@@ -218,7 +219,9 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 	return spent
 
 func _show_cast_pose(world: Node, slot: int) -> Vector2:
-	return world.moon.show_east_cast(slot,world.actor.motion.elevation)
+	# The direction is fixed by the original target through release and recovery.
+	_cast_facing = world.moon.DIRECTIONS[posmod(roundi(_cast_heading.angle() / (PI / 4.0)),8)]
+	return world.moon.show_cast(_cast_facing,slot,world.actor.motion.elevation)
 
 
 func _hold_wand() -> bool:
@@ -229,11 +232,15 @@ func _hold_wand() -> bool:
 
 func _release(world: Node, tip: Vector2) -> float:
 	var caster: SkeletonElevationBody2D = world.actor
-	var origin := caster.position + Vector2(tip.x, 0.0)
-	var height := caster.motion.elevation - tip.y
+	var depth: float = world.moon.cast_reach(_cast_facing) * signf(_cast_heading.y)
+	var muzzle := Vector2(tip.x,depth)
+	var origin := caster.position + muzzle
+	# Perspective is planar Y minus height: whatever the facing, the launch
+	# projects back to the authored mark inside the wand's star.
+	var height := caster.motion.elevation + depth - tip.y
 	# A nearby aimed body must not disappear behind the wand's spawn point.
 	# Short casts start inside the reach of the wand and still use the real ray.
-	if aim.x - caster.position.x < tip.x + 44.0:
+	if (aim - caster.position).dot(_cast_heading) < maxf(0.0,muzzle.dot(_cast_heading)) + 44.0:
 		origin = caster.position.lerp(aim,.18)
 		if aim_height > 0.0:
 			height = lerpf(caster.motion.elevation + caster.body_height() * .74,aim_height,.22)

@@ -48,6 +48,7 @@ var _carry_texture := AtlasTexture.new()
 var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
 var _east_cast_cels: Array[Texture2D] = []
+var _facing_casts: Dictionary = {}
 var palette := Palette.new()
 var direction: StringName = &"south"
 var visual_state := "idle"
@@ -171,31 +172,59 @@ func advance_idle(dt: float, stationary: bool) -> void:
 
 # Every pose is drawn as a whole sprite with the small wand already in the
 # right hand. The game never rotates the arm, composites it, or samples HUD art.
-func show_east_cast(slot: int, elevation: float) -> Vector2:
-	var clip: Dictionary = _catalog[CAST_BANK]
+func cast_bank(heading: StringName) -> String:
+	return CAST_BANK if heading == &"east" else "wand/aim/" + String(heading)
+
+
+func _cast_cels(heading: StringName) -> Array:
+	if heading == &"east":
+		return _east_cast_cels
+	if not _facing_casts.has(heading):
+		var clip: Dictionary = _catalog[cast_bank(heading)]
+		var sheet: Texture2D = load(BANK + str(clip["sheet"]))
+		var pixels := sheet.get_image()
+		if pixels.is_compressed():
+			pixels.decompress()
+		var frames: Array[Texture2D] = []
+		for frame: Dictionary in clip["frames"]:
+			var r: Array = frame["rect"]
+			# One complete cel is loaded; geometry/overlaps are authored in the sprite.
+			# Extract once so the palette shader uses each cel's local 0–280 rows.
+			frames.append(ImageTexture.create_from_image(pixels.get_region(Rect2i(r[0],r[1],r[2],r[3]))))
+		_facing_casts[heading] = frames
+	return _facing_casts[heading]
+
+
+func cast_reach(heading: StringName) -> float:
+	return float(_catalog[cast_bank(heading)].get("depth_reach",0.0))
+
+
+func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
+	var bank := cast_bank(heading)
+	var clip: Dictionary = _catalog[bank]
 	var frame: Dictionary = clip["frames"][slot]
 	var foot := Vector2(float(frame["foot"][0]),float(frame["foot"][1]))
 	var tip := Vector2(float(frame["tip"][0]),float(frame["tip"][1]))
-	var scale_world := IDLE_HEIGHT_WORLD / float(clip["drawn_height"])
+	var scale_world := IDLE_HEIGHT_WORLD * _pose_scale(heading,"idle",0) / float(clip["drawn_height"])
 	# One calibration for the bank, matched to the established east profile.
 	# The whole image, sole and wand tip use the same transform in every cel.
 	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world)
-	_cel = _east_cast_cels[slot]
+	_cel = _cast_cels(heading)[slot]
 	_sprite.texture = _cel
 	_sprite.material = palette.pose_material
 	_sprite.flip_h = false
 	_sprite.z_index = 0
 	_sprite.position = -foot * draw_scale - Vector2(0,elevation)
 	_sprite.scale = draw_scale
-	source_key = CAST_BANK
-	direction = &"east"
+	source_key = bank
+	direction = heading
 	visual_state = "cast"
 	cast_pose_frame = slot
 	_idle_weight = 0.0
 	flip_empty_motion_x = false
-	visual_scale_factor = 1.0
+	visual_scale_factor = _pose_scale(heading,"idle",0)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
-	palette.select(clip.get("palette_key",CAST_BANK),0 if clip.has("palette_key") else slot)
+	palette.select(clip.get("palette_key",bank),0 if clip.has("palette_key") else slot)
 	return (tip - foot) * draw_scale
 
 
