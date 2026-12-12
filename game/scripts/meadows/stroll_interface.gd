@@ -441,6 +441,7 @@ func _process(dt: float) -> void:
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
 		_fx.material.set_shader_parameter("strength",0.58)
 	if selection.visible:
+		if _target == "BACKPACK": selection.relocate(hud._bag_art.get_global_rect())
 		selection.step(dt)
 		editor.modulate.a = selection.panel_opacity()
 		editor.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -689,7 +690,8 @@ func _selection_rect(id: String, center: Vector2, visual: Sprite2D) -> Rect2:
 		"CLOCK": return hud.clock_rect()
 		"HEALTH","MANA","STAMINA": return Rect2(center-Vector2(155,15)*k,Vector2(310,30)*k)
 		"PORTRAIT": return Rect2(center-Vector2(51,48)*k,Vector2(102,96)*k)
-		"BACKPACK","WAND_SLOT": return Rect2(center-Vector2(42,40)*k,Vector2(84,80)*k)
+		"BACKPACK": return hud._bag_art.get_global_rect()
+		"WAND_SLOT": return Rect2(center-Vector2(42,40)*k,Vector2(84,80)*k)
 	return Rect2(center-Vector2(25,25)*k,Vector2(50,50)*k)
 
 func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
@@ -698,7 +700,7 @@ func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
 		moon.show_pose(Vector2.ZERO,0.0,false,actor.motion.elevation)
 	var visual := _visual_for_target(id)
 	var rect := _selection_rect(id,near,visual)
-	selection.start(rect,visual)
+	selection.start(rect,visual,hud._bag_art if id == "BACKPACK" else null)
 	editor.open_target(id,spec,rect.get_center(),get_viewport_rect().size)
 	editor.comment_avoid = _hack_window_avoid(id)
 	editor.comment_avoid.append(rect.grow(8))

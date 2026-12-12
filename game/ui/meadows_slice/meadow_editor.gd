@@ -33,6 +33,7 @@ const PARAMETER_ICON_KEYS := [
 const PARAMETER_ICON_ALIASES := {"scale":"size","base_color":"color","move_speed":"speed",
 	"is_alive":"alive","autonomy":"ai_enabled","restitution":"bounciness",
 	"run_up_distance":"speed","pounce_power":"bounciness"}
+const BAG_PORTRAIT = preload("res://assets/meadows_slice/ui/inventory/backpack_closed.webp")
 const VALUE_PORTRAIT = preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp")
 const SIZE := Vector2(318, 410)
 const INK := Color("#f8eeff")
@@ -157,51 +158,73 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	if entries.is_empty():
 		hide()
 		return
+	# Portrait opens Luna herself. Only actual HUD properties use the compact layout.
+	var compact := id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","WAND_SLOT"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
+	var lift := 0
+	if compact:
+		var fields: Array[Dictionary] = []
+		for group in entries.values():
+			fields.append_array(group)
+		entries = {"Параметры":fields}
+		lift = maxi(0, 184 - 29 * (fields.size() - 1))
+	size = SIZE - Vector2(0, lift)
+	# Keep the original header and footer pixels. Remove only blank middle rows.
+	_art_origin.texture = _cut(CHROME,Rect2(0,0,318,130)) if compact else CHROME
+	_art_origin.size = Vector2(318,130) if compact else SIZE
+	if compact:
+		_texture(self,_cut(CHROME,Rect2(0,130+lift,318,280-lift)),Rect2(0,130,318,280-lift))
 	var title := str(spec.get("title", target))
 	var portrait := spec.get("portrait") as Texture2D
 	if portrait == null and id in ["LUNA","PORTRAIT"]:
 		portrait = VALUE_PORTRAIT
+	if id == "BACKPACK":
+		portrait = BAG_PORTRAIT
 	if portrait != null:
 		var thumb := _texture(self,portrait,Rect2(32,34,41,38))
+		thumb.name = "TargetPortrait"
+		thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_label(self,Rect2(85,33,168,18),title.to_upper(),12)
 	_label(self,Rect2(85,51,162,10),str(spec.get("subtitle","")),6)
 	_label(self,Rect2(85,63,176,11),"ID: " + target.to_lower(),7,MUTED)
 	_hit(self,Rect2(261,33,29,30),"Закрыть",func(): dismissed.emit())
-	_hit(self,Rect2(166,354,124,29),"Сохранить",func(): submitted.emit(id,pending.duplicate()))
-	_hit(self,Rect2(28,354,40,29),"Копирование недоступно для этой цели",func():pass).disabled = true
-	_hit(self,Rect2(73,354,39,29),"Удаление недоступно для этой цели",func():pass).disabled = true
-	tabs = _texture(self,TAB_ART,Rect2(0,72,318,64))
-	_slot_tabs.clear()
-	_slot_tabs.resize(6)
-	_slot_tabs.fill("")
-	for tab in entries:
-		var slot := TAB_NAMES.find(tab)
-		if slot >= 0:
-			_slot_tabs[slot] = str(tab)
-	for tab in entries:
-		if tab in _slot_tabs: continue
-		var slot := _slot_tabs.find("")
-		if slot >= 0: _slot_tabs[slot] = str(tab)
-	for i in range(6):
-		var tab := _slot_tabs[i]
-		var button := _hit(self,Rect2(28.5+43.5*i,88,37,35),tab if not tab.is_empty() else "Нет доступных полей",func():show_tab(tab))
-		button.disabled = tab.is_empty()
-	section = _label(self,Rect2(29,130,260,16),"",8)
+	_hit(self,Rect2(166,354-lift,124,29),"Сохранить",func(): submitted.emit(id,pending.duplicate()))
+	_hit(self,Rect2(28,354-lift,40,29),"Копирование недоступно для этой цели",func():pass).disabled = true
+	_hit(self,Rect2(73,354-lift,39,29),"Удаление недоступно для этой цели",func():pass).disabled = true
+	tabs = null
+	section = null
+	if not compact:
+		tabs = _texture(self,TAB_ART,Rect2(0,72,318,64))
+		_slot_tabs.clear()
+		_slot_tabs.resize(6)
+		_slot_tabs.fill("")
+		for tab in entries:
+			var slot := TAB_NAMES.find(tab)
+			if slot >= 0:
+				_slot_tabs[slot] = str(tab)
+		for tab in entries:
+			if tab in _slot_tabs: continue
+			var slot := _slot_tabs.find("")
+			if slot >= 0: _slot_tabs[slot] = str(tab)
+		for i in range(6):
+			var tab := _slot_tabs[i]
+			var button := _hit(self,Rect2(28.5+43.5*i,88,37,35),tab if not tab.is_empty() else "Нет доступных полей",func():show_tab(tab))
+			button.disabled = tab.is_empty()
+		section = _label(self,Rect2(29,130,260,16),"",8)
 	var divider := ColorRect.new()
 	divider.color = Color("#d1b3e4")
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(divider)
-	_layout(divider,Rect2(29,149,260,1))
+	_layout(divider,Rect2(29,87 if compact else 149,260,1))
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
-	_layout(_scroll,Rect2(30,155,258,175))
+	_layout(_scroll,Rect2(30,94 if compact else 155,258,236-lift if compact else 175))
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation",3)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(list)
-	result = _label(self,Rect2(30,330,257,19),str(spec.get("hint","")),7,MUTED)
+	result = _label(self,Rect2(30,330-lift,257,19),str(spec.get("hint","")),7,MUTED)
 	if not entries.is_empty():
 		show_tab(str(entries.keys()[0]))
 	show()
@@ -213,9 +236,9 @@ func place_near(near: Vector2, screen_size: Vector2) -> void:
 func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> void:
 	# Port the cost order from placement36_reference.py, using viewport rects.
 	var margin := Vector2(15,14)
-	var factor := minf(1.0,minf((screen_size.x-2.0*margin.x)/SIZE.x,(screen_size.y-2.0*margin.y)/SIZE.y))
+	var factor := minf(1.0,minf((screen_size.x-2.0*margin.x)/size.x,(screen_size.y-2.0*margin.y)/size.y))
 	scale = Vector2.ONE*maxf(.1,factor)
-	var dim := SIZE*scale
+	var dim := size*scale
 	var edge := (screen_size-dim-margin).max(margin)
 	var cy := target.get_center().y
 	var ys: Array[float] = [cy-dim.y*.47,target.position.y-14.0,margin.y,edge.y]
@@ -223,7 +246,15 @@ func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> v
 		ys.append(obstacle.position.y-dim.y-6.0)
 		ys.append(obstacle.end.y+6.0)
 	var best := INF
-	for nominal: float in [target.end.x+18.0,target.position.x-18.0-dim.x]:
+	var candidates := [target.end.x+18.0, target.position.x-18.0-dim.x]
+	if id == "BACKPACK":
+		# Give a tall inventory another placement option beyond its right edge.
+		for obstacle in avoid:
+			if obstacle.position.x >= target.end.x and obstacle.end.x < screen_size.x * .5:
+				var right := obstacle.end.x + 12.0
+				if right <= edge.x and right not in candidates:
+					candidates.append(right)
+	for nominal: float in candidates:
 		var x := clampf(nominal,margin.x,edge.x)
 		for raw: float in ys:
 			var y := clampf(raw,margin.y,edge.y)
@@ -241,8 +272,8 @@ func show_tab(tab: String) -> void:
 	_comment_rows.clear()
 	_active_tab = tab
 	var tab_index := maxi(0,_slot_tabs.find(tab))
-	tabs.texture = _cut(TAB_ART,Rect2(0,64*tab_index,318,64))
-	section.text = tab.to_upper()
+	if tabs != null: tabs.texture = _cut(TAB_ART,Rect2(0,64*tab_index,318,64))
+	if section != null: section.text = tab.to_upper()
 	controls.clear()
 	for c in list.get_children():
 		list.remove_child(c)
@@ -253,7 +284,8 @@ func show_tab(tab: String) -> void:
 		var value: Variant = pending.get(key,field.get("value",false))
 		var row := ColorRect.new()
 		row.color = Color("#482b6b" if i%2 else "#3a225b")
-		row.custom_minimum_size = Vector2(250,26)
+		row.custom_minimum_size = Vector2(244,26)
+		row.clip_contents = true
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		list.add_child(row)
 		row.set_meta("comment_field", key)
@@ -288,9 +320,22 @@ func show_tab(tab: String) -> void:
 				drop.set_item_metadata(i_opt,opt["value"])
 				if opt["value"] == value: drop.select(i_opt)
 			drop.item_selected.connect(func(idx: int):pending[key]=drop.get_item_metadata(idx))
-			drop.add_theme_font_size_override("font_size",11)
+			drop.fit_to_longest_item = false
+			drop.clip_text = true
+			drop.add_theme_font_override("font",PIXEL)
+			drop.add_theme_font_size_override("font_size",8)
+			for state in ["normal","hover","pressed","disabled","hover_pressed"]:
+				var skin := StyleBoxFlat.new()
+				skin.bg_color = Color("#321c4d") if state == "normal" else Color("#593775")
+				skin.set_corner_radius_all(5)
+				skin.content_margin_left = 3
+				skin.content_margin_right = 3
+				skin.content_margin_top = 1
+				skin.content_margin_bottom = 1
+				drop.add_theme_stylebox_override(state,skin)
+			drop.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 			row.add_child(drop)
-			_layout(drop,Rect2(172,1,78,24))
+			_layout(drop,Rect2(170,1,74,24))
 			controls[key] = drop
 		else:
 			var slider := HSlider.new()
@@ -298,22 +343,24 @@ func show_tab(tab: String) -> void:
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(174,11,40,7))
+			_texture(row,TRACK,Rect2(172,10,34,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
 			var update_progress := func(v: float):
 				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
-				_layout(progress,Rect2(176,13,36.0 * clampf(t,0.0,1.0),2))
+				_layout(progress,Rect2(174,12,30.0 * clampf(t,0.0,1.0),2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
-				slider.add_theme_icon_override(state,KNOB)
+				slider.add_theme_icon_override(state,_cut(KNOB, Rect2(5,6,15,15)))
 			row.add_child(slider)
-			_layout(slider,Rect2(172,2,43,22))
+			_layout(slider,Rect2(170,2,38,22))
 			var box := LineEdit.new()
+			box.name = "ValueInput"
+			box.add_theme_constant_override("minimum_character_width", 1)
 			box.text = _format_value(slider.value,kind)
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",PIXEL)
@@ -323,7 +370,7 @@ func show_tab(tab: String) -> void:
 			box.add_theme_stylebox_override("normal",capsule)
 			box.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 			row.add_child(box)
-			_layout(box,Rect2(216,2,34,22))
+			_layout(box,Rect2(210,2,34,22))
 			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				if key == "SLOT_CAPACITY":
@@ -348,8 +395,8 @@ func _add_switch(row: Control, key: String, value: bool) -> void:
 		sw.add_theme_icon_override(n,ImageTexture.create_from_image(Image.create_empty(1,1,false,Image.FORMAT_RGBA8)))
 	sw.button_pressed = value
 	row.add_child(sw)
-	_layout(sw,Rect2(206,0,49,26))
-	var picture := _texture(row,_switch_skin(value),Rect2(180,-13,95,71))
+	_layout(sw,Rect2(192,0,52,26))
+	var picture := _texture(row,_switch_skin(value),Rect2(192,0,52,26))
 	sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
 	controls[key] = sw
 
@@ -513,4 +560,4 @@ func _format_value(v: float, kind: String) -> String:
 	return str(roundi(v)) if kind == "int" else "%.2f" % v
 
 func _switch_skin(on: bool) -> AtlasTexture:
-	return _cut(SWITCHES,Rect2(0,71 if on else 0,95,71))
+	return _cut(SWITCHES,Rect2(25,85 if on else 14,52,26))

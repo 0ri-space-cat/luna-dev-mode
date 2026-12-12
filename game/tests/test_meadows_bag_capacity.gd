@@ -20,6 +20,18 @@ func _edit() -> void:
 	assert(meadow.press_tab(point))
 	meadow.hold_step(3.1)
 	assert(meadow.open_target("BACKPACK"))
+	assert(meadow.editor.tabs == null and meadow.editor.size.y < 250)
+	assert(meadow.editor.get_node("TargetPortrait").texture == meadow.editor.BAG_PORTRAIT)
+	var selection = meadow.selection
+	assert(selection.hud_face.visible and selection.hud_face.texture == hud._bag_art.texture)
+	assert(selection.bounds.is_equal_approx(hud._bag_art.get_global_rect()))
+	selection.step(selection.CURSOR_IN)
+	assert(selection.pointer.scale.is_equal_approx(Vector2(.5, .5)))
+	assert(selection.pointer.position.is_equal_approx(selection.points(0)[0]))
+	var cube: PackedVector2Array = selection.points(selection.GROW)
+	for corner in cube:
+		assert(root.get_visible_rect().has_point(corner))
+	assert(Rect2(cube[4], cube[6] - cube[4]).encloses(selection.bounds))
 
 
 func _submit(n: int) -> void:
@@ -36,6 +48,9 @@ func _test() -> void:
 	root.add_child(meadow)
 	await physics_frame
 	hud = meadow.hud
+	_edit()
+	meadow.close_target()
+	assert(not meadow.selection.hud_face.visible)
 	var bag: Vector2 = hud.screen(hud.bag_rect().get_center())
 	_mouse(bag, true)
 	_mouse(bag, false)
@@ -60,7 +75,11 @@ func _test() -> void:
 	assert(hud.items[59] == "DONUT")
 	_edit()
 	var slider: HSlider = meadow.editor.controls["SLOT_CAPACITY"]
-	var box: LineEdit = slider.get_parent().get_child(-1)
+	var box: LineEdit = slider.get_parent().get_node("ValueInput")
+	await process_frame
+	var row: Rect2 = slider.get_parent().get_global_rect()
+	assert(row.encloses(slider.get_global_rect()) and row.encloses(box.get_global_rect()))
+	assert(not slider.get_global_rect().intersects(box.get_global_rect()))
 	for invalid in ["", "61", "-1", "7.5", "1000000", "oops"]:
 		box.text_changed.emit(invalid)
 		meadow.editor.submitted.emit("BACKPACK", meadow.editor.pending.duplicate())

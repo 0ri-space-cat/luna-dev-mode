@@ -100,7 +100,12 @@ func _test() -> void:
 	assert(not ui._comment_panel.visible, "Changing tabs dismisses a previously visible thought.")
 	for tab_name: String in ui.entries:
 		ui.show_tab(tab_name)
+		await process_frame
 		for field_row: Control in ui._comment_rows:
+			var row_area := Rect2(Vector2.ZERO, field_row.size)
+			for widget in field_row.get_children():
+				if widget is Range or widget is BaseButton or widget is LineEdit or widget is TextureRect:
+					assert(row_area.encloses(widget.get_rect()), str(field_row.get_meta("comment_field"), widget, widget.get_rect(), row_area))
 			var field_label := field_row.get_child(1) as Label
 			assert(field_label.position.x == ui.ROW_LABEL_BOUNDS.position.x)
 			assert(field_label.get_theme_font_size("font_size") == ui.ROW_LABEL_PT)

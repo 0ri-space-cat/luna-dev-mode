@@ -620,7 +620,7 @@ func _draw() -> void:
 	if bag_open:
 		draw_inventory_cards()
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
-	if slot_selected>=0 and bag_open and slot_selected<items.size():
+	if slot_selected>=0 and bag_open and slot_selected<items.size() and not owner_view.editor.visible:
 		var labels := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 		word(Vector2(470,697),labels.get(items[slot_selected],""),12,Color("#fff2ff"))
 	draw_set_transform(tool_center(),0,Vector2.ONE*vitals_scale(get_viewport_rect().size))

@@ -13,6 +13,8 @@ const PANEL_AFTER := 0.22
 var elapsed := 0.0
 var bounds := Rect2()
 var source: Sprite2D
+var hud_source: TextureRect
+var hud_face := TextureRect.new()
 var ghost := Sprite2D.new()
 var rear := Node2D.new()
 var front := Node2D.new()
@@ -23,6 +25,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rear)
 	add_child(ghost)
+	hud_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hud_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_face.material = target_material
+	hud_face.hide()
+	add_child(hud_face)
 	add_child(front)
 	add_child(pointer)
 	rear.draw.connect(_rear)
@@ -34,8 +41,9 @@ func _ready() -> void:
 	pointer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	hide()
 
-func start(rect: Rect2, sprite: Sprite2D = null) -> void:
+func start(rect: Rect2, sprite: Sprite2D = null, art: TextureRect = null) -> void:
 	stop()
+	hud_source = art
 	source = sprite
 	bounds = rect
 	_sync_sprite()
@@ -47,6 +55,8 @@ func start(rect: Rect2, sprite: Sprite2D = null) -> void:
 func stop() -> void:
 	if is_instance_valid(source):
 		source.show()
+	hud_face.hide()
+	hud_source = null
 	source = null
 	ghost.hide()
 	pointer.hide()
@@ -57,6 +67,14 @@ func relocate(rect: Rect2) -> void:
 	_sync_sprite()
 
 func _sync_sprite() -> void:
+	if is_instance_valid(hud_source):
+		hud_face.texture = hud_source.texture
+		hud_face.position = bounds.position
+		hud_face.size = bounds.size
+		target_material.set_shader_parameter("sprite_tint",Color.WHITE)
+		target_material.set_shader_parameter("size_in_pixels",bounds.size)
+		hud_face.show()
+		return
 	if not is_instance_valid(source) or source.texture == null:
 		return
 	ghost.texture = source.texture
@@ -84,7 +102,7 @@ func step(delta: float) -> void:
 	target_material.set_shader_parameter("progress",smoothstep(0.0,0.32,t))
 	pointer.position = vertices[0].lerp(vertices[6],smoothstep(0.0,GROW,t))
 	var k := smoothstep(0.0,CURSOR_IN,elapsed) if t < 0.0 else 1.0-smoothstep(CURSOR_HOLD,CURSOR_HOLD+CURSOR_OUT,t)
-	pointer.scale = Vector2.ONE * maxf(k,.001)
+	pointer.scale = Vector2.ONE * 0.5 * maxf(k,.001)
 	pointer.visible = k > .001
 	rear.queue_redraw()
 	front.queue_redraw()
@@ -97,6 +115,13 @@ func points(t: float) -> PackedVector2Array:
 	var a := rect.position
 	var b := rect.end
 	var d := Vector2(clampf(rect.size.x*.13,8.0,32.0),clampf(rect.size.y*.13,9.0,38.0))
+	if is_instance_valid(hud_source):
+		# Near the screen edge, keep the rear edge and the full front face in view.
+		var margin := Vector2.ONE * 4.0
+		a = bounds.position.max(margin)
+		b = (bounds.end + margin).min(get_viewport_rect().size - margin)
+		d.x = minf(d.x, a.x - margin.x)
+		d.y = minf(d.y, bounds.size.y * .07)
 	var final := PackedVector2Array([a-d,Vector2(b.x-d.x,a.y-d.y),Vector2(b.x-d.x,b.y-d.y),Vector2(a.x-d.x,b.y-d.y),a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
 	var seed := final[0]
 	var q := smoothstep(0.0,GROW,t)
