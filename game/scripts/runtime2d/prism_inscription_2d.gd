@@ -3,6 +3,7 @@ extends Node2D
 ## mutate it, register a console command, or reveal geometry.
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const Lens = preload("res://assets/meadows_slice/fx/prism_rune_mask.gdshader")
+const PaneWindow = preload("res://assets/meadows_slice/fx/prism_lens_window.svg")
 const INK := Color.WHITE
 const LENS_OPEN_SECONDS := 0.19
 const HALO_RADIUS := 0.82
@@ -19,6 +20,7 @@ func _ready() -> void:
 	set_process(false)
 	var mask := ShaderMaterial.new()
 	mask.shader = Lens
+	mask.set_shader_parameter(&"pane_window", PaneWindow)
 	material = mask
 	_encoded = Runes.encode(parameter_id)
 	if _encoded.is_empty():

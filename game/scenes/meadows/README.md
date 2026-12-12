@@ -51,7 +51,8 @@ To place another sample, add a Node2D with `prism_inscription_2d.gd` under
 `PrismInscriptions`, set `parameter_id`, and place its sight point on the accessible
 side of the surface. The shared rune renderer is the approved Stone Grid A–Z:
 one continuous mark per letter, attached square notches, updated V and S.
-The selected Prism casts an upright, blue-to-pink triangular pane below the HUD.
+The selected Prism displays an illustrated rounded glass asset below the HUD.
+Its gradients and highlights are part of the asset; no world color pass is applied.
 Wheel up/down enlarges/reduces the pane, not the camera or the physical scene.
 World inscriptions are clipped to that same pane and rendered white, with a tiny
 whole-line shimmer and a soft pulsing halo. Underscores receive extra horizontal room. The alphabet and encoded parameter identifiers are
