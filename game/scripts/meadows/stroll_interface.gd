@@ -64,6 +64,8 @@ var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
 var magic:=Magic.new()
 var backpack:=Backpack.new()
+# The edited decimal can exceed machine integers. Only the visible prefix is interactive.
+var _bag_capacity := "6"
 var _health_capacity:=100.0
 var mana:=RESOURCE_MAX
 var stamina:=RESOURCE_MAX
@@ -143,6 +145,7 @@ func _ready() -> void:
 	pause_world.keyboard=false # Breakout is a later design in this route.
 	add_child(pause_world)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
+	_bag_capacity = str(hud.items.size())
 	backpack.items.assign(hud.items)
 	add_child(backpack)
 	backpack.hide()
@@ -177,7 +180,7 @@ func _ready() -> void:
 			item.scale = Vector2.ONE * (37.0 / maxf(item.texture.get_width(), item.texture.get_height()))
 			body.add_child(item)
 			body._marker.hide()
-	hud.items.assign(backpack.items)
+	_refresh_bag()
 
 	_refresh_ground_wand_art()
 	_ground_wand.rotation = -.50
@@ -762,7 +765,10 @@ func target_schema(id: String) -> Dictionary:
 		"STAMINA":return _single("Выносливость","Общее",_number("STAMINA",stamina,0.0,RESOURCE_MAX))
 		"MINIMAP":return _single("Мини-карта","Карта",{"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.zoom_steps})
 		"CLOCK":return _single("Время суток","Время",_readonly("TIME",hud.clock_string()))
-		"BACKPACK":return _single("Рюкзак","Ячейки",_number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX))
+		"BACKPACK":
+			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
+			capacity["decimal"] = _bag_capacity
+			return _single("Рюкзак","Ячейки",capacity)
 		"WAND_SLOT":
 			return _single("Инструмент","Палочка",_readonly("ACTIVE_TOOL",hud.active_tool()))
 	if id.begins_with("SPELL_") and id.trim_prefix("SPELL_").is_valid_int():
@@ -807,16 +813,10 @@ func commit_target(id: String, values: Dictionary) -> bool:
 		var spec: Dictionary=edits[field]
 		var value:Variant=values[field]
 		if id == "BACKPACK":
-			if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or value != floor(float(value)) or value < 0 or value > Hud.BAG_MAX:
-				editor.reject_value(field, "Введите целое число от 0 до %d" % Hud.BAG_MAX)
+			if not str(value).is_valid_int():
+				editor.reject_value(field, "Введите целое число")
 				return false
-			for i in range(backpack.items.size() - 1, int(value) - 1, -1):
-				if not backpack.items[i].is_empty():
-					editor.reject_value(field, "Освободи ячейку №%d" % (i + 1))
-					return false
-				if i in backpack.broken:
-					editor.reject_value(field, "Верни коллизию ячейке №%d" % (i + 1))
-					return false
+			continue
 		if spec["kind"] in ["int","float","number"] and (typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(value)) or float(value)<float(spec["min"]) or float(value)>float(spec["max"])):
 			editor.reject_value(field, "Значение вне допустимого диапазона.")
 			return false
@@ -847,12 +847,8 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 		"STAMINA":stamina=float(value);return true
 		"MINIMAP":hud.zoom_steps=int(value);return true
 		"BACKPACK":
-			var n:=int(value)
-			var before:=backpack.items.size()
-			backpack.items.resize(n)
-			for i in range(before,n):backpack.items[i]=""
-			hud.items.assign(backpack.items)
-			if hud.slot_selected >= n: hud.slot_selected = -1
+			_bag_capacity = str(value)
+			_refresh_bag()
 			return true
 	if id.begins_with("BACKPACK_SLOT_"):
 		if not value is bool:return false
@@ -863,6 +859,19 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 		var rec:Variant=_consumables.get(id.trim_prefix("ITEM_"))
 		return rec!=null and rec.set_parameter(field,value)
 	return false
+
+
+func _refresh_bag() -> void:
+	var n := Hud.visible_slots(_bag_capacity)
+	# Never shrink storage. Hidden slots keep their items and collision state.
+	if n > backpack.items.size():
+		var before := backpack.items.size()
+		backpack.items.resize(n)
+		for i in range(before,n):
+			backpack.items[i] = ""
+	hud.items.assign(backpack.items.slice(0,n))
+	if hud.slot_selected >= n:
+		hud.slot_selected = -1
 
 
 func _event_key(event: InputEventKey) -> Key:
@@ -879,7 +888,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if not _can_use_scene_controls() or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
 		return false
 	var slot: int = hud.slot_selected
-	if slot < 0 or slot >= backpack.items.size() or backpack.items[slot].is_empty():
+	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
 		return request_cast_at(screen)
 	var id: String = backpack.items[slot]
 	if id == "MAP":
@@ -901,7 +910,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 		return false
 	if portions == 1:
 		backpack.items[slot] = ""
-		hud.items.assign(backpack.items)
+		_refresh_bag()
 		hud.slot_selected = -1
 	return true
 
@@ -926,7 +935,7 @@ func _choose_tool_spell(slot: int) -> void:
 func _bag_slot_at(screen: Vector2) -> int:
 	if not hud.bag_open:
 		return -1
-	for slot in backpack.items.size():
+	for slot in hud.items.size():
 		if hud.slot_rect(slot).has_point(hud.logical(screen)):
 			return slot
 	return -1
@@ -1200,7 +1209,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		hud.slot_selected = -1
 	else:
 		return
-	hud.items.assign(backpack.items)
+	_refresh_bag()
 
 
 func _can_drop_at(body: EntityBody, point: Vector2, height: float) -> bool:

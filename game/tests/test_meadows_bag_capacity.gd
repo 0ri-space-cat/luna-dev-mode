@@ -45,7 +45,7 @@ func _submit(n: int) -> void:
 	slider.value = n
 	meadow.editor.submitted.emit("BACKPACK", meadow.editor.pending.duplicate())
 	assert(not meadow.editor.visible)
-	assert(hud.items.size() == n and hud.items == meadow.backpack.items)
+	assert(hud.items.size() == n and hud.items == meadow.backpack.items.slice(0,n))
 
 
 func _test() -> void:
@@ -97,26 +97,42 @@ func _test() -> void:
 	assert(row.encloses(frame.get_global_rect()))
 	assert(frame.get_global_rect().grow(-2).encloses(box.get_global_rect()))
 	assert(not frame.get_global_rect().intersects(slider.get_global_rect()))
-	for invalid in ["", "61", "-1", "7.5", "1000000", "oops"]:
+	for invalid in ["", "7.5", "-", "oops"]:
 		box.text_changed.emit(invalid)
 		meadow.editor.submitted.emit("BACKPACK", meadow.editor.pending.duplicate())
 		assert(meadow.editor.visible and hud.items.size() == 60)
-		assert(meadow.editor.validation_error.contains("0 до 60"))
-	assert(not meadow.commit_target("BACKPACK", {"SLOT_CAPACITY": 6}))
-	assert(meadow.editor.validation_error.contains("60") and hud.items[59] == "DONUT")
+		assert(not meadow.editor.validation_error.is_empty())
 	meadow.close_target()
+	var original = meadow.entities.get_entity("DONUT")
+	for text in ["0", "-17", "000007", "61", "1000000", "9".repeat(100)]:
+		_edit()
+		var input: LineEdit = meadow.editor.controls["SLOT_CAPACITY"].get_parent().get_node("ValueInput")
+		input.text = text
+		input.text_changed.emit(text)
+		meadow.editor.submitted.emit("BACKPACK", meadow.editor.pending.duplicate())
+		assert(not meadow.editor.visible and meadow.backpack.items.size() == 60)
+		assert(meadow.backpack.items[59] == "DONUT" and original.stowed)
+		var expected := 0 if text in ["0","-17"] else (7 if text == "000007" else 60)
+		assert(hud.items.size() == expected)
+		if expected == 0:
+			assert(hud.slot_selected == -1 and meadow._bag_slot_at(hud.slot_visual_rect(0).get_center()) == -1)
+			assert(meadow.target_schema("ITEM_DONUT").is_empty())
+		_edit()
+		assert(meadow.editor.controls["SLOT_CAPACITY"].get_parent().get_node("ValueInput").text == text)
+		meadow.close_target()
+	assert(meadow.entities.get_entity("DONUT") == original and hud.items[59] == "DONUT")
 	_mouse(hud.slot_visual_rect(59).get_center(), true)
 	_mouse(hud.slot_visual_rect(2).get_center(), false)
 	assert(hud.items[2] == "DONUT")
 	assert(meadow.backpack.set_solid(59, false))
 	_edit()
-	assert(not meadow.commit_target("BACKPACK", {"SLOT_CAPACITY": 59}))
-	assert(meadow.editor.validation_error.contains("60"))
-	meadow.close_target()
+	assert(meadow.commit_target("BACKPACK", {"SLOT_CAPACITY": 0}))
+	_submit(60)
+	assert(not meadow.backpack.slot_solid(59))
 	assert(meadow.backpack.set_solid(59, true))
 	_submit(6)
 	assert(hud.items[2] == "DONUT")
-	print("MEADOWS BAG OK: 7, 13, 60, drag, occupied and modified cells, bad input, shrink")
+	print("MEADOWS BAG OK: hidden slots, zero, negatives, huge decimal, drag and restore")
 	meadow.queue_free()
 	await process_frame
 	quit()

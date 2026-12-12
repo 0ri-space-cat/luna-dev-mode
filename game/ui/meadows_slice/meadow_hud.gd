@@ -380,6 +380,18 @@ func map_screen_point(world: Vector2) -> Vector2:
 func bag_rect() -> Rect2:
 	return Rect2(10,552 if bag_open else 571,127,156 if bag_open else 137)
 
+static func visible_slots(decimal: String) -> int:
+	if decimal.begins_with("-"):
+		return 0
+	var digits := decimal.trim_prefix("+")
+	var start := 0
+	while start < digits.length() and digits[start] == "0":
+		start += 1
+	if digits.length() - start > str(BAG_MAX).length():
+		return BAG_MAX
+	return mini(digits.substr(start).to_int(), BAG_MAX)
+
+
 func slot_rect(i: int) -> Rect2:
 	# Keep the bottom row anchored. Ten disjoint hit rows clear the vitals.
 	var row := floori(float(i) / BAG_COLUMNS)

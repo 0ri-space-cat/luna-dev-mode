@@ -3,6 +3,7 @@ extends Control
 ## Instance data and action permissions belong to the scene and its target schema.
 signal submitted(target: String, values: Dictionary)
 signal dismissed
+const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome-soft-violet.png")
 const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
@@ -352,48 +353,52 @@ func show_tab(tab: String) -> void:
 			_layout(drop,Rect2(170,1,74,24))
 			controls[key] = drop
 		else:
+			var extra := 28 if key == "SLOT_CAPACITY" else 0
+			field_label.size.x -= extra
+			if extra > 0:
+				field_label.add_theme_font_size_override("font_size", 8)
 			var slider := HSlider.new()
 			slider.min_value = field.get("min",0)
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(171,10,29,7))
+			_texture(row,TRACK,Rect2(171-extra,10,29,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
 			var update_progress := func(v: float):
 				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
-				_layout(progress,Rect2(173,12,25.0 * clampf(t,0.0,1.0),2))
+				_layout(progress,Rect2(173-extra,12,25.0 * clampf(t,0.0,1.0),2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,_cut(KNOB, Rect2(5,6,15,15)))
 			row.add_child(slider)
-			_layout(slider,Rect2(170,2,31,22))
+			_layout(slider,Rect2(170-extra,2,31,22))
 			var box := LineEdit.new()
 			box.name = "ValueInput"
 			box.add_theme_constant_override("minimum_character_width", 1)
-			box.text = _format_value(slider.value,kind)
+			box.text = field.get("decimal",_format_value(slider.value,kind))
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",PIXEL)
 			box.add_theme_font_size_override("font_size",9)
 			# Leave the full frame visible. Focus, caret and long input stay inside it.
-			var frame := _texture(row, NUM_FRAME, Rect2(202,2,41,22))
+			var frame := _texture(row, NUM_FRAME, Rect2(202-extra,2,41+extra,22))
 			frame.name = "ValueFrame"
 			box.expand_to_text_length = false
 			box.clip_contents = true
 			for state in ["normal", "focus", "read_only"]:
 				box.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 			row.add_child(box)
-			_layout(box,Rect2(206,5,33,16))
+			_layout(box,Rect2(206-extra,5,33+extra,16))
 			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				if key == "SLOT_CAPACITY":
-					pending[key] = new_text.to_int() if new_text.is_valid_int() and new_text.length() <= 9 else null
+					pending[key] = new_text if new_text.is_valid_int() else null
 					if pending[key] != null:
-						slider.set_value_no_signal(pending[key])
+						slider.set_value_no_signal(Hud.visible_slots(new_text))
 						update_progress.call(slider.value)
 				elif new_text.is_valid_float():
 					var n := new_text.to_float()
