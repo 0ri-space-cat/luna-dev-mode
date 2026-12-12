@@ -32,9 +32,11 @@ func sight_point() -> Vector3:
 	return Vector3(planar.x, planar.y, 8.0)
 
 
-func present(lens_active: bool, unobstructed: bool, zoom: float) -> void:
+func present(lens_active: bool, unobstructed: bool, zoom: float, center: Vector2, tilt: float) -> void:
 	if lens_active and unobstructed:
 		material.set_shader_parameter(&"lens_zoom", zoom)
+		material.set_shader_parameter(&"lens_center", center)
+		material.set_shader_parameter(&"lens_tilt", tilt)
 	var shown := lens_active and unobstructed and not _encoded.is_empty()
 	if shown == visible:
 		return

@@ -33,6 +33,48 @@ func _scroll(button: MouseButton) -> void:
 	scene._input(event)
 
 
+func _motion(point: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	scene._input(event)
+
+
+func _drag_pane(inscription: Node2D) -> void:
+	var original: Vector2 = scene._pane_motion.center
+	var zoom: Vector2 = scene.cam.zoom
+	var camera: Transform2D = root.get_canvas_transform()
+	var anchor: Vector2 = inscription.global_position
+	var ui: Vector2 = hud.tool_center()
+	var empty := Vector2(1020,350)
+	_mouse(empty, true)
+	assert(not scene._pane_motion.dragging, "Transparent padding isn't a grab target")
+	_mouse(empty, false)
+	var grip := Vector2(620,425)
+	var goal := Vector2(855,346)
+	_mouse(grip, true)
+	assert(scene._pane_motion.dragging)
+	var peak := 0.0
+	for i in range(1, 21):
+		_motion(grip.lerp(goal, float(i) / 20.0))
+		await _frames(2)
+		var lean := absf(scene._pane_motion.tilt)
+		peak = maxf(peak, lean)
+	assert(peak > .016 and peak <= scene._pane_motion.MAX_TILT)
+	assert(scene._pane_motion.center.x > original.x + .14)
+	assert(scene._prism_glass.material.get_shader_parameter("lens_center") == inscription.material.get_shader_parameter("lens_center"))
+	assert(is_equal_approx(float(scene._prism_glass.material.get_shader_parameter("lens_tilt")), scene._pane_motion.tilt))
+	assert(is_equal_approx(float(inscription.material.get_shader_parameter("lens_tilt")), scene._pane_motion.tilt))
+	await _shot("02-prism-dragged")
+	_mouse(goal, false)
+	assert(not scene._pane_motion.dragging and not scene._pane_motion.center.is_equal_approx(original))
+	await _frames(15)
+	assert(scene._pane_motion.center.x > original.x and scene._pane_motion.center.x < original.x + .10)
+	await _frames(46)
+	assert(scene._pane_motion.center == original and scene._pane_motion.tilt == 0.0)
+	assert(scene.cam.zoom == zoom and root.get_canvas_transform().is_equal_approx(camera))
+	assert(inscription.global_position == anchor and hud.tool_center() == ui)
+
+
 func _choose(id: String) -> void:
 	_mouse(hud.tool_center(),true)
 	assert(hud.wheel_open)
@@ -89,6 +131,7 @@ func _test() -> void:
 	var world_zoom: Vector2 = scene.cam.zoom
 	var spell: int = scene.magic.selected
 	await _shot("02-prism-normal")
+	await _drag_pane(first)
 	for i in 11:
 		_scroll(MOUSE_BUTTON_WHEEL_UP)
 		await _frames(8)
@@ -157,7 +200,7 @@ func _test() -> void:
 	_choose("wand")
 	await _frames(3)
 	assert(not scene.prism_held() and not scene._prism_glass.visible and not first.visible and not second.visible)
-	print("MEADOWS PRISM OK: wheel, wheel aperture zoom, unchanged camera, glyphs, occlusion, drop/pickup, east ledge, unequip")
+	print("MEADOWS PRISM OK: drag/tilt and spring return, wheel, wheel aperture zoom, unchanged camera, glyphs, occlusion, drop/pickup, east ledge, unequip")
 	scene.queue_free()
 	await process_frame
 	quit()

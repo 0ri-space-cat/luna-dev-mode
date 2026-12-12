@@ -57,6 +57,8 @@ The optical face uses translucent saturated blue (first F6 color sheet, 06),
 with a softened outer ink and a matching rune aperture. Highlights and
 facets use the generated sprite; no world color pass is applied.
 Wheel up/down enlarges/reduces the pane, not the camera or the physical scene.
+Hold LMB on the glass to drag it with a small inertial tilt; release to ease back
+to center. The same transform moves the rune aperture, never their world anchors.
 World inscriptions are clipped to that same pane and rendered white, with a tiny
 whole-line shimmer and a soft pulsing halo. Underscores receive extra horizontal room. The alphabet and encoded parameter identifiers are
 shared with Adventure's rune key, not redefined per map.

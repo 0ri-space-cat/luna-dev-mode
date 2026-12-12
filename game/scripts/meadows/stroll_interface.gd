@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const PrismPaneMotion = preload("res://scripts/meadows/prism_pane_motion.gd")
 const PrismGlassFX = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
 const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_generated.webp")
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
@@ -74,6 +75,8 @@ var _target:=""
 var _fx:=ColorRect.new()
 var _prism_glass := ColorRect.new()
 var _glass_strength := 0.0
+var _pane_motion := PrismPaneMotion.new()
+var _pane_hit_image: Image
 const PRISM_ZOOM_MIN := 1.0
 const PRISM_ZOOM_MAX := 6.6
 var _prism_zoom := PRISM_ZOOM_MIN
@@ -249,7 +252,7 @@ func _look_input() -> Vector2:
 	if not developer_demo or not cursor_aim_enabled or not _aim_pointer.is_finite() \
 			or actor.is_riding() or actor.has_passenger():
 		return Vector2.ZERO
-	if not _can_use_scene_controls() or not _drag_id.is_empty() or hud.catalog_open \
+	if not _can_use_scene_controls() or not _drag_id.is_empty() or _pane_motion.dragging or hud.catalog_open \
 			or not get_viewport_rect().has_point(_aim_pointer) or not hud.hit(_aim_pointer).is_empty():
 		return _last_cursor_heading
 	var projected := get_viewport().get_canvas_transform().affine_inverse() * _aim_pointer
@@ -364,6 +367,46 @@ func prism_held() -> bool:
 	return is_instance_valid(actor) and hud.active_tool() == "prism" and tool_is_carried("prism")
 
 
+func _begin_prism_drag(at: Vector2) -> bool:
+	if not prism_held() or not _prism_glass.visible or not _can_use_scene_controls() \
+			or hud.wheel_open or not hud.hit(at).is_empty():
+		return false
+	var size := get_viewport_rect().size
+	if size.x <= 0.0 or size.y <= 0.0:
+		return false
+	if _pane_hit_image == null:
+		_pane_hit_image = PrismGlassArt.get_image()
+		if _pane_hit_image.is_compressed():
+			_pane_hit_image.decompress()
+	var art_size := Vector2(_pane_hit_image.get_size())
+	var uv := _pane_motion.pane_uv(at, size, art_size.aspect(), _prism_zoom)
+	if not Rect2(Vector2.ZERO, Vector2.ONE).has_point(uv):
+		return false
+	var pixel := Vector2i(uv * art_size)
+	if _pane_hit_image.get_pixelv(pixel).a < 0.45:
+		return false
+	_pane_motion.grab(at / size)
+	return true
+
+
+func _prism_drag_input(event: InputEvent) -> bool:
+	if not _pane_motion.dragging:
+		return false
+	if not prism_held() or not _can_use_scene_controls():
+		_pane_motion.release()
+		return false
+	if event is InputEventMouseMotion:
+		var size := get_viewport_rect().size
+		if size.x > 0.0 and size.y > 0.0:
+			_pane_motion.track(event.position / size)
+		return true
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			_pane_motion.release()
+		return true
+	return false
+
+
 func _sync_prism_inscriptions(dt: float) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_prism_inscriptions):
 		return
@@ -371,14 +414,22 @@ func _sync_prism_inscriptions(dt: float) -> void:
 	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if active else 0.0
 	_prism_glass.visible = active
 	if active:
+		if not _can_use_scene_controls() or hud.catalog_open:
+			_pane_motion.release()
+		_pane_motion.advance(dt)
 		_prism_zoom = move_toward(_prism_zoom, _prism_zoom_target, dt * 7.0)
 		_prism_glass.material.set_shader_parameter(&"lens_strength", smoothstep(0.0,1.0,_glass_strength))
 		_prism_glass.material.set_shader_parameter(&"lens_zoom", _prism_zoom)
+		_prism_glass.material.set_shader_parameter(&"lens_center", _pane_motion.center)
+		_prism_glass.material.set_shader_parameter(&"lens_tilt", _pane_motion.tilt)
+	else:
+		_pane_motion.reset()
 	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
 		if sign != null:
-			sign.present(active, active and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls), _prism_zoom)
+			sign.present(active, active and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),
+				_prism_zoom, _pane_motion.center, _pane_motion.tilt)
 
 
 func _process(dt: float) -> void:
@@ -394,7 +445,7 @@ func _process(dt: float) -> void:
 		editor.modulate.a = selection.panel_opacity()
 		editor.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
-		get_window().has_focus() and _can_use_scene_controls() and _drag_id.is_empty(), dt)
+		get_window().has_focus() and _can_use_scene_controls() and _drag_id.is_empty() and not _pane_motion.dragging, dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
 
@@ -430,6 +481,9 @@ func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
 	if event is InputEventMouse:
 		_aim_pointer = event.position
+	if _prism_drag_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if tool_window.visible:
 		if event is InputEventKey and event.pressed and not event.echo and _event_key(event) in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
 			tool_window.hide()
@@ -465,7 +519,7 @@ func _input(event: InputEvent) -> void:
 		elif key == KEY_ESCAPE and event.pressed:
 			if not _target.is_empty() or hud.surveying:
 				close_target()
-			elif hud.wheel_open or not _drag_id.is_empty() or _tab_clock >= 0.0:
+			elif hud.wheel_open or _pane_motion.dragging or not _drag_id.is_empty() or _tab_clock >= 0.0:
 				_cancel_pointer_gesture()
 				_tab_clock = -1.0
 			elif hud.bag_open:
@@ -500,6 +554,9 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
+				get_viewport().set_input_as_handled()
+				return
+			if event.pressed and _begin_prism_drag(event.position):
 				get_viewport().set_input_as_handled()
 				return
 			var previous_spell := magic.selected
@@ -865,6 +922,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	_pane_motion.release()
 	_cancel_bag_drag()
 	hud.wheel_open = false
 	hud.tool_down = false
