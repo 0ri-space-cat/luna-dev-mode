@@ -1,6 +1,7 @@
 extends "res://scripts/skeleton/address_fixture.gd"
 ## External routes share the same traveler, safe placement and world clock.
 
+const VortexDrift = preload("res://scripts/runtime2d/vortex_drift.gd")
 const BorrowedEntity = preload("res://scripts/skeleton/entity_body_2d.gd")
 const RouteRoom = preload("res://scripts/skeleton/outer_route_room.gd")
 const VoidExploration = preload("res://scripts/skeleton/void_exploration_2d.gd")
@@ -612,9 +613,7 @@ func _tick_frame(delta: float, input: Vector2) -> void:
 func _tick_drift(delta: float, input: Vector2, brake: bool) -> void:
 	if not actor.motion.grounded:
 		actor.motion.start_on_safe_support(actor.position, _room.floor_height, _surfaces)
-	var target := Vector2.ZERO if brake else input
-	var rate := 10.0 if brake else (2.6 if input.is_zero_approx() else 4.8)
-	_drift = _drift.lerp(target, 1.0 - exp(-rate * delta))
+	_drift = VortexDrift.advance(_drift, input, brake, delta)
 	actor.direction = _drift
 
 

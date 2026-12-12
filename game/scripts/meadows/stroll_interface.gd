@@ -1,6 +1,8 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
+var vortex: BagVortex
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PrismPaneMotion = preload("res://scripts/meadows/prism_pane_motion.gd")
 const PrismGlassFX = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
@@ -454,7 +456,7 @@ func _process(dt: float) -> void:
 	hud.queue_redraw()
 
 func can_pick_advanced() -> bool:
-	return is_instance_valid(actor) and actor.accepts_player_input() and developer_demo 		and access.wand_mode==AccessState.DEVELOPER and projection.carried and hud.active_tool()=="wand"
+	return vortex == null and is_instance_valid(actor) and actor.accepts_player_input() and developer_demo 		and access.wand_mode==AccessState.DEVELOPER and projection.carried and hud.active_tool()=="wand"
 
 func press_tab(point: Vector2) -> bool:
 	if not _target.is_empty() or hud.surveying:
@@ -828,6 +830,13 @@ func commit_target(id: String, values: Dictionary) -> bool:
 			editor.reject_value(field, "Не удалось изменить. Объект не принимает это значение.")
 			return false
 	close_target()
+	if id == "BACKPACK" and _bag_capacity.begins_with("-"):
+		var negative := _bag_capacity.substr(1).replace("0","") != ""
+		if not negative:
+			_bag_capacity = "0"
+		else:
+			vortex = BagVortex.new()
+			vortex.begin(self)
 	return true
 
 func _apply_field(id:String,field:String,value:Variant)->bool:

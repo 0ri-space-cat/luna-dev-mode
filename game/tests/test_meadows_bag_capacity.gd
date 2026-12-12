@@ -104,7 +104,7 @@ func _test() -> void:
 		assert(not meadow.editor.validation_error.is_empty())
 	meadow.close_target()
 	var original = meadow.entities.get_entity("DONUT")
-	for text in ["0", "-17", "000007", "61", "1000000", "9".repeat(100)]:
+	for text in ["0", "000007", "61", "1000000", "9".repeat(100)]:
 		_edit()
 		var input: LineEdit = meadow.editor.controls["SLOT_CAPACITY"].get_parent().get_node("ValueInput")
 		input.text = text
@@ -112,7 +112,7 @@ func _test() -> void:
 		meadow.editor.submitted.emit("BACKPACK", meadow.editor.pending.duplicate())
 		assert(not meadow.editor.visible and meadow.backpack.items.size() == 60)
 		assert(meadow.backpack.items[59] == "DONUT" and original.stowed)
-		var expected := 0 if text in ["0","-17"] else (7 if text == "000007" else 60)
+		var expected := 0 if text == "0" else (7 if text == "000007" else 60)
 		assert(hud.items.size() == expected)
 		if expected == 0:
 			assert(hud.slot_selected == -1 and meadow._bag_slot_at(hud.slot_visual_rect(0).get_center()) == -1)
@@ -132,6 +132,29 @@ func _test() -> void:
 	assert(meadow.backpack.set_solid(59, true))
 	_submit(6)
 	assert(hud.items[2] == "DONUT")
+	for value in ["-0", "-1", "-00017", "-" + "8".repeat(100)]:
+		_edit()
+		var origin: Vector2 = meadow.actor.position
+		var clock: Dictionary = meadow.world_clock.snapshot()
+		assert(meadow.commit_target("BACKPACK", {"SLOT_CAPACITY":value}))
+		assert(hud.items.is_empty())
+		if value != "-0":
+			var visit = meadow.vortex
+			assert(visit != null and not meadow.can_pick_advanced())
+			assert(visit.duration == 9.0)
+			meadow.set_test_input(Vector2.RIGHT)
+			for i in 145: await process_frame
+			assert(visit.travel.x > 0 and not hud.visible)
+			meadow.set_test_input(Vector2.ZERO)
+			assert(meadow.world_clock.snapshot() == clock)
+			for i in 575:
+				if meadow.vortex == null: break
+				await process_frame
+		assert(meadow._bag_capacity == "0")
+		assert(meadow.vortex == null and hud.visible and meadow.moon.visible)
+		assert(meadow.actor.position.is_equal_approx(origin))
+		_submit(6)
+		assert(hud.items[2] == "DONUT" and meadow.entities.get_entity("DONUT") == original)
 	print("MEADOWS BAG OK: hidden slots, zero, negatives, huge decimal, drag and restore")
 	meadow.queue_free()
 	await process_frame
