@@ -2,7 +2,7 @@ extends Node2D
 ## World-mounted, lens-only text. This node displays a parameter, it does not
 ## mutate it, register a console command, or reveal geometry.
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
-const Lens = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
+const Lens = preload("res://assets/meadows_slice/fx/prism_rune_mask.gdshader")
 const INK := Color.WHITE
 const LENS_OPEN_SECONDS := 0.19
 const HALO_RADIUS := 0.82
@@ -30,7 +30,9 @@ func sight_point() -> Vector3:
 	return Vector3(planar.x, planar.y, 8.0)
 
 
-func present(lens_active: bool, unobstructed: bool) -> void:
+func present(lens_active: bool, unobstructed: bool, zoom: float) -> void:
+	if lens_active and unobstructed:
+		material.set_shader_parameter(&"lens_zoom", zoom)
 	var shown := lens_active and unobstructed and not _encoded.is_empty()
 	if shown == visible:
 		return

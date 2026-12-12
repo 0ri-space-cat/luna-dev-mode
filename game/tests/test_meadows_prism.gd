@@ -24,6 +24,15 @@ func _mouse(point: Vector2, down: bool) -> void:
 	scene._input(event)
 
 
+func _scroll(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = root.get_visible_rect().get_center()
+	event.button_index = button
+	event.pressed = true
+	event.factor = 1.0
+	scene._input(event)
+
+
 func _choose(id: String) -> void:
 	_mouse(hud.tool_center(),true)
 	assert(hud.wheel_open)
@@ -71,7 +80,19 @@ func _test() -> void:
 	assert(scene._prism_glass.visible and scene._glass_strength == 1.0)
 	assert(scene._prism_glass.mouse_filter == Control.MOUSE_FILTER_IGNORE)
 	assert(scene._prism_glass.get_parent().layer < scene.hud.get_parent().layer)
-	assert(first.INK == Color.WHITE and first.material.shader == scene._prism_glass.material.shader)
+	assert(first.INK == Color.WHITE)
+	assert(scene._prism_zoom == scene.PRISM_ZOOM_MIN)
+	var world_zoom: Vector2 = scene.cam.zoom
+	var spell: int = scene.magic.selected
+	await _shot("02-prism-normal")
+	for i in 7:
+		_scroll(MOUSE_BUTTON_WHEEL_UP)
+		await _frames(8)
+	await _frames(16)
+	assert(is_equal_approx(scene._prism_zoom,scene.PRISM_ZOOM_MAX))
+	assert(scene.cam.zoom == world_zoom and scene.magic.selected == spell)
+	assert(is_equal_approx(float(first.material.get_shader_parameter("lens_zoom")),scene._prism_zoom))
+	assert(is_equal_approx(float(scene._prism_glass.material.get_shader_parameter("lens_zoom")),scene._prism_zoom))
 	assert(scene.prism_held() and first.visible and second.visible)
 	assert(not scene.request_cast_at(scene.luna_screen() + Vector2(70,0)))
 	assert(not scene.can_pick_advanced())
@@ -123,10 +144,16 @@ func _test() -> void:
 	assert(scene.actor.position.x > 997.0 and first.visible and second.visible)
 	assert(root.get_visible_rect().has_point(_screen(second.global_position)))
 	await _shot("04-prism-east-ledge")
+	for i in 7:
+		_scroll(MOUSE_BUTTON_WHEEL_DOWN)
+		await _frames(6)
+	await _frames(14)
+	assert(is_equal_approx(scene._prism_zoom,scene.PRISM_ZOOM_MIN) and scene.cam.zoom == world_zoom)
+	await _shot("05-prism-reduced")
 	_choose("wand")
 	await _frames(3)
 	assert(not scene.prism_held() and not scene._prism_glass.visible and not first.visible and not second.visible)
-	print("MEADOWS PRISM OK: wheel, glyphs, occlusion, drop/pickup, east ledge, unequip")
+	print("MEADOWS PRISM OK: wheel, wheel aperture zoom, unchanged camera, glyphs, occlusion, drop/pickup, east ledge, unequip")
 	scene.queue_free()
 	await process_frame
 	quit()

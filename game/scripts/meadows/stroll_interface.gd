@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const PrismGlassFX = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
@@ -72,6 +73,10 @@ var _target:=""
 var _fx:=ColorRect.new()
 var _prism_glass := ColorRect.new()
 var _glass_strength := 0.0
+const PRISM_ZOOM_MIN := 1.0
+const PRISM_ZOOM_MAX := 3.2
+var _prism_zoom := PRISM_ZOOM_MIN
+var _prism_zoom_target := PRISM_ZOOM_MIN
 var _fx_time:=0.0
 var _consumables:={}
 var _inventory_bodies: Dictionary = {}
@@ -108,8 +113,7 @@ func _ready() -> void:
 	_prism_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prism_glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var glass_material := ShaderMaterial.new()
-	glass_material.shader = PrismInscription.Lens
-	glass_material.set_shader_parameter(&"glass_plate",true)
+	glass_material.shader = PrismGlassFX
 	glass_material.set_shader_parameter(&"lens_strength",0.0)
 	_prism_glass.material = glass_material
 	glass_layer.add_child(_prism_glass)
@@ -364,12 +368,14 @@ func _sync_prism_inscriptions(dt: float) -> void:
 	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if active else 0.0
 	_prism_glass.visible = active
 	if active:
+		_prism_zoom = move_toward(_prism_zoom, _prism_zoom_target, dt * 4.8)
 		_prism_glass.material.set_shader_parameter(&"lens_strength", smoothstep(0.0,1.0,_glass_strength))
+		_prism_glass.material.set_shader_parameter(&"lens_zoom", _prism_zoom)
 	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
 		if sign != null:
-			sign.present(active, active and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls))
+			sign.present(active, active and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls), _prism_zoom)
 
 
 func _process(dt: float) -> void:
@@ -482,8 +488,13 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and _target.is_empty():
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-			if event.pressed and (hud.wheel_open or _select_spell_slot(magic.cycle_slot(step))):
-				get_viewport().set_input_as_handled()
+			if event.pressed:
+				if prism_held() and not hud.wheel_open and _drag_id.is_empty() and _can_use_scene_controls():
+					_prism_zoom_target = clampf(_prism_zoom_target * pow(1.22, -step * maxf(event.factor, 1.0)),
+						PRISM_ZOOM_MIN, PRISM_ZOOM_MAX)
+					get_viewport().set_input_as_handled()
+				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
+					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
 				get_viewport().set_input_as_handled()
