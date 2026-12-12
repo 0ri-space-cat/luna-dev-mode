@@ -21,7 +21,9 @@ func _test() -> void:
 	for bank in meadow.moon._catalog:
 		var clip0: Dictionary = meadow.moon._catalog[bank]
 		for slot in clip0["frames"].size():
-			assert(meadow.moon.palette.has_pose(bank, slot), "palette must cover every archived cel")
+			var palette_key: String = clip0.get("palette_key",bank)
+			var palette_slot: int = slot if clip0.get("palette_per_cel",false) or not clip0.has("palette_key") else 0
+			assert(meadow.moon.palette.has_pose(palette_key, palette_slot), "palette lookup must match the runtime clip")
 		if clip0.get("status", "") == "review_hand_pose":
 			assert(String(clip0.get("atlas","")).begins_with("review/"))
 	for heading in ["east", "west"]:

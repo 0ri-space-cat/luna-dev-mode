@@ -92,6 +92,13 @@ func _ready() -> void:
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
+func _verified_locomotion(key: String) -> Dictionary:
+	var clip: Dictionary = _catalog.get(key, {})
+	if not _verified_status.has(clip.get("status", "")) or str(clip.get("atlas", "")).begins_with("review/"):
+		return {}
+	return clip
+
+
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, look: Vector2 = Vector2.ZERO) -> void:
 	cast_pose_frame = -1
 	_sprite.material = palette.pose_material
@@ -105,9 +112,13 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		direction = DIRECTIONS[posmod(roundi(facing.angle() / (PI / 4.0)), 8)]
 	var next_state := ("run" if running else "walk") if walking else "idle"
 	var key := "empty/%s/%s" % [next_state, direction]
-	var clip: Dictionary = _catalog.get(key, {})
-	if not _verified_status.has(clip.get("status", "")) or str(clip.get("atlas", "")).begins_with("review/"):
-		clip = {}
+	var clip := _verified_locomotion(key)
+	# Sprint stays animated in views whose dedicated sprint art is still being
+	# reviewed. Use the same verified directional walking cels, at sprint pace.
+	if next_state == "run" and clip.is_empty():
+		next_state = "walk"
+		key = "empty/walk/%s" % direction
+		clip = _verified_locomotion(key)
 	# Use the relaxed pose while friendly art is missing; never show an obsolete glove pose.
 	if next_state == "idle" or clip.is_empty():
 		sprite_idle_direction = StringName(_idle_fallback.get(String(direction), String(direction)))
@@ -146,6 +157,8 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		_cel = _cache[cache_key]
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
 		visual_scale_factor = _pose_scale(direction, next_state, slot)
+		if clip.get("registration","") == "whole_cels_f6":
+			visual_scale_factor = _pose_scale(direction,"idle",0)
 		visual_state = next_state
 		# The archived westward empty-hand locomotion cels are east-facing.
 		# Correct their display handedness only here, never in an item bank or idle.

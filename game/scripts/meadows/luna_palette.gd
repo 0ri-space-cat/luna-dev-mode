@@ -34,6 +34,7 @@ func select(bank: String, slot: int) -> void:
 	_last = token
 	var row: Dictionary = pose_rows.get(bank, {}).get(str(slot), {})
 	pose_material.set_shader_parameter(&"ink_finish", float(row.get("ink_finish", ink_finish_for(bank))))
+	pose_material.set_shader_parameter(&"ground_cleanup", float(row.get("ground_cleanup",0.0)))
 	var fit: Array = row.get("head_fit", [[0.0,0.0],[0.0,0.0],[1.0,1.0]])
 	pose_material.set_shader_parameter(&"head_source", Vector2(fit[0][0],fit[0][1]))
 	pose_material.set_shader_parameter(&"head_target", Vector2(fit[1][0],fit[1][1]))

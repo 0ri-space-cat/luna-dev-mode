@@ -10,6 +10,7 @@ uniform vec3 skin_delta = vec3(0.0);
 uniform vec3 ink_delta = vec3(0.0);
 // Scoped to the softer profile walk. Source atlas geometry and UVs stay intact.
 uniform float ink_finish : hint_range(0.0, 1.0) = 0.0;
+uniform float ground_cleanup : hint_range(0.0, 1.0) = 0.0;
 
 float tone(vec3 rgb) {
 	return dot(rgb, vec3(0.25, 0.60, 0.15));
@@ -102,6 +103,11 @@ void fragment() {
 	vec3 rgb = c.rgb * 255.0;
 	float y = clamp((UV.y / TEXTURE_PIXEL_SIZE.y - cel_y.x) / max(cel_y.y - cel_y.x, 1.0), 0.0, 1.0);
 	float r = rgb.r, g = rgb.g, b = rgb.b;
+	// Suppress the desaturated grey ground matte on imported motion cels.
+	// Deep plum outline, lilac shoes and bright soles are outside this mask.
+	float matte = span(g,49.,69.,101.,121.) * (1.0 - smoothstep(13.,29.,abs(r-g)))
+		* (1.0 - smoothstep(19.,34.,abs(b-g))) * smoothstep(.91,.97,y);
+	c.a *= 1.0 - ground_cleanup * matte;
 	float violet = span(r, 46., 87., 195., 222.) * span(b-r, 7., 23., 75., 103.)
 		* smoothstep(18., 44., b-g) * smoothstep(67., 121., b);
 	float top = 1.0-smoothstep(.26,.39,y);

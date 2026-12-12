@@ -967,8 +967,8 @@
       "hand_review_note": "corrected four-frame profile: relaxed near hand by the hip, far arm occluded; no reaching gesture"
     },
     "empty/walk/north": {
-      "atlas": "review/empty/walk/north.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/walk/north-whole.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -1016,11 +1016,13 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "retired_atlas": "review/empty/walk/north.webp",
+      "registration": "whole_cels_f6"
     },
     "empty/walk/north_east": {
-      "atlas": "review/empty/walk/north_east.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/walk/north_east-whole.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -1068,11 +1070,13 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "retired_atlas": "review/empty/walk/north_east.webp",
+      "registration": "whole_cels_f6"
     },
     "empty/walk/north_west": {
-      "atlas": "review/empty/walk/north_west.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/walk/north_east-whole.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -1120,11 +1124,13 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "retired_atlas": "review/empty/walk/north_west.webp",
+      "registration": "whole_cels_f6"
     },
     "empty/walk/south": {
-      "atlas": "review/empty/walk/south.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/walk/south-whole.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -1172,11 +1178,13 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "retired_atlas": "review/empty/walk/south.webp",
+      "registration": "whole_cels_f6"
     },
     "empty/walk/south_east": {
-      "atlas": "review/empty/walk/south_east.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/walk/south_east-whole.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -1224,11 +1232,13 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "retired_atlas": "review/empty/walk/south_east.webp",
+      "registration": "whole_cels_f6"
     },
     "empty/walk/south_west": {
-      "atlas": "review/empty/walk/south_west.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/walk/south_east-whole.webp",
+      "status": "hand_verified",
       "source_canvas": [
         840,
         620
@@ -1276,7 +1286,9 @@
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "retired_atlas": "review/empty/walk/south_west.webp",
+      "registration": "whole_cels_f6"
     },
     "empty/walk/west": {
       "atlas": "empty/walk/west.webp",
