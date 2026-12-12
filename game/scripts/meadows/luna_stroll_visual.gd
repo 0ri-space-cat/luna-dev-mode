@@ -70,6 +70,7 @@ func _ready() -> void:
 		frame.filter_clip = true
 		_ride_cels.append(frame)
 	_sprite.centered = false
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sprite.material = palette.pose_material
 	add_child(_sprite)
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "manifest.json"))
@@ -230,6 +231,7 @@ func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
 	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world)
 	_cel = _cast_cels(heading)[slot]
 	_sprite.texture = _cel
+	_apply_edge_finish(bank, _cel)
 	_sprite.material = palette.pose_material
 	_sprite.flip_h = false
 	_sprite.z_index = 0
@@ -266,6 +268,7 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	_sprite.scale = Vector2.ONE * factor
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("",0)
+	_apply_edge_finish("", _sprite.texture)
 
 
 func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
@@ -280,7 +283,51 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 	_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * FOX_PALM_SCALE + Vector2(0,step_bob-elevation)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("",0)
+	_apply_edge_finish("", _sprite.texture)
 	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * FOX_PALM_SCALE + Vector2(0,step_bob-elevation)
+
+
+# Idle and the accepted casting masters are the visual anchors. Adjustments
+# are tied to the actual bank, not its borrowed palette key.
+const EDGE_FINISH := {
+	"empty/walk/east": Vector2(0.82, 0.32),
+	"empty/walk/west": Vector2(0.82, 0.32),
+	"empty/walk/south": Vector2(0.89, 0.26),
+	"empty/walk/south_east": Vector2(0.37, 0.40),
+	"empty/walk/south_west": Vector2(0.37, 0.40),
+	"empty/walk/north": Vector2(0.57, 0.48),
+	"empty/walk/north_east": Vector2(0.58, 0.57),
+	"empty/walk/north_west": Vector2(0.58, 0.57),
+	"empty/run/east": Vector2(0.67, 0.51),
+	"empty/run/west": Vector2(0.67, 0.51),
+	"wand/aim/south": Vector2(0.14, 0.30),
+	"wand/aim/south_west": Vector2(0.14, 0.32),
+	"wand/aim/west": Vector2(0.14, 0.21),
+	"wand/aim/north": Vector2(0.20, 0.35),
+	"wand/aim/north_east": Vector2(0.14, 0.43),
+	"wand/aim/north_west": Vector2(0.14, 0.43),
+}
+
+var _finished_bank := ""
+var _finished_texture: Texture2D
+var _finish_initialized := false
+
+func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
+	if _finish_initialized and bank == _finished_bank and tex == _finished_texture:
+		return
+	_finish_initialized = true
+	_finished_bank = bank
+	_finished_texture = tex
+	var finish: Vector2 = EDGE_FINISH.get(bank, Vector2.ZERO)
+	palette.pose_material.set_shader_parameter(&"edge_clarity", finish.x)
+	palette.pose_material.set_shader_parameter(&"line_relief", finish.y)
+	var bounds := Vector4(0.0, 0.0, 1.0, 1.0)
+	if finish != Vector2.ZERO and tex is AtlasTexture:
+		var size: Vector2 = tex.atlas.get_size()
+		var r: Rect2 = tex.region
+		bounds = Vector4(r.position.x / size.x, r.position.y / size.y,
+			r.end.x / size.x, r.end.y / size.y)
+	palette.pose_material.set_shader_parameter(&"cel_uv_bounds", bounds)
 
 
 func _pose_scale(facing: StringName, state: String, slot: int) -> float:
@@ -304,6 +351,7 @@ func _draw() -> void:
 
 func _sync_sprite(lift: float) -> void:
 	_sprite.texture = _cel
+	_apply_edge_finish(source_key, _cel)
 	if _cel == null:
 		return
 	var per_pixel := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())

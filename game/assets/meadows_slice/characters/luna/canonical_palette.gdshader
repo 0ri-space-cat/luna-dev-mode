@@ -8,8 +8,11 @@ uniform vec3 hair_delta = vec3(0.0);
 uniform vec3 shorts_delta = vec3(0.0);
 uniform vec3 skin_delta = vec3(0.0);
 uniform vec3 ink_delta = vec3(0.0);
-// Scoped to the softer profile walk. Source atlas geometry and UVs stay intact.
+// Per-motion finishing; source atlas geometry and UVs stay intact.
 uniform float ink_finish : hint_range(0.0, 1.0) = 0.0;
+uniform float edge_clarity : hint_range(0.0, 1.0) = 0.0;
+uniform float line_relief : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 cel_uv_bounds = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float ground_cleanup : hint_range(0.0, 1.0) = 0.0;
 
 float tone(vec3 rgb) {
@@ -30,6 +33,36 @@ vec4 refine_line(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w, float amount) {
 		* smoothstep(0.48, 0.95, c.a);
 	c.rgb = mix(c.rgb, pigment, 0.52 * amount * shoulder * min(aggregate, 1.0));
 	c.a = mix(c.a, smoothstep(0.12, 0.88, c.a), 0.48 * amount);
+	return c;
+}
+
+// A bounded, opacity-aware edge pass. It never uses transparent RGB to
+// sharpen the drawing or creates lighter/darker halos outside the sampled range.
+vec4 balance_edges(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w) {
+	vec4 opacity = vec4(n.a, s.a, e.a, w.a);
+	vec4 weights = smoothstep(vec4(0.46), vec4(0.93), opacity);
+	float total = dot(weights, vec4(1.0));
+	vec3 average = (n.rgb * weights.x + s.rgb * weights.y + e.rgb * weights.z
+		+ w.rgb * weights.w) / max(total, 0.001);
+	vec4 contrast = vec4(tone(n.rgb), tone(s.rgb), tone(e.rgb), tone(w.rgb)) - tone(c.rgb);
+	// Stronger interior contrast on soft drawings, not on nearly transparent fringes.
+	float interior = smoothstep(0.73, 0.98, c.a);
+	vec3 high = max(c.rgb, max(max(mix(c.rgb,n.rgb,weights.x), mix(c.rgb,s.rgb,weights.y)),
+	                          max(mix(c.rgb,e.rgb,weights.z), mix(c.rgb,w.rgb,weights.w))));
+	vec3 low = min(c.rgb, min(min(mix(c.rgb,n.rgb,weights.x), mix(c.rgb,s.rgb,weights.y)),
+	                         min(mix(c.rgb,e.rgb,weights.z), mix(c.rgb,w.rgb,weights.w))));
+	c.rgb = clamp(c.rgb + (c.rgb - average) * edge_clarity * 1.3 * interior * step(0.8,total), low, high);
+	// Pull only the inner shoulder of heavy ink toward the neighboring fill.
+	// Keep the outer alpha and the core of wide dark regions.
+	vec4 light = smoothstep(vec4(0.08), vec4(0.31), contrast) * weights;
+	float rim = dot(light, vec4(1.0));
+	vec3 pigment = (n.rgb * light.x + s.rgb * light.y + e.rgb * light.z
+		+ w.rgb * light.w) / max(rim, 0.001);
+	float ink = 1.0 - smoothstep(0.16, 0.39, tone(c.rgb));
+	c.rgb = mix(c.rgb, pigment, line_relief * 0.58 * ink * interior * min(rim, 1.0));
+	// Tighten a long alpha ramp about its midpoint. This leaves coverage at
+	// alpha=.5 fixed and doesn't erode silhouettes or fine separated wand details.
+	c.a = mix(c.a, smoothstep(0.14, 0.86, c.a), edge_clarity * 0.56);
 	return c;
 }
 
@@ -99,6 +132,16 @@ void fragment() {
 			texture(TEXTURE, sample_uv + vec2(0.0, tap.y)),
 			texture(TEXTURE, sample_uv + vec2(tap.x, 0.0)),
 			texture(TEXTURE, sample_uv - vec2(tap.x, 0.0)), ink_finish);
+	}
+	if ((edge_clarity > 0.0 || line_relief > 0.0) && c.a > 0.0) {
+		vec2 tap = TEXTURE_PIXEL_SIZE * 1.38;
+		vec2 lo = cel_uv_bounds.xy + TEXTURE_PIXEL_SIZE * 0.5;
+		vec2 hi = cel_uv_bounds.zw - TEXTURE_PIXEL_SIZE * 0.5;
+		c = balance_edges(c,
+			texture(TEXTURE, clamp(sample_uv - vec2(0.0,tap.y),lo,hi)),
+			texture(TEXTURE, clamp(sample_uv + vec2(0.0,tap.y),lo,hi)),
+			texture(TEXTURE, clamp(sample_uv + vec2(tap.x,0.0),lo,hi)),
+			texture(TEXTURE, clamp(sample_uv - vec2(tap.x,0.0),lo,hi)));
 	}
 	vec3 rgb = c.rgb * 255.0;
 	float y = clamp((UV.y / TEXTURE_PIXEL_SIZE.y - cel_y.x) / max(cel_y.y - cel_y.x, 1.0), 0.0, 1.0);
