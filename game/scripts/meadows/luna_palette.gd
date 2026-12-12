@@ -32,8 +32,12 @@ func select(bank: String, slot: int) -> void:
 	if token == _last:
 		return
 	_last = token
-	pose_material.set_shader_parameter(&"ink_finish", ink_finish_for(bank))
 	var row: Dictionary = pose_rows.get(bank, {}).get(str(slot), {})
+	pose_material.set_shader_parameter(&"ink_finish", float(row.get("ink_finish", ink_finish_for(bank))))
+	var fit: Array = row.get("head_fit", [[0.0,0.0],[0.0,0.0],[1.0,1.0]])
+	pose_material.set_shader_parameter(&"head_source", Vector2(fit[0][0],fit[0][1]))
+	pose_material.set_shader_parameter(&"head_target", Vector2(fit[1][0],fit[1][1]))
+	pose_material.set_shader_parameter(&"head_scale", Vector2(fit[2][0],fit[2][1]))
 	var y: Array = row.get("y", [0.0, 620.0])
 	var colors: Array = row.get("rgb", [])
 	pose_material.set_shader_parameter(&"cel_y", Vector2(y[0], y[1]))

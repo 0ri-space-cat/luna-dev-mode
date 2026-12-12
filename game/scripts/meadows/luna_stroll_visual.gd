@@ -230,7 +230,7 @@ func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
 	flip_empty_motion_x = false
 	visual_scale_factor = _pose_scale(heading,"idle",0)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
-	palette.select(clip.get("palette_key",bank),0 if clip.has("palette_key") else slot)
+	palette.select(clip.get("palette_key",bank),slot if clip.get("palette_per_cel",false) or not clip.has("palette_key") else 0)
 	return (tip - foot) * draw_scale
 
 

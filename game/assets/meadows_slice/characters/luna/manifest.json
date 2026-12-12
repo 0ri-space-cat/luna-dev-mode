@@ -106,9 +106,9 @@
       "hand": "anatomical_right",
       "allow_mirror": false,
       "drawn_height": 280,
-      "palette_key": "empty/idle/south_east",
+      "palette_key": "wand/aim/south_east/registered",
       "depth_reach": 68,
-      "sheet": "wand/facings/south_east.webp",
+      "sheet": "wand/facings/south-east-whole-cels.webp",
       "frames": [
         {
           "phase": "ready",
@@ -123,12 +123,12 @@
             280
           ],
           "tip": [
-            186.28,
-            197.74
+            175.68,
+            206.4
           ],
           "grip": [
-            155,
-            163
+            135.36,
+            178.08
           ],
           "wand_visible": true
         },
@@ -145,12 +145,12 @@
             280
           ],
           "tip": [
-            227.31,
-            162
+            241.92,
+            136.32
           ],
           "grip": [
-            175,
-            145
+            193.92,
+            137.76
           ],
           "wand_visible": true
         },
@@ -167,12 +167,12 @@
             280
           ],
           "tip": [
-            172.86,
-            206.29
+            203.04,
+            166.08
           ],
           "grip": [
-            148,
-            168
+            154.56,
+            160.8
           ],
           "wand_visible": true
         },
@@ -189,16 +189,18 @@
             280
           ],
           "tip": [
-            207.9,
-            181.86
+            197.28,
+            136.8
           ],
           "grip": [
-            165,
-            154
+            151.2,
+            153.6
           ],
           "wand_visible": true
         }
-      ]
+      ],
+      "previous_sheet": "wand/facings/south_east.webp",
+      "palette_per_cel": true
     },
     "wand/aim/south_west": {
       "status": "active_f6",

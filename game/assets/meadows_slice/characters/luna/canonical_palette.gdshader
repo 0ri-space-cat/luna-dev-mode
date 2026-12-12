@@ -60,6 +60,11 @@ uniform float idle_weight = 0.0;
 uniform vec2 idle_hair_a = vec2(0.0);
 uniform vec2 idle_hair_b = vec2(0.0);
 uniform vec2 idle_chest = vec2(0.0);
+// The frame stays whole; only the head's drawing proportions are registered
+// to the neutral cel. This transform is identity before the wrist/tip rows.
+uniform vec2 head_source = vec2(0.0);
+uniform vec2 head_target = vec2(0.0);
+uniform vec2 head_scale = vec2(1.0);
 
 float idle_falloff(vec2 p, vec2 c, vec2 radii) {
 	return 1.0 - smoothstep(0.14, 1.0, length((p - c) / radii));
@@ -67,6 +72,12 @@ float idle_falloff(vec2 p, vec2 c, vec2 radii) {
 
 void fragment() {
 	vec2 sample_uv = UV;
+	vec2 at = UV / TEXTURE_PIXEL_SIZE;
+	if (at.y < 117.0) {
+		vec2 matched = head_source + (at - head_target) / head_scale;
+		sample_uv = mix(UV, matched * TEXTURE_PIXEL_SIZE,
+			1.0 - smoothstep(97.0, 117.0, at.y));
+	}
 	if (idle_weight > 0.0) {
 		vec2 p = UV / TEXTURE_PIXEL_SIZE;
 		float a = idle_falloff(p, idle_hair_a, vec2(23.0, 25.0));
@@ -83,10 +94,10 @@ void fragment() {
 	if (ink_finish > 0.0 && c.a > 0.0) {
 		vec2 tap = TEXTURE_PIXEL_SIZE * 0.90;
 		c = refine_line(c,
-			texture(TEXTURE, UV - vec2(0.0, tap.y)),
-			texture(TEXTURE, UV + vec2(0.0, tap.y)),
-			texture(TEXTURE, UV + vec2(tap.x, 0.0)),
-			texture(TEXTURE, UV - vec2(tap.x, 0.0)), ink_finish);
+			texture(TEXTURE, sample_uv - vec2(0.0, tap.y)),
+			texture(TEXTURE, sample_uv + vec2(0.0, tap.y)),
+			texture(TEXTURE, sample_uv + vec2(tap.x, 0.0)),
+			texture(TEXTURE, sample_uv - vec2(tap.x, 0.0)), ink_finish);
 	}
 	vec3 rgb = c.rgb * 255.0;
 	float y = clamp((UV.y / TEXTURE_PIXEL_SIZE.y - cel_y.x) / max(cel_y.y - cel_y.x, 1.0), 0.0, 1.0);
