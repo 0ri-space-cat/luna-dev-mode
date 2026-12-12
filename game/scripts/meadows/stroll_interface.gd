@@ -3,7 +3,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PrismGlassFX = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
-const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_art.svg")
+const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_generated.webp")
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
@@ -75,7 +75,7 @@ var _fx:=ColorRect.new()
 var _prism_glass := ColorRect.new()
 var _glass_strength := 0.0
 const PRISM_ZOOM_MIN := 1.0
-const PRISM_ZOOM_MAX := 5.4
+const PRISM_ZOOM_MAX := 6.6
 var _prism_zoom := PRISM_ZOOM_MIN
 var _prism_zoom_target := PRISM_ZOOM_MIN
 var _fx_time:=0.0
@@ -116,6 +116,7 @@ func _ready() -> void:
 	var glass_material := ShaderMaterial.new()
 	glass_material.shader = PrismGlassFX
 	glass_material.set_shader_parameter(&"pane_art", PrismGlassArt)
+	glass_material.set_shader_parameter(&"pane_window", PrismInscription.PaneWindow)
 	glass_material.set_shader_parameter(&"lens_strength",0.0)
 	_prism_glass.material = glass_material
 	glass_layer.add_child(_prism_glass)

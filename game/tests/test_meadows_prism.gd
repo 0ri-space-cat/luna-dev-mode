@@ -83,11 +83,13 @@ func _test() -> void:
 	assert(first.INK == Color.WHITE)
 	assert(scene._prism_glass.material.get_shader_parameter("pane_art") is Texture2D)
 	assert(first.material.get_shader_parameter("pane_window") is Texture2D)
+	assert(first.material.get_shader_parameter("pane_window") ==
+		scene._prism_glass.material.get_shader_parameter("pane_window"))
 	assert(scene._prism_zoom == scene.PRISM_ZOOM_MIN)
 	var world_zoom: Vector2 = scene.cam.zoom
 	var spell: int = scene.magic.selected
 	await _shot("02-prism-normal")
-	for i in 10:
+	for i in 11:
 		_scroll(MOUSE_BUTTON_WHEEL_UP)
 		await _frames(8)
 	await _frames(16)
@@ -146,7 +148,7 @@ func _test() -> void:
 	assert(scene.actor.position.x > 997.0 and first.visible and second.visible)
 	assert(root.get_visible_rect().has_point(_screen(second.global_position)))
 	await _shot("04-prism-east-ledge")
-	for i in 10:
+	for i in 11:
 		_scroll(MOUSE_BUTTON_WHEEL_DOWN)
 		await _frames(6)
 	await _frames(14)
