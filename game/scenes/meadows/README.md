@@ -53,7 +53,8 @@ side of the surface. The shared rune renderer is the approved Stone Grid A–Z:
 one continuous mark per letter, attached square notches, updated V and S.
 The selected Prism displays the generated front-facing variant of the approved
 handheld artifact below the HUD, using the same two highlight lozenges and colored facets.
-The optical face is translucent, with a matching rune aperture. Highlights and
+The optical face uses translucent saturated blue (first F6 color sheet, 06),
+with a softened outer ink and a matching rune aperture. Highlights and
 facets use the generated sprite; no world color pass is applied.
 Wheel up/down enlarges/reduces the pane, not the camera or the physical scene.
 World inscriptions are clipped to that same pane and rendered white, with a tiny
