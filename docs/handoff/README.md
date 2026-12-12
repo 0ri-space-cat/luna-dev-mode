@@ -4,7 +4,7 @@
 
 ## Запуск с нуля
 
-Из корня свежего клона. Нужен Godot 4 с GL Compatibility; проект декларирует 4.3, контрольный прогон ниже сделан на 4.7.2.
+Из корня свежего клона. Нужен Godot 4 с GL Compatibility; запуск и тесты проверены на 4.3 и 4.7.2 (Linux).
 
 ```sh
 git clone --branch work/meadows-playable-slice https://github.com/0ri-space-cat/luna-dev-mode.git
@@ -28,11 +28,11 @@ godot --path game res://scenes/meadows/interface_demo.tscn
 | Артефакты и магия | [Аудит и каталог арт-вариантов](../design/MEADOWS_TOOL_ART_AUDIT.md), [утверждённые варианты](../design/media/tools/), [16 игровых изображений в селекторе](../../game/assets/meadows_slice/ui/tools/showcase/), [общие VFX](../../game/scripts/meadows/element_vfx.gd), [эталоны огня и молнии](../../assets/approved/hud/references/spell-vfx-v1/) и [льда и ветра](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/references/). «Призыв пламенного зверя» зафиксирован в мануале как отдельная будущая магия. |
 | Взлом и заморозка | [Редактор F6](../../game/ui/meadows_slice/meadow_editor.gd), [куб выбора](../../game/ui/meadows_slice/meadow_hack_selection.gd), [графика окна](../../game/assets/meadows_slice/ui/hack/), [редактируемый оригинал](../../assets/approved/hud/references/hack-neon-v1/), [экспорт из оригинала](../../assets/approved/hud/references/hack-transfer/README.md), [отчёт переноса v36/v42](MEADOWS_HACK_RUNTIME_QA.md), [шейдер CRT](../../game/assets/meadows_slice/fx/crt_pause.gdshader). Точное совпадение подтверждено только для проверенного статического слоя прежнего сравнения, не для всего современного окна и всех кадров. |
 | Лиса, Призма и письменность | [Банк лисы](../../game/assets/meadows_slice/characters/fox/), [проекция надписи](../../game/scripts/runtime2d/prism_inscription_2d.gd), [алфавит «Каменная сетка»](../../game/scripts/runtime2d/latin_runes_2d.gd), [арт стекла](../../game/assets/meadows_slice/fx/prism_lens_generated.webp), [движение стекла](../../game/scripts/meadows/prism_pane_motion.gd). |
-| Ранние версии, сравнения и редактируемые пакеты | [Архив работы над Лугами](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/README.md), [пакеты и контрольные суммы](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/packages/manifest.json). Архив нужен как источник и история, не для запуска. |
+| Ранние версии, сравнения и редактируемые пакеты | [Архив работы над Лугами](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/README.md), [пакеты и контрольные суммы](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/packages/manifest.json). [Итоговые карточки и индекс ранней ревизии ростера](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/sprite-review/README.md). Архив нужен как источник и история, не для запуска. |
 
 ## Проверено / не заявлено
 
-На игровом снимке [018aceeb](https://github.com/0ri-space-cat/luna-dev-mode/commit/018aceebaa01bde500890ace4467699707c35353) из свежего клона: сцена F6 запускается в GL Compatibility; 21 проверка `test_meadows_*.gd` прошла на Godot 4.7.2 (Linux); 10 архивных пакетов восстановлены с проверкой SHA-256 и ZIP CRC. При выходе графического процесса Godot сообщает об освобождении одной GL-текстуры; это не мешает запуску и тестам. Отдельный экспорт для macOS здесь не проверен.
+На игровом снимке [018aceeb](https://github.com/0ri-space-cat/luna-dev-mode/commit/018aceebaa01bde500890ace4467699707c35353) из свежего клона: сцена F6 запускается в GL Compatibility; 21 проверка `test_meadows_*.gd` прошла на каждой из версий Godot 4.3 и 4.7.2 (Linux); 10 архивных пакетов восстановлены с проверкой SHA-256 и ZIP CRC. При выходе графического процесса Godot сообщает об освобождении одной GL-текстуры; это не мешает запуску и тестам. Отдельный экспорт для macOS здесь не проверен.
 
 Работают движение и прицеливание, четыре стихии по реальным целям, пауза мира и выбор цели, часть редактируемых параметров, ездовая/переносимая лиса, её маркер на мини-карте, инвентарь, выбор/бросок/подбор артефактов и Призма. Не у каждого артефакта есть сила, не весь мир/HUD взламываем, большие карты и сохранения F6 не готовы. Внешний вид Изнанки, музыкальные пазлы, полноценная портальная механика на Лугах, перетаскивание существ через мини-карту и телепорт по M не относятся к этой приёмке.
 
