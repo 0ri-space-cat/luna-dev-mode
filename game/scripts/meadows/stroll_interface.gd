@@ -70,6 +70,8 @@ var _known_map_points: Dictionary = {}
 var _tab_clock:=-1.0
 var _target:=""
 var _fx:=ColorRect.new()
+var _prism_glass := ColorRect.new()
+var _glass_strength := 0.0
 var _fx_time:=0.0
 var _consumables:={}
 var _inventory_bodies: Dictionary = {}
@@ -100,6 +102,18 @@ func _ready() -> void:
 	_fx.material=mat
 	screen_layer.add_child(_fx)
 	_fx.hide()
+	var glass_layer := CanvasLayer.new()
+	glass_layer.layer = 4 # Above world art, below hack effects and HUD.
+	add_child(glass_layer)
+	_prism_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prism_glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var glass_material := ShaderMaterial.new()
+	glass_material.shader = PrismInscription.Lens
+	glass_material.set_shader_parameter(&"glass_plate",true)
+	glass_material.set_shader_parameter(&"lens_strength",0.0)
+	_prism_glass.material = glass_material
+	glass_layer.add_child(_prism_glass)
+	_prism_glass.hide()
 	var hud_layer:=CanvasLayer.new()
 	hud_layer.layer=6
 	add_child(hud_layer)
@@ -343,10 +357,14 @@ func prism_held() -> bool:
 	return is_instance_valid(actor) and hud.active_tool() == "prism" and tool_is_carried("prism")
 
 
-func _sync_prism_inscriptions() -> void:
+func _sync_prism_inscriptions(dt: float) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_prism_inscriptions):
 		return
 	var active := prism_held()
+	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if active else 0.0
+	_prism_glass.visible = active
+	if active:
+		_prism_glass.material.set_shader_parameter(&"lens_strength", smoothstep(0.0,1.0,_glass_strength))
 	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
@@ -355,7 +373,7 @@ func _sync_prism_inscriptions() -> void:
 
 
 func _process(dt: float) -> void:
-	_sync_prism_inscriptions()
+	_sync_prism_inscriptions(dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:

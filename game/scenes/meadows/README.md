@@ -51,9 +51,9 @@ To place another sample, add a Node2D with `prism_inscription_2d.gd` under
 `PrismInscriptions`, set `parameter_id`, and place its sight point on the accessible
 side of the surface. The shared rune renderer is the approved Stone Grid A–Z:
 one continuous mark per letter, attached square notches, updated V and S.
-An inscription reveals with a brief sweep and a small same-color echo; only the
-glow pulses after the letters settle. All glyphs use one gold hue; underscores receive
-extra horizontal room. The alphabet and encoded parameter identifiers are
+The selected Prism casts a transparent screen-space triangular pane below the HUD.
+World inscriptions are clipped to that same pane and rendered white, with a tiny
+whole-line shimmer and a soft pulsing halo. Underscores receive extra horizontal room. The alphabet and encoded parameter identifiers are
 shared with Adventure's rune key, not redefined per map.
 
 QA: `godot --headless --path game --fixed-fps 60 -s res://tests/test_meadows_prism.gd`.
