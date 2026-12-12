@@ -147,9 +147,12 @@ func _test() -> void:
 			assert(visit.travel.x > 0 and not hud.visible)
 			meadow.set_test_input(Vector2.ZERO)
 			assert(meadow.world_clock.snapshot() == clock)
-			for i in 575:
+			var landing_frames := {}
+			for i in 800:
 				if meadow.vortex == null: break
+				if visit.cutout.frame >= 3: landing_frames[visit.cutout.frame] = true
 				await process_frame
+			assert(landing_frames.keys() == [3,4,5])
 		assert(meadow._bag_capacity == "0")
 		assert(meadow.vortex == null and hud.visible and meadow.moon.visible)
 		assert(meadow.actor.position.is_equal_approx(origin))

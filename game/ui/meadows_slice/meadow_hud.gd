@@ -355,8 +355,9 @@ func clock_rect() -> Rect2:
 func diary_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
 	var size_px := DIARY_SIZE * k
-	var clock := clock_rect()
-	return Rect2(Vector2(clock.get_center().x - size_px.x * .5, clock.end.y + 5.0 * k), size_px)
+	var portrait := PORTRAIT_CENTER * vital_block_scale()
+	var bottom := portrait.y + PORTRAIT_RADIUS * vital_block_scale()
+	return Rect2(Vector2(portrait.x - size_px.x * .5, bottom + 12.0 * k), size_px)
 
 
 func tool_center() -> Vector2:

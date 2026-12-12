@@ -4,7 +4,7 @@ uniform vec2 center;
 uniform vec2 travel;
 uniform float age;
 uniform float radius;
-uniform float void_mix;
+uniform float spin;
 
 float hash(vec2 p) {
 	vec3 v = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -36,12 +36,14 @@ void fragment() {
 	v.y *= 1.28;
 	float d = length(v)/max(.0001,radius);
 	float a = atan(v.y,v.x+.00001);
-	float spiral = .5+.5*cos(a*3.+d*12.+age*9.+.8*sin(5.*a+d*8.+age*6.));
+	float spiral = .5+.5*cos(a*3.+d*12.+spin*9.+.8*sin(5.*a+d*8.+spin*6.));
 	float edge = abs(d-.64);
-	vec3 light = mix(vec3(.39,.13,1.),vec3(1.,.36,.94),.5+.5*sin(a*2.+age*3.));
+	vec3 light = mix(vec3(.39,.13,1.),vec3(1.,.36,.94),.5+.5*sin(a*2.+spin*3.));
 	vec3 vortex = vec3(.02,.008,.055)+light*(.48+spiral)*exp(-edge*3.3);
 	vortex += vec3(1.,.81,1.)*exp(-edge*32.);
 	vortex *= smoothstep(.54,.65,d);
 	float alpha = (1.-smoothstep(.77,1.67,d))*smoothstep(.0,.015,radius);
-	COLOR = vec4(mix(vortex,space,void_mix),mix(alpha,1.,void_mix));
+	// Stars are visible through the core. The same moving rim reveals the meadow on return.
+	float inside = (1.-smoothstep(.50,.57,d))*smoothstep(.10,.52,radius);
+	COLOR = vec4(mix(vortex,space,inside),alpha);
 }

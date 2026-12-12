@@ -1,0 +1,92 @@
+{
+  "reference": "empty/idle/south#0 after per-cel deltas, before shared grade",
+  "families": [
+    "crown",
+    "fabric",
+    "trim",
+    "hair",
+    "shorts",
+    "skin",
+    "ink"
+  ],
+  "rgb": [
+    [
+      163.0,
+      100.0,
+      194.0
+    ],
+    [
+      157.0,
+      96.0,
+      190.0
+    ],
+    [
+      246.0,
+      126.0,
+      195.0
+    ],
+    [
+      248.0,
+      167.0,
+      215.0
+    ],
+    [
+      245.0,
+      127.0,
+      197.0
+    ],
+    [
+      247.0,
+      206.0,
+      188.0
+    ],
+    [
+      45.0,
+      4.0,
+      59.0
+    ]
+  ],
+  "mean_absolute_rgb_error": [
+    {
+      "frame": 0,
+      "before": 12.24,
+      "after": 0.0
+    },
+    {
+      "frame": 1,
+      "before": 12.33,
+      "after": 0.17
+    },
+    {
+      "frame": 2,
+      "before": 12.14,
+      "after": 0.05
+    },
+    {
+      "frame": 3,
+      "before": 12.52,
+      "after": 0.0
+    },
+    {
+      "frame": 4,
+      "before": 13.1,
+      "after": 0.0
+    },
+    {
+      "frame": 5,
+      "before": 13.43,
+      "after": 0.1
+    }
+  ],
+  "source": "bagpose-{0..5}.webp, 418x627, lossless",
+  "atlas": "game/assets/meadows_slice/characters/luna/interactions/bag-vortex.webp",
+  "layout": "3 columns x 2 rows, 209x314",
+  "poses": [
+    "startled",
+    "hold_hat",
+    "float",
+    "look_left",
+    "look_right",
+    "adjust_glasses"
+  ]
+}

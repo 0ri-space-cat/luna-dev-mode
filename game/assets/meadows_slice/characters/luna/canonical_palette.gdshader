@@ -4,6 +4,7 @@ uniform vec2 cel_y = vec2(0.0, 620.0);
 uniform vec3 crown_delta = vec3(0.0);
 uniform vec3 fabric_delta = vec3(0.0);
 uniform vec3 trim_delta = vec3(0.0);
+uniform bool vortex_hair = false;
 uniform vec3 hair_delta = vec3(0.0);
 uniform vec3 shorts_delta = vec3(0.0);
 uniform vec3 skin_delta = vec3(0.0);
@@ -159,7 +160,7 @@ void fragment() {
 	float rose = smoothstep(152.,189.,r) * smoothstep(4.,11.,r-b) * smoothstep(9.,24.,b-g)
 		* smoothstep(110.,153.,b) * (1.0-smoothstep(213.,241.,g));
 	float trim = rose*(1.0-smoothstep(.235,.31,y))*(1.0-smoothstep(148.,175.,g));
-	float hair = rose*smoothstep(.17,.28,y)*(1.0-smoothstep(.51,.62,y))*smoothstep(132.,168.,g);
+	float hair = rose*smoothstep(.17,.28,y)*(1.0-smoothstep(.51,.62,y))*(vortex_hair ? smoothstep(110.,139.,g) : smoothstep(132.,168.,g));
 	float shorts = rose*smoothstep(.56,.66,y)*(1.0-smoothstep(.75,.85,y));
 	float skin = smoothstep(172.,221.,r)*smoothstep(6.,16.,r-g)*span(g-b,5.,14.,54.,75.)*smoothstep(117.,147.,b);
 	float ink = (1.0-smoothstep(44.,79.,r))*(1.0-smoothstep(28.,48.,g))*(1.0-smoothstep(64.,96.,b))*smoothstep(-2.,8.,b-r);
