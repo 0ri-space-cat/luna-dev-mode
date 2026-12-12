@@ -56,8 +56,12 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 	frame_id = 0
 	var saw_hold := false
 	var saw_release := false
+	var phase_order: Array = []
 	for i in (84 if not qa.is_empty() else 53):
 		await physics_frame
+		var cel_index: int = scene.moon.cast_pose_frame
+		if cel_index >= 0 and (phase_order.is_empty() or phase_order.back() != cel_index):
+			phase_order.append(cel_index)
 		if scene.fire.releases == 1 and release_at < 0:
 			release_at = i
 			assert(scene.mana < 100.0)
@@ -65,7 +69,7 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 			contact_at = i
 		if scene.fire._hold_wand() and scene.fire.releases == 1 and (slot != 3 or scene.fire.impact_clock < .37):
 			assert(scene.moon.cast_pose_frame == scene.moon.CAST_LEVEL, "One authored aim cel stays through the visible cast.")
-			assert(scene.moon.source_key == "wand/recovered/east")
+			assert(scene.moon.source_key == "wand/east-master")
 			assert(scene.moon._sprite.texture == scene.moon._east_cast_cels[scene.moon.CAST_LEVEL])
 			assert(scene.moon._sprite.material == scene.moon.palette.pose_material)
 			var clip: Dictionary = scene.moon._catalog[scene.moon.CAST_BANK]
@@ -87,6 +91,7 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 		assert(scene.fire.terminal == &"wall" and scene.fire.last_receiver.is_empty() and fox.get_parameter("health") == health)
 	else:
 		assert(saw_hold and saw_release)
+		assert(phase_order == [0,3,1,3,2], "Raise, aim, hold and lower each use the authored frames.")
 		match slot:
 			0:
 				assert(scene.fire.last_receiver == FOX and fox.thermal_state.get("mode") == "burn")
@@ -121,7 +126,27 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 	return {"release":release_at,"contact":contact_at,"travel":contact_at-release_at}
 
 
+func _verify_body_continuity() -> void:
+	const LUNA_ASSETS := "res://assets/meadows_slice/characters/luna/"
+	var idle := Image.load_from_file(LUNA_ASSETS + "empty/idle/east.webp")
+	idle.convert(Image.FORMAT_RGBA8)
+	for pose in ["ready","middle","aim","lower"]:
+		var art := Image.load_from_file(LUNA_ASSETS + "wand/east-master/" + pose + ".png")
+		art.convert(Image.FORMAT_RGBA8)
+		assert(art.get_height() == idle.get_height())
+		for y in range(idle.get_height()):
+			for x in range(idle.get_width()):
+				var side_edge := 69 if y < 143 else (68 if y < 154 else (67 if y < 168 else 66))
+				var backpack := y >= 121 and y <= 175 and x <= side_edge
+				if y >= 114 and y < 192 and not backpack:
+					continue
+				var original := idle.get_pixel(x,y)
+				if original.a > 0.0:
+					assert(original == art.get_pixel(x,y), "Original protected body pixels stay unchanged.")
+
+
 func _test() -> void:
+	_verify_body_continuity()
 	var qa := OS.get_environment("MEADOWS_LIVE_SPELLS_QA")
 	if not qa.is_empty():
 		root.content_scale_size = Vector2i(1280,720)

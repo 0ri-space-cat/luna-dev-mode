@@ -1,7 +1,81 @@
 {
   "banks": {
+    "wand/east-master": {
+      "status": "active_f6",
+      "source": "empty/idle/east.webp; corrected horizontal aim approved on 12 December; transition cels use the same anchored master",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/east",
+      "frames": [
+        {
+          "phase": "ready",
+          "file": "wand/east-master/ready.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            162.89,
+            219.33
+          ],
+          "grip": [
+            121.78,
+            179.65
+          ]
+        },
+        {
+          "phase": "aim",
+          "file": "wand/east-master/aim.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            204,
+            129
+          ],
+          "grip": [
+            147,
+            133
+          ]
+        },
+        {
+          "phase": "lower",
+          "file": "wand/east-master/lower.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            151.16,
+            228.51
+          ],
+          "grip": [
+            115.19,
+            184.11
+          ]
+        },
+        {
+          "phase": "middle",
+          "file": "wand/east-master/middle.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            192.15,
+            180.47
+          ],
+          "grip": [
+            138.8,
+            160
+          ]
+        }
+      ]
+    },
     "wand/recovered/east": {
-      "status": "playtest",
+      "status": "archive_motion_reference",
       "source": "Right Hand v3, 2026-12-09; East archive cels with masked pigment cleanup approved for F6 trial",
       "hand": "anatomical_right",
       "allow_mirror": false,
@@ -55,7 +129,7 @@
       ]
     },
     "wand/spell/east": {
-      "status": "production",
+      "status": "inactive_preview",
       "hand": "anatomical_right",
       "allow_mirror": false,
       "drawn_height": 473,

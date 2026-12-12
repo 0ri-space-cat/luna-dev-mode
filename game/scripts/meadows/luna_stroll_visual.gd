@@ -3,10 +3,11 @@ extends Node2D
 ## A quarantined atlas is never loaded, including as a fallback.
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
-const CAST_BANK := "wand/recovered/east"
+const CAST_BANK := "wand/east-master"
 const CAST_READY := 0
 const CAST_LEVEL := 1
 const CAST_LOWER := 2
+const CAST_MIDDLE := 3
 const FOX_RIDE = preload(BANK + "interactions/fox-ride.webp")
 const FOX_PALM = preload(BANK + "interactions/fox-palm.webp")
 const FOX_PALM_REGION := Rect2(318,70,605,1094)
@@ -194,7 +195,7 @@ func show_east_cast(slot: int, elevation: float) -> Vector2:
 	flip_empty_motion_x = false
 	visual_scale_factor = 1.0
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
-	palette.select(CAST_BANK,slot)
+	palette.select(clip.get("palette_key",CAST_BANK),0 if clip.has("palette_key") else slot)
 	return (tip - foot) * draw_scale
 
 

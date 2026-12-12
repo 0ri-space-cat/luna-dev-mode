@@ -190,7 +190,10 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 				spent = _release(world, tip)
 			if clock < RELEASE_TIMES[element]:
 				var charge := clock / float(RELEASE_TIMES[element])
-				var tip := _show_cast_pose(world,world.moon.CAST_READY if charge < .43 else world.moon.CAST_LEVEL)
+				var pose: int = world.moon.CAST_LEVEL
+				if charge < .43:
+					pose = world.moon.CAST_READY if charge < .215 else world.moon.CAST_MIDDLE
+				var tip := _show_cast_pose(world,pose)
 				if charge >= .43:
 					var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
 					fx.present(element, p, p + _cast_heading, (charge-.43)/.57, 0.0, -1.0)
@@ -204,7 +207,7 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 				if _recovery_age >= RECOVER:
 					clock = -1.0
 				else:
-					_show_cast_pose(world,world.moon.CAST_LOWER)
+					_show_cast_pose(world,world.moon.CAST_MIDDLE if _recovery_age < RECOVER * .5 else world.moon.CAST_LOWER)
 	for body in bodies:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time)

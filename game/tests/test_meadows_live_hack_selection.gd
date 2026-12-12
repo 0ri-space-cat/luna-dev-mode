@@ -43,7 +43,7 @@ func _test() -> void:
 		assert(meadow.fire.begin(Vector3(origin.x + 185,origin.y,0),origin,0))
 		for i in 4:
 			await physics_frame
-		assert(meadow.moon.cast_pose_frame == meadow.moon.CAST_READY)
+		assert(meadow.moon.cast_pose_frame in [meadow.moon.CAST_READY,meadow.moon.CAST_MIDDLE])
 	var tab:=InputEventKey.new()
 	tab.keycode=KEY_TAB
 	tab.pressed=true
