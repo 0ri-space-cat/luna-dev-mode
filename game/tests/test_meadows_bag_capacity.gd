@@ -22,6 +22,11 @@ func _edit() -> void:
 	assert(meadow.open_target("BACKPACK"))
 	assert(meadow.editor.tabs == null and meadow.editor.size.y < 250)
 	assert(meadow.editor.get_node("TargetPortrait").texture == meadow.editor.BAG_PORTRAIT)
+	var actions: Array[String] = []
+	for child in meadow.editor.get_children():
+		if child is Button:
+			actions.append(child.tooltip_text)
+	assert(actions == ["Закрыть", "Сохранить"])
 	var selection = meadow.selection
 	assert(selection.hud_face.visible and selection.hud_face.texture == hud._bag_art.texture)
 	assert(selection.bounds.is_equal_approx(hud._bag_art.get_global_rect()))
@@ -51,6 +56,11 @@ func _test() -> void:
 	_edit()
 	meadow.close_target()
 	assert(not meadow.selection.hud_face.visible)
+	# A single editable field on a creature still uses the full v36 shell.
+	meadow.editor.open_target("MEADOWS_FOX", {"tabs":{"Общее":[{"id":"alive","kind":"bool","value":true}]}}, Vector2.ZERO, root.get_visible_rect().size)
+	assert(meadow.editor.size == Vector2(318,410) and meadow.editor.tabs != null)
+	assert(meadow.editor._art_origin.texture == meadow.editor.CHROME)
+	meadow.editor.hide()
 	var bag: Vector2 = hud.screen(hud.bag_rect().get_center())
 	_mouse(bag, true)
 	_mouse(bag, false)
@@ -80,13 +90,20 @@ func _test() -> void:
 	var row: Rect2 = slider.get_parent().get_global_rect()
 	assert(row.encloses(slider.get_global_rect()) and row.encloses(box.get_global_rect()))
 	assert(not slider.get_global_rect().intersects(box.get_global_rect()))
+	var frame: TextureRect = slider.get_parent().get_node("ValueFrame")
+	box.grab_focus()
+	box.text = "1234567890"
+	await process_frame
+	assert(row.encloses(frame.get_global_rect()))
+	assert(frame.get_global_rect().grow(-2).encloses(box.get_global_rect()))
+	assert(not frame.get_global_rect().intersects(slider.get_global_rect()))
 	for invalid in ["", "61", "-1", "7.5", "1000000", "oops"]:
 		box.text_changed.emit(invalid)
 		meadow.editor.submitted.emit("BACKPACK", meadow.editor.pending.duplicate())
 		assert(meadow.editor.visible and hud.items.size() == 60)
-		assert(meadow.editor.result.text.contains("0 до 60"))
+		assert(meadow.editor.validation_error.contains("0 до 60"))
 	assert(not meadow.commit_target("BACKPACK", {"SLOT_CAPACITY": 6}))
-	assert(meadow.editor.result.text.contains("60") and hud.items[59] == "DONUT")
+	assert(meadow.editor.validation_error.contains("60") and hud.items[59] == "DONUT")
 	meadow.close_target()
 	_mouse(hud.slot_visual_rect(59).get_center(), true)
 	_mouse(hud.slot_visual_rect(2).get_center(), false)
@@ -94,7 +111,7 @@ func _test() -> void:
 	assert(meadow.backpack.set_solid(59, false))
 	_edit()
 	assert(not meadow.commit_target("BACKPACK", {"SLOT_CAPACITY": 59}))
-	assert(meadow.editor.result.text.contains("60"))
+	assert(meadow.editor.validation_error.contains("60"))
 	meadow.close_target()
 	assert(meadow.backpack.set_solid(59, true))
 	_submit(6)

@@ -762,13 +762,13 @@ func target_schema(id: String) -> Dictionary:
 		"STAMINA":return _single("Выносливость","Общее",_number("STAMINA",stamina,0.0,RESOURCE_MAX))
 		"MINIMAP":return _single("Мини-карта","Карта",{"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.zoom_steps})
 		"CLOCK":return _single("Время суток","Время",_readonly("TIME",hud.clock_string()))
-		"BACKPACK":return _single("Рюкзак","Ячейки",_number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX),"До %d мест, по %d в ряду" % [Hud.BAG_MAX, Hud.BAG_COLUMNS])
+		"BACKPACK":return _single("Рюкзак","Ячейки",_number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX))
 		"WAND_SLOT":
-			return _single("Инструмент","Палочка",_readonly("ACTIVE_TOOL",hud.active_tool()),"Для редакции самой палочки нужна вторая физическая палочка.")
+			return _single("Инструмент","Палочка",_readonly("ACTIVE_TOOL",hud.active_tool()))
 	if id.begins_with("SPELL_") and id.trim_prefix("SPELL_").is_valid_int():
 		var i:=int(id.trim_prefix("SPELL_"))
 		if i<0 or i>=4:return {}
-		return _single(SPELL_NAMES[i],"Заклинание",_readonly("POWER",magic.power(i)),"Настройки палочки доступны со второй палочкой.")
+		return _single(SPELL_NAMES[i],"Заклинание",_readonly("POWER",magic.power(i)))
 	if id.begins_with("BACKPACK_SLOT_") and id.trim_prefix("BACKPACK_SLOT_").is_valid_int():
 		var slot:=int(id.trim_prefix("BACKPACK_SLOT_"))
 		if slot<0 or slot>=hud.items.size() or not hud.items[slot].is_empty():return {}
@@ -784,8 +784,8 @@ func target_schema(id: String) -> Dictionary:
 		return _single(ITEM_NAMES[item],"Расходник",field)
 	return {}
 
-func _single(title:String,tab:String,field:Dictionary,hint:String="")->Dictionary:
-	return {"title":title,"tabs":{tab:[field]},"hint":hint}
+func _single(title:String,tab:String,field:Dictionary)->Dictionary:
+	return {"title":title,"tabs":{tab:[field]}}
 func _number(id:String,value:Variant,lo:float,hi:float)->Dictionary:
 	return {"id":id,"value":value,"kind":"int","min":lo,"max":hi,"step":1}
 func _readonly(id:String,value:Variant)->Dictionary:
@@ -802,30 +802,30 @@ func commit_target(id: String, values: Dictionary) -> bool:
 			if not spec.get("readonly",false):edits[spec["id"]]=spec
 	for field in values:
 		if not edits.has(field):
-			editor.result.text="Нет доступа к этому полю."
+			editor.reject_value(field, "Нет доступа к этому полю.")
 			return false
 		var spec: Dictionary=edits[field]
 		var value:Variant=values[field]
 		if id == "BACKPACK":
 			if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or value != floor(float(value)) or value < 0 or value > Hud.BAG_MAX:
-				editor.result.text = "Введите целое число от 0 до %d" % Hud.BAG_MAX
+				editor.reject_value(field, "Введите целое число от 0 до %d" % Hud.BAG_MAX)
 				return false
 			for i in range(backpack.items.size() - 1, int(value) - 1, -1):
 				if not backpack.items[i].is_empty():
-					editor.result.text = "Освободи ячейку №%d" % (i + 1)
+					editor.reject_value(field, "Освободи ячейку №%d" % (i + 1))
 					return false
 				if i in backpack.broken:
-					editor.result.text = "Верни коллизию ячейке №%d" % (i + 1)
+					editor.reject_value(field, "Верни коллизию ячейке №%d" % (i + 1))
 					return false
 		if spec["kind"] in ["int","float","number"] and (typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(value)) or float(value)<float(spec["min"]) or float(value)>float(spec["max"])):
-			editor.result.text="Значение вне допустимого диапазона."
+			editor.reject_value(field, "Значение вне допустимого диапазона.")
 			return false
 		if id in ["LUNA","PORTRAIT","HEALTH"] and not parameters.normalize("player",field,value).get("ok",false):
-			editor.result.text="Объект не принимает это значение."
+			editor.reject_value(field, "Объект не принимает это значение.")
 			return false
 	for field in values:
 		if not _apply_field(id,field,values[field]):
-			editor.result.text="Не удалось изменить. Объект не принимает это значение."
+			editor.reject_value(field, "Не удалось изменить. Объект не принимает это значение.")
 			return false
 	close_target()
 	return true
@@ -1307,11 +1307,11 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 				allowed[field["id"]] = true
 	for key: String in values:
 		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
-			editor.result.text = "Этот параметр недоступен или значение не подходит."
+			editor.reject_value(key, "Этот параметр недоступен или значение не подходит.")
 			return false
 	for key: String in values:
 		if not request_wand_parameter_edit(id, key, values[key]):
-			editor.result.text = "Объект не принимает это значение."
+			editor.reject_value(key, "Объект не принимает это значение.")
 			return false
 	close_target()
 	return true

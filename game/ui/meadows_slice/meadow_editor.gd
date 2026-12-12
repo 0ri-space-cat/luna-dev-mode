@@ -43,7 +43,7 @@ var id := ""
 var entries: Dictionary = {}
 var controls: Dictionary = {}
 var pending: Dictionary = {}
-var result: Label
+var validation_error := ""
 var tabs: TextureRect
 var list: VBoxContainer
 var section: Label
@@ -142,6 +142,7 @@ static func editable_tabs(source: Dictionary) -> Dictionary:
 
 
 func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: Vector2) -> void:
+	validation_error = ""
 	id = target
 	_comment_speaker = str(spec.get("comment_speaker", "luna"))
 	_comment_portrait = spec.get("comment_portrait", COMMENT_LUNA) as Texture2D
@@ -189,8 +190,12 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	_label(self,Rect2(85,63,176,11),"ID: " + target.to_lower(),7,MUTED)
 	_hit(self,Rect2(261,33,29,30),"Закрыть",func(): dismissed.emit())
 	_hit(self,Rect2(166,354-lift,124,29),"Сохранить",func(): submitted.emit(id,pending.duplicate()))
-	_hit(self,Rect2(28,354-lift,40,29),"Копирование недоступно для этой цели",func():pass).disabled = true
-	_hit(self,Rect2(73,354-lift,39,29),"Удаление недоступно для этой цели",func():pass).disabled = true
+	if compact:
+		# The two icons are baked into the frame. Extend its blank footer strip.
+		_texture(self, _cut(CHROME, Rect2(122,348,30,40)), Rect2(26,348-lift,91,40))
+	else:
+		_hit(self,Rect2(28,354-lift,40,29),"Копирование недоступно для этой цели",func():pass).disabled = true
+		_hit(self,Rect2(73,354-lift,39,29),"Удаление недоступно для этой цели",func():pass).disabled = true
 	tabs = null
 	section = null
 	if not compact:
@@ -224,11 +229,20 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	list.add_theme_constant_override("separation",3)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(list)
-	result = _label(self,Rect2(30,330-lift,257,19),str(spec.get("hint","")),7,MUTED)
 	if not entries.is_empty():
 		show_tab(str(entries.keys()[0]))
 	show()
 	place_near(near, screen_size)
+
+func reject_value(key: String, reason: String) -> void:
+	validation_error = reason
+	var widget := controls.get(key) as Control
+	if not is_instance_valid(widget):
+		return
+	var row := widget.get_parent() as Control
+	row.modulate = Color("#ff738c")
+	row.create_tween().tween_property(row, "modulate", Color.WHITE, .65)
+
 
 func place_near(near: Vector2, screen_size: Vector2) -> void:
 	place_around(Rect2(near,Vector2.ZERO),screen_size,[])
@@ -343,21 +357,21 @@ func show_tab(tab: String) -> void:
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(172,10,34,7))
+			_texture(row,TRACK,Rect2(171,10,29,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
 			var update_progress := func(v: float):
 				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
-				_layout(progress,Rect2(174,12,30.0 * clampf(t,0.0,1.0),2))
+				_layout(progress,Rect2(173,12,25.0 * clampf(t,0.0,1.0),2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,_cut(KNOB, Rect2(5,6,15,15)))
 			row.add_child(slider)
-			_layout(slider,Rect2(170,2,38,22))
+			_layout(slider,Rect2(170,2,31,22))
 			var box := LineEdit.new()
 			box.name = "ValueInput"
 			box.add_theme_constant_override("minimum_character_width", 1)
@@ -365,12 +379,15 @@ func show_tab(tab: String) -> void:
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",PIXEL)
 			box.add_theme_font_size_override("font_size",9)
-			var capsule := StyleBoxTexture.new()
-			capsule.texture = NUM_FRAME
-			box.add_theme_stylebox_override("normal",capsule)
-			box.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+			# Leave the full frame visible. Focus, caret and long input stay inside it.
+			var frame := _texture(row, NUM_FRAME, Rect2(202,2,41,22))
+			frame.name = "ValueFrame"
+			box.expand_to_text_length = false
+			box.clip_contents = true
+			for state in ["normal", "focus", "read_only"]:
+				box.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 			row.add_child(box)
-			_layout(box,Rect2(210,2,34,22))
+			_layout(box,Rect2(206,5,33,16))
 			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				if key == "SLOT_CAPACITY":
