@@ -1,33 +1,54 @@
-# LUNA: DEV MODE · перенос разработки
+# LUNA: DEV MODE · начать здесь
 
-**Начало работы:** ветка `work/meadows-playable-slice`, проект Godot в `game/`. Это продолжение Adventure, а не новый проект. `main` без слияния не обновлялся.
+**Ветка:** `work/meadows-playable-slice`. **Рабочая сцена:** «Большие луга», F6. Это постоянный игровой полигон движка в том же проекте Godot, не презентация и не новая игра. Обычный F5 по-прежнему запускает Adventure; не используй его, чтобы оценивать состояние Лугов. Не переключайся на `main` для этой задачи и не сливай ветки автоматически.
 
-- [Промпт «Работа»: прототип, интерфейс, заклинания, расширение игры](WORK_GAME_RU.md)
-- [Отдельный промпт «Работа»: полный аудит спрайтов](WORK_SPRITE_AUDIT_RU.md)
-- [Отдельный промпт «Работа»: перенести взлом без перерисовки и проверить совпадение (v36/v42/CRT)](WORK_HACK_PARITY_RU.md)
-- [План играбельного среза](../design/MEADOWS_PLAYABLE_SLICE.md), [манифест интерфейса](../design/INTERACTION_AND_UI_MANIFEST.md), [мануал](../manual/00_LUNA_PRODUCTION_MANUAL.md), [сценарии](../scenario/).
+## Запуск с нуля
 
-## Что открывать в первую очередь
-
-| Содержание | Где живёт | Статус |
-|---|---|---|
-| Сборка Adventure | [`game/project.godot`](../../game/project.godot), [`adventure.tscn`](../../game/scenes/skeleton/adventure.tscn) | Обычный F5; не подменять Лугами |
-| Игровые Большие луга | [`interface_demo.tscn`](../../game/scenes/meadows/interface_demo.tscn), [слой игры](../../game/scripts/meadows/stroll_interface.gd), [HUD](../../game/ui/meadows_slice/) | F6 в тестовой сцене. Ходьба, бег, коллизии, карта, рюкзак, круг инструментов, длинный Tab, шкалы, вода |
-| Четыре стихии | [Игровой выпуск](../../game/scripts/meadows/meadow_fire_cast.gd), [тест огня](../../game/tests/test_meadows_fire.gd), [тест остальных стихий](../../game/tests/test_meadows_elements.gd) | В игровом входе: `1–4`, цель справа, `E`. Настоящие контакты, реакции, мана и пауза. Другие направления выпуска и ледяная опора на водном объёме пока не заявлены |
-| Облик четырёх стихий | [`spell_vfx_preview.tscn`](../../game/scenes/meadows/spell_vfx_preview.tscn), [общий визуальный эффект](../../game/scripts/meadows/element_vfx.gd), [огонь/молния](../../assets/approved/hud/references/spell-vfx-v1/), [лёд/ветер](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/references/) | Выбранный облик, не четыре реализованных заклинания |
-| Рисовка, вода, карта, HUD и спрайты | [Игровые ресурсы](../../game/assets/meadows_slice/), [канонический банк Луны](../../game/assets/meadows_slice/characters/luna/), [ростер](../../assets/production/characters/), [прочие утверждённые слои](../../assets/approved/) | Визуал не заменяет проверку; учитывай manifest, hand states и статусы review. Карта M пока схема, не финальный рисованный атлас |
-| Окно взлома и выбор цели | [Неоновый эталон окна](../../assets/approved/hud/references/hack-neon-v1/), [визуальные пробы и редактируемые источники](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/) | В сцене работает упрощённый редактор; точный внешний вид и обычный Tab по существу ещё нужно подключить. Экранный CRT уже используется |
-| Предыдущие решения и ранние версии | [Архив](../../DEVELOPMENT%20HISTORY/), история коммитов и существующие ветки | Не смешивать с работающим игровым входом |
-
-## Проверка и публикация этапов
+Из корня свежего клона. Нужен Godot 4 с GL Compatibility; проект декларирует 4.3, контрольный прогон ниже сделан на 4.7.2.
 
 ```sh
+git clone --branch work/meadows-playable-slice https://github.com/0ri-space-cat/luna-dev-mode.git
+cd luna-dev-mode
 godot --headless --path game --editor --import --quit
-godot --headless --path game --script res://tests/test_meadows_stroll_stage1.gd
-godot --headless --path game --script res://tests/test_meadows_interface_demo.gd
-godot --headless --path game --script res://tests/test_meadows_fire.gd
-godot --headless --path game --script res://tests/test_meadows_elements.gd
 godot --path game res://scenes/meadows/interface_demo.tscn
 ```
 
-Эталонный цикл проекта: запустить сцену, внести одно небольшое изменение, проверить в игре и тестами, передать видео на приёмку. **Каждый утверждённый этап выгружать в тот же GitHub**, даже если разработка, рисунки или рендер делались локально. Хранить код, мастера ассетов, игровые атласы, описания и проверки рядом с индексом; публиковать реальные SHA. Не публиковать личные вложения, ключи, настройки среды, кэш `.godot` или дубликаты прогонов; экспериментальные банки хранить отдельно от runtime. Не менять `main` без явной задачи на слияние.
+Или импортируй [game/project.godot](../../game/project.godot) в редакторе, открой [interface_demo.tscn](../../game/scenes/meadows/interface_demo.tscn) и нажми **F6**. Это исходники рабочей демки, не подписанный установщик. Для запуска ничего не нужно доставать из архива или чата.
+
+**Короткая проверка руками:** WASD/Shift, при движении взгляд за мышью; карта на M; выбери стихию колесом или 1–4, примени E/ЛКМ. С палочкой и подходящей целью спереди короткий Tab открывает редактор, длинный Tab даёт вход к части HUD/Луне. Включи нужные поля у лисы, затем E для езды, Shift+E для переноски при обоих разрешениях; E для выхода из взаимодействия. Открой колесо удержанием активного слота, выбери Призму, поищи надписи у водопада. Колесо меняет размер голубого стекла, ЛКМ двигает его с лёгким наклоном, отпускание возвращает в центр. [Все управление и регрессии F6](../../game/scenes/meadows/README.md).
+
+## Где что лежит
+
+| Если ищешь | Открывай |
+|---|---|
+| Канон, правила и сюжет | [Производственный мануал](../manual/00_LUNA_PRODUCTION_MANUAL.md), [главы сценария](../scenario/README.md), [интерфейс и взаимодействие](../design/INTERACTION_AND_UI_MANIFEST.md), [скрытые слои](../design/HIDDEN_LAYERS_EXPERIENCE_MANIFEST.md). Исторические планы не доказательство реализации. |
+| Сцена, код и HUD | [Вход F6](../../game/scenes/meadows/interface_demo.tscn), [слой сцены](../../game/scripts/meadows/stroll_interface.gd), [HUD/редактор](../../game/ui/meadows_slice/), [игровые ресурсы](../../game/assets/meadows_slice/). |
+| Луна и ростер | [Манифест игрового банка Луны](../../game/assets/meadows_slice/characters/luna/manifest.json), [позы рук](../../game/assets/meadows_slice/characters/luna/hand_states.json), [аудит рук](../../game/assets/meadows_slice/characters/luna/HAND_POSE_AUDIT.md), [палитра](../../game/assets/meadows_slice/characters/luna/luna_palette.json), [исходники и статусы ростера](../../assets/production/characters/). `review/` не подставлять в игру. |
+| HUD, карта, дневник, портреты | [Рисовка мини-карты и стиль маркеров](../design/MEADOWS_MINIMAP_MARKER_ETALON.md), [мини-карта F6](../../game/assets/meadows_slice/ui/minimap/), [дневник](../../game/assets/meadows_slice/ui/diary/), [диалоговые стикеры и мастера](../design/media/dialogue-stickers/). Часы в игре — цифры под мини-картой, без панорамы. |
+| Артефакты и магия | [Аудит и каталог арт-вариантов](../design/MEADOWS_TOOL_ART_AUDIT.md), [утверждённые варианты](../design/media/tools/), [16 игровых изображений в селекторе](../../game/assets/meadows_slice/ui/tools/showcase/), [общие VFX](../../game/scripts/meadows/element_vfx.gd), [эталоны огня и молнии](../../assets/approved/hud/references/spell-vfx-v1/) и [льда и ветра](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/references/). «Призыв пламенного зверя» зафиксирован в мануале как отдельная будущая магия. |
+| Взлом и заморозка | [Редактор F6](../../game/ui/meadows_slice/meadow_editor.gd), [куб выбора](../../game/ui/meadows_slice/meadow_hack_selection.gd), [графика окна](../../game/assets/meadows_slice/ui/hack/), [редактируемый оригинал](../../assets/approved/hud/references/hack-neon-v1/), [экспорт из оригинала](../../assets/approved/hud/references/hack-transfer/README.md), [отчёт переноса v36/v42](MEADOWS_HACK_RUNTIME_QA.md), [шейдер CRT](../../game/assets/meadows_slice/fx/crt_pause.gdshader). Точное совпадение подтверждено только для проверенного статического слоя прежнего сравнения, не для всего современного окна и всех кадров. |
+| Лиса, Призма и письменность | [Банк лисы](../../game/assets/meadows_slice/characters/fox/), [проекция надписи](../../game/scripts/runtime2d/prism_inscription_2d.gd), [алфавит «Каменная сетка»](../../game/scripts/runtime2d/latin_runes_2d.gd), [арт стекла](../../game/assets/meadows_slice/fx/prism_lens_generated.webp), [движение стекла](../../game/scripts/meadows/prism_pane_motion.gd). |
+| Ранние версии, сравнения и редактируемые пакеты | [Архив работы над Лугами](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/README.md), [пакеты и контрольные суммы](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/packages/manifest.json). Архив нужен как источник и история, не для запуска. |
+
+## Проверено / не заявлено
+
+На игровом снимке [018aceeb](https://github.com/0ri-space-cat/luna-dev-mode/commit/018aceebaa01bde500890ace4467699707c35353) из свежего клона: сцена F6 запускается в GL Compatibility; 21 проверка `test_meadows_*.gd` прошла на Godot 4.7.2 (Linux); 10 архивных пакетов восстановлены с проверкой SHA-256 и ZIP CRC. При выходе графического процесса Godot сообщает об освобождении одной GL-текстуры; это не мешает запуску и тестам. Отдельный экспорт для macOS здесь не проверен.
+
+Работают движение и прицеливание, четыре стихии по реальным целям, пауза мира и выбор цели, часть редактируемых параметров, ездовая/переносимая лиса, её маркер на мини-карте, инвентарь, выбор/бросок/подбор артефактов и Призма. Не у каждого артефакта есть сила, не весь мир/HUD взламываем, большие карты и сохранения F6 не готовы. Внешний вид Изнанки, музыкальные пазлы, полноценная портальная механика на Лугах, перетаскивание существ через мини-карту и телепорт по M не относятся к этой приёмке.
+
+```sh
+# После импорта, из корня репозитория
+for t in game/tests/test_meadows_*.gd; do
+  godot --headless --path game --fixed-fps 60 -s "res://tests/${t##*/}" || exit
+done
+# Читай вывод: Godot может напечатать SCRIPT ERROR, не вернув ненулевой код.
+python3 "DEVELOPMENT HISTORY/archive/meadows-handoff/packages/restore.py" all --out /tmp/luna-archive
+```
+
+## Передача в Astra / новый рабочий чат
+
+- [Актуальный стартовый промпт и очередь работ](WORK_GAME_RU.md).
+- [Отдельный покадровый аудит](WORK_SPRITE_AUDIT_RU.md).
+- [Исторический бриф переноса взлома](WORK_HACK_PARITY_RU.md) и [результат](MEADOWS_HACK_RUNTIME_QA.md). Не выполнять исходный бриф как новую реализацию.
+
+Каждый утверждённый этап выгружай в эту же ветку: код, игровые ресурсы, исходники/манифест, проверка и короткая запись о состоянии. Не публикуй личные вложения, кеши, локальную конфигурацию и дубликаты прогонов. Публикуй реальный SHA и не сливай в `main` без решения автора.
