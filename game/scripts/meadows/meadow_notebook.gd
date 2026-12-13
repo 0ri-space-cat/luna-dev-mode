@@ -448,7 +448,7 @@ func _show_script_list() -> void:
 	var shelf := ScrollContainer.new()
 	shelf.name = "YukiScripts"
 	shelf.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	shelf.custom_minimum_size.y = 188.0 if not installed.is_empty() else 284.0
+	shelf.custom_minimum_size.y = 198.0 if not installed.is_empty() else 300.0
 	var bar := shelf.get_v_scroll_bar()
 	var track := _skin(Color("#fae6f0"),Color("#fae6f0"),4)
 	track.content_margin_left = 3
