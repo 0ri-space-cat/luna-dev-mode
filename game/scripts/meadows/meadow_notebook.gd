@@ -13,6 +13,11 @@ const F = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const D = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
 const SLEEP_ICON = preload("res://assets/meadows_slice/ui/notebook/sleep.svg")
 const WAKE_ICON = preload("res://assets/meadows_slice/ui/notebook/wake.svg")
+const FRAME = preload("res://assets/meadows_slice/ui/notebook/window_frame.svg")
+const CLOSE_ART = preload("res://assets/meadows_slice/ui/notebook/button_close.svg")
+const CODE_ART = preload("res://assets/meadows_slice/ui/notebook/button_code.svg")
+const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg")
+const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
 const MAX_INSTALLED := 16
 
 var view: Node
@@ -47,15 +52,7 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	z_index = 32
 	_shell.name = "NotebookWindow"
 	add_child(_shell)
-	var border := _skin(WHITE, EDGE, 10)
-	border.set_border_width_all(3)
-	border.shadow_color = Color("#71375446")
-	border.shadow_size = 5
-	border.shadow_offset = Vector2(0, 3)
-	border.content_margin_left = 16
-	border.content_margin_right = 16
-	border.content_margin_top = 12
-	border.content_margin_bottom = 12
+	var border := _texture_skin(FRAME,24.0,23.0,19.0)
 	_shell.add_theme_stylebox_override(&"panel", border)
 	_shell.add_child(_content)
 	_content.add_theme_constant_override(&"separation", 9)
@@ -65,6 +62,57 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 
 func has_focus_mode() -> bool:
 	return not mode.is_empty()
+
+
+func _texture_skin(texture: Texture2D, slice: float, horizontal: float, vertical: float, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.set_texture_margin_all(slice)
+	style.content_margin_left = horizontal
+	style.content_margin_right = horizontal
+	style.content_margin_top = vertical
+	style.content_margin_bottom = vertical
+	style.modulate_color = tint
+	return style
+
+
+func _art_button(id: String, tip: String, parent: Control, art: Texture2D, edge: float, action: Callable) -> Button:
+	var button := _button(id,"",parent,action,false,art)
+	button.tooltip_text = tip
+	button.custom_minimum_size = Vector2(edge,edge)
+	button.add_theme_constant_override(&"icon_max_width",int(edge))
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for state in [&"normal",&"hover",&"pressed",&"focus"]:
+		button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	button.mouse_entered.connect(func(): button.modulate = Color("#f9e3ee"))
+	button.mouse_exited.connect(func(): button.modulate = Color.WHITE)
+	return button
+
+
+func _script_primary(parent: Control) -> void:
+	var button := _button("install","Создать",parent,_install,true)
+	button.custom_minimum_size = Vector2(126,39)
+	button.add_theme_font_override(&"font", PIXEL)
+	button.add_theme_font_size_override(&"font_size", 12)
+	button.add_theme_stylebox_override(&"normal", _texture_skin(PRIMARY_ART,12,16,7))
+	button.add_theme_stylebox_override(&"hover", _texture_skin(PRIMARY_ART,12,16,7,Color("#fff0f8")))
+	button.add_theme_stylebox_override(&"pressed", _texture_skin(PRIMARY_ART,12,16,7,Color("#e3b7cc")))
+	button.add_theme_stylebox_override(&"disabled", _texture_skin(PRIMARY_ART,12,16,7,Color("#eddfed")))
+	button.add_theme_color_override(&"font_disabled_color", Color("#795869"))
+	_refresh_create()
+
+
+func _title_bar() -> HBoxContainer:
+	var bar := PanelContainer.new()
+	var rose := _skin(Color("#f8e2ee"),Color("#f8e2ee"),8)
+	rose.content_margin_top = 3
+	rose.content_margin_bottom = 3
+	bar.add_theme_stylebox_override(&"panel",rose)
+	_content.add_child(bar)
+	var title := HBoxContainer.new()
+	title.add_theme_constant_override(&"separation",7)
+	bar.add_child(title)
+	return title
 
 
 func _skin(fill: Color, edge: Color, radius: int = 8) -> StyleBoxFlat:
@@ -212,10 +260,10 @@ func _card_arrow(row: HBoxContainer) -> void:
 
 
 func _layout_window() -> void:
-	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 544.0, size.x - 24.0)
+	var w := minf(812.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 684.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
-	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
+	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - (52.0 if mode in ["host_pick","fox_pick"] else 72.0))
 	_shell.position = Vector2(roundf((size.x - _shell.size.x) * .5), y)
 	queue_redraw()
 
@@ -229,7 +277,7 @@ func _screen(next: String) -> void:
 		_content.remove_child(child)
 		child.queue_free()
 	show()
-	var title := _row()
+	var title := _title_bar()
 	if mode == "home":
 		var heading := _label("Ноутбук",true)
 		heading.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -238,8 +286,8 @@ func _screen(next: String) -> void:
 		_button("back","‹",title,_go_home).tooltip_text = "Мои скрипты"
 		_add_name_field(title)
 	if mode in ["edit","host_pick","fox_pick"]:
-		_button("code","</>",title,_open_code).tooltip_text = "Код"
-	_button("close","×",title,_close)
+		_art_button("code","Код",title,CODE_ART,30,_open_code)
+	_art_button("close","Закрыть",title,CLOSE_ART,30,_close)
 	match mode:
 		"home":
 			_show_script_list()
@@ -269,8 +317,7 @@ func _screen(next: String) -> void:
 					spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 					footer.add_child(spacer)
 					if _action_chosen and _binding_ok():
-						_button("install","Создать",footer,_install,true)
-						_refresh_create()
+						_script_primary(footer)
 		"code":
 			_code = CodeEdit.new()
 			_code.text = source
@@ -366,13 +413,16 @@ func _refresh_create() -> void:
 func _show_script_list() -> void:
 	var header := _row()
 	var title := _label("Мои скрипты")
+	title.add_theme_font_size_override(&"font_size",20)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(title)
-	_button("new","＋",header,_new_script,true).tooltip_text = "Новый скрипт"
+	_art_button("new","Новый скрипт",header,PLUS_ART,45,_new_script)
+	_divide()
 	if not installed.is_empty():
 		var scroller := ScrollContainer.new()
 		scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroller.custom_minimum_size.y = minf(42.0 * installed.size(), 210.0)
+		scroller.custom_minimum_size.y = minf(49.0 * installed.size(), 196.0)
 		_content.add_child(scroller)
 		var list := VBoxContainer.new()
 		list.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -380,17 +430,49 @@ func _show_script_list() -> void:
 		for host: String in installed:
 			var entry: Dictionary = installed[host]
 			var row := HBoxContainer.new()
+			row.add_theme_constant_override(&"separation",7)
 			list.add_child(row)
-			var open := _button("open_" + host,entry["name"],row,_load_script.bind(host))
+			var open := _script_tile("open_" + host,entry["name"],row,_load_script.bind(host))
 			open.size_flags_horizontal = SIZE_EXPAND_FILL
-			open.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			open.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			var active := bool(entry["enabled"])
 			var toggle := _button("toggle_" + host,"Вкл." if active else "Выкл.",row,_toggle.bind(host),true)
 			toggle.tooltip_text = "Выключить скрипт" if active else "Включить скрипт"
 			_button("delete_" + host,"Удалить",row,_delete.bind(host))
-	else:
-		_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_divide()
+	_script_tile("preset","Сонная лисичка",_content,_new_from_preset)
+
+
+func _divide() -> void:
+	var line := ColorRect.new()
+	line.mouse_filter = MOUSE_FILTER_IGNORE
+	line.color = Color("#dfafc5")
+	line.custom_minimum_size.y = 1
+	_content.add_child(line)
+
+
+func _script_tile(id: String, label: String, parent: Control, action: Callable) -> Button:
+	var tile := _button(id,label,parent,action,false,F)
+	tile.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tile.custom_minimum_size.y = 44
+	tile.add_theme_constant_override(&"icon_max_width",34)
+	tile.add_theme_constant_override(&"h_separation",11)
+	tile.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var normal := _skin(Color("#fff1f7"),Color("#dcabc2"),8)
+	normal.content_margin_right = 38
+	var hover := _skin(Color("#fce0ed"),Color("#cf92b0"),8)
+	hover.content_margin_right = 38
+	tile.add_theme_stylebox_override(&"normal",normal)
+	tile.add_theme_stylebox_override(&"hover",hover)
+	var arrow := _label("→")
+	arrow.mouse_filter = MOUSE_FILTER_IGNORE
+	arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	arrow.offset_left = -29
+	arrow.offset_right = -7
+	arrow.offset_top = -10
+	arrow.offset_bottom = 10
+	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tile.add_child(arrow)
+	return tile
 
 
 func _go_home() -> void:
