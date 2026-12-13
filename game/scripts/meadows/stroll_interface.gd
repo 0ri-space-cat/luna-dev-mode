@@ -14,6 +14,8 @@ const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
+const TurtlePaletteSlider = preload("res://ui/meadows_slice/turtle_palette_slider.gd")
 const TurtleCoat = preload("res://scripts/meadows/turtle_coat_profile.gd")
 const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const FOX_ID := "MEADOWS_FOX"
@@ -62,6 +64,9 @@ var _attachment_progress := 1.0
 var _attachment_start := Vector2.ZERO
 var _turtle: EntityBody
 var _turtle_cel: Sprite2D
+var _turtle_palette_panel: TurtlePaletteSlider
+var _turtle_paint_fx: PinkRain
+var _turtle_paint_rng := RandomNumberGenerator.new()
 var _ambient_patrols: Dictionary = {}
 var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
@@ -223,6 +228,58 @@ func _ready() -> void:
 			sprite.blink_period = 5.2
 			_turtle_cel = sprite
 			_turtle.add_child(_turtle_cel)
+			_attach_turtle_palette_panel(hud.get_parent() as CanvasLayer)
+
+
+func _attach_turtle_palette_panel(hud_layer: CanvasLayer) -> void:
+	if not developer_demo or not is_instance_valid(_turtle_cel):
+		return
+	_turtle_palette_panel = TurtlePaletteSlider.new()
+	hud_layer.add_child(_turtle_palette_panel)
+	_turtle_palette_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_turtle_palette_panel.offset_left = -242.0
+	_turtle_palette_panel.offset_right = 242.0
+	_turtle_palette_panel.offset_top = 25.0
+	_turtle_palette_panel.offset_bottom = 96.0
+	_turtle_palette_panel.amount_changed.connect(_preview_turtle_spectrum)
+	_turtle_palette_panel.apply_requested.connect(func(value: float) -> void:
+		_paint_turtle_spectrum(value)
+	)
+
+
+func _preview_turtle_spectrum(value: float) -> void:
+	var stop := TurtleCoat.spectrum_at(value)
+	if not stop.is_empty():
+		_turtle_palette_panel.show_blend(stop["from"],stop["to"],stop["t"])
+
+
+func _paint_turtle_spectrum(value: float, new_size := -1.0) -> bool:
+	if (not developer_demo or not is_instance_valid(_turtle_cel) or is_instance_valid(_turtle_paint_fx)
+			or not _target.is_empty() or not pause_world.mode.is_empty()):
+		return false
+	var stop := TurtleCoat.spectrum_at(value)
+	if stop.is_empty():
+		return false
+	_turtle_paint_fx = PinkRain.new()
+	_turtle_paint_fx.bind_sprite(_turtle_cel)
+	_turtle_paint_fx.painted.connect(func() -> void:
+		if is_instance_valid(_turtle_cel) and is_instance_valid(_turtle):
+			_turtle_cel.set_coat_palette_mix(stop["from"],stop["to"],stop["t"])
+			if new_size > 0.0:
+				_turtle.set_parameter("size",new_size)
+	)
+	_turtle_cel.add_child(_turtle_paint_fx)
+	return true
+
+
+func _quick_turtle_paint() -> bool:
+	if not is_instance_valid(_turtle):
+		return false
+	var current := float(_turtle.get_parameter("size"))
+	var target_size := _turtle_paint_rng.randf_range(.62,1.30)
+	if absf(target_size-current) < .07:
+		target_size = 1.28 if current < .95 else .65
+	return _paint_turtle_spectrum(_turtle_paint_rng.randf(),target_size)
 
 
 func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
@@ -443,7 +500,14 @@ func _sync_prism_inscriptions(dt: float) -> void:
 				_prism_zoom, _pane_motion.center, _pane_motion.tilt)
 
 
+func _can_use_turtle_palette_panel() -> bool:
+	return (is_instance_valid(_turtle_palette_panel) and _target.is_empty() and not hud.surveying
+		and not hud.catalog_open and not hud.map_large and not tool_window.visible and not hud.wheel_open)
+
+
 func _process(dt: float) -> void:
+	if is_instance_valid(_turtle_palette_panel):
+		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
@@ -491,6 +555,8 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if (_can_use_turtle_palette_panel() and _turtle_palette_panel.owns_pointer(event)):
+		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse:
 		_aim_pointer = event.position
 	if _prism_drag_input(event):
@@ -547,11 +613,15 @@ func _input(event: InputEvent) -> void:
 				var next := &"glacier" if _fox_cel.coat_palette == &"original" else &"original"
 				_fox_cel.set_coat_palette(next)
 				get_viewport().set_input_as_handled()
-			elif developer_demo and key == KEY_O and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_turtle_cel):
+			elif developer_demo and key == KEY_O and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_turtle_cel) and not is_instance_valid(_turtle_paint_fx):
 				var palettes: Array[StringName] = [&"original"]
 				palettes.append_array(TurtleCoat.PALETTES.keys())
 				var next_index := (palettes.find(_turtle_cel.coat_palette) + 1) % palettes.size()
 				_turtle_cel.set_coat_palette(palettes[next_index])
+				if is_instance_valid(_turtle_palette_panel):
+					_turtle_palette_panel.show_preset(palettes[next_index])
+				get_viewport().set_input_as_handled()
+			elif key == KEY_R and event.ctrl_pressed and event.shift_pressed and _quick_turtle_paint():
 				get_viewport().set_input_as_handled()
 			elif key==KEY_M:
 				fire.cancel_windup()

@@ -110,18 +110,43 @@ func set_coat_palette(id: StringName) -> bool:
 	return true
 
 
+## Mix corresponding shadow, midtone and highlight swatches, not sprite pixels.
+func set_coat_palette_mix(from_id: StringName, to_id: StringName, amount: float) -> bool:
+	if _coat_layers.is_empty() or not is_finite(amount):
+		return false
+	var from: Array = coat_palettes.get(from_id, [])
+	var to: Array = coat_palettes.get(to_id, [])
+	var count := 9 if coat_mask_has_trim else 6
+	if from.size() != count or to.size() != count:
+		return false
+	var t := clampf(amount,0.0,1.0)
+	if t <= 0.000001:
+		return set_coat_palette(from_id)
+	if t >= 0.999999:
+		return set_coat_palette(to_id)
+	var mixed: Array[Color] = []
+	for i in count:
+		mixed.append(Color(from[i]).lerp(Color(to[i]), t))
+	var cooling := lerpf(float(coat_cooling.get(from_id, 0.0)), float(coat_cooling.get(to_id, 0.0)), t)
+	coat_palette = &"blend"
+	_apply_coat_swatches(mixed, cooling)
+	return true
+
+
 func _apply_coat_palette() -> void:
-	if _coat_layers.is_empty():
-		return
-	var enabled := coat_palette != &"original"
+	var palette: Array = coat_palettes.get(coat_palette, [])
+	_apply_coat_swatches(palette, float(coat_cooling.get(coat_palette, 0.0)))
+
+
+func _apply_coat_swatches(palette: Array, cooling: float) -> void:
+	var enabled := not palette.is_empty()
 	for layer in _coat_layers:
 		layer.set_shader_parameter(&"coat_enabled", enabled)
-		layer.set_shader_parameter(&"cream_cooling", coat_cooling.get(coat_palette, 0.0))
+		layer.set_shader_parameter(&"cream_cooling", cooling)
 		layer.set_shader_parameter(&"coat_mask_has_trim", coat_mask_has_trim)
-		if enabled:
-			var palette: Array = coat_palettes[coat_palette]
-			for i in palette.size():
-				layer.set_shader_parameter(COAT_SLOTS[i], Color(palette[i]))
+		for i in palette.size():
+			var swatch: Color = palette[i] if palette[i] is Color else Color(palette[i])
+			layer.set_shader_parameter(COAT_SLOTS[i], swatch)
 	if enabled:
 		modulate = Color.WHITE
 

@@ -1,0 +1,109 @@
+extends Node2D
+## An effect for any Sprite2D with a full texture: fall, print, pulse, reveal.
+## Commit the actual change once, behind a completely inked silhouette.
+signal painted
+const STENCIL = preload("res://assets/meadows_slice/fx/pink_rain_stencil.gdshader")
+const START_PRINT := .59
+const PAINT_AT := .94
+const REVEAL_AT := 1.36
+const LENGTH := 1.59
+const INKS := [Color("#ed78c4"), Color("#82d3f0"), Color("#fae6a1"),
+	Color("#b49bef"), Color("#91e6ce"), Color("#f7a8c2")]
+const RAIN := [
+	Vector4(.46,.069,.48,.12), Vector4(.23,.155,.44,.10),
+	Vector4(.67,.233,.47,.13), Vector4(.05,.293,.43,.075),
+	Vector4(.84,.362,.42,.11), Vector4(.34,.422,.41,.09),
+	Vector4(.58,.483,.40,.075), Vector4(.98,.578,.35,.065),
+]
+const SLOPES := [.53,-.42,-.57,.46,-.53,.39,.45,-.58]
+var elapsed := 0.0
+var committed := false
+var _target: Sprite2D
+var _stencil := Sprite2D.new()
+var _mat := ShaderMaterial.new()
+var _art_rect := Rect2()
+var _art_rects := {}
+
+func bind_sprite(target: Sprite2D) -> void:
+	_target = target
+
+
+func _ready() -> void:
+	if not is_instance_valid(_target):
+		queue_free()
+		return
+	z_index = 8
+	_mat.shader = STENCIL
+	_stencil.material = _mat
+	add_child(_stencil)
+	_sync_stencil()
+
+
+func _sync_stencil() -> void:
+	var tex := _target.texture
+	if tex == null:
+		return
+	if _stencil.texture != tex:
+		_stencil.texture = tex
+		if not _art_rects.has(tex):
+			_art_rects[tex] = Rect2(tex.get_image().get_used_rect())
+		_art_rect = _art_rects[tex]
+	_stencil.flip_h = _target.flip_h
+	_stencil.flip_v = _target.flip_v
+	_stencil.offset = _target.offset
+	_stencil.centered = _target.centered
+	var dim := tex.get_size()
+	var first := _art_rect.position.y / dim.y
+	var last := _art_rect.end.y / dim.y
+	_stencil.visible = elapsed >= START_PRINT
+	var t := clampf((elapsed-START_PRINT)/(PAINT_AT-START_PRINT),0.0,1.0)
+	var top := lerpf(last,first,t)
+	var bottom := 1.0
+	if elapsed >= REVEAL_AT:
+		bottom = lerpf(last,first,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
+	_mat.set_shader_parameter(&"ink_rows",Vector2(top,bottom))
+	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
+	_mat.set_shader_parameter(&"ink", INKS[c])
+
+
+func _process(dt: float) -> void:
+	advance(dt)
+
+
+func advance(dt: float) -> void:
+	if not is_instance_valid(_target) or is_queued_for_deletion():
+		return
+	elapsed += maxf(dt,0.0)
+	_sync_stencil()
+	if elapsed >= PAINT_AT and not committed:
+		committed = true
+		painted.emit()
+	if elapsed >= LENGTH:
+		queue_free()
+	else:
+		queue_redraw()
+
+
+func _draw() -> void:
+	if not is_instance_valid(_target) or _target.texture == null:
+		return
+	var sprite_rect := _target.get_rect()
+	var art_left := _art_rect.position.x
+	if _target.flip_h:
+		art_left = sprite_rect.size.x - _art_rect.end.x
+	var w := _art_rect.size.x
+	var ground := sprite_rect.position.y + _art_rect.end.y
+	for i in RAIN.size():
+		var entry: Vector4 = RAIN[i]
+		var p := (elapsed-entry.y)/entry.z
+		if p <= 0.0 or p >= 1.0:
+			continue
+		var x := sprite_rect.position.x + art_left + entry.x*w
+		var y := ground - maxf(330.0,w*1.9)*(1.0-pow(p,1.43))
+		var tail := w * (.37 + .042*(i%3)) * (1.0 - .88*smoothstep(.78,1.0,p))
+		var half := entry.w*w*.5
+		var cut: float = SLOPES[i]*half
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(x-half,y-tail-cut), Vector2(x+half,y-tail+cut),
+			Vector2(x+half,y+cut), Vector2(x-half,y-cut),
+		]),INKS[i%INKS.size()])
