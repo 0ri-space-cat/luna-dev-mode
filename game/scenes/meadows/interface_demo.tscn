@@ -9,6 +9,7 @@ script = ExtResource("1")
 developer_demo = true
 tool_showcase_enabled = true
 remote_enabled = true
+notebook_enabled = true
 
 [node name="Readout" type="Label" parent="."]
 visible = false

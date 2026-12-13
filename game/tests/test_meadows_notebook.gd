@@ -1,0 +1,156 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _key(world: Node, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	world._input(event)
+
+
+func _aim(world: Node, at: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	world._input(event)
+
+
+func _click(world: Node, at: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	world._input(event)
+
+
+func _art_point(world: Node, id: String) -> Vector2:
+	var s: Sprite2D = world._visual_for_target(id)
+	return s.get_global_transform_with_canvas() * s.get_rect().get_center()
+
+
+func _button(notebook: Control, id: String) -> void:
+	var button: Button = notebook._controls[id]
+	assert(button.visible and not button.disabled)
+	button.pressed.emit()
+	await process_frame
+	await process_frame
+
+
+func _drop_point(world: Node, donut: Node) -> Vector2:
+	var h: float = world.actor.motion.elevation
+	for radius in [51.0,66.0,81.0,95.0]:
+		for i in 32:
+			var p: Vector2 = world.actor.position + Vector2.from_angle(i*TAU/32) * radius
+			var screen: Vector2 = world.get_viewport().get_canvas_transform() * (p-Vector2(0,h))
+			if world._can_drop_at(donut,p,h) and world.hud.hit(screen).is_empty() and world.world_hit(screen).is_empty():
+				return screen
+	return Vector2.INF
+
+
+func _drop(world: Node, donut: Node, at: Vector2) -> void:
+	var index: int = world.hud.items.find(donut.entity_id)
+	assert(index >= 0 and donut.stowed)
+	var slot: Vector2 = world.hud.screen(world.hud.slot_rect(index).get_center())
+	_click(world,slot,true)
+	_aim(world,at)
+	_click(world,at,false)
+
+
+func _capture(name: String) -> void:
+	var folder := OS.get_environment("NOTEBOOK_CAPTURE")
+	if not folder.is_empty():
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(folder.path_join(name)) == OK)
+
+
+func _test() -> void:
+	if not OS.get_environment("NOTEBOOK_CAPTURE").is_empty():
+		root.content_scale_size = Vector2i(1280,720)
+		root.size = Vector2i(1280,720)
+	var world := Entry.instantiate()
+	root.add_child(world)
+	await physics_frame
+	var notebook = world.notebook
+	var donut = world.entities.get_entity("DONUT")
+	var fox = world._fox
+	world.actor.position = fox.position - Vector2(63, 0)
+	world.actor.motion.reset_on_surface(world.actor.position,0.0)
+	world.cam.position_smoothing_enabled = false
+	await physics_frame
+	assert(notebook != null and world.hud.activate_tool("laptop"))
+	assert(donut.stowed and not fox.get_parameter("asleep"))
+	_key(world,KEY_ENTER)
+	assert(notebook.mode == "home")
+	await _capture("01 — Ноутбук.png")
+	await _button(notebook,"new")
+	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
+	_key(world,KEY_ESCAPE)
+
+	world.hud.bag_open = true
+	var point := _drop_point(world,donut)
+	assert(point.is_finite())
+	_drop(world,donut,point)
+	assert(not donut.stowed and not fox.get_parameter("asleep") and notebook.runs == 0)
+	world.hud.bag_open = false
+	_aim(world,_art_point(world,"DONUT"))
+	_key(world,KEY_E)
+	assert(notebook.mode == "installed" and notebook.host_id == "DONUT")
+	await _button(notebook,"add")
+	assert(notebook.mode == "edit")
+	await _button(notebook,"then")
+	assert(notebook.mode == "fox_pick" and world.pause_world.mode == "editor")
+	var target := _art_point(world,fox.entity_id)
+	_aim(world,target)
+	assert(notebook._hover == fox.entity_id)
+	await _capture("02 — Выбор лисички.png")
+	_click(world,target,true)
+	assert(notebook.target_id == fox.entity_id and world.pause_world.mode.is_empty())
+	await _button(notebook,"code")
+	assert(notebook.mode == "code")
+	await _capture("03 — Код скрипта.png")
+	notebook._code.text = "WHEN SELF.DROPPED THEN MOVE FOX TO STATION"
+	await _button(notebook,"done")
+	assert(notebook.mode == "code" and not notebook._error.text.is_empty())
+	notebook._code.text = "  when self . dropped\n   then set FOX . is_asleep=ON "
+	await _button(notebook,"done")
+	assert(notebook.mode == "edit" and not fox.get_parameter("asleep"))
+	await _button(notebook,"install")
+	assert(notebook.mode == "installed" and notebook.installs == 1 and notebook.runs == 0)
+	_key(world,KEY_ESCAPE)
+	world.hud.bag_open = true
+	var slot: int = world.hud.items.find("")
+	assert(slot >= 0)
+	var empty: Vector2 = world.hud.screen(world.hud.slot_rect(slot).get_center())
+	_click(world,_art_point(world,"DONUT"),true)
+	_aim(world,empty)
+	_click(world,empty,false)
+	assert(donut.stowed)
+	_drop(world,donut,point)
+	assert(not donut.stowed and fox.get_parameter("asleep") and notebook.runs == 1)
+	assert(world.entities.get_entity("DONUT") == donut and world.entities.get_entity(fox.entity_id) == fox)
+	fox.set_parameter("asleep",false)
+	world.hud.bag_open = false
+	_aim(world,_art_point(world,"DONUT"))
+	_key(world,KEY_E)
+	assert(notebook.mode == "installed")
+	await _button(notebook,"toggle")
+	assert(not notebook.installed["DONUT"]["enabled"])
+	_key(world,KEY_ESCAPE)
+	world.hud.bag_open = true
+	slot = world.hud.items.find("")
+	empty = world.hud.screen(world.hud.slot_rect(slot).get_center())
+	_click(world,_art_point(world,"DONUT"),true)
+	_aim(world,empty)
+	_click(world,empty,false)
+	assert(donut.stowed)
+	_drop(world,donut,point)
+	assert(not donut.stowed and not fox.get_parameter("asleep") and notebook.runs == 1)
+	world.queue_free()
+	await process_frame
+	print("MEADOWS NOTEBOOK OK: physical donut, repaired draft, exact fox, enabled vs disabled, no copy.")
+	quit()

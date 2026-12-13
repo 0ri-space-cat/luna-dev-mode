@@ -1,0 +1,421 @@
+extends Control
+## Thin alpha adapter: one real notebook script, attached to one physical donut.
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Language = preload("res://scripts/runtime2d/yuki_script_language_v1.gd")
+const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
+const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const PRESET := "WHEN SELF.DROPPED\n   THEN SET FOX.IS_ASLEEP = ON"
+const INK := Color("#48283c")
+const ROSE := Color("#f3a5c5")
+const WHITE := Color("#fffafd")
+const EDGE := Color("#d28ba9")
+const F = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
+const D = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
+const ART = preload("res://assets/meadows_slice/ui/tools/showcase/laptop.webp")
+const MAX_INSTALLED := 16
+
+var view: Node
+var mode := ""
+var host_id := ""
+var target_id := ""
+var installed: Dictionary = {}
+var source := PRESET
+var installs := 0
+var runs := 0
+var _language := Language.new()
+var _hover := ""
+var _shell := PanelContainer.new()
+var _content := VBoxContainer.new()
+var _title: Label
+var _code: CodeEdit
+var _error: Label
+var _paused_for_pick := false
+var _controls: Dictionary = {}
+
+
+func setup(world: Node, hud_layer: CanvasLayer) -> void:
+	view = world
+	hud_layer.add_child(self)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	z_index = 32
+	_shell.name = "NotebookWindow"
+	add_child(_shell)
+	var border := _skin(WHITE, EDGE, 10)
+	border.set_border_width_all(3)
+	border.shadow_color = Color("#71375446")
+	border.shadow_size = 5
+	border.shadow_offset = Vector2(0, 3)
+	border.content_margin_left = 16
+	border.content_margin_right = 16
+	border.content_margin_top = 12
+	border.content_margin_bottom = 12
+	_shell.add_theme_stylebox_override(&"panel", border)
+	_shell.add_child(_content)
+	_content.add_theme_constant_override(&"separation", 9)
+	resized.connect(_layout_window)
+	hide()
+
+
+func has_focus_mode() -> bool:
+	return not mode.is_empty()
+
+
+func _skin(fill: Color, edge: Color, radius: int = 8) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	return style
+
+
+func _label(text: String, pixel: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override(&"font_color", INK)
+	label.add_theme_font_size_override(&"font_size", 13 if pixel else 16)
+	if pixel:
+		label.add_theme_font_override(&"font", PIXEL)
+	return label
+
+
+func _button(id: String, title: String, parent: Control, action: Callable, strong: bool = false, art: Texture2D = null) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.icon = art
+	button.add_theme_constant_override(&"icon_max_width", 32)
+	button.custom_minimum_size.y = 36
+	button.add_theme_font_size_override(&"font_size", 16)
+	for state in [&"font_color",&"font_pressed_color",&"font_hover_color",&"font_focus_color"]:
+		button.add_theme_color_override(state, INK)
+	button.add_theme_stylebox_override(&"normal", _skin(ROSE if strong else Color("#fff1f8"), EDGE))
+	button.add_theme_stylebox_override(&"hover", _skin(Color("#f8c5dd"), EDGE))
+	button.add_theme_stylebox_override(&"pressed", _skin(Color("#ec9cbe"), EDGE))
+	button.add_theme_stylebox_override(&"focus", _skin(Color.TRANSPARENT, Color("#ac537c")))
+	button.pressed.connect(action, CONNECT_DEFERRED)
+	parent.add_child(button)
+	_controls[id] = button
+	return button
+
+
+func _row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 9)
+	_content.add_child(row)
+	return row
+
+
+func _layout_window() -> void:
+	var w := minf(686.0 if mode in ["edit","host_pick","fox_pick","code"] else 466.0, size.x - 24.0)
+	_shell.custom_minimum_size.x = maxf(290.0,w)
+	_shell.reset_size()
+	var y := 100.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 100.0)
+	_shell.position = Vector2(roundf((size.x - _shell.size.x) * .5), y)
+	queue_redraw()
+
+
+func _screen(next: String) -> void:
+	mode = next
+	_hover = ""
+	_controls.clear()
+	for child in _content.get_children():
+		_content.remove_child(child)
+		child.queue_free()
+	show()
+	var title := _row()
+	var portrait := TextureRect.new()
+	portrait.texture = ART
+	portrait.custom_minimum_size = Vector2(26,26)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title.add_child(portrait)
+	_title = _label("Пончик" if mode == "installed" else "Ноутбук", true)
+	_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.add_child(_title)
+	if mode in ["edit","host_pick","fox_pick"]:
+		_button("code","</>",title,_open_code).tooltip_text = "Код"
+	_button("close","×",title,_close)
+	match mode:
+		"home":
+			var row := _row()
+			var mine := _label("Мои скрипты")
+			mine.size_flags_horizontal = SIZE_EXPAND_FILL
+			row.add_child(mine)
+			_button("new","＋",row,_new_script,true).tooltip_text = "Новый скрипт"
+			_button("preset","Сонная лисичка",_content,_new_script,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
+		"edit","host_pick","fox_pick":
+			var row := _row()
+			var when_text := "Пончик выброшен" if not host_id.is_empty() else "Выбрать пончик"
+			var then_text := "Выбрать лисичку" if target_id.is_empty() else ("Лисичка засыпает" if _sleep_value() else "Лисичка просыпается")
+			var when := _button("when",when_text,row,_begin_pick.bind("host_pick"),mode == "host_pick",D)
+			when.size_flags_horizontal = SIZE_EXPAND_FILL
+			var then := _button("then",then_text,row,_begin_pick.bind("fox_pick"),mode == "fox_pick",F)
+			then.size_flags_horizontal = SIZE_EXPAND_FILL
+			var footer := _row()
+			var hint := _label("Выбери пончик" if mode == "host_pick" else ("Выбери лисичку" if mode == "fox_pick" else ""))
+			hint.size_flags_horizontal = SIZE_EXPAND_FILL
+			footer.add_child(hint)
+			if mode != "edit":
+				_button("cancel_pick","Отмена",footer,_finish_pick)
+			elif _binding_ok():
+				_button("install","Установить",footer,_install,true)
+		"installed":
+			var entry: Dictionary = installed.get(host_id,{})
+			if entry.is_empty():
+				_button("add","＋  Сонная лисичка",_content,_use_preset,false,F)
+			else:
+				var active := bool(entry["enabled"])
+				var row := _row()
+				var name_label := _label("Сонная лисичка" if entry["program"]["action"]["value"] else "Бодрая лисичка")
+				name_label.size_flags_horizontal = SIZE_EXPAND_FILL
+				row.add_child(name_label)
+				var toggle := _button("toggle","Вкл." if active else "Выкл.",row,_toggle,true)
+				toggle.tooltip_text = "Выключить скрипт" if active else "Включить скрипт"
+				_button("delete","Удалить",row,_delete)
+		"code":
+			_code = CodeEdit.new()
+			_code.text = source
+			_code.custom_minimum_size.y = 115
+			_code.gutters_draw_line_numbers = true
+			_code.indent_automatic = true
+			_code.indent_use_spaces = true
+			_code.indent_size = 3
+			_code.add_theme_color_override(&"font_color", INK)
+			_code.add_theme_stylebox_override(&"normal", _skin(Color("#fcf6fa"), EDGE))
+			var colors := CodeHighlighter.new()
+			for word in ["WHEN","IF","THEN","EVERY","MIN"]:
+				colors.add_keyword_color(word,Color("#a23176"))
+			for word in ["SELF","FOX"]:
+				colors.add_keyword_color(word,Color("#226385"))
+			colors.add_keyword_color("DROPPED",Color("#925a21"))
+			colors.add_keyword_color("SET",Color("#157568"))
+			colors.add_member_keyword_color("IS_ASLEEP",Color("#6545a0"))
+			colors.add_member_keyword_color("IS_ALIVE",Color("#6545a0"))
+			colors.add_keyword_color("ON",Color("#187657"))
+			colors.add_keyword_color("OFF",Color("#187657"))
+			_code.syntax_highlighter = colors
+			_code.code_completion_enabled = true
+			_code.code_completion_prefixes = ["."]
+			_code.code_completion_requested.connect(_complete)
+			_content.add_child(_code)
+			var footer := _row()
+			_error = _label("")
+			_error.size_flags_horizontal = SIZE_EXPAND_FILL
+			footer.add_child(_error)
+			_button("done","Готово",footer,_accept_code,true)
+	_layout_window.call_deferred()
+
+
+func _complete() -> void:
+	var prefix := _code.get_line(_code.get_caret_line()).substr(0, _code.get_caret_column()).to_upper()
+	if prefix.contains("FOX."):
+		_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "IS_ASLEEP", "IS_ASLEEP", Color("#6545a0"))
+		if prefix.strip_edges().begins_with("IF ") or (" IF " in prefix and not " THEN " in prefix):
+			_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "IS_ALIVE", "IS_ALIVE", Color("#6545a0"))
+	elif prefix.contains("SELF.") and prefix.contains("WHEN"):
+		_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "DROPPED", "DROPPED", Color("#925a21"))
+	_code.update_code_completion_options(true)
+
+
+func _new_script() -> void:
+	host_id = ""
+	target_id = ""
+	source = PRESET
+	_screen("edit")
+
+
+func _use_preset() -> void:
+	if not _is_donut(host_id):
+		return
+	target_id = ""
+	source = PRESET
+	_screen("edit")
+
+
+func _sleep_value() -> bool:
+	var result := _language.parse(source)
+	return bool(result["program"]["action"]["value"]) if result.ok else true
+
+
+func _open_code() -> void:
+	if _paused_for_pick:
+		_finish_pick()
+	_screen("code")
+
+
+func _accept_code() -> void:
+	var parsed := _validate_source(_code.text)
+	if parsed.is_empty():
+		_error.text = "Здесь доступны бросок пончика и сон лисички"
+		return
+	source = _language.format_program(parsed)
+	_screen("edit")
+
+
+func _begin_pick(kind: String) -> void:
+	if not _paused_for_pick:
+		_paused_for_pick = view.pause_world.begin(Pause.EDITOR, view.layer, view.actor)
+		if not _paused_for_pick:
+			return
+	_screen(kind)
+
+
+func _finish_pick() -> void:
+	if _paused_for_pick:
+		view.pause_world.finish()
+		_paused_for_pick = false
+	_screen("edit")
+
+
+func _close() -> void:
+	if _paused_for_pick:
+		view.pause_world.finish()
+		_paused_for_pick = false
+	mode = ""
+	_hover = ""
+	hide()
+
+
+func _body(id: String) -> Body:
+	return view.entities.get_entity(id) as Body
+
+
+func _is_donut(id: String) -> bool:
+	var body := _body(id)
+	return is_instance_valid(body) and view._inventory_bodies.get(id) == body and view.hud.item_art_key(id) == "donut"
+
+
+func _is_fox(id: String) -> bool:
+	var body := _body(id)
+	return is_instance_valid(body) and body == view._fox and not body.stowed and body.visible
+
+
+func _binding_ok() -> bool:
+	return _is_donut(host_id) and _is_fox(target_id)
+
+
+func _validate_source(text: String) -> Dictionary:
+	var parsed := _language.parse(text)
+	if not parsed.ok:
+		return {}
+	var program: Dictionary = parsed.program
+	var guard: Dictionary = program.condition
+	var action: Dictionary = program.action
+	if program.trigger != {"kind":"WHEN","source":"SELF","event":"DROPPED"} 			or action.get("kind") != "SET" or action.get("target") != "FOX" or action.get("field") != "IS_ASLEEP":
+		return {}
+	if not guard.is_empty() and (guard.target != "FOX" or guard.field != "IS_ALIVE"):
+		return {}
+	return program
+
+
+func _install() -> void:
+	if not _binding_ok() or (not installed.has(host_id) and installed.size() >= MAX_INSTALLED):
+		return
+	var parsed := _validate_source(source)
+	if parsed.is_empty():
+		return
+	installed[host_id] = {"target":target_id,"program":parsed,"enabled":true}
+	installs += 1
+	_screen("installed")
+
+
+func _toggle() -> void:
+	if _is_donut(host_id) and installed.has(host_id):
+		installed[host_id]["enabled"] = not installed[host_id]["enabled"]
+		_screen("installed")
+
+
+func _delete() -> void:
+	installed.erase(host_id)
+	_screen("installed")
+
+
+func on_dropped(body: Body) -> void:
+	var id := body.entity_id
+	var entry: Dictionary = installed.get(id,{})
+	if entry.is_empty() or not entry["enabled"] or not _is_donut(id) or body.stowed:
+		return
+	var target: String = entry["target"]
+	if not _is_fox(target):
+		return
+	var fox := _body(target)
+	if not fox.get_parameter("alive") or fox.is_attached() or fox._rider != null 			or fox.get_world_location_id() != body.get_world_location_id():
+		return
+	var guard: Dictionary = entry["program"]["condition"]
+	if not guard.is_empty() and guard["value"] != fox.get_parameter("alive"):
+		return
+	var action: Dictionary = entry["program"]["action"]
+	if fox.set_parameter("asleep",action["value"]):
+		runs += 1
+
+
+func _candidate(point: Vector2) -> String:
+	if not point.is_finite() or not view.hud.hit(point).is_empty() or _shell.get_global_rect().has_point(point):
+		return ""
+	var id: String = view.world_hit(point)
+	if mode == "host_pick" and _is_donut(id) and view._body_reachable(_body(id)):
+		return id
+	if mode == "fox_pick" and _is_fox(id):
+		return id
+	return ""
+
+
+func route(event: InputEvent) -> bool:
+	var key: Key = KEY_NONE
+	if event is InputEventKey and event.pressed and not event.echo:
+		key = view._event_key(event)
+	if has_focus_mode():
+		if key == KEY_ESCAPE:
+			if _paused_for_pick:
+				_finish_pick()
+			else:
+				_close()
+			get_viewport().set_input_as_handled()
+		elif mode in ["host_pick","fox_pick"] and event is InputEventMouse:
+			_hover = _candidate(event.position)
+			queue_redraw()
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _hover.is_empty():
+				if mode == "host_pick":
+					host_id = _hover
+				else:
+					target_id = _hover
+				_finish_pick()
+				get_viewport().set_input_as_handled()
+		return true
+	if key not in [KEY_ENTER,KEY_KP_ENTER,KEY_E] or not view._can_use_scene_controls() 			or view.hud.catalog_open or view.hud.active_tool() != "laptop" or not view.tool_is_carried("laptop") 			or not view._drag_id.is_empty():
+		return false
+	view.fire.cancel_windup()
+	if key == KEY_E:
+		var point: Vector2 = view._aim_pointer
+		if not point.is_finite():
+			point = get_viewport().get_mouse_position()
+		var id: String = view.world_hit(point) if view.hud.hit(point).is_empty() else ""
+		if _is_donut(id) and view._body_reachable(_body(id)):
+			host_id = id
+			_screen("installed")
+	else:
+		host_id = ""
+		target_id = ""
+		_screen("home")
+	get_viewport().set_input_as_handled()
+	return true
+
+
+func _draw() -> void:
+	if _hover.is_empty():
+		return
+	var art: Sprite2D = view._visual_for_target(_hover)
+	if not is_instance_valid(art):
+		return
+	var r := (art.get_global_transform_with_canvas() * art.get_rect()).grow(6)
+	for edge in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
+		var c: Vector2 = r.get_center() - r.size * edge * .5
+		draw_line(c,c+Vector2(edge.x*12,0),Color("#8d4771"),4.0,true)
+		draw_line(c,c+Vector2(0,edge.y*12),Color("#8d4771"),4.0,true)
+		draw_line(c,c+Vector2(edge.x*11,0),Color("#ffdded"),2.0,true)
+		draw_line(c,c+Vector2(0,edge.y*11),Color("#ffdded"),2.0,true)

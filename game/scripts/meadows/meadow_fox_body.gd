@@ -58,7 +58,7 @@ func _panic_drive() -> Vector2:
 
 
 func can_edit_parameter(key: String) -> bool:
-	return key in Parameters.FOX_FIELDS or super.can_edit_parameter(key)
+	return key == "asleep" or key in Parameters.FOX_FIELDS or super.can_edit_parameter(key)
 
 func set_parameter(key: String, value: Variant) -> bool:
 	if key in Parameters.FOX_FIELDS:

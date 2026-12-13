@@ -17,6 +17,8 @@ const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
+const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
+var notebook: Notebook
 const TurtlePaletteSlider = preload("res://ui/meadows_slice/turtle_palette_slider.gd")
 const TurtleCoat = preload("res://scripts/meadows/turtle_coat_profile.gd")
 const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
@@ -51,6 +53,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
 @export var remote_enabled := false
+@export var notebook_enabled := false
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 const LOOK_DEADZONE := 34.0
@@ -157,6 +160,9 @@ func _ready() -> void:
 		remote = Remote.new()
 		remote.setup(self,hud_layer)
 		add_child(remote)
+	if notebook_enabled and tool_showcase_enabled:
+		notebook = Notebook.new()
+		notebook.setup(self,hud_layer)
 	hud_layer.add_child(tool_window)
 	tool_window.dismissed.connect(tool_window.hide)
 	tool_window.spell_selected.connect(_choose_tool_spell)
@@ -431,7 +437,7 @@ func _update_fox_attachments(dt: float) -> void:
 
 
 func _keyboard_movement() -> Vector2:
-	return Vector2.ZERO if tool_window.visible or hud.catalog_open or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
+	return Vector2.ZERO if tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
 
 
 func _layout_fox_rider() -> void:
@@ -568,6 +574,8 @@ func _input(event: InputEvent) -> void:
 		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse:
 		_aim_pointer = event.position
+	if is_instance_valid(notebook) and notebook.route(event):
+		return
 	if is_instance_valid(remote) and remote.route(event):
 		return
 	if _prism_drag_input(event):
@@ -1321,6 +1329,8 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		body._sync_projection()
 		backpack.items[_drag_slot] = ""
 		hud.slot_selected = -1
+		if is_instance_valid(notebook):
+			notebook.on_dropped(body)
 	else:
 		return
 	_refresh_bag()
