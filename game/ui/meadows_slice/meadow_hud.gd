@@ -42,6 +42,7 @@ const PRISM_ICON_TO_RADIUS := 1.48
 const CATALOG_BOUNDS := Rect2(364, 100, 552, 520)
 const CATALOG_HUB := Vector2(42, 30)
 const CATALOG_NAMES := {
+	"remote":"Пульт",
 	"prism":"Призма", "gravity-gun":"Гравипушка", "portal-gun":"Портал-ган",
 	"compass":"Грави-компас", "camera":"Камера", "laptop":"Ноутбук",
 	"hourglass":"Песочные\nчасы", "time-button":"Кнопка\nвремени", "mia-lab":"Лаборатория",
@@ -156,6 +157,7 @@ var bag_open := false:
 		if _bag_art.is_inside_tree():
 			_update_bag_art()
 		queue_redraw()
+var instance_item_art := {}
 var items: Array[String] = ["HEALTH_POTION","MAP","DONUT","","",""]
 var locked_slots: Array[int] = []
 var slot_selected := -1
@@ -399,6 +401,10 @@ func slot_rect(i: int) -> Rect2:
 	var center := Vector2(170.5 + 56 * (i % BAG_COLUMNS), 667.5 - 53 * row)
 	return Rect2(center - Vector2(26.5, 26.5), Vector2(53, 53))
 
+func item_art_key(id: String) -> String:
+	return str(instance_item_art.get(id,ITEM_ART.get(id,"")))
+
+
 func active_tool() -> String:
 	return available_tools[tool_index]
 
@@ -543,6 +549,8 @@ func catalog_ui_point(point: Vector2) -> Vector2:
 
 
 func catalog_tile(index: int) -> Rect2:
+	if available_tools.size() > 16:
+		return Rect2(CATALOG_BOUNDS.position + Vector2(17 + (index % 5) * 104,57 + floori(index / 5.0) * 107),Vector2(98,100))
 	return Rect2(CATALOG_BOUNDS.position + Vector2(22 + (index % 4) * 129, 57 + floori(index / 4.0) * 107), Vector2(121, 100))
 
 
@@ -614,7 +622,7 @@ func draw_inventory_cards() -> void:
 		if items[i].is_empty():
 			draw_circle(Vector2.ZERO, 1.35, Color("#f0c2ffb0"), true, -1.0, true)
 		else:
-			draw_texture_rect(art("inventory/items/" + ITEM_ART[items[i]]),
+			draw_texture_rect(art("inventory/items/" + item_art_key(items[i])),
 				Rect2(-16.5, -16.5, 33, 33), false)
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
@@ -674,8 +682,8 @@ func _draw() -> void:
 			ghost = wand_presentation()["art"]
 		elif dragged_item.begins_with("TOOL_PREVIEW/"):
 			ghost = showcase_tool_art(dragged_item.trim_prefix("TOOL_PREVIEW/"))
-		elif ITEM_ART.has(dragged_item):
-			ghost = art("inventory/items/" + ITEM_ART[dragged_item])
+		elif not item_art_key(dragged_item).is_empty():
+			ghost = art("inventory/items/" + item_art_key(dragged_item))
 		if ghost != null:
 			draw_texture_rect(ghost, Rect2(drag_screen - Vector2.ONE * 17.0 * k, Vector2.ONE * 34.0 * k), false,
 				Color(1.0, 1.0, 1.0, .85))
@@ -868,7 +876,7 @@ func draw_catalog() -> void:
 				border.border_color = SELECT_CORE if width == 1 else Color(SELECT_GLOW,.23 if width == 6 else .56)
 				border.set_border_width_all(width)
 				draw_style_box(border,tile)
-		paint_tool_foreground(tile.position + Vector2(60.5,34),61.0,id,1.0 if carried else .35)
+		paint_tool_foreground(tile.position + Vector2(tile.size.x * .5,34),61.0,id,1.0 if carried else .35)
 		# Stars sit in their own target; clicking them never changes the active tool.
 		var star := catalog_star(tile)
 		var pinned := favorites.has(id)
@@ -876,10 +884,10 @@ func draw_catalog() -> void:
 		var lines: PackedStringArray = catalog_label(id).split("\n")
 		for line in lines.size():
 			var font_size := 9
-			while font_size > 7 and PIXEL.get_string_size(lines[line],HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > 85.0:
+			while font_size > 7 and PIXEL.get_string_size(lines[line],HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > tile.size.x-30.0:
 				font_size -= 1
 			draw_string(PIXEL,tile.position + Vector2(7,81 + line * 11 if lines.size() > 1 else 88),
-				lines[line],HORIZONTAL_ALIGNMENT_LEFT,85,font_size,INK)
+				lines[line],HORIZONTAL_ALIGNMENT_LEFT,tile.size.x-30,font_size,INK)
 
 
 func draw_catalog_star(center: Vector2, pinned: bool, enabled: bool, hovered: bool) -> void:

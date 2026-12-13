@@ -4,3 +4,4 @@
 
 [node name="MeadowsToolShowcase" instance=ExtResource("1")]
 tool_showcase_enabled = true
+remote_enabled = false

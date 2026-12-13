@@ -15,6 +15,8 @@ const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
+const Remote = preload("res://scripts/meadows/meadow_remote.gd")
+var remote: Remote
 const TurtlePaletteSlider = preload("res://ui/meadows_slice/turtle_palette_slider.gd")
 const TurtleCoat = preload("res://scripts/meadows/turtle_coat_profile.gd")
 const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
@@ -48,6 +50,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var qa_turtle_enabled := false
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
+@export var remote_enabled := false
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 const LOOK_DEADZONE := 34.0
@@ -148,6 +151,12 @@ func _ready() -> void:
 	hud_layer.add_child(editor)
 	editor.submitted.connect(commit_target)
 	editor.dismissed.connect(close_target)
+	if developer_demo and tool_showcase_enabled and remote_enabled:
+		hud.available_tools.append("remote")
+		hud.favorites[6] = "remote"
+		remote = Remote.new()
+		remote.setup(self,hud_layer)
+		add_child(remote)
 	hud_layer.add_child(tool_window)
 	tool_window.dismissed.connect(tool_window.hide)
 	tool_window.spell_selected.connect(_choose_tool_spell)
@@ -422,7 +431,7 @@ func _update_fox_attachments(dt: float) -> void:
 
 
 func _keyboard_movement() -> Vector2:
-	return Vector2.ZERO if tool_window.visible or hud.catalog_open else super._keyboard_movement()
+	return Vector2.ZERO if tool_window.visible or hud.catalog_open or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
 
 
 func _layout_fox_rider() -> void:
@@ -521,7 +530,7 @@ func _process(dt: float) -> void:
 		editor.modulate.a = selection.panel_opacity()
 		editor.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
-		get_window().has_focus() and _can_use_scene_controls() and _drag_id.is_empty() and not _pane_motion.dragging, dt)
+		get_window().has_focus() and _can_use_scene_controls() and not (is_instance_valid(remote) and remote.has_focus_mode()) and _drag_id.is_empty() and not _pane_motion.dragging, dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
 
@@ -559,6 +568,8 @@ func _input(event: InputEvent) -> void:
 		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse:
 		_aim_pointer = event.position
+	if is_instance_valid(remote) and remote.route(event):
+		return
 	if _prism_drag_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -877,7 +888,7 @@ func target_schema(id: String) -> Dictionary:
 		if rec==null:return _single("Карта","Карта",_readonly("LOCATION",LevelID))
 		var field:=parameters.get_spec(rec.category,"portions").duplicate()
 		field["value"]=rec.get_parameter("portions")
-		return _single(ITEM_NAMES[item],"Расходник",field)
+		return _single(str(ITEM_NAMES.get(item,rec.display_name)),"Расходник",field)
 	return {}
 
 func _single(title:String,tab:String,field:Dictionary)->Dictionary:
@@ -1349,7 +1360,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			return {}
 		var spec: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
 		spec["value"] = body.get_parameter(key)
-		return _single(ITEM_NAMES[body.entity_id], "Общее", spec)
+		return _single(str(ITEM_NAMES.get(body.entity_id,body.record.display_name)), "Общее", spec)
 	var tabs := {}
 	for tab: String in Parameters.EDITOR_TABS:
 		var applicable: Array[Dictionary] = []

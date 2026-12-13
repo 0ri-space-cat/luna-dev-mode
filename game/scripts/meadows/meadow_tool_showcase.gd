@@ -1,11 +1,12 @@
 extends RefCounted
-## Approved art register for the isolated visual-only F6 tool showcase.
+## Art register for tools available in the meadows sandbox.
 ## Neither membership nor a ground prop grants a campaign tool or ability.
 const IDs: Array[String] = [
 	"wand","prism","gravity-gun","portal-gun","compass","camera","laptop","hourglass",
 	"time-button","mia-lab","lantern","catalog","luna-door","tamagotchi","bestiary","stamp",
 ]
 const LABELS := {
+	"remote":"Пульт",
 	"wand":"Палочка Луны","prism":"Призма","gravity-gun":"Гравипушка","portal-gun":"Портал-ган",
 	"compass":"Гравитационный компас","camera":"Камера наблюдения","laptop":"Ноутбук Юки",
 	"hourglass":"Песочные часы","time-button":"Кнопка времени","mia-lab":"Лаборатория Мии",
@@ -15,6 +16,7 @@ const LABELS := {
 const PRISM = preload("res://assets/meadows_slice/ui/tools/art/prism.webp")
 const ROOT := "res://assets/meadows_slice/ui/tools/showcase/"
 const GROUND_EDGE := {
+	"remote":46.0,
 	"prism":42.0,"gravity-gun":57.0,"portal-gun":62.0,"compass":44.0,
 	"camera":54.0,"laptop":51.0,"hourglass":44.0,"time-button":38.0,
 	"mia-lab":51.0,"lantern":44.0,"catalog":63.0,"luna-door":80.0,
@@ -25,7 +27,7 @@ static var _visuals: Dictionary = {}
 
 
 static func visual(id: String) -> Texture2D:
-	if id == "wand" or not IDs.has(id):
+	if id == "wand" or not (IDs.has(id) or id == "remote"):
 		return null
 	if not _visuals.has(id):
 		var source: Texture2D = PRISM if id == "prism" else load(ROOT + id + ".webp")

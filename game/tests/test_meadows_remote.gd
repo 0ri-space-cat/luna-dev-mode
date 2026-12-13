@@ -1,0 +1,135 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+func _key(world: Node,key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	world._input(event)
+
+func _pointer(world: Node,where: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = where
+	world._input(event)
+
+func _click(world: Node,where: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = where
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	world._input(event)
+
+func _capture(name: String) -> void:
+	var out := OS.get_environment("REMOTE_CAPTURE")
+	if not out.is_empty():
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(out.path_join(name)) == OK)
+
+func _test() -> void:
+	if not OS.get_environment("REMOTE_CAPTURE").is_empty():
+		root.content_scale_size = Vector2i(1280,720)
+		root.size = Vector2i(1280,720)
+	var world := Entry.instantiate()
+	root.add_child(world)
+	await physics_frame
+	var remote = world.remote
+	var fox = world._fox
+	var visual = world._fox_cel
+	assert(world.hud.available_tools.has("remote") and world.hud.favorites.has("remote"))
+	assert(world.hud.activate_tool("remote"))
+	world.actor.position = fox.position - Vector2(49,0)
+	world.actor.motion.reset_on_surface(world.actor.position,0.0)
+	world.cam.position_smoothing_enabled = false
+	await physics_frame
+	var pointer: Vector2 = visual.get_global_transform_with_canvas() * visual.get_rect().get_center()
+	_pointer(world,pointer)
+	_key(world,KEY_TAB)
+	assert(remote.mode == "appearance" and remote.ui.visible)
+	assert(remote.fx.selecting and not world.selection.visible and world.pause_world.mode == "editor")
+	remote.fx.set_process(false)
+	remote.fx.advance(4.0)
+	assert(not remote.fx.committed and not remote.fx.is_queued_for_deletion())
+	var before: float = fox.get_parameter("size")
+	remote.ui.hue_slider.value = .6
+	remote.ui.size_slider.value = 1.2
+	assert(remote.ui._sample.get_shader_parameter(&"coat_enabled"))
+	assert(Hue.sample(.6)["from"] == &"glacier")
+	assert(visual.coat_palette == &"original" and is_equal_approx(before,fox.get_parameter("size")))
+	await _capture("01 — Карманная панель.png")
+	_key(world,KEY_ESCAPE)
+	assert(not remote.ui.visible and world.pause_world.mode.is_empty())
+	assert(visual.coat_palette == &"original" and is_equal_approx(before,fox.get_parameter("size")))
+	await process_frame
+	await process_frame
+	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
+	_key(world,KEY_TAB)
+	assert(remote.mode == "appearance")
+	remote.ui.hue_slider.value = .6
+	remote.ui.size_slider.value = 1.2
+	remote.ui.submit.pressed.emit()
+	assert(remote.mode.is_empty() and not remote.ui.visible and world.pause_world.mode.is_empty())
+	assert(visual.coat_palette == &"glacier",str(visual.coat_palette))
+	assert(is_equal_approx(fox.get_parameter("size"),1.2))
+	assert(world.entities.get_entity(fox.entity_id) == fox)
+	remote.fx.advance(2.0)
+	await process_frame
+	await process_frame
+	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
+	_key(world,KEY_E)
+	assert(is_instance_valid(remote.fx) and not remote.fx.committed and not remote.ui.visible)
+	remote.fx.advance(1.0)
+	assert(absf(fox.get_parameter("size")-1.2) >= .07)
+	remote.fx.advance(2.0)
+
+	var at := Vector2.INF
+	var screen := Vector2.INF
+	var elevation: float = world.actor.motion.elevation
+	for radius in [51.0,66.0,81.0,95.0]:
+		for i in 32:
+			var p: Vector2 = world.actor.position + Vector2.from_angle(i*TAU/32) * radius
+			var projected: Vector2 = world.get_viewport().get_canvas_transform() * (p-Vector2(0,elevation))
+			if remote._placement_ok(projected,p,elevation) and world.world_hit(projected).is_empty():
+				at = p
+				screen = projected
+				break
+		if at.is_finite(): break
+	assert(at.is_finite(),"Find a reachable unoccupied dry location for the donut")
+	_pointer(world,screen)
+	_key(world,KEY_ENTER)
+	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text.contains("потом"))
+	assert(remote.ui.submit.text == "Создать")
+	await _capture("02 — Создать предмет.png")
+	remote.ui.submit.pressed.emit()
+	assert(remote.mode == "place" and remote.ghost.visible)
+	_click(world,world.luna_screen(),true)
+	assert(remote.mode == "place" and remote.created == 0)
+	_click(world,screen,true)
+	assert(remote.mode.is_empty() and not remote.ghost.visible)
+	var before_rain = remote.pending_spawn.get_child(0)
+	assert(world.entities.get_entity("REMOTE_DONUT_1") == null)
+	before_rain.advance(1.0)
+	var donut = world.entities.get_entity("REMOTE_DONUT_1")
+	assert(is_instance_valid(donut) and donut.get_parameter("edible") and donut.get_parameter("pickable"))
+	assert(world._inventory_bodies["REMOTE_DONUT_1"] == donut and world.hud.item_art_key("REMOTE_DONUT_1") == "donut")
+	assert(donut.position.distance_to(at) < 1 and donut != world.entities.get_entity("DONUT"))
+	world.hud.bag_open = true
+	var donut_art: Sprite2D = world._visual_for_target(donut.entity_id)
+	var hit_point := donut_art.get_global_transform_with_canvas() * donut_art.get_rect().get_center()
+	_click(world,hit_point,true)
+	var empty_slot: int = world.hud.items.find("")
+	assert(empty_slot >= 0)
+	var slot_screen: Vector2 = world.hud.screen(world.hud.slot_rect(empty_slot).get_center())
+	_pointer(world,slot_screen)
+	_click(world,slot_screen,false)
+	assert(donut.stowed and world.hud.items[empty_slot] == donut.entity_id)
+	world.hud.bag_open = false
+	assert(world.hud.activate_tool("wand") and world._toggle_tool_window())
+	world.queue_free()
+	await process_frame
+	print("MEADOWS REMOTE OK: TAB draft/cancel/apply, E quick paint, Enter/placement/donut, original wand")
+	quit(0)

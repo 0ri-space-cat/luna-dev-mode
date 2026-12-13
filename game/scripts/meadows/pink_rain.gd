@@ -18,6 +18,8 @@ const RAIN := [
 const SLOPES := [.53,-.42,-.57,.46,-.53,.39,.45,-.58]
 var elapsed := 0.0
 var committed := false
+var selecting := false
+var _hold_time := 0.0
 var _target: Sprite2D
 var _stencil := Sprite2D.new()
 var _mat := ShaderMaterial.new()
@@ -37,6 +39,19 @@ func _ready() -> void:
 	_stencil.material = _mat
 	add_child(_stencil)
 	_sync_stencil()
+
+
+func hold_editor() -> void:
+	selecting = true
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func release_editor() -> void:
+	if not selecting:
+		return
+	selecting = false
+	elapsed = REVEAL_AT
+	advance(0.0)
 
 
 func _sync_stencil() -> void:
@@ -62,6 +77,12 @@ func _sync_stencil() -> void:
 	if elapsed >= REVEAL_AT:
 		bottom = lerpf(last,first,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
 	_mat.set_shader_parameter(&"ink_rows",Vector2(top,bottom))
+	if selecting and elapsed >= PAINT_AT:
+		var cycle := fposmod(_hold_time,3.2)/.8
+		var i := floori(cycle)
+		var k := smoothstep(0.0,1.0,cycle-i)
+		_mat.set_shader_parameter(&"ink",INKS[i].lerp(INKS[(i+1)%4],k))
+		return
 	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
 	_mat.set_shader_parameter(&"ink", INKS[c])
 
@@ -72,6 +93,12 @@ func _process(dt: float) -> void:
 
 func advance(dt: float) -> void:
 	if not is_instance_valid(_target) or is_queued_for_deletion():
+		return
+	if selecting:
+		_hold_time += maxf(0.0,elapsed+dt*1.25-PAINT_AT) if elapsed < PAINT_AT else maxf(dt,0.0)
+		elapsed = minf(PAINT_AT,elapsed+maxf(dt,0.0)*1.25)
+		_sync_stencil()
+		queue_redraw()
 		return
 	elapsed += maxf(dt,0.0)
 	_sync_stencil()
