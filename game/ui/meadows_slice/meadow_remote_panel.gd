@@ -50,7 +50,7 @@ func _label(words: String, pixels: int = 15, accent := false) -> Label:
 	var l := Label.new()
 	l.text = words
 	l.add_theme_font_size_override(&"font_size",pixels)
-	l.add_theme_color_override(&"font_color",Color("#f8eafa") if not accent else Color("#e6bcdf"))
+	l.add_theme_color_override(&"font_color",Color("#f8eafa") if not accent else Color("#cfb3e8"))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -59,9 +59,9 @@ func _button(words: String, primary := false) -> Button:
 	b.text = words
 	b.custom_minimum_size = Vector2(26,35)
 	b.add_theme_font_size_override(&"font_size",15)
-	b.add_theme_stylebox_override(&"normal",_skin(Color("#a45c90") if primary else Color("#35234f"),Color("#e6a3d8") if primary else Color("#9467a8")))
-	b.add_theme_stylebox_override(&"hover",_skin(Color("#a978ad"),Color("#f2bedf")))
-	b.add_theme_stylebox_override(&"pressed",_skin(Color("#88537e"),Color("#f2bedf"),8,2))
+	b.add_theme_stylebox_override(&"normal",_skin(Color("#68458d") if primary else Color("#35234f"),Color("#d29af3") if primary else Color("#9467a8")))
+	b.add_theme_stylebox_override(&"hover",_skin(Color("#7b54a3"),Color("#e4b7ff")))
+	b.add_theme_stylebox_override(&"pressed",_skin(Color("#593775"),Color("#e4b7ff"),8,2))
 	b.add_theme_stylebox_override(&"disabled",_skin(Color("#38284f"),Color("#684b80")))
 	return b
 
@@ -83,7 +83,7 @@ func _layout(title: String, width: float) -> VBoxContainer:
 		_panel.queue_free()
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size.x = minf(width,get_viewport_rect().size.x-32)
-	var style := _skin(Color("#4b346c"),Color("#dfa0ec"),11,2)
+	var style := _skin(Color("#4b346c"),Color("#d29af3"),11,2)
 	style.shadow_color = Color("#251637b0")
 	style.shadow_size = 8
 	style.shadow_offset = Vector2(0,4)
@@ -116,8 +116,8 @@ func _layout(title: String, width: float) -> VBoxContainer:
 	cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cross.draw.connect(func() -> void:
 		var middle := cross.size * .5
-		cross.draw_line(middle-Vector2(4,4),middle+Vector2(4,4),Color("#ffeafa"),2,true)
-		cross.draw_line(middle-Vector2(4,-4),middle+Vector2(4,-4),Color("#ffeafa"),2,true))
+		cross.draw_line(middle-Vector2(4,4),middle+Vector2(4,4),Color("#f8eeff"),2,true)
+		cross.draw_line(middle-Vector2(4,-4),middle+Vector2(4,-4),Color("#f8eeff"),2,true))
 	close.pressed.connect(func() -> void: canceled.emit())
 	root.add_child(HSeparator.new())
 	show()
@@ -221,7 +221,7 @@ func _slider(box: VBoxContainer,spectrum: bool) -> HSlider:
 			var rail := Rect2(4,shell.size.y*.5-3,shell.size.x-8,6)
 			shell.draw_style_box(_skin(Color("#302043"),Color.TRANSPARENT,3,0),rail)
 			rail.size.x *= slider.ratio
-			shell.draw_style_box(_skin(Color("#bd79a9"),Color.TRANSPARENT,3,0),rail))
+			shell.draw_style_box(_skin(Color("#a372cc"),Color.TRANSPARENT,3,0),rail))
 		slider.value_changed.connect(func(_value: float) -> void: shell.queue_redraw())
 	return slider
 
@@ -244,8 +244,8 @@ func _sync_sample() -> void:
 	_sample.set_shader_parameter(&"cream_cooling",1.0)
 	for i in 6:
 		_sample.set_shader_parameter(Visual.COAT_SLOTS[i],sw["colors"][i])
-	var knob := _knob(sw["colors"][1] if enabled else Color("#efbbdc"))
-	var size_knob := _knob(Color("#f4c4e7"),false)
+	var knob := _knob(sw["colors"][1] if enabled else Color("#e0c3f4"))
+	var size_knob := _knob(Color("#e9cfff"),false)
 	for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
 		hue_slider.add_theme_icon_override(key,knob)
 		size_slider.add_theme_icon_override(key,size_knob)
