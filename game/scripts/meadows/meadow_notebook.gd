@@ -1,12 +1,15 @@
 extends Control
-## Cards and code edit a draft. Only committed programs subscribe to game events.
 const Art = preload("res://scripts/meadows/yuki_action_art.gd")
+## Cards and code edit a draft. Only committed programs subscribe to game events.
+var _others := []
+var _adding := false
+var _selected := ""
 var waves := preload("res://scripts/meadows/yuki_cat_waves.gd").new()
 var doors: Array
 var floating := {}
 var _item_context := ""
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
-const Language = preload("res://scripts/runtime2d/yuki_script_language_v1.gd")
+const Language = preload("res://scripts/meadows/yuki_bank.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const PRESET := preload("res://scripts/meadows/yuki_reference_scripts.gd").SLEEP
@@ -63,8 +66,9 @@ var _editing_host := ""
 
 
 func setup(world: Node, hud_layer: CanvasLayer) -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	view = world
+	_language.setup(view)
 	for entry in REFERENCES.INDEX:
 		_unbound[entry.id] = {"id":entry.id,"name":entry.title,"program":_validate_source(entry.source),"target":""}
 	doors = JSON.parse_string(FileAccess.get_file_as_string(view.Catalog)).doors
@@ -116,7 +120,7 @@ func _art_button(id: String, tip: String, parent: Control, art: Texture2D, edge:
 
 
 func _script_primary(parent: Control) -> void:
-	var button := _button("install","Создать",parent,_install,true)
+	var button := _button("install","Сохранить" if _editing_existing else "Создать",parent,_install,true)
 	button.custom_minimum_size = Vector2(126,39)
 	button.add_theme_font_override(&"font", PIXEL)
 	button.add_theme_font_size_override(&"font_size", 12)
@@ -268,7 +272,13 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	if not art:
 		bottom.add_theme_color_override(&"font_color",edge.darkened(.54))
 	inner.add_child(bottom)
-	if id == "then" and art and _kind(_validate_source(source)) == "jump":
+	if art:
+		bottom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		bottom.custom_minimum_size.x = minf(bottom.get_theme_font(&"font").get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+3,145)
+		button.tooltip_text = value
+	if id == "then" and art and _language.key_of(_validate_source(source).action) == "gravity_scale":
+		bottom.custom_minimum_size.x = 89
+		bottom.add_theme_font_size_override(&"font_size",14)
 		var number := _numeric_field(52)
 		number.editable = mode == "edit"
 		inner.add_child(number)
@@ -282,19 +292,23 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 					number.text = _number(_gravity_value())
 					number.add_theme_color_override(&"font_color",INK)
 					_refresh_create())
+	_details(id,column)
 	var lane := CenterContainer.new()
-	lane.custom_minimum_size.y = 29
+	lane.custom_minimum_size.y = 48
 	lane.mouse_filter = MOUSE_FILTER_IGNORE
 	column.add_child(lane)
 	if mode != "edit":
 		return
-	var plus := _button("plus_" + id,"+",lane,action)
+	if id != "when" and _kind(_validate_source(source)) == "cats":
+		return
+	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _action_chosen else _choose_action}[id]
+	var plus := _button("plus_" + id,"+",lane,add)
+	plus.tooltip_text = {"when":"Условие","target":"Добавить цель","then":"Добавить действие"}[id]
 	plus.custom_minimum_size = Vector2(27,27)
 	plus.focus_mode = Control.FOCUS_NONE
 	plus.add_theme_stylebox_override(&"normal", _plus_style(Color("#fce5f1")))
 	plus.add_theme_stylebox_override(&"hover", _plus_style(Color("#f4b5d2")))
 	plus.add_theme_stylebox_override(&"pressed", _plus_style(Color("#eda2c5")))
-	plus.hide()
 
 
 func _plus_style(fill: Color) -> StyleBoxFlat:
@@ -304,14 +318,6 @@ func _plus_style(fill: Color) -> StyleBoxFlat:
 	style.content_margin_left = 0
 	style.content_margin_right = 0
 	return style
-
-
-func _refresh_card_pluses(at: Vector2) -> void:
-	for id: String in _hover_cards:
-		var column: Control = _hover_cards[id]
-		var plus := _controls.get("plus_" + id) as Button
-		if is_instance_valid(plus):
-			plus.visible = column.get_global_rect().has_point(at)
 
 
 func _card_arrow(row: HBoxContainer) -> void:
@@ -381,7 +387,7 @@ func _screen(next: String) -> void:
 		return
 	var title := _title_bar()
 	if mode == "home":
-		_picture(title,icons.badge(BOOK),43)
+		_picture(title,BOOK,43)
 		var heading := _label("Мои скрипты",true)
 		heading.size_flags_horizontal = SIZE_EXPAND_FILL
 		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -401,7 +407,6 @@ func _screen(next: String) -> void:
 		"edit","action_choice","condition_choice":
 			_show_draft_cards()
 			var footer := _row()
-			_condition_button(footer,_screen.bind("condition_choice"),_has_guard())
 			var spacer := Control.new()
 			spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 			footer.add_child(spacer)
@@ -435,7 +440,7 @@ func _screen(next: String) -> void:
 			_code.add_theme_color_override(&"font_color", INK)
 			_code.add_theme_stylebox_override(&"normal", _skin(Color("#fcf6fa"), EDGE))
 			var colors := CodeHighlighter.new()
-			for word in ["WHEN","IF","THEN","EVERY","MIN"]:
+			for word in ["WHEN","IF","THEN","EVERY","MIN","AND"]:
 				colors.add_keyword_color(word,Color("#a23176"))
 			for word in ["SELF","FOX","ACTOR","LUNA","CAT"]:
 				colors.add_keyword_color(word,Color("#226385"))
@@ -446,7 +451,8 @@ func _screen(next: String) -> void:
 			colors.add_keyword_color("GRAVITY_SCALE",Color("#6545a0"))
 			colors.add_keyword_color("DROPPED",Color("#925a21"))
 			colors.add_keyword_color("SET",Color("#157568"))
-			colors.add_keyword_color("IS_ASLEEP",Color("#6545a0"))
+			for key in _language.specs:
+				colors.add_keyword_color(_language.TOKENS.get(key,key.to_upper()),Color("#6545a0"))
 			colors.add_keyword_color("IS_ALIVE",Color("#6545a0"))
 			colors.add_keyword_color("ON",Color("#187657"))
 			colors.add_keyword_color("OFF",Color("#187657"))
@@ -463,77 +469,110 @@ func _screen(next: String) -> void:
 	_layout_window.call_deferred()
 
 
-func _condition_button(parent: Control, action: Callable, enabled: bool) -> void:
-	var caption := "Новое условие"
-	if enabled:
-		var guard: Dictionary = _validate_source(source).condition
-		caption = "Если " + _guard_name().to_lower()
-		if not guard.value:
-			caption = caption.replace(" жив"," не жив")
-	var button := _button("condition",caption,parent,action)
-	button.add_theme_stylebox_override(&"normal", _skin(Color("#edf5ff"),Color("#b6cee3")))
-	button.add_theme_stylebox_override(&"hover", _skin(Color("#e3efff"),Color("#97bad6")))
-
-
-func _property(key: String) -> String:
-	return view.parameters.get_spec("fox",key).display_name
-
-
 func _icon(key: String) -> Texture2D:
-	return icons.parameter(view,key)
+	return icons.parameter(key)
 
 
 func _portrait(kind: String) -> Texture2D:
-	match kind:
-		"cats": return icons.badge(Art.SPAWN_CAT)
-		"jump": return icons.badge(Art.LEAP)
-	return icons.entity(view,view.FOX_ID)
+	return icons.entity(view,view.FOX_ID) if kind == "preset" else _icon(kind)
+
+
+func _ids() -> Array:
+	return [] if not target_id else [target_id] + _others
+
+
+func _describe(op: Dictionary) -> String:
+	var key := _language.key_of(op)
+	if key == "cats":
+		return "Создаёт кошку"
+	var value: Variant = op.value
+	if key == "asleep":
+		return "Засыпает" if value else "Просыпается"
+	if key == "color":
+		if target_id == view.actor.entity_id:
+			return ["Лаванда","Мята","Розовый","Голубой","Персик","Фиолетовый"][roundi(value*5)]
+		return _language.Hue.NAMES[roundi(value*10)]
+	if value is bool:
+		return _language.title(key) + (" · Да" if value else " · Нет")
+	if key == "collision":
+		return "Ячейка " + value.get_slice("_",1) + (" · Стены" if value.begins_with("SOLID") else " · Проход")
+	if value is String:
+		return _language.CHOICES[value]
+	if key == "size":
+		return "Размер × " + _number(value)
+	return _language.title(key) + "  " + _number(value)
+
+
+func _extra(column: Control, id: String, text: String, art: Texture2D, edit: Callable, erase: Callable) -> void:
+	var line := HBoxContainer.new()
+	column.add_child(line)
+	var b := _button(id,text,line,edit,false,art)
+	b.add_theme_constant_override(&"h_separation",6)
+	b.add_theme_font_size_override(&"font_size",14)
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 42
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.tooltip_text = text
+	_button("remove_"+id,"×",line,erase).tooltip_text = "Убрать"
+
+
+func _details(id: String, column: Control) -> void:
+	var program := _validate_source(source)
+	if id == "when":
+		for check in _language.conditions(program):
+			var field: String = check.field
+			_extra(column,"guard_"+field,"Если " + _guard_name(check),_icon("asleep" if field == "IS_ASLEEP" else "alive"),_screen.bind("condition_choice"),_set_guard.bind(false,field))
+	if id == "target":
+		for other in _others:
+			if is_instance_valid(_body(other)):
+				_extra(column,"who_"+other,_body(other).record.display_name,icons.entity(view,other),_pick_more,_remove_target.bind(other))
+	if id == "then" and _action_chosen and program.has("extras"):
+		var parent := column
+		if program.extras.size() > 1:
+			var scroll := ScrollContainer.new()
+			scroll.custom_minimum_size.y = 52
+			scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			column.add_child(scroll)
+			parent = VBoxContainer.new()
+			parent.size_flags_horizontal = SIZE_EXPAND_FILL
+			scroll.add_child(parent)
+			scroll.set_deferred("scroll_vertical",9999)
+		for op in program.extras:
+			var key := _language.key_of(op)
+			_extra(parent,"op_"+key,_describe(op),_icon(key),_field.bind(key),_erase_action.bind(key))
 
 
 func _show_draft_cards() -> void:
 	var row := _row()
-	var kind := _kind(_validate_source(source))
+	var program := _validate_source(source)
+	var kind := _kind(program)
 	var when_text := "Когда сработает?"
 	var who := "Кто это делает?"
 	var what := "Что делает?"
 	var first: Texture2D
 	var second: Texture2D
 	var third: Texture2D
-	match kind:
-		"cats":
-			when_text = "Каждую минуту"
-			first = _icon("time")
-			who = "Пончик" if host_id else "Ноутбук"
-			second = icons.entity(view,host_id) if host_id else icons.badge(BOOK)
-			what = "Создаёт кошку"
-			third = _portrait("cats")
-		"jump":
-			when_text = "При прыжке"
-			first = _portrait("jump")
-			if _can_jump(target_id):
-				who = _body(target_id).record.display_name
-				second = icons.entity(view,target_id)
-			what = _property("gravity_scale")
-			third = _icon("gravity_scale")
-		_:
-			if _is_donut(host_id):
-				when_text = "Бросаешь пончик"
-				first = icons.entity(view,host_id)
-			if _is_fox(target_id):
-				who = "Лисичка"
-				second = icons.entity(view,target_id)
-			if _action_chosen:
-				what = _property("asleep") + (" → Да" if _sleep_value() else " → Нет")
-				third = _icon("asleep")
-	if not _action_chosen:
-		third = null
-		what = "Что делает?"
-	if not _when_set and kind != "preset":
-		first = null
-		when_text = "Когда сработает?"
-	_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#ffddea"),Color("#d89eb9"),first,mode == "host_pick")
+	if kind == "cats":
+		when_text = "Каждую минуту"
+		first = _icon("time")
+		who = "Пончик" if host_id else "Ноутбук"
+		second = icons.entity(view,host_id) if host_id else BOOK
+	elif kind == "jump" and _when_set:
+		when_text = "При прыжке"
+		first = _icon("jump")
+	elif kind == "preset" and _is_donut(host_id):
+		when_text = "Пончик падает"
+		first = icons.entity(view,host_id)
+	if target_id and is_instance_valid(_body(target_id)):
+		who = _body(target_id).record.display_name
+		second = icons.entity(view,target_id)
+	if _action_chosen:
+		var key := _language.key_of(program.action)
+		what = "Гравитация" if key == "gravity_scale" else _describe(program.action)
+		third = _icon(key)
+	_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#ffddea"),Color("#d89eb9"),first,false)
 	_card_arrow(row)
-	_card("target","Кто",who,row,_begin_pick.bind("fox_pick"),Color("#d5f5e9"),Color("#91c4b0"),second,mode == "fox_pick")
+	_card("target","Кто",who,row,_pick_first,Color("#d5f5e9"),Color("#91c4b0"),second,false)
 	_card_arrow(row)
 	_card("then","Что делает",what,row,_choose_action,Color("#ede1ff"),Color("#bca4d8"),third,mode == "action_choice")
 
@@ -567,41 +606,209 @@ func _option(list: Control, id: String, title: String, icon: Texture2D, action: 
 	return b
 
 
+func _available(key: String) -> bool:
+	if not target_id:
+		for id in [view.actor.entity_id,view.FOX_ID,view.TURTLE_ID] + view._inventory_bodies.keys():
+			if _compatible(id) and _language.supports(view,_body(id),key):
+				return true
+		return false
+	for id in _ids():
+		if not _language.supports(view,_body(id),key):
+			return false
+	return true
+
+
+func _field(key: String) -> void:
+	_selected = key
+	_screen("action_choice")
+
+
 func _options() -> void:
-	var list := _popup("Что делает",376,_screen.bind("edit"))
-	var kind := _kind(_validate_source(source))
-	var blank := kind == "preset" and not _when_set and not _action_chosen and host_id.is_empty() and target_id.is_empty()
-	if kind == "cats" or blank:
-		_section(list,"Действия")
+	var p := _validate_source(source)
+	var kind := _kind(p)
+	if kind == "cats":
+		var list := _popup("Действия",340,_screen.bind("edit"))
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
-	if kind != "cats":
-		_section(list,"Параметры")
-		if kind == "preset":
-			var row := HBoxContainer.new()
-			list.add_child(row)
-			var inset := MarginContainer.new()
-			inset.add_theme_constant_override(&"margin_left",10)
-			inset.add_theme_constant_override(&"margin_right",8)
-			row.add_child(inset)
-			_picture(inset,_icon("asleep"),36)
-			var sleep := _label(_property("asleep"))
-			sleep.size_flags_horizontal = SIZE_EXPAND_FILL
-			sleep.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			row.add_child(sleep)
-			for value in [true,false]:
-				var b := _button("sleep" if value else "wake","Да" if value else "Нет",row,_set_sleep.bind(value),_action_chosen and _sleep_value() == value)
-				b.custom_minimum_size = Vector2(63,40)
-		if kind == "jump" or blank or (_is_fox(target_id) and not host_id):
-			_gravity_row(list)
+		return
+	if _selected == "bank":
+		var list := _popup("Параметры",844,_screen.bind("edit"))
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		list.add_child(scroll)
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override(&"h_separation",6)
+		grid.add_theme_constant_override(&"v_separation",5)
+		scroll.add_child(grid)
+		var used := []
+		if _action_chosen:
+			for op in _language.actions(p):
+				used.append(_language.key_of(op))
+		for key in _language.specs:
+			if _available(key) and key not in used:
+				var b := _button("field_"+key,_language.title(key),grid,_field.bind(key),false,_icon(key))
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.custom_minimum_size = Vector2(189,41)
+				b.add_theme_constant_override(&"h_separation",7)
+				b.add_theme_font_size_override(&"font_size",14)
+		scroll.custom_minimum_size.y = minf(242,ceilf(grid.get_child_count()/4.0)*49)
+		if grid.get_child_count() == 0:
+			_section(list,"Все доступные параметры уже добавлены")
+		return
+	var current := _selected
+	var list := _popup("Что делает" if not current else _language.title(current),412,_screen.bind("edit"))
+	if not current and not target_id and not host_id and not _when_set:
+		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
+	if (not current and _available("asleep")) or current == "asleep":
+		var row := HBoxContainer.new()
+		list.add_child(row)
+		_picture(row,_icon("asleep"),40)
+		for value in [true,false]:
+			var b := _button("sleep" if value else "wake","Усыпить" if value else "Разбудить",row,_put.bind("asleep",value))
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+	if current == "gravity_scale" or (not current and _available("gravity_scale") and not host_id):
+		_gravity_row(list)
+	elif current and current != "asleep":
+		_value_picker(list,current)
+	if current and _action_chosen and _find(current) != null:
+		_button("erase","Убрать действие",list,_erase_action.bind(current))
+	_button("bank","Все параметры",list,_field.bind("bank"),true)
+
+
+func _find(key: String) -> Variant:
+	if _action_chosen:
+		for op in _language.actions(_validate_source(source)):
+			if _language.key_of(op) == key:
+				return op.value
+	return null
+
+
+func _value_picker(list: Control,key: String) -> void:
+	var spec: Dictionary = _language.specs[key]
+	var value: Variant = _find(key)
+	if value == null:
+		value = spec.default
+	var row := HBoxContainer.new()
+	list.add_child(row)
+	_picture(row,_icon(key),44)
+	if spec.kind == "slot":
+		var picker := OptionButton.new()
+		picker.add_theme_color_override(&"font_color",INK)
+		picker.add_theme_stylebox_override(&"normal",_skin(WHITE,EDGE))
+		row.add_child(picker)
+		for index in view.hud.items.size():
+			if view.hud.items[index].is_empty():
+				picker.add_item("№ " + str(index+1),index+1)
+				if index+1 == int(value.get_slice("_",1)):
+					picker.select(picker.item_count-1)
+		if picker.item_count:
+			for state in ["SOLID","OPEN"]:
+				_button(state,"Стены" if state == "SOLID" else "Проход",row,func(): _put(key,state+"_"+str(picker.get_selected_id())))
+		else:
+			_section(row,"Нет пустых ячеек")
+	elif spec.kind == "bool":
+		for choice in [true,false]:
+			var b := _button(str(choice),"Да" if choice else "Нет",row,_put.bind(key,choice),choice == value)
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+	elif spec.kind == "enum":
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(grid)
+		for item in spec.choices:
+			var b := _button(item.value,_language.CHOICES[item.value],grid,_put.bind(key,item.value),item.value == value)
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+	elif key == "color":
+		var luna: bool = target_id == view.actor.entity_id
+		var count := 6 if luna else 10
+		for i in count:
+			var hue := i/5.0 if luna else i/10.0
+			var color := Color(_language.Hue.COLORS[i])
+			if luna:
+				color = view.parameters.get_spec("player","color").choices[i].value
+			elif target_id == view.TURTLE_ID:
+				color = view.TurtleCoat.swatches_at(hue)[1]
+			var swatch := _button("paint_"+str(i),"",row,_put.bind(key,hue))
+			swatch.custom_minimum_size = Vector2(28,32)
+			swatch.size_flags_vertical = SIZE_SHRINK_CENTER
+			swatch.add_theme_stylebox_override(&"normal",_skin(color,INK if is_equal_approx(value,hue) else EDGE,12))
+			swatch.add_theme_stylebox_override(&"hover",_skin(color.lightened(.15),INK,12))
+	else:
+		var box := _numeric_field(84)
+		box.text = _number(value)
+		row.add_child(box)
+		_controls.value = box
+		var slider := HSlider.new()
+		_style_slider(slider)
+		slider.min_value = spec.min
+		slider.max_value = spec.max
+		slider.step = spec.step if spec.step else .01
+		slider.value = value
+		slider.size_flags_horizontal = SIZE_EXPAND_FILL
+		slider.scrollable = false
+		row.add_child(slider)
+		_controls.slider = slider
+		var done := _button("apply","Готово",row,func(): _put(key,slider.value),true)
+		slider.value_changed.connect(func(v: float):
+			box.text = _number(v)
+			done.disabled = false)
+		box.text_changed.connect(func(raw: String):
+			var checked: Variant = _language._typed(spec,raw.replace(",","."))
+			done.disabled = checked == null
+			if not done.disabled:
+				slider.set_value_no_signal(checked))
+		box.text_submitted.connect(func(_raw: String):
+			if not done.disabled:
+				_put(key,slider.value))
+
+
+func _put(key: String,value: Variant) -> void:
+	var p := _validate_source(source)
+	var ops := _language.actions(p) if _action_chosen else []
+	var next := _language.make(key,value)
+	var index := ops.size()
+	for i in ops.size():
+		if _language.key_of(ops[i]) == key:
+			index = i
+	if index == ops.size():
+		ops.append(next)
+	else:
+		ops[index] = next
+	_write(p,ops)
+
+
+func _erase_action(key: String) -> void:
+	var p := _validate_source(source)
+	_write(p,_language.actions(p).filter(func(op): return _language.key_of(op) != key))
+
+
+func _write(p: Dictionary,ops: Array) -> void:
+	_action_chosen = not ops.is_empty()
+	if _action_chosen:
+		p.action = ops.pop_front()
+	p.erase("extras")
+	if ops:
+		p.extras = ops
+	_sync_alias(p)
+	_screen("edit")
+
+
+func _sync_alias(p: Dictionary) -> void:
+	var alias := "FOX" if _kind(p) == "preset" and not _others and target_id in ["",view.FOX_ID] else "ACTOR"
+	for op in _language.actions(p):
+		op.target = alias
+	for check in _language.conditions(p):
+		check.target = "LUNA" if _kind(p) == "cats" else alias
+	source = _language.format_program(p)
 
 
 func _gravity_value() -> float:
-	var program := _validate_source(source)
-	return float(program.action.value) if _kind(program) == "jump" else 0.0
+	var value: Variant = _find("gravity_scale")
+	return float(value) if value != null else 0.0
 
 
 func _number(value: float) -> String:
-	return String.num(value,1).replace(".",",")
+	return String.num(value,4).replace(".",",")
 
 
 func _numeric_field(width: float) -> LineEdit:
@@ -642,6 +849,16 @@ func _preview_number(value: float) -> void:
 		_controls.inline_gravity.text = _number(value)
 
 
+func _style_slider(slider: HSlider) -> void:
+	for state in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
+		slider.add_theme_icon_override(state,view.editor._cut(view.editor.KNOB,Rect2(5,6,15,15)))
+	for state in [&"slider",&"grabber_area",&"grabber_area_highlight"]:
+		var track := _skin(Color("#fbe1ed") if state == &"slider" else ROSE,EDGE,4)
+		track.content_margin_top = 4
+		track.content_margin_bottom = 4
+		slider.add_theme_stylebox_override(state,track)
+
+
 func _gravity_row(list: Control) -> void:
 	var spec: Dictionary = view.parameters.get_spec("player","gravity_scale")
 	var row := HBoxContainer.new()
@@ -662,13 +879,7 @@ func _gravity_row(list: Control) -> void:
 	slider.value = _gravity_value()
 	slider.custom_minimum_size.y = 25
 	slider.scrollable = false
-	for state in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
-		slider.add_theme_icon_override(state,view.editor._cut(view.editor.KNOB,Rect2(5,6,15,15)))
-	for state in [&"slider",&"grabber_area",&"grabber_area_highlight"]:
-		var track := _skin(Color("#fbe1ed") if state == &"slider" else ROSE,EDGE,4)
-		track.content_margin_top = 4
-		track.content_margin_bottom = 4
-		slider.add_theme_stylebox_override(state,track)
+	_style_slider(slider)
 	var scale_row := HBoxContainer.new()
 	list.add_child(scale_row)
 	scale_row.add_child(_label(_number(spec.min)))
@@ -698,23 +909,23 @@ func _set_gravity(box: LineEdit) -> void:
 	var spec: Dictionary = view.parameters.get_spec("player","gravity_scale")
 	if not raw.is_valid_float() or not is_finite(float(raw)) or float(raw) < spec.min or float(raw) > spec.max:
 		return
-	var before := _validate_source(source)
-	var program := _validate_source(REFERENCES.FLOATING)
-	program.action.value = view.parameters.normalize("player","gravity_scale",float(raw)).value
-	if not before.condition.is_empty():
-		program.condition = before.condition
-		program.condition.target = "ACTOR"
-	source = _language.format_program(program)
-	_when_set = true
-	_action_chosen = true
-	_screen("edit")
+	if not host_id and not _when_set and not _action_chosen:
+		var p := _validate_source(source)
+		p.trigger = _validate_source(REFERENCES.FLOATING).trigger
+		_when_set = true
+		_sync_alias(p)
+	_put("gravity_scale",float(raw))
 
 
 func _condition_options() -> void:
 	var list := _popup("Какое условие?",340,_screen.bind("edit"))
-	_option(list,"guard_alive",_guard_name(),_icon("alive"),_set_guard.bind(true))
+	_option(list,"guard_alive","Если жив",_icon("alive"),_set_guard.bind(true))
+	_option(list,"guard_dead","Если мёртв",_icon("alive"),_set_guard.bind(true,"IS_ALIVE",false))
+	if _available("asleep") and _kind(_validate_source(source)) != "cats":
+		_option(list,"guard_sleep","Если спит",_icon("asleep"),_set_guard.bind(true,"IS_ASLEEP"))
+		_option(list,"guard_awake","Если бодрствует",_icon("time"),_set_guard.bind(true,"IS_ASLEEP",false))
 	if _has_guard():
-		_option(list,"guard_clear","Без условия",BIN,_set_guard.bind(false))
+		_option(list,"guard_clear","Без условия",BIN,_clear_guards)
 
 
 func _pick_menu() -> void:
@@ -726,9 +937,9 @@ func _pick_menu() -> void:
 		question = "Кто создаёт кошку?"
 	elif kind == "jump":
 		question = "Кто прыгнет?"
-	elif _action_chosen:
-		question = "Кто уснёт?" if _sleep_value() else "Кто проснётся?"
-	var list := _popup(question,340,_finish_pick)
+	elif _action_chosen and _find("asleep") != null:
+		question = "Кто уснёт?" if _find("asleep") else "Кто проснётся?"
+	var list := _popup(question,356,_finish_pick)
 	if mode == "host_pick":
 		_option(list,"minute","Каждую минуту",_icon("time"),_switch.bind("cats",false))
 		_option(list,"jump_event","При прыжке",_portrait("jump"),_switch.bind("jump",false))
@@ -737,18 +948,33 @@ func _pick_menu() -> void:
 		_picture(tip,icons.entity(view,"DONUT"),34)
 		_section(tip,"Или укажи пончик на поляне")
 	elif kind == "cats":
-		_option(list,"book","Ноутбук",icons.badge(BOOK),_use_book)
+		_option(list,"book","Ноутбук",BOOK,_use_book)
 		var tip := HBoxContainer.new()
 		list.add_child(tip)
 		_picture(tip,icons.entity(view,"DONUT"),34)
 		_section(tip,"Или укажи пончик на поляне")
 	else:
-		var both := kind == "jump" or (not _action_chosen and not host_id)
-		_section(list,"Выбери Луну или лисичку" if both else "Укажи лисичку на поляне")
+		var count := 0
+		for id in [view.actor.entity_id,view.FOX_ID,view.TURTLE_ID] + view._inventory_bodies.keys():
+			if count < 6 and _compatible(id) and (not _adding or id not in _ids()):
+				_option(list,"pick_"+id,_body(id).record.display_name,icons.entity(view,id),_select_target.bind(id))
+				count += 1
+		_section(list,"Или укажи на поляне" if count else "Нет других подходящих целей")
 
 
 func _switch(kind: String, action: bool = true) -> void:
-	var changed := _kind(_validate_source(source)) != kind
+	var draft := _validate_source(source)
+	if kind == "jump" and _kind(draft) == "preset" and not action:
+		draft.trigger = _validate_source(REFERENCES.FLOATING).trigger
+		host_id = ""
+		_when_set = true
+		_others = _others.filter(_can_jump)
+		if not _can_jump(target_id):
+			target_id = _others.pop_front() if _others else ""
+		_sync_alias(draft)
+		_finish_pick()
+		return
+	var changed := _kind(draft) != kind
 	var guarded := _has_guard()
 	for entry in REFERENCES.INDEX:
 		if entry.id == kind and _kind(_validate_source(source)) != kind:
@@ -756,6 +982,7 @@ func _switch(kind: String, action: bool = true) -> void:
 			if kind == "cats" or (kind == "preset" and not _is_fox(target_id)):
 				target_id = ""
 	if changed:
+		_others.clear()
 		_action_chosen = false
 		_when_set = false
 		if guarded:
@@ -799,7 +1026,8 @@ func _refresh_create() -> void:
 	if not is_instance_valid(create_button):
 		return
 	var previous: Dictionary = installed.get(_editing_host,{})
-	create_button.disabled = not previous.is_empty() and previous["name"] == _display_name() 		and previous.host == host_id and previous["target"] == target_id and previous["program"] == _validate_source(source)
+	create_button.text = "Сохранить" if _editing_existing else "Создать"
+	create_button.disabled = not previous.is_empty() and previous["name"] == _display_name() 		and previous.host == host_id and previous["target"] == target_id and previous.others == _others and previous["program"] == _validate_source(source)
 
 
 func _my_scripts() -> Dictionary:
@@ -812,16 +1040,14 @@ func _my_scripts() -> Dictionary:
 
 func _summary(entry: Dictionary) -> String:
 	var p: Dictionary = entry.program
-	match _kind(p):
-		"cats": return "Каждую минуту  ·  Создаёт кошку"
-		"jump":
-			var name := "При прыжке"
-			if not entry.target.is_empty() and _can_jump(entry.target):
-				name = _body(entry.target).record.display_name + " прыгает"
-			var pull: float = p.action.value
-			var result := "Парение" if pull == 0 else ("Лёгкий прыжок" if pull < 1 else ("Обычная тяжесть" if pull == 1 else "Быстрое падение"))
-			return name + "  ·  " + result
-	return "Бросок пончика  ·  " + ("Лисичка засыпает" if p.action.value else "Лисичка просыпается")
+	if p.action.kind == "SET":
+		var names := []
+		for id in [entry.target] + entry.get("others",[]):
+			if id and is_instance_valid(_body(id)):
+				names.append(_body(id).record.display_name)
+		var event := "Бросок" if _kind(p) == "preset" else "Прыжок"
+		return event + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe))
+	return "Каждую минуту  ·  Создаёт кошку"
 
 
 func _list(parent: Control, count: int) -> VBoxContainer:
@@ -866,7 +1092,7 @@ func _script_row(parent: Control, key: String, entry: Dictionary, drag: bool, at
 	inner.offset_right = -11
 	inner.add_theme_constant_override(&"separation",10)
 	inner.mouse_filter = MOUSE_FILTER_IGNORE
-	_picture(inner,_portrait(kind),49)
+	_picture(inner,icons.entity(view,entry.target) if entry.target else _icon(_language.key_of(p.action)),49)
 	var lines := VBoxContainer.new()
 	lines.size_flags_horizontal = SIZE_EXPAND_FILL
 	lines.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -890,7 +1116,7 @@ func _script_row(parent: Control, key: String, entry: Dictionary, drag: bool, at
 		return
 	if installed.has(key):
 		if not attached:
-			_picture(row,icons.entity(view,entry.host) if entry.host else icons.badge(BOOK),38)
+			_picture(row,icons.entity(view,entry.host) if entry.host else BOOK,38)
 		var active := bool(entry.enabled)
 		var toggle := _button("toggle_" + key,"Вкл." if active else "Выкл.",row,_toggle.bind(key))
 		toggle.custom_minimum_size.x = 75
@@ -917,7 +1143,7 @@ func _show_script_list() -> void:
 func _transfer_view() -> void:
 	var entries := _my_scripts()
 	var title := _title_bar()
-	_picture(title,icons.badge(BOOK),42)
+	_picture(title,BOOK,42)
 	var name_label := _label("Мои скрипты",true)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_child(name_label)
@@ -1008,6 +1234,8 @@ func _transfer_input(event: InputEventMouse) -> bool:
 
 
 func _drop_script(key: String) -> void:
+	_adding = false
+	_others = []
 	var entry: Dictionary = _my_scripts().get(key,{})
 	if entry.is_empty() or not _is_donut(_item_context):
 		return
@@ -1015,12 +1243,13 @@ func _drop_script(key: String) -> void:
 		_drop_hint.text = "Нет места для скрипта"
 		return
 	for existing in installed.values():
-		if existing.host == _item_context and existing.program == entry.program and (entry.target.is_empty() or existing.target == entry.target):
+		if existing.host == _item_context and existing.program == entry.program and (entry.target.is_empty() or existing.target == entry.target and existing.others == entry.get("others",[])):
 			_drop_hint.text = "Уже в пончике"
 			return
 	source = _language.format_program(entry.program)
 	host_id = _item_context
 	target_id = entry.target
+	_others = entry.get("others",[]).duplicate()
 	_script_name = entry.name
 	_action_chosen = true
 	_when_set = true
@@ -1037,6 +1266,8 @@ func _drop_script(key: String) -> void:
 
 
 func _open_reference(entry: Dictionary) -> void:
+	_adding = false
+	_others = []
 	_origin = entry.id
 	_editing_existing = false
 	_editing_host = ""
@@ -1072,6 +1303,7 @@ func _load_script(host: String) -> void:
 	_origin = ""
 	host_id = entry.host
 	target_id = entry["target"]
+	_others = entry.others.duplicate()
 	_when_set = true
 	source = _language.format_program(entry["program"])
 	_script_name = entry["name"]
@@ -1083,7 +1315,12 @@ func _load_script(host: String) -> void:
 
 func _complete() -> void:
 	var prefix := _code.get_line(_code.get_caret_line()).substr(0, _code.get_caret_column()).to_upper()
-	if prefix.strip_edges().begins_with("IF ") and prefix.contains("."):
+	if prefix.contains("SET ") and prefix.ends_with("."):
+		for key in _language.specs:
+			if _available(key):
+				var token: String = _language.TOKENS.get(key,key.to_upper())
+				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,token,token,Color("#6545a0"),_icon(key))
+	elif prefix.strip_edges().begins_with("IF ") and prefix.contains("."):
 		_code.add_code_completion_option(CodeEdit.KIND_MEMBER,"IS_ALIVE","IS_ALIVE",Color("#6545a0"))
 	elif prefix.contains("ACTOR."):
 		if prefix.contains("WHEN") and not prefix.contains("THEN"):
@@ -1103,6 +1340,8 @@ func _complete() -> void:
 
 
 func _new_script() -> void:
+	_adding = false
+	_others = []
 	_origin = ""
 	_editing_existing = false
 	_when_set = false
@@ -1128,15 +1367,8 @@ func _sleep_value() -> bool:
 func _choose_action() -> void:
 	if _paused_for_pick:
 		_finish_pick()
-	_screen("action_choice")
-
-
-func _set_sleep(value: bool) -> void:
-	var program := _validate_source(source)
-	program["action"]["value"] = value
-	source = _language.format_program(program)
-	_action_chosen = true
-	_screen("edit")
+	var op: Dictionary = _validate_source(source).action
+	_field(_language.key_of(op) if _action_chosen and op.kind == "SET" else "")
 
 
 func _has_guard() -> bool:
@@ -1144,19 +1376,80 @@ func _has_guard() -> bool:
 	return not program.is_empty() and not program["condition"].is_empty()
 
 
-func _guard_name() -> String:
-	match _kind(_validate_source(source)):
-		"cats": return "Луна жива"
-		"jump": return "Участник жив"
-	return "Лисичка жива"
+func _guard_name(check: Dictionary) -> String:
+	if check.field == "IS_ASLEEP":
+		return "спит" if check.value else "бодрствует"
+	return "жив" if check.value else "мёртв"
 
 
-func _set_guard(active: bool) -> void:
-	var program := _validate_source(source)
-	var alias: String = {"cats":"LUNA","jump":"ACTOR","preset":"FOX"}[_kind(program)]
-	program["condition"] = {"target":alias,"field":"IS_ALIVE","value":true} if active else {}
-	source = _language.format_program(program)
+func _write_guards(p: Dictionary, checks: Array) -> void:
+	p.condition = checks.pop_front() if checks else {}
+	p.erase("extra_conditions")
+	if checks:
+		p.extra_conditions = checks
+	source = _language.format_program(p)
 	_screen("edit")
+
+
+func _set_guard(active: bool, field := "IS_ALIVE", value := true) -> void:
+	var p := _validate_source(source)
+	var alias: String = "LUNA" if _kind(p) == "cats" else p.action.target
+	var checks := _language.conditions(p).filter(func(check): return check.field != field)
+	if active:
+		checks.append({"target":alias,"field":field,"value":value})
+	_write_guards(p,checks)
+
+
+func _clear_guards() -> void:
+	_write_guards(_validate_source(source),[])
+
+
+func _pick_first() -> void:
+	_adding = false
+	_begin_pick("fox_pick")
+
+
+func _pick_more() -> void:
+	_adding = true
+	_begin_pick("fox_pick")
+
+
+func _remove_target(id: String) -> void:
+	_others.erase(id)
+	_sync_alias(_validate_source(source))
+	_screen("edit")
+
+
+func _compatible(id: String) -> bool:
+	var body := _body(id)
+	if not is_instance_valid(body) or body.stowed or not body.visible:
+		return false
+	if body != view.actor and body != view._fox and body != view._turtle and not view._inventory_bodies.has(id):
+		return false
+	var p := _validate_source(source)
+	if _kind(p) == "jump" and not _can_jump(id):
+		return false
+	for check in _language.conditions(p):
+		if check.field == "IS_ASLEEP" and not _language.supports(view,body,"asleep"):
+			return false
+	if _action_chosen:
+		for op in _language.actions(p):
+			if not _language.supports(view,body,_language.key_of(op)):
+				return false
+	return true
+
+
+func _select_target(id: String) -> void:
+	if not _compatible(id):
+		return
+	if _adding and target_id:
+		if id not in _ids():
+			_others.append(id)
+	else:
+		_others.erase(id)
+		target_id = id
+	_sync_alias(_validate_source(source))
+	_finish_pick(true)
 
 
 func _open_code() -> void:
@@ -1170,7 +1463,18 @@ func _accept_code() -> void:
 	if parsed.is_empty():
 		_error.text = "Проверь событие и действие"
 		return
-	if _kind(parsed) == "cats" or (_kind(parsed) == "preset" and not _is_fox(target_id)):
+	if _kind(parsed) != "cats" and target_id:
+		for id in _ids():
+			for check in _language.conditions(parsed):
+				if check.field == "IS_ASLEEP" and not _language.supports(view,_body(id),"asleep"):
+					_error.text = "Эта цель не может спать"
+					return
+			for op in _language.actions(parsed):
+				if not _language.supports(view,_body(id),_language.key_of(op)):
+					_error.text = "Параметр недоступен для этой цели"
+					return
+	if _kind(parsed) == "cats" or (parsed.action.target == "FOX" and (target_id != view.FOX_ID or _others)):
+		_others.clear()
 		target_id = ""
 	source = _language.format_program(parsed)
 	_when_set = true
@@ -1233,10 +1537,15 @@ func _kind(program: Dictionary) -> String:
 func _binding_ok() -> bool:
 	if not host_id.is_empty() and not _is_donut(host_id):
 		return false
-	match _kind(_validate_source(source)):
-		"cats": return _when_set
-		"jump": return _when_set and _can_jump(target_id)
-	return _is_donut(host_id) and _is_fox(target_id)
+	var p := _validate_source(source)
+	if _kind(p) == "cats":
+		return _when_set
+	if not target_id or (_kind(p) == "preset" and not _is_donut(host_id)):
+		return false
+	for id in _ids():
+		if not _compatible(id):
+			return false
+	return _when_set or _is_donut(host_id)
 
 
 func _can_jump(id: String) -> bool:
@@ -1248,26 +1557,27 @@ func _validate_source(text: String) -> Dictionary:
 	var parsed := _language.parse(text)
 	if not parsed.ok:
 		return {}
-	var program: Dictionary = parsed.program
-	var action: Dictionary = program.action
-	var guard: Dictionary = program.condition
-	var alias := "FOX"
-	match _kind(program):
-		"cats":
-			if action.kind != "SPAWN" or program.trigger.minutes != 1:
+	var p: Dictionary = parsed.program
+	var alias := "LUNA"
+	if _kind(p) == "cats":
+		if p.action.kind != "SPAWN" or p.trigger.minutes != 1:
+			return {}
+	else:
+		if p.action.kind != "SET":
+			return {}
+		alias = p.action.target
+		if _kind(p) == "jump":
+			if p.trigger.source != "ACTOR" or alias != "ACTOR":
 				return {}
-			alias = "LUNA"
-		"jump":
-			if program.trigger.source != "ACTOR" or action.kind != "SET" or action.target != "ACTOR" or action.field != "GRAVITY_SCALE":
+		elif p.trigger != {"kind":"WHEN","source":"SELF","event":"DROPPED"}:
+			return {}
+		for op in _language.actions(p):
+			if op.target != alias:
 				return {}
-			action.value = view.parameters.normalize("player","gravity_scale",action.value).value
-			alias = "ACTOR"
-		_:
-			if program.trigger != {"kind":"WHEN","source":"SELF","event":"DROPPED"} or action.kind != "SET" or action.target != "FOX" or action.field != "IS_ASLEEP":
-				return {}
-	if not guard.is_empty() and (guard.target != alias or guard.field != "IS_ALIVE"):
-		return {}
-	return program
+	for check in _language.conditions(p):
+		if check.target != alias or (_kind(p) == "cats" and check.field != "IS_ALIVE"):
+			return {}
+	return p
 
 
 func _install(copy := false) -> void:
@@ -1288,11 +1598,12 @@ func _install(copy := false) -> void:
 	var previous: Dictionary = installed.get(key,{})
 	if not previous.is_empty():
 		_detach(key,previous)
-		if previous.program != parsed or previous.target != target_id or previous.host != host_id:
+		if previous.program != parsed or previous.target != target_id or previous.others != _others or previous.host != host_id:
 			_release(key)
 	var item := _body(host_id)
 	var recipient := _body(target_id)
 	installed[key] = {"copy":copy or previous.get("copy",false),"host":host_id,"item":item,"target":target_id,"recipient":recipient,
+		"others":_others.duplicate(),"recipients":_ids().map(_body),
 		"program":parsed,"enabled":previous.get("enabled",true),"name":_display_name(),"elapsed":0.0}
 	# The item owns its copy. The notebook indexes that same instance once.
 	if is_instance_valid(item):
@@ -1302,9 +1613,10 @@ func _install(copy := false) -> void:
 	if previous.get("program",{}) == parsed:
 		installed[key].elapsed = previous.elapsed
 	if _kind(parsed) == "jump":
-		var callback := _jumped.bind(recipient)
-		if not recipient.jumped.is_connected(callback):
-			recipient.jumped.connect(callback)
+		for subject in installed[key].recipients:
+			var callback := _jumped.bind(subject)
+			if not subject.jumped.is_connected(callback):
+				subject.jumped.connect(callback)
 	installs += 1
 	if copy:
 		_screen("transfer")
@@ -1343,38 +1655,60 @@ func _live(entry: Dictionary) -> bool:
 
 
 func _passes(entry: Dictionary, subject: Body) -> bool:
-	var guard: Dictionary = entry.program.condition
-	return entry.enabled and _live(entry) and (guard.is_empty() or guard.value == subject.get_parameter("alive"))
+	if not entry.enabled or not _live(entry):
+		return false
+	for check in _language.conditions(entry.program):
+		if check.value != subject.get_parameter("asleep" if check.field == "IS_ASLEEP" else "alive"):
+			return false
+	return true
 
 
 func on_dropped(body: Body) -> void:
 	if body.stowed:
 		return
 	for entry in installed.values():
-		if _kind(entry.program) != "preset" or entry.item != body or not _is_fox(entry.target):
+		if _kind(entry.program) != "preset" or entry.item != body:
 			continue
-		var fox := _body(entry.target)
-		if entry.recipient != fox or not _passes(entry,fox) or not fox.get_parameter("alive") or fox.is_attached() or fox._rider != null or fox.get_world_location_id() != body.get_world_location_id():
-			continue
-		if fox.set_parameter("asleep",entry.program.action.value):
-			runs += 1
+		for subject in entry.recipients:
+			if not is_instance_valid(subject) or subject.is_queued_for_deletion() or _body(subject.entity_id) != subject:
+				continue
+			if not _passes(entry,subject) or subject.stowed or subject.is_attached() or subject._rider != null or subject.get_world_location_id() != body.get_world_location_id():
+				continue
+			var applied := false
+			for op in _language.actions(entry.program):
+				var key := _language.key_of(op)
+				if key != "alive" and subject in [view._fox,view._turtle] and not subject.get_parameter("alive"):
+					continue
+				if _language.apply(view,subject,key,op.value):
+					applied = true
+			if applied:
+				runs += 1
 
 
 func _jumped(body: Body) -> void:
 	for key in installed:
 		var entry: Dictionary = installed[key]
-		if _kind(entry.program) != "jump" or entry.recipient != body or not _passes(entry,body):
+		if _kind(entry.program) != "jump" or body not in entry.recipients or not _passes(entry,body):
 			continue
-		var id := body.entity_id
-		var effect: Dictionary = floating.get(id,{})
-		if effect.is_empty() or effect.revision != body.gravity_revision or effect.body != body:
-			effect = {"body":body,"before":body.gravity_scale,"owners":{}}
-		if not body.set_parameter("gravity_scale",entry.program.action.value):
-			continue
-		effect.revision = body.gravity_revision
-		effect.owners[key] = body.gravity_scale
-		floating[id] = effect
-		runs += 1
+		var applied := false
+		for op in _language.actions(entry.program):
+			var field := _language.key_of(op)
+			if field != "gravity_scale":
+				if _language.apply(view,body,field,op.value):
+					applied = true
+				continue
+			var id := body.entity_id
+			var effect: Dictionary = floating.get(id,{})
+			if effect.is_empty() or effect.revision != body.gravity_revision or effect.body != body:
+				effect = {"body":body,"before":body.gravity_scale,"owners":{}}
+			if not body.set_parameter("gravity_scale",op.value):
+				continue
+			effect.revision = body.gravity_revision
+			effect.owners[key] = body.gravity_scale
+			floating[id] = effect
+			applied = true
+		if applied:
+			runs += 1
 
 
 func _release(key: String) -> void:
@@ -1435,7 +1769,7 @@ func _spawn_cat(id: String) -> bool:
 			continue
 		cat.reparent(view.layer,true)
 		cat._marker.hide()
-		cat.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		cat.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		cat.self_modulate.a = 0
 		var art := Sprite2D.new()
 		art.texture = Art.SPAWN_CAT
@@ -1463,7 +1797,7 @@ func _candidate(point: Vector2) -> String:
 	elif mode == "fox_pick":
 		if id == "LUNA":
 			id = view.actor.entity_id
-		if _is_fox(id) or ((kind == "jump" or (not _action_chosen and not host_id)) and _can_jump(id)):
+		if _compatible(id) and (not _adding or id not in _ids()):
 			return id
 	return ""
 
@@ -1473,8 +1807,6 @@ func route(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		key = view._event_key(event)
 	if has_focus_mode():
-		if event is InputEventMouse:
-			_refresh_card_pluses(event.position)
 		if key == KEY_ESCAPE:
 			if mode in ["action_choice","condition_choice"]:
 				_screen("edit")
@@ -1496,7 +1828,12 @@ func route(event: InputEvent) -> bool:
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _hover.is_empty():
 				if mode == "host_pick":
 					host_id = _hover
-					if _kind(_validate_source(source)) != "preset":
+					_when_set = true
+					var p := _validate_source(source)
+					if _kind(p) == "jump":
+						p.trigger = _validate_source(PRESET).trigger
+						_sync_alias(p)
+					elif _kind(p) == "cats":
 						source = PRESET
 						_action_chosen = false
 						if not _is_fox(target_id):
@@ -1504,10 +1841,9 @@ func route(event: InputEvent) -> bool:
 				elif _kind(_validate_source(source)) == "cats":
 					host_id = _hover
 				else:
-					target_id = _hover
-					if target_id == view.actor.entity_id and _kind(_validate_source(source)) != "jump":
-						source = REFERENCES.FLOATING
-						_when_set = false
+					_select_target(_hover)
+					get_viewport().set_input_as_handled()
+					return true
 				_finish_pick(true)
 				get_viewport().set_input_as_handled()
 		return true

@@ -166,6 +166,7 @@ func _physics_process(dt: float) -> void:
 	# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
 	body.sprinting = run and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
 	apply_player_input(drive * _gait)
+	moon.body_visual_size = float(body.get_parameter("size"))
 	moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation, _look_input())
 	moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
 	_water_seconds += dt

@@ -39,7 +39,7 @@ func _test() -> void:
 	assert(book._palette.is_ancestor_of(book._controls.spawn))
 	await _tap("spawn")
 	assert(book.mode == "edit" and book._controls.has("install"))
-	await _tap("condition")
+	await _tap("plus_when")
 	assert(book._palette.is_ancestor_of(book._controls.guard_alive))
 	_key(world,KEY_ESCAPE)
 	assert(book.mode == "edit" and not book._has_guard())

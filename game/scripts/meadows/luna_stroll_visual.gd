@@ -105,6 +105,9 @@ var _hover_clock := 0.0
 var _hover_palette: Palette
 
 
+var body_visual_size := 1.0
+
+
 func show_weightless(dt: float, lift: float) -> void:
 	if _hover_cels.is_empty():
 		var sheet := preload("res://assets/meadows_slice/characters/luna/interactions/bag-vortex.webp")
@@ -123,7 +126,7 @@ func show_weightless(dt: float, lift: float) -> void:
 	_sprite.texture = _hover_cels[slot]
 	_sprite.material = _hover_palette.pose_material
 	_sprite.flip_h = direction in [&"west",&"north_west",&"south_west"]
-	_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD / 288.0
+	_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD * body_visual_size / 288.0
 	_sprite.position = -Vector2(116 if _sprite.flip_h else 93,290) * _sprite.scale - Vector2(0,lift + bob*2.5)
 
 
@@ -252,7 +255,7 @@ func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
 	var frame: Dictionary = clip["frames"][slot]
 	var foot := Vector2(float(frame["foot"][0]),float(frame["foot"][1]))
 	var tip := Vector2(float(frame["tip"][0]),float(frame["tip"][1]))
-	var scale_world := IDLE_HEIGHT_WORLD * _pose_scale(heading,"idle",0) / float(clip["drawn_height"])
+	var scale_world := IDLE_HEIGHT_WORLD * _pose_scale(heading,"idle",0) * body_visual_size / float(clip["drawn_height"])
 	# One calibration for the bank, matched to the established east profile.
 	# The whole image, sole and wand tip use the same transform in every cel.
 	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world)
@@ -305,13 +308,14 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 	_sprite.z_index = 0
 	_sprite.texture = _carry_texture
 	_sprite.flip_h = false # Authored anatomical right hand; no mirroring.
-	_sprite.scale = Vector2.ONE * FOX_PALM_SCALE
+	var carry_scale := FOX_PALM_SCALE * body_visual_size
+	_sprite.scale = Vector2.ONE * carry_scale
 	var step_bob := sin(step_motion) * 1.1 if step_motion > 0.0 else 0.0
-	_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * FOX_PALM_SCALE + Vector2(0,step_bob-elevation)
+	_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("",0)
 	_apply_edge_finish("", _sprite.texture)
-	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * FOX_PALM_SCALE + Vector2(0,step_bob-elevation)
+	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 
 
 # Idle and the accepted casting masters are the visual anchors. Adjustments
@@ -374,7 +378,7 @@ func _duration(clip: Dictionary) -> float:
 func _draw() -> void:
 	if _hide_contact:
 		return
-	draw_texture_rect(_shadow, Rect2(-34, -9, 68, 18), false, Color(1,1,1,0.65))
+	draw_texture_rect(_shadow, Rect2(Vector2(-34, -9) * body_visual_size, Vector2(68, 18) * body_visual_size), false, Color(1,1,1,0.65))
 
 func _sync_sprite(lift: float) -> void:
 	_sprite.texture = _cel
@@ -382,7 +386,7 @@ func _sync_sprite(lift: float) -> void:
 	if _cel == null:
 		return
 	var per_pixel := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
-	var f := per_pixel * visual_scale_factor
+	var f := per_pixel * visual_scale_factor * body_visual_size
 	_sprite.flip_h = flip_empty_motion_x
 	var anchor_x := _cel.get_width() - _anchor.x if flip_empty_motion_x else _anchor.x
 	_sprite.position = Vector2(-anchor_x * f, -_anchor.y * f - lift)

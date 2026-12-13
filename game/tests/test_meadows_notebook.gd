@@ -111,10 +111,10 @@ func _test() -> void:
 	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
 	assert(_count_label(notebook,"Когда сработает?") == 1 and _count_label(notebook,"Что делает?") == 1)
 	assert(notebook._hover_cards["when"].get_index() < notebook._hover_cards["target"].get_index() and notebook._hover_cards["target"].get_index() < notebook._hover_cards["then"].get_index())
-	assert(notebook._controls["condition"].text == "Новое условие")
+	assert(not notebook._controls.has("condition"))
 	await process_frame
 	for id in ["when","target","then"]:
-		assert(not notebook._controls["plus_" + id].visible)
+		assert(notebook._controls["plus_" + id].visible)
 	for id in ["when","target","then"]:
 		_aim(world,notebook._controls[id].get_global_rect().get_center())
 		assert(notebook._controls["plus_" + id].visible)
@@ -123,10 +123,10 @@ func _test() -> void:
 		assert(notebook._controls["plus_" + id].visible)
 		await _capture("Hover — " + id + ".png")
 		_aim(world,Vector2(10,10))
-		assert(not notebook._controls["plus_" + id].visible)
+		assert(notebook._controls["plus_" + id].visible)
 	assert(_count_label(notebook,"Кто это делает?") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	await _capture("01а — Новый скрипт.png")
-	await _button(notebook,"condition")
+	await _button(notebook,"plus_when")
 	assert(_count_label(notebook,"Какое условие?") == 1)
 	await _button(notebook,"guard_alive")
 	assert(notebook.mode == "edit" and notebook._has_guard())
@@ -195,7 +195,7 @@ func _test() -> void:
 	await _button(notebook,"install")
 	assert(notebook.mode == "edit" and notebook.installs == 1 and notebook.runs == 0)
 	assert(notebook._name_entry.text == title and notebook.installed["DONUT"]["name"] == title)
-	assert(notebook._controls["install"].text == "Создать" and notebook._controls["install"].disabled)
+	assert(notebook._controls["install"].text == "Сохранить" and notebook._controls["install"].disabled)
 	assert(not notebook._controls.has("toggle_DONUT") and not notebook._controls.has("delete_DONUT"))
 	assert(_has_icon(notebook,"when") and _has_icon(notebook,"target") and _has_icon(notebook,"then"))
 	assert(_count_label(notebook,"Когда бросаешь пончик, лисичка засыпает.") == 0)
@@ -236,7 +236,7 @@ func _test() -> void:
 	assert(notebook.mode == "edit" and notebook._name_entry.text == title and notebook._controls["install"].disabled)
 	notebook._name_entry.text = "Сонный пончик"
 	notebook._name_entry.text_changed.emit(notebook._name_entry.text)
-	assert(notebook._controls["install"].text == "Создать" and not notebook._controls["install"].disabled)
+	assert(notebook._controls["install"].text == "Сохранить" and not notebook._controls["install"].disabled)
 	await _button(notebook,"install")
 	assert(not notebook.installed["DONUT"]["enabled"] and notebook.installed["DONUT"]["name"] == "Сонный пончик")
 	_key(world,KEY_ESCAPE)

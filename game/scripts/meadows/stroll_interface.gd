@@ -361,7 +361,7 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 		fox.birth_point = FOX_PATH[0]
 		return fox
 	if identity == TURTLE_ID and category == "turtle":
-		var turtle := Fauna.new()
+		var turtle := preload("res://scripts/meadows/meadow_turtle_body.gd").new()
 		turtle.birth_point = TURTLE_PATH[0]
 		return turtle
 	return super._create_entity_body(identity,category)
@@ -519,6 +519,7 @@ func _sync_prism_inscriptions(dt: float) -> void:
 
 func _can_use_turtle_palette_panel() -> bool:
 	return (is_instance_valid(_turtle_palette_panel) and _target.is_empty() and not hud.surveying
+		and not (is_instance_valid(notebook) and notebook.has_focus_mode())
 		and not hud.catalog_open and not hud.map_large and not tool_window.visible and not hud.wheel_open)
 
 
