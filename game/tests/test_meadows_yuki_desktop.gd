@@ -1,0 +1,52 @@
+extends "res://tests/test_meadows_notebook.gd"
+## Runs the Notebook item from the actual Meadows scene and checks its desktop and inline deletion.
+
+
+func _test() -> void:
+	root.content_scale_size = Vector2i(1280,720)
+	root.size = Vector2i(1280,720)
+	var world := Entry.instantiate()
+	root.add_child(world)
+	await physics_frame
+	var notebook = world.notebook
+	assert(world.hud.activate_tool("laptop"))
+	_key(world,KEY_ENTER)
+	await process_frame
+	await process_frame
+	assert(notebook.mode == "home" and _count_label(notebook,"Ноутбук") == 1)
+	assert(notebook._controls.has("preset") and notebook._controls.has("task_new"))
+	assert(notebook._shell.get_global_rect().end.x <= root.size.x)
+	await _capture("01 — Рабочий стол.png")
+	await _button(notebook,"desktop_copies")
+	assert(_count_label(notebook,"Здесь пока пусто") == 1 and not notebook._controls.has("preset"))
+	await _button(notebook,"task_scripts")
+	assert(notebook._controls.has("preset"))
+	await _button(notebook,"task_new")
+	assert(notebook.mode == "edit")
+	await _button(notebook,"plus_when")
+	await _button(notebook,"guard_alive")
+	var chip: Button = notebook._controls.guard_IS_ALIVE
+	var remove: Button = notebook._controls.remove_guard_IS_ALIVE
+	assert(remove.get_parent() == chip and not remove.visible)
+	if DisplayServer.get_name() == "headless":
+		chip.mouse_entered.emit()
+	else:
+		var enter := InputEventMouseMotion.new()
+		enter.position = chip.get_global_rect().get_center()
+		root.push_input(enter,true)
+		await process_frame
+	assert(remove.visible and chip.get_global_rect().encloses(remove.get_global_rect()))
+	await _capture("02 — Удаление условия.png")
+	if DisplayServer.get_name() != "headless":
+		var exit := InputEventMouseMotion.new()
+		exit.position = Vector2(8,8)
+		root.push_input(exit,true)
+		await process_frame
+		assert(not remove.visible)
+		chip.mouse_entered.emit()
+	await _button(notebook,"remove_guard_IS_ALIVE")
+	assert(not notebook._has_guard() and not notebook._controls.has("remove_guard_IS_ALIVE"))
+	print("YUKI DESKTOP OK — actual entry, shortcuts, taskbar and inline delete")
+	world.queue_free()
+	await process_frame
+	quit()

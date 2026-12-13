@@ -66,6 +66,8 @@ func _test() -> void:
 	await _press("jump")
 	await _hold(12)
 	await _press("target")
+	await _press("species_player")
+	await _press("scope_one")
 	var pos := _art_point(world,"LUNA")
 	_aim(world,pos)
 	await _hold(18)

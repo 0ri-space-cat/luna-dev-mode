@@ -41,6 +41,24 @@ func title(key: String) -> String:
 	return LABELS.get(key,specs[key].get("display_name",key))
 
 
+func supports_species(view: Node, species: String, key: String) -> bool:
+	# A species with no visible members can still be selected. Never offer an
+	# operation without a real runtime implementation for that kind of body.
+	if not specs.has(key):
+		return false
+	if species == "player":
+		return key == "collision" or key in HUD or key == "health" or key in view.SELF_FIELDS or key == "size"
+	if key in ["collision","health"] or key in HUD:
+		return false
+	if key == "color":
+		return species in ["fox","turtle"]
+	if key in ["asleep","rideable","pounce_power"]:
+		return species in ["fox","turtle"] if key == "asleep" else species == "fox"
+	if key in ["alive","size"] and species == "cat":
+		return key == "size"
+	return not view.parameters.get_spec(species,key).is_empty()
+
+
 func supports(view: Node, body: Node, key: String) -> bool:
 	if not is_instance_valid(body) or not specs.has(key):
 		return false
@@ -48,6 +66,8 @@ func supports(view: Node, body: Node, key: String) -> bool:
 		return key == "collision" or key in HUD or key == "health" or key in view.SELF_FIELDS or key == "size"
 	if view._inventory_bodies.has(body.entity_id):
 		return key == ("mass" if body.record.category == "prop" else "portions") and body.can_edit_parameter(key)
+	if key == "color":
+		return body in [view._fox,view._turtle]
 	return key != "collision" and key not in HUD and body.can_edit_parameter(key) and not view.parameters.get_spec(body.record.category,key).is_empty()
 
 
@@ -65,7 +85,18 @@ func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
 		view._health_capacity = maxf(view._health_capacity,float(value))
 		return true
 	if key != "color":
-		return body.set_parameter(key,value)
+		if not body.set_parameter(key,value):
+			return false
+		if key == "size" and body.record.category == "cat":
+			var art: Sprite2D = view._visual_for_target(body.entity_id)
+			if is_instance_valid(art):
+				var scale_base: Vector2 = art.get_meta("notebook_base_scale",art.scale)
+				var position_base: Vector2 = art.get_meta("notebook_base_position",art.position)
+				art.set_meta("notebook_base_scale",scale_base)
+				art.set_meta("notebook_base_position",position_base)
+				art.scale = scale_base * float(value)
+				art.position = position_base * float(value)
+		return true
 	if body == view.actor:
 		var colors: Array = view.parameters.get_spec("player","color").choices
 		return view._apply_field("LUNA","color",colors[roundi(value*(colors.size()-1))].value)
