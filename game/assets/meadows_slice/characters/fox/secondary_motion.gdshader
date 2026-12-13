@@ -32,11 +32,15 @@ vec3 coated(vec3 base, vec2 uv) {
 	vec3 weights = texture(coat_mask, uv).rgb;
 	vec3 fur = paint_ramp(fur_shadow.rgb, fur_mid.rgb, fur_light.rgb, weights.b);
 	vec3 accent = paint_ramp(accent_shadow.rgb, accent_mid.rgb, accent_light.rgb, weights.b);
-	// Cool only warm, pale paint left outside the dye zones (ruff, tail,
-	// muzzle and toes). Near-white highlights, pinks and dark ink stay intact.
+	// Cool the residual ivory highlights and coral transitions, without
+	// suppressing neutral whites, dark linework or the separately drawn mouth.
 	float cream = smoothstep(.57, .81, base.g) * smoothstep(.022, .099, base.r - base.b)
 		* smoothstep(.001, .037, base.g - base.b);
-	vec3 pearl = clamp(base + vec3(-.043, .014, .135) * cream * cream_cooling, vec3(0.), vec3(1.));
+	float coral = smoothstep(.46, .71, base.g) * smoothstep(.023, .10, base.r - base.g)
+		* smoothstep(.015, .118, base.r - base.b);
+	vec3 cream_shift = vec3(-.043, .014, .135) * cream;
+	vec3 coral_shift = vec3(-.113, -.022, .149) * coral;
+	vec3 pearl = clamp(base + mix(cream_shift, coral_shift, smoothstep(.015, .092, base.r - base.g)) * cream_cooling, vec3(0.), vec3(1.));
 	return pearl * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
 }
 
