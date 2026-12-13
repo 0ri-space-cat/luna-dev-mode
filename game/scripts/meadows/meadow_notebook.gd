@@ -11,6 +11,8 @@ const WHITE := Color("#fffafd")
 const EDGE := Color("#d28ba9")
 const F = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const D = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
+const SLEEP_ICON = preload("res://assets/meadows_slice/ui/notebook/sleep.svg")
+const WAKE_ICON = preload("res://assets/meadows_slice/ui/notebook/wake.svg")
 const MAX_INSTALLED := 16
 
 var view: Node
@@ -128,13 +130,15 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	inner.add_theme_constant_override(&"separation", 9)
 	inner.mouse_filter = MOUSE_FILTER_IGNORE
 	button.add_child(inner)
-	var icon := TextureRect.new()
-	icon.texture = art
-	icon.custom_minimum_size = Vector2(36,36)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	inner.add_child(icon)
+	if art != null:
+		var icon := TextureRect.new()
+		icon.name = "ValueIcon"
+		icon.texture = art
+		icon.custom_minimum_size = Vector2(33,33)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		inner.add_child(icon)
 	var labels := VBoxContainer.new()
 	labels.size_flags_horizontal = SIZE_EXPAND_FILL
 	labels.add_theme_constant_override(&"separation", 1)
@@ -147,7 +151,8 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	labels.add_child(top)
 	var bottom := _label(value)
 	bottom.mouse_filter = MOUSE_FILTER_IGNORE
-	bottom.add_theme_font_size_override(&"font_size", 18)
+	bottom.add_theme_font_size_override(&"font_size", 17)
+	bottom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	labels.add_child(bottom)
 	var more := _label("⌄")
 	more.mouse_filter = MOUSE_FILTER_IGNORE
@@ -155,8 +160,14 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	inner.add_child(more)
 
 
+func _card_arrow(row: HBoxContainer) -> void:
+	var arrow := _label("→")
+	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(arrow)
+
+
 func _layout_window() -> void:
-	var w := minf(686.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 466.0, size.x - 24.0)
+	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 466.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
 	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
@@ -190,20 +201,22 @@ func _screen(next: String) -> void:
 			_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
 		"edit","host_pick","fox_pick","action_choice","condition_choice":
 			var row := _row()
-			var when_text := "Пончик выбрасывают" if not host_id.is_empty() else ("Выброс предмета" if mode == "host_pick" else "Когда сработает?")
-			var then_text := "Что сделать?"
-			if _action_chosen:
-				var action_name := "Усыпить" if _sleep_value() else "Разбудить"
-				then_text = action_name if target_id.is_empty() or mode == "fox_pick" else ("Лисичка засыпает" if _sleep_value() else "Лисичка просыпается")
-			_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"), D, mode == "host_pick")
-			var arrow := _label("→")
-			arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			row.add_child(arrow)
-			_card("then","Тогда",then_text,row,_choose_action,Color("#eaf7ef"),Color("#91c4b0"),F,mode == "fox_pick")
+			var source_chosen := _is_donut(host_id)
+			var recipient_chosen := _is_fox(target_id)
+			var when_text := "Бросок пончика" if source_chosen else ("—" if mode == "host_pick" else "Когда сработает?")
+			var action_value := "Усыпить" if _sleep_value() else "Разбудить"
+			var then_text := action_value if _action_chosen else "Что сделать?"
+			var target_value := "Лисичка" if recipient_chosen else ("—" if mode == "fox_pick" else "На кого?")
+			var action_icon: Texture2D = (SLEEP_ICON if _sleep_value() else WAKE_ICON) if _action_chosen else null
+			_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"), D if source_chosen else null, mode == "host_pick")
+			_card_arrow(row)
+			_card("then","Действие",then_text,row,_choose_action,Color("#f4eefc"),Color("#bca4d8"),action_icon,mode == "action_choice")
+			_card_arrow(row)
+			_card("target","Цель",target_value,row,_begin_pick.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null, mode == "fox_pick")
 			var footer := _row()
 			match mode:
 				"host_pick","fox_pick":
-					var question := "Какой предмет бросить?" if mode == "host_pick" else ("Кого усыпить?" if _sleep_value() else "Кого разбудить?")
+					var question := "Какой предмет бросить?" if mode == "host_pick" else ("На кого подействовать?" if not _action_chosen else ("Кого усыпить?" if _sleep_value() else "Кого разбудить?"))
 					var hint := _label(question)
 					hint.size_flags_horizontal = SIZE_EXPAND_FILL
 					footer.add_child(hint)
@@ -321,10 +334,7 @@ func _sleep_value() -> bool:
 func _choose_action() -> void:
 	if _paused_for_pick:
 		_finish_pick()
-	if not _action_chosen or not target_id.is_empty():
-		_screen("action_choice")
-	else:
-		_begin_pick("fox_pick")
+	_screen("action_choice")
 
 
 func _set_sleep(value: bool) -> void:
@@ -332,7 +342,7 @@ func _set_sleep(value: bool) -> void:
 	program["action"]["value"] = value
 	source = _language.format_program(program)
 	_action_chosen = true
-	_begin_pick("fox_pick")
+	_screen("edit")
 
 
 func _has_guard() -> bool:

@@ -47,6 +47,10 @@ func _count_label(node: Node, value: String) -> int:
 	return total
 
 
+func _has_icon(notebook: Control, id: String) -> bool:
+	return notebook._controls[id].find_child("ValueIcon", true, false) != null
+
+
 func _drop_point(world: Node, donut: Node) -> Vector2:
 	var h: float = world.actor.motion.elevation
 	for radius in [51.0,66.0,81.0,95.0]:
@@ -97,6 +101,7 @@ func _test() -> void:
 	await _button(notebook,"new")
 	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
 	assert(_count_label(notebook,"Когда сработает?") == 1 and _count_label(notebook,"Что сделать?") == 1)
+	assert(_count_label(notebook,"На кого?") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	await _capture("01а — Новый скрипт.png")
 	await _button(notebook,"condition")
 	assert(_count_label(notebook,"Какое условие?") == 1)
@@ -105,6 +110,9 @@ func _test() -> void:
 	await _button(notebook,"then")
 	assert(notebook.mode == "action_choice" and _count_label(notebook,"Что сделать?") == 1)
 	await _button(notebook,"wake")
+	assert(notebook.mode == "edit" and _has_icon(notebook,"then") and not _has_icon(notebook,"when") and not _has_icon(notebook,"target"))
+	assert(not notebook._controls.has("install"))
+	await _button(notebook,"target")
 	assert(notebook.mode == "fox_pick" and _count_label(notebook,"Кого разбудить?") == 1)
 	_key(world,KEY_ESCAPE)
 	assert(notebook.mode == "edit" and world.pause_world.mode.is_empty())
@@ -121,7 +129,8 @@ func _test() -> void:
 	assert(notebook.mode == "installed" and notebook.host_id == "DONUT")
 	await _button(notebook,"add")
 	assert(notebook.mode == "edit")
-	await _button(notebook,"then")
+	assert(_has_icon(notebook,"when") and _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
+	await _button(notebook,"target")
 	assert(notebook.mode == "fox_pick" and world.pause_world.mode == "editor")
 	assert(_count_label(notebook,"Кого усыпить?") == 1 and _count_label(notebook,"Выбрать лисичку") == 0)
 	var target := _art_point(world,fox.entity_id)
@@ -129,7 +138,7 @@ func _test() -> void:
 	assert(notebook._hover == fox.entity_id)
 	await _capture("02 — Выбор лисички.png")
 	_click(world,target,true)
-	assert(notebook.target_id == fox.entity_id and world.pause_world.mode.is_empty())
+	assert(notebook.target_id == fox.entity_id and world.pause_world.mode.is_empty() and _has_icon(notebook,"target"))
 	await _button(notebook,"code")
 	assert(notebook.mode == "code")
 	await _capture("03 — Код скрипта.png")
