@@ -13,6 +13,7 @@ const F = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const D = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
 const SLEEP_ICON = preload("res://assets/meadows_slice/ui/notebook/sleep.svg")
 const WAKE_ICON = preload("res://assets/meadows_slice/ui/notebook/wake.svg")
+const CONDITION_ICON = preload("res://assets/meadows_slice/ui/notebook/condition.svg")
 const MAX_INSTALLED := 16
 
 var view: Node
@@ -33,6 +34,8 @@ var _code: CodeEdit
 var _error: Label
 var _paused_for_pick := false
 var _controls: Dictionary = {}
+var _story_row: HBoxContainer
+var _merge: Tween
 
 
 func setup(world: Node, hud_layer: CanvasLayer) -> void:
@@ -167,7 +170,7 @@ func _card_arrow(row: HBoxContainer) -> void:
 
 
 func _layout_window() -> void:
-	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 466.0, size.x - 24.0)
+	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice","merge"] else 544.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
 	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
@@ -201,29 +204,30 @@ func _screen(next: String) -> void:
 			_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
 		"edit","host_pick","fox_pick","action_choice","condition_choice":
 			var row := _row()
+			_story_row = row
 			var source_chosen := _is_donut(host_id)
 			var recipient_chosen := _is_fox(target_id)
 			var when_text := "Бросаешь пончик" if source_chosen else ("—" if mode == "host_pick" else "Когда сработает?")
-			var action_value := "Усыпить" if _sleep_value() else "Разбудить"
-			var then_text := action_value if _action_chosen else "Что сделать?"
-			var target_value := "Лисичка" if recipient_chosen else ("—" if mode == "fox_pick" else "На кого?")
+			var action_value := "Засыпает" if _sleep_value() else "Просыпается"
+			var then_text := action_value if _action_chosen else "Что делает?"
+			var target_value := "Лисичка" if recipient_chosen else ("—" if mode == "fox_pick" else "Кто это делает?")
 			var action_icon: Texture2D = (SLEEP_ICON if _sleep_value() else WAKE_ICON) if _action_chosen else null
 			_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"), D if source_chosen else null, mode == "host_pick")
 			_card_arrow(row)
-			_card("then","Действие",then_text,row,_choose_action,Color("#f4eefc"),Color("#bca4d8"),action_icon,mode == "action_choice")
+			_card("target","Кто",target_value,row,_begin_pick.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null, mode == "fox_pick")
 			_card_arrow(row)
-			_card("target","Цель",target_value,row,_begin_pick.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null, mode == "fox_pick")
+			_card("then","Действие",then_text,row,_choose_action,Color("#f4eefc"),Color("#bca4d8"),action_icon,mode == "action_choice")
 			var footer := _row()
 			match mode:
 				"host_pick","fox_pick":
-					var question := "Какой предмет бросить?" if mode == "host_pick" else ("На кого подействовать?" if not _action_chosen else ("Кого усыпить?" if _sleep_value() else "Кого разбудить?"))
+					var question := "Какой предмет бросить?" if mode == "host_pick" else ("Выбери на уровне" if not _action_chosen else ("Кто уснёт?" if _sleep_value() else "Кто проснётся?"))
 					var hint := _label(question)
 					hint.size_flags_horizontal = SIZE_EXPAND_FILL
 					footer.add_child(hint)
 					_button("cancel_pick","Отмена",footer,_finish_pick)
 				"action_choice":
-					_button("sleep","Усыпить",footer,_set_sleep.bind(true))
-					_button("wake","Разбудить",footer,_set_sleep.bind(false))
+					_button("sleep","Засыпает",footer,_set_sleep.bind(true))
+					_button("wake","Просыпается",footer,_set_sleep.bind(false))
 					_button("return","Назад",footer,_screen.bind("edit"))
 				"condition_choice":
 					footer.add_child(_label("Какое условие?"))
@@ -232,17 +236,17 @@ func _screen(next: String) -> void:
 						_button("guard_clear","Без условия",footer,_set_guard.bind(false))
 					_button("return","Назад",footer,_screen.bind("edit"))
 				_:
-					var condition := _button("condition","Если лисичка жива" if _has_guard() else "+ Условие",footer,_screen.bind("condition_choice"))
+					var condition := _button("condition","Если лисичка жива" if _has_guard() else "",footer,_screen.bind("condition_choice"),false,CONDITION_ICON)
+					condition.tooltip_text = "Изменить условие" if _has_guard() else "Добавить условие"
+					condition.custom_minimum_size.x = 39
+					condition.add_theme_constant_override(&"icon_max_width",24)
 					condition.add_theme_stylebox_override(&"normal", _skin(Color("#edf5ff"),Color("#b6cee3")))
 					condition.add_theme_stylebox_override(&"hover", _skin(Color("#e3efff"),Color("#97bad6")))
 					var spacer := Control.new()
 					spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 					footer.add_child(spacer)
 					if _action_chosen and _binding_ok():
-						var item := _label("В пончик")
-						item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-						footer.add_child(item)
-						_button("install","Установить",footer,_install,true)
+						_button("install","Создать",footer,_install,true)
 		"installed":
 			var entry: Dictionary = installed.get(host_id,{})
 			if entry.is_empty():
@@ -250,7 +254,10 @@ func _screen(next: String) -> void:
 			else:
 				var active := bool(entry["enabled"])
 				var row := _row()
-				var name_label := _label("Сонная лисичка" if entry["program"]["action"]["value"] else "Бодрая лисичка")
+				var name_label := _label(_sentence(entry["program"]))
+				name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				name_label.custom_minimum_size.x = 235
+				name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				name_label.size_flags_horizontal = SIZE_EXPAND_FILL
 				row.add_child(name_label)
 				var toggle := _button("toggle","Вкл." if active else "Выкл.",row,_toggle,true)
@@ -430,14 +437,49 @@ func _validate_source(text: String) -> Dictionary:
 
 
 func _install() -> void:
-	if not _action_chosen or not _binding_ok() or (not installed.has(host_id) and installed.size() >= MAX_INSTALLED):
+	if mode != "edit" or not _action_chosen or not _binding_ok() or (not installed.has(host_id) and installed.size() >= MAX_INSTALLED):
 		return
 	var parsed := _validate_source(source)
 	if parsed.is_empty():
 		return
 	installed[host_id] = {"target":target_id,"program":parsed,"enabled":true}
 	installs += 1
+	_merge_story()
+
+
+func _sentence(program: Dictionary) -> String:
+	var action: Dictionary = program["action"]
+	var condition: Dictionary = program["condition"]
+	if condition.is_empty():
+		return "Когда бросаешь пончик, лисичка засыпает." if action["value"] else "Когда бросаешь пончик, лисичка просыпается."
+	var tail := "жива." if condition["value"] else "не жива."
+	return ("Когда бросаешь пончик, лисичка засыпает, если " if action["value"] else "Когда бросаешь пончик, лисичка просыпается, если ") + tail
+
+
+func _merge_story() -> void:
+	# Publishing happened once; the fold is presentation only.
+	mode = "merge"
+	for control: Button in _controls.values():
+		control.disabled = true
+	var center := _story_row.size.x * .5
+	_merge = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	for node in _story_row.get_children():
+		var item := node as Control
+		var midpoint := item.position.x + item.size.x * .5
+		item.pivot_offset = item.size * .5
+		_merge.tween_property(item,"position:x",item.position.x + (center-midpoint)*.84,.25)
+		_merge.tween_property(item,"scale",Vector2(.66,.84),.25)
+		_merge.tween_property(item,"modulate:a",0.0,.16).set_delay(.10)
+	_merge.finished.connect(_finish_merge,CONNECT_ONE_SHOT)
+
+
+func _finish_merge() -> void:
+	if mode != "merge":
+		return
 	_screen("installed")
+	_content.modulate.a = 0.0
+	create_tween().tween_property(_content,"modulate:a",1.0,.16)
+
 
 
 func _toggle() -> void:
@@ -487,7 +529,11 @@ func route(event: InputEvent) -> bool:
 		key = view._event_key(event)
 	if has_focus_mode():
 		if key == KEY_ESCAPE:
-			if _paused_for_pick:
+			if mode == "merge":
+				if _merge and _merge.is_running():
+					_merge.kill()
+				_finish_merge()
+			elif _paused_for_pick:
 				_finish_pick()
 			else:
 				_close()

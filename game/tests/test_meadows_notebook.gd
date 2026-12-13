@@ -79,6 +79,17 @@ func _capture(name: String) -> void:
 		assert(root.get_texture().get_image().save_png(folder.path_join(name)) == OK)
 
 
+func _capture_merge() -> void:
+	var folder := OS.get_environment("NOTEBOOK_CAPTURE")
+	if folder.is_empty():
+		await create_timer(.52).timeout
+		return
+	for i in range(36):
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(folder.path_join("fold_%03d.png" % i)) == OK)
+
+
 func _test() -> void:
 	if not OS.get_environment("NOTEBOOK_CAPTURE").is_empty():
 		root.content_scale_size = Vector2i(1280,720)
@@ -100,20 +111,22 @@ func _test() -> void:
 	await _capture("01 — Ноутбук.png")
 	await _button(notebook,"new")
 	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
-	assert(_count_label(notebook,"Когда сработает?") == 1 and _count_label(notebook,"Что сделать?") == 1)
-	assert(_count_label(notebook,"На кого?") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
+	assert(_count_label(notebook,"Когда сработает?") == 1 and _count_label(notebook,"Что делает?") == 1)
+	assert(notebook._controls["when"].get_index() < notebook._controls["target"].get_index() and notebook._controls["target"].get_index() < notebook._controls["then"].get_index())
+	assert(notebook._controls["condition"].text.is_empty() and notebook._controls["condition"].icon != null)
+	assert(_count_label(notebook,"Кто это делает?") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	await _capture("01а — Новый скрипт.png")
 	await _button(notebook,"condition")
 	assert(_count_label(notebook,"Какое условие?") == 1)
 	await _button(notebook,"guard_alive")
 	assert(notebook.mode == "edit" and notebook._has_guard())
 	await _button(notebook,"then")
-	assert(notebook.mode == "action_choice" and _count_label(notebook,"Что сделать?") == 1)
+	assert(notebook.mode == "action_choice" and _count_label(notebook,"Что делает?") == 1)
 	await _button(notebook,"wake")
 	assert(notebook.mode == "edit" and _has_icon(notebook,"then") and not _has_icon(notebook,"when") and not _has_icon(notebook,"target"))
 	assert(not notebook._controls.has("install"))
 	await _button(notebook,"target")
-	assert(notebook.mode == "fox_pick" and _count_label(notebook,"Кого разбудить?") == 1)
+	assert(notebook.mode == "fox_pick" and _count_label(notebook,"Кто проснётся?") == 1)
 	_key(world,KEY_ESCAPE)
 	assert(notebook.mode == "edit" and world.pause_world.mode.is_empty())
 	_key(world,KEY_ESCAPE)
@@ -132,7 +145,7 @@ func _test() -> void:
 	assert(_has_icon(notebook,"when") and _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	await _button(notebook,"target")
 	assert(notebook.mode == "fox_pick" and world.pause_world.mode == "editor")
-	assert(_count_label(notebook,"Кого усыпить?") == 1 and _count_label(notebook,"Выбрать лисичку") == 0)
+	assert(_count_label(notebook,"Кто уснёт?") == 1 and _count_label(notebook,"Выбрать лисичку") == 0)
 	var target := _art_point(world,fox.entity_id)
 	_aim(world,target)
 	assert(notebook._hover == fox.entity_id)
@@ -149,7 +162,11 @@ func _test() -> void:
 	await _button(notebook,"done")
 	assert(notebook.mode == "edit" and not fox.get_parameter("asleep"))
 	await _capture("03а — Собранный скрипт.png")
+	assert(notebook._controls["install"].text == "Создать" and _count_label(notebook,"В пончик") == 0)
 	await _button(notebook,"install")
+	assert(notebook.mode == "merge" and notebook.installs == 1)
+	await _capture_merge()
+	assert(_count_label(notebook,"Когда бросаешь пончик, лисичка засыпает.") == 1)
 	assert(notebook.mode == "installed" and notebook.installs == 1 and notebook.runs == 0)
 	_key(world,KEY_ESCAPE)
 	world.hud.bag_open = true
