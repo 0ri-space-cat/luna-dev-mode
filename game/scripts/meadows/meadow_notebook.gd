@@ -28,13 +28,15 @@ var _language := Language.new()
 var _hover := ""
 var _shell := PanelContainer.new()
 var _content := VBoxContainer.new()
-var _title: Label
+var _name_entry: LineEdit
+var _script_name := ""
 var _code: CodeEdit
 var _error: Label
 var _paused_for_pick := false
 var _controls: Dictionary = {}
 var _hover_cards: Dictionary = {}
 var _editing_existing := false
+var _editing_host := ""
 
 
 func setup(world: Node, hud_layer: CanvasLayer) -> void:
@@ -169,7 +171,7 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inner.add_child(more)
 
-	if mode not in ["edit","installed"]:
+	if mode != "edit":
 		return
 	var lane := CenterContainer.new()
 	lane.custom_minimum_size.y = 29
@@ -210,7 +212,7 @@ func _card_arrow(row: HBoxContainer) -> void:
 
 
 func _layout_window() -> void:
-	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice","installed"] else 544.0, size.x - 24.0)
+	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 544.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
 	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
@@ -228,21 +230,19 @@ func _screen(next: String) -> void:
 		child.queue_free()
 	show()
 	var title := _row()
-	var editing := mode in ["edit","host_pick","fox_pick","action_choice","condition_choice"]
-	_title = _label("Пончик" if mode == "installed" else (("Скрипт" if _editing_existing else "Новый скрипт") if editing else ("Код" if mode == "code" else "Ноутбук")), true)
-	_title.size_flags_horizontal = SIZE_EXPAND_FILL
-	title.add_child(_title)
+	if mode == "home":
+		var heading := _label("Ноутбук",true)
+		heading.size_flags_horizontal = SIZE_EXPAND_FILL
+		title.add_child(heading)
+	else:
+		_button("back","‹",title,_go_home).tooltip_text = "Мои скрипты"
+		_add_name_field(title)
 	if mode in ["edit","host_pick","fox_pick"]:
 		_button("code","</>",title,_open_code).tooltip_text = "Код"
 	_button("close","×",title,_close)
 	match mode:
 		"home":
-			var row := _row()
-			var mine := _label("Мои скрипты")
-			mine.size_flags_horizontal = SIZE_EXPAND_FILL
-			row.add_child(mine)
-			_button("new","＋",row,_new_script,true).tooltip_text = "Новый скрипт"
-			_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_show_script_list()
 		"edit","host_pick","fox_pick","action_choice","condition_choice":
 			_show_draft_cards()
 			var footer := _row()
@@ -269,23 +269,8 @@ func _screen(next: String) -> void:
 					spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 					footer.add_child(spacer)
 					if _action_chosen and _binding_ok():
-						_button("install","Сохранить" if _editing_existing else "Создать",footer,_install,true)
-		"installed":
-			var entry: Dictionary = installed.get(host_id,{})
-			if entry.is_empty():
-				_button("add","＋  Сонная лисичка",_content,_use_preset,false,F)
-			else:
-				var active := bool(entry["enabled"])
-				var program: Dictionary = entry["program"]
-				_show_saved_cards(entry)
-				var row := _row()
-				_condition_button(row,_edit_saved.bind("condition_choice"),not program["condition"].is_empty())
-				var spacer := Control.new()
-				spacer.size_flags_horizontal = SIZE_EXPAND_FILL
-				row.add_child(spacer)
-				var toggle := _button("toggle","Вкл." if active else "Выкл.",row,_toggle,true)
-				toggle.tooltip_text = "Выключить скрипт" if active else "Включить скрипт"
-				_button("delete","Удалить",row,_delete)
+						_button("install","Создать",footer,_install,true)
+						_refresh_create()
 		"code":
 			_code = CodeEdit.new()
 			_code.text = source
@@ -343,29 +328,90 @@ func _show_draft_cards() -> void:
 	_card("then","Действие",then_text,row,_choose_action,Color("#f4eefc"),Color("#bca4d8"),action_icon,mode == "action_choice")
 
 
-func _show_saved_cards(entry: Dictionary) -> void:
-	var row := _row()
-	var sleeping := bool(entry["program"]["action"]["value"])
-	var recipient_chosen := _is_fox(entry["target"])
-	_card("when","Когда","Бросаешь пончик",row,_edit_saved.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"),D,false)
-	_card_arrow(row)
-	_card("target","Кто","Лисичка" if recipient_chosen else "—",row,_edit_saved.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null,false)
-	_card_arrow(row)
-	_card("then","Действие","Засыпает" if sleeping else "Просыпается",row,_edit_saved.bind("action_choice"),Color("#f4eefc"),Color("#bca4d8"),SLEEP_ICON if sleeping else WAKE_ICON,false)
+func _add_name_field(parent: Control) -> void:
+	_name_entry = LineEdit.new()
+	_name_entry.text = _script_name
+	_name_entry.placeholder_text = "Новый скрипт"
+	_name_entry.max_length = 48
+	_name_entry.size_flags_horizontal = SIZE_EXPAND_FILL
+	_name_entry.add_theme_font_override(&"font", PIXEL)
+	_name_entry.add_theme_font_size_override(&"font_size", 13)
+	_name_entry.add_theme_color_override(&"font_color", INK)
+	_name_entry.add_theme_color_override(&"font_placeholder_color", INK)
+	_name_entry.add_theme_stylebox_override(&"normal", _skin(Color.TRANSPARENT,Color.TRANSPARENT,5))
+	_name_entry.add_theme_stylebox_override(&"focus", _skin(Color("#fff0f7"),EDGE,5))
+	_name_entry.text_changed.connect(_rename_draft)
+	_name_entry.text_submitted.connect(func(_value: String): _name_entry.release_focus())
+	parent.add_child(_name_entry)
 
 
-func _edit_saved(kind: String) -> void:
-	var entry: Dictionary = installed.get(host_id,{})
+func _rename_draft(value: String) -> void:
+	_script_name = value
+	_refresh_create()
+
+
+func _display_name() -> String:
+	var cleaned := _script_name.strip_edges()
+	return cleaned if not cleaned.is_empty() else "Новый скрипт"
+
+
+func _refresh_create() -> void:
+	var create_button := _controls.get("install") as Button
+	if not is_instance_valid(create_button):
+		return
+	var previous: Dictionary = installed.get(host_id,{})
+	create_button.disabled = not previous.is_empty() and previous["name"] == _display_name() 		and previous["target"] == target_id and previous["program"] == _validate_source(source)
+
+
+func _show_script_list() -> void:
+	var header := _row()
+	var title := _label("Мои скрипты")
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	header.add_child(title)
+	_button("new","＋",header,_new_script,true).tooltip_text = "Новый скрипт"
+	if not installed.is_empty():
+		var scroller := ScrollContainer.new()
+		scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroller.custom_minimum_size.y = minf(42.0 * installed.size(), 210.0)
+		_content.add_child(scroller)
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = SIZE_EXPAND_FILL
+		scroller.add_child(list)
+		for host: String in installed:
+			var entry: Dictionary = installed[host]
+			var row := HBoxContainer.new()
+			list.add_child(row)
+			var open := _button("open_" + host,entry["name"],row,_load_script.bind(host))
+			open.size_flags_horizontal = SIZE_EXPAND_FILL
+			open.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			open.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			var active := bool(entry["enabled"])
+			var toggle := _button("toggle_" + host,"Вкл." if active else "Выкл.",row,_toggle.bind(host),true)
+			toggle.tooltip_text = "Выключить скрипт" if active else "Включить скрипт"
+			_button("delete_" + host,"Удалить",row,_delete.bind(host))
+	else:
+		_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _go_home() -> void:
+	if _paused_for_pick:
+		view.pause_world.finish()
+		_paused_for_pick = false
+	_screen("home")
+
+
+func _load_script(host: String) -> void:
+	var entry: Dictionary = installed.get(host,{})
 	if entry.is_empty():
 		return
-	source = _language.format_program(entry["program"])
+	host_id = host
 	target_id = entry["target"]
+	source = _language.format_program(entry["program"])
+	_script_name = entry["name"]
 	_action_chosen = true
 	_editing_existing = true
-	if kind in ["host_pick","fox_pick"]:
-		_begin_pick(kind)
-	else:
-		_screen(kind)
+	_editing_host = host
+	_screen("edit")
 
 
 func _complete() -> void:
@@ -381,6 +427,8 @@ func _complete() -> void:
 
 func _new_script() -> void:
 	_editing_existing = false
+	_editing_host = ""
+	_script_name = ""
 	host_id = ""
 	target_id = ""
 	_action_chosen = false
@@ -390,6 +438,8 @@ func _new_script() -> void:
 
 func _new_from_preset() -> void:
 	_editing_existing = false
+	_editing_host = ""
+	_script_name = "Сонная лисичка"
 	host_id = ""
 	target_id = ""
 	_action_chosen = true
@@ -397,14 +447,18 @@ func _new_from_preset() -> void:
 	_screen("edit")
 
 
-func _use_preset() -> void:
-	_editing_existing = false
-	if not _is_donut(host_id):
-		return
-	target_id = ""
-	_action_chosen = true
-	source = PRESET
-	_screen("edit")
+func _open_item(host: String) -> void:
+	if installed.has(host):
+		_load_script(host)
+	else:
+		_editing_existing = false
+		_editing_host = ""
+		_script_name = ""
+		host_id = host
+		target_id = ""
+		source = PRESET
+		_action_chosen = false
+		_screen("edit")
 
 
 func _sleep_value() -> bool:
@@ -518,20 +572,23 @@ func _install() -> void:
 		return
 	var previous: Dictionary = installed.get(host_id,{})
 	var active := bool(previous.get("enabled",true)) if _editing_existing else true
-	installed[host_id] = {"target":target_id,"program":parsed,"enabled":active}
+	installed[host_id] = {"target":target_id,"program":parsed,"enabled":active,"name":_display_name()}
 	installs += 1
-	_screen("installed")
+	_editing_existing = true
+	_editing_host = host_id
+	_refresh_create()
 
 
-func _toggle() -> void:
-	if _is_donut(host_id) and installed.has(host_id):
-		installed[host_id]["enabled"] = not installed[host_id]["enabled"]
-		_screen("installed")
+func _toggle(host: String) -> void:
+	if mode == "home" and _is_donut(host) and installed.has(host):
+		installed[host]["enabled"] = not installed[host]["enabled"]
+		_screen("home")
 
 
-func _delete() -> void:
-	installed.erase(host_id)
-	_screen("installed")
+func _delete(host: String) -> void:
+	if mode == "home":
+		installed.erase(host)
+		_screen("home")
 
 
 func on_dropped(body: Body) -> void:
@@ -557,7 +614,8 @@ func _candidate(point: Vector2) -> String:
 	if not point.is_finite() or not view.hud.hit(point).is_empty() or _shell.get_global_rect().has_point(point):
 		return ""
 	var id: String = view.world_hit(point)
-	if mode == "host_pick" and _is_donut(id) and view._body_reachable(_body(id)):
+	if mode == "host_pick" and _is_donut(id) and view._body_reachable(_body(id)) \
+			and (not _editing_existing or id == _editing_host):
 		return id
 	if mode == "fox_pick" and _is_fox(id):
 		return id
@@ -597,8 +655,7 @@ func route(event: InputEvent) -> bool:
 			point = get_viewport().get_mouse_position()
 		var id: String = view.world_hit(point) if view.hud.hit(point).is_empty() else ""
 		if _is_donut(id) and view._body_reachable(_body(id)):
-			host_id = id
-			_screen("installed")
+			_open_item(id)
 	else:
 		host_id = ""
 		target_id = ""
