@@ -133,6 +133,9 @@ func _test() -> void:
 	_drop(world,donut,point)
 	assert(not donut.stowed and fox.get_parameter("asleep") and notebook.runs == 1)
 	assert(world.entities.get_entity("DONUT") == donut and world.entities.get_entity(fox.entity_id) == fox)
+	world.hud.bag_open = false
+	await physics_frame
+	await _capture("04 — Лисичка уснула.png")
 	fox.set_parameter("asleep",false)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))

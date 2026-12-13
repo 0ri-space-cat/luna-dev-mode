@@ -114,7 +114,7 @@ func _layout_window() -> void:
 	var w := minf(686.0 if mode in ["edit","host_pick","fox_pick","code"] else 466.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
-	var y := 100.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 100.0)
+	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
 	_shell.position = Vector2(roundf((size.x - _shell.size.x) * .5), y)
 	queue_redraw()
 
