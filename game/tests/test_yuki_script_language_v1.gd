@@ -12,6 +12,7 @@ func _initialize() -> void:
 		"EVERY 1 MIN THEN SPAWN CAT",
 		"EVERY 2 MIN THEN MOVE SELF TO STATION",
 		"  whEn\tSelf . dropped\r\n ThEn SET Fox . is_asleep=off ",
+		"when actor . jumped then set actor.gravity_scale = 0",
 		"EVERY 1440 MIN IF CAT.IS_ALIVE=ON THEN SET CAT.MOVE_SPEED=.25",
 	]
 	for e in examples:
@@ -25,6 +26,7 @@ func _initialize() -> void:
 	assert(lang.parse(examples[5]).program.action.value == false)
 	assert(lang.parse("WHEN SELF.DROPPED THEN SET FOX.MOVE_SPEED = 0").program.action.value == 0.0)
 	var invalid := [
+		"WHEN ACTOR.JUMPED THEN SET ACTOR.GRAVITY_SCALE = 3.1",
 		"", "WHEN SELF.DROPPED", "EVERY 0 MIN THEN SPAWN CAT", "EVERY 1441 MIN THEN SPAWN CAT",
 		"EVERY 1 SEC THEN SPAWN CAT", "WHEN SELF.NEVER THEN MOVE FOX TO STATION",
 		"WHEN SELF.DROPPED THEN TELEPORT FOX TO SECRET", "EVERY 1 MIN THEN SPAWN LUNA",

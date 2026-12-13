@@ -33,7 +33,12 @@ var surfaces: Array[Dictionary] = []
 var walls: Array[Dictionary] = []
 var water_volumes: Array[WaterVolume] = []
 var direction := Vector2.ZERO
-var gravity_scale := 1.0
+signal jumped
+var gravity_revision := 0
+var gravity_scale := 1.0:
+	set(value):
+		gravity_scale = value
+		gravity_revision += 1
 # Derived from current world compass and local wind, not a body edit.
 var world_gravity_multiplier := 1.0
 var world_motion_scale := 1.0
@@ -87,7 +92,14 @@ func _ready() -> void:
 
 func jump() -> void:
 	if motion.grounded and not is_attached():
-		motion.add_impulse(JUMP_SPEED * _load_factor())
+		_take_off(JUMP_SPEED * _load_factor())
+
+
+func _take_off(speed: float) -> void:
+	var on_ground := motion.grounded
+	motion.add_impulse(speed)
+	if on_ground and not motion.grounded and motion.vertical_speed > 0.0:
+		jumped.emit()
 
 
 func configure_dynamics(mass: float, bounciness: float) -> bool:

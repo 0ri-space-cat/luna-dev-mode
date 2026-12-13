@@ -3,7 +3,7 @@ extends RefCounted
 ## The host, live aliases, event support and permission checks belong to the game.
 const VERSION := 1
 const MAX_SOURCE := 1024
-const EVENTS := ["DROPPED", "LANDS", "PRESSED"]
+const EVENTS := ["DROPPED", "JUMPED", "LANDS", "PRESSED"]
 const FIELDS := {"IS_ALIVE": "bool", "IS_ASLEEP": "bool", "MOVE_SPEED": "number"}
 
 var _form := RegEx.new()
@@ -62,6 +62,11 @@ func parse(source: String) -> Dictionary:
 
 
 static func _typed(field: String, raw: String) -> Variant:
+	if field == "GRAVITY_SCALE" and raw.is_valid_float():
+		var catalog := preload("res://scripts/skeleton/entity_parameters_2d.gd").new()
+		var spec := catalog.get_spec("player","gravity_scale")
+		var number := float(raw)
+		return number if number >= spec.min and number <= spec.max else null
 	match FIELDS.get(field, ""):
 		"bool":
 			if raw in ["ON", "OFF"]:

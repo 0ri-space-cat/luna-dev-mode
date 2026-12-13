@@ -100,6 +100,33 @@ func _verified_locomotion(key: String) -> Dictionary:
 	return clip
 
 
+var _hover_cels: Array[AtlasTexture] = []
+var _hover_clock := 0.0
+var _hover_palette: Palette
+
+
+func show_weightless(dt: float, lift: float) -> void:
+	if _hover_cels.is_empty():
+		var sheet := preload("res://assets/meadows_slice/characters/luna/interactions/bag-vortex.webp")
+		for i in [1,2]:
+			var cel := AtlasTexture.new()
+			cel.atlas = sheet
+			cel.region = Rect2(209*i,0,209,314)
+			cel.filter_clip = true
+			_hover_cels.append(cel)
+		_hover_palette = Palette.new()
+		_hover_palette.pose_material.set_shader_parameter("vortex_hair",true)
+	_hover_clock += dt
+	var bob := sin(_hover_clock * 3.0)
+	var slot := 0 if bob < 0.0 else 1
+	_hover_palette.select("interactions/bag-vortex",slot + 1)
+	_sprite.texture = _hover_cels[slot]
+	_sprite.material = _hover_palette.pose_material
+	_sprite.flip_h = direction in [&"west",&"north_west",&"south_west"]
+	_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD / 288.0
+	_sprite.position = -Vector2(116 if _sprite.flip_h else 93,290) * _sprite.scale - Vector2(0,lift + bob*2.5)
+
+
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, look: Vector2 = Vector2.ZERO) -> void:
 	cast_pose_frame = -1
 	_sprite.material = palette.pose_material

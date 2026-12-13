@@ -133,7 +133,7 @@ func _wander_on_support(dt: float) -> Vector2:
 		var predicted_time := 2.0 * launch / maxf(1.0,GRAVITY * gravity_scale * world_gravity_multiplier)
 		var projected_stride := WALK_SPEED * maxf(.01,predicted_time) * maxf(.01,movement_multiplier())
 		_air_drive = heading * minf(.62,hop_distance / projected_stride)
-		motion.add_impulse(launch)
+		_take_off(launch)
 		activity = "air"
 		return _air_drive
 	activity = "trot" if hop_leg and _leg_distance > run_up * .72 else "walk"

@@ -99,14 +99,11 @@ func _test() -> void:
 	assert(notebook.mode == "home" and notebook._controls["close"].icon != null and notebook._controls["new"].icon != null)
 	await _capture("01 — Ноутбук.png")
 	var original_count: int = notebook.installed.size()
-	for id in ["cat_density","cat_sizes","bench","cat_and_mouse","liquid_gate"]:
-		assert(notebook._controls.has("reference_" + id))
-		await _button(notebook,"reference_" + id)
-		assert(notebook.mode == "reference" and notebook._reference["id"] == id)
-		assert(not notebook._controls.has("install") and notebook.installed.size() == original_count)
-		assert(_count_label(notebook,"На Лугах пока только просмотр") == 1)
-		if id == "cat_density":
-			await _capture("00 — Кошачья плотность.png")
+	assert(notebook.REFERENCES.INDEX.size() == 3)
+	for id in ["cats","preset","jump"]:
+		await _button(notebook,id)
+		assert(notebook.mode == "edit" and notebook.installed.size() == original_count)
+		assert(notebook._controls.has("install") == (id == "cats"))
 		await _button(notebook,"back")
 		assert(notebook.mode == "home")
 

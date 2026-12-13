@@ -353,7 +353,7 @@ func request_cast_at(screen: Vector2) -> bool:
 	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected)
 
 func _starts_alive(category: String) -> bool:
-	return category in ["fox", "turtle"] or super._starts_alive(category)
+	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if identity == FOX_ID and category == "fox":
@@ -402,6 +402,8 @@ func _physics_process(dt: float) -> void:
 	_update_fox_attachments(dt)
 	_route_input = previous_drive
 	world_clock.advance(dt)
+	if is_instance_valid(notebook):
+		notebook.tick(dt)
 	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
 	_tick_demo_fauna(dt)
@@ -604,6 +606,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and not event.echo:
 		var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
+		if key == KEY_SPACE and event.pressed and _can_use_scene_controls() and _drag_id.is_empty():
+			apply_player_input(actor.direction, true)
+			get_viewport().set_input_as_handled()
+			return
 		if key==KEY_TAB:
 			if event.pressed:
 				fire.cancel_windup()
@@ -1000,8 +1006,8 @@ func _event_key(event: InputEventKey) -> Key:
 	return event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 
 
-func _can_use_scene_controls() -> bool:
-	return is_instance_valid(actor) and actor.accepts_player_input() and actor.motion.grounded \
+func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	return is_instance_valid(actor) and actor.accepts_player_input() and (allow_air or actor.motion.grounded) \
 		and _target.is_empty() and pause_world.mode.is_empty() and not hud.surveying \
 		and not hud.map_large and not hud.wheel_open and not tool_window.visible and _tab_clock < 0.0
 
