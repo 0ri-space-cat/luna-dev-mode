@@ -548,7 +548,8 @@ func _input(event: InputEvent) -> void:
 				_fox_cel.set_coat_palette(next)
 				get_viewport().set_input_as_handled()
 			elif developer_demo and key == KEY_O and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_turtle_cel):
-				var palettes: Array[StringName] = [&"original", &"lagoon", &"orchard"]
+				var palettes: Array[StringName] = [&"original"]
+				palettes.append_array(TurtleCoat.PALETTES.keys())
 				var next_index := (palettes.find(_turtle_cel.coat_palette) + 1) % palettes.size()
 				_turtle_cel.set_coat_palette(palettes[next_index])
 				get_viewport().set_input_as_handled()

@@ -42,9 +42,12 @@ func _test() -> void:
 					if z[i] > .62:
 						count[i] += 1
 		assert(count[0] > 45 and count[1] > 330 and count[2] > 55, str(count))
-	for id in [&"lagoon", &"orchard"]:
+	assert(Turtle.PALETTES.size() == 4)
+	for id in Turtle.PALETTES:
 		_next(scene)
 		assert(art.coat_palette == id and art.material.get_shader_parameter(&"coat_enabled"))
+		assert(art.material.get_shader_parameter(&"fur_mid") == Color(Turtle.PALETTES[id][1]))
+		assert(art.material.get_shader_parameter(&"accent_mid") == Color(Turtle.PALETTES[id][4]))
 		assert(art.material.get_shader_parameter(&"trim_mid") == Color(Turtle.PALETTES[id][7]))
 		assert(scene._fox_cel.coat_palette == &"original")
 		var frames := {}
@@ -76,7 +79,7 @@ func _test() -> void:
 	_next(scene)
 	assert(art.coat_palette == &"original" and not art.material.get_shader_parameter(&"coat_enabled"))
 	assert(body == scene.entities.get_entity("MEADOWS_TURTLE"))
-	print("MEADOWS TURTLE COAT OK: 3 zones, 2 palettes, same 4 cels through real motion, ink, reset and no fox change")
+	print("MEADOWS TURTLE COAT OK: 3 zones, 4 palettes, same 4 cels through real motion, ink, reset and no fox change")
 	scene.queue_free()
 	await process_frame
 	quit(0)

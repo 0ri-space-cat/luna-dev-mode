@@ -41,7 +41,9 @@ for i,(dx,dy) in enumerate(OFFSETS):
         v = .2126*r + .7152*g + .0722*b
         ink_gate = smooth(91,132,v)
         warm = smooth(17,52,r-b)*smooth(8,24,r-g)
-        olive = smooth(16,57,g-b)*(1.-smooth(11,37,r-g))*(1.-.78*smooth(192,244,v))
+        # Cover the lit cheeks and legs as part of the skin zone, not
+        # as fixed beige paint. White eye glints below this chroma stay clear.
+        olive = smooth(12,48,g-b)*(1.-smooth(21,51,r-g))*(1.-.32*smooth(214,248,v))
         shell = (p/255.) * smooth(20,37,max(r,g)-b) * ink_gate
         rim = max(0.,q/255.-p/255.) * warm * ink_gate
         skin = (1.-max(p,q)/255.) * olive * ink_gate

@@ -1,5 +1,5 @@
 extends RefCounted
-## Data only: two palettes, sharing one set of registered zone maps.
+## Data only: four palettes, sharing one set of registered zone maps.
 const MASKS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/turtle/coat-mask-0.png"),
 	preload("res://assets/meadows_slice/characters/turtle/coat-mask-1.png"),
@@ -8,8 +8,12 @@ const MASKS: Array[Texture2D] = [
 ]
 # Skin, shell plates, rim; each is shadow / middle / light.
 const PALETTES := {
-	&"lagoon": ["#347070", "#6dbda7", "#b4e5cf",
-		"#384d88", "#608cce", "#c5e0ff", "#6d639d", "#a893ca", "#ece0ff"],
-	&"orchard": ["#586a42", "#a1c372", "#e4e6ab",
-		"#7b4163", "#ba6c8c", "#ffcda8", "#8d5a48", "#cf965f", "#ffdf89"],
+	&"emerald": ["#1c6753", "#4cad81", "#a9ebbf",
+		"#0c574f", "#198d65", "#74e2a2", "#2c7762", "#51b58c", "#bbeccd"],
+	&"snow_blue": ["#367ca7", "#76c6e8", "#d4f4ff",
+		"#2559a0", "#4e9be3", "#a5eaff", "#366fbb", "#80bafa", "#ebf5ff"],
+	&"violet": ["#63459f", "#a279dc", "#e7d3ff",
+		"#4c2b9c", "#8153d6", "#d2a9fa", "#7749aa", "#b786e9", "#f0d6ff"],
+	&"pink": ["#a7437b", "#e687b9", "#ffe0f0",
+		"#a02d7a", "#db52a3", "#ffa6da", "#b84884", "#ef84bf", "#ffe0ed"],
 }
