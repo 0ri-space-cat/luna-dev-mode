@@ -18,6 +18,7 @@ const CLOSE_ART = preload("res://assets/meadows_slice/ui/notebook/button_close.s
 const CODE_ART = preload("res://assets/meadows_slice/ui/notebook/button_code.svg")
 const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg")
 const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
+const REFERENCES = preload("res://scripts/meadows/yuki_reference_scripts.gd")
 const MAX_INSTALLED := 16
 
 var view: Node
@@ -42,6 +43,7 @@ var _controls: Dictionary = {}
 var _hover_cards: Dictionary = {}
 var _editing_existing := false
 var _editing_host := ""
+var _reference: Dictionary = {}
 
 
 func setup(world: Node, hud_layer: CanvasLayer) -> void:
@@ -260,7 +262,7 @@ func _card_arrow(row: HBoxContainer) -> void:
 
 
 func _layout_window() -> void:
-	var w := minf(812.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 684.0, size.x - 24.0)
+	var w := minf(812.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice","reference"] else 684.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
 	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - (52.0 if mode in ["host_pick","fox_pick"] else 72.0))
@@ -278,8 +280,10 @@ func _screen(next: String) -> void:
 		child.queue_free()
 	show()
 	var title := _title_bar()
-	if mode == "home":
-		var heading := _label("Ноутбук",true)
+	if mode in ["home","reference"]:
+		if mode == "reference":
+			_button("back","‹",title,_go_home).tooltip_text = "Мои скрипты"
+		var heading := _label(_reference.get("title","Ноутбук") if mode == "reference" else "Ноутбук",true)
 		heading.size_flags_horizontal = SIZE_EXPAND_FILL
 		title.add_child(heading)
 	else:
@@ -291,6 +295,8 @@ func _screen(next: String) -> void:
 	match mode:
 		"home":
 			_show_script_list()
+		"reference":
+			_show_reference()
 		"edit","host_pick","fox_pick","action_choice","condition_choice":
 			_show_draft_cards()
 			var footer := _row()
@@ -439,7 +445,28 @@ func _show_script_list() -> void:
 			toggle.tooltip_text = "Выключить скрипт" if active else "Включить скрипт"
 			_button("delete_" + host,"Удалить",row,_delete.bind(host))
 		_divide()
-	_script_tile("preset","Сонная лисичка",_content,_new_from_preset)
+	var shelf := ScrollContainer.new()
+	shelf.name = "YukiScripts"
+	shelf.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shelf.custom_minimum_size.y = 188.0 if not installed.is_empty() else 284.0
+	var bar := shelf.get_v_scroll_bar()
+	var track := _skin(Color("#fae6f0"),Color("#fae6f0"),4)
+	track.content_margin_left = 3
+	track.content_margin_right = 3
+	bar.add_theme_stylebox_override(&"scroll",track)
+	var thumb := _skin(Color("#dda6c0"),Color("#cd92af"),4)
+	thumb.content_margin_left = 3
+	thumb.content_margin_right = 3
+	for grip in [&"grabber",&"grabber_highlight",&"grabber_pressed"]:
+		bar.add_theme_stylebox_override(grip,thumb)
+	_content.add_child(shelf)
+	var cards := VBoxContainer.new()
+	cards.size_flags_horizontal = SIZE_EXPAND_FILL
+	shelf.add_child(cards)
+	_script_tile("preset","Сонная лисичка",cards,_new_from_preset)
+	for entry: Dictionary in REFERENCES.INDEX:
+		_script_tile("reference_" + entry["id"],entry["title"],cards,_open_reference.bind(entry),entry["icon"])
+
 
 
 func _divide() -> void:
@@ -450,8 +477,8 @@ func _divide() -> void:
 	_content.add_child(line)
 
 
-func _script_tile(id: String, label: String, parent: Control, action: Callable) -> Button:
-	var tile := _button(id,label,parent,action,false,F)
+func _script_tile(id: String, label: String, parent: Control, action: Callable, art: Texture2D = F) -> Button:
+	var tile := _button(id,label,parent,action,false,art)
 	tile.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tile.custom_minimum_size.y = 44
 	tile.add_theme_constant_override(&"icon_max_width",34)
@@ -473,6 +500,45 @@ func _script_tile(id: String, label: String, parent: Control, action: Callable) 
 	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tile.add_child(arrow)
 	return tile
+
+
+func _open_reference(entry: Dictionary) -> void:
+	_reference = entry
+	_screen("reference")
+
+
+func _show_reference() -> void:
+	var row := _row()
+	_reference_card(row,"Когда",_reference["when"],Color("#fff0f5"),Color("#d89eb9"))
+	_card_arrow(row)
+	_reference_card(row,"Кто",_reference["who"],Color("#eaf7ef"),Color("#91c4b0"))
+	_card_arrow(row)
+	_reference_card(row,"Действие",_reference["action"],Color("#f4eefc"),Color("#bca4d8"))
+	var description := _label(_reference["description"])
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_content.add_child(description)
+	var status := _label("На Лугах пока только просмотр")
+	status.add_theme_color_override(&"font_color",Color("#795869"))
+	status.add_theme_font_size_override(&"font_size",13)
+	_content.add_child(status)
+
+
+func _reference_card(row: HBoxContainer, caption: String, text: String, fill: Color, edge: Color) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override(&"panel", _skin(fill,edge,8))
+	card.size_flags_horizontal = SIZE_EXPAND_FILL
+	card.size_flags_stretch_ratio = 1.0
+	card.custom_minimum_size = Vector2(138,70)
+	row.add_child(card)
+	var labels := VBoxContainer.new()
+	card.add_child(labels)
+	var top := _label(caption)
+	top.add_theme_font_size_override(&"font_size",13)
+	top.add_theme_color_override(&"font_color",edge.darkened(.42))
+	labels.add_child(top)
+	var value := _label(text)
+	value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	labels.add_child(value)
 
 
 func _go_home() -> void:
