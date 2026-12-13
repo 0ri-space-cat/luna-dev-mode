@@ -11,6 +11,7 @@ uniform bool foreground_only = false;
 // Data texture, not an sRGB color texture. It shares the deformed source UV.
 uniform sampler2D coat_mask : filter_linear, repeat_disable;
 uniform bool coat_enabled = false;
+uniform float cream_cooling : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 fur_shadow : source_color;
 uniform vec4 fur_mid : source_color;
 uniform vec4 fur_light : source_color;
@@ -31,7 +32,12 @@ vec3 coated(vec3 base, vec2 uv) {
 	vec3 weights = texture(coat_mask, uv).rgb;
 	vec3 fur = paint_ramp(fur_shadow.rgb, fur_mid.rgb, fur_light.rgb, weights.b);
 	vec3 accent = paint_ramp(accent_shadow.rgb, accent_mid.rgb, accent_light.rgb, weights.b);
-	return base * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
+	// Cool only warm, pale paint left outside the dye zones (ruff, tail,
+	// muzzle and toes). Near-white highlights, pinks and dark ink stay intact.
+	float cream = smoothstep(.57, .81, base.g) * smoothstep(.022, .099, base.r - base.b)
+		* smoothstep(.001, .037, base.g - base.b);
+	vec3 pearl = clamp(base + vec3(-.043, .014, .135) * cream * cream_cooling, vec3(0.), vec3(1.));
+	return pearl * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
 }
 
 void vertex() {

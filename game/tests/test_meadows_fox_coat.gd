@@ -63,6 +63,8 @@ func _test() -> void:
 	assert(art.coat_palette == &"glacier")
 	assert(art._fox_material.get_shader_parameter(&"coat_enabled"))
 	assert(art._rider_material.get_shader_parameter(&"coat_enabled"))
+	assert(art._fox_material.get_shader_parameter(&"cream_cooling") == 1.0)
+	assert(art._rider_material.get_shader_parameter(&"cream_cooling") == 1.0)
 	await _capture(path,"02-glacier")
 	body.set_parameter("ai_enabled", true)
 	var frames := {}
@@ -89,6 +91,8 @@ func _test() -> void:
 	_toggle(scene)
 	await process_frame
 	assert(art.coat_palette == &"original" and not art._fox_material.get_shader_parameter(&"coat_enabled"))
+	assert(art._fox_material.get_shader_parameter(&"cream_cooling") == 0.0)
+	assert(art._rider_material.get_shader_parameter(&"cream_cooling") == 0.0)
 	print("MEADOWS FOX COAT OK: shortcut, 4 source frames, registered masks, ink, blink, gait, leap, rider layer, reset")
 	scene.queue_free()
 	await process_frame

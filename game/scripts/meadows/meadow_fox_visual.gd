@@ -32,6 +32,7 @@ const COAT_SLOTS := [&"fur_shadow", &"fur_mid", &"fur_light",
 const COAT_PALETTES := {
 	&"glacier": ["#5989b9", "#8dbfff", "#caecff", "#8067ae", "#b99bde", "#eddafd"],
 }
+const COAT_CREAM_COOLING := {&"glacier": 1.0}
 var coat_palette: StringName = &"original"
 var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
 var visual_height := 76.0
@@ -88,6 +89,7 @@ func _apply_coat_palette() -> void:
 	var enabled := coat_palette != &"original"
 	for layer in [_fox_material, _rider_material]:
 		layer.set_shader_parameter(&"coat_enabled", enabled)
+		layer.set_shader_parameter(&"cream_cooling", COAT_CREAM_COOLING.get(coat_palette, 0.0))
 		if enabled:
 			var palette: Array = COAT_PALETTES[coat_palette]
 			for i in COAT_SLOTS.size():
