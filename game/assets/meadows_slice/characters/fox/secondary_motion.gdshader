@@ -8,7 +8,31 @@ uniform float heat = 0.0;
 uniform float alarm = 0.0;
 uniform vec2 face_offset = vec2(0.);
 uniform bool foreground_only = false;
+// Data texture, not an sRGB color texture. It shares the deformed source UV.
+uniform sampler2D coat_mask : filter_linear, repeat_disable;
+uniform bool coat_enabled = false;
+uniform vec4 fur_shadow : source_color;
+uniform vec4 fur_mid : source_color;
+uniform vec4 fur_light : source_color;
+uniform vec4 accent_shadow : source_color;
+uniform vec4 accent_mid : source_color;
+uniform vec4 accent_light : source_color;
 varying vec4 tint;
+
+vec3 paint_ramp(vec3 shadow, vec3 mid, vec3 light, float shade) {
+	return shade < .67 ? mix(shadow, mid, shade / .67)
+		: mix(mid, light, (shade - .67) / .33);
+}
+
+vec3 coated(vec3 base, vec2 uv) {
+	if (!coat_enabled) {
+		return base;
+	}
+	vec3 weights = texture(coat_mask, uv).rgb;
+	vec3 fur = paint_ramp(fur_shadow.rgb, fur_mid.rgb, fur_light.rgb, weights.b);
+	vec3 accent = paint_ramp(accent_shadow.rgb, accent_mid.rgb, accent_light.rgb, weights.b);
+	return base * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
+}
 
 void vertex() {
 	tint = COLOR;
@@ -29,13 +53,15 @@ void fragment() {
 	float head = smoothstep(0.48, 0.65, uv.x) * (1.0 - smoothstep(0.46, 0.72, uv.y));
 	uv.y -= 0.020 * sniff * head;
 	vec4 texel = texture(TEXTURE, uv);
+	texel.rgb = coated(texel.rgb, uv);
 	if (alarm > .001) {
 		vec2 face = uv / TEXTURE_PIXEL_SIZE - face_offset;
 		// Redraw the little smile as a dark, shallow open mouth. Color for the
 		// muzzle comes from the same painted cel, with feathered boundaries.
 		vec2 muzzle = face - vec2(273., 163.);
 		float replace_smile = 1. - smoothstep(.60, 1., length(muzzle / vec2(16.7, 9.0)));
-		vec3 cream = texture(TEXTURE, vec2(face.x, 171.) * TEXTURE_PIXEL_SIZE + face_offset * TEXTURE_PIXEL_SIZE).rgb;
+		vec2 cream_uv = (vec2(face.x, 171.) + face_offset) * TEXTURE_PIXEL_SIZE;
+		vec3 cream = coated(texture(TEXTURE, cream_uv).rgb, cream_uv);
 		texel.rgb = mix(texel.rgb, cream, replace_smile * alarm);
 		float opening = 1. - smoothstep(.82, 1.08, length((face - vec2(273., 164.5)) / vec2(10.3, 5.3)));
 		float tongue = 1. - smoothstep(.73, 1.06, length((face - vec2(273., 167.)) / vec2(5.0, 1.45)));

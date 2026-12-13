@@ -20,6 +20,19 @@ var cels: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/fox-2.webp"),
 	preload("res://assets/meadows_slice/characters/fox/fox-3.webp"),
 ]
+const COAT_MASKS: Array[Texture2D] = [
+	preload("res://assets/meadows_slice/characters/fox/coat-mask-0.png"),
+	preload("res://assets/meadows_slice/characters/fox/coat-mask-1.png"),
+	preload("res://assets/meadows_slice/characters/fox/coat-mask-2.png"),
+	preload("res://assets/meadows_slice/characters/fox/coat-mask-3.png"),
+]
+const COAT_SLOTS := [&"fur_shadow", &"fur_mid", &"fur_light",
+	&"accent_shadow", &"accent_mid", &"accent_light"]
+# Each new design is six paint swatches. The original, unmodified cel remains the default.
+const COAT_PALETTES := {
+	&"glacier": ["#5989b9", "#8dbfff", "#caecff", "#8067ae", "#b99bde", "#eddafd"],
+}
+var coat_palette: StringName = &"original"
 var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
 var visual_height := 76.0
 var fox_motion := false
@@ -58,6 +71,30 @@ func _ready() -> void:
 		_rider_foreground.hide()
 		add_child(_rider_foreground)
 	_update_cel(0,0.0)
+	if fox_motion:
+		_apply_coat_palette()
+
+func set_coat_palette(id: StringName) -> bool:
+	if not fox_motion or (id != &"original" and not COAT_PALETTES.has(id)):
+		return false
+	coat_palette = id
+	_apply_coat_palette()
+	return true
+
+
+func _apply_coat_palette() -> void:
+	if _fox_material == null or _rider_material == null:
+		return
+	var enabled := coat_palette != &"original"
+	for layer in [_fox_material, _rider_material]:
+		layer.set_shader_parameter(&"coat_enabled", enabled)
+		if enabled:
+			var palette: Array = COAT_PALETTES[coat_palette]
+			for i in COAT_SLOTS.size():
+				layer.set_shader_parameter(COAT_SLOTS[i], Color(palette[i]))
+	if enabled:
+		modulate = Color.WHITE
+
 
 func _physics_process(dt: float) -> void:
 	var body := get_parent() as EntityBody
@@ -142,7 +179,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_rider_material.set_shader_parameter("alarm",fright)
 		_rider_material.set_shader_parameter("face_offset",FACE_OFFSETS[index])
 	var tint: Color = body.get_parameter("color")
-	modulate = Color.WHITE if tint == Color("#b790dd") else tint
+	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 	if _rider_foreground.visible:
 		riding_surface_updated.emit()
 
@@ -150,6 +187,9 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 func _update_cel(which: int,height: float) -> void:
 	cel_index = which
 	var crop := _bounds[which]
+	if fox_motion and (_fox_material.get_shader_parameter(&"coat_mask") != COAT_MASKS[which]):
+		_fox_material.set_shader_parameter(&"coat_mask", COAT_MASKS[which])
+		_rider_material.set_shader_parameter(&"coat_mask", COAT_MASKS[which])
 	texture = cels[which]
 	region_rect = crop
 	var body := get_parent() as EntityBody

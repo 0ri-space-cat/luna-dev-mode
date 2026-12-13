@@ -535,7 +535,13 @@ func _input(event: InputEvent) -> void:
 				return
 			get_viewport().set_input_as_handled()
 		elif event.pressed and _target.is_empty() and not hud.surveying:
-			if key==KEY_M:
+			if developer_demo and key == KEY_P and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_fox_cel):
+				# Alpha art check only. The visual state is owned by the fox;
+				# later the Remote can call the same API without this shortcut.
+				var next := &"glacier" if _fox_cel.coat_palette == &"original" else &"original"
+				_fox_cel.set_coat_palette(next)
+				get_viewport().set_input_as_handled()
+			elif key==KEY_M:
 				fire.cancel_windup()
 				hud.toggle_world_map()
 				hud.map_visible=true
