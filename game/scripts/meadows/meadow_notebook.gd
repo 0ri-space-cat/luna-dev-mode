@@ -13,7 +13,6 @@ const F = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const D = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
 const SLEEP_ICON = preload("res://assets/meadows_slice/ui/notebook/sleep.svg")
 const WAKE_ICON = preload("res://assets/meadows_slice/ui/notebook/wake.svg")
-const CONDITION_ICON = preload("res://assets/meadows_slice/ui/notebook/condition.svg")
 const MAX_INSTALLED := 16
 
 var view: Node
@@ -34,8 +33,8 @@ var _code: CodeEdit
 var _error: Label
 var _paused_for_pick := false
 var _controls: Dictionary = {}
-var _story_row: HBoxContainer
-var _merge: Tween
+var _hover_cards: Dictionary = {}
+var _editing_existing := false
 
 
 func setup(world: Node, hud_layer: CanvasLayer) -> void:
@@ -118,7 +117,13 @@ func _row() -> HBoxContainer:
 
 func _card(id: String, caption: String, value: String, parent: HBoxContainer, action: Callable,
 		fill: Color, edge: Color, art: Texture2D, picking: bool) -> void:
-	var button := _button(id,"",parent,action)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = SIZE_EXPAND_FILL
+	column.add_theme_constant_override(&"separation", 3)
+	column.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(column)
+	_hover_cards[id] = column
+	var button := _button(id,"",column,action)
 	button.custom_minimum_size = Vector2(0,62)
 	button.size_flags_horizontal = SIZE_EXPAND_FILL
 	button.add_theme_stylebox_override(&"normal", _skin(fill,edge.darkened(.15) if picking else edge))
@@ -164,15 +169,48 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inner.add_child(more)
 
+	if mode not in ["edit","installed"]:
+		return
+	var lane := CenterContainer.new()
+	lane.custom_minimum_size.y = 29
+	lane.mouse_filter = MOUSE_FILTER_IGNORE
+	column.add_child(lane)
+	var plus := _button("plus_" + id,"+",lane,action)
+	plus.custom_minimum_size = Vector2(27,27)
+	plus.focus_mode = Control.FOCUS_NONE
+	plus.add_theme_stylebox_override(&"normal", _plus_style(Color("#fce5f1")))
+	plus.add_theme_stylebox_override(&"hover", _plus_style(Color("#f4b5d2")))
+	plus.add_theme_stylebox_override(&"pressed", _plus_style(Color("#eda2c5")))
+	plus.hide()
+
+
+func _plus_style(fill: Color) -> StyleBoxFlat:
+	var style := _skin(fill, Color("#d899b9"), 14)
+	style.content_margin_top = 0
+	style.content_margin_bottom = 0
+	style.content_margin_left = 0
+	style.content_margin_right = 0
+	return style
+
+
+func _refresh_card_pluses(at: Vector2) -> void:
+	for id: String in _hover_cards:
+		var column: Control = _hover_cards[id]
+		var plus := _controls.get("plus_" + id) as Button
+		if is_instance_valid(plus):
+			plus.visible = column.get_global_rect().has_point(at)
+
 
 func _card_arrow(row: HBoxContainer) -> void:
 	var arrow := _label("→")
+	arrow.custom_minimum_size.y = 62
+	arrow.size_flags_vertical = SIZE_SHRINK_BEGIN
 	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(arrow)
 
 
 func _layout_window() -> void:
-	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice","merge"] else (630.0 if mode == "installed" else 544.0), size.x - 24.0)
+	var w := minf(804.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice","installed"] else 544.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
 	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
@@ -184,13 +222,14 @@ func _screen(next: String) -> void:
 	mode = next
 	_hover = ""
 	_controls.clear()
+	_hover_cards.clear()
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
 	show()
 	var title := _row()
 	var editing := mode in ["edit","host_pick","fox_pick","action_choice","condition_choice"]
-	_title = _label("Пончик" if mode == "installed" else ("Новый скрипт" if editing else ("Код" if mode == "code" else "Ноутбук")), true)
+	_title = _label("Пончик" if mode == "installed" else (("Скрипт" if _editing_existing else "Новый скрипт") if editing else ("Код" if mode == "code" else "Ноутбук")), true)
 	_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_child(_title)
 	if mode in ["edit","host_pick","fox_pick"]:
@@ -205,20 +244,7 @@ func _screen(next: String) -> void:
 			_button("new","＋",row,_new_script,true).tooltip_text = "Новый скрипт"
 			_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
 		"edit","host_pick","fox_pick","action_choice","condition_choice":
-			var row := _row()
-			_story_row = row
-			var source_chosen := _is_donut(host_id)
-			var recipient_chosen := _is_fox(target_id)
-			var when_text := "Бросаешь пончик" if source_chosen else ("—" if mode == "host_pick" else "Когда сработает?")
-			var action_value := "Засыпает" if _sleep_value() else "Просыпается"
-			var then_text := action_value if _action_chosen else "Что делает?"
-			var target_value := "Лисичка" if recipient_chosen else ("—" if mode == "fox_pick" else "Кто это делает?")
-			var action_icon: Texture2D = (SLEEP_ICON if _sleep_value() else WAKE_ICON) if _action_chosen else null
-			_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"), D if source_chosen else null, mode == "host_pick")
-			_card_arrow(row)
-			_card("target","Кто",target_value,row,_begin_pick.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null, mode == "fox_pick")
-			_card_arrow(row)
-			_card("then","Действие",then_text,row,_choose_action,Color("#f4eefc"),Color("#bca4d8"),action_icon,mode == "action_choice")
+			_show_draft_cards()
 			var footer := _row()
 			match mode:
 				"host_pick","fox_pick":
@@ -238,30 +264,25 @@ func _screen(next: String) -> void:
 						_button("guard_clear","Без условия",footer,_set_guard.bind(false))
 					_button("return","Назад",footer,_screen.bind("edit"))
 				_:
-					var condition := _button("condition","Если лисичка жива" if _has_guard() else "",footer,_screen.bind("condition_choice"),false,CONDITION_ICON)
-					condition.tooltip_text = "Изменить условие" if _has_guard() else "Добавить условие"
-					condition.custom_minimum_size.x = 39
-					condition.add_theme_constant_override(&"icon_max_width",24)
-					condition.add_theme_stylebox_override(&"normal", _skin(Color("#edf5ff"),Color("#b6cee3")))
-					condition.add_theme_stylebox_override(&"hover", _skin(Color("#e3efff"),Color("#97bad6")))
+					_condition_button(footer,_screen.bind("condition_choice"),_has_guard())
 					var spacer := Control.new()
 					spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 					footer.add_child(spacer)
 					if _action_chosen and _binding_ok():
-						_button("install","Создать",footer,_install,true)
+						_button("install","Сохранить" if _editing_existing else "Создать",footer,_install,true)
 		"installed":
 			var entry: Dictionary = installed.get(host_id,{})
 			if entry.is_empty():
 				_button("add","＋  Сонная лисичка",_content,_use_preset,false,F)
 			else:
 				var active := bool(entry["enabled"])
+				var program: Dictionary = entry["program"]
+				_show_saved_cards(entry)
 				var row := _row()
-				var name_label := _label(_sentence(entry["program"]))
-				name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				name_label.custom_minimum_size.x = 235
-				name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				name_label.size_flags_horizontal = SIZE_EXPAND_FILL
-				row.add_child(name_label)
+				_condition_button(row,_edit_saved.bind("condition_choice"),not program["condition"].is_empty())
+				var spacer := Control.new()
+				spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+				row.add_child(spacer)
 				var toggle := _button("toggle","Вкл." if active else "Выкл.",row,_toggle,true)
 				toggle.tooltip_text = "Выключить скрипт" if active else "Включить скрипт"
 				_button("delete","Удалить",row,_delete)
@@ -299,6 +320,54 @@ func _screen(next: String) -> void:
 	_layout_window.call_deferred()
 
 
+func _condition_button(parent: Control, action: Callable, enabled: bool) -> void:
+	var caption := "Если лисичка жива" if enabled else "Новое условие"
+	var button := _button("condition",caption,parent,action)
+	button.add_theme_stylebox_override(&"normal", _skin(Color("#edf5ff"),Color("#b6cee3")))
+	button.add_theme_stylebox_override(&"hover", _skin(Color("#e3efff"),Color("#97bad6")))
+
+
+func _show_draft_cards() -> void:
+	var row := _row()
+	var source_chosen := _is_donut(host_id)
+	var recipient_chosen := _is_fox(target_id)
+	var when_text := "Бросаешь пончик" if source_chosen else ("—" if mode == "host_pick" else "Когда сработает?")
+	var action_value := "Засыпает" if _sleep_value() else "Просыпается"
+	var then_text := action_value if _action_chosen else "Что делает?"
+	var target_value := "Лисичка" if recipient_chosen else ("—" if mode == "fox_pick" else "Кто это делает?")
+	var action_icon: Texture2D = (SLEEP_ICON if _sleep_value() else WAKE_ICON) if _action_chosen else null
+	_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"),D if source_chosen else null,mode == "host_pick")
+	_card_arrow(row)
+	_card("target","Кто",target_value,row,_begin_pick.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null,mode == "fox_pick")
+	_card_arrow(row)
+	_card("then","Действие",then_text,row,_choose_action,Color("#f4eefc"),Color("#bca4d8"),action_icon,mode == "action_choice")
+
+
+func _show_saved_cards(entry: Dictionary) -> void:
+	var row := _row()
+	var sleeping := bool(entry["program"]["action"]["value"])
+	var recipient_chosen := _is_fox(entry["target"])
+	_card("when","Когда","Бросаешь пончик",row,_edit_saved.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"),D,false)
+	_card_arrow(row)
+	_card("target","Кто","Лисичка" if recipient_chosen else "—",row,_edit_saved.bind("fox_pick"),Color("#eaf7ef"),Color("#91c4b0"),F if recipient_chosen else null,false)
+	_card_arrow(row)
+	_card("then","Действие","Засыпает" if sleeping else "Просыпается",row,_edit_saved.bind("action_choice"),Color("#f4eefc"),Color("#bca4d8"),SLEEP_ICON if sleeping else WAKE_ICON,false)
+
+
+func _edit_saved(kind: String) -> void:
+	var entry: Dictionary = installed.get(host_id,{})
+	if entry.is_empty():
+		return
+	source = _language.format_program(entry["program"])
+	target_id = entry["target"]
+	_action_chosen = true
+	_editing_existing = true
+	if kind in ["host_pick","fox_pick"]:
+		_begin_pick(kind)
+	else:
+		_screen(kind)
+
+
 func _complete() -> void:
 	var prefix := _code.get_line(_code.get_caret_line()).substr(0, _code.get_caret_column()).to_upper()
 	if prefix.contains("FOX."):
@@ -311,6 +380,7 @@ func _complete() -> void:
 
 
 func _new_script() -> void:
+	_editing_existing = false
 	host_id = ""
 	target_id = ""
 	_action_chosen = false
@@ -319,6 +389,7 @@ func _new_script() -> void:
 
 
 func _new_from_preset() -> void:
+	_editing_existing = false
 	host_id = ""
 	target_id = ""
 	_action_chosen = true
@@ -327,6 +398,7 @@ func _new_from_preset() -> void:
 
 
 func _use_preset() -> void:
+	_editing_existing = false
 	if not _is_donut(host_id):
 		return
 	target_id = ""
@@ -444,44 +516,11 @@ func _install() -> void:
 	var parsed := _validate_source(source)
 	if parsed.is_empty():
 		return
-	installed[host_id] = {"target":target_id,"program":parsed,"enabled":true}
+	var previous: Dictionary = installed.get(host_id,{})
+	var active := bool(previous.get("enabled",true)) if _editing_existing else true
+	installed[host_id] = {"target":target_id,"program":parsed,"enabled":active}
 	installs += 1
-	_merge_story()
-
-
-func _sentence(program: Dictionary) -> String:
-	var action: Dictionary = program["action"]
-	var condition: Dictionary = program["condition"]
-	if condition.is_empty():
-		return "Когда бросаешь пончик, лисичка засыпает." if action["value"] else "Когда бросаешь пончик, лисичка просыпается."
-	var tail := "жива." if condition["value"] else "не жива."
-	return ("Когда бросаешь пончик, лисичка засыпает, если " if action["value"] else "Когда бросаешь пончик, лисичка просыпается, если ") + tail
-
-
-func _merge_story() -> void:
-	# Publishing happened once; the fold is presentation only.
-	mode = "merge"
-	for control: Button in _controls.values():
-		control.disabled = true
-	var center := _story_row.size.x * .5
-	_merge = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	for node in _story_row.get_children():
-		var item := node as Control
-		var midpoint := item.position.x + item.size.x * .5
-		item.pivot_offset = item.size * .5
-		_merge.tween_property(item,"position:x",item.position.x + (center-midpoint)*.84,.25)
-		_merge.tween_property(item,"scale",Vector2(.66,.84),.25)
-		_merge.tween_property(item,"modulate:a",0.0,.16).set_delay(.10)
-	_merge.finished.connect(_finish_merge,CONNECT_ONE_SHOT)
-
-
-func _finish_merge() -> void:
-	if mode != "merge":
-		return
 	_screen("installed")
-	_content.modulate.a = 0.0
-	create_tween().tween_property(_content,"modulate:a",1.0,.16)
-
 
 
 func _toggle() -> void:
@@ -530,12 +569,10 @@ func route(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		key = view._event_key(event)
 	if has_focus_mode():
+		if event is InputEventMouse:
+			_refresh_card_pluses(event.position)
 		if key == KEY_ESCAPE:
-			if mode == "merge":
-				if _merge and _merge.is_running():
-					_merge.kill()
-				_finish_merge()
-			elif _paused_for_pick:
+			if _paused_for_pick:
 				_finish_pick()
 			else:
 				_close()

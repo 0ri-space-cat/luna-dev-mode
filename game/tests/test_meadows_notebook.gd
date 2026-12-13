@@ -79,17 +79,6 @@ func _capture(name: String) -> void:
 		assert(root.get_texture().get_image().save_png(folder.path_join(name)) == OK)
 
 
-func _capture_merge() -> void:
-	var folder := OS.get_environment("NOTEBOOK_CAPTURE")
-	if folder.is_empty():
-		await create_timer(.52).timeout
-		return
-	for i in range(36):
-		await process_frame
-		await RenderingServer.frame_post_draw
-		assert(root.get_texture().get_image().save_png(folder.path_join("fold_%03d.png" % i)) == OK)
-
-
 func _test() -> void:
 	if not OS.get_environment("NOTEBOOK_CAPTURE").is_empty():
 		root.content_scale_size = Vector2i(1280,720)
@@ -112,15 +101,28 @@ func _test() -> void:
 	await _button(notebook,"new")
 	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
 	assert(_count_label(notebook,"Когда сработает?") == 1 and _count_label(notebook,"Что делает?") == 1)
-	assert(notebook._controls["when"].get_index() < notebook._controls["target"].get_index() and notebook._controls["target"].get_index() < notebook._controls["then"].get_index())
-	assert(notebook._controls["condition"].text.is_empty() and notebook._controls["condition"].icon != null)
+	assert(notebook._hover_cards["when"].get_index() < notebook._hover_cards["target"].get_index() and notebook._hover_cards["target"].get_index() < notebook._hover_cards["then"].get_index())
+	assert(notebook._controls["condition"].text == "Новое условие")
+	await process_frame
+	for id in ["when","target","then"]:
+		assert(not notebook._controls["plus_" + id].visible)
+	for id in ["when","target","then"]:
+		_aim(world,notebook._controls[id].get_global_rect().get_center())
+		assert(notebook._controls["plus_" + id].visible)
+		var plus_at: Vector2 = notebook._controls["plus_" + id].get_global_rect().get_center()
+		_aim(world,plus_at)
+		assert(notebook._controls["plus_" + id].visible)
+		await _capture("Hover — " + id + ".png")
+		_aim(world,Vector2(10,10))
+		assert(not notebook._controls["plus_" + id].visible)
 	assert(_count_label(notebook,"Кто это делает?") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	await _capture("01а — Новый скрипт.png")
 	await _button(notebook,"condition")
 	assert(_count_label(notebook,"Какое условие?") == 1)
 	await _button(notebook,"guard_alive")
 	assert(notebook.mode == "edit" and notebook._has_guard())
-	await _button(notebook,"then")
+	_aim(world,notebook._controls["then"].get_global_rect().get_center())
+	await _button(notebook,"plus_then")
 	assert(notebook.mode == "action_choice" and _count_label(notebook,"Что делает?") == 1)
 	await _button(notebook,"wake")
 	assert(notebook.mode == "edit" and _has_icon(notebook,"then") and not _has_icon(notebook,"when") and not _has_icon(notebook,"target"))
@@ -164,10 +166,11 @@ func _test() -> void:
 	await _capture("03а — Собранный скрипт.png")
 	assert(notebook._controls["install"].text == "Создать" and _count_label(notebook,"В пончик") == 0)
 	await _button(notebook,"install")
-	assert(notebook.mode == "merge" and notebook.installs == 1)
-	await _capture_merge()
-	assert(_count_label(notebook,"Когда бросаешь пончик, лисичка засыпает.") == 1)
 	assert(notebook.mode == "installed" and notebook.installs == 1 and notebook.runs == 0)
+	assert(_has_icon(notebook,"when") and _has_icon(notebook,"target") and _has_icon(notebook,"then"))
+	assert(_count_label(notebook,"Когда бросаешь пончик, лисичка засыпает.") == 0)
+	await _capture("03б — Готовый скрипт.png")
+
 	_key(world,KEY_ESCAPE)
 	world.hud.bag_open = true
 	var slot: int = world.hud.items.find("")
@@ -189,6 +192,12 @@ func _test() -> void:
 	_key(world,KEY_E)
 	assert(notebook.mode == "installed")
 	await _button(notebook,"toggle")
+	assert(not notebook.installed["DONUT"]["enabled"])
+	await _button(notebook,"then")
+	assert(notebook.mode == "action_choice" and notebook._editing_existing)
+	await _button(notebook,"return")
+	assert(notebook._controls["install"].text == "Сохранить")
+	await _button(notebook,"install")
 	assert(not notebook.installed["DONUT"]["enabled"])
 	_key(world,KEY_ESCAPE)
 	world.hud.bag_open = true
