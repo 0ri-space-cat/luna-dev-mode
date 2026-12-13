@@ -150,6 +150,12 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	_key(world,KEY_E)
+	assert(notebook.mode == "transfer" and not notebook._controls.has("new"))
+	_key(world,KEY_ESCAPE)
+	_key(world,KEY_ENTER)
+	await _button(notebook,"new")
+	await _button(notebook,"when")
+	_click(world,_art_point(world,"DONUT"),true)
 	assert(notebook.mode == "edit" and notebook.host_id == "DONUT")
 	assert(_has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	assert(not notebook._controls.has("toggle_DONUT") and not notebook._controls.has("delete_DONUT"))
@@ -214,10 +220,14 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	_key(world,KEY_E)
+	assert(notebook.mode == "transfer" and notebook._controls.has("toggle_DONUT"))
+	_key(world,KEY_ESCAPE)
+	_key(world,KEY_ENTER)
+	await _button(notebook,"open_DONUT")
 	assert(notebook.mode == "edit" and notebook._name_entry.text == title)
 	assert(not notebook._controls.has("toggle_DONUT") and not notebook._controls.has("delete_DONUT"))
 	await _button(notebook,"back")
-	assert(notebook.mode == "home" and notebook._controls["open_DONUT"].text == title)
+	assert(notebook.mode == "home" and _count_label(notebook,title) == 1)
 	assert(notebook._controls.has("toggle_DONUT") and notebook._controls.has("delete_DONUT"))
 	await _capture("05 — Мои скрипты.png")
 	await _button(notebook,"toggle_DONUT")
@@ -247,3 +257,29 @@ func _test() -> void:
 	await process_frame
 	print("MEADOWS NOTEBOOK OK: physical donut, repaired draft, exact fox, enabled vs disabled, no copy.")
 	quit()
+
+func _drag_script(book: Control, key: String, inside := true) -> void:
+	await process_frame
+	await process_frame
+	var start: Vector2 = book._drag_sources[key].get_global_rect().get_center()
+	var end: Vector2 = book._drop_zone.get_global_rect().get_center() if inside else Vector2(18,16)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.position = start
+	down.pressed = true
+	root.push_input(down,true)
+	for step in range(1,7):
+		var move := InputEventMouseMotion.new()
+		move.position = start.lerp(end,step / 6.0)
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(move,true)
+		await process_frame
+	assert(is_instance_valid(book._ghost))
+	await _capture("drag.png")
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = end
+	up.pressed = false
+	root.push_input(up,true)
+	await process_frame
+	await process_frame

@@ -51,20 +51,90 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	_key(world,KEY_E)
-	await _tap("then")
-	await _tap("wake")
-	var draft: String = book.source
-	await _tap("library")
-	assert(not book._controls.has("toggle_BOOK") and not book._controls.has("new"))
-	await _tap("cats")
-	assert(book.host_id == "DONUT" and book.installed.size() == 1)
-	_key(world,KEY_ESCAPE)
-	assert(book.mode == "edit" and book.source == draft and book.host_id == "DONUT")
+	assert(book.mode == "transfer" and not book._controls.has("new") and not book._controls.has("install"))
+	assert(_count_label(book,"Пончик") == 1 and _count_label(book,"Мои скрипты") == 1)
+	await _capture("empty.png")
+	await _drag_script(book,"BOOK",false)
 	assert(book.installed.size() == 1 and not donut.has_meta("yuki_scripts"))
-	await _tap("library")
-	await _tap("cats")
-	await _tap("install")
+	await _drag_script(book,"BOOK")
 	assert(book.installed.size() == 2 and donut.has_meta("yuki_scripts"))
+	await _capture("installed.png")
+	await _drag_script(book,"BOOK")
+	assert(book.installed.size() == 2 and book._drop_hint.text == "Уже в пончике")
+	await _tap("toggle_DONUT")
+	assert(not book.installed.DONUT.enabled and book.installed.BOOK.enabled)
+	await _tap("delete_DONUT")
+	assert(book.installed.size() == 1 and donut.get_meta("yuki_scripts").is_empty())
+	await _drag_script(book,"preset")
+	assert(book.mode == "fox_pick")
+	_key(world,KEY_ESCAPE)
+	assert(book.mode == "transfer" and book.installed.size() == 1)
+	await _drag_script(book,"preset")
+	_click(world,_art_point(world,world._fox.entity_id),true)
+	assert(book.mode == "transfer" and book.installed.size() == 2)
+	_key(world,KEY_ESCAPE)
+	_key(world,KEY_ENTER)
+	await _tap("delete_BOOK")
+	await _tap("jump")
+	await _tap("target")
+	_click(world,_art_point(world,"LUNA"),true)
+	await _tap("then")
+	var field: LineEdit = book._controls.gravity_value
+	var slider: HSlider = book._controls.gravity_slider
+	slider.value = 1.4
+	assert(field.text == "1,4")
+	field.text = "4"
+	field.text_changed.emit(field.text)
+	assert(book._controls.float.disabled)
+	field.text = "0,5"
+	field.text_changed.emit(field.text)
+	assert(is_equal_approx(slider.value,.5))
+	await _capture("gravity.png")
+	await _tap("float")
+	assert(is_equal_approx(book._gravity_value(),.5))
+	await _capture("number.png")
+	var inline: LineEdit = book._controls.inline_gravity
+	for pressed in [true,false]:
+		var click := InputEventMouseButton.new()
+		click.position = inline.get_global_rect().get_center()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		root.push_input(click,true)
+		await process_frame
+	assert(inline.has_focus() and book.mode == "edit")
+	inline.select_all()
+	for ch in "1.2":
+		var letter := InputEventKey.new()
+		letter.pressed = true
+		letter.unicode = ch.unicode_at(0)
+		root.push_input(letter,true)
+	await process_frame
+	assert(is_equal_approx(book._gravity_value(),1.2))
+	inline.select_all()
+	for ch in "0,5":
+		var letter := InputEventKey.new()
+		letter.pressed = true
+		letter.unicode = ch.unicode_at(0)
+		root.push_input(letter,true)
+	inline.release_focus()
+	await process_frame
+	assert(is_equal_approx(book._gravity_value(),.5))
+	await _tap("code")
+	assert(book._code.text.contains("0.5"))
+	await _tap("done")
+	await _tap("install")
+	_key(world,KEY_ESCAPE)
+	_key(world,KEY_SPACE)
+	assert(world.actor.gravity_scale == .5)
+	for frame in 64:
+		await physics_frame
+	assert(world.actor.motion.elevation > 95 and world.actor.motion.vertical_speed < 0)
+	for frame in 70:
+		await physics_frame
+	assert(world.actor.motion.grounded)
+	_key(world,KEY_ENTER)
+	await _tap("toggle_BOOK")
+	assert(world.actor.gravity_scale == 1)
 	world.queue_free()
 	await process_frame
 	print("YUKI BLOCKS OK")
