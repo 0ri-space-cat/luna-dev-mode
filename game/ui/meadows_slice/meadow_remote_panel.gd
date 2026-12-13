@@ -157,16 +157,12 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(row)
-	var reset := _button("Сбросить")
 	var apply := _button("Применить",true)
+	apply.add_theme_font_override(&"font",PIXEL)
+	apply.add_theme_font_size_override(&"font_size",12)
+	apply.custom_minimum_size.x = 143
 	submit = apply
-	row.add_child(reset)
 	row.add_child(apply)
-	reset.pressed.connect(func() -> void:
-		_draft_hue = _baseline_hue
-		hue_slider.set_value_no_signal(clampf(_baseline_hue,0,1))
-		size_slider.set_value_no_signal(_baseline_size)
-		_sync_sample())
 	hue_slider.value_changed.connect(func(value: float) -> void:
 		_draft_hue = value
 		_sync_sample())
@@ -295,6 +291,8 @@ func open_spawner(entries: Array[Dictionary]) -> void:
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	moon.add_child(status)
 	submit = _button("Создать",true)
+	submit.add_theme_font_override(&"font",PIXEL)
+	submit.add_theme_font_size_override(&"font_size",12)
 	submit.custom_minimum_size.x = 117
 	footer.add_child(submit)
 	submit.pressed.connect(func() -> void: spawn_selected.emit(_chosen))
