@@ -92,6 +92,7 @@ func open_fox(point: Vector2) -> bool:
 		return false
 	view.fire.cancel_windup()
 	mode = "appearance"
+	view.set_hack_backdrop(true)
 	Hue.install(art)
 	if art.coat_palette == &"glacier" and fox_hue < 0:
 		fox_hue = .6
@@ -116,6 +117,7 @@ func _apply_fox(hue: float, new_size: float) -> void:
 	fx.painted.connect(_commit.bind(art,hue,new_size),CONNECT_ONE_SHOT)
 	mode = ""
 	ui.hide()
+	view.set_hack_backdrop(false)
 	view.pause_world.finish()
 	fx.release_editor()
 
@@ -233,4 +235,5 @@ func cancel() -> void:
 		if is_instance_valid(fx):
 			fx.hide()
 			fx.queue_free()
+		view.set_hack_backdrop(false)
 		view.pause_world.finish()

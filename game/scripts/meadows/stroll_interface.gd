@@ -754,6 +754,14 @@ func _picked_target(id: String) -> void:
 	if id.is_empty():id=world_hit(get_viewport().get_mouse_position())
 	open_target(id)
 
+func set_hack_backdrop(active: bool) -> void:
+	if active:
+		_fx_time = 0.0
+		_fx.material.set_shader_parameter(&"elapsed",0.0)
+		_fx.material.set_shader_parameter(&"strength",0.58)
+	_fx.visible = active
+
+
 func open_target(id: String) -> bool:
 	if not hud.surveying or not can_pick_advanced() or not _target.is_empty():return false
 	var spec:=target_schema(id)
@@ -764,9 +772,7 @@ func open_target(id: String) -> bool:
 	hud.target=""
 	_ordinary_target = id != "LUNA" and is_instance_valid(entities.get_entity(id))
 	_target=id
-	_fx_time=0.0
-	_fx.material.set_shader_parameter("elapsed",0.0)
-	_fx.show()
+	set_hack_backdrop(true)
 	_open_window(id,spec,hud.screen(hud.anchor_for(id)))
 	return true
 
@@ -836,7 +842,7 @@ func close_target() -> void:
 	hud.target=""
 	selection.stop()
 	editor.hide()
-	_fx.hide()
+	set_hack_backdrop(false)
 	pause_world.finish()
 
 func target_schema(id: String) -> Dictionary:
@@ -1403,9 +1409,7 @@ func _open_ordinary_item() -> bool:
 	_ordinary_target = true
 	_target = chosen.entity_id
 	hud.target = ""
-	_fx_time = 0.0
-	_fx.material.set_shader_parameter("elapsed", 0.0)
-	_fx.show()
+	set_hack_backdrop(true)
 	_open_window(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18))
 	return true
 

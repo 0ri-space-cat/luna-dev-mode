@@ -51,6 +51,7 @@ func _test() -> void:
 	_key(world,KEY_TAB)
 	assert(remote.mode == "appearance" and remote.ui.visible)
 	assert(remote.fx.selecting and not world.selection.visible and world.pause_world.mode == "editor")
+	assert(world._fx.visible and is_zero_approx(world._fx_time))
 	remote.fx.set_process(false)
 	remote.fx.advance(4.0)
 	assert(not remote.fx.committed and not remote.fx.is_queued_for_deletion())
@@ -62,7 +63,7 @@ func _test() -> void:
 	assert(visual.coat_palette == &"original" and is_equal_approx(before,fox.get_parameter("size")))
 	await _capture("01 — Карманная панель.png")
 	_key(world,KEY_ESCAPE)
-	assert(not remote.ui.visible and world.pause_world.mode.is_empty())
+	assert(not remote.ui.visible and world.pause_world.mode.is_empty() and not world._fx.visible)
 	assert(visual.coat_palette == &"original" and is_equal_approx(before,fox.get_parameter("size")))
 	await process_frame
 	await process_frame
@@ -72,7 +73,7 @@ func _test() -> void:
 	remote.ui.hue_slider.value = .6
 	remote.ui.size_slider.value = 1.2
 	remote.ui.submit.pressed.emit()
-	assert(remote.mode.is_empty() and not remote.ui.visible and world.pause_world.mode.is_empty())
+	assert(remote.mode.is_empty() and not remote.ui.visible and world.pause_world.mode.is_empty() and not world._fx.visible)
 	assert(visual.coat_palette == &"glacier",str(visual.coat_palette))
 	assert(is_equal_approx(fox.get_parameter("size"),1.2))
 	assert(world.entities.get_entity(fox.entity_id) == fox)
@@ -102,6 +103,7 @@ func _test() -> void:
 	_pointer(world,screen)
 	_key(world,KEY_ENTER)
 	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text.contains("потом"))
+	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать")
 	await _capture("02 — Создать предмет.png")
 	remote.ui.submit.pressed.emit()
