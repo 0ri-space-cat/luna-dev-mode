@@ -11,7 +11,6 @@ const WHITE := Color("#fffafd")
 const EDGE := Color("#d28ba9")
 const F = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const D = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
-const ART = preload("res://assets/meadows_slice/ui/tools/showcase/laptop.webp")
 const MAX_INSTALLED := 16
 
 var view: Node
@@ -20,6 +19,7 @@ var host_id := ""
 var target_id := ""
 var installed: Dictionary = {}
 var source := PRESET
+var _action_chosen := false
 var installs := 0
 var runs := 0
 var _language := Language.new()
@@ -110,8 +110,53 @@ func _row() -> HBoxContainer:
 	return row
 
 
+func _card(id: String, caption: String, value: String, parent: HBoxContainer, action: Callable,
+		fill: Color, edge: Color, art: Texture2D, picking: bool) -> void:
+	var button := _button(id,"",parent,action)
+	button.custom_minimum_size = Vector2(0,62)
+	button.size_flags_horizontal = SIZE_EXPAND_FILL
+	button.add_theme_stylebox_override(&"normal", _skin(fill,edge.darkened(.15) if picking else edge))
+	button.add_theme_stylebox_override(&"hover", _skin(fill.darkened(.035),edge.darkened(.14)))
+	button.add_theme_stylebox_override(&"pressed", _skin(fill.darkened(.065),edge))
+	var inner := HBoxContainer.new()
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inner.offset_left = 12
+	inner.offset_right = -12
+	inner.offset_top = 7
+	inner.offset_bottom = -7
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner.add_theme_constant_override(&"separation", 9)
+	inner.mouse_filter = MOUSE_FILTER_IGNORE
+	button.add_child(inner)
+	var icon := TextureRect.new()
+	icon.texture = art
+	icon.custom_minimum_size = Vector2(36,36)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = MOUSE_FILTER_IGNORE
+	inner.add_child(icon)
+	var labels := VBoxContainer.new()
+	labels.size_flags_horizontal = SIZE_EXPAND_FILL
+	labels.add_theme_constant_override(&"separation", 1)
+	labels.mouse_filter = MOUSE_FILTER_IGNORE
+	inner.add_child(labels)
+	var top := _label(caption)
+	top.mouse_filter = MOUSE_FILTER_IGNORE
+	top.add_theme_font_size_override(&"font_size", 13)
+	top.add_theme_color_override(&"font_color",edge.darkened(.42))
+	labels.add_child(top)
+	var bottom := _label(value)
+	bottom.mouse_filter = MOUSE_FILTER_IGNORE
+	bottom.add_theme_font_size_override(&"font_size", 18)
+	labels.add_child(bottom)
+	var more := _label("⌄")
+	more.mouse_filter = MOUSE_FILTER_IGNORE
+	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	inner.add_child(more)
+
+
 func _layout_window() -> void:
-	var w := minf(686.0 if mode in ["edit","host_pick","fox_pick","code"] else 466.0, size.x - 24.0)
+	var w := minf(686.0 if mode in ["edit","host_pick","fox_pick","code","action_choice","condition_choice"] else 466.0, size.x - 24.0)
 	_shell.custom_minimum_size.x = maxf(290.0,w)
 	_shell.reset_size()
 	var y := 138.0 if mode == "home" else maxf(12.0, size.y - _shell.size.y - 72.0)
@@ -128,13 +173,8 @@ func _screen(next: String) -> void:
 		child.queue_free()
 	show()
 	var title := _row()
-	var portrait := TextureRect.new()
-	portrait.texture = ART
-	portrait.custom_minimum_size = Vector2(26,26)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	title.add_child(portrait)
-	_title = _label("Пончик" if mode == "installed" else "Ноутбук", true)
+	var editing := mode in ["edit","host_pick","fox_pick","action_choice","condition_choice"]
+	_title = _label("Пончик" if mode == "installed" else ("Новый скрипт" if editing else ("Код" if mode == "code" else "Ноутбук")), true)
 	_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_child(_title)
 	if mode in ["edit","host_pick","fox_pick"]:
@@ -147,23 +187,49 @@ func _screen(next: String) -> void:
 			mine.size_flags_horizontal = SIZE_EXPAND_FILL
 			row.add_child(mine)
 			_button("new","＋",row,_new_script,true).tooltip_text = "Новый скрипт"
-			_button("preset","Сонная лисичка",_content,_new_script,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
-		"edit","host_pick","fox_pick":
+			_button("preset","Сонная лисичка",_content,_new_from_preset,false,F).alignment = HORIZONTAL_ALIGNMENT_LEFT
+		"edit","host_pick","fox_pick","action_choice","condition_choice":
 			var row := _row()
-			var when_text := "Пончик выброшен" if not host_id.is_empty() else "Выбрать пончик"
-			var then_text := "Выбрать лисичку" if target_id.is_empty() else ("Лисичка засыпает" if _sleep_value() else "Лисичка просыпается")
-			var when := _button("when",when_text,row,_begin_pick.bind("host_pick"),mode == "host_pick",D)
-			when.size_flags_horizontal = SIZE_EXPAND_FILL
-			var then := _button("then",then_text,row,_begin_pick.bind("fox_pick"),mode == "fox_pick",F)
-			then.size_flags_horizontal = SIZE_EXPAND_FILL
+			var when_text := "Пончик выбрасывают" if not host_id.is_empty() else ("Выброс предмета" if mode == "host_pick" else "Когда сработает?")
+			var then_text := "Что сделать?"
+			if _action_chosen:
+				var action_name := "Усыпить" if _sleep_value() else "Разбудить"
+				then_text = action_name if target_id.is_empty() or mode == "fox_pick" else ("Лисичка засыпает" if _sleep_value() else "Лисичка просыпается")
+			_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#fff0f5"),Color("#d89eb9"), D, mode == "host_pick")
+			var arrow := _label("→")
+			arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(arrow)
+			_card("then","Тогда",then_text,row,_choose_action,Color("#eaf7ef"),Color("#91c4b0"),F,mode == "fox_pick")
 			var footer := _row()
-			var hint := _label("Выбери пончик" if mode == "host_pick" else ("Выбери лисичку" if mode == "fox_pick" else ""))
-			hint.size_flags_horizontal = SIZE_EXPAND_FILL
-			footer.add_child(hint)
-			if mode != "edit":
-				_button("cancel_pick","Отмена",footer,_finish_pick)
-			elif _binding_ok():
-				_button("install","Установить",footer,_install,true)
+			match mode:
+				"host_pick","fox_pick":
+					var question := "Какой предмет бросить?" if mode == "host_pick" else ("Кого усыпить?" if _sleep_value() else "Кого разбудить?")
+					var hint := _label(question)
+					hint.size_flags_horizontal = SIZE_EXPAND_FILL
+					footer.add_child(hint)
+					_button("cancel_pick","Отмена",footer,_finish_pick)
+				"action_choice":
+					_button("sleep","Усыпить",footer,_set_sleep.bind(true))
+					_button("wake","Разбудить",footer,_set_sleep.bind(false))
+					_button("return","Назад",footer,_screen.bind("edit"))
+				"condition_choice":
+					footer.add_child(_label("Какое условие?"))
+					_button("guard_alive","Лисичка жива",footer,_set_guard.bind(true))
+					if _has_guard():
+						_button("guard_clear","Без условия",footer,_set_guard.bind(false))
+					_button("return","Назад",footer,_screen.bind("edit"))
+				_:
+					var condition := _button("condition","Если лисичка жива" if _has_guard() else "+ Условие",footer,_screen.bind("condition_choice"))
+					condition.add_theme_stylebox_override(&"normal", _skin(Color("#edf5ff"),Color("#b6cee3")))
+					condition.add_theme_stylebox_override(&"hover", _skin(Color("#e3efff"),Color("#97bad6")))
+					var spacer := Control.new()
+					spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+					footer.add_child(spacer)
+					if _action_chosen and _binding_ok():
+						var item := _label("В пончик")
+						item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+						footer.add_child(item)
+						_button("install","Установить",footer,_install,true)
 		"installed":
 			var entry: Dictionary = installed.get(host_id,{})
 			if entry.is_empty():
@@ -225,6 +291,15 @@ func _complete() -> void:
 func _new_script() -> void:
 	host_id = ""
 	target_id = ""
+	_action_chosen = false
+	source = PRESET
+	_screen("edit")
+
+
+func _new_from_preset() -> void:
+	host_id = ""
+	target_id = ""
+	_action_chosen = true
 	source = PRESET
 	_screen("edit")
 
@@ -233,6 +308,7 @@ func _use_preset() -> void:
 	if not _is_donut(host_id):
 		return
 	target_id = ""
+	_action_chosen = true
 	source = PRESET
 	_screen("edit")
 
@@ -240,6 +316,35 @@ func _use_preset() -> void:
 func _sleep_value() -> bool:
 	var result := _language.parse(source)
 	return bool(result["program"]["action"]["value"]) if result.ok else true
+
+
+func _choose_action() -> void:
+	if _paused_for_pick:
+		_finish_pick()
+	if not _action_chosen or not target_id.is_empty():
+		_screen("action_choice")
+	else:
+		_begin_pick("fox_pick")
+
+
+func _set_sleep(value: bool) -> void:
+	var program := _validate_source(source)
+	program["action"]["value"] = value
+	source = _language.format_program(program)
+	_action_chosen = true
+	_begin_pick("fox_pick")
+
+
+func _has_guard() -> bool:
+	var program := _validate_source(source)
+	return not program.is_empty() and not program["condition"].is_empty()
+
+
+func _set_guard(active: bool) -> void:
+	var program := _validate_source(source)
+	program["condition"] = {"target":"FOX","field":"IS_ALIVE","value":true} if active else {}
+	source = _language.format_program(program)
+	_screen("edit")
 
 
 func _open_code() -> void:
@@ -254,6 +359,7 @@ func _accept_code() -> void:
 		_error.text = "Здесь доступны бросок пончика и сон лисички"
 		return
 	source = _language.format_program(parsed)
+	_action_chosen = true
 	_screen("edit")
 
 
@@ -314,7 +420,7 @@ func _validate_source(text: String) -> Dictionary:
 
 
 func _install() -> void:
-	if not _binding_ok() or (not installed.has(host_id) and installed.size() >= MAX_INSTALLED):
+	if not _action_chosen or not _binding_ok() or (not installed.has(host_id) and installed.size() >= MAX_INSTALLED):
 		return
 	var parsed := _validate_source(source)
 	if parsed.is_empty():

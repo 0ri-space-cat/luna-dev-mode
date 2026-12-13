@@ -40,6 +40,13 @@ func _button(notebook: Control, id: String) -> void:
 	await process_frame
 
 
+func _count_label(node: Node, value: String) -> int:
+	var total := int(node is Label and node.text == value)
+	for child in node.get_children():
+		total += _count_label(child,value)
+	return total
+
+
 func _drop_point(world: Node, donut: Node) -> Vector2:
 	var h: float = world.actor.motion.elevation
 	for radius in [51.0,66.0,81.0,95.0]:
@@ -89,6 +96,18 @@ func _test() -> void:
 	await _capture("01 — Ноутбук.png")
 	await _button(notebook,"new")
 	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
+	assert(_count_label(notebook,"Когда сработает?") == 1 and _count_label(notebook,"Что сделать?") == 1)
+	await _capture("01а — Новый скрипт.png")
+	await _button(notebook,"condition")
+	assert(_count_label(notebook,"Какое условие?") == 1)
+	await _button(notebook,"guard_alive")
+	assert(notebook.mode == "edit" and notebook._has_guard())
+	await _button(notebook,"then")
+	assert(notebook.mode == "action_choice" and _count_label(notebook,"Что сделать?") == 1)
+	await _button(notebook,"wake")
+	assert(notebook.mode == "fox_pick" and _count_label(notebook,"Кого разбудить?") == 1)
+	_key(world,KEY_ESCAPE)
+	assert(notebook.mode == "edit" and world.pause_world.mode.is_empty())
 	_key(world,KEY_ESCAPE)
 
 	world.hud.bag_open = true
@@ -104,6 +123,7 @@ func _test() -> void:
 	assert(notebook.mode == "edit")
 	await _button(notebook,"then")
 	assert(notebook.mode == "fox_pick" and world.pause_world.mode == "editor")
+	assert(_count_label(notebook,"Кого усыпить?") == 1 and _count_label(notebook,"Выбрать лисичку") == 0)
 	var target := _art_point(world,fox.entity_id)
 	_aim(world,target)
 	assert(notebook._hover == fox.entity_id)
@@ -119,6 +139,7 @@ func _test() -> void:
 	notebook._code.text = "  when self . dropped\n   then set FOX . is_asleep=ON "
 	await _button(notebook,"done")
 	assert(notebook.mode == "edit" and not fox.get_parameter("asleep"))
+	await _capture("03а — Собранный скрипт.png")
 	await _button(notebook,"install")
 	assert(notebook.mode == "installed" and notebook.installs == 1 and notebook.runs == 0)
 	_key(world,KEY_ESCAPE)
