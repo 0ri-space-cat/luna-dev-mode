@@ -14,6 +14,7 @@ const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const TurtleCoat = preload("res://scripts/meadows/turtle_coat_profile.gd")
 const FOX_PORTRAIT = preload("res://assets/meadows_slice/ui/hack/fox-portrait.png")
 const FOX_ID := "MEADOWS_FOX"
 const FOX_PATH := FoxBody.SCOUT_POINTS
@@ -101,6 +102,8 @@ var fire := Fire.new()
 @onready var _prism_inscriptions := get_node_or_null("PrismInscriptions") as Node2D
 
 func _ready() -> void:
+	if developer_demo and "--qa-turtle-palette" in OS.get_cmdline_user_args():
+		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
 	_health_capacity=float(parameters.get_spec("player","health")["default"])
@@ -211,6 +214,9 @@ func _ready() -> void:
 			_turtle.set_parameter("speed", .4)
 			var sprite := FaunaSprite.new()
 			sprite.cels.assign(TURTLE_CELS)
+			sprite.coat_masks.assign(TurtleCoat.MASKS)
+			sprite.coat_palettes = TurtleCoat.PALETTES
+			sprite.coat_mask_has_trim = true
 			sprite.contacts.assign([Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97)])
 			sprite.visual_height = 81.0
 			sprite.step_distance = 4.0
@@ -540,6 +546,11 @@ func _input(event: InputEvent) -> void:
 				# later the Remote can call the same API without this shortcut.
 				var next := &"glacier" if _fox_cel.coat_palette == &"original" else &"original"
 				_fox_cel.set_coat_palette(next)
+				get_viewport().set_input_as_handled()
+			elif developer_demo and key == KEY_O and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_turtle_cel):
+				var palettes: Array[StringName] = [&"original", &"lagoon", &"orchard"]
+				var next_index := (palettes.find(_turtle_cel.coat_palette) + 1) % palettes.size()
+				_turtle_cel.set_coat_palette(palettes[next_index])
 				get_viewport().set_input_as_handled()
 			elif key==KEY_M:
 				fire.cancel_windup()

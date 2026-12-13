@@ -13,6 +13,7 @@ const FIRE_TIPS := [
 # Registration of the expression to the original mouth/forehead in each cel.
 const FACE_OFFSETS := [Vector2(0,0), Vector2(-2,-2), Vector2(-5,0), Vector2(-3,0)]
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
+const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 var cels: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/fox-0.webp"),
@@ -27,12 +28,19 @@ const COAT_MASKS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/coat-mask-3.png"),
 ]
 const COAT_SLOTS := [&"fur_shadow", &"fur_mid", &"fur_light",
-	&"accent_shadow", &"accent_mid", &"accent_light"]
+	&"accent_shadow", &"accent_mid", &"accent_light",
+	&"trim_shadow", &"trim_mid", &"trim_light"]
 # Each new design is six paint swatches. The original, unmodified cel remains the default.
 const COAT_PALETTES := {
 	&"glacier": ["#5989b9", "#8dbfff", "#caecff", "#8067ae", "#b99bde", "#eddafd"],
 }
 const COAT_CREAM_COOLING := {&"glacier": 1.0}
+## Other species provide their maps and swatches before entering the scene tree.
+var coat_masks: Array[Texture2D] = []
+var coat_palettes: Dictionary = {}
+var coat_cooling: Dictionary = {}
+var coat_mask_has_trim := false
+var _coat_layers: Array[ShaderMaterial] = []
 var coat_palette: StringName = &"original"
 var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
 var visual_height := 76.0
@@ -58,7 +66,18 @@ func _ready() -> void:
 	_last = body.global_position
 	for tex in cels:
 		_bounds.append(tex.get_image().get_used_rect())
-	region_enabled = not fox_motion
+	if fox_motion and coat_masks.is_empty():
+		coat_masks.assign(COAT_MASKS)
+		coat_palettes = COAT_PALETTES
+		coat_cooling = COAT_CREAM_COOLING
+	var valid_masks := coat_masks.size() == cels.size()
+	for i in coat_masks.size():
+		if not valid_masks:
+			break
+		valid_masks = coat_masks[i] != null and coat_masks[i].get_size() == cels[i].get_size()
+	if not valid_masks:
+		coat_masks.clear()
+	region_enabled = not fox_motion and coat_masks.is_empty()
 	if fox_motion:
 		_fox_material = ShaderMaterial.new()
 		_fox_material.shader = FOX_SECONDARY
@@ -71,12 +90,20 @@ func _ready() -> void:
 		_rider_foreground.z_index = 5
 		_rider_foreground.hide()
 		add_child(_rider_foreground)
+		if not coat_masks.is_empty():
+			_coat_layers.assign([_fox_material, _rider_material])
+	elif not coat_masks.is_empty():
+		var coat_material := ShaderMaterial.new()
+		coat_material.shader = FAUNA_COAT
+		material = coat_material
+		_coat_layers.append(coat_material)
 	_update_cel(0,0.0)
-	if fox_motion:
-		_apply_coat_palette()
+	_apply_coat_palette()
 
 func set_coat_palette(id: StringName) -> bool:
-	if not fox_motion or (id != &"original" and not COAT_PALETTES.has(id)):
+	if _coat_layers.is_empty() or (id != &"original" and not coat_palettes.has(id)):
+		return false
+	if id != &"original" and coat_palettes[id].size() != (9 if coat_mask_has_trim else 6):
 		return false
 	coat_palette = id
 	_apply_coat_palette()
@@ -84,15 +111,16 @@ func set_coat_palette(id: StringName) -> bool:
 
 
 func _apply_coat_palette() -> void:
-	if _fox_material == null or _rider_material == null:
+	if _coat_layers.is_empty():
 		return
 	var enabled := coat_palette != &"original"
-	for layer in [_fox_material, _rider_material]:
+	for layer in _coat_layers:
 		layer.set_shader_parameter(&"coat_enabled", enabled)
-		layer.set_shader_parameter(&"cream_cooling", COAT_CREAM_COOLING.get(coat_palette, 0.0))
+		layer.set_shader_parameter(&"cream_cooling", coat_cooling.get(coat_palette, 0.0))
+		layer.set_shader_parameter(&"coat_mask_has_trim", coat_mask_has_trim)
 		if enabled:
-			var palette: Array = COAT_PALETTES[coat_palette]
-			for i in COAT_SLOTS.size():
+			var palette: Array = coat_palettes[coat_palette]
+			for i in palette.size():
 				layer.set_shader_parameter(COAT_SLOTS[i], Color(palette[i]))
 	if enabled:
 		modulate = Color.WHITE
@@ -117,7 +145,7 @@ func _physics_process(dt: float) -> void:
 		frame_idx = 3
 	_update_cel(frame_idx,body.motion.elevation)
 	var tint: Color = body.get_parameter("color")
-	modulate = Color.WHITE if tint == Color("#b790dd") else tint
+	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 
 func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	var active: bool = body.get_parameter("alive") and not body.get_parameter("asleep")
@@ -189,9 +217,9 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 func _update_cel(which: int,height: float) -> void:
 	cel_index = which
 	var crop := _bounds[which]
-	if fox_motion and (_fox_material.get_shader_parameter(&"coat_mask") != COAT_MASKS[which]):
-		_fox_material.set_shader_parameter(&"coat_mask", COAT_MASKS[which])
-		_rider_material.set_shader_parameter(&"coat_mask", COAT_MASKS[which])
+	for layer in _coat_layers:
+		if layer.get_shader_parameter(&"coat_mask") != coat_masks[which]:
+			layer.set_shader_parameter(&"coat_mask", coat_masks[which])
 	texture = cels[which]
 	region_rect = crop
 	var body := get_parent() as EntityBody
@@ -199,7 +227,7 @@ func _update_cel(which: int,height: float) -> void:
 	scale = Vector2.ONE*k
 	var contact: Vector2 = contacts[which]
 	var anchor := (Vector2(.5,.5)-contact)*Vector2(crop.size)
-	if fox_motion:
+	if not region_enabled:
 		# Keep the raw texture's transparent bleed so tail motion is never cropped.
 		anchor = texture.get_size() * .5 - Vector2(crop.position) - contact * Vector2(crop.size)
 	flip_h = _facing
