@@ -203,7 +203,7 @@ func _screen(next: String) -> void:
 			var row := _row()
 			var source_chosen := _is_donut(host_id)
 			var recipient_chosen := _is_fox(target_id)
-			var when_text := "Бросок пончика" if source_chosen else ("—" if mode == "host_pick" else "Когда сработает?")
+			var when_text := "Бросаешь пончик" if source_chosen else ("—" if mode == "host_pick" else "Когда сработает?")
 			var action_value := "Усыпить" if _sleep_value() else "Разбудить"
 			var then_text := action_value if _action_chosen else "Что сделать?"
 			var target_value := "Лисичка" if recipient_chosen else ("—" if mode == "fox_pick" else "На кого?")
