@@ -1,15 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="564" height="330" viewBox="0 0 564 330">
-<defs>
- <clipPath id="screen"><rect x="4" y="4" width="556" height="322" rx="13"/></clipPath>
-</defs>
-<rect x="1" y="1" width="562" height="328" rx="15" fill="#e1bed9" stroke="#bc86aa" stroke-width="2"/>
-<rect x="4" y="4" width="556" height="322" rx="13" fill="#f3d9ee"/>
-<g clip-path="url(#screen)">
- <path d="M-25 210L113 112 202 154 470-15h104v90l-318 190-128-48-153 107z" fill="#eec6e0"/>
- <path d="M-25 259l133-86 129 47L595 25v66L258 282l-109-35L15 342h-40z" fill="#fbe8f5"/>
- <path d="M10 313L148 225l101 37L572 78" fill="none" stroke="#fff4fa" stroke-width="2"/>
- <path d="M26 109l9-10 10 10-10 10zM82 242l5-6 6 6-6 6zM395 14l6-6 6 6-6 6z" fill="#fff3f9"/>
- <path d="M113 28v12m-6-6h12M35 178v8m-4-4h8M550 250v10m-5-5h10" stroke="#fef3fb" stroke-width="2" stroke-linecap="round"/>
-</g>
-<rect x="4" y="4" width="556" height="322" rx="13" fill="none" stroke="#fcf1fb"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="600" viewBox="0 0 1040 600">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#7e5d9c"/><stop offset=".62" stop-color="#dc97be"/><stop offset="1" stop-color="#fae0dc"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#fff5f9"/><stop offset="1" stop-color="#d7bbdb"/></linearGradient>
+  </defs>
+  <rect width="1040" height="600" fill="url(#sky)"/>
+  <g fill="#ffeaf4" opacity=".8">
+    <circle cx="783" cy="127" r="44"/><circle cx="729" cy="78" r="2"/><circle cx="866" cy="176" r="2"/><circle cx="906" cy="93" r="3"/>
+    <path d="M926 190h5v-6h3v6h6v3h-6v6h-3v-6h-5zM219 89h4v-5h3v5h5v3h-5v5h-3v-5h-4zM870 55h4v-5h3v5h5v3h-5v5h-3v-5h-4z"/>
+  </g>
+  <g opacity=".36" fill="#ffeaf5">
+    <path d="M0 166c55-23 125-40 197-28 68 11 133 20 224-1-45 33-139 42-213 38C125 170 61 171 0 195z"/>
+    <path d="M615 224c97-17 153-18 205-8 66 13 145 14 220-17v17c-75 38-161 38-230 29-65-10-132-17-195-21z"/>
+    <path d="M426 104c68-10 89-24 152-17 45 4 77 9 115 6-37 16-82 14-125 15-61 0-90 9-142-4z"/>
+  </g>
+  <path d="M0 466C116 397 179 376 285 391s190 58 315 33 278-132 440-113v289H0z" fill="#c98ab2"/>
+  <path d="M0 470c191-56 335 13 506 3 202-12 312-103 534-91v218H0z" fill="#edd0e3"/>
+  <path d="M0 535c165-78 301-78 487-39 155 32 352 40 553-15v119H0z" fill="url(#snow)"/>
+  <path d="M0 543c156-68 259-75 396-51-164-9-259 10-396 66zm558-32c154 11 303 5 482-42v9c-167 52-329 53-482 33z" fill="#fff3f8" opacity=".82"/>
 </svg>

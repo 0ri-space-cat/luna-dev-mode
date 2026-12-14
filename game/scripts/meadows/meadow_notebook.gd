@@ -15,6 +15,7 @@ var doors: Array
 var floating := {}
 var _item_context := ""
 var _desktop_app := "scripts"
+var _desktop_start := false
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Language = preload("res://scripts/meadows/yuki_bank.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
@@ -43,6 +44,9 @@ const CLOSE_ART = preload("res://assets/meadows_slice/ui/notebook/button_close.s
 const CODE_ART = preload("res://assets/meadows_slice/ui/notebook/button_code.svg")
 const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg")
 const DESKTOP_ART = preload("res://assets/meadows_slice/ui/notebook/desktop.svg")
+const DESKTOP_BEVEL = preload("res://assets/meadows_slice/ui/notebook/desktop_bevel.svg")
+const DESKTOP_TITLE = preload("res://assets/meadows_slice/ui/notebook/desktop_title.svg")
+const START_SIGIL = preload("res://assets/meadows_slice/ui/notebook/start_sigil.svg")
 const COPIES_ART = preload("res://assets/meadows_slice/ui/notebook/copies.svg")
 const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
 const REFERENCES = preload("res://scripts/meadows/yuki_reference_scripts.gd")
@@ -244,10 +248,8 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	var button := _button(id,"",column,action)
 	if mode == "edit":
 		button.set_drag_forwarding(func(_at: Vector2): return null,_accept_tool_drop.bind(id),_drop_tool.bind(id))
-	button.custom_minimum_size.y = 114
-	button.add_theme_stylebox_override(&"normal",_raised(fill,edge.darkened(.24) if picking else edge))
-	button.add_theme_stylebox_override(&"hover",_raised(fill.lightened(.22),edge.darkened(.15)))
-	button.add_theme_stylebox_override(&"pressed",_raised(fill.darkened(.04),edge))
+	button.custom_minimum_size.y = 89
+	_block_button(button,[fill,edge.darkened(.24) if picking else edge],id)
 	var top := _label(caption,true)
 	top.visible = art != null
 	top.mouse_filter = MOUSE_FILTER_IGNORE
@@ -261,12 +263,12 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	slot.mouse_filter = MOUSE_FILTER_IGNORE
 	button.add_child(slot)
 	slot.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	slot.offset_left = 9
-	slot.offset_right = -9
-	slot.offset_top = 36 if art else 9
-	slot.offset_bottom = -12
-	var skin := _skin(Color("#fffcfe"),edge,8)
-	skin.content_margin_left = 6
+	slot.offset_left = 14
+	slot.offset_right = -16
+	slot.offset_top = 32 if art else 14
+	slot.offset_bottom = -10
+	var skin := _skin(Color("#ffffffa8") if art else Color.TRANSPARENT,edge if art else Color.TRANSPARENT,6)
+	skin.content_margin_left = 5
 	skin.content_margin_right = 6
 	slot.add_theme_stylebox_override(&"panel",skin)
 	var inner := HBoxContainer.new()
@@ -275,7 +277,7 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	inner.add_theme_constant_override(&"separation",5)
 	slot.add_child(inner)
 	if art != null:
-		_picture(inner,art,44).name = "ValueIcon"
+		_picture(inner,art,32).name = "ValueIcon"
 	var bottom := _label(value,art == null)
 	bottom.mouse_filter = MOUSE_FILTER_IGNORE
 	bottom.add_theme_font_size_override(&"font_size",16 if art else 11)
@@ -285,7 +287,7 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 	inner.add_child(bottom)
 	if art:
 		bottom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		bottom.custom_minimum_size.x = minf(bottom.get_theme_font(&"font").get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+3,145)
+		bottom.custom_minimum_size.x = minf(bottom.get_theme_font(&"font").get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+3,125)
 		button.tooltip_text = value.replace("\n"," ")
 	if id == "then" and art and _language.key_of(_validate_source(source).action) == "gravity_scale":
 		bottom.custom_minimum_size.x = 89
@@ -305,7 +307,7 @@ func _card(id: String, caption: String, value: String, parent: HBoxContainer, ac
 					_refresh_create())
 	_details(id,column)
 	var lane := CenterContainer.new()
-	lane.custom_minimum_size.y = 48
+	lane.custom_minimum_size.y = 36
 	lane.mouse_filter = MOUSE_FILTER_IGNORE
 	column.add_child(lane)
 	if mode != "edit":
@@ -349,7 +351,7 @@ func _layout_window() -> void:
 		_palette.position = Vector2(size.x*.5 + 12,top).round()
 		return
 	var editing := mode in ["edit","action_choice","condition_choice","scope_choice"]
-	var w := 814.0 if mode == "home" else (1100.0 if editing else 860.0)
+	var w := 966.0 if mode == "home" else (1100.0 if editing else 860.0)
 	_shell.custom_minimum_size.x = minf(w,size.x - 24)
 	_shell.reset_size()
 	var y := (size.y - _shell.size.y) * .5 if mode == "home" else size.y - _shell.size.y - 42
@@ -400,6 +402,13 @@ func _screen(next: String) -> void:
 		_transfer_view()
 		_layout_window.call_deferred()
 		return
+	if mode != "home":
+		var chrome := _desktop_title(_content)
+		_picture(chrome,CODE_ART,22)
+		var app_name := _label("Скрипты",true)
+		app_name.add_theme_color_override(&"font_color",WHITE)
+		app_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		chrome.add_child(app_name)
 	var title := _title_bar()
 	if mode == "home":
 		_picture(title,BOOK,36)
@@ -421,9 +430,7 @@ func _screen(next: String) -> void:
 		"edit","action_choice","condition_choice","scope_choice":
 			var workspace := _row()
 			_add_toolbox(workspace)
-			var cards := VBoxContainer.new()
-			cards.size_flags_horizontal = SIZE_EXPAND_FILL
-			workspace.add_child(cards)
+			var cards := _workbench_surface(workspace)
 			_show_draft_cards(cards)
 			var footer := _row()
 			var spacer := Control.new()
@@ -594,28 +601,113 @@ func _details(id: String, column: Control) -> void:
 			_extra(parent,"op_"+key,_describe(op),_icon(key),_field.bind(key),_erase_action.bind(key))
 
 
+const YUKI_BLOCKS := {
+	"events": [Color("#ffd58b"),Color("#be833d")],
+	"commands": [Color("#edafe0"),Color("#a55796")],
+	"parameters": [Color("#cfb8f4"),Color("#896bb7")],
+	"creatures": [Color("#a9e3cf"),Color("#589b86")],
+	"objects": [Color("#bde0fb"),Color("#588cba")],
+}
+var _block_art := {}
+
+
+func _puzzle_skin(fill: Color, edge: Color, shape: String) -> StyleBoxTexture:
+	var key := "%s/%s/%s" % [fill.to_html(),edge.to_html(),shape]
+	if not _block_art.has(key):
+		var outline := "M5 7 Q5 3 10 3 H126 Q131 3 131 8 V17 H124 Q122 17 122 20 V24 Q122 27 125 27 H131 V36 Q131 41 126 41 H10 Q5 41 5 36 V26 H3 Q1 26 1 24 V20 Q1 18 3 18 H5 Z"
+		if shape == "when":
+			outline = "M5 13 Q13 3 26 3 H126 Q131 3 131 8 V17 H124 Q122 17 122 20 V24 Q122 27 125 27 H131 V36 Q131 41 126 41 H10 Q5 41 5 36 Z"
+		elif shape == "then":
+			outline = "M5 7 Q5 3 10 3 H126 Q131 3 131 8 V36 Q131 41 126 41 H10 Q5 41 5 36 V26 H3 Q1 26 1 24 V20 Q1 18 3 18 H5 Z"
+		var img := Image.new()
+		img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="134" height="44" viewBox="0 0 134 44"><path d="%s" fill="#%s" fill-opacity="%s" stroke="#%s" stroke-opacity="%s" stroke-width="1.6" stroke-linejoin="round"/></svg>' % [outline, fill.to_html(false),fill.a,edge.to_html(false),edge.a])
+		_block_art[key] = ImageTexture.create_from_image(img)
+	var box := StyleBoxTexture.new()
+	box.texture = _block_art[key]
+	box.texture_margin_left = 28
+	box.texture_margin_right = 14
+	box.texture_margin_top = 15
+	box.texture_margin_bottom = 15
+	box.content_margin_left = 12
+	box.content_margin_right = 12
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
+
+
+func _block_button(button: Button, pair: Array, shape: String) -> void:
+	var fill: Color = pair[0]
+	var edge: Color = pair[1]
+	button.add_theme_stylebox_override(&"normal",_puzzle_skin(fill,edge,shape))
+	button.add_theme_stylebox_override(&"hover",_puzzle_skin(fill.lightened(.18),edge,shape))
+	button.add_theme_stylebox_override(&"pressed",_puzzle_skin(fill.darkened(.07),edge,shape))
+	button.add_theme_stylebox_override(&"focus",_puzzle_skin(Color.TRANSPARENT,edge,shape))
+
+
+func _workbench_surface(parent: Control) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = SIZE_EXPAND_FILL
+	var frame := _skin(Color("#fbf9fd"),Color("#dccce4"),8)
+	frame.set_content_margin_all(12)
+	panel.add_theme_stylebox_override(&"panel",frame)
+	parent.add_child(panel)
+	var paper := Control.new()
+	paper.mouse_filter = MOUSE_FILTER_IGNORE
+	panel.add_child(paper)
+	paper.draw.connect(func():
+		for x in range(0,int(paper.size.x),14):
+			for y in range(0,int(paper.size.y),14):
+				paper.draw_circle(Vector2(x+2,y+2),1.0,Color("#dfd3e6")))
+	paper.resized.connect(paper.queue_redraw)
+	var cards := VBoxContainer.new()
+	cards.mouse_filter = MOUSE_FILTER_IGNORE
+	cards.size_flags_horizontal = SIZE_EXPAND_FILL
+	panel.add_child(cards)
+	return cards
+
+
 func _add_toolbox(parent: Control) -> void:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 225
+	panel.custom_minimum_size.x = 266
 	panel.add_theme_stylebox_override(&"panel",_raised(Color("#fff2fa"),Color("#e4a6c5")))
 	parent.add_child(panel)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override(&"separation",7)
-	panel.add_child(stack)
-	var tabs := GridContainer.new()
-	tabs.columns = 2
-	tabs.add_theme_constant_override(&"h_separation",4)
-	tabs.add_theme_constant_override(&"v_separation",3)
-	stack.add_child(tabs)
+	var rail := HBoxContainer.new()
+	rail.add_theme_constant_override(&"separation",7)
+	panel.add_child(rail)
+	var tabs := VBoxContainer.new()
+	tabs.add_theme_constant_override(&"separation",2)
+	rail.add_child(tabs)
 	for pair in [["events","События"],["commands","Команды"],["parameters","Параметры"],["creatures","Существа"],["objects","Предметы"]]:
-		var tab := _button("tools_"+pair[0],pair[1],tabs,_select_toolbox.bind(pair[0]),pair[0] == _toolbox_tab)
-		tab.size_flags_horizontal = SIZE_EXPAND_FILL
-		tab.custom_minimum_size.y = 26
-		tab.add_theme_font_size_override(&"font_size",13)
+		var active: bool = pair[0] == _toolbox_tab
+		var colors: Array = YUKI_BLOCKS[pair[0]]
+		var tab := _button("tools_"+pair[0],pair[1],tabs,_select_toolbox.bind(pair[0]),active)
+		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tab.custom_minimum_size = Vector2(93,26)
+		tab.add_theme_font_size_override(&"font_size",12)
+		var base := _skin(colors[0].lightened(.30) if active else Color.TRANSPARENT,colors[1] if active else Color.TRANSPARENT,6)
+		base.content_margin_left = 17
+		base.content_margin_right = 3
+		base.content_margin_top = 0
+		base.content_margin_bottom = 0
+		tab.add_theme_stylebox_override(&"normal",base)
+		var hover := base.duplicate() as StyleBoxFlat
+		hover.bg_color = colors[0].lightened(.37)
+		tab.add_theme_stylebox_override(&"hover",hover)
+		tab.add_theme_stylebox_override(&"pressed",hover)
+		var dot := Panel.new()
+		dot.mouse_filter = MOUSE_FILTER_IGNORE
+		tab.add_child(dot)
+		dot.set_anchors_preset(PRESET_CENTER_LEFT)
+		dot.offset_left = 5
+		dot.offset_top = -4
+		dot.offset_right = 13
+		dot.offset_bottom = 4
+		dot.add_theme_stylebox_override(&"panel",_skin(colors[0],colors[1],4))
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 121
+	scroll.custom_minimum_size = Vector2(146,139)
+	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	stack.add_child(scroll)
+	rail.add_child(scroll)
 	_toolbox_view = VBoxContainer.new()
 	_toolbox_view.size_flags_horizontal = SIZE_EXPAND_FILL
 	_toolbox_view.add_theme_constant_override(&"separation",4)
@@ -668,11 +760,13 @@ func _set_tool_host(id: String) -> void:
 
 func _tool(id: String, caption: String, icon: Texture2D, slot: String, action: Callable) -> void:
 	var button := _button("tool_"+id,caption,_toolbox_view,action,false,icon)
-	button.custom_minimum_size = Vector2(188,33)
+	button.custom_minimum_size = Vector2(134,33)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button.add_theme_constant_override(&"icon_max_width",21)
-	button.add_theme_font_size_override(&"font_size",14)
+	button.add_theme_constant_override(&"icon_max_width",17)
+	button.add_theme_constant_override(&"h_separation",3)
+	button.add_theme_font_size_override(&"font_size",12)
+	_block_button(button,YUKI_BLOCKS[_toolbox_tab],slot)
 	button.set_drag_forwarding(_drag_tool.bind(button,slot,action),func(_at: Vector2,_data: Variant): return false,func(_at: Vector2,_data: Variant): pass)
 
 
@@ -682,7 +776,7 @@ func _drag_tool(_at: Vector2, button: Button, slot: String, action: Callable) ->
 	ghost.icon = button.icon
 	ghost.add_theme_constant_override(&"icon_max_width",22)
 	ghost.custom_minimum_size = Vector2(146,34)
-	ghost.add_theme_stylebox_override(&"normal",_raised(Color("#ffe3f2"),Color("#d094b6")))
+	ghost.add_theme_stylebox_override(&"normal",button.get_theme_stylebox(&"normal"))
 	ghost.add_theme_color_override(&"font_color",INK)
 	button.set_drag_preview(ghost)
 	return {"yuki_tool":true,"slot":slot,"action":action}
@@ -700,7 +794,7 @@ func _drop_tool(at: Vector2, data: Variant, id: String) -> void:
 func _show_draft_cards(parent: Control = null) -> void:
 	var row := HBoxContainer.new() if parent else _row()
 	if parent:
-		row.add_theme_constant_override(&"separation",7)
+		row.add_theme_constant_override(&"separation",0)
 		parent.add_child(row)
 	var program := _validate_source(source)
 	var kind := _kind(program)
@@ -719,7 +813,7 @@ func _show_draft_cards(parent: Control = null) -> void:
 		when_text = "При прыжке"
 		first = _icon("jump")
 	elif kind == "preset" and _is_carrier(host_id):
-		when_text = _item_name(host_id) + " на земле"
+		when_text = _item_name(host_id) + "\nна земле"
 		first = icons.entity(view,host_id)
 	if target_id and is_instance_valid(_body(target_id)):
 		who = _body(target_id).record.display_name
@@ -732,9 +826,7 @@ func _show_draft_cards(parent: Control = null) -> void:
 		what = "Гравитация" if key == "gravity_scale" else _describe(program.action)
 		third = _icon(key)
 	_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#ffddea"),Color("#d89eb9"),first,false)
-	_card_arrow(row)
 	_card("target","Кто",who,row,_pick_first,Color("#d5f5e9"),Color("#91c4b0"),second,false)
-	_card_arrow(row)
 	_card("then","Что делает",what,row,_choose_action,Color("#ede1ff"),Color("#bca4d8"),third,mode == "action_choice")
 
 
@@ -1430,29 +1522,76 @@ func _script_row(parent: Control, key: String, entry: Dictionary, drag: bool, at
 
 func _desktop_switch(app: String) -> void:
 	_desktop_app = app
+	_desktop_start = false
 	_screen("home")
+
+
+func _desktop_toggle(app: String) -> void:
+	_desktop_switch("" if _desktop_app == app else app)
+
+
+func _start_toggle() -> void:
+	_desktop_start = not _desktop_start
+	_screen("home")
+
+
+func _desktop_inset(fill: Color) -> StyleBoxFlat:
+	var inset := _skin(fill,Color("#a37191"),0)
+	inset.border_width_bottom = 1
+	inset.border_width_right = 1
+	inset.border_width_left = 2
+	inset.border_width_top = 2
+	inset.set_content_margin_all(5)
+	return inset
+
+
+func _desktop_title(parent: Control) -> HBoxContainer:
+	var bar := PanelContainer.new()
+	var fill := _texture_skin(DESKTOP_TITLE,2,7,3)
+	bar.add_theme_stylebox_override(&"panel",fill)
+	bar.custom_minimum_size.y = 31
+	parent.add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation",7)
+	bar.add_child(row)
+	return row
+
+
+func _desktop_button(id: String, caption: String, parent: Control, action: Callable, art: Texture2D = null, active := false) -> Button:
+	var b := _button(id,caption,parent,action,false,art)
+	var face := _texture_skin(DESKTOP_BEVEL,4,8,2)
+	b.add_theme_stylebox_override(&"normal",_desktop_inset(Color("#eac5db")) if active else face)
+	b.add_theme_stylebox_override(&"hover",_texture_skin(DESKTOP_BEVEL,4,8,2,Color("#fff6fd")))
+	b.add_theme_stylebox_override(&"pressed",_desktop_inset(Color("#eac5db")))
+	b.add_theme_constant_override(&"icon_max_width",21)
+	b.add_theme_font_size_override(&"font_size",14)
+	b.custom_minimum_size.y = 28
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return b
 
 
 func _desktop_shortcut(id: String, caption: String, art: Texture2D, rail: Control, action: Callable, active: bool = false) -> Button:
 	var shortcut := _button(id,"",rail,action)
-	shortcut.custom_minimum_size.y = 70
+	shortcut.custom_minimum_size = Vector2(90,74)
 	shortcut.tooltip_text = caption
-	shortcut.add_theme_stylebox_override(&"normal",_skin(Color("#fdf0fa") if active else Color("#fbf0fb70"),Color("#d299ba") if active else Color.TRANSPARENT,12))
-	shortcut.add_theme_stylebox_override(&"hover",_skin(Color("#fff9fe"),Color("#db91ba"),12))
+	shortcut.add_theme_stylebox_override(&"normal",_skin(Color("#6e3e6950") if active else Color.TRANSPARENT,Color.TRANSPARENT,0))
+	shortcut.add_theme_stylebox_override(&"hover",_skin(Color("#f7d8f16b"),Color("#ffe9f3"),0))
 	var stack := VBoxContainer.new()
 	stack.mouse_filter = MOUSE_FILTER_IGNORE
 	shortcut.add_child(stack)
 	stack.set_anchors_and_offsets_preset(PRESET_FULL_RECT,Control.PRESET_MODE_KEEP_SIZE)
-	stack.offset_top = 5
-	stack.offset_bottom = -5
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	stack.add_theme_constant_override(&"separation",2)
-	var image := _picture(stack,art,34)
+	stack.add_theme_constant_override(&"separation",3)
+	var image := _picture(stack,art,41)
 	image.size_flags_horizontal = SIZE_SHRINK_CENTER
 	var label := _label(caption,true)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override(&"font_size",10)
+	label.add_theme_color_override(&"font_color",Color("#fff6fb"))
+	label.add_theme_color_override(&"font_shadow_color",Color("#633c66"))
+	label.add_theme_constant_override(&"shadow_offset_x",1)
+	label.add_theme_constant_override(&"shadow_offset_y",2)
 	stack.add_child(label)
 	return shortcut
 
@@ -1462,7 +1601,7 @@ func _desktop_list(parent: Control, keys: Array, entries: Dictionary) -> void:
 		var empty := _label("Здесь пока пусто")
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		empty.custom_minimum_size.y = 190
+		empty.custom_minimum_size.y = 150
 		parent.add_child(empty)
 		return
 	var list := _list(parent,keys.size())
@@ -1470,36 +1609,39 @@ func _desktop_list(parent: Control, keys: Array, entries: Dictionary) -> void:
 		_script_row(list,key,entries[key],false,false)
 
 
-func _show_script_list() -> void:
-	# The desktop launches with Scripts open; all existing shortcuts stay one click away.
-	var desktop := PanelContainer.new()
-	desktop.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_ART,18,14,13))
-	_content.add_child(desktop)
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override(&"separation",9)
-	desktop.add_child(layout)
-	var screen := HBoxContainer.new()
-	screen.add_theme_constant_override(&"separation",12)
-	layout.add_child(screen)
-	var rail := VBoxContainer.new()
-	rail.custom_minimum_size.x = 112
-	rail.add_theme_constant_override(&"separation",5)
-	screen.add_child(rail)
-	_desktop_shortcut("desktop_scripts","Скрипты",CODE_ART,rail,_desktop_switch.bind("scripts"),_desktop_app == "scripts")
-	_desktop_shortcut("desktop_copies","В предметах",COPIES_ART,rail,_desktop_switch.bind("copies"),_desktop_app == "copies")
-	var app := PanelContainer.new()
-	app.size_flags_horizontal = SIZE_EXPAND_FILL
-	app.add_theme_stylebox_override(&"panel",_skin(Color("#fffbfe"),Color("#dab1cf"),11))
-	screen.add_child(app)
-	var body := VBoxContainer.new()
-	app.add_child(body)
-	var app_bar := HBoxContainer.new()
+func _desktop_program(parent: Control) -> void:
+	var shadow := MarginContainer.new()
+	shadow.size_flags_horizontal = SIZE_EXPAND_FILL
+	shadow.size_flags_vertical = SIZE_SHRINK_CENTER
+	shadow.add_theme_constant_override(&"margin_top",7)
+	shadow.add_theme_constant_override(&"margin_right",6)
+	parent.add_child(shadow)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_BEVEL,4,5,5))
+	shadow.add_child(frame)
+	var shell := VBoxContainer.new()
+	shell.add_theme_constant_override(&"separation",4)
+	frame.add_child(shell)
+	var caption := _desktop_title(shell)
+	_picture(caption,CODE_ART if _desktop_app == "scripts" else COPIES_ART,23)
 	var name_label := _label("Скрипты" if _desktop_app == "scripts" else "В предметах",true)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
-	app_bar.add_child(name_label)
-	_art_button("new","Новый скрипт",app_bar,PLUS_ART,32,_new_script)
-	body.add_child(app_bar)
+	name_label.add_theme_color_override(&"font_color",WHITE)
+	caption.add_child(name_label)
+	var minimize := _desktop_button("minimize_app","−",caption,_desktop_switch.bind(""))
+	minimize.tooltip_text = "Свернуть"
+	var close := _desktop_button("close_app","×",caption,_desktop_switch.bind(""))
+	close.tooltip_text = "Закрыть программу"
+	var inner := PanelContainer.new()
+	inner.add_theme_stylebox_override(&"panel",_desktop_inset(Color("#fff8fd")))
+	shell.add_child(inner)
+	var body := VBoxContainer.new()
+	inner.add_child(body)
+	if _desktop_app == "scripts":
+		var actions := HBoxContainer.new()
+		body.add_child(actions)
+		_desktop_button("new","Новый скрипт",actions,_new_script,PLUS_ART)
 	var copies := installed.keys().filter(func(k): return installed[k].get("copy",false))
 	if _desktop_app == "copies":
 		_desktop_list(body,copies,installed)
@@ -1511,21 +1653,82 @@ func _show_script_list() -> void:
 			var recent := _list(body,mini(1,copies.size()))
 			for key in copies:
 				_script_row(recent,key,installed[key],false,false)
+
+
+func _show_script_list() -> void:
+	var bezel := PanelContainer.new()
+	bezel.add_theme_stylebox_override(&"panel",_desktop_inset(Color("#7b5183")))
+	_content.add_child(bezel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override(&"separation",0)
+	bezel.add_child(layout)
+	var screen := Control.new()
+	screen.custom_minimum_size.y = minf(406,maxf(292,size.y - 214))
+	layout.add_child(screen)
+	var wallpaper := TextureRect.new()
+	wallpaper.texture = DESKTOP_ART
+	wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	wallpaper.mouse_filter = MOUSE_FILTER_IGNORE
+	screen.add_child(wallpaper)
+	wallpaper.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var desktop := HBoxContainer.new()
+	desktop.add_theme_constant_override(&"separation",11)
+	screen.add_child(desktop)
+	desktop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	desktop.offset_left = 11
+	desktop.offset_right = -11
+	desktop.offset_top = 10
+	desktop.offset_bottom = -8
+	var rail := VBoxContainer.new()
+	rail.custom_minimum_size.x = 100
+	desktop.add_child(rail)
+	_desktop_shortcut("desktop_scripts","Скрипты",CODE_ART,rail,_desktop_switch.bind("scripts"),_desktop_app == "scripts")
+	_desktop_shortcut("desktop_copies","В предметах",COPIES_ART,rail,_desktop_switch.bind("copies"),_desktop_app == "copies")
+	var open_area := Control.new()
+	open_area.custom_minimum_size.x = 38
+	desktop.add_child(open_area)
+	if _desktop_app != "":
+		_desktop_program(desktop)
+	var right := Control.new()
+	right.custom_minimum_size.x = 66
+	desktop.add_child(right)
+	if _desktop_start:
+		var menu := PanelContainer.new()
+		menu.z_index = 2
+		menu.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_BEVEL,4,6,6))
+		screen.add_child(menu)
+		menu.set_anchors_preset(PRESET_BOTTOM_LEFT)
+		menu.offset_left = 3
+		menu.offset_right = 167
+		menu.offset_top = -76
+		menu.offset_bottom = 0
+		var commands := VBoxContainer.new()
+		menu.add_child(commands)
+		_desktop_button("start_scripts","Скрипты",commands,_desktop_switch.bind("scripts"),CODE_ART)
+		_desktop_button("start_copies","В предметах",commands,_desktop_switch.bind("copies"),COPIES_ART)
+
 	var taskbar := PanelContainer.new()
-	taskbar.add_theme_stylebox_override(&"panel",_skin(Color("#f0daef"),Color("#ddbcd9"),9))
+	taskbar.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_BEVEL,4,6,4))
 	layout.add_child(taskbar)
 	var dock := HBoxContainer.new()
-	dock.add_theme_constant_override(&"separation",7)
+	dock.add_theme_constant_override(&"separation",5)
 	taskbar.add_child(dock)
-	_art_button("task_scripts","Скрипты",dock,CODE_ART,25,_desktop_switch.bind("scripts"))
-	_art_button("task_copies","В предметах",dock,COPIES_ART,25,_desktop_switch.bind("copies"))
-	_art_button("task_new","Новый скрипт",dock,PLUS_ART,25,_new_script)
+	_desktop_button("start","Пуск",dock,_start_toggle,START_SIGIL,_desktop_start)
+	_desktop_button("task_scripts","Скрипты",dock,_desktop_toggle.bind("scripts"),CODE_ART,_desktop_app == "scripts")
+	_desktop_button("task_copies","В предметах",dock,_desktop_toggle.bind("copies"),COPIES_ART,_desktop_app == "copies")
+	_desktop_button("task_new","",dock,_new_script,PLUS_ART).tooltip_text = "Новый скрипт"
 	var stretch := Control.new()
 	stretch.size_flags_horizontal = SIZE_EXPAND_FILL
 	dock.add_child(stretch)
+	var tray := PanelContainer.new()
+	tray.add_theme_stylebox_override(&"panel",_desktop_inset(Color("#efcfdf")))
+	dock.add_child(tray)
 	var time := _label(view.hud.clock_string(),true)
+	time.custom_minimum_size.x = 62
+	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	dock.add_child(time)
+	tray.add_child(time)
 
 
 func _transfer_view() -> void:
@@ -2296,6 +2499,8 @@ func route(event: InputEvent) -> bool:
 		host_id = ""
 		target_id = ""
 		_scopes.clear()
+		_desktop_app = "scripts"
+		_desktop_start = false
 		_screen("home")
 	get_viewport().set_input_as_handled()
 	return true

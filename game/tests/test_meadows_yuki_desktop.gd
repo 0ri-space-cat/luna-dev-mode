@@ -17,12 +17,28 @@ func _test() -> void:
 	assert(notebook._controls.has("preset") and notebook._controls.has("task_new"))
 	assert(notebook._shell.get_global_rect().end.x <= root.size.x)
 	await _capture("01 — Рабочий стол.png")
+	await _button(notebook,"minimize_app")
+	assert(not notebook._controls.has("preset") and notebook._desktop_app.is_empty())
+	await _capture("01б — Свёрнутая программа.png")
+	await _button(notebook,"start")
+	assert(notebook._controls.has("start_scripts"))
+	await _button(notebook,"start_scripts")
+	assert(notebook._controls.has("preset") and not notebook._controls.has("start_scripts"))
 	await _button(notebook,"desktop_copies")
 	assert(_count_label(notebook,"Здесь пока пусто") == 1 and not notebook._controls.has("preset"))
+	_key(world,KEY_ESCAPE)
+	_key(world,KEY_ENTER)
+	await process_frame
+	await process_frame
+	assert(notebook._controls.has("preset"), "Every open starts the Scripts program, regardless of the previous app.")
+	await _button(notebook,"task_scripts")
+	assert(not notebook._controls.has("preset"))
 	await _button(notebook,"task_scripts")
 	assert(notebook._controls.has("preset"))
 	await _button(notebook,"task_new")
 	assert(notebook.mode == "edit")
+	var face := (notebook._controls.when as Button).get_theme_stylebox(&"normal") as StyleBoxTexture
+	assert(face != null and face.texture.get_image().get_pixel(60,20).r > .7,"Block fills keep their rendered colour.")
 	await _button(notebook,"plus_when")
 	await _button(notebook,"guard_alive")
 	var chip: Button = notebook._controls.guard_IS_ALIVE
