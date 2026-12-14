@@ -183,18 +183,22 @@ func _test() -> void:
 		world.tool_window.hide()
 		world.hud.activate_tool("remote")
 		# Visual-only inventory fixture; none of these entries can be spawned here.
-		var art := "res://assets/meadows_slice/ui/"
+		var art := "res://assets/meadows_slice/ui/remote/props/"
 		var mock: Array[Dictionary] = remote.CATALOG.duplicate(true)
 		mock.append_array([
-			{"id":"MAP","category":"Предметы","label":"Карта","art":load(art+"inventory/items/map.webp"),"description":"Карта Этернии."},
-			{"id":"BENCH","category":"Декор","label":"Скамейка","art":load(art+"notebook/bench.svg"),"description":"Деревянная скамейка."},
-			{"id":"STONE","category":"Декор","label":"Камень","art":load(art+"minimap/clean/stone.svg"),"description":"Небольшой луговой камень."},
-			{"id":"WOOD","category":"Декор","label":"Брёвнышко","art":load(art+"minimap/clean/wood.svg"),"description":"Обломок старой ветки."},
-			{"id":"MAPLE","category":"Растения","label":"Клён","art":load(art+"minimap/markers/tree.webp"),"description":"Луговой клён."},
-			{"id":"HEAL","category":"Зелья","label":"Зелье здоровья","art":load(art+"inventory/items/potion.webp"),"description":"Восстанавливает 25 здоровья и запускает регенерацию."},
+			{"id":"MAP","category":"Предметы","label":"Карта","art":load(art+"map.webp"),"description":"Карта Этернии."},
+			{"id":"BENCH","category":"Декор","label":"Скамейка","art":load(art+"bench.webp"),"description":"Деревянная скамейка."},
+			{"id":"STONE","category":"Декор","label":"Камень","art":load(art+"stone.webp"),"description":"Небольшой луговой камень."},
+			{"id":"WOOD","category":"Декор","label":"Брёвнышко","art":load(art+"log.webp"),"description":"Обломок старой ветки."},
+			{"id":"MAPLE","category":"Растения","label":"Клён","art":load(art+"maple.webp"),"description":"Луговой клён."},
+			{"id":"BUSH","category":"Растения","label":"Луговой куст","art":load(art+"meadow-bush.webp"),"description":"Луговой куст с лиловыми цветами."},
+			{"id":"HEAL","category":"Зелья","label":"Зелье здоровья","art":load(art+"healing-potion.webp"),"description":"Восстанавливает 25 здоровья и запускает регенерацию."},
 		])
 		remote.ui.open_spawner(mock)
 		assert(remote.ui._item_buttons.size() == mock.size())
+		for entry: Dictionary in mock:
+			assert(entry["art"].get_size() == Vector2(160,160))
+		assert(remote.ui._item_buttons["DONUT"].icon == remote.DONUT_ICON)
 		await _capture("03 — Галерея, макет наполнения.png")
 		remote.ui.category_buttons["Зелья"].pressed.emit()
 		assert(remote.ui._item_buttons.size() == 1 and remote.ui._chosen == "HEAL")

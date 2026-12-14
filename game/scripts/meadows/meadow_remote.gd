@@ -7,8 +7,9 @@ const Visual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const DONUT = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
+const DONUT_ICON = preload("res://assets/meadows_slice/ui/remote/props/donut.webp")
 const CATALOG: Array[Dictionary] = [
-	{"id":"DONUT","category":"Еда","label":"Пончик","art":DONUT,"description":"Съедобный пончик. Одна порция."}
+	{"id":"DONUT","category":"Еда","label":"Пончик","art":DONUT_ICON,"description":"Съедобный пончик. Одна порция."}
 ]
 const MAX_CREATED := 18
 const EDITOR_ROSES: Array[Color] = [Color("#f3a5c5"), Color("#ffd4e6"), Color("#efa4bf"), Color("#ffbed9")]

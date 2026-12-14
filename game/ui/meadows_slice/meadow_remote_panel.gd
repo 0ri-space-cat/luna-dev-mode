@@ -48,7 +48,7 @@ class ColorRing extends Control:
 
 	static func pigment(index: int) -> Color:
 		var tint := Color(WheelPalette.COLORS[index])
-		return Color.from_hsv(tint.h, clampf(tint.s + .27, .73, .94), minf(tint.v * 1.06, .98))
+		return Color.from_hsv(tint.h, clampf(tint.s + .27, .73, .94), minf(tint.v * 1.06, .98)).lerp(Color("#fff7fb"),.16)
 
 
 	func _draw() -> void:

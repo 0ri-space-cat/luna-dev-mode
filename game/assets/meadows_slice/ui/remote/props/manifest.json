@@ -1,0 +1,38 @@
+{
+  "icon_px": 160,
+  "background": "transparent",
+  "items": [
+    {
+      "id": "donut",
+      "icon": "donut.webp"
+    },
+    {
+      "id": "map",
+      "icon": "map.webp"
+    },
+    {
+      "id": "bench",
+      "icon": "bench.webp"
+    },
+    {
+      "id": "stone",
+      "icon": "stone.webp"
+    },
+    {
+      "id": "log",
+      "icon": "log.webp"
+    },
+    {
+      "id": "maple",
+      "icon": "maple.webp"
+    },
+    {
+      "id": "healing-potion",
+      "icon": "healing-potion.webp"
+    },
+    {
+      "id": "meadow-bush",
+      "icon": "meadow-bush.webp"
+    }
+  ]
+}
