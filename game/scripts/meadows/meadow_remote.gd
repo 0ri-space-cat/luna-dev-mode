@@ -11,6 +11,7 @@ const CATALOG: Array[Dictionary] = [
 	{"id":"DONUT","category":0,"label":"Пончик","art":DONUT,"quote":"«Один мне. И один мне на потом.»"}
 ]
 const MAX_CREATED := 18
+const EDITOR_ROSES: Array[Color] = [Color("#f3a5c5"), Color("#ffd4e6"), Color("#efa4bf"), Color("#ffbed9")]
 
 var view: Node
 var ui: RemotePanel
@@ -99,7 +100,7 @@ func open_fox(point: Vector2) -> bool:
 	elif art.coat_palette == &"original":
 		fox_hue = -1.0
 	fx = Paint.new()
-	fx.hold_editor()
+	fx.hold_editor(EDITOR_ROSES)
 	fx.bind_sprite(art)
 	art.add_child(fx)
 	ui.open_editor(body.record.display_name,art.cels[0],Visual.COAT_MASKS[0],

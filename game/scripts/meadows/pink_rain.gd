@@ -20,6 +20,7 @@ var elapsed := 0.0
 var committed := false
 var selecting := false
 var _hold_time := 0.0
+var _editor_inks: Array[Color] = []
 var _target: Sprite2D
 var _stencil := Sprite2D.new()
 var _mat := ShaderMaterial.new()
@@ -41,7 +42,8 @@ func _ready() -> void:
 	_sync_stencil()
 
 
-func hold_editor() -> void:
+func hold_editor(inks: Array[Color] = []) -> void:
+	_editor_inks.assign(inks if inks.size() >= 2 else INKS.slice(0,4))
 	selecting = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -78,10 +80,10 @@ func _sync_stencil() -> void:
 		bottom = lerpf(last,first,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
 	_mat.set_shader_parameter(&"ink_rows",Vector2(top,bottom))
 	if selecting and elapsed >= PAINT_AT:
-		var cycle := fposmod(_hold_time,3.2)/.8
+		var cycle := fposmod(_hold_time, .8 * _editor_inks.size()) / .8
 		var i := floori(cycle)
 		var k := smoothstep(0.0,1.0,cycle-i)
-		_mat.set_shader_parameter(&"ink",INKS[i].lerp(INKS[(i+1)%4],k))
+		_mat.set_shader_parameter(&"ink",_editor_inks[i].lerp(_editor_inks[(i+1)%_editor_inks.size()],k))
 		return
 	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
 	_mat.set_shader_parameter(&"ink", INKS[c])

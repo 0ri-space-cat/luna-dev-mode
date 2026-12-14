@@ -9,6 +9,18 @@ const COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader"
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const TABS := ["Еда", "Мелочи", "Растения"]
 
+# Notebook's four core colors, with lighter surfaces for the Remote.
+const INK := Color("#48283c")
+const ROSE := Color("#f3a5c5")
+const WHITE := Color("#fffafd")
+const EDGE := Color("#d28ba9")
+const SOFT := Color("#fff1f8")
+const SELECTED := Color("#f8c5dd")
+const PRESSED := Color("#ec9cbe")
+const FOCUS := Color("#ac537c")
+const MUTED := Color("#795869")
+const RULE := Color("#e9bdd3")
+
 var hue_slider: HSlider
 var submit: Button
 var item_list: ScrollContainer
@@ -45,26 +57,44 @@ func _label(words: String, pixels: int = 15, accent := false) -> Label:
 	var l := Label.new()
 	l.text = words
 	l.add_theme_font_size_override(&"font_size",pixels)
-	l.add_theme_color_override(&"font_color",Color("#412b4c") if not accent else Color("#704d73"))
+	l.add_theme_color_override(&"font_color",INK if not accent else MUTED)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-func _button(words: String, primary := false) -> Button:
+func _button(words: String, primary := false, selected := false) -> Button:
 	var b := Button.new()
 	b.text = words
 	b.custom_minimum_size = Vector2(26,35)
 	b.add_theme_font_size_override(&"font_size",15)
-	b.add_theme_color_override(&"font_color",Color("#fff8ff") if primary else Color("#50334f"))
-	b.add_theme_color_override(&"font_hover_color",Color("#4f2d53"))
-	b.add_theme_color_override(&"font_pressed_color",Color("#4f2d53"))
-	b.add_theme_color_override(&"font_hover_pressed_color",Color("#4f2d53"))
-	b.add_theme_color_override(&"font_focus_color",Color("#fff8ff") if primary else Color("#50334f"))
-	b.add_theme_color_override(&"font_disabled_color",Color("#795c75"))
-	b.add_theme_stylebox_override(&"normal",_skin(Color("#815285") if primary else Color("#f7deec"),Color("#ca82ad") if primary else Color("#d894b8")))
-	b.add_theme_stylebox_override(&"hover",_skin(Color("#ecc0df"),Color("#bf73a7")))
-	b.add_theme_stylebox_override(&"pressed",_skin(Color("#e4a9d2"),Color("#bf73a7"),8,2))
-	b.add_theme_stylebox_override(&"disabled",_skin(Color("#eadbe8"),Color("#c5aac1")))
+	for key in [&"font_color", &"font_hover_color", &"font_pressed_color",
+			&"font_hover_pressed_color", &"font_focus_color"]:
+		b.add_theme_color_override(key, INK)
+	b.add_theme_color_override(&"font_disabled_color", MUTED)
+	var normal := ROSE if primary else (SELECTED if selected else SOFT)
+	var hover := SELECTED if primary else (ROSE if selected else Color("#fce0ee"))
+	b.add_theme_stylebox_override(&"normal", _skin(normal, EDGE, 8, 2 if selected or primary else 1))
+	b.add_theme_stylebox_override(&"hover", _skin(hover, EDGE, 8, 2))
+	b.add_theme_stylebox_override(&"pressed", _skin(PRESSED if primary else SELECTED, FOCUS, 8, 2))
+	b.add_theme_stylebox_override(&"hover_pressed", _skin(ROSE, FOCUS, 8, 2))
+	b.add_theme_stylebox_override(&"disabled", _skin(Color("#f6e7ef"), RULE))
+	b.add_theme_stylebox_override(&"focus", _skin(Color.TRANSPARENT, FOCUS, 8, 2))
 	return b
+
+
+func _divider() -> HSeparator:
+	var separator := HSeparator.new()
+	separator.add_theme_stylebox_override(&"separator", _skin(RULE, RULE, 1, 0))
+	return separator
+
+
+func _style_scrollbar(scroll: VScrollBar) -> void:
+	scroll.custom_minimum_size.x = 9
+	scroll.add_theme_stylebox_override(&"scroll", _skin(Color("#fae6f0"), Color.TRANSPARENT, 4, 0))
+	scroll.add_theme_stylebox_override(&"scroll_focus", _skin(SOFT, EDGE, 4))
+	scroll.add_theme_stylebox_override(&"grabber", _skin(SELECTED, EDGE, 4))
+	scroll.add_theme_stylebox_override(&"grabber_highlight", _skin(ROSE, EDGE, 4))
+	scroll.add_theme_stylebox_override(&"grabber_pressed", _skin(PRESSED, FOCUS, 4))
+
 
 func place_beside(point: Vector2) -> void:
 	var visible_width := get_viewport_rect().size.x
@@ -84,8 +114,8 @@ func _layout(title: String, width: float) -> VBoxContainer:
 		_panel.queue_free()
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size.x = minf(width,get_viewport_rect().size.x-32)
-	var style := _skin(Color("#fff1f7"),Color("#ca82ad"),11,2)
-	style.shadow_color = Color("#50264c77")
+	var style := _skin(WHITE,EDGE,11,2)
+	style.shadow_color = Color("#a7587a58")
 	style.shadow_size = 8
 	style.shadow_offset = Vector2(0,4)
 	style.set_content_margin_all(18)
@@ -117,10 +147,10 @@ func _layout(title: String, width: float) -> VBoxContainer:
 	cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cross.draw.connect(func() -> void:
 		var middle := cross.size * .5
-		cross.draw_line(middle-Vector2(4,4),middle+Vector2(4,4),Color("#5e3b61"),2,true)
-		cross.draw_line(middle-Vector2(4,-4),middle+Vector2(4,-4),Color("#5e3b61"),2,true))
+		cross.draw_line(middle-Vector2(4,4),middle+Vector2(4,4),INK,2,true)
+		cross.draw_line(middle-Vector2(4,-4),middle+Vector2(4,-4),INK,2,true))
 	close.pressed.connect(func() -> void: canceled.emit())
-	root.add_child(HSeparator.new())
+	root.add_child(_divider())
 	show()
 	return root
 
@@ -129,7 +159,7 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	_baseline_hue = baseline_hue
 	_draft_hue = baseline_hue
 	var preview_bg := PanelContainer.new()
-	preview_bg.add_theme_stylebox_override(&"panel", _skin(Color("#f7dfef"),Color("#dfadca"),10))
+	preview_bg.add_theme_stylebox_override(&"panel", _skin(Color("#fce9f3"),RULE,10))
 	box.add_child(preview_bg)
 	var center := CenterContainer.new()
 	center.custom_minimum_size.y = minf(164, maxf(76,get_viewport_rect().size.y-280))
@@ -217,7 +247,7 @@ func _knob(tone: Color) -> Texture2D:
 	for y in h:
 		for x in w:
 			var d := Vector2(maxf(4-minf(x,w-1-x),0),maxf(4-minf(y,h-1-y),0))
-			var c := Color("#603b66") if x in [0,w-1] or y in [0,h-1] or d.length()>3.3 else tone
+			var c := FOCUS if x in [0,w-1] or y in [0,h-1] or d.length()>3.3 else tone
 			c.a = clampf(4.7-d.length(),0,1)
 			im.set_pixel(x,y,c)
 	return ImageTexture.create_from_image(im)
@@ -229,7 +259,7 @@ func _sync_sample() -> void:
 	_sample.set_shader_parameter(&"cream_cooling",1.0)
 	for i in 6:
 		_sample.set_shader_parameter(Visual.COAT_SLOTS[i],sw["colors"][i])
-	var knob := _knob(sw["colors"][1] if enabled else Color("#fff0fa"))
+	var knob := _knob(sw["colors"][1] if enabled else WHITE)
 	for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
 		hue_slider.add_theme_icon_override(key,knob)
 	_hue_label.text = sw["label"] if enabled else "Исходный"
@@ -257,9 +287,10 @@ func open_spawner(entries: Array[Dictionary]) -> void:
 	item_list = ScrollContainer.new()
 	item_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	item_list.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	_style_scrollbar(item_list.get_v_scroll_bar())
 	item_list.custom_minimum_size.y = clampf(get_viewport_rect().size.y-265,105,343)
 	box.add_child(item_list)
-	box.add_child(HSeparator.new())
+	box.add_child(_divider())
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override(&"separation",12)
 	box.add_child(footer)
@@ -301,7 +332,7 @@ func _build_list(reset_scroll: bool) -> void:
 		var selected: bool = _chosen == item["id"]
 		if selected:
 			quote = item["quote"]
-		var card := _button(item["label"],selected)
+		var card := _button(item["label"],false,selected)
 		card.icon = item["art"]
 		card.expand_icon = true
 		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
