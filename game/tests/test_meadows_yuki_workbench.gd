@@ -70,11 +70,13 @@ func _test() -> void:
 	await _button(book,"plus_when")
 	await _button(book,"guard_alive")
 	if not OS.get_environment("NOTEBOOK_CAPTURE").is_empty():
+		await _button(book,"plus_when")
 		var pointer := InputEventMouseMotion.new()
 		pointer.position = book._controls.guard_IS_ALIVE.get_global_rect().get_center()
 		root.push_input(pointer,true)
 		await process_frame
 		assert(book._controls.remove_guard_IS_ALIVE.visible)
+		_key(world,KEY_ESCAPE)
 	await _capture("03 — Редактор.png")
 	await _button(book,"install")
 	assert(book.installed.DONUT.recipients.is_empty())

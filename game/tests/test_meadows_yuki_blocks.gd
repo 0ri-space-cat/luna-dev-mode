@@ -35,7 +35,7 @@ func _test() -> void:
 	await _tap("then")
 	assert(book.mode == "action_choice")
 	assert(book._shell.get_global_rect() == bounds)
-	assert(not book._palette.get_global_rect().intersects(bounds))
+	assert(root.get_visible_rect().encloses(book._palette.get_global_rect()))
 	assert(book._palette.is_ancestor_of(book._controls.spawn))
 	await _tap("spawn")
 	assert(book.mode == "edit" and book._controls.has("install"))
@@ -97,31 +97,20 @@ func _test() -> void:
 	await _tap("float")
 	assert(is_equal_approx(book._gravity_value(),.5))
 	await _capture("number.png")
-	var inline: LineEdit = book._controls.inline_gravity
-	for pressed in [true,false]:
-		var click := InputEventMouseButton.new()
-		click.position = inline.get_global_rect().get_center()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = pressed
-		root.push_input(click,true)
-		await process_frame
-	assert(inline.has_focus() and book.mode == "edit")
-	inline.select_all()
-	for ch in "1.2":
-		var letter := InputEventKey.new()
-		letter.pressed = true
-		letter.unicode = ch.unicode_at(0)
-		root.push_input(letter,true)
-	await process_frame
+	assert(book._controls.then_value.text == "Гравитация меняется на 0,5")
+	assert(not book._controls.has("inline_gravity"))
+	await _tap("then")
+	field = book._controls.gravity_value
+	assert(field.text == "0,5")
+	field.text = "1.2"
+	field.text_changed.emit(field.text)
+	await _tap("float")
 	assert(is_equal_approx(book._gravity_value(),1.2))
-	inline.select_all()
-	for ch in "0,5":
-		var letter := InputEventKey.new()
-		letter.pressed = true
-		letter.unicode = ch.unicode_at(0)
-		root.push_input(letter,true)
-	inline.release_focus()
-	await process_frame
+	await _tap("then")
+	field = book._controls.gravity_value
+	field.text = "0,5"
+	field.text_changed.emit(field.text)
+	await _tap("float")
 	assert(is_equal_approx(book._gravity_value(),.5))
 	await _tap("code")
 	assert(book._code.text.contains("0.5"))

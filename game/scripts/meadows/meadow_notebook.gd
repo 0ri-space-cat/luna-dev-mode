@@ -6,7 +6,7 @@ var _others := []
 var _scopes: Array[Dictionary] = []
 var _species := ""
 var _scope_kind := "creatures"
-var _toolbox_tab := "commands"
+var _toolbox_tab := "events"
 var _toolbox_view: VBoxContainer
 var _adding := false
 var _selected := ""
@@ -141,7 +141,9 @@ func _script_primary(parent: Control) -> void:
 	button.add_theme_stylebox_override(&"hover", _texture_skin(PRIMARY_ART,12,16,7,Color("#fff0f8")))
 	button.add_theme_stylebox_override(&"pressed", _texture_skin(PRIMARY_ART,12,16,7,Color("#e3b7cc")))
 	button.add_theme_stylebox_override(&"disabled", _texture_skin(PRIMARY_ART,12,16,7,Color("#eddfed")))
-	button.add_theme_color_override(&"font_disabled_color", Color("#795869"))
+	for state in [&"font_color",&"font_pressed_color",&"font_hover_color",&"font_focus_color"]:
+		button.add_theme_color_override(state,WHITE)
+	button.add_theme_color_override(&"font_disabled_color",Color("#795869"))
 	_refresh_create()
 
 
@@ -237,87 +239,63 @@ func _raised(fill: Color, edge: Color) -> StyleBoxFlat:
 	return skin
 
 
-func _card(id: String, caption: String, value: String, parent: HBoxContainer, action: Callable,
-		fill: Color, edge: Color, art: Texture2D, picking: bool) -> void:
+func _card(id: String, caption: String, value: String, parent: VBoxContainer, action: Callable,
+		fill: Color, edge: Color, art: Texture2D) -> void:
 	var column := VBoxContainer.new()
-	column.size_flags_horizontal = SIZE_EXPAND_FILL
-	column.add_theme_constant_override(&"separation",1)
+	column.add_theme_constant_override(&"separation", 6)
 	column.mouse_filter = MOUSE_FILTER_IGNORE
 	parent.add_child(column)
 	_hover_cards[id] = column
-	var button := _button(id,"",column,action)
+	var title := _section(column,caption)
+	title.add_theme_color_override(&"font_color",edge.darkened(.44))
+	var lane := HBoxContainer.new()
+	lane.add_theme_constant_override(&"separation",10)
+	column.add_child(lane)
+	var button := _button(id,"",lane,action)
+	button.size_flags_horizontal = SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 56
+	var face := _raised(fill if art else Color("#fff9fc"),edge if art else Color("#ead1e1"))
+	face.content_margin_left = 14
+	face.border_width_top = 1
+	face.border_width_left = 1
+	face.border_width_right = 1
+	face.border_width_bottom = 4 if art else 1
+	button.add_theme_stylebox_override(&"normal",face)
+	var over := face.duplicate() as StyleBoxFlat
+	over.bg_color = face.bg_color.lightened(.12)
+	button.add_theme_stylebox_override(&"hover",over)
+	button.add_theme_stylebox_override(&"pressed",over)
+	button.add_theme_stylebox_override(&"focus",_skin(Color.TRANSPARENT,edge,12))
 	if mode == "edit":
 		button.set_drag_forwarding(func(_at: Vector2): return null,_accept_tool_drop.bind(id),_drop_tool.bind(id))
-	button.custom_minimum_size.y = 89
-	_block_button(button,[fill,edge.darkened(.24) if picking else edge],id)
-	var top := _label(caption,true)
-	top.visible = art != null
-	top.mouse_filter = MOUSE_FILTER_IGNORE
-	top.set_anchors_preset(PRESET_TOP_WIDE)
-	top.offset_top = 12
-	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top.add_theme_font_size_override(&"font_size",11)
-	top.add_theme_color_override(&"font_color",edge.darkened(.52))
-	button.add_child(top)
-	var slot := PanelContainer.new()
-	slot.mouse_filter = MOUSE_FILTER_IGNORE
-	button.add_child(slot)
-	slot.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	slot.offset_left = 14
-	slot.offset_right = -16
-	slot.offset_top = 32 if art else 14
-	slot.offset_bottom = -10
-	var skin := _skin(Color("#ffffffa8") if art else Color.TRANSPARENT,edge if art else Color.TRANSPARENT,6)
-	skin.content_margin_left = 5
-	skin.content_margin_right = 6
-	slot.add_theme_stylebox_override(&"panel",skin)
 	var inner := HBoxContainer.new()
-	inner.alignment = BoxContainer.ALIGNMENT_CENTER
 	inner.mouse_filter = MOUSE_FILTER_IGNORE
-	inner.add_theme_constant_override(&"separation",5)
-	slot.add_child(inner)
-	if art != null:
-		_picture(inner,art,32).name = "ValueIcon"
-	var bottom := _label(value,art == null)
-	bottom.mouse_filter = MOUSE_FILTER_IGNORE
-	bottom.add_theme_font_size_override(&"font_size",16 if art else 11)
-	bottom.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if not art:
-		bottom.add_theme_color_override(&"font_color",edge.darkened(.54))
-	inner.add_child(bottom)
+	inner.add_theme_constant_override(&"separation",8)
+	button.add_child(inner)
+	inner.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	inner.offset_left = 14
+	inner.offset_right = -13
 	if art:
-		bottom.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		bottom.custom_minimum_size.x = minf(bottom.get_theme_font(&"font").get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+3,125)
-		button.tooltip_text = value.replace("\n"," ")
-	if id == "then" and art and _language.key_of(_validate_source(source).action) == "gravity_scale":
-		bottom.custom_minimum_size.x = 89
-		bottom.add_theme_font_size_override(&"font_size",14)
-		var number := _numeric_field(52)
-		number.editable = mode == "edit"
-		inner.add_child(number)
-		_controls["inline_gravity"] = number
-		if number.editable:
-			number.text_changed.connect(_inline_changed)
-			number.text_submitted.connect(func(_value: String): number.release_focus())
-			number.focus_exited.connect(func():
-				if is_instance_valid(number) and number == _controls.get("inline_gravity"):
-					_inline_changed(number.text)
-					number.text = _number(_gravity_value())
-					number.add_theme_color_override(&"font_color",INK)
-					_refresh_create())
-	_details(id,column)
-	var lane := CenterContainer.new()
-	lane.custom_minimum_size.y = 36
-	lane.mouse_filter = MOUSE_FILTER_IGNORE
-	column.add_child(lane)
-	if mode != "edit":
-		return
-	if id != "when" and _kind(_validate_source(source)) == "cats":
+		_picture(inner,art,30).name = "ValueIcon"
+	var label := _label(value.replace("\n"," "))
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override(&"font_size",19)
+	label.add_theme_color_override(&"font_color",edge.darkened(.52) if art else Color("#8d7089"))
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	inner.add_child(label)
+	if id == "then":
+		_controls["then_value"] = label
+	if art:
+		button.tooltip_text = label.text
+	if mode != "edit" or (id != "when" and _kind(_validate_source(source)) == "cats"):
 		return
 	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _action_chosen else _choose_action}[id]
 	var plus := _button("plus_" + id,"+",lane,add)
 	plus.tooltip_text = {"when":"Условие","target":"Добавить цель","then":"Добавить действие"}[id]
-	plus.custom_minimum_size = Vector2(27,27)
+	plus.custom_minimum_size = Vector2(26,26)
+	plus.size_flags_vertical = SIZE_SHRINK_CENTER
 	plus.focus_mode = Control.FOCUS_NONE
 	plus.add_theme_stylebox_override(&"normal", _plus_style(Color("#fce5f1")))
 	plus.add_theme_stylebox_override(&"hover", _plus_style(Color("#f4b5d2")))
@@ -350,20 +328,19 @@ func _layout_window() -> void:
 		_shell.position = Vector2(size.x*.5 - width - 12,top).round()
 		_palette.position = Vector2(size.x*.5 + 12,top).round()
 		return
-	var editing := mode in ["edit","action_choice","condition_choice","scope_choice"]
+	var editing := mode in ["edit","action_choice","condition_choice","scope_choice","event_choice"]
 	var w := 966.0 if mode == "home" else (1100.0 if editing else 860.0)
 	_shell.custom_minimum_size.x = minf(w,size.x - 24)
 	_shell.reset_size()
-	var y := (size.y - _shell.size.y) * .5 if mode == "home" else size.y - _shell.size.y - 42
+	var y := (size.y - _shell.size.y) * .5 if mode == "home" or editing else size.y - _shell.size.y - 42
 	_shell.position = Vector2(roundf((size.x - _shell.size.x)*.5),maxf(10,roundf(y)))
 	if is_instance_valid(_palette):
 		_palette.reset_size()
 		var p := _shell.position - Vector2(0,_palette.size.y + 6)
-		if mode == "action_choice":
-			p.x += _shell.size.x - _palette.size.x
-		elif mode == "scope_choice" and _controls.has("target"):
-			var center: float = _controls.target.get_global_rect().get_center().x
-			p.x = clampf(center - _palette.size.x * .5,10,size.x - _palette.size.x - 10)
+		if editing and _controls.has("when"):
+			var ref: Rect2 = _controls.when.get_global_rect()
+			p.x = clampf(ref.position.x,12,size.x - _palette.size.x - 12)
+			p.y = clampf(ref.end.y + 8,12,size.y - _palette.size.y - 12)
 		if mode in ["host_pick","fox_pick"]:
 			p = Vector2(24,150)
 			var ids: Array = view._inventory_bodies.keys() if mode == "host_pick" or _kind(_validate_source(source)) == "cats" else [view.FOX_ID,"LUNA"]
@@ -403,13 +380,16 @@ func _screen(next: String) -> void:
 		_layout_window.call_deferred()
 		return
 	if mode != "home":
-		var chrome := _desktop_title(_content)
+		var chrome := _title_bar()
 		_picture(chrome,CODE_ART,22)
 		var app_name := _label("Скрипты",true)
-		app_name.add_theme_color_override(&"font_color",WHITE)
+		app_name.size_flags_horizontal = SIZE_EXPAND_FILL
 		app_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		chrome.add_child(app_name)
-	var title := _title_bar()
+		if mode != "code":
+			_art_button("code","Код",chrome,CODE_ART,32,_open_code)
+		_art_button("close","Закрыть",chrome,CLOSE_ART,32,_close)
+	var title := _row()
 	if mode == "home":
 		_picture(title,BOOK,36)
 		var heading := _label("Ноутбук",true)
@@ -417,21 +397,29 @@ func _screen(next: String) -> void:
 		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title.add_child(heading)
 	else:
-		_button("back","‹",title,_go_home).tooltip_text = "Мои скрипты"
+		var back := _button("back","‹  Все скрипты",title,_go_home)
+		if mode != "code":
+			back.custom_minimum_size.x = 143
+			var gutter := Control.new()
+			gutter.custom_minimum_size.x = 137
+			title.add_child(gutter)
 		_add_name_field(title)
+		if mode != "code":
+			_name_entry.remove_theme_font_override(&"font")
+			_name_entry.add_theme_font_size_override(&"font_size",25)
 		if _is_carrier(host_id):
 			_picture(title,icons.entity(view,host_id),36)
-		if mode != "code":
-			_art_button("code","Код",title,CODE_ART,32,_open_code)
-	_art_button("close","Закрыть",title,CLOSE_ART,32,_close)
+	if mode == "home":
+		_art_button("close","Закрыть",title,CLOSE_ART,32,_close)
 	match mode:
 		"home":
 			_show_script_list()
-		"edit","action_choice","condition_choice","scope_choice":
+		"edit","action_choice","condition_choice","scope_choice","event_choice":
 			var workspace := _row()
 			_add_toolbox(workspace)
 			var cards := _workbench_surface(workspace)
 			_show_draft_cards(cards)
+			workspace.custom_minimum_size.y = 380
 			var footer := _row()
 			var spacer := Control.new()
 			spacer.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -441,7 +429,16 @@ func _screen(next: String) -> void:
 					footer.add_child(_label("Нет места для скрипта"))
 				else:
 					_script_primary(footer)
-			if mode == "action_choice":
+			if not _controls.has("install"):
+				var inactive := _button("create_disabled","Создать",footer,Callable())
+				inactive.disabled = true
+				inactive.add_theme_font_override(&"font",PIXEL)
+				inactive.add_theme_font_size_override(&"font_size",12)
+				inactive.add_theme_stylebox_override(&"disabled",_skin(Color("#f0d7e7"),Color("#e7cada"),12))
+				inactive.add_theme_color_override(&"font_disabled_color",Color("#9c8098"))
+			if mode == "event_choice":
+				_event_options()
+			elif mode == "action_choice":
 				_options()
 			elif mode == "condition_choice":
 				_condition_options()
@@ -644,79 +641,89 @@ func _block_button(button: Button, pair: Array, shape: String) -> void:
 	button.add_theme_stylebox_override(&"focus",_puzzle_skin(Color.TRANSPARENT,edge,shape))
 
 
+const APPROVED_TOOL_ART := {
+	"events": preload("res://assets/meadows_slice/ui/notebook/approved/icons/events.png"),
+	"creatures": preload("res://assets/meadows_slice/ui/notebook/approved/icons/creatures.png"),
+	"objects": preload("res://assets/meadows_slice/ui/notebook/approved/icons/items.png"),
+	"commands": preload("res://assets/meadows_slice/ui/notebook/approved/icons/actions.png"),
+	"parameters": preload("res://assets/meadows_slice/ui/notebook/approved/icons/parameters.png"),
+	"throw": preload("res://assets/meadows_slice/ui/notebook/approved/icons/throw.png"),
+	"jump": preload("res://assets/meadows_slice/ui/notebook/approved/icons/jump.png"),
+	"time": preload("res://assets/meadows_slice/ui/notebook/approved/icons/timer.png"),
+}
+
+
 func _workbench_surface(parent: Control) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	var frame := _skin(Color("#fbf9fd"),Color("#dccce4"),8)
-	frame.set_content_margin_all(12)
-	panel.add_theme_stylebox_override(&"panel",frame)
-	parent.add_child(panel)
-	var paper := Control.new()
-	paper.mouse_filter = MOUSE_FILTER_IGNORE
-	panel.add_child(paper)
-	paper.draw.connect(func():
-		for x in range(0,int(paper.size.x),14):
-			for y in range(0,int(paper.size.y),14):
-				paper.draw_circle(Vector2(x+2,y+2),1.0,Color("#dfd3e6")))
-	paper.resized.connect(paper.queue_redraw)
+	var body := HBoxContainer.new()
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
+	body.add_theme_constant_override(&"separation",8)
+	parent.add_child(body)
+	var track := Control.new()
+	track.mouse_filter = MOUSE_FILTER_IGNORE
+	track.custom_minimum_size.x = 18
+	body.add_child(track)
 	var cards := VBoxContainer.new()
 	cards.mouse_filter = MOUSE_FILTER_IGNORE
 	cards.size_flags_horizontal = SIZE_EXPAND_FILL
-	panel.add_child(cards)
+	cards.add_theme_constant_override(&"separation",22)
+	body.add_child(cards)
+	track.draw.connect(func():
+		if cards.get_child_count() < 3:
+			return
+		var ys: Array[float] = []
+		for child in cards.get_children():
+			var lane: Control = child.get_child(1)
+			ys.append(child.position.y+lane.position.y+lane.size.y*.5)
+		track.draw_line(Vector2(9,ys[0]),Vector2(9,ys[2]),Color("#d9b8d5"),3,true)
+		var tones := [Color("#c18b62"),Color("#bf78a0"),Color("#9580bb")]
+		for i in range(3):
+			track.draw_circle(Vector2(9,ys[i]),7,tones[i],true,-1,true)
+			track.draw_circle(Vector2(9,ys[i]),3,Color("#fff6fb"),true,-1,true))
+	cards.sort_children.connect(track.queue_redraw)
 	return cards
 
 
 func _add_toolbox(parent: Control) -> void:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 266
-	panel.add_theme_stylebox_override(&"panel",_raised(Color("#fff2fa"),Color("#e4a6c5")))
+	panel.custom_minimum_size.x = 272
+	var surface := _skin(Color("#f9e6f1"),Color("#e6b9d1"),14)
+	surface.set_content_margin_all(9)
+	panel.add_theme_stylebox_override(&"panel",surface)
 	parent.add_child(panel)
-	var rail := HBoxContainer.new()
-	rail.add_theme_constant_override(&"separation",7)
-	panel.add_child(rail)
 	var tabs := VBoxContainer.new()
-	tabs.add_theme_constant_override(&"separation",2)
-	rail.add_child(tabs)
-	for pair in [["events","События"],["commands","Команды"],["parameters","Параметры"],["creatures","Существа"],["objects","Предметы"]]:
+	tabs.add_theme_constant_override(&"separation",4)
+	panel.add_child(tabs)
+	for pair in [["events","События"],["creatures","Существа"],["objects","Предметы"],["commands","Действия"],["parameters","Параметры"]]:
 		var active: bool = pair[0] == _toolbox_tab
-		var colors: Array = YUKI_BLOCKS[pair[0]]
-		var tab := _button("tools_"+pair[0],pair[1],tabs,_select_toolbox.bind(pair[0]),active)
+		var tab := _button("tools_"+pair[0],pair[1]+("   ▾" if active else "   ›"),tabs,_select_toolbox.bind(pair[0]),false,APPROVED_TOOL_ART[pair[0]])
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tab.custom_minimum_size = Vector2(93,26)
-		tab.add_theme_font_size_override(&"font_size",12)
-		var base := _skin(colors[0].lightened(.30) if active else Color.TRANSPARENT,colors[1] if active else Color.TRANSPARENT,6)
-		base.content_margin_left = 17
-		base.content_margin_right = 3
-		base.content_margin_top = 0
-		base.content_margin_bottom = 0
+		tab.custom_minimum_size.y = 34
+		tab.add_theme_constant_override(&"icon_max_width",27)
+		tab.add_theme_constant_override(&"h_separation",8)
+		var base := _skin(Color("#fff9fc") if active else Color.TRANSPARENT,Color("#e9c3d7") if active else Color.TRANSPARENT,8)
+		base.content_margin_top = 2
+		base.content_margin_bottom = 2
 		tab.add_theme_stylebox_override(&"normal",base)
-		var hover := base.duplicate() as StyleBoxFlat
-		hover.bg_color = colors[0].lightened(.37)
-		tab.add_theme_stylebox_override(&"hover",hover)
-		tab.add_theme_stylebox_override(&"pressed",hover)
-		var dot := Panel.new()
-		dot.mouse_filter = MOUSE_FILTER_IGNORE
-		tab.add_child(dot)
-		dot.set_anchors_preset(PRESET_CENTER_LEFT)
-		dot.offset_left = 5
-		dot.offset_top = -4
-		dot.offset_right = 13
-		dot.offset_bottom = 4
-		dot.add_theme_stylebox_override(&"panel",_skin(colors[0],colors[1],4))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(146,139)
-	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rail.add_child(scroll)
-	_toolbox_view = VBoxContainer.new()
-	_toolbox_view.size_flags_horizontal = SIZE_EXPAND_FILL
-	_toolbox_view.add_theme_constant_override(&"separation",4)
-	scroll.add_child(_toolbox_view)
+		if not active:
+			continue
+		var scroll := ScrollContainer.new()
+		scroll.name = "ToolboxItems"
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		tabs.add_child(scroll)
+		_toolbox_view = VBoxContainer.new()
+		_toolbox_view.size_flags_horizontal = SIZE_EXPAND_FILL
+		_toolbox_view.add_theme_constant_override(&"separation",3)
+		scroll.add_child(_toolbox_view)
+		_show_tools()
+		scroll.custom_minimum_size.y = minf(160,_toolbox_view.get_combined_minimum_size().y)
+
+
+func _show_tools() -> void:
 	match _toolbox_tab:
 		"events":
-			_tool("time","Каждую минуту",_icon("time"),"when",_switch.bind("cats",false))
-			_tool("jump","При прыжке",_icon("jump"),"when",_switch.bind("jump",false))
-			_tool("dropped","Предмет брошен",_icon("pickable"),"when",_begin_pick.bind("host_pick"))
+			_tool("dropped","Выброс",APPROVED_TOOL_ART.throw,"when",_begin_pick.bind("host_pick"))
+			_tool("jump","Прыжок",APPROVED_TOOL_ART.jump,"when",_switch.bind("jump",false))
+			_tool("time","Таймер",APPROVED_TOOL_ART.time,"when",_switch.bind("cats",false))
 		"commands":
 			if _available("asleep"):
 				_tool("sleep","Усыпить",_icon("asleep"),"then",_put.bind("asleep",true))
@@ -739,7 +746,7 @@ func _add_toolbox(parent: Control) -> void:
 
 
 func _select_toolbox(tab: String) -> void:
-	_toolbox_tab = tab
+	_toolbox_tab = "" if _toolbox_tab == tab else tab
 	_screen("edit")
 
 
@@ -763,10 +770,11 @@ func _tool(id: String, caption: String, icon: Texture2D, slot: String, action: C
 	button.custom_minimum_size = Vector2(134,33)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button.add_theme_constant_override(&"icon_max_width",17)
+	button.add_theme_constant_override(&"icon_max_width",24)
 	button.add_theme_constant_override(&"h_separation",3)
-	button.add_theme_font_size_override(&"font_size",12)
-	_block_button(button,YUKI_BLOCKS[_toolbox_tab],slot)
+	button.add_theme_font_size_override(&"font_size",15)
+	var colors: Array = YUKI_BLOCKS[_toolbox_tab]
+	button.add_theme_stylebox_override(&"normal",_skin(colors[0].lerp(WHITE,.72),colors[1].lerp(WHITE,.65),8))
 	button.set_drag_forwarding(_drag_tool.bind(button,slot,action),func(_at: Vector2,_data: Variant): return false,func(_at: Vector2,_data: Variant): pass)
 
 
@@ -791,43 +799,63 @@ func _drop_tool(at: Vector2, data: Variant, id: String) -> void:
 		data.action.call_deferred()
 
 
-func _show_draft_cards(parent: Control = null) -> void:
-	var row := HBoxContainer.new() if parent else _row()
-	if parent:
-		row.add_theme_constant_override(&"separation",0)
-		parent.add_child(row)
+func _show_draft_cards(parent: VBoxContainer) -> void:
 	var program := _validate_source(source)
 	var kind := _kind(program)
-	var when_text := "Когда сработает?"
-	var who := "Кого?"
-	var what := "Что делает?"
+	var when_text := "Выбрать событие"
+	var who := "—"
+	var what := "—"
 	var first: Texture2D
 	var second: Texture2D
 	var third: Texture2D
 	if kind == "cats":
 		when_text = "Каждую минуту"
-		first = _icon("time")
+		first = APPROVED_TOOL_ART.time
 		who = _item_name(host_id) if host_id else "Ноутбук"
 		second = icons.entity(view,host_id) if host_id else BOOK
 	elif kind == "jump" and _when_set:
-		when_text = "При прыжке"
-		first = _icon("jump")
+		when_text = "Луна прыгает" if target_id == view.actor.entity_id or (_scopes.size() == 1 and _scopes[0].species == "player") else "Кто-то прыгает"
+		first = APPROVED_TOOL_ART.jump
 	elif kind == "preset" and _is_carrier(host_id):
-		when_text = _item_name(host_id) + "\nна земле"
-		first = icons.entity(view,host_id)
+		when_text = "Выбрасывают: " + _item_name(host_id)
+		first = APPROVED_TOOL_ART.throw
+	var guards: Array = _language.conditions(program)
+	if not guards.is_empty() and first:
+		for check in guards:
+			when_text += ", если " + _guard_name(check).to_lower()
 	if target_id and is_instance_valid(_body(target_id)):
 		who = _body(target_id).record.display_name
 		second = icons.entity(view,target_id)
 	elif _scopes:
-		who = TargetScope.label(view,_scopes[0]).replace(" в Этернии","\nв Этернии").replace(" на экране","\nна экране")
+		who = TargetScope.label(view,_scopes[0])
 		second = _species_icon(_scopes[0].species)
+	var others := _others.size() + _scopes.size() - (1 if not target_id and not _scopes.is_empty() else 0)
+	if second and others > 0:
+		who += " · +" + str(others)
 	if _action_chosen:
 		var key := _language.key_of(program.action)
-		what = "Гравитация" if key == "gravity_scale" else _describe(program.action)
+		what = "Гравитация меняется на " + _number(program.action.value).trim_suffix(",0") if key == "gravity_scale" else _describe(program.action)
+		if program.has("extras"):
+			what += " · +" + str(program.extras.size())
 		third = _icon(key)
-	_card("when","Когда",when_text,row,_begin_pick.bind("host_pick"),Color("#ffddea"),Color("#d89eb9"),first,false)
-	_card("target","Кто",who,row,_pick_first,Color("#d5f5e9"),Color("#91c4b0"),second,false)
-	_card("then","Что делает",what,row,_choose_action,Color("#ede1ff"),Color("#bca4d8"),third,mode == "action_choice")
+	_card("when","Когда",when_text,parent,_edit_trigger,Color("#fae3bf"),Color("#c18b62"),first)
+	_card("target","Кто",who,parent,_pick_first,Color("#f7dce9"),Color("#bf78a0"),second)
+	_card("then","Что делает",what,parent,_choose_action,Color("#e8dff8"),Color("#9580bb"),third)
+
+
+func _edit_trigger() -> void:
+	_toolbox_tab = "events"
+	_screen("event_choice")
+
+
+func _event_options() -> void:
+	var list := _popup("События",328,_screen.bind("edit"))
+	_option(list,"drop_event","Выброс",APPROVED_TOOL_ART.throw,_begin_pick.bind("host_pick"))
+	_option(list,"jump_event","Прыжок",APPROVED_TOOL_ART.jump,_switch.bind("jump",false))
+	_option(list,"minute","Таймер",APPROVED_TOOL_ART.time,_switch.bind("cats",false))
+	if _has_guard():
+		_details("when",list)
+
 
 
 func _popup(title: String, width: float, dismiss: Callable) -> VBoxContainer:
@@ -933,6 +961,8 @@ func _options() -> void:
 		_value_picker(list,current)
 	if current and _action_chosen and _find(current) != null:
 		_button("erase","Убрать действие",list,_erase_action.bind(current))
+	if _action_chosen and _validate_source(source).has("extras"):
+		_details("then",list)
 	_button("bank","Все параметры",list,_field.bind("bank"),true)
 
 
@@ -1106,8 +1136,8 @@ func _inline_changed(text: String) -> void:
 
 
 func _preview_number(value: float) -> void:
-	if _controls.has("inline_gravity"):
-		_controls.inline_gravity.text = _number(value)
+	if _action_chosen and _language.key_of(_validate_source(source).action) == "gravity_scale" and _controls.has("then_value"):
+		_controls.then_value.text = "Гравитация меняется на " + _number(value).trim_suffix(",0")
 
 
 func _style_slider(slider: HSlider) -> void:
@@ -1186,6 +1216,7 @@ func _condition_options() -> void:
 		_option(list,"guard_sleep","Если спит",_icon("asleep"),_set_guard.bind(true,"IS_ASLEEP"))
 		_option(list,"guard_awake","Если бодрствует",_icon("time"),_set_guard.bind(true,"IS_ASLEEP",false))
 	if _has_guard():
+		_details("when",list)
 		_option(list,"guard_clear","Без условия",BIN,_clear_guards)
 
 
@@ -1255,6 +1286,8 @@ func _scope_menu() -> void:
 			break
 	var list := _popup("Кого?" if selected.is_empty() else str(selected.name),352,_cancel_scope)
 	if selected.is_empty():
+		if not _scopes.is_empty() or not _others.is_empty():
+			_details("target",list)
 		var tabs := HBoxContainer.new()
 		list.add_child(tabs)
 		for kind in ["creatures","objects"]:
@@ -1281,7 +1314,7 @@ func _scope_menu() -> void:
 		_option(list,"scope_world",str(selected.all),art,_choose_scope.bind("world"))
 		_option(list,"scope_screen","Все на этом экране",art,_choose_scope.bind("screen"))
 	if not TargetScope.candidates(view,species,"one",_compatible).is_empty():
-		_option(list,"scope_one","Одна конкретная" if species != "player" else str(selected.pick),art,_choose_scope.bind("one"))
+		_option(list,"scope_one","На экране",art,_choose_scope.bind("one"))
 
 
 func _scope_supported(species: String) -> bool:
@@ -2451,7 +2484,7 @@ func route(event: InputEvent) -> bool:
 		key = view._event_key(event)
 	if has_focus_mode():
 		if key == KEY_ESCAPE:
-			if mode in ["action_choice","condition_choice"]:
+			if mode in ["action_choice","condition_choice","event_choice"]:
 				_screen("edit")
 			elif mode == "scope_choice":
 				_cancel_scope()
@@ -2468,7 +2501,7 @@ func route(event: InputEvent) -> bool:
 			get_viewport().set_input_as_handled()
 		elif mode == "transfer" and event is InputEventMouse and _transfer_input(event):
 			get_viewport().set_input_as_handled()
-		elif mode in ["action_choice","condition_choice","scope_choice"] and event is InputEventMouseButton and event.pressed and not _palette.get_global_rect().has_point(event.position):
+		elif mode in ["action_choice","condition_choice","scope_choice","event_choice"] and event is InputEventMouseButton and event.pressed and is_instance_valid(_palette) and not _palette.get_global_rect().has_point(event.position):
 			if mode == "scope_choice":
 				_cancel_scope()
 			else:

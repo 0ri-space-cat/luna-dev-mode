@@ -37,10 +37,12 @@ func _test() -> void:
 	assert(notebook._controls.has("preset"))
 	await _button(notebook,"task_new")
 	assert(notebook.mode == "edit")
-	var face := (notebook._controls.when as Button).get_theme_stylebox(&"normal") as StyleBoxTexture
-	assert(face != null and face.texture.get_image().get_pixel(60,20).r > .7,"Block fills keep their rendered colour.")
+	var face := (notebook._controls.when as Button).get_theme_stylebox(&"normal") as StyleBoxFlat
+	assert(face != null and face.bg_color.r > .7,"Block fills keep their rendered colour.")
 	await _button(notebook,"plus_when")
 	await _button(notebook,"guard_alive")
+	assert(not notebook._controls.has("guard_IS_ALIVE"))
+	await _button(notebook,"plus_when")
 	var chip: Button = notebook._controls.guard_IS_ALIVE
 	var remove: Button = notebook._controls.remove_guard_IS_ALIVE
 	assert(remove.get_parent() == chip and not remove.visible)
