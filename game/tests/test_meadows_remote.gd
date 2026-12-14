@@ -1,5 +1,6 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 
 func _initialize() -> void:
@@ -41,11 +42,27 @@ func _test() -> void:
 	var fox = world._fox
 	var visual = world._fox_cel
 	assert(world.hud.available_tools.has("remote") and world.hud.favorites.has("remote"))
-	assert(world.hud.activate_tool("remote"))
 	world.actor.position = fox.position - Vector2(49,0)
 	world.actor.motion.reset_on_surface(world.actor.position,0.0)
 	world.cam.position_smoothing_enabled = false
+	world.moon.direction = &"east"
 	await physics_frame
+	assert(world.hud.activate_tool("wand"))
+	_key(world,KEY_TAB)
+	assert(world._target == fox.entity_id and world.editor.visible)
+	var appearance: Array = world.editor.entries.get("Облик", [])
+	assert(appearance.size() == 1 and appearance[0]["id"] == "size")
+	assert(appearance[0]["label"] == "SIZE")
+	var body_before: float = fox.body_size
+	assert(world.commit_target(fox.entity_id, {"size": .8}))
+	assert(is_equal_approx(fox.get_parameter("size"), .8) and fox.body_size < body_before)
+	assert(Comments.line_for("luna", fox.entity_id, "gravity_scale") == "Это я что, могу включить невесомость? А ловить меня кто будет??")
+	assert(Comments.line_for("luna", fox.entity_id, "speed") == Comments.line_for("luna", "MEADOWS_TURTLE", "speed"))
+	for hidden: String in ["pounce_power", "run_up_distance", "fairy_dust", "zoom", "time"]:
+		assert(Comments.line_for("luna", fox.entity_id, hidden).is_empty())
+	assert(Comments.line_for("yuki", fox.entity_id, "gravity_scale").is_empty())
+	await process_frame
+	assert(world.hud.activate_tool("remote"))
 	var pointer: Vector2 = visual.get_global_transform_with_canvas() * visual.get_rect().get_center()
 	_pointer(world,pointer)
 	_key(world,KEY_TAB)
@@ -59,7 +76,6 @@ func _test() -> void:
 	assert(not remote.fx.committed and not remote.fx.is_queued_for_deletion())
 	var before: float = fox.get_parameter("size")
 	remote.ui.hue_slider.value = .6
-	remote.ui.size_slider.value = 1.2
 	assert(remote.ui._sample.get_shader_parameter(&"coat_enabled"))
 	assert(Hue.sample(.6)["from"] == &"glacier")
 	assert(visual.coat_palette == &"original" and is_equal_approx(before,fox.get_parameter("size")))
@@ -73,11 +89,10 @@ func _test() -> void:
 	_key(world,KEY_TAB)
 	assert(remote.mode == "appearance")
 	remote.ui.hue_slider.value = .6
-	remote.ui.size_slider.value = 1.2
 	remote.ui.submit.pressed.emit()
 	assert(remote.mode.is_empty() and not remote.ui.visible and world.pause_world.mode.is_empty() and not world._fx.visible)
 	assert(visual.coat_palette == &"glacier",str(visual.coat_palette))
-	assert(is_equal_approx(fox.get_parameter("size"),1.2))
+	assert(is_equal_approx(fox.get_parameter("size"),before))
 	assert(world.entities.get_entity(fox.entity_id) == fox)
 	remote.fx.advance(2.0)
 	await process_frame
@@ -86,7 +101,8 @@ func _test() -> void:
 	_key(world,KEY_E)
 	assert(is_instance_valid(remote.fx) and not remote.fx.committed and not remote.ui.visible)
 	remote.fx.advance(1.0)
-	assert(absf(fox.get_parameter("size")-1.2) >= .07)
+	assert(is_equal_approx(fox.get_parameter("size"),before))
+	assert(visual.coat_palette != &"glacier" or not is_equal_approx(remote.fox_hue,.6))
 	remote.fx.advance(2.0)
 
 	var at := Vector2.INF
@@ -135,5 +151,5 @@ func _test() -> void:
 	assert(world.hud.activate_tool("wand") and world._toggle_tool_window())
 	world.queue_free()
 	await process_frame
-	print("MEADOWS REMOTE OK: TAB draft/cancel/apply, E quick paint, Enter/placement/donut, original wand")
+	print("MEADOWS REMOTE OK: wand size/body, common Luna lines, TAB draft/cancel/apply, E color only, Enter/placement/donut")
 	quit(0)

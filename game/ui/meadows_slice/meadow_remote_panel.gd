@@ -1,18 +1,15 @@
 extends Control
 ## The two Remote windows share an input shield, editor styling and a single controller.
 signal canceled
-signal appearance_applied(hue: float, body_size: float)
+signal appearance_applied(hue: float)
 signal spawn_selected(id: String)
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Visual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const MIN_SIZE := .5
-const MAX_SIZE := 1.6
 const TABS := ["Еда", "Мелочи", "Растения"]
 
 var hue_slider: HSlider
-var size_slider: HSlider
 var submit: Button
 var item_list: ScrollContainer
 var category_buttons: Array[Button] = []
@@ -22,10 +19,8 @@ var _sheet: CenterContainer
 var _preview: TextureRect
 var _sample := ShaderMaterial.new()
 var _hue_label: Label
-var _size_label: Label
 var _baseline_hue := -1.0
 var _draft_hue := -1.0
-var _baseline_size := 1.0
 var _entries: Array[Dictionary] = []
 var _chosen := ""
 var _category := 0
@@ -50,7 +45,7 @@ func _label(words: String, pixels: int = 15, accent := false) -> Label:
 	var l := Label.new()
 	l.text = words
 	l.add_theme_font_size_override(&"font_size",pixels)
-	l.add_theme_color_override(&"font_color",Color("#f8eafa") if not accent else Color("#cfb3e8"))
+	l.add_theme_color_override(&"font_color",Color("#412b4c") if not accent else Color("#704d73"))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -59,10 +54,16 @@ func _button(words: String, primary := false) -> Button:
 	b.text = words
 	b.custom_minimum_size = Vector2(26,35)
 	b.add_theme_font_size_override(&"font_size",15)
-	b.add_theme_stylebox_override(&"normal",_skin(Color("#68458d") if primary else Color("#35234f"),Color("#d29af3") if primary else Color("#9467a8")))
-	b.add_theme_stylebox_override(&"hover",_skin(Color("#7b54a3"),Color("#e4b7ff")))
-	b.add_theme_stylebox_override(&"pressed",_skin(Color("#593775"),Color("#e4b7ff"),8,2))
-	b.add_theme_stylebox_override(&"disabled",_skin(Color("#38284f"),Color("#684b80")))
+	b.add_theme_color_override(&"font_color",Color("#fff8ff") if primary else Color("#50334f"))
+	b.add_theme_color_override(&"font_hover_color",Color("#4f2d53"))
+	b.add_theme_color_override(&"font_pressed_color",Color("#4f2d53"))
+	b.add_theme_color_override(&"font_hover_pressed_color",Color("#4f2d53"))
+	b.add_theme_color_override(&"font_focus_color",Color("#fff8ff") if primary else Color("#50334f"))
+	b.add_theme_color_override(&"font_disabled_color",Color("#795c75"))
+	b.add_theme_stylebox_override(&"normal",_skin(Color("#815285") if primary else Color("#f7deec"),Color("#ca82ad") if primary else Color("#d894b8")))
+	b.add_theme_stylebox_override(&"hover",_skin(Color("#ecc0df"),Color("#bf73a7")))
+	b.add_theme_stylebox_override(&"pressed",_skin(Color("#e4a9d2"),Color("#bf73a7"),8,2))
+	b.add_theme_stylebox_override(&"disabled",_skin(Color("#eadbe8"),Color("#c5aac1")))
 	return b
 
 func place_beside(point: Vector2) -> void:
@@ -83,8 +84,8 @@ func _layout(title: String, width: float) -> VBoxContainer:
 		_panel.queue_free()
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size.x = minf(width,get_viewport_rect().size.x-32)
-	var style := _skin(Color("#4b346c"),Color("#d29af3"),11,2)
-	style.shadow_color = Color("#251637b0")
+	var style := _skin(Color("#fff1f7"),Color("#ca82ad"),11,2)
+	style.shadow_color = Color("#50264c77")
 	style.shadow_size = 8
 	style.shadow_offset = Vector2(0,4)
 	style.set_content_margin_all(18)
@@ -116,20 +117,19 @@ func _layout(title: String, width: float) -> VBoxContainer:
 	cross.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cross.draw.connect(func() -> void:
 		var middle := cross.size * .5
-		cross.draw_line(middle-Vector2(4,4),middle+Vector2(4,4),Color("#f8eeff"),2,true)
-		cross.draw_line(middle-Vector2(4,-4),middle+Vector2(4,-4),Color("#f8eeff"),2,true))
+		cross.draw_line(middle-Vector2(4,4),middle+Vector2(4,4),Color("#5e3b61"),2,true)
+		cross.draw_line(middle-Vector2(4,-4),middle+Vector2(4,-4),Color("#5e3b61"),2,true))
 	close.pressed.connect(func() -> void: canceled.emit())
 	root.add_child(HSeparator.new())
 	show()
 	return root
 
-func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: float, baseline_size: float) -> void:
+func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: float) -> void:
 	var box := _layout(title,375)
 	_baseline_hue = baseline_hue
-	_baseline_size = baseline_size
 	_draft_hue = baseline_hue
 	var preview_bg := PanelContainer.new()
-	preview_bg.add_theme_stylebox_override(&"panel", _skin(Color("#33224c"),Color("#88629f"),10))
+	preview_bg.add_theme_stylebox_override(&"panel", _skin(Color("#f7dfef"),Color("#dfadca"),10))
 	box.add_child(preview_bg)
 	var center := CenterContainer.new()
 	center.custom_minimum_size.y = minf(164, maxf(76,get_viewport_rect().size.y-280))
@@ -146,14 +146,8 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	_preview.material = _sample
 	center.add_child(_preview)
 	_hue_label = _row(box,"Цвет")
-	hue_slider = _slider(box,true)
+	hue_slider = _slider(box)
 	hue_slider.set_value_no_signal(clampf(baseline_hue,0,1))
-	_size_label = _row(box,"Размер")
-	size_slider = _slider(box,false)
-	size_slider.min_value = minf(MIN_SIZE,baseline_size)
-	size_slider.max_value = maxf(MAX_SIZE,baseline_size)
-	size_slider.step = .1
-	size_slider.set_value_no_signal(baseline_size)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(row)
@@ -170,8 +164,7 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _draft_hue < 0:
 			_draft_hue = hue_slider.value
 			_sync_sample())
-	size_slider.value_changed.connect(func(_value: float) -> void: _sync_sample())
-	apply.pressed.connect(func() -> void: appearance_applied.emit(_draft_hue,size_slider.value))
+	apply.pressed.connect(func() -> void: appearance_applied.emit(_draft_hue))
 	_sync_sample()
 
 func _row(box: VBoxContainer,title: String) -> Label:
@@ -185,28 +178,27 @@ func _row(box: VBoxContainer,title: String) -> Label:
 	row.add_child(value)
 	return value
 
-func _slider(box: VBoxContainer,spectrum: bool) -> HSlider:
+func _slider(box: VBoxContainer) -> HSlider:
 	var shell := Control.new()
-	shell.custom_minimum_size.y = 31 if spectrum else 20
+	shell.custom_minimum_size.y = 31
 	box.add_child(shell)
-	if spectrum:
-		var ramp := Image.create(248,22,false,Image.FORMAT_RGBA8)
-		for y in 22:
-			for x in 248:
-				var p := float(x)/247.0 * 10
-				var idx := mini(floori(p),9)
-				var tint := Color(Hue.COLORS[idx]).lerp(Color(Hue.COLORS[idx+1]),p-idx)
-				var d := Vector2(maxf(6-minf(x,247-x),0),maxf(6-minf(y,21-y),0))
-				tint.a = clampf(6.7-d.length(),0,1)
-				ramp.set_pixel(x,y,tint)
-		var bar := TextureRect.new()
-		bar.texture = ImageTexture.create_from_image(ramp)
-		bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		shell.add_child(bar)
-		bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bar.offset_top = 4
-		bar.offset_bottom = -5
+	var ramp := Image.create(248,22,false,Image.FORMAT_RGBA8)
+	for y in 22:
+		for x in 248:
+			var p := float(x)/247.0 * 10
+			var idx := mini(floori(p),9)
+			var tint := Color(Hue.COLORS[idx]).lerp(Color(Hue.COLORS[idx+1]),p-idx)
+			var d := Vector2(maxf(6-minf(x,247-x),0),maxf(6-minf(y,21-y),0))
+			tint.a = clampf(6.7-d.length(),0,1)
+			ramp.set_pixel(x,y,tint)
+	var bar := TextureRect.new()
+	bar.texture = ImageTexture.create_from_image(ramp)
+	bar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shell.add_child(bar)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.offset_top = 4
+	bar.offset_bottom = -5
 	var slider := HSlider.new()
 	slider.max_value = 1
 	slider.step = .001
@@ -216,23 +208,16 @@ func _slider(box: VBoxContainer,spectrum: bool) -> HSlider:
 		slider.add_theme_stylebox_override(key,StyleBoxEmpty.new())
 	shell.add_child(slider)
 	slider.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if not spectrum:
-		shell.draw.connect(func() -> void:
-			var rail := Rect2(4,shell.size.y*.5-3,shell.size.x-8,6)
-			shell.draw_style_box(_skin(Color("#302043"),Color.TRANSPARENT,3,0),rail)
-			rail.size.x *= slider.ratio
-			shell.draw_style_box(_skin(Color("#a372cc"),Color.TRANSPARENT,3,0),rail))
-		slider.value_changed.connect(func(_value: float) -> void: shell.queue_redraw())
 	return slider
 
-func _knob(tone: Color, spectrum := true) -> Texture2D:
-	var w := 15 if spectrum else 10
-	var h := 30 if spectrum else 18
+func _knob(tone: Color) -> Texture2D:
+	var w := 15
+	var h := 30
 	var im := Image.create(w,h,false,Image.FORMAT_RGBA8)
 	for y in h:
 		for x in w:
 			var d := Vector2(maxf(4-minf(x,w-1-x),0),maxf(4-minf(y,h-1-y),0))
-			var c := Color("#35234c") if x in [0,w-1] or y in [0,h-1] or d.length()>3.3 else tone
+			var c := Color("#603b66") if x in [0,w-1] or y in [0,h-1] or d.length()>3.3 else tone
 			c.a = clampf(4.7-d.length(),0,1)
 			im.set_pixel(x,y,c)
 	return ImageTexture.create_from_image(im)
@@ -244,16 +229,12 @@ func _sync_sample() -> void:
 	_sample.set_shader_parameter(&"cream_cooling",1.0)
 	for i in 6:
 		_sample.set_shader_parameter(Visual.COAT_SLOTS[i],sw["colors"][i])
-	var knob := _knob(sw["colors"][1] if enabled else Color("#e0c3f4"))
-	var size_knob := _knob(Color("#e9cfff"),false)
+	var knob := _knob(sw["colors"][1] if enabled else Color("#fff0fa"))
 	for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
 		hue_slider.add_theme_icon_override(key,knob)
-		size_slider.add_theme_icon_override(key,size_knob)
 	_hue_label.text = sw["label"] if enabled else "Исходный"
-	_size_label.text = ("%.1f×" % size_slider.value).replace(".",",")
-	var sample_height := clampf(103 * size_slider.value / maxf(.5,_baseline_size),60,145)
-	_preview.custom_minimum_size = Vector2(sample_height,sample_height)
-	submit.disabled = is_equal_approx(_draft_hue,_baseline_hue) and is_equal_approx(size_slider.value,_baseline_size)
+	_preview.custom_minimum_size = Vector2(110,110)
+	submit.disabled = is_equal_approx(_draft_hue,_baseline_hue)
 
 func open_spawner(entries: Array[Dictionary]) -> void:
 	_entries = entries

@@ -80,7 +80,7 @@ func _test() -> void:
 	assert(root.get_visible_rect().encloses(ui._comment_panel.get_global_rect()))
 	ui._step_comment_hover(pos, .5, false)
 	assert(not ui._comment_panel.visible and not (row.get_meta("hover_accent") as Panel).visible)
-	assert(Comments.line_for("luna","MEADOWS_FOX","speed") != Comments.line_for("luna","MEADOWS_TURTLE","speed"))
+	assert(Comments.line_for("luna","MEADOWS_FOX","speed") == Comments.line_for("luna","MEADOWS_TURTLE","speed"))
 	assert(Comments.line_for("ori","MEADOWS_FOX","speed").is_empty())
 	for width in [720, 960, 1280]:
 		var screen := Vector2(width,720)

@@ -62,12 +62,11 @@ func _test() -> void:
 	_key(scene,KEY_TAB)
 	assert(scene.editor.visible and scene._target == "MEADOWS_FOX")
 	assert(fox.can_edit_parameter("run_up_distance") and fox.can_edit_parameter("pounce_power"))
-	assert(not scene.commit_target("MEADOWS_FOX",{"pounce_power":8.0}))
+	assert(not scene.commit_target("MEADOWS_FOX",{"pounce_power":.8}))
+	assert(not scene.commit_target("MEADOWS_FOX",{"run_up_distance":18.0}))
 	assert(scene.commit_target("MEADOWS_FOX",{
-		"pounce_power":.8,"run_up_distance":18.0, "ai_enabled":false,
-		"rideable":true,"pickable":true,
+		"ai_enabled":false,"rideable":true,"pickable":true,
 	}))
-	assert(is_equal_approx(fox.get_parameter("pounce_power"),.8) and fox.get_parameter("run_up_distance") == 18.0)
 	assert(fox.get_parameter("rideable") and fox.get_parameter("pickable"))
 	await physics_frame
 	_key(scene,KEY_E)
@@ -112,7 +111,7 @@ func _test() -> void:
 	assert(not scene.actor.has_passenger() and not fox.is_attached())
 	await _grounded(fox)
 	assert(scene.entities.get_entity("MEADOWS_FOX") == fox and scene.map_points()["MEADOWS_FOX"]["position"] == fox.position)
-	print("MEADOWS LIVE FOX OK — sniff, gait, blink, tail, physical pounce, TAB species fields, E ride/steer/release, Shift+E right-hand carry/release")
+	print("MEADOWS LIVE FOX OK — sniff, gait, blink, tail, physical pounce, TAB common fields, E ride/steer/release, Shift+E right-hand carry/release")
 	scene.queue_free()
 	await process_frame
 	quit(0)

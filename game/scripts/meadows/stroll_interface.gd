@@ -44,7 +44,7 @@ const WAND_HOLD := 3.0
 const DRAG_WAND := "WAND_TOOL"
 const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
 const RESOURCE_MAX := 100.0
-const SELF_FIELDS := ["gravity_scale","speed","color","ai_enabled","control_source"]
+const SELF_FIELDS := ["gravity_scale","speed","size","color","ai_enabled","control_source"]
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
 const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 @export var qa_stone_enabled := false
@@ -870,7 +870,8 @@ func target_schema(id: String) -> Dictionary:
 				var spec:=parameters.get_spec("player",field).duplicate()
 				if spec.is_empty():continue
 				spec["value"]=actor.get_parameter(field)
-				var tab: String="Физика" if field in ["gravity_scale","speed"] else ("Облик" if field=="color" else "Разум")
+				if field == "size": spec["label"] = "SIZE"
+				var tab: String="Физика" if field in ["gravity_scale","speed"] else ("Облик" if field in ["color","size"] else "Разум")
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
 			return {"title":"Луна","tabs":tabs}
@@ -1388,12 +1389,13 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	for tab: String in Parameters.EDITOR_TABS:
 		var applicable: Array[Dictionary] = []
 		for key: String in Parameters.EDITOR_TABS[tab]:
-			if not body.can_edit_parameter(key):
+			if key in Parameters.FOX_FIELDS or (key == "color" and _ambient_patrols.has(body.entity_id)) or not body.can_edit_parameter(key):
 				continue
 			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
 				continue
 			var field: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
 			field["value"] = body.get_parameter(key)
+			if key == "size": field["label"] = "SIZE"
 			applicable.append(field)
 		if not applicable.is_empty():
 			tabs[tab] = applicable

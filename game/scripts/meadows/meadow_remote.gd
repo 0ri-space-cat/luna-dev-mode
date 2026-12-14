@@ -103,47 +103,36 @@ func open_fox(point: Vector2) -> bool:
 	fx.bind_sprite(art)
 	art.add_child(fx)
 	ui.open_editor(body.record.display_name,art.cels[0],Visual.COAT_MASKS[0],
-		fox_hue,float(body.get_parameter("size")))
+		fox_hue)
 	ui.place_beside(point)
 	return true
 
-func _apply_fox(hue: float, new_size: float) -> void:
+func _apply_fox(hue: float) -> void:
 	if mode != "appearance" or not is_instance_valid(fx):
 		return
-	if not view._fox._can_resize(view._fox._active_body_size(new_size)):
-		ui._size_label.text = "Здесь тесно"
-		return
 	var art := view._fox_cel as Visual
-	fx.painted.connect(_commit.bind(art,hue,new_size),CONNECT_ONE_SHOT)
+	fx.painted.connect(_commit.bind(art,hue),CONNECT_ONE_SHOT)
 	mode = ""
 	ui.hide()
 	view.set_hack_backdrop(false)
 	view.pause_world.finish()
 	fx.release_editor()
 
-func _commit(art: Visual, hue: float, new_size: float) -> void:
-	if is_instance_valid(art) and is_instance_valid(view._fox) and view._fox.set_parameter("size",new_size) and Hue.apply(art,hue):
+func _commit(art: Visual, hue: float) -> void:
+	if is_instance_valid(art) and is_instance_valid(view._fox) and Hue.apply(art,hue):
 		fox_hue = hue
 
 func randomize_fox() -> bool:
 	if not _can_use() or not is_instance_valid(view._fox_cel) or is_instance_valid(fx):
 		return false
 	var art := view._fox_cel as Visual
-	var current := float(view._fox.get_parameter("size"))
-	var next := snappedf(rng.randf_range(.6,1.3),.1)
-	if absf(current-next) < .07:
-		next = 1.3 if current < .95 else .6
-	if not view._fox._can_resize(view._fox._active_body_size(next)):
-		next = .6
-		if not view._fox._can_resize(view._fox._active_body_size(next)) or is_equal_approx(current,next):
-			return false
 	var hue := rng.randf()
 	if fox_hue >= 0 and minf(absf(hue-fox_hue),1.0-absf(hue-fox_hue)) < .07:
 		hue = fposmod(hue+.17,1.0)
 	Hue.install(art)
 	fx = Paint.new()
 	fx.bind_sprite(art)
-	fx.painted.connect(_commit.bind(art,hue,next),CONNECT_ONE_SHOT)
+	fx.painted.connect(_commit.bind(art,hue),CONNECT_ONE_SHOT)
 	art.add_child(fx)
 	return true
 
