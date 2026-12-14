@@ -8,7 +8,7 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const DONUT = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
 const CATALOG: Array[Dictionary] = [
-	{"id":"DONUT","category":0,"label":"Пончик","art":DONUT,"quote":"«Один мне. И один мне на потом.»"}
+	{"id":"DONUT","category":"Еда","label":"Пончик","art":DONUT,"description":"Съедобный пончик. Одна порция."}
 ]
 const MAX_CREATED := 18
 const EDITOR_ROSES: Array[Color] = [Color("#f3a5c5"), Color("#ffd4e6"), Color("#efa4bf"), Color("#ffbed9")]

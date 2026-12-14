@@ -24,6 +24,23 @@ func _click(world: Node,where: Vector2, down: bool) -> void:
 	event.pressed = down
 	world._input(event)
 
+func _select_blue(ui: Control) -> void:
+	if is_instance_valid(ui.hue_wheel):
+		var wheel: Control = ui.hue_wheel
+		var pick := InputEventMouseButton.new()
+		pick.button_index = MOUSE_BUTTON_LEFT
+		pick.pressed = true
+		pick.position = wheel.size * .5
+		wheel._gui_input(pick)
+		assert(ui._draft_hue < 0, "The preview in the middle does not pick a color.")
+		pick.position += Vector2.from_angle(-PI * .5 + TAU * .6) * minf(wheel.size.x,wheel.size.y) * .426
+		wheel._gui_input(pick)
+		assert(is_equal_approx(ui._draft_hue,.6))
+		pick.pressed = false
+		wheel._gui_input(pick)
+	else:
+		ui.hue_slider.value = .6
+
 func _capture(name: String) -> void:
 	var out := OS.get_environment("REMOTE_CAPTURE")
 	if not out.is_empty():
@@ -78,7 +95,8 @@ func _test() -> void:
 	remote.fx.advance(4.0)
 	assert(not remote.fx.committed and not remote.fx.is_queued_for_deletion())
 	var before: float = fox.get_parameter("size")
-	remote.ui.hue_slider.value = .6
+	await process_frame
+	_select_blue(remote.ui)
 	assert(remote.ui._sample.get_shader_parameter(&"coat_enabled"))
 	assert(Hue.sample(.6)["from"] == &"glacier")
 	assert(visual.coat_palette == &"original" and is_equal_approx(before,fox.get_parameter("size")))
@@ -91,7 +109,8 @@ func _test() -> void:
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
 	_key(world,KEY_TAB)
 	assert(remote.mode == "appearance")
-	remote.ui.hue_slider.value = .6
+	await process_frame
+	_select_blue(remote.ui)
 	remote.ui.submit.pressed.emit()
 	assert(remote.mode.is_empty() and not remote.ui.visible and world.pause_world.mode.is_empty() and not world._fx.visible)
 	assert(visual.coat_palette == &"glacier",str(visual.coat_palette))
@@ -123,14 +142,17 @@ func _test() -> void:
 	assert(at.is_finite(),"Find a reachable unoccupied dry location for the donut")
 	_pointer(world,screen)
 	_key(world,KEY_ENTER)
-	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text.contains("потом"))
+	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text == "Съедобный пончик. Одна порция.")
 	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать" and remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
-	assert(remote.ui.category_buttons[0].get_theme_stylebox(&"pressed").bg_color == remote.ui.SELECTED)
-	var grid: GridContainer = remote.ui.item_list.get_child(0)
-	var card: Button = grid.get_child(0)
-	assert(card.get_theme_stylebox(&"normal").bg_color == remote.ui.SELECTED)
-	assert(remote.ui.item_list.get_v_scroll_bar().get_theme_stylebox(&"grabber").bg_color == remote.ui.SELECTED)
+	assert(remote.ui.category_filter.get_item_text(0) == "Все предметы")
+	assert(remote.ui.category_filter.get_item_text(1) == "Еда")
+	remote.ui.category_filter.select(1)
+	remote.ui.category_filter.item_selected.emit(1)
+	assert(remote.ui._chosen == "DONUT" and remote.ui._item_buttons.size() == 1)
+	remote.ui.category_filter.select(0)
+	remote.ui.category_filter.item_selected.emit(0)
+	assert(remote.ui._item_buttons["DONUT"].button_pressed and remote.ui._item_preview.visible)
 	await _capture("02 — Создать предмет.png")
 	remote.ui.submit.pressed.emit()
 	assert(remote.mode == "place" and remote.ghost.visible)

@@ -7,7 +7,7 @@ const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Visual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const TABS := ["Еда", "Мелочи", "Растения"]
+
 
 # Notebook's four core colors, with lighter surfaces for the Remote.
 const INK := Color("#48283c")
@@ -21,10 +21,80 @@ const FOCUS := Color("#ac537c")
 const MUTED := Color("#795869")
 const RULE := Color("#e9bdd3")
 
+class ColorRing extends Control:
+	signal changed(hue: float)
+	const OFFSET := -PI * .5
+	const WheelPalette = preload("res://scripts/meadows/remote_fox_palette.gd")
+	var value := -1.0
+	var _dragging := false
+	var _ramp: Texture2D
+
+	func _ready() -> void:
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var map := Image.create(256,256,false,Image.FORMAT_RGBA8)
+		for y in 256:
+			for x in 256:
+				var delta := Vector2(x + .5,y + .5) - Vector2(128,128)
+				var radius := delta.length()
+				if radius < 96 or radius > 122:
+					continue
+				var t := fposmod(delta.angle() - OFFSET,TAU) / TAU * 10.0
+				var i := mini(floori(t),9)
+				var tone := Color(WheelPalette.COLORS[i]).lerp(Color(WheelPalette.COLORS[i + 1]),t - i)
+				tone.a = clampf(minf(radius - 96,122 - radius),0,1)
+				map.set_pixel(x,y,tone)
+		_ramp = ImageTexture.create_from_image(map)
+		queue_redraw()
+
+	func _draw() -> void:
+		var center := size * .5
+		var unit := minf(size.x,size.y) / 256
+		draw_circle(center, 95 * unit, Color("#fff7fc"), true, -1, true)
+		draw_circle(center, 95 * unit, Color("#e9bdd3"), false, 1, true)
+		if _ramp:
+			var side := 256 * unit
+			draw_texture_rect(_ramp,Rect2(center - Vector2.ONE * side * .5,Vector2.ONE * side),false)
+		if value >= 0:
+			var mark := center + Vector2.from_angle(OFFSET + TAU * value) * (109 * unit)
+			draw_circle(mark, 8, Color("#6f3d58"), true, -1, true)
+			draw_circle(mark, 6, Color("#fffafd"), true, -1, true)
+			draw_circle(mark, 3.5, Color(WheelPalette.COLORS[roundi(value * 10)]), true, -1, true)
+
+	func _choose(at: Vector2) -> void:
+		var delta := at - size * .5
+		if delta.length_squared() < 1:
+			return
+		value = fposmod(delta.angle() - OFFSET,TAU) / TAU
+		changed.emit(value)
+		queue_redraw()
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if not event.pressed:
+				_dragging = false
+				return
+			var radius: float = event.position.distance_to(size * .5) / minf(size.x,size.y)
+			if radius < .35 or radius > .49:
+				return
+			_dragging = true
+			_choose(event.position)
+			accept_event()
+		elif event is InputEventMouseMotion and _dragging:
+			if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+				_dragging = false
+				return
+			_choose(event.position)
+			accept_event()
+
+
 var hue_slider: HSlider
+var hue_wheel: ColorRing
 var submit: Button
 var item_list: ScrollContainer
-var category_buttons: Array[Button] = []
+var category_filter: OptionButton
+var _item_buttons: Dictionary = {}
+var _item_title: Label
+var _item_preview: TextureRect
 var status: Label
 var _panel: PanelContainer
 var _sheet: CenterContainer
@@ -35,7 +105,7 @@ var _baseline_hue := -1.0
 var _draft_hue := -1.0
 var _entries: Array[Dictionary] = []
 var _chosen := ""
-var _category := 0
+var _category := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -61,7 +131,7 @@ func _label(words: String, pixels: int = 15, accent := false) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-func _button(words: String, primary := false, selected := false) -> Button:
+func _button(words: String, primary := false) -> Button:
 	var b := Button.new()
 	b.text = words
 	b.custom_minimum_size = Vector2(26,35)
@@ -70,9 +140,9 @@ func _button(words: String, primary := false, selected := false) -> Button:
 			&"font_hover_pressed_color", &"font_focus_color"]:
 		b.add_theme_color_override(key, INK)
 	b.add_theme_color_override(&"font_disabled_color", MUTED)
-	var normal := ROSE if primary else (SELECTED if selected else SOFT)
-	var hover := SELECTED if primary else (ROSE if selected else Color("#fce0ee"))
-	b.add_theme_stylebox_override(&"normal", _skin(normal, EDGE, 8, 2 if selected or primary else 1))
+	var normal := ROSE if primary else SOFT
+	var hover := SELECTED if primary else Color("#fce0ee")
+	b.add_theme_stylebox_override(&"normal", _skin(normal, EDGE, 8, 2 if primary else 1))
 	b.add_theme_stylebox_override(&"hover", _skin(hover, EDGE, 8, 2))
 	b.add_theme_stylebox_override(&"pressed", _skin(PRESSED if primary else SELECTED, FOCUS, 8, 2))
 	b.add_theme_stylebox_override(&"hover_pressed", _skin(ROSE, FOCUS, 8, 2))
@@ -161,9 +231,21 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	var preview_bg := PanelContainer.new()
 	preview_bg.add_theme_stylebox_override(&"panel", _skin(Color("#fce9f3"),RULE,10))
 	box.add_child(preview_bg)
+	var wheel_trial := OS.get_environment("LUNA_REMOTE_COLOR_WHEEL") == "1"
+	hue_slider = null
+	hue_wheel = null
 	var center := CenterContainer.new()
-	center.custom_minimum_size.y = minf(164, maxf(76,get_viewport_rect().size.y-280))
+	center.custom_minimum_size.y = minf(218 if wheel_trial else 164, maxf(145,get_viewport_rect().size.y-260))
 	preview_bg.add_child(center)
+	var host: Control = center
+	if wheel_trial:
+		hue_wheel = ColorRing.new()
+		var edge := center.custom_minimum_size.y
+		hue_wheel.custom_minimum_size = Vector2(edge,edge)
+		hue_wheel.value = baseline_hue
+		hue_wheel.changed.connect(_change_hue)
+		center.add_child(hue_wheel)
+		host = hue_wheel
 	_preview = TextureRect.new()
 	_preview.texture = art
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -174,10 +256,18 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	_sample.set_shader_parameter(&"coat_mask",mask)
 	_sample.set_shader_parameter(&"coat_mask_has_trim",false)
 	_preview.material = _sample
-	center.add_child(_preview)
+	host.add_child(_preview)
+	if wheel_trial:
+		var pad := hue_wheel.custom_minimum_size.x * .20
+		_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_preview.offset_left = pad
+		_preview.offset_top = pad
+		_preview.offset_right = -pad
+		_preview.offset_bottom = -pad
 	_hue_label = _row(box,"Цвет")
-	hue_slider = _slider(box)
-	hue_slider.set_value_no_signal(clampf(baseline_hue,0,1))
+	if not wheel_trial:
+		hue_slider = _slider(box)
+		hue_slider.set_value_no_signal(clampf(baseline_hue,0,1))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(row)
@@ -187,15 +277,18 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	apply.custom_minimum_size.x = 143
 	submit = apply
 	row.add_child(apply)
-	hue_slider.value_changed.connect(func(value: float) -> void:
-		_draft_hue = value
-		_sync_sample())
-	hue_slider.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _draft_hue < 0:
-			_draft_hue = hue_slider.value
-			_sync_sample())
+	if not wheel_trial:
+		hue_slider.value_changed.connect(_change_hue)
+		hue_slider.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _draft_hue < 0:
+				_change_hue(hue_slider.value))
 	apply.pressed.connect(func() -> void: appearance_applied.emit(_draft_hue))
 	_sync_sample()
+
+func _change_hue(value: float) -> void:
+	_draft_hue = value
+	_sync_sample()
+
 
 func _row(box: VBoxContainer,title: String) -> Label:
 	var row := HBoxContainer.new()
@@ -259,93 +352,152 @@ func _sync_sample() -> void:
 	_sample.set_shader_parameter(&"cream_cooling",1.0)
 	for i in 6:
 		_sample.set_shader_parameter(Visual.COAT_SLOTS[i],sw["colors"][i])
-	var knob := _knob(sw["colors"][1] if enabled else WHITE)
-	for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
-		hue_slider.add_theme_icon_override(key,knob)
+	if is_instance_valid(hue_slider):
+		var knob := _knob(sw["colors"][1] if enabled else WHITE)
+		for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
+			hue_slider.add_theme_icon_override(key,knob)
 	_hue_label.text = sw["label"] if enabled else "Исходный"
-	_preview.custom_minimum_size = Vector2(110,110)
+	if not is_instance_valid(hue_wheel):
+		_preview.custom_minimum_size = Vector2(110,110)
 	submit.disabled = is_equal_approx(_draft_hue,_baseline_hue)
 
 func open_spawner(entries: Array[Dictionary]) -> void:
 	_entries = entries
 	_chosen = ""
-	_category = 0
+	_category = ""
 	var box := _layout("Создать предмет",580)
-	var tabs := HBoxContainer.new()
-	box.add_child(tabs)
-	category_buttons.clear()
-	for i in TABS.size():
-		var tab := _button(TABS[i])
-		tab.toggle_mode = true
-		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab.pressed.connect(func() -> void:
-			_category = i
-			_chosen = ""
-			_build_list(true))
-		category_buttons.append(tab)
-		tabs.add_child(tab)
+	var controls := HBoxContainer.new()
+	controls.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(controls)
+	category_filter = OptionButton.new()
+	category_filter.custom_minimum_size = Vector2(154,34)
+	for color_key in [&"font_color",&"font_hover_color",&"font_pressed_color",&"font_focus_color"]:
+		category_filter.add_theme_color_override(color_key,INK)
+	for state in [&"normal",&"hover",&"pressed",&"focus"]:
+		var fill := Color.TRANSPARENT if state == &"focus" else (SOFT if state == &"normal" else SELECTED)
+		var rim := FOCUS if state == &"focus" else EDGE
+		var skin := _skin(fill,rim)
+		skin.content_margin_left = 10
+		skin.content_margin_right = 10
+		category_filter.add_theme_stylebox_override(state,skin)
+	var menu := category_filter.get_popup()
+	menu.add_theme_stylebox_override(&"panel",_skin(WHITE,EDGE,8,2))
+	menu.add_theme_stylebox_override(&"hover",_skin(SELECTED,EDGE))
+	menu.add_theme_color_override(&"font_color",INK)
+	menu.add_theme_color_override(&"font_hover_color",INK)
+	category_filter.add_item("Все предметы")
+	category_filter.set_item_metadata(0,"")
+	var categories: Array[String] = []
+	for entry in entries:
+		var category := str(entry.get("category",""))
+		if not category.is_empty() and not categories.has(category):
+			categories.append(category)
+	categories.sort()
+	for category in categories:
+		category_filter.add_item(category)
+		category_filter.set_item_metadata(category_filter.item_count - 1,category)
+	controls.add_child(category_filter)
+	category_filter.selected = 0
+	category_filter.item_selected.connect(func(index: int) -> void:
+		_category = str(category_filter.get_item_metadata(index))
+		_build_list(true))
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override(&"separation",14)
+	box.add_child(body)
 	item_list = ScrollContainer.new()
 	item_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	item_list.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	item_list.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	item_list.custom_minimum_size = Vector2(195,clampf(get_viewport_rect().size.y-305,135,252))
 	_style_scrollbar(item_list.get_v_scroll_bar())
-	item_list.custom_minimum_size.y = clampf(get_viewport_rect().size.y-265,105,343)
-	box.add_child(item_list)
-	box.add_child(_divider())
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override(&"separation",12)
-	box.add_child(footer)
-	var moon := VBoxContainer.new()
-	moon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(moon)
-	moon.add_child(_label("Луна",12,true))
-	status = _label("",14)
-	status.custom_minimum_size.x = 95
+	body.add_child(item_list)
+	var detail := PanelContainer.new()
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var detail_style := _skin(Color("#fff1f8"),RULE,11)
+	detail_style.set_content_margin_all(16)
+	detail.add_theme_stylebox_override(&"panel",detail_style)
+	body.add_child(detail)
+	var copy := VBoxContainer.new()
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override(&"separation",10)
+	detail.add_child(copy)
+	_item_preview = TextureRect.new()
+	_item_preview.custom_minimum_size = Vector2(75,75)
+	_item_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_item_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_item_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	copy.add_child(_item_preview)
+	_item_title = _label("",14)
+	_item_title.add_theme_font_override(&"font",PIXEL)
+	_item_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_item_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(_item_title)
+	status = _label("",14,true)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	moon.add_child(status)
+	copy.add_child(status)
+
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(footer)
 	submit = _button("Создать",true)
 	submit.add_theme_font_override(&"font",PIXEL)
 	submit.add_theme_font_size_override(&"font_size",12)
-	submit.custom_minimum_size.x = 117
+	submit.custom_minimum_size.x = 120
 	footer.add_child(submit)
 	submit.pressed.connect(func() -> void: spawn_selected.emit(_chosen))
 	_build_list(true)
 
+
 func _build_list(reset_scroll: bool) -> void:
 	var prior := 0 if reset_scroll else item_list.scroll_vertical
-	for c in item_list.get_children():
-		item_list.remove_child(c)
-		c.queue_free()
-	for i in category_buttons.size():
-		category_buttons[i].set_pressed_no_signal(i == _category)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override(&"h_separation",8)
-	grid.add_theme_constant_override(&"v_separation",8)
-	item_list.add_child(grid)
-	var quote := ""
-	for item in _entries:
-		if item["category"] != _category:
-			continue
-		if _chosen.is_empty():
-			_chosen = item["id"]
-		var selected: bool = _chosen == item["id"]
-		if selected:
-			quote = item["quote"]
-		var card := _button(item["label"],false,selected)
-		card.icon = item["art"]
+	for child in item_list.get_children():
+		item_list.remove_child(child)
+		child.queue_free()
+	_item_buttons.clear()
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override(&"separation",6)
+	item_list.add_child(list)
+	var visible_entries: Array[Dictionary] = []
+	for entry in _entries:
+		if _category.is_empty() or entry.get("category","") == _category:
+			visible_entries.append(entry)
+	if not visible_entries.any(func(entry: Dictionary) -> bool: return entry["id"] == _chosen):
+		_chosen = "" if visible_entries.is_empty() else visible_entries[0]["id"]
+	for entry in visible_entries:
+		var selected: bool = entry["id"] == _chosen
+		var card := _button(entry["label"])
+		card.icon = entry["art"]
 		card.expand_icon = true
-		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		card.custom_minimum_size = Vector2(76,88)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.pressed.connect(func() -> void:
-			_chosen = item["id"]
-			_build_list(false))
-		grid.add_child(card)
-	if grid.get_child_count() == 0:
-		grid.columns = 1
-		grid.add_child(_label("В этой категории пока ничего нет.",15,true))
-	status.text = quote
-	submit.disabled = _chosen.is_empty()
+		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		card.custom_minimum_size = Vector2(160,44)
+		card.add_theme_constant_override(&"icon_max_width",30)
+		card.add_theme_constant_override(&"h_separation",8)
+		for state in [&"normal",&"hover",&"pressed",&"hover_pressed",&"focus"]:
+			var skin := card.get_theme_stylebox(state)
+			skin.content_margin_left = 9
+			skin.content_margin_right = 9
+		card.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		card.toggle_mode = true
+		card.set_pressed_no_signal(selected)
+		card.pressed.connect(func() -> void: _select_item(entry))
+		list.add_child(card)
+		_item_buttons[entry["id"]] = card
+		if selected:
+			_select_item(entry)
+	if visible_entries.is_empty():
+		_select_item({})
 	item_list.set_deferred(&"scroll_vertical",prior)
+
+
+func _select_item(entry: Dictionary) -> void:
+	_chosen = entry.get("id","")
+	for id in _item_buttons:
+		_item_buttons[id].set_pressed_no_signal(id == _chosen)
+	_item_title.text = entry.get("label","")
+	_item_preview.texture = entry.get("art")
+	_item_preview.visible = not entry.is_empty()
+	status.text = entry.get("description","Нет предметов")
+	submit.disabled = _chosen.is_empty()
