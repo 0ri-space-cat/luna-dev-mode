@@ -145,13 +145,13 @@ func _test() -> void:
 	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text == "Съедобный пончик. Одна порция.")
 	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать" and remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
-	assert(remote.ui.category_filter.get_item_text(0) == "Все предметы")
-	assert(remote.ui.category_filter.get_item_text(1) == "Еда")
-	remote.ui.category_filter.select(1)
-	remote.ui.category_filter.item_selected.emit(1)
+	assert(remote.ui.category_buttons[""].button_pressed)
+	assert(remote.ui.item_list.get_child(0) is GridContainer)
+	remote.ui.category_buttons["Зелья"].pressed.emit()
+	assert(remote.ui._chosen.is_empty() and remote.ui.submit.disabled)
+	remote.ui.category_buttons["Еда"].pressed.emit()
 	assert(remote.ui._chosen == "DONUT" and remote.ui._item_buttons.size() == 1)
-	remote.ui.category_filter.select(0)
-	remote.ui.category_filter.item_selected.emit(0)
+	remote.ui.category_buttons[""].pressed.emit()
 	assert(remote.ui._item_buttons["DONUT"].button_pressed and remote.ui._item_preview.visible)
 	await _capture("02 — Создать предмет.png")
 	remote.ui.submit.pressed.emit()
@@ -179,6 +179,26 @@ func _test() -> void:
 	assert(donut.stowed and world.hud.items[empty_slot] == donut.entity_id)
 	world.hud.bag_open = false
 	assert(world.hud.activate_tool("wand") and world._toggle_tool_window())
+	if not OS.get_environment("REMOTE_CAPTURE").is_empty():
+		world.tool_window.hide()
+		world.hud.activate_tool("remote")
+		# Visual-only inventory fixture; none of these entries can be spawned here.
+		var art := "res://assets/meadows_slice/ui/"
+		var mock: Array[Dictionary] = remote.CATALOG.duplicate(true)
+		mock.append_array([
+			{"id":"MAP","category":"Предметы","label":"Карта","art":load(art+"inventory/items/map.webp"),"description":"Карта Этернии."},
+			{"id":"BENCH","category":"Декор","label":"Скамейка","art":load(art+"notebook/bench.svg"),"description":"Деревянная скамейка."},
+			{"id":"STONE","category":"Декор","label":"Камень","art":load(art+"minimap/clean/stone.svg"),"description":"Небольшой луговой камень."},
+			{"id":"WOOD","category":"Декор","label":"Брёвнышко","art":load(art+"minimap/clean/wood.svg"),"description":"Обломок старой ветки."},
+			{"id":"MAPLE","category":"Растения","label":"Клён","art":load(art+"minimap/markers/tree.webp"),"description":"Луговой клён."},
+			{"id":"HEAL","category":"Зелья","label":"Зелье здоровья","art":load(art+"inventory/items/potion.webp"),"description":"Восстанавливает 25 здоровья и запускает регенерацию."},
+		])
+		remote.ui.open_spawner(mock)
+		assert(remote.ui._item_buttons.size() == mock.size())
+		await _capture("03 — Галерея, макет наполнения.png")
+		remote.ui.category_buttons["Зелья"].pressed.emit()
+		assert(remote.ui._item_buttons.size() == 1 and remote.ui._chosen == "HEAL")
+		await _capture("04 — Галерея, вкладка зелий.png")
 	world.queue_free()
 	await process_frame
 	print("MEADOWS REMOTE OK: wand size/body, common Luna lines, TAB draft/cancel/apply, E color only, Enter/placement/donut")

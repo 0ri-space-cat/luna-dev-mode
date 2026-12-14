@@ -40,11 +40,16 @@ class ColorRing extends Control:
 					continue
 				var t := fposmod(delta.angle() - OFFSET,TAU) / TAU * 10.0
 				var i := mini(floori(t),9)
-				var tone := Color(WheelPalette.COLORS[i]).lerp(Color(WheelPalette.COLORS[i + 1]),t - i)
+				var tone := pigment(i).lerp(pigment(i + 1),t - i)
 				tone.a = clampf(minf(radius - 96,122 - radius),0,1)
 				map.set_pixel(x,y,tone)
 		_ramp = ImageTexture.create_from_image(map)
 		queue_redraw()
+
+	static func pigment(index: int) -> Color:
+		var tint := Color(WheelPalette.COLORS[index])
+		return Color.from_hsv(tint.h, clampf(tint.s + .27, .73, .94), minf(tint.v * 1.06, .98))
+
 
 	func _draw() -> void:
 		var center := size * .5
@@ -58,7 +63,7 @@ class ColorRing extends Control:
 			var mark := center + Vector2.from_angle(OFFSET + TAU * value) * (109 * unit)
 			draw_circle(mark, 8, Color("#6f3d58"), true, -1, true)
 			draw_circle(mark, 6, Color("#fffafd"), true, -1, true)
-			draw_circle(mark, 3.5, Color(WheelPalette.COLORS[roundi(value * 10)]), true, -1, true)
+			draw_circle(mark, 3.5, pigment(roundi(value * 10)), true, -1, true)
 
 	func _choose(at: Vector2) -> void:
 		var delta := at - size * .5
@@ -91,7 +96,8 @@ var hue_slider: HSlider
 var hue_wheel: ColorRing
 var submit: Button
 var item_list: ScrollContainer
-var category_filter: OptionButton
+var category_buttons: Dictionary = {}
+const GALLERY_CATEGORIES := ["Еда", "Растения", "Зелья", "Декор", "Предметы"]
 var _item_buttons: Dictionary = {}
 var _item_title: Label
 var _item_preview: TextureRect
@@ -231,7 +237,7 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	var preview_bg := PanelContainer.new()
 	preview_bg.add_theme_stylebox_override(&"panel", _skin(Color("#fce9f3"),RULE,10))
 	box.add_child(preview_bg)
-	var wheel_trial := OS.get_environment("LUNA_REMOTE_COLOR_WHEEL") == "1"
+	var wheel_trial := OS.get_environment("LUNA_REMOTE_COLOR_WHEEL") != "0"
 	hue_slider = null
 	hue_wheel = null
 	var center := CenterContainer.new()
@@ -365,87 +371,84 @@ func open_spawner(entries: Array[Dictionary]) -> void:
 	_entries = entries
 	_chosen = ""
 	_category = ""
-	var box := _layout("Создать предмет",580)
-	var controls := HBoxContainer.new()
-	controls.alignment = BoxContainer.ALIGNMENT_END
-	box.add_child(controls)
-	category_filter = OptionButton.new()
-	category_filter.custom_minimum_size = Vector2(154,34)
-	for color_key in [&"font_color",&"font_hover_color",&"font_pressed_color",&"font_focus_color"]:
-		category_filter.add_theme_color_override(color_key,INK)
-	for state in [&"normal",&"hover",&"pressed",&"focus"]:
-		var fill := Color.TRANSPARENT if state == &"focus" else (SOFT if state == &"normal" else SELECTED)
-		var rim := FOCUS if state == &"focus" else EDGE
-		var skin := _skin(fill,rim)
-		skin.content_margin_left = 10
-		skin.content_margin_right = 10
-		category_filter.add_theme_stylebox_override(state,skin)
-	var menu := category_filter.get_popup()
-	menu.add_theme_stylebox_override(&"panel",_skin(WHITE,EDGE,8,2))
-	menu.add_theme_stylebox_override(&"hover",_skin(SELECTED,EDGE))
-	menu.add_theme_color_override(&"font_color",INK)
-	menu.add_theme_color_override(&"font_hover_color",INK)
-	category_filter.add_item("Все предметы")
-	category_filter.set_item_metadata(0,"")
-	var categories: Array[String] = []
-	for entry in entries:
-		var category := str(entry.get("category",""))
-		if not category.is_empty() and not categories.has(category):
-			categories.append(category)
-	categories.sort()
-	for category in categories:
-		category_filter.add_item(category)
-		category_filter.set_item_metadata(category_filter.item_count - 1,category)
-	controls.add_child(category_filter)
-	category_filter.selected = 0
-	category_filter.item_selected.connect(func(index: int) -> void:
-		_category = str(category_filter.get_item_metadata(index))
-		_build_list(true))
-
+	var box := _layout("Создать предмет",770)
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override(&"separation",14)
 	box.add_child(body)
+
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 143
+	side.add_theme_constant_override(&"separation",6)
+	body.add_child(side)
+	var groups: Array[String] = [""]
+	groups.append_array(GALLERY_CATEGORIES)
+	for entry in entries:
+		var group := str(entry.get("category",""))
+		if not groups.has(group):
+			groups.append(group)
+	category_buttons.clear()
+	for group in groups:
+		var button := _button("Все предметы" if group.is_empty() else group)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.toggle_mode = true
+		_inset(button,10)
+		button.pressed.connect(_show_category.bind(group))
+		side.add_child(button)
+		category_buttons[group] = button
+
 	item_list = ScrollContainer.new()
+	item_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	item_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	item_list.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	item_list.custom_minimum_size = Vector2(195,clampf(get_viewport_rect().size.y-305,135,252))
+	item_list.custom_minimum_size.y = clampf(get_viewport_rect().size.y - 235,248,356)
 	_style_scrollbar(item_list.get_v_scroll_bar())
 	body.add_child(item_list)
-	var detail := PanelContainer.new()
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var detail_style := _skin(Color("#fff1f8"),RULE,11)
-	detail_style.set_content_margin_all(16)
-	detail.add_theme_stylebox_override(&"panel",detail_style)
-	body.add_child(detail)
-	var copy := VBoxContainer.new()
-	copy.alignment = BoxContainer.ALIGNMENT_CENTER
-	copy.add_theme_constant_override(&"separation",10)
-	detail.add_child(copy)
-	_item_preview = TextureRect.new()
-	_item_preview.custom_minimum_size = Vector2(75,75)
-	_item_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_item_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_item_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	copy.add_child(_item_preview)
-	_item_title = _label("",14)
-	_item_title.add_theme_font_override(&"font",PIXEL)
-	_item_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_item_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	copy.add_child(_item_title)
-	status = _label("",14,true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	copy.add_child(status)
+	box.add_child(_divider())
 
 	var footer := HBoxContainer.new()
-	footer.alignment = BoxContainer.ALIGNMENT_END
+	footer.add_theme_constant_override(&"separation",12)
 	box.add_child(footer)
+	var icon_frame := PanelContainer.new()
+	icon_frame.add_theme_stylebox_override(&"panel",_skin(SOFT,RULE,8))
+	icon_frame.custom_minimum_size = Vector2(44,44)
+	icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	footer.add_child(icon_frame)
+	_item_preview = TextureRect.new()
+	_item_preview.custom_minimum_size = Vector2(36,36)
+	_item_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_item_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_frame.add_child(_item_preview)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_child(copy)
+	_item_title = _label("",13)
+	_item_title.add_theme_font_override(&"font",PIXEL)
+	copy.add_child(_item_title)
+	status = _label("",14,true)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(status)
 	submit = _button("Создать",true)
 	submit.add_theme_font_override(&"font",PIXEL)
 	submit.add_theme_font_size_override(&"font_size",12)
 	submit.custom_minimum_size.x = 120
+	submit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(submit)
 	submit.pressed.connect(func() -> void: spawn_selected.emit(_chosen))
+	_show_category("")
+
+
+func _inset(button: Button, padding: float) -> void:
+	for state in [&"normal",&"hover",&"pressed",&"hover_pressed",&"focus"]:
+		var skin := button.get_theme_stylebox(state)
+		skin.content_margin_left = padding
+		skin.content_margin_right = padding
+
+
+func _show_category(group: String) -> void:
+	_category = group
+	for name in category_buttons:
+		category_buttons[name].set_pressed_no_signal(name == group)
 	_build_list(true)
 
 
@@ -455,10 +458,13 @@ func _build_list(reset_scroll: bool) -> void:
 		item_list.remove_child(child)
 		child.queue_free()
 	_item_buttons.clear()
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override(&"separation",6)
-	item_list.add_child(list)
+	var grid := GridContainer.new()
+	var width := minf(770.0,get_viewport_rect().size.x - 32.0) - 207.0
+	grid.columns = clampi(floori(width / 105.0),1,5)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override(&"h_separation",8)
+	grid.add_theme_constant_override(&"v_separation",8)
+	item_list.add_child(grid)
 	var visible_entries: Array[Dictionary] = []
 	for entry in _entries:
 		if _category.is_empty() or entry.get("category","") == _category:
@@ -466,29 +472,27 @@ func _build_list(reset_scroll: bool) -> void:
 	if not visible_entries.any(func(entry: Dictionary) -> bool: return entry["id"] == _chosen):
 		_chosen = "" if visible_entries.is_empty() else visible_entries[0]["id"]
 	for entry in visible_entries:
-		var selected: bool = entry["id"] == _chosen
 		var card := _button(entry["label"])
 		card.icon = entry["art"]
 		card.expand_icon = true
-		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		card.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		card.custom_minimum_size = Vector2(160,44)
-		card.add_theme_constant_override(&"icon_max_width",30)
-		card.add_theme_constant_override(&"h_separation",8)
-		for state in [&"normal",&"hover",&"pressed",&"hover_pressed",&"focus"]:
-			var skin := card.get_theme_stylebox(state)
-			skin.content_margin_left = 9
-			skin.content_margin_right = 9
+		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		card.custom_minimum_size = Vector2(94,94)
+		card.add_theme_constant_override(&"icon_max_width",57)
+		card.add_theme_constant_override(&"outline_size",0)
+		# A fixed tile keeps long item names from stretching the grid.
 		card.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		card.toggle_mode = true
-		card.set_pressed_no_signal(selected)
 		card.pressed.connect(func() -> void: _select_item(entry))
-		list.add_child(card)
+		grid.add_child(card)
 		_item_buttons[entry["id"]] = card
-		if selected:
+	for entry in visible_entries:
+		if entry["id"] == _chosen:
 			_select_item(entry)
+			break
 	if visible_entries.is_empty():
 		_select_item({})
+		grid.add_child(_label("Пока пусто",15,true))
 	item_list.set_deferred(&"scroll_vertical",prior)
 
 
@@ -498,6 +502,6 @@ func _select_item(entry: Dictionary) -> void:
 		_item_buttons[id].set_pressed_no_signal(id == _chosen)
 	_item_title.text = entry.get("label","")
 	_item_preview.texture = entry.get("art")
-	_item_preview.visible = not entry.is_empty()
-	status.text = entry.get("description","Нет предметов")
+	_item_preview.get_parent().visible = not entry.is_empty()
+	status.text = entry.get("description","")
 	submit.disabled = _chosen.is_empty()
