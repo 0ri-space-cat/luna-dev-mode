@@ -1,0 +1,97 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
+const FOX := "MEADOWS_FOX"
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _test() -> void:
+	var meadow = Entry.instantiate()
+	meadow.qa_turtle_enabled = true
+	root.add_child(meadow)
+	await physics_frame
+	var actor = meadow.actor
+	var fox = meadow.entities.get_entity(FOX)
+	var turtle = meadow.entities.get_entity("MEADOWS_TURTLE")
+	actor.position = fox.position - Vector2(57,0)
+	actor.motion.reset_on_surface(actor.position,0.0)
+	meadow.moon.direction = &"east"
+	fox.take_nonlethal_damage(30)
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	meadow._input(tab)
+	assert(meadow._target == FOX and meadow.editor.visible)
+	assert(meadow.editor.controls.has("max_health") and not meadow.editor.controls.has("health"))
+	assert(not meadow.commit_target(FOX,{"health":100}))
+	assert(not meadow.commit_target(FOX,{"max_health":100.5}))
+	meadow.editor.controls["max_health"].value = 145
+	assert(meadow.commit_target(FOX,meadow.editor.pending))
+	assert(fox.get_parameter("health") == 70 and fox.get_parameter("max_health") == 145)
+	fox.heal_body(120)
+	assert(fox.get_parameter("health") == 145)
+	var life: Dictionary = fox.life_snapshot()
+	assert(not fox.restore_life({"alive":true,"asleep":false,"health":130,"max_health":10}))
+	assert(fox.restore_life({"alive":true,"asleep":false,"health":123}))
+	assert(fox.get_parameter("max_health") == 123)
+	assert(fox.restore_life(life))
+	assert(fox.set_max_health(40) and fox.get_parameter("health") == 40)
+	assert(Comments.line_for("luna","HEALTH","max_health") != Comments.line_for("luna",FOX,"max_health"))
+	assert(Comments.line_for("yuki","HEALTH","max_health").is_empty())
+	var empty_point := Vector2(1040,360)
+	assert(meadow.press_tab(empty_point))
+	meadow.hold_step(3.1)
+	assert(meadow.open_target("LUNA"))
+	assert(not meadow.commit_target("LUNA",{"max_health":150}))
+	meadow.close_target()
+	assert(meadow.press_tab(empty_point))
+	meadow.hold_step(3.1)
+	assert(meadow.open_target("HEALTH"))
+	assert(not meadow.commit_target("HEALTH",{"health":150}))
+	actor.take_nonlethal_damage(25)
+	meadow.editor.controls["max_health"].value = 150
+	assert(meadow.commit_target("HEALTH",meadow.editor.pending))
+	assert(meadow.vitals()[0] == 75 and meadow.max_vitals()[0] == 150)
+	meadow._input(tab)
+	assert(meadow._target == FOX)
+	var editor = meadow.editor
+	editor.show_tab("Отношения")
+	assert(editor.list.has_node("Relation_LUNA") and editor.list.has_node("Relation_fox"))
+	assert(editor._comment_rows.is_empty() and not editor._comment_panel.visible)
+	var capture := OS.get_environment("RELATIONS_CAPTURE")
+	if not capture.is_empty():
+		for i: int in 35: await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(capture) == OK)
+	editor.list.get_node("Relation_LUNA/RelationRemove").pressed.emit()
+	editor.list.get_node("Relation_fox/RelationRemove").pressed.emit()
+	assert(editor.pending["relationship_cards"].is_empty())
+	editor.list.get_node("RelationAdd").get_popup().index_pressed.emit(0)
+	await process_frame
+	var field := editor.list.get_node("Relation_LUNA/RelationValue") as OptionButton
+	field.select(4)
+	field.item_selected.emit(4)
+	assert(not meadow.commit_target(FOX,{"relationship_cards":{"unknown":"LOYAL"}}))
+	assert(meadow.commit_target(FOX,editor.pending))
+	assert(fox.relation_to(actor) == "LOYAL" and fox.relation_to(turtle) == "NEUTRAL")
+	assert(not fox.can_directly_harm(actor.entity_id))
+	var social: Dictionary = fox._social_directive()
+	assert(social.get("target") == actor.entity_id and social.get("mode") == "FOLLOW")
+	var snapshot: Dictionary = fox.editor_snapshot()
+	assert(turtle.set_parameter("behavior_mode","CHASE"))
+	turtle.position = fox.position + Vector2(55,0)
+	turtle.brain.direction_for(turtle,meadow.entities,0.0)
+	assert(fox._social_directive().get("mode") == "GUARD")
+	meadow._input(tab)
+	assert(meadow._target == FOX)
+	editor.show_tab("Отношения")
+	editor.list.get_node("Relation_LUNA/RelationRemove").pressed.emit()
+	assert(meadow.commit_target(FOX,editor.pending))
+	assert(fox.relation_cards().is_empty() and fox.relation_to(actor) == "NEUTRAL")
+	assert(fox.restore_editor(snapshot) and fox.relation_to(actor) == "LOYAL")
+	print("MEADOWS HEALTH AND RELATION CARDS OK")
+	meadow.queue_free()
+	await process_frame
+	quit(0)

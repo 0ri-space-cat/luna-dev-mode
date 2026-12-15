@@ -80,7 +80,6 @@ var magic:=Magic.new()
 var backpack:=Backpack.new()
 # The edited decimal can exceed machine integers. Only the visible prefix is interactive.
 var _bag_capacity := "6"
-var _health_capacity:=100.0
 var mana:=RESOURCE_MAX
 var stamina:=RESOURCE_MAX
 var _effort_exhausted:=false
@@ -117,7 +116,6 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
-	_health_capacity=float(parameters.get_spec("player","health")["default"])
 	world_clock.set_time_of_day(800.0)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
@@ -359,13 +357,17 @@ func _starts_alive(category: String) -> bool:
 func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if identity == FOX_ID and category == "fox":
 		var fox := FoxBody.new()
+		fox.uses_relation_cards = true
 		fox.birth_point = FOX_PATH[0]
 		return fox
 	if identity == TURTLE_ID and category == "turtle":
 		var turtle := preload("res://scripts/meadows/meadow_turtle_body.gd").new()
+		turtle.uses_relation_cards = true
 		turtle.birth_point = TURTLE_PATH[0]
 		return turtle
-	return super._create_entity_body(identity,category)
+	var body := super._create_entity_body(identity,category)
+	body.uses_relation_cards = category in ["fox","turtle","cat"]
+	return body
 
 
 func _tick_demo_fauna(dt: float) -> void:
@@ -750,7 +752,7 @@ func world_hit(point: Vector2) -> String:
 func vitals() -> Array:
 	return [actor.get_parameter("health"),mana,stamina]
 func max_vitals() -> Array:
-	return [_health_capacity,RESOURCE_MAX,RESOURCE_MAX]
+	return [actor.get_parameter("max_health"),RESOURCE_MAX,RESOURCE_MAX]
 func minute_of_day() -> int:
 	return world_clock.minute_of_day()
 # Meadows F6 has one playable form. A multi-hero scene can return its real
@@ -885,8 +887,8 @@ func target_schema(id: String) -> Dictionary:
 			spec["value"]=_maple_record.get_parameter("color")
 			return _single("Клён","Облик",spec)
 		"HEALTH":
-			var spec:=parameters.get_spec("player","health").duplicate()
-			spec["value"]=actor.get_parameter("health")
+			var spec:=parameters.get_spec("player","max_health").duplicate()
+			spec["value"]=actor.get_parameter("max_health")
 			return _single("Здоровье","Общее",spec)
 		"MANA":return _single("Мана","Общее",_number("MANA",mana,0.0,RESOURCE_MAX))
 		"STAMINA":return _single("Выносливость","Общее",_number("STAMINA",stamina,0.0,RESOURCE_MAX))
@@ -966,9 +968,9 @@ func commit_target(id: String, values: Dictionary) -> bool:
 
 func _apply_field(id:String,field:String,value:Variant)->bool:
 	match id:
-		"LUNA","PORTRAIT","HEALTH":
+		"HEALTH": return field == "max_health" and actor.set_max_health(value)
+		"LUNA","PORTRAIT":
 			if not actor.set_parameter(field,value):return false
-			if field=="health":_health_capacity=maxf(_health_capacity,float(value))
 			if field=="color":
 				_luna_tint=value
 				moon._sprite.modulate=_luna_tint
@@ -1412,6 +1414,8 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	for tab: String in Parameters.EDITOR_TABS:
 		var applicable: Array[Dictionary] = []
 		for key: String in Parameters.EDITOR_TABS[tab]:
+			if tab == "Отношения":
+				continue # Cards are separate from scalar parameters.
 			# Loose objects use the same physical fields as fauna. Food retains its own use fields.
 			if _inventory_bodies.has(body.entity_id) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
 				continue
@@ -1429,6 +1433,10 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			tabs[tab] = applicable
 	if tabs.is_empty(): return {}
 	var schema := {"title":str(ITEM_NAMES.get(body.entity_id,body.record.display_name)),"tabs":tabs}
+	if body.uses_relation_cards and body.can_edit_parameter("luna_relation") \
+			and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"luna_relation"):
+		schema["relationships"] = body.relation_cards()
+		schema["relation_targets"] = _relation_targets(body)
 	if _ambient_patrols.has(body.entity_id):
 		schema["portrait"] = FOX_PORTRAIT if body.entity_id == FOX_ID else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
@@ -1437,6 +1445,23 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 		if is_instance_valid(art):
 			schema["portrait"] = art.texture
 	return schema
+
+
+const RELATION_TARGET_NAMES := {"LUNA":"Луна","fox":"Лисы","turtle":"Черепахи","cat":"Коты"}
+
+
+func _relation_targets(body: EntityBody) -> Dictionary:
+	var cards := body.relation_cards()
+	var choices := {"LUNA":RELATION_TARGET_NAMES["LUNA"]}
+	for key: String in cards:
+		if RELATION_TARGET_NAMES.has(key) or choices.has(key):
+			choices[key] = RELATION_TARGET_NAMES.get(key,key)
+	for id: String in entities.list_ids():
+		var other := entities.get_entity(id) as EntityBody
+		if is_instance_valid(other) and other.uses_relation_cards and not other.stowed:
+			var key: String = other.record.category
+			choices[key] = RELATION_TARGET_NAMES.get(key, other.record.display_name)
+	return choices
 
 
 func _open_ordinary_item() -> bool:
@@ -1475,18 +1500,30 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	if values.has("control_source") and bool(values.get("ai_enabled",body.get_parameter("ai_enabled"))):
 		editor.reject_value("control_source", "Сначала отключи самостоятельность.")
 		return false
+	var pending_cards: Variant = values.get("relationship_cards")
+	if values.has("relationship_cards"):
+		if not spec.has("relationships") or not pending_cards is Dictionary \
+				or pending_cards.size() > spec["relation_targets"].size():
+			return false
+		for key: Variant in pending_cards:
+			if not spec["relation_targets"].has(key) or pending_cards[key] not in EntityBody.RELATION_CARD_VALUES + ["LOVE"]:
+				return false
 	var allowed := {}
 	for tab: String in spec["tabs"]:
 		for field: Dictionary in spec["tabs"][tab]:
 			if not field.get("readonly",false):
 				allowed[field["id"]] = true
 	for key: String in values:
+		if key == "relationship_cards": continue
 		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
 			editor.reject_value(key, "Этот параметр недоступен или значение не подходит.")
 			return false
 	for key: String in values:
+		if key == "relationship_cards": continue
 		if not request_wand_parameter_edit(id, key, values[key]):
 			editor.reject_value(key, "Объект не принимает это значение.")
 			return false
+	if values.has("relationship_cards"):
+		body.set_relation_cards(pending_cards)
 	close_target()
 	return true

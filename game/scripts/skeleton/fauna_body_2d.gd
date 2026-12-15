@@ -71,7 +71,7 @@ func _revive(automatic: bool) -> bool:
 		else:
 			last_revived_death_episode_id = death_episode_id
 	record.parameters["alive"] = true
-	record.set_parameter("health", record.registry.get_spec(record.category, "health")["default"])
+	record.set_parameter("health", get_parameter("max_health"))
 	death_remaining = 0.0
 	death_episode_id = ""
 	life_suspended_remaining = 0.0

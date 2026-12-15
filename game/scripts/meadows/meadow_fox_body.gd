@@ -80,7 +80,7 @@ func _wander_on_support(dt: float) -> Vector2:
 		activity = "panic"
 		return _panic_drive()
 	if get_parameter("behavior_mode") != "WANDER" or get_parameter("luna_relation") != "NEUTRAL" \
-			or magic_illusion_target.is_finite() or profile_interest.is_finite() or music_interest.is_finite():
+			or has_directed_relation() or magic_illusion_target.is_finite() or profile_interest.is_finite() or music_interest.is_finite():
 		activity = "walk"
 		return super._wander_on_support(dt)
 	if not motion.grounded:

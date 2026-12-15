@@ -47,8 +47,8 @@ func supports_species(view: Node, species: String, key: String) -> bool:
 	if not specs.has(key):
 		return false
 	if species == "player":
-		return key == "collision" or key in HUD or key == "health" or key in view.SELF_FIELDS or key == "size"
-	if key in ["collision","health"] or key in HUD:
+		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "size"
+	if key in ["collision"] or key in HUD:
 		return false
 	if key == "color":
 		return species in ["fox","turtle"]
@@ -63,7 +63,7 @@ func supports(view: Node, body: Node, key: String) -> bool:
 	if not is_instance_valid(body) or not specs.has(key):
 		return false
 	if body == view.actor:
-		return key == "collision" or key in HUD or key == "health" or key in view.SELF_FIELDS or key == "size"
+		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "size"
 	if view._inventory_bodies.has(body.entity_id):
 		return key == ("mass" if body.record.category == "prop" else "portions") and body.can_edit_parameter(key)
 	if key == "color":
@@ -79,11 +79,8 @@ func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
 		return index >= 0 and index < view.hud.items.size() and view._apply_field("BACKPACK_SLOT_"+str(index),"COLLISION",value.begins_with("SOLID_"))
 	if key in HUD:
 		return view._apply_field(HUD[key],key.to_upper(),value)
-	if key == "health":
-		if not body.record.set_parameter(key,value):
-			return false
-		view._health_capacity = maxf(view._health_capacity,float(value))
-		return true
+	if key == "max_health" and body == view.actor:
+		return view._apply_field("HEALTH", key, value)
 	if key != "color":
 		if not body.set_parameter(key,value):
 			return false

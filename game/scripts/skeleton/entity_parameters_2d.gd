@@ -21,7 +21,7 @@ const BEHAVIOR_FIELDS := ["behavior_mode", "target_group", "sense_range", "follo
 const ATTACHMENT_FIELDS := ["rideable", "pickable"]
 const FOX_FIELDS := ["run_up_distance", "pounce_power"]
 const EDITOR_TABS := {
-	"Общее": ["alive", "health", "asleep", "rideable", "pickable", "edible", "portions"],
+	"Общее": ["alive", "max_health", "asleep", "rideable", "pickable", "edible", "portions"],
 	"Облик": ["size", "color"],
 	"Физика": ["mass", "bounciness", "gravity_scale"],
 	"Разум": ["ai_enabled", "control_source", "sense_range"],
@@ -32,6 +32,10 @@ const EDITOR_TABS := {
 
 func _init() -> void:
 	super()
+	var health := super.get_spec("player", "health")
+	register_parameter({"id": "max_health", "label": "MAX_HEALTH", "display_name": "Максимальное здоровье",
+		"kind": "int", "min": health["min"], "max": health["max"], "step": 1.0,
+		"default": health["default"], "hint": "Предел здоровья, а не лечение."})
 	register_parameter({
 		"id": "mass", "label": "MASS", "display_name": "Вес", "kind": "float",
 		"tab": "PHYSICS", "min": 0.05, "max": 1000.0, "step": 0.0, "default": 1.0,
@@ -79,6 +83,12 @@ func normalize(category: String, parameter_id: String, proposed: Variant) -> Dic
 			return {"ok": false, "error": "Expected a finite number"}
 		if float(proposed) < spec["min"] or float(proposed) > spec["max"]:
 			return {"ok": false, "error": "Outside the supported physics range"}
+	if parameter_id == "max_health":
+		var spec := get_spec(category, parameter_id)
+		if typeof(proposed) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(proposed)) \
+				or float(proposed) < spec["min"] or float(proposed) > spec["max"] \
+				or floorf(float(proposed)) != float(proposed):
+			return {"ok": false, "error": "Unsupported health capacity"}
 	if parameter_id == "color":
 		for choice in PALETTE:
 			if proposed is Color and proposed == choice["value"]:

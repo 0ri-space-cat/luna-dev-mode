@@ -24,5 +24,6 @@ const LUNA := {
 }
 
 
-static func line_for(speaker: String, _target: String, field: String) -> String:
-	return LUNA.get(field.to_lower(), "") if speaker == "luna" else ""
+static func line_for(speaker: String, target: String, field: String) -> String:
+	var key := "hud_max_health" if target == "HEALTH" and field == "max_health" else field.to_lower()
+	return LUNA.get(key, "") if speaker == "luna" else ""

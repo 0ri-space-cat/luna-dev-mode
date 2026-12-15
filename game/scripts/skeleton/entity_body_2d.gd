@@ -119,10 +119,92 @@ func set_stowed(value: bool) -> void:
 		velocity = Vector2.ZERO
 
 
+const RELATION_CARD_VALUES := ["NEUTRAL", "FRIEND", "HOSTILE", "AFRAID", "LOYAL"]
+var uses_relation_cards := false
+var _relation_cards := {}
+var _relation_cards_initialized := false
+
+
+func relation_cards() -> Dictionary:
+	if not uses_relation_cards:
+		return {}
+	var cards := {"LUNA": str(record.get_parameter("luna_relation"))}
+	if record.category == "fox":
+		cards["fox"] = "FRIEND"
+	return cards if not _relation_cards_initialized else _relation_cards.duplicate()
+
+
+func set_relation_cards(cards: Dictionary) -> void:
+	_relation_cards = cards.duplicate()
+	_relation_cards_initialized = true
+	# Old components still read the Luna relation. Loyalty has its own motion below.
+	var legacy: String = cards.get("LUNA", "NEUTRAL")
+	record.parameters["luna_relation"] = "FRIEND" if legacy == "LOYAL" else legacy
+
+
+func relation_to(other: Node) -> String:
+	var key: String = other.record.category if other.record.category != "player" else "LUNA"
+	var cards := relation_cards()
+	return str(cards.get(key, "NEUTRAL"))
+
+
+func _social_rules() -> Dictionary:
+	if not uses_relation_cards:
+		return {}
+	return _relation_cards if _relation_cards_initialized else {}
+
+
+func has_directed_relation() -> bool:
+	for value: String in _social_rules().values():
+		if value in ["HOSTILE", "AFRAID", "LOYAL"]:
+			return true
+	return false
+
+
+func _social_directive() -> Dictionary:
+	var cards := _social_rules()
+	if not has_directed_relation() or world_registry == null:
+		return {}
+	var candidates: Array[Dictionary] = world_registry.candidates_2d(entity_id, global_position,"ANY",
+		float(get_parameter("sense_range")) * brain.PIXELS_PER_UNIT, location_id)
+	var chosen: Dictionary = {}
+	var rank := 0
+	var distance := INF
+	for entry: Dictionary in candidates:
+		var other = world_registry.get_entity(entry.id)
+		if not _can_sense_social_target(other) or other.stowed:
+			continue
+		var relation: String = cards.get("LUNA" if other.record.category == "player" else other.record.category, "NEUTRAL")
+		var which := {"AFRAID":"FLEE","LOYAL":"FOLLOW","HOSTILE":"CHASE"}.get(relation,"") as String
+		var priority := int({"AFRAID":3,"LOYAL":2,"HOSTILE":1}.get(relation,0))
+		if priority == 0 or (relation == "HOSTILE" and alchemy_pauses_pursuit()):
+			continue
+		var d := global_position.distance_squared_to(entry.position)
+		if priority < rank or (priority == rank and d >= distance):
+			continue
+		chosen = {"mode":which,"target":str(entry.id)}
+		rank = priority
+		distance = d
+	# A devoted creature gets between its friend and an active pursuer.
+	if chosen.get("mode") == "FOLLOW":
+		var friend = world_registry.get_entity(chosen.target)
+		for entry: Dictionary in candidates:
+			var pursuer = world_registry.get_entity(entry.id)
+			if pursuer != friend and _can_sense_social_target(pursuer) and not pursuer.stowed \
+					and pursuer.has_method("is_pursuing") and pursuer.is_pursuing(chosen.target):
+				return {"mode":"GUARD","target":str(entry.id),
+					"point":friend.global_position.lerp(pursuer.global_position,.5)}
+	return chosen
+
+
 # Personal loyalty blocks outgoing directed harm, not damage from the world.
 func can_directly_harm(target_id: String) -> bool:
 	if stowed or (not companion_owner.is_empty() and target_id == companion_owner):
 		return false
+	if uses_relation_cards and world_registry != null:
+		var other = world_registry.get_entity(target_id)
+		if other != null and other.get("record") != null and relation_to(other) in ["FRIEND","LOYAL"]:
+			return false
 	return target_id != alchemy_disposition.get("source") or alchemy_disposition.get("mode") not in ["COMPANION", "UMBRELLA"]
 
 
@@ -135,6 +217,8 @@ func get_parameter(key: String) -> Variant:
 
 
 func can_edit_parameter(key: String) -> bool:
+	if key == "max_health":
+		return record.category not in ["player", "food", "drink", "prop", "plant", "fridge", "administrator", "wand"]
 	if key == "luna_relation" and not companion_owner.is_empty():
 		return false
 	if key in ["edible", "portions"]:
@@ -238,6 +322,8 @@ func _sync_ability_glow() -> void:
 func set_parameter(key: String, value: Variant) -> bool:
 	if not can_edit_parameter(key) or (key == "luna_relation" and not companion_owner.is_empty()):
 		return false
+	if key == "max_health":
+		return set_max_health(value)
 	if key in ["edible", "portions"]:
 		return record.set_parameter(key, value)
 	if key in Parameters.ATTACHMENT_FIELDS:
@@ -252,6 +338,8 @@ func set_parameter(key: String, value: Variant) -> bool:
 		if not checked["ok"]:
 			return false
 		record.parameters[key] = checked["value"]
+		if key == "luna_relation" and uses_relation_cards and _relation_cards_initialized:
+			_relation_cards["LUNA"] = checked["value"]
 		if key == "color" and _marker != null:
 			_marker.color = checked["value"]
 		return true
@@ -310,28 +398,46 @@ func configure_dynamics(mass: float, bounciness: float) -> bool:
 	record.parameters["bounciness"] = bounciness
 	return true
 
+# Capacity is independent from current HP. Only the HUD flow may call this on the player.
+func set_max_health(value: Variant) -> bool:
+	var checked: Dictionary = record.registry.normalize(record.category, "max_health", value)
+	if not checked["ok"]:
+		return false
+	var cap: int = checked["value"]
+	record.parameters["max_health"] = cap
+	if int(get_parameter("health")) > cap:
+		record.set_parameter("health", cap)
+	return true
+
+
 func life_snapshot() -> Dictionary:
 	var data := {"alive": get_parameter("alive"), "asleep": record.get_parameter("asleep")}
-	var health: int = get_parameter("health")
-	if health != record.registry.get_spec(record.category, "health")["default"]:
-		data["health"] = health
+	for key in ["health", "max_health"]:
+		var spec: Dictionary = record.registry.get_spec(record.category, key)
+		if not spec.is_empty() and get_parameter(key) != spec["default"]:
+			data[key] = get_parameter(key)
 	return data
 
 
 func _restore_health(state: Dictionary) -> bool:
-	if not state.has("health"):
-		return true
-	var health: Variant = state["health"]
-	if typeof(health) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(health)):
-		return false
 	var spec: Dictionary = record.registry.get_spec(record.category, "health")
-	if float(health) < spec["min"] or float(health) > spec["max"] or float(health) != floorf(float(health)):
+	var health: Variant = state.get("health", spec["default"])
+	var cap: Variant = state.get("max_health", spec["default"])
+	if not record.registry.normalize(record.category,"max_health",cap)["ok"]:
+		return false
+	if typeof(health) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(health)) \
+			or float(health) < spec["min"] or float(health) > spec["max"] or float(health) != floorf(float(health)):
+		return false
+	# Legacy saves could store health above their implicit default capacity.
+	if not state.has("max_health") and state.has("health"):
+		cap = maxi(int(cap), int(health))
+	if float(health) > float(cap) or not set_max_health(cap):
 		return false
 	return record.set_parameter("health", health)
 
 
 func restore_life(state: Variant) -> bool:
-	if not state is Dictionary or state.size() != (3 if state.has("health") else 2):
+	if not state is Dictionary or state.size() != 2 + int(state.has("health")) + int(state.has("max_health")):
 		return false
 	var alive: Variant = state.get("alive")
 	var asleep: Variant = state.get("asleep")
@@ -527,7 +633,7 @@ func tick_body_potions(delta: float) -> void:
 
 func heal_body(amount: int) -> void:
 	var health: int = get_parameter("health")
-	var maximum: int = record.registry.get_spec(record.category, "health")["default"]
+	var maximum: int = int(get_parameter("max_health"))
 	if health < maximum:
 		record.set_parameter("health", mini(maximum, health + amount))
 
@@ -889,6 +995,11 @@ func _wander_on_support(delta: float) -> Vector2:
 				if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
 					return heading
 			return Vector2.ZERO
+	var social := _social_directive() if get_parameter("behavior_mode") in ["WANDER","AUTO"] else {}
+	if not social.is_empty():
+		if social.mode == "GUARD":
+			return _approach_on_support(social.point, 8.0, true)
+		return brain.direction_for(self,world_registry,delta,social)
 	if autonomous_destination.is_finite():
 		var offset := autonomous_destination - position
 		var step_length := WALK_SPEED * delta * movement_multiplier()
@@ -1156,18 +1267,32 @@ func editor_snapshot() -> Dictionary:
 	var data := {"color": get_parameter("color").to_html()}
 	for key in Parameters.BEHAVIOR_FIELDS:
 		data[key] = record.get_parameter(key)
+	if uses_relation_cards and _relation_cards_initialized:
+		data["relationship_cards"] = _relation_cards.duplicate()
 	return data
 
 
 func restore_editor(state: Variant) -> bool:
-	if not state is Dictionary or state.size() != Parameters.BEHAVIOR_FIELDS.size() + 1:
+	if not state is Dictionary or state.size() != Parameters.BEHAVIOR_FIELDS.size() + 1 + int(state.has("relationship_cards")):
 		return false
 	var encoded: Variant = state.get("color")
 	if not encoded is String or encoded.length() != 8 or not Color.html_is_valid(encoded):
 		return false
+	var cards: Variant = state.get("relationship_cards", {})
+	if state.has("relationship_cards"):
+		if not uses_relation_cards or not cards is Dictionary or cards.size() > 32:
+			return false
+		for target: Variant in cards:
+			if not target is String or not target.is_valid_identifier() or cards[target] not in RELATION_CARD_VALUES + ["LOVE"]:
+				return false
 	for key in Parameters.BEHAVIOR_FIELDS:
 		if not set_parameter(key, state.get(key)):
 			return false
+	if state.has("relationship_cards"):
+		set_relation_cards(cards)
+	elif uses_relation_cards:
+		_relation_cards_initialized = false
+		_relation_cards.clear()
 	return set_parameter("color", Color.html(encoded))
 
 

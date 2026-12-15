@@ -20,7 +20,7 @@ const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","
 
 # Use short names that fit the existing pixel row; keep the English ids for scripts and saves.
 const RUSSIAN_LABELS := {
-	"alive":"ЖИЗНЬ", "asleep":"СОН", "health":"ЗДОРОВЬЕ", "size":"РАЗМЕР", "color":"ЦВЕТ",
+	"alive":"ЖИЗНЬ", "asleep":"СОН", "health":"ЗДОРОВЬЕ", "max_health":"МАКС. ЗДОРОВЬЕ", "size":"РАЗМЕР", "color":"ЦВЕТ",
 	"mass":"МАССА", "gravity_scale":"ГРАВИТАЦИЯ", "bounciness":"ПРЫГУЧЕСТЬ", "speed":"СКОРОСТЬ",
 	"rideable":"МОЖНО ОСЕДЛАТЬ", "pickable":"МОЖНО ПОДНЯТЬ", "edible":"СЪЕДОБНОСТЬ", "portions":"КОЛИЧЕСТВО",
 	"ai_enabled":"АКТИВНОСТЬ ИИ", "autonomy":"НЕЗАВИСИМОСТЬ", "control_source":"ИСТОЧНИК УПРАВЛЕНИЯ",
@@ -44,7 +44,7 @@ const PARAMETER_ICON_KEYS := [
 	"slot_capacity","collision","active_tool","power","location",
 ]
 const PARAMETER_ICON_ALIASES := {"scale":"size","base_color":"color","move_speed":"speed",
-	"is_alive":"alive","autonomy":"ai_enabled","restitution":"bounciness",
+	"max_health":"health","is_alive":"alive","autonomy":"ai_enabled","restitution":"bounciness",
 	"run_up_distance":"speed","pounce_power":"bounciness"}
 const BAG_PORTRAIT = preload("res://assets/meadows_slice/ui/inventory/backpack_closed.webp")
 const VALUE_PORTRAIT = preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp")
@@ -79,6 +79,10 @@ var _hover_row: Control
 var _caption_tween: Tween
 var _row_focus_style: StyleBoxFlat
 var _row_font: FontVariation
+var _relationship_cards := {}
+var _relation_targets := {}
+const RELATION_LABELS := {"NEUTRAL":"Нейтрально","FRIEND":"Дружелюбие","HOSTILE":"Враждебность",
+	"AFRAID":"Страх","LOYAL":"Преданность"}
 
 func _ready() -> void:
 	size = SIZE
@@ -170,6 +174,10 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		remove_child(child)
 		child.queue_free()
 	entries = editable_tabs(spec.get("tabs", {}))
+	_relationship_cards = spec.get("relationships", {}).duplicate()
+	_relation_targets = spec.get("relation_targets", {}).duplicate()
+	if not _relation_targets.is_empty():
+		entries["Отношения"] = []
 	if entries.is_empty():
 		hide()
 		return
@@ -306,6 +314,9 @@ func show_tab(tab: String) -> void:
 	for c in list.get_children():
 		list.remove_child(c)
 		c.queue_free()
+	if tab == "Отношения" and not _relation_targets.is_empty():
+		_draw_relationship_cards()
+		return
 	var i := 0
 	for field in entries[tab]:
 		var key: String = field["id"]
@@ -421,6 +432,101 @@ func show_tab(tab: String) -> void:
 					update_progress.call(n))
 			controls[key] = slider
 		i += 1
+
+func _relation_skin(fill: Color, edge: Color) -> StyleBoxFlat:
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = fill
+	skin.border_color = edge
+	skin.set_corner_radius_all(7)
+	skin.set_border_width_all(1)
+	skin.content_margin_left = 7
+	skin.content_margin_right = 7
+	return skin
+
+
+func _relation_button(button: Button, size_pt: int) -> void:
+	button.add_theme_font_override("font", PIXEL)
+	button.add_theme_font_size_override("font_size", size_pt)
+	button.add_theme_color_override("font_color", INK)
+	for state in ["normal","hover","pressed"]:
+		button.add_theme_stylebox_override(state,_relation_skin(
+			Color("#38224f") if state == "normal" else Color("#5c3a78"), Color("#8f68a6")))
+
+
+func _relation_popup(popup: PopupMenu) -> void:
+	popup.add_theme_font_override("font", PIXEL)
+	popup.add_theme_font_size_override("font_size", 9)
+	popup.add_theme_color_override("font_color", INK)
+	popup.add_theme_stylebox_override("panel", _relation_skin(Color("#36214b"),Color("#9c77bd")))
+	popup.add_theme_stylebox_override("hover", _relation_skin(Color("#664083"),Color("#694689")))
+
+
+func _stage_relations() -> void:
+	pending["relationship_cards"] = _relationship_cards.duplicate()
+
+
+func _draw_relationship_cards() -> void:
+	for key: String in _relationship_cards:
+		var row := Panel.new()
+		row.name = "Relation_" + key
+		row.custom_minimum_size = Vector2(244,36)
+		row.add_theme_stylebox_override("panel",_relation_skin(Color("#492c64"),Color("#8961a5")))
+		list.add_child(row)
+		_label(row,Rect2(10,0,85,36),str(_relation_targets.get(key,key)),9)
+		var relation := OptionButton.new()
+		relation.name = "RelationValue"
+		relation.fit_to_longest_item = false
+		relation.clip_text = true
+		_relation_button(relation,8)
+		_relation_popup(relation.get_popup())
+		var codes := RELATION_LABELS.keys()
+		if _relationship_cards[key] == "LOVE":
+			codes.append("LOVE") # Existing old-save disposition stays until edited.
+		for index: int in codes.size():
+			var code: String = codes[index]
+			relation.add_item(RELATION_LABELS.get(code,"Любовь"))
+			if code == _relationship_cards[key]:
+				relation.select(index)
+		relation.item_selected.connect(func(index: int):
+			_relationship_cards[key] = codes[index]
+			_stage_relations())
+		row.add_child(relation)
+		_layout(relation,Rect2(87,5,129,26))
+		var remove := Button.new()
+		remove.name = "RelationRemove"
+		remove.text = "×"
+		remove.tooltip_text = "Удалить"
+		_relation_button(remove,10)
+		remove.add_theme_stylebox_override("hover",_relation_skin(Color("#9b4168"),Color("#ee94ba")))
+		row.add_child(remove)
+		_layout(remove,Rect2(222,7,23,22))
+		remove.pressed.connect(func():
+			_relationship_cards.erase(key)
+			_stage_relations()
+			show_tab("Отношения"))
+	var unused: Array[String] = []
+	for key: String in _relation_targets:
+		if not _relationship_cards.has(key):
+			unused.append(key)
+	if unused.is_empty():
+		return
+	var add := MenuButton.new()
+	add.name = "RelationAdd"
+	add.text = "+"
+	add.tooltip_text = "Добавить отношение"
+	add.custom_minimum_size = Vector2(30,27)
+	add.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_relation_button(add,12)
+	var menu := add.get_popup()
+	_relation_popup(menu)
+	for key: String in unused:
+		menu.add_item(str(_relation_targets[key]))
+	menu.index_pressed.connect(func(index: int):
+		_relationship_cards[unused[index]] = "NEUTRAL"
+		_stage_relations()
+		show_tab.call_deferred("Отношения"))
+	list.add_child(add)
+
 
 func _add_switch(row: Control, key: String, value: bool) -> void:
 	var sw := CheckButton.new()

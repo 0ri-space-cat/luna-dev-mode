@@ -26,15 +26,15 @@ var last_target_id := ""
 var last_resolved_mode := "IDLE"
 
 
-func direction_for(actor: CharacterBody2D, registry, delta: float) -> Vector2:
+func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dictionary = {}) -> Vector2:
 	last_target_id = ""
 	last_resolved_mode = "IDLE"
 	if registry == null or actor.record == null:
 		return Vector2.ZERO
-	var mode := str(actor.get_parameter("behavior_mode"))
+	var mode := str(social.get("mode", actor.get_parameter("behavior_mode")))
 	if mode == "AUTO":
 		match str(actor.get_parameter("luna_relation")):
-			"FRIEND", "LOVE": mode = "FOLLOW"
+			"FRIEND", "LOVE": mode = "FOLLOW" if not actor.get("uses_relation_cards") else "WANDER"
 			"HOSTILE": mode = "CHASE"
 			"AFRAID": mode = "FLEE"
 			_: mode = "WANDER"
@@ -47,7 +47,7 @@ func direction_for(actor: CharacterBody2D, registry, delta: float) -> Vector2:
 		return Vector2.ZERO
 
 	var distance_px: float = float(actor.get_parameter("sense_range")) * PIXELS_PER_UNIT
-	var target_group := str(actor.get_parameter("target_group"))
+	var target_group := str(actor.get_parameter("target_group")) if social.is_empty() else "ANY"
 	var options: Array[Dictionary] = registry.candidates_2d(
 		str(actor.record.id), actor.global_position, target_group,
 		distance_px, actor.location_id, 24)
@@ -55,6 +55,8 @@ func direction_for(actor: CharacterBody2D, registry, delta: float) -> Vector2:
 	var nearest_sq := INF
 	var target_position := Vector2.ZERO
 	for entry in options:
+		if not social.is_empty() and entry["id"] != social["target"]:
+			continue
 		if mode == "CHASE" and entry["group"] == "LUNA" \
 				and actor.has_method("alchemy_pauses_pursuit") and actor.alchemy_pauses_pursuit():
 			continue

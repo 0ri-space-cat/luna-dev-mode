@@ -20,6 +20,7 @@ func entity(world: Node, id: String) -> Texture2D:
 
 
 func parameter(key: String) -> Texture2D:
+	if key == "max_health": key = "health"
 	if not _cache.has(key):
 		var i := KEYS.find(key)
 		assert(i >= 0,key)
