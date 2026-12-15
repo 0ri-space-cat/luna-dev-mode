@@ -632,6 +632,11 @@ func draw_inventory_cards() -> void:
 func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
 	_draw_creature_health()
+	if is_instance_valid(owner_view.utility_artifacts) and owner_view.utility_artifacts.camera_change > 0.0:
+		var vs := get_viewport_rect().size
+		var ink := Color("#dcf5fb")
+		ink.a = clampf(owner_view.utility_artifacts.camera_change*2.7,0.0,1.0)
+		corners(vs*.5,vs*.5-Vector2(12,12),ink)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
 	draw_set_transform(Vector2.ZERO)

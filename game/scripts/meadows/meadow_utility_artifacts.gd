@@ -1,5 +1,8 @@
 extends Node
 ## Thin alpha adapters. Progress, secret reveals and time rewind remain separate.
+const PullFX = preload("res://scripts/meadows/meadow_pull_fx.gd")
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const MotionRewind = preload("res://scripts/meadows/meadow_motion_rewind.gd")
 const Glass = preload("res://ui/meadows_slice/meadow_hourglass_panel.gd")
 const Scanner = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
 const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
@@ -24,6 +27,10 @@ var catalog_panel := Catalog.new()
 var lab_panel := Lab.new()
 var tama_studio := Studio.new()
 var lantern_on := false
+var rewind_motion := MotionRewind.new()
+var camera_locked := false
+var camera_change := 0.0
+var _pull_cooldown := 0.0
 var lantern_sprite := Sprite2D.new()
 var lantern_light := PointLight2D.new()
 var _qa_preview := ""
@@ -104,13 +111,80 @@ func resize() -> void:
 		clock_panel.place_near(view.hud.tool_center(),view.get_viewport_rect().size)
 
 
-func physics_tick() -> void:
+func physics_tick(dt: float) -> void:
+	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
+	camera_change = maxf(0.0,camera_change-dt)
+	if view.tool_is_carried("time-button"):
+		rewind_motion.tick(view,dt)
 	var pace: float = view.world_clock.scale()
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as SkeletonElevationBody2D
 		if body != null:
 			# Keep the player moving at normal speed while the environment changes pace.
 			body.world_motion_scale = 1.0 if body == view.actor else pace
+
+
+func toggle_camera() -> bool:
+	if view.hud.active_tool() != "camera" or not view.tool_is_carried("camera") \
+			or not view._can_use_scene_controls() or has_window():
+		return false
+	camera_locked = not camera_locked
+	camera_change = .36
+	if camera_locked:
+		view.cam.position = view.cam.get_screen_center_position()
+	else:
+		view._update_camera()
+	view.cam.reset_smoothing()
+	return true
+
+
+func return_camera() -> void:
+	camera_locked = false
+	camera_change = 0.0
+	view._update_camera()
+	view.cam.reset_smoothing()
+
+
+func pull_item(screen: Vector2) -> bool:
+	if view.hud.active_tool() != "gravity-gun" or not view.tool_is_carried("gravity-gun") \
+			or not view._can_use_scene_controls() or has_window():
+		return false
+	if _pull_cooldown > 0.0 or not screen.is_finite() or not view.hud.hit(screen).is_empty():
+		return true
+	var body := view._body_at_screen(screen) as Body
+	var actor := view.actor as Body
+	if body == null or body.is_attached() or body.has_passenger() \
+			or body.get_world_location_id() != actor.get_world_location_id():
+		return true
+	var delta := actor.position - body.position
+	if delta.length() < actor.foot_radius()+body.foot_radius()+4.0 or delta.length() > 190.0 \
+			or absf(body.motion.elevation - actor.motion.elevation) > 35.0:
+		return true
+	var start := Vector3(body.position.x,body.position.y,body.motion.elevation+10.0)
+	var end := Vector3(actor.position.x,actor.position.y,actor.motion.elevation+26.0)
+	if not Body.segment_clears_walls(start,end,view._walls):
+		return true
+	var mass := body._total_mass()
+	var dir := delta.normalized()
+	var pulled := actor.apply_impulse(-dir*145.0,18.0) if mass > 3.0 \
+		else body.apply_impulse(dir*115.0*mass,20.0)
+	if pulled:
+		_pull_cooldown = .30
+		var cue := PullFX.new()
+		view.layer.add_child(cue)
+		var item_point := body.global_position - Vector2(0,start.z)
+		var hand_point := actor.global_position - Vector2(0,end.z)
+		if mass > 3.0: cue.play_at(hand_point,item_point)
+		else: cue.play_at(item_point,hand_point)
+	return true
+
+
+func press_time_button() -> bool:
+	if view.hud.active_tool() != "time-button" or not view.tool_is_carried("time-button") \
+			or not view._can_use_scene_controls() or has_window():
+		return false
+	rewind_motion.rewind(view)
+	return true # Consume the press even when safe local history is not available.
 
 
 func toggle_lantern() -> bool:
