@@ -4,6 +4,7 @@ const SHEET = preload("res://assets/meadows_slice/ui/notebook/glyphs.svg")
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const FOX = preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg")
 const TURTLE = preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle-gold.png")
+const CAT = preload("res://assets/meadows_slice/ui/minimap/clean/cat.svg")
 const KEYS := ["asleep", "size", "color", "gravity_scale", "alive", "health", "mass", "bounciness", "speed", "jump", "time", "cats", "ai_enabled", "control_source", "sense_range", "behavior_mode", "target_group", "follow_distance", "run_up_distance", "pounce_power", "luna_relation", "rideable", "pickable", "edible", "portions", "mana", "stamina", "zoom", "slot_capacity", "collision"]
 var _cache := {}
 
@@ -17,6 +18,15 @@ func entity(world: Node, id: String) -> Texture2D:
 		return TURTLE
 	var item: String = world.hud.item_art_key(id)
 	return world.hud.art("inventory/items/" + item) if item else null
+
+
+static func species(key: String) -> Texture2D:
+	match key:
+		"LUNA", "player": return Hud.map_player_texture("LUNA")
+		"fox": return FOX
+		"turtle": return TURTLE
+		"cat": return CAT
+	return null
 
 
 func parameter(key: String) -> Texture2D:

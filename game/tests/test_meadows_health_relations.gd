@@ -1,6 +1,7 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
+const Icons = preload("res://scripts/meadows/yuki_icons.gd")
 const FOX := "MEADOWS_FOX"
 
 func _initialize() -> void:
@@ -59,6 +60,11 @@ func _test() -> void:
 	var editor = meadow.editor
 	editor.show_tab("Отношения")
 	assert(editor.list.has_node("Relation_LUNA") and editor.list.has_node("Relation_fox"))
+	for key: String in ["LUNA","fox"]:
+		var thumb := editor.list.get_node("Relation_"+key+"/RelationIcon") as TextureRect
+		assert(thumb.texture == Icons.species(key) and thumb.texture != null)
+	var add := editor.list.get_node("RelationAdd") as MenuButton
+	assert(add.get_popup().get_item_icon(0) == Icons.species("turtle"))
 	assert(editor._comment_rows.is_empty() and not editor._comment_panel.visible)
 	var capture := OS.get_environment("RELATIONS_CAPTURE")
 	if not capture.is_empty():
@@ -73,6 +79,7 @@ func _test() -> void:
 	var field := editor.list.get_node("Relation_LUNA/RelationValue") as OptionButton
 	field.select(4)
 	field.item_selected.emit(4)
+	assert((editor.list.get_node("Relation_LUNA/RelationIcon") as TextureRect).texture == Icons.species("LUNA"))
 	assert(not meadow.commit_target(FOX,{"relationship_cards":{"unknown":"LOYAL"}}))
 	assert(meadow.commit_target(FOX,editor.pending))
 	assert(fox.relation_to(actor) == "LOYAL" and fox.relation_to(turtle) == "NEUTRAL")

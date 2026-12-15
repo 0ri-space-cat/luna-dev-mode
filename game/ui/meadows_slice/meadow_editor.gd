@@ -81,6 +81,7 @@ var _row_focus_style: StyleBoxFlat
 var _row_font: FontVariation
 var _relationship_cards := {}
 var _relation_targets := {}
+var _relation_icons := {}
 const RELATION_LABELS := {"NEUTRAL":"Нейтрально","FRIEND":"Дружелюбие","HOSTILE":"Враждебность",
 	"AFRAID":"Страх","LOYAL":"Преданность"}
 
@@ -176,6 +177,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	entries = editable_tabs(spec.get("tabs", {}))
 	_relationship_cards = spec.get("relationships", {}).duplicate()
 	_relation_targets = spec.get("relation_targets", {}).duplicate()
+	_relation_icons = spec.get("relation_icons", {}).duplicate()
 	if not _relation_targets.is_empty():
 		entries["Отношения"] = []
 	if entries.is_empty():
@@ -472,7 +474,17 @@ func _draw_relationship_cards() -> void:
 		row.custom_minimum_size = Vector2(244,36)
 		row.add_theme_stylebox_override("panel",_relation_skin(Color("#492c64"),Color("#8961a5")))
 		list.add_child(row)
-		_label(row,Rect2(10,0,85,36),str(_relation_targets.get(key,key)),9)
+		var icon := _relation_icons.get(key) as Texture2D
+		if icon != null:
+			var thumb := _texture(row,icon,Rect2(7,7,22,22))
+			thumb.name = "RelationIcon"
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var left := 34.0 if icon != null else 10.0
+		var caption := str(_relation_targets.get(key,key))
+		var space := 85.0-left
+		var pts := 9 if PIXEL.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,9).x <= space else 8
+		_label(row,Rect2(left,0,space,36),caption,pts)
 		var relation := OptionButton.new()
 		relation.name = "RelationValue"
 		relation.fit_to_longest_item = false
@@ -519,8 +531,13 @@ func _draw_relationship_cards() -> void:
 	_relation_button(add,12)
 	var menu := add.get_popup()
 	_relation_popup(menu)
+	menu.add_theme_constant_override("icon_max_width",20)
 	for key: String in unused:
-		menu.add_item(str(_relation_targets[key]))
+		var icon := _relation_icons.get(key) as Texture2D
+		if icon != null:
+			menu.add_icon_item(icon,str(_relation_targets[key]))
+		else:
+			menu.add_item(str(_relation_targets[key]))
 	menu.index_pressed.connect(func(index: int):
 		_relationship_cards[unused[index]] = "NEUTRAL"
 		_stage_relations()

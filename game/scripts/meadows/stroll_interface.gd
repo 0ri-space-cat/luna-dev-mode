@@ -33,6 +33,7 @@ const TURTLE_CELS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/turtle/turtle-3.webp"),
 ]
 
+const SharedIcons = preload("res://scripts/meadows/yuki_icons.gd")
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
@@ -1436,7 +1437,14 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if body.uses_relation_cards and body.can_edit_parameter("luna_relation") \
 			and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"luna_relation"):
 		schema["relationships"] = body.relation_cards()
-		schema["relation_targets"] = _relation_targets(body)
+		var relation_targets := _relation_targets(body)
+		schema["relation_targets"] = relation_targets
+		var relation_icons := {}
+		for key: String in relation_targets:
+			var icon := SharedIcons.species(key)
+			if icon != null:
+				relation_icons[key] = icon
+		schema["relation_icons"] = relation_icons
 	if _ambient_patrols.has(body.entity_id):
 		schema["portrait"] = FOX_PORTRAIT if body.entity_id == FOX_ID else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
