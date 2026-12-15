@@ -148,8 +148,11 @@ func _button(words: String, primary := false) -> Button:
 	b.add_theme_font_size_override(&"font_size",15)
 	for key in [&"font_color", &"font_hover_color", &"font_pressed_color",
 			&"font_hover_pressed_color", &"font_focus_color"]:
-		b.add_theme_color_override(key, INK)
+		b.add_theme_color_override(key, Color.WHITE if primary else INK)
 	b.add_theme_color_override(&"font_disabled_color", MUTED)
+	if primary:
+		b.add_theme_color_override(&"font_outline_color", Color("#874360"))
+		b.add_theme_constant_override(&"outline_size", 2)
 	var normal := ROSE if primary else SOFT
 	var hover := SELECTED if primary else Color("#fce0ee")
 	b.add_theme_stylebox_override(&"normal", _skin(normal, EDGE, 8, 2 if primary else 1))
