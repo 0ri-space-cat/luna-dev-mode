@@ -234,16 +234,16 @@ func _dismiss_catalog() -> void:
 		_close_preview()
 
 
-func _summon_from_catalog(kind: String,color: String,tokens: Array[String]) -> void:
+func _summon_from_catalog(kind: String,color: String,tokens: Array[String],settings: Dictionary = {}) -> void:
 	if not _catalog_open or not tokens.is_empty() or not summons.allowed():
 		return
 	var forms := summons.forms(_encountered)
 	var index := forms.find_custom(func(form): return form.get("id") == kind)
 	if index < 0: return
-	var point := summons.find_support()
-	if point.is_finite() and summons.begin(forms[index],color,point):
+	var point := summons.find_support(float(settings.get("size",forms[index].get("default_size",1.0))))
+	if point.is_finite() and summons.begin(forms[index],color,point,settings):
 		_dismiss_catalog()
-	elif not point.is_finite():
+	else:
 		catalog_panel.set_hint("Здесь тесно")
 
 
@@ -414,9 +414,9 @@ func preview(which: String) -> bool:
 	_qa_preview = which
 	match which:
 		"scanner":
-			scanner_panel.present(view.FOX_ID,"Лисичка",Icons.species("fox"),[],[])
+			scanner_panel.present(view.FOX_ID,"Лисичка",_preview_fox_art(),[],[])
 		"tamagotchi":
-			tama_shell.present("")
+			_present_tama_example()
 		"catalog":
 			catalog_panel.present([
 				{"id":"fox","label":"Лисичка","group":"Луговая фауна","portrait":view._fox_cel.texture if is_instance_valid(view._fox_cel) else Icons.species("fox"),"studied":true},
@@ -438,19 +438,27 @@ func _preview_lab_recipe(elements: Array[String]) -> void:
 	lab_panel.set_result(Recipes.NAMES[id] if id == "ALC-R01" else "",Vial if id == "ALC-R01" else null,false)
 
 
+func _preview_fox_art() -> Texture2D:
+	return preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
+
+
+func _present_tama_example() -> void:
+	var disabled: Array[String] = []
+	tama_shell.present("Лисичка",_preview_fox_art(),.76,.66,false,disabled,false)
+
+
 func _open_tama_workshop() -> void:
 	if _qa_preview != "tamagotchi":
 		return
 	tama_shell.hide()
 	# One whole authored sprite sets the scale. No compatible modular bank exists yet.
-	var art: Texture2D = view._fox_cel.texture if is_instance_valid(view._fox_cel) else Icons.species("fox")
-	tama_studio.present("",art)
+	tama_studio.present("Лисичка",_preview_fox_art())
 
 
 func _leave_tama_workshop() -> void:
 	if _qa_preview == "tamagotchi" and tama_studio.visible:
 		tama_studio.hide()
-		tama_shell.present("")
+		_present_tama_example()
 
 
 func _close_preview() -> void:

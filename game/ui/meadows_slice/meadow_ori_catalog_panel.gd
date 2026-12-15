@@ -1,11 +1,10 @@
 extends CenterContainer
 ## Holographic pages for known, summonable forms. The controller owns all game state.
 signal dismissed
-signal summon_requested(form_id: String, color_id: String, token_ids: Array[String])
+signal summon_requested(form_id: String, color_id: String, token_ids: Array[String], settings: Dictionary)
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
-const CATALOG = preload("res://assets/meadows_slice/ui/tools/showcase/catalog.webp")
 const INK := Color("#163d49")
 const MIST := Color("#51717e")
 const OUTLINE := Color("#74cdd0")
@@ -30,6 +29,10 @@ var _abilities: HBoxContainer
 var _bank_scroll: ScrollContainer
 var _summon: Button
 var _hint: Label
+var _parameters: HBoxContainer
+var _size_slider: HSlider
+var _speed_slider: HSlider
+var _bank_row: HBoxContainer
 var _cover: PanelContainer
 var _entrance: Tween
 
@@ -80,7 +83,7 @@ func _ready() -> void:
 	var cover := PanelContainer.new()
 	_cover = cover
 	cover.mouse_filter = Control.MOUSE_FILTER_STOP
-	cover.custom_minimum_size = Vector2(676,380)
+	cover.custom_minimum_size = Vector2(676,436)
 	var binding := _plate(ICE,OUTLINE,14,2,14,11)
 	binding.shadow_color = Color("#183c5670")
 	binding.shadow_size = 8
@@ -95,7 +98,6 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation",10)
 	stack.add_child(header)
-	header.add_child(_image(CATALOG,Vector2(45,34)))
 	var name := _label("Каталог Ори",16)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(name)
@@ -157,14 +159,28 @@ func _ready() -> void:
 	_colors = HBoxContainer.new()
 	_colors.add_theme_constant_override("separation",5)
 	specimen.add_child(_colors)
+	_parameters = HBoxContainer.new()
+	_parameters.add_theme_constant_override("separation",7)
+	specimen.add_child(_parameters)
+	_size_slider = _parameter("Размер",.5,2.0)
+	_size_slider.value_changed.connect(_preview_size)
+	_portrait.resized.connect(func(): _preview_size(_size_slider.value))
+	_speed_slider = _parameter("Скорость",0.0,5.0)
+	_bank_row = HBoxContainer.new()
+	_bank_row.add_theme_constant_override("separation",8)
+	specimen.add_child(_bank_row)
+	var bank_label := _label("Свойства",8,MIST)
+	bank_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bank_row.add_child(bank_label)
 	var bank_scroll := ScrollContainer.new()
 	_bank_scroll = bank_scroll
-	bank_scroll.hide()
+	bank_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	bank_scroll.custom_minimum_size.y = 31
-	specimen.add_child(bank_scroll)
+	_bank_row.add_child(bank_scroll)
 	_abilities = HBoxContainer.new()
+	_abilities.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_abilities.add_theme_constant_override("separation",5)
 	bank_scroll.add_child(_abilities)
 
@@ -181,7 +197,7 @@ func _ready() -> void:
 	hide()
 
 
-## Forms: {id, label, group?, portrait?, studied, boss?, available?, colors?, slots?}.
+## Forms: {id, label, group?, portrait?, studied, boss?, available?, colors?, slots?, default_size?, default_speed?}.
 ## Colors: {id, label, tint?, portrait?}; use authored texture variants for exact preview.
 ## Bank: {id, label, icon?, available?, forms?}; id is the real unique token, not ability type.
 func present(forms: Array, bank: Array, summon_allowed: bool) -> void:
@@ -274,7 +290,10 @@ func _refresh_options() -> void:
 	set_hint("")
 	_clear(_colors)
 	_clear(_abilities)
-	_bank_scroll.hide()
+	_bank_row.visible = not _selected.is_empty()
+	_parameters.visible = not _selected.is_empty()
+	_size_slider.value = float(_selected.get("default_size",1.0))
+	_speed_slider.value = float(_selected.get("default_speed",2.0))
 	if _selected.is_empty():
 		_summon.disabled = true
 		return
@@ -317,9 +336,6 @@ func _refresh_options() -> void:
 			if id.is_empty() or seen.has(id) or not item.get("available",false) or (not compatible.is_empty() and not compatible.has(_selected["id"])):
 				continue
 			seen[id] = true
-			if _abilities.get_child_count() == 0:
-				_bank_scroll.show()
-				_abilities.add_child(_label("Банк",8,MIST))
 			var token := _button(str(item.get("label","")),8)
 			token.icon = item.get("icon") as Texture2D
 			token.add_theme_constant_override("icon_max_width",15)
@@ -332,7 +348,18 @@ func _refresh_options() -> void:
 				else:
 					_tokens.erase(id))
 			_abilities.add_child(token)
+	if _abilities.get_child_count() == 0:
+		var empty := _label("Банк пуст",8,MIST)
+		empty.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_abilities.add_child(empty)
 	_summon.disabled = not _enabled or not _selected.get("available",false)
+
+
+func _preview_size(value: float) -> void:
+	# Leave room for the largest silhouette without moving its contact off the hologram.
+	var fit := lerpf(.68,1.12, inverse_lerp(.5,2.0,value))
+	_portrait.pivot_offset = _portrait.size*Vector2(.5,.91)
+	_portrait.scale = Vector2.ONE*fit
 
 
 func _apply_coat_preview(value: Dictionary) -> void:
@@ -354,7 +381,52 @@ func _apply_coat_preview(value: Dictionary) -> void:
 
 func _emit_summon() -> void:
 	if not _selected.is_empty() and not _summon.disabled:
-		summon_requested.emit(_selected["id"],_color,_tokens.duplicate())
+		summon_requested.emit(_selected["id"],_color,_tokens.duplicate(),{
+			"size":_size_slider.value, "speed":_speed_slider.value})
+
+
+func _parameter(caption: String, low: float, high: float) -> HSlider:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel",_plate(Color("#e8f7f9"),Color("#acdfe1"),7,1,7,3))
+	_parameters.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",2)
+	card.add_child(column)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var title := _label(caption,9)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var number := _label("",9,ACTION)
+	row.add_child(number)
+	var slider := HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = .1
+	slider.custom_minimum_size.y = 18
+	slider.tooltip_text = caption
+	slider.add_theme_stylebox_override("slider",_plate(Color("#c5e1e6"),Color("#c5e1e6"),3,0,2,2))
+	slider.add_theme_stylebox_override("grabber_area",_plate(Color("#78c8cf"),Color("#78c8cf"),3,0,2,2))
+	slider.add_theme_stylebox_override("grabber_area_highlight",_plate(Color("#49a6ae"),Color("#49a6ae"),3,0,2,2))
+	var dot := GradientTexture2D.new()
+	dot.width = 12
+	dot.height = 12
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(.5,.5)
+	dot.fill_to = Vector2(1,.5)
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0,.62,.75,.91,1.0])
+	ramp.colors = PackedColorArray([PAGE,PAGE,ACTION,ACTION,Color.TRANSPARENT])
+	dot.gradient = ramp
+	slider.add_theme_icon_override("grabber",dot)
+	slider.add_theme_icon_override("grabber_highlight",dot)
+	slider.value_changed.connect(func(value: float):
+		number.text = "%.1f" % value
+		set_hint(""))
+	number.text = "%.1f" % slider.value
+	column.add_child(slider)
+	return slider
 
 
 func _clear(parent: Control) -> void:

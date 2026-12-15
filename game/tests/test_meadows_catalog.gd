@@ -1,4 +1,5 @@
 extends SceneTree
+const Rain = preload("res://scripts/meadows/pink_rain.gd")
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 
 func _initialize() -> void:
@@ -11,6 +12,7 @@ func _enter(world: Node) -> void:
 	world._input(event)
 
 func _test() -> void:
+	root.size = Vector2i(1280,720)
 	var world = Entry.instantiate()
 	root.add_child(world)
 	await physics_frame
@@ -44,6 +46,9 @@ func _test() -> void:
 		sibling.set_pressed_no_signal(sibling == color)
 	color.pressed.emit()
 	assert(catalog._color == "glacier" and catalog._portrait.material != null)
+	assert(is_equal_approx(catalog._size_slider.value,1.0) and is_equal_approx(catalog._speed_slider.value,.9))
+	catalog._size_slider.value = 1.3
+	catalog._speed_slider.value = 2.4
 	var proof := OS.get_environment("LUNA_TOOL_PROOF")
 	if not proof.is_empty():
 		for i: int in 16: await process_frame
@@ -52,17 +57,33 @@ func _test() -> void:
 	catalog._summon.pressed.emit()
 	assert(not catalog.visible and world.pause_world.mode.is_empty())
 	assert(is_instance_valid(tools.summons.pending) and tools.summons.live_id == "")
-	if not proof.is_empty():
-		for i: int in 105:
+	if OS.has_environment("CATALOG_MOTION_PROOF") and not proof.is_empty():
+		for i: int in 94:
 			await process_frame
 			await RenderingServer.frame_post_draw
-			assert(root.get_texture().get_image().save_jpg(proof.path_join("frame-%03d.jpg" % i),.96) == OK)
+			assert(root.get_texture().get_image().save_jpg(proof.path_join("motion-%03d.jpg" % i),.95) == OK)
 	else:
-		for i: int in 100: await physics_frame
+		# Drive the exact transition times without frame-rate dependent screenshots.
+		var printing: Sprite2D = tools.summons.pending
+		var rain: Rain = printing.get_child(0)
+		rain.set_process(false)
+		var now := 0.0
+		for point: Array in [[.78,"02-print"],[Rain.PAINT_AT,"03-inked"],
+				[Rain.REVEAL_AT+.09,"04-reveal"],[Rain.LENGTH+.001,"05-born"]]:
+			rain.advance(float(point[0])-now)
+			now = float(point[0])
+			if now < Rain.LENGTH:
+				assert(tools.summons.live_id == "" and not rain._stencil.visible)
+				assert(printing.visible and printing.material == rain.catalog_print)
+			if not proof.is_empty():
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(proof.path_join(str(point[1])+".png")) == OK)
+		for i: int in 2: await physics_frame
 	var born = world.entities.get_entity(tools.summons.live_id)
 	assert(is_instance_valid(born) and born != world._fox and born.record.category == "fox")
 	assert(world.FIELD.has_point(born.position) and born._is_dry(born.position,0.0) and not born.stowed and born.get_parameter("alive"))
 	assert(world._visual_for_target(born.entity_id).coat_palette == &"glacier")
+	assert(is_equal_approx(float(born.get_parameter("size")),1.3) and is_equal_approx(float(born.get_parameter("speed")),2.4))
 	assert(world._fox_cel.coat_palette == &"original")
 	assert(not is_instance_valid(tools.summons.pending))
 	print("MEADOWS CATALOG OK: gated discovery, exact palette, safe live summon, original unchanged")

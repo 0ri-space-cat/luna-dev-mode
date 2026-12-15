@@ -2,6 +2,7 @@ extends Node2D
 ## An effect for any Sprite2D with a full texture: fall, print, pulse, reveal.
 ## Commit the actual change once, behind a completely inked silhouette.
 signal painted
+signal finished
 const STENCIL = preload("res://assets/meadows_slice/fx/pink_rain_stencil.gdshader")
 const START_PRINT := .59
 const PAINT_AT := .94
@@ -20,6 +21,8 @@ var elapsed := 0.0
 var playback_speed := 1.0
 var committed := false
 var selecting := false
+## Optional single-sprite print material, exclusive to the Catalog.
+var catalog_print: ShaderMaterial
 var _hold_time := 0.0
 var _editor_inks: Array[Color] = []
 var _target: Sprite2D
@@ -40,6 +43,8 @@ func _ready() -> void:
 	_mat.shader = STENCIL
 	_stencil.material = _mat
 	add_child(_stencil)
+	if catalog_print != null:
+		_stencil.hide()
 	_sync_stencil()
 
 
@@ -73,7 +78,7 @@ func _sync_stencil() -> void:
 	var dim := tex.get_size()
 	var first := _art_rect.position.y / dim.y
 	var last := _art_rect.end.y / dim.y
-	_stencil.visible = elapsed >= START_PRINT
+	_stencil.visible = catalog_print == null and elapsed >= START_PRINT
 	var t := clampf((elapsed-START_PRINT)/(PAINT_AT-START_PRINT),0.0,1.0)
 	var top := lerpf(last,first,t)
 	var bottom := 1.0
@@ -88,6 +93,11 @@ func _sync_stencil() -> void:
 		return
 	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
 	_mat.set_shader_parameter(&"ink", INKS[c])
+	if catalog_print != null:
+		catalog_print.set_shader_parameter(&"ink",INKS[c])
+		catalog_print.set_shader_parameter(&"print_y",lerpf(last+.015,first-.015,t))
+		catalog_print.set_shader_parameter(&"reveal_y",lerpf(last+.018,first-.018,
+			clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0)))
 
 
 func _process(dt: float) -> void:
@@ -109,6 +119,7 @@ func advance(dt: float) -> void:
 		committed = true
 		painted.emit()
 	if elapsed >= LENGTH:
+		finished.emit()
 		queue_free()
 	else:
 		queue_redraw()

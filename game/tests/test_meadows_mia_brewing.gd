@@ -30,6 +30,16 @@ func _test() -> void:
 	assert(world.hud.activate_tool("mia-lab"))
 	_key(world,KEY_ENTER)
 	assert(lab.visible and world.pause_world.mode == "editor" and lab._brew.disabled)
+	var third = lab._slots[2]
+	var drop := {"lab_rune":"Eterna","seat":-1,"owner":lab}
+	assert(not third._can_drop_data(Vector2.ZERO,{"lab_rune":"wrong","owner":lab}))
+	assert(third._can_drop_data(Vector2.ZERO,drop))
+	third._drop_data(Vector2.ZERO,drop)
+	assert(lab._seats == ["","","Eterna"] and not lab._brew.disabled)
+	lab._slots[0]._drop_data(Vector2.ZERO,drop)
+	assert(lab._seats == ["Eterna","",""])
+	lab._remove(0)
+	assert(lab._picks.is_empty() and lab._brew.disabled)
 	lab._change("Flora")
 	assert(lab._brew.disabled)
 	lab._change("Eterna")
@@ -50,8 +60,9 @@ func _test() -> void:
 	assert(not lab._mixing and lab._note.text == "Рюкзак полон" and world.backpack.items == prior)
 	for i: int in world.hud.items.size():
 		if world.backpack.items[i].is_empty(): world.backpack.set_solid(i,true)
-	lab._change("Eterna")
-	lab._change("Eterna")
+	lab._place("Lumo",1)
+	lab._place("Tempo",2)
+	assert(lab._picks == ["Eterna","Lumo","Tempo"] and not lab._brew.disabled)
 	world.actor.record.set_parameter("health",52)
 	var hp := int(world.actor.get_parameter("health"))
 	var proof := OS.get_environment("LUNA_TOOL_PROOF")

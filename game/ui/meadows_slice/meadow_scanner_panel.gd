@@ -5,12 +5,12 @@ signal extract_requested(target_id: String, ability_id: String)
 signal embed_requested(target_id: String, ability_id: String)
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const INK := Color("#163f49")
-const FADE := Color("#466c75")
-const HAZE := Color("#f0fcff")
-const EDGE := Color("#64cfd2")
-const WASH := Color("#d6f1f5")
-const AQUA := Color("#61e6db")
+const INK := Color("#143744")
+const FADE := Color("#4a7481")
+const HAZE := Color("#f2feff")
+const EDGE := Color("#89dce4")
+const WASH := Color("#d6edf0")
+const AQUA := Color("#6df2e5")
 const STEEL := Color("#176b77")
 
 var _target_id := ""
@@ -37,33 +37,88 @@ class ScanGlass extends Control:
 
 	func _process(delta: float) -> void:
 		if active and is_visible_in_tree():
-			_seconds = fposmod(_seconds + delta, 2.8)
+			_seconds = fposmod(_seconds + delta, 3.2)
 			queue_redraw()
 
 	func _draw() -> void:
-		var tint := Color("#63e0dd9e") if active else Color("#4597a857")
-		var m := 6.0
-		for i: int in 4:
-			var dir := Vector2(-1 if i % 2 else 1, -1 if i >= 2 else 1)
-			var corner := Vector2(m if i % 2 == 0 else size.x - m, m if i < 2 else size.y - m)
-			draw_polyline(PackedVector2Array([corner + Vector2(9 * dir.x, 0), corner, corner + Vector2(0, 9 * dir.y)]), tint, 1, true)
-		if active:
-			var scan_y := lerpf(10, size.y - 10, _seconds / 2.8)
-			draw_rect(Rect2(10, scan_y - 3, size.x - 20, 6), Color("#67e6ec26"))
-			draw_line(Vector2(10, scan_y), Vector2(size.x - 10, scan_y), tint, 1.0, true)
+		var c := size * .5
+		var r := size.x * .5 - 9.0
+		draw_arc(c,r,0.0,TAU,90,Color("#4de6ee46"),8,true)
+		draw_arc(c,r,0.0,TAU,90,Color("#ddffff"),1,true)
+		draw_arc(c,r-6.0,.2,1.35,22,Color("#64e8e94d"),2,true)
+		draw_arc(c,r-5.0,3.8,5.75,22,Color("#b9fff5af"),2,true)
+		for i: int in 24:
+			var u := Vector2.from_angle(i * TAU / 24.0)
+			draw_line(c + u * (r-3.0),c + u * (r-8.0 if i % 6 == 0 else r-5.0),
+				Color("#c2fff5" if i % 6 == 0 else "#93d9e369"),1.0,true)
+		if not active:
+			return
+		var vertical := lerpf(-r+10.0,r-10.0,_seconds/3.2)
+		for i: int in 9:
+			var y := vertical - i
+			var reach := sqrt(maxf(0.0,pow(r-8.0,2)-y*y))
+			if reach > 0.0:
+				draw_line(c + Vector2(-reach,y),c + Vector2(reach,y),
+					Color(.58,1.0,.96,.8 if i == 0 else (9-i)*.024),1.0,true)
 
 
 class SkillGlyph extends Control:
 	func _ready() -> void:
-		custom_minimum_size = Vector2(25, 25)
+		custom_minimum_size = Vector2(26,26)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var c := size * .5
-		var r := 7.0
-		draw_polyline(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0,r),
-			c + Vector2(-r,0), c + Vector2(0,-r)]), Color("#278793"), 1.5, true)
-		draw_circle(c, 2.3, Color("#35aaab"), true, -1.0, true)
+		var s := 6.0
+		draw_polyline(PackedVector2Array([c + Vector2(-s,0),c + Vector2(-s/2,-s),
+			c + Vector2(s/2,-s),c + Vector2(s,0),c + Vector2(s/2,s),c + Vector2(-s/2,s),c + Vector2(-s,0)]),
+			Color("#268a91"),1.25,true)
+		draw_circle(c,1.7,Color("#38bfb8"),true,-1,true)
+
+
+class LensBed extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * .5
+		var r := size.x * .5 - 5.0
+		draw_circle(c,r+5.0,Color("#b1dbe2"),true,-1,true)
+		draw_circle(c,r,Color("#faffff"),true,-1,true)
+		draw_circle(c,r-3.5,Color("#7fa8b4"),true,-1,true)
+		draw_circle(c,r-7.5,Color("#143c4b"),true,-1,true)
+		draw_circle(c+Vector2(0,3),r-13.0,Color("#174c5c"),true,-1,true)
+		draw_circle(c+Vector2(0,7),r-21.0,Color("#1c5766"),true,-1,true)
+		draw_arc(c,r-14.0,3.65,5.14,25,Color("#507c8c"),4.0,true)
+		for i: int in range(-4,5):
+			var y := i*15.0
+			var reach := sqrt(maxf(0.0,pow(r-11.0,2)-y*y))
+			draw_line(c + Vector2(-reach,y),c + Vector2(reach,y),Color("#8ee7f419"),1,true)
+
+
+class Trace extends Control:
+	var direction := 0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * .5
+		var tint := Color("#159ca7") if direction != 0 else Color("#81b4c0")
+		draw_line(Vector2(0,c.y),Vector2(size.x,c.y),tint,1.0,true)
+		draw_circle(Vector2(2,c.y),2.0,tint,true,-1,true)
+		draw_circle(Vector2(size.x-2,c.y),2.0,tint,true,-1,true)
+		draw_circle(c,13.0,Color("#dcfaf7"),true,-1,true)
+		draw_circle(c,13.0,tint,false,1.0,true)
+		if direction != 0:
+			var d := float(direction)
+			draw_line(c+Vector2(-6*d,0),c+Vector2(6*d,0),tint,1.6,true)
+			draw_polyline(PackedVector2Array([c+Vector2(1*d,-4),c+Vector2(6*d,0),c+Vector2(1*d,4)]),tint,1.6,true)
+		else:
+			draw_circle(c,2.0,tint,true,-1,true)
+
+
+var _trace: Trace
 
 
 func _ready() -> void:
@@ -71,74 +126,74 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var frame := PanelContainer.new()
+	var frame := Panel.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_STOP
-	frame.custom_minimum_size = Vector2(526, 318)
-	frame.add_theme_stylebox_override("panel", _box(Color("#eafafff6"), EDGE, 13, 2, 14, 11))
+	frame.custom_minimum_size = Vector2(600,384)
+	frame.add_theme_stylebox_override("panel",_box(Color("#f7fcff"),Color("#779fab"),15,2,0,0))
 	add_child(frame)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 9)
-	frame.add_child(stack)
-
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 9)
-	stack.add_child(top)
-	top.add_child(SkillGlyph.new())
-	var head := _label("Сканер", 15, INK)
-	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(head)
-	_close = _button("×", false)
-	_close.custom_minimum_size = Vector2(34, 29)
+	var chrome := Panel.new()
+	chrome.add_theme_stylebox_override("panel",_box(Color("#effafe"),Color("#b0e5e9"),13,1,0,0))
+	chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(frame,chrome,Rect2(5,5,590,374))
+	_place(frame,_label("Сканер",16,INK),Rect2(25,15,160,29))
+	var status := Panel.new()
+	status.add_theme_stylebox_override("panel",_box(Color("#7cf4e4"),Color("#36aeaf"),3,1,0,0))
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(frame,status,Rect2(504,29,25,5))
+	_close = _button("×",false)
 	_close.tooltip_text = "Закрыть"
 	_close.pressed.connect(close)
-	top.add_child(_close)
+	_place(frame,_close,Rect2(546,15,34,32))
+	var rule := ColorRect.new()
+	rule.color = Color("#a5cdd7")
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(frame,rule,Rect2(23,54,554,1))
 
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 14)
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stack.add_child(split)
-	var specimen := _well()
-	split.add_child(specimen)
-	var specimen_content: VBoxContainer = specimen.get_child(0)
-	var portrait_stack := HBoxContainer.new()
-	portrait_stack.add_theme_constant_override("separation", 7)
-	specimen_content.add_child(portrait_stack)
-	var portrait_carrier := PanelContainer.new()
-	portrait_carrier.custom_minimum_size = Vector2(66, 66)
-	portrait_carrier.add_theme_stylebox_override("panel", _box(Color("#bde9ef"), EDGE, 7, 1, 0, 0))
-	portrait_stack.add_child(portrait_carrier)
-	_target_art = _thumbnail(Vector2(66, 66))
-	portrait_carrier.add_child(_target_art)
+	var lens := LensBed.new()
+	_place(frame,lens,Rect2(37,60,208,208))
+	_target_art = _thumbnail(Vector2(132,132))
+	_target_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_place(lens,_target_art,Rect2(38,38,132,132))
 	_scan = ScanGlass.new()
-	portrait_carrier.add_child(_scan)
-	_target_name = _label("Цель не выбрана", 10, INK)
-	_target_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_target_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	portrait_stack.add_child(_target_name)
-	specimen_content.add_child(_label("Способности цели", 8, FADE))
-	_target_rows = _list(specimen_content)
+	_place(lens,_scan,Rect2(0,0,208,208))
+	_target_name = _label("Цель не выбрана",10,INK)
+	_target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(frame,_target_name,Rect2(22,270,238,16))
+	_target_rows = _compact_list(frame,Rect2(23,289,236,36))
 
-	var archive := _well()
-	split.add_child(archive)
-	var archive_content: VBoxContainer = archive.get_child(0)
-	archive_content.add_child(_label("Банк способностей", 10, STEEL))
-	var band := ColorRect.new()
-	band.color = EDGE
-	band.custom_minimum_size = Vector2(0, 1)
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	archive_content.add_child(band)
-	_bank_rows = _list(archive_content)
+	_trace = Trace.new()
+	_place(frame,_trace,Rect2(241,147,58,40))
+	var rack := Panel.new()
+	rack.add_theme_stylebox_override("panel",_box(Color("#e1f3f6"),Color("#abd4dd"),12,1,0,0))
+	_place(frame,rack,Rect2(301,70,276,255))
+	_place(rack,_label("Банк способностей",10,STEEL),Rect2(12,13,255,16))
+	_bank_rows = _compact_list(rack,Rect2(11,44,254,199))
 
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 14)
-	stack.add_child(footer)
-	_take = _button("Извлечь  →", true)
+	_take = _button("Извлечь  →",true)
 	_take.pressed.connect(_emit_extract)
-	footer.add_child(_take)
-	_give = _button("←  Внедрить", true)
+	_place(frame,_take,Rect2(23,336,236,32))
+	_give = _button("←  Внедрить",true)
 	_give.pressed.connect(_emit_embed)
-	footer.add_child(_give)
+	_place(frame,_give,Rect2(301,336,276,32))
 	hide()
+
+
+func _place(parent: Control, child: Control, bounds: Rect2) -> void:
+	parent.add_child(child)
+	child.position = bounds.position
+	child.size = bounds.size
+
+
+func _compact_list(parent: Control, bounds: Rect2) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_place(parent,scroll,bounds)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation",4)
+	scroll.add_child(rows)
+	return rows
 
 
 ## Present a snapshot. For rows use dictionaries: {id, label, icon?, available?}.
@@ -199,6 +254,7 @@ func _select(side: int, ability_id: String) -> void:
 func _update_actions() -> void:
 	_take.disabled = true
 	_give.disabled = true
+	_trace.direction = 0
 	for entry: Dictionary in _entries:
 		var current: bool = entry.side == _selected_side and entry.id == _selected_id
 		var row: Button = entry.button
@@ -206,8 +262,12 @@ func _update_actions() -> void:
 		if current and entry.available and not _target_id.is_empty():
 			if entry.side == 0:
 				_take.disabled = false
+				_trace.direction = 1
 			else:
 				_give.disabled = false
+				_trace.direction = -1
+
+	_trace.queue_redraw()
 
 
 func _fill(rows: VBoxContainer, data: Array[Dictionary], side: int) -> void:
@@ -236,7 +296,7 @@ func _fill(rows: VBoxContainer, data: Array[Dictionary], side: int) -> void:
 			bar.add_child(art)
 		else:
 			bar.add_child(SkillGlyph.new())
-		var text := _label(str(item.get("label", "")), 9, INK)
+		var text := _label(str(item.get("label", "")), 10, INK)
 		text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.add_child(text)
@@ -252,29 +312,6 @@ func _clear(rows: VBoxContainer) -> void:
 	for child: Node in rows.get_children():
 		rows.remove_child(child)
 		child.queue_free()
-
-
-func _well() -> PanelContainer:
-	var well := PanelContainer.new()
-	well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	well.size_flags_stretch_ratio = 1.0
-	well.add_theme_stylebox_override("panel", _box(HAZE, Color("#92cbd3"), 8, 1, 10, 8))
-	var inner := VBoxContainer.new()
-	inner.add_theme_constant_override("separation", 6)
-	well.add_child(inner)
-	return well
-
-
-func _list(parent: VBoxContainer) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
-	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.add_theme_constant_override("separation", 4)
-	scroll.add_child(rows)
-	return rows
 
 
 func _thumbnail(dimensions: Vector2) -> TextureRect:

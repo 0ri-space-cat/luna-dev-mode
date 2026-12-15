@@ -5,6 +5,7 @@ const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Turtle = preload("res://scripts/meadows/turtle_coat_profile.gd")
 const Art = preload("res://scripts/meadows/yuki_action_art.gd")
+const PRINT = preload("res://assets/meadows_slice/fx/catalog_rain.gdshader")
 const Rain = preload("res://scripts/meadows/pink_rain.gd")
 const FOX_IDLE = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 var view: Node
@@ -18,7 +19,9 @@ func forms(encounters: Dictionary) -> Array:
 	for id: String in encounters:
 		if id not in ["fox","turtle","cat"]: continue
 		var form: Dictionary = encounters[id].duplicate()
-		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":0},true)
+		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":0,
+			"default_size":.8 if id == "turtle" else 1.0,
+			"default_speed":.9 if id == "fox" else (.4 if id == "turtle" else 2.0)},true)
 		if id == "cat":
 			form["portrait"] = Art.SPAWN_CAT
 		else:
@@ -36,7 +39,7 @@ func forms(encounters: Dictionary) -> Array:
 	return result
 
 
-func find_support() -> Vector2:
+func find_support(body_size: float = 1.0) -> Vector2:
 	var canvas: Transform2D = view.get_viewport().get_canvas_transform()
 	var visible: Rect2 = view.get_viewport_rect().grow(-46)
 	var facing: float = (canvas.affine_inverse() * view.get_viewport().get_mouse_position()-view.actor.position).angle()
@@ -49,7 +52,7 @@ func find_support() -> Vector2:
 			var bias := (float((i+1) >> 1) if i % 2 else -float(i >> 1))
 			var offset := Vector2.from_angle(facing+bias*TAU/12)*radius
 			var point: Vector2 = view.actor.position+offset
-			if not visible.has_point(canvas*(point-Vector2(0,30))) or not _safe(point):
+			if not visible.has_point(canvas*(point-Vector2(0,30))) or not _safe(point,body_size):
 				continue
 			if absf(offset.x) >= 92.0 or offset.y >= 88.0:
 				if _clear_silhouette(point):
@@ -80,44 +83,75 @@ func allowed() -> bool:
 	return held() and not is_instance_valid(pending) 		and view.entities.count_live() < view._entity_limit()
 
 
-func _safe(point: Vector2) -> bool:
-	return view._can_drop_at(view.actor,point,0.0) and not view._spawn_is_occupied(point,0.0) \
-		and view._entity_location(point) == view.actor.get_world_location_id()
+func _safe(point: Vector2, body_size: float = 1.0) -> bool:
+	if not view._can_drop_at(view.actor,point,0.0) or view._spawn_is_occupied(point,0.0) \
+			or view._entity_location(point) != view.actor.get_world_location_id():
+		return false
+	var radius := Body.FOOT_RADIUS*body_size
+	if not view.actor.fits_walls_at(point,0.0,radius):
+		return false
+	for id: String in view.entities.list_ids():
+		var other := view.entities.get_entity(id) as Body
+		if other != null and not other.stowed and absf(other.motion.elevation) < other.body_height() \
+				and other.position.distance_to(point) < radius+other.foot_radius():
+			return false
+	return true
 
 
-func begin(form: Dictionary, color_id: String, point: Vector2) -> bool:
-	if not allowed() or not point.is_finite() or not _safe(point) or not form.get("studied",false):
+func begin(form: Dictionary, color_id: String, point: Vector2, settings: Dictionary = {}) -> bool:
+	var child_size := float(settings.get("size",form.get("default_size",1.0)))
+	var child_speed := float(settings.get("speed",form.get("default_speed",2.0)))
+	if not is_finite(child_size) or not is_finite(child_speed):
+		return false
+	child_size = snappedf(clampf(child_size,.5,2.0),.1)
+	child_speed = snappedf(clampf(child_speed,0.0,5.0),.1)
+	if not allowed() or not point.is_finite() or not _safe(point,child_size) or not form.get("studied",false):
 		return false
 	var kind := str(form.get("id",""))
 	if kind not in ["fox","turtle","cat"] or not form.get("available",false) or form.get("boss",false):
 		return false
 	var coat := &"original"
+	var chosen := {}
 	if not color_id.is_empty() and color_id != "original":
-		if not form.get("colors",[]).any(func(value): return value.get("id") == color_id): return false
+		for value: Dictionary in form.get("colors",[]):
+			if value.get("id") == color_id: chosen = value
+		if chosen.is_empty(): return false
 		coat = StringName(color_id)
+	var print_material := ShaderMaterial.new()
+	print_material.shader = PRINT
+	if not chosen.is_empty():
+		var swatches: Array = chosen.get("swatches",[])
+		print_material.set_shader_parameter("coat_enabled",not swatches.is_empty())
+		print_material.set_shader_parameter("coat_mask",form.get("coat_mask"))
+		print_material.set_shader_parameter("coat_mask_has_trim",swatches.size() == 9)
+		print_material.set_shader_parameter("cream_cooling",float(chosen.get("cooling",0.0)))
+		for i: int in swatches.size():
+			print_material.set_shader_parameter(Fauna.COAT_SLOTS[i],Color(swatches[i]))
 	pending = Sprite2D.new()
 	pending.texture = form["portrait"]
-	pending.self_modulate.a = 0.0
+	pending.material = print_material
 	view.layer.add_child(pending)
 	pending.position = point
 	if kind == "cat":
-		pending.scale = Vector2.ONE*.31
-		pending.position.y -= 28
+		pending.scale = Vector2.ONE*.31*child_size
+		pending.position.y -= 28*child_size
 	else:
 		var crop := Rect2(pending.texture.get_image().get_used_rect())
 		pending.offset = pending.texture.get_size()*.5 - crop.position - Vector2(.51,.97)*crop.size
-		pending.scale = Vector2.ONE * (76.0 if kind == "fox" else 81.0*.8) / crop.size.y
+		pending.scale = Vector2.ONE*(76.0 if kind == "fox" else 81.0)*child_size/crop.size.y
 	var rain := Rain.new()
 	rain.playback_speed = 1.75
+	rain.catalog_print = print_material
 	rain.bind_sprite(pending)
-	rain.painted.connect(_materialize.bind(form,coat,point),CONNECT_ONE_SHOT)
+	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(pending.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	pending.add_child(rain)
 	return true
 
 
-func _materialize(form: Dictionary, coat: StringName, point: Vector2) -> void:
-	if not view.tool_is_carried("catalog") or not _safe(point):
+func _materialize(form: Dictionary, coat: StringName, point: Vector2,
+		child_size: float, child_speed: float) -> void:
+	if not view.tool_is_carried("catalog") or not _safe(point,child_size):
 		return
 	var kind: String = form["id"]
 	serial += 1
@@ -130,8 +164,8 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2) -> void:
 		body._marker.hide()
 		var art := Sprite2D.new()
 		art.texture = Art.SPAWN_CAT
-		art.scale = Vector2.ONE*.31
-		art.position.y = -28
+		art.scale = Vector2.ONE*.31*child_size
+		art.position.y = -28*child_size
 		body.add_child(art)
 		var shadow := Sprite2D.new()
 		shadow.texture = view._tree_contact_shadow()
@@ -141,14 +175,17 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2) -> void:
 	else:
 		var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
 		for i: int in range(1,path.size()):
-			if not _safe(path[i]): path[i] = point
+			if not _safe(path[i],child_size): path[i] = point
 		body = view._spawn_demo_fauna(id,kind,form["label"],path,.9,1.3)
 		if body == null: return
-		body.set_parameter("speed",.9 if kind == "fox" else .4)
-		body.set_parameter("size",1.0 if kind == "fox" else .8)
+		body.set_parameter("size",child_size)
 		if kind == "fox": body.birth_point = point
 		var art: Fauna = view._add_fauna_visual(body,kind)
 		if kind == "fox": Hue.install(art)
 		art.set_coat_palette(coat)
 		view.fire.track_body(body,art)
+	if kind == "cat":
+		body.set_parameter("size",child_size)
+	body.set_parameter("speed",child_speed)
+	pending.hide()
 	live_id = id
