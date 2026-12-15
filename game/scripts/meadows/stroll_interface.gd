@@ -11,6 +11,8 @@ const PrismPaneMotion = preload("res://scripts/meadows/prism_pane_motion.gd")
 const PrismGlassFX = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
 const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_generated.webp")
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
+const UtilityArtifacts = preload("res://scripts/meadows/meadow_utility_artifacts.gd")
+var utility_artifacts: UtilityArtifacts
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
@@ -170,6 +172,10 @@ func _ready() -> void:
 	if notebook_enabled and tool_showcase_enabled:
 		notebook = Notebook.new()
 		notebook.setup(self,hud_layer)
+	if tool_showcase_enabled:
+		utility_artifacts = UtilityArtifacts.new()
+		add_child(utility_artifacts)
+		utility_artifacts.setup(self,hud_layer)
 	hud_layer.add_child(tool_window)
 	tool_window.dismissed.connect(tool_window.hide)
 	tool_window.spell_selected.connect(_choose_tool_spell)
@@ -411,6 +417,8 @@ func _physics_process(dt: float) -> void:
 	var previous_drive := _route_input
 	if tool_window.visible:
 		_route_input = Vector2.ZERO
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.physics_tick()
 	super._physics_process(dt)
 	_update_fox_attachments(dt)
 	_step_ground_wand_drop(dt)
@@ -453,8 +461,12 @@ func _update_fox_attachments(dt: float) -> void:
 
 
 
+func _ambient_delta(dt: float) -> float:
+	return world_clock.sim_delta(dt)
+
+
 func _keyboard_movement() -> Vector2:
-	return Vector2.ZERO if tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
+	return Vector2.ZERO if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
 
 
 func _layout_fox_rider() -> void:
@@ -586,6 +598,8 @@ func _process(dt: float) -> void:
 	if is_instance_valid(remote) and not editor.visible:
 		remote.discover_props()
 	_sync_dormant_creatures(dt)
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.step()
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:
@@ -663,6 +677,8 @@ func _input(event: InputEvent) -> void:
 		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse:
 		_aim_pointer = event.position
+	if is_instance_valid(utility_artifacts) and utility_artifacts.route(event):
+		return
 	if is_instance_valid(notebook) and notebook.route(event):
 		return
 	if is_instance_valid(remote) and remote.route(event):
@@ -740,11 +756,15 @@ func _input(event: InputEvent) -> void:
 				hud.toggle_world_map()
 				hud.map_visible=true
 			elif key == KEY_E:
-				if not _try_fox_interaction(event.shift_pressed):
+				var pocket_active: bool = hud.slot_selected >= 0 and hud.slot_selected < backpack.items.size() \
+					and not backpack.items[hud.slot_selected].is_empty()
+				var lantern_used := not pocket_active and is_instance_valid(utility_artifacts) and utility_artifacts.toggle_lantern()
+				if not lantern_used and not _try_fox_interaction(event.shift_pressed):
 					_apply_active(get_viewport().get_mouse_position(), true)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				if _toggle_tool_window():
+				var opened := is_instance_valid(utility_artifacts) and utility_artifacts.open_hourglass()
+				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
 				_select_spell_slot(int(key)-int(KEY_1))
@@ -1114,7 +1134,8 @@ func _event_key(event: InputEventKey) -> Key:
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
 	return is_instance_valid(actor) and actor.accepts_player_input() and (allow_air or actor.motion.grounded) \
 		and _target.is_empty() and pause_world.mode.is_empty() and not hud.surveying \
-		and not hud.map_large and not hud.wheel_open and not tool_window.visible and _tab_clock < 0.0
+		and not hud.map_large and not hud.wheel_open and not tool_window.visible and _tab_clock < 0.0 \
+		and (not is_instance_valid(utility_artifacts) or not utility_artifacts.has_window())
 
 
 func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
@@ -1122,6 +1143,8 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 		return false
 	var slot: int = hud.slot_selected
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
+		if not keyboard and is_instance_valid(utility_artifacts) and utility_artifacts.toggle_lantern():
+			return true
 		return request_cast_at(screen)
 	var id: String = backpack.items[slot]
 	if id == "MAP":
@@ -1183,6 +1206,8 @@ func _cancel_pointer_gesture() -> void:
 
 func _reposition_panels() -> void:
 	var visible_size := get_viewport_rect().size
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.resize()
 	if tool_window.visible:
 		tool_window.place_near(hud.tool_center(), visible_size)
 	if editor.visible and not _target.is_empty():

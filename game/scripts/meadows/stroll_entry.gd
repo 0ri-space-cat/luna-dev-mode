@@ -169,10 +169,13 @@ func _physics_process(dt: float) -> void:
 	moon.body_visual_size = float(body.get_parameter("size"))
 	moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation, _look_input())
 	moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
-	_water_seconds += dt
+	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
 	_update_camera()
+
+func _ambient_delta(dt: float) -> float:
+	return dt
 
 func _look_input() -> Vector2:
 	return Vector2.ZERO # Non-meadow and scripted motion retain movement facing.
