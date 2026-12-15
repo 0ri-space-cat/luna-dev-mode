@@ -99,6 +99,8 @@ var hue_wheel: ColorRing
 var submit: Button
 var item_list: ScrollContainer
 var category_buttons: Dictionary = {}
+const GALLERY_CARD_WIDTH := 126.0
+const GALLERY_CARD_GAP := 10
 const GALLERY_CATEGORIES := ["Еда", "Растения", "Зелья", "Декор", "Предметы"]
 var _item_buttons: Dictionary = {}
 var _item_title: Label
@@ -462,10 +464,10 @@ func _build_list(reset_scroll: bool) -> void:
 	_item_buttons.clear()
 	var grid := GridContainer.new()
 	var width := minf(770.0,get_viewport_rect().size.x - 32.0) - 207.0
-	grid.columns = clampi(floori(width / 105.0),1,5)
+	grid.columns = clampi(floori((width + GALLERY_CARD_GAP) / (GALLERY_CARD_WIDTH + GALLERY_CARD_GAP)),1,4)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override(&"h_separation",8)
-	grid.add_theme_constant_override(&"v_separation",8)
+	grid.add_theme_constant_override(&"h_separation",GALLERY_CARD_GAP)
+	grid.add_theme_constant_override(&"v_separation",GALLERY_CARD_GAP)
 	item_list.add_child(grid)
 	var visible_entries: Array[Dictionary] = []
 	for entry in _entries:
@@ -474,16 +476,29 @@ func _build_list(reset_scroll: bool) -> void:
 	if not visible_entries.any(func(entry: Dictionary) -> bool: return entry["id"] == _chosen):
 		_chosen = "" if visible_entries.is_empty() else visible_entries[0]["id"]
 	for entry in visible_entries:
-		var card := _button(entry["label"])
+		var card := _button("")
+		card.custom_minimum_size = Vector2(GALLERY_CARD_WIDTH,122)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.icon = entry["art"]
 		card.expand_icon = true
 		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		card.custom_minimum_size = Vector2(94,94)
 		card.add_theme_constant_override(&"icon_max_width",57)
-		card.add_theme_constant_override(&"outline_size",0)
-		# A fixed tile keeps long item names from stretching the grid.
-		card.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		for state in [&"normal",&"hover",&"pressed",&"hover_pressed",&"focus"]:
+			var skin := card.get_theme_stylebox(state)
+			skin.content_margin_top = 12
+			skin.content_margin_bottom = 49
+		var caption := _label(entry["label"])
+		caption.add_theme_constant_override(&"line_spacing",1)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(caption)
+		caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		caption.offset_left = 10
+		caption.offset_right = -10
+		caption.offset_top = 71
+		caption.offset_bottom = -10
 		card.toggle_mode = true
 		card.pressed.connect(func() -> void: _select_item(entry))
 		grid.add_child(card)
