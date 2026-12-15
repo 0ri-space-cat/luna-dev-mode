@@ -11,6 +11,7 @@ const MotionRewind = preload("res://scripts/meadows/meadow_motion_rewind.gd")
 const Glass = preload("res://ui/meadows_slice/meadow_hourglass_panel.gd")
 const Scanner = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
 const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
+const CatalogSummon = preload("res://scripts/meadows/meadow_catalog_summon.gd")
 const Catalog = preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const Studio = preload("res://ui/meadows_slice/meadow_tamagotchi_workshop.gd")
 const Lab = preload("res://ui/meadows_slice/meadow_mia_lab_panel.gd")
@@ -29,6 +30,8 @@ var clock_panel := Glass.new()
 var scanner_panel := Scanner.new()
 var tama_shell := Tama.new()
 var catalog_panel := Catalog.new()
+var summons := CatalogSummon.new()
+var _catalog_open := false
 var lab_panel := Lab.new()
 var stamp_panel := Stamp.new()
 var field_guide := Bestiary.new()
@@ -49,6 +52,8 @@ var _qa_preview := ""
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
+	add_child(summons)
+	summons.view = view
 	overlay.add_child(clock_panel)
 	overlay.add_child(scanner_panel)
 	overlay.add_child(tama_shell)
@@ -62,7 +67,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	stamp_panel.dismissed.connect(_close_preview)
 	tama_shell.edit_requested.connect(_open_tama_workshop)
 	tama_studio.dismissed.connect(_leave_tama_workshop)
-	catalog_panel.dismissed.connect(_close_preview)
+	catalog_panel.dismissed.connect(_dismiss_catalog)
+	catalog_panel.summon_requested.connect(_summon_from_catalog)
 	lab_panel.dismissed.connect(_close_preview)
 	lab_panel.recipe_changed.connect(_preview_lab_recipe)
 	clock_panel.pace_requested.connect(_pick_pace)
@@ -93,7 +99,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 
 
 func has_window() -> bool:
-	return clock_panel.visible or field_guide.visible or not _qa_preview.is_empty()
+	return clock_panel.visible or field_guide.visible or _catalog_open or not _qa_preview.is_empty()
 
 
 func route(event: InputEvent) -> bool:
@@ -103,6 +109,11 @@ func route(event: InputEvent) -> bool:
 			and view._event_key(event) in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
 		if tama_studio.visible: _leave_tama_workshop()
 		elif not _qa_preview.is_empty(): _close_preview()
+		elif _catalog_open:
+			if view._event_key(event) != KEY_ESCAPE and catalog_panel._search.has_focus():
+				catalog_panel._search.release_focus()
+			else:
+				_dismiss_catalog()
 		elif field_guide.visible: field_guide.hide()
 		else: clock_panel.hide()
 		view.get_viewport().set_input_as_handled()
@@ -157,8 +168,43 @@ func open_field_guide() -> bool:
 	return true
 
 
+func open_catalog() -> bool:
+	if not summons.held() or is_instance_valid(summons.pending) or not view._can_use_scene_controls() or has_window():
+		return false
+	view.fire.cancel_windup()
+	view.apply_player_input(Vector2.ZERO)
+	_observe_fauna()
+	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
+		return false
+	_catalog_open = true
+	catalog_panel.present(summons.forms(_encountered),[],summons.allowed())
+	return true
+
+
+func _dismiss_catalog() -> void:
+	if _catalog_open:
+		_catalog_open = false
+		catalog_panel.hide()
+		view.pause_world.finish()
+	else:
+		_close_preview()
+
+
+func _summon_from_catalog(kind: String,color: String,tokens: Array[String]) -> void:
+	if not _catalog_open or not tokens.is_empty() or not summons.allowed():
+		return
+	var forms := summons.forms(_encountered)
+	var index := forms.find_custom(func(form): return form.get("id") == kind)
+	if index < 0: return
+	var point := summons.find_support()
+	if point.is_finite() and summons.begin(forms[index],color,point):
+		_dismiss_catalog()
+	elif not point.is_finite():
+		catalog_panel.set_hint("Здесь тесно")
+
+
 func _observe_fauna() -> void:
-	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or not _qa_preview.is_empty() or view.editor.visible:
+	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or not _qa_preview.is_empty() or view.editor.visible:
 		return
 	var from := Vector3(view.actor.position.x,view.actor.position.y,view.actor.motion.elevation+30.0)
 	for id: String in view.entities.list_ids():

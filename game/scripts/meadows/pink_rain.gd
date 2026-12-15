@@ -17,6 +17,7 @@ const RAIN := [
 ]
 const SLOPES := [.53,-.42,-.57,.46,-.53,.39,.45,-.58]
 var elapsed := 0.0
+var playback_speed := 1.0
 var committed := false
 var selecting := false
 var _hold_time := 0.0
@@ -90,7 +91,7 @@ func _sync_stencil() -> void:
 
 
 func _process(dt: float) -> void:
-	advance(dt)
+	advance(dt*playback_speed)
 
 
 func advance(dt: float) -> void:

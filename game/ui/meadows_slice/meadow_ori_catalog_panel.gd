@@ -4,6 +4,7 @@ signal dismissed
 signal summon_requested(form_id: String, color_id: String, token_ids: Array[String])
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const CATALOG = preload("res://assets/meadows_slice/ui/tools/showcase/catalog.webp")
 const INK := Color("#163d49")
 const MIST := Color("#51717e")
@@ -26,7 +27,11 @@ var _group: Label
 var _portrait: TextureRect
 var _colors: HBoxContainer
 var _abilities: HBoxContainer
+var _bank_scroll: ScrollContainer
 var _summon: Button
+var _hint: Label
+var _cover: PanelContainer
+var _entrance: Tween
 
 
 class Hologram extends Control:
@@ -41,18 +46,30 @@ class Hologram extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		var c := Vector2(size.x*.5,size.y*.78)
-		for edge: Vector2 in [Vector2(67,14),Vector2(92,23)]:
+		var c := Vector2(size.x*.5,size.y*.82)
+		# Glass field behind the portrait; no overlay on the critter or its colors.
+		for i: int in 24:
+			var pct := float(i)/23.0
+			var top := 5.0 + pct*(size.y-10.0)
+			draw_rect(Rect2(5,top,size.x-10,(size.y-10)/23.0+1),
+				Color("#c7eef6").lerp(Color("#eafbfa"),pct))
+		for y: float in [0.0,12.0,27.0]:
+			draw_line(Vector2(24,c.y+y),Vector2(size.x-24,c.y+y),Color("#77c8ce34"),1,true)
+		for i: int in range(-5,6):
+			draw_line(Vector2(c.x+i*16,c.y-14),Vector2(c.x+i*30,c.y+31),Color("#77c8ce34"),1,true)
+		for edge: Vector2 in [Vector2(70,13),Vector2(105,23)]:
 			var points := PackedVector2Array()
 			for i: int in 65:
 				points.append(c+Vector2.from_angle(i*TAU/64)*edge)
-			draw_polyline(points,Color("#4acac665"),1.1,true)
-		var scan := lerpf(14,size.y-19,t/4.0)
-		draw_line(Vector2(15,scan),Vector2(size.x-15,scan),Color("#87d3d743"),1,true)
+			draw_polyline(points,Color("#4acac68f"),1.2,true)
+		var scan := lerpf(14,c.y,t/4.0)
+		draw_line(Vector2(15,scan),Vector2(size.x-15,scan),Color("#52b7c153"),1,true)
 		for side: int in [-1,1]:
-			var x := size.x*.5 + side*(size.x*.5-12)
-			draw_polyline(PackedVector2Array([Vector2(x-side*9,13),Vector2(x,13),Vector2(x,24)]),
-				Color("#59aea9"),1.1,true)
+			var x := size.x*.5 + side*(size.x*.5-13)
+			for edge: int in [-1,1]:
+				var y := size.y*.5 + edge*(size.y*.5-13)
+				draw_polyline(PackedVector2Array([Vector2(x-side*12,y),Vector2(x,y),Vector2(x,y-edge*12)]),
+					Color("#5cb6b5"),1.5,true)
 
 
 func _ready() -> void:
@@ -61,10 +78,16 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var cover := PanelContainer.new()
+	_cover = cover
 	cover.mouse_filter = Control.MOUSE_FILTER_STOP
 	cover.custom_minimum_size = Vector2(676,380)
-	cover.add_theme_stylebox_override("panel",_plate(ICE,OUTLINE,14,2,14,11))
+	var binding := _plate(ICE,OUTLINE,14,2,14,11)
+	binding.shadow_color = Color("#183c5670")
+	binding.shadow_size = 8
+	binding.shadow_offset = Vector2(0,4)
+	cover.add_theme_stylebox_override("panel",binding)
 	add_child(cover)
+	cover.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation",10)
 	cover.add_child(stack)
@@ -122,11 +145,12 @@ func _ready() -> void:
 	specimen_header.add_child(_group)
 	var chamber := PanelContainer.new()
 	chamber.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	chamber.custom_minimum_size.y = 142
+	chamber.custom_minimum_size.y = 176
 	chamber.add_theme_stylebox_override("panel",_plate(Color("#dff6f7"),Color("#acdfe1"),9,1,7,7))
 	specimen.add_child(chamber)
 	chamber.add_child(Hologram.new())
-	_portrait = _image(null,Vector2(112,110))
+	_portrait = _image(null,Vector2(164,139))
+	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chamber.add_child(_portrait)
@@ -134,6 +158,8 @@ func _ready() -> void:
 	_colors.add_theme_constant_override("separation",5)
 	specimen.add_child(_colors)
 	var bank_scroll := ScrollContainer.new()
+	_bank_scroll = bank_scroll
+	bank_scroll.hide()
 	bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	bank_scroll.custom_minimum_size.y = 31
@@ -145,6 +171,9 @@ func _ready() -> void:
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_END
 	stack.add_child(footer)
+	_hint = _label("",9,MIST)
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(_hint)
 	_summon = _button("Призвать",10,true)
 	_summon.custom_minimum_size = Vector2(126,32)
 	_summon.pressed.connect(_emit_summon)
@@ -179,6 +208,13 @@ func present(forms: Array, bank: Array, summon_allowed: bool) -> void:
 	_search.set_block_signals(false)
 	_populate_index()
 	show()
+	if _entrance != null: _entrance.kill()
+	_cover.modulate.a = 0.0
+	_entrance = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_entrance.tween_property(_cover,"modulate:a",1.0,.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func set_hint(words: String) -> void:
+	_hint.text = words
 
 
 func _populate_index() -> void:
@@ -201,7 +237,10 @@ func _populate_index() -> void:
 			if _selected.get("id","") == entry["id"]: keep = true
 			var row := _button(str(entry.get("label",entry["id"])),9)
 			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			row.custom_minimum_size.y = 27
+			row.custom_minimum_size.y = 38
+			row.icon = entry.get("icon") as Texture2D
+			row.add_theme_constant_override("icon_max_width",27)
+			row.add_theme_constant_override("h_separation",7)
 			row.pressed.connect(_select.bind(entry))
 			row.set_meta("form_id",entry["id"])
 			_filtered_list.add_child(row)
@@ -229,10 +268,13 @@ func _refresh_index() -> void:
 
 func _refresh_options() -> void:
 	_title.text = str(_selected.get("label",""))
-	_group.text = str(_selected.get("group",""))
+	_group.text = ""
 	_portrait.texture = _selected.get("portrait") as Texture2D
+	_portrait.material = null
+	set_hint("")
 	_clear(_colors)
 	_clear(_abilities)
+	_bank_scroll.hide()
 	if _selected.is_empty():
 		_summon.disabled = true
 		return
@@ -244,16 +286,27 @@ func _refresh_options() -> void:
 			var id := str(value.get("id",""))
 			if id.is_empty():
 				continue
-			var button := _button("●",9)
-			button.custom_minimum_size = Vector2(29,23)
-			button.add_theme_color_override("font_color",value.get("tint",ACTION))
+			var button := _button("",9)
+			button.custom_minimum_size = Vector2(28,27)
+			var chip := Panel.new()
+			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			chip.offset_left = 6; chip.offset_top = 6; chip.offset_right = -6; chip.offset_bottom = -6
+			var tint: Color = value.get("tint",ACTION)
+			chip.add_theme_stylebox_override("panel",_plate(tint,tint.darkened(.19),4,1,0,0))
+			button.add_child(chip)
+			button.add_theme_stylebox_override("pressed",_plate(Color("#9dded6"),ACTION,6,2,7,3))
 			button.toggle_mode = true
 			button.button_group = group
+			button.set_pressed_no_signal(id == "original")
 			button.tooltip_text = str(value.get("label",""))
 			button.pressed.connect(func():
 				_color = id
 				var variant := value.get("portrait") as Texture2D
-				_portrait.texture = variant if variant != null else _selected.get("portrait") as Texture2D)
+				_portrait.texture = variant if variant != null else _selected.get("portrait") as Texture2D
+				_apply_coat_preview(value)
+				_group.text = str(value.get("label",""))
+				set_hint(""))
 			_colors.add_child(button)
 	var maximum := clampi(int(_selected.get("slots",1)),0,4)
 	var seen := {}
@@ -265,6 +318,7 @@ func _refresh_options() -> void:
 				continue
 			seen[id] = true
 			if _abilities.get_child_count() == 0:
+				_bank_scroll.show()
 				_abilities.add_child(_label("Банк",8,MIST))
 			var token := _button(str(item.get("label","")),8)
 			token.icon = item.get("icon") as Texture2D
@@ -279,6 +333,23 @@ func _refresh_options() -> void:
 					_tokens.erase(id))
 			_abilities.add_child(token)
 	_summon.disabled = not _enabled or not _selected.get("available",false)
+
+
+func _apply_coat_preview(value: Dictionary) -> void:
+	_portrait.material = null
+	var mask := _selected.get("coat_mask") as Texture2D
+	var swatches: Array = value.get("swatches",[])
+	if mask == null or swatches.is_empty():
+		return
+	var coat := ShaderMaterial.new()
+	coat.shader = Fauna.FAUNA_COAT
+	coat.set_shader_parameter("coat_enabled",true)
+	coat.set_shader_parameter("coat_mask",mask)
+	coat.set_shader_parameter("coat_mask_has_trim",swatches.size() == 9)
+	coat.set_shader_parameter("cream_cooling",float(value.get("cooling",0.0)))
+	for i in swatches.size():
+		coat.set_shader_parameter(Fauna.COAT_SLOTS[i],Color(swatches[i]))
+	_portrait.material = coat
 
 
 func _emit_summon() -> void:

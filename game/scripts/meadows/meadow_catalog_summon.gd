@@ -1,0 +1,154 @@
+extends Node
+## Encounter-gated authored forms. Ability slots deliberately stay empty.
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
+const Turtle = preload("res://scripts/meadows/turtle_coat_profile.gd")
+const Art = preload("res://scripts/meadows/yuki_action_art.gd")
+const Rain = preload("res://scripts/meadows/pink_rain.gd")
+const FOX_IDLE = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
+var view: Node
+var live_id := ""
+var serial := 0
+var pending: Sprite2D
+
+
+func forms(encounters: Dictionary) -> Array:
+	var result := []
+	for id: String in encounters:
+		if id not in ["fox","turtle","cat"]: continue
+		var form: Dictionary = encounters[id].duplicate()
+		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":0},true)
+		if id == "cat":
+			form["portrait"] = Art.SPAWN_CAT
+		else:
+			var fox := id == "fox"
+			form["portrait"] = FOX_IDLE if fox else view.TURTLE_CELS[0]
+			form["coat_mask"] = Fauna.COAT_MASKS[0] if fox else Turtle.MASKS[0]
+			var colors := [{"id":"original","label":"Исходный","tint":Color("#d89d64" if fox else "#90a465")}]
+			for i: int in Hue.SWATCHES.size():
+				var preset: StringName = Hue.palette_id(i) if fox else Turtle.SPECTRUM[i]
+				var swatches: Array = Hue.SWATCHES[i] if fox else Turtle.PALETTES[preset]
+				colors.append({"id":String(preset),"label":Hue.NAMES[i] if fox else Turtle.LABELS[preset],
+					"tint":Color(swatches[1 if fox else 4]),"swatches":swatches,"cooling":1.0 if fox else 0.0})
+			form["colors"] = colors
+		result.append(form)
+	return result
+
+
+func find_support() -> Vector2:
+	var canvas: Transform2D = view.get_viewport().get_canvas_transform()
+	var visible: Rect2 = view.get_viewport_rect().grow(-46)
+	var facing: float = (canvas.affine_inverse() * view.get_viewport().get_mouse_position()-view.actor.position).angle()
+	# A pass with lateral clearance keeps the new silhouette off Luna's face.
+	# In a small nook still allow a valid point if the preferred one is blocked.
+	var fallback := Vector2.INF
+	var open_side := Vector2.INF
+	for radius: float in [108.0,96.0,76.0]:
+		for i: int in 12:
+			var bias := (float((i+1) >> 1) if i % 2 else -float(i >> 1))
+			var offset := Vector2.from_angle(facing+bias*TAU/12)*radius
+			var point: Vector2 = view.actor.position+offset
+			if not visible.has_point(canvas*(point-Vector2(0,30))) or not _safe(point):
+				continue
+			if absf(offset.x) >= 92.0 or offset.y >= 88.0:
+				if _clear_silhouette(point):
+					return point
+				if not open_side.is_finite():
+					open_side = point
+			if not fallback.is_finite():
+				fallback = point
+	return open_side if open_side.is_finite() else fallback
+
+
+func _clear_silhouette(point: Vector2) -> bool:
+	for id: String in view.entities.list_ids():
+		var body := view.entities.get_entity(id) as Body
+		if body == null or body == view.actor or body.stowed or not body.visible or not body.record.has_role("CREATURE"):
+			continue
+		var offset := body.position-Vector2(0,body.motion.elevation)-point
+		if absf(offset.x) < 83.0 and absf(offset.y) < 75.0:
+			return false
+	return true
+
+
+func held() -> bool:
+	return is_instance_valid(view.actor) and view.tool_is_carried("catalog") 		and view.hud.active_tool() == "catalog"
+
+
+func allowed() -> bool:
+	return held() and not is_instance_valid(pending) 		and view.entities.count_live() < view._entity_limit()
+
+
+func _safe(point: Vector2) -> bool:
+	return view._can_drop_at(view.actor,point,0.0) and not view._spawn_is_occupied(point,0.0) \
+		and view._entity_location(point) == view.actor.get_world_location_id()
+
+
+func begin(form: Dictionary, color_id: String, point: Vector2) -> bool:
+	if not allowed() or not point.is_finite() or not _safe(point) or not form.get("studied",false):
+		return false
+	var kind := str(form.get("id",""))
+	if kind not in ["fox","turtle","cat"] or not form.get("available",false) or form.get("boss",false):
+		return false
+	var coat := &"original"
+	if not color_id.is_empty() and color_id != "original":
+		if not form.get("colors",[]).any(func(value): return value.get("id") == color_id): return false
+		coat = StringName(color_id)
+	pending = Sprite2D.new()
+	pending.texture = form["portrait"]
+	pending.self_modulate.a = 0.0
+	view.layer.add_child(pending)
+	pending.position = point
+	if kind == "cat":
+		pending.scale = Vector2.ONE*.31
+		pending.position.y -= 28
+	else:
+		var crop := Rect2(pending.texture.get_image().get_used_rect())
+		pending.offset = pending.texture.get_size()*.5 - crop.position - Vector2(.51,.97)*crop.size
+		pending.scale = Vector2.ONE * (76.0 if kind == "fox" else 81.0*.8) / crop.size.y
+	var rain := Rain.new()
+	rain.playback_speed = 1.75
+	rain.bind_sprite(pending)
+	rain.painted.connect(_materialize.bind(form,coat,point),CONNECT_ONE_SHOT)
+	rain.tree_exited.connect(pending.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+	pending.add_child(rain)
+	return true
+
+
+func _materialize(form: Dictionary, coat: StringName, point: Vector2) -> void:
+	if not view.tool_is_carried("catalog") or not _safe(point):
+		return
+	var kind: String = form["id"]
+	serial += 1
+	var id := "CATALOG_%s_%d" % [kind.to_upper(),serial]
+	var body: Body
+	if kind == "cat":
+		body = view.spawn_entity({"id":id,"category":kind,"label":form["label"],"material":"FABRIC"},point,0)
+		if body == null: return
+		body.reparent(view.layer,true)
+		body._marker.hide()
+		var art := Sprite2D.new()
+		art.texture = Art.SPAWN_CAT
+		art.scale = Vector2.ONE*.31
+		art.position.y = -28
+		body.add_child(art)
+		var shadow := Sprite2D.new()
+		shadow.texture = view._tree_contact_shadow()
+		shadow.scale = Vector2(.65,.55)
+		body.add_child(shadow)
+		shadow.show_behind_parent = true
+	else:
+		var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
+		for i: int in range(1,path.size()):
+			if not _safe(path[i]): path[i] = point
+		body = view._spawn_demo_fauna(id,kind,form["label"],path,.9,1.3)
+		if body == null: return
+		body.set_parameter("speed",.9 if kind == "fox" else .4)
+		body.set_parameter("size",1.0 if kind == "fox" else .8)
+		if kind == "fox": body.birth_point = point
+		var art: Fauna = view._add_fauna_visual(body,kind)
+		if kind == "fox": Hue.install(art)
+		art.set_coat_palette(coat)
+		view.fire.track_body(body,art)
+	live_id = id

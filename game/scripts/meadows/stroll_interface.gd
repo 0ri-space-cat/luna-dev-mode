@@ -236,9 +236,7 @@ func _ready() -> void:
 	if is_instance_valid(_fox):
 		_fox.set_parameter("speed", .9)
 		_fox.configure_seat(24.0, EntityBody.SEAT_CAPACITY, false)
-		_fox_cel = FaunaSprite.new()
-		_fox_cel.fox_motion = true
-		_fox.add_child(_fox_cel)
+		_fox_cel = _add_fauna_visual(_fox,"fox")
 		_fox_cel.riding_surface_updated.connect(_layout_fox_rider)
 		fire.track_body(_fox,_fox_cel)
 	# The turtle remains available for its narrow regression, not the live F6 scene.
@@ -247,18 +245,25 @@ func _ready() -> void:
 		if is_instance_valid(_turtle):
 			_turtle.set_parameter("size", .8)
 			_turtle.set_parameter("speed", .4)
-			var sprite := FaunaSprite.new()
-			sprite.cels.assign(TURTLE_CELS)
-			sprite.coat_masks.assign(TurtleCoat.MASKS)
-			sprite.coat_palettes = TurtleCoat.PALETTES
-			sprite.coat_mask_has_trim = true
-			sprite.contacts.assign([Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97)])
-			sprite.visual_height = 81.0
-			sprite.step_distance = 4.0
-			sprite.blink_period = 5.2
-			_turtle_cel = sprite
-			_turtle.add_child(_turtle_cel)
+			_turtle_cel = _add_fauna_visual(_turtle,"turtle")
 			_attach_turtle_palette_panel(hud.get_parent() as CanvasLayer)
+
+
+func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
+	var sprite := FaunaSprite.new()
+	if kind == "fox":
+		sprite.fox_motion = true
+	else:
+		sprite.cels.assign(TURTLE_CELS)
+		sprite.coat_masks.assign(TurtleCoat.MASKS)
+		sprite.coat_palettes = TurtleCoat.PALETTES
+		sprite.coat_mask_has_trim = true
+		sprite.contacts.assign([Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97)])
+		sprite.visual_height = 81.0
+		sprite.step_distance = 4.0
+		sprite.blink_period = 5.2
+	body.add_child(sprite)
+	return sprite
 
 
 func _attach_turtle_palette_panel(hud_layer: CanvasLayer) -> void:
@@ -371,7 +376,7 @@ func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
-	if identity == FOX_ID and category == "fox":
+	if (identity == FOX_ID or identity.begins_with("CATALOG_FOX_")) and category == "fox":
 		var fox := FoxBody.new()
 		fox.uses_relation_cards = true
 		fox.birth_point = FOX_PATH[0]
@@ -391,7 +396,7 @@ func _tick_demo_fauna(dt: float) -> void:
 		var body := route_state["body"] as EntityBody
 		if not is_instance_valid(body):
 			continue
-		if body.entity_id == FOX_ID:
+		if body is FoxBody:
 			continue # The fox body owns its species behavior.
 		if not body.get_parameter("alive") or body.get_parameter("asleep") or not body.get_parameter("ai_enabled") \
 				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL":
@@ -780,7 +785,7 @@ func _input(event: InputEvent) -> void:
 					_apply_active(get_viewport().get_mouse_position(), true)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide())
+				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
@@ -922,6 +927,9 @@ func _visual_for_target(id: String) -> Sprite2D:
 		TURTLE_ID: return _turtle_cel
 	var body := entities.get_entity(id) as EntityBody
 	if is_instance_valid(body):
+		for child in body.get_children():
+			if child is FaunaSprite and child.texture != null and child.visible:
+				return child
 		for child in body.get_children():
 			if child is Sprite2D and child.texture != null and child.visible:
 				return child
