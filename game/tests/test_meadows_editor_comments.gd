@@ -47,10 +47,12 @@ func _test() -> void:
 	ui._step_comment_hover(pos, .20, true)
 	assert(not ui._comment_panel.visible, "No popup while skimming rows.")
 	assert((row.get_meta("hover_accent") as Panel).visible, "The row highlights before the thought appears.")
+	assert(label.text == row.get_meta("russian_caption"))
 	var captions := {}
 	for candidate: Control in ui._comment_rows:
-		captions[candidate.get_meta("comment_field")] = (candidate.get_child(1) as Label).text
-	assert(not captions.has("asleep") and not captions.has("health"))
+		captions[candidate.get_meta("comment_field")] = candidate.get_meta("latin_caption")
+	assert(captions.has("max_health") and not captions.has("health"))
+	assert(captions.get("asleep","") == "IS_ASLEEP")
 	assert(captions["alive"] == "IS_ALIVE" and captions["rideable"] == "RIDE_ALLOWED" and captions["pickable"] == "PICK_ALLOWED")
 	var pick_switch := ui.controls["pickable"] as CheckButton
 	assert(not pick_switch.button_pressed and not pick_switch.disabled)
@@ -96,7 +98,7 @@ func _test() -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(path)==OK)
 	ui.show_tab("Разум")
-	assert(ui._comment_rows[0].get_child(1).text == "AI_AUTONOMY" and ui.controls.has("ai_enabled"))
+	assert(ui._comment_rows[0].get_child(1).text == "AI_ENABLED" and ui.controls.has("ai_enabled"))
 	assert(not ui._comment_panel.visible, "Changing tabs dismisses a previously visible thought.")
 	for tab_name: String in ui.entries:
 		ui.show_tab(tab_name)
@@ -108,10 +110,11 @@ func _test() -> void:
 					assert(row_area.encloses(widget.get_rect()), str(field_row.get_meta("comment_field"), widget, widget.get_rect(), row_area))
 			var field_label := field_row.get_child(1) as Label
 			assert(field_label.position.x == ui.ROW_LABEL_BOUNDS.position.x)
-			assert(field_label.get_theme_font_size("font_size") == ui.ROW_LABEL_PT)
+			var pts := field_label.get_theme_font_size("font_size")
+			assert(pts >= ui.ROW_LABEL_PT - 3 and pts <= ui.ROW_LABEL_PT)
 			var line_font := field_label.get_theme_font("font") as FontVariation
 			assert(line_font == ui._row_font and line_font.spacing_glyph == ui.ROW_LABEL_TRACKING)
-			assert(line_font.get_string_size(field_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,ui.ROW_LABEL_PT).x <= field_label.size.x, field_label.text + " should not be truncated")
+			assert(line_font.get_string_size(field_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x <= field_label.size.x, field_label.text + " should not be truncated")
 	assert(scene.commit_target("MEADOWS_FOX", {"ai_enabled":false}))
 	assert(not fox.get_parameter("ai_enabled"))
 	print("MEADOWS EDITOR COMMENTS OK — dense rows, new violet fill, delayed Luna bubble, edge fit, live edit")

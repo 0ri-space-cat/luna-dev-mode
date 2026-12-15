@@ -185,10 +185,19 @@ func _tour() -> void:
 	await _drag(_slot(3),_screen(ground))
 	var donut = scene.entities.get_entity("DONUT")
 	assert(not donut.stowed)
-	await _drag(_screen(donut.position - Vector2(0,12)),_slot(4))
+	for tick: int in 115:
+		await physics_frame
+		if donut.motion.grounded: break
+	assert(donut.motion.grounded)
+	var donut_art := donut.get_meta("loose_art") as Sprite2D
+	await _drag(donut_art.get_global_transform_with_canvas().origin,_slot(4))
 	assert(donut.stowed and hud.items[4]=="DONUT")
 	await _drag(hud.tool_center(),_screen(ground+Vector2(-7,50)))
 	assert(not scene.projection.carried)
+	for tick: int in 70:
+		await physics_frame
+		if scene._wand_drop_motion.grounded: break
+	assert(scene._wand_drop_motion.grounded)
 	await _drag(scene._ground_wand.get_global_transform_with_canvas().origin,hud.tool_center())
 	assert(scene.projection.carried)
 	_click(bag)

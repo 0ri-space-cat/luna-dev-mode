@@ -27,16 +27,8 @@ func _edit() -> void:
 		if child is Button:
 			actions.append(child.tooltip_text)
 	assert(actions == ["Закрыть", "Сохранить"])
-	var selection = meadow.selection
-	assert(selection.hud_face.visible and selection.hud_face.texture == hud._bag_art.texture)
-	assert(selection.bounds.is_equal_approx(hud._bag_art.get_global_rect()))
-	selection.step(selection.CURSOR_IN)
-	assert(selection.pointer.scale.is_equal_approx(Vector2(.5, .5)))
-	assert(selection.pointer.position.is_equal_approx(selection.points(0)[0]))
-	var cube: PackedVector2Array = selection.points(selection.GROW)
-	for corner in cube:
-		assert(root.get_visible_rect().has_point(corner))
-	assert(Rect2(cube[4], cube[6] - cube[4]).encloses(selection.bounds))
+	assert(not is_instance_valid(meadow._wand_rain), "HUD fields use the compact window, not a world-target effect.")
+	assert(root.get_visible_rect().encloses(meadow.editor.get_global_rect()))
 
 
 func _submit(n: int) -> void:
@@ -55,7 +47,7 @@ func _test() -> void:
 	hud = meadow.hud
 	_edit()
 	meadow.close_target()
-	assert(not meadow.selection.hud_face.visible)
+	assert(not meadow.editor.visible)
 	# A single editable field on a creature still uses the full v36 shell.
 	meadow.editor.open_target("MEADOWS_FOX", {"tabs":{"Общее":[{"id":"alive","kind":"bool","value":true}]}}, Vector2.ZERO, root.get_visible_rect().size)
 	assert(meadow.editor.size == Vector2(318,410) and meadow.editor.tabs != null)

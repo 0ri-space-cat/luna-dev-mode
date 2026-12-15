@@ -79,6 +79,13 @@ func _capture(name: String) -> void:
 		assert(root.get_texture().get_image().save_png(folder.path_join(name)) == OK)
 
 
+func _settle_item(body: Node) -> void:
+	for tick: int in 115:
+		await physics_frame
+		if body.motion.grounded: break
+	assert(body.motion.grounded)
+
+
 func _test() -> void:
 	if not OS.get_environment("NOTEBOOK_CAPTURE").is_empty():
 		root.content_scale_size = Vector2i(1280,720)
@@ -109,7 +116,7 @@ func _test() -> void:
 
 	await _button(notebook,"new")
 	assert(notebook.mode == "edit" and notebook.host_id.is_empty() and not notebook._controls.has("install"))
-	assert(_count_label(notebook,"Выбрать событие") == 1 and _count_label(notebook,"Что делает") == 1)
+	assert(_count_label(notebook,"Выбрать событие") == 1 and _count_label(notebook,"Результат") == 1)
 	assert(notebook._hover_cards["when"].get_index() < notebook._hover_cards["target"].get_index() and notebook._hover_cards["target"].get_index() < notebook._hover_cards["then"].get_index())
 	assert(not notebook._controls.has("condition"))
 	await process_frame
@@ -124,7 +131,7 @@ func _test() -> void:
 		await _capture("Hover — " + id + ".png")
 		_aim(world,Vector2(10,10))
 		assert(notebook._controls["plus_" + id].visible)
-	assert(_count_label(notebook,"Кто") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
+	assert(_count_label(notebook,"Цель") == 1 and not _has_icon(notebook,"when") and not _has_icon(notebook,"then") and not _has_icon(notebook,"target"))
 	await _capture("01а — Новый скрипт.png")
 	await _button(notebook,"plus_when")
 	assert(_count_label(notebook,"Какое условие?") == 1)
@@ -132,7 +139,7 @@ func _test() -> void:
 	assert(notebook.mode == "edit" and notebook._has_guard())
 	_aim(world,notebook._controls["then"].get_global_rect().get_center())
 	await _button(notebook,"plus_then")
-	assert(notebook.mode == "action_choice" and _count_label(notebook,"Что делает") >= 1)
+	assert(notebook.mode == "action_choice" and _count_label(notebook,"Результат") >= 1)
 	await _button(notebook,"wake")
 	assert(notebook.mode == "edit" and _has_icon(notebook,"then") and not _has_icon(notebook,"when") and not _has_icon(notebook,"target"))
 	assert(not notebook._controls.has("install"))
@@ -147,6 +154,7 @@ func _test() -> void:
 	assert(point.is_finite())
 	_drop(world,donut,point)
 	assert(not donut.stowed and not fox.get_parameter("asleep") and notebook.runs == 0)
+	await _settle_item(donut)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	_key(world,KEY_E)
@@ -214,6 +222,8 @@ func _test() -> void:
 	_click(world,empty,false)
 	assert(donut.stowed)
 	_drop(world,donut,point)
+	assert(not donut.motion.grounded and notebook.runs == 0, "Mouse release is not a landing event.")
+	await _settle_item(donut)
 	assert(not donut.stowed and fox.get_parameter("asleep") and notebook.runs == 1)
 	assert(world.entities.get_entity("DONUT") == donut and world.entities.get_entity(fox.entity_id) == fox)
 	world.hud.bag_open = false

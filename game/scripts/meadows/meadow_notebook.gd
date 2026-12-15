@@ -46,6 +46,9 @@ const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg"
 const DESKTOP_ART = preload("res://assets/meadows_slice/ui/notebook/desktop.svg")
 const DESKTOP_BEVEL = preload("res://assets/meadows_slice/ui/notebook/desktop_bevel.svg")
 const DESKTOP_TITLE = preload("res://assets/meadows_slice/ui/notebook/desktop_title.svg")
+const JournalApps = preload("res://ui/meadows_slice/meadow_yuki_journal_apps.gd")
+const NOTES_ART = preload("res://assets/meadows_slice/ui/notebook/notes_app.svg")
+const MESSAGES_ART = preload("res://assets/meadows_slice/ui/notebook/messages_app.svg")
 const START_SIGIL = preload("res://assets/meadows_slice/ui/notebook/start_sigil.svg")
 const COPIES_ART = preload("res://assets/meadows_slice/ui/notebook/copies.svg")
 const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
@@ -1609,7 +1612,7 @@ func _desktop_button(id: String, caption: String, parent: Control, action: Calla
 
 func _desktop_shortcut(id: String, caption: String, art: Texture2D, rail: Control, action: Callable, active: bool = false) -> Button:
 	var shortcut := _button(id,"",rail,action)
-	shortcut.custom_minimum_size = Vector2(90,74)
+	shortcut.custom_minimum_size = Vector2(90,62)
 	shortcut.tooltip_text = caption
 	shortcut.add_theme_stylebox_override(&"normal",_skin(Color("#6e3e6950") if active else Color.TRANSPARENT,Color.TRANSPARENT,0))
 	shortcut.add_theme_stylebox_override(&"hover",_skin(Color("#f7d8f16b"),Color("#ffe9f3"),0))
@@ -1647,6 +1650,14 @@ func _desktop_list(parent: Control, keys: Array, entries: Dictionary) -> void:
 
 
 func _desktop_program(parent: Control) -> void:
+	if _desktop_app in ["notes","messages"]:
+		var program := JournalApps.new()
+		program.name = "YukiJournalApp"
+		parent.add_child(program)
+		program.dismissed.connect(_desktop_switch.bind(""))
+		if _desktop_app == "notes": program.show_notes()
+		else: program.show_messages()
+		return
 	var shadow := MarginContainer.new()
 	shadow.size_flags_horizontal = SIZE_EXPAND_FILL
 	shadow.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -1661,7 +1672,7 @@ func _desktop_program(parent: Control) -> void:
 	frame.add_child(shell)
 	var caption := _desktop_title(shell)
 	_picture(caption,CODE_ART if _desktop_app == "scripts" else COPIES_ART,23)
-	var name_label := _label("Скрипты" if _desktop_app == "scripts" else "В предметах",true)
+	var name_label := _label("Скрипты" if _desktop_app == "scripts" else "Копии",true)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	name_label.add_theme_color_override(&"font_color",WHITE)
@@ -1686,7 +1697,7 @@ func _desktop_program(parent: Control) -> void:
 		var entries := _my_scripts()
 		_desktop_list(body,entries.keys(),entries)
 		if not copies.is_empty():
-			_section(body,"В предметах")
+			_section(body,"Копии")
 			var recent := _list(body,mini(1,copies.size()))
 			for key in copies:
 				_script_row(recent,key,installed[key],false,false)
@@ -1721,7 +1732,9 @@ func _show_script_list() -> void:
 	rail.custom_minimum_size.x = 100
 	desktop.add_child(rail)
 	_desktop_shortcut("desktop_scripts","Скрипты",CODE_ART,rail,_desktop_switch.bind("scripts"),_desktop_app == "scripts")
-	_desktop_shortcut("desktop_copies","В предметах",COPIES_ART,rail,_desktop_switch.bind("copies"),_desktop_app == "copies")
+	_desktop_shortcut("desktop_notes","Заметки",NOTES_ART,rail,_desktop_switch.bind("notes"),_desktop_app == "notes")
+	_desktop_shortcut("desktop_messages","Сообщения",MESSAGES_ART,rail,_desktop_switch.bind("messages"),_desktop_app == "messages")
+	_desktop_shortcut("desktop_copies","Копии",COPIES_ART,rail,_desktop_switch.bind("copies"),_desktop_app == "copies")
 	var open_area := Control.new()
 	open_area.custom_minimum_size.x = 38
 	desktop.add_child(open_area)
@@ -1738,12 +1751,14 @@ func _show_script_list() -> void:
 		menu.set_anchors_preset(PRESET_BOTTOM_LEFT)
 		menu.offset_left = 3
 		menu.offset_right = 167
-		menu.offset_top = -76
+		menu.offset_top = -146
 		menu.offset_bottom = 0
 		var commands := VBoxContainer.new()
 		menu.add_child(commands)
 		_desktop_button("start_scripts","Скрипты",commands,_desktop_switch.bind("scripts"),CODE_ART)
-		_desktop_button("start_copies","В предметах",commands,_desktop_switch.bind("copies"),COPIES_ART)
+		_desktop_button("start_notes","Заметки",commands,_desktop_switch.bind("notes"),NOTES_ART)
+		_desktop_button("start_messages","Сообщения",commands,_desktop_switch.bind("messages"),MESSAGES_ART)
+		_desktop_button("start_copies","Копии",commands,_desktop_switch.bind("copies"),COPIES_ART)
 
 	var taskbar := PanelContainer.new()
 	taskbar.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_BEVEL,4,6,4))
@@ -1753,7 +1768,11 @@ func _show_script_list() -> void:
 	taskbar.add_child(dock)
 	_desktop_button("start","Пуск",dock,_start_toggle,START_SIGIL,_desktop_start)
 	_desktop_button("task_scripts","Скрипты",dock,_desktop_toggle.bind("scripts"),CODE_ART,_desktop_app == "scripts")
-	_desktop_button("task_copies","В предметах",dock,_desktop_toggle.bind("copies"),COPIES_ART,_desktop_app == "copies")
+	_desktop_button("task_copies","Копии",dock,_desktop_toggle.bind("copies"),COPIES_ART,_desktop_app == "copies")
+	if _desktop_app in ["notes","messages"]:
+		var title := "Заметки" if _desktop_app == "notes" else "Сообщения"
+		var art := NOTES_ART if _desktop_app == "notes" else MESSAGES_ART
+		_desktop_button("task_"+_desktop_app,title,dock,_desktop_toggle.bind(_desktop_app),art,true)
 	_desktop_button("task_new","",dock,_new_script,PLUS_ART).tooltip_text = "Новый скрипт"
 	var stretch := Control.new()
 	stretch.size_flags_horizontal = SIZE_EXPAND_FILL

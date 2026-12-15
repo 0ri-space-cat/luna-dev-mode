@@ -48,6 +48,7 @@ func _test() -> void:
 	var donut = world.entities.get_entity("DONUT")
 	world.hud.bag_open = true
 	_drop(world,donut,_drop_point(world,donut))
+	await _settle_item(donut)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	_key(world,KEY_E)

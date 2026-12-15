@@ -24,6 +24,22 @@ func _test() -> void:
 	assert(notebook._controls.has("start_scripts"))
 	await _button(notebook,"start_scripts")
 	assert(notebook._controls.has("preset") and not notebook._controls.has("start_scripts"))
+	await _button(notebook,"desktop_notes")
+	assert(notebook._desktop_app == "notes" and _count_label(notebook,"Заметки") > 0)
+	assert(_count_label(notebook,"Пончик в лесу") > 0)
+	await _capture("03 — Заметки Юки.png")
+	await _button(notebook,"desktop_messages")
+	assert(notebook._desktop_app == "messages" and _count_label(notebook,"Сообщения") > 0)
+	var journal := notebook.find_child("YukiJournalApp",true,false) as Control
+	assert(journal != null)
+	var oni_tab: Button
+	for control in journal.find_children("*","Button",true,false):
+		if control.text == "Они": oni_tab = control
+	assert(oni_tab != null)
+	oni_tab.pressed.emit()
+	await process_frame
+	assert(_count_label(notebook,"11 из 10.") == 1)
+	await _capture("04 — Сообщения Юки.png")
 	await _button(notebook,"desktop_copies")
 	assert(_count_label(notebook,"Здесь пока пусто") == 1 and not notebook._controls.has("preset"))
 	_key(world,KEY_ESCAPE)
