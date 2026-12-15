@@ -133,6 +133,10 @@ func _test() -> void:
 	world.hud.bag_open = true
 	var point := _drop_point(world,donut)
 	_drop(world,donut,point)
+	for tick: int in 115:
+		await physics_frame
+		if donut.motion.grounded: break
+	assert(donut.motion.grounded)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	_key(world,KEY_E)

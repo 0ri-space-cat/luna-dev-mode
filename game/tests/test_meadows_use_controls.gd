@@ -68,7 +68,19 @@ func _test() -> void:
 	_mouse(_slot(3), true)
 	_mouse(world, false)
 	assert(hud.items[3].is_empty() and not donut.stowed)
-	assert(meadow.entities.get_entity("DONUT") == donut)
+	assert(meadow.entities.get_entity("DONUT") == donut and not donut.motion.grounded)
+	assert(meadow._pending_item_landings.has("DONUT") and not meadow._body_reachable(donut))
+	var rebound := false
+	var fell := false
+	var peak := 0.0
+	for tick: int in 115:
+		await physics_frame
+		peak = maxf(peak,donut.motion.elevation)
+		if donut.motion.vertical_speed < -25.0: fell = true
+		if fell and donut.motion.vertical_speed > 20.0: rebound = true
+		if donut.motion.grounded and not meadow._pending_item_landings.has("DONUT"): break
+	assert(peak > 7.0 and rebound and donut.motion.grounded)
+	assert(not meadow._pending_item_landings.has("DONUT") and donut.recoveries == 0)
 	meadow.moon.direction = &"west"
 	_key(KEY_TAB)
 	assert(meadow._target.is_empty())
@@ -83,7 +95,8 @@ func _test() -> void:
 	assert(not meadow.commit_target("DONUT", {"material": "WOOD"}))
 	assert(meadow.commit_target("DONUT", {"portions": 2}))
 	assert(donut.get_parameter("portions") == 2 and meadow.pause_world.mode.is_empty())
-	_mouse(world - Vector2(0, 12), true)
+	var dropped_art := donut.get_meta("loose_art") as Sprite2D
+	_mouse(dropped_art.get_global_transform_with_canvas().origin, true)
 	_mouse(_slot(4), false)
 	assert(donut.stowed and hud.items[4] == "DONUT")
 	_mouse(world, true)
@@ -96,7 +109,13 @@ func _test() -> void:
 	assert(meadow.projection.carried, "G must not drop a tool")
 	_mouse(tool, true)
 	_mouse(drop, false)
-	assert(not meadow.projection.carried and meadow._ground_wand.visible)
+	assert(not meadow.projection.carried and meadow._ground_wand.visible and not meadow._wand_drop_motion.grounded)
+	var wand_peak := 0.0
+	for tick: int in 70:
+		await physics_frame
+		wand_peak = maxf(wand_peak,meadow._wand_drop_motion.elevation)
+		if meadow._wand_drop_motion.grounded: break
+	assert(wand_peak > 5.0 and wand_peak < peak and meadow._wand_drop_motion.grounded)
 	_key(KEY_ENTER)
 	assert(not meadow.tool_window.visible)
 	_key(KEY_E)

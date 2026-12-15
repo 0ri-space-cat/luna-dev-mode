@@ -2,6 +2,9 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
+const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
+const WAND_REBOUND := .30
+const WAND_RELEASE_SPEED := 108.0
 var vortex: BagVortex
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PrismPaneMotion = preload("res://scripts/meadows/prism_pane_motion.gd")
@@ -109,6 +112,8 @@ var _drag_slot := -1
 var _drag_start := Vector2.ZERO
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
+var _wand_drop_motion := DropMotion.new()
+var _pending_item_landings := {}
 var _showcase_ground: Dictionary = {}
 var _showcase_shadow: GradientTexture2D
 var _luna_tint:=Color.WHITE
@@ -408,6 +413,8 @@ func _physics_process(dt: float) -> void:
 		_route_input = Vector2.ZERO
 	super._physics_process(dt)
 	_update_fox_attachments(dt)
+	_step_ground_wand_drop(dt)
+	_step_item_landings()
 	_route_input = previous_drive
 	world_clock.advance(dt)
 	if is_instance_valid(notebook):
@@ -575,7 +582,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
-	_sync_loose_item_art()
+	_sync_loose_item_art(dt)
 	_sync_dormant_creatures(dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
@@ -1218,9 +1225,15 @@ func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
 	art.set_meta(&"base_size", body.body_size)
 	art.set_meta(&"base_scale", art.scale)
 	art.set_meta(&"base_offset", art.position)
+	# Defaults of ordinary pocket items, including printed copies; edited values
+	# remain on the same body across pickup and subsequent drops.
+	var category: String = body.record.category
+	var mass: float = {"food":.78,"drink":1.55}.get(category,.68)
+	var spring: float = {"food":.55,"drink":.24}.get(category,.38)
+	body.configure_dynamics(mass,spring)
 
 
-func _sync_loose_item_art() -> void:
+func _sync_loose_item_art(dt: float = 0.0) -> void:
 	for id: String in _inventory_bodies:
 		var body := _inventory_bodies[id] as EntityBody
 		if not is_instance_valid(body) or body.stowed:
@@ -1231,6 +1244,9 @@ func _sync_loose_item_art() -> void:
 		var ratio := body.body_size / float(art.get_meta(&"base_size"))
 		art.scale = Vector2(art.get_meta(&"base_scale")) * ratio
 		art.position = Vector2(art.get_meta(&"base_offset")) * ratio - Vector2(0,body.motion.elevation)
+		var spin := float(art.get_meta(&"drop_spin",0.0))
+		var lean := spin * clampf(body.motion.vertical_speed / 145.0,-1.0,1.0)
+		art.rotation = move_toward(art.rotation,lean if not body.motion.grounded else 0.0,dt*4.0)
 
 
 func _body_at_screen(screen: Vector2) -> EntityBody:
@@ -1302,7 +1318,7 @@ func _refresh_ground_wand_art() -> void:
 
 
 func _can_grab_ground_wand(screen: Vector2) -> bool:
-	return not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
+	return not projection.carried and _wand_drop_motion.grounded and _ground_wand.visible and hud.hit(screen).is_empty() \
 		and actor.position.distance_to(projection.ground_position) <= WandPolicy.REACH_PX \
 		and _ground_wand.get_rect().has_point(_ground_wand.get_global_transform_with_canvas().affine_inverse() * screen)
 
@@ -1325,12 +1341,24 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			return
 		if projection.drop_at(point, _entity_location(point)):
 			_refresh_ground_wand_art()
-			_ground_wand.position = point - Vector2(0, height + 5.0)
+			_wand_drop_motion.reset_on_surface(point,height)
+			_wand_drop_motion.add_impulse(WAND_RELEASE_SPEED)
+			_ground_wand.position = point - Vector2(0,height+5.0)
 			_ground_wand.show()
 	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
 		if actor._clear_step(projection.ground_position, actor.motion.elevation) \
 			and projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
 			_ground_wand.hide()
+
+
+func _step_ground_wand_drop(dt: float) -> void:
+	if projection.carried or not _ground_wand.visible:
+		return
+	var point := projection.ground_position
+	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY,_decks,WAND_REBOUND)
+	_ground_wand.position = point - Vector2(0,_wand_drop_motion.elevation+5.0)
+	var tilt := clampf(_wand_drop_motion.vertical_speed / WAND_RELEASE_SPEED,-1.0,1.0) * .32
+	_ground_wand.rotation = move_toward(_ground_wand.rotation,-.50 + tilt,dt*3.0)
 
 
 func tool_is_carried(id: String) -> bool:
@@ -1457,14 +1485,46 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		body.location_id = _entity_location(point)
 		body.motion.reset_on_surface(point, height)
 		body.set_stowed(false)
+		body.motion.landing_contact = Vector3.INF
+		_launch_pocket_drop(body,point,height)
 		body._sync_projection()
 		backpack.items[_drag_slot] = ""
 		hud.slot_selected = -1
-		if is_instance_valid(notebook):
-			notebook.on_dropped(body)
 	else:
 		return
 	_refresh_bag()
+
+
+func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float) -> void:
+	var gravity := float(body.get_parameter("gravity_scale"))
+	var mass := float(body.get_parameter("mass"))
+	var heading := actor.position.direction_to(point)
+	var art := body.get_meta(&"loose_art",null) as Sprite2D
+	if is_instance_valid(art):
+		art.rotation = 0.0
+		art.set_meta(&"drop_spin",.32 if heading.x >= 0.0 else -.32)
+	if gravity <= 0.0:
+		# A held object released at the support in zero gravity stays there.
+		if is_instance_valid(notebook):
+			notebook.on_dropped(body)
+		return
+	var drift := Vector2.ZERO
+	if gravity >= .5 and _can_drop_at(body,point+heading*10.0,height):
+		drift = heading * minf(18.0,12.0/maxf(mass,.05))
+	var takeoff := clampf(110.0/sqrt(maxf(mass,.05)),52.0,150.0)*sqrt(gravity)
+	if body.apply_impulse(drift*mass,takeoff*mass):
+		_pending_item_landings[body.entity_id] = body
+
+
+func _step_item_landings() -> void:
+	for id: String in _pending_item_landings.keys():
+		var body := _pending_item_landings[id] as EntityBody
+		if not is_instance_valid(body) or body.stowed:
+			_pending_item_landings.erase(id)
+		elif body.motion.landing_contact.is_finite() or body.motion.grounded:
+			_pending_item_landings.erase(id)
+			if is_instance_valid(notebook):
+				notebook.on_dropped(body)
 
 
 func _can_drop_at(body: EntityBody, point: Vector2, height: float) -> bool:
