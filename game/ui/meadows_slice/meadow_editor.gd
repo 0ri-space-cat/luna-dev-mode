@@ -16,7 +16,7 @@ const ROW_LABEL_PT := 10
 const ROW_LABEL_TRACKING := -1
 const ROW_LABEL_BOUNDS := Rect2(30,0,140,26)
 # Player-facing captions only; save values, chart keys and permissions are unchanged.
-const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","rideable":"RIDE_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
+const APPROVED_LABELS := {"ai_enabled":"AI_ENABLED","pickable":"PICK_ALLOWED","rideable":"RIDE_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
 
 # Use short names that fit the existing pixel row; keep the English ids for scripts and saves.
 const RUSSIAN_LABELS := {
@@ -83,6 +83,7 @@ var _row_font: FontVariation
 var _relationship_cards := {}
 var _relation_targets := {}
 var _relation_icons := {}
+var _drive_source := {}
 const RELATION_LABELS := {"NEUTRAL":"Нейтрально","FRIEND":"Дружелюбие","HOSTILE":"Враждебность",
 	"AFRAID":"Страх","LOYAL":"Преданность"}
 
@@ -176,6 +177,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		remove_child(child)
 		child.queue_free()
 	entries = editable_tabs(spec.get("tabs", {}))
+	_drive_source = spec.get("drive_source",{})
 	_relationship_cards = spec.get("relationships", {}).duplicate()
 	_relation_targets = spec.get("relation_targets", {}).duplicate()
 	_relation_icons = spec.get("relation_icons", {}).duplicate()
@@ -348,7 +350,19 @@ func show_tab(tab: String) -> void:
 		_draw_relationship_cards()
 		return
 	var i := 0
-	for field in entries[tab]:
+	var fields: Array = entries[tab].duplicate()
+	if tab == "Разум" and not _drive_source.is_empty():
+		var ai_index := -1
+		for field_index: int in fields.size():
+			if fields[field_index]["id"] == "ai_enabled":
+				ai_index = field_index
+				break
+		if ai_index >= 0:
+			var ai_field: Dictionary = fields[ai_index]
+			fields = fields.filter(func(field): return field["id"] != "control_source")
+			if not pending.get("ai_enabled",ai_field["value"]):
+				fields.insert(ai_index+1,_drive_source)
+	for field: Dictionary in fields:
 		var key: String = field["id"]
 		var value: Variant = pending.get(key,field.get("value",false))
 		var row := ColorRect.new()
@@ -357,7 +371,7 @@ func show_tab(tab: String) -> void:
 		row.clip_contents = true
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		list.add_child(row)
-		row.set_meta("comment_field", key)
+		row.set_meta("comment_field", field.get("comment_key",key))
 		_comment_rows.append(row)
 		var accent := Panel.new()
 		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -367,13 +381,13 @@ func show_tab(tab: String) -> void:
 		accent.hide()
 		row.set_meta("hover_accent", accent)
 
-		var caption := str(APPROVED_LABELS.get(key.to_lower(),field.get("label",key))).to_upper()
+		var caption := str(field["label"] if field.has("caption_ru") else APPROVED_LABELS.get(key.to_lower(),field.get("label",key))).to_upper()
 		var field_label := _label(row,ROW_LABEL_BOUNDS,caption,ROW_LABEL_PT)
 		field_label.add_theme_font_override("font",_row_font)
 		field_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.set_meta("caption", field_label)
 		row.set_meta("latin_caption", caption)
-		row.set_meta("russian_caption", str(RUSSIAN_LABELS.get(key.to_lower(),field.get("display_name",caption))).to_upper())
+		row.set_meta("russian_caption", str(field.get("caption_ru",RUSSIAN_LABELS.get(key.to_lower(),field.get("display_name",caption)))).to_upper())
 		_set_row_caption(row,false)
 		var icon := _parameter_icon(key)
 		if icon != null:
@@ -388,6 +402,7 @@ func show_tab(tab: String) -> void:
 				var opt: Dictionary = field["choices"][i_opt]
 				drop.add_item(opt.get("name",str(opt["value"])))
 				drop.set_item_metadata(i_opt,opt["value"])
+				drop.set_item_disabled(i_opt,opt.get("disabled",false))
 				if opt["value"] == value: drop.select(i_opt)
 			if field.has("focus_target"):
 				drop.item_selected.connect(func(idx: int):
@@ -617,7 +632,13 @@ func _add_switch(row: Control, key: String, value: bool) -> void:
 	row.add_child(sw)
 	_layout(sw,Rect2(192,0,52,26))
 	var picture := _texture(row,_switch_skin(value),Rect2(192,0,52,26))
-	sw.toggled.connect(func(on: bool):pending[key]=on;picture.texture=_switch_skin(on))
+	sw.toggled.connect(func(on: bool):
+		pending[key] = on
+		picture.texture = _switch_skin(on)
+		if key == "ai_enabled" and not _drive_source.is_empty():
+			if on:
+				pending.erase("control_source")
+			show_tab.call_deferred("Разум"))
 	controls[key] = sw
 
 

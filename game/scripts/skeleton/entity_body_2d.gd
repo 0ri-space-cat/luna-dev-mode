@@ -366,6 +366,8 @@ func set_parameter(key: String, value: Variant) -> bool:
 		if not checked["ok"]:
 			return false
 		record.parameters[key] = checked["value"]
+		if key == "control_source":
+			mirror_source_id = ""
 		_stop_active_motion()
 		return true
 	if key == "alive" or key == "asleep":
@@ -953,6 +955,8 @@ func _physics_process(delta: float) -> void:
 				thrust_requested = false
 				_autonomous_flight_engaged = false
 			direction = _wander_on_support(delta)
+	elif not mirror_source_id.is_empty():
+		_drive_from_mirror()
 	elif not accepts_player_input():
 		_stop_active_motion()
 	super._physics_process(delta)
@@ -1178,23 +1182,88 @@ func _update_wall_mask(feet: float) -> void:
 			collision_mask |= BODY_OBSTACLE_LAYER
 
 
+var mirror_source_id := ""
+var _mirror_was_grounded := false
+
+
+func can_mirror(candidate: Node) -> bool:
+	if not is_instance_valid(candidate) or candidate == self or world_registry == null or not candidate.has_method("can_mirror") \
+			or candidate.get_world_location_id() != get_world_location_id() or candidate.stowed:
+		return false
+	var seen := {entity_id:true}
+	var cursor := candidate
+	while is_instance_valid(cursor):
+		if not cursor.has_method("can_mirror"):
+			return false
+		if seen.has(cursor.entity_id):
+			return false
+		seen[cursor.entity_id] = true
+		if cursor.mirror_source_id.is_empty():
+			return true
+		cursor = world_registry.get_entity(cursor.mirror_source_id) as Node
+	return true
+
+
+func set_mirror_source(candidate: Node) -> bool:
+	if get_parameter("ai_enabled") or not can_mirror(candidate):
+		return false
+	if not set_parameter("control_source","NONE"):
+		return false
+	mirror_source_id = candidate.entity_id
+	_mirror_was_grounded = candidate.motion.grounded
+	return true
+
+
+func active_mirror_source() -> Node:
+	if mirror_source_id.is_empty() or world_registry == null or get_parameter("ai_enabled"):
+		return null
+	var other := world_registry.get_entity(mirror_source_id) as Node
+	if not can_mirror(other) or not other._can_act() or not other.visible or other.is_carried():
+		return null
+	return other
+
+
+func _drive_from_mirror() -> void:
+	var source := active_mirror_source()
+	if source == null:
+		_mirror_was_grounded = false
+		_stop_active_motion()
+		return
+	direction = source.direction.limit_length()
+	swim_intent = source.swim_intent if can_swim() else 0.0
+	thrust_requested = can_fly() and source.thrust_requested
+	if _mirror_was_grounded and not source.motion.grounded and source.motion.vertical_speed > 0.0 \
+			and motion.grounded:
+		jump()
+	_mirror_was_grounded = source.motion.grounded
+
+
 func accepts_player_input() -> bool:
 	return _can_act() and not get_parameter("ai_enabled") and get_parameter("control_source") == "PLAYER"
 
 
 func control_snapshot() -> Dictionary:
-	return {"ai_enabled": get_parameter("ai_enabled"), "control_source": get_parameter("control_source")}
+	var data := {"ai_enabled": get_parameter("ai_enabled"), "control_source": get_parameter("control_source")}
+	if not mirror_source_id.is_empty():
+		data["mirror_source"] = mirror_source_id
+	return data
 
 
 func restore_control(state: Variant) -> bool:
-	if not state is Dictionary or state.size() != 2:
+	if not state is Dictionary or state.size() != 2 + int(state.has("mirror_source")):
 		return false
 	var autonomy: Variant = state.get("ai_enabled")
 	var source: Variant = state.get("control_source")
 	if not autonomy is bool or not source is String or source not in ["NONE", "PLAYER"]:
 		return false
+	var mirror: Variant = state.get("mirror_source","")
+	if not mirror is String or (state.has("mirror_source") and (source != "NONE" \
+			or not mirror.is_valid_identifier() or mirror == entity_id or mirror.length() > 96)):
+		return false
 	record.parameters["ai_enabled"] = autonomy
 	record.parameters["control_source"] = source
+	mirror_source_id = mirror
+	_mirror_was_grounded = false
 	return true
 
 

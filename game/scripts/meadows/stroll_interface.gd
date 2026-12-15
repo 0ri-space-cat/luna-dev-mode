@@ -32,6 +32,7 @@ const TURTLE_CELS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/turtle/turtle-3.webp"),
 ]
 
+const DormantArt = preload("res://assets/meadows_slice/characters/dormant.gdshader")
 const SharedIcons = preload("res://scripts/meadows/yuki_icons.gd")
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
@@ -575,6 +576,7 @@ func _process(dt: float) -> void:
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
 	_sync_loose_item_art()
+	_sync_dormant_creatures(dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:
@@ -588,6 +590,35 @@ func _process(dt: float) -> void:
 		get_window().has_focus() and _can_use_scene_controls() and not (is_instance_valid(remote) and remote.has_focus_mode()) and _drag_id.is_empty() and not _pane_motion.dragging, dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
+
+func _sync_dormant_creatures(dt: float) -> void:
+	if not is_instance_valid(actor):
+		return
+	for id: String in entities.list_ids():
+		var body := entities.get_entity(id) as EntityBody
+		if body == actor or body.stowed or not body.get_parameter("alive"):
+			continue
+		var art := _visual_for_target(id)
+		if not is_instance_valid(art):
+			continue
+		var inactive: bool = not body.get_parameter("ai_enabled") and not body.accepts_player_input() \
+			and body.active_mirror_source() == null
+		var strength := float(art.get_meta("dormant_strength",0.0))
+		var next := move_toward(strength,.70 if inactive else 0.0,dt*3.5)
+		if is_equal_approx(strength,next):
+			continue
+		art.set_meta("dormant_strength",next)
+		if art.has_method("set_dormant_strength"):
+			art.set_dormant_strength(next)
+		else:
+			if art.material == null:
+				var skin := ShaderMaterial.new()
+				skin.shader = DormantArt
+				art.material = skin
+			var skin := art.material as ShaderMaterial
+			if skin != null and skin.shader == DormantArt:
+				skin.set_shader_parameter("dormant",next)
+
 
 func can_pick_advanced() -> bool:
 	return vortex == null and is_instance_valid(actor) and actor.accepts_player_input() and developer_demo 		and access.wand_mode==AccessState.DEVELOPER and projection.carried and hud.active_tool()=="wand"
@@ -930,11 +961,15 @@ func target_schema(id: String) -> Dictionary:
 		"LUNA","PORTRAIT":
 			var tabs: Dictionary={}
 			for field in SELF_FIELDS:
-				if not actor.can_edit_parameter(field):continue
+				if field == "control_source" or not actor.can_edit_parameter(field):continue
 				var spec:=parameters.get_spec("player",field).duplicate()
 				if spec.is_empty():continue
 				spec["value"]=actor.get_parameter(field)
 				if field == "size": spec["label"] = "SIZE"
+				if field == "ai_enabled":
+					spec["label"] = "AUTONOMY"
+					spec["caption_ru"] = "НЕЗАВИСИМОСТЬ"
+					spec["comment_key"] = "autonomy"
 				var tab: String="Физика" if field in ["gravity_scale","speed","size"] else "Разум"
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
@@ -1461,12 +1496,34 @@ func _item_is_in_front(body: EntityBody) -> bool:
 		and Vector2.from_angle(direction * PI / 4.0).dot(gap.normalized()) >= .70
 
 
+func _drive_source_choices(body: EntityBody) -> Array[Dictionary]:
+	var options: Array[Dictionary] = [
+		{"name":"Никто","value":"NONE"}, {"name":"Игрок","value":"PLAYER"}
+	]
+	for id: String in entities.list_ids():
+		var other := entities.get_entity(id) as EntityBody
+		if not is_instance_valid(other) or other == actor or not other._can_act() \
+				or not other.visible or other.is_attached() or not body.can_mirror(other):
+			continue
+		var visual := _visual_for_target(id)
+		if not is_instance_valid(visual) or not get_viewport_rect().intersects(
+				visual.get_global_transform_with_canvas() * visual.get_rect()):
+			continue
+		options.append({"name":other.record.display_name,"value":"MIRROR:" + id})
+	if not body.mirror_source_id.is_empty():
+		var assigned := "MIRROR:" + body.mirror_source_id
+		if not options.any(func(option): return option["value"] == assigned):
+			options.append({"name":"Вне экрана","value":assigned,"disabled":true})
+	return options
+
+
 func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if not is_instance_valid(body) or not projection.carried or hud.active_tool() != "wand" or not _item_is_in_front(body):
 		return {}
 	if body == actor:
 		return {}
 	var tabs := {}
+	var drive_source := {}
 	for tab: String in Parameters.EDITOR_TABS:
 		if tab in ["Облик","Отношения"]:
 			continue # Repainting is the Remote's job; relations use a separate card view.
@@ -1480,14 +1537,21 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			# Loose objects use the same physical fields as fauna. Food retains its own use fields.
 			if _inventory_bodies.has(body.entity_id) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
 				continue
-			if key == "control_source" and body.get_parameter("ai_enabled"):
-				continue
 			if key in Parameters.FOX_FIELDS or not body.can_edit_parameter(key):
 				continue
 			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
 				continue
 			var field: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
 			field["value"] = body.get_parameter(key)
+			if key == "control_source":
+				if not body.get_parameter("alive"):
+					continue # Inanimate props still need to be brought to life before they can walk.
+				field["choices"] = _drive_source_choices(body)
+				if not body.mirror_source_id.is_empty():
+					field["value"] = "MIRROR:" + body.mirror_source_id
+				drive_source = field
+				if body.get_parameter("ai_enabled"):
+					continue
 			if key == "size": field["label"] = "SIZE"
 			if key == "behavior_mode":
 				for choice: Dictionary in field["choices"]:
@@ -1503,6 +1567,8 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			tabs[tab] = applicable
 	if tabs.is_empty(): return {}
 	var schema := {"title":str(ITEM_NAMES.get(body.entity_id,body.record.display_name)),"tabs":tabs}
+	if not drive_source.is_empty():
+		schema["drive_source"] = drive_source
 	if body.uses_relation_cards and body.can_edit_parameter("luna_relation") \
 			and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"luna_relation"):
 		schema["relationships"] = body.relation_cards()
@@ -1586,6 +1652,17 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 			if not spec["relation_targets"].has(key) or pending_cards[key] not in EntityBody.RELATION_CARD_VALUES + ["LOVE"]:
 				return false
 	var allowed := {}
+	var staged_source: Variant = values.get("control_source")
+	var donor: EntityBody
+	if values.has("control_source"):
+		var available: Array = spec.get("drive_source",{}).get("choices",[])
+		if not staged_source is String or not available.any(func(option):
+				return option["value"] == staged_source and not option.get("disabled",false)):
+			return false
+		if staged_source.begins_with("MIRROR:"):
+			donor = entities.get_entity(staged_source.trim_prefix("MIRROR:")) as EntityBody
+			if not body.can_mirror(donor):
+				return false
 	for tab: String in spec["tabs"]:
 		for field: Dictionary in spec["tabs"][tab]:
 			if not field.get("readonly",false):
@@ -1593,14 +1670,18 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 				if field.has("focus_target") and str(values.get("behavior_mode",body.get_parameter("behavior_mode"))) in ["FOLLOW","CHASE","FLEE"]:
 					allowed["target_group"] = true
 	for key: String in values:
-		if key == "relationship_cards": continue
+		if key in ["relationship_cards","control_source"]: continue
 		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
 			editor.reject_value(key, "Этот параметр недоступен или значение не подходит.")
 			return false
 	for key: String in values:
-		if key == "relationship_cards": continue
+		if key in ["relationship_cards","control_source"]: continue
 		if not request_wand_parameter_edit(id, key, values[key]):
 			editor.reject_value(key, "Объект не принимает это значение.")
+			return false
+	if values.has("control_source"):
+		var ok := body.set_mirror_source(donor) if donor != null else request_wand_parameter_edit(id,"control_source",staged_source)
+		if not ok:
 			return false
 	if values.has("relationship_cards"):
 		body.set_relation_cards(pending_cards)

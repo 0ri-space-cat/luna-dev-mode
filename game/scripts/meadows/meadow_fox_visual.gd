@@ -100,6 +100,14 @@ func _ready() -> void:
 	_update_cel(0,0.0)
 	_apply_coat_palette()
 
+func set_dormant_strength(strength: float) -> void:
+	var layer := material as ShaderMaterial
+	if layer != null:
+		layer.set_shader_parameter("dormant",strength)
+	if is_instance_valid(_rider_material):
+		_rider_material.set_shader_parameter("dormant",strength)
+
+
 func set_coat_palette(id: StringName) -> bool:
 	if _coat_layers.is_empty() or (id != &"original" and not coat_palettes.has(id)):
 		return false

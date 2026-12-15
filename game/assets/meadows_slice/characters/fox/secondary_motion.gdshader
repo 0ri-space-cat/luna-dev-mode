@@ -1,4 +1,5 @@
 shader_type canvas_item;
+uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 // Source-pixel pose is unchanged at the paws and face. Only the free end of
 // the tail shifts; clock comes from physics so editing freezes the gesture.
 uniform float tail_phase = 0.0;
@@ -71,4 +72,6 @@ void fragment() {
 			* (1.0 - smoothstep(0.74, 0.80, uv.y));
 		COLOR.a *= max(head_front, tail_front);
 	}
+	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
+	COLOR.rgb = mix(COLOR.rgb, vec3(luma), dormant);
 }

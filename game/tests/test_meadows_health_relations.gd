@@ -57,6 +57,8 @@ func _test() -> void:
 	assert(meadow.press_tab(empty_point))
 	meadow.hold_step(3.1)
 	assert(meadow.open_target("LUNA"))
+	meadow.editor.show_tab("Разум")
+	assert(meadow.editor.entries["Разум"][0]["label"] == "AUTONOMY" and not meadow.editor.controls.has("control_source"))
 	assert(not meadow.editor.entries.has("Облик") and not meadow.editor._tab_tiles.has("Облик"))
 	assert(meadow.editor.entries["Физика"].any(func(field): return field["id"] == "size"))
 	assert(not meadow.commit_target("LUNA",{"color":Color("#b790dd")}))
