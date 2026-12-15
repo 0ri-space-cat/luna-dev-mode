@@ -1,5 +1,10 @@
 extends Node
 ## Thin alpha adapters. Progress, secret reveals and time rewind remain separate.
+const Bestiary = preload("res://ui/meadows_slice/meadow_bestiary_panel.gd")
+const PortalPair = preload("res://scripts/meadows/meadow_portal_pair.gd")
+const Stamp = preload("res://ui/meadows_slice/meadow_stamp_picker.gd")
+const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
+const GRAVITY_LABELS := ["Обычная","Слабее","Едва тянет","Сильнее"]
 const PullFX = preload("res://scripts/meadows/meadow_pull_fx.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const MotionRewind = preload("res://scripts/meadows/meadow_motion_rewind.gd")
@@ -25,10 +30,16 @@ var scanner_panel := Scanner.new()
 var tama_shell := Tama.new()
 var catalog_panel := Catalog.new()
 var lab_panel := Lab.new()
+var stamp_panel := Stamp.new()
+var field_guide := Bestiary.new()
+var portals := PortalPair.new()
+var _encountered := {}
 var tama_studio := Studio.new()
 var lantern_on := false
 var rewind_motion := MotionRewind.new()
 var camera_locked := false
+var gravity_index := 0
+var compass_feedback := 0.0
 var camera_change := 0.0
 var _pull_cooldown := 0.0
 var lantern_sprite := Sprite2D.new()
@@ -44,6 +55,11 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	overlay.add_child(catalog_panel)
 	overlay.add_child(lab_panel)
 	overlay.add_child(tama_studio)
+	overlay.add_child(stamp_panel)
+	overlay.add_child(field_guide)
+	view.layer.add_child(portals)
+	portals.setup(view)
+	stamp_panel.dismissed.connect(_close_preview)
 	tama_shell.edit_requested.connect(_open_tama_workshop)
 	tama_studio.dismissed.connect(_leave_tama_workshop)
 	catalog_panel.dismissed.connect(_close_preview)
@@ -72,10 +88,12 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 		preview.call_deferred("catalog")
 	elif "--qa-lab-ui" in switches:
 		preview.call_deferred("lab")
+	elif "--qa-stamp-ui" in switches:
+		preview.call_deferred("stamp")
 
 
 func has_window() -> bool:
-	return clock_panel.visible or not _qa_preview.is_empty()
+	return clock_panel.visible or field_guide.visible or not _qa_preview.is_empty()
 
 
 func route(event: InputEvent) -> bool:
@@ -85,6 +103,7 @@ func route(event: InputEvent) -> bool:
 			and view._event_key(event) in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
 		if tama_studio.visible: _leave_tama_workshop()
 		elif not _qa_preview.is_empty(): _close_preview()
+		elif field_guide.visible: field_guide.hide()
 		else: clock_panel.hide()
 		view.get_viewport().set_input_as_handled()
 	return true # UI still receives mouse input. No fall-through to spells, drag or TAB.
@@ -112,16 +131,77 @@ func resize() -> void:
 
 
 func physics_tick(dt: float) -> void:
+	compass_feedback = maxf(0.0,compass_feedback-dt)
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
 	if view.tool_is_carried("time-button"):
 		rewind_motion.tick(view,dt)
 	var pace: float = view.world_clock.scale()
+	var gravity := float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.0
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as SkeletonElevationBody2D
 		if body != null:
 			# Keep the player moving at normal speed while the environment changes pace.
 			body.world_motion_scale = 1.0 if body == view.actor else pace
+			body.world_gravity_multiplier = gravity
+
+
+func open_field_guide() -> bool:
+	if view.hud.active_tool() != "bestiary" or not view.tool_is_carried("bestiary") \
+			or not view._can_use_scene_controls() or has_window():
+		return false
+	view.fire.cancel_windup()
+	view.apply_player_input(Vector2.ZERO)
+	_observe_fauna()
+	field_guide.present(_encountered.values(),false)
+	return true
+
+
+func _observe_fauna() -> void:
+	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or not _qa_preview.is_empty() or view.editor.visible:
+		return
+	var from := Vector3(view.actor.position.x,view.actor.position.y,view.actor.motion.elevation+30.0)
+	for id: String in view.entities.list_ids():
+		var body := view.entities.get_entity(id) as Body
+		if body == null or body.stowed or not body.is_visible_in_tree() or not body.get_parameter("alive") \
+				or body.get_world_location_id() != view.actor.get_world_location_id():
+			continue
+		var kind: String = body.record.category
+		if kind not in ["fox","turtle","cat"] or _encountered.has(kind):
+			continue # No hidden entries or emots are inferred from the art bank.
+		var art: Sprite2D = view._visual_for_target(id)
+		if art == null or art.texture == null or not art.is_visible_in_tree() \
+				or not view.get_viewport_rect().has_point((art.get_global_transform_with_canvas()*art.get_rect()).get_center()):
+			continue
+		var sight := Vector3(body.position.x,body.position.y,body.motion.elevation+16.0)
+		if not Body.segment_clears_walls(from,sight,view._walls):
+			continue
+		_encountered[kind] = {"id":kind,"label":body.record.display_name,"encountered":true,
+			"icon":Icons.species(kind),"portrait":art.texture,
+			"description":{"fox":"На прогулке часто останавливается принюхаться.",
+				"turtle":"Неторопливо обходит поляну и отдыхает у берега."}.get(kind,"")}
+
+
+func place_portal(screen: Vector2, clear := false) -> bool:
+	if view.hud.active_tool() != "portal-gun" or not view.tool_is_carried("portal-gun") \
+			or not view._can_use_scene_controls() or has_window():
+		return false
+	if clear: portals.clear_pair()
+	else: portals.place_at_screen(screen)
+	return true
+
+
+func cycle_compass() -> bool:
+	if view.hud.active_tool() != "compass" or not view.tool_is_carried("compass") \
+			or not view._can_use_scene_controls() or has_window():
+		return false
+	gravity_index = (gravity_index+1) % Mountain.STRENGTHS.size()
+	compass_feedback = 1.25
+	return true
+
+
+func compass_caption() -> String:
+	return GRAVITY_LABELS[gravity_index]
 
 
 func toggle_camera() -> bool:
@@ -183,7 +263,8 @@ func press_time_button() -> bool:
 	if view.hud.active_tool() != "time-button" or not view.tool_is_carried("time-button") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
-	rewind_motion.rewind(view)
+	if rewind_motion.rewind(view):
+		portals.reset_traveler_trace()
 	return true # Consume the press even when safe local history is not available.
 
 
@@ -200,6 +281,7 @@ func step() -> void:
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
 		clock_panel.hide()
 	_sync_lantern()
+	_observe_fauna()
 
 
 func _sync_lantern() -> void:
@@ -234,7 +316,7 @@ func _halo() -> GradientTexture2D:
 
 ## These panels are visually reviewable without inventing abilities or a creature.
 func preview(which: String) -> bool:
-	if not view.developer_demo or which not in ["scanner","tamagotchi","catalog","lab"] or not view._can_use_scene_controls() or has_window():
+	if not view.developer_demo or which not in ["scanner","tamagotchi","catalog","lab","stamp"] or not view._can_use_scene_controls() or has_window():
 		return false
 	view.apply_player_input(Vector2.ZERO)
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
@@ -250,6 +332,8 @@ func preview(which: String) -> bool:
 				{"id":"fox","label":"Лисичка","group":"Луговая фауна","portrait":view._fox_cel.texture if is_instance_valid(view._fox_cel) else Icons.species("fox"),"studied":true},
 				{"id":"turtle","label":"Черепашка","group":"Луговая фауна","portrait":view.TURTLE_CELS[0],"studied":true},
 			],[],false)
+		"stamp":
+			stamp_panel.present([])
 		"lab":
 			var elements: Array[Dictionary] = []
 			for id: String in Recipes.ELEMENTS:
@@ -288,4 +372,5 @@ func _close_preview() -> void:
 	tama_studio.hide()
 	catalog_panel.hide()
 	lab_panel.hide()
+	stamp_panel.hide()
 	view.pause_world.finish()

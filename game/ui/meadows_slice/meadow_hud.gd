@@ -652,6 +652,25 @@ func _draw() -> void:
 		word(Vector2(470,697),labels.get(items[slot_selected],""),12,Color("#fff2ff"))
 	draw_set_transform(tool_center(),0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
 	draw_tools()
+	var tools = owner_view.utility_artifacts
+	if is_instance_valid(tools) and active_tool() == "portal-gun":
+		var mask: int = tools.portals.pair_mask()
+		for i: int in 2:
+			var dot := Vector2(-7 + 14*i,-59)
+			var color := Color("#75cfff") if i == 0 else Color("#ffc36f")
+			draw_circle(dot,5.0,Color("#302044"),true,-1.0,true)
+			if mask & (1 << i):
+				draw_circle(dot,3.8,color,true,-1.0,true)
+			else:
+				draw_arc(dot,3.7,0,TAU,18,color,1.0,true)
+	if is_instance_valid(tools) and active_tool() == "compass" and tools.compass_feedback > 0.0:
+		var tag: String = tools.compass_caption()
+		var width := PIXEL.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+		var opacity := clampf(tools.compass_feedback*3.0,0.0,1.0)
+		var r := Rect2(-width*.5-7,-69,width+14,21)
+		draw_rect(r,Color("#302044")*Color(1,1,1,opacity))
+		draw_rect(r,Color("#bfafe0")*Color(1,1,1,opacity),false,1)
+		draw_string(PIXEL,Vector2(-width*.5,-55),tag,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#fff5db")*Color(1,1,1,opacity))
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if wheel_open:
 		var hub := wheel_center()

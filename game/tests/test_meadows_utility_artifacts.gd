@@ -56,6 +56,18 @@ func _test() -> void:
 	await _capture("02 — Фонарь Тоффи")
 	_key(world,KEY_E)
 	assert(not tools.lantern_light.enabled)
+	assert(world.hud.activate_tool("compass"))
+	_key(world,KEY_E)
+	await physics_frame
+	await physics_frame
+	assert(world.actor.world_gravity_multiplier == .5 and tools.compass_caption() == "Слабее")
+	assert(not tools.has_window())
+	_key(world,KEY_E)
+	_key(world,KEY_E)
+	_key(world,KEY_E)
+	await physics_frame
+	await physics_frame
+	assert(world.actor.world_gravity_multiplier == 1.0)
 	assert(world.hud.activate_tool("wand"))
 	assert(tools.preview("scanner"))
 	assert(tools.scanner_panel.visible and world.pause_world.mode == "editor")
@@ -79,6 +91,10 @@ func _test() -> void:
 	assert(tools.preview("lab") and tools.lab_panel.visible)
 	assert(tools.lab_panel._result.text == "Каменное зелье" and tools.lab_panel._brew.disabled)
 	await _capture("06 — Лаборатория Мии")
+	_key(world,KEY_ESCAPE)
+	assert(not tools.has_window() and world.pause_world.mode.is_empty())
+	assert(tools.preview("stamp") and tools.stamp_panel.visible and tools.stamp_panel._select.disabled)
+	await _capture("08 — Штамп реальности")
 	_key(world,KEY_ESCAPE)
 	assert(not tools.has_window() and world.pause_world.mode.is_empty())
 	print("MEADOWS ARTIFACTS OK — pace affects world not player, live lantern switch, scanner and care visual test modes")

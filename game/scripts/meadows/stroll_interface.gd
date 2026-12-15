@@ -420,6 +420,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.physics_tick(dt)
 	super._physics_process(dt)
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.portals.tick(dt)
 	_update_fox_attachments(dt)
 	_step_ground_wand_drop(dt)
 	_step_item_landings()
@@ -771,13 +773,14 @@ func _input(event: InputEvent) -> void:
 				var pocket_active: bool = hud.slot_selected >= 0 and hud.slot_selected < backpack.items.size() \
 					and not backpack.items[hud.slot_selected].is_empty()
 				var utility_used := not pocket_active and is_instance_valid(utility_artifacts) \
-					and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() \
+					and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
+						or utility_artifacts.place_portal(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position(),event.shift_pressed)
 						or utility_artifacts.pull_item(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()))
 				if not utility_used and not _try_fox_interaction(event.shift_pressed):
 					_apply_active(get_viewport().get_mouse_position(), true)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				var opened := is_instance_valid(utility_artifacts) and utility_artifacts.open_hourglass()
+				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
@@ -1158,8 +1161,8 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	var slot: int = hud.slot_selected
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
 		if not keyboard and is_instance_valid(utility_artifacts) \
-				and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() \
-				or utility_artifacts.pull_item(screen)):
+				and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
+				or utility_artifacts.place_portal(screen) or utility_artifacts.pull_item(screen)):
 			return true
 		return request_cast_at(screen)
 	var id: String = backpack.items[slot]
