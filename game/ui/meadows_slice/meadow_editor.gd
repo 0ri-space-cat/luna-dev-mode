@@ -18,6 +18,18 @@ const ROW_LABEL_BOUNDS := Rect2(30,0,140,26)
 # Player-facing captions only; save values, chart keys and permissions are unchanged.
 const APPROVED_LABELS := {"ai_enabled":"AI_AUTONOMY","pickable":"PICK_ALLOWED","rideable":"RIDE_ALLOWED","alive":"IS_ALIVE","is_alive":"IS_ALIVE","asleep":"IS_ASLEEP"}
 
+# Use short names that fit the existing pixel row; keep the English ids for scripts and saves.
+const RUSSIAN_LABELS := {
+	"alive":"ЖИЗНЬ", "asleep":"СОН", "health":"ЗДОРОВЬЕ", "size":"РАЗМЕР", "color":"ЦВЕТ",
+	"mass":"МАССА", "gravity_scale":"ГРАВИТАЦИЯ", "bounciness":"ПРЫГУЧЕСТЬ", "speed":"СКОРОСТЬ",
+	"rideable":"МОЖНО ОСЕДЛАТЬ", "pickable":"МОЖНО ПОДНЯТЬ", "edible":"СЪЕДОБНОСТЬ", "portions":"КОЛИЧЕСТВО",
+	"ai_enabled":"АКТИВНОСТЬ ИИ", "autonomy":"НЕЗАВИСИМОСТЬ", "control_source":"ИСТОЧНИК УПРАВЛЕНИЯ",
+	"behavior_mode":"ПОВЕДЕНИЕ", "target_group":"ЦЕЛЬ", "sense_range":"ДАЛЬНОСТЬ ЗРЕНИЯ",
+	"follow_distance":"ДИСТАНЦИЯ", "luna_relation":"ОТНОШЕНИЕ К ЛУНЕ",
+	"mana":"МАНА", "stamina":"ВЫНОСЛИВОСТЬ", "zoom":"МАСШТАБ КАРТЫ", "slot_capacity":"ВМЕСТИМОСТЬ",
+	"collision":"СТОЛКНОВЕНИЕ",
+}
+
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
@@ -64,6 +76,7 @@ var comment_avoid: Array[Rect2] = []
 var _comment_rows: Array[Control] = []
 var _comment_fade: Tween
 var _hover_row: Control
+var _caption_tween: Tween
 var _row_focus_style: StyleBoxFlat
 var _row_font: FontVariation
 
@@ -317,9 +330,10 @@ func show_tab(tab: String) -> void:
 		var field_label := _label(row,ROW_LABEL_BOUNDS,caption,ROW_LABEL_PT)
 		field_label.add_theme_font_override("font",_row_font)
 		field_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		if _row_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,ROW_LABEL_PT).x > ROW_LABEL_BOUNDS.size.x:
-			field_label.mouse_filter = Control.MOUSE_FILTER_PASS
-			field_label.tooltip_text = caption
+		row.set_meta("caption", field_label)
+		row.set_meta("latin_caption", caption)
+		row.set_meta("russian_caption", str(RUSSIAN_LABELS.get(key.to_lower(),field.get("display_name",caption))).to_upper())
+		_set_row_caption(row,false)
 		var icon := _parameter_icon(key)
 		if icon != null:
 			var glyph := _texture(row,icon,Rect2(2,1,24,24))
@@ -472,14 +486,33 @@ func _clear_comment() -> void:
 		_comment_panel.hide()
 
 
+func _set_row_caption(row: Control, translated: bool) -> void:
+	var label := row.get_meta("caption") as Label
+	var words := str(row.get_meta("russian_caption" if translated else "latin_caption"))
+	var points := ROW_LABEL_PT
+	while points > 7 and _row_font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > ROW_LABEL_BOUNDS.size.x:
+		points -= 1
+	label.add_theme_font_size_override("font_size",points)
+	label.text = words
+	label.modulate.a = 1.0
+
+
 func _set_row_hover(row: Control) -> void:
 	if _hover_row == row:
 		return
+	if is_instance_valid(_caption_tween):
+		_caption_tween.kill()
 	if is_instance_valid(_hover_row):
 		(_hover_row.get_meta("hover_accent") as Panel).hide()
+		_set_row_caption(_hover_row,false)
 	_hover_row = row
 	if is_instance_valid(_hover_row):
 		(_hover_row.get_meta("hover_accent") as Panel).show()
+		_set_row_caption(_hover_row,true)
+		var label := _hover_row.get_meta("caption") as Label
+		label.modulate.a = .62
+		_caption_tween = create_tween()
+		_caption_tween.tween_property(label,"modulate:a",1.0,.13)
 
 
 func _clear_row_hover() -> void:

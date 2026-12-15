@@ -30,7 +30,7 @@ func _test() -> void:
 	await _tap("tool_gravity_scale")
 	book._controls.gravity_slider.value = 0.0
 	await _tap("float")
-	assert(book._controls.then_value.text == "Гравитация меняется на 0",book._controls.then_value.text)
+	assert(book._controls.then_value.text == "Невесомость",book._controls.then_value.text)
 	assert(not book._controls.has("inline_gravity"))
 	await _tap("tools_parameters")
 	await _tap("tools_events")

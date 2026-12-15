@@ -204,6 +204,7 @@ func _ready() -> void:
 		if item.texture != null:
 			item.scale = Vector2.ONE * (37.0 / maxf(item.texture.get_width(), item.texture.get_height()))
 			body.add_child(item)
+			_register_loose_item_art(body,item)
 			body._marker.hide()
 	_refresh_bag()
 
@@ -527,6 +528,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
+	_sync_loose_item_art()
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:
@@ -826,7 +828,9 @@ func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
 	var visual := _visual_for_target(id)
 	var rect := _selection_rect(id,near,visual)
 	selection.start(rect,visual,hud._bag_art if id == "BACKPACK" else null)
-	editor.open_target(id,spec,rect.get_center(),get_viewport_rect().size)
+	var editor_spec := spec.duplicate()
+	editor_spec["comment_speaker"] = active_character_key().to_lower()
+	editor.open_target(id,editor_spec,rect.get_center(),get_viewport_rect().size)
 	editor.comment_avoid = _hack_window_avoid(id)
 	editor.comment_avoid.append(rect.grow(8))
 	editor.place_around(rect,get_viewport_rect().size,_hack_window_avoid(id))
@@ -1116,10 +1120,36 @@ func _handle_bag_motion(event: InputEvent) -> bool:
 	return true
 
 
+func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
+	body.set_meta(&"loose_art", art)
+	art.set_meta(&"base_size", body.body_size)
+	art.set_meta(&"base_scale", art.scale)
+	art.set_meta(&"base_offset", art.position)
+
+
+func _sync_loose_item_art() -> void:
+	for id: String in _inventory_bodies:
+		var body := _inventory_bodies[id] as EntityBody
+		if not is_instance_valid(body) or body.stowed:
+			continue
+		var art := body.get_meta(&"loose_art", null) as Sprite2D
+		if not is_instance_valid(art):
+			continue
+		var ratio := body.body_size / float(art.get_meta(&"base_size"))
+		art.scale = Vector2(art.get_meta(&"base_scale")) * ratio
+		art.position = Vector2(art.get_meta(&"base_offset")) * ratio - Vector2(0,body.motion.elevation)
+
+
 func _body_at_screen(screen: Vector2) -> EntityBody:
 	for id: String in _inventory_bodies:
 		var body := _inventory_bodies[id] as EntityBody
-		if not body.stowed and body.visible and 			Rect2(-25.0, -37.0, 50.0, 45.0).has_point(body.get_global_transform_with_canvas().affine_inverse() * screen):
+		if not is_instance_valid(body) or body.stowed or not body.visible:
+			continue
+		var art := body.get_meta(&"loose_art", null) as Sprite2D
+		if is_instance_valid(art):
+			if art.get_rect().has_point(art.get_global_transform_with_canvas().affine_inverse() * screen):
+				return body
+		elif Rect2(-25.0, -37.0, 50.0, 45.0).has_point(body.get_global_transform_with_canvas().affine_inverse() * screen):
 			return body
 	return null
 
@@ -1378,17 +1408,15 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 		return {}
 	if body == actor:
 		return {}
-	if _inventory_bodies.has(body.entity_id):
-		var key := "mass" if body.record.category == "prop" else "portions"
-		if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
-			return {}
-		var spec: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
-		spec["value"] = body.get_parameter(key)
-		return _single(str(ITEM_NAMES.get(body.entity_id,body.record.display_name)), "Общее", spec)
 	var tabs := {}
 	for tab: String in Parameters.EDITOR_TABS:
 		var applicable: Array[Dictionary] = []
 		for key: String in Parameters.EDITOR_TABS[tab]:
+			# Loose objects use the same physical fields as fauna. Food retains its own use fields.
+			if _inventory_bodies.has(body.entity_id) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
+				continue
+			if key == "control_source" and body.get_parameter("ai_enabled"):
+				continue
 			if key in Parameters.FOX_FIELDS or (key == "color" and _ambient_patrols.has(body.entity_id)) or not body.can_edit_parameter(key):
 				continue
 			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
@@ -1399,11 +1427,15 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			applicable.append(field)
 		if not applicable.is_empty():
 			tabs[tab] = applicable
-		if tabs.is_empty(): return {}
-	var schema := {"title":body.record.display_name,"tabs":tabs}
+	if tabs.is_empty(): return {}
+	var schema := {"title":str(ITEM_NAMES.get(body.entity_id,body.record.display_name)),"tabs":tabs}
 	if _ambient_patrols.has(body.entity_id):
 		schema["portrait"] = FOX_PORTRAIT if body.entity_id == FOX_ID else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
+	elif _inventory_bodies.has(body.entity_id):
+		var art := body.get_meta(&"loose_art",null) as Sprite2D
+		if is_instance_valid(art):
+			schema["portrait"] = art.texture
 	return schema
 
 
@@ -1439,6 +1471,9 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	var body := entities.get_entity(id) as EntityBody
 	var spec := _ordinary_item_spec(body)
 	if spec.is_empty():
+		return false
+	if values.has("control_source") and bool(values.get("ai_enabled",body.get_parameter("ai_enabled"))):
+		editor.reject_value("control_source", "Сначала отключи самостоятельность.")
 		return false
 	var allowed := {}
 	for tab: String in spec["tabs"]:

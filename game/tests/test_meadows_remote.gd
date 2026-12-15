@@ -73,6 +73,12 @@ func _test() -> void:
 	var body_before: float = fox.body_size
 	assert(world.commit_target(fox.entity_id, {"size": .8}))
 	assert(is_equal_approx(fox.get_parameter("size"), .8) and fox.body_size < body_before)
+	var mind: Array = world._ordinary_item_spec(fox)["tabs"]["Разум"]
+	assert(not mind.any(func(spec: Dictionary) -> bool: return spec.id == "control_source"))
+	assert(fox.set_parameter("ai_enabled",false))
+	mind = world._ordinary_item_spec(fox)["tabs"]["Разум"]
+	assert(mind.any(func(spec: Dictionary) -> bool: return spec.id == "control_source"))
+	assert(fox.set_parameter("ai_enabled",true))
 	assert(Comments.line_for("luna", fox.entity_id, "gravity_scale") == "Это я что, могу включить невесомость? А ловить меня кто будет??")
 	assert(Comments.line_for("luna", fox.entity_id, "speed") == Comments.line_for("luna", "MEADOWS_TURTLE", "speed"))
 	for hidden: String in ["pounce_power", "run_up_distance", "fairy_dust", "zoom", "time"]:
@@ -178,7 +184,58 @@ func _test() -> void:
 	_click(world,slot_screen,false)
 	assert(donut.stowed and world.hud.items[empty_slot] == donut.entity_id)
 	world.hud.bag_open = false
-	assert(world.hud.activate_tool("wand") and world._toggle_tool_window())
+	# A printed item uses ordinary wand physics, with no second set of controls.
+	assert(world.hud.activate_tool("wand"))
+	donut.set_stowed(false)
+	donut.position = at
+	donut.motion.reset_on_surface(at,elevation)
+	world.actor.position = at-Vector2(36,0)
+	world.actor.motion.reset_on_surface(world.actor.position,elevation)
+	world.moon.direction = &"east"
+	world._fox.set_stowed(true)
+	assert(world._body_reachable(donut))
+	assert(world._open_ordinary_item() and world._target == donut.entity_id)
+	var loose_fields: Dictionary = {}
+	for fields: Array in world.editor.entries.values():
+		for field: Dictionary in fields:
+			loose_fields[field.id] = true
+	for key in ["size","mass","gravity_scale","bounciness","portions"]:
+		assert(loose_fields.has(key),key)
+	assert(not loose_fields.has("color") and not loose_fields.has("control_source"))
+	if not OS.get_environment("REMOTE_CAPTURE").is_empty():
+		for i in 32:
+			await process_frame
+		world.editor.show_tab("Физика")
+		await process_frame
+		for row: Control in world.editor._comment_rows:
+			if row.get_meta("comment_field") == "bounciness":
+				Input.warp_mouse(row.get_global_rect().get_center())
+				for i in 35:
+					await process_frame
+				await _capture("Палочка — физика пончика.png")
+				break
+	var before_scale := donut_art.scale.x
+	assert(world.commit_target(donut.entity_id,{"size":1.4,"mass":3.0,"gravity_scale":.6,"bounciness":.85}),world.editor.validation_error)
+	world._sync_loose_item_art()
+	assert(is_equal_approx(donut.body_size,1.4) and donut_art.scale.x > before_scale)
+	assert(is_equal_approx(donut.gravity_scale,.6))
+	assert(is_equal_approx(donut._mass,3.0) and is_equal_approx(donut._bounciness,.85))
+	assert(world._body_at_screen(donut_art.get_global_transform_with_canvas() * donut_art.get_rect().get_center()) == donut)
+	var below_apex := false
+	var bounced := false
+	assert(donut.apply_impulse(Vector2.ZERO,360.0))
+	assert(is_equal_approx(donut.motion.vertical_speed,120.0),"Mass must divide the impulse.")
+	for frame in 110:
+		await physics_frame
+		if donut.motion.vertical_speed < -2.0:
+			below_apex = true
+		elif below_apex and donut.motion.vertical_speed > 2.0:
+			bounced = true
+			break
+	assert(bounced,"Edited bounciness must cause a real second rise after landing.")
+	donut.set_stowed(true)
+	world._fox.set_stowed(false)
+	assert(world._toggle_tool_window())
 	if not OS.get_environment("REMOTE_CAPTURE").is_empty():
 		world.tool_window.hide()
 		world.hud.activate_tool("remote")

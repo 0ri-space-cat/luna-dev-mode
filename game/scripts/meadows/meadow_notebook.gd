@@ -834,13 +834,13 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 		who += " · +" + str(others)
 	if _action_chosen:
 		var key := _language.key_of(program.action)
-		what = "Гравитация меняется на " + _number(program.action.value).trim_suffix(",0") if key == "gravity_scale" else _describe(program.action)
+		what = _gravity_summary(float(program.action.value)) if key == "gravity_scale" else _describe(program.action)
 		if program.has("extras"):
 			what += " · +" + str(program.extras.size())
 		third = _icon(key)
 	_card("when","Когда",when_text,parent,_edit_trigger,Color("#fae3bf"),Color("#c18b62"),first)
-	_card("target","Кто",who,parent,_pick_first,Color("#f7dce9"),Color("#bf78a0"),second)
-	_card("then","Что делает",what,parent,_choose_action,Color("#e8dff8"),Color("#9580bb"),third)
+	_card("target","Цель",who,parent,_pick_first,Color("#f7dce9"),Color("#bf78a0"),second)
+	_card("then","Результат",what,parent,_choose_action,Color("#e8dff8"),Color("#9580bb"),third)
 
 
 func _edit_trigger() -> void:
@@ -945,7 +945,7 @@ func _options() -> void:
 			_section(list,"Больше параметров нет")
 		return
 	var current := _selected
-	var list := _popup("Что делает" if not current else _language.title(current),412,_screen.bind("edit"))
+	var list := _popup("Результат" if not current else _language.title(current),412,_screen.bind("edit"))
 	if not current and not target_id and not host_id and not _when_set:
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
 	if (not current and _available("asleep")) or current == "asleep":
@@ -1098,6 +1098,10 @@ func _gravity_value() -> float:
 	return float(value) if value != null else 0.0
 
 
+func _gravity_summary(value: float) -> String:
+	return "Невесомость" if is_zero_approx(value) else "Гравитация меняется на " + _number(value).trim_suffix(",0")
+
+
 func _number(value: float) -> String:
 	return String.num(value,4).replace(".",",")
 
@@ -1137,7 +1141,7 @@ func _inline_changed(text: String) -> void:
 
 func _preview_number(value: float) -> void:
 	if _action_chosen and _language.key_of(_validate_source(source).action) == "gravity_scale" and _controls.has("then_value"):
-		_controls.then_value.text = "Гравитация меняется на " + _number(value).trim_suffix(",0")
+		_controls.then_value.text = _gravity_summary(value)
 
 
 func _style_slider(slider: HSlider) -> void:

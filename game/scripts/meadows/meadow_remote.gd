@@ -208,9 +208,10 @@ func _spawn_donut(point: Vector2,height: float) -> void:
 	body.set_parameter("portions",1)
 	var art := Sprite2D.new()
 	art.texture = DONUT
-	art.position = Vector2(0,-14) # Body projection already supplies elevation.
+	art.position = Vector2(0,-14)
 	art.scale = Vector2.ONE * (37.0 / maxf(DONUT.get_width(),DONUT.get_height()))
 	body.add_child(art)
+	view._register_loose_item_art(body,art)
 	body._marker.hide()
 	view._inventory_bodies[id] = body
 	view._consumables[id] = body.record
