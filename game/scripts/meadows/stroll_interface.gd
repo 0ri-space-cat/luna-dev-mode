@@ -785,7 +785,7 @@ func _input(event: InputEvent) -> void:
 					_apply_active(get_viewport().get_mouse_position(), true)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog())
+				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
@@ -1185,12 +1185,18 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if portions < 1:
 		return false
 	fire.cancel_windup()
+	var hp_before := int(actor.get_parameter("health"))
 	for effect: Dictionary in body.food_effects:
 		match effect["id"]:
 			"HEAL": actor.heal_body(int(effect["value"]))
 			"REGEN": actor.alchemy_regen_remaining = maxf(actor.alchemy_regen_remaining, float(effect["value"]))
 	if not body.set_parameter("portions", portions - 1):
 		return false
+	if int(actor.get_parameter("health")) > hp_before:
+		var sparkle := preload("res://scripts/meadows/meadow_heal_glimmer.gd").new()
+		sparkle.scale = Vector2.ONE*actor.body_size
+		sparkle.position.y = -actor.motion.elevation
+		actor.add_child(sparkle)
 	if portions == 1:
 		backpack.items[slot] = ""
 		_refresh_bag()
@@ -1272,6 +1278,54 @@ func _handle_bag_motion(event: InputEvent) -> bool:
 		hud.dragged_item = _drag_id
 	hud.queue_redraw()
 	return true
+
+
+## Shared body and inventory path for lab output and printed consumables.
+func create_meadow_consumable(id: String,item: String,point: Vector2,height: float,slot := -1) -> EntityBody:
+	if item not in ["DONUT","ALC-R12"] or not point.is_finite() or not is_finite(height):
+		return null
+	var category := "food" if item == "DONUT" else "drink"
+	var label := "Пончик" if item == "DONUT" else "Зелье лечения"
+	var icon := "donut" if item == "DONUT" else "potion"
+	var definition := {"id":id,"category":category,"label":label,
+		"material":parameters.get_spec(category,"material")["default"]}
+	var body: EntityBody
+	if slot >= 0:
+		if slot >= hud.items.size() or not backpack.slot_solid(slot) or not backpack.items[slot].is_empty() 				or entities.get_entity(id) != null or entities.count_live() >= _entity_limit():
+			return null
+		body = _build_entity(definition)
+		if body == null: return null
+		body.position = point
+		body.location_id = actor.get_world_location_id()
+		body.set_stowed(true)
+		if not entities.register_entity(id,body,_target_group(body)):
+			body.free()
+			return null
+		layer.add_child(body)
+	else:
+		body = spawn_entity(definition,point,height)
+		if body == null: return null
+		body.reparent(layer,true)
+	body.set_parameter("pickable",true)
+	body.set_parameter("size",.45)
+	body.set_parameter("edible",true)
+	body.set_parameter("portions",1)
+	if category == "drink":
+		body.food_effects.assign(ConsumableProfile.RECIPES[item])
+	var art := Sprite2D.new()
+	art.texture = hud.art("inventory/items/"+icon)
+	art.position = Vector2(0,-14)
+	art.scale = Vector2.ONE*(37.0/maxf(art.texture.get_width(),art.texture.get_height()))
+	body.add_child(art)
+	body._marker.hide()
+	_register_loose_item_art(body,art)
+	_inventory_bodies[id] = body
+	_consumables[id] = body.record
+	hud.instance_item_art[id] = icon
+	if slot >= 0:
+		backpack.items[slot] = id
+		_refresh_bag()
+	return body
 
 
 func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:

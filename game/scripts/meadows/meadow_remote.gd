@@ -1,5 +1,5 @@
 extends Node
-## First real Remote slice: the living fox and the meadows donut.
+## Appearance editing and encounter/recipe-gated printing in the meadows.
 const RemotePanel = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Paint = preload("res://scripts/meadows/pink_rain.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
@@ -8,8 +8,11 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const DONUT = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
 const DONUT_ICON = preload("res://assets/meadows_slice/ui/remote/props/donut.webp")
+const VIAL = preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
+const VIAL_ICON = preload("res://assets/meadows_slice/ui/remote/props/healing-potion.webp")
 const CATALOG: Array[Dictionary] = [
-	{"id":"DONUT","category":"Еда","label":"Пончик","art":DONUT_ICON,"description":"Съедобный пончик. Одна порция."}
+	{"id":"DONUT","category":"Еда","label":"Пончик","art":DONUT_ICON,"description":"Съедобный пончик. Одна порция."},
+	{"id":"ALC-R12","category":"Зелья","label":"Зелье лечения","art":VIAL_ICON,"description":"Лечит и постепенно восстанавливает здоровье."}
 ]
 const MAX_CREATED := 18
 const EDITOR_ROSES: Array[Color] = [Color("#f3a5c5"), Color("#ffd4e6"), Color("#efa4bf"), Color("#ffbed9")]
@@ -64,7 +67,7 @@ func discover_props() -> void:
 func unlocked_props() -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for prop: Dictionary in CATALOG:
-		if _seen_props.has(prop["id"]):
+		if _can_print(prop["id"]):
 			entries.append(prop)
 	return entries
 
@@ -180,10 +183,24 @@ func open_spawn() -> bool:
 	ui.open_spawner(unlocked_props())
 	return true
 
+func _can_print(id: String) -> bool:
+	match id:
+		"DONUT": return _seen_props.has(id)
+		"ALC-R12":
+			return is_instance_valid(view.utility_artifacts) and view.utility_artifacts.recipe_brewed(id)
+	return false
+
+
+func _print_art(id: String) -> Texture2D:
+	return VIAL if id == "ALC-R12" else DONUT
+
+
 func begin_placement(id: String) -> void:
-	if mode != "spawner" or id != "DONUT" or not _seen_props.has(id):
+	if mode != "spawner" or not _can_print(id):
 		return
 	draft_item = id
+	ghost.texture = _print_art(id)
+	ghost.scale = Vector2.ONE*(37.0/maxf(ghost.texture.get_width(),ghost.texture.get_height()))
 	mode = "place"
 	ui.hide()
 	ghost.show()
@@ -204,54 +221,38 @@ func _update_ghost(screen: Vector2) -> void:
 	ghost.modulate = Color(1,1,1,.60) if _placement_ok(screen,_location(screen),float(view.actor.motion.elevation)) 		else Color(1,.50,.61,.32)
 
 func place_at(screen: Vector2) -> bool:
-	if mode != "place" or draft_item != "DONUT" or not _seen_props.has(draft_item) or not screen.is_finite():
+	if mode != "place" or not _can_print(draft_item) or not screen.is_finite():
 		return false
 	var height := float(view.actor.motion.elevation)
 	var point := _location(screen)
 	if not _placement_ok(screen,point,height):
 		return false
+	var item := draft_item
 	mode = ""
 	draft_item = ""
 	ghost.hide()
 	var proxy := Sprite2D.new()
-	proxy.texture = DONUT
+	proxy.texture = _print_art(item)
 	proxy.self_modulate.a = 0.0
-	proxy.scale = Vector2.ONE * (37.0 / maxf(DONUT.get_width(), DONUT.get_height()))
+	proxy.scale = Vector2.ONE * (37.0 / maxf(proxy.texture.get_width(), proxy.texture.get_height()))
 	view.layer.add_child(proxy)
 	proxy.position = point-Vector2(0, height + 14)
 	var rain := Paint.new()
 	rain.bind_sprite(proxy)
-	rain.painted.connect(_spawn_donut.bind(point,height),CONNECT_ONE_SHOT)
+	rain.painted.connect(_spawn_print.bind(item,point,height),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(proxy.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	proxy.add_child(rain)
 	pending_spawn = proxy
 	return true
 
-func _spawn_donut(point: Vector2,height: float) -> void:
-	if not _seen_props.has("DONUT") or view._spawn_is_occupied(point,height) \
-			or not view.actor.motion._has_support(point,height,view._decks,true):
+func _spawn_print(item: String,point: Vector2,height: float) -> void:
+	if not _can_print(item) or created >= MAX_CREATED or view._spawn_is_occupied(point,height) 			or not view.actor.motion._has_support(point,height,view._decks,true):
 		return
-	var id := "REMOTE_DONUT_%d" % (created+1)
-	var body := view.spawn_entity({"id":id,"category":"food","label":"Пончик",
-		"material":view.parameters.get_spec("food","material")["default"]},point,height) as Body
-	if not is_instance_valid(body):
-		return
-	created += 1
-	body.reparent(view.layer,true)
-	body.set_parameter("pickable",true)
-	body.set_parameter("size",.45)
-	body.set_parameter("edible",true)
-	body.set_parameter("portions",1)
-	var art := Sprite2D.new()
-	art.texture = DONUT
-	art.position = Vector2(0,-14)
-	art.scale = Vector2.ONE * (37.0 / maxf(DONUT.get_width(),DONUT.get_height()))
-	body.add_child(art)
-	view._register_loose_item_art(body,art)
-	body._marker.hide()
-	view._inventory_bodies[id] = body
-	view._consumables[id] = body.record
-	view.hud.instance_item_art[id] = "donut"
+	var item_key := "DONUT" if item == "DONUT" else "VIAL"
+	var id := "REMOTE_%s_%d" % [item_key,created+1]
+	if is_instance_valid(view.create_meadow_consumable(id,item,point,height)):
+		created += 1
+
 
 func cancel() -> void:
 	var editing := mode == "appearance"

@@ -14,6 +14,7 @@ const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const CatalogSummon = preload("res://scripts/meadows/meadow_catalog_summon.gd")
 const Catalog = preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const Studio = preload("res://ui/meadows_slice/meadow_tamagotchi_workshop.gd")
+const Brewing = preload("res://scripts/meadows/meadow_mia_brewing.gd")
 const Lab = preload("res://ui/meadows_slice/meadow_mia_lab_panel.gd")
 const Recipes = preload("res://scripts/runtime2d/alchemy_recipes_2d.gd")
 const Vial = preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
@@ -33,6 +34,8 @@ var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
 var _catalog_open := false
 var lab_panel := Lab.new()
+var brewing := Brewing.new()
+var _lab_open := false
 var stamp_panel := Stamp.new()
 var field_guide := Bestiary.new()
 var portals := PortalPair.new()
@@ -59,6 +62,10 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	overlay.add_child(tama_shell)
 	overlay.add_child(catalog_panel)
 	overlay.add_child(lab_panel)
+	add_child(brewing)
+	brewing.panel = lab_panel
+	brewing.view = view
+	brewing.prepared.connect(_dismiss_lab)
 	overlay.add_child(tama_studio)
 	overlay.add_child(stamp_panel)
 	overlay.add_child(field_guide)
@@ -69,8 +76,9 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	tama_studio.dismissed.connect(_leave_tama_workshop)
 	catalog_panel.dismissed.connect(_dismiss_catalog)
 	catalog_panel.summon_requested.connect(_summon_from_catalog)
-	lab_panel.dismissed.connect(_close_preview)
-	lab_panel.recipe_changed.connect(_preview_lab_recipe)
+	lab_panel.dismissed.connect(_dismiss_lab)
+	lab_panel.recipe_changed.connect(_refresh_lab)
+	lab_panel.brew_requested.connect(_brew_lab)
 	clock_panel.pace_requested.connect(_pick_pace)
 	view.world_clock.mode_changed.connect(clock_panel.set_pace)
 	scanner_panel.canceled.connect(_close_preview)
@@ -99,7 +107,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 
 
 func has_window() -> bool:
-	return clock_panel.visible or field_guide.visible or _catalog_open or not _qa_preview.is_empty()
+	return clock_panel.visible or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty()
 
 
 func route(event: InputEvent) -> bool:
@@ -114,6 +122,7 @@ func route(event: InputEvent) -> bool:
 				catalog_panel._search.release_focus()
 			else:
 				_dismiss_catalog()
+		elif _lab_open: _dismiss_lab()
 		elif field_guide.visible: field_guide.hide()
 		else: clock_panel.hide()
 		view.get_viewport().set_input_as_handled()
@@ -168,6 +177,41 @@ func open_field_guide() -> bool:
 	return true
 
 
+func open_lab() -> bool:
+	if not brewing.held() or not view._can_use_scene_controls() or has_window():
+		return false
+	view.fire.cancel_windup()
+	view.apply_player_input(Vector2.ZERO)
+	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
+		return false
+	_lab_open = true
+	brewing.present()
+	return true
+
+
+func _refresh_lab(elements: Array[String]) -> void:
+	if _lab_open: brewing.refresh(elements)
+	else: _preview_lab_recipe(elements)
+
+
+func _brew_lab(elements: Array[String]) -> void:
+	if _lab_open: brewing.request(elements)
+
+
+func _dismiss_lab() -> void:
+	if not _lab_open:
+		_close_preview()
+		return
+	_lab_open = false
+	brewing.cancel()
+	lab_panel.hide()
+	view.pause_world.finish()
+
+
+func recipe_brewed(id: String) -> bool:
+	return brewing.learned.has(id)
+
+
 func open_catalog() -> bool:
 	if not summons.held() or is_instance_valid(summons.pending) or not view._can_use_scene_controls() or has_window():
 		return false
@@ -204,7 +248,7 @@ func _summon_from_catalog(kind: String,color: String,tokens: Array[String]) -> v
 
 
 func _observe_fauna() -> void:
-	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or not _qa_preview.is_empty() or view.editor.visible:
+	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty() or view.editor.visible:
 		return
 	var from := Vector3(view.actor.position.x,view.actor.position.y,view.actor.motion.elevation+30.0)
 	for id: String in view.entities.list_ids():
