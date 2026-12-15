@@ -58,6 +58,21 @@ func _test() -> void:
 	meadow._input(tab)
 	assert(meadow._target == FOX)
 	var editor = meadow.editor
+	editor.show_tab("Поведение")
+	assert(not editor.controls.has("target_group") and not editor.controls.has("follow_distance"))
+	assert(not meadow.commit_target(FOX,{"target_group":"FRIDGE"}))
+	var mode := editor.controls["behavior_mode"] as OptionButton
+	mode.select(2)
+	mode.item_selected.emit(2)
+	await process_frame
+	var focus := editor.controls["target_group"] as OptionButton
+	assert(focus.get_item_text(0) == "Луна")
+	focus.select(3)
+	focus.item_selected.emit(3)
+	assert(meadow.commit_target(FOX,editor.pending))
+	assert(fox.get_parameter("behavior_mode") == "FOLLOW" and fox.get_parameter("target_group") == "FRIDGE")
+	assert(fox.set_parameter("behavior_mode","WANDER") and fox.set_parameter("target_group","LUNA"))
+	meadow._input(tab)
 	editor.show_tab("Отношения")
 	assert(editor.list.has_node("Relation_LUNA") and editor.list.has_node("Relation_fox"))
 	for key: String in ["LUNA","fox"]:
@@ -83,6 +98,10 @@ func _test() -> void:
 	assert(not meadow.commit_target(FOX,{"relationship_cards":{"unknown":"LOYAL"}}))
 	assert(meadow.commit_target(FOX,editor.pending))
 	assert(fox.relation_to(actor) == "LOYAL" and fox.relation_to(turtle) == "NEUTRAL")
+	assert(meadow.shows_creature_health(fox) and not meadow.shows_creature_health(turtle))
+	turtle.companion_owner = actor.entity_id
+	assert(meadow.shows_creature_health(turtle))
+	turtle.companion_owner = ""
 	assert(not fox.can_directly_harm(actor.entity_id))
 	var social: Dictionary = fox._social_directive()
 	assert(social.get("target") == actor.entity_id and social.get("mode") == "FOLLOW")
@@ -97,6 +116,7 @@ func _test() -> void:
 	editor.list.get_node("Relation_LUNA/RelationRemove").pressed.emit()
 	assert(meadow.commit_target(FOX,editor.pending))
 	assert(fox.relation_cards().is_empty() and fox.relation_to(actor) == "NEUTRAL")
+	assert(not meadow.shows_creature_health(fox))
 	assert(fox.restore_editor(snapshot) and fox.relation_to(actor) == "LOYAL")
 	print("MEADOWS HEALTH AND RELATION CARDS OK")
 	meadow.queue_free()

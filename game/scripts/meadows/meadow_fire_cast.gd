@@ -1,5 +1,7 @@
 extends Node2D
 ## One release pipeline for the Meadows wand. Adventure owns spell tuning and reactions.
+signal creature_harmed(body: Node)
+
 const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
@@ -100,6 +102,7 @@ func _ready() -> void:
 	fx.z_index = 3
 	add_child(fx)
 	add_child(electric)
+	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
 	gust.hide()
 	add_child(gust)
 
@@ -358,7 +361,10 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 	# A live creature registers the singe on the hit, then standard burn ticks
 	# continue. Fire that thaws ice instead never inflicts this burn damage.
 	if effect == "PYRO" and body is Fauna and body.thermal_state.get("mode") == "burn":
+		var before := int(body.get_parameter("health"))
 		body.take_nonlethal_damage(SCORCH_HP)
+		if int(body.get_parameter("health")) < before:
+			creature_harmed.emit(body)
 	_reacted = previous != body.thermal_state
 	_notify_spell_hit(body, effect, heading)
 	return _reacted

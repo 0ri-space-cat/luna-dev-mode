@@ -10,7 +10,6 @@ const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_generate
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
-const HackSelection = preload("res://ui/meadows_slice/meadow_hack_selection.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
@@ -62,7 +61,11 @@ var _aim_pointer := Vector2.INF
 var _last_cursor_heading := Vector2.ZERO
 var hud:=Hud.new()
 var editor:=Editor.new()
-var selection := HackSelection.new()
+var _wand_rain: PinkRain
+var _revealing_wand_rain: PinkRain
+var _editor_age := 0.0
+var _health_known := {} # Instance ids, not species or names.
+var _health_sprite_bounds := {}
 var _fox: EntityBody
 var _fox_cel: Sprite2D
 var _fox_contact: Sprite2D
@@ -149,7 +152,6 @@ func _ready() -> void:
 	if tool_showcase_enabled:
 		hud.available_tools.assign(ToolShowcase.IDs)
 	hud.picked.connect(_picked_target)
-	hud_layer.add_child(selection)
 	hud_layer.add_child(editor)
 	editor.submitted.connect(commit_target)
 	editor.dismissed.connect(close_target)
@@ -212,6 +214,7 @@ func _ready() -> void:
 	_ground_wand.hide()
 	layer.add_child(_ground_wand)
 	layer.add_child(fire)
+	fire.creature_harmed.connect(_remember_creature_health)
 	if developer_demo and qa_wood_enabled:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
 	if developer_demo and qa_stone_enabled:
@@ -527,6 +530,46 @@ func _can_use_turtle_palette_panel() -> bool:
 		and not hud.catalog_open and not hud.map_large and not tool_window.visible and not hud.wheel_open)
 
 
+func _remember_creature_health(body: EntityBody) -> void:
+	if is_instance_valid(body) and body != actor and body.record.has_role("CREATURE"):
+		_health_known[body.get_instance_id()] = true
+
+
+func shows_creature_health(body: EntityBody) -> bool:
+	return is_instance_valid(body) and body != actor and body.visible and not body.stowed \
+		and body.get_parameter("alive") and body.get_world_location_id() == actor.get_world_location_id() \
+		and (_health_known.has(body.get_instance_id()) or body.companion_owner == actor.entity_id \
+			or (body.uses_relation_cards and body.relation_to(actor) == "LOYAL"))
+
+
+func creature_health_marks() -> Array[Dictionary]:
+	var marks: Array[Dictionary] = []
+	if editor.visible or hud.map_large or hud.catalog_open \
+			or (is_instance_valid(remote) and remote.has_focus_mode()) \
+			or (is_instance_valid(notebook) and notebook.has_focus_mode()):
+		return marks
+	for id: String in entities.list_ids():
+		var body := entities.get_entity(id) as EntityBody
+		if not shows_creature_health(body):
+			continue
+		var art := _visual_for_target(id)
+		var pin := body.get_global_transform_with_canvas() * Vector2(0,-body.motion.elevation-body.body_height())
+		if is_instance_valid(art) and art.texture != null:
+			var tex := art.texture
+			if not _health_sprite_bounds.has(tex):
+				_health_sprite_bounds[tex] = Rect2(tex.get_image().get_used_rect())
+			var used: Rect2 = _health_sprite_bounds[tex]
+			var frame := art.get_rect()
+			if art.flip_h:
+				used.position.x = frame.size.x - used.end.x
+			if art.flip_v:
+				used.position.y = frame.size.y - used.end.y
+			pin = art.get_global_transform_with_canvas() * (frame.position + used.position + Vector2(used.size.x*.5,0))
+		if get_viewport_rect().grow(-10.0).has_point(pin):
+			marks.append({"pin":pin,"hp":int(body.get_parameter("health")),"max":int(body.get_parameter("max_health"))})
+	return marks
+
+
 func _process(dt: float) -> void:
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
@@ -538,11 +581,9 @@ func _process(dt: float) -> void:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
 		_fx.material.set_shader_parameter("strength",0.58)
-	if selection.visible:
-		if _target == "BACKPACK": selection.relocate(hud._bag_art.get_global_rect())
-		selection.step(dt)
-		editor.modulate.a = selection.panel_opacity()
-		editor.mouse_filter = Control.MOUSE_FILTER_STOP
+	if editor.visible and not _target.is_empty():
+		_editor_age += dt
+		editor.modulate.a = smoothstep(.08,.38,_editor_age)
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
 		get_window().has_focus() and _can_use_scene_controls() and not (is_instance_valid(remote) and remote.has_focus_mode()) and _drag_id.is_empty() and not _pane_motion.dragging, dt)
 	hud.refresh_map_player()
@@ -798,7 +839,7 @@ func open_target(id: String) -> bool:
 
 func _visual_for_target(id: String) -> Sprite2D:
 	match id:
-		"LUNA": return moon._sprite
+		"LUNA","PORTRAIT": return moon._sprite
 		"MEADOW_MAPLE": return tree_visual
 		FOX_ID: return _fox_cel
 		TURTLE_ID: return _turtle_cel
@@ -829,8 +870,16 @@ func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
 	if moon.visual_state == "cast":
 		moon.show_pose(Vector2.ZERO,0.0,false,actor.motion.elevation)
 	var visual := _visual_for_target(id)
-	var rect := _selection_rect(id,near,visual)
-	selection.start(rect,visual,hud._bag_art if id == "BACKPACK" else null)
+	var rect := _selection_rect(id,near,null if id == "PORTRAIT" else visual)
+	if is_instance_valid(_revealing_wand_rain):
+		_revealing_wand_rain.hide()
+		_revealing_wand_rain.queue_free()
+	if is_instance_valid(visual) and visual.texture != null:
+		_wand_rain = PinkRain.new()
+		_wand_rain.hold_editor()
+		_wand_rain.bind_sprite(visual)
+		visual.add_child(_wand_rain)
+	_editor_age = 0.0
 	var editor_spec := spec.duplicate()
 	editor_spec["comment_speaker"] = active_character_key().to_lower()
 	editor.open_target(id,editor_spec,rect.get_center(),get_viewport_rect().size)
@@ -856,13 +905,20 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 			obstacles.append(hud.slot_visual_rect(i))
 	return obstacles
 
-func close_target() -> void:
+func close_target(applied := false) -> void:
 	_ordinary_target=false
 	_tab_clock=-1.0
 	_target=""
 	hud.surveying=false
 	hud.target=""
-	selection.stop()
+	if is_instance_valid(_wand_rain):
+		if applied:
+			_revealing_wand_rain = _wand_rain
+			_wand_rain.release_editor()
+		else:
+			_wand_rain.hide()
+			_wand_rain.queue_free()
+		_wand_rain = null
 	editor.hide()
 	set_hack_backdrop(false)
 	pause_world.finish()
@@ -957,7 +1013,7 @@ func commit_target(id: String, values: Dictionary) -> bool:
 		if not _apply_field(id,field,values[field]):
 			editor.reject_value(field, "Не удалось изменить. Объект не принимает это значение.")
 			return false
-	close_target()
+	close_target(not values.is_empty())
 	if id == "BACKPACK" and _bag_capacity.begins_with("-"):
 		var negative := _bag_capacity.substr(1).replace("0","") != ""
 		if not negative:
@@ -1089,7 +1145,7 @@ func _reposition_panels() -> void:
 	var visible_size := get_viewport_rect().size
 	if tool_window.visible:
 		tool_window.place_near(hud.tool_center(), visible_size)
-	if editor.visible:
+	if editor.visible and not _target.is_empty():
 		var near: Vector2
 		if _ordinary_target:
 			var body := entities.get_entity(_target) as EntityBody
@@ -1098,9 +1154,12 @@ func _reposition_panels() -> void:
 			near = body.get_global_transform_with_canvas().origin + Vector2(0, -18)
 		else:
 			near = hud.screen(hud.anchor_for(_target))
-		var rect := _selection_rect(_target,near,selection.source)
-		selection.relocate(rect)
-		editor.place_around(rect,visible_size,_hack_window_avoid(_target))
+		var visual: Sprite2D = null if _target == "PORTRAIT" else _visual_for_target(_target)
+		var rect := _selection_rect(_target,near,visual)
+		var avoid := _hack_window_avoid(_target)
+		editor.comment_avoid = avoid.duplicate()
+		editor.comment_avoid.append(rect.grow(8))
+		editor.place_around(rect,visible_size,avoid)
 
 
 func _cancel_bag_drag() -> void:
@@ -1415,8 +1474,8 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	for tab: String in Parameters.EDITOR_TABS:
 		var applicable: Array[Dictionary] = []
 		for key: String in Parameters.EDITOR_TABS[tab]:
-			if tab == "Отношения":
-				continue # Cards are separate from scalar parameters.
+			if tab == "Отношения" or key in ["target_group","sense_range","follow_distance"]:
+				continue # Relations use cards; target is nested under the applicable behavior.
 			# Loose objects use the same physical fields as fauna. Food retains its own use fields.
 			if _inventory_bodies.has(body.entity_id) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
 				continue
@@ -1429,6 +1488,15 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			var field: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
 			field["value"] = body.get_parameter(key)
 			if key == "size": field["label"] = "SIZE"
+			if key == "behavior_mode":
+				for choice: Dictionary in field["choices"]:
+					choice["name"] = {"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует",
+						"CHASE":"Догоняет","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
+				if body.can_edit_parameter("target_group") \
+						and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"target_group"):
+					var target_spec := parameters.get_spec(body.record.category,"target_group")
+					target_spec["value"] = body.get_parameter("target_group")
+					field["focus_target"] = target_spec
 			applicable.append(field)
 		if not applicable.is_empty():
 			tabs[tab] = applicable
@@ -1521,6 +1589,8 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		for field: Dictionary in spec["tabs"][tab]:
 			if not field.get("readonly",false):
 				allowed[field["id"]] = true
+				if field.has("focus_target") and str(values.get("behavior_mode",body.get_parameter("behavior_mode"))) in ["FOLLOW","CHASE","FLEE"]:
+					allowed["target_group"] = true
 	for key: String in values:
 		if key == "relationship_cards": continue
 		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
@@ -1533,5 +1603,5 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 			return false
 	if values.has("relationship_cards"):
 		body.set_relation_cards(pending_cards)
-	close_target()
+	close_target(not values.is_empty())
 	return true

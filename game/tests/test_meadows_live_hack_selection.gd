@@ -27,7 +27,7 @@ func _test() -> void:
 	meadow.moon.direction=&"east"
 	meadow.cam.position_smoothing_enabled=false
 	await physics_frame
-	assert(not meadow.selection.visible)
+	assert(not is_instance_valid(meadow._wand_rain))
 	var movie := OS.get_environment("HACK_QA_VIDEO")
 	var take := 0
 	if not movie.is_empty():
@@ -50,13 +50,11 @@ func _test() -> void:
 	meadow._input(tab)
 	assert(meadow._target == "MEADOWS_FOX" and meadow.editor.visible)
 	assert(meadow.moon.cast_pose_frame == -1 and meadow.fire.clock < 0.0)
-	assert(meadow.selection.visible and not meadow._fox_cel.visible and meadow.selection.ghost.visible)
+	var rain = meadow._wand_rain
+	assert(is_instance_valid(rain) and rain.selecting and rain.get_parent() == meadow._fox_cel)
+	assert(meadow._fox_cel.visible)
 	var frozen: Vector2 = fox.position
 	var water: float = meadow._water_seconds
-	var seed: PackedVector2Array=meadow.selection.points(0)
-	assert(seed[0]==seed[6])
-	var expanded: PackedVector2Array=meadow.selection.points(.16)
-	assert(expanded.size()==8 and expanded[0]!=expanded[6])
 	for i in range(34 if movie.is_empty() else 92):
 		await process_frame
 		if not movie.is_empty() and i%2 == 0:
@@ -65,10 +63,10 @@ func _test() -> void:
 		if not preview.is_empty() and i in [3,12,22,32]:
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_png(preview + "/fox-%02d.png" % i)==OK)
-	assert(meadow.selection.panel_opacity()>.99 and not meadow.selection.pointer.visible)
+	assert(meadow.editor.modulate.a > .99 and rain.elapsed > .5 and rain.selecting)
 	assert(fox.position == frozen and is_equal_approx(meadow._water_seconds,water))
 	assert(not meadow.commit_target("MEADOWS_FOX",{"material":"METAL"}))
-	assert(not meadow.commit_target("MEADOWS_FOX",{"asleep":true}))
+	assert(not meadow.commit_target("MEADOWS_FOX",{"health":20}))
 	meadow.editor.show_tab("Разум")
 	if not movie.is_empty():
 		for i in range(54):
@@ -85,7 +83,8 @@ func _test() -> void:
 				take+=1
 	assert(meadow.commit_target("MEADOWS_FOX",meadow.editor.pending))
 	assert(not fox.get_parameter("ai_enabled"))
-	assert(meadow._fox_cel.visible and not meadow.selection.visible)
+	assert(meadow._fox_cel.visible and not is_instance_valid(meadow._wand_rain))
+	assert(rain == meadow._revealing_wand_rain and not rain.selecting)
 	await physics_frame
 	await physics_frame
 	assert(meadow._water_seconds>water)
@@ -98,13 +97,13 @@ func _test() -> void:
 	var empty: Vector2 = meadow.get_viewport_rect().size * Vector2(.61,.72)
 	assert(meadow.press_tab(empty))
 	meadow.hold_step(3.1)
-	assert(meadow.open_target("MINIMAP") and meadow.selection.visible)
+	assert(meadow.open_target("MINIMAP") and not is_instance_valid(meadow._wand_rain))
 	assert(meadow.commit_target("MINIMAP",{"ZOOM":2}))
-	assert(meadow.hud.zoom_steps==2 and not meadow.selection.visible)
+	assert(meadow.hud.zoom_steps==2 and not meadow.editor.visible)
 	if not preview.is_empty():
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(preview + "/fox-after.png")==OK)
-	print("MEADOWS LIVE HACK OK — real fox walks and stops; timed cube, freeze, safe edit, map, resume")
+	print("MEADOWS LIVE HACK OK — real fox walks and stops; colored rain, freeze, safe edit, map, resume")
 	meadow.queue_free()
 	await process_frame
 	quit(0)

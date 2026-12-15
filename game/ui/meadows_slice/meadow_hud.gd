@@ -631,6 +631,7 @@ func draw_inventory_cards() -> void:
 
 func _draw() -> void:
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
+	_draw_creature_health()
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
 	draw_set_transform(Vector2.ZERO)
@@ -695,6 +696,21 @@ func _draw() -> void:
 		if not id.is_empty() and id != "LUNA_DIARY":corners(anchor_for(id),selection_extent(id),Color("#a8f3ff"))
 	if not target.is_empty():
 		corners(anchor_for(target),selection_extent(target),Color("#a8f3ff"))
+
+func _draw_creature_health() -> void:
+	var scale_px := vitals_scale(get_viewport_rect().size)
+	for mark: Dictionary in owner_view.creature_health_marks():
+		var pin: Vector2 = mark["pin"]
+		draw_set_transform(pin.round(),0.0,Vector2.ONE * scale_px)
+		draw_rect(Rect2(-24,-12,48,5), Color("#302143"))
+		var fraction := clampf(float(mark["hp"]) / maxf(float(mark["max"]),1.0),0.0,1.0)
+		draw_rect(Rect2(-23,-11,46*fraction,3), Color("#f895d0"))
+		var caption := "%d/%d" % [mark["hp"],mark["max"]]
+		var width := PIXEL.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,8).x
+		draw_string_outline(PIXEL,Vector2(-width*.5,-15),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,8,2,Color("#302143"))
+		draw_string(PIXEL,Vector2(-width*.5,-15),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#fff0ff"))
+	draw_set_transform(Vector2.ZERO)
+
 
 func selection_extent(id:String)->Vector2:
 	match id:

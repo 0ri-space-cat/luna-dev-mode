@@ -95,7 +95,7 @@ func _test() -> void:
 	assert(remote.ui.submit.get_theme_stylebox(&"normal").bg_color == remote.ui.ROSE)
 	assert(remote.ui.submit.get_theme_stylebox(&"focus").border_color == remote.ui.FOCUS)
 	assert(remote.fx._editor_inks == remote.EDITOR_ROSES)
-	assert(remote.fx.selecting and not world.selection.visible and world.pause_world.mode == "editor")
+	assert(remote.fx.selecting and not is_instance_valid(world._wand_rain) and world.pause_world.mode == "editor")
 	assert(world._fx.visible and is_zero_approx(world._fx_time))
 	remote.fx.set_process(false)
 	remote.fx.advance(4.0)

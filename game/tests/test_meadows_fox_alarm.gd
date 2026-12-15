@@ -28,6 +28,10 @@ func _trial(slot: int) -> void:
 	for i in 5:
 		await physics_frame
 	var start: Vector2 = fox.position
+	assert(not scene.shows_creature_health(fox))
+	fox.take_nonlethal_damage(1)
+	assert(not scene.shows_creature_health(fox), "No reveal from ambient damage.")
+	fox.heal_body(1)
 	var health: int = fox.get_parameter("health")
 	assert(scene.magic.select(slot))
 	var cast := InputEventMouseButton.new()
@@ -47,7 +51,7 @@ func _trial(slot: int) -> void:
 	assert(scene._fox_cel._fox_material.get_shader_parameter("alarm") > .9)
 	match slot:
 		0, 2:
-			assert(fox.get_parameter("health") < health)
+			assert(fox.get_parameter("health") < health and scene.shows_creature_health(fox))
 			assert(fox.spell_flee_remaining > 0.0 and fox._panic_running)
 			assert(scene._fox_cel.pose == "panic")
 			assert(fox.position.x > start.x + 9.0)

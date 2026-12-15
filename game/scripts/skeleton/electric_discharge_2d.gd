@@ -1,5 +1,6 @@
 extends Node2D
 ## One bounded pulse over bodies already present in the local 2D+Z world.
+signal pulse_damage(body: Node)
 
 const MaterialProfile = preload("res://scripts/core/material_profile.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -103,7 +104,10 @@ func _affect(body: Body, in_water: bool, power: int) -> void:
 			home.commands.execute_set(body, "alive", true, home.ENTITY_ID, "alchemy:electro")
 		return
 	var wet := in_water or body.is_alchemically_wet()
+	var before := int(body.get_parameter("health"))
 	body.take_nonlethal_damage(power * (2 if wet else 1))
+	if int(body.get_parameter("health")) < before:
+		pulse_damage.emit(body)
 	var charge := body.electric_charge
 	body.electric_charge = {
 		"remaining": maxf(float(charge.get("remaining", 0.0)), WET_SECONDS if wet else DRY_SECONDS),

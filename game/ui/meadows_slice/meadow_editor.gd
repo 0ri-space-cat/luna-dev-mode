@@ -361,7 +361,14 @@ func show_tab(tab: String) -> void:
 				drop.add_item(opt.get("name",str(opt["value"])))
 				drop.set_item_metadata(i_opt,opt["value"])
 				if opt["value"] == value: drop.select(i_opt)
-			drop.item_selected.connect(func(idx: int):pending[key]=drop.get_item_metadata(idx))
+			if field.has("focus_target"):
+				drop.item_selected.connect(func(idx: int):
+					pending[key] = drop.get_item_metadata(idx)
+					if pending[key] not in ["FOLLOW","CHASE","FLEE"]:
+						pending.erase("target_group")
+					show_tab.call_deferred(tab))
+			else:
+				drop.item_selected.connect(func(idx: int): pending[key] = drop.get_item_metadata(idx))
 			drop.fit_to_longest_item = false
 			drop.clip_text = true
 			drop.add_theme_font_override("font",PIXEL)
@@ -379,6 +386,8 @@ func show_tab(tab: String) -> void:
 			row.add_child(drop)
 			_layout(drop,Rect2(170,1,74,24))
 			controls[key] = drop
+			if field.has("focus_target") and value in ["FOLLOW","CHASE","FLEE"]:
+				_focus_target_control(field["focus_target"],str(value))
 		else:
 			var extra := 28 if key == "SLOT_CAPACITY" else 0
 			field_label.size.x -= extra
@@ -434,6 +443,30 @@ func show_tab(tab: String) -> void:
 					update_progress.call(n))
 			controls[key] = slider
 		i += 1
+
+func _focus_target_control(field: Dictionary, mode: String) -> void:
+	var row := Panel.new()
+	row.custom_minimum_size = Vector2(244,26)
+	row.add_theme_stylebox_override("panel",_relation_skin(Color("#422b59"),Color("#674680")))
+	list.add_child(row)
+	_label(row,Rect2(34,0,110,26),{"FOLLOW":"За кем","CHASE":"Кого","FLEE":"От кого"}[mode],9)
+	var drop := OptionButton.new()
+	drop.fit_to_longest_item = false
+	drop.clip_text = true
+	_relation_button(drop,8)
+	_relation_popup(drop.get_popup())
+	for option: Dictionary in field["choices"]:
+		var id: String = option["value"]
+		var index := drop.item_count
+		drop.add_item(str({"LUNA":"Луна","ANY":"Любой","TREE":"Дерево","FRIDGE":"Холодильник"}.get(id,id)))
+		drop.set_item_metadata(index,id)
+		if pending.get("target_group",field["value"]) == id:
+			drop.select(index)
+	drop.item_selected.connect(func(index: int):pending["target_group"] = drop.get_item_metadata(index))
+	row.add_child(drop)
+	_layout(drop,Rect2(151,2,94,22))
+	controls["target_group"] = drop
+
 
 func _relation_skin(fill: Color, edge: Color) -> StyleBoxFlat:
 	var skin := StyleBoxFlat.new()
