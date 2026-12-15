@@ -149,6 +149,33 @@ func _test() -> void:
 	assert(at.is_finite(),"Find a reachable unoccupied dry location for the donut")
 	_pointer(world,screen)
 	_key(world,KEY_ENTER)
+	assert(remote.mode == "spawner" and remote.ui.submit.disabled and remote.unlocked_props().is_empty())
+	remote.begin_placement("DONUT")
+	assert(remote.mode == "spawner" and not remote.ghost.visible)
+	_key(world,KEY_ESCAPE)
+	var sample = world.entities.get_entity("DONUT")
+	world.hud.bag_open = true
+	var bag_slot: int = world.hud.items.find("DONUT")
+	var pocket: Vector2 = world.hud.screen(world.hud.slot_rect(bag_slot).get_center())
+	_click(world,pocket,true)
+	_pointer(world,screen)
+	_click(world,screen,false)
+	assert(not sample.stowed)
+	await process_frame
+	await process_frame
+	assert(remote.unlocked_props().size() == 1,"Seeing the actual object in the world unlocks the recipe.")
+	for tick: int in 115:
+		await physics_frame
+		if sample.motion.grounded: break
+	assert(sample.motion.grounded)
+	var sample_art: Sprite2D = world._visual_for_target(sample.entity_id)
+	_click(world,sample_art.get_global_transform_with_canvas().origin,true)
+	_pointer(world,pocket)
+	_click(world,pocket,false)
+	assert(sample.stowed and world.hud.items[bag_slot] == "DONUT")
+	world.hud.bag_open = false
+	_pointer(world,screen)
+	_key(world,KEY_ENTER)
 	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text == "Съедобный пончик. Одна порция.")
 	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать" and remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)

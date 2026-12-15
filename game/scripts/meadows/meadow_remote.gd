@@ -24,6 +24,7 @@ var fox_hue := -1.0
 var created := 0
 var pending_spawn: Node2D
 var rng := RandomNumberGenerator.new()
+var _seen_props := {}
 
 func setup(owner_view: Node, hud_layer: CanvasLayer) -> void:
 	view = owner_view
@@ -36,6 +37,37 @@ func setup(owner_view: Node, hud_layer: CanvasLayer) -> void:
 	ghost.hide()
 	ghost.scale = Vector2.ONE * (37.0 / maxf(DONUT.get_width(), DONUT.get_height()))
 	hud_layer.add_child(ghost)
+
+func discover_props() -> void:
+	# A catalog is earned by encounter. A stock icon or an unseen copy in
+	# the backpack is not enough; recipes have a separate unlock path.
+	var actor = view.actor
+	if not is_instance_valid(actor) or _seen_props.has("DONUT") or view.hud.map_large or view.hud.catalog_open:
+		return
+	var item := view.entities.get_entity("DONUT") as Body
+	if not is_instance_valid(item) or item.stowed or not item.is_visible_in_tree() \
+			or item.get_world_location_id() != actor.get_world_location_id():
+		return
+	var art: Sprite2D = view._visual_for_target(item.entity_id)
+	if not is_instance_valid(art) or not art.is_visible_in_tree():
+		return
+	var bounds := art.get_global_transform_with_canvas() * art.get_rect()
+	var visible_rect := get_viewport().get_visible_rect()
+	if not visible_rect.has_point(bounds.get_center()):
+		return
+	var from := Vector3(actor.position.x,actor.position.y,actor.motion.elevation + 32.0)
+	var to := Vector3(item.position.x,item.position.y,item.motion.elevation + 10.0)
+	if Body.segment_clears_walls(from,to,view._walls):
+		_seen_props["DONUT"] = true
+
+
+func unlocked_props() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for prop: Dictionary in CATALOG:
+		if _seen_props.has(prop["id"]):
+			entries.append(prop)
+	return entries
+
 
 func has_focus_mode() -> bool:
 	return not mode.is_empty()
@@ -143,12 +175,13 @@ func open_spawn() -> bool:
 		return false
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
+	discover_props()
 	mode = "spawner"
-	ui.open_spawner(CATALOG)
+	ui.open_spawner(unlocked_props())
 	return true
 
 func begin_placement(id: String) -> void:
-	if mode != "spawner" or id != "DONUT":
+	if mode != "spawner" or id != "DONUT" or not _seen_props.has(id):
 		return
 	draft_item = id
 	mode = "place"
@@ -171,7 +204,7 @@ func _update_ghost(screen: Vector2) -> void:
 	ghost.modulate = Color(1,1,1,.60) if _placement_ok(screen,_location(screen),float(view.actor.motion.elevation)) 		else Color(1,.50,.61,.32)
 
 func place_at(screen: Vector2) -> bool:
-	if mode != "place" or draft_item != "DONUT" or not screen.is_finite():
+	if mode != "place" or draft_item != "DONUT" or not _seen_props.has(draft_item) or not screen.is_finite():
 		return false
 	var height := float(view.actor.motion.elevation)
 	var point := _location(screen)
@@ -195,6 +228,9 @@ func place_at(screen: Vector2) -> bool:
 	return true
 
 func _spawn_donut(point: Vector2,height: float) -> void:
+	if not _seen_props.has("DONUT") or view._spawn_is_occupied(point,height) \
+			or not view.actor.motion._has_support(point,height,view._decks,true):
+		return
 	var id := "REMOTE_DONUT_%d" % (created+1)
 	var body := view.spawn_entity({"id":id,"category":"food","label":"Пончик",
 		"material":view.parameters.get_spec("food","material")["default"]},point,height) as Body

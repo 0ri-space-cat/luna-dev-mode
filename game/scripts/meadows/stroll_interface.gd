@@ -583,6 +583,8 @@ func _process(dt: float) -> void:
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
 	_sync_loose_item_art(dt)
+	if is_instance_valid(remote) and not editor.visible:
+		remote.discover_props()
 	_sync_dormant_creatures(dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
