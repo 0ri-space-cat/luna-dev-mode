@@ -47,7 +47,7 @@ func supports_species(view: Node, species: String, key: String) -> bool:
 	if not specs.has(key):
 		return false
 	if species == "player":
-		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "size"
+		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "color"
 	if key in ["collision"] or key in HUD:
 		return false
 	if key == "color":
@@ -63,7 +63,7 @@ func supports(view: Node, body: Node, key: String) -> bool:
 	if not is_instance_valid(body) or not specs.has(key):
 		return false
 	if body == view.actor:
-		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "size"
+		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "color"
 	if view._inventory_bodies.has(body.entity_id):
 		return key == ("mass" if body.record.category == "prop" else "portions") and body.can_edit_parameter(key)
 	if key == "color":

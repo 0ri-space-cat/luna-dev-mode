@@ -63,6 +63,7 @@ var section: Label
 var _art_origin: TextureRect
 var _active_tab := ""
 var _slot_tabs: Array[String] = []
+var _tab_tiles: Dictionary = {}
 var _scroll: ScrollContainer
 var _comment_panel: Panel
 var _comment_face: TextureRect
@@ -222,9 +223,12 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		_hit(self,Rect2(73,354-lift,39,29),"Удаление недоступно для этой цели",func():pass).disabled = true
 	tabs = null
 	section = null
-	if not compact:
+	_tab_tiles.clear()
+	_slot_tabs.clear()
+	if not compact and spec.get("omit_empty_tabs",false):
+		_add_present_tabs()
+	elif not compact:
 		tabs = _texture(self,TAB_ART,Rect2(0,72,318,64))
-		_slot_tabs.clear()
 		_slot_tabs.resize(6)
 		_slot_tabs.fill("")
 		for tab in entries:
@@ -239,6 +243,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 			var tab := _slot_tabs[i]
 			var button := _hit(self,Rect2(28.5+43.5*i,88,37,35),tab if not tab.is_empty() else "Нет доступных полей",func():show_tab(tab))
 			button.disabled = tab.is_empty()
+	if not compact:
 		section = _label(self,Rect2(29,130,260,16),"",8)
 	var divider := ColorRect.new()
 	divider.color = Color("#d1b3e4")
@@ -304,6 +309,27 @@ func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> v
 				best=cost
 				position=Vector2(x,y).floor()
 
+# Slice the existing tab art; nothing is redrawn or removed from the atlas.
+# A late tool can still expose all six slots, including Appearance.
+func _tab_tile(slot: int, selected: bool) -> AtlasTexture:
+	var row := slot if selected else (slot + 3) % TAB_NAMES.size()
+	return _cut(TAB_ART,Rect2(roundf(26.0 + 43.5 * slot),64.0 * row + 4,43,56))
+
+
+func _add_present_tabs() -> void:
+	for tab: String in TAB_NAMES:
+		if not entries.has(tab):
+			continue
+		var place := _slot_tabs.size()
+		_slot_tabs.append(tab)
+		var x := roundf(26.0 + 43.5 * place)
+		var tile := _texture(self,_tab_tile(TAB_NAMES.find(tab),false),Rect2(x,76,43,56))
+		tile.name = "TabTile_" + str(place)
+		_tab_tiles[tab] = tile
+		var button := _hit(self,Rect2(x+2,88,37,35),tab,func(): show_tab(tab))
+		button.name = "WandTab_" + str(place)
+
+
 func show_tab(tab: String) -> void:
 	if not entries.has(tab): return
 	_clear_row_hover()
@@ -311,6 +337,8 @@ func show_tab(tab: String) -> void:
 	_active_tab = tab
 	var tab_index := maxi(0,_slot_tabs.find(tab))
 	if tabs != null: tabs.texture = _cut(TAB_ART,Rect2(0,64*tab_index,318,64))
+	for name: String in _tab_tiles:
+		_tab_tiles[name].texture = _tab_tile(TAB_NAMES.find(name),name == tab)
 	if section != null: section.text = tab.to_upper()
 	controls.clear()
 	for c in list.get_children():

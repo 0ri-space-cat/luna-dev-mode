@@ -67,9 +67,10 @@ func _test() -> void:
 	assert(world.hud.activate_tool("wand"))
 	_key(world,KEY_TAB)
 	assert(world._target == fox.entity_id and world.editor.visible)
-	var appearance: Array = world.editor.entries.get("Облик", [])
-	assert(appearance.size() == 1 and appearance[0]["id"] == "size")
-	assert(appearance[0]["label"] == "SIZE")
+	assert(not world.editor.entries.has("Облик"))
+	var physics: Array = world.editor.entries["Физика"]
+	assert(physics[0]["id"] == "size" and physics[0]["label"] == "SIZE")
+	assert(not world.commit_target(fox.entity_id, {"color": Color("#b790dd")}))
 	var body_before: float = fox.body_size
 	assert(world.commit_target(fox.entity_id, {"size": .8}))
 	assert(is_equal_approx(fox.get_parameter("size"), .8) and fox.body_size < body_before)

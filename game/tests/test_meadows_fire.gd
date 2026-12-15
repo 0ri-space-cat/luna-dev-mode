@@ -72,7 +72,7 @@ func _test() -> void:
 	assert(fire.fx.start.distance_to(fire.shot.projected_position()) <= 24.0,"VFX starts at real projectile")
 	assert(is_equal_approx(fire.shot.effects[0]["value"],meadow.magic.power(0)))
 	meadow.hud.surveying = true
-	assert(meadow.open_target("MEADOW_MAPLE"))
+	assert(meadow.open_target("MINIMAP"))
 	var before: Vector2 = fire.shot.position
 	var height: float = fire.shot.motion.elevation
 	var water: float = meadow._water_seconds
@@ -107,7 +107,7 @@ func _test() -> void:
 	assert(not meadow.request_cast_at(_to_screen(meadow.actor.position + Vector2(18,0))),"very close click has no safe cast direction")
 	assert(meadow.request_cast_at(stack))
 	meadow.hud.surveying = true
-	assert(meadow.open_target("MEADOW_MAPLE"))
+	assert(meadow.open_target("MINIMAP"))
 	await _frames(20)
 	meadow.close_target()
 	await _frames(25)

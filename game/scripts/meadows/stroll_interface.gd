@@ -44,7 +44,7 @@ const WAND_HOLD := 3.0
 const DRAG_WAND := "WAND_TOOL"
 const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
 const RESOURCE_MAX := 100.0
-const SELF_FIELDS := ["gravity_scale","speed","size","color","ai_enabled","control_source"]
+const SELF_FIELDS := ["gravity_scale","speed","size","ai_enabled","control_source"]
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
 const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 @export var qa_stone_enabled := false
@@ -881,6 +881,7 @@ func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
 		visual.add_child(_wand_rain)
 	_editor_age = 0.0
 	var editor_spec := spec.duplicate()
+	editor_spec["omit_empty_tabs"] = true
 	editor_spec["comment_speaker"] = active_character_key().to_lower()
 	editor.open_target(id,editor_spec,rect.get_center(),get_viewport_rect().size)
 	editor.comment_avoid = _hack_window_avoid(id)
@@ -934,15 +935,10 @@ func target_schema(id: String) -> Dictionary:
 				if spec.is_empty():continue
 				spec["value"]=actor.get_parameter(field)
 				if field == "size": spec["label"] = "SIZE"
-				var tab: String="Физика" if field in ["gravity_scale","speed"] else ("Облик" if field in ["color","size"] else "Разум")
+				var tab: String="Физика" if field in ["gravity_scale","speed","size"] else "Разум"
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
 			return {"title":"Луна","tabs":tabs}
-		"MEADOW_MAPLE":
-			if _maple_record == null:return {}
-			var spec:=parameters.get_spec("plant","color").duplicate()
-			spec["value"]=_maple_record.get_parameter("color")
-			return _single("Клён","Облик",spec)
 		"HEALTH":
 			var spec:=parameters.get_spec("player","max_health").duplicate()
 			spec["value"]=actor.get_parameter("max_health")
@@ -1472,16 +1468,21 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 		return {}
 	var tabs := {}
 	for tab: String in Parameters.EDITOR_TABS:
+		if tab in ["Облик","Отношения"]:
+			continue # Repainting is the Remote's job; relations use a separate card view.
 		var applicable: Array[Dictionary] = []
-		for key: String in Parameters.EDITOR_TABS[tab]:
-			if tab == "Отношения" or key in ["target_group","sense_range","follow_distance"]:
+		var keys: Array = Parameters.EDITOR_TABS[tab].duplicate()
+		if tab == "Физика":
+			keys.push_front("size")
+		for key: String in keys:
+			if key in ["target_group","sense_range","follow_distance"]:
 				continue # Relations use cards; target is nested under the applicable behavior.
 			# Loose objects use the same physical fields as fauna. Food retains its own use fields.
 			if _inventory_bodies.has(body.entity_id) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
 				continue
 			if key == "control_source" and body.get_parameter("ai_enabled"):
 				continue
-			if key in Parameters.FOX_FIELDS or (key == "color" and _ambient_patrols.has(body.entity_id)) or not body.can_edit_parameter(key):
+			if key in Parameters.FOX_FIELDS or not body.can_edit_parameter(key):
 				continue
 			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
 				continue

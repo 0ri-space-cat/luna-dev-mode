@@ -25,6 +25,18 @@ func _test() -> void:
 	tab.pressed = true
 	meadow._input(tab)
 	assert(meadow._target == FOX and meadow.editor.visible)
+	assert(not meadow.editor.entries.has("Облик") and not meadow.editor._tab_tiles.has("Облик"))
+	assert(meadow.editor._slot_tabs == ["Общее","Физика","Разум","Поведение","Отношения"])
+	assert(meadow.editor.get_node("WandTab_1").tooltip_text == "Физика")
+	meadow.editor.get_node("WandTab_1").pressed.emit()
+	assert(meadow.editor.controls.has("size") and not meadow.editor.controls.has("color"))
+	var physics_proof := OS.get_environment("WAND_PHYSICS_CAPTURE")
+	if not physics_proof.is_empty():
+		for i: int in 35: await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(physics_proof) == OK)
+	assert(not meadow.commit_target(FOX,{"color":Color("#b790dd")}))
+	meadow.editor.show_tab("Общее")
 	assert(meadow.editor.controls.has("max_health") and not meadow.editor.controls.has("health"))
 	assert(not meadow.commit_target(FOX,{"health":100}))
 	assert(not meadow.commit_target(FOX,{"max_health":100.5}))
@@ -45,6 +57,10 @@ func _test() -> void:
 	assert(meadow.press_tab(empty_point))
 	meadow.hold_step(3.1)
 	assert(meadow.open_target("LUNA"))
+	assert(not meadow.editor.entries.has("Облик") and not meadow.editor._tab_tiles.has("Облик"))
+	assert(meadow.editor.entries["Физика"].any(func(field): return field["id"] == "size"))
+	assert(not meadow.commit_target("LUNA",{"color":Color("#b790dd")}))
+	assert(meadow.target_schema("MEADOW_MAPLE").is_empty())
 	assert(not meadow.commit_target("LUNA",{"max_health":150}))
 	meadow.close_target()
 	assert(meadow.press_tab(empty_point))
