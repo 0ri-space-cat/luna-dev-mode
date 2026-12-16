@@ -30,7 +30,7 @@ func _test() -> void:
 		var atlas := "res://assets/meadows_slice/characters/luna/"
 		var relative := "empty/run/%s.webp" % heading
 		# Approved HD cels repacked without the old lossy archive's RGB noise.
-		assert(FileAccess.get_sha256(atlas + relative) == "064a6f04fa2cd5c9e81109d119be33e4abb1a1378c539e587ca3d1db67141182",
+		assert(FileAccess.get_sha256(atlas + relative) == "fede1ebc9a5f3432f1f76d2197339d9adba00b59c7866f3aca898339a8bb1981",
 			"approved profile run must load the reviewed lossless atlas")
 	assert(meadow.moon._verified_status == ["hand_verified"])
 	assert(meadow.moon._scale_calibration.size() == 8)

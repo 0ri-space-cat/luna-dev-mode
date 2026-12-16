@@ -339,8 +339,6 @@ const EDGE_FINISH := {
 	"empty/walk/north": Vector2(0.57, 0.48),
 	"empty/walk/north_east": Vector2(0.58, 0.57),
 	"empty/walk/north_west": Vector2(0.58, 0.57),
-	"empty/run/east": Vector2(0.67, 0.51),
-	"empty/run/west": Vector2(0.67, 0.51),
 	"wand/aim/south": Vector2(0.14, 0.30),
 	"wand/aim/south_west": Vector2(0.14, 0.32),
 	"wand/aim/west": Vector2(0.14, 0.21),
@@ -395,7 +393,9 @@ func _sync_sprite(lift: float) -> void:
 	_apply_edge_finish(source_key, _cel)
 	if _cel == null:
 		return
-	var per_pixel := WORLD_PER_ATLAS_PIXEL if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
+	# A denser atlas keeps the author's foot registration in world units.
+	var density := maxf(1.0, float(_catalog.get(source_key, {}).get("pixel_density", 1.0)))
+	var per_pixel := WORLD_PER_ATLAS_PIXEL / density if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
 	var f := per_pixel * visual_scale_factor * body_visual_size
 	_sprite.flip_h = flip_empty_motion_x
 	var anchor_x := _cel.get_width() - _anchor.x if flip_empty_motion_x else _anchor.x

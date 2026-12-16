@@ -2,7 +2,7 @@ extends SceneTree
 # Headless source/registration guard. With LUNA_SCENE_PROOF set and a real
 # display, also records the running sprite in the ordinary Meadows scene.
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
-const RUN_ALPHA := "da936cedd0474dfa83960a7d299332117d9b53f58f2a86b5cb6736ae484fab7e"
+const RUN_ALPHA := "ef73c67917db18a5663bfe20a1442162e3289dfc576a332d6cdc6af83577acd2"
 const WALKS := {
 	"east": "east.webp", "west": "west.webp",
 	"south": "south-whole.webp", "north": "north-whole.webp",
@@ -39,7 +39,7 @@ func _test() -> void:
 		var bank := "empty/run/" + direction
 		var run: Dictionary = luna._verified_locomotion(bank)
 		assert(run.atlas == bank + ".webp")
-		assert(run.pivot == [147.0, 192.5] and run.frames.size() == 4)
+		assert(run.pivot == [294.0, 385.0] and run.frames.size() == 4 and run.pixel_density == 2.0)
 		for cel: Dictionary in run.frames:
 			assert(cel.ms == 120.0)
 		var heading := Vector2.RIGHT if direction == "east" else Vector2.LEFT
@@ -54,7 +54,8 @@ func _test() -> void:
 		assert(cel.atlas.resource_path.ends_with("/%s.webp" % bank))
 		assert(luna._sprite.flip_h == (direction == "west"))
 		var raster := cel.atlas.get_image()
-		assert(raster.get_size() == Vector2i(588, 434))
+		assert(raster.get_size() == Vector2i(1176, 868))
+		assert(is_equal_approx(luna._sprite.scale.x * 2.0, luna.WORLD_PER_ATLAS_PIXEL * luna.visual_scale_factor * luna.body_visual_size))
 		raster.convert(Image.FORMAT_RGBA8)
 		var rgba := raster.get_data()
 		var alpha := PackedByteArray()

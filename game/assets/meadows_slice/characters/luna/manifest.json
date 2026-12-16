@@ -1350,8 +1350,8 @@
         620
       ],
       "pivot": [
-        147,
-        192.5
+        294,
+        385.0
       ],
       "allow_mirror": false,
       "frames": [
@@ -1359,40 +1359,41 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            588,
+            434
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
+            588,
             0,
-            294,
-            217
+            588,
+            434
           ],
           "ms": 120
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            434,
+            588,
+            434
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            588,
+            434,
+            588,
+            434
           ],
           "ms": 120
         }
       ],
-      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting."
+      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting.",
+      "pixel_density": 2
     },
     "empty/run/north": {
       "atlas": "review/empty/run/north.webp",
@@ -1714,8 +1715,8 @@
         620
       ],
       "pivot": [
-        147,
-        192.5
+        294,
+        385.0
       ],
       "allow_mirror": false,
       "frames": [
@@ -1723,40 +1724,41 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            588,
+            434
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
+            588,
             0,
-            294,
-            217
+            588,
+            434
           ],
           "ms": 120
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            434,
+            588,
+            434
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            588,
+            434,
+            588,
+            434
           ],
           "ms": 120
         }
       ],
-      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting."
+      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting.",
+      "pixel_density": 2
     },
     "wand/walk/east": {
       "atlas": "review/wand/walk/east.webp",
