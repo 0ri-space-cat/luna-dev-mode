@@ -1,0 +1,94 @@
+name: Publish macOS Meadows playtest
+on:
+  push:
+    branches: [playtest/meadows-macos-2026-12-17]
+    paths: [.github/workflows/meadows-macos-playtest.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  macos-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BUILD_REF: 14f3aac91058da690ad61590070c2c9c3436c174
+      RELEASE_TAG: meadows-macos-2026-12-17
+      GODOT_VERSION: 4.8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: game
+          ref: 14f3aac91058da690ad61590070c2c9c3436c174
+          persist-credentials: false
+      - name: Prepare Godot and export
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/luna"
+          mkdir -p "$work" out
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable"
+          curl -fsSL --retry 3 "$base"_linux.x86_64.zip -o "$work/editor.zip"
+          curl -fsSL --retry 3 "$base"_export_templates.tpz -o "$work/templates.tpz"
+          unzip -q "$work/editor.zip" -d "$work"
+          editor="$work/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          unzip -p "$work/templates.tpz" templates/macos.zip > "$work/macos.zip"
+          unzip -p "$work/templates.tpz" templates/linux_release.x86_64 > "$work/runtime"
+          chmod +x "$editor" "$work/runtime"
+          rm "$work/templates.tpz"
+          sed -i 's@run/main_scene="res://scenes/skeleton/adventure.tscn"@run/main_scene="res://scenes/meadows/interface_demo.tscn"@' game/project.godot
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('game/scripts/meadows/stroll_interface.gd')
+          s = p.read_text()
+          key = '\t\thud.available_tools.assign(ToolShowcase.IDs)'
+          assert key in s
+          s = s.replace(key,key+'\n\t\tif OS.has_feature("meadows_playtest"):\n\t\t\tfor unfinished in ["mia-lab","tamagotchi","stamp","luna-door"]:\n\t\t\t\thud.available_tools.erase(unfinished)')
+          s = s.replace('if developer_demo and "--qa-turtle-palette"','if developer_demo and not OS.has_feature("meadows_playtest") and "--qa-turtle-palette"')
+          p.write_text(s)
+          p = Path('game/scripts/meadows/meadow_utility_artifacts.gd')
+          s = p.read_text()
+          key = 'func open_lab() -> bool:\n'
+          assert key in s
+          s = s.replace(key,key+'\tif OS.has_feature("meadows_playtest"): return false\n')
+          s = s.replace('if not view.developer_demo or which not in','if OS.has_feature("meadows_playtest") or not view.developer_demo or which not in')
+          p.write_text(s)
+          PY
+          cat > game/export_presets.cfg <<EOF
+          [preset.0]
+          name="Mac Alpha"
+          platform="macOS"
+          runnable=true
+          dedicated_server=false
+          custom_features="meadows_playtest"
+          export_filter="all_resources"
+          include_filter="*.json,*.txt,*.csv"
+          exclude_filter="tests/*,tools/*,scenes/qa/*,review/*"
+          script_export_mode=2
+
+          [preset.0.options]
+          custom_template/release="$work/macos.zip"
+          application/bundle_identifier="com.orispace.luna.meadows.alpha"
+          application/short_version="0.1"
+          application/version="0.1"
+          codesign/codesign=1
+          notarization/notarization=0
+          EOF
+          "$editor" --headless --path game --editor --import --quit > "$work/import.log" 2>&1 || { tail -150 "$work/import.log"; exit 1; }
+          "$editor" --headless --path game --export-release "Mac Alpha" "$PWD/out/LUNA-Meadows-macOS.zip" > "$work/export.log" 2>&1 || { tail -150 "$work/export.log"; exit 1; }
+          zip=out/LUNA-Meadows-macOS.zip
+          unzip -tq "$zip"
+          unzip -p "$zip" '*.pck' > "$work/runtime.pck"
+          timeout 20 "$work/runtime" --headless --quit-after 100 > "$work/smoke.log" 2>&1
+          cat "$work/smoke.log"
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$work/smoke.log"; then exit 1; fi
+      - name: Publish verified archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          sha256sum out/LUNA-Meadows-macOS.zip
+          gh release create "$RELEASE_TAG" out/LUNA-Meadows-macOS.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$BUILD_REF" --prerelease --latest=false \
+            --title "Большие луга · macOS playtest" \
+            --notes "Играбельная альфа «Большие луга» для Mac. Распакуйте ZIP и откройте приложение. Godot отдельно не нужен. Черновые интерфейсы выключены. Сборка не нотарифицирована Apple."
