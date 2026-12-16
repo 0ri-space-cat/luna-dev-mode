@@ -433,29 +433,29 @@ func show_tab(tab: String) -> void:
 				_focus_target_control(field["focus_target"],str(value))
 		else:
 			var extra := 28 if key == "SLOT_CAPACITY" else 0
-			field_label.size.x -= extra
+			field_label.size.x -= extra + 12
 			if extra > 0:
 				field_label.add_theme_font_size_override("font_size", 8)
 			var slider := HSlider.new()
 			slider.min_value = field.get("min",0)
 			slider.max_value = field.get("max",100)
 			slider.step = maxf(.01,field.get("step",1.0))
+			slider.exp_edit = key == "mass" # Wide useful range without putting all normal weights at the left edge.
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(171-extra,10,29,7))
+			_texture(row,TRACK,Rect2(159-extra,10,41,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
-			var update_progress := func(v: float):
-				var t := inverse_lerp(slider.min_value,slider.max_value,v) if not is_equal_approx(slider.min_value,slider.max_value) else 0.0
-				_layout(progress,Rect2(173-extra,12,25.0 * clampf(t,0.0,1.0),2))
+			var update_progress := func(_v: float):
+				_layout(progress,Rect2(161-extra,12,37.0 * slider.ratio,2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,_cut(KNOB, Rect2(5,6,15,15)))
 			row.add_child(slider)
-			_layout(slider,Rect2(170-extra,2,31,22))
+			_layout(slider,Rect2(158-extra,2,43,22))
 			var box := LineEdit.new()
 			box.name = "ValueInput"
 			box.add_theme_constant_override("minimum_character_width", 1)

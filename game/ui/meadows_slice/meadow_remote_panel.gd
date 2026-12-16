@@ -11,6 +11,9 @@ const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 
 # Notebook's four core colors, with lighter surfaces for the Remote.
 const INK := Color("#48283c")
+const CTA := Color("#a94772")
+const CTA_HOVER := Color("#a04570")
+const CTA_PRESSED := Color("#873657")
 const ROSE := Color("#f3a5c5")
 const WHITE := Color("#fffafd")
 const EDGE := Color("#d28ba9")
@@ -153,12 +156,12 @@ func _button(words: String, primary := false) -> Button:
 	if primary:
 		b.add_theme_color_override(&"font_outline_color", Color("#874360"))
 		b.add_theme_constant_override(&"outline_size", 2)
-	var normal := ROSE if primary else SOFT
-	var hover := SELECTED if primary else Color("#fce0ee")
+	var normal := CTA if primary else SOFT
+	var hover := CTA_HOVER if primary else Color("#fce0ee")
 	b.add_theme_stylebox_override(&"normal", _skin(normal, EDGE, 8, 2 if primary else 1))
 	b.add_theme_stylebox_override(&"hover", _skin(hover, EDGE, 8, 2))
-	b.add_theme_stylebox_override(&"pressed", _skin(PRESSED if primary else SELECTED, FOCUS, 8, 2))
-	b.add_theme_stylebox_override(&"hover_pressed", _skin(ROSE, FOCUS, 8, 2))
+	b.add_theme_stylebox_override(&"pressed", _skin(CTA_PRESSED if primary else SELECTED, FOCUS, 8, 2))
+	b.add_theme_stylebox_override(&"hover_pressed", _skin(CTA_PRESSED if primary else ROSE, FOCUS, 8, 2))
 	b.add_theme_stylebox_override(&"disabled", _skin(Color("#f6e7ef"), RULE))
 	b.add_theme_stylebox_override(&"focus", _skin(Color.TRANSPARENT, FOCUS, 8, 2))
 	return b

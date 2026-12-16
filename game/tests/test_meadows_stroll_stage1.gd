@@ -29,8 +29,9 @@ func _test() -> void:
 	for heading in ["east", "west"]:
 		var atlas := "res://assets/meadows_slice/characters/luna/"
 		var relative := "empty/run/%s.webp" % heading
-		assert(FileAccess.get_sha256(atlas + relative) == FileAccess.get_sha256(atlas + "review/" + relative),
-			"approved profile run must use the exact archived pixels")
+		# Approved HD cels repacked without the old lossy archive's RGB noise.
+		assert(FileAccess.get_sha256(atlas + relative) == "064a6f04fa2cd5c9e81109d119be33e4abb1a1378c539e587ca3d1db67141182",
+			"approved profile run must load the reviewed lossless atlas")
 	assert(meadow.moon._verified_status == ["hand_verified"])
 	assert(meadow.moon._scale_calibration.size() == 8)
 	assert(is_equal_approx(float(body.get_parameter("speed")), float(meadow.parameters.get_spec("player","speed")["default"])))

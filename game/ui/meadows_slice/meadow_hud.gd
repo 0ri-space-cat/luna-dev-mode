@@ -13,8 +13,8 @@ const BAG_MATTE_CLOSED = preload("res://assets/meadows_slice/ui/sticker_mattes/b
 const BAG_MATTE_OPEN = preload("res://assets/meadows_slice/ui/sticker_mattes/backpack_open.png")
 const BAG_COLUMNS := 6
 const BAG_MAX := BAG_COLUMNS * 10
-const SLOT_CARD_SIDE := 52.0
-const SLOT_CARD := Rect2(-26, -26, SLOT_CARD_SIDE, SLOT_CARD_SIDE)
+const SLOT_CARD_SIDE := 60.0
+const SLOT_CARD := Rect2(-30, -30, SLOT_CARD_SIDE, SLOT_CARD_SIDE)
 
 const TOOL_FROM_CORNER := Vector2(79, 73)
 const TOOL_ICON_RADIUS := 65.0
@@ -158,7 +158,7 @@ var bag_open := false:
 			_update_bag_art()
 		queue_redraw()
 var instance_item_art := {}
-var items: Array[String] = ["HEALTH_POTION","MAP","DONUT","","",""]
+var items: Array[String] = ["HEALTH_POTION","DONUT","","","",""]
 var locked_slots: Array[int] = []
 var slot_selected := -1
 var dragged_item := ""
@@ -169,6 +169,8 @@ var wheel_open := false
 var favorites: Array[String] = ["wand", "prism", "gravity-gun", "portal-gun", "compass", "camera", "", ""]
 var catalog_open := false
 var tool_down := false
+var _wheel_press_position := Vector2.ZERO
+var _wheel_pick_on_release := false
 var surveying := false
 var target := ""
 var _art := {}
@@ -395,11 +397,20 @@ static func visible_slots(decimal: String) -> int:
 	return mini(digits.substr(start).to_int(), BAG_MAX)
 
 
+func inventory_layout_scale() -> float:
+	var rows := maxi(1, ceili(float(items.size()) / BAG_COLUMNS))
+	var y_scale := get_viewport_rect().size.y / DESIGN.y
+	var vital_bottom := vital_row_rect(2).end.y * vital_block_scale() / maxf(.01, y_scale)
+	return clampf((667.5 - vital_bottom - 6.0) / (30.0 + 61.0 * (rows-1)), .45, 1.0)
+
+
 func slot_rect(i: int) -> Rect2:
-	# Keep the bottom row anchored. Ten disjoint hit rows clear the vitals.
+	# Default pockets are larger, but capacity hacks can still fit ten rows.
+	var fit := inventory_layout_scale()
 	var row := floori(float(i) / BAG_COLUMNS)
-	var center := Vector2(170.5 + 56 * (i % BAG_COLUMNS), 667.5 - 53 * row)
-	return Rect2(center - Vector2(26.5, 26.5), Vector2(53, 53))
+	var center := Vector2(174.0 + 65 * (i % BAG_COLUMNS), 667.5 - 61 * fit * row)
+	var side := Vector2.ONE * SLOT_CARD_SIDE * fit
+	return Rect2(center - side * .5, side)
 
 func item_art_key(id: String) -> String:
 	return str(instance_item_art.get(id,ITEM_ART.get(id,"")))
@@ -420,7 +431,7 @@ func hit(point: Vector2) -> String:
 	if bag_rect().has_point(p):return "BACKPACK"
 	if bag_open:
 		for i in items.size():
-			if slot_rect(i).has_point(p):return ("BACKPACK_SLOT_%d" % i) if items[i].is_empty() else ("ITEM_"+items[i])
+			if slot_visual_rect(i).has_point(point):return ("BACKPACK_SLOT_%d" % i) if items[i].is_empty() else ("ITEM_"+items[i])
 	var k := vitals_scale(get_viewport_rect().size)
 	if not wheel_open and point.distance_to(tool_center()) < 53.0 * k:return "WAND_SLOT"
 	if active_tool() == "wand" and owner_view.projection.carried:
@@ -449,6 +460,10 @@ func anchor_for(id: String) -> Vector2:
 
 func mouse_down(point: Vector2) -> bool:
 	if map_large:return true
+	if wheel_open:
+		tool_down = true
+		_wheel_pick_on_release = true
+		return true
 	var id := hit(point)
 	if surveying:
 		picked.emit(id)
@@ -460,6 +475,8 @@ func mouse_down(point: Vector2) -> bool:
 			if owner_view.tool_showcase_enabled or active_tool() != "wand" or owner_view.projection.carried:
 				slot_selected = -1
 				tool_down = true
+				_wheel_press_position = point
+				_wheel_pick_on_release = false
 				wheel_open = true
 			return true
 		"MINIMAP":toggle_world_map();return true
@@ -476,6 +493,18 @@ func mouse_up(point: Vector2) -> bool:
 	if not tool_down:
 		return false
 	tool_down = false
+	if _wheel_pick_on_release:
+		_wheel_pick_on_release = false
+		_select_wheel_at(point)
+		return true
+	if point.distance_to(_wheel_press_position) >= 9.0 \
+			and (wheel_slot_at(point) >= 0 or (owner_view.tool_showcase_enabled and wheel_center_hit(point))):
+		_select_wheel_at(point)
+	return true
+
+
+func _select_wheel_at(point: Vector2) -> void:
+	tool_down = false
 	var slot := wheel_slot_at(point)
 	if owner_view.tool_showcase_enabled and wheel_center_hit(point):
 		catalog_open = true
@@ -483,7 +512,6 @@ func mouse_up(point: Vector2) -> bool:
 		activate_tool(wheel_tool(slot))
 	wheel_open = false
 	queue_redraw()
-	return true
 
 
 func activate_tool(id: String) -> bool:
@@ -600,12 +628,12 @@ static func slot_plate(tone: Color, radius: int) -> StyleBoxFlat:
 
 
 func slot_visual_rect(i: int) -> Rect2:
-	var side := Vector2.ONE * SLOT_CARD_SIDE * vitals_scale(get_viewport_rect().size)
+	var side := Vector2.ONE * SLOT_CARD_SIDE * vitals_scale(get_viewport_rect().size) * inventory_layout_scale()
 	return Rect2(screen(slot_rect(i).get_center()) - side * .5, side)
 
 
 func draw_inventory_cards() -> void:
-	var scale_px := vitals_scale(get_viewport_rect().size)
+	var scale_px := vitals_scale(get_viewport_rect().size) * inventory_layout_scale()
 	# Paint the entire row's soft shadows before the neighboring stickers.
 	for i in items.size():
 		var shade := slot_visual_rect(i).grow_individual(9.0 * scale_px, 7.0 * scale_px,
@@ -623,7 +651,7 @@ func draw_inventory_cards() -> void:
 			draw_circle(Vector2.ZERO, 1.35, Color("#f0c2ffb0"), true, -1.0, true)
 		else:
 			draw_texture_rect(art("inventory/items/" + item_art_key(items[i])),
-				Rect2(-16.5, -16.5, 33, 33), false)
+				Rect2(-19, -19, 38, 38), false)
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
 	draw_set_transform(Vector2.ZERO)

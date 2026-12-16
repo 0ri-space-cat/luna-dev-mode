@@ -1,0 +1,74 @@
+extends SceneTree
+# Headless source/registration guard. With LUNA_SCENE_PROOF set and a real
+# display, also records the running sprite in the ordinary Meadows scene.
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const RUN_ALPHA := "da936cedd0474dfa83960a7d299332117d9b53f58f2a86b5cb6736ae484fab7e"
+const WALKS := {
+	"east": "east.webp", "west": "west.webp",
+	"south": "south-whole.webp", "north": "north-whole.webp",
+	"south_east": "south_east-whole.webp", "south_west": "south_east-whole.webp",
+	"north_east": "north_east-whole.webp", "north_west": "north_east-whole.webp",
+}
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _test() -> void:
+	var meadow = Entry.instantiate()
+	root.add_child(meadow)
+	meadow.set_test_input(Vector2.ZERO)
+	await physics_frame
+	var luna = meadow.moon
+	for direction: StringName in luna.DIRECTIONS:
+		assert(luna._idle[String(direction)].resource_path.ends_with("/empty/idle/%s.webp" % direction))
+		var walk: Dictionary = luna._verified_locomotion("empty/walk/%s" % direction)
+		assert(walk.get("atlas") == "empty/walk/%s" % WALKS[String(direction)])
+		if direction not in [&"east", &"west"]:
+			assert(luna._verified_locomotion("empty/run/%s" % direction).is_empty())
+		var cast: Dictionary = luna._catalog[luna.cast_bank(direction)]
+		assert(cast.get("status") == "active_f6")
+		if direction == &"east":
+			assert(cast.frames[1].file == "wand/east-master/aim.png")
+		elif direction == &"south_east":
+			assert(cast.sheet == "wand/facings/south-east-whole-cels.webp")
+		else:
+			assert(cast.sheet == "wand/facings/%s.webp" % direction)
+
+	for direction: String in ["east", "west"]:
+		var bank := "empty/run/" + direction
+		var run: Dictionary = luna._verified_locomotion(bank)
+		assert(run.atlas == bank + ".webp")
+		assert(run.pivot == [147.0, 192.5] and run.frames.size() == 4)
+		for cel: Dictionary in run.frames:
+			assert(cel.ms == 120.0)
+		var heading := Vector2.RIGHT if direction == "east" else Vector2.LEFT
+		var start := Vector2(626.0, 442.0)
+		meadow.actor.position = start
+		meadow.actor.motion.reset_on_surface(start, 0.0)
+		meadow.set_test_input(heading, true)
+		for i in 18:
+			await physics_frame
+		assert(luna.source_key == bank and luna.visual_state == "run")
+		var cel := luna._sprite.texture as AtlasTexture
+		assert(cel.atlas.resource_path.ends_with("/%s.webp" % bank))
+		assert(luna._sprite.flip_h == (direction == "west"))
+		var raster := cel.atlas.get_image()
+		assert(raster.get_size() == Vector2i(588, 434))
+		raster.convert(Image.FORMAT_RGBA8)
+		var rgba := raster.get_data()
+		var alpha := PackedByteArray()
+		alpha.resize(raster.get_width() * raster.get_height())
+		for i in alpha.size():
+			alpha[i] = rgba[i * 4 + 3]
+		var hash := HashingContext.new()
+		hash.start(HashingContext.HASH_SHA256)
+		hash.update(alpha)
+		assert(hash.finish().hex_encode() == RUN_ALPHA, "Approved unarmed sprint coverage/geometry changed.")
+		var dest := OS.get_environment("LUNA_SCENE_PROOF")
+		if not dest.is_empty() and DisplayServer.get_name() != "headless":
+			assert(DirAccess.make_dir_recursive_absolute(dest) == OK)
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(dest.path_join("meadows-run-%s.png" % direction)) == OK)
+	print("MEADOWS LUNA SOURCES OK: 8 verified idles/walks/casts, 2 live profile sprints, unchanged alpha and registration.")
+	quit()

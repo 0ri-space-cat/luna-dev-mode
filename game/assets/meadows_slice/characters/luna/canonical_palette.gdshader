@@ -52,7 +52,12 @@ vec4 balance_edges(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w) {
 	                          max(mix(c.rgb,e.rgb,weights.z), mix(c.rgb,w.rgb,weights.w))));
 	vec3 low = min(c.rgb, min(min(mix(c.rgb,n.rgb,weights.x), mix(c.rgb,s.rgb,weights.y)),
 	                         min(mix(c.rgb,e.rgb,weights.z), mix(c.rgb,w.rgb,weights.w))));
-	c.rgb = clamp(c.rgb + (c.rgb - average) * edge_clarity * 1.3 * interior * step(0.8,total), low, high);
+	// Only sharpen an actual line transition. The same high-pass on near-flat
+	// pigment amplifies WebP/raster grain on cheeks, fabric and the hat crown.
+	float edge_span = tone(high) - tone(low);
+	float edge_signal = smoothstep(0.07, 0.23, edge_span);
+	c.rgb = clamp(c.rgb + (c.rgb - average) * edge_clarity * 1.3 * interior
+		* edge_signal * step(0.8,total), low, high);
 	// Pull only the inner shoulder of heavy ink toward the neighboring fill.
 	// Keep the outer alpha and the core of wide dark regions.
 	vec4 light = smoothstep(vec4(0.08), vec4(0.31), contrast) * weights;

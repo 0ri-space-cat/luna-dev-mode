@@ -46,7 +46,7 @@ func _init() -> void:
 		"tab": "PHYSICS", "min": 0.0, "max": 1.0, "step": 0.0, "default": 0.0,
 		"hint": "Меняет отскок от опор и стен.",
 	})
-	register_parameter({"id": "gravity_scale", "display_name": "Гравитация", "label": "GRAVITY_SCALE", "kind": "float", "min": 0.0, "max": 3.0, "step": 0.1, "default": 1.0, "hint": "Сила гравитации"})
+	register_parameter({"id": "gravity_scale", "display_name": "Гравитация", "label": "GRAVITY_SCALE", "kind": "float", "min": 0.0, "max": 3.0, "step": 0.02, "default": 1.0, "hint": "Сила гравитации"})
 	register_parameter({"id": "edible", "label": "EDIBLE", "kind": "bool", "default": true, "categories": ["food", "drink"], "hint": "Можно съесть или выпить"})
 	register_parameter({"id": "asleep", "display_name": "Спит", "label": "ASLEEP", "kind": "bool", "default": false, "hint": "Сон"})
 	register_parameter({"id": "rideable", "label": "RIDEABLE", "kind": "bool", "default": false, "hint": "Можно оседлать"})

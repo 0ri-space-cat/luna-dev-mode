@@ -57,11 +57,11 @@ func _init() -> void:
 		"hint": "Любит меня, боится или хочет прибить."
 	})
 	register_parameter({
-		"id": "sense_range", "label": "SENSE_RANGE", "display_name": "Дальность зрения", "kind": "float", "min": 2.0, "max": 25.0, "step": 0.5, "default": 12.0,
+		"id": "sense_range", "label": "SENSE_RANGE", "display_name": "Дальность зрения", "kind": "float", "min": 2.0, "max": 25.0, "step": 0.1, "default": 12.0,
 		"hint": "Как далеко видит. Не проверяй на мне."
 	})
 	register_parameter({
-		"id": "follow_distance", "label": "FOLLOW_DISTANCE", "display_name": "Личное пространство", "kind": "float", "min": 1.0, "max": 7.0, "step": 0.2, "default": 2.0,
+		"id": "follow_distance", "label": "FOLLOW_DISTANCE", "display_name": "Личное пространство", "kind": "float", "min": 1.0, "max": 7.0, "step": 0.05, "default": 2.0,
 		"hint": "Личное пространство. Уважаем."
 	})
 	register_parameter({
@@ -71,12 +71,12 @@ func _init() -> void:
 	})
 	register_parameter({
 		"id": "speed", "label": "MOVE_SPEED", "display_name": "Скорость", "kind": "float",
-		"min": 0.0, "max": 5.0, "step": 0.1, "default": 2.0,
+		"min": 0.0, "max": 5.0, "step": 0.02, "default": 2.0,
 		"hint": "Быстрее. Ещё быстрее. Ой."
 	})
 	register_parameter({
 		"id": "size", "label": "SCALE", "display_name": "Размер", "kind": "float",
-		"min": 0.5, "max": 2.0, "step": 0.1, "default": 1.0,
+		"min": 0.5, "max": 2.0, "step": 0.02, "default": 1.0,
 		"hint": "Большой, маленький. Вопрос вкуса."
 	})
 	register_parameter({

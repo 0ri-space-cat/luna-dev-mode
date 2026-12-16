@@ -47,6 +47,8 @@ const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")
 const Fire = preload("res://scripts/meadows/meadow_fire_cast.gd")
 const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
+const MEADOW_HACK_REACH := 248.0
+const MEADOW_HACK_PICK_MARGIN := 12.0
 const DRAG_WAND := "WAND_TOOL"
 const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
 const RESOURCE_MAX := 100.0
@@ -62,9 +64,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var notebook_enabled := false
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
-const LOOK_DEADZONE := 34.0
 var _aim_pointer := Vector2.INF
-var _last_cursor_heading := Vector2.ZERO
 var hud:=Hud.new()
 var editor:=Editor.new()
 var _wand_rain: PinkRain
@@ -351,26 +351,11 @@ func _casting_allowed() -> bool:
 		and not hud.catalog_open and _drag_id.is_empty() and (cursor_aim_enabled or (_route_input if _driven else _keyboard_movement()).is_zero_approx())
 
 
-func _look_input() -> Vector2:
-	if not developer_demo or not cursor_aim_enabled or not _aim_pointer.is_finite() \
-			or actor.is_riding() or actor.has_passenger():
-		return Vector2.ZERO
-	if not _can_use_scene_controls() or not _drag_id.is_empty() or _pane_motion.dragging or hud.catalog_open \
-			or not get_viewport_rect().has_point(_aim_pointer) or not hud.hit(_aim_pointer).is_empty():
-		return _last_cursor_heading
-	var projected := get_viewport().get_canvas_transform().affine_inverse() * _aim_pointer
-	var target := fire.point_for_click(projected)
-	var heading := Vector2(target.x,target.y) - actor.position
-	if heading.length_squared() > LOOK_DEADZONE * LOOK_DEADZONE:
-		_last_cursor_heading = heading.normalized()
-	return _last_cursor_heading
-
-
 func request_cast_at(screen: Vector2) -> bool:
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
 		return false
 	var projected := get_viewport().get_canvas_transform().affine_inverse() * screen
-	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected)
+	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected, moon.locomotion_heading())
 
 func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)
@@ -735,8 +720,9 @@ func _input(event: InputEvent) -> void:
 		if key==KEY_TAB:
 			if event.pressed:
 				fire.cancel_windup()
-				if not _open_ordinary_item():
-					press_tab(get_viewport().get_mouse_position())
+				var pointed := _aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()
+				if not _open_ordinary_item(pointed):
+					press_tab(pointed)
 			else:_tab_clock=-1.0
 			get_viewport().set_input_as_handled()
 		elif key==KEY_HOME and event.pressed and _target.is_empty():
@@ -1225,7 +1211,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 	if not hud.bag_open:
 		return -1
 	for slot in hud.items.size():
-		if hud.slot_rect(slot).has_point(hud.logical(screen)):
+		if hud.slot_visual_rect(slot).has_point(screen):
 			return slot
 	return -1
 
@@ -1261,9 +1247,6 @@ func _reposition_panels() -> void:
 
 
 func _cancel_bag_drag() -> void:
-	if _drag_id == DRAG_WAND or _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
-		hud.wheel_open = false
-		hud.tool_down = false
 	_drag_id = ""
 	_drag_slot = -1
 	hud.dragged_item = ""
@@ -1410,6 +1393,10 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	if _drag_id.is_empty():
 		return false
 	var moved := event.position.distance_to(_drag_start) >= 9.0
+	if moved and _drag_slot >= 0 and hud.tool_down and hud.wheel_open:
+		if hud.wheel_slot_at(event.position) < 0 and (not tool_showcase_enabled or not hud.wheel_center_hit(event.position)):
+			hud.wheel_open = false
+			hud.tool_down = false
 	if _drag_id == DRAG_WAND:
 		_finish_wand_drag(event.position, moved)
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
@@ -1587,7 +1574,8 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
 		var height: float = actor.motion.elevation
 		point.y += height
-		if not _can_drop_at(body, point, height):
+		point = _reachable_pocket_drop(body, point, height)
+		if not point.is_finite():
 			return
 		body.position = point
 		body.location_id = _entity_location(point)
@@ -1601,6 +1589,24 @@ func _finish_bag_drag(screen: Vector2) -> void:
 	else:
 		return
 	_refresh_bag()
+
+
+## A world drop is a throw in the cursor's direction, not a request to place an
+## item at unreachable scenery. Use the exact point when legal, otherwise land
+## on the nearest valid part of that reach ray. A failed throw retains the item.
+func _reachable_pocket_drop(body: EntityBody, point: Vector2, height: float) -> Vector2:
+	if _can_drop_at(body, point, height):
+		return point
+	var offset := point - actor.position
+	var direction := offset.normalized()
+	var minimum := actor.foot_radius() + body.foot_radius() + 2.0
+	var distance := minf(offset.length(), WandPolicy.REACH_PX - 0.1)
+	while distance >= minimum:
+		var candidate: Vector2 = actor.position + direction * distance
+		if _can_drop_at(body, candidate, height):
+			return candidate
+		distance -= 5.0
+	return Vector2.INF
 
 
 func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float) -> void:
@@ -1685,8 +1691,45 @@ func _drive_source_choices(body: EntityBody) -> Array[Dictionary]:
 	return options
 
 
+func _wand_edit_reach(_target: EntityBody) -> float:
+	return MEADOW_HACK_REACH
+
+
+func _hack_body_reachable(body: EntityBody) -> bool:
+	if not is_instance_valid(body) or not is_instance_valid(actor) or body == actor \
+			or body.stowed or not body.is_visible_in_tree() \
+			or body.get_world_location_id() != _entity_location(actor.position):
+		return false
+	var gap := body.position - actor.position
+	var height: float = body.motion.elevation - actor.motion.elevation
+	if Vector3(gap.x, gap.y, height).length_squared() > MEADOW_HACK_REACH * MEADOW_HACK_REACH:
+		return false
+	# Keep physical boundaries. Facing, contact distance, and whether the fox
+	# happens to be between two steps don't decide if the wand can see it.
+	return actor._clear_step(body.position, minf(actor.motion.elevation, body.motion.elevation), body)
+
+
+func _hack_pick_rect(body: EntityBody) -> Rect2:
+	var canvas := get_viewport().get_canvas_transform()
+	var foot := canvas * (body.global_position - Vector2(0, body.motion.elevation))
+	# Crop transparent sprite padding from the comfortable pick area. Use
+	# the physical size as a stable fallback during animation/cel changes.
+	var w := maxf(body.foot_radius() * 2.0, 20.0)
+	var h := maxf(body.body_height(), 26.0)
+	var rect := Rect2(foot - Vector2(w * 0.5, h), Vector2(w, h))
+	var art := _visual_for_target(body.entity_id)
+	if is_instance_valid(art) and art.is_visible_in_tree():
+		var drawn := art.get_global_transform_with_canvas() * art.get_rect()
+		# Include the head/tail silhouette without capturing an entire large
+		# padded canvas at the edges of a cel.
+		var bounded := drawn.intersection(rect.grow(maxf(w, h) * 0.55))
+		if bounded.has_area():
+			rect = rect.merge(bounded)
+	return rect.grow(MEADOW_HACK_PICK_MARGIN)
+
+
 func _ordinary_item_spec(body: EntityBody) -> Dictionary:
-	if not is_instance_valid(body) or not projection.carried or hud.active_tool() != "wand" or not _item_is_in_front(body):
+	if not projection.carried or hud.active_tool() != "wand" or not _hack_body_reachable(body):
 		return {}
 	if body == actor:
 		return {}
@@ -1707,7 +1750,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 				continue
 			if key in Parameters.FOX_FIELDS or not body.can_edit_parameter(key):
 				continue
-			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key):
+			if not wand_policy.authorize(actor, body, _entity_location(actor.position), projection, access, parameters, key, MEADOW_HACK_REACH):
 				continue
 			var field: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
 			field["value"] = body.get_parameter(key)
@@ -1726,7 +1769,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 					choice["name"] = {"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует",
 						"CHASE":"Догоняет","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
 				if body.can_edit_parameter("target_group") \
-						and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"target_group"):
+						and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"target_group",MEADOW_HACK_REACH):
 					var target_spec := parameters.get_spec(body.record.category,"target_group")
 					target_spec["value"] = body.get_parameter("target_group")
 					field["focus_target"] = target_spec
@@ -1738,7 +1781,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if not drive_source.is_empty():
 		schema["drive_source"] = drive_source
 	if body.uses_relation_cards and body.can_edit_parameter("luna_relation") \
-			and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"luna_relation"):
+			and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"luna_relation",MEADOW_HACK_REACH):
 		schema["relationships"] = body.relation_cards()
 		var relation_targets := _relation_targets(body)
 		schema["relation_targets"] = relation_targets
@@ -1775,21 +1818,42 @@ func _relation_targets(body: EntityBody) -> Dictionary:
 	return choices
 
 
-func _open_ordinary_item() -> bool:
+func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
 	if not _can_use_scene_controls() or not projection.carried or hud.active_tool() != "wand":
 		return false
+	if pointer.is_finite() and not hud.hit(pointer).is_empty():
+		return false
 	var chosen: EntityBody
-	var spec := {}
-	var distance := INF
+	var preferred: EntityBody
+	var nearest := INF
+	var best_pointer := INF
+	var pointed_at_body := false
 	for id: String in entities.list_ids():
 		var item := entities.get_entity(id) as EntityBody
-		var candidate := _ordinary_item_spec(item)
-		if candidate.is_empty() or actor.position.distance_squared_to(item.position) >= distance:
+		if not is_instance_valid(item) or item == actor or item.stowed or not item.is_visible_in_tree():
 			continue
-		distance = actor.position.distance_squared_to(item.position)
-		chosen = item
-		spec = candidate
-	if not is_instance_valid(chosen) or not pause_world.begin(Pause.EDITOR, layer, actor):
+		var rect := _hack_pick_rect(item)
+		if not get_viewport_rect().intersects(rect):
+			continue
+		var under_pointer := pointer.is_finite() and rect.has_point(pointer)
+		pointed_at_body = pointed_at_body or under_pointer
+		if not _hack_body_reachable(item):
+			continue
+		if under_pointer:
+			var pointer_distance := pointer.distance_squared_to(rect.get_center())
+			if pointer_distance < best_pointer:
+				best_pointer = pointer_distance
+				preferred = item
+		var distance := actor.position.distance_squared_to(item.position)
+		if distance < nearest:
+			nearest = distance
+			chosen = item
+	if pointed_at_body:
+		# A deliberately aimed but inaccessible body must not silently edit
+		# a different creature somewhere near Luna.
+		chosen = preferred
+	var spec := _ordinary_item_spec(chosen)
+	if spec.is_empty() or not pause_world.begin(Pause.EDITOR, layer, actor):
 		return false
 	fire.cancel_windup()
 	_cancel_bag_drag()
@@ -1799,7 +1863,6 @@ func _open_ordinary_item() -> bool:
 	set_hack_backdrop(true)
 	_open_window(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18))
 	return true
-
 
 func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	if id != _target or pause_world.mode != Pause.EDITOR:

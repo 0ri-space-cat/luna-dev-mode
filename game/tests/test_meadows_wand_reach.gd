@@ -1,0 +1,59 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _test() -> void:
+	var meadow = Entry.instantiate()
+	root.add_child(meadow)
+	await physics_frame
+	var fox = meadow._fox
+	assert(is_instance_valid(fox))
+	fox.set_parameter("ai_enabled", false)
+	meadow.cam.position_smoothing_enabled = false
+	meadow.actor.position = Vector2(700, 474)
+	meadow.actor.motion.reset_on_surface(meadow.actor.position, 0)
+	fox.position = Vector2(527, 470)
+	fox.motion.reset_on_surface(fox.position, 0)
+	meadow.moon.direction = &"east"
+	for i in 4: await physics_frame
+	var point: Vector2 = meadow._hack_pick_rect(fox).get_center()
+	assert(not meadow._item_is_in_front(fox), "Fox must be behind and beyond physical interaction")
+	assert(meadow._hack_body_reachable(fox))
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = point
+	meadow._input(mouse)
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	meadow._input(tab)
+	assert(meadow._target == fox.entity_id and meadow.editor.visible)
+	assert(meadow.commit_target(fox.entity_id, {"size": 0.9}))
+	assert(is_equal_approx(float(fox.get_parameter("size")), 0.9), "The distant edit must actually change the fox")
+	# Show a real shot from the alpha after opening at a distance, not a mockup.
+	var capture := OS.get_environment("MEADOW_HACK_CAPTURE")
+	if not capture.is_empty():
+		for i in 60: await physics_frame
+		assert(meadow._open_ordinary_item(point))
+		for i in 50: await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(capture) == OK)
+		meadow.close_target()
+	# Moving the body beyond the editing radius doesn't grant authority just
+	# because the camera can still see it; pickup reach remains unchanged.
+	fox.position = Vector2(413, 472)
+	fox.motion.reset_on_surface(fox.position, 0)
+	await physics_frame
+	assert(not meadow._hack_body_reachable(fox))
+	assert(not meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
+	assert(not meadow.request_wand_parameter_edit(fox.entity_id,"ai_enabled",true))
+	fox.position = Vector2(527, 470)
+	fox.motion.reset_on_surface(fox.position, 0)
+	fox.set_stowed(true)
+	assert(not meadow._hack_body_reachable(fox))
+	print("MEADOWS WAND REACH OK: aimed from behind at distance, committed, bounded, never selected stowed body")
+	meadow.queue_free()
+	await process_frame
+	quit(0)

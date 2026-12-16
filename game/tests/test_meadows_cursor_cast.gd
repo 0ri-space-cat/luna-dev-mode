@@ -24,15 +24,16 @@ func _test() -> void:
 	fox.position = target
 	fox.motion.reset_on_surface(target,0.0)
 	fox.set_parameter("ai_enabled",false)
-	# WASD vector remains west; cursor chooses a separate eastward facing.
+	# Cursor east, but the west input chooses the actual walk bank.
 	scene.set_test_input(Vector2.LEFT)
 	for i in 12:
 		await physics_frame
 		_mouse(scene,target-Vector2(0,39))
-	assert(scene.actor.position.x < origin.x-6.0 and scene.moon.direction == &"east")
+	assert(scene.actor.position.x < origin.x-6.0 and scene.moon.direction == &"west")
+	assert(scene.moon.source_key == "empty/walk/west")
 	var before: float = scene.moon.gait_ms
 	await physics_frame
-	assert(scene.moon.gait_ms < before,"Backward walk plays the forward cel cycle in reverse.")
+	assert(scene.moon.gait_ms > before,"The west walk must advance through its normal cel order.")
 	var cast_point: Vector2 = scene.get_viewport().get_canvas_transform() * (target-Vector2(0,39))
 	assert(scene.request_cast_at(cast_point))
 	# Aim pointer may change during windup, but release holds its original aim.
@@ -57,7 +58,12 @@ func _test() -> void:
 			saw_flight = true
 	assert(saw_charge and saw_flight and scene.fire.last_receiver == &"MEADOWS_FOX")
 	assert(scene.actor.position.x < origin.x-24.0,"Casting did not steal WASD movement.")
+	scene.set_test_input(Vector2.ZERO)
+	_mouse(scene,target-Vector2(0,39))
+	await physics_frame
+	assert(scene.moon.direction == &"west","After the cast, idle follows the last movement, not the mouse.")
+
 	scene.queue_free()
 	await process_frame
-	print("MEADOWS CURSOR CAST OK: independent backwards gait, stationary wand star charge and a locked moving cast.")
+	print("MEADOWS CURSOR CAST OK: movement-first forward gait, fixed wand attachment, locked cast, and restored travel-facing idle.")
 	quit()

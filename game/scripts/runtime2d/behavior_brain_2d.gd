@@ -94,6 +94,17 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 		if recalculate:
 			destination = _flee_goal(actor, -difference.normalized())
 		return _navigated_direction(actor, destination, mode, delta)
+	if mode == "CHASE" and actor.has_method("pursuit_clearance"):
+		var target: Variant = registry.get_entity(winner)
+		var gap := float(actor.pursuit_clearance(target))
+		var remaining := difference.length() - gap
+		if remaining <= 0.0:
+			return Vector2.ZERO
+		# Approach the outside of the target instead of routing onto its occupied
+		# feet. Ease the final pace, so tiny separation changes don't cause e.g.
+		# the fox to flip walk/idle every physics tick.
+		var goal := target_position - difference.normalized() * gap
+		return _navigated_direction(actor, goal, mode, delta) * clampf(remaining / 14.0, 0.0, 1.0)
 	return _navigated_direction(actor, target_position, mode, delta)
 
 

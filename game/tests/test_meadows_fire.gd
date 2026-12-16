@@ -104,8 +104,7 @@ func _test() -> void:
 	meadow.projection.carried = false
 	assert(not meadow.request_cast_at(stack))
 	meadow.projection.carried = true
-	assert(not meadow.request_cast_at(_to_screen(meadow.actor.position + Vector2(18,0))),"very close click has no safe cast direction")
-	assert(meadow.request_cast_at(stack))
+	assert(meadow.request_cast_at(_to_screen(meadow.actor.position + Vector2(18,0))),"close nonzero input starts a directional cast")
 	meadow.hud.surveying = true
 	assert(meadow.open_target("MINIMAP"))
 	await _frames(20)
@@ -133,7 +132,7 @@ func _test() -> void:
 	assert(fire.impact_pos.x <= 1140.0)
 	await _frames(160)
 	assert(wood.thermal_state.is_empty(),"thermal reaction expires normally")
-	print("MEADOWS FIRE OK: release, single debit, actual wood/stone/ground/wall contact, expiry, no tool/mana, close-click rejection, pause/cancel and resume")
+	print("MEADOWS FIRE OK: release, single debit, actual wood/stone/ground/wall contact, expiry, no tool/mana, close-click casting, pause/cancel and resume")
 	meadow.queue_free()
 	await process_frame
 	quit(0)

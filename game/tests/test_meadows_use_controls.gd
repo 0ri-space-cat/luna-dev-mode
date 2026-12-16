@@ -62,9 +62,9 @@ func _test() -> void:
 
 	var donut = meadow.entities.get_entity("DONUT")
 	assert(donut.stowed)
-	_mouse(_slot(2), true)
+	_mouse(_slot(1), true)
 	_mouse(_slot(3), false)
-	assert(hud.items[2].is_empty() and hud.items[3] == "DONUT" and donut.stowed)
+	assert(hud.items[1].is_empty() and hud.items[3] == "DONUT" and donut.stowed)
 	_mouse(_slot(3), true)
 	_mouse(world, false)
 	assert(hud.items[3].is_empty() and not donut.stowed)
@@ -83,7 +83,8 @@ func _test() -> void:
 	assert(not meadow._pending_item_landings.has("DONUT") and donut.recoveries == 0)
 	meadow.moon.direction = &"west"
 	_key(KEY_TAB)
-	assert(meadow._target.is_empty())
+	assert(meadow._target == "DONUT", "Wand targeting no longer requires Luna to face a loose object")
+	meadow.close_target()
 	_key(KEY_TAB, false)
 	meadow.projection.carried = false
 	meadow.moon.direction = &"east"

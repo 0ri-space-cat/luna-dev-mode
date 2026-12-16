@@ -93,7 +93,7 @@ func _test() -> void:
 	assert(remote.mode == "appearance" and remote.ui.visible)
 	assert(remote.ui.submit.get_parent().get_child_count() == 1)
 	assert(remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
-	assert(remote.ui.submit.get_theme_stylebox(&"normal").bg_color == remote.ui.ROSE)
+	assert(remote.ui.submit.get_theme_stylebox(&"normal").bg_color == remote.ui.CTA)
 	assert(remote.ui.submit.get_theme_stylebox(&"focus").border_color == remote.ui.FOCUS)
 	assert(remote.fx._editor_inks == remote.EDITOR_ROSES)
 	assert(remote.fx.selecting and not is_instance_valid(world._wand_rain) and world.pause_world.mode == "editor")
@@ -179,6 +179,10 @@ func _test() -> void:
 	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text == "Съедобный пончик. Одна порция.")
 	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать" and remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
+	for state in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
+		var bg: StyleBoxFlat = remote.ui.submit.get_theme_stylebox(state)
+		assert(1.05 / (bg.bg_color.srgb_to_linear().get_luminance() + 0.05) >= 4.5,
+			"The white pixel label must be readable during hover and press.")
 	assert(remote.ui.category_buttons[""].button_pressed)
 	assert(remote.ui.item_list.get_child(0) is GridContainer)
 	remote.ui.category_buttons["Зелья"].pressed.emit()
@@ -269,9 +273,8 @@ func _test() -> void:
 		world.hud.activate_tool("remote")
 		# Visual-only inventory fixture; none of these entries can be spawned here.
 		var art := "res://assets/meadows_slice/ui/remote/props/"
-		var mock: Array[Dictionary] = remote.CATALOG.duplicate(true)
+		var mock: Array[Dictionary] = remote.CATALOG.filter(func(entry: Dictionary) -> bool: return entry["category"] != "Зелья")
 		mock.append_array([
-			{"id":"MAP","category":"Предметы","label":"Карта","art":load(art+"map.webp"),"description":"Карта Этернии."},
 			{"id":"BENCH","category":"Декор","label":"Скамейка","art":load(art+"bench.webp"),"description":"Деревянная скамейка."},
 			{"id":"STONE","category":"Декор","label":"Камень","art":load(art+"stone.webp"),"description":"Небольшой луговой камень."},
 			{"id":"WOOD","category":"Декор","label":"Брёвнышко","art":load(art+"log.webp"),"description":"Обломок старой ветки."},

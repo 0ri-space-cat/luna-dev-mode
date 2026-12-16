@@ -51,6 +51,7 @@ var _east_cast_cels: Array[Texture2D] = []
 var _facing_casts: Dictionary = {}
 var palette := Palette.new()
 var direction: StringName = &"south"
+var _locomotion_direction: StringName = &"south"
 var visual_state := "idle"
 var cast_pose_frame := -1
 var source_key := ""
@@ -130,7 +131,15 @@ func show_weightless(dt: float, lift: float) -> void:
 	_sprite.position = -Vector2(116 if _sprite.flip_h else 93,290) * _sprite.scale - Vector2(0,lift + bob*2.5)
 
 
-func show_pose(input: Vector2, distance: float, running: bool, elevation: float, look: Vector2 = Vector2.ZERO) -> void:
+func locomotion_heading() -> Vector2:
+	var facing := _locomotion_direction if cast_pose_frame >= 0 else direction
+	return Vector2.from_angle(float(DIRECTIONS.find(facing)) * PI / 4.0)
+
+
+func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
+	# A brief aim pose may face the spell, but must not take over travel or idle.
+	if cast_pose_frame >= 0:
+		direction = _locomotion_direction
 	cast_pose_frame = -1
 	_sprite.material = palette.pose_material
 	_sprite.z_index = 0
@@ -138,9 +147,10 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		_hide_contact = false
 		queue_redraw()
 	var walking := input.length_squared() > 0.002 and distance > 0.035
-	var facing := look if look.length_squared() > .002 else input
+	var facing := input if input.length_squared() > .002 else preview_facing
 	if facing.length_squared() > .002:
 		direction = DIRECTIONS[posmod(roundi(facing.angle() / (PI / 4.0)), 8)]
+	_locomotion_direction = direction
 	var next_state := ("run" if running else "walk") if walking else "idle"
 	var key := "empty/%s/%s" % [next_state, direction]
 	var clip := _verified_locomotion(key)
@@ -168,9 +178,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 			var old_clip: Dictionary = _catalog.get(_gait_bank, {})
 			gait_ms = fposmod(gait_ms, _duration(old_clip)) / _duration(old_clip) * _duration(clip)
 			_gait_bank = key
-		# Reuse the authentic directional bank in reverse when backing up.
-		var gait_sign := -1.0 if input.normalized().dot(Vector2.from_angle(float(DIRECTIONS.find(direction))*PI/4.0)) < -.35 else 1.0
-		gait_ms += distance * (3.85 if running else 8.0) * gait_sign
+		gait_ms += distance * (3.85 if running else 8.0)
 		var frames: Array = clip["frames"]
 		var phase := fposmod(gait_ms, _duration(clip))
 		var slot := 0
@@ -268,6 +276,8 @@ func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
 	_sprite.position = -foot * draw_scale - Vector2(0,elevation)
 	_sprite.scale = draw_scale
 	source_key = bank
+	if cast_pose_frame < 0:
+		_locomotion_direction = direction
 	direction = heading
 	visual_state = "cast"
 	cast_pose_frame = slot

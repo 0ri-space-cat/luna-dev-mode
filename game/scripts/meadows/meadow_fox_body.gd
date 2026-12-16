@@ -72,6 +72,11 @@ func _allows_ride() -> bool:
 func _can_use_rider_drive() -> bool:
 	return true
 
+func pursuit_clearance(target: Variant) -> float:
+	var target_radius := float(target.foot_radius()) if is_instance_valid(target) and target.has_method("foot_radius") else 8.0
+	return foot_radius() + target_radius + 12.0
+
+
 func _wander_on_support(dt: float) -> Vector2:
 	if is_attached():
 		activity = "held"
@@ -81,8 +86,11 @@ func _wander_on_support(dt: float) -> Vector2:
 		return _panic_drive()
 	if get_parameter("behavior_mode") != "WANDER" or get_parameter("luna_relation") != "NEUTRAL" \
 			or has_directed_relation() or magic_illusion_target.is_finite() or profile_interest.is_finite() or music_interest.is_finite():
-		activity = "walk"
-		return super._wander_on_support(dt)
+		var drive := super._wander_on_support(dt)
+		activity = "sniff" if drive.length_squared() < .01 else "walk"
+		if absf(drive.x) > .12:
+			face_right = drive.x > 0.0
+		return drive
 	if not motion.grounded:
 		activity = "air"
 		return _air_drive

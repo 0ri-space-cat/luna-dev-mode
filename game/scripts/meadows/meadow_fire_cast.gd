@@ -14,7 +14,9 @@ const FLIGHT_SPEEDS := [1020.0, 885.0, 2120.0, 0.0]
 const RECOVER := .18
 const WIND_VISIBLE := .40
 const MAX_FLIGHT := .42
-const MIN_AIM := 58.0
+const MIN_FLOOR_REACH := 228.0
+const AIM_EPSILON := 0.05
+const FLOOR_FLIGHT_HEIGHT := 26.0
 const MEADOW_GUST_REACH := 228.0
 const MEADOW_GUST_PUSH := 1.75
 const SCORCH_HP := 2
@@ -91,6 +93,7 @@ var _air_age := 0.0
 var _body_contact := Vector3.INF
 var _cast_facing: StringName = &"east"
 var _cast_heading := Vector2.RIGHT
+var _extended_floor := false
 var _recovery_age := -1.0
 var _sprites := {}
 var _outlines := {} # Cached by cel texture, so an animated fox keeps its outline.
@@ -154,14 +157,24 @@ func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 	return spell_index in IMPLEMENTED and magic.selected == spell_index \
 		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(Magic.SPELLS[spell_index]["mana"])
 
-func begin(target: Vector3, origin: Vector2, spell_index: int) -> bool:
+func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT) -> bool:
+	if not target.is_finite():
+		return false
 	var ray := Vector2(target.x, target.y) - origin
-	if not target.is_finite() or ray.length_squared() < MIN_AIM * MIN_AIM:
-		return false # No valid direction from a point at Luna's feet.
+	var overlap := ray.length_squared() < AIM_EPSILON * AIM_EPSILON
+	_cast_heading = fallback_heading.normalized() if overlap else ray.normalized()
+	if _cast_heading.is_zero_approx():
+		_cast_heading = Vector2.RIGHT
 	element = spell_index
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
-	_cast_heading = ray.normalized()
+	# A bare-floor pointer sets the heading, not a short fuse. Real creature
+	# clicks keep their resolved depth so that elevated and near bodies work.
+	_extended_floor = overlap or (is_zero_approx(aim_height) and ray.length() < MIN_FLOOR_REACH)
+	if _extended_floor:
+		aim = origin + _cast_heading * MIN_FLOOR_REACH
+		if overlap:
+			aim_height = 0.0
 	clock = 0.0
 	_recovery_age = -1.0
 	impact_clock = -1.0
@@ -236,18 +249,27 @@ func _release(world: Node, tip: Vector2) -> float:
 	var height := caster.motion.elevation + depth - tip.y
 	# A nearby aimed body must not disappear behind the wand's spawn point.
 	# Short casts start inside the reach of the wand and still use the real ray.
-	if (aim - caster.position).dot(_cast_heading) < maxf(0.0,muzzle.dot(_cast_heading)) + 44.0:
+	var intended := aim
+	var intended_height := aim_height
+	if _extended_floor:
+		# Keep the shallow directional ray below small creatures' tops.
+		# The VFX still starts at the same authored star and blends into it.
+		origin = caster.position + _cast_heading * 8.0
+		height = caster.motion.elevation + FLOOR_FLIGHT_HEIGHT
+		intended = caster.position + _cast_heading * MIN_FLOOR_REACH
+		intended_height = caster.motion.elevation
+	elif (aim - caster.position).dot(_cast_heading) < maxf(0.0,muzzle.dot(_cast_heading)) + 44.0:
 		origin = caster.position.lerp(aim,.18)
 		if aim_height > 0.0:
 			height = lerpf(caster.motion.elevation + caster.body_height() * .74,aim_height,.22)
-	var planar := aim - origin
+	var planar := intended - origin
 	var speed: float = FLIGHT_SPEEDS[element] if element != Effect.Element.WIND else 960.0
 	var min_duration := .043 if element == Effect.Element.BOLT else .075
 	var duration := clampf(planar.length() / speed, min_duration, MAX_FLIGHT)
 	var drag := SkeletonElevationBody2D.AIR_DRAG
 	var time_with_drag := (1.0 - exp(-drag * duration)) / drag
 	var shot_velocity := (planar / time_with_drag).limit_length(speed)
-	var vertical := (aim_height - height) / duration + SkeletonElevationBody2D.GRAVITY * duration * 0.5
+	var vertical := (intended_height - height) / duration + SkeletonElevationBody2D.GRAVITY * duration * 0.5
 	var spell: Dictionary = Magic.SPELLS[element]
 	world.magic.cooldowns[element] = float(spell["cooldown"])
 	releases += 1
@@ -264,7 +286,7 @@ func _release(world: Node, tip: Vector2) -> float:
 	# Wind travels along the floor; an upward hand pose must not make it
 	# ignore ground obstacles or stop at a ledge above a clear floor.
 	if element == Effect.Element.WIND:
-		_release_gust(world, caster, caster.position.direction_to(aim))
+		_release_gust(world, caster, _cast_heading)
 		return float(spell["mana"])
 	# Don't teleport the portion past a thin wall between shoulder and tip.
 	var launch_distance := caster.position.distance_to(origin)

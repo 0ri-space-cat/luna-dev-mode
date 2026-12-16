@@ -72,7 +72,7 @@ func _test() -> void:
 			for tick in 20: await process_frame
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(proof + str(n) + ".png")
-	_mouse(hud.slot_visual_rect(2).get_center(), true)
+	_mouse(hud.slot_visual_rect(1).get_center(), true)
 	_mouse(hud.slot_visual_rect(59).get_center(), false)
 	assert(hud.items[59] == "DONUT")
 	_edit()
