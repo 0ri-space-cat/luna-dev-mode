@@ -26,21 +26,39 @@ func _capture() -> void:
 	vp.add_child(luna)
 	luna.position = Vector2(214.0,319.0)
 	luna.scale = Vector2.ONE * CAMERA_ZOOM
-	for index: int in [0,4]:
-		var aim := Vector2.RIGHT if index == 0 else Vector2.LEFT
-		luna.show_pose(Vector2.ZERO,0.,false,0.,aim)
-		await _save(vp,luna,dest.path_join("%d-idle.png" % index))
-		var bank := "empty/run/%s" % luna.DIRECTIONS[index]
-		var clip: Dictionary = luna._catalog[bank]
-		var elapsed := 0.0
-		for slot in clip.frames.size():
-			luna._gait_bank = bank
-			luna.gait_ms = elapsed
-			luna.show_pose(aim,.1,true,0.,aim)
-			assert(luna.source_key == bank)
-			await _save(vp,luna,dest.path_join("%d-run%d.png" % [index,slot]))
-			elapsed += float(clip.frames[slot].ms)
-	print("LUNA EDGE CAPTURE OK: two idles and eight active sprint frames at %.2f game zoom." % CAMERA_ZOOM)
+	var bases := OS.get_environment("LUNA_EDGE_BANKS").split(",",false)
+	if bases.is_empty():
+		bases = PackedStringArray(["idle","walk","run","cast"])
+	var render_count := 0
+	for index: int in range(8):
+		var aim := Vector2.from_angle(index*PI/4.)
+		var facing: StringName = luna.DIRECTIONS[index]
+		if "idle" in bases:
+			luna.show_pose(Vector2.ZERO,0.,false,0.,aim)
+			await _save(vp,luna,dest.path_join("%d-idle.png" % index))
+			render_count += 1
+		for mode: String in ["walk","run"]:
+			if mode not in bases:
+				continue
+			var bank := "empty/%s/%s" % [mode, facing]
+			var clip: Dictionary = luna._verified_locomotion(bank)
+			if clip.is_empty():
+				continue
+			var elapsed := 0.0
+			for slot in clip.frames.size():
+				luna._gait_bank = bank
+				luna.gait_ms = elapsed
+				luna.show_pose(aim,.1,mode=="run",0.,aim)
+				assert(luna.source_key == bank)
+				await _save(vp,luna,dest.path_join("%d-%s%d.png" % [index,mode,slot]))
+				elapsed += float(clip.frames[slot].ms)
+				render_count += 1
+		if "cast" in bases:
+			for slot in range(4):
+				luna.show_cast(facing,slot,0.)
+				await _save(vp,luna,dest.path_join("%d-cast%d.png" % [index,slot]))
+				render_count += 1
+	print("LUNA EDGE CAPTURE OK: %d active cels at %.2f game zoom." % [render_count,CAMERA_ZOOM])
 	quit()
 
 func _save(vp: SubViewport, luna: Node2D, path: String) -> void:

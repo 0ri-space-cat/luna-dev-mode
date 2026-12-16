@@ -83,10 +83,10 @@ func _process(dt: float) -> void:
 func _pose(frame: int, anchor: Vector2, height: float, angle: float) -> void:
 	cutout.frame = frame
 	palette.select("interactions/bag-vortex", frame)
-	cutout.offset = -PIVOT[frame]
+	cutout.offset = -PIVOT[frame] * 2.0
 	cutout.position = anchor
 	cutout.rotation = angle
-	cutout.scale = Vector2.ONE * (maxf(height,.01) / 282.0)
+	cutout.scale = Vector2.ONE * (maxf(height,.01) / 564.0)
 	cutout.visible = height > 1.0
 
 func _render(view: Vector2) -> void:

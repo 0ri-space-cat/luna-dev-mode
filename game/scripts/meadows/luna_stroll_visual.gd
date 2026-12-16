@@ -115,7 +115,7 @@ func show_weightless(dt: float, lift: float) -> void:
 		for i in [1,2]:
 			var cel := AtlasTexture.new()
 			cel.atlas = sheet
-			cel.region = Rect2(209*i,0,209,314)
+			cel.region = Rect2(418*i,0,418,628)
 			cel.filter_clip = true
 			_hover_cels.append(cel)
 		_hover_palette = Palette.new()
@@ -127,8 +127,8 @@ func show_weightless(dt: float, lift: float) -> void:
 	_sprite.texture = _hover_cels[slot]
 	_sprite.material = _hover_palette.pose_material
 	_sprite.flip_h = direction in [&"west",&"north_west",&"south_west"]
-	_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD * body_visual_size / 288.0
-	_sprite.position = -Vector2(116 if _sprite.flip_h else 93,290) * _sprite.scale - Vector2(0,lift + bob*2.5)
+	_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD * body_visual_size / 576.0
+	_sprite.position = -Vector2(232 if _sprite.flip_h else 186,580) * _sprite.scale - Vector2(0,lift + bob*2.5)
 
 
 func locomotion_heading() -> Vector2:
@@ -331,20 +331,37 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 # Idle and the accepted casting masters are the visual anchors. Adjustments
 # are tied to the actual bank, not its borrowed palette key.
 const EDGE_FINISH := {
-	"empty/walk/east": Vector2(0.82, 0.32),
-	"empty/walk/west": Vector2(0.82, 0.32),
+	"empty/walk/east": Vector2(1.0, 0.32),
+	"empty/walk/west": Vector2(1.0, 0.32),
 	"empty/walk/south": Vector2(0.89, 0.26),
-	"empty/walk/south_east": Vector2(0.37, 0.40),
-	"empty/walk/south_west": Vector2(0.37, 0.40),
+	"empty/walk/south_east": Vector2(0.91, 0.40),
+	"empty/walk/south_west": Vector2(0.91, 0.40),
 	"empty/walk/north": Vector2(0.57, 0.48),
-	"empty/walk/north_east": Vector2(0.58, 0.57),
-	"empty/walk/north_west": Vector2(0.58, 0.57),
+	"empty/walk/north_east": Vector2(0.84, 0.57),
+	"empty/walk/north_west": Vector2(0.84, 0.57),
 	"wand/aim/south": Vector2(0.14, 0.30),
+	"wand/aim/south_east": Vector2(0.26, 0.68),
 	"wand/aim/south_west": Vector2(0.14, 0.32),
 	"wand/aim/west": Vector2(0.14, 0.21),
 	"wand/aim/north": Vector2(0.20, 0.35),
 	"wand/aim/north_east": Vector2(0.14, 0.43),
 	"wand/aim/north_west": Vector2(0.14, 0.43),
+}
+
+# Only these walking atlases have a heavier outer dark band than their idle
+# facing. Diagonals need tighter sampling, not a narrower outline.
+const WALK_OUTLINE_TAPER := {
+	"empty/walk/east": 1.0,
+	"empty/walk/west": 1.0,
+	"empty/walk/south": 1.0,
+	"empty/walk/north": 0.50,
+}
+
+# Only the soft, compressed side-walk drawings need internal transition
+# correction: silhouette narrowing alone doesn't sharpen the glasses/brim.
+const WALK_PROFILE_CLARITY := {
+	"empty/walk/east": 1.0,
+	"empty/walk/west": 1.0,
 }
 
 var _finished_bank := ""
@@ -360,6 +377,8 @@ func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
 	var finish: Vector2 = EDGE_FINISH.get(bank, Vector2.ZERO)
 	palette.pose_material.set_shader_parameter(&"edge_clarity", finish.x)
 	palette.pose_material.set_shader_parameter(&"line_relief", finish.y)
+	palette.pose_material.set_shader_parameter(&"walk_outline_taper", float(WALK_OUTLINE_TAPER.get(bank, 0.0)))
+	palette.pose_material.set_shader_parameter(&"walk_profile_clarity", float(WALK_PROFILE_CLARITY.get(bank, 0.0)))
 	var bounds := Vector4(0.0, 0.0, 1.0, 1.0)
 	if finish != Vector2.ZERO and tex is AtlasTexture:
 		var size: Vector2 = tex.atlas.get_size()

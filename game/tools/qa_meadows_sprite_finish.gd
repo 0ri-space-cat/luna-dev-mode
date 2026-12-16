@@ -74,6 +74,8 @@ func _check_finish(luna, key: String) -> void:
 	var mat: ShaderMaterial = luna.palette.pose_material
 	assert(is_equal_approx(float(mat.get_shader_parameter("edge_clarity")), expected.x))
 	assert(is_equal_approx(float(mat.get_shader_parameter("line_relief")), expected.y))
+	assert(is_equal_approx(float(mat.get_shader_parameter("walk_outline_taper")), float(Visual.WALK_OUTLINE_TAPER.get(key, 0.0))))
+	assert(is_equal_approx(float(mat.get_shader_parameter("walk_profile_clarity")), float(Visual.WALK_PROFILE_CLARITY.get(key, 0.0))))
 	assert(luna._sprite.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR)
 	var bounds: Vector4 = mat.get_shader_parameter("cel_uv_bounds")
 	if expected != Vector2.ZERO and luna._sprite.texture is AtlasTexture:

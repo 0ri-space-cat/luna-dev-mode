@@ -20,6 +20,21 @@ float tone(vec3 rgb) {
 	return dot(rgb, vec3(0.25, 0.60, 0.15));
 }
 
+uniform float walk_outline_taper : hint_range(0.0, 1.0) = 0.0;
+uniform float walk_profile_clarity : hint_range(0.0, 1.0) = 0.0;
+
+vec4 taper_walk_outline(vec4 c, vec4 outer, vec4 pigment) {
+	float center = tone(c.rgb);
+	float contrast = tone(pigment.rgb) - center;
+	// Move only the inner shoulder, past the dark outer edge. No alpha,
+	// registration, broad pigment, deep interior, or across-cel sampling.
+	float shoulder = smoothstep(.62, .99, outer.a) * smoothstep(.94, .999, c.a);
+	float dark = 1.0 - smoothstep(.28, .54, center);
+	float fill = smoothstep(.15, .29, contrast) * smoothstep(.94, .999, pigment.a);
+	c.rgb = mix(c.rgb, pigment.rgb, walk_outline_taper * .77 * shoulder * dark * fill);
+	return c;
+}
+
 vec4 refine_line(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w, float amount) {
 	// Use a four-way, sub-texel footprint instead of a blur/sharpen pass over
 	// the character. Avoid RGB from transparent padding and keep the stroke core.
@@ -39,6 +54,22 @@ vec4 refine_line(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w, float amount) {
 
 // A bounded, opacity-aware edge pass. It never uses transparent RGB to
 // sharpen the drawing or creates lighter/darker halos outside the sampled range.
+// Only tighten a two-sided, monotonic transition across opaque ink/fill.
+vec4 opaque_ink_shoulder(vec4 c, vec4 a, vec4 b) {
+	vec4 low = tone(a.rgb) < tone(b.rgb) ? a : b;
+	vec4 high = tone(a.rgb) < tone(b.rgb) ? b : a;
+	float span = tone(high.rgb) - tone(low.rgb);
+	float level = tone(c.rgb);
+	float confidence = smoothstep(.16, .32, span) * smoothstep(.94, .999, min(c.a, min(a.a,b.a)));
+	float x = (level - tone(low.rgb)) / max(span, .0001);
+	confidence *= smoothstep(.02, .15, x) * (1.0 - smoothstep(.85, .98, x));
+	float y = smoothstep(.17,.83,x);
+	float delta = y-x;
+	vec3 towards = delta >= 0.0 ? high.rgb : low.rgb;
+	float ratio = min(1.0, abs(delta) / max(.05, delta >= 0.0 ? 1.0-x : x));
+	return vec4((towards - c.rgb) * ratio, confidence);
+}
+
 vec4 balance_edges(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w) {
 	vec4 opacity = vec4(n.a, s.a, e.a, w.a);
 	vec4 weights = smoothstep(vec4(0.46), vec4(0.93), opacity);
@@ -58,6 +89,11 @@ vec4 balance_edges(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w) {
 	float edge_signal = smoothstep(0.07, 0.23, edge_span);
 	c.rgb = clamp(c.rgb + (c.rgb - average) * edge_clarity * 1.3 * interior
 		* edge_signal * step(0.8,total), low, high);
+	if (walk_profile_clarity > 0.0 && min(min(n.a,s.a),min(e.a,w.a)) > 0.94) {
+		vec4 v = opaque_ink_shoulder(c,n,s);
+		vec4 h = opaque_ink_shoulder(c,e,w);
+		c.rgb += walk_profile_clarity * (v.rgb*v.a + h.rgb*h.a) / max(1.0,v.a+h.a);
+	}
 	// Pull only the inner shoulder of heavy ink toward the neighboring fill.
 	// Keep the outer alpha and the core of wide dark regions.
 	vec4 light = smoothstep(vec4(0.08), vec4(0.31), contrast) * weights;
@@ -149,13 +185,34 @@ void fragment() {
 			texture(TEXTURE, clamp(sample_uv + vec2(tap.x,0.0),lo,hi)),
 			texture(TEXTURE, clamp(sample_uv - vec2(tap.x,0.0),lo,hi)));
 	}
+	vec3 matte_rgb = c.rgb * 255.0;
+	if (walk_outline_taper > 0.0 && c.a > 0.94) {
+		vec2 lo = cel_uv_bounds.xy + TEXTURE_PIXEL_SIZE * .5;
+		vec2 hi = cel_uv_bounds.zw - TEXTURE_PIXEL_SIZE * .5;
+		// Finite-difference alpha normal only points inward near a boundary.
+		vec2 dx = vec2(2.15 * TEXTURE_PIXEL_SIZE.x, 0.0);
+		vec2 dy = vec2(0.0, 2.15 * TEXTURE_PIXEL_SIZE.y);
+		vec2 grad = vec2(
+			texture(TEXTURE, clamp(sample_uv+dx,lo,hi)).a - texture(TEXTURE, clamp(sample_uv-dx,lo,hi)).a,
+			texture(TEXTURE, clamp(sample_uv+dy,lo,hi)).a - texture(TEXTURE, clamp(sample_uv-dy,lo,hi)).a);
+		float norm = length(grad);
+		if (norm >= 0.16) {
+			vec2 inward = (grad / norm) * TEXTURE_PIXEL_SIZE;
+			vec4 outer = texture(TEXTURE, clamp(sample_uv - inward * 0.73, lo, hi));
+			vec4 pigment = texture(TEXTURE, clamp(sample_uv + inward * 1.10, lo, hi));
+			c = taper_walk_outline(c, outer, pigment);
+		}
+	}
 	vec3 rgb = c.rgb * 255.0;
 	float y = clamp((UV.y / TEXTURE_PIXEL_SIZE.y - cel_y.x) / max(cel_y.y - cel_y.x, 1.0), 0.0, 1.0);
 	float r = rgb.r, g = rgb.g, b = rgb.b;
 	// Suppress the desaturated grey ground matte on imported motion cels.
 	// Deep plum outline, lilac shoes and bright soles are outside this mask.
-	float matte = span(g,49.,69.,101.,121.) * (1.0 - smoothstep(13.,29.,abs(r-g)))
-		* (1.0 - smoothstep(19.,34.,abs(b-g))) * smoothstep(.91,.97,y);
+	// Use the original color before taper, so thinning the ink never
+	// changes the alpha of the walking sprite's existing ground mask.
+	float matte = span(matte_rgb.g,49.,69.,101.,121.)
+		* (1.0 - smoothstep(13.,29.,abs(matte_rgb.r-matte_rgb.g)))
+		* (1.0 - smoothstep(19.,34.,abs(matte_rgb.b-matte_rgb.g))) * smoothstep(.91,.97,y);
 	c.a *= 1.0 - ground_cleanup * matte;
 	float violet = span(r, 46., 87., 195., 222.) * span(b-r, 7., 23., 75., 103.)
 		* smoothstep(18., 44., b-g) * smoothstep(67., 121., b);
