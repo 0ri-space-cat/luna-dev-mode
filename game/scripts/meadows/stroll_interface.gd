@@ -449,16 +449,11 @@ func _update_fox_attachments(dt: float) -> void:
 		return
 	var carrying := _fox.is_carried_by(actor)
 	_fox_contact.visible = not carrying
-	_fox_cel.display_shift = Vector2.ZERO
 	_attachment_progress = minf(1.0,_attachment_progress + dt / .25)
 	if carrying:
 		_carry_steps = _carry_steps + dt * 13.0 if actor.velocity.length() > 5.0 else 0.0
 		var grip: Vector2 = moon.show_fox_carry(actor.motion.elevation,_carry_steps)
-		# The existing right-palm contact supports the same fox's belly;
-		# the attachment itself still uses the shared physical carrier.
-		var raised := _attachment_start.lerp(grip + Vector2(-12,10),smoothstep(0.0,1.0,_attachment_progress))
-		raised.y -= sin(_attachment_progress * PI) * 6.0
-		_fox_cel.display_shift = raised
+		_fox_cel.set_carry_palm(grip, _attachment_start, _attachment_progress)
 
 
 

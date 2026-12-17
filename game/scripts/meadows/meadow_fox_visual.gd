@@ -13,6 +13,15 @@ const FIRE_TIPS := [
 # Registration of the expression to the original mouth/forehead in each cel.
 const FACE_OFFSETS := [Vector2(0,0), Vector2(-2,-2), Vector2(-5,0), Vector2(-3,0)]
 const REST_CEL := 4
+const TUCK_CEL := 5
+# Resolution/palette-matched drawings from the existing fox bank; the settling
+# bank's first cel is an awake, tucked pose, not the closed-eye sleep sprite.
+const TUCK_ART = preload("res://assets/meadows_slice/characters/fox/settle-1.webp")
+const TUCK_MASK = preload("res://assets/meadows_slice/characters/fox/coat-mask-settle-1.png")
+# Local artwork points under the torso, before mirroring and scale.
+const PALM_PINS := [Vector2(184,282),Vector2(181,279),Vector2(185,276),Vector2(184,283)]
+const TUCK_PIN := Vector2(193,293)
+const WIGGLE_END := .80
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const REST_ART := {
 	"fox": [
@@ -63,7 +72,14 @@ var coat_palette: StringName = &"original"
 var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
 var visual_height := 76.0
 var fox_motion := false
-var display_shift := Vector2.ZERO
+var _palm := Vector2.INF
+var _lift_from := Vector2.ZERO
+var _lift_progress := 1.0
+var _was_held := false
+var _held_time := 0.0
+var _carry_rng := RandomNumberGenerator.new()
+var held_reaction: StringName = &"none"
+var _tuck_bounds: Rect2i
 var cel_index := 0
 var pose := "idle"
 var tail_phase := 0.0
@@ -97,6 +113,8 @@ func _ready() -> void:
 		coat_palettes = COAT_PALETTES
 		coat_cooling = COAT_CREAM_COOLING
 	_rest_bank = REST_ART["fox" if fox_motion else "turtle"]
+	if fox_motion:
+		_tuck_bounds = TUCK_ART.get_image().get_used_rect()
 	_set_rest_frame(REST_CEL)
 	for tex in cels:
 		_bounds.append(tex.get_image().get_used_rect())
@@ -208,6 +226,11 @@ func _physics_process(dt: float) -> void:
 	var travel := body.global_position-_last
 	_last = body.global_position
 	phase += dt
+	if _was_held and not body.is_carried():
+		# A sleeping fox may take the rest-animation path immediately on release.
+		_was_held = false
+		held_reaction = &"none"
+		_palm = Vector2.INF
 	if _animate_rest(body, dt):
 		return
 	var frame_idx := 0
@@ -295,9 +318,25 @@ func _set_rest_frame(frame: int) -> void:
 	_rest_bounds = _rest_texture.get_image().get_used_rect()
 
 
+func set_carry_palm(palm: Vector2, ground_start: Vector2, progress: float) -> void:
+	_palm = palm
+	_lift_from = ground_start
+	_lift_progress = progress
+
+
 func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	var active: bool = body.get_parameter("alive") and not body.get_parameter("asleep")
 	var carried := body.is_carried()
+	if carried and not _was_held:
+		_held_time = 0.0
+		held_reaction = &"none"
+		if active and body.get_parameter("ai_enabled"):
+			held_reaction = &"tuck" if _carry_rng.randf() < .55 else &"wiggle"
+	elif carried:
+		_held_time += dt
+		if not active or not body.get_parameter("ai_enabled"):
+			held_reaction = &"none"
+	_was_held = carried
 	var move := travel.length() > .21 and not carried
 	var index := 0
 	var force := 0.0
@@ -307,8 +346,14 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		index = 3
 	elif carried:
 		pose = "held"
-		index = 3 if fposmod(phase, 3.1) > 2.92 else 0
-		force = .70
+		if held_reaction != &"none":
+			# One small protest after landing in the hand, then a settled pose.
+			index = TUCK_CEL
+			if held_reaction == &"wiggle" and _held_time >= .23 and _held_time < WIGGLE_END:
+				index = [1, TUCK_CEL, 2, TUCK_CEL][mini(3, floori((_held_time - .23) / .145))]
+			force = .24 if held_reaction == &"tuck" else .42
+		else:
+			index = 0
 	elif not body.motion.grounded:
 		pose = "leap" if body.motion.vertical_speed > 0 else "land"
 		index = 2 if body.motion.vertical_speed > 0 else 1
@@ -326,7 +371,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		if fposmod(phase, blink_period) > blink_period - .15:
 			index = 3
 		force = .85 if pose == "sniff" else .62
-	var fright: float = clampf(float(body.get("spell_fright_remaining")) * 8.0, 0.0, 1.0) if active else 0.0
+	var fright: float = clampf(float(body.get("spell_fright_remaining")) * 8.0, 0.0, 1.0) if active and not carried else 0.0
 	if fright > 0.0 and index == 3:
 		index = 0 # A blink isn't a usable base for the alert expression.
 	_art_scale = .68 if carried else 1.0
@@ -340,14 +385,29 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else 4.8)))
 	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
 	var heat := _burn_strength(body)
+	# Reuse the registered expression only on the standing-bank kick cels,
+	# not on the differently drawn tucked face.
+	var protest := .47 if carried and held_reaction == &"wiggle" and index in [1,2] else 0.0
 	_fox_material.set_shader_parameter("heat",heat)
 	_fox_material.set_shader_parameter("tail_phase",tail_phase)
 	_fox_material.set_shader_parameter("tail_amount",force)
 	_fox_material.set_shader_parameter("sniff",sniff * (1.0-fright))
-	_fox_material.set_shader_parameter("alarm",fright)
-	_fox_material.set_shader_parameter("face_offset",FACE_OFFSETS[index])
+	_fox_material.set_shader_parameter("alarm",maxf(fright,protest))
+	_fox_material.set_shader_parameter("face_offset",FACE_OFFSETS[mini(3,index)])
 	var lift := body.motion.elevation if not carried else 0.0
 	_update_cel(index,lift)
+	if carried and _palm.is_finite():
+		# Pin the underside of *this frame*, so both tucking and a little
+		# kick rotate around the palm, not the old ground pivot.
+		var pulse := 0.0
+		if held_reaction == &"wiggle":
+			var u := clampf((_held_time-.23)/(WIGGLE_END-.23),0.0,1.0)
+			pulse = sin(u*TAU*1.35) * sin(PI*u)
+		rotation = .10 * pulse
+		var point := carry_contact()
+		var t := smoothstep(0.0,1.0,_lift_progress)
+		position = _lift_from.lerp(_palm-point,t)
+		position.y -= sin(_lift_progress*PI)*6.0
 	_rider_foreground.visible = body.has_rider()
 	if _rider_foreground.visible:
 		_rider_foreground.texture = texture
@@ -358,7 +418,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_rider_material.set_shader_parameter("tail_amount",force)
 		_rider_material.set_shader_parameter("sniff",sniff * (1.0-fright))
 		_rider_material.set_shader_parameter("alarm",fright)
-		_rider_material.set_shader_parameter("face_offset",FACE_OFFSETS[index])
+		_rider_material.set_shader_parameter("face_offset",FACE_OFFSETS[mini(3,index)])
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 	if _rider_foreground.visible:
@@ -391,21 +451,25 @@ func _sync_sleep_marks() -> void:
 func _update_cel(which: int,height: float) -> void:
 	cel_index = which
 	var resting := which == REST_CEL
-	var crop := _rest_bounds if resting else _bounds[which]
+	var tucked := which == TUCK_CEL
+	var crop := _rest_bounds if resting else (_tuck_bounds if tucked else _bounds[which])
+	rotation = 0.0
 	for layer in _coat_layers:
-		var mask := _rest_mask if resting else coat_masks[which]
+		var mask := _rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which])
 		if layer.get_shader_parameter(&"coat_mask") != mask:
 			layer.set_shader_parameter(&"coat_mask", mask)
 		var correction := Vector3.ZERO
 		if resting and fox_motion:
 			correction = Vector3(-9,-3,-3)/255.0 if _rest_frame == REST_CEL else Vector3(-12,-14,0)/255.0
+		elif tucked:
+			correction = Vector3(-12,-14,0)/255.0
 		elif resting:
 			correction = Vector3(-12,-4,6)/255.0 if _rest_frame == REST_CEL else Vector3(-7,-4,14)/255.0
 		layer.set_shader_parameter("ink_match", correction)
-	texture = _rest_texture if resting else cels[which]
+	texture = _rest_texture if resting else (TUCK_ART if tucked else cels[which])
 	region_rect = crop
 	var body := get_parent() as EntityBody
-	var basis := _bounds[0].size.y if which == REST_CEL else crop.size.y
+	var basis := _bounds[0].size.y if resting or tucked or _was_held else crop.size.y
 	var k := visual_height*_art_scale*float(body.get_parameter("size"))/float(basis)
 	if resting and _rest_frame == 1: # Register the first drawn crouch against the idle shoulder.
 		k *= .965
@@ -415,14 +479,21 @@ func _update_cel(which: int,height: float) -> void:
 	var rest_contact := Vector2(.51,.99)
 	if fox_motion and _rest_frame == REST_CEL:
 		rest_contact = Vector2(.53,.99)
-	var contact: Vector2 = rest_contact if resting else contacts[which]
+	var contact: Vector2 = rest_contact if resting or tucked else contacts[which]
 	var anchor := (Vector2(.5,.5)-contact)*Vector2(crop.size)
 	if not region_enabled:
 		# Keep the raw texture's transparent bleed so tail motion is never cropped.
 		anchor = texture.get_size() * .5 - Vector2(crop.position) - contact * Vector2(crop.size)
 	flip_h = _facing
 	offset = Vector2(-anchor.x if _facing else anchor.x,anchor.y)
-	position = display_shift - Vector2(0,height)
+	position = Vector2(0,-height)
+
+
+func carry_contact() -> Vector2:
+	var pin: Vector2 = TUCK_PIN if cel_index == TUCK_CEL else PALM_PINS[mini(cel_index,3)]
+	if flip_h:
+		pin.x = texture.get_width() - pin.x
+	return ((pin - texture.get_size() * .5 + offset) * scale).rotated(rotation)
 
 
 func saddle_contact() -> Vector2:
@@ -438,8 +509,8 @@ func fire_tips() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	if not fox_motion or texture == null:
 		return points
-	if cel_index == REST_CEL:
-		var bounds := Rect2(_rest_bounds)
+	if cel_index in [REST_CEL, TUCK_CEL]:
+		var bounds := Rect2(_rest_bounds if cel_index == REST_CEL else _tuck_bounds)
 		for point: Vector2 in [Vector2(.44,.07), Vector2(.82,.035), Vector2(.16,.71)]:
 			var pin := bounds.position + bounds.size * point
 			if flip_h:
