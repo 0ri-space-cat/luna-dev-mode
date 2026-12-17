@@ -19,7 +19,7 @@ var _pace := "NORMAL"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(247, 0)
+	custom_minimum_size = Vector2(268, 0)
 	add_theme_stylebox_override("panel", _plate(FRAME, EDGE, 10, 2, 10))
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 6)
@@ -56,8 +56,8 @@ func _ready() -> void:
 	group.allow_unpress = false
 	for i in MODES.size():
 		var mode: String = MODES[i]
-		var choice := _button(CAPTIONS[i], 9)
-		choice.custom_minimum_size = Vector2(0, 27)
+		var choice := _button(CAPTIONS[i], 10)
+		choice.custom_minimum_size = Vector2(0, 29)
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		choice.toggle_mode = true
 		choice.button_group = group
@@ -88,8 +88,8 @@ func place_near(near: Vector2, screen: Vector2) -> void:
 	if not near.is_finite():
 		near = screen * .5
 	position = Vector2(
-		clampf(near.x - panel_size.x, 12.0, maxf(12.0, screen.x - panel_size.x - 12.0)),
-		clampf(near.y - panel_size.y - 109.0, 12.0, maxf(12.0, screen.y - panel_size.y - 12.0))
+		clampf(near.x + 30.0 - panel_size.x, 12.0, maxf(12.0, screen.x - panel_size.x - 12.0)),
+		clampf(near.y - panel_size.y - 67.0, 12.0, maxf(12.0, screen.y - panel_size.y - 12.0))
 	).round()
 
 

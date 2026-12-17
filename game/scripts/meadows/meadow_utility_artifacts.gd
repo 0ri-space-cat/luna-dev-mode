@@ -20,10 +20,11 @@ const Recipes = preload("res://scripts/runtime2d/alchemy_recipes_2d.gd")
 const Vial = preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
 const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
-const DIRECTION_GRIPS := {
-	&"east": Vector2(17,-100), &"south_east": Vector2(29,-95), &"south": Vector2(-20,-86),
-	&"south_west": Vector2(-30,-97), &"west": Vector2(-17,-100),
-	&"north_west": Vector2(-27,-103), &"north": Vector2(30,-100), &"north_east": Vector2(24,-103),
+# Lantern sprite centers, with the top of the handle at the visible palm.
+const LANTERN_CENTERS := {
+	&"east": Vector2(4,-72), &"south_east": Vector2(35,-72), &"south": Vector2(30,-66),
+	&"south_west": Vector2(-33,-65), &"west": Vector2(-5,-72),
+	&"north_west": Vector2(-27,-73), &"north": Vector2(30,-85), &"north_east": Vector2(25,-73),
 }
 
 var view: Node
@@ -358,8 +359,7 @@ func press_time_button() -> bool:
 
 
 func toggle_lantern() -> bool:
-	if view.hud.active_tool() != "lantern" or not view.tool_is_carried("lantern") \
-			or not view._can_use_scene_controls() or has_window():
+	if not _lantern_in_hand() or not view._can_use_scene_controls():
 		return false
 	lantern_on = not lantern_on
 	_sync_lantern()
@@ -373,15 +373,20 @@ func step() -> void:
 	_observe_fauna()
 
 
-func _sync_lantern() -> void:
-	var held: bool = view.hud.active_tool() == "lantern" and view.tool_is_carried("lantern") \
+func _lantern_in_hand() -> bool:
+	# Leave E available for releasing a carried creature while the light is stowed.
+	return view.hud.active_tool() == "lantern" and view.tool_is_carried("lantern") \
 		and view._target.is_empty() and not view.actor.is_riding() and not view.actor.has_passenger()
+
+
+func _sync_lantern() -> void:
+	var held := _lantern_in_hand()
 	lantern_sprite.visible = held
 	lantern_light.enabled = held and lantern_on
 	if not held:
 		return
 	var ratio: float = view.actor.get_parameter("size")
-	var grip: Vector2 = DIRECTION_GRIPS.get(view.moon.direction,Vector2(-30,-98))
+	var grip: Vector2 = LANTERN_CENTERS.get(view.moon.direction,Vector2(30,-66))
 	lantern_sprite.position = grip * ratio - Vector2(0,view.actor.motion.elevation)
 	lantern_sprite.scale = Vector2.ONE * (25.0 * ratio / maxf(lantern_sprite.texture.get_width(),lantern_sprite.texture.get_height()))
 	lantern_sprite.self_modulate = Color("#fff9ce") if lantern_on else Color("#bcac9a")
