@@ -650,11 +650,31 @@ func draw_inventory_cards() -> void:
 		if items[i].is_empty():
 			draw_circle(Vector2.ZERO, 1.35, Color("#f0c2ffb0"), true, -1.0, true)
 		else:
-			draw_texture_rect(art("inventory/items/" + item_art_key(items[i])),
-				Rect2(-19, -19, 38, 38), false)
+			var item := art("inventory/items/" + item_art_key(items[i]))
+			if item != null:
+				var count: int = owner_view.pocket_portions(items[i])
+				draw_texture_rect(item, _pocket_art_rect(item, Vector2.ZERO, 38.0), false,
+					Color(1.0,1.0,1.0,.48) if count == 0 else Color.WHITE)
+				if count >= 0 and count != 1:
+					_draw_portion_count(count)
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
 	draw_set_transform(Vector2.ZERO)
+
+
+func _pocket_art_rect(tex: Texture2D, center: Vector2, edge: float) -> Rect2:
+	var pixels := tex.get_size()
+	var extent := pixels * (edge / maxf(pixels.x, pixels.y))
+	return Rect2(center - extent * .5, extent)
+
+
+func _draw_portion_count(count: int) -> void:
+	var text := "×%d" % count
+	var width := PIXEL.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
+	var badge := Rect2(Vector2(24.0 - width - 8.0, 9.0), Vector2(width + 8.0, 15.0))
+	draw_style_box(_slot_ink, badge)
+	draw_string(PIXEL, badge.position + Vector2(4,11), text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, 12, Color("#f9eaff"))
 
 
 func _draw() -> void:
@@ -738,7 +758,7 @@ func _draw() -> void:
 		elif not item_art_key(dragged_item).is_empty():
 			ghost = art("inventory/items/" + item_art_key(dragged_item))
 		if ghost != null:
-			draw_texture_rect(ghost, Rect2(drag_screen - Vector2.ONE * 17.0 * k, Vector2.ONE * 34.0 * k), false,
+			draw_texture_rect(ghost, _pocket_art_rect(ghost, drag_screen, 34.0 * k), false,
 				Color(1.0, 1.0, 1.0, .85))
 	if surveying:
 		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)

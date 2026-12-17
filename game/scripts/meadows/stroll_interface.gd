@@ -763,6 +763,10 @@ func _input(event: InputEvent) -> void:
 			elif key == KEY_E:
 				var pocket_active: bool = hud.slot_selected >= 0 and hud.slot_selected < backpack.items.size() \
 					and not backpack.items[hud.slot_selected].is_empty()
+				if pocket_active and not event.shift_pressed and not actor.is_attached() and not actor.has_passenger():
+					_apply_active(get_viewport().get_mouse_position(), true)
+					get_viewport().set_input_as_handled()
+					return
 				var utility_used := not pocket_active and is_instance_valid(utility_artifacts) \
 					and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
 						or utility_artifacts.place_portal(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position(),event.shift_pressed)
@@ -1168,7 +1172,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if not is_instance_valid(body) or not body.stowed or not body.get_parameter("edible"):
 		return false
 	var portions := int(body.get_parameter("portions"))
-	if portions < 1:
+	if portions < 1 or not body.set_parameter("portions", portions - 1):
 		return false
 	fire.cancel_windup()
 	var hp_before := int(actor.get_parameter("health"))
@@ -1176,8 +1180,6 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 		match effect["id"]:
 			"HEAL": actor.heal_body(int(effect["value"]))
 			"REGEN": actor.alchemy_regen_remaining = maxf(actor.alchemy_regen_remaining, float(effect["value"]))
-	if not body.set_parameter("portions", portions - 1):
-		return false
 	if int(actor.get_parameter("health")) > hp_before:
 		var sparkle := preload("res://scripts/meadows/meadow_heal_glimmer.gd").new()
 		sparkle.scale = Vector2.ONE*actor.body_size
@@ -1185,9 +1187,24 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 		actor.add_child(sparkle)
 	if portions == 1:
 		backpack.items[slot] = ""
-		_refresh_bag()
 		hud.slot_selected = -1
+		# A finished item no longer exists. Leaving it stowed used up part of
+		# the live world budget every time the player ate or drank something.
+		_inventory_bodies.erase(id)
+		_consumables.erase(id)
+		_pending_item_landings.erase(id)
+		hud.instance_item_art.erase(id)
+		entities.unregister_entity(id)
+		body.queue_free()
+		_refresh_bag()
 	return true
+
+
+func pocket_portions(id: String) -> int:
+	var body := _inventory_bodies.get(id) as EntityBody
+	if not is_instance_valid(body) or not body.stowed or not _consumables.has(id):
+		return -1
+	return int(body.get_parameter("portions"))
 
 
 func _toggle_tool_window() -> bool:

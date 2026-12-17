@@ -80,10 +80,11 @@ func _test() -> void:
 	assert(world.backpack.items.count("BREWED_VIAL_1") == 1 and world.entities.get_entity("BREWED_VIAL_2") == null)
 	var drink = world.entities.get_entity("BREWED_VIAL_1")
 	assert(is_instance_valid(drink) and drink.stowed and drink.get_parameter("portions") == 1)
+	var brewed_effects: Array = drink.food_effects.duplicate(true)
 	assert(world.hud.bag_open and world.hud.slot_selected == world.backpack.items.find("BREWED_VIAL_1"))
 	_key(world,KEY_E)
 	assert(int(world.actor.get_parameter("health")) == hp+25 and world.actor.alchemy_regen_remaining == 12.0)
-	assert(not world.backpack.items.has("BREWED_VIAL_1") and drink.get_parameter("portions") == 0)
+	assert(not world.backpack.items.has("BREWED_VIAL_1") and world.entities.get_entity("BREWED_VIAL_1") == null)
 	if not proof.is_empty():
 		for i: int in range(60,102): await _capture(proof.path_join("frame-%03d.jpg" % i))
 	assert(world.hud.activate_tool("remote"))
@@ -103,7 +104,7 @@ func _test() -> void:
 	assert(remote.place_at(screen))
 	for i: int in 108: await physics_frame
 	var printed = world.entities.get_entity("REMOTE_VIAL_1")
-	assert(is_instance_valid(printed) and not printed.stowed and printed.food_effects == drink.food_effects)
+	assert(is_instance_valid(printed) and not printed.stowed and printed.food_effects == brewed_effects)
 	if not proof.is_empty(): await _capture(proof.path_join("02-printed.jpg"))
 	print("MEADOWS MIA OK — recipe gate, no split brew, no full-bag loss, healing and printer")
 	world.queue_free()
