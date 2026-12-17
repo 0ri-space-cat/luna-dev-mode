@@ -36,6 +36,7 @@ const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
 const PRECISION_GRIP = preload("res://ui/meadows_slice/meadow_slider_grip.gd")
+const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-outline.svg")
 const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/minimap/heroes/luna-chibi-comment.png")
 const PARAMETER_ICON_KEYS := [
@@ -81,6 +82,7 @@ var _hover_row: Control
 var _caption_tween: Tween
 var _row_focus_style: StyleBoxFlat
 var _row_font: FontVariation
+var _dial_long_font: FontVariation
 var _relationship_cards := {}
 var _relation_targets := {}
 var _relation_icons := {}
@@ -93,6 +95,10 @@ func _ready() -> void:
 	_row_font = FontVariation.new()
 	_row_font.base_font = PIXEL
 	_row_font.spacing_glyph = ROW_LABEL_TRACKING
+	_dial_long_font = FontVariation.new()
+	_dial_long_font.base_font = PIXEL
+	_dial_long_font.spacing_glyph = -2
+	_dial_long_font.spacing_space = -2
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
 	_row_focus_style = StyleBoxFlat.new()
@@ -439,12 +445,14 @@ func show_tab(tab: String) -> void:
 			field_label.size.x -= shift + 12
 			if extra > 0:
 				field_label.add_theme_font_size_override("font_size", 8)
+			var arcade: Dictionary = field.get("arcade",{})
 			var slider := HSlider.new()
-			slider.min_value = field.get("min",0)
-			slider.max_value = field.get("max",100)
-			slider.step = maxf(.01,field.get("step",1.0))
-			slider.exp_edit = key == "mass" # Wide useful range without putting all normal weights at the left edge.
-			slider.value = float(value)
+			slider.min_value = field.get("min",0) if arcade.is_empty() else arcade["lo"]
+			slider.max_value = field.get("max",100) if arcade.is_empty() else arcade["end"]
+			slider.step = maxf(.01,field.get("step",1.0)) if arcade.is_empty() else ArcadeDial.STEP
+			slider.exp_edit = key == "mass" # The useful light weights stay easy to reach.
+			var shown: float = float(value) if arcade.is_empty() else float(pending.get(key,field["dial"]))
+			slider.value = shown if is_finite(shown) else slider.min_value
 			_texture(row,TRACK,Rect2(159-shift,10,41,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
@@ -464,7 +472,9 @@ func show_tab(tab: String) -> void:
 			var box := LineEdit.new()
 			box.name = "ValueInput"
 			box.add_theme_constant_override("minimum_character_width", 1)
-			box.text = field.get("decimal",_format_value(slider.value,kind))
+			box.text = field.get("decimal",_format_value(slider.value,kind)) if arcade.is_empty() \
+				else ArcadeDial.format(shown if is_finite(shown) else float(field["dial"]))
+			box.select_all_on_focus = not arcade.is_empty()
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",_row_font if kind == "float" else PIXEL)
 			box.add_theme_font_size_override("font_size",9)
@@ -479,19 +489,27 @@ func show_tab(tab: String) -> void:
 			_layout(box,Rect2(206-shift,5,33+shift,16))
 			var fit_decimal := func():
 				if kind == "float":
+					var font := _dial_long_font if not arcade.is_empty() and box.text.length() >= 6 else _row_font
 					var pt := 9
-					while pt > 6 and _row_font.get_string_size(box.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x > box.size.x - 2:
+					while pt > 6 and font.get_string_size(box.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x > box.size.x - 2:
 						pt -= 1
+					box.add_theme_font_override("font",font)
 					box.add_theme_font_size_override("font_size",pt)
 			fit_decimal.call()
 			slider.value_changed.connect(func(v: float):
 				pending[key] = roundi(v) if kind == "int" else v
-				box.text = _format_value(v,kind)
+				box.text = _format_value(v,kind) if arcade.is_empty() else ArcadeDial.format(v)
 				fit_decimal.call()
 				update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
 				fit_decimal.call()
-				if key == "SLOT_CAPACITY":
+				if not arcade.is_empty():
+					var number := ArcadeDial.parse(new_text)
+					pending[key] = number
+					if is_finite(number):
+						slider.set_value_no_signal(number)
+						update_progress.call(number)
+				elif key == "SLOT_CAPACITY":
 					pending[key] = new_text if new_text.is_valid_int() else null
 					if pending[key] != null:
 						slider.set_value_no_signal(Hud.visible_slots(new_text))
@@ -501,6 +519,11 @@ func show_tab(tab: String) -> void:
 					pending[key] = roundi(n) if kind=="int" else n
 					slider.set_value_no_signal(n)
 					update_progress.call(n))
+			if not arcade.is_empty():
+				box.focus_exited.connect(func():
+					if pending.has(key) and is_finite(float(pending[key])):
+						box.text = ArcadeDial.format(pending[key])
+						fit_decimal.call())
 			controls[key] = slider
 		i += 1
 

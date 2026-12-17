@@ -1,6 +1,7 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const WAND_REBOUND := .30
@@ -163,7 +164,7 @@ func _ready() -> void:
 		hud.available_tools.assign(ToolShowcase.IDs)
 	hud.picked.connect(_picked_target)
 	hud_layer.add_child(editor)
-	editor.submitted.connect(commit_target)
+	editor.submitted.connect(_submit_wand_editor)
 	editor.dismissed.connect(close_target)
 	if developer_demo and tool_showcase_enabled and remote_enabled:
 		hud.available_tools.append("remote")
@@ -1013,6 +1014,7 @@ func target_schema(id: String) -> Dictionary:
 				var spec:=parameters.get_spec("player",field).duplicate()
 				if spec.is_empty():continue
 				spec["value"]=actor.get_parameter(field)
+				_add_arcade_dial(spec,actor)
 				if field == "size": spec["label"] = "SIZE"
 				if field == "ai_enabled":
 					spec["label"] = "AUTONOMY"
@@ -1061,6 +1063,50 @@ func _number(id:String,value:Variant,lo:float,hi:float)->Dictionary:
 	return {"id":id,"value":value,"kind":"int","min":lo,"max":hi,"step":1}
 func _readonly(id:String,value:Variant)->Dictionary:
 	return {"id":id,"value":value,"readonly":true}
+
+func _add_arcade_dial(field: Dictionary, body: EntityBody) -> void:
+	var policy := ArcadeDial.rule(field,body == actor)
+	if policy.is_empty():
+		return
+	var actual: float = field["value"]
+	var remembered: Dictionary = body.get_meta(&"meadow_arcade_dials",{})
+	var previous: Dictionary = remembered.get(field["id"],{})
+	field["arcade"] = policy
+	field["dial"] = previous["dial"] if is_equal_approx(float(previous.get("actual",-1.0)),actual) \
+		else ArcadeDial.reading(actual,policy)
+
+
+func _submit_wand_editor(id: String, values: Dictionary) -> void:
+	if id != _target:
+		return
+	var body := (actor as EntityBody) if id in ["LUNA","PORTRAIT"] else entities.get_entity(id) as EntityBody
+	var edits := values.duplicate()
+	var chosen := {}
+	if is_instance_valid(body):
+		for fields: Array in editor.entries.values():
+			for field: Dictionary in fields:
+				var key: String = field["id"]
+				if not values.has(key) or not field.has("arcade"):
+					continue
+				var raw: Variant = values[key]
+				var policy: Dictionary = field["arcade"]
+				if not (raw is float or raw is int) or not is_finite(float(raw)) or float(raw) < float(policy["lo"])-.00001:
+					editor.reject_value(key,"Введите число не меньше " + ArcadeDial.format(policy["lo"]) + ".")
+					return
+				var dial := clampf(roundf(float(raw)*10.0)*.1,policy["lo"],ArcadeDial.MAX_LABEL)
+				edits[key] = ArcadeDial.response(dial,policy)
+				if key == "size" and not body.can_set_size(edits[key]):
+					editor.reject_value(key,"Здесь не хватает места.")
+					return
+				chosen[key] = dial
+	if not commit_target(id,edits) or chosen.is_empty():
+		return
+	var remembered: Dictionary = body.get_meta(&"meadow_arcade_dials",{})
+	for key: String in chosen:
+		remembered[key] = {"dial":chosen[key], "actual":body.get_parameter(key)}
+	body.set_meta(&"meadow_arcade_dials",remembered)
+
+
 
 func commit_target(id: String, values: Dictionary) -> bool:
 	if _ordinary_target:
@@ -1785,6 +1831,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 				continue
 			var field: Dictionary = parameters.get_spec(body.record.category, key).duplicate()
 			field["value"] = body.get_parameter(key)
+			_add_arcade_dial(field,body)
 			if key == "control_source":
 				if not body.get_parameter("alive"):
 					continue # Inanimate props still need to be brought to life before they can walk.

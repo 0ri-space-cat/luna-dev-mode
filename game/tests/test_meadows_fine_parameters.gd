@@ -25,7 +25,7 @@ func _test() -> void:
 		var slider := meadow.editor.controls[key] as HSlider
 		var original := slider.value
 		slider.value += slider.step
-		assert(absf(slider.value - original) < .05 and slider.value > original, key)
+		assert(absf(slider.value - original) < .11 and slider.value > original, key)
 		if key == "mass":
 			assert(slider.exp_edit and slider.ratio > .15 and slider.ratio < .6)
 	var edits: Dictionary = meadow.editor.pending.duplicate()
@@ -38,7 +38,7 @@ func _test() -> void:
 	var old_speed := speed.value
 	speed.value += speed.step
 	var next_speed := speed.value
-	assert(next_speed - old_speed < .05 and next_speed > old_speed)
+	assert(next_speed - old_speed < .11 and next_speed > old_speed)
 	assert(meadow.commit_target(FOX, {"speed": next_speed, "behavior_mode": "CHASE", "target_group":"LUNA"}))
 	assert(is_equal_approx(fox.get_parameter("speed"), next_speed))
 	var starting_distance: float = actor.position.distance_to(fox.position)

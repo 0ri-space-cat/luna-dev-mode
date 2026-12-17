@@ -75,6 +75,7 @@ var step_distance := 7.0
 var blink_period := 3.8
 var phase := 0.0
 var gait := 0.0
+var _fox_step_phase := 0.0
 var _last := Vector2.ZERO
 var _facing := false
 var _bounds: Array[Rect2i] = []
@@ -314,8 +315,11 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		force = .40
 	elif move:
 		pose = "panic" if body.get("_panic_running") else ("trot" if travel.length() > .98 else "walk")
-		gait += travel.length()
-		index = [0,1,0,2][floori(gait / (5.5 if pose in ["panic","trot"] else 7.0)) % 4]
+		# High dial settings lengthen the stride instead of skipping several
+		# drawings in one tick. Larger bodies naturally take longer steps.
+		var stride := (5.5 if pose in ["panic","trot"] else 7.0) * sqrt(float(body.get_parameter("size")))
+		_fox_step_phase = fposmod(_fox_step_phase + minf(travel.length()/stride,dt*22.0),4.0)
+		index = [0,1,0,2][floori(_fox_step_phase)]
 		force = .70 if pose == "walk" else 1.0
 	else:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
