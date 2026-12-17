@@ -7,9 +7,9 @@ const Visual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const DONUT = preload("res://assets/meadows_slice/ui/inventory/items/donut.webp")
-const DONUT_ICON = preload("res://assets/meadows_slice/ui/remote/props/donut.webp")
+const DONUT_ICON = DONUT
 const VIAL = preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const VIAL_ICON = preload("res://assets/meadows_slice/ui/remote/props/healing-potion.webp")
+const VIAL_ICON = VIAL
 const CATALOG: Array[Dictionary] = [
 	{"id":"DONUT","category":"Еда","label":"Пончик","art":DONUT_ICON,"description":"Съедобный пончик. Одна порция."},
 	{"id":"ALC-R12","category":"Зелья","label":"Зелье лечения","art":VIAL_ICON,"description":"Лечит и постепенно восстанавливает здоровье."}

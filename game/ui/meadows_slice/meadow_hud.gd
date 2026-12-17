@@ -144,7 +144,9 @@ var _diary_art := TextureRect.new()
 var _bag_matte := TextureRect.new()
 var _tool_mattes := {}
 var _slot_ink: StyleBoxFlat
+var _slot_rim: StyleBoxFlat
 var _slot_bevel: StyleBoxFlat
+var _portion_plate: StyleBoxFlat
 var _slot_lilac: StyleBoxFlat
 var _slot_locked: StyleBoxFlat
 var _slot_focus: StyleBoxFlat
@@ -185,9 +187,22 @@ func setup(view: Node) -> void:
 	get_viewport().size_changed.connect(_resize_map)
 	_portrait = art("vitals/portrait-luna-clean-v1")
 	_slot_ink = slot_plate(Color("#2a0941"), 14)
+	_slot_rim = slot_plate(Color("#2a0941"), 14)
+	_slot_rim.border_color = _slot_rim.bg_color
+	_slot_rim.set_border_width_all(4)
+	_slot_rim.draw_center = false
 	_slot_bevel = slot_plate(Color("#65238e"), 12)
-	_slot_lilac = slot_plate(Color("#ae46e1"), 11)
-	_slot_locked = slot_plate(Color("#a342a2"), 11)
+	_slot_bevel.border_color = _slot_bevel.bg_color
+	_slot_bevel.set_border_width_all(2)
+	_slot_bevel.draw_center = false
+	_slot_lilac = slot_plate(Color("#ae46e1d4"), 11)
+	_slot_locked = slot_plate(Color("#a342a2d4"), 11)
+	_portion_plate = slot_plate(Color("#f4dfff"), 7)
+	_portion_plate.border_color = Color("#ad63d1")
+	_portion_plate.set_border_width_all(1)
+	_portion_plate.shadow_color = Color("#572b753a")
+	_portion_plate.shadow_size = 1
+	_portion_plate.shadow_offset = Vector2(0,1)
 	_slot_focus = slot_plate(Color("#8eeaff"), 10)
 	_slot_focus.draw_center = false
 	_slot_focus.border_color = Color("#8eeaff")
@@ -643,13 +658,10 @@ func draw_inventory_cards() -> void:
 	for i in items.size():
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
-		draw_style_box(_slot_ink, SLOT_CARD.grow(-1.8))
+		draw_style_box(_slot_rim, SLOT_CARD.grow(-1.8))
 		draw_style_box(_slot_bevel, SLOT_CARD.grow(-4.3))
 		draw_style_box(_slot_locked if i in locked_slots else _slot_lilac, SLOT_CARD.grow(-5.45))
-		draw_line(Vector2(-11, -17.5), Vector2(11, -17.5), Color("#e5a5ff80"), 1.05, true)
-		if items[i].is_empty():
-			draw_circle(Vector2.ZERO, 1.35, Color("#f0c2ffb0"), true, -1.0, true)
-		else:
+		if not items[i].is_empty():
 			var item := art("inventory/items/" + item_art_key(items[i]))
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
@@ -669,12 +681,15 @@ func _pocket_art_rect(tex: Texture2D, center: Vector2, edge: float) -> Rect2:
 
 
 func _draw_portion_count(count: int) -> void:
-	var text := "×%d" % count
-	var width := PIXEL.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
-	var badge := Rect2(Vector2(24.0 - width - 8.0, 9.0), Vector2(width + 8.0, 15.0))
-	draw_style_box(_slot_ink, badge)
-	draw_string(PIXEL, badge.position + Vector2(4,11), text, HORIZONTAL_ALIGNMENT_LEFT,
-		-1, 12, Color("#f9eaff"))
+	var text := str(count)
+	const FONT_SIZE := 12
+	var width := PIXEL.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE).x
+	var span := maxf(17.0, width + 7.0)
+	var badge := Rect2(Vector2(24.0 - span, 10.0), Vector2(span, 15.0))
+	draw_style_box(_portion_plate, badge)
+	var baseline := badge.get_center().y + (PIXEL.get_ascent(FONT_SIZE)-PIXEL.get_descent(FONT_SIZE))*.5
+	draw_string(PIXEL, Vector2(badge.get_center().x-width*.5,baseline), text,
+		HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,Color("#552369"))
 
 
 func _draw() -> void:

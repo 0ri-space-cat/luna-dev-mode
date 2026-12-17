@@ -285,7 +285,10 @@ func _test() -> void:
 		remote.ui.open_spawner(mock)
 		assert(remote.ui._item_buttons.size() == mock.size())
 		for entry: Dictionary in mock:
-			assert(entry["art"].get_size() == Vector2(160,160))
+			if entry["id"] == "DONUT":
+				assert(entry["art"] == donut_art.texture)
+			else:
+				assert(entry["art"].get_size() == Vector2(160,160))
 		assert(remote.ui._item_buttons["DONUT"].icon == remote.DONUT_ICON)
 		await _capture("03 — Галерея, макет наполнения.png")
 		remote.ui.category_buttons["Зелья"].pressed.emit()

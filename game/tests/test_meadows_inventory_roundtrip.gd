@@ -78,6 +78,10 @@ func _test() -> void:
 	assert(potion.set_parameter("portions",3) and donut.set_parameter("portions",2))
 	assert(meadow.pocket_portions("HEALTH_POTION") == 3)
 	await _capture("01-порции")
+	if not proof.is_empty():
+		assert(potion.set_parameter("portions",16) and donut.set_parameter("portions",0))
+		await _capture("00-пределы")
+		assert(potion.set_parameter("portions",3) and donut.set_parameter("portions",2))
 	_drag(_slot(0),_slot(1))
 	assert(hud.items[1] == "HEALTH_POTION" and hud.items[0] == "DONUT")
 	assert(meadow.backpack.set_solid(2,false))
