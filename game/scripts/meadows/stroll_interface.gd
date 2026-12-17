@@ -1928,5 +1928,12 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 			return false
 	if values.has("relationship_cards"):
 		body.set_relation_cards(pending_cards)
+	# Let the coloured rain clear before the first painted sleep cel; a full
+	# reveal would hide nearly all of this short transition on a wand edit.
+	if values.has("asleep") and is_instance_valid(_wand_rain):
+		var art := _visual_for_target(id) as FaunaSprite
+		if is_instance_valid(art):
+			_wand_rain.playback_speed = 2.85
+			art.delay_rest_for_wand((PinkRain.LENGTH - PinkRain.REVEAL_AT)/_wand_rain.playback_speed)
 	close_target(not values.is_empty())
 	return true

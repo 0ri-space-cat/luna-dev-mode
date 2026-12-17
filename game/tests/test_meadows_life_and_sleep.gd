@@ -51,7 +51,15 @@ func _sleep_check(body, file: String) -> void:
 	var size_before: float = body.get_parameter("size")
 	var hp_before: int = body.get_parameter("health")
 	_toggle(body, "asleep", true)
-	await _ticks(38)
+	var settle: Array[int] = []
+	for i in 45:
+		await physics_frame
+		var stage: int = art._rest_frame
+		if stage > 0 and not settle.has(stage):
+			settle.append(stage)
+			if stage < art.REST_CEL:
+				await _capture(file + "-settle-" + str(stage))
+	assert(settle == [1,2,3,4], str(settle))
 	assert(body.position.distance_to(ridge) < .02 and body.get_parameter("alive"))
 	assert(body.get_parameter("size") == size_before and body.get_parameter("health") == hp_before)
 	assert(art.pose == "sleep" and art.cel_index == art.REST_CEL)
@@ -59,20 +67,26 @@ func _sleep_check(body, file: String) -> void:
 	var rest_frame: Texture2D = art.texture
 	await _capture(file)
 	_toggle(body, "asleep", false)
-	await _ticks(3)
+	var wake: Array[int] = []
+	for i in 26:
+		await physics_frame
+		var stage: int = art._rest_frame
+		if stage < art.REST_CEL and not wake.has(stage):
+			wake.append(stage)
+	assert(wake == [3,2,1,0], str(wake))
 	assert(art.pose != "sleep" and art.texture != rest_frame)
 	assert(art._sleep_marks.all(func(mark): return not mark.visible))
 	# Test the independent timed path: damage rouses a temporary sleeper;
 	# it doesn't silently clear the permanent setting above.
 	assert(body.try_fall_asleep(.25))
-	await _ticks(3)
-	assert(art.pose == "sleep")
+	await _ticks(9)
+	assert(art.pose == "settle" and art._rest_frame > 0)
 	body.take_nonlethal_damage(4)
 	await _ticks(3)
 	assert(art.pose != "sleep" and body.get_parameter("health") == hp_before - 4)
 	assert(body.try_fall_asleep(.11))
-	await _ticks(14)
-	assert(art.pose != "sleep")
+	await _ticks(18)
+	assert(art._rest_frame == 0)
 	body.heal_body(4)
 	assert(body.get_parameter("health") == hp_before)
 
@@ -111,6 +125,7 @@ func _test() -> void:
 	assert(is_instance_valid(turtle) and turtle.record.category == "turtle")
 	assert(meadow.hud.activate_tool("wand"))
 	assert(turtle.set_parameter("behavior_mode","IDLE"))
+	await _capture("05-turtle-awake")
 	await _sleep_check(turtle, "05-turtle-sleep")
 	# Natural fauna can be revived during their brief blink window.
 	_toggle(fox,"asleep",true)

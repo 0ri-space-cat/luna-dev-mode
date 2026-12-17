@@ -15,9 +15,21 @@ const FACE_OFFSETS := [Vector2(0,0), Vector2(-2,-2), Vector2(-5,0), Vector2(-3,0
 const REST_CEL := 4
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const REST_ART := {
-	"fox":[preload("res://assets/meadows_slice/characters/fox/sleep.svg"),preload("res://assets/meadows_slice/characters/fox/coat-mask-sleep.png")],
-	"turtle":[preload("res://assets/meadows_slice/characters/turtle/sleep.svg"),preload("res://assets/meadows_slice/characters/turtle/coat-mask-sleep.png")],
+	"fox": [
+		[preload("res://assets/meadows_slice/characters/fox/settle-1.webp"), preload("res://assets/meadows_slice/characters/fox/coat-mask-settle-1.png")],
+		[preload("res://assets/meadows_slice/characters/fox/settle-2.webp"), preload("res://assets/meadows_slice/characters/fox/coat-mask-settle-2.png")],
+		[preload("res://assets/meadows_slice/characters/fox/settle-3.webp"), preload("res://assets/meadows_slice/characters/fox/coat-mask-settle-3.png")],
+		[preload("res://assets/meadows_slice/characters/fox/settle-4.webp"), preload("res://assets/meadows_slice/characters/fox/coat-mask-settle-4.png")],
+	],
+	"turtle": [
+		[preload("res://assets/meadows_slice/characters/turtle/settle-1.webp"), preload("res://assets/meadows_slice/characters/turtle/coat-mask-settle-1.png")],
+		[preload("res://assets/meadows_slice/characters/turtle/settle-2.webp"), preload("res://assets/meadows_slice/characters/turtle/coat-mask-settle-2.png")],
+		[preload("res://assets/meadows_slice/characters/turtle/settle-3.webp"), preload("res://assets/meadows_slice/characters/turtle/coat-mask-settle-3.png")],
+		[preload("res://assets/meadows_slice/characters/turtle/settle-4.webp"), preload("res://assets/meadows_slice/characters/turtle/coat-mask-settle-4.png")],
+	],
 }
+const SETTLE_STEP := .085
+const WAKE_STEP := .065
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -71,6 +83,10 @@ var _sleep_clock := 0.0
 var _rest_texture: Texture2D
 var _rest_mask: Texture2D
 var _rest_bounds: Rect2i
+var _rest_bank: Array
+var _rest_frame := 0
+var _rest_elapsed := 0.0
+var _rest_reveal_delay := 0.0
 
 func _ready() -> void:
 	var body := get_parent() as Node2D
@@ -79,22 +95,20 @@ func _ready() -> void:
 		coat_masks.assign(COAT_MASKS)
 		coat_palettes = COAT_PALETTES
 		coat_cooling = COAT_CREAM_COOLING
-	var rest: Array = REST_ART["fox" if fox_motion else "turtle"]
-	_rest_texture = rest[0]
-	_rest_mask = rest[1]
-	_rest_bounds = _rest_texture.get_image().get_used_rect()
+	_rest_bank = REST_ART["fox" if fox_motion else "turtle"]
+	_set_rest_frame(REST_CEL)
 	for tex in cels:
 		_bounds.append(tex.get_image().get_used_rect())
 	body.set_meta(&"has_authored_rest_pose", true)
-	for i in 3:
+	for i in 2:
 		var mark := Label.new()
 		mark.text = "Z"
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		mark.add_theme_font_override("font", PIXEL)
-		mark.add_theme_font_size_override("font_size", [10, 12, 14][i])
+		mark.add_theme_font_size_override("font_size", [9, 11][i])
 		mark.add_theme_color_override("font_color", Color("#f1e4ff"))
 		mark.add_theme_color_override("font_outline_color", Color("#605170"))
-		mark.add_theme_constant_override("outline_size", 3)
+		mark.add_theme_constant_override("outline_size", 2)
 		mark.z_index = 2
 		mark.hide()
 		add_child(mark)
@@ -193,26 +207,8 @@ func _physics_process(dt: float) -> void:
 	var travel := body.global_position-_last
 	_last = body.global_position
 	phase += dt
-	var sleeping: bool = body.get_parameter("alive") and body.get_parameter("asleep") and not body.is_attached() and not body.has_passenger()
-	if sleeping:
-		_sleep_clock += dt
-		pose = "sleep"
-		_art_scale = 1.0
-		z_index = 0
-		if fox_motion:
-			_fox_material.set_shader_parameter("tail_amount", 0.0)
-			_fox_material.set_shader_parameter("sniff", 0.0)
-			_fox_material.set_shader_parameter("alarm", 0.0)
-			_fox_material.set_shader_parameter("heat", _burn_strength(body))
-			_rider_foreground.hide()
-		_update_cel(REST_CEL, body.motion.elevation)
-		var tint: Color = body.get_parameter("color")
-		modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
-		_sync_sleep_marks()
+	if _animate_rest(body, dt):
 		return
-	_sleep_clock = 0.0
-	for mark in _sleep_marks:
-		mark.hide()
 	var frame_idx := 0
 	pose = "idle"
 	if fox_motion:
@@ -229,6 +225,74 @@ func _physics_process(dt: float) -> void:
 	_update_cel(frame_idx,body.motion.elevation)
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
+
+# Game sleep is immediate. Its illustration settles through three painted
+# in-betweens, then travels the same bank in reverse on waking.
+func delay_rest_for_wand(seconds: float) -> void:
+	_rest_reveal_delay = seconds
+
+
+func _animate_rest(body: EntityBody, dt: float) -> bool:
+	var available: bool = body.get_parameter("alive") and not body.is_attached() and not body.has_passenger()
+	var sleeping: bool = available and body.get_parameter("asleep")
+	var goal := REST_CEL if sleeping else 0
+	if _rest_reveal_delay > 0.0:
+		_rest_reveal_delay = maxf(0.0, _rest_reveal_delay-dt)
+		if available:
+			if not sleeping:
+				for mark in _sleep_marks:
+					mark.hide()
+			return true
+	if not available:
+		_rest_frame = 0
+		_rest_elapsed = 0.0
+	elif _rest_frame != goal:
+		_rest_elapsed += dt
+		var interval := SETTLE_STEP if sleeping else WAKE_STEP
+		# The first wake cel replaces the curled pose immediately on the next tick.
+		if not sleeping and _rest_frame == REST_CEL:
+			_rest_elapsed = interval
+		while _rest_elapsed >= interval and _rest_frame != goal:
+			_rest_frame += 1 if sleeping else -1
+			_rest_elapsed -= interval
+	elif _rest_elapsed > 0.0:
+		_rest_elapsed = 0.0
+
+	var settled := sleeping and _rest_frame == REST_CEL
+	if not settled:
+		_sleep_clock = 0.0
+		for mark in _sleep_marks:
+			mark.hide()
+	if not available or (_rest_frame == 0 and not sleeping):
+		return false
+	pose = "sleep" if settled else ("settle" if sleeping else "wake")
+	_art_scale = 1.0
+	z_index = 0
+	if fox_motion:
+		_fox_material.set_shader_parameter("tail_amount", 0.0)
+		_fox_material.set_shader_parameter("sniff", 0.0)
+		_fox_material.set_shader_parameter("alarm", 0.0)
+		_fox_material.set_shader_parameter("heat", _burn_strength(body))
+		_rider_foreground.hide()
+	if _rest_frame > 0:
+		_set_rest_frame(_rest_frame)
+	_update_cel(REST_CEL if _rest_frame > 0 else 0, body.motion.elevation)
+	var tint: Color = body.get_parameter("color")
+	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
+	if settled:
+		_sleep_clock += dt
+		_sync_sleep_marks()
+	return true
+
+
+func _set_rest_frame(frame: int) -> void:
+	var pair: Array = _rest_bank[frame-1]
+	if pair[0] == _rest_texture:
+		return
+	_rest_texture = pair[0]
+	_rest_mask = pair[1]
+	_rest_bounds = _rest_texture.get_image().get_used_rect()
+
 
 func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	var active: bool = body.get_parameter("alive") and not body.get_parameter("asleep")
@@ -328,15 +392,26 @@ func _update_cel(which: int,height: float) -> void:
 		var mask := _rest_mask if resting else coat_masks[which]
 		if layer.get_shader_parameter(&"coat_mask") != mask:
 			layer.set_shader_parameter(&"coat_mask", mask)
+		var correction := Vector3.ZERO
+		if resting and fox_motion:
+			correction = Vector3(-9,-3,-3)/255.0 if _rest_frame == REST_CEL else Vector3(-12,-14,0)/255.0
+		elif resting:
+			correction = Vector3(-12,-4,6)/255.0 if _rest_frame == REST_CEL else Vector3(-7,-4,14)/255.0
+		layer.set_shader_parameter("ink_match", correction)
 	texture = _rest_texture if resting else cels[which]
 	region_rect = crop
 	var body := get_parent() as EntityBody
 	var basis := _bounds[0].size.y if which == REST_CEL else crop.size.y
 	var k := visual_height*_art_scale*float(body.get_parameter("size"))/float(basis)
+	if resting and _rest_frame == 1: # Register the first drawn crouch against the idle shoulder.
+		k *= .965
 	scale = Vector2.ONE*k
-	var breath := 1.0 if which != REST_CEL else 1.0 + .015 * sin(_sleep_clock*TAU/2.5)
+	var breath := 1.0 if not resting or _rest_frame < REST_CEL else 1.0 + .015 * sin(_sleep_clock*TAU/2.5)
 	scale.y *= breath
-	var contact: Vector2 = Vector2(.51,.97) if resting else contacts[which]
+	var rest_contact := Vector2(.51,.99)
+	if fox_motion and _rest_frame == REST_CEL:
+		rest_contact = Vector2(.53,.99)
+	var contact: Vector2 = rest_contact if resting else contacts[which]
 	var anchor := (Vector2(.5,.5)-contact)*Vector2(crop.size)
 	if not region_enabled:
 		# Keep the raw texture's transparent bleed so tail motion is never cropped.
@@ -360,7 +435,9 @@ func fire_tips() -> PackedVector2Array:
 	if not fox_motion or texture == null:
 		return points
 	if cel_index == REST_CEL:
-		for pin: Vector2 in [Vector2(175,153), Vector2(273,151), Vector2(30,222)]:
+		var bounds := Rect2(_rest_bounds)
+		for point: Vector2 in [Vector2(.44,.07), Vector2(.82,.035), Vector2(.16,.71)]:
+			var pin := bounds.position + bounds.size * point
 			if flip_h:
 				pin.x = texture.get_width() - pin.x
 			points.append(to_global(pin - texture.get_size() * .5 + offset))
