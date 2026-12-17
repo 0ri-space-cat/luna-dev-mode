@@ -86,7 +86,25 @@ func _test() -> void:
 	assert(is_equal_approx(float(born.get_parameter("size")),1.3) and is_equal_approx(float(born.get_parameter("speed")),2.4))
 	assert(world._fox_cel.coat_palette == &"original")
 	assert(not is_instance_valid(tools.summons.pending))
-	print("MEADOWS CATALOG OK: gated discovery, exact palette, safe live summon, original unchanged")
+	# A catalog creature is also a real wand target, not preview-only data.
+	assert(world.hud.activate_tool("wand"))
+	born.position = Vector2(525,470)
+	born.motion.reset_on_surface(born.position,0.0)
+	world.actor.position = born.position + Vector2(125,0)
+	world.actor.motion.reset_on_surface(world.actor.position,0.0)
+	var printed_radius: float = born.foot_radius()
+	assert(world._open_ordinary_item(world._hack_pick_rect(born).get_center()) and world._target == born.entity_id)
+	assert(world.commit_target(born.entity_id,{"size":2.0,"mass":1000.0,"gravity_scale":0.0}))
+	assert(is_equal_approx(born.foot_radius()/printed_radius,2.0/1.3))
+	assert(born.apply_impulse(Vector2(50,0)) and is_equal_approx(born._impulse_velocity.x,.05))
+	born._impulse_velocity = Vector2.ZERO
+	born.jump()
+	var start_height: float = born.motion.elevation
+	var start_vertical: float = born.motion.vertical_speed
+	for i: int in 4: await physics_frame
+	assert(born.motion.elevation > start_height and is_equal_approx(born.motion.vertical_speed,start_vertical))
+	assert(is_equal_approx(float(world._fox.get_parameter("size")),1.0))
+	print("MEADOWS CATALOG OK: gated discovery, exact palette, safe live summon, extreme wand physics, original unchanged")
 	world.queue_free()
 	await process_frame
 	quit(0)

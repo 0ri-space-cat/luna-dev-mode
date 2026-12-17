@@ -31,7 +31,7 @@ func _capture() -> void:
 		var facing: StringName = luna.DIRECTIONS[i]
 		var aim := Vector2.from_angle(i * PI/4.0)
 		luna.show_pose(Vector2.ZERO,0.,false,0.,aim)
-		_check_finish(luna, "")
+		_check_finish(luna, "empty/idle/%s" % facing)
 		await RenderingServer.frame_post_draw
 		vp.get_texture().get_image().save_png(dest.path_join("%d-idle.png" % i))
 		for k in 4:
@@ -74,7 +74,7 @@ func _check_finish(luna, key: String) -> void:
 	var mat: ShaderMaterial = luna.palette.pose_material
 	assert(is_equal_approx(float(mat.get_shader_parameter("edge_clarity")), expected.x))
 	assert(is_equal_approx(float(mat.get_shader_parameter("line_relief")), expected.y))
-	assert(is_equal_approx(float(mat.get_shader_parameter("walk_outline_taper")), float(Visual.WALK_OUTLINE_TAPER.get(key, 0.0))))
+	assert(is_equal_approx(float(mat.get_shader_parameter("outline_taper")), float(Visual.OUTLINE_TAPER.get(key, 0.0))))
 	assert(is_equal_approx(float(mat.get_shader_parameter("walk_profile_clarity")), float(Visual.WALK_PROFILE_CLARITY.get(key, 0.0))))
 	assert(luna._sprite.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR)
 	var bounds: Vector4 = mat.get_shader_parameter("cel_uv_bounds")

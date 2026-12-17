@@ -1003,6 +1003,8 @@ func _wander_on_support(delta: float) -> Vector2:
 	if not social.is_empty():
 		if social.mode == "GUARD":
 			return _approach_on_support(social.point, 8.0, true)
+		if social.mode == "FLEE" and navigation == null:
+			return _steer_on_support(delta, social)
 		return brain.direction_for(self,world_registry,delta,social)
 	if autonomous_destination.is_finite():
 		var offset := autonomous_destination - position
@@ -1037,17 +1039,33 @@ func _wander_on_support(delta: float) -> Vector2:
 		var offset := ambient_destination - position
 		var step_length := WALK_SPEED * delta * movement_multiplier()
 		return offset.limit_length(step_length) / step_length if step_length > 0.0 else Vector2.ZERO
-	var heading := brain.direction_for(self, world_registry, delta)
+	return _steer_on_support(delta)
+
+
+func _steer_on_support(delta: float, social: Dictionary = {}) -> Vector2:
+	var heading := brain.direction_for(self, world_registry, delta, social)
+	if navigation == null and brain.last_resolved_mode == "FLEE" and not heading.is_zero_approx():
+		# Rooms without a navigation grid still have walls and edges. Try
+		# diagonals and then tangents instead of rechecking the blocked vector.
+		for angle: float in [0.0, PI / 4.0, -PI / 4.0, PI / 2.0, -PI / 2.0]:
+			var escape := heading.rotated(angle)
+			if _can_steer_on_support(escape):
+				return escape
+		return Vector2.ZERO
 	for attempt in range(4):
 		if heading.is_zero_approx():
 			return Vector2.ZERO
-		var ahead := position + heading * 22.0
-		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) \
-				and _clear_step(ahead, motion.elevation):
+		if _can_steer_on_support(heading):
 			return heading
 		brain.avoid_obstacle()
-		heading = brain.direction_for(self, world_registry, 0.0)
+		heading = brain.direction_for(self, world_registry, 0.0, social)
 	return Vector2.ZERO
+
+
+func _can_steer_on_support(heading: Vector2) -> bool:
+	var ahead := position + heading * 22.0
+	return is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) \
+		and _clear_step(ahead, motion.elevation)
 
 
 func _approach_on_support(point: Vector2, gap: float, short_probe: bool = false) -> Vector2:
@@ -1265,6 +1283,11 @@ func restore_control(state: Variant) -> bool:
 	mirror_source_id = mirror
 	_mirror_was_grounded = false
 	return true
+
+
+func can_set_size(value: Variant) -> bool:
+	var checked: Dictionary = record.registry.normalize(record.category, "size", value)
+	return checked["ok"] and _can_resize(_active_body_size(float(checked["value"])))
 
 
 func _try_resize(value: float) -> bool:

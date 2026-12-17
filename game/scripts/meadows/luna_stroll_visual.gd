@@ -350,7 +350,13 @@ const EDGE_FINISH := {
 
 # Only these walking atlases have a heavier outer dark band than their idle
 # facing. Diagonals need tighter sampling, not a narrower outline.
-const WALK_OUTLINE_TAPER := {
+const OUTLINE_TAPER := {
+	"empty/idle/south_east": 1.0,
+	"empty/idle/south_west": 1.0,
+	"empty/walk/south_east": 0.53,
+	"empty/walk/south_west": 0.53,
+	"wand/aim/south_east": 0.55,
+	"wand/aim/south_west": 0.55,
 	"empty/walk/east": 1.0,
 	"empty/walk/west": 1.0,
 	"empty/walk/south": 1.0,
@@ -377,10 +383,11 @@ func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
 	var finish: Vector2 = EDGE_FINISH.get(bank, Vector2.ZERO)
 	palette.pose_material.set_shader_parameter(&"edge_clarity", finish.x)
 	palette.pose_material.set_shader_parameter(&"line_relief", finish.y)
-	palette.pose_material.set_shader_parameter(&"walk_outline_taper", float(WALK_OUTLINE_TAPER.get(bank, 0.0)))
+	var taper := float(OUTLINE_TAPER.get(bank, 0.0))
+	palette.pose_material.set_shader_parameter(&"outline_taper", taper)
 	palette.pose_material.set_shader_parameter(&"walk_profile_clarity", float(WALK_PROFILE_CLARITY.get(bank, 0.0)))
 	var bounds := Vector4(0.0, 0.0, 1.0, 1.0)
-	if finish != Vector2.ZERO and tex is AtlasTexture:
+	if (finish != Vector2.ZERO or taper > 0.0) and tex is AtlasTexture:
 		var size: Vector2 = tex.atlas.get_size()
 		var r: Rect2 = tex.region
 		bounds = Vector4(r.position.x / size.x, r.position.y / size.y,
@@ -409,7 +416,7 @@ func _draw() -> void:
 
 func _sync_sprite(lift: float) -> void:
 	_sprite.texture = _cel
-	_apply_edge_finish(source_key, _cel)
+	_apply_edge_finish("empty/idle/%s" % sprite_idle_direction if source_key.is_empty() else source_key, _cel)
 	if _cel == null:
 		return
 	# A denser atlas keeps the author's foot registration in world units.

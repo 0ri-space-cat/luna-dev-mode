@@ -20,10 +20,10 @@ float tone(vec3 rgb) {
 	return dot(rgb, vec3(0.25, 0.60, 0.15));
 }
 
-uniform float walk_outline_taper : hint_range(0.0, 1.0) = 0.0;
+uniform float outline_taper : hint_range(0.0, 1.0) = 0.0;
 uniform float walk_profile_clarity : hint_range(0.0, 1.0) = 0.0;
 
-vec4 taper_walk_outline(vec4 c, vec4 outer, vec4 pigment) {
+vec4 taper_outer_outline(vec4 c, vec4 outer, vec4 pigment) {
 	float center = tone(c.rgb);
 	float contrast = tone(pigment.rgb) - center;
 	// Move only the inner shoulder, past the dark outer edge. No alpha,
@@ -31,7 +31,7 @@ vec4 taper_walk_outline(vec4 c, vec4 outer, vec4 pigment) {
 	float shoulder = smoothstep(.62, .99, outer.a) * smoothstep(.94, .999, c.a);
 	float dark = 1.0 - smoothstep(.28, .54, center);
 	float fill = smoothstep(.15, .29, contrast) * smoothstep(.94, .999, pigment.a);
-	c.rgb = mix(c.rgb, pigment.rgb, walk_outline_taper * .77 * shoulder * dark * fill);
+	c.rgb = mix(c.rgb, pigment.rgb, outline_taper * .77 * shoulder * dark * fill);
 	return c;
 }
 
@@ -186,7 +186,7 @@ void fragment() {
 			texture(TEXTURE, clamp(sample_uv - vec2(tap.x,0.0),lo,hi)));
 	}
 	vec3 matte_rgb = c.rgb * 255.0;
-	if (walk_outline_taper > 0.0 && c.a > 0.94) {
+	if (outline_taper > 0.0 && c.a > 0.94) {
 		vec2 lo = cel_uv_bounds.xy + TEXTURE_PIXEL_SIZE * .5;
 		vec2 hi = cel_uv_bounds.zw - TEXTURE_PIXEL_SIZE * .5;
 		// Finite-difference alpha normal only points inward near a boundary.
@@ -200,7 +200,7 @@ void fragment() {
 			vec2 inward = (grad / norm) * TEXTURE_PIXEL_SIZE;
 			vec4 outer = texture(TEXTURE, clamp(sample_uv - inward * 0.73, lo, hi));
 			vec4 pigment = texture(TEXTURE, clamp(sample_uv + inward * 1.10, lo, hi));
-			c = taper_walk_outline(c, outer, pigment);
+			c = taper_outer_outline(c, outer, pigment);
 		}
 	}
 	vec3 rgb = c.rgb * 255.0;
@@ -209,7 +209,7 @@ void fragment() {
 	// Suppress the desaturated grey ground matte on imported motion cels.
 	// Deep plum outline, lilac shoes and bright soles are outside this mask.
 	// Use the original color before taper, so thinning the ink never
-	// changes the alpha of the walking sprite's existing ground mask.
+	// changes alpha or the existing ground mask.
 	float matte = span(matte_rgb.g,49.,69.,101.,121.)
 		* (1.0 - smoothstep(13.,29.,abs(matte_rgb.r-matte_rgb.g)))
 		* (1.0 - smoothstep(19.,34.,abs(matte_rgb.b-matte_rgb.g))) * smoothstep(.91,.97,y);

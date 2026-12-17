@@ -19,6 +19,14 @@ func _test() -> void:
 	fox.motion.reset_on_surface(fox.position, 0)
 	meadow.moon.direction = &"east"
 	for i in 4: await physics_frame
+	# A second physical target closer to Luna must not steal an aimed Tab.
+	var donut = meadow.entities.get_entity("DONUT")
+	donut.set_stowed(false)
+	donut.position = Vector2(743, 460)
+	donut.motion.reset_on_surface(donut.position, 0)
+	await physics_frame
+	assert(meadow._open_ordinary_item() and meadow._target == donut.entity_id)
+	meadow.close_target()
 	var point: Vector2 = meadow._hack_pick_rect(fox).get_center()
 	assert(not meadow._item_is_in_front(fox), "Fox must be behind and beyond physical interaction")
 	assert(meadow._hack_body_reachable(fox))
@@ -41,6 +49,21 @@ func _test() -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(capture) == OK)
 		meadow.close_target()
+	# Keep both targets onscreen, but put a physical wall between Luna and
+	# the pointed fox. Don't edit the fox or silently switch to the donut.
+	var barrier := {"bounds":Rect2(605,420,12,100),"height":250.0,"layer":1}
+	meadow._walls.append(barrier)
+	var wall = meadow._build_wall(barrier)
+	await physics_frame
+	assert(not meadow._hack_body_reachable(fox))
+	assert(not meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
+	assert(not meadow.request_wand_parameter_edit(fox.entity_id,"size",1.0))
+	assert(meadow._open_ordinary_item() and meadow._target == donut.entity_id)
+	meadow.close_target()
+	wall.queue_free()
+	meadow._walls.erase(barrier)
+	await physics_frame
+	donut.set_stowed(true)
 	# Moving the body beyond the editing radius doesn't grant authority just
 	# because the camera can still see it; pickup reach remains unchanged.
 	fox.position = Vector2(413, 472)
@@ -53,7 +76,7 @@ func _test() -> void:
 	fox.motion.reset_on_surface(fox.position, 0)
 	fox.set_stowed(true)
 	assert(not meadow._hack_body_reachable(fox))
-	print("MEADOWS WAND REACH OK: aimed from behind at distance, committed, bounded, never selected stowed body")
+	print("MEADOWS WAND REACH OK: aimed target priority, blocked write, reachable alternative, range and stow")
 	meadow.queue_free()
 	await process_frame
 	quit(0)

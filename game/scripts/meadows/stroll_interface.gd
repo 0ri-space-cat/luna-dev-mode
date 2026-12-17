@@ -1728,6 +1728,13 @@ func _hack_pick_rect(body: EntityBody) -> Rect2:
 	return rect.grow(MEADOW_HACK_PICK_MARGIN)
 
 
+# Use the same physical access check at the time of writing, not only
+# when the target picker builds its readout.
+func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
+	var body := entities.get_entity(target_id) as EntityBody
+	return _hack_body_reachable(body) and super.request_wand_parameter_edit(target_id, parameter_id, value)
+
+
 func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if not projection.carried or hud.active_tool() != "wand" or not _hack_body_reachable(body):
 		return {}
@@ -1904,6 +1911,11 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		if key in ["relationship_cards","control_source"]: continue
 		if not allowed.has(key) or not parameters.normalize(body.record.category, key, values[key]).get("ok",false):
 			editor.reject_value(key, "Этот параметр недоступен или значение не подходит.")
+			return false
+		# A size can be in range but still not fit this exact spot. Validate it
+		# before applying any other fields (lowering health is not reversible).
+		if key == "size" and not body.can_set_size(values[key]):
+			editor.reject_value(key, "Здесь не хватает места.")
 			return false
 	for key: String in values:
 		if key in ["relationship_cards","control_source"]: continue
