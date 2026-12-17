@@ -1435,7 +1435,7 @@ func _update_thermal_tint() -> void:
 func _draw() -> void:
 	super._draw()
 	var center := Vector2(0, -motion.elevation - body_height() * 0.42)
-	if sleep_remaining > 0.0:
+	if sleep_remaining > 0.0 and not has_meta(&"has_authored_rest_pose"):
 		draw_string(ThemeDB.fallback_font, center + Vector2(7.0, -body_height() * 0.55), "z z",
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, Color("ddd0fa"))
 	elif not companion_owner.is_empty() and companion_mood < 0.5 and get_parameter("alive"):

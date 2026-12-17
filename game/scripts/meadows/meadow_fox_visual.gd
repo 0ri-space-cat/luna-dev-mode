@@ -12,6 +12,12 @@ const FIRE_TIPS := [
 ]
 # Registration of the expression to the original mouth/forehead in each cel.
 const FACE_OFFSETS := [Vector2(0,0), Vector2(-2,-2), Vector2(-5,0), Vector2(-3,0)]
+const REST_CEL := 4
+const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const REST_ART := {
+	"fox":[preload("res://assets/meadows_slice/characters/fox/sleep.svg"),preload("res://assets/meadows_slice/characters/fox/coat-mask-sleep.png")],
+	"turtle":[preload("res://assets/meadows_slice/characters/turtle/sleep.svg"),preload("res://assets/meadows_slice/characters/turtle/coat-mask-sleep.png")],
+}
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -60,16 +66,39 @@ var gait := 0.0
 var _last := Vector2.ZERO
 var _facing := false
 var _bounds: Array[Rect2i] = []
+var _sleep_marks: Array[Label] = []
+var _sleep_clock := 0.0
+var _rest_texture: Texture2D
+var _rest_mask: Texture2D
+var _rest_bounds: Rect2i
 
 func _ready() -> void:
 	var body := get_parent() as Node2D
 	_last = body.global_position
-	for tex in cels:
-		_bounds.append(tex.get_image().get_used_rect())
 	if fox_motion and coat_masks.is_empty():
 		coat_masks.assign(COAT_MASKS)
 		coat_palettes = COAT_PALETTES
 		coat_cooling = COAT_CREAM_COOLING
+	var rest: Array = REST_ART["fox" if fox_motion else "turtle"]
+	_rest_texture = rest[0]
+	_rest_mask = rest[1]
+	_rest_bounds = _rest_texture.get_image().get_used_rect()
+	for tex in cels:
+		_bounds.append(tex.get_image().get_used_rect())
+	body.set_meta(&"has_authored_rest_pose", true)
+	for i in 3:
+		var mark := Label.new()
+		mark.text = "Z"
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.add_theme_font_override("font", PIXEL)
+		mark.add_theme_font_size_override("font_size", [10, 12, 14][i])
+		mark.add_theme_color_override("font_color", Color("#f1e4ff"))
+		mark.add_theme_color_override("font_outline_color", Color("#605170"))
+		mark.add_theme_constant_override("outline_size", 3)
+		mark.z_index = 2
+		mark.hide()
+		add_child(mark)
+		_sleep_marks.append(mark)
 	var valid_masks := coat_masks.size() == cels.size()
 	for i in coat_masks.size():
 		if not valid_masks:
@@ -164,7 +193,28 @@ func _physics_process(dt: float) -> void:
 	var travel := body.global_position-_last
 	_last = body.global_position
 	phase += dt
+	var sleeping: bool = body.get_parameter("alive") and body.get_parameter("asleep") and not body.is_attached() and not body.has_passenger()
+	if sleeping:
+		_sleep_clock += dt
+		pose = "sleep"
+		_art_scale = 1.0
+		z_index = 0
+		if fox_motion:
+			_fox_material.set_shader_parameter("tail_amount", 0.0)
+			_fox_material.set_shader_parameter("sniff", 0.0)
+			_fox_material.set_shader_parameter("alarm", 0.0)
+			_fox_material.set_shader_parameter("heat", _burn_strength(body))
+			_rider_foreground.hide()
+		_update_cel(REST_CEL, body.motion.elevation)
+		var tint: Color = body.get_parameter("color")
+		modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
+		_sync_sleep_marks()
+		return
+	_sleep_clock = 0.0
+	for mark in _sleep_marks:
+		mark.hide()
 	var frame_idx := 0
+	pose = "idle"
 	if fox_motion:
 		_animate_fox(body, travel, dt)
 		return
@@ -221,7 +271,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_facing = not bool(body.get("face_right"))
 	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else 4.8)))
 	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
-	var heat := clampf(float(body.thermal_state.get("remaining",0.0)) * 2.8,0.0,1.0) if body.thermal_state.get("mode") == "burn" else 0.0
+	var heat := _burn_strength(body)
 	_fox_material.set_shader_parameter("heat",heat)
 	_fox_material.set_shader_parameter("tail_phase",tail_phase)
 	_fox_material.set_shader_parameter("tail_amount",force)
@@ -247,18 +297,46 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		riding_surface_updated.emit()
 
 
+func _burn_strength(body: EntityBody) -> float:
+	return clampf(float(body.thermal_state.get("remaining",0.0)) * 2.8,0.0,1.0) \
+		if body.thermal_state.get("mode") == "burn" else 0.0
+
+
+func _sync_sleep_marks() -> void:
+	var facing := -1.0 if flip_h else 1.0
+	var inverse_scale := Vector2(1.0 / scale.x, 1.0 / scale.y)
+	var baseline := -float(_rest_bounds.size.y) * scale.y - 7.0
+	for i in _sleep_marks.size():
+		var mark := _sleep_marks[i]
+		var lag := _sleep_clock - i * .29
+		var cycle := fposmod(lag, 1.65)
+		mark.visible = lag >= 0.0 and cycle < .98
+		if not mark.visible:
+			continue
+		var alpha := smoothstep(0.0,.13,cycle) * (1.0-smoothstep(.56,.98,cycle))
+		mark.self_modulate = Color(1.0,1.0,1.0,alpha)
+		mark.scale = inverse_scale
+		mark.position = Vector2(facing * (19.0 + i * 9.0 + cycle * 4.0) - 5.0,
+			baseline - i * 10.0 - cycle * 9.0) * inverse_scale
+
+
 func _update_cel(which: int,height: float) -> void:
 	cel_index = which
-	var crop := _bounds[which]
+	var resting := which == REST_CEL
+	var crop := _rest_bounds if resting else _bounds[which]
 	for layer in _coat_layers:
-		if layer.get_shader_parameter(&"coat_mask") != coat_masks[which]:
-			layer.set_shader_parameter(&"coat_mask", coat_masks[which])
-	texture = cels[which]
+		var mask := _rest_mask if resting else coat_masks[which]
+		if layer.get_shader_parameter(&"coat_mask") != mask:
+			layer.set_shader_parameter(&"coat_mask", mask)
+	texture = _rest_texture if resting else cels[which]
 	region_rect = crop
 	var body := get_parent() as EntityBody
-	var k := visual_height*_art_scale*float(body.get_parameter("size"))/float(crop.size.y)
+	var basis := _bounds[0].size.y if which == REST_CEL else crop.size.y
+	var k := visual_height*_art_scale*float(body.get_parameter("size"))/float(basis)
 	scale = Vector2.ONE*k
-	var contact: Vector2 = contacts[which]
+	var breath := 1.0 if which != REST_CEL else 1.0 + .015 * sin(_sleep_clock*TAU/2.5)
+	scale.y *= breath
+	var contact: Vector2 = Vector2(.51,.97) if resting else contacts[which]
 	var anchor := (Vector2(.5,.5)-contact)*Vector2(crop.size)
 	if not region_enabled:
 		# Keep the raw texture's transparent bleed so tail motion is never cropped.
@@ -271,7 +349,7 @@ func _update_cel(which: int,height: float) -> void:
 func saddle_contact() -> Vector2:
 	# Return the currently visible back point in body-local space, including
 	# facing, size, cel offset and actual elevation. Not a fixed air offset.
-	var source: Vector2 = SADDLE_CELS[cel_index]
+	var source: Vector2 = SADDLE_CELS[mini(cel_index, 3)]
 	if flip_h:
 		source.x = texture.get_width() - source.x
 	return position + (source - texture.get_size() * .5 + offset) * scale
@@ -280,6 +358,12 @@ func saddle_contact() -> Vector2:
 func fire_tips() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	if not fox_motion or texture == null:
+		return points
+	if cel_index == REST_CEL:
+		for pin: Vector2 in [Vector2(175,153), Vector2(273,151), Vector2(30,222)]:
+			if flip_h:
+				pin.x = texture.get_width() - pin.x
+			points.append(to_global(pin - texture.get_size() * .5 + offset))
 		return points
 	var dims := texture.get_size()
 	for i in 3:

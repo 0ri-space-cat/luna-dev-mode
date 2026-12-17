@@ -179,7 +179,7 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		body = view._spawn_demo_fauna(id,kind,form["label"],path,.9,1.3)
 		if body == null: return
 		body.set_parameter("size",child_size)
-		if kind == "fox": body.birth_point = point
+		body.birth_point = point
 		var art: Fauna = view._add_fauna_visual(body,kind)
 		if kind == "fox": Hue.install(art)
 		art.set_coat_palette(coat)

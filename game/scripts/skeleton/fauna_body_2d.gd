@@ -70,6 +70,8 @@ func _revive(automatic: bool) -> bool:
 			_impulse_velocity = Vector2.ZERO
 		else:
 			last_revived_death_episode_id = death_episode_id
+		record.parameters["asleep"] = false
+		sleep_remaining = 0.0
 	record.parameters["alive"] = true
 	record.set_parameter("health", get_parameter("max_health"))
 	death_remaining = 0.0

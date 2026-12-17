@@ -366,7 +366,7 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 		fox.uses_relation_cards = true
 		fox.birth_point = FOX_PATH[0]
 		return fox
-	if identity == TURTLE_ID and category == "turtle":
+	if (identity == TURTLE_ID or identity.begins_with("CATALOG_TURTLE_")) and category == "turtle":
 		var turtle := preload("res://scripts/meadows/meadow_turtle_body.gd").new()
 		turtle.uses_relation_cards = true
 		turtle.birth_point = TURTLE_PATH[0]
@@ -1799,7 +1799,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 				relation_icons[key] = icon
 		schema["relation_icons"] = relation_icons
 	if _ambient_patrols.has(body.entity_id):
-		schema["portrait"] = FOX_PORTRAIT if body.entity_id == FOX_ID else TURTLE_CELS[0]
+		schema["portrait"] = FOX_PORTRAIT if body.record.category == "fox" else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
 	elif _inventory_bodies.has(body.entity_id):
 		var art := body.get_meta(&"loose_art",null) as Sprite2D
