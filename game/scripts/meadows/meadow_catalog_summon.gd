@@ -4,7 +4,7 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Turtle = preload("res://scripts/meadows/turtle_coat_profile.gd")
-const Art = preload("res://scripts/meadows/yuki_action_art.gd")
+const CatSprite = preload("res://scripts/meadows/meadow_cat_visual.gd")
 const PRINT = preload("res://assets/meadows_slice/fx/catalog_rain.gdshader")
 const Rain = preload("res://scripts/meadows/pink_rain.gd")
 const FOX_IDLE = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
@@ -23,7 +23,7 @@ func forms(encounters: Dictionary) -> Array:
 			"default_size":.8 if id == "turtle" else 1.0,
 			"default_speed":.9 if id == "fox" else (.4 if id == "turtle" else 2.0)},true)
 		if id == "cat":
-			form["portrait"] = Art.SPAWN_CAT
+			form["portrait"] = CatSprite.Art.SPAWN_CAT
 		else:
 			var fox := id == "fox"
 			form["portrait"] = FOX_IDLE if fox else view.TURTLE_CELS[0]
@@ -133,8 +133,9 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	view.layer.add_child(pending)
 	pending.position = point
 	if kind == "cat":
-		pending.scale = Vector2.ONE*.31*child_size
-		pending.position.y -= 28*child_size
+		pending.scale = Vector2.ONE * CatSprite.BASE_SCALE * child_size
+		pending.position.y -= CatSprite.FOOT_Y * child_size
+		pending.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	else:
 		var crop := Rect2(pending.texture.get_image().get_used_rect())
 		pending.offset = pending.texture.get_size()*.5 - crop.position - Vector2(.51,.97)*crop.size
@@ -161,17 +162,8 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		body = view.spawn_entity({"id":id,"category":kind,"label":form["label"],"material":"FABRIC"},point,0)
 		if body == null: return
 		body.reparent(view.layer,true)
-		body._marker.hide()
-		var art := Sprite2D.new()
-		art.texture = Art.SPAWN_CAT
-		art.scale = Vector2.ONE*.31*child_size
-		art.position.y = -28*child_size
-		body.add_child(art)
-		var shadow := Sprite2D.new()
-		shadow.texture = view._tree_contact_shadow()
-		shadow.scale = Vector2(.65,.55)
-		body.add_child(shadow)
-		shadow.show_behind_parent = true
+		body.set_parameter("size",child_size)
+		view._add_cat_visual(body)
 	else:
 		var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
 		for i: int in range(1,path.size()):
@@ -184,8 +176,6 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		if kind == "fox": Hue.install(art)
 		art.set_coat_palette(coat)
 		view.fire.track_body(body,art)
-	if kind == "cat":
-		body.set_parameter("size",child_size)
 	body.set_parameter("speed",child_speed)
 	pending.hide()
 	live_id = id

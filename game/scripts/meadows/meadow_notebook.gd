@@ -1,5 +1,4 @@
 extends Control
-const Art = preload("res://scripts/meadows/yuki_action_art.gd")
 ## Cards and code edit a draft. Only committed programs subscribe to game events.
 const TargetScope = preload("res://scripts/meadows/yuki_target_scope.gd")
 var _others := []
@@ -2465,19 +2464,7 @@ func _spawn_cat(id: String) -> bool:
 		if cat == null:
 			continue
 		cat.reparent(view.layer,true)
-		cat._marker.hide()
-		cat.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		cat.self_modulate.a = 0
-		var art := Sprite2D.new()
-		art.texture = Art.SPAWN_CAT
-		art.scale = Vector2.ONE * .31
-		art.position.y = -28
-		cat.add_child(art)
-		var shadow := Sprite2D.new()
-		shadow.texture = view._tree_contact_shadow()
-		shadow.scale = Vector2(.65,.55)
-		cat.add_child(shadow)
-		shadow.show_behind_parent = true
+		view._add_cat_visual(cat)
 		runs += 1
 		return true
 	return false

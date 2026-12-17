@@ -86,6 +86,27 @@ func _test() -> void:
 	assert(is_equal_approx(float(born.get_parameter("size")),1.3) and is_equal_approx(float(born.get_parameter("speed")),2.4))
 	assert(world._fox_cel.coat_palette == &"original")
 	assert(not is_instance_valid(tools.summons.pending))
+	# Read the selected speed through real movement, not only the registry.
+	var run_start := Vector2(525,470)
+	world.actor.position = run_start + Vector2(150,0)
+	world.actor.motion.reset_on_surface(world.actor.position,0.0)
+	born.position = run_start
+	born.motion.reset_on_surface(run_start,0.0)
+	assert(born.set_parameter("behavior_mode","CHASE") and born.set_parameter("target_group","LUNA"))
+	for i: int in 18:
+		await physics_frame
+	var fast_distance: float = born.position.distance_to(run_start)
+	assert(fast_distance > 20.0)
+	assert(born.set_parameter("speed",.6))
+	born.position = run_start
+	born.motion.reset_on_surface(run_start,0.0)
+	born.velocity = Vector2.ZERO
+	for i: int in 18:
+		await physics_frame
+	var slow_distance: float = born.position.distance_to(run_start)
+	assert(slow_distance > 2.0 and fast_distance > slow_distance * 2.7)
+	print("CATALOG FOX TRAVEL: selected speed %.1f px, lowered speed %.1f px" % [fast_distance,slow_distance])
+	assert(born.set_parameter("behavior_mode","IDLE"))
 	# A catalog creature is also a real wand target, not preview-only data.
 	assert(world.hud.activate_tool("wand"))
 	born.position = Vector2(525,470)

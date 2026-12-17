@@ -20,6 +20,7 @@ const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const CatSprite = preload("res://scripts/meadows/meadow_cat_visual.gd")
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
@@ -271,6 +272,18 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 		sprite.blink_period = 5.2
 	body.add_child(sprite)
 	return sprite
+
+
+func _add_cat_visual(body: EntityBody) -> void:
+	body._marker.hide()
+	body.self_modulate.a = 0.0
+	var art := CatSprite.new()
+	var shadow := Sprite2D.new()
+	shadow.texture = _tree_contact_shadow()
+	shadow.show_behind_parent = true
+	art.shadow = shadow
+	body.add_child(art)
+	body.add_child(shadow)
 
 
 func _attach_turtle_palette_panel(hud_layer: CanvasLayer) -> void:
