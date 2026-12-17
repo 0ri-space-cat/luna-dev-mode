@@ -19,3 +19,5 @@
 Контрольные тесты: `test_meadows_fine_parameters.gd`, `test_meadows_live_physics_range.gd` и `test_meadows_behavior_modes.gd` в `game/tests`.
 
 Сон и восстановление: `test_meadows_life_and_sleep.gd`; `MEADOWS_LIFE_CAPTURE` указывает папку PNG при графическом запуске.
+
+**Мышь и читаемость.** `test_meadows_pointer_precision.gd` подаёт события в окно основной сцены: за ручку — точный шаг, по дорожке — быстрый переход, колёсико по ручке сохраняет точную подстройку. Прогон проверяет размер, массу, отскок, гравитацию и скорость, обратную подстройку и сохранение на теле. Разряд сотых и крайнее значение массы должны целиком помещаться в поле. `MEADOWS_PRECISION_PROOF` сохраняет кадр; `MEADOWS_PRECISION_COMPACT=1` включает 1024×640.

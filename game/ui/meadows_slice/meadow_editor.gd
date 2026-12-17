@@ -35,6 +35,7 @@ const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
 const TRACK = preload("res://assets/meadows_slice/ui/hack/slider-track.png")
 const KNOB = preload("res://assets/meadows_slice/ui/hack/slider-knob.png")
+const PRECISION_GRIP = preload("res://ui/meadows_slice/meadow_slider_grip.gd")
 const PARAMETER_ART = preload("res://assets/meadows_slice/ui/hack/parameter-icons-outline.svg")
 const COMMENT_LUNA = preload("res://assets/meadows_slice/ui/minimap/heroes/luna-chibi-comment.png")
 const PARAMETER_ICON_KEYS := [
@@ -433,7 +434,9 @@ func show_tab(tab: String) -> void:
 				_focus_target_control(field["focus_target"],str(value))
 		else:
 			var extra := 28 if key == "SLOT_CAPACITY" else 0
-			field_label.size.x -= extra + 12
+			var decimal_room := 8 if kind == "float" else 0
+			var shift := extra + decimal_room
+			field_label.size.x -= shift + 12
 			if extra > 0:
 				field_label.add_theme_font_size_override("font_size", 8)
 			var slider := HSlider.new()
@@ -442,38 +445,52 @@ func show_tab(tab: String) -> void:
 			slider.step = maxf(.01,field.get("step",1.0))
 			slider.exp_edit = key == "mass" # Wide useful range without putting all normal weights at the left edge.
 			slider.value = float(value)
-			_texture(row,TRACK,Rect2(159-extra,10,41,7))
+			_texture(row,TRACK,Rect2(159-shift,10,41,7))
 			var progress := ColorRect.new()
 			progress.color = Color("#f8f8fb")
 			progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(progress)
 			var update_progress := func(_v: float):
-				_layout(progress,Rect2(161-extra,12,37.0 * slider.ratio,2))
+				_layout(progress,Rect2(161-shift,12,37.0 * slider.ratio,2))
 			update_progress.call(slider.value)
 			for style in ["slider","grabber_area","grabber_area_highlight"]:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,_cut(KNOB, Rect2(5,6,15,15)))
 			row.add_child(slider)
-			_layout(slider,Rect2(158-extra,2,43,22))
+			_layout(slider,Rect2(158-shift,2,43,22))
+			if kind == "float":
+				slider.add_child(PRECISION_GRIP.new())
 			var box := LineEdit.new()
 			box.name = "ValueInput"
 			box.add_theme_constant_override("minimum_character_width", 1)
 			box.text = field.get("decimal",_format_value(slider.value,kind))
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			box.add_theme_font_override("font",PIXEL)
+			box.add_theme_font_override("font",_row_font if kind == "float" else PIXEL)
 			box.add_theme_font_size_override("font_size",9)
 			# Leave the full frame visible. Focus, caret and long input stay inside it.
-			var frame := _texture(row, NUM_FRAME, Rect2(202-extra,2,41+extra,22))
+			var frame := _texture(row, NUM_FRAME, Rect2(202-shift,2,41+shift,22))
 			frame.name = "ValueFrame"
 			box.expand_to_text_length = false
 			box.clip_contents = true
 			for state in ["normal", "focus", "read_only"]:
 				box.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 			row.add_child(box)
-			_layout(box,Rect2(206-extra,5,33+extra,16))
-			slider.value_changed.connect(func(v: float):pending[key]=roundi(v) if kind=="int" else v;box.text=_format_value(v,kind);update_progress.call(v))
+			_layout(box,Rect2(206-shift,5,33+shift,16))
+			var fit_decimal := func():
+				if kind == "float":
+					var pt := 9
+					while pt > 6 and _row_font.get_string_size(box.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x > box.size.x - 2:
+						pt -= 1
+					box.add_theme_font_size_override("font_size",pt)
+			fit_decimal.call()
+			slider.value_changed.connect(func(v: float):
+				pending[key] = roundi(v) if kind == "int" else v
+				box.text = _format_value(v,kind)
+				fit_decimal.call()
+				update_progress.call(v))
 			box.text_changed.connect(func(new_text: String):
+				fit_decimal.call()
 				if key == "SLOT_CAPACITY":
 					pending[key] = new_text if new_text.is_valid_int() else null
 					if pending[key] != null:
