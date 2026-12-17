@@ -15,6 +15,8 @@ const CATALOG: Array[Dictionary] = [
 	{"id":"ALC-R12","category":"Зелья","label":"Зелье лечения","art":VIAL_ICON,"description":"Лечит и постепенно восстанавливает здоровье."}
 ]
 const MAX_CREATED := 18
+const PROP_ART_OFFSET := Vector2(0,-14)
+const PROP_ART_EDGE := 37.0
 const EDITOR_ROSES: Array[Color] = [Color("#f3a5c5"), Color("#ffd4e6"), Color("#efa4bf"), Color("#ffbed9")]
 
 var view: Node
@@ -38,7 +40,7 @@ func setup(owner_view: Node, hud_layer: CanvasLayer) -> void:
 	ui.spawn_selected.connect(begin_placement)
 	ghost.texture = DONUT
 	ghost.hide()
-	ghost.scale = Vector2.ONE * (37.0 / maxf(DONUT.get_width(), DONUT.get_height()))
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	hud_layer.add_child(ghost)
 
 func discover_props() -> void:
@@ -200,7 +202,6 @@ func begin_placement(id: String) -> void:
 		return
 	draft_item = id
 	ghost.texture = _print_art(id)
-	ghost.scale = Vector2.ONE*(37.0/maxf(ghost.texture.get_width(),ghost.texture.get_height()))
 	mode = "place"
 	ui.hide()
 	ghost.show()
@@ -217,8 +218,16 @@ func _placement_ok(screen: Vector2, point: Vector2, height: float) -> bool:
 func _update_ghost(screen: Vector2) -> void:
 	if not screen.is_finite():
 		return
-	ghost.position = screen - Vector2(0,17)
-	ghost.modulate = Color(1,1,1,.60) if _placement_ok(screen,_location(screen),float(view.actor.motion.elevation)) 		else Color(1,.50,.61,.32)
+	# Preview lives in HUD pixels, the print and final prop in world units.
+	var canvas := get_viewport().get_canvas_transform()
+	ghost.position = screen + canvas.basis_xform(PROP_ART_OFFSET)
+	ghost.scale = canvas.get_scale() * _prop_art_scale(ghost.texture)
+	ghost.modulate = Color(1,1,1,.60) if _placement_ok(screen,_location(screen),float(view.actor.motion.elevation)) \
+		else Color(1,.50,.61,.32)
+
+
+func _prop_art_scale(art: Texture2D) -> float:
+	return PROP_ART_EDGE / maxf(art.get_width(),art.get_height())
 
 func place_at(screen: Vector2) -> bool:
 	if mode != "place" or not _can_print(draft_item) or not screen.is_finite():
@@ -234,9 +243,9 @@ func place_at(screen: Vector2) -> bool:
 	var proxy := Sprite2D.new()
 	proxy.texture = _print_art(item)
 	proxy.self_modulate.a = 0.0
-	proxy.scale = Vector2.ONE * (37.0 / maxf(proxy.texture.get_width(), proxy.texture.get_height()))
+	proxy.scale = Vector2.ONE * _prop_art_scale(proxy.texture)
 	view.layer.add_child(proxy)
-	proxy.position = point-Vector2(0, height + 14)
+	proxy.position = point-Vector2(0,height) + PROP_ART_OFFSET
 	var rain := Paint.new()
 	rain.bind_sprite(proxy)
 	rain.painted.connect(_spawn_print.bind(item,point,height),CONNECT_ONE_SHOT)

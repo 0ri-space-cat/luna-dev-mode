@@ -294,7 +294,8 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	_hide_contact = true
 	queue_redraw()
 	_sprite.z_index = 3
-	_sprite.texture = _ride_cels[0 if progress < .63 else 1]
+	var slot := 0 if progress < .63 else 1
+	_sprite.texture = _ride_cels[slot]
 	_sprite.flip_h = fox_west
 	# Use the actual player's scale. Mounting never changes it.
 	var factor := 177.0 / 370.0 * rider_scale
@@ -307,7 +308,7 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	_sprite.position = contact - knee * factor
 	_sprite.scale = Vector2.ONE * factor
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
-	palette.select("",0)
+	palette.select("interactions/fox-ride",slot)
 	_apply_edge_finish("", _sprite.texture)
 
 
@@ -323,7 +324,7 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 	var step_bob := sin(step_motion) * 1.1 if step_motion > 0.0 else 0.0
 	_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
-	palette.select("",0)
+	palette.select("interactions/fox-palm",0)
 	_apply_edge_finish("", _sprite.texture)
 	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 

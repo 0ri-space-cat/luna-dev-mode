@@ -58,6 +58,18 @@ func _capture() -> void:
 				luna.show_cast(facing,slot,0.)
 				await _save(vp,luna,dest.path_join("%d-cast%d.png" % [index,slot]))
 				render_count += 1
+	if "interaction" in bases:
+		luna.show_fox_carry(0.0, 0.0)
+		await _save(vp,luna,dest.path_join("carry.png"))
+		for progress: int in [0,1]:
+			for facing: int in [0,1]:
+				luna.show_fox_ride(Vector2(0,-26),bool(facing),1.0,Vector2(0,-26),float(progress))
+				await _save(vp,luna,dest.path_join("ride%d-%d.png" % [progress,facing]))
+		for slot: int in [1,2]:
+			luna._hover_clock = 0.0
+			luna.show_weightless(.15 if slot == 1 else .9, 0.0)
+			await _save(vp,luna,dest.path_join("vortex%d.png" % slot))
+		render_count += 7
 	print("LUNA EDGE CAPTURE OK: %d active cels at %.2f game zoom." % [render_count,CAMERA_ZOOM])
 	quit()
 
