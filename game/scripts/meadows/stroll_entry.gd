@@ -8,6 +8,13 @@ const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
 const EXTENT := Vector2i(1280,720)
+# Extra painted scenery for framing; gameplay coordinates stay on the original plate.
+const CAMERA_ART := Rect2i(-112,-152,1504,912)
+const CAMERA_HAT_MARGIN := 264.0
+const CAMERA_SIDE_MARGIN := 108.0
+const CAMERA_FOOT_MARGIN := 25.0
+const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
+# Preserve the original storage/spawn reference, not a traversal boundary.
 const FIELD := Rect2(162, 325, 978, 238)
 const TREE_FOOT := Vector2(970, 500)
 # Local point inside the root fan, not the bottom of the texture rectangle.
@@ -57,10 +64,10 @@ func _ready() -> void:
 	_prev = actor.position
 	cam.position = Vector2(640, 360)
 	cam.zoom = Vector2(1.24, 1.24)
-	cam.limit_left = 0
-	cam.limit_top = 0
-	cam.limit_right = EXTENT.x
-	cam.limit_bottom = EXTENT.y
+	cam.limit_left = CAMERA_ART.position.x
+	cam.limit_top = CAMERA_ART.position.y
+	cam.limit_right = CAMERA_ART.end.x
+	cam.limit_bottom = CAMERA_ART.end.y
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 7.5
 	add_child(cam)
@@ -69,22 +76,29 @@ func _ready() -> void:
 	cam.reset_smoothing()
 
 func _prepare_map() -> void:
-	_decks.assign([{"bounds":FIELD,"height":0.0}])
+	_decks.assign([{"bounds":Ground.LIMIT,"height":0.0,"outline":PackedVector2Array(Ground.RIM)}])
 	_surfaces.assign(_decks)
-	var b := FIELD
-	var walls := [
-		Rect2(b.position - Vector2(42,42), Vector2(b.size.x+84,42)),
-		Rect2(Vector2(b.position.x-42,b.end.y), Vector2(b.size.x+84,42)),
-		Rect2(b.position - Vector2(42,0), Vector2(42,b.size.y)),
-		Rect2(Vector2(b.end.x,b.position.y), Vector2(42,b.size.y)),
-		Rect2(1072,520,68,43),
-	]
+	_walls.append_array(Ground.outside_bands())
+	var bank := StaticBody2D.new()
+	bank.name = "PaintedMeadowEdge"
+	bank.disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
+	bank.collision_layer = 1
+	bank.collision_mask = 0
+	var collider := CollisionShape2D.new()
+	var shape := ConcavePolygonShape2D.new()
+	shape.segments = Ground.contact_segments()
+	collider.shape = shape
+	bank.add_child(collider)
+	add_child(bank)
 	if qa_maple_enabled:
-		walls.append(TreeBase)
-	for wall in walls:
-		var record := {"bounds":wall,"height":250.0,"layer":1}
+		var record := {"bounds":TreeBase,"height":250.0,"layer":1}
 		_walls.append(record)
 		_build_wall(record)
+
+
+func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
+	return Ground.contains(point) and super._spawn_on_support(body, point, height)
+
 
 func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	super._configure_body(body, entity_id)
@@ -96,6 +110,12 @@ func _build_art() -> void:
 	plate.centered = false
 	plate.z_index = -20
 	add_child(plate)
+	var painted_margin := Sprite2D.new()
+	painted_margin.texture = load(WORLD + "meadow-camera.webp")
+	painted_margin.centered = false
+	painted_margin.position = Vector2(CAMERA_ART.position)
+	painted_margin.z_index = -20
+	add_child(painted_margin)
 	var fall_material := ShaderMaterial.new()
 	fall_material.shader = FALL_EDGES
 	for spec in [["far",Vector2(477,29)], ["near",Vector2(106,195)]]:
@@ -186,9 +206,35 @@ func _update_camera() -> void:
 	var view := get_viewport_rect().size / cam.zoom
 	var half := view * 0.5
 	var anchor := actor.position.lerp(Vector2(640,360),0.18)
-	cam.position = Vector2(
-		clampf(anchor.x, half.x, maxf(half.x, EXTENT.x-half.x)) if view.x < EXTENT.x else EXTENT.x*0.5,
-		clampf(anchor.y-88.0, half.y, maxf(half.y, EXTENT.y-half.y)) if view.y < EXTENT.y else EXTENT.y*0.5)
+	# Start from the old composition. Only move into the reserve when Luna
+	# approaches a frame edge. This keeps the center of the meadow unchanged.
+	var center := Vector2(
+		_camera_axis(anchor.x, half.x, 0.0, EXTENT.x),
+		_camera_axis(anchor.y - 88.0, half.y, 0.0, EXTENT.y))
+	var body := actor as EntityBody
+	var visual_size := maxf(1.0, minf(float(body.get_parameter("size")), 1.2))
+	var focal := body.position - Vector2(0, clampf(body.motion.elevation, 0.0, 40.0))
+	center.x = clampf(center.x, focal.x + CAMERA_SIDE_MARGIN * visual_size - half.x,
+		focal.x - CAMERA_SIDE_MARGIN * visual_size + half.x)
+	center.x = _camera_axis(center.x, half.x, CAMERA_ART.position.x, CAMERA_ART.end.x)
+	# Keep Luna's hat out of the corner HUD when she reaches a side bank.
+	var left_gap := focal.x - (center.x - half.x)
+	var right_gap := center.x + half.x - focal.x
+	var hud_clearance := maxf(
+		1.0 - smoothstep(122.0, 278.0, left_gap),
+		1.0 - smoothstep(116.0, 202.0, right_gap))
+	var head_room := CAMERA_HAT_MARGIN * visual_size + 130.0 * hud_clearance
+	center.y = clampf(center.y, focal.y + CAMERA_FOOT_MARGIN - half.y,
+		focal.y - head_room + half.y)
+	cam.position = Vector2(center.x,
+		_camera_axis(center.y, half.y, CAMERA_ART.position.y, CAMERA_ART.end.y))
+
+
+func _camera_axis(value: float, half: float, low: float, high: float) -> float:
+	if half * 2.0 >= high - low:
+		return (low + high) * 0.5
+	return clampf(value, low + half, high - half)
+
 
 # Headless contract tests drive the same movement method; normal entry has no scripted input.
 func set_test_input(value: Vector2, run: bool = false) -> void:

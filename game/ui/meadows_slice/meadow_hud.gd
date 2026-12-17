@@ -31,7 +31,7 @@ const PRISM_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/prism.
 const DESIGN := Vector2(1280, 720)
 # The texture is a decorative illustration, not a projected collision plate.
 # Map playable ground to the illustrated clearing, separate from the silhouettes.
-const MAP_FIELD := Rect2(162,325,978,238)
+const MAP_FIELD := Rect2(16,126,1252,560)
 const MAP_CLEARING := Rect2(.23,.49,.59,.31)
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8

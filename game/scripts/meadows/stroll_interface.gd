@@ -1666,7 +1666,7 @@ func _step_item_landings() -> void:
 
 
 func _can_drop_at(body: EntityBody, point: Vector2, height: float) -> bool:
-	if not point.is_finite() or not FIELD.has_point(point) or actor.position.distance_to(point) > WandPolicy.REACH_PX \
+	if not point.is_finite() or not Ground.contains(point) or actor.position.distance_to(point) > WandPolicy.REACH_PX \
 		or not body.motion._has_support(point, height, _decks, true) or not body._is_dry(point, height) \
 		or not body.fits_walls_at(point, height, body.foot_radius()) or not actor._clear_step(point, height):
 		return false

@@ -69,11 +69,10 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			if impact < 0.0 or impact >= landing_time:
 				continue
 			var position_at_impact := start.lerp(to, clampf(impact / remaining, 0.0, 1.0))
-			var bounds: Rect2 = surface["bounds"]
-			if not bounds.has_point(position_at_impact):
+			if not surface_contains(surface, position_at_impact):
 				continue
 			# Leaving a platform at time zero must not land on its departing edge.
-			if impact <= EPSILON and not bounds.has_point(to):
+			if impact <= EPSILON and not surface_contains(surface, to):
 				continue
 			landing_time = impact
 			landing_height = height
@@ -157,9 +156,8 @@ func _entered_tread_height(from: Vector2, to: Vector2, surfaces: Array[Dictionar
 		if not surface.get("walk_up", false):
 			continue
 		var height: float = surface["height"]
-		var bounds: Rect2 = surface["bounds"]
-		if height > result and height <= elevation + MAX_STEP_RISE and bounds.has_point(to) \
-				and not bounds.has_point(from):
+		if height > result and height <= elevation + MAX_STEP_RISE and surface_contains(surface,to) \
+				and not surface_contains(surface,from):
 			result = height
 	return result
 
@@ -176,7 +174,10 @@ func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> f
 		var bounds: Rect2 = surface["bounds"]
 		var interval := _support_interval(from, delta, bounds)
 		if interval.x <= interval.y:
-			intervals.append(interval)
+			if surface.has("outline"):
+				_append_outline_intervals(intervals,from,to,surface["outline"])
+			else:
+				intervals.append(interval)
 	intervals.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 	var covered := 0.0
 	for interval in intervals:
@@ -186,6 +187,42 @@ func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> f
 		if covered >= 1.0:
 			return 1.0
 	return covered
+
+
+func _append_outline_intervals(result: Array[Vector2], from: Vector2, to: Vector2, outline: PackedVector2Array) -> void:
+	var delta := to - from
+	if delta.length_squared() <= EPSILON * EPSILON:
+		if Geometry2D.is_point_in_polygon(from, outline):
+			result.append(Vector2(0,1))
+		return
+	var cuts: Array[float] = [0.0,1.0]
+	for i in outline.size():
+		var hit: Variant = Geometry2D.segment_intersects_segment(from,to,outline[i],outline[(i+1) % outline.size()])
+		if hit != null:
+			cuts.append(clampf((hit as Vector2 - from).dot(delta) / delta.length_squared(),0.0,1.0))
+	cuts.sort()
+	for i in cuts.size()-1:
+		if cuts[i+1] - cuts[i] <= EPSILON:
+			continue
+		if Geometry2D.is_point_in_polygon(from.lerp(to,(cuts[i]+cuts[i+1])*.5),outline):
+			result.append(Vector2(cuts[i],cuts[i+1]))
+
+
+static func surface_contains(surface: Dictionary, point: Vector2, margin: float = 0.0) -> bool:
+	var bounds: Rect2 = surface["bounds"]
+	if bounds.size.x <= 2.0*margin or bounds.size.y <= 2.0*margin or not bounds.grow(-margin).has_point(point):
+		return false
+	if not surface.has("outline"):
+		return true
+	var outline: PackedVector2Array = surface["outline"]
+	if not Geometry2D.is_point_in_polygon(point,outline):
+		return false
+	if margin > 0.0:
+		for i in outline.size():
+			var edge := Geometry2D.get_closest_point_to_segment(point,outline[i],outline[(i+1)%outline.size()])
+			if point.distance_squared_to(edge) < margin*margin:
+				return false
+	return true
 
 
 func _support_interval(from: Vector2, delta: Vector2, bounds: Rect2) -> Vector2:
@@ -221,15 +258,10 @@ func _update_anchor(point: Vector2, surfaces: Array[Dictionary]) -> void:
 func _has_support(point: Vector2, height: float, surfaces: Array[Dictionary],
 		require_safe_anchor: bool) -> bool:
 	for surface in surfaces:
-		var bounds: Rect2 = surface["bounds"]
-		if require_safe_anchor:
-			if not surface.get("safe", true):
-				continue
-			# Narrow ledges remain walkable but cannot be a safe recovery anchor.
-			if bounds.size.x <= safe_margin * 2.0 or bounds.size.y <= safe_margin * 2.0:
-				continue
-			bounds = bounds.grow(-safe_margin)
-		if bounds.has_point(point) and is_equal_approx(float(surface["height"]), height):
+		if require_safe_anchor and not surface.get("safe", true):
+			continue
+		if is_equal_approx(float(surface["height"]), height) \
+				and surface_contains(surface, point, safe_margin if require_safe_anchor else 0.0):
 			return true
 	return false
 

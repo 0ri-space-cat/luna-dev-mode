@@ -21,7 +21,7 @@ func _test() -> void:
 	var fox = meadow.entities.get_entity(FOX)
 	var turtle = meadow.entities.get_entity("MEADOWS_TURTLE")
 	# The live scene's northern edge is directly behind the fox.
-	var start := Vector2(700, 349)
+	var start := Vector2(746, 149)
 	_place(fox, start)
 	_place(actor, start + Vector2(0, 58))
 	var tab := InputEventKey.new()
@@ -44,7 +44,7 @@ func _test() -> void:
 	assert(absf(fox.position.x - start.x) > 30.0, "FLEE must escape sideways when the bank blocks the direct path")
 	assert(fox.position.distance_to(actor.position) > start.distance_to(actor.position) + 10.0,
 		"Escape must actually increase the gap")
-	assert(fox.position.y > 325.0 and fox.motion.grounded, "FLEE must not leave the playable bank")
+	assert(meadow.Ground.contains(fox.position) and fox.motion.grounded, "FLEE must not leave the playable bank")
 	# "По ситуации" must react to the selected kind in its relation cards,
 	# not simply default to Luna even when she's closer than the turtle.
 	_place(fox, start)
