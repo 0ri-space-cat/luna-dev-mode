@@ -197,12 +197,9 @@ func setup(view: Node) -> void:
 	_slot_bevel.draw_center = false
 	_slot_lilac = slot_plate(Color("#ae46e1d4"), 11)
 	_slot_locked = slot_plate(Color("#a342a2d4"), 11)
-	_portion_plate = slot_plate(Color("#f4dfff"), 7)
-	_portion_plate.border_color = Color("#ad63d1")
+	_portion_plate = slot_plate(Color("#ead2f5ed"), 7)
+	_portion_plate.border_color = Color("#c68ce7")
 	_portion_plate.set_border_width_all(1)
-	_portion_plate.shadow_color = Color("#572b753a")
-	_portion_plate.shadow_size = 1
-	_portion_plate.shadow_offset = Vector2(0,1)
 	_slot_focus = slot_plate(Color("#8eeaff"), 10)
 	_slot_focus.draw_center = false
 	_slot_focus.border_color = Color("#8eeaff")
@@ -665,9 +662,8 @@ func draw_inventory_cards() -> void:
 			var item := art("inventory/items/" + item_art_key(items[i]))
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
-				draw_texture_rect(item, _pocket_art_rect(item, Vector2.ZERO, 38.0), false,
-					Color(1.0,1.0,1.0,.48) if count == 0 else Color.WHITE)
-				if count >= 0 and count != 1:
+				draw_texture_rect(item, _pocket_art_rect(item, Vector2.ZERO, 38.0), false)
+				if count > 1:
 					_draw_portion_count(count)
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
@@ -682,14 +678,15 @@ func _pocket_art_rect(tex: Texture2D, center: Vector2, edge: float) -> Rect2:
 
 func _draw_portion_count(count: int) -> void:
 	var text := str(count)
-	const FONT_SIZE := 12
-	var width := PIXEL.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE).x
-	var span := maxf(17.0, width + 7.0)
-	var badge := Rect2(Vector2(24.0 - span, 10.0), Vector2(span, 15.0))
+	const FONT_SIZE := 13
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE).x
+	var span := maxf(16.0, width + 7.0)
+	# Keep a fixed right margin when the number grows to two digits.
+	var badge := Rect2(Vector2(25.0 - span, -24.5), Vector2(span, 15.0))
 	draw_style_box(_portion_plate, badge)
-	var baseline := badge.get_center().y + (PIXEL.get_ascent(FONT_SIZE)-PIXEL.get_descent(FONT_SIZE))*.5
-	draw_string(PIXEL, Vector2(badge.get_center().x-width*.5,baseline), text,
-		HORIZONTAL_ALIGNMENT_LEFT,-1,FONT_SIZE,Color("#552369"))
+	var baseline := Vector2(roundf(badge.get_center().x-width*.5), -12.0)
+	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color("#572878"))
 
 
 func _draw() -> void:
