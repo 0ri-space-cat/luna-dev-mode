@@ -357,7 +357,7 @@ func screen(point: Vector2) -> Vector2:
 func map_rect() -> Rect2:
 	var visible_size := get_viewport_rect().size
 	var k := vitals_scale(visible_size)
-	var size_px := Vector2.ONE*(166.0+6.0*zoom_steps)*k
+	var size_px := Vector2.ONE*(166.0+12.0*zoom_steps)*k
 	return Rect2(Vector2(visible_size.x-size_px.x-10.0*k,8.0*k),size_px)
 
 # Draw beneath the minimap without touching its artwork or click area.
@@ -892,7 +892,9 @@ func draw_vitals() -> void:
 		var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
 		draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
 		word(row.position + Vector2(30, 13), RESOURCE_WORDS[i], 10, Color("#fff7ff"))
-		var amount := "%d / %d" % [roundi(vals[i]), roundi(maxs[i])]
+		# Recovery is fractional. Show spendable whole points, not a rounded
+		# number that can advertise a cast before its cost is available.
+		var amount := "%d / %d" % [floori(vals[i]), roundi(maxs[i])]
 		var amount_width := PIXEL.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		word(Vector2(bar.end.x - amount_width, row.position.y + 13), amount, 10, Color("#fff7ff"))
 

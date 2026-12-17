@@ -92,6 +92,8 @@ var backpack:=Backpack.new()
 var _bag_capacity := "6"
 var mana:=RESOURCE_MAX
 var stamina:=RESOURCE_MAX
+const SPRINT_STAMINA_PER_SECOND := 18.0
+const REST_STAMINA_PER_SECOND := 14.0
 var _effort_exhausted:=false
 var world_clock:=Clock.new()
 var _known_map_points: Dictionary = {}
@@ -425,15 +427,17 @@ func _physics_process(dt: float) -> void:
 	magic.tick(dt)
 	mana=minf(RESOURCE_MAX,mana+4.0*dt)
 	mana -= fire.advance(dt, self, _casting_allowed())
-	if not Input.is_physical_key_pressed(KEY_SHIFT):
-		_effort_exhausted=false
-	# QA keeps traversal from the previous milestone intact. Ordinary entry
-	# applies Adventure's stamina rates, without altering the actor's MOVE_SPEED.
-	if not developer_demo and not _driven:
-		if actor.sprinting and (stamina<18.0*dt or _effort_exhausted):
-			actor.sprinting=false
-			_effort_exhausted=true
-	stamina=clampf(stamina+(-18.0 if actor.sprinting else 14.0)*dt,0.0,RESOURCE_MAX)
+	stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
+
+
+func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
+	if not requested:
+		_effort_exhausted = false
+		return false
+	if stamina < SPRINT_STAMINA_PER_SECOND * dt:
+		_effort_exhausted = true
+	return not _effort_exhausted
+
 
 func _update_fox_attachments(dt: float) -> void:
 	if not is_instance_valid(_fox) or not is_instance_valid(_fox_cel):
@@ -1080,6 +1084,9 @@ func commit_target(id: String, values: Dictionary) -> bool:
 			continue
 		if spec["kind"] in ["int","float","number"] and (typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(value)) or float(value)<float(spec["min"]) or float(value)>float(spec["max"])):
 			editor.reject_value(field, "Значение вне допустимого диапазона.")
+			return false
+		if id in ["MANA","STAMINA","MINIMAP"] and float(value) != floorf(float(value)):
+			editor.reject_value(field, "Введите целое число.")
 			return false
 		if id in ["LUNA","PORTRAIT","HEALTH"] and not parameters.normalize("player",field,value).get("ok",false):
 			editor.reject_value(field, "Объект не принимает это значение.")
