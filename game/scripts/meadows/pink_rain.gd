@@ -4,6 +4,8 @@ extends Node2D
 signal painted
 signal finished
 const STENCIL = preload("res://assets/meadows_slice/fx/pink_rain_stencil.gdshader")
+const SPRITE_INK = preload("res://assets/meadows_slice/fx/pink_rain_sprite.gdshader")
+const INK_OWNER := &"meadow_rain_owner"
 const START_PRINT := .59
 const PAINT_AT := .94
 const REVEAL_AT := 1.36
@@ -30,6 +32,8 @@ var _stencil := Sprite2D.new()
 var _mat := ShaderMaterial.new()
 var _art_rect := Rect2()
 var _art_rects := {}
+var _ink_material: ShaderMaterial
+var _plain_material: ShaderMaterial
 
 func bind_sprite(target: Sprite2D) -> void:
 	_target = target
@@ -43,8 +47,8 @@ func _ready() -> void:
 	_mat.shader = STENCIL
 	_stencil.material = _mat
 	add_child(_stencil)
-	if catalog_print != null:
-		_stencil.hide()
+	_stencil.hide()
+	visibility_changed.connect(_clear_hidden_ink)
 	_sync_stencil()
 
 
@@ -60,6 +64,62 @@ func release_editor() -> void:
 	selecting = false
 	elapsed = REVEAL_AT
 	advance(0.0)
+
+
+func _clear_hidden_ink() -> void:
+	if not is_visible_in_tree():
+		_clear_ink()
+
+
+func _exit_tree() -> void:
+	_clear_ink()
+
+
+func _clear_ink() -> void:
+	if is_instance_valid(_ink_material) and _ink_material.get_meta(INK_OWNER,0) == get_instance_id():
+		_ink_material.set_shader_parameter(&"rain_inking",false)
+		_ink_material.remove_meta(INK_OWNER)
+		if _ink_material == _plain_material and is_instance_valid(_target) and _target.material == _plain_material:
+			_target.material = null
+	_ink_material = null
+
+
+func _sprite_ink() -> ShaderMaterial:
+	if catalog_print != null or _target.self_modulate.a <= .001:
+		# Remote print proxies deliberately have no visible base sprite.
+		_clear_ink()
+		return null
+	var existing := _target.material as ShaderMaterial
+	if existing != _ink_material:
+		_clear_ink()
+	if _target.material == null:
+		if _plain_material == null:
+			_plain_material = ShaderMaterial.new()
+			_plain_material.shader = SPRITE_INK
+		_target.material = _plain_material
+		existing = _plain_material
+	if existing == null or existing.shader == null:
+		return null
+	if existing != _ink_material and not existing.shader.get_shader_uniform_list().any(
+			func(item: Dictionary) -> bool: return item["name"] == "rain_inking"):
+		return null
+	_ink_material = existing
+	_ink_material.set_meta(INK_OWNER,get_instance_id())
+	return _ink_material
+
+
+func _set_ink(rows: Vector2, color: Color) -> void:
+	var layer := _sprite_ink()
+	var active := elapsed >= START_PRINT and elapsed < LENGTH
+	_stencil.visible = layer == null and catalog_print == null and _target.self_modulate.a <= .001 and active
+	if layer != null:
+		layer.set_shader_parameter(&"rain_inking",active)
+		layer.set_shader_parameter(&"rain_rows",rows)
+		layer.set_shader_parameter(&"rain_ink",color)
+	elif _stencil.visible:
+		_mat.set_shader_parameter(&"ink_rows",rows)
+		_mat.set_shader_parameter(&"ink",color)
+
 
 
 func _sync_stencil() -> void:
@@ -78,21 +138,21 @@ func _sync_stencil() -> void:
 	var dim := tex.get_size()
 	var first := _art_rect.position.y / dim.y
 	var last := _art_rect.end.y / dim.y
-	_stencil.visible = catalog_print == null and elapsed >= START_PRINT
 	var t := clampf((elapsed-START_PRINT)/(PAINT_AT-START_PRINT),0.0,1.0)
-	var top := lerpf(last,first,t)
+	# Full ink also covers the shifted tail/face edge while the pose is held.
+	var top := lerpf(last+.04,first-.04,t)
 	var bottom := 1.0
 	if elapsed >= REVEAL_AT:
-		bottom = lerpf(last,first,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
-	_mat.set_shader_parameter(&"ink_rows",Vector2(top,bottom))
+		bottom = lerpf(last+.04,first-.04,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
+	var rows := Vector2(top,bottom)
 	if selecting and elapsed >= PAINT_AT:
 		var cycle := fposmod(_hold_time, .8 * _editor_inks.size()) / .8
 		var i := floori(cycle)
 		var k := smoothstep(0.0,1.0,cycle-i)
-		_mat.set_shader_parameter(&"ink",_editor_inks[i].lerp(_editor_inks[(i+1)%_editor_inks.size()],k))
+		_set_ink(rows,_editor_inks[i].lerp(_editor_inks[(i+1)%_editor_inks.size()],k))
 		return
 	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
-	_mat.set_shader_parameter(&"ink", INKS[c])
+	_set_ink(rows,INKS[c])
 	if catalog_print != null:
 		catalog_print.set_shader_parameter(&"ink",INKS[c])
 		catalog_print.set_shader_parameter(&"print_y",lerpf(last+.015,first-.015,t))

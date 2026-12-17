@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 render_mode unshaded;
 uniform vec2 cel_y = vec2(0.0, 620.0);
 uniform vec3 crown_delta = vec3(0.0);
@@ -231,4 +232,5 @@ void fragment() {
 	c.rgb = clamp((rgb + delta*protect_edge/max(1.0,(crown+fabric+trim+hair+shorts+skin+ink)*protect_edge))/255.0, 0.0, 1.0);
 	c.rgb = grade_luna(c.rgb, c.a);
 	COLOR = c;
+	COLOR.rgb = rain_mix(COLOR.rgb, UV);
 }

@@ -1,6 +1,7 @@
 extends "res://scripts/skeleton/entity_fixture.gd"
 ## Authoring entry in the Adventure project. Not the campaign entry point.
 ## Same entity, movement and parameter registry as the campaign; no stage save.
+const MeadowParameters = preload("res://scripts/meadows/meadow_parameters.gd")
 const Router = preload("res://scripts/runtime2d/location_router_2d.gd")
 const Visual = preload("res://scripts/meadows/luna_stroll_visual.gd")
 const Catalog := "res://data/meadows/stroll_catalog.json"
@@ -49,6 +50,7 @@ func _ready() -> void:
 		set_physics_process(false)
 		return
 	_entrance = entry["position"]
+	parameters = MeadowParameters.new()
 	_prepare_map()
 	commands.configure_world(entities)
 	_build_art()
@@ -98,6 +100,18 @@ func _prepare_map() -> void:
 
 func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
 	return Ground.contains(point) and super._spawn_on_support(body, point, height)
+
+
+func _build_entity(definition: Dictionary) -> EntityBody:
+	var body := super._build_entity(definition)
+	if is_instance_valid(body):
+		body.size_scales_damage = true
+	if is_instance_valid(body) and body.record.category in MeadowParameters.GIANT_FAUNA:
+		# The reserve around the already scaled footprint must not become
+		# another invisible wall when a creature fills half the clearing.
+		body.support_extra_limit = 8.0
+	return body
+
 
 
 func _configure_body(body: ElevationBody, entity_id: String) -> void:

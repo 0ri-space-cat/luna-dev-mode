@@ -684,8 +684,8 @@ func _active_body_size(base_size: float) -> float:
 static func _potion_body_size(mode: String, baseline: float) -> float:
 	match mode:
 		"SHRINK": return minf(baseline * SHRINK_FACTOR, 0.5)
-		"GROW": return minf(baseline * GROW_FACTOR, TITAN_MAX_SIZE)
-		"TITAN": return minf(baseline * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE)
+		"GROW": return maxf(baseline,minf(baseline * GROW_FACTOR, TITAN_MAX_SIZE))
+		"TITAN": return maxf(baseline,minf(baseline * TITAN_SIZE_FACTOR, TITAN_MAX_SIZE))
 	return baseline
 
 
@@ -718,8 +718,19 @@ func _mass_multiplier() -> float:
 	return STONE_MASS_FACTOR if stone_remaining > 0.0 else 1.0
 
 
+var size_scales_damage := false
+
+
+func _size_scaled_damage(amount: int) -> int:
+	if not size_scales_damage or amount <= 0:
+		return amount
+	var factor := clampf(1.0 / sqrt(maxf(body_size,.1)), .30, 1.65)
+	return maxi(1,roundi(amount*factor))
+
+
 func damage_from_impact(amount: int) -> int:
-	return maxi(1, roundi(amount * 0.45)) if stone_remaining > 0.0 and amount > 0 else amount
+	var scaled := _size_scaled_damage(amount)
+	return maxi(1, roundi(scaled * 0.45)) if stone_remaining > 0.0 and scaled > 0 else scaled
 
 
 func start_glide(seconds: float) -> void:
@@ -1309,7 +1320,7 @@ func _can_resize(value: float) -> bool:
 	if not fits_walls_at(anchor_point, float(anchor[2]), radius):
 		return false
 	var candidate := ElevationMotion.new()
-	candidate.safe_margin = 14.0 * value
+	candidate.safe_margin = support_margin_for_size(value)
 	if not candidate.load_snapshot(state, position, surfaces, RECOVERY_HEIGHT):
 		return false
 	if value > body_size and not stowed:
@@ -1419,7 +1430,7 @@ func take_nonlethal_damage(amount: int) -> void:
 	if amount > 0:
 		sleep_remaining = 0.0
 	var minimum: int = int(record.registry.get_spec(record.category, "health")["min"])
-	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - amount))
+	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - _size_scaled_damage(amount)))
 
 
 func _update_thermal_tint() -> void:

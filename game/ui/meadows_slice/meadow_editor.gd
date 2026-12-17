@@ -448,9 +448,9 @@ func show_tab(tab: String) -> void:
 			var arcade: Dictionary = field.get("arcade",{})
 			var slider := HSlider.new()
 			slider.min_value = field.get("min",0) if arcade.is_empty() else arcade["lo"]
-			slider.max_value = field.get("max",100) if arcade.is_empty() else arcade["end"]
+			slider.max_value = field.get("max",100) if arcade.is_empty() else arcade.get("rail_end",arcade["end"])
 			slider.step = maxf(.01,field.get("step",1.0)) if arcade.is_empty() else ArcadeDial.STEP
-			slider.exp_edit = key == "mass" # The useful light weights stay easy to reach.
+			slider.exp_edit = key == "mass" or arcade.has("giant") # Ordinary values stay easy to reach.
 			var shown: float = float(value) if arcade.is_empty() else float(pending.get(key,field["dial"]))
 			slider.value = shown if is_finite(shown) else slider.min_value
 			_texture(row,TRACK,Rect2(159-shift,10,41,7))

@@ -21,7 +21,11 @@ static func rule(field: Dictionary, luna := false) -> Dictionary:
 	if luna and key == "size":
 		# Her hat extends far higher than fauna; retain the painted camera reserve.
 		curve = Vector3(1.0,7.0,1.2)
-	return {"lo": ceilf(float(field["min"])*10.0)*.1, "knee":curve.x, "end":curve.y, "cap":curve.z}
+	var result := {"lo": ceilf(float(field["min"])*10.0)*.1, "knee":curve.x, "end":curve.y, "cap":curve.z}
+	if key == "size" and not luna and float(field["max"]) > curve.z:
+		result["giant"] = float(field["max"])
+		result["rail_end"] = 160.0
+	return result
 
 
 static func parse(text: String) -> float:
@@ -69,6 +73,12 @@ static func response(dial: float, policy: Dictionary) -> float:
 	if dial <= knee:
 		return maxf(dial,policy["lo"])
 	if dial >= end:
+		if policy.has("giant"):
+			# Keep the ordinary scale intact. The upper decade deliberately
+			# goes beyond the viewport in a meadow with room to stand.
+			var dial_end: float = policy["rail_end"]
+			var t := log(clampf(dial,end,dial_end)/end)/log(dial_end/end)
+			return lerpf(cap,policy["giant"],smoothstep(0.0,1.0,t))
 		return cap
 	var fraction := (dial-knee)/(end-knee)
 	return lerpf(knee,cap,1.0-pow(1.0-fraction,3.0))
@@ -78,6 +88,14 @@ static func reading(actual: float, policy: Dictionary) -> float:
 	var knee: float = policy["knee"]
 	var end: float = policy["end"]
 	var cap: float = policy["cap"]
+	if policy.has("giant") and actual > cap:
+		var low := end
+		var high: float = policy["rail_end"]
+		for i in 16:
+			var mid := (low+high)*.5
+			if response(mid,policy) < actual: low = mid
+			else: high = mid
+		return roundf((low+high)*5.0)*.1
 	if end <= knee or actual <= knee:
 		return clampf(roundf(actual*10.0)*.1,policy["lo"],end)
 	var fraction := clampf((actual-knee)/(cap-knee),0.0,1.0)

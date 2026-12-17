@@ -59,6 +59,7 @@ var _impulse_velocity := Vector2.ZERO
 var _marker: Polygon2D
 var _footprint: CircleShape2D
 var body_size := 1.0
+var support_extra_limit := INF
 var drive_multiplier := 1.0
 var _carrier: SkeletonElevationBody2D
 var _rider: SkeletonElevationBody2D
@@ -665,9 +666,13 @@ static func clears_walls(point: Vector2, elevation: float, radius: float,
 	return true
 
 
+func support_margin_for_size(value: float) -> float:
+	return minf(14.0 * value, FOOT_RADIUS * value + support_extra_limit)
+
+
 func _apply_body_size(value: float) -> void:
 	body_size = value
-	motion.safe_margin = 14.0 * value
+	motion.safe_margin = support_margin_for_size(value)
 	if _footprint != null:
 		_footprint.radius = foot_radius()
 	if _marker != null:

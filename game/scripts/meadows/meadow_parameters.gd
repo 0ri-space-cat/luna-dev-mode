@@ -1,0 +1,22 @@
+extends "res://scripts/skeleton/entity_parameters_2d.gd"
+## Only the Meadow fauna can use a screen-filling wand size. Keep story,
+## inventory props and Luna on the existing bounds.
+const GIANT_SIZE := 15.0
+const GIANT_FAUNA := ["fox","turtle"]
+
+
+func get_spec(category: String, key: String) -> Dictionary:
+	var spec := super.get_spec(category,key)
+	if key == "size" and category in GIANT_FAUNA and not spec.is_empty():
+		spec["max"] = GIANT_SIZE
+	return spec
+
+
+func normalize(category: String, key: String, proposed: Variant) -> Dictionary:
+	if key != "size" or category not in GIANT_FAUNA:
+		return super.normalize(category,key,proposed)
+	var spec := get_spec(category,key)
+	if not (proposed is float or proposed is int) or not is_finite(float(proposed)) \
+			or float(proposed) < float(spec["min"]) or float(proposed) > GIANT_SIZE:
+		return {"ok":false,"error":"Outside the supported size range"}
+	return _normalize_using_spec(spec,proposed)

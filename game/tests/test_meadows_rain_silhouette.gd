@@ -1,0 +1,116 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Rain = preload("res://scripts/meadows/pink_rain.gd")
+var capture := OS.get_environment("MEADOWS_RAIN_PROOF")
+
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _frame() -> void:
+	await process_frame
+	await RenderingServer.frame_post_draw
+
+
+func _test() -> void:
+	root.size = Vector2i(1280,800)
+	var meadow = Entry.instantiate()
+	root.add_child(meadow)
+	await physics_frame
+	var fox = meadow._fox
+	var luna = meadow.actor
+	assert(fox.set_parameter("behavior_mode","IDLE"))
+	fox.position = Vector2(525,470)
+	fox.motion.reset_on_surface(fox.position,0.0)
+	luna.position = Vector2(690,506)
+	luna.motion.reset_on_surface(luna.position,0.0)
+	meadow.cam.position_smoothing_enabled = false
+	for i in 12: await physics_frame
+	await physics_frame
+	var scene_art: Sprite2D = meadow._fox_cel
+	assert(meadow._open_ordinary_item() and meadow._target == fox.entity_id)
+	var active_rain: Rain = meadow._wand_rain
+	active_rain.set_process(false)
+	active_rain.advance(1.0)
+	assert(scene_art.material.get_shader_parameter("rain_inking") == true)
+	assert(not active_rain._stencil.visible)
+	if not capture.is_empty():
+		for i in 45: await process_frame
+		await _frame()
+		assert(root.get_texture().get_image().save_png(capture.path_join("01-взлом-без-ободка.png")) == OK)
+	meadow.close_target(false)
+	await process_frame
+	assert(scene_art.material.get_shader_parameter("rain_inking") == false)
+	if not capture.is_empty():
+		assert(meadow._open_ordinary_item())
+		active_rain = meadow._wand_rain
+		active_rain.set_process(false)
+		active_rain.advance(1.0)
+		for i in 45: await process_frame
+		meadow.close_target(true)
+		active_rain.advance(.105)
+		await _frame()
+		assert(root.get_texture().get_image().save_png(capture.path_join("02-проявление.png")) == OK)
+		active_rain.advance(1.0)
+		await _frame()
+		assert(root.get_texture().get_image().save_png(capture.path_join("03-проявилось.png")) == OK)
+	if capture.is_empty():
+		quit(0)
+		return
+
+	# A transparent isolated view makes the registered animated alpha
+	# measurable, without grass or pause distortion contaminating the readout.
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(640,640)
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var art := Sprite2D.new()
+	art.position = Vector2(320,335)
+	art.scale = Vector2.ONE * 1.15
+	art.texture = scene_art.texture
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	art.material = scene_art.material.duplicate()
+	art.material.set_shader_parameter("tail_phase",PI*.5)
+	art.material.set_shader_parameter("tail_amount",1.0)
+	art.material.set_shader_parameter("sniff",0.9)
+	viewport.add_child(art)
+	await _frame()
+	var before := viewport.get_texture().get_image()
+	var rain := Rain.new()
+	rain.hold_editor([Color("#ed78c4"),Color("#ed78c4")])
+	rain.bind_sprite(art)
+	art.add_child(rain)
+	rain.set_process(false)
+	rain.advance(1.0)
+	await _frame()
+	var ink := viewport.get_texture().get_image()
+	var mismatched := 0
+	var dark_ink := 0
+	var reference_alpha_pixels := 0
+	for y in ink.get_height():
+		for x in ink.get_width():
+			var base := before.get_pixel(x,y)
+			var color := ink.get_pixel(x,y)
+			if absf(base.a-color.a) > 1.0/255.0:
+				mismatched += 1
+			if color.a > .65:
+				reference_alpha_pixels += 1
+				if color.r < .75*color.a:
+					dark_ink += 1
+	assert(reference_alpha_pixels > 5000 and mismatched == 0 and dark_ink == 0,
+		"Same animated outline; no dark base pixels under the ink: %s %s %s" % [reference_alpha_pixels,mismatched,dark_ink])
+	rain.release_editor()
+	rain.advance(.11)
+	await _frame()
+	var reveal := viewport.get_texture().get_image()
+	for y in reveal.get_height():
+		for x in reveal.get_width():
+			assert(absf(before.get_pixel(x,y).a-reveal.get_pixel(x,y).a)<=1.0/255.0)
+	rain.advance(1.0)
+	await _frame()
+	await _frame()
+	assert(before.get_data() == viewport.get_texture().get_image().get_data(),"Restore the original art exactly.")
+	print("MEADOWS COLOR RAIN OK: animated alpha unchanged, no dark fringe on hold, full reveal restores the original")
+	quit(0)

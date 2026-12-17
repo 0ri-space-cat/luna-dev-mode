@@ -1,6 +1,7 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
@@ -131,6 +132,9 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	var contacts := BodyContacts.new()
+	contacts.view = self
+	add_child(contacts)
 	world_clock.set_time_of_day(800.0)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
