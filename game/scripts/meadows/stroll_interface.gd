@@ -1607,6 +1607,8 @@ func _place_showcase_tool(id: String, point: Vector2, height: float) -> bool:
 	icon.position = end + Vector2(0,-15)
 	anchor.add_child(icon)
 	_showcase_ground[id] = {"node":anchor,"icon":icon,"point":point}
+	if id == "time-button" and is_instance_valid(utility_artifacts):
+		utility_artifacts.rewind_motion.discard_interval()
 	anchor.create_tween().tween_property(icon,"position",end,.17).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	return true
 

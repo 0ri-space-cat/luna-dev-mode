@@ -154,8 +154,7 @@ func physics_tick(dt: float) -> void:
 	compass_feedback = maxf(0.0,compass_feedback-dt)
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
-	if view.tool_is_carried("time-button"):
-		rewind_motion.tick(view,dt)
+	rewind_motion.tick(view,dt,view.tool_is_carried("time-button"))
 	var pace: float = view.world_clock.scale()
 	var gravity := float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.0
 	for id: String in view.entities.list_ids():

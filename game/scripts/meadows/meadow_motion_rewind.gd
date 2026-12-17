@@ -1,6 +1,7 @@
 extends RefCounted
 ## First local rewind in Meadows. The timeline samples existing bodies only.
 ## No rewind can restore an inventory item or recreate a creature in this slice.
+const Contacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const Timeline = preload("res://scripts/runtime2d/world_timeline_2d.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Motion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
@@ -12,7 +13,18 @@ var _address := ""
 var last_fx: FX
 
 
-func tick(view: Node, dt: float) -> void:
+func discard_interval() -> void:
+	_address = ""
+	history.reset({})
+
+
+func tick(view: Node, dt: float, carried := true) -> void:
+	if not carried:
+		if not _address.is_empty():
+			discard_interval()
+		# Cooldown is actual scene time, not time spent owning the button.
+		history.tick(dt)
+		return
 	var address: String = view.actor.get_world_location_id()
 	if address != _address:
 		_address = address
@@ -69,11 +81,18 @@ func _accept(view: Node, past: Dictionary, current: Dictionary) -> bool:
 		if not where.is_finite() or not body.fits_walls_at(where,height,body.foot_radius()) \
 				or not motion.load_snapshot(old.motion,where,body.surfaces,body.RECOVERY_HEIGHT):
 			return false
+		var grounded: bool = old.motion["grounded"]
 		for other: Dictionary in placements:
-			if where.distance_squared_to(other.point) < pow(body.foot_radius()+float(other.radius),2) \
+			# The contact solver intentionally leaves a fractional pixel of
+			# soft contact. Accept that same resting contact, not interpenetration.
+			var softness := Contacts.SLOP + .002 if grounded and other.grounded \
+				and absf(height-float(other.bottom)) <= Contacts.CONTACT_HEIGHT_GAP else 0.0
+			var gap := maxf(0.0,body.foot_radius()+float(other.radius)-softness)
+			if where.distance_squared_to(other.point) < gap*gap \
 					and height < other.top and height + body.body_height() > other.bottom:
 				return false
-		placements.append({"point":where,"radius":body.foot_radius(),"bottom":height,"top":height+body.body_height()})
+		placements.append({"point":where,"radius":body.foot_radius(),"bottom":height,
+			"top":height+body.body_height(),"grounded":grounded})
 	return true
 
 
@@ -107,5 +126,15 @@ func rewind(view: Node) -> bool:
 	last_fx = FX.new()
 	view.layer.add_child(last_fx)
 	var to: Vector2 = view.actor.global_position - Vector2(0,view.actor.motion.elevation + 17.0)
-	last_fx.play_at(to - Vector2(0,18),from,to)
+	# Keep the press beside Luna, not on the restored creature or over her feet.
+	# Clamp it into the visible picture even on a narrow camera edge.
+	var canvas: Transform2D = view.get_viewport().get_canvas_transform()
+	var visible_rect: Rect2 = view.get_viewport_rect().grow(-46.0)
+	var side := -1.0 if from.x < to.x else 1.0
+	var offset := Vector2(side*75.0,-84.0) * maxf(1.0,view.actor.body_size)
+	var screen := canvas * (to+offset)
+	if not visible_rect.has_point(screen):
+		screen = canvas * (to+Vector2(-offset.x,offset.y))
+	screen = screen.clamp(visible_rect.position,visible_rect.end)
+	last_fx.play_at(canvas.affine_inverse() * screen,from,to)
 	return true

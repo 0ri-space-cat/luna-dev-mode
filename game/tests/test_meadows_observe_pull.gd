@@ -21,6 +21,13 @@ func _click(world: Node, at: Vector2, down: bool) -> void:
 	world._input(event)
 
 
+func _capture(name: String) -> void:
+	var proof := OS.get_environment("MEADOWS_PULL_PROOF")
+	if not proof.is_empty():
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(proof.path_join(name+".png")) == OK)
+
+
 func _test() -> void:
 	var world = Entry.instantiate()
 	root.add_child(world)
@@ -70,9 +77,28 @@ func _test() -> void:
 	var from: float = actor.position.distance_to(donut.position)
 	_click(world,sprite.get_global_transform_with_canvas().origin,true)
 	assert(world.utility_artifacts._pull_cooldown > .0 and not world.utility_artifacts.has_window())
+	await _capture("01-пончик-тянется-к-Луне")
 	for i: int in 13: await physics_frame
 	assert(actor.position.distance_to(donut.position) < from - 5.0)
-	print("MEADOWS CAMERA AND PULL OK — lock/return with live player input; aimed real loose body, no modal")
+	for i: int in 25: await physics_frame
+	# Same donut, same location and target distance, but now heavy enough
+	# to anchor the beam. The contact must move Luna, not the prop.
+	donut._impulse_velocity = Vector2.ZERO
+	donut.position = dest
+	donut.motion.reset_on_surface(dest,0.0)
+	assert(donut.set_parameter("mass",6.0))
+	await physics_frame
+	await physics_frame
+	var start: Vector2 = actor.position
+	var anchor_point: Vector2 = donut.position
+	_click(world,sprite.get_global_transform_with_canvas().origin,true)
+	assert(world.utility_artifacts._pull_cooldown > .0)
+	await _capture("02-тяжёлый-пончик-тянет-Луну")
+	for i: int in 12: await physics_frame
+	assert(actor.position.distance_to(anchor_point) < start.distance_to(anchor_point)-5.0)
+	assert(donut.position.distance_to(anchor_point) < 1.0 and actor.motion.grounded)
+	print("MEADOWS CAMERA AND PULL OK: hold/return, light prop moves, heavy prop pulls Luna")
+
 	world.queue_free()
 	await process_frame
 	quit(0)

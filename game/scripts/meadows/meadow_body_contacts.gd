@@ -3,6 +3,7 @@ extends Node
 ## CharacterBody layer is needed: height, carrying and ghosting still matter.
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const SLOP := 0.65
+const CONTACT_HEIGHT_GAP := 4.0
 const MAX_SPEED := 300.0
 const PASSES := 2
 
@@ -43,7 +44,7 @@ func _weight(body: Body) -> float:
 
 
 func _contact(a: Body,b: Body,budget: float, spent: Dictionary) -> void:
-	if absf(a.motion.elevation-b.motion.elevation) > 4.0:
+	if absf(a.motion.elevation-b.motion.elevation) > CONTACT_HEIGHT_GAP:
 		return
 	var offset := b.position-a.position
 	var overlap := a.foot_radius()+b.foot_radius()-offset.length()-SLOP
