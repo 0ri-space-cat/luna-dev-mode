@@ -470,6 +470,12 @@ func anchor_for(id: String) -> Vector2:
 	if owner_view != null:return logical(owner_view.luna_screen() - Vector2(0,115))
 	return Vector2(640,360)
 
+func toggle_bag() -> void:
+	bag_open = not bag_open
+	slot_selected = -1
+	queue_redraw()
+
+
 func mouse_down(point: Vector2) -> bool:
 	if map_large:return true
 	if wheel_open:
@@ -482,7 +488,7 @@ func mouse_down(point: Vector2) -> bool:
 		return true
 	match id:
 		"LUNA_DIARY":return true # Book contents are a separate feature; do not cast through it.
-		"BACKPACK":bag_open = not bag_open;slot_selected = -1;return true
+		"BACKPACK":toggle_bag();return true
 		"WAND_SLOT":
 			if owner_view.tool_showcase_enabled or active_tool() != "wand" or owner_view.projection.carried:
 				slot_selected = -1

@@ -104,17 +104,15 @@ func _test() -> void:
 	assert(fox.set_parameter("pickable", true))
 	_clear_floor(actor, fox.position - Vector2(26, 0))
 	world.moon.direction = &"east"
-	var grab := InputEventKey.new()
-	grab.keycode = KEY_E
-	grab.pressed = true
-	grab.shift_pressed = true
-	world._input(grab)
-	assert(actor.has_passenger() and fox.is_carried_by(actor), "Pick up the fox with Shift+E.")
+	_key(KEY_F)
+	assert(actor.has_passenger() and fox.is_carried_by(actor), "Pick up the fox with F.")
 	assert(world.hud.activate_tool("lantern"))
 	await process_frame
 	assert(not tools.lantern_sprite.visible and not tools.lantern_light.enabled)
 	_key(KEY_E)
-	assert(not actor.has_passenger() and not tools.lantern_on, "Selected lantern must not eat the let-go press.")
+	assert(actor.has_passenger() and not tools.lantern_on)
+	_key(KEY_F)
+	assert(not actor.has_passenger() and not tools.lantern_on, "F releases independently of the selected lantern.")
 	for i: int in 50:
 		await physics_frame
 		if actor.motion.grounded:

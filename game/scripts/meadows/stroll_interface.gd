@@ -769,6 +769,14 @@ func _input(event: InputEvent) -> void:
 				fire.cancel_windup()
 				hud.toggle_world_map()
 				hud.map_visible=true
+			elif key == KEY_I and _can_use_scene_controls(true):
+				fire.cancel_windup()
+				_cancel_bag_drag()
+				hud.toggle_bag()
+				get_viewport().set_input_as_handled()
+			elif key == KEY_F:
+				_try_fox_interaction(true)
+				get_viewport().set_input_as_handled()
 			elif key == KEY_E:
 				var pocket_active: bool = hud.slot_selected >= 0 and hud.slot_selected < backpack.items.size() \
 					and not backpack.items[hud.slot_selected].is_empty()
@@ -780,7 +788,7 @@ func _input(event: InputEvent) -> void:
 					and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
 						or utility_artifacts.place_portal(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position(),event.shift_pressed)
 						or utility_artifacts.pull_item(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()))
-				if not utility_used and not _try_fox_interaction(event.shift_pressed):
+				if not utility_used and not event.shift_pressed and not _try_fox_interaction(false):
 					_apply_active(get_viewport().get_mouse_position(), true)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
@@ -815,14 +823,18 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
-func _try_fox_interaction(prefer_pickup: bool = false) -> bool:
+func _try_fox_interaction(carry: bool) -> bool:
 	if not is_instance_valid(_fox) or not actor.accepts_player_input() or not pause_world.mode.is_empty() \
-			or hud.map_large or hud.wheel_open or tool_window.visible:
+			or hud.map_large or hud.wheel_open or tool_window.visible or not _drag_id.is_empty():
 		return false
 	if actor.is_riding() and _fox._rider == actor:
+		if carry:
+			return false
 		actor.try_dismount()
 		return true
 	if _fox.is_carried_by(actor):
+		if not carry:
+			return false
 		actor.try_drop()
 		return true
 	if not _can_use_scene_controls() or actor.position.distance_to(_fox.position) > actor.BOARD_RADIUS or not _item_is_in_front(_fox):
@@ -830,12 +842,12 @@ func _try_fox_interaction(prefer_pickup: bool = false) -> bool:
 	if not actor.motion.grounded or not _fox.motion.grounded or not _fox.get_parameter("alive"):
 		return false
 	var start: Vector2 = actor.position - _fox.position
-	var attached := actor.try_pick_up(_fox) if prefer_pickup else interact_with_attachment(FOX_ID)
+	var attached := actor.try_pick_up(_fox) if carry else _fox.try_board(actor)
 	if attached:
 		_attachment_start = -start if _fox.is_carried_by(actor) else start
 		_attachment_progress = 0.0
 		fire.cancel_windup()
-	return attached or prefer_pickup
+	return attached
 
 
 func _select_spell_slot(slot: int) -> bool:
