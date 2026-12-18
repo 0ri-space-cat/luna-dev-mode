@@ -20,9 +20,9 @@ func _at(world: Node, point: Vector2) -> void:
 	world.cam.force_update_scroll()
 
 
-func _click(world: Node, target: Vector2) -> void:
+func _click(world: Node, target: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
-	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_index = button
 	event.position = world.get_viewport().get_canvas_transform() * target
 	event.pressed = true
 	world._input(event)
@@ -40,7 +40,7 @@ func _place(world: Node, portals: Node, a: Vector2, b: Vector2) -> void:
 	for point in [a,b]:
 		_at(world,point+Vector2(0,-81 if point.x>760. else 81))
 		await _ticks(2)
-		_click(world,point)
+		_click(world,point,MOUSE_BUTTON_LEFT if point == a else MOUSE_BUTTON_RIGHT)
 	assert(portals.pair_mask() == 3,str(portals._points))
 
 
@@ -103,7 +103,7 @@ func _test() -> void:
 	await _ticks(8)
 	assert(art._entry_clip.visible and art._exit_clip.visible)
 	await _capture("02 — Один синхронный проход")
-	_key(world,KEY_E,true)
+	_key(world,KEY_X)
 	assert(portals.pair_mask() == 0 and portals.phase == Pair.Phase.READY and actor.visible)
 	assert(actor.position.distance_to(mouth)<42. and world.entities.list_ids()==identities)
 	assert(world.backpack.items==bag)
@@ -115,7 +115,7 @@ func _test() -> void:
 	assert(not portals.near_pair and portals.duration>=1.)
 	await _ticks(37)
 	assert(portals.phase == Pair.Phase.CROSSING and actor.position.distance_to(far)>200. and not actor.visible)
-	_key(world,KEY_DELETE)
+	_key(world,KEY_X)
 	assert(portals.pair_mask()==0 and portals.phase==Pair.Phase.DISCONNECTED)
 	portals.tick(Pair.WORLD_DISCONNECT+.01)
 	assert(portals.phase==Pair.Phase.FALL and not world.hud.visible)
@@ -157,7 +157,7 @@ func _test() -> void:
 	assert(actor.motion.grounded and world.moon.visible and portals.phase == Pair.Phase.READY)
 	assert(actor.position.distance_to(near)>Pair.FLOOR_MOUTH_RADII.x and launches.size()==3)
 	await _capture("07 — Луна вышла из петли и приземлилась")
-	_key(world,KEY_DELETE)
+	_key(world,KEY_X)
 	# A far pair retains the waiting stage and can be cleared once the body has emerged.
 	await _place(world,portals,mouth,far)
 	await _approach(world,portals,mouth)
@@ -166,7 +166,7 @@ func _test() -> void:
 		if portals.phase==Pair.Phase.FLOOR_FLIGHT:
 			break
 	assert(actor.visible and actor.position.distance_to(far)<20. and portals.pair_mask()==3)
-	_key(world,KEY_DELETE)
+	_key(world,KEY_X)
 	assert(portals.pair_mask()==0)
 	await _ticks(65)
 	assert(not portals.takes_input() and actor.motion.grounded)
@@ -175,7 +175,7 @@ func _test() -> void:
 	await _ticks(3)
 	_click(world,Vector2(676,96))
 	assert(portals._wall_ends[0] and portals._points[0]==Pair.CLIFF_ARRIVAL,str(portals._points))
-	_click(world,Vector2(609,282))
+	_click(world,Vector2(609,282),MOUSE_BUTTON_RIGHT)
 	assert(portals.pair_mask()==3)
 	_at(world,Vector2(552,249))
 	world._fox.position = Vector2(618,289)

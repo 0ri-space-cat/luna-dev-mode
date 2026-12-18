@@ -14,9 +14,9 @@ func _key(world: Node, code: Key, shift := false) -> void:
 	world._input(event)
 
 
-func _click(world: Node, point: Vector2) -> void:
+func _click(world: Node, point: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.button_index = button
 	ev.position = point
 	ev.pressed = true
 	world._input(ev)
@@ -49,7 +49,7 @@ func _test() -> void:
 		var point: Vector2 = world.get_viewport().get_canvas_transform() * candidate
 		if world._can_drop_at(actor,candidate,0.0) and world.hud.hit(point).is_empty() \
 				and (pair.is_empty() or pair[0].distance_to(candidate) >= 75):
-			_click(world,point)
+			_click(world,point,MOUSE_BUTTON_LEFT if pair.is_empty() else MOUSE_BUTTON_RIGHT)
 			if portals.pair_mask() == (1 if pair.is_empty() else 3):
 				pair.append(candidate)
 				if pair.size() == 2: break
@@ -65,7 +65,7 @@ func _test() -> void:
 		if crossed[0] > 0: break
 	assert(crossed[0] == 1 and actor.position.distance_to(pair[1]) < 9.0)
 	world.set_test_input(Vector2.ZERO)
-	_key(world,KEY_E,true)
+	_key(world,KEY_X)
 	assert(portals.pair_mask() == 0)
 	for i in 65:
 		if not portals.takes_input():

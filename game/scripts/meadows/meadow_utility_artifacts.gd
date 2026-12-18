@@ -272,12 +272,18 @@ func _observe_fauna() -> void:
 				"turtle":"Неторопливо обходит поляну и отдыхает у берега."}.get(kind,"")}
 
 
-func place_portal(screen: Vector2, clear := false) -> bool:
-	if view.hud.active_tool() != "portal-gun" or not view.tool_is_carried("portal-gun") \
-			or not view._can_use_scene_controls() or has_window():
+func place_portal(screen: Vector2, slot: int) -> bool:
+	if not portals._aim_active() or not view.hud.hit(screen).is_empty():
 		return false
-	if clear: portals.clear_pair()
-	else: portals.place_at_screen(screen)
+	portals.place_at_screen(screen,slot)
+	return true
+
+
+func clear_portals() -> bool:
+	if view.hud.active_tool() != "portal-gun" or not view.tool_is_carried("portal-gun") \
+			or not view._can_use_scene_controls(true) or has_window() or view.hud.bag_open:
+		return false
+	portals.clear_pair()
 	return true
 
 

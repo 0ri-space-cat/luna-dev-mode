@@ -72,7 +72,7 @@ func _test() -> void:
 		_button(world,large,MOUSE_BUTTON_WHEEL_UP)
 	assert(is_equal_approx(portals.aim_scale,Pair.MAX_SCALE))
 	await _capture("01 — Маленький вход и предпросмотр большого выхода")
-	_button(world,large,MOUSE_BUTTON_LEFT)
+	_button(world,large,MOUSE_BUTTON_RIGHT)
 	assert(portals.pair_mask()==3 and is_equal_approx(portals._sizes[1],Pair.MAX_SCALE))
 	assert(is_equal_approx(portals._optics[1]._glass.size.x/portals._optics[0]._glass.size.x,Pair.MAX_SCALE/Pair.MIN_SCALE))
 	assert(not portals._aperture_fits(actor,0,1.0))
@@ -143,7 +143,7 @@ func _test() -> void:
 	portals.aim_scale = .82
 	_button(world,a,MOUSE_BUTTON_LEFT)
 	portals.aim_scale = 1.22
-	_button(world,b,MOUSE_BUTTON_LEFT)
+	_button(world,b,MOUSE_BUTTON_RIGHT)
 	assert(portals.pair_mask()==3)
 	var before := float(actor.get_parameter("size"))
 	_at(actor,b+Vector2(48,0))

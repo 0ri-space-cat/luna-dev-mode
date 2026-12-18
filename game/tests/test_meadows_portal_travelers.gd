@@ -18,9 +18,9 @@ func _at(body: Node, point: Vector2) -> void:
 	body._impulse_velocity = Vector2.ZERO
 
 
-func _click(world: Node, point: Vector2) -> void:
+func _click(world: Node, point: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
-	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_index = button
 	event.position = world.get_viewport().get_canvas_transform() * point
 	event.pressed = true
 	world._input(event)
@@ -51,7 +51,7 @@ func _test() -> void:
 	await _ticks(3)
 	assert(world.hud.activate_tool("portal-gun"))
 	_click(world,entry)
-	_click(world,exit)
+	_click(world,exit,MOUSE_BUTTON_RIGHT)
 
 	assert(portals.pair_mask() == 3)
 	var crossed := [0]

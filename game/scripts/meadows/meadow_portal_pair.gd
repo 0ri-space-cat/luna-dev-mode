@@ -32,7 +32,6 @@ var elapsed := 0.0
 var duration := 0.0
 var near_pair := false
 var view: Node
-var next_slot := 0
 var _points: Array[Vector3] = [Vector3.INF,Vector3.INF]
 var _art_points: Array[Vector3] = [Vector3.INF,Vector3.INF]
 var aim_scale := 1.0
@@ -58,7 +57,7 @@ func setup(owner_view: Node) -> void:
 	_presentation = PortalPresentation.new()
 	add_child(_presentation)
 	_presentation.setup(view)
-	_preview.z_index = 5
+	_preview.z_index = -1
 	_preview.draw.connect(_draw_preview)
 	_preview.hide()
 	add_child(_preview)
@@ -89,7 +88,6 @@ func clear_pair() -> void:
 	_art_points = [Vector3.INF,Vector3.INF]
 	_wall_ends = [false,false]
 	_sizes = [1.,1.]
-	next_slot = 0
 	_travelers.clear()
 	_flash = 0.0
 	pair_changed.emit(0)
@@ -100,8 +98,8 @@ func takes_input() -> bool:
 	return phase != Phase.READY
 
 
-func handle_key(key: Key, shift: bool) -> void:
-	if phase in [Phase.CROSSING,Phase.FLOOR_FLIGHT] and (key == KEY_DELETE or (key == KEY_E and shift)):
+func handle_key(key: Key) -> void:
+	if phase in [Phase.CROSSING,Phase.FLOOR_FLIGHT] and key == KEY_X:
 		clear_pair()
 	elif phase == Phase.FALL and key == KEY_ESCAPE:
 		_restore_actor(false)
@@ -133,7 +131,7 @@ func adjust_aim(screen: Vector2, steps: float) -> bool:
 
 
 func update_aim(screen: Vector2) -> void:
-	var candidate := _candidate(screen,next_slot)
+	var candidate := _candidate(screen)
 	if candidate == _aim:
 		return
 	_aim = candidate
@@ -141,8 +139,8 @@ func update_aim(screen: Vector2) -> void:
 	_preview.queue_redraw()
 
 
-func _candidate(screen: Vector2, which: int) -> Dictionary:
-	if not _aim_active() or not screen.is_finite() or which not in [0,1] \
+func _candidate(screen: Vector2) -> Dictionary:
+	if not _aim_active() or not screen.is_finite() \
 			or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
 		return {}
 	var body := view.actor as Body
@@ -164,22 +162,32 @@ func _candidate(screen: Vector2, which: int) -> Dictionary:
 					or not body.fits_walls_at(edge,height,2.0):
 				valid = false
 				break
-	if _points[1-which].is_finite():
-		var other := _planar(_points[1-which])
-		var clearance := maxf(SPACING*maxf(size,_sizes[1-which]),MOUTH*(size+_sizes[1-which]))
-		var gap := PortalOptics.aperture_center(art,wall)-PortalOptics.aperture_center(_art_points[1-which],_wall_ends[1-which])
-		var radii := (PortalOptics.aperture_size(wall,size)+PortalOptics.aperture_size(_wall_ends[1-which],_sizes[1-which]))*.5
-		if point.distance_to(other) < clearance or (gap/radii).length_squared()<1.0:
-			valid = false
-	return {"art":art,"point":Vector3(point.x,point.y,height),"wall":wall,"size":size,"valid":valid}
+	var candidate := {"art":art,"point":Vector3(point.x,point.y,height),"wall":wall,"size":size}
+	var slots := [valid and _has_spacing(candidate,0),valid and _has_spacing(candidate,1)]
+	candidate["slots"] = slots
+	candidate["valid"] = slots[0] or slots[1]
+	return candidate
 
+
+func _has_spacing(candidate: Dictionary, slot: int) -> bool:
+	var other := 1-slot
+	if not _points[other].is_finite():
+		return true
+	var size: float = candidate.size
+	var clearance := maxf(SPACING*maxf(size,_sizes[other]),MOUTH*(size+_sizes[other]))
+	var gap := PortalOptics.aperture_center(candidate.art,candidate.wall) \
+		- PortalOptics.aperture_center(_art_points[other],_wall_ends[other])
+	var radii := (PortalOptics.aperture_size(candidate.wall,size) \
+		+ PortalOptics.aperture_size(_wall_ends[other],_sizes[other]))*.5
+	return _planar(candidate.point).distance_to(_planar(_points[other])) >= clearance \
+		and (gap/radii).length_squared() >= 1.0
 
 func _draw_preview() -> void:
 	if _aim.is_empty():
 		return
 	var radius := PortalOptics.aperture_size(_aim.wall,_aim.size)*.5*.953
 	var center := _preview.to_local(PortalOptics.aperture_center(_aim.art,_aim.wall))
-	var color: Color = PortalOptics.COLORS[next_slot] if _aim.valid else Color("#ffa0a1")
+	var color := Color("#e6d8ff") if _aim.valid else Color("#ffa0a1")
 	if _aim.valid:
 		var disk := PackedVector2Array()
 		for i in 48:
@@ -192,21 +200,25 @@ func _draw_preview() -> void:
 		_preview.draw_polyline(stroke,Color("#16222c66"),4.0,true)
 		_preview.draw_polyline(stroke,Color(color,.38),2.8,true)
 		_preview.draw_polyline(stroke,Color(Color.WHITE.lerp(color,.65),.94),1.5,true)
-	if not _aim.valid:
+	if _aim.valid:
+		for slot in 2:
+			if _aim.slots[slot]:
+				var dot := center+Vector2(-6.0+12.0*slot,radius.y+6.0)
+				_preview.draw_circle(dot,3.8,Color("#302652a0"),true,-1.0,true)
+				_preview.draw_circle(dot,2.7,PortalOptics.COLORS[slot],true,-1.0,true)
+	else:
 		for arm: Vector2 in [Vector2(4,4),Vector2(-4,4)]:
 			_preview.draw_line(center-arm,center+arm,Color(color,.82),1.5,true)
 
 
-func place_at_screen(screen: Vector2, slot := -1) -> bool:
-	var which := next_slot if slot == -1 else slot
-	var candidate := _candidate(screen,which)
-	if candidate.is_empty() or not candidate.valid:
+func place_at_screen(screen: Vector2, which: int) -> bool:
+	var candidate := _candidate(screen)
+	if which not in [0,1] or candidate.is_empty() or not candidate.slots[which]:
 		return false
 	_points[which] = candidate.point
 	_art_points[which] = candidate.art
 	_wall_ends[which] = candidate.wall
 	_sizes[which] = candidate.size
-	next_slot = 1-which
 	reset_traveler_trace()
 	pair_changed.emit(pair_mask())
 	_draw_windows()

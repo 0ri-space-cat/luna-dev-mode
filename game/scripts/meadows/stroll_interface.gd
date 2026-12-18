@@ -68,6 +68,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 var _aim_pointer := Vector2.INF
+var _portal_hint: Control
 var hud:=Hud.new()
 var editor:=Editor.new()
 var _wand_rain: PinkRain
@@ -240,6 +241,8 @@ func _ready() -> void:
 		utility_artifacts = UtilityArtifacts.new()
 		add_child(utility_artifacts)
 		utility_artifacts.setup(self,hud_layer)
+		_portal_hint = preload("res://ui/meadows_slice/meadow_portal_hint.gd").new()
+		hud_layer.add_child(_portal_hint)
 	hud_layer.add_child(tool_window)
 	tool_window.dismissed.connect(tool_window.hide)
 	tool_window.spell_selected.connect(_choose_tool_spell)
@@ -751,6 +754,9 @@ func _process(dt: float) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.step()
 		utility_artifacts.portals.update_aim(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position())
+		var luna_grip: Vector2 = moon.get_global_transform_with_canvas()*Vector2(15,-60-actor.motion.elevation)
+		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
+		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:
@@ -828,11 +834,11 @@ func _input(event: InputEvent) -> void:
 		var portals := utility_artifacts.portals
 		if portals.takes_input():
 			if event is InputEventKey and event.pressed and not event.echo:
-				portals.handle_key(_event_key(event),event.shift_pressed)
+				portals.handle_key(_event_key(event))
 			get_viewport().set_input_as_handled()
 			return
-		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_DELETE \
-				and utility_artifacts.place_portal(Vector2.ZERO,true):
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_X \
+				and utility_artifacts.clear_portals():
 			get_viewport().set_input_as_handled()
 			return
 	if (_can_use_turtle_palette_panel() and _turtle_palette_panel.owns_pointer(event)):
@@ -947,7 +953,6 @@ func _input(event: InputEvent) -> void:
 					return
 				var utility_used := not pocket_active and is_instance_valid(utility_artifacts) \
 					and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
-						or utility_artifacts.place_portal(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position(),event.shift_pressed)
 						or utility_artifacts.pull_item(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()))
 				if not utility_used and not event.shift_pressed and not _try_fox_interaction(false):
 					_apply_active(get_viewport().get_mouse_position(), true)
@@ -970,6 +975,9 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
 					get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1):
+				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
 				get_viewport().set_input_as_handled()
@@ -982,7 +990,7 @@ func _input(event: InputEvent) -> void:
 				if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 					fire.cancel_windup()
 				get_viewport().set_input_as_handled()
-			elif event.pressed and _apply_active(event.position):
+			elif event.pressed and ((is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
 				get_viewport().set_input_as_handled()
 
 
@@ -1392,7 +1400,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
 		if not keyboard and is_instance_valid(utility_artifacts) \
 				and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
-				or utility_artifacts.place_portal(screen) or utility_artifacts.pull_item(screen)):
+				or utility_artifacts.pull_item(screen)):
 			return true
 		return request_cast_at(screen)
 	var id: String = backpack.items[slot]
