@@ -31,7 +31,7 @@ func _test() -> void:
 	for direction: StringName in luna.DIRECTIONS:
 		assert(luna._idle[String(direction)].resource_path.ends_with("/empty/idle/%s.webp" % direction))
 		var walk: Dictionary = luna._verified_locomotion("empty/walk/%s" % direction)
-		var density := 2 if direction in [&"south_east",&"south_west"] else 1
+		var density := 2 if direction in [&"south_east", &"south_west", &"north", &"north_east", &"north_west"] else 1
 		assert(is_equal_approx(walk.pixel_density,1.72*density))
 		var walk_trial := direction in NEW_WALKS
 		var walk_dir := "empty/motion-review/walk" if walk_trial else "empty/walk/registered"
@@ -52,7 +52,7 @@ func _test() -> void:
 			assert(cel != null and cel.get_size() == Vector2(242,319)*density)
 			assert(cel == luna._motion_cel(luna.source_key,walk,slot))
 			assert(luna.palette.pose_material.get_shader_parameter(&"outer_inset") == 0.0)
-			if walk_trial:
+			if walk_trial or density == 2:
 				assert(luna.palette.pose_material.get_shader_parameter(&"ink_delta") == Vector3.ZERO)
 				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta").y > 0.0)
 				assert(luna.palette.pose_material.get_shader_parameter(&"outline_taper") == 0.0)

@@ -973,12 +973,12 @@
       "atlas": "empty/walk/registered/north.webp",
       "status": "hand_verified",
       "source_canvas": [
-        242,
-        319
+        484,
+        638
       ],
       "pivot": [
-        121,
-        298
+        242,
+        596
       ],
       "allow_mirror": false,
       "frames": [
@@ -986,56 +986,56 @@
           "rect": [
             0,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
+            484,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         },
         {
           "rect": [
             0,
-            319,
-            242,
-            319
+            638,
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
-            319,
-            242,
-            319
+            484,
+            638,
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         }
       ],
       "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/north.webp",
       "registration": "whole_registered_f6",
       "art_source": "empty/walk/north-whole.webp",
-      "pixel_density": 1.72,
-      "stride_scale": 0.993
+      "pixel_density": 3.44,
+      "stride_scale": 1.01
     },
     "empty/walk/north_east": {
       "atlas": "empty/walk/registered/north_east.webp",
       "status": "hand_verified",
       "source_canvas": [
-        242,
-        319
+        484,
+        638
       ],
       "pivot": [
-        121,
-        298
+        242,
+        596
       ],
       "allow_mirror": false,
       "frames": [
@@ -1043,56 +1043,56 @@
           "rect": [
             0,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
+            484,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         },
         {
           "rect": [
             0,
-            319,
-            242,
-            319
+            638,
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
-            319,
-            242,
-            319
+            484,
+            638,
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         }
       ],
       "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/north_east.webp",
       "registration": "whole_registered_f6",
       "art_source": "empty/walk/north_east-whole.webp",
-      "pixel_density": 1.72,
-      "stride_scale": 0.989
+      "pixel_density": 3.44,
+      "stride_scale": 1.01
     },
     "empty/walk/north_west": {
       "atlas": "empty/walk/registered/north_west.webp",
       "status": "hand_verified",
       "source_canvas": [
-        242,
-        319
+        484,
+        638
       ],
       "pivot": [
-        121,
-        298
+        242,
+        596
       ],
       "allow_mirror": false,
       "frames": [
@@ -1100,45 +1100,45 @@
           "rect": [
             0,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
+            484,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         },
         {
           "rect": [
             0,
-            319,
-            242,
-            319
+            638,
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
-            319,
-            242,
-            319
+            484,
+            638,
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         }
       ],
       "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/north_west.webp",
       "registration": "whole_registered_f6",
       "art_source": "empty/walk/north_east-whole.webp",
-      "pixel_density": 1.72,
-      "stride_scale": 0.989
+      "pixel_density": 3.44,
+      "stride_scale": 1.01
     },
     "empty/walk/south": {
       "atlas": "empty/motion-review/walk/south.webp",
