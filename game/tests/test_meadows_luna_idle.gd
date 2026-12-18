@@ -63,5 +63,13 @@ func _test() -> void:
 		moon.show_pose(Vector2.ZERO,0.,false,0.,Vector2.from_angle(i * PI / 4.0))
 		assert(moon.palette.pose_material.get_shader_parameter("edge_clarity") == moon.IDLE_FINISH.x)
 		assert(pose.texture == moon._cel)
+		moon.idle_time = 1.74
+		moon.advance_idle(.01,true)
+		var mat: ShaderMaterial = moon.palette.pose_material
+		assert((mat.get_shader_parameter("lens_a").z > 0) == (i in [0,1,3,4]))
+		assert((mat.get_shader_parameter("lens_b").z > 0) == (i in [1,3]))
+		moon.advance_idle(.01,false)
+		assert(mat.get_shader_parameter("lens_a") == Vector4.ZERO)
+		assert(mat.get_shader_parameter("lens_b") == Vector4.ZERO)
 	print("MEADOWS LUNA IDLE OK: eye-only blink, fixed anchor, world freeze/resume, original gait")
 	quit()

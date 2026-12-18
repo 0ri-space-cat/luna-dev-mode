@@ -28,6 +28,13 @@ const IDLE_HAIR := {
  &"west": [Vector2(118, 117), Vector2(90, 110)],
  &"south_west": [Vector2(125, 130), Vector2(103, 119)],
 }
+# Lens interiors in original cel pixels (centre, half-extents).
+const IDLE_LENSES := {
+	&"east": [Vector4(108.8,80,4.15,6.9),Vector4.ZERO],
+	&"west": [Vector4(41.2,80,4.15,6.9),Vector4.ZERO],
+	&"south_east": [Vector4(91.2,83.4,7.0,7.3),Vector4(111.8,82,4.4,6.6)],
+	&"south_west": [Vector4(61.8,83.4,7.0,7.3),Vector4(41.2,82,4.4,6.6)],
+}
 const SOUTH_BLINK = preload(BANK + "empty/idle_detail/south_blink.webp")
 const SCALE_MIN := 0.973
 const SCALE_MAX := 1.027
@@ -213,6 +220,7 @@ func advance_idle(dt: float, stationary: bool) -> void:
 	var active := stationary and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
 	_idle_weight = move_toward(_idle_weight, 1.0, dt * 5.0) if active else 0.0
 	palette.pose_material.set_shader_parameter(&"idle_weight", _idle_weight)
+	_clear_lenses()
 	if not active:
 		return
 	idle_time += dt
@@ -221,13 +229,21 @@ func advance_idle(dt: float, stationary: bool) -> void:
 	palette.pose_material.set_shader_parameter(&"idle_hair_a", hair[0])
 	palette.pose_material.set_shader_parameter(&"idle_hair_b", hair[1])
 	palette.pose_material.set_shader_parameter(&"idle_chest", Vector2(_cel.get_width() * 0.5, 151.0))
-	# Only the registered south cel has matching closed lids.
 	var clock := fposmod(idle_time, 12.25)
-	if direction == &"south" and sprite_idle_direction == &"south" and (
-			eyes_closed or (clock >= 1.73 and clock < 1.83) or
-			(clock >= 5.51 and clock < 5.61) or
-			(clock >= 9.44 and clock < 9.54)):
+	var blink := eyes_closed or (clock >= 1.73 and clock < 1.83) or (
+		clock >= 5.51 and clock < 5.61) or (clock >= 9.44 and clock < 9.54)
+	if not blink:
+		return
+	if direction == &"south" and sprite_idle_direction == &"south":
 		_sprite.texture = SOUTH_BLINK
+	elif IDLE_LENSES.has(sprite_idle_direction):
+		var lenses: Array = IDLE_LENSES[sprite_idle_direction]
+		palette.pose_material.set_shader_parameter(&"lens_a", lenses[0])
+		palette.pose_material.set_shader_parameter(&"lens_b", lenses[1])
+
+func _clear_lenses() -> void:
+	palette.pose_material.set_shader_parameter(&"lens_a", Vector4.ZERO)
+	palette.pose_material.set_shader_parameter(&"lens_b", Vector4.ZERO)
 
 # Every pose is drawn as a whole sprite with the small wand already in the
 # right hand. The game never rotates the arm, composites it, or samples HUD art.

@@ -136,6 +136,19 @@ uniform float idle_phase = 0.0;
 uniform float idle_weight = 0.0;
 uniform vec2 idle_hair_a = vec2(0.0);
 uniform vec2 idle_hair_b = vec2(0.0);
+uniform vec4 lens_a = vec4(0.0);
+uniform vec4 lens_b = vec4(0.0);
+
+// Use cel space after idle motion so the rim never moves relative to the lid.
+vec3 closed_lid(vec3 original, vec2 point, vec4 lens) {
+	if (lens.z <= 0.0) { return original; }
+	vec2 q = (point - lens.xy) / lens.zw;
+	float coverage = 1.0 - smoothstep(0.84, 1.0, length(q));
+	float arc = abs(q.y - 0.16 + 0.31 * q.x * q.x);
+	float ink = (1.0 - smoothstep(0.08, 0.23, arc)) * (1.0 - smoothstep(0.60, 0.87, abs(q.x)));
+	vec3 lid = mix(vec3(1.0, 0.86, 0.84), vec3(0.14, 0.045, 0.20), ink);
+	return mix(original, lid, coverage);
+}
 uniform vec2 idle_chest = vec2(0.0);
 // The frame stays whole; only the head's drawing proportions are registered
 // to the neutral cel. This transform is identity before the wrist/tip rows.
@@ -172,6 +185,9 @@ void fragment() {
 		float breath = idle_falloff(p, idle_chest, vec2(24.0, 21.0));
 		vec2 drift = 2.45 * a * vec2(sin(idle_phase * 2.15), 0.60 * cos(idle_phase * 1.73));
 		drift += 1.5 * b * vec2(sin(idle_phase * 2.08 + 1.5), 0.58 * cos(idle_phase * 1.81 + 1.1));
+		float upper = 1.0 - smoothstep(124.0, 219.0, p.y);
+		drift.x += 1.25 * upper * sin(idle_phase * 1.65);
+		drift += 0.95 * a * vec2(sin(idle_phase * 2.15), cos(idle_phase * 1.73));
 		drift.y -= 1.08 * breath * sin(idle_phase * 1.65);
 		vec2 dist = min(p, (1.0 - UV) / TEXTURE_PIXEL_SIZE);
 		float edge = smoothstep(0.0, 3.0, min(dist.x, dist.y));
@@ -195,6 +211,10 @@ void fragment() {
 			texture(TEXTURE, clamp(sample_uv + vec2(0.0,tap.y),lo,hi)),
 			texture(TEXTURE, clamp(sample_uv + vec2(tap.x,0.0),lo,hi)),
 			texture(TEXTURE, clamp(sample_uv - vec2(tap.x,0.0),lo,hi)));
+	}
+	if (idle_weight > 0.0 && lens_a.z > 0.0) {
+		vec2 point = sample_uv / TEXTURE_PIXEL_SIZE;
+		c.rgb = closed_lid(closed_lid(c.rgb, point, lens_a), point, lens_b);
 	}
 	vec3 matte_rgb = c.rgb * 255.0;
 	if (outline_taper > 0.0 && c.a > 0.94) {
