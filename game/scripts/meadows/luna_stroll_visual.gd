@@ -436,9 +436,9 @@ func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
 	var finish: Vector2 = EDGE_FINISH.get(bank, Vector2.ZERO)
 	palette.pose_material.set_shader_parameter(&"edge_clarity", finish.x)
 	palette.pose_material.set_shader_parameter(&"line_relief", finish.y)
-	# South diagonals use the denser trial outlines. The north bank is already
-	# narrower than its idle master. Keep the taper independent of RGB grading.
-	var trim := 0.48 if bank in ["empty/walk/south_east","empty/walk/south_west"] else 0.0
+	# The double-density diagonal drawings carry their final exterior line.
+	# Apply optional coverage adjustments only to explicitly calibrated banks.
+	var trim := float(_catalog.get(bank,{}).get("outer_inset",0.0))
 	palette.pose_material.set_shader_parameter(&"outer_inset",trim)
 	var taper := float(OUTLINE_TAPER.get(bank, 0.0))
 	palette.pose_material.set_shader_parameter(&"outline_taper", taper)

@@ -31,6 +31,8 @@ func _test() -> void:
 	for direction: StringName in luna.DIRECTIONS:
 		assert(luna._idle[String(direction)].resource_path.ends_with("/empty/idle/%s.webp" % direction))
 		var walk: Dictionary = luna._verified_locomotion("empty/walk/%s" % direction)
+		var density := 2 if direction in [&"south_east",&"south_west"] else 1
+		assert(is_equal_approx(walk.pixel_density,1.72*density))
 		var walk_trial := direction in NEW_WALKS
 		var walk_dir := "empty/motion-review/walk" if walk_trial else "empty/walk/registered"
 		assert(walk.get("atlas") == "%s/%s.webp" % [walk_dir, direction])
@@ -43,16 +45,15 @@ func _test() -> void:
 			luna.gait_ms = total + 65.0
 			luna.show_pose(heading,.1,false,0.0)
 			var cel := luna._sprite.texture as ImageTexture
-			assert(cel != null and cel.get_size() == Vector2(242,319))
+			assert(cel != null and cel.get_size() == Vector2(242,319)*density)
 			assert(cel == luna._motion_cel(luna.source_key,walk,slot))
-			var inset := 0.48 if direction in [&"south_east",&"south_west"] else 0.0
-			assert(is_equal_approx(luna.palette.pose_material.get_shader_parameter(&"outer_inset"),inset))
+			assert(luna.palette.pose_material.get_shader_parameter(&"outer_inset") == 0.0)
 			if walk_trial:
 				assert(luna.palette.pose_material.get_shader_parameter(&"ink_delta") == Vector3.ZERO)
 				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta").y > 0.0)
 				assert(luna.palette.pose_material.get_shader_parameter(&"outline_taper") == 0.0)
 			assert(not luna._sprite.flip_h)
-			assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)
+			assert((luna._sprite.position + Vector2(121,298)*density*luna._sprite.scale).length() < .001)
 			total += float(walk.frames[slot].ms)
 		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
 		assert(luna.visual_state == "idle" and luna._landing_time > 0.0)

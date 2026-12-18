@@ -1194,53 +1194,53 @@
       "atlas": "empty/motion-review/walk/south_east.webp",
       "status": "playtest_f6",
       "source_canvas": [
-        242,
-        319
+        484,
+        638
       ],
       "pivot": [
-        121,
-        298
+        242,
+        596
       ],
       "allow_mirror": false,
       "registration": "whole_registered_f6",
-      "pixel_density": 1.72,
+      "pixel_density": 3.44,
       "previous_atlas": "empty/walk/registered/south_east.webp",
       "frames": [
         {
           "rect": [
             0,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
+            484,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         },
         {
           "rect": [
             0,
-            319,
-            242,
-            319
+            638,
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
-            319,
-            242,
-            319
+            484,
+            638,
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         }
       ]
     },
@@ -1248,53 +1248,53 @@
       "atlas": "empty/motion-review/walk/south_west.webp",
       "status": "playtest_f6",
       "source_canvas": [
-        242,
-        319
+        484,
+        638
       ],
       "pivot": [
-        121,
-        298
+        242,
+        596
       ],
       "allow_mirror": false,
       "registration": "whole_registered_f6",
-      "pixel_density": 1.72,
+      "pixel_density": 3.44,
       "previous_atlas": "empty/walk/registered/south_west.webp",
       "frames": [
         {
           "rect": [
             0,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
+            484,
             0,
-            242,
-            319
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         },
         {
           "rect": [
             0,
-            319,
-            242,
-            319
+            638,
+            484,
+            638
           ],
-          "ms": 117
+          "ms": 207
         },
         {
           "rect": [
-            242,
-            319,
-            242,
-            319
+            484,
+            638,
+            484,
+            638
           ],
-          "ms": 273
+          "ms": 183
         }
       ]
     },
