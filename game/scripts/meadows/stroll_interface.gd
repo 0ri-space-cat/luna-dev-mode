@@ -1828,11 +1828,16 @@ func _hack_pick_rect(body: EntityBody) -> Rect2:
 	var art := _visual_for_target(body.entity_id)
 	if is_instance_valid(art) and art.is_visible_in_tree():
 		var drawn := art.get_global_transform_with_canvas() * art.get_rect()
+		# Pointer padding helps aim, but cannot make an offscreen sprite selectable.
+		if not get_viewport_rect().intersects(drawn):
+			return Rect2()
 		# Include the head/tail silhouette without capturing an entire large
 		# padded canvas at the edges of a cel.
 		var bounded := drawn.intersection(rect.grow(maxf(w, h) * 0.55))
 		if bounded.has_area():
 			rect = rect.merge(bounded)
+	elif not get_viewport_rect().intersects(rect):
+		return Rect2()
 	return rect.grow(MEADOW_HACK_PICK_MARGIN)
 
 
@@ -1949,7 +1954,7 @@ func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
 		if not _hack_body_visible(item):
 			continue
 		var rect := _hack_pick_rect(item)
-		if not get_viewport_rect().intersects(rect):
+		if not rect.has_area():
 			continue
 		var under_pointer := pointer.is_finite() and rect.has_point(pointer)
 		pointed_at_body = pointed_at_body or under_pointer

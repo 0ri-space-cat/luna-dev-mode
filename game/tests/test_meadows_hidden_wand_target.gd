@@ -58,6 +58,32 @@ func _test() -> void:
 	assert(meadow._target == donut.entity_id)
 	assert(meadow.commit_target(donut.entity_id,{"size":0.8}))
 	assert(is_equal_approx(donut.body_size,0.8))
+	await physics_frame
+	# Pan until only the generous pointer margin is still inside the viewport.
+	var bounds: Rect2 = art.get_global_transform_with_canvas() * art.get_rect()
+	var screen: Rect2 = meadow.get_viewport_rect()
+	meadow.cam.offset.x = (bounds.position.x - screen.end.x - 3.0) / meadow.cam.zoom.x
+	meadow.cam.force_update_scroll()
+	await physics_frame
+	bounds = art.get_global_transform_with_canvas() * art.get_rect()
+	assert(not screen.intersects(bounds) and screen.intersects(bounds.grow(meadow.MEADOW_HACK_PICK_MARGIN)))
+	mouse.position = screen.get_center()
+	meadow._input(mouse)
+	_tap(meadow,KEY_TAB)
+	print("Tab with only the margin onscreen selected ",meadow._target)
+	if meadow._target != fox.entity_id:
+		push_error("Offscreen prop intercepted Tab")
+		quit(1)
+		return
+	_tap(meadow,KEY_ESCAPE)
+	meadow.cam.offset.x += 24.0 / meadow.cam.zoom.x
+	meadow.cam.force_update_scroll()
+	await physics_frame
+	bounds = art.get_global_transform_with_canvas() * art.get_rect()
+	assert(screen.intersects(bounds) and not screen.encloses(bounds))
+	_tap(meadow,KEY_TAB)
+	assert(meadow._target == donut.entity_id)
+	_tap(meadow,KEY_ESCAPE)
 	var start: Vector2 = meadow.actor.position
 	meadow.set_test_input(Vector2.DOWN)
 	for i in 12:
