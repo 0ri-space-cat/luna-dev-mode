@@ -1,0 +1,116 @@
+extends Node2D
+## A visual-only destination aperture. No scene replication, collisions or transit logic.
+const APERTURE = preload("res://assets/meadows_slice/fx/meadow_portal_aperture.gdshader")
+const PLATE = preload("res://assets/meadows_slice/world/meadow.webp")
+const FLOOR_WIDTH := 94.0
+const FLOOR_HEIGHT := 45.0
+const WALL_WIDTH := 84.0
+const WALL_HEIGHT := 108.0
+const VIEW_SIZE := Vector2i(190, 248)
+const VIEW_ZOOM := 1.13
+const COLORS := [Color("#61cbff"), Color("#ffb564")]
+const VIEW_CLAMP_RECT := Rect2(Vector2.ZERO, Vector2(1280.0, 720.0))
+
+var _glass := ColorRect.new()
+var _ink := ShaderMaterial.new()
+var _view := SubViewport.new()
+var _world := Node2D.new()
+var _plate := Sprite2D.new()
+var _actors: Dictionary = {}
+
+
+func _ready() -> void:
+	_view.disable_3d = true
+	_view.size = VIEW_SIZE
+	_view.world_2d = World2D.new()
+	_view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_view)
+	_view.add_child(_world)
+	_world.y_sort_enabled = true
+	_plate.texture = PLATE
+	_plate.centered = false
+	_plate.z_index = -20
+	_world.add_child(_plate)
+	_ink.shader = APERTURE
+	_ink.set_shader_parameter(&"destination", _view.get_texture())
+	_glass.material = _ink
+	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_glass)
+	hide()
+
+
+## world is the Meadows interface_demo scene; mouth coordinates use world X/Y + elevation.
+## Slot is 0 for cyan or 1 for amber. The destination can be INF while unpaired.
+func present(world: Node, slot: int, from: Vector3, to: Vector3,
+		wall: bool, linked: bool, phase: float, flash: float) -> void:
+	visible = from.is_finite()
+	if not visible:
+		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	var aperture := Vector2(WALL_WIDTH, WALL_HEIGHT) if wall else Vector2(FLOOR_WIDTH, FLOOR_HEIGHT)
+	var center := Vector2(from.x, from.y - from.z)
+	if wall:
+		center.y -= aperture.y * 0.50
+	position = center
+	z_index = 0 if wall else -1
+	_glass.size = aperture * 1.20
+	_glass.position = -_glass.size * 0.50
+	var use_view := wall and linked and to.is_finite()
+	_ink.set_shader_parameter(&"rim", COLORS[clampi(slot, 0, 1)])
+	_ink.set_shader_parameter(&"paired", linked)
+	_ink.set_shader_parameter(&"phase", phase)
+	_ink.set_shader_parameter(&"flash", flash)
+	_ink.set_shader_parameter(&"has_view", use_view)
+	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if use_view else SubViewport.UPDATE_DISABLED
+	if use_view:
+		_update_destination(world, to)
+
+
+func _update_destination(world: Node, to: Vector3) -> void:
+	var visible_size := Vector2(VIEW_SIZE) / VIEW_ZOOM
+	var center := Vector2(to.x, to.y - to.z - 46.0)
+	var padding := visible_size * 0.50
+	center = center.clamp(VIEW_CLAMP_RECT.position + padding, VIEW_CLAMP_RECT.end - padding)
+	_world.position = Vector2(VIEW_SIZE) * 0.50 - center * VIEW_ZOOM
+	_world.scale = Vector2.ONE * VIEW_ZOOM
+	var seen: Dictionary = {}
+	if world.has_method(&"_visual_for_target") and is_instance_valid(world.actor):
+		_copy_sprite(&"LUNA", world._visual_for_target("LUNA"), center, padding, seen)
+		for id: String in world.entities.list_ids():
+			_copy_sprite(StringName(id), world._visual_for_target(id), center, padding, seen)
+	for id: StringName in _actors.keys():
+		if not seen.has(id):
+			_actors[id].queue_free()
+			_actors.erase(id)
+
+
+func _copy_sprite(id: StringName, sprite: Sprite2D, center: Vector2, padding: Vector2,
+		seen: Dictionary) -> void:
+	if not is_instance_valid(sprite) or not sprite.is_visible_in_tree() or sprite.texture == null:
+		return
+	var delta := (sprite.global_position - center).abs()
+	if delta.x > padding.x + 82.0 or delta.y > padding.y + 105.0:
+		return
+	# Some player entity IDs resolve to the same live cel as the dedicated Luna
+	# entry. Do not layer a duplicate or render the host portal itself.
+	if seen.values().has(sprite.get_instance_id()):
+		return
+	seen[id] = sprite.get_instance_id()
+	var copy: Sprite2D = _actors.get(id)
+	if copy == null:
+		copy = Sprite2D.new()
+		_world.add_child(copy)
+		_actors[id] = copy
+	copy.texture = sprite.texture
+	copy.hframes = sprite.hframes
+	copy.vframes = sprite.vframes
+	copy.frame = sprite.frame
+	copy.region_enabled = sprite.region_enabled
+	copy.region_rect = sprite.region_rect
+	copy.centered = sprite.centered
+	copy.offset = sprite.offset
+	copy.flip_h = sprite.flip_h
+	copy.flip_v = sprite.flip_v
+	copy.transform = sprite.global_transform
+	copy.self_modulate = sprite.self_modulate

@@ -4,22 +4,46 @@ signal pair_changed(mask: int)
 signal traversed(from_slot: int)
 
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
-const COLORS := [Color("#77cfff"), Color("#ffc36f")]
+const PortalOptics = preload("res://scripts/meadows/meadow_portal_optics.gd")
+const PortalPresentation = preload("res://scripts/meadows/meadow_portal_presentation.gd")
 const MOUTH := 24.0
 const SPACING := 64.0
-
+const CLOSE_LIMIT := 137.0
+const CLOSE_SECONDS := .66
+const WORLD_DISCONNECT := 6.0
+const ALPHA_FALL_SECONDS := 12.0
+# Only this visible, dry piece of the painted cliff is a wall aperture.
+# Its visual anchor is separate from the safe ground where travelers emerge.
+const FALLS_FACE := Rect2(632.,50.,94.,99.)
+const CLIFF_FOOT := Vector3(678.,146.,0.)
+const CLIFF_ARRIVAL := Vector3(678.,180.,0.)
+enum Phase { READY, CROSSING, DISCONNECTED, FALL }
+var phase := Phase.READY
+var elapsed := 0.0
+var duration := 0.0
+var near_pair := false
 var view: Node
 var next_slot := 0
 var _points: Array[Vector3] = [Vector3.INF,Vector3.INF]
-# Entries belong to a live node, not to the mouth or the player controller.
+var _art_points: Array[Vector3] = [Vector3.INF,Vector3.INF]
+var _wall_ends: Array[bool] = [false,false]
 var _travelers: Dictionary = {}
+var _optics: Array[Node] = []
+var _presentation: Node
+var _route: Dictionary = {}
 var _flash := 0.0
-var _phase := 0.0
+var _clock := 0.0
 
 
 func setup(owner_view: Node) -> void:
 	view = owner_view
-	z_index = -1 # A floor effect, never painted over a traveler.
+	for slot in 2:
+		var window := PortalOptics.new()
+		view.layer.add_child(window)
+		_optics.append(window)
+	_presentation = PortalPresentation.new()
+	add_child(_presentation)
+	_presentation.setup(view)
 
 
 ## Bit 0 = blue; bit 1 = amber. Both set means the link is ready.
@@ -28,24 +52,60 @@ func pair_mask() -> int:
 
 
 func clear_pair() -> void:
+	var can_echo := phase == Phase.CROSSING and near_pair \
+		and elapsed / maxf(duration,.001) >= .16 and elapsed / maxf(duration,.001) <= .84
+	if phase == Phase.CROSSING:
+		if near_pair:
+			var body := view.actor as Body
+			var target: Vector3 = _route["exit"]
+			if can_echo and _arrival_safe(body,_planar(target),target.z):
+				_presentation.spawn_echo(_mouth_screen(_route["exit_art"]),Vector2.RIGHT)
+			_restore_actor(false)
+		else:
+			phase = Phase.DISCONNECTED
+			elapsed = 0.0
+			_presentation.clear_split()
 	_points = [Vector3.INF,Vector3.INF]
+	_art_points = [Vector3.INF,Vector3.INF]
+	_wall_ends = [false,false]
 	next_slot = 0
 	_travelers.clear()
 	_flash = 0.0
 	pair_changed.emit(0)
-	queue_redraw()
+	_draw_windows()
+
+
+func takes_input() -> bool:
+	return phase != Phase.READY
+
+
+func handle_key(key: Key, shift: bool) -> void:
+	if phase == Phase.CROSSING and (key == KEY_DELETE or (key == KEY_E and shift)):
+		clear_pair()
+	elif phase == Phase.FALL and key == KEY_ESCAPE:
+		_restore_actor(false)
+
+
+static func delay_for(distance: float, separate_screen := false) -> float:
+	if separate_screen:
+		return lerpf(1.5,5.0,smoothstep(350.,3400.,distance))
+	if distance <= CLOSE_LIMIT:
+		return CLOSE_SECONDS
+	return lerpf(1.0,1.5,smoothstep(CLOSE_LIMIT,340.,distance))
 
 
 func place_at_screen(screen: Vector2, slot := -1) -> bool:
-	if not is_instance_valid(view) or not screen.is_finite() or not view._can_use_scene_controls() \
+	if phase != Phase.READY or not is_instance_valid(view) or not screen.is_finite() or not view._can_use_scene_controls() \
 			or view.hud.active_tool() != "portal-gun" or not view.tool_is_carried("portal-gun") \
 			or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
 		return false
 	var body := view.actor as Body
 	if not _eligible(body) or not body.accepts_player_input():
 		return false
-	var height := body.motion.elevation
-	var point := view.get_viewport().get_canvas_transform().affine_inverse() * screen + Vector2(0,height)
+	var cursor := view.get_viewport().get_canvas_transform().affine_inverse() * screen
+	var wall := FALLS_FACE.has_point(cursor)
+	var height := 0.0 if wall else body.motion.elevation
+	var point := _planar(CLIFF_ARRIVAL) if wall else cursor + Vector2(0,height)
 	var which := next_slot if slot == -1 else slot
 	if which not in [0,1] or point.distance_to(body.position) < MOUTH + body.foot_radius() \
 			or not view._can_drop_at(body,point,height) or not _arrival_safe(body,point,height):
@@ -53,10 +113,12 @@ func place_at_screen(screen: Vector2, slot := -1) -> bool:
 	if _points[1-which].is_finite() and point.distance_to(_planar(_points[1-which])) < SPACING:
 		return false
 	_points[which] = Vector3(point.x,point.y,height)
+	_art_points[which] = CLIFF_FOOT if wall else _points[which]
+	_wall_ends[which] = wall
 	next_slot = 1-which
 	reset_traveler_trace()
 	pair_changed.emit(pair_mask())
-	queue_redraw()
+	_draw_windows()
 	return true
 
 
@@ -69,17 +131,17 @@ func tick(delta: float) -> void:
 	if delta <= 0.0 or not is_instance_valid(view):
 		return
 	_flash = maxf(0.0,_flash-delta)
-	_phase = fposmod(_phase+delta * 1.50,TAU)
+	_clock = fposmod(_clock+delta * 1.50,TAU)
+	_tick_route(delta)
+	_draw_windows()
 	var mask := pair_mask()
-	if mask != 0:
-		queue_redraw()
 	if mask != 3:
 		_travelers.clear()
 		return
 	var current: Dictionary = {}
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
-		if not _eligible(body):
+		if not _eligible(body) or (phase != Phase.READY and body == view.actor):
 			continue
 		var token := body.get_instance_id()
 		var point := body.position
@@ -102,12 +164,16 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		if absf(body.motion.elevation-start.z) > 2.0 or absf(previous_height-start.z) > 2.0:
 			continue
 		var mouth := _planar(start)
-		if previous.distance_to(mouth) <= MOUTH 				or Geometry2D.get_closest_point_to_segment(mouth,previous,point).distance_to(mouth) > MOUTH:
+		if previous.distance_to(mouth) <= MOUTH \
+				or Geometry2D.get_closest_point_to_segment(mouth,previous,point).distance_to(mouth) > MOUTH:
 			continue
 		var end := _points[1-slot]
 		var exit := _planar(end)
 		if not _arrival_safe(body,exit,end.z):
 			continue
+		if body == view.actor:
+			_begin_route(body,previous,previous_height,slot)
+			return false
 		# A floor crossing resets support only; the same body, planar
 		# momentum, gravity, inventory identity and behavior all survive.
 		body.position = exit
@@ -116,13 +182,127 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		body._sync_projection()
 		_flash = .22
 		traversed.emit(slot)
-		queue_redraw()
 		return true
 	return false
 
 
+func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int) -> void:
+	var exit := _points[1-slot]
+	var distance := _planar(_points[slot]).distance_to(_planar(exit))
+	near_pair = distance <= CLOSE_LIMIT
+	duration = delay_for(distance)
+	elapsed = 0.0
+	phase = Phase.CROSSING
+	_route = {"entry":Vector3(safe_entry.x,safe_entry.y,height),"exit":exit,
+		"entry_art":_art_points[slot],"exit_art":_art_points[1-slot],"slot":slot,
+		"entry_wall":_wall_ends[slot],"exit_wall":_wall_ends[1-slot],
+		"impulse":body._impulse_velocity,"layer":body.collision_layer,"mask":body.collision_mask,
+		"physics":body.is_physics_processing(),"hud":view.hud.visible}
+	body.set_physics_process(false)
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.hide()
+	view.moon.hide()
+	view.fire.cancel_windup()
+	view._cancel_pointer_gesture()
+	_paint_route()
+
+
+func _tick_route(dt: float) -> void:
+	if phase == Phase.READY:
+		return
+	elapsed += dt
+	match phase:
+		Phase.CROSSING:
+			if elapsed >= duration:
+				var target: Vector3 = _route["exit"]
+				_restore_actor(_arrival_safe(view.actor,_planar(target),target.z))
+			else:
+				_paint_route()
+		Phase.DISCONNECTED:
+			if elapsed >= WORLD_DISCONNECT:
+				phase = Phase.FALL
+				elapsed = 0.0
+				view.hud.hide()
+				_presentation.show_fall(0.0)
+		Phase.FALL:
+			if elapsed >= ALPHA_FALL_SECONDS:
+				_restore_actor(false)
+			else:
+				_presentation.show_fall(elapsed)
+
+
+func _paint_route() -> void:
+	var entry := _mouth_screen(_route["entry_art"])
+	var exit := _mouth_screen(_route["exit_art"])
+	var t := clampf(elapsed / maxf(duration,.001),0.,1.)
+	if near_pair:
+		_presentation.show_split(entry,exit,t,_route["entry_wall"],_route["exit_wall"])
+	elif t < .27:
+		_presentation.show_split(entry,Vector2.INF,t/.27,_route["entry_wall"],false)
+	elif t > .78:
+		_presentation.show_split(Vector2.INF,exit,(t-.78)/.22,false,_route["exit_wall"])
+	else:
+		_presentation.show_split(Vector2.INF,Vector2.INF,.5)
+
+
+func _restore_actor(arrived: bool) -> void:
+	if _route.is_empty():
+		return
+	var body := view.actor as Body
+	var anchor: Vector3 = _route["exit" if arrived else "entry"]
+	if not arrived:
+		anchor = _find_return(body,anchor)
+	if anchor.is_finite():
+		body.position = _planar(anchor)
+		body.motion.reset_on_surface(body.position,anchor.z)
+		body.location_id = view._entity_location(body.position)
+	body._impulse_velocity = _route["impulse"] if arrived else Vector2.ZERO
+	body.collision_layer = _route["layer"]
+	body.collision_mask = _route["mask"]
+	body.set_physics_process(_route["physics"])
+	body.show()
+	body._sync_projection()
+	view.moon.show()
+	view.hud.visible = _route["hud"]
+	view._update_camera()
+	_presentation.clear_split()
+	_presentation.clear_fall()
+	var slot: int = _route["slot"]
+	phase = Phase.READY
+	elapsed = 0.0
+	_route.clear()
+	_travelers[body.get_instance_id()] = {"point":body.position,"height":body.motion.elevation,"latched":true}
+	if arrived:
+		_flash = .22
+		traversed.emit(slot)
+
+
+func _find_return(body: Body, saved: Vector3) -> Vector3:
+	if _arrival_safe(body,_planar(saved),saved.z):
+		return saved
+	for distance in [18.,34.,50.,64.]:
+		for i in 12:
+			var point := _planar(saved)+Vector2.from_angle(i*TAU/12.0)*float(distance)
+			if _arrival_safe(body,point,saved.z):
+				return Vector3(point.x,point.y,saved.z)
+	var emergency := body.emergency_anchor
+	return emergency if _arrival_safe(body,_planar(emergency),emergency.z) else Vector3.INF
+
+
+func _mouth_screen(point: Vector3) -> Vector2:
+	return Vector2(point.x,point.y-point.z)
+
+
+func _draw_windows() -> void:
+	for slot in _optics.size():
+		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash)
+
+
 func _eligible(body: Body) -> bool:
-	return is_instance_valid(body) and body.is_visible_in_tree() and not body.stowed 		and not body.vortex_captured and not body.ghost_phased and body.motion.grounded 		and not body.is_attached() and not body.has_passenger()
+	return is_instance_valid(body) and body.is_visible_in_tree() and not body.stowed \
+		and not body.vortex_captured and not body.ghost_phased and body.motion.grounded \
+		and not body.is_attached() and not body.has_passenger()
 
 
 func _arrival_safe(body: Body, point: Vector2, height: float) -> bool:
@@ -142,28 +322,3 @@ func _arrival_safe(body: Body, point: Vector2, height: float) -> bool:
 
 func _planar(p: Vector3) -> Vector2:
 	return Vector2(p.x,p.y)
-
-
-func _draw() -> void:
-	for slot: int in 2:
-		var p := _points[slot]
-		if not p.is_finite():
-			continue
-		var c: Color = COLORS[slot]
-		var linked := pair_mask() == 3
-		var center := Vector2(p.x,p.y-p.z)
-		draw_set_transform(center,0,Vector2(1.0,.48))
-		var breath := sin(_phase * 2.0 + slot * PI) * .9
-		draw_circle(Vector2.ZERO,MOUTH+8.0+breath,Color(c,.13 if linked else .065),true,-1.0,true)
-		draw_circle(Vector2.ZERO,MOUTH+3.0,Color(c,.34 if linked else .18),true,-1.0,true)
-		var core := Color("#304574").lerp(c,.33) if slot == 0 else Color("#774060").lerp(c,.24)
-		draw_circle(Vector2.ZERO,MOUTH-2.0,Color(core,.91 if linked else .45),true,-1.0,true)
-		for ring in 3:
-			var radius := MOUTH - 4.0 - 4.7 * ring
-			var turn := _phase * (1.0 if ring % 2 == 0 else -1.0) + ring * .9 + slot * PI
-			draw_arc(Vector2.ZERO,radius,turn,turn+2.25,28,Color(c,.41 if linked else .22),1.5,true)
-		draw_arc(Vector2.ZERO,MOUTH,0,TAU,48,c,3.8,true)
-		draw_arc(Vector2.ZERO,MOUTH+1.0,-2.62,-.52,25,Color(c.lerp(Color.WHITE,.74),.88),1.5,true)
-		if _flash > 0.0:
-			draw_circle(Vector2.ZERO,MOUTH,Color(c,_flash*2.0),true,-1.0,true)
-	draw_set_transform(Vector2.ZERO)

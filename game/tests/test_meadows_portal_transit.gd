@@ -1,0 +1,137 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Pair = preload("res://scripts/meadows/meadow_portal_pair.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func _at(world: Node, point: Vector2) -> void:
+	world.actor.position = point
+	world.actor.motion.reset_on_surface(point,0.0)
+	world.actor._impulse_velocity = Vector2.ZERO
+	world._update_camera()
+	world.cam.force_update_scroll()
+
+
+func _click(world: Node, target: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = world.get_viewport().get_canvas_transform() * target
+	event.pressed = true
+	world._input(event)
+
+
+func _key(world: Node, key: Key, shift := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	event.shift_pressed = shift
+	world._input(event)
+
+
+func _place(world: Node, portals: Node, a: Vector2, b: Vector2) -> void:
+	for point in [a,b]:
+		_at(world,point+Vector2(0,-81 if point.x>760. else 81))
+		await _ticks(2)
+		_click(world,point)
+	assert(portals.pair_mask() == 3,str(portals._points))
+
+
+func _approach(world: Node, portals: Node, entry: Vector2) -> void:
+	_at(world,entry-Vector2(42,0))
+	portals.reset_traveler_trace()
+	await _ticks(2)
+	world.set_test_input(Vector2.RIGHT)
+	for i in 45:
+		await physics_frame
+		if portals.phase == Pair.Phase.CROSSING:
+			break
+	world.set_test_input(Vector2.ZERO)
+	assert(portals.phase == Pair.Phase.CROSSING)
+
+
+func _capture(name: String) -> void:
+	var directory := OS.get_environment("LUNA_TOOL_PROOF")
+	if directory.is_empty():
+		return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(directory.path_join(name+".png")) == OK)
+
+
+func _test() -> void:
+	var world = Entry.instantiate()
+	root.add_child(world)
+	var actor: Node = world.actor
+	var portals: Node = world.utility_artifacts.portals
+	world.cam.position_smoothing_enabled = false
+	await _ticks(2)
+	assert(world.hud.activate_tool("portal-gun"))
+	world._fox.position = Vector2(806,385)
+	world._fox.motion.reset_on_surface(world._fox.position,0.0)
+	assert(world._fox.set_parameter("behavior_mode","IDLE"))
+	var mouth := Vector2(536,456)
+	var near := Vector2(650,456)
+	var far := Vector2(875,455)
+	assert(Pair.delay_for(114.)<1. and Pair.delay_for(339.)>1.4 and Pair.delay_for(3500.,true)==5.)
+	await _place(world,portals,mouth,near)
+	await _approach(world,portals,mouth)
+	var identities: Array = world.entities.list_ids()
+	var bag: Array = world.backpack.items.duplicate()
+	await _ticks(18)
+	assert(not actor.visible and portals.near_pair and portals.phase == Pair.Phase.CROSSING)
+	await _capture("01 — Ближняя пара перевела половину Луны")
+	_key(world,KEY_E,true)
+	assert(portals.pair_mask() == 0 and portals.phase == Pair.Phase.READY and actor.visible)
+	assert(actor.position.distance_to(mouth)<42. and world.entities.list_ids()==identities)
+	assert(world.backpack.items==bag)
+	assert(is_instance_valid(portals._presentation._echo))
+	await _capture("02 — Двойница у выхода")
+	await _place(world,portals,mouth,far)
+	await _approach(world,portals,mouth)
+	assert(not portals.near_pair and portals.duration>=1.)
+	await _ticks(37)
+	assert(portals.phase == Pair.Phase.CROSSING and actor.position.distance_to(far)>200. and not actor.visible)
+	_key(world,KEY_DELETE)
+	assert(portals.pair_mask()==0 and portals.phase==Pair.Phase.DISCONNECTED)
+	portals.tick(Pair.WORLD_DISCONNECT+.01)
+	assert(portals.phase==Pair.Phase.FALL and not world.hud.visible)
+	portals.tick(4.0)
+	await _capture("03 — Падение после обрыва дальней пары")
+	_key(world,KEY_ESCAPE)
+	assert(portals.phase == Pair.Phase.READY and world.hud.visible and actor.visible)
+	assert(actor.is_physics_processing() and world.backpack.items==bag and actor.position.distance_to(mouth)<42.)
+	# An ordinary far pair completes without hazards or new identities.
+	await _place(world,portals,mouth,far)
+	await _approach(world,portals,mouth)
+	await _ticks(102)
+	assert(actor.visible and actor.position.distance_to(far)<20. and portals.pair_mask()==3)
+	_key(world,KEY_DELETE)
+	assert(portals.pair_mask()==0)
+	# Validated wall target and walkable arrival at the foot of the falls.
+	_at(world,Vector2(674,260))
+	await _ticks(3)
+	_click(world,Vector2(676,96))
+	assert(portals._wall_ends[0] and portals._points[0]==Pair.CLIFF_ARRIVAL,str(portals._points))
+	_click(world,Vector2(609,282))
+	assert(portals.pair_mask()==3)
+	_at(world,Vector2(552,249))
+	world._fox.position = Vector2(618,289)
+	world._fox.motion.reset_on_surface(world._fox.position,0.0)
+	await _ticks(4)
+	await _capture("04 — Окно на скале и портал на лугу")
+	world._fox.position = Vector2(800,380)
+	world._fox.motion.reset_on_surface(world._fox.position,0.0)
+	await _approach(world,portals,Vector2(609,282))
+	await _ticks(65)
+	assert(actor.visible and actor.position.distance_to(Vector2(Pair.CLIFF_ARRIVAL.x,Pair.CLIFF_ARRIVAL.y))<22.)
+	print("MEADOWS PORTAL TRANSIT OK — two distances, same identity, input restored, cliff pair")
+	world.queue_free()
+	await process_frame
+	quit(0)

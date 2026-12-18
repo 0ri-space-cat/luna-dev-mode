@@ -823,6 +823,17 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if is_instance_valid(utility_artifacts):
+		var portals := utility_artifacts.portals
+		if portals.takes_input():
+			if event is InputEventKey and event.pressed and not event.echo:
+				portals.handle_key(_event_key(event),event.shift_pressed)
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_DELETE \
+				and utility_artifacts.place_portal(Vector2.ZERO,true):
+			get_viewport().set_input_as_handled()
+			return
 	if (_can_use_turtle_palette_panel() and _turtle_palette_panel.owns_pointer(event)):
 		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse:
