@@ -1990,7 +1990,11 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		else:
 			return
 		hud.slot_selected = destination
-	elif _drag_slot >= 0 and backpack.items[_drag_slot] == _drag_id and body.stowed and hud.hit(screen).is_empty():
+	elif hud.hit(screen).is_empty():
+		var from_bag := _drag_slot >= 0 and backpack.items[_drag_slot] == _drag_id and body.stowed
+		var from_floor := _drag_slot == -1 and _body_reachable(body)
+		if not (from_bag or from_floor):
+			return
 		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
 		var height: float = actor.motion.elevation
 		point.y += height
@@ -2000,12 +2004,13 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		body.position = point
 		body.location_id = _entity_location(point)
 		body.motion.reset_on_surface(point, height)
-		body.set_stowed(false)
+		if from_bag:
+			body.set_stowed(false)
+			backpack.items[_drag_slot] = ""
+			hud.slot_selected = -1
 		body.motion.landing_contact = Vector3.INF
 		_launch_pocket_drop(body,point,height,screen)
 		body._sync_projection()
-		backpack.items[_drag_slot] = ""
-		hud.slot_selected = -1
 	else:
 		return
 	_refresh_bag()
