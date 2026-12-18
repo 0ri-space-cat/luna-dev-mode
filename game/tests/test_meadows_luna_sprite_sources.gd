@@ -32,6 +32,8 @@ func _test() -> void:
 			var cel := luna._sprite.texture as ImageTexture
 			assert(cel != null and cel.get_size() == Vector2(242,319))
 			assert(cel == luna._motion_cel(luna.source_key,walk,slot))
+			var inset := 0.48 if direction in [&"south_east",&"south_west"] else 0.0
+			assert(is_equal_approx(luna.palette.pose_material.get_shader_parameter(&"outer_inset"),inset))
 			if walk_trial:
 				assert(luna.palette.pose_material.get_shader_parameter(&"ink_delta") == Vector3.ZERO)
 				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta") == Vector3.ZERO)
@@ -55,6 +57,7 @@ func _test() -> void:
 				luna._gait_bank = run_key
 				luna.gait_ms = phase + 1.0
 				luna.show_pose(heading, .1, true, 0.0)
+				assert(luna.palette.pose_material.get_shader_parameter(&"outer_inset") == 0.0)
 				assert(luna.visual_state == "run" and luna.source_key == run_key)
 				assert(luna._sprite.texture == luna._motion_cel(run_key, trial, slot))
 				assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)

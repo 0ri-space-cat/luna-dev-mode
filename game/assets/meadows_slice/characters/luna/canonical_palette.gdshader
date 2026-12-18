@@ -21,6 +21,7 @@ float tone(vec3 rgb) {
 	return dot(rgb, vec3(0.25, 0.60, 0.15));
 }
 
+uniform float outer_inset = 0.0;
 uniform float outline_taper : hint_range(0.0, 1.0) = 0.0;
 
 vec4 taper_outer_outline(vec4 c, vec4 outer, vec4 pigment) {
@@ -237,6 +238,20 @@ void fragment() {
 	vec3 delta = crown*crown_delta+fabric*fabric_delta+trim*trim_delta+hair*hair_delta+shorts*shorts_delta+skin*skin_delta+ink*ink_delta;
 	c.rgb = clamp((rgb + delta*protect_edge/max(1.0,(crown+fabric+trim+hair+shorts+skin+ink)*protect_edge))/255.0, 0.0, 1.0);
 	c.rgb = grade_luna(c.rgb, c.a);
+	// Move only the outside coverage boundary. Sample along the alpha
+	// normal, leaving interior strokes, solid fills and RGB untouched.
+	if (outer_inset > 0.0 && c.a > 0.0 && tone(c.rgb) < 0.30) {
+		vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.);
+		vec2 dy = vec2(0., TEXTURE_PIXEL_SIZE.y);
+		vec2 normal = vec2(texture(TEXTURE,UV+dx).a - texture(TEXTURE,UV-dx).a,
+			texture(TEXTURE,UV+dy).a - texture(TEXTURE,UV-dy).a);
+		if (length(normal) > 0.02) {
+			vec2 step_uv = normalize(normal) * TEXTURE_PIXEL_SIZE;
+			float inner = texture(TEXTURE,UV + step_uv).a;
+			float outer = texture(TEXTURE,UV - step_uv*outer_inset).a;
+			c.a = mix(c.a, min(c.a,outer), smoothstep(.60,.99,inner));
+		}
+	}
 	COLOR = c;
 	COLOR.rgb = rain_mix(COLOR.rgb, UV);
 	if (portal_floor_clip) {
