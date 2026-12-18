@@ -8,7 +8,8 @@
   },
   "idle_fallback": {},
   "permitted_unarmed_bank_status": [
-    "hand_verified"
+    "hand_verified",
+    "playtest_f6"
   ],
   "legacy_exception": null,
   "approved_unarmed_run_reference": {

@@ -915,8 +915,8 @@
       "width_calibration": 1.09
     },
     "empty/walk/east": {
-      "atlas": "empty/walk/registered/east.webp",
-      "status": "hand_verified",
+      "atlas": "empty/motion-review/walk/east.webp",
+      "status": "playtest_f6",
       "source_canvas": [
         242,
         319
@@ -926,6 +926,9 @@
         298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/east.webp",
       "frames": [
         {
           "rect": [
@@ -963,11 +966,7 @@
           ],
           "ms": 273
         }
-      ],
-      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
-      "art_source": "empty/walk/east.webp",
-      "pixel_density": 1.72,
-      "registration": "whole_registered_f6"
+      ]
     },
     "empty/walk/north": {
       "atlas": "empty/walk/registered/north.webp",
@@ -1138,8 +1137,8 @@
       "pixel_density": 1.72
     },
     "empty/walk/south": {
-      "atlas": "empty/walk/registered/south.webp",
-      "status": "hand_verified",
+      "atlas": "empty/motion-review/walk/south.webp",
+      "status": "playtest_f6",
       "source_canvas": [
         242,
         319
@@ -1149,6 +1148,9 @@
         298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/south.webp",
       "frames": [
         {
           "rect": [
@@ -1186,16 +1188,11 @@
           ],
           "ms": 273
         }
-      ],
-      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
-      "retired_atlas": "review/empty/walk/south.webp",
-      "registration": "whole_registered_f6",
-      "art_source": "empty/walk/south-whole.webp",
-      "pixel_density": 1.72
+      ]
     },
     "empty/walk/south_east": {
-      "atlas": "empty/walk/registered/south_east.webp",
-      "status": "hand_verified",
+      "atlas": "empty/motion-review/walk/south_east.webp",
+      "status": "playtest_f6",
       "source_canvas": [
         242,
         319
@@ -1205,6 +1202,9 @@
         298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/south_east.webp",
       "frames": [
         {
           "rect": [
@@ -1242,16 +1242,11 @@
           ],
           "ms": 273
         }
-      ],
-      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
-      "retired_atlas": "review/empty/walk/south_east.webp",
-      "registration": "whole_registered_f6",
-      "art_source": "empty/walk/south_east-whole.webp",
-      "pixel_density": 1.72
+      ]
     },
     "empty/walk/south_west": {
-      "atlas": "empty/walk/registered/south_west.webp",
-      "status": "hand_verified",
+      "atlas": "empty/motion-review/walk/south_west.webp",
+      "status": "playtest_f6",
       "source_canvas": [
         242,
         319
@@ -1261,6 +1256,9 @@
         298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/south_west.webp",
       "frames": [
         {
           "rect": [
@@ -1298,16 +1296,11 @@
           ],
           "ms": 273
         }
-      ],
-      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
-      "retired_atlas": "review/empty/walk/south_west.webp",
-      "registration": "whole_registered_f6",
-      "art_source": "empty/walk/south_east-whole.webp",
-      "pixel_density": 1.72
+      ]
     },
     "empty/walk/west": {
-      "atlas": "empty/walk/registered/west.webp",
-      "status": "hand_verified",
+      "atlas": "empty/motion-review/walk/west.webp",
+      "status": "playtest_f6",
       "source_canvas": [
         242,
         319
@@ -1317,6 +1310,9 @@
         298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/west.webp",
       "frames": [
         {
           "rect": [
@@ -1354,11 +1350,7 @@
           ],
           "ms": 273
         }
-      ],
-      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
-      "art_source": "empty/walk/west.webp",
-      "pixel_density": 1.72,
-      "registration": "whole_registered_f6"
+      ]
     },
     "empty/run/east": {
       "atlas": "empty/run/east.webp",
@@ -1414,212 +1406,220 @@
       "pixel_density": 2
     },
     "empty/run/north": {
-      "atlas": "review/empty/run/north.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/motion-review/run/north.webp",
+      "status": "playtest_f6",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/north.webp",
       "frames": [
         {
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 120
         }
-      ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      ]
     },
     "empty/run/north_east": {
-      "atlas": "review/empty/run/north_east.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/motion-review/run/north_east.webp",
+      "status": "playtest_f6",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/north_east.webp",
       "frames": [
         {
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 120
         }
-      ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      ]
     },
     "empty/run/north_west": {
-      "atlas": "review/empty/run/north_west.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/motion-review/run/north_west.webp",
+      "status": "playtest_f6",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/north_west.webp",
       "frames": [
         {
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 120
         }
-      ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      ]
     },
     "empty/run/south": {
-      "atlas": "review/empty/run/south.webp",
-      "status": "review_hand_pose",
+      "atlas": "empty/motion-review/run/south.webp",
+      "status": "playtest_f6",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/south.webp",
       "frames": [
         {
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 120
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 120
         }
-      ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+      ]
     },
     "empty/run/south_east": {
       "atlas": "review/empty/run/south_east.webp",

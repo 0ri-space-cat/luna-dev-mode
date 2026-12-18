@@ -2,6 +2,8 @@ extends SceneTree
 # Headless source/registration guard. With LUNA_SCENE_PROOF set and a real
 # display, also records the running sprite in the ordinary Meadows scene.
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const NEW_WALKS := [&"south", &"east", &"west", &"south_east", &"south_west"]
+const NEW_SPRINTS := [&"south", &"north", &"north_east", &"north_west"]
 const RUN_ALPHA := "ef73c67917db18a5663bfe20a1442162e3289dfc576a332d6cdc6af83577acd2"
 func _initialize() -> void:
 	call_deferred("_test")
@@ -16,7 +18,10 @@ func _test() -> void:
 	for direction: StringName in luna.DIRECTIONS:
 		assert(luna._idle[String(direction)].resource_path.ends_with("/empty/idle/%s.webp" % direction))
 		var walk: Dictionary = luna._verified_locomotion("empty/walk/%s" % direction)
-		assert(walk.get("atlas") == "empty/walk/registered/%s.webp" % direction)
+		var walk_trial := direction in NEW_WALKS
+		var walk_dir := "empty/motion-review/walk" if walk_trial else "empty/walk/registered"
+		assert(walk.get("atlas") == "%s/%s.webp" % [walk_dir, direction])
+		assert(walk.status == ("playtest_f6" if walk_trial else "hand_verified"))
 		assert(walk.registration == "whole_registered_f6" and walk.frames.size() == 4)
 		var heading := Vector2.from_angle(luna.DIRECTIONS.find(direction) * PI / 4.0)
 		var total := 0.0
@@ -27,6 +32,10 @@ func _test() -> void:
 			var cel := luna._sprite.texture as ImageTexture
 			assert(cel != null and cel.get_size() == Vector2(242,319))
 			assert(cel == luna._motion_cel(luna.source_key,walk,slot))
+			if walk_trial:
+				assert(luna.palette.pose_material.get_shader_parameter(&"ink_delta") == Vector3.ZERO)
+				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta") == Vector3.ZERO)
+				assert(luna.palette.pose_material.get_shader_parameter(&"outline_taper") == 0.0)
 			assert(not luna._sprite.flip_h)
 			assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)
 			total += float(walk.frames[slot].ms)
@@ -36,7 +45,21 @@ func _test() -> void:
 		luna.advance_idle(.08,true)
 		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
 		assert(luna._sprite.texture == luna._idle[String(direction)])
-		if direction not in [&"east", &"west"]:
+		if direction in NEW_SPRINTS:
+			var run_key := "empty/run/%s" % direction
+			var trial: Dictionary = luna._verified_locomotion(run_key)
+			assert(trial.get("atlas") == "empty/motion-review/run/%s.webp" % direction)
+			assert(trial.status == "playtest_f6" and trial.frames.size() == 4)
+			var phase := 0.0
+			for slot in range(4):
+				luna._gait_bank = run_key
+				luna.gait_ms = phase + 1.0
+				luna.show_pose(heading, .1, true, 0.0)
+				assert(luna.visual_state == "run" and luna.source_key == run_key)
+				assert(luna._sprite.texture == luna._motion_cel(run_key, trial, slot))
+				assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)
+				phase += float(trial.frames[slot].ms)
+		elif direction not in [&"east", &"west"]:
 			assert(luna._verified_locomotion("empty/run/%s" % direction).is_empty())
 		var cast: Dictionary = luna._catalog[luna.cast_bank(direction)]
 		assert(cast.get("status") == "active_f6")
@@ -83,5 +106,5 @@ func _test() -> void:
 			assert(DirAccess.make_dir_recursive_absolute(dest) == OK)
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_png(dest.path_join("meadows-run-%s.png" % direction)) == OK)
-	print("MEADOWS LUNA SOURCES OK: 8 verified idles/walks/casts, 2 live profile sprints, unchanged alpha and registration.")
+	print("MEADOWS LUNA SOURCES OK: 8 idles/walks/casts, 4 trial sprints and 2 unchanged profile sprints; registration and raw trial ink verified.")
 	quit()

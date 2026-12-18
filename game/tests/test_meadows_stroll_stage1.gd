@@ -32,7 +32,7 @@ func _test() -> void:
 		# Approved HD cels repacked without the old lossy archive's RGB noise.
 		assert(FileAccess.get_sha256(atlas + relative) == "fede1ebc9a5f3432f1f76d2197339d9adba00b59c7866f3aca898339a8bb1981",
 			"approved profile run must load the reviewed lossless atlas")
-	assert(meadow.moon._verified_status == ["hand_verified"])
+	assert(meadow.moon._verified_status == ["hand_verified", "playtest_f6"])
 	assert(meadow.moon._scale_calibration.size() == 8)
 	assert(is_equal_approx(float(body.get_parameter("speed")), float(meadow.parameters.get_spec("player","speed")["default"])))
 
@@ -44,7 +44,7 @@ func _test() -> void:
 	assert(body.position.x > start.x + 25.0)
 	assert(meadow.moon.direction == &"east")
 	var east_walk: Dictionary = meadow.moon._catalog["empty/walk/east"]
-	assert(meadow.moon.source_key == ("empty/walk/east" if east_walk["status"] == "hand_verified" else ""))
+	assert(meadow.moon.source_key == ("empty/walk/east" if meadow.moon._verified_status.has(east_walk["status"]) else ""))
 	await _frames(16)
 	var stopped: Vector2 = body.position
 	await _frames(16)
@@ -58,7 +58,7 @@ func _test() -> void:
 		assert((body.position - initial).dot(vectors[i]) > 12.0, "all eight directions must move the shared actor")
 		assert(meadow.moon.direction == meadow.moon.DIRECTIONS[i])
 		var key := "empty/walk/%s" % meadow.moon.direction
-		var verified: bool = meadow.moon._catalog[key]["status"] == "hand_verified"
+		var verified: bool = meadow.moon._verified_status.has(meadow.moon._catalog[key]["status"])
 		assert(meadow.moon.source_key == (key if verified else ""))
 		assert(not meadow.moon.flip_empty_motion_x) # Whole walking cels are facing-specific.
 
