@@ -2404,6 +2404,9 @@ func _jumped(body: Body) -> void:
 			if not body.set_parameter("gravity_scale",op.value):
 				continue
 			effect.revision = body.gravity_revision
+			# Reapplying an existing key must move it to the end of the
+			# write order; replacing its value alone preserves its old slot.
+			effect.owners.erase(key)
 			effect.owners[key] = body.gravity_scale
 			floating[id] = effect
 			applied = true
