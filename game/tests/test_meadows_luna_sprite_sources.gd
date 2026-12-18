@@ -63,7 +63,11 @@ func _test() -> void:
 			assert(step_scale.is_equal_approx(luna._sprite.scale))
 			var height: float = (walk.pivot[1] - _top(cel.get_image())) * step_scale.y
 			assert(absf(height/rest_height - 1.0) < .018, "%s / %d: %f vs %f" % [direction,slot,height,rest_height])
+			if direction in [&"east", &"west"]:
+				assert(absf(float(walk.frames[slot].ms) - 195.0) <= 12.0)
 			total += float(walk.frames[slot].ms)
+		if direction in [&"east", &"west"]:
+			assert(total == 780.0)
 		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
 		assert(luna.visual_state == "idle" and luna._landing_time > 0.0)
 		assert(luna._sprite.texture is ImageTexture)
