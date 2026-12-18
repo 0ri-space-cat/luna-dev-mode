@@ -75,9 +75,16 @@ func _test() -> void:
 		for i in value.item_count:
 			assert(font.get_string_size(value.get_item_text(i),HORIZONTAL_ALIGNMENT_LEFT,-1,points).x < value.size.x-32.0)
 	await _capture("04 — Значки отношений")
+	# Round in device pixels before cropping. At 0.8x the logical transform
+	# can return 642.99994 for 643, which Rect2i would truncate to 642.
+	var bounds: Rect2 = raster*world.editor.get_global_rect()
+	var pane := Rect2i(bounds.position.round(),bounds.size.round()).grow(6)
+	assert(pane.position + Vector2i(6,6) == Vector2i(pixel_origin.round()))
+	assert(pane.size == Vector2i(330,422))
 	if not proof.is_empty():
-		var pane := Rect2i(raster*world.editor.get_global_rect()).grow(6)
-		var native := root.get_texture().get_image().get_region(pane)
+		var frame := root.get_texture().get_image()
+		assert(frame.get_size() == root.size and Rect2i(Vector2i.ZERO,root.size).encloses(pane))
+		var native := frame.get_region(pane)
 		assert(native.save_png(proof.path_join("Отношения — нативный фрагмент.png"))==OK)
 	var original := root.size
 	root.size = Vector2i(1024,640) if original.x==1280 else Vector2i(1280,800)
