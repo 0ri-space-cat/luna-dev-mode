@@ -52,7 +52,10 @@ func _test() -> void:
 	for id: String in Tools.IDs:
 		if id != "wand":
 			var texture := Tools.visual(id)
-			assert(texture.get_image().has_mipmaps(), id)
+			# Normal play keeps the approved source. Only the comparison
+			# build generates alternative downsampled copies.
+			var original: Texture2D = Tools.PRISM if id == "prism" else load(Tools.ROOT + id + ".webp")
+			assert(texture == original and not texture.get_image().has_mipmaps(), id)
 			if id != "prism":
 				assert(maxi(texture.get_width(),texture.get_height()) > 256, id)
 	# Open the existing quick wheel, then release over its independent center.
