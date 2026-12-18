@@ -65,6 +65,11 @@ func _test() -> void:
 	assert(is_equal_approx(raster.x.length()*world.editor.scale.x,1.0))
 	var pixel_origin: Vector2 = raster*world.editor.position
 	assert(pixel_origin.is_equal_approx(pixel_origin.round()))
+	var snapped: Vector2 = raster*world.editor.position.round()
+	assert(snapped.is_equal_approx(pixel_origin))
+	assert(world.editor._art_origin.material == world.editor._footer_material)
+	for tile in world.editor._tab_tiles.values():
+		assert(tile.material == world.editor._tab_material)
 	var editor_rect: Rect2 = world.editor.get_global_rect()
 	assert(root.get_visible_rect().encloses(editor_rect))
 	for child: Node in world.editor.list.get_children():

@@ -33,6 +33,10 @@ const RUSSIAN_LABELS := {
 	"collision":"СТОЛКНОВЕНИЕ",
 }
 
+const DETAIL = preload("res://assets/meadows_slice/fx/hack_chrome_detail.gdshader")
+const HALO_PAD := 12
+var _footer_material := ShaderMaterial.new()
+var _tab_material := ShaderMaterial.new()
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
@@ -103,6 +107,9 @@ func _ready() -> void:
 	_dial_long_font.spacing_glyph = -2
 	_dial_long_font.spacing_space = -2
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_footer_material.shader = DETAIL
+	_tab_material.shader = DETAIL
+	_tab_material.set_shader_parameter("tab_art",true)
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
 	_row_focus_style = StyleBoxFlat.new()
 	_row_focus_style.bg_color = Color("#e4acff16")
@@ -113,6 +120,21 @@ func _ready() -> void:
 	visibility_changed.connect(_clear_row_hover)
 	hide()
 
+# Continue the nonzero edge of the baked halo outside the interactive rect.
+# The compact editor removes a blank strip between the same header and footer.
+func _draw() -> void:
+	var lift := SIZE.y-size.y
+	for i in HALO_PAD:
+		var tint := Color(1,1,1,pow(1.0-float(i+1)/HALO_PAD,2.0))
+		draw_texture_rect_region(CHROME,Rect2(0,-1-i,size.x,1),Rect2(0,0,SIZE.x,1),tint)
+		draw_texture_rect_region(CHROME,Rect2(0,size.y+i,size.x,1),Rect2(0,SIZE.y-1,SIZE.x,1),tint)
+		for left in [true,false]:
+			var x := -1.0-i if left else size.x+i
+			var src := 0.0 if left else SIZE.x-1
+			draw_texture_rect_region(CHROME,Rect2(x,0,1,130),Rect2(src,0,1,130),tint)
+			draw_texture_rect_region(CHROME,Rect2(x,130,1,size.y-130),Rect2(src,130+lift,1,size.y-130),tint)
+
+
 func _layout(c: Control, bounds: Rect2) -> void:
 	c.position = bounds.position
 	c.size = bounds.size
@@ -120,6 +142,11 @@ func _layout(c: Control, bounds: Rect2) -> void:
 func _texture(parent: Control, art: Texture2D, bounds: Rect2) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.texture = art
+	var source: Texture2D = art.atlas if art is AtlasTexture else art
+	if source == CHROME:
+		rect.material = _footer_material
+	elif source == TAB_ART:
+		rect.material = _tab_material
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -206,6 +233,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		entries = {"Параметры":fields}
 		lift = maxi(0, 184 - 29 * (fields.size() - 1))
 	size = SIZE - Vector2(0, lift)
+	queue_redraw()
 	# Keep the original header and footer pixels. Remove only blank middle rows.
 	_art_origin.texture = _cut(CHROME,Rect2(0,0,318,130)) if compact else CHROME
 	_art_origin.size = Vector2(318,130) if compact else SIZE
@@ -328,6 +356,11 @@ func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> v
 			if cost < best:
 				best=cost
 				position = raster.affine_inverse()*(raster*Vector2(x,y)).round()
+	# Control snaps the logical position again before applying the viewport.
+	# At 0.8x, every fifth logical pixel belongs to both grids.
+	if get_viewport().gui_snap_controls_to_pixels and is_equal_approx(device,.8):
+		var step := Vector2(5,5)
+		position = position.snapped(step).clamp((margin/step).ceil()*step,(edge/step).floor()*step)
 
 # Slice the existing tab art; nothing is redrawn or removed from the atlas.
 # A late tool can still expose all six slots, including Appearance.

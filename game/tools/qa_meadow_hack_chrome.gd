@@ -5,6 +5,7 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 func _test() -> void:
+	root.size = Vector2i(1280,800)
 	if not OS.get_environment("HACK_QA_OUT").is_empty():
 		root.content_scale_size = Vector2i(1280,720)
 		root.size = Vector2i(1280,720)
