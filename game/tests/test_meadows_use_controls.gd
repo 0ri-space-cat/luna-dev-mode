@@ -109,6 +109,7 @@ func _test() -> void:
 	_key(KEY_G)
 	assert(meadow.projection.carried, "G must not drop a tool")
 	_mouse(tool, true)
+	for i in 34: await physics_frame
 	_mouse(drop, false)
 	assert(not meadow.projection.carried and meadow._ground_wand.visible and not meadow._wand_drop_motion.grounded)
 	var wand_peak := 0.0

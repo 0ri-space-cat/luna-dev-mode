@@ -41,6 +41,8 @@ func _mouse(at: Vector2, down: bool) -> void:
 
 func _drag(from: Vector2, to: Vector2) -> void:
 	_mouse(from,true)
+	if scene._wand_press_age >= 0.0:
+		await _frames(34)
 	var motion := InputEventMouseMotion.new()
 	motion.position = to
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
@@ -81,7 +83,7 @@ func _test() -> void:
 	assert(scene.wand_pair.duplicate_in_water(Vector2(747,363),"ET_NEIGHBOR_QA"))
 	_input_key(KEY_I)
 	var drop_world := Vector2(296,426)
-	_drag(scene.hud.tool_center(),root.get_canvas_transform() * drop_world)
+	await _drag(scene.hud.tool_center(),root.get_canvas_transform() * drop_world)
 	assert(not scene.projection.carried and scene.projection.ground_location_id == region)
 	_input_key(KEY_I)
 	await _move_to(Vector2(651,364))

@@ -148,7 +148,7 @@ func _run() -> void:
 	assert(not hud.map_large, "ESC_CLOSES_MAP")
 	_button(MOUSE_BUTTON_LEFT, hud.tool_center(), true)
 	await _frames()
-	assert(hud.wheel_open and hud.tool_down)
+	assert(not hud.wheel_open and not hud.tool_down and meadow._wand_press_age >= 0.0)
 	meadow.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	assert(not hud.wheel_open and not hud.tool_down, "NO_STUCK_WHEEL_ON_LOST_FOCUS")
 	_button(MOUSE_BUTTON_LEFT, hud.tool_center(), false)

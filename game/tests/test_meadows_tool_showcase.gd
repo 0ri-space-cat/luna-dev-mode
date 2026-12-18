@@ -60,6 +60,7 @@ func _test() -> void:
 				assert(maxi(texture.get_width(),texture.get_height()) > 256, id)
 	# Open the existing quick wheel, then release over its independent center.
 	scene._input(_mouse(hud.tool_center(),true))
+	scene._input(_mouse(hud.tool_center(),false))
 	assert(hud.wheel_open and hud.wheel_tool(0) == "wand")
 	assert(hud.wheel_hub_opacity(hud.tool_center()) == 0.0)
 	var center: Vector2 = hud.screen(hud.wheel_center())
@@ -71,6 +72,7 @@ func _test() -> void:
 		await _capture(qa + "/wheel-center.png")
 	scene._input(_mouse(hud.tool_center(),true,MOUSE_BUTTON_WHEEL_DOWN))
 	assert(scene.magic.selected == 0)
+	scene._input(_mouse(center,true))
 	scene._input(_mouse(center,false))
 	assert(not hud.wheel_open and hud.catalog_open)
 	# Last two open slots accept stars; the next outline can't pin until one is removed.

@@ -77,9 +77,12 @@ func _drag_pane(inscription: Node2D) -> void:
 
 func _choose(id: String) -> void:
 	_mouse(hud.tool_center(),true)
+	_mouse(hud.tool_center(),false)
 	assert(hud.wheel_open)
 	var slot: int = hud.favorites.find(id)
-	_mouse(hud.screen(hud.wheel_slot(hud.wheel_center(),slot)),false)
+	var target: Vector2 = hud.screen(hud.wheel_slot(hud.wheel_center(),slot))
+	_mouse(target,true)
+	_mouse(target,false)
 
 
 func _frames(n: int) -> void:

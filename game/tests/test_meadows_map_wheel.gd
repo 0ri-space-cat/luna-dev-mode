@@ -47,14 +47,14 @@ func _test() -> void:
 	var prism: Vector2 = hud.screen(hub)+(hud.wheel_slot(hub,slot)-hub)*hud.vitals_scale(root.get_visible_rect().size)
 	var outside := root.get_visible_rect().size * Vector2(.27,.56)
 	assert(hud.wheel_slot_at(outside) < 0 and not hud.wheel_center_hit(outside) and hud.hit(outside).is_empty())
-	for click in [false,true]:
+	for primed in [false,true]:
 		for release_on_map in [true,false]:
 			_mouse(tool,true)
-			if click:
+			if primed:
 				_mouse(tool,false)
 				_mouse(prism,true)
 			_move(prism)
-			assert(hud.wheel_open and hud.tool_down)
+			assert(hud.wheel_open == primed)
 			_key(KEY_M)
 			assert(hud.map_large and not hud.wheel_open and not hud.tool_down)
 			if release_on_map:
@@ -82,20 +82,20 @@ func _test() -> void:
 	_mouse(outside,true)
 	_mouse(outside,false)
 	assert(not hud.wheel_open and scene.fire.clock < 0.0)
-	for click in [false,true]:
-		_mouse(tool,true)
-		if click:
-			_mouse(tool,false)
-			_mouse(prism,true)
-		_mouse(prism,false)
-		assert(not hud.wheel_open and hud.active_tool() == "prism")
-		assert(hud.activate_tool("wand"))
+	_mouse(tool,true)
+	_mouse(tool,false)
+	_mouse(prism,true)
+	_mouse(prism,false)
+	assert(not hud.wheel_open and hud.active_tool() == "prism")
+	assert(hud.activate_tool("wand"))
 	var tile: Rect2 = hud.catalog_tile(hud.available_tools.find("prism"))
 	var card := _catalog_point(hud,tile.get_center())
 	var star := _catalog_point(hud,hud.catalog_star(tile).get_center())
 	var other := _catalog_point(hud,hud.catalog_tile(hud.available_tools.find("camera")).get_center())
 	var favorites: Array = hud.favorites.duplicate()
 	_mouse(tool,true)
+	_mouse(tool,false)
+	_mouse(hud.screen(hud.wheel_center()),true)
 	_mouse(hud.screen(hud.wheel_center()),false)
 	assert(hud.catalog_open)
 	var close := _catalog_point(hud,hud.CATALOG_BOUNDS.position+Vector2(525,26))

@@ -134,6 +134,11 @@ var _drag_id := ""
 var _drag_slot := -1
 var _selection_before_drag := -1
 var _drag_start := Vector2.ZERO
+const WAND_DRAG_HOLD := 0.50
+var _wand_press_age := -1.0
+var _wand_press_pointer := Vector2.ZERO
+var _wand_last_player_position := Vector2.INF
+const WAND_FOOT_RADIUS := 9.0
 var _drag_follow := DragFollow.new()
 var _drag_world_art: Sprite2D
 var _drag_source_alpha := 1.0
@@ -777,6 +782,7 @@ func _process(dt: float) -> void:
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
 	_sync_loose_item_art(dt)
+	_step_wand_press(dt)
 	_update_drag_presentation(dt)
 	if is_instance_valid(remote) and not editor.visible:
 		remote.discover_props()
@@ -1548,6 +1554,7 @@ func _cancel_bag_drag() -> void:
 
 
 func _clear_bag_drag() -> void:
+	_wand_press_age = -1.0
 	_selection_before_drag = -1
 	_drag_id = ""
 	_drag_slot = -1
@@ -1565,18 +1572,39 @@ func _clear_bag_drag() -> void:
 func _handle_bag_motion(event: InputEvent) -> bool:
 	if not event is InputEventMouseMotion or _drag_id.is_empty():
 		return false
-	if event.position.distance_to(_drag_start) >= 9.0:
-		if hud.dragged_item.is_empty() and is_instance_valid(_drag_world_art):
-			_drag_world_art.self_modulate.a = 0.0
-		hud.dragged_item = _drag_id
-		if _drag_slot >= 0 and hud.tool_down and hud.wheel_open \
-				and event.position.distance_to(hud.screen(hud.wheel_center())) > 165.0*hud.vitals_scale(get_viewport_rect().size):
-			hud.wheel_open = false
-			hud.tool_down = false
-		_drag_follow.retarget(event.position,hud.vitals_scale(get_viewport_rect().size))
-		hud.drag_screen = _drag_follow.current
-		hud.queue_redraw()
+	if _wand_press_age >= 0.0:
+		_wand_press_pointer = event.position
+		if _wand_press_age < WAND_DRAG_HOLD:
+			return true
+	_track_bag_pointer(event.position)
 	return true
+
+
+func _step_wand_press(dt: float) -> void:
+	if _wand_press_age < 0.0:
+		return
+	if not _can_use_scene_controls():
+		_cancel_bag_drag()
+		return
+	var before := _wand_press_age
+	_wand_press_age += dt
+	if before < WAND_DRAG_HOLD and _wand_press_age >= WAND_DRAG_HOLD:
+		_track_bag_pointer(_wand_press_pointer)
+
+
+func _track_bag_pointer(point: Vector2) -> void:
+	if point.distance_to(_drag_start) < 9.0 and hud.dragged_item.is_empty():
+		return
+	if hud.dragged_item.is_empty() and is_instance_valid(_drag_world_art):
+		_drag_world_art.self_modulate.a = 0.0
+	hud.dragged_item = _drag_id
+	if _drag_slot >= 0 and hud.tool_down and hud.wheel_open \
+			and point.distance_to(hud.screen(hud.wheel_center())) > 165.0*hud.vitals_scale(get_viewport_rect().size):
+		hud.wheel_open = false
+		hud.tool_down = false
+	_drag_follow.retarget(point,hud.vitals_scale(get_viewport_rect().size))
+	hud.drag_screen = _drag_follow.current
+	hud.queue_redraw()
 
 
 func _update_drag_presentation(dt: float) -> void:
@@ -1756,23 +1784,27 @@ func _body_at_screen(screen: Vector2) -> EntityBody:
 
 func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	if event.pressed:
-		if not hud.bag_open or not _can_use_scene_controls():
+		if not _can_use_scene_controls():
 			return false
+		var hit: String = hud.hit(event.position)
 		var slot := _bag_slot_at(event.position)
-		var ground_tool := _showcase_tool_at(event.position)
-		if hud.hit(event.position) == "WAND_SLOT" and projection.carried and hud.active_tool() == "wand":
+		var ground_tool := _showcase_tool_at(event.position) if hud.bag_open else ""
+		if hit == "WAND_SLOT" and projection.carried and hud.active_tool() == "wand":
 			_drag_id = DRAG_WAND
-			_drag_slot = 0 # Carried tool, not a consumable slot.
-			hud.mouse_down(event.position)
-		elif tool_showcase_enabled and hud.hit(event.position) == "WAND_SLOT" and 				hud.active_tool() != "wand" and tool_is_carried(hud.active_tool()):
-			_drag_id = DRAG_PREVIEW_PREFIX + hud.active_tool()
-			_drag_slot = 0
-			hud.mouse_down(event.position)
+			_drag_slot = 0 # Equipped tool, independent of the backpack.
+			_wand_press_age = 0.0
+			_wand_press_pointer = event.position
 		elif _ground_wand_hit(event.position):
 			if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position):
 				return true # This is a grab, not a cast or a consumable use.
 			_drag_id = DRAG_WAND
 			_drag_slot = -1
+		elif not hud.bag_open:
+			return false
+		elif tool_showcase_enabled and hit == "WAND_SLOT" and hud.active_tool() != "wand" and tool_is_carried(hud.active_tool()):
+			_drag_id = DRAG_PREVIEW_PREFIX + hud.active_tool()
+			_drag_slot = 0
+			hud.mouse_down(event.position)
 		elif not ground_tool.is_empty():
 			if not _ground_tool_reachable(_showcase_ground[ground_tool]["point"]):
 				return true
@@ -1828,40 +1860,77 @@ func _ground_wand_hit(screen: Vector2) -> bool:
 
 
 func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
+	if not _can_use_scene_controls():
+		return
+	var hit: String = hud.hit(screen)
 	if _drag_slot >= 0:
-		# A release on a wheel icon still chooses that tool. Only an explicit
-		# drag onto reachable ground drops the wand while the backpack is open.
-		if hud.wheel_open:
-			var radial_hit := hud.wheel_slot_at(screen) >= 0 or (tool_showcase_enabled and hud.wheel_center_hit(screen))
-			hud.mouse_up(screen)
-			if radial_hit:
-				return
-		if not moved or not hud.bag_open or not _can_use_scene_controls() or not hud.hit(screen).is_empty():
+		if _wand_press_age < WAND_DRAG_HOLD:
+			if hit == "WAND_SLOT":
+				hud.mouse_down(screen)
+				hud.mouse_up(screen)
 			return
-		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
+		if not moved or not hit.is_empty():
+			return
+		var point := _wand_floor_point(screen)
 		var height: float = actor.motion.elevation
-		point.y += height
-		if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor, point, height):
-			return
-		if projection.drop_at(point, _entity_location(point)):
-			_refresh_ground_wand_art()
-			_start_downward_drop(_wand_drop_motion,point,height,WAND_RELEASE_LIFT)
-			_wand_settle_offset = _release_lag(screen)
-			_wand_release_lean = hud.drag_tilt
-			_ground_wand.rotation = -.50 + _wand_release_lean
-			_ground_wand.position = point-Vector2(0,_wand_drop_motion.elevation+5.0)+_wand_settle_offset
-			_ground_wand.show()
-	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
-		if _ground_tool_reachable(projection.ground_position) \
-			and projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
+		if point.is_finite() and projection.drop_at(point, _entity_location(point)):
+			_settle_wand_at(point,height,screen)
+		return
+	if not moved or not _ground_tool_reachable(projection.ground_position):
+		return
+	if hit == "WAND_SLOT":
+		if projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
 			_ground_wand.hide()
 			hud.activate_tool("wand")
+	elif hit.is_empty():
+		var point := _wand_floor_point(screen)
+		if point.is_finite():
+			_settle_wand_at(point,actor.motion.elevation,screen)
+
+
+func _wand_floor_point(screen: Vector2) -> Vector2:
+	var point := get_viewport().get_canvas_transform().affine_inverse() * screen
+	var height: float = actor.motion.elevation
+	point.y += height
+	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
+		return Vector2.INF
+	return point
+
+
+func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
+	projection.ground_position = point
+	projection.ground_location_id = _entity_location(point)
+	_refresh_ground_wand_art()
+	_start_downward_drop(_wand_drop_motion,point,height,WAND_RELEASE_LIFT)
+	_wand_settle_offset = _release_lag(screen)
+	_wand_release_lean = hud.drag_tilt
+	_ground_wand.rotation = -.50 + _wand_release_lean
+	_ground_wand.position = point-Vector2(0,_wand_drop_motion.elevation+5.0)+_wand_settle_offset
+	_ground_wand.show()
 
 
 func _step_ground_wand_drop(dt: float) -> void:
+	var player_step: Vector2 = actor.position - _wand_last_player_position
+	_wand_last_player_position = actor.position
 	if projection.carried or not _ground_wand.visible:
 		return
 	var point := projection.ground_position
+	# The wand owns a projection field rather than a generic item body. Let
+	# normal footsteps nudge that same field, without inventing a second wand.
+	if _wand_drop_motion.grounded and actor.motion.grounded and _drag_id != DRAG_WAND \
+			and absf(_wand_drop_motion.elevation-actor.motion.elevation) <= 4.0 \
+			and player_step.is_finite() and player_step.length_squared() <= 196.0 \
+			and projection.ground_location_id == _entity_location(actor.position):
+		var gap: Vector2 = point - actor.position
+		var axis := gap.normalized() if not gap.is_zero_approx() else player_step.normalized()
+		var overlap: float = actor.foot_radius() + WAND_FOOT_RADIUS - gap.length()
+		var advance := minf(overlap,player_step.dot(axis))
+		if advance > .01:
+			var nudged := point + axis * advance
+			if _can_drop_at(actor,nudged,_wand_drop_motion.elevation):
+				point = nudged
+				projection.ground_position = point
+				projection.ground_location_id = _entity_location(point)
 	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY,_decks,WAND_REBOUND)
 	var follow := 1.0-exp(-dt*19.0)
 	_wand_settle_offset = _wand_settle_offset.lerp(Vector2.ZERO,follow)
