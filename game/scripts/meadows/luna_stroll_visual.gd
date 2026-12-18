@@ -192,7 +192,9 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 	else:
 		if key != _gait_bank:
 			var old_clip: Dictionary = _catalog.get(_gait_bank, {})
-			gait_ms = fposmod(gait_ms, _duration(old_clip)) / _duration(old_clip) * _duration(clip)
+			# Keep completed cycles across turns. Wrapping here would make the
+			# first 60 ms of every later cycle look like a start from rest.
+			gait_ms = gait_ms / _duration(old_clip) * _duration(clip)
 			_gait_bank = key
 		gait_ms += distance * (3.85 if running else 8.0)
 		var frames: Array = clip["frames"]

@@ -15,6 +15,19 @@ func _test() -> void:
 	meadow.set_test_input(Vector2.ZERO)
 	await physics_frame
 	var luna = meadow.moon
+	# A fresh walk starts on a passing foot. Turning just after a full
+	# stride must keep the contact cel, including across the sprint bank.
+	luna.show_pose(Vector2.ZERO,0.,false,0.)
+	luna.show_pose(Vector2.RIGHT,1.,false,0.)
+	assert(luna._step_slot == 3)
+	luna.show_pose(Vector2.RIGHT,97.,false,0.)
+	assert(luna._step_slot == 0)
+	luna.show_pose(Vector2(1,1),1.,false,0.)
+	assert(luna._step_slot == 0 and luna.direction == &"south_east")
+	luna.show_pose(Vector2.RIGHT,1.,true,0.)
+	luna.show_pose(Vector2.RIGHT,1.,false,0.)
+	assert(luna._step_slot == 0)
+	luna.show_pose(Vector2.ZERO,0.,false,0.)
 	for direction: StringName in luna.DIRECTIONS:
 		assert(luna._idle[String(direction)].resource_path.ends_with("/empty/idle/%s.webp" % direction))
 		var walk: Dictionary = luna._verified_locomotion("empty/walk/%s" % direction)
