@@ -8,6 +8,8 @@
 
 ## Где продолжаем
 
+18.12: [утверждены общие законы и лор скрытых слоёв](../manual/06_HIDDEN_LAYER_LAWS.md). Геометрию Изнанки проверять отдельно от глаз, Фонаря, Призмы и ночи. Новые адреса и пробные окна из этой записи не следуют.
+
 [Чек-лист исправлений после первого плейтеста](MEADOWS_PLAYTEST_2026-12-17.md): управление, взлом, рюкзак, параметры, кадры Луны и рабочие интерфейсы.
 
 [Вход в проект](README.md) · [управление и тесты](../../game/scenes/meadows/README.md) · [мануал](../manual/00_LUNA_PRODUCTION_MANUAL.md) · [глава II](../scenario/02_GREAT_MEADOWS.md) · [правила интерфейса](../design/INTERACTION_AND_UI_MANIFEST.md) · [скрытые слои](../design/HIDDEN_LAYERS_EXPERIENCE_MANIFEST.md) · [заклинания, зелья и музыка](../design/SPELL_ALCHEMY_MUSIC_ACCEPTANCE.md).
