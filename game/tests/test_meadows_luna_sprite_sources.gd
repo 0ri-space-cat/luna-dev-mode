@@ -36,7 +36,7 @@ func _test() -> void:
 			assert(is_equal_approx(luna.palette.pose_material.get_shader_parameter(&"outer_inset"),inset))
 			if walk_trial:
 				assert(luna.palette.pose_material.get_shader_parameter(&"ink_delta") == Vector3.ZERO)
-				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta") == Vector3.ZERO)
+				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta").y > 0.0)
 				assert(luna.palette.pose_material.get_shader_parameter(&"outline_taper") == 0.0)
 			assert(not luna._sprite.flip_h)
 			assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)
@@ -58,6 +58,8 @@ func _test() -> void:
 				luna.gait_ms = phase + 1.0
 				luna.show_pose(heading, .1, true, 0.0)
 				assert(luna.palette.pose_material.get_shader_parameter(&"outer_inset") == 0.0)
+				assert(luna.palette.pose_material.get_shader_parameter(&"fabric_delta").y > 0.0)
+				assert(luna.palette.pose_material.get_shader_parameter(&"ink_delta") == Vector3.ZERO)
 				assert(luna.visual_state == "run" and luna.source_key == run_key)
 				assert(luna._sprite.texture == luna._motion_cel(run_key, trial, slot))
 				assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)
