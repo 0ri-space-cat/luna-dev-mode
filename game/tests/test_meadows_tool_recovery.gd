@@ -53,7 +53,21 @@ func _trial(id: String, other: String) -> void:
 	var tool: Vector2 = hud.tool_center()
 	assert(hud.activate_tool(id))
 	_key(KEY_I)
-	var drop: Vector2 = root.get_canvas_transform() * (scene.actor.position + Vector2(63,63))
+	var drop_world: Vector2 = scene.actor.position + Vector2(63,63)
+	var drop: Vector2 = root.get_canvas_transform() * drop_world
+	# Stand a real physics wall between Luna and the drop point, clear of both feet.
+	var wall_point: Vector2 = scene.actor.position.lerp(drop_world,.5)
+	var wall := {"bounds":Rect2(wall_point - Vector2(4,36),Vector2(8,72)),"height":180.0,"layer":1}
+	scene._walls.append(wall)
+	var collider: StaticBody2D = scene._build_wall(wall)
+	await physics_frame
+	await physics_frame
+	assert(not scene.actor._clear_step(drop_world,0.0))
+	_drag(tool,drop)
+	assert(scene.tool_is_carried(id) and hud.active_tool() == id, "Drop cannot cross the wall")
+	collider.collision_layer = 0
+	await physics_frame
+	await physics_frame
 	_drag(tool,drop)
 	assert(not scene.tool_is_carried(id))
 	for i in 75:
@@ -77,6 +91,20 @@ func _trial(id: String, other: String) -> void:
 	assert(hud.slot_selected == 0)
 	var icon: Sprite2D = scene._ground_wand if id == "wand" else scene._showcase_ground[id]["icon"]
 	var grab := icon.get_global_transform_with_canvas().origin
+	collider.collision_layer = 1
+	await physics_frame
+	await physics_frame
+	assert(not scene.actor._clear_step(drop_world,0.0))
+	_mouse(grab,true)
+	assert(scene._drag_id.is_empty(), "An unreachable tool must not enter the drag state")
+	_move(tool)
+	_mouse(tool,false)
+	assert(not scene.tool_is_carried(id) and hud.active_tool() == other and hud.slot_selected == 0 and hud.items[0] == "HEALTH_POTION")
+	scene._walls.erase(wall)
+	scene._surfaces.pop_back()
+	collider.queue_free()
+	await physics_frame
+	await physics_frame
 	_mouse(grab,true)
 	_move(tool)
 	_key(KEY_ESCAPE)

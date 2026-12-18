@@ -1474,6 +1474,7 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 		if not hud.bag_open or not _can_use_scene_controls():
 			return false
 		var slot := _bag_slot_at(event.position)
+		var ground_tool := _showcase_tool_at(event.position)
 		if hud.hit(event.position) == "WAND_SLOT" and projection.carried and hud.active_tool() == "wand":
 			_drag_id = DRAG_WAND
 			_drag_slot = 0 # Carried tool, not a consumable slot.
@@ -1482,11 +1483,15 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			_drag_id = DRAG_PREVIEW_PREFIX + hud.active_tool()
 			_drag_slot = 0
 			hud.mouse_down(event.position)
-		elif _can_grab_ground_wand(event.position):
+		elif _ground_wand_hit(event.position):
+			if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position):
+				return true # This is a grab, not a cast or a consumable use.
 			_drag_id = DRAG_WAND
 			_drag_slot = -1
-		elif not _showcase_tool_at(event.position).is_empty():
-			_drag_id = DRAG_PREVIEW_PREFIX + _showcase_tool_at(event.position)
+		elif not ground_tool.is_empty():
+			if not _ground_tool_reachable(_showcase_ground[ground_tool]["point"]):
+				return true
+			_drag_id = DRAG_PREVIEW_PREFIX + ground_tool
 			_drag_slot = -1
 		elif slot >= 0:
 			if backpack.items[slot].is_empty() or not backpack.slot_solid(slot):
@@ -1530,9 +1535,8 @@ func _refresh_ground_wand_art() -> void:
 	_ground_wand.scale = Vector2.ONE * (46.0 / maxf(_ground_wand.texture.get_width(), _ground_wand.texture.get_height()))
 
 
-func _can_grab_ground_wand(screen: Vector2) -> bool:
-	return not projection.carried and _wand_drop_motion.grounded and _ground_wand.visible and hud.hit(screen).is_empty() \
-		and actor.position.distance_to(projection.ground_position) <= WandPolicy.REACH_PX \
+func _ground_wand_hit(screen: Vector2) -> bool:
+	return not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
 		and _ground_wand.get_rect().has_point(_ground_wand.get_global_transform_with_canvas().affine_inverse() * screen)
 
 
@@ -1559,7 +1563,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			_ground_wand.position = point - Vector2(0,height+5.0)
 			_ground_wand.show()
 	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
-		if actor._clear_step(projection.ground_position, actor.motion.elevation) \
+		if _ground_tool_reachable(projection.ground_position) \
 			and projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
 			_ground_wand.hide()
 			hud.activate_tool("wand")
@@ -1588,8 +1592,7 @@ func _showcase_tool_at(screen: Vector2) -> String:
 		var item: Dictionary = _showcase_ground[id]
 		var icon: Sprite2D = item["icon"]
 		var image_rect := icon.get_global_transform_with_canvas() * icon.get_rect()
-		var near: Vector2 = item["point"]
-		if image_rect.grow(5.0).has_point(screen) and actor.position.distance_to(near) <= WandPolicy.REACH_PX:
+		if image_rect.grow(5.0).has_point(screen):
 			return id
 	return ""
 
@@ -1658,12 +1661,17 @@ func _place_showcase_tool(id: String, point: Vector2, height: float) -> bool:
 	return true
 
 
+func _ground_tool_reachable(point: Vector2) -> bool:
+	return actor.position.distance_to(point) <= WandPolicy.REACH_PX \
+		and actor._clear_step(point, actor.motion.elevation)
+
+
 func _pick_showcase_tool(id: String) -> bool:
 	if not tool_showcase_enabled or not _showcase_ground.has(id):
 		return false
 	var item: Dictionary = _showcase_ground[id]
 	var position_2d: Vector2 = item["point"]
-	if actor.position.distance_to(position_2d) > WandPolicy.REACH_PX or not actor._clear_step(position_2d,actor.motion.elevation):
+	if not _ground_tool_reachable(position_2d):
 		return false
 	item["node"].queue_free()
 	_showcase_ground.erase(id)
