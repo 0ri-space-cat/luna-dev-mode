@@ -32,5 +32,5 @@ static func visual(id: String) -> Texture2D:
 		return null
 	if not _visuals.has(id):
 		var source: Texture2D = PRISM if id == "prism" else load(ROOT + id + ".webp")
-		_visuals[id] = SmallArt.sampling_texture(source)
+		_visuals[id] = SmallArt.item_texture(source)
 	return _visuals[id] as Texture2D

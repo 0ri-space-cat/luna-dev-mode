@@ -16,6 +16,10 @@ var _original_aa := Pixel.antialiasing
 @onready var window := get_window()
 
 
+func _enter_tree() -> void:
+	SmallArt.compare_items = true
+
+
 func _ready() -> void:
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS

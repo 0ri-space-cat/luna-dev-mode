@@ -39,12 +39,12 @@ func _test() -> void:
 		var tex := spr.texture
 		now.append(tex)
 		assert(spr.texture_filter==CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
-		assert(tex.get_size()==old[i].get_size() and Sampling.sampling_texture(old[i])==tex)
+		assert(tex.get_size()==old[i].get_size() and tex==old[i])
 		var src := old[i].get_image()
 		var result := tex.get_image()
 		assert(not src.has_mipmaps())
 		if DisplayServer.get_name() != "headless":
-			assert(result.has_mipmaps())
+			assert(not result.has_mipmaps())
 			result.clear_mipmaps()
 			src.convert(Image.FORMAT_RGBA8)
 			result.convert(Image.FORMAT_RGBA8)
@@ -64,18 +64,18 @@ func _test() -> void:
 	for s: Sprite2D in sprites:
 		projected.append(s.get_global_transform_with_canvas().origin)
 	print("ITEM centers: ",projected)
-	for state in 3:
-		for i in sprites.size():
-			if state==0:
-				sprites[i].texture = old[i]
-			elif state==1:
-				var previous := old[i].get_image().duplicate() as Image
-				previous.generate_mipmaps()
-				sprites[i].texture = ImageTexture.create_from_image(previous)
-			else:
-				sprites[i].texture = now[i]
-			sprites[i].texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if state==0 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		if not dest.is_empty():
+	if not dest.is_empty():
+		for state in 3:
+			for i in sprites.size():
+				if state==0:
+					sprites[i].texture = Sampling.sampling_texture(old[i])
+				elif state==1:
+					var previous := old[i].get_image().duplicate() as Image
+					previous.generate_mipmaps()
+					sprites[i].texture = ImageTexture.create_from_image(previous)
+				else:
+					sprites[i].texture = now[i]
+				sprites[i].texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if state==2 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			for step in 7:
 				var drift := Vector2(step*.23,step*.077)
 				for i in 2:
@@ -86,7 +86,7 @@ func _test() -> void:
 				await _take(dest,"%d-%02d"%[state,step])
 	assert(scene.hud.art("inventory/items/donut")==now[0] and scene.hud.art("inventory/items/potion")==now[1])
 	assert(scene.hud.wand_sampling_art()==now[2])
-	print("SMALL ART OK — same full-size pixels, shared filtered textures, real tiny items")
+	print("SMALL ART OK — same full-size pixels, shared originals without mipmaps, real tiny items")
 	scene.queue_free()
 	await process_frame
 	quit(0)

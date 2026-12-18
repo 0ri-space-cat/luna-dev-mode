@@ -5,6 +5,14 @@ const MAX_CACHE := 96
 static var _mipped: Dictionary = {}
 
 
+# The comparison build needs mutable copies to cycle A/B/C on the fly.
+static var compare_items := false
+
+
+static func item_texture(source: Texture2D) -> Texture2D:
+	return sampling_texture(source) if compare_items else source
+
+
 static func sampling_texture(source: Texture2D) -> Texture2D:
 	if source == null:
 		return null

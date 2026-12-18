@@ -350,7 +350,7 @@ func toggle_world_map() -> void:
 func art(key: String) -> Texture2D:
 	if not _art.has(key):
 		var source := load(ROOT + key + ".webp") as Texture2D
-		_art[key] = SmallArt.sampling_texture(source) if key.begins_with("inventory/items/") else source
+		_art[key] = SmallArt.item_texture(source) if key.begins_with("inventory/items/") else source
 	return _art[key]
 
 func logical(point: Vector2) -> Vector2:
@@ -1050,7 +1050,7 @@ func wand_presentation() -> Dictionary:
 
 
 func wand_sampling_art() -> Texture2D:
-	return SmallArt.sampling_texture(wand_presentation()["art"])
+	return SmallArt.item_texture(wand_presentation()["art"])
 
 
 func catalog_label(id: String) -> String:
