@@ -132,6 +132,7 @@ uniform vec2 idle_chest = vec2(0.0);
 uniform vec2 head_source = vec2(0.0);
 uniform vec2 head_target = vec2(0.0);
 uniform vec2 head_scale = vec2(1.0);
+uniform vec2 head_fade = vec2(97.0,117.0);
 
 float idle_falloff(vec2 p, vec2 c, vec2 radii) {
 	return 1.0 - smoothstep(0.14, 1.0, length((p - c) / radii));
@@ -150,10 +151,10 @@ void vertex() {
 void fragment() {
 	vec2 sample_uv = UV;
 	vec2 at = UV / TEXTURE_PIXEL_SIZE;
-	if (at.y < 117.0) {
+	if (at.y < head_fade.y) {
 		vec2 matched = head_source + (at - head_target) / head_scale;
 		sample_uv = mix(UV, matched * TEXTURE_PIXEL_SIZE,
-			1.0 - smoothstep(97.0, 117.0, at.y));
+			1.0 - smoothstep(head_fade.x, head_fade.y, at.y));
 	}
 	if (idle_weight > 0.0) {
 		vec2 p = UV / TEXTURE_PIXEL_SIZE;

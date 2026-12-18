@@ -39,6 +39,10 @@ func _test() -> void:
 		assert(walk.status == ("playtest_f6" if walk_trial else "hand_verified"))
 		assert(walk.registration == "whole_registered_f6" and walk.frames.size() == 4)
 		var heading := Vector2.from_angle(luna.DIRECTIONS.find(direction) * PI / 4.0)
+		var master: Image = luna._idle[String(direction)].get_image()
+		var unit: float = luna.IDLE_HEIGHT_WORLD * luna._pose_scale(direction,"idle",0) / master.get_height()
+		var rest_height := (master.get_height() - _top(master)) * unit
+		var step_scale := Vector2.ZERO
 		var total := 0.0
 		for slot in range(4):
 			luna._gait_bank = "empty/walk/%s" % direction
@@ -54,10 +58,16 @@ func _test() -> void:
 				assert(luna.palette.pose_material.get_shader_parameter(&"outline_taper") == 0.0)
 			assert(not luna._sprite.flip_h)
 			assert((luna._sprite.position + Vector2(121,298)*density*luna._sprite.scale).length() < .001)
+			if slot == 0:
+				step_scale = luna._sprite.scale
+			assert(step_scale.is_equal_approx(luna._sprite.scale))
+			var height: float = (walk.pivot[1] - _top(cel.get_image())) * step_scale.y
+			assert(absf(height/rest_height - 1.0) < .018, "%s / %d: %f vs %f" % [direction,slot,height,rest_height])
 			total += float(walk.frames[slot].ms)
 		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
 		assert(luna.visual_state == "idle" and luna._landing_time > 0.0)
 		assert(luna._sprite.texture is ImageTexture)
+		assert(step_scale.is_equal_approx(luna._sprite.scale))
 		luna.advance_idle(.08,true)
 		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
 		assert(luna._sprite.texture == luna._idle[String(direction)])
@@ -127,3 +137,11 @@ func _test() -> void:
 			assert(root.get_texture().get_image().save_png(dest.path_join("meadows-run-%s.png" % direction)) == OK)
 	print("MEADOWS LUNA SOURCES OK: 8 idles/walks/casts, 4 trial sprints and 2 unchanged profile sprints; registration and raw trial ink verified.")
 	quit()
+
+
+func _top(image: Image) -> int:
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x,y).a >= .5:
+				return y
+	return image.get_height()

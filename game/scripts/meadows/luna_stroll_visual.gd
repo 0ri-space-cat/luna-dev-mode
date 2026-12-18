@@ -213,7 +213,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
 		visual_scale_factor = _pose_scale(direction, next_state, slot)
 		if _registered_walk(clip):
-			visual_scale_factor = _pose_scale(direction,"idle",0)
+			visual_scale_factor = _registered_scale(clip)
 		visual_state = next_state
 		# The archived westward empty-hand locomotion cels are east-facing.
 		# Correct their display handedness only here, never in an item bank or idle.
@@ -228,10 +228,15 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		# Settle on a single complete passing cel. Idle state keeps its own
 		# texture/anchor; no mixed frame is written into the pose cache.
 		_sprite.texture = _motion_cel(walk_key, walk, passing)
-		_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * visual_scale_factor * body_visual_size
+		_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * _registered_scale(walk) * body_visual_size
 		_sprite.position = -Vector2(float(walk.pivot[0]),float(walk.pivot[1])) * _sprite.scale - Vector2(0,elevation)
 		_apply_edge_finish(walk_key, _sprite.texture)
 		palette.select(walk_key, passing)
+
+# Calibrate a complete bank once relative to the idle for that facing.
+# The landing pose must use the same scale even though input has stopped.
+func _registered_scale(clip: Dictionary) -> float:
+	return _pose_scale(direction,"idle",0) * float(clip.get("stride_scale",1.0))
 
 func _registered_walk(clip: Dictionary) -> bool:
 	return clip.get("registration", "") == "whole_registered_f6"

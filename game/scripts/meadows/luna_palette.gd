@@ -39,6 +39,9 @@ func select(bank: String, slot: int) -> void:
 	pose_material.set_shader_parameter(&"head_source", Vector2(fit[0][0],fit[0][1]))
 	pose_material.set_shader_parameter(&"head_target", Vector2(fit[1][0],fit[1][1]))
 	pose_material.set_shader_parameter(&"head_scale", Vector2(fit[2][0],fit[2][1]))
+	# Blend the registered head back into its own torso in source pixels.
+	var fade: Array = row.get("head_fade",[97.0,117.0])
+	pose_material.set_shader_parameter(&"head_fade",Vector2(fade[0],fade[1]))
 	var y: Array = row.get("y", [0.0, 620.0])
 	var colors: Array = row.get("rgb", [])
 	pose_material.set_shader_parameter(&"cel_y", Vector2(y[0], y[1]))
