@@ -223,8 +223,8 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_label(self,Rect2(85,33,168,18),title.to_upper(),12)
-	_label(self,Rect2(85,51,162,10),str(spec.get("subtitle","")),6)
-	_label(self,Rect2(85,63,176,11),"ID: " + target.to_lower(),7,MUTED)
+	_label(self,Rect2(85,51,162,10),str(spec.get("subtitle","")),8)
+	_label(self,Rect2(85,63,176,11),"ID: " + target.to_lower(),8,MUTED)
 	_hit(self,Rect2(261,33,29,30),"Закрыть",func(): dismissed.emit())
 	_hit(self,Rect2(166,354-lift,124,29),"Сохранить",func(): submitted.emit(id,pending.duplicate()))
 	if compact:
@@ -291,8 +291,16 @@ func place_near(near: Vector2, screen_size: Vector2) -> void:
 func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> void:
 	# Port the cost order from placement36_reference.py, using viewport rects.
 	var margin := Vector2(15,14)
-	var factor := minf(1.0,minf((screen_size.x-2.0*margin.x)/size.x,(screen_size.y-2.0*margin.y)/size.y))
-	scale = Vector2.ONE*maxf(.1,factor)
+	# canvas_items stretches *after* the window's logical layout. Compensate
+	# here so bitmap tabs, thin panel borders and glyphs share the destination
+	# pixel grid, instead of all being resampled at e.g. 0.8×. On a truly tiny
+	# window still prioritize fitting the panel and its controls on screen.
+	var raster := get_viewport().get_final_transform() if is_inside_tree() else Transform2D.IDENTITY
+	var device := maxf(.01,raster.x.length())
+	var integer_raster_scale := clampf(roundf(device),1.0,2.0)
+	var nearest_native := integer_raster_scale/device
+	var fit := minf((screen_size.x-2.0*margin.x)/size.x,(screen_size.y-2.0*margin.y)/size.y)
+	scale = Vector2.ONE*maxf(.1,minf(nearest_native,fit))
 	var dim := size*scale
 	var edge := (screen_size-dim-margin).max(margin)
 	var cy := target.get_center().y
@@ -319,7 +327,7 @@ func place_around(target: Rect2, screen_size: Vector2, avoid: Array[Rect2]) -> v
 				cost += r.intersection(obstacle).get_area()*5.0
 			if cost < best:
 				best=cost
-				position=Vector2(x,y).floor()
+				position = raster.affine_inverse()*(raster*Vector2(x,y)).round()
 
 # Slice the existing tab art; nothing is redrawn or removed from the atlas.
 # A late tool can still expose all six slots, including Appearance.
@@ -401,7 +409,7 @@ func show_tab(tab: String) -> void:
 		_set_row_caption(row,false)
 		var icon := _parameter_icon(key)
 		if icon != null:
-			var glyph := _texture(row,icon,Rect2(2,1,24,24))
+			var glyph := _texture(row,SmallArt.sampling_texture(icon),Rect2(2,1,24,24))
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var kind: String = field.get("kind","")
 		if kind == "bool":
@@ -539,7 +547,7 @@ func _focus_target_control(field: Dictionary, mode: String) -> void:
 	var drop := OptionButton.new()
 	drop.fit_to_longest_item = false
 	drop.clip_text = true
-	_relation_button(drop,8)
+	_relation_button(drop,11)
 	_relation_popup(drop.get_popup())
 	for option: Dictionary in field["choices"]:
 		var id: String = option["value"]
@@ -566,7 +574,7 @@ func _relation_skin(fill: Color, edge: Color) -> StyleBoxFlat:
 
 
 func _relation_button(button: Button, size_pt: int) -> void:
-	button.add_theme_font_override("font", PIXEL)
+	button.add_theme_font_override("font", ThemeDB.fallback_font)
 	button.add_theme_font_size_override("font_size", size_pt)
 	button.add_theme_color_override("font_color", INK)
 	for state in ["normal","hover","pressed"]:
@@ -575,8 +583,8 @@ func _relation_button(button: Button, size_pt: int) -> void:
 
 
 func _relation_popup(popup: PopupMenu) -> void:
-	popup.add_theme_font_override("font", PIXEL)
-	popup.add_theme_font_size_override("font_size", 9)
+	popup.add_theme_font_override("font", ThemeDB.fallback_font)
+	popup.add_theme_font_size_override("font_size", 13)
 	popup.add_theme_color_override("font_color", INK)
 	popup.add_theme_stylebox_override("panel", _relation_skin(Color("#36214b"),Color("#9c77bd")))
 	popup.add_theme_stylebox_override("hover", _relation_skin(Color("#664083"),Color("#694689")))
@@ -595,20 +603,22 @@ func _draw_relationship_cards() -> void:
 		list.add_child(row)
 		var icon := _relation_icons.get(key) as Texture2D
 		if icon != null:
-			var thumb := _texture(row,SmallArt.sampling_texture(icon),Rect2(7,7,22,22))
+			var thumb := _texture(row,SmallArt.sampling_texture(icon),Rect2(7,5,26,26))
 			thumb.name = "RelationIcon"
 			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var left := 34.0 if icon != null else 10.0
 		var caption := str(_relation_targets.get(key,key))
-		var space := 85.0-left
-		var pts := 9 if PIXEL.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,9).x <= space else 8
-		_label(row,Rect2(left,0,space,36),caption,pts)
+		var space := 91.0-left
+		var label := _label(row,Rect2(left,0,space,36),caption,13)
+		label.add_theme_font_override("font",ThemeDB.fallback_font)
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		row.tooltip_text = caption
 		var relation := OptionButton.new()
 		relation.name = "RelationValue"
 		relation.fit_to_longest_item = false
 		relation.clip_text = true
-		_relation_button(relation,8)
+		_relation_button(relation,12)
 		_relation_popup(relation.get_popup())
 		var codes := RELATION_LABELS.keys()
 		if _relationship_cards[key] == "LOVE":
@@ -622,12 +632,12 @@ func _draw_relationship_cards() -> void:
 			_relationship_cards[key] = codes[index]
 			_stage_relations())
 		row.add_child(relation)
-		_layout(relation,Rect2(87,5,129,26))
+		_layout(relation,Rect2(93,5,123,26))
 		var remove := Button.new()
 		remove.name = "RelationRemove"
 		remove.text = "×"
 		remove.tooltip_text = "Удалить"
-		_relation_button(remove,10)
+		_relation_button(remove,13)
 		remove.add_theme_stylebox_override("hover",_relation_skin(Color("#9b4168"),Color("#ee94ba")))
 		row.add_child(remove)
 		_layout(remove,Rect2(222,7,23,22))
@@ -691,7 +701,7 @@ func _parameter_icon(key: String) -> Texture2D:
 	if slot < 0:
 		return null
 	if not _parameter_icons.has(slot):
-		_parameter_icons[slot] = SmallArt.sampling_texture(_cut(PARAMETER_ART,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64)))
+		_parameter_icons[slot] = _cut(PARAMETER_ART,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64))
 	return _parameter_icons[slot]
 
 

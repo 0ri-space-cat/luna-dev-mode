@@ -61,7 +61,30 @@ func _test() -> void:
 	var target: Sprite2D = world._fox_cel
 	assert(world._open_ordinary_item(target.get_global_transform_with_canvas().origin))
 	world.editor.show_tab("Отношения")
+	var raster := root.get_final_transform()
+	assert(is_equal_approx(raster.x.length()*world.editor.scale.x,1.0))
+	var pixel_origin: Vector2 = raster*world.editor.position
+	assert(pixel_origin.is_equal_approx(pixel_origin.round()))
+	var editor_rect: Rect2 = world.editor.get_global_rect()
+	assert(root.get_visible_rect().encloses(editor_rect))
+	for child: Node in world.editor.list.get_children():
+		var value := child.get_node_or_null("RelationValue") as OptionButton
+		if value == null: continue
+		var font := value.get_theme_font("font")
+		var points := value.get_theme_font_size("font_size")
+		for i in value.item_count:
+			assert(font.get_string_size(value.get_item_text(i),HORIZONTAL_ALIGNMENT_LEFT,-1,points).x < value.size.x-32.0)
 	await _capture("04 — Значки отношений")
+	if not proof.is_empty():
+		var pane := Rect2i(raster*world.editor.get_global_rect()).grow(6)
+		var native := root.get_texture().get_image().get_region(pane)
+		assert(native.save_png(proof.path_join("Отношения — нативный фрагмент.png"))==OK)
+	var original := root.size
+	root.size = Vector2i(1024,640) if original.x==1280 else Vector2i(1280,800)
+	for i in 12: await process_frame
+	assert(is_equal_approx(root.get_final_transform().x.length()*world.editor.scale.x,1.0))
+	root.size = original
+	for i in 12: await process_frame
 	world.editor.show_tab("Разум")
 	await _capture("05 — Параметры и глифы")
 	world.close_target()

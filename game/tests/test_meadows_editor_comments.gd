@@ -10,6 +10,8 @@ func _initialize() -> void:
 
 func _test() -> void:
 	var path := OS.get_environment("HACK_COMMENT_QA_PATH")
+	root.content_scale_size = Vector2i(1280,800)
+	root.size = Vector2i(1280,800)
 	if not path.is_empty():
 		root.content_scale_size = Vector2i(1280,720)
 		root.size = Vector2i(1280,720)
