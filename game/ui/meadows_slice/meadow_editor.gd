@@ -751,9 +751,9 @@ func _create_comment_panel() -> void:
 	card.border_color = Color("#ca8cfa")
 	card.set_border_width_all(1)
 	card.set_corner_radius_all(8)
-	card.shadow_color = Color("#180c29a8")
-	card.shadow_size = 5
-	card.shadow_offset = Vector2(0,3)
+	card.shadow_color = Color("#180c2930")
+	card.shadow_size = 8
+	card.shadow_offset = Vector2(0,2)
 	_comment_panel.add_theme_stylebox_override("panel",card)
 	add_child(_comment_panel)
 	_comment_face = _texture(_comment_panel,COMMENT_LUNA,Rect2(9,15,COMMENT_PORTRAIT_EDGE,COMMENT_PORTRAIT_EDGE))
@@ -843,8 +843,8 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 		return
 	var bounds := _comment_bounds(row.get_global_rect(), get_global_rect(), get_viewport_rect().size,
 		COMMENT_SIZE * scale, comment_avoid, line)
-	_comment_panel.position = (bounds.position - get_global_rect().position) / scale
-	_comment_panel.size = bounds.size / scale
+	_comment_panel.position = ((bounds.position - get_global_rect().position) / scale).round()
+	_comment_panel.size = (bounds.size / scale).floor()
 	var compact := _comment_panel.size.x < COMMENT_SIZE.x - 1.0
 	if compact:
 		_layout(_comment_face,Rect2(9,5,COMMENT_PORTRAIT_EDGE,COMMENT_PORTRAIT_EDGE))
@@ -858,6 +858,7 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 		return
 	_comment_face.texture = _comment_portrait if _comment_portrait != null else COMMENT_LUNA
 	var native_sticker := _comment_face.texture.get_size() == Vector2.ONE * COMMENT_PORTRAIT_EDGE
+	_comment_face.material = _tab_material if _comment_face.texture == COMMENT_LUNA else null
 	_comment_face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if native_sticker else CanvasItem.TEXTURE_FILTER_LINEAR
 	_comment_face.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED if native_sticker else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_comment_name.text = "ЛУНА" if _comment_speaker == "luna" else _comment_speaker.to_upper()
@@ -886,10 +887,15 @@ static func _comment_bounds(row: Rect2, editor: Rect2, viewport: Vector2, dim: V
 		var text_width := face.x / factor - (22.0 if compact else COMMENT_BODY_LEFT + 11.0)
 		var text_height := PIXEL.get_multiline_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,text_width,10).y
 		face.y = maxf(face.y, ceilf((text_height * 1.31 + (COMMENT_BODY_TOP_COMPACT + 16.0 if compact else 44.0)) * factor))
-		var x := editor.end.x + 10.0 if right else editor.position.x - face.x - 10.0
-		for y in [row.get_center().y - face.y * .5,row.position.y - face.y - 15.0,
-				row.end.y + 15.0,editor.position.y - face.y - 6.0,editor.end.y + 6.0]:
-			spots.append(Rect2(Vector2(x,y),face))
+		var x := editor.end.x + 5.0 if right else editor.position.x - face.x - 5.0
+		var top := editor.position.y
+		var bottom := maxf(top,editor.end.y - face.y)
+		var heights := [row.get_center().y - face.y * .5,top,bottom]
+		for obstacle in avoid:
+			heights.append(obstacle.position.y - face.y - 5.0)
+			heights.append(obstacle.end.y + 5.0)
+		for y in heights:
+			spots.append(Rect2(Vector2(x,clampf(y,top,bottom)),face))
 	if spots.is_empty():
 		spots.append(Rect2(Vector2(row.end.x - dim.x,row.end.y + 8.0),dim))
 		spots.append(Rect2(Vector2(row.end.x - dim.x,row.position.y - dim.y - 8.0),dim))

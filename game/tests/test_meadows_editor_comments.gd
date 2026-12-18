@@ -71,6 +71,12 @@ func _test() -> void:
 	ui._step_comment_hover(pos, .25, true)
 	assert(ui._comment_panel.visible)
 	assert(ui._comment_line.text == Comments.line_for("luna","MEADOWS_FOX",row.get_meta("comment_field")))
+	assert(ui._comment_face.material == ui._tab_material)
+	assert(ui._comment_panel.get_theme_stylebox("panel").shadow_color.a < .25)
+	var side := Editor._comment_bounds(Rect2(410,390,260,30),Rect2(390,120,318,410),
+		Vector2(1024,640),Vector2(236,89),[Rect2(700,350,300,180),Rect2(100,350,280,180)])
+	assert(side.position.y >= 120 and side.end.y <= 350)
+	assert(side.end.x == 385 or side.position.x == 713)
 	assert(ui._comment_face.texture == ui.COMMENT_LUNA)
 	assert(ui.COMMENT_LUNA.resource_path == "res://assets/meadows_slice/ui/minimap/heroes/luna-chibi-comment.png")
 	assert(ui._comment_face.texture.get_size() == Vector2(48,48))
