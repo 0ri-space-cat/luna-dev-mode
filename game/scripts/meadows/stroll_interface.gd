@@ -1562,6 +1562,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		if actor._clear_step(projection.ground_position, actor.motion.elevation) \
 			and projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
 			_ground_wand.hide()
+			hud.activate_tool("wand")
 
 
 func _step_ground_wand_drop(dt: float) -> void:
@@ -1666,9 +1667,7 @@ func _pick_showcase_tool(id: String) -> bool:
 		return false
 	item["node"].queue_free()
 	_showcase_ground.erase(id)
-	var slot := hud.available_tools.find(id)
-	if slot >= 0:
-		hud.tool_index = slot
+	hud.activate_tool(id)
 	return true
 
 
