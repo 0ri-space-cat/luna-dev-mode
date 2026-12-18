@@ -116,6 +116,7 @@ var _consumables:={}
 var _inventory_bodies: Dictionary = {}
 var _drag_id := ""
 var _drag_slot := -1
+var _selection_before_drag := -1
 var _drag_start := Vector2.ZERO
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
@@ -1344,7 +1345,19 @@ func _reposition_panels() -> void:
 		editor.place_around(rect,visible_size,avoid)
 
 
+func _restore_drag_selection() -> void:
+	# Press previews the slot. Only a click or a successful transfer selects it.
+	if _drag_slot >= 0 and hud.slot_selected == _drag_slot and _inventory_bodies.has(_drag_id):
+		hud.slot_selected = _selection_before_drag if _selection_before_drag < hud.items.size() else -1
+
+
 func _cancel_bag_drag() -> void:
+	_restore_drag_selection()
+	_clear_bag_drag()
+
+
+func _clear_bag_drag() -> void:
+	_selection_before_drag = -1
 	_drag_id = ""
 	_drag_slot = -1
 	hud.dragged_item = ""
@@ -1476,6 +1489,7 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 				return false
 			_drag_id = backpack.items[slot]
 			_drag_slot = slot
+			_selection_before_drag = hud.slot_selected
 			hud.slot_selected = slot
 		elif hud.hit(event.position).is_empty():
 			var body := _body_at_screen(event.position)
@@ -1499,9 +1513,11 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 		_finish_wand_drag(event.position, moved)
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
 		_finish_tool_preview_drag(_drag_id.trim_prefix(DRAG_PREVIEW_PREFIX), event.position, moved)
-	elif moved and hud.bag_open and _can_use_scene_controls():
-		_finish_bag_drag(event.position)
-	_cancel_bag_drag()
+	elif moved or not hud.dragged_item.is_empty():
+		_restore_drag_selection()
+		if hud.bag_open and _can_use_scene_controls():
+			_finish_bag_drag(event.position)
+	_clear_bag_drag()
 	return true
 
 
