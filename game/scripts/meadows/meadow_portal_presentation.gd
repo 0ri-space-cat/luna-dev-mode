@@ -2,6 +2,7 @@ extends Node2D
 ## Cosmetic companion to the portal pair. It never writes to the entity registry,
 ## camera, HUD, collision layer or player. Points are projected world-space feet.
 const Visual = preload("res://scripts/meadows/luna_stroll_visual.gd")
+const Optics = preload("res://scripts/meadows/meadow_portal_optics.gd")
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const POSES = preload("res://assets/meadows_slice/characters/luna/interactions/bag-vortex.webp")
 const VOID = preload("res://assets/meadows_slice/fx/portal_fall.gdshader")
@@ -97,8 +98,9 @@ func show_linked_floor(entry: Vector2,exit: Vector2,progress: float) -> void:
 		_exit_clip.size = Vector2(_sprite_size.x,h)
 		# A half turn puts the original soles at the leading edge. Below the
 		# oval the remaining body is masked, not held as a drawn-off half.
+		_floor_rim(_exit_clip,_out_sprite,exit)
 		_out_sprite.rotation = PI
-		_out_sprite.position = _out_sprite.get_rect().position*_out_sprite.scale + _trim_offset + _sprite_size
+		_out_sprite.position = _out_sprite.get_rect().position*_out_sprite.scale + _trim_offset + _sprite_size + Vector2.DOWN * Optics.FLOOR_INNER_RADII.y * (1.0-t)
 		_exit_clip.show()
 	_split_surfaces = [false,false]
 	_split_shimmer = sin(PI*t)
@@ -135,11 +137,12 @@ func show_floor_vault(foot: Vector2, height: float, progress: float) -> void:
 	_vault_art.scale = Vector2.ONE * (body_height / 545.0)
 	_vault_art.offset = -TORSO[frame]
 	_vault_art.rotation = PI * (1.0-spin)
+	_floor_rim(_vault_mask,_vault_art,foot)
 	var rim := to_local(foot)
 	var extent := Vector2(body_height*2.7,body_height*3.1)
 	_vault_mask.position = rim - Vector2(extent.x*.5,extent.y)
 	_vault_mask.size = extent
-	_vault_art.position = rim - _vault_mask.position + Vector2(0.,lerpf(body_height*.46,-body_height*.50,emerge)-height)
+	_vault_art.position = rim - _vault_mask.position + Vector2(0.,lerpf(body_height*.46,-body_height*.50,emerge)-height + Optics.FLOOR_INNER_RADII.y*(1.0-emerge))
 	_vault_mask.show()
 
 
@@ -150,6 +153,7 @@ func show_floor_touchdown(foot: Vector2, recovery: float) -> void:
 	var frame := 3 if recovery < .58 else 4
 	_vault_art.frame = frame
 	_vault_palette.select("interactions/bag-vortex", frame)
+	_vault_palette.pose_material.set_shader_parameter(&"portal_floor_clip",false)
 	_vault_art.rotation = 0.
 	_vault_art.scale = Vector2.ONE * (body_height/580.0)
 	_vault_art.offset = -Vector2(196.,580.)
@@ -199,7 +203,7 @@ func _snapshot() -> void:
 		art.scale = _source.scale
 		art.rotation = 0.0
 		art.texture_filter = _source.texture_filter
-		art.material = captured_material
+		art.material = captured_material.duplicate() if captured_material != null else null
 		art.modulate = _source.modulate * _home.moon.modulate
 
 
@@ -232,6 +236,9 @@ func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: boo
 	var shifted := foot + _center_offset
 	var rectangle := Rect2(shifted,_sprite_size)
 	if wall:
+		clip.clip_contents = true
+		if art.material is ShaderMaterial:
+			art.material.set_shader_parameter(&"portal_floor_clip",false)
 		var facing := _remember_sign
 		var left := (entering and facing>0.0) or (not entering and facing<0.0)
 		var visible_width := _sprite_size.x*visible_fraction
@@ -253,10 +260,21 @@ func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: boo
 		rectangle.size.y = retained
 		if entering or not simultaneous:
 			shifted.y = rectangle.position.y
+		var immersion := p if entering else 1.0-p
+		_floor_rim(clip,art,foot)
+		shifted.y += Optics.FLOOR_INNER_RADII.y * immersion
 	clip.position = to_local(rectangle.position)
 	clip.size = rectangle.size
 	art.position = shifted - rectangle.position - art.get_rect().position * art.scale - _trim_offset
 	clip.show()
+
+
+func _floor_rim(clip: Control, art: Sprite2D, foot: Vector2) -> void:
+	clip.clip_contents = false
+	if art.material is ShaderMaterial:
+		art.material.set_shader_parameter(&"portal_floor_clip",true)
+		art.material.set_shader_parameter(&"portal_center",foot)
+		art.material.set_shader_parameter(&"portal_radii",Optics.FLOOR_INNER_RADII)
 
 
 func _draw() -> void:
@@ -271,9 +289,6 @@ func _draw() -> void:
 			var left := (side==0 and _remember_sign>0.0) or (side==1 and _remember_sign<0.0)
 			var x := clip.position.x + (clip.size.x if left else 0.0)
 			_seam(Vector2(x,clip.position.y+clip.size.y*.04),Vector2(x,clip.position.y+clip.size.y),glow)
-		else:
-			var edge := clip.position + Vector2(clip.size.x*.5,clip.size.y)
-			_seam(edge-Vector2(40.,0.),edge+Vector2(40.,0.),glow)
 
 
 func _seam(a: Vector2,b: Vector2,glow: Color) -> void:

@@ -4,6 +4,8 @@ const APERTURE = preload("res://assets/meadows_slice/fx/meadow_portal_aperture.g
 const PLATE = preload("res://assets/meadows_slice/world/meadow.webp")
 const FLOOR_WIDTH := 94.0
 const FLOOR_HEIGHT := 45.0
+const FLOOR_INNER_RADII := Vector2(FLOOR_WIDTH,FLOOR_HEIGHT)*.5*.918
+const SKY_RECT := Rect2(1038,0,180,49)
 const WALL_WIDTH := 84.0
 const WALL_HEIGHT := 108.0
 const VIEW_SIZE := Vector2i(190, 248)
@@ -15,6 +17,7 @@ var _glass := ColorRect.new()
 var _ink := ShaderMaterial.new()
 var _view := SubViewport.new()
 var _world := Node2D.new()
+var _sky := Sprite2D.new()
 var _plate := Sprite2D.new()
 var _actors: Dictionary = {}
 
@@ -26,6 +29,14 @@ func _ready() -> void:
 	_view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_view)
+	var sky_region := AtlasTexture.new()
+	sky_region.atlas = PLATE
+	sky_region.region = SKY_RECT
+	_sky.texture = sky_region
+	_sky.centered = false
+	_sky.scale = Vector2(VIEW_SIZE) / SKY_RECT.size
+	_sky.z_index = -22
+	_view.add_child(_sky)
 	_view.add_child(_world)
 	_world.y_sort_enabled = true
 	_plate.texture = PLATE
@@ -43,7 +54,7 @@ func _ready() -> void:
 ## world is the Meadows interface_demo scene; mouth coordinates use world X/Y + elevation.
 ## Slot is 0 for cyan or 1 for amber. The destination can be INF while unpaired.
 func present(world: Node, slot: int, from: Vector3, to: Vector3,
-		wall: bool, linked: bool, phase: float, flash: float) -> void:
+		wall: bool, linked: bool, phase: float, flash: float, destination_wall: bool) -> void:
 	visible = from.is_finite()
 	if not visible:
 		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -56,7 +67,7 @@ func present(world: Node, slot: int, from: Vector3, to: Vector3,
 	z_index = 0 if wall else -1
 	_glass.size = aperture * 1.20
 	_glass.position = -_glass.size * 0.50
-	var use_view := wall and linked and to.is_finite()
+	var use_view := linked and to.is_finite()
 	_ink.set_shader_parameter(&"rim", COLORS[clampi(slot, 0, 1)])
 	_ink.set_shader_parameter(&"paired", linked)
 	_ink.set_shader_parameter(&"phase", phase)
@@ -64,33 +75,48 @@ func present(world: Node, slot: int, from: Vector3, to: Vector3,
 	_ink.set_shader_parameter(&"has_view", use_view)
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if use_view else SubViewport.UPDATE_DISABLED
 	if use_view:
-		_update_destination(world, to)
+		_update_destination(world, to, destination_wall)
 
 
-func _update_destination(world: Node, to: Vector3) -> void:
-	var visible_size := Vector2(VIEW_SIZE) / VIEW_ZOOM
-	var center := Vector2(to.x, to.y - to.z - 46.0)
-	var padding := visible_size * 0.50
-	center = center.clamp(VIEW_CLAMP_RECT.position + padding, VIEW_CLAMP_RECT.end - padding)
-	_world.position = Vector2(VIEW_SIZE) * 0.50 - center * VIEW_ZOOM
-	_world.scale = Vector2.ONE * VIEW_ZOOM
+func _update_destination(world: Node, to: Vector3, wall: bool) -> void:
+	var mouth := Vector2(to.x,to.y-to.z)
+	var padding := Vector2(VIEW_SIZE)*0.50 / VIEW_ZOOM
+	var center := mouth - Vector2(0.,46.0)
+	var projection := Vector2.ONE*VIEW_ZOOM
+	_sky.visible = not wall
+	_plate.visible = wall
+	if wall:
+		center = center.clamp(VIEW_CLAMP_RECT.position + padding,VIEW_CLAMP_RECT.end - padding)
+	else:
+		# Looking up through a ground mouth: sky, plus bodies directly over it.
+		# Nearby meadow terrain is behind the aperture plane, not in the view.
+		center = mouth - Vector2(0.,28.0)
+		projection = Vector2(1.95,2.7)
+	_world.position = Vector2(VIEW_SIZE)*0.50 - center*projection
+	_world.scale = projection
 	var seen: Dictionary = {}
 	if world.has_method(&"_visual_for_target") and is_instance_valid(world.actor):
-		_copy_sprite(&"LUNA", world._visual_for_target("LUNA"), center, padding, seen)
+		_copy_sprite(&"LUNA", world._visual_for_target("LUNA"), world.actor.position, center,padding, mouth, wall, seen)
 		for id: String in world.entities.list_ids():
-			_copy_sprite(StringName(id), world._visual_for_target(id), center, padding, seen)
+			var entity: Node = world.entities.get_entity(id)
+			if entity is Node2D:
+				_copy_sprite(StringName(id), world._visual_for_target(id), entity.position,center,padding,mouth,wall,seen)
 	for id: StringName in _actors.keys():
 		if not seen.has(id):
+			_actors[id].hide()
 			_actors[id].queue_free()
 			_actors.erase(id)
 
 
-func _copy_sprite(id: StringName, sprite: Sprite2D, center: Vector2, padding: Vector2,
-		seen: Dictionary) -> void:
+func _copy_sprite(id: StringName, sprite: Sprite2D, feet: Vector2, center: Vector2, padding: Vector2,
+		mouth: Vector2, wall: bool, seen: Dictionary) -> void:
 	if not is_instance_valid(sprite) or not sprite.is_visible_in_tree() or sprite.texture == null:
 		return
 	var delta := (sprite.global_position - center).abs()
-	if delta.x > padding.x + 82.0 or delta.y > padding.y + 105.0:
+	if wall:
+		if delta.x > padding.x + 82.0 or delta.y > padding.y + 105.0:
+			return
+	elif absf(feet.x-mouth.x)>48.0 or absf(feet.y-mouth.y)>31.0:
 		return
 	# Some player entity IDs resolve to the same live cel as the dedicated Luna
 	# entry. Do not layer a duplicate or render the host portal itself.
@@ -113,4 +139,7 @@ func _copy_sprite(id: StringName, sprite: Sprite2D, center: Vector2, padding: Ve
 	copy.flip_h = sprite.flip_h
 	copy.flip_v = sprite.flip_v
 	copy.transform = sprite.global_transform
+	copy.material = sprite.material
+	copy.texture_filter = sprite.texture_filter
+	copy.modulate = sprite.modulate
 	copy.self_modulate = sprite.self_modulate

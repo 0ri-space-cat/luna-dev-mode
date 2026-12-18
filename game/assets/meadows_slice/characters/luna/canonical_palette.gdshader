@@ -147,6 +147,16 @@ float idle_falloff(vec2 p, vec2 c, vec2 radii) {
 	return 1.0 - smoothstep(0.14, 1.0, length((p - c) / radii));
 }
 
+// Only portal proxy cels set these. The original Luna keeps her full silhouette.
+uniform bool portal_floor_clip = false;
+uniform vec2 portal_center;
+uniform vec2 portal_radii;
+varying vec2 portal_world;
+
+void vertex() {
+	portal_world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+}
+
 void fragment() {
 	vec2 sample_uv = UV;
 	vec2 at = UV / TEXTURE_PIXEL_SIZE;
@@ -233,4 +243,11 @@ void fragment() {
 	c.rgb = grade_luna(c.rgb, c.a);
 	COLOR = c;
 	COLOR.rgb = rain_mix(COLOR.rgb, UV);
+	if (portal_floor_clip) {
+		float x = (portal_world.x - portal_center.x) / portal_radii.x;
+		float rim_y = portal_center.y + portal_radii.y * sqrt(max(0.0, 1.0 - x*x));
+		float distance_to_rim = portal_world.y - rim_y;
+		float aa = max(fwidth(distance_to_rim) * 0.55, 0.15);
+		COLOR.a *= 1.0 - smoothstep(-aa, aa, distance_to_rim);
+	}
 }

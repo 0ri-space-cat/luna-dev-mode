@@ -394,7 +394,7 @@ func _mouth_screen(point: Vector3) -> Vector2:
 
 func _draw_windows() -> void:
 	for slot in _optics.size():
-		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash)
+		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash,_wall_ends[1-slot])
 
 
 func _eligible(body: Body) -> bool:
