@@ -77,6 +77,10 @@ var _health_known := {} # Instance ids, not species or names.
 var _health_sprite_bounds := {}
 var _fox: EntityBody
 var _fox_cel: Sprite2D
+const FOX_TREMOR_DURATION := .19
+const FOX_TREMOR_MAX_PX := 3.0
+var _fox_tremor_age := FOX_TREMOR_DURATION
+var _fox_tremor_peak := 0.0
 var _fox_contact: Sprite2D
 var _carry_steps := 0.0
 var _attachment_progress := 1.0
@@ -262,6 +266,7 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	var sprite := FaunaSprite.new()
 	if kind == "fox":
 		sprite.fox_motion = true
+		sprite.paw_contact.connect(_fox_paw_contact)
 	else:
 		sprite.cels.assign(TURTLE_CELS)
 		sprite.coat_masks.assign(TurtleCoat.MASKS)
@@ -426,6 +431,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	_update_fox_tremor(dt)
 	if not pause_world.mode.is_empty():
 		return
 	var previous_drive := _route_input
@@ -473,6 +479,47 @@ func _update_fox_attachments(dt: float) -> void:
 		var grip: Vector2 = moon.show_fox_carry(actor.motion.elevation,_carry_steps)
 		_fox_cel.set_carry_palm(grip, _attachment_start, _attachment_progress)
 
+
+
+func _fox_paw_contact(foot: Vector2, body_scale: float) -> void:
+	if not is_instance_valid(cam) or _fox_tremor_blocked():
+		return
+	var screen := get_viewport().get_canvas_transform() * foot
+	if not get_viewport_rect().grow(16.0).has_point(screen):
+		return
+	var amount := FOX_TREMOR_MAX_PX * smoothstep(2.0, 10.0, body_scale)
+	if amount > 0.0:
+		_fox_tremor_age = 0.0
+		_fox_tremor_peak = amount
+
+
+func _fox_tremor_blocked() -> bool:
+	return not pause_world.mode.is_empty() or (is_instance_valid(utility_artifacts) and utility_artifacts.camera_locked)
+
+
+func _clear_fox_tremor() -> void:
+	_fox_tremor_age = FOX_TREMOR_DURATION
+	_fox_tremor_peak = 0.0
+	cam.offset.y = 0.0
+
+
+func _update_fox_tremor(dt: float) -> void:
+	if not is_instance_valid(cam):
+		return
+	if _fox_tremor_blocked():
+		_clear_fox_tremor()
+		return
+	_fox_tremor_age = minf(_fox_tremor_age + dt, FOX_TREMOR_DURATION)
+	var t := _fox_tremor_age / FOX_TREMOR_DURATION
+	if t >= 1.0:
+		cam.offset.y = 0.0
+		return
+	# A short downward/upward kick on the world camera. The HUD has its own canvas.
+	var kick := sin(t * TAU * 1.4) * pow(1.0 - t, 2.0) * _fox_tremor_peak / cam.zoom.y
+	var center := cam.get_screen_center_position().y - cam.offset.y
+	var half := get_viewport_rect().size.y / (2.0 * cam.zoom.y)
+	cam.offset.y = _camera_axis(center + kick, half, CAMERA_ART.position.y, CAMERA_ART.end.y) \
+		- _camera_axis(center, half, CAMERA_ART.position.y, CAMERA_ART.end.y)
 
 
 func _update_camera() -> void:

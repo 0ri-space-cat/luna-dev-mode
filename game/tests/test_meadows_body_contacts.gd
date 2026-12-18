@@ -48,7 +48,8 @@ func _test() -> void:
 	assert(fox.set_parameter("size",15.0))
 	await _ticks(4)
 	await _shot("01-до-толчка")
-	var giant := await _push(fox.position,luna.position,20)
+	# The larger fox walks slower at the same dial value; compare pressure over a similar stride.
+	var giant := await _push(fox.position,luna.position,30)
 	assert(giant.x > 10 and giant.y > equal.y*1.55 and giant.y/giant.x > .65 and luna.position.y > 404.0,str(giant))
 	await _shot("02-после-толчка")
 	assert(fox.set_parameter("control_source","NONE") and luna.set_parameter("control_source","PLAYER"))

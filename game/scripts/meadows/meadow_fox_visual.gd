@@ -1,5 +1,6 @@
 extends Sprite2D
 signal riding_surface_updated
+signal paw_contact(foot: Vector2, body_scale: float)
 ## Anchored four-cel Meadow wildlife; physics and life remain on the Entity.
 ## Defaults retain the original fox bank. Configure other authored banks before adding the node.
 # Per-cel source-pixel contact on the torso ridge, just behind the neck.
@@ -363,8 +364,14 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		# High dial settings lengthen the stride instead of skipping several
 		# drawings in one tick. Larger bodies naturally take longer steps.
 		var stride := (5.5 if pose in ["panic","trot"] else 7.0) * sqrt(float(body.get_parameter("size")))
+		var previous_step := floori(_fox_step_phase)
 		_fox_step_phase = fposmod(_fox_step_phase + minf(travel.length()/stride,dt*22.0),4.0)
-		index = [0,1,0,2][floori(_fox_step_phase)]
+		var step := floori(_fox_step_phase)
+		index = [0,1,0,2][step]
+		# Each return to the planted pose is a footfall, not an idle timer.
+		if step != previous_step and index == 0 and not body.direction.is_zero_approx() \
+				and travel.dot(body.direction.normalized()) > .21 and travel.length() < 12.0:
+			paw_contact.emit(body.global_position, body.body_size)
 		force = .70 if pose == "walk" else 1.0
 	else:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"

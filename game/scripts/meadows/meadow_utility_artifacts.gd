@@ -301,6 +301,8 @@ func toggle_camera() -> bool:
 	camera_locked = not camera_locked
 	camera_change = .36
 	if camera_locked:
+		view._clear_fox_tremor()
+		view.cam.force_update_scroll()
 		view.cam.position = view.cam.get_screen_center_position()
 	else:
 		view._update_camera()

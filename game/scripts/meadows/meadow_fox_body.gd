@@ -39,7 +39,9 @@ func _physics_process(dt: float) -> void:
 
 
 func movement_multiplier() -> float:
-	return super.movement_multiplier() * (SCARE_RUN_SPEED if _panic_running else 1.0)
+	# Scale the resulting drive, not the saved speed dial or external impulses.
+	var footing := lerpf(1.0, .66, smoothstep(1.0, 10.0, body_size))
+	return super.movement_multiplier() * footing * (SCARE_RUN_SPEED if _panic_running else 1.0)
 
 
 func _panic_drive() -> Vector2:
