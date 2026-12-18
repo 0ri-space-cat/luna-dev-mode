@@ -165,6 +165,12 @@ var locked_slots: Array[int] = []
 var slot_selected := -1
 var dragged_item := ""
 var drag_screen := Vector2.ZERO
+var drag_tilt := 0.0
+var drag_world_tex: Texture2D
+var drag_world_edge := 34.0
+var drag_world_lift := 0.0
+var drag_world_rotation := 0.0
+var drag_world_blend := 0.0
 var available_tools: Array[String] = ["wand"]
 var tool_index := 0
 var wheel_open := false
@@ -801,9 +807,13 @@ func _draw() -> void:
 			ghost = showcase_tool_art(dragged_item.trim_prefix("TOOL_PREVIEW/"))
 		elif not item_art_key(dragged_item).is_empty():
 			ghost = art("inventory/items/" + item_art_key(dragged_item))
+		if drag_world_blend > .6 and drag_world_tex != null:
+			ghost = drag_world_tex
 		if ghost != null:
-			draw_texture_rect(ghost, _pocket_art_rect(ghost, drag_screen, 34.0 * k), false,
-				Color(1.0, 1.0, 1.0, .85))
+			var held_center := drag_screen-Vector2(0,drag_world_lift*drag_world_blend)
+			draw_set_transform(held_center,drag_tilt+drag_world_rotation*drag_world_blend)
+			draw_texture_rect(ghost,_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),false,Color.WHITE)
+			draw_set_transform(Vector2.ZERO)
 	if surveying:
 		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 		word(Vector2(435,694),"Выбери цель",11,Color("#e4faff"))

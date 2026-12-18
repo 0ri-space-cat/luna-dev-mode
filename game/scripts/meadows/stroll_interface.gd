@@ -5,8 +5,10 @@ const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
-const WAND_REBOUND := .30
-const WAND_RELEASE_SPEED := 108.0
+const WAND_REBOUND := .24
+const WAND_RELEASE_LIFT := 8.5
+const TOOL_RELEASE_LIFT := 9.0
+const DragFollow = preload("res://scripts/meadows/meadow_drag_follow.gd")
 var vortex: BagVortex
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PrismPaneMotion = preload("res://scripts/meadows/prism_pane_motion.gd")
@@ -132,6 +134,11 @@ var _drag_id := ""
 var _drag_slot := -1
 var _selection_before_drag := -1
 var _drag_start := Vector2.ZERO
+var _drag_follow := DragFollow.new()
+var _drag_world_art: Sprite2D
+var _drag_source_alpha := 1.0
+var _wand_settle_offset := Vector2.ZERO
+var _wand_release_lean := 0.0
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
 var _wand_drop_motion := DropMotion.new()
@@ -500,6 +507,7 @@ func _physics_process(dt: float) -> void:
 		utility_artifacts.portals.tick(dt)
 	_update_fox_attachments(dt)
 	_step_ground_wand_drop(dt)
+	_step_showcase_tools(dt)
 	_step_item_landings()
 	_route_input = previous_drive
 	world_clock.advance(dt)
@@ -748,6 +756,7 @@ func _process(dt: float) -> void:
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
 	_sync_loose_item_art(dt)
+	_update_drag_presentation(dt)
 	if is_instance_valid(remote) and not editor.visible:
 		remote.discover_props()
 	_sync_dormant_creatures(dt)
@@ -1519,18 +1528,99 @@ func _clear_bag_drag() -> void:
 	_selection_before_drag = -1
 	_drag_id = ""
 	_drag_slot = -1
+	if is_instance_valid(_drag_world_art):
+		_drag_world_art.self_modulate.a = _drag_source_alpha
+	_drag_world_art = null
 	hud.dragged_item = ""
+	hud.drag_world_tex = null
+	hud.drag_world_blend = 0.0
+	hud.drag_world_rotation = 0.0
+	hud.drag_tilt = 0.0
 	hud.queue_redraw()
 
 
 func _handle_bag_motion(event: InputEvent) -> bool:
 	if not event is InputEventMouseMotion or _drag_id.is_empty():
 		return false
-	hud.drag_screen = event.position
 	if event.position.distance_to(_drag_start) >= 9.0:
+		if hud.dragged_item.is_empty() and is_instance_valid(_drag_world_art):
+			_drag_world_art.self_modulate.a = 0.0
 		hud.dragged_item = _drag_id
-	hud.queue_redraw()
+		if _drag_slot >= 0 and hud.tool_down and hud.wheel_open \
+				and event.position.distance_to(hud.screen(hud.wheel_center())) > 165.0*hud.vitals_scale(get_viewport_rect().size):
+			hud.wheel_open = false
+			hud.tool_down = false
+		_drag_follow.retarget(event.position,hud.vitals_scale(get_viewport_rect().size))
+		hud.drag_screen = _drag_follow.current
+		hud.queue_redraw()
 	return true
+
+
+func _update_drag_presentation(dt: float) -> void:
+	if hud.dragged_item.is_empty():
+		return
+	_drag_follow.advance(dt,hud.vitals_scale(get_viewport_rect().size))
+	hud.drag_screen = _drag_follow.current
+	hud.drag_tilt = _drag_follow.tilt
+	var in_world: bool = hud.hit(_drag_follow.target).is_empty() and _bag_slot_at(_drag_follow.target)<0
+	hud.drag_world_blend = lerpf(hud.drag_world_blend,1.0 if in_world else 0.0,1.0-exp(-dt*22.0))
+	hud.queue_redraw()
+
+
+func _prepare_drag_presentation(screen: Vector2) -> void:
+	_drag_follow.begin(screen)
+	hud.drag_screen = screen
+	_drag_world_art = null
+	var zoom := get_viewport().get_canvas_transform().y.length()
+	if _drag_id == DRAG_WAND:
+		hud.drag_world_tex = _ground_wand.texture
+		hud.drag_world_edge = 46.0*zoom
+		hud.drag_world_rotation = -.50
+		hud.drag_world_lift = (WAND_RELEASE_LIFT+5.0)*zoom
+		_drag_world_art = _ground_wand if _drag_slot < 0 else null
+	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
+		var id := _drag_id.trim_prefix(DRAG_PREVIEW_PREFIX)
+		var art := ToolShowcase.visual(id)
+		if art == null:
+			return
+		var edge: float = ToolShowcase.GROUND_EDGE.get(id,34.0)
+		hud.drag_world_tex = art
+		hud.drag_world_edge = edge*zoom
+		hud.drag_world_rotation = 0.0 if id == "luna-door" else -.10
+		hud.drag_world_lift = (TOOL_RELEASE_LIFT+.46*edge*art.get_height()/maxf(art.get_width(),art.get_height()))*zoom
+		if _drag_slot < 0 and _showcase_ground.has(id):
+			_drag_world_art = _showcase_ground[id]["icon"]
+	else:
+		var body := _inventory_bodies.get(_drag_id) as EntityBody
+		if body == null:
+			return
+		var art := body.get_meta(&"loose_art",null) as Sprite2D
+		if art == null:
+			return
+		var ratio := body.body_size/float(art.get_meta(&"base_size"))
+		var body_scale := Vector2(art.get_meta(&"base_scale"))
+		hud.drag_world_tex = art.texture
+		hud.drag_world_edge = maxf(art.texture.get_width()*body_scale.x,art.texture.get_height()*body_scale.y)*ratio*zoom
+		var lift := _pocket_release_lift(body) if float(body.get_parameter("gravity_scale"))>0.0 else 0.0
+		hud.drag_world_lift = (lift-Vector2(art.get_meta(&"base_offset")).y*ratio)*zoom
+		_drag_world_art = art if _drag_slot < 0 else null
+	if is_instance_valid(_drag_world_art):
+		_drag_source_alpha = _drag_world_art.self_modulate.a
+
+
+func _release_lag(screen: Vector2) -> Vector2:
+	if hud.dragged_item.is_empty() or _drag_follow.target.distance_to(screen)>26.0:
+		return Vector2.ZERO
+	var inverse := get_viewport().get_canvas_transform().affine_inverse()
+	return (inverse*_drag_follow.current-inverse*screen).limit_length(11.0)
+
+
+func _start_downward_drop(motion: DropMotion, at: Vector2, height: float, lift: float) -> void:
+	motion.reset_on_surface(at,height)
+	motion.elevation += lift
+	motion.vertical_speed = -8.0
+	motion.grounded = false
+	motion.landing_contact = Vector3.INF
 
 
 ## Shared body and inventory path for lab output and printed consumables.
@@ -1605,9 +1695,14 @@ func _sync_loose_item_art(dt: float = 0.0) -> void:
 		var ratio := body.body_size / float(art.get_meta(&"base_size"))
 		art.scale = Vector2(art.get_meta(&"base_scale")) * ratio
 		art.position = Vector2(art.get_meta(&"base_offset")) * ratio - Vector2(0,body.motion.elevation)
-		var spin := float(art.get_meta(&"drop_spin",0.0))
-		var lean := spin * clampf(body.motion.vertical_speed / 145.0,-1.0,1.0)
-		art.rotation = move_toward(art.rotation,lean if not body.motion.grounded else 0.0,dt*4.0)
+		var release_offset: Vector2 = art.get_meta(&"drop_offset",Vector2.ZERO)
+		var lean := float(art.get_meta(&"drop_lean",0.0))
+		var follow := 1.0-exp(-dt*19.0)
+		art.position += release_offset
+		art.rotation = lean
+		if not release_offset.is_zero_approx() or not is_zero_approx(lean):
+			art.set_meta(&"drop_offset", release_offset.lerp(Vector2.ZERO,follow))
+			art.set_meta(&"drop_lean",lerpf(lean,0.0,follow))
 
 
 func _body_at_screen(screen: Vector2) -> EntityBody:
@@ -1665,6 +1760,7 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			return false
 		fire.cancel_windup()
 		_drag_start = event.position
+		_prepare_drag_presentation(event.position)
 		return true
 	if _drag_id.is_empty():
 		return false
@@ -1713,9 +1809,11 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			return
 		if projection.drop_at(point, _entity_location(point)):
 			_refresh_ground_wand_art()
-			_wand_drop_motion.reset_on_surface(point,height)
-			_wand_drop_motion.add_impulse(WAND_RELEASE_SPEED)
-			_ground_wand.position = point - Vector2(0,height+5.0)
+			_start_downward_drop(_wand_drop_motion,point,height,WAND_RELEASE_LIFT)
+			_wand_settle_offset = _release_lag(screen)
+			_wand_release_lean = hud.drag_tilt
+			_ground_wand.rotation = -.50 + _wand_release_lean
+			_ground_wand.position = point-Vector2(0,_wand_drop_motion.elevation+5.0)+_wand_settle_offset
 			_ground_wand.show()
 	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
 		if _ground_tool_reachable(projection.ground_position) \
@@ -1729,9 +1827,11 @@ func _step_ground_wand_drop(dt: float) -> void:
 		return
 	var point := projection.ground_position
 	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY,_decks,WAND_REBOUND)
-	_ground_wand.position = point - Vector2(0,_wand_drop_motion.elevation+5.0)
-	var tilt := clampf(_wand_drop_motion.vertical_speed / WAND_RELEASE_SPEED,-1.0,1.0) * .32
-	_ground_wand.rotation = move_toward(_ground_wand.rotation,-.50 + tilt,dt*3.0)
+	var follow := 1.0-exp(-dt*19.0)
+	_wand_settle_offset = _wand_settle_offset.lerp(Vector2.ZERO,follow)
+	_wand_release_lean = lerpf(_wand_release_lean,0.0,follow)
+	_ground_wand.position = point-Vector2(0,_wand_drop_motion.elevation+5.0)+_wand_settle_offset
+	_ground_wand.rotation = -.50 + _wand_release_lean
 
 
 func tool_is_carried(id: String) -> bool:
@@ -1766,12 +1866,12 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
 		var height: float = actor.motion.elevation
 		point.y += height
-		_place_showcase_tool(id,point,height)
+		_place_showcase_tool(id,point,height,_release_lag(screen),hud.drag_tilt)
 	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
 		_pick_showcase_tool(id)
 
 
-func _place_showcase_tool(id: String, point: Vector2, height: float) -> bool:
+func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0) -> bool:
 	if not tool_showcase_enabled or id == "wand" or not ToolShowcase.GROUND_EDGE.has(id) or _showcase_ground.has(id):
 		return false
 	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
@@ -1805,15 +1905,30 @@ func _place_showcase_tool(id: String, point: Vector2, height: float) -> bool:
 	icon.texture = art
 	var k: float = ToolShowcase.GROUND_EDGE[id] / maxf(art.get_width(),art.get_height())
 	icon.scale = Vector2.ONE * k
-	icon.rotation = 0.0 if id == "luna-door" else -.10
+	var rest := 0.0 if id == "luna-door" else -.10
 	var end := Vector2(0,-art.get_height()*k*.46)
-	icon.position = end + Vector2(0,-15)
+	var drop := DropMotion.new()
+	_start_downward_drop(drop,point,height,TOOL_RELEASE_LIFT)
+	icon.rotation = rest+carry_lean
+	icon.position = end+Vector2(0,-TOOL_RELEASE_LIFT)+carry_offset
 	anchor.add_child(icon)
-	_showcase_ground[id] = {"node":anchor,"icon":icon,"point":point}
+	_showcase_ground[id] = {"node":anchor,"icon":icon,"point":point,"drop":drop,"end":end,
+		"height":height,"rest":rest,"offset":carry_offset,"lean":carry_lean}
 	if id == "time-button" and is_instance_valid(utility_artifacts):
 		utility_artifacts.rewind_motion.discard_interval()
-	anchor.create_tween().tween_property(icon,"position",end,.17).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	return true
+
+
+func _step_showcase_tools(dt: float) -> void:
+	var follow := 1.0-exp(-dt*19.0)
+	for item: Dictionary in _showcase_ground.values():
+		var drop := item["drop"] as DropMotion
+		var point: Vector2 = item["point"]
+		drop.step(point,point,dt,-ElevationBody.GRAVITY,_decks,.25)
+		item["offset"] = (item["offset"] as Vector2).lerp(Vector2.ZERO,follow)
+		item["lean"] = lerpf(item["lean"],0.0,follow)
+		item["icon"].position = (item["end"] as Vector2)-Vector2(0,drop.elevation-float(item["height"]))+item["offset"]
+		item["icon"].rotation = float(item["rest"])+float(item["lean"])
 
 
 func _ground_tool_reachable(point: Vector2) -> bool:
@@ -1864,7 +1979,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		body.motion.reset_on_surface(point, height)
 		body.set_stowed(false)
 		body.motion.landing_contact = Vector3.INF
-		_launch_pocket_drop(body,point,height)
+		_launch_pocket_drop(body,point,height,screen)
 		body._sync_projection()
 		backpack.items[_drag_slot] = ""
 		hud.slot_selected = -1
@@ -1891,25 +2006,24 @@ func _reachable_pocket_drop(body: EntityBody, point: Vector2, height: float) -> 
 	return Vector2.INF
 
 
-func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float) -> void:
+func _pocket_release_lift(body: EntityBody) -> float:
+	return 10.0 if body.record.category == "drink" else 13.0
+
+
+func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen: Vector2) -> void:
 	var gravity := float(body.get_parameter("gravity_scale"))
-	var mass := float(body.get_parameter("mass"))
-	var heading := actor.position.direction_to(point)
 	var art := body.get_meta(&"loose_art",null) as Sprite2D
 	if is_instance_valid(art):
-		art.rotation = 0.0
-		art.set_meta(&"drop_spin",.32 if heading.x >= 0.0 else -.32)
+		art.rotation = hud.drag_tilt
+		art.set_meta(&"drop_offset",_release_lag(screen))
+		art.set_meta(&"drop_lean",hud.drag_tilt)
 	if gravity <= 0.0:
-		# A held object released at the support in zero gravity stays there.
+		# The original no-gravity case still stays on the validated support.
 		if is_instance_valid(notebook):
 			notebook.on_dropped(body)
 		return
-	var drift := Vector2.ZERO
-	if gravity >= .5 and _can_drop_at(body,point+heading*10.0,height):
-		drift = heading * minf(18.0,12.0/maxf(mass,.05))
-	var takeoff := clampf(110.0/sqrt(maxf(mass,.05)),52.0,150.0)*sqrt(gravity)
-	if body.apply_impulse(drift*mass,takeoff*mass):
-		_pending_item_landings[body.entity_id] = body
+	_start_downward_drop(body.motion,point,height,_pocket_release_lift(body))
+	_pending_item_landings[body.entity_id] = body
 
 
 func _step_item_landings() -> void:
