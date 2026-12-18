@@ -34,10 +34,16 @@ func _physics_process(dt: float) -> void:
 		if _eligible(body):
 			bodies.append(body)
 	var spent := {}
-	for pass_index in PASSES:
+	# A later pair can push the middle body back into the runner.
+	# Finish chains by cancelling inward travel only, without another push.
+	var passes := PASSES + 1 if bodies.size() >= 3 else PASSES
+	for pass_index in passes:
+		var budget := MAX_SPEED * dt if pass_index < PASSES else 0.0
 		for i in bodies.size():
 			for j in range(i+1,bodies.size()):
-				_contact(bodies[i],bodies[j],MAX_SPEED*dt,spent)
+				_contact(bodies[i],bodies[j],budget,spent)
+		if spent.is_empty():
+			break
 
 
 func _eligible(body: Body) -> bool:
