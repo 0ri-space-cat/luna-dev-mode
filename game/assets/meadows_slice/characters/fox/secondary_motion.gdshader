@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
+#include "res://assets/meadows_slice/fx/underside_figure.gdshaderinc"
 uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 // Source-pixel pose is unchanged at the paws and face. Only the free end of
 // the tail shifts; clock comes from physics so editing freezes the gesture.
@@ -75,5 +76,8 @@ void fragment() {
 	}
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
 	COLOR.rgb = mix(COLOR.rgb, vec3(luma), dormant);
+	if (underside_figure > 0.0) {
+		COLOR.rgb = underside_pigment(COLOR.rgb, FRAGCOORD.xy);
+	}
 	COLOR.rgb = rain_mix(COLOR.rgb, UV);
 }

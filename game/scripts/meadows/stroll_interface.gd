@@ -114,6 +114,7 @@ var observer := ObserverQuery.new()
 var _eye_filter := ColorRect.new()
 var _eye_clock := 0.0
 var _eye_to_hack_buffer := BackBufferCopy.new()
+var _world_to_eye_buffer := BackBufferCopy.new()
 
 var _prism_glass := ColorRect.new()
 var _glass_strength := 0.0
@@ -133,6 +134,15 @@ var _drag_start := Vector2.ZERO
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
 var _wand_drop_motion := DropMotion.new()
+const WandPair = preload("res://scripts/skeleton/wand_pair_2d.gd")
+const UndersideProbe = preload("res://scripts/meadows/meadow_underside_probe.gd")
+const UndersideView = preload("res://scripts/meadows/meadow_underside_view.gd")
+@export var qa_underside_enabled := false
+var wand_pair: WandPair
+var _underside_probe: UndersideProbe
+var _underside_view: UndersideView
+var _underside_figure_active := false
+
 var _pending_item_landings := {}
 var _showcase_ground: Dictionary = {}
 var _showcase_shadow: GradientTexture2D
@@ -147,12 +157,23 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	if developer_demo and (qa_underside_enabled or "--qa-underside" in OS.get_cmdline_user_args()):
+		wand_pair = WandPair.new()
+		wand_pair.original = projection # Read the same wand that backpack drag moves.
+		_underside_probe = UndersideProbe.new()
+		layer.add_child(_underside_probe)
+		_underside_probe.mount(self)
+		_underside_view = UndersideView.new()
+		add_child(_underside_view)
 	_body_contacts.view = self
 	add_child(_body_contacts)
 	world_clock.set_time_of_day(800.0)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
 	add_child(screen_layer)
+	_world_to_eye_buffer.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_world_to_eye_buffer.hide()
+	screen_layer.add_child(_world_to_eye_buffer)
 	_eye_filter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_eye_filter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var eye_material := ShaderMaterial.new()
@@ -459,6 +480,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.physics_tick(dt)
 	super._physics_process(dt)
+	if is_instance_valid(_underside_probe):
+		_underside_probe.sync()
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.portals.tick(dt)
 	_update_fox_attachments(dt)
@@ -695,12 +718,23 @@ func _update_eye_focus(dt: float) -> void:
 	var goal := 0.0 if observer.luna_eyes_open else 1.0
 	_eye_clock = move_toward(_eye_clock, goal, dt / EYE_TRANSITION_SECONDS)
 	_eye_filter.visible = _eye_clock > 0.0
-	_eye_to_hack_buffer.visible = _eye_filter.visible and _fx.visible
+	_world_to_eye_buffer.visible = _underside_figure_active and _eye_filter.visible
+	_eye_to_hack_buffer.visible = (_eye_filter.visible or _underside_figure_active) and _fx.visible
 	if _eye_filter.visible:
 		_eye_filter.material.set_shader_parameter(&"amount", smoothstep(0.0, 1.0, _eye_clock))
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(_underside_view):
+		_underside_view.present(_underside_probe,get_viewport())
+		if _underside_figure_active != _underside_view.visible:
+			_underside_figure_active = _underside_view.visible
+			var amount := float(_underside_figure_active)
+			moon.palette.pose_material.set_shader_parameter(&"underside_figure",amount)
+			if is_instance_valid(_fox_cel):
+				_fox_cel.material.set_shader_parameter(&"underside_figure",amount)
+				if is_instance_valid(_fox_cel._rider_material):
+					_fox_cel._rider_material.set_shader_parameter(&"underside_figure",amount)
 	_update_eye_focus(dt)
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()

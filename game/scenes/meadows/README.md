@@ -79,3 +79,16 @@ shared with Adventure's rune key, not redefined per map.
 QA: `godot --headless --path game --fixed-fps 60 -s res://tests/test_meadows_prism.gd`.
 For full scene PNGs, use GL Compatibility and set `MEADOWS_PRISM_PROOF` to an
 existing writable directory.
+
+
+### Проба Изнанки
+
+На обычном входе геометрия сцены прежняя. Для отдельного просмотра можно запустить:
+```sh
+godot --path game res://scenes/meadows/interface_demo.tscn -- --qa-underside
+```
+Оставьте палочку через рюкзак и отойдите из её поля. Профиль показывает трёхмерную сетку по контуру берега и небольшой проверочный уступ, не отдельную карту или сюжетный тайник. На открытом уступе есть реальная высота. Для воспроизведения подбора, перекрытия поля второй палочкой и выхода из закрывающегося прохода:
+```sh
+godot --headless --path game --fixed-fps 60 -s res://tests/test_meadows_underside_probe.gd
+```
+Для кадра из реального OpenGL-прохода уберите `--headless` и передайте существующую папку через `MEADOWS_UNDERSIDE_PROOF`.
