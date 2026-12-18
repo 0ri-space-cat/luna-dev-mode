@@ -11,16 +11,15 @@ const SPACING := 64.0
 var view: Node
 var next_slot := 0
 var _points: Array[Vector3] = [Vector3.INF,Vector3.INF]
-var _previous := Vector2.INF
-var _previous_height := INF
-var _latched := false
+# Entries belong to a live node, not to the mouth or the player controller.
+var _travelers: Dictionary = {}
 var _flash := 0.0
 var _phase := 0.0
 
 
 func setup(owner_view: Node) -> void:
 	view = owner_view
-	z_index = 1
+	z_index = -1 # A floor effect, never painted over a traveler.
 
 
 ## Bit 0 = blue; bit 1 = amber. Both set means the link is ready.
@@ -31,8 +30,7 @@ func pair_mask() -> int:
 func clear_pair() -> void:
 	_points = [Vector3.INF,Vector3.INF]
 	next_slot = 0
-	_latched = false
-	_previous = Vector2.INF
+	_travelers.clear()
 	_flash = 0.0
 	pair_changed.emit(0)
 	queue_redraw()
@@ -44,7 +42,7 @@ func place_at_screen(screen: Vector2, slot := -1) -> bool:
 			or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
 		return false
 	var body := view.actor as Body
-	if not _eligible(body):
+	if not _eligible(body) or not body.accepts_player_input():
 		return false
 	var height := body.motion.elevation
 	var point := view.get_viewport().get_canvas_transform().affine_inverse() * screen + Vector2(0,height)
@@ -56,16 +54,15 @@ func place_at_screen(screen: Vector2, slot := -1) -> bool:
 		return false
 	_points[which] = Vector3(point.x,point.y,height)
 	next_slot = 1-which
-	_previous = body.position
-	_previous_height = height
+	reset_traveler_trace()
 	pair_changed.emit(pair_mask())
 	queue_redraw()
 	return true
 
 
 func reset_traveler_trace() -> void:
-	_previous = Vector2.INF
-	_latched = true
+	# A placement or rewind is a jump in state, not a physical crossing.
+	_travelers.clear()
 
 
 func tick(delta: float) -> void:
@@ -73,44 +70,59 @@ func tick(delta: float) -> void:
 		return
 	_flash = maxf(0.0,_flash-delta)
 	_phase = fposmod(_phase+delta * 1.50,TAU)
-	if pair_mask() != 0: queue_redraw()
-	var body := view.actor as Body
-	if not _eligible(body) or pair_mask() != 3:
-		_previous = Vector2.INF
+	var mask := pair_mask()
+	if mask != 0:
+		queue_redraw()
+	if mask != 3:
+		_travelers.clear()
 		return
-	var position_now := body.position
-	var height := body.motion.elevation
-	if _latched:
-		if _points.all(func(p): return position_now.distance_to(_planar(p)) > MOUTH+8.0):
-			_latched = false
-	elif _previous.is_finite() and not _previous.is_equal_approx(position_now):
-		for slot: int in 2:
-			var start := _points[slot]
-			if absf(height-start.z) > 2.0 or absf(_previous_height-start.z) > 2.0:
-				continue
-			var foot := Geometry2D.get_closest_point_to_segment(_planar(start),_previous,position_now)
-			if _previous.distance_to(_planar(start)) > MOUTH and foot.distance_to(_planar(start)) <= MOUTH:
-				var end := _points[1-slot]
-				var exit := _planar(end)
-				if not _arrival_safe(body,exit,end.z):
-					continue
-				# reset_on_surface changes only the vertical/support state; retain planar momentum and drive.
-				body.position = exit
-				body.motion.reset_on_surface(exit,end.z)
-				body.location_id = view._entity_location(exit)
-				body._sync_projection()
-				_latched = true
-				_flash = .22
-				traversed.emit(slot)
-				queue_redraw()
-				break
-	_previous = body.position
-	_previous_height = body.motion.elevation
+	var current: Dictionary = {}
+	for id: String in view.entities.list_ids():
+		var body := view.entities.get_entity(id) as Body
+		if not _eligible(body):
+			continue
+		var token := body.get_instance_id()
+		var point := body.position
+		var prior: Dictionary = _travelers.get(token,{})
+		var latched: bool = prior.get("latched",false)
+		if latched:
+			latched = _points.any(func(p): return point.distance_to(_planar(p)) <= MOUTH+8.0)
+		elif not prior.is_empty() and _step_through(body,prior["point"],prior["height"]):
+			latched = true
+		current[token] = {"point":body.position,"height":body.motion.elevation,"latched":latched}
+	_travelers = current
+
+
+func _step_through(body: Body, previous: Vector2, previous_height: float) -> bool:
+	var point := body.position
+	if previous.is_equal_approx(point):
+		return false
+	for slot: int in 2:
+		var start := _points[slot]
+		if absf(body.motion.elevation-start.z) > 2.0 or absf(previous_height-start.z) > 2.0:
+			continue
+		var mouth := _planar(start)
+		if previous.distance_to(mouth) <= MOUTH 				or Geometry2D.get_closest_point_to_segment(mouth,previous,point).distance_to(mouth) > MOUTH:
+			continue
+		var end := _points[1-slot]
+		var exit := _planar(end)
+		if not _arrival_safe(body,exit,end.z):
+			continue
+		# A floor crossing resets support only; the same body, planar
+		# momentum, gravity, inventory identity and behavior all survive.
+		body.position = exit
+		body.motion.reset_on_surface(exit,end.z)
+		body.location_id = view._entity_location(exit)
+		body._sync_projection()
+		_flash = .22
+		traversed.emit(slot)
+		queue_redraw()
+		return true
+	return false
 
 
 func _eligible(body: Body) -> bool:
-	return is_instance_valid(body) and body.accepts_player_input() and not body.stowed \
-		and body.motion.grounded and not body.is_attached() and not body.has_passenger()
+	return is_instance_valid(body) and body.is_visible_in_tree() and not body.stowed 		and not body.vortex_captured and not body.ghost_phased and body.motion.grounded 		and not body.is_attached() and not body.has_passenger()
 
 
 func _arrival_safe(body: Body, point: Vector2, height: float) -> bool:
