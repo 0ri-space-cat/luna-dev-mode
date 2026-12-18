@@ -33,6 +33,7 @@ const DESIGN := Vector2(1280, 720)
 # Map playable ground to the illustrated clearing, separate from the silhouettes.
 const MAP_FIELD := Rect2(16,126,1252,560)
 const MAP_CLEARING := Rect2(.23,.49,.59,.31)
+const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8
 const FAVORITE_RING_RADIUS := 128.0
@@ -350,7 +351,8 @@ func toggle_world_map() -> void:
 
 func art(key: String) -> Texture2D:
 	if not _art.has(key):
-		_art[key] = load(ROOT + key + ".webp")
+		var source := load(ROOT + key + ".webp") as Texture2D
+		_art[key] = SmallArt.sampling_texture(source) if key.begins_with("inventory/items/") else source
 	return _art[key]
 
 func logical(point: Vector2) -> Vector2:
@@ -802,7 +804,7 @@ func _draw() -> void:
 		var k := vitals_scale(get_viewport_rect().size)
 		var ghost: Texture2D
 		if dragged_item == "WAND_TOOL":
-			ghost = wand_presentation()["art"]
+			ghost = wand_sampling_art()
 		elif dragged_item.begins_with("TOOL_PREVIEW/"):
 			ghost = showcase_tool_art(dragged_item.trim_prefix("TOOL_PREVIEW/"))
 		elif not item_art_key(dragged_item).is_empty():
@@ -1048,6 +1050,11 @@ func wand_presentation() -> Dictionary:
 	return WAND_PRESENTATION.get(owner_view.active_character_key(), WAND_PRESENTATION["LUNA"])
 
 
+
+func wand_sampling_art() -> Texture2D:
+	return SmallArt.sampling_texture(wand_presentation()["art"])
+
+
 func catalog_label(id: String) -> String:
 	if id == "wand":
 		return str(wand_presentation()["label"])
@@ -1065,7 +1072,7 @@ func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: fl
 
 
 func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: float = 1.0) -> void:
-	var tex: Texture2D = wand_presentation()["art"] if id == "wand" else showcase_tool_art(id)
+	var tex: Texture2D = wand_sampling_art() if id == "wand" else showcase_tool_art(id)
 	if tex == null:
 		return
 	var dims := tex.get_size()

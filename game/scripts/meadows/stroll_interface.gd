@@ -1673,6 +1673,7 @@ func create_meadow_consumable(id: String,item: String,point: Vector2,height: flo
 
 func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
 	body.set_meta(&"loose_art", art)
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.set_meta(&"base_size", body.body_size)
 	art.set_meta(&"base_scale", art.scale)
 	art.set_meta(&"base_offset", art.position)
@@ -1782,7 +1783,8 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 
 
 func _refresh_ground_wand_art() -> void:
-	_ground_wand.texture = hud.wand_presentation()["art"]
+	_ground_wand.texture = hud.wand_sampling_art()
+	_ground_wand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ground_wand.scale = Vector2.ONE * (46.0 / maxf(_ground_wand.texture.get_width(), _ground_wand.texture.get_height()))
 
 
