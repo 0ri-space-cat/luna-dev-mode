@@ -375,7 +375,10 @@ func request_cast_at(screen: Vector2) -> bool:
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
 		return false
 	var projected := get_viewport().get_canvas_transform().affine_inverse() * screen
-	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected, moon.locomotion_heading())
+	# Input can change before the next physics tick updates the walking pose.
+	var movement := _route_input if _driven else _keyboard_movement()
+	var fallback := movement if movement.length_squared() > 0.002 else moon.locomotion_heading()
+	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected, fallback)
 
 func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)

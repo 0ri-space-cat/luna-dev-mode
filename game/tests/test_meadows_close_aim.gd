@@ -5,17 +5,18 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
-func _fire(element: int, offset: Vector2, overlap: bool) -> void:
+func _fire(element: int, offset: Vector2, expected: Vector2, turn_now := false) -> void:
 	var meadow = Entry.instantiate()
 	root.add_child(meadow)
 	await physics_frame
 	var origin := Vector2(605.0,450.0)
 	meadow.actor.position = origin
 	meadow.actor.motion.reset_on_surface(origin,0.0)
-	meadow.set_test_input(Vector2.ZERO)
+	if not turn_now:
+		meadow.set_test_input(Vector2.ZERO)
 	meadow.moon.direction = &"west"
 	var fox = meadow.entities.get_entity("MEADOWS_FOX")
-	var target := origin + Vector2(-133.0 if overlap else 133.0,0.0)
+	var target := origin + expected * 133.0
 	fox.position = target
 	fox.motion.reset_on_surface(target,0.0)
 	fox.set_parameter("ai_enabled",false)
@@ -28,10 +29,14 @@ func _fire(element: int, offset: Vector2, overlap: bool) -> void:
 	click.position = pointer
 	click.pressed = true
 	meadow.magic.select(element)
+	if turn_now:
+		# Reverse before the next physics tick updates the west-facing pose.
+		Input.action_press("ui_right")
 	meadow._input(click)
+	if turn_now:
+		Input.action_release("ui_right")
 	assert(meadow.fire.clock >= 0.0, "A nearby or exactly overlapping click must start the cast.")
-	var expected := Vector2.LEFT if overlap else Vector2.RIGHT
-	assert(meadow.fire._cast_heading.dot(expected) > .9999)
+	assert(meadow.fire._cast_heading.dot(expected) > .9999, "Expected %s, got %s" % [expected, meadow.fire._cast_heading])
 	assert((meadow.fire.aim - origin).dot(expected) > 180.0)
 	for i in 65:
 		await physics_frame
@@ -48,7 +53,8 @@ func _fire(element: int, offset: Vector2, overlap: bool) -> void:
 
 func _test() -> void:
 	for element in 4:
-		await _fire(element,Vector2(12.0,0.0),false)
-	await _fire(0,Vector2.ZERO,true)
-	print("MEADOWS CLOSE AIM OK: all four spells reach the fox beyond a nearby click, exact overlap uses travel facing.")
+		await _fire(element,Vector2(12.0,0.0),Vector2.RIGHT)
+	await _fire(0,Vector2.ZERO,Vector2.LEFT)
+	await _fire(0,Vector2.ZERO,Vector2.RIGHT,true)
+	print("MEADOWS CLOSE AIM OK: all four spells reach the fox beyond a nearby click, exact overlap follows current input or idle facing.")
 	quit()
