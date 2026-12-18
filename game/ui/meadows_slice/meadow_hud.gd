@@ -170,6 +170,7 @@ var tool_index := 0
 var wheel_open := false
 var favorites: Array[String] = ["wand", "prism", "gravity-gun", "portal-gun", "compass", "camera", "", ""]
 var catalog_open := false
+var _catalog_press := Vector2.INF
 var tool_down := false
 var _wheel_press_position := Vector2.ZERO
 var _wheel_pick_on_release := false
@@ -609,17 +610,37 @@ func catalog_star(tile: Rect2) -> Rect2:
 	return Rect2(tile.end - Vector2(34, 32), Vector2(30, 28))
 
 
-func catalog_release(screen_point: Vector2) -> void:
+func cancel_catalog_press() -> void:
+	_catalog_press = Vector2.INF
+
+
+func catalog_button(screen_point: Vector2, pressed: bool) -> void:
 	var point := catalog_ui_point(screen_point)
-	if not CATALOG_BOUNDS.has_point(point) or Rect2(CATALOG_BOUNDS.end.x - 46, CATALOG_BOUNDS.position.y + 8, 39, 37).has_point(point):
-		catalog_open = false
+	if pressed:
+		_catalog_press = point
+		return
+	var start := _catalog_press
+	cancel_catalog_press()
+	if not start.is_finite():
+		return
+	var close := Rect2(CATALOG_BOUNDS.end.x - 46, CATALOG_BOUNDS.position.y + 8, 39, 37)
+	if not CATALOG_BOUNDS.has_point(point):
+		if not CATALOG_BOUNDS.has_point(start):
+			catalog_open = false
+		return
+	if close.has_point(point):
+		if close.has_point(start):
+			catalog_open = false
 		return
 	for index in available_tools.size():
 		var tile := catalog_tile(index)
-		if not tile.has_point(point):
+		if not tile.has_point(point) or not tile.has_point(start):
 			continue
+		var star := catalog_star(tile)
+		if star.has_point(start) != star.has_point(point):
+			return
 		var id := available_tools[index]
-		if catalog_star(tile).has_point(point):
+		if star.has_point(point):
 			toggle_favorite(id)
 		elif activate_tool(id):
 			catalog_open = false

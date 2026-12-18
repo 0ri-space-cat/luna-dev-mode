@@ -718,9 +718,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if hud.catalog_open:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			hud.catalog_release(event.position)
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			hud.catalog_button(event.position,event.pressed)
 		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event) == KEY_ESCAPE:
+			hud.cancel_catalog_press()
 			hud.catalog_open = false
 		get_viewport().set_input_as_handled()
 		return
@@ -1318,6 +1319,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	hud.cancel_catalog_press()
 	_pane_motion.release()
 	_cancel_bag_drag()
 	hud.wheel_open = false

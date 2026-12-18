@@ -29,6 +29,10 @@ func _move(point: Vector2) -> void:
 	root.push_input(motion,true)
 
 
+func _catalog_point(hud, point: Vector2) -> Vector2:
+	return root.get_visible_rect().size * .5 + (point-hud.DESIGN*.5) * hud.vitals_scale(root.get_visible_rect().size)
+
+
 func _test() -> void:
 	root.size = Vector2i(1024,640) if OS.has_environment("POCKET_COMPACT") else Vector2i(1280,800)
 	var scene = Entry.instantiate()
@@ -40,7 +44,7 @@ func _test() -> void:
 	var hub: Vector2 = hud.wheel_center()
 	var slot: int = hud.favorites.find("prism")
 	assert(slot >= 0)
-	var prism: Vector2 = hud.screen(hub)+(hud.wheel_slot(hub,slot)-hub)*hud.vitals_scale(root.size)
+	var prism: Vector2 = hud.screen(hub)+(hud.wheel_slot(hub,slot)-hub)*hud.vitals_scale(root.get_visible_rect().size)
 	var outside := root.get_visible_rect().size * Vector2(.27,.56)
 	assert(hud.wheel_slot_at(outside) < 0 and not hud.wheel_center_hit(outside) and hud.hit(outside).is_empty())
 	for click in [false,true]:
@@ -86,6 +90,45 @@ func _test() -> void:
 		_mouse(prism,false)
 		assert(not hud.wheel_open and hud.active_tool() == "prism")
 		assert(hud.activate_tool("wand"))
+	var tile: Rect2 = hud.catalog_tile(hud.available_tools.find("prism"))
+	var card := _catalog_point(hud,tile.get_center())
+	var star := _catalog_point(hud,hud.catalog_star(tile).get_center())
+	var other := _catalog_point(hud,hud.catalog_tile(hud.available_tools.find("camera")).get_center())
+	var favorites: Array = hud.favorites.duplicate()
+	_mouse(tool,true)
+	_mouse(hud.screen(hud.wheel_center()),false)
+	assert(hud.catalog_open)
+	var close := _catalog_point(hud,hud.CATALOG_BOUNDS.position+Vector2(525,26))
+	for pair in [[card,star],[star,card],[card,other],[outside,card],[card,outside],[card,close]]:
+		_mouse(pair[0],true)
+		_move(pair[1])
+		_mouse(pair[1],false)
+		assert(hud.catalog_open and hud.active_tool() == "wand" and hud.favorites == favorites)
+	_mouse(star,true)
+	scene.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_mouse(star,false)
+	assert(hud.catalog_open and hud.favorites == favorites)
+	_mouse(star,true)
+	_mouse(star,false)
+	assert(hud.catalog_open and not hud.favorites.has("prism"))
+	_mouse(star,true)
+	_mouse(star,false)
+	assert(hud.favorites.has("prism"))
+	_mouse(card,true)
+	_mouse(card+Vector2(3,2),false)
+	assert(not hud.catalog_open and hud.active_tool() == "prism")
+	_mouse(tool,true)
+	_mouse(hud.screen(hud.wheel_center()),false)
+	assert(hud.catalog_open)
+	_mouse(outside,true)
+	_mouse(outside,false)
+	assert(not hud.catalog_open and hud.active_tool() == "prism" and scene.fire.clock < 0.0)
+	_mouse(tool,true)
+	_mouse(hud.screen(hud.wheel_center()),false)
+	assert(hud.catalog_open)
+	_mouse(close,true)
+	_mouse(close,false)
+	assert(not hud.catalog_open)
 	scene.set_test_input(Vector2.RIGHT)
 	var start: Vector2 = scene.actor.position
 	for i in 12:
