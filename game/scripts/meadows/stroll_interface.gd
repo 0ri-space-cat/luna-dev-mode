@@ -780,6 +780,8 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif key==KEY_M:
 				fire.cancel_windup()
+				# The map consumes mouse releases, so no drag can carry through it.
+				_cancel_pointer_gesture()
 				hud.toggle_world_map()
 				hud.map_visible=true
 			elif key == KEY_I and _can_use_scene_controls(true):

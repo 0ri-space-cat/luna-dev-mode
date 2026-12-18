@@ -22,13 +22,17 @@ func _mouse(point: Vector2, down: bool) -> void:
 	root.push_input(event,true)
 
 
-func _drag(from: Vector2, to: Vector2, cancel := false) -> void:
+func _begin_drag(from: Vector2, to: Vector2) -> void:
 	_mouse(from,true)
 	var motion := InputEventMouseMotion.new()
 	motion.position = to
 	motion.relative = to-from
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 	root.push_input(motion,true)
+
+
+func _drag(from: Vector2, to: Vector2, cancel := false) -> void:
+	_begin_drag(from,to)
 	if cancel:
 		_key(KEY_ESCAPE)
 	_mouse(to,false)
@@ -111,10 +115,51 @@ func _trial(id: String, cancel: bool) -> void:
 	await process_frame
 
 
+func _map_interrupt(release_on_map: bool) -> void:
+	var meadow = Entry.instantiate()
+	root.add_child(meadow)
+	for i in 6:
+		await physics_frame
+	var hud = meadow.hud
+	_key(KEY_I)
+	var source: Vector2 = hud.slot_visual_rect(1).get_center()
+	var dest: Vector2 = hud.slot_visual_rect(0).get_center()
+	var items: Array = meadow.backpack.items.duplicate()
+	_begin_drag(source,dest)
+	assert(hud.dragged_item == "DONUT")
+	_key(KEY_M)
+	assert(hud.map_large and meadow._drag_id.is_empty() and hud.dragged_item.is_empty())
+	if release_on_map:
+		_mouse(dest,false)
+	_key(KEY_ESCAPE if release_on_map else KEY_M)
+	if not release_on_map:
+		_mouse(dest,false)
+	assert(not hud.map_large and hud.bag_open)
+	var point := root.get_visible_rect().get_center()
+	_mouse(point,true)
+	_mouse(point,false)
+	print("Release on map=",release_on_map," drag=",meadow._drag_id," items=",hud.items," cast=",meadow.fire.clock)
+	assert(meadow._drag_id.is_empty() and hud.dragged_item.is_empty() and hud.slot_selected == -1)
+	assert(meadow.backpack.items == items and hud.items == items and meadow.fire.clock >= 0.0)
+	meadow.fire.cancel_windup()
+	_drag(source,dest)
+	assert(hud.items[0] == "DONUT" and hud.items[1] == "HEALTH_POTION")
+	_key(KEY_I)
+	var start: Vector2 = meadow.actor.position
+	meadow.set_test_input(Vector2.RIGHT)
+	for i in 12:
+		await physics_frame
+	assert(not hud.bag_open and meadow.actor.position.x > start.x+2.0)
+	meadow.queue_free()
+	await process_frame
+
+
 func _test() -> void:
 	root.size = Vector2i(1024,640) if OS.has_environment("POCKET_COMPACT") else Vector2i(1280,800)
 	for id in ["DONUT","HEALTH_POTION"]:
 		await _trial(id,true)
 		await _trial(id,false)
+	await _map_interrupt(true)
+	await _map_interrupt(false)
 	print("MEADOWS BAG EDGE OK")
 	quit()
