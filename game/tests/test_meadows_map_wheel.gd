@@ -1,0 +1,97 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	root.push_input(event,true)
+	event.pressed = false
+	root.push_input(event,true)
+
+
+func _mouse(point: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	root.push_input(event,true)
+
+
+func _move(point: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(motion,true)
+
+
+func _test() -> void:
+	root.size = Vector2i(1024,640) if OS.has_environment("POCKET_COMPACT") else Vector2i(1280,800)
+	var scene = Entry.instantiate()
+	root.add_child(scene)
+	for i in 8:
+		await physics_frame
+	var hud = scene.hud
+	var tool: Vector2 = hud.tool_center()
+	var hub: Vector2 = hud.wheel_center()
+	var slot: int = hud.favorites.find("prism")
+	assert(slot >= 0)
+	var prism: Vector2 = hud.screen(hub)+(hud.wheel_slot(hub,slot)-hub)*hud.vitals_scale(root.size)
+	var outside := root.get_visible_rect().size * Vector2(.27,.56)
+	assert(hud.wheel_slot_at(outside) < 0 and not hud.wheel_center_hit(outside) and hud.hit(outside).is_empty())
+	for click in [false,true]:
+		for release_on_map in [true,false]:
+			_mouse(tool,true)
+			if click:
+				_mouse(tool,false)
+				_mouse(prism,true)
+			_move(prism)
+			assert(hud.wheel_open and hud.tool_down)
+			_key(KEY_M)
+			assert(hud.map_large and not hud.wheel_open and not hud.tool_down)
+			if release_on_map:
+				_mouse(prism,false)
+			_key(KEY_ESCAPE if release_on_map else KEY_M)
+			if not release_on_map:
+				_mouse(prism,false)
+			assert(not hud.map_large and not hud.catalog_open and hud.active_tool() == "wand")
+			_mouse(outside,true)
+			_mouse(outside,false)
+			assert(scene.fire.clock >= 0.0)
+			scene.fire.cancel_windup()
+	print("Map interruption OK")
+	_mouse(tool,true)
+	_move(outside)
+	_mouse(outside,false)
+	assert(not hud.wheel_open and not hud.tool_down and hud.active_tool() == "wand" and scene.fire.clock < 0.0)
+	_mouse(outside,true)
+	_mouse(outside,false)
+	assert(scene.fire.clock >= 0.0)
+	scene.fire.cancel_windup()
+	_mouse(tool,true)
+	_mouse(tool+Vector2(-12,0),false)
+	assert(hud.wheel_open)
+	_mouse(outside,true)
+	_mouse(outside,false)
+	assert(not hud.wheel_open and scene.fire.clock < 0.0)
+	for click in [false,true]:
+		_mouse(tool,true)
+		if click:
+			_mouse(tool,false)
+			_mouse(prism,true)
+		_mouse(prism,false)
+		assert(not hud.wheel_open and hud.active_tool() == "prism")
+		assert(hud.activate_tool("wand"))
+	scene.set_test_input(Vector2.RIGHT)
+	var start: Vector2 = scene.actor.position
+	for i in 12:
+		await physics_frame
+	assert(scene.actor.position.x > start.x+2.0)
+	print("MEADOWS MAP WHEEL OK")
+	scene.queue_free()
+	await process_frame
+	quit()

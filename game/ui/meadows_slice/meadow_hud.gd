@@ -431,6 +431,10 @@ func item_art_key(id: String) -> String:
 func active_tool() -> String:
 	return available_tools[tool_index]
 
+func _over_tool_button(point: Vector2) -> bool:
+	return point.distance_to(tool_center()) < 53.0 * vitals_scale(get_viewport_rect().size)
+
+
 func hit(point: Vector2) -> String:
 	var p := logical(point)
 	var q := point / vital_block_scale()
@@ -445,7 +449,7 @@ func hit(point: Vector2) -> String:
 		for i in items.size():
 			if slot_visual_rect(i).has_point(point):return ("BACKPACK_SLOT_%d" % i) if items[i].is_empty() else ("ITEM_"+items[i])
 	var k := vitals_scale(get_viewport_rect().size)
-	if not wheel_open and point.distance_to(tool_center()) < 53.0 * k:return "WAND_SLOT"
+	if not wheel_open and _over_tool_button(point):return "WAND_SLOT"
 	if active_tool() == "wand" and owner_view.projection.carried:
 		for i in SPELL_COUNT:
 			if point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
@@ -515,8 +519,9 @@ func mouse_up(point: Vector2) -> bool:
 		_wheel_pick_on_release = false
 		_select_wheel_at(point)
 		return true
-	if point.distance_to(_wheel_press_position) >= 9.0 \
-			and (wheel_slot_at(point) >= 0 or (owner_view.tool_showcase_enabled and wheel_center_hit(point))):
+	# A click leaves the wheel ready for a second click. Releasing a drag
+	# outside the wheel dismisses it through the same path as an outside click.
+	if point.distance_to(_wheel_press_position) >= 9.0 and not _over_tool_button(point):
 		_select_wheel_at(point)
 	return true
 
