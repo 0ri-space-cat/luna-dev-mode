@@ -47,7 +47,7 @@ func _capture() -> void:
 			var elapsed := 0.0
 			for slot in clip.frames.size():
 				luna._gait_bank = bank
-				luna.gait_ms = elapsed
+				luna.gait_ms = elapsed + 65.0
 				luna.show_pose(aim,.1,mode=="run",0.,aim)
 				assert(luna.source_key == bank)
 				await _save(vp,luna,dest.path_join("%d-%s%d.png" % [index,mode,slot]))

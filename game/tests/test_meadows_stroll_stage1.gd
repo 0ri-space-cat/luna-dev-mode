@@ -60,7 +60,7 @@ func _test() -> void:
 		var key := "empty/walk/%s" % meadow.moon.direction
 		var verified: bool = meadow.moon._catalog[key]["status"] == "hand_verified"
 		assert(meadow.moon.source_key == (key if verified else ""))
-		assert(meadow.moon.flip_empty_motion_x == (verified and i in [3,4,5]))
+		assert(not meadow.moon.flip_empty_motion_x) # Whole walking cels are facing-specific.
 
 	# Measure steady motion, not the Shift animation or acceleration transient.
 	meadow.set_test_input(Vector2.RIGHT)

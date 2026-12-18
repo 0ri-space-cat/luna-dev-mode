@@ -67,18 +67,6 @@ var _gait_bank := ""
 var idle_time := 0.0
 var eyes_closed := false
 var _idle_weight := 0.0
-# Hem registration in pixels of the standing master and each walk cel.
-# X is relative to centre. Westward atlases are mirrored only below the hem.
-const STEP_FIT := {
-	&"east": [Vector2(8,192), Vector2(10,140), Vector2(10,140), Vector2(10,140), Vector2(10,140)],
-	&"west": [Vector2(-8,192), Vector2(10,140), Vector2(10,140), Vector2(10,140), Vector2(10,140)],
-	&"north": [Vector2(2,189), Vector2(2,138), Vector2(2,137), Vector2(2,136), Vector2(2,136)],
-	&"south": [Vector2(5,187), Vector2(2,134), Vector2(2,134), Vector2(2,134), Vector2(2,134)],
-	&"north_east": [Vector2(1,191), Vector2(0,140), Vector2(1,140), Vector2(1,140), Vector2(1,140)],
-	&"north_west": [Vector2(-1,191), Vector2(0,140), Vector2(1,140), Vector2(1,140), Vector2(1,140)],
-	&"south_east": [Vector2(14,193), Vector2(9,138), Vector2(9,138), Vector2(9,138), Vector2(9,138)],
-	&"south_west": [Vector2(-14,193), Vector2(9,138), Vector2(9,138), Vector2(9,138), Vector2(9,138)],
-}
 var _step_slot := -1
 var _landing_time := 0.0
 var _step_heading := &""
@@ -222,76 +210,59 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		_cel = _motion_cel(key, clip, slot)
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
 		visual_scale_factor = _pose_scale(direction, next_state, slot)
-		if clip.get("registration","") == "whole_cels_f6":
+		if _registered_walk(clip):
 			visual_scale_factor = _pose_scale(direction,"idle",0)
 		visual_state = next_state
 		# The archived westward empty-hand locomotion cels are east-facing.
 		# Correct their display handedness only here, never in an item bank or idle.
-		flip_empty_motion_x = direction in [&"west", &"north_west", &"south_west"]
+		flip_empty_motion_x = not _registered_walk(clip) and direction in [&"west", &"north_west", &"south_west"]
 		source_key = key
-		if next_state != "walk":
-			palette.select(key, slot)
-	if visual_state == "walk":
-		_sync_step(_cel, _step_slot, elevation)
-	elif _landing_time > 0.0:
+		palette.select(key, slot)
+	_sync_sprite(elevation)
+	if _landing_time > 0.0:
 		var passing := 1 if _step_slot < 2 else 3
 		var walk_key := "empty/walk/%s" % direction
-		_sync_step(_motion_cel(walk_key, _verified_locomotion(walk_key), passing), passing, elevation)
-	else:
-		_sync_sprite(elevation)
+		var walk := _verified_locomotion(walk_key)
+		# Settle on a single complete passing cel. Idle state keeps its own
+		# texture/anchor; no mixed frame is written into the pose cache.
+		_sprite.texture = _motion_cel(walk_key, walk, passing)
+		_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * visual_scale_factor * body_visual_size
+		_sprite.position = -Vector2(float(walk.pivot[0]),float(walk.pivot[1])) * _sprite.scale - Vector2(0,elevation)
+		_apply_edge_finish(walk_key, _sprite.texture)
+		palette.select(walk_key, passing)
 
-func _motion_cel(key: String, clip: Dictionary, slot: int) -> AtlasTexture:
+func _registered_walk(clip: Dictionary) -> bool:
+	return clip.get("registration", "") == "whole_registered_f6"
+
+func _motion_cel(key: String, clip: Dictionary, slot: int) -> Texture2D:
 	var cache_key := "%s/%d" % [key, slot]
 	if not _cache.has(cache_key):
 		var region: Array = clip.frames[slot]["rect"]
-		var tex := AtlasTexture.new()
-		tex.atlas = load(BANK + str(clip["atlas"]))
-		tex.region = Rect2(region[0], region[1], region[2], region[3])
-		tex.filter_clip = true
-		_cache[cache_key] = tex
+		var sheet: Texture2D = load(BANK + str(clip["atlas"]))
+		var rect := Rect2i(region[0], region[1], region[2], region[3])
+		if _registered_walk(clip):
+			# Split once per facing. Each complete drawing owns its own UVs:
+			# edge taps and palette rows cannot reach a neighboring cel.
+			var pixels := sheet.get_image()
+			if pixels.is_compressed():
+				pixels.decompress()
+			for i in clip.frames.size():
+				var r: Array = clip.frames[i]["rect"]
+				_cache["%s/%d" % [key,i]] = ImageTexture.create_from_image(
+					pixels.get_region(Rect2i(r[0],r[1],r[2],r[3])))
+		else:
+			var tex := AtlasTexture.new()
+			tex.atlas = sheet
+			tex.region = Rect2(rect)
+			tex.filter_clip = true
+			_cache[cache_key] = tex
 	return _cache[cache_key]
-
-func _sync_step(step: AtlasTexture, slot: int, lift: float) -> void:
-	var master: Texture2D = _idle[String(direction)]
-	var fit: Array = STEP_FIT[direction]
-	var hem: Vector2 = fit[0]
-	var joint: Vector2 = fit[slot+1]
-	var mirrored := direction in [&"west",&"north_west",&"south_west"]
-	var scale_px := IDLE_HEIGHT_WORLD * _pose_scale(direction,"idle",0) * body_visual_size / master.get_height()
-	var contact := visual_state == "walk" and gait_ms < 22.0
-	var bob := 2.0 * sin(gait_ms * TAU * 2.0 / _duration(_catalog[source_key])) if visual_state == "walk" and not contact else 0.0
-	_sprite.texture = master
-	_sprite.flip_h = false
-	_sprite.scale = Vector2.ONE * scale_px
-	_sprite.position = Vector2(-master.get_width()*0.5, -master.get_height()+bob)*scale_px - Vector2(0,lift)
-	var bank := "empty/idle/%s" % direction
-	palette.select(bank,0)
-	_apply_edge_finish(bank, master)
-	if contact:
-		return
-	var mat := palette.pose_material
-	var profile := direction in [&"east", &"west"]
-	var diagonal := direction in [&"south_east", &"south_west"]
-	var half_width := 60.0 if profile else (25.0 if diagonal else 24.0)
-	if diagonal or direction in [&"north_east", &"north_west"]:
-		joint.y += 3.0
-	if diagonal and slot == 3:
-		joint.y += 3.0
-	if direction == &"south":
-		joint.y += 2.0
-	var spread := profile and slot != 1
-	mat.set_shader_parameter("step_fit",Vector3(half_width,1.28 if spread else 1.0,3.8 if spread else 0.0))
-	mat.set_shader_parameter("step_sway",sin(gait_ms * TAU / _duration(_catalog[source_key])) if visual_state == "walk" else 0.0)
-	mat.set_shader_parameter("step_sheet",step.atlas)
-	mat.set_shader_parameter("step_joint",step.region.position + Vector2(147.0,0.0) + joint)
-	mat.set_shader_parameter("step_hem",Vector2(hem.x+master.get_width()*0.5,hem.y))
-	mat.set_shader_parameter("step_ratio",Vector2(-0.59 if mirrored else 0.59,(192.5-joint.y)/(master.get_height()-hem.y-bob)))
 
 # The world physics clock stops when the hacking panel freezes the world.
 # Apply only to the actual idle artwork, never to missing-motion fallbacks.
 func advance_idle(dt: float, stationary: bool) -> void:
 	_landing_time = maxf(0.0, _landing_time - dt)
-	var active := stationary and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
+	var active := stationary and _landing_time <= 0.0 and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
 	_idle_weight = move_toward(_idle_weight, 1.0, dt * 5.0) if active else 0.0
 	palette.pose_material.set_shader_parameter(&"idle_weight", _idle_weight)
 	_clear_lenses()
@@ -432,14 +403,6 @@ const EDGE_FINISH := {
 	"empty/idle/north_west": IDLE_FINISH,
 	"empty/idle/north": IDLE_FINISH,
 	"empty/idle/north_east": IDLE_FINISH,
-	"empty/walk/east": Vector2(1.0, 0.32),
-	"empty/walk/west": Vector2(1.0, 0.32),
-	"empty/walk/south": Vector2(0.89, 0.26),
-	"empty/walk/south_east": Vector2(0.91, 0.40),
-	"empty/walk/south_west": Vector2(0.91, 0.40),
-	"empty/walk/north": Vector2(0.57, 0.48),
-	"empty/walk/north_east": Vector2(0.84, 0.57),
-	"empty/walk/north_west": Vector2(0.84, 0.57),
 	"wand/aim/south": Vector2(0.14, 0.30),
 	"wand/aim/south_east": Vector2(0.26, 0.68),
 	"wand/aim/south_west": Vector2(0.14, 0.32),
@@ -454,21 +417,8 @@ const EDGE_FINISH := {
 const OUTLINE_TAPER := {
 	"empty/idle/south_east": 1.0,
 	"empty/idle/south_west": 1.0,
-	"empty/walk/south_east": 0.53,
-	"empty/walk/south_west": 0.53,
 	"wand/aim/south_east": 0.55,
 	"wand/aim/south_west": 0.55,
-	"empty/walk/east": 1.0,
-	"empty/walk/west": 1.0,
-	"empty/walk/south": 1.0,
-	"empty/walk/north": 0.50,
-}
-
-# Only the soft, compressed side-walk drawings need internal transition
-# correction: silhouette narrowing alone doesn't sharpen the glasses/brim.
-const WALK_PROFILE_CLARITY := {
-	"empty/walk/east": 1.0,
-	"empty/walk/west": 1.0,
 }
 
 var _finished_bank := ""
@@ -476,7 +426,6 @@ var _finished_texture: Texture2D
 var _finish_initialized := false
 
 func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
-	palette.pose_material.set_shader_parameter("step_ratio",Vector2.ZERO)
 	if _finish_initialized and bank == _finished_bank and tex == _finished_texture:
 		return
 	_finish_initialized = true
@@ -487,7 +436,6 @@ func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
 	palette.pose_material.set_shader_parameter(&"line_relief", finish.y)
 	var taper := float(OUTLINE_TAPER.get(bank, 0.0))
 	palette.pose_material.set_shader_parameter(&"outline_taper", taper)
-	palette.pose_material.set_shader_parameter(&"walk_profile_clarity", float(WALK_PROFILE_CLARITY.get(bank, 0.0)))
 	var bounds := Vector4(0.0, 0.0, 1.0, 1.0)
 	if (finish != Vector2.ZERO or taper > 0.0) and tex is AtlasTexture:
 		var size: Vector2 = tex.atlas.get_size()

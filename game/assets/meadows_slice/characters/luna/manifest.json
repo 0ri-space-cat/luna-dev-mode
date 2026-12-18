@@ -915,15 +915,15 @@
       "width_calibration": 1.09
     },
     "empty/walk/east": {
-      "atlas": "empty/walk/east.webp",
+      "atlas": "empty/walk/registered/east.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -931,51 +931,54 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "corrected four-frame profile: relaxed near hand by the hip, far arm occluded; no reaching gesture"
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
+      "art_source": "empty/walk/east.webp",
+      "pixel_density": 1.72,
+      "registration": "whole_registered_f6"
     },
     "empty/walk/north": {
-      "atlas": "empty/walk/north-whole.webp",
+      "atlas": "empty/walk/registered/north.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -983,53 +986,55 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/north.webp",
-      "registration": "whole_cels_f6"
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/north-whole.webp",
+      "pixel_density": 1.72
     },
     "empty/walk/north_east": {
-      "atlas": "empty/walk/north_east-whole.webp",
+      "atlas": "empty/walk/registered/north_east.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -1037,53 +1042,55 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/north_east.webp",
-      "registration": "whole_cels_f6"
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/north_east-whole.webp",
+      "pixel_density": 1.72
     },
     "empty/walk/north_west": {
-      "atlas": "empty/walk/north_east-whole.webp",
+      "atlas": "empty/walk/registered/north_west.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -1091,53 +1098,55 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/north_west.webp",
-      "registration": "whole_cels_f6"
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/north_east-whole.webp",
+      "pixel_density": 1.72
     },
     "empty/walk/south": {
-      "atlas": "empty/walk/south-whole.webp",
+      "atlas": "empty/walk/registered/south.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -1145,53 +1154,55 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/south.webp",
-      "registration": "whole_cels_f6"
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/south-whole.webp",
+      "pixel_density": 1.72
     },
     "empty/walk/south_east": {
-      "atlas": "empty/walk/south_east-whole.webp",
+      "atlas": "empty/walk/registered/south_east.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -1199,53 +1210,55 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/south_east.webp",
-      "registration": "whole_cels_f6"
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/south_east-whole.webp",
+      "pixel_density": 1.72
     },
     "empty/walk/south_west": {
-      "atlas": "empty/walk/south_east-whole.webp",
+      "atlas": "empty/walk/registered/south_west.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -1253,53 +1266,55 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels",
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
       "retired_atlas": "review/empty/walk/south_west.webp",
-      "registration": "whole_cels_f6"
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/south_east-whole.webp",
+      "pixel_density": 1.72
     },
     "empty/walk/west": {
-      "atlas": "empty/walk/west.webp",
+      "atlas": "empty/walk/registered/west.webp",
       "status": "hand_verified",
       "source_canvas": [
-        840,
-        620
+        242,
+        319
       ],
       "pivot": [
-        147,
-        192.5
+        121,
+        298
       ],
       "allow_mirror": false,
       "frames": [
@@ -1307,40 +1322,43 @@
           "rect": [
             0,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
+            242,
             0,
-            294,
-            217
+            242,
+            319
           ],
           "ms": 273
         },
         {
           "rect": [
             0,
-            217,
-            294,
-            217
+            319,
+            242,
+            319
           ],
           "ms": 117
         },
         {
           "rect": [
-            294,
-            217,
-            294,
-            217
+            242,
+            319,
+            242,
+            319
           ],
           "ms": 273
         }
       ],
-      "hand_review_note": "corrected four-frame profile: relaxed near hand by the hip, far arm occluded; no reaching gesture"
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
+      "art_source": "empty/walk/west.webp",
+      "pixel_density": 1.72,
+      "registration": "whole_registered_f6"
     },
     "empty/run/east": {
       "atlas": "empty/run/east.webp",

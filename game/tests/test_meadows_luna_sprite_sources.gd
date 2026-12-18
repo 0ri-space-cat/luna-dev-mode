@@ -3,13 +3,6 @@ extends SceneTree
 # display, also records the running sprite in the ordinary Meadows scene.
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 const RUN_ALPHA := "ef73c67917db18a5663bfe20a1442162e3289dfc576a332d6cdc6af83577acd2"
-const WALKS := {
-	"east": "east.webp", "west": "west.webp",
-	"south": "south-whole.webp", "north": "north-whole.webp",
-	"south_east": "south_east-whole.webp", "south_west": "south_east-whole.webp",
-	"north_east": "north_east-whole.webp", "north_west": "north_east-whole.webp",
-}
-
 func _initialize() -> void:
 	call_deferred("_test")
 
@@ -23,7 +16,26 @@ func _test() -> void:
 	for direction: StringName in luna.DIRECTIONS:
 		assert(luna._idle[String(direction)].resource_path.ends_with("/empty/idle/%s.webp" % direction))
 		var walk: Dictionary = luna._verified_locomotion("empty/walk/%s" % direction)
-		assert(walk.get("atlas") == "empty/walk/%s" % WALKS[String(direction)])
+		assert(walk.get("atlas") == "empty/walk/registered/%s.webp" % direction)
+		assert(walk.registration == "whole_registered_f6" and walk.frames.size() == 4)
+		var heading := Vector2.from_angle(luna.DIRECTIONS.find(direction) * PI / 4.0)
+		var total := 0.0
+		for slot in range(4):
+			luna._gait_bank = "empty/walk/%s" % direction
+			luna.gait_ms = total + 65.0
+			luna.show_pose(heading,.1,false,0.0)
+			var cel := luna._sprite.texture as ImageTexture
+			assert(cel != null and cel.get_size() == Vector2(242,319))
+			assert(cel == luna._motion_cel(luna.source_key,walk,slot))
+			assert(not luna._sprite.flip_h)
+			assert((luna._sprite.position + Vector2(121,298)*luna._sprite.scale).length() < .001)
+			total += float(walk.frames[slot].ms)
+		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
+		assert(luna.visual_state == "idle" and luna._landing_time > 0.0)
+		assert(luna._sprite.texture is ImageTexture)
+		luna.advance_idle(.08,true)
+		luna.show_pose(Vector2.ZERO,0.0,false,0.0)
+		assert(luna._sprite.texture == luna._idle[String(direction)])
 		if direction not in [&"east", &"west"]:
 			assert(luna._verified_locomotion("empty/run/%s" % direction).is_empty())
 		var cast: Dictionary = luna._catalog[luna.cast_bank(direction)]

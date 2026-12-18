@@ -22,7 +22,6 @@ float tone(vec3 rgb) {
 }
 
 uniform float outline_taper : hint_range(0.0, 1.0) = 0.0;
-uniform float walk_profile_clarity : hint_range(0.0, 1.0) = 0.0;
 
 vec4 taper_outer_outline(vec4 c, vec4 outer, vec4 pigment) {
 	float center = tone(c.rgb);
@@ -53,24 +52,6 @@ vec4 refine_line(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w, float amount) {
 	return c;
 }
 
-// A bounded, opacity-aware edge pass. It never uses transparent RGB to
-// sharpen the drawing or creates lighter/darker halos outside the sampled range.
-// Only tighten a two-sided, monotonic transition across opaque ink/fill.
-vec4 opaque_ink_shoulder(vec4 c, vec4 a, vec4 b) {
-	vec4 low = tone(a.rgb) < tone(b.rgb) ? a : b;
-	vec4 high = tone(a.rgb) < tone(b.rgb) ? b : a;
-	float span = tone(high.rgb) - tone(low.rgb);
-	float level = tone(c.rgb);
-	float confidence = smoothstep(.16, .32, span) * smoothstep(.94, .999, min(c.a, min(a.a,b.a)));
-	float x = (level - tone(low.rgb)) / max(span, .0001);
-	confidence *= smoothstep(.02, .15, x) * (1.0 - smoothstep(.85, .98, x));
-	float y = smoothstep(.17,.83,x);
-	float delta = y-x;
-	vec3 towards = delta >= 0.0 ? high.rgb : low.rgb;
-	float ratio = min(1.0, abs(delta) / max(.05, delta >= 0.0 ? 1.0-x : x));
-	return vec4((towards - c.rgb) * ratio, confidence);
-}
-
 vec4 balance_edges(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w) {
 	vec4 opacity = vec4(n.a, s.a, e.a, w.a);
 	vec4 weights = smoothstep(vec4(0.46), vec4(0.93), opacity);
@@ -90,11 +71,6 @@ vec4 balance_edges(vec4 c, vec4 n, vec4 s, vec4 e, vec4 w) {
 	float edge_signal = smoothstep(0.07, 0.23, edge_span);
 	c.rgb = clamp(c.rgb + (c.rgb - average) * edge_clarity * 1.3 * interior
 		* edge_signal * step(0.8,total), low, high);
-	if (walk_profile_clarity > 0.0 && min(min(n.a,s.a),min(e.a,w.a)) > 0.94) {
-		vec4 v = opaque_ink_shoulder(c,n,s);
-		vec4 h = opaque_ink_shoulder(c,e,w);
-		c.rgb += walk_profile_clarity * (v.rgb*v.a + h.rgb*h.a) / max(1.0,v.a+h.a);
-	}
 	// Pull only the inner shoulder of heavy ink toward the neighboring fill.
 	// Keep the outer alpha and the core of wide dark regions.
 	vec4 light = smoothstep(vec4(0.08), vec4(0.31), contrast) * weights;
@@ -166,30 +142,14 @@ uniform vec2 portal_center;
 uniform vec2 portal_radii;
 varying vec2 portal_world;
 
-uniform sampler2D step_sheet : filter_linear, repeat_disable;
-uniform vec2 step_ratio = vec2(0.0);
-uniform vec2 step_hem;
-uniform vec2 step_joint;
-uniform vec3 step_fit;
-uniform float step_sway = 0.;
-
 void vertex() {
-	if (step_ratio.y > 0.0) {
-		vec2 extra = vec2(sign(UV.x - .5) * 32., UV.y * 9.);
-		VERTEX += extra;
-		UV += extra * TEXTURE_PIXEL_SIZE;
-	}
 	portal_world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
 void fragment() {
 	vec2 sample_uv = UV;
 	vec2 at = UV / TEXTURE_PIXEL_SIZE;
-	if (step_ratio.y > 0.0) {
-		// Shoulders follow weight transfer while the shorts stay registered.
-		float upper = 1.0 - smoothstep(112., step_hem.y - 8., at.y);
-		sample_uv.x -= upper * step_sway * 1.65 * TEXTURE_PIXEL_SIZE.x;
-	} else if (at.y < 117.0) {
+	if (at.y < 117.0) {
 		vec2 matched = head_source + (at - head_target) / head_scale;
 		sample_uv = mix(UV, matched * TEXTURE_PIXEL_SIZE,
 			1.0 - smoothstep(97.0, 117.0, at.y));
@@ -248,27 +208,6 @@ void fragment() {
 			vec4 outer = texture(TEXTURE, clamp(sample_uv - inward * 0.73, lo, hi));
 			vec4 pigment = texture(TEXTURE, clamp(sample_uv + inward * 1.10, lo, hi));
 			c = taper_outer_outline(c, outer, pigment);
-		}
-	}
-	if (step_ratio.y > 0.0) {
-		vec2 local = at - step_hem;
-		if (local.y >= 0.0) {
-			vec2 texel = 1.0 / vec2(textureSize(step_sheet,0));
-			float join = 1. - smoothstep(0., 35., local.y);
-			vec2 leg = local * step_ratio;
-			leg.x = leg.x * mix(1.,step_fit.y,join) + step_fit.z * join;
-			vec2 leg_uv = (step_joint + leg) * texel;
-			vec4 hand = c;
-			c = texture(step_sheet, leg_uv);
-			c = balance_edges(c, texture(step_sheet,leg_uv+vec2(texel.x,0.)),
-				texture(step_sheet,leg_uv-vec2(texel.x,0.)),texture(step_sheet,leg_uv+vec2(0.,texel.y)),
-				texture(step_sheet,leg_uv-vec2(0.,texel.y)));
-			// The old walk sheet also contains hands alongside the thighs.
-			if (local.y < 8. && abs(local.x) > step_fit.x + local.y * 0.18) {
-				c = hand;
-			}
-		} else if (UV.x < 0.0 || UV.x > 1.0) {
-			c = vec4(0.);
 		}
 	}
 	vec3 rgb = c.rgb * 255.0;
