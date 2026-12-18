@@ -326,16 +326,24 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	var ground_origin := caster.position
 	var force_height := caster.motion.elevation + 10.0
 	gust.home = world
-	var struck := gust.release_at(Vector3(ground_origin.x, ground_origin.y, force_height),
+	var source := Vector3(ground_origin.x, ground_origin.y, force_height)
+	var struck := gust.release_at(source,
 		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH)
 	for body in struck:
 		_notify_spell_hit(body, "WIND", heading)
-	var end := ground_origin
-	for distance in range(6, int(MEADOW_GUST_REACH) + 1, 6):
-		var point := ground_origin + heading * distance
-		if not caster.fits_walls_at(point, force_height, 2.5):
-			break
-		end = point
+	# Test the whole floor ray so even a thin wall between samples stops the effect.
+	var ray := Vector3(heading.x, heading.y, 0.0) * MEADOW_GUST_REACH
+	var reach := 1.0
+	if not SkeletonElevationBody2D.segment_clears_walls(source, source + ray, world._walls):
+		reach = 0.0
+		var blocked := 1.0
+		for i in 12:
+			var probe := (reach + blocked) * 0.5
+			if SkeletonElevationBody2D.segment_clears_walls(source, source + ray * probe, world._walls):
+				reach = probe
+			else:
+				blocked = probe
+	var end := ground_origin + heading * MEADOW_GUST_REACH * reach
 	# Front moves across the same finite corridor as the impulse.
 	_gust_origin = ground_origin - Vector2(0, force_height)
 	_gust_end = end - Vector2(0.0, force_height)
