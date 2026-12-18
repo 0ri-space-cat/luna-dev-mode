@@ -38,6 +38,10 @@ var _fall_note: Label
 
 var _split_shimmer := 0.0
 var _split_surfaces: Array[bool] = [false,false]
+var _vault_mask: Control
+var _vault_art: Sprite2D
+var _vault_palette: Palette
+
 
 func setup(home: Node) -> void:
 	assert(_home == null)
@@ -82,6 +86,53 @@ func clear_split() -> void:
 	_remember_sign = 1.0
 	_split_shimmer = 0.0
 	queue_redraw()
+
+
+## Move the full authored cel through the horizontal mouth. The fixed mask
+## represents the floor hiding whatever is still below the aperture.
+func show_floor_vault(foot: Vector2, height: float, progress: float) -> void:
+	if not is_instance_valid(_vault_mask):
+		_vault_mask = Control.new()
+		_vault_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_vault_mask.clip_contents = true
+		add_child(_vault_mask)
+		_vault_palette = Palette.new()
+		_vault_art = _pose_art(_vault_palette)
+		_vault_mask.add_child(_vault_art)
+	var body_height: float = Visual.IDLE_HEIGHT_WORLD * _home.moon.body_visual_size
+	var p := clampf(progress,0.0,1.0)
+	var spin := smoothstep(.27,.78,p)
+	var emerge := smoothstep(0.0,.38,p)
+	var frame := 0 if p < .33 else (1 if p < .62 else 2)
+	_vault_art.frame = frame
+	_vault_palette.select("interactions/bag-vortex", frame)
+	_vault_art.scale = Vector2.ONE * (body_height / 545.0)
+	_vault_art.offset = -TORSO[frame]
+	_vault_art.rotation = PI * (1.0-spin)
+	var rim := to_local(foot)
+	var extent := Vector2(body_height*2.7,body_height*3.1)
+	_vault_mask.position = rim - Vector2(extent.x*.5,extent.y)
+	_vault_mask.size = extent
+	_vault_art.position = rim - _vault_mask.position + Vector2(0.,lerpf(body_height*.46,-body_height*.50,emerge)-height)
+	_vault_mask.show()
+
+
+func show_floor_touchdown(foot: Vector2, recovery: float) -> void:
+	if not is_instance_valid(_vault_art):
+		return
+	var body_height: float = Visual.IDLE_HEIGHT_WORLD * _home.moon.body_visual_size
+	var frame := 3 if recovery < .58 else 4
+	_vault_art.frame = frame
+	_vault_palette.select("interactions/bag-vortex", frame)
+	_vault_art.rotation = 0.
+	_vault_art.scale = Vector2.ONE * (body_height/580.0)
+	_vault_art.offset = -Vector2(196.,580.)
+	_vault_art.position = to_local(foot) - _vault_mask.position
+
+
+func clear_floor_vault() -> void:
+	if is_instance_valid(_vault_mask):
+		_vault_mask.hide()
 
 
 func _snapshot() -> void:

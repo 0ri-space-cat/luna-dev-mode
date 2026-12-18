@@ -67,6 +67,11 @@ func _test() -> void:
 	world.set_test_input(Vector2.ZERO)
 	_key(world,KEY_E,true)
 	assert(portals.pair_mask() == 0)
+	for i in 65:
+		if not portals.takes_input():
+			break
+		await physics_frame
+	assert(not portals.takes_input() and actor.motion.grounded)
 	await process_frame
 	await process_frame
 	assert(world.hud.activate_tool("bestiary"))

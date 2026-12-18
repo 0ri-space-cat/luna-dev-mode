@@ -17,7 +17,10 @@ const ALPHA_FALL_SECONDS := 12.0
 const FALLS_FACE := Rect2(632.,50.,94.,99.)
 const CLIFF_FOOT := Vector3(678.,146.,0.)
 const CLIFF_ARRIVAL := Vector3(678.,180.,0.)
-enum Phase { READY, CROSSING, DISCONNECTED, FALL }
+const FLOOR_LAUNCH_SPEED := 224.0
+const FLOOR_FLIP_SECONDS := .73
+const FLOOR_TOUCHDOWN_SECONDS := .15
+enum Phase { READY, CROSSING, DISCONNECTED, FALL, FLOOR_FLIGHT }
 var phase := Phase.READY
 var elapsed := 0.0
 var duration := 0.0
@@ -33,6 +36,7 @@ var _presentation: Node
 var _route: Dictionary = {}
 var _flash := 0.0
 var _clock := 0.0
+var _touchdown := 0.0
 
 
 func setup(owner_view: Node) -> void:
@@ -52,8 +56,9 @@ func pair_mask() -> int:
 
 
 func clear_pair() -> void:
+	var progress := elapsed / maxf(duration,.001)
 	var can_echo := phase == Phase.CROSSING and near_pair \
-		and elapsed / maxf(duration,.001) >= .16 and elapsed / maxf(duration,.001) <= .84
+		and progress >= (.57 if _floor_pair() else .16) and progress <= (.97 if _floor_pair() else .84)
 	if phase == Phase.CROSSING:
 		if near_pair:
 			var body := view.actor as Body
@@ -65,6 +70,7 @@ func clear_pair() -> void:
 			phase = Phase.DISCONNECTED
 			elapsed = 0.0
 			_presentation.clear_split()
+			_presentation.clear_floor_vault()
 	_points = [Vector3.INF,Vector3.INF]
 	_art_points = [Vector3.INF,Vector3.INF]
 	_wall_ends = [false,false]
@@ -80,7 +86,7 @@ func takes_input() -> bool:
 
 
 func handle_key(key: Key, shift: bool) -> void:
-	if phase == Phase.CROSSING and (key == KEY_DELETE or (key == KEY_E and shift)):
+	if phase in [Phase.CROSSING,Phase.FLOOR_FLIGHT] and (key == KEY_DELETE or (key == KEY_E and shift)):
 		clear_pair()
 	elif phase == Phase.FALL and key == KEY_ESCAPE:
 		_restore_actor(false)
@@ -216,7 +222,11 @@ func _tick_route(dt: float) -> void:
 		Phase.CROSSING:
 			if elapsed >= duration:
 				var target: Vector3 = _route["exit"]
-				_restore_actor(_arrival_safe(view.actor,_planar(target),target.z))
+				var safe := _arrival_safe(view.actor,_planar(target),target.z)
+				if safe and _floor_pair():
+					_launch_floor_body(target)
+				else:
+					_restore_actor(safe)
 			else:
 				_paint_route()
 		Phase.DISCONNECTED:
@@ -230,21 +240,81 @@ func _tick_route(dt: float) -> void:
 				_restore_actor(false)
 			else:
 				_presentation.show_fall(elapsed)
+		Phase.FLOOR_FLIGHT:
+			var body := view.actor as Body
+			var ground: float = _route["exit"].z
+			if elapsed > .32 and body.motion.grounded:
+				_touchdown += dt
+				_presentation.show_floor_touchdown(body.position-Vector2(0.,body.motion.elevation),_touchdown/FLOOR_TOUCHDOWN_SECONDS)
+				if _touchdown >= FLOOR_TOUCHDOWN_SECONDS:
+					_end_floor_flight()
+			elif elapsed >= FLOOR_FLIP_SECONDS + .18:
+				_end_floor_flight() # Zero gravity must not lock input.
+			else:
+				var p := .19 + .81 * elapsed / FLOOR_FLIP_SECONDS
+				_presentation.show_floor_vault(body.position - Vector2(0.,ground),maxf(0.,body.motion.elevation-ground),p)
+
+
+func _floor_pair() -> bool:
+	return not _route.is_empty() and not _route["entry_wall"] and not _route["exit_wall"]
+
+
+func _launch_floor_body(target: Vector3) -> void:
+	var body := view.actor as Body
+	body.position = _planar(target)
+	body.motion.reset_on_surface(body.position,target.z)
+	body.location_id = view._entity_location(body.position)
+	body._impulse_velocity = _route["impulse"]
+	body.collision_layer = _route["layer"]
+	body.collision_mask = _route["mask"]
+	body.set_physics_process(_route["physics"])
+	body.show()
+	body.motion.add_impulse(FLOOR_LAUNCH_SPEED)
+	body._sync_projection()
+	view._update_camera()
+	_presentation.clear_split()
+	_presentation.show_floor_vault(_mouth_screen(target),0.,.19)
+	phase = Phase.FLOOR_FLIGHT
+	elapsed = 0.0
+	_touchdown = 0.0
+	_flash = .22
+	traversed.emit(_route["slot"])
+
+
+func _end_floor_flight() -> void:
+	var body := view.actor as Body
+	_presentation.clear_floor_vault()
+	view.moon.show()
+	view.hud.visible = _route["hud"]
+	_route.clear()
+	phase = Phase.READY
+	elapsed = 0.0
+	_travelers[body.get_instance_id()] = {"point":body.position,"height":body.motion.elevation,"latched":true}
 
 
 func _paint_route() -> void:
 	var entry := _mouth_screen(_route["entry_art"])
 	var exit := _mouth_screen(_route["exit_art"])
 	var t := clampf(elapsed / maxf(duration,.001),0.,1.)
-	if near_pair:
-		_presentation.show_split(entry,exit,t,_route["entry_wall"],_route["exit_wall"])
-	elif t < .27:
-		_presentation.show_split(entry,Vector2.INF,t/.27,_route["entry_wall"],false)
-	elif t > .78:
-		_presentation.show_split(Vector2.INF,exit,(t-.78)/.22,false,_route["exit_wall"])
+	if _floor_pair():
+		var entry_end := .55 if near_pair else .27
+		var exit_start := .55 if near_pair else .82
+		if t < entry_end:
+			_presentation.show_split(entry,Vector2.INF,t/entry_end)
+		else:
+			_presentation.clear_split()
+			if t >= exit_start:
+				_presentation.show_floor_vault(exit,0.,.19*inverse_lerp(exit_start,1.0,t))
 	else:
-		_presentation.show_split(Vector2.INF,Vector2.INF,.5)
-
+		# Mixed and wall apertures also use motion, not a held half-sprite.
+		var entry_end := .53 if near_pair else .27
+		var exit_start := .48 if near_pair else .78
+		if t < entry_end:
+			_presentation.show_split(entry,Vector2.INF,t/entry_end,_route["entry_wall"],false)
+		elif t >= exit_start:
+			_presentation.show_split(Vector2.INF,exit,(t-exit_start)/(1.0-exit_start),false,_route["exit_wall"])
+		else:
+			_presentation.show_split(Vector2.INF,Vector2.INF,.5)
 
 func _restore_actor(arrived: bool) -> void:
 	if _route.is_empty():
@@ -268,6 +338,7 @@ func _restore_actor(arrived: bool) -> void:
 	view._update_camera()
 	_presentation.clear_split()
 	_presentation.clear_fall()
+	_presentation.clear_floor_vault()
 	var slot: int = _route["slot"]
 	phase = Phase.READY
 	elapsed = 0.0
