@@ -1794,9 +1794,18 @@ func _wand_edit_reach(_target: EntityBody) -> float:
 	return MEADOW_HACK_REACH
 
 
+func _hack_body_visible(body: EntityBody) -> bool:
+	if not is_instance_valid(body) or body == actor or body.stowed or not body.is_visible_in_tree():
+		return false
+	# A loose prop can keep its physics body while its sprite is hidden.
+	if body.has_meta(&"loose_art"):
+		var art := body.get_meta(&"loose_art") as Sprite2D
+		return is_instance_valid(art) and art.is_visible_in_tree() and art.texture != null
+	return true
+
+
 func _hack_body_reachable(body: EntityBody) -> bool:
-	if not is_instance_valid(body) or not is_instance_valid(actor) or body == actor \
-			or body.stowed or not body.is_visible_in_tree() \
+	if not is_instance_valid(actor) or not _hack_body_visible(body) \
 			or body.get_world_location_id() != _entity_location(actor.position):
 		return false
 	var gap := body.position - actor.position
@@ -1937,7 +1946,7 @@ func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
 	var pointed_at_body := false
 	for id: String in entities.list_ids():
 		var item := entities.get_entity(id) as EntityBody
-		if not is_instance_valid(item) or item == actor or item.stowed or not item.is_visible_in_tree():
+		if not _hack_body_visible(item):
 			continue
 		var rect := _hack_pick_rect(item)
 		if not get_viewport_rect().intersects(rect):
