@@ -1,5 +1,6 @@
 extends RefCounted
 
+const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const SHEET = preload("res://assets/meadows_slice/ui/notebook/glyphs.svg")
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const FOX = preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg")
@@ -38,7 +39,5 @@ func parameter(key: String) -> Texture2D:
 		art.atlas = SHEET
 		art.region = Rect2((i % 6)*192,floori(i/6.0)*192,192,192)
 		art.filter_clip = true
-		var image := art.get_image()
-		image.generate_mipmaps()
-		_cache[key] = ImageTexture.create_from_image(image)
+		_cache[key] = SmallArt.sampling_texture(art)
 	return _cache[key]

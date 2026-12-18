@@ -13,6 +13,7 @@ const LABELS := {
 	"lantern":"Фонарь Тоффи","catalog":"Каталог Ори","luna-door":"Дверь Луны",
 	"tamagotchi":"Тамагочи","bestiary":"Бестиарий","stamp":"Штамп реальности",
 }
+const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const PRISM = preload("res://assets/meadows_slice/ui/tools/art/prism.webp")
 const ROOT := "res://assets/meadows_slice/ui/tools/showcase/"
 const GROUND_EDGE := {
@@ -31,7 +32,5 @@ static func visual(id: String) -> Texture2D:
 		return null
 	if not _visuals.has(id):
 		var source: Texture2D = PRISM if id == "prism" else load(ROOT + id + ".webp")
-		var image := source.get_image()
-		image.generate_mipmaps()
-		_visuals[id] = ImageTexture.create_from_image(image)
+		_visuals[id] = SmallArt.sampling_texture(source)
 	return _visuals[id] as Texture2D

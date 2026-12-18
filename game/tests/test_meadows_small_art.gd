@@ -64,9 +64,16 @@ func _test() -> void:
 	for s: Sprite2D in sprites:
 		projected.append(s.get_global_transform_with_canvas().origin)
 	print("ITEM centers: ",projected)
-	for state in 2:
+	for state in 3:
 		for i in sprites.size():
-			sprites[i].texture = old[i] if state==0 else now[i]
+			if state==0:
+				sprites[i].texture = old[i]
+			elif state==1:
+				var previous := old[i].get_image().duplicate() as Image
+				previous.generate_mipmaps()
+				sprites[i].texture = ImageTexture.create_from_image(previous)
+			else:
+				sprites[i].texture = now[i]
 			sprites[i].texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if state==0 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		if not dest.is_empty():
 			for step in 7:

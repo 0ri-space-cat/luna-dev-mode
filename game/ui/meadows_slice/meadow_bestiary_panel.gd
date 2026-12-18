@@ -1,4 +1,6 @@
 extends Control
+
+const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 ## Read-only collection. The caller owns encounter records and Emot discovery.
 signal dismissed
 
@@ -165,7 +167,8 @@ func _refresh() -> void:
 		row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.custom_minimum_size.y = 42
-		row.icon = record.get("icon") as Texture2D
+		row.icon = SmallArt.sampling_texture(record.get("icon") as Texture2D)
+		row.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		row.add_theme_constant_override("icon_max_width",28)
 		_skin_button(row,id == _selected_id)
 		_entries.add_child(row)

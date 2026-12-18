@@ -1,4 +1,7 @@
 extends Control
+
+const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
+var _parameter_icons: Dictionary = {}
 ## Render the approved v36/v42 chrome at its native 318×410 size.
 ## Instance data and action permissions belong to the scene and its target schema.
 signal submitted(target: String, values: Dictionary)
@@ -399,7 +402,7 @@ func show_tab(tab: String) -> void:
 		var icon := _parameter_icon(key)
 		if icon != null:
 			var glyph := _texture(row,icon,Rect2(2,1,24,24))
-			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var kind: String = field.get("kind","")
 		if kind == "bool":
 			_add_switch(row,key,bool(value))
@@ -592,10 +595,10 @@ func _draw_relationship_cards() -> void:
 		list.add_child(row)
 		var icon := _relation_icons.get(key) as Texture2D
 		if icon != null:
-			var thumb := _texture(row,icon,Rect2(7,7,22,22))
+			var thumb := _texture(row,SmallArt.sampling_texture(icon),Rect2(7,7,22,22))
 			thumb.name = "RelationIcon"
 			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var left := 34.0 if icon != null else 10.0
 		var caption := str(_relation_targets.get(key,key))
 		var space := 85.0-left
@@ -687,7 +690,9 @@ func _parameter_icon(key: String) -> Texture2D:
 	var slot := PARAMETER_ICON_KEYS.find(PARAMETER_ICON_ALIASES.get(canonical,canonical))
 	if slot < 0:
 		return null
-	return _cut(PARAMETER_ART,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64))
+	if not _parameter_icons.has(slot):
+		_parameter_icons[slot] = SmallArt.sampling_texture(_cut(PARAMETER_ART,Rect2(64*(slot%8),64*floori(float(slot)/8.0),64,64)))
+	return _parameter_icons[slot]
 
 
 func _create_comment_panel() -> void:

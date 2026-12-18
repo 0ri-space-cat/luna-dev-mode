@@ -253,9 +253,7 @@ func setup(view: Node) -> void:
 	_diary_art.show_behind_parent = true
 	_diary_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_diary_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var diary_image := DIARY_ART.get_image()
-	diary_image.generate_mipmaps()
-	_diary_art.texture = ImageTexture.create_from_image(diary_image)
+	_diary_art.texture = SmallArt.sampling_texture(DIARY_ART)
 	add_child(_diary_art)
 	# Isolate nearest filtering to this one pixel sprite; keep the map art smooth.
 	_map_player_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1109,7 +1107,7 @@ func draw_tools() -> void:
 				false, STICKER_SHADOW_TINT)
 			var art_size := _spell_images[i].get_size()
 			var icon_size := art_size * (40.0 / maxf(art_size.x, art_size.y))
-			draw_texture_rect(_spell_images[i], Rect2(p - icon_size * 0.5, icon_size),
+			draw_texture_rect(SmallArt.sampling_texture(_spell_images[i]), Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:
 				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)
@@ -1192,7 +1190,8 @@ func map_marker(identity: String, record: Variant) -> Dictionary:
 
 func draw_sticker(tex: Texture2D, foot: Vector2, width: float) -> void:
 	var dimensions := Vector2(width,width*tex.get_height()/tex.get_width())
-	draw_texture_rect(tex,Rect2(foot-dimensions*Vector2(.5,.91),dimensions),false)
+	var origin := (foot-dimensions*Vector2(.5,.91)).round()
+	draw_texture_rect(SmallArt.sampling_texture(tex),Rect2(origin,dimensions.round()),false)
 
 func word(p:Vector2,text:String,font_size:int,c:Color)->void:
 	draw_string_outline(PIXEL,p,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,2,Color("#29193c"))
