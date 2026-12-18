@@ -66,6 +66,7 @@ func _test() -> void:
 		assert(body.self_modulate.a == 0.0 and contact.texture == scene._fox_contact.texture)
 		assert(contact.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR)
 		assert(contact.get_index() < body.get_meta(&"loose_art").get_index())
+		assert(scene._visual_for_target(body.entity_id) == body.get_meta(&"loose_art"))
 		var foot := contact.global_position
 		var height: float = body.motion.elevation
 		body.motion.elevation += 10

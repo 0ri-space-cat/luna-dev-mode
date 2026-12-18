@@ -1139,6 +1139,8 @@ func _visual_for_target(id: String) -> Sprite2D:
 		TURTLE_ID: return _turtle_cel
 	var body := entities.get_entity(id) as EntityBody
 	if is_instance_valid(body):
+		if body.has_meta(&"loose_art"):
+			return body.get_meta(&"loose_art") as Sprite2D
 		for child in body.get_children():
 			if child is FaunaSprite and child.texture != null and child.visible:
 				return child
