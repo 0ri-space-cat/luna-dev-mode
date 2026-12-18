@@ -98,8 +98,11 @@ func _test() -> void:
 	# the far end of the ledge. Show the real floor without offering a false path.
 	assert(second.pick_up_from(second.ground_position,1.0,"ET_NEIGHBOR_QA"))
 	assert(second.drop_at(Vector2(1020,364),"ET_NEIGHBOR_QA"))
-	await _frames(4)
-	assert(scene._underside_view.visible and not probe.open)
+	await _frames(8)
+	var view = scene._underside_view
+	assert(view.phase > 0.0 and view.phase < 1.0 and not probe.open)
+	var first_radius: float = view.island_radius
+	await _capture("01-переход")
 	assert(not scene._surfaces.has(probe._support))
 	assert(probe.visible_support_mesh().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() ==
 		scene.get_node("PaintedMeadowEdge").get_child(0).shape.segments.size())
@@ -120,22 +123,26 @@ func _test() -> void:
 	for i in range(bank.size(),vertices.size()):
 		assert(vertices[i].y == probe.PROBE_HEIGHT)
 	assert(scene.actor._clear_step(Vector2(727,364),0.0))
-	assert(scene._underside_view.visible and scene._underside_figure_active)
-	var floor_point := Vector2(740,365)
-	var screen_point: Vector2 = root.get_canvas_transform() * floor_point
-	var camera = scene._underside_view._camera
-	var world_3d := Vector3(floor_point.x,0.0,floor_point.y / sin(scene._underside_view.TILT))
-	assert(camera.unproject_position(world_3d).distance_to(screen_point) < 1.0)
-	world_3d.y = probe.PROBE_HEIGHT / cos(scene._underside_view.TILT)
-	var foot_target: Vector2 = root.get_canvas_transform() * (floor_point-Vector2(0,probe.PROBE_HEIGHT))
-	assert(camera.unproject_position(world_3d).distance_to(foot_target) < 1.0)
-	await _capture("01-изнанка")
+	await _frames(24)
+	assert(view.phase > .99 and scene._underside_figure_active)
+	assert(view.island_radius > 0.0 and view.island_radius < first_radius)
+	var camera: Camera3D = view._camera
+	assert(camera.projection == Camera3D.PROJECTION_PERSPECTIVE)
+	var near := Vector3(700,0,510)
+	var far := Vector3(700,0,250)
+	var step := Vector3(50,0,0)
+	var near_width := camera.unproject_position(near).distance_to(camera.unproject_position(near + step))
+	var far_width := camera.unproject_position(far).distance_to(camera.unproject_position(far + step))
+	assert(near_width > far_width * 1.15)
+	var target: Vector3 = view._figures["luna"].position
+	assert(absf(target.z-scene.actor.position.y) < .05)
 
 	_input_key(KEY_SPACE)
 	assert(not scene.actor.motion.grounded)
 	await _move_to(Vector2(704,364))
 	await _frames(40)
 	assert(scene.actor.motion.grounded and is_equal_approx(scene.actor.motion.elevation,probe.PROBE_HEIGHT))
+	await _capture("02-изнанка")
 
 	# If projection returns with a foot in the seam, the high support retracts
 	# but the ordinary obstruction waits until the actor walks clear.
@@ -152,6 +159,7 @@ func _test() -> void:
 	var wand: Sprite2D = scene._ground_wand
 	_drag(wand.get_global_transform_with_canvas().origin,scene.hud.tool_center())
 	assert(scene.projection.carried and not scene._ground_wand.visible)
-	assert(not probe.open)
+	await _frames(24)
+	assert(not probe.open and is_zero_approx(view.phase) and not view._composite.visible)
 	print("MEADOWS UNDERSIDE: real drop/return, overlapping fields, collision seam, polygon wire mesh, safe retreat.")
 	quit()

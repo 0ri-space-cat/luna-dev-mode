@@ -21,11 +21,11 @@ func player_outside() -> bool:
 	return is_instance_valid(home.actor) and home.wand_pair.outside_all_on_plane(home.actor.position)
 
 
-func visible_support_mesh() -> ArrayMesh:
+func visible_support_mesh(include_world := false) -> ArrayMesh:
 	# Return true 3D edges, not a 2D screen outline. Y is elevation; X/Z
 	# follow the same plane the bodies already use. No camera or art style here.
 	var mesh := ArrayMesh.new()
-	if not player_outside():
+	if not include_world and not player_outside():
 		return mesh
 	var edges := PackedVector3Array()
 	for surface: Dictionary in home._surfaces:
@@ -46,9 +46,9 @@ func visible_support_mesh() -> ArrayMesh:
 	return mesh
 
 
-func visible_surface_mesh() -> ArrayMesh:
+func visible_surface_mesh(include_world := false) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	if not player_outside():
+	if not include_world and not player_outside():
 		return mesh
 	var faces := PackedVector3Array()
 	for surface: Dictionary in home._surfaces:
@@ -64,7 +64,7 @@ func visible_surface_mesh() -> ArrayMesh:
 		for i in outline.size():
 			var a := Vector3(outline[i].x,height,outline[i].y)
 			var b := Vector3(outline[(i + 1) % outline.size()].x,height,outline[(i + 1) % outline.size()].y)
-			var low := Vector3(0.0, -minf(48.0,height + 36.0), 0.0)
+			var low := Vector3(0.0, -minf(118.0,height + 96.0), 0.0)
 			faces.append_array(PackedVector3Array([a,b,a + low,a + low,b,b + low]))
 	if not faces.is_empty():
 		var arrays := []

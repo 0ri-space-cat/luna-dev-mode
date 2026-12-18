@@ -142,6 +142,7 @@ var wand_pair: WandPair
 var _underside_probe: UndersideProbe
 var _underside_view: UndersideView
 var _underside_figure_active := false
+var _underside_hud: CanvasGroup
 
 var _pending_item_landings := {}
 var _showcase_ground: Dictionary = {}
@@ -208,7 +209,17 @@ func _ready() -> void:
 	var hud_layer:=CanvasLayer.new()
 	hud_layer.layer=6
 	add_child(hud_layer)
-	hud_layer.add_child(hud)
+	if is_instance_valid(_underside_view):
+		_underside_hud = CanvasGroup.new()
+		_underside_hud.fit_margin = 96.0
+		_underside_hud.clear_margin = 96.0
+		var hologram := ShaderMaterial.new()
+		hologram.shader = preload("res://assets/meadows_slice/fx/underside_hud.gdshader")
+		_underside_hud.material = hologram
+		hud_layer.add_child(_underside_hud)
+		_underside_hud.add_child(hud)
+	else:
+		hud_layer.add_child(hud)
 	hud.setup(self)
 	if tool_showcase_enabled:
 		hud.available_tools.assign(ToolShowcase.IDs)
@@ -299,7 +310,7 @@ func _ready() -> void:
 			_turtle.set_parameter("size", .8)
 			_turtle.set_parameter("speed", .4)
 			_turtle_cel = _add_fauna_visual(_turtle,"turtle")
-			_attach_turtle_palette_panel(hud.get_parent() as CanvasLayer)
+			_attach_turtle_palette_panel((hud.get_parent() if _underside_hud == null else _underside_hud.get_parent()) as CanvasLayer)
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
@@ -726,15 +737,9 @@ func _update_eye_focus(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(_underside_view):
-		_underside_view.present(_underside_probe,get_viewport())
-		if _underside_figure_active != _underside_view.visible:
-			_underside_figure_active = _underside_view.visible
-			var amount := float(_underside_figure_active)
-			moon.palette.pose_material.set_shader_parameter(&"underside_figure",amount)
-			if is_instance_valid(_fox_cel):
-				_fox_cel.material.set_shader_parameter(&"underside_figure",amount)
-				if is_instance_valid(_fox_cel._rider_material):
-					_fox_cel._rider_material.set_shader_parameter(&"underside_figure",amount)
+		_underside_view.present(_underside_probe,get_viewport(),dt)
+		_underside_figure_active = _underside_view.phase > 0.0
+		_underside_hud.material.set_shader_parameter(&"amount",_underside_view.phase)
 	_update_eye_focus(dt)
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
