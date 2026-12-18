@@ -18,6 +18,7 @@ var _in_sprite := Sprite2D.new()
 var _out_sprite := Sprite2D.new()
 var _center_offset := Vector2.ZERO
 var _sprite_size := Vector2.ZERO
+var _source_scale := Vector2.ONE
 var _trim_offset := Vector2.ZERO
 var _cel_bounds: Dictionary = {}
 var _split_frozen := false
@@ -63,7 +64,7 @@ func setup(home: Node) -> void:
 ## progress is normalized travel. Pass Vector2.INF to suppress one side.
 ## For a distant transit use the same normalized 0..1 progression during
 ## each visible part, allowing a dwell with neither side shown.
-func show_split(entry: Vector2, exit: Vector2, progress: float, entry_wall := false, exit_wall := false) -> void:
+func show_split(entry: Vector2, exit: Vector2, progress: float, entry_wall := false, exit_wall := false, entry_size := 1.0, exit_size := 1.0) -> void:
 	if not is_instance_valid(_source) or _source.texture == null:
 		return
 	if not _split_frozen:
@@ -74,33 +75,36 @@ func show_split(entry: Vector2, exit: Vector2, progress: float, entry_wall := fa
 	var p := smoothstep(0.0,1.0,clampf(progress,0.0,1.0))
 	var simultaneous := entry.is_finite() and exit.is_finite()
 	_split_surfaces = [entry_wall,exit_wall]
-	_clip_half(_entry_clip,_in_sprite,entry,p,entry_wall,true,simultaneous)
-	_clip_half(_exit_clip,_out_sprite,exit,p,exit_wall,false,simultaneous)
+	_clip_half(_entry_clip,_in_sprite,entry,p,entry_wall,true,simultaneous,entry_size)
+	_clip_half(_exit_clip,_out_sprite,exit,p,exit_wall,false,simultaneous,exit_size,exit_size/entry_size)
 	_split_shimmer = sin(p*PI) if simultaneous else 0.0
 	queue_redraw()
 
 
 ## For adjacent floor mouths exactly the material that passed below the
 ## entry must be above the exit in this frame. Both masks share one progress.
-func show_linked_floor(entry: Vector2,exit: Vector2,progress: float) -> void:
+func show_linked_floor(entry: Vector2,exit: Vector2,progress: float,entry_size := 1.0,exit_size := 1.0) -> void:
 	if not is_instance_valid(_source) or _source.texture == null:
 		return
 	if not _split_frozen:
 		_snapshot()
 		_split_frozen = true
 	var t := smoothstep(0.,1.,clampf(progress,0.,1.))
-	_clip_half(_entry_clip,_in_sprite,entry,t,false,true,false)
-	var h := _sprite_size.y*t
+	_clip_half(_entry_clip,_in_sprite,entry,t,false,true,false,entry_size)
+	var ratio := exit_size/entry_size
+	var dimensions := _sprite_size*ratio
+	var h := dimensions.y*t
 	if h < .05:
 		_exit_clip.hide()
 	else:
-		_exit_clip.position = to_local(exit-Vector2(_sprite_size.x*.5,h)+Vector2.DOWN)
-		_exit_clip.size = Vector2(_sprite_size.x,h)
+		_exit_clip.position = to_local(exit-Vector2(dimensions.x*.5,h)+Vector2.DOWN)
+		_exit_clip.size = Vector2(dimensions.x,h)
 		# A half turn puts the original soles at the leading edge. Below the
 		# oval the remaining body is masked, not held as a drawn-off half.
-		_floor_rim(_exit_clip,_out_sprite,exit)
+		_floor_rim(_exit_clip,_out_sprite,exit,exit_size)
 		_out_sprite.rotation = PI
-		_out_sprite.position = _out_sprite.get_rect().position*_out_sprite.scale + _trim_offset + _sprite_size + Vector2.DOWN * Optics.FLOOR_INNER_RADII.y * (1.0-t)
+		_out_sprite.scale = _source_scale*ratio
+		_out_sprite.position = _out_sprite.get_rect().position*_out_sprite.scale + _trim_offset*ratio + dimensions + Vector2.DOWN * Optics.FLOOR_INNER_RADII.y * exit_size * (1.0-t)
 		_exit_clip.show()
 	_split_surfaces = [false,false]
 	_split_shimmer = sin(PI*t)
@@ -118,7 +122,7 @@ func clear_split() -> void:
 
 ## Move the full authored cel through the horizontal mouth. The fixed mask
 ## represents the floor hiding whatever is still below the aperture.
-func show_floor_vault(foot: Vector2, height: float, progress: float) -> void:
+func show_floor_vault(foot: Vector2, height: float, progress: float, size := 1.0, ratio := 1.0) -> void:
 	if not is_instance_valid(_vault_mask):
 		_vault_mask = Control.new()
 		_vault_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -127,7 +131,7 @@ func show_floor_vault(foot: Vector2, height: float, progress: float) -> void:
 		_vault_palette = Palette.new()
 		_vault_art = _pose_art(_vault_palette)
 		_vault_mask.add_child(_vault_art)
-	var body_height: float = Visual.IDLE_HEIGHT_WORLD * _home.moon.body_visual_size
+	var body_height: float = Visual.IDLE_HEIGHT_WORLD * _home.moon.body_visual_size * ratio
 	var p := clampf(progress,0.0,1.0)
 	var spin := smoothstep(.375,.83,p)
 	var emerge := smoothstep(0.0,.38,p)
@@ -137,12 +141,12 @@ func show_floor_vault(foot: Vector2, height: float, progress: float) -> void:
 	_vault_art.scale = Vector2.ONE * (body_height / 545.0)
 	_vault_art.offset = -TORSO[frame]
 	_vault_art.rotation = PI * (1.0-spin)
-	_floor_rim(_vault_mask,_vault_art,foot)
+	_floor_rim(_vault_mask,_vault_art,foot,size)
 	var rim := to_local(foot)
 	var extent := Vector2(body_height*2.7,body_height*3.1)
 	_vault_mask.position = rim - Vector2(extent.x*.5,extent.y)
 	_vault_mask.size = extent
-	_vault_art.position = rim - _vault_mask.position + Vector2(0.,lerpf(body_height*.46,-body_height*.50,emerge)-height + Optics.FLOOR_INNER_RADII.y*(1.0-emerge))
+	_vault_art.position = rim - _vault_mask.position + Vector2(0.,lerpf(body_height*.46,-body_height*.50,emerge)-height + Optics.FLOOR_INNER_RADII.y*size*(1.0-emerge))
 	_vault_mask.show()
 
 
@@ -167,6 +171,7 @@ func clear_floor_vault() -> void:
 
 func _snapshot() -> void:
 	var local_rect := _source.get_rect()
+	_source_scale = _source.scale
 	_sprite_size = local_rect.size * _source.scale.abs()
 	# Drop elevation from the sample: the caller supplies each mouth's
 	# projected foot. Preserve all remaining artist-authored registration.
@@ -225,7 +230,7 @@ func _occupied_cel() -> Rect2i:
 	return occupied
 
 
-func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: bool, entering: bool, simultaneous: bool) -> void:
+func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: bool, entering: bool, simultaneous: bool, size: float, ratio := 1.0) -> void:
 	if not foot.is_finite():
 		clip.hide()
 		return
@@ -233,16 +238,18 @@ func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: boo
 	if visible_fraction <= .002:
 		clip.hide()
 		return
-	var shifted := foot + _center_offset
-	var rectangle := Rect2(shifted,_sprite_size)
+	art.scale = _source_scale*ratio
+	var dimensions := _sprite_size*ratio
+	var shifted := foot + _center_offset*ratio
+	var rectangle := Rect2(shifted,dimensions)
 	if wall:
 		clip.clip_contents = true
 		if art.material is ShaderMaterial:
 			art.material.set_shader_parameter(&"portal_floor_clip",false)
 		var facing := _remember_sign
 		var left := (entering and facing>0.0) or (not entering and facing<0.0)
-		var visible_width := _sprite_size.x*visible_fraction
-		var cut_at := visible_width if left else _sprite_size.x-visible_width
+		var visible_width := dimensions.x*visible_fraction
+		var cut_at := visible_width if left else dimensions.x-visible_width
 		# Meet the aperture at mid-transit, keeping the complete cels on
 		# their physical anchors at the endpoints instead of snapping.
 		var align := pow(sin(p*PI),.45)
@@ -254,27 +261,27 @@ func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: boo
 		# mouths face one another in screen space. A synchronous floor pair
 		# exposes the top at entry and the complementary bottom at exit.
 		var floor_y := foot.y + 1.0
-		shifted.y = floor_y - _sprite_size.y
-		var retained := _sprite_size.y * visible_fraction
+		shifted.y = floor_y - dimensions.y
+		var retained := dimensions.y * visible_fraction
 		rectangle.position.y = floor_y - retained
 		rectangle.size.y = retained
 		if entering or not simultaneous:
 			shifted.y = rectangle.position.y
 		var immersion := p if entering else 1.0-p
-		_floor_rim(clip,art,foot)
-		shifted.y += Optics.FLOOR_INNER_RADII.y * immersion
+		_floor_rim(clip,art,foot,size)
+		shifted.y += Optics.FLOOR_INNER_RADII.y * size * immersion
 	clip.position = to_local(rectangle.position)
 	clip.size = rectangle.size
-	art.position = shifted - rectangle.position - art.get_rect().position * art.scale - _trim_offset
+	art.position = shifted - rectangle.position - art.get_rect().position * art.scale - _trim_offset*ratio
 	clip.show()
 
 
-func _floor_rim(clip: Control, art: Sprite2D, foot: Vector2) -> void:
+func _floor_rim(clip: Control, art: Sprite2D, foot: Vector2, size: float) -> void:
 	clip.clip_contents = false
 	if art.material is ShaderMaterial:
 		art.material.set_shader_parameter(&"portal_floor_clip",true)
 		art.material.set_shader_parameter(&"portal_center",foot)
-		art.material.set_shader_parameter(&"portal_radii",Optics.FLOOR_INNER_RADII)
+		art.material.set_shader_parameter(&"portal_radii",Optics.FLOOR_INNER_RADII*size)
 
 
 func _draw() -> void:

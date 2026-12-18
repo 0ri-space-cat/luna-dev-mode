@@ -8,6 +8,11 @@ const PortalOptics = preload("res://scripts/meadows/meadow_portal_optics.gd")
 const PortalPresentation = preload("res://scripts/meadows/meadow_portal_presentation.gd")
 const MOUTH := 24.0
 const SPACING := 64.0
+const MIN_SCALE := .36
+const FIT_GRACE := 1.15
+const MAX_SCALE := 1.55
+const WALL_MAX_SCALE := 1.22
+const SCALE_STEP := 1.17
 const CLOSE_LIMIT := 137.0
 const CLOSE_SECONDS := .66
 const WORLD_DISCONNECT := 6.0
@@ -30,6 +35,10 @@ var view: Node
 var next_slot := 0
 var _points: Array[Vector3] = [Vector3.INF,Vector3.INF]
 var _art_points: Array[Vector3] = [Vector3.INF,Vector3.INF]
+var aim_scale := 1.0
+var _sizes: Array[float] = [1.,1.]
+var _aim: Dictionary = {}
+var _preview := Node2D.new()
 var _wall_ends: Array[bool] = [false,false]
 var _travelers: Dictionary = {}
 var _optics: Array[Node] = []
@@ -49,6 +58,10 @@ func setup(owner_view: Node) -> void:
 	_presentation = PortalPresentation.new()
 	add_child(_presentation)
 	_presentation.setup(view)
+	_preview.z_index = 5
+	_preview.draw.connect(_draw_preview)
+	_preview.hide()
+	add_child(_preview)
 
 
 ## Bit 0 = blue; bit 1 = amber. Both set means the link is ready.
@@ -75,6 +88,7 @@ func clear_pair() -> void:
 	_points = [Vector3.INF,Vector3.INF]
 	_art_points = [Vector3.INF,Vector3.INF]
 	_wall_ends = [false,false]
+	_sizes = [1.,1.]
 	next_slot = 0
 	_travelers.clear()
 	_flash = 0.0
@@ -101,27 +115,97 @@ static func delay_for(distance: float, separate_screen := false) -> float:
 	return lerpf(1.0,1.5,smoothstep(CLOSE_LIMIT,340.,distance))
 
 
-func place_at_screen(screen: Vector2, slot := -1) -> bool:
-	if phase != Phase.READY or not is_instance_valid(view) or not screen.is_finite() or not view._can_use_scene_controls() \
-			or view.hud.active_tool() != "portal-gun" or not view.tool_is_carried("portal-gun") \
+func _aim_active() -> bool:
+	return phase == Phase.READY and is_instance_valid(view) and view._can_use_scene_controls() \
+		and view.hud.active_tool() == "portal-gun" and view.tool_is_carried("portal-gun") \
+		and view.hud.slot_selected < 0 and view._drag_id.is_empty() and not view.hud.bag_open
+
+
+func adjust_aim(screen: Vector2, steps: float) -> bool:
+	if not _aim_active() or not screen.is_finite() or not view.hud.hit(screen).is_empty():
+		return false
+	var wall := FALLS_FACE.has_point(view.get_viewport().get_canvas_transform().affine_inverse()*screen)
+	var limit := WALL_MAX_SCALE if wall else MAX_SCALE
+	var base := minf(aim_scale,limit) if steps < 0.0 else aim_scale
+	aim_scale = clampf(base*pow(SCALE_STEP,clampf(steps,-4.0,4.0)),MIN_SCALE,limit)
+	update_aim(screen)
+	return true
+
+
+func update_aim(screen: Vector2) -> void:
+	var candidate := _candidate(screen,next_slot)
+	if candidate == _aim:
+		return
+	_aim = candidate
+	_preview.visible = not _aim.is_empty()
+	_preview.queue_redraw()
+
+
+func _candidate(screen: Vector2, which: int) -> Dictionary:
+	if not _aim_active() or not screen.is_finite() or which not in [0,1] \
 			or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
-		return false
+		return {}
 	var body := view.actor as Body
-	if not _eligible(body) or not body.accepts_player_input():
-		return false
+	if not _eligible(body):
+		return {}
 	var cursor := view.get_viewport().get_canvas_transform().affine_inverse() * screen
 	var wall := FALLS_FACE.has_point(cursor)
 	var height := 0.0 if wall else body.motion.elevation
 	var point := _planar(CLIFF_ARRIVAL) if wall else cursor + Vector2(0,height)
+	var size := minf(aim_scale,WALL_MAX_SCALE) if wall else aim_scale
+	var art := CLIFF_FOOT if wall else Vector3(point.x,point.y,height)
+	var valid: bool = point.distance_to(body.position) >= MOUTH*size + body.foot_radius() \
+		and view._can_drop_at(body,point,height) and _arrival_safe(body,point,height)
+	if valid and not wall and size>1.0:
+		# Larger rings cannot overhang a bank or put half their opening in water.
+		for offset: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			var edge := point+offset*FLOOR_MOUTH_RADII*size
+			if not body.motion._has_support(edge,height,view._decks,true) or not body._is_dry(edge,height) \
+					or not body.fits_walls_at(edge,height,2.0):
+				valid = false
+				break
+	if _points[1-which].is_finite():
+		var other := _planar(_points[1-which])
+		var clearance := maxf(SPACING*maxf(size,_sizes[1-which]),MOUTH*(size+_sizes[1-which]))
+		var gap := PortalOptics.aperture_center(art,wall)-PortalOptics.aperture_center(_art_points[1-which],_wall_ends[1-which])
+		var radii := (PortalOptics.aperture_size(wall,size)+PortalOptics.aperture_size(_wall_ends[1-which],_sizes[1-which]))*.5
+		if point.distance_to(other) < clearance or (gap/radii).length_squared()<1.0:
+			valid = false
+	return {"art":art,"point":Vector3(point.x,point.y,height),"wall":wall,"size":size,"valid":valid}
+
+
+func _draw_preview() -> void:
+	if _aim.is_empty():
+		return
+	var radius := PortalOptics.aperture_size(_aim.wall,_aim.size)*.5*.953
+	var center := _preview.to_local(PortalOptics.aperture_center(_aim.art,_aim.wall))
+	var color: Color = PortalOptics.COLORS[next_slot] if _aim.valid else Color("#ffa0a1")
+	if _aim.valid:
+		var disk := PackedVector2Array()
+		for i in 48:
+			disk.append(center+Vector2.from_angle(i*TAU/48.0)*radius)
+		_preview.draw_colored_polygon(disk,Color(color,.115))
+	for i in 16:
+		var stroke := PackedVector2Array()
+		for j in 5:
+			stroke.append(center+Vector2.from_angle((i+.66*j/4.0)*TAU/16.0)*radius)
+		_preview.draw_polyline(stroke,Color("#16222c66"),4.0,true)
+		_preview.draw_polyline(stroke,Color(color,.38),2.8,true)
+		_preview.draw_polyline(stroke,Color(Color.WHITE.lerp(color,.65),.94),1.5,true)
+	if not _aim.valid:
+		for arm: Vector2 in [Vector2(4,4),Vector2(-4,4)]:
+			_preview.draw_line(center-arm,center+arm,Color(color,.82),1.5,true)
+
+
+func place_at_screen(screen: Vector2, slot := -1) -> bool:
 	var which := next_slot if slot == -1 else slot
-	if which not in [0,1] or point.distance_to(body.position) < MOUTH + body.foot_radius() \
-			or not view._can_drop_at(body,point,height) or not _arrival_safe(body,point,height):
+	var candidate := _candidate(screen,which)
+	if candidate.is_empty() or not candidate.valid:
 		return false
-	if _points[1-which].is_finite() and point.distance_to(_planar(_points[1-which])) < SPACING:
-		return false
-	_points[which] = Vector3(point.x,point.y,height)
-	_art_points[which] = CLIFF_FOOT if wall else _points[which]
-	_wall_ends[which] = wall
+	_points[which] = candidate.point
+	_art_points[which] = candidate.art
+	_wall_ends[which] = candidate.wall
+	_sizes[which] = candidate.size
 	next_slot = 1-which
 	reset_traveler_trace()
 	pair_changed.emit(pair_mask())
@@ -155,7 +239,10 @@ func tick(delta: float) -> void:
 		var prior: Dictionary = _travelers.get(token,{})
 		var latched: bool = prior.get("latched",false)
 		if latched:
-			latched = _points.any(func(p): return point.distance_to(_planar(p)) <= MOUTH+8.0)
+			latched = false
+			for slot in 2:
+				if point.distance_to(_planar(_points[slot])) <= MOUTH*_sizes[slot]+8.0:
+					latched = true
 		elif not prior.is_empty() and _step_through(body,prior["point"],prior["height"]):
 			latched = true
 		current[token] = {"point":body.position,"height":body.motion.elevation,"latched":latched}
@@ -171,12 +258,14 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		if absf(body.motion.elevation-start.z) > 2.0 or absf(previous_height-start.z) > 2.0:
 			continue
 		var mouth := _planar(start)
-		if previous.distance_to(mouth) <= MOUTH \
-				or Geometry2D.get_closest_point_to_segment(mouth,previous,point).distance_to(mouth) > MOUTH:
+		var radius := MOUTH*_sizes[slot]
+		if previous.distance_to(mouth) <= radius \
+				or Geometry2D.get_closest_point_to_segment(mouth,previous,point).distance_to(mouth) > radius:
 			continue
 		var end := _points[1-slot]
 		var exit := _planar(end)
-		if not _arrival_safe(body,exit,end.z):
+		var size := _arrival_size(body,slot)
+		if size < 0.0:
 			continue
 		if body == view.actor:
 			_begin_route(body,previous,previous_height,slot)
@@ -184,6 +273,7 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		# A floor crossing resets support only; the same body, planar
 		# momentum, gravity, inventory identity and behavior all survive.
 		body.position = exit
+		_apply_transfer_size(body,size)
 		body.motion.reset_on_surface(exit,end.z)
 		body.location_id = view._entity_location(exit)
 		body._sync_projection()
@@ -191,6 +281,37 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		traversed.emit(slot)
 		return true
 	return false
+
+
+## The exit-to-entry ratio is the same rule used by the adventure portals.
+## Match normalized clearance on both sides; a small grace band avoids pixel hunting.
+func _arrival_size(body: Body, slot: int) -> float:
+	var other := 1-slot
+	var ratio := _sizes[other]/_sizes[slot]
+	var old := float(body.get_parameter("size"))
+	var target := old if is_equal_approx(ratio,1.0) else snappedf(old*ratio,.000000001)
+	var exit_body_size := body._active_body_size(target)
+	if not body.valid_precise_size(target) or not is_equal_approx(exit_body_size,body.body_size*ratio):
+		return -1.0
+	if not _aperture_fits(body,slot,1.0) or not _aperture_fits(body,other,ratio):
+		return -1.0
+	var end := _points[other]
+	if not _arrival_safe(body,_planar(end),end.z,ratio):
+		return -1.0
+	return target
+
+
+func _aperture_fits(body: Body, slot: int, relative_size: float) -> bool:
+	if body.foot_radius()*relative_size > MOUTH*_sizes[slot]*FIT_GRACE:
+		return false
+	return not _wall_ends[slot] or body.body_height()*relative_size <= PortalOptics.WALL_HEIGHT*.78*_sizes[slot]*FIT_GRACE
+
+
+func _apply_transfer_size(body: Body, target: float) -> void:
+	if not is_equal_approx(float(body.get_parameter("size")),target):
+		body.apply_precise_size(target)
+	if body == view.actor:
+		view.moon.body_visual_size = target
 
 
 func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int) -> void:
@@ -203,6 +324,7 @@ func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int) -> 
 	_route = {"entry":Vector3(safe_entry.x,safe_entry.y,height),"exit":exit,
 		"entry_art":_art_points[slot],"exit_art":_art_points[1-slot],"slot":slot,
 		"entry_wall":_wall_ends[slot],"exit_wall":_wall_ends[1-slot],
+		"entry_size":_sizes[slot],"exit_size":_sizes[1-slot],
 		"impulse":body._impulse_velocity,"layer":body.collision_layer,"mask":body.collision_mask,
 		"physics":body.is_physics_processing(),"hud":view.hud.visible}
 	body.set_physics_process(false)
@@ -223,11 +345,13 @@ func _tick_route(dt: float) -> void:
 		Phase.CROSSING:
 			if elapsed >= duration:
 				var target: Vector3 = _route["exit"]
-				var safe := _arrival_safe(view.actor,_planar(target),target.z)
-				if safe and _floor_pair():
-					_launch_floor_body(target)
+				var size := _arrival_size(view.actor,int(_route["slot"]))
+				if size > 0.0 and _floor_pair():
+					_launch_floor_body(target,size)
 				else:
-					_restore_actor(safe)
+					if size > 0.0:
+						_apply_transfer_size(view.actor,size)
+					_restore_actor(size > 0.0)
 			else:
 				_paint_route()
 		Phase.DISCONNECTED:
@@ -256,7 +380,7 @@ func _tick_route(dt: float) -> void:
 			else:
 				var lead := .38 if near_pair else .19
 				var p := lead + (1.0-lead)*elapsed/FLOOR_FLIP_SECONDS
-				_presentation.show_floor_vault(body.position - Vector2(0.,ground),maxf(0.,body.motion.elevation-ground),p)
+				_presentation.show_floor_vault(body.position - Vector2(0.,ground),maxf(0.,body.motion.elevation-ground),p,_route["exit_size"])
 
 
 ## Landing in the mouth is a real new crossing. Once the player steers
@@ -268,10 +392,9 @@ func _loop_on_landing(body: Body) -> bool:
 	var rim := _points[slot]
 	if absf(body.motion.elevation-rim.z) > 2.0:
 		return false
-	if ((body.position-_planar(rim))/FLOOR_MOUTH_RADII).length_squared() > 1.0:
+	if ((body.position-_planar(rim))/(FLOOR_MOUTH_RADII*_sizes[slot])).length_squared() > 1.0:
 		return false
-	var target := _points[1-slot]
-	if not _arrival_safe(body,_planar(target),target.z):
+	if _arrival_size(body,slot) < 0.0:
 		return false
 	var safe_entry := body.position
 	var ground := body.motion.elevation
@@ -284,9 +407,10 @@ func _floor_pair() -> bool:
 	return not _route.is_empty() and not _route["entry_wall"] and not _route["exit_wall"]
 
 
-func _launch_floor_body(target: Vector3) -> void:
+func _launch_floor_body(target: Vector3, size: float) -> void:
 	var body := view.actor as Body
 	body.position = _planar(target)
+	_apply_transfer_size(body,size)
 	body.motion.reset_on_surface(body.position,target.z)
 	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"]
@@ -298,7 +422,7 @@ func _launch_floor_body(target: Vector3) -> void:
 	body._sync_projection()
 	view._update_camera()
 	_presentation.clear_split()
-	_presentation.show_floor_vault(_mouth_screen(target),0.,.38 if near_pair else .19)
+	_presentation.show_floor_vault(_mouth_screen(target),0.,.38 if near_pair else .19,_route["exit_size"])
 	phase = Phase.FLOOR_FLIGHT
 	elapsed = 0.0
 	_touchdown = 0.0
@@ -322,24 +446,24 @@ func _paint_route() -> void:
 	var exit := _mouth_screen(_route["exit_art"])
 	var t := clampf(elapsed / maxf(duration,.001),0.,1.)
 	if _floor_pair() and near_pair:
-		_presentation.show_linked_floor(entry,exit,t)
+		_presentation.show_linked_floor(entry,exit,t,_route["entry_size"],_route["exit_size"])
 	elif _floor_pair():
 		var entry_end := .27
 		var exit_start := .82
 		if t < entry_end:
-			_presentation.show_split(entry,Vector2.INF,t/entry_end)
+			_presentation.show_split(entry,Vector2.INF,t/entry_end,false,false,_route["entry_size"])
 		else:
 			_presentation.clear_split()
 			if t >= exit_start:
-				_presentation.show_floor_vault(exit,0.,.19*inverse_lerp(exit_start,1.0,t))
+				_presentation.show_floor_vault(exit,0.,.19*inverse_lerp(exit_start,1.0,t),_route["exit_size"],float(_route["exit_size"])/float(_route["entry_size"]))
 	else:
 		# Mixed and wall apertures also use motion, not a held half-sprite.
 		var entry_end := .53 if near_pair else .27
 		var exit_start := .48 if near_pair else .78
 		if t < entry_end:
-			_presentation.show_split(entry,Vector2.INF,t/entry_end,_route["entry_wall"],false)
+			_presentation.show_split(entry,Vector2.INF,t/entry_end,_route["entry_wall"],false,_route["entry_size"])
 		elif t >= exit_start:
-			_presentation.show_split(Vector2.INF,exit,(t-exit_start)/(1.0-exit_start),false,_route["exit_wall"])
+			_presentation.show_split(Vector2.INF,exit,(t-exit_start)/(1.0-exit_start),false,_route["exit_wall"],_route["entry_size"],_route["exit_size"])
 		else:
 			_presentation.show_split(Vector2.INF,Vector2.INF,.5)
 
@@ -394,7 +518,7 @@ func _mouth_screen(point: Vector3) -> Vector2:
 
 func _draw_windows() -> void:
 	for slot in _optics.size():
-		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash,_wall_ends[1-slot])
+		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash,_wall_ends[1-slot],_sizes[slot],_sizes[1-slot])
 
 
 func _eligible(body: Body) -> bool:
@@ -403,17 +527,21 @@ func _eligible(body: Body) -> bool:
 		and not body.is_attached() and not body.has_passenger()
 
 
-func _arrival_safe(body: Body, point: Vector2, height: float) -> bool:
+func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0) -> bool:
+	var support := body.motion
+	if not is_equal_approx(ratio,1.0):
+		support = Body.ElevationMotion.new()
+		support.safe_margin = body.support_margin_for_size(body.body_size*ratio)
 	if body.get_world_location_id() != view._entity_location(point) \
-			or not body.motion._has_support(point,height,view._decks,true) or not body._is_dry(point,height) \
-			or not body.fits_walls_at(point,height,body.foot_radius()):
+			or not support._has_support(point,height,view._decks,true) or not body._is_dry(point,height) \
+			or not body.fits_walls_at(point,height,body.foot_radius()*ratio):
 		return false
 	for id: String in view.entities.list_ids():
 		var other := view.entities.get_entity(id) as Body
 		if other != null and other != body and not other.stowed \
 				and height < other.motion.elevation + other.body_height() \
-				and other.motion.elevation < height + body.body_height() \
-				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
+				and other.motion.elevation < height + body.body_height()*ratio \
+				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius()*ratio:
 			return false
 	return true
 

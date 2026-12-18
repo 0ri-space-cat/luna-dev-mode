@@ -750,6 +750,7 @@ func _process(dt: float) -> void:
 	_sync_dormant_creatures(dt)
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.step()
+		utility_artifacts.portals.update_aim(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position())
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	if _fx.visible:
@@ -836,8 +837,12 @@ func _input(event: InputEvent) -> void:
 			return
 	if (_can_use_turtle_palette_panel() and _turtle_palette_panel.owns_pointer(event)):
 		return # Pass it to GUI controls, not cursor aim or a spell.
-	if event is InputEventMouse:
+	if event is InputEventMouse or event is InputEventPanGesture:
 		_aim_pointer = event.position
+	if event is InputEventPanGesture and is_instance_valid(utility_artifacts) \
+			and absf(event.delta.y)>absf(event.delta.x) and utility_artifacts.portals.adjust_aim(event.position,-event.delta.y*.45):
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.route(event):
 		return
 	if is_instance_valid(notebook) and notebook.route(event):
@@ -957,7 +962,9 @@ func _input(event: InputEvent) -> void:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 			if event.pressed:
-				if prism_held() and not hud.wheel_open and _drag_id.is_empty() and _can_use_scene_controls():
+				if is_instance_valid(utility_artifacts) and utility_artifacts.portals.adjust_aim(event.position,-step*(event.factor if event.factor > 0.0 else 1.0)):
+					get_viewport().set_input_as_handled()
+				elif prism_held() and not hud.wheel_open and _drag_id.is_empty() and _can_use_scene_controls():
 					_prism_zoom_target = clampf(_prism_zoom_target * pow(1.22, -step * maxf(event.factor, 1.0)),
 						PRISM_ZOOM_MIN, PRISM_ZOOM_MAX)
 					get_viewport().set_input_as_handled()

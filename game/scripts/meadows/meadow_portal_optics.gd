@@ -51,19 +51,24 @@ func _ready() -> void:
 	hide()
 
 
+static func aperture_size(wall: bool, size: float) -> Vector2:
+	return (Vector2(WALL_WIDTH,WALL_HEIGHT) if wall else Vector2(FLOOR_WIDTH,FLOOR_HEIGHT))*size
+
+
+static func aperture_center(point: Vector3, wall: bool) -> Vector2:
+	return Vector2(point.x,point.y-point.z-(WALL_HEIGHT*.5 if wall else 0.0))
+
+
 ## world is the Meadows interface_demo scene; mouth coordinates use world X/Y + elevation.
 ## Slot is 0 for cyan or 1 for amber. The destination can be INF while unpaired.
 func present(world: Node, slot: int, from: Vector3, to: Vector3,
-		wall: bool, linked: bool, phase: float, flash: float, destination_wall: bool) -> void:
+		wall: bool, linked: bool, phase: float, flash: float, destination_wall: bool, size := 1.0, destination_size := 1.0) -> void:
 	visible = from.is_finite()
 	if not visible:
 		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
-	var aperture := Vector2(WALL_WIDTH, WALL_HEIGHT) if wall else Vector2(FLOOR_WIDTH, FLOOR_HEIGHT)
-	var center := Vector2(from.x, from.y - from.z)
-	if wall:
-		center.y -= aperture.y * 0.50
-	position = center
+	var aperture := aperture_size(wall,size)
+	position = aperture_center(from,wall)
 	z_index = 0 if wall else -1
 	_glass.size = aperture * 1.20
 	_glass.position = -_glass.size * 0.50
@@ -75,12 +80,12 @@ func present(world: Node, slot: int, from: Vector3, to: Vector3,
 	_ink.set_shader_parameter(&"has_view", use_view)
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if use_view else SubViewport.UPDATE_DISABLED
 	if use_view:
-		_update_destination(world, to, destination_wall)
+		_update_destination(world, to, destination_wall, destination_size)
 
 
-func _update_destination(world: Node, to: Vector3, wall: bool) -> void:
+func _update_destination(world: Node, to: Vector3, wall: bool, size: float) -> void:
 	var mouth := Vector2(to.x,to.y-to.z)
-	var padding := Vector2(VIEW_SIZE)*0.50 / VIEW_ZOOM
+	var padding := Vector2(VIEW_SIZE)*0.50 * size / VIEW_ZOOM
 	var center := mouth - Vector2(0.,46.0)
 	var projection := Vector2.ONE*VIEW_ZOOM
 	_sky.visible = not wall
@@ -92,15 +97,16 @@ func _update_destination(world: Node, to: Vector3, wall: bool) -> void:
 		# Nearby meadow terrain is behind the aperture plane, not in the view.
 		center = mouth - Vector2(0.,28.0)
 		projection = Vector2(1.95,2.7)
+	projection /= size
 	_world.position = Vector2(VIEW_SIZE)*0.50 - center*projection
 	_world.scale = projection
 	var seen: Dictionary = {}
 	if world.has_method(&"_visual_for_target") and is_instance_valid(world.actor):
-		_copy_sprite(&"LUNA", world._visual_for_target("LUNA"), world.actor.position, center,padding, mouth, wall, seen)
+		_copy_sprite(&"LUNA", world._visual_for_target("LUNA"), world.actor.position, center,padding, Vector2(to.x,to.y), wall, size, seen)
 		for id: String in world.entities.list_ids():
 			var entity: Node = world.entities.get_entity(id)
 			if entity is Node2D:
-				_copy_sprite(StringName(id), world._visual_for_target(id), entity.position,center,padding,mouth,wall,seen)
+				_copy_sprite(StringName(id), world._visual_for_target(id), entity.position,center,padding,Vector2(to.x,to.y),wall,size,seen)
 	for id: StringName in _actors.keys():
 		if not seen.has(id):
 			_actors[id].hide()
@@ -109,14 +115,14 @@ func _update_destination(world: Node, to: Vector3, wall: bool) -> void:
 
 
 func _copy_sprite(id: StringName, sprite: Sprite2D, feet: Vector2, center: Vector2, padding: Vector2,
-		mouth: Vector2, wall: bool, seen: Dictionary) -> void:
+		mouth: Vector2, wall: bool, size: float, seen: Dictionary) -> void:
 	if not is_instance_valid(sprite) or not sprite.is_visible_in_tree() or sprite.texture == null:
 		return
 	var delta := (sprite.global_position - center).abs()
 	if wall:
 		if delta.x > padding.x + 82.0 or delta.y > padding.y + 105.0:
 			return
-	elif absf(feet.x-mouth.x)>48.0 or absf(feet.y-mouth.y)>31.0:
+	elif absf(feet.x-mouth.x)>48.0*size or absf(feet.y-mouth.y)>31.0*size:
 		return
 	# Some player entity IDs resolve to the same live cel as the dedicated Luna
 	# entry. Do not layer a duplicate or render the host portal itself.
