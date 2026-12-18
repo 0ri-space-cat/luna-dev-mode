@@ -87,18 +87,20 @@ func _test() -> void:
 	await _ticks(11)
 	assert(not actor.visible and portals.near_pair and portals.phase == Pair.Phase.CROSSING)
 	var art: Node = portals._presentation
-	assert(art._entry_clip.visible and not art._exit_clip.visible)
+	assert(art._entry_clip.visible and art._exit_clip.visible)
 	assert(is_equal_approx(art._entry_clip.size.x,art._sprite_size.x))
-	await _capture("01 — Луна проваливается в портал")
-	await _ticks(18)
-	assert(not art._entry_clip.visible and not art._exit_clip.visible and art._vault_mask.visible)
-	assert(art._vault_art.rotation > 3.0)
+	assert(is_equal_approx(art._exit_clip.size.y+art._entry_clip.size.y,art._sprite_size.y))
+	assert(is_equal_approx(art._out_sprite.rotation,PI))
+	await _capture("01 — Ноги уже появляются во втором портале")
+	await _ticks(8)
+	assert(art._entry_clip.visible and art._exit_clip.visible)
+	await _capture("02 — Один синхронный проход")
 	_key(world,KEY_E,true)
 	assert(portals.pair_mask() == 0 and portals.phase == Pair.Phase.READY and actor.visible)
 	assert(actor.position.distance_to(mouth)<42. and world.entities.list_ids()==identities)
 	assert(world.backpack.items==bag)
 	assert(is_instance_valid(portals._presentation._echo))
-	await _capture("02 — Двойница у выхода")
+	await _capture("03 — Двойница у выхода")
 	await _ticks(208)
 	await _place(world,portals,mouth,far)
 	await _approach(world,portals,mouth)
@@ -110,42 +112,56 @@ func _test() -> void:
 	portals.tick(Pair.WORLD_DISCONNECT+.01)
 	assert(portals.phase==Pair.Phase.FALL and not world.hud.visible)
 	portals.tick(4.0)
-	await _capture("03 — Падение после обрыва дальней пары")
+	await _capture("04 — Падение после обрыва дальней пары")
 	_key(world,KEY_ESCAPE)
 	assert(portals.phase == Pair.Phase.READY and world.hud.visible and actor.visible)
 	assert(actor.is_physics_processing() and world.backpack.items==bag and actor.position.distance_to(mouth)<42.)
-	# A complete near pair relaunches the actual player against gravity.
+	# The same body alternates mouths until it steers past the oval.
 	await _place(world,portals,mouth,near)
+	var launches: Array[int] = []
+	portals.traversed.connect(func(slot: int): launches.append(slot))
 	await _approach(world,portals,mouth)
 	for i in 50:
 		await physics_frame
 		if portals.phase == Pair.Phase.FLOOR_FLIGHT:
 			break
 	assert(portals.phase == Pair.Phase.FLOOR_FLIGHT and actor.visible and actor.motion.vertical_speed>160.)
-	await _ticks(12)
-	assert(actor.motion.elevation>24. and not actor.motion.grounded and art._vault_art.rotation>1.55)
-	await _capture("02а — Вылет вверх ногами")
-	await _ticks(17)
-	assert(actor.motion.vertical_speed<0. and art._vault_art.rotation<1.10)
-	await _capture("02б — Сальто на спуске")
-	for i in 35:
+	await _ticks(10)
+	assert(actor.motion.elevation>20. and not actor.motion.grounded and art._vault_art.rotation>1.55)
+	await _capture("05 — Вылет вверх ногами")
+	for i in 112:
 		await physics_frame
-		if actor.motion.grounded:
+		if launches.size() >= 2:
 			break
-	assert(actor.motion.grounded)
-	await _ticks(4)
-	assert(art._vault_art.frame == 3)
-	await _capture("02в — Обратно на землю")
-	await _ticks(15)
-	assert(world.moon.visible and portals.phase == Pair.Phase.READY)
+	assert(launches == [0,1],str(launches))
+	await _capture("06 — Новый виток без ввода")
+	for i in 112:
+		await physics_frame
+		if launches.size() >= 3:
+			break
+	assert(launches == [0,1,0],str(launches))
+	world.set_test_input(Vector2.RIGHT)
+	for i in 65:
+		await physics_frame
+		if not portals.takes_input():
+			break
+	world.set_test_input(Vector2.ZERO)
+	assert(actor.motion.grounded and world.moon.visible and portals.phase == Pair.Phase.READY)
+	assert(actor.position.distance_to(near)>Pair.FLOOR_MOUTH_RADII.x and launches.size()==3)
+	await _capture("07 — Луна вышла из петли и приземлилась")
 	_key(world,KEY_DELETE)
-	# An ordinary far pair completes without hazards or new identities.
+	# A far pair retains the waiting stage and can be cleared once the body has emerged.
 	await _place(world,portals,mouth,far)
 	await _approach(world,portals,mouth)
-	await _ticks(158)
+	for i in 110:
+		await physics_frame
+		if portals.phase==Pair.Phase.FLOOR_FLIGHT:
+			break
 	assert(actor.visible and actor.position.distance_to(far)<20. and portals.pair_mask()==3)
 	_key(world,KEY_DELETE)
 	assert(portals.pair_mask()==0)
+	await _ticks(65)
+	assert(not portals.takes_input() and actor.motion.grounded)
 	# Validated wall target and walkable arrival at the foot of the falls.
 	_at(world,Vector2(674,260))
 	await _ticks(3)
@@ -167,7 +183,7 @@ func _test() -> void:
 	assert(is_equal_approx(art._exit_clip.size.y,art._sprite_size.y))
 	await _ticks(38)
 	assert(actor.visible and actor.position.distance_to(Vector2(Pair.CLIFF_ARRIVAL.x,Pair.CLIFF_ARRIVAL.y))<22.)
-	print("MEADOWS PORTAL TRANSIT OK — two distances, same identity, input restored, cliff pair")
+	print("MEADOWS PORTAL TRANSIT OK — synchronized masks, three alternating launches, steering exit, void, cliff pair")
 	world.queue_free()
 	await process_frame
 	quit(0)

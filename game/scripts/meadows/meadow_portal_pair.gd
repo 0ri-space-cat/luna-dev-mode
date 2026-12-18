@@ -20,6 +20,7 @@ const CLIFF_ARRIVAL := Vector3(678.,180.,0.)
 const FLOOR_LAUNCH_SPEED := 224.0
 const FLOOR_FLIP_SECONDS := .73
 const FLOOR_TOUCHDOWN_SECONDS := .15
+const FLOOR_MOUTH_RADII := Vector2(45.,22.)
 enum Phase { READY, CROSSING, DISCONNECTED, FALL, FLOOR_FLIGHT }
 var phase := Phase.READY
 var elapsed := 0.0
@@ -58,7 +59,7 @@ func pair_mask() -> int:
 func clear_pair() -> void:
 	var progress := elapsed / maxf(duration,.001)
 	var can_echo := phase == Phase.CROSSING and near_pair \
-		and progress >= (.57 if _floor_pair() else .16) and progress <= (.97 if _floor_pair() else .84)
+		and progress >= .16 and progress <= (.97 if _floor_pair() else .84)
 	if phase == Phase.CROSSING:
 		if near_pair:
 			var body := view.actor as Body
@@ -244,6 +245,8 @@ func _tick_route(dt: float) -> void:
 			var body := view.actor as Body
 			var ground: float = _route["exit"].z
 			if elapsed > .32 and body.motion.grounded:
+				if _touchdown == 0.0 and _loop_on_landing(body):
+					return
 				_touchdown += dt
 				_presentation.show_floor_touchdown(body.position-Vector2(0.,body.motion.elevation),_touchdown/FLOOR_TOUCHDOWN_SECONDS)
 				if _touchdown >= FLOOR_TOUCHDOWN_SECONDS:
@@ -251,8 +254,30 @@ func _tick_route(dt: float) -> void:
 			elif elapsed >= FLOOR_FLIP_SECONDS + .18:
 				_end_floor_flight() # Zero gravity must not lock input.
 			else:
-				var p := .19 + .81 * elapsed / FLOOR_FLIP_SECONDS
+				var lead := .38 if near_pair else .19
+				var p := lead + (1.0-lead)*elapsed/FLOOR_FLIP_SECONDS
 				_presentation.show_floor_vault(body.position - Vector2(0.,ground),maxf(0.,body.motion.elevation-ground),p)
+
+
+## Landing in the mouth is a real new crossing. Once the player steers
+## past the visible oval, ordinary ground contact wins and the loop ends.
+func _loop_on_landing(body: Body) -> bool:
+	if pair_mask() != 3:
+		return false
+	var slot: int = 1-int(_route["slot"])
+	var rim := _points[slot]
+	if absf(body.motion.elevation-rim.z) > 2.0:
+		return false
+	if ((body.position-_planar(rim))/FLOOR_MOUTH_RADII).length_squared() > 1.0:
+		return false
+	var target := _points[1-slot]
+	if not _arrival_safe(body,_planar(target),target.z):
+		return false
+	var safe_entry := body.position
+	var ground := body.motion.elevation
+	_presentation.clear_floor_vault()
+	_begin_route(body,safe_entry,ground,slot)
+	return true
 
 
 func _floor_pair() -> bool:
@@ -273,7 +298,7 @@ func _launch_floor_body(target: Vector3) -> void:
 	body._sync_projection()
 	view._update_camera()
 	_presentation.clear_split()
-	_presentation.show_floor_vault(_mouth_screen(target),0.,.19)
+	_presentation.show_floor_vault(_mouth_screen(target),0.,.38 if near_pair else .19)
 	phase = Phase.FLOOR_FLIGHT
 	elapsed = 0.0
 	_touchdown = 0.0
@@ -296,9 +321,11 @@ func _paint_route() -> void:
 	var entry := _mouth_screen(_route["entry_art"])
 	var exit := _mouth_screen(_route["exit_art"])
 	var t := clampf(elapsed / maxf(duration,.001),0.,1.)
-	if _floor_pair():
-		var entry_end := .55 if near_pair else .27
-		var exit_start := .55 if near_pair else .82
+	if _floor_pair() and near_pair:
+		_presentation.show_linked_floor(entry,exit,t)
+	elif _floor_pair():
+		var entry_end := .27
+		var exit_start := .82
 		if t < entry_end:
 			_presentation.show_split(entry,Vector2.INF,t/entry_end)
 		else:

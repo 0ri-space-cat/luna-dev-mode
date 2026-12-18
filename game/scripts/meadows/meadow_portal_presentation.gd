@@ -79,6 +79,32 @@ func show_split(entry: Vector2, exit: Vector2, progress: float, entry_wall := fa
 	queue_redraw()
 
 
+## For adjacent floor mouths exactly the material that passed below the
+## entry must be above the exit in this frame. Both masks share one progress.
+func show_linked_floor(entry: Vector2,exit: Vector2,progress: float) -> void:
+	if not is_instance_valid(_source) or _source.texture == null:
+		return
+	if not _split_frozen:
+		_snapshot()
+		_split_frozen = true
+	var t := smoothstep(0.,1.,clampf(progress,0.,1.))
+	_clip_half(_entry_clip,_in_sprite,entry,t,false,true,false)
+	var h := _sprite_size.y*t
+	if h < .05:
+		_exit_clip.hide()
+	else:
+		_exit_clip.position = to_local(exit-Vector2(_sprite_size.x*.5,h)+Vector2.DOWN)
+		_exit_clip.size = Vector2(_sprite_size.x,h)
+		# A half turn puts the original soles at the leading edge. Below the
+		# oval the remaining body is masked, not held as a drawn-off half.
+		_out_sprite.rotation = PI
+		_out_sprite.position = _out_sprite.get_rect().position*_out_sprite.scale + _trim_offset + _sprite_size
+		_exit_clip.show()
+	_split_surfaces = [false,false]
+	_split_shimmer = sin(PI*t)
+	queue_redraw()
+
+
 func clear_split() -> void:
 	_entry_clip.hide()
 	_exit_clip.hide()
@@ -101,7 +127,7 @@ func show_floor_vault(foot: Vector2, height: float, progress: float) -> void:
 		_vault_mask.add_child(_vault_art)
 	var body_height: float = Visual.IDLE_HEIGHT_WORLD * _home.moon.body_visual_size
 	var p := clampf(progress,0.0,1.0)
-	var spin := smoothstep(.27,.78,p)
+	var spin := smoothstep(.375,.83,p)
 	var emerge := smoothstep(0.0,.38,p)
 	var frame := 0 if p < .33 else (1 if p < .62 else 2)
 	_vault_art.frame = frame
@@ -171,6 +197,7 @@ func _snapshot() -> void:
 		art.vframes = _source.vframes
 		art.frame = _source.frame
 		art.scale = _source.scale
+		art.rotation = 0.0
 		art.texture_filter = _source.texture_filter
 		art.material = captured_material
 		art.modulate = _source.modulate * _home.moon.modulate
