@@ -933,12 +933,12 @@ func draw_vitals() -> void:
 		draw_vital_bar(bar, RESOURCE_COLORS[i], fraction)
 		var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
 		draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
-		word(row.position + Vector2(30, 13), RESOURCE_WORDS[i], 10, Color("#fff7ff"))
+		draw_string(PIXEL, row.position + Vector2(30, 13), RESOURCE_WORDS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#fff7ff"))
 		# Recovery is fractional. Show spendable whole points, not a rounded
 		# number that can advertise a cast before its cost is available.
 		var amount := "%d / %d" % [floori(vals[i]), roundi(maxs[i])]
 		var amount_width := PIXEL.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		word(Vector2(bar.end.x - amount_width, row.position.y + 13), amount, 10, Color("#fff7ff"))
+		draw_string(PIXEL, Vector2(bar.end.x - amount_width, row.position.y + 13), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#fff7ff"))
 
 func draw_clock() -> void:
 	var face := clock_rect()
