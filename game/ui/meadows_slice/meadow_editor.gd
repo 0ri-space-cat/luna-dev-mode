@@ -547,7 +547,8 @@ func _focus_target_control(field: Dictionary, mode: String) -> void:
 	var drop := OptionButton.new()
 	drop.fit_to_longest_item = false
 	drop.clip_text = true
-	_relation_button(drop,11)
+	_relation_button(drop,7)
+	drop.add_theme_font_override("font",_dial_long_font)
 	_relation_popup(drop.get_popup())
 	for option: Dictionary in field["choices"]:
 		var id: String = option["value"]
@@ -574,7 +575,7 @@ func _relation_skin(fill: Color, edge: Color) -> StyleBoxFlat:
 
 
 func _relation_button(button: Button, size_pt: int) -> void:
-	button.add_theme_font_override("font", ThemeDB.fallback_font)
+	button.add_theme_font_override("font", PIXEL)
 	button.add_theme_font_size_override("font_size", size_pt)
 	button.add_theme_color_override("font_color", INK)
 	for state in ["normal","hover","pressed"]:
@@ -583,8 +584,8 @@ func _relation_button(button: Button, size_pt: int) -> void:
 
 
 func _relation_popup(popup: PopupMenu) -> void:
-	popup.add_theme_font_override("font", ThemeDB.fallback_font)
-	popup.add_theme_font_size_override("font_size", 13)
+	popup.add_theme_font_override("font", PIXEL)
+	popup.add_theme_font_size_override("font_size", 9)
 	popup.add_theme_color_override("font_color", INK)
 	popup.add_theme_stylebox_override("panel", _relation_skin(Color("#36214b"),Color("#9c77bd")))
 	popup.add_theme_stylebox_override("hover", _relation_skin(Color("#664083"),Color("#694689")))
@@ -610,15 +611,17 @@ func _draw_relationship_cards() -> void:
 		var left := 34.0 if icon != null else 10.0
 		var caption := str(_relation_targets.get(key,key))
 		var space := 91.0-left
-		var label := _label(row,Rect2(left,0,space,36),caption,13)
-		label.add_theme_font_override("font",ThemeDB.fallback_font)
+		var label := _label(row,Rect2(left,0,space,36),caption,8)
+		if PIXEL.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,8).x > space:
+			label.add_theme_font_override("font",_row_font)
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.tooltip_text = caption
 		var relation := OptionButton.new()
 		relation.name = "RelationValue"
 		relation.fit_to_longest_item = false
 		relation.clip_text = true
-		_relation_button(relation,12)
+		_relation_button(relation,8)
+		relation.add_theme_font_override("font",_row_font)
 		_relation_popup(relation.get_popup())
 		var codes := RELATION_LABELS.keys()
 		if _relationship_cards[key] == "LOVE":
@@ -637,7 +640,7 @@ func _draw_relationship_cards() -> void:
 		remove.name = "RelationRemove"
 		remove.text = "×"
 		remove.tooltip_text = "Удалить"
-		_relation_button(remove,13)
+		_relation_button(remove,9)
 		remove.add_theme_stylebox_override("hover",_relation_skin(Color("#9b4168"),Color("#ee94ba")))
 		row.add_child(remove)
 		_layout(remove,Rect2(222,7,23,22))
@@ -657,7 +660,7 @@ func _draw_relationship_cards() -> void:
 	add.tooltip_text = "Добавить отношение"
 	add.custom_minimum_size = Vector2(30,27)
 	add.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_relation_button(add,12)
+	_relation_button(add,10)
 	var menu := add.get_popup()
 	_relation_popup(menu)
 	menu.add_theme_constant_override("icon_max_width",20)

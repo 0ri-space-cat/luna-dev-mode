@@ -9,6 +9,16 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
+func _check_picker(picker: OptionButton) -> void:
+	var font := picker.get_theme_font("font") as FontVariation
+	assert(font != null and font.base_font == preload("res://assets/meadows_slice/ui/font/Pixel.ttf"))
+	assert(picker.get_popup().get_theme_font("font") == font.base_font)
+	var points := picker.get_theme_font_size("font_size")
+	for i in picker.item_count:
+		var caption := picker.get_item_text(i)
+		assert(font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x <= picker.size.x-32,caption)
+
+
 func _test() -> void:
 	var meadow = Entry.instantiate()
 	meadow.qa_turtle_enabled = true
@@ -86,6 +96,7 @@ func _test() -> void:
 	await process_frame
 	var focus := editor.controls["target_group"] as OptionButton
 	assert(focus.get_item_text(0) == "Луна")
+	_check_picker(focus)
 	focus.select(3)
 	focus.item_selected.emit(3)
 	assert(meadow.commit_target(FOX,editor.pending))
@@ -99,6 +110,14 @@ func _test() -> void:
 		assert(thumb.texture == SmallArt.sampling_texture(Icons.species(key)) and thumb.texture.get_size() == Icons.species(key).get_size())
 	var add := editor.list.get_node("RelationAdd") as MenuButton
 	assert(add.get_popup().get_item_icon(0) == Icons.species("turtle"))
+	_check_picker(editor.list.get_node("Relation_LUNA/RelationValue"))
+	add.get_popup().index_pressed.emit(0)
+	await process_frame
+	var turtle_row := editor.list.get_node("Relation_turtle") as Panel
+	var label := turtle_row.get_child(1) as Label
+	assert(label.text == "Черепахи")
+	assert(label.get_theme_font("font").get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.get_theme_font_size("font_size")).x <= label.size.x)
+	turtle_row.get_node("RelationRemove").pressed.emit()
 	assert(editor._comment_rows.is_empty() and not editor._comment_panel.visible)
 	var capture := OS.get_environment("RELATIONS_CAPTURE")
 	if not capture.is_empty():
