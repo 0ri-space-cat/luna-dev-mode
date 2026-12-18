@@ -64,8 +64,7 @@ func _trial(id: String, other: String) -> void:
 	await physics_frame
 	assert(not scene.actor._clear_step(drop_world,0.0))
 	_mouse(tool,true)
-	if id == "wand":
-		for i in 34: await physics_frame
+	for i in 34: await physics_frame
 	_move(drop)
 	_mouse(drop,false)
 	assert(scene.tool_is_carried(id) and hud.active_tool() == id, "Drop cannot cross the wall")
@@ -73,8 +72,7 @@ func _trial(id: String, other: String) -> void:
 	await physics_frame
 	await physics_frame
 	_mouse(tool,true)
-	if id == "wand":
-		for i in 34: await physics_frame
+	for i in 34: await physics_frame
 	_move(drop)
 	_mouse(drop,false)
 	assert(not scene.tool_is_carried(id))

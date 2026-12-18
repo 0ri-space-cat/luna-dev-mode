@@ -41,7 +41,7 @@ func _mouse(at: Vector2, down: bool) -> void:
 
 func _drag(from: Vector2, to: Vector2) -> void:
 	_mouse(from,true)
-	if scene._wand_press_age >= 0.0:
+	if scene._tool_press_age >= 0.0:
 		await _frames(34)
 	var motion := InputEventMouseMotion.new()
 	motion.position = to

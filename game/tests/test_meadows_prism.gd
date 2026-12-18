@@ -167,6 +167,7 @@ func _test() -> void:
 	var screen := _screen(point)
 	assert(hud.hit(screen).is_empty() and hud.wheel_slot_at(screen) < 0)
 	_mouse(hud.tool_center(),true)
+	await _frames(34)
 	_mouse(screen,false)
 	await _frames(18)
 	assert(not scene.tool_is_carried("prism") and not scene.prism_held())

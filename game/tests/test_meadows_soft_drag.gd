@@ -38,7 +38,7 @@ func _button(point: Vector2, pressed: bool) -> void:
 func _drag(source: Vector2, target: Vector2) -> void:
 	_move(source,false)
 	_button(source,true)
-	if scene._wand_press_age >= 0.0:
+	if scene._tool_press_age >= 0.0:
 		for i in 34: await physics_frame
 	for j in 17:
 		var t := float(j+1)/17.

@@ -63,7 +63,7 @@ func _slot(i: int) -> Vector2:
 func _drag(from: Vector2, to: Vector2) -> void:
 	_motion(from)
 	_mouse(from,true)
-	await _frames(34 if scene._wand_press_age >= 0.0 else 8)
+	await _frames(34 if scene._tool_press_age >= 0.0 else 8)
 	for i in range(1,13):
 		_motion(from.lerp(to,float(i)/12.0))
 		await _frames(2)

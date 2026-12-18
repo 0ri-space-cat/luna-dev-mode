@@ -134,11 +134,11 @@ var _drag_id := ""
 var _drag_slot := -1
 var _selection_before_drag := -1
 var _drag_start := Vector2.ZERO
-const WAND_DRAG_HOLD := 0.50
-var _wand_press_age := -1.0
-var _wand_press_pointer := Vector2.ZERO
-var _wand_last_player_position := Vector2.INF
-const WAND_FOOT_RADIUS := 9.0
+const TOOL_DRAG_HOLD := 0.50
+var _tool_press_age := -1.0
+var _tool_press_pointer := Vector2.ZERO
+var _tool_last_player_position := Vector2.INF
+const TOOL_FOOT_RADIUS := 9.0
 var _drag_follow := DragFollow.new()
 var _drag_world_art: Sprite2D
 var _drag_source_alpha := 1.0
@@ -532,8 +532,10 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.portals.tick(dt)
 	_update_fox_attachments(dt)
-	_step_ground_wand_drop(dt)
-	_step_showcase_tools(dt)
+	var tool_player_step: Vector2 = actor.position - _tool_last_player_position
+	_tool_last_player_position = actor.position
+	_step_ground_wand_drop(dt, tool_player_step)
+	_step_showcase_tools(dt, tool_player_step)
 	_step_item_landings()
 	_route_input = previous_drive
 	world_clock.advance(dt)
@@ -782,7 +784,7 @@ func _process(dt: float) -> void:
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
 	_sync_loose_item_art(dt)
-	_step_wand_press(dt)
+	_step_tool_press(dt)
 	_update_drag_presentation(dt)
 	if is_instance_valid(remote) and not editor.visible:
 		remote.discover_props()
@@ -1554,7 +1556,7 @@ func _cancel_bag_drag() -> void:
 
 
 func _clear_bag_drag() -> void:
-	_wand_press_age = -1.0
+	_tool_press_age = -1.0
 	_selection_before_drag = -1
 	_drag_id = ""
 	_drag_slot = -1
@@ -1572,24 +1574,24 @@ func _clear_bag_drag() -> void:
 func _handle_bag_motion(event: InputEvent) -> bool:
 	if not event is InputEventMouseMotion or _drag_id.is_empty():
 		return false
-	if _wand_press_age >= 0.0:
-		_wand_press_pointer = event.position
-		if _wand_press_age < WAND_DRAG_HOLD:
+	if _tool_press_age >= 0.0:
+		_tool_press_pointer = event.position
+		if _tool_press_age < TOOL_DRAG_HOLD:
 			return true
 	_track_bag_pointer(event.position)
 	return true
 
 
-func _step_wand_press(dt: float) -> void:
-	if _wand_press_age < 0.0:
+func _step_tool_press(dt: float) -> void:
+	if _tool_press_age < 0.0:
 		return
 	if not _can_use_scene_controls():
 		_cancel_bag_drag()
 		return
-	var before := _wand_press_age
-	_wand_press_age += dt
-	if before < WAND_DRAG_HOLD and _wand_press_age >= WAND_DRAG_HOLD:
-		_track_bag_pointer(_wand_press_pointer)
+	var before := _tool_press_age
+	_tool_press_age += dt
+	if before < TOOL_DRAG_HOLD and _tool_press_age >= TOOL_DRAG_HOLD:
+		_track_bag_pointer(_tool_press_pointer)
 
 
 func _track_bag_pointer(point: Vector2) -> void:
@@ -1598,10 +1600,7 @@ func _track_bag_pointer(point: Vector2) -> void:
 	if hud.dragged_item.is_empty() and is_instance_valid(_drag_world_art):
 		_drag_world_art.self_modulate.a = 0.0
 	hud.dragged_item = _drag_id
-	if _drag_slot >= 0 and hud.tool_down and hud.wheel_open \
-			and point.distance_to(hud.screen(hud.wheel_center())) > 165.0*hud.vitals_scale(get_viewport_rect().size):
-		hud.wheel_open = false
-		hud.tool_down = false
+
 	_drag_follow.retarget(point,hud.vitals_scale(get_viewport_rect().size))
 	hud.drag_screen = _drag_follow.current
 	hud.queue_redraw()
@@ -1788,28 +1787,27 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			return false
 		var hit: String = hud.hit(event.position)
 		var slot := _bag_slot_at(event.position)
-		var ground_tool := _showcase_tool_at(event.position) if hud.bag_open else ""
-		if hit == "WAND_SLOT" and projection.carried and hud.active_tool() == "wand":
-			_drag_id = DRAG_WAND
+		var active: String = hud.active_tool()
+		var ground_tool := _showcase_tool_at(event.position)
+		if hit == "WAND_SLOT" and tool_is_carried(active) \
+				and (active == "wand" or (tool_showcase_enabled and ToolShowcase.GROUND_EDGE.has(active))):
+			_drag_id = DRAG_WAND if active == "wand" else DRAG_PREVIEW_PREFIX + active
 			_drag_slot = 0 # Equipped tool, independent of the backpack.
-			_wand_press_age = 0.0
-			_wand_press_pointer = event.position
+			_tool_press_age = 0.0
+			_tool_press_pointer = event.position
 		elif _ground_wand_hit(event.position):
 			if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position):
 				return true # This is a grab, not a cast or a consumable use.
 			_drag_id = DRAG_WAND
 			_drag_slot = -1
-		elif not hud.bag_open:
-			return false
-		elif tool_showcase_enabled and hit == "WAND_SLOT" and hud.active_tool() != "wand" and tool_is_carried(hud.active_tool()):
-			_drag_id = DRAG_PREVIEW_PREFIX + hud.active_tool()
-			_drag_slot = 0
-			hud.mouse_down(event.position)
 		elif not ground_tool.is_empty():
-			if not _ground_tool_reachable(_showcase_ground[ground_tool]["point"]):
+			var item: Dictionary = _showcase_ground[ground_tool]
+			if not item["drop"].grounded or not _ground_tool_reachable(item["point"]):
 				return true
 			_drag_id = DRAG_PREVIEW_PREFIX + ground_tool
 			_drag_slot = -1
+		elif not hud.bag_open:
+			return false
 		elif slot >= 0:
 			if backpack.items[slot].is_empty() or not backpack.slot_solid(slot):
 				return false
@@ -1832,10 +1830,7 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	if _drag_id.is_empty():
 		return false
 	var moved := event.position.distance_to(_drag_start) >= 9.0
-	if moved and _drag_slot >= 0 and hud.tool_down and hud.wheel_open:
-		if hud.wheel_slot_at(event.position) < 0 and (not tool_showcase_enabled or not hud.wheel_center_hit(event.position)):
-			hud.wheel_open = false
-			hud.tool_down = false
+
 	if _drag_id == DRAG_WAND:
 		_finish_wand_drag(event.position, moved)
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
@@ -1864,14 +1859,11 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		return
 	var hit: String = hud.hit(screen)
 	if _drag_slot >= 0:
-		if _wand_press_age < WAND_DRAG_HOLD:
-			if hit == "WAND_SLOT":
-				hud.mouse_down(screen)
-				hud.mouse_up(screen)
+		if _finish_tool_tap(screen,hit):
 			return
 		if not moved or not hit.is_empty():
 			return
-		var point := _wand_floor_point(screen)
+		var point := _tool_floor_point("wand",screen)
 		var height: float = actor.motion.elevation
 		if point.is_finite() and projection.drop_at(point, _entity_location(point)):
 			_settle_wand_at(point,height,screen)
@@ -1883,18 +1875,41 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			_ground_wand.hide()
 			hud.activate_tool("wand")
 	elif hit.is_empty():
-		var point := _wand_floor_point(screen)
+		var point := _tool_floor_point("wand",screen)
 		if point.is_finite():
 			_settle_wand_at(point,actor.motion.elevation,screen)
 
 
-func _wand_floor_point(screen: Vector2) -> Vector2:
+func _finish_tool_tap(screen: Vector2, hit: String) -> bool:
+	if _tool_press_age >= TOOL_DRAG_HOLD:
+		return false
+	if hit == "WAND_SLOT":
+		hud.mouse_down(screen)
+		hud.mouse_up(screen)
+	return true
+
+
+func _tool_floor_point(id: String, screen: Vector2) -> Vector2:
 	var point := get_viewport().get_canvas_transform().affine_inverse() * screen
 	var height: float = actor.motion.elevation
 	point.y += height
+	return point if _tool_floor_clear(id,point,height) else Vector2.INF
+
+
+func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
 	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
-		return Vector2.INF
-	return point
+		return false
+	return _clear_of_ground_tools(id,point)
+
+
+func _clear_of_ground_tools(id: String, point: Vector2) -> bool:
+	if id != "wand" and not projection.carried and projection.ground_position.distance_to(point) < 18.0:
+		return false
+	for other_id: String in _showcase_ground:
+		var foot: Vector2 = _showcase_ground[other_id]["point"]
+		if other_id != id and foot.distance_to(point) < 18.0:
+			return false
+	return true
 
 
 func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
@@ -1909,28 +1924,14 @@ func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
 	_ground_wand.show()
 
 
-func _step_ground_wand_drop(dt: float) -> void:
-	var player_step: Vector2 = actor.position - _wand_last_player_position
-	_wand_last_player_position = actor.position
+func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
 	if projection.carried or not _ground_wand.visible:
 		return
 	var point := projection.ground_position
-	# The wand owns a projection field rather than a generic item body. Let
-	# normal footsteps nudge that same field, without inventing a second wand.
-	if _wand_drop_motion.grounded and actor.motion.grounded and _drag_id != DRAG_WAND \
-			and absf(_wand_drop_motion.elevation-actor.motion.elevation) <= 4.0 \
-			and player_step.is_finite() and player_step.length_squared() <= 196.0 \
-			and projection.ground_location_id == _entity_location(actor.position):
-		var gap: Vector2 = point - actor.position
-		var axis := gap.normalized() if not gap.is_zero_approx() else player_step.normalized()
-		var overlap: float = actor.foot_radius() + WAND_FOOT_RADIUS - gap.length()
-		var advance := minf(overlap,player_step.dot(axis))
-		if advance > .01:
-			var nudged := point + axis * advance
-			if _can_drop_at(actor,nudged,_wand_drop_motion.elevation):
-				point = nudged
-				projection.ground_position = point
-				projection.ground_location_id = _entity_location(point)
+	if _drag_id != DRAG_WAND and projection.ground_location_id == _entity_location(actor.position):
+		point = _nudge_ground_tool("wand",point,_wand_drop_motion,player_step)
+		projection.ground_position = point
+		projection.ground_location_id = _entity_location(point)
 	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY,_decks,WAND_REBOUND)
 	var follow := 1.0-exp(-dt*19.0)
 	_wand_settle_offset = _wand_settle_offset.lerp(Vector2.ZERO,follow)
@@ -1958,33 +1959,34 @@ func _showcase_tool_at(screen: Vector2) -> String:
 
 
 func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void:
-	if not tool_showcase_enabled:
+	if not tool_showcase_enabled or not _can_use_scene_controls():
 		return
+	var hit: String = hud.hit(screen)
 	if _drag_slot >= 0:
-		if hud.wheel_open:
-			var radial_hit := hud.wheel_slot_at(screen) >= 0 or (tool_showcase_enabled and hud.wheel_center_hit(screen))
-			hud.mouse_up(screen)
-			if radial_hit:
-				return
-		if not moved or not hud.bag_open or not _can_use_scene_controls() or not hud.hit(screen).is_empty():
+		if _finish_tool_tap(screen,hit) or not moved or not hit.is_empty():
 			return
-		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
-		var height: float = actor.motion.elevation
-		point.y += height
-		_place_showcase_tool(id,point,height,_release_lag(screen),hud.drag_tilt)
-	elif moved and hud.bag_open and _can_use_scene_controls() and hud.hit(screen) == "WAND_SLOT":
+		var point := _tool_floor_point(id,screen)
+		if point.is_finite():
+			_place_showcase_tool(id,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
+		return
+	if not moved or not _showcase_ground.has(id):
+		return
+	var item: Dictionary = _showcase_ground[id]
+	if not item["drop"].grounded or not _ground_tool_reachable(item["point"]):
+		return
+	if hit == "WAND_SLOT":
 		_pick_showcase_tool(id)
+	elif hit.is_empty():
+		var point := _tool_floor_point(id,screen)
+		if point.is_finite():
+			_settle_showcase_tool(item,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
 
 
 func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0) -> bool:
 	if not tool_showcase_enabled or id == "wand" or not ToolShowcase.GROUND_EDGE.has(id) or _showcase_ground.has(id):
 		return false
-	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
+	if not _tool_floor_clear(id,point,height):
 		return false
-	for other: Dictionary in _showcase_ground.values():
-		var foot: Vector2 = other["point"]
-		if foot.distance_to(point) < 18.0:
-			return false
 	var art := ToolShowcase.visual(id)
 	if art == null:
 		return false
@@ -1999,23 +2001,51 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	icon.scale = Vector2.ONE * k
 	var rest := 0.0 if id == "luna-door" else -.10
 	var end := Vector2(0,-art.get_height()*k*.46)
-	var drop := DropMotion.new()
-	_start_downward_drop(drop,point,height,TOOL_RELEASE_LIFT)
-	icon.rotation = rest+carry_lean
-	icon.position = end+Vector2(0,-TOOL_RELEASE_LIFT)+carry_offset
 	anchor.add_child(icon)
-	_showcase_ground[id] = {"node":anchor,"icon":icon,"point":point,"drop":drop,"end":end,
-		"height":height,"rest":rest,"offset":carry_offset,"lean":carry_lean}
+	var item := {"node":anchor,"icon":icon,"drop":DropMotion.new(),"end":end,"rest":rest}
+	_showcase_ground[id] = item
+	_settle_showcase_tool(item,point,height,carry_offset,carry_lean)
 	if id == "time-button" and is_instance_valid(utility_artifacts):
 		utility_artifacts.rewind_motion.discard_interval()
 	return true
 
 
-func _step_showcase_tools(dt: float) -> void:
+func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carry_offset: Vector2, carry_lean: float) -> void:
+	item["point"] = point
+	item["height"] = height
+	item["node"].position = point - Vector2(0,height)
+	_start_downward_drop(item["drop"],point,height,TOOL_RELEASE_LIFT)
+	item["offset"] = carry_offset
+	item["lean"] = carry_lean
+	item["icon"].rotation = float(item["rest"])+carry_lean
+	item["icon"].position = (item["end"] as Vector2)+Vector2(0,-TOOL_RELEASE_LIFT)+carry_offset
+
+
+func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_step: Vector2) -> Vector2:
+	if not drop.grounded or not actor.motion.grounded or absf(drop.elevation-actor.motion.elevation) > 4.0 \
+			or not player_step.is_finite() or player_step.length_squared() > 196.0:
+		return point
+	var gap: Vector2 = point - actor.position
+	var axis := gap.normalized() if not gap.is_zero_approx() else player_step.normalized()
+	var overlap: float = actor.foot_radius() + TOOL_FOOT_RADIUS - gap.length()
+	var advance := minf(overlap,player_step.dot(axis))
+	if advance > .01:
+		var nudged := point + axis * advance
+		if _can_drop_at(actor,nudged,drop.elevation) and _clear_of_ground_tools(id,nudged):
+			return nudged
+	return point
+
+
+func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 	var follow := 1.0-exp(-dt*19.0)
-	for item: Dictionary in _showcase_ground.values():
+	for id: String in _showcase_ground:
+		var item: Dictionary = _showcase_ground[id]
 		var drop := item["drop"] as DropMotion
 		var point: Vector2 = item["point"]
+		if _drag_id != DRAG_PREVIEW_PREFIX + id:
+			point = _nudge_ground_tool(id,point,drop,player_step)
+			item["point"] = point
+			item["node"].position = point - Vector2(0,float(item["height"]))
 		drop.step(point,point,dt,-ElevationBody.GRAVITY,_decks,.25)
 		item["offset"] = (item["offset"] as Vector2).lerp(Vector2.ZERO,follow)
 		item["lean"] = lerpf(item["lean"],0.0,follow)
@@ -2029,16 +2059,17 @@ func _ground_tool_reachable(point: Vector2) -> bool:
 
 
 func _pick_showcase_tool(id: String) -> bool:
-	if not tool_showcase_enabled or not _showcase_ground.has(id):
+	if not tool_showcase_enabled or not _showcase_ground.has(id) or id not in hud.available_tools:
 		return false
 	var item: Dictionary = _showcase_ground[id]
 	var position_2d: Vector2 = item["point"]
 	if not _ground_tool_reachable(position_2d):
 		return false
-	item["node"].queue_free()
 	_showcase_ground.erase(id)
-	hud.activate_tool(id)
-	return true
+	item["node"].queue_free()
+	# The active slot is a selection, not ownership. The previous tool stays
+	# carried and selectable in the bank; only this floor entry was removed.
+	return hud.activate_tool(id)
 
 
 func _finish_bag_drag(screen: Vector2) -> void:

@@ -123,10 +123,15 @@ func _test() -> void:
 	hud.bag_open = true
 	var dest: Vector2 = scene.get_viewport().get_canvas_transform() * (point - Vector2(0,height))
 	scene._input(_mouse(hud.tool_center(),true))
-	assert(hud.wheel_open)
+	assert(not hud.wheel_open)
+	for i in 34: await physics_frame
 	scene._input(_mouse(dest,false))
 	assert(not scene.tool_is_carried("stamp") and scene.projection.carried)
-	await create_timer(.22).timeout
+	for i in 70:
+		await physics_frame
+		if scene._showcase_ground["stamp"]["drop"].grounded:
+			break
+	assert(scene._showcase_ground["stamp"]["drop"].grounded)
 	var icon: Sprite2D = scene._showcase_ground["stamp"]["icon"]
 	var grab := icon.get_global_transform_with_canvas().origin
 	scene._input(_mouse(grab,true))
