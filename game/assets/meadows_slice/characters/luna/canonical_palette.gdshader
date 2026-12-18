@@ -166,14 +166,30 @@ uniform vec2 portal_center;
 uniform vec2 portal_radii;
 varying vec2 portal_world;
 
+uniform sampler2D step_sheet : filter_linear, repeat_disable;
+uniform vec2 step_ratio = vec2(0.0);
+uniform vec2 step_hem;
+uniform vec2 step_joint;
+uniform vec3 step_fit;
+uniform float step_sway = 0.;
+
 void vertex() {
+	if (step_ratio.y > 0.0) {
+		vec2 extra = vec2(sign(UV.x - .5) * 32., UV.y * 9.);
+		VERTEX += extra;
+		UV += extra * TEXTURE_PIXEL_SIZE;
+	}
 	portal_world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
 void fragment() {
 	vec2 sample_uv = UV;
 	vec2 at = UV / TEXTURE_PIXEL_SIZE;
-	if (at.y < 117.0) {
+	if (step_ratio.y > 0.0) {
+		// Shoulders follow weight transfer while the shorts stay registered.
+		float upper = 1.0 - smoothstep(112., step_hem.y - 8., at.y);
+		sample_uv.x -= upper * step_sway * 1.65 * TEXTURE_PIXEL_SIZE.x;
+	} else if (at.y < 117.0) {
 		vec2 matched = head_source + (at - head_target) / head_scale;
 		sample_uv = mix(UV, matched * TEXTURE_PIXEL_SIZE,
 			1.0 - smoothstep(97.0, 117.0, at.y));
@@ -232,6 +248,27 @@ void fragment() {
 			vec4 outer = texture(TEXTURE, clamp(sample_uv - inward * 0.73, lo, hi));
 			vec4 pigment = texture(TEXTURE, clamp(sample_uv + inward * 1.10, lo, hi));
 			c = taper_outer_outline(c, outer, pigment);
+		}
+	}
+	if (step_ratio.y > 0.0) {
+		vec2 local = at - step_hem;
+		if (local.y >= 0.0) {
+			vec2 texel = 1.0 / vec2(textureSize(step_sheet,0));
+			float join = 1. - smoothstep(0., 35., local.y);
+			vec2 leg = local * step_ratio;
+			leg.x = leg.x * mix(1.,step_fit.y,join) + step_fit.z * join;
+			vec2 leg_uv = (step_joint + leg) * texel;
+			vec4 hand = c;
+			c = texture(step_sheet, leg_uv);
+			c = balance_edges(c, texture(step_sheet,leg_uv+vec2(texel.x,0.)),
+				texture(step_sheet,leg_uv-vec2(texel.x,0.)),texture(step_sheet,leg_uv+vec2(0.,texel.y)),
+				texture(step_sheet,leg_uv-vec2(0.,texel.y)));
+			// The old walk sheet also contains hands alongside the thighs.
+			if (local.y < 8. && abs(local.x) > step_fit.x + local.y * 0.18) {
+				c = hand;
+			}
+		} else if (UV.x < 0.0 || UV.x > 1.0) {
+			c = vec4(0.);
 		}
 	}
 	vec3 rgb = c.rgb * 255.0;

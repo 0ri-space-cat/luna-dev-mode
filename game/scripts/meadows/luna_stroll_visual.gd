@@ -67,6 +67,22 @@ var _gait_bank := ""
 var idle_time := 0.0
 var eyes_closed := false
 var _idle_weight := 0.0
+# Hem registration in pixels of the standing master and each walk cel.
+# X is relative to centre. Westward atlases are mirrored only below the hem.
+const STEP_FIT := {
+	&"east": [Vector2(8,192), Vector2(10,140), Vector2(10,140), Vector2(10,140), Vector2(10,140)],
+	&"west": [Vector2(-8,192), Vector2(10,140), Vector2(10,140), Vector2(10,140), Vector2(10,140)],
+	&"north": [Vector2(2,189), Vector2(2,138), Vector2(2,137), Vector2(2,136), Vector2(2,136)],
+	&"south": [Vector2(5,187), Vector2(2,134), Vector2(2,134), Vector2(2,134), Vector2(2,134)],
+	&"north_east": [Vector2(1,191), Vector2(0,140), Vector2(1,140), Vector2(1,140), Vector2(1,140)],
+	&"north_west": [Vector2(-1,191), Vector2(0,140), Vector2(1,140), Vector2(1,140), Vector2(1,140)],
+	&"south_east": [Vector2(14,193), Vector2(9,138), Vector2(9,138), Vector2(9,138), Vector2(9,138)],
+	&"south_west": [Vector2(-14,193), Vector2(9,138), Vector2(9,138), Vector2(9,138), Vector2(9,138)],
+}
+var _step_slot := -1
+var _landing_time := 0.0
+var _step_heading := &""
+
 
 func _ready() -> void:
 	_carry_texture.atlas = FOX_PALM
@@ -169,6 +185,10 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		key = "empty/walk/%s" % direction
 		clip = _verified_locomotion(key)
 	# Use the relaxed pose while friendly art is missing; never show an obsolete glove pose.
+	if visual_state == "walk" and next_state == "idle" and _step_heading == direction and elevation <= 0.01:
+		_landing_time = 0.055
+	if next_state != "idle" or direction != _step_heading:
+		_landing_time = 0.0
 	if next_state == "idle" or clip.is_empty():
 		sprite_idle_direction = StringName(_idle_fallback.get(String(direction), String(direction)))
 		_cel = _idle.get(String(sprite_idle_direction))
@@ -193,15 +213,13 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		while slot < frames.size() - 1 and phase >= float(frames[slot]["ms"]):
 			phase -= float(frames[slot]["ms"])
 			slot += 1
-		var cache_key := "%s/%d" % [key, slot]
-		if not _cache.has(cache_key):
-			var region: Array = frames[slot]["rect"]
-			var tex := AtlasTexture.new()
-			tex.atlas = load(BANK + str(clip["atlas"]))
-			tex.region = Rect2(region[0], region[1], region[2], region[3])
-			tex.filter_clip = true
-			_cache[cache_key] = tex
-		_cel = _cache[cache_key]
+		if next_state == "walk":
+			# Begin on the passing foot, then open the stride with distance.
+			if gait_ms < 60.0:
+				slot = 3
+			_step_slot = slot
+			_step_heading = direction
+		_cel = _motion_cel(key, clip, slot)
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
 		visual_scale_factor = _pose_scale(direction, next_state, slot)
 		if clip.get("registration","") == "whole_cels_f6":
@@ -211,12 +229,68 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		# Correct their display handedness only here, never in an item bank or idle.
 		flip_empty_motion_x = direction in [&"west", &"north_west", &"south_west"]
 		source_key = key
-		palette.select(key, slot)
-	_sync_sprite(elevation)
+		if next_state != "walk":
+			palette.select(key, slot)
+	if visual_state == "walk":
+		_sync_step(_cel, _step_slot, elevation)
+	elif _landing_time > 0.0:
+		var passing := 1 if _step_slot < 2 else 3
+		var walk_key := "empty/walk/%s" % direction
+		_sync_step(_motion_cel(walk_key, _verified_locomotion(walk_key), passing), passing, elevation)
+	else:
+		_sync_sprite(elevation)
+
+func _motion_cel(key: String, clip: Dictionary, slot: int) -> AtlasTexture:
+	var cache_key := "%s/%d" % [key, slot]
+	if not _cache.has(cache_key):
+		var region: Array = clip.frames[slot]["rect"]
+		var tex := AtlasTexture.new()
+		tex.atlas = load(BANK + str(clip["atlas"]))
+		tex.region = Rect2(region[0], region[1], region[2], region[3])
+		tex.filter_clip = true
+		_cache[cache_key] = tex
+	return _cache[cache_key]
+
+func _sync_step(step: AtlasTexture, slot: int, lift: float) -> void:
+	var master: Texture2D = _idle[String(direction)]
+	var fit: Array = STEP_FIT[direction]
+	var hem: Vector2 = fit[0]
+	var joint: Vector2 = fit[slot+1]
+	var mirrored := direction in [&"west",&"north_west",&"south_west"]
+	var scale_px := IDLE_HEIGHT_WORLD * _pose_scale(direction,"idle",0) * body_visual_size / master.get_height()
+	var contact := visual_state == "walk" and gait_ms < 22.0
+	var bob := 2.0 * sin(gait_ms * TAU * 2.0 / _duration(_catalog[source_key])) if visual_state == "walk" and not contact else 0.0
+	_sprite.texture = master
+	_sprite.flip_h = false
+	_sprite.scale = Vector2.ONE * scale_px
+	_sprite.position = Vector2(-master.get_width()*0.5, -master.get_height()+bob)*scale_px - Vector2(0,lift)
+	var bank := "empty/idle/%s" % direction
+	palette.select(bank,0)
+	_apply_edge_finish(bank, master)
+	if contact:
+		return
+	var mat := palette.pose_material
+	var profile := direction in [&"east", &"west"]
+	var diagonal := direction in [&"south_east", &"south_west"]
+	var half_width := 60.0 if profile else (25.0 if diagonal else 24.0)
+	if diagonal or direction in [&"north_east", &"north_west"]:
+		joint.y += 3.0
+	if diagonal and slot == 3:
+		joint.y += 3.0
+	if direction == &"south":
+		joint.y += 2.0
+	var spread := profile and slot != 1
+	mat.set_shader_parameter("step_fit",Vector3(half_width,1.28 if spread else 1.0,3.8 if spread else 0.0))
+	mat.set_shader_parameter("step_sway",sin(gait_ms * TAU / _duration(_catalog[source_key])) if visual_state == "walk" else 0.0)
+	mat.set_shader_parameter("step_sheet",step.atlas)
+	mat.set_shader_parameter("step_joint",step.region.position + Vector2(147.0,0.0) + joint)
+	mat.set_shader_parameter("step_hem",Vector2(hem.x+master.get_width()*0.5,hem.y))
+	mat.set_shader_parameter("step_ratio",Vector2(-0.59 if mirrored else 0.59,(192.5-joint.y)/(master.get_height()-hem.y-bob)))
 
 # The world physics clock stops when the hacking panel freezes the world.
 # Apply only to the actual idle artwork, never to missing-motion fallbacks.
 func advance_idle(dt: float, stationary: bool) -> void:
+	_landing_time = maxf(0.0, _landing_time - dt)
 	var active := stationary and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
 	_idle_weight = move_toward(_idle_weight, 1.0, dt * 5.0) if active else 0.0
 	palette.pose_material.set_shader_parameter(&"idle_weight", _idle_weight)
@@ -402,6 +476,7 @@ var _finished_texture: Texture2D
 var _finish_initialized := false
 
 func _apply_edge_finish(bank: String, tex: Texture2D) -> void:
+	palette.pose_material.set_shader_parameter("step_ratio",Vector2.ZERO)
 	if _finish_initialized and bank == _finished_bank and tex == _finished_texture:
 		return
 	_finish_initialized = true
