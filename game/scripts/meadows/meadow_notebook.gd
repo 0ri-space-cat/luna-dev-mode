@@ -1855,10 +1855,16 @@ func _transfer_input(event: InputEventMouse) -> bool:
 				return true
 	if _drag_key.is_empty():
 		return false
-	var over: bool = _palette.get_global_rect().has_point(point) and not _controls["return"].get_global_rect().has_point(point)
+	# Highlight and accept only the visible drop well, never the heading
+	# or an already installed script row.
+	var over := is_instance_valid(_drop_zone) and _drop_zone.is_visible_in_tree() \
+		and _drop_zone.get_global_rect().has_point(point)
 	if event is InputEventMouseMotion:
 		if not is_instance_valid(_ghost) and point.distance_to(_drag_start) >= 5:
-			var entry: Dictionary = _my_scripts()[_drag_key]
+			var entry: Dictionary = _my_scripts().get(_drag_key,{})
+			if entry.is_empty():
+				_stop_drag()
+				return true
 			_ghost = Button.new()
 			_ghost.text = entry.name
 			_ghost.icon = _portrait(_kind(entry.program))

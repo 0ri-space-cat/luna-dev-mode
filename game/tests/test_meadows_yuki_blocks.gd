@@ -57,7 +57,13 @@ func _test() -> void:
 	await _capture("empty.png")
 	await _drag_script(book,"BOOK",false)
 	assert(book.installed.size() == 1 and not donut.has_meta("yuki_scripts"))
-	await _drag_script(book,"BOOK")
+	# Releasing a script on the card's heading, rather than its drop well,
+	# must not silently install it on the donut.
+	var title_ribbon: Control = book._controls["return"].get_parent().get_parent()
+	assert(not book._drop_zone.get_global_rect().has_point(title_ribbon.get_global_rect().get_center()))
+	await _drag_script(book,"BOOK",false,title_ribbon,"Перенос — заголовок.png")
+	assert(book.installed.size() == 1 and not donut.has_meta("yuki_scripts"), "The heading is not a drop zone.")
+	await _drag_script(book,"BOOK",true,null,"Перенос — ячейка.png")
 	assert(book.installed.size() == 2 and donut.has_meta("yuki_scripts"))
 	await _capture("installed.png")
 	await _drag_script(book,"BOOK")

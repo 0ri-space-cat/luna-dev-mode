@@ -271,11 +271,13 @@ func _test() -> void:
 	print("MEADOWS NOTEBOOK OK: physical donut, repaired draft, exact fox, enabled vs disabled, no copy.")
 	quit()
 
-func _drag_script(book: Control, key: String, inside := true) -> void:
+func _drag_script(book: Control, key: String, inside := true, destination: Control = null, proof := "drag.png") -> void:
 	await process_frame
 	await process_frame
 	var start: Vector2 = book._drag_sources[key].get_global_rect().get_center()
 	var end: Vector2 = book._drop_zone.get_global_rect().get_center() if inside else Vector2(18,16)
+	if is_instance_valid(destination):
+		end = destination.get_global_rect().position + Vector2(34.0, destination.size.y * .5)
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.position = start
@@ -288,7 +290,8 @@ func _drag_script(book: Control, key: String, inside := true) -> void:
 		root.push_input(move,true)
 		await process_frame
 	assert(is_instance_valid(book._ghost))
-	await _capture("drag.png")
+	assert((book._drop_hint.text == "Добавить") == inside)
+	await _capture(proof)
 	var up := InputEventMouseButton.new()
 	up.button_index = MOUSE_BUTTON_LEFT
 	up.position = end
