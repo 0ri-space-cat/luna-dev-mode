@@ -77,6 +77,20 @@ func pursuit_clearance(target: Variant) -> float:
 	return foot_radius() + target_radius + 12.0
 
 
+func _steer_on_support(delta: float, social: Dictionary = {}) -> Vector2:
+	if navigation != null or not social.is_empty() or get_parameter("behavior_mode") != "CHASE":
+		return super._steer_on_support(delta, social)
+	var heading := brain.direction_for(self, world_registry, delta)
+	if heading.is_zero_approx() or _can_steer_on_support(heading):
+		return heading
+	# Replanning the same diagonal without a navigation grid cannot clear a wall.
+	# Keep only the component toward the target along a clear, supported axis.
+	for axis: Vector2 in [Vector2(heading.x, 0), Vector2(0, heading.y)]:
+		if not axis.is_zero_approx() and _can_steer_on_support(axis.normalized()):
+			return axis
+	return Vector2.ZERO
+
+
 func _wander_on_support(dt: float) -> Vector2:
 	if is_attached():
 		activity = "held"
