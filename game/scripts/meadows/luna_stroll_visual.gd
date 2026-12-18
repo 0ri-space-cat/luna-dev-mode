@@ -332,7 +332,16 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 
 # Idle and the accepted casting masters are the visual anchors. Adjustments
 # are tied to the actual bank, not its borrowed palette key.
+const IDLE_FINISH := Vector2(0.46, 0.0)
 const EDGE_FINISH := {
+	"empty/idle/east": IDLE_FINISH,
+	"empty/idle/south_east": IDLE_FINISH,
+	"empty/idle/south": IDLE_FINISH,
+	"empty/idle/south_west": IDLE_FINISH,
+	"empty/idle/west": IDLE_FINISH,
+	"empty/idle/north_west": IDLE_FINISH,
+	"empty/idle/north": IDLE_FINISH,
+	"empty/idle/north_east": IDLE_FINISH,
 	"empty/walk/east": Vector2(1.0, 0.32),
 	"empty/walk/west": Vector2(1.0, 0.32),
 	"empty/walk/south": Vector2(0.89, 0.26),

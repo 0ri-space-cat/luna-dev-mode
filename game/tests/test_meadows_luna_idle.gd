@@ -59,5 +59,9 @@ func _test() -> void:
 	meadow.set_test_input(Vector2.ZERO)
 	await _frames(25)
 	assert(moon.direction == &"east" and moon.visual_state == "idle" and pose.texture != moon.SOUTH_BLINK)
+	for i in 8:
+		moon.show_pose(Vector2.ZERO,0.,false,0.,Vector2.from_angle(i * PI / 4.0))
+		assert(moon.palette.pose_material.get_shader_parameter("edge_clarity") == moon.IDLE_FINISH.x)
+		assert(pose.texture == moon._cel)
 	print("MEADOWS LUNA IDLE OK: eye-only blink, fixed anchor, world freeze/resume, original gait")
 	quit()
