@@ -107,6 +107,14 @@ var _known_map_points: Dictionary = {}
 var _tab_clock:=-1.0
 var _target:=""
 var _fx:=ColorRect.new()
+const ObserverQuery = preload("res://scripts/runtime2d/observer_query_2d.gd")
+const ClosedEyesShader = preload("res://assets/meadows_slice/fx/closed_eyes.gdshader")
+const EYE_TRANSITION_SECONDS := .22
+var observer := ObserverQuery.new()
+var _eye_filter := ColorRect.new()
+var _eye_clock := 0.0
+var _eye_to_hack_buffer := BackBufferCopy.new()
+
 var _prism_glass := ColorRect.new()
 var _glass_strength := 0.0
 var _pane_motion := PrismPaneMotion.new()
@@ -145,6 +153,17 @@ func _ready() -> void:
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
 	add_child(screen_layer)
+	_eye_filter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_eye_filter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var eye_material := ShaderMaterial.new()
+	eye_material.shader = ClosedEyesShader
+	_eye_filter.material = eye_material
+	_eye_filter.hide()
+	screen_layer.add_child(_eye_filter)
+	# If both effects draw, the hack samples the already desaturated scene.
+	_eye_to_hack_buffer.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_eye_to_hack_buffer.hide()
+	screen_layer.add_child(_eye_to_hack_buffer)
 	_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fx.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var mat:=ShaderMaterial.new()
@@ -596,6 +615,7 @@ func _sync_prism_inscriptions(dt: float) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_prism_inscriptions):
 		return
 	var active := prism_held()
+	var reading := active and observer.luna_eyes_open
 	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if active else 0.0
 	_prism_glass.visible = active
 	if active:
@@ -613,7 +633,7 @@ func _sync_prism_inscriptions(dt: float) -> void:
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
 		if sign != null:
-			sign.present(active, active and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),
+			sign.present(reading, reading and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),
 				_prism_zoom, _pane_motion.center, _pane_motion.tilt)
 
 
@@ -663,7 +683,25 @@ func creature_health_marks() -> Array[Dictionary]:
 	return marks
 
 
+func set_luna_eyes(open: bool) -> void:
+	observer.luna_eyes_open = open
+	moon.eyes_closed = not open
+
+
+func _update_eye_focus(dt: float) -> void:
+	var facing := Visual.DIRECTIONS.find(moon.direction)
+	if facing >= 0:
+		observer.facing = Vector2.from_angle(facing * PI / 4.0)
+	var goal := 0.0 if observer.luna_eyes_open else 1.0
+	_eye_clock = move_toward(_eye_clock, goal, dt / EYE_TRANSITION_SECONDS)
+	_eye_filter.visible = _eye_clock > 0.0
+	_eye_to_hack_buffer.visible = _eye_filter.visible and _fx.visible
+	if _eye_filter.visible:
+		_eye_filter.material.set_shader_parameter(&"amount", smoothstep(0.0, 1.0, _eye_clock))
+
+
 func _process(dt: float) -> void:
+	_update_eye_focus(dt)
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
@@ -783,6 +821,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and not event.echo:
 		var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
+		if key == KEY_V and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+			if event.pressed and _can_use_scene_controls(true) and _drag_id.is_empty():
+				set_luna_eyes(not observer.luna_eyes_open)
+			get_viewport().set_input_as_handled()
+			return
 		if key == KEY_SPACE and event.pressed and _can_use_scene_controls() and _drag_id.is_empty():
 			apply_player_input(actor.direction, true)
 			get_viewport().set_input_as_handled()

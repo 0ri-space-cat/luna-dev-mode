@@ -58,6 +58,7 @@ var source_key := ""
 var gait_ms := 0.0
 var _gait_bank := ""
 var idle_time := 0.0
+var eyes_closed := false
 var _idle_weight := 0.0
 
 func _ready() -> void:
@@ -223,7 +224,7 @@ func advance_idle(dt: float, stationary: bool) -> void:
 	# Only the registered south cel has matching closed lids.
 	var clock := fposmod(idle_time, 12.25)
 	if direction == &"south" and sprite_idle_direction == &"south" and (
-			(clock >= 1.73 and clock < 1.83) or
+			eyes_closed or (clock >= 1.73 and clock < 1.83) or
 			(clock >= 5.51 and clock < 5.61) or
 			(clock >= 9.44 and clock < 9.54)):
 		_sprite.texture = SOUTH_BLINK
