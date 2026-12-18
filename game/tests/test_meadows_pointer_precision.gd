@@ -202,11 +202,12 @@ func _type(field: String, digits: String) -> void:
 	assert(box.has_focus())
 	var select := InputEventKey.new()
 	select.keycode = KEY_A
-	select.ctrl_pressed = true
+	select.command_or_control_autoremap = true
 	select.pressed = true
 	root.push_input(select,true)
 	select.pressed = false
 	root.push_input(select,true)
+	assert(box.get_selected_text() == box.text, "Select all must replace the previous value on this platform.")
 	for digit in digits:
 		var key := InputEventKey.new()
 		key.unicode = digit.unicode_at(0)
@@ -215,6 +216,7 @@ func _type(field: String, digits: String) -> void:
 		root.push_input(key,true)
 		key.pressed = false
 		root.push_input(key,true)
+	assert(box.text == digits, "The new value must replace the whole field.")
 	await _frames(2)
 
 
