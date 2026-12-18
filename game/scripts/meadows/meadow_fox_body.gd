@@ -83,11 +83,19 @@ func _steer_on_support(delta: float, social: Dictionary = {}) -> Vector2:
 	var heading := brain.direction_for(self, world_registry, delta)
 	if heading.is_zero_approx() or _can_steer_on_support(heading):
 		return heading
-	# Replanning the same diagonal without a navigation grid cannot clear a wall.
-	# Keep only the component toward the target along a clear, supported axis.
-	for axis: Vector2 in [Vector2(heading.x, 0), Vector2(0, heading.y)]:
-		if not axis.is_zero_approx() and _can_steer_on_support(axis.normalized()):
-			return axis
+	# Keep the chase pace along a wall. A projected diagonal alone slows to
+	# a crawl when the prey is just past the corner of a wide footprint.
+	var target := world_registry.get_entity(brain.last_target_id) as Node2D
+	if not is_instance_valid(target):
+		return Vector2.ZERO
+	var offset := target.global_position - global_position
+	var stride := maxf(WALK_SPEED * movement_multiplier() * delta, .001)
+	for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+		var along := offset.dot(axis)
+		var tangent := axis * signf(along)
+		if not is_zero_approx(along) and _can_steer_on_support(tangent):
+			# Preserve braking near the prey and never overshoot its coordinate.
+			return tangent * minf(heading.length(), absf(along) / stride)
 	return Vector2.ZERO
 
 
