@@ -154,7 +154,8 @@ var _underside_hud: CanvasGroup
 
 var _pending_item_landings := {}
 var _showcase_ground: Dictionary = {}
-var _showcase_shadow: GradientTexture2D
+var _contact_art: GradientTexture2D
+var _wand_contact: Sprite2D
 var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
@@ -298,6 +299,8 @@ func _ready() -> void:
 	_refresh_ground_wand_art()
 	_ground_wand.rotation = -.50
 	_ground_wand.hide()
+	_wand_contact = _soft_contact(layer,Vector2(31,9))
+	_wand_contact.hide()
 	layer.add_child(_ground_wand)
 	layer.add_child(fire)
 	fire.creature_harmed.connect(_remember_creature_health)
@@ -404,6 +407,27 @@ func _quick_turtle_paint() -> bool:
 	return _paint_turtle_spectrum(_turtle_paint_rng.randf(),target_size)
 
 
+func _soft_contact(parent: Node, extent: Vector2) -> Sprite2D:
+	if _contact_art == null:
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0,.25,.5,.75,1.0])
+		ramp.colors = PackedColorArray([Color(.15,.12,.18,.36),Color(.15,.12,.18,.31),
+			Color(.15,.12,.18,.20),Color(.15,.12,.18,.065),Color(.15,.12,.18,0)])
+		_contact_art = GradientTexture2D.new()
+		_contact_art.gradient = ramp
+		_contact_art.fill = GradientTexture2D.FILL_RADIAL
+		_contact_art.fill_from = Vector2(.5,.5)
+		_contact_art.fill_to = Vector2(1,.5)
+		_contact_art.width = 128
+		_contact_art.height = 128
+	var contact := Sprite2D.new()
+	contact.texture = _contact_art
+	contact.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	contact.scale = extent / _contact_art.get_size()
+	parent.add_child(contact)
+	return contact
+
+
 func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
 		initial_rest: float, rest_between_legs: float) -> EntityBody:
 	var body := spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"}, path[0],0.0)
@@ -412,11 +436,8 @@ func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
 	body.reparent(layer,true)
 	body._marker.hide()
 	body.self_modulate.a = 0.0
-	var shadow := Sprite2D.new()
-	shadow.texture = _tree_contact_shadow()
-	shadow.scale = Vector2(.42,.52)
+	var shadow := _soft_contact(body,Vector2(50,14))
 	shadow.position = Vector2(0,1.0)
-	body.add_child(shadow)
 	if id == FOX_ID:
 		_fox_contact = shadow
 	_ambient_patrols[id] = {"body":body,"kind":kind,"path":path,"leg":1,
@@ -1672,6 +1693,11 @@ func create_meadow_consumable(id: String,item: String,point: Vector2,height: flo
 
 
 func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
+	# Suppress the fixture circle on the body, leaving child sprites untouched.
+	body.self_modulate.a = 0.0
+	var contact := _soft_contact(body,Vector2(28,9))
+	body.move_child(contact,art.get_index())
+	body.set_meta(&"loose_contact",contact)
 	body.set_meta(&"loose_art", art)
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.set_meta(&"base_size", body.body_size)
@@ -1686,6 +1712,8 @@ func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
 
 
 func _sync_loose_item_art(dt: float = 0.0) -> void:
+	_wand_contact.visible = _ground_wand.visible and not projection.carried and _ground_wand.self_modulate.a > 0.0
+	_wand_contact.position = projection.ground_position
 	for id: String in _inventory_bodies:
 		var body := _inventory_bodies[id] as EntityBody
 		if not is_instance_valid(body) or body.stowed:
@@ -1694,6 +1722,10 @@ func _sync_loose_item_art(dt: float = 0.0) -> void:
 		if not is_instance_valid(art):
 			continue
 		var ratio := body.body_size / float(art.get_meta(&"base_size"))
+		# The meadow has one ground plane. Only the painted item follows elevation.
+		var contact := body.get_meta(&"loose_contact") as Sprite2D
+		contact.scale = Vector2(28,9) * ratio / _contact_art.get_size()
+		contact.visible = art.visible and art.self_modulate.a > 0.0
 		art.scale = Vector2(art.get_meta(&"base_scale")) * ratio
 		art.position = Vector2(art.get_meta(&"base_offset")) * ratio - Vector2(0,body.motion.elevation)
 		var release_offset: Vector2 = art.get_meta(&"drop_offset",Vector2.ZERO)
@@ -1885,23 +1917,10 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	var art := ToolShowcase.visual(id)
 	if art == null:
 		return false
-	if _showcase_shadow == null:
-		_showcase_shadow = GradientTexture2D.new()
-		var ramp := Gradient.new()
-		ramp.colors = PackedColorArray([Color(.11,.05,.16,.30),Color(.11,.05,.16,0)])
-		_showcase_shadow.gradient = ramp
-		_showcase_shadow.fill = GradientTexture2D.FILL_RADIAL
-		_showcase_shadow.fill_from = Vector2(.5,.5)
-		_showcase_shadow.fill_to = Vector2(1,.5)
-		_showcase_shadow.width = 64
-		_showcase_shadow.height = 64
 	var anchor := Node2D.new()
 	layer.add_child(anchor)
 	anchor.position = point - Vector2(0,height)
-	var shadow := Sprite2D.new()
-	shadow.texture = _showcase_shadow
-	shadow.scale = Vector2(.54,.16)
-	anchor.add_child(shadow)
+	_soft_contact(anchor,Vector2(35,10))
 	var icon := Sprite2D.new()
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.texture = art

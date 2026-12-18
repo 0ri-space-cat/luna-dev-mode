@@ -59,6 +59,20 @@ func _test() -> void:
 	scene._wand_drop_motion.reset_on_surface(points[2],0.0)
 	scene._ground_wand.show()
 	for i in 4: await physics_frame
+	scene._sync_loose_item_art()
+	assert(scene._wand_contact.visible and scene._wand_contact.texture == scene._fox_contact.texture)
+	for body in bodies:
+		var contact := body.get_meta(&"loose_contact") as Sprite2D
+		assert(body.self_modulate.a == 0.0 and contact.texture == scene._fox_contact.texture)
+		assert(contact.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR)
+		assert(contact.get_index() < body.get_meta(&"loose_art").get_index())
+		var foot := contact.global_position
+		var height: float = body.motion.elevation
+		body.motion.elevation += 10
+		scene._sync_loose_item_art()
+		assert(contact.global_position == foot)
+		body.motion.elevation = height
+	scene._sync_loose_item_art()
 	var dest := OS.get_environment("MEADOW_SMALL_PROOF")
 	var projected: PackedVector2Array = []
 	for s: Sprite2D in sprites:
