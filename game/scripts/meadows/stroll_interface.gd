@@ -126,6 +126,7 @@ var _showcase_shadow: GradientTexture2D
 var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
+var _body_contacts := BodyContacts.new()
 @onready var _prism_inscriptions := get_node_or_null("PrismInscriptions") as Node2D
 
 func _ready() -> void:
@@ -133,9 +134,8 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
-	var contacts := BodyContacts.new()
-	contacts.view = self
-	add_child(contacts)
+	_body_contacts.view = self
+	add_child(_body_contacts)
 	world_clock.set_time_of_day(800.0)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
@@ -449,6 +449,7 @@ func _physics_process(dt: float) -> void:
 	mana=minf(RESOURCE_MAX,mana+4.0*dt)
 	mana -= fire.advance(dt, self, _casting_allowed())
 	stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
+	_body_contacts.begin_step()
 
 
 func _can_sprint_this_tick(requested: bool, dt: float) -> bool:

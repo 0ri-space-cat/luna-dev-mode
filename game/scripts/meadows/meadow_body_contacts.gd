@@ -8,11 +8,21 @@ const MAX_SPEED := 300.0
 const PASSES := 2
 
 var view: Node
+var _starts := {}
 
 
 func _ready() -> void:
 	# Solve after the bodies have advanced, before the next animation tick.
 	process_physics_priority = 20
+
+
+# The scene runs before its bodies. Record positions after portal and item updates.
+func begin_step() -> void:
+	_starts.clear()
+	for id: String in view.entities.list_ids():
+		var body := view.entities.get_entity(id) as Body
+		if _eligible(body):
+			_starts[body] = body.position
 
 
 func _physics_process(dt: float) -> void:
@@ -72,7 +82,12 @@ func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, 
 	if body.root_remaining > 0.0 or body.magic_stasis_remaining > 0.0:
 		return 0.0
 	var used := float(spent.get(body,0.0))
-	var amount := minf(distance,maxf(budget-used,0.0))
+	# A sprint can exceed the push limit. Let the runner give back its own
+	# forward travel without granting that extra motion to the other body.
+	var start: Vector2 = _starts.get(body,body.position)
+	var rollback := (start - body.position).dot(axis)
+	var amount := minf(distance,maxf(budget-used,rollback))
+
 	for attempt in 5:
 		if amount < .02:
 			return 0.0
