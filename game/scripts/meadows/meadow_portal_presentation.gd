@@ -17,6 +17,8 @@ var _in_sprite := Sprite2D.new()
 var _out_sprite := Sprite2D.new()
 var _center_offset := Vector2.ZERO
 var _sprite_size := Vector2.ZERO
+var _trim_offset := Vector2.ZERO
+var _cel_bounds: Dictionary = {}
 var _split_frozen := false
 var _remember_sign := 1.0
 var _echo: Node2D
@@ -35,6 +37,7 @@ var _fall_palette: Palette
 var _fall_note: Label
 
 var _split_shimmer := 0.0
+var _split_surfaces: Array[bool] = [false,false]
 
 func setup(home: Node) -> void:
 	assert(_home == null)
@@ -65,8 +68,9 @@ func show_split(entry: Vector2, exit: Vector2, progress: float, entry_wall := fa
 		_remember_sign = signf(exit.x-entry.x)
 	var p := smoothstep(0.0,1.0,clampf(progress,0.0,1.0))
 	var simultaneous := entry.is_finite() and exit.is_finite()
-	_clip_half(_entry_clip,_in_sprite,entry,p,entry_wall or simultaneous,true)
-	_clip_half(_exit_clip,_out_sprite,exit,p,exit_wall or simultaneous,false)
+	_split_surfaces = [entry_wall,exit_wall]
+	_clip_half(_entry_clip,_in_sprite,entry,p,entry_wall,true,simultaneous)
+	_clip_half(_exit_clip,_out_sprite,exit,p,exit_wall,false,simultaneous)
 	_split_shimmer = sin(p*PI) if simultaneous else 0.0
 	queue_redraw()
 
@@ -87,6 +91,22 @@ func _snapshot() -> void:
 	# projected foot. Preserve all remaining artist-authored registration.
 	var lift := float(_home.actor.motion.elevation)
 	_center_offset = _source.position + local_rect.position * _source.scale + Vector2.DOWN * lift
+	# Locomotion atlases have transparent padding below the author's feet.
+	# Use the painted cel bounds, not the AtlasTexture rectangle, to line up
+	# the soles with the horizontal portal seam.
+	var occupied := _occupied_cel()
+	var frame_pixels := local_rect.size
+	if occupied.has_area() and frame_pixels.x>0.0 and frame_pixels.y>0.0:
+		var area := Rect2(occupied)
+		if _source.flip_h:
+			area.position.x = frame_pixels.x - area.end.x
+		if _source.flip_v:
+			area.position.y = frame_pixels.y - area.end.y
+		_trim_offset = area.position * _source.scale.abs()
+		_sprite_size = area.size * _source.scale.abs()
+	else:
+		_trim_offset = Vector2.ZERO
+	_center_offset += _trim_offset
 	var captured_material: Material = null
 	if _source.material != null:
 		captured_material = _source.material.duplicate() as Material
@@ -105,7 +125,25 @@ func _snapshot() -> void:
 		art.modulate = _source.modulate * _home.moon.modulate
 
 
-func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: bool, entering: bool) -> void:
+func _occupied_cel() -> Rect2i:
+	var texture := _source.texture
+	var key := [texture.get_instance_id(),_source.frame,_source.hframes,_source.vframes,_source.region_enabled,_source.region_rect]
+	if _cel_bounds.has(key):
+		return _cel_bounds[key]
+	var pixels := texture.get_image()
+	if pixels == null or pixels.is_empty():
+		return Rect2i()
+	if _source.region_enabled:
+		pixels = pixels.get_region(Rect2i(_source.region_rect))
+	if _source.hframes > 1 or _source.vframes > 1:
+		var size := Vector2i(_source.get_rect().size)
+		pixels = pixels.get_region(Rect2i(_source.frame_coords*size,size))
+	var occupied := pixels.get_used_rect()
+	_cel_bounds[key] = occupied
+	return occupied
+
+
+func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: bool, entering: bool, simultaneous: bool) -> void:
 	if not foot.is_finite():
 		clip.hide()
 		return
@@ -127,13 +165,19 @@ func _clip_half(clip: Control, art: Sprite2D, foot: Vector2, p: float, wall: boo
 		rectangle.position.x = shifted.x if left else shifted.x+cut_at
 		rectangle.size.x = visible_width
 	else:
-		# The drawing moves vertically through the floor, not toward the camera.
-		shifted.y += _sprite_size.y * (1.0-visible_fraction)
-		rectangle.position.y = shifted.y
-		rectangle.size.y = _sprite_size.y * visible_fraction
+		# The aperture plane is fixed under the feet, no matter which way the
+		# mouths face one another in screen space. A synchronous floor pair
+		# exposes the top at entry and the complementary bottom at exit.
+		var floor_y := foot.y + 1.0
+		shifted.y = floor_y - _sprite_size.y
+		var retained := _sprite_size.y * visible_fraction
+		rectangle.position.y = floor_y - retained
+		rectangle.size.y = retained
+		if entering or not simultaneous:
+			shifted.y = rectangle.position.y
 	clip.position = to_local(rectangle.position)
 	clip.size = rectangle.size
-	art.position = shifted - rectangle.position - art.get_rect().position * art.scale
+	art.position = shifted - rectangle.position - art.get_rect().position * art.scale - _trim_offset
 	clip.show()
 
 
@@ -144,18 +188,23 @@ func _draw() -> void:
 		var clip := _entry_clip if side==0 else _exit_clip
 		if not clip.visible:
 			continue
-		var left := (side==0 and _remember_sign>0.0) or (side==1 and _remember_sign<0.0)
-		var x := clip.position.x + (clip.size.x if left else 0.0)
 		var glow := Color("#89ddff") if side==0 else Color("#ffcd92")
-		var top := clip.position.y+clip.size.y*.04
-		var length := clip.size.y*.96
-		for i in 12:
-			var start := Vector2(x,top+length*i/12.0)
-			var finish := Vector2(x,top+length*(i+1)/12.0)
-			var a := pow(sin(PI*(i+.5)/12.),.60)*_split_shimmer
-			draw_line(start,finish,Color(glow,.18*a),5.0,true)
-			draw_line(start,finish,Color(glow,.82*a),1.25,true)
+		if _split_surfaces[side]:
+			var left := (side==0 and _remember_sign>0.0) or (side==1 and _remember_sign<0.0)
+			var x := clip.position.x + (clip.size.x if left else 0.0)
+			_seam(Vector2(x,clip.position.y+clip.size.y*.04),Vector2(x,clip.position.y+clip.size.y),glow)
+		else:
+			var edge := clip.position + Vector2(clip.size.x*.5,clip.size.y)
+			_seam(edge-Vector2(40.,0.),edge+Vector2(40.,0.),glow)
 
+
+func _seam(a: Vector2,b: Vector2,glow: Color) -> void:
+	for i in 12:
+		var start := a.lerp(b,float(i)/12.)
+		var finish := a.lerp(b,float(i+1)/12.)
+		var opacity := pow(sin(PI*(i+.5)/12.),.60)*_split_shimmer
+		draw_line(start,finish,Color(glow,.17*opacity),4.0,true)
+		draw_line(start,finish,Color(glow,.78*opacity),1.25,true)
 
 ## The duplicate is the full-size approved Luna, without any entity/Inventory.
 func spawn_echo(exit: Vector2, away: Vector2 = Vector2.RIGHT) -> void:
