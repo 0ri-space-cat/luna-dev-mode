@@ -272,7 +272,7 @@ func _ready() -> void:
 	_pause_menu.hide()
 	pause_layer.add_child(_pause_menu)
 	_pause_menu.resume_requested.connect(_resume_meadows)
-	_pause_menu.map_requested.connect(_map_from_pause)
+	_pause_menu.exit_requested.connect(_exit_meadows)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
 	_bag_capacity = str(hud.items.size())
 	backpack.items.assign(hud.items)
@@ -1078,11 +1078,9 @@ func _resume_meadows() -> void:
 	get_tree().paused = false
 
 
-func _map_from_pause() -> void:
+func _exit_meadows() -> void:
 	_resume_meadows()
-	if not hud.map_large:
-		hud.toggle_world_map()
-		hud.map_visible = true
+	get_tree().change_scene_to_file("res://scenes/meadows/alpha_title.tscn")
 
 
 func _try_fox_interaction(carry: bool) -> bool:

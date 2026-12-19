@@ -2,12 +2,12 @@ extends Control
 ## Shared title and pause presentation. Godot Buttons own keyboard focus and presses.
 signal start_requested
 signal resume_requested
-signal map_requested
+signal exit_requested
 
 const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const TitleArt = preload("res://assets/meadows_slice/ui/menu/luna-title.jpg")
-const INK := Color("#17122e")
+const TitleWater = preload("res://assets/meadows_slice/ui/menu/luna-title-water.gdshader")
 const TEXT := Color("#fff1ff")
 const PALE := Color("#d2b7ec")
 const PINK := Color("#f383ff")
@@ -15,6 +15,7 @@ const CYAN := Color("#8de8ff")
 
 var title_mode := false
 var _settings := false
+var _confirm_exit := false
 var _stage := Control.new()
 var _buttons: Array[Button] = []
 
@@ -25,6 +26,15 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
+	if title_mode:
+		var art := Sprite2D.new()
+		art.texture = TitleArt
+		art.centered = false
+		art.show_behind_parent = true
+		var water := ShaderMaterial.new()
+		water.shader = TitleWater
+		art.material = water
+		_stage.add_child(art)
 	_stage.draw.connect(_paint)
 	resized.connect(_layout)
 	visibility_changed.connect(_refresh)
@@ -71,7 +81,10 @@ func _build() -> void:
 	_buttons.clear()
 	var y := 332 if title_mode else 214
 	var x := 65 if title_mode else 64
-	if _settings:
+	if _confirm_exit:
+		_button("Назад",Vector2(x,y),208,_show_exit.bind(false))
+		_button("В главное меню",Vector2(x,y+74),291,func():exit_requested.emit())
+	elif _settings:
 		_button(_fullscreen_label(),Vector2(x,y),286,_toggle_fullscreen)
 		_button("Назад",Vector2(x,y+72),256,_show_settings.bind(false))
 	elif title_mode:
@@ -80,8 +93,8 @@ func _build() -> void:
 		_button("Выход",Vector2(x+48,y+152),157,func():get_tree().quit())
 	else:
 		_button("Продолжить",Vector2(x,y),292,func():resume_requested.emit())
-		_button("Карта",Vector2(x,y+74),171,func():map_requested.emit())
-		_button("Настройки",Vector2(x,y+148),255,_show_settings.bind(true))
+		_button("Настройки",Vector2(x,y+74),255,_show_settings.bind(true))
+		_button("Выход",Vector2(x,y+148),157,_show_exit.bind(true))
 	for i in _buttons.size():
 		var b := _buttons[i]
 		b.focus_previous = b.get_path_to(_buttons[posmod(i-1,_buttons.size())])
@@ -96,6 +109,10 @@ func _show_settings(on: bool) -> void:
 	_settings = on
 	_build()
 
+func _show_exit(on: bool) -> void:
+	_confirm_exit = on
+	_build()
+
 func _fullscreen_label() -> String:
 	return "Полный экран: да" if get_window().mode == Window.MODE_FULLSCREEN else "Полный экран: нет"
 
@@ -106,6 +123,7 @@ func _toggle_fullscreen() -> void:
 
 func open_pause() -> void:
 	_settings = false
+	_confirm_exit = false
 	show()
 	_build()
 
@@ -115,7 +133,9 @@ func _input(event: InputEvent) -> void:
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 	if key != KEY_ESCAPE:
 		return
-	if _settings:
+	if _confirm_exit:
+		_show_exit(false)
+	elif _settings:
 		_show_settings(false)
 	elif not title_mode:
 		resume_requested.emit()
@@ -136,14 +156,15 @@ func _label(words: String, at: Vector2, point_size: int, tint: Color = TEXT, pix
 	_stage.draw_string(Pixel if pixel else ThemeDB.fallback_font,at,words,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size,tint)
 
 func _paint() -> void:
-	if title_mode:
-		_stage.draw_texture_rect(TitleArt,Rect2(0,0,1280,720),false)
-
-	else:
+	if not title_mode:
 		var rail := _step(Rect2(44,118,328,366),16)
 		_stage.draw_colored_polygon(rail,Color("#201538ef"))
 		_outline(rail,Color("#9860b8"),2)
-		_label("ПАУЗА",Vector2(67,180),34,TEXT,true)
+		if _confirm_exit:
+			_label("Выйти из игры?",Vector2(67,166),21,TEXT,true)
+			_label("Текущий сеанс завершится",Vector2(67,192),17,PALE)
+		else:
+			_label("ПАУЗА",Vector2(67,180),34,TEXT,true)
 	if not title_mode or _settings:
 		_paint_guide()
 	for i in _buttons.size():
@@ -162,36 +183,23 @@ func _paint_button(b: Button, index: int) -> void:
 	_stage.draw_colored_polygon(points,Color("#38195a") if active else Color("#211a44"))
 	_outline(points,rim,2.0)
 	var pos := r.position+Vector2(24,r.size.y*0.5-5)
-	if not _settings and index==0:
+	if not _settings and not _confirm_exit and index==0:
 		_stage.draw_colored_polygon(PackedVector2Array([pos+Vector2(-5,-8),pos+Vector2(9,0),pos+Vector2(-5,8)]),rim)
-	elif not _settings and not title_mode and index==1:
-		_paint_map_icon(pos,rim)
-	elif not _settings and ((title_mode and index==1) or (not title_mode and index==2)):
+	elif not _settings and not _confirm_exit and index==1:
 		_stage.draw_arc(pos,6.6,0,TAU,24,rim,1.8,true)
 		for j in 8:
 			var spoke := Vector2.RIGHT.rotated(j*TAU/8.0)
 			_stage.draw_line(pos+spoke*7,pos+spoke*10,rim,2,true)
-	elif not _settings and title_mode and index==2:
+	elif not _settings and not _confirm_exit and index==2:
 		_stage.draw_arc(pos,8,-PI*.21,PI*1.21,24,rim,2,true)
 		_stage.draw_line(pos+Vector2(0,-11),pos,rim,2,true)
 	else:
 		_stage.draw_circle(pos,3,rim)
-	var size_px := 22
-	while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-56:
-		size_px -= 1
+	var size_px := 20 if title_mode else 22
+	if not title_mode or _settings:
+		while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-56:
+			size_px -= 1
 	_label(b.text,r.position+Vector2(44,r.size.y*0.5+size_px*0.36),size_px,TEXT,true)
-
-
-func _paint_map_icon(center: Vector2, tint: Color) -> void:
-	# A folded paper map with two seams and a contrasting waypoint.
-	var p := PackedVector2Array()
-	for corner in [Vector2(-11,-5),Vector2(-4,-9),Vector2(4,-5),Vector2(11,-9),
-			Vector2(11,7),Vector2(4,11),Vector2(-4,7),Vector2(-11,11)]:
-		p.append(center+corner-Vector2(0,1))
-	_outline(p,tint,1.5)
-	_stage.draw_line(p[1],p[6],tint,1.2,true)
-	_stage.draw_line(p[2],p[5],tint,1.2,true)
-	_stage.draw_circle(center+Vector2(0,1),2,CYAN)
 
 
 func _paint_guide() -> void:
