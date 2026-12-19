@@ -49,6 +49,43 @@ func _shot(name: String) -> void:
 		assert(root.get_texture().get_image().save_png(proof.path_join(name + ".png")) == OK)
 
 
+func _check_high_ledge(id: String) -> void:
+	var actor = scene.actor
+	var origin: Vector2 = actor.position
+	var point := origin + Vector2(69,9)
+	var slot: Vector2 = scene.hud.tool_center()
+	assert(scene.hud.activate_tool(id))
+	_button(slot,true)
+	_move(_at(point))
+	await _ticks(35)
+	_button(_at(point),false)
+	await _ticks(46)
+	assert(not scene.tool_is_carried(id))
+	# Use an independent support high above the same walkable ground.
+	var deck := {"bounds":Rect2(origin-Vector2(45,45),Vector2(90,90)),"height":140.0}
+	actor.surfaces.append(deck)
+	actor.motion.reset_on_surface(origin,140.0)
+	await _ticks(4)
+	assert(actor.motion.grounded and is_equal_approx(actor.motion.elevation,140.0))
+	var grab := _grab(id)
+	var close_in_plane: bool = actor.position.distance_to(point) < 112.0
+	assert(close_in_plane and scene.hud.hit(grab).is_empty())
+	_button(grab,true)
+	_move(slot)
+	_button(slot,false)
+	assert(not scene.tool_is_carried(id), "%s: an item far below should be out of reach." % id)
+	await _shot("%s-high-ledge" % id)
+	actor.surfaces.erase(deck)
+	actor.motion.reset_on_surface(origin,0.0)
+	await _ticks(4)
+	grab = _grab(id)
+	_button(grab,true)
+	_move(slot)
+	_button(slot,false)
+	assert(scene.tool_is_carried(id) and scene.hud.active_tool() == id)
+	print("LEDGE PICKUP OK: ",id)
+
+
 func _test() -> void:
 	root.size = Vector2i(1280,800)
 	scene = Entry.instantiate()
@@ -61,6 +98,11 @@ func _test() -> void:
 	scene._fox.motion.reset_on_surface(scene._fox.position,0.0)
 	assert(scene._fox.set_parameter("behavior_mode","IDLE"))
 	await _ticks(3)
+	await _check_high_ledge("lantern")
+	await _check_high_ledge("wand")
+	if OS.has_environment("MEADOWS_TOOL_LEDGE_ONLY"):
+		quit()
+		return
 	var slot: Vector2 = scene.hud.tool_center()
 	var first := Vector2(660,453)
 	var second := Vector2(540,493)

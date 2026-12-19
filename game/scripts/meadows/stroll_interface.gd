@@ -1796,13 +1796,13 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			_tool_press_age = 0.0
 			_tool_press_pointer = event.position
 		elif _ground_wand_hit(event.position):
-			if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position):
+			if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position,_wand_drop_motion.elevation):
 				return true # This is a grab, not a cast or a consumable use.
 			_drag_id = DRAG_WAND
 			_drag_slot = -1
 		elif not ground_tool.is_empty():
 			var item: Dictionary = _showcase_ground[ground_tool]
-			if not item["drop"].grounded or not _ground_tool_reachable(item["point"]):
+			if not item["drop"].grounded or not _ground_tool_reachable(item["point"],item["drop"].elevation):
 				return true
 			_drag_id = DRAG_PREVIEW_PREFIX + ground_tool
 			_drag_slot = -1
@@ -1868,7 +1868,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		if point.is_finite() and projection.drop_at(point, _entity_location(point)):
 			_settle_wand_at(point,height,screen)
 		return
-	if not moved or not _ground_tool_reachable(projection.ground_position):
+	if not moved or not _ground_tool_reachable(projection.ground_position,_wand_drop_motion.elevation):
 		return
 	if hit == "WAND_SLOT":
 		if projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
@@ -1972,7 +1972,7 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 	if not moved or not _showcase_ground.has(id):
 		return
 	var item: Dictionary = _showcase_ground[id]
-	if not item["drop"].grounded or not _ground_tool_reachable(item["point"]):
+	if not item["drop"].grounded or not _ground_tool_reachable(item["point"],item["drop"].elevation):
 		return
 	if hit == "WAND_SLOT":
 		_pick_showcase_tool(id)
@@ -2053,8 +2053,10 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 		item["icon"].rotation = float(item["rest"])+float(item["lean"])
 
 
-func _ground_tool_reachable(point: Vector2) -> bool:
-	return actor.position.distance_to(point) <= WandPolicy.REACH_PX \
+func _ground_tool_reachable(point: Vector2, elevation: float) -> bool:
+	var gap := point - actor.position
+	var height := elevation - actor.motion.elevation
+	return Vector3(gap.x,gap.y,height).length_squared() <= pow(WandPolicy.REACH_PX,2.0) \
 		and actor._clear_step(point, actor.motion.elevation)
 
 
@@ -2063,7 +2065,7 @@ func _pick_showcase_tool(id: String) -> bool:
 		return false
 	var item: Dictionary = _showcase_ground[id]
 	var position_2d: Vector2 = item["point"]
-	if not _ground_tool_reachable(position_2d):
+	if not _ground_tool_reachable(position_2d,item["drop"].elevation):
 		return false
 	_showcase_ground.erase(id)
 	item["node"].queue_free()
