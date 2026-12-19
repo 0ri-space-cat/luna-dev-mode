@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const TITLE := "res://scenes/meadows/alpha_title.tscn"
 const MEADOWS := "res://scenes/meadows/interface_demo.tscn"
 
@@ -23,6 +24,9 @@ func _key(k: Key) -> void:
 	await process_frame
 
 func _run() -> void:
+	var guide := Controls.guide()
+	assert(guide[3][0] == Controls.key_name(Controls.HACK))
+	assert(guide[4][0] == Controls.key_name(Controls.ITEM))
 	assert(change_scene_to_file(TITLE) == OK)
 	await _frames(3)
 	var menu: Control = current_scene.get_child(0)

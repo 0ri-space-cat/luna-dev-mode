@@ -51,7 +51,7 @@ func _button(text_: String, at: Vector2, width: float, action: Callable) -> void
 	var b := Button.new()
 	b.text = text_
 	b.position = at
-	b.size = Vector2(width,56)
+	b.size = Vector2(width,62 if title_mode else 56)
 	b.modulate.a = 0.0 # Native hit area, focus and press; paint is shared below.
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_stage.add_child(b)
@@ -70,14 +70,14 @@ func _build() -> void:
 		b.queue_free()
 	_buttons.clear()
 	var y := 332 if title_mode else 214
-	var x := 68 if title_mode else 64
+	var x := 65 if title_mode else 64
 	if _settings:
 		_button(_fullscreen_label(),Vector2(x,y),286,_toggle_fullscreen)
 		_button("Назад",Vector2(x,y+72),256,_show_settings.bind(false))
 	elif title_mode:
-		_button("Начать игру",Vector2(x,y),302,func():start_requested.emit())
-		_button("Настройки",Vector2(x,y+76),272,_show_settings.bind(true))
-		_button("Выход",Vector2(x,y+152),256,func():get_tree().quit())
+		_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
+		_button("Настройки",Vector2(x+12,y+76),272,_show_settings.bind(true))
+		_button("Выход",Vector2(x+12,y+152),258,func():get_tree().quit())
 	else:
 		_button("Продолжить",Vector2(x,y),292,func():resume_requested.emit())
 		_button("Карта",Vector2(x,y+74),264,func():map_requested.emit())
@@ -138,11 +138,7 @@ func _label(words: String, at: Vector2, point_size: int, tint: Color = TEXT, pix
 func _paint() -> void:
 	if title_mode:
 		_stage.draw_texture_rect(TitleArt,Rect2(0,0,1280,720),false)
-		# The supplied key art already contains English buttons; cover that region
-		# with the localized control rail, without changing its logo or characters.
-		var rail := _step(Rect2(48,314,334,250),16)
-		_stage.draw_colored_polygon(rail,Color("#1c143d"))
-		_outline(rail,Color("#7f509e"),2)
+
 	else:
 		var rail := _step(Rect2(44,118,328,366),16)
 		_stage.draw_colored_polygon(rail,Color("#201538ef"))
@@ -156,6 +152,9 @@ func _paint() -> void:
 func _paint_button(b: Button, index: int) -> void:
 	var pointer_over := _buttons.any(func(button: Button): return button.is_hovered())
 	var active := b.is_hovered() or (not pointer_over and b.has_focus())
+	if title_mode:
+		_paint_title_button(b,index,active)
+		return
 	var r := Rect2(b.position,b.size)
 	var points := _step(r,12)
 	if active:
@@ -182,6 +181,50 @@ func _paint_button(b: Button, index: int) -> void:
 	while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-65:
 		size_px -= 1
 	_label(b.text,r.position+Vector2(47,28+size_px*0.36),size_px,TEXT,true)
+
+
+func _paint_title_button(b: Button, index: int, active: bool) -> void:
+	var r := Rect2(b.position,b.size)
+	var rim := Color("#ffc5ff") if active else Color("#bc9de4")
+	var flare := Color("#f03cff") if active else Color("#9871db")
+	# Layered, separate shadows: no surface shared with the other buttons.
+	for j in range(13,1,-2):
+		var shadow := r.grow(j*0.56)
+		shadow.position += Vector2(0,7)
+		_stage.draw_colored_polygon(_step(shadow,11),Color(0.06,0.015,0.16,0.11))
+	var silhouette := _step(r.grow(2),11)
+	_stage.draw_colored_polygon(silhouette,Color("#120d31"))
+	if active:
+		for j in range(9,1,-2):
+			_outline(_step(r.grow(j*0.26),10),Color(flare,0.14),float(j))
+	var face := _step(r,10)
+	var colors := PackedColorArray()
+	for p in face:
+		var t := (p.y-r.position.y)/r.size.y
+		var top := Color("#66368a") if active else Color("#342453")
+		var bottom := Color("#26134e") if active else Color("#151533")
+		colors.append(top.lerp(bottom,t))
+	_stage.draw_polygon(face,colors)
+	_outline(face,rim,1.8)
+	var inner := _step(r.grow(-5),7)
+	_outline(inner,Color(flare,0.55 if active else 0.30),1.0)
+	var pos := r.position+Vector2(27,r.size.y*0.50)
+	if index==0 and not _settings:
+		_stage.draw_colored_polygon(PackedVector2Array([pos+Vector2(-5,-8),pos+Vector2(9,0),pos+Vector2(-5,8)]),rim)
+	elif index==1 and not _settings:
+		_stage.draw_arc(pos,7,0,TAU,24,rim,2,true)
+		for j in 8:
+			var spoke := Vector2.RIGHT.rotated(j*TAU/8.0)
+			_stage.draw_line(pos+spoke*7,pos+spoke*10,rim,2,true)
+	elif index==2 and not _settings:
+		_stage.draw_arc(pos,8,-PI*.21,PI*1.21,24,rim,2,true)
+		_stage.draw_line(pos+Vector2(0,-11),pos,rim,2,true)
+	else:
+		_stage.draw_circle(pos,3,rim)
+	var size_px := 22
+	while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-66:
+		size_px -= 1
+	_label(b.text,r.position+Vector2(48,r.size.y*0.5+size_px*0.36),size_px,TEXT,true)
 
 
 func _paint_guide() -> void:
