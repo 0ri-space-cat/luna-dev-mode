@@ -40,6 +40,21 @@ func _test() -> void:
 	for i in 8:
 		await physics_frame
 	var hud = scene.hud
+	# The map can consume the release of a Tab hold started in empty space.
+	var point := root.get_visible_rect().size * Vector2(.61,.72)
+	scene._aim_pointer = point
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	root.push_input(tab,true)
+	assert(scene._tab_clock >= 0.0)
+	_key(KEY_M)
+	assert(hud.map_large)
+	tab.pressed = false
+	root.push_input(tab,true)
+	_key(KEY_ESCAPE)
+	scene.hold_step(scene.WAND_HOLD + .1)
+	assert(not hud.surveying and scene._tab_clock < 0.0, "Tab leaked through the map")
 	var tool: Vector2 = hud.tool_center()
 	var hub: Vector2 = hud.wheel_center()
 	var slot: int = hud.favorites.find("prism")
