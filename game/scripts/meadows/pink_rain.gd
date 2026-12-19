@@ -146,10 +146,7 @@ func _sync_stencil() -> void:
 		bottom = lerpf(last+.04,first-.04,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
 	var rows := Vector2(top,bottom)
 	if selecting and elapsed >= PAINT_AT:
-		var cycle := fposmod(_hold_time, .8 * _editor_inks.size()) / .8
-		var i := floori(cycle)
-		var k := smoothstep(0.0,1.0,cycle-i)
-		_set_ink(rows,_editor_inks[i].lerp(_editor_inks[(i+1)%_editor_inks.size()],k))
+		_set_ink(rows, editor_ink(_hold_time, _editor_inks))
 		return
 	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
 	_set_ink(rows,INKS[c])
@@ -158,6 +155,12 @@ func _sync_stencil() -> void:
 		catalog_print.set_shader_parameter(&"print_y",lerpf(last+.015,first-.015,t))
 		catalog_print.set_shader_parameter(&"reveal_y",lerpf(last+.018,first-.018,
 			clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0)))
+
+
+static func editor_ink(time: float, inks: Array) -> Color:
+	var cycle := fposmod(time, .8 * inks.size()) / .8
+	var i := floori(cycle)
+	return inks[i].lerp(inks[(i + 1) % inks.size()], smoothstep(0.0, 1.0, cycle-i))
 
 
 func _process(dt: float) -> void:

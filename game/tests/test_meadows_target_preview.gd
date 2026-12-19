@@ -1,0 +1,128 @@
+extends SceneTree
+const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+var meadow
+var capture := OS.get_environment("MEADOW_TARGET_PREVIEW_DIR")
+
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _move(point: Vector2) -> void:
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = point
+	root.push_input(mouse, true)
+	meadow._step_target_preview(point, 0.0)
+
+
+func _key_once(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	root.push_input(key, true)
+	key.pressed = false
+	root.push_input(key, true)
+
+
+func _frame() -> void:
+	await process_frame
+	await RenderingServer.frame_post_draw
+
+
+func _shot(name: String) -> void:
+	if capture.is_empty():
+		return
+	await _frame()
+	assert(root.get_texture().get_image().save_png(capture.path_join(name + ".png")) == OK)
+
+
+func _place(body, position: Vector2) -> void:
+	body.position = position
+	body.motion.reset_on_surface(position, 0)
+
+
+func _test() -> void:
+	root.size = Vector2i(1280, 800)
+	meadow = Entry.instantiate()
+	meadow.qa_turtle_enabled = true
+	root.add_child(meadow)
+	for i in 5: await physics_frame
+	# Keep the turtle, not the unrelated palette QA toolbar, in the proof.
+	if is_instance_valid(meadow._turtle_palette_panel):
+		meadow._turtle_palette_panel.queue_free()
+	var fox = meadow._fox
+	var turtle = meadow._turtle
+	assert(fox.set_parameter("behavior_mode", "IDLE"))
+	assert(turtle.set_parameter("behavior_mode", "IDLE"))
+	meadow.cam.position_smoothing_enabled = false
+	_place(meadow.actor, Vector2(700, 494))
+	_place(fox, Vector2(613, 484))
+	_place(turtle, Vector2(798, 481))
+	for i in 10: await physics_frame
+	var fox_point: Vector2 = meadow._hack_pick_rect(fox).get_center()
+	var turtle_point: Vector2 = meadow._hack_pick_rect(turtle).get_center()
+	_move(fox_point)
+	assert(meadow._target_preview_id == fox.entity_id and meadow._target_preview.visible)
+	var contour = meadow._target_preview
+	assert(contour.get_parent() == meadow._fox_cel and contour.show_behind_parent)
+	var ink_before: Color = contour.material.get_shader_parameter("ink")
+	meadow._step_target_preview(fox_point, .8)
+	assert(contour.material.get_shader_parameter("ink") != ink_before, "The preview shares the rain's changing palette")
+	await _shot("01-палочка-лиса")
+	meadow._step_target_preview(fox_point, .8)
+	await _shot("02-палочка-новый-цвет")
+	_move(turtle_point)
+	assert(meadow._target_preview_id == turtle.entity_id and meadow._target_preview == contour, "Moving the cursor moves one contour")
+	await _shot("03-палочка-черепаха")
+	_key_once(KEY_TAB)
+	assert(meadow._target == turtle.entity_id and not contour.visible and meadow._target_preview_id.is_empty())
+	meadow.close_target()
+	# Keep the pointer still in empty space and walk past the two creatures.
+	# The wand previews whichever the ordinary Tab fallback would choose.
+	var empty: Vector2 = root.get_visible_rect().size * Vector2(.51,.68)
+	assert(not meadow._hack_pick_rect(fox).has_point(empty) and not meadow._hack_pick_rect(turtle).has_point(empty))
+	_move(empty)
+	assert(meadow._target_preview_id == fox.entity_id, "Nearest available fallback is visible before Tab")
+	_place(meadow.actor, Vector2(731, 494))
+	for i in 4: await physics_frame
+	meadow._step_target_preview(meadow._pointer_for_action(), 0.0)
+	assert(meadow._target_preview_id == turtle.entity_id, "Closest target can change with Luna even without cursor movement")
+	# Point at somebody behind a known solid wall while others remain reachable.
+	var barrier := {"bounds":Rect2(654,415,12,100),"height":250.0,"layer":1}
+	meadow._walls.append(barrier)
+	var wall = meadow._build_wall(barrier)
+	await physics_frame
+	fox_point = meadow._hack_pick_rect(fox).get_center()
+	_move(fox_point)
+	assert(not contour.visible and meadow._target_preview_id.is_empty())
+	_key_once(KEY_TAB)
+	assert(meadow._target.is_empty())
+	meadow.close_target()
+	wall.queue_free()
+	meadow._walls.erase(barrier)
+	_place(meadow.actor, Vector2(700, 494))
+	for i in 4: await physics_frame
+	assert(meadow.hud.activate_tool("remote"))
+	fox_point = meadow._hack_pick_rect(fox).get_center()
+	turtle_point = meadow._hack_pick_rect(turtle).get_center()
+	_move(turtle_point)
+	assert(not contour.visible, "The Remote cannot edit a creature it does not support")
+	_move(fox_point)
+	assert(meadow._target_preview_id == fox.entity_id and contour.visible)
+	await _shot("04-пульт-лиса")
+	_key_once(KEY_TAB)
+	assert(meadow.remote.mode == "appearance" and not contour.visible)
+	meadow.remote.cancel()
+	await process_frame
+	# These modal states must never show a world target under their panels.
+	_key_once(KEY_M)
+	_move(fox_point)
+	assert(not contour.visible)
+	_key_once(KEY_ESCAPE)
+	_move(meadow.hud.tool_center())
+	assert(not contour.visible, "Hovering HUD has no world target")
+	_key_once(KEY_ESCAPE)
+	_move(fox_point)
+	assert(paused and not contour.visible)
+	print("MEADOWS TARGET PREVIEW OK: wand/remote match Tab, color cycle, moving fallback, wall, HUD and pause")
+	quit(0)

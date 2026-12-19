@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
+#include "res://assets/meadows_slice/characters/fox/motion_uv.gdshaderinc"
 uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 // Source-pixel pose is unchanged at the paws and face. Only the free end of
 // the tail shifts; clock comes from physics so editing freezes the gesture.
@@ -25,12 +26,7 @@ float face_stroke(vec2 p, vec2 a, vec2 b, float radius) {
 }
 
 void fragment() {
-	vec2 uv = UV;
-	float tail = (1.0 - smoothstep(0.13, 0.39, uv.x)) * smoothstep(0.19, 0.33, uv.y) * (1.0 - smoothstep(0.75, 0.91, uv.y));
-	uv.y -= sin(tail_phase) * 0.033 * tail * tail_amount;
-	uv.x -= cos(tail_phase) * 0.010 * tail * tail_amount;
-	float head = smoothstep(0.48, 0.65, uv.x) * (1.0 - smoothstep(0.46, 0.72, uv.y));
-	uv.y -= 0.020 * sniff * head;
+	vec2 uv = meadow_fox_motion_uv(UV, tail_phase, tail_amount, sniff);
 	vec4 texel = texture(TEXTURE, uv);
 	texel.rgb = coated(texel.rgb, uv);
 	if (alarm > .001) {

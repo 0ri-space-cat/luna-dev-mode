@@ -24,6 +24,7 @@ const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const CatSprite = preload("res://scripts/meadows/meadow_cat_visual.gd")
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
+const TargetPreview = preload("res://scripts/meadows/meadow_target_preview.gd")
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
 const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
@@ -72,6 +73,10 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 var _aim_pointer := Vector2.INF
+var _target_preview: TargetPreview
+var _target_preview_clock := 0.0
+var _target_preview_id := ""
+var _wand_preview_inks := PinkRain.INKS.slice(0, 4)
 var _portal_hint: Control
 var hud:=Hud.new()
 var editor:=Editor.new()
@@ -817,10 +822,46 @@ func _process(dt: float) -> void:
 	if editor.visible and not _target.is_empty():
 		_editor_age += dt
 		editor.modulate.a = smoothstep(.08,.38,_editor_age)
+	if get_window().has_focus():
+		_step_target_preview(_pointer_for_action(), dt)
+	else:
+		_clear_target_preview()
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
 		get_window().has_focus() and _can_use_scene_controls() and not (is_instance_valid(remote) and remote.has_focus_mode()) and _drag_id.is_empty() and not _pane_motion.dragging, dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
+
+func _preview_body(pointer: Vector2) -> EntityBody:
+	if get_tree().paused or not get_viewport_rect().has_point(pointer) or not _can_use_scene_controls() or hud.catalog_open \
+			or not _drag_id.is_empty() or _pane_motion.dragging or _underside_figure_active or not observer.luna_eyes_open \
+			or (is_instance_valid(notebook) and notebook.has_focus_mode()) \
+			or (is_instance_valid(remote) and remote.has_focus_mode()):
+		return null
+	if hud.active_tool() == "remote" and is_instance_valid(remote):
+		return remote.preview_fox(pointer)
+	return _pick_ordinary_item(pointer)
+
+
+func _clear_target_preview() -> void:
+	_target_preview_id = ""
+	if is_instance_valid(_target_preview):
+		_target_preview.hide()
+
+
+func _step_target_preview(pointer: Vector2, dt: float) -> void:
+	var body := _preview_body(pointer)
+	var art := _visual_for_target(body.entity_id) if is_instance_valid(body) else null
+	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
+		_clear_target_preview()
+		return
+	if not is_instance_valid(_target_preview):
+		_target_preview = TargetPreview.new()
+		add_child(_target_preview)
+	_target_preview_id = body.entity_id
+	var inks: Array = Remote.EDITOR_ROSES if hud.active_tool() == "remote" else _wand_preview_inks
+	_target_preview_clock = fposmod(_target_preview_clock + dt, inks.size() * .8)
+	_target_preview.present(art, PinkRain.editor_ink(_target_preview_clock, inks))
+
 
 func _sync_dormant_creatures(dt: float) -> void:
 	if not is_instance_valid(actor):
@@ -884,6 +925,7 @@ func hold_step(dt: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		_clear_target_preview()
 		fire.cancel_windup()
 		_cancel_pointer_gesture()
 		_tab_clock = -1.0
@@ -1080,6 +1122,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 func _pause_meadows() -> void:
 	if not is_instance_valid(_pause_menu) or get_tree().paused:
 		return
+	_clear_target_preview()
 	fire.cancel_windup()
 	_cancel_pointer_gesture()
 	_tab_clock = -1.0
@@ -1187,6 +1230,7 @@ func _picked_target(id: String) -> void:
 
 func set_hack_backdrop(active: bool) -> void:
 	if active:
+		_clear_target_preview()
 		_fx_time = 0.0
 		_fx.material.set_shader_parameter(&"elapsed",0.0)
 		_fx.material.set_shader_parameter(&"strength",0.58)
@@ -2441,11 +2485,11 @@ func _relation_targets(body: EntityBody) -> Dictionary:
 	return choices
 
 
-func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
+func _pick_ordinary_item(pointer: Vector2) -> EntityBody:
 	if not _can_use_scene_controls() or not projection.carried or hud.active_tool() != "wand":
-		return false
+		return null
 	if pointer.is_finite() and not hud.hit(pointer).is_empty():
-		return false
+		return null
 	var chosen: EntityBody
 	var preferred: EntityBody
 	var nearest := INF
@@ -2471,10 +2515,13 @@ func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
 		if distance < nearest:
 			nearest = distance
 			chosen = item
-	if pointed_at_body:
-		# A deliberately aimed but inaccessible body must not silently edit
-		# a different creature somewhere near Luna.
-		chosen = preferred
+	# Do not silently switch to a nearby creature if the one under the
+	# pointer is deliberately aimed at but inaccessible.
+	return preferred if pointed_at_body else chosen
+
+
+func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
+	var chosen := _pick_ordinary_item(pointer)
 	var spec := _ordinary_item_spec(chosen)
 	if spec.is_empty() or not pause_world.begin(Pause.EDITOR, layer, actor):
 		return false

@@ -85,6 +85,10 @@ func _valid_fox(screen: Vector2) -> bool:
 	var fox := view._fox as Body
 	return is_instance_valid(fox) and not fox.is_carried() and fox._rider == null 		and screen.is_finite() and view.hud.hit(screen).is_empty() 		and view.world_hit(screen) == fox.entity_id and view._body_reachable(fox)
 
+func preview_fox(point: Vector2) -> Body:
+	return view._fox as Body if _can_use() and not is_instance_valid(fx) and _valid_fox(point) else null
+
+
 func route(event: InputEvent) -> bool:
 	var key: Key = KEY_NONE
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -124,9 +128,9 @@ func route(event: InputEvent) -> bool:
 	return true
 
 func open_fox(point: Vector2) -> bool:
-	if not _can_use() or is_instance_valid(fx) or not _valid_fox(point):
+	var body := preview_fox(point)
+	if not is_instance_valid(body):
 		return false
-	var body := view._fox as Body
 	var art := view._fox_cel as Visual
 	if not view.pause_world.begin(Pause.EDITOR,view.layer,view.actor):
 		return false
