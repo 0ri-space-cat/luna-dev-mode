@@ -39,7 +39,7 @@ func _test() -> void:
 	await physics_frame
 	await physics_frame
 	assert(world.hud.activate_tool("camera"))
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
 	assert(world.utility_artifacts.camera_locked and not world.utility_artifacts.has_window())
 	var anchor: Vector2 = world.cam.position
 	var origin: Vector2 = actor.position

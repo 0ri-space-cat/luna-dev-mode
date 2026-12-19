@@ -139,7 +139,7 @@ func _test() -> void:
 	assert(donut.motion.grounded)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
 	assert(book.mode == "transfer")
 	await _drag_script(book,"BOOK")
 	assert(donut.get_meta("yuki_scripts").DONUT.name == "Котопокалипсис")

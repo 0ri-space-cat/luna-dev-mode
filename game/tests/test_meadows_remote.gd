@@ -127,7 +127,7 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
 	assert(is_instance_valid(remote.fx) and not remote.fx.committed and not remote.ui.visible)
 	remote.fx.advance(1.0)
 	assert(is_equal_approx(fox.get_parameter("size"),before))

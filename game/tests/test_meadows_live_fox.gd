@@ -69,7 +69,7 @@ func _test() -> void:
 	}))
 	assert(fox.get_parameter("rideable") and fox.get_parameter("pickable"))
 	await physics_frame
-	_key(scene,KEY_E)
+	_key(scene,KEY_R)
 	assert(scene.actor.is_riding() and fox._rider == scene.actor)
 	assert(not scene.actor.try_pick_up(fox), "No carrying the mount while riding.")
 	var unchanged_rider_scale: float = scene.actor.body_size
@@ -89,7 +89,7 @@ func _test() -> void:
 	scene.set_test_input(Vector2.ZERO)
 	_key(scene,KEY_F)
 	assert(scene.actor.is_riding(), "F does not dismount.")
-	_key(scene,KEY_E)
+	_key(scene,KEY_R)
 	assert(not scene.actor.is_attached() and not fox.has_passenger())
 	await physics_frame
 	await physics_frame
@@ -99,9 +99,9 @@ func _test() -> void:
 	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)
 	scene.moon.direction = &"east"
 	assert(fox.set_parameter("rideable",false))
-	_key(scene,KEY_E)
-	_key(scene,KEY_E,true)
-	assert(not scene.actor.has_passenger() and not scene.actor.is_riding(), "E does not fall back to carrying.")
+	_key(scene,KEY_R)
+	_key(scene,KEY_R,true)
+	assert(not scene.actor.has_passenger() and not scene.actor.is_riding(), "R does not fall back to carrying.")
 	_key(scene,KEY_F)
 	assert(fox.is_carried_by(scene.actor) and not scene.actor.is_riding())
 	assert(fox.set_parameter("rideable",true))
@@ -119,8 +119,8 @@ func _test() -> void:
 	_key(scene,KEY_I)
 	assert(not scene.hud.bag_open and fox.is_carried_by(scene.actor))
 	scene.set_test_input(Vector2.ZERO)
-	_key(scene,KEY_E)
-	assert(fox.is_carried_by(scene.actor), "E does not release a carried creature.")
+	_key(scene,KEY_R)
+	assert(fox.is_carried_by(scene.actor), "R does not release a carried creature.")
 	_key(scene,KEY_F)
 	assert(not scene.actor.has_passenger() and not fox.is_attached())
 	await _grounded(fox)

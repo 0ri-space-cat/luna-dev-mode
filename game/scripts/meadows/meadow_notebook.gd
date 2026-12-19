@@ -1,4 +1,5 @@
 extends Control
+const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 ## Cards and code edit a draft. Only committed programs subscribe to game events.
 const TargetScope = preload("res://scripts/meadows/yuki_target_scope.gd")
 var _others := []
@@ -2536,11 +2537,11 @@ func route(event: InputEvent) -> bool:
 					_select_target(_hover)
 				get_viewport().set_input_as_handled()
 		return true
-	if key not in [KEY_ENTER,KEY_KP_ENTER,KEY_E] or not view._can_use_scene_controls(key != KEY_E) 			or view.hud.catalog_open or view.hud.active_tool() != "laptop" or not view.tool_is_carried("laptop") 			or not view._drag_id.is_empty():
+	if key not in [KEY_ENTER,KEY_KP_ENTER,Controls.TOOL] or not view._can_use_scene_controls(key != Controls.TOOL) 			or view.hud.catalog_open or view.hud.active_tool() != "laptop" or not view.tool_is_carried("laptop") 			or not view._drag_id.is_empty():
 		return false
 	view.fire.cancel_windup()
 	_item_context = ""
-	if key == KEY_E:
+	if key == Controls.TOOL:
 		var point: Vector2 = view._aim_pointer
 		if not point.is_finite():
 			point = get_viewport().get_mouse_position()

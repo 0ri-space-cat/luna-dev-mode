@@ -1,0 +1,62 @@
+extends SceneTree
+
+const TITLE := "res://scenes/meadows/alpha_title.tscn"
+const MEADOWS := "res://scenes/meadows/interface_demo.tscn"
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+func _key(k: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = k
+	event.keycode = k
+	event.pressed = true
+	Input.parse_input_event(event)
+	await process_frame
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	await process_frame
+
+func _run() -> void:
+	assert(change_scene_to_file(TITLE) == OK)
+	await _frames(3)
+	var menu: Control = current_scene.get_child(0)
+	assert(menu.title_mode and menu._buttons.size()==3)
+	assert(menu._buttons[0].has_focus())
+	await _key(KEY_DOWN)
+	assert(menu._buttons[1].has_focus())
+	await _key(KEY_ENTER)
+	assert(menu._settings and current_scene.scene_file_path == TITLE)
+	await _key(KEY_ESCAPE)
+	assert(not menu._settings)
+	await _key(KEY_ENTER)
+	await _frames(5)
+	var meadow := current_scene
+	assert(meadow.scene_file_path == MEADOWS, "Start enters existing Meadows")
+	var clock = meadow.world_clock
+	var position: Vector2 = meadow.actor.position
+	await _key(KEY_ESCAPE)
+	assert(paused and meadow._pause_menu.visible)
+	var time: int = clock.minute_of_day()
+	await _key(KEY_TAB)
+	await _key(KEY_SPACE)
+	await _frames(6)
+	assert(meadow.actor.position == position and meadow.actor.motion.grounded)
+	assert(meadow._target.is_empty() and not meadow.hud.surveying)
+	assert(clock.minute_of_day() == time)
+	await _key(KEY_DOWN)
+	await _key(KEY_ENTER)
+	assert(not paused and meadow.hud.map_large and not meadow._pause_menu.visible)
+	await _key(KEY_ESCAPE)
+	assert(not meadow.hud.map_large and not paused)
+	await _key(KEY_ESCAPE)
+	assert(paused)
+	await _key(KEY_ESCAPE)
+	assert(not paused and not meadow._pause_menu.visible)
+	print("PASS title, keyboard focus, pause isolation, map and resume")
+	quit()

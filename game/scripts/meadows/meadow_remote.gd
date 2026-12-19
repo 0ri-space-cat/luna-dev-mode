@@ -1,4 +1,5 @@
 extends Node
+const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 ## Appearance editing and encounter/recipe-gated printing in the meadows.
 const RemotePanel = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Paint = preload("res://scripts/meadows/pink_rain.gd")
@@ -114,7 +115,7 @@ func route(event: InputEvent) -> bool:
 		KEY_ENTER, KEY_KP_ENTER:
 			if view.hud.hit(pointer).is_empty() and view.world_hit(pointer).is_empty():
 				open_spawn()
-		KEY_E:
+		Controls.TOOL:
 			if _valid_fox(pointer):
 				randomize_fox()
 		_:

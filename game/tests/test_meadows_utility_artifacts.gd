@@ -51,20 +51,20 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	assert(tools.lantern_sprite.visible and not tools.lantern_light.enabled)
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
 	assert(tools.lantern_light.enabled and not tools.has_window())
 	await _capture("02 — Фонарь Тоффи")
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
 	assert(not tools.lantern_light.enabled)
 	assert(world.hud.activate_tool("compass"))
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
 	await physics_frame
 	await physics_frame
 	assert(world.actor.world_gravity_multiplier == .5 and tools.compass_caption() == "Слабее")
 	assert(not tools.has_window())
-	_key(world,KEY_E)
-	_key(world,KEY_E)
-	_key(world,KEY_E)
+	_key(world,KEY_Q)
+	_key(world,KEY_Q)
+	_key(world,KEY_Q)
 	await physics_frame
 	await physics_frame
 	assert(world.actor.world_gravity_multiplier == 1.0)

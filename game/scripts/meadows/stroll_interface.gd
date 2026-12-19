@@ -45,6 +45,8 @@ const TURTLE_CELS: Array[Texture2D] = [
 const DormantArt = preload("res://assets/meadows_slice/characters/dormant.gdshader")
 const SharedIcons = preload("res://scripts/meadows/yuki_icons.gd")
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
+const Menu = preload("res://ui/meadows_slice/meadow_menu.gd")
+const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
@@ -96,6 +98,7 @@ var _turtle_paint_rng := RandomNumberGenerator.new()
 var _ambient_patrols: Dictionary = {}
 var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
+var _pause_menu: Control
 var magic:=Magic.new()
 var backpack:=Backpack.new()
 # The edited decimal can exceed machine integers. Only the visible prefix is interactive.
@@ -262,6 +265,14 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_reposition_panels)
 	pause_world.keyboard=false # Breakout is a later design in this route.
 	add_child(pause_world)
+	var pause_layer := CanvasLayer.new()
+	pause_layer.layer = 72
+	add_child(pause_layer)
+	_pause_menu = Menu.new()
+	_pause_menu.hide()
+	pause_layer.add_child(_pause_menu)
+	_pause_menu.resume_requested.connect(_resume_meadows)
+	_pause_menu.map_requested.connect(_map_from_pause)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
 	_bag_capacity = str(hud.items.size())
 	backpack.items.assign(hud.items)
@@ -922,7 +933,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and not event.echo:
 		var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
-		if key == KEY_V and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+		if key == Controls.EYES and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 			if event.pressed and _can_use_scene_controls(true) and _drag_id.is_empty():
 				set_luna_eyes(not observer.luna_eyes_open)
 			get_viewport().set_input_as_handled()
@@ -931,7 +942,7 @@ func _input(event: InputEvent) -> void:
 			apply_player_input(actor.direction, true)
 			get_viewport().set_input_as_handled()
 			return
-		if key==KEY_TAB:
+		if key==Controls.HACK:
 			if event.pressed:
 				fire.cancel_windup()
 				var pointed := _aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()
@@ -951,7 +962,7 @@ func _input(event: InputEvent) -> void:
 				hud.bag_open = false
 				hud.slot_selected = -1
 			else:
-				return
+				_pause_meadows()
 			get_viewport().set_input_as_handled()
 		elif event.pressed and _target.is_empty() and not hud.surveying:
 			if developer_demo and key == KEY_P and event.ctrl_pressed and event.shift_pressed and is_instance_valid(_fox_cel):
@@ -970,33 +981,30 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif key == KEY_R and event.ctrl_pressed and event.shift_pressed and _quick_turtle_paint():
 				get_viewport().set_input_as_handled()
-			elif key==KEY_M:
+			elif key==Controls.MAP:
 				fire.cancel_windup()
 				# The map consumes both pointer and Tab releases.
 				_tab_clock = -1.0
 				_cancel_pointer_gesture()
 				hud.toggle_world_map()
 				hud.map_visible=true
-			elif key == KEY_I and _can_use_scene_controls(true):
+			elif key == Controls.BAG and _can_use_scene_controls(true):
 				fire.cancel_windup()
 				_cancel_bag_drag()
 				hud.toggle_bag()
 				get_viewport().set_input_as_handled()
-			elif key == KEY_F:
+			elif key == Controls.CARRY:
 				_try_fox_interaction(true)
 				get_viewport().set_input_as_handled()
-			elif key == KEY_E:
-				var pocket_active: bool = hud.slot_selected >= 0 and hud.slot_selected < backpack.items.size() \
-					and not backpack.items[hud.slot_selected].is_empty()
-				if pocket_active and not event.shift_pressed and not actor.is_attached() and not actor.has_passenger():
-					_apply_active(get_viewport().get_mouse_position(), true)
-					get_viewport().set_input_as_handled()
-					return
-				var utility_used := not pocket_active and is_instance_valid(utility_artifacts) \
-					and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
-						or utility_artifacts.pull_item(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()))
-				if not utility_used and not event.shift_pressed and not _try_fox_interaction(false):
-					_apply_active(get_viewport().get_mouse_position(), true)
+			elif key == Controls.RIDE and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+				_try_fox_interaction(false)
+				get_viewport().set_input_as_handled()
+			elif key == Controls.ITEM:
+				if _selected_pocket():
+					_apply_active(_pointer_for_action(), true)
+				get_viewport().set_input_as_handled()
+			elif key == Controls.TOOL:
+				_use_equipped_tool(_pointer_for_action())
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
 				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
@@ -1033,6 +1041,48 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.pressed and ((is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
 				get_viewport().set_input_as_handled()
+
+
+func _pointer_for_action() -> Vector2:
+	return _aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()
+
+
+func _selected_pocket() -> bool:
+	var slot: int = hud.slot_selected
+	return slot >= 0 and slot < hud.items.size() and slot < backpack.items.size() and not backpack.items[slot].is_empty()
+
+
+func _use_equipped_tool(screen: Vector2) -> bool:
+	if not _can_use_scene_controls() or not _drag_id.is_empty() or not screen.is_finite():
+		return false
+	if is_instance_valid(utility_artifacts) and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
+		return true
+	return request_cast_at(screen)
+
+
+func _pause_meadows() -> void:
+	if not is_instance_valid(_pause_menu) or get_tree().paused:
+		return
+	fire.cancel_windup()
+	_cancel_pointer_gesture()
+	_tab_clock = -1.0
+	apply_player_input(Vector2.ZERO)
+	get_tree().paused = true
+	_pause_menu.open_pause()
+
+
+func _resume_meadows() -> void:
+	if not _pause_menu.visible:
+		return
+	_pause_menu.hide()
+	get_tree().paused = false
+
+
+func _map_from_pause() -> void:
+	_resume_meadows()
+	if not hud.map_large:
+		hud.toggle_world_map()
+		hud.map_visible = true
 
 
 func _try_fox_interaction(carry: bool) -> bool:

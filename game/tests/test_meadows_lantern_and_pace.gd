@@ -109,7 +109,7 @@ func _test() -> void:
 	assert(world.hud.activate_tool("lantern"))
 	await process_frame
 	assert(not tools.lantern_sprite.visible and not tools.lantern_light.enabled)
-	_key(KEY_E)
+	_key(KEY_Q)
 	assert(actor.has_passenger() and not tools.lantern_on)
 	_key(KEY_F)
 	assert(not actor.has_passenger() and not tools.lantern_on, "F releases independently of the selected lantern.")
@@ -121,7 +121,7 @@ func _test() -> void:
 	# Hold the same camera framing across on/off proof frames.
 	world.cam.position_smoothing_enabled = false
 	await physics_frame
-	_key(KEY_E)
+	_key(KEY_Q)
 	await process_frame
 	assert(tools.lantern_on and tools.lantern_sprite.visible and tools.lantern_light.enabled)
 	await _capture("02-Фонарь-включен")
@@ -133,7 +133,7 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	assert(tools.lantern_light.enabled)
-	_key(KEY_E)
+	_key(KEY_Q)
 	await process_frame
 	assert(not tools.lantern_on and not tools.lantern_light.enabled)
 	await _capture("03-Фонарь-выключен")

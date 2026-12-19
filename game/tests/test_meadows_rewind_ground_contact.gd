@@ -15,7 +15,7 @@ func _ticks(n: int) -> void:
 func _key_e() -> void:
 	for pressed in [true,false]:
 		var event := InputEventKey.new()
-		event.physical_keycode = KEY_E
+		event.physical_keycode = KEY_Q
 		event.pressed = pressed
 		root.push_input(event,true)
 
