@@ -328,7 +328,7 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	gust.home = world
 	var source := Vector3(ground_origin.x, ground_origin.y, force_height)
 	var struck := gust.release_at(source,
-		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH)
+		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH, true)
 	for body in struck:
 		_notify_spell_hit(body, "WIND", heading)
 	# Test the whole floor ray so even a thin wall between samples stops the effect.

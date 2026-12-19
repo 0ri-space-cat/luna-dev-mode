@@ -53,5 +53,7 @@ func _trial(height: float) -> void:
 
 func _test() -> void:
 	await _trial(8.0)
+	# Above the wind front, but low enough that a ray to the chest could pass.
+	await _trial(12.0)
 	await _trial(160.0)
 	quit()
