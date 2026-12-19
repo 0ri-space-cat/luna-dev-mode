@@ -72,9 +72,20 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 	if difference.length_squared() < 0.01:
 		return Vector2.ZERO
 
-	var following_gap: float = float(actor.get_parameter("follow_distance")) * PIXELS_PER_UNIT
-	if mode == "FOLLOW" and difference.length() <= following_gap:
-		return Vector2.ZERO
+	if mode == "FOLLOW":
+		var following_gap: float = float(actor.get_parameter("follow_distance")) * PIXELS_PER_UNIT
+		var physical_gap := 0.0
+		if actor.has_method("pursuit_clearance"):
+			physical_gap = float(actor.pursuit_clearance(registry.get_entity(winner)))
+		var remaining := difference.length() - maxf(following_gap, physical_gap)
+		if remaining <= 0.0:
+			return Vector2.ZERO
+		if physical_gap > following_gap:
+			# Resized followers cannot reach a configured gap inside the target.
+			# Ease to the outside of its footprint rather than keep pushing it.
+			var goal := target_position - difference.normalized() * physical_gap
+			return _navigated_direction(actor, goal, mode, delta) * clampf(remaining / 14.0, 0.0, 1.0)
+
 	if mode == "FLEE":
 		if difference.length() >= distance_px * 0.9:
 			return Vector2.ZERO
