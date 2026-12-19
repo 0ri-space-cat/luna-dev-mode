@@ -76,12 +76,12 @@ func _build() -> void:
 		_button("Назад",Vector2(x,y+72),256,_show_settings.bind(false))
 	elif title_mode:
 		_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
-		_button("Настройки",Vector2(x+12,y+76),272,_show_settings.bind(true))
-		_button("Выход",Vector2(x+12,y+152),258,func():get_tree().quit())
+		_button("Настройки",Vector2(x+24,y+76),260,_show_settings.bind(true))
+		_button("Выход",Vector2(x+48,y+152),157,func():get_tree().quit())
 	else:
 		_button("Продолжить",Vector2(x,y),292,func():resume_requested.emit())
-		_button("Карта",Vector2(x,y+74),264,func():map_requested.emit())
-		_button("Настройки",Vector2(x,y+148),264,_show_settings.bind(true))
+		_button("Карта",Vector2(x,y+74),171,func():map_requested.emit())
+		_button("Настройки",Vector2(x,y+148),255,_show_settings.bind(true))
 	for i in _buttons.size():
 		var b := _buttons[i]
 		b.focus_previous = b.get_path_to(_buttons[posmod(i-1,_buttons.size())])
@@ -152,91 +152,58 @@ func _paint() -> void:
 func _paint_button(b: Button, index: int) -> void:
 	var pointer_over := _buttons.any(func(button: Button): return button.is_hovered())
 	var active := b.is_hovered() or (not pointer_over and b.has_focus())
-	if title_mode:
-		_paint_title_button(b,index,active)
-		return
 	var r := Rect2(b.position,b.size)
-	var points := _step(r,12)
+	var rim := Color("#ffa4ff") if active else Color("#b899db")
+	var points := _step(r,10)
+	# Flat fill; focus is a thin emission line, not a raised edge or shadow.
 	if active:
-		_outline(points,Color(0.96,0.29,1.0,0.20),15)
-		_outline(points,Color(0.96,0.29,1.0,0.53),7)
-	_stage.draw_colored_polygon(points,Color("#43236b") if active else Color("#211a44"))
-	_outline(points,PINK if active else Color("#b499df"),3 if active else 2)
-	var mark := r.position+Vector2(24,28)
-	var mark_tint := TEXT if active else PALE
-	if index==0 and not _settings:
-		_stage.draw_colored_polygon(PackedVector2Array([mark+Vector2(-5,-9),mark+Vector2(9,0),mark+Vector2(-5,9)]),mark_tint)
-	elif not _settings and ((title_mode and index==1) or (not title_mode and index==2)):
-		_stage.draw_arc(mark,7,0,TAU,24,mark_tint,2,true)
-		for j in 8:
-			var spoke := Vector2.RIGHT.rotated(j*TAU/8.0)
-			_stage.draw_line(mark+spoke*7,mark+spoke*11,mark_tint,3,true)
-		_stage.draw_circle(mark,2,mark_tint)
-	elif title_mode and index==2 and not _settings:
-		_stage.draw_arc(mark,8,-PI*.21,PI*1.21,24,mark_tint,2.5,true)
-		_stage.draw_line(mark+Vector2(0,-11),mark+Vector2(0,0),mark_tint,2.5,true)
-	else:
-		_stage.draw_circle(mark,3,CYAN if active else PALE)
-	var size_px := 22
-	while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-65:
-		size_px -= 1
-	_label(b.text,r.position+Vector2(47,28+size_px*0.36),size_px,TEXT,true)
-
-
-func _paint_title_button(b: Button, index: int, active: bool) -> void:
-	var r := Rect2(b.position,b.size)
-	var rim := Color("#ffc5ff") if active else Color("#bc9de4")
-	var flare := Color("#f03cff") if active else Color("#9871db")
-	# Layered, separate shadows: no surface shared with the other buttons.
-	for j in range(13,1,-2):
-		var shadow := r.grow(j*0.56)
-		shadow.position += Vector2(0,7)
-		_stage.draw_colored_polygon(_step(shadow,11),Color(0.06,0.015,0.16,0.11))
-	var silhouette := _step(r.grow(2),11)
-	_stage.draw_colored_polygon(silhouette,Color("#120d31"))
-	if active:
-		for j in range(9,1,-2):
-			_outline(_step(r.grow(j*0.26),10),Color(flare,0.14),float(j))
-	var face := _step(r,10)
-	var colors := PackedColorArray()
-	for p in face:
-		var t := (p.y-r.position.y)/r.size.y
-		var top := Color("#66368a") if active else Color("#342453")
-		var bottom := Color("#26134e") if active else Color("#151533")
-		colors.append(top.lerp(bottom,t))
-	_stage.draw_polygon(face,colors)
-	_outline(face,rim,1.8)
-	var inner := _step(r.grow(-5),7)
-	_outline(inner,Color(flare,0.55 if active else 0.30),1.0)
-	var pos := r.position+Vector2(27,r.size.y*0.50)
-	if index==0 and not _settings:
+		_outline(points,Color(0.94,0.27,1.0,0.16),10)
+		_outline(points,Color(0.94,0.27,1.0,0.38),5)
+	_stage.draw_colored_polygon(points,Color("#38195a") if active else Color("#211a44"))
+	_outline(points,rim,2.0)
+	var pos := r.position+Vector2(24,r.size.y*0.5-5)
+	if not _settings and index==0:
 		_stage.draw_colored_polygon(PackedVector2Array([pos+Vector2(-5,-8),pos+Vector2(9,0),pos+Vector2(-5,8)]),rim)
-	elif index==1 and not _settings:
-		_stage.draw_arc(pos,7,0,TAU,24,rim,2,true)
+	elif not _settings and not title_mode and index==1:
+		_paint_map_icon(pos,rim)
+	elif not _settings and ((title_mode and index==1) or (not title_mode and index==2)):
+		_stage.draw_arc(pos,6.6,0,TAU,24,rim,1.8,true)
 		for j in 8:
 			var spoke := Vector2.RIGHT.rotated(j*TAU/8.0)
 			_stage.draw_line(pos+spoke*7,pos+spoke*10,rim,2,true)
-	elif index==2 and not _settings:
+	elif not _settings and title_mode and index==2:
 		_stage.draw_arc(pos,8,-PI*.21,PI*1.21,24,rim,2,true)
 		_stage.draw_line(pos+Vector2(0,-11),pos,rim,2,true)
 	else:
 		_stage.draw_circle(pos,3,rim)
 	var size_px := 22
-	while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-66:
+	while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-56:
 		size_px -= 1
-	_label(b.text,r.position+Vector2(48,r.size.y*0.5+size_px*0.36),size_px,TEXT,true)
+	_label(b.text,r.position+Vector2(44,r.size.y*0.5+size_px*0.36),size_px,TEXT,true)
+
+
+func _paint_map_icon(center: Vector2, tint: Color) -> void:
+	# A folded paper map with two seams and a contrasting waypoint.
+	var p := PackedVector2Array()
+	for corner in [Vector2(-11,-5),Vector2(-4,-9),Vector2(4,-5),Vector2(11,-9),
+			Vector2(11,7),Vector2(4,11),Vector2(-4,7),Vector2(-11,11)]:
+		p.append(center+corner-Vector2(0,1))
+	_outline(p,tint,1.5)
+	_stage.draw_line(p[1],p[6],tint,1.2,true)
+	_stage.draw_line(p[2],p[5],tint,1.2,true)
+	_stage.draw_circle(center+Vector2(0,1),2,CYAN)
 
 
 func _paint_guide() -> void:
-	var panel := _step(Rect2(438,112,792,486),16)
+	var panel := _step(Rect2(438,112,792,463),16)
 	_stage.draw_colored_polygon(panel,Color("#170f2bee"))
 	_outline(panel,Color("#a96ac8"),2)
 	_label("УПРАВЛЕНИЕ",Vector2(471,170),30,TEXT,true)
 	_stage.draw_line(Vector2(471,187),Vector2(1197,187),Color("#715087"),1)
 	var entries := Controls.guide()
 	for i in entries.size():
-		var column := int(i/7.0)
-		var origin := Vector2(471+column*363,206+(i%7)*51)
+		var column := int(i/8.0)
+		var origin := Vector2(471+column*363,206+(i%8)*44)
 		var key: String = entries[i][0]
 		var key_rect := Rect2(origin,Vector2(108,34))
 		_stage.draw_colored_polygon(_step(key_rect,5),Color("#362350"))

@@ -25,8 +25,9 @@ func _key(k: Key) -> void:
 
 func _run() -> void:
 	var guide := Controls.guide()
-	assert(guide[3][0] == Controls.key_name(Controls.HACK))
-	assert(guide[4][0] == Controls.key_name(Controls.ITEM))
+	assert(guide.slice(0,8).map(func(entry):return entry[0]) == ["W A S D","Shift","Пробел","ЛКМ","Enter",
+		Controls.key_name(Controls.HACK),Controls.key_name(Controls.ITEM),Controls.key_name(Controls.TOOL)])
+	assert(not guide.any(func(entry):return entry[1] == "Выбор стихии"))
 	assert(change_scene_to_file(TITLE) == OK)
 	await _frames(3)
 	var menu: Control = current_scene.get_child(0)
