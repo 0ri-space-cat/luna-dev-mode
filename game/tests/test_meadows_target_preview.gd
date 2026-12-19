@@ -108,7 +108,9 @@ func _test() -> void:
 	_move(empty)
 	_click(empty)
 	assert(meadow._target.is_empty() and not contour.visible and not meadow.hud.surveying)
-	assert(meadow.fire.clock >= 0.0, "Empty grass still casts a spell")
+	assert(meadow.fire.clock < 0.0, "Left click on empty grass must not cast")
+	_key_once(KEY_Q)
+	assert(meadow.fire.clock >= 0.0, "Q casts toward empty grass without an edit target")
 	meadow.fire.cancel_windup()
 	_place(meadow.actor, Vector2(849, 505))
 	for i in 4: await physics_frame

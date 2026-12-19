@@ -43,9 +43,11 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 	var start: Vector2 = fox.position
 	var health: int = fox.get_parameter("health")
 	assert(scene.magic.select(slot))
-	var cast := InputEventMouseButton.new()
-	cast.button_index = MOUSE_BUTTON_LEFT
-	cast.position = point
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	scene._input(motion)
+	var cast := InputEventKey.new()
+	cast.keycode = KEY_Q
 	cast.pressed = true
 	var click_plane: Vector3 = scene.fire.point_for_click(aim)
 	assert(is_equal_approx(click_plane.x,fox.position.x) and click_plane.z > 3.0)

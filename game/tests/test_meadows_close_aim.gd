@@ -24,18 +24,20 @@ func _fire(element: int, offset: Vector2, expected: Vector2, turn_now := false) 
 	await physics_frame
 	var pointer: Vector2 = meadow.get_viewport().get_canvas_transform() * (origin + offset)
 	assert(meadow.hud.hit(pointer).is_empty())
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = pointer
-	click.pressed = true
+	var motion := InputEventMouseMotion.new()
+	motion.position = pointer
+	meadow._input(motion)
+	var cast := InputEventKey.new()
+	cast.keycode = KEY_Q
+	cast.pressed = true
 	meadow.magic.select(element)
 	if turn_now:
 		# Reverse before the next physics tick updates the west-facing pose.
 		Input.action_press("ui_right")
-	meadow._input(click)
+	meadow._input(cast)
 	if turn_now:
 		Input.action_release("ui_right")
-	assert(meadow.fire.clock >= 0.0, "A nearby or exactly overlapping click must start the cast.")
+	assert(meadow.fire.clock >= 0.0, "Q must cast even if the pointer is close or exactly overlaps Luna.")
 	assert(meadow.fire._cast_heading.dot(expected) > .9999, "Expected %s, got %s" % [expected, meadow.fire._cast_heading])
 	assert((meadow.fire.aim - origin).dot(expected) > 180.0)
 	for i in 65:

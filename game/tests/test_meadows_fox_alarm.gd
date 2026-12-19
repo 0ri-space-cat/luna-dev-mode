@@ -34,9 +34,11 @@ func _trial(slot: int) -> void:
 	fox.heal_body(1)
 	var health: int = fox.get_parameter("health")
 	assert(scene.magic.select(slot))
-	var cast := InputEventMouseButton.new()
-	cast.button_index = MOUSE_BUTTON_LEFT
-	cast.position = scene.get_viewport().get_canvas_transform() * (start + Vector2(0,-45))
+	var motion := InputEventMouseMotion.new()
+	motion.position = scene.get_viewport().get_canvas_transform() * (start + Vector2(0,-45))
+	scene._input(motion)
+	var cast := InputEventKey.new()
+	cast.keycode = KEY_Q
 	cast.pressed = true
 	if slot == 0:
 		await _shot("00-idle")

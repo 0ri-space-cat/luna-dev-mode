@@ -59,7 +59,12 @@ func _test() -> void:
 	assert(fire.clock < 0.0, "release is not a spell input")
 	input.pressed = true
 	meadow._input(input)
-	assert(fire.clock >= 0.0, "LMB over the world starts the physical cast")
+	assert(fire.clock < 0.0, "LMB must not start a spell")
+	var cast := InputEventKey.new()
+	cast.keycode = KEY_Q
+	cast.pressed = true
+	meadow._input(cast)
+	assert(fire.clock >= 0.0, "Q starts the physical cast toward the pointer")
 	assert(not meadow.request_cast_at(stack),"duplicate windup")
 	assert(fire.releases == 0 and meadow.mana == 100.0)
 	for i in 20:

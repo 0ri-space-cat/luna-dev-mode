@@ -1681,7 +1681,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 				and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
 				or utility_artifacts.pull_item(screen)):
 			return true
-		return request_cast_at(screen)
+		return false # Wand casts route through Q, never a world click.
 	var id: String = backpack.items[slot]
 	if id == "MAP":
 		fire.cancel_windup()

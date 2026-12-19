@@ -71,6 +71,8 @@ func _trial(id: String, cancel: bool) -> void:
 	_mouse(click,true)
 	_mouse(click,false)
 	print(id," Esc=",cancel," selected=",selected," portions after world click=",body.get_parameter("portions"))
+	assert(meadow.fire.clock < 0.0)
+	_key(KEY_Q)
 	assert(selected == -1 and body.get_parameter("portions") == 2 and meadow.fire.clock >= 0.0)
 	meadow.fire.cancel_windup()
 	# A cancelled drag must also preserve an explicit prior selection.
@@ -139,6 +141,8 @@ func _map_interrupt(release_on_map: bool) -> void:
 	_mouse(point,true)
 	_mouse(point,false)
 	print("Release on map=",release_on_map," drag=",meadow._drag_id," items=",hud.items," cast=",meadow.fire.clock)
+	assert(meadow.fire.clock < 0.0)
+	_key(KEY_Q)
 	assert(meadow._drag_id.is_empty() and hud.dragged_item.is_empty() and hud.slot_selected == -1)
 	assert(meadow.backpack.items == items and hud.items == items and meadow.fire.clock >= 0.0)
 	meadow.fire.cancel_windup()

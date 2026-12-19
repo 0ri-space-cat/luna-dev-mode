@@ -30,6 +30,7 @@ func _run() -> void:
 	assert(not guide.any(func(entry):return entry[1] == "Выбор стихии"))
 	assert(guide[3] == ["ЛКМ", "Применить инструмент"])
 	assert(guide[4] == ["Enter", "Окно инструмента"])
+	assert(guide[6] == ["Q", "Заклинание / действие"])
 	assert(not guide.any(func(entry):return entry[0].to_lower() == "tab" or "взлом" in entry[1].to_lower()))
 	assert(ThemeDB.fallback_font.get_string_size(guide[3][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x < 243.0)
 	assert(change_scene_to_file(TITLE) == OK)

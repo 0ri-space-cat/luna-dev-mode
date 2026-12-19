@@ -90,6 +90,11 @@ func _test() -> void:
 	assert(meadow.mana >= 10.0 and meadow.mana < 11.5)
 	var before: float = meadow.mana
 	_click(screen_aim)
+	assert(meadow.fire.clock < 0.0)
+	var cast := InputEventKey.new()
+	cast.keycode = KEY_Q
+	cast.pressed = true
+	root.push_input(cast,true)
 	assert(meadow.fire.clock >= 0.0)
 	for i in 28:
 		await physics_frame

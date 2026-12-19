@@ -121,6 +121,9 @@ func _trial(id: String, other: String) -> void:
 	print("Picked up ",id," active=",hud.active_tool()," slot=",hud.slot_selected)
 	var point: Vector2 = root.get_canvas_transform() * (scene.actor.position + Vector2(-85,0))
 	_click(point)
+	if id == "wand":
+		assert(scene.fire.clock < 0.0)
+		_key(KEY_Q)
 	print("Potion=",hud.items[0]," cast=",scene.fire.clock," camera=",scene.utility_artifacts.camera_locked)
 	assert(hud.active_tool() == id and hud.slot_selected == -1 and hud.items[0] == "HEALTH_POTION")
 	assert(scene.fire.clock >= 0.0 if id == "wand" else scene.utility_artifacts.camera_locked)
