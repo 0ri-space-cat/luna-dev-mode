@@ -60,6 +60,17 @@ func _run() -> void:
 	assert(meadow._target.is_empty() and not meadow.hud.surveying)
 	assert(clock.minute_of_day() == time)
 	assert(meadow._pause_menu._buttons.size() == 3 and meadow._pause_menu._buttons[2].text == "Выход")
+	var pause: Control = meadow._pause_menu
+	var actions: Array[Button] = pause._buttons
+	for i in actions.size():
+		assert(not Rect2(actions[i].position,actions[i].size).intersects(pause.PAUSE_GUIDE_RECT))
+		if i:
+			assert(actions[i].position.x > actions[i-1].position.x)
+			assert(actions[i].position.y > actions[i-1].position.y)
+	var guide_font := ThemeDB.fallback_font
+	for entry in guide:
+		assert(guide_font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_KEY_WIDTH)
+		assert(guide_font.get_string_size(entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_COLUMN_WIDTH-pause.PAUSE_KEY_WIDTH-11)
 	meadow._pause_menu._buttons.front().grab_focus()
 
 	await _key(KEY_DOWN)

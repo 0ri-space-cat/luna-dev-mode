@@ -11,6 +11,11 @@ const TEXT := Color("#fff1ff")
 const PALE := Color("#d2b7ec")
 const PINK := Color("#f383ff")
 const CYAN := Color("#8de8ff")
+const PAUSE_BUTTON_ORIGIN := Vector2(61,293)
+const PAUSE_GUIDE_RECT := Rect2(552,170,673,356)
+const PAUSE_COLUMN_WIDTH := 307
+const PAUSE_KEY_WIDTH := 68
+const PAUSE_GUIDE_FONT_SIZE := 17
 
 var title_mode := false
 var _settings := false
@@ -43,7 +48,7 @@ func _layout() -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#110b27") if title_mode else Color(0.055,0.038,0.11,0.55))
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#110b27") if title_mode else Color(0.055,0.038,0.11,0.45))
 
 func _refresh() -> void:
 	if not is_node_ready():
@@ -55,7 +60,7 @@ func _button(text_: String, at: Vector2, width: float, action: Callable) -> void
 	var b := Button.new()
 	b.text = text_
 	b.position = at
-	b.size = Vector2(width,62 if title_mode else 56)
+	b.size = Vector2(width,62 if title_mode else 51)
 	b.modulate.a = 0.0 # Native hit area, focus and press; paint is shared below.
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_stage.add_child(b)
@@ -73,8 +78,8 @@ func _build() -> void:
 		_stage.remove_child(b)
 		b.queue_free()
 	_buttons.clear()
-	var y := 332 if title_mode else 214
-	var x := 65 if title_mode else 64
+	var y := 332.0 if title_mode else PAUSE_BUTTON_ORIGIN.y
+	var x := 65.0 if title_mode else PAUSE_BUTTON_ORIGIN.x
 	if _confirm_exit:
 		_button("Назад",Vector2(x,y),208,_show_exit.bind(false))
 		_button("В главное меню",Vector2(x,y+74),291,func():exit_requested.emit())
@@ -86,9 +91,9 @@ func _build() -> void:
 		_button("Настройки",Vector2(x+24,y+76),260,_show_settings.bind(true))
 		_button("Выход",Vector2(x+48,y+152),157,func():get_tree().quit())
 	else:
-		_button("Продолжить",Vector2(x,y),292,func():resume_requested.emit())
-		_button("Настройки",Vector2(x,y+74),255,_show_settings.bind(true))
-		_button("Выход",Vector2(x,y+148),157,_show_exit.bind(true))
+		_button("Продолжить",Vector2(x,y),278,func():resume_requested.emit())
+		_button("Настройки",Vector2(x+15,y+62),250,_show_settings.bind(true))
+		_button("Выход",Vector2(x+30,y+124),159,_show_exit.bind(true))
 	for i in _buttons.size():
 		var b := _buttons[i]
 		b.focus_previous = b.get_path_to(_buttons[posmod(i-1,_buttons.size())])
@@ -151,15 +156,17 @@ func _label(words: String, at: Vector2, point_size: int, tint: Color = TEXT, pix
 
 func _paint() -> void:
 	if not title_mode:
-		var rail := _step(Rect2(44,118,328,366),16)
-		_stage.draw_colored_polygon(rail,Color("#201538ef"))
-		_outline(rail,Color("#9860b8"),2)
+		if _confirm_exit or _settings:
+			var rail := _step(Rect2(44,178,321,291),14)
+			_stage.draw_colored_polygon(rail,Color("#201538f5"))
+			_outline(rail,Color("#9860b8"),1)
 		if _confirm_exit:
-			_label("Выйти из игры?",Vector2(67,166),21,TEXT,true)
-			_label("Текущий сеанс завершится",Vector2(67,192),17,PALE)
+			_label("Выйти из игры?",Vector2(61,228),21,TEXT,true)
+			_label("Текущий сеанс завершится",Vector2(61,257),17,PALE)
 		else:
-			_label("ПАУЗА",Vector2(67,180),34,TEXT,true)
-	if not title_mode or _settings:
+			_label("ПАУЗА",Vector2(61,254),37,TEXT,true)
+		_paint_pause_guide()
+	elif _settings:
 		_paint_guide()
 	for i in _buttons.size():
 		_paint_button(_buttons[i],i)
@@ -171,12 +178,16 @@ func _paint_button(b: Button, index: int) -> void:
 	var rim := Color("#ffa4ff") if active else Color("#b899db")
 	var points := _step(r,10)
 	# Flat fill; focus is a thin emission line, not a raised edge or shadow.
-	if active:
-		_outline(points,Color(0.94,0.27,1.0,0.16),10)
-		_outline(points,Color(0.94,0.27,1.0,0.38),5)
-	_stage.draw_colored_polygon(points,Color("#38195a") if active else Color("#211a44"))
-	_outline(points,rim,2.0)
-	var pos := r.position+Vector2(24,r.size.y*0.5-5)
+	if title_mode:
+		if active:
+			_outline(points,Color(0.94,0.27,1.0,0.16),10)
+			_outline(points,Color(0.94,0.27,1.0,0.38),5)
+		_stage.draw_colored_polygon(points,Color("#38195a") if active else Color("#211a44"))
+	else:
+		rim = Color("#edb0f4") if active else Color("#9f84bf")
+		_stage.draw_colored_polygon(points,Color("#4b2b64") if active else Color("#251c3e"))
+	_outline(points,rim,2.0 if title_mode or active else 1.0)
+	var pos := r.position+Vector2(24,r.size.y*0.5-5 if title_mode else r.size.y*0.5)
 	if not _settings and not _confirm_exit and index==0:
 		_stage.draw_colored_polygon(PackedVector2Array([pos+Vector2(-5,-8),pos+Vector2(9,0),pos+Vector2(-5,8)]),rim)
 	elif not _settings and not _confirm_exit and index==1:
@@ -189,7 +200,7 @@ func _paint_button(b: Button, index: int) -> void:
 		_stage.draw_line(pos+Vector2(0,-11),pos,rim,2,true)
 	else:
 		_stage.draw_circle(pos,3,rim)
-	var size_px := 20 if title_mode else 22
+	var size_px := 20
 	if not title_mode or _settings:
 		while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-56:
 			size_px -= 1
@@ -213,3 +224,27 @@ func _paint_guide() -> void:
 		var w := ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
 		_label(key,origin+Vector2((108-w)*0.5,23),17,CYAN)
 		_label(entries[i][1],origin+Vector2(120,23),17,TEXT)
+
+func _paint_pause_guide() -> void:
+	var box := PAUSE_GUIDE_RECT
+	var panel := _step(box,16)
+	_stage.draw_colored_polygon(panel,Color("#241a39f5"))
+	_outline(panel,Color("#b494d0"),1)
+	var left := box.position.x + 28.0
+	var top := box.position.y
+	_label("УПРАВЛЕНИЕ",Vector2(left,top+53),26,TEXT,true)
+	_stage.draw_line(Vector2(left,top+75),Vector2(box.end.x-28.0,top+75),Color("#715687"),1)
+	var entries := Controls.guide()
+	var per_column := ceili(entries.size() / 2.0)
+	var body_font := ThemeDB.fallback_font
+	for i in entries.size():
+		var column := floori(float(i) / per_column)
+		var row := i % per_column
+		var origin := Vector2(left+column*(PAUSE_COLUMN_WIDTH+4),top+111+row*40)
+		var key: String = entries[i][0]
+		var w := body_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,PAUSE_GUIDE_FONT_SIZE).x
+		_label(key,origin+Vector2((PAUSE_KEY_WIDTH-w)*.5,0),PAUSE_GUIDE_FONT_SIZE,PALE)
+		_label(entries[i][1],origin+Vector2(PAUSE_KEY_WIDTH+11,0),PAUSE_GUIDE_FONT_SIZE)
+		if row < per_column-1 and i+1 < entries.size():
+			_stage.draw_line(origin+Vector2(0,14),origin+Vector2(PAUSE_COLUMN_WIDTH-12,14),
+				Color("#4e3a63"),1)
