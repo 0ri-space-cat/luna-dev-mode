@@ -13,6 +13,22 @@ func _key(world: Node, code: Key) -> void:
 	world._input(event)
 
 
+func _drag(source: Vector2, dest: Vector2) -> void:
+	var press := InputEventMouseButton.new()
+	press.position = source
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	root.push_input(press,true)
+	var travel := InputEventMouseMotion.new()
+	travel.position = dest
+	travel.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(travel,true)
+	var release := InputEventMouseButton.new()
+	release.position = dest
+	release.button_index = MOUSE_BUTTON_LEFT
+	root.push_input(release,true)
+
+
 func _capture(path: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -106,7 +122,30 @@ func _test() -> void:
 	var printed = world.entities.get_entity("REMOTE_VIAL_1")
 	assert(is_instance_valid(printed) and not printed.stowed and printed.food_effects == brewed_effects)
 	if not proof.is_empty(): await _capture(proof.path_join("02-printed.jpg"))
-	print("MEADOWS MIA OK — recipe gate, no split brew, no full-bag loss, healing and printer")
+	# A printed bottle must be retrievable through the real bag gesture.
+	# A blocked destination must not consume it or fabricate a new instance.
+	assert(world.hud.bag_open)
+	var slot: int = world.backpack.items.find("")
+	assert(slot >= 0 and printed.motion.grounded)
+	var drag_from: Vector2 = printed.get_meta(&"loose_art").get_global_transform_with_canvas().origin
+	var bag_position: Vector2 = world.hud.slot_visual_rect(slot).get_center()
+	assert(world.backpack.set_solid(slot,false))
+	_drag(drag_from,bag_position)
+	assert(not printed.stowed and world.backpack.items.count("REMOTE_VIAL_1")==0)
+	assert(world.entities.get_entity("REMOTE_VIAL_1")==printed)
+	assert(world.backpack.set_solid(slot,true))
+	_drag(drag_from,bag_position)
+	assert(printed.stowed and world.backpack.items.count("REMOTE_VIAL_1")==1)
+	assert(world.entities.get_entity("REMOTE_VIAL_1")==printed)
+	world.actor.record.set_parameter("health",41)
+	world.hud.slot_selected = slot
+	_key(world,KEY_E)
+	assert(int(world.actor.get_parameter("health"))==66 and world.actor.alchemy_regen_remaining==12.0)
+	assert(not world.backpack.items.has("REMOTE_VIAL_1") and world.entities.get_entity("REMOTE_VIAL_1")==null)
+	_key(world,KEY_E)
+	assert(int(world.actor.get_parameter("health"))==66, "An empty slot cannot use the printed potion twice")
+	if not proof.is_empty(): await _capture(proof.path_join("03-used-printed-copy.jpg"))
+	print("MEADOWS MIA OK — recipe gate, no split brew, no full-bag loss, healing and printer, blocked pickup preserves print, printed copy heals exactly once")
 	world.queue_free()
 	await process_frame
 	quit(0)
