@@ -56,7 +56,8 @@ func _test() -> void:
 	var giant := await _pace(scene,8.0)
 	var restored := await _pace(scene,1.0)
 	assert(giant.distance < normal.distance * .8 and giant.distance > normal.distance * .65)
-	assert(is_zero_approx(normal.peak) and giant.peak > .7 and giant.peak <= 3.0)
+	assert(is_zero_approx(normal.peak) and giant.peak > 3.0 and giant.peak <= scene.FOX_TREMOR_MAX_PX,
+		"Giant footsteps must clear the former shake cap, while normal steps stay still.")
 	assert(absf(restored.distance - normal.distance) < .1 and is_zero_approx(restored.peak))
 	var slow := await _pace(scene,1.0,.46,85)
 	var heavy_walk := await _pace(scene,5.0,.46,85)
