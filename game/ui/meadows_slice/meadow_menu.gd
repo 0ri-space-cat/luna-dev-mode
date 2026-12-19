@@ -6,8 +6,7 @@ signal exit_requested
 
 const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const TitleArt = preload("res://assets/meadows_slice/ui/menu/luna-title.jpg")
-const TitleWater = preload("res://assets/meadows_slice/ui/menu/luna-title-water.gdshader")
+const TitleMotion = preload("res://ui/meadows_slice/meadow_title_motion.gd")
 const TEXT := Color("#fff1ff")
 const PALE := Color("#d2b7ec")
 const PINK := Color("#f383ff")
@@ -27,13 +26,8 @@ func _ready() -> void:
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
 	if title_mode:
-		var art := Sprite2D.new()
-		art.texture = TitleArt
-		art.centered = false
+		var art := TitleMotion.new()
 		art.show_behind_parent = true
-		var water := ShaderMaterial.new()
-		water.shader = TitleWater
-		art.material = water
 		_stage.add_child(art)
 	_stage.draw.connect(_paint)
 	resized.connect(_layout)

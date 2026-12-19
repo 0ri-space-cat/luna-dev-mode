@@ -24,19 +24,16 @@ void fragment() {
 	falls = max(falls,window_mask(px,vec2(936.0,427.0),vec2(991.0,503.0)));
 	falls = max(falls,window_mask(px,vec2(1133.0,321.0),vec2(1181.0,430.0)));
 	falls = max(falls,window_mask(px,vec2(1197.0,193.0),vec2(1237.0,337.0)));
-	float pond = window_mask(px,vec2(869.0,500.0),vec2(1111.0,590.0));
+	// Only the falling columns move. The waterline and all character
+	// silhouettes in front of the river keep the original painted contours.
+	float fall_bottom_fade = 1.0 - smoothstep(478.0,499.0,px.y);
+	falls *= fall_bottom_fade;
 	float ribbon_phase = px.y*0.13 - TIME*7.0 + px.x*0.052 + sin(px.x*0.22)*0.46;
-	float wave_phase = px.x*0.088 + px.y*0.263 - TIME*5.2;
-	vec2 offset = vec2((sin(wave_phase)*2.9 + sin(px.y*.21 + TIME*3.1)*1.25)*pond,
-		sin(ribbon_phase)*3.2*falls + sin(wave_phase)*0.8*pond);
+	vec2 offset = vec2(0.0, sin(ribbon_phase)*3.1*falls);
 	vec3 moving = texture(TEXTURE,UV+offset*TEXTURE_PIXEL_SIZE).rgb;
-	float current = clamp(falls + pond,0.0,1.0)*water;
-	vec3 rgb = mix(still.rgb,moving,current*0.84);
-	// Descending highlights on the falls, and thin diagonal reflections in the pond.
+	vec3 rgb = mix(still.rgb,moving,falls*water*0.82);
 	float edgefoam = pow(max(0.0, sin(ribbon_phase)),5.0) * (0.66 + 0.34*sin(px.x*0.6+TIME*3.2));
-	float wavecrest = pow(max(0.0, sin(wave_phase)),10.0) * (0.53 + 0.47*sin(px.x*0.043 + TIME*1.9));
-	float glints = water*(edgefoam*falls*0.23 + wavecrest*pond*0.20);
-	rgb = mix(rgb,vec3(0.49,0.95,1.0),clamp(glints,0.0,0.24));
+	rgb = mix(rgb,vec3(0.49,0.95,1.0),water*edgefoam*falls*0.20);
 	float stars = star(px,vec2(1032.0,267.0),0.25) + star(px,vec2(1120.0,80.0),2.7)
 		+ star(px,vec2(53.0,226.0),4.3);
 	rgb += stars * vec3(0.22,0.17,0.30);
