@@ -20,7 +20,13 @@ func _edit_size(raw: float) -> void:
 	# Aim at the visible feet, not the giant's off-screen head.
 	var point: Vector2 = root.get_canvas_transform() * fox.global_position
 	assert(world._open_ordinary_item(point) and world._target == fox.entity_id)
-	world.editor.submitted.emit(fox.entity_id,{"size":raw})
+	world.editor.show_tab("Физика")
+	var size := world.editor.controls["size"] as HSlider
+	var field := size.get_parent().get_node("ValueInput") as LineEdit
+	field.text = str(int(raw))
+	field.text_changed.emit(field.text)
+	assert(is_equal_approx(float(world.editor.pending["size"]),raw))
+	world.editor.submitted.emit(fox.entity_id, world.editor.pending.duplicate())
 	assert(not world.editor.visible,str(world.editor.validation_error))
 
 
@@ -61,12 +67,15 @@ func _test() -> void:
 	var before: Vector2 = fox.position
 	assert(fox.set_parameter("target_group","LUNA"))
 	assert(fox.set_parameter("behavior_mode","CHASE"))
+	var peak_shake := 0.0
 	for i in 55:
 		var step: Vector2 = fox.position
 		await physics_frame
 		assert(fox.position.distance_to(step) < 6.0 and fox.motion.grounded and fox.recoveries == 0)
 		assert(world.Ground.contains(fox.position))
+		peak_shake = maxf(peak_shake,absf(world.cam.offset.y) * world.cam.zoom.y)
 	assert(fox.position.x > before.x + 4.0)
+	assert(peak_shake > 3.0, "A real giant footfall should shake the world by more than the old maximum: %s" % peak_shake)
 	assert(fox.position.distance_to(luna.position) >= fox.foot_radius()+luna.foot_radius())
 	assert(fox.set_parameter("behavior_mode","IDLE"))
 	await _capture("02-гигант-шаг")
@@ -74,5 +83,26 @@ func _test() -> void:
 	await _ticks(100)
 	assert(fox.get_parameter("size") == 1.0 and is_equal_approx(fox.foot_radius(),original_radius))
 	await _capture("03-лиса-снова-обычная")
+	# A giant candidate at this closer position must keep the typed
+	# million but take only the largest real footprint that can fit.
+	fox.position = Vector2(550,390)
+	fox.motion.reset_on_surface(fox.position,0.0)
+	luna.position = Vector2(650,390)
+	luna.motion.reset_on_surface(luna.position,0.0)
+	await _ticks(5)
+	var before_fit: Vector2 = fox.position
+	assert(not fox.can_set_size(GIANT))
+	_edit_size(1000000.0)
+	var fitted: float = fox.body_size
+	assert(fitted > 2.0 and fitted < GIANT and fox.position.distance_to(before_fit) < .02)
+	assert(fox.position.distance_to(luna.position) >= fox.foot_radius()+luna.foot_radius())
+	assert(not fox.can_set_size(fitted + .02), "The bounded response uses all available room")
+	assert(world._open_ordinary_item(root.get_canvas_transform() * fox.global_position))
+	world.editor.show_tab("Физика")
+	var fit_slider := world.editor.controls["size"] as HSlider
+	var fit_label := fit_slider.get_parent().get_node("ValueInput") as LineEdit
+	assert(fit_label.text == "1\u202F000\u202F000", "The player still sees the number they entered")
+	world.close_target()
+	print("Camera shake peak: ", peak_shake, "; locally fitted size: ", fitted)
 	print("MEADOWS GIANT FAUNA OK: maximum size has a real footprint, is deliberately cropped, can walk and shrink again")
 	quit(0)

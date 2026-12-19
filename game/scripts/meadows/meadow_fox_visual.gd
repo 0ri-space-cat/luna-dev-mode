@@ -251,8 +251,13 @@ func _physics_process(dt: float) -> void:
 	if not body.get_parameter("alive") or body.get_parameter("asleep"):
 		frame_idx = 3
 	elif travel.length() > .17:
+		var previous_step := floori(gait / step_distance) % 4
 		gait += travel.length()
-		frame_idx = [0,1,0,2][floori(gait/step_distance)%4]
+		var step := floori(gait / step_distance) % 4
+		frame_idx = [0,1,0,2][step]
+		if step != previous_step and frame_idx == 0 and body.motion.grounded \
+				and not body.direction.is_zero_approx() and travel.dot(body.direction.normalized()) > .17 and travel.length() < 12.0:
+			paw_contact.emit(body.global_position, body.body_size)
 		if absf(travel.x) > .08: _facing = travel.x < 0
 	elif fposmod(phase,blink_period) > blink_period - .17:
 		frame_idx = 3
@@ -393,8 +398,8 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_fox_step_phase = fposmod(_fox_step_phase + minf(travel.length()/stride,dt*22.0),4.0)
 		var step := floori(_fox_step_phase)
 		index = [0,1,0,2][step]
-		# Each return to the planted pose is a footfall, not an idle timer.
-		if step != previous_step and index == 0 and not body.direction.is_zero_approx() \
+		# Each change of support is a footfall, not an idle timer.
+		if step != previous_step and not body.direction.is_zero_approx() \
 				and travel.dot(body.direction.normalized()) > .21 and travel.length() < 12.0:
 			paw_contact.emit(body.global_position, body.body_size)
 		force = .70 if pose == "walk" else 1.0

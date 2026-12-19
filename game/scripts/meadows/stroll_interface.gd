@@ -88,8 +88,8 @@ var _health_known := {} # Instance ids, not species or names.
 var _health_sprite_bounds := {}
 var _fox: EntityBody
 var _fox_cel: Sprite2D
-const FOX_TREMOR_DURATION := .19
-const FOX_TREMOR_MAX_PX := 3.0
+const FOX_TREMOR_DURATION := .27
+const FOX_TREMOR_MAX_PX := 10.0
 var _fox_tremor_age := FOX_TREMOR_DURATION
 var _fox_tremor_peak := 0.0
 var _fox_contact: Sprite2D
@@ -353,7 +353,6 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	if kind == "fox":
 		sprite.fox_motion = true
 		sprite.ground_contact = body.get_meta(&"meadow_ground_contact", null) as Sprite2D
-		sprite.paw_contact.connect(_fox_paw_contact)
 	else:
 		sprite.cels.assign(TURTLE_CELS)
 		sprite.coat_masks.assign(TurtleCoat.MASKS)
@@ -363,6 +362,7 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 		sprite.visual_height = 81.0
 		sprite.step_distance = 4.0
 		sprite.blink_period = 5.2
+	sprite.paw_contact.connect(_fox_paw_contact)
 	body.add_child(sprite)
 	return sprite
 
@@ -596,9 +596,9 @@ func _fox_paw_contact(foot: Vector2, body_scale: float) -> void:
 	if not is_instance_valid(cam) or _fox_tremor_blocked():
 		return
 	var screen := get_viewport().get_canvas_transform() * foot
-	if not get_viewport_rect().grow(16.0).has_point(screen):
+	if not get_viewport_rect().grow(16.0 + body_scale * 10.0 * cam.zoom.x).has_point(screen):
 		return
-	var amount := FOX_TREMOR_MAX_PX * smoothstep(2.0, 10.0, body_scale)
+	var amount := FOX_TREMOR_MAX_PX * smoothstep(2.0, MeadowParameters.GIANT_SIZE, body_scale)
 	if amount > 0.0:
 		_fox_tremor_age = 0.0
 		_fox_tremor_peak = amount
@@ -626,7 +626,7 @@ func _update_fox_tremor(dt: float) -> void:
 		cam.offset.y = 0.0
 		return
 	# A short downward/upward kick on the world camera. The HUD has its own canvas.
-	var kick := sin(t * TAU * 1.4) * pow(1.0 - t, 2.0) * _fox_tremor_peak / cam.zoom.y
+	var kick := sin(t * TAU * 1.15) * pow(1.0 - t, 1.65) * _fox_tremor_peak / cam.zoom.y
 	var center := cam.get_screen_center_position().y - cam.offset.y
 	var half := get_viewport_rect().size.y / (2.0 * cam.zoom.y)
 	cam.offset.y = _camera_axis(center + kick, half, CAMERA_ART.position.y, CAMERA_ART.end.y) \
@@ -1430,6 +1430,27 @@ func _add_arcade_dial(field: Dictionary, body: EntityBody) -> void:
 		else ArcadeDial.reading(actual,policy)
 
 
+func _largest_fitting_giant_size(body: EntityBody, requested: float, field: Dictionary) -> float:
+	var current := float(body.get_parameter("size"))
+	if requested <= current or not body.can_set_size(current):
+		return requested
+	# Snap down to the actual storage grid before checking. The fallback stays
+	# at this exact position; it never pushes Luna away or moves the creature.
+	var step := float(field["step"])
+	var low := ceili((current - .00001) / step)
+	var high := floori((requested + .00001) / step)
+	var best := current
+	while low <= high:
+		var middle := floori((low + high) * .5)
+		var candidate := middle * step
+		if body.can_set_size(candidate):
+			best = candidate
+			low = middle + 1
+		else:
+			high = middle - 1
+	return best
+
+
 func _submit_wand_editor(id: String, values: Dictionary) -> void:
 	if id != _target:
 		return
@@ -1450,8 +1471,11 @@ func _submit_wand_editor(id: String, values: Dictionary) -> void:
 				var dial := clampf(roundf(float(raw)*10.0)*.1,policy["lo"],ArcadeDial.MAX_LABEL)
 				edits[key] = ArcadeDial.response(dial,policy)
 				if key == "size" and not body.can_set_size(edits[key]):
-					editor.reject_value(key,"Здесь не хватает места.")
-					return
+					if policy.has("giant") and float(edits[key]) > float(policy["cap"]):
+						edits[key] = _largest_fitting_giant_size(body, edits[key], field)
+					if not body.can_set_size(edits[key]):
+						editor.reject_value(key,"Здесь не хватает места.")
+						return
 				chosen[key] = dial
 	if not commit_target(id,edits) or chosen.is_empty():
 		return
