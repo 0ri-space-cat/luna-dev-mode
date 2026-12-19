@@ -28,6 +28,10 @@ func _run() -> void:
 	assert(guide.slice(0,7).map(func(entry):return entry[0]) == ["W A S D","Shift","Пробел","ЛКМ","Enter",
 		Controls.key_name(Controls.ITEM),Controls.key_name(Controls.TOOL)])
 	assert(not guide.any(func(entry):return entry[1] == "Выбор стихии"))
+	assert(guide[3] == ["ЛКМ", "Применить инструмент"])
+	assert(guide[4] == ["Enter", "Окно инструмента"])
+	assert(not guide.any(func(entry):return entry[0].to_lower() == "tab" or "взлом" in entry[1].to_lower()))
+	assert(ThemeDB.fallback_font.get_string_size(guide[3][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x < 243.0)
 	assert(change_scene_to_file(TITLE) == OK)
 	await _frames(3)
 	var menu: Control = current_scene.get_child(0)
