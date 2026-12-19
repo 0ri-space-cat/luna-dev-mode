@@ -65,11 +65,19 @@ func _test() -> void:
 	assert(meadow._target_preview_id == fox.entity_id and meadow._target_preview.visible)
 	var contour = meadow._target_preview
 	assert(contour.get_parent() == meadow._fox_cel and contour.show_behind_parent)
-	var ink_before: Color = contour.material.get_shader_parameter("ink")
-	var rain_color: Color = meadow.PinkRain.editor_ink(meadow._target_preview_clock, meadow._wand_preview_inks)
-	assert(ink_before.s > rain_color.s and is_equal_approx(ink_before.h, rain_color.h))
-	meadow._step_target_preview(fox_point, .8)
-	assert(contour.material.get_shader_parameter("ink") != ink_before, "The preview shares the rain's changing palette")
+	# Check all four stops and an actual in-between hue. The solid stroke
+	# uses the rain's RGB verbatim; neither neon nor white tint is allowed.
+	for step in range(4):
+		meadow._target_preview_clock = step * .8
+		meadow._step_target_preview(fox_point, 0.0)
+		var ink: Color = contour.material.get_shader_parameter("ink")
+		assert(ink.is_equal_approx(meadow._wand_preview_inks[step]))
+	meadow._target_preview_clock = 0.0
+	meadow._step_target_preview(fox_point, .4)
+	var between: Color = contour.material.get_shader_parameter("ink")
+	var midpoint: Color = meadow._wand_preview_inks[0].lerp(meadow._wand_preview_inks[1], .5)
+	assert(between.is_equal_approx(midpoint), "The color must interpolate, not jump")
+	meadow._step_target_preview(fox_point, .4)
 	await _shot("01-палочка-лиса")
 	meadow._step_target_preview(fox_point, .8)
 	await _shot("02-палочка-новый-цвет")
@@ -111,6 +119,8 @@ func _test() -> void:
 	assert(not contour.visible, "The Remote cannot edit a creature it does not support")
 	_move(fox_point)
 	assert(meadow._target_preview_id == fox.entity_id and contour.visible)
+	var remote_ink: Color = contour.material.get_shader_parameter("ink")
+	assert(remote_ink.is_equal_approx(meadow.PinkRain.editor_ink(meadow._target_preview_clock, meadow.Remote.EDITOR_ROSES)))
 	await _shot("04-пульт-лиса")
 	_key_once(KEY_TAB)
 	assert(meadow.remote.mode == "appearance" and not contour.visible)
