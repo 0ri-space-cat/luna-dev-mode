@@ -98,6 +98,13 @@ static func response(dial: float, policy: Dictionary) -> float:
 	# final decades taper into the engine limit instead of jumping to it.
 	var t := log(clampf(dial,end,RESPONSE_END)/end)/log(RESPONSE_END/end)
 	var eased := 1.0 - pow(1.0-t, 1.2)
+	if policy.has("giant"):
+		# Steeper first decades make giants easy to reach without flattening
+		# the upper range. The offset keeps the join at 7 continuous.
+		const OFFSET := .011
+		const EXPONENT := .4
+		var start := pow(OFFSET, EXPONENT)
+		eased = (pow(t + OFFSET, EXPONENT) - start) / (pow(1.0 + OFFSET, EXPONENT) - start)
 	return lerpf(shoulder, float(policy.get("giant",policy["cap"])), eased)
 
 
