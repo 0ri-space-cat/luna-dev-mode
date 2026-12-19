@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
+#include "res://assets/meadows_slice/characters/magnified_ink.gdshaderinc"
 uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 #include "res://assets/meadows_slice/characters/fauna_coat.gdshaderinc"
 varying vec4 tint;
@@ -10,6 +11,16 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = texture(TEXTURE, UV);
+	// Raw UV scale is used for the gate, so wagging tails cannot flicker.
+	float texels_per_pixel = max(length(dFdx(UV) / TEXTURE_PIXEL_SIZE),
+		length(dFdy(UV) / TEXTURE_PIXEL_SIZE));
+	float ink_amount = magnified_ink_amount(texel, texels_per_pixel);
+	if (ink_amount > 0.0) {
+		vec2 p = TEXTURE_PIXEL_SIZE * 0.88;
+		texel.rgb = magnified_ink(texel, texture(TEXTURE, UV - vec2(p.x, 0.0)),
+			texture(TEXTURE, UV + vec2(p.x, 0.0)), texture(TEXTURE, UV - vec2(0.0, p.y)),
+			texture(TEXTURE, UV + vec2(0.0, p.y)), ink_amount);
+	}
 	texel.rgb = coated(texel.rgb, UV);
 	COLOR = texel * tint;
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));

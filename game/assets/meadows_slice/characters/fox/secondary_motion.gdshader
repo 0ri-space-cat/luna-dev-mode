@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
+#include "res://assets/meadows_slice/characters/magnified_ink.gdshaderinc"
 #include "res://assets/meadows_slice/characters/fox/motion_uv.gdshaderinc"
 uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 // Source-pixel pose is unchanged at the paws and face. Only the free end of
@@ -28,6 +29,16 @@ float face_stroke(vec2 p, vec2 a, vec2 b, float radius) {
 void fragment() {
 	vec2 uv = meadow_fox_motion_uv(UV, tail_phase, tail_amount, sniff);
 	vec4 texel = texture(TEXTURE, uv);
+	// Raw UV scale is used for the gate, so wagging tails cannot flicker.
+	float texels_per_pixel = max(length(dFdx(UV) / TEXTURE_PIXEL_SIZE),
+		length(dFdy(UV) / TEXTURE_PIXEL_SIZE));
+	float ink_amount = magnified_ink_amount(texel, texels_per_pixel);
+	if (ink_amount > 0.0) {
+		vec2 p = TEXTURE_PIXEL_SIZE * 0.88;
+		texel.rgb = magnified_ink(texel, texture(TEXTURE, uv - vec2(p.x, 0.0)),
+			texture(TEXTURE, uv + vec2(p.x, 0.0)), texture(TEXTURE, uv - vec2(0.0, p.y)),
+			texture(TEXTURE, uv + vec2(0.0, p.y)), ink_amount);
+	}
 	texel.rgb = coated(texel.rgb, uv);
 	if (alarm > .001) {
 		vec2 face = uv / TEXTURE_PIXEL_SIZE - face_offset;
