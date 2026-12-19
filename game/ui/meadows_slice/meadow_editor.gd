@@ -463,22 +463,12 @@ func show_tab(tab: String) -> void:
 					show_tab.call_deferred(tab))
 			else:
 				drop.item_selected.connect(func(idx: int): pending[key] = drop.get_item_metadata(idx))
-			drop.fit_to_longest_item = false
-			drop.clip_text = true
-			drop.add_theme_font_override("font",PIXEL)
-			drop.add_theme_font_size_override("font_size",8)
-			for state in ["normal","hover","pressed","disabled","hover_pressed"]:
-				var skin := StyleBoxFlat.new()
-				skin.bg_color = Color("#321c4d") if state == "normal" else Color("#593775")
-				skin.set_corner_radius_all(5)
-				skin.content_margin_left = 3
-				skin.content_margin_right = 3
-				skin.content_margin_top = 1
-				skin.content_margin_bottom = 1
-				drop.add_theme_stylebox_override(state,skin)
-			drop.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+			_choice_dropdown(drop)
+			# Give the selected value the same readable weight as a relation card.
+			field_label.size.x = 101
+			_set_row_caption(row,false)
 			row.add_child(drop)
-			_layout(drop,Rect2(170,1,74,24))
+			_layout(drop,Rect2(134,1,110,24))
 			controls[key] = drop
 			if field.has("focus_target") and value in ["FOLLOW","CHASE","FLEE"]:
 				_focus_target_control(field["focus_target"],str(value))
@@ -578,11 +568,7 @@ func _focus_target_control(field: Dictionary, mode: String) -> void:
 	list.add_child(row)
 	_label(row,Rect2(34,0,110,26),{"FOLLOW":"За кем","CHASE":"Кого","FLEE":"От кого"}[mode],9)
 	var drop := OptionButton.new()
-	drop.fit_to_longest_item = false
-	drop.clip_text = true
-	_relation_button(drop,7)
-	drop.add_theme_font_override("font",_dial_long_font)
-	_relation_popup(drop.get_popup())
+	_choice_dropdown(drop)
 	for option: Dictionary in field["choices"]:
 		var id: String = option["value"]
 		var index := drop.item_count
@@ -592,8 +578,16 @@ func _focus_target_control(field: Dictionary, mode: String) -> void:
 			drop.select(index)
 	drop.item_selected.connect(func(index: int):pending["target_group"] = drop.get_item_metadata(index))
 	row.add_child(drop)
-	_layout(drop,Rect2(151,2,94,22))
+	_layout(drop,Rect2(134,2,110,22))
 	controls["target_group"] = drop
+
+
+func _choice_dropdown(drop: OptionButton) -> void:
+	drop.fit_to_longest_item = false
+	drop.clip_text = true
+	_relation_button(drop,8)
+	drop.add_theme_font_override("font",_row_font)
+	_relation_popup(drop.get_popup())
 
 
 func _relation_skin(fill: Color, edge: Color) -> StyleBoxFlat:
@@ -651,11 +645,7 @@ func _draw_relationship_cards() -> void:
 		row.tooltip_text = caption
 		var relation := OptionButton.new()
 		relation.name = "RelationValue"
-		relation.fit_to_longest_item = false
-		relation.clip_text = true
-		_relation_button(relation,8)
-		relation.add_theme_font_override("font",_row_font)
-		_relation_popup(relation.get_popup())
+		_choice_dropdown(relation)
 		var codes := RELATION_LABELS.keys()
 		if _relationship_cards[key] == "LOVE":
 			codes.append("LOVE") # Existing old-save disposition stays until edited.
@@ -786,7 +776,7 @@ func _set_row_caption(row: Control, translated: bool) -> void:
 	var label := row.get_meta("caption") as Label
 	var words := str(row.get_meta("russian_caption" if translated else "latin_caption"))
 	var points := ROW_LABEL_PT
-	while points > 7 and _row_font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > ROW_LABEL_BOUNDS.size.x:
+	while points > 7 and _row_font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > label.size.x:
 		points -= 1
 	label.add_theme_font_size_override("font_size",points)
 	label.text = words
