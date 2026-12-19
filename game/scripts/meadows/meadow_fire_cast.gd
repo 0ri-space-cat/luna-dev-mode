@@ -26,12 +26,17 @@ const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
 class BurnCue extends Node2D:
-	# A single layered silhouette lives behind the actual animated creature.
+	# Layered flames live behind the actual animated creature.
 	var phase := 0.0
 	var strength := 0.0
 	var target_bounds := Rect2()
 	var rim := PackedVector2Array()
 	var legacy_rim_alpha := 1.0
+	const TONGUES := [
+		Vector3(.18, 0, .84), Vector3(.47, 0, 1.02), Vector3(.76, 0, .77),
+		Vector3(.61, -1, 1.00), Vector3(.69, 1, .88),
+		Vector3(.90, -1, .82), Vector3(.92, 1, .75),
+	]
 
 	func _curve(points: PackedVector2Array, a: Vector2, b: Vector2, c: Vector2) -> void:
 		var from := points[-1]
@@ -48,6 +53,49 @@ class BurnCue extends Node2D:
 		_curve(p,base+Vector2(width*.16,height*.06),base+Vector2(-width*.17,height*.06),p[0])
 		draw_colored_polygon(p,tint)
 
+	# Sample along the existing pose's outline, not along the ground below it.
+	# The texture-based rim still owns the precise edge; these larger accents
+	# sit behind the pose, so they cannot paint over the eyes or line art.
+	func _boundary(lane: float, side: int) -> Vector2:
+		var vertical := side == 0
+		var p := target_bounds.position + target_bounds.size * (Vector2(lane, 0.0) if vertical else Vector2(0.5, lane))
+		var along := p.x if vertical else p.y
+		var hit := INF if side <= 0 else -INF
+		for j in range(1, rim.size()):
+			var a := rim[j - 1]
+			var b := rim[j]
+			if not vertical:
+				a = Vector2(a.y, a.x)
+				b = Vector2(b.y, b.x)
+			if (a.x <= along and along < b.x) or (b.x <= along and along < a.x):
+				var cross := lerpf(a.y, b.y, (along - a.x) / (b.x - a.x))
+				hit = minf(hit, cross) if side <= 0 else maxf(hit, cross)
+		if is_finite(hit):
+			if vertical:
+				p.y = hit
+			else:
+				p.x = hit
+		return p
+
+	func giant_flame_mix() -> float:
+		# The world-space footprint picks the flame layout, not camera zoom.
+		return smoothstep(190.0, 325.0, target_bounds.size.x)
+
+	func _giant_tongues(ink: float) -> void:
+		var w := clampf(target_bounds.size.x * .14, 24.0, 105.0)
+		var h := clampf(target_bounds.size.y * .22, 30.0, 139.0)
+		for i in TONGUES.size():
+			var placement: Vector3 = TONGUES[i]
+			var side := int(placement.y)
+			var root := _boundary(placement.x, side)
+			root += Vector2(-side * w * .09, h * (.27 if side == 0 else .09))
+			var rhythm := .84 + .13 * sin(phase * 8.0 + i * 1.82)
+			var lean := (sin(phase * 6.8 + i * 1.9) * .10 + side * .30) * w
+			var tongue_h := h * rhythm * placement.z
+			_flame(root, w, tongue_h, lean, Color("#d64a41", .8 * ink))
+			_flame(root, w * .75, tongue_h * .88, lean * .83, Color("#ff9249", ink))
+			_flame(root, w * .47, tongue_h * .63, lean * .53, Color("#ffdd78", ink))
+
 	func _draw() -> void:
 		if strength < 0.025 or not target_bounds.has_area():
 			return
@@ -56,24 +104,15 @@ class BurnCue extends Node2D:
 		var height := target_bounds.size.y * (1.14 + shimmer * .065) * lerpf(.52, 1.0, strength)
 		var base := Vector2(target_bounds.get_center().x,target_bounds.end.y-target_bounds.size.y*.05)
 		var sway := sin(phase * 7.0) * width * .13
-		var normal_ink := strength * legacy_rim_alpha
+		var giant_mix := giant_flame_mix()
+		var normal_ink := strength * (1.0 - giant_mix)
 		if normal_ink > .001:
 			_flame(base,width,height,sway,Color("#d64a41",.89*normal_ink))
 			_flame(base,width*.84,height*.92,sway*.76,Color("#ff9249",normal_ink))
 			_flame(base,width*.57,height*.72,sway*.53,Color("#ffdd78",normal_ink))
-		var giant_ink := strength * (1.0 - legacy_rim_alpha)
+		var giant_ink := strength * giant_mix
 		if giant_ink > .001:
-			# Keep the separate tongues of flame legible. Enlarging the
-			# whole backdrop flame into a solid orange slab hides the art.
-			var small_w := minf(width * .29, 103.0)
-			var small_h := minf(height * .34, 111.0)
-			for i in 3:
-				var p := base + Vector2((i - 1) * width * .32, -6.0 * float(i % 2))
-				var rhythm := .84 + .15 * sin(phase * 9.0 + i * 1.7)
-				var lean := sin(phase * 7.0 + i * 1.9) * small_w * .13
-				_flame(p, small_w, small_h * rhythm, lean, Color("#d64a41", .80 * giant_ink))
-				_flame(p, small_w * .79, small_h * rhythm * .88, lean * .76, Color("#ff9249", giant_ink))
-				_flame(p, small_w * .52, small_h * rhythm * .66, lean * .53, Color("#ffdd78", giant_ink))
+			_giant_tongues(giant_ink)
 		# Soft outer amber and one fine highlight; artwork remains in front.
 		if rim.size() > 2 and legacy_rim_alpha > 0.0:
 			draw_polyline(rim,Color("#ff9853",.39*strength*legacy_rim_alpha),8.0,true)
