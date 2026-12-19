@@ -555,7 +555,7 @@ func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0) -> b
 		return false
 	for id: String in view.entities.list_ids():
 		var other := view.entities.get_entity(id) as Body
-		if other != null and other != body and not other.stowed \
+		if other != null and other != body and not other.stowed and not other.ghost_phased \
 				and height < other.motion.elevation + other.body_height() \
 				and other.motion.elevation < height + body.body_height()*ratio \
 				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius()*ratio:

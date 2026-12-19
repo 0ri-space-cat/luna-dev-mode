@@ -131,13 +131,30 @@ func _test() -> void:
 		"Ground drag must not send a zero-gravity item through a portal.")
 	assert(world.entities.get_entity(item.entity_id) == item and not item.stowed)
 	await _capture("03 — Предмет остаётся под курсором")
+	# A phased fox has no body-to-body collision; she must not become an
+	# invisible blocker in the portal's independent placement validator.
+	_at(fox,exit)
+	fox.ghost_phased = true
+	fox.ghost_remaining = 4.0
+	_at(item,start)
+	assert(item.set_parameter("gravity_scale",.60))
+	portals.reset_traveler_trace()
+	await _ticks(2)
+	assert(item.apply_impulse(Vector2(148,0)*item._total_mass(),0.))
+	for i in 35:
+		await physics_frame
+		if crossed[0] == 3:
+			break
+	assert(crossed[0] == 3 and item.position.distance_to(exit) < 14.0,
+		"A phased body does not occupy a portal's exit.")
+	assert(fox.ghost_phased and fox.position.distance_to(exit) < .3)
 	portals.clear_pair()
 	assert(portals.pair_mask() == 0)
 	_at(fox,start)
 	await _ticks(2)
 	assert(fox.apply_impulse(Vector2(150,0)*fox._total_mass(),0.))
 	await _ticks(24)
-	assert(crossed[0] == 2 and fox.position.x < 630.)
+	assert(crossed[0] == 3 and fox.position.x < 630.)
 	print("MEADOWS PORTAL TRAVELERS OK — blocked exit, same prop and gravity, momentum, fox, clear and no ping-pong")
 	world.queue_free()
 	await process_frame
