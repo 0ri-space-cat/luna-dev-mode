@@ -522,7 +522,7 @@ func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
 		return
 	var previous_drive := _route_input
-	if tool_window.visible:
+	if hud.map_large or tool_window.visible:
 		_route_input = Vector2.ZERO
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.physics_tick(dt)
@@ -631,6 +631,8 @@ func _ambient_delta(dt: float) -> float:
 
 
 func _keyboard_movement() -> Vector2:
+	if hud.map_large:
+		return Vector2.ZERO
 	return Vector2.ZERO if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
 
 

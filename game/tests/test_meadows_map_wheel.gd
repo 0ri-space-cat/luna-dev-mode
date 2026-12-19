@@ -133,6 +133,27 @@ func _test() -> void:
 	_mouse(close,true)
 	_mouse(close,false)
 	assert(not hud.catalog_open)
+	_key(KEY_M)
+	assert(hud.map_large)
+	Input.action_press("ui_right")
+	var under_map: Vector2 = scene.actor.position
+	var world_flow: float = scene._water_seconds
+	for i in 45:
+		await physics_frame
+	var hidden_travel: float = scene.actor.position.distance_to(under_map)
+	print("MEADOWS FULL MAP: hidden travel ",hidden_travel)
+	assert(hidden_travel < 0.5,"Keyboard movement must not pass through the full-screen map.")
+	assert(scene._water_seconds > world_flow,"The map blocks walking, not the living world.")
+	var proof := OS.get_environment("MEADOWS_MAP_INPUT_PROOF")
+	if not proof.is_empty():
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(proof)==OK)
+	_key(KEY_ESCAPE)
+	assert(not hud.map_large)
+	for i in 18:
+		await physics_frame
+	Input.action_release("ui_right")
+	assert(scene.actor.position.x > under_map.x+4.0,"Closing the map restores normal input.")
 	scene.set_test_input(Vector2.RIGHT)
 	var start: Vector2 = scene.actor.position
 	for i in 12:
