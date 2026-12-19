@@ -32,6 +32,8 @@ var clock_panel := Glass.new()
 var scanner_panel := Scanner.new()
 const ModuleBank = preload("res://scripts/meadows/meadow_ability_bank.gd")
 var module_bank: ModuleBank
+const ScannerSession = preload("res://scripts/meadows/meadow_scanner_session.gd")
+var scanner_session: ScannerSession
 var tama_shell := Tama.new()
 var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
@@ -59,6 +61,7 @@ var _qa_preview := ""
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
 	module_bank = ModuleBank.new(view.entities, view.commands)
+	scanner_session = ScannerSession.new(module_bank, scanner_panel, view.actor.entity_id)
 	add_child(summons)
 	summons.view = view
 	overlay.add_child(clock_panel)
@@ -431,7 +434,7 @@ func preview(which: String) -> bool:
 	_qa_preview = which
 	match which:
 		"scanner":
-			scanner_panel.present(view.FOX_ID,"Лисичка",_preview_fox_art(),[],[])
+			scanner_session.present(view._fox,"Лисичка",_preview_fox_art())
 		"tamagotchi":
 			_present_tama_example()
 		"catalog":
@@ -482,6 +485,7 @@ func _close_preview() -> void:
 	if _qa_preview.is_empty():
 		return
 	_qa_preview = ""
+	scanner_session.clear()
 	scanner_panel.hide()
 	tama_shell.hide()
 	tama_studio.hide()
