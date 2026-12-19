@@ -55,6 +55,9 @@ const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")
 const Fire = preload("res://scripts/meadows/meadow_fire_cast.gd")
 const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
+const SELF_HACK_HOLD := 3.2
+const SELF_HACK_WINDUP := .22
+const SELF_HACK_SLOP := 16.0
 const MEADOW_HACK_REACH := 248.0
 const MEADOW_HACK_PICK_MARGIN := 12.0
 const MEADOW_FAUNA_COPY_PREFIX := "MEADOWS_FAUNA_COPY_"
@@ -119,6 +122,10 @@ var _effort_exhausted:=false
 var world_clock:=Clock.new()
 var _known_map_points: Dictionary = {}
 var _tab_clock:=-1.0
+var _self_hold := -1.0
+var _self_hold_origin := Vector2.INF
+var _self_windup := -1.0
+var _self_spec := {}
 var _target:=""
 var _fx:=ColorRect.new()
 const ObserverQuery = preload("res://scripts/runtime2d/observer_query_2d.gd")
@@ -822,6 +829,7 @@ func _process(dt: float) -> void:
 		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
+	_step_self_hack(dt)
 	if _fx.visible:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
@@ -958,15 +966,73 @@ func hold_step(dt: float) -> void:
 		_tab_clock=-1.0
 		hud.surveying=true
 
+
+func _can_hold_self_hack(point: Vector2) -> bool:
+	return can_pick_advanced() and _can_use_scene_controls() and not get_tree().paused \
+		and observer.luna_eyes_open and not _underside_figure_active and not hud.catalog_open \
+		and _drag_id.is_empty() and not _pane_motion.dragging and not _selected_pocket() \
+		and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) \
+		and (not is_instance_valid(remote) or not remote.has_focus_mode()) \
+		and get_viewport_rect().has_point(point) and hud.hit(point).is_empty() \
+		and world_hit(point).is_empty() and not is_instance_valid(_pick_ordinary_item(point))
+
+
+func _clear_self_hold() -> void:
+	_self_hold = -1.0
+	_self_hold_origin = Vector2.INF
+
+
+func _start_self_hold(point: Vector2) -> bool:
+	if not _can_hold_self_hack(point):
+		return false
+	_self_hold = 0.0
+	_self_hold_origin = point
+	return true
+
+
+func _step_self_hack(dt: float) -> void:
+	if _self_windup >= 0.0:
+		_self_windup += dt
+		moon.show_cast(&"south", moon.CAST_READY if _self_windup < .12 else moon.CAST_MIDDLE, actor.motion.elevation)
+		if _self_windup >= SELF_HACK_WINDUP:
+			_self_windup = -1.0
+			set_hack_backdrop(true)
+			_open_window("LUNA", _self_spec, luna_screen(), true)
+			_self_spec = {}
+		return
+	if _self_hold < 0.0:
+		return
+	if not _can_hold_self_hack(_aim_pointer) or _aim_pointer.distance_to(_self_hold_origin) > SELF_HACK_SLOP:
+		_clear_self_hold()
+		return
+	_self_hold += dt
+	if _self_hold < SELF_HACK_HOLD:
+		return
+	_clear_self_hold()
+	var spec := target_schema("LUNA")
+	if Editor.editable_tabs(spec.get("tabs", {})).is_empty() or not pause_world.begin(Pause.EDITOR, layer, actor):
+		return
+	fire.cancel_windup()
+	_ordinary_target = false
+	_target = "LUNA"
+	_self_spec = spec
+	_self_windup = 0.0
+	moon.show_cast(&"south", moon.CAST_READY, actor.motion.elevation)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
 		_clear_target_preview()
+		_clear_self_hold()
 		fire.cancel_windup()
 		_cancel_pointer_gesture()
 		_tab_clock = -1.0
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if _self_hold >= 0.0 and event is InputEventMouseButton \
+			and ((event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed) \
+				or (event.button_index == MOUSE_BUTTON_LEFT and event.pressed)):
+		_clear_self_hold()
 	if is_instance_valid(utility_artifacts):
 		var portals := utility_artifacts.portals
 		if portals.takes_input():
@@ -1103,8 +1169,10 @@ func _input(event: InputEvent) -> void:
 				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
 					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			if event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1):
-				get_viewport().set_input_as_handled()
+			if event.pressed:
+				if (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1)) \
+						or _start_self_hold(event.position):
+					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
 				get_viewport().set_input_as_handled()
@@ -1303,9 +1371,9 @@ func _selection_rect(id: String, center: Vector2, visual: Sprite2D) -> Rect2:
 		"WAND_SLOT": return Rect2(center-Vector2(42,40)*k,Vector2(84,80)*k)
 	return Rect2(center-Vector2(25,25)*k,Vector2(50,50)*k)
 
-func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
+func _open_window(id: String, spec: Dictionary, near: Vector2, keep_cast_pose := false) -> void:
 	# Frozen editor snapshots never inherit a spell pose from the previous tick.
-	if moon.visual_state == "cast":
+	if moon.visual_state == "cast" and not keep_cast_pose:
 		moon.show_pose(Vector2.ZERO,0.0,false,actor.motion.elevation)
 	var visual := _visual_for_target(id)
 	var rect := _selection_rect(id,near,null if id == "PORTRAIT" else visual)
@@ -1350,6 +1418,9 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 	return obstacles
 
 func close_target(applied := false) -> void:
+	_clear_self_hold()
+	_self_windup = -1.0
+	_self_spec = {}
 	_ordinary_target=false
 	_tab_clock=-1.0
 	_target=""
@@ -1674,6 +1745,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	_clear_self_hold()
 	hud.cancel_catalog_press()
 	_pane_motion.release()
 	_cancel_bag_drag()

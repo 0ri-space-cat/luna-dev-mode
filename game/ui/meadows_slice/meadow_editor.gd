@@ -257,7 +257,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	_label(self,Rect2(85,63,176,11),"ID: " + target.to_lower(),8,MUTED)
 	_hit(self,Rect2(261,33,29,30),"Закрыть",func(): dismissed.emit())
 	_hit(self,Rect2(166,354-lift,124,29),"Сохранить",func(): submitted.emit(id,pending.duplicate()))
-	if compact:
+	if compact or id == "LUNA":
 		# The two icons are baked into the frame. Extend its blank footer strip.
 		_texture(self, _cut(CHROME, Rect2(122,348,30,40)), Rect2(26,348-lift,91,40))
 	else:
