@@ -57,6 +57,8 @@ const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
 const MEADOW_HACK_REACH := 248.0
 const MEADOW_HACK_PICK_MARGIN := 12.0
+const MEADOW_FAUNA_COPY_PREFIX := "MEADOWS_FAUNA_COPY_"
+const MEADOW_FAUNA_COPY_LIMIT := 32
 const MEADOW_HACK_CLICK_REACH := 216.0 # Leaves room for the authored giant-size transform.
 const DRAG_WAND := "WAND_TOOL"
 const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
@@ -249,6 +251,8 @@ func _ready() -> void:
 	hud.picked.connect(_picked_target)
 	hud_layer.add_child(editor)
 	editor.submitted.connect(_submit_wand_editor)
+	editor.copy_requested.connect(_copy_wand_fauna)
+	editor.delete_requested.connect(_delete_wand_fauna)
 	editor.dismissed.connect(close_target)
 	if developer_demo and tool_showcase_enabled and remote_enabled:
 		hud.available_tools.append("remote")
@@ -496,12 +500,12 @@ func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
-	if (identity == FOX_ID or identity.begins_with("CATALOG_FOX_")) and category == "fox":
+	if (identity == FOX_ID or identity.begins_with("CATALOG_FOX_") or identity.begins_with(MEADOW_FAUNA_COPY_PREFIX)) and category == "fox":
 		var fox := FoxBody.new()
 		fox.uses_relation_cards = true
 		fox.birth_point = FOX_PATH[0]
 		return fox
-	if (identity == TURTLE_ID or identity.begins_with("CATALOG_TURTLE_")) and category == "turtle":
+	if (identity == TURTLE_ID or identity.begins_with("CATALOG_TURTLE_") or identity.begins_with(MEADOW_FAUNA_COPY_PREFIX)) and category == "turtle":
 		var turtle := preload("res://scripts/meadows/meadow_turtle_body.gd").new()
 		turtle.uses_relation_cards = true
 		turtle.birth_point = TURTLE_PATH[0]
@@ -1315,6 +1319,11 @@ func _open_window(id: String, spec: Dictionary, near: Vector2) -> void:
 		visual.add_child(_wand_rain)
 	_editor_age = 0.0
 	var editor_spec := spec.duplicate()
+	var body := entities.get_entity(id) as EntityBody
+	if _can_wand_fauna_action(body):
+		editor_spec["can_copy"] = body.get_parameter("alive") and entities.count_live() < _entity_limit() \
+			and not _next_wand_fauna_copy_id().is_empty()
+		editor_spec["can_delete"] = true
 	editor_spec["omit_empty_tabs"] = true
 	editor_spec["comment_speaker"] = active_character_key().to_lower()
 	editor.open_target(id,editor_spec,rect.get_center(),get_viewport_rect().size)
@@ -2565,6 +2574,107 @@ func _open_ordinary_body(chosen: EntityBody) -> bool:
 	set_hack_backdrop(true)
 	_open_window(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18))
 	return true
+
+
+func _can_wand_fauna_action(body: EntityBody) -> bool:
+	return _ordinary_target and _hack_body_reachable(body) and body.entity_id == _target \
+		and pause_world.mode == Pause.EDITOR and projection.carried and hud.active_tool() == "wand" \
+		and body.record.category in ["fox", "turtle", "cat"] and not body.is_queued_for_deletion() \
+		and body.motion.grounded and not body.is_attached() and not body.has_passenger() \
+		and body.companion_owner.is_empty() and not body.accepts_player_input() \
+		and _visual_for_target(body.entity_id) != null
+
+
+func _next_wand_fauna_copy_id() -> String:
+	for slot in range(1, MEADOW_FAUNA_COPY_LIMIT + 1):
+		var id := MEADOW_FAUNA_COPY_PREFIX + str(slot)
+		if entities.get_entity(id) == null:
+			return id
+	return ""
+
+
+func _copy_wand_fauna(id: String) -> void:
+	var source := entities.get_entity(id) as EntityBody
+	if not _can_wand_fauna_action(source) or not source.get_parameter("alive"):
+		return
+	var copy_id := _next_wand_fauna_copy_id()
+	if copy_id.is_empty() or entities.count_live() >= _entity_limit():
+		return
+	var kind := str(source.record.category)
+	var radius := maxf(42.0, source.foot_radius() * 2.0 + 8.0)
+	var toward := (source.position - actor.position).normalized()
+	if toward.is_zero_approx():
+		toward = Vector2.RIGHT
+	for angle in [0.0, PI/4.0, -PI/4.0, PI/2.0, -PI/2.0, PI]:
+		var point := source.position + toward.rotated(angle) * radius
+		# Never create across a wall, off a ledge or on top of another body.
+		if not Ground.contains(point) or _entity_location(point) != source.location_id \
+				or not source._clear_step(point, source.motion.elevation):
+			continue
+		var copy := spawn_entity({"id":copy_id,"category":kind,"label":source.record.display_name,
+			"material":source.get_parameter("material")},point,source.motion.elevation)
+		if not is_instance_valid(copy):
+			continue
+		if not copy.set_parameter("size",source.get_parameter("size")):
+			entities.unregister_entity(copy_id)
+			copy.free()
+			continue
+		# Copy ordinary physical/behavior fields and appearance. Never a rare
+		# module, ownership, installed script, mirror or player-control lease.
+		for field in ["mass","gravity_scale","bounciness","speed","color","pickable","rideable",
+				"ai_enabled","behavior_mode","luna_relation"]:
+			copy.set_parameter(field,source.get_parameter(field))
+		copy.reparent(layer,true)
+		if kind == "cat":
+			_add_cat_visual(copy)
+		else:
+			copy._marker.hide()
+			copy.self_modulate.a = 0.0
+			copy.birth_point = point
+			var shadow := _soft_contact(copy,Vector2(50,14))
+			shadow.position = Vector2(0,1.0)
+			copy.set_meta(&"meadow_ground_contact",shadow)
+			var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
+			for i in range(1,path.size()):
+				if not Ground.contains(path[i]) or not copy._clear_step(path[i],copy.motion.elevation):
+					path[i] = point
+			_ambient_patrols[copy_id] = {"body":copy,"kind":kind,"path":path,"leg":1,
+				"rest":.9,"rest_between_legs":1.3}
+			var visual := _add_fauna_visual(copy,kind)
+			var original := _visual_for_target(id) as FaunaSprite
+			if is_instance_valid(original):
+				visual.coat_palettes = original.coat_palettes.duplicate(true)
+				visual.coat_cooling = original.coat_cooling.duplicate()
+				var palette := original.coat_palette
+				if palette == &"blend":
+					# Preserve the actual painted palette without linking the two
+					# materials or copying transient rain/freeze/animation uniforms.
+					var source_material := original.material as ShaderMaterial
+					var swatches: Array[Color] = []
+					var count := 9 if original.coat_mask_has_trim else 6
+					for i in count:
+						swatches.append(source_material.get_shader_parameter(FaunaSprite.COAT_SLOTS[i]))
+					visual.coat_palettes[palette] = swatches
+					visual.coat_cooling[palette] = source_material.get_shader_parameter(&"cream_cooling")
+				visual.set_coat_palette(palette)
+		fire.track_body(copy,_visual_for_target(copy_id))
+		close_target()
+		return
+	editor.reject_value("size", "Рядом нет места для копии.")
+
+
+func _delete_wand_fauna(id: String) -> void:
+	var body := entities.get_entity(id) as EntityBody
+	if not _can_wand_fauna_action(body):
+		return
+	close_target()
+	_ambient_patrols.erase(id)
+	_health_known.erase(body.get_instance_id())
+	fire.untrack_body(body)
+	entities.unregister_entity(id)
+	body.hide()
+	body.process_mode = Node.PROCESS_MODE_DISABLED
+	body.queue_free()
 
 func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	if id != _target or pause_world.mode != Pause.EDITOR:

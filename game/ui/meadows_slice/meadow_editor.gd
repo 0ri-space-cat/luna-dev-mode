@@ -6,6 +6,8 @@ var _parameter_icons: Dictionary = {}
 ## Instance data and action permissions belong to the scene and its target schema.
 signal submitted(target: String, values: Dictionary)
 signal dismissed
+signal copy_requested(target: String)
+signal delete_requested(target: String)
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome-soft-violet.png")
@@ -259,8 +261,10 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		# The two icons are baked into the frame. Extend its blank footer strip.
 		_texture(self, _cut(CHROME, Rect2(122,348,30,40)), Rect2(26,348-lift,91,40))
 	else:
-		_hit(self,Rect2(28,354-lift,40,29),"Копирование недоступно для этой цели",func():pass).disabled = true
-		_hit(self,Rect2(73,354-lift,39,29),"Удаление недоступно для этой цели",func():pass).disabled = true
+		var can_copy: bool = spec.get("can_copy", false)
+		var can_delete: bool = spec.get("can_delete", false)
+		_hit(self,Rect2(28,354-lift,40,29),"Копировать" if can_copy else "Копирование недоступно для этой цели",func(): copy_requested.emit(id)).disabled = not can_copy
+		_hit(self,Rect2(73,354-lift,39,29),"Удалить" if can_delete else "Удаление недоступно для этой цели",func(): delete_requested.emit(id)).disabled = not can_delete
 	tabs = null
 	section = null
 	_tab_tiles.clear()

@@ -135,6 +135,20 @@ func track_body(body: Node2D, sprite: Sprite2D, moving_sprite: bool = true) -> v
 	_frozen_cues[body] = frozen
 
 
+func untrack_body(body: Node2D) -> void:
+	bodies.erase(body)
+	_sprites.erase(body)
+	_moving_sprites.erase(body)
+	var cue: Node2D = _cues.get(body)
+	if is_instance_valid(cue):
+		cue.queue_free()
+	_cues.erase(body)
+	var frozen: Node2D = _frozen_cues.get(body)
+	if is_instance_valid(frozen):
+		frozen.queue_free()
+	_frozen_cues.erase(body)
+
+
 func point_for_click(projected: Vector2) -> Vector3:
 	# Depth comes from the visible body, not the minimap or HUD. This
 	# only chooses an aim plane; the projectile can still be blocked or miss.
