@@ -52,14 +52,19 @@ func _capture(view: Node) -> Dictionary:
 			"velocity":body.velocity, "impulse":body._impulse_velocity,
 			"size":body.body_size, "alive":body.get_parameter("alive"), "control":body.control_snapshot(),
 		}
-	return {"format":2,"scope":_address,"bodies":entries,"bag":view.backpack.items.duplicate(),
+	var bag: Array = view.backpack.items.duplicate()
+	var portions := {}
+	for id: String in bag:
+		if not id.is_empty():
+			portions[id] = view.pocket_portions(id)
+	return {"format":2,"scope":_address,"bodies":entries,"bag":bag,"portions":portions,
 		"wand":view.projection.snapshot(),"phase":float(view.world_clock._day_minute),
 		"water":float(view._water_seconds)}
 
 
 func _accept(view: Node, past: Dictionary, current: Dictionary) -> bool:
 	if current.is_empty() or past.scope != current.scope or past.bag != current.bag or past.wand != current.wand \
-			or past.bodies.size() != current.bodies.size():
+			or past.portions != current.portions or past.bodies.size() != current.bodies.size():
 		return false
 	var placements: Array[Dictionary] = []
 	for id: String in past.bodies:

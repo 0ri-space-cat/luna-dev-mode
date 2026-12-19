@@ -13,6 +13,52 @@ func _use(view: Node) -> void:
 	view._input(ev)
 
 
+func _test_stack_use() -> void:
+	var view = Entry.instantiate()
+	root.add_child(view)
+	await physics_frame
+	assert(view.hud.activate_tool("time-button"))
+	var button = view.utility_artifacts.rewind_motion
+	var id: String = view.backpack.items[0]
+	var stack = view.entities.get_entity(id)
+	assert(is_instance_valid(stack) and stack.set_parameter("portions",3))
+	button.discard_interval()
+	var origin: Vector2 = view.actor.position
+	for i in 320:
+		await physics_frame
+	view.set_test_input(Vector2.RIGHT)
+	for i in 32:
+		await physics_frame
+	view.set_test_input(Vector2.ZERO)
+	for i in 12:
+		await physics_frame
+	var moved: Vector2 = view.actor.position
+	assert(moved.distance_to(origin) > 24.0 and not button.history.preview(button.WINDOW).is_empty())
+	view.hud.slot_selected = 0
+	_use(view)
+	assert(view.backpack.items[0] == id and view.pocket_portions(id) == 2)
+	view.hud.slot_selected = -1
+	_use(view)
+	assert(view.actor.position.is_equal_approx(moved) and not is_instance_valid(button.last_fx),
+		"Using one portion changes inventory even though the stack stays in its slot.")
+	assert(view.pocket_portions(id) == 2 and is_zero_approx(button.history.cooldown_remaining))
+	for i in 390:
+		await physics_frame
+	view.set_test_input(Vector2.LEFT)
+	for i in 17:
+		await physics_frame
+	view.set_test_input(Vector2.ZERO)
+	for i in 12:
+		await physics_frame
+	assert(view.actor.position.distance_to(moved) > 10.0)
+	_use(view)
+	assert(view.actor.position.distance_to(moved) < 1.0 and is_instance_valid(button.last_fx))
+	assert(view.pocket_portions(id) == 2 and button.history.cooldown_remaining > 0.0)
+	print("MEADOWS REWIND STACK OK: portion consumed, rewind blocked until fresh history")
+	view.queue_free()
+	await process_frame
+
+
 func _test() -> void:
 	var view = Entry.instantiate()
 	root.add_child(view)
@@ -51,4 +97,5 @@ func _test() -> void:
 	print("MEADOWS TIME BUTTON OK — real local history, commit-only animation, same identities, checked inventory")
 	view.queue_free()
 	await process_frame
+	await _test_stack_use()
 	quit(0)
