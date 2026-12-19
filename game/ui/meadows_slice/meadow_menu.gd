@@ -89,7 +89,7 @@ func _build() -> void:
 	elif title_mode:
 		_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
 		_button("Настройки",Vector2(x+24,y+76),260,_show_settings.bind(true))
-		_button("Выход",Vector2(x+48,y+152),157,func():get_tree().quit())
+		_button("Выход",Vector2(x+48,y+152),180,func():get_tree().quit())
 	else:
 		_button("Продолжить",Vector2(x,y),278,func():resume_requested.emit())
 		_button("Настройки",Vector2(x+15,y+62),250,_show_settings.bind(true))
@@ -187,7 +187,7 @@ func _paint_button(b: Button, index: int) -> void:
 		rim = Color("#edb0f4") if active else Color("#9f84bf")
 		_stage.draw_colored_polygon(points,Color("#4b2b64") if active else Color("#251c3e"))
 	_outline(points,rim,2.0 if title_mode or active else 1.0)
-	var pos := r.position+Vector2(24,r.size.y*0.5-5 if title_mode else r.size.y*0.5)
+	var pos := r.position+Vector2(24,r.size.y*0.5)
 	if not _settings and not _confirm_exit and index==0:
 		_stage.draw_colored_polygon(PackedVector2Array([pos+Vector2(-5,-8),pos+Vector2(9,0),pos+Vector2(-5,8)]),rim)
 	elif not _settings and not _confirm_exit and index==1:
@@ -201,6 +201,19 @@ func _paint_button(b: Button, index: int) -> void:
 	else:
 		_stage.draw_circle(pos,3,rim)
 	var size_px := 20
+	if title_mode and not _settings:
+		# Pixel.ttf leaves a full cell for spaces and a small right bearing.
+		var words := b.text.split(" ")
+		var gap := 8.0
+		var width := gap * (words.size()-1)
+		for word in words:
+			width += Pixel.get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
+		var bearing := 0 if b.text.ends_with("д") else 1
+		var at := (r.get_center()+Vector2(-width*0.5+bearing,10)).round()
+		for word in words:
+			_label(word,at,size_px,TEXT,true)
+			at.x += Pixel.get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x + gap
+		return
 	if not title_mode or _settings:
 		while size_px > 12 and Pixel.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x > r.size.x-56:
 			size_px -= 1
