@@ -12,10 +12,10 @@ const PALE := Color("#d2b7ec")
 const PINK := Color("#f383ff")
 const CYAN := Color("#8de8ff")
 const PAUSE_BUTTON_ORIGIN := Vector2(61,293)
-const PAUSE_GUIDE_RECT := Rect2(552,170,673,356)
-const PAUSE_COLUMN_WIDTH := 307
-const PAUSE_KEY_WIDTH := 68
-const PAUSE_GUIDE_FONT_SIZE := 17
+const PAUSE_GUIDE_RECT := Rect2(451,102,771,502)
+const PAUSE_COLUMN_WIDTH := 333
+const PAUSE_KEY_WIDTH := 82
+const PAUSE_GUIDE_FONT_SIZE := 18
 
 var title_mode := false
 var _settings := false
@@ -238,26 +238,54 @@ func _paint_guide() -> void:
 		_label(key,origin+Vector2((108-w)*0.5,23),17,CYAN)
 		_label(entries[i][1],origin+Vector2(120,23),17,TEXT)
 
+const GUIDE_GROUPS := [
+	["Движение", "#c4d9ff", ["W A S D","Shift","Пробел"]],
+	["Действия", "#ffd0f4", [Controls.RIDE,Controls.CARRY,Controls.EYES]],
+	["Инструменты", "#d5bdff", ["ЛКМ","Enter",Controls.TOOL]],
+	["Предметы и карта", "#ffe2a3", [Controls.ITEM,Controls.BAG,Controls.MAP]],
+]
+
+func _guide_star(center: Vector2, radius: float, tint: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 8:
+		points.append(center + Vector2.UP.rotated(i*PI/4.0)*radius*(0.32 if i%2 else 1.0))
+	_stage.draw_colored_polygon(points,tint)
+
+func _guide_header() -> void:
+	var panel := _step(PAUSE_GUIDE_RECT,18)
+	_stage.draw_colored_polygon(panel,Color("#201630f9"))
+	_outline(panel,Color("#d3a2f4"),2)
+	_label("УПРАВЛЕНИЕ",Vector2(491,161),26,TEXT,true)
+	_stage.draw_circle(Vector2(1162,149),18,Color("#ffcbff"),true,-1,true)
+	_stage.draw_circle(Vector2(1169,143),16,Color("#201630"),true,-1,true)
+	_guide_star(Vector2(1171,146),9,Color("#fff3ad"))
+	_guide_star(Vector2(1183,134),4,TEXT)
+
+func _guide_key(key: String, at: Vector2, tint: Color) -> void:
+	var cap := _step(Rect2(at-Vector2(0,15),Vector2(PAUSE_KEY_WIDTH,31)),5)
+	_stage.draw_colored_polygon(cap,Color("#382855"))
+	_outline(cap,tint,1)
+	var size_px := 16 if key.length()>3 else 18
+	var w := ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
+	_label(key,at+Vector2(round((PAUSE_KEY_WIDTH-w)/2),5),size_px,tint)
+
 func _paint_pause_guide() -> void:
-	var box := PAUSE_GUIDE_RECT
-	var panel := _step(box,16)
-	_stage.draw_colored_polygon(panel,Color("#241a39f5"))
-	_outline(panel,Color("#b494d0"),1)
-	var left := box.position.x + 28.0
-	var top := box.position.y
-	_label("УПРАВЛЕНИЕ",Vector2(left,top+53),26,TEXT,true)
-	_stage.draw_line(Vector2(left,top+75),Vector2(box.end.x-28.0,top+75),Color("#715687"),1)
-	var entries := Controls.guide()
-	var per_column := ceili(entries.size() / 2.0)
-	var body_font := ThemeDB.fallback_font
-	for i in entries.size():
-		var column := floori(float(i) / per_column)
-		var row := i % per_column
-		var origin := Vector2(left+column*(PAUSE_COLUMN_WIDTH+4),top+111+row*40)
-		var key: String = entries[i][0]
-		var w := body_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,PAUSE_GUIDE_FONT_SIZE).x
-		_label(key,origin+Vector2((PAUSE_KEY_WIDTH-w)*.5,0),PAUSE_GUIDE_FONT_SIZE,PALE)
-		_label(entries[i][1],origin+Vector2(PAUSE_KEY_WIDTH+11,0),PAUSE_GUIDE_FONT_SIZE)
-		if row < per_column-1 and i+1 < entries.size():
-			_stage.draw_line(origin+Vector2(0,14),origin+Vector2(PAUSE_COLUMN_WIDTH-12,14),
-				Color("#4e3a63"),1)
+	_guide_header()
+	var actions := {}
+	for entry in Controls.guide():
+		actions[entry[0]] = entry[1]
+	for i in GUIDE_GROUPS.size():
+		var group: Array = GUIDE_GROUPS[i]
+		var tint := Color(group[1])
+		var origin := PAUSE_GUIDE_RECT.position+Vector2(19+(i%2)*373,86+floori(i/2.0)*201)
+		var card := _step(Rect2(origin,Vector2(360,190)),12)
+		_stage.draw_colored_polygon(card,Color("#302146"))
+		_outline(card,Color("#624c79"),1)
+		_guide_star(origin+Vector2(26,28),10,tint)
+		_label(group[0],origin+Vector2(48,34),16,tint,true)
+		for j in group[2].size():
+			var binding = group[2][j]
+			var key: String = binding if binding is String else Controls.key_name(binding)
+			var at := origin+Vector2(16,71+j*45)
+			_guide_key(key,at,tint)
+			_label(actions[key],at+Vector2(PAUSE_KEY_WIDTH+13,6),PAUSE_GUIDE_FONT_SIZE)
