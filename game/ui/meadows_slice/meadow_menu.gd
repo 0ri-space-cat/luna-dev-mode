@@ -88,8 +88,8 @@ func _build() -> void:
 		_button("Назад",Vector2(x,y+72),256,_show_settings.bind(false))
 	elif title_mode:
 		_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
-		_button("Настройки",Vector2(x+24,y+76),260,_show_settings.bind(true))
-		_button("Выход",Vector2(x+48,y+152),180,func():get_tree().quit())
+		_button("Настройки",Vector2(x+24,y+76),280,_show_settings.bind(true))
+		_button("Выход",Vector2(x+48,y+152),200,func():get_tree().quit())
 	else:
 		_button("Продолжить",Vector2(x,y),278,func():resume_requested.emit())
 		_button("Настройки",Vector2(x+15,y+62),250,_show_settings.bind(true))
