@@ -49,5 +49,29 @@ func _test() -> void:
 	assert(panel._give.disabled)
 	panel.close()
 	assert(not tools.has_window() and m.pause_world.mode.is_empty())
-	print("MEADOWS SCANNER OK: cancel, stale target, stack, repeated click and flight")
+	# An isolated break in the test floor only. Drive the existing flight input.
+	fox.set_parameter("ai_enabled",false)
+	fox.set_parameter("rideable",true)
+	# At equal body masses the passenger halves thrust below gravity.
+	assert(fox.set_parameter("mass",3.0))
+	fox.position = Vector2(470,417)
+	m.actor.position = Vector2(449,417)
+	for body in [fox,m.actor]:
+		body.motion.reset_on_surface(body.position,0.)
+		body.surfaces.assign([{"bounds":Rect2(220,300,290,240),"height":0.},
+			{"bounds":Rect2(556,300,340,240),"height":0.}])
+	assert(fox.try_board(m.actor))
+	m.set_test_input(Vector2.RIGHT)
+	var crossed := false
+	for tick in 300:
+		m.actor.swim_intent = 1.0 if fox.position.x < 556 and fox.motion.elevation + fox.motion.vertical_speed * 0.22 < 24.0 else 0.0
+		await physics_frame
+		if fox.position.x > 510 and fox.position.x < 556:
+			crossed = true
+			assert(fox.motion.elevation > 0.0 and not fox.motion.grounded)
+		if fox.position.x > 570 and fox.motion.grounded:
+			break
+	assert(crossed and fox.position.x>570 and fox.motion.grounded and m.actor.is_riding())
+	assert(fox.recoveries==0 and m.actor.recoveries==0)
+	print("MEADOWS SCANNER OK: rider crossed the gap using the transferred module")
 	quit()
