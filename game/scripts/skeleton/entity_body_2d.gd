@@ -433,7 +433,7 @@ func _restore_health(state: Dictionary) -> bool:
 	# Legacy saves could store health above their implicit default capacity.
 	if not state.has("max_health") and state.has("health"):
 		cap = maxi(int(cap), int(health))
-	if float(health) > float(cap) or not set_max_health(cap):
+	if (int(health) == 0 and state.get("alive") == true) or float(health) > float(cap) or not set_max_health(cap):
 		return false
 	return record.set_parameter("health", health)
 
@@ -1427,9 +1427,10 @@ func movement_multiplier() -> float:
 
 
 func take_nonlethal_damage(amount: int) -> void:
-	if amount > 0:
-		sleep_remaining = 0.0
-	var minimum: int = int(record.registry.get_spec(record.category, "health")["min"])
+	if amount <= 0 or int(get_parameter("health")) <= 0:
+		return
+	sleep_remaining = 0.0
+	var minimum := maxi(1, int(record.registry.get_spec(record.category, "health")["min"]))
 	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - _size_scaled_damage(amount)))
 
 

@@ -61,7 +61,7 @@ static func apply(body: Body, effect: String, seconds: int) -> void:
 		body.thermal_state = {"mode": mode, "remaining": duration}
 
 
-static func tick_body(body: Body, delta: float) -> void:
+static func tick_body(body: Body, delta: float, lethal_fauna := false) -> void:
 	if delta <= 0.0 or body.thermal_state.is_empty():
 		return
 	var state := body.thermal_state
@@ -75,7 +75,12 @@ static func tick_body(body: Body, delta: float) -> void:
 	if mode == "burn" and body.get_parameter("alive") and (body is Fauna or body.record.category == "player"):
 		var ticks := ceili(previous - 0.00001) - ceili(remaining - 0.00001)
 		if ticks > 0:
-			body.take_nonlethal_damage(ticks * 2)
+			if lethal_fauna and body is Fauna:
+				(body as Fauna).take_fire_damage(ticks * 2)
+				if not body.get_parameter("alive"):
+					return # Death already cleared the burn.
+			else:
+				body.take_nonlethal_damage(ticks * 2)
 	if remaining > 0.0:
 		state["remaining"] = remaining
 	else:

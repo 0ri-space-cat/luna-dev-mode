@@ -9,10 +9,14 @@ func get_spec(category: String, key: String) -> Dictionary:
 	var spec := super.get_spec(category,key)
 	if key == "size" and category in GIANT_FAUNA and not spec.is_empty():
 		spec["max"] = GIANT_SIZE
+	if key == "health" and category in GIANT_FAUNA and not spec.is_empty():
+		spec["min"] = 0.0 # Only natural Meadow wildlife may reach zero from fire.
 	return spec
 
 
 func normalize(category: String, key: String, proposed: Variant) -> Dictionary:
+	if key == "health" and category in GIANT_FAUNA:
+		return _normalize_using_spec(get_spec(category,key),proposed)
 	if key != "size" or category not in GIANT_FAUNA:
 		return super.normalize(category,key,proposed)
 	var spec := get_spec(category,key)

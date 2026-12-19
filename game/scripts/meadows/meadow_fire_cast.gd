@@ -233,7 +233,7 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 					_show_cast_pose(world,world.moon.CAST_MIDDLE if _recovery_age < RECOVER * .5 else world.moon.CAST_LOWER)
 	for body in bodies:
 		if is_instance_valid(body):
-			Thermal.tick_body(body, active_time)
+			Thermal.tick_body(body, active_time, true)
 			electric.tick_body(body, active_time)
 	electric.tick_body(world.actor, active_time)
 	electric.tick(active_time)
@@ -404,12 +404,14 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 	Thermal.apply(body, effect, int(effects[0]["value"]))
 	# A live creature registers the singe on the hit, then standard burn ticks
 	# continue. Fire that thaws ice instead never inflicts this burn damage.
+	var scorched := false
 	if effect == "PYRO" and body is Fauna and body.thermal_state.get("mode") == "burn":
 		var before := int(body.get_parameter("health"))
-		body.take_nonlethal_damage(SCORCH_HP)
-		if int(body.get_parameter("health")) < before:
+		(body as Fauna).take_fire_damage(SCORCH_HP)
+		scorched = int(body.get_parameter("health")) < before
+		if scorched:
 			creature_harmed.emit(body)
-	_reacted = previous != body.thermal_state
+	_reacted = scorched or previous != body.thermal_state
 	_notify_spell_hit(body, effect, heading)
 	return _reacted
 

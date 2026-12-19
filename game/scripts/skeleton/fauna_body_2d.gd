@@ -6,7 +6,8 @@ signal death_started(identity: String)
 
 const RESPAWN_SECONDS := 180.0
 const BLINK_SECONDS := 4.0
-const BLINK_COUNT := 5
+const BLINK_INITIAL_RATE := 3.8 # Visible/hidden switches per second, not flashes.
+const BLINK_FINAL_RATE := 5.8
 
 var birth_point := Vector2.ZERO
 var birth_height := 0.0
@@ -57,6 +58,21 @@ func set_parameter(key: String, value: Variant) -> bool:
 		death_started.emit(entity_id)
 	_stop_active_motion()
 	return true
+
+
+func take_fire_damage(amount: int) -> void:
+	if amount <= 0 or not get_parameter("alive"):
+		return
+	# Do not replace the nonlethal contract of other scenes or damage sources.
+	if record.registry.get_spec(record.category,"health")["min"] > 0.0:
+		take_nonlethal_damage(amount)
+		return
+	sleep_remaining = 0.0
+	var health := maxi(0, int(get_parameter("health")) - _size_scaled_damage(amount))
+	if record.set_parameter("health",health) and health == 0:
+		thermal_state = {}
+		set_parameter("alive",false)
+		_update_death_visual()
 
 
 func _revive(automatic: bool) -> bool:
@@ -170,4 +186,7 @@ func _update_death_visual() -> void:
 		show()
 		return
 	var elapsed := RESPAWN_SECONDS - death_remaining
-	visible = elapsed < BLINK_SECONDS and floori(elapsed / BLINK_SECONDS * BLINK_COUNT * 2.0) % 2 == 0
+	# Integrate the increasing switch rate instead of changing an interval
+	# under a running modulus (which can introduce irregular flashes).
+	var switches := elapsed * BLINK_INITIAL_RATE + .5 * (BLINK_FINAL_RATE - BLINK_INITIAL_RATE) * elapsed * elapsed / BLINK_SECONDS
+	visible = elapsed < BLINK_SECONDS and floori(switches) % 2 == 0
