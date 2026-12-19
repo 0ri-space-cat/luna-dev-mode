@@ -75,6 +75,7 @@ func _test() -> void:
 	assert(meadow._target_preview_id == fox.entity_id and meadow._target_preview.visible)
 	var contour = meadow._target_preview
 	assert(contour.get_parent() == meadow._fox_cel and contour.show_behind_parent)
+	assert(is_equal_approx(float(contour.material.get_shader_parameter("stroke_width_px")), 4.8))
 	# Check all four stops and an actual in-between hue. The solid stroke
 	# uses the rain's RGB verbatim; neither neon nor white tint is allowed.
 	for step in range(4):

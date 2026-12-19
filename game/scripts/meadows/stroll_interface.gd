@@ -901,7 +901,7 @@ func _step_target_preview(pointer: Vector2, dt: float) -> void:
 	_target_preview_id = body.entity_id
 	var inks: Array = Remote.EDITOR_ROSES if hud.active_tool() == "remote" else _wand_preview_inks
 	_target_preview_clock = fposmod(_target_preview_clock + dt, inks.size() * .8)
-	_target_preview.present(art, PinkRain.editor_ink(_target_preview_clock, inks))
+	_target_preview.present(art, PinkRain.editor_ink(_target_preview_clock, inks), body.body_size)
 
 
 func _sync_dormant_creatures(dt: float) -> void:

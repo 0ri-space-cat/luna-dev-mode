@@ -79,6 +79,16 @@ func _test() -> void:
 	var feet: Vector2 = root.get_canvas_transform() * fox.global_position
 	assert(painted.position.y < -400.0 and root.get_visible_rect().has_point(feet))
 	await _capture("01-гигант-лапы")
+	# Point at the actual visible paws, not a debug indicator or the off-screen head.
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = feet
+	root.push_input(mouse, true)
+	world._step_target_preview(feet, 0.0)
+	assert(world._target_preview_id == fox.entity_id and world._target_preview.visible)
+	var stroke: float = world._target_preview.material.get_shader_parameter("stroke_width_px")
+	assert(stroke > 11.0 and stroke <= 14.0, "A giant's preview should have a thicker, bounded stroke")
+	await _capture("01-гигант-выделение")
+
 
 	var before: Vector2 = fox.position
 	assert(fox.set_parameter("target_group","LUNA"))

@@ -2,6 +2,8 @@ extends Node2D
 ## Independent layer: no recoloring or filtering changes to the creature itself.
 const OutlineShader = preload("res://assets/meadows_slice/fx/target_preview.gdshader")
 const FoxShader = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
+const STROKE_BASE_PX := 4.8
+const STROKE_MAX_PX := 14.0
 
 var _ink := ShaderMaterial.new()
 var _bounds := Rect2()
@@ -15,7 +17,7 @@ func _init() -> void:
 	hide()
 
 
-func present(art: Sprite2D, color: Color) -> void:
+func present(art: Sprite2D, color: Color, body_scale: float) -> void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
 		hide()
 		return
@@ -24,7 +26,9 @@ func present(art: Sprite2D, color: Color) -> void:
 	var bounds := art.get_rect()
 	# Leave space outside the sprite for the stroke even when it is tightly cropped.
 	var canvas := art.get_global_transform_with_canvas().affine_inverse()
-	var margin := 6.2 * maxf(canvas.x.length(), canvas.y.length())
+	var radius := stroke_width(body_scale)
+	_ink.set_shader_parameter(&"stroke_width_px", radius)
+	var margin := (radius + 1.4) * maxf(canvas.x.length(), canvas.y.length())
 	var paint := bounds.grow(margin)
 	if paint != _bounds:
 		_bounds = paint
@@ -52,6 +56,12 @@ func present(art: Sprite2D, color: Color) -> void:
 			float(phase) if phase != null else 0.0, float(amount) if amount != null else 1.0,
 			float(sniff) if sniff != null else 0.0))
 	show()
+
+
+
+static func stroke_width(body_scale: float) -> float:
+	# Pixel-space width; larger creatures get a bolder line, not a halo.
+	return minf(STROKE_MAX_PX, STROKE_BASE_PX * pow(maxf(1.0, body_scale), .37))
 
 
 func _draw() -> void:
