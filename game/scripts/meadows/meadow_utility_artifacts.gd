@@ -30,6 +30,8 @@ const LANTERN_CENTERS := {
 var view: Node
 var clock_panel := Glass.new()
 var scanner_panel := Scanner.new()
+const ModuleBank = preload("res://scripts/meadows/meadow_ability_bank.gd")
+var module_bank: ModuleBank
 var tama_shell := Tama.new()
 var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
@@ -56,6 +58,7 @@ var _qa_preview := ""
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
+	module_bank = ModuleBank.new(view.entities, view.commands)
 	add_child(summons)
 	summons.view = view
 	overlay.add_child(clock_panel)
