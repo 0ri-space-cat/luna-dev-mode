@@ -230,6 +230,11 @@ func reset_traveler_trace() -> void:
 	_travelers.clear()
 
 
+func forget_traveler(body: Body) -> void:
+	# A cursor placement has no physical path between its endpoints.
+	_travelers.erase(body.get_instance_id())
+
+
 func tick(delta: float) -> void:
 	if delta <= 0.0 or not is_instance_valid(view):
 		return

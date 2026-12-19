@@ -2087,6 +2087,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		elif _drag_slot == -1 and backpack.items[destination].is_empty() and _body_reachable(body):
 			backpack.items[destination] = _drag_id
 			body.set_stowed(true)
+			_forget_item_portal_trace(body)
 		else:
 			return
 		hud.slot_selected = destination
@@ -2101,6 +2102,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		point = _reachable_pocket_drop(body, point, height)
 		if not point.is_finite():
 			return
+		_forget_item_portal_trace(body)
 		body.position = point
 		body.location_id = _entity_location(point)
 		body.motion.reset_on_surface(point, height)
@@ -2114,6 +2116,11 @@ func _finish_bag_drag(screen: Vector2) -> void:
 	else:
 		return
 	_refresh_bag()
+
+
+func _forget_item_portal_trace(body: EntityBody) -> void:
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.portals.forget_traveler(body)
 
 
 ## A world drop is a throw in the cursor's direction, not a request to place an

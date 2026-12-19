@@ -97,6 +97,40 @@ func _test() -> void:
 	await _capture("02 — Лисичка на выходе")
 	await _ticks(8)
 	assert(crossed[0] == 2)
+	# Pointer placement is not physical travel through the interval. This is
+	# especially visible at gravity zero, when no airborne tick clears the trace.
+	_at(fox,Vector2(686,557))
+	_at(actor,Vector2(535,527))
+	_at(item,start)
+	assert(item.set_parameter("gravity_scale",0.0))
+	world.hud.bag_open = true
+	portals.reset_traveler_trace()
+	await _ticks(4)
+	await process_frame
+	var art: Sprite2D = item.get_meta("loose_art")
+	var grab := art.get_global_transform_with_canvas().origin
+	var drop := Vector2(569,470)
+	var release := root.get_canvas_transform() * drop
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.position = grab
+	down.pressed = true
+	root.push_input(down,true)
+	assert(world._drag_id == item.entity_id)
+	var move := InputEventMouseMotion.new()
+	move.position = release
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(move,true)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = release
+	root.push_input(up,true)
+	assert(item.position.distance_to(drop) < .3)
+	await _ticks(4)
+	assert(crossed[0] == 2 and item.position.distance_to(drop) < .3,
+		"Ground drag must not send a zero-gravity item through a portal.")
+	assert(world.entities.get_entity(item.entity_id) == item and not item.stowed)
+	await _capture("03 — Предмет остаётся под курсором")
 	portals.clear_pair()
 	assert(portals.pair_mask() == 0)
 	_at(fox,start)
