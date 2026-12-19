@@ -63,6 +63,21 @@ func _test() -> void:
 	wall.queue_free()
 	meadow._walls.erase(barrier)
 	await physics_frame
+	# A diagonal target gets the deliberate aim margin even with the donut
+	# still much nearer Luna. Drive the real Tab route, not the picker alone.
+	fox.position = Vector2(525, 512)
+	fox.motion.reset_on_surface(fox.position, 0)
+	await physics_frame
+	var pick_rect: Rect2 = meadow._hack_pick_rect(fox)
+	var edge := Vector2(pick_rect.position.x + meadow.MEADOW_HACK_PICK_MARGIN * 0.5, pick_rect.get_center().y)
+	assert(pick_rect.has_point(edge) and not pick_rect.grow(-meadow.MEADOW_HACK_PICK_MARGIN).has_point(edge))
+	mouse.position = edge
+	root.push_input(mouse,true)
+	root.push_input(tab,true)
+	assert(meadow._target == fox.entity_id and meadow.editor.visible, "Diagonal Tab must accept the aim margin")
+	meadow.close_target()
+	tab.pressed = false
+	root.push_input(tab,true)
 	donut.set_stowed(true)
 	# Moving the body beyond the editing radius doesn't grant authority just
 	# because the camera can still see it; pickup reach remains unchanged.

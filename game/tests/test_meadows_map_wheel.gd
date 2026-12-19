@@ -56,6 +56,54 @@ func _test() -> void:
 	scene.hold_step(scene.WAND_HOLD + .1)
 	assert(not hud.surveying and scene._tab_clock < 0.0, "Tab leaked through the map")
 	var tool: Vector2 = hud.tool_center()
+	# Clicking the minimap must interrupt the same hold as the M shortcut.
+	hud.map_visible = true
+	scene._aim_pointer = point
+	tab.pressed = true
+	root.push_input(tab,true)
+	assert(scene._tab_clock >= 0.0)
+	var minimap: Vector2 = hud.map_rect().get_center()
+	_mouse(minimap,true)
+	_mouse(minimap,false)
+	assert(hud.map_large)
+	scene.hold_step(scene.WAND_HOLD + .1)
+	assert(not hud.surveying and scene._tab_clock < 0.0, "Tab hold survived a minimap click")
+	tab.pressed = false
+	root.push_input(tab,true)
+	_key(KEY_ESCAPE)
+	assert(not hud.map_large)
+	# The ring is also reachable by pointer while Tab is physically down.
+	scene._aim_pointer = point
+	tab.pressed = true
+	root.push_input(tab,true)
+	assert(scene._tab_clock >= 0.0)
+	_mouse(tool,true)
+	_mouse(tool,false)
+	assert(hud.wheel_open)
+	scene.hold_step(scene.WAND_HOLD + .1)
+	assert(hud.wheel_open and not hud.surveying and scene._tab_clock < 0.0, "Tab hold leaked into the tool ring")
+	tab.pressed = false
+	root.push_input(tab,true)
+	# Pressing Tab with an already open ring must not arm a future survey.
+	scene._aim_pointer = point
+	tab.pressed = true
+	root.push_input(tab,true)
+	assert(hud.wheel_open and not hud.surveying and scene._tab_clock < 0.0 and scene._target.is_empty())
+	tab.pressed = false
+	root.push_input(tab,true)
+	_key(KEY_ESCAPE)
+	assert(not hud.wheel_open)
+	# Ordinary world input resumes and a fresh deliberate hold still works.
+	scene._aim_pointer = point
+	tab.pressed = true
+	root.push_input(tab,true)
+	assert(scene._tab_clock >= 0.0)
+	scene.hold_step(scene.WAND_HOLD + .1)
+	assert(hud.surveying)
+	tab.pressed = false
+	root.push_input(tab,true)
+	_key(KEY_ESCAPE)
+	assert(not hud.surveying)
 	var hub: Vector2 = hud.wheel_center()
 	var slot: int = hud.favorites.find("prism")
 	assert(slot >= 0)

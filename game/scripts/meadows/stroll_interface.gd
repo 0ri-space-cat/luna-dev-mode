@@ -854,18 +854,27 @@ func _sync_dormant_creatures(dt: float) -> void:
 func can_pick_advanced() -> bool:
 	return vortex == null and is_instance_valid(actor) and actor.accepts_player_input() and developer_demo 		and access.wand_mode==AccessState.DEVELOPER and projection.carried and hud.active_tool()=="wand"
 
+func _can_hold_tab() -> bool:
+	return can_pick_advanced() and not get_tree().paused and pause_world.mode.is_empty() \
+		and not hud.map_large and not hud.wheel_open and not hud.catalog_open and not tool_window.visible \
+		and _drag_id.is_empty() and not _pane_motion.dragging \
+		and (not is_instance_valid(utility_artifacts) or not utility_artifacts.has_window()) \
+		and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) \
+		and (not is_instance_valid(remote) or not remote.has_focus_mode())
+
+
 func press_tab(point: Vector2) -> bool:
 	if not _target.is_empty() or hud.surveying:
 		close_target()
 		return true
-	if not can_pick_advanced() or not hud.hit(point).is_empty() or not world_hit(point).is_empty():
+	if not _can_hold_tab() or not hud.hit(point).is_empty() or not world_hit(point).is_empty():
 		return false
 	_tab_clock=0.0
 	return true
 
 func hold_step(dt: float) -> void:
 	if _tab_clock<0.0:return
-	if not can_pick_advanced():
+	if not _can_hold_tab():
 		_tab_clock=-1.0
 		return
 	_tab_clock+=dt
@@ -881,6 +890,14 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	# A focused overlay may consume the key release or open and close within
+	# one frame. Clear the world hold before dispatch, without stealing UI input.
+	if _tab_clock >= 0.0:
+		if event is InputEventKey and not event.pressed and _event_key(event) == Controls.HACK:
+			_tab_clock = -1.0
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+				and not hud.hit(event.position).is_empty():
+			_tab_clock = -1.0
 	if is_instance_valid(utility_artifacts):
 		var portals := utility_artifacts.portals
 		if portals.takes_input():
