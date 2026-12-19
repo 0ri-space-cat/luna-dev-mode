@@ -10,6 +10,7 @@ const START_PRINT := .59
 const PAINT_AT := .94
 const REVEAL_AT := 1.36
 const LENGTH := 1.59
+const EDITOR_PLAYBACK := 1.18
 const INKS := [Color("#ed78c4"), Color("#82d3f0"), Color("#fae6a1"),
 	Color("#b49bef"), Color("#91e6ce"), Color("#f7a8c2")]
 const RAIN := [
@@ -54,6 +55,7 @@ func _ready() -> void:
 
 func hold_editor(inks: Array[Color] = []) -> void:
 	_editor_inks.assign(inks if inks.size() >= 2 else INKS.slice(0,4))
+	playback_speed = EDITOR_PLAYBACK
 	selecting = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -171,7 +173,8 @@ func advance(dt: float) -> void:
 	if not is_instance_valid(_target) or is_queued_for_deletion():
 		return
 	if selecting:
-		_hold_time += maxf(0.0,elapsed+dt*1.25-PAINT_AT) if elapsed < PAINT_AT else maxf(dt,0.0)
+		var ink_dt := maxf(0.0, elapsed + dt * 1.25 - PAINT_AT) if elapsed < PAINT_AT else maxf(dt, 0.0)
+		_hold_time += ink_dt / maxf(playback_speed, .001)
 		elapsed = minf(PAINT_AT,elapsed+maxf(dt,0.0)*1.25)
 		_sync_stencil()
 		queue_redraw()

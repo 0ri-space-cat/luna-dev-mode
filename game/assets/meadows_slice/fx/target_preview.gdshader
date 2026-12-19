@@ -46,7 +46,7 @@ void fragment() {
 	// One solid stroke, no halo. Only antialias the outer raster edge.
 	float coverage = 0.0;
 	if (center < 0.995) {
-		float dilated = around(sample_at, 3.5*x, 3.5*y);
+		float dilated = around(sample_at, 4.8*x, 4.8*y);
 		coverage = smoothstep(0.35, 0.65, dilated);
 	}
 	COLOR = vec4(ink.rgb, coverage);

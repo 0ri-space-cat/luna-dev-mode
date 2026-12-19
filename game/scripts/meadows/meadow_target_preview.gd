@@ -24,7 +24,7 @@ func present(art: Sprite2D, color: Color) -> void:
 	var bounds := art.get_rect()
 	# Leave space outside the sprite for the stroke even when it is tightly cropped.
 	var canvas := art.get_global_transform_with_canvas().affine_inverse()
-	var margin := 5.0 * maxf(canvas.x.length(), canvas.y.length())
+	var margin := 6.2 * maxf(canvas.x.length(), canvas.y.length())
 	var paint := bounds.grow(margin)
 	if paint != _bounds:
 		_bounds = paint
