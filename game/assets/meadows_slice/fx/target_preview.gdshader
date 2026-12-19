@@ -25,10 +25,16 @@ float silhouette(vec2 uv) {
 	return texture(pose, texture_rect.xy + clamp(uv, vec2(0.0), vec2(1.0)) * texture_rect.zw).a;
 }
 
+// Twelve samples keep a thick, inked stroke round rather than cross-shaped.
 float around(vec2 uv, vec2 x, vec2 y) {
-	return max(max(max(silhouette(uv+x), silhouette(uv-x)), max(silhouette(uv+y), silhouette(uv-y))),
-		max(max(silhouette(uv+(x+y)*0.707107), silhouette(uv-(x+y)*0.707107)),
-			max(silhouette(uv+(x-y)*0.707107), silhouette(uv-(x-y)*0.707107))));
+	vec2 a = 0.8660254*x + 0.5*y;
+	vec2 b = 0.5*x + 0.8660254*y;
+	vec2 c = -0.5*x + 0.8660254*y;
+	vec2 d = -0.8660254*x + 0.5*y;
+	float axis = max(max(silhouette(uv+x), silhouette(uv-x)), max(silhouette(uv+y), silhouette(uv-y)));
+	float first = max(max(silhouette(uv+a), silhouette(uv-a)), max(silhouette(uv+b), silhouette(uv-b)));
+	float second = max(max(silhouette(uv+c), silhouette(uv-c)), max(silhouette(uv+d), silhouette(uv-d)));
+	return max(axis, max(first, second));
 }
 
 void fragment() {
@@ -37,12 +43,11 @@ void fragment() {
 	vec2 x = dFdx(sample_at);
 	vec2 y = dFdy(sample_at);
 	float center = silhouette(sample_at);
-	// Opaque pixels will be fully occluded by the unchanged source sprite.
+	// One solid stroke, no halo. Only antialias the outer raster edge.
 	float coverage = 0.0;
 	if (center < 0.995) {
-		float core = smoothstep(0.11, 0.67, around(sample_at, 2.0*x, 2.0*y));
-		float halo = smoothstep(0.15, 0.65, around(sample_at, 3.2*x, 3.2*y));
-		coverage = (0.90*core + 0.24*(halo-core)) * (1.0-center);
+		float dilated = around(sample_at, 3.5*x, 3.5*y);
+		coverage = smoothstep(0.35, 0.65, dilated);
 	}
-	COLOR = vec4(mix(ink.rgb, vec3(1.0), 0.10), coverage);
+	COLOR = vec4(ink.rgb, coverage);
 }

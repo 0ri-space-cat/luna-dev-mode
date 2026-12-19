@@ -66,6 +66,8 @@ func _test() -> void:
 	var contour = meadow._target_preview
 	assert(contour.get_parent() == meadow._fox_cel and contour.show_behind_parent)
 	var ink_before: Color = contour.material.get_shader_parameter("ink")
+	var rain_color: Color = meadow.PinkRain.editor_ink(meadow._target_preview_clock, meadow._wand_preview_inks)
+	assert(ink_before.s > rain_color.s and is_equal_approx(ink_before.h, rain_color.h))
 	meadow._step_target_preview(fox_point, .8)
 	assert(contour.material.get_shader_parameter("ink") != ink_before, "The preview shares the rain's changing palette")
 	await _shot("01-палочка-лиса")

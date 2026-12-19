@@ -22,7 +22,7 @@ func present(art: Sprite2D, color: Color) -> void:
 	if get_parent() != art:
 		reparent(art, false)
 	var bounds := art.get_rect()
-	# Leave space outside the sprite for the halo even when it is tightly cropped.
+	# Leave space outside the sprite for the stroke even when it is tightly cropped.
 	var canvas := art.get_global_transform_with_canvas().affine_inverse()
 	var margin := 5.0 * maxf(canvas.x.length(), canvas.y.length())
 	var paint := bounds.grow(margin)
@@ -40,7 +40,7 @@ func present(art: Sprite2D, color: Color) -> void:
 	_ink.set_shader_parameter(&"local_rect", Vector4(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y))
 	_ink.set_shader_parameter(&"texture_rect", Vector4(tex_rect.position.x / size.x, tex_rect.position.y / size.y, tex_rect.size.x / size.x, tex_rect.size.y / size.y))
 	_ink.set_shader_parameter(&"mirror_axes", Vector2(float(art.flip_h), float(art.flip_v)))
-	_ink.set_shader_parameter(&"ink", color)
+	_ink.set_shader_parameter(&"ink", comic_ink(color))
 	var painted := art.material as ShaderMaterial
 	var animated := painted != null and painted.shader == FoxShader
 	_ink.set_shader_parameter(&"fox_motion", animated)
@@ -49,6 +49,11 @@ func present(art: Sprite2D, color: Color) -> void:
 			painted.get_shader_parameter(&"tail_phase"), painted.get_shader_parameter(&"tail_amount"),
 			painted.get_shader_parameter(&"sniff")))
 	show()
+
+
+static func comic_ink(rain_color: Color) -> Color:
+	# Keep the rain's hue and cadence, but use saturated ink instead of a glow.
+	return Color.from_hsv(rain_color.h, lerpf(rain_color.s, 1.0, .66), .99)
 
 
 func _draw() -> void:
