@@ -352,6 +352,7 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	var sprite := FaunaSprite.new()
 	if kind == "fox":
 		sprite.fox_motion = true
+		sprite.ground_contact = body.get_meta(&"meadow_ground_contact", null) as Sprite2D
 		sprite.paw_contact.connect(_fox_paw_contact)
 	else:
 		sprite.cels.assign(TURTLE_CELS)
@@ -460,6 +461,7 @@ func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
 	body.self_modulate.a = 0.0
 	var shadow := _soft_contact(body,Vector2(50,14))
 	shadow.position = Vector2(0,1.0)
+	body.set_meta(&"meadow_ground_contact", shadow)
 	if id == FOX_ID:
 		_fox_contact = shadow
 	_ambient_patrols[id] = {"body":body,"kind":kind,"path":path,"leg":1,

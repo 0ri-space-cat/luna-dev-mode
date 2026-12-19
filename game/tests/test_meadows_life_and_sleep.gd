@@ -42,6 +42,26 @@ func _toggle(body, id: String, enabled: bool) -> void:
 	assert(body.get_parameter(id) == enabled)
 
 
+func _assert_fox_contact(body, art) -> void:
+	if body.record.category != "fox" or art._rest_frame <= 0:
+		return
+	# Look at the opaque contour of the tucked paws, ignoring the tail.
+	var image: Image = art.texture.get_image()
+	var row := -1
+	for y in range(image.get_height() - 1, 0, -1):
+		for x in range(190, 230):
+			if image.get_pixel(x, y).a > .5:
+				row = y
+				break
+		if row >= 0:
+			break
+	assert(row >= 0 and body.motion.grounded)
+	var art_y := float(row) + .5 - image.get_height() * .5 + float(art.offset.y)
+	var relative_ground: float = art.position.y + art_y * art.scale.y
+	assert(absf(relative_ground - 2.0 * body.body_size) <= .7, "Fox paws stepped off the ground in rest cel %d: %.2f" % [art._rest_frame, relative_ground])
+	assert(art.ground_contact.scale.x >= art._standing_contact_scale.x)
+
+
 func _sleep_check(body, file: String) -> void:
 	var art = meadow._visual_for_target(body.entity_id)
 	_open(body)
@@ -55,6 +75,7 @@ func _sleep_check(body, file: String) -> void:
 	for i in 45:
 		await physics_frame
 		var stage: int = art._rest_frame
+		_assert_fox_contact(body, art)
 		if stage > 0 and not settle.has(stage):
 			settle.append(stage)
 			if stage < art.REST_CEL:
@@ -71,6 +92,7 @@ func _sleep_check(body, file: String) -> void:
 	for i in 26:
 		await physics_frame
 		var stage: int = art._rest_frame
+		_assert_fox_contact(body, art)
 		if stage < art.REST_CEL and not wake.has(stage):
 			wake.append(stage)
 	assert(wake == [3,2,1,0], str(wake))

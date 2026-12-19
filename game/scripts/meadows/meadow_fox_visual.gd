@@ -40,6 +40,10 @@ const REST_ART := {
 }
 const SETTLE_STEP := .085
 const WAKE_STEP := .065
+# Source rows under the painted front paws. In the last two cels the
+# curled tail extends lower in perspective and is not the ground pin.
+const FOX_REST_PAW_Y := [303.5, 280.5, 251.5, 211.5]
+const FOX_REST_PAW_DEPTH := 2.0
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -73,6 +77,8 @@ var coat_palette: StringName = &"original"
 var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
 var visual_height := 76.0
 var fox_motion := false
+var ground_contact: Sprite2D
+var _standing_contact_scale := Vector2.ONE
 var _palm := Vector2.INF
 var _lift_from := Vector2.ZERO
 var _lift_progress := 1.0
@@ -109,6 +115,8 @@ var _rest_reveal_delay := 0.0
 func _ready() -> void:
 	var body := get_parent() as Node2D
 	_last = body.global_position
+	if is_instance_valid(ground_contact):
+		_standing_contact_scale = ground_contact.scale
 	if fox_motion and coat_masks.is_empty():
 		coat_masks.assign(COAT_MASKS)
 		coat_palettes = COAT_PALETTES
@@ -234,6 +242,7 @@ func _physics_process(dt: float) -> void:
 		_palm = Vector2.INF
 	if _animate_rest(body, dt):
 		return
+	_sync_rest_contact(body, 0.0)
 	var frame_idx := 0
 	pose = "idle"
 	if fox_motion:
@@ -264,6 +273,9 @@ func _animate_rest(body: EntityBody, dt: float) -> bool:
 	if _rest_reveal_delay > 0.0:
 		_rest_reveal_delay = maxf(0.0, _rest_reveal_delay-dt)
 		if available:
+			position.y = -body.motion.elevation
+			if fox_motion and cel_index == REST_CEL:
+				position.y += FOX_REST_PAW_DEPTH * float(body.get_parameter("size"))
 			if not sleeping:
 				for mark in _sleep_marks:
 					mark.hide()
@@ -302,12 +314,25 @@ func _animate_rest(body: EntityBody, dt: float) -> bool:
 	if _rest_frame > 0:
 		_set_rest_frame(_rest_frame)
 	_update_cel(REST_CEL if _rest_frame > 0 else 0, body.motion.elevation)
+	_sync_rest_contact(body, float(_rest_frame) / REST_CEL)
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 	if settled:
 		_sleep_clock += dt
 		_sync_sleep_marks()
 	return true
+
+
+func _sync_rest_contact(body: EntityBody, settled: float) -> void:
+	if not fox_motion or not is_instance_valid(ground_contact):
+		return
+	# A wider ground contact ties the curled torso and its forward paws to
+	# the same patch of grass. Standing art uses the original footprint.
+	var weight := float(body.get_parameter("size"))
+	var facing := -1.0 if _facing else 1.0
+	ground_contact.position = Vector2(facing * settled * 3.0 * weight, 1.0 + settled * 3.4 * weight)
+	ground_contact.scale = _standing_contact_scale.lerp(
+		_standing_contact_scale * Vector2(1.50, 1.65) * weight, settled)
 
 
 func _set_rest_frame(frame: int) -> void:
@@ -440,7 +465,7 @@ func _burn_strength(body: EntityBody) -> float:
 func _sync_sleep_marks() -> void:
 	var facing := -1.0 if flip_h else 1.0
 	var inverse_scale := Vector2(1.0 / scale.x, 1.0 / scale.y)
-	var baseline := -float(_rest_bounds.size.y) * scale.y - 7.0
+	var baseline := (offset.y + float(_rest_bounds.position.y) - texture.get_height() * .5) * scale.y - 7.0
 	for i in _sleep_marks.size():
 		var mark := _sleep_marks[i]
 		var lag := _sleep_clock - i * .29
@@ -491,9 +516,14 @@ func _update_cel(which: int,height: float) -> void:
 	if not region_enabled:
 		# Keep the raw texture's transparent bleed so tail motion is never cropped.
 		anchor = texture.get_size() * .5 - Vector2(crop.position) - contact * Vector2(crop.size)
+	if resting and fox_motion:
+		anchor.y = texture.get_height() * .5 - FOX_REST_PAW_Y[_rest_frame - 1]
 	flip_h = _facing
 	offset = Vector2(-anchor.x if _facing else anchor.x,anchor.y)
 	position = Vector2(0,-height)
+	if resting and fox_motion:
+		# Keep the paws fixed even while vertical breathing scale changes.
+		position.y += FOX_REST_PAW_DEPTH * float(body.get_parameter("size"))
 
 
 func carry_contact() -> Vector2:
