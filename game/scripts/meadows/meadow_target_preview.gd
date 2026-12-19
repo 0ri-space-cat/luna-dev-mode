@@ -18,6 +18,10 @@ func _init() -> void:
 
 
 func present(art: Sprite2D, color: Color, body_scale: float) -> void:
+	present_fixed(art, color, stroke_width(body_scale))
+
+
+func present_fixed(art: Sprite2D, color: Color, radius: float, edge_softness := .15) -> void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
 		hide()
 		return
@@ -26,8 +30,8 @@ func present(art: Sprite2D, color: Color, body_scale: float) -> void:
 	var bounds := art.get_rect()
 	# Leave space outside the sprite for the stroke even when it is tightly cropped.
 	var canvas := art.get_global_transform_with_canvas().affine_inverse()
-	var radius := stroke_width(body_scale)
 	_ink.set_shader_parameter(&"stroke_width_px", radius)
+	_ink.set_shader_parameter(&"edge_softness", edge_softness)
 	var margin := (radius + 1.4) * maxf(canvas.x.length(), canvas.y.length())
 	var paint := bounds.grow(margin)
 	if paint != _bounds:

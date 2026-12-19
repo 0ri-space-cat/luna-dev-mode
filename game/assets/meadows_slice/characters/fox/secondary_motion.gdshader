@@ -65,6 +65,20 @@ void fragment() {
 			texture(TEXTURE,uv - vec2(edge_sample.x,0.)).a),
 			min(texture(TEXTURE,uv + vec2(0.,edge_sample.y)).a,
 			texture(TEXTURE,uv - vec2(0.,edge_sample.y)).a));
+		// At giant scales, the same source radius turns into a broad,
+		// square-sampled border. Keep this interior light near the silhouette.
+		float giant_rim = 1.0 - smoothstep(0.61, 0.95, texels_per_pixel);
+		if (giant_rim > 0.0) {
+			vec2 dx = dFdx(UV) * 4.6;
+			vec2 dy = dFdy(UV) * 4.6;
+			vec2 a = (dx + dy) * 0.707107;
+			vec2 b = (dx - dy) * 0.707107;
+			float cardinal = min(min(texture(TEXTURE,uv + dx).a, texture(TEXTURE,uv - dx).a),
+				min(texture(TEXTURE,uv + dy).a, texture(TEXTURE,uv - dy).a));
+			float diagonal = min(min(texture(TEXTURE,uv + a).a, texture(TEXTURE,uv - a).a),
+				min(texture(TEXTURE,uv + b).a, texture(TEXTURE,uv - b).a));
+			nearby = mix(nearby, min(cardinal, diagonal), giant_rim);
+		}
 		float edge = clamp(COLOR.a - nearby, 0., 1.);
 		float shift = .19 * heat + .67 * heat * edge;
 		vec3 ember = mix(vec3(1.,.42,.19),vec3(1.,.70,.31), edge);

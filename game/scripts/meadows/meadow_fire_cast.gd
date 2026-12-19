@@ -6,6 +6,7 @@ const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 const Effect = preload("res://scripts/meadows/element_vfx.gd")
+const AlphaRim = preload("res://scripts/meadows/meadow_target_preview.gd")
 const WOOD := &"MEADOW_FIREWOOD_TEST"
 const STONE := &"MEADOW_STONE_TEST"
 # Local animation/flight tuning. Mana, cooldowns and powers stay in WandMagic.
@@ -30,6 +31,7 @@ class BurnCue extends Node2D:
 	var strength := 0.0
 	var target_bounds := Rect2()
 	var rim := PackedVector2Array()
+	var legacy_rim_alpha := 1.0
 
 	func _curve(points: PackedVector2Array, a: Vector2, b: Vector2, c: Vector2) -> void:
 		var from := points[-1]
@@ -54,13 +56,28 @@ class BurnCue extends Node2D:
 		var height := target_bounds.size.y * (1.14 + shimmer * .065) * lerpf(.52, 1.0, strength)
 		var base := Vector2(target_bounds.get_center().x,target_bounds.end.y-target_bounds.size.y*.05)
 		var sway := sin(phase * 7.0) * width * .13
-		_flame(base,width,height,sway,Color("#d64a41",.89*strength))
-		_flame(base,width*.84,height*.92,sway*.76,Color("#ff9249",strength))
-		_flame(base,width*.57,height*.72,sway*.53,Color("#ffdd78",strength))
+		var normal_ink := strength * legacy_rim_alpha
+		if normal_ink > .001:
+			_flame(base,width,height,sway,Color("#d64a41",.89*normal_ink))
+			_flame(base,width*.84,height*.92,sway*.76,Color("#ff9249",normal_ink))
+			_flame(base,width*.57,height*.72,sway*.53,Color("#ffdd78",normal_ink))
+		var giant_ink := strength * (1.0 - legacy_rim_alpha)
+		if giant_ink > .001:
+			# Keep the separate tongues of flame legible. Enlarging the
+			# whole backdrop flame into a solid orange slab hides the art.
+			var small_w := minf(width * .29, 103.0)
+			var small_h := minf(height * .34, 111.0)
+			for i in 3:
+				var p := base + Vector2((i - 1) * width * .32, -6.0 * float(i % 2))
+				var rhythm := .84 + .15 * sin(phase * 9.0 + i * 1.7)
+				var lean := sin(phase * 7.0 + i * 1.9) * small_w * .13
+				_flame(p, small_w, small_h * rhythm, lean, Color("#d64a41", .80 * giant_ink))
+				_flame(p, small_w * .79, small_h * rhythm * .88, lean * .76, Color("#ff9249", giant_ink))
+				_flame(p, small_w * .52, small_h * rhythm * .66, lean * .53, Color("#ffdd78", giant_ink))
 		# Soft outer amber and one fine highlight; artwork remains in front.
-		if rim.size() > 2:
-			draw_polyline(rim,Color("#ff9853",.39*strength),8.0,true)
-			draw_polyline(rim,Color("#ffce83",.80*strength),3.0,true)
+		if rim.size() > 2 and legacy_rim_alpha > 0.0:
+			draw_polyline(rim,Color("#ff9853",.39*strength*legacy_rim_alpha),8.0,true)
+			draw_polyline(rim,Color("#ffce83",.80*strength*legacy_rim_alpha),3.0,true)
 		for i in 3:
 			var drift := fposmod(phase * .81 + i * .31,1.0)
 			var p := base + Vector2((i-1)*width*.28 + sin(phase*4.0+i)*4.0,-height*(.73+.61*drift))
@@ -100,6 +117,7 @@ var _outlines := {} # Cached by cel texture, so an animated fox keeps its outlin
 var _moving_sprites := {}
 var _frozen_cues := {}
 var _cues := {}
+var _alpha_rims := {}
 
 func _ready() -> void:
 	fx.z_index = 3
@@ -143,6 +161,10 @@ func untrack_body(body: Node2D) -> void:
 	if is_instance_valid(cue):
 		cue.queue_free()
 	_cues.erase(body)
+	var alpha_rim: Node2D = _alpha_rims.get(body)
+	if is_instance_valid(alpha_rim):
+		alpha_rim.queue_free()
+	_alpha_rims.erase(body)
 	var frozen: Node2D = _frozen_cues.get(body)
 	if is_instance_valid(frozen):
 		frozen.queue_free()
@@ -475,6 +497,7 @@ func _update_effect(delta: float) -> void:
 		var burning: bool = body.thermal_state.get("mode") == "burn"
 		cue.strength = clampf(float(body.thermal_state.get("remaining", 0.0)) * 2.8, 0.0, 1.0) if burning else 0.0
 		cue.phase = cue.phase + delta if burning else 0.0
+		_refresh_burn_rim(body, sprite, cue, burning)
 		if burning:
 			var art_outline := _outline(body)
 			if not art_outline.is_empty():
@@ -501,6 +524,29 @@ func _update_effect(delta: float) -> void:
 			sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
 		cue.queue_redraw()
 		body.queue_redraw()
+
+func _refresh_burn_rim(body: Node2D, sprite: Sprite2D, cue: BurnCue, burning: bool) -> void:
+	var rim: AlphaRim = _alpha_rims.get(body)
+	if not burning or cue.strength < .025:
+		if is_instance_valid(rim):
+			rim.hide()
+		return
+	var pose_to_screen := sprite.get_global_transform_with_canvas()
+	var screen_px_per_texel := maxf(pose_to_screen.x.length(), pose_to_screen.y.length())
+	var blend := smoothstep(1.05, 1.65, screen_px_per_texel)
+	cue.legacy_rim_alpha = 1.0 - blend
+	if blend <= .001:
+		if is_instance_valid(rim):
+			rim.hide()
+		return
+	if not is_instance_valid(rim):
+		rim = AlphaRim.new()
+		sprite.add_child(rim)
+		_alpha_rims[body] = rim
+	# Don't magnify the coarse collision-style polygon. Trace the same
+	# animated texture coverage, in screen pixels, that the viewer sees.
+	rim.present_fixed(sprite, Color("#ffce83", .86 * cue.strength * blend), 4.2, .37)
+
 
 func _outline(body: Node2D) -> PackedVector2Array:
 	var outline := PackedVector2Array()

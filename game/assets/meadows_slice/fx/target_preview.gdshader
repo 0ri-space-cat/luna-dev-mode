@@ -8,6 +8,7 @@ uniform vec4 texture_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform vec2 mirror_axes = vec2(0.0);
 uniform vec4 ink : source_color = vec4(1.0);
 uniform float stroke_width_px = 4.8;
+uniform float edge_softness = 0.15;
 uniform bool fox_motion = false;
 uniform vec3 motion = vec3(0.0);
 varying vec2 local_pos;
@@ -48,7 +49,7 @@ void fragment() {
 	float coverage = 0.0;
 	if (center < 0.995) {
 		float dilated = around(sample_at, stroke_width_px*x, stroke_width_px*y);
-		coverage = smoothstep(0.35, 0.65, dilated);
+		coverage = smoothstep(0.5 - edge_softness, 0.5 + edge_softness, dilated);
 	}
-	COLOR = vec4(ink.rgb, coverage);
+	COLOR = vec4(ink.rgb, coverage * ink.a);
 }
