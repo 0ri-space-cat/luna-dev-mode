@@ -60,8 +60,8 @@ func _test() -> void:
 		await _ticks(25) # Compare the bodies after the colored rain has cleared.
 		actual.append(fox.body_size)
 		await _capture("Шкала-" + str(int(n)))
-	assert(actual[0] >= 5.0 and actual[1] >= 8.0, "A few dozen or a hundred should already make a giant.")
-	assert(actual[0] + 1.0 < actual[1] and actual[1] + .5 < actual[2] and actual[2] + .5 < actual[3])
+	assert(actual[0] >= 3.5 and actual[1] >= 4.5, "A few dozen or a hundred should already make a giant.")
+	assert(actual[0] + .7 < actual[1] and actual[1] + .5 < actual[2] and actual[2] + .35 < actual[3])
 	assert(actual[3] == GIANT)
 	for id: String in ["speed", "mass", "gravity_scale", "bounciness"]:
 		var policy := DIAL.rule(world.parameters.get_spec("fox",id))
@@ -78,8 +78,11 @@ func _test() -> void:
 	var art: Sprite2D = world._fox_cel
 	var painted := art.get_global_transform_with_canvas() * art.get_rect()
 	var feet: Vector2 = root.get_canvas_transform() * fox.global_position
-	assert(painted.position.y < -400.0 and root.get_visible_rect().has_point(feet))
-	await _capture("01-гигант-лапы")
+	var view_size: Vector2 = root.get_visible_rect().size
+	assert(root.get_visible_rect().has_point(feet))
+	assert(painted.size.x < view_size.x * .85 and painted.size.y < view_size.y * .96,
+		"The largest fox must still leave visible countryside, not fill the viewport: " + str(painted.size))
+	await _capture("01-гигант-на-поляне")
 	# Point at the actual visible paws, not a debug indicator or the off-screen head.
 	var mouse := InputEventMouseMotion.new()
 	mouse.position = feet
@@ -87,7 +90,7 @@ func _test() -> void:
 	world._step_target_preview(feet, 0.0)
 	assert(world._target_preview_id == fox.entity_id and world._target_preview.visible)
 	var stroke: float = world._target_preview.material.get_shader_parameter("stroke_width_px")
-	assert(stroke > 11.0 and stroke <= 14.0, "A giant's preview should have a thicker, bounded stroke")
+	assert(stroke > 14.0 and stroke <= 16.0, "A giant's preview should have a thicker, bounded stroke")
 	await _capture("01-гигант-выделение")
 
 
@@ -114,7 +117,7 @@ func _test() -> void:
 	# million but take only the largest real footprint that can fit.
 	fox.position = Vector2(550,390)
 	fox.motion.reset_on_surface(fox.position,0.0)
-	luna.position = Vector2(650,390)
+	luna.position = Vector2(633,390)
 	luna.motion.reset_on_surface(luna.position,0.0)
 	await _ticks(5)
 	var before_fit: Vector2 = fox.position
@@ -138,5 +141,5 @@ func _test() -> void:
 	assert(fit_label.text == "1\u202F000\u202F000", "The player still sees the number they entered")
 	world.close_target()
 	print("Camera shake peak: ", peak_shake, "; locally fitted size: ", fitted)
-	print("MEADOWS GIANT FAUNA OK: maximum size has a real footprint, is deliberately cropped, can walk and shrink again")
+	print("MEADOWS GIANT FAUNA OK: maximum size has a real footprint, leaves room on screen, can walk and shrink again")
 	quit(0)

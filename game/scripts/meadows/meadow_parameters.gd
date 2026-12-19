@@ -1,7 +1,7 @@
 extends "res://scripts/skeleton/entity_parameters_2d.gd"
-## Only the Meadow fauna can use a screen-filling wand size. Keep story,
+## Only the Meadow fauna can grow to giant sizes. Keep story,
 ## inventory props and Luna on the existing bounds.
-const GIANT_SIZE := 15.0
+const GIANT_SIZE := 7.5
 const GIANT_FAUNA := ["fox","turtle"]
 
 

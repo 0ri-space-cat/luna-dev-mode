@@ -54,8 +54,11 @@ func _test() -> void:
 	_place(fox,Vector2(550,390))
 	_place(luna,Vector2(758,405))
 	await _ticks(2)
-	_click_edit({"size":15.0,"mass":4.0,"speed":2.7,"behavior_mode":"FOLLOW","target_group":"LUNA"})
-	assert(fox.get_parameter("behavior_mode") == "FOLLOW" and fox.body_size>10.0)
+	var largest: float = meadow.parameters.GIANT_SIZE
+	# Keep the requested following gap shorter than the physical footprint.
+	assert(fox.set_parameter("follow_distance", 1.0))
+	_click_edit({"size":largest,"mass":4.0,"speed":2.7,"behavior_mode":"FOLLOW","target_group":"LUNA"})
+	assert(fox.get_parameter("behavior_mode") == "FOLLOW" and is_equal_approx(fox.body_size,largest))
 	var original: Vector2 = luna.position
 	var fox_start: Vector2 = fox.position
 	var required_gap: float = fox.pursuit_clearance(luna)

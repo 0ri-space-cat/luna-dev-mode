@@ -42,15 +42,18 @@ func _test() -> void:
 	# Ordinary fox and Luna both weigh one, so they share the pressure.
 	var equal := await _push(Vector2(545,390),Vector2(569,390),17)
 	assert(equal.x > 4 and equal.y > 4 and equal.y/equal.x > .55 and equal.y/equal.x < 1.6,str(equal))
+	var giant_size: float = world.parameters.GIANT_SIZE
+	var gap: float = fox.foot_radius() * giant_size + luna.foot_radius() + 6.0
 	_place(fox,Vector2(550,390))
-	_place(luna,Vector2(729,404))
+	_place(luna,Vector2(550,390) + Vector2(gap,14))
 	await _ticks(2)
-	assert(fox.set_parameter("size",15.0))
+	assert(fox.set_parameter("size",giant_size))
 	await _ticks(4)
 	await _shot("01-до-толчка")
 	# The larger fox walks slower at the same dial value; compare pressure over a similar stride.
-	var giant := await _push(fox.position,luna.position,30)
-	assert(giant.x > 10 and giant.y > equal.y*1.55 and giant.y/giant.x > .65 and luna.position.y > 404.0,str(giant))
+	var giant := await _push(fox.position,luna.position,42)
+	assert(giant.x > 10 and giant.y > equal.y*1.55 and giant.y/giant.x > .52 and luna.position.y > 404.0,
+		str({"ordinary": equal, "giant": giant}))
 	await _shot("02-после-толчка")
 	assert(fox.set_parameter("control_source","NONE") and luna.set_parameter("control_source","PLAYER"))
 	var pinned: Vector2 = fox.position
@@ -76,7 +79,7 @@ func _test() -> void:
 	var damage := []
 	var bolt = world.fire.electric
 	bolt.home = world
-	for size in [.5,1.0,15.0]:
+	for size in [.5,1.0,giant_size]:
 		_place(fox,Vector2(550,390))
 		_place(luna,Vector2(756,405))
 		assert(fox.set_parameter("size",size))

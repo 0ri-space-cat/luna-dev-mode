@@ -53,7 +53,8 @@ func _test() -> void:
 	assert(scene._fox.set_parameter("target_group","LUNA"))
 	scene._fox_cel.paw_contact.connect(func(_foot, _size): _contacts += 1)
 	var normal := await _pace(scene,1.0)
-	var giant := await _pace(scene,8.0)
+	var giant_size: float = scene.parameters.GIANT_SIZE
+	var giant := await _pace(scene,giant_size)
 	var restored := await _pace(scene,1.0)
 	assert(giant.distance < normal.distance * .8 and giant.distance > normal.distance * .65)
 	assert(is_zero_approx(normal.peak) and giant.peak > 3.0 and giant.peak <= scene.FOX_TREMOR_MAX_PX,
@@ -66,7 +67,7 @@ func _test() -> void:
 	assert(heavy_walk.peak > .1 and heavy_walk.peak < giant.peak)
 	assert(scene._fox.set_parameter("speed",1.4))
 	# Camera tool must keep a steady composition even while the fox takes steps.
-	assert(scene._fox.set_parameter("size",8.0))
+	assert(scene._fox.set_parameter("size",giant_size))
 	assert(scene.hud.activate_tool("camera"))
 	assert(scene.utility_artifacts.toggle_camera())
 	assert(scene._fox.set_parameter("behavior_mode","CHASE"))

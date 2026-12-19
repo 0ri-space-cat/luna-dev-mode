@@ -3,7 +3,7 @@ extends Node2D
 const OutlineShader = preload("res://assets/meadows_slice/fx/target_preview.gdshader")
 const FoxShader = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const STROKE_BASE_PX := 4.8
-const STROKE_MAX_PX := 14.0
+const STROKE_MAX_PX := 16.0
 
 var _ink := ShaderMaterial.new()
 var _bounds := Rect2()
@@ -61,7 +61,7 @@ func present(art: Sprite2D, color: Color, body_scale: float) -> void:
 
 static func stroke_width(body_scale: float) -> float:
 	# Pixel-space width; larger creatures get a bolder line, not a halo.
-	return minf(STROKE_MAX_PX, STROKE_BASE_PX * pow(maxf(1.0, body_scale), .37))
+	return minf(STROKE_MAX_PX, STROKE_BASE_PX * pow(maxf(1.0, body_scale), .56))
 
 
 func _draw() -> void:
