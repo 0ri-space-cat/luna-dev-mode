@@ -26,7 +26,8 @@ func _test() -> void:
 	var cue: Node2D = view.fire._cues[fox]
 	for tick in 5: await physics_frame
 	assert(fox.thermal_state.mode == "burn")
-	assert(not view.fire._alpha_rims.has(fox) and cue.legacy_rim_alpha == 1.0 and is_zero_approx(cue.giant_flame_mix()))
+	assert(not view.fire._alpha_rims.has(fox) and cue.legacy_rim_alpha == 1.0)
+	var normal_flame: float = cue.backdrop_flame_width()
 	assert(fox.set_parameter("size",GIANT))
 	for tick in 5: await physics_frame
 	assert(fox.thermal_state.mode == "burn" and is_zero_approx(cue.legacy_rim_alpha))
@@ -35,11 +36,12 @@ func _test() -> void:
 	assert(rim.material.get_shader_parameter("pose") == view._fox_cel.texture)
 	assert(rim.material.get_shader_parameter("fox_motion"))
 	assert(is_equal_approx(rim.material.get_shader_parameter("stroke_width_px"), 4.2))
-	assert(is_equal_approx(cue.giant_flame_mix(), 1.0))
+	var giant_flame: float = cue.backdrop_flame_width()
+	assert(giant_flame > normal_flame * 3.0)
 	var zoom: Vector2 = view.cam.zoom
 	view.cam.zoom *= .7
 	for tick in 4: await physics_frame
-	assert(is_equal_approx(cue.giant_flame_mix(), 1.0), "Zoom does not restore the oversized backdrop flame")
+	assert(is_equal_approx(cue.backdrop_flame_width(), giant_flame), "Zoom does not change the world-space flame size")
 	view.cam.zoom = zoom
 	for tick in 4: await physics_frame
 	var proof := OS.get_environment("MEADOWS_BURN_RIM_PROOF")
