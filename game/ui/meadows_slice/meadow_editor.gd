@@ -489,7 +489,8 @@ func show_tab(tab: String) -> void:
 			slider.max_value = field.get("max",100) if arcade.is_empty() else arcade.get("rail_end",arcade["end"])
 			slider.step = maxf(.01,field.get("step",1.0)) if arcade.is_empty() else ArcadeDial.STEP
 			slider.exp_edit = key == "mass" or arcade.has("giant") # Ordinary values stay easy to reach.
-			var shown: float = float(value) if arcade.is_empty() else float(pending.get(key,field["dial"]))
+			var dial_input: Variant = pending.get(key, field.get("dial", value))
+			var shown: float = float(value) if arcade.is_empty() else ArcadeDial.numeric(dial_input)
 			slider.value = shown if is_finite(shown) else slider.min_value
 			_texture(row,TRACK,Rect2(159-shift,10,41,7))
 			var progress := ColorRect.new()
@@ -511,7 +512,7 @@ func show_tab(tab: String) -> void:
 			box.name = "ValueInput"
 			box.add_theme_constant_override("minimum_character_width", 1)
 			box.text = field.get("decimal",_format_value(slider.value,kind)) if arcade.is_empty() \
-				else ArcadeDial.format(shown if is_finite(shown) else float(field["dial"]))
+				else ArcadeDial.display(dial_input if is_finite(shown) else field["dial"])
 			box.select_all_on_focus = not arcade.is_empty()
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",_row_font if kind == "float" else PIXEL)
@@ -533,6 +534,7 @@ func show_tab(tab: String) -> void:
 						pt -= 1
 					box.add_theme_font_override("font",font)
 					box.add_theme_font_size_override("font_size",pt)
+					box.tooltip_text = box.text if font.get_string_size(box.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x > box.size.x - 2 else ""
 			fit_decimal.call()
 			slider.value_changed.connect(func(v: float):
 				pending[key] = roundi(v) if kind == "int" else v
@@ -542,8 +544,8 @@ func show_tab(tab: String) -> void:
 			box.text_changed.connect(func(new_text: String):
 				fit_decimal.call()
 				if not arcade.is_empty():
-					var number := ArcadeDial.parse(new_text)
-					pending[key] = number
+					var number := ArcadeDial.numeric(new_text)
+					pending[key] = ArcadeDial.canonical(new_text)
 					if is_finite(number):
 						slider.set_value_no_signal(number)
 						update_progress.call(number)
@@ -559,8 +561,8 @@ func show_tab(tab: String) -> void:
 					update_progress.call(n))
 			if not arcade.is_empty():
 				box.focus_exited.connect(func():
-					if pending.has(key) and is_finite(float(pending[key])):
-						box.text = ArcadeDial.format(pending[key])
+					if pending.has(key) and is_finite(ArcadeDial.numeric(pending[key])):
+						box.text = ArcadeDial.display(pending[key])
 						fit_decimal.call())
 			controls[key] = slider
 		i += 1

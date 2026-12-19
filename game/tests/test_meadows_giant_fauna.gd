@@ -1,5 +1,6 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const DIAL = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const GIANT := preload("res://scripts/meadows/meadow_parameters.gd").GIANT_SIZE
 var world
 var fox
@@ -53,7 +54,22 @@ func _test() -> void:
 	var original_radius: float = fox.foot_radius()
 	var original_scale: float = world._fox_cel.scale.x
 	assert(fox.can_set_size(GIANT),"A giant must fit on the actual central bank.")
-	_edit_size(1000000.0)
+	var actual: Array[float] = []
+	for n: float in [20.0, 100000.0, 1000000.0]:
+		_edit_size(n)
+		await _ticks(25) # Compare the bodies after the colored rain has cleared.
+		actual.append(fox.body_size)
+		await _capture("Шкала-" + str(int(n)))
+	assert(actual[0] + 1.0 < actual[1] and actual[1] + .5 < actual[2])
+	assert(actual[2] == GIANT)
+	for id: String in ["speed", "mass", "gravity_scale", "bounciness"]:
+		var policy := DIAL.rule(world.parameters.get_spec("fox",id))
+		assert(DIAL.response(1.0,policy) < DIAL.response(1.2,policy))
+		assert(DIAL.response(20.0,policy) < DIAL.response(100000.0,policy))
+		assert(DIAL.response(100000.0,policy) < DIAL.response(1000000.0,policy))
+		assert(DIAL.response(1000000.0,policy) == DIAL.response(DIAL.numeric("9".repeat(256)),policy))
+	assert(DIAL.display("9".repeat(256)).replace("\u202F","").length() == 256)
+	print("Open meadow scale for 20 / 100000 / 1000000: ", actual)
 	await _ticks(100)
 	assert(fox.get_parameter("size") == GIANT and fox.recoveries == 0 and fox.motion.grounded)
 	assert(is_equal_approx(fox.foot_radius()/original_radius,GIANT),"The giant owns a real footprint.")
@@ -92,7 +108,14 @@ func _test() -> void:
 	await _ticks(5)
 	var before_fit: Vector2 = fox.position
 	assert(not fox.can_set_size(GIANT))
-	_edit_size(1000000.0)
+	var local_actual: Array[float] = []
+	for n: float in [20.0, 100000.0, 1000000.0]:
+		_edit_size(n)
+		await _ticks(4)
+		local_actual.append(fox.body_size)
+	assert(local_actual[0] < local_actual[1] and local_actual[1] < local_actual[2],
+		"Big inputs still need to differ when Luna limits the available room.")
+	print("Close meadow scale for 20 / 100000 / 1000000: ", local_actual)
 	var fitted: float = fox.body_size
 	assert(fitted > 2.0 and fitted < GIANT and fox.position.distance_to(before_fit) < .02)
 	assert(fox.position.distance_to(luna.position) >= fox.foot_radius()+luna.foot_radius())

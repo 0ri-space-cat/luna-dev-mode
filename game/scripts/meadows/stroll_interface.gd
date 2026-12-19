@@ -1544,11 +1544,18 @@ func _submit_wand_editor(id: String, values: Dictionary) -> void:
 				if not values.has(key) or not field.has("arcade"):
 					continue
 				var raw: Variant = values[key]
+				var dial := ArcadeDial.numeric(raw)
 				var policy: Dictionary = field["arcade"]
-				if not (raw is float or raw is int) or not is_finite(float(raw)) or float(raw) < float(policy["lo"])-.00001:
+				if not is_finite(dial) or dial < float(policy["lo"])-.00001:
 					editor.reject_value(key,"Введите число не меньше " + ArcadeDial.format(policy["lo"]) + ".")
 					return
-				var dial := clampf(roundf(float(raw)*10.0)*.1,policy["lo"],ArcadeDial.MAX_LABEL)
+				if key == "size" and policy.has("giant") and dial > float(policy["end"]):
+					# Spread the whole upper range across the room available here,
+					# instead of letting every high request hit the same local wall.
+					var fit := _largest_fitting_giant_size(body, policy["giant"], field)
+					if fit >= float(policy["shoulder"]):
+						policy = policy.duplicate()
+						policy["giant"] = fit
 				edits[key] = ArcadeDial.response(dial,policy)
 				if key == "size" and not body.can_set_size(edits[key]):
 					if policy.has("giant") and float(edits[key]) > float(policy["cap"]):
@@ -1556,7 +1563,8 @@ func _submit_wand_editor(id: String, values: Dictionary) -> void:
 					if not body.can_set_size(edits[key]):
 						editor.reject_value(key,"Здесь не хватает места.")
 						return
-				chosen[key] = dial
+				chosen[key] = raw
+
 	if not commit_target(id,edits) or chosen.is_empty():
 		return
 	var remembered: Dictionary = body.get_meta(&"meadow_arcade_dials",{})

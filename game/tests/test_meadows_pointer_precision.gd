@@ -167,6 +167,7 @@ func _test() -> void:
 	await _apply()
 	assert(is_equal_approx(float(fox.get_parameter("speed")),top_speed))
 	await _open("Поведение")
+	assert(_value("speed").text.replace("\u202F","") == "99999999999999999999999")
 	await _type("speed","1")
 	await _apply()
 	var base_run := await _run()
