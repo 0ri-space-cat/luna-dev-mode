@@ -65,7 +65,7 @@ func _test() -> void:
 	world.moon.direction = &"east"
 	await physics_frame
 	assert(world.hud.activate_tool("wand"))
-	_key(world,KEY_TAB)
+	_click(world,world._hack_pick_rect(fox).get_center(),true)
 	assert(world._target == fox.entity_id and world.editor.visible)
 	assert(not world.editor.entries.has("Облик"))
 	var physics: Array = world.editor.entries["Физика"]
@@ -89,7 +89,7 @@ func _test() -> void:
 	assert(world.hud.activate_tool("remote"))
 	var pointer: Vector2 = visual.get_global_transform_with_canvas() * visual.get_rect().get_center()
 	_pointer(world,pointer)
-	_key(world,KEY_TAB)
+	_click(world,world._pointer_for_action(),true)
 	assert(remote.mode == "appearance" and remote.ui.visible)
 	assert(remote.ui.submit.get_parent().get_child_count() == 1)
 	assert(remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
@@ -114,7 +114,7 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
-	_key(world,KEY_TAB)
+	_click(world,world._pointer_for_action(),true)
 	assert(remote.mode == "appearance")
 	await process_frame
 	_select_blue(remote.ui)
@@ -147,7 +147,7 @@ func _test() -> void:
 				break
 		if at.is_finite(): break
 	assert(at.is_finite(),"Find a reachable unoccupied dry location for the donut")
-	_pointer(world,screen)
+	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
 	_key(world,KEY_ENTER)
 	assert(remote.mode == "spawner" and remote.ui.submit.disabled and remote.unlocked_props().is_empty())
 	remote.begin_placement("DONUT")
@@ -234,7 +234,7 @@ func _test() -> void:
 	world.moon.direction = &"east"
 	world._fox.set_stowed(true)
 	assert(world._body_reachable(donut))
-	assert(world._open_ordinary_item() and world._target == donut.entity_id)
+	assert(world._open_ordinary_item(world._hack_pick_rect(donut).get_center()) and world._target == donut.entity_id)
 	var loose_fields: Dictionary = {}
 	for fields: Array in world.editor.entries.values():
 		for field: Dictionary in fields:

@@ -14,6 +14,16 @@ func _tap(meadow: Node, key: Key) -> void:
 	meadow._input(event)
 
 
+func _click(meadow: Node, point: Vector2) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	mouse.position = point
+	meadow._input(mouse)
+	mouse.pressed = false
+	meadow._input(mouse)
+
+
 func _test() -> void:
 	var meadow = Entry.instantiate()
 	root.add_child(meadow)
@@ -24,37 +34,29 @@ func _test() -> void:
 	meadow.actor.motion.reset_on_surface(meadow.actor.position,0)
 	var fox = meadow._fox
 	fox.set_parameter("ai_enabled",false)
-	fox.position = Vector2(527,470)
+	fox.position = Vector2(568,470)
 	fox.motion.reset_on_surface(fox.position,0)
 	var donut = meadow.create_meadow_consumable("TEST_DONUT","DONUT",Vector2(762,470),0)
 	var art: Sprite2D = donut.get_meta(&"loose_art")
 	for i in 4:
 		await physics_frame
-	var mouse := InputEventMouseMotion.new()
-	mouse.position = art.get_global_transform_with_canvas() * art.get_rect().get_center()
-	meadow._input(mouse)
-	_tap(meadow,KEY_TAB)
+	var point: Vector2 = art.get_global_transform_with_canvas() * art.get_rect().get_center()
+	_click(meadow, point)
 	assert(meadow._target == donut.entity_id)
 	_tap(meadow,KEY_ESCAPE)
 	art.hide()
 	assert(donut.is_visible_in_tree() and not donut.stowed)
-	_tap(meadow,KEY_TAB)
-	print("Tab with hidden art selected ",meadow._target)
-	if meadow._target != fox.entity_id:
-		push_error("A hidden item intercepted Tab")
-		quit(1)
-		return
-	assert(meadow.editor.visible)
-	_tap(meadow,KEY_ESCAPE)
-	assert(not meadow.editor.visible and meadow._target.is_empty())
+	_click(meadow, point)
+	assert(meadow._target.is_empty() and not meadow.editor.visible, "Invisible art must not open the editor or pick a different target")
+	meadow.fire.cancel_windup()
 	assert(not meadow.request_wand_parameter_edit(donut.entity_id,"size",1.0))
 	art.show()
 	donut.set_stowed(true)
-	_tap(meadow,KEY_TAB)
-	assert(meadow._target == fox.entity_id)
-	_tap(meadow,KEY_ESCAPE)
+	_click(meadow, point)
+	assert(meadow._target.is_empty())
+	meadow.fire.cancel_windup()
 	donut.set_stowed(false)
-	_tap(meadow,KEY_TAB)
+	_click(meadow, point)
 	assert(meadow._target == donut.entity_id)
 	assert(meadow.commit_target(donut.entity_id,{"size":0.8}))
 	assert(is_equal_approx(donut.body_size,0.8))
@@ -67,21 +69,15 @@ func _test() -> void:
 	await physics_frame
 	bounds = art.get_global_transform_with_canvas() * art.get_rect()
 	assert(not screen.intersects(bounds) and screen.intersects(bounds.grow(meadow.MEADOW_HACK_PICK_MARGIN)))
-	mouse.position = screen.get_center()
-	meadow._input(mouse)
-	_tap(meadow,KEY_TAB)
-	print("Tab with only the margin onscreen selected ",meadow._target)
-	if meadow._target != fox.entity_id:
-		push_error("Offscreen prop intercepted Tab")
-		quit(1)
-		return
-	_tap(meadow,KEY_ESCAPE)
+	_click(meadow, screen.intersection(bounds.grow(meadow.MEADOW_HACK_PICK_MARGIN)).get_center())
+	assert(meadow._target.is_empty(), "Pointer padding cannot select fully offscreen art")
+	meadow.fire.cancel_windup()
 	meadow.cam.offset.x += 24.0 / meadow.cam.zoom.x
 	meadow.cam.force_update_scroll()
 	await physics_frame
 	bounds = art.get_global_transform_with_canvas() * art.get_rect()
 	assert(screen.intersects(bounds) and not screen.encloses(bounds))
-	_tap(meadow,KEY_TAB)
+	_click(meadow, screen.intersection(bounds).get_center())
 	assert(meadow._target == donut.entity_id)
 	_tap(meadow,KEY_ESCAPE)
 	var start: Vector2 = meadow.actor.position

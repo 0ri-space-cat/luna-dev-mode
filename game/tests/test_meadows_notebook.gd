@@ -157,7 +157,8 @@ func _test() -> void:
 	await _settle_item(donut)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
-	_key(world,KEY_Q)
+	assert(world._preview_body(_art_point(world,"DONUT")).entity_id == "DONUT")
+	_click(world,_art_point(world,"DONUT"),true)
 	assert(notebook.mode == "transfer" and not notebook._controls.has("new"))
 	_key(world,KEY_ESCAPE)
 	_key(world,KEY_ENTER)
@@ -232,7 +233,8 @@ func _test() -> void:
 	fox.set_parameter("asleep",false)
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
-	_key(world,KEY_Q)
+	assert(world._preview_body(_art_point(world,"DONUT")).entity_id == "DONUT")
+	_click(world,_art_point(world,"DONUT"),true)
 	assert(notebook.mode == "transfer" and notebook._controls.has("toggle_DONUT"))
 	_key(world,KEY_ESCAPE)
 	_key(world,KEY_ENTER)

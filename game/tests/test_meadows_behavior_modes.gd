@@ -24,15 +24,17 @@ func _test() -> void:
 	var start := Vector2(746, 149)
 	_place(fox, start)
 	_place(actor, start + Vector2(0, 58))
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	meadow._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(meadow.commit_target(FOX, {"behavior_mode":"IDLE"}))
 	for i: int in 70: await physics_frame
 	assert(fox.position.distance_to(start) < 1.0, "IDLE must stay put")
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(meadow.commit_target(FOX, {"behavior_mode":"FLEE","target_group":"LUNA"}))
 	for i: int in 100: await physics_frame
@@ -51,7 +53,8 @@ func _test() -> void:
 	_place(turtle, start + Vector2(0, 60))
 	assert(turtle.set_parameter("behavior_mode", "IDLE"))
 	_place(actor, start + Vector2(-48, 0))
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(meadow.commit_target(FOX, {"behavior_mode":"AUTO","relationship_cards":{"turtle":"AFRAID"}}))
 	for i: int in 10: await physics_frame

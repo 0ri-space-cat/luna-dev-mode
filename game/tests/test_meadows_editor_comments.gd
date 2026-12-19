@@ -24,10 +24,11 @@ func _test() -> void:
 	scene.moon.direction = &"east"
 	scene.cam.position_smoothing_enabled = false
 	await physics_frame
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	scene._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = scene._hack_pick_rect(fox).get_center()
+	scene._input(click)
 	assert(scene._target == "MEADOWS_FOX")
 	for i in 44:
 		await process_frame

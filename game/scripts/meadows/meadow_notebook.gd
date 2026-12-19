@@ -1,5 +1,4 @@
 extends Control
-const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 ## Cards and code edit a draft. Only committed programs subscribe to game events.
 const TargetScope = preload("res://scripts/meadows/yuki_target_scope.gd")
 var _others := []
@@ -2498,6 +2497,31 @@ func _candidate(point: Vector2) -> String:
 	return ""
 
 
+func _can_open(allow_air := false) -> bool:
+	return not has_focus_mode() and view._can_use_scene_controls(allow_air) \
+		and not view.hud.catalog_open and view.hud.active_tool() == "laptop" \
+		and view.tool_is_carried("laptop") and view._drag_id.is_empty()
+
+
+func preview_host(point: Vector2) -> Body:
+	if not _can_open() or not point.is_finite() or not view.hud.hit(point).is_empty():
+		return null
+	var id: String = view.world_hit(point)
+	var host := _body(id)
+	if not _is_carrier(id) or not view._hack_body_visible(host) or not view._body_reachable(host):
+		return null
+	return host
+
+
+func open_host(point: Vector2) -> bool:
+	var host := preview_host(point)
+	if not is_instance_valid(host):
+		return false
+	view.fire.cancel_windup()
+	_open_item(host.entity_id)
+	return true
+
+
 func route(event: InputEvent) -> bool:
 	var key: Key = KEY_NONE
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -2537,24 +2561,16 @@ func route(event: InputEvent) -> bool:
 					_select_target(_hover)
 				get_viewport().set_input_as_handled()
 		return true
-	if key not in [KEY_ENTER,KEY_KP_ENTER,Controls.TOOL] or not view._can_use_scene_controls(key != Controls.TOOL) 			or view.hud.catalog_open or view.hud.active_tool() != "laptop" or not view.tool_is_carried("laptop") 			or not view._drag_id.is_empty():
+	if key not in [KEY_ENTER, KEY_KP_ENTER] or not _can_open(true):
 		return false
 	view.fire.cancel_windup()
 	_item_context = ""
-	if key == Controls.TOOL:
-		var point: Vector2 = view._aim_pointer
-		if not point.is_finite():
-			point = get_viewport().get_mouse_position()
-		var id: String = view.world_hit(point) if view.hud.hit(point).is_empty() else ""
-		if _is_carrier(id) and view._body_reachable(_body(id)):
-			_open_item(id)
-	else:
-		host_id = ""
-		target_id = ""
-		_scopes.clear()
-		_desktop_app = "scripts"
-		_desktop_start = false
-		_screen("home")
+	host_id = ""
+	target_id = ""
+	_scopes.clear()
+	_desktop_app = "scripts"
+	_desktop_start = false
+	_screen("home")
 	get_viewport().set_input_as_handled()
 	return true
 

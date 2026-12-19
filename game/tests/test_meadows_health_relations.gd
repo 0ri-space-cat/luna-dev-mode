@@ -31,10 +31,11 @@ func _test() -> void:
 	actor.motion.reset_on_surface(actor.position,0.0)
 	meadow.moon.direction = &"east"
 	fox.take_nonlethal_damage(30)
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	meadow._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(not meadow.editor.entries.has("Облик") and not meadow.editor._tab_tiles.has("Облик"))
 	assert(meadow.editor._slot_tabs == ["Общее","Физика","Разум","Поведение","Отношения"])
@@ -84,7 +85,8 @@ func _test() -> void:
 	meadow.editor.controls["max_health"].value = 150
 	assert(meadow.commit_target("HEALTH",meadow.editor.pending))
 	assert(meadow.vitals()[0] == 75 and meadow.max_vitals()[0] == 150)
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX)
 	var editor = meadow.editor
 	editor.show_tab("Поведение")
@@ -102,7 +104,8 @@ func _test() -> void:
 	assert(meadow.commit_target(FOX,editor.pending))
 	assert(fox.get_parameter("behavior_mode") == "FOLLOW" and fox.get_parameter("target_group") == "FRIDGE")
 	assert(fox.set_parameter("behavior_mode","WANDER") and fox.set_parameter("target_group","LUNA"))
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	editor.show_tab("Отношения")
 	assert(editor.list.has_node("Relation_LUNA") and editor.list.has_node("Relation_fox"))
 	for key: String in ["LUNA","fox"]:
@@ -148,7 +151,8 @@ func _test() -> void:
 	turtle.position = fox.position + Vector2(55,0)
 	turtle.brain.direction_for(turtle,meadow.entities,0.0)
 	assert(fox._social_directive().get("mode") == "GUARD")
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX)
 	editor.show_tab("Отношения")
 	editor.list.get_node("Relation_LUNA/RelationRemove").pressed.emit()

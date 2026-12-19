@@ -36,8 +36,9 @@ func _button(point: Vector2, pressed: bool) -> void:
 func _open(tab: String) -> void:
 	var target: Rect2 = meadow._hack_pick_rect(fox)
 	_move(target.get_center())
-	var key := InputEventKey.new()
-	key.keycode = KEY_TAB
+	var key := InputEventMouseButton.new()
+	key.button_index = MOUSE_BUTTON_LEFT
+	key.position = target.get_center()
 	key.pressed = true
 	root.push_input(key,true)
 	assert(meadow._target == fox.entity_id and meadow.editor.visible)
@@ -87,7 +88,7 @@ func _test() -> void:
 	var luna = meadow.actor
 	fox.position = Vector2(525,470)
 	fox.motion.reset_on_surface(fox.position,0.0)
-	luna.position = Vector2(690,506)
+	luna.position = Vector2(650,506)
 	luna.motion.reset_on_surface(luna.position,0.0)
 	assert(fox.set_parameter("behavior_mode","IDLE"))
 	meadow.cam.position_smoothing_enabled = false

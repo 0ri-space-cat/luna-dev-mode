@@ -37,10 +37,11 @@ func _test() -> void:
 	assert(meadow.hud.map_marker("turtle",meadow.map_points()["turtle"])["texture"] != null)
 	if not preview.is_empty():
 		await _capture(preview+"/before.png")
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	meadow._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = meadow._hack_pick_rect(turtle).get_center()
+	meadow._input(click)
 	assert(meadow._target == "MEADOWS_TURTLE" and meadow.editor.visible)
 	assert(meadow._wand_rain.selecting and meadow._turtle_cel.visible)
 	var frozen: Vector2 = turtle.position

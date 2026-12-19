@@ -23,13 +23,13 @@ func _test() -> void:
 	assert(fox.set_parameter("behavior_mode","IDLE"))
 	fox.position = Vector2(525,470)
 	fox.motion.reset_on_surface(fox.position,0.0)
-	luna.position = Vector2(690,506)
+	luna.position = Vector2(650,506)
 	luna.motion.reset_on_surface(luna.position,0.0)
 	meadow.cam.position_smoothing_enabled = false
 	for i in 12: await physics_frame
 	await physics_frame
 	var scene_art: Sprite2D = meadow._fox_cel
-	assert(meadow._open_ordinary_item() and meadow._target == fox.entity_id)
+	assert(meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()) and meadow._target == fox.entity_id)
 	var active_rain: Rain = meadow._wand_rain
 	active_rain.set_process(false)
 	active_rain.advance(1.0)
@@ -43,7 +43,7 @@ func _test() -> void:
 	await process_frame
 	assert(scene_art.material.get_shader_parameter("rain_inking") == false)
 	if not capture.is_empty():
-		assert(meadow._open_ordinary_item())
+		assert(meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
 		active_rain = meadow._wand_rain
 		active_rain.set_process(false)
 		active_rain.advance(1.0)

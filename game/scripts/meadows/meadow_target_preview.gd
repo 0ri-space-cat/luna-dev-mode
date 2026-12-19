@@ -45,9 +45,12 @@ func present(art: Sprite2D, color: Color) -> void:
 	var animated := painted != null and painted.shader == FoxShader
 	_ink.set_shader_parameter(&"fox_motion", animated)
 	if animated:
+		var phase: Variant = painted.get_shader_parameter(&"tail_phase")
+		var amount: Variant = painted.get_shader_parameter(&"tail_amount")
+		var sniff: Variant = painted.get_shader_parameter(&"sniff")
 		_ink.set_shader_parameter(&"motion", Vector3(
-			painted.get_shader_parameter(&"tail_phase"), painted.get_shader_parameter(&"tail_amount"),
-			painted.get_shader_parameter(&"sniff")))
+			float(phase) if phase != null else 0.0, float(amount) if amount != null else 1.0,
+			float(sniff) if sniff != null else 0.0))
 	show()
 
 

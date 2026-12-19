@@ -15,10 +15,11 @@ func _test() -> void:
 	actor.position = fox.position - Vector2(57,0)
 	actor.motion.reset_on_surface(actor.position, 0.0)
 	meadow.moon.direction = &"east"
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	meadow._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	meadow.editor.show_tab("Физика")
 	for key: String in ["size", "gravity_scale", "mass", "bounciness"]:
@@ -32,7 +33,8 @@ func _test() -> void:
 	assert(meadow.commit_target(FOX, edits))
 	for key: String in edits:
 		assert(is_equal_approx(float(fox.get_parameter(key)), float(edits[key])), key)
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	meadow.editor.show_tab("Поведение")
 	var speed := meadow.editor.controls["speed"] as HSlider
 	var old_speed := speed.value

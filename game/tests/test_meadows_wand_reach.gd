@@ -15,17 +15,17 @@ func _test() -> void:
 	meadow.cam.position_smoothing_enabled = false
 	meadow.actor.position = Vector2(700, 474)
 	meadow.actor.motion.reset_on_surface(meadow.actor.position, 0)
-	fox.position = Vector2(527, 470)
+	fox.position = Vector2(567, 470)
 	fox.motion.reset_on_surface(fox.position, 0)
 	meadow.moon.direction = &"east"
 	for i in 4: await physics_frame
-	# A second physical target closer to Luna must not steal an aimed Tab.
+	# A second physical target closer to Luna must not steal an aimed click.
 	var donut = meadow.entities.get_entity("DONUT")
 	donut.set_stowed(false)
 	donut.position = Vector2(743, 460)
 	donut.motion.reset_on_surface(donut.position, 0)
 	await physics_frame
-	assert(meadow._open_ordinary_item() and meadow._target == donut.entity_id)
+	assert(meadow._open_ordinary_item(meadow._hack_pick_rect(donut).get_center()) and meadow._target == donut.entity_id)
 	meadow.close_target()
 	var point: Vector2 = meadow._hack_pick_rect(fox).get_center()
 	assert(not meadow._item_is_in_front(fox), "Fox must be behind and beyond physical interaction")
@@ -33,8 +33,9 @@ func _test() -> void:
 	var mouse := InputEventMouseMotion.new()
 	mouse.position = point
 	meadow._input(mouse)
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
+	var tab := InputEventMouseButton.new()
+	tab.button_index = MOUSE_BUTTON_LEFT
+	tab.position = point
 	tab.pressed = true
 	meadow._input(tab)
 	assert(meadow._target == fox.entity_id and meadow.editor.visible)
@@ -58,14 +59,14 @@ func _test() -> void:
 	assert(not meadow._hack_body_reachable(fox))
 	assert(not meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
 	assert(not meadow.request_wand_parameter_edit(fox.entity_id,"size",1.0))
-	assert(meadow._open_ordinary_item() and meadow._target == donut.entity_id)
+	assert(meadow._open_ordinary_item(meadow._hack_pick_rect(donut).get_center()) and meadow._target == donut.entity_id)
 	meadow.close_target()
 	wall.queue_free()
 	meadow._walls.erase(barrier)
 	await physics_frame
 	# A diagonal target gets the deliberate aim margin even with the donut
-	# still much nearer Luna. Drive the real Tab route, not the picker alone.
-	fox.position = Vector2(525, 512)
+	# still much nearer Luna. Drive the real click route, not the picker alone.
+	fox.position = Vector2(572, 512)
 	fox.motion.reset_on_surface(fox.position, 0)
 	await physics_frame
 	var pick_rect: Rect2 = meadow._hack_pick_rect(fox)
@@ -73,8 +74,9 @@ func _test() -> void:
 	assert(pick_rect.has_point(edge) and not pick_rect.grow(-meadow.MEADOW_HACK_PICK_MARGIN).has_point(edge))
 	mouse.position = edge
 	root.push_input(mouse,true)
+	tab.position = edge
 	root.push_input(tab,true)
-	assert(meadow._target == fox.entity_id and meadow.editor.visible, "Diagonal Tab must accept the aim margin")
+	assert(meadow._target == fox.entity_id and meadow.editor.visible, "Diagonal click must accept the aim margin")
 	meadow.close_target()
 	tab.pressed = false
 	root.push_input(tab,true)
@@ -87,7 +89,7 @@ func _test() -> void:
 	assert(not meadow._hack_body_reachable(fox))
 	assert(not meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
 	assert(not meadow.request_wand_parameter_edit(fox.entity_id,"ai_enabled",true))
-	fox.position = Vector2(527, 470)
+	fox.position = Vector2(567, 470)
 	fox.motion.reset_on_surface(fox.position, 0)
 	fox.set_stowed(true)
 	assert(not meadow._hack_body_reachable(fox))

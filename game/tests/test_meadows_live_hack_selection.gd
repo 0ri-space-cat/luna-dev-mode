@@ -44,10 +44,11 @@ func _test() -> void:
 		for i in 4:
 			await physics_frame
 		assert(meadow.moon.cast_pose_frame in [meadow.moon.CAST_READY,meadow.moon.CAST_MIDDLE])
-	var tab:=InputEventKey.new()
-	tab.keycode=KEY_TAB
-	tab.pressed=true
-	meadow._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == "MEADOWS_FOX" and meadow.editor.visible)
 	assert(meadow.moon.cast_pose_frame == -1 and meadow.fire.clock < 0.0)
 	var rain = meadow._wand_rain

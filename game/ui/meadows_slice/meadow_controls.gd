@@ -1,6 +1,5 @@
 extends RefCounted
 
-const HACK := KEY_TAB
 const RIDE := KEY_R
 const CARRY := KEY_F
 const ITEM := KEY_E
@@ -15,8 +14,8 @@ static func key_name(key: Key) -> String:
 static func guide() -> Array:
 	return [
 		["W A S D", "Ходьба"], ["Shift", "Бег"],
-		["Пробел", "Прыжок"], ["ЛКМ", "Действие курсором"],
-		["Enter", "Окно инструмента"], [key_name(HACK), "Взлом"],
+		["Пробел", "Прыжок"], ["ЛКМ", "Действие / взлом"],
+		["Enter", "Окно инструмента"],
 		[key_name(ITEM), "Использовать предмет"], [key_name(TOOL), "Применить инструмент"],
 		[key_name(RIDE), "Сесть / слезть"], [key_name(CARRY), "Взять / отпустить"],
 		[key_name(BAG), "Рюкзак"], [key_name(MAP), "Карта"],

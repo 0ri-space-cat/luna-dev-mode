@@ -57,6 +57,7 @@ const HudFX = preload("res://assets/meadows_slice/fx/crt_pause.gdshader")
 const WAND_HOLD := 3.0
 const MEADOW_HACK_REACH := 248.0
 const MEADOW_HACK_PICK_MARGIN := 12.0
+const MEADOW_HACK_CLICK_REACH := 216.0 # Leaves room for the authored giant-size transform.
 const DRAG_WAND := "WAND_TOOL"
 const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
 const RESOURCE_MAX := 100.0
@@ -837,9 +838,35 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 			or (is_instance_valid(notebook) and notebook.has_focus_mode()) \
 			or (is_instance_valid(remote) and remote.has_focus_mode()):
 		return null
+	# Match pointer dispatch: consumables and open-bag pickups keep their click.
+	if _selected_pocket() and hud.active_tool() == "wand":
+		return null
+	if hud.bag_open and _body_reachable_for_drag(pointer):
+		return null
 	if hud.active_tool() == "remote" and is_instance_valid(remote):
 		return remote.preview_fox(pointer)
+	if hud.active_tool() == "laptop" and is_instance_valid(notebook):
+		return notebook.preview_host(pointer)
 	return _pick_ordinary_item(pointer)
+
+
+func _body_reachable_for_drag(pointer: Vector2) -> bool:
+	var body := _body_at_screen(pointer)
+	return is_instance_valid(body) and _body_reachable(body)
+
+
+func _click_edit(point: Vector2) -> bool:
+	var body := _preview_body(point)
+	if not is_instance_valid(body):
+		return false
+	if hud.active_tool() == "remote":
+		return remote.open_fox(point)
+	if hud.active_tool() == "laptop":
+		var opened := notebook.open_host(point)
+		if opened:
+			_clear_target_preview()
+		return opened
+	return _open_ordinary_body(body)
 
 
 func _clear_target_preview() -> void:
@@ -904,6 +931,8 @@ func _can_hold_tab() -> bool:
 		and (not is_instance_valid(remote) or not remote.has_focus_mode())
 
 
+# The experimental HUD/self survey remains available to developer tests,
+# but is intentionally not bound to player input in Meadows.
 func press_tab(point: Vector2) -> bool:
 	if not _target.is_empty() or hud.surveying:
 		close_target()
@@ -932,14 +961,6 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
-	# A focused overlay may consume the key release or open and close within
-	# one frame. Clear the world hold before dispatch, without stealing UI input.
-	if _tab_clock >= 0.0:
-		if event is InputEventKey and not event.pressed and _event_key(event) == Controls.HACK:
-			_tab_clock = -1.0
-		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-				and not hud.hit(event.position).is_empty():
-			_tab_clock = -1.0
 	if is_instance_valid(utility_artifacts):
 		var portals := utility_artifacts.portals
 		if portals.takes_input():
@@ -1001,15 +1022,7 @@ func _input(event: InputEvent) -> void:
 			apply_player_input(actor.direction, true)
 			get_viewport().set_input_as_handled()
 			return
-		if key==Controls.HACK:
-			if event.pressed:
-				fire.cancel_windup()
-				var pointed := _aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position()
-				if not _open_ordinary_item(pointed):
-					press_tab(pointed)
-			else:_tab_clock=-1.0
-			get_viewport().set_input_as_handled()
-		elif key==KEY_HOME and event.pressed and _target.is_empty():
+		if key==KEY_HOME and event.pressed and _target.is_empty():
 			return_to_luna()
 		elif key == KEY_ESCAPE and event.pressed:
 			if not _target.is_empty() or hud.surveying:
@@ -1042,7 +1055,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif key==Controls.MAP:
 				fire.cancel_windup()
-				# The map consumes both pointer and Tab releases.
+				# The map consumes pointer releases.
 				_tab_clock = -1.0
 				_cancel_pointer_gesture()
 				hud.toggle_world_map()
@@ -1098,7 +1111,7 @@ func _input(event: InputEvent) -> void:
 				if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 					fire.cancel_windup()
 				get_viewport().set_input_as_handled()
-			elif event.pressed and ((is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
+			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
 				get_viewport().set_input_as_handled()
 
 
@@ -2486,42 +2499,35 @@ func _relation_targets(body: EntityBody) -> Dictionary:
 
 
 func _pick_ordinary_item(pointer: Vector2) -> EntityBody:
-	if not _can_use_scene_controls() or not projection.carried or hud.active_tool() != "wand":
-		return null
-	if pointer.is_finite() and not hud.hit(pointer).is_empty():
+	if not _can_use_scene_controls() or not projection.carried or hud.active_tool() != "wand" \
+			or not get_viewport_rect().has_point(pointer) or not hud.hit(pointer).is_empty():
 		return null
 	var chosen: EntityBody
-	var preferred: EntityBody
-	var nearest := INF
 	var best_pointer := INF
-	var pointed_at_body := false
+	var reach_sq := MEADOW_HACK_CLICK_REACH * MEADOW_HACK_CLICK_REACH
 	for id: String in entities.list_ids():
-		var item := entities.get_entity(id) as EntityBody
-		if not _hack_body_visible(item):
+		var body := entities.get_entity(id) as EntityBody
+		if not _hack_body_visible(body):
 			continue
-		var rect := _hack_pick_rect(item)
-		if not rect.has_area():
+		var gap := body.position - actor.position
+		var height: float = body.motion.elevation - actor.motion.elevation
+		if Vector3(gap.x, gap.y, height).length_squared() > reach_sq:
 			continue
-		var under_pointer := pointer.is_finite() and rect.has_point(pointer)
-		pointed_at_body = pointed_at_body or under_pointer
-		if not _hack_body_reachable(item):
+		var rect := _hack_pick_rect(body)
+		if not rect.has_area() or not rect.has_point(pointer) or not _hack_body_reachable(body):
 			continue
-		if under_pointer:
-			var pointer_distance := pointer.distance_squared_to(rect.get_center())
-			if pointer_distance < best_pointer:
-				best_pointer = pointer_distance
-				preferred = item
-		var distance := actor.position.distance_squared_to(item.position)
-		if distance < nearest:
-			nearest = distance
-			chosen = item
-	# Do not silently switch to a nearby creature if the one under the
-	# pointer is deliberately aimed at but inaccessible.
-	return preferred if pointed_at_body else chosen
+		var pointer_distance := pointer.distance_squared_to(rect.get_center())
+		if pointer_distance < best_pointer:
+			best_pointer = pointer_distance
+			chosen = body
+	return chosen
 
 
-func _open_ordinary_item(pointer: Vector2 = Vector2.INF) -> bool:
-	var chosen := _pick_ordinary_item(pointer)
+func _open_ordinary_item(pointer: Vector2) -> bool:
+	return _open_ordinary_body(_pick_ordinary_item(pointer))
+
+
+func _open_ordinary_body(chosen: EntityBody) -> bool:
 	var spec := _ordinary_item_spec(chosen)
 	if spec.is_empty() or not pause_world.begin(Pause.EDITOR, layer, actor):
 		return false

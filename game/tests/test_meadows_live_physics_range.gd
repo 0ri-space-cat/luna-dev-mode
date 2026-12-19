@@ -14,7 +14,7 @@ func _test() -> void:
 	root.add_child(meadow)
 	await physics_frame
 	fox = meadow._fox
-	meadow.actor.position = Vector2(675,470)
+	meadow.actor.position = Vector2(652,470)
 	meadow.actor.motion.reset_on_surface(meadow.actor.position,0.0)
 	_reset_subject()
 	assert(_edit({"ai_enabled":false,"size":1.0, "gravity_scale":1.0,"bounciness":0.0,"mass":1.0}))
@@ -58,7 +58,7 @@ func _test() -> void:
 
 func _edit(values: Dictionary) -> bool:
 	_reset_subject()
-	if not meadow._open_ordinary_item():
+	if not meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()):
 		return false
 	var ok: bool = meadow.commit_target(fox.entity_id,values)
 	return ok

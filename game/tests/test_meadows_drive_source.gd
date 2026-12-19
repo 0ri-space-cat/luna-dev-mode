@@ -24,10 +24,11 @@ func _test() -> void:
 	actor.motion.reset_on_surface(actor.position,0.0)
 	meadow.moon.direction = &"east"
 	await physics_frame
-	var tab := InputEventKey.new()
-	tab.keycode = KEY_TAB
-	tab.pressed = true
-	meadow._input(tab)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == fox.entity_id)
 	meadow.editor.show_tab("Разум")
 	assert(not meadow.editor.controls.has("control_source"))
@@ -52,7 +53,8 @@ func _test() -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(frame_path) == OK)
 	meadow.moon.direction = &"east"
-	meadow._input(tab)
+	click.position = meadow._hack_pick_rect(fox).get_center()
+	meadow._input(click)
 	assert(meadow._target == fox.entity_id)
 	meadow.editor.show_tab("Разум")
 	option = meadow.editor.controls["control_source"] as OptionButton

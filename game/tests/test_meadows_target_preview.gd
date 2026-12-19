@@ -24,6 +24,16 @@ func _key_once(code: Key) -> void:
 	root.push_input(key, true)
 
 
+func _click(point: Vector2) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.position = point
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	root.push_input(mouse, true)
+	mouse.pressed = false
+	root.push_input(mouse, true)
+
+
 func _frame() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -85,18 +95,35 @@ func _test() -> void:
 	assert(meadow._target_preview_id == turtle.entity_id and meadow._target_preview == contour, "Moving the cursor moves one contour")
 	await _shot("03-палочка-черепаха")
 	_key_once(KEY_TAB)
+	assert(meadow._target.is_empty() and not meadow.hud.surveying)
+	_click(turtle_point)
+	assert(meadow.fire.clock < 0.0)
 	assert(meadow._target == turtle.entity_id and not contour.visible and meadow._target_preview_id.is_empty())
 	meadow.close_target()
-	# Keep the pointer still in empty space and walk past the two creatures.
-	# The wand previews whichever the ordinary Tab fallback would choose.
+	# Clicking empty grass never picks a nearby creature. Range can change
+	# while the pointer remains aimed at the same creature.
 	var empty: Vector2 = root.get_visible_rect().size * Vector2(.51,.68)
 	assert(not meadow._hack_pick_rect(fox).has_point(empty) and not meadow._hack_pick_rect(turtle).has_point(empty))
 	_move(empty)
-	assert(meadow._target_preview_id == fox.entity_id, "Nearest available fallback is visible before Tab")
+	_click(empty)
+	assert(meadow._target.is_empty() and not contour.visible and not meadow.hud.surveying)
+	assert(meadow.fire.clock >= 0.0, "Empty grass still casts a spell")
+	meadow.fire.cancel_windup()
+	_place(meadow.actor, Vector2(849, 505))
+	for i in 4: await physics_frame
+	fox_point = meadow._hack_pick_rect(fox).get_center()
+	_move(fox_point)
+	assert(not contour.visible, "A fox outside click range is not highlighted")
+	_click(fox_point)
+	assert(meadow._target.is_empty())
+	meadow.fire.cancel_windup()
 	_place(meadow.actor, Vector2(731, 494))
 	for i in 4: await physics_frame
-	meadow._step_target_preview(meadow._pointer_for_action(), 0.0)
-	assert(meadow._target_preview_id == turtle.entity_id, "Closest target can change with Luna even without cursor movement")
+	_move(meadow._hack_pick_rect(fox).get_center())
+	assert(meadow._target_preview_id == fox.entity_id, "The aimed fox becomes selectable when Luna approaches")
+	_key_once(KEY_Q)
+	assert(meadow._target.is_empty() and meadow.fire.clock >= 0.0, "Q casts even on a highlighted creature")
+	meadow.fire.cancel_windup()
 	# Point at somebody behind a known solid wall while others remain reachable.
 	var barrier := {"bounds":Rect2(654,415,12,100),"height":250.0,"layer":1}
 	meadow._walls.append(barrier)
@@ -105,9 +132,9 @@ func _test() -> void:
 	fox_point = meadow._hack_pick_rect(fox).get_center()
 	_move(fox_point)
 	assert(not contour.visible and meadow._target_preview_id.is_empty())
-	_key_once(KEY_TAB)
+	_click(fox_point)
 	assert(meadow._target.is_empty())
-	meadow.close_target()
+	meadow.fire.cancel_windup()
 	wall.queue_free()
 	meadow._walls.erase(barrier)
 	_place(meadow.actor, Vector2(700, 494))
@@ -122,7 +149,7 @@ func _test() -> void:
 	var remote_ink: Color = contour.material.get_shader_parameter("ink")
 	assert(remote_ink.is_equal_approx(meadow.PinkRain.editor_ink(meadow._target_preview_clock, meadow.Remote.EDITOR_ROSES)))
 	await _shot("04-пульт-лиса")
-	_key_once(KEY_TAB)
+	_click(fox_point)
 	assert(meadow.remote.mode == "appearance" and not contour.visible)
 	meadow.remote.cancel()
 	await process_frame
@@ -136,5 +163,5 @@ func _test() -> void:
 	_key_once(KEY_ESCAPE)
 	_move(fox_point)
 	assert(paused and not contour.visible)
-	print("MEADOWS TARGET PREVIEW OK: wand/remote match Tab, color cycle, moving fallback, wall, HUD and pause")
+	print("MEADOWS TARGET PREVIEW OK: wand/remote match click, color cycle, proximity, wall, HUD and pause")
 	quit(0)

@@ -114,11 +114,8 @@ func route(event: InputEvent) -> bool:
 	if not pointer.is_finite():
 		pointer = get_viewport().get_mouse_position()
 	match key:
-		KEY_TAB:
-			open_fox(pointer)
 		KEY_ENTER, KEY_KP_ENTER:
-			if view.hud.hit(pointer).is_empty() and view.world_hit(pointer).is_empty():
-				open_spawn()
+			open_spawn()
 		Controls.TOOL:
 			if _valid_fox(pointer):
 				randomize_fox()

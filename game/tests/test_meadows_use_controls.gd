@@ -82,20 +82,22 @@ func _test() -> void:
 	assert(peak > 7.0 and rebound and donut.motion.grounded)
 	assert(not meadow._pending_item_landings.has("DONUT") and donut.recoveries == 0)
 	meadow.moon.direction = &"west"
-	_key(KEY_TAB)
-	assert(meadow._target == "DONUT", "Wand targeting no longer requires Luna to face a loose object")
+	_key(KEY_I) # With the bag closed, clicks on loose objects edit, not drag.
+	var aimed_donut: Vector2 = meadow._hack_pick_rect(donut).get_center()
+	_mouse(aimed_donut, true)
+	assert(meadow._target == "DONUT", "Wand targeting does not require facing the object")
 	meadow.close_target()
-	_key(KEY_TAB, false)
 	meadow.projection.carried = false
 	meadow.moon.direction = &"east"
-	_key(KEY_TAB)
+	_mouse(aimed_donut, true)
 	assert(meadow._target.is_empty())
 	meadow.projection.carried = true
-	_key(KEY_TAB)
+	_mouse(aimed_donut, true)
 	assert(meadow._target == "DONUT" and meadow.editor.visible)
 	assert(not meadow.commit_target("DONUT", {"material": "WOOD"}))
 	assert(meadow.commit_target("DONUT", {"portions": 2}))
 	assert(donut.get_parameter("portions") == 2 and meadow.pause_world.mode.is_empty())
+	_key(KEY_I)
 	var dropped_art := donut.get_meta("loose_art") as Sprite2D
 	_mouse(dropped_art.get_global_transform_with_canvas().origin, true)
 	_mouse(_slot(4), false)
@@ -125,5 +127,5 @@ func _test() -> void:
 	_mouse(meadow._ground_wand.get_global_transform_with_canvas().origin, true)
 	_mouse(tool, false)
 	assert(meadow.projection.carried and not meadow._ground_wand.visible)
-	print("MEADOWS CONTROLS OK: Enter, shared E/LMB use, real item/wand drag and front-only Tab")
+	print("MEADOWS CONTROLS OK: Enter, shared E/LMB use, real item/wand drag and aimed click")
 	quit()

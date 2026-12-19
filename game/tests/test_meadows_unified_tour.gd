@@ -214,7 +214,7 @@ func _tour() -> void:
 
 	_beat("выделение лисички, редактор и пауза мира")
 	await _near_fox(26.0)
-	_key(KEY_TAB)
+	_click(scene._hack_pick_rect(fox).get_center())
 	assert(scene.editor.visible and scene._target=="MEADOWS_FOX")
 	var old_water: int = scene._fall_frames[0].frame
 	await _frames(50)
@@ -223,7 +223,6 @@ func _tour() -> void:
 	await _switch("pickable",true)
 	await _switch("ai_enabled",false)
 	scene.editor.submitted.emit(scene.editor.id,scene.editor.pending.duplicate())
-	_key_up(KEY_TAB)
 	assert(fox.get_parameter("rideable") and fox.get_parameter("pickable") and scene.pause_world.mode.is_empty())
 	await _frames(20)
 	_beat("езда и переноска")
@@ -262,7 +261,8 @@ func _tour() -> void:
 		var before: Vector2 = fox.position
 		var p := _screen(fox.position-Vector2(0,39))
 		assert(hud.hit(p).is_empty())
-		_click(p)
+		_motion(p)
+		_key(KEY_Q)
 		assert(scene.fire.clock>=0.0, "cast rejected: %s distance %.1f"%[slot,scene.actor.position.distance_to(fox.position)])
 		await _frames(58)
 		if slot==3:
