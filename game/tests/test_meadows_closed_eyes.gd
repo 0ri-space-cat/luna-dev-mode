@@ -44,8 +44,37 @@ func _mean_chroma(frame: Image, rect: Rect2i) -> float:
 	return sum / (ceili(rect.size.x/3.0) * ceili(rect.size.y/3.0))
 
 
+func _check_bestiary() -> void:
+	scene = Entry.instantiate()
+	root.add_child(scene)
+	var fox = scene._fox
+	fox.hide()
+	await _ticks(4)
+	var tools = scene.utility_artifacts
+	assert(not tools._encountered.has("fox"))
+	_key(KEY_V)
+	assert(not scene.observer.luna_eyes_open)
+	fox.show()
+	await _ticks(22)
+	assert(not tools._encountered.has("fox"), "A fox entering view while Luna's eyes are closed is not a sighting.")
+	assert(scene.hud.activate_tool("bestiary"))
+	_key(KEY_ENTER)
+	assert(tools.field_guide.visible and not tools._encountered.has("fox"))
+	_key(KEY_ESCAPE)
+	_key(KEY_V)
+	await _ticks(22)
+	assert(scene.observer.luna_eyes_open and tools._encountered.has("fox"))
+	_key(KEY_V)
+	_key(KEY_ENTER)
+	assert(tools.field_guide.visible and tools._encountered.has("fox"))
+	print("MEADOWS BESTIARY SIGHT OK: closed eyes do not discover, open eyes discover, known entries persist")
+	scene.queue_free()
+	await process_frame
+
+
 func _test() -> void:
 	root.size = Vector2i(1024,640) if OS.has_environment("EYES_COMPACT") else Vector2i(1280,800)
+	await _check_bestiary()
 	scene = Entry.instantiate()
 	root.add_child(scene)
 	await _ticks(30)

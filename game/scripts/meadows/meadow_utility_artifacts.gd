@@ -248,6 +248,8 @@ func _summon_from_catalog(kind: String,color: String,tokens: Array[String],setti
 
 
 func _observe_fauna() -> void:
+	if not view.observer.luna_eyes_open:
+		return
 	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty() or view.editor.visible:
 		return
 	var from := Vector3(view.actor.position.x,view.actor.position.y,view.actor.motion.elevation+30.0)
