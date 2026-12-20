@@ -24,6 +24,7 @@ var elapsed := 0.0
 var playback_speed := 1.0
 var committed := false
 var selecting := false
+var outline_only := false
 ## Optional single-sprite print material, exclusive to the Catalog.
 var catalog_print: ShaderMaterial
 var _hold_time := 0.0
@@ -64,7 +65,7 @@ func release_editor() -> void:
 	if not selecting:
 		return
 	selecting = false
-	elapsed = REVEAL_AT
+	elapsed = PAINT_AT if outline_only else REVEAL_AT
 	advance(0.0)
 
 
@@ -125,6 +126,8 @@ func _set_ink(rows: Vector2, color: Color) -> void:
 
 
 func _sync_stencil() -> void:
+	if selecting and outline_only:
+		return
 	var tex := _target.texture
 	if tex == null:
 		return
@@ -192,7 +195,7 @@ func advance(dt: float) -> void:
 
 
 func _draw() -> void:
-	if not is_instance_valid(_target) or _target.texture == null:
+	if (selecting and outline_only) or not is_instance_valid(_target) or _target.texture == null:
 		return
 	var sprite_rect := _target.get_rect()
 	var art_left := _art_rect.position.x

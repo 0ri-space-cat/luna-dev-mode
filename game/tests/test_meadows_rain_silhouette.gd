@@ -33,7 +33,8 @@ func _test() -> void:
 	var active_rain: Rain = meadow._wand_rain
 	active_rain.set_process(false)
 	active_rain.advance(1.0)
-	assert(scene_art.material.get_shader_parameter("rain_inking") == true)
+	assert(scene_art.material.get_shader_parameter("rain_inking") != true)
+	assert(active_rain.outline_only and active_rain.selecting)
 	assert(not active_rain._stencil.visible)
 	if not capture.is_empty():
 		for i in 45: await process_frame
@@ -41,7 +42,7 @@ func _test() -> void:
 		assert(root.get_texture().get_image().save_png(capture.path_join("01-взлом-без-ободка.png")) == OK)
 	meadow.close_target(false)
 	await process_frame
-	assert(scene_art.material.get_shader_parameter("rain_inking") == false)
+	assert(scene_art.material.get_shader_parameter("rain_inking") != true)
 	if not capture.is_empty():
 		assert(meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
 		active_rain = meadow._wand_rain
@@ -49,6 +50,7 @@ func _test() -> void:
 		active_rain.advance(1.0)
 		for i in 45: await process_frame
 		meadow.close_target(true)
+		assert(scene_art.material.get_shader_parameter("rain_inking") == true)
 		active_rain.advance(.105)
 		await _frame()
 		assert(root.get_texture().get_image().save_png(capture.path_join("02-проявление.png")) == OK)

@@ -482,40 +482,45 @@ func _update_effect(delta: float) -> void:
 			fx.present_projectile(element, _visual_muzzle, visible_head, _travel, _air_age / 0.32)
 
 	for body in bodies:
-		if not is_instance_valid(body):
-			continue
-		var sprite: Sprite2D = _sprites[body]
-		var cue: BurnCue = _cues[body]
-		var burning: bool = body.thermal_state.get("mode") == "burn"
-		cue.strength = clampf(float(body.thermal_state.get("remaining", 0.0)) * 2.8, 0.0, 1.0) if burning else 0.0
-		cue.phase = cue.phase + delta if burning else 0.0
-		_refresh_burn_rim(body, sprite, cue, burning)
-		if burning:
-			var art_outline := _outline(body)
-			if not art_outline.is_empty():
-				var bounds := Rect2(cue.to_local(to_global(art_outline[0])), Vector2.ZERO)
-				var rim := PackedVector2Array()
-				for point in art_outline:
-					var local := cue.to_local(to_global(point))
-					bounds = bounds.expand(local)
-					rim.append(local)
-				rim.append(rim[0])
-				cue.target_bounds = bounds
-				cue.rim = rim
-		var frozen: bool = body.thermal_state.get("mode") == "frozen"
-		var shell: Node2D = _frozen_cues[body]
-		if frozen:
-			var shell_age: float = shell.impact + delta if shell.drawable else 0.0
-			shell.present_frozen_shell(to_local(body.global_position - Vector2(0,body.motion.elevation)),
-				_outline(body), maxf(34.0,sprite.get_rect().size.x * absf(sprite.scale.x)),
-				shell_age,float(body.thermal_state.get("remaining",0.0)))
-		elif shell.drawable:
-			shell.clear()
-		if not _moving_sprites[body]:
-			var tint := Color("#a3e6ff").lightened(.28) if frozen else Color.WHITE
-			sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
-		cue.queue_redraw()
-		body.queue_redraw()
+		sync_body_effect(body, delta)
+
+
+func sync_body_effect(body: Node2D, delta := 0.0) -> void:
+	if not is_instance_valid(body) or not _sprites.has(body):
+		return
+	var sprite: Sprite2D = _sprites[body]
+	var cue: BurnCue = _cues[body]
+	var burning: bool = body.thermal_state.get("mode") == "burn"
+	cue.strength = clampf(float(body.thermal_state.get("remaining", 0.0)) * 2.8, 0.0, 1.0) if burning else 0.0
+	cue.phase = cue.phase + delta if burning else 0.0
+	_refresh_burn_rim(body, sprite, cue, burning)
+	if burning:
+		var art_outline := _outline(body)
+		if not art_outline.is_empty():
+			var bounds := Rect2(cue.to_local(to_global(art_outline[0])), Vector2.ZERO)
+			var rim := PackedVector2Array()
+			for point in art_outline:
+				var local := cue.to_local(to_global(point))
+				bounds = bounds.expand(local)
+				rim.append(local)
+			rim.append(rim[0])
+			cue.target_bounds = bounds
+			cue.rim = rim
+	var frozen: bool = body.thermal_state.get("mode") == "frozen"
+	var shell: Node2D = _frozen_cues[body]
+	if frozen:
+		var shell_age: float = shell.impact + delta if shell.drawable else 0.0
+		shell.present_frozen_shell(to_local(body.global_position - Vector2(0,body.motion.elevation)),
+			_outline(body), maxf(34.0,sprite.get_rect().size.x * absf(sprite.scale.x)),
+			shell_age,float(body.thermal_state.get("remaining",0.0)))
+	elif shell.drawable:
+		shell.clear()
+	if not _moving_sprites[body]:
+		var tint := Color("#a3e6ff").lightened(.28) if frozen else Color.WHITE
+		sprite.modulate = tint.lerp(Color("#ffc68e"), cue.strength * 0.52)
+	cue.queue_redraw()
+	body.queue_redraw()
+
 
 func _refresh_burn_rim(body: Node2D, sprite: Sprite2D, cue: BurnCue, burning: bool) -> void:
 	var rim: AlphaRim = _alpha_rims.get(body)

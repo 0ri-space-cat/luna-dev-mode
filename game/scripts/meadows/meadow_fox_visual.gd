@@ -280,7 +280,7 @@ func _animate_rest(body: EntityBody, dt: float) -> bool:
 		if available:
 			position.y = -body.motion.elevation
 			if fox_motion and cel_index == REST_CEL:
-				position.y += FOX_REST_PAW_DEPTH * float(body.get_parameter("size"))
+				position.y += FOX_REST_PAW_DEPTH * _visual_body_size(body)
 			if not sleeping:
 				for mark in _sleep_marks:
 					mark.hide()
@@ -329,15 +329,17 @@ func _animate_rest(body: EntityBody, dt: float) -> bool:
 
 
 func _sync_rest_contact(body: EntityBody, settled: float) -> void:
-	if not fox_motion or not is_instance_valid(ground_contact):
+	if not is_instance_valid(ground_contact):
 		return
 	# A wider ground contact ties the curled torso and its forward paws to
 	# the same patch of grass. Standing art uses the original footprint.
-	var weight := float(body.get_parameter("size"))
+	var weight := _visual_body_size(body)
 	var facing := -1.0 if _facing else 1.0
+	if not fox_motion:
+		ground_contact.scale = _standing_contact_scale * weight
+		return
 	ground_contact.position = Vector2(facing * settled * 3.0 * weight, 1.0 + settled * 3.4 * weight)
-	ground_contact.scale = _standing_contact_scale.lerp(
-		_standing_contact_scale * Vector2(1.50, 1.65) * weight, settled)
+	ground_contact.scale = _standing_contact_scale * weight * Vector2.ONE.lerp(Vector2(1.50, 1.65), settled)
 
 
 func _set_rest_frame(frame: int) -> void:
@@ -485,6 +487,32 @@ func _sync_sleep_marks() -> void:
 			baseline - i * 10.0 - cycle * 9.0) * inverse_scale
 
 
+var _display_size := -1.0
+var _rendered_size := 1.0
+
+
+func present_body_size(value: float) -> void:
+	_display_size = value
+	if not is_equal_approx(value, _rendered_size):
+		scale *= value / _rendered_size
+		if fox_motion and cel_index == REST_CEL:
+			position.y += FOX_REST_PAW_DEPTH * (value - _rendered_size)
+		_rendered_size = value
+	_sync_rest_contact(get_parent() as EntityBody, float(_rest_frame) / REST_CEL)
+	if _rest_frame == REST_CEL:
+		_sync_sleep_marks()
+	if fox_motion and _rider_foreground.visible:
+		riding_surface_updated.emit()
+
+
+func finish_body_size_preview() -> void:
+	_display_size = -1.0
+
+
+func _visual_body_size(body: EntityBody) -> float:
+	return _display_size if _display_size > 0.0 else float(body.get_parameter("size"))
+
+
 func _update_cel(which: int,height: float) -> void:
 	cel_index = which
 	var resting := which == REST_CEL
@@ -507,7 +535,8 @@ func _update_cel(which: int,height: float) -> void:
 	region_rect = crop
 	var body := get_parent() as EntityBody
 	var basis := _bounds[0].size.y if resting or tucked or _was_held else crop.size.y
-	var k := visual_height*_art_scale*float(body.get_parameter("size"))/float(basis)
+	_rendered_size = _visual_body_size(body)
+	var k := visual_height*_art_scale*_rendered_size/float(basis)
 	if resting and _rest_frame == 1: # Register the first drawn crouch against the idle shoulder.
 		k *= .965
 	scale = Vector2.ONE*k
@@ -528,7 +557,7 @@ func _update_cel(which: int,height: float) -> void:
 	position = Vector2(0,-height)
 	if resting and fox_motion:
 		# Keep the paws fixed even while vertical breathing scale changes.
-		position.y += FOX_REST_PAW_DEPTH * float(body.get_parameter("size"))
+		position.y += FOX_REST_PAW_DEPTH * _visual_body_size(body)
 
 
 func carry_contact() -> Vector2:

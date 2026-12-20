@@ -6,6 +6,16 @@ const FOOT_Y := 28.0
 const SHADOW_SCALE := Vector2(.65,.55)
 
 var shadow: Sprite2D
+var _display_size := -1.0
+
+
+func present_body_size(value: float) -> void:
+	_display_size = value
+	_sync_body_projection()
+
+
+func finish_body_size_preview() -> void:
+	_display_size = -1.0
 
 
 func _ready() -> void:
@@ -20,7 +30,7 @@ func _physics_process(_dt: float) -> void:
 
 func _sync_body_projection() -> void:
 	var body := get_parent() as SkeletonElevationBody2D
-	var size_ratio := body.body_size
+	var size_ratio := _display_size if _display_size > 0.0 else body.body_size
 	scale = Vector2.ONE * BASE_SCALE * size_ratio
 	position.y = -FOOT_Y * size_ratio - body.motion.elevation
 	if is_instance_valid(shadow):

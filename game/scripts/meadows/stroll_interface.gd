@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
+const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
@@ -89,6 +90,10 @@ var editor:=Editor.new()
 var _wand_rain: PinkRain
 var _revealing_wand_rain: PinkRain
 var _editor_age := 0.0
+var _size_springs := {}
+var _edit_size_outline: TargetPreview
+var _edit_size_ink_clock := 0.0
+var _size_draft: Variant
 var _health_known := {} # Instance ids, not species or names.
 var _health_sprite_bounds := {}
 var _fox: EntityBody
@@ -361,9 +366,9 @@ func _ready() -> void:
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	var sprite := FaunaSprite.new()
+	sprite.ground_contact = body.get_meta(&"meadow_ground_contact", null) as Sprite2D
 	if kind == "fox":
 		sprite.fox_motion = true
-		sprite.ground_contact = body.get_meta(&"meadow_ground_contact", null) as Sprite2D
 	else:
 		sprite.cels.assign(TURTLE_CELS)
 		sprite.coat_masks.assign(TurtleCoat.MASKS)
@@ -812,6 +817,7 @@ func _process(dt: float) -> void:
 		_underside_figure_active = _underside_view.phase > 0.0
 		_underside_hud.material.set_shader_parameter(&"amount",_underside_view.phase)
 	_update_eye_focus(dt)
+	_step_wand_sizes(dt)
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
 	_sync_prism_inscriptions(dt)
@@ -833,7 +839,7 @@ func _process(dt: float) -> void:
 	if _fx.visible:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
-		_fx.material.set_shader_parameter("strength",0.58)
+		_fx.material.set_shader_parameter("strength", .14 if is_instance_valid(_wand_rain) and _wand_rain.outline_only else .58)
 	if editor.visible and not _target.is_empty():
 		_editor_age += dt
 		editor.modulate.a = smoothstep(.08,.38,_editor_age)
@@ -901,7 +907,7 @@ func _step_target_preview(pointer: Vector2, dt: float) -> void:
 	_target_preview_id = body.entity_id
 	var inks: Array = Remote.EDITOR_ROSES if hud.active_tool() == "remote" else _wand_preview_inks
 	_target_preview_clock = fposmod(_target_preview_clock + dt, inks.size() * .8)
-	_target_preview.present(art, PinkRain.editor_ink(_target_preview_clock, inks), body.body_size)
+	_target_preview.present(art, PinkRain.editor_ink(_target_preview_clock, inks), _shown_body_size(body))
 
 
 func _sync_dormant_creatures(dt: float) -> void:
@@ -1383,9 +1389,12 @@ func _open_window(id: String, spec: Dictionary, near: Vector2, keep_cast_pose :=
 	if is_instance_valid(visual) and visual.texture != null:
 		_wand_rain = PinkRain.new()
 		_wand_rain.hold_editor()
+		_wand_rain.outline_only = visual is FaunaSprite or visual is CatSprite
 		_wand_rain.bind_sprite(visual)
 		visual.add_child(_wand_rain)
 	_editor_age = 0.0
+	_size_draft = null
+	_edit_size_ink_clock = 0.0
 	var editor_spec := spec.duplicate()
 	var body := entities.get_entity(id) as EntityBody
 	if _can_wand_fauna_action(body):
@@ -1418,6 +1427,11 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 	return obstacles
 
 func close_target(applied := false) -> void:
+	var body := entities.get_entity(_target) as EntityBody
+	if is_instance_valid(body) and _size_springs.has(body):
+		_retarget_wand_size(body, float(body.get_parameter("size")))
+	if is_instance_valid(_edit_size_outline):
+		_edit_size_outline.hide()
 	_clear_self_hold()
 	_self_windup = -1.0
 	_self_spec = {}
@@ -1531,6 +1545,96 @@ func _largest_fitting_giant_size(body: EntityBody, requested: float, field: Dict
 	return best
 
 
+func _resolve_wand_size(body: EntityBody, dial: float, policy: Dictionary, field: Dictionary) -> float:
+	if policy.has("giant") and dial > float(policy["end"]):
+		# Spread the upper range across the room available at this exact position.
+		var fit := _largest_fitting_giant_size(body, policy["giant"], field)
+		if fit >= float(policy["shoulder"]):
+			policy = policy.duplicate()
+			policy["giant"] = fit
+	var wanted := ArcadeDial.response(dial, policy)
+	if not body.can_set_size(wanted) and policy.has("giant") and wanted > float(policy["cap"]):
+		wanted = _largest_fitting_giant_size(body, wanted, field)
+	var checked := parameters.normalize(body.record.category, "size", wanted)
+	return float(checked["value"]) if checked["ok"] and body.can_set_size(wanted) else NAN
+
+
+func _shown_body_size(body: EntityBody) -> float:
+	return float(_size_springs[body]["shown"]) if _size_springs.has(body) else body.body_size
+
+
+func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
+	var art := _visual_for_target(body.entity_id)
+	if not (art is FaunaSprite or art is CatSprite):
+		return
+	if art is CatSprite:
+		goal = body._active_body_size(goal)
+	var state: Dictionary = _size_springs.get(body, {})
+	if state.is_empty():
+		var initial: float = before if is_finite(before) else float(body.get_parameter("size"))
+		if art is CatSprite:
+			initial = body._active_body_size(initial)
+		if is_equal_approx(initial, goal):
+			return
+		var spring := SizeSpring.new(initial)
+		state = {"spring":spring,"shown":initial,"art":art,
+			"min":float(parameters.get_spec(body.record.category, "size")["min"]),
+			"max":float(parameters.get_spec(body.record.category, "size")["max"])}
+		_size_springs[body] = state
+		art.call("present_body_size", initial)
+	state["spring"].goal = goal
+
+
+func _step_wand_sizes(dt: float) -> void:
+	var edited := entities.get_entity(_target) as EntityBody if editor.visible else null
+	var visual := _visual_for_target(_target) if is_instance_valid(edited) else null
+	var editing_fauna := visual is FaunaSprite or visual is CatSprite
+	if editing_fauna:
+		var raw: Variant = editor.pending.get("size")
+		if raw != _size_draft:
+			_size_draft = raw
+			if raw != null:
+				for fields: Array in editor.entries.values():
+					for field: Dictionary in fields:
+						if field["id"] != "size":
+							continue
+						var policy: Dictionary = field.get("arcade",{})
+						var dial := ArcadeDial.numeric(raw)
+						if not policy.is_empty() and is_finite(dial) and dial >= float(policy["lo"]) - .00001:
+							var goal := _resolve_wand_size(edited, dial, policy, field)
+							if is_finite(goal):
+								_retarget_wand_size(edited, goal)
+	for body in _size_springs.keys():
+		var state: Dictionary = _size_springs[body]
+		var art: Sprite2D = state["art"]
+		if not is_instance_valid(body) or not is_instance_valid(art):
+			_size_springs.erase(body)
+			continue
+		var spring: SizeSpring = state["spring"]
+		if body != edited:
+			# A potion, rewind or portal may change the body again while the
+			# previous editor spring is still settling.
+			spring.goal = body.body_size if art is CatSprite else float(body.get_parameter("size"))
+		var done := spring.step(dt)
+		var shown := clampf(spring.value, state["min"], state["max"])
+		# The spring is a presentation layer. Space checks and the footprint
+		# remain authoritative; suppress oversized recoil into occupied space.
+		if shown > maxf(float(state["shown"]), spring.goal) and not body._can_resize(body._active_body_size(shown) if art is FaunaSprite else shown):
+			shown = maxf(float(state["shown"]), spring.goal)
+		state["shown"] = shown
+		art.call("present_body_size", shown)
+		fire.sync_body_effect(body)
+		if done and body != edited:
+			art.call("finish_body_size_preview")
+			_size_springs.erase(body)
+	if editing_fauna:
+		if not is_instance_valid(_edit_size_outline):
+			_edit_size_outline = TargetPreview.new()
+			add_child(_edit_size_outline)
+		_edit_size_ink_clock = fposmod(_edit_size_ink_clock + dt, _wand_preview_inks.size() * .8)
+		_edit_size_outline.present(visual, PinkRain.editor_ink(_edit_size_ink_clock, _wand_preview_inks), _shown_body_size(edited))
+
+
 func _submit_wand_editor(id: String, values: Dictionary) -> void:
 	if id != _target:
 		return
@@ -1549,20 +1653,14 @@ func _submit_wand_editor(id: String, values: Dictionary) -> void:
 				if not is_finite(dial) or dial < float(policy["lo"])-.00001:
 					editor.reject_value(key,"Введите число не меньше " + ArcadeDial.format(policy["lo"]) + ".")
 					return
-				if key == "size" and policy.has("giant") and dial > float(policy["end"]):
-					# Spread the whole upper range across the room available here,
-					# instead of letting every high request hit the same local wall.
-					var fit := _largest_fitting_giant_size(body, policy["giant"], field)
-					if fit >= float(policy["shoulder"]):
-						policy = policy.duplicate()
-						policy["giant"] = fit
-				edits[key] = ArcadeDial.response(dial,policy)
-				if key == "size" and not body.can_set_size(edits[key]):
-					if policy.has("giant") and float(edits[key]) > float(policy["cap"]):
-						edits[key] = _largest_fitting_giant_size(body, edits[key], field)
-					if not body.can_set_size(edits[key]):
+				if key == "size":
+					var fit := _resolve_wand_size(body, dial, policy, field)
+					if not is_finite(fit):
 						editor.reject_value(key,"Здесь не хватает места.")
 						return
+					edits[key] = fit
+				else:
+					edits[key] = ArcadeDial.response(dial,policy)
 				chosen[key] = raw
 
 	if not commit_target(id,edits) or chosen.is_empty():
@@ -2766,6 +2864,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	if values.has("control_source") and bool(values.get("ai_enabled",body.get_parameter("ai_enabled"))):
 		editor.reject_value("control_source", "Сначала отключи самостоятельность.")
 		return false
+	var before_size := float(body.get_parameter("size"))
 	var pending_cards: Variant = values.get("relationship_cards")
 	if values.has("relationship_cards"):
 		if not spec.has("relationships") or not pending_cards is Dictionary \
@@ -2815,10 +2914,14 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		body.set_relation_cards(pending_cards)
 	# Let the coloured rain clear before the first painted sleep cel; a full
 	# reveal would hide nearly all of this short transition on a wand edit.
+	if values.has("size"):
+		_retarget_wand_size(body, float(body.get_parameter("size")), before_size)
 	if values.has("asleep") and is_instance_valid(_wand_rain):
 		var art := _visual_for_target(id) as FaunaSprite
 		if is_instance_valid(art):
-			_wand_rain.playback_speed = 2.85
-			art.delay_rest_for_wand((PinkRain.LENGTH - PinkRain.REVEAL_AT)/_wand_rain.playback_speed)
+			var reveal_time := (PinkRain.LENGTH - PinkRain.REVEAL_AT) / 2.85
+			var release_at := PinkRain.PAINT_AT if _wand_rain.outline_only else PinkRain.REVEAL_AT
+			_wand_rain.playback_speed = (PinkRain.LENGTH - release_at) / reveal_time
+			art.delay_rest_for_wand(reveal_time)
 	close_target(not values.is_empty())
 	return true
