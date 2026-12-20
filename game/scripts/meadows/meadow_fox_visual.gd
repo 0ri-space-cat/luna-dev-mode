@@ -44,14 +44,21 @@ const WAKE_STEP := .065
 # curled tail extends lower in perspective and is not the ground pin.
 const FOX_REST_PAW_Y := [303.5, 280.5, 251.5, 211.5]
 const FOX_REST_PAW_DEPTH := 2.0
+const IDLE_CEL = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
+const BLINK_CEL = preload("res://assets/meadows_slice/characters/fox/fox-3.webp")
+const STANDING_CONTACT := Vector2(.51,.97)
+const IDLE_BLINK_PERIOD := 3.8
+const IDLE_BLINK_DURATION := .15
+const IDLE_TAIL_SPEED := 4.8
+const IDLE_TAIL_AMOUNT := .62
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 var cels: Array[Texture2D] = [
-	preload("res://assets/meadows_slice/characters/fox/fox-0.webp"),
+	IDLE_CEL,
 	preload("res://assets/meadows_slice/characters/fox/fox-1.webp"),
 	preload("res://assets/meadows_slice/characters/fox/fox-2.webp"),
-	preload("res://assets/meadows_slice/characters/fox/fox-3.webp"),
+	BLINK_CEL,
 ]
 const COAT_MASKS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/coat-mask-0.png"),
@@ -74,7 +81,7 @@ var coat_cooling: Dictionary = {}
 var coat_mask_has_trim := false
 var _coat_layers: Array[ShaderMaterial] = []
 var coat_palette: StringName = &"original"
-var contacts: Array[Vector2] = [Vector2(.51,.97),Vector2(.50,.97),Vector2(.50,.97),Vector2(.51,.97)]
+var contacts: Array[Vector2] = [STANDING_CONTACT,Vector2(.50,.97),Vector2(.50,.97),STANDING_CONTACT]
 var visual_height := 76.0
 var fox_motion := false
 var ground_contact: Sprite2D
@@ -95,7 +102,7 @@ var _fox_material: ShaderMaterial
 var _rider_foreground: Sprite2D
 var _rider_material: ShaderMaterial
 var step_distance := 7.0
-var blink_period := 3.8
+var blink_period := IDLE_BLINK_PERIOD
 var phase := 0.0
 var gait := 0.0
 var _fox_step_phase := 0.0
@@ -351,6 +358,10 @@ func _set_rest_frame(frame: int) -> void:
 	_rest_bounds = _rest_texture.get_image().get_used_rect()
 
 
+static func idle_blinking(elapsed: float, period: float = IDLE_BLINK_PERIOD) -> bool:
+	return fposmod(elapsed,period) > period - IDLE_BLINK_DURATION
+
+
 func set_carry_palm(palm: Vector2, ground_start: Vector2, progress: float) -> void:
 	_palm = palm
 	_lift_from = ground_start
@@ -407,9 +418,9 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		force = .70 if pose == "walk" else 1.0
 	else:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
-		if fposmod(phase, blink_period) > blink_period - .15:
+		if idle_blinking(phase,blink_period):
 			index = 3
-		force = .85 if pose == "sniff" else .62
+		force = .85 if pose == "sniff" else IDLE_TAIL_AMOUNT
 	var fright: float = clampf(float(body.get("spell_fright_remaining")) * 8.0, 0.0, 1.0) if active and not carried else 0.0
 	if fright > 0.0 and index == 3:
 		index = 0 # A blink isn't a usable base for the alert expression.
@@ -421,7 +432,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_facing = travel.x < 0
 	elif pose == "sniff":
 		_facing = not bool(body.get("face_right"))
-	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else 4.8)))
+	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else IDLE_TAIL_SPEED)))
 	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
 	var heat := _burn_strength(body)
 	# Reuse the registered expression only on the standing-bank kick cels,

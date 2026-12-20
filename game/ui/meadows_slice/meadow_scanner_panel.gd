@@ -4,6 +4,7 @@ signal canceled
 signal extract_requested(target_id: String, ability_id: String)
 signal embed_requested(target_id: String, ability_id: String)
 
+const FoxVisual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const FOOTPRINT := Vector2(840,532)
@@ -17,6 +18,9 @@ var _frame: Control
 var _target_id := ""
 var _target_name: Label
 var _target_art: TextureRect
+var _target_fox: Sprite2D
+var _fox_material: ShaderMaterial
+var _fox_elapsed := 0.0
 var _target_rows: GridContainer
 var _bank_rows: GridContainer
 var _bank_scroll: ScrollContainer
@@ -141,6 +145,15 @@ func _ready() -> void:
 	_place(chamber,platform,Rect2(1,1,360,230))
 	_target_art = _thumbnail(Vector2(174,163))
 	_place(chamber,_target_art,Rect2(94,13,174,163))
+	_target_fox = Sprite2D.new()
+	_target_fox.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_fox_material = ShaderMaterial.new()
+	_fox_material.shader = FoxVisual.FOX_SECONDARY
+	_fox_material.set_shader_parameter("tail_amount",FoxVisual.IDLE_TAIL_AMOUNT)
+	_target_fox.material = _fox_material
+	chamber.add_child(_target_fox)
+	_target_fox.hide()
+	set_process(false)
 	var pill := _pane(chamber,Rect2(132,193,96,25),Color("#f0fbff"),12)
 	_target_name = _label("Цель не выбрана",11,INK)
 	_target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -240,10 +253,17 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 	var old_scroll := _bank_scroll.scroll_vertical if visible else 0
 	if not visible:
 		_origin = get_viewport().gui_get_focus_owner()
+	if not visible or target_id != _target_id:
+		_fox_elapsed = 0.0
 	_revision += 1
 	_target_id = target_id
 	_target_name.text = target_title if not target_title.is_empty() else "Нет цели"
-	_target_art.texture = _portrait(portrait)
+	var fox_portrait := portrait == FoxVisual.IDLE_CEL
+	_target_art.texture = null if fox_portrait else _portrait(portrait)
+	_target_fox.visible = fox_portrait
+	set_process(fox_portrait)
+	if fox_portrait:
+		_sync_fox_portrait()
 	_selected_id = ""
 	_selected_side = -1
 	_entries.clear()
@@ -258,6 +278,31 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 	_show_description()
 	show()
 	_close.grab_focus()
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or not _target_fox.visible:
+		return
+	_fox_elapsed += delta
+	_sync_fox_portrait()
+
+
+func _sync_fox_portrait() -> void:
+	var cel: Texture2D = FoxVisual.BLINK_CEL if FoxVisual.idle_blinking(_fox_elapsed) else FoxVisual.IDLE_CEL
+	_fox_material.set_shader_parameter("tail_phase",_fox_elapsed * FoxVisual.IDLE_TAIL_SPEED)
+	if _target_fox.texture == cel:
+		return
+	# Keep the entire texture for the shared tail shader, not a cropped atlas.
+	# Register both paintings to the same contact rather than centering each pose.
+	var idle_crop := (_portrait(FoxVisual.IDLE_CEL) as AtlasTexture).region
+	var crop := (_portrait(cel) as AtlasTexture).region
+	var box := Rect2(_target_art.position,_target_art.size)
+	var fit := minf(box.size.x / idle_crop.size.x,box.size.y / idle_crop.size.y)
+	var contact := FoxVisual.STANDING_CONTACT
+	_target_fox.texture = cel
+	_target_fox.offset = cel.get_size() * .5 - crop.position - contact * crop.size
+	_target_fox.scale = Vector2.ONE * fit * idle_crop.size.y / crop.size.y
+	_target_fox.position = box.get_center() + (contact - Vector2(.5,.5)) * idle_crop.size * fit
 
 
 func _portrait(texture: Texture2D) -> Texture2D:
@@ -282,6 +327,7 @@ func close() -> void:
 	if not visible:
 		return
 	_revision += 1
+	set_process(false)
 	hide()
 	if is_instance_valid(_origin) and _origin.is_visible_in_tree():
 		_origin.grab_focus()

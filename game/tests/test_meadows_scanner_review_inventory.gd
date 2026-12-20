@@ -1,5 +1,6 @@
 extends "res://tests/test_meadows_scanner_transfer.gd"
 
+const FoxVisual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 
 
@@ -70,8 +71,41 @@ func _test() -> void:
 	assert(not panel.visible and not tools.has_window())
 	tools._open_scanner_review()
 	assert(panel.visible and m.actor.record.get_component("ABILITY_BANK").instances.size() == 34)
+	await _check_fox_idle(m,panel)
+	print("MEADOWS SCANNER FOX OK: shared tail motion, registered blink, world still frozen")
 	print("MEADOWS SCANNER REVIEW OK: 34 distinct icons, wheel browsing, one module transferred and restored")
 	quit()
+
+
+func _check_fox_idle(world, panel: Control) -> void:
+	var actor_visual = world._fox_cel
+	assert(panel._target_fox.visible and panel._target_art.texture == null)
+	var proof := OS.get_environment("MEADOWS_SCANNER_PORTRAIT")
+	var world_before: float = actor_visual.phase
+	var pivot: Vector2 = panel._target_fox.position
+	var blink_seen := false
+	var reopened_eyes := false
+	var previous_tail_phase: float = panel._fox_material.get_shader_parameter("tail_phase")
+	var number := 0
+	while panel._fox_elapsed < FoxVisual.IDLE_BLINK_PERIOD + .25:
+		await process_frame
+		assert(panel._target_fox.position == pivot)
+		var tex: Texture2D = panel._target_fox.texture
+		if tex == FoxVisual.BLINK_CEL:
+			blink_seen = true
+		elif blink_seen and tex == FoxVisual.IDLE_CEL:
+			reopened_eyes = true
+		if not proof.is_empty() and number % 2 == 0:
+			await RenderingServer.frame_post_draw
+			var chamber := (panel._target_art.get_parent() as Control).get_global_rect()
+			var frame := root.get_texture().get_image().get_region(Rect2i(chamber))
+			assert(frame.save_png(proof.path_join("%04d.png" % (number >> 1))) == OK)
+		number += 1
+	assert(blink_seen and reopened_eyes,"Portrait shows the painted blink and returns to idle")
+	assert(float(panel._fox_material.get_shader_parameter("tail_phase")) > previous_tail_phase)
+	assert(is_equal_approx(actor_visual.phase,world_before),"The live fox stays paused")
+	panel.close()
+	assert(not panel.is_processing())
 
 
 func _capture(part: String) -> void:
