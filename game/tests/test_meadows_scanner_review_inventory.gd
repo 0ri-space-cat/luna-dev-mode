@@ -82,18 +82,20 @@ func _check_fox_idle(world, panel: Control) -> void:
 	assert(panel._target_fox.visible and panel._target_art.texture == null)
 	var proof := OS.get_environment("MEADOWS_SCANNER_PORTRAIT")
 	var world_before: float = actor_visual.phase
-	var pivot: Vector2 = panel._target_fox.position
+	var footprint: Transform2D = panel._target_fox.transform
+	var anchor: Vector2 = panel._target_fox.offset
 	var blink_seen := false
 	var reopened_eyes := false
 	var previous_tail_phase: float = panel._fox_material.get_shader_parameter("tail_phase")
 	var number := 0
 	while panel._fox_elapsed < FoxVisual.IDLE_BLINK_PERIOD + .25:
 		await process_frame
-		assert(panel._target_fox.position == pivot)
-		var tex: Texture2D = panel._target_fox.texture
-		if tex == FoxVisual.BLINK_CEL:
+		assert(panel._target_fox.transform == footprint and panel._target_fox.offset == anchor)
+		assert(panel._target_fox.texture == FoxVisual.IDLE_CEL)
+		var lid: float = panel._fox_material.get_shader_parameter("eyelid")
+		if lid > .99:
 			blink_seen = true
-		elif blink_seen and tex == FoxVisual.IDLE_CEL:
+		elif blink_seen and lid == 0.0:
 			reopened_eyes = true
 		if not proof.is_empty() and number % 2 == 0:
 			await RenderingServer.frame_post_draw
@@ -101,7 +103,7 @@ func _check_fox_idle(world, panel: Control) -> void:
 			var frame := root.get_texture().get_image().get_region(Rect2i(chamber))
 			assert(frame.save_png(proof.path_join("%04d.png" % (number >> 1))) == OK)
 		number += 1
-	assert(blink_seen and reopened_eyes,"Portrait shows the painted blink and returns to idle")
+	assert(blink_seen and reopened_eyes,"Eyelids close and open without swapping the standing cel")
 	assert(float(panel._fox_material.get_shader_parameter("tail_phase")) > previous_tail_phase)
 	assert(is_equal_approx(actor_visual.phase,world_before),"The live fox stays paused")
 	panel.close()

@@ -4,6 +4,7 @@ signal canceled
 signal extract_requested(target_id: String, ability_id: String)
 signal embed_requested(target_id: String, ability_id: String)
 
+const FOX_IDLE_SHADER = preload("res://assets/meadows_slice/characters/fox/scanner_idle.gdshader")
 const FoxVisual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
@@ -148,7 +149,8 @@ func _ready() -> void:
 	_target_fox = Sprite2D.new()
 	_target_fox.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_fox_material = ShaderMaterial.new()
-	_fox_material.shader = FoxVisual.FOX_SECONDARY
+	_fox_material.shader = FOX_IDLE_SHADER
+	_fox_material.set_shader_parameter("lids_cel",FoxVisual.BLINK_CEL)
 	_fox_material.set_shader_parameter("tail_amount",FoxVisual.IDLE_TAIL_AMOUNT)
 	_target_fox.material = _fox_material
 	chamber.add_child(_target_fox)
@@ -288,21 +290,22 @@ func _process(delta: float) -> void:
 
 
 func _sync_fox_portrait() -> void:
-	var cel: Texture2D = FoxVisual.BLINK_CEL if FoxVisual.idle_blinking(_fox_elapsed) else FoxVisual.IDLE_CEL
 	_fox_material.set_shader_parameter("tail_phase",_fox_elapsed * FoxVisual.IDLE_TAIL_SPEED)
-	if _target_fox.texture == cel:
+	var blink_time := fposmod(_fox_elapsed,FoxVisual.IDLE_BLINK_PERIOD) - (FoxVisual.IDLE_BLINK_PERIOD - .20)
+	var eyelid := smoothstep(0.0,.055,blink_time) * (1.0-smoothstep(.115,.20,blink_time))
+	_fox_material.set_shader_parameter("eyelid",eyelid)
+	if _target_fox.texture != null:
 		return
-	# Keep the entire texture for the shared tail shader, not a cropped atlas.
-	# Register both paintings to the same contact rather than centering each pose.
-	var idle_crop := (_portrait(FoxVisual.IDLE_CEL) as AtlasTexture).region
+	# Keep the same full-size standing cel and foot pin through every blink.
+	var cel: Texture2D = FoxVisual.IDLE_CEL
 	var crop := (_portrait(cel) as AtlasTexture).region
 	var box := Rect2(_target_art.position,_target_art.size)
-	var fit := minf(box.size.x / idle_crop.size.x,box.size.y / idle_crop.size.y)
+	var fit := minf(box.size.x/crop.size.x,box.size.y/crop.size.y)
 	var contact := FoxVisual.STANDING_CONTACT
 	_target_fox.texture = cel
-	_target_fox.offset = cel.get_size() * .5 - crop.position - contact * crop.size
-	_target_fox.scale = Vector2.ONE * fit * idle_crop.size.y / crop.size.y
-	_target_fox.position = box.get_center() + (contact - Vector2(.5,.5)) * idle_crop.size * fit
+	_target_fox.offset = cel.get_size()*.5 - crop.position - contact*crop.size
+	_target_fox.scale = Vector2.ONE*fit
+	_target_fox.position = box.get_center() + (contact-Vector2(.5,.5))*crop.size*fit
 
 
 func _portrait(texture: Texture2D) -> Texture2D:
