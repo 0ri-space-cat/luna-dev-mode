@@ -60,6 +60,21 @@ func _test() -> void:
 	if not capture.is_empty():
 		await _frame()
 		assert(root.get_texture().get_image().save_png(capture.path_join("02-падают.png")) == OK)
+	# The wave is already visible while later bands are still airborne,
+	# and the new palette only commits when the silhouette is fully covered.
+	active_rain.advance(.19)
+	assert(scene_art.material.get_shader_parameter("rain_inking") == true)
+	var early_rows: Vector2 = scene_art.material.get_shader_parameter("rain_rows")
+	var first_row := active_rain._art_rect.position.y / scene_art.texture.get_height()
+	var last_row := active_rain._art_rect.end.y / scene_art.texture.get_height()
+	assert(early_rows.x > first_row and early_rows.x < last_row)
+	assert(scene_art.coat_palette == &"original" and not active_rain.committed)
+	active_rain.advance(.19)
+	var later_rows: Vector2 = scene_art.material.get_shader_parameter("rain_rows")
+	assert(later_rows.x < early_rows.x and later_rows.x > first_row)
+	if not capture.is_empty():
+		await _frame()
+		assert(root.get_texture().get_image().save_png(capture.path_join("02-б-волна.png")) == OK)
 	active_rain.advance(active_rain.paint_time() - active_rain.elapsed + .01)
 	assert(scene_art.material.get_shader_parameter("rain_inking") == true)
 	var ink_full: Color = scene_art.material.get_shader_parameter("rain_ink")

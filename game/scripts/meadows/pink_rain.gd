@@ -10,7 +10,9 @@ const START_PRINT := .59
 const PAINT_AT := .94
 const REVEAL_AT := 1.36
 const LENGTH := 1.59
-const RECOLOR_SETTLE := .11
+const RECOLOR_SETTLE := .045
+const RECOLOR_FIRST_IMPACT := .549
+const RECOLOR_FULL_INK := .975
 const EDITOR_PLAYBACK := 1.18
 const INKS := [Color("#ed78c4"), Color("#82d3f0"), Color("#fae6a1"),
 	Color("#b49bef"), Color("#91e6ce"), Color("#f7a8c2")]
@@ -25,7 +27,7 @@ var elapsed := 0.0
 var playback_speed := 1.0
 var committed := false
 var selecting := false
-## Reuse the original fall and full-ink cels on separate clocks.
+## Recoloring uses the original bands and ink, timed around contacts.
 var recolor := false
 ## Optional single-sprite print material, exclusive to the Catalog.
 var catalog_print: ShaderMaterial
@@ -118,7 +120,7 @@ func _sprite_ink() -> ShaderMaterial:
 func _set_ink(rows: Vector2, color: Color) -> void:
 	var layer := _sprite_ink()
 	var time := _ink_time()
-	var active := time >= (PAINT_AT if recolor else START_PRINT) and time < LENGTH
+	var active := time >= START_PRINT and time < LENGTH
 	_stencil.visible = layer == null and catalog_print == null and _target.self_modulate.a <= .001 and active
 	if layer != null:
 		layer.set_shader_parameter(&"rain_inking",active)
@@ -131,11 +133,20 @@ func _set_ink(rows: Vector2, color: Color) -> void:
 
 
 func _ink_time() -> float:
-	return elapsed - RECOLOR_SETTLE if recolor else elapsed
+	if not recolor:
+		return elapsed
+	# Fill while the bands are landing; only the full-color hold waits
+	# until the last strip has faded. Keep the original palette and reveal.
+	if elapsed < RECOLOR_FIRST_IMPACT:
+		return START_PRINT + elapsed - RECOLOR_FIRST_IMPACT
+	if elapsed < RECOLOR_FULL_INK:
+		var landed := inverse_lerp(RECOLOR_FIRST_IMPACT, RECOLOR_FULL_INK, elapsed)
+		return lerpf(START_PRINT, PAINT_AT, landed)
+	return PAINT_AT + elapsed - RECOLOR_FULL_INK
 
 
 func paint_time() -> float:
-	return PAINT_AT + (RECOLOR_SETTLE if recolor else 0.0)
+	return RECOLOR_FULL_INK if recolor else PAINT_AT
 
 
 func _sync_stencil() -> void:
@@ -154,7 +165,7 @@ func _sync_stencil() -> void:
 	_stencil.flip_v = _target.flip_v
 	_stencil.offset = _target.offset
 	_stencil.centered = _target.centered
-	if recolor and time < PAINT_AT:
+	if recolor and elapsed < RECOLOR_FIRST_IMPACT:
 		return
 	var dim := tex.get_size()
 	var first := _art_rect.position.y / dim.y
