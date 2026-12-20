@@ -4,6 +4,8 @@ signal dismissed
 signal summon_requested(form_id: String, color_id: String, token_ids: Array[String], settings: Dictionary)
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const Specimen = preload("res://ui/meadows_slice/meadow_specimen_display.gd")
+const FOX_IDLE_SHADER = preload("res://assets/meadows_slice/characters/fox/scanner_idle.gdshader")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const INK := Color("#163b5b")
 const MIST := Color("#456780")
@@ -39,7 +41,8 @@ var _search: LineEdit
 var _title: Label
 var _group: Label
 var _portrait: TextureRect
-var _stage: Hologram
+var _stage: Panel
+var _fox_elapsed := 0.0
 var _palette: HSlider
 var _color_reset: Button
 var _colors_header: HBoxContainer
@@ -130,24 +133,6 @@ class PropertyCard extends Button:
 		return panel
 
 
-class Hologram extends Control:
-	func contact() -> Vector2:
-		return size * Vector2(.5,.78)
-
-	func _draw() -> void:
-		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),size,Vector2(0,size.y)]),
-			PackedColorArray([Color("#c7e4f8"),Color("#c7e4f8"),Color("#edfaff"),Color("#edfaff")]))
-		var origin := contact()
-		var radius := Vector2(size.x*.27,20)
-		var rim := PackedVector2Array()
-		for i in 65:
-			rim.append(origin+Vector2.from_angle(i*TAU/64.0)*radius)
-		for i in 64:
-			draw_polygon(PackedVector2Array([origin,rim[i],rim[i+1]]),
-				PackedColorArray([Color("#73c4ed60"),Color("#73c4ed22"),Color("#73c4ed22")]))
-		draw_polyline(rim,Color("#58acd7"),2.0,true)
-
-
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = Theme.new()
@@ -227,28 +212,18 @@ func _ready() -> void:
 
 	var specimen := _page(_settings,402,true)
 	specimen.add_theme_constant_override("separation",7)
-	var specimen_header := HBoxContainer.new()
-	specimen.add_child(specimen_header)
-	_title = _label("",15)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	specimen_header.add_child(_title)
-	_group = _label("",10,MIST)
-	specimen_header.add_child(_group)
-	var chamber := PanelContainer.new()
-	chamber.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	chamber.custom_minimum_size.y = 222
-	chamber.add_theme_stylebox_override("panel",_plate(Color("#d5edff"),Color("#8fbde0"),3,1,4,4))
-	specimen.add_child(chamber)
-	_stage = Hologram.new()
-	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var center := CenterContainer.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	specimen.add_child(center)
+	_stage = Specimen.chamber()
 	_stage.clip_contents = true
-	chamber.add_child(_stage)
-	_stage.resized.connect(_layout_portrait)
-	_stage.resized.connect(_stage.queue_redraw)
+	center.add_child(_stage)
 	_portrait = _image(null,Vector2.ZERO)
 	_portrait.stretch_mode = TextureRect.STRETCH_SCALE
-	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_stage.add_child(_portrait)
+	_title = Specimen.nameplate(_stage)
 
 	_parameters = HBoxContainer.new()
 	_parameters.add_theme_constant_override("separation",8)
@@ -262,6 +237,8 @@ func _ready() -> void:
 	var color_title := _label("Цвет",9)
 	color_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colors_header.add_child(color_title)
+	_group = _label("",10,MIST)
+	_colors_header.add_child(_group)
 	_color_reset = _button("Исходный цвет",8)
 	_color_reset.toggle_mode = true
 	_color_reset.pressed.connect(_select_color.bind(0))
@@ -538,6 +515,7 @@ func _draw_deck(animate := false) -> void:
 
 
 func _refresh_options() -> void:
+	_fox_elapsed = 0.0
 	_title.text = str(_selected.get("label",""))
 	_group.text = ""
 	_portrait.texture = _selected.get("portrait") as Texture2D
@@ -620,6 +598,7 @@ func _select_color(index: int) -> void:
 	_group.text = str(value.get("label","")) if index > 0 else ""
 	_palette.set_value_no_signal(index)
 	_color_reset.set_pressed_no_signal(index == 0)
+	_sync_fox_idle()
 	set_hint("")
 
 
@@ -629,27 +608,51 @@ func _layout_portrait() -> void:
 		return
 	var crop := _portrait_crop(art) as AtlasTexture
 	var used := crop.region if crop != null else Rect2(Vector2.ZERO,art.get_size())
-	var height := minf(_stage.contact().y-10.0,176.0) * lerpf(.56,1.0,inverse_lerp(.5,2.0,_size_slider.value))
-	var fit := minf(height/used.size.y,_stage.size.x*.88/used.size.x)
+	var base := Specimen.ART_BOX
+	var natural := minf(base.size.x/used.size.x,base.size.y/used.size.y)
+	var pin := Fauna.STANDING_CONTACT if _selected.get("id") == "fox" else Vector2(.5,.985)
+	var support := base.get_center()+(pin-Vector2(.5,.5))*used.size*natural
+	var ratio := pow(_size_slider.value/float(_selected.get("default_size",1.0)),.45)
+	var fit := minf(natural*ratio,minf((support.y-5.0)/(used.size.y*pin.y),(_stage.size.x-18.0)/used.size.x))
 	_portrait.size = art.get_size()*fit
 	# Keep full texture UVs for coat masks while anchoring the visible sprite to the platform.
-	_portrait.position = _stage.contact()-(used.position+used.size*Vector2(.5,.985))*fit
+	_portrait.position = support-(used.position+used.size*pin)*fit
+
+
+func _process(delta: float) -> void:
+	if not _configuring or not is_visible_in_tree() or _portrait.texture != Fauna.IDLE_CEL:
+		return
+	_fox_elapsed += delta
+	_sync_fox_idle()
+
+
+func _sync_fox_idle() -> void:
+	if _portrait.texture != Fauna.IDLE_CEL or _portrait.material == null:
+		return
+	_portrait.material.set_shader_parameter("tail_phase",_fox_elapsed*Fauna.IDLE_TAIL_SPEED)
+	_portrait.material.set_shader_parameter("eyelid",Fauna.idle_eyelid(_fox_elapsed))
 
 
 func _apply_coat_preview(value: Dictionary) -> void:
-	_portrait.material = null
 	var mask := _selected.get("coat_mask") as Texture2D
 	var swatches: Array = value.get("swatches",[])
-	if mask == null or swatches.is_empty():
+	var fox := _portrait.texture == Fauna.IDLE_CEL
+	var tinted := mask != null and not swatches.is_empty()
+	_portrait.material = null
+	if not fox and not tinted:
 		return
 	var coat := ShaderMaterial.new()
-	coat.shader = Fauna.FAUNA_COAT
-	coat.set_shader_parameter("coat_enabled",true)
-	coat.set_shader_parameter("coat_mask",mask)
-	coat.set_shader_parameter("coat_mask_has_trim",swatches.size() == 9)
-	coat.set_shader_parameter("cream_cooling",float(value.get("cooling",0.0)))
-	for i in swatches.size():
-		coat.set_shader_parameter(Fauna.COAT_SLOTS[i],Color(swatches[i]))
+	coat.shader = FOX_IDLE_SHADER if fox else Fauna.FAUNA_COAT
+	if fox:
+		coat.set_shader_parameter("lids_cel",Fauna.BLINK_CEL)
+		coat.set_shader_parameter("tail_amount",Fauna.IDLE_TAIL_AMOUNT)
+	if tinted:
+		coat.set_shader_parameter("coat_enabled",true)
+		coat.set_shader_parameter("coat_mask",mask)
+		coat.set_shader_parameter("coat_mask_has_trim",swatches.size() == 9)
+		coat.set_shader_parameter("cream_cooling",float(value.get("cooling",0.0)))
+		for i: int in swatches.size():
+			coat.set_shader_parameter(Fauna.COAT_SLOTS[i],Color(swatches[i]))
 	_portrait.material = coat
 
 

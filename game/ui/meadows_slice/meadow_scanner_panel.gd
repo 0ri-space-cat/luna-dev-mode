@@ -4,6 +4,7 @@ signal canceled
 signal extract_requested(target_id: String, ability_id: String)
 signal embed_requested(target_id: String, ability_id: String)
 
+const Specimen = preload("res://ui/meadows_slice/meadow_specimen_display.gd")
 const FOX_IDLE_SHADER = preload("res://assets/meadows_slice/characters/fox/scanner_idle.gdshader")
 const FoxVisual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
@@ -78,47 +79,6 @@ class GlassFrame extends Control:
 		_edge(_stepped(bounds.grow(-4),18),Color("#96c6df"),1)
 
 
-class PlatformGlass extends Control:
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _ellipse(at: Vector2, radius: Vector2) -> PackedVector2Array:
-		var points := PackedVector2Array()
-		for i in 73:
-			points.append(at+Vector2.from_angle(float(i)*TAU/72.0)*radius)
-		return points
-
-	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		var glass := PackedVector2Array([Vector2(8,0),Vector2(w-8,0),Vector2(w-2,2),Vector2(w,8),
-			Vector2(w,h-8),Vector2(w-2,h-2),Vector2(w-8,h),Vector2(8,h),
-			Vector2(2,h-2),Vector2(0,h-8),Vector2(0,8),Vector2(2,2)])
-		var tones := PackedColorArray()
-		for p in glass:
-			tones.append(Color("#cbe9f8").lerp(Color("#edfaff"),p.y/h))
-		draw_polygon(glass,tones)
-		for x in range(13, int(size.x)-10, 12):
-			for y in range(13,int(size.y)-9,12):
-				draw_circle(Vector2(x,y),.6,Color("#77afcf46"))
-		var c := Vector2(size.x*.5,163)
-		var orbit := _ellipse(c-Vector2(0,64),Vector2(119,52))
-		for i in range(0,72,3):
-			draw_line(orbit[i],orbit[i+1],Color("#82b9db9c"),1,true)
-		var radii := Vector2(125,22)
-		var rim := _ellipse(c,radii)
-		draw_colored_polygon(_ellipse(c+Vector2(0,7),radii),Color("#84c0d8"))
-		draw_colored_polygon(rim,Color("#bde5f6"))
-		draw_polyline(rim,Color("#6aacce"),1,true)
-		for fraction in [.23,.43,.64,.82]:
-			draw_polyline(_ellipse(c,radii*float(fraction)),Color("#f4fcffdc"),1,true)
-		for i in 12:
-			var ray := Vector2.from_angle(float(i)*TAU/12.0)
-			draw_line(c+ray*radii*.14,c+ray*radii,Color("#eafaffce"),1,true)
-		draw_colored_polygon(_ellipse(c+Vector2(0,2),Vector2(46,8)),Color("#6599b13f"))
-		for corner in [Vector2(20,18),Vector2(size.x-20,18),Vector2(20,size.y-28),Vector2(size.x-20,size.y-28)]:
-			var u := Vector2(1 if corner.x < size.x/2 else -1, 1 if corner.y < size.y/2 else -1)
-			draw_polyline(PackedVector2Array([corner+Vector2(0,u.y*13),corner,corner+Vector2(u.x*15,0)]),Color("#72b3d3"),1,true)
 
 
 func _ready() -> void:
@@ -141,11 +101,10 @@ func _ready() -> void:
 	_place(_frame,rule,Rect2(30,72,780,1))
 
 	var target := _pane(_frame,Rect2(30,85,384,418),WELL,16)
-	var chamber := _pane(target,Rect2(11,11,362,232),Color("#d0ecfa"),8)
-	var platform := PlatformGlass.new()
-	_place(chamber,platform,Rect2(1,1,360,230))
-	_target_art = _thumbnail(Vector2(174,163))
-	_place(chamber,_target_art,Rect2(94,13,174,163))
+	var chamber := Specimen.chamber()
+	_place(target,chamber,Rect2(Vector2(11,11),Specimen.FOOTPRINT))
+	_target_art = _thumbnail(Specimen.ART_BOX.size)
+	_place(chamber,_target_art,Specimen.ART_BOX)
 	_target_fox = Sprite2D.new()
 	_target_fox.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_fox_material = ShaderMaterial.new()
@@ -156,11 +115,8 @@ func _ready() -> void:
 	chamber.add_child(_target_fox)
 	_target_fox.hide()
 	set_process(false)
-	var pill := _pane(chamber,Rect2(132,193,96,25),Color("#f0fbff"),12)
-	_target_name = _label("Цель не выбрана",11,INK)
-	_target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_target_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_place(pill,_target_name,Rect2(3,0,90,25))
+	_target_name = Specimen.nameplate(chamber)
+	_target_name.text = "Цель не выбрана"
 	_target_rows = _grid()
 	_place(target,_target_rows,Rect2(11,254,362,84))
 	_description_panel = _pane(target,Rect2(11,346,362,64),Color("#eff9fd"),11)

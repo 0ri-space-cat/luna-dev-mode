@@ -62,9 +62,20 @@ func _test() -> void:
 	catalog._palette.value = glacier
 	assert(catalog._color == "glacier" and catalog._portrait.material != null)
 	catalog._color_reset.pressed.emit()
-	assert(catalog._color == "original" and catalog._portrait.material == null and catalog._palette.value == 0)
+	assert(catalog._color == "original" and not catalog._portrait.material.get_shader_parameter("coat_enabled") and catalog._palette.value == 0)
 	catalog._palette.value = glacier
 	assert(is_equal_approx(catalog._size_slider.value,1.0) and is_equal_approx(catalog._speed_slider.value,.9))
+	var stage: Control = catalog._stage
+	var fox: TextureRect = catalog._portrait
+	var crop: Rect2 = catalog._portrait_crop(fox.texture).region
+	var foot_uv := (crop.position + crop.size * Vector2(.51,.97)) / fox.texture.get_size()
+	var contact := fox.position + fox.size * foot_uv
+	assert(stage.size == Vector2(362,232) and catalog._title.text == "Лисичка")
+	var nominal_width := fox.size.x
+	catalog._size_slider.value = .5
+	assert(fox.size.x < nominal_width and (fox.position + fox.size * foot_uv).is_equal_approx(contact))
+	catalog._size_slider.value = 2.0
+	assert(fox.size.x > nominal_width and (fox.position + fox.size * foot_uv).is_equal_approx(contact))
 	catalog._size_slider.value = 1.3
 	catalog._speed_slider.value = 2.4
 	var proof := OS.get_environment("LUNA_TOOL_PROOF")
