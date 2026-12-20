@@ -1,8 +1,8 @@
 extends Node3D
 const Forms=preload("res://actors.gd")
 const RADIUS=2.65
-const TILT=.286
-const TINT=["ffbf79","ff7999","83dbea","b593fa","96de8c"]
+const TILT=.45559867
+const TINT=["ffd59a","ff7999","83dbea","b593fa","96de8c"]
 var art=Forms.new()
 var girl=Node3D.new()
 var animal=Node3D.new()
@@ -24,6 +24,9 @@ var release=Vector3.ZERO
 var below=false
 var elapsed=0.0
 var cycle=0.0
+var spring_velocity=0.0
+var last_bank=Vector3.ZERO
+var framing=0.0
 var speed=0.0
 var size_index=2
 var tint=0
@@ -31,7 +34,7 @@ var sizes=[.4,.7,1.,1.5,2.,2.8]
 var pace=Vector3.ZERO
 
 var original={}
-var zoom=8.850
+var zoom=8.00
 
 var autopilot=false
 var test_mode=false
@@ -51,7 +54,7 @@ func _ready():
   original[piece]=piece.mesh
  wand=art.stick(self)
  for i in 2:
-  art.disc(0,0,.43+i*.19,.28+i*.15,"baa565",.041)
+  art.disc(0,0,.43+i*.19,.28+i*.15,"93b34e",.041)
   var puddle=art.finish(self,"Contact"+str(i))
   if i==0:shadow=puddle
   else:fox_shadow=puddle
@@ -87,10 +90,12 @@ func _ready():
   call_deferred("exercise")
 
 func reset():
- girl.position=Vector3(-.72,0,1.87)
- girl.rotation.y=.27
- animal.position=Vector3(1.39,0,1.6)
- animal.rotation.y=-.57
+ girl.position=Vector3(-4.,0,1.81818)
+ last_bank=girl.position
+ girl.rotation.y=.35
+ art.fridge_mesh.visible=false
+ animal.position=Vector3(.46,0,2.34091)
+ animal.rotation.y=-.885
  focus=false
  thrown=false
  below=false
@@ -99,9 +104,11 @@ func reset():
  size_index=2
  animal.scale=Vector3.ONE
  speed=0.
+ spring_velocity=0.0
+ framing=0.0
  elapsed=0.
  cycle=0.
- zoom=8.85
+ zoom=8.0
  pace=Vector3.ZERO
  recolor()
  simulate(0.,Vector3.ZERO,false)
@@ -137,7 +144,7 @@ func cast():
   flight=0.
   below=false
   if in_water(girl.position):
-   girl.position.x=4.58 if girl.position.x<5.65 else 6.72
+   girl.position=last_bank
   return
  focus=false
  thrown=true
@@ -152,7 +159,7 @@ func _unhandled_input(e):
    var p=cam.unproject_position(animal.position+Vector3.UP*.8*animal.scale.x)
    focus=p.distance_to(e.position)<1.02*animal.scale.x*get_viewport().get_visible_rect().size.y/zoom
   if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=maxf(5.,zoom-.55)
-  if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(11.,zoom+.55)
+  if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(8.,zoom+.55)
  if e is InputEventKey and e.pressed and not e.echo:
   match e.physical_keycode:
    KEY_F3:stats_on=not stats_on
@@ -162,6 +169,8 @@ func _unhandled_input(e):
    KEY_EQUAL,KEY_KP_ADD:edit(1)
    KEY_MINUS,KEY_KP_SUBTRACT:edit(-1)
    KEY_G:cast()
+   KEY_H:
+    if planar(girl.position-Vector3(3.55,0,-1.88))>.82:art.fridge_mesh.visible=not art.fridge_mesh.visible
    KEY_R:reset()
 
 func _process(dt):
@@ -169,14 +178,10 @@ func _process(dt):
  simulate(minf(dt,.06),direction.normalized(),Input.is_key_pressed(KEY_SHIFT))
 
 func in_water(p):
- return p.x>4.78 and p.x<6.52
+ return not art.on_bank(p)
 func clear_at(p):
- if abs(p.x)>8.45 or p.z>7.5 or p.z< -6.2:return false
- if in_water(p) and (not below or abs(p.z-1.53)>.68):return false
- if p.x> -5.95 and p.x< -1.35 and p.z< -3.49:return false
- if p.x> -1.5 and p.x<4.96 and abs(p.z+3.92)<.3:return false
- for c in art.blockers:
-  if Vector2(p.x-c.x,p.z-c.y).length()<c.z+.21:return false
+ if in_water(p) and (not below or absf(p.x-art.BRIDGE_X)>.46 or p.z< -6.48 or p.z> -4.):return false
+ if art.fridge_mesh.visible and planar(p-Vector3(3.55,0,-1.88))<.79:return false
  return planar(p-animal.position)>.28+maxf(animal.scale.x,sizes[size_index])*.46
 
 func pivot(obj,point,rot,extra):
@@ -190,7 +195,7 @@ func animate(dt,running):
  var bob=Vector3.UP*(lift*pow(sin(cycle),2)+.009*sin(elapsed*3)*(1.-amount))
  for key in ["body","hair","hat","locks","face"]:
   var lag=.046*amount*sin(cycle*2-.65) if key=="locks" else 0.
-  pivot(parts[key],Vector3(0,1.49,0),Vector3(-.105-.035*amount+lag,0,.018*sin(cycle)*amount),bob)
+  pivot(parts[key],Vector3(0,1.49,0),Vector3(-.204-.035*amount+lag,0,.018*sin(cycle)*amount),bob)
  for side in ["L","R"]:
   var s=-1 if side=="L" else 1
   var t=cycle+(PI if s==1 else 0.)
@@ -201,14 +206,14 @@ func animate(dt,running):
   var ankle=Vector3(x,.41,0)+offset
   var hip=Vector3(x,.872,0)+bob
   var diff=ankle-hip
-  var bend=acos(clampf(diff.length()/.522,0.,1.))
+  var bend=acos(clampf(diff.length()/lerpf(.464,.517,amount),0.,1.))
   var angle=atan2(-diff.z,-diff.y)-bend
-  var knee=hip+Basis(Vector3.RIGHT,angle)*Vector3(0,-.261,0)
+  var knee=hip+Basis(Vector3.RIGHT,angle)*Vector3(0,-lerpf(.232,.259,amount),0)
   parts["hip"+side].position=hip
   parts["hip"+side].rotation.x=angle
   parts["knee"+side].position=knee
   parts["knee"+side].rotation.x=angle+2*bend
-  parts["knee"+side].scale.y=1.13
+  parts["knee"+side].scale.y=lerpf(1.,1.13,amount)
   pivot(parts["boot"+side],Vector3(x,.41,0),Vector3(-footlift*1.45,0,0),offset)
   var arm_angle=cos(t)*amount*(-.85 if running else -.5)
   if side=="R" and not thrown:arm_angle=-.83+.18*arm_angle
@@ -224,9 +229,9 @@ func animate(dt,running):
  shadow.position=girl.position
  fox_shadow.position=animal.position
  fox_shadow.scale=animal.scale
- animal.get_node("Tail").rotation=Vector3(.13*sin(elapsed*4),.37*sin(elapsed*3),.15)
- animal.get_node("Head").rotation.z=.085*sin(elapsed*2)
- animal.get_node("Head").position.y=1.036+.017*sin(elapsed*3.1)
+ animal.get_node("Tail").rotation=Vector3(.065*sin(elapsed*4),-.105+.14*sin(elapsed*3),.07)
+ animal.get_node("Head").rotation=Vector3(-.288,.185,.042*sin(elapsed*2))
+ animal.get_node("Head").position.y=1.054+.017*sin(elapsed*3.1)
 
 func simulate(dt,dir,running):
  var target_speed=(3.55 if running else 1.98)*dir.length()
@@ -239,13 +244,39 @@ func simulate(dt,dir,running):
  for axis in [Vector3.RIGHT,Vector3.BACK]:
   var next=girl.position+axis*pace*speed*dt
   if clear_at(next) and not (in_water(next) and planar(next-landing)<=RADIUS):girl.position=next
+ if art.on_bank(girl.position):last_bank=girl.position
  var distance=planar(girl.position-before)
  cycle+=distance*PI/(.446 if running else .296)
- animal.scale=animal.scale.lerp(Vector3.ONE*sizes[size_index],minf(1,dt*9))
+ # Damped, reversible resize. The origin remains at the pads.
+ var current=animal.scale.x
+ var goal=float(sizes[size_index])
+ var delta_size=current-goal
+ var w=sqrt(189.)
+ var k=exp(-11.*dt)
+ var a=cos(w*dt)
+ var b=sin(w*dt)/w
+ current=goal+k*(delta_size*a+(spring_velocity+11.*delta_size)*b)
+ spring_velocity=k*(spring_velocity*a-(310.*delta_size+11.*spring_velocity)*b)
+ if current<.29:
+  current=.29
+  spring_velocity=maxf(0.,spring_velocity)
+ if absf(current-goal)<.0005 and absf(spring_velocity)<.01:
+  current=goal
+  spring_velocity=0.
+ animal.scale=Vector3.ONE*current
  animate(dt,running)
  below=thrown and flight==0 and planar(girl.position-landing)>RADIUS
  secret.visible=below
- view_center=Vector3(girl.position.x*.72+.48,minf(2.29,zoom*.256),girl.position.z*.76-1.47)
+ art.ripples.position.y=sin(elapsed*3.)*.063
+ art.pollen.position=Vector3(.18*sin(.8*elapsed),.07*cos(elapsed*1.54),.08*sin(elapsed))
+ if focus and speed<.02:
+  girl.rotation.y=lerp_angle(girl.rotation.y,.39*signf(animal.position.x-girl.position.x),minf(dt*5.,1.))
+ var follow=clampf((8.-zoom)/3.,0.,1.)
+ framing=move_toward(framing,1. if focus else 0.,dt*3.)
+ var framed=girl.position.lerp(animal.position,lerpf(.2,.569,framing))
+ var aim=Vector3(framed.x,.0,framed.z-3.85)
+ var wide=Vector3(0,.485,minf(0.,girl.position.z+3.77))
+ view_center=wide.lerp(aim,follow)
  cam.size=zoom
  cam.position=view_center+cam.basis.z*32.
  update_ink()
@@ -256,7 +287,7 @@ func update_ink():
  var center=Vector2(view_center.x,view_center.z-view_center.y/tan(TILT))
  var orb=cam.unproject_position(Vector3(landing.x,0,landing.z))
  var mark=cam.unproject_position(animal.position+Vector3.UP*.77*animal.scale.x)
- var uniforms={"frame_size":dims,"height":zoom,"center":center,"pitch":sin(TILT),"phase":elapsed,"radius":RADIUS,"mode":float(below),"casting":float(thrown and flight<=0.),"orb":orb,"focus":float(focus),"mark":mark,"extent":Vector2(1.25,1.09)*unit*animal.scale.x}
+ var uniforms={"frame_size":dims,"height":zoom,"center":center,"pitch":sin(TILT),"phase":elapsed,"radius":RADIUS,"mode":float(below),"casting":float(thrown and flight<=0.),"orb":orb,"focus":float(focus),"mark":mark,"extent":Vector2(1.44,1.15)*unit*animal.scale.x}
  for key in uniforms:post.set_shader_parameter(key,uniforms[key])
  stats.visible=stats_on and not below
  if stats.visible:

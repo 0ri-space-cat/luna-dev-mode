@@ -12,7 +12,7 @@ uniform float mode;
 uniform vec2 mark;
 uniform vec2 extent;
 uniform float focus;
-uniform float target;
+
 uniform float casting;
 
 vec3 tap(vec2 p){
@@ -31,10 +31,26 @@ vec3 paint(vec2 p){
  vec3 ink=vec3(.105,.055,.16);
  bool leaf=src.g>src.r*1.07 && src.g>src.b*1.13;
  if(leaf || (src.g>src.r && src.b>src.r && src.b>.69)){edge*=.45;}
+ if(src.r>.94 && src.g>.94 && src.b<.86){edge*=.29;}
  vec3 result=mix(src,ink,edge*.94);
  vec2 ground=(p-frame_size*.5)/unit;
  ground.y/=pitch;
  vec2 world=ground+center;
+ // Two bands of shade and narrow rays cross only the grass.
+ bool lawn=src.r>.52 && src.g>src.r+.02 && src.b<.43;
+ if(lawn){
+  float band=world.x+.54*world.y;
+  float drift=sin(phase*.75+world.y*1.7)*.07;
+  float shade=smoothstep(3.75,6.6,abs(band)+drift);
+  shade+=.32*step(.5,sin(2.4*band+drift))*smoothstep(3.,6.,abs(band));
+  vec3 meadow=mix(src,src*vec3(.39,.8,.99)+vec3(.0,.01,.17),min(1.,shade));
+  meadow+=vec3(.078,.039,.006)*smoothstep(.72,.76,cos(1.82*band+drift));
+  result=mix(meadow,ink,edge*.65);
+ }
+ if(src.r<.19 && src.b>.8 && src.g>.55){
+  float ripple=sin(world.y*31.+phase*3.+4.*sin(4.*world.x));
+  result=mix(src,vec3(.65,1.,1.),.13*smoothstep(.86,1.,ripple));
+ }
  vec2 rel=(p-orb)/unit;
  float ring=length(rel/vec2(1.,pitch));
  if(mode>.5){
@@ -53,7 +69,7 @@ vec3 paint(vec2 p){
   vec2 d=(p-mark)/extent;
   float arc=length(d);
   float theta=atan(d.y,d.x);
-  float stripes=smoothstep(.04,.16,cos(theta*8.+phase*2.));
+  float stripes=smoothstep(.53,.67,cos(theta*8.+phase*1.35));
   result=mix(result,mix(vec3(.46,1.,1.),vec3(1.,.77,.25),.5+.5*cos(theta+phase*3.)),stripes*(1.-smoothstep(1.,3.,abs(arc-1.)*extent.x)));
  }
  return result;
