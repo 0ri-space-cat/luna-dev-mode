@@ -43,20 +43,36 @@ func _test() -> void:
 	meadow.close_target(false)
 	await process_frame
 	assert(scene_art.material.get_shader_parameter("rain_inking") != true)
+	assert(meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
+	active_rain = meadow._wand_rain
+	active_rain.set_process(false)
+	active_rain.advance(1.0)
+	assert(active_rain._reprint_contacts.is_empty(), "Selection does not start the falling bands")
+	meadow.close_target(true)
+	assert(active_rain.elapsed == 0.0 and not active_rain.selecting)
+	active_rain.advance(.28)
+	assert(scene_art.material.get_shader_parameter("rain_inking") != true)
+	assert(active_rain._reprint_contacts[scene_art.texture].size() == Rain.REPRINT_LANES.size())
 	if not capture.is_empty():
-		assert(meadow._open_ordinary_item(meadow._hack_pick_rect(fox).get_center()))
-		active_rain = meadow._wand_rain
-		active_rain.set_process(false)
-		active_rain.advance(1.0)
-		for i in 45: await process_frame
-		meadow.close_target(true)
-		assert(scene_art.material.get_shader_parameter("rain_inking") == true)
-		active_rain.advance(.105)
 		await _frame()
-		assert(root.get_texture().get_image().save_png(capture.path_join("02-проявление.png")) == OK)
-		active_rain.advance(1.0)
+		assert(root.get_texture().get_image().save_png(capture.path_join("02-падают.png")) == OK)
+	active_rain.advance(.60)
+	assert(scene_art.material.get_shader_parameter("rain_inking") == true)
+	var ink_full: Color = scene_art.material.get_shader_parameter("rain_ink")
+	assert(ink_full.a > .75)
+	if not capture.is_empty():
 		await _frame()
-		assert(root.get_texture().get_image().save_png(capture.path_join("03-проявилось.png")) == OK)
+		assert(root.get_texture().get_image().save_png(capture.path_join("03-печать.png")) == OK)
+	active_rain.advance(.55)
+	var ink_fades: Color = scene_art.material.get_shader_parameter("rain_ink")
+	assert(ink_fades.a < ink_full.a)
+	active_rain.advance(1.0)
+	await process_frame
+	assert(not is_instance_valid(active_rain))
+	assert(scene_art.material.get_shader_parameter("rain_inking") != true)
+	if not capture.is_empty():
+		await _frame()
+		assert(root.get_texture().get_image().save_png(capture.path_join("04-готово.png")) == OK)
 	if capture.is_empty():
 		quit(0)
 		return

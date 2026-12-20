@@ -2920,8 +2920,8 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		var art := _visual_for_target(id) as FaunaSprite
 		if is_instance_valid(art):
 			var reveal_time := (PinkRain.LENGTH - PinkRain.REVEAL_AT) / 2.85
-			var release_at := PinkRain.PAINT_AT if _wand_rain.outline_only else PinkRain.REVEAL_AT
-			_wand_rain.playback_speed = (PinkRain.LENGTH - release_at) / reveal_time
+			if not _wand_rain.outline_only:
+				_wand_rain.playback_speed = 2.85
 			art.delay_rest_for_wand(reveal_time)
 	close_target(not values.is_empty())
 	return true
