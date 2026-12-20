@@ -57,7 +57,7 @@ func _test() -> void:
 	assert(care.visible and care._occupied and not care._create.visible and not care._toggle.visible)
 	assert(care._heading.text == fox.record.display_name and not care._title.visible and care._portrait.texture != null)
 	assert(care._middle_meter_title.text == "Энергия" and not care._feedback.visible)
-	assert(care.get_rect().size.y == 410.0)
+	assert(care.get_rect().size.y == 422.0)
 	var starting_energy: float = capsule.care.energy
 	var starting_mood: float = capsule.care.mood
 	var initial_cap: float = fox.capsule_max_stamina()
