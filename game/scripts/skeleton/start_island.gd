@@ -1994,7 +1994,6 @@ func _cursor_modal_open() -> bool:
 		or (_yuki_panel != null and _yuki_panel.visible) \
 		or (_ori_panel != null and _ori_panel.visible) \
 		or (_tamagotchi_panel != null and _tamagotchi_panel.visible) \
-		or (is_instance_valid(_leia_capsule_panel) and _leia_capsule_panel.visible) \
 		or (_alchemy_panel != null and _alchemy_panel.visible) \
 		or (_consumable_editor != null and _consumable_editor.visible) \
 		or (_evening_panel != null and _evening_panel.visible) \
@@ -2366,11 +2365,7 @@ var _tamagotchi_care := TamagotchiCare.new()
 const TAMAGOTCHI_FORMS := {"cat": "Котик", "fox": "Лисичка"}
 const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer
-const LeiaCapsuleCare = preload("res://scripts/skeleton/leia_capsule_care.gd")
-var _leia_care := LeiaCapsuleCare.new()
-const LeiaCapsulePanel = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const LeiaCapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
-var _leia_capsule_panel: LeiaCapsulePanel
 var _leia_capsule_arc: Sprite2D
 # A recalled entity is absent from the live registry; its complete record travels in saves.
 # Slot identity is separate from the durable identity of a created animal.
@@ -2408,10 +2403,6 @@ func _setup_friend_extra() -> void:
 	_evening_panel.hide()
 	_tamagotchi_panel = TamagotchiPanel.new()
 	$Interface.add_child(_tamagotchi_panel)
-	_leia_capsule_panel = LeiaCapsulePanel.new()
-	$Interface.add_child(_leia_capsule_panel)
-	_leia_capsule_panel.dismissed.connect(_leia_capsule_panel.hide)
-	_leia_capsule_panel.care_requested.connect(_leia_capsule_care)
 
 
 func _tick_leia() -> void:
@@ -2779,12 +2770,8 @@ func tamagotchi_care_action(action: String) -> bool:
 func _tick_tamagotchi_care(delta: float) -> void:
 	if delta <= 0.0 or not visible:
 		return
-	var personal := entities.get_entity(_leia_care.personal_id) as EntityBody
-	if is_instance_valid(personal) and personal.get_parameter("alive"):
-		_leia_care.advance(delta)
-		personal.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
 	var pet := _active_companion()
-	if pet != null and pet.stowed and pet != personal and pet.get_parameter("alive"):
+	if pet != null and pet.stowed and not pet.companion_owner.is_empty() and pet.get_parameter("alive"):
 		_tamagotchi_care.advance(delta)
 		pet.companion_mood = _tamagotchi_care.mood
 
@@ -2817,43 +2804,6 @@ func _open_tamagotchi() -> bool:
 func _capsule_is_full() -> bool:
 	var pet := _active_companion()
 	return is_instance_valid(pet) and pet.stowed
-
-
-func _open_leia_capsule() -> bool:
-	if not _pet_tool_available() or not is_instance_valid(_leia_capsule_panel) or is_instance_valid(_leia_capsule_arc):
-		return false
-	_cancel_cursor_drag()
-	_active_city_tool = "tamagotchi"
-	apply_player_input(Vector2.ZERO)
-	if not _capsule_is_full():
-		_leia_capsule_panel.present_capsule("")
-	else:
-		var pet := _active_companion()
-		_claim_capsule_pet(pet)
-		_leia_capsule_panel.present_capsule(pet.record.display_name, LeiaCapsuleArt.portrait(pet),
-			_leia_hp(pet),_leia_care.energy,_leia_care.mood)
-	return true
-
-
-func _leia_hp(pet: EntityBody) -> float:
-	return float(pet.get_parameter("health"))/maxf(1.0,float(pet.get_parameter("max_health")))
-
-
-func _claim_capsule_pet(pet: EntityBody) -> void:
-	var previous := entities.get_entity(_leia_care.personal_id) as EntityBody
-	if _leia_care.adopt(pet.entity_id) and is_instance_valid(previous) and previous != pet:
-		previous.set_capsule_care(false)
-	pet.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
-
-
-func _leia_capsule_care(action: String) -> void:
-	if not _capsule_is_full() or not _pet_tool_available(): return
-	var pet := _active_companion()
-	if not pet.get_parameter("alive") or not _leia_care.interact(action): return
-	if action == "treat": pet.heal_body(LeiaCapsuleCare.FEED_HEAL)
-	pet.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
-	_leia_capsule_panel.update_meters(_leia_hp(pet),_leia_care.energy,_leia_care.mood)
-	_leia_capsule_panel.react_to_care(action)
 
 
 func _capsule_wildlife(identity: String, category: String) -> bool:
@@ -2941,7 +2891,8 @@ func _capsule_capture(pet: EntityBody) -> void:
 	if old == null:
 		_world_pet_id = pet.entity_id
 		_tamagotchi_care = TamagotchiCare.new()
-	_claim_capsule_pet(pet)
+	pet.companion_owner = ""
+	pet.companion_mood = 1.0
 	_place_friend(pet,SPAWN,0.0)
 	pet.set_stowed(true)
 	_phase_history.forget(pet.entity_id)
@@ -3034,7 +2985,7 @@ func _rare_safe() -> bool:
 		return false
 	if evening_stage in [1, 2, 3] or music_focus or not crystal_observer.luna_eyes_open or is_instance_valid(_debug_editor) or is_instance_valid(administrator) or (ancient_console != null and ancient_console.is_open()):
 		return false
-	for panel in [_profile_panel, _frame_panel, _alchemy_panel, _consumable_editor, _yuki_panel, _ori_panel, _city_tool_panel, _tamagotchi_panel, _leia_capsule_panel, _evening_panel]:
+	for panel in [_profile_panel, _frame_panel, _alchemy_panel, _consumable_editor, _yuki_panel, _ori_panel, _city_tool_panel, _tamagotchi_panel, _evening_panel]:
 		if is_instance_valid(panel) and panel.visible:
 			return false
 	return true
@@ -7980,7 +7931,7 @@ func _physics_process(delta: float) -> void:
 	if ori.ownership > 0:
 		_status.text += "  ·  K: Каталог, L: повтор"
 	if tamagotchi_owned:
-		_status.text += "  ·  Z: Покебол"
+		_status.text += "  ·  Z: выбрать Покебол, E: бросить"
 	if antimemetic.stage > 0:
 		_status.text += "  ·  F3: Фонарь" + (" ✓" if antimemetic.active else "")
 	if not actor.electric_charge.is_empty():
@@ -8095,8 +8046,7 @@ func _apply_keyboard_input() -> void:
 	if is_instance_valid(_frame_panel) and _frame_panel.visible:
 		apply_player_input(Vector2.ZERO)
 		return
-	if _selecting_world_pet or (is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible) \
-			or (is_instance_valid(_leia_capsule_panel) and _leia_capsule_panel.visible):
+	if _selecting_world_pet or (is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible):
 		apply_player_input(Vector2.ZERO)
 		return
 	if is_instance_valid(_evening_panel) and _evening_panel.visible:
@@ -8832,11 +8782,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_profile_panel.hide()
 		get_viewport().set_input_as_handled()
 		return
-	if is_instance_valid(_leia_capsule_panel) and _leia_capsule_panel.visible:
-		if event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
-			_leia_capsule_panel.hide()
-		get_viewport().set_input_as_handled()
-		return
 	if is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible:
 		if event.keycode == KEY_ESCAPE:
 			_tamagotchi_panel.hide()
@@ -8926,7 +8871,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if gravity_pull():
 				get_viewport().set_input_as_handled()
 		KEY_Z:
-			if _open_leia_capsule():
+			if _pet_tool_available():
+				_active_city_tool = "tamagotchi"
+				_refresh_wand_hud()
 				get_viewport().set_input_as_handled()
 		KEY_K:
 			if _open_ori():
@@ -9053,7 +9000,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		KEY_ENTER:
 			if not is_instance_valid(_debug_editor):
-				if _active_city_tool == "tamagotchi" and _open_leia_capsule():
+				if _active_city_tool == "tamagotchi":
 					get_viewport().set_input_as_handled()
 				elif _active_city_tool == "ori" and _open_ori():
 					get_viewport().set_input_as_handled()
@@ -9333,11 +9280,8 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			if companion != null:
 				data["tamagotchi_world_pet"] = {"id": companion.entity_id, "stowed": companion.stowed}
 			var cared_for := _active_companion()
-			if cared_for != null:
+			if cared_for != null and not cared_for.companion_owner.is_empty():
 				data["tamagotchi_care"] = _tamagotchi_care.snapshot(cared_for.entity_id)
-			var personal := entities.get_entity(_leia_care.personal_id) as EntityBody
-			if is_instance_valid(personal) and personal.get_parameter("alive"):
-				data["leia_capsule_care"] = _leia_care.snapshot()
 	data["island"] = {
 		"access": access.snapshot(), "projection": wand_pair.original.snapshot(), "has_donut": has_donut,
 		"donut_refill": donut_refill, "retreat_step": retreat_step,
@@ -9670,17 +9614,6 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var care_id: String = next_world_pet.get("id", next_created_id)
 	if not next_care.restore(data.get("tamagotchi_care", {}), care_id):
 		return false
-	var next_leia_care := LeiaCapsuleCare.new()
-	if not next_leia_care.restore(data.get("leia_capsule_care",{})):
-		return false
-	if not next_leia_care.personal_id.is_empty():
-		var marked: bool = states.any(func(entry):
-			return (entry.get("id") == next_leia_care.personal_id
-				and _capsule_wildlife(next_leia_care.personal_id,str(entry.get("category","")))
-				and entry.get("life",{}).get("alive") == true)
-		)
-		if not next_evening["tamagotchi"] or not ecology_fixture or not observation_fixture or not marked:
-			return false
 	var next_anomalies := Anomaly.new()
 	if not next_anomalies.restore(data.get("anomalies", next_anomalies.snapshot())):
 		return false
@@ -10365,24 +10298,21 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_world_pet_id = next_world_pet.get("id", "")
 	_created_pet_id = next_created_id
 	_created_pet_serial = next_created_serial
-	var previous_personal := entities.get_entity(_leia_care.personal_id) as EntityBody
-	if is_instance_valid(previous_personal): previous_personal.set_capsule_care(false)
-	_leia_care = next_leia_care
-	var next_personal := entities.get_entity(_leia_care.personal_id) as EntityBody
-	if is_instance_valid(next_personal): next_personal.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
 	_tamagotchi_care = next_care
 	var restored_companion := _active_companion()
 	if restored_companion != null:
-		restored_companion.companion_owner = ENTITY_ID
-		restored_companion.companion_mood = _tamagotchi_care.mood
 		var stowed: bool = next_world_pet.get("stowed", next_recalled)
+		# Old Pokeball saves stored care alongside the captured body. Keep the body, not its upkeep.
+		var old_care: Variant = data.get("leia_capsule_care", {})
+		var was_capsule: bool = old_care is Dictionary and old_care.get("id") == restored_companion.entity_id
+		var capsule_only: bool = stowed and not next_world_pet.is_empty() and (was_capsule or not data.has("tamagotchi_care"))
+		restored_companion.companion_owner = "" if capsule_only else ENTITY_ID
+		restored_companion.companion_mood = 1.0 if capsule_only else _tamagotchi_care.mood
 		if stowed and _companion_storage_is_safe(restored_companion):
 			_place_friend(restored_companion, SPAWN, 0.0)
 		restored_companion.set_stowed(stowed)
 	if is_instance_valid(_tamagotchi_panel):
 		_tamagotchi_panel.hide()
-	if is_instance_valid(_leia_capsule_panel):
-		_leia_capsule_panel.hide()
 	if is_instance_valid(_leia_capsule_arc):
 		_leia_capsule_arc.queue_free()
 		_leia_capsule_arc = null

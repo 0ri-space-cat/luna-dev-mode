@@ -1159,7 +1159,7 @@ func _input(event: InputEvent) -> void:
 				_use_equipped_tool(_pointer_for_action())
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
+				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:

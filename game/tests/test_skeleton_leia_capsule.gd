@@ -23,15 +23,14 @@ func _run() -> void:
 	await physics_frame
 	_place(Island.RIFT_SPOT-Vector2(0,44))
 	assert(home.interact())
-	assert(not home._open_leia_capsule())
+	assert(not home._pet_tool_available())
 	home._place_friend(home.entities.get_entity(Island.LEIA_ID),Island.LEIA_EXIT,0.0)
 	_place(Island.LEIA_EXIT+Vector2(0,30))
 	home._tick_leia()
 	assert(home._interact_leia() and home.tamagotchi_owned)
 	assert(not home._interact_leia())
-	assert(home._open_leia_capsule() and not home._leia_capsule_panel._occupied)
-	assert(not home._tamagotchi_panel.visible)
-	home._leia_capsule_panel.hide()
+	await _key(KEY_ENTER)
+	assert(not home._cursor_modal_open() and not home._capsule_is_full())
 	var pet := home.entities.get_entity(Island.QuietRegions.SONGBIRD_NEIGHBOR) as Island.EntityBody
 	var id := pet.entity_id
 	_place(pet.position-Vector2(30,0))
@@ -39,12 +38,16 @@ func _run() -> void:
 	assert(home.apply_leia_capsule(pointer))
 	await create_timer(.42).timeout
 	assert(home._capsule_is_full() and home._world_pet() == pet)
-	assert(home._open_leia_capsule() and home._leia_capsule_panel._occupied)
-	assert(home._leia_capsule_panel._middle_meter_title.text == "Энергия")
-	home._leia_capsule_panel.care_requested.emit("wash")
-	home._leia_capsule_panel.care_requested.emit("play")
-	assert(pet.capsule_personal and is_equal_approx(home._leia_care.energy,.70) and home._leia_care.mood > .95)
-	home._leia_capsule_panel.hide()
+	await _key(KEY_ENTER)
+	assert(not home._cursor_modal_open())
+	assert(pet.companion_owner.is_empty() and pet.companion_mood == 1.0)
+	var legacy := home.make_snapshot()
+	legacy["leia_capsule_care"] = {"id":id,"energy":.02,"mood":.02}
+	legacy["tamagotchi_care"] = home._tamagotchi_care.snapshot(id)
+	assert(home.apply_snapshot(legacy))
+	assert(home._capsule_is_full() and home._world_pet().entity_id == id)
+	assert(home._world_pet().companion_owner.is_empty() and home._world_pet().companion_mood == 1.0)
+	assert(not home.make_snapshot().has("leia_capsule_care"))
 	assert(game.save_game())
 	game.queue_free()
 	await process_frame
@@ -52,19 +55,28 @@ func _run() -> void:
 	await process_frame
 	assert(game._profile_valid and home._capsule_is_full())
 	pet = home.entities.get_entity(id) as Island.EntityBody
-	assert(pet == home._world_pet() and pet.stowed and pet.capsule_personal)
-	assert(is_equal_approx(home._leia_care.energy,.70) and home._leia_care.mood > .95)
-	assert(home._open_leia_capsule())
-	home._leia_capsule_panel.hide()
+	assert(pet == home._world_pet() and pet.stowed and pet.companion_owner.is_empty())
+	await _key(KEY_Z)
+	await _key(KEY_ENTER)
+	assert(home._active_city_tool == "tamagotchi" and not home._cursor_modal_open())
 	var target := home._pet_spawn_point(pet)
 	assert(target.is_finite() and home.apply_leia_capsule(target-Vector2(0,home.actor.motion.elevation)))
 	await create_timer(.42).timeout
 	assert(not home._capsule_is_full() and not home.has_tamagotchi_pet() and not pet.stowed)
-	assert(home.entities.get_entity(id) == pet and pet.capsule_personal)
-	assert(is_equal_approx(pet.capsule_max_stamina(),80.5))
-	print("LEIA CAPSULE STORY OK: one-time Leia gift, capture, save/load, same creature released, empty slot")
+	assert(home.entities.get_entity(id) == pet and pet.companion_owner.is_empty())
+	assert(pet.companion_mood == 1.0)
+	print("LEIA CAPSULE STORY OK: one-time Leia gift, capture, old and new saves, no upkeep, same creature released, empty slot")
 	quit()
 
 
 func _place(point: Vector2) -> void:
 	home._place_friend(home.actor,point,0.0)
+
+
+func _key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	root.push_input(event,true)
+	await process_frame

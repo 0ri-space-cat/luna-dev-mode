@@ -39,8 +39,6 @@ var scanner_session: ScannerSession
 var tama_shell := Tama.new()
 var tama_creation := TamaCreation.new()
 var capsule := Capsule.new()
-var _tama_open := false
-var _tama_hud_visible := true
 var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
 var _catalog_open := false
@@ -90,7 +88,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view.layer.add_child(portals)
 	portals.setup(view)
 	stamp_panel.dismissed.connect(_close_preview)
-	tama_shell.care_requested.connect(_care_for_tama)
+	tama_shell.care_requested.connect(_tama_review_action)
 	catalog_panel.dismissed.connect(_dismiss_catalog)
 	catalog_panel.summon_requested.connect(_summon_from_catalog)
 	lab_panel.dismissed.connect(_dismiss_lab)
@@ -99,8 +97,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	clock_panel.pace_requested.connect(_pick_pace)
 	view.world_clock.mode_changed.connect(clock_panel.set_pace)
 	scanner_panel.canceled.connect(_close_preview)
-	tama_shell.dismissed.connect(_dismiss_tama)
-	tama_creation.dismissed.connect(_dismiss_tama)
+	tama_shell.dismissed.connect(_close_preview)
+	tama_creation.dismissed.connect(_close_preview)
 	lantern_sprite.texture = Tools.visual("lantern")
 	lantern_sprite.hide()
 	lantern_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -127,7 +125,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 
 
 func has_window() -> bool:
-	return clock_panel.visible or field_guide.visible or _catalog_open or _lab_open or _tama_open or not _qa_preview.is_empty()
+	return clock_panel.visible or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty()
 
 
 func route(event: InputEvent) -> bool:
@@ -135,12 +133,7 @@ func route(event: InputEvent) -> bool:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo \
 			and view._event_key(event) in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
-		if _tama_open:
-			if view._event_key(event) == KEY_ESCAPE:
-				_dismiss_tama()
-			else:
-				return true # Leave Enter to the focused control / name field.
-		elif not _qa_preview.is_empty(): _close_preview()
+		if not _qa_preview.is_empty(): _close_preview()
 		elif _catalog_open:
 			var escape: bool = view._event_key(event) == KEY_ESCAPE
 			if not escape and catalog_panel._search.has_focus():
@@ -180,7 +173,6 @@ func resize() -> void:
 
 
 func physics_tick(dt: float) -> void:
-	capsule.tick(dt)
 	compass_feedback = maxf(0.0,compass_feedback-dt)
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
@@ -282,7 +274,7 @@ func _summon_from_catalog(kind: String,color: String,tokens: Array[String],setti
 func _observe_fauna() -> void:
 	if not view.observer.luna_eyes_open:
 		return
-	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or _lab_open or _tama_open or not _qa_preview.is_empty() or view.editor.visible:
+	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty() or view.editor.visible:
 		return
 	var from := Vector3(view.actor.position.x,view.actor.position.y,view.actor.motion.elevation+30.0)
 	for id: String in view.entities.list_ids():
@@ -521,50 +513,6 @@ func _present_catalog_review() -> void:
 
 func _preview_fox_art() -> Texture2D:
 	return preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
-
-
-func open_tamagotchi() -> bool:
-	if not capsule.held() or capsule.busy() or not view._can_use_scene_controls() or has_window():
-		return false
-	view.fire.cancel_windup()
-	view.apply_player_input(Vector2.ZERO)
-	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
-		return false
-	_tama_open = true
-	_tama_hud_visible = view.hud.visible
-	view.hud.hide()
-	if not capsule.occupied():
-		tama_shell.present_capsule("")
-	else:
-		var pet := capsule.body
-		tama_shell.present_capsule(pet.record.display_name,capsule.portrait,_tama_health(),
-			capsule.care.energy,capsule.care.mood,capsule.portrait_skin,capsule.portrait_tint)
-	return true
-
-
-func _tama_health() -> float:
-	var pet := capsule.body
-	return float(pet.get_parameter("health")) / maxf(1.0,float(pet.get_parameter("max_health")))
-
-
-func _care_for_tama(action: String) -> void:
-	if not _tama_open or not tama_shell.visible:
-		_tama_review_action(action)
-		return
-	if capsule.interact(action):
-		tama_shell.update_meters(_tama_health(),capsule.care.energy,capsule.care.mood)
-		tama_shell.react_to_care(action)
-
-
-func _dismiss_tama() -> void:
-	if not _tama_open:
-		_close_preview()
-		return
-	_tama_open = false
-	tama_shell.hide()
-	tama_creation.hide()
-	view.hud.visible = _tama_hud_visible
-	view.pause_world.finish()
 
 
 func _present_tama_example() -> void:
