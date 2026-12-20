@@ -1034,6 +1034,8 @@ func _notification(what: int) -> void:
 		fire.cancel_windup()
 		_cancel_pointer_gesture()
 		_tab_clock = -1.0
+		if is_instance_valid(utility_artifacts):
+			utility_artifacts.capsule.cancel_throw()
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
@@ -1193,6 +1195,11 @@ func _input(event: InputEvent) -> void:
 				if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 					fire.cancel_windup()
 				get_viewport().set_input_as_handled()
+			elif event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.capsule.held():
+				# The equipped Pokeball owns world clicks, even on a miss.
+				# An unrelated selected pocket item is still used explicitly with E.
+				utility_artifacts.capsule.use(event.position)
+				get_viewport().set_input_as_handled()
 			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
 				get_viewport().set_input_as_handled()
 
@@ -1223,6 +1230,8 @@ func _pause_meadows() -> void:
 	fire.cancel_windup()
 	_cancel_pointer_gesture()
 	_tab_clock = -1.0
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.capsule.cancel_throw()
 	apply_player_input(Vector2.ZERO)
 	get_tree().paused = true
 	_pause_menu.open_pause()

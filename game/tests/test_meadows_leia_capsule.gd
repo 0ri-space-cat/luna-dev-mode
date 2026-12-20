@@ -8,7 +8,7 @@ func _initialize() -> void:
 
 
 func _test() -> void:
-	root.size = Vector2i(1280,800)
+	root.size = Vector2i(1024,640) if OS.has_environment("CAPSULE_COMPACT") else Vector2i(1280,800)
 	var view = Scene.instantiate()
 	view.qa_turtle_enabled = true
 	root.add_child(view)
@@ -19,7 +19,16 @@ func _test() -> void:
 	var fox = view._fox
 	var turtle = view._turtle
 	var capsule = view.utility_artifacts.capsule
-	assert(view.hud.activate_tool("tamagotchi"))
+	# Select the actual tool from the wheel's bank, not a QA-only command.
+	await _click(view.hud.tool_center())
+	assert(view.hud.wheel_open)
+	await _click(view.hud.screen(view.hud.wheel_center()))
+	assert(view.hud.catalog_open)
+	var tile: Rect2 = view.hud.catalog_tile(view.hud.available_tools.find("tamagotchi"))
+	var visible: Vector2 = view.hud.get_viewport_rect().size
+	var screen: Vector2 = visible*.5 + (tile.get_center()-view.hud.DESIGN*.5)*view.hud.vitals_scale(visible)
+	await _click(screen)
+	assert(not view.hud.catalog_open and capsule.held())
 	assert(Art.texture(true) == Art.texture(false))
 	var off := Art.texture(false).get_image()
 	var on := Art.texture(true).get_image()
@@ -44,10 +53,43 @@ func _test() -> void:
 	await process_frame
 	var anchor: Vector2 = view._hack_pick_rect(fox).get_center()
 	await _mouse(anchor)
-	assert(capsule.aim(anchor) == fox)
-	await _key(KEY_Q)
+	assert(capsule.aim(anchor) == fox and view._preview_body(anchor) == fox)
+	view.set_luna_eyes(false)
+	assert(capsule.aim(anchor) == null)
+	await _click(anchor)
+	assert(not capsule.busy())
+	view.set_luna_eyes(true)
+	await _click(anchor)
 	assert(capsule.busy() and not capsule.occupied())
+	await _key(KEY_ESCAPE)
+	assert(paused and not capsule.busy() and not capsule.occupied() and fox.visible)
+	view._resume_meadows()
+	# Changing tools during a throw cancels rather than depositing a late catch.
+	await _click(anchor)
+	assert(capsule.busy())
+	assert(view.hud.activate_tool("wand"))
+	await create_timer(.30).timeout
+	assert(not capsule.busy() and not capsule.occupied() and fox.visible)
+	assert(view.hud.activate_tool("tamagotchi"))
+	assert(view.backpack.items.has("DONUT"))
+	view.hud.slot_selected = view.backpack.items.find("DONUT")
+	var portions: int = view.pocket_portions("DONUT")
+	var miss: Vector2 = anchor + Vector2(0,-95)
+	assert(view.hud.hit(miss).is_empty() and capsule.aim(miss) == null)
+	await _click(miss)
+	assert(not capsule.busy() and view.pocket_portions("DONUT") == portions)
+	await _mouse(anchor)
+	assert(capsule.aim(anchor) == fox)
+	await _proof("Покебол — лиса в прицеле.png")
+	await _click(anchor)
+	assert(capsule.busy() and not capsule.occupied())
+	# A target that moves after the click is tracked; moving the mouse to
+	# empty space and pressing Q cannot redirect or start a second throw.
+	fox.position += Vector2(18,0)
+	fox.motion.reset_on_surface(fox.position,fox.motion.elevation)
+	await _mouse(view.hud.tool_center())
 	await _key(KEY_Q)
+	await _proof("Покебол — в полёте.png")
 	await create_timer(.40).timeout
 	assert(capsule.occupied() and capsule.body == fox and fox.stowed and not fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
@@ -57,17 +99,58 @@ func _test() -> void:
 	assert(not view.utility_artifacts.has_window() and view.pause_world.mode.is_empty())
 	assert(fox.get_parameter("health") == 50)
 	assert(fox.companion_owner.is_empty() and fox.companion_mood == 1.0)
-	# A click outside the playable world must not spend the captive.
-	assert(not capsule.use(Vector2(-7,-7)) and capsule.occupied())
+	# Enter, UI, too-distant coordinates and cancelling midway keep the captive.
+	var hud_point: Vector2 = view.hud.tool_center()
+	assert(not capsule.use(Vector2(-7,-7)) and not capsule.use(hud_point) and capsule.occupied())
+	assert(view.hud.activate_tool("wand") and capsule.occupied())
+	assert(view.hud.activate_tool("tamagotchi") and capsule.occupied())
+	# A filled ball is still an ordinary physical tool and must keep its cargo.
+	var floor: Vector2 = root.get_canvas_transform()*(view.actor.position+Vector2(0,66))
+	_button(hud_point,true)
+	await _mouse(floor)
+	await create_timer(.62).timeout
+	_button(floor,false)
+	await create_timer(.70).timeout
+	assert(not view.tool_is_carried("tamagotchi") and capsule.occupied() and not capsule.busy())
+	var dropped: Sprite2D = view._showcase_ground["tamagotchi"]["icon"]
+	_button(dropped.get_global_transform_with_canvas().origin,true)
+	await _mouse(hud_point)
+	_button(hud_point,false)
+	await process_frame
+	assert(view.tool_is_carried("tamagotchi") and capsule.held() and capsule.body == fox)
 	var point: Vector2 = view.utility_artifacts.summons.find_support(fox.body_size)
 	assert(point.is_finite())
-	await _mouse(root.get_canvas_transform()*point)
-	await _key(KEY_Q)
+	assert(not capsule._safe(fox,view.actor.position,view.actor.motion.elevation))
+	var release: Vector2 = root.get_canvas_transform()*point
+	await _click(release)
+	assert(capsule.busy() and capsule.occupied())
+	await _key(KEY_M)
+	await create_timer(.30).timeout
+	assert(view.hud.map_large and not capsule.busy() and capsule.occupied())
+	await _key(KEY_M)
+	assert(turtle.set_parameter("ai_enabled",false))
+	var before: Vector2 = turtle.position
+	var level: float = turtle.motion.elevation
+	var height: float = view.actor.motion.elevation
+	var landing: Vector2 = capsule._landing(fox,point,height)
+	assert(landing.is_finite())
+	await _click(release)
+	assert(capsule.busy() and capsule.occupied())
+	turtle.position = landing
+	turtle.motion.reset_on_surface(landing,height)
+	await create_timer(.30).timeout
+	assert(not capsule.busy() and capsule.occupied() and fox.stowed)
+	turtle.position = before
+	turtle.motion.reset_on_surface(before,level)
+	await _click(release)
+	assert(capsule.busy() and capsule.occupied())
 	await create_timer(.40).timeout
 	assert(not capsule.occupied() and not fox.stowed and fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
 	assert(is_equal_approx(fox.get_parameter("speed"),1.28) and not fox.get_parameter("ai_enabled"))
+	assert(fox.motion.grounded and fox.position.distance_to(point) < 60.0)
 	assert(fox.get_parameter("health") == 50 and view.hud.showcase_tool_art("tamagotchi") == Art.texture(false))
+	assert(view.pocket_portions("DONUT") == portions)
 	assert(fox.companion_owner.is_empty() and fox.companion_mood == 1.0)
 	await _proof("Покебол — после выпуска.png")
 	fox.jump()
@@ -80,7 +163,14 @@ func _test() -> void:
 	await _key(KEY_Q)
 	await create_timer(.40).timeout
 	assert(capsule.occupied() and capsule.body == turtle and turtle.companion_owner.is_empty())
-	print("LEIA CAPSULE MEADOWS OK: empty, aimed Q, one exact creature, HUD states, no care window, safe release, edited fox and turtle")
+	var second: Vector2 = view.utility_artifacts.summons.find_support(turtle.body_size)
+	assert(second.is_finite())
+	await _mouse(root.get_canvas_transform()*second)
+	await _key(KEY_Q)
+	await create_timer(.40).timeout
+	assert(not capsule.occupied() and turtle.visible and turtle.motion.grounded)
+	assert(view.entities.get_entity(turtle.entity_id) == turtle)
+	print("LEIA CAPSULE MEADOWS OK: wheel, click/Q, moving target, safe landings, cancellation, filled tool drop/pickup, fox and turtle, no care window")
 	quit()
 
 
@@ -98,6 +188,20 @@ func _mouse(point: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
 	event.position = point
 	root.push_input(event,true)
+	await process_frame
+
+
+func _button(point: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = point
+	root.push_input(event,true)
+
+
+func _click(point: Vector2) -> void:
+	_button(point,true)
+	_button(point,false)
 	await process_frame
 
 
