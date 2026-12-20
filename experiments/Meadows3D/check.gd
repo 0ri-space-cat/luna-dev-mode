@@ -52,7 +52,7 @@ func run(s,record):
    return
   pack=FileAccess.open(dir+"/geo",FileAccess.WRITE)
   frames=FileAccess.open(dir+"/frames",FileAccess.WRITE)
- check(s.parts.size()==13 and s.parts.face.mesh.get_faces().size()>300,"Luna geometry")
+ check(s.parts.size()==19 and s.parts.face.mesh.get_faces().size()>300,"Luna geometry")
  check(not s.below and not s.secret.visible,"start")
  step(15)
  step(28,Vector3.RIGHT)
@@ -61,7 +61,15 @@ func run(s,record):
  for i in 20:
   s.zoom=8.-2.84*smoothstep(0.,19.,i)
   step(1)
- step(26)
+ step(12)
+ check(s.parts.Blink5.visible and not s.parts.Blink0.visible,"Luna blinks")
+ var head=s.animal.get_node("Head")
+ var yaw=head.rotation.y
+ step(18)
+ check(head.get_child(5).visible and not head.get_child(0).visible,"fox blinks")
+ step(20)
+ check(head.rotation.y-yaw>.31 and s.parts.Blink0.visible and head.get_child(0).visible,"head turn and reopen")
+ step(44)
  s.edit(KEY_C)
  s.edit(1)
  s.edit(1)

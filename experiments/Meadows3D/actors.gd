@@ -1,5 +1,5 @@
 extends "res://garden.gd"
-var coat="ffd59a"
+var coat="ffdba8"
 var cream="fff0dc"
 var grape="371337"
 
@@ -39,7 +39,7 @@ func face_point(t,h):
  var lift=exp(-pow((h+.29)*4.1,2.)-pow(x*5.,2.))*maxf(0.,cos(t))
  return Vector3(x,h*.445,z+.089*lift)
 func mask_line(t):
- return -.379+.054*exp(-pow((absf(t)-1.44)*2.5,2.))+.158*exp(-t*t*8.)-.18*smoothstep(1.48,2.5,absf(t))
+ return -.409+.054*exp(-pow((absf(t)-1.44)*2.5,2.))+.188*exp(-t*t*8.)-.18*smoothstep(1.48,2.5,absf(t))
 func face_band(low,col):
  var start=verts.size()
  for i in 81:
@@ -54,9 +54,39 @@ func face_band(low,col):
     tri(v,v-1,v-21)
     tri(v-1,v-22,v-21)
 func smile_point(x):
- var y=-.235+.036*pow(x/.095,2.)
+ var y=-.227+.035*pow(x/.095,2.)
  var t=asin(x/(.494*sqrt(1.-pow(y/.445,2.))))
  return face_point(t,y/.445)+Vector3(0,0,.005)
+# Curved eye patches follow the muzzle even in profile.
+func eye_patch(t,h,w,r,depth,col,bend=0.):
+ for j in 8:
+  for i in 37:
+   var a=TAU*i/36.
+   var x=cos(a)*j/7.
+   var b=t+x*w
+   var y=h+sin(a)*r*j/7.+bend*(1.-x*x)
+   verts.append(face_point(b,y)+Vector3(sin(b),0,cos(b))*depth)
+   colors.append(Color(col))
+   if i*j:
+    var k=verts.size()-1
+    tri(k,k-1,k-37)
+    tri(k-1,k-38,k-37)
+
+func expression(head,stage):
+ var f=stage*.2
+ for side in [-1,1]:
+  var t=.472*side
+  var h=.054-.15*f
+  var r=.304*(1.-f)
+  eye_patch(t,h+.025,.239-.043*f,r+.025,.006,grape,.097*f)
+  if stage<5:
+   eye_patch(t,h-.017,.221-.039*f,r,.012,"fff9f3",.097*f)
+   var iris=t-.069
+   eye_patch(iris,h-.012,.145-.03*f,r*.84,.018,"401439",.097*f)
+   eye_patch(iris+.036,h+r*.396,.039,r*.179,.024,"fffaff",.097*f)
+  eye_patch(t+.014*side,-.281,.097,.028,.006,"ffb493")
+ finish(head,"Gaze"+str(stage)).visible=stage==0
+
 func fox(root):
  ball(Vector3(0,.52,-.088),Vector3(.265,.265,.587),coat,26)
  ball(Vector3(0,.641,.32),Vector3(.221,.248,.199),cream,22)
@@ -81,18 +111,12 @@ func fox(root):
   for j in 2:
    ball(Vector3((.328+j*.05)*s,.377-j*.041,.154),Vector3(.062,.04,.026),cream,12)
    var q=Vector3(.302*s,-.184-.058*j,.068)
-   rod(q,Vector3((.595-j*.11)*s,-.167-j*.12,.112),.087,cream,.002,14)
-  var base=face_point(.46*s,.055)
-  var rot=Basis(Vector3.UP,.403*s)
-  ball(base+rot*Vector3(0,.009,0),Vector3(.099,.136,.042),grape,24,rot)
-  ball(base+rot*Vector3(-.003,-.002,.01),Vector3(.097,.126,.044),"fffdfa",24,rot)
-  ball(base+rot*Vector3(.005,.007,.047),Vector3(.056,.09,.019),grape,24,rot)
-  ball(base+rot*Vector3(.019,.052,.069),Vector3(.015,.021,.007),"fffafa",12,rot)
-  ball(face_point(.49*s,.49),Vector3(.041,.009,.017),"6c385d",14,Basis(Vector3.BACK,s*.26))
- for j in 16:rod(smile_point(-.096+.012*j),smile_point(-.084+.012*j),.009,grape)
+   sweep([Vector4(q.x,q.y,q.z,.074),Vector4((.391-j*.068)*s,-.204-j*.092,.085,.076),Vector4((.487-j*.094)*s,-.202-j*.109,.099,.042),Vector4((.546-j*.104)*s,-.168-j*.119,.112,.006)],cream,Vector3.BACK)
+ for j in 16:rod(smile_point(-.096+.012*j),smile_point(-.084+.012*j),.011,grape)
  rings(Vector3(0,-.119,.483),[Vector3(.004,-.042,.006),Vector3(.049,-.003,.028),Vector3(.053,.017,.03),Vector3(.037,.028,.023),Vector3(0,.031,0)],grape,16)
  sweep([Vector4(-.154,.342,.185,.082),Vector4(-.046,.479,.203,.072),Vector4(.081,.523,.187,.055),Vector4(.197,.484,.21,.001)],coat,Vector3.BACK)
- finish(root,"Head",Vector3(0,1.063,.469))
+ var head=finish(root,"Head",Vector3(0,1.063,.469))
+ for i in 6:expression(head,i)
  # One curling brush-shaped plume. The colour boundary follows three tufts.
  var guide=[Vector4(0.,0.,0.,.04),Vector4(.07,.061,-.225,.17),Vector4(.16,.18,-.494,.321),Vector4(.192,.406,-.703,.424),Vector4(.219,.702,-.79,.499),Vector4(.25,.98,-.946,.362),Vector4(.24,1.038,-1.21,.175),Vector4(.19,.92,-1.446,.001)]
  for layer in 2:
@@ -115,10 +139,41 @@ func fox(root):
      tri(k-1,k-27,k-26)
  finish(root,"Tail",Vector3(0,.446,-.447))
 func stick(parent):
- rod(Vector3(0,-.17,0),Vector3(.185,.6,.12),.033,"60314f",.046)
- rod(Vector3(.17,.53,.112),Vector3(.208,.68,.13),.054,"ffc453")
- ball(Vector3(.22,.73,.14),Vector3.ONE*.124,"583583",16)
- star(Vector3(.22,.73,.266),.124,"ffdf73")
+ var axis=Vector3(.519,.855,0)
+ var hub=axis*.559
+ rod(-axis*.149,axis*.432,.036,"ce9ae7",.036,24)
+ ball(-axis*.149,Vector3.ONE*.036,"ce9ae7",18)
+ var band=axis*.403
+ rod(band-axis*.022,band+axis*.022,.069,"ff7fb9",.069,24)
+ for side in [-1,1]:
+  ball(band+Vector3(axis.y,-axis.x,0)*.05*side,Vector3.ONE*.028,"ff7fb9",16)
+ # Join paired arcs at the horns of an open crescent.
+ var outer=.172
+ var offset=.085
+ var inner=.139
+ var joint=(outer*outer+offset*offset-inner*inner)/(2.*offset)
+ var a0=acos(joint/outer)
+ var b0=acos((joint-offset)/inner)
+ var rot=Basis(Vector3.BACK,.21)
+ for j in 65:
+  var f=j/64.
+  var a=lerpf(a0,TAU-a0,f)
+  var b=lerpf(b0,TAU-b0,f)
+  var left=Vector3(cos(a),sin(a),0)*outer
+  var right=Vector3(offset,0,0)+Vector3(cos(b),sin(b),0)*inner
+  for i in 17:
+   var u=TAU*i/16.
+   var pt=left.lerp(right,.5+.5*cos(u))
+   pt.z=.036*sin(u)*pow(sin(PI*f),.56)
+   verts.append(hub+rot*pt)
+   colors.append(Color("a86bd2").lerp(Color("e5adff"),.5-.44*cos(u)))
+   if i*j:
+    var k=verts.size()-1
+    tri(k,k-1,k-17)
+    tri(k-1,k-18,k-17)
+ var center=hub+rot*Vector3(.056,0,0)
+ star(center,.091,"8a366e")
+ star(center+Vector3.BACK*.008,.077,"ff86bd")
  return finish(parent,"Wand")
 func legs(parent,parts):
  for side in ["L","R"]:

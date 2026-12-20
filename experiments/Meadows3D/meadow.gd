@@ -2,7 +2,7 @@ extends Node3D
 const Forms=preload("res://actors.gd")
 const RADIUS=2.65
 const TILT=.45559867
-const TINT=["ffd59a","ff7999","83dbea","b593fa","96de8c"]
+const TINT=["ffdba8","ff7999","83dbea","b593fa","96de8c"]
 var art=Forms.new()
 var girl=Node3D.new()
 var animal=Node3D.new()
@@ -188,6 +188,11 @@ func pivot(obj,point,rot,extra):
  obj.rotation=rot
  obj.position=point-obj.basis*point+extra
 
+func blink(time,first,second):
+ var t=fposmod(time,6.8)
+ var d=minf(absf(t-first),absf(t-second))
+ return roundi(5.*(1.-smoothstep(.043,.142,d)))
+
 func animate(dt,running):
  var stride=.223 if running else .148
  var amount=clampf(speed/(3.5 if running else 2.),0.,1.)
@@ -196,6 +201,11 @@ func animate(dt,running):
  for key in ["body","hair","hat","locks","face"]:
   var lag=.046*amount*sin(cycle*2-.65) if key=="locks" else 0.
   pivot(parts[key],Vector3(0,1.49,0),Vector3(-.204-.035*amount+lag,0,.018*sin(cycle)*amount),bob)
+ var closed=blink(elapsed,3.39,5.97)
+ for i in 6:
+  var lid=parts["Blink"+str(i)]
+  lid.transform=parts.face.transform
+  lid.visible=i==closed
  for side in ["L","R"]:
   var s=-1 if side=="L" else 1
   var t=cycle+(PI if s==1 else 0.)
@@ -220,7 +230,7 @@ func animate(dt,running):
   pivot(parts["arm"+side],Vector3(.18*s,1.39,0),Vector3(arm_angle,0,s*.075),bob)
  if not thrown:
   wand.position=girl.transform*(parts.armR.transform*Vector3(.257,.88,.036))
-  wand.rotation=girl.rotation
+  wand.rotation=Vector3(-.32,girl.rotation.y*.25,0)
  else:
   flight=maxf(0.,flight-dt)
   var t=1.-flight/.32
@@ -230,7 +240,12 @@ func animate(dt,running):
  fox_shadow.position=animal.position
  fox_shadow.scale=animal.scale
  animal.get_node("Tail").rotation=Vector3(.065*sin(elapsed*4),-.105+.14*sin(elapsed*3),.07)
- animal.get_node("Head").rotation=Vector3(-.288,.185,.042*sin(elapsed*2))
+ var head=animal.get_node("Head")
+ var t=fposmod(elapsed,6.8)
+ var look=smoothstep(3.84,4.54,t)-smoothstep(5.35,6.17,t)
+ head.rotation=Vector3(-.32-.09*look+.038*sin(3.*elapsed),.28+.5*look+.057*sin(elapsed*2.4),.045*sin(elapsed*2)+.152*look)
+ var blink_fox=blink(elapsed,1.66,4.12)
+ for i in 6:head.get_child(i).visible=i==blink_fox
  animal.get_node("Head").position.y=1.054+.017*sin(elapsed*3.1)
 
 func simulate(dt,dir,running):
