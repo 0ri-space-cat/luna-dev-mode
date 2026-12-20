@@ -127,8 +127,13 @@ func route(event: InputEvent) -> bool:
 		if tama_studio.visible: _leave_tama_workshop()
 		elif not _qa_preview.is_empty(): _close_preview()
 		elif _catalog_open:
-			if view._event_key(event) != KEY_ESCAPE and catalog_panel._search.has_focus():
+			var escape: bool = view._event_key(event) == KEY_ESCAPE
+			if not escape and catalog_panel._search.has_focus():
 				catalog_panel._search.release_focus()
+			elif escape and catalog_panel.return_to_deck():
+				pass
+			elif not escape and catalog_panel.open_record():
+				pass
 			else:
 				_dismiss_catalog()
 		elif _lab_open: _dismiss_lab()

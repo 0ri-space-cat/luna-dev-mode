@@ -47,6 +47,11 @@ func _test() -> void:
 	catalog._search.text = ""
 	catalog._search.text_changed.emit(catalog._search.text)
 	assert(not catalog._summon.disabled and catalog._selected.id == "fox")
+	assert(catalog._deck.visible and not catalog._settings.visible and not catalog._summon.is_visible_in_tree())
+	catalog._open_card.pressed.emit()
+	assert(catalog._settings.visible and not catalog._deck.visible and catalog._summon.is_visible_in_tree())
+	assert(catalog.return_to_deck() and catalog._selected.id == "fox")
+	catalog._open_card.pressed.emit()
 	tools._summon_from_catalog("fox","glacier",fake_tokens)
 	assert(not is_instance_valid(tools.summons.pending) and catalog.visible)
 	tools._summon_from_catalog("fox","unknown-color",no_tokens)
@@ -100,6 +105,7 @@ func _test() -> void:
 		for i: int in 2: await physics_frame
 	var born = world.entities.get_entity(tools.summons.live_id)
 	assert(is_instance_valid(born) and born != world._fox and born.record.category == "fox")
+	assert(born.record.get_component("ABILITY_SET").is_empty(), "A printed form has no inherited modules.")
 	assert(world.FIELD.has_point(born.position) and born._is_dry(born.position,0.0) and not born.stowed and born.get_parameter("alive"))
 	assert(world._visual_for_target(born.entity_id).coat_palette == &"glacier")
 	assert(is_equal_approx(float(born.get_parameter("size")),1.3) and is_equal_approx(float(born.get_parameter("speed")),2.4))

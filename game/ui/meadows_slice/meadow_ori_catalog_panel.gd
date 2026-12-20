@@ -20,20 +20,33 @@ var _selected := {}
 var _color := ""
 var _tokens: Array[String] = []
 var _enabled := false
-var _filtered_list: VBoxContainer
+var _filtered: Array[Dictionary] = []
+var _deck: VBoxContainer
+var _settings: HBoxContainer
+var _footer: HBoxContainer
+var _stack_art: Control
+var _back: Button
+var _heading_text: Label
+var _open_card: Button
+var _left: Button
+var _right: Button
+var _page_number: Label
+var _configuring := false
+var _crop_cache := {}
 var _search: LineEdit
 var _title: Label
 var _group: Label
 var _portrait: TextureRect
-var _colors: HBoxContainer
-var _abilities: HBoxContainer
+var _colors: GridContainer
+var _color_heading: Label
+var _abilities: GridContainer
 var _bank_scroll: ScrollContainer
 var _summon: Button
 var _hint: Label
-var _parameters: HBoxContainer
+var _parameters: VBoxContainer
 var _size_slider: HSlider
 var _speed_slider: HSlider
-var _bank_row: HBoxContainer
+var _bank_row: VBoxContainer
 var _cover: PanelContainer
 var _entrance: Tween
 
@@ -97,44 +110,11 @@ class Hologram extends Control:
 		var w := size.x
 		var h := size.y
 		var c := Vector2(w*.5,h*.79)
-		var upper := Color("#bdddf7")
+		var upper := Color("#c7e4f8")
 		var lower := Color("#edfaff")
 		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(w,0),size,Vector2(0,h)]),
 			PackedColorArray([upper,upper,lower,lower]))
-		# Tall calibration field above a low perspective grid.
-		for x in range(16,int(w)-8,17):
-			for y in range(14,int(c.y)-25,17):
-				draw_circle(Vector2(x,y),.6,Color("#719cbf60"))
-		for i in range(-10,11):
-			var x0 := c.x + i*w*.024
-			var x1 := c.x + i*w*.049
-			draw_line(Vector2(x0,c.y-26),Vector2(x1,h-8),Color("#5ba8d445"),1,true)
-		for y in [c.y-23,c.y-13,c.y,c.y+17,h-8]:
-			draw_line(Vector2(12,y),Vector2(w-12,y),Color("#5ba8d447"),1,true)
-		var radius := Vector2(w*.29,22)
-		for i in range(8,0,-1):
-			var r := radius*(1.0+float(i)*.027)
-			_arc(c,r,0.0,TAU,Color(.31,.77,.96,.045),4.0)
-		_arc(c+Vector2(0,5),radius,0.0,TAU,Color("#338ab578"),1.4)
-		_arc(c,radius,0.0,TAU,Color("#efffff"),2.0)
-		_arc(c,radius*.79,0.0,TAU,Color("#53c8f7"),1.2)
-		_arc(c,radius*.6,0.0,TAU,Color("#4aa0d66b"))
-		# Separate arcs orbit the projector, leaving the animal's colors intact.
-		_arc(c,radius*1.14,t*.66,1.0,Color("#eaffff"),2.0)
-		_arc(c,radius*1.14,t*.66+PI,.76,Color("#2b9dda"),1.7)
-		_arc(c-Vector2(0,64),Vector2(w*.28,63),-.9,2.1,Color("#78bfe665"))
-		_arc(c-Vector2(0,64),Vector2(w*.28,63),PI-.9,2.1,Color("#78bfe665"))
-		for side: int in [-1,1]:
-			var x := c.x + side*(c.x-16)
-			for end: int in [-1,1]:
-				var y := 16.0 if end < 0 else h-16
-				draw_polyline(PackedVector2Array([Vector2(x-side*17,y),Vector2(x,y),Vector2(x,y-end*17)]),
-					Color("#4d99c5"),1.5,true)
-			for i in 8:
-				var y := 43.0 + i*11.0
-				draw_line(Vector2(x,y),Vector2(x-side*(8.0 if i%3==0 else 4.0),y),Color("#5da3ce9c"),1,true)
-		var scan := lerpf(20,c.y-26,(.5-.5*cos(t*1.25)))
-		draw_line(Vector2(w*.17,scan),Vector2(w*.83,scan),Color("#e7ffff80"),1,true)
+		_arc(c,Vector2(w*.29,17),0.0,TAU,Color(.25,.68,.9,.80+.18*cos(t*1.7)),1.6)
 
 
 func _ready() -> void:
@@ -157,9 +137,13 @@ func _ready() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation",10)
 	stack.add_child(header)
-	var name := _label("Каталог Ори",22)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(name)
+	_back = _button("‹  Каталог",10)
+	_back.custom_minimum_size = Vector2(115,32)
+	_back.pressed.connect(return_to_deck)
+	header.add_child(_back)
+	_heading_text = _label("Каталог Ори",22)
+	_heading_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_heading_text)
 	var close := _button("×",12)
 	close.custom_minimum_size = Vector2(36,32)
 	close.tooltip_text = "Закрыть"
@@ -171,31 +155,56 @@ func _ready() -> void:
 	header_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(header_rule)
 
-	var book := HBoxContainer.new()
-	book.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	book.add_theme_constant_override("separation",12)
-	stack.add_child(book)
+	_deck = VBoxContainer.new()
+	_deck.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_deck.add_theme_constant_override("separation",10)
+	stack.add_child(_deck)
 
-	var index := _page(book,222,false)
+	var search_row := HBoxContainer.new()
+	_deck.add_child(search_row)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Поиск"
 	_search.add_theme_font_size_override("font_size",13)
-	_search.custom_minimum_size.y = 33
+	_search.custom_minimum_size = Vector2(212,32)
 	_search.add_theme_color_override("font_color",INK)
 	_search.add_theme_color_override("font_placeholder_color",MIST)
 	_search.add_theme_stylebox_override("normal",_plate(Color("#e6f4ff"),OUTLINE,4,1,10,5))
 	_search.text_changed.connect(func(_value: String): _populate_index())
-	index.add_child(_search)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	index.add_child(scroll)
-	_filtered_list = VBoxContainer.new()
-	_filtered_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_filtered_list.add_theme_constant_override("separation",7)
-	scroll.add_child(_filtered_list)
+	search_row.add_child(_search)
 
-	var specimen := _page(book,365,true)
+	_stack_art = Control.new()
+	_stack_art.custom_minimum_size = Vector2(0,311)
+	_stack_art.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_deck.add_child(_stack_art)
+	_stack_art.resized.connect(_draw_deck)
+
+	var turn := HBoxContainer.new()
+	turn.alignment = BoxContainer.ALIGNMENT_CENTER
+	turn.add_theme_constant_override("separation",13)
+	_deck.add_child(turn)
+	_left = _button("‹",15)
+	_left.custom_minimum_size = Vector2(36,34)
+	_left.pressed.connect(_step.bind(-1))
+	turn.add_child(_left)
+	_page_number = _label("",10,MIST)
+	_page_number.custom_minimum_size.x = 53
+	_page_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	turn.add_child(_page_number)
+	_right = _button("›",15)
+	_right.custom_minimum_size = Vector2(36,34)
+	_right.pressed.connect(_step.bind(1))
+	turn.add_child(_right)
+	_open_card = _button("Открыть",10,true)
+	_open_card.custom_minimum_size = Vector2(124,34)
+	_open_card.pressed.connect(open_record)
+	turn.add_child(_open_card)
+
+	_settings = HBoxContainer.new()
+	_settings.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_settings.add_theme_constant_override("separation",12)
+	stack.add_child(_settings)
+
+	var specimen := _page(_settings,405,true)
 	var specimen_header := HBoxContainer.new()
 	specimen.add_child(specimen_header)
 	_title = _label("",15)
@@ -214,35 +223,42 @@ func _ready() -> void:
 	_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chamber.add_child(_portrait)
-	_colors = HBoxContainer.new()
-	_colors.add_theme_constant_override("separation",5)
-	specimen.add_child(_colors)
-	_parameters = HBoxContainer.new()
-	_parameters.add_theme_constant_override("separation",7)
-	specimen.add_child(_parameters)
+	var options := _page(_settings,332,false)
+	options.add_theme_constant_override("separation",10)
+	_color_heading = _label("Цвет",13)
+	options.add_child(_color_heading)
+	_colors = GridContainer.new()
+	_colors.columns = 6
+	_colors.add_theme_constant_override("h_separation",7)
+	_colors.add_theme_constant_override("v_separation",6)
+	options.add_child(_colors)
+	_parameters = VBoxContainer.new()
+	_parameters.add_theme_constant_override("separation",8)
+	options.add_child(_parameters)
 	_size_slider = _parameter("Размер",.5,2.0)
 	_size_slider.value_changed.connect(_preview_size)
 	_portrait.resized.connect(func(): _preview_size(_size_slider.value))
 	_speed_slider = _parameter("Скорость",0.0,5.0)
-	_bank_row = HBoxContainer.new()
-	_bank_row.add_theme_constant_override("separation",8)
-	specimen.add_child(_bank_row)
-	var bank_label := _label("Свойства",9,MIST)
-	bank_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_bank_row.add_child(bank_label)
+	_bank_row = VBoxContainer.new()
+	_bank_row.add_theme_constant_override("separation",7)
+	options.add_child(_bank_row)
+	_bank_row.add_child(_label("Банк свойств",12))
 	var bank_scroll := ScrollContainer.new()
 	_bank_scroll = bank_scroll
 	bank_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	bank_scroll.custom_minimum_size.y = 31
+	bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bank_scroll.custom_minimum_size.y = 74
 	_bank_row.add_child(bank_scroll)
-	_abilities = HBoxContainer.new()
-	_abilities.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_abilities.add_theme_constant_override("separation",5)
+	_abilities = GridContainer.new()
+	_abilities.columns = 2
+	_abilities.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_abilities.add_theme_constant_override("h_separation",7)
+	_abilities.add_theme_constant_override("v_separation",6)
 	bank_scroll.add_child(_abilities)
 
 	var footer := HBoxContainer.new()
+	_footer = footer
 	footer.alignment = BoxContainer.ALIGNMENT_END
 	stack.add_child(footer)
 	_hint = _label("",10,MIST)
@@ -252,6 +268,7 @@ func _ready() -> void:
 	_summon.custom_minimum_size = Vector2(152,36)
 	_summon.pressed.connect(_emit_summon)
 	footer.add_child(_summon)
+	return_to_deck()
 	hide()
 
 
@@ -280,6 +297,7 @@ func present(forms: Array, bank: Array, summon_allowed: bool) -> void:
 	_search.set_block_signals(true)
 	_search.clear()
 	_search.set_block_signals(false)
+	return_to_deck()
 	_populate_index()
 	show()
 	if _entrance != null: _entrance.kill()
@@ -292,53 +310,153 @@ func set_hint(words: String) -> void:
 
 
 func _populate_index() -> void:
-	_clear(_filtered_list)
+	_filtered.clear()
 	var query := _search.text.strip_edges().to_lower()
-	var grouped := {}
+	var keep := false
 	for entry: Dictionary in _forms:
 		var label := str(entry.get("label",""))
 		var group := str(entry.get("group",""))
 		if query.is_empty() or label.to_lower().contains(query) or group.to_lower().contains(query):
-			if not grouped.has(group): grouped[group] = []
-			grouped[group].append(entry)
-	var keep := false
-	var first := {}
-	for group: String in grouped:
-		if not group.is_empty():
-			_filtered_list.add_child(_label(group,9,MIST))
-		for entry: Dictionary in grouped[group]:
-			if first.is_empty(): first = entry
-			if _selected.get("id","") == entry["id"]: keep = true
-			var row := _button(str(entry.get("label",entry["id"])),10)
-			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			row.custom_minimum_size.y = 44
-			row.icon = entry.get("icon",entry.get("portrait")) as Texture2D
-			row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			row.add_theme_constant_override("icon_max_width",34)
-			row.add_theme_constant_override("h_separation",9)
-			row.pressed.connect(_select.bind(entry))
-			row.set_meta("form_id",entry["id"])
-			_filtered_list.add_child(row)
+			_filtered.append(entry)
+			keep = keep or _selected.get("id","") == entry.get("id","")
 	if not keep:
-		_select(first)
+		_select(_filtered[0] if not _filtered.is_empty() else {})
 	else:
-		_refresh_index()
-	if grouped.is_empty():
-		_filtered_list.add_child(_label("Нет изученных форм" if query.is_empty() else "Ничего не найдено",8,MIST))
+		_draw_deck()
 
 
 func _select(entry: Dictionary) -> void:
 	_selected = entry
 	_color = ""
 	_tokens.clear()
-	_refresh_index()
+	_draw_deck()
 	_refresh_options()
 
 
-func _refresh_index() -> void:
-	for child in _filtered_list.get_children():
-		if child is Button:
-			child.add_theme_stylebox_override("normal",_plate(SELECTED if child.get_meta("form_id") == _selected.get("id","") else PAGE,LINE if child.get_meta("form_id") == _selected.get("id","") else OUTLINE,4,1,10,2))
+func _step(by: int) -> void:
+	if _filtered.size() <= 1:
+		return
+	var index := _filtered.find(_selected)
+	_select(_filtered[posmod(index+by,_filtered.size())])
+
+
+func open_record() -> bool:
+	if not visible or _selected.is_empty() or _configuring:
+		return false
+	_configuring = true
+	_deck.hide()
+	_settings.show()
+	_footer.show()
+	_back.show()
+	_heading_text.text = "Настройки формы"
+	_back.grab_focus()
+	return true
+
+
+func return_to_deck() -> bool:
+	var changed := _configuring
+	_configuring = false
+	_deck.show()
+	_settings.hide()
+	_footer.hide()
+	_back.hide()
+	_heading_text.text = "Каталог Ори"
+	if changed and _open_card.is_visible_in_tree() and not _open_card.disabled:
+		_open_card.grab_focus()
+	return changed
+
+
+func _portrait_crop(texture: Texture2D) -> Texture2D:
+	if texture == null or texture is AtlasTexture:
+		return texture
+	if not _crop_cache.has(texture):
+		var pixels := texture.get_image()
+		if pixels == null or not pixels.get_used_rect().has_area():
+			return texture
+		var crop := AtlasTexture.new()
+		crop.atlas = texture
+		crop.region = Rect2(pixels.get_used_rect())
+		crop.filter_clip = true
+		_crop_cache[texture] = crop
+	return _crop_cache[texture]
+
+
+func _deck_description(form: Dictionary) -> String:
+	match str(form.get("id","")):
+		"fox": return "Луговая лиса с большими ушами и пушистым хвостом."
+		"turtle": return "Невысокая черепашья форма с округлым силуэтом."
+		"cat": return "Компактная кошачья форма с круглыми лапками."
+	return str(form.get("description",""))
+
+
+func _deck_put(parent: Control,child: Control,bounds: Rect2) -> void:
+	parent.add_child(child)
+	child.position = bounds.position
+	child.size = bounds.size
+	child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _deck_card(form: Dictionary, position_: Vector2, rear: bool) -> void:
+	var card := Panel.new()
+	card.add_theme_stylebox_override("panel",_plate(Color("#deeffa") if rear else PAGE,OUTLINE if rear else LINE,7,1 if rear else 2,0,0))
+	_deck_put(_stack_art,card,Rect2(position_,Vector2(322,292)))
+	if rear:
+		card.pivot_offset = Vector2(161,146)
+		card.rotation_degrees = -7.0 if position_.x < _stack_art.size.x*.5-161.0 else 7.0
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_select(form))
+	else:
+		var sheen := Panel.new()
+		sheen.add_theme_stylebox_override("panel",_plate(Color("#dfF0fc"),Color("#c1def2"),5,1,0,0))
+		_deck_put(card,sheen,Rect2(11,11,300,178))
+	var neighbor_left := position_.x < _stack_art.size.x*.5-161.0
+	var art_width := 133 if rear else 184
+	var art_x := (18 if neighbor_left else 171) if rear else 69
+	var art := _image(_portrait_crop(form.get("portrait") as Texture2D),Vector2.ZERO)
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_deck_put(card,art,Rect2(art_x,22,art_width,150 if rear else 158))
+	var title := _label(str(form.get("label","")),17 if not rear else 14)
+	_deck_put(card,title,Rect2(10 if neighbor_left else 166,194,143,29) if rear else Rect2(15,194,292,29))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not rear:
+		var copy := _label(_deck_description(form),14,MIST)
+		copy.remove_theme_font_override("font")
+		copy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		copy.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		copy.add_theme_constant_override("line_spacing",-3)
+		_deck_put(card,copy,Rect2(23,229,276,42))
+		copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		copy.set_deferred("size",Vector2(276,42))
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		card.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				open_record())
+
+
+func _draw_deck() -> void:
+	if _open_card == null:
+		return
+	_clear(_stack_art)
+	var index := _filtered.find(_selected)
+	_open_card.disabled = index < 0
+	_left.disabled = _filtered.size() <= 1
+	_right.disabled = _left.disabled
+	_page_number.text = "%d / %d" % [index+1,_filtered.size()] if index >= 0 else ""
+	if index < 0:
+		var empty := _label("Нет изученных форм" if _search.text.is_empty() else "Ничего не найдено",13,MIST)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_deck_put(_stack_art,empty,Rect2(Vector2.ZERO,_stack_art.size))
+		return
+	var origin := (_stack_art.size-Vector2(322,292))*.5
+	if _filtered.size() > 1:
+		_deck_card(_filtered[posmod(index-1,_filtered.size())],origin+Vector2(-173,0),true)
+	if _filtered.size() > 2:
+		_deck_card(_filtered[posmod(index+1,_filtered.size())],origin+Vector2(173,0),true)
+	_deck_card(_selected,origin,false)
 
 
 func _refresh_options() -> void:
@@ -349,7 +467,7 @@ func _refresh_options() -> void:
 	set_hint("")
 	_clear(_colors)
 	_clear(_abilities)
-	_bank_row.visible = not _selected.is_empty()
+	_bank_row.visible = not _selected.is_empty() and int(_selected.get("slots",0)) > 0
 	_parameters.visible = not _selected.is_empty()
 	_size_slider.value = float(_selected.get("default_size",1.0))
 	_speed_slider.value = float(_selected.get("default_speed",2.0))
@@ -357,15 +475,16 @@ func _refresh_options() -> void:
 		_summon.disabled = true
 		return
 	var colors: Array = _selected.get("colors",[])
+	_color_heading.visible = not colors.is_empty()
+	_colors.visible = not colors.is_empty()
 	if not colors.is_empty():
-		_colors.add_child(_label("Цвет",8,MIST))
 		var group := ButtonGroup.new()
 		for value: Dictionary in colors:
 			var id := str(value.get("id",""))
 			if id.is_empty():
 				continue
 			var button := _button("",9)
-			button.custom_minimum_size = Vector2(28,27)
+			button.custom_minimum_size = Vector2(38,28)
 			var chip := Panel.new()
 			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -395,9 +514,13 @@ func _refresh_options() -> void:
 			if id.is_empty() or seen.has(id) or not item.get("available",false) or (not compatible.is_empty() and not compatible.has(_selected["id"])):
 				continue
 			seen[id] = true
-			var token := _button(str(item.get("label","")),8)
+			var token := _button(str(item.get("label","")),12)
+			token.remove_theme_font_override("font")
+			token.add_theme_stylebox_override("pressed",_plate(SELECTED,LINE,4,2,9,4))
 			token.icon = item.get("icon") as Texture2D
-			token.add_theme_constant_override("icon_max_width",15)
+			token.add_theme_constant_override("icon_max_width",23)
+			token.custom_minimum_size.y = 32
+			token.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			token.toggle_mode = true
 			token.toggled.connect(func(on: bool):
 				if on and _tokens.size() >= maximum:
@@ -439,7 +562,7 @@ func _apply_coat_preview(value: Dictionary) -> void:
 
 
 func _emit_summon() -> void:
-	if not _selected.is_empty() and not _summon.disabled:
+	if _configuring and not _selected.is_empty() and not _summon.disabled:
 		summon_requested.emit(_selected["id"],_color,_tokens.duplicate(),{
 			"size":_size_slider.value, "speed":_speed_slider.value})
 

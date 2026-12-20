@@ -30,10 +30,12 @@ func _test() -> void:
 	enter.pressed = true
 	world._input(enter)
 	assert(catalog.visible)
-	for child in catalog._filtered_list.get_children():
-		if child is Button and child.get_meta("form_id") == "cat":
-			child.pressed.emit()
+	for i in catalog._filtered.size():
+		if catalog._selected.id == "cat":
 			break
+		catalog._right.pressed.emit()
+	catalog._open_card.pressed.emit()
+	assert(catalog._settings.visible)
 	assert(catalog._selected.id == "cat")
 	catalog._size_slider.value = 1.6
 	catalog._speed_slider.value = .0
