@@ -1,0 +1,270 @@
+extends Node3D
+const Forms=preload("res://actors.gd")
+const RADIUS=2.65
+const TILT=.286
+const TINT=["ffbf79","ff7999","83dbea","b593fa","96de8c"]
+var art=Forms.new()
+var girl=Node3D.new()
+var animal=Node3D.new()
+var cam=Camera3D.new()
+var parts={}
+var secret
+var wand
+var shadow
+var fox_shadow
+var post=ShaderMaterial.new()
+var tip=Label.new()
+var stats=Label.new()
+var stats_on=false
+var focus=false
+var thrown=false
+var flight=0.0
+var landing=Vector3.ZERO
+var release=Vector3.ZERO
+var below=false
+var elapsed=0.0
+var cycle=0.0
+var speed=0.0
+var size_index=2
+var tint=0
+var sizes=[.4,.7,1.,1.5,2.,2.8]
+var pace=Vector3.ZERO
+
+var original={}
+var zoom=8.850
+
+var autopilot=false
+var test_mode=false
+var view_center=Vector3.ZERO
+
+func _ready():
+ secret=art.garden(self)
+ secret.visible=false
+ add_child(girl)
+ add_child(animal)
+ girl.name="Luna"
+ animal.name="Fox"
+ parts=art.luna(girl)
+ art.legs(girl,parts)
+ art.fox(animal)
+ for piece in animal.get_children():
+  original[piece]=piece.mesh
+ wand=art.stick(self)
+ for i in 2:
+  art.disc(0,0,.43+i*.19,.28+i*.15,"baa565",.041)
+  var puddle=art.finish(self,"Contact"+str(i))
+  if i==0:shadow=puddle
+  else:fox_shadow=puddle
+ add_child(cam)
+ cam.projection=Camera3D.PROJECTION_ORTHOGONAL
+ cam.current=true
+ cam.rotation.x=-TILT
+ cam.near=.1
+ cam.far=90
+ var overlay=CanvasLayer.new()
+ add_child(overlay)
+ var panel=ColorRect.new()
+ overlay.add_child(panel)
+ panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ post.shader=preload("res://ink.gdshader")
+ panel.material=post
+ overlay.add_child(tip)
+ overlay.add_child(stats)
+ stats.position=Vector2(18,44)
+ stats.add_theme_font_size_override("font_size",16)
+ stats.add_theme_constant_override("outline_size",6)
+ stats.add_theme_color_override("font_outline_color",Color("342047"))
+ tip.position=Vector2(18,16)
+ tip.add_theme_font_size_override("font_size",17)
+ tip.add_theme_constant_override("outline_size",6)
+ tip.add_theme_color_override("font_outline_color",Color("342047"))
+ reset()
+ test_mode="--test" in OS.get_cmdline_user_args()
+ autopilot="--capture" in OS.get_cmdline_user_args()
+ if test_mode or autopilot:
+  set_process(false)
+  call_deferred("exercise")
+
+func reset():
+ girl.position=Vector3(-.72,0,1.87)
+ girl.rotation.y=.27
+ animal.position=Vector3(1.39,0,1.6)
+ animal.rotation.y=-.57
+ focus=false
+ thrown=false
+ below=false
+ flight=0.
+ tint=0
+ size_index=2
+ animal.scale=Vector3.ONE
+ speed=0.
+ elapsed=0.
+ cycle=0.
+ zoom=8.85
+ pace=Vector3.ZERO
+ recolor()
+ simulate(0.,Vector3.ZERO,false)
+
+func recolor():
+ for obj in original:
+  var arrays=original[obj].surface_get_arrays(0)
+  var colors=arrays[Mesh.ARRAY_COLOR]
+  for i in colors.size():
+   if colors[i].is_equal_approx(Color(TINT[0])) or colors[i].to_html(false)==TINT[0]:
+    colors[i]=Color(TINT[tint])
+  arrays[Mesh.ARRAY_COLOR]=colors
+  var next=ArrayMesh.new()
+  next.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+  obj.mesh=next
+
+func edit(key):
+ if not focus or below or thrown:return
+ if key==KEY_C:
+  tint=(tint+1)%TINT.size()
+  recolor()
+ else:
+  var candidate=clampi(size_index+key,0,sizes.size()-1)
+  if planar(animal.position-girl.position)>.30+.46*sizes[candidate]:
+   size_index=candidate
+
+func planar(v):
+ return Vector2(v.x,v.z).length()
+
+func cast():
+ if thrown:
+  thrown=false
+  flight=0.
+  below=false
+  if in_water(girl.position):
+   girl.position.x=4.58 if girl.position.x<5.65 else 6.72
+  return
+ focus=false
+ thrown=true
+ flight=.32
+ release=wand.position
+ landing=girl.position+girl.basis.z*1.32
+ landing.y=.18
+
+func _unhandled_input(e):
+ if e is InputEventMouseButton and e.pressed:
+  if e.button_index==MOUSE_BUTTON_LEFT and not thrown:
+   var p=cam.unproject_position(animal.position+Vector3.UP*.8*animal.scale.x)
+   focus=p.distance_to(e.position)<1.02*animal.scale.x*get_viewport().get_visible_rect().size.y/zoom
+  if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=maxf(5.,zoom-.55)
+  if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(11.,zoom+.55)
+ if e is InputEventKey and e.pressed and not e.echo:
+  match e.physical_keycode:
+   KEY_F3:stats_on=not stats_on
+   KEY_ESCAPE:get_tree().quit()
+   KEY_F:focus=not focus and not thrown
+   KEY_C:edit(KEY_C)
+   KEY_EQUAL,KEY_KP_ADD:edit(1)
+   KEY_MINUS,KEY_KP_SUBTRACT:edit(-1)
+   KEY_G:cast()
+   KEY_R:reset()
+
+func _process(dt):
+ var direction=Vector3(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),0,float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
+ simulate(minf(dt,.06),direction.normalized(),Input.is_key_pressed(KEY_SHIFT))
+
+func in_water(p):
+ return p.x>4.78 and p.x<6.52
+func clear_at(p):
+ if abs(p.x)>8.45 or p.z>7.5 or p.z< -6.2:return false
+ if in_water(p) and (not below or abs(p.z-1.53)>.68):return false
+ if p.x> -5.95 and p.x< -1.35 and p.z< -3.49:return false
+ if p.x> -1.5 and p.x<4.96 and abs(p.z+3.92)<.3:return false
+ for c in art.blockers:
+  if Vector2(p.x-c.x,p.z-c.y).length()<c.z+.21:return false
+ return planar(p-animal.position)>.28+maxf(animal.scale.x,sizes[size_index])*.46
+
+func pivot(obj,point,rot,extra):
+ obj.rotation=rot
+ obj.position=point-obj.basis*point+extra
+
+func animate(dt,running):
+ var stride=.223 if running else .148
+ var amount=clampf(speed/(3.5 if running else 2.),0.,1.)
+ var lift=(.038 if running else .021)*amount
+ var bob=Vector3.UP*(lift*pow(sin(cycle),2)+.009*sin(elapsed*3)*(1.-amount))
+ for key in ["body","hair","hat","locks","face"]:
+  var lag=.046*amount*sin(cycle*2-.65) if key=="locks" else 0.
+  pivot(parts[key],Vector3(0,1.49,0),Vector3(-.105-.035*amount+lag,0,.018*sin(cycle)*amount),bob)
+ for side in ["L","R"]:
+  var s=-1 if side=="L" else 1
+  var t=cycle+(PI if s==1 else 0.)
+  var x=.12*s
+  
+  var footlift=maxf(0.,sin(t))*amount*(.184 if running else .108)
+  var offset=Vector3(0,footlift,-cos(t)*stride*amount)
+  var ankle=Vector3(x,.41,0)+offset
+  var hip=Vector3(x,.872,0)+bob
+  var diff=ankle-hip
+  var bend=acos(clampf(diff.length()/.522,0.,1.))
+  var angle=atan2(-diff.z,-diff.y)-bend
+  var knee=hip+Basis(Vector3.RIGHT,angle)*Vector3(0,-.261,0)
+  parts["hip"+side].position=hip
+  parts["hip"+side].rotation.x=angle
+  parts["knee"+side].position=knee
+  parts["knee"+side].rotation.x=angle+2*bend
+  parts["knee"+side].scale.y=1.13
+  pivot(parts["boot"+side],Vector3(x,.41,0),Vector3(-footlift*1.45,0,0),offset)
+  var arm_angle=cos(t)*amount*(-.85 if running else -.5)
+  if side=="R" and not thrown:arm_angle=-.83+.18*arm_angle
+  pivot(parts["arm"+side],Vector3(.18*s,1.39,0),Vector3(arm_angle,0,s*.075),bob)
+ if not thrown:
+  wand.position=girl.transform*(parts.armR.transform*Vector3(.257,.88,.036))
+  wand.rotation=girl.rotation
+ else:
+  flight=maxf(0.,flight-dt)
+  var t=1.-flight/.32
+  wand.position=release.lerp(landing,t)+Vector3.UP*sin(PI*t)*.58
+  wand.rotation=Vector3(0,0,-1.23*t)
+ shadow.position=girl.position
+ fox_shadow.position=animal.position
+ fox_shadow.scale=animal.scale
+ animal.get_node("Tail").rotation=Vector3(.13*sin(elapsed*4),.37*sin(elapsed*3),.15)
+ animal.get_node("Head").rotation.z=.085*sin(elapsed*2)
+ animal.get_node("Head").position.y=1.036+.017*sin(elapsed*3.1)
+
+func simulate(dt,dir,running):
+ var target_speed=(3.55 if running else 1.98)*dir.length()
+ speed=move_toward(speed,target_speed,dt*17)
+ if dir.length()>.1:
+  pace=dir
+  girl.rotation.y=lerp_angle(girl.rotation.y,atan2(dir.x,dir.z),minf(1,dt*15.))
+ elapsed+=dt
+ var before=girl.position
+ for axis in [Vector3.RIGHT,Vector3.BACK]:
+  var next=girl.position+axis*pace*speed*dt
+  if clear_at(next) and not (in_water(next) and planar(next-landing)<=RADIUS):girl.position=next
+ var distance=planar(girl.position-before)
+ cycle+=distance*PI/(.446 if running else .296)
+ animal.scale=animal.scale.lerp(Vector3.ONE*sizes[size_index],minf(1,dt*9))
+ animate(dt,running)
+ below=thrown and flight==0 and planar(girl.position-landing)>RADIUS
+ secret.visible=below
+ view_center=Vector3(girl.position.x*.72+.48,minf(2.29,zoom*.256),girl.position.z*.76-1.47)
+ cam.size=zoom
+ cam.position=view_center+cam.basis.z*32.
+ update_ink()
+
+func update_ink():
+ var dims=Vector2(get_viewport().get_visible_rect().size)
+ var unit=dims.y/zoom
+ var center=Vector2(view_center.x,view_center.z-view_center.y/tan(TILT))
+ var orb=cam.unproject_position(Vector3(landing.x,0,landing.z))
+ var mark=cam.unproject_position(animal.position+Vector3.UP*.77*animal.scale.x)
+ var uniforms={"frame_size":dims,"height":zoom,"center":center,"pitch":sin(TILT),"phase":elapsed,"radius":RADIUS,"mode":float(below),"casting":float(thrown and flight<=0.),"orb":orb,"focus":float(focus),"mark":mark,"extent":Vector2(1.25,1.09)*unit*animal.scale.x}
+ for key in uniforms:post.set_shader_parameter(key,uniforms[key])
+ stats.visible=stats_on and not below
+ if stats.visible:
+  stats.text="%d FPS  ·  %d draw calls  ·  %d tris"%[Engine.get_frames_per_second(),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)]
+ tip.visible=not below
+ tip.text="G   Вернуть палочку" if thrown else ("Лиса  ×%.1f     C   Цвет     − / +   Размер     F   Закрыть"%sizes[size_index] if focus else "WASD   Идти     Shift   Бежать     F   Лиса     G   Бросить палочку")
+ return uniforms
+
+func exercise():
+ var qa=load("res://check.gd").new()
+ qa.run(self,autopilot)
