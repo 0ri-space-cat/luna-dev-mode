@@ -94,10 +94,10 @@ func _run() -> void:
 	]
 	assert(not home.toggle_tamagotchi() and giant.stowed)
 	assert(is_equal_approx(float(giant.get_parameter("size")), 2.0))
-	assert(home.tamagotchi_resize(1.0) and home.toggle_tamagotchi())
 	giant.walls = original_walls
+	assert(home.toggle_tamagotchi())
 	assert(_body(Guard.ID) == giant and giant.get_parameter("health") == health and not giant.stowed)
-	assert(giant.location_id == Island.ISLAND_ID and giant.get_parameter("size") == 1.0)
+	assert(giant.location_id == Island.ISLAND_ID and giant.get_parameter("size") == 2.0)
 	assert(home.tamagotchi_release() and giant.get_parameter("luna_relation") == "HOSTILE")
 	assert(game.save_game() and game.load_game() and not home.has_tamagotchi_pet())
 	assert(_body(Guard.ID).location_id == Island.ISLAND_ID and _body(identity).has_active_ability("GLOW"))

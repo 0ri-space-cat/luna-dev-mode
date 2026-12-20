@@ -2633,15 +2633,6 @@ func tamagotchi_bind(identity: String) -> bool:
 	return true
 
 
-func tamagotchi_resize(size: float) -> bool:
-	var body := _world_pet()
-	if not _pet_tool_available() or body == null or not body.get_parameter("alive"):
-		return false
-	if not body.stowed and not _companion_nearby(body):
-		return false
-	return body.set_parameter("size", size)
-
-
 func _active_companion() -> EntityBody:
 	return _world_pet() if not _world_pet_id.is_empty() else _created_pet()
 
@@ -2717,19 +2708,7 @@ func tamagotchi_configure(form: String, color: Color, size: float) -> bool:
 		return false
 	var pet := _created_pet()
 	if pet != null:
-		if not pet.get_parameter("alive") or pet.is_attached() or pet.has_passenger() or not pet.motion.grounded or (not pet.stowed and not _companion_nearby(pet)):
-			return false
-		if pet.record.get_component("ABILITY_SET").get("instances", {}).has(DUPLICATE_MODULE_ID) and form not in DUPLICATE_CATEGORIES:
-			return false
-		# Resize first: geometry rejection must leave the original form and color intact.
-		if not pet.set_parameter("size", size):
-			return false
-		pet.record.category = form
-		pet.set_parameter("color", color)
-		entities.unregister_entity(pet.entity_id)
-		entities.register_entity(pet.entity_id, pet, _target_group(pet))
-		pet.refresh_form_marker()
-		return true
+		return false # Existing companions are never reconfigured by the device.
 	if not actor.motion.grounded or actor.is_attached() or entities.count_live() >= _entity_limit():
 		return false
 	if not _created_pet_id.is_empty() or _created_pet_serial >= 999999:
@@ -2770,7 +2749,8 @@ func tamagotchi_care_status() -> Dictionary:
 	var pet := _active_companion()
 	if pet == null:
 		return {}
-	return {"fullness": _tamagotchi_care.hunger_remaining / TamagotchiCare.FED_SECONDS,
+	return {"health": float(pet.get_parameter("health")) / maxf(1.0, float(pet.get_parameter("max_health"))),
+		"fullness": _tamagotchi_care.hunger_remaining / TamagotchiCare.FED_SECONDS,
 		"mood": _tamagotchi_care.mood,
 		"hungry": _tamagotchi_care.hunger_remaining <= TamagotchiCare.HUNGRY_WARNING_SECONDS}
 
@@ -2779,6 +2759,8 @@ func tamagotchi_care_action(action: String) -> bool:
 	var pet := _active_companion()
 	if not _pet_tool_available() or pet == null or not pet.get_parameter("alive") or not _tamagotchi_care.interact(action):
 		return false
+	if action == "treat":
+		pet.heal_body(TamagotchiCare.FEED_HEAL)
 	pet.companion_mood = _tamagotchi_care.mood
 	return true
 

@@ -13,7 +13,7 @@ const Scanner = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
 const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const CatalogSummon = preload("res://scripts/meadows/meadow_catalog_summon.gd")
 const Catalog = preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
-const Studio = preload("res://ui/meadows_slice/meadow_tamagotchi_workshop.gd")
+const CareModel = preload("res://scripts/skeleton/tamagotchi_care_2d.gd")
 const Brewing = preload("res://scripts/meadows/meadow_mia_brewing.gd")
 const Lab = preload("res://ui/meadows_slice/meadow_mia_lab_panel.gd")
 const Recipes = preload("res://scripts/runtime2d/alchemy_recipes_2d.gd")
@@ -46,7 +46,8 @@ var stamp_panel := Stamp.new()
 var field_guide := Bestiary.new()
 var portals := PortalPair.new()
 var _encountered := {}
-var tama_studio := Studio.new()
+var _tama_review_care: CareModel
+var _tama_review_health := 0
 var lantern_on := false
 var rewind_motion := MotionRewind.new()
 var camera_locked := false
@@ -75,14 +76,12 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	brewing.panel = lab_panel
 	brewing.view = view
 	brewing.prepared.connect(_dismiss_lab)
-	overlay.add_child(tama_studio)
 	overlay.add_child(stamp_panel)
 	overlay.add_child(field_guide)
 	view.layer.add_child(portals)
 	portals.setup(view)
 	stamp_panel.dismissed.connect(_close_preview)
-	tama_shell.edit_requested.connect(_open_tama_workshop)
-	tama_studio.dismissed.connect(_leave_tama_workshop)
+	tama_shell.care_requested.connect(_tama_review_action)
 	catalog_panel.dismissed.connect(_dismiss_catalog)
 	catalog_panel.summon_requested.connect(_summon_from_catalog)
 	lab_panel.dismissed.connect(_dismiss_lab)
@@ -124,8 +123,7 @@ func route(event: InputEvent) -> bool:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo \
 			and view._event_key(event) in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
-		if tama_studio.visible: _leave_tama_workshop()
-		elif not _qa_preview.is_empty(): _close_preview()
+		if not _qa_preview.is_empty(): _close_preview()
 		elif _catalog_open:
 			var escape: bool = view._event_key(event) == KEY_ESCAPE
 			if not escape and catalog_panel._search.has_focus():
@@ -506,22 +504,24 @@ func _preview_fox_art() -> Texture2D:
 
 
 func _present_tama_example() -> void:
-	var disabled: Array[String] = []
-	tama_shell.present("Лисичка",_preview_fox_art(),.76,.66,false,disabled,false)
+	# The Meadows fixture exercises the care UI without exposing any world entity to changes.
+	_tama_review_care = CareModel.new()
+	_tama_review_care.hunger_remaining = CareModel.FED_SECONDS*.76
+	_tama_review_care.mood = .66
+	_tama_review_health = 72
+	tama_shell.present("Лисичка",_preview_fox_art(),.76,.66,false,
+		["treat","wash","play","sleep"],false,.72)
 
 
-func _open_tama_workshop() -> void:
-	if _qa_preview != "tamagotchi":
+func _tama_review_action(action: String) -> void:
+	if _qa_preview != "tamagotchi" or not tama_shell.visible or _tama_review_care == null:
 		return
-	tama_shell.hide()
-	# One whole authored sprite sets the scale. No compatible modular bank exists yet.
-	tama_studio.present("Лисичка",_preview_fox_art())
-
-
-func _leave_tama_workshop() -> void:
-	if _qa_preview == "tamagotchi" and tama_studio.visible:
-		tama_studio.hide()
-		_present_tama_example()
+	if not _tama_review_care.interact(action):
+		return
+	if action == "treat":
+		_tama_review_health = mini(100,_tama_review_health+CareModel.FEED_HEAL)
+	tama_shell.update_meters(_tama_review_health/100.0,
+		_tama_review_care.hunger_remaining/CareModel.FED_SECONDS,_tama_review_care.mood)
 
 
 func _close_preview() -> void:
@@ -535,7 +535,6 @@ func _close_preview() -> void:
 	scanner_session.clear()
 	scanner_panel.hide()
 	tama_shell.hide()
-	tama_studio.hide()
 	catalog_panel.hide()
 	lab_panel.hide()
 	stamp_panel.hide()

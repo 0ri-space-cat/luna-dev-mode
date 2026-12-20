@@ -2,24 +2,31 @@ extends Control
 ## Interface only. The caller supplies the pet, meters and permitted actions.
 signal care_requested(action: String)
 signal toggle_requested
-signal edit_requested
+signal create_requested
 signal dismissed
 
 const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
-const FULL := Vector2(548,372)
-const ACTIONS := ["treat","sleep","wash"]
-const NAMES := ["Вкусняшка","Сон","Мытьё"]
+const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
+const FULL := Vector2(702,461)
+const ROOM := Rect2(27,65,648,247)
+const ACTIONS := ["treat","wash","play","sleep"]
+const NAMES := ["Кормить","Мыть","Играть","Спать"]
+const FILLS := [Color("#ffe09c"),Color("#c8eef9"),Color("#dfefb7"),Color("#eadcf6")]
+const RIMS := [Color("#b9793b"),Color("#6396aa"),Color("#7f9d55"),Color("#9a7db4")]
+const METERS := ["health","fullness","mood"]
+const METER_NAMES := ["Здоровье","Сытость","Настроение"]
+const METER_TONES := [Color("#de7c87"),Color("#edaa55"),Color("#d4ae4f")]
 const INK := Warm.INK
-const PET_BOX := Rect2(21,62,273,197)
 var _portrait: TextureRect
 var _title: Label
 var _empty: Label
 var _toggle: Button
-var _edit: Button
+var _create: Button
 var _close: Button
 var _care: Dictionary = {}
 var _mood := 0.0
 var _satiety := 0.0
+var _health := 0.0
 var _occupied := false
 var _bounds_cache := {}
 var _meters: Control
@@ -30,70 +37,91 @@ func _ready() -> void:
 	custom_minimum_size = FULL
 	size = FULL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_label("Тамагочи",Rect2(23,14,435,36),21)
-	_close = _button("×",Rect2(491,17,34,31))
+	_label("Тамагочи",Rect2(27,11,460,43),23)
+	_close = _button("×",Rect2(635,17,39,32))
 	_close.tooltip_text = "Закрыть"
 	_close.pressed.connect(func(): dismissed.emit())
 
 	_portrait = TextureRect.new()
-	_place(_portrait,Rect2(45,76,225,147))
+	_place(_portrait,Rect2(115,100,219,177))
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title = _label("",Rect2(40,225,236,23),12,true)
-	_empty = _label("Нет питомца",Rect2(32,136,250,27),12,true)
-	_meters = Control.new()
-	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_meters,Rect2(308,62,219,197))
-	_meter_title("Сытость",Vector2(14,32))
-	_meter_title("Настроение",Vector2(14,114))
+	_title = _label("",Rect2(92,278,266,23),12,true)
+	_empty = _label("Нет питомца",Rect2(70,152,565,33),14,true)
 
+	var care_corner := Vector2(425,82)
 	for i in ACTIONS.size():
 		var action: String = ACTIONS[i]
-		var care := _button("",Rect2(21 + i*171,272,164,43))
-		care.tooltip_text = NAMES[i]
-		care.pressed.connect(func(): care_requested.emit(action))
-		_care[action] = care
-		var glyph := CareGlyph.new()
-		glyph.kind = i
-		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		care.add_child(glyph)
-		glyph.position = Vector2(14,10)
-		glyph.size = Vector2(22,22)
-		var caption := _label(NAMES[i],Rect2(38,0,120,43),10,true)
-		caption.reparent(care,false)
+		var at := care_corner + Vector2(111*(i%2),111*(i>>1))
+		var tile := _button("",Rect2(at,Vector2(103,103)))
+		for state: String in ["normal","hover","pressed","disabled","focus"]:
+			var fill: Color = FILLS[i]
+			if state == "hover": fill = fill.lightened(.18)
+			if state == "pressed": fill = fill.darkened(.1)
+			if state == "disabled": fill = fill.lerp(Warm.PAPER,.66)
+			if state == "focus": fill = Color.TRANSPARENT
+			var skin := Warm.plate(fill,RIMS[i],8,2 if state in ["pressed","focus"] else 1)
+			if state in ["normal","hover"]:
+				skin.shadow_color = Color("#713d293c")
+				skin.shadow_offset = Vector2(0,3)
+				skin.shadow_size = 1
+			tile.add_theme_stylebox_override(state,skin)
+		tile.pressed.connect(func(): care_requested.emit(action))
+		tile.tooltip_text = "Кормление восстанавливает сытость и часть здоровья" if action == "treat" else NAMES[i]
+		_care[action] = tile
+		_add_icon(tile,action,Rect2(23,7,57,57))
+		var caption := _label(NAMES[i],Rect2(3,68,97,26),10,true)
+		caption.reparent(tile,false)
 
-	_toggle = _button("Вызвать",Rect2(21,328,141,31))
+	_meters = Control.new()
+	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_meters,Rect2(27,325,648,68))
+	for i in METERS.size():
+		_add_icon(_meters,METERS[i],Rect2(215*i+10,5,26,26))
+		var heading := _label(METER_NAMES[i],Rect2(215*i+40,5,155,25),11)
+		heading.reparent(_meters,false)
+
+	_toggle = _button("Вызвать",Rect2(274,406,154,34),true)
 	_toggle.pressed.connect(func(): toggle_requested.emit())
-	_edit = _button("Мастерская  ›",Rect2(348,325,179,35),true)
-	_edit.pressed.connect(func(): edit_requested.emit())
+	_create = _button("Создать питомца",Rect2(236,406,230,34),true)
+	_create.pressed.connect(func():
+		if not _occupied: create_requested.emit())
 	get_viewport().size_changed.connect(_fit)
 	hide()
 
 
-## satiety and mood are display fractions, not game time or gameplay state.
 func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood := 0.0,
-		active := false, available: Array[String] = ["treat","sleep","wash"], can_toggle := true) -> void:
+		active := false, available: Array[String] = ["treat","wash","play","sleep"], can_toggle := true,
+		health := 1.0, can_create := false) -> void:
 	if not is_node_ready():
 		return
 	_occupied = not pet_name.is_empty()
 	_title.text = pet_name
 	_empty.visible = not _occupied
 	_portrait.texture = _trim(portrait) if _occupied else null
-	_mood = clampf(mood,0,1)
-	_satiety = clampf(satiety,0,1)
+	update_meters(health,satiety,mood)
 	_meters.visible = _occupied
+	_toggle.visible = _occupied
 	_toggle.text = "Отозвать" if active else "Вызвать"
-	_toggle.disabled = not _occupied or not can_toggle
+	_toggle.disabled = not can_toggle
+	_create.visible = not _occupied and can_create
 	for action: String in ACTIONS:
 		var control: Button = _care[action]
-		control.disabled = not _occupied or not available.has(action)
-		control.get_child(0).queue_redraw()
-		control.get_child(1).add_theme_color_override("font_color",Warm.MUTED if control.disabled else INK)
+		control.visible = _occupied
+		control.disabled = not available.has(action)
+		control.get_child(0).self_modulate.a = .5 if control.disabled else 1.0
 	_fit()
 	show()
-	_edit.grab_focus()
+	_close.grab_focus()
+	queue_redraw()
+
+
+func update_meters(health: float, satiety: float, mood: float) -> void:
+	_health = clampf(health,0,1)
+	_satiety = clampf(satiety,0,1)
+	_mood = clampf(mood,0,1)
 	queue_redraw()
 
 
@@ -124,9 +152,16 @@ func _place(control: Control, area: Rect2) -> void:
 	control.size = area.size
 
 
-func _meter_title(words: String, at: Vector2) -> void:
-	var label := _label(words,Rect2(at,Vector2(189,24)),12)
-	label.reparent(_meters,false)
+func _add_icon(parent: Control, id: String, area: Rect2) -> void:
+	var icon := TextureRect.new()
+	icon.texture = Icons.get_icon(id)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(icon)
+	icon.position = area.position
+	icon.size = area.size
 
 
 func _label(words: String, area: Rect2, pts: int, centered := false) -> Label:
@@ -151,47 +186,41 @@ func _button(words: String, area: Rect2, primary := false) -> Button:
 	return button
 
 
-func _meter(at: Vector2, value: float, tone: Color) -> void:
-	var trough := Rect2(at,Vector2(189,13))
-	draw_style_box(Warm.plate(Color("#f4e3bf"),Color("#e0c599"),5),trough)
-	var fill := trough.grow(-2.0)
-	fill.size.x *= value
-	if fill.size.x > 0.0:
-		draw_style_box(Warm.plate(tone,Color.TRANSPARENT,mini(4,floori(fill.size.x*.5)),0),fill)
-
-
 func _draw() -> void:
-	Warm.frame(self,FULL)
-	draw_line(Vector2(22,55),Vector2(526,55),Warm.LINE,1)
-	draw_style_box(Warm.plate(Color("#fff0c1"),Warm.LINE,8),PET_BOX)
-	if _occupied:
-		draw_set_transform(Vector2(158,220),0.0,Vector2(1,.17))
-		draw_circle(Vector2.ZERO,57,Color("#d49c5452"),true,-1,true)
-		draw_set_transform(Vector2.ZERO)
-		draw_style_box(Warm.plate(Warm.VANILLA,Warm.LINE,8),Rect2(308,62,219,197))
-		draw_line(Vector2(322,158),Vector2(511,158),Color("#efd6aa"),1)
-		_meter(Vector2(322,125),_satiety,Warm.ORANGE)
-		_meter(Vector2(322,207),_mood,Color("#efc263"))
+	# Amber plastic cartridge around the little sunlit room.
+	draw_style_box(Warm.plate(Color("#6135194a"),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),FULL))
+	draw_style_box(Warm.plate(Color("#b86938"),Color("#763b26"),17,2),Rect2(Vector2(0,5),FULL-Vector2(0,5)))
+	draw_style_box(Warm.plate(Color("#f4ac63"),Color("#843e27"),16,2),Rect2(Vector2.ZERO,FULL-Vector2(0,10)))
+	draw_style_box(Warm.plate(Color.TRANSPARENT,Color("#ffce88"),13),Rect2(Vector2(5,5),FULL-Vector2(10,20)))
+	for i in 6:
+		draw_style_box(Warm.plate(Color("#ab653f"),Color.TRANSPARENT,2,0),Rect2(560+9*i,29,3,11))
+	draw_style_box(Warm.plate(Color("#9b5836"),Color("#773e29"),10,2),ROOM)
+	var inside := ROOM.grow(-6)
+	draw_style_box(Warm.plate(Color("#ffe8b5"),Color("#cd8b50"),4),inside)
+	draw_rect(Rect2(36,239,371,64),Color("#ecc087"))
+	draw_line(Vector2(36,239),Vector2(405,239),Color("#d3a168"),2)
+	draw_rect(Rect2(406,74,259,229),Color("#e5b47c"))
+	draw_line(Vector2(406,75),Vector2(406,303),Color("#b67a46"),2)
+	if not _occupied: return
 
+	var window := Warm.plate(Color("#fff6d0"),Color("#d49c60"),14,3)
+	window.corner_radius_bottom_left = 3
+	window.corner_radius_bottom_right = 3
+	draw_style_box(window,Rect2(58,96,60,78))
+	draw_line(Vector2(61,138),Vector2(115,138),Color("#e6bc7e"),2)
+	draw_line(Vector2(88,100),Vector2(88,171),Color("#e6bc7e"),2)
+	draw_colored_polygon(PackedVector2Array([Vector2(105,126),Vector2(119,134),Vector2(337,282),Vector2(241,282)]),Color("#fff6d35c"))
+	draw_set_transform(Vector2(225,273),0.0,Vector2(1,.15))
+	draw_circle(Vector2.ZERO,77,Color("#af75434f"),true,-1,true)
+	draw_set_transform(Vector2.ZERO)
 
-class CareGlyph extends Control:
-	var kind := 0
-
-	func _draw() -> void:
-		var c := Warm.MUTED if (get_parent() as Button).disabled else Warm.INK
-		match kind:
-			0:
-				draw_circle(Vector2(11,11),8,Color("#f4ca89"),true,-1,true)
-				draw_arc(Vector2(11,11),8,0,TAU,32,c,1.5,true)
-				for at: Vector2 in [Vector2(8,7),Vector2(15,9),Vector2(10,15)]:
-					draw_circle(at,1.3,c,true,-1,true)
-			1:
-				var outline := PackedVector2Array()
-				for i in 26:
-					outline.append(Vector2(11,11)+Vector2.from_angle(PI*.15+PI*1.52*i/25.0)*8)
-				outline.append_array(PackedVector2Array([Vector2(9,8),Vector2(12,12),Vector2(16,14),outline[0]]))
-				draw_polyline(outline,c,1.5,true)
-			2:
-				draw_polyline(PackedVector2Array([Vector2(11,2),Vector2(5,11),Vector2(5,15),Vector2(8,19),
-					Vector2(14,19),Vector2(17,15),Vector2(17,11),Vector2(11,2)]),c,1.5,true)
-				draw_line(Vector2(8,14),Vector2(10,16),c,1.3,true)
+	var values := [_health,_satiety,_mood]
+	for i in values.size():
+		var x := 27 + 215*i
+		draw_style_box(Warm.plate(Warm.PAPER,Color("#c9814e"),7),Rect2(x,325,211,65))
+		var trough := Rect2(x+12,367,186,10)
+		draw_style_box(Warm.plate(Color("#ead2a4"),Color.TRANSPARENT,4,0),trough)
+		var fill := trough.grow(-1.0)
+		fill.size.x *= values[i]
+		if fill.size.x > 0.0:
+			draw_style_box(Warm.plate(METER_TONES[i],Color.TRANSPARENT,mini(4,floori(fill.size.x*.5)),0),fill)

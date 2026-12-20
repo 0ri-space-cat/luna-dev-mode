@@ -14,35 +14,30 @@ func _test() -> void:
 	await physics_frame
 	var tools = world.utility_artifacts
 	var care = tools.tama_shell
-	var studio = tools.tama_studio
 	assert(not tools.has_window() and tools.preview("tamagotchi"))
 	await process_frame
-	assert(care.visible and not studio.visible)
-	assert(care._portrait.texture is AtlasTexture)
-	assert(care.get_global_rect().encloses(care._edit.get_global_rect()))
+	assert(care.visible and not care._create.visible and care._portrait.texture is AtlasTexture)
 	assert(root.get_visible_rect().encloses(care.get_global_rect()))
+	assert(care._care.size() == 4 and care._meters.get_child_count() == 6)
+	var world_health: int = world._fox.get_parameter("health")
 	for action in care._care:
-		assert(care._care[action].disabled and care.get_global_rect().encloses(care._care[action].get_global_rect()))
-		assert(care._care[action].get_global_rect().encloses(care._care[action].get_child(1).get_global_rect()))
-	assert(care._toggle.disabled and not care._edit.disabled)
+		var tile: Button = care._care[action]
+		assert(not tile.disabled and tile.size.x == tile.size.y)
+		assert(care.get_global_rect().encloses(tile.get_global_rect()))
+		assert(tile.get_global_rect().encloses(tile.get_child(1).get_global_rect()))
+		assert(tile.get_child(0).texture != null)
+	assert(care._toggle.disabled and is_equal_approx(care._health,.72))
 	assert(is_equal_approx(care._satiety,.76) and is_equal_approx(care._mood,.66))
-	await _capture("Тамагочи — уход")
-	await _click(care._edit)
-	assert(not care.visible and studio.visible and studio._apply.disabled)
-	assert(root.get_visible_rect().encloses(studio.get_global_rect()))
-	assert(studio._picture.texture is AtlasTexture)
-	await _capture("Тамагочи — мастерская")
-	await _click(studio._parts["ears"])
-	assert(studio._active_slot == "ears" and studio._cards.get_child_count() == 0)
-	await _click(studio._drawer_button)
-	assert(studio._drawer.visible)
-	await _click(studio._drawer_button)
-	assert(not studio._drawer.visible)
-	var escape := InputEventKey.new()
-	escape.keycode = KEY_ESCAPE
-	escape.pressed = true
-	world._input(escape)
-	assert(care.visible and not studio.visible and tools.has_window())
+	await _capture("Тамагочи — домик в консоли")
+	await _click(care._care["treat"])
+	assert(is_equal_approx(care._health,.82) and is_equal_approx(care._satiety,1.0))
+	var fed_mood: float = care._mood
+	await _click(care._care["play"])
+	assert(care._mood > fed_mood)
+	for action in ["wash","sleep","treat","treat"]:
+		await _click(care._care[action])
+	assert(is_equal_approx(care._health,1.0) and is_equal_approx(care._mood,1.0))
+	assert(world._fox.get_parameter("health") == world_health)
 	await _click(care._close)
 	assert(not tools.has_window() and world.pause_world.mode.is_empty())
 	print("MEADOWS TAMAGOTCHI UI OK ",root.size)

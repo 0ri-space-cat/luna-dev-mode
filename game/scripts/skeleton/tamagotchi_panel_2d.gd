@@ -10,6 +10,10 @@ const CARE_ACTIONS := {
 		"............", ".....#...#..", "...##...###.", "..###....#..",
 		".####.......", ".####.......", ".#####......", ".######...#.",
 		"..########..", "...######...", "....####....", "............"]},
+	"play": {"hint": "Играть", "reply": "Питомец поиграл", "color": "a9d57f", "shape": [
+		"............", "....####....", "...######...", "..##....##..",
+		".##..##..##.", ".##..##..##.", ".##..##..##.", ".##..##..##.",
+		"..##....##..", "...######...", "....####....", "............"]},
 	"wash": {"hint": "Помыть", "reply": "Питомец чистый", "color": "a9dce8", "shape": [
 		"............", ".........##.", "........#..#", ".....#...##.",
 		"....###.....", "...#####....", "..#######...", "..###.###...",
@@ -28,6 +32,7 @@ var _pick_button: Button
 var _release_button: Button
 var _care_row: HBoxContainer
 var _care_stats: VBoxContainer
+var _health: ProgressBar
 var _fullness: ProgressBar
 var _fullness_title: Label
 var _mood: ProgressBar
@@ -77,6 +82,9 @@ func _ready() -> void:
 	layout.add_child(_release_button)
 	_care_stats = VBoxContainer.new()
 	layout.add_child(_care_stats)
+	var health_title := Label.new()
+	health_title.text = "Здоровье"
+	_health = _add_care_meter(health_title)
 	_fullness_title = Label.new()
 	_fullness = _add_care_meter(_fullness_title)
 	var mood_title := Label.new()
@@ -165,24 +173,25 @@ func _process(delta: float) -> void:
 
 func _refresh() -> void:
 	var live_pet: Dictionary = world.pet_configuration()
-	var from_world := live_pet.has("name")
 	var occupied: bool = world.has_tamagotchi_pet()
 	var stowed: bool = live_pet.get("stowed", false)
 	var alive: bool = live_pet.get("alive", true)
 	_title.text = "Тамагочи · " + str(live_pet.get("name", "спутник Луны"))
 	if not alive:
 		_title.text += " · " + ("Временная остановка жизни" if live_pet.get("suspended", false) else "Спутник недоступен")
-	_form.visible = not from_world
-	_color.visible = not from_world
-	_apply_button.text = "Изменить размер" if from_world else ("Изменить спутника" if occupied else "Создать")
+	_form.visible = not occupied
+	_color.visible = not occupied
+	_size.visible = not occupied
+	_apply_button.visible = not occupied
+	_apply_button.text = "Создать"
 	_pick_button.visible = not occupied
-	_apply_button.disabled = not alive
 	_release_button.visible = occupied
 	_release_button.disabled = not alive
 	var care: Dictionary = world.tamagotchi_care_status()
 	_care_stats.visible = occupied
 	_care_row.visible = occupied
 	_fullness_title.text = "Голоден" if care.get("hungry", false) else "Сытость"
+	_health.value = float(care.get("health", 0.0))
 	_fullness.value = float(care.get("fullness", 0.0))
 	_mood.value = float(care.get("mood", 0.0))
 	for button: Button in _care_buttons.values():
@@ -205,8 +214,7 @@ func _refresh() -> void:
 
 
 func _apply() -> void:
-	if world.pet_configuration().has("name"):
-		_message.text = "Размер изменён" if world.tamagotchi_resize(_size.value) else "Подойди к спутнику или освободи место"
+	if world.has_tamagotchi_pet():
 		return
 	var form := "fox" if _form.selected == 1 else "cat"
 	_message.text = "Спутник готов" if world.tamagotchi_configure(form, Parameters.PALETTE[_color.selected]["value"], _size.value) else "Подойди к спутнику или найди свободную опору"

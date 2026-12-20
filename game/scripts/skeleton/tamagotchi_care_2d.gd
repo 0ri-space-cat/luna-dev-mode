@@ -6,7 +6,8 @@ const FED_SECONDS := 20.0 * 60.0
 const HUNGRY_WARNING_SECONDS := 5.0 * 60.0
 const MOOD_DRAIN_PER_SECOND := 1.0 / (40.0 * 60.0)
 const STARTING_MOOD := 0.8
-const MOOD_GAIN := {"treat": 0.1, "sleep": 0.2, "wash": 0.15}
+const FEED_HEAL := 10
+const MOOD_GAIN := {"treat": 0.1, "sleep": 0.2, "wash": 0.15, "play": 0.2}
 
 var hunger_remaining := FED_SECONDS
 var mood := STARTING_MOOD

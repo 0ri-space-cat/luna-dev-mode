@@ -28,13 +28,13 @@ func _run() -> void:
 	assert(home.leia_free and home._interact_leia() and home.tamagotchi_owned)
 	assert(home.social.meetings.count("LEIA") == 1 and not home._interact_leia())
 	_place(home.actor, Island.SPAWN)
-	assert(home.tamagotchi_configure("cat", pink, 0.8))
+	assert(home.tamagotchi_configure("fox", pink, 0.8))
 	var pet = home.entities.get_entity(Island.TAMAGOTCHI_PET)
 	assert(pet != null and pet.get_parameter("luna_relation") == "FRIEND" and pet.get_parameter("behavior_mode") == "FOLLOW")
 	assert(home.ability_bank.move_instance(home.ENTITY_ID, Island.ORI_GLOW_DONOR, Island.ORI_GLOW_INSTANCE, true))
 	assert(home.tamagotchi_install("GLOW"))
 	assert(pet.has_active_ability("GLOW") and home.ability_bank.amount(home.ENTITY_ID, "GLOW") == 0)
-	assert(home.tamagotchi_configure("fox", pink, 0.7))
+	assert(not home.tamagotchi_configure("cat", Color.BLUE, 0.7))
 	assert(home.entities.get_entity(Island.TAMAGOTCHI_PET) == pet and pet.record.category == "fox" and pet.has_active_ability("GLOW"))
 	assert(not home.tamagotchi_install("GLOW"))
 	assert(home.apply_snapshot(home.make_snapshot()))
@@ -64,9 +64,13 @@ func _run() -> void:
 	assert(not home.install_yuki_rule(pet.entity_id, "EVERY 1 SET SELF SPEED 2"))
 	assert(not home._execute_yuki_rule({"host": pet.entity_id, "action": "SET_SPEED", "value": 2.0}))
 	home.yuki.ownership = 0
-	assert(home.tamagotchi_configure("fox", pink, 1.1))
-	assert(home._created_pet() == pet and pet.stowed and is_equal_approx(float(pet.get_parameter("size")), 1.1))
-	assert(home.tamagotchi_configure("fox", pink, 0.7))
+	assert(not home.tamagotchi_configure("fox", pink, 1.1))
+	assert(home._created_pet() == pet and pet.stowed and is_equal_approx(float(pet.get_parameter("size")), 0.8))
+	var maximum: int = pet.get_parameter("max_health")
+	pet.take_nonlethal_damage(4)
+	assert(pet.get_parameter("health") < maximum)
+	assert(home.tamagotchi_care_action("treat") and home.tamagotchi_care_action("play"))
+	assert(pet.get_parameter("health") == maximum and is_equal_approx(home.tamagotchi_care_status()["fullness"],1.0))
 	var dormant: Dictionary = home.make_snapshot()
 	assert(dormant["tamagotchi_recalled"])
 	assert(dormant["entities"].filter(func(entry): return entry["id"] == Island.TAMAGOTCHI_PET).size() == 1)
@@ -91,7 +95,7 @@ func _run() -> void:
 	assert(home.toggle_tamagotchi())
 	assert(home._created_pet() == pet and not pet.stowed and Island.City.WORKSHOP.has_point(pet.position))
 	assert(pet.record.category == "fox" and pet.has_active_ability("GLOW"))
-	assert(pet.get_parameter("color") == pink and is_equal_approx(float(pet.get_parameter("size")), 0.7))
+	assert(pet.get_parameter("color") == pink and is_equal_approx(float(pet.get_parameter("size")), 0.8))
 	assert(game.save_game() and game.load_game())
 	pet = home._created_pet()
 	assert(pet != null and Island.City.WORKSHOP.has_point(pet.position) and pet.has_active_ability("GLOW"))
@@ -144,7 +148,8 @@ func _run() -> void:
 	assert(home.tamagotchi_care_status() == before_care)
 	assert(home.toggle_tamagotchi() and second.stowed)
 	home._tick_tamagotchi_care(Island.TamagotchiCare.FED_SECONDS + 3600.0)
-	assert(second.get_parameter("alive") and home.tamagotchi_care_status() == {"fullness": 0.0, "mood": 0.0, "hungry": true})
+	var hunger: Dictionary = home.tamagotchi_care_status()
+	assert(second.get_parameter("alive") and hunger.hungry and is_zero_approx(hunger.fullness) and is_zero_approx(hunger.mood))
 	var hungry: Dictionary = JSON.parse_string(JSON.stringify(home.make_snapshot()))
 	var corrupt: Dictionary = hungry.duplicate(true)
 	corrupt["tamagotchi_care"]["id"] = Island.TAMAGOTCHI_PET
@@ -154,7 +159,7 @@ func _run() -> void:
 	assert(second.stowed and second.get_parameter("alive") and is_zero_approx(second.companion_mood))
 	assert(home._open_tamagotchi())
 	var panel = home._tamagotchi_panel
-	for action: String in ["treat", "sleep", "wash"]:
+	for action: String in ["treat", "sleep", "wash", "play"]:
 		var button: Button = panel._care_buttons[action]
 		assert(button.is_visible_in_tree() and not button.disabled and button.text.is_empty())
 		assert(button.icon != null and not button.tooltip_text.is_empty())
@@ -167,6 +172,7 @@ func _run() -> void:
 		await physics_frame
 	var slow_distance: float = second.position.distance_to(follow_start)
 	assert(slow_distance > 0.0)
+	second.heal_body(second.get_parameter("max_health"))
 	var snapshot_before: Dictionary = home.make_snapshot()
 	for action: String in ["sleep", "wash", "treat", "sleep"]:
 		panel._care_buttons[action].pressed.emit()
