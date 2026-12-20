@@ -121,6 +121,7 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	_pulse = 0.0
 	_occupied = not pet_name.is_empty()
 	_title.text = pet_name
+	_title.visible = _occupied
 	_empty.visible = not _occupied
 	_empty.text = "Нет питомца"
 	_empty.position.y = 152
@@ -153,10 +154,11 @@ func present_capsule(pet_name: String, portrait: Texture2D = null, health := 0.0
 	custom_minimum_size = EMPTY_CAPSULE if pet_name.is_empty() else FULL
 	size = custom_minimum_size
 	_fit()
-	_heading.text = "Капсула Леи"
+	_heading.text = pet_name if _occupied else "Покебол"
+	_title.hide()
 	_toggle.hide()
 	_create.hide()
-	_empty.text = "Капсула пуста"
+	_empty.text = "Покебол пуст"
 	_empty.position.y = 229 if not _occupied else 152
 	_feedback.text = ""
 	if not _occupied:

@@ -2518,7 +2518,7 @@ func _interact_leia() -> bool:
 	if action == "Поговорить с освободившейся Леей":
 		tamagotchi_owned = true
 		_active_city_tool = "tamagotchi"
-		$Interface/SaveNotice.text = "Лея: Я их обожаю. Но иногда хотелось бы иметь хотя бы полметра личного пространства. Получено: Капсула Леи."
+		$Interface/SaveNotice.text = "Лея: Я их обожаю. Но иногда хотелось бы иметь хотя бы полметра личного пространства. Получено: Покебол."
 	else:
 		$Interface/SaveNotice.text = "Лея: Смотри, черепашка добралась!"
 	return true
@@ -7959,7 +7959,7 @@ func _physics_process(delta: float) -> void:
 	if ori.ownership > 0:
 		_status.text += "  ·  K: Каталог, L: повтор"
 	if tamagotchi_owned:
-		_status.text += "  ·  Z: Капсула Леи"
+		_status.text += "  ·  Z: Покебол"
 	if antimemetic.stage > 0:
 		_status.text += "  ·  F3: Фонарь" + (" ✓" if antimemetic.active else "")
 	if not actor.electric_charge.is_empty():

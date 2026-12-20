@@ -48,7 +48,7 @@ const CATALOG_NAMES := {
 	"compass":"Грави-компас", "camera":"Камера", "laptop":"Ноутбук",
 	"hourglass":"Песочные\nчасы", "time-button":"Кнопка\nвремени", "mia-lab":"Лаборатория",
 	"lantern":"Фонарь", "catalog":"Каталог", "luna-door":"Дверь",
-	"tamagotchi":"Капсула Леи", "bestiary":"Бестиарий", "stamp":"Штамп",
+	"tamagotchi":"Покебол", "bestiary":"Бестиарий", "stamp":"Штамп",
 }
 # Same item/abilities for every profile; approved names and art are presentation only.
 const WAND_PRESENTATION := {

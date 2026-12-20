@@ -11,7 +11,7 @@ const LABELS := {
 	"compass":"Гравитационный компас","camera":"Камера наблюдения","laptop":"Ноутбук Юки",
 	"hourglass":"Песочные часы","time-button":"Кнопка времени","mia-lab":"Лаборатория Мии",
 	"lantern":"Фонарь Тоффи","catalog":"Каталог Ори","luna-door":"Дверь Луны",
-	"tamagotchi":"Капсула Леи","bestiary":"Бестиарий","stamp":"Штамп реальности",
+	"tamagotchi":"Покебол","bestiary":"Бестиарий","stamp":"Штамп реальности",
 }
 const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const PRISM = preload("res://assets/meadows_slice/ui/tools/art/prism.webp")

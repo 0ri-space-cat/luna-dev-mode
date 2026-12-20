@@ -5,7 +5,7 @@ signal spell_selected(slot: int)
 const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const TOOL_ICONS := {"wand": "✦", "": "●", "yuki": "⌘", "ori": "▤", "tamagotchi": "♡"}
 const TOOL_NAMES := {"wand": "Палочка", "": "Склянка", "yuki": "Ноутбук Юки",
-	"ori": "Каталог Ори", "tamagotchi": "Капсула Леи"}
+	"ori": "Каталог Ори", "tamagotchi": "Покебол"}
 
 var _tool: Label
 var _capsule: TextureRect
