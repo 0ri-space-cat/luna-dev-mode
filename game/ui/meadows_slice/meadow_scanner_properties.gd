@@ -1,0 +1,73 @@
+extends RefCounted
+## Display metadata in the approved atlas order, not an ability implementation.
+const SHEETS := [
+	preload("res://assets/meadows_slice/ui/scanner/properties-1.webp"),
+	preload("res://assets/meadows_slice/ui/scanner/properties-2.webp"),
+]
+const PER_SHEET := 18
+const COLUMNS := 6
+const CELL := 96
+const ROWS := {
+	"FLY":["Парение","Можно парить над землёй и пересекать разрывы."],
+	"GLOW":["Свечение","Освещает пространство вокруг носителя."],
+	"SHADOW":["Тень","Скрывает носителя в темноте."],
+	"SEEKER":["Искатель","Позволяет находить предметы под землёй и в кустах."],
+	"CALL_FOR_HELP":["Зов о помощи","При опасности носитель зовёт на помощь сородичей."],
+	"CHAMELEON":["Хамелеон","Помогает сливаться с фоном и прятаться от врагов."],
+	"SLOW_FALL":["Плавный спуск","Замедляет падение."],
+	"STOMP":["Топот","Сбивает с ног и может ломать преграды."],
+	"SLIDE":["Скольжение","Позволяет быстро скользить по поверхности."],
+	"PARALYSIS":["Парализация","Ненадолго обездвиживает того, кто напал на носителя."],
+	"STRONG_HUG":["Крепкие объятия","Удерживает одного противника до конца стычки."],
+	"TURNING_RED":["Я краснею","В опасности носитель временно вырастает и становится сильнее."],
+	"DUPLICATION":["Копирование","Создаёт двойника, который может отвлечь врага или занять кнопку."],
+	"CLAW_GRIP":["Хватка клешнями","Носитель цепляется за цель и постепенно отнимает здоровье."],
+	"INK_CLOUD":["Чернильное облако","Дезориентирует противников и даёт время сбежать."],
+	"CRYSTAL_ARMOR":["Кристаллизация","При атаке покрывает носителя кристальной бронёй."],
+	"AFTERIMAGE":["Раздвоение","Запаздывающий силуэт отвлекает противников от носителя."],
+	"TIME_JUMP":["Временной прыжок","Возвращает носителя туда, где он был несколько секунд назад."],
+	"FROM_ASHES":["Из пепла","После смертельного удара носитель может один раз восстать из пепла."],
+	"WINGS":["Крылья","Позволяют носителю летать."],
+	"FAIRY_MAGIC":["Магия феи","Уменьшает того, кого носитель атакует."],
+	"PERCEPTION_FILTER":["Фильтр восприятия","Скрывает носителя, пока его не осветят подходящим фонарём."],
+	"WATER_BUBBLE":["Водяной пузырь","Заключает противника в пузырь."],
+	"GUST":["Ветер","Сдувает противника порывом ветра."],
+	"FIRE_BREATH":["Огонь","Позволяет поджечь противника."],
+	"STONE_BIND":["Каменная скала","На время заключает противника в камень."],
+	"FROST":["Мороз","Охлаждает цели и может заморозить воду."],
+	"ELECTRICITY":["Электричество","Бьёт электрическим разрядом."],
+	"ABSORPTION":["Поглощение","Позволяет захватить противника и постепенно отнимать здоровье."],
+	"BOUNCY_BACK":["Прыгучая спинка","Отбрасывает вверх тех, кто приземляется на носителя."],
+	"STICKY_TONGUE":["Липкий язык","Подтягивает предметы и противников."],
+	"WEB":["Паутина","Опутывает цель липкой паутиной."],
+	"ECHOLOCATION":["Эхолокация","Помогает находить скрытое по звуку."],
+	"WATER_STREAM":["Поток воды","Бьёт направленной струёй воды."],
+}
+static var _textures := {}
+
+
+static func icon(id: String) -> Texture2D:
+	if _textures.has(id):
+		return _textures[id]
+	var index := ROWS.keys().find(id)
+	if index < 0:
+		return null
+	var index_in_sheet := index % PER_SHEET
+	var texture := AtlasTexture.new()
+	@warning_ignore("integer_division")
+	texture.atlas = SHEETS[index / PER_SHEET]
+	@warning_ignore("integer_division")
+	texture.region = Rect2((index_in_sheet % COLUMNS) * CELL, (index_in_sheet / COLUMNS) * CELL, CELL, CELL)
+	texture.filter_clip = true
+	_textures[id] = texture
+	return texture
+
+
+## Only called by the explicit Meadows review route. Other property mechanics
+## are not granted by loading the art; their specimens are inspectable only.
+static func review_bank() -> Dictionary:
+	var instances := {}
+	for id: String in ROWS:
+		var implemented: bool = id in ["FLY", "GLOW"]
+		instances["QA_SCANNER_" + id] = {"ability_id":id,"enabled":implemented,"protected":not implemented}
+	return {"instances":instances}

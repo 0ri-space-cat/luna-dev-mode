@@ -99,7 +99,8 @@ func move_instance(holder_id: String, other_id: String, instance_id: String, ext
 	var installed := instances(other_before, "ABILITY_SET")
 	var source := installed if extracting else stock
 	var destination := stock if extracting else installed
-	if not source.has(instance_id) or destination.has(instance_id) or destination.size() >= 16:
+	var capacity := Components.MAX_BANK_INSTANCES if extracting else Components.MAX_SET_INSTANCES
+	if not source.has(instance_id) or destination.has(instance_id) or destination.size() >= capacity:
 		return _fail("Instance unavailable at this source or destination")
 	var module: Dictionary = source[instance_id]
 	if module["protected"]:

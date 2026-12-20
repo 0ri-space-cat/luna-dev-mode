@@ -4,6 +4,7 @@ signal canceled
 signal extract_requested(target_id: String, ability_id: String)
 signal embed_requested(target_id: String, ability_id: String)
 
+const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const FOOTPRINT := Vector2(840,532)
 const SLOT := Vector2(84,84)
@@ -163,8 +164,16 @@ func _ready() -> void:
 	_place(bank,_label("Банк свойств",13,INK),Rect2(13,12,354,25))
 	_bank_scroll = ScrollContainer.new()
 	_bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	_place(bank,_bank_scroll,Rect2(11,45,362,364))
+	_bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	var track := _box(Color("cde7f2"),Color.TRANSPARENT,4,0)
+	track.content_margin_left = 4
+	track.content_margin_right = 4
+	var thumb := _box(Color("82bdd6"),Color.TRANSPARENT,4,0)
+	var scrollbar := _bank_scroll.get_v_scroll_bar()
+	scrollbar.add_theme_stylebox_override("scroll",track)
+	for role in ["grabber","grabber_highlight","grabber_pressed"]:
+		scrollbar.add_theme_stylebox_override(role,thumb)
+	_place(bank,_bank_scroll,Rect2(11,45,370,364))
 	_bank_rows = _grid()
 	_bank_scroll.add_child(_bank_rows)
 	_drop_surface(bank,1)
@@ -207,6 +216,7 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 		abilities: Array[Dictionary], bank: Array[Dictionary]) -> void:
 	if not is_node_ready():
 		return
+	var old_scroll := _bank_scroll.scroll_vertical if visible else 0
 	if not visible:
 		_origin = get_viewport().gui_get_focus_owner()
 	_revision += 1
@@ -223,6 +233,7 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 		visible_abilities = abilities
 	_fill(_target_rows,visible_abilities,0)
 	_fill(_bank_rows,bank,1)
+	_bank_scroll.set_deferred("scroll_vertical",old_scroll)
 	_show_description()
 	show()
 	_close.grab_focus()
@@ -336,13 +347,25 @@ func _fill(grid: GridContainer, data: Array[Dictionary], side: int) -> void:
 			_can_drop_module.bind(side),_drop_module.bind(side))
 		grid.add_child(tile)
 		var title := str(item.get("label",""))
-		var caption := _label(title,14,INK)
+		var icon := Properties.icon(ability_id)
+		var caption := _label(title,12 if icon != null else 14,INK)
 		caption.remove_theme_font_override("font")
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD if icon != null else TextServer.AUTOWRAP_WORD_SMART
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.max_lines_visible = 3
+		caption.max_lines_visible = 2 if icon != null else 3
+		if icon != null:
+			var font := caption.get_theme_font("font")
+			var font_size := 12
+			for word: String in title.split(" ",false):
+				while font_size > 8 and font.get_string_size(word,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > SLOT.x-8:
+					font_size -= 1
+			caption.add_theme_font_size_override("font_size",font_size)
+			caption.add_theme_constant_override("line_spacing",-4)
+			var art := _thumbnail(Vector2(50,50))
+			art.texture = icon
+			_place(tile,art,Rect2(17,2,50,50))
 		tile.tooltip_text = title
-		_place(tile,caption,Rect2(5,2,SLOT.x-10,SLOT.y-4))
+		_place(tile,caption,Rect2(4,46,SLOT.x-8,35) if icon != null else Rect2(5,2,SLOT.x-10,SLOT.y-4))
 		_entries.append({"id":ability_id,"button":tile,"side":side,"available":bool(item.get("available",true)),
 			"label":title,"description":str(item.get("description",""))})
 	var minimum := 4 if side == 0 else maxi(16,ceili(float(seen.size())/4.0)*4)

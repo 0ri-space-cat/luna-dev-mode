@@ -102,8 +102,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	lantern_light.enabled = false
 	lantern_sprite.add_child(lantern_light)
 	var switches := OS.get_cmdline_user_args()
-	if "--qa-scanner-ui" in switches:
-		preview.call_deferred("scanner")
+	if "--qa-scanner-ui" in switches and view.developer_demo:
+		_open_scanner_review.call_deferred()
 	elif "--qa-tamagotchi-ui" in switches:
 		preview.call_deferred("tamagotchi")
 	elif "--qa-catalog-ui" in switches:
@@ -423,6 +423,15 @@ func _halo() -> GradientTexture2D:
 	texture.fill_from = Vector2(.5,.5)
 	texture.fill_to = Vector2(1,.5)
 	return texture
+
+
+func _open_scanner_review() -> void:
+	if not view.developer_demo:
+		return
+	if view.actor.record.get_component("ABILITY_BANK").is_empty():
+		if not view.actor.record.set_component("ABILITY_BANK",ScannerSession.Properties.review_bank()):
+			return
+	preview("scanner")
 
 
 ## These panels are visually reviewable without inventing abilities or a creature.

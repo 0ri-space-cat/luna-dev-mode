@@ -2,11 +2,7 @@ extends RefCounted
 ## Adapter for the review panel. No new tools or donors in the playable route.
 const Bank = preload("res://scripts/meadows/meadow_ability_bank.gd")
 const PanelUI = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
-const NAMES := {"FLY":"Парение", "GLOW":"Свечение"}
-const DESCRIPTIONS := {
-	"FLY":"Можно парить над землёй и пересекать разрывы.",
-	"GLOW":"Освещает пространство вокруг носителя.",
-}
+const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 var bank: Bank
 var panel: PanelUI
 var holder: String
@@ -53,10 +49,11 @@ func _rows(data: Dictionary, side: int) -> Array[Dictionary]:
 			_offered[side][id] = token
 	for id: String in counts:
 		var available: bool = _offered[side].has(id) and (side == 0 or bank.accepts(target.entity_id,id))
-		var caption: String = NAMES.get(id,id)
+		var copy: Array = Properties.ROWS.get(id,[id,""])
+		var caption: String = copy[0]
 		if counts[id] > 1:
 			caption += " × %d" % counts[id]
-		rows.append({"id":id,"label":caption,"available":available,"description":DESCRIPTIONS.get(id,"")})
+		rows.append({"id":id,"label":caption,"available":available,"description":copy[1]})
 	return rows
 
 

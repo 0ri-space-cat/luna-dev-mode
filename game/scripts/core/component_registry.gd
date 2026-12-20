@@ -1,5 +1,7 @@
 extends RefCounted
 ## Data-only component definitions; no executable scripts in saved data.
+const MAX_BANK_INSTANCES := 64
+const MAX_SET_INSTANCES := 16
 const DEFINITIONS := {
 	"INTERACTION": {
 		"enabled": {"type": "bool", "default": true},
@@ -37,7 +39,7 @@ const DEFINITIONS := {
 	},
 	"ABILITY_BANK": {
 		"stock": {"type": "ability_stock", "default": {}},
-		"instances": {"type": "ability_instances"}
+		"instances": {"type": "ability_instances", "max": MAX_BANK_INSTANCES}
 	}
 }
 
@@ -110,7 +112,7 @@ static func validate(id: String, data: Variant) -> Dictionary:
 					checked_stock[str(ability_id)] = int(value[ability_id])
 				value = checked_stock
 			"ability_instances":
-				if not value is Dictionary or value.size() > 16:
+				if not value is Dictionary or value.size() > int(spec.get("max", MAX_SET_INSTANCES)):
 					return {"ok": false}
 				for instance_id in value:
 					if not _is_ability_identifier(instance_id):

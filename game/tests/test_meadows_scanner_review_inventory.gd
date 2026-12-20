@@ -1,0 +1,68 @@
+extends "res://tests/test_meadows_scanner_transfer.gd"
+
+const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
+
+
+func _test() -> void:
+	var m = Entry.instantiate()
+	var compact := "--qa-compact" in OS.get_cmdline_user_args()
+	root.size = Vector2i(1024,640) if compact else Vector2i(1280,800)
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var tools = m.utility_artifacts
+	var service = tools.module_bank
+	var panel = tools.scanner_panel
+	var holder: String = m.actor.entity_id
+	var launch_flag := "--qa-scanner-ui" in OS.get_cmdline_user_args()
+	if not launch_flag:
+		assert(m.actor.record.get_component("ABILITY_BANK").is_empty(), "Normal Meadows has no free modules")
+		assert(not panel.visible)
+		tools._open_scanner_review()
+	await process_frame
+	await process_frame
+	assert(panel.visible)
+	assert(panel._entries.size() == 34)
+	assert(panel._bank_rows.get_child_count() == 36)
+	assert(panel._bank_scroll.get_v_scroll_bar().visible)
+	var seen := {}
+	for entry: Dictionary in panel._entries:
+		assert(not seen.has(entry.id) and entry.side == 1)
+		seen[entry.id] = true
+		assert(Properties.icon(entry.id) != null and service.amount(holder,entry.id) == 1)
+		assert(not entry.description.is_empty())
+	assert(panel._bank_rows.size.x <= panel._bank_scroll.size.x - panel._bank_scroll.get_v_scroll_bar().size.x)
+	panel._select(1,"FLY")
+	assert(panel._description_panel.visible)
+	await _capture("TOP")
+	var size_before: int = m.actor.record.get_component("ABILITY_BANK").instances.size()
+	await _drag(panel._entries[0].button,panel._target_rows.get_child(0).get_global_rect().get_center())
+	assert(m._fox.can_fly() and service.amount(holder,"FLY") == 0)
+	await _drag(panel._entries[0].button,panel._bank_rows.get_child(0).get_global_rect().get_center())
+	assert(not m._fox.can_fly() and service.amount(holder,"FLY") == 1)
+	assert(m.actor.record.get_component("ABILITY_BANK").instances.size() == size_before)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.position = panel._bank_scroll.get_global_rect().get_center()
+	for i in 25:
+		root.push_input(wheel,true)
+		await process_frame
+	assert(panel._bank_scroll.scroll_vertical > 300)
+	panel._select(1,"WATER_STREAM")
+	assert(panel._description_title.text == "Поток воды")
+	await _capture("BOTTOM")
+	panel.close()
+	assert(not panel.visible and not tools.has_window())
+	tools._open_scanner_review()
+	assert(panel.visible and m.actor.record.get_component("ABILITY_BANK").instances.size() == 34)
+	print("MEADOWS SCANNER REVIEW OK: 34 distinct icons, wheel browsing, one module transferred and restored")
+	quit()
+
+
+func _capture(part: String) -> void:
+	var dest := OS.get_environment("MEADOWS_SCANNER_" + part)
+	if not dest.is_empty():
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(dest) == OK)
