@@ -461,10 +461,7 @@ func preview(which: String) -> bool:
 		"catalog":
 			_catalog_hud_visible = view.hud.visible
 			view.hud.hide()
-			catalog_panel.present([
-				{"id":"fox","label":"Лисичка","group":"Луговая фауна","portrait":view._fox_cel.texture if is_instance_valid(view._fox_cel) else Icons.species("fox"),"studied":true},
-				{"id":"turtle","label":"Черепашка","group":"Луговая фауна","portrait":view.TURTLE_CELS[0],"studied":true},
-			],[],false)
+			_present_catalog_review()
 		"stamp":
 			stamp_panel.present([])
 		"lab":
@@ -479,6 +476,28 @@ func _preview_lab_recipe(elements: Array[String]) -> void:
 	var id := Recipes.resolve(elements)
 	# Only the common reference formula is revealed by this visual fixture.
 	lab_panel.set_result(Recipes.NAMES[id] if id == "ALC-R01" else "",Vial if id == "ALC-R01" else null,false)
+
+
+func _present_catalog_review() -> void:
+	var forms: Array = summons.forms({
+		"fox":{"id":"fox","label":"Лисичка"},
+		"turtle":{"id":"turtle","label":"Черепашка"}
+	})
+	for form: Dictionary in forms:
+		form["slots"] = 4
+	forms.append_array([
+		{"id":"chibi_luna","label":"Чиби-Луна","portrait":preload("res://assets/dialogue/stickers-large/luna-chibi.png"),
+			"description":"Луна в маленькой чиби-форме.","studied":true,"slots":4},
+		{"id":"toffi","label":"Тоффи","portrait":preload("res://assets/dialogue/stickers-large/toffi.png"),
+			"description":"Тоффи в своём полосатом свитере.","studied":true,"slots":4},
+		{"id":"leya","label":"Лея","portrait":preload("res://assets/dialogue/stickers-large/leya.png"),
+			"description":"Лея с изумрудными глазами.","studied":true,"slots":4},
+	])
+	var samples: Array[Dictionary] = []
+	for id: String in ScannerSession.Properties.ROWS:
+		samples.append({"id":"REVIEW_"+id,"label":ScannerSession.Properties.ROWS[id][0],
+			"icon":ScannerSession.Properties.icon(id),"available":true})
+	catalog_panel.present(forms,samples,false)
 
 
 func _preview_fox_art() -> Texture2D:

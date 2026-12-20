@@ -33,7 +33,7 @@ func _test() -> void:
 	for i in catalog._filtered.size():
 		if catalog._selected.id == "cat":
 			break
-		catalog._right.pressed.emit()
+		catalog._step(1)
 	catalog._open_card.pressed.emit()
 	assert(catalog._settings.visible)
 	assert(catalog._selected.id == "cat")
