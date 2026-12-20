@@ -38,6 +38,7 @@ var tama_shell := Tama.new()
 var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
 var _catalog_open := false
+var _catalog_hud_visible := true
 var lab_panel := Lab.new()
 var brewing := Brewing.new()
 var _lab_open := false
@@ -228,6 +229,8 @@ func open_catalog() -> bool:
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
 		return false
 	_catalog_open = true
+	_catalog_hud_visible = view.hud.visible
+	view.hud.hide()
 	catalog_panel.present(summons.forms(_encountered),[],summons.allowed())
 	return true
 
@@ -235,6 +238,7 @@ func open_catalog() -> bool:
 func _dismiss_catalog() -> void:
 	if _catalog_open:
 		_catalog_open = false
+		view.hud.visible = _catalog_hud_visible
 		catalog_panel.hide()
 		view.pause_world.finish()
 	else:
@@ -450,6 +454,8 @@ func preview(which: String) -> bool:
 		"tamagotchi":
 			_present_tama_example()
 		"catalog":
+			_catalog_hud_visible = view.hud.visible
+			view.hud.hide()
 			catalog_panel.present([
 				{"id":"fox","label":"Лисичка","group":"Луговая фауна","portrait":view._fox_cel.texture if is_instance_valid(view._fox_cel) else Icons.species("fox"),"studied":true},
 				{"id":"turtle","label":"Черепашка","group":"Луговая фауна","portrait":view.TURTLE_CELS[0],"studied":true},
@@ -498,6 +504,8 @@ func _close_preview() -> void:
 		return
 	if _qa_preview == "scanner":
 		view.hud.visible = _scanner_hud_visible
+	elif _qa_preview == "catalog":
+		view.hud.visible = _catalog_hud_visible
 	_qa_preview = ""
 	scanner_session.clear()
 	scanner_panel.hide()

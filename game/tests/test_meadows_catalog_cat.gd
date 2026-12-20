@@ -59,7 +59,10 @@ func _test() -> void:
 	assert(world.hud.activate_tool("wand"))
 	assert(world._open_ordinary_item(world._hack_pick_rect(cat).get_center()) and world._target == cat.entity_id)
 	assert(world.commit_target(cat.entity_id,{"size":.7}))
-	for i: int in 3:
+	# BODY_SIZE now animates with a spring instead of snapping in three ticks.
+	for i: int in 90:
+		if is_equal_approx(cat_art.scale.x / before, .7 / 1.6):
+			break
 		await physics_frame
 	assert(is_equal_approx(cat_art.scale.x / before, .7 / 1.6), "Wand size must also change the visible cat.")
 	cat.jump()

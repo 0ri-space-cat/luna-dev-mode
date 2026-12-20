@@ -12,7 +12,8 @@ func _enter(world: Node) -> void:
 	world._input(event)
 
 func _test() -> void:
-	root.size = Vector2i(1280,720)
+	var compact := "--qa-compact" in OS.get_cmdline_user_args()
+	root.size = Vector2i(1024,640) if compact else Vector2i(1280,800)
 	var world = Entry.instantiate()
 	root.add_child(world)
 	await physics_frame
@@ -24,16 +25,28 @@ func _test() -> void:
 	world._fox.hide()
 	assert(world.hud.activate_tool("catalog"))
 	_enter(world)
-	assert(catalog.visible and catalog._summon.disabled and catalog._forms.is_empty())
+	assert(catalog.visible and not world.hud.visible and catalog._summon.disabled and catalog._forms.is_empty())
 	tools._summon_from_catalog("fox","glacier",no_tokens)
 	assert(not is_instance_valid(tools.summons.pending))
 	_enter(world)
+	assert(world.hud.visible and not catalog.visible)
 	world._fox.show()
 	world.actor.position = world._fox.position+Vector2(-105,10)
 	for i: int in 18: await physics_frame
 	_enter(world)
 	assert(catalog.visible and not catalog._summon.disabled and catalog._selected.id == "fox")
 	assert(catalog._forms.all(func(form): return form.get("studied",false) and not form.get("boss",false)))
+	for i in 3: await process_frame
+	var cover_rect: Rect2 = catalog._cover.get_global_rect()
+	assert(catalog.get_global_rect().encloses(cover_rect))
+	assert(cover_rect.encloses(catalog._search.get_global_rect()))
+	assert(cover_rect.encloses(catalog._summon.get_global_rect()))
+	catalog._search.text = "несуществующая форма"
+	catalog._search.text_changed.emit(catalog._search.text)
+	assert(catalog._selected.is_empty() and catalog._summon.disabled)
+	catalog._search.text = ""
+	catalog._search.text_changed.emit(catalog._search.text)
+	assert(not catalog._summon.disabled and catalog._selected.id == "fox")
 	tools._summon_from_catalog("fox","glacier",fake_tokens)
 	assert(not is_instance_valid(tools.summons.pending) and catalog.visible)
 	tools._summon_from_catalog("fox","unknown-color",no_tokens)
@@ -54,8 +67,14 @@ func _test() -> void:
 		for i: int in 16: await process_frame
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(proof.path_join("01-catalog.png")) == OK)
+	if compact:
+		_enter(world)
+		assert(not catalog.visible and world.hud.visible and world.pause_world.mode.is_empty())
+		print("MEADOWS CATALOG COMPACT OK: search, options, window bounds, close")
+		quit(0)
+		return
 	catalog._summon.pressed.emit()
-	assert(not catalog.visible and world.pause_world.mode.is_empty())
+	assert(not catalog.visible and world.hud.visible and world.pause_world.mode.is_empty())
 	assert(is_instance_valid(tools.summons.pending) and tools.summons.live_id == "")
 	if OS.has_environment("CATALOG_MOTION_PROOF") and not proof.is_empty():
 		for i: int in 94:

@@ -5,13 +5,14 @@ signal summon_requested(form_id: String, color_id: String, token_ids: Array[Stri
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
-const INK := Color("#163d49")
-const MIST := Color("#51717e")
-const OUTLINE := Color("#74cdd0")
-const ICE := Color("#edfaff")
-const PAGE := Color("#f8feff")
-const SELECTED := Color("#c1eee9")
-const ACTION := Color("#187c86")
+const INK := Color("#163b5b")
+const MIST := Color("#456780")
+const OUTLINE := Color("#92c8e9")
+const PAGE := Color("#eff8ff")
+const SELECTED := Color("#c4e7fc")
+const ACTION := Color("#18618b")
+const LINE := Color("#3d95c9")
+const SOFT_BLUE := Color("#dbeefa")
 
 var _forms: Array[Dictionary] = []
 var _bank: Array[Dictionary] = []
@@ -37,6 +38,44 @@ var _cover: PanelContainer
 var _entrance: Tween
 
 
+class HoloFrame extends PanelContainer:
+	func _ready() -> void:
+		resized.connect(queue_redraw)
+
+	func _stepped(rect: Rect2, k: float) -> PackedVector2Array:
+		var w := rect.size.x
+		var h := rect.size.y
+		var path := PackedVector2Array([
+			Vector2(0,20),Vector2(4,20),Vector2(4,13),Vector2(11,13),
+			Vector2(11,6),Vector2(20,6),Vector2(20,0),
+		])
+		var out := PackedVector2Array()
+		for q in 4:
+			for i in path.size():
+				var p := path[i if q % 2 == 0 else path.size()-1-i]*k
+				if q in [1,2]: p.x = w-p.x
+				if q >= 2: p.y = h-p.y
+				out.append(rect.position+p)
+		return out
+
+	func _stroke(points: PackedVector2Array, tint: Color, width: float) -> void:
+		points = points.duplicate()
+		points.append(points[0])
+		draw_polyline(points,tint,width)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(1,1),size-Vector2(2,2))
+		var outline := _stepped(r,1.0)
+		draw_colored_polygon(_stepped(Rect2(r.position+Vector2(1,7),r.size),1.0),Color("#15375670"))
+		draw_colored_polygon(outline,Color("#eaf6ff"))
+		_stroke(outline,Color("#396e9a"),2)
+		_stroke(_stepped(r.grow(-5),.85),Color("#99c9e6"),1)
+		for y: float in [1.5,size.y-1.5]:
+			var x := size.x*.5
+			draw_line(Vector2(x-48,y),Vector2(x+48,y),Color("#51c4ef"),2)
+			draw_line(Vector2(x-25,y),Vector2(x+25,y),Color("#d1fcff"),2)
+
+
 class Hologram extends Control:
 	var t := 0.0
 
@@ -45,34 +84,57 @@ class Hologram extends Control:
 
 	func _process(dt: float) -> void:
 		if is_visible_in_tree():
-			t = fposmod(t+dt,4.0)
+			t += dt
 			queue_redraw()
 
+	func _arc(at: Vector2, axis: Vector2, start: float, length: float, color: Color, width := 1.0) -> void:
+		var points := PackedVector2Array()
+		for i in 65:
+			points.append(at+Vector2.from_angle(start+length*i/64.0)*axis)
+		draw_polyline(points,color,width,true)
+
 	func _draw() -> void:
-		var c := Vector2(size.x*.5,size.y*.82)
-		# Glass field behind the portrait; no overlay on the critter or its colors.
-		for i: int in 24:
-			var pct := float(i)/23.0
-			var top := 5.0 + pct*(size.y-10.0)
-			draw_rect(Rect2(5,top,size.x-10,(size.y-10)/23.0+1),
-				Color("#c7eef6").lerp(Color("#eafbfa"),pct))
-		for y: float in [0.0,12.0,27.0]:
-			draw_line(Vector2(24,c.y+y),Vector2(size.x-24,c.y+y),Color("#77c8ce34"),1,true)
-		for i: int in range(-5,6):
-			draw_line(Vector2(c.x+i*16,c.y-14),Vector2(c.x+i*30,c.y+31),Color("#77c8ce34"),1,true)
-		for edge: Vector2 in [Vector2(70,13),Vector2(105,23)]:
-			var points := PackedVector2Array()
-			for i: int in 65:
-				points.append(c+Vector2.from_angle(i*TAU/64)*edge)
-			draw_polyline(points,Color("#4acac68f"),1.2,true)
-		var scan := lerpf(14,c.y,t/4.0)
-		draw_line(Vector2(15,scan),Vector2(size.x-15,scan),Color("#52b7c153"),1,true)
+		var w := size.x
+		var h := size.y
+		var c := Vector2(w*.5,h*.79)
+		var upper := Color("#bdddf7")
+		var lower := Color("#edfaff")
+		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(w,0),size,Vector2(0,h)]),
+			PackedColorArray([upper,upper,lower,lower]))
+		# Tall calibration field above a low perspective grid.
+		for x in range(16,int(w)-8,17):
+			for y in range(14,int(c.y)-25,17):
+				draw_circle(Vector2(x,y),.6,Color("#719cbf60"))
+		for i in range(-10,11):
+			var x0 := c.x + i*w*.024
+			var x1 := c.x + i*w*.049
+			draw_line(Vector2(x0,c.y-26),Vector2(x1,h-8),Color("#5ba8d445"),1,true)
+		for y in [c.y-23,c.y-13,c.y,c.y+17,h-8]:
+			draw_line(Vector2(12,y),Vector2(w-12,y),Color("#5ba8d447"),1,true)
+		var radius := Vector2(w*.29,22)
+		for i in range(8,0,-1):
+			var r := radius*(1.0+float(i)*.027)
+			_arc(c,r,0.0,TAU,Color(.31,.77,.96,.045),4.0)
+		_arc(c+Vector2(0,5),radius,0.0,TAU,Color("#338ab578"),1.4)
+		_arc(c,radius,0.0,TAU,Color("#efffff"),2.0)
+		_arc(c,radius*.79,0.0,TAU,Color("#53c8f7"),1.2)
+		_arc(c,radius*.6,0.0,TAU,Color("#4aa0d66b"))
+		# Separate arcs orbit the projector, leaving the animal's colors intact.
+		_arc(c,radius*1.14,t*.66,1.0,Color("#eaffff"),2.0)
+		_arc(c,radius*1.14,t*.66+PI,.76,Color("#2b9dda"),1.7)
+		_arc(c-Vector2(0,64),Vector2(w*.28,63),-.9,2.1,Color("#78bfe665"))
+		_arc(c-Vector2(0,64),Vector2(w*.28,63),PI-.9,2.1,Color("#78bfe665"))
 		for side: int in [-1,1]:
-			var x := size.x*.5 + side*(size.x*.5-13)
-			for edge: int in [-1,1]:
-				var y := size.y*.5 + edge*(size.y*.5-13)
-				draw_polyline(PackedVector2Array([Vector2(x-side*12,y),Vector2(x,y),Vector2(x,y-edge*12)]),
-					Color("#5cb6b5"),1.5,true)
+			var x := c.x + side*(c.x-16)
+			for end: int in [-1,1]:
+				var y := 16.0 if end < 0 else h-16
+				draw_polyline(PackedVector2Array([Vector2(x-side*17,y),Vector2(x,y),Vector2(x,y-end*17)]),
+					Color("#4d99c5"),1.5,true)
+			for i in 8:
+				var y := 43.0 + i*11.0
+				draw_line(Vector2(x,y),Vector2(x-side*(8.0 if i%3==0 else 4.0),y),Color("#5da3ce9c"),1,true)
+		var scan := lerpf(20,c.y-26,(.5-.5*cos(t*1.25)))
+		draw_line(Vector2(w*.17,scan),Vector2(w*.83,scan),Color("#e7ffff80"),1,true)
 
 
 func _ready() -> void:
@@ -80,46 +142,48 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var cover := PanelContainer.new()
+	var cover := HoloFrame.new()
 	_cover = cover
 	cover.mouse_filter = Control.MOUSE_FILTER_STOP
-	cover.custom_minimum_size = Vector2(676,436)
-	var binding := _plate(ICE,OUTLINE,14,2,14,11)
-	binding.shadow_color = Color("#183c5670")
-	binding.shadow_size = 8
-	binding.shadow_offset = Vector2(0,4)
+	cover.custom_minimum_size = Vector2(830,524)
+	var binding := _plate(Color.TRANSPARENT,Color.TRANSPARENT,0,0,22,17)
 	cover.add_theme_stylebox_override("panel",binding)
 	add_child(cover)
 	cover.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation",10)
+	stack.add_theme_constant_override("separation",12)
 	cover.add_child(stack)
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation",10)
 	stack.add_child(header)
-	var name := _label("Каталог Ори",16)
+	var name := _label("Каталог Ори",22)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(name)
 	var close := _button("×",12)
-	close.custom_minimum_size = Vector2(33,28)
+	close.custom_minimum_size = Vector2(36,32)
 	close.tooltip_text = "Закрыть"
 	close.pressed.connect(func(): hide(); dismissed.emit())
 	header.add_child(close)
+	var header_rule := ColorRect.new()
+	header_rule.color = OUTLINE
+	header_rule.custom_minimum_size.y = 1
+	header_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(header_rule)
 
 	var book := HBoxContainer.new()
 	book.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	book.add_theme_constant_override("separation",8)
+	book.add_theme_constant_override("separation",12)
 	stack.add_child(book)
 
-	var index := _page(book,244,false)
+	var index := _page(book,222,false)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Поиск"
-	_search.add_theme_font_override("font",PIXEL)
-	_search.add_theme_font_size_override("font_size",9)
+	_search.add_theme_font_size_override("font_size",13)
+	_search.custom_minimum_size.y = 33
 	_search.add_theme_color_override("font_color",INK)
 	_search.add_theme_color_override("font_placeholder_color",MIST)
-	_search.add_theme_stylebox_override("normal",_plate(Color("#e4f4f9"),OUTLINE,6,1,7,5))
+	_search.add_theme_stylebox_override("normal",_plate(Color("#e6f4ff"),OUTLINE,4,1,10,5))
 	_search.text_changed.connect(func(_value: String): _populate_index())
 	index.add_child(_search)
 	var scroll := ScrollContainer.new()
@@ -128,30 +192,24 @@ func _ready() -> void:
 	index.add_child(scroll)
 	_filtered_list = VBoxContainer.new()
 	_filtered_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_filtered_list.add_theme_constant_override("separation",4)
+	_filtered_list.add_theme_constant_override("separation",7)
 	scroll.add_child(_filtered_list)
 
-	var spine := ColorRect.new()
-	spine.color = Color("#84ced2")
-	spine.custom_minimum_size.x = 2
-	spine.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	book.add_child(spine)
-
-	var specimen := _page(book,320,true)
+	var specimen := _page(book,365,true)
 	var specimen_header := HBoxContainer.new()
 	specimen.add_child(specimen_header)
-	_title = _label("",13)
+	_title = _label("",15)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	specimen_header.add_child(_title)
-	_group = _label("",8,MIST)
+	_group = _label("",10,MIST)
 	specimen_header.add_child(_group)
 	var chamber := PanelContainer.new()
 	chamber.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	chamber.custom_minimum_size.y = 176
-	chamber.add_theme_stylebox_override("panel",_plate(Color("#dff6f7"),Color("#acdfe1"),9,1,7,7))
+	chamber.custom_minimum_size.y = 232
+	chamber.add_theme_stylebox_override("panel",_plate(Color("#d5edff"),Color("#8fbde0"),3,1,4,4))
 	specimen.add_child(chamber)
 	chamber.add_child(Hologram.new())
-	_portrait = _image(null,Vector2(164,139))
+	_portrait = _image(null,Vector2(218,173))
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -169,7 +227,7 @@ func _ready() -> void:
 	_bank_row = HBoxContainer.new()
 	_bank_row.add_theme_constant_override("separation",8)
 	specimen.add_child(_bank_row)
-	var bank_label := _label("Свойства",8,MIST)
+	var bank_label := _label("Свойства",9,MIST)
 	bank_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_bank_row.add_child(bank_label)
 	var bank_scroll := ScrollContainer.new()
@@ -187,11 +245,11 @@ func _ready() -> void:
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_END
 	stack.add_child(footer)
-	_hint = _label("",9,MIST)
+	_hint = _label("",10,MIST)
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(_hint)
 	_summon = _button("Призвать",10,true)
-	_summon.custom_minimum_size = Vector2(126,32)
+	_summon.custom_minimum_size = Vector2(152,36)
 	_summon.pressed.connect(_emit_summon)
 	footer.add_child(_summon)
 	hide()
@@ -247,16 +305,17 @@ func _populate_index() -> void:
 	var first := {}
 	for group: String in grouped:
 		if not group.is_empty():
-			_filtered_list.add_child(_label(group,8,MIST))
+			_filtered_list.add_child(_label(group,9,MIST))
 		for entry: Dictionary in grouped[group]:
 			if first.is_empty(): first = entry
 			if _selected.get("id","") == entry["id"]: keep = true
-			var row := _button(str(entry.get("label",entry["id"])),9)
+			var row := _button(str(entry.get("label",entry["id"])),10)
 			row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			row.custom_minimum_size.y = 38
-			row.icon = entry.get("icon") as Texture2D
-			row.add_theme_constant_override("icon_max_width",27)
-			row.add_theme_constant_override("h_separation",7)
+			row.custom_minimum_size.y = 44
+			row.icon = entry.get("icon",entry.get("portrait")) as Texture2D
+			row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			row.add_theme_constant_override("icon_max_width",34)
+			row.add_theme_constant_override("h_separation",9)
 			row.pressed.connect(_select.bind(entry))
 			row.set_meta("form_id",entry["id"])
 			_filtered_list.add_child(row)
@@ -279,7 +338,7 @@ func _select(entry: Dictionary) -> void:
 func _refresh_index() -> void:
 	for child in _filtered_list.get_children():
 		if child is Button:
-			child.add_theme_stylebox_override("normal",_plate(SELECTED if child.get_meta("form_id") == _selected.get("id","") else PAGE,OUTLINE,6,1,8,2))
+			child.add_theme_stylebox_override("normal",_plate(SELECTED if child.get_meta("form_id") == _selected.get("id","") else PAGE,LINE if child.get_meta("form_id") == _selected.get("id","") else OUTLINE,4,1,10,2))
 
 
 func _refresh_options() -> void:
@@ -314,7 +373,7 @@ func _refresh_options() -> void:
 			var tint: Color = value.get("tint",ACTION)
 			chip.add_theme_stylebox_override("panel",_plate(tint,tint.darkened(.19),4,1,0,0))
 			button.add_child(chip)
-			button.add_theme_stylebox_override("pressed",_plate(Color("#9dded6"),ACTION,6,2,7,3))
+			button.add_theme_stylebox_override("pressed",_plate(Color("#a8dafa"),ACTION,6,2,7,3))
 			button.toggle_mode = true
 			button.button_group = group
 			button.set_pressed_no_signal(id == "original")
@@ -388,7 +447,7 @@ func _emit_summon() -> void:
 func _parameter(caption: String, low: float, high: float) -> HSlider:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel",_plate(Color("#e8f7f9"),Color("#acdfe1"),7,1,7,3))
+	card.add_theme_stylebox_override("panel",_plate(SOFT_BLUE,OUTLINE,4,1,7,3))
 	_parameters.add_child(card)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",2)
@@ -406,9 +465,9 @@ func _parameter(caption: String, low: float, high: float) -> HSlider:
 	slider.step = .1
 	slider.custom_minimum_size.y = 18
 	slider.tooltip_text = caption
-	slider.add_theme_stylebox_override("slider",_plate(Color("#c5e1e6"),Color("#c5e1e6"),3,0,2,2))
-	slider.add_theme_stylebox_override("grabber_area",_plate(Color("#78c8cf"),Color("#78c8cf"),3,0,2,2))
-	slider.add_theme_stylebox_override("grabber_area_highlight",_plate(Color("#49a6ae"),Color("#49a6ae"),3,0,2,2))
+	slider.add_theme_stylebox_override("slider",_plate(Color("#b7d5ea"),Color("#b7d5ea"),3,0,2,2))
+	slider.add_theme_stylebox_override("grabber_area",_plate(Color("#74b7e5"),Color("#74b7e5"),3,0,2,2))
+	slider.add_theme_stylebox_override("grabber_area_highlight",_plate(Color("#438fc3"),Color("#438fc3"),3,0,2,2))
 	var dot := GradientTexture2D.new()
 	dot.width = 12
 	dot.height = 12
@@ -439,7 +498,7 @@ func _page(parent: HBoxContainer, width: float, expand: bool) -> VBoxContainer:
 	var page := PanelContainer.new()
 	page.custom_minimum_size.x = width
 	if expand: page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	page.add_theme_stylebox_override("panel",_plate(PAGE,OUTLINE,10,1,9,8))
+	page.add_theme_stylebox_override("panel",_plate(PAGE,OUTLINE,4,1,12,10))
 	parent.add_child(page)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",6)
@@ -470,12 +529,22 @@ func _image(art: Texture2D, extent: Vector2) -> TextureRect:
 func _button(words: String, pts: int, primary := false) -> Button:
 	var button := Button.new()
 	button.text = words
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font",PIXEL)
 	button.add_theme_font_size_override("font_size",pts)
 	for state: String in ["normal","hover","pressed","disabled","focus"]:
-		var fill := ACTION if primary and state == "normal" else (PAGE if state == "normal" else SELECTED)
-		button.add_theme_stylebox_override(state,_plate(fill,OUTLINE,6,1,7,3))
-		button.add_theme_color_override("font_color" if state == "normal" else "font_"+state+"_color",Color.WHITE if primary and state == "normal" else INK)
+		var fill := PAGE if state == "normal" else SELECTED
+		var edge := OUTLINE
+		if primary and state != "disabled":
+			fill = ACTION if state == "normal" else Color("#267ca8")
+			edge = Color("#62badf")
+		if state == "disabled":
+			fill = Color("#e0eef8")
+		if state == "focus":
+			fill = Color.TRANSPARENT
+			edge = LINE
+		button.add_theme_stylebox_override(state,_plate(fill,edge,4,1,9,4))
+		button.add_theme_color_override("font_color" if state == "normal" else "font_"+state+"_color",Color.WHITE if primary else INK)
 	button.add_theme_color_override("font_disabled_color",MIST)
 	return button
 
