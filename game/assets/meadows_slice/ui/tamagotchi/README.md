@@ -1,13 +1,5 @@
-# Tama · cream quadruped
+# Тамагочи в Больших лугах
 
-An idle-only art kit for the creation screen. The five transparent files are
-separately addressable assets: one finished body, two ear pairs and two tails.
+`companion-kit.webp` — нарисованный атлас тела, двух пар ушей и двух хвостов. `meadow_tama_kit.gd` содержит области атласа, точки крепления и три палитры. Один и тот же композит используется в редакторе, окне ухода и в мире. Старые отдельные пробы не используются в игровом маршруте.
 
-Both ear pairs attach behind the same forehead. Both tails root behind the
-same rump. Layer order is tail, ears, body, so the body artwork occludes both
-joints. Coordinate pairs live in meadow_tama_creation.gd. Each option shares
-one character silhouette, lighting direction and line palette. Test all four
-permutations together before adding a new part.
-
-The Meadows creation review does not grant, store or spawn a companion.
-The kit does not contain directional or walking sprites.
+В тестовой сцене Луг выбери Тамагочи в кольце и нажми Enter. Если питомца ещё нет, откроется редактор; после создания — только уход. Кормление лечит до +10 HP, остальные действия меняют настроение. Выпуск использует безопасную точку на той же площадке; отзыв сохраняет того же питомца. Прогресс хранится отдельно от сюжетного сохранения.

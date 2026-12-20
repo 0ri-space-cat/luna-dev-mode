@@ -30,6 +30,7 @@ var _health := 0.0
 var _occupied := false
 var _bounds_cache := {}
 var _meters: Control
+var _feedback: Label
 
 
 func _ready() -> void:
@@ -85,6 +86,7 @@ func _ready() -> void:
 
 	_toggle = _button("Вызвать",Rect2(274,406,154,34),true)
 	_toggle.pressed.connect(func(): toggle_requested.emit())
+	_feedback = _label("",Rect2(27,407,227,35),10)
 	_create = _button("Создать питомца",Rect2(236,406,230,34),true)
 	_create.pressed.connect(func():
 		if not _occupied: create_requested.emit())
@@ -116,6 +118,10 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	show()
 	_close.grab_focus()
 	queue_redraw()
+
+
+func set_feedback(words: String) -> void:
+	_feedback.text = words
 
 
 func update_meters(health: float, satiety: float, mood: float) -> void:

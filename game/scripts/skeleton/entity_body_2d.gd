@@ -75,6 +75,7 @@ var sprinting := false
 var vortex_captured := false
 var stowed := false
 var companion_owner := ""
+var companion_follow_offset := Vector2.ZERO
 var companion_mood := 1.0:
 	set(value):
 		var was_low := companion_mood < 0.5
@@ -954,7 +955,14 @@ func _physics_process(delta: float) -> void:
 		thrust_requested = false
 		swim_intent = 0.0
 		if motion.grounded and not is_attached() and _can_sense_social_target(owner_body):
-			direction = _approach_on_support(owner_body.position, foot_radius() + owner_body.foot_radius() + 14.0)
+			var follow_goal := owner_body.position
+			var separation := foot_radius() + owner_body.foot_radius() + 14.0
+			if not companion_follow_offset.is_zero_approx():
+				var tentative := follow_goal + companion_follow_offset
+				if motion._has_support(tentative,motion.elevation,surfaces,true) and fits_walls_at(tentative,motion.elevation,foot_radius()) and _is_dry(tentative,motion.elevation):
+					follow_goal = tentative
+					separation = 10.0
+			direction = _approach_on_support(follow_goal,separation)
 	elif get_parameter("ai_enabled"):
 		if can_fly() and autonomous_flight_target.is_finite() and not magic_illusion_target.is_finite():
 			var offset := Vector2(autonomous_flight_target.x, autonomous_flight_target.y) - position

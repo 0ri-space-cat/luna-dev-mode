@@ -1,105 +1,141 @@
 extends Control
-## Creation-only preview. All appearances share one body and the same attachment coordinates.
 signal dismissed
 signal creation_requested(appearance: Dictionary)
 
 const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
+const Kit = preload("res://scripts/meadows/meadow_tama_kit.gd")
 const BOX := Vector2(876,484)
-const BODY = preload("res://assets/meadows_slice/ui/tamagotchi/body.webp")
-const EARS := [preload("res://assets/meadows_slice/ui/tamagotchi/ears-pointed.webp"),
-	preload("res://assets/meadows_slice/ui/tamagotchi/ears-round.webp")]
-const TAILS := [preload("res://assets/meadows_slice/ui/tamagotchi/tail-plume.webp"),
-	preload("res://assets/meadows_slice/ui/tamagotchi/tail-curl.webp")]
-const EAR_GEOMETRY := [Rect2(302,24,212,139),Rect2(302,66,205,95)]
-const TAIL_GEOMETRY := [Rect2(26,140,267,266),Rect2(93,220,207,176)]
-const BODY_GEOMETRY := Rect2(200,111,327,396)
-const PROJECTION := Vector2(54,91)
-const PREVIEW_SCALE := .58
-
-var _ear := 0
-var _tail := 0
-var _ear_art: TextureRect
-var _tail_art: TextureRect
-var _body_art: TextureRect
+const STAGE := Rect2(27,76,427,337)
+const STAGE_ART := Rect2(72,105,334,259)
+const PURPLE := Color("#735386")
+var appearance := Kit.DEFAULT.duplicate()
+var _art: TextureRect
 var _ear_tiles: Array[Button] = []
 var _tail_tiles: Array[Button] = []
+var _coat_tiles: Array[Button] = []
+var _pet_name: LineEdit
 var _create: Button
 var _close: Button
+var _notice: Label
+var _can_create := false
+var _phase := 0.0
+var _portraits := {}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	size = BOX
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_label("Создание питомца",Rect2(28,16,650,40),22)
+	_label("Создание питомца",Rect2(28,15,650,40),22)
 	_close = _button("×",Rect2(814,20,36,32))
 	_close.pressed.connect(func(): dismissed.emit())
-	_tail_art = _art(null)
-	_ear_art = _art(null)
-	_body_art = _art(BODY)
-	_place_layer(_body_art,BODY_GEOMETRY)
+	_art = _thumbnail(null,STAGE_ART,self)
+	_art.pivot_offset = Vector2(STAGE_ART.size.x*.5,STAGE_ART.size.y*.91)
 
-	_label("Уши",Rect2(493,81,326,23),14)
-	_label("Хвост",Rect2(493,235,326,23),14)
-	_make_parts(_ear_tiles,EARS,["Острые","Круглые"],112,true)
-	_make_parts(_tail_tiles,TAILS,["Пушистый","Калачиком"],266,false)
-	_create = _button("Создать",Rect2(675,426,161,34),true)
-	_create.pressed.connect(func():
-		if not _create.disabled:
-			creation_requested.emit({"body":"cream_quadruped","ears":_ear,"tail":_tail}))
+	_label("Уши",Rect2(480,76,330,21),13)
+	_label("Хвост",Rect2(480,170,330,21),13)
+	_make_parts(_ear_tiles,Kit.EAR_NAMES,99,true)
+	_make_parts(_tail_tiles,Kit.TAIL_NAMES,193,false)
+	_label("Окрас",Rect2(480,265,330,24),13)
+	for i in Kit.COLORS.size():
+		var tile := _button(Kit.COLOR_NAMES[i],Rect2(480+i*123,293,114,42))
+		tile.toggle_mode = true
+		tile.add_theme_stylebox_override("normal",Warm.plate(Kit.COLORS[i].lightened(.38),Warm.LINE,7))
+		tile.add_theme_stylebox_override("hover",Warm.plate(Kit.COLORS[i].lightened(.54),PURPLE,7))
+		for state in ["pressed","hover_pressed"]:
+			tile.add_theme_stylebox_override(state,Warm.plate(Kit.COLORS[i].lightened(.27),PURPLE,7,2))
+		tile.pressed.connect(_pick.bind("coat",i))
+		_coat_tiles.append(tile)
+	_label("Имя",Rect2(480,345,330,20),13)
+	_pet_name = LineEdit.new()
+	_pet_name.max_length = 20
+	_pet_name.placeholder_text = "Имя питомца"
+	_pet_name.add_theme_font_override("font",Warm.PIXEL)
+	_pet_name.add_theme_font_size_override("font_size",13)
+	_pet_name.add_theme_color_override("font_color",Warm.INK)
+	_pet_name.add_theme_color_override("caret_color",Warm.INK)
+	var paper := Warm.plate(Color("#fffaf0"),Warm.LINE,7,1)
+	paper.content_margin_left = 11
+	paper.content_margin_right = 11
+	_pet_name.add_theme_stylebox_override("normal",paper)
+	_pet_name.add_theme_stylebox_override("focus",Warm.plate(Color.TRANSPARENT,PURPLE,7,2))
+	_place(self,_pet_name,Rect2(480,370,360,37))
+	_pet_name.text_changed.connect(_name_changed)
+	_pet_name.text_submitted.connect(func(_value: String): _confirm())
+	var shuffle := _button("Случайно",Rect2(27,427,136,35))
+	shuffle.pressed.connect(_shuffle)
+	_notice = _label("",Rect2(180,427,483,35),11)
+	_create = _button("Создать",Rect2(675,427,164,35),true)
+	_create.pressed.connect(_confirm)
 	get_viewport().size_changed.connect(_fit)
 	hide()
 
 
 func present(can_create := false) -> void:
-	_ear = 0
-	_tail = 0
-	_sync_appearance()
-	_create.disabled = not can_create
+	_can_create = can_create
+	appearance = Kit.DEFAULT.duplicate()
+	_pet_name.text = appearance.name
+	_notice.text = ""
+	_sync()
 	_fit()
 	show()
 	_close.grab_focus()
 
 
-func _make_parts(tiles: Array[Button], textures: Array, names: Array, y: float, ear: bool) -> void:
+func set_notice(message: String) -> void:
+	_notice.text = message
+
+
+func _name_changed(value: String) -> void:
+	appearance.name = value
+	_notice.text = ""
+	_create.disabled = not _can_create or Kit.clean(appearance).is_empty()
+
+
+func _confirm() -> void:
+	if not _create.disabled:
+		creation_requested.emit(Kit.clean(appearance))
+
+
+func _make_parts(tiles: Array[Button], names: Array, y: float, ears: bool) -> void:
 	for i in names.size():
-		var tile := _button("",Rect2(493+176*i,y,164,103))
+		var tile := _button("",Rect2(480+184*i,y,174,64))
 		tile.toggle_mode = true
-		tile.tooltip_text = names[i]
-		var thumb := _art(textures[i])
-		thumb.reparent(tile,false)
-		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		thumb.position = Vector2(24,7)
-		thumb.size = Vector2(116,65)
-		var title := _label(names[i],Rect2(2,74,160,20),10)
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.reparent(tile,false)
-		tile.pressed.connect(_pick.bind(ear,i))
+		_thumbnail(Kit.thumbnail(ears,i),Rect2(7,6,56,52),tile)
+		_label(names[i],Rect2(66,4,103,54),10,tile)
+		tile.pressed.connect(_pick.bind("ears" if ears else "tail",i))
 		tiles.append(tile)
 
 
-func _pick(ear: bool, index: int) -> void:
-	if ear:
-		_ear = index
-	else:
-		_tail = index
-	_sync_appearance()
+func _pick(key: String, index: int) -> void:
+	appearance[key] = index
+	_sync()
 
 
-func _sync_appearance() -> void:
-	_ear_art.texture = EARS[_ear]
-	_tail_art.texture = TAILS[_tail]
-	_place_layer(_ear_art,EAR_GEOMETRY[_ear])
-	_place_layer(_tail_art,TAIL_GEOMETRY[_tail])
-	for i in _ear_tiles.size():
-		_ear_tiles[i].set_pressed_no_signal(i == _ear)
-	for i in _tail_tiles.size():
-		_tail_tiles[i].set_pressed_no_signal(i == _tail)
+func _shuffle() -> void:
+	var current: int = int(appearance.ears) + 2 * int(appearance.tail) + 4 * int(appearance.coat)
+	var candidate := (current + randi_range(1,11)) % 12
+	appearance.ears = candidate % 2
+	appearance.tail = (candidate >> 1) % 2
+	appearance.coat = candidate >> 2
+	_sync()
 
 
-func _place_layer(layer: TextureRect, geometry: Rect2) -> void:
-	layer.position = PROJECTION + geometry.position*PREVIEW_SCALE
-	layer.size = geometry.size*PREVIEW_SCALE
+func _sync() -> void:
+	var key := "%s%s%s" % [appearance.ears,appearance.tail,appearance.coat]
+	if not _portraits.has(key):
+		_portraits[key] = Kit.composite(appearance)
+	_art.texture = _portraits[key]
+	for i in _ear_tiles.size(): _ear_tiles[i].set_pressed_no_signal(i == appearance.ears)
+	for i in _tail_tiles.size(): _tail_tiles[i].set_pressed_no_signal(i == appearance.tail)
+	for i in _coat_tiles.size(): _coat_tiles[i].set_pressed_no_signal(i == appearance.coat)
+	_name_changed(_pet_name.text)
+
+
+func _process(dt: float) -> void:
+	if not visible: return
+	_phase = fmod(_phase+dt*2,TAU)
+	_art.scale.y = 1.0+sin(_phase)*.010
 
 
 func _fit() -> void:
@@ -108,18 +144,24 @@ func _fit() -> void:
 	position = (viewport-BOX*scale)*.5
 
 
-func _art(texture: Texture2D) -> TextureRect:
+func _thumbnail(texture: Texture2D, area: Rect2, parent: Control) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.texture = texture
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(rect)
+	_place(parent,rect,area)
 	return rect
 
 
-func _label(words: String, area: Rect2, pts: int) -> Label:
+func _place(parent: Control, child: Control, area: Rect2) -> void:
+	parent.add_child(child)
+	child.position = area.position
+	child.size = area.size
+
+
+func _label(words: String, area: Rect2, pts: int, parent: Control = null) -> Label:
 	var label := Label.new()
 	label.text = words
 	label.add_theme_font_override("font",Warm.PIXEL)
@@ -127,9 +169,7 @@ func _label(words: String, area: Rect2, pts: int) -> Label:
 	label.add_theme_color_override("font_color",Warm.INK)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(label)
-	label.position = area.position
-	label.size = area.size
+	_place(parent if parent != null else self,label,area)
 	return label
 
 
@@ -137,18 +177,19 @@ func _button(words: String, area: Rect2, primary := false) -> Button:
 	var button := Button.new()
 	button.text = words
 	Warm.button(button,primary)
-	add_child(button)
-	button.position = area.position
-	button.size = area.size
+	_place(self,button,area)
 	return button
 
 
 func _draw() -> void:
 	Warm.frame(self,BOX)
-	draw_line(Vector2(27,63),Vector2(849,63),Warm.LINE,1)
-	draw_style_box(Warm.plate(Color("#fff0c4"),Warm.LINE,9),Rect2(27,78,430,330))
-	draw_style_box(Warm.plate(Warm.VANILLA,Warm.LINE,9),Rect2(477,78,372,330))
-	draw_line(Vector2(494,227),Vector2(830,227),Warm.LINE,1)
-	draw_set_transform(Vector2(267,383),0,Vector2(1,.14))
-	draw_circle(Vector2.ZERO,111,Color("#d49c5445"),true,-1,true)
+	draw_style_box(Warm.plate(Color("#ffe3a2"),Warm.LINE,12),STAGE)
+	var window := Warm.plate(Color("#fff2c5"),Color("#e9bf7e"),64)
+	window.corner_radius_bottom_left = 12
+	window.corner_radius_bottom_right = 12
+	draw_style_box(window,Rect2(83,100,318,252))
+	draw_set_transform(Vector2(241,366),0,Vector2(1,.17))
+	draw_circle(Vector2.ZERO,152,Color("#dca465"),true,-1,true)
+	draw_circle(Vector2(0,-16),152,Color("#fff0c8"),true,-1,true)
 	draw_set_transform(Vector2.ZERO)
+	draw_line(Vector2(467,76),Vector2(467,409),Warm.LINE,1)
