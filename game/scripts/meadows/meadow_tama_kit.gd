@@ -1,5 +1,6 @@
 extends RefCounted
 ## Orthogonal attachment slots; each module is authored art, not a finished portrait.
+const Joint = preload("res://scripts/meadows/meadow_tama_joint.gd")
 const Legacy = preload("res://scripts/meadows/meadow_tama_legacy.gd")
 
 const DATA = preload("res://scripts/meadows/meadow_tama_parts.gd")
@@ -89,18 +90,19 @@ static func geometry(choice: Dictionary) -> Image:
 	var head: Vector2i = HEAD[choice.head]
 	var tail: Vector2i = TAIL[choice.tail]
 	var body_at := Vector2i(299-torso.x,BASELINE-legs.y-torso.y+25)
-	var shoulder := body_at + Vector2i(torso.x-36,25)
+	var shoulder := body_at + Vector2i(torso.x-40,29)
 	var head_at := shoulder-Vector2i(52,head.y-37)
 	var tail_at := body_at + Vector2i(27-tail.x,torso.y/2-tail.y+22)
 	_put(canvas,"tail",choice.tail,tail_at,tail)
-	var hind_x := body_at.x+torso.x/5
-	var front_x := body_at.x+torso.x*73/100
-	# Far feet have the same baseline with a small perspective offset.
-	_put(canvas,"legs",choice.legs,Vector2i(hind_x+14-legs.x/2,BASELINE-legs.y-6),legs,Color("#d3b9df"))
-	_put(canvas,"legs",choice.legs,Vector2i(front_x+13-legs.x/2,BASELINE-legs.y-6),legs,Color("#dcc3e6"))
-	_put(canvas,"legs",choice.legs,Vector2i(hind_x-legs.x/2,BASELINE-legs.y),legs)
-	_put(canvas,"legs",choice.legs,Vector2i(front_x-legs.x/2,BASELINE-legs.y),legs)
+	var hind_x := body_at.x+torso.x*24/100
+	var front_x := body_at.x+torso.x*75/100
+	# The far legs stay behind the silhouette. The near limbs blend into the
+	# flank in front, using the same grounding line, with the far feet staggered.
+	_put(canvas,"legs",choice.legs,Vector2i(hind_x+18-legs.x/2,BASELINE-legs.y-7),legs,Color("#dec7e6"))
+	_put(canvas,"legs",choice.legs,Vector2i(front_x+13-legs.x/2,BASELINE-legs.y-5),legs,Color("#e2cce9"))
 	_put(canvas,"body",choice.body,body_at,torso)
+	_put(canvas,"legs",choice.legs,Vector2i(hind_x-legs.x/2-3,BASELINE-legs.y),legs,Color.WHITE,0,Joint.THIGH)
+	_put(canvas,"legs",choice.legs,Vector2i(front_x-legs.x/2-1,BASELINE-legs.y),legs,Color.WHITE,0,Joint.THIGH)
 	if choice.horns > 0:
 		var hz: int = HORN_HEIGHT[choice.horns] + 14
 		_pair(canvas,"horns",choice.horns-1,Vector2i(head_at.x+head.x/7,head_at.y+11),head.x*3/4,hz)
@@ -108,7 +110,7 @@ static func geometry(choice: Dictionary) -> Image:
 	var floppy: bool = choice.ears == 3
 	var ear_low := head_at.y+(61 if floppy else 30)
 	_pair(canvas,"ears",choice.ears,Vector2i(head_at.x+head.x/15,ear_low),head.x*3/4,ez)
-	_put(canvas,"head",choice.head,head_at,head)
+	_put(canvas,"head",choice.head,head_at,head,Color.WHITE,0,Joint.HEAD)
 	var used := canvas.get_used_rect()
 	# All parts are still projected at one nominal scale; keep the baseline on the stage.
 	return canvas.get_region(Rect2i(used.position.x,used.position.y,used.size.x,BASELINE-used.position.y))
@@ -126,7 +128,7 @@ static func _pair(canvas: Image, slot: String, index: int, anchor: Vector2i, wid
 
 
 static func _put(canvas: Image, slot: String, index: int, at: Vector2i, extent: Vector2i,
-		shade := Color.WHITE, sub := 0) -> void:
+		shade := Color.WHITE, sub := 0, joint := Joint.NONE) -> void:
 	var area := _rect(_regions(slot)[index][sub])
 	if not _pixels.has(slot):
 		_pixels[slot] = _atlas(slot).get_image()
@@ -139,6 +141,7 @@ static func _put(canvas: Image, slot: String, index: int, at: Vector2i, extent: 
 			for x in cel.get_width():
 				var c := cel.get_pixel(x,y)
 				if c.a > 0.0: cel.set_pixel(x,y,c*shade)
+	if joint != Joint.NONE: Joint.stitch(cel,canvas,at,joint)
 	canvas.blend_rect(cel,Rect2i(Vector2i.ZERO,extent),at)
 
 
