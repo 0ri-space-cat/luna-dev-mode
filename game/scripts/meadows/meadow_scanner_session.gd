@@ -3,6 +3,10 @@ extends RefCounted
 const Bank = preload("res://scripts/meadows/meadow_ability_bank.gd")
 const PanelUI = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
 const NAMES := {"FLY":"Парение", "GLOW":"Свечение"}
+const DESCRIPTIONS := {
+	"FLY":"Можно парить над землёй и пересекать разрывы.",
+	"GLOW":"Освещает пространство вокруг носителя.",
+}
 var bank: Bank
 var panel: PanelUI
 var holder: String
@@ -52,7 +56,7 @@ func _rows(data: Dictionary, side: int) -> Array[Dictionary]:
 		var caption: String = NAMES.get(id,id)
 		if counts[id] > 1:
 			caption += " × %d" % counts[id]
-		rows.append({"id":id,"label":caption,"available":available})
+		rows.append({"id":id,"label":caption,"available":available,"description":DESCRIPTIONS.get(id,"")})
 	return rows
 
 

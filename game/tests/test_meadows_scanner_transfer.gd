@@ -7,6 +7,45 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
+func _mouse_button(at: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = at
+	event.pressed = down
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	root.push_input(event,true)
+
+
+func _mouse_motion(at: Vector2, from: Vector2, down: bool) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.relative = at-from
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	root.push_input(event,true)
+
+
+func _drag(from: Control, to: Vector2) -> void:
+	await process_frame
+	await process_frame
+	var start := from.get_global_rect().get_center()
+	_mouse_motion(start, start, false)
+	_mouse_button(start,true)
+	await process_frame
+	var tip := start.lerp(to,.1)
+	_mouse_motion(tip,start,true)
+	await process_frame
+	_mouse_motion(to,tip,true)
+	await process_frame
+	assert(root.gui_is_dragging(),"The tile starts a native mouse drag")
+	_mouse_button(to,false)
+	await process_frame
+	assert(not root.gui_is_dragging())
+
+
+func _stamp(panel: Control, side: int) -> Dictionary:
+	return {"scanner":panel.get_instance_id(),"revision":panel._revision,"target":panel._target_id,"side":side,"id":"FLY"}
+
+
 func _test() -> void:
 	var m = Entry.instantiate()
 	root.add_child(m)
@@ -21,32 +60,47 @@ func _test() -> void:
 	ray.record.set_component("ABILITY_SET",{"instances":{"RAY_ONE":MODULE}})
 	assert(tools.preview("scanner"))
 	session.present(ray,"Скат",null)
-	panel._select(0,"FLY")
+	var stale := _stamp(panel,0)
+	panel._entries[0].button.pressed.emit()
+	assert(panel._description_panel.visible and "разрывы" in panel._description.text)
+	assert(ray.can_fly() and bank.amount(holder,"FLY") == 0, "A click only inspects")
 	panel.close()
-	panel._emit_extract()
+	panel._drop_module(Vector2.ZERO,stale,1)
 	assert(ray.can_fly() and bank.amount(holder,"FLY") == 0)
 	assert(tools.preview("scanner"))
 	session.present(ray,"Скат",null)
-	panel._entries[0].button.pressed.emit()
-	panel._take.pressed.emit()
-	panel._take.pressed.emit()
+	panel._drop_module(Vector2.ZERO,stale,1)
+	assert(ray.can_fly() and bank.amount(holder,"FLY") == 0)
+	var current := _stamp(panel,0)
+	assert(not panel._can_drop_module(Vector2.ZERO,current,0), "Same-side drop is not a transfer")
+	await process_frame
+	await process_frame
+	await _drag(panel._entries[0].button,Vector2(25,25))
+	assert(ray.can_fly() and bank.amount(holder,"FLY") == 0, "Dropping outside cancels")
+	await _drag(panel._entries[0].button,panel._bank_rows.get_child(0).get_global_rect().get_center())
+	panel._drop_module(Vector2.ZERO,current,1)
 	assert(not ray.can_fly() and bank.amount(holder,"FLY") == 1)
 	ray.record.set_component("ABILITY_SET",{"instances":{"RAY_TWO":MODULE}})
 	session.present(ray,"Скат",null)
-	panel._select(0,"FLY")
-	panel._emit_extract()
+	await process_frame
+	await process_frame
+	await _drag(panel._entries[0].button,panel._bank_rows.get_child(1).get_global_rect().get_center())
 	assert(bank.amount(holder,"FLY") == 2 and panel._entries.size() == 1)
-	panel._select(1,"FLY")
+	var old_target := _stamp(panel,1)
 	session.present(fox,"Лисичка",tools._preview_fox_art())
-	panel.embed_requested.emit(ray.entity_id,"FLY")
-	panel._emit_embed()
+	panel._drop_module(Vector2.ZERO,old_target,0)
 	assert(not ray.can_fly() and not fox.can_fly() and bank.amount(holder,"FLY") == 2)
-	panel._select(1,"FLY")
-	panel._give.pressed.emit()
-	panel._give.pressed.emit()
+	await process_frame
+	await process_frame
+	await _drag(panel._entries[0].button,panel._target_rows.get_child(0).get_global_rect().get_center())
 	assert(fox.can_fly() and bank.amount(holder,"FLY") == 1)
-	panel._select(1,"FLY")
-	assert(panel._give.disabled)
+	assert(not panel._can_drop_module(Vector2.ZERO,_stamp(panel,1),0))
+	var capture := OS.get_environment("MEADOWS_SCANNER_PROOF")
+	if not capture.is_empty():
+		panel._select(0,"FLY")
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(capture) == OK)
 	panel.close()
 	assert(not tools.has_window() and m.pause_world.mode.is_empty())
 	# An isolated break in the test floor only. Drive the existing flight input.

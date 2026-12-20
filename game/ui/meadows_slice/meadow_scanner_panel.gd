@@ -19,8 +19,10 @@ var _target_art: TextureRect
 var _target_rows: GridContainer
 var _bank_rows: GridContainer
 var _bank_scroll: ScrollContainer
-var _take: Button
-var _give: Button
+var _description_panel: Panel
+var _description_title: Label
+var _description: Label
+var _revision := 0
 var _selected_id := ""
 var _selected_side := -1
 var _entries: Array[Dictionary] = []
@@ -143,12 +145,19 @@ func _ready() -> void:
 	_place(pill,_target_name,Rect2(3,0,90,25))
 	_target_rows = _grid()
 	_place(target,_target_rows,Rect2(11,254,362,84))
-	_take = _button("Извлечь  →", true)
-	_take.pressed.connect(_emit_extract)
-	_place(target,_take,Rect2(11,359,176,35))
-	_give = _button("←  Внедрить", true)
-	_give.pressed.connect(_emit_embed)
-	_place(target,_give,Rect2(197,359,176,35))
+	_description_panel = _pane(target,Rect2(11,346,362,64),Color("#eff9fd"),11)
+	_description_title = _label("",11,INK)
+	_description_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(_description_panel,_description_title,Rect2(10,4,342,17))
+	_description = _label("",13,INK)
+	_description.remove_theme_font_override("font")
+	_description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_description.add_theme_constant_override("line_spacing",0)
+	_place(_description_panel,_description,Rect2(10,23,342,39))
+	_description_panel.hide()
+	_drop_surface(target,0)
+	_drop_surface(_target_rows,0)
 
 	var bank := _pane(_frame,Rect2(427,85,383,418),WELL,16)
 	_place(bank,_label("Банк свойств",13,INK),Rect2(13,12,354,25))
@@ -158,6 +167,9 @@ func _ready() -> void:
 	_place(bank,_bank_scroll,Rect2(11,45,362,364))
 	_bank_rows = _grid()
 	_bank_scroll.add_child(_bank_rows)
+	_drop_surface(bank,1)
+	_drop_surface(_bank_scroll,1)
+	_drop_surface(_bank_rows,1)
 	hide()
 
 
@@ -197,6 +209,7 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 		return
 	if not visible:
 		_origin = get_viewport().gui_get_focus_owner()
+	_revision += 1
 	_target_id = target_id
 	_target_name.text = target_title if not target_title.is_empty() else "Нет цели"
 	_target_art.texture = _portrait(portrait)
@@ -210,7 +223,7 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 		visible_abilities = abilities
 	_fill(_target_rows,visible_abilities,0)
 	_fill(_bank_rows,bank,1)
-	_update_actions()
+	_show_description()
 	show()
 	_close.grab_focus()
 
@@ -236,6 +249,7 @@ func _portrait(texture: Texture2D) -> Texture2D:
 func close() -> void:
 	if not visible:
 		return
+	_revision += 1
 	hide()
 	if is_instance_valid(_origin) and _origin.is_visible_in_tree():
 		_origin.grab_focus()
@@ -243,36 +257,66 @@ func close() -> void:
 	canceled.emit()
 
 
-func _emit_extract() -> void:
-	if visible and not _take.disabled:
-		extract_requested.emit(_target_id,_selected_id)
-
-
-func _emit_embed() -> void:
-	if visible and not _give.disabled:
-		embed_requested.emit(_target_id,_selected_id)
-
-
 func _select(side: int, ability_id: String) -> void:
 	_selected_side = side
 	_selected_id = ability_id
-	_update_actions()
+	_show_description()
 
 
-func _update_actions() -> void:
-	_take.disabled = true
-	_give.disabled = true
-	_take.visible = _selected_side == 0
-	_give.visible = _selected_side == 1
+func _show_description() -> void:
+	_description_panel.hide()
 	for entry: Dictionary in _entries:
 		var current: bool = entry.side == _selected_side and entry.id == _selected_id
 		var tile: Button = entry.button
 		tile.set_pressed_no_signal(current)
-		if current and entry.available and not _target_id.is_empty():
-			if entry.side == 0:
-				_take.disabled = false
-			else:
-				_give.disabled = false
+		if current and not str(entry.description).is_empty():
+			_description_title.text = entry.label
+			_description.text = entry.description
+			_description_panel.show()
+
+
+func _drop_surface(control: Control, side: int) -> void:
+	control.mouse_filter = Control.MOUSE_FILTER_PASS
+	control.set_drag_forwarding(Callable(),_can_drop_module.bind(side),_drop_module.bind(side))
+
+
+func _drag_module(_at: Vector2, side: int, ability_id: String, tile: Button) -> Variant:
+	if not is_visible_in_tree() or _target_id.is_empty():
+		return null
+	for entry: Dictionary in _entries:
+		if entry.side != side or entry.id != ability_id or not entry.available:
+			continue
+		_select(side,ability_id)
+		var preview := Button.new()
+		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preview.text = entry.label
+		preview.add_theme_stylebox_override("normal",_box(Color("#e6f8fe"),Color("#4c9cbc"),10,2))
+		preview.add_theme_color_override("font_color",INK)
+		preview.add_theme_font_size_override("font_size",14)
+		tile.set_drag_preview(preview)
+		return {"scanner":get_instance_id(),"revision":_revision,"target":_target_id,"side":side,"id":ability_id}
+	return null
+
+
+func _can_drop_module(_at: Vector2, data: Variant, destination: int) -> bool:
+	if not is_visible_in_tree() or not data is Dictionary or data.get("scanner") != get_instance_id() 			or data.get("revision") != _revision or data.get("target") != _target_id or _target_id.is_empty() 			or data.get("side") != 1-destination:
+		return false
+	for entry: Dictionary in _entries:
+		if entry.side == data["side"] and entry.id == data.get("id"):
+			return entry.available
+	return false
+
+
+func _drop_module(at: Vector2, data: Variant, destination: int) -> void:
+	if not _can_drop_module(at,data,destination):
+		return
+	# Invalidate the previous drag before emitting. The session independently
+	# revalidates the actual instance and owns the atomic transfer.
+	_revision += 1
+	if destination == 1:
+		extract_requested.emit(_target_id,data["id"])
+	else:
+		embed_requested.emit(_target_id,data["id"])
 
 
 func _fill(grid: GridContainer, data: Array[Dictionary], side: int) -> void:
@@ -286,6 +330,10 @@ func _fill(grid: GridContainer, data: Array[Dictionary], side: int) -> void:
 		tile.custom_minimum_size = SLOT
 		tile.toggle_mode = true
 		tile.pressed.connect(_select.bind(side,ability_id))
+		tile.focus_entered.connect(_select.bind(side,ability_id))
+		# A click only inspects; the actual move is a cross-panel drop.
+		tile.set_drag_forwarding(_drag_module.bind(side,ability_id,tile),
+			_can_drop_module.bind(side),_drop_module.bind(side))
 		grid.add_child(tile)
 		var title := str(item.get("label",""))
 		var caption := _label(title,14,INK)
@@ -295,11 +343,13 @@ func _fill(grid: GridContainer, data: Array[Dictionary], side: int) -> void:
 		caption.max_lines_visible = 3
 		tile.tooltip_text = title
 		_place(tile,caption,Rect2(5,2,SLOT.x-10,SLOT.y-4))
-		_entries.append({"id":ability_id,"button":tile,"side":side,"available":bool(item.get("available",true))})
+		_entries.append({"id":ability_id,"button":tile,"side":side,"available":bool(item.get("available",true)),
+			"label":title,"description":str(item.get("description",""))})
 	var minimum := 4 if side == 0 else maxi(16,ceili(float(seen.size())/4.0)*4)
 	for i in range(seen.size(),minimum):
 		var empty := _pane(grid,Rect2(Vector2.ZERO,SLOT),HAZE,11)
 		empty.custom_minimum_size = SLOT
+		_drop_surface(empty,side)
 		var dot := ColorRect.new()
 		dot.color = Color("#c2dfe9")
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE

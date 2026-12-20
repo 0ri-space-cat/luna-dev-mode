@@ -71,7 +71,7 @@ func _test() -> void:
 	assert(world.hud.activate_tool("wand"))
 	assert(tools.preview("scanner"))
 	assert(tools.scanner_panel.visible and world.pause_world.mode == "editor")
-	assert(tools.scanner_panel._take.disabled and tools.scanner_panel._give.disabled)
+	assert(not tools.scanner_panel._description_panel.visible)
 	assert(not world.hud.visible)
 	assert(tools.scanner_panel._target_rows.get_child_count() == 4)
 	assert(tools.scanner_panel._bank_rows.get_child_count() == 16)
