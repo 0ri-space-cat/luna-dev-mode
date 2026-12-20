@@ -27,7 +27,7 @@ func _test() -> void:
 	meadow.moon.direction=&"east"
 	meadow.cam.position_smoothing_enabled=false
 	await physics_frame
-	assert(not is_instance_valid(meadow._wand_rain))
+	assert(not is_instance_valid(meadow._edit_size_outline) or not meadow._edit_size_outline.visible)
 	var movie := OS.get_environment("HACK_QA_VIDEO")
 	var take := 0
 	if not movie.is_empty():
@@ -51,8 +51,6 @@ func _test() -> void:
 	meadow._input(click)
 	assert(meadow._target == "MEADOWS_FOX" and meadow.editor.visible)
 	assert(meadow.moon.cast_pose_frame == -1 and meadow.fire.clock < 0.0)
-	var rain = meadow._wand_rain
-	assert(is_instance_valid(rain) and rain.selecting and rain.get_parent() == meadow._fox_cel)
 	assert(meadow._fox_cel.visible)
 	var frozen: Vector2 = fox.position
 	var water: float = meadow._water_seconds
@@ -64,7 +62,7 @@ func _test() -> void:
 		if not preview.is_empty() and i in [3,12,22,32]:
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_png(preview + "/fox-%02d.png" % i)==OK)
-	assert(meadow.editor.modulate.a > .99 and rain.elapsed > .5 and rain.selecting)
+	assert(meadow.editor.modulate.a > .99 and meadow._edit_size_outline.visible and meadow._edit_size_outline.get_parent() == meadow._fox_cel)
 	assert(fox.position == frozen and is_equal_approx(meadow._water_seconds,water))
 	assert(not meadow.commit_target("MEADOWS_FOX",{"material":"METAL"}))
 	assert(not meadow.commit_target("MEADOWS_FOX",{"health":20}))
@@ -84,8 +82,8 @@ func _test() -> void:
 				take+=1
 	assert(meadow.commit_target("MEADOWS_FOX",meadow.editor.pending))
 	assert(not fox.get_parameter("ai_enabled"))
-	assert(meadow._fox_cel.visible and not is_instance_valid(meadow._wand_rain))
-	assert(rain == meadow._revealing_wand_rain and not rain.selecting)
+	assert(meadow._fox_cel.visible and not meadow._edit_size_outline.visible)
+	assert(meadow._fox_cel.material.get_shader_parameter("rain_inking") != true)
 	await physics_frame
 	await physics_frame
 	assert(meadow._water_seconds>water)
@@ -98,13 +96,13 @@ func _test() -> void:
 	var empty: Vector2 = meadow.get_viewport_rect().size * Vector2(.61,.72)
 	assert(meadow.press_tab(empty))
 	meadow.hold_step(3.1)
-	assert(meadow.open_target("MINIMAP") and not is_instance_valid(meadow._wand_rain))
+	assert(meadow.open_target("MINIMAP") and not meadow._edit_size_outline.visible)
 	assert(meadow.commit_target("MINIMAP",{"ZOOM":2}))
 	assert(meadow.hud.zoom_steps==2 and not meadow.editor.visible)
 	if not preview.is_empty():
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(preview + "/fox-after.png")==OK)
-	print("MEADOWS LIVE HACK OK — real fox walks and stops; colored rain, freeze, safe edit, map, resume")
+	print("MEADOWS LIVE HACK OK — real fox walks and stops; outline only, freeze, safe edit, map, resume")
 	meadow.queue_free()
 	await process_frame
 	quit(0)

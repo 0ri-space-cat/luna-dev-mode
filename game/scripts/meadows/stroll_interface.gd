@@ -87,8 +87,6 @@ var _wand_preview_inks := PinkRain.INKS.slice(0, 4)
 var _portal_hint: Control
 var hud:=Hud.new()
 var editor:=Editor.new()
-var _wand_rain: PinkRain
-var _revealing_wand_rain: PinkRain
 var _editor_age := 0.0
 var _size_springs := {}
 var _edit_size_outline: TargetPreview
@@ -425,6 +423,7 @@ func _paint_turtle_spectrum(value: float, new_size := -1.0) -> bool:
 	if stop.is_empty():
 		return false
 	_turtle_paint_fx = PinkRain.new()
+	_turtle_paint_fx.recolor = true
 	_turtle_paint_fx.bind_sprite(_turtle_cel)
 	_turtle_paint_fx.painted.connect(func() -> void:
 		if is_instance_valid(_turtle_cel) and is_instance_valid(_turtle):
@@ -839,7 +838,7 @@ func _process(dt: float) -> void:
 	if _fx.visible:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
-		_fx.material.set_shader_parameter("strength", .14 if is_instance_valid(_wand_rain) and _wand_rain.outline_only else .58)
+		_fx.material.set_shader_parameter("strength", .14 if is_instance_valid(_edit_size_outline) and _edit_size_outline.visible else .58)
 	if editor.visible and not _target.is_empty():
 		_editor_age += dt
 		editor.modulate.a = smoothstep(.08,.38,_editor_age)
@@ -1328,6 +1327,8 @@ func set_hack_backdrop(active: bool) -> void:
 		_fx.material.set_shader_parameter(&"elapsed",0.0)
 		_fx.material.set_shader_parameter(&"strength",0.58)
 	_fx.visible = active
+	if not active and is_instance_valid(_edit_size_outline):
+		_edit_size_outline.hide()
 
 
 func open_target(id: String) -> bool:
@@ -1383,15 +1384,6 @@ func _open_window(id: String, spec: Dictionary, near: Vector2, keep_cast_pose :=
 		moon.show_pose(Vector2.ZERO,0.0,false,actor.motion.elevation)
 	var visual := _visual_for_target(id)
 	var rect := _selection_rect(id,near,null if id == "PORTRAIT" else visual)
-	if is_instance_valid(_revealing_wand_rain):
-		_revealing_wand_rain.hide()
-		_revealing_wand_rain.queue_free()
-	if is_instance_valid(visual) and visual.texture != null:
-		_wand_rain = PinkRain.new()
-		_wand_rain.hold_editor()
-		_wand_rain.outline_only = visual is FaunaSprite or visual is CatSprite
-		_wand_rain.bind_sprite(visual)
-		visual.add_child(_wand_rain)
 	_editor_age = 0.0
 	_size_draft = null
 	_edit_size_ink_clock = 0.0
@@ -1426,7 +1418,7 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 			obstacles.append(hud.slot_visual_rect(i))
 	return obstacles
 
-func close_target(applied := false) -> void:
+func close_target() -> void:
 	var body := entities.get_entity(_target) as EntityBody
 	if is_instance_valid(body) and _size_springs.has(body):
 		_retarget_wand_size(body, float(body.get_parameter("size")))
@@ -1440,14 +1432,6 @@ func close_target(applied := false) -> void:
 	_target=""
 	hud.surveying=false
 	hud.target=""
-	if is_instance_valid(_wand_rain):
-		if applied:
-			_revealing_wand_rain = _wand_rain
-			_wand_rain.release_editor()
-		else:
-			_wand_rain.hide()
-			_wand_rain.queue_free()
-		_wand_rain = null
 	editor.hide()
 	set_hack_backdrop(false)
 	pause_world.finish()
@@ -1587,7 +1571,7 @@ func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
 
 func _step_wand_sizes(dt: float) -> void:
 	var edited := entities.get_entity(_target) as EntityBody if editor.visible else null
-	var visual := _visual_for_target(_target) if is_instance_valid(edited) else null
+	var visual := _visual_for_target(_target) if editor.visible and _target not in ["","PORTRAIT"] else null
 	var editing_fauna := visual is FaunaSprite or visual is CatSprite
 	if editing_fauna:
 		var raw: Variant = editor.pending.get("size")
@@ -1627,12 +1611,18 @@ func _step_wand_sizes(dt: float) -> void:
 		if done and body != edited:
 			art.call("finish_body_size_preview")
 			_size_springs.erase(body)
-	if editing_fauna:
-		if not is_instance_valid(_edit_size_outline):
-			_edit_size_outline = TargetPreview.new()
-			add_child(_edit_size_outline)
-		_edit_size_ink_clock = fposmod(_edit_size_ink_clock + dt, _wand_preview_inks.size() * .8)
-		_edit_size_outline.present(visual, PinkRain.editor_ink(_edit_size_ink_clock, _wand_preview_inks), _shown_body_size(edited))
+	if is_instance_valid(visual):
+		_present_edit_outline(visual, _shown_body_size(edited) if is_instance_valid(edited) else 1.0, dt, _wand_preview_inks)
+	elif is_instance_valid(remote) and remote.mode == "appearance" and is_instance_valid(_fox_cel):
+		_present_edit_outline(_fox_cel, _shown_body_size(_fox), dt, Remote.EDITOR_ROSES)
+
+
+func _present_edit_outline(art: Sprite2D, shown_size: float, dt: float, inks: Array) -> void:
+	if not is_instance_valid(_edit_size_outline):
+		_edit_size_outline = TargetPreview.new()
+		add_child(_edit_size_outline)
+	_edit_size_ink_clock = fposmod(_edit_size_ink_clock + dt, inks.size() * .8)
+	_edit_size_outline.present(art, PinkRain.editor_ink(_edit_size_ink_clock, inks), shown_size)
 
 
 func _submit_wand_editor(id: String, values: Dictionary) -> void:
@@ -1705,7 +1695,7 @@ func commit_target(id: String, values: Dictionary) -> bool:
 		if not _apply_field(id,field,values[field]):
 			editor.reject_value(field, "Не удалось изменить. Объект не принимает это значение.")
 			return false
-	close_target(not values.is_empty())
+	close_target()
 	if id == "BACKPACK" and _bag_capacity.begins_with("-"):
 		var negative := _bag_capacity.substr(1).replace("0","") != ""
 		if not negative:
@@ -2912,16 +2902,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 			return false
 	if values.has("relationship_cards"):
 		body.set_relation_cards(pending_cards)
-	# Let the coloured rain clear before the first painted sleep cel; a full
-	# reveal would hide nearly all of this short transition on a wand edit.
 	if values.has("size"):
 		_retarget_wand_size(body, float(body.get_parameter("size")), before_size)
-	if values.has("asleep") and is_instance_valid(_wand_rain):
-		var art := _visual_for_target(id) as FaunaSprite
-		if is_instance_valid(art):
-			var reveal_time := (PinkRain.LENGTH - PinkRain.REVEAL_AT) / 2.85
-			if not _wand_rain.outline_only:
-				_wand_rain.playback_speed = 2.85
-			art.delay_rest_for_wand(reveal_time)
-	close_target(not values.is_empty())
+	close_target()
 	return true

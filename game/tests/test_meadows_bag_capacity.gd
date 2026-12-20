@@ -27,7 +27,7 @@ func _edit() -> void:
 		if child is Button:
 			actions.append(child.tooltip_text)
 	assert(actions == ["Закрыть", "Сохранить"])
-	assert(not is_instance_valid(meadow._wand_rain), "HUD fields use the compact window, not a world-target effect.")
+	assert(not is_instance_valid(meadow._edit_size_outline), "HUD fields use the compact window, not a world-target effect.")
 	assert(root.get_visible_rect().encloses(meadow.editor.get_global_rect()))
 
 

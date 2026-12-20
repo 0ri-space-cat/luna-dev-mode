@@ -140,6 +140,7 @@ func open_fox(point: Vector2) -> bool:
 	elif art.coat_palette == &"original":
 		fox_hue = -1.0
 	fx = Paint.new()
+	fx.recolor = true
 	fx.hold_editor(EDITOR_ROSES)
 	fx.bind_sprite(art)
 	art.add_child(fx)
@@ -150,6 +151,9 @@ func open_fox(point: Vector2) -> bool:
 
 func _apply_fox(hue: float) -> void:
 	if mode != "appearance" or not is_instance_valid(fx):
+		return
+	if is_equal_approx(hue,fox_hue):
+		cancel()
 		return
 	var art := view._fox_cel as Visual
 	fx.painted.connect(_commit.bind(art,hue),CONNECT_ONE_SHOT)
@@ -172,6 +176,7 @@ func randomize_fox() -> bool:
 		hue = fposmod(hue+.17,1.0)
 	Hue.install(art)
 	fx = Paint.new()
+	fx.recolor = true
 	fx.bind_sprite(art)
 	fx.painted.connect(_commit.bind(art,hue),CONNECT_ONE_SHOT)
 	art.add_child(fx)

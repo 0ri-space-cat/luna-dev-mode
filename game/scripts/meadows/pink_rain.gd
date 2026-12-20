@@ -10,16 +10,8 @@ const START_PRINT := .59
 const PAINT_AT := .94
 const REVEAL_AT := 1.36
 const LENGTH := 1.59
+const RECOLOR_SETTLE := .11
 const EDITOR_PLAYBACK := 1.18
-# Wand fauna: close the editor, drop strips, reprint, then reveal in place.
-const REPRINT_FIRST_CONTACT := .46
-const REPRINT_FULL_INK := .82
-const REPRINT_FADE := 1.10
-const REPRINT_END := 1.62
-const REPRINT_LANES := [
-	Vector3(.50,.45,.00), Vector3(.69,.31,.06), Vector3(.30,.59,.12),
-	Vector3(.60,.62,.18), Vector3(.43,.32,.24), Vector3(.73,.55,.31),
-]
 const INKS := [Color("#ed78c4"), Color("#82d3f0"), Color("#fae6a1"),
 	Color("#b49bef"), Color("#91e6ce"), Color("#f7a8c2")]
 const RAIN := [
@@ -33,7 +25,8 @@ var elapsed := 0.0
 var playback_speed := 1.0
 var committed := false
 var selecting := false
-var outline_only := false
+## Reuse the original fall and full-ink cels on separate clocks.
+var recolor := false
 ## Optional single-sprite print material, exclusive to the Catalog.
 var catalog_print: ShaderMaterial
 var _hold_time := 0.0
@@ -43,7 +36,6 @@ var _stencil := Sprite2D.new()
 var _mat := ShaderMaterial.new()
 var _art_rect := Rect2()
 var _art_rects := {}
-var _reprint_contacts := {}
 var _ink_material: ShaderMaterial
 var _plain_material: ShaderMaterial
 
@@ -75,8 +67,8 @@ func release_editor() -> void:
 	if not selecting:
 		return
 	selecting = false
-	elapsed = 0.0 if outline_only else REVEAL_AT
-	if outline_only:
+	elapsed = 0.0 if recolor else REVEAL_AT
+	if recolor:
 		playback_speed = 1.0
 	advance(0.0)
 
@@ -125,8 +117,8 @@ func _sprite_ink() -> ShaderMaterial:
 
 func _set_ink(rows: Vector2, color: Color) -> void:
 	var layer := _sprite_ink()
-	var active := elapsed >= REPRINT_FIRST_CONTACT and elapsed < REPRINT_END if outline_only \
-		else elapsed >= START_PRINT and elapsed < LENGTH
+	var time := _ink_time()
+	var active := time >= (PAINT_AT if recolor else START_PRINT) and time < LENGTH
 	_stencil.visible = layer == null and catalog_print == null and _target.self_modulate.a <= .001 and active
 	if layer != null:
 		layer.set_shader_parameter(&"rain_inking",active)
@@ -138,8 +130,17 @@ func _set_ink(rows: Vector2, color: Color) -> void:
 
 
 
+func _ink_time() -> float:
+	return elapsed - RECOLOR_SETTLE if recolor else elapsed
+
+
+func paint_time() -> float:
+	return PAINT_AT + (RECOLOR_SETTLE if recolor else 0.0)
+
+
 func _sync_stencil() -> void:
-	if selecting and outline_only:
+	var time := _ink_time()
+	if recolor and selecting:
 		return
 	var tex := _target.texture
 	if tex == null:
@@ -147,105 +148,34 @@ func _sync_stencil() -> void:
 	if _stencil.texture != tex:
 		_stencil.texture = tex
 		if not _art_rects.has(tex):
-			var pixels := tex.get_image()
-			_art_rects[tex] = Rect2(pixels.get_used_rect())
-			if outline_only:
-				_reprint_contacts[tex] = _locate_reprint_contacts(pixels, _art_rects[tex])
+			_art_rects[tex] = Rect2(tex.get_image().get_used_rect())
 		_art_rect = _art_rects[tex]
 	_stencil.flip_h = _target.flip_h
 	_stencil.flip_v = _target.flip_v
 	_stencil.offset = _target.offset
 	_stencil.centered = _target.centered
+	if recolor and time < PAINT_AT:
+		return
 	var dim := tex.get_size()
 	var first := _art_rect.position.y / dim.y
 	var last := _art_rect.end.y / dim.y
-	if outline_only:
-		if elapsed >= REPRINT_FIRST_CONTACT:
-			_sync_reprint_ink(first, last)
-		return
-	var t := clampf((elapsed-START_PRINT)/(PAINT_AT-START_PRINT),0.0,1.0)
+	var t := clampf((time-START_PRINT)/(PAINT_AT-START_PRINT),0.0,1.0)
 	# Full ink also covers the shifted tail/face edge while the pose is held.
 	var top := lerpf(last+.04,first-.04,t)
 	var bottom := 1.0
-	if elapsed >= REVEAL_AT:
-		bottom = lerpf(last+.04,first-.04,clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
+	if time >= REVEAL_AT:
+		bottom = lerpf(last+.04,first-.04,clampf((time-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0))
 	var rows := Vector2(top,bottom)
-	if selecting and elapsed >= PAINT_AT:
+	if selecting and time >= PAINT_AT:
 		_set_ink(rows, editor_ink(_hold_time, _editor_inks))
 		return
-	var c := 0 if elapsed < 1.06 else (1 if elapsed < 1.16 else (2 if elapsed < 1.26 else (3 if elapsed < REVEAL_AT else 0)))
+	var c := 0 if time < 1.06 else (1 if time < 1.16 else (2 if time < 1.26 else (3 if time < REVEAL_AT else 0)))
 	_set_ink(rows,INKS[c])
 	if catalog_print != null:
 		catalog_print.set_shader_parameter(&"ink",INKS[c])
 		catalog_print.set_shader_parameter(&"print_y",lerpf(last+.015,first-.015,t))
 		catalog_print.set_shader_parameter(&"reveal_y",lerpf(last+.018,first-.018,
-			clampf((elapsed-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0)))
-
-
-func _sync_reprint_ink(first: float, last: float) -> void:
-	var coverage := smoothstep(REPRINT_FIRST_CONTACT, REPRINT_FULL_INK, elapsed)
-	var alpha := 1.0 - smoothstep(REPRINT_FADE, REPRINT_END, elapsed)
-	# A brief shimmer in the existing palette, without blinking the body off.
-	var hue := smoothstep(.60, .82, elapsed)
-	var settle := smoothstep(.83, 1.09, elapsed)
-	var color := INKS[0].lerp(INKS[1], hue).lerp(INKS[3], settle)
-	color.a = alpha * (1.0 - .20 * pow(sin(smoothstep(.70,1.03,elapsed) * TAU), 2.0))
-	_set_ink(Vector2(first-.04, lerpf(first-.02, last+.04, coverage)), color)
-
-
-func _locate_reprint_contacts(image: Image, bounds: Rect2) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for lane: Vector3 in REPRINT_LANES:
-		var aim := Vector2i(bounds.position + bounds.size * Vector2(lane.x, lane.y))
-		var nearest := aim
-		var distance := INF
-		# The nearest painted pixel keeps the strip off transparent gaps
-		# between ears, legs or the tail in each real animation cel.
-		for dx in range(-4, 5, 2):
-			var x := clampi(aim.x + dx, 0, image.get_width()-1)
-			for y in range(int(bounds.position.y), int(bounds.end.y)):
-				var pixel := Vector2i(x, y)
-				var gap := aim.distance_squared_to(pixel)
-				if gap < distance and image.get_pixel(x, y).a >= .9:
-					nearest = pixel
-					distance = gap
-		points.append(Vector2(nearest))
-	return points
-
-
-func _draw_reprint_bands() -> void:
-	var tex := _target.texture
-	if not _reprint_contacts.has(tex):
-		return
-	var anchors: PackedVector2Array = _reprint_contacts[tex]
-	var sprite_rect := _target.get_rect()
-	var view_scale := maxf(.001, _target.get_global_transform_with_canvas().y.length())
-	var sky := clampf(_art_rect.size.y * 1.9 * view_scale, 118.0, 360.0) / view_scale
-	for i in REPRINT_LANES.size():
-		var entry: Vector3 = REPRINT_LANES[i]
-		var age := elapsed - entry.z
-		if age <= 0.0:
-			continue
-		var drop := clampf(age / REPRINT_FIRST_CONTACT, 0.0, 1.0)
-		var opacity := smoothstep(0.0,.085,age) * (1.0 - smoothstep(.04,.37,age-REPRINT_FIRST_CONTACT))
-		if opacity <= .001:
-			continue
-		var anchor := anchors[i]
-		if _target.flip_h:
-			anchor.x = tex.get_width() - anchor.x
-		if _target.flip_v:
-			anchor.y = tex.get_height() - anchor.y
-		var tip := sprite_rect.position + anchor - Vector2(0, sky * (1.0 - pow(drop,1.64)))
-		# Settle into a small stripe, then fade without changing position.
-		var tail := minf(62.0 / view_scale, _art_rect.size.y * .51) * lerpf(1.0,.22,smoothstep(.74,1.0,drop))
-		var half := clampf(_art_rect.size.x * (.036+.009*(i%3)) * view_scale, 3.2, 12.0) / view_scale
-		var tilt := half * float(SLOPES[i])
-		var color: Color = INKS[i]
-		color.a = opacity * .92
-		draw_colored_polygon(PackedVector2Array([
-			tip + Vector2(-half,-tail-tilt), tip + Vector2(half,-tail+tilt),
-			tip + Vector2(half,tilt), tip + Vector2(-half,-tilt),
-		]), color)
+			clampf((time-REVEAL_AT)/(LENGTH-REVEAL_AT),0.0,1.0)))
 
 
 static func editor_ink(time: float, inks: Array) -> Color:
@@ -270,10 +200,10 @@ func advance(dt: float) -> void:
 		return
 	elapsed += maxf(dt,0.0)
 	_sync_stencil()
-	if elapsed >= (REPRINT_FULL_INK if outline_only else PAINT_AT) and not committed:
+	if elapsed >= paint_time() and not committed:
 		committed = true
 		painted.emit()
-	if elapsed >= (REPRINT_END if outline_only else LENGTH):
+	if _ink_time() >= LENGTH:
 		finished.emit()
 		queue_free()
 	else:
@@ -281,10 +211,7 @@ func advance(dt: float) -> void:
 
 
 func _draw() -> void:
-	if (selecting and outline_only) or not is_instance_valid(_target) or _target.texture == null:
-		return
-	if outline_only:
-		_draw_reprint_bands()
+	if (recolor and (selecting or elapsed >= paint_time())) or not is_instance_valid(_target) or _target.texture == null:
 		return
 	var sprite_rect := _target.get_rect()
 	var art_left := _art_rect.position.x
@@ -294,9 +221,16 @@ func _draw() -> void:
 	var ground := sprite_rect.position.y + _art_rect.end.y
 	for i in RAIN.size():
 		var entry: Vector4 = RAIN[i]
-		var p := (elapsed-entry.y)/entry.z
-		if p <= 0.0 or p >= 1.0:
+		var age := elapsed - entry.y
+		var p := age / entry.z
+		if p <= 0.0 or (not recolor and p >= 1.0):
 			continue
+		var fade := 1.0 - smoothstep(0.0, RECOLOR_SETTLE, age-entry.z) if recolor else 1.0
+		if fade <= 0.0:
+			continue
+		p = minf(p,1.0)
+		var tint: Color = INKS[i%INKS.size()]
+		tint.a *= fade
 		var x := sprite_rect.position.x + art_left + entry.x*w
 		var y := ground - maxf(330.0,w*1.9)*(1.0-pow(p,1.43))
 		var tail := w * (.37 + .042*(i%3)) * (1.0 - .88*smoothstep(.78,1.0,p))
@@ -305,4 +239,4 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(x-half,y-tail-cut), Vector2(x+half,y-tail+cut),
 			Vector2(x+half,y+cut), Vector2(x-half,y-cut),
-		]),INKS[i%INKS.size()])
+		]),tint)

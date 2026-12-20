@@ -11,5 +11,5 @@ vec3 rain_mix(vec3 sprite_color, vec2 sprite_uv) {
 		* (1.0-smoothstep(rain_rows.y, rain_rows.y+edge, sprite_uv.y));
 	// Replace the RGB on the real sample. Never lay another antialiased
 	// silhouette over it, and never resample the unanimated tail here.
-	return mix(sprite_color, rain_ink.rgb, active * rain_ink.a);
+	return mix(sprite_color, rain_ink.rgb, active);
 }

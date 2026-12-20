@@ -33,7 +33,7 @@ func _test() -> void:
 	meadow.moon.direction = &"east"
 	meadow.cam.position_smoothing_enabled = false
 	await physics_frame
-	assert(not is_instance_valid(meadow._wand_rain))
+	assert(not is_instance_valid(meadow._edit_size_outline))
 	assert(meadow.hud.map_marker("turtle",meadow.map_points()["turtle"])["texture"] != null)
 	if not preview.is_empty():
 		await _capture(preview+"/before.png")
@@ -43,7 +43,7 @@ func _test() -> void:
 	click.position = meadow._hack_pick_rect(turtle).get_center()
 	meadow._input(click)
 	assert(meadow._target == "MEADOWS_TURTLE" and meadow.editor.visible)
-	assert(meadow._wand_rain.selecting and meadow._turtle_cel.visible)
+	assert(meadow._turtle_cel.visible and meadow._turtle_cel.material.get_shader_parameter("rain_inking") != true)
 	var frozen: Vector2 = turtle.position
 	var water: float = meadow._water_seconds
 	for i in 36:
@@ -58,7 +58,7 @@ func _test() -> void:
 	assert(meadow.commit_target("MEADOWS_TURTLE",meadow.editor.pending))
 	assert(meadow.entities.get_entity("MEADOWS_TURTLE") == turtle)
 	assert(is_equal_approx(float(turtle.get_parameter("speed")),.8))
-	assert(meadow._turtle_cel.visible and not is_instance_valid(meadow._wand_rain))
+	assert(meadow._turtle_cel.visible and not meadow._edit_size_outline.visible)
 	var fast_start: Vector2 = turtle.position
 	for i in 13:
 		await physics_frame

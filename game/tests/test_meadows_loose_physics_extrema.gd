@@ -72,7 +72,7 @@ func _test() -> void:
 				is_equal_approx(body.foot_radius(),radius) and world.pause_world.mode == "editor" and
 				world.commands.get_audit_log().size() == audits,"failed edit left original physics, history and window intact"):
 			return
-		world.close_target(false)
+		world.close_target()
 		world.actor.position = SUBJECT + Vector2(130,0)
 		world.actor.motion.reset_on_surface(world.actor.position,0.0)
 	print("MEADOWS LOOSE PHYSICS OK: donut and potion footprint/art, extreme mass/gravity, valid restore, collision rollback")

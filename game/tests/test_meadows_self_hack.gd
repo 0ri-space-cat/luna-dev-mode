@@ -74,8 +74,8 @@ func _test() -> void:
 	assert(meadow.actor.position == initial_position and meadow.pause_world.mode == "editor")
 	_mouse(empty, MOUSE_BUTTON_RIGHT, false)
 	meadow._step_self_hack(meadow.SELF_HACK_WINDUP + .02)
-	assert(meadow.editor.visible and meadow.editor.id == "LUNA" and is_instance_valid(meadow._wand_rain))
-	assert(meadow._wand_rain.selecting and not meadow.hud.surveying and meadow.fire.clock < 0.0)
+	assert(meadow.editor.visible and meadow.editor.id == "LUNA")
+	assert(not meadow.hud.surveying and meadow.fire.clock < 0.0)
 	assert(not meadow.commit_target("LUNA", {"health": 10}))
 	meadow.editor.show_tab("Физика")
 	if not capture.is_empty():

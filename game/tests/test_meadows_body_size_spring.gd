@@ -1,7 +1,6 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 const Spring = preload("res://scripts/meadows/meadow_size_spring.gd")
-const Rain = preload("res://scripts/meadows/pink_rain.gd")
 const Thermal = preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 var scene
 var rate := 60
@@ -79,8 +78,7 @@ func _exercise(body, art, growing: bool) -> void:
 	var saddle: Vector2 = art.saddle_contact()
 	_open(body)
 	await _frames(ceili(rate * .42), true)
-	var ink: Rain = scene._wand_rain
-	assert(ink.outline_only and scene._edit_size_outline.visible)
+	assert(scene._edit_size_outline.visible)
 	assert(art.material.get_shader_parameter("rain_inking") != true)
 	_set_dial("2.7" if growing else "0.66")
 	await _frames(2, true)
@@ -120,14 +118,12 @@ func _exercise(body, art, growing: bool) -> void:
 		await _frames(1)
 	assert(not scene.editor.visible, str(scene.editor.validation_error))
 	assert(not scene._edit_size_outline.visible)
-	assert(not ink.selecting and ink.elapsed < .1 and art.material.get_shader_parameter("rain_inking") != true)
+	assert(art.material.get_shader_parameter("rain_inking") != true)
 	assert(is_equal_approx(float(body.get_parameter("size")), start_goal))
 	assert(not is_equal_approx(body.foot_radius(),radius))
-	await _frames(ceili(.32 * rate), true)
-	assert(art.material.get_shader_parameter("rain_inking") != true, "Falling strips have not landed yet")
-	await _frames(ceili(.58 * rate), true)
-	assert(art.material.get_shader_parameter("rain_inking") == true, "Paint the live silhouette after contact")
-	await _frames(ceili(.80 * rate), true)
+	for i in ceili(.65 * rate):
+		await _frames(1, true)
+		assert(art.material.get_shader_parameter("rain_inking") != true, "Size alone does not reprint the coat")
 	assert(not scene._size_springs.has(body))
 	assert(art.material.get_shader_parameter("rain_inking") != true)
 	print("%s %d fps: peak %.2f%%, paws, shadow, saddle, save and ink OK" % [body.entity_id,rate,100.0*peak/absf(start_goal-before)])
@@ -158,7 +154,7 @@ func _run() -> void:
 	_open(turtle)
 	_set_dial("1.2")
 	await _frames(ceili(rate * .10))
-	scene.close_target(false)
+	scene.close_target()
 	await _frames(ceili(rate * .85))
 	assert(is_equal_approx(float(turtle.get_parameter("size")),saved))
 	assert(turtle.foot_radius() == saved_radius and not scene._size_springs.has(turtle))
