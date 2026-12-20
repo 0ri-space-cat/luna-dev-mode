@@ -48,7 +48,7 @@ const CATALOG_NAMES := {
 	"compass":"Грави-компас", "camera":"Камера", "laptop":"Ноутбук",
 	"hourglass":"Песочные\nчасы", "time-button":"Кнопка\nвремени", "mia-lab":"Лаборатория",
 	"lantern":"Фонарь", "catalog":"Каталог", "luna-door":"Дверь",
-	"tamagotchi":"Тамагочи", "bestiary":"Бестиарий", "stamp":"Штамп",
+	"tamagotchi":"Капсула Леи", "bestiary":"Бестиарий", "stamp":"Штамп",
 }
 # Same item/abilities for every profile; approved names and art are presentation only.
 const WAND_PRESENTATION := {
@@ -654,6 +654,10 @@ func catalog_button(screen_point: Vector2, pressed: bool) -> void:
 
 
 func showcase_tool_art(id: String) -> Texture2D:
+	if id == "tamagotchi":
+		var utility = owner_view.utility_artifacts
+		return preload("res://scripts/meadows/leia_capsule_art.gd").texture(
+			is_instance_valid(utility) and utility.capsule.occupied())
 	if not _art.has("showcase/" + id):
 		_art["showcase/" + id] = ToolShowcase.visual(id)
 	return _art.get("showcase/" + id) as Texture2D

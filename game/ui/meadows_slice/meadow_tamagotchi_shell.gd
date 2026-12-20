@@ -6,8 +6,10 @@ signal create_requested
 signal dismissed
 
 const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
+const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
 const FULL := Vector2(702,461)
+const EMPTY_CAPSULE := Vector2(702,335)
 const ROOM := Rect2(27,65,648,247)
 const ACTIONS := ["treat","wash","play","sleep"]
 const NAMES := ["Кормить","Мыть","Играть","Спать"]
@@ -31,6 +33,10 @@ var _occupied := false
 var _bounds_cache := {}
 var _meters: Control
 var _feedback: Label
+var _heading: Label
+var _capsule_mode := false
+var _pulse := 0.0
+var _care_symbol: TextureRect
 
 
 func _ready() -> void:
@@ -38,7 +44,7 @@ func _ready() -> void:
 	custom_minimum_size = FULL
 	size = FULL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_label("Тамагочи",Rect2(27,11,460,43),23)
+	_heading = _label("Тамагочи",Rect2(27,11,460,43),23)
 	_close = _button("×",Rect2(635,17,39,32))
 	_close.tooltip_text = "Закрыть"
 	_close.pressed.connect(func(): dismissed.emit())
@@ -51,6 +57,12 @@ func _ready() -> void:
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title = _label("",Rect2(92,278,266,23),12,true)
 	_empty = _label("Нет питомца",Rect2(70,152,565,33),14,true)
+	_care_symbol = TextureRect.new()
+	_place(_care_symbol,Rect2(303,104,43,43))
+	_care_symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_care_symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_care_symbol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_care_symbol.hide()
 
 	var care_corner := Vector2(425,82)
 	for i in ACTIONS.size():
@@ -99,9 +111,21 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 		health := 1.0, can_create := false) -> void:
 	if not is_node_ready():
 		return
+	_capsule_mode = false
+	custom_minimum_size = FULL
+	size = FULL
+	_heading.text = "Тамагочи"
+	_portrait.material = null
+	_portrait.self_modulate = Color.WHITE
+	_care_symbol.hide()
+	_pulse = 0.0
 	_occupied = not pet_name.is_empty()
 	_title.text = pet_name
 	_empty.visible = not _occupied
+	_empty.text = "Нет питомца"
+	_empty.position.y = 152
+	_portrait.position = Vector2(115,100)
+	_portrait.size = Vector2(219,177)
 	_portrait.texture = _trim(portrait) if _occupied else null
 	update_meters(health,satiety,mood)
 	_meters.visible = _occupied
@@ -120,6 +144,50 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	queue_redraw()
 
 
+func present_capsule(pet_name: String, portrait: Texture2D = null, health := 0.0, satiety := 0.0,
+		mood := 0.0, skin: Material = null, tint := Color.WHITE) -> void:
+	var actions: Array[String] = []
+	if health > 0.0: actions.assign(["treat","wash","play","sleep"])
+	present(pet_name,portrait,satiety,mood,false,actions,false,health)
+	_capsule_mode = true
+	custom_minimum_size = EMPTY_CAPSULE if pet_name.is_empty() else FULL
+	size = custom_minimum_size
+	_fit()
+	_heading.text = "Капсула Леи"
+	_toggle.hide()
+	_create.hide()
+	_empty.text = "Капсула пуста"
+	_empty.position.y = 229 if not _occupied else 152
+	_feedback.text = ""
+	if not _occupied:
+		_portrait.texture = _trim(CapsuleArt.texture(false))
+		_portrait.position = Vector2(269,108)
+		_portrait.size = Vector2(164,108)
+	else:
+		_portrait.position = Vector2(115,100)
+		_portrait.size = Vector2(219,177)
+		if skin != null:
+			_portrait.texture = portrait
+			_portrait.material = skin
+		_portrait.self_modulate = tint
+	queue_redraw()
+
+
+func react_to_care(action: String) -> void:
+	_care_symbol.texture = Icons.get_icon(action)
+	_care_symbol.show()
+	_pulse = 1.15
+	_feedback.text = str({"treat":"Угощение","wash":"Чистые лапки","play":"Поиграли","sleep":"Тихий час"}.get(action,""))
+
+
+func _process(delta: float) -> void:
+	if _pulse <= 0.0 or not visible: return
+	_pulse = maxf(0.0,_pulse-delta)
+	_care_symbol.position.y = 104.0-24.0*(1.15-_pulse)
+	_care_symbol.modulate.a = smoothstep(0.0,.45,_pulse)
+	if _pulse == 0.0: _care_symbol.hide()
+
+
 func set_feedback(words: String) -> void:
 	_feedback.text = words
 
@@ -133,8 +201,9 @@ func update_meters(health: float, satiety: float, mood: float) -> void:
 
 func _fit() -> void:
 	var viewport := get_viewport_rect().size
-	scale = Vector2.ONE * minf(1.0,minf((viewport.x-20.0)/FULL.x,(viewport.y-20.0)/FULL.y))
-	position = (viewport-FULL*scale)*.5
+	var box := EMPTY_CAPSULE if _capsule_mode and not _occupied else FULL
+	scale = Vector2.ONE * minf(1.0,minf((viewport.x-20.0)/box.x,(viewport.y-20.0)/box.y))
+	position = (viewport-box*scale)*.5
 
 
 func _trim(texture: Texture2D) -> Texture2D:
@@ -193,16 +262,20 @@ func _button(words: String, area: Rect2, primary := false) -> Button:
 
 
 func _draw() -> void:
+	var box := EMPTY_CAPSULE if _capsule_mode and not _occupied else FULL
 	# Amber plastic cartridge around the little sunlit room.
-	draw_style_box(Warm.plate(Color("#6135194a"),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),FULL))
-	draw_style_box(Warm.plate(Color("#b86938"),Color("#763b26"),17,2),Rect2(Vector2(0,5),FULL-Vector2(0,5)))
-	draw_style_box(Warm.plate(Color("#f4ac63"),Color("#843e27"),16,2),Rect2(Vector2.ZERO,FULL-Vector2(0,10)))
-	draw_style_box(Warm.plate(Color.TRANSPARENT,Color("#ffce88"),13),Rect2(Vector2(5,5),FULL-Vector2(10,20)))
+	draw_style_box(Warm.plate(Color("#6135194a"),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),box))
+	draw_style_box(Warm.plate(Color("#b86938"),Color("#763b26"),17,2),Rect2(Vector2(0,5),box-Vector2(0,5)))
+	draw_style_box(Warm.plate(Color("#f4ac63"),Color("#843e27"),16,2),Rect2(Vector2.ZERO,box-Vector2(0,10)))
+	draw_style_box(Warm.plate(Color.TRANSPARENT,Color("#ffce88"),13),Rect2(Vector2(5,5),box-Vector2(10,20)))
 	for i in 6:
 		draw_style_box(Warm.plate(Color("#ab653f"),Color.TRANSPARENT,2,0),Rect2(560+9*i,29,3,11))
 	draw_style_box(Warm.plate(Color("#9b5836"),Color("#773e29"),10,2),ROOM)
 	var inside := ROOM.grow(-6)
 	draw_style_box(Warm.plate(Color("#ffe8b5"),Color("#cd8b50"),4),inside)
+	if _capsule_mode and not _occupied:
+		draw_style_box(Warm.plate(Color("#fff2c8"),Color("#efcd87"),7),Rect2(94,92,514,187))
+		return
 	draw_rect(Rect2(36,239,371,64),Color("#ecc087"))
 	draw_line(Vector2(36,239),Vector2(405,239),Color("#d3a168"),2)
 	draw_rect(Rect2(406,74,259,229),Color("#e5b47c"))
@@ -218,6 +291,9 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(105,126),Vector2(119,134),Vector2(337,282),Vector2(241,282)]),Color("#fff6d35c"))
 	draw_set_transform(Vector2(225,273),0.0,Vector2(1,.15))
 	draw_circle(Vector2.ZERO,77,Color("#af75434f"),true,-1,true)
+	if _capsule_mode:
+		draw_arc(Vector2.ZERO,82,0.0,TAU,64,Color("#fff7be"),1.4,true)
+		draw_arc(Vector2.ZERO,97,0.0,TAU,64,Color("#df94476b"),1.0,true)
 	draw_set_transform(Vector2.ZERO)
 
 	var values := [_health,_satiety,_mood]

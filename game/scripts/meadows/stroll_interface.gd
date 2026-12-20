@@ -529,7 +529,7 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 func _tick_demo_fauna(dt: float) -> void:
 	for route_state: Dictionary in _ambient_patrols.values():
 		var body := route_state["body"] as EntityBody
-		if not is_instance_valid(body):
+		if not is_instance_valid(body) or body.stowed:
 			continue
 		if body is FoxBody:
 			continue # The fox body owns its species behavior.
@@ -862,6 +862,8 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 		return null
 	if hud.bag_open and _body_reachable_for_drag(pointer):
 		return null
+	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
+		return utility_artifacts.capsule.aim(pointer)
 	if hud.active_tool() == "remote" and is_instance_valid(remote):
 		return remote.preview_fox(pointer)
 	if hud.active_tool() == "laptop" and is_instance_valid(notebook):
@@ -875,6 +877,7 @@ func _body_reachable_for_drag(pointer: Vector2) -> bool:
 
 
 func _click_edit(point: Vector2) -> bool:
+	if hud.active_tool() == "tamagotchi": return false
 	var body := _preview_body(point)
 	if not is_instance_valid(body):
 		return false
@@ -1206,6 +1209,8 @@ func _selected_pocket() -> bool:
 func _use_equipped_tool(screen: Vector2) -> bool:
 	if not _can_use_scene_controls() or not _drag_id.is_empty() or not screen.is_finite():
 		return false
+	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
+		return utility_artifacts.capsule.use(screen)
 	if is_instance_valid(utility_artifacts) and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
 		return true
 	return request_cast_at(screen)
@@ -2315,7 +2320,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 		return false
 	if not _tool_floor_clear(id,point,height):
 		return false
-	var art := ToolShowcase.visual(id)
+	var art := hud.showcase_tool_art(id)
 	if art == null:
 		return false
 	var anchor := Node2D.new()

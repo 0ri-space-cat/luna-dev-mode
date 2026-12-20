@@ -14,7 +14,7 @@ const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const CatalogSummon = preload("res://scripts/meadows/meadow_catalog_summon.gd")
 const Catalog = preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const TamaCreation = preload("res://ui/meadows_slice/meadow_tama_creation.gd")
-const TamaCompanion = preload("res://scripts/meadows/meadow_tama_companion.gd")
+const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const CareModel = preload("res://scripts/skeleton/tamagotchi_care_2d.gd")
 const Brewing = preload("res://scripts/meadows/meadow_mia_brewing.gd")
 const Lab = preload("res://ui/meadows_slice/meadow_mia_lab_panel.gd")
@@ -38,7 +38,7 @@ const ScannerSession = preload("res://scripts/meadows/meadow_scanner_session.gd"
 var scanner_session: ScannerSession
 var tama_shell := Tama.new()
 var tama_creation := TamaCreation.new()
-var tama_pet := TamaCompanion.new()
+var capsule := Capsule.new()
 var _tama_open := false
 var _tama_hud_visible := true
 var catalog_panel := Catalog.new()
@@ -73,10 +73,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	scanner_session = ScannerSession.new(module_bank, scanner_panel, view.actor.entity_id)
 	add_child(summons)
 	summons.view = view
-	tama_pet.view = view
-	tama_pet.support = summons
-	add_child(tama_pet)
-	tama_pet.restore.call_deferred()
+	capsule.view = view
+	add_child(capsule)
 	overlay.add_child(clock_panel)
 	overlay.add_child(scanner_panel)
 	overlay.add_child(tama_shell)
@@ -93,9 +91,6 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	portals.setup(view)
 	stamp_panel.dismissed.connect(_close_preview)
 	tama_shell.care_requested.connect(_care_for_tama)
-	tama_shell.toggle_requested.connect(_toggle_tama)
-	tama_shell.create_requested.connect(_open_tama_creation)
-	tama_creation.creation_requested.connect(_create_tama)
 	catalog_panel.dismissed.connect(_dismiss_catalog)
 	catalog_panel.summon_requested.connect(_summon_from_catalog)
 	lab_panel.dismissed.connect(_dismiss_lab)
@@ -185,7 +180,7 @@ func resize() -> void:
 
 
 func physics_tick(dt: float) -> void:
-	tama_pet.tick(dt)
+	capsule.tick(dt)
 	compass_feedback = maxf(0.0,compass_feedback-dt)
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
@@ -529,8 +524,7 @@ func _preview_fox_art() -> Texture2D:
 
 
 func open_tamagotchi() -> bool:
-	if view.hud.active_tool() != "tamagotchi" or not view.tool_is_carried("tamagotchi") \
-			or not view._can_use_scene_controls() or has_window():
+	if not capsule.held() or capsule.busy() or not view._can_use_scene_controls() or has_window():
 		return false
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
@@ -539,64 +533,27 @@ func open_tamagotchi() -> bool:
 	_tama_open = true
 	_tama_hud_visible = view.hud.visible
 	view.hud.hide()
-	if tama_pet.occupancy():
-		_present_tama()
+	if not capsule.occupied():
+		tama_shell.present_capsule("")
 	else:
-		_open_tama_creation()
+		var pet := capsule.body
+		tama_shell.present_capsule(pet.record.display_name,capsule.portrait,_tama_health(),
+			capsule.care.hunger_remaining/CareModel.FED_SECONDS,capsule.care.mood,capsule.portrait_skin,capsule.portrait_tint)
 	return true
 
 
-func _open_tama_creation() -> void:
-	if _tama_open and not tama_pet.occupancy():
-		tama_shell.hide()
-		tama_creation.present(true)
-
-
-func _create_tama(choice: Dictionary) -> void:
-	if not _tama_open or not tama_creation.visible:
-		return
-	if not tama_pet.create(choice):
-		tama_creation.set_notice(tama_pet.consume_message())
-		return
-	tama_creation.hide()
-	_present_tama()
-
-
-func _present_tama() -> void:
-	var pet := tama_pet.body
-	var alive: bool = pet.get_parameter("alive")
-	var allowed: Array[String] = []
-	if alive: allowed.assign(["treat","wash","play","sleep"])
-	tama_shell.present(pet.record.display_name,tama_pet.portrait,
-		tama_pet.care.hunger_remaining/CareModel.FED_SECONDS,tama_pet.care.mood,
-		not pet.stowed,allowed,alive,_tama_health())
-	tama_shell.set_feedback(tama_pet.consume_message())
-
-
 func _tama_health() -> float:
-	var pet := tama_pet.body
-	return float(pet.get_parameter("health")) / maxf(1.0, float(pet.get_parameter("max_health")))
-
-
-func _toggle_tama() -> void:
-	if not _tama_open or not tama_shell.visible: return
-	if tama_pet.toggle():
-		_dismiss_tama()
-	else:
-		tama_shell.set_feedback(tama_pet.consume_message())
+	var pet := capsule.body
+	return float(pet.get_parameter("health")) / maxf(1.0,float(pet.get_parameter("max_health")))
 
 
 func _care_for_tama(action: String) -> void:
 	if not _tama_open or not tama_shell.visible:
 		_tama_review_action(action)
 		return
-	if tama_pet.interact(action):
-		tama_shell.update_meters(_tama_health(),tama_pet.care.hunger_remaining/CareModel.FED_SECONDS,tama_pet.care.mood)
-		var message := tama_pet.consume_message()
-		tama_shell.set_feedback(message if not message.is_empty() else
-			{"treat":"Сыт и доволен","wash":"Чистые лапки","play":"Поиграли","sleep":"Тихий час"}.get(action,""))
-	elif action == "sleep":
-		tama_shell.set_feedback("Нужно спокойное место для сна")
+	if capsule.interact(action):
+		tama_shell.update_meters(_tama_health(),capsule.care.hunger_remaining/CareModel.FED_SECONDS,capsule.care.mood)
+		tama_shell.react_to_care(action)
 
 
 func _dismiss_tama() -> void:

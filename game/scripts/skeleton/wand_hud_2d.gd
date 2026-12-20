@@ -2,11 +2,13 @@ extends HBoxContainer
 
 signal spell_selected(slot: int)
 
+const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const TOOL_ICONS := {"wand": "✦", "": "●", "yuki": "⌘", "ori": "▤", "tamagotchi": "♡"}
 const TOOL_NAMES := {"wand": "Палочка", "": "Склянка", "yuki": "Ноутбук Юки",
-	"ori": "Каталог Ори", "tamagotchi": "Тамагочи"}
+	"ori": "Каталог Ори", "tamagotchi": "Капсула Леи"}
 
 var _tool: Label
+var _capsule: TextureRect
 var _slots: Array[Button] = []
 
 
@@ -41,15 +43,25 @@ func _ready() -> void:
 	disk.set_corner_radius_all(24)
 	_tool.add_theme_stylebox_override("normal", disk)
 	add_child(_tool)
+	_capsule = TextureRect.new()
+	_capsule.position = Vector2(3,1)
+	_capsule.size = Vector2(42,46)
+	_capsule.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_capsule.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_capsule.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_capsule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tool.add_child(_capsule)
 	hide()
 
 
-func refresh(tool: String, available: Array[String], magic) -> void:
+func refresh(tool: String, available: Array[String], magic, capsule_full := false) -> void:
 	visible = not available.is_empty()
 	if not visible:
 		return
 	var current: bool = tool in available
-	_tool.text = TOOL_ICONS[tool] if current else "·"
+	_capsule.visible = current and tool == "tamagotchi"
+	_capsule.texture = CapsuleArt.texture(capsule_full) if _capsule.visible else null
+	_tool.text = "" if _capsule.visible else (TOOL_ICONS[tool] if current else "·")
 	_tool.tooltip_text = ("%s · " % TOOL_NAMES[tool] if current else "") + "Колесо меняет инструмент"
 	for slot in _slots.size():
 		var button := _slots[slot]

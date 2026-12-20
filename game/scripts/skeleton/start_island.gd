@@ -1854,7 +1854,7 @@ func _refresh_wand_hud() -> void:
 			or forest_dream_active() or is_inside_backpack() or phantom_active():
 		_wand_hud.hide()
 	else:
-		_wand_hud.refresh(_active_city_tool, _context_tools(), wand_magic)
+		_wand_hud.refresh(_active_city_tool, _context_tools(), wand_magic, _capsule_is_full())
 
 
 func _handle_backpack_mouse(event: InputEventMouse) -> bool:
@@ -1994,6 +1994,7 @@ func _cursor_modal_open() -> bool:
 		or (_yuki_panel != null and _yuki_panel.visible) \
 		or (_ori_panel != null and _ori_panel.visible) \
 		or (_tamagotchi_panel != null and _tamagotchi_panel.visible) \
+		or (is_instance_valid(_leia_capsule_panel) and _leia_capsule_panel.visible) \
 		or (_alchemy_panel != null and _alchemy_panel.visible) \
 		or (_consumable_editor != null and _consumable_editor.visible) \
 		or (_evening_panel != null and _evening_panel.visible) \
@@ -2365,6 +2366,10 @@ var _tamagotchi_care := TamagotchiCare.new()
 const TAMAGOTCHI_FORMS := {"cat": "Котик", "fox": "Лисичка"}
 const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer
+const LeiaCapsulePanel = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
+const LeiaCapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
+var _leia_capsule_panel: LeiaCapsulePanel
+var _leia_capsule_arc: Sprite2D
 # A recalled entity is absent from the live registry; its complete record travels in saves.
 # Slot identity is separate from the durable identity of a created animal.
 var _created_pet_id := ""
@@ -2401,6 +2406,10 @@ func _setup_friend_extra() -> void:
 	_evening_panel.hide()
 	_tamagotchi_panel = TamagotchiPanel.new()
 	$Interface.add_child(_tamagotchi_panel)
+	_leia_capsule_panel = LeiaCapsulePanel.new()
+	$Interface.add_child(_leia_capsule_panel)
+	_leia_capsule_panel.dismissed.connect(_leia_capsule_panel.hide)
+	_leia_capsule_panel.care_requested.connect(_leia_capsule_care)
 
 
 func _tick_leia() -> void:
@@ -2509,7 +2518,7 @@ func _interact_leia() -> bool:
 	if action == "Поговорить с освободившейся Леей":
 		tamagotchi_owned = true
 		_active_city_tool = "tamagotchi"
-		$Interface/SaveNotice.text = "Лея: Я их обожаю. Но иногда хотелось бы иметь хотя бы полметра личного пространства. Получено: Тамагочи."
+		$Interface/SaveNotice.text = "Лея: Я их обожаю. Но иногда хотелось бы иметь хотя бы полметра личного пространства. Получено: Капсула Леи."
 	else:
 		$Interface/SaveNotice.text = "Лея: Смотри, черепашка добралась!"
 	return true
@@ -2799,6 +2808,138 @@ func _open_tamagotchi() -> bool:
 	return true
 
 
+func _capsule_is_full() -> bool:
+	var pet := _active_companion()
+	return is_instance_valid(pet) and pet.stowed
+
+
+func _open_leia_capsule() -> bool:
+	if not _pet_tool_available() or not is_instance_valid(_leia_capsule_panel) or is_instance_valid(_leia_capsule_arc):
+		return false
+	_cancel_cursor_drag()
+	_active_city_tool = "tamagotchi"
+	apply_player_input(Vector2.ZERO)
+	if not _capsule_is_full():
+		_leia_capsule_panel.present_capsule("")
+	else:
+		var pet := _active_companion()
+		var care := tamagotchi_care_status()
+		_leia_capsule_panel.present_capsule(pet.record.display_name, LeiaCapsuleArt.portrait(pet),
+			float(care.health),float(care.fullness),float(care.mood))
+	return true
+
+
+func _leia_capsule_care(action: String) -> void:
+	if _capsule_is_full() and tamagotchi_care_action(action):
+		var care := tamagotchi_care_status()
+		_leia_capsule_panel.update_meters(care.health,care.fullness,care.mood)
+		_leia_capsule_panel.react_to_care(action)
+
+
+func _capsule_wildlife(identity: String, category: String) -> bool:
+	# Story participants and transport anchors cannot be removed from their quest scene.
+	return identity not in [ENTITY_ID,BRIDGE_YETI_ID,PASSERBY,City.RAY] \
+		and category not in ["player","leia","yuki","mia","ori","oni","toffi","chibi_luna","oracle","resident","administrator","wand"]
+
+
+func _capsule_capture_allowed(pet: EntityBody) -> bool:
+	return is_instance_valid(pet) and _capsule_wildlife(pet.entity_id,pet.record.category) \
+		and pet.record.has_role("CREATURE") and pet.visible and not pet.stowed \
+		and not pet.accepts_player_input() and _companion_nearby(pet) and _can_recall_companion(pet) \
+		and _companion_storage_is_safe(pet) and pet.entity_id not in backpack.items
+
+
+func _capsule_pick(pointer: Vector2) -> EntityBody:
+	var chosen: EntityBody
+	var best := INF
+	for identity: String in entities.list_ids():
+		var pet := entities.get_entity(identity) as EntityBody
+		if not _capsule_capture_allowed(pet): continue
+		var gap := pointer-(pet.position-Vector2(0,pet.motion.elevation+pet.body_height()*.43))
+		var radius := maxf(18.0,pet.foot_radius()*1.22)
+		if gap.length_squared() < best and Vector2(gap.x/radius,gap.y/maxf(radius,pet.body_height()*.50)).length_squared() <= 1.0:
+			chosen = pet
+			best = gap.length_squared()
+	return chosen
+
+
+func apply_leia_capsule(pointer: Vector2) -> bool:
+	if not _pet_tool_available() or not pointer.is_finite() or not actor.motion.grounded \
+			or actor.is_attached() or is_instance_valid(_leia_capsule_arc) or _active_city_tool != "tamagotchi":
+		return false
+	var stored := _active_companion()
+	if _capsule_is_full():
+		var height: float = actor.motion.elevation
+		var point := _capsule_land_point(stored,pointer+Vector2(0,height),height)
+		if not point.is_finite(): return false
+		return _throw_leia_capsule(point-Vector2(0,height),true,_capsule_release_at.bind(stored,point,height))
+	var target := _capsule_pick(pointer)
+	if target == null or (stored != null and stored != target): return false
+	return _throw_leia_capsule(target.position-Vector2(0,target.motion.elevation+target.body_height()*.45),
+		false,_capsule_capture.bind(target))
+
+
+func _capsule_land_point(pet: EntityBody, aimed: Vector2, height: float) -> Vector2:
+	for radius: float in [0.0,18.0,36.0,54.0]:
+		for i in (1 if is_zero_approx(radius) else 8):
+			var spot := aimed + Vector2.from_angle(i*TAU/8.0)*radius
+			if _capsule_safe_landing(pet,spot,height): return spot
+	return Vector2.INF
+
+
+func _capsule_safe_landing(pet: EntityBody, point: Vector2, height: float) -> bool:
+	return _phase_scene(point) == _phase_scene(actor.position) and _within_reach(point,height) \
+		and point.distance_to(actor.position) >= actor.foot_radius()+pet.foot_radius()+5.0 \
+		and _friend_safe(pet,point,height)
+
+
+func _throw_leia_capsule(target: Vector2, full: bool, on_arrival: Callable) -> bool:
+	var start: Vector2 = actor.position-Vector2(0,actor.motion.elevation+29)
+	var arc := Sprite2D.new()
+	_leia_capsule_arc = arc
+	arc.texture = LeiaCapsuleArt.texture(full)
+	arc.scale = Vector2.ONE*28.0/float(arc.texture.get_width())
+	arc.z_index = 20
+	arc.position = start
+	add_child(arc)
+	var toss := arc.create_tween()
+	toss.tween_method(func(t: float):
+		arc.position = start.lerp(target,t)-Vector2(0,sin(t*PI)*27.0)
+		arc.rotation = sin(t*PI)*.4
+	,0.0,1.0,.24)
+	toss.tween_callback(func():
+		arc.queue_free()
+		_leia_capsule_arc = null
+		if _pet_tool_available() and _active_city_tool == "tamagotchi": on_arrival.call()
+	)
+	return true
+
+
+func _capsule_capture(pet: EntityBody) -> void:
+	var old := _active_companion()
+	if _capsule_is_full() or not _capsule_capture_allowed(pet) or (old != null and old != pet): return
+	if old == null:
+		_world_pet_id = pet.entity_id
+		_tamagotchi_care = TamagotchiCare.new()
+	_place_friend(pet,SPAWN,0.0)
+	pet.set_stowed(true)
+	_phase_history.forget(pet.entity_id)
+	commands.clear_history()
+	queue_redraw()
+
+
+func _capsule_release_at(pet: EntityBody, point: Vector2, height: float) -> void:
+	if not _capsule_is_full() or _active_companion() != pet or not _capsule_safe_landing(pet,point,height):
+		return
+	_place_friend(pet,point,height)
+	pet.set_stowed(false)
+	pet.companion_owner = ""
+	pet.companion_mood = 1.0
+	_world_pet_id = ""
+	_created_pet_id = ""
+	_tamagotchi_care = TamagotchiCare.new()
+
+
 func _friend_at_cafe(id: String) -> bool:
 	return evening_stage in [2, 3] or (evening_stage == 4 and evening_origins.has(id))
 
@@ -2872,7 +3013,7 @@ func _rare_safe() -> bool:
 		return false
 	if evening_stage in [1, 2, 3] or music_focus or not crystal_observer.luna_eyes_open or is_instance_valid(_debug_editor) or is_instance_valid(administrator) or (ancient_console != null and ancient_console.is_open()):
 		return false
-	for panel in [_profile_panel, _frame_panel, _alchemy_panel, _consumable_editor, _yuki_panel, _ori_panel, _city_tool_panel, _tamagotchi_panel, _evening_panel]:
+	for panel in [_profile_panel, _frame_panel, _alchemy_panel, _consumable_editor, _yuki_panel, _ori_panel, _city_tool_panel, _tamagotchi_panel, _leia_capsule_panel, _evening_panel]:
 		if is_instance_valid(panel) and panel.visible:
 			return false
 	return true
@@ -7818,7 +7959,7 @@ func _physics_process(delta: float) -> void:
 	if ori.ownership > 0:
 		_status.text += "  ·  K: Каталог, L: повтор"
 	if tamagotchi_owned:
-		_status.text += "  ·  Z: Тамагочи"
+		_status.text += "  ·  Z: Капсула Леи"
 	if antimemetic.stage > 0:
 		_status.text += "  ·  F3: Фонарь" + (" ✓" if antimemetic.active else "")
 	if not actor.electric_charge.is_empty():
@@ -7933,7 +8074,8 @@ func _apply_keyboard_input() -> void:
 	if is_instance_valid(_frame_panel) and _frame_panel.visible:
 		apply_player_input(Vector2.ZERO)
 		return
-	if _selecting_world_pet or (is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible):
+	if _selecting_world_pet or (is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible) \
+			or (is_instance_valid(_leia_capsule_panel) and _leia_capsule_panel.visible):
 		apply_player_input(Vector2.ZERO)
 		return
 	if is_instance_valid(_evening_panel) and _evening_panel.visible:
@@ -8669,6 +8811,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_profile_panel.hide()
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(_leia_capsule_panel) and _leia_capsule_panel.visible:
+		if event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
+			_leia_capsule_panel.hide()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_tamagotchi_panel) and _tamagotchi_panel.visible:
 		if event.keycode == KEY_ESCAPE:
 			_tamagotchi_panel.hide()
@@ -8758,7 +8905,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if gravity_pull():
 				get_viewport().set_input_as_handled()
 		KEY_Z:
-			if _open_tamagotchi():
+			if _open_leia_capsule():
 				get_viewport().set_input_as_handled()
 		KEY_K:
 			if _open_ori():
@@ -8813,7 +8960,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif not is_instance_valid(_debug_editor):
 				if _active_city_tool == "tamagotchi" and tamagotchi_owned:
-					if toggle_tamagotchi():
+					if apply_leia_capsule(get_local_mouse_position()):
 						get_viewport().set_input_as_handled()
 				elif _active_city_tool == "ori" and ori.ownership > 0:
 					if not catalog_repeat().is_empty():
@@ -8885,7 +9032,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		KEY_ENTER:
 			if not is_instance_valid(_debug_editor):
-				if _active_city_tool == "tamagotchi" and _open_tamagotchi():
+				if _active_city_tool == "tamagotchi" and _open_leia_capsule():
 					get_viewport().set_input_as_handled()
 				elif _active_city_tool == "ori" and _open_ori():
 					get_viewport().set_input_as_handled()
@@ -10194,6 +10341,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 		restored_companion.set_stowed(stowed)
 	if is_instance_valid(_tamagotchi_panel):
 		_tamagotchi_panel.hide()
+	if is_instance_valid(_leia_capsule_panel):
+		_leia_capsule_panel.hide()
+	if is_instance_valid(_leia_capsule_arc):
+		_leia_capsule_arc.queue_free()
+		_leia_capsule_arc = null
 	evening_stage = int(next_evening["stage"])
 	evening_origins = next_evening["origins"].duplicate(true)
 	_sync_leia_pose()
@@ -10300,7 +10452,8 @@ func _valid_world_pet_snapshot(pet: Variant, data: Dictionary, states: Array) ->
 			return false
 		if entry.get("id") != identity:
 			continue
-		if not entry.get("category") is String or not _world_pet_species(identity, entry["category"]):
+		if not entry.get("category") is String or not (_world_pet_species(identity,entry["category"])
+				or (pet["stowed"] and _capsule_wildlife(identity,entry["category"]) and entry.get("life") is Dictionary and entry["life"].get("alive") == true)):
 			return false
 		if pet["stowed"] and (not attachment is Dictionary or attachment.get("carrier_id") != "" \
 				or not entry.get("motion") is Dictionary or entry["motion"].get("grounded") != true \

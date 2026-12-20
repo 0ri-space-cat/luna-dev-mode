@@ -14,10 +14,9 @@ func _test() -> void:
 	await physics_frame
 	await process_frame
 	var tools = world.utility_artifacts
-	assert(world.hud.activate_tool("tamagotchi"))
-	await _open_tool()
+	assert(tools.preview("tamagotchi_create"))
 	var creator = tools.tama_creation
-	assert(creator.visible and not tools.tama_shell.visible and not creator._create.disabled)
+	assert(creator.visible and not tools.tama_shell.visible and creator._create.disabled)
 	assert(root.get_visible_rect().encloses(creator.get_global_rect()))
 	await _proof("Тамагочи — кошачья форма.png")
 	var id_before: Array = world.entities.list_ids()
@@ -50,62 +49,13 @@ func _test() -> void:
 	assert(creator.appearance.paint != old and creator._pending < 0.0)
 	for slot in Kit.SLOTS: assert(creator.appearance[slot] == forest[slot])
 	await _proof("Тамагочи — общий цвет.png")
-	creator._pet_name.text_changed.emit("  ")
-	assert(creator._create.disabled)
-	creator._pet_name.text = "Лесолень"
-	creator._pet_name.text_changed.emit(creator._pet_name.text)
-	var expected: Dictionary = Kit.clean(creator.appearance)
-	await _click(creator._create)
-	assert(not creator.visible and tools.tama_shell.visible and not tools.tama_shell._create.visible)
-	var pet = tools.tama_pet.body
-	assert(is_instance_valid(pet) and pet.stowed and pet.record.display_name == "Лесолень")
-	assert(world.entities.get_entity(tools.tama_pet.ID) == pet)
-	assert(not tools.tama_pet.create(creator.appearance))
-	assert(pet.record.set_parameter("health",80))
-	await _click(tools.tama_shell._care.treat)
-	assert(int(pet.get_parameter("health")) == 90)
-	await _click(tools.tama_shell._care.wash)
-	await _click(tools.tama_shell._care.play)
-	assert(tools.tama_pet.care.mood >= .95)
-	await _proof("Тамагочи — уход за лесоленем.png")
-	await _click(tools.tama_shell._care.treat)
-	assert(int(pet.get_parameter("health")) == 100)
-	await _click(tools.tama_shell._toggle)
-	assert(not pet.stowed and pet.visible and not tools.has_window())
-	assert(pet.position.distance_to(world.actor.position) > 40.0)
-	var pos: Vector2 = pet.position
-	for i in 45: await physics_frame
-	assert(pos.distance_to(pet.position) > 5.0)
-	await _proof("Тамагочи — лесолень в Лугах.png")
-	await _open_tool()
-	assert(tools.tama_shell.visible and not creator.visible)
-	await _click(tools.tama_shell._care.sleep)
-	assert(pet.sleep_remaining > 0.0)
-	await _click(tools.tama_shell._toggle)
-	assert(pet.stowed and not tools.has_window())
-
-	world.queue_free()
-	await process_frame
-	var reopened = Entry.instantiate()
-	root.add_child(reopened)
-	await physics_frame
-	await process_frame
-	var reloaded = reopened.utility_artifacts.tama_pet
-	assert(is_instance_valid(reloaded.body) and reloaded.body.stowed)
-	assert(reloaded.appearance == expected)
-	assert(int(reloaded.body.get_parameter("health")) == 100)
+	assert(creator._create.disabled and world.entities.list_ids() == id_before)
+	await _click(creator._close)
+	assert(not creator.visible and not tools.has_window())
 	var legacy := Kit.clean({"name":"Плюш","ears":1,"tail":1,"coat":2})
 	assert(not legacy.is_empty() and not Kit.composite(legacy).get_image().is_empty())
-	print("MEADOWS TAMAGOTCHI OK: six separate slots, every module, dye, care, follow, recall, reload and legacy appearance")
+	print("MEADOWS TAMAGOTCHI ARCHIVE OK: modules and color in QA only; no creation on active route")
 	quit()
-
-
-func _open_tool() -> void:
-	var event := InputEventKey.new()
-	event.physical_keycode = KEY_ENTER
-	event.pressed = true
-	root.push_input(event,true)
-	await process_frame
 
 
 func _click(control: Control) -> void:

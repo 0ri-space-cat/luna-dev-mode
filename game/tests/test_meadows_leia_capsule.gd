@@ -1,0 +1,118 @@
+extends SceneTree
+const Scene = preload("res://scenes/meadows/interface_demo.tscn")
+const Art = preload("res://scripts/meadows/leia_capsule_art.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_test")
+
+
+func _test() -> void:
+	root.size = Vector2i(1280,800)
+	var view = Scene.instantiate()
+	view.qa_turtle_enabled = true
+	root.add_child(view)
+	await physics_frame
+	if is_instance_valid(view._turtle_palette_panel):
+		view._turtle_palette_panel.queue_free()
+		view._turtle_palette_panel = null
+	var fox = view._fox
+	var turtle = view._turtle
+	var capsule = view.utility_artifacts.capsule
+	var care = view.utility_artifacts.tama_shell
+	assert(view.hud.activate_tool("tamagotchi"))
+	assert(Art.texture(true) != Art.texture(false))
+	assert(Art.texture(false).get_image().get_used_rect().position.y > 150)
+	assert(Art.texture(true).get_image().get_used_rect().position.y < 20)
+	var out := OS.get_environment("CAPSULE_PROOF")
+	if not out.is_empty():
+		assert(Art.texture(false).get_image().save_png(out.path_join("Капсула пустая.png")) == OK)
+		assert(Art.texture(true).get_image().save_png(out.path_join("Капсула полная.png")) == OK)
+	await _key(KEY_ENTER)
+	assert(care.visible and not care._occupied and not care._create.visible and not care._toggle.visible)
+	assert(not view.utility_artifacts.tama_creation.visible)
+	await _proof("Капсула Леи — пустая.png")
+	await _key(KEY_ESCAPE)
+	_walk_near(view,fox)
+	assert(fox.set_parameter("ai_enabled",false))
+	assert(fox.set_parameter("speed",1.28))
+	assert(fox.record.set_parameter("health",50))
+	var anchor: Vector2 = view._hack_pick_rect(fox).get_center()
+	await _mouse(anchor)
+	assert(capsule.aim(anchor) == fox)
+	await _key(KEY_Q)
+	assert(capsule.busy() and not capsule.occupied())
+	await _key(KEY_Q)
+	await create_timer(.40).timeout
+	assert(capsule.occupied() and capsule.body == fox and fox.stowed and not fox.visible)
+	assert(view.entities.get_entity(fox.entity_id) == fox)
+	assert(view.hud.showcase_tool_art("tamagotchi") == Art.texture(true))
+	await _proof("Капсула Леи — с голограммой.png")
+	await _key(KEY_ENTER)
+	assert(care.visible and care._occupied and not care._create.visible and not care._toggle.visible)
+	assert(care._title.text == fox.record.display_name and care._portrait.texture != null)
+	await _click(care._care.treat)
+	await _click(care._care.play)
+	assert(fox.get_parameter("health") == 60)
+	await _proof("Капсула Леи — уход.png")
+	await _key(KEY_ESCAPE)
+	# A click outside the playable world must not spend the captive.
+	assert(not capsule.use(Vector2(-7,-7)) and capsule.occupied())
+	var point: Vector2 = view.utility_artifacts.summons.find_support(fox.body_size)
+	assert(point.is_finite())
+	await _mouse(root.get_canvas_transform()*point)
+	await _key(KEY_Q)
+	await create_timer(.40).timeout
+	assert(not capsule.occupied() and not fox.stowed and fox.visible)
+	assert(view.entities.get_entity(fox.entity_id) == fox)
+	assert(is_equal_approx(fox.get_parameter("speed"),1.28) and not fox.get_parameter("ai_enabled"))
+	assert(fox.get_parameter("health") == 60 and view.hud.showcase_tool_art("tamagotchi") == Art.texture(false))
+	_walk_near(view,turtle)
+	await _mouse(view._hack_pick_rect(turtle).get_center())
+	await _key(KEY_Q)
+	await create_timer(.40).timeout
+	assert(capsule.occupied() and capsule.body == turtle)
+	print("LEIA CAPSULE MEADOWS OK: empty, aimed Q, one exact creature, HUD states, care, safe release, edited fox and turtle")
+	quit()
+
+
+func _walk_near(view: Node, pet: Node) -> void:
+	var point: Vector2 = pet.position-Vector2(65,0)
+	view.actor.position = point
+	view.actor.motion.reset_on_surface(point,pet.motion.elevation)
+	view.actor.location_id = pet.location_id
+
+
+func _mouse(point: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	root.push_input(event,true)
+	await process_frame
+
+
+func _key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = true
+	root.push_input(event,true)
+	await process_frame
+
+
+func _click(control: Control) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = control.get_global_rect().get_center()
+	event.pressed = true
+	root.push_input(event,true)
+	var up := event.duplicate() as InputEventMouseButton
+	up.pressed = false
+	root.push_input(up,true)
+	await process_frame
+
+
+func _proof(file: String) -> void:
+	var out := OS.get_environment("CAPSULE_PROOF")
+	if out.is_empty(): return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(out.path_join(file)) == OK)
