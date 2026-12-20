@@ -7,10 +7,10 @@ signal module_requested(module_id: String)
 signal committed
 signal dismissed
 
-const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
+const PIXEL = Warm.PIXEL
 const BOX := Vector2(876, 477)
-const INK := Color("#4b3424")
-const LEAF := Color("#647d3e")
+const INK := Warm.INK
 const PARTS := {"skin":"Покров","body":"Тело","head":"Голова","ears":"Уши","paws":"Лапы","tail":"Хвост"}
 const POSES := {"idle":"Покой","walk":"Шаг","run":"Бег","jump":"Прыжок","sleep":"Сон"}
 var _title: Label
@@ -22,8 +22,8 @@ var _selection := {}
 var _cards: GridContainer
 var _card_title: Label
 var _no_options: Label
-var _category_stamp: SlotGlyph
 var _pose_selection := ""
+var _color_label: Label
 var _swatches: HBoxContainer
 var _poses: HBoxContainer
 var _module_rows: VBoxContainer
@@ -35,7 +35,7 @@ var _apply: Button
 func _ready() -> void:
 	size = BOX
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_title = _label("Мастерская",Rect2(24,16,600,27),16)
+	_title = _label("Мастерская",Rect2(24,14,720,30),19)
 	_button("×", Rect2(816,13,35,30)).pressed.connect(func(): dismissed.emit())
 	for key: String in PARTS:
 		var y := 72.0 + _parts.size()*48.0
@@ -53,15 +53,10 @@ func _ready() -> void:
 			_active_slot = key
 			_show_parts())
 		_parts[key] = tab
-	_label("Цвет",Rect2(31,395,61,24),9)
+	_color_label = _label("Цвет",Rect2(31,395,61,24),9)
 	_swatches = _row(Rect2(96,393,173,27))
 	_card_title = _label("",Rect2(637,66,201,23),12)
-	_category_stamp = SlotGlyph.new()
-	_category_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_category_stamp)
-	_category_stamp.position = Vector2(684,120)
-	_category_stamp.size = Vector2(105,105)
-	_no_options = _label("Нет доступных деталей",Rect2(634,243,210,29),9)
+	_no_options = _label("Нет доступных деталей",Rect2(633,177,213,50),9)
 	_no_options.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var part_list := ScrollContainer.new()
 	part_list.position = Vector2(633,102)
@@ -75,8 +70,8 @@ func _ready() -> void:
 	part_list.add_child(_cards)
 	_picture = TextureRect.new()
 	add_child(_picture)
-	_picture.position = Vector2(231,85)
-	_picture.size = Vector2(352,267)
+	_picture.position = Vector2(265,81)
+	_picture.size = Vector2(276,234)
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,11 +80,12 @@ func _ready() -> void:
 	_drawer_button = _button("Способности",Rect2(618,380,215,34))
 	_drawer_button.pressed.connect(func(): _toggle_drawer())
 	_apply = _button("Сохранить",Rect2(681,428,165,33))
+	Warm.button(_apply,true)
 	_apply.pressed.connect(func(): committed.emit())
 	_drawer = Panel.new()
 	_drawer.position = Vector2(624,56)
 	_drawer.size = Vector2(229,316)
-	_drawer.add_theme_stylebox_override("panel",_style(Color("#fff6d8"),Color("#bd8845"),14))
+	_drawer.add_theme_stylebox_override("panel",Warm.plate(Warm.VANILLA,Warm.EDGE,8))
 	add_child(_drawer)
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(16,54)
@@ -111,7 +107,7 @@ func present(pet_name: String, preview: Texture2D, banks: Dictionary = {}, selec
 		modules: Array[Dictionary] = [], can_commit := false) -> void:
 	if not is_node_ready():
 		return
-	_title.text = "Мастерская" if pet_name.is_empty() else pet_name + "  /  Мастерская"
+	_title.text = "Мастерская" if pet_name.is_empty() else "Мастерская / " + pet_name
 	set_preview(preview)
 	_source_banks = banks
 	_selection = selection
@@ -130,6 +126,7 @@ func present(pet_name: String, preview: Texture2D, banks: Dictionary = {}, selec
 		b.add_theme_stylebox_override("pressed",_style(tone.darkened(.1),INK,8))
 		_swatches.add_child(b)
 		b.pressed.connect(func(): color_requested.emit(id))
+	_color_label.visible = _swatches.get_child_count() > 0
 	_clear(_poses)
 	for id: String in POSES:
 		var b := Button.new()
@@ -155,7 +152,7 @@ func present(pet_name: String, preview: Texture2D, banks: Dictionary = {}, selec
 		empty.text = "Банк пуст"
 		empty.add_theme_font_override("font",PIXEL)
 		empty.add_theme_font_size_override("font_size",10)
-		empty.add_theme_color_override("font_color",LEAF)
+		empty.add_theme_color_override("font_color",Warm.MUTED)
 		_module_rows.add_child(empty)
 	_drawer.hide()
 	_drawer_button.text = "Способности"
@@ -193,14 +190,23 @@ func _show_parts() -> void:
 		_cards.add_child(card)
 		card.pressed.connect(func(): part_requested.emit(_active_slot,id))
 	_no_options.visible = _cards.get_child_count() == 0
-	_category_stamp.visible = _no_options.visible
-	_category_stamp.slot = _active_slot
-	_category_stamp.queue_redraw()
 
 
 func set_preview(texture: Texture2D) -> void:
 	if is_instance_valid(_picture):
-		_picture.texture = texture
+		if texture == null or texture is AtlasTexture:
+			_picture.texture = texture
+			return
+		var pixels := texture.get_image()
+		if pixels == null or not pixels.get_used_rect().has_area():
+			_picture.texture = texture
+			return
+		var crop := AtlasTexture.new()
+		crop.atlas = texture
+		crop.region = Rect2(pixels.get_used_rect())
+		crop.filter_clip = true
+		_picture.texture = crop
+		_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 
 func _toggle_drawer() -> void:
@@ -260,52 +266,24 @@ func _style(fill: Color, outline: Color, radius: int) -> StyleBoxFlat:
 
 
 func _skin_button(button: Button) -> void:
-	button.add_theme_font_override("font",PIXEL)
-	button.add_theme_font_size_override("font_size",10)
-	button.add_theme_color_override("font_color",INK)
-	button.add_theme_color_override("font_hover_color",INK)
-	button.add_theme_color_override("font_pressed_color",INK)
-	button.add_theme_color_override("font_disabled_color",Color("#827254"))
-	for state: String in ["normal","hover","pressed","disabled","focus"]:
-		var tone: Color = {"normal":Color("#f7e6bd"),"hover":Color("#fff3d3"),"pressed":Color("#a3af7b"),"disabled":Color("#eee8d7"),"focus":Color("#fff5d5")}[state]
-		button.add_theme_stylebox_override(state,_style(tone,Color("#b9a17c"),8))
+	Warm.button(button,false,10)
 
 
 func _draw() -> void:
-	draw_style_box(_style(Color("#94602c83"),Color("#8c672a00"),19),Rect2(2,7,876,478))
-	draw_style_box(_style(Color("#fbf3dd"),Color("#a66d30"),18),Rect2(Vector2.ZERO,BOX))
-	draw_style_box(_style(Color("#f1ebcf"),Color("#d2be92"),12),Rect2(17,54,170,325))
-	draw_style_box(_style(Color("#fdf5d9"),Color("#d2be92"),12),Rect2(195,54,414,320))
-	draw_style_box(_style(Color("#eeefd9"),Color("#c4cfa4"),12),Rect2(208,67,388,294))
-	draw_style_box(_style(Color("#f8efd9"),Color("#d2be92"),12),Rect2(618,54,238,320))
-	draw_line(Vector2(263,343),Vector2(549,343),Color("#bec09a"),1.0,true)
-	_sprout(Vector2(252,314),1.0)
-	_sprout(Vector2(555,328),-.82)
-
-
-func _sprout(stem: Vector2, d: float) -> void:
-	var shade := Color("#82926445")
-	draw_quadratic_bezier(stem,stem+Vector2(-16*d,-22),stem+Vector2(-11*d,-43),shade,2)
-	draw_quadratic_bezier(stem+Vector2(-8*d,-22),stem+Vector2(-23*d,-24),stem+Vector2(-27*d,-34),shade,2)
-	draw_quadratic_bezier(stem+Vector2(-11*d,-30),stem+Vector2(0,-37),stem+Vector2(5*d,-42),shade,2)
-
-
-func draw_quadratic_bezier(a: Vector2, b: Vector2, c: Vector2, color: Color, width: float) -> void:
-	var curve := PackedVector2Array()
-	for i: int in 13:
-		var t := i/12.0
-		curve.append(a.lerp(b,t).lerp(b.lerp(c,t),t))
-	draw_polyline(curve,color,width,true)
+	Warm.frame(self,BOX)
+	draw_line(Vector2(23,50),Vector2(851,50),Warm.LINE,1)
+	draw_style_box(Warm.plate(Color("#f8e9c6"),Warm.LINE,8),Rect2(17,56,170,323))
+	draw_style_box(Warm.plate(Color("#fff0c1"),Warm.LINE,9),Rect2(195,56,414,318))
+	draw_style_box(Warm.plate(Warm.VANILLA,Warm.LINE,8),Rect2(618,56,238,318))
+	draw_set_transform(Vector2(402,312),0.0,Vector2(1,.17))
+	draw_circle(Vector2.ZERO,94,Color("#d49c5445"),true,-1,true)
+	draw_set_transform(Vector2.ZERO)
 
 
 class SlotGlyph extends Control:
 	var slot := ""
 	func _draw() -> void:
-		var c := Color("#6a7041")
-		if size.x > 40.0:
-			draw_circle(size*.5,size.x*.46,Color("#dfdfb8"))
-			draw_arc(size*.5,size.x*.44,0,TAU,50,Color("#b7bd93"),1.4,true)
-			draw_set_transform(size*.5-Vector2(29,29),0.0,Vector2.ONE*2.5)
+		var c := Color("#9b6336")
 		match slot:
 			"skin": draw_polyline(PackedVector2Array([Vector2(4,17),Vector2(7,8),Vector2(11,11),Vector2(14,5),Vector2(18,9)]),c,2,true)
 			"body":
