@@ -252,22 +252,28 @@ func _guide_star(center: Vector2, radius: float, tint: Color) -> void:
 	_stage.draw_colored_polygon(points,tint)
 
 func _guide_header() -> void:
-	var panel := _step(PAUSE_GUIDE_RECT,18)
-	_stage.draw_colored_polygon(panel,Color("#201630f9"))
+	var panel := _step(PAUSE_GUIDE_RECT,19)
+	_stage.draw_colored_polygon(panel,Color("#241937"))
 	_outline(panel,Color("#d3a2f4"),2)
-	_label("УПРАВЛЕНИЕ",Vector2(491,161),26,TEXT,true)
-	_stage.draw_circle(Vector2(1162,149),18,Color("#ffcbff"),true,-1,true)
-	_stage.draw_circle(Vector2(1169,143),16,Color("#201630"),true,-1,true)
-	_guide_star(Vector2(1171,146),9,Color("#fff3ad"))
-	_guide_star(Vector2(1183,134),4,TEXT)
+	_outline(_step(PAUSE_GUIDE_RECT.grow(-7),14),Color("#604577"),1)
+	_stage.draw_circle(Vector2(504,148),18,Color("#ffcbff"),true,-1,true)
+	_stage.draw_circle(Vector2(511,142),16,Color("#241937"),true,-1,true)
+	_guide_star(Vector2(513,145),9,Color("#fff3ad"))
+	_guide_star(Vector2(525,133),4,TEXT)
+	_label("УПРАВЛЕНИЕ",Vector2(547,159),26,TEXT,true)
+	_guide_star(Vector2(1170,147),12,PINK)
+	_guide_star(Vector2(1149,138),5,CYAN)
 
 func _guide_key(key: String, at: Vector2, tint: Color) -> void:
-	var cap := _step(Rect2(at-Vector2(0,15),Vector2(PAUSE_KEY_WIDTH,31)),5)
-	_stage.draw_colored_polygon(cap,Color("#382855"))
-	_outline(cap,tint,1)
+	var width := PAUSE_KEY_WIDTH if key.length()>2 else 44
+	var cap := _step(Rect2(at-Vector2(0,14),Vector2(width,32)),6)
+	_stage.draw_colored_polygon(cap,tint.darkened(.38))
+	cap = _step(Rect2(at-Vector2(0,16),Vector2(width,30)),6)
+	_stage.draw_colored_polygon(cap,tint)
+	_outline(cap,tint.lightened(.7),1)
 	var size_px := 16 if key.length()>3 else 18
 	var w := ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
-	_label(key,at+Vector2(round((PAUSE_KEY_WIDTH-w)/2),5),size_px,tint)
+	_label(key,at+Vector2(round((width-w)/2.0),5),size_px,Color("#27163e"))
 
 func _paint_pause_guide() -> void:
 	_guide_header()
