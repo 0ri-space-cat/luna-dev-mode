@@ -55,6 +55,7 @@ var camera_change := 0.0
 var _pull_cooldown := 0.0
 var lantern_sprite := Sprite2D.new()
 var lantern_light := PointLight2D.new()
+var _scanner_hud_visible := true
 var _qa_preview := ""
 
 
@@ -434,6 +435,8 @@ func preview(which: String) -> bool:
 	_qa_preview = which
 	match which:
 		"scanner":
+			_scanner_hud_visible = view.hud.visible
+			view.hud.hide()
 			scanner_session.present(view._fox,"Лисичка",_preview_fox_art())
 		"tamagotchi":
 			_present_tama_example()
@@ -484,6 +487,8 @@ func _leave_tama_workshop() -> void:
 func _close_preview() -> void:
 	if _qa_preview.is_empty():
 		return
+	if _qa_preview == "scanner":
+		view.hud.visible = _scanner_hud_visible
 	_qa_preview = ""
 	scanner_session.clear()
 	scanner_panel.hide()

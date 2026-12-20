@@ -1,24 +1,24 @@
-extends CenterContainer
+extends Control
 ## Presentation only: the caller owns permissions, the bank and the actual transfer.
 signal canceled
 signal extract_requested(target_id: String, ability_id: String)
 signal embed_requested(target_id: String, ability_id: String)
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const INK := Color("#143744")
-const FADE := Color("#4a7481")
-const HAZE := Color("#f2feff")
-const EDGE := Color("#89dce4")
-const WASH := Color("#d6edf0")
-const AQUA := Color("#6df2e5")
-const STEEL := Color("#176b77")
+const FOOTPRINT := Vector2(840,532)
+const SLOT := Vector2(84,84)
+const INK := Color("#163d54")
+const EDGE := Color("#8ec7e3")
+const WELL := Color("#e3f2f9")
+const HAZE := Color("#edf8fc")
 
+var _frame: Control
 var _target_id := ""
 var _target_name: Label
 var _target_art: TextureRect
-var _scan: ScanGlass
-var _target_rows: VBoxContainer
-var _bank_rows: VBoxContainer
+var _target_rows: GridContainer
+var _bank_rows: GridContainer
+var _bank_scroll: ScrollContainer
 var _take: Button
 var _give: Button
 var _selected_id := ""
@@ -26,157 +26,162 @@ var _selected_side := -1
 var _entries: Array[Dictionary] = []
 var _close: Button
 var _origin: Control
+var _trimmed := {}
 
 
-class ScanGlass extends Control:
-	var active := false
-	var _seconds := 0.0
+class GlassFrame extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
 
+	func _stepped(rect: Rect2, step: float) -> PackedVector2Array:
+		var q := PackedVector2Array([
+			Vector2(0,20),Vector2(4,20),Vector2(4,13),Vector2(10,13),Vector2(10,7),Vector2(17,7),Vector2(17,0),
+		])
+		var scale_ := step / 20.0
+		for i in q.size():
+			q[i] *= scale_
+		var w := rect.size.x
+		var h := rect.size.y
+		var all := PackedVector2Array()
+		for p in q:
+			all.append(rect.position+p)
+		for i in range(q.size()-1,-1,-1):
+			all.append(rect.position+Vector2(w-q[i].x,q[i].y))
+		for p in q:
+			all.append(rect.position+Vector2(w-p.x,h-p.y))
+		for i in range(q.size()-1,-1,-1):
+			all.append(rect.position+Vector2(q[i].x,h-q[i].y))
+		return all
+
+	func _edge(points: PackedVector2Array, tint: Color, width: float) -> void:
+		var closed := points.duplicate()
+		closed.append(points[0])
+		draw_polyline(closed,tint,width)
+
+	func _draw() -> void:
+		var bounds := Rect2(Vector2(1,1),size-Vector2(2,2))
+		var shadow := _stepped(Rect2(bounds.position+Vector2(1,6),bounds.size),20)
+		draw_colored_polygon(shadow,Color("#174b6960"))
+		var outer := _stepped(bounds,22)
+		draw_colored_polygon(outer,Color("#eaf7fc"))
+		_edge(outer,Color("#3c7c97"),2)
+		_edge(_stepped(bounds.grow(-4),18),Color("#96c6df"),1)
+
+
+class PlatformGlass extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func _process(delta: float) -> void:
-		if active and is_visible_in_tree():
-			_seconds = fposmod(_seconds + delta, 3.2)
-			queue_redraw()
+	func _ellipse(at: Vector2, radius: Vector2) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for i in 73:
+			points.append(at+Vector2.from_angle(float(i)*TAU/72.0)*radius)
+		return points
 
 	func _draw() -> void:
-		var c := size * .5
-		var r := size.x * .5 - 9.0
-		draw_arc(c,r,0.0,TAU,90,Color("#4de6ee46"),8,true)
-		draw_arc(c,r,0.0,TAU,90,Color("#ddffff"),1,true)
-		draw_arc(c,r-6.0,.2,1.35,22,Color("#64e8e94d"),2,true)
-		draw_arc(c,r-5.0,3.8,5.75,22,Color("#b9fff5af"),2,true)
-		for i: int in 24:
-			var u := Vector2.from_angle(i * TAU / 24.0)
-			draw_line(c + u * (r-3.0),c + u * (r-8.0 if i % 6 == 0 else r-5.0),
-				Color("#c2fff5" if i % 6 == 0 else "#93d9e369"),1.0,true)
-		if not active:
-			return
-		var vertical := lerpf(-r+10.0,r-10.0,_seconds/3.2)
-		for i: int in 9:
-			var y := vertical - i
-			var reach := sqrt(maxf(0.0,pow(r-8.0,2)-y*y))
-			if reach > 0.0:
-				draw_line(c + Vector2(-reach,y),c + Vector2(reach,y),
-					Color(.58,1.0,.96,.8 if i == 0 else (9-i)*.024),1.0,true)
-
-
-class SkillGlyph extends Control:
-	func _ready() -> void:
-		custom_minimum_size = Vector2(26,26)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c := size * .5
-		var s := 6.0
-		draw_polyline(PackedVector2Array([c + Vector2(-s,0),c + Vector2(-s/2,-s),
-			c + Vector2(s/2,-s),c + Vector2(s,0),c + Vector2(s/2,s),c + Vector2(-s/2,s),c + Vector2(-s,0)]),
-			Color("#268a91"),1.25,true)
-		draw_circle(c,1.7,Color("#38bfb8"),true,-1,true)
-
-
-class LensBed extends Control:
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c := size * .5
-		var r := size.x * .5 - 5.0
-		draw_circle(c,r+5.0,Color("#b1dbe2"),true,-1,true)
-		draw_circle(c,r,Color("#faffff"),true,-1,true)
-		draw_circle(c,r-3.5,Color("#7fa8b4"),true,-1,true)
-		draw_circle(c,r-7.5,Color("#143c4b"),true,-1,true)
-		draw_circle(c+Vector2(0,3),r-13.0,Color("#174c5c"),true,-1,true)
-		draw_circle(c+Vector2(0,7),r-21.0,Color("#1c5766"),true,-1,true)
-		draw_arc(c,r-14.0,3.65,5.14,25,Color("#507c8c"),4.0,true)
-		for i: int in range(-4,5):
-			var y := i*15.0
-			var reach := sqrt(maxf(0.0,pow(r-11.0,2)-y*y))
-			draw_line(c + Vector2(-reach,y),c + Vector2(reach,y),Color("#8ee7f419"),1,true)
-
-
-class Trace extends Control:
-	var direction := 0
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c := size * .5
-		var tint := Color("#159ca7") if direction != 0 else Color("#81b4c0")
-		draw_line(Vector2(0,c.y),Vector2(size.x,c.y),tint,1.0,true)
-		draw_circle(Vector2(2,c.y),2.0,tint,true,-1,true)
-		draw_circle(Vector2(size.x-2,c.y),2.0,tint,true,-1,true)
-		draw_circle(c,13.0,Color("#dcfaf7"),true,-1,true)
-		draw_circle(c,13.0,tint,false,1.0,true)
-		if direction != 0:
-			var d := float(direction)
-			draw_line(c+Vector2(-6*d,0),c+Vector2(6*d,0),tint,1.6,true)
-			draw_polyline(PackedVector2Array([c+Vector2(1*d,-4),c+Vector2(6*d,0),c+Vector2(1*d,4)]),tint,1.6,true)
-		else:
-			draw_circle(c,2.0,tint,true,-1,true)
-
-
-var _trace: Trace
+		var w := size.x
+		var h := size.y
+		var glass := PackedVector2Array([Vector2(8,0),Vector2(w-8,0),Vector2(w-2,2),Vector2(w,8),
+			Vector2(w,h-8),Vector2(w-2,h-2),Vector2(w-8,h),Vector2(8,h),
+			Vector2(2,h-2),Vector2(0,h-8),Vector2(0,8),Vector2(2,2)])
+		var tones := PackedColorArray()
+		for p in glass:
+			tones.append(Color("#cbe9f8").lerp(Color("#edfaff"),p.y/h))
+		draw_polygon(glass,tones)
+		for x in range(13, int(size.x)-10, 12):
+			for y in range(13,int(size.y)-9,12):
+				draw_circle(Vector2(x,y),.6,Color("#77afcf46"))
+		var c := Vector2(size.x*.5,163)
+		var orbit := _ellipse(c-Vector2(0,64),Vector2(119,52))
+		for i in range(0,72,3):
+			draw_line(orbit[i],orbit[i+1],Color("#82b9db9c"),1,true)
+		var radii := Vector2(125,22)
+		var rim := _ellipse(c,radii)
+		draw_colored_polygon(_ellipse(c+Vector2(0,7),radii),Color("#84c0d8"))
+		draw_colored_polygon(rim,Color("#bde5f6"))
+		draw_polyline(rim,Color("#6aacce"),1,true)
+		for fraction in [.23,.43,.64,.82]:
+			draw_polyline(_ellipse(c,radii*float(fraction)),Color("#f4fcffdc"),1,true)
+		for i in 12:
+			var ray := Vector2.from_angle(float(i)*TAU/12.0)
+			draw_line(c+ray*radii*.14,c+ray*radii,Color("#eafaffce"),1,true)
+		draw_colored_polygon(_ellipse(c+Vector2(0,2),Vector2(46,8)),Color("#6599b13f"))
+		for corner in [Vector2(20,18),Vector2(size.x-20,18),Vector2(20,size.y-28),Vector2(size.x-20,size.y-28)]:
+			var u := Vector2(1 if corner.x < size.x/2 else -1, 1 if corner.y < size.y/2 else -1)
+			draw_polyline(PackedVector2Array([corner+Vector2(0,u.y*13),corner,corner+Vector2(u.x*15,0)]),Color("#72b3d3"),1,true)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var frame := Panel.new()
-	frame.mouse_filter = Control.MOUSE_FILTER_STOP
-	frame.custom_minimum_size = Vector2(600,384)
-	frame.add_theme_stylebox_override("panel",_box(Color("#f7fcff"),Color("#779fab"),15,2,0,0))
-	add_child(frame)
-	var chrome := Panel.new()
-	chrome.add_theme_stylebox_override("panel",_box(Color("#effafe"),Color("#b0e5e9"),13,1,0,0))
-	chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(frame,chrome,Rect2(5,5,590,374))
-	_place(frame,_label("Сканер",16,INK),Rect2(25,15,160,29))
-	var status := Panel.new()
-	status.add_theme_stylebox_override("panel",_box(Color("#7cf4e4"),Color("#36aeaf"),3,1,0,0))
-	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(frame,status,Rect2(504,29,25,5))
-	_close = _button("×",false)
+	_frame = GlassFrame.new()
+	_frame.size = FOOTPRINT
+	add_child(_frame)
+	resized.connect(_fit)
+	_fit()
+	_place(_frame,_label("Сканер",22,INK),Rect2(34,24,280,35))
+	_close = _button("×", false)
 	_close.tooltip_text = "Закрыть"
 	_close.pressed.connect(close)
-	_place(frame,_close,Rect2(546,15,34,32))
+	_place(_frame,_close,Rect2(771,26,34,32))
 	var rule := ColorRect.new()
-	rule.color = Color("#a5cdd7")
+	rule.color = EDGE
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(frame,rule,Rect2(23,54,554,1))
+	_place(_frame,rule,Rect2(30,72,780,1))
 
-	var lens := LensBed.new()
-	_place(frame,lens,Rect2(37,60,208,208))
-	_target_art = _thumbnail(Vector2(132,132))
-	_target_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_place(lens,_target_art,Rect2(38,38,132,132))
-	_scan = ScanGlass.new()
-	_place(lens,_scan,Rect2(0,0,208,208))
-	_target_name = _label("Цель не выбрана",10,INK)
+	var target := _pane(_frame,Rect2(30,85,384,418),WELL,16)
+	var chamber := _pane(target,Rect2(11,11,362,232),Color("#d0ecfa"),8)
+	var platform := PlatformGlass.new()
+	_place(chamber,platform,Rect2(1,1,360,230))
+	_target_art = _thumbnail(Vector2(174,163))
+	_place(chamber,_target_art,Rect2(94,13,174,163))
+	var pill := _pane(chamber,Rect2(132,193,96,25),Color("#f0fbff"),12)
+	_target_name = _label("Цель не выбрана",11,INK)
 	_target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_target_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_place(frame,_target_name,Rect2(22,270,238,16))
-	_target_rows = _compact_list(frame,Rect2(23,289,236,36))
-
-	_trace = Trace.new()
-	_place(frame,_trace,Rect2(241,147,58,40))
-	var rack := Panel.new()
-	rack.add_theme_stylebox_override("panel",_box(Color("#e1f3f6"),Color("#abd4dd"),12,1,0,0))
-	_place(frame,rack,Rect2(301,70,276,255))
-	_place(rack,_label("Банк способностей",10,STEEL),Rect2(12,13,255,16))
-	_bank_rows = _compact_list(rack,Rect2(11,44,254,199))
-
-	_take = _button("Извлечь  →",true)
+	_place(pill,_target_name,Rect2(3,0,90,25))
+	_target_rows = _grid()
+	_place(target,_target_rows,Rect2(11,254,362,84))
+	_take = _button("Извлечь  →", true)
 	_take.pressed.connect(_emit_extract)
-	_place(frame,_take,Rect2(23,336,236,32))
-	_give = _button("←  Внедрить",true)
+	_place(target,_take,Rect2(11,359,176,35))
+	_give = _button("←  Внедрить", true)
 	_give.pressed.connect(_emit_embed)
-	_place(frame,_give,Rect2(301,336,276,32))
+	_place(target,_give,Rect2(197,359,176,35))
+
+	var bank := _pane(_frame,Rect2(427,85,383,418),WELL,16)
+	_place(bank,_label("Банк свойств",13,INK),Rect2(13,12,354,25))
+	_bank_scroll = ScrollContainer.new()
+	_bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bank_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_place(bank,_bank_scroll,Rect2(11,45,362,364))
+	_bank_rows = _grid()
+	_bank_scroll.add_child(_bank_rows)
 	hide()
+
+
+func _fit() -> void:
+	var ratio := minf(1.0, minf((size.x-26.0)/FOOTPRINT.x,(size.y-24.0)/FOOTPRINT.y))
+	ratio = maxf(.1,ratio)
+	_frame.scale = Vector2.ONE*ratio
+	_frame.position = ((size-FOOTPRINT*ratio)*.5).round()
+
+
+func _grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation",8)
+	grid.add_theme_constant_override("v_separation",8)
+	return grid
+
+
+func _pane(parent: Control, bounds: Rect2, tone: Color, radius: int) -> Panel:
+	var panel := Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel",_box(tone,EDGE,radius,1))
+	_place(parent,panel,bounds)
+	return panel
 
 
 func _place(parent: Control, child: Control, bounds: Rect2) -> void:
@@ -185,20 +190,7 @@ func _place(parent: Control, child: Control, bounds: Rect2) -> void:
 	child.size = bounds.size
 
 
-func _compact_list(parent: Control, bounds: Rect2) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_place(parent,scroll,bounds)
-	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.add_theme_constant_override("separation",4)
-	scroll.add_child(rows)
-	return rows
-
-
-## Present a snapshot. For rows use dictionaries: {id, label, icon?, available?}.
-## 'available' is calculated by the caller for the action on that side. Bank
-## entries can always be browsed with no target; trying to apply then stays disabled.
+## Present a snapshot. The caller supplies availability for each action.
 func present(target_id: String, target_title: String, portrait: Texture2D,
 		abilities: Array[Dictionary], bank: Array[Dictionary]) -> void:
 	if not is_node_ready():
@@ -206,10 +198,8 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 	if not visible:
 		_origin = get_viewport().gui_get_focus_owner()
 	_target_id = target_id
-	_target_name.text = target_title if not target_title.is_empty() else "Цель не выбрана"
-	_target_art.texture = portrait
-	_scan.active = not _target_id.is_empty() and portrait != null
-	_scan.queue_redraw()
+	_target_name.text = target_title if not target_title.is_empty() else "Нет цели"
+	_target_art.texture = _portrait(portrait)
 	_selected_id = ""
 	_selected_side = -1
 	_entries.clear()
@@ -218,11 +208,29 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 	var visible_abilities: Array[Dictionary] = []
 	if not target_id.is_empty():
 		visible_abilities = abilities
-	_fill(_target_rows, visible_abilities, 0)
-	_fill(_bank_rows, bank, 1)
+	_fill(_target_rows,visible_abilities,0)
+	_fill(_bank_rows,bank,1)
 	_update_actions()
 	show()
 	_close.grab_focus()
+
+
+func _portrait(texture: Texture2D) -> Texture2D:
+	if texture == null or texture is AtlasTexture:
+		return texture
+	if not _trimmed.has(texture):
+		var pixels := texture.get_image()
+		if pixels == null:
+			return texture
+		var visible_rect := pixels.get_used_rect()
+		if not visible_rect.has_area():
+			return texture
+		var atlas := AtlasTexture.new()
+		atlas.atlas = texture
+		atlas.region = Rect2(visible_rect)
+		atlas.filter_clip = true
+		_trimmed[texture] = atlas
+	return _trimmed[texture]
 
 
 func close() -> void:
@@ -237,12 +245,12 @@ func close() -> void:
 
 func _emit_extract() -> void:
 	if visible and not _take.disabled:
-		extract_requested.emit(_target_id, _selected_id)
+		extract_requested.emit(_target_id,_selected_id)
 
 
 func _emit_embed() -> void:
 	if visible and not _give.disabled:
-		embed_requested.emit(_target_id, _selected_id)
+		embed_requested.emit(_target_id,_selected_id)
 
 
 func _select(side: int, ability_id: String) -> void:
@@ -254,63 +262,53 @@ func _select(side: int, ability_id: String) -> void:
 func _update_actions() -> void:
 	_take.disabled = true
 	_give.disabled = true
-	_trace.direction = 0
+	_take.visible = _selected_side == 0
+	_give.visible = _selected_side == 1
 	for entry: Dictionary in _entries:
 		var current: bool = entry.side == _selected_side and entry.id == _selected_id
-		var row: Button = entry.button
-		row.set_pressed_no_signal(current)
+		var tile: Button = entry.button
+		tile.set_pressed_no_signal(current)
 		if current and entry.available and not _target_id.is_empty():
 			if entry.side == 0:
 				_take.disabled = false
-				_trace.direction = 1
 			else:
 				_give.disabled = false
-				_trace.direction = -1
-
-	_trace.queue_redraw()
 
 
-func _fill(rows: VBoxContainer, data: Array[Dictionary], side: int) -> void:
+func _fill(grid: GridContainer, data: Array[Dictionary], side: int) -> void:
 	var seen := {}
 	for item: Dictionary in data:
-		var ability_id := str(item.get("id", ""))
+		var ability_id := str(item.get("id",""))
 		if ability_id.is_empty() or seen.has(ability_id):
 			continue
 		seen[ability_id] = true
-		var row := _button("", false)
-		row.custom_minimum_size = Vector2(0, 34)
-		row.toggle_mode = true
-		row.pressed.connect(_select.bind(side, ability_id))
-		rows.add_child(row)
-		var bar := HBoxContainer.new()
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bar.offset_left = 6
-		bar.offset_right = -7
-		bar.add_theme_constant_override("separation", 6)
-		row.add_child(bar)
-		var icon := item.get("icon") as Texture2D
-		if icon != null:
-			var art := _thumbnail(Vector2(26, 26))
-			art.texture = icon
-			bar.add_child(art)
-		else:
-			bar.add_child(SkillGlyph.new())
-		var text := _label(str(item.get("label", "")), 10, INK)
-		text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.add_child(text)
-		_entries.append({"id":ability_id, "button":row, "side":side, "available":bool(item.get("available", true))})
-	if seen.is_empty():
-		var empty := _label("Нет способностей" if side == 0 and not _target_id.is_empty() else ("Банк пуст" if side == 1 else "—"), 8, FADE)
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty.custom_minimum_size.y = 34.0
-		rows.add_child(empty)
+		var tile := _button("", false)
+		tile.custom_minimum_size = SLOT
+		tile.toggle_mode = true
+		tile.pressed.connect(_select.bind(side,ability_id))
+		grid.add_child(tile)
+		var title := str(item.get("label",""))
+		var caption := _label(title,14,INK)
+		caption.remove_theme_font_override("font")
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.max_lines_visible = 3
+		tile.tooltip_text = title
+		_place(tile,caption,Rect2(5,2,SLOT.x-10,SLOT.y-4))
+		_entries.append({"id":ability_id,"button":tile,"side":side,"available":bool(item.get("available",true))})
+	var minimum := 4 if side == 0 else maxi(16,ceili(float(seen.size())/4.0)*4)
+	for i in range(seen.size(),minimum):
+		var empty := _pane(grid,Rect2(Vector2.ZERO,SLOT),HAZE,11)
+		empty.custom_minimum_size = SLOT
+		var dot := ColorRect.new()
+		dot.color = Color("#c2dfe9")
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_place(empty,dot,Rect2(41,41,2,2))
 
 
-func _clear(rows: VBoxContainer) -> void:
-	for child: Node in rows.get_children():
-		rows.remove_child(child)
+func _clear(grid: GridContainer) -> void:
+	for child: Node in grid.get_children():
+		grid.remove_child(child)
 		child.queue_free()
 
 
@@ -318,6 +316,7 @@ func _thumbnail(dimensions: Vector2) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.custom_minimum_size = dimensions
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	return rect
@@ -328,40 +327,34 @@ func _label(words: String, px: int, tone: Color) -> Label:
 	label.text = words
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_override("font", PIXEL)
-	label.add_theme_font_size_override("font_size", px)
-	label.add_theme_color_override("font_color", tone)
+	label.add_theme_font_override("font",PIXEL)
+	label.add_theme_font_size_override("font_size",px)
+	label.add_theme_color_override("font_color",tone)
 	return label
 
 
 func _button(words: String, primary: bool) -> Button:
 	var button := Button.new()
 	button.text = words
-	button.custom_minimum_size = Vector2(0, 31)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if primary else Control.SIZE_FILL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_override("font", PIXEL)
-	button.add_theme_font_size_override("font_size", 9)
-	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(key, INK)
-	button.add_theme_color_override("font_disabled_color", FADE)
-	button.add_theme_stylebox_override("normal", _box(AQUA if primary else HAZE, EDGE, 7, 1, 7, 4))
-	button.add_theme_stylebox_override("hover", _box(Color("#a2f5ee"), STEEL, 7, 1, 7, 4))
-	button.add_theme_stylebox_override("pressed", _box(Color("#8fe6e2"), STEEL, 7, 2, 7, 4))
-	button.add_theme_stylebox_override("hover_pressed", _box(Color("#8fe6e2"), STEEL, 7, 2, 7, 4))
-	button.add_theme_stylebox_override("disabled", _box(WASH, Color("#96c2c7"), 7, 1, 7, 4))
-	button.add_theme_stylebox_override("focus", _box(Color.TRANSPARENT, STEEL, 7, 1, 0, 0))
+	button.add_theme_font_override("font",PIXEL)
+	button.add_theme_font_size_override("font_size",11)
+	for key: String in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
+		button.add_theme_color_override(key,INK)
+	button.add_theme_color_override("font_disabled_color",Color("#587383"))
+	button.add_theme_stylebox_override("normal",_box(Color("#c5eaf7") if primary else Color("#f3fcff"),EDGE,10 if words != "×" else 4,1))
+	button.add_theme_stylebox_override("hover",_box(Color("#e1f7fd"),Color("#65a9c8"),10,1))
+	button.add_theme_stylebox_override("pressed",_box(Color("#d1ecfb"),Color("#4290b9"),10,2))
+	button.add_theme_stylebox_override("hover_pressed",_box(Color("#d1ecfb"),Color("#4290b9"),10,2))
+	button.add_theme_stylebox_override("disabled",_box(HAZE,EDGE,10,1))
+	button.add_theme_stylebox_override("focus",_box(Color.TRANSPARENT,Color("#4c9cbc"),7,1))
 	return button
 
 
-func _box(fill: Color, outline: Color, radius: int, line: int, pad_x: int, pad_y: int) -> StyleBoxFlat:
+func _box(fill: Color, outline: Color, radius: int, line: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = outline
 	style.set_border_width_all(line)
 	style.set_corner_radius_all(radius)
-	style.content_margin_left = pad_x
-	style.content_margin_right = pad_x
-	style.content_margin_top = pad_y
-	style.content_margin_bottom = pad_y
 	return style
