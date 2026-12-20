@@ -101,11 +101,6 @@ func _safe(point: Vector2, body_size: float = 1.0) -> bool:
 func begin(form: Dictionary, color_id: String, point: Vector2, settings: Dictionary = {}) -> bool:
 	var child_size := float(settings.get("size",form.get("default_size",1.0)))
 	var child_speed := float(settings.get("speed",form.get("default_speed",2.0)))
-	var sleep: Variant = settings.get("asleep",false)
-	var ai: Variant = settings.get("ai_enabled",true)
-	var relation: Variant = settings.get("luna_relation",null)
-	if not sleep is bool or not ai is bool or (relation != null and relation not in ["NEUTRAL","FRIEND","HOSTILE","AFRAID","LOYAL"]):
-		return false
 	if not is_finite(child_size) or not is_finite(child_speed):
 		return false
 	child_size = snappedf(clampf(child_size,.5,2.0),.1)
@@ -149,14 +144,14 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	rain.playback_speed = 1.75
 	rain.catalog_print = print_material
 	rain.bind_sprite(pending)
-	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed,sleep,ai,relation),CONNECT_ONE_SHOT)
+	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(pending.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	pending.add_child(rain)
 	return true
 
 
 func _materialize(form: Dictionary, coat: StringName, point: Vector2,
-		child_size: float, child_speed: float, sleep: bool, ai: bool, relation: Variant) -> void:
+		child_size: float, child_speed: float) -> void:
 	if not view.tool_is_carried("catalog") or not _safe(point,child_size):
 		return
 	var kind: String = form["id"]
@@ -182,10 +177,5 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		art.set_coat_palette(coat)
 		view.fire.track_body(body,art)
 	body.set_parameter("speed",child_speed)
-	body.set_parameter("ai_enabled",ai)
-	if relation != null:
-		body.set_parameter("luna_relation",relation)
-	if sleep:
-		body.set_parameter("asleep",true)
 	pending.hide()
 	live_id = id

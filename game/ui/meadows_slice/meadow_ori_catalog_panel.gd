@@ -4,7 +4,6 @@ signal dismissed
 signal summon_requested(form_id: String, color_id: String, token_ids: Array[String], settings: Dictionary)
 
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const Remote = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const INK := Color("#163b5b")
 const MIST := Color("#456780")
@@ -15,13 +14,7 @@ const ACTION := Color("#18618b")
 const LINE := Color("#3d95c9")
 const SOFT_BLUE := Color("#dbeefa")
 const CARD_SIZE := Vector2(286,316)
-const RELATIONS := {
-	"NEUTRAL":"Нейтрально",
-	"FRIEND":"Дружелюбие",
-	"HOSTILE":"Враждебность",
-	"AFRAID":"Страх",
-	"LOYAL":"Преданность",
-}
+
 
 var _forms: Array[Dictionary] = []
 var _bank: Array[Dictionary] = []
@@ -46,12 +39,10 @@ var _search: LineEdit
 var _title: Label
 var _group: Label
 var _portrait: TextureRect
-var _wheel: Remote.ColorRing
+var _stage: Hologram
+var _palette: HSlider
 var _color_reset: Button
-var _asleep: CheckButton
-var _ai: CheckButton
-var _relation: OptionButton
-var _bank_detail: Label
+var _colors_header: HBoxContainer
 var _empty_bank: Label
 var _abilities: GridContainer
 var _bank_scroll: ScrollContainer
@@ -103,8 +94,64 @@ class HoloFrame extends PanelContainer:
 			draw_line(Vector2(x-25,y),Vector2(x+25,y),Color("#d1fcff"),2)
 
 
+class PropertyCard extends Button:
+	var property_title: String
+	var description: String
+
+	func _make_custom_tooltip(_for_text: String) -> Object:
+		var panel := PanelContainer.new()
+		var surface := StyleBoxFlat.new()
+		surface.bg_color = PAGE
+		surface.border_color = OUTLINE
+		surface.set_border_width_all(1)
+		surface.set_corner_radius_all(5)
+		surface.shadow_color = Color("#163b5b30")
+		surface.shadow_size = 3
+		surface.shadow_offset = Vector2(0,2)
+		for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+			surface.set_content_margin(side,10.0 if side in [SIDE_LEFT,SIDE_RIGHT] else 7.0)
+		panel.add_theme_stylebox_override("panel",surface)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation",4)
+		panel.add_child(column)
+		var heading := Label.new()
+		heading.text = property_title
+		heading.add_theme_font_override("font",PIXEL)
+		heading.add_theme_font_size_override("font_size",10)
+		heading.add_theme_color_override("font_color",INK)
+		column.add_child(heading)
+		var body := Label.new()
+		body.text = description
+		body.custom_minimum_size.x = 205
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_theme_font_size_override("font_size",13)
+		body.add_theme_color_override("font_color",MIST)
+		column.add_child(body)
+		return panel
+
+
+class Hologram extends Control:
+	func contact() -> Vector2:
+		return size * Vector2(.5,.78)
+
+	func _draw() -> void:
+		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),size,Vector2(0,size.y)]),
+			PackedColorArray([Color("#c7e4f8"),Color("#c7e4f8"),Color("#edfaff"),Color("#edfaff")]))
+		var origin := contact()
+		var radius := Vector2(size.x*.27,20)
+		var rim := PackedVector2Array()
+		for i in 65:
+			rim.append(origin+Vector2.from_angle(i*TAU/64.0)*radius)
+		for i in 64:
+			draw_polygon(PackedVector2Array([origin,rim[i],rim[i+1]]),
+				PackedColorArray([Color("#73c4ed60"),Color("#73c4ed22"),Color("#73c4ed22")]))
+		draw_polyline(rim,Color("#58acd7"),2.0,true)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	theme = Theme.new()
+	theme.set_stylebox("panel","TooltipPanel",StyleBoxEmpty.new())
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -192,49 +239,54 @@ func _ready() -> void:
 	chamber.custom_minimum_size.y = 222
 	chamber.add_theme_stylebox_override("panel",_plate(Color("#d5edff"),Color("#8fbde0"),3,1,4,4))
 	specimen.add_child(chamber)
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chamber.add_child(center)
-	_wheel = Remote.ColorRing.new()
-	_wheel.custom_minimum_size = Vector2(205,205)
-	_wheel.changed.connect(_change_wheel_color)
-	center.add_child(_wheel)
-	_portrait = _image(null,Vector2(135,123))
+	_stage = Hologram.new()
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.clip_contents = true
+	chamber.add_child(_stage)
+	_stage.resized.connect(_layout_portrait)
+	_stage.resized.connect(_stage.queue_redraw)
+	_portrait = _image(null,Vector2.ZERO)
+	_portrait.stretch_mode = TextureRect.STRETCH_SCALE
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chamber.add_child(_portrait)
-	_color_reset = _button("Исходный цвет",8)
-	_color_reset.pressed.connect(_select_color.bind(0))
-	_color_reset.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	specimen.add_child(_color_reset)
+	_stage.add_child(_portrait)
 
 	_parameters = HBoxContainer.new()
 	_parameters.add_theme_constant_override("separation",8)
 	specimen.add_child(_parameters)
 	_size_slider = _parameter("Размер",.5,2.0)
-	_size_slider.value_changed.connect(_preview_size)
-	_portrait.resized.connect(func(): _preview_size(_size_slider.value))
+	_size_slider.value_changed.connect(func(_value: float): _layout_portrait())
 	_speed_slider = _parameter("Скорость",0.0,5.0)
 
-	var switches := HBoxContainer.new()
-	switches.add_theme_constant_override("separation",22)
-	specimen.add_child(switches)
-	_asleep = _switch(switches,"Сон")
-	_ai = _switch(switches,"ИИ")
-	var attitude := HBoxContainer.new()
-	attitude.add_theme_constant_override("separation",10)
-	specimen.add_child(attitude)
-	attitude.add_child(_label("Отношение к Луне",9))
-	_relation = OptionButton.new()
-	_relation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_relation.add_theme_color_override("font_color",INK)
-	_relation.add_theme_font_size_override("font_size",13)
-	_relation.add_theme_stylebox_override("normal",_plate(PAGE,OUTLINE,4,1,10,5))
-	for id: String in RELATIONS:
-		_relation.add_item(RELATIONS[id])
-		_relation.set_item_metadata(_relation.item_count-1,id)
-	attitude.add_child(_relation)
+	_colors_header = HBoxContainer.new()
+	specimen.add_child(_colors_header)
+	var color_title := _label("Цвет",9)
+	color_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_colors_header.add_child(color_title)
+	_color_reset = _button("Исходный цвет",8)
+	_color_reset.toggle_mode = true
+	_color_reset.pressed.connect(_select_color.bind(0))
+	_colors_header.add_child(_color_reset)
+	_palette = HSlider.new()
+	_palette.custom_minimum_size.y = 26
+	_palette.step = 1
+	_palette.tooltip_text = "Цвет"
+	_palette.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["grabber_area","grabber_area_highlight"]:
+		_palette.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	var grip := GradientTexture2D.new()
+	grip.width = 26
+	grip.height = 26
+	grip.fill = GradientTexture2D.FILL_RADIAL
+	grip.fill_from = Vector2(.5,.5)
+	grip.fill_to = Vector2(1,.5)
+	var stops := Gradient.new()
+	stops.offsets = PackedFloat32Array([0.0,.49,.6,.73,.83,.95,1.0])
+	stops.colors = PackedColorArray([PAGE,PAGE,INK,INK,PAGE,PAGE,Color.TRANSPARENT])
+	grip.gradient = stops
+	_palette.add_theme_icon_override("grabber",grip)
+	_palette.add_theme_icon_override("grabber_highlight",grip)
+	_palette.value_changed.connect(func(value: float): _select_color(int(value)))
+	specimen.add_child(_palette)
 
 	_bank_row = _page(_settings,395,false)
 	_bank_row.add_theme_constant_override("separation",8)
@@ -251,11 +303,6 @@ func _ready() -> void:
 	_bank_scroll.add_child(_abilities)
 	_empty_bank = _label("Банк пуст",12,MIST)
 	_bank_row.add_child(_empty_bank)
-	_bank_detail = _label("",12,MIST)
-	_bank_detail.remove_theme_font_override("font")
-	_bank_detail.custom_minimum_size.y = 24
-	_bank_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_bank_row.add_child(_bank_detail)
 
 	var footer := HBoxContainer.new()
 	_footer = footer
@@ -274,7 +321,7 @@ func _ready() -> void:
 
 ## Forms: {id, label, group?, portrait?, studied, boss?, available?, colors?, slots?, default_size?, default_speed?}.
 ## Colors: {id, label, tint?, portrait?}; use authored texture variants for exact preview.
-## Bank: {id, label, icon?, available?, forms?}; id is the real unique token, not ability type.
+## Bank: {id, label, description?, icon?, available?, forms?}; id is the real unique token, not ability type.
 func present(forms: Array, bank: Array, summon_allowed: bool) -> void:
 	if not is_node_ready():
 		return
@@ -497,16 +544,14 @@ func _refresh_options() -> void:
 	_portrait.material = null
 	set_hint("")
 	_clear(_abilities)
-	_bank_detail.text = ""
 	_parameters.visible = not _selected.is_empty()
 	_size_slider.value = float(_selected.get("default_size",1.0))
 	_speed_slider.value = float(_selected.get("default_speed",2.0))
-	_asleep.button_pressed = false
-	_ai.button_pressed = true
-	_relation.select(0)
 	var colors: Array = _selected.get("colors",[])
-	_wheel.visible = colors.size() > 1
-	_color_reset.visible = _wheel.visible
+	_palette.visible = colors.size() > 1
+	_colors_header.visible = _palette.visible
+	if _palette.visible:
+		_refresh_palette(colors)
 	_select_color(0)
 	var maximum := clampi(int(_selected.get("slots",1)),0,4)
 	var seen := {}
@@ -518,7 +563,10 @@ func _refresh_options() -> void:
 				continue
 			seen[id] = true
 			var title := str(item.get("label",""))
-			var token := _button("",10)
+			var token := PropertyCard.new()
+			_style_button(token,10)
+			token.property_title = title
+			token.description = str(item.get("description",""))
 			token.custom_minimum_size = Vector2(54,54)
 			token.tooltip_text = title
 			token.toggle_mode = true
@@ -527,10 +575,7 @@ func _refresh_options() -> void:
 			token.add_theme_stylebox_override("hover_pressed",_plate(SELECTED,LINE,4,2,0,0))
 			var illustration := _image(item.get("icon") as Texture2D,Vector2.ZERO)
 			_deck_put(token,illustration,Rect2(5,5,44,44))
-			token.mouse_entered.connect(func(): _bank_detail.text = title)
-			token.focus_entered.connect(func(): _bank_detail.text = title)
 			token.toggled.connect(func(on: bool):
-				_bank_detail.text = title
 				if on and _tokens.size() >= maximum:
 					token.set_pressed_no_signal(false)
 				elif on:
@@ -543,41 +588,52 @@ func _refresh_options() -> void:
 	_summon.disabled = not _enabled or not _selected.get("available",false)
 
 
-func _switch(parent: HBoxContainer,text: String) -> CheckButton:
-	var control := CheckButton.new()
-	control.text = text
-	control.add_theme_font_size_override("font_size",13)
-	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		control.add_theme_color_override(key,INK)
-	parent.add_child(control)
-	return control
+func _refresh_palette(colors: Array) -> void:
+	var ramp := Gradient.new()
+	var offsets := PackedFloat32Array()
+	var shades := PackedColorArray()
+	for i in colors.size():
+		offsets.append(float(i)/(colors.size()-1))
+		shades.append(Color(colors[i].get("tint",PAGE)))
+	ramp.offsets = offsets
+	ramp.colors = shades
+	var art := GradientTexture2D.new()
+	art.width = 512
+	art.height = 18
+	art.gradient = ramp
+	var bar := StyleBoxTexture.new()
+	bar.texture = art
+	bar.set_content_margin(SIDE_TOP,9.0)
+	bar.set_content_margin(SIDE_BOTTOM,9.0)
+	_palette.add_theme_stylebox_override("slider",bar)
+	_palette.max_value = colors.size()-1
 
 
-func _change_wheel_color(hue: float) -> void:
-	var colors: Array = _selected.get("colors",[])
-	if colors.size() > 1:
-		_select_color(1+roundi(hue*(colors.size()-2)),false)
-
-
-func _select_color(index: int, snap := true) -> void:
+func _select_color(index: int) -> void:
 	var colors: Array = _selected.get("colors",[])
 	var value: Dictionary = colors[index] if index >= 0 and index < colors.size() else {}
 	_color = str(value.get("id",""))
 	var variant := value.get("portrait") as Texture2D
 	_portrait.texture = variant if variant != null else _selected.get("portrait") as Texture2D
 	_apply_coat_preview(value)
+	_layout_portrait()
 	_group.text = str(value.get("label","")) if index > 0 else ""
-	if snap:
-		_wheel.value = -1.0 if index == 0 else float(index-1)/maxi(1,colors.size()-2)
-		_wheel.queue_redraw()
+	_palette.set_value_no_signal(index)
+	_color_reset.set_pressed_no_signal(index == 0)
 	set_hint("")
 
 
-func _preview_size(value: float) -> void:
-	# Leave room for the largest silhouette without moving its contact off the hologram.
-	var fit := lerpf(.68,1.12, inverse_lerp(.5,2.0,value))
-	_portrait.pivot_offset = _portrait.size*Vector2(.5,.91)
-	_portrait.scale = Vector2.ONE*fit
+func _layout_portrait() -> void:
+	var art := _portrait.texture if is_instance_valid(_portrait) else null
+	if art == null or not is_instance_valid(_size_slider) or _stage.size.y < 1.0:
+		return
+	var crop := _portrait_crop(art) as AtlasTexture
+	var used := crop.region if crop != null else Rect2(Vector2.ZERO,art.get_size())
+	var height := minf(_stage.contact().y-10.0,176.0) * lerpf(.56,1.0,inverse_lerp(.5,2.0,_size_slider.value))
+	var fit := minf(height/used.size.y,_stage.size.x*.88/used.size.x)
+	_portrait.size = art.get_size()*fit
+	# Keep full texture UVs for coat masks while anchoring the visible sprite to the platform.
+	_portrait.position = _stage.contact()-(used.position+used.size*Vector2(.5,.985))*fit
 
 
 func _apply_coat_preview(value: Dictionary) -> void:
@@ -600,9 +656,7 @@ func _apply_coat_preview(value: Dictionary) -> void:
 func _emit_summon() -> void:
 	if _configuring and not _selected.is_empty() and not _summon.disabled:
 		summon_requested.emit(_selected["id"],_color,_tokens.duplicate(),{
-			"size":_size_slider.value, "speed":_speed_slider.value,
-			"asleep":_asleep.button_pressed, "ai_enabled":_ai.button_pressed,
-			"luna_relation":_relation.get_selected_metadata()})
+			"size":_size_slider.value, "speed":_speed_slider.value})
 
 
 func _parameter(caption: String, low: float, high: float) -> HSlider:
@@ -690,6 +744,11 @@ func _image(art: Texture2D, extent: Vector2) -> TextureRect:
 func _button(words: String, pts: int, primary := false) -> Button:
 	var button := Button.new()
 	button.text = words
+	_style_button(button,pts,primary)
+	return button
+
+
+func _style_button(button: Button, pts: int, primary := false) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font",PIXEL)
 	button.add_theme_font_size_override("font_size",pts)
@@ -707,7 +766,6 @@ func _button(words: String, pts: int, primary := false) -> Button:
 		button.add_theme_stylebox_override(state,_plate(fill,edge,4,1,9,4))
 		button.add_theme_color_override("font_color" if state == "normal" else "font_"+state+"_color",Color.WHITE if primary else INK)
 	button.add_theme_color_override("font_disabled_color",MIST)
-	return button
 
 
 func _plate(fill: Color, edge: Color, corner: int, border: int, h: float, v: float) -> StyleBoxFlat:

@@ -59,8 +59,11 @@ func _test() -> void:
 	var colors: Array = catalog._selected.colors
 	var glacier := colors.find_custom(func(c: Dictionary): return c.id == "glacier")
 	assert(glacier > 0)
-	catalog._select_color(glacier)
+	catalog._palette.value = glacier
 	assert(catalog._color == "glacier" and catalog._portrait.material != null)
+	catalog._color_reset.pressed.emit()
+	assert(catalog._color == "original" and catalog._portrait.material == null and catalog._palette.value == 0)
+	catalog._palette.value = glacier
 	assert(is_equal_approx(catalog._size_slider.value,1.0) and is_equal_approx(catalog._speed_slider.value,.9))
 	catalog._size_slider.value = 1.3
 	catalog._speed_slider.value = 2.4
@@ -75,9 +78,8 @@ func _test() -> void:
 		print("MEADOWS CATALOG COMPACT OK: search, options, window bounds, close")
 		quit(0)
 		return
-	catalog._asleep.button_pressed = true
-	catalog._ai.button_pressed = false
-	catalog._relation.select(1)
+	catalog.summon_requested.connect(func(_id: String,_color: String,_tokens: Array[String],settings: Dictionary):
+		assert(settings.keys() == ["size","speed"]),CONNECT_ONE_SHOT)
 	catalog._summon.pressed.emit()
 	assert(not catalog.visible and world.hud.visible and world.pause_world.mode.is_empty())
 	assert(is_instance_valid(tools.summons.pending) and tools.summons.live_id == "")
@@ -106,11 +108,8 @@ func _test() -> void:
 	var born = world.entities.get_entity(tools.summons.live_id)
 	assert(is_instance_valid(born) and born != world._fox and born.record.category == "fox")
 	assert(born.record.get_component("ABILITY_SET").is_empty(), "A printed form has no inherited modules.")
-	assert(born.get_parameter("asleep") and not born.get_parameter("ai_enabled"))
-	assert(born.get_parameter("luna_relation") == "FRIEND")
-	born.set_parameter("asleep",false)
-	born.set_parameter("ai_enabled",true)
-	born.set_parameter("luna_relation","NEUTRAL")
+	assert(not born.get_parameter("asleep") and born.get_parameter("ai_enabled"))
+	assert(born.get_parameter("luna_relation") == "NEUTRAL")
 	assert(world.FIELD.has_point(born.position) and born._is_dry(born.position,0.0) and not born.stowed and born.get_parameter("alive"))
 	assert(world._visual_for_target(born.entity_id).coat_palette == &"glacier")
 	assert(is_equal_approx(float(born.get_parameter("size")),1.3) and is_equal_approx(float(born.get_parameter("speed")),2.4))

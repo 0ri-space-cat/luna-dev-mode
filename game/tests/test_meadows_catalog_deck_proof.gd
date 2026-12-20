@@ -33,7 +33,7 @@ func _test() -> void:
 	assert(catalog._deck_motion != null and catalog._deck_motion.is_running())
 	for i in 27:
 		await process_frame
-		if not folder.is_empty():
+		if OS.has_environment("MEADOWS_DECK5_FRAMES") and not folder.is_empty():
 			await RenderingServer.frame_post_draw
 			assert(root.get_texture().get_image().save_png(folder.path_join("deck5-%03d.png" % i)) == OK)
 	assert(catalog._cards.turtle == next and start.distance_to(next.position) > 80.0)
@@ -45,6 +45,20 @@ func _test() -> void:
 	assert(catalog._abilities.columns == 6 and catalog._abilities.get_child(0).custom_minimum_size == Vector2(54,54))
 	await _capture(folder,"Каталог — настройки и полный банк")
 	var button: Button = catalog._abilities.get_child(0)
+	for i in catalog._abilities.get_child_count():
+		var card = catalog._abilities.get_child(i)
+		var labels: Array = Properties.ROWS.values()[i]
+		var tooltip: Control = card._make_custom_tooltip(card.tooltip_text)
+		assert(tooltip.get_child(0).get_child(0).text == labels[0])
+		assert(tooltip.get_child(0).get_child(1).text == labels[1])
+		tooltip.free()
+	if not folder.is_empty():
+		var hover := InputEventMouseMotion.new()
+		hover.position = button.get_global_rect().get_center()
+		root.warp_mouse(hover.position)
+		root.push_input(hover,true)
+		await create_timer(.65).timeout
+		await _capture(folder,"Каталог — описание свойства")
 	button.button_pressed = true
 	assert(catalog._tokens == ["REVIEW_FLY"])
 	assert(catalog.return_to_deck() and not catalog._bank_row.is_visible_in_tree())

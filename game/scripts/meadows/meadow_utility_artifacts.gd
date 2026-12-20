@@ -496,6 +496,7 @@ func _present_catalog_review() -> void:
 	var samples: Array[Dictionary] = []
 	for id: String in ScannerSession.Properties.ROWS:
 		samples.append({"id":"REVIEW_"+id,"label":ScannerSession.Properties.ROWS[id][0],
+			"description":ScannerSession.Properties.ROWS[id][1],
 			"icon":ScannerSession.Properties.icon(id),"available":true})
 	catalog_panel.present(forms,samples,false)
 
