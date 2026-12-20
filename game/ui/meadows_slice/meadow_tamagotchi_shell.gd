@@ -10,6 +10,7 @@ const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
 const FULL := Vector2(702,461)
 const EMPTY_CAPSULE := Vector2(702,335)
+const OCCUPIED_CAPSULE := Vector2(702,410)
 const ROOM := Rect2(27,65,648,247)
 const ACTIONS := ["treat","wash","play","sleep"]
 const NAMES := ["Кормить","Мыть","Играть","Спать"]
@@ -37,6 +38,11 @@ var _heading: Label
 var _capsule_mode := false
 var _pulse := 0.0
 var _care_symbol: TextureRect
+var _middle_meter_icon: TextureRect
+var _middle_meter_title: Label
+var _room_wash: GradientTexture2D
+var _window_glow: GradientTexture2D
+var _pad_glow: GradientTexture2D
 
 
 func _ready() -> void:
@@ -45,7 +51,9 @@ func _ready() -> void:
 	size = FULL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_heading = _label("Тамагочи",Rect2(27,11,460,43),23)
-	_close = _button("×",Rect2(635,17,39,32))
+	_close = _button("",Rect2(635,17,39,34))
+	_add_icon(_close,"close",Rect2(4,1,31,32))
+	_build_room_light()
 	_close.tooltip_text = "Закрыть"
 	_close.pressed.connect(func(): dismissed.emit())
 
@@ -92,9 +100,12 @@ func _ready() -> void:
 	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_meters,Rect2(27,325,648,68))
 	for i in METERS.size():
-		_add_icon(_meters,METERS[i],Rect2(215*i+10,5,26,26))
+		var meter_icon := _add_icon(_meters,METERS[i],Rect2(215*i+10,5,26,26))
 		var heading := _label(METER_NAMES[i],Rect2(215*i+40,5,155,25),11)
 		heading.reparent(_meters,false)
+		if i == 1:
+			_middle_meter_icon = meter_icon
+			_middle_meter_title = heading
 
 	_toggle = _button("Вызвать",Rect2(274,406,154,34),true)
 	_toggle.pressed.connect(func(): toggle_requested.emit())
@@ -115,6 +126,8 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	custom_minimum_size = FULL
 	size = FULL
 	_heading.text = "Тамагочи"
+	_middle_meter_title.text = "Сытость"
+	_middle_meter_icon.texture = Icons.get_icon("fullness")
 	_portrait.material = null
 	_portrait.self_modulate = Color.WHITE
 	_care_symbol.hide()
@@ -145,13 +158,15 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	queue_redraw()
 
 
-func present_capsule(pet_name: String, portrait: Texture2D = null, health := 0.0, satiety := 0.0,
+func present_capsule(pet_name: String, portrait: Texture2D = null, health := 0.0, energy := 0.0,
 		mood := 0.0, skin: Material = null, tint := Color.WHITE) -> void:
 	var actions: Array[String] = []
 	if health > 0.0: actions.assign(["treat","wash","play","sleep"])
-	present(pet_name,portrait,satiety,mood,false,actions,false,health)
+	present(pet_name,portrait,energy,mood,false,actions,false,health)
 	_capsule_mode = true
-	custom_minimum_size = EMPTY_CAPSULE if pet_name.is_empty() else FULL
+	_middle_meter_title.text = "Энергия"
+	_middle_meter_icon.texture = Icons.get_icon("energy")
+	custom_minimum_size = EMPTY_CAPSULE if pet_name.is_empty() else OCCUPIED_CAPSULE
 	size = custom_minimum_size
 	_fit()
 	_heading.text = pet_name if _occupied else "Покебол"
@@ -161,6 +176,7 @@ func present_capsule(pet_name: String, portrait: Texture2D = null, health := 0.0
 	_empty.text = "Покебол пуст"
 	_empty.position.y = 229 if not _occupied else 152
 	_feedback.text = ""
+	_feedback.hide()
 	if not _occupied:
 		_portrait.texture = _trim(CapsuleArt.texture(false))
 		_portrait.position = Vector2(269,108)
@@ -179,7 +195,7 @@ func react_to_care(action: String) -> void:
 	_care_symbol.texture = Icons.get_icon(action)
 	_care_symbol.show()
 	_pulse = 1.15
-	_feedback.text = str({"treat":"Угощение","wash":"Чистые лапки","play":"Поиграли","sleep":"Тихий час"}.get(action,""))
+
 
 
 func _process(delta: float) -> void:
@@ -203,7 +219,7 @@ func update_meters(health: float, satiety: float, mood: float) -> void:
 
 func _fit() -> void:
 	var viewport := get_viewport_rect().size
-	var box := EMPTY_CAPSULE if _capsule_mode and not _occupied else FULL
+	var box := (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
 	scale = Vector2.ONE * minf(1.0,minf((viewport.x-20.0)/box.x,(viewport.y-20.0)/box.y))
 	position = (viewport-box*scale)*.5
 
@@ -229,7 +245,7 @@ func _place(control: Control, area: Rect2) -> void:
 	control.size = area.size
 
 
-func _add_icon(parent: Control, id: String, area: Rect2) -> void:
+func _add_icon(parent: Control, id: String, area: Rect2) -> TextureRect:
 	var icon := TextureRect.new()
 	icon.texture = Icons.get_icon(id)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -240,6 +256,7 @@ func _add_icon(parent: Control, id: String, area: Rect2) -> void:
 	icon.position = area.position
 	icon.size = area.size
 
+	return icon
 
 func _label(words: String, area: Rect2, pts: int, centered := false) -> Label:
 	var label := Label.new()
@@ -263,39 +280,61 @@ func _button(words: String, area: Rect2, primary := false) -> Button:
 	return button
 
 
+func _build_room_light() -> void:
+	_room_wash = GradientTexture2D.new()
+	var sky := Gradient.new()
+	sky.offsets = PackedFloat32Array([0.0,.54,1.0])
+	sky.colors = PackedColorArray([Color("#ffeac7"),Color("#ffefcf"),Color("#ebc49d")])
+	_room_wash.gradient = sky
+	_room_wash.fill_to = Vector2(.73,1.0)
+	_window_glow = _glow(Color("#fff9e2b8"),Color("#fff6d400"))
+	_pad_glow = _glow(Color("#eaa0547a"),Color("#f1b67100"))
+
+
+func _glow(center: Color, outside: Color) -> GradientTexture2D:
+	var wash := GradientTexture2D.new()
+	var colors := Gradient.new()
+	colors.colors = PackedColorArray([center,outside])
+	wash.gradient = colors
+	wash.fill = GradientTexture2D.FILL_RADIAL
+	wash.fill_from = Vector2(.5,.5)
+	wash.fill_to = Vector2(1.0,.5)
+	return wash
+
+
 func _draw() -> void:
-	var box := EMPTY_CAPSULE if _capsule_mode and not _occupied else FULL
+	var box := (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
 	# Amber plastic cartridge around the little sunlit room.
 	draw_style_box(Warm.plate(Color("#6135194a"),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),box))
 	draw_style_box(Warm.plate(Color("#b86938"),Color("#763b26"),17,2),Rect2(Vector2(0,5),box-Vector2(0,5)))
 	draw_style_box(Warm.plate(Color("#f4ac63"),Color("#843e27"),16,2),Rect2(Vector2.ZERO,box-Vector2(0,10)))
 	draw_style_box(Warm.plate(Color.TRANSPARENT,Color("#ffce88"),13),Rect2(Vector2(5,5),box-Vector2(10,20)))
-	for i in 6:
-		draw_style_box(Warm.plate(Color("#ab653f"),Color.TRANSPARENT,2,0),Rect2(560+9*i,29,3,11))
 	draw_style_box(Warm.plate(Color("#9b5836"),Color("#773e29"),10,2),ROOM)
 	var inside := ROOM.grow(-6)
 	draw_style_box(Warm.plate(Color("#ffe8b5"),Color("#cd8b50"),4),inside)
 	if _capsule_mode and not _occupied:
 		draw_style_box(Warm.plate(Color("#fff2c8"),Color("#efcd87"),7),Rect2(94,92,514,187))
 		return
-	draw_rect(Rect2(36,239,371,64),Color("#ecc087"))
-	draw_line(Vector2(36,239),Vector2(405,239),Color("#d3a168"),2)
-	draw_rect(Rect2(406,74,259,229),Color("#e5b47c"))
-	draw_line(Vector2(406,75),Vector2(406,303),Color("#b67a46"),2)
+	# A warm diffuse sky and a quiet launch pad; no spotlight polygon
+	# overlaps the creature's face or draws a hard wedge into its silhouette.
+	var room_left := Rect2(36,74,371,229)
+	draw_texture_rect(_room_wash,room_left,false)
+	draw_texture_rect(_window_glow,Rect2(53,77,282,212),false)
+	draw_texture_rect(_pad_glow,Rect2(96,211,261,91),false)
+	draw_circle(Vector2(91,116),11,Color("#fff6d442"),true,-1,true)
+	draw_circle(Vector2(354,124),6,Color("#fff4cf64"),true,-1,true)
+	draw_circle(Vector2(76,184),4,Color("#fff7e6a8"),true,-1,true)
+	draw_circle(Vector2(345,175),3,Color("#fff7e6ac"),true,-1,true)
+	draw_circle(Vector2(319,97),2,Color("#fff7e6a0"),true,-1,true)
+	draw_rect(Rect2(406,74,259,229),Color("#e5bc8d"))
+	draw_line(Vector2(406,75),Vector2(406,303),Color("#cb9a66"),1.5,true)
 	if not _occupied: return
-
-	var window := Warm.plate(Color("#fff6d0"),Color("#d49c60"),14,3)
-	window.corner_radius_bottom_left = 3
-	window.corner_radius_bottom_right = 3
-	draw_style_box(window,Rect2(58,96,60,78))
-	draw_line(Vector2(61,138),Vector2(115,138),Color("#e6bc7e"),2)
-	draw_line(Vector2(88,100),Vector2(88,171),Color("#e6bc7e"),2)
-	draw_colored_polygon(PackedVector2Array([Vector2(105,126),Vector2(119,134),Vector2(337,282),Vector2(241,282)]),Color("#fff6d35c"))
-	draw_set_transform(Vector2(225,273),0.0,Vector2(1,.15))
-	draw_circle(Vector2.ZERO,77,Color("#af75434f"),true,-1,true)
-	if _capsule_mode:
-		draw_arc(Vector2.ZERO,82,0.0,TAU,64,Color("#fff7be"),1.4,true)
-		draw_arc(Vector2.ZERO,97,0.0,TAU,64,Color("#df94476b"),1.0,true)
+	draw_set_transform(Vector2(225,271),0.0,Vector2(1,.16))
+	draw_circle(Vector2.ZERO,102,Color("#ba824e35"),true,-1,true)
+	draw_circle(Vector2(0,-6),99,Color("#ffebbd"),true,-1,true)
+	draw_arc(Vector2(0,-6),98,0.0,TAU,64,Color("#fff9e2"),1.25,true)
+	draw_arc(Vector2(0,-6),82,0.0,TAU,64,Color("#e8bc806c"),1.1,true)
+	draw_circle(Vector2(0,-23),69,Color("#b7835940"),true,-1,true)
 	draw_set_transform(Vector2.ZERO)
 
 	var values := [_health,_satiety,_mood]

@@ -2366,6 +2366,8 @@ var _tamagotchi_care := TamagotchiCare.new()
 const TAMAGOTCHI_FORMS := {"cat": "Котик", "fox": "Лисичка"}
 const TamagotchiPanel = preload("res://scripts/skeleton/tamagotchi_panel_2d.gd")
 var _tamagotchi_panel: PanelContainer
+const LeiaCapsuleCare = preload("res://scripts/skeleton/leia_capsule_care.gd")
+var _leia_care := LeiaCapsuleCare.new()
 const LeiaCapsulePanel = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const LeiaCapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 var _leia_capsule_panel: LeiaCapsulePanel
@@ -2777,8 +2779,12 @@ func tamagotchi_care_action(action: String) -> bool:
 func _tick_tamagotchi_care(delta: float) -> void:
 	if delta <= 0.0 or not visible:
 		return
+	var personal := entities.get_entity(_leia_care.personal_id) as EntityBody
+	if is_instance_valid(personal) and personal.get_parameter("alive"):
+		_leia_care.advance(delta)
+		personal.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
 	var pet := _active_companion()
-	if pet != null and pet.stowed and pet.get_parameter("alive"):
+	if pet != null and pet.stowed and pet != personal and pet.get_parameter("alive"):
 		_tamagotchi_care.advance(delta)
 		pet.companion_mood = _tamagotchi_care.mood
 
@@ -2823,17 +2829,31 @@ func _open_leia_capsule() -> bool:
 		_leia_capsule_panel.present_capsule("")
 	else:
 		var pet := _active_companion()
-		var care := tamagotchi_care_status()
+		_claim_capsule_pet(pet)
 		_leia_capsule_panel.present_capsule(pet.record.display_name, LeiaCapsuleArt.portrait(pet),
-			float(care.health),float(care.fullness),float(care.mood))
+			_leia_hp(pet),_leia_care.energy,_leia_care.mood)
 	return true
 
 
+func _leia_hp(pet: EntityBody) -> float:
+	return float(pet.get_parameter("health"))/maxf(1.0,float(pet.get_parameter("max_health")))
+
+
+func _claim_capsule_pet(pet: EntityBody) -> void:
+	var previous := entities.get_entity(_leia_care.personal_id) as EntityBody
+	if _leia_care.adopt(pet.entity_id) and is_instance_valid(previous) and previous != pet:
+		previous.set_capsule_care(false)
+	pet.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
+
+
 func _leia_capsule_care(action: String) -> void:
-	if _capsule_is_full() and tamagotchi_care_action(action):
-		var care := tamagotchi_care_status()
-		_leia_capsule_panel.update_meters(care.health,care.fullness,care.mood)
-		_leia_capsule_panel.react_to_care(action)
+	if not _capsule_is_full() or not _pet_tool_available(): return
+	var pet := _active_companion()
+	if not pet.get_parameter("alive") or not _leia_care.interact(action): return
+	if action == "treat": pet.heal_body(LeiaCapsuleCare.FEED_HEAL)
+	pet.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
+	_leia_capsule_panel.update_meters(_leia_hp(pet),_leia_care.energy,_leia_care.mood)
+	_leia_capsule_panel.react_to_care(action)
 
 
 func _capsule_wildlife(identity: String, category: String) -> bool:
@@ -2921,6 +2941,7 @@ func _capsule_capture(pet: EntityBody) -> void:
 	if old == null:
 		_world_pet_id = pet.entity_id
 		_tamagotchi_care = TamagotchiCare.new()
+	_claim_capsule_pet(pet)
 	_place_friend(pet,SPAWN,0.0)
 	pet.set_stowed(true)
 	_phase_history.forget(pet.entity_id)
@@ -9314,6 +9335,9 @@ func _make_adventure_snapshot(include_phase_history: bool) -> Dictionary:
 			var cared_for := _active_companion()
 			if cared_for != null:
 				data["tamagotchi_care"] = _tamagotchi_care.snapshot(cared_for.entity_id)
+			var personal := entities.get_entity(_leia_care.personal_id) as EntityBody
+			if is_instance_valid(personal) and personal.get_parameter("alive"):
+				data["leia_capsule_care"] = _leia_care.snapshot()
 	data["island"] = {
 		"access": access.snapshot(), "projection": wand_pair.original.snapshot(), "has_donut": has_donut,
 		"donut_refill": donut_refill, "retreat_step": retreat_step,
@@ -9646,6 +9670,17 @@ func apply_snapshot(data: Dictionary) -> bool:
 	var care_id: String = next_world_pet.get("id", next_created_id)
 	if not next_care.restore(data.get("tamagotchi_care", {}), care_id):
 		return false
+	var next_leia_care := LeiaCapsuleCare.new()
+	if not next_leia_care.restore(data.get("leia_capsule_care",{})):
+		return false
+	if not next_leia_care.personal_id.is_empty():
+		var marked: bool = states.any(func(entry):
+			return (entry.get("id") == next_leia_care.personal_id
+				and _capsule_wildlife(next_leia_care.personal_id,str(entry.get("category","")))
+				and entry.get("life",{}).get("alive") == true)
+		)
+		if not next_evening["tamagotchi"] or not ecology_fixture or not observation_fixture or not marked:
+			return false
 	var next_anomalies := Anomaly.new()
 	if not next_anomalies.restore(data.get("anomalies", next_anomalies.snapshot())):
 		return false
@@ -10330,6 +10365,11 @@ func apply_snapshot(data: Dictionary) -> bool:
 	_world_pet_id = next_world_pet.get("id", "")
 	_created_pet_id = next_created_id
 	_created_pet_serial = next_created_serial
+	var previous_personal := entities.get_entity(_leia_care.personal_id) as EntityBody
+	if is_instance_valid(previous_personal): previous_personal.set_capsule_care(false)
+	_leia_care = next_leia_care
+	var next_personal := entities.get_entity(_leia_care.personal_id) as EntityBody
+	if is_instance_valid(next_personal): next_personal.set_capsule_care(true,_leia_care.energy,_leia_care.mood)
 	_tamagotchi_care = next_care
 	var restored_companion := _active_companion()
 	if restored_companion != null:

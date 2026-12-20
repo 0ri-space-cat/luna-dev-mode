@@ -1,24 +1,20 @@
 extends RefCounted
-## Same spherical reference and silhouette in both states. Only the internal
-## seam and the button bezel light up when the slot is occupied.
+## The approved solar sprite is shared by empty and occupied states.
 const BODY = preload("res://assets/meadows_slice/ui/tools/showcase/pokeball-source.webp")
 const FOX = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 const TURTLE = preload("res://assets/meadows_slice/characters/turtle/turtle-0.webp")
-const AMBER := Color("#ffd279")
-const HOT := Color("#fff8cd")
-static var _art: Array[Texture2D] = []
+static var _art: Texture2D
 
 
-static func texture(full: bool) -> Texture2D:
-	if _art.is_empty(): _build()
-	return _art[1 if full else 0]
+static func texture(_full: bool) -> Texture2D:
+	if _art == null: _build()
+	return _art
 
 
 static func _build() -> void:
 	var original := BODY.get_image()
 	original.convert(Image.FORMAT_RGBA8)
-	var off := original.duplicate() as Image
-	var on := original.duplicate() as Image
+	var painted := original.duplicate() as Image
 	# Work in reference coordinates independently of the imported texture size.
 	var ratio := 1254.0 / float(original.get_width())
 	for y in original.get_height():
@@ -34,18 +30,10 @@ static func _build() -> void:
 				clampf(source.s*1.28+.24*upper,0.0,.92),lerpf(source.v*.88,minf(1.0,source.v*1.12),upper*pigment),source.a)
 			var cream := Color.from_hsv(.115,clampf(source.s*.78+.055,0.03,.23),source.v,source.a)
 			var golden := cream.lerp(sun,maxf(ink,pigment))
-			off.set_pixel(x,y,golden)
-			var seam_y := 708.0-105.0*pow((point.x-620.0)/457.0,2.0)
-			var belt := (1.0-smoothstep(17.0,46.0,absf(point.y-seam_y))) \
-				*smoothstep(190.0,228.0,point.x)*(1.0-smoothstep(1035.0,1071.0,point.x))
-			var ring := ((point-Vector2(851,677))/Vector2(151,176)).length()
-			var bezel := smoothstep(.61,.73,ring)*(1.0-smoothstep(.89,1.03,ring))
-			var light := maxf(belt,bezel)*ink
-			var center := AMBER.lerp(HOT,smoothstep(.62,1.0,light))
-			on.set_pixel(x,y,golden.lerp(Color(center,source.a),light*.94))
+			painted.set_pixel(x,y,golden)
 	var source_bounds := Rect2i(Vector2i(62,48),Vector2i(355,375))
-	_art.assign([ImageTexture.create_from_image(off.get_region(source_bounds)),
-		ImageTexture.create_from_image(on.get_region(source_bounds))])
+	_art = ImageTexture.create_from_image(painted.get_region(source_bounds))
+
 
 
 static func portrait(body: Node, visual: Sprite2D = null) -> Texture2D:

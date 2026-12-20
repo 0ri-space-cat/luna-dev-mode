@@ -75,6 +75,16 @@ var sprinting := false
 var vortex_captured := false
 var stowed := false
 var companion_owner := ""
+# Separate from potions, attribute edits and legacy story bonds.
+const CAPSULE_MIN_STAMINA := 35.0
+const CAPSULE_MAX_STAMINA := 100.0
+const CAPSULE_JUMP_COST := 16.0
+var capsule_personal := false
+var capsule_energy := 1.0
+var capsule_mood := 1.0
+var capsule_stamina := CAPSULE_MAX_STAMINA
+var _capsule_winded := false
+
 var companion_follow_offset := Vector2.ZERO
 var companion_mood := 1.0:
 	set(value):
@@ -908,8 +918,46 @@ func _stop_active_motion() -> void:
 
 
 func jump() -> void:
-	if _can_act() and root_remaining <= 0.0:
-		super.jump()
+	if not _can_act() or root_remaining > 0.0:
+		return
+	if capsule_personal and motion.grounded and not is_attached():
+		if capsule_stamina < CAPSULE_JUMP_COST:
+			return
+		capsule_stamina -= CAPSULE_JUMP_COST
+	super.jump()
+
+
+func capsule_max_stamina() -> float:
+	return lerpf(CAPSULE_MIN_STAMINA,CAPSULE_MAX_STAMINA,capsule_energy) if capsule_personal else CAPSULE_MAX_STAMINA
+
+
+func set_capsule_care(active: bool, energy := 1.0, mood := 1.0) -> void:
+	var previous := capsule_max_stamina()
+	var had_profile := capsule_personal
+	capsule_personal = active
+	capsule_energy = clampf(energy,0.0,1.0) if active else 1.0
+	capsule_mood = clampf(mood,0.0,1.0) if active else 1.0
+	var cap := capsule_max_stamina()
+	capsule_stamina = clampf(capsule_stamina+maxf(0.0,cap-previous),0.0,cap) if active and had_profile else cap
+	if not active or not had_profile or capsule_stamina >= 18.0: _capsule_winded = false
+
+
+func capsule_can_exert() -> bool:
+	return not capsule_personal or (not _capsule_winded and capsule_stamina >= 4.0)
+
+
+func _capsule_exerting() -> bool:
+	var running: bool = sprinting or (is_instance_valid(_rider) and _rider.get("sprinting") == true)
+	return (running and direction.length_squared() > .01) or (thrust_requested and can_fly())
+
+
+func _tick_capsule_effort(delta: float) -> void:
+	if not capsule_personal: return
+	var drain := _capsule_exerting()
+	capsule_stamina = clampf(capsule_stamina+(-20.0 if drain and capsule_can_exert() else 10.0)*delta,0.0,capsule_max_stamina())
+	if drain and capsule_stamina < 4.0: _capsule_winded = true
+	if capsule_stamina >= 18.0: _capsule_winded = false
+	if drain and not capsule_can_exert(): thrust_requested = false
 
 
 func can_fall_asleep() -> bool:
@@ -978,6 +1026,7 @@ func _physics_process(delta: float) -> void:
 		_drive_from_mirror()
 	elif not accepts_player_input():
 		_stop_active_motion()
+	_tick_capsule_effort(delta)
 	super._physics_process(delta)
 
 
@@ -1421,11 +1470,12 @@ func alchemy_pauses_pursuit() -> bool:
 
 func movement_multiplier() -> float:
 	var multiplier := drive_multiplier
-	if not companion_owner.is_empty() and companion_mood < 0.5:
-		multiplier *= lerpf(0.65, 1.0, companion_mood * 2.0)
+	var mood := capsule_mood if capsule_personal else companion_mood
+	if (capsule_personal or not companion_owner.is_empty()) and mood < 0.5:
+		multiplier *= lerpf(0.65, 1.0, mood * 2.0)
 	if energy_remaining > 0.0:
 		multiplier *= 2.0
-	if sprinting:
+	if sprinting and capsule_can_exert():
 		multiplier *= 1.45
 	if thermal_state.get("mode") == "chill":
 		multiplier *= 0.5

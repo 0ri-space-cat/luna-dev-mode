@@ -538,7 +538,7 @@ func open_tamagotchi() -> bool:
 	else:
 		var pet := capsule.body
 		tama_shell.present_capsule(pet.record.display_name,capsule.portrait,_tama_health(),
-			capsule.care.hunger_remaining/CareModel.FED_SECONDS,capsule.care.mood,capsule.portrait_skin,capsule.portrait_tint)
+			capsule.care.energy,capsule.care.mood,capsule.portrait_skin,capsule.portrait_tint)
 	return true
 
 
@@ -552,7 +552,7 @@ func _care_for_tama(action: String) -> void:
 		_tama_review_action(action)
 		return
 	if capsule.interact(action):
-		tama_shell.update_meters(_tama_health(),capsule.care.hunger_remaining/CareModel.FED_SECONDS,capsule.care.mood)
+		tama_shell.update_meters(_tama_health(),capsule.care.energy,capsule.care.mood)
 		tama_shell.react_to_care(action)
 
 
