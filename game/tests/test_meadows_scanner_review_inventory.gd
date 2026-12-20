@@ -32,6 +32,20 @@ func _test() -> void:
 		assert(Properties.icon(entry.id) != null and service.amount(holder,entry.id) == 1)
 		assert(not entry.description.is_empty())
 	assert(panel._bank_rows.size.x <= panel._bank_scroll.size.x - panel._bank_scroll.get_v_scroll_bar().size.x)
+	for id: String in Properties.ROWS:
+		panel._select(1,id)
+		await process_frame
+		await process_frame
+		assert(panel._description_panel.visible and panel._description_badge.visible)
+		assert(panel._description_icon.texture == Properties.icon(id))
+		var card: Rect2 = panel._description_panel.get_global_rect()
+		var icon: Rect2 = panel._description_badge.get_global_rect()
+		var title: Rect2 = panel._description_title.get_global_rect()
+		var copy: Rect2 = panel._description.get_global_rect()
+		assert(icon.position.x - card.position.x >= 10.0)
+		assert(title.position.x - icon.end.x >= 8.0)
+		assert(title.position.y - card.position.y >= 5.0)
+		assert(copy.end.y <= card.end.y - 5.0, "Property description fits: " + id)
 	panel._select(1,"FLY")
 	assert(panel._description_panel.visible)
 	await _capture("TOP")

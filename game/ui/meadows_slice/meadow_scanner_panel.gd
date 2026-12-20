@@ -21,6 +21,8 @@ var _target_rows: GridContainer
 var _bank_rows: GridContainer
 var _bank_scroll: ScrollContainer
 var _description_panel: Panel
+var _description_badge: Panel
+var _description_icon: TextureRect
 var _description_title: Label
 var _description: Label
 var _revision := 0
@@ -147,15 +149,34 @@ func _ready() -> void:
 	_target_rows = _grid()
 	_place(target,_target_rows,Rect2(11,254,362,84))
 	_description_panel = _pane(target,Rect2(11,346,362,64),Color("#eff9fd"),11)
+	var detail := HBoxContainer.new()
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail.add_theme_constant_override("separation",12)
+	_place(_description_panel,detail,Rect2(13,5,334,54))
+
+	_description_badge = Panel.new()
+	_description_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_description_badge.custom_minimum_size = Vector2(38,38)
+	_description_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_description_badge.add_theme_stylebox_override("panel",_box(Color("#e1f2fa"),Color("#acd4e6"),9,1))
+	detail.add_child(_description_badge)
+	_description_icon = _thumbnail(Vector2(30,30))
+	_place(_description_badge,_description_icon,Rect2(4,4,30,30))
+
+	var copy := VBoxContainer.new()
+	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override("separation",3)
+	detail.add_child(copy)
 	_description_title = _label("",11,INK)
 	_description_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_place(_description_panel,_description_title,Rect2(10,4,342,17))
-	_description = _label("",13,INK)
+	copy.add_child(_description_title)
+	_description = _label("",13,Color("#345569"))
 	_description.remove_theme_font_override("font")
-	_description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_description.add_theme_constant_override("line_spacing",0)
-	_place(_description_panel,_description,Rect2(10,23,342,39))
+	_description.add_theme_constant_override("line_spacing",-3)
+	copy.add_child(_description)
 	_description_panel.hide()
 	_drop_surface(target,0)
 	_drop_surface(_target_rows,0)
@@ -281,6 +302,8 @@ func _show_description() -> void:
 		var tile: Button = entry.button
 		tile.set_pressed_no_signal(current)
 		if current and not str(entry.description).is_empty():
+			_description_icon.texture = Properties.icon(entry.id)
+			_description_badge.visible = _description_icon.texture != null
 			_description_title.text = entry.label
 			_description.text = entry.description
 			_description_panel.show()
