@@ -68,12 +68,16 @@ func _test() -> void:
 	await _capture(path,"02-glacier")
 	body.set_parameter("ai_enabled", true)
 	var frames := {}
+	var blink_seen := false
 	var jump := false
 	var moving := false
 	for i in 570:
 		await physics_frame
 		assert(art.coat_palette == &"glacier")
 		assert(art.texture == original[art.cel_index])
+		if float(art._fox_material.get_shader_parameter("eyelid")) > .5:
+			assert(art.cel_index == 0)
+			blink_seen = true
 		assert(art._fox_material.get_shader_parameter(&"coat_mask") == Art.COAT_MASKS[art.cel_index])
 		assert(art._rider_material.get_shader_parameter(&"coat_mask") == Art.COAT_MASKS[art.cel_index])
 		if not frames.has(art.cel_index):
@@ -85,15 +89,15 @@ func _test() -> void:
 		if not moving and art.pose in ["walk","trot"]:
 			moving = true
 			await _capture(path,"04-move")
-		if frames.size() == 4 and jump and moving:
+		if frames.size() == 3 and blink_seen and jump and moving:
 			break
-	assert(frames.size() == 4 and jump and moving and art.tail_phase > 1.0, str(frames, " jump=", jump, " moving=", moving))
+	assert(frames.size() == 3 and blink_seen and jump and moving and art.tail_phase > 1.0, str(frames, " jump=", jump, " moving=", moving))
 	_toggle(scene)
 	await process_frame
 	assert(art.coat_palette == &"original" and not art._fox_material.get_shader_parameter(&"coat_enabled"))
 	assert(art._fox_material.get_shader_parameter(&"cream_cooling") == 0.0)
 	assert(art._rider_material.get_shader_parameter(&"cream_cooling") == 0.0)
-	print("MEADOWS FOX COAT OK: shortcut, 4 source frames, registered masks, ink, blink, gait, leap, rider layer, reset")
+	print("MEADOWS FOX COAT OK: shortcut, standing blink, registered masks, ink, blink, gait, leap, rider layer, reset")
 	scene.queue_free()
 	await process_frame
 	quit(0)

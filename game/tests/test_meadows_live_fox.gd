@@ -29,9 +29,44 @@ func _grounded(body: Node) -> void:
 	assert(body.motion.grounded)
 
 
+func _check_idle(scene: Node, fox: Node, visual: Sprite2D) -> void:
+	var path := OS.get_environment("MEADOWS_WORLD_FOX_BLINK")
+	fox.set_parameter("ai_enabled",false)
+	await _grounded(fox)
+	# Let the pose enter idle before fixing its registration baseline.
+	for i in 8:
+		await physics_frame
+	visual.phase = visual.blink_period - .9
+	var anchor := visual.transform
+	var source_offset := visual.offset
+	var tail_at_start: float = visual.tail_phase
+	var seen := false
+	var opened := false
+	var crop := Rect2i()
+	if not path.is_empty():
+		var feet := Vector2i(visual.get_global_transform_with_canvas().origin)
+		crop = Rect2i(feet - Vector2i(120,119),Vector2i(240,155))
+	for i in 78:
+		await physics_frame
+		assert(not scene.editor.visible and visual.pose == "idle")
+		assert(visual.texture == visual.cels[0] and visual.cel_index == 0)
+		assert(visual.transform.is_equal_approx(anchor) and visual.offset.is_equal_approx(source_offset))
+		var eyelid: float = visual._fox_material.get_shader_parameter("eyelid")
+		if eyelid > .99:
+			seen = true
+		if seen and eyelid == 0.0:
+			opened = true
+		if not path.is_empty() and i % 2 == 0:
+			await RenderingServer.frame_post_draw
+			var shot := root.get_texture().get_image().get_region(crop)
+			assert(shot.save_png(path.path_join("%04d.png" % (i >> 1))) == OK)
+	assert(seen and opened and visual.tail_phase > tail_at_start)
+	fox.set_parameter("ai_enabled",true)
+
+
 func _test() -> void:
 	var qa := OS.get_environment("MEADOWS_LIVE_FOX_QA")
-	if not qa.is_empty():
+	if not qa.is_empty() or not OS.get_environment("MEADOWS_WORLD_FOX_BLINK").is_empty():
 		root.content_scale_size = Vector2i(1280,720)
 		root.size = Vector2i(1280,720)
 	var scene = Entry.instantiate()
@@ -49,12 +84,15 @@ func _test() -> void:
 		await physics_frame
 		motions[visual.pose] = true
 		frames[visual.cel_index] = true
+		if float(visual._fox_material.get_shader_parameter("eyelid")) > .5:
+			assert(visual.cel_index == 0 and visual.texture == visual.cels[0])
 		top = maxf(top,fox.motion.elevation)
 		if not proof and fox.motion.elevation > 13.0:
 			proof = true
 			await _capture(qa,"прыжок")
 	assert(top > 15.0 and motions.has("sniff") and motions.has("leap") and motions.has("land"))
-	assert(frames.size() == 4 and visual.tail_phase > 1.0)
+	assert(frames.size() == 3 and visual.tail_phase > 1.0)
+	await _check_idle(scene,fox,visual)
 	await _grounded(fox)
 	scene.actor.position = fox.position - Vector2(26,0)
 	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)

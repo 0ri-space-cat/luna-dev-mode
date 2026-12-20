@@ -2,6 +2,7 @@ shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 #include "res://assets/meadows_slice/characters/magnified_ink.gdshaderinc"
 #include "res://assets/meadows_slice/characters/fox/motion_uv.gdshaderinc"
+#include "res://assets/meadows_slice/characters/fox/idle_eyelids.gdshaderinc"
 uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 // Source-pixel pose is unchanged at the paws and face. Only the free end of
 // the tail shifts; clock comes from physics so editing freezes the gesture.
@@ -39,7 +40,7 @@ void fragment() {
 			texture(TEXTURE, uv + vec2(p.x, 0.0)), texture(TEXTURE, uv - vec2(0.0, p.y)),
 			texture(TEXTURE, uv + vec2(0.0, p.y)), ink_amount);
 	}
-	texel.rgb = coated(texel.rgb, uv);
+	texel.rgb = coated(fox_eyelid_color(texel.rgb, uv, TEXTURE_PIXEL_SIZE), uv);
 	if (alarm > .001) {
 		vec2 face = uv / TEXTURE_PIXEL_SIZE - face_offset;
 		// Redraw the little smile as a dark, shallow open mouth. Color for the

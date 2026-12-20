@@ -291,9 +291,7 @@ func _process(delta: float) -> void:
 
 func _sync_fox_portrait() -> void:
 	_fox_material.set_shader_parameter("tail_phase",_fox_elapsed * FoxVisual.IDLE_TAIL_SPEED)
-	var blink_time := fposmod(_fox_elapsed,FoxVisual.IDLE_BLINK_PERIOD) - (FoxVisual.IDLE_BLINK_PERIOD - .20)
-	var eyelid := smoothstep(0.0,.055,blink_time) * (1.0-smoothstep(.115,.20,blink_time))
-	_fox_material.set_shader_parameter("eyelid",eyelid)
+	_fox_material.set_shader_parameter("eyelid",FoxVisual.idle_eyelid(_fox_elapsed))
 	if _target_fox.texture != null:
 		return
 	# Keep the same full-size standing cel and foot pin through every blink.

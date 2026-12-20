@@ -48,7 +48,7 @@ const IDLE_CEL = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 const BLINK_CEL = preload("res://assets/meadows_slice/characters/fox/fox-3.webp")
 const STANDING_CONTACT := Vector2(.51,.97)
 const IDLE_BLINK_PERIOD := 3.8
-const IDLE_BLINK_DURATION := .15
+const IDLE_BLINK_DURATION := .20
 const IDLE_TAIL_SPEED := 4.8
 const IDLE_TAIL_AMOUNT := .62
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
@@ -159,9 +159,11 @@ func _ready() -> void:
 	if fox_motion:
 		_fox_material = ShaderMaterial.new()
 		_fox_material.shader = FOX_SECONDARY
+		_fox_material.set_shader_parameter("lids_cel",BLINK_CEL)
 		material = _fox_material
 		_rider_material = ShaderMaterial.new()
 		_rider_material.shader = FOX_SECONDARY
+		_rider_material.set_shader_parameter("lids_cel",BLINK_CEL)
 		_rider_material.set_shader_parameter("foreground_only", true)
 		_rider_foreground = Sprite2D.new()
 		_rider_foreground.material = _rider_material
@@ -248,6 +250,8 @@ func _physics_process(dt: float) -> void:
 		held_reaction = &"none"
 		_palm = Vector2.INF
 	if _animate_rest(body, dt):
+		if fox_motion:
+			_fox_material.set_shader_parameter("eyelid",0.0)
 		return
 	_sync_rest_contact(body, 0.0)
 	var frame_idx := 0
@@ -358,8 +362,9 @@ func _set_rest_frame(frame: int) -> void:
 	_rest_bounds = _rest_texture.get_image().get_used_rect()
 
 
-static func idle_blinking(elapsed: float, period: float = IDLE_BLINK_PERIOD) -> bool:
-	return fposmod(elapsed,period) > period - IDLE_BLINK_DURATION
+static func idle_eyelid(elapsed: float, period: float = IDLE_BLINK_PERIOD) -> float:
+	var t := fposmod(elapsed,period) - (period - IDLE_BLINK_DURATION)
+	return smoothstep(0.0,.055,t) * (1.0-smoothstep(.115,IDLE_BLINK_DURATION,t))
 
 
 func set_carry_palm(palm: Vector2, ground_start: Vector2, progress: float) -> void:
@@ -384,6 +389,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	var move := travel.length() > .21 and not carried
 	var index := 0
 	var force := 0.0
+	var eyelid := 0.0
 	pose = "idle"
 	if not active:
 		pose = "rest"
@@ -418,12 +424,11 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		force = .70 if pose == "walk" else 1.0
 	else:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
-		if idle_blinking(phase,blink_period):
-			index = 3
+		eyelid = idle_eyelid(phase,blink_period)
 		force = .85 if pose == "sniff" else IDLE_TAIL_AMOUNT
 	var fright: float = clampf(float(body.get("spell_fright_remaining")) * 8.0, 0.0, 1.0) if active and not carried else 0.0
-	if fright > 0.0 and index == 3:
-		index = 0 # A blink isn't a usable base for the alert expression.
+	if fright > 0.0:
+		eyelid = 0.0
 	_art_scale = .68 if carried else 1.0
 	z_index = 4 if carried else 0
 	if carried:
@@ -441,6 +446,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	_fox_material.set_shader_parameter("heat",heat)
 	_fox_material.set_shader_parameter("tail_phase",tail_phase)
 	_fox_material.set_shader_parameter("tail_amount",force)
+	_fox_material.set_shader_parameter("eyelid",eyelid)
 	_fox_material.set_shader_parameter("sniff",sniff * (1.0-fright))
 	_fox_material.set_shader_parameter("alarm",maxf(fright,protest))
 	_fox_material.set_shader_parameter("face_offset",FACE_OFFSETS[mini(3,index)])
@@ -466,6 +472,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_rider_material.set_shader_parameter("heat",heat)
 		_rider_material.set_shader_parameter("tail_phase",tail_phase)
 		_rider_material.set_shader_parameter("tail_amount",force)
+		_rider_material.set_shader_parameter("eyelid",eyelid)
 		_rider_material.set_shader_parameter("sniff",sniff * (1.0-fright))
 		_rider_material.set_shader_parameter("alarm",fright)
 		_rider_material.set_shader_parameter("face_offset",FACE_OFFSETS[mini(3,index)])
