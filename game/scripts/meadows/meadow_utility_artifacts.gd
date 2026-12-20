@@ -13,6 +13,7 @@ const Scanner = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
 const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const CatalogSummon = preload("res://scripts/meadows/meadow_catalog_summon.gd")
 const Catalog = preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
+const TamaCreation = preload("res://ui/meadows_slice/meadow_tama_creation.gd")
 const CareModel = preload("res://scripts/skeleton/tamagotchi_care_2d.gd")
 const Brewing = preload("res://scripts/meadows/meadow_mia_brewing.gd")
 const Lab = preload("res://ui/meadows_slice/meadow_mia_lab_panel.gd")
@@ -35,6 +36,7 @@ var module_bank: ModuleBank
 const ScannerSession = preload("res://scripts/meadows/meadow_scanner_session.gd")
 var scanner_session: ScannerSession
 var tama_shell := Tama.new()
+var tama_creation := TamaCreation.new()
 var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
 var _catalog_open := false
@@ -70,6 +72,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	overlay.add_child(clock_panel)
 	overlay.add_child(scanner_panel)
 	overlay.add_child(tama_shell)
+	overlay.add_child(tama_creation)
 	overlay.add_child(catalog_panel)
 	overlay.add_child(lab_panel)
 	add_child(brewing)
@@ -91,6 +94,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view.world_clock.mode_changed.connect(clock_panel.set_pace)
 	scanner_panel.canceled.connect(_close_preview)
 	tama_shell.dismissed.connect(_close_preview)
+	tama_creation.dismissed.connect(_close_preview)
 	lantern_sprite.texture = Tools.visual("lantern")
 	lantern_sprite.hide()
 	lantern_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -104,6 +108,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	var switches := OS.get_cmdline_user_args()
 	if "--qa-scanner-ui" in switches and view.developer_demo:
 		_open_scanner_review.call_deferred()
+	elif "--qa-tamagotchi-create" in switches:
+		preview.call_deferred("tamagotchi_create")
 	elif "--qa-tamagotchi-ui" in switches:
 		preview.call_deferred("tamagotchi")
 	elif "--qa-catalog-ui" in switches:
@@ -443,7 +449,7 @@ func _open_scanner_review() -> void:
 
 ## These panels are visually reviewable without inventing abilities or a creature.
 func preview(which: String) -> bool:
-	if not view.developer_demo or which not in ["scanner","tamagotchi","catalog","lab","stamp"] or not view._can_use_scene_controls() or has_window():
+	if not view.developer_demo or which not in ["scanner","tamagotchi","tamagotchi_create","catalog","lab","stamp"] or not view._can_use_scene_controls() or has_window():
 		return false
 	view.apply_player_input(Vector2.ZERO)
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
@@ -456,6 +462,8 @@ func preview(which: String) -> bool:
 			scanner_session.present(view._fox,"Лисичка",_preview_fox_art())
 		"tamagotchi":
 			_present_tama_example()
+		"tamagotchi_create":
+			tama_creation.present()
 		"catalog":
 			_catalog_hud_visible = view.hud.visible
 			view.hud.hide()
@@ -535,6 +543,7 @@ func _close_preview() -> void:
 	scanner_session.clear()
 	scanner_panel.hide()
 	tama_shell.hide()
+	tama_creation.hide()
 	catalog_panel.hide()
 	lab_panel.hide()
 	stamp_panel.hide()
