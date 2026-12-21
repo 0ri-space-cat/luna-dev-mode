@@ -40,8 +40,23 @@ func _test() -> void:
 	await process_frame
 	assert(_count_label(notebook,"11 из 10.") == 1)
 	await _capture("04 — Сообщения Юки.png")
-	await _button(notebook,"desktop_copies")
-	assert(_count_label(notebook,"Здесь пока пусто") == 1 and not notebook._controls.has("preset"))
+	for id in ["desktop_copies","task_copies","start_copies"]:
+		assert(not notebook._controls.has(id))
+	await _button(notebook,"desktop_trash")
+	assert(notebook._desktop_app == "trash" and _count_label(notebook,"Корзина") > 0)
+	var trash := notebook.find_child("YukiJournalApp",true,false) as Control
+	assert(trash != null)
+	trash._select_trash(1)
+	await process_frame
+	assert(_count_label(trash,"SPAWN CAT") == 1 and _count_label(trash,"TIME_OF_DAY NIGHT") == 1)
+	await _capture("05 — Корзина.png")
+	await _button(notebook,"desktop_gallery")
+	assert(notebook._desktop_app == "gallery" and _count_label(notebook,"Призма у водопада") == 1)
+	await _button(notebook,"desktop_wallpaper")
+	assert(notebook._desktop_app == "wallpaper")
+	for i in 5:
+		assert(notebook._controls.has("wallpaper_" + str(i)))
+
 	_key(world,KEY_ESCAPE)
 	_key(world,KEY_ENTER)
 	await process_frame

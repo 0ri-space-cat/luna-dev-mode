@@ -42,14 +42,28 @@ const FRAME = preload("res://assets/meadows_slice/ui/notebook/window_frame.svg")
 const CLOSE_ART = preload("res://assets/meadows_slice/ui/notebook/button_close.svg")
 const CODE_ART = preload("res://assets/meadows_slice/ui/notebook/button_code.svg")
 const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg")
-const DESKTOP_ART = preload("res://assets/meadows_slice/ui/notebook/desktop.svg")
+const Opening = preload("res://ui/meadows_slice/meadow_yuki_opening.gd")
+const WALLPAPERS := [
+	preload("res://assets/meadows_slice/ui/notebook/restored/wall-1.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/wall-2.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/wall-3.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/wall-4.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/wall-5.webp"),
+]
+const WALL_NAMES := ["Звезда над лесом","Лабораторный чертёж","Розовый 16-бит","Орбита","Снежная наклейка"]
+const DESKTOP_PREFS := "user://yuki_desktop.cfg"
+var _wallpaper_index := 0
+var _opening: Control
+var _opening_t := -1.0
+var _desktop_script_frame: Control
 const DESKTOP_BEVEL = preload("res://assets/meadows_slice/ui/notebook/desktop_bevel.svg")
 const DESKTOP_TITLE = preload("res://assets/meadows_slice/ui/notebook/desktop_title.svg")
 const JournalApps = preload("res://ui/meadows_slice/meadow_yuki_journal_apps.gd")
+const GALLERY_ART = preload("res://assets/meadows_slice/ui/notebook/restored/gallery.svg")
 const NOTES_ART = preload("res://assets/meadows_slice/ui/notebook/notes_app.svg")
 const MESSAGES_ART = preload("res://assets/meadows_slice/ui/notebook/messages_app.svg")
 const START_SIGIL = preload("res://assets/meadows_slice/ui/notebook/start_sigil.svg")
-const COPIES_ART = preload("res://assets/meadows_slice/ui/notebook/copies.svg")
+
 const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
 const REFERENCES = preload("res://scripts/meadows/yuki_reference_scripts.gd")
 const MAX_INSTALLED := 16
@@ -101,8 +115,58 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	_shell.add_theme_stylebox_override(&"panel", border)
 	_shell.add_child(_content)
 	_content.add_theme_constant_override(&"separation", 9)
+	_opening = Opening.new()
+	_opening.mouse_filter = MOUSE_FILTER_STOP
+	_opening.z_index = 5
+	add_child(_opening)
+	_opening.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_opening.hide()
+	var prefs := ConfigFile.new()
+	if prefs.load(DESKTOP_PREFS) == OK:
+		_wallpaper_index = clampi(int(prefs.get_value("desktop","wallpaper",0)),0,WALLPAPERS.size()-1)
 	resized.connect(_layout_window)
 	hide()
+
+
+func _start_opening() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_opening_t = 0.0
+	_opening.show()
+	_present_opening()
+
+
+func _process(delta: float) -> void:
+	if _opening_t < 0.0:
+		return
+	_opening_t += minf(delta,0.12)
+	_present_opening()
+	if _opening_t >= 1.24:
+		_finish_opening()
+
+
+func _present_opening() -> void:
+	var anchor: Vector2 = view.actor.get_global_transform_with_canvas().origin - Vector2(0,48)
+	_opening.visible = _opening_t < 0.92
+	_opening.modulate.a = 1.0 - smoothstep(0.82,0.92,_opening_t)
+	_opening.present(_opening_t,anchor,_shell.get_global_rect(),WALLPAPERS[_wallpaper_index])
+	_shell.modulate.a = smoothstep(0.79,0.92,_opening_t)
+	_shade.modulate.a = smoothstep(0.05,0.63,_opening_t)
+	if is_instance_valid(_desktop_script_frame):
+		var screen_progress := smoothstep(0.99,1.24,_opening_t)
+		_desktop_script_frame.modulate.a = screen_progress
+		_desktop_script_frame.scale = Vector2.ONE * lerpf(0.94,1.0,screen_progress)
+		_desktop_script_frame.pivot_offset = _desktop_script_frame.size * 0.5
+
+
+func _finish_opening() -> void:
+	_opening_t = -1.0
+	_opening.hide()
+	_shell.modulate.a = 1.0
+	_shade.modulate.a = 1.0
+	if is_instance_valid(_desktop_script_frame):
+		_desktop_script_frame.modulate.a = 1.0
+		_desktop_script_frame.scale = Vector2.ONE
 
 
 func has_focus_mode() -> bool:
@@ -357,6 +421,7 @@ func _layout_window() -> void:
 
 func _screen(next: String) -> void:
 	_stop_drag()
+	_desktop_script_frame = null
 	_drag_sources.clear()
 	mode = next
 	_hover = ""
@@ -1649,15 +1714,22 @@ func _desktop_list(parent: Control, keys: Array, entries: Dictionary) -> void:
 
 
 func _desktop_program(parent: Control) -> void:
-	if _desktop_app in ["notes","messages"]:
+	if _desktop_app == "wallpaper":
+		_wallpaper_app(parent)
+		return
+	if _desktop_app in ["notes","messages","trash","gallery"]:
 		var program := JournalApps.new()
 		program.name = "YukiJournalApp"
 		parent.add_child(program)
 		program.dismissed.connect(_desktop_switch.bind(""))
-		if _desktop_app == "notes": program.show_notes()
-		else: program.show_messages()
+		match _desktop_app:
+			"notes": program.show_notes()
+			"trash": program.show_trash()
+			"gallery": program.show_gallery()
+			_: program.show_messages()
 		return
 	var shadow := MarginContainer.new()
+	_desktop_script_frame = shadow
 	shadow.size_flags_horizontal = SIZE_EXPAND_FILL
 	shadow.size_flags_vertical = SIZE_SHRINK_CENTER
 	shadow.add_theme_constant_override(&"margin_top",7)
@@ -1670,8 +1742,8 @@ func _desktop_program(parent: Control) -> void:
 	shell.add_theme_constant_override(&"separation",4)
 	frame.add_child(shell)
 	var caption := _desktop_title(shell)
-	_picture(caption,CODE_ART if _desktop_app == "scripts" else COPIES_ART,23)
-	var name_label := _label("Скрипты" if _desktop_app == "scripts" else "Копии",true)
+	_picture(caption,CODE_ART,23)
+	var name_label := _label("Скрипты",true)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	name_label.add_theme_color_override(&"font_color",WHITE)
@@ -1685,26 +1757,55 @@ func _desktop_program(parent: Control) -> void:
 	shell.add_child(inner)
 	var body := VBoxContainer.new()
 	inner.add_child(body)
-	if _desktop_app == "scripts":
-		var actions := HBoxContainer.new()
-		body.add_child(actions)
-		_desktop_button("new","Новый скрипт",actions,_new_script,PLUS_ART)
-	var copies := installed.keys().filter(func(k): return installed[k].get("copy",false))
-	if _desktop_app == "copies":
-		_desktop_list(body,copies,installed)
-	else:
-		var entries := _my_scripts()
-		_desktop_list(body,entries.keys(),entries)
-		if not copies.is_empty():
-			_section(body,"Копии")
-			var recent := _list(body,mini(1,copies.size()))
-			for key in copies:
-				_script_row(recent,key,installed[key],false,false)
+	var actions := HBoxContainer.new()
+	body.add_child(actions)
+	_desktop_button("new","Новый скрипт",actions,_new_script,PLUS_ART)
+	var entries := _my_scripts()
+	_desktop_list(body,entries.keys(),entries)
+
+
+func _wallpaper_app(parent: Control) -> void:
+	var frame := PanelContainer.new()
+	frame.size_flags_horizontal = SIZE_EXPAND_FILL
+	frame.size_flags_vertical = SIZE_SHRINK_CENTER
+	frame.add_theme_stylebox_override(&"panel",_skin(Color("#fff8fd"),Color("#e4a0ca"),13))
+	parent.add_child(frame)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override(&"separation",10)
+	frame.add_child(body)
+	var title := _desktop_title(body)
+	var label := _label("Обои",true)
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.add_child(label)
+	_desktop_button("close_wallpaper","×",title,_desktop_switch.bind(""))
+	var row := _row_in(body)
+	var preview := _picture(row,WALLPAPERS[_wallpaper_index],260)
+	preview.custom_minimum_size = Vector2(245,150)
+	preview.size_flags_horizontal = SIZE_EXPAND_FILL
+	var choices := VBoxContainer.new()
+	row.add_child(choices)
+	for i in WALLPAPERS.size():
+		_desktop_button("wallpaper_" + str(i),WALL_NAMES[i],choices,_choose_wallpaper.bind(i),WALLPAPERS[i],i == _wallpaper_index)
+
+
+func _row_in(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation",10)
+	parent.add_child(row)
+	return row
+
+
+func _choose_wallpaper(index: int) -> void:
+	_wallpaper_index = index
+	var config := ConfigFile.new()
+	config.set_value("desktop","wallpaper",index)
+	config.save(DESKTOP_PREFS)
+	_screen("home")
 
 
 func _show_script_list() -> void:
 	var bezel := PanelContainer.new()
-	bezel.add_theme_stylebox_override(&"panel",_desktop_inset(Color("#7b5183")))
+	bezel.add_theme_stylebox_override(&"panel",_skin(Color("#6c315e"),Color("#e7a3d8"),12))
 	_content.add_child(bezel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override(&"separation",0)
@@ -1713,7 +1814,7 @@ func _show_script_list() -> void:
 	screen.custom_minimum_size.y = minf(406,maxf(292,size.y - 214))
 	layout.add_child(screen)
 	var wallpaper := TextureRect.new()
-	wallpaper.texture = DESKTOP_ART
+	wallpaper.texture = WALLPAPERS[_wallpaper_index]
 	wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	wallpaper.mouse_filter = MOUSE_FILTER_IGNORE
@@ -1731,17 +1832,23 @@ func _show_script_list() -> void:
 	rail.custom_minimum_size.x = 100
 	desktop.add_child(rail)
 	_desktop_shortcut("desktop_scripts","Скрипты",CODE_ART,rail,_desktop_switch.bind("scripts"),_desktop_app == "scripts")
+	_desktop_shortcut("desktop_gallery","Галерея",GALLERY_ART,rail,_desktop_switch.bind("gallery"),_desktop_app == "gallery")
 	_desktop_shortcut("desktop_notes","Заметки",NOTES_ART,rail,_desktop_switch.bind("notes"),_desktop_app == "notes")
 	_desktop_shortcut("desktop_messages","Сообщения",MESSAGES_ART,rail,_desktop_switch.bind("messages"),_desktop_app == "messages")
-	_desktop_shortcut("desktop_copies","Копии",COPIES_ART,rail,_desktop_switch.bind("copies"),_desktop_app == "copies")
+	_desktop_shortcut("desktop_wallpaper","Обои",START_SIGIL,rail,_desktop_switch.bind("wallpaper"),_desktop_app == "wallpaper")
 	var open_area := Control.new()
 	open_area.custom_minimum_size.x = 38
 	desktop.add_child(open_area)
 	if _desktop_app != "":
 		_desktop_program(desktop)
 	var right := Control.new()
-	right.custom_minimum_size.x = 66
+	right.custom_minimum_size.x = 83
 	desktop.add_child(right)
+	var trash_slot := VBoxContainer.new()
+	trash_slot.alignment = BoxContainer.ALIGNMENT_END
+	right.add_child(trash_slot)
+	trash_slot.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_desktop_shortcut("desktop_trash","Корзина",BIN,trash_slot,_desktop_switch.bind("trash"),_desktop_app == "trash")
 	if _desktop_start:
 		var menu := PanelContainer.new()
 		menu.z_index = 2
@@ -1750,40 +1857,34 @@ func _show_script_list() -> void:
 		menu.set_anchors_preset(PRESET_BOTTOM_LEFT)
 		menu.offset_left = 3
 		menu.offset_right = 167
-		menu.offset_top = -146
+		menu.offset_top = -210
 		menu.offset_bottom = 0
 		var commands := VBoxContainer.new()
 		menu.add_child(commands)
 		_desktop_button("start_scripts","Скрипты",commands,_desktop_switch.bind("scripts"),CODE_ART)
+		_desktop_button("start_gallery","Галерея",commands,_desktop_switch.bind("gallery"),GALLERY_ART)
 		_desktop_button("start_notes","Заметки",commands,_desktop_switch.bind("notes"),NOTES_ART)
 		_desktop_button("start_messages","Сообщения",commands,_desktop_switch.bind("messages"),MESSAGES_ART)
-		_desktop_button("start_copies","Копии",commands,_desktop_switch.bind("copies"),COPIES_ART)
+		_desktop_button("start_wallpaper","Обои",commands,_desktop_switch.bind("wallpaper"),START_SIGIL)
+		_desktop_button("start_trash","Корзина",commands,_desktop_switch.bind("trash"),BIN)
 
 	var taskbar := PanelContainer.new()
-	taskbar.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_BEVEL,4,6,4))
+	taskbar.custom_minimum_size.y = 34
+	taskbar.size_flags_horizontal = SIZE_SHRINK_CENTER
+	var dock_skin := _skin(Color("#f7d8ecd9"),Color("#fff0fb"),15)
+	dock_skin.set_content_margin_all(4)
+	taskbar.add_theme_stylebox_override(&"panel",dock_skin)
 	layout.add_child(taskbar)
 	var dock := HBoxContainer.new()
-	dock.add_theme_constant_override(&"separation",5)
+	dock.add_theme_constant_override(&"separation",4)
 	taskbar.add_child(dock)
-	_desktop_button("start","Пуск",dock,_start_toggle,START_SIGIL,_desktop_start)
-	_desktop_button("task_scripts","Скрипты",dock,_desktop_toggle.bind("scripts"),CODE_ART,_desktop_app == "scripts")
-	_desktop_button("task_copies","Копии",dock,_desktop_toggle.bind("copies"),COPIES_ART,_desktop_app == "copies")
-	if _desktop_app in ["notes","messages"]:
-		var title := "Заметки" if _desktop_app == "notes" else "Сообщения"
-		var art := NOTES_ART if _desktop_app == "notes" else MESSAGES_ART
-		_desktop_button("task_"+_desktop_app,title,dock,_desktop_toggle.bind(_desktop_app),art,true)
+	_desktop_button("start","",dock,_start_toggle,START_SIGIL,_desktop_start).tooltip_text = "Меню"
+	_desktop_button("task_scripts","",dock,_desktop_toggle.bind("scripts"),CODE_ART,_desktop_app == "scripts").tooltip_text = "Скрипты"
+	_desktop_button("task_gallery","",dock,_desktop_toggle.bind("gallery"),GALLERY_ART,_desktop_app == "gallery").tooltip_text = "Галерея"
+	_desktop_button("task_notes","",dock,_desktop_toggle.bind("notes"),NOTES_ART,_desktop_app == "notes").tooltip_text = "Заметки"
+	_desktop_button("task_messages","",dock,_desktop_toggle.bind("messages"),MESSAGES_ART,_desktop_app == "messages").tooltip_text = "Сообщения"
+	_desktop_button("task_wallpaper","",dock,_desktop_toggle.bind("wallpaper"),START_SIGIL,_desktop_app == "wallpaper").tooltip_text = "Обои"
 	_desktop_button("task_new","",dock,_new_script,PLUS_ART).tooltip_text = "Новый скрипт"
-	var stretch := Control.new()
-	stretch.size_flags_horizontal = SIZE_EXPAND_FILL
-	dock.add_child(stretch)
-	var tray := PanelContainer.new()
-	tray.add_theme_stylebox_override(&"panel",_desktop_inset(Color("#efcfdf")))
-	dock.add_child(tray)
-	var time := _label(view.hud.clock_string(),true)
-	time.custom_minimum_size.x = 62
-	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tray.add_child(time)
 
 
 func _transfer_view() -> void:
@@ -2178,6 +2279,7 @@ func _finish_pick(selected := false) -> void:
 
 
 func _close() -> void:
+	_finish_opening()
 	_stop_drag()
 	_item_context = ""
 	if _paused_for_pick:
@@ -2527,6 +2629,9 @@ func route(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		key = view._event_key(event)
 	if has_focus_mode():
+		if _opening_t >= 0.0 and event is InputEventMouse:
+			get_viewport().set_input_as_handled()
+			return true
 		if key == KEY_ESCAPE:
 			if mode in ["action_choice","condition_choice","event_choice"]:
 				_screen("edit")
@@ -2571,6 +2676,7 @@ func route(event: InputEvent) -> bool:
 	_desktop_app = "scripts"
 	_desktop_start = false
 	_screen("home")
+	_start_opening()
 	get_viewport().set_input_as_handled()
 	return true
 

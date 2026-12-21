@@ -7,6 +7,17 @@ const BEVEL = preload("res://assets/meadows_slice/ui/notebook/desktop_bevel.svg"
 const TITLE = preload("res://assets/meadows_slice/ui/notebook/desktop_title.svg")
 const CLOSE = preload("res://assets/meadows_slice/ui/notebook/button_close.svg")
 const BOOK = preload("res://assets/meadows_slice/ui/notebook/notes_app.svg")
+const BIN = preload("res://assets/meadows_slice/ui/notebook/bin.svg")
+const GALLERY_ART = preload("res://assets/meadows_slice/ui/notebook/restored/gallery.svg")
+const PHOTOS := [
+	preload("res://assets/meadows_slice/ui/notebook/restored/photo-1.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/photo-2.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/photo-3.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/photo-4.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/photo-5.webp"),
+]
+const PHOTO_NAMES := ["Призма у водопада","Аксолотль в воздухе","Озеро Дубликатов","Кот у старой консоли","Пончик не сработал"]
+const ROCK_PHOTO = preload("res://assets/meadows_slice/ui/notebook/restored/rock-note.webp")
 const CHAT = preload("res://assets/meadows_slice/ui/notebook/messages_app.svg")
 const INK := Color("#48283c")
 const WHITE := Color("#fffafd")
@@ -50,6 +61,8 @@ const REACTION := """<svg xmlns="http://www.w3.org/2000/svg" width="36" height="
 
 var _mode := "notes"
 var _note_index := 0
+var _trash_index := 0
+var _photo_index := 0
 var _thread := "Мия"
 var _shell: VBoxContainer
 var _emoji: Texture2D
@@ -81,6 +94,28 @@ func show_messages(peer := "") -> void:
 	show()
 
 
+func show_gallery() -> void:
+	_mode = "gallery"
+	_rebuild()
+	show()
+
+
+func _select_photo(index: int) -> void:
+	_photo_index = index
+	_rebuild()
+
+
+func show_trash() -> void:
+	_mode = "trash"
+	_rebuild()
+	show()
+
+
+func _select_trash(index: int) -> void:
+	_trash_index = index
+	_rebuild()
+
+
 func _rebuild() -> void:
 	if not is_inside_tree():
 		return
@@ -93,13 +128,18 @@ func _rebuild() -> void:
 
 	var titlebar := PanelContainer.new()
 	titlebar.custom_minimum_size.y = 31
-	titlebar.add_theme_stylebox_override("panel",_atlas_skin(TITLE,2,7,3))
+	var title_skin := StyleBoxFlat.new()
+	title_skin.bg_color = Color("#f6d5e8")
+	title_skin.set_corner_radius_all(8)
+	title_skin.set_content_margin_all(5)
+	titlebar.add_theme_stylebox_override("panel",title_skin)
 	_shell.add_child(titlebar)
 	var title := HBoxContainer.new()
 	title.add_theme_constant_override("separation",7)
 	titlebar.add_child(title)
-	_picture(title,BOOK if _mode == "notes" else CHAT,20)
-	var caption := _label("Заметки" if _mode == "notes" else "Сообщения",13,true,WHITE)
+	var app: Array = {"notes":[BOOK,"Заметки"],"messages":[CHAT,"Сообщения"],"trash":[BIN,"Корзина"],"gallery":[GALLERY_ART,"Галерея"]}[_mode]
+	_picture(title,app[0],20)
+	var caption := _label(app[1],13,true,INK)
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_child(caption)
 	var close := _button("", false)
@@ -115,10 +155,72 @@ func _rebuild() -> void:
 	body.add_theme_constant_override("separation",8)
 	body.size_flags_vertical = SIZE_EXPAND_FILL
 	_shell.add_child(body)
-	if _mode == "notes":
-		_draw_notes(body)
-	else:
-		_draw_messages(body)
+	match _mode:
+		"notes": _draw_notes(body)
+		"trash": _draw_trash(body)
+		"gallery": _draw_gallery(body)
+		_: _draw_messages(body)
+
+
+func _draw_gallery(body: HBoxContainer) -> void:
+	var stage := VBoxContainer.new()
+	stage.size_flags_horizontal = SIZE_EXPAND_FILL
+	body.add_child(stage)
+	var photo := TextureRect.new()
+	photo.texture = PHOTOS[_photo_index]
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	photo.custom_minimum_size = Vector2(220,205)
+	photo.size_flags_vertical = SIZE_EXPAND_FILL
+	stage.add_child(photo)
+	var caption := _label(PHOTO_NAMES[_photo_index],14,false,INK)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage.add_child(caption)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size.x = 168
+	body.add_child(list)
+	for i in PHOTOS.size():
+		var tab := _button(PHOTO_NAMES[i],i == _photo_index)
+		tab.icon = PHOTOS[i]
+		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tab.add_theme_constant_override("icon_max_width",28)
+		tab.custom_minimum_size.y = 31
+		tab.pressed.connect(_select_photo.bind(i),CONNECT_DEFERRED)
+		list.add_child(tab)
+
+
+func _draw_trash(body: HBoxContainer) -> void:
+	var nav := VBoxContainer.new()
+	nav.custom_minimum_size.x = 191
+	nav.add_theme_constant_override("separation",7)
+	body.add_child(nav)
+	for i in 2:
+		var file := _button(["Скала у водопада.jpg","Запретные команды.txt"][i],_trash_index == i)
+		file.pressed.connect(_select_trash.bind(i))
+		nav.add_child(file)
+	var detail := PanelContainer.new()
+	detail.size_flags_horizontal = SIZE_EXPAND_FILL
+	detail.add_theme_stylebox_override("panel",_plate(Color("#fff0e0"),Color("#e9b5b3"),10,12))
+	body.add_child(detail)
+	if _trash_index == 0:
+		var photo := TextureRect.new()
+		photo.texture = ROCK_PHOTO
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		photo.custom_minimum_size.y = 245
+		detail.add_child(photo)
+		return
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation",12)
+	detail.add_child(page)
+	page.add_child(_label("Запретные команды",16,true,INK))
+	page.add_child(_label("SPAWN CAT",15,false,INK))
+	page.add_child(_label("Одного. Даже если он смотрит жалобно.",14,false,INK))
+	page.add_child(_label("TIME_OF_DAY NIGHT",15,false,INK))
+	page.add_child(_label("Проверять после того, как Они проснётся.",14,false,INK))
+	var signature := _label("Юки",14,true,Color("#a55487"))
+	signature.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	page.add_child(signature)
 
 
 func _draw_notes(body: HBoxContainer) -> void:
