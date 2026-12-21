@@ -74,3 +74,38 @@ static func badge(parent: Control, art: Texture2D, color: Color, edge := 44) -> 
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	panel.add_child(icon)
 	return panel
+
+
+static func sidebar() -> StyleBoxFlat:
+	return plate(Color("#f2eaf5"),Color("#f8f2f9"),19,9)
+
+
+static func preview_well() -> StyleBoxFlat:
+	return plate(Color("#eee2f2"),Color("#f4eaf5"),21,12)
+
+
+static func divider() -> ColorRect:
+	var rule := ColorRect.new()
+	rule.color = EDGE
+	rule.custom_minimum_size.y = 1
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rule
+
+
+static func photo(parent: Control, art: Texture2D, extent: Vector2, rounding := 16.0, cover := false) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.texture = art
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_SCALE
+	picture.custom_minimum_size = extent
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := ShaderMaterial.new()
+	shader.shader = preload("res://ui/meadows_slice/yuki_photo.gdshader")
+	shader.set_shader_parameter("image_extent",art.get_size())
+	shader.set_shader_parameter("rounded",rounding)
+	shader.set_shader_parameter("cover",cover)
+	picture.material = shader
+	parent.add_child(picture)
+	picture.resized.connect(func(): shader.set_shader_parameter("display_extent",picture.size))
+	shader.set_shader_parameter("display_extent",picture.size)
+	return picture

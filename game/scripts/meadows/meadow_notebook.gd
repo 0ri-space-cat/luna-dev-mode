@@ -51,7 +51,8 @@ const WALLPAPERS := [
 ]
 const WALL_NAMES := ["Звезда над лесом","Лабораторный чертёж","Розовый 16-бит","Орбита","Снежная наклейка"]
 const DESKTOP_PREFS := "user://yuki_desktop.cfg"
-var _wallpaper_index := 0
+const DEFAULT_WALLPAPER := 1
+var _wallpaper_index := DEFAULT_WALLPAPER
 var _opening: Control
 var _opening_t := -1.0
 var _desktop_ui: Control
@@ -122,7 +123,7 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	_opening.hide()
 	var prefs := ConfigFile.new()
 	if prefs.load(DESKTOP_PREFS) == OK:
-		_wallpaper_index = clampi(int(prefs.get_value("desktop","wallpaper",0)),0,WALLPAPERS.size()-1)
+		_wallpaper_index = clampi(int(prefs.get_value("desktop","wallpaper",DEFAULT_WALLPAPER)),0,WALLPAPERS.size()-1)
 	resized.connect(_layout_window)
 	hide()
 
@@ -151,7 +152,7 @@ func _present_opening() -> void:
 	_opening.present(_opening_t)
 	_opening.visible = _opening_t < Opening.END_CROSSFADE
 	_shell.modulate.a = 1.0 if _opening_t >= Opening.START_ZOOM else 0.0
-	_shade.color = Color("#2411325c").lerp(Color("#241132"),smoothstep(.42,.98,_opening.zoom()))
+	_shade.color = Color("#2411325c").lerp(_desktop_surround(),smoothstep(.42,.98,_opening.zoom()))
 	_shade.modulate.a = _opening.darkness()
 	if _opening_t >= Opening.START_ZOOM and _opening_t < Opening.END_CROSSFADE:
 		var frame: Rect2 = _opening.screen_rect()
@@ -170,7 +171,7 @@ func _finish_opening() -> void:
 	_shell.modulate.a = 1.0
 	_shell.scale = Vector2.ONE
 	_shade.modulate.a = 1.0
-	_shade.color = Color("#241132") if mode == "home" else Color("#2411325c")
+	_shade.color = _desktop_surround() if mode == "home" else Color("#2411325c")
 	if is_instance_valid(_desktop_ui):
 		_desktop_ui.modulate.a = 1.0
 	if mode == "home":
@@ -223,7 +224,7 @@ func _script_primary(parent: Control) -> void:
 
 func _title_bar() -> HBoxContainer:
 	var bar := PanelContainer.new()
-	var rose := _skin(Color("#f8e2ee"),Color("#f8e2ee"),8)
+	var rose := Prism.plate(Color("#f1e7f6"),Color("#f7edf7"),14,9)
 	rose.content_margin_top = 3
 	rose.content_margin_bottom = 3
 	bar.add_theme_stylebox_override(&"panel",rose)
@@ -456,12 +457,16 @@ func _screen(next: String) -> void:
 	var picking := mode in ["host_pick","fox_pick"]
 	_shell.visible = not picking
 	_shade.visible = not picking
-	_shade.color = Color("#241132") if mode == "home" else Color("#2411325c")
+	_shade.color = _desktop_surround() if mode == "home" else Color("#2411325c")
 	var border := _texture_skin(FRAME,24.0,23.0,19.0)
 	if mode == "home":
 		var clear := StyleBoxEmpty.new()
 		clear.set_content_margin_all(0)
 		_shell.add_theme_stylebox_override(&"panel",clear)
+	elif mode in ["edit","action_choice","condition_choice","event_choice","scope_choice","code"]:
+		var program_skin := Prism.window()
+		program_skin.set_content_margin_all(15)
+		_shell.add_theme_stylebox_override(&"panel",program_skin)
 	else:
 		_shell.add_theme_stylebox_override(&"panel",border)
 	if picking:
@@ -475,7 +480,8 @@ func _screen(next: String) -> void:
 	if mode != "home":
 		var chrome := _title_bar()
 		_picture(chrome,CODE_ART,22)
-		var app_name := _label("Скрипты",true)
+		var app_name := _label("Скрипты")
+		Prism.heading(app_name,19)
 		app_name.size_flags_horizontal = SIZE_EXPAND_FILL
 		app_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		chrome.add_child(app_name)
@@ -1743,13 +1749,13 @@ func _desktop_program(parent: Control) -> void:
 	frame.add_theme_stylebox_override(&"panel",Prism.window())
 	parent.add_child(frame)
 	var shell := VBoxContainer.new()
-	shell.add_theme_constant_override(&"separation",12)
+	shell.add_theme_constant_override(&"separation",10)
 	frame.add_child(shell)
 	var caption := _desktop_title(shell)
-	Prism.badge(caption,CODE_ART,Color("#d0cbff"),46)
+	Prism.badge(caption,CODE_ART,Color("#d0cbff"),38)
 	var name_label := _label("Скрипты")
 	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
-	Prism.heading(name_label)
+	Prism.heading(name_label,22)
 	caption.add_child(name_label)
 	var new_script := _desktop_button("new","+  Новый скрипт",caption,_new_script,null,true)
 	new_script.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -1769,34 +1775,56 @@ func _desktop_program(parent: Control) -> void:
 func _wallpaper_app(parent: Control) -> void:
 	var frame := PanelContainer.new()
 	frame.size_flags_horizontal = SIZE_EXPAND_FILL
-	frame.size_flags_vertical = SIZE_SHRINK_CENTER
+	frame.size_flags_vertical = SIZE_EXPAND_FILL
 	frame.add_theme_stylebox_override(&"panel",Prism.window())
 	parent.add_child(frame)
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override(&"separation",10)
+	body.add_theme_constant_override(&"separation",11)
 	frame.add_child(body)
 	var title := _desktop_title(body)
-	Prism.badge(title,START_SIGIL,Color("#e0caff"),44)
+	Prism.badge(title,START_SIGIL,Color("#e0caff"),38)
 	var label := _label("Обои")
-	Prism.heading(label)
+	Prism.heading(label,22)
 	label.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_child(label)
-	_desktop_button("close_wallpaper","×",title,_desktop_switch.bind("")).tooltip_text = "Закрыть окно"
-	var row := _row_in(body)
-	var preview := _picture(row,WALLPAPERS[_wallpaper_index],260)
-	preview.custom_minimum_size = Vector2(245,150)
-	preview.size_flags_horizontal = SIZE_EXPAND_FILL
-	var choices := VBoxContainer.new()
-	row.add_child(choices)
+	var close := _desktop_button("close_wallpaper","×",title,_desktop_switch.bind(""))
+	close.tooltip_text = "Закрыть окно"
+	close.size_flags_vertical = SIZE_SHRINK_CENTER
+	body.add_child(Prism.divider())
+
+	var stage := PanelContainer.new()
+	stage.add_theme_stylebox_override(&"panel",Prism.preview_well())
+	stage.size_flags_vertical = SIZE_EXPAND_FILL
+	body.add_child(stage)
+	Prism.photo(stage,WALLPAPERS[_wallpaper_index],Vector2(185,142),16)
+	var caption := _label(WALL_NAMES[_wallpaper_index])
+	Prism.heading(caption,16)
+	body.add_child(caption)
+
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override(&"separation",10)
+	strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(strip)
 	for i in WALLPAPERS.size():
-		_desktop_button("wallpaper_" + str(i),WALL_NAMES[i],choices,_choose_wallpaper.bind(i),WALLPAPERS[i],i == _wallpaper_index)
+		var tab := _desktop_button("wallpaper_" + str(i),"",strip,_choose_wallpaper.bind(i),null,i == _wallpaper_index)
+		tab.custom_minimum_size = Vector2(84,51)
+		tab.tooltip_text = WALL_NAMES[i]
+		var art := Prism.photo(tab,WALLPAPERS[i],Vector2.ZERO,9,true)
+		art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		art.offset_left = 4
+		art.offset_right = -4
+		art.offset_top = 4
+		art.offset_bottom = -4
 
 
-func _row_in(parent: Control) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation",10)
-	parent.add_child(row)
-	return row
+func _light_wallpaper() -> bool:
+	return _wallpaper_index in [DEFAULT_WALLPAPER,4]
+
+
+func _desktop_surround() -> Color:
+	if _light_wallpaper():
+		return Color("#f0e2e8") if _wallpaper_index == DEFAULT_WALLPAPER else Color("#e0bad5")
+	return Color("#241132")
 
 
 func _choose_wallpaper(index: int) -> void:
@@ -1825,9 +1853,10 @@ func _show_script_list() -> void:
 	screen.add_child(_desktop_ui)
 	_desktop_ui.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
+	var light := _light_wallpaper()
 	var border := Panel.new()
 	border.mouse_filter = MOUSE_FILTER_IGNORE
-	border.add_theme_stylebox_override(&"panel",Prism.plate(Color.TRANSPARENT,Color("#ffe7f756"),24,0))
+	border.add_theme_stylebox_override(&"panel",Prism.plate(Color.TRANSPARENT,Color("#91648649") if light else Color("#ffe7f756"),24,0))
 	_desktop_ui.add_child(border)
 	border.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	border.offset_left = 6
@@ -1837,14 +1866,14 @@ func _show_script_list() -> void:
 
 	var time_chip := PanelContainer.new()
 	time_chip.mouse_filter = MOUSE_FILTER_IGNORE
-	time_chip.add_theme_stylebox_override(&"panel",Prism.plate(Color("#3a1c43ac"),Color("#ffe3fb72"),10,7))
+	time_chip.add_theme_stylebox_override(&"panel",Prism.plate(Color("#fff9fbe0"),Color("#aa78915e"),10,7) if light else Prism.plate(Color("#3a1c43ac"),Color("#ffe3fb72"),10,7))
 	_desktop_ui.add_child(time_chip)
 	time_chip.anchor_left = .078
 	time_chip.anchor_top = .042
 	time_chip.offset_right = 57
 	_desktop_clock = _label("")
 	_desktop_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_desktop_clock.add_theme_color_override(&"font_color",Color("#fff6ff"))
+	_desktop_clock.add_theme_color_override(&"font_color",Prism.INK if light else Color("#fff6ff"))
 	_desktop_clock.add_theme_font_size_override(&"font_size",13)
 	time_chip.add_child(_desktop_clock)
 
@@ -1862,12 +1891,17 @@ func _show_script_list() -> void:
 		_desktop_ui.add_child(window_slot)
 		window_slot.set_anchor(SIDE_LEFT,.078)
 		window_slot.set_anchor(SIDE_RIGHT,.587 if _desktop_app == "scripts" else .70)
-		window_slot.set_anchor(SIDE_TOP,.19 if _desktop_app == "scripts" else .14)
-		window_slot.set_anchor(SIDE_BOTTOM,.775 if _desktop_app == "scripts" else .81)
+		window_slot.set_anchor(SIDE_TOP,.19 if _desktop_app == "scripts" else .115)
+		window_slot.set_anchor(SIDE_BOTTOM,.775 if _desktop_app == "scripts" else .835)
 		_desktop_program(window_slot)
 
 	var taskbar := PanelContainer.new()
-	taskbar.add_theme_stylebox_override(&"panel",Prism.glass(22,9))
+	var glass := Prism.glass(22,9)
+	if light:
+		glass.bg_color = Color("#fff7f9a6")
+		glass.border_color = Color("#fffaff")
+		glass.shadow_color = Color("#4c28492e")
+	taskbar.add_theme_stylebox_override(&"panel",glass)
 	_desktop_ui.add_child(taskbar)
 	taskbar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	var dock_center := func(): taskbar.position = Vector2(roundf((screen.size.x-taskbar.size.x)*0.5),screen.size.y-taskbar.size.y-32)
@@ -1901,8 +1935,8 @@ func _show_script_list() -> void:
 	var label := _label("Корзина")
 	label.mouse_filter = MOUSE_FILTER_IGNORE
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_color_override(&"font_color",WHITE)
-	label.add_theme_color_override(&"font_shadow_color",Color("#381a47"))
+	label.add_theme_color_override(&"font_color",Prism.INK if light else WHITE)
+	label.add_theme_color_override(&"font_shadow_color",Color("#fff4fb") if light else Color("#381a47"))
 	label.add_theme_constant_override(&"shadow_offset_y",2)
 	label.add_theme_font_size_override(&"font_size",12)
 	recycle.add_child(label)

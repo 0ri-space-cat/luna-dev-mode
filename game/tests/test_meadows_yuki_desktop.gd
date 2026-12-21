@@ -25,6 +25,15 @@ func _test() -> void:
 	await _button(notebook,"desktop_notes")
 	assert(notebook._desktop_app == "notes" and _count_label(notebook,"Заметки") > 0)
 	assert(_count_label(notebook,"Пончик в лесу") > 0)
+	var notes := notebook.find_child("YukiJournalApp",true,false) as Control
+	assert(notes != null)
+	for note in notes.find_children("*","Button",true,false):
+		if note.tooltip_text == "Двойной всплеск":
+			note.pressed.emit()
+			break
+	await process_frame
+	await process_frame
+	assert(_count_label(notebook,"Двойной всплеск") >= 2)
 	await _capture("03 — Заметки Юки.png")
 	await _button(notebook,"desktop_messages")
 	assert(notebook._desktop_app == "messages" and _count_label(notebook,"Сообщения") > 0)
@@ -37,6 +46,11 @@ func _test() -> void:
 	oni_tab.pressed.emit()
 	await process_frame
 	assert(_count_label(notebook,"11 из 10.") == 1)
+	await process_frame
+	for label in journal.find_children("*","Label",true,false):
+		if label.text == "11 из 10.":
+			var bubble := label.get_parent() as PanelContainer
+			assert(bubble != null and bubble.size.x < journal.size.x * .48,"A short reply must not expand across the conversation.")
 	await _capture("04 — Сообщения Юки.png")
 	for id in ["desktop_copies","task_copies","start_copies"]:
 		assert(not notebook._controls.has(id))
@@ -50,10 +64,27 @@ func _test() -> void:
 	await _capture("05 — Корзина.png")
 	await _button(notebook,"desktop_gallery")
 	assert(notebook._desktop_app == "gallery" and _count_label(notebook,"Призма у водопада") == 1)
+	var gallery := notebook.find_child("YukiJournalApp",true,false) as Control
+	for thumb in gallery.find_children("*","Button",true,false):
+		if thumb.tooltip_text == "Озеро Дубликатов":
+			thumb.pressed.emit()
+			break
+	await process_frame
+	await process_frame
+	assert(_count_label(notebook,"Озеро Дубликатов") == 1)
 	await _button(notebook,"desktop_wallpaper")
 	assert(notebook._desktop_app == "wallpaper")
 	for i in 5:
 		assert(notebook._controls.has("wallpaper_" + str(i)))
+	var prefs := ConfigFile.new()
+	prefs.load(notebook.DESKTOP_PREFS)
+	var starting_wall: int = notebook._wallpaper_index
+	assert(starting_wall == prefs.get_value("desktop","wallpaper",notebook.DEFAULT_WALLPAPER))
+	var next_wall := (starting_wall + 1) % 5
+	await _button(notebook,"wallpaper_" + str(next_wall))
+	assert(notebook._wallpaper_index == next_wall)
+	assert(prefs.load(notebook.DESKTOP_PREFS) == OK and prefs.get_value("desktop","wallpaper") == next_wall)
+	await _button(notebook,"wallpaper_" + str(starting_wall))
 
 	_key(world,KEY_ESCAPE)
 	_key(world,KEY_ENTER)

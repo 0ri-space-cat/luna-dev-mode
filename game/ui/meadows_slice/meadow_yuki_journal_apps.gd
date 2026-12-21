@@ -120,171 +120,215 @@ func _rebuild() -> void:
 		remove_child(_shell)
 		_shell.queue_free()
 	_shell = VBoxContainer.new()
-	_shell.add_theme_constant_override("separation",7)
+	_shell.add_theme_constant_override("separation",13)
 	add_child(_shell)
 
-	var title := HBoxContainer.new()
-	title.add_theme_constant_override("separation",12)
-	_shell.add_child(title)
+	var titlebar := HBoxContainer.new()
+	titlebar.add_theme_constant_override("separation",11)
+	_shell.add_child(titlebar)
 	var app: Array = {
 		"notes":[BOOK,"Заметки",Color("#ffe6bd")],
 		"messages":[CHAT,"Сообщения",Color("#ffcee8")],
 		"trash":[BIN,"Корзина",Color("#ffdaef")],
 		"gallery":[GALLERY_ART,"Галерея",Color("#ccf6e8")],
 	}[_mode]
-	Prism.badge(title,app[0],app[2],44)
-	var caption := _label(app[1],25,true,INK)
+	Prism.badge(titlebar,app[0],app[2],38)
+	var caption := _label(app[1],22,true)
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
-	title.add_child(caption)
-	var close := _button("×", false)
+	titlebar.add_child(caption)
+	var close := _button("×",false)
 	close.custom_minimum_size = Vector2(32,32)
 	close.size_flags_vertical = SIZE_SHRINK_CENTER
 	close.tooltip_text = "Закрыть"
 	close.pressed.connect(func(): hide(); dismissed.emit())
-	title.add_child(close)
-	var divider := ColorRect.new()
-	divider.color = Prism.EDGE
-	divider.custom_minimum_size.y = 1
-	divider.mouse_filter = MOUSE_FILTER_IGNORE
-	_shell.add_child(divider)
+	titlebar.add_child(close)
+	_shell.add_child(Prism.divider())
 
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation",8)
-	body.size_flags_vertical = SIZE_EXPAND_FILL
-	_shell.add_child(body)
 	match _mode:
-		"notes": _draw_notes(body)
-		"trash": _draw_trash(body)
-		"gallery": _draw_gallery(body)
-		_: _draw_messages(body)
+		"gallery": _draw_gallery(_shell)
+		_:
+			var body := HBoxContainer.new()
+			body.add_theme_constant_override("separation",15)
+			body.size_flags_vertical = SIZE_EXPAND_FILL
+			_shell.add_child(body)
+			match _mode:
+				"notes": _draw_notes(body)
+				"trash": _draw_trash(body)
+				_: _draw_messages(body)
 
 
-func _draw_gallery(body: HBoxContainer) -> void:
-	var stage := VBoxContainer.new()
-	stage.size_flags_horizontal = SIZE_EXPAND_FILL
-	body.add_child(stage)
-	var photo := TextureRect.new()
-	photo.texture = PHOTOS[_photo_index]
-	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	photo.custom_minimum_size = Vector2(220,205)
-	photo.size_flags_vertical = SIZE_EXPAND_FILL
-	stage.add_child(photo)
-	var caption := _label(PHOTO_NAMES[_photo_index],14,false,INK)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stage.add_child(caption)
-	var list := VBoxContainer.new()
-	list.custom_minimum_size.x = 168
-	body.add_child(list)
+func _sidebar(parent: Control, width: float) -> VBoxContainer:
+	var background := PanelContainer.new()
+	background.custom_minimum_size.x = width
+	background.add_theme_stylebox_override(&"panel",Prism.sidebar())
+	parent.add_child(background)
+	var nav := VBoxContainer.new()
+	nav.add_theme_constant_override("separation",5)
+	background.add_child(nav)
+	return nav
+
+
+func _panel(parent: Control, skin: StyleBoxFlat) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = SIZE_EXPAND_FILL
+	panel.size_flags_vertical = SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override(&"panel",skin)
+	parent.add_child(panel)
+	return panel
+
+
+func _draw_gallery(stage: VBoxContainer) -> void:
+	var layout := HBoxContainer.new()
+	layout.size_flags_vertical = SIZE_EXPAND_FILL
+	layout.add_theme_constant_override("separation",16)
+	stage.add_child(layout)
+	var hero := _panel(layout,Prism.preview_well())
+	Prism.photo(hero,PHOTOS[_photo_index],Vector2(185,205),19)
+
+	var rail := VBoxContainer.new()
+	rail.custom_minimum_size.x = 158
+	rail.alignment = BoxContainer.ALIGNMENT_CENTER
+	rail.add_theme_constant_override("separation",9)
+	layout.add_child(rail)
+	var caption := _label(PHOTO_NAMES[_photo_index],17,true)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rail.add_child(caption)
+	rail.add_child(_label("%d из %d" % [_photo_index+1,PHOTOS.size()],13,false,Prism.MUTED))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation",8)
+	grid.add_theme_constant_override("v_separation",8)
+	rail.add_child(grid)
 	for i in PHOTOS.size():
-		var tab := _button(PHOTO_NAMES[i],i == _photo_index)
-		tab.icon = PHOTOS[i]
-		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tab.add_theme_constant_override("icon_max_width",28)
-		tab.custom_minimum_size.y = 31
+		var tab := _button("",i == _photo_index)
+		tab.tooltip_text = PHOTO_NAMES[i]
+		tab.custom_minimum_size = Vector2(63,63)
 		tab.pressed.connect(_select_photo.bind(i),CONNECT_DEFERRED)
-		list.add_child(tab)
+		grid.add_child(tab)
+		var art := Prism.photo(tab,PHOTOS[i],Vector2.ZERO,9,true)
+		art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		art.offset_left = 4
+		art.offset_right = -4
+		art.offset_top = 4
+		art.offset_bottom = -4
 
 
 func _draw_trash(body: HBoxContainer) -> void:
-	var nav := VBoxContainer.new()
-	nav.custom_minimum_size.x = 191
-	nav.add_theme_constant_override("separation",7)
-	body.add_child(nav)
+	var nav := _sidebar(body,188)
 	for i in 2:
-		var file := _button(["Скала у водопада.jpg","Запретные команды.txt"][i],_trash_index == i)
-		file.pressed.connect(_select_trash.bind(i))
-		nav.add_child(file)
-	var detail := PanelContainer.new()
-	detail.size_flags_horizontal = SIZE_EXPAND_FILL
-	detail.add_theme_stylebox_override("panel",_plate(Color("#fff0e0"),Color("#e9b5b3"),10,12))
-	body.add_child(detail)
+		var file := _menu_row(nav,["Скала у водопада","Запретные команды"][i],["JPG","TXT"][i],_trash_index == i)
+		file.pressed.connect(_select_trash.bind(i),CONNECT_DEFERRED)
 	if _trash_index == 0:
-		var photo := TextureRect.new()
-		photo.texture = ROCK_PHOTO
-		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		photo.custom_minimum_size.y = 245
-		detail.add_child(photo)
+		var stack := VBoxContainer.new()
+		stack.size_flags_horizontal = SIZE_EXPAND_FILL
+		stack.add_theme_constant_override("separation",8)
+		body.add_child(stack)
+		var photo := _panel(stack,Prism.preview_well())
+		Prism.photo(photo,ROCK_PHOTO,Vector2(100,200),17)
+		stack.add_child(_label("Скала у водопада",17,true))
 		return
+	var detail := _panel(body,Prism.plate(Color("#fffaf3"),Color("#f1dfca"),20,19))
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation",12)
-	detail.add_child(page)
-	page.add_child(_label("Запретные команды",16,true,INK))
-	page.add_child(_label("SPAWN CAT",15,false,INK))
-	page.add_child(_label("Одного. Даже если он смотрит жалобно.",14,false,INK))
-	page.add_child(_label("TIME_OF_DAY NIGHT",15,false,INK))
-	page.add_child(_label("Проверять после того, как Они проснётся.",14,false,INK))
+	page.add_theme_constant_override("separation",9)
+	_scroll(detail).add_child(page)
+	page.size_flags_horizontal = SIZE_EXPAND_FILL
+	page.add_child(_label("Запретные команды",20,true))
+	var snippets: Array = [
+		["SPAWN CAT","Одного. Даже если он смотрит жалобно."],
+		["TIME_OF_DAY NIGHT","Проверять после того, как Они проснётся."],
+	]
+	for pair: Array in snippets:
+		var code := PanelContainer.new()
+		code.size_flags_horizontal = SIZE_SHRINK_BEGIN
+		code.add_theme_stylebox_override("panel",Prism.plate(Color("#eadcf6"),Color("#e5d6ef"),10,7))
+		page.add_child(code)
+		code.add_child(_label(pair[0],13,true))
+		var comment := _label(pair[1],14)
+		comment.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		page.add_child(comment)
 	var signature := _label("Юки",14,true,Color("#a55487"))
 	signature.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	page.add_child(signature)
 
 
 func _draw_notes(body: HBoxContainer) -> void:
-	var nav := VBoxContainer.new()
-	nav.custom_minimum_size.x = 158
-	nav.add_theme_constant_override("separation",5)
-	body.add_child(nav)
+	var nav := _sidebar(body,182)
 	for i: int in NOTES.size():
 		var note_caption := str(NOTES[i]["title"])
-		if i == 2:
-			note_caption = "Странное\nповедение лисички"
-		var tab := _button(note_caption, i == _note_index)
-		tab.add_theme_font_size_override("font_size",13)
-		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		tab.tooltip_text = str(NOTES[i]["title"])
-		tab.custom_minimum_size.y = 33
+		var first_line := str(NOTES[i]["body"]).get_slice("\n",0)
+		var tab := _menu_row(nav,note_caption,first_line,i == _note_index)
 		tab.pressed.connect(show_notes.bind(i),CONNECT_DEFERRED)
-		nav.add_child(tab)
-
-	var paper := PanelContainer.new()
-	paper.size_flags_horizontal = SIZE_EXPAND_FILL
-	paper.size_flags_vertical = SIZE_EXPAND_FILL
-	paper.add_theme_stylebox_override("panel",_plate(Color("#fff3e1"), Color("#e6bcbb"),10,12))
-	body.add_child(paper)
-	var scroll := _scroll(paper)
+	var paper := _panel(body,Prism.plate(Color("#fffaf1"),Color("#f4e5cf"),22,22))
 	var entry := VBoxContainer.new()
 	entry.size_flags_horizontal = SIZE_EXPAND_FILL
-	entry.add_theme_constant_override("separation",11)
-	scroll.add_child(entry)
+	entry.add_theme_constant_override("separation",12)
+	_scroll(paper).add_child(entry)
 	var data: Dictionary = NOTES[_note_index]
-	var heading := _label(data["title"],14,true,Color("#713e5d"))
+	var warm := ColorRect.new()
+	warm.color = Color("#e8bf7c")
+	warm.custom_minimum_size = Vector2(32,3)
+	warm.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	warm.mouse_filter = MOUSE_FILTER_IGNORE
+	entry.add_child(warm)
+	var heading := _label(data["title"],23,true,Color("#56354b"))
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	entry.add_child(heading)
-	var divider := ColorRect.new()
-	divider.color = Color("#e8bfba")
-	divider.custom_minimum_size.y = 1
-	divider.mouse_filter = MOUSE_FILTER_IGNORE
-	entry.add_child(divider)
-	var prose := _label(data["body"],14)
+	var prose := _label(data["body"],16)
 	prose.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	prose.add_theme_constant_override("line_spacing",5)
+	prose.add_theme_constant_override("line_spacing",7)
 	entry.add_child(prose)
 
 
+func _menu_row(parent: Control, caption: String, excerpt: String, selected: bool) -> Button:
+	var tab := _button("",selected)
+	tab.custom_minimum_size.y = 61
+	tab.tooltip_text = caption
+	tab.add_theme_stylebox_override("normal",Prism.plate(Color("#e8d8f4") if selected else Color.TRANSPARENT,Color.TRANSPARENT,12,0))
+	parent.add_child(tab)
+	var box := VBoxContainer.new()
+	box.mouse_filter = MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation",3)
+	tab.add_child(box)
+	box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	box.offset_left = 10
+	box.offset_right = -9
+	var name_label := _label(caption,14,true)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var sub := _label(excerpt,12,false,Prism.MUTED)
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	for label in [name_label,sub]:
+		label.mouse_filter = MOUSE_FILTER_IGNORE
+		box.add_child(label)
+	return tab
+
+
 func _draw_messages(body: HBoxContainer) -> void:
-	var nav := VBoxContainer.new()
-	nav.custom_minimum_size.x = 100
-	nav.add_theme_constant_override("separation",5)
-	body.add_child(nav)
+	var nav := _sidebar(body,115)
 	for peer: String in THREADS:
 		var tab := _button(peer,peer == _thread)
 		tab.icon = PORTRAITS[peer]
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.add_theme_constant_override("icon_max_width",27)
-		tab.custom_minimum_size.y = 37
+		tab.custom_minimum_size.y = 43
+		tab.add_theme_stylebox_override("normal",Prism.plate(Color("#e8d8f4") if peer == _thread else Color.TRANSPARENT,Color.TRANSPARENT,13,8))
 		tab.pressed.connect(show_messages.bind(peer),CONNECT_DEFERRED)
 		nav.add_child(tab)
-	var page := PanelContainer.new()
-	page.size_flags_horizontal = SIZE_EXPAND_FILL
-	page.size_flags_vertical = SIZE_EXPAND_FILL
-	page.add_theme_stylebox_override("panel",_plate(WHITE,Color("#e9cedd"),8,7))
-	body.add_child(page)
-	var scroll := _scroll(page)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation",9)
+	body.add_child(column)
+	var contact := HBoxContainer.new()
+	contact.add_theme_constant_override("separation",8)
+	column.add_child(contact)
+	var portrait := Prism.photo(contact,PORTRAITS[_thread],Vector2(31,31),10)
+	portrait.size_flags_vertical = SIZE_SHRINK_CENTER
+	contact.add_child(_label(_thread,17,true))
+	column.add_child(Prism.divider())
+	var scroll := _scroll(column)
 	var transcript := VBoxContainer.new()
 	transcript.size_flags_horizontal = SIZE_EXPAND_FILL
-	transcript.add_theme_constant_override("separation",8)
+	transcript.add_theme_constant_override("separation",7)
 	scroll.add_child(transcript)
 	for entry: Dictionary in THREADS[_thread]:
 		_message(transcript,entry)
@@ -295,39 +339,43 @@ func _message(parent: VBoxContainer, data: Dictionary) -> void:
 	var own := speaker == "Юки"
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END if own else BoxContainer.ALIGNMENT_BEGIN
-	row.add_theme_constant_override("separation",5)
+	row.add_theme_constant_override("separation",7)
 	parent.add_child(row)
 	if not own:
-		_picture(row,PORTRAITS[speaker],29)
+		var profile := Prism.photo(row,PORTRAITS[speaker],Vector2(24,24),8)
+		profile.size_flags_vertical = SIZE_SHRINK_END
 	var stack := VBoxContainer.new()
-	stack.size_flags_horizontal = SIZE_EXPAND_FILL
-	stack.add_theme_constant_override("separation",2)
+	stack.add_theme_constant_override("separation",3)
 	row.add_child(stack)
-	if own:
-		_picture(row,PORTRAITS[speaker],29)
-	var tag := _label(speaker,11,true,Color("#8d5975"))
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if own else HORIZONTAL_ALIGNMENT_LEFT
-	stack.add_child(tag)
 	var bubble := PanelContainer.new()
-	bubble.add_theme_stylebox_override("panel",_plate(Color("#f7d8e8") if own else Color("#fff2f8"),Color("#e3b9ce"),8,6))
-	bubble.size_flags_horizontal = SIZE_SHRINK_END if own else SIZE_EXPAND_FILL
+	var shape := Prism.plate(Color("#e9d8fa") if own else Color("#f0eaf4"),Color.TRANSPARENT,16,11)
+	shape.corner_radius_bottom_right = 5 if own else 16
+	shape.corner_radius_bottom_left = 16 if own else 5
+	shape.content_margin_top = 7
+	shape.content_margin_bottom = 7
+	bubble.add_theme_stylebox_override("panel",shape)
 	stack.add_child(bubble)
-	var line := _label(data["line"],12)
+	var line := _label(data["line"],15)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if own:
-		line.custom_minimum_size.x = minf(170.0, maxf(34.0, line.get_theme_font("font").get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13).x))
+	line.add_theme_constant_override("line_spacing",2)
+	var measure := ceilf(line.get_theme_font("font").get_string_size(line.text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)
 	bubble.add_child(line)
+	# Content widths belong to the bubble, not the row. The same rule works for both senders.
+	var resize_text := func():
+		line.custom_minimum_size.x = minf(measure,clampf(parent.size.x*.62,112.0,314.0))
+	parent.resized.connect(resize_text)
+	resize_text.call()
 	if data.get("reaction","") == "😂":
 		var badge := PanelContainer.new()
 		badge.name = "YukiLaughReaction"
 		badge.tooltip_text = "Юки 😂"
 		badge.size_flags_horizontal = SIZE_SHRINK_BEGIN
-		badge.add_theme_stylebox_override("panel",_plate(WHITE,EDGE,10,3))
+		badge.add_theme_stylebox_override("panel",Prism.plate(Color("#fffafe"),EDGE,12,4))
 		if _emoji == null:
 			var emoji_image := Image.new()
 			if emoji_image.load_svg_from_string(REACTION) == OK:
 				_emoji = ImageTexture.create_from_image(emoji_image)
-		_picture(badge,_emoji,15)
+		Prism.photo(badge,_emoji,Vector2(16,16),7)
 		stack.add_child(badge)
 
 
@@ -336,19 +384,15 @@ func _scroll(parent: Control) -> ScrollContainer:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	var rail := scroll.get_v_scroll_bar()
+	rail.add_theme_stylebox_override("scroll",Prism.plate(Color.TRANSPARENT,Color.TRANSPARENT,4,0))
+	for state in ["grabber","grabber_highlight","grabber_pressed"]:
+		var thumb := Prism.plate(Color("#d1bcdd"),Color.TRANSPARENT,4,0)
+		thumb.content_margin_left = 3
+		thumb.content_margin_right = 3
+		rail.add_theme_stylebox_override(state,thumb)
 	parent.add_child(scroll)
 	return scroll
-
-
-func _picture(parent: Control, art: Texture2D, edge: float) -> void:
-	var icon := TextureRect.new()
-	icon.texture = art
-	icon.custom_minimum_size = Vector2.ONE * edge
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.size_flags_vertical = SIZE_SHRINK_BEGIN
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(icon)
 
 
 func _label(words: String, pts: int, bold := false, color := INK) -> Label:
@@ -364,10 +408,6 @@ func _label(words: String, pts: int, bold := false, color := INK) -> Label:
 func _button(words: String, active: bool) -> Button:
 	var button := Button.new()
 	button.text = words
-	button.add_theme_font_size_override("font_size",13)
-	Prism.button(button,ROSE if active else WHITE,Prism.VIOLET if active else EDGE,11,7)
+	button.add_theme_font_size_override("font_size",14)
+	Prism.button(button,ROSE if active else WHITE,Prism.VIOLET if active else EDGE,12,6)
 	return button
-
-
-static func _plate(fill: Color, rim: Color, radius: int, inset: int) -> StyleBoxFlat:
-	return Prism.plate(fill,rim,radius,inset)
