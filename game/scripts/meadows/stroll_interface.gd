@@ -864,6 +864,8 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 		return null
 	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
 		return utility_artifacts.capsule.aim(pointer)
+	if hud.active_tool() == "tamagotchi-care":
+		return null
 	if hud.active_tool() == "remote" and is_instance_valid(remote):
 		return remote.preview_fox(pointer)
 	if hud.active_tool() == "laptop" and is_instance_valid(notebook):
@@ -877,7 +879,7 @@ func _body_reachable_for_drag(pointer: Vector2) -> bool:
 
 
 func _click_edit(point: Vector2) -> bool:
-	if hud.active_tool() == "tamagotchi": return false
+	if hud.active_tool() in ["tamagotchi","tamagotchi-care"]: return false
 	var body := _preview_body(point)
 	if not is_instance_valid(body):
 		return false
@@ -1161,7 +1163,7 @@ func _input(event: InputEvent) -> void:
 				_use_equipped_tool(_pointer_for_action())
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
+				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
@@ -1200,6 +1202,8 @@ func _input(event: InputEvent) -> void:
 				# An unrelated selected pocket item is still used explicitly with E.
 				utility_artifacts.capsule.use(event.position)
 				get_viewport().set_input_as_handled()
+			elif event.pressed and hud.active_tool() == "tamagotchi-care":
+				get_viewport().set_input_as_handled()
 			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
 				get_viewport().set_input_as_handled()
 
@@ -1218,6 +1222,8 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 		return false
 	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
 		return utility_artifacts.capsule.use(screen)
+	if hud.active_tool() == "tamagotchi-care":
+		return false
 	if is_instance_valid(utility_artifacts) and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
 		return true
 	return request_cast_at(screen)

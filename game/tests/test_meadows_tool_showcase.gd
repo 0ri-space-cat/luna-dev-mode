@@ -31,7 +31,7 @@ func _test() -> void:
 	root.add_child(scene)
 	await physics_frame
 	assert(scene.tool_showcase_enabled and scene.hud.available_tools == Tools.IDs)
-	assert(scene.hud.available_tools.size() == 16)
+	assert(scene.hud.available_tools.size() == 17)
 	for id: String in Tools.IDs:
 		if id != "wand":
 			assert(Tools.visual(id) != null, id)

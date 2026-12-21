@@ -71,6 +71,15 @@ func _test() -> void:
 	await create_timer(.30).timeout
 	assert(not capsule.busy() and not capsule.occupied() and fox.visible)
 	assert(view.hud.activate_tool("tamagotchi"))
+	await _mouse(anchor)
+	await _click(anchor)
+	await create_timer(.42).timeout
+	assert(capsule.busy() and not capsule.occupied() and not fox.stowed)
+	assert(capsule._arc.echo.visible and not view._fox_cel.visible)
+	assert(capsule._arc.echo.global_position.distance_to(view._fox_cel.global_position) > 1.0)
+	await _key(KEY_ESCAPE)
+	assert(not capsule.busy() and not fox.stowed and view._fox_cel.visible)
+	view._resume_meadows()
 	assert(view.backpack.items.has("DONUT"))
 	view.hud.slot_selected = view.backpack.items.find("DONUT")
 	var portions: int = view.pocket_portions("DONUT")
@@ -90,7 +99,10 @@ func _test() -> void:
 	await _mouse(view.hud.tool_center())
 	await _key(KEY_Q)
 	await _proof("Покебол — в полёте.png")
-	await create_timer(.40).timeout
+	await create_timer(.43).timeout
+	assert(capsule.busy() and capsule._arc.echo.visible and not fox.stowed)
+	await _proof("Покебол — захват.png")
+	await create_timer(.44).timeout
 	assert(capsule.occupied() and capsule.body == fox and fox.stowed and not fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
 	assert(view.hud.showcase_tool_art("tamagotchi") == Art.texture(true))
@@ -136,15 +148,20 @@ func _test() -> void:
 	assert(landing.is_finite())
 	await _click(release)
 	assert(capsule.busy() and capsule.occupied())
+	await create_timer(.38).timeout
+	assert(capsule.busy() and fox.stowed)
 	turtle.position = landing
 	turtle.motion.reset_on_surface(landing,height)
-	await create_timer(.30).timeout
+	await create_timer(.14).timeout
 	assert(not capsule.busy() and capsule.occupied() and fox.stowed)
 	turtle.position = before
 	turtle.motion.reset_on_surface(before,level)
 	await _click(release)
 	assert(capsule.busy() and capsule.occupied())
-	await create_timer(.40).timeout
+	await create_timer(.46).timeout
+	assert(capsule.busy() and capsule.occupied() and capsule._arc.echo.visible)
+	await _proof("Покебол — освобождение.png")
+	await create_timer(.44).timeout
 	assert(not capsule.occupied() and not fox.stowed and fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
 	assert(is_equal_approx(fox.get_parameter("speed"),1.28) and not fox.get_parameter("ai_enabled"))
@@ -161,16 +178,16 @@ func _test() -> void:
 	await process_frame
 	await _mouse(view._hack_pick_rect(turtle).get_center())
 	await _key(KEY_Q)
-	await create_timer(.40).timeout
+	await create_timer(.86).timeout
 	assert(capsule.occupied() and capsule.body == turtle and turtle.companion_owner.is_empty())
 	var second: Vector2 = view.utility_artifacts.summons.find_support(turtle.body_size)
 	assert(second.is_finite())
 	await _mouse(root.get_canvas_transform()*second)
 	await _key(KEY_Q)
-	await create_timer(.40).timeout
+	await create_timer(.86).timeout
 	assert(not capsule.occupied() and turtle.visible and turtle.motion.grounded)
 	assert(view.entities.get_entity(turtle.entity_id) == turtle)
-	print("LEIA CAPSULE MEADOWS OK: wheel, click/Q, moving target, safe landings, cancellation, filled tool drop/pickup, fox and turtle, no care window")
+	print("LEIA CAPSULE MEADOWS OK: wheel, click/Q, moving target, visible suction and release, safe landings, cancellation during transfer, filled tool drop/pickup, fox and turtle, no care window")
 	quit()
 
 

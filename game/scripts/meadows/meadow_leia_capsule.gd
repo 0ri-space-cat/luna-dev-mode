@@ -4,10 +4,13 @@ extends Node
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Art = preload("res://scripts/meadows/leia_capsule_art.gd")
 const REACH := 216.0
-const ACTION_TIME := .24
+const MotionFX = preload("res://scripts/meadows/meadow_capsule_motion.gd")
+const FLIGHT_TIME := .27
+const TRANSFER_TIME := .37
+const RECALL_TIME := .14
 var view: Node
 var body: Body
-var _arc: Sprite2D
+var _arc: MotionFX
 var _flight: Tween
 
 
@@ -58,15 +61,14 @@ func use(screen: Vector2) -> bool:
 		var point := _landing(body,anchor,height)
 		if not point.is_finite(): return false
 		var pet := body
-		_throw(func(): return point-Vector2(0,height), true,
+		_throw(pet, true, point, height,
 			func(): return occupied() and body == pet and _safe(pet,point,height),
 			_release.bind(pet,point,height))
 		return true
 	var target := aim(screen)
 	if target == null: return false
 	# Commit to this creature, never to whatever later moves under the cursor.
-	_throw(func(): return target.position-Vector2(0,target.motion.elevation+target.body_height()*.48),
-		false,_can_capture.bind(target),_capture.bind(target))
+	_throw(target, false, Vector2.INF, 0.0, _can_capture.bind(target),_capture.bind(target))
 	return true
 
 
@@ -100,52 +102,102 @@ func cancel_throw() -> void:
 		_flight.kill()
 		_flight = null
 	if is_instance_valid(_arc):
+		_arc.restore_art()
 		_arc.hide()
 		_arc.queue_free()
 	_arc = null
 
 
-func _throw(destination: Callable, full: bool, still_valid: Callable, done: Callable) -> void:
+func _hand(side: float) -> Vector2:
+	return view.actor.global_position + Vector2(side * 13.0,-view.actor.motion.elevation - 59.0)
+
+
+func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
+		still_valid: Callable, done: Callable) -> void:
 	view.fire.cancel_windup()
 	view._clear_target_preview()
-	var start: Vector2 = view.actor.position-Vector2(0,view.actor.motion.elevation+58)
-	_arc = Sprite2D.new()
-	_arc.texture = Art.texture(full)
-	_arc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_arc.scale = Vector2.ONE*42.0/float(_arc.texture.get_width())
-	_arc.position = start
-	_arc.z_index = 12
+	var side := 1.0 if (landing.x if releasing else pet.global_position.x) >= view.actor.global_position.x else -1.0
+	var start := _hand(side)
+	var ground := func() -> Vector2:
+		return view.layer.to_global(landing - Vector2(0,height)) if releasing \
+			else pet.global_position - Vector2(0,pet.motion.elevation)
+	var center := func() -> Vector2:
+		return ground.call() - Vector2(0,pet.body_height() * .52)
+	var endpoint := func() -> Vector2:
+		# A gap from the pet makes the intake direction visible even on a
+		# short throw. On release the same gap keeps the ball off the paws.
+		if releasing:
+			return ground.call() + Vector2(-side * 32.0,-20.0)
+		return center.call() + Vector2(-side * (27.0 + minf(pet.foot_radius() * .55, 22.0)),-21.0)
+	var can_continue := func() -> bool:
+		return _can_throw() and still_valid.call()
+	_arc = MotionFX.new()
+	# The effect takes world transforms; the field itself may carry a canvas
+	# transform. Never move or resize the physics body as part of animation.
 	view.layer.add_child(_arc)
+	_arc.top_level = true
+	_arc.setup(Art.texture(releasing))
+	_arc.fly(start, endpoint.call(), 0.0)
+	var catch_state := {"frame":Transform2D.IDENTITY,"foot":Vector2.ZERO,"recall":Vector2.ZERO}
 	_flight = _arc.create_tween()
 	_flight.tween_method(func(t: float):
-		if not _can_throw() or not still_valid.call():
+		if not can_continue.call():
 			cancel_throw()
 			return
-		var point: Vector2 = destination.call()
-		_arc.position = start.lerp(point,t)-Vector2(0,sin(t*PI)*34.0)
-		_arc.rotation = sin(t*PI)*.4
-	,0.0,1.0,ACTION_TIME)
+		_arc.fly(start, endpoint.call(), t)
+	,0.0,1.0,FLIGHT_TIME)
 	_flight.tween_callback(func():
-		if not busy(): return
-		_arc.queue_free()
-		_arc = null
-		_flight = null
-		if _can_throw() and still_valid.call(): done.call()
+		if not can_continue.call():
+			cancel_throw()
+			return
+		var art: Sprite2D = view._visual_for_target(pet.entity_id)
+		if is_instance_valid(art):
+			catch_state.frame = art.global_transform
+			catch_state.foot = pet.global_position - Vector2(0,pet.motion.elevation)
+			_arc.project(art,not releasing)
+		catch_state.recall = endpoint.call()
 	)
+	_flight.tween_method(func(t: float):
+		if not can_continue.call():
+			cancel_throw()
+			return
+		var foot: Vector2 = ground.call()
+		var frame: Transform2D = catch_state.frame
+		frame.origin += foot - Vector2(catch_state.foot)
+		_arc.exchange(endpoint.call(),frame,center.call(),foot,pet.foot_radius() * 2.0,releasing,t)
+	,0.0,1.0,TRANSFER_TIME)
+	_flight.tween_callback(func():
+		if not can_continue.call():
+			cancel_throw()
+			return
+		catch_state.recall = endpoint.call()
+		if not done.call():
+			cancel_throw()
+			return
+		_arc.restore_art()
+	)
+	_flight.tween_method(func(t: float):
+		if not _can_throw():
+			cancel_throw()
+			return
+		_arc.recall(catch_state.recall,_hand(side),t)
+	,0.0,1.0,RECALL_TIME)
+	_flight.tween_callback(cancel_throw)
 
 
-func _capture(target: Body) -> void:
-	if occupied() or not _can_capture(target): return
+func _capture(target: Body) -> bool:
+	if occupied() or not _can_capture(target): return false
 	body = target
 	view._forget_item_portal_trace(target)
 	view._clear_target_preview()
 	target.set_stowed(true)
 	view.hud.queue_redraw()
+	return true
 
 
-func _release(target: Body, spot: Vector2, height: float) -> void:
-	if not occupied() or target != body or not _safe(target,spot,height): return
-	if not target.motion.start_on_safe_support(spot,height,target.surfaces): return
+func _release(target: Body, spot: Vector2, height: float) -> bool:
+	if not occupied() or target != body or not _safe(target,spot,height): return false
+	if not target.motion.start_on_safe_support(spot,height,target.surfaces): return false
 	view._forget_item_portal_trace(target)
 	target.position = spot
 	target.location_id = view._entity_location(spot)
@@ -154,3 +206,4 @@ func _release(target: Body, spot: Vector2, height: float) -> void:
 	target.set_stowed(false)
 	body = null
 	view.hud.queue_redraw()
+	return true
