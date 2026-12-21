@@ -8,6 +8,7 @@ signal color_chosen(part: String, palette: String)
 
 const ToolColors = preload("res://scripts/meadows/meadow_tool_colors.gd")
 const PalettePanel = preload("res://ui/meadows_slice/meadow_tama_palette.gd")
+const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
 const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
@@ -47,6 +48,7 @@ const METER_TONES := [Color("#de7c87"),Color("#edaa55"),Color("#d4ae4f")]
 const INK := Warm.INK
 var _portrait: TextureRect
 var _title: Label
+var _pet_modules: HBoxContainer
 var _empty: Label
 var _toggle: Button
 var _create: Button
@@ -91,6 +93,11 @@ func _ready() -> void:
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pet_modules = HBoxContainer.new()
+	_pet_modules.mouse_filter = Control.MOUSE_FILTER_PASS
+	_pet_modules.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pet_modules.add_theme_constant_override("separation",6)
+	_place(_pet_modules,Rect2(55,276,345,27))
 	_title = _label("",Rect2(92,278,266,23),12,true)
 	_empty = _label("Нет питомца",Rect2(70,152,565,33),14,true)
 	_care_symbol = TextureRect.new()
@@ -174,6 +181,7 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	_middle_meter_title.text = "Сытость"
 	_middle_meter_icon.texture = Icons.get_icon("fullness")
 	_portrait.material = null
+	set_pet_properties({},1.0)
 	_portrait.self_modulate = Color.WHITE
 	_care_symbol.hide()
 	_pulse = 0.0
@@ -245,6 +253,35 @@ func present_linked_pet(pet_name: String, portrait: Texture2D = null, health := 
 		_heading.text = "Тамагочи"
 		if not linked:
 			_empty.text = "Подбери Покебол"
+
+
+func set_pet_properties(abilities: Dictionary, world_size: float, flip_x := false, flip_y := false) -> void:
+	# Preview uses a fixed-size TextureRect, not a rescaled copy of the body.
+	_portrait.flip_h = flip_x
+	_portrait.flip_v = flip_y
+	_portrait.tooltip_text = "" if is_equal_approx(world_size,1.0) else "Размер в мире: ×%s" % str(snappedf(world_size,.01))
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE if _portrait.tooltip_text.is_empty() else Control.MOUSE_FILTER_PASS
+	for slot in _pet_modules.get_children():
+		_pet_modules.remove_child(slot)
+		slot.queue_free()
+	var ids: Array = abilities.get("ids",[]).duplicate()
+	var instances: Dictionary = abilities.get("instances",{})
+	for module: Dictionary in instances.values():
+		var id: String = module.get("ability_id","")
+		if not id.is_empty() and not ids.has(id): ids.append(id)
+	for id: String in ids:
+		var texture := Properties.icon(id)
+		if texture == null: continue
+		var card := TextureRect.new()
+		card.texture = texture
+		card.custom_minimum_size = Vector2(26,26)
+		card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		var info: Array = Properties.ROWS[id]
+		card.tooltip_text = "%s\n%s" % [info[0],info[1]]
+		_pet_modules.add_child(card)
+	_pet_modules.visible = _pet_modules.get_child_count() > 0
 
 
 func set_tool_colors(colors: ToolColors) -> void:

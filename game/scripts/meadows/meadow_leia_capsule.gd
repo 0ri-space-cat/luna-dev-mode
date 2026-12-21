@@ -77,23 +77,45 @@ func _can_capture(candidate: Body) -> bool:
 		or candidate.accepts_player_input() or candidate.stowed or candidate.vortex_captured \
 		or candidate.is_attached() or candidate.has_passenger() or candidate.magic_stasis_remaining > 0.0:
 		return false
+	if not view._hack_body_visible(candidate) or candidate.get_world_location_id() != view._entity_location(view.actor.position):
+		return false
 	var gap: Vector2 = candidate.position-view.actor.position
 	var h: float = candidate.motion.elevation-view.actor.motion.elevation
-	return Vector3(gap.x,gap.y,h).length_squared() <= REACH*REACH and view._hack_body_reachable(candidate)
+	var offset := maxf(0.0, gap.length() - _reach_credit(candidate))
+	if Vector2(offset,h).length_squared() > REACH * REACH:
+		return false
+	# For an oversized creature, reach its near edge rather than penalising
+	# the player for the centre being farther inside its solid footprint.
+	var edge: Vector2 = view.actor.position + gap.normalized() * offset
+	return view.actor._clear_step(edge,minf(view.actor.motion.elevation,candidate.motion.elevation),candidate)
+
+
+func _reach_credit(pet: Body) -> float:
+	# Leave ordinary animals on their original reach rule.
+	return maxf(0.0, pet.foot_radius() - 32.0)
 
 
 func _landing(pet: Body, aimed: Vector2, height: float) -> Vector2:
-	for radius: float in [0.0,18.0,35.0,57.0]:
-		for i in (1 if is_zero_approx(radius) else 8):
-			var spot := aimed + Vector2.from_angle(i*TAU/8.0)*radius
+	var rings: Array[float] = [0.0,18.0,35.0,57.0]
+	var credit := _reach_credit(pet)
+	if credit > 0.0:
+		rings.append_array([57.0+credit*.43,57.0+credit*.86])
+	var directions := 12 if credit > 0.0 else 8
+	for radius: float in rings:
+		for i in (1 if is_zero_approx(radius) else directions):
+			var spot := aimed + Vector2.from_angle(i*TAU/float(directions))*radius
 			if _safe(pet,spot,height): return spot
 	return Vector2.INF
 
 
 func _safe(pet: Body, spot: Vector2, height: float) -> bool:
-	return spot.is_finite() and view.actor.position.distance_to(spot) < REACH \
-		and view._entity_location(spot) == view.actor.location_id \
-		and absf(height-view.actor.motion.elevation) < 2.0 and view._can_drop_at(pet,spot,height)
+	var credit := _reach_credit(pet)
+	var reach := REACH+credit
+	if not spot.is_finite() or view.actor.position.distance_to(spot) >= reach \
+			or view._entity_location(spot) != view.actor.location_id \
+			or absf(height-view.actor.motion.elevation) >= 2.0:
+		return false
+	return view._can_drop_at(pet,spot,height,reach) if credit > 0.0 else view._can_drop_at(pet,spot,height)
 
 
 func cancel_throw() -> void:

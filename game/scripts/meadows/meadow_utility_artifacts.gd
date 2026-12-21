@@ -300,7 +300,7 @@ func _observe_fauna() -> void:
 				or body.get_world_location_id() != view.actor.get_world_location_id():
 			continue
 		var kind: String = body.record.category
-		if kind not in ["fox","turtle","cat"] or _encountered.has(kind):
+		if kind not in ["fox","turtle","cat","deerfox"] or _encountered.has(kind):
 			continue # No hidden entries or emots are inferred from the art bank.
 		var art: Sprite2D = view._visual_for_target(id)
 		if art == null or art.texture == null or not art.is_visible_in_tree() \
@@ -312,7 +312,9 @@ func _observe_fauna() -> void:
 		_encountered[kind] = {"id":kind,"label":body.record.display_name,"encountered":true,
 			"icon":Icons.species(kind),"portrait":art.texture,
 			"description":{"fox":"На прогулке часто останавливается принюхаться.",
-				"turtle":"Неторопливо обходит поляну и отдыхает у берега."}.get(kind,"")}
+				"turtle":"Неторопливо обходит поляну и отдыхает у берега.",
+				"deerfox":"Редкий зверёк Больших Лугов, связанный со звёздами."}.get(kind,""),
+			"traits":["Звёздный мост"] if kind == "deerfox" else []}
 
 
 func place_portal(screen: Vector2, slot: int) -> bool:
@@ -558,11 +560,18 @@ func open_tamagotchi() -> bool:
 	else:
 		var art: Sprite2D = view._visual_for_target(pet.entity_id)
 		var portrait := CapsuleArt.portrait(pet,art)
-		var tint := art.self_modulate if is_instance_valid(art) else Color.WHITE
-		var skin: Material = art.material if is_instance_valid(art) else null
+		var tint := art.modulate * art.self_modulate if is_instance_valid(art) else Color.WHITE
+		var skin: Material = art.material.duplicate() if is_instance_valid(art) and art.material != null else null
+		if skin is ShaderMaterial and skin.shader != null:
+			for uniform: Dictionary in skin.shader.get_shader_uniform_list():
+				if uniform.name == "ink_match":
+					skin.set_shader_parameter("ink_match",0.0)
 		var care := _tama_meters(pet)
 		tama_shell.present_linked_pet(pet.record.display_name,portrait,_tama_health(pet),
 			care.x,care.y,true,skin,tint)
+		var installed: Dictionary = pet.record.get_component("ABILITY_SET")
+		tama_shell.set_pet_properties(installed,pet.body_size,is_instance_valid(art) and art.flip_h,
+			is_instance_valid(art) and art.flip_v)
 	tama_shell.set_tool_colors(tool_colors)
 	return true
 

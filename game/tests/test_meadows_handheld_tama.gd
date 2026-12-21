@@ -19,6 +19,12 @@ func _test() -> void:
 	var pet = world._fox
 	var shell = tools.tama_shell
 	assert(hud.available_tools.has(TOOL) and hud.available_tools.has(BALL))
+	var property_art = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
+	var bank_card: Dictionary = property_art.review_bank().instances.get("QA_SCANNER_STAR_BRIDGE",{})
+	assert(property_art.icon("STAR_BRIDGE") != null and not bank_card.get("enabled",true))
+	assert(tools.Icons.species("deerfox") != null)
+	assert(not tools._encountered.has("deerfox"))
+
 	assert(hud.showcase_tool_art(TOOL) != null)
 	assert(hud.showcase_tool_art(TOOL) != hud.showcase_tool_art(BALL))
 	for part: String in ["ball","handheld"]:

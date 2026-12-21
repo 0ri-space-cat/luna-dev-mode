@@ -42,11 +42,14 @@ const ROWS := {
 	"WEB":["Паутина","Опутывает цель липкой паутиной."],
 	"ECHOLOCATION":["Эхолокация","Помогает находить скрытое по звуку."],
 	"WATER_STREAM":["Поток воды","Бьёт направленной струёй воды."],
+	"STAR_BRIDGE":["Звёздный мост","Создаёт полупрозрачную звёздную опору через пропасть."],
 }
 static var _textures := {}
 
 
 static func icon(id: String) -> Texture2D:
+	if id == "STAR_BRIDGE":
+		return preload("res://assets/meadows_slice/ui/scanner/star-bridge.png")
 	if _textures.has(id):
 		return _textures[id]
 	var index := ROWS.keys().find(id)

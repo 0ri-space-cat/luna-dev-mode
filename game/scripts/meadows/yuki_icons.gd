@@ -3,6 +3,7 @@ extends RefCounted
 const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const SHEET = preload("res://assets/meadows_slice/ui/notebook/glyphs.svg")
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const DEERFOX = preload("res://assets/meadows_slice/ui/bestiary/deerfox.png")
 const FOX = preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg")
 const TURTLE = preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle-gold.png")
 const CAT = preload("res://assets/meadows_slice/ui/minimap/clean/cat.svg")
@@ -17,6 +18,9 @@ func entity(world: Node, id: String) -> Texture2D:
 		return FOX
 	if id == world.TURTLE_ID:
 		return TURTLE
+	var body: Node = world.entities.get_entity(id)
+	if is_instance_valid(body) and body.record.category == "deerfox":
+		return DEERFOX
 	var item: String = world.hud.item_art_key(id)
 	return world.hud.art("inventory/items/" + item) if item else null
 
@@ -27,6 +31,7 @@ static func species(key: String) -> Texture2D:
 		"fox": return FOX
 		"turtle": return TURTLE
 		"cat": return CAT
+		"deerfox": return DEERFOX
 	return null
 
 
