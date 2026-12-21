@@ -5,9 +5,9 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Art = preload("res://scripts/meadows/leia_capsule_art.gd")
 const REACH := 216.0
 const MotionFX = preload("res://scripts/meadows/meadow_capsule_motion.gd")
-const FLIGHT_TIME := .27
-const TRANSFER_TIME := .37
-const RECALL_TIME := .14
+const FLIGHT_TIME := .33
+const TRANSFER_TIME := .66
+const RECALL_TIME := .21
 var view: Node
 var body: Body
 var _arc: MotionFX
@@ -137,51 +137,52 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 	view.layer.add_child(_arc)
 	_arc.top_level = true
 	_arc.setup(Art.texture(releasing))
-	_arc.fly(start, endpoint.call(), 0.0)
-	var catch_state := {"frame":Transform2D.IDENTITY,"foot":Vector2.ZERO,"recall":Vector2.ZERO}
+	var first_endpoint: Vector2 = endpoint.call()
+	_arc.fly(start, first_endpoint, 0.0, side)
+	var last := {
+		"age": 0.0, "endpoint": first_endpoint, "hand":start, "frame": Transform2D.IDENTITY,
+		"foot":Vector2.ZERO, "started":false, "committed":false
+	}
+	var contact_time := FLIGHT_TIME + TRANSFER_TIME
+	var total := contact_time + RECALL_TIME
+	# All parts sample the same elapsed time. The position and speed of the
+	# closed ball agree at joins, regardless of which frame crosses them.
 	_flight = _arc.create_tween()
-	_flight.tween_method(func(t: float):
-		if not can_continue.call():
+	_flight.tween_method(func(age: float):
+		if not _can_throw() or (not last.committed and not can_continue.call()):
 			cancel_throw()
 			return
-		_arc.fly(start, endpoint.call(), t)
-	,0.0,1.0,FLIGHT_TIME)
-	_flight.tween_callback(func():
-		if not can_continue.call():
-			cancel_throw()
+		var dt := age - float(last.age)
+		last.age = age
+		if not last.started:
+			var aim: Vector2 = endpoint.call()
+			last.endpoint = Vector2(last.endpoint).lerp(aim, 1.0 - exp(-dt * 22.0))
+		if age < FLIGHT_TIME:
+			_arc.fly(start, last.endpoint, age / FLIGHT_TIME, side)
 			return
-		var art: Sprite2D = view._visual_for_target(pet.entity_id)
-		if is_instance_valid(art):
-			catch_state.frame = art.global_transform
-			catch_state.foot = pet.global_position - Vector2(0,pet.motion.elevation)
-			_arc.project(art,not releasing)
-		catch_state.recall = endpoint.call()
-	)
-	_flight.tween_method(func(t: float):
-		if not can_continue.call():
-			cancel_throw()
+		if not last.started:
+			last.started = true
+			var art: Sprite2D = view._visual_for_target(pet.entity_id)
+			if is_instance_valid(art):
+				last.frame = art.global_transform
+				last.foot = pet.global_position - Vector2(0,pet.motion.elevation)
+				_arc.project(art,not releasing)
+		if age < contact_time:
+			var foot: Vector2 = ground.call()
+			var frame: Transform2D = last.frame
+			frame.origin += foot - Vector2(last.foot)
+			_arc.exchange(last.endpoint,frame,center.call(),foot,pet.foot_radius() * 2.0,releasing,(age - FLIGHT_TIME) / TRANSFER_TIME)
 			return
-		var foot: Vector2 = ground.call()
-		var frame: Transform2D = catch_state.frame
-		frame.origin += foot - Vector2(catch_state.foot)
-		_arc.exchange(endpoint.call(),frame,center.call(),foot,pet.foot_radius() * 2.0,releasing,t)
-	,0.0,1.0,TRANSFER_TIME)
-	_flight.tween_callback(func():
-		if not can_continue.call():
-			cancel_throw()
-			return
-		catch_state.recall = endpoint.call()
-		if not done.call():
-			cancel_throw()
-			return
-		_arc.restore_art()
-	)
-	_flight.tween_method(func(t: float):
-		if not _can_throw():
-			cancel_throw()
-			return
-		_arc.recall(catch_state.recall,_hand(side),t)
-	,0.0,1.0,RECALL_TIME)
+		if not last.committed:
+			if not done.call():
+				cancel_throw()
+				return
+			last.committed = true
+			_arc.restore_art()
+			last.hand = _hand(side)
+		last.hand = Vector2(last.hand).lerp(_hand(side), 1.0 - exp(-dt * 27.0))
+		_arc.recall(last.endpoint,last.hand,(age - contact_time) / RECALL_TIME, side)
+	,0.0,total,total)
 	_flight.tween_callback(cancel_throw)
 
 

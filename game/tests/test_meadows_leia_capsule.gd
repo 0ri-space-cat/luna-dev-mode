@@ -1,6 +1,7 @@
 extends SceneTree
 const Scene = preload("res://scenes/meadows/interface_demo.tscn")
 const Art = preload("res://scripts/meadows/leia_capsule_art.gd")
+const MotionFX = preload("res://scripts/meadows/meadow_capsule_motion.gd")
 
 
 func _initialize() -> void:
@@ -9,6 +10,7 @@ func _initialize() -> void:
 
 func _test() -> void:
 	root.size = Vector2i(1024,640) if OS.has_environment("CAPSULE_COMPACT") else Vector2i(1280,800)
+	_check_motion_joins()
 	var view = Scene.instantiate()
 	view.qa_turtle_enabled = true
 	root.add_child(view)
@@ -73,7 +75,7 @@ func _test() -> void:
 	assert(view.hud.activate_tool("tamagotchi"))
 	await _mouse(anchor)
 	await _click(anchor)
-	await create_timer(.42).timeout
+	await create_timer(.57).timeout
 	assert(capsule.busy() and not capsule.occupied() and not fox.stowed)
 	assert(capsule._arc.echo.visible and not view._fox_cel.visible)
 	assert(capsule._arc.echo.global_position.distance_to(view._fox_cel.global_position) > 1.0)
@@ -99,10 +101,10 @@ func _test() -> void:
 	await _mouse(view.hud.tool_center())
 	await _key(KEY_Q)
 	await _proof("Покебол — в полёте.png")
-	await create_timer(.43).timeout
+	await create_timer(.55).timeout
 	assert(capsule.busy() and capsule._arc.echo.visible and not fox.stowed)
 	await _proof("Покебол — захват.png")
-	await create_timer(.44).timeout
+	await create_timer(.70).timeout
 	assert(capsule.occupied() and capsule.body == fox and fox.stowed and not fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
 	assert(view.hud.showcase_tool_art("tamagotchi") == Art.texture(true))
@@ -158,10 +160,10 @@ func _test() -> void:
 	turtle.motion.reset_on_surface(before,level)
 	await _click(release)
 	assert(capsule.busy() and capsule.occupied())
-	await create_timer(.46).timeout
+	await create_timer(.65).timeout
 	assert(capsule.busy() and capsule.occupied() and capsule._arc.echo.visible)
 	await _proof("Покебол — освобождение.png")
-	await create_timer(.44).timeout
+	await create_timer(.70).timeout
 	assert(not capsule.occupied() and not fox.stowed and fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
 	assert(is_equal_approx(fox.get_parameter("speed"),1.28) and not fox.get_parameter("ai_enabled"))
@@ -178,17 +180,45 @@ func _test() -> void:
 	await process_frame
 	await _mouse(view._hack_pick_rect(turtle).get_center())
 	await _key(KEY_Q)
-	await create_timer(.86).timeout
+	await create_timer(1.29).timeout
 	assert(capsule.occupied() and capsule.body == turtle and turtle.companion_owner.is_empty())
 	var second: Vector2 = view.utility_artifacts.summons.find_support(turtle.body_size)
 	assert(second.is_finite())
 	await _mouse(root.get_canvas_transform()*second)
 	await _key(KEY_Q)
-	await create_timer(.86).timeout
+	await create_timer(1.29).timeout
 	assert(not capsule.occupied() and turtle.visible and turtle.motion.grounded)
 	assert(view.entities.get_entity(turtle.entity_id) == turtle)
-	print("LEIA CAPSULE MEADOWS OK: wheel, click/Q, moving target, visible suction and release, safe landings, cancellation during transfer, filled tool drop/pickup, fox and turtle, no care window")
+	print("LEIA CAPSULE MEADOWS OK: wheel, click/Q, moving target, position and velocity at joins, visible suction and release, safe landings, cancellation during transfer, filled tool drop/pickup, fox and turtle, no care window")
 	quit()
+
+
+func _check_motion_joins() -> void:
+	var fx := MotionFX.new()
+	root.add_child(fx)
+	fx.setup(Art.texture(false))
+	var from := Vector2(90, 190)
+	var endpoint := Vector2(225, 222)
+	var pet := Vector2(258, 251)
+	for side: float in [-1.0,1.0]:
+		fx.fly(from, endpoint, .999, side)
+		assert(fx.position.distance_to(endpoint) < .005)
+		fx.fly(from, endpoint, 1.0, side)
+		var heading := Vector2.from_angle(fx.ball.rotation)
+		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,0.0)
+		assert(fx.position.is_equal_approx(endpoint) and fx.ball.position.is_zero_approx())
+		assert(heading.is_equal_approx(Vector2.from_angle(fx.ball.rotation)))
+		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,.999)
+		assert(fx.ball.position.length() < .005 and fx._openness < .001)
+		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,1.0)
+		fx.recall(endpoint, from,0.0,side)
+		assert(fx.position.is_equal_approx(endpoint) and fx.ball.position.is_zero_approx())
+		fx.recall(endpoint, from,.001,side)
+		assert(fx.position.distance_to(endpoint) < .005)
+		fx.recall(endpoint, from,1.0,side)
+		assert(fx.position.is_equal_approx(from))
+		fx.ball.self_modulate.a = 1.0
+	fx.queue_free()
 
 
 func _walk_near(view: Node, pet: Node) -> void:

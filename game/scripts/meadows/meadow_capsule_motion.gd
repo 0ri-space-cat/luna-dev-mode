@@ -25,7 +25,6 @@ var _outgoing := false
 var _mouth := Vector2.ZERO
 var _openness := 0.0
 var _shell := Vector2.ZERO
-var _contact := Vector2.ZERO
 var _ground := Vector2.ZERO
 var _ground_span := 1.0
 
@@ -48,18 +47,24 @@ func setup(texture: Texture2D) -> void:
 		part.hide()
 
 
-func fly(start: Vector2, finish: Vector2, t: float) -> void:
+## Position and angular velocity match at every section boundary. The
+## authored spherical asset always turns through exactly one revolution.
+static func _soft_progress(u: float) -> float:
+	var t := clampf(u,0.0,1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+func fly(start: Vector2, finish: Vector2, t: float, side: float) -> void:
 	_phase = "flight"
 	_t = t
 	_start = start
 	_finish = finish
-	var reach := start.distance_to(finish)
+	var travel := _soft_progress(t)
 	position = _toss(start, finish, t)
-	ball.rotation = signf(finish.x - start.x) * (TAU + .18) * t
-	ball.scale = Vector2(1.0 + .11 * sin(t * PI), 1.0 - .06 * sin(t * PI)) * _scale
-	ball.self_modulate.a = smoothstep(0.0, .07, t)
-	if reach < 14.0:
-		ball.rotation *= .65
+	ball.rotation = side * TAU * travel
+	var stretch := sin(travel * PI)
+	ball.scale = Vector2(1.0 + .045 * stretch, 1.0 - .033 * stretch) * _scale
+	ball.self_modulate.a = smoothstep(0.0, .13, t)
 	queue_redraw()
 
 
@@ -107,45 +112,42 @@ func exchange(ball_center: Vector2, creature_frame: Transform2D, creature_center
 	_phase = "exchange"
 	_t = t
 	_outgoing = releasing
-	_contact = creature_center
 	_ground = ground
 	_ground_span = ground_span
 	position = ball_center
-	var open := smoothstep(0.0, .19, t) * (1.0 - smoothstep(.72, .93, t))
-	var charge := smoothstep(.11, .33, t) * (1.0 - smoothstep(.69, .93, t))
-	_shell = Vector2(0.0, sin(t * PI) * -4.5)
+	# Return to the flight endpoint before the handoff to recall. The shell
+	# lift and cheek motion start/finish at rest instead of bouncing to a
+	# second origin in the very next frame.
+	var open := _soft_progress(t / .25) * (1.0 - _soft_progress((t - .76) / .24))
+	var charge := _soft_progress((t - .065) / .31) * (1.0 - _soft_progress((t - .70) / .30))
+	_shell = Vector2(0.0, -4.0 * pow(sin(t * PI), 2.0))
 	_openness = open
 	_mouth = _shell + Vector2(0, -1.0 - 4.0 * open)
 	_draw_shell()
 	_source = creature_center - position
 	_sink = _mouth
 	if is_instance_valid(echo):
-		var pulse := clampf((t - .19) / .59, 0.0, 1.0)
-		var travel := smoothstep(0.0, 1.0, pulse)
+		# A broad easing interval leaves time to recognize the pet. Use one
+		# shared arc and uniform scaling: no stretching its head or paws.
+		var travel := _soft_progress((t - .105) / .72)
 		var inward := 1.0 - travel if releasing else travel
-		var ray := _source.direction_to(_sink)
-		var height := minf(26.0, _source.distance_to(_sink) * .44)
-		var center := _source.lerp(_sink, inward) + Vector2(0,-height * sin(inward * PI))
-		var size := lerpf(1.0, .075, pow(inward, .86))
+		var distance := _source.distance_to(_sink)
+		var lift := minf(21.0, distance * .35)
+		var center := _source.lerp(_sink, inward) + Vector2(0,-lift * sin(inward * PI))
+		var size := lerpf(1.0, .15, inward)
 		var base := creature_frame
 		base.origin = Vector2.ZERO
 		base = base.scaled(Vector2.ONE * size)
-		# Taper across the stream, and keep the original silhouette as it
-		# emerges. The whole figure follows the mouth of the open ball.
-		var angle := ray.angle()
-		var elongation := Transform2D(angle, Vector2(1.0 + .20 * sin(inward * PI),
-			1.0 - .33 * sin(inward * PI)), 0.0, Vector2.ZERO)
-		base = elongation * Transform2D(-angle, Vector2.ZERO) * base
 		base.origin = position + center - base.basis_xform(creature_frame.affine_inverse() * creature_center)
 		echo.global_transform = base
 		var shine := pow(inward, 1.6) * charge
-		echo.modulate = Color.WHITE.lerp(Color("#ffd28d"), shine * .74)
-		echo.modulate.a = 1.0 - smoothstep(.82, 1.0, inward)
+		echo.modulate = Color.WHITE.lerp(Color("#ffd28d"), shine * .39)
+		echo.modulate.a = 1.0 - _soft_progress((inward - .72) / .28)
 		echo.visible = echo.modulate.a > .001
 	queue_redraw()
 
 
-func recall(start: Vector2, finish: Vector2, t: float) -> void:
+func recall(start: Vector2, finish: Vector2, t: float, side: float) -> void:
 	_phase = "recall"
 	_t = t
 	_start = start
@@ -154,11 +156,12 @@ func recall(start: Vector2, finish: Vector2, t: float) -> void:
 	lid.hide()
 	cup.hide()
 	ball.show()
-	position = start.lerp(finish, t * t) + Vector2(0, -19.0 * sin(t * PI))
+	var travel := _soft_progress(t)
+	position = start.lerp(finish, travel) + Vector2(0, -16.0 * sin(travel * PI))
 	ball.position = Vector2.ZERO
-	ball.rotation = lerpf(0.0, .6 * signf(finish.x - start.x), t)
-	ball.self_modulate.a = 1.0 - smoothstep(.69, 1.0, t)
-	ball.scale = Vector2.ONE * _scale * lerpf(1.0, .46, smoothstep(.42, 1.0, t))
+	ball.rotation = side * .56 * travel
+	ball.self_modulate.a = 1.0 - _soft_progress((t - .65) / .35)
+	ball.scale = Vector2.ONE * _scale * lerpf(1.0, .52, _soft_progress((t - .40) / .60))
 	queue_redraw()
 
 
@@ -179,7 +182,8 @@ func _draw_shell() -> void:
 
 func _toss(start: Vector2, finish: Vector2, t: float) -> Vector2:
 	var rise := clampf(start.distance_to(finish) * .27, 21.0, 49.0)
-	return start.lerp(finish, t) - Vector2(0, 4.0 * rise * t * (1.0 - t))
+	var travel := _soft_progress(t)
+	return start.lerp(finish, travel) - Vector2(0, 4.0 * rise * travel * (1.0 - travel))
 
 
 func _draw() -> void:
@@ -213,36 +217,39 @@ func _draw_exchange() -> void:
 	_ellipse(_shell + Vector2(0, 2), 15.0, 5.0, Color(PLUM, .93 * open))
 	_ellipse(_mouth, 12.5, 4.5, Color(GOLD, open * .94))
 	_ellipse(_mouth, 8.5, 2.7, Color(IVORY, open))
-	var energy := smoothstep(.09,.27,t) * (1.0 - smoothstep(.63,.91,t))
+	var energy := _soft_progress((t - .095) / .29) * (1.0 - _soft_progress((t - .68) / .30))
 	if energy > .0:
 		var from := _sink if _outgoing else _source
 		var target := _source if _outgoing else _sink
 		var side := from.direction_to(target).orthogonal()
-		for lane in range(3):
+		# A soft pair of curved threads, with particles following the same
+		# flow. Their alpha tends to zero before they wrap around.
+		for lane in range(2):
 			var points := PackedVector2Array()
-			for i in range(13):
-				var u := float(i) / 12.0
+			for i in range(17):
+				var u := float(i) / 16.0
 				var wave := sin(PI*u)
-				var bit := from.lerp(target,u) + side * wave * sin(u*7.0 + lane * TAU / 3.0 + t*8.0) * (6.0 + lane * 3.2)
+				var bit := from.lerp(target,u) + side * wave * sin(u*5.7 + lane * PI + t*3.1) * (4.0 + lane * 2.2)
 				points.append(bit + Vector2(0,-9.0 * wave))
-			draw_polyline(points, Color(GOLD, energy * .28), 4.8, true)
-			draw_polyline(points, Color(IVORY, energy * (.68 - .12 * lane)), 1.65, true)
-		for i in range(12):
-			var u := fposmod(t*1.52 + float(i) * .162, 1.0)
-			var bit := from.lerp(target,u) + side * sin(u*TAU) * sin(i*8.793) * (9.0 + (i % 3) * 6.0) + Vector2(0,-12.0*sin(u*PI))
-			var ink := energy * sin(u*PI)
-			if i % 3 == 0:
-				_star(bit, 2.6 + (i % 4) * .45, Color(IVORY, ink))
+			draw_polyline(points, Color(GOLD, energy * .19), 4.8, true)
+			draw_polyline(points, Color(IVORY, energy * (.52 - .09 * lane)), 1.35, true)
+		for i in range(10):
+			var u := fposmod(t*1.03 + float(i) * .162, 1.0)
+			var bit := from.lerp(target,u) + side * sin(u*PI) * sin(i*8.793) * (6.0 + (i % 3) * 4.0) + Vector2(0,-12.0*sin(u*PI))
+			var ink := energy * pow(sin(u*PI),2.0)
+			if i % 4 == 0:
+				_star(bit, 2.4 + (i % 4) * .45, Color(IVORY, ink))
 			else:
-				draw_circle(bit, 1.5 + (i % 3) * .25, Color(GOLD, ink), true, -1.0, true)
-	var burst := smoothstep(.61,.97,t)
-	if burst > 0.0 and burst < 1.0:
+				draw_circle(bit, 1.25 + (i % 3) * .22, Color(GOLD, ink), true, -1.0, true)
+	# A small landing/closing sparkle instead of a rigid expanding ring.
+	var burst := clampf((t - .70) / .30,0.0,1.0)
+	var bloom := pow(sin(burst * PI),2.0)
+	if bloom > .001:
 		var center := _ground - position if _outgoing else _mouth
-		var radius := lerpf(9.0, clampf(_ground_span*1.48, 25.0, 50.0), burst)
-		_ring(center, radius, .34 if _outgoing else .64, Color(GOLD, (1.0 - burst) * .92))
-		for i in range(7):
-			var ray := Vector2.from_angle(float(i) * TAU/7.0)
-			_star(center + ray * Vector2(radius, radius*.64), lerpf(4.0,1.0,burst), Color(IVORY, 1.0-burst))
+		var radius := lerpf(4.0, clampf(_ground_span, 16.0, 34.0), _soft_progress(burst))
+		for i in range(5):
+			var ray := Vector2.from_angle(float(i) * TAU/5.0)
+			_star(center + ray * Vector2(radius, radius*.48), lerpf(3.0,.8,burst), Color(IVORY, bloom*.84))
 
 
 func _draw_recall() -> void:
@@ -258,13 +265,6 @@ func _ellipse(center: Vector2, width: float, height: float, color: Color) -> voi
 	for i in range(32):
 		points.append(center + Vector2.from_angle(float(i) * TAU/32.0) * Vector2(width, height))
 	draw_colored_polygon(points,color)
-
-
-func _ring(center: Vector2, radius: float, aspect: float, color: Color) -> void:
-	var points := PackedVector2Array()
-	for i in range(33):
-		points.append(center + Vector2.from_angle(float(i) * TAU/32.0) * Vector2(radius,radius*aspect))
-	draw_polyline(points, color, 2.0, true)
 
 
 func _star(at: Vector2, radius: float, color: Color) -> void:

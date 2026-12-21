@@ -11,7 +11,6 @@ const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
 const FULL := Vector2(702,461)
 const EMPTY_CAPSULE := Vector2(702,335)
 const OCCUPIED_CAPSULE := Vector2(702,422)
-const HANDHELD := Vector2(702,407)
 const ROOM := Rect2(27,65,648,247)
 const ACTIONS := ["treat","wash","play","sleep"]
 const NAMES := ["Кормить","Мыть","Играть","Спать"]
@@ -37,9 +36,6 @@ var _meters: Control
 var _feedback: Label
 var _heading: Label
 var _capsule_mode := false
-var _handheld_mode := false
-var _treat_caption: Label
-var _health_value: Label
 var _pulse := 0.0
 var _care_symbol: TextureRect
 var _middle_meter_icon: TextureRect
@@ -99,7 +95,6 @@ func _ready() -> void:
 		_add_icon(tile,action,Rect2(23,7,57,57))
 		var caption := _label(NAMES[i],Rect2(3,68,97,26),10,true)
 		caption.reparent(tile,false)
-		if action == "treat": _treat_caption = caption
 
 	_meters = Control.new()
 	_meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,8 +107,6 @@ func _ready() -> void:
 			_middle_meter_icon = meter_icon
 			_middle_meter_title = heading
 
-	_health_value = _label("",Rect2(525,330,134,25),11,true)
-	_health_value.hide()
 	_toggle = _button("Вызвать",Rect2(274,406,154,34),true)
 	_toggle.pressed.connect(func(): toggle_requested.emit())
 	_feedback = _label("",Rect2(27,407,227,35),10)
@@ -130,17 +123,6 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	if not is_node_ready():
 		return
 	_capsule_mode = false
-	_handheld_mode = false
-	_health_value.hide()
-	var treat: Button = _care["treat"]
-	treat.position = Vector2(425,82)
-	treat.size = Vector2(103,103)
-	treat.tooltip_text = "Кормление восстанавливает сытость и часть здоровья"
-	treat.get_child(0).position = Vector2(23,7)
-	treat.get_child(0).texture = Icons.get_icon("treat")
-	_treat_caption.position = Vector2(3,68)
-	_treat_caption.size = Vector2(97,26)
-	_treat_caption.text = NAMES[0]
 	custom_minimum_size = FULL
 	size = FULL
 	_heading.text = "Тамагочи"
@@ -209,52 +191,15 @@ func present_capsule(pet_name: String, portrait: Texture2D = null, health := 0.0
 	queue_redraw()
 
 
-func present_handheld(pet_name: String, portrait: Texture2D, hp: int, maximum: int,
-		linked: bool, skin: Material = null, tint := Color.WHITE) -> void:
-	present(pet_name,portrait)
-	_handheld_mode = true
-	custom_minimum_size = HANDHELD if _occupied else EMPTY_CAPSULE
-	size = custom_minimum_size
-	_toggle.hide()
-	_create.hide()
-	_feedback.hide()
-	_meters.hide()
-	for action: String in ACTIONS:
-		_care[action].hide()
-	_empty.text = "Покебол пуст" if linked else "Подбери Покебол"
-	_empty.position.y = 229
-	if _occupied:
-		if skin != null:
-			_portrait.texture = portrait
-			_portrait.material = skin
-		_portrait.self_modulate = tint
-		var treat: Button = _care["treat"]
-		treat.position = Vector2(445,131)
-		treat.size = Vector2(180,111)
-		treat.get_child(0).position = Vector2(61,11)
-		treat.get_child(0).texture = Icons.get_icon("health")
-		_treat_caption.position = Vector2(3,75)
-		_treat_caption.size = Vector2(174,24)
-		treat.show()
-		_health_value.show()
-		update_handheld_health(hp,maximum)
-	else:
-		_portrait.texture = _trim(CapsuleArt.texture(false))
-		_portrait.position = Vector2(269,106)
-		_portrait.size = Vector2(164,105)
-	_fit()
-	queue_redraw()
-
-
-func update_handheld_health(hp: int, maximum: int) -> void:
-	_health = clampf(float(hp)/maxi(1,maximum),0.0,1.0)
-	_health_value.text = "%s / %s" % [hp,maximum]
-	_treat_caption.text = "Полное здоровье" if hp >= maximum else "Подлечить"
-	var treat: Button = _care["treat"]
-	treat.disabled = hp <= 0 or hp >= maximum
-	treat.tooltip_text = ""
-	treat.get_child(0).self_modulate.a = .65 if treat.disabled else 1.0
-	queue_redraw()
+func present_linked_pet(pet_name: String, portrait: Texture2D = null, health := 0.0,
+		energy := 0.0, mood := 0.0, linked := true, skin: Material = null,
+		tint := Color.WHITE) -> void:
+	present_capsule(pet_name,portrait,health,energy,mood,skin,tint)
+	_care["treat"].tooltip_text = "Кормление восстанавливает часть здоровья"
+	if pet_name.is_empty():
+		_heading.text = "Тамагочи"
+		if not linked:
+			_empty.text = "Подбери Покебол"
 
 
 func react_to_care(action: String) -> void:
@@ -285,15 +230,9 @@ func update_meters(health: float, satiety: float, mood: float) -> void:
 
 func _fit() -> void:
 	var viewport := get_viewport_rect().size
-	var box := _panel_size()
+	var box := (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
 	scale = Vector2.ONE * minf(1.0,minf((viewport.x-20.0)/box.x,(viewport.y-20.0)/box.y))
 	position = (viewport-box*scale)*.5
-
-
-func _panel_size() -> Vector2:
-	if _handheld_mode:
-		return HANDHELD if _occupied else EMPTY_CAPSULE
-	return (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
 
 
 func _trim(texture: Texture2D) -> Texture2D:
@@ -375,7 +314,7 @@ func _glow(center: Color, outside: Color) -> GradientTexture2D:
 
 
 func _draw() -> void:
-	var box := _panel_size()
+	var box := (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
 	# Amber plastic cartridge around the little sunlit room.
 	draw_style_box(Warm.plate(Color("#6135194a"),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),box))
 	draw_style_box(Warm.plate(Color("#b86938"),Color("#763b26"),17,2),Rect2(Vector2(0,5),box-Vector2(0,5)))
@@ -384,7 +323,7 @@ func _draw() -> void:
 	draw_style_box(Warm.plate(Color("#9b5836"),Color("#773e29"),10,2),ROOM)
 	var inside := ROOM.grow(-6)
 	draw_style_box(Warm.plate(Color("#ffe8b5"),Color("#cd8b50"),4),inside)
-	if (_capsule_mode or _handheld_mode) and not _occupied:
+	if _capsule_mode and not _occupied:
 		draw_style_box(Warm.plate(Color("#fff2c8"),Color("#efcd87"),7),Rect2(94,92,514,187))
 		return
 	# A warm diffuse sky and a quiet launch pad; no spotlight polygon
@@ -408,18 +347,6 @@ func _draw() -> void:
 	draw_arc(Vector2(0,-6),82,0.0,TAU,64,Color("#e8bc806c"),1.1,true)
 	draw_circle(Vector2(0,-23),69,Color("#b7835940"),true,-1,true)
 	draw_set_transform(Vector2.ZERO)
-
-	if _handheld_mode:
-		draw_style_box(Warm.plate(Warm.PAPER,Color("#c9814e"),8),Rect2(27,325,648,63))
-		draw_texture_rect(Icons.get_icon("health"),Rect2(39,331,25,25),false)
-		draw_string(Warm.PIXEL,Vector2(74,350),"Здоровье",HORIZONTAL_ALIGNMENT_LEFT,-1,12,INK)
-		var bar := Rect2(40,366,622,10)
-		draw_style_box(Warm.plate(Color("#ead2a4"),Color.TRANSPARENT,4,0),bar)
-		var juice := bar.grow(-1.0)
-		juice.size.x *= _health
-		if juice.size.x > 0.0:
-			draw_style_box(Warm.plate(METER_TONES[0],Color.TRANSPARENT,4,0),juice)
-		return
 
 	var values := [_health,_satiety,_mood]
 	for i in values.size():

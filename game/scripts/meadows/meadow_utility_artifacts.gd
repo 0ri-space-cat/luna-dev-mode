@@ -14,6 +14,13 @@ const Tama = preload("res://ui/meadows_slice/meadow_tamagotchi_shell.gd")
 const CatalogSummon = preload("res://scripts/meadows/meadow_catalog_summon.gd")
 const Catalog = preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const TamaCreation = preload("res://ui/meadows_slice/meadow_tama_creation.gd")
+# The handheld keeps the previous care screen, without the old decay or
+# world penalties. These values belong to the creature, not to the tool slot.
+const TAMA_CARE := &"handheld_care"
+const TAMA_FEED_HEAL := 10
+const TAMA_WASH_ENERGY := .15
+const TAMA_SLEEP_ENERGY := .55
+const TAMA_PLAY_MOOD := .30
 const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const CareModel = preload("res://scripts/skeleton/tamagotchi_care_2d.gd")
@@ -541,34 +548,46 @@ func open_tamagotchi() -> bool:
 	view.hud.hide()
 	var pet := _tama_pet()
 	if pet == null:
-		tama_shell.present_handheld("",null,0,0,_tama_linked())
+		tama_shell.present_linked_pet("",null,0.0,0.0,0.0,_tama_linked())
 	else:
 		var art: Sprite2D = view._visual_for_target(pet.entity_id)
 		var portrait := CapsuleArt.portrait(pet,art)
 		var tint := art.self_modulate if is_instance_valid(art) else Color.WHITE
 		var skin: Material = art.material if is_instance_valid(art) else null
-		tama_shell.present_handheld(pet.record.display_name,portrait,
-			int(pet.get_parameter("health")),int(pet.get_parameter("max_health")),true,skin,tint)
+		var care := _tama_meters(pet)
+		tama_shell.present_linked_pet(pet.record.display_name,portrait,_tama_health(pet),
+			care.x,care.y,true,skin,tint)
 	return true
+
+
+func _tama_health(pet: Body) -> float:
+	return float(pet.get_parameter("health")) / maxf(1.0,float(pet.get_parameter("max_health")))
+
+
+func _tama_meters(pet: Body) -> Vector2:
+	return pet.get_meta(TAMA_CARE,Vector2(.55,.66))
 
 
 func _tama_action(action: String) -> void:
 	if not _tama_open:
 		_tama_review_action(action)
 		return
-	if action != "treat" or not tama_shell.visible or view.hud.active_tool() != "tamagotchi-care" \
+	if not tama_shell.visible or view.hud.active_tool() != "tamagotchi-care" \
 			or not view.tool_is_carried("tamagotchi-care") or capsule.busy():
 		return
 	var pet := _tama_pet()
-	if pet == null or not pet.get_parameter("alive"):
+	if pet == null or not pet.get_parameter("alive") or int(pet.get_parameter("health")) <= 0:
 		return
-	var health := int(pet.get_parameter("health"))
-	var cap := int(pet.get_parameter("max_health"))
-	if health <= 0 or health >= cap:
-		return
-	pet.heal_body(cap-health)
-	tama_shell.update_handheld_health(int(pet.get_parameter("health")),cap)
-	tama_shell.react_to_care("health")
+	var care := _tama_meters(pet)
+	match action:
+		"treat": pet.heal_body(TAMA_FEED_HEAL)
+		"wash": care.x = minf(1.0,care.x + TAMA_WASH_ENERGY)
+		"sleep": care.x = minf(1.0,care.x + TAMA_SLEEP_ENERGY)
+		"play": care.y = minf(1.0,care.y + TAMA_PLAY_MOOD)
+		_: return
+	pet.set_meta(TAMA_CARE,care)
+	tama_shell.update_meters(_tama_health(pet),care.x,care.y)
+	tama_shell.react_to_care(action)
 
 
 func _dismiss_tama() -> void:
