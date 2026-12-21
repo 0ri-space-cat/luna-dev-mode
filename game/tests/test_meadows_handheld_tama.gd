@@ -44,12 +44,22 @@ func _test() -> void:
 	var clean_ball: Texture2D = hud.showcase_tool_art(BALL)
 	var clean_handheld: Texture2D = hud.showcase_tool_art(TOOL)
 	await _click(shell._palette_button.get_global_rect().get_center())
-	assert(shell.palette_open())
+	assert(shell.palette_open() and shell._palette_button.icon != null)
+	assert(shell._palette_button.text.is_empty() and shell._palette_button.tooltip_text == "Тема")
+	var warm_room: PackedColorArray = shell._room_wash.gradient.colors
 	for row in [["ball","mint"],["handheld","lilac"],["window","sky"]]:
 		var swatch: Button = shell._palette._states[row[0]][row[1]]
 		await _click(swatch.get_global_rect().get_center())
 		assert(tools.tool_colors.selected(row[0]) == row[1] and swatch.button_pressed)
 	assert(shell._window_palette == "sky")
+	assert(shell._room_wash.gradient.colors != warm_room and shell._room_color(8) != Color("#ffebbd"))
+	var checked := {}
+	for theme: String in tools.ToolColors.IDS:
+		shell._apply_room_theme(theme)
+		var stage_color: Color = shell._room_wash.gradient.colors[2]
+		assert(not checked.has(stage_color))
+		checked[stage_color] = true
+	shell.set_tool_colors(tools.tool_colors)
 	assert(hud.showcase_tool_art(BALL) != clean_ball and hud.showcase_tool_art(TOOL) != clean_handheld)
 	assert(hud.showcase_tool_art(TOOL).get_image().get_pixel(0,0).a == 0.0)
 	assert(hud.showcase_tool_art(BALL).get_image().get_pixel(0,0).a == 0.0)

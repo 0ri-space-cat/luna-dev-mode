@@ -11,6 +11,18 @@ const PalettePanel = preload("res://ui/meadows_slice/meadow_tama_palette.gd")
 const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
 const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
+const PALETTE_ICON = preload("res://assets/meadows_slice/ui/tools/palette.svg")
+# Warm key light, sky gradient, platform glow and ink per room. The
+# portrait material and the four action cards are kept independent.
+const ROOMS := {
+	"solar": ["#ffeac7","#ffefcf","#ebc49d","#fff9e2b8","#fff6d400","#eaa0547a","#f1b67100","#ba824e35","#ffebbd","#fff9e2","#e8bc806c","#b7835940","#fff2c8"],
+	"rose": ["#fbe0e9","#fff0f3","#e6afc3","#fff8fbb8","#fff5f900","#cf76a47a","#eda1c100","#af5f8035","#f9dbe8","#fff8fc","#d89bb86c","#a9688840","#fff0f6"],
+	"lilac": ["#ece0fb","#f3efff","#c9b4e8","#faf6ffb8","#f5efff00","#a487d27a","#c7a8ef00","#7e66b435","#eadcfb","#faf5ff","#bb9de36c","#836ca840","#f3eaff"],
+	"sky": ["#d9effc","#edf9ff","#a9cfe7","#f5fcffb8","#f3fbff00","#6cafd47a","#abd9ee00","#558caf35","#dbf1ff","#f6fcff","#87bad86c","#5d89a840","#eaf8ff"],
+	"mint": ["#d9f3e8","#ecfaf3","#acd9c6","#f5fffbb8","#f2fff800","#75bfa47a","#abe0c800","#559c8535","#dff7e9","#f6fffa","#92c8b66c","#5c978240","#eafaf2"],
+	"coral": ["#fce2da","#fff1eb","#e8b3a5","#fff8f3b8","#fff4ed00","#d9826d7a","#efa49300","#ae6e5d35","#ffe0d5","#fffbf6","#dfa38f6c","#b26d5b40","#fff0e8"],
+	"pearl": ["#ede5ed","#f9f4f6","#cbc0d0","#fffafcb8","#fff6fc00","#ad9bb27a","#d2c2d400","#8d7b9535","#f0e7f0","#fff8fd","#c6b6cc6c","#8a738c40","#f8f0f7"],
+}
 const FULL := Vector2(702,461)
 const EMPTY_CAPSULE := Vector2(702,335)
 const OCCUPIED_CAPSULE := Vector2(702,422)
@@ -119,12 +131,15 @@ func _ready() -> void:
 	_create = _button("Создать питомца",Rect2(236,406,230,34),true)
 	_create.pressed.connect(func():
 		if not _occupied: create_requested.emit())
-	_palette_button = _button("Цвета",Rect2(525,17,101,34))
-	_palette_button.tooltip_text = "Палитра инструментов"
+	_palette_button = _button("",Rect2(588,17,39,34))
+	_palette_button.icon = PALETTE_ICON
+	_palette_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_palette_button.tooltip_text = "Тема"
+	_palette_button.toggle_mode = true
 	_palette_button.pressed.connect(func():
 		if not close_palette():
 			_palette.show()
-			_palette_button.text = "Назад")
+			_palette_button.set_pressed_no_signal(true))
 	_palette_button.hide()
 	_palette = PalettePanel.new()
 	_place(_palette,ROOM)
@@ -140,7 +155,7 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	if not is_node_ready():
 		return
 	_capsule_mode = false
-	_window_palette = "solar"
+	_apply_room_theme("solar")
 	close_palette()
 	_palette_button.hide()
 	custom_minimum_size = FULL
@@ -223,7 +238,7 @@ func present_linked_pet(pet_name: String, portrait: Texture2D = null, health := 
 
 
 func set_tool_colors(colors: ToolColors) -> void:
-	_window_palette = colors.selected("window")
+	_apply_room_theme(colors.selected("window"))
 	if not _occupied:
 		_portrait.texture = _trim(colors.ball_texture(false))
 	_palette.refresh(colors,_occupied)
@@ -239,8 +254,20 @@ func close_palette() -> bool:
 	if not palette_open():
 		return false
 	_palette.hide()
-	_palette_button.text = "Цвета"
+	_palette_button.set_pressed_no_signal(false)
 	return true
+
+
+func _room_color(index: int) -> Color:
+	return Color(ROOMS[_window_palette][index])
+
+
+func _apply_room_theme(palette: String) -> void:
+	_window_palette = palette if ROOMS.has(palette) else "solar"
+	_room_wash.gradient.colors = PackedColorArray([_room_color(0),_room_color(1),_room_color(2)])
+	_window_glow.gradient.colors = PackedColorArray([_room_color(3),_room_color(4)])
+	_pad_glow.gradient.colors = PackedColorArray([_room_color(5),_room_color(6)])
+	queue_redraw()
 
 
 func _shell_color(original: Color) -> Color:
@@ -369,7 +396,7 @@ func _draw() -> void:
 	var inside := ROOM.grow(-6)
 	draw_style_box(Warm.plate(Color("#ffe8b5"),_shell_color(Color("#cd8b50")),4),inside)
 	if _capsule_mode and not _occupied:
-		draw_style_box(Warm.plate(Color("#fff2c8"),_shell_color(Color("#efcd87")),7),Rect2(94,92,514,187))
+		draw_style_box(Warm.plate(_room_color(12),_shell_color(Color("#efcd87")),7),Rect2(94,92,514,187))
 		return
 	# A warm diffuse sky and a quiet launch pad; no spotlight polygon
 	# overlaps the creature's face or draws a hard wedge into its silhouette.
@@ -386,11 +413,11 @@ func _draw() -> void:
 	draw_line(Vector2(406,75),Vector2(406,303),_shell_color(Color("#cb9a66")),1.5,true)
 	if not _occupied: return
 	draw_set_transform(Vector2(225,271),0.0,Vector2(1,.16))
-	draw_circle(Vector2.ZERO,102,Color("#ba824e35"),true,-1,true)
-	draw_circle(Vector2(0,-6),99,Color("#ffebbd"),true,-1,true)
-	draw_arc(Vector2(0,-6),98,0.0,TAU,64,Color("#fff9e2"),1.25,true)
-	draw_arc(Vector2(0,-6),82,0.0,TAU,64,Color("#e8bc806c"),1.1,true)
-	draw_circle(Vector2(0,-23),69,Color("#b7835940"),true,-1,true)
+	draw_circle(Vector2.ZERO,102,_room_color(7),true,-1,true)
+	draw_circle(Vector2(0,-6),99,_room_color(8),true,-1,true)
+	draw_arc(Vector2(0,-6),98,0.0,TAU,64,_room_color(9),1.25,true)
+	draw_arc(Vector2(0,-6),82,0.0,TAU,64,_room_color(10),1.1,true)
+	draw_circle(Vector2(0,-23),69,_room_color(11),true,-1,true)
 	draw_set_transform(Vector2.ZERO)
 
 	var values := [_health,_satiety,_mood]
