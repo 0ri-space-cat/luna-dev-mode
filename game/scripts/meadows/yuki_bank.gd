@@ -13,10 +13,18 @@ const CHOICES := {"NONE":"Никто","PLAYER":"Игрок","IDLE":"Стоять
 	"CHASE":"Догонять","AUTO":"Авто","WANDER":"Гулять","LUNA":"Луна","ANY":"Любой","TREE":"Дерево",
 	"FRIDGE":"Холодильник","NEUTRAL":"Нейтрально","FRIEND":"Дружба","HOSTILE":"Вражда","AFRAID":"Страх","LOVE":"Любовь"}
 const HUD := {"mana":"MANA","stamina":"STAMINA","zoom":"MINIMAP","slot_capacity":"BACKPACK"}
+const HOST_EVENTS := ["DROPPED","THROWN","LANDS","PICKED_UP"]
+const ACTOR_EVENTS := ["JUMPED","LANDS","HURT"]
+const EVENT_NAMES := {"DROPPED":"Бросок завершён","THROWN":"Начало броска","PICKED_UP":"Подбор предмета","LANDS":"Касание земли","JUMPED":"Прыжок","HURT":"Потеря здоровья"}
+const ACTIVE_ACTIONS := {"heal":"Восстановить здоровье","hop":"Подпрыгнуть"}
+const GUARDS := {"IS_ALIVE":"alive","IS_ASLEEP":"asleep","IS_AIRBORNE":"airborne","HP":"health","MOVE_SPEED":"speed","SIZE":"size"}
+const COMPARISONS := ["=","!=","<","<=",">",">="]
 const TOKENS := {"alive":"IS_ALIVE","asleep":"IS_ASLEEP","speed":"MOVE_SPEED"}
-var parser := V1.new()
 var specs := {}
 var assignment := RegEx.new()
+var _event := RegEx.new()
+var _compare := RegEx.new()
+var _verb := RegEx.new()
 
 
 func setup(view: Node) -> void:
@@ -36,9 +44,15 @@ func setup(view: Node) -> void:
 	specs.color = {"kind":"float","min":0,"max":1,"step":.01,"default":.6}
 	assignment.compile("^SET (FOX|ACTOR) *\\. *([A-Z_]+) *= *([A-Z_]+[0-9]*|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
 
+	specs.heal = {"kind":"int","min":1,"max":100,"default":10,"step":1}
+	specs.hop = {"kind":"bool","default":true}
+	_event.compile("^(?:WHEN (SELF|ACTOR)\\s*\\.\\s*([A-Z_]+)|EVERY ([0-9]{1,4}) MIN)$")
+	_compare.compile("^(ACTOR|FOX|LUNA)\\s*\\.\\s*([A-Z_]+)\\s*(<=|>=|!=|=|<|>)\\s*(ON|OFF|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
+	_verb.compile("^(HEAL (FOX|ACTOR) BY ([0-9]{1,3})|JUMP (FOX|ACTOR))$")
+
 
 func title(key: String) -> String:
-	return LABELS.get(key,specs[key].get("display_name",key))
+	return ACTIVE_ACTIONS.get(key,LABELS.get(key,specs.get(key,{}).get("display_name",key)))
 
 
 func supports_species(view: Node, species: String, key: String) -> bool:
@@ -46,6 +60,10 @@ func supports_species(view: Node, species: String, key: String) -> bool:
 	# operation without a real runtime implementation for that kind of body.
 	if not specs.has(key):
 		return false
+	if key == "heal":
+		return species not in ["food","drink","prop"] and not view.parameters.get_spec(species,"health").is_empty()
+	if key == "hop":
+		return species in ["player","fox"]
 	if species == "player":
 		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "color"
 	if key in ["collision"] or key in HUD:
@@ -62,6 +80,10 @@ func supports_species(view: Node, species: String, key: String) -> bool:
 func supports(view: Node, body: Node, key: String) -> bool:
 	if not is_instance_valid(body) or not specs.has(key):
 		return false
+	if key == "heal":
+		return supports_species(view,body.record.category,key)
+	if key == "hop":
+		return body == view.actor or body == view._fox
 	if body == view.actor:
 		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "color"
 	if view._inventory_bodies.has(body.entity_id):
@@ -74,6 +96,17 @@ func supports(view: Node, body: Node, key: String) -> bool:
 func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
 	if not supports(view,body,key):
 		return false
+	if key == "heal":
+		var hp := int(body.get_parameter("health"))
+		if hp <= 0 or not body.get_parameter("alive") or hp >= int(body.get_parameter("max_health")):
+			return false
+		body.heal_body(clampi(int(value),1,100))
+		return int(body.get_parameter("health")) > hp
+	if key == "hop":
+		if not body.get_parameter("alive") or not body.motion.grounded:
+			return false
+		body.jump()
+		return not body.motion.grounded
 	if key == "collision":
 		var index := int(value.get_slice("_",1))-1
 		return index >= 0 and index < view.hud.items.size() and view._apply_field("BACKPACK_SLOT_"+str(index),"COLLISION",value.begins_with("SOLID_"))
@@ -114,6 +147,10 @@ func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
 func key_of(action: Dictionary) -> String:
 	if action.kind == "SPAWN":
 		return "cats"
+	if action.kind == "HEAL":
+		return "heal"
+	if action.kind == "JUMP":
+		return "hop"
 	return TOKENS.find_key(action.field) if action.field in TOKENS.values() else action.field.to_lower()
 
 
@@ -122,6 +159,8 @@ func actions(program: Dictionary) -> Array:
 
 
 func make(key: String,value: Variant,alias := "ACTOR") -> Dictionary:
+	if key in ACTIVE_ACTIONS:
+		return {"kind":"HEAL" if key == "heal" else "JUMP","target":alias,"value":value}
 	return {"kind":"SET","field":TOKENS.get(key,key.to_upper()),"value":value,"target":alias}
 
 
@@ -148,6 +187,46 @@ func _typed(spec: Dictionary,raw: String) -> Variant:
 	return null
 
 
+func guard_spec(field: String) -> Dictionary:
+	match field:
+		"HP": return {"kind":"int","min":0,"max":100000,"default":50,"step":1}
+		"SIZE","MOVE_SPEED": return specs.get(GUARDS[field],{})
+		"IS_ALIVE","IS_ASLEEP","IS_AIRBORNE": return {"kind":"bool","default":true}
+	return {}
+
+
+func guard_supported(view: Node, body: Node, field: String) -> bool:
+	if not is_instance_valid(body):
+		return false
+	match field:
+		"IS_ALIVE","IS_AIRBORNE": return true
+		"IS_ASLEEP": return supports(view,body,"asleep")
+		"HP": return supports(view,body,"heal")
+		_: return supports(view,body,GUARDS.get(field,""))
+
+
+func guard_matches(view: Node, body: Node, check: Dictionary) -> bool:
+	if not guard_supported(view,body,check.field):
+		return false
+	var left: Variant = not body.motion.grounded if check.field == "IS_AIRBORNE" else body.get_parameter(GUARDS[check.field])
+	var right: Variant = check.value
+	var op: String = check.get("op","=")
+	if left is bool:
+		return left != right if op == "!=" else left == right
+	if not (left is float or left is int):
+		return false
+	var x := float(left)
+	var y := float(right)
+	match op:
+		"=": return is_equal_approx(x,y)
+		"!=": return not is_equal_approx(x,y)
+		"<": return x < y
+		"<=": return x <= y
+		">": return x > y
+		">=": return x >= y
+	return false
+
+
 func parse(text: String) -> Dictionary:
 	var bad := {"ok":false}
 	if text.length() > V1.MAX_SOURCE:
@@ -157,35 +236,68 @@ func parse(text: String) -> Dictionary:
 	if halves.size() != 2:
 		return bad
 	var head := halves[0].split(" IF ", false, 1)
-	var result := parser.parse(head[0] + " THEN SPAWN CAT")
-	if not result.ok:
+	var match_event := _event.search(head[0])
+	if match_event == null:
 		return bad
+	var event := match_event.get_string(2)
+	var who := match_event.get_string(1)
+	var trigger: Dictionary
+	if not match_event.get_string(3).is_empty():
+		var minutes := int(match_event.get_string(3))
+		if minutes < 1 or minutes > 1440:
+			return bad
+		trigger = {"kind":"EVERY","minutes":minutes}
+	elif event in (HOST_EVENTS if who == "SELF" else ACTOR_EVENTS):
+		trigger = {"kind":"WHEN","source":who,"event":event}
+	else:
+		return bad
+	var result := {"ok":true,"program":{"version":V1.VERSION,"trigger":trigger,"condition":{}}}
 	if head.size() == 2:
 		var checks := []
 		var fields := {}
 		for clause in head[1].split(" AND "):
-			var parsed := parser.parse(head[0] + " IF " + clause + " THEN SPAWN CAT")
-			if not parsed.ok or parsed.program.condition.is_empty():
+			var guard := _compare.search(clause)
+			if guard == null:
 				return bad
-			var check: Dictionary = parsed.program.condition
-			if check.field not in ["IS_ALIVE", "IS_ASLEEP"] or fields.has(check.field):
+			var field := guard.get_string(2)
+			var op := guard.get_string(3)
+			var spec := guard_spec(field)
+			if spec.is_empty() or fields.has(field) or (spec.kind == "bool" and op not in ["=","!="]):
 				return bad
-			fields[check.field] = true
-			checks.append(check)
+			var value: Variant = _typed(spec,guard.get_string(4))
+			if value == null:
+				return bad
+			var gate := {"target":guard.get_string(1),"field":field,"value":value}
+			if op != "=":
+				gate.op = op
+			checks.append(gate)
+			fields[field] = true
 		result.program.condition = checks.pop_front()
 		if checks:
 			result.program.extra_conditions = checks
 	if halves[1] == "SPAWN CAT":
+		if trigger.kind != "EVERY":
+			return bad
+		result.program.action = {"kind":"SPAWN","species":"CAT"}
 		return result
 	var list := []
 	var seen := {}
 	for line in halves[1].split(" AND "):
+		var verb := _verb.search(line)
+		if verb != null:
+			var key := "hop" if not verb.get_string(4).is_empty() else "heal"
+			var value: Variant = true if key == "hop" else _typed(specs.heal,verb.get_string(3))
+			if value == null or seen.has(key):
+				return bad
+			seen[key] = true
+			list.append(make(key,value,verb.get_string(4) if key == "hop" else verb.get_string(2)))
+			continue
 		var hit := assignment.search(line)
 		if hit == null:
 			return bad
 		var field := hit.get_string(2)
 		var key: String = TOKENS.find_key(field) if field in TOKENS.values() else field.to_lower()
-		if not specs.has(key) or seen.has(key) or TOKENS.get(key,field) != field:
+		if not specs.has(key) or key in ACTIVE_ACTIONS or seen.has(key) or TOKENS.get(key,field) != field:
 			return bad
 		var value: Variant = _typed(specs[key],hit.get_string(3))
 		if value == null:
@@ -204,14 +316,19 @@ func conditions(program: Dictionary) -> Array:
 
 
 func format_program(program: Dictionary) -> String:
-	var text := V1.format_program(program)
-	var extra: Array = program.get("extra_conditions", [])
-	if extra:
-		var split := text.split("\n   THEN ", false, 1)
-		text = split[0]
-		for check in extra:
-			text += "\n   AND %s.%s = %s" % [check.target, check.field, V1._value_text(check.value)]
-		text += "\n   THEN " + split[1]
-	for op in program.get("extras",[]):
-		text += "\n   AND SET %s.%s = %s" % [op.target,op.field,V1._value_text(op.value)]
-	return text
+	var trigger: Dictionary = program.trigger
+	var line := "EVERY %d MIN" % trigger.minutes if trigger.kind == "EVERY" else "WHEN %s.%s" % [trigger.source,trigger.event]
+	var first := true
+	for check in conditions(program):
+		line += "\n   %s %s.%s %s %s" % ["IF" if first else "AND",check.target,check.field,check.get("op","="),V1._value_text(check.value)]
+		first = false
+	first = true
+	for op in actions(program):
+		var word := "THEN " if first else "AND "
+		match op.kind:
+			"SPAWN": line += "\n   " + word + "SPAWN CAT"
+			"HEAL": line += "\n   " + word + ("HEAL %s BY %d" % [op.target,int(op.value)])
+			"JUMP": line += "\n   " + word + ("JUMP %s" % op.target)
+			_: line += "\n   " + word + ("SET %s.%s = %s" % [op.target,op.field,V1._value_text(op.value)])
+		first = false
+	return line

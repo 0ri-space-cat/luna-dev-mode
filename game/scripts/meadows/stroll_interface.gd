@@ -2438,6 +2438,8 @@ func _finish_bag_drag(screen: Vector2) -> void:
 			backpack.items[destination] = _drag_id
 			body.set_stowed(true)
 			_forget_item_portal_trace(body)
+			if is_instance_valid(notebook):
+				notebook.on_item_picked_up(body)
 		else:
 			return
 		hud.slot_selected = destination
@@ -2502,10 +2504,12 @@ func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen
 		art.rotation = hud.drag_tilt
 		art.set_meta(&"drop_offset",_release_lag(screen))
 		art.set_meta(&"drop_lean",hud.drag_tilt)
+	if is_instance_valid(notebook):
+		notebook.on_item_thrown(body)
 	if gravity <= 0.0:
 		# The original no-gravity case still stays on the validated support.
 		if is_instance_valid(notebook):
-			notebook.on_dropped(body)
+			notebook.on_item_landed(body)
 		return
 	_start_downward_drop(body.motion,point,height,_pocket_release_lift(body))
 	_pending_item_landings[body.entity_id] = body
@@ -2519,7 +2523,7 @@ func _step_item_landings() -> void:
 		elif body.motion.landing_contact.is_finite() or body.motion.grounded:
 			_pending_item_landings.erase(id)
 			if is_instance_valid(notebook):
-				notebook.on_dropped(body)
+				notebook.on_item_landed(body)
 
 
 func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX) -> bool:

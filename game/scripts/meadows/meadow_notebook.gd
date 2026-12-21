@@ -12,6 +12,15 @@ var _selected := ""
 var waves := preload("res://scripts/meadows/yuki_cat_waves.gd").new()
 var doors: Array
 var floating := {}
+var _observed: Dictionary = {}
+var _dispatching := false
+var _timing_field := false
+var _guard_field := ""
+var _host_event := "DROPPED"
+var _draft_rows: Array[Dictionary] = []
+var _rule_index := 0
+var _show_examples := false
+const MAX_RULES := 5
 var _item_context := ""
 var _desktop_app := "scripts"
 var _desktop: Control
@@ -456,6 +465,10 @@ func _screen(next: String) -> void:
 	_stop_drag()
 	_drag_sources.clear()
 	mode = next
+	if next != "condition_choice":
+		_guard_field = ""
+	if next != "event_choice":
+		_timing_field = false
 	_hover = ""
 	_controls.clear()
 	_hover_cards.clear()
@@ -562,10 +575,12 @@ func _screen(next: String) -> void:
 			_show_draft_cards(cards)
 			workspace.custom_minimum_size.y = 258 if embedded else 380
 			var footer := _editor_footer(embedded)
+			if embedded:
+				_rule_tabs(footer)
 			var spacer := Control.new()
 			spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 			footer.add_child(spacer)
-			if _action_chosen and _binding_ok():
+			if _all_rules_ready():
 				if not _editing_existing and installed.size() >= MAX_INSTALLED:
 					footer.add_child(_label("Нет места для скрипта"))
 				else:
@@ -615,7 +630,12 @@ func _screen(next: String) -> void:
 			colors.add_keyword_color("SPAWN",Color("#157568"))
 			colors.add_keyword_color("JUMPED",Color("#925a21"))
 			colors.add_keyword_color("GRAVITY_SCALE",Color("#6545a0"))
-			colors.add_keyword_color("DROPPED",Color("#925a21"))
+			for event in ["DROPPED","THROWN","LANDS","PICKED_UP","HURT"]:
+				colors.add_keyword_color(event,Color("#925a21"))
+			for operation in ["HEAL","JUMP","BY"]:
+				colors.add_keyword_color(operation,Color("#157568"))
+			for guard in ["HP","IS_AIRBORNE","IS_ASLEEP"]:
+				colors.add_keyword_color(guard,Color("#6545a0"))
 			colors.add_keyword_color("SET",Color("#157568"))
 			for key in _language.specs:
 				colors.add_keyword_color(_language.TOKENS.get(key,key.to_upper()),Color("#6545a0"))
@@ -646,8 +666,119 @@ func _editor_footer(embedded: bool) -> HBoxContainer:
 	return row
 
 
+func _rule_tabs(footer: HBoxContainer) -> void:
+	var count := maxi(1,_draft_rows.size())
+	if count > 1:
+		for i in count:
+			var tab := _desktop_button("rule_"+str(i),str(i+1),footer,_switch_rule.bind(i),null,i == _rule_index)
+			tab.tooltip_text = "Правило %d" % (i+1)
+		var remove := _desktop_button("remove_rule","−",footer,_remove_rule)
+		remove.tooltip_text = "Удалить текущее правило"
+	if count < MAX_RULES:
+		var add := _desktop_button("add_rule","+ Правило" if count == 1 else "+",footer,_add_rule)
+		add.tooltip_text = "Добавить независимое правило"
+
+
+func _draft_row() -> Dictionary:
+	return {
+		"source":source,"when":_when_set,"action":_action_chosen,"target":target_id,
+		"others":_others.duplicate(),"scopes":_scopes.duplicate(true),
+	}
+
+
+func _restore_row(row: Dictionary) -> void:
+	source = row.source
+	_when_set = row.when
+	_action_chosen = row.action
+	target_id = row.target
+	_others = row.others.duplicate()
+	_scopes.assign(row.scopes.duplicate(true))
+
+
+func _stash_row() -> void:
+	if _draft_rows.is_empty():
+		_draft_rows.append(_draft_row())
+	else:
+		_draft_rows[_rule_index] = _draft_row()
+
+
+func _switch_rule(index: int) -> void:
+	if index == _rule_index:
+		return
+	_stash_row()
+	_rule_index = index
+	_restore_row(_draft_rows[index])
+	_screen("edit")
+
+
+func _add_rule() -> void:
+	if _draft_rows.size() >= MAX_RULES:
+		return
+	_stash_row()
+	_rule_index = _draft_rows.size()
+	_restore_row({"source":PRESET,"when":false,"action":false,"target":"","others":[],"scopes":[]})
+	_draft_rows.append(_draft_row())
+	_toolbox_tab = "events"
+	_screen("edit")
+
+
+func _remove_rule() -> void:
+	if _draft_rows.size() <= 1:
+		return
+	_draft_rows.remove_at(_rule_index)
+	_rule_index = mini(_rule_index,_draft_rows.size()-1)
+	_restore_row(_draft_rows[_rule_index])
+	_screen("edit")
+
+
+func _all_rules_ready() -> bool:
+	if not _action_chosen or not _binding_ok():
+		return false
+	if _draft_rows.size() <= 1:
+		return true
+	var current := _draft_row()
+	var ready := true
+	for i in _draft_rows.size():
+		if i == _rule_index:
+			continue
+		_restore_row(_draft_rows[i])
+		if not _action_chosen or not _binding_ok():
+			ready = false
+			break
+	_restore_row(current)
+	return ready
+
+
+func _signature(row: Dictionary) -> Array:
+	return [row.program,row.target,row.get("others",[]),row.get("scopes",[])]
+
+
+func _signature_of_entry(entry: Dictionary) -> Array:
+	var result := []
+	for row: Dictionary in _rows(entry):
+		result.append(_signature(row))
+	return result
+
+
+func _draft_signature() -> Array:
+	_stash_row()
+	var result := []
+	for row in _draft_rows:
+		result.append([_validate_source(row.source),row.target,row.others,row.scopes])
+	return result
+
+
+func _load_rows(entry: Dictionary) -> void:
+	_draft_rows.clear()
+	_rule_index = 0
+	for row: Dictionary in _rows(entry):
+		_draft_rows.append({"source":_language.format_program(row.program),"when":true,"action":true,
+			"target":row.target,"others":row.get("others",[]).duplicate(),"scopes":row.get("scopes",[]).duplicate(true)})
+	_restore_row(_draft_rows[0])
+
+
 func _icon(key: String) -> Texture2D:
-	return icons.parameter(key)
+	return icons.parameter({"hop":"jump","heal":"health"}.get(key,key))
 
 
 func _portrait(kind: String) -> Texture2D:
@@ -662,6 +793,10 @@ func _describe(op: Dictionary) -> String:
 	var key := _language.key_of(op)
 	if key == "cats":
 		return "Создаёт кошку"
+	if key == "hop":
+		return "Подпрыгивает"
+	if key == "heal":
+		return "Лечится на %d" % int(op.value)
 	var value: Variant = op.value
 	if key == "asleep":
 		return "Засыпает" if value else "Просыпается"
@@ -674,7 +809,7 @@ func _describe(op: Dictionary) -> String:
 	if key == "collision":
 		return "Ячейка " + value.get_slice("_",1) + (" · Стены" if value.begins_with("SOLID") else " · Проход")
 	if value is String:
-		return _language.CHOICES[value]
+		return _language.CHOICES.get(value,value)
 	if key == "size":
 		return "Размер × " + _number(value)
 	return _language.title(key) + "  " + _number(value)
@@ -802,6 +937,8 @@ const APPROVED_TOOL_ART := {
 	"throw": preload("res://assets/meadows_slice/ui/notebook/approved/icons/throw.png"),
 	"jump": preload("res://assets/meadows_slice/ui/notebook/approved/icons/jump.png"),
 	"time": preload("res://assets/meadows_slice/ui/notebook/approved/icons/timer.png"),
+	"interact": preload("res://assets/meadows_slice/ui/notebook/approved/icons/interact.png"),
+	"attack": preload("res://assets/meadows_slice/ui/notebook/approved/icons/attack.png"),
 }
 
 
@@ -845,11 +982,11 @@ func _add_toolbox(parent: Control) -> void:
 	var tabs := VBoxContainer.new()
 	tabs.add_theme_constant_override(&"separation",2 if _desktop_session else 4)
 	panel.add_child(tabs)
-	for pair in [["events","События"],["creatures","Существа"],["objects","Предметы"],["commands","Действия"],["parameters","Параметры"]]:
+	for pair in [["events","События"],["guards","Условия"],["creatures","Существа"],["objects","Предметы"],["commands","Действия"],["parameters","Параметры"]]:
 		var active: bool = pair[0] == _toolbox_tab
-		var tab := _button("tools_"+pair[0],pair[1]+("   −" if active else "   ›"),tabs,_select_toolbox.bind(pair[0]),false,APPROVED_TOOL_ART[pair[0]])
+		var tab := _button("tools_"+pair[0],pair[1]+("   −" if active else "   ›"),tabs,_select_toolbox.bind(pair[0]),false,APPROVED_TOOL_ART.get(pair[0],_icon("alive")))
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tab.custom_minimum_size.y = 27 if _desktop_session else 34
+		tab.custom_minimum_size.y = 25 if _desktop_session else 34
 		tab.add_theme_constant_override(&"icon_max_width",21 if _desktop_session else 27)
 		if _desktop_session:
 			tab.add_theme_font_size_override(&"font_size",14)
@@ -872,22 +1009,114 @@ func _add_toolbox(parent: Control) -> void:
 		scroll.custom_minimum_size.y = minf(104 if _desktop_session else 160,_toolbox_view.get_combined_minimum_size().y)
 
 
+func _events() -> Array:
+	return [
+		["dropped","После броска","SELF","DROPPED",APPROVED_TOOL_ART.throw],
+		["jump","Прыжок","ACTOR","JUMPED",APPROVED_TOOL_ART.jump],
+		["time","Таймер","","",APPROVED_TOOL_ART.time],
+		["thrown","Начало броска","SELF","THROWN",APPROVED_TOOL_ART.throw],
+		["picked_up","Подбор предмета","SELF","PICKED_UP",APPROVED_TOOL_ART.interact],
+		["actor_lands","Приземление","ACTOR","LANDS",APPROVED_TOOL_ART.jump],
+		["hurt","Потеря здоровья","ACTOR","HURT",APPROVED_TOOL_ART.attack],
+	]
+
+
+func _event_callback(row: Array) -> Callable:
+	if row[0] == "time":
+		return _open_timer
+	if row[0] == "jump":
+		return _switch.bind("jump",false)
+	return _choose_event.bind(row[2],row[3])
+
+
+func _choose_event(who: String, event: String) -> void:
+	var p := _validate_source(source)
+	if p.action.kind == "SPAWN":
+		p.action = _language.make("asleep",true)
+		_action_chosen = false
+	p.trigger = {"kind":"WHEN","source":who,"event":event}
+	if who == "SELF":
+		_host_event = event
+	_when_set = who != "SELF" or _is_carrier(host_id)
+	if who == "ACTOR" and event == "LANDS" and _action_chosen:
+		var ops := _language.actions(p).filter(func(op): return _language.key_of(op) != "hop")
+		if ops.size() != _language.actions(p).size():
+			_action_chosen = not ops.is_empty()
+			p.action = ops.pop_front() if ops else _language.make("asleep",true)
+			p.extras = ops
+	_sync_alias(p)
+	if _host_trigger(p) and not _when_set:
+		_begin_pick("host_pick")
+	else:
+		_screen("edit")
+
+
+func _open_timer() -> void:
+	_toolbox_tab = "events"
+	_timing_field = true
+	_screen("event_choice")
+
+
+func _choose_timer(minutes: int) -> void:
+	var p := _validate_source(source)
+	p.trigger = {"kind":"EVERY","minutes":clampi(minutes,1,1440)}
+	_timing_field = false
+	_when_set = true
+	_sync_alias(p)
+	_screen("edit")
+
+
+func _event_text(p: Dictionary) -> String:
+	if p.is_empty():
+		return ""
+	if p.trigger.kind == "EVERY":
+		return "Каждую минуту" if p.trigger.minutes == 1 else "Интервал: %d мин" % p.trigger.minutes
+	for row in _events():
+		if row[2] == p.trigger.source and row[3] == p.trigger.event:
+			return row[1]
+	return _language.EVENT_NAMES.get(p.trigger.event,p.trigger.event)
+
+
+func _event_picture(p: Dictionary) -> Texture2D:
+	if p.trigger.kind == "EVERY":
+		return APPROVED_TOOL_ART.time
+	for row in _events():
+		if row[2] == p.trigger.source and row[3] == p.trigger.event:
+			return row[4]
+	return APPROVED_TOOL_ART.events
+
+
 func _show_tools() -> void:
 	match _toolbox_tab:
 		"events":
-			_tool("dropped","Выброс",APPROVED_TOOL_ART.throw,"when",_begin_pick.bind("host_pick"))
-			_tool("jump","Прыжок",APPROVED_TOOL_ART.jump,"when",_switch.bind("jump",false))
-			_tool("time","Таймер",APPROVED_TOOL_ART.time,"when",_switch.bind("cats",false))
+			for event in _events():
+				_tool(event[0],event[1],event[4],"when",_event_callback(event))
+		"guards":
+			_tool("guard_alive","Жив",_icon("alive"),"when",_set_guard.bind(true))
+			if _available("asleep"):
+				_tool("guard_awake","Бодрствует",_icon("asleep"),"when",_set_guard.bind(true,"IS_ASLEEP",false))
+			if _kind(_validate_source(source)) != "cats":
+				_tool("guard_air","В воздухе",APPROVED_TOOL_ART.jump,"when",_set_guard.bind(true,"IS_AIRBORNE"))
+				if _available("heal"):
+					_tool("guard_hp","Здоровье…",_icon("health"),"when",_open_guard_picker.bind("HP"))
+				if _available("speed"):
+					_tool("guard_speed","Скорость…",_icon("speed"),"when",_open_guard_picker.bind("MOVE_SPEED"))
+				if _available("size"):
+					_tool("guard_size","Размер…",_icon("size"),"when",_open_guard_picker.bind("SIZE"))
 		"commands":
+			if _available("heal"):
+				_tool("heal","Восстановить здоровье",_icon("health"),"then",_field.bind("heal"))
+			if _available("hop"):
+				_tool("hop","Подпрыгнуть",APPROVED_TOOL_ART.jump,"then",_put.bind("hop",true))
 			if _available("asleep"):
 				_tool("sleep","Усыпить",_icon("asleep"),"then",_put.bind("asleep",true))
 				_tool("wake","Разбудить",_icon("time"),"then",_put.bind("asleep",false))
-			if not host_id and not target_id and _scopes.is_empty() and (not _when_set or _kind(_validate_source(source)) == "cats"):
+			if not host_id and not target_id and _scopes.is_empty() and (not _when_set or _kind(_validate_source(source)) in ["cats","timer"]):
 				_tool("spawn","Создать кошку",_icon("cats"),"then",_switch.bind("cats"))
 		"parameters":
 			if _kind(_validate_source(source)) != "cats":
 				for key in _language.specs:
-					if _available(key):
+					if key not in _language.ACTIVE_ACTIONS and _available(key):
 						_tool(key,_language.title(key),_icon(key),"then",_field.bind(key))
 		"creatures":
 			for row in TargetScope.catalog(view,"creatures"):
@@ -911,11 +1140,9 @@ func _tool_species(species: String, kind := "creatures") -> void:
 
 
 func _set_tool_host(id: String) -> void:
-	# The toolbox's object is a drop trigger, not a way to change the carrier of a timer.
 	var p := _validate_source(source)
-	if _kind(p) == "cats":
-		source = PRESET
-		_action_chosen = false
+	if not _host_trigger(p):
+		_choose_event("SELF","DROPPED")
 	_choose_host(id)
 
 
@@ -927,7 +1154,7 @@ func _tool(id: String, caption: String, icon: Texture2D, slot: String, action: C
 	button.add_theme_constant_override(&"icon_max_width",21 if _desktop_session else 24)
 	button.add_theme_constant_override(&"h_separation",3)
 	button.add_theme_font_size_override(&"font_size",14 if _desktop_session else 15)
-	var colors: Array = YUKI_BLOCKS[_toolbox_tab]
+	var colors: Array = YUKI_BLOCKS.get(_toolbox_tab,YUKI_BLOCKS.events)
 	button.add_theme_stylebox_override(&"normal",_skin(colors[0].lerp(WHITE,.72),colors[1].lerp(WHITE,.65),8))
 	button.set_drag_forwarding(_drag_tool.bind(button,slot,action),func(_at: Vector2,_data: Variant): return false,func(_at: Vector2,_data: Variant): pass)
 
@@ -962,21 +1189,19 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 	var first: Texture2D
 	var second: Texture2D
 	var third: Texture2D
+	if _when_set:
+		when_text = _event_text(program)
+		first = _event_picture(program)
 	if kind == "cats":
-		when_text = "Каждую минуту"
-		first = APPROVED_TOOL_ART.time
 		who = _item_name(host_id) if host_id else "Ноутбук"
 		second = icons.entity(view,host_id) if host_id else BOOK
-	elif kind == "jump" and _when_set:
-		when_text = "Луна прыгает" if target_id == view.actor.entity_id or (_scopes.size() == 1 and _scopes[0].species == "player") else "Кто-то прыгает"
-		first = APPROVED_TOOL_ART.jump
-	elif kind == "preset" and _is_carrier(host_id):
-		when_text = "Выбрасывают: " + _item_name(host_id)
-		first = APPROVED_TOOL_ART.throw
+	elif _host_trigger(program) and _is_carrier(host_id):
+		when_text += ": " + _item_name(host_id)
+	elif kind == "jump" and target_id == view.actor.entity_id:
+		when_text = "Луна прыгает"
 	var guards: Array = _language.conditions(program)
 	if not guards.is_empty() and first:
-		for check in guards:
-			when_text += ", если " + _guard_name(check).to_lower()
+		when_text += " · " + (_guard_name(guards[0]) if guards.size() == 1 else "%d условия" % guards.size())
 	if target_id and is_instance_valid(_body(target_id)):
 		who = _body(target_id).record.display_name
 		second = icons.entity(view,target_id)
@@ -998,18 +1223,42 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 
 
 func _edit_trigger() -> void:
+	_timing_field = false
 	_toolbox_tab = "events"
 	_screen("event_choice")
 
 
 func _event_options() -> void:
-	var list := _popup("События",328,_screen.bind("edit"))
-	_option(list,"drop_event","Выброс",APPROVED_TOOL_ART.throw,_begin_pick.bind("host_pick"))
-	_option(list,"jump_event","Прыжок",APPROVED_TOOL_ART.jump,_switch.bind("jump",false))
-	_option(list,"minute","Таймер",APPROVED_TOOL_ART.time,_switch.bind("cats",false))
+	if _timing_field:
+		var timer := _popup("Интервал таймера",335,_screen.bind("edit"))
+		var row := HBoxContainer.new()
+		timer.add_child(row)
+		for minutes in [1,5,15,60]:
+			_button("timer_"+str(minutes),str(minutes)+" мин",row,_choose_timer.bind(minutes))
+		var field := _numeric_field(72)
+		field.text = str(_validate_source(source).trigger.get("minutes",1))
+		timer.add_child(field)
+		_controls["timer_value"] = field
+		var confirm := func():
+			if field.text.is_valid_int() and int(field.text) in range(1,1441):
+				_choose_timer(int(field.text))
+		var done := _button("timer_apply","Готово",timer,confirm,true)
+		field.text_changed.connect(func(raw: String): done.disabled = not raw.is_valid_int() or int(raw) < 1 or int(raw) > 1440)
+		field.text_submitted.connect(func(_raw: String): confirm.call())
+		return
+	var list := _popup("События",335,_screen.bind("edit"))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = 286
+	list.add_child(scroll)
+	var choices := VBoxContainer.new()
+	choices.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.add_child(choices)
+	for event in _events():
+		var id: String = {"dropped":"drop_event","jump":"jump_event","time":"minute"}.get(event[0],event[0])
+		_option(choices,id,event[1],event[4],_event_callback(event))
 	if _has_guard():
 		_details("when",list)
-
 
 
 func _popup(title: String, width: float, dismiss: Callable) -> VBoxContainer:
@@ -1018,13 +1267,23 @@ func _popup(title: String, width: float, dismiss: Callable) -> VBoxContainer:
 	_palette.z_index = 4
 	add_child(_palette)
 	_palette.custom_minimum_size.x = width
-	_palette.add_theme_stylebox_override(&"panel",_texture_skin(FRAME,24,19,17))
+	var desktop_panel := _desktop_session and mode in EDITOR_MODES
+	if desktop_panel:
+		var paper := Prism.window()
+		paper.set_content_margin_all(12)
+		paper.set_corner_radius_all(18)
+		paper.shadow_size = 13
+		_palette.add_theme_stylebox_override(&"panel",paper)
+	else:
+		_palette.add_theme_stylebox_override(&"panel",_texture_skin(FRAME,24,19,17))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override(&"separation",7)
 	_palette.add_child(list)
 	var header := HBoxContainer.new()
 	list.add_child(header)
-	var label := _label(title,true)
+	var label := _label(title,not desktop_panel)
+	if desktop_panel:
+		Prism.heading(label,17)
 	label.size_flags_horizontal = SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(label)
@@ -1043,6 +1302,9 @@ func _option(list: Control, id: String, title: String, icon: Texture2D, action: 
 
 
 func _available(key: String) -> bool:
+	var p := _validate_source(source)
+	if key == "hop" and p.trigger.get("source") == "ACTOR" and p.trigger.get("event") in ["JUMPED","LANDS"]:
+		return false
 	if _scopes:
 		for scope in _scopes:
 			var sample: Array[String] = TargetScope.candidates(view,scope.species,"world")
@@ -1101,8 +1363,12 @@ func _options() -> void:
 		return
 	var current := _selected
 	var list := _popup("Результат" if not current else _language.title(current),412,_screen.bind("edit"))
-	if not current and not target_id and not host_id and not _when_set:
+	if not current and not target_id and not host_id and (not _when_set or kind == "timer"):
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
+	if not current and _available("heal"):
+		_option(list,"heal","Восстановить здоровье",_icon("health"),_field.bind("heal"))
+	if not current and _available("hop"):
+		_option(list,"hop","Подпрыгнуть",APPROVED_TOOL_ART.jump,_put.bind("hop",true))
 	if (not current and _available("asleep")) or current == "asleep":
 		var row := HBoxContainer.new()
 		list.add_child(row)
@@ -1162,7 +1428,7 @@ func _value_picker(list: Control,key: String) -> void:
 		grid.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(grid)
 		for item in spec.choices:
-			var b := _button(item.value,_language.CHOICES[item.value],grid,_put.bind(key,item.value),item.value == value)
+			var b := _button(item.value,_language.CHOICES.get(item.value,item.value),grid,_put.bind(key,item.value),item.value == value)
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 	elif key == "color":
 		var luna: bool = target_id == view.actor.entity_id
@@ -1240,9 +1506,10 @@ func _write(p: Dictionary,ops: Array) -> void:
 
 
 func _sync_alias(p: Dictionary) -> void:
-	var alias := "FOX" if _kind(p) == "preset" and not _others and not _scopes and target_id in ["",view.FOX_ID] else "ACTOR"
+	var alias := "FOX" if p.trigger == {"kind":"WHEN","source":"SELF","event":"DROPPED"} and not _others and not _scopes and target_id in ["",view.FOX_ID] else "ACTOR"
 	for op in _language.actions(p):
-		op.target = alias
+		if op.kind != "SPAWN":
+			op.target = alias
 	for check in _language.conditions(p):
 		check.target = "LUNA" if _kind(p) == "cats" else alias
 	source = _language.format_program(p)
@@ -1367,13 +1634,61 @@ func _set_gravity(box: LineEdit) -> void:
 	_put("gravity_scale",float(raw))
 
 
+func _open_guard_picker(field: String) -> void:
+	_guard_field = field
+	_screen("condition_choice")
+
+
 func _condition_options() -> void:
+	if not _guard_field.is_empty():
+		var field := _guard_field
+		var previous := {}
+		for check in _language.conditions(_validate_source(source)):
+			if check.field == field:
+				previous = check
+		var title: String = {"HP":"Здоровье","MOVE_SPEED":"Скорость","SIZE":"Размер"}[field]
+		var list := _popup(title,350,_screen.bind("edit"))
+		var row := HBoxContainer.new()
+		list.add_child(row)
+		var relation := OptionButton.new()
+		Prism.button(relation)
+		var comparators: Array = ["<","<=",">",">=","=","!="]
+		for op in comparators:
+			relation.add_item(op)
+		relation.select(maxi(0,comparators.find(previous.get("op","<"))))
+		row.add_child(relation)
+		var number := _numeric_field(77)
+		var spec: Dictionary = _language.guard_spec(field)
+		var initial: Variant = previous.get("value",spec.default)
+		number.text = str(int(initial)) if spec.kind == "int" else _number(initial)
+		row.add_child(number)
+		_controls["guard_numeric"] = number
+		_controls["guard_operator"] = relation
+		var confirm := func():
+			var value: Variant = _language._typed(spec,number.text.replace(",","."))
+			if value != null:
+				_set_guard(true,field,value,comparators[relation.selected])
+		var done := _button("guard_apply","Готово",row,confirm,true)
+		number.text_changed.connect(func(raw: String): done.disabled = _language._typed(spec,raw.replace(",",".")) == null)
+		number.text_submitted.connect(func(_raw: String): confirm.call())
+		return
 	var list := _popup("Какое условие?",340,_screen.bind("edit"))
 	_option(list,"guard_alive","Если жив",_icon("alive"),_set_guard.bind(true))
 	_option(list,"guard_dead","Если мёртв",_icon("alive"),_set_guard.bind(true,"IS_ALIVE",false))
 	if _available("asleep") and _kind(_validate_source(source)) != "cats":
 		_option(list,"guard_sleep","Если спит",_icon("asleep"),_set_guard.bind(true,"IS_ASLEEP"))
 		_option(list,"guard_awake","Если бодрствует",_icon("time"),_set_guard.bind(true,"IS_ASLEEP",false))
+	if _kind(_validate_source(source)) != "cats":
+		var more := HBoxContainer.new()
+		list.add_child(more)
+		if _available("heal"):
+			_button("guard_hp","Здоровье…",more,_open_guard_picker.bind("HP"))
+		if _available("speed"):
+			_button("guard_speed","Скорость…",more,_open_guard_picker.bind("MOVE_SPEED"))
+		if _available("size"):
+			_button("guard_size","Размер…",more,_open_guard_picker.bind("SIZE"))
+		_option(list,"guard_air","Если в воздухе",APPROVED_TOOL_ART.jump,_set_guard.bind(true,"IS_AIRBORNE"))
+		_option(list,"guard_ground","Если на земле",APPROVED_TOOL_ART.jump,_set_guard.bind(true,"IS_AIRBORNE",false))
 	if _has_guard():
 		_details("when",list)
 		_option(list,"guard_clear","Без условия",BIN,_clear_guards)
@@ -1407,18 +1722,17 @@ func _pick_menu() -> void:
 
 
 func _choose_host(id: String) -> void:
+	if not _is_carrier(id):
+		return
 	host_id = id
 	_when_set = true
 	var p := _validate_source(source)
-	if _kind(p) == "jump":
-		p.trigger = _validate_source(PRESET).trigger
+	if mode == "host_pick":
+		if p.action.kind == "SPAWN":
+			p.action = _language.make("asleep",true)
+			_action_chosen = false
+		p.trigger = {"kind":"WHEN","source":"SELF","event":_host_event}
 		_sync_alias(p)
-	elif _kind(p) == "cats" and mode == "host_pick":
-		source = PRESET
-		_action_chosen = false
-		target_id = ""
-		_others.clear()
-		_scopes.clear()
 	_finish_pick(true)
 
 
@@ -1480,8 +1794,11 @@ func _scope_supported(species: String) -> bool:
 	var p := _validate_source(source)
 	if _kind(p) == "jump" and species not in ["player","fox"]:
 		return false
+	if p.trigger.get("source") == "ACTOR" and p.trigger.get("event") == "HURT" and not _species_supports(species,"heal"):
+		return false
 	for check in _language.conditions(p):
-		if check.field == "IS_ASLEEP" and not _species_supports(species,"asleep"):
+		var support_key: String = {"IS_ASLEEP":"asleep","HP":"heal","MOVE_SPEED":"speed","SIZE":"size"}.get(check.field,"")
+		if not support_key.is_empty() and not _species_supports(species,support_key):
 			return false
 	if _action_chosen:
 		for op in _language.actions(p):
@@ -1545,19 +1862,24 @@ func _cancel_scope() -> void:
 
 func _switch(kind: String, action: bool = true) -> void:
 	var draft := _validate_source(source)
-	if kind == "jump" and _kind(draft) == "preset" and not action:
+	if kind == "jump" and _kind(draft) != "jump" and draft.action.kind != "SPAWN" and not action:
 		draft.trigger = _validate_source(REFERENCES.FLOATING).trigger
-		host_id = ""
 		_when_set = true
 		_others = _others.filter(_can_jump)
 		_scopes.assign(_scopes.filter(func(rule): return rule.species in ["player","fox"]))
 		if not _can_jump(target_id):
 			target_id = _others.pop_front() if _others else ""
+		var keep := _language.actions(draft).filter(func(op): return _language.key_of(op) != "hop")
+		if keep.size() != _language.actions(draft).size():
+			_action_chosen = not keep.is_empty()
+			draft.action = keep.pop_front() if keep else _language.make("gravity_scale",0.0)
+			draft.extras = keep
 		_sync_alias(draft)
 		_finish_pick()
 		return
 	var changed := _kind(draft) != kind
 	var guarded := _has_guard()
+	var prior_interval: int = draft.trigger.get("minutes",1)
 	for entry in REFERENCES.INDEX:
 		if entry.id == kind and _kind(_validate_source(source)) != kind:
 			source = entry.source
@@ -1572,7 +1894,10 @@ func _switch(kind: String, action: bool = true) -> void:
 			_set_guard(true)
 	if action:
 		_action_chosen = true
-	# Both actions have exactly one compatible trigger in this slice.
+	if kind == "cats" and prior_interval > 1:
+		var with_interval := _validate_source(source)
+		with_interval.trigger.minutes = prior_interval
+		source = _language.format_program(with_interval)
 	_when_set = true
 	_finish_pick()
 
@@ -1610,7 +1935,8 @@ func _refresh_create() -> void:
 		return
 	var previous: Dictionary = installed.get(_editing_host,{})
 	create_button.text = "Сохранить" if _editing_existing else "Создать"
-	create_button.disabled = not previous.is_empty() and previous["name"] == _display_name() 		and previous.host == host_id and previous["target"] == target_id and previous.others == _others and previous.get("scopes",[]) == _scopes and previous["program"] == _validate_source(source)
+	create_button.disabled = not _all_rules_ready() or (not previous.is_empty() and previous["name"] == _display_name() \
+		and previous.host == host_id and _signature_of_entry(previous) == _draft_signature())
 
 
 func _my_scripts() -> Dictionary:
@@ -1623,16 +1949,14 @@ func _my_scripts() -> Dictionary:
 
 func _summary(entry: Dictionary) -> String:
 	var p: Dictionary = entry.program
-	if p.action.kind == "SET":
-		var names := []
-		for id in [entry.target] + entry.get("others",[]):
-			if id and is_instance_valid(_body(id)):
-				names.append(_body(id).record.display_name)
-		for rule in entry.get("scopes",[]):
-			names.append(TargetScope.label(view,rule))
-		var event := "Бросок" if _kind(p) == "preset" else "Прыжок"
-		return event + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe))
-	return "Каждую минуту  ·  Создаёт кошку"
+	var names := []
+	for id in [entry.target] + entry.get("others",[]):
+		if id and is_instance_valid(_body(id)):
+			names.append(_body(id).record.display_name)
+	for rule in entry.get("scopes",[]):
+		names.append(TargetScope.label(view,rule))
+	var further: int = entry.get("additional_rules",[]).size()
+	return _event_text(p) + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe)) + (" · +%d" % further if further else "")
 
 
 func _list(parent: Control, count: int) -> VBoxContainer:
@@ -1667,8 +1991,8 @@ func _script_row(parent: Control, key: String, entry: Dictionary, drag: bool, at
 	tile.size_flags_horizontal = SIZE_EXPAND_FILL
 	tile.mouse_default_cursor_shape = CURSOR_DRAG if drag else (CURSOR_ARROW if attached else CURSOR_POINTING_HAND)
 	var on_desktop := mode == "home"
-	var fill: Color = {"cats":Color("#f5edff"),"jump":Color("#eaf7ff"),"preset":Color("#fff0e6")}[kind]
-	var edge: Color = {"cats":Color("#cbaee3"),"jump":Color("#9bc9df"),"preset":Color("#edb9a2")}[kind]
+	var fill: Color = {"cats":Color("#f5edff"),"jump":Color("#eaf7ff"),"timer":Color("#e7f4ed"),"preset":Color("#fff0e6")}[kind]
+	var edge: Color = {"cats":Color("#cbaee3"),"jump":Color("#9bc9df"),"timer":Color("#98c9ad"),"preset":Color("#edb9a2")}[kind]
 	if on_desktop:
 		tile.custom_minimum_size.y = 63
 		var featured := kind == "cats"
@@ -1685,7 +2009,7 @@ func _script_row(parent: Control, key: String, entry: Dictionary, drag: bool, at
 	inner.mouse_filter = MOUSE_FILTER_IGNORE
 	var thumbnail := icons.entity(view,entry.target) if entry.target else _icon(_language.key_of(p.action))
 	if on_desktop:
-		var candy: Color = {"cats":Color("#dfc5ff"),"jump":Color("#bdeffc"),"preset":Color("#ffe0ae")}[kind]
+		var candy: Color = {"cats":Color("#dfc5ff"),"jump":Color("#bdeffc"),"timer":Color("#c1ead6"),"preset":Color("#ffe0ae")}[kind]
 		Prism.badge(inner,thumbnail,candy,43)
 	else:
 		_picture(inner,thumbnail,49)
@@ -1846,9 +2170,73 @@ func _fill_scripts() -> void:
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	body.add_child(actions)
+	_desktop_button("script_examples","К скриптам" if _show_examples else "Примеры",actions,_toggle_examples)
 	_desktop_button("new","+  Новый скрипт",actions,_new_script,null,true)
+	if _show_examples:
+		var list := _list(body,REFERENCES.EXAMPLES.size())
+		for entry: Dictionary in REFERENCES.EXAMPLES:
+			var program := _validate_source(entry.source)
+			if not program.is_empty():
+				var target: String = view.actor.entity_id if entry.target == "luna" else view.FOX_ID
+				var summary := _event_text(program) + " · " + ", ".join(_language.actions(program).map(_describe))
+				var row := _button("example_" + entry.id,"",list,_open_example.bind(entry))
+				row.tooltip_text = summary + (" · Два правила" if entry.has("extra") else "")
+				row.custom_minimum_size.y = 63
+				Prism.button(row,Color("#fffafd"),Prism.EDGE,14,9)
+				var inside := HBoxContainer.new()
+				inside.mouse_filter = MOUSE_FILTER_IGNORE
+				inside.add_theme_constant_override(&"separation",10)
+				row.add_child(inside)
+				inside.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+				inside.offset_left = 9
+				inside.offset_right = -11
+				Prism.badge(inside,icons.entity(view,target),Color("#efdff6"),39)
+				var stack := VBoxContainer.new()
+				stack.mouse_filter = MOUSE_FILTER_IGNORE
+				stack.size_flags_horizontal = SIZE_EXPAND_FILL
+				stack.alignment = BoxContainer.ALIGNMENT_CENTER
+				inside.add_child(stack)
+				var title := _label(entry.title)
+				Prism.heading(title,15)
+				var detail := _label(summary + (" · 2 правила" if entry.has("extra") else ""))
+				detail.add_theme_color_override(&"font_color",Prism.MUTED)
+				detail.add_theme_font_size_override(&"font_size",12)
+				for line in [title,detail]:
+					line.mouse_filter = MOUSE_FILTER_IGNORE
+					line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+					stack.add_child(line)
+
+		return
 	var entries := _my_scripts()
 	_desktop_list(body,entries.keys(),entries)
+
+
+func _toggle_examples() -> void:
+	_show_examples = not _show_examples
+	_screen("home")
+
+
+func _open_example(example: Dictionary) -> void:
+	var target: String = view.actor.entity_id if example.target == "luna" else view.FOX_ID
+	var program := _validate_source(example.source)
+	if program.is_empty():
+		return
+	_origin = ""
+	_editing_host = ""
+	_editing_existing = false
+	_adding = false
+	_script_name = example.title
+	host_id = example.get("host","")
+	var entry := {"program":program,"target":target}
+	var additional := []
+	for extra in example.get("extra",[]):
+		var parsed := _validate_source(extra)
+		if not parsed.is_empty():
+			additional.append({"program":parsed,"target":target})
+	entry.additional_rules = additional
+	_show_examples = false
+	_load_rows(entry)
+	_screen("edit")
 
 
 func _wallpaper_app(body: Control) -> void:
@@ -2132,6 +2520,13 @@ func _transfer_input(event: InputEventMouse) -> bool:
 	return true
 
 
+func _same_program_on_item(existing: Dictionary, entry: Dictionary) -> bool:
+	if not entry.get("additional_rules",[]).is_empty() or not existing.get("additional_rules",[]).is_empty():
+		return _signature_of_entry(existing) == _signature_of_entry(entry)
+	return existing.program == entry.program and existing.get("scopes",[]) == entry.get("scopes",[]) \
+		and (entry.target.is_empty() or existing.target == entry.target and existing.others == entry.get("others",[]))
+
+
 func _drop_script(key: String) -> void:
 	_adding = false
 	_others = []
@@ -2142,7 +2537,7 @@ func _drop_script(key: String) -> void:
 		_drop_hint.text = "Нет места для скрипта"
 		return
 	for existing in installed.values():
-		if existing.host == _item_context and existing.program == entry.program and existing.get("scopes",[]) == entry.get("scopes",[]) and (entry.target.is_empty() or existing.target == entry.target and existing.others == entry.get("others",[])):
+		if existing.host == _item_context and _same_program_on_item(existing,entry):
 			_drop_hint.text = "Уже добавлен"
 			return
 	source = _language.format_program(entry.program)
@@ -2156,16 +2551,19 @@ func _drop_script(key: String) -> void:
 	_editing_host = ""
 	_editing_existing = false
 	_origin = ""
-	if not target_id.is_empty() and not _binding_ok():
+	_load_rows(entry)
+	if (_draft_rows.size() > 1 or not target_id.is_empty()) and not _all_rules_ready():
 		_drop_hint.text = "Цель недоступна"
 		return
-	if _binding_ok():
+	if _all_rules_ready():
 		_install(true)
 	else:
 		_pick_first()
 
 
 func _open_reference(entry: Dictionary) -> void:
+	_draft_rows.clear()
+	_rule_index = 0
 	_scopes.clear()
 	_adding = false
 	_others = []
@@ -2182,7 +2580,8 @@ func _open_reference(entry: Dictionary) -> void:
 
 
 func _use_book() -> void:
-	host_id = ""
+	if _draft_rows.size() <= 1:
+		host_id = ""
 	_finish_pick()
 
 
@@ -2215,6 +2614,7 @@ func _load_script(host: String) -> void:
 	_action_chosen = true
 	_editing_existing = _item_context.is_empty()
 	_editing_host = host if _editing_existing else ""
+	_load_rows(entry)
 	_screen("edit")
 
 
@@ -2236,15 +2636,18 @@ func _complete() -> void:
 		_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "IS_ASLEEP", "IS_ASLEEP", Color("#6545a0"))
 		if prefix.strip_edges().begins_with("IF ") or (" IF " in prefix and not " THEN " in prefix):
 			_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "IS_ALIVE", "IS_ALIVE", Color("#6545a0"))
-	elif prefix.contains("SELF.") and prefix.contains("WHEN"):
-		_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "DROPPED", "DROPPED", Color("#925a21"))
+	elif prefix.contains("WHEN") and (prefix.contains("SELF.") or prefix.contains("ACTOR.")):
+		for event in (_language.HOST_EVENTS if prefix.contains("SELF.") else _language.ACTOR_EVENTS):
+			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,event,event,Color("#925a21"),null,_language.EVENT_NAMES.get(event,event))
 	elif prefix.strip_edges().ends_with("THEN"):
-		for value in ["SPAWN CAT","SET FOX.IS_ASLEEP = ON","SET ACTOR.GRAVITY_SCALE = 0"]:
+		for value in ["SPAWN CAT","SET FOX.IS_ASLEEP = ON","SET ACTOR.GRAVITY_SCALE = 0","HEAL ACTOR BY 10","JUMP ACTOR"]:
 			_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,value,value)
 	_code.update_code_completion_options(true)
 
 
 func _new_script() -> void:
+	_draft_rows.clear()
+	_rule_index = 0
 	_scopes.clear()
 	_adding = false
 	_others = []
@@ -2283,9 +2686,12 @@ func _has_guard() -> bool:
 
 
 func _guard_name(check: Dictionary) -> String:
-	if check.field == "IS_ASLEEP":
-		return "спит" if check.value else "бодрствует"
-	return "жив" if check.value else "мёртв"
+	var affirmative: bool = bool(check.value) != (check.get("op","=") == "!=")
+	match check.field:
+		"IS_ASLEEP": return "спит" if affirmative else "бодрствует"
+		"IS_ALIVE": return "жив" if affirmative else "мёртв"
+		"IS_AIRBORNE": return "в воздухе" if affirmative else "на земле"
+		_: return "%s %s %s" % [{"HP":"здоровье","MOVE_SPEED":"скорость","SIZE":"размер"}.get(check.field,""),check.get("op","="),_number(check.value)]
 
 
 func _write_guards(p: Dictionary, checks: Array) -> void:
@@ -2297,12 +2703,12 @@ func _write_guards(p: Dictionary, checks: Array) -> void:
 	_screen("edit")
 
 
-func _set_guard(active: bool, field := "IS_ALIVE", value := true) -> void:
+func _set_guard(active: bool, field := "IS_ALIVE", value: Variant = true, op := "=") -> void:
 	var p := _validate_source(source)
 	var alias: String = "LUNA" if _kind(p) == "cats" else p.action.target
 	var checks := _language.conditions(p).filter(func(check): return check.field != field)
 	if active:
-		checks.append({"target":alias,"field":field,"value":value})
+		checks.append({"target":alias,"field":field,"value":value,"op":op})
 	_write_guards(p,checks)
 
 
@@ -2338,8 +2744,10 @@ func _compatible(id: String) -> bool:
 	var p := _validate_source(source)
 	if _kind(p) == "jump" and not _can_jump(id):
 		return false
+	if p.trigger.get("source") == "ACTOR" and p.trigger.get("event") == "HURT" and not _language.supports(view,body,"heal"):
+		return false
 	for check in _language.conditions(p):
-		if check.field == "IS_ASLEEP" and not _language.supports(view,body,"asleep"):
+		if not _language.guard_supported(view,body,check.field):
 			return false
 	if _action_chosen:
 		for op in _language.actions(p):
@@ -2378,8 +2786,9 @@ func _accept_code() -> void:
 	if _kind(parsed) != "cats":
 		for scope in _scopes:
 			for check in _language.conditions(parsed):
-				if check.field == "IS_ASLEEP" and not _species_supports(scope.species,"asleep"):
-					_error.text = "Эта цель не может спать"
+				var support_key: String = {"IS_ASLEEP":"asleep","HP":"heal","MOVE_SPEED":"speed","SIZE":"size"}.get(check.field,"")
+				if not support_key.is_empty() and not _species_supports(scope.species,support_key):
+					_error.text = "Условие недоступно для этой группы"
 					return
 			for op in _language.actions(parsed):
 				if not _species_supports(scope.species,_language.key_of(op)):
@@ -2387,8 +2796,8 @@ func _accept_code() -> void:
 					return
 		for id in _ids():
 			for check in _language.conditions(parsed):
-				if check.field == "IS_ASLEEP" and not _language.supports(view,_body(id),"asleep"):
-					_error.text = "Эта цель не может спать"
+				if not _language.guard_supported(view,_body(id),check.field):
+					_error.text = "Условие недоступно для этой цели"
 					return
 			for op in _language.actions(parsed):
 				if not _language.supports(view,_body(id),_language.key_of(op)):
@@ -2456,18 +2865,26 @@ func _is_fox(id: String) -> bool:
 
 
 func _kind(program: Dictionary) -> String:
+	if program.is_empty():
+		return ""
 	if program.trigger.kind == "EVERY":
-		return "cats"
+		return "cats" if program.action.kind == "SPAWN" else "timer"
 	return "jump" if program.trigger.event == "JUMPED" else "preset"
+
+
+func _host_trigger(program: Dictionary) -> bool:
+	return not program.is_empty() and program.trigger.get("source","") == "SELF"
 
 
 func _binding_ok() -> bool:
 	if not host_id.is_empty() and not _is_carrier(host_id):
 		return false
 	var p := _validate_source(source)
+	if p.is_empty():
+		return false
 	if _kind(p) == "cats":
 		return _when_set
-	if (not target_id and _scopes.is_empty()) or (_kind(p) == "preset" and not _is_carrier(host_id)):
+	if (not target_id and _scopes.is_empty()) or (_host_trigger(p) and not _is_carrier(host_id)):
 		return false
 	for rule in _scopes:
 		if not _scope_supported(rule.species):
@@ -2475,7 +2892,7 @@ func _binding_ok() -> bool:
 	for id in _ids():
 		if not _compatible(id):
 			return false
-	return _when_set or _is_carrier(host_id)
+	return _when_set
 
 
 func _can_jump(id: String) -> bool:
@@ -2488,33 +2905,24 @@ func _validate_source(text: String) -> Dictionary:
 	if not parsed.ok:
 		return {}
 	var p: Dictionary = parsed.program
-	var alias := "LUNA"
-	if _kind(p) == "cats":
-		if p.action.kind != "SPAWN" or p.trigger.minutes != 1:
-			return {}
-	else:
-		if p.action.kind != "SET":
-			return {}
-		alias = p.action.target
-		if _kind(p) == "jump":
-			if p.trigger.source != "ACTOR" or alias != "ACTOR":
-				return {}
-		elif p.trigger != {"kind":"WHEN","source":"SELF","event":"DROPPED"}:
-			return {}
+	var alias := "LUNA" if p.action.kind == "SPAWN" else str(p.action.target)
+	if p.trigger.get("source","") == "ACTOR" and alias != "ACTOR":
+		return {}
+	if p.action.kind != "SPAWN":
 		for op in _language.actions(p):
 			if op.target != alias:
 				return {}
+			# A program cannot automatically jump on its own jump/landing.
+			if op.kind == "JUMP" and p.trigger.get("source") == "ACTOR" and p.trigger.event in ["JUMPED","LANDS"]:
+				return {}
 	for check in _language.conditions(p):
-		if check.target != alias or (_kind(p) == "cats" and check.field != "IS_ALIVE"):
+		if check.target != alias:
 			return {}
 	return p
 
 
 func _install(copy := false) -> void:
-	if (not copy and mode != "edit") or not _action_chosen or not _binding_ok():
-		return
-	var parsed := _validate_source(source)
-	if parsed.is_empty():
+	if (not copy and mode != "edit") or not _all_rules_ready():
 		return
 	var key := _editing_host
 	if _editing_existing and not installed.has(key):
@@ -2525,25 +2933,38 @@ func _install(copy := false) -> void:
 		key = host_id if not host_id.is_empty() else "BOOK"
 		if installed.has(key):
 			key += "_" + str(installs)
+	var signature := _draft_signature()
 	var previous: Dictionary = installed.get(key,{})
+	var keep_timers: bool = not previous.is_empty() and previous.host == host_id and _signature_of_entry(previous) == signature
+	var enabled: bool = previous.get("enabled",true)
+	var saved := []
+	var item := _body(host_id)
+	for entry in signature:
+		var target: String = entry[1]
+		var recipients: Array = ([target] + entry[2]).map(_body) if not target.is_empty() else []
+		saved.append({"host":host_id,"item":item,"target":target,"recipient":_body(target),"others":entry[2].duplicate(),
+			"recipients":recipients,"scopes":entry[3].duplicate(true),"program":entry[0],"enabled":enabled,"elapsed":0.0})
 	if not previous.is_empty():
 		_detach(key,previous)
-		if previous.program != parsed or previous.target != target_id or previous.others != _others or previous.get("scopes",[]) != _scopes or previous.host != host_id:
+		if keep_timers:
+			var prior := _rows(previous)
+			for i in saved.size():
+				saved[i].elapsed = prior[i].elapsed
+		else:
 			_release(key)
-	var item := _body(host_id)
-	var recipient := _body(target_id)
-	installed[key] = {"copy":copy or previous.get("copy",false),"host":host_id,"item":item,"target":target_id,"recipient":recipient,
-		"others":_others.duplicate(),"recipients":_ids().map(_body),"scopes":_scopes.duplicate(true),
-		"program":parsed,"enabled":previous.get("enabled",true),"name":_display_name(),"elapsed":0.0}
-	# The item owns its copy. The notebook indexes that same instance once.
+	var head: Dictionary = saved.pop_front()
+	head["copy"] = copy or previous.get("copy",false)
+	head.name = _display_name()
+	if saved:
+		head.additional_rules = saved
+	installed[key] = head
 	if is_instance_valid(item):
 		if not item.has_meta("yuki_scripts"):
 			item.set_meta("yuki_scripts",{})
 		item.get_meta("yuki_scripts")[key] = installed[key]
-	if previous.get("program",{}) == parsed:
-		installed[key].elapsed = previous.elapsed
-	if _kind(parsed) == "jump":
-		_watch_jumps(installed[key])
+	for entry: Dictionary in _rows(head):
+		if _kind(entry.program) == "jump":
+			_watch_jumps(entry)
 	installs += 1
 	if copy:
 		_screen("transfer")
@@ -2558,8 +2979,10 @@ func _install(copy := false) -> void:
 
 func _toggle(key: String) -> void:
 	if mode in ["home","transfer"] and installed.has(key):
-		installed[key].enabled = not installed[key].enabled
-		if not installed[key].enabled:
+		var enable: bool = not installed[key].enabled
+		for row: Dictionary in _rows(installed[key]):
+			row.enabled = enable
+		if not enable:
 			_release(key)
 		_screen(mode)
 
@@ -2585,7 +3008,7 @@ func _passes(entry: Dictionary, subject: Body) -> bool:
 	if not entry.enabled or not _live(entry):
 		return false
 	for check in _language.conditions(entry.program):
-		if check.value != subject.get_parameter("asleep" if check.field == "IS_ASLEEP" else "alive"):
+		if not _language.guard_matches(view,subject,check):
 			return false
 	return true
 
@@ -2617,54 +3040,115 @@ func _watch_jumps(entry: Dictionary) -> void:
 
 
 func on_dropped(body: Body) -> void:
+	if not body.stowed:
+		_dispatch("SELF","DROPPED",body)
+
+
+func on_item_thrown(body: Body) -> void:
+	if not body.stowed:
+		_dispatch("SELF","THROWN",body)
+
+
+func on_item_landed(body: Body) -> void:
+	if not body.stowed:
+		on_dropped(body)
+		_dispatch("SELF","LANDS",body)
+
+
+func on_item_picked_up(body: Body) -> void:
 	if body.stowed:
-		return
-	for entry in installed.values():
-		if _kind(entry.program) != "preset" or entry.item != body:
-			continue
-		for subject in _recipients(entry):
-			if not is_instance_valid(subject) or subject.is_queued_for_deletion() or _body(subject.entity_id) != subject:
-				continue
-			if not _passes(entry,subject) or subject.stowed or subject.is_attached() or subject._rider != null or (subject.get_world_location_id() != body.get_world_location_id() and not _world_member(entry,subject.entity_id)):
-				continue
-			var applied := false
-			for op in _language.actions(entry.program):
-				var key := _language.key_of(op)
-				if key != "alive" and subject in [view._fox,view._turtle] and not subject.get_parameter("alive"):
-					continue
-				if _language.apply(view,subject,key,op.value):
-					applied = true
-			if applied:
-				runs += 1
+		_dispatch("SELF","PICKED_UP",body)
 
 
 func _jumped(body: Body) -> void:
+	_dispatch("ACTOR","JUMPED",body)
+
+
+func _dispatch(source_kind: String, event: String, body: Body) -> void:
+	if _dispatching or not is_instance_valid(body):
+		return
+	_dispatching = true
 	for key in installed:
-		var entry: Dictionary = installed[key]
-		if _kind(entry.program) != "jump" or body not in _recipients(entry) or not _passes(entry,body):
+		for entry: Dictionary in _rows(installed[key]):
+			var trigger: Dictionary = entry.program.trigger
+			if trigger.get("source") != source_kind or trigger.get("event") != event:
+				continue
+			if not entry.enabled or not _live(entry):
+				continue
+			if source_kind == "SELF":
+				if entry.item == body:
+					_run_targets(key,entry,view.actor.get_world_location_id() if body.stowed else body.get_world_location_id())
+			elif body in _recipients(entry):
+				_apply_actions(key,entry,body,event == "JUMPED")
+	_dispatching = false
+
+
+func _rows(entry: Dictionary) -> Array:
+	return [entry] + entry.get("additional_rules",[])
+
+
+func _run_targets(key: String, entry: Dictionary, room: String) -> void:
+	for subject in _recipients(entry):
+		if not is_instance_valid(subject):
 			continue
-		var applied := false
-		for op in _language.actions(entry.program):
-			var field := _language.key_of(op)
-			if field != "gravity_scale":
-				if _language.apply(view,body,field,op.value):
-					applied = true
+		if subject.get_world_location_id() == room or _world_member(entry,subject.entity_id):
+			_apply_actions(key,entry,subject)
+
+
+func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity := false) -> void:
+	if body.is_queued_for_deletion() or _body(body.entity_id) != body or body.stowed or body.is_attached() or body.has_passenger() or not _passes(entry,body):
+		return
+	var applied := false
+	for op in _language.actions(entry.program):
+		var field := _language.key_of(op)
+		if field != "alive" and not body.get_parameter("alive"):
+			continue
+		if not lease_gravity or field != "gravity_scale":
+			if _language.apply(view,body,field,op.value):
+				applied = true
+			continue
+		var id := body.entity_id
+		var effect: Dictionary = floating.get(id,{})
+		if effect.is_empty() or effect.revision != body.gravity_revision or effect.body != body:
+			effect = {"body":body,"before":body.gravity_scale,"owners":{}}
+		if not body.set_parameter("gravity_scale",op.value):
+			continue
+		effect.revision = body.gravity_revision
+		effect.owners.erase(key)
+		effect.owners[key] = body.gravity_scale
+		floating[id] = effect
+		applied = true
+	if applied:
+		runs += 1
+
+
+func _sample_actor_events() -> void:
+	var reading := {}
+	var events: Array = []
+	for original in installed.values():
+		for entry: Dictionary in _rows(original):
+			if not entry.enabled or not _live(entry) or entry.program.trigger.get("source") != "ACTOR":
 				continue
-			var id := body.entity_id
-			var effect: Dictionary = floating.get(id,{})
-			if effect.is_empty() or effect.revision != body.gravity_revision or effect.body != body:
-				effect = {"body":body,"before":body.gravity_scale,"owners":{}}
-			if not body.set_parameter("gravity_scale",op.value):
+			var event: String = entry.program.trigger.event
+			if event not in ["HURT","LANDS"]:
 				continue
-			effect.revision = body.gravity_revision
-			# Reapplying an existing key must move it to the end of the
-			# write order; replacing its value alone preserves its old slot.
-			effect.owners.erase(key)
-			effect.owners[key] = body.gravity_scale
-			floating[id] = effect
-			applied = true
-		if applied:
-			runs += 1
+			for body in _recipients(entry):
+				if not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed or body.is_attached():
+					continue
+				var id: String = body.entity_id
+				var pair := [id,event]
+				if reading.has(pair):
+					continue
+				var value: Variant = int(body.get_parameter("health")) if event == "HURT" else body.motion.grounded
+				reading[pair] = {"body":body,"value":value}
+				var last: Dictionary = _observed.get(pair,{})
+				if last.get("body") != body:
+					continue
+				if (event == "HURT" and int(value) < int(last.value)) or (event == "LANDS" and value and not last.value):
+					events.append([event,body])
+	_observed = reading
+	for event in events:
+		_dispatch("ACTOR",event[0],event[1])
 
 
 func _release(key: String) -> void:
@@ -2688,16 +3172,30 @@ func tick(dt: float) -> void:
 	var room: String = view._location_id()
 	if waves.room != room:
 		waves.enter(room,_spawn_cat)
+	var minutes: float = view.world_clock.sim_delta(dt) * view.world_clock.MINUTES_PER_SIM_SECOND
 	for key in installed.keys():
 		var entry: Dictionary = installed[key]
 		if not _live(entry):
 			_detach(key,entry)
 			_release(key)
 			installed.erase(key)
-		elif _kind(entry.program) == "jump" and entry.enabled and not entry.get("scopes",[]).is_empty():
-			_watch_jumps(entry)
-		elif _kind(entry.program) == "cats" and _passes(entry,view.actor):
-			waves.advance(entry,view.world_clock.sim_delta(dt) * view.world_clock.MINUTES_PER_SIM_SECOND,room,view.route,doors,_spawn_cat)
+			continue
+		for row: Dictionary in _rows(entry):
+			if not row.enabled:
+				continue
+			if _kind(row.program) == "jump" and not row.get("scopes",[]).is_empty():
+				_watch_jumps(row)
+			elif _kind(row.program) == "cats" and _passes(row,view.actor):
+				waves.advance(row,minutes,room,view.route,doors,_spawn_cat)
+			elif _kind(row.program) == "timer":
+				var interval: float = row.program.trigger.minutes
+				row.elapsed += minutes
+				if row.elapsed + 0.000001 >= interval:
+					row.elapsed = fposmod(maxf(0.0,row.elapsed-interval),interval)
+					_dispatching = true
+					_run_targets(key,row,row.item.get_world_location_id() if is_instance_valid(row.item) and not row.item.stowed else room)
+					_dispatching = false
+	_sample_actor_events()
 	for id in floating.keys():
 		var effect: Dictionary = floating[id]
 		var body: Body = effect.body if is_instance_valid(effect.body) else null
@@ -2829,6 +3327,7 @@ func route(event: InputEvent) -> bool:
 	target_id = ""
 	_scopes.clear()
 	_desktop_app = "scripts"
+	_show_examples = false
 	_screen("home")
 	if not _wm.windows.has("scripts"):
 		_spawn_app("scripts")
