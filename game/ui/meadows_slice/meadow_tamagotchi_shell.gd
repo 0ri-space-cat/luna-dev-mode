@@ -4,7 +4,10 @@ signal care_requested(action: String)
 signal toggle_requested
 signal create_requested
 signal dismissed
+signal color_chosen(part: String, palette: String)
 
+const ToolColors = preload("res://scripts/meadows/meadow_tool_colors.gd")
+const PalettePanel = preload("res://ui/meadows_slice/meadow_tama_palette.gd")
 const Warm = preload("res://ui/meadows_slice/meadow_tamagotchi_theme.gd")
 const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Icons = preload("res://ui/meadows_slice/meadow_tama_icons.gd")
@@ -26,6 +29,9 @@ var _empty: Label
 var _toggle: Button
 var _create: Button
 var _close: Button
+var _palette_button: Button
+var _palette: PalettePanel
+var _window_palette := "solar"
 var _care: Dictionary = {}
 var _mood := 0.0
 var _satiety := 0.0
@@ -113,6 +119,17 @@ func _ready() -> void:
 	_create = _button("Создать питомца",Rect2(236,406,230,34),true)
 	_create.pressed.connect(func():
 		if not _occupied: create_requested.emit())
+	_palette_button = _button("Цвета",Rect2(525,17,101,34))
+	_palette_button.tooltip_text = "Палитра инструментов"
+	_palette_button.pressed.connect(func():
+		if not close_palette():
+			_palette.show()
+			_palette_button.text = "Назад")
+	_palette_button.hide()
+	_palette = PalettePanel.new()
+	_place(_palette,ROOM)
+	_palette.chosen.connect(func(part: String, palette: String): color_chosen.emit(part,palette))
+	_palette.hide()
 	get_viewport().size_changed.connect(_fit)
 	hide()
 
@@ -123,6 +140,9 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 	if not is_node_ready():
 		return
 	_capsule_mode = false
+	_window_palette = "solar"
+	close_palette()
+	_palette_button.hide()
 	custom_minimum_size = FULL
 	size = FULL
 	_heading.text = "Тамагочи"
@@ -200,6 +220,31 @@ func present_linked_pet(pet_name: String, portrait: Texture2D = null, health := 
 		_heading.text = "Тамагочи"
 		if not linked:
 			_empty.text = "Подбери Покебол"
+
+
+func set_tool_colors(colors: ToolColors) -> void:
+	_window_palette = colors.selected("window")
+	if not _occupied:
+		_portrait.texture = _trim(colors.ball_texture(false))
+	_palette.refresh(colors,_occupied)
+	_palette_button.show()
+	queue_redraw()
+
+
+func palette_open() -> bool:
+	return _palette.visible
+
+
+func close_palette() -> bool:
+	if not palette_open():
+		return false
+	_palette.hide()
+	_palette_button.text = "Цвета"
+	return true
+
+
+func _shell_color(original: Color) -> Color:
+	return ToolColors.frame_color(original,_window_palette)
 
 
 func react_to_care(action: String) -> void:
@@ -316,15 +361,15 @@ func _glow(center: Color, outside: Color) -> GradientTexture2D:
 func _draw() -> void:
 	var box := (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
 	# Amber plastic cartridge around the little sunlit room.
-	draw_style_box(Warm.plate(Color("#6135194a"),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),box))
-	draw_style_box(Warm.plate(Color("#b86938"),Color("#763b26"),17,2),Rect2(Vector2(0,5),box-Vector2(0,5)))
-	draw_style_box(Warm.plate(Color("#f4ac63"),Color("#843e27"),16,2),Rect2(Vector2.ZERO,box-Vector2(0,10)))
-	draw_style_box(Warm.plate(Color.TRANSPARENT,Color("#ffce88"),13),Rect2(Vector2(5,5),box-Vector2(10,20)))
-	draw_style_box(Warm.plate(Color("#9b5836"),Color("#773e29"),10,2),ROOM)
+	draw_style_box(Warm.plate(_shell_color(Color("#6135194a")),Color.TRANSPARENT,17,0),Rect2(Vector2(0,9),box))
+	draw_style_box(Warm.plate(_shell_color(Color("#b86938")),_shell_color(Color("#763b26")),17,2),Rect2(Vector2(0,5),box-Vector2(0,5)))
+	draw_style_box(Warm.plate(_shell_color(Color("#f4ac63")),_shell_color(Color("#843e27")),16,2),Rect2(Vector2.ZERO,box-Vector2(0,10)))
+	draw_style_box(Warm.plate(Color.TRANSPARENT,_shell_color(Color("#ffce88")),13),Rect2(Vector2(5,5),box-Vector2(10,20)))
+	draw_style_box(Warm.plate(_shell_color(Color("#9b5836")),_shell_color(Color("#773e29")),10,2),ROOM)
 	var inside := ROOM.grow(-6)
-	draw_style_box(Warm.plate(Color("#ffe8b5"),Color("#cd8b50"),4),inside)
+	draw_style_box(Warm.plate(Color("#ffe8b5"),_shell_color(Color("#cd8b50")),4),inside)
 	if _capsule_mode and not _occupied:
-		draw_style_box(Warm.plate(Color("#fff2c8"),Color("#efcd87"),7),Rect2(94,92,514,187))
+		draw_style_box(Warm.plate(Color("#fff2c8"),_shell_color(Color("#efcd87")),7),Rect2(94,92,514,187))
 		return
 	# A warm diffuse sky and a quiet launch pad; no spotlight polygon
 	# overlaps the creature's face or draws a hard wedge into its silhouette.
@@ -337,8 +382,8 @@ func _draw() -> void:
 	draw_circle(Vector2(76,184),4,Color("#fff7e6a8"),true,-1,true)
 	draw_circle(Vector2(345,175),3,Color("#fff7e6ac"),true,-1,true)
 	draw_circle(Vector2(319,97),2,Color("#fff7e6a0"),true,-1,true)
-	draw_rect(Rect2(406,74,259,229),Color("#e5bc8d"))
-	draw_line(Vector2(406,75),Vector2(406,303),Color("#cb9a66"),1.5,true)
+	draw_rect(Rect2(406,74,259,229),_shell_color(Color("#e5bc8d")))
+	draw_line(Vector2(406,75),Vector2(406,303),_shell_color(Color("#cb9a66")),1.5,true)
 	if not _occupied: return
 	draw_set_transform(Vector2(225,271),0.0,Vector2(1,.16))
 	draw_circle(Vector2.ZERO,102,Color("#ba824e35"),true,-1,true)
@@ -351,7 +396,7 @@ func _draw() -> void:
 	var values := [_health,_satiety,_mood]
 	for i in values.size():
 		var x := 27 + 215*i
-		draw_style_box(Warm.plate(Warm.PAPER,Color("#c9814e"),7),Rect2(x,325,211,65))
+		draw_style_box(Warm.plate(Warm.PAPER,_shell_color(Color("#c9814e")),7),Rect2(x,325,211,65))
 		var trough := Rect2(x+12,367,186,10)
 		draw_style_box(Warm.plate(Color("#ead2a4"),Color.TRANSPARENT,4,0),trough)
 		var fill := trough.grow(-1.0)

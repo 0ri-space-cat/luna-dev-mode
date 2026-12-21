@@ -654,10 +654,12 @@ func catalog_button(screen_point: Vector2, pressed: bool) -> void:
 
 
 func showcase_tool_art(id: String) -> Texture2D:
-	if id == "tamagotchi":
-		var utility = owner_view.utility_artifacts
-		return preload("res://scripts/meadows/leia_capsule_art.gd").texture(
-			is_instance_valid(utility) and utility.capsule.occupied())
+	var utility = owner_view.utility_artifacts
+	if is_instance_valid(utility):
+		if id == "tamagotchi":
+			return utility.tool_colors.ball_texture(utility.capsule.occupied())
+		if id == "tamagotchi-care":
+			return utility.tool_colors.handheld_texture(utility.capsule.occupied())
 	if not _art.has("showcase/" + id):
 		_art["showcase/" + id] = ToolShowcase.visual(id)
 	return _art.get("showcase/" + id) as Texture2D

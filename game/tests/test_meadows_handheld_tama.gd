@@ -21,6 +21,11 @@ func _test() -> void:
 	assert(hud.available_tools.has(TOOL) and hud.available_tools.has(BALL))
 	assert(hud.showcase_tool_art(TOOL) != null)
 	assert(hud.showcase_tool_art(TOOL) != hud.showcase_tool_art(BALL))
+	for part: String in ["ball","handheld"]:
+		for palette: String in tools.ToolColors.IDS:
+			assert(ResourceLoader.exists(tools.ToolColors._path(part,palette,false)), "%s %s empty" % [part,palette])
+			assert(ResourceLoader.exists(tools.ToolColors._path(part,palette,true)), "%s %s full" % [part,palette])
+
 	await _click(hud.tool_center())
 	await _click(hud.screen(hud.wheel_center()))
 	assert(hud.catalog_open)
@@ -34,6 +39,29 @@ func _test() -> void:
 	await _key(KEY_ENTER)
 	assert(tools.has_window() and shell.visible and shell._empty.text == "Покебол пуст")
 	assert(not shell._care["treat"].visible and not tools.tama_creation.visible)
+	var prefs: String = "user://test_tama_palette_%d.cfg" % OS.get_process_id()
+	tools.tool_colors.preferences_path = prefs
+	var clean_ball: Texture2D = hud.showcase_tool_art(BALL)
+	var clean_handheld: Texture2D = hud.showcase_tool_art(TOOL)
+	await _click(shell._palette_button.get_global_rect().get_center())
+	assert(shell.palette_open())
+	for row in [["ball","mint"],["handheld","lilac"],["window","sky"]]:
+		var swatch: Button = shell._palette._states[row[0]][row[1]]
+		await _click(swatch.get_global_rect().get_center())
+		assert(tools.tool_colors.selected(row[0]) == row[1] and swatch.button_pressed)
+	assert(shell._window_palette == "sky")
+	assert(hud.showcase_tool_art(BALL) != clean_ball and hud.showcase_tool_art(TOOL) != clean_handheld)
+	assert(hud.showcase_tool_art(TOOL).get_image().get_pixel(0,0).a == 0.0)
+	assert(hud.showcase_tool_art(BALL).get_image().get_pixel(0,0).a == 0.0)
+	var painted_empty_ball: Texture2D = hud.showcase_tool_art(BALL)
+	var painted_empty_tama: Texture2D = hud.showcase_tool_art(TOOL)
+	var next: RefCounted = tools.ToolColors.new()
+	next.preferences_path = prefs
+	next.load_preferences()
+	assert(next.selected("ball") == "mint" and next.selected("handheld") == "lilac" and next.selected("window") == "sky")
+	await _proof("Palette.png")
+	await _key(KEY_ESCAPE)
+	assert(tools.has_window() and not shell.palette_open())
 	await _key(KEY_ESCAPE)
 	assert(not tools.has_window() and hud.visible)
 	assert(hud.activate_tool(BALL))
@@ -55,8 +83,10 @@ func _test() -> void:
 	await process_frame
 	await _click(world._hack_pick_rect(pet).get_center())
 	assert(tools.capsule.busy())
+	assert(tools.capsule._arc.ball.texture == hud.showcase_tool_art(BALL))
 	await _settle(tools.capsule)
 	assert(tools.capsule.body == pet and pet.stowed)
+	assert(hud.showcase_tool_art(BALL) != painted_empty_ball and hud.showcase_tool_art(TOOL) != painted_empty_tama)
 	await create_timer(.4).timeout
 	assert(not tools.has_window() and pet.get_parameter("health") == 47)
 	assert(hud.activate_tool(TOOL))
@@ -94,7 +124,8 @@ func _test() -> void:
 	assert(is_equal_approx(pet.get_parameter("speed"),1.3) and not pet.get_parameter("ai_enabled"))
 	assert(pet.companion_owner.is_empty() and pet.companion_mood == 1.0)
 	assert(world.entities.get_entity(pet.entity_id) == pet)
-	print("MEADOWS HANDHELD OK: independent tools, opt-in care, no upkeep, same healed fox released")
+	assert(DirAccess.remove_absolute(prefs) == OK)
+	print("MEADOWS HANDHELD OK: independent saved palettes, same tint in live throw, opt-in care, same healed fox released")
 	quit()
 
 

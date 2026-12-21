@@ -31,18 +31,18 @@ func _test() -> void:
 	var screen: Vector2 = visible*.5 + (tile.get_center()-view.hud.DESIGN*.5)*view.hud.vitals_scale(visible)
 	await _click(screen)
 	assert(not view.hud.catalog_open and capsule.held())
-	assert(Art.texture(true) == Art.texture(false))
-	var off := Art.texture(false).get_image()
-	var on := Art.texture(true).get_image()
-	assert(off.get_size() == on.get_size() and off.get_used_rect() == on.get_used_rect())
-	assert(off.get_data() == on.get_data())
-	for y in off.get_height():
-		for x in off.get_width():
-			assert(off.get_pixel(x,y).a == on.get_pixel(x,y).a)
+	var colors: RefCounted = view.utility_artifacts.tool_colors
+	var empty: Texture2D = colors.ball_texture(false)
+	var full: Texture2D = colors.ball_texture(true)
+	assert(empty != null and full != null)
+	var off := empty.get_image()
+	var on := full.get_image()
+	assert(off.get_size() == on.get_size())
+	assert(off.get_pixel(0,0).a == 0.0 and on.get_pixel(0,0).a == 0.0)
 	var out := OS.get_environment("CAPSULE_PROOF")
 	if not out.is_empty():
-		assert(Art.texture(false).get_image().save_png(out.path_join("Покебол пустой.png")) == OK)
-		assert(Art.texture(true).get_image().save_png(out.path_join("Покебол полный.png")) == OK)
+		assert(off.save_png(out.path_join("Покебол пустой.png")) == OK)
+		assert(on.save_png(out.path_join("Покебол полный.png")) == OK)
 	await _key(KEY_ENTER)
 	assert(not view.utility_artifacts.has_window() and view.pause_world.mode.is_empty())
 	assert(not view.utility_artifacts.tama_creation.visible)
@@ -78,9 +78,11 @@ func _test() -> void:
 	await create_timer(.57).timeout
 	assert(capsule.busy() and not capsule.occupied() and not fox.stowed)
 	assert(capsule._arc.echo.visible and not view._fox_cel.visible)
+	assert(capsule._arc.shadow_echo.visible and is_zero_approx(view._fox_contact.self_modulate.a))
 	assert(capsule._arc.echo.global_position.distance_to(view._fox_cel.global_position) > 1.0)
 	await _key(KEY_ESCAPE)
 	assert(not capsule.busy() and not fox.stowed and view._fox_cel.visible)
+	assert(view._fox_contact.self_modulate.a > .0)
 	view._resume_meadows()
 	assert(view.backpack.items.has("DONUT"))
 	view.hud.slot_selected = view.backpack.items.find("DONUT")
@@ -107,7 +109,7 @@ func _test() -> void:
 	await create_timer(.70).timeout
 	assert(capsule.occupied() and capsule.body == fox and fox.stowed and not fox.visible)
 	assert(view.entities.get_entity(fox.entity_id) == fox)
-	assert(view.hud.showcase_tool_art("tamagotchi") == Art.texture(true))
+	assert(view.hud.showcase_tool_art("tamagotchi") == full)
 	await _proof("Покебол — после ловли.png")
 	await _key(KEY_ENTER)
 	assert(not view.utility_artifacts.has_window() and view.pause_world.mode.is_empty())
@@ -168,7 +170,7 @@ func _test() -> void:
 	assert(view.entities.get_entity(fox.entity_id) == fox)
 	assert(is_equal_approx(fox.get_parameter("speed"),1.28) and not fox.get_parameter("ai_enabled"))
 	assert(fox.motion.grounded and fox.position.distance_to(point) < 60.0)
-	assert(fox.get_parameter("health") == 50 and view.hud.showcase_tool_art("tamagotchi") == Art.texture(false))
+	assert(fox.get_parameter("health") == 50 and view.hud.showcase_tool_art("tamagotchi") == empty)
 	assert(view.pocket_portions("DONUT") == portions)
 	assert(fox.companion_owner.is_empty() and fox.companion_mood == 1.0)
 	await _proof("Покебол — после выпуска.png")
@@ -180,13 +182,13 @@ func _test() -> void:
 	await process_frame
 	await _mouse(view._hack_pick_rect(turtle).get_center())
 	await _key(KEY_Q)
-	await create_timer(1.29).timeout
+	await create_timer(1.45).timeout
 	assert(capsule.occupied() and capsule.body == turtle and turtle.companion_owner.is_empty())
 	var second: Vector2 = view.utility_artifacts.summons.find_support(turtle.body_size)
 	assert(second.is_finite())
 	await _mouse(root.get_canvas_transform()*second)
 	await _key(KEY_Q)
-	await create_timer(1.29).timeout
+	await create_timer(1.45).timeout
 	assert(not capsule.occupied() and turtle.visible and turtle.motion.grounded)
 	assert(view.entities.get_entity(turtle.entity_id) == turtle)
 	print("LEIA CAPSULE MEADOWS OK: wheel, click/Q, moving target, position and velocity at joins, visible suction and release, safe landings, cancellation during transfer, filled tool drop/pickup, fox and turtle, no care window")
@@ -208,6 +210,10 @@ func _check_motion_joins() -> void:
 		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,0.0)
 		assert(fx.position.is_equal_approx(endpoint) and fx.ball.position.is_zero_approx())
 		assert(heading.is_equal_approx(Vector2.from_angle(fx.ball.rotation)))
+		assert(fx.ball.material == fx.shell_material and fx.get_child_count() == 1)
+		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,.27)
+		assert(fx.ball.material == fx.shell_material and fx.get_child_count() == 1)
+		assert(float(fx.shell_material.get_shader_parameter("openness")) > .98)
 		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,.999)
 		assert(fx.ball.position.length() < .005 and fx._openness < .001)
 		fx.exchange(endpoint, Transform2D.IDENTITY,pet,pet,20.0,false,1.0)

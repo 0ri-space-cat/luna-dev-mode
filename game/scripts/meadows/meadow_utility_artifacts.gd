@@ -21,6 +21,7 @@ const TAMA_FEED_HEAL := 10
 const TAMA_WASH_ENERGY := .15
 const TAMA_SLEEP_ENERGY := .55
 const TAMA_PLAY_MOOD := .30
+const ToolColors = preload("res://scripts/meadows/meadow_tool_colors.gd")
 const CapsuleArt = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const CareModel = preload("res://scripts/skeleton/tamagotchi_care_2d.gd")
@@ -47,6 +48,7 @@ var scanner_session: ScannerSession
 var tama_shell := Tama.new()
 var tama_creation := TamaCreation.new()
 var capsule := Capsule.new()
+var tool_colors := ToolColors.new()
 var catalog_panel := Catalog.new()
 var summons := CatalogSummon.new()
 var _catalog_open := false
@@ -77,6 +79,7 @@ var _qa_preview := ""
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
+	tool_colors.load_preferences()
 	module_bank = ModuleBank.new(view.entities, view.commands)
 	scanner_session = ScannerSession.new(module_bank, scanner_panel, view.actor.entity_id)
 	add_child(summons)
@@ -99,6 +102,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	portals.setup(view)
 	stamp_panel.dismissed.connect(_close_preview)
 	tama_shell.care_requested.connect(_tama_action)
+	tama_shell.color_chosen.connect(_tama_choose_color)
 	catalog_panel.dismissed.connect(_dismiss_catalog)
 	catalog_panel.summon_requested.connect(_summon_from_catalog)
 	lab_panel.dismissed.connect(_dismiss_lab)
@@ -143,7 +147,9 @@ func route(event: InputEvent) -> bool:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo \
 			and view._event_key(event) in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
-		if _tama_open: _dismiss_tama()
+		if _tama_open:
+			if view._event_key(event) != KEY_ESCAPE or not tama_shell.close_palette():
+				_dismiss_tama()
 		elif not _qa_preview.is_empty(): _close_preview()
 		elif _catalog_open:
 			var escape: bool = view._event_key(event) == KEY_ESCAPE
@@ -557,6 +563,7 @@ func open_tamagotchi() -> bool:
 		var care := _tama_meters(pet)
 		tama_shell.present_linked_pet(pet.record.display_name,portrait,_tama_health(pet),
 			care.x,care.y,true,skin,tint)
+	tama_shell.set_tool_colors(tool_colors)
 	return true
 
 
@@ -572,7 +579,7 @@ func _tama_action(action: String) -> void:
 	if not _tama_open:
 		_tama_review_action(action)
 		return
-	if not tama_shell.visible or view.hud.active_tool() != "tamagotchi-care" \
+	if not tama_shell.visible or tama_shell.palette_open() or view.hud.active_tool() != "tamagotchi-care" \
 			or not view.tool_is_carried("tamagotchi-care") or capsule.busy():
 		return
 	var pet := _tama_pet()
@@ -588,6 +595,22 @@ func _tama_action(action: String) -> void:
 	pet.set_meta(TAMA_CARE,care)
 	tama_shell.update_meters(_tama_health(pet),care.x,care.y)
 	tama_shell.react_to_care(action)
+
+
+func _tama_choose_color(part: String, palette: String) -> void:
+	if not _tama_open or not tama_shell.palette_open():
+		return
+	if tool_colors.choose(part,palette):
+		refresh_tool_appearance()
+	tama_shell.set_tool_colors(tool_colors)
+
+
+func refresh_tool_appearance() -> void:
+	for id: String in ["tamagotchi","tamagotchi-care"]:
+		if view._showcase_ground.has(id):
+			var art: Sprite2D = view._showcase_ground[id]["icon"]
+			art.texture = view.hud.showcase_tool_art(id)
+	view.hud.queue_redraw()
 
 
 func _dismiss_tama() -> void:

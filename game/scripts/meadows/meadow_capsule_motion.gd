@@ -8,10 +8,15 @@ const IVORY := Color("#fff5d5")
 const PLUM := Color("#6a3a63")
 
 var ball := Sprite2D.new()
-var lid := Sprite2D.new()
-var cup := Sprite2D.new()
+var shell_material := ShaderMaterial.new()
+var _side := 1.0
 var echo: Sprite2D
 var artist: Sprite2D
+var shadow_echo: Sprite2D
+var _real_shadow: Sprite2D
+var _shadow_tint := Color.WHITE
+var _shadow_scale := Vector2.ONE
+var _shadow_offset := Vector2.ZERO
 var _art_hidden := false
 var _art_was_visible := true
 var _scale := 1.0
@@ -33,22 +38,15 @@ func setup(texture: Texture2D) -> void:
 	z_index = 12
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_scale = 38.0 / float(texture.get_width())
-	for part in [ball, lid, cup]:
-		part.texture = texture
-		part.scale = Vector2.ONE * _scale
-		add_child(part)
-	lid.z_index = 4
-	cup.z_index = 4
-	for part in [lid, cup]:
-		var shader := ShaderMaterial.new()
-		shader.shader = LID
-		shader.set_shader_parameter("lower", part == cup)
-		part.material = shader
-		part.hide()
+	ball.texture = texture
+	ball.scale = Vector2.ONE * _scale
+	ball.z_index = 4
+	shell_material.shader = LID
+	ball.material = shell_material
+	add_child(ball)
 
 
-## Position and angular velocity match at every section boundary. The
-## authored spherical asset always turns through exactly one revolution.
+## Position and angular velocity agree at every section boundary.
 static func _soft_progress(u: float) -> float:
 	var t := clampf(u,0.0,1.0)
 	return t * t * (3.0 - 2.0 * t)
@@ -59,16 +57,20 @@ func fly(start: Vector2, finish: Vector2, t: float, side: float) -> void:
 	_t = t
 	_start = start
 	_finish = finish
+	_side = side
 	var travel := _soft_progress(t)
 	position = _toss(start, finish, t)
-	ball.rotation = side * TAU * travel
-	var stretch := sin(travel * PI)
-	ball.scale = Vector2(1.0 + .045 * stretch, 1.0 - .033 * stretch) * _scale
-	ball.self_modulate.a = smoothstep(0.0, .13, t)
+	# A short, readable roll instead of a full turn in a third of a second.
+	var lift := sin(travel * PI)
+	ball.rotation = side * .51 * lift
+	ball.scale = Vector2.ONE * _scale * lerpf(.58,1.0,_soft_progress(t/.46))
+	ball.self_modulate.a = _soft_progress(t/.29)
+	shell_material.set_shader_parameter("handedness",side)
 	queue_redraw()
 
 
-func project(visual: Sprite2D, hide_original: bool) -> void:
+func project(visual: Sprite2D, hide_original: bool, contact_shadow: Sprite2D = null,
+		ground: Vector2 = Vector2.ZERO) -> void:
 	if not is_instance_valid(visual) or visual.texture == null:
 		return
 	artist = visual
@@ -93,6 +95,23 @@ func project(visual: Sprite2D, hide_original: bool) -> void:
 	echo.z_index = z_index + 2
 	echo.global_transform = visual.global_transform
 	_art_hidden = hide_original
+	if is_instance_valid(contact_shadow) and contact_shadow.visible and contact_shadow.texture != null:
+		_real_shadow = contact_shadow
+		_shadow_scale = contact_shadow.global_scale
+		_shadow_tint = contact_shadow.self_modulate
+		_shadow_offset = contact_shadow.global_position - ground
+		shadow_echo = Sprite2D.new()
+		shadow_echo.texture = contact_shadow.texture
+		shadow_echo.texture_filter = contact_shadow.texture_filter
+		shadow_echo.self_modulate = _shadow_tint
+		add_child(shadow_echo)
+		shadow_echo.top_level = true
+		shadow_echo.z_index = 3
+		shadow_echo.global_transform = contact_shadow.global_transform
+		if _art_hidden:
+			_real_shadow.self_modulate.a = 0.0
+		else:
+			shadow_echo.hide()
 	if _art_hidden:
 		artist.hide()
 	else:
@@ -102,7 +121,11 @@ func project(visual: Sprite2D, hide_original: bool) -> void:
 func restore_art() -> void:
 	if _art_hidden and is_instance_valid(artist):
 		artist.visible = _art_was_visible
+	if _art_hidden and is_instance_valid(_real_shadow):
+		_real_shadow.self_modulate = _shadow_tint
 	_art_hidden = false
+	if is_instance_valid(shadow_echo):
+		shadow_echo.hide()
 	if is_instance_valid(echo):
 		echo.hide()
 
@@ -118,18 +141,18 @@ func exchange(ball_center: Vector2, creature_frame: Transform2D, creature_center
 	# Return to the flight endpoint before the handoff to recall. The shell
 	# lift and cheek motion start/finish at rest instead of bouncing to a
 	# second origin in the very next frame.
-	var open := _soft_progress(t / .25) * (1.0 - _soft_progress((t - .76) / .24))
+	var open := _soft_progress(t / .24) * (1.0 - _soft_progress((t - .79) / .21))
 	var charge := _soft_progress((t - .065) / .31) * (1.0 - _soft_progress((t - .70) / .30))
 	_shell = Vector2(0.0, -4.0 * pow(sin(t * PI), 2.0))
 	_openness = open
-	_mouth = _shell + Vector2(0, -1.0 - 4.0 * open)
+	_mouth = _shell + Vector2(0, 2.0 - 6.5 * open)
 	_draw_shell()
 	_source = creature_center - position
 	_sink = _mouth
 	if is_instance_valid(echo):
 		# A broad easing interval leaves time to recognize the pet. Use one
 		# shared arc and uniform scaling: no stretching its head or paws.
-		var travel := _soft_progress((t - .105) / .72)
+		var travel := _soft_progress((t - .041) / .91)
 		var inward := 1.0 - travel if releasing else travel
 		var distance := _source.distance_to(_sink)
 		var lift := minf(21.0, distance * .35)
@@ -143,7 +166,14 @@ func exchange(ball_center: Vector2, creature_frame: Transform2D, creature_center
 		var shine := pow(inward, 1.6) * charge
 		echo.modulate = Color.WHITE.lerp(Color("#ffd28d"), shine * .39)
 		echo.modulate.a = 1.0 - _soft_progress((inward - .72) / .28)
-		echo.visible = echo.modulate.a > .001
+		echo.visible = true
+		if is_instance_valid(shadow_echo):
+			# Move the soft ground contact with the pet, rather than leaving
+			# the physical body's shadow behind until storage commits.
+			shadow_echo.show()
+			shadow_echo.global_position = Vector2(position.x + center.x,ground.y) + _shadow_offset
+			shadow_echo.global_scale = _shadow_scale * lerpf(1.0,.36,inward)
+			shadow_echo.self_modulate.a = _shadow_tint.a * (1.0 - _soft_progress(inward))
 	queue_redraw()
 
 
@@ -153,32 +183,22 @@ func recall(start: Vector2, finish: Vector2, t: float, side: float) -> void:
 	_start = start
 	_finish = finish
 	_openness = 0.0
-	lid.hide()
-	cup.hide()
-	ball.show()
+	shell_material.set_shader_parameter("openness",0.0)
 	var travel := _soft_progress(t)
 	position = start.lerp(finish, travel) + Vector2(0, -16.0 * sin(travel * PI))
 	ball.position = Vector2.ZERO
-	ball.rotation = side * .56 * travel
-	ball.self_modulate.a = 1.0 - _soft_progress((t - .65) / .35)
-	ball.scale = Vector2.ONE * _scale * lerpf(1.0, .52, _soft_progress((t - .40) / .60))
+	ball.rotation = side * .33 * sin(travel * PI)
+	ball.self_modulate.a = 1.0 - _soft_progress((t - .47) / .53)
+	ball.scale = Vector2.ONE * _scale * lerpf(1.0, .62, _soft_progress((t - .35) / .65))
 	queue_redraw()
 
 
 func _draw_shell() -> void:
-	var open := _openness
-	ball.visible = open < .013
-	lid.visible = not ball.visible
-	cup.visible = not ball.visible
+	shell_material.set_shader_parameter("openness",_openness)
 	ball.position = _shell
-	ball.rotation = 0.0
+	ball.rotation = _side * .16 * sin(_t * TAU) * sin(_t * PI)
 	ball.scale = Vector2.ONE * _scale
 	ball.self_modulate.a = 1.0
-	lid.position = _shell + Vector2(-4.0, -17.0) * open
-	lid.rotation = -.31 * open
-	cup.position = _shell + Vector2(1.0, 3.0) * open
-	cup.rotation = .07 * open
-
 
 func _toss(start: Vector2, finish: Vector2, t: float) -> Vector2:
 	var rise := clampf(start.distance_to(finish) * .27, 21.0, 49.0)

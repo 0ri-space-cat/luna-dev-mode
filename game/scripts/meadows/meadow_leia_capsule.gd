@@ -2,12 +2,11 @@ extends Node
 ## Stores the same registered creature. Capture and release commit only after
 ## the capsule reaches its target; an invalid landing never discards a creature.
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
-const Art = preload("res://scripts/meadows/leia_capsule_art.gd")
 const REACH := 216.0
 const MotionFX = preload("res://scripts/meadows/meadow_capsule_motion.gd")
-const FLIGHT_TIME := .33
-const TRANSFER_TIME := .66
-const RECALL_TIME := .21
+const FLIGHT_TIME := .38
+const TRANSFER_TIME := .67
+const RECALL_TIME := .30
 var view: Node
 var body: Body
 var _arc: MotionFX
@@ -136,9 +135,11 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 	# transform. Never move or resize the physics body as part of animation.
 	view.layer.add_child(_arc)
 	_arc.top_level = true
-	_arc.setup(Art.texture(releasing))
+	_arc.setup(view.utility_artifacts.tool_colors.ball_texture(releasing))
 	var first_endpoint: Vector2 = endpoint.call()
 	_arc.fly(start, first_endpoint, 0.0, side)
+	# An idle-process tween samples the render clock, not the physics tick.
+	# The gameplay commit remains at the exact end of the transfer.
 	var last := {
 		"age": 0.0, "endpoint": first_endpoint, "hand":start, "frame": Transform2D.IDENTITY,
 		"foot":Vector2.ZERO, "started":false, "committed":false
@@ -147,7 +148,7 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 	var total := contact_time + RECALL_TIME
 	# All parts sample the same elapsed time. The position and speed of the
 	# closed ball agree at joins, regardless of which frame crosses them.
-	_flight = _arc.create_tween()
+	_flight = _arc.create_tween().set_process_mode(Tween.TWEEN_PROCESS_IDLE)
 	_flight.tween_method(func(age: float):
 		if not _can_throw() or (not last.committed and not can_continue.call()):
 			cancel_throw()
@@ -166,7 +167,8 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 			if is_instance_valid(art):
 				last.frame = art.global_transform
 				last.foot = pet.global_position - Vector2(0,pet.motion.elevation)
-				_arc.project(art,not releasing)
+				var shadow := pet.get_meta(&"meadow_ground_contact",null) as Sprite2D
+				_arc.project(art,not releasing,shadow,last.foot)
 		if age < contact_time:
 			var foot: Vector2 = ground.call()
 			var frame: Transform2D = last.frame
@@ -192,7 +194,7 @@ func _capture(target: Body) -> bool:
 	view._forget_item_portal_trace(target)
 	view._clear_target_preview()
 	target.set_stowed(true)
-	view.hud.queue_redraw()
+	view.utility_artifacts.refresh_tool_appearance()
 	return true
 
 
@@ -206,5 +208,5 @@ func _release(target: Body, spot: Vector2, height: float) -> bool:
 	target._sync_projection()
 	target.set_stowed(false)
 	body = null
-	view.hud.queue_redraw()
+	view.utility_artifacts.refresh_tool_appearance()
 	return true
