@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local appearance preferences. The illustration for either tool is a
 ## pre-drawn sprite selected by (colour, occupancy); no palette shader.
+## The charged ball adds a small emissive accent to the existing button rim.
 const Art = preload("res://scripts/meadows/leia_capsule_art.gd")
 const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const SAVE_PATH := "user://meadows_tool_palette.cfg"
@@ -8,6 +9,12 @@ const ROOT := "res://assets/meadows_slice/ui/tools/palettes/"
 const PARTS := ["ball","handheld","window"]
 const IDS := ["solar","rose","lilac","sky","mint","coral","pearl"]
 const NAMES := ["Янтарь","Роза","Сирень","Небо","Мята","Коралл","Жемчуг"]
+# Light at the centre mirrors the colour of the charged equatorial seam.
+const BUTTON_LIGHTS := [Color("#ffb444"), Color("#ff779e"), Color("#bb83ff"),
+	Color("#5ccaff"), Color("#78e7ae"), Color("#ff8b79"), Color("#a5c9ef")]
+const BUTTON_CENTER := Vector2(260.0, 211.0)
+const BUTTON_RADII := Vector2(42.0, 47.0)
+const BALL_ART_SIZE := Vector2(355.0, 375.0)
 const SWATCHES := [Color("#ffbc4d"),Color("#ed8299"),Color("#b79ceb"),Color("#7cbbea"),
 	Color("#79c6ad"),Color("#e7765c"),Color("#e4d5c3")]
 # Each window is an authored colourway (shadow, case, ink, highlights,
@@ -71,8 +78,36 @@ func handheld_texture(full: bool = false) -> Texture2D:
 func _select_texture(part: String, full: bool, fallback: Texture2D) -> Texture2D:
 	var path := _path(part,selected(part),full)
 	if not _textures.has(path):
-		_textures[path] = load(path) if ResourceLoader.exists(path) else fallback
+		var authored := ResourceLoader.exists(path)
+		var art := load(path) as Texture2D if authored else fallback
+		_textures[path] = _light_ball_button(art, palette_light()) if authored and part == "ball" and full else art
 	return _textures[path] as Texture2D
+
+
+func palette_light() -> Color:
+	return BUTTON_LIGHTS[IDS.find(selected("ball"))]
+
+
+static func _light_ball_button(art: Texture2D, light: Color) -> Texture2D:
+	var img := art.get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	var resolution := Vector2(img.get_size()) / BALL_ART_SIZE
+	var center := BUTTON_CENTER * resolution
+	var extent := (BUTTON_RADII + Vector2(10.0, 10.0)) * resolution
+	for y in range(floori(center.y - extent.y), ceili(center.y + extent.y)):
+		for x in range(floori(center.x - extent.x), ceili(center.x + extent.x)):
+			var point := (Vector2(x, y) + Vector2(0.5, 0.5)) / resolution - BUTTON_CENTER
+			var distance := absf((point / BUTTON_RADII).length() - 1.0) * BUTTON_RADII.x
+			var glow := 1.0 - smoothstep(0.0, 8.0, distance)
+			if glow <= 0.0:
+				continue
+			var original := img.get_pixel(x, y)
+			var core := 1.0 - smoothstep(0.4, 2.8, distance)
+			var color := original.lerp(light, glow * 0.78)
+			color = color.lerp(light.lerp(Color.WHITE, 0.86), core * 0.92)
+			color.a = original.a
+			img.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(img)
 
 
 static func _path(part: String, palette: String, full: bool) -> String:
