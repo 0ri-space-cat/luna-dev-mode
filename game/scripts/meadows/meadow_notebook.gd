@@ -21,6 +21,8 @@ var _draft_rows: Array[Dictionary] = []
 var _rule_index := 0
 var _show_examples := false
 const MAX_RULES := 5
+const NotebookDocument = preload("res://scripts/meadows/yuki_notebook_document.gd")
+var _document := NotebookDocument.new()
 var _item_context := ""
 var _desktop_app := "scripts"
 var _desktop: Control
@@ -545,8 +547,13 @@ func _screen(next: String) -> void:
 	var title := _row()
 	var back := _button("back","‹  Все скрипты",title,_go_home)
 	back.custom_minimum_size.x = 130
-	_add_name_field(title)
-	if mode != "code":
+	if mode == "code":
+		var heading := _label(_display_name())
+		Prism.heading(heading,19)
+		heading.size_flags_horizontal = SIZE_EXPAND_FILL
+		title.add_child(heading)
+	else:
+		_add_name_field(title)
 		_name_entry.remove_theme_font_override(&"font")
 		_name_entry.add_theme_font_size_override(&"font_size",19 if embedded else 25)
 	if _is_carrier(host_id):
@@ -602,9 +609,8 @@ func _screen(next: String) -> void:
 				_scope_menu()
 		"code":
 			_code = CodeEdit.new()
-			_code.text = source
-			if not _action_chosen:
-				_code.text = source.get_slice("THEN",0) + "THEN " if _when_set or host_id or _has_guard() else ""
+			_stash_row()
+			_code.text = _document.encode(_script_name,host_id,_draft_rows,_language,_item_name,_document_species_name)
 			_code.add_theme_color_override(&"caret_color",INK)
 			_code.add_theme_color_override(&"current_line_color",Color("#fce6f2"))
 			_code.add_theme_color_override(&"line_number_color",Color("#956987"))
@@ -613,7 +619,17 @@ func _screen(next: String) -> void:
 			_code.add_theme_color_override(&"completion_selected_color",Color("#f3d9ee"))
 			_code.add_theme_color_override(&"completion_font_color",INK)
 			_code.add_theme_color_override(&"completion_existing_color",Color("#ffbcd366"))
-			_code.custom_minimum_size.y = 168
+			var document_window: Control = _wm.window_for("scripts") if embedded else null
+			_code.custom_minimum_size.y = clampf(document_window.size.y - 172.0,170.0,440.0) if embedded else 280.0
+			_code.size_flags_vertical = SIZE_EXPAND_FILL
+			_content.size_flags_vertical = SIZE_EXPAND_FILL
+			if is_instance_valid(document_window):
+				var editor := _code
+				var fit_code := func(): editor.custom_minimum_size.y = clampf(document_window.size.y - 172.0,170.0,440.0)
+				document_window.resized.connect(fit_code)
+				editor.tree_exiting.connect(func():
+					if is_instance_valid(document_window) and document_window.resized.is_connected(fit_code):
+						document_window.resized.disconnect(fit_code))
 			_code.gutters_draw_line_numbers = true
 			_code.indent_automatic = true
 			_code.indent_use_spaces = true
@@ -621,16 +637,16 @@ func _screen(next: String) -> void:
 			_code.add_theme_color_override(&"font_color", INK)
 			_code.add_theme_stylebox_override(&"normal", _skin(Color("#fcf6fa"), EDGE))
 			var colors := CodeHighlighter.new()
-			for word in ["WHEN","IF","THEN","EVERY","MIN","AND"]:
+			for word in ["SCRIPT","CARRIER","RULE","WHEN","IF","THEN","EVERY","MIN","AND","TARGET"]:
 				colors.add_keyword_color(word,Color("#a23176"))
-			for word in ["SELF","FOX","ACTOR","LUNA","CAT"]:
+			for word in ["ENTITY","NOTEBOOK","SCREEN","WORLD","CAT"]:
 				colors.add_keyword_color(word,Color("#226385"))
 			colors.number_color = Color("#187657")
 			colors.symbol_color = INK
 			colors.add_keyword_color("SPAWN",Color("#157568"))
 			colors.add_keyword_color("JUMPED",Color("#925a21"))
 			colors.add_keyword_color("GRAVITY_SCALE",Color("#6545a0"))
-			for event in ["DROPPED","THROWN","LANDS","PICKED_UP","HURT"]:
+			for event in ["DROPPED","THROWN","LANDS","ITEM_LANDS","PICKED_UP","HURT"]:
 				colors.add_keyword_color(event,Color("#925a21"))
 			for operation in ["HEAL","JUMP","BY"]:
 				colors.add_keyword_color(operation,Color("#157568"))
@@ -642,6 +658,8 @@ func _screen(next: String) -> void:
 			colors.add_keyword_color("IS_ALIVE",Color("#6545a0"))
 			colors.add_keyword_color("ON",Color("#187657"))
 			colors.add_keyword_color("OFF",Color("#187657"))
+			colors.add_color_region("#","",Color("#7f6a82"),true)
+			colors.add_color_region("\"","\"",Color("#236d70"))
 			_code.syntax_highlighter = colors
 			_code.code_completion_enabled = true
 			_code.code_completion_prefixes = ["."," "]
@@ -650,8 +668,13 @@ func _screen(next: String) -> void:
 			var footer := _editor_footer(embedded)
 			_error = _label("")
 			_error.size_flags_horizontal = SIZE_EXPAND_FILL
+			_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_error.add_theme_color_override(&"font_color",Color("#a42f59"))
 			footer.add_child(_error)
-			_button("done","Готово",footer,_accept_code,true)
+			var cards := _button("done","К блокам",footer,_accept_code)
+			Prism.button(cards)
+			var save := _button("code_save","Сохранить" if _editing_existing else "Создать",footer,_accept_code.bind(true),true)
+			Prism.button(save,Prism.SELECTED,Prism.VIOLET)
 	_layout_window.call_deferred()
 
 
@@ -2619,29 +2642,35 @@ func _load_script(host: String) -> void:
 
 
 func _complete() -> void:
-	var prefix := _code.get_line(_code.get_caret_line()).substr(0, _code.get_caret_column()).to_upper()
-	if prefix.contains("SET ") and prefix.ends_with("."):
-		for key in _language.specs:
-			if _available(key):
-				var token: String = _language.TOKENS.get(key,key.to_upper())
-				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,token,token,Color("#6545a0"),_icon(key))
-	elif prefix.strip_edges().begins_with("IF ") and prefix.contains("."):
-		_code.add_code_completion_option(CodeEdit.KIND_MEMBER,"IS_ALIVE","IS_ALIVE",Color("#6545a0"))
-	elif prefix.contains("ACTOR."):
-		if prefix.contains("WHEN") and not prefix.contains("THEN"):
-			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,"JUMPED","JUMPED",Color("#925a21"))
-		else:
-			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,"GRAVITY_SCALE","GRAVITY_SCALE",Color("#6545a0"))
-	elif prefix.contains("FOX."):
-		_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "IS_ASLEEP", "IS_ASLEEP", Color("#6545a0"))
-		if prefix.strip_edges().begins_with("IF ") or (" IF " in prefix and not " THEN " in prefix):
-			_code.add_code_completion_option(CodeEdit.KIND_MEMBER, "IS_ALIVE", "IS_ALIVE", Color("#6545a0"))
-	elif prefix.contains("WHEN") and (prefix.contains("SELF.") or prefix.contains("ACTOR.")):
-		for event in (_language.HOST_EVENTS if prefix.contains("SELF.") else _language.ACTOR_EVENTS):
+	var raw := _code.get_line(_code.get_caret_line()).substr(0,_code.get_caret_column()).strip_edges(true,false)
+	var line := raw.to_upper()
+	if line.begins_with("TARGET ENTITY ") or line.begins_with("CARRIER ENTITY "):
+		var carrier := line.begins_with("CARRIER")
+		for id in (view._inventory_bodies.keys() if carrier else view.entities.list_ids()):
+			if (carrier and _is_carrier(id)) or (not carrier and not TargetScope.species_of(view,id).is_empty()):
+				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,JSON.stringify(id),JSON.stringify(id),Color("#236d70"),null,_item_name(id))
+	elif line.begins_with("TARGET SCREEN ") or line.begins_with("TARGET WORLD "):
+		for species in TargetScope.catalog(view,"creatures"):
+			if species.species != "player":
+				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,species.species,species.species,Color("#236d70"),null,species.name)
+	elif line.begins_with("WHEN "):
+		for event in NotebookDocument.EVENTS:
 			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,event,event,Color("#925a21"),null,_language.EVENT_NAMES.get(event,event))
-	elif prefix.strip_edges().ends_with("THEN"):
-		for value in ["SPAWN CAT","SET FOX.IS_ASLEEP = ON","SET ACTOR.GRAVITY_SCALE = 0","HEAL ACTOR BY 10","JUMP ACTOR"]:
-			_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,value,value)
+	elif line.begins_with("IF "):
+		for field in _language.GUARDS:
+			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,field,field,Color("#6545a0"))
+	elif line.begins_with("THEN ") or line.begins_with("AND "):
+		if "SET " in line:
+			for key in _language.specs:
+				if key not in _language.ACTIVE_ACTIONS:
+					var token: String = _language.TOKENS.get(key,key.to_upper())
+					_code.add_code_completion_option(CodeEdit.KIND_MEMBER,token,token,Color("#6545a0"),null,_language.title(key))
+		else:
+			for option in ["SET SIZE = 1.2","HEAL BY 8","JUMP","SPAWN CAT"]:
+				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,option,option)
+	else:
+		for option in ["TARGET ENTITY","TARGET SCREEN","TARGET WORLD","WHEN","EVERY","RULE","IF","THEN"]:
+			_code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT,option,option)
 	_code.update_code_completion_options(true)
 
 
@@ -2778,7 +2807,140 @@ func _open_code() -> void:
 	_screen("code")
 
 
-func _accept_code() -> void:
+func _document_species_name(species: String) -> String:
+	for entry in TargetScope.catalog(view,"creatures"):
+		if entry.species == species:
+			return entry.name
+	return species
+
+
+func _document_error(line: int, reason: String) -> void:
+	_error.text = "Строка %d: %s" % [line,reason]
+	_code.grab_focus()
+	_code.set_caret_line(clampi(line-1,0,_code.get_line_count()-1))
+
+
+func _accept_code(save := false) -> void:
+	var raw := _code.text
+	var first := raw.strip_edges().to_upper()
+	if (first.begins_with("WHEN ") or first.begins_with("EVERY ")) and _draft_rows.size() == 1:
+		_accept_legacy_rule(save)
+		return
+	var parsed := _document.decode(raw,_validate_source,MAX_RULES)
+	if not parsed.ok:
+		_document_error(parsed.line,parsed.reason)
+		return
+	var new_host: String = parsed.host
+	if not new_host.is_empty() and not _is_carrier(new_host) and new_host != host_id:
+		_document_error(2,"«%s» не является доступным носителем" % new_host)
+		return
+	var snapshot := _draft_row()
+	var old_rows := _draft_rows.duplicate(true)
+	var old_index := _rule_index
+	var old_name := _script_name
+	var old_host := host_id
+	var roster: Dictionary = {}
+	for species in TargetScope.catalog(view,"creatures"):
+		roster[species.species] = true
+	var translated: Array[Dictionary] = []
+	for row: Dictionary in parsed.rows:
+		var issue := _document_binding_issue(row,roster)
+		if not issue.is_empty():
+			_restore_row(snapshot)
+			_document_error(row.line,issue)
+			return
+		var program: Dictionary = row.program
+		if program.action.kind == "SPAWN" and row.action and (not row.target.is_empty() or not row.scopes.is_empty()):
+			_restore_row(snapshot)
+			_document_error(row.line,"Для SPAWN CAT не нужна цель")
+			return
+		_restore_row({"source":_language.format_program(program),"when":row.when,"action":row.action,
+			"target":row.target,"others":row.others,"scopes":row.scopes})
+		_sync_alias(program)
+		translated.append(_draft_row())
+	host_id = new_host
+	_script_name = parsed.name
+	_draft_rows = translated
+	# Keep the block editor on the rule the player just edited.
+	_rule_index = mini(_rule_index,_draft_rows.size()-1)
+	for i in parsed.rows.size():
+		if parsed.rows[i].line <= _code.get_caret_line() + 1:
+			_rule_index = i
+	_restore_row(_draft_rows[_rule_index])
+	if save and not _save_code_document():
+		_draft_rows.assign(old_rows)
+		_rule_index = old_index
+		_script_name = old_name
+		host_id = old_host
+		_restore_row(snapshot)
+	elif not save:
+		_screen("edit")
+
+
+func _save_code_document() -> bool:
+	if not _all_rules_ready():
+		_error.text = "Заполни событие, цель и действия каждого правила"
+		return false
+	if not _editing_existing and installed.size() >= MAX_INSTALLED:
+		_error.text = "Нет места для скрипта"
+		return false
+	if _editing_existing and not installed.has(_editing_host):
+		_error.text = "Эта запись больше не существует"
+		return false
+	var previous: Dictionary = installed.get(_editing_host,{})
+	if previous.is_empty() or previous.name != _display_name() or previous.host != host_id \
+			or _signature_of_entry(previous) != _draft_signature():
+		_install()
+	_error.text = ""
+	var button := _controls.get("code_save") as Button
+	if is_instance_valid(button):
+		button.text = "Сохранить"
+	return true
+
+
+func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
+	var p: Dictionary = row.program
+	for id in ([row.target] + row.others if not row.target.is_empty() else []):
+		var body := _body(id)
+		var seen := _draft_rows.any(func(old): return id == old.target or id in old.others)
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed:
+			if not seen:
+				return "Цель «%s» сейчас недоступна" % id
+			continue
+		if not seen and TargetScope.species_of(view,id).is_empty():
+			return "Неизвестная цель «%s»" % id
+		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "JUMPED" and not _can_jump(id):
+			return "Цель «%s» не может запустить событие прыжка" % id
+		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "HURT" and not _language.supports(view,body,"heal"):
+			return "Цель «%s» не поддерживает событие потери здоровья" % id
+		for check in _language.conditions(p):
+			if not _language.guard_supported(view,body,check.field):
+				return "Условие %s недоступно для «%s»" % [check.field,id]
+		if row.action:
+			for op in _language.actions(p):
+				if not _language.supports(view,body,_language.key_of(op)):
+					return "Действие недоступно для «%s»" % id
+	for group: Dictionary in row.scopes:
+		var species: String = group.species
+		var existed := _draft_rows.any(func(old): return group in old.scopes)
+		if species == "player" or (not roster.has(species) and not existed):
+			return "Нет доступной группы «%s»" % species
+		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "JUMPED" and species != "fox":
+			return "Вид «%s» не поддерживает событие прыжка" % species
+		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "HURT" and not _species_supports(species,"heal"):
+			return "Вид «%s» не поддерживает потерю здоровья" % species
+		for check in _language.conditions(p):
+			var key: String = {"IS_ASLEEP":"asleep","HP":"heal","MOVE_SPEED":"speed","SIZE":"size"}.get(check.field,"")
+			if not key.is_empty() and not _species_supports(species,key):
+				return "Условие %s недоступно для «%s»" % [check.field,species]
+		if row.action:
+			for op in _language.actions(p):
+				if not _species_supports(species,_language.key_of(op)):
+					return "Действие недоступно для «%s»" % species
+	return ""
+
+
+func _accept_legacy_rule(save: bool) -> void:
 	var parsed := _validate_source(_code.text)
 	if parsed.is_empty():
 		_error.text = "Проверь событие и действие"
@@ -2803,6 +2965,7 @@ func _accept_code() -> void:
 				if not _language.supports(view,_body(id),_language.key_of(op)):
 					_error.text = "Параметр недоступен для этой цели"
 					return
+	var old := _draft_row()
 	if _kind(parsed) == "cats" or (parsed.action.target == "FOX" and (target_id != view.FOX_ID or _others or _scopes)):
 		_scopes.clear()
 		_others.clear()
@@ -2810,7 +2973,11 @@ func _accept_code() -> void:
 	source = _language.format_program(parsed)
 	_when_set = true
 	_action_chosen = true
-	_screen("edit")
+	if save:
+		if not _save_code_document():
+			_restore_row(old)
+	else:
+		_screen("edit")
 
 
 func _begin_pick(kind: String) -> void:
@@ -2922,7 +3089,7 @@ func _validate_source(text: String) -> Dictionary:
 
 
 func _install(copy := false) -> void:
-	if (not copy and mode != "edit") or not _all_rules_ready():
+	if (not copy and mode not in ["edit","code"]) or not _all_rules_ready():
 		return
 	var key := _editing_host
 	if _editing_existing and not installed.has(key):
