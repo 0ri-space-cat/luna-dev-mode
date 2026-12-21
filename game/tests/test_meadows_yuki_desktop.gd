@@ -14,15 +14,13 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	assert(notebook.mode == "home" and _count_label(notebook,"Ноутбук") == 1)
-	assert(notebook._controls.has("preset") and notebook._controls.has("task_new"))
+	assert(notebook._controls.has("preset") and notebook._controls.has("new"))
 	assert(notebook._shell.get_global_rect().end.x <= root.size.x)
 	await _capture("01 — Рабочий стол.png")
-	await _button(notebook,"minimize_app")
+	await _button(notebook,"close_app")
 	assert(not notebook._controls.has("preset") and notebook._desktop_app.is_empty())
 	await _capture("01б — Свёрнутая программа.png")
-	await _button(notebook,"start")
-	assert(notebook._controls.has("start_scripts"))
-	await _button(notebook,"start_scripts")
+	await _button(notebook,"desktop_scripts")
 	assert(notebook._controls.has("preset") and not notebook._controls.has("start_scripts"))
 	await _button(notebook,"desktop_notes")
 	assert(notebook._desktop_app == "notes" and _count_label(notebook,"Заметки") > 0)
@@ -66,7 +64,7 @@ func _test() -> void:
 	assert(not notebook._controls.has("preset"))
 	await _button(notebook,"task_scripts")
 	assert(notebook._controls.has("preset"))
-	await _button(notebook,"task_new")
+	await _button(notebook,"new")
 	assert(notebook.mode == "edit")
 	var face := (notebook._controls.when as Button).get_theme_stylebox(&"normal") as StyleBoxFlat
 	assert(face != null and face.bg_color.r > .7,"Block fills keep their rendered colour.")

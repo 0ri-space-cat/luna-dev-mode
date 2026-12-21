@@ -103,7 +103,7 @@ func _test() -> void:
 	assert(notebook != null and world.hud.activate_tool("laptop"))
 	assert(donut.stowed and not fox.get_parameter("asleep"))
 	_key(world,KEY_ENTER)
-	assert(notebook.mode == "home" and notebook._controls["close"].icon != null and notebook._controls["new"].icon != null)
+	assert(notebook.mode == "home" and notebook._controls["desktop_exit"].is_visible_in_tree() and notebook._controls["new"].is_visible_in_tree())
 	await _capture("01 — Ноутбук.png")
 	var original_count: int = notebook.installed.size()
 	assert(notebook.REFERENCES.INDEX.size() == 3)

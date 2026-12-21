@@ -2,10 +2,7 @@ extends PanelContainer
 ## Native read-only programs for Yuki's notes and private conversations.
 signal dismissed
 
-const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const BEVEL = preload("res://assets/meadows_slice/ui/notebook/desktop_bevel.svg")
-const TITLE = preload("res://assets/meadows_slice/ui/notebook/desktop_title.svg")
-const CLOSE = preload("res://assets/meadows_slice/ui/notebook/button_close.svg")
+const Prism = preload("res://ui/meadows_slice/meadow_yuki_prism.gd")
 const BOOK = preload("res://assets/meadows_slice/ui/notebook/notes_app.svg")
 const BIN = preload("res://assets/meadows_slice/ui/notebook/bin.svg")
 const GALLERY_ART = preload("res://assets/meadows_slice/ui/notebook/restored/gallery.svg")
@@ -19,10 +16,10 @@ const PHOTOS := [
 const PHOTO_NAMES := ["Призма у водопада","Аксолотль в воздухе","Озеро Дубликатов","Кот у старой консоли","Пончик не сработал"]
 const ROCK_PHOTO = preload("res://assets/meadows_slice/ui/notebook/restored/rock-note.webp")
 const CHAT = preload("res://assets/meadows_slice/ui/notebook/messages_app.svg")
-const INK := Color("#48283c")
-const WHITE := Color("#fffafd")
-const EDGE := Color("#d28ba9")
-const ROSE := Color("#f8dfec")
+const INK := Prism.INK
+const WHITE := Prism.PAPER
+const EDGE := Prism.EDGE
+const ROSE := Prism.SELECTED
 const PORTRAITS := {
 	"Мия": preload("res://assets/meadows_slice/ui/minimap/heroes/miya.png"),
 	"Они": preload("res://assets/meadows_slice/ui/minimap/heroes/oni.png"),
@@ -73,7 +70,7 @@ func _ready() -> void:
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override("panel",_atlas_skin(BEVEL,4,6,6))
+	add_theme_stylebox_override("panel",Prism.window())
 	_rebuild()
 	hide()
 
@@ -126,30 +123,30 @@ func _rebuild() -> void:
 	_shell.add_theme_constant_override("separation",7)
 	add_child(_shell)
 
-	var titlebar := PanelContainer.new()
-	titlebar.custom_minimum_size.y = 31
-	var title_skin := StyleBoxFlat.new()
-	title_skin.bg_color = Color("#f6d5e8")
-	title_skin.set_corner_radius_all(8)
-	title_skin.set_content_margin_all(5)
-	titlebar.add_theme_stylebox_override("panel",title_skin)
-	_shell.add_child(titlebar)
 	var title := HBoxContainer.new()
-	title.add_theme_constant_override("separation",7)
-	titlebar.add_child(title)
-	var app: Array = {"notes":[BOOK,"Заметки"],"messages":[CHAT,"Сообщения"],"trash":[BIN,"Корзина"],"gallery":[GALLERY_ART,"Галерея"]}[_mode]
-	_picture(title,app[0],20)
-	var caption := _label(app[1],13,true,INK)
+	title.add_theme_constant_override("separation",12)
+	_shell.add_child(title)
+	var app: Array = {
+		"notes":[BOOK,"Заметки",Color("#ffe6bd")],
+		"messages":[CHAT,"Сообщения",Color("#ffcee8")],
+		"trash":[BIN,"Корзина",Color("#ffdaef")],
+		"gallery":[GALLERY_ART,"Галерея",Color("#ccf6e8")],
+	}[_mode]
+	Prism.badge(title,app[0],app[2],44)
+	var caption := _label(app[1],25,true,INK)
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_child(caption)
-	var close := _button("", false)
-	close.icon = CLOSE
-	close.add_theme_constant_override("icon_max_width",16)
-	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	close.custom_minimum_size = Vector2(25,23)
+	var close := _button("×", false)
+	close.custom_minimum_size = Vector2(32,32)
+	close.size_flags_vertical = SIZE_SHRINK_CENTER
 	close.tooltip_text = "Закрыть"
 	close.pressed.connect(func(): hide(); dismissed.emit())
 	title.add_child(close)
+	var divider := ColorRect.new()
+	divider.color = Prism.EDGE
+	divider.custom_minimum_size.y = 1
+	divider.mouse_filter = MOUSE_FILTER_IGNORE
+	_shell.add_child(divider)
 
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation",8)
@@ -233,7 +230,7 @@ func _draw_notes(body: HBoxContainer) -> void:
 		if i == 2:
 			note_caption = "Странное\nповедение лисички"
 		var tab := _button(note_caption, i == _note_index)
-		tab.add_theme_font_size_override("font_size",8)
+		tab.add_theme_font_size_override("font_size",13)
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		tab.tooltip_text = str(NOTES[i]["title"])
@@ -308,7 +305,7 @@ func _message(parent: VBoxContainer, data: Dictionary) -> void:
 	row.add_child(stack)
 	if own:
 		_picture(row,PORTRAITS[speaker],29)
-	var tag := _label(speaker,9,true,Color("#8d5975"))
+	var tag := _label(speaker,11,true,Color("#8d5975"))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if own else HORIZONTAL_ALIGNMENT_LEFT
 	stack.add_child(tag)
 	var bubble := PanelContainer.new()
@@ -318,7 +315,7 @@ func _message(parent: VBoxContainer, data: Dictionary) -> void:
 	var line := _label(data["line"],12)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if own:
-		line.custom_minimum_size.x = minf(170.0, maxf(34.0, line.get_theme_font("font").get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12).x))
+		line.custom_minimum_size.x = minf(170.0, maxf(34.0, line.get_theme_font("font").get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13).x))
 	bubble.add_child(line)
 	if data.get("reaction","") == "😂":
 		var badge := PanelContainer.new()
@@ -354,46 +351,23 @@ func _picture(parent: Control, art: Texture2D, edge: float) -> void:
 	parent.add_child(icon)
 
 
-func _label(words: String, pts: int, pixel := false, color := INK) -> Label:
+func _label(words: String, pts: int, bold := false, color := INK) -> Label:
 	var label := Label.new()
 	label.text = words
+	if bold:
+		Prism.heading(label,pts)
 	label.add_theme_font_size_override("font_size",pts)
 	label.add_theme_color_override("font_color",color)
-	if pixel:
-		label.add_theme_font_override("font",PIXEL)
 	return label
 
 
 func _button(words: String, active: bool) -> Button:
 	var button := Button.new()
 	button.text = words
-	button.add_theme_font_override("font",PIXEL)
-	button.add_theme_font_size_override("font_size",9)
-	for key: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		button.add_theme_color_override(key,INK)
-	button.add_theme_stylebox_override("normal",_plate(ROSE if active else WHITE,EDGE if active else Color("#edcedd"),6,5))
-	button.add_theme_stylebox_override("hover",_plate(Color("#f4cdde"),EDGE,6,5))
-	button.add_theme_stylebox_override("pressed",_plate(Color("#edb7cf"),EDGE,6,5))
-	button.add_theme_stylebox_override("focus",_plate(Color.TRANSPARENT,Color("#945980"),6,1))
+	button.add_theme_font_size_override("font_size",13)
+	Prism.button(button,ROSE if active else WHITE,Prism.VIOLET if active else EDGE,11,7)
 	return button
 
 
 static func _plate(fill: Color, rim: Color, radius: int, inset: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = rim
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.set_content_margin_all(inset)
-	return style
-
-
-static func _atlas_skin(art: Texture2D, slice: int, horizontal: int, vertical: int) -> StyleBoxTexture:
-	var style := StyleBoxTexture.new()
-	style.texture = art
-	style.set_texture_margin_all(slice)
-	style.content_margin_left = horizontal
-	style.content_margin_right = horizontal
-	style.content_margin_bottom = vertical
-	style.content_margin_top = vertical
-	return style
+	return Prism.plate(fill,rim,radius,inset)
