@@ -14,6 +14,13 @@ var doors: Array
 var floating := {}
 var _item_context := ""
 var _desktop_app := "scripts"
+var _desktop: Control
+var _desktop_wallpaper: TextureRect
+var _wm: Control
+var _desktop_controls := {}
+var _desktop_session := false
+const WindowManager = preload("res://ui/meadows_slice/yuki_windows.gd")
+const EDITOR_MODES := ["edit","action_choice","condition_choice","event_choice","scope_choice","code"]
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Language = preload("res://scripts/meadows/yuki_bank.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
@@ -151,15 +158,15 @@ func _process(delta: float) -> void:
 func _present_opening() -> void:
 	_opening.present(_opening_t)
 	_opening.visible = _opening_t < Opening.END_CROSSFADE
-	_shell.modulate.a = 1.0 if _opening_t >= Opening.START_ZOOM else 0.0
+	_desktop.modulate.a = 1.0 if _opening_t >= Opening.START_ZOOM else 0.0
 	_shade.color = Color("#2411325c").lerp(_desktop_surround(),smoothstep(.42,.98,_opening.zoom()))
 	_shade.modulate.a = _opening.darkness()
 	if _opening_t >= Opening.START_ZOOM and _opening_t < Opening.END_CROSSFADE:
 		var frame: Rect2 = _opening.screen_rect()
-		_shell.position = frame.position
-		_shell.scale = frame.size / _shell.size
+		_desktop.position = frame.position
+		_desktop.scale = frame.size / _desktop.size
 	else:
-		_shell.scale = Vector2.ONE
+		_desktop.scale = Vector2.ONE
 		_layout_window()
 	if is_instance_valid(_desktop_ui):
 		_desktop_ui.modulate.a = smoothstep(Opening.REVEAL_SCRIPTS,Opening.FINISH,_opening_t)
@@ -168,8 +175,9 @@ func _present_opening() -> void:
 func _finish_opening() -> void:
 	_opening_t = -1.0
 	_opening.hide()
-	_shell.modulate.a = 1.0
-	_shell.scale = Vector2.ONE
+	if is_instance_valid(_desktop):
+		_desktop.modulate.a = 1.0
+		_desktop.scale = Vector2.ONE
 	_shade.modulate.a = 1.0
 	_shade.color = _desktop_surround() if mode == "home" else Color("#2411325c")
 	if is_instance_valid(_desktop_ui):
@@ -328,7 +336,7 @@ func _card(id: String, caption: String, value: String, parent: VBoxContainer, ac
 	column.add_child(lane)
 	var button := _button(id,"",lane,action)
 	button.size_flags_horizontal = SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = 56
+	button.custom_minimum_size.y = 46 if _desktop_session else 56
 	var face := _raised(fill if art else Color("#fff9fc"),edge if art else Color("#ead1e1"))
 	face.content_margin_left = 14
 	face.border_width_top = 1
@@ -354,7 +362,7 @@ func _card(id: String, caption: String, value: String, parent: VBoxContainer, ac
 		_picture(inner,art,30).name = "ValueIcon"
 	var label := _label(value.replace("\n"," "))
 	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override(&"font_size",19)
+	label.add_theme_font_size_override(&"font_size",16 if _desktop_session else 19)
 	label.add_theme_color_override(&"font_color",edge.darkened(.52) if art else Color("#8d7089"))
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -393,6 +401,21 @@ func _card_arrow(row: HBoxContainer) -> void:
 
 
 func _layout_window() -> void:
+	var desktop_mode := _desktop_session and is_instance_valid(_desktop) and mode in (["home"] + EDITOR_MODES)
+	if desktop_mode:
+		var ratio := minf(size.x/1280.0,size.y/720.0)
+		_desktop.size = (Vector2(1280,720)*ratio).round()
+		_desktop.position = ((size-_desktop.size)*.5).round()
+		if is_instance_valid(_palette):
+			_palette.reset_size()
+			var desktop_rect := _desktop.get_global_rect()
+			var anchor := _controls.get("when") as Control
+			if is_instance_valid(anchor):
+				var r := anchor.get_global_rect()
+				var least := desktop_rect.position + Vector2(9,8)
+				var most := (desktop_rect.end - _palette.size - Vector2(9,8)).max(least)
+				_palette.position = Vector2(r.position.x,r.end.y+7).clamp(least,most)
+		return
 	if mode == "transfer" and is_instance_valid(_palette):
 		var width := minf(474,(size.x - 56)*.5)
 		_shell.custom_minimum_size.x = width
@@ -402,14 +425,6 @@ func _layout_window() -> void:
 		var top := maxf(8,(size.y - maxf(_shell.size.y,_palette.size.y))*.5)
 		_shell.position = Vector2(size.x*.5 - width - 12,top).round()
 		_palette.position = Vector2(size.x*.5 + 12,top).round()
-		return
-	if mode == "home":
-		var extent := size - Vector2(0,0)
-		var unit := minf(extent.x / 1280.0,extent.y / 720.0)
-		var desktop_size := (Vector2(1280,720) * unit).round()
-		_shell.custom_minimum_size = Vector2.ZERO
-		_shell.size = desktop_size
-		_shell.position = ((size - desktop_size) * 0.5).round()
 		return
 	_shell.custom_minimum_size.y = 0.0
 	var editing := mode in ["edit","action_choice","condition_choice","scope_choice","event_choice"]
@@ -439,8 +454,6 @@ func _layout_window() -> void:
 
 func _screen(next: String) -> void:
 	_stop_drag()
-	_desktop_ui = null
-	_desktop_clock = null
 	_drag_sources.clear()
 	mode = next
 	_hover = ""
@@ -455,15 +468,43 @@ func _screen(next: String) -> void:
 		child.queue_free()
 	show()
 	var picking := mode in ["host_pick","fox_pick"]
-	_shell.visible = not picking
+	if mode == "home":
+		_desktop_session = true
+		if not is_instance_valid(_desktop):
+			_build_desktop()
+	var embedded := _desktop_session and mode in EDITOR_MODES
+	var on_desktop := mode == "home" or embedded
+	if is_instance_valid(_desktop):
+		_desktop.visible = on_desktop
+	_controls.merge(_desktop_controls)
+	if _shell.get_parent() != self:
+		_shell.reparent(self,false)
+		_shell.set_anchors_preset(PRESET_TOP_LEFT)
+		_shell.custom_minimum_size = Vector2.ZERO
+	_shell.visible = not picking and mode != "home"
 	_shade.visible = not picking
-	_shade.color = _desktop_surround() if mode == "home" else Color("#2411325c")
+	_shade.color = _desktop_surround() if on_desktop else Color("#2411325c")
 	var border := _texture_skin(FRAME,24.0,23.0,19.0)
 	if mode == "home":
-		var clear := StyleBoxEmpty.new()
-		clear.set_content_margin_all(0)
-		_shell.add_theme_stylebox_override(&"panel",clear)
-	elif mode in ["edit","action_choice","condition_choice","event_choice","scope_choice","code"]:
+		if _wm.windows.has("scripts"):
+			_fill_scripts()
+		_layout_window()
+		return
+	if embedded:
+		if not _wm.windows.has("scripts"):
+			_spawn_app("scripts")
+		var script_win: Control = _wm.window_for("scripts")
+		var slot: VBoxContainer = script_win.body
+		_clear_app(slot)
+		_clear_app(script_win.footer)
+		script_win.footer.hide()
+		_shell.reparent(slot,false)
+		_shell.custom_minimum_size = Vector2.ZERO
+		_shell.size_flags_horizontal = SIZE_EXPAND_FILL
+		_shell.size_flags_vertical = SIZE_EXPAND_FILL
+		_shell.add_theme_stylebox_override(&"panel",StyleBoxEmpty.new())
+		_wm.focus_app("scripts")
+	elif mode in EDITOR_MODES:
 		var program_skin := Prism.window()
 		program_skin.set_content_margin_all(15)
 		_shell.add_theme_stylebox_override(&"panel",program_skin)
@@ -477,7 +518,7 @@ func _screen(next: String) -> void:
 		_transfer_view()
 		_layout_window.call_deferred()
 		return
-	if mode != "home":
+	if not embedded:
 		var chrome := _title_bar()
 		_picture(chrome,CODE_ART,22)
 		var app_name := _label("Скрипты")
@@ -489,35 +530,38 @@ func _screen(next: String) -> void:
 			_art_button("code","Код",chrome,CODE_ART,32,_open_code)
 		_art_button("close","Закрыть",chrome,CLOSE_ART,32,_close)
 	var title := _row()
-	if mode == "home":
-		var heading := _label("Ноутбук",true)
-		title.add_child(heading)
-		title.hide()
-	else:
-		var back := _button("back","‹  Все скрипты",title,_go_home)
-		if mode != "code":
-			back.custom_minimum_size.x = 143
-			var gutter := Control.new()
-			gutter.custom_minimum_size.x = 137
-			title.add_child(gutter)
-		_add_name_field(title)
-		if mode != "code":
-			_name_entry.remove_theme_font_override(&"font")
-			_name_entry.add_theme_font_size_override(&"font_size",25)
-		if _is_carrier(host_id):
-			_picture(title,icons.entity(view,host_id),36)
-	if mode == "home":
-		_art_button("close","Закрыть",title,CLOSE_ART,32,_close)
+	var back := _button("back","‹  Все скрипты",title,_go_home)
+	back.custom_minimum_size.x = 130
+	_add_name_field(title)
+	if mode != "code":
+		_name_entry.remove_theme_font_override(&"font")
+		_name_entry.add_theme_font_size_override(&"font_size",19 if embedded else 25)
+	if _is_carrier(host_id):
+		_picture(title,icons.entity(view,host_id),36)
+	if embedded and mode != "code":
+		_art_button("code","Код",title,CODE_ART,32,_open_code)
 	match mode:
-		"home":
-			_show_script_list()
 		"edit","action_choice","condition_choice","scope_choice","event_choice":
 			var workspace := _row()
-			_add_toolbox(workspace)
-			var cards := _workbench_surface(workspace)
+			var work := workspace
+			if embedded:
+				workspace.alignment = BoxContainer.ALIGNMENT_CENTER
+				work = HBoxContainer.new()
+				work.add_theme_constant_override(&"separation",10)
+				workspace.add_child(work)
+				var bounds: Control = _wm.window_for("scripts")
+				var center_width := func():
+					work.custom_minimum_size.x = clampf(bounds.size.x - 46.0,0.0,670.0)
+				bounds.resized.connect(center_width)
+				workspace.tree_exiting.connect(func():
+					if is_instance_valid(bounds) and bounds.resized.is_connected(center_width):
+						bounds.resized.disconnect(center_width))
+				center_width.call()
+			_add_toolbox(work)
+			var cards := _workbench_surface(work)
 			_show_draft_cards(cards)
-			workspace.custom_minimum_size.y = 380
-			var footer := _row()
+			workspace.custom_minimum_size.y = 258 if embedded else 380
+			var footer := _editor_footer(embedded)
 			var spacer := Control.new()
 			spacer.size_flags_horizontal = SIZE_EXPAND_FILL
 			footer.add_child(spacer)
@@ -583,12 +627,23 @@ func _screen(next: String) -> void:
 			_code.code_completion_prefixes = ["."," "]
 			_code.code_completion_requested.connect(_complete)
 			_content.add_child(_code)
-			var footer := _row()
+			var footer := _editor_footer(embedded)
 			_error = _label("")
 			_error.size_flags_horizontal = SIZE_EXPAND_FILL
 			footer.add_child(_error)
 			_button("done","Готово",footer,_accept_code,true)
 	_layout_window.call_deferred()
+
+
+func _editor_footer(embedded: bool) -> HBoxContainer:
+	if not embedded:
+		return _row()
+	var footer: VBoxContainer = _wm.window_for("scripts").footer
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation",7)
+	footer.add_child(row)
+	footer.show()
+	return row
 
 
 func _icon(key: String) -> Texture2D:
@@ -762,7 +817,7 @@ func _workbench_surface(parent: Control) -> VBoxContainer:
 	var cards := VBoxContainer.new()
 	cards.mouse_filter = MOUSE_FILTER_IGNORE
 	cards.size_flags_horizontal = SIZE_EXPAND_FILL
-	cards.add_theme_constant_override(&"separation",22)
+	cards.add_theme_constant_override(&"separation",12 if _desktop_session else 22)
 	body.add_child(cards)
 	track.draw.connect(func():
 		if cards.get_child_count() < 3:
@@ -782,20 +837,22 @@ func _workbench_surface(parent: Control) -> VBoxContainer:
 
 func _add_toolbox(parent: Control) -> void:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 272
+	panel.custom_minimum_size.x = 156 if _desktop_session else 272
 	var surface := _skin(Color("#f9e6f1"),Color("#e6b9d1"),14)
-	surface.set_content_margin_all(9)
+	surface.set_content_margin_all(6 if _desktop_session else 9)
 	panel.add_theme_stylebox_override(&"panel",surface)
 	parent.add_child(panel)
 	var tabs := VBoxContainer.new()
-	tabs.add_theme_constant_override(&"separation",4)
+	tabs.add_theme_constant_override(&"separation",2 if _desktop_session else 4)
 	panel.add_child(tabs)
 	for pair in [["events","События"],["creatures","Существа"],["objects","Предметы"],["commands","Действия"],["parameters","Параметры"]]:
 		var active: bool = pair[0] == _toolbox_tab
-		var tab := _button("tools_"+pair[0],pair[1]+("   ▾" if active else "   ›"),tabs,_select_toolbox.bind(pair[0]),false,APPROVED_TOOL_ART[pair[0]])
+		var tab := _button("tools_"+pair[0],pair[1]+("   −" if active else "   ›"),tabs,_select_toolbox.bind(pair[0]),false,APPROVED_TOOL_ART[pair[0]])
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tab.custom_minimum_size.y = 34
-		tab.add_theme_constant_override(&"icon_max_width",27)
+		tab.custom_minimum_size.y = 27 if _desktop_session else 34
+		tab.add_theme_constant_override(&"icon_max_width",21 if _desktop_session else 27)
+		if _desktop_session:
+			tab.add_theme_font_size_override(&"font_size",14)
 		tab.add_theme_constant_override(&"h_separation",8)
 		var base := _skin(Color("#fff9fc") if active else Color.TRANSPARENT,Color("#e9c3d7") if active else Color.TRANSPARENT,8)
 		base.content_margin_top = 2
@@ -812,7 +869,7 @@ func _add_toolbox(parent: Control) -> void:
 		_toolbox_view.add_theme_constant_override(&"separation",3)
 		scroll.add_child(_toolbox_view)
 		_show_tools()
-		scroll.custom_minimum_size.y = minf(160,_toolbox_view.get_combined_minimum_size().y)
+		scroll.custom_minimum_size.y = minf(104 if _desktop_session else 160,_toolbox_view.get_combined_minimum_size().y)
 
 
 func _show_tools() -> void:
@@ -864,12 +921,12 @@ func _set_tool_host(id: String) -> void:
 
 func _tool(id: String, caption: String, icon: Texture2D, slot: String, action: Callable) -> void:
 	var button := _button("tool_"+id,caption,_toolbox_view,action,false,icon)
-	button.custom_minimum_size = Vector2(134,33)
+	button.custom_minimum_size = Vector2(134,29 if _desktop_session else 33)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button.add_theme_constant_override(&"icon_max_width",24)
+	button.add_theme_constant_override(&"icon_max_width",21 if _desktop_session else 24)
 	button.add_theme_constant_override(&"h_separation",3)
-	button.add_theme_font_size_override(&"font_size",15)
+	button.add_theme_font_size_override(&"font_size",14 if _desktop_session else 15)
 	var colors: Array = YUKI_BLOCKS[_toolbox_tab]
 	button.add_theme_stylebox_override(&"normal",_skin(colors[0].lerp(WHITE,.72),colors[1].lerp(WHITE,.65),8))
 	button.set_drag_forwarding(_drag_tool.bind(button,slot,action),func(_at: Vector2,_data: Variant): return false,func(_at: Vector2,_data: Variant): pass)
@@ -958,6 +1015,7 @@ func _event_options() -> void:
 func _popup(title: String, width: float, dismiss: Callable) -> VBoxContainer:
 	_palette = PanelContainer.new()
 	_palette.name = "YukiPalette"
+	_palette.z_index = 4
 	add_child(_palette)
 	_palette.custom_minimum_size.x = width
 	_palette.add_theme_stylebox_override(&"panel",_texture_skin(FRAME,24,19,17))
@@ -1017,12 +1075,12 @@ func _options() -> void:
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
 		return
 	if _selected == "bank":
-		var list := _popup("Параметры",844,_screen.bind("edit"))
+		var list := _popup("Параметры",430 if _desktop_session else 844,_screen.bind("edit"))
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		list.add_child(scroll)
 		var grid := GridContainer.new()
-		grid.columns = 4
+		grid.columns = 2 if _desktop_session else 4
 		grid.add_theme_constant_override(&"h_separation",6)
 		grid.add_theme_constant_override(&"v_separation",5)
 		scroll.add_child(grid)
@@ -1037,7 +1095,7 @@ func _options() -> void:
 				b.custom_minimum_size = Vector2(189,41)
 				b.add_theme_constant_override(&"h_separation",7)
 				b.add_theme_font_size_override(&"font_size",14)
-		scroll.custom_minimum_size.y = minf(242,ceilf(grid.get_child_count()/4.0)*49)
+		scroll.custom_minimum_size.y = minf(242,ceilf(float(grid.get_child_count())/grid.columns)*49)
 		if grid.get_child_count() == 0:
 			_section(list,"Больше параметров нет")
 		return
@@ -1677,22 +1735,69 @@ func _script_row(parent: Control, key: String, entry: Dictionary, drag: bool, at
 		trash.size_flags_vertical = SIZE_SHRINK_CENTER
 
 
-func _desktop_switch(app: String) -> void:
+func _toggle_desktop_app(app: String) -> void:
+	if _wm.is_open(app) and _wm.active == app:
+		_wm.minimize(app)
+	elif _wm.windows.has(app):
+		_wm.focus_app(app)
+	else:
+		_spawn_app(app)
+
+
+func _clear_app(body: Control) -> void:
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+
+
+func _focus_desktop_app(app: String) -> void:
 	_desktop_app = app
+	for id in ["scripts","notes","gallery","messages","wallpaper","trash"]:
+		var button := _desktop_controls.get("desktop_" + id) as Button
+		if is_instance_valid(button):
+			var sty := button.get_theme_stylebox(&"normal") as StyleBoxFlat
+			sty.shadow_color = Color("#d6a0f4be") if _wm.is_open(id) else Color.TRANSPARENT
+			sty.shadow_size = 5 if _wm.is_open(id) else 0
+			sty.set_border_width_all(2 if id == app else 1)
+
+
+func _closed_desktop_app(app: String) -> void:
+	if app != "scripts":
+		return
+	# Keep the persistent editor alive before the old window is freed.
+	if _shell.get_parent() != self:
+		_shell.reparent(self,false)
+		_shell.hide()
 	_screen("home")
 
 
-func _desktop_toggle(app: String) -> void:
-	_desktop_switch("" if _desktop_app == app else app)
-
-
-func _desktop_title(parent: Control) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation",12)
-	parent.add_child(row)
-	return row
-
-
+func _spawn_app(app: String) -> void:
+	var specs := {
+		"scripts":["Скрипты",CODE_ART,Color("#d8ceff"),Vector2(605,458)],
+		"gallery":["Галерея",GALLERY_ART,Color("#ccf6e8"),Vector2(615,447)],
+		"notes":["Заметки",NOTES_ART,Color("#ffe6bd"),Vector2(615,396)],
+		"messages":["Сообщения",MESSAGES_ART,Color("#ffcee8"),Vector2(615,450)],
+		"wallpaper":["Обои",START_SIGIL,Color("#e0caff"),Vector2(590,416)],
+		"trash":["Корзина",BIN,Color("#ffdaef"),Vector2(600,411)],
+	}
+	var spec: Array = specs[app]
+	var window: Control = _wm.spawn(app,spec[0],spec[1],spec[2],spec[3],Vector2(448,290))
+	var body: Control = window.body
+	match app:
+		"scripts":
+			_fill_scripts()
+		"wallpaper":
+			_wallpaper_app(body)
+		_:
+			var program := JournalApps.new()
+			program.name = "YukiJournalApp"
+			program.embedded = true
+			body.add_child(program)
+			match app:
+				"notes": program.show_notes()
+				"trash": program.show_trash()
+				"gallery": program.show_gallery()
+				_: program.show_messages()
 func _desktop_button(id: String, caption: String, parent: Control, action: Callable, art: Texture2D = null, active := false) -> Button:
 	var button := _button(id,caption,parent,action,false,art)
 	Prism.button(button,Prism.SELECTED if active else Prism.PAPER)
@@ -1730,68 +1835,23 @@ func _desktop_list(parent: Control, keys: Array, entries: Dictionary) -> void:
 		_script_row(list,key,entries[key],false,false)
 
 
-func _desktop_program(parent: Control) -> void:
-	if _desktop_app == "wallpaper":
-		_wallpaper_app(parent)
+func _fill_scripts() -> void:
+	var win: Control = _wm.window_for("scripts")
+	if not is_instance_valid(win):
 		return
-	if _desktop_app in ["notes","messages","trash","gallery"]:
-		var program := JournalApps.new()
-		program.name = "YukiJournalApp"
-		parent.add_child(program)
-		program.dismissed.connect(_desktop_switch.bind(""))
-		match _desktop_app:
-			"notes": program.show_notes()
-			"trash": program.show_trash()
-			"gallery": program.show_gallery()
-			_: program.show_messages()
-		return
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override(&"panel",Prism.window())
-	parent.add_child(frame)
-	var shell := VBoxContainer.new()
-	shell.add_theme_constant_override(&"separation",10)
-	frame.add_child(shell)
-	var caption := _desktop_title(shell)
-	Prism.badge(caption,CODE_ART,Color("#d0cbff"),38)
-	var name_label := _label("Скрипты")
-	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
-	Prism.heading(name_label,22)
-	caption.add_child(name_label)
-	var new_script := _desktop_button("new","+  Новый скрипт",caption,_new_script,null,true)
-	new_script.size_flags_vertical = SIZE_SHRINK_CENTER
-	var close := _desktop_button("close_app","×",caption,_desktop_switch.bind(""))
-	close.custom_minimum_size = Vector2(32,32)
-	close.size_flags_vertical = SIZE_SHRINK_CENTER
-	close.tooltip_text = "Закрыть окно"
-	var rule := ColorRect.new()
-	rule.color = Prism.EDGE
-	rule.custom_minimum_size.y = 1
-	rule.mouse_filter = MOUSE_FILTER_IGNORE
-	shell.add_child(rule)
+	var body: Control = win.body
+	_clear_app(body)
+	_clear_app(win.footer)
+	win.footer.hide()
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	body.add_child(actions)
+	_desktop_button("new","+  Новый скрипт",actions,_new_script,null,true)
 	var entries := _my_scripts()
-	_desktop_list(shell,entries.keys(),entries)
+	_desktop_list(body,entries.keys(),entries)
 
 
-func _wallpaper_app(parent: Control) -> void:
-	var frame := PanelContainer.new()
-	frame.size_flags_horizontal = SIZE_EXPAND_FILL
-	frame.size_flags_vertical = SIZE_EXPAND_FILL
-	frame.add_theme_stylebox_override(&"panel",Prism.window())
-	parent.add_child(frame)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override(&"separation",11)
-	frame.add_child(body)
-	var title := _desktop_title(body)
-	Prism.badge(title,START_SIGIL,Color("#e0caff"),38)
-	var label := _label("Обои")
-	Prism.heading(label,22)
-	label.size_flags_horizontal = SIZE_EXPAND_FILL
-	title.add_child(label)
-	var close := _desktop_button("close_wallpaper","×",title,_desktop_switch.bind(""))
-	close.tooltip_text = "Закрыть окно"
-	close.size_flags_vertical = SIZE_SHRINK_CENTER
-	body.add_child(Prism.divider())
-
+func _wallpaper_app(body: Control) -> void:
 	var stage := PanelContainer.new()
 	stage.add_theme_stylebox_override(&"panel",Prism.preview_well())
 	stage.size_flags_vertical = SIZE_EXPAND_FILL
@@ -1832,15 +1892,24 @@ func _choose_wallpaper(index: int) -> void:
 	var config := ConfigFile.new()
 	config.set_value("desktop","wallpaper",index)
 	config.save(DESKTOP_PREFS)
-	_screen("home")
+	_desktop_wallpaper.texture = WALLPAPERS[index]
+	_shade.color = _desktop_surround()
+	var win: Control = _wm.window_for("wallpaper")
+	if is_instance_valid(win):
+		_clear_app(win.body)
+		_wallpaper_app(win.body)
+	_refresh_desktop_backdrop()
 
 
-func _show_script_list() -> void:
+func _build_desktop() -> void:
 	var screen := Control.new()
-	screen.size_flags_vertical = SIZE_EXPAND_FILL
+	_desktop = screen
+	screen.mouse_filter = MOUSE_FILTER_IGNORE
 	screen.clip_contents = true
-	_content.add_child(screen)
+	add_child(screen)
+	move_child(screen,1)
 	var wallpaper := TextureRect.new()
+	_desktop_wallpaper = wallpaper
 	wallpaper.texture = WALLPAPERS[_wallpaper_index]
 	wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -1855,6 +1924,7 @@ func _show_script_list() -> void:
 
 	var light := _light_wallpaper()
 	var border := Panel.new()
+	border.name = "DesktopRim"
 	border.mouse_filter = MOUSE_FILTER_IGNORE
 	border.add_theme_stylebox_override(&"panel",Prism.plate(Color.TRANSPARENT,Color("#91648649") if light else Color("#ffe7f756"),24,0))
 	_desktop_ui.add_child(border)
@@ -1866,6 +1936,7 @@ func _show_script_list() -> void:
 
 	var time_chip := PanelContainer.new()
 	time_chip.mouse_filter = MOUSE_FILTER_IGNORE
+	time_chip.name = "DesktopTime"
 	time_chip.add_theme_stylebox_override(&"panel",Prism.plate(Color("#fff9fbe0"),Color("#aa78915e"),10,7) if light else Prism.plate(Color("#3a1c43ac"),Color("#ffe3fb72"),10,7))
 	_desktop_ui.add_child(time_chip)
 	time_chip.anchor_left = .078
@@ -1878,6 +1949,7 @@ func _show_script_list() -> void:
 	time_chip.add_child(_desktop_clock)
 
 	var desktop_exit := _desktop_button("desktop_exit","×",_desktop_ui,_close)
+	desktop_exit.z_index = 3
 	Prism.button(desktop_exit,Color("#fff5fbe4"),Color("#fffbff"),11,4)
 	desktop_exit.tooltip_text = "Закрыть ноутбук"
 	desktop_exit.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
@@ -1885,17 +1957,14 @@ func _show_script_list() -> void:
 	desktop_exit.offset_right = -22
 	desktop_exit.offset_top = 20
 
-	if _desktop_app != "":
-		var window_slot := VBoxContainer.new()
-		window_slot.mouse_filter = MOUSE_FILTER_IGNORE
-		_desktop_ui.add_child(window_slot)
-		window_slot.set_anchor(SIDE_LEFT,.078)
-		window_slot.set_anchor(SIDE_RIGHT,.587 if _desktop_app == "scripts" else .70)
-		window_slot.set_anchor(SIDE_TOP,.19 if _desktop_app == "scripts" else .115)
-		window_slot.set_anchor(SIDE_BOTTOM,.775 if _desktop_app == "scripts" else .835)
-		_desktop_program(window_slot)
+	_wm = WindowManager.new()
+	_desktop_ui.add_child(_wm)
+	_wm.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_wm.app_focused.connect(_focus_desktop_app)
+	_wm.app_closed.connect(_closed_desktop_app)
 
 	var taskbar := PanelContainer.new()
+	taskbar.name = "DesktopDock"
 	var glass := Prism.glass(22,9)
 	if light:
 		glass.bg_color = Color("#fff7f9a6")
@@ -1918,10 +1987,11 @@ func _show_script_list() -> void:
 		["messages","Сообщения",MESSAGES_ART,Color("#ffcee8")],
 		["wallpaper","Обои",START_SIGIL,Color("#e0caff")],
 	]:
-		var button := _desktop_shortcut("desktop_" + app[0],app[1],app[2],dock,_desktop_toggle.bind(app[0]),app[3],_desktop_app == app[0])
+		var button := _desktop_shortcut("desktop_" + app[0],app[1],app[2],dock,_toggle_desktop_app.bind(app[0]),app[3],_desktop_app == app[0])
 		_controls["task_" + app[0]] = button
 
 	var recycle := VBoxContainer.new()
+	recycle.z_index = 2
 	_desktop_ui.add_child(recycle)
 	recycle.alignment = BoxContainer.ALIGNMENT_CENTER
 	recycle.add_theme_constant_override(&"separation",3)
@@ -1930,7 +2000,7 @@ func _show_script_list() -> void:
 	recycle.offset_right = -20
 	recycle.offset_top = -97
 	recycle.offset_bottom = -24
-	var trash := _desktop_shortcut("desktop_trash","Корзина",BIN,recycle,_desktop_toggle.bind("trash"),Color("#ffdaef"),_desktop_app == "trash")
+	var trash := _desktop_shortcut("desktop_trash","Корзина",BIN,recycle,_toggle_desktop_app.bind("trash"),Color("#ffdaef"),_desktop_app == "trash")
 	trash.size_flags_horizontal = SIZE_SHRINK_CENTER
 	var label := _label("Корзина")
 	label.mouse_filter = MOUSE_FILTER_IGNORE
@@ -1940,6 +2010,26 @@ func _show_script_list() -> void:
 	label.add_theme_constant_override(&"shadow_offset_y",2)
 	label.add_theme_font_size_override(&"font_size",12)
 	recycle.add_child(label)
+
+	label.name = "RecycleTitle"
+	_desktop_controls = _controls.duplicate()
+	_layout_window()
+
+
+func _refresh_desktop_backdrop() -> void:
+	var light := _light_wallpaper()
+	_desktop_clock.add_theme_color_override(&"font_color",Prism.INK if light else Color("#fff6ff"))
+	_desktop_ui.get_node("DesktopTime").add_theme_stylebox_override("panel",Prism.plate(Color("#fff9fbe0"),Color("#aa78915e"),10,7) if light else Prism.plate(Color("#3a1c43ac"),Color("#ffe3fb72"),10,7))
+	_desktop_ui.get_node("DesktopRim").add_theme_stylebox_override("panel",Prism.plate(Color.TRANSPARENT,Color("#91648649") if light else Color("#ffe7f756"),24,0))
+	var glass := Prism.glass(22,9)
+	if light:
+		glass.bg_color = Color("#fff7f9a6")
+		glass.border_color = Color("#fffaff")
+		glass.shadow_color = Color("#4c28492e")
+	_desktop_ui.get_node("DesktopDock").add_theme_stylebox_override("panel",glass)
+	var recycle := _desktop_ui.find_child("RecycleTitle",true,false) as Label
+	recycle.add_theme_color_override("font_color",Prism.INK if light else WHITE)
+	recycle.add_theme_color_override("font_shadow_color",Color("#fff4fb") if light else Color("#381a47"))
 
 
 func _transfer_view() -> void:
@@ -2097,8 +2187,11 @@ func _use_book() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not _drag_key.is_empty():
-		_stop_drag()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if not _drag_key.is_empty():
+			_stop_drag()
+		if is_instance_valid(_wm):
+			_wm.release_pointer()
 
 
 func _go_home() -> void:
@@ -2336,6 +2429,9 @@ func _finish_pick(selected := false) -> void:
 func _close() -> void:
 	_finish_opening()
 	_stop_drag()
+	if is_instance_valid(_wm):
+		_wm.release_pointer()
+	_desktop_session = false
 	_item_context = ""
 	if _paused_for_pick:
 		view.pause_world.finish()
@@ -2687,6 +2783,10 @@ func route(event: InputEvent) -> bool:
 		if _opening_t >= 0.0 and event is InputEventMouse:
 			get_viewport().set_input_as_handled()
 			return true
+		if _desktop_session and is_instance_valid(_desktop) and _desktop.visible and event is InputEventMouse:
+			if not is_instance_valid(_palette) and _wm.pointer(event):
+				get_viewport().set_input_as_handled()
+				return true
 		if key == KEY_ESCAPE:
 			if mode in ["action_choice","condition_choice","event_choice"]:
 				_screen("edit")
@@ -2730,6 +2830,10 @@ func route(event: InputEvent) -> bool:
 	_scopes.clear()
 	_desktop_app = "scripts"
 	_screen("home")
+	if not _wm.windows.has("scripts"):
+		_spawn_app("scripts")
+	else:
+		_wm.focus_app("scripts")
 	_start_opening()
 	get_viewport().set_input_as_handled()
 	return true

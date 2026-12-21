@@ -2,6 +2,8 @@ extends PanelContainer
 ## Native read-only programs for Yuki's notes and private conversations.
 signal dismissed
 
+var embedded := false
+
 const Prism = preload("res://ui/meadows_slice/meadow_yuki_prism.gd")
 const BOOK = preload("res://assets/meadows_slice/ui/notebook/notes_app.svg")
 const BIN = preload("res://assets/meadows_slice/ui/notebook/bin.svg")
@@ -70,7 +72,7 @@ func _ready() -> void:
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override("panel",Prism.window())
+	add_theme_stylebox_override("panel",StyleBoxEmpty.new() if embedded else Prism.window())
 	_rebuild()
 	hide()
 
@@ -123,26 +125,27 @@ func _rebuild() -> void:
 	_shell.add_theme_constant_override("separation",13)
 	add_child(_shell)
 
-	var titlebar := HBoxContainer.new()
-	titlebar.add_theme_constant_override("separation",11)
-	_shell.add_child(titlebar)
-	var app: Array = {
-		"notes":[BOOK,"Заметки",Color("#ffe6bd")],
-		"messages":[CHAT,"Сообщения",Color("#ffcee8")],
-		"trash":[BIN,"Корзина",Color("#ffdaef")],
-		"gallery":[GALLERY_ART,"Галерея",Color("#ccf6e8")],
-	}[_mode]
-	Prism.badge(titlebar,app[0],app[2],38)
-	var caption := _label(app[1],22,true)
-	caption.size_flags_horizontal = SIZE_EXPAND_FILL
-	titlebar.add_child(caption)
-	var close := _button("×",false)
-	close.custom_minimum_size = Vector2(32,32)
-	close.size_flags_vertical = SIZE_SHRINK_CENTER
-	close.tooltip_text = "Закрыть"
-	close.pressed.connect(func(): hide(); dismissed.emit())
-	titlebar.add_child(close)
-	_shell.add_child(Prism.divider())
+	if not embedded:
+		var titlebar := HBoxContainer.new()
+		titlebar.add_theme_constant_override("separation",11)
+		_shell.add_child(titlebar)
+		var app: Array = {
+			"notes":[BOOK,"Заметки",Color("#ffe6bd")],
+			"messages":[CHAT,"Сообщения",Color("#ffcee8")],
+			"trash":[BIN,"Корзина",Color("#ffdaef")],
+			"gallery":[GALLERY_ART,"Галерея",Color("#ccf6e8")],
+		}[_mode]
+		Prism.badge(titlebar,app[0],app[2],38)
+		var caption := _label(app[1],22,true)
+		caption.size_flags_horizontal = SIZE_EXPAND_FILL
+		titlebar.add_child(caption)
+		var close := _button("×",false)
+		close.custom_minimum_size = Vector2(32,32)
+		close.size_flags_vertical = SIZE_SHRINK_CENTER
+		close.tooltip_text = "Закрыть"
+		close.pressed.connect(func(): hide(); dismissed.emit())
+		titlebar.add_child(close)
+		_shell.add_child(Prism.divider())
 
 	match _mode:
 		"gallery": _draw_gallery(_shell)
