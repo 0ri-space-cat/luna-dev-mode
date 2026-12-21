@@ -23,6 +23,16 @@ const ROOMS := {
 	"coral": ["#fce2da","#fff1eb","#e8b3a5","#fff8f3b8","#fff4ed00","#d9826d7a","#efa49300","#ae6e5d35","#ffe0d5","#fffbf6","#dfa38f6c","#b26d5b40","#fff0e8"],
 	"pearl": ["#ede5ed","#f9f4f6","#cbc0d0","#fffafcb8","#fff6fc00","#ad9bb27a","#d2c2d400","#8d7b9535","#f0e7f0","#fff8fd","#c6b6cc6c","#8a738c40","#f8f0f7"],
 }
+# Paper and track for the three lower indicators. Fills keep their semantic colours.
+const METER_SURFACES := {
+	"solar": [Warm.PAPER,Color("#ead2a4")],
+	"rose": [Color("#fff1f5"),Color("#e9cad7")],
+	"lilac": [Color("#f4edff"),Color("#ddd0ed")],
+	"sky": [Color("#ebf7ff"),Color("#cbdfeb")],
+	"mint": [Color("#eaf9f2"),Color("#c8e1d5")],
+	"coral": [Color("#fff1eb"),Color("#edd2c8")],
+	"pearl": [Color("#f6f1f7"),Color("#ded3e1")],
+}
 const FULL := Vector2(702,461)
 const EMPTY_CAPSULE := Vector2(702,335)
 const OCCUPIED_CAPSULE := Vector2(702,422)
@@ -270,6 +280,10 @@ func _apply_room_theme(palette: String) -> void:
 	queue_redraw()
 
 
+func _meter_surfaces() -> Array:
+	return METER_SURFACES[_window_palette]
+
+
 func _shell_color(original: Color) -> Color:
 	return ToolColors.frame_color(original,_window_palette)
 
@@ -421,11 +435,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 	var values := [_health,_satiety,_mood]
+	var surfaces := _meter_surfaces()
 	for i in values.size():
 		var x := 27 + 215*i
-		draw_style_box(Warm.plate(Warm.PAPER,_shell_color(Color("#c9814e")),7),Rect2(x,325,211,65))
+		draw_style_box(Warm.plate(surfaces[0],_shell_color(Color("#c9814e")),7),Rect2(x,325,211,65))
 		var trough := Rect2(x+12,367,186,10)
-		draw_style_box(Warm.plate(Color("#ead2a4"),Color.TRANSPARENT,4,0),trough)
+		draw_style_box(Warm.plate(surfaces[1],Color.TRANSPARENT,4,0),trough)
 		var fill := trough.grow(-1.0)
 		fill.size.x *= values[i]
 		if fill.size.x > 0.0:

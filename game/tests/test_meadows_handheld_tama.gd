@@ -54,11 +54,19 @@ func _test() -> void:
 	assert(shell._window_palette == "sky")
 	assert(shell._room_wash.gradient.colors != warm_room and shell._room_color(8) != Color("#ffebbd"))
 	var checked := {}
+	var meter_pairs := {}
+	var care_fill: Color = shell._care["treat"].get_theme_stylebox("normal").bg_color
+	var close_fill: Color = shell._close.get_theme_stylebox("normal").bg_color
 	for theme: String in tools.ToolColors.IDS:
 		shell._apply_room_theme(theme)
 		var stage_color: Color = shell._room_wash.gradient.colors[2]
 		assert(not checked.has(stage_color))
 		checked[stage_color] = true
+		var pair: Array = shell._meter_surfaces()
+		assert(not meter_pairs.has(pair) and pair[0] != pair[1])
+		assert(shell._care["treat"].get_theme_stylebox("normal").bg_color == care_fill)
+		assert(shell._close.get_theme_stylebox("normal").bg_color == close_fill)
+		meter_pairs[pair] = true
 	shell.set_tool_colors(tools.tool_colors)
 	assert(hud.showcase_tool_art(BALL) != clean_ball and hud.showcase_tool_art(TOOL) != clean_handheld)
 	assert(hud.showcase_tool_art(TOOL).get_image().get_pixel(0,0).a == 0.0)
