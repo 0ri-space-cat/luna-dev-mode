@@ -1,112 +1,102 @@
 extends Control
-## The case, hinge and screen share one perspective projection.
-const COVER = preload("res://assets/meadows_slice/ui/notebook/restored/cover.webp")
-const KEYS = preload("res://assets/meadows_slice/ui/notebook/restored/keys.webp")
-const CASE := Color("#fff4fb")
-const EDGE := Color("#8b5078")
-const PINK := Color("#ed83be")
-const DURATION := 0.88
-var _time := 0.0
-var _anchor := Vector2.ZERO
-var _destination := Rect2()
-var _paper: Texture2D
+## Original opening keyframes, isolated from the static reference meadow.
+const START_UI := 2.00
+const END_CROSSFADE := 2.21
+const REVEAL_SCRIPTS := 2.42
+const FINISH := 2.70
+const BASE_SIZE := Vector2(1280.0,720.0)
+const ATLAS := [
+	preload("res://assets/meadows_slice/ui/notebook/restored/opening-0.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/opening-1.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/opening-2.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/opening-3.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/restored/opening-4.webp"),
+]
+const FRAMES := [
+	null,
+	null,
+	null,
+	null,
+	null,
+	null,
+	null,
+	null,
+	[0, 0, 0, 238, 135, 360, 584, 238, 135],
+	[0, 240, 0, 284, 159, 360, 545, 284, 159],
+	[0, 526, 0, 324, 182, 360, 514, 324, 182],
+	[0, 852, 0, 360, 209, 360, 484, 360, 209],
+	[0, 1214, 0, 390, 227, 358, 465, 390, 227],
+	[0, 0, 229, 414, 238, 360, 454, 414, 238],
+	[0, 416, 229, 433, 256, 359, 440, 433, 256],
+	[0, 851, 229, 450, 260, 360, 434, 450, 260],
+	[0, 1303, 229, 464, 268, 360, 428, 464, 268],
+	[0, 0, 499, 480, 272, 360, 424, 480, 272],
+	[0, 482, 499, 492, 280, 360, 418, 492, 280],
+	[0, 976, 499, 500, 281, 360, 416, 500, 281],
+	[0, 0, 782, 502, 280, 360, 416, 502, 280],
+	[0, 504, 782, 507, 280, 360, 416, 507, 280],
+	[0, 1013, 782, 507, 282, 360, 416, 507, 282],
+	[0, 0, 1066, 507, 282, 360, 416, 507, 282],
+	[0, 509, 1066, 507, 277, 360, 421, 507, 277],
+	[0, 1018, 1066, 507, 278, 360, 420, 507, 278],
+	[0, 0, 1350, 507, 279, 360, 419, 507, 279],
+	[0, 509, 1350, 509, 275, 358, 419, 509, 275],
+	[0, 1020, 1350, 507, 275, 360, 418, 507, 275],
+	[1, 0, 0, 508, 271, 360, 418, 508, 271],
+	[1, 510, 0, 505, 268, 362, 420, 505, 268],
+	[1, 1017, 0, 503, 264, 364, 418, 503, 264],
+	[1, 0, 273, 499, 270, 368, 408, 499, 270],
+	[1, 501, 273, 498, 294, 370, 380, 498, 294],
+	[1, 1001, 273, 498, 319, 370, 351, 498, 319],
+	[1, 0, 594, 496, 341, 372, 324, 496, 341],
+	[1, 498, 594, 496, 362, 372, 298, 496, 362],
+	[1, 996, 594, 498, 380, 374, 276, 498, 380],
+	[1, 0, 976, 498, 396, 376, 258, 498, 396],
+	[1, 500, 976, 497, 406, 377, 244, 497, 406],
+	[1, 999, 976, 498, 408, 378, 234, 498, 408],
+	[1, 0, 1386, 494, 414, 380, 228, 494, 414],
+	[1, 496, 1386, 494, 413, 380, 225, 494, 413],
+	[1, 992, 1386, 492, 411, 382, 224, 492, 411],
+	[2, 0, 0, 490, 405, 382, 225, 490, 405],
+	[2, 492, 0, 488, 404, 382, 226, 488, 404],
+	[2, 982, 0, 486, 402, 384, 226, 486, 402],
+	[2, 0, 407, 486, 398, 384, 228, 486, 398],
+	[2, 488, 407, 486, 400, 384, 226, 486, 400],
+	[2, 976, 407, 486, 400, 384, 226, 486, 400],
+	[2, 0, 809, 486, 400, 384, 226, 486, 400],
+	[2, 488, 809, 486, 399, 384, 227, 486, 399],
+	[2, 976, 809, 486, 399, 384, 227, 486, 399],
+	[2, 0, 1211, 486, 402, 384, 224, 486, 402],
+	[2, 488, 1211, 490, 404, 382, 226, 490, 404],
+	[2, 980, 1211, 516, 428, 366, 218, 516, 428],
+	[3, 0, 0, 578, 482, 332, 202, 578, 482],
+	[3, 580, 0, 666, 543, 282, 176, 666, 543],
+	[3, 0, 545, 760, 559, 220, 150, 774, 569],
+	[3, 762, 545, 760, 532, 184, 118, 858, 601],
+	[3, 0, 1106, 760, 520, 158, 80, 934, 639],
+	[3, 762, 1106, 760, 522, 148, 43, 984, 676],
+	[4, 0, 0, 760, 551, 148, 6, 984, 713],
+]
+const SHADE := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0219, 0.0355, 0.055, 0.0708, 0.0915, 0.1007, 0.1071, 0.12, 0.1208, 0.1261, 0.129, 0.1364, 0.1361, 0.1362, 0.1361, 0.1378, 0.1374, 0.1375, 0.1374, 0.1379, 0.1377, 0.1378, 0.1378, 0.1381, 0.1379, 0.1381, 0.1381, 0.1379, 0.1381, 0.1379, 0.1379, 0.1379, 0.1381, 0.1381, 0.1381, 0.1381, 0.1383, 0.1382, 0.1382, 0.1382, 0.1382, 0.1382, 0.1382, 0.1382, 0.1382, 0.1382, 0.1457, 0.1479, 0.1713, 0.2024, 0.2452, 0.2857, 0.3333, 0.3803, 0.401]
 
 
-func present(time: float, anchor: Vector2, dest: Rect2, wallpaper: Texture2D) -> void:
-	_time = time
-	_anchor = anchor
-	_destination = dest
-	_paper = wallpaper
+var _frame := 0
+
+func present(time: float) -> void:
+	_frame = clampi(int(time * 30.0),0,FRAMES.size()-1)
 	queue_redraw()
 
 
+func darkness() -> float:
+	return float(SHADE[_frame]) * 0.76
+
+
 func _draw() -> void:
-	var rise := smoothstep(0.0, 0.17, _time)
-	var turn := smoothstep(0.12, 0.54, _time)
-	var zoom := smoothstep(0.56, DURATION, _time)
-	var center := _anchor.lerp(size * Vector2(0.5, 0.59), rise)
-	var scale_px := lerpf(28.0, 111.0, rise) * minf(size.x / 1100.0, 1.0)
-	var pitch := lerpf(0.61, 0.38, turn)
-	var yaw := lerpf(-0.15, -0.07, turn)
-	var angle := turn * 1.84
-	var deck := _quad(center, scale_px, pitch, yaw, 0.0, false)
-	var bottom := deck.duplicate()
-	for i in bottom.size():
-		bottom[i] += Vector2(0.0, 3.5 * rise)
-	_poly(bottom, PINK.lightened(0.28), 1.0 - zoom)
-	_poly(deck, CASE, 1.0 - zoom, KEYS if _time > 0.12 else null)
-	var lid := _quad(center, scale_px, pitch, yaw, angle, true)
-	var screen_on := angle > pitch + 0.04
-	if screen_on:
-		# As the screen faces us its corners approach the actual UI bounds.
-		var rect := _destination
-		var goal := PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y),
-			rect.end, Vector2(rect.position.x, rect.end.y)])
-		for i in lid.size():
-			lid[i] = lid[i].lerp(goal[i], zoom)
-		_poly(lid, CASE, 1.0)
-		var bezel := _inset(lid, 0.93)
-		_poly(bezel, Color("#f8d7eb"), 1.0)
-		var awake := smoothstep(0.47, 0.62, _time)
-		if _paper != null:
-			_poly(bezel, Color.WHITE, zoom, _paper, false, false)
-		_boot(bezel, awake * (1.0 - zoom))
-	else:
-		_poly(lid, CASE, 1.0, COVER, true)
-
-
-func _quad(center: Vector2, scale_px: float, pitch: float, yaw: float, angle: float, lid: bool) -> PackedVector2Array:
-	var rect := PackedVector2Array([Vector2(-1.43, 1.53), Vector2(1.43, 1.53),
-		Vector2(1.43, 0.0), Vector2(-1.43, 0.0)])
-	var result := PackedVector2Array()
-	for p in rect:
-		var y := p.y * cos(angle)
-		var z := p.y * sin(angle) + (0.055 if lid else 0.0)
-		var ground := -sin(yaw) * p.x + cos(yaw) * y
-		var perspective := 1.0 / (1.0 - (ground * cos(pitch) + z * sin(pitch)) * 0.092)
-		result.append(center + Vector2(cos(yaw) * p.x + sin(yaw) * y,
-			ground * sin(pitch) - z * cos(pitch)) * scale_px * perspective)
-	return result
-
-
-func _poly(points: PackedVector2Array, tint: Color, opacity: float, tex: Texture2D = null,
-		reverse_y := false, outline := true) -> void:
-	if opacity < 0.005:
+	var info: Variant = FRAMES[_frame]
+	if info == null:
 		return
-	var color := Color(tint, opacity)
-	if tex == null:
-		draw_colored_polygon(points, color)
-	else:
-		var uv := PackedVector2Array([Vector2(0,0), Vector2(1,0), Vector2(1,1), Vector2(0,1)])
-		if reverse_y:
-			for i in uv.size():
-				uv[i].y = 1.0 - uv[i].y
-		draw_polygon(points, PackedColorArray([Color(Color.WHITE, opacity)]), uv, tex)
-	if outline:
-		var rim := points.duplicate()
-		rim.append(points[0])
-		draw_polyline(rim, Color(EDGE, opacity), 1.6, true)
-
-
-func _inset(points: PackedVector2Array, ratio: float) -> PackedVector2Array:
-	var center := (points[0] + points[1] + points[2] + points[3]) * 0.25
-	var result := PackedVector2Array()
-	for p in points:
-		result.append(center.lerp(p, ratio))
-	return result
-
-
-func _boot(points: PackedVector2Array, alpha: float) -> void:
-	var mid := (points[0] + points[1] + points[2] + points[3]) * 0.25
-	var s := points[0].distance_to(points[1]) * 0.074
-	var star := PackedVector2Array([Vector2(0,-s),Vector2(s*.22,-s*.22),Vector2(s*.76,0),
-		Vector2(s*.22,s*.22),Vector2(0,s),Vector2(-s*.22,s*.22),
-		Vector2(-s*.76,0),Vector2(-s*.22,-s*.22)])
-	for i in star.size():
-		star[i] += mid - Vector2(0,s*.32)
-	draw_colored_polygon(star, Color("#b25c99", alpha))
-	var colors := [Color("#ee84b4"),Color("#bd95e3"),Color("#92bce8"),Color("#8cdacb"),Color("#f4bd94")]
-	var left := mid + Vector2(-s*1.35,s*1.07)
-	for i in colors.size():
-		var ink: Color = colors[i]
-		draw_line(left + Vector2(i*s*.54,0),left + Vector2((i+1)*s*.54,0),Color(ink,alpha),2.8,true)
+	var ratio := minf(size.x / BASE_SIZE.x, size.y / BASE_SIZE.y)
+	var origin := (size - BASE_SIZE * ratio) * 0.5
+	var source := Rect2(info[1],info[2],info[3],info[4])
+	var dest := Rect2(origin + Vector2(info[5],info[6]) * ratio, Vector2(info[7],info[8]) * ratio)
+	draw_texture_rect_region(ATLAS[info[0]],dest,source,Color.WHITE,false,true)

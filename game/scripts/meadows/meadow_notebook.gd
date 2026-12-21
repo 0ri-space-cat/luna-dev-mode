@@ -56,6 +56,7 @@ var _wallpaper_index := 0
 var _opening: Control
 var _opening_t := -1.0
 var _desktop_script_frame: Control
+const DESKTOP_BEZEL = preload("res://assets/meadows_slice/ui/notebook/restored/desktop-bezel.webp")
 const DESKTOP_BEVEL = preload("res://assets/meadows_slice/ui/notebook/desktop_bevel.svg")
 const DESKTOP_TITLE = preload("res://assets/meadows_slice/ui/notebook/desktop_title.svg")
 const JournalApps = preload("res://ui/meadows_slice/meadow_yuki_journal_apps.gd")
@@ -141,19 +142,19 @@ func _process(delta: float) -> void:
 		return
 	_opening_t += minf(delta,0.12)
 	_present_opening()
-	if _opening_t >= 1.24:
+	if _opening_t >= Opening.FINISH:
 		_finish_opening()
 
 
 func _present_opening() -> void:
-	var anchor: Vector2 = view.actor.get_global_transform_with_canvas().origin - Vector2(0,48)
-	_opening.visible = _opening_t < 0.92
-	_opening.modulate.a = 1.0 - smoothstep(0.82,0.92,_opening_t)
-	_opening.present(_opening_t,anchor,_shell.get_global_rect(),WALLPAPERS[_wallpaper_index])
-	_shell.modulate.a = smoothstep(0.79,0.92,_opening_t)
-	_shade.modulate.a = smoothstep(0.05,0.63,_opening_t)
+	_opening.visible = _opening_t < Opening.END_CROSSFADE
+	var uncover := smoothstep(Opening.START_UI,Opening.END_CROSSFADE,_opening_t)
+	_opening.modulate.a = 1.0 - uncover
+	_opening.present(_opening_t)
+	_shell.modulate.a = uncover
+	_shade.modulate.a = lerpf(_opening.darkness() * 3.2,1.0,uncover)
 	if is_instance_valid(_desktop_script_frame):
-		var screen_progress := smoothstep(0.99,1.24,_opening_t)
+		var screen_progress := smoothstep(Opening.REVEAL_SCRIPTS,Opening.FINISH,_opening_t)
 		_desktop_script_frame.modulate.a = screen_progress
 		_desktop_script_frame.scale = Vector2.ONE * lerpf(0.94,1.0,screen_progress)
 		_desktop_script_frame.pivot_offset = _desktop_script_frame.size * 0.5
@@ -394,8 +395,17 @@ func _layout_window() -> void:
 		_shell.position = Vector2(size.x*.5 - width - 12,top).round()
 		_palette.position = Vector2(size.x*.5 + 12,top).round()
 		return
+	if mode == "home":
+		var extent := size - Vector2(0,0)
+		var unit := minf(extent.x / 1280.0,extent.y / 720.0)
+		var desktop_size := (Vector2(1280,720) * unit).round()
+		_shell.custom_minimum_size = Vector2.ZERO
+		_shell.size = desktop_size
+		_shell.position = ((size - desktop_size) * 0.5).round()
+		return
+	_shell.custom_minimum_size.y = 0.0
 	var editing := mode in ["edit","action_choice","condition_choice","scope_choice","event_choice"]
-	var w := 966.0 if mode == "home" else (1100.0 if editing else 860.0)
+	var w := 1100.0 if editing else 860.0
 	_shell.custom_minimum_size.x = minf(w,size.x - 24)
 	_shell.reset_size()
 	var y := (size.y - _shell.size.y) * .5 if mode == "home" or editing else size.y - _shell.size.y - 42
@@ -438,6 +448,13 @@ func _screen(next: String) -> void:
 	var picking := mode in ["host_pick","fox_pick"]
 	_shell.visible = not picking
 	_shade.visible = not picking
+	var border := _texture_skin(FRAME,24.0,23.0,19.0)
+	if mode == "home":
+		var clear := StyleBoxEmpty.new()
+		clear.set_content_margin_all(0)
+		_shell.add_theme_stylebox_override(&"panel",clear)
+	else:
+		_shell.add_theme_stylebox_override(&"panel",border)
 	if picking:
 		_pick_menu()
 		_layout_window.call_deferred()
@@ -458,11 +475,9 @@ func _screen(next: String) -> void:
 		_art_button("close","Закрыть",chrome,CLOSE_ART,32,_close)
 	var title := _row()
 	if mode == "home":
-		_picture(title,BOOK,36)
 		var heading := _label("Ноутбук",true)
-		heading.size_flags_horizontal = SIZE_EXPAND_FILL
-		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title.add_child(heading)
+		title.hide()
 	else:
 		var back := _button("back","‹  Все скрипты",title,_go_home)
 		if mode != "code":
@@ -1805,13 +1820,16 @@ func _choose_wallpaper(index: int) -> void:
 
 func _show_script_list() -> void:
 	var bezel := PanelContainer.new()
-	bezel.add_theme_stylebox_override(&"panel",_skin(Color("#6c315e"),Color("#e7a3d8"),12))
+	bezel.size_flags_vertical = SIZE_EXPAND_FILL
+	var aperture := StyleBoxEmpty.new()
+	aperture.set_content_margin_all(0)
+	bezel.add_theme_stylebox_override(&"panel",aperture)
 	_content.add_child(bezel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override(&"separation",0)
 	bezel.add_child(layout)
 	var screen := Control.new()
-	screen.custom_minimum_size.y = minf(406,maxf(292,size.y - 214))
+	screen.size_flags_vertical = SIZE_EXPAND_FILL
 	layout.add_child(screen)
 	var wallpaper := TextureRect.new()
 	wallpaper.texture = WALLPAPERS[_wallpaper_index]
@@ -1820,16 +1838,35 @@ func _show_script_list() -> void:
 	wallpaper.mouse_filter = MOUSE_FILTER_IGNORE
 	screen.add_child(wallpaper)
 	wallpaper.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	wallpaper.anchor_left = 0.025
+	wallpaper.anchor_right = 0.978
+	wallpaper.anchor_top = 0.031
+	wallpaper.anchor_bottom = 0.965
+	var frame_art := TextureRect.new()
+	frame_art.texture = DESKTOP_BEZEL
+	frame_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame_art.mouse_filter = MOUSE_FILTER_IGNORE
+	frame_art.z_index = 3
+	screen.add_child(frame_art)
+	frame_art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var desktop_exit := _desktop_button("desktop_exit","",screen,_close,CLOSE_ART)
+	desktop_exit.tooltip_text = "Закрыть ноутбук"
+	desktop_exit.z_index = 4
+	desktop_exit.set_anchors_preset(PRESET_TOP_RIGHT)
+	desktop_exit.offset_left = -65
+	desktop_exit.offset_right = -36
+	desktop_exit.offset_top = 34
+	desktop_exit.offset_bottom = 62
 	var desktop := HBoxContainer.new()
 	desktop.add_theme_constant_override(&"separation",11)
 	screen.add_child(desktop)
 	desktop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	desktop.offset_left = 11
-	desktop.offset_right = -11
-	desktop.offset_top = 10
-	desktop.offset_bottom = -8
+	desktop.anchor_left = 0.075
+	desktop.anchor_right = 0.964
+	desktop.anchor_top = 0.115
+	desktop.anchor_bottom = 0.884
 	var rail := VBoxContainer.new()
-	rail.custom_minimum_size.x = 100
+	rail.custom_minimum_size.x = 110
 	desktop.add_child(rail)
 	_desktop_shortcut("desktop_scripts","Скрипты",CODE_ART,rail,_desktop_switch.bind("scripts"),_desktop_app == "scripts")
 	_desktop_shortcut("desktop_gallery","Галерея",GALLERY_ART,rail,_desktop_switch.bind("gallery"),_desktop_app == "gallery")
@@ -1855,10 +1892,10 @@ func _show_script_list() -> void:
 		menu.add_theme_stylebox_override(&"panel",_texture_skin(DESKTOP_BEVEL,4,6,6))
 		screen.add_child(menu)
 		menu.set_anchors_preset(PRESET_BOTTOM_LEFT)
-		menu.offset_left = 3
-		menu.offset_right = 167
-		menu.offset_top = -210
-		menu.offset_bottom = 0
+		menu.anchor_left = 0.38
+		menu.anchor_right = 0.55
+		menu.offset_top = -255
+		menu.offset_bottom = -51
 		var commands := VBoxContainer.new()
 		menu.add_child(commands)
 		_desktop_button("start_scripts","Скрипты",commands,_desktop_switch.bind("scripts"),CODE_ART)
@@ -1874,7 +1911,13 @@ func _show_script_list() -> void:
 	var dock_skin := _skin(Color("#f7d8ecd9"),Color("#fff0fb"),15)
 	dock_skin.set_content_margin_all(4)
 	taskbar.add_theme_stylebox_override(&"panel",dock_skin)
-	layout.add_child(taskbar)
+	screen.add_child(taskbar)
+	taskbar.z_index = 2
+	taskbar.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	var dock_center := func(): taskbar.position = Vector2((screen.size.x-taskbar.size.x)*0.5,screen.size.y-taskbar.size.y-32)
+	taskbar.resized.connect(dock_center)
+	screen.resized.connect(dock_center)
+	dock_center.call_deferred()
 	var dock := HBoxContainer.new()
 	dock.add_theme_constant_override(&"separation",4)
 	taskbar.add_child(dock)
