@@ -216,6 +216,11 @@ func present(target_id: String, target_title: String, portrait: Texture2D,
 	_revision += 1
 	_target_id = target_id
 	_target_name.text = target_title if not target_title.is_empty() else "Нет цели"
+	var plate: Control = _target_name.get_parent()
+	var name_width := clampf(PIXEL.get_string_size(_target_name.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x+18.0,96.0,320.0)
+	plate.size.x = name_width
+	plate.position.x = (Specimen.FOOTPRINT.x-name_width)*.5
+	_target_name.size.x = name_width-6.0
 	var fox_portrait := portrait == FoxVisual.IDLE_CEL
 	_target_art.texture = null if fox_portrait else _portrait(portrait)
 	_target_fox.visible = fox_portrait

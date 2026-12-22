@@ -37,6 +37,9 @@ const DEFINITIONS := {
 		"max_targets": {"type": "int", "default": 3, "min": 1, "max": 4},
 		"effects": {"type": "effect_recipe", "default": []}
 	},
+	"STAMP_SLOT": {
+		"instances": {"type": "ability_instances", "max": 1}
+	},
 	"ABILITY_BANK": {
 		"stock": {"type": "ability_stock", "default": {}},
 		"instances": {"type": "ability_instances", "max": MAX_BANK_INSTANCES}

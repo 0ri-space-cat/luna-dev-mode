@@ -57,6 +57,11 @@ var lab_panel := Lab.new()
 var brewing := Brewing.new()
 var _lab_open := false
 var stamp_panel := Stamp.new()
+const RealityStamp = preload("res://scripts/meadows/meadow_reality_stamp.gd")
+var reality_stamp: RealityStamp
+var _stamp_open := false
+var _scanner_open := false
+var _stamp_hud_visible := true
 var field_guide := Bestiary.new()
 var portals := PortalPair.new()
 var _encountered := {}
@@ -82,6 +87,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	tool_colors.load_preferences()
 	module_bank = ModuleBank.new(view.entities, view.commands)
 	scanner_session = ScannerSession.new(module_bank, scanner_panel, view.actor.entity_id)
+	reality_stamp = RealityStamp.new(view,module_bank)
+	reality_stamp.setup_lamp.call_deferred()
 	add_child(summons)
 	summons.view = view
 	capsule.view = view
@@ -100,7 +107,9 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	overlay.add_child(field_guide)
 	view.layer.add_child(portals)
 	portals.setup(view)
-	stamp_panel.dismissed.connect(_close_preview)
+	stamp_panel.dismissed.connect(_dismiss_stamp)
+	stamp_panel.template_requested.connect(_load_stamp)
+	stamp_panel.return_requested.connect(_unload_stamp)
 	tama_shell.care_requested.connect(_tama_action)
 	tama_shell.color_chosen.connect(_tama_choose_color)
 	catalog_panel.dismissed.connect(_dismiss_catalog)
@@ -110,7 +119,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	lab_panel.brew_requested.connect(_brew_lab)
 	clock_panel.pace_requested.connect(_pick_pace)
 	view.world_clock.mode_changed.connect(clock_panel.set_pace)
-	scanner_panel.canceled.connect(_close_preview)
+	scanner_panel.canceled.connect(_dismiss_scanner)
 	tama_shell.dismissed.connect(_dismiss_tama)
 	tama_creation.dismissed.connect(_close_preview)
 	lantern_sprite.texture = Tools.visual("lantern")
@@ -139,7 +148,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 
 
 func has_window() -> bool:
-	return _tama_open or clock_panel.visible or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty()
+	return _stamp_open or _scanner_open or _tama_open or clock_panel.visible or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty()
 
 
 func route(event: InputEvent) -> bool:
@@ -150,6 +159,8 @@ func route(event: InputEvent) -> bool:
 		if _tama_open:
 			if view._event_key(event) != KEY_ESCAPE or not tama_shell.close_palette():
 				_dismiss_tama()
+		elif _stamp_open: _dismiss_stamp()
+		elif _scanner_open: _dismiss_scanner()
 		elif not _qa_preview.is_empty(): _close_preview()
 		elif _catalog_open:
 			var escape: bool = view._event_key(event) == KEY_ESCAPE
@@ -194,6 +205,7 @@ func physics_tick(dt: float) -> void:
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
 	rewind_motion.tick(view,dt,view.tool_is_carried("time-button"))
+	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
 	var pace: float = view.world_clock.scale()
 	var gravity := float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.0
 	for id: String in view.entities.list_ids():
@@ -668,4 +680,57 @@ func _close_preview() -> void:
 	catalog_panel.hide()
 	lab_panel.hide()
 	stamp_panel.hide()
+	view.pause_world.finish()
+
+func open_stamp() -> bool:
+	if view.hud.active_tool() != "stamp" or not view.tool_is_carried("stamp") or not view._can_use_scene_controls() or has_window(): return false
+	view.fire.cancel_windup()
+	view.apply_player_input(Vector2.ZERO)
+	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor): return false
+	_stamp_open = true
+	_stamp_hud_visible = view.hud.visible
+	view.hud.hide()
+	_refresh_stamp()
+	return true
+
+func _refresh_stamp() -> void:
+	stamp_panel.present(reality_stamp.rows(),reality_stamp.current(),reality_stamp.marks.is_empty())
+
+func _load_stamp(token: String) -> void:
+	if _stamp_open and reality_stamp.load_template(token): _refresh_stamp()
+
+func _unload_stamp() -> void:
+	if _stamp_open and reality_stamp.unload_template(): _refresh_stamp()
+
+func _dismiss_stamp() -> void:
+	if not _stamp_open:
+		_close_preview()
+		return
+	_stamp_open = false
+	stamp_panel.hide()
+	view.hud.visible = _stamp_hud_visible
+	view.pause_world.finish()
+
+func open_scanner(body: Body) -> bool:
+	if view.hud.active_tool() != "scanner" or not view.tool_is_carried("scanner") or not view._can_use_scene_controls() or has_window() or not view._hack_body_reachable(body): return false
+	var art: Sprite2D = view._visual_for_target(body.entity_id)
+	if not is_instance_valid(art): return false
+	view.fire.cancel_windup()
+	view.apply_player_input(Vector2.ZERO)
+	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor): return false
+	_scanner_open = true
+	_scanner_hud_visible = view.hud.visible
+	view.hud.hide()
+	var portrait: Texture2D = _preview_fox_art() if body.record.category == "fox" else art.texture
+	scanner_session.present(body,body.record.display_name,portrait)
+	return true
+
+func _dismiss_scanner() -> void:
+	if not _scanner_open:
+		_close_preview()
+		return
+	_scanner_open = false
+	scanner_session.clear()
+	scanner_panel.hide()
+	view.hud.visible = _scanner_hud_visible
 	view.pause_world.finish()

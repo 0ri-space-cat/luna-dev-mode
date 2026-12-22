@@ -1,5 +1,5 @@
 extends RefCounted
-## Adapter for the review panel. No new tools or donors in the playable route.
+## Adapter for permanent module transfers using the real shared bank.
 const Bank = preload("res://scripts/meadows/meadow_ability_bank.gd")
 const PanelUI = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")

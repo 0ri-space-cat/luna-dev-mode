@@ -92,7 +92,7 @@ func _test() -> void:
 	await _capture("06 — Лаборатория Мии")
 	_key(world,KEY_ESCAPE)
 	assert(not tools.has_window() and world.pause_world.mode.is_empty())
-	assert(tools.preview("stamp") and tools.stamp_panel.visible and tools.stamp_panel._select.disabled)
+	assert(tools.preview("stamp") and tools.stamp_panel.visible and tools.stamp_panel._entries.is_empty() and tools.stamp_panel._current.is_empty())
 	await _capture("08 — Штамп реальности")
 	_key(world,KEY_ESCAPE)
 	assert(not tools.has_window() and world.pause_world.mode.is_empty())

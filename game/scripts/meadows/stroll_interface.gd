@@ -904,6 +904,8 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 		return null
 	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
 		return utility_artifacts.capsule.aim(pointer)
+	if hud.active_tool() in ["scanner","stamp"] and is_instance_valid(utility_artifacts):
+		return utility_artifacts.reality_stamp.target_at(pointer,hud.active_tool() == "scanner")
 	if hud.active_tool() == "tamagotchi-care":
 		return null
 	if hud.active_tool() == "remote" and is_instance_valid(remote):
@@ -923,6 +925,10 @@ func _click_edit(point: Vector2) -> bool:
 	var body := _preview_body(point)
 	if not is_instance_valid(body):
 		return false
+	if hud.active_tool() == "scanner":
+		return utility_artifacts.open_scanner(body)
+	if hud.active_tool() == "stamp":
+		return utility_artifacts.reality_stamp.apply(body)
 	if hud.active_tool() == "remote":
 		return remote.open_fox(point)
 	if hud.active_tool() == "laptop":
@@ -1212,7 +1218,7 @@ func _input(event: InputEvent) -> void:
 				_use_equipped_tool(_pointer_for_action())
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
-				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab())
+				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab() or utility_artifacts.open_stamp())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
@@ -1254,6 +1260,9 @@ func _input(event: InputEvent) -> void:
 			elif event.pressed and is_instance_valid(luna_door) and luna_door.held():
 				luna_door.place_from_cursor(event.position)
 				get_viewport().set_input_as_handled()
+			elif event.pressed and hud.active_tool() in ["scanner","stamp"]:
+				_click_edit(event.position)
+				get_viewport().set_input_as_handled()
 			elif event.pressed and hud.active_tool() == "tamagotchi-care":
 				get_viewport().set_input_as_handled()
 			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
@@ -1276,6 +1285,8 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 		return luna_door.place_from_cursor(screen) if luna_door.held() else luna_door.enter()
 	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
 		return utility_artifacts.capsule.use(screen)
+	if hud.active_tool() in ["scanner","stamp"]:
+		return _click_edit(screen)
 	if hud.active_tool() == "tamagotchi-care":
 		return false
 	if is_instance_valid(utility_artifacts) and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):

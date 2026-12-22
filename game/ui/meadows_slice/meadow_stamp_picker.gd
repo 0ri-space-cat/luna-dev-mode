@@ -1,114 +1,160 @@
-extends CenterContainer
-## Bank selection only. This view cannot grant, clone or extend an ability.
+extends Control
+## One actual template slot and the shared bank. No independent stock.
 signal template_requested(token_id: String)
+signal return_requested
 signal dismissed
-const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const Scanner = preload("res://ui/meadows_slice/meadow_scanner_panel.gd")
+const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const ART = preload("res://assets/meadows_slice/ui/tools/showcase/stamp.webp")
-const ICE := Color("#e8fafa")
-const EDGE := Color("#76c9ca")
-const INK := Color("#234c58")
-
-var _choices: OptionButton
-var _select: Button
-
+const SIZE := Vector2(560,350)
+var _frame: Control
+var _grid: GridContainer
+var _slot: Button
+var _entries: Array[Dictionary] = []
+var _current: Dictionary = {}
+var _can_return := false
+var _revision := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(298,0)
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = ICE
-	panel.border_color = EDGE
-	panel.set_corner_radius_all(11)
-	panel.set_border_width_all(2)
-	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
-		panel.set_content_margin(side,10)
-	frame.add_theme_stylebox_override("panel",panel)
-	add_child(frame)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation",9)
-	frame.add_child(stack)
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation",8)
-	stack.add_child(header)
-	var icon := TextureRect.new()
-	icon.texture = ART
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(34,34)
-	header.add_child(icon)
-	var title := Label.new()
-	title.text = "Штамп реальности"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_override("font",PIXEL)
-	title.add_theme_font_size_override("font_size",11)
-	title.add_theme_color_override("font_color",INK)
-	header.add_child(title)
-	var close := _button("×")
-	close.custom_minimum_size.x = 30
-	close.pressed.connect(func(): dismissed.emit())
-	header.add_child(close)
-	_choices = OptionButton.new()
-	_skin(_choices)
-	_choices.get_popup().add_theme_font_override("font",PIXEL)
-	_choices.get_popup().add_theme_font_size_override("font_size",9)
-	_choices.item_selected.connect(_picked)
-	stack.add_child(_choices)
-	_select = _button("Выбрать")
-	_select.pressed.connect(func():
-		if not _select.disabled:
-			template_requested.emit(str(_choices.get_selected_metadata())))
-	stack.add_child(_select)
+	theme = Theme.new()
+	var tooltip := _box(Color("#f4fcff"),Scanner.EDGE)
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: tooltip.set_content_margin(side,8)
+	theme.set_stylebox("panel","TooltipPanel",tooltip)
+	theme.set_color("font_color","TooltipLabel",Scanner.INK)
+	theme.set_font_size("font_size","TooltipLabel",14)
+	_frame = Scanner.GlassFrame.new()
+	_frame.size = SIZE
+	add_child(_frame)
+	resized.connect(_fit)
+	_fit()
+	_place(_label("Штамп реальности",19),Rect2(27,16,420,40))
+	var x := _button("×")
+	_place(x,Rect2(501,21,34,32))
+	x.pressed.connect(func(): dismissed.emit())
+	_place(_label("Штамп",13),Rect2(29,70,170,24))
+	_place(_label("Банк свойств",13),Rect2(230,70,295,24))
+	var art := TextureRect.new()
+	art.texture = ART
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(art,Rect2(62,99,110,110))
+	_slot = _button("")
+	_place(_slot,Rect2(79,222,76,76))
+	_slot.expand_icon = true
+	_slot.set_drag_forwarding(_get_drag.bind("slot",""),_accept.bind("slot"),_drop.bind("slot"))
+	var bank := Panel.new()
+	bank.add_theme_stylebox_override("panel",_box(Color("#e3f2f9"),Color("#acd4e6")))
+	_place(bank,Rect2(222,99,310,226))
+	bank.set_drag_forwarding(Callable(),_accept.bind("bank"),_drop.bind("bank"))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_place(scroll,Rect2(235,111,284,207))
+	scroll.set_drag_forwarding(Callable(),_accept.bind("bank"),_drop.bind("bank"))
+	var bar := scroll.get_v_scroll_bar()
+	bar.add_theme_stylebox_override("scroll",_box(Color("#e1f1f8"),Color("#e1f1f8")))
+	for state in ["grabber","grabber_highlight","grabber_pressed"]:
+		bar.add_theme_stylebox_override(state,_box(Color("#92bed5"),Scanner.EDGE))
+	_grid = GridContainer.new()
+	_grid.columns = 4
+	_grid.add_theme_constant_override("h_separation",7)
+	_grid.add_theme_constant_override("v_separation",7)
+	scroll.add_child(_grid)
 	hide()
 
-
-func present(tokens: Array[Dictionary], current := "") -> void:
-	_choices.clear()
-	var first := -1
-	for token in tokens:
-		if not token.has("id"): continue
-		var idx := _choices.item_count
-		_choices.add_item(str(token.get("label","—")))
-		_choices.set_item_metadata(idx,token.id)
-		var available := bool(token.get("available",true))
-		_choices.set_item_disabled(idx,not available)
-		if available and (first < 0 or token.id == current):
-			first = idx
-	_choices.disabled = first < 0
-	if _choices.item_count == 0:
-		_choices.add_item("Банк пуст")
-	_choices.select(maxi(0,first))
-	_select.disabled = first < 0
+func present(tokens: Array[Dictionary], current: Dictionary = {}, removable := false) -> void:
+	_revision += 1
+	_entries = tokens.duplicate(true)
+	_current = current.duplicate(true)
+	_can_return = removable
+	_slot.icon = Properties.icon(str(current.get("ability_id","")))
+	_slot.tooltip_text = _tooltip(current) if not current.is_empty() else "Перетащите свойство"
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+	for entry in _entries:
+		var tile := _button("")
+		tile.custom_minimum_size = Vector2(62,62)
+		tile.expand_icon = true
+		tile.icon = Properties.icon(entry.ability_id)
+		tile.tooltip_text = _tooltip(entry)
+		var token: String = entry.id
+		tile.modulate = Color.WHITE if entry.available else Color(1,1,1,.48)
+		tile.set_drag_forwarding(_get_drag.bind("bank",token),_accept.bind("bank"),_drop.bind("bank"))
+		_grid.add_child(tile)
+	for i in range(maxi(0,12-_entries.size())):
+		var empty := _button("")
+		empty.custom_minimum_size = Vector2(62,62)
+		empty.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		empty.set_drag_forwarding(Callable(),_accept.bind("bank"),_drop.bind("bank"))
+		_grid.add_child(empty)
 	show()
 
+func _tooltip(entry: Dictionary) -> String:
+	var info: Array = Properties.ROWS.get(entry.get("ability_id",""),["",""])
+	return "%s\n%s" % [info[0],info[1]]
 
-func _picked(index: int) -> void:
-	_select.disabled = _choices.is_item_disabled(index)
+func _get_drag(_p: Vector2, side: String, token: String) -> Variant:
+	var row := _current if side == "slot" and _can_return else {}
+	if side == "bank":
+		for entry in _entries:
+			if entry.id == token and entry.available: row = entry
+	if row.is_empty(): return null
+	var ghost := TextureRect.new()
+	ghost.texture = Properties.icon(row.ability_id)
+	ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ghost.size = Vector2(54,54)
+	set_drag_preview(ghost)
+	return {"stamp_revision":_revision,"side":side,"token":row.id}
 
+func _accept(_p: Vector2, data: Variant, side: String) -> bool:
+	if not data is Dictionary or data.get("stamp_revision",-1) != _revision: return false
+	if side == "slot": return data.get("side") == "bank" and _current.is_empty()
+	return data.get("side") == "slot" and _can_return and not _current.is_empty()
 
-func _button(title: String) -> Button:
-	var b := Button.new()
-	b.text = title
-	_skin(b)
+func _drop(p: Vector2, data: Variant, side: String) -> void:
+	if not _accept(p,data,side): return
+	if side == "slot": template_requested.emit(data.token)
+	else: return_requested.emit()
+
+func _fit() -> void:
+	var ratio := maxf(.1,minf(1.0,minf((size.x-26)/SIZE.x,(size.y-24)/SIZE.y)))
+	_frame.scale = Vector2.ONE*ratio
+	_frame.position = ((size-SIZE*ratio)*.5).round()
+
+func _place(c: Control, rect: Rect2) -> void:
+	_frame.add_child(c)
+	c.position = rect.position
+	c.size = rect.size
+
+func _label(words: String, px: int) -> Label:
+	var l := Label.new()
+	l.text = words
+	l.add_theme_font_override("font",Scanner.PIXEL)
+	l.add_theme_font_size_override("font_size",px)
+	l.add_theme_color_override("font_color",Scanner.INK)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func _box(fill: Color, edge: Color) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = fill
+	b.border_color = edge
+	b.set_corner_radius_all(8)
+	b.set_border_width_all(1)
 	return b
 
-
-func _skin(button: Button) -> void:
-	button.custom_minimum_size.y = 31
-	button.add_theme_font_override("font",PIXEL)
-	button.add_theme_font_size_override("font_size",9)
-	button.add_theme_color_override("font_color",INK)
-	button.add_theme_color_override("font_hover_color",INK)
-	button.add_theme_color_override("font_pressed_color",INK)
-	button.add_theme_color_override("font_disabled_color",Color("#789291"))
-	for state in ["normal","pressed","hover","disabled","focus"]:
-		var shape := StyleBoxFlat.new()
-		shape.bg_color = Color("#d5eeee") if state in ["normal","disabled"] else Color("#ade6e1")
-		shape.border_color = EDGE
-		shape.set_border_width_all(1)
-		shape.set_corner_radius_all(6)
-		shape.content_margin_left = 8.0
-		shape.content_margin_right = 8.0
-		button.add_theme_stylebox_override(state,shape)
+func _button(words: String) -> Button:
+	var b := Button.new()
+	b.text = words
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font",Scanner.PIXEL)
+	b.add_theme_color_override("font_color",Scanner.INK)
+	b.add_theme_stylebox_override("normal",_box(Color("#f4fcff"),Scanner.EDGE))
+	b.add_theme_stylebox_override("hover",_box(Color("#d1ecfb"),Color("#65a9c8")))
+	b.add_theme_stylebox_override("pressed",_box(Color("#b8e3f1"),Scanner.EDGE))
+	return b

@@ -23,7 +23,7 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	assert(panel.visible)
-	assert(panel._entries.size() == 34)
+	assert(panel._entries.size() == Properties.ROWS.size())
 	assert(panel._bank_rows.get_child_count() == 36)
 	assert(panel._bank_scroll.get_v_scroll_bar().visible)
 	var seen := {}
@@ -70,7 +70,7 @@ func _test() -> void:
 	panel.close()
 	assert(not panel.visible and not tools.has_window())
 	tools._open_scanner_review()
-	assert(panel.visible and m.actor.record.get_component("ABILITY_BANK").instances.size() == 34)
+	assert(panel.visible and m.actor.record.get_component("ABILITY_BANK").instances.size() == Properties.ROWS.size())
 	await _check_fox_idle(m,panel)
 	print("MEADOWS SCANNER FOX OK: shared tail motion, registered blink, world still frozen")
 	print("MEADOWS SCANNER REVIEW OK: 34 distinct icons, wheel browsing, one module transferred and restored")
