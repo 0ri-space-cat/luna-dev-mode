@@ -1,6 +1,8 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
+@export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
@@ -307,6 +309,8 @@ func _ready() -> void:
 	_pause_menu.hide()
 	pause_layer.add_child(_pause_menu)
 	_pause_menu.resume_requested.connect(_resume_meadows)
+	_pause_menu.save_requested.connect(_save_from_menu)
+	_pause_menu.load_requested.connect(_load_from_menu)
 	_pause_menu.exit_requested.connect(_exit_meadows)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
 	_bag_capacity = str(hud.items.size())
@@ -375,6 +379,9 @@ func _ready() -> void:
 			_turtle.set_parameter("speed", .4)
 			_turtle_cel = _add_fauna_visual(_turtle,"turtle")
 			_attach_turtle_palette_panel((hud.get_parent() if _underside_hud == null else _underside_hud.get_parent()) as CanvasLayer)
+
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.reality_stamp.setup_lamp()
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
@@ -2412,10 +2419,12 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 			_settle_showcase_tool(item,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
 
 
-func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0) -> bool:
+func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0, restoring := false) -> bool:
 	if not tool_showcase_enabled or id == "wand" or not ToolShowcase.GROUND_EDGE.has(id) or _showcase_ground.has(id):
 		return false
-	if not _tool_floor_clear(id,point,height):
+	if not restoring and not _tool_floor_clear(id,point,height):
+		return false
+	if restoring and (not Ground.contains(point) or not actor.motion._has_support(point,height,_decks,false) or not _clear_of_ground_tools(id,point)):
 		return false
 	var art := hud.showcase_tool_art(id)
 	if art == null:
@@ -3014,3 +3023,51 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		_retarget_wand_size(body, float(body.get_parameter("size")), before_size)
 	close_target()
 	return true
+
+# Profile operations are available only in the full F6 scene.
+func _profile_quiet() -> bool:
+	return is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not is_instance_valid(remote.pending_spawn))
+
+func save_meadow_profile() -> bool:
+	return MeadowProfile.write(self,profile_path)
+
+func restore_meadow_profile(data: Dictionary) -> bool:
+	return MeadowProfile.restore(self,data)
+
+func _save_from_menu() -> void:
+	if not _profile_quiet():
+		_pause_menu.set_status("Сначала заверши действие.")
+		return
+	_pause_menu.set_status("Сохранено" if save_meadow_profile() else "Не удалось сохранить игру.")
+
+func _load_from_menu() -> void:
+	if not MeadowProfile.load_scene(self,profile_path):
+		_pause_menu.set_status("Нет подходящего сохранения")
+
+func _build_saved_entity(state: Variant,version: int) -> EntityBody:
+	var input: Variant=state
+	var drink_effects: Array[Dictionary]=[]
+	# The older fixture validates food restrictions for drinks too. The Meadows
+	# lab makes canonical drink-only effects, so validate those separately.
+	if state is Dictionary and state.get("category") in ["food","drink"]:
+		if not state.get("food") is Dictionary: return null
+		input=state.duplicate(true)
+		var effects: Variant=state.food.get("effects",[])
+		if not ConsumableProfile.valid_effects(effects,state.category=="food"): return null
+		drink_effects.assign(effects)
+		input.food.effects=[]
+	var body := super._build_saved_entity(input,version)
+	if body!=null and (not state.get("components",{}) is Dictionary or not body.record.set_components(state.get("components",{}))):
+		body.free()
+		return null
+	if body!=null and state.get("category") in ["food","drink"]:
+		body.food_effects.assign(drink_effects)
+	if body!=null and state.has("seat") and body.entity_id!=ENTITY_ID and not body.load_seat(state.seat):
+		body.free()
+		return null
+	if body!=null and state.get("category")=="fox":
+		var fields: Variant=state.get("fox_fields",{})
+		if not fields is Dictionary or not body.set_parameter("run_up_distance",fields.get("run_up_distance")) or not body.set_parameter("pounce_power",fields.get("pounce_power")):
+			body.free()
+			return null
+	return body

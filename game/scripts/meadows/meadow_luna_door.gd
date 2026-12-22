@@ -158,8 +158,8 @@ func near_home() -> bool:
 		and view.actor.position.distance_to(item["point"]) <= REACH + view.actor.foot_radius()
 
 
-func enter() -> bool:
-	if not _available() or not near_home():
+func enter(restoring := false) -> bool:
+	if (not restoring and not _available()) or not near_home():
 		return false
 	# A valid real return footpoint is required before committing the trip.
 	if not _safe_home(view.actor.position,view.actor.motion.elevation):
@@ -451,3 +451,15 @@ func present() -> void:
 	var viewport: Vector2 = view.get_viewport_rect().size
 	_hint.position = Vector2(clampf(origin.x+125.0,8.0,viewport.x-size.x-8.0),
 		clampf(origin.y-8.0,8.0,viewport.y-size.y-8.0))
+
+func restore_room(point: Vector2,motion: Dictionary) -> bool:
+	if not ROOM.has_point(point) or not enter(true): return false
+	tick(PHASE_SECONDS*2.0+.001)
+	if not in_room: return false
+	_set_actor_at(point,0.0)
+	if not view.actor.motion.load_snapshot(motion,point,view.actor.surfaces,0.0) or view.actor.motion.elevation>150.0:
+		return false
+	view.actor._sync_projection()
+	update_camera()
+	view.cam.reset_smoothing()
+	return true

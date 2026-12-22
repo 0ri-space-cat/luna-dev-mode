@@ -36,14 +36,16 @@ func _run() -> void:
 	assert(change_scene_to_file(TITLE) == OK)
 	await _frames(3)
 	var menu: Control = current_scene.get_child(0)
-	assert(menu.title_mode and menu._buttons.size()==3)
+	assert(menu.title_mode and menu._buttons.size()==3 + int(menu.has_profile))
 	assert(menu._buttons[0].has_focus())
 	await _key(KEY_DOWN)
-	assert(menu._buttons[1].has_focus())
+	if menu.has_profile: await _key(KEY_DOWN)
+	assert(menu._buttons[1+int(menu.has_profile)].has_focus())
 	await _key(KEY_ENTER)
 	assert(menu._settings and current_scene.scene_file_path == TITLE)
 	await _key(KEY_ESCAPE)
 	assert(not menu._settings)
+	if menu.has_profile: await _key(KEY_DOWN)
 	await _key(KEY_ENTER)
 	await _frames(5)
 	var meadow := current_scene
@@ -59,7 +61,7 @@ func _run() -> void:
 	assert(meadow.actor.position == position and meadow.actor.motion.grounded)
 	assert(meadow._target.is_empty() and not meadow.hud.surveying)
 	assert(clock.minute_of_day() == time)
-	assert(meadow._pause_menu._buttons.size() == 3 and meadow._pause_menu._buttons[2].text == "Выход")
+	assert(meadow._pause_menu._buttons.map(func(b):return b.text) == ["Продолжить","Сохранить","Загрузить","Настройки","Выход"])
 	var pause: Control = meadow._pause_menu
 	var actions: Array[Button] = pause._buttons
 	for i in actions.size():
@@ -73,8 +75,7 @@ func _run() -> void:
 		assert(guide_font.get_string_size(entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_COLUMN_WIDTH-pause.PAUSE_KEY_WIDTH-11)
 	meadow._pause_menu._buttons.front().grab_focus()
 
-	await _key(KEY_DOWN)
-	await _key(KEY_DOWN)
+	for i in 4: await _key(KEY_DOWN)
 	await _key(KEY_ENTER)
 	assert(paused and meadow._pause_menu._confirm_exit)
 	await _key(KEY_ESCAPE)
@@ -86,8 +87,7 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	assert(not meadow.hud.map_large and not paused)
 	await _key(KEY_ESCAPE)
-	await _key(KEY_DOWN)
-	await _key(KEY_DOWN)
+	for i in 4: await _key(KEY_DOWN)
 	await _key(KEY_ENTER)
 	await _key(KEY_DOWN)
 	await _key(KEY_ENTER)

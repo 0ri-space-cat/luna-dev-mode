@@ -24,11 +24,15 @@ func setup_lamp() -> void:
 		lamp = view.spawn_entity({"id":LAMP_ID,"category":"prop","label":"Фонарный столб","material":"METAL"},point,0.0)
 		if is_instance_valid(lamp): break
 	if not is_instance_valid(lamp): return
-	lamp.reparent(view.layer,true)
-	lamp._marker.hide()
-	lamp.self_modulate.a = 0.0
 	lamp.set_parameter("pickable",false)
 	lamp.record.set_component("ABILITY_SET",{"instances":{"MEADOWS_LAMP_GLOW":{"ability_id":"GLOW","enabled":true,"protected":false}}})
+	lamp.reparent(view.layer,true)
+	mount_lamp(lamp)
+
+func mount_lamp(body: Body) -> void:
+	lamp = body
+	lamp._marker.hide()
+	lamp.self_modulate.a = 0.0
 	var shadow: Sprite2D = view._soft_contact(lamp,Vector2(40,12))
 	shadow.position = Vector2(0,0)
 	var art := Sprite2D.new()
@@ -39,7 +43,7 @@ func setup_lamp() -> void:
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	lamp.add_child(art)
 	_lamp_art = art
-	_lamp_base_size = lamp.body_size
+	_lamp_base_size = 1.0
 	lamp.set_meta(&"loose_art",art)
 	_lamp_light = PointLight2D.new()
 	_lamp_light.texture = view.utility_artifacts._halo()
@@ -158,3 +162,22 @@ func tick(dt: float) -> void:
 			# Meadows fauna hide the generic marker; keep actual light visible.
 			if body._ability_glow.get_parent() == body._marker: body._ability_glow.reparent(body,false)
 			body._ability_glow.position = Vector2(0,-body.motion.elevation-body.body_height()*.5)
+
+func restore_marks(saved: Dictionary) -> bool:
+	var row := current()
+	for id in saved:
+		var mark: Variant = saved[id]
+		var body := view.entities.get_entity(id) as Body
+		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or body.record.category not in ["fox","cat","turtle"]: return false
+		var time: Variant=mark.get("remaining")
+		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.has_active_ability(row.ability_id): return false
+		body.temporary_ability=row.ability_id
+		var badge:=Sprite2D.new()
+		badge.texture=Properties.icon(row.ability_id)
+		badge.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		badge.scale=Vector2.ONE*.27
+		badge.z_index=9
+		body.add_child(badge)
+		marks[id]={"body":weakref(body),"badge":weakref(badge),"remaining":float(time),"token":row.id,"ability":row.ability_id}
+		_tick_mark(body,badge,float(time))
+	return true

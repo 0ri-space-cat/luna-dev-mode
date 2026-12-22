@@ -3825,3 +3825,92 @@ func _draw() -> void:
 		draw_line(c,c+Vector2(0,edge.y*12),Color("#8d4771"),4.0,true)
 		draw_line(c,c+Vector2(edge.x*11,0),Color("#ffdded"),2.0,true)
 		draw_line(c,c+Vector2(0,edge.y*11),Color("#ffdded"),2.0,true)
+
+# Persist only stable script identifiers and validated source, never Nodes,
+# callables, transient UI drafts or subscriptions.
+func profile_snapshot() -> Dictionary:
+	var scripts := {}
+	for key in installed:
+		var head: Dictionary=installed[key]
+		if not _live(head): continue
+		var rows := []
+		for row: Dictionary in _rows(head):
+			rows.append({"source":_language.format_program(row.program),"target":row.target,
+				"others":row.others.duplicate(),"scopes":row.scopes.duplicate(true),
+				"event_id":row.event_id,"enabled":row.enabled,"elapsed":row.elapsed})
+		scripts[key]={"host":head.host,"name":head.name,"copy":head.get("copy",false),"rows":rows}
+	var leases := {}
+	for id in floating:
+		var effect: Dictionary=floating[id]
+		if is_instance_valid(effect.body) and effect.body.gravity_revision==effect.revision:
+			leases[id]={"before":effect.before,"owners":effect.owners.duplicate()}
+	return {"installed":scripts,"unbound":_unbound.keys(),"installs":installs,"runs":runs,
+		"waves":{"serial":waves.serial,"room":waves.room,"created":waves.created.duplicate(),"pending":waves.pending.duplicate(true)},
+		"leases":leases}
+
+
+func restore_profile(data: Dictionary) -> bool:
+	for field in ["installed","waves","leases"]:
+		if not data.get(field) is Dictionary: return false
+	if not data.get("unbound") is Array or not data.get("installs") is float and not data.get("installs") is int or not data.get("runs") is float and not data.get("runs") is int: return false
+	if data.installs<0 or data.runs<0 or data.installs>1000000000 or data.runs>1000000000 or data.installed.size()>MAX_INSTALLED: return false
+	for key in data.unbound:
+		if not _unbound.has(key): return false
+	for key in _unbound.keys():
+		if key not in data.unbound: _unbound.erase(key)
+	for key in data.installed:
+		var head: Variant=data.installed[key]
+		if not key is String or not head is Dictionary or not head.get("host") is String or not head.get("name") is String or not head.get("copy") is bool or not head.get("rows") is Array or head.rows.is_empty() or head.rows.size()>MAX_RULES: return false
+		if not head.host.is_empty() and not _is_carrier(head.host): return false
+		var item:=_body(head.host)
+		var rows:= []
+		for saved in head.rows:
+			if not saved is Dictionary or not saved.get("source") is String or not saved.get("target") is String or not saved.get("event_id") is String or not saved.get("others") is Array or not saved.get("scopes") is Array or not saved.get("enabled") is bool: return false
+			if not (saved.get("elapsed") is float or saved.get("elapsed") is int) or not is_finite(float(saved.elapsed)) or saved.elapsed<0: return false
+			var program:=_validate_source(saved.source,saved.event_id)
+			if program.is_empty() or (program.trigger.kind=="EVERY" and saved.elapsed>program.trigger.minutes): return false
+			var recipients:= []
+			for id in [saved.target]+saved.others:
+				if not id is String: return false
+				if not id.is_empty(): recipients.append(_body(id))
+			for selector in saved.scopes:
+				if not selector is Dictionary or not selector.get("species") in TargetScope.NAMES or not selector.get("scope") in ["one","world","screen"]: return false
+				if selector.scope=="one" and not selector.get("id") is String: return false
+			rows.append({"host":head.host,"item":item,"target":saved.target,"recipient":_body(saved.target),
+				"others":saved.others.duplicate(),"recipients":recipients,"scopes":saved.scopes.duplicate(true),
+				"event_id":saved.event_id,"event_body":_body(saved.event_id),"program":program,"enabled":saved.enabled,"elapsed":float(saved.elapsed)})
+		var entry: Dictionary=rows.pop_front()
+		entry.name=head.name
+		entry.copy=head.copy
+		if not rows.is_empty(): entry.additional_rules=rows
+		installed[key]=entry
+		if is_instance_valid(item):
+			if not item.has_meta("yuki_scripts"): item.set_meta("yuki_scripts",{})
+			item.get_meta("yuki_scripts")[key]=entry
+		for row: Dictionary in _rows(entry):
+			if _kind(row.program)=="jump": _watch_jumps(row)
+	var ledger: Dictionary=data.waves
+	if not ledger.get("created") is Dictionary or not ledger.get("pending") is Dictionary or not ledger.get("room") is String or not (ledger.get("serial") is int or ledger.get("serial") is float): return false
+	if ledger.serial<0 or ledger.serial>1000000 or ledger.created.size()>waves.TOTAL: return false
+	var seen: Dictionary=ledger.created.duplicate()
+	for address in ledger.pending:
+		if not address is String or not ledger.pending[address] is Array or ledger.pending[address].size()>waves.PER_ROOM: return false
+		for id in ledger.pending[address]:
+			if not id is String or not id.begins_with("YUKI_CAT_") or seen.has(id): return false
+			seen[id]=address
+	if seen.size()>waves.TOTAL: return false
+	waves.serial=int(ledger.serial)
+	waves.room=ledger.room
+	waves.created=ledger.created.duplicate()
+	waves.pending=ledger.pending.duplicate(true)
+	installs=int(data.installs)
+	runs=int(data.runs)
+	for id in data.leases:
+		var body:=_body(id)
+		var lease: Variant=data.leases[id]
+		if not is_instance_valid(body) or not lease is Dictionary or not lease.get("owners") is Dictionary or lease.owners.is_empty() or not (lease.get("before") is int or lease.get("before") is float): return false
+		if not view.parameters.normalize(body.record.category,"gravity_scale",lease.before).ok: return false
+		for key in lease.owners:
+			if not installed.has(key) or not view.parameters.normalize(body.record.category,"gravity_scale",lease.owners[key]).ok: return false
+		floating[id]={"body":body,"before":float(lease.before),"owners":lease.owners.duplicate(),"revision":body.gravity_revision}
+	return true

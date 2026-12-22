@@ -3,6 +3,10 @@ extends Control
 signal start_requested
 signal resume_requested
 signal exit_requested
+signal save_requested
+signal load_requested
+var has_profile := false
+var _status := ""
 
 const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
@@ -20,6 +24,7 @@ const PAUSE_GUIDE_FONT_SIZE := 18
 var title_mode := false
 var _settings := false
 var _confirm_exit := false
+var _confirm_load := false
 var _stage := Control.new()
 var _buttons: Array[Button] = []
 
@@ -83,17 +88,27 @@ func _build() -> void:
 	if _confirm_exit:
 		_button("Назад",Vector2(x,y),208,_show_exit.bind(false))
 		_button("В главное меню",Vector2(x,y+74),291,func():exit_requested.emit())
+	elif _confirm_load:
+		_button("Назад",Vector2(x,y),208,_show_load.bind(false))
+		_button("Загрузить",Vector2(x,y+74),291,_load_confirmed)
 	elif _settings:
 		_button(_fullscreen_label(),Vector2(x,y),286,_toggle_fullscreen)
 		_button("Назад",Vector2(x,y+72),256,_show_settings.bind(false))
 	elif title_mode:
-		_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
-		_button("Настройки",Vector2(x+24,y+76),280,_show_settings.bind(true))
-		_button("Выход",Vector2(x+48,y+152),200,func():get_tree().quit())
+		var step := 76 if has_profile else 0
+		if has_profile:
+			_button("Продолжить",Vector2(x,y),305,func():load_requested.emit())
+			_button("Новая игра",Vector2(x+12,y+76),280,func():start_requested.emit())
+		else:
+			_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
+		_button("Настройки",Vector2(x+24,y+76+step),280,_show_settings.bind(true))
+		_button("Выход",Vector2(x+48,y+152+step),200,func():get_tree().quit())
 	else:
 		_button("Продолжить",Vector2(x,y),278,func():resume_requested.emit())
-		_button("Настройки",Vector2(x+15,y+62),250,_show_settings.bind(true))
-		_button("Выход",Vector2(x+30,y+124),159,_show_exit.bind(true))
+		_button("Сохранить",Vector2(x+10,y+62),250,func():save_requested.emit())
+		_button("Загрузить",Vector2(x+20,y+124),250,_show_load.bind(true))
+		_button("Настройки",Vector2(x+30,y+186),250,_show_settings.bind(true))
+		_button("Выход",Vector2(x+40,y+248),159,_show_exit.bind(true))
 	for i in _buttons.size():
 		var b := _buttons[i]
 		b.focus_previous = b.get_path_to(_buttons[posmod(i-1,_buttons.size())])
@@ -112,6 +127,15 @@ func _show_exit(on: bool) -> void:
 	_confirm_exit = on
 	_build()
 
+func _show_load(on: bool) -> void:
+	_confirm_load=on
+	_status=""
+	_build()
+
+func _load_confirmed() -> void:
+	_show_load(false)
+	load_requested.emit()
+
 func _fullscreen_label() -> String:
 	return "Полный экран: да" if get_window().mode == Window.MODE_FULLSCREEN else "Полный экран: нет"
 
@@ -120,9 +144,15 @@ func _toggle_fullscreen() -> void:
 	_buttons.front().text = _fullscreen_label()
 	_stage.queue_redraw()
 
+func set_status(value: String) -> void:
+	_status = value
+	_stage.queue_redraw()
+
 func open_pause() -> void:
+	_status = ""
 	_settings = false
 	_confirm_exit = false
+	_confirm_load = false
 	show()
 	_build()
 
@@ -134,6 +164,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if _confirm_exit:
 		_show_exit(false)
+	elif _confirm_load:
+		_show_load(false)
 	elif _settings:
 		_show_settings(false)
 	elif not title_mode:
@@ -156,13 +188,16 @@ func _label(words: String, at: Vector2, point_size: int, tint: Color = TEXT, pix
 
 func _paint() -> void:
 	if not title_mode:
-		if _confirm_exit or _settings:
+		if _confirm_exit or _confirm_load or _settings:
 			var rail := _step(Rect2(44,178,321,291),14)
 			_stage.draw_colored_polygon(rail,Color("#201538f5"))
 			_outline(rail,Color("#9860b8"),1)
 		if _confirm_exit:
 			_label("Выйти из игры?",Vector2(61,228),21,TEXT,true)
 			_label("Текущий сеанс завершится",Vector2(61,257),17,PALE)
+		elif _confirm_load:
+			_label("Загрузить игру?",Vector2(61,228),21,TEXT,true)
+			_label("Несохранённое будет потеряно",Vector2(61,257),16,PALE)
 		else:
 			_label("ПАУЗА",Vector2(61,254),37,TEXT,true)
 		_paint_pause_guide()
@@ -170,6 +205,13 @@ func _paint() -> void:
 		_paint_guide()
 	for i in _buttons.size():
 		_paint_button(_buttons[i],i)
+	if not _status.is_empty():
+		var top := 636.0 if title_mode else 606.0
+		var text_width := ThemeDB.fallback_font.get_string_size(_status,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+		var plate := _step(Rect2(61,top,text_width+32,36),7)
+		_stage.draw_colored_polygon(plate,Color("#302146f5"))
+		_outline(plate,Color("#9f84bf"),1)
+		_label(_status,Vector2(77,top+23),16,TEXT)
 
 func _paint_button(b: Button, index: int) -> void:
 	var pointer_over := _buttons.any(func(button: Button): return button.is_hovered())
@@ -188,16 +230,22 @@ func _paint_button(b: Button, index: int) -> void:
 		_stage.draw_colored_polygon(points,Color("#4b2b64") if active else Color("#251c3e"))
 	_outline(points,rim,2.0 if title_mode or active else 1.0)
 	var pos := r.position+Vector2(24,r.size.y*0.5)
-	if not _settings and not _confirm_exit and index==0:
+	if not _settings and not _confirm_exit and not _confirm_load and b.text in ["Начать игру","Продолжить","Новая игра"]:
 		_stage.draw_colored_polygon(PackedVector2Array([pos+Vector2(-5,-8),pos+Vector2(9,0),pos+Vector2(-5,8)]),rim)
-	elif not _settings and not _confirm_exit and index==1:
+	elif not _settings and not _confirm_exit and not _confirm_load and b.text == "Настройки":
 		_stage.draw_arc(pos,6.6,0,TAU,24,rim,1.8,true)
 		for j in 8:
 			var spoke := Vector2.RIGHT.rotated(j*TAU/8.0)
 			_stage.draw_line(pos+spoke*7,pos+spoke*10,rim,2,true)
-	elif not _settings and not _confirm_exit and index==2:
+	elif not _settings and not _confirm_exit and not _confirm_load and b.text == "Выход":
 		_stage.draw_arc(pos,8,-PI*.21,PI*1.21,24,rim,2,true)
 		_stage.draw_line(pos+Vector2(0,-11),pos,rim,2,true)
+	elif not _settings and not _confirm_exit and not _confirm_load and b.text in ["Сохранить","Загрузить"]:
+		var shift := -1.0 if b.text == "Сохранить" else 1.0
+		_stage.draw_line(pos+Vector2(0,8*shift),pos-Vector2(0,6*shift),rim,2,true)
+		var tip:=pos-Vector2(0,6*shift)
+		_stage.draw_polyline(PackedVector2Array([tip+Vector2(-5,5*shift),tip,tip+Vector2(5,5*shift)]),rim,2,true)
+		_stage.draw_polyline(PackedVector2Array([pos+Vector2(-9,-2*shift),pos+Vector2(-9,-10*shift),pos+Vector2(9,-10*shift),pos+Vector2(9,-2*shift)]),rim,1.8,true)
 	else:
 		_stage.draw_circle(pos,3,rim)
 	var size_px := 20

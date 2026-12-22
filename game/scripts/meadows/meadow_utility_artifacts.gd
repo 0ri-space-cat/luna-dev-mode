@@ -88,7 +88,6 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	module_bank = ModuleBank.new(view.entities, view.commands)
 	scanner_session = ScannerSession.new(module_bank, scanner_panel, view.actor.entity_id)
 	reality_stamp = RealityStamp.new(view,module_bank)
-	reality_stamp.setup_lamp.call_deferred()
 	add_child(summons)
 	summons.view = view
 	capsule.view = view

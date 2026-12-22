@@ -1,0 +1,458 @@
+extends RefCounted
+## F6 only. The Adventure envelope is deliberately never read or overwritten.
+const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
+const PATH := "user://luna_meadows_prototype.json"
+const KIND := "luna_meadows_prototype"
+const VERSION := 1
+const ENTRY := "res://scenes/meadows/interface_demo.tscn"
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
+const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
+const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
+const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
+const Icons = preload("res://scripts/meadows/yuki_icons.gd")
+const Lamp = preload("res://scripts/meadows/meadow_reality_stamp.gd")
+const Door = preload("res://scripts/meadows/meadow_luna_door.gd")
+const DiaryModel = preload("res://scripts/meadows/meadow_diary_model.gd")
+const Dial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
+const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
+
+# The generic atomic writer keeps the last parseable V2 file. A Meadows
+# profile also needs to pass its gameplay validator before it can replace
+# a known-good backup. Suppress rotation only for that rejected primary.
+class ProfileStore extends "res://scripts/runtime2d/save_store_2d.gd":
+	var rejected_primary := ""
+	func _read_file(path: String) -> Dictionary:
+		if path==rejected_primary: return {}
+		return super._read_file(path)
+
+static func pair(v: Vector2) -> Array:
+	return [v.x,v.y]
+
+static func point(v: Variant) -> Vector2:
+	if not v is Array or v.size()!=2 or not number(v[0],-10000,10000) or not number(v[1],-10000,10000): return Vector2.INF
+	return Vector2(v[0],v[1])
+
+static func number(v: Variant, lo: float, hi: float) -> bool:
+	return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
+
+static func integer(v: Variant, lo: int, hi: int) -> bool:
+	return number(v,lo,hi) and int(v)==float(v)
+
+static func has_save(path := PATH) -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
+
+static func make(w: Node) -> Dictionary:
+	var world: Dictionary = w.make_snapshot()
+	var u = w.utility_artifacts
+	var room := {}
+	if w.luna_door.in_room:
+		var d = w.luna_door
+		room = {"position":pair(w.actor.position),"motion":w.actor.motion.snapshot(w.actor.position,w.actor.surfaces)}
+	# A pocket body keeps identity, exact stats and components but has no
+	# physical world footprint. Give its serialized motion a safe exterior anchor.
+	for entry: Dictionary in world.entities:
+		var b: Body = w.entities.get_entity(entry.id)
+		entry.components = b.record.get_components()
+		entry.stowed = b.stowed
+		entry.care = pair(b.get_meta(u.TAMA_CARE,Vector2(.55,.66)))
+		entry.dials=b.get_meta("meadow_arcade_dials",{}).duplicate(true)
+		entry.seat=b.seat_snapshot()
+		if b is FaunaBody:
+			entry.fauna={"death":b.death_remaining,"birth_height":b.birth_height}
+			if b.record.category=="fox":
+				entry.fox_fields={"run_up_distance":b.get_parameter("run_up_distance"),"pounce_power":b.get_parameter("pounce_power")}
+		entry.birth = pair(b.birth_point) if b is FaunaBody and b.birth_point.is_finite() else pair(w._entrance)
+		var art = w._visual_for_target(entry.id)
+		if is_instance_valid(art) and art.has_meta("base_size"): entry.item_base_size=art.get_meta("base_size")
+		if art is Fauna:
+			# Preserve the actual painted swatches, not merely a named preset.
+			var colors := []
+			if art.coat_palette != &"original":
+				for i in (9 if art.coat_mask_has_trim else 6):
+					var c: Color = art.material.get_shader_parameter(Fauna.COAT_SLOTS[i])
+					colors.append([c.r,c.g,c.b,c.a])
+			entry.coat = {"id":String(art.coat_palette),"colors":colors,"cooling":float(art.material.get_shader_parameter("cream_cooling")) if not colors.is_empty() else 0.0}
+		if (b.stowed and b!=u.capsule.body) or (b==w.actor and not room.is_empty()):
+			var at: Vector2 = w.luna_door._return_position if b==w.actor else w._entrance
+			var h: float = w.luna_door._return_height if b==w.actor else 0.0
+			entry.position = pair(at)
+			entry.location_id=w.LevelID
+			entry.motion = {"elevation":h,"vertical_speed":0.0,"grounded":true,"anchor":[at.x,at.y,h]}
+			entry.dynamics.impulse_velocity = [0,0]
+	var ground := {}
+	for id in w._showcase_ground:
+		var item: Dictionary = w._showcase_ground[id]
+		ground[id] = {"point":pair(item.point),"height":item.height}
+	var marks := {}
+	for id in u.reality_stamp.marks:
+		var m: Dictionary = u.reality_stamp.marks[id]
+		marks[id] = {"remaining":m.remaining,"token":m.token,"ability":m.ability}
+	var encounters := {}
+	for id in u._encountered:
+		encounters[id] = u._encountered[id].label
+	var map_points := {}
+	for id in w._known_map_points: map_points[id] = pair(w._known_map_points[id])
+	var portals := []
+	for i in 2:
+		var p: Vector3 = u.portals._points[i]
+		var art: Vector3 = u.portals._art_points[i]
+		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i]} if p.is_finite() else {})
+	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,
+		"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
+		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
+		"wand":w.projection.snapshot(),"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
+		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
+		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
+		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
+		"themes":u.tool_colors._selected.duplicate(),"marks":marks,"encounters":encounters,
+		"recipes":u.brewing.learned.duplicate(),"brew_serial":u.brewing._serial,
+		"summon_serial":u.summons.serial,"summon_id":u.summons.live_id,
+		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
+		"gravity":u.gravity_index,"lantern":u.lantern_on,"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
+		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"portals":portals,
+		"eyes":w.observer.luna_eyes_open,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue} if is_instance_valid(w.remote) else {},
+		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
+
+static func valid_envelope(d: Dictionary) -> bool:
+	if d.get("format")!=Store.FORMAT or d.get("kind")!=KIND or d.get("version")!=VERSION: return false
+	for key in ["world","clock","diary","bag","ground","wand","magic","themes","marks","encounters","recipes","scripts","map_points","room","remote"]:
+		if not d.get(key) is Dictionary: return false
+	for key in ["favorites","portals","health_seen"]:
+		if not d.get(key) is Array: return false
+	for key in ["capacity","tool","capsule","summon_id"]:
+		if not d.get(key) is String: return false
+	for key in ["map_visible","lantern","camera_locked","eyes"]:
+		if not d.get(key) is bool: return false
+	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
+		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
+		and integer(d.get("summon_serial"),0,1000000) and number(d.get("wand_height"),0,1000) and point(d.get("camera")).is_finite()
+
+static func write(w: Node,path := PATH) -> bool:
+	# Do not serialize an in-flight portal, projectile or print as two bodies.
+	if not w._profile_quiet(): return false
+	var data := make(w)
+	if not valid_envelope(data): return false
+	# Validate what actually passes through JSON, not the live Variant graph.
+	# Stage a restore before committing so an unwritable gameplay state never
+	# overwrites the last good save.
+	var decoded: Variant=JSON.parse_string(JSON.stringify(data,"",true,true))
+	if not decoded is Dictionary: return false
+	if not _preflight(w,decoded,path): return false
+	var store:=ProfileStore.new()
+	# If the primary itself parsed but fails gameplay validation, don't copy
+	# it over the last good backup. Read the primary directly, not the fallback.
+	var primary:=store._read_file(path)
+	if not primary.is_empty() and not _preflight(w,primary,path):
+		store.rejected_primary=path
+	return store.write_snapshot(data,path)
+
+static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
+	if not valid_envelope(data): return false
+	var tree:=w.get_tree()
+	if tree==null: return false
+	var was_paused:=tree.paused
+	tree.paused=true
+	var trial: Node=load(ENTRY).instantiate()
+	trial.profile_path=path
+	trial.hide()
+	tree.root.add_child(trial)
+	var ok: bool=trial.restore_meadow_profile(data)
+	trial.free()
+	w.cam.make_current()
+	tree.paused=was_paused
+	return ok
+
+# Restoring is staged on a fresh instance, never on a running player's scene.
+# If validation fails, discard this instance and try the last complete backup.
+static func load_scene(owner: Node,path := PATH) -> bool:
+	var tree := owner.get_tree()
+	if tree==null: return false
+	var old_pause := tree.paused
+	tree.paused = true
+	var store := Store.new()
+	for file in [path,path+".bak"]:
+		var data := store._read_file(file)
+		if not valid_envelope(data): continue
+		var candidate: Node = load(ENTRY).instantiate()
+		candidate.profile_path = path
+		candidate.hide()
+		tree.root.add_child(candidate)
+		if candidate.restore_meadow_profile(data):
+			var old := tree.current_scene
+			tree.current_scene = candidate
+			candidate.show()
+			tree.paused = false
+			if is_instance_valid(old) and old!=candidate:
+				old.queue_free()
+			# Recover a semantically invalid primary without ever replacing the
+			# known-good backup with its invalid contents.
+			if file!=path:
+				var tmp:=ProjectSettings.globalize_path(path+".recover")
+				if DirAccess.copy_absolute(ProjectSettings.globalize_path(file),tmp)==OK:
+					if DirAccess.rename_absolute(tmp,ProjectSettings.globalize_path(path))!=OK:
+						DirAccess.remove_absolute(tmp)
+			return true
+		candidate.free()
+		if owner is Node2D and owner.get("cam") is Camera2D: owner.cam.make_current()
+	tree.paused = old_pause
+	return false
+
+static func restore(w: Node,d: Dictionary) -> bool:
+	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts): return false
+	var u = w.utility_artifacts
+	if not Clock.new().restore(d.clock) or not DiaryModel.new().restore(d.diary): return false
+	var states: Variant = d.world.get("entities")
+	if not states is Array or states.size()>w._entity_limit(): return false
+	var ids := {}
+	var modules := {}
+	for row in states:
+		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
+		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop"]: return false
+		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
+		for field in row.dials:
+			var dial: Variant=row.dials[field]
+			if not field is String or not dial is Dictionary or (not (dial.get("dial") is String or dial.get("dial") is int or dial.get("dial") is float) or not is_finite(Dial.numeric(dial.dial))) or not number(dial.get("actual"),-100000,100000): return false
+		if row.has("item_base_size") and not number(row.item_base_size,.01,100): return false
+		if row.has("fauna"):
+			if not row.fauna is Dictionary or not number(row.fauna.get("death"),0,FaunaBody.RESPAWN_SECONDS) or not number(row.fauna.get("birth_height"),0,1000): return false
+		var care := point(row.care)
+		if care.x<0 or care.x>1 or care.y<0 or care.y>1: return false
+		ids[row.id] = row
+		for c in ["ABILITY_SET","ABILITY_BANK","STAMP_SLOT"]:
+			var collection: Variant = row.components.get(c,{})
+			if not collection is Dictionary or not collection.get("instances",{}) is Dictionary: return false
+			if c!="ABILITY_SET" and row.id!=w.ENTITY_ID and not collection.is_empty(): return false
+			for token in collection.get("instances",{}):
+				if modules.has(token): return false
+				modules[token]=true
+		if row.has("coat"):
+			var coat: Variant = row.coat
+			if not coat is Dictionary or not coat.get("id") is String or not coat.get("colors") is Array or coat.colors.size() not in [0,6,9] or not number(coat.get("cooling"),0,1): return false
+			for c in coat.colors:
+				if not c is Array or c.size()!=4 or not c.all(func(n):return number(n,0,1)): return false
+	if not ids.has(w.ENTITY_ID) or ids[w.ENTITY_ID].stowed: return false
+	if not d.bag.get("items") is Array or not d.bag.get("broken") is Array or d.bag.items.size()>w.Hud.BAG_MAX or d.capacity.length()>65536 or not d.capacity.is_valid_int(): return false
+	if w.Hud.visible_slots(d.capacity)>d.bag.items.size(): return false
+	var pocket := {}
+	for id in d.bag.items:
+		if not id is String: return false
+		if id.is_empty(): continue
+		if pocket.has(id) or not ids.has(id) or not ids[id].stowed or ids[id].category not in ["food","drink","prop"]: return false
+		pocket[id]=true
+	var broken := {}
+	for i in d.bag.broken:
+		if not integer(i,0,d.bag.items.size()-1) or broken.has(int(i)): return false
+		broken[int(i)]=true
+	if not d.capsule.is_empty():
+		if not ids.has(d.capsule) or pocket.has(d.capsule) or not ids[d.capsule].stowed or ids[d.capsule].category not in ["fox","turtle","cat"]: return false
+		pocket[d.capsule]=true
+	for id in ids:
+		if ids[id].stowed!=pocket.has(id) and not (id=="MAP" and ids[id].category=="prop" and ids[id].stowed): return false
+	if d.favorites.size()!=8 or not d.tool in w.hud.available_tools: return false
+	for id in d.favorites:
+		if not id is String or (not id.is_empty() and not id in w.hud.available_tools): return false
+	for id in d.ground:
+		var item: Variant = d.ground[id]
+		if not Tools.GROUND_EDGE.has(id) or not id in w.hud.available_tools or not item is Dictionary or not point(item.get("point")).is_finite() or not Ground.contains(point(item.point)) or not number(item.get("height"),0,1000): return false
+	for part in ["ball","handheld","window"]:
+		if not d.themes.get(part) is String or not u.tool_colors.available(part,d.themes[part]): return false
+	if not w.projection.restore(d.wand) or (not w.projection.carried and not Ground.contains(w.projection.ground_position)): return false
+	if not w.magic.restore(d.magic): return false
+	for id in d.map_points:
+		if id!="tree" or not point(d.map_points[id]).is_finite(): return false
+	for id in d.encounters:
+		if id not in ["fox","turtle","cat","deerfox"] or not d.encounters[id] is String: return false
+	for id in d.recipes:
+		if id!=u.brewing.HEALING or d.recipes[id]!=true: return false
+	if not d.remote.is_empty():
+		if not integer(d.remote.get("created"),0,w.remote.MAX_CREATED) or not d.remote.get("seen") is Dictionary or not number(d.remote.get("hue"),-1,1): return false
+		for id in d.remote.seen:
+			if id!="DONUT" or d.remote.seen[id]!=true: return false
+	for id in ids:
+		for spec in [["BREWED_VIAL_",d.brew_serial],["CATALOG_",d.summon_serial],["REMOTE_",d.remote.get("created",0)]]:
+			if id.begins_with(spec[0]):
+				var suffix: String=id.get_slice("_",id.get_slice_count("_")-1)
+				if not suffix.is_valid_int() or suffix.to_int()>int(spec[1]): return false
+	for id in d.health_seen:
+		if not id is String or not ids.has(id): return false
+	if not d.room.is_empty():
+		if not d.ground.has(Door.ID) or not Door.ROOM.has_point(point(d.room.get("position"))) or not d.room.get("motion") is Dictionary: return false
+	if not _portals_valid(d.portals,u.portals): return false
+	# Base entity restore builds and validates candidates before replacing bodies.
+	# This fresh instance is disposable if a later subsystem rejects the record.
+	w.actor.remove_child(w.moon)
+	for b in w.fire.bodies.duplicate(): w.fire.untrack_body(b)
+	if not w.apply_snapshot(d.world):
+		w.actor.add_child(w.moon)
+		return false
+	w.actor.add_child(w.moon)
+	w.actor._marker.hide()
+	w.actor.self_modulate.a=0.0
+	w._inventory_bodies.clear()
+	w._consumables.clear()
+	w._ambient_patrols.clear()
+	w._fox=null
+	w._fox_cel=null
+	w._turtle=null
+	w._turtle_cel=null
+	for id in ids:
+		var b: Body = w.entities.get_entity(id)
+		b.reparent(w.layer,true)
+		var row: Dictionary = ids[id]
+		if b is FaunaBody:
+			b.birth_point=point(row.birth)
+			b.birth_height=float(row.get("fauna",{}).get("birth_height",0))
+			b.death_remaining=float(row.get("fauna",{}).get("death",0))
+		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
+		b.set_meta(u.TAMA_CARE,point(row.care))
+		if id!=w.ENTITY_ID:
+			if id==Lamp.LAMP_ID:
+				u.reality_stamp.mount_lamp(b)
+			elif b.record.category in ["fox","turtle","cat"]:
+				if not _mount_fauna(w,b,row): return false
+			elif id in [w.Fire.WOOD,w.Fire.STONE]:
+				w.fire.add_target(b,load(w.WORLD+("firewood_test.svg" if id==w.Fire.WOOD else "firestone_test.svg")))
+			elif b.record.category in ["food","drink","prop"]:
+				_mount_item(w,b,row)
+		b.set_stowed(row.stowed)
+		if b is FaunaBody and not row.stowed: b._update_death_visual()
+		b._sync_projection()
+	w._health_known.clear()
+	for id in d.health_seen: w._health_known[w.entities.get_entity(id).get_instance_id()]=true
+	w.set_luna_eyes(d.eyes)
+	if is_instance_valid(w.remote) and not d.remote.is_empty():
+		w.remote.created=int(d.remote.created)
+		w.remote._seen_props=d.remote.seen.duplicate()
+		w.remote.fox_hue=float(d.remote.hue)
+	w._luna_tint=w.actor.get_parameter("color")
+	w.moon._sprite.modulate=w._luna_tint
+	w._prev=w.actor.position
+	w._tool_last_player_position=w.actor.position
+	w.backpack.items.assign(d.bag.items)
+	w.backpack.broken.assign(d.bag.broken.map(func(i):return int(i)))
+	w._bag_capacity=d.capacity
+	w.hud.locked_slots.assign(w.backpack.broken)
+	w._refresh_bag()
+	w.hud.favorites.assign(d.favorites)
+	w.hud.tool_index=w.hud.available_tools.find(d.tool)
+	w.hud.slot_selected=int(d.slot) if d.slot<w.hud.items.size() else -1
+	w.mana=float(d.mana)
+	w.stamina=float(d.stamina)
+	w.hud.zoom_steps=int(d.zoom)
+	w.hud.map_visible=d.map_visible
+	w._known_map_points.clear()
+	for id in d.map_points: w._known_map_points[id]=point(d.map_points[id])
+	w.world_clock.restore(d.clock)
+	w.diary.model.restore(d.diary)
+	u.capsule.body=w.entities.get_entity(d.capsule) if not d.capsule.is_empty() else null
+	u.tool_colors._selected=d.themes.duplicate()
+	u.refresh_tool_appearance()
+	u.brewing.learned=d.recipes.duplicate()
+	u.brewing._serial=int(d.brew_serial)
+	u.summons.serial=int(d.summon_serial)
+	u.summons.live_id=d.summon_id if ids.has(d.summon_id) else ""
+	u._encountered.clear()
+	for id in d.encounters:
+		u._encountered[id]={"id":id,"label":d.encounters[id],"encountered":true,"icon":Icons.species(id),"portrait":null,
+			"description":{"fox":"На прогулке часто останавливается принюхаться.","turtle":"Неторопливо обходит поляну и отдыхает у берега."}.get(id,""),"traits":[]}
+		for b_id in ids:
+			if ids[b_id].category==id:
+				var art = w._visual_for_target(b_id)
+				if is_instance_valid(art): u._encountered[id].portrait=art.texture
+				break
+		if u._encountered[id].portrait==null: u._encountered[id].portrait=Icons.species(id)
+	for id in d.ground:
+		var item: Dictionary=d.ground[id]
+		if not w._place_showcase_tool(id,point(item.point),float(item.height),Vector2.ZERO,0.0,true): return false
+		var placed: Dictionary=w._showcase_ground[id]
+		placed.drop.reset_on_surface(placed.point,placed.height)
+		placed.icon.position=placed.end
+	if not w.projection.carried:
+		w._wand_drop_motion.reset_on_surface(w.projection.ground_position,float(d.wand_height))
+		w._ground_wand.position=w.projection.ground_position-Vector2(0,float(d.wand_height)+5)
+		w._ground_wand.show()
+	u.refresh_tool_appearance()
+	u.gravity_index=int(d.gravity)
+	u.lantern_on=d.lantern
+	u.camera_locked=d.camera_locked
+	w.cam.position=point(d.camera)
+	w.cam.reset_smoothing()
+	_restore_portals(d.portals,u.portals)
+	if not u.reality_stamp.restore_marks(d.marks): return false
+	if is_instance_valid(w.notebook) and not w.notebook.restore_profile(d.scripts): return false
+	if not d.room.is_empty() and not w.luna_door.restore_room(point(d.room.position),d.room.motion): return false
+	return true
+
+static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:
+	var icon: String = w.Hud.ITEM_ART.get(b.entity_id,"donut" if b.record.category=="food" else "potion")
+	var art := Sprite2D.new()
+	art.texture=w.hud.art("inventory/items/"+icon)
+	art.position=Vector2(0,-14)
+	art.scale=Vector2.ONE*(37.0/maxf(art.texture.get_width(),art.texture.get_height()))
+	b.add_child(art)
+	b._marker.hide()
+	w._register_loose_item_art(b,art)
+	art.set_meta("base_size",float(row.get("item_base_size",b.body_size)))
+	b.load_dynamics(row.dynamics)
+	w._inventory_bodies[b.entity_id]=b
+	w.hud.instance_item_art[b.entity_id]=icon
+	if b.record.category!="prop": w._consumables[b.entity_id]=b.record
+
+static func _mount_fauna(w: Node,b: Body,row: Dictionary) -> bool:
+	if b.record.category=="cat":
+		w._add_cat_visual(b)
+		return true
+	b._marker.hide()
+	b.self_modulate.a=0.0
+	var shadow: Sprite2D=w._soft_contact(b,Vector2(50,14))
+	shadow.position=Vector2(0,1)
+	b.set_meta("meadow_ground_contact",shadow)
+	var kind: String=b.record.category
+	var path: Array=w.FOX_PATH if b.entity_id==w.FOX_ID else (w.TURTLE_PATH if b.entity_id==w.TURTLE_ID else [point(row.birth),point(row.birth),point(row.birth)])
+	w._ambient_patrols[b.entity_id]={"body":b,"kind":kind,"path":path,"leg":1,"rest":.8,"rest_between_legs":1.3}
+	var art: Fauna=w._add_fauna_visual(b,kind)
+	var coat: Dictionary=row.get("coat",{})
+	if not coat.get("colors",[]).is_empty():
+		var swatches: Array=[]
+		for c in coat.colors: swatches.append(Color(c[0],c[1],c[2],c[3]))
+		var palette:=StringName(coat.id)
+		art.coat_palettes=art.coat_palettes.duplicate(true)
+		art.coat_cooling=art.coat_cooling.duplicate()
+		art.coat_palettes[palette]=swatches
+		art.coat_cooling[palette]=coat.cooling
+		if not art.set_coat_palette(palette): return false
+	if b.entity_id==w.FOX_ID:
+		w._fox=b
+		w._fox_cel=art
+		w._fox_contact=shadow
+		art.riding_surface_updated.connect(w._layout_fox_rider)
+	elif b.entity_id==w.TURTLE_ID:
+		w._turtle=b
+		w._turtle_cel=art
+	w.fire.track_body(b,art)
+	return true
+
+static func _portals_valid(rows: Array,p: Node) -> bool:
+	if rows.size()!=2: return false
+	for row in rows:
+		if not row is Dictionary: return false
+		if row.is_empty(): continue
+		if not row.get("point") is Array or not row.get("art") is Array or row.point.size()!=3 or row.art.size()!=3 or not row.get("wall") is bool or not number(row.get("size"),p.MIN_SCALE,p.MAX_SCALE): return false
+		for v in row.point+row.art:
+			if not number(v,-10000,10000): return false
+		if not Ground.contains(Vector2(row.point[0],row.point[1])): return false
+	return true
+
+static func _restore_portals(rows: Array,p: Node) -> void:
+	for i in 2:
+		var row: Dictionary=rows[i]
+		if row.is_empty(): continue
+		p._points[i]=Vector3(row.point[0],row.point[1],row.point[2])
+		p._art_points[i]=Vector3(row.art[0],row.art[1],row.art[2])
+		p._sizes[i]=float(row.size)
+		p._wall_ends[i]=row.wall
+	p.reset_traveler_trace()
+	p._draw_windows()
