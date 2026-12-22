@@ -12,12 +12,12 @@ const LABELS := {"color":"Цвет","alive":"Жизнь","asleep":"Сон","ride
 const CHOICES := {"NONE":"Никто","PLAYER":"Игрок","IDLE":"Стоять","FOLLOW":"Следовать","FLEE":"Убегать",
 	"CHASE":"Догонять","AUTO":"Авто","WANDER":"Гулять","LUNA":"Луна","ANY":"Любой","TREE":"Дерево",
 	"FRIDGE":"Холодильник","NEUTRAL":"Нейтрально","FRIEND":"Дружба","HOSTILE":"Вражда","AFRAID":"Страх","LOVE":"Любовь"}
-const HUD := {"mana":"MANA","stamina":"STAMINA","zoom":"MINIMAP","slot_capacity":"BACKPACK"}
+const HUD := {"mana":"MANA","stamina":"STAMINA"}
 const HOST_EVENTS := ["DROPPED","THROWN","LANDS","PICKED_UP"]
-const ACTOR_EVENTS := ["JUMPED","LANDS","HURT"]
-const EVENT_NAMES := {"DROPPED":"Бросок завершён","THROWN":"Начало броска","PICKED_UP":"Подбор предмета","LANDS":"Касание земли","JUMPED":"Прыжок","HURT":"Потеря здоровья"}
+const ACTOR_EVENTS := ["JUMPED","LANDS","HURT","HEALED","SLEPT","WOKE"]
+const EVENT_NAMES := {"DROPPED":"Бросок завершён","THROWN":"Начало броска","PICKED_UP":"Подбор предмета","LANDS":"Касание земли","JUMPED":"Прыжок","HURT":"Потеря здоровья","HEALED":"Восстановление здоровья","SLEPT":"Засыпание","WOKE":"Пробуждение"}
 const ACTIVE_ACTIONS := {"heal":"Восстановить здоровье","hop":"Подпрыгнуть"}
-const GUARDS := {"IS_ALIVE":"alive","IS_ASLEEP":"asleep","IS_AIRBORNE":"airborne","HP":"health","MOVE_SPEED":"speed","SIZE":"size"}
+const GUARDS := {"IS_ALIVE":"alive","IS_ASLEEP":"asleep","IS_AIRBORNE":"airborne","HP":"health","MOVE_SPEED":"speed","SIZE":"size","AI_ENABLED":"ai_enabled","PICKABLE":"pickable","RIDEABLE":"rideable","LUNA_RELATION":"luna_relation","BEHAVIOR_MODE":"behavior_mode","MASS":"mass","GRAVITY_SCALE":"gravity_scale"}
 const COMPARISONS := ["=","!=","<","<=",">",">="]
 const TOKENS := {"alive":"IS_ALIVE","asleep":"IS_ASLEEP","speed":"MOVE_SPEED"}
 var specs := {}
@@ -40,14 +40,13 @@ func setup(view: Node) -> void:
 	for key in HUD:
 		var high: int = {"zoom":3,"slot_capacity":Hud.BAG_MAX}.get(key,view.RESOURCE_MAX)
 		specs[key] = {"kind":"int","min":0,"max":high,"default":high,"step":1}
-	specs.collision = {"kind":"slot","default":"SOLID_1"}
 	specs.color = {"kind":"float","min":0,"max":1,"step":.01,"default":.6}
 	assignment.compile("^SET (FOX|ACTOR) *\\. *([A-Z_]+) *= *([A-Z_]+[0-9]*|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
 
 	specs.heal = {"kind":"int","min":1,"max":100,"default":10,"step":1}
 	specs.hop = {"kind":"bool","default":true}
-	_event.compile("^(?:WHEN (SELF|ACTOR)\\s*\\.\\s*([A-Z_]+)|EVERY ([0-9]{1,4}) MIN)$")
-	_compare.compile("^(ACTOR|FOX|LUNA)\\s*\\.\\s*([A-Z_]+)\\s*(<=|>=|!=|=|<|>)\\s*(ON|OFF|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
+	_event.compile("^(?:WHEN (SELF|ACTOR)\\s*\\.\\s*([A-Z_]+)|EVERY ([0-9]{1,4}) (MIN|MINUTES|SEC|SECONDS))$")
+	_compare.compile("^(ACTOR|FOX|LUNA)\\s*\\.\\s*([A-Z_]+)\\s*(<=|>=|!=|=|<|>)\\s*([A-Z_][A-Z_0-9]*|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
 	_verb.compile("^(HEAL (FOX|ACTOR) BY ([0-9]{1,3})|JUMP (FOX|ACTOR))$")
 
 
@@ -171,8 +170,8 @@ func _typed(spec: Dictionary,raw: String) -> Variant:
 			if index > 0 and index <= Hud.BAG_MAX and raw in ["SOLID_"+str(index),"OPEN_"+str(index)]:
 				return raw
 		"bool":
-			if raw in ["ON","OFF"]:
-				return raw == "ON"
+			if raw in ["ON","TRUE","1","OFF","FALSE","0"]:
+				return raw in ["ON","TRUE","1"]
 		"enum":
 			for item in spec.choices:
 				if item.value == raw:
@@ -190,9 +189,8 @@ func _typed(spec: Dictionary,raw: String) -> Variant:
 func guard_spec(field: String) -> Dictionary:
 	match field:
 		"HP": return {"kind":"int","min":0,"max":100000,"default":50,"step":1}
-		"SIZE","MOVE_SPEED": return specs.get(GUARDS[field],{})
 		"IS_ALIVE","IS_ASLEEP","IS_AIRBORNE": return {"kind":"bool","default":true}
-	return {}
+	return specs.get(GUARDS.get(field,""),{})
 
 
 func guard_supported(view: Node, body: Node, field: String) -> bool:
@@ -211,7 +209,7 @@ func guard_matches(view: Node, body: Node, check: Dictionary) -> bool:
 	var left: Variant = not body.motion.grounded if check.field == "IS_AIRBORNE" else body.get_parameter(GUARDS[check.field])
 	var right: Variant = check.value
 	var op: String = check.get("op","=")
-	if left is bool:
+	if left is bool or left is String or left is StringName:
 		return left != right if op == "!=" else left == right
 	if not (left is float or left is int):
 		return false
@@ -247,6 +245,8 @@ func parse(text: String) -> Dictionary:
 		if minutes < 1 or minutes > 1440:
 			return bad
 		trigger = {"kind":"EVERY","minutes":minutes}
+		if match_event.get_string(4) in ["SEC","SECONDS"]:
+			trigger.unit = "SECONDS"
 	elif event in (HOST_EVENTS if who == "SELF" else ACTOR_EVENTS):
 		trigger = {"kind":"WHEN","source":who,"event":event}
 	else:
@@ -262,7 +262,7 @@ func parse(text: String) -> Dictionary:
 			var field := guard.get_string(2)
 			var op := guard.get_string(3)
 			var spec := guard_spec(field)
-			if spec.is_empty() or fields.has(field) or (spec.kind == "bool" and op not in ["=","!="]):
+			if spec.is_empty() or fields.has(field) or (spec.kind in ["bool","enum"] and op not in ["=","!="]):
 				return bad
 			var value: Variant = _typed(spec,guard.get_string(4))
 			if value == null:
@@ -275,10 +275,16 @@ func parse(text: String) -> Dictionary:
 		result.program.condition = checks.pop_front()
 		if checks:
 			result.program.extra_conditions = checks
-	if halves[1] == "SPAWN CAT":
+	if halves[1] == "SPAWN CAT" or halves[1].begins_with("SPAWN CAT "):
 		if trigger.kind != "EVERY":
 			return bad
 		result.program.action = {"kind":"SPAWN","species":"CAT"}
+		if halves[1] != "SPAWN CAT":
+			var count := halves[1].trim_prefix("SPAWN CAT ")
+			if not count.is_valid_int() or int(count) not in range(1,7):
+				return bad
+			if int(count) != 1:
+				result.program.action.count = int(count)
 		return result
 	var list := []
 	var seen := {}
@@ -317,7 +323,7 @@ func conditions(program: Dictionary) -> Array:
 
 func format_program(program: Dictionary) -> String:
 	var trigger: Dictionary = program.trigger
-	var line := "EVERY %d MIN" % trigger.minutes if trigger.kind == "EVERY" else "WHEN %s.%s" % [trigger.source,trigger.event]
+	var line := "EVERY %d %s" % [trigger.minutes,trigger.get("unit","MIN")] if trigger.kind == "EVERY" else "WHEN %s.%s" % [trigger.source,trigger.event]
 	var first := true
 	for check in conditions(program):
 		line += "\n   %s %s.%s %s %s" % ["IF" if first else "AND",check.target,check.field,check.get("op","="),V1._value_text(check.value)]
@@ -326,7 +332,7 @@ func format_program(program: Dictionary) -> String:
 	for op in actions(program):
 		var word := "THEN " if first else "AND "
 		match op.kind:
-			"SPAWN": line += "\n   " + word + "SPAWN CAT"
+			"SPAWN": line += "\n   " + word + "SPAWN CAT" + (" %d" % op.count if op.has("count") else "")
 			"HEAL": line += "\n   " + word + ("HEAL %s BY %d" % [op.target,int(op.value)])
 			"JUMP": line += "\n   " + word + ("JUMP %s" % op.target)
 			_: line += "\n   " + word + ("SET %s.%s = %s" % [op.target,op.field,V1._value_text(op.value)])

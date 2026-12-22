@@ -17,6 +17,8 @@ var _dispatching := false
 var _timing_field := false
 var _guard_field := ""
 var _host_event := "DROPPED"
+var _event_id := ""
+var _event_source_picker := false
 var _draft_rows: Array[Dictionary] = []
 var _rule_index := 0
 var _show_examples := false
@@ -36,6 +38,7 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Language = preload("res://scripts/meadows/yuki_bank.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
+const CODE_MONO = preload("res://assets/meadows_slice/ui/font/CodeMono.ttf")
 const PRESET := preload("res://scripts/meadows/yuki_reference_scripts.gd").SLEEP
 const INK := Color("#48283c")
 const ROSE := Color("#f3a5c5")
@@ -610,7 +613,7 @@ func _screen(next: String) -> void:
 		"code":
 			_code = CodeEdit.new()
 			_stash_row()
-			_code.text = _document.encode(_script_name,host_id,_draft_rows,_language,_item_name,_document_species_name)
+			_code.text = _document.encode(_script_name,host_id,_draft_rows,_language,_item_name,_document_species_name,view.actor.entity_id)
 			_code.add_theme_color_override(&"caret_color",INK)
 			_code.add_theme_color_override(&"current_line_color",Color("#fce6f2"))
 			_code.add_theme_color_override(&"line_number_color",Color("#956987"))
@@ -635,22 +638,25 @@ func _screen(next: String) -> void:
 			_code.indent_use_spaces = true
 			_code.indent_size = 3
 			_code.add_theme_color_override(&"font_color", INK)
+			_code.add_theme_font_override(&"font",CODE_MONO)
+			_code.add_theme_font_size_override(&"font_size",15 if get_viewport_rect().size.y >= 740 else 13)
+			_code.add_theme_constant_override(&"line_spacing",2)
 			_code.add_theme_stylebox_override(&"normal", _skin(Color("#fcf6fa"), EDGE))
 			var colors := CodeHighlighter.new()
-			for word in ["SCRIPT","CARRIER","RULE","WHEN","IF","THEN","EVERY","MIN","AND","TARGET"]:
+			for word in ["NAME","BIND","ON","WHEN","IF","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
 				colors.add_keyword_color(word,Color("#a23176"))
-			for word in ["ENTITY","NOTEBOOK","SCREEN","WORLD","CAT"]:
+			for word in ["NOTEBOOK","SCREEN","WORLD","GROUP","CAT","LUNA","FOX","TURTLE","DONUT"]:
 				colors.add_keyword_color(word,Color("#226385"))
 			colors.number_color = Color("#187657")
 			colors.symbol_color = INK
 			colors.add_keyword_color("SPAWN",Color("#157568"))
 			colors.add_keyword_color("JUMPED",Color("#925a21"))
 			colors.add_keyword_color("GRAVITY_SCALE",Color("#6545a0"))
-			for event in ["DROPPED","THROWN","LANDS","ITEM_LANDS","PICKED_UP","HURT"]:
+			for event in ["DROP","THROW","LAND","PICKUP","HURT"]:
 				colors.add_keyword_color(event,Color("#925a21"))
-			for operation in ["HEAL","JUMP","BY"]:
+			for operation in ["HEAL","JUMP","SLEEP","WAKE"]:
 				colors.add_keyword_color(operation,Color("#157568"))
-			for guard in ["HP","IS_AIRBORNE","IS_ASLEEP"]:
+			for guard in ["HEALTH","ASLEEP","BASE_COLOR","SIZE","IS_AIRBORNE","IS_ASLEEP"]:
 				colors.add_keyword_color(guard,Color("#6545a0"))
 			colors.add_keyword_color("SET",Color("#157568"))
 			for key in _language.specs:
@@ -658,11 +664,13 @@ func _screen(next: String) -> void:
 			colors.add_keyword_color("IS_ALIVE",Color("#6545a0"))
 			colors.add_keyword_color("ON",Color("#187657"))
 			colors.add_keyword_color("OFF",Color("#187657"))
+			colors.add_keyword_color("TRUE",Color("#187657"))
+			colors.add_keyword_color("FALSE",Color("#187657"))
 			colors.add_color_region("#","",Color("#7f6a82"),true)
 			colors.add_color_region("\"","\"",Color("#236d70"))
 			_code.syntax_highlighter = colors
 			_code.code_completion_enabled = true
-			_code.code_completion_prefixes = ["."," "]
+			_code.code_completion_prefixes = ["."," ","("]
 			_code.code_completion_requested.connect(_complete)
 			_content.add_child(_code)
 			var footer := _editor_footer(embedded)
@@ -705,7 +713,7 @@ func _rule_tabs(footer: HBoxContainer) -> void:
 func _draft_row() -> Dictionary:
 	return {
 		"source":source,"when":_when_set,"action":_action_chosen,"target":target_id,
-		"others":_others.duplicate(),"scopes":_scopes.duplicate(true),
+		"others":_others.duplicate(),"scopes":_scopes.duplicate(true),"event_id":_event_id,
 	}
 
 
@@ -716,6 +724,7 @@ func _restore_row(row: Dictionary) -> void:
 	target_id = row.target
 	_others = row.others.duplicate()
 	_scopes.assign(row.scopes.duplicate(true))
+	_event_id = str(row.get("event_id",""))
 
 
 func _stash_row() -> void:
@@ -773,7 +782,7 @@ func _all_rules_ready() -> bool:
 
 
 func _signature(row: Dictionary) -> Array:
-	return [row.program,row.target,row.get("others",[]),row.get("scopes",[])]
+	return [row.program,row.target,row.get("others",[]),row.get("scopes",[]),row.get("event_id","")]
 
 
 func _signature_of_entry(entry: Dictionary) -> Array:
@@ -787,7 +796,7 @@ func _draft_signature() -> Array:
 	_stash_row()
 	var result := []
 	for row in _draft_rows:
-		result.append([_validate_source(row.source),row.target,row.others,row.scopes])
+		result.append([_validate_source(row.source,row.get("event_id","")),row.target,row.others,row.scopes,row.get("event_id","")])
 	return result
 
 
@@ -796,7 +805,7 @@ func _load_rows(entry: Dictionary) -> void:
 	_rule_index = 0
 	for row: Dictionary in _rows(entry):
 		_draft_rows.append({"source":_language.format_program(row.program),"when":true,"action":true,
-			"target":row.target,"others":row.get("others",[]).duplicate(),"scopes":row.get("scopes",[]).duplicate(true)})
+			"target":row.target,"others":row.get("others",[]).duplicate(),"scopes":row.get("scopes",[]).duplicate(true),"event_id":row.get("event_id","")})
 	_restore_row(_draft_rows[0])
 
 
@@ -815,7 +824,7 @@ func _ids() -> Array:
 func _describe(op: Dictionary) -> String:
 	var key := _language.key_of(op)
 	if key == "cats":
-		return "Создаёт кошку"
+		return "Создаёт кошку" if op.get("count",1) == 1 else "Создаёт кошек: %d" % int(op.count)
 	if key == "hop":
 		return "Подпрыгивает"
 	if key == "heal":
@@ -884,7 +893,7 @@ func _details(id: String, column: Control) -> void:
 	if id == "when":
 		for check in _language.conditions(program):
 			var field: String = check.field
-			_extra(column,"guard_"+field,"Если " + _guard_name(check),_icon("asleep" if field == "IS_ASLEEP" else "alive"),_screen.bind("condition_choice"),_set_guard.bind(false,field))
+			_extra(column,"guard_"+field,"Если " + _guard_name(check),_icon(_guard_key(field) if not _guard_key(field).is_empty() else "alive"),_open_guard_picker.bind(field) if field not in ["IS_ALIVE","IS_ASLEEP","IS_AIRBORNE"] else _screen.bind("condition_choice"),_set_guard.bind(false,field))
 	if id == "target":
 		for index in range(0 if target_id else 1,_scopes.size()):
 			var scope := _scopes[index]
@@ -1029,7 +1038,8 @@ func _add_toolbox(parent: Control) -> void:
 		_toolbox_view.add_theme_constant_override(&"separation",3)
 		scroll.add_child(_toolbox_view)
 		_show_tools()
-		scroll.custom_minimum_size.y = minf(104 if _desktop_session else 160,_toolbox_view.get_combined_minimum_size().y)
+		var list_height := 72 if _desktop_session and get_viewport_rect().size.y < 740 else (104 if _desktop_session else 160)
+		scroll.custom_minimum_size.y = minf(list_height,_toolbox_view.get_combined_minimum_size().y)
 
 
 func _events() -> Array:
@@ -1039,8 +1049,12 @@ func _events() -> Array:
 		["time","Таймер","","",APPROVED_TOOL_ART.time],
 		["thrown","Начало броска","SELF","THROWN",APPROVED_TOOL_ART.throw],
 		["picked_up","Подбор предмета","SELF","PICKED_UP",APPROVED_TOOL_ART.interact],
+		["item_lands","Касание земли предметом","SELF","LANDS",APPROVED_TOOL_ART.throw],
 		["actor_lands","Приземление","ACTOR","LANDS",APPROVED_TOOL_ART.jump],
 		["hurt","Потеря здоровья","ACTOR","HURT",APPROVED_TOOL_ART.attack],
+		["healed","Восстановление здоровья","ACTOR","HEALED",_icon("health")],
+		["slept","Засыпание","ACTOR","SLEPT",_icon("asleep")],
+		["woke","Пробуждение","ACTOR","WOKE",_icon("time")],
 	]
 
 
@@ -1054,6 +1068,7 @@ func _event_callback(row: Array) -> Callable:
 
 func _choose_event(who: String, event: String) -> void:
 	var p := _validate_source(source)
+	_event_id = ""
 	if p.action.kind == "SPAWN":
 		p.action = _language.make("asleep",true)
 		_action_chosen = false
@@ -1061,8 +1076,8 @@ func _choose_event(who: String, event: String) -> void:
 	if who == "SELF":
 		_host_event = event
 	_when_set = who != "SELF" or _is_carrier(host_id)
-	if who == "ACTOR" and event == "LANDS" and _action_chosen:
-		var ops := _language.actions(p).filter(func(op): return _language.key_of(op) != "hop")
+	if who == "ACTOR" and event in ["LANDS","JUMPED","HEALED"] and _action_chosen:
+		var ops := _language.actions(p).filter(func(op): return _language.key_of(op) != ("heal" if event == "HEALED" else "hop"))
 		if ops.size() != _language.actions(p).size():
 			_action_chosen = not ops.is_empty()
 			p.action = ops.pop_front() if ops else _language.make("asleep",true)
@@ -1075,14 +1090,18 @@ func _choose_event(who: String, event: String) -> void:
 
 
 func _open_timer() -> void:
+	_event_source_picker = false
 	_toolbox_tab = "events"
 	_timing_field = true
 	_screen("event_choice")
 
 
-func _choose_timer(minutes: int) -> void:
+func _choose_timer(minutes: int, unit := "MINUTES") -> void:
 	var p := _validate_source(source)
+	_event_id = ""
 	p.trigger = {"kind":"EVERY","minutes":clampi(minutes,1,1440)}
+	if unit == "SECONDS":
+		p.trigger.unit = unit
 	_timing_field = false
 	_when_set = true
 	_sync_alias(p)
@@ -1093,6 +1112,8 @@ func _event_text(p: Dictionary) -> String:
 	if p.is_empty():
 		return ""
 	if p.trigger.kind == "EVERY":
+		if p.trigger.get("unit","") == "SECONDS":
+			return "Интервал: %d сек" % p.trigger.minutes
 		return "Каждую минуту" if p.trigger.minutes == 1 else "Интервал: %d мин" % p.trigger.minutes
 	for row in _events():
 		if row[2] == p.trigger.source and row[3] == p.trigger.event:
@@ -1220,6 +1241,8 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 		second = icons.entity(view,host_id) if host_id else BOOK
 	elif _host_trigger(program) and _is_carrier(host_id):
 		when_text += ": " + _item_name(host_id)
+	elif not _event_id.is_empty() and program.trigger.get("source") == "ACTOR":
+		when_text += ": " + _item_name(_event_id)
 	elif kind == "jump" and target_id == view.actor.entity_id:
 		when_text = "Луна прыгает"
 	var guards: Array = _language.conditions(program)
@@ -1246,12 +1269,27 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 
 
 func _edit_trigger() -> void:
+	_event_source_picker = false
 	_timing_field = false
 	_toolbox_tab = "events"
 	_screen("event_choice")
 
 
 func _event_options() -> void:
+	if _event_source_picker:
+		var list := _popup("Источник события",335,_screen.bind("edit"))
+		_option(list,"event_same","Цель правила",APPROVED_TOOL_ART.events,_set_event_source.bind(""))
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size.y = 182
+		list.add_child(scroll)
+		var choices := VBoxContainer.new()
+		choices.size_flags_horizontal = SIZE_EXPAND_FILL
+		scroll.add_child(choices)
+		for id: String in view.entities.list_ids():
+			if _event_supported(id,_validate_source(source).trigger.get("event","")):
+				_option(choices,"event_source_"+id,_item_name(id),icons.entity(view,id),_set_event_source.bind(id))
+		return
 	if _timing_field:
 		var timer := _popup("Интервал таймера",335,_screen.bind("edit"))
 		var row := HBoxContainer.new()
@@ -1259,12 +1297,19 @@ func _event_options() -> void:
 		for minutes in [1,5,15,60]:
 			_button("timer_"+str(minutes),str(minutes)+" мин",row,_choose_timer.bind(minutes))
 		var field := _numeric_field(72)
+		var unit := OptionButton.new()
+		Prism.button(unit)
+		unit.add_item("Минуты")
+		unit.add_item("Секунды")
+		unit.select(1 if _validate_source(source).trigger.get("unit","") == "SECONDS" else 0)
+		timer.add_child(unit)
+		_controls["timer_unit"] = unit
 		field.text = str(_validate_source(source).trigger.get("minutes",1))
 		timer.add_child(field)
 		_controls["timer_value"] = field
 		var confirm := func():
 			if field.text.is_valid_int() and int(field.text) in range(1,1441):
-				_choose_timer(int(field.text))
+				_choose_timer(int(field.text),"SECONDS" if unit.selected == 1 else "MINUTES")
 		var done := _button("timer_apply","Готово",timer,confirm,true)
 		field.text_changed.connect(func(raw: String): done.disabled = not raw.is_valid_int() or int(raw) < 1 or int(raw) > 1440)
 		field.text_submitted.connect(func(_raw: String): confirm.call())
@@ -1272,7 +1317,7 @@ func _event_options() -> void:
 	var list := _popup("События",335,_screen.bind("edit"))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = 286
+	scroll.custom_minimum_size.y = 224
 	list.add_child(scroll)
 	var choices := VBoxContainer.new()
 	choices.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -1280,8 +1325,45 @@ func _event_options() -> void:
 	for event in _events():
 		var id: String = {"dropped":"drop_event","jump":"jump_event","time":"minute"}.get(event[0],event[0])
 		_option(choices,id,event[1],event[4],_event_callback(event))
+	if _when_set and _validate_source(source).trigger.get("source") == "ACTOR":
+		_option(list,"event_source","Источник: " + (_item_name(_event_id) if _event_id else "цель правила"),APPROVED_TOOL_ART.events,_open_event_source)
 	if _has_guard():
 		_details("when",list)
+
+
+func _open_event_source() -> void:
+	_event_source_picker = true
+	_screen("event_choice")
+
+
+func _event_supported(id: String,event: String) -> bool:
+	var body := _body(id)
+	if not is_instance_valid(body) or body.stowed or not body.visible or TargetScope.species_of(view,id).is_empty():
+		return false
+	match event:
+		"JUMPED": return _can_jump(id)
+		"HURT","HEALED": return _language.supports(view,body,"heal")
+		"SLEPT","WOKE": return _language.supports(view,body,"asleep")
+	return event == "LANDS"
+
+
+func _set_event_source(id: String) -> void:
+	var p := _validate_source(source)
+	if not id.is_empty() and not _event_supported(id,p.trigger.get("event","")):
+		return
+	if id == target_id and _others.is_empty() and _scopes.is_empty():
+		id = ""
+	_event_id = id
+	_event_source_picker = false
+	if id.is_empty() and p.trigger.event in ["JUMPED","LANDS","HEALED"]:
+		var ops := _language.actions(p).filter(func(op): return op.kind != ("HEAL" if p.trigger.event=="HEALED" else "JUMP"))
+		_action_chosen = not ops.is_empty() and _action_chosen
+		p.action = ops.pop_front() if ops else _language.make("asleep",true)
+		p.extras = ops
+		if ops.is_empty():
+			p.erase("extras")
+	_sync_alias(p)
+	_screen("edit")
 
 
 func _popup(title: String, width: float, dismiss: Callable) -> VBoxContainer:
@@ -1326,8 +1408,9 @@ func _option(list: Control, id: String, title: String, icon: Texture2D, action: 
 
 func _available(key: String) -> bool:
 	var p := _validate_source(source)
-	if key == "hop" and p.trigger.get("source") == "ACTOR" and p.trigger.get("event") in ["JUMPED","LANDS"]:
-		return false
+	if _event_id.is_empty() and p.trigger.get("source") == "ACTOR":
+		if key == "hop" and p.trigger.get("event") in ["JUMPED","LANDS"] or key == "heal" and p.trigger.get("event") == "HEALED":
+			return false
 	if _scopes:
 		for scope in _scopes:
 			var sample: Array[String] = TargetScope.candidates(view,scope.species,"world")
@@ -1347,6 +1430,16 @@ func _available(key: String) -> bool:
 	return true
 
 
+func _set_cat_count(count: int) -> void:
+	var p := _validate_source(source)
+	p.action = {"kind":"SPAWN","species":"CAT"}
+	if count > 1:
+		p.action.count = count
+	_action_chosen = true
+	_sync_alias(p)
+	_screen("edit")
+
+
 func _field(key: String) -> void:
 	_selected = key
 	_screen("action_choice")
@@ -1357,7 +1450,11 @@ func _options() -> void:
 	var kind := _kind(p)
 	if kind == "cats":
 		var list := _popup("Действия",340,_screen.bind("edit"))
-		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
+		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_set_cat_count.bind(1))
+		var counts := HBoxContainer.new()
+		list.add_child(counts)
+		for count in range(2,7):
+			_button("cats_"+str(count),str(count),counts,_set_cat_count.bind(count),p.action.get("count",1)==count)
 		return
 	if _selected == "bank":
 		var list := _popup("Параметры",430 if _desktop_session else 844,_screen.bind("edit"))
@@ -1663,25 +1760,48 @@ func _open_guard_picker(field: String) -> void:
 
 
 func _condition_options() -> void:
+	if _guard_field == "*":
+		var list := _popup("Проверить параметр",340,_screen.bind("edit"))
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size.y = 230
+		list.add_child(scroll)
+		var options := VBoxContainer.new()
+		options.size_flags_horizontal = SIZE_EXPAND_FILL
+		scroll.add_child(options)
+		for field in _language.GUARDS:
+			if not field in ["IS_ALIVE","IS_ASLEEP","IS_AIRBORNE","HP","MOVE_SPEED","SIZE"] and _available(_guard_key(field)):
+				_option(options,"guard_more_"+field,_language.title(_guard_key(field)),_icon(_guard_key(field)),_open_guard_picker.bind(field))
+		return
 	if not _guard_field.is_empty():
 		var field := _guard_field
 		var previous := {}
 		for check in _language.conditions(_validate_source(source)):
 			if check.field == field:
 				previous = check
-		var title: String = {"HP":"Здоровье","MOVE_SPEED":"Скорость","SIZE":"Размер"}[field]
+		var title: String = {"HP":"Здоровье","MOVE_SPEED":"Скорость","SIZE":"Размер"}.get(field,_language.title(_guard_key(field)))
 		var list := _popup(title,350,_screen.bind("edit"))
 		var row := HBoxContainer.new()
 		list.add_child(row)
 		var relation := OptionButton.new()
 		Prism.button(relation)
-		var comparators: Array = ["<","<=",">",">=","=","!="]
+		var spec: Dictionary = _language.guard_spec(field)
+		var comparators: Array = ["=","!="] if spec.kind in ["bool","enum"] else ["<","<=",">",">=","=","!="]
 		for op in comparators:
 			relation.add_item(op)
 		relation.select(maxi(0,comparators.find(previous.get("op","<"))))
 		row.add_child(relation)
+		if spec.kind in ["bool","enum"]:
+			var picker := OptionButton.new()
+			Prism.button(picker)
+			var values: Array = [true,false] if spec.kind == "bool" else spec.choices.map(func(item): return item.value)
+			for value in values:
+				picker.add_item(("Да" if value else "Нет") if value is bool else str(_language.CHOICES.get(value,value)))
+			picker.select(maxi(0,values.find(previous.get("value",spec.default))))
+			row.add_child(picker)
+			_button("guard_apply","Готово",row,func(): _set_guard(true,field,values[picker.selected],comparators[relation.selected]),true)
+			return
 		var number := _numeric_field(77)
-		var spec: Dictionary = _language.guard_spec(field)
 		var initial: Variant = previous.get("value",spec.default)
 		number.text = str(int(initial)) if spec.kind == "int" else _number(initial)
 		row.add_child(number)
@@ -1712,6 +1832,7 @@ func _condition_options() -> void:
 			_button("guard_size","Размер…",more,_open_guard_picker.bind("SIZE"))
 		_option(list,"guard_air","Если в воздухе",APPROVED_TOOL_ART.jump,_set_guard.bind(true,"IS_AIRBORNE"))
 		_option(list,"guard_ground","Если на земле",APPROVED_TOOL_ART.jump,_set_guard.bind(true,"IS_AIRBORNE",false))
+		_option(list,"guard_more","Другой параметр",APPROVED_TOOL_ART.parameters,_open_guard_picker.bind("*"))
 	if _has_guard():
 		_details("when",list)
 		_option(list,"guard_clear","Без условия",BIN,_clear_guards)
@@ -1751,6 +1872,7 @@ func _choose_host(id: String) -> void:
 	_when_set = true
 	var p := _validate_source(source)
 	if mode == "host_pick":
+		_event_id = ""
 		if p.action.kind == "SPAWN":
 			p.action = _language.make("asleep",true)
 			_action_chosen = false
@@ -1813,14 +1935,26 @@ func _scope_menu() -> void:
 		_option(list,"scope_one","На экране",art,_choose_scope.bind("one"))
 
 
+func _event_species_supported(species: String,event: String) -> bool:
+	match event:
+		"JUMPED": return species in ["player","fox"]
+		"HURT","HEALED": return _species_supports(species,"heal")
+		"SLEPT","WOKE": return _species_supports(species,"asleep")
+	return event == "LANDS"
+
+
+func _guard_key(field: String) -> String:
+	if field in ["IS_ALIVE","IS_AIRBORNE"]:
+		return ""
+	return "heal" if field == "HP" else _language.GUARDS.get(field,"")
+
+
 func _scope_supported(species: String) -> bool:
 	var p := _validate_source(source)
-	if _kind(p) == "jump" and species not in ["player","fox"]:
-		return false
-	if p.trigger.get("source") == "ACTOR" and p.trigger.get("event") == "HURT" and not _species_supports(species,"heal"):
+	if _event_id.is_empty() and p.trigger.get("source") == "ACTOR" and not _event_species_supported(species,p.trigger.event):
 		return false
 	for check in _language.conditions(p):
-		var support_key: String = {"IS_ASLEEP":"asleep","HP":"heal","MOVE_SPEED":"speed","SIZE":"size"}.get(check.field,"")
+		var support_key: String = _guard_key(check.field)
 		if not support_key.is_empty() and not _species_supports(species,support_key):
 			return false
 	if _action_chosen:
@@ -1885,7 +2019,9 @@ func _cancel_scope() -> void:
 
 func _switch(kind: String, action: bool = true) -> void:
 	var draft := _validate_source(source)
-	if kind == "jump" and _kind(draft) != "jump" and draft.action.kind != "SPAWN" and not action:
+	if kind in ["jump","cats","preset"]:
+		_event_id = ""
+	if kind == "jump" and draft.action.kind != "SPAWN" and not action:
 		draft.trigger = _validate_source(REFERENCES.FLOATING).trigger
 		_when_set = true
 		_others = _others.filter(_can_jump)
@@ -2198,9 +2334,10 @@ func _fill_scripts() -> void:
 	if _show_examples:
 		var list := _list(body,REFERENCES.EXAMPLES.size())
 		for entry: Dictionary in REFERENCES.EXAMPLES:
-			var program := _validate_source(entry.source)
+			var event_id: String = view.actor.entity_id if entry.get("event_source","") == "luna" else ""
+			var program := _validate_source(entry.source,event_id)
 			if not program.is_empty():
-				var target: String = view.actor.entity_id if entry.target == "luna" else view.FOX_ID
+				var target: String = view.actor.entity_id if entry.target == "luna" else ("" if entry.target == "none" else view.FOX_ID)
 				var summary := _event_text(program) + " · " + ", ".join(_language.actions(program).map(_describe))
 				var row := _button("example_" + entry.id,"",list,_open_example.bind(entry))
 				row.tooltip_text = summary + (" · Два правила" if entry.has("extra") else "")
@@ -2213,7 +2350,7 @@ func _fill_scripts() -> void:
 				inside.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 				inside.offset_left = 9
 				inside.offset_right = -11
-				Prism.badge(inside,icons.entity(view,target),Color("#efdff6"),39)
+				Prism.badge(inside,_icon("cats") if target.is_empty() else icons.entity(view,target),Color("#efdff6"),39)
 				var stack := VBoxContainer.new()
 				stack.mouse_filter = MOUSE_FILTER_IGNORE
 				stack.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -2240,8 +2377,9 @@ func _toggle_examples() -> void:
 
 
 func _open_example(example: Dictionary) -> void:
-	var target: String = view.actor.entity_id if example.target == "luna" else view.FOX_ID
-	var program := _validate_source(example.source)
+	var target: String = view.actor.entity_id if example.target == "luna" else ("" if example.target == "none" else view.FOX_ID)
+	var event_id: String = view.actor.entity_id if example.get("event_source","") == "luna" else ""
+	var program := _validate_source(example.source,event_id)
 	if program.is_empty():
 		return
 	_origin = ""
@@ -2250,10 +2388,10 @@ func _open_example(example: Dictionary) -> void:
 	_adding = false
 	_script_name = example.title
 	host_id = example.get("host","")
-	var entry := {"program":program,"target":target}
+	var entry := {"program":program,"target":target,"event_id":event_id}
 	var additional := []
 	for extra in example.get("extra",[]):
-		var parsed := _validate_source(extra)
+		var parsed := _validate_source(extra,"")
 		if not parsed.is_empty():
 			additional.append({"program":parsed,"target":target})
 	entry.additional_rules = additional
@@ -2585,6 +2723,7 @@ func _drop_script(key: String) -> void:
 
 
 func _open_reference(entry: Dictionary) -> void:
+	_event_id = ""
 	_draft_rows.clear()
 	_rule_index = 0
 	_scopes.clear()
@@ -2644,37 +2783,30 @@ func _load_script(host: String) -> void:
 func _complete() -> void:
 	var raw := _code.get_line(_code.get_caret_line()).substr(0,_code.get_caret_column()).strip_edges(true,false)
 	var line := raw.to_upper()
-	if line.begins_with("TARGET ENTITY ") or line.begins_with("CARRIER ENTITY "):
-		var carrier := line.begins_with("CARRIER")
-		for id in (view._inventory_bodies.keys() if carrier else view.entities.list_ids()):
-			if (carrier and _is_carrier(id)) or (not carrier and not TargetScope.species_of(view,id).is_empty()):
+	if line.begins_with("BIND ") and "=" in line:
+		for id in view.entities.list_ids():
+			if _is_carrier(id) or id in TargetScope.candidates(view,TargetScope.species_of(view,id),"one"):
 				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,JSON.stringify(id),JSON.stringify(id),Color("#236d70"),null,_item_name(id))
-	elif line.begins_with("TARGET SCREEN ") or line.begins_with("TARGET WORLD "):
-		for species in TargetScope.catalog(view,"creatures"):
-			if species.species != "player":
-				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,species.species,species.species,Color("#236d70"),null,species.name)
-	elif line.begins_with("WHEN "):
-		for event in NotebookDocument.EVENTS:
-			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,event,event,Color("#925a21"),null,_language.EVENT_NAMES.get(event,event))
-	elif line.begins_with("IF "):
-		for field in _language.GUARDS:
-			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,field,field,Color("#6545a0"))
-	elif line.begins_with("THEN ") or line.begins_with("AND "):
-		if "SET " in line:
-			for key in _language.specs:
-				if key not in _language.ACTIVE_ACTIONS:
-					var token: String = _language.TOKENS.get(key,key.to_upper())
-					_code.add_code_completion_option(CodeEdit.KIND_MEMBER,token,token,Color("#6545a0"),null,_language.title(key))
-		else:
-			for option in ["SET SIZE = 1.2","HEAL BY 8","JUMP","SPAWN CAT"]:
-				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,option,option)
+	elif line.begins_with("WHEN ") and "." in line:
+		for event in NotebookDocument.EVENT_V2.values():
+			_code.add_code_completion_option(CodeEdit.KIND_MEMBER,event,event,Color("#925a21"))
+	elif "." in line:
+		for key in _language.specs:
+			if key not in _language.ACTIVE_ACTIONS and _available(key):
+				var token: String = _language.TOKENS.get(key,key.to_upper())
+				token = NotebookDocument.FIELD_V2.get(token,token)
+				_code.add_code_completion_option(CodeEdit.KIND_MEMBER,token,token,Color("#6545a0"),null,_language.title(key))
+		for pair in [["heal","HEAL(10)"],["asleep","SLEEP()"],["asleep","WAKE()"],["hop","JUMP()"]]:
+			if _available(pair[0]):
+				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,pair[1],pair[1])
 	else:
-		for option in ["TARGET ENTITY","TARGET SCREEN","TARGET WORLD","WHEN","EVERY","RULE","IF","THEN"]:
+		for option in ["WHEN","EVERY","IF","END","BIND","NAME","ON","GROUP","SCREEN","WORLD","SPAWN(CAT, 1)"]:
 			_code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT,option,option)
 	_code.update_code_completion_options(true)
 
 
 func _new_script() -> void:
+	_event_id = ""
 	_draft_rows.clear()
 	_rule_index = 0
 	_scopes.clear()
@@ -2715,12 +2847,12 @@ func _has_guard() -> bool:
 
 
 func _guard_name(check: Dictionary) -> String:
-	var affirmative: bool = bool(check.value) != (check.get("op","=") == "!=")
+	var affirmative: bool = (check.value if check.value is bool else false) != (check.get("op","=") == "!=")
 	match check.field:
 		"IS_ASLEEP": return "спит" if affirmative else "бодрствует"
 		"IS_ALIVE": return "жив" if affirmative else "мёртв"
 		"IS_AIRBORNE": return "в воздухе" if affirmative else "на земле"
-		_: return "%s %s %s" % [{"HP":"здоровье","MOVE_SPEED":"скорость","SIZE":"размер"}.get(check.field,""),check.get("op","="),_number(check.value)]
+		_: return "%s %s %s" % [{"HP":"здоровье","MOVE_SPEED":"скорость","SIZE":"размер"}.get(check.field,_language.title(_guard_key(check.field))),check.get("op","="),(_number(check.value) if check.value is float or check.value is int else ("да" if check.value else "нет") if check.value is bool else str(_language.CHOICES.get(check.value,check.value)))]
 
 
 func _write_guards(p: Dictionary, checks: Array) -> void:
@@ -2771,15 +2903,15 @@ func _compatible(id: String) -> bool:
 	if TargetScope.species_of(view,id).is_empty():
 		return false
 	var p := _validate_source(source)
-	if _kind(p) == "jump" and not _can_jump(id):
-		return false
-	if p.trigger.get("source") == "ACTOR" and p.trigger.get("event") == "HURT" and not _language.supports(view,body,"heal"):
+	if _event_id.is_empty() and p.trigger.get("source") == "ACTOR" and not _event_supported(id,p.trigger.event):
 		return false
 	for check in _language.conditions(p):
 		if not _language.guard_supported(view,body,check.field):
 			return false
 	if _action_chosen:
 		for op in _language.actions(p):
+			if op.kind == "JUMP" and id == _event_id and p.trigger.get("event") in ["JUMPED","LANDS"]:
+				return false
 			if not _language.supports(view,body,_language.key_of(op)):
 				return false
 	return true
@@ -2820,16 +2952,73 @@ func _document_error(line: int, reason: String) -> void:
 	_code.set_caret_line(clampi(line-1,0,_code.get_line_count()-1))
 
 
+func _fragment_prefix(raw: String) -> String:
+	# A player may paste a short arcade rule without retyping the notebook metadata.
+	# Preserve selected bindings first; resolve new names only when the visible kind is unique.
+	_stash_row()
+	var prefix := _document.encode(_script_name,host_id,_draft_rows,_language,_item_name,_document_species_name,view.actor.entity_id).get_slice("\n\n",0)
+	var lines := prefix.split("\n")
+	var carrier: String = lines[lines.size()-1]
+	lines.remove_at(lines.size()-1)
+	var used := {}
+	for line: String in lines:
+		if line.begins_with("BIND "):
+			used[line.get_slice(" ",1)] = true
+	var source := raw.to_upper()
+	var requested := RegEx.create_from_string("(?<![A-Z_0-9])([A-Z_][A-Z_0-9]*)\\.")
+	var ids := {}
+	for token in requested.search_all(source):
+		var alias := token.get_string(1)
+		if used.has(alias) or ids.has(alias):
+			continue
+		if alias == "LUNA":
+			ids[alias] = view.actor.entity_id
+			continue
+		var members := TargetScope.candidates(view,alias.to_lower(),"one")
+		var actual := []
+		for id: String in view._inventory_bodies:
+			if id.to_upper() == alias and _is_carrier(id):
+				actual.append(id)
+		if members.size() == 1 and actual.is_empty():
+			ids[alias] = members[0]
+		elif actual.size() == 1 and members.is_empty():
+			ids[alias] = actual[0]
+	for alias: String in ids:
+		lines.append("BIND " + alias + " = " + JSON.stringify(ids[alias]))
+	# A lone item event naturally identifies the physical script carrier.
+	if carrier == "ON NOTEBOOK":
+		var items := RegEx.create_from_string("(?m)^\\s*WHEN\\s+([A-Z_][A-Z_0-9]*)\\.(DROP|PICKUP|THROW)\\s*$")
+		var item_alias := ""
+		for token in items.search_all(source):
+			var alias := token.get_string(1)
+			if not item_alias.is_empty() and alias != item_alias:
+				item_alias = ""
+				break
+			item_alias = alias
+		if not item_alias.is_empty() and (used.has(item_alias) or ids.has(item_alias)):
+			carrier = "ON " + item_alias
+	lines.append(carrier)
+	return "\n".join(lines)+"\n\n"
+
+
 func _accept_code(save := false) -> void:
 	var raw := _code.text
 	var first := raw.strip_edges().to_upper()
-	if (first.begins_with("WHEN ") or first.begins_with("EVERY ")) and _draft_rows.size() == 1:
+	if (first.begins_with("WHEN ") or first.begins_with("EVERY ")) and "THEN " in first and _draft_rows.size() == 1:
 		_accept_legacy_rule(save)
 		return
-	var parsed := _document.decode(raw,_validate_source,MAX_RULES)
+	var offset := 0
+	if first.begins_with("WHEN ") or first.begins_with("EVERY "):
+		var prefix := _fragment_prefix(raw)
+		offset = prefix.count("\n")
+		raw = prefix + raw
+	var parsed := _document.decode(raw,_validate_source,MAX_RULES,view.actor.entity_id)
 	if not parsed.ok:
-		_document_error(parsed.line,parsed.reason)
+		_document_error(maxi(1,parsed.line-offset),parsed.reason)
 		return
+	if offset > 0:
+		for row: Dictionary in parsed.rows:
+			row.line = maxi(1,row.line-offset)
 	var new_host: String = parsed.host
 	if not new_host.is_empty() and not _is_carrier(new_host) and new_host != host_id:
 		_document_error(2,"«%s» не является доступным носителем" % new_host)
@@ -2855,7 +3044,7 @@ func _accept_code(save := false) -> void:
 			_document_error(row.line,"Для SPAWN CAT не нужна цель")
 			return
 		_restore_row({"source":_language.format_program(program),"when":row.when,"action":row.action,
-			"target":row.target,"others":row.others,"scopes":row.scopes})
+			"target":row.target,"others":row.others,"scopes":row.scopes,"event_id":row.get("event_id","")})
 		_sync_alias(program)
 		translated.append(_draft_row())
 	host_id = new_host
@@ -2900,6 +3089,9 @@ func _save_code_document() -> bool:
 
 func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
 	var p: Dictionary = row.program
+	var event_id: String = row.get("event_id","")
+	if not event_id.is_empty() and not _event_supported(event_id,p.trigger.get("event","")):
+		return "Недоступный источник события: " + event_id
 	for id in ([row.target] + row.others if not row.target.is_empty() else []):
 		var body := _body(id)
 		var seen := _draft_rows.any(func(old): return id == old.target or id in old.others)
@@ -2909,10 +3101,8 @@ func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
 			continue
 		if not seen and TargetScope.species_of(view,id).is_empty():
 			return "Неизвестная цель «%s»" % id
-		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "JUMPED" and not _can_jump(id):
-			return "Цель «%s» не может запустить событие прыжка" % id
-		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "HURT" and not _language.supports(view,body,"heal"):
-			return "Цель «%s» не поддерживает событие потери здоровья" % id
+		if event_id.is_empty() and p.trigger.get("source") == "ACTOR" and not _event_supported(id,p.trigger.event):
+			return "Цель «%s» не поддерживает это событие" % id
 		for check in _language.conditions(p):
 			if not _language.guard_supported(view,body,check.field):
 				return "Условие %s недоступно для «%s»" % [check.field,id]
@@ -2925,12 +3115,10 @@ func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
 		var existed := _draft_rows.any(func(old): return group in old.scopes)
 		if species == "player" or (not roster.has(species) and not existed):
 			return "Нет доступной группы «%s»" % species
-		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "JUMPED" and species != "fox":
-			return "Вид «%s» не поддерживает событие прыжка" % species
-		if p.trigger.get("source") == "ACTOR" and p.trigger.event == "HURT" and not _species_supports(species,"heal"):
-			return "Вид «%s» не поддерживает потерю здоровья" % species
+		if event_id.is_empty() and p.trigger.get("source") == "ACTOR" and not _event_species_supported(species,p.trigger.event):
+			return "Вид «%s» не поддерживает это событие" % species
 		for check in _language.conditions(p):
-			var key: String = {"IS_ASLEEP":"asleep","HP":"heal","MOVE_SPEED":"speed","SIZE":"size"}.get(check.field,"")
+			var key: String = _guard_key(check.field)
 			if not key.is_empty() and not _species_supports(species,key):
 				return "Условие %s недоступно для «%s»" % [check.field,species]
 		if row.action:
@@ -2948,7 +3136,7 @@ func _accept_legacy_rule(save: bool) -> void:
 	if _kind(parsed) != "cats":
 		for scope in _scopes:
 			for check in _language.conditions(parsed):
-				var support_key: String = {"IS_ASLEEP":"asleep","HP":"heal","MOVE_SPEED":"speed","SIZE":"size"}.get(check.field,"")
+				var support_key: String = _guard_key(check.field)
 				if not support_key.is_empty() and not _species_supports(scope.species,support_key):
 					_error.text = "Условие недоступно для этой группы"
 					return
@@ -3051,6 +3239,8 @@ func _binding_ok() -> bool:
 		return false
 	if _kind(p) == "cats":
 		return _when_set
+	if not _event_id.is_empty() and not _event_supported(_event_id,p.trigger.get("event","")):
+		return false
 	if (not target_id and _scopes.is_empty()) or (_host_trigger(p) and not _is_carrier(host_id)):
 		return false
 	for rule in _scopes:
@@ -3067,7 +3257,8 @@ func _can_jump(id: String) -> bool:
 	return is_instance_valid(body) and (body == view.actor or body.record.category == "fox") and body.get_parameter("alive")
 
 
-func _validate_source(text: String) -> Dictionary:
+func _validate_source(text: String, event_id: Variant = null) -> Dictionary:
+	var separate: String = _event_id if event_id == null else str(event_id)
 	var parsed := _language.parse(text)
 	if not parsed.ok:
 		return {}
@@ -3080,8 +3271,9 @@ func _validate_source(text: String) -> Dictionary:
 			if op.target != alias:
 				return {}
 			# A program cannot automatically jump on its own jump/landing.
-			if op.kind == "JUMP" and p.trigger.get("source") == "ACTOR" and p.trigger.event in ["JUMPED","LANDS"]:
-				return {}
+			if separate.is_empty() and p.trigger.get("source") == "ACTOR":
+				if op.kind == "JUMP" and p.trigger.event in ["JUMPED","LANDS"] or op.kind == "HEAL" and p.trigger.event == "HEALED":
+					return {}
 	for check in _language.conditions(p):
 		if check.target != alias:
 			return {}
@@ -3110,7 +3302,7 @@ func _install(copy := false) -> void:
 		var target: String = entry[1]
 		var recipients: Array = ([target] + entry[2]).map(_body) if not target.is_empty() else []
 		saved.append({"host":host_id,"item":item,"target":target,"recipient":_body(target),"others":entry[2].duplicate(),
-			"recipients":recipients,"scopes":entry[3].duplicate(true),"program":entry[0],"enabled":enabled,"elapsed":0.0})
+			"recipients":recipients,"scopes":entry[3].duplicate(true),"event_id":entry[4],"event_body":_body(entry[4]),"program":entry[0],"enabled":enabled,"elapsed":0.0})
 	if not previous.is_empty():
 		_detach(key,previous)
 		if keep_timers:
@@ -3197,8 +3389,16 @@ func _world_member(entry: Dictionary, id: String) -> bool:
 	return false
 
 
+func _event_bodies(entry: Dictionary) -> Array:
+	var id: String = entry.get("event_id","")
+	if id.is_empty():
+		return _recipients(entry)
+	var body: Body = entry.get("event_body")
+	return [body] if is_instance_valid(body) and _body(id) == body and not body.stowed else []
+
+
 func _watch_jumps(entry: Dictionary) -> void:
-	for subject in _recipients(entry):
+	for subject in _event_bodies(entry):
 		if not is_instance_valid(subject):
 			continue
 		var callback := _jumped.bind(subject)
@@ -3245,8 +3445,11 @@ func _dispatch(source_kind: String, event: String, body: Body) -> void:
 			if source_kind == "SELF":
 				if entry.item == body:
 					_run_targets(key,entry,view.actor.get_world_location_id() if body.stowed else body.get_world_location_id())
-			elif body in _recipients(entry):
-				_apply_actions(key,entry,body,event == "JUMPED")
+			elif body in _event_bodies(entry):
+				if not str(entry.get("event_id","")).is_empty():
+					_run_targets(key,entry,body.get_world_location_id(),body)
+				else:
+					_apply_actions(key,entry,body,event == "JUMPED")
 	_dispatching = false
 
 
@@ -3254,20 +3457,22 @@ func _rows(entry: Dictionary) -> Array:
 	return [entry] + entry.get("additional_rules",[])
 
 
-func _run_targets(key: String, entry: Dictionary, room: String) -> void:
+func _run_targets(key: String, entry: Dictionary, room: String, event_body: Body = null) -> void:
 	for subject in _recipients(entry):
 		if not is_instance_valid(subject):
 			continue
 		if subject.get_world_location_id() == room or _world_member(entry,subject.entity_id):
-			_apply_actions(key,entry,subject)
+			_apply_actions(key,entry,subject,false,event_body == subject and entry.program.trigger.get("event") in ["JUMPED","LANDS"],event_body == subject and entry.program.trigger.get("event") == "HEALED")
 
 
-func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity := false) -> void:
+func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity := false,skip_hop := false,skip_heal := false) -> void:
 	if body.is_queued_for_deletion() or _body(body.entity_id) != body or body.stowed or body.is_attached() or body.has_passenger() or not _passes(entry,body):
 		return
 	var applied := false
 	for op in _language.actions(entry.program):
 		var field := _language.key_of(op)
+		if skip_hop and field == "hop" or skip_heal and field == "heal":
+			continue
 		if field != "alive" and not body.get_parameter("alive"):
 			continue
 		if not lease_gravity or field != "gravity_scale":
@@ -3297,21 +3502,21 @@ func _sample_actor_events() -> void:
 			if not entry.enabled or not _live(entry) or entry.program.trigger.get("source") != "ACTOR":
 				continue
 			var event: String = entry.program.trigger.event
-			if event not in ["HURT","LANDS"]:
+			if event not in ["HURT","HEALED","LANDS","SLEPT","WOKE"]:
 				continue
-			for body in _recipients(entry):
+			for body in _event_bodies(entry):
 				if not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed or body.is_attached():
 					continue
 				var id: String = body.entity_id
 				var pair := [id,event]
 				if reading.has(pair):
 					continue
-				var value: Variant = int(body.get_parameter("health")) if event == "HURT" else body.motion.grounded
+				var value: Variant = int(body.get_parameter("health")) if event in ["HURT","HEALED"] else (body.get_parameter("asleep") if event in ["SLEPT","WOKE"] else body.motion.grounded)
 				reading[pair] = {"body":body,"value":value}
 				var last: Dictionary = _observed.get(pair,{})
 				if last.get("body") != body:
 					continue
-				if (event == "HURT" and int(value) < int(last.value)) or (event == "LANDS" and value and not last.value):
+				if (event == "HURT" and int(value) < int(last.value)) or (event == "HEALED" and int(value) > int(last.value)) or (event in ["LANDS","SLEPT"] and value and not last.value) or (event == "WOKE" and not value and last.value):
 					events.append([event,body])
 	_observed = reading
 	for event in events:

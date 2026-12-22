@@ -6,47 +6,376 @@ const NEST := "   "
 const EVENTS := {
 	"THROWN":["SELF","THROWN"], "DROPPED":["SELF","DROPPED"],
 	"PICKED_UP":["SELF","PICKED_UP"], "ITEM_LANDS":["SELF","LANDS"],
-	"JUMPED":["ACTOR","JUMPED"], "LANDS":["ACTOR","LANDS"], "HURT":["ACTOR","HURT"],
+	"JUMPED":["ACTOR","JUMPED"], "LANDS":["ACTOR","LANDS"], "HURT":["ACTOR","HURT"],"HEALED":["ACTOR","HEALED"],"SLEPT":["ACTOR","SLEPT"],"WOKE":["ACTOR","WOKE"],
 }
 var _bare := RegEx.create_from_string("^[A-Za-z0-9_][A-Za-z0-9_.:-]*$")
 var _predicate := RegEx.create_from_string("^[A-Z_]+ *[!=<>]+ *[A-Z_0-9.+-]+$")
 var _assignment := RegEx.create_from_string("^SET [A-Z_]+ *= *[A-Z_0-9.+-]+$")
 
 
-func encode(name: String, host: String, rows: Array, bank, entity_name: Callable, species_name: Callable) -> String:
-	var carrier := "NOTEBOOK" if host.is_empty() else "ENTITY " + JSON.stringify(host) + _comment(entity_name.call(host))
-	var lines: PackedStringArray = ["SCRIPT " + JSON.stringify(name), "CARRIER " + carrier]
-	for i in rows.size():
-		var row: Dictionary = rows[i]
+# The public document has named bindings, event verbs and object operations.
+# V1 remains importable; the runtime continues to receive its validated AST.
+const EVENT_V2 := {"THROWN":"THROW","DROPPED":"DROP","PICKED_UP":"PICKUP",
+	"LANDS":"LAND","JUMPED":"JUMP","HURT":"HURT","HEALED":"HEAL","SLEPT":"SLEEP","WOKE":"WAKE"}
+const FIELD_V2 := {"HP":"HEALTH", "COLOR":"BASE_COLOR", "IS_ASLEEP":"ASLEEP"}
+const FIELD_V1 := {"HEALTH":"HP", "BASE_COLOR":"COLOR", "ASLEEP":"IS_ASLEEP", "SCALE":"SIZE",
+	"BODY_SIZE":"SIZE", "SPEED":"MOVE_SPEED", "ALIVE":"IS_ALIVE"}
+const RESERVED := ["NAME","SCRIPT","ON","OFF","TRUE","FALSE","NOTEBOOK","BIND","GROUP","SCREEN","WORLD","WHEN","EVERY","IF","AND","END","TARGET","SELF","SPAWN","CAT"]
+
+var _player_id := "LUNA"
+var _alias_name := RegEx.create_from_string("^[A-Z_][A-Z_0-9]*$")
+var _invalid_alias := RegEx.create_from_string("[^A-Z_0-9]")
+var _member := RegEx.create_from_string("^(.+)\\.([A-Z_][A-Z_0-9]*)$")
+var _check := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\s*(!=|<=|>=|=|<|>)\\s*([A-Z_0-9.+-]+)$")
+var _set := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\s*=\\s*([A-Z_0-9.+-]+)$")
+var _draft_check := RegEx.create_from_string("^([A-Z_]+)\\s*(!=|<=|>=|=|<|>)\\s*([A-Z_0-9.+-]+)$")
+var _draft_set := RegEx.create_from_string("^([A-Z_]+)\\s*=\\s*([A-Z_0-9.+-]+)$")
+var _draft_call := RegEx.create_from_string("^([A-Z_]+)\\(([^()]*)\\)$")
+var _call := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\(([^()]*)\\)$")
+
+
+func _alias_for(id: String, bindings: Dictionary) -> String:
+	if bindings.has(id):
+		return bindings[id]
+	var base := "LUNA" if id == _player_id else _invalid_alias.sub(id.to_upper().trim_prefix("MEADOWS_"),"_",true)
+	if base.is_empty() or _alias_name.search(base) == null or base in RESERVED:
+		base = "OBJECT_" + base
+	var label := base
+	var i := 2
+	while label in bindings.values():
+		label = base + "_" + str(i)
+		i += 1
+	bindings[id] = label
+	return label
+
+
+func _selector(row: Dictionary, bindings: Dictionary) -> String:
+	var members: Array[String] = []
+	for id: String in ([row.target] + row.others if not row.target.is_empty() else []):
+		members.append(_alias_for(id,bindings))
+	for scope: Dictionary in row.scopes:
+		members.append("%s(%s)" % [str(scope.scope).to_upper(),str(scope.species).to_upper()])
+	return "GROUP(" + ", ".join(members) + ")" if members.size() > 1 else (members[0] if members else "")
+
+
+func encode(name: String, host: String, rows: Array, bank, entity_name: Callable, _species_name: Callable, player_id := "LUNA") -> String:
+	_player_id = player_id
+	var bindings := {_player_id:"LUNA"}
+	var carrier := "NOTEBOOK" if host.is_empty() else _alias_for(host,bindings)
+	var body: PackedStringArray = []
+	for row: Dictionary in rows:
 		var program: Dictionary = bank.parse(row.source).get("program",{})
-		lines.append("")
-		lines.append("RULE %d" % (i+1))
-		for id in ([row.target] + row.others if not row.target.is_empty() else []):
-			lines.append(NEST + "TARGET ENTITY " + JSON.stringify(id) + _comment(entity_name.call(id)))
-		for scope in row.scopes:
-			var title: String = species_name.call(scope.species)
-			var note := title + (" · текущий сектор" if scope.scope == "screen" else " · вся Этерния")
-			lines.append(NEST + "TARGET " + str(scope.scope).to_upper() + " " + str(scope.species) + _comment(note))
-		if program.is_empty():
+		var target := _selector(row,bindings)
+		var explicit := str(row.get("event_id",""))
+		var event_owner := _alias_for(explicit,bindings) if not explicit.is_empty() else target
+		body.append("")
+		if program.is_empty() or not row.when:
+			body.append("WHEN")
+		elif program.trigger.kind == "EVERY":
+			body.append("EVERY %d %s" % [program.trigger.minutes,program.trigger.get("unit","MINUTES")])
+		else:
+			var token: String = EVENT_V2.get(program.trigger.event,program.trigger.event)
+			var owner := (carrier if not host.is_empty() else "SELF") if program.trigger.source == "SELF" else event_owner
+			body.append("WHEN " + (owner + "." if not owner.is_empty() else "") + token)
+		if not program.is_empty():
+			var guards: Array = bank.conditions(program)
+			# Only draft rows need an explicit target marker without a command.
+			if not target.is_empty() and not row.action and guards.is_empty() \
+					and (not row.when or program.trigger.kind == "EVERY" or program.trigger.get("source") == "SELF" or not explicit.is_empty()):
+				body.append(NEST + "TARGET " + target)
+			if not guards.is_empty():
+				var subject := "LUNA" if program.action.kind == "SPAWN" else target
+				var conditions: Array[String] = []
+				for gate: Dictionary in guards:
+					conditions.append("%s%s %s %s" % [subject + "." if not subject.is_empty() else "",FIELD_V2.get(gate.field,gate.field),gate.get("op","="),_value(gate.value)])
+				body.append(NEST + "IF " + " AND ".join(conditions))
+			if row.action:
+				var ops: Array = bank.actions(program)
+				var i := 0
+				while i < ops.size():
+					var op: Dictionary = ops[i]
+					var effect := _effect_v2(op,target)
+					if op.get("field") == "TARGET_GROUP" and i+1 < ops.size() and ops[i+1].get("field") == "BEHAVIOR_MODE" and ops[i+1].value in ["FOLLOW","CHASE","FLEE"]:
+						var verb: String = "RUN_AWAY" if ops[i+1].value == "FLEE" else ops[i+1].value
+						effect = (target+"." if not target.is_empty() else "") + verb + "(" + str(op.value) + ")"
+						i += 1
+					body.append(NEST + (NEST if not guards.is_empty() else "") + effect)
+					i += 1
+			if not guards.is_empty():
+				body.append(NEST + "END")
+		body.append("END")
+	var lines: PackedStringArray = ["NAME " + JSON.stringify(name)]
+	for id: String in bindings:
+		if id == _player_id:
 			continue
-		if row.when:
-			var event: Dictionary = program.trigger
-			if event.kind == "EVERY":
-				lines.append(NEST + "EVERY %d MIN" % event.minutes)
-			else:
-				var token: String = "ITEM_LANDS" if event.event == "LANDS" and event.source == "SELF" else event.event
-				lines.append(NEST + "WHEN " + token)
-		var first := true
-		for gate in bank.conditions(program):
-			var label := "IF " if first else "AND "
-			lines.append(NEST + label + ("%s %s %s" % [gate.field,gate.get("op","="),_value(gate.value)]))
-			first = false
-		if row.action:
-			first = true
-			for action in bank.actions(program):
-				lines.append(NEST + ("THEN " if first else "AND ") + _effect(action))
-				first = false
+		lines.append("BIND " + bindings[id] + " = " + JSON.stringify(id) + _comment(entity_name.call(id)))
+	lines.append("ON " + carrier)
+	lines.append_array(body)
 	return "\n".join(lines)
+
+
+func _effect_v2(action: Dictionary, target: String) -> String:
+	var prefix := target + "." if not target.is_empty() else ""
+	match action.kind:
+		"SPAWN": return "SPAWN(CAT, %d)" % action.get("count",1)
+		"HEAL": return prefix + "HEAL(%d)" % int(action.value)
+		"JUMP": return prefix + "JUMP()"
+		_:
+			if action.field == "IS_ASLEEP":
+				return prefix + ("SLEEP()" if action.value else "WAKE()")
+			if action.field == "BEHAVIOR_MODE" and action.value in ["IDLE","WANDER"]:
+				return prefix + ("STOP()" if action.value == "IDLE" else "WANDER()")
+			return prefix + "%s = %s" % [FIELD_V2.get(action.field,action.field),_value(action.value)]
+
+
+func _parts(raw: String) -> Array[String]:
+	var result: Array[String] = []
+	var depth := 0
+	var left := 0
+	for i in raw.length():
+		if raw[i] == "(":
+			depth += 1
+		elif raw[i] == ")":
+			depth -= 1
+		elif raw[i] == "," and depth == 0:
+			result.append(raw.substr(left,i-left).strip_edges())
+			left = i+1
+		if depth < 0:
+			return []
+	if depth != 0:
+		return []
+	result.append(raw.substr(left).strip_edges())
+	return result
+
+
+func _resolve(raw: String, bindings: Dictionary, depth := 0) -> Dictionary:
+	if depth > 8:
+		return {}
+	raw = raw.strip_edges().to_upper()
+	if bindings.has(raw):
+		return {"ids":[bindings[raw]],"scopes":[]}
+	for scope in ["SCREEN","WORLD"]:
+		if raw.begins_with(scope+"(") and raw.ends_with(")"):
+			var species := raw.substr(scope.length()+1,raw.length()-scope.length()-2)
+			if _alias_name.search(species) != null:
+				return {"ids":[],"scopes":[{"scope":scope.to_lower(),"species":species.to_lower()}]}
+	if raw.begins_with("GROUP(") and raw.ends_with(")"):
+		var result := {"ids":[],"scopes":[]}
+		var values := _parts(raw.substr(6,raw.length()-7))
+		if values.is_empty() or values.size() > 32:
+			return {}
+		for value in values:
+			var found := _resolve(value,bindings,depth+1)
+			if found.is_empty():
+				return {}
+			for id in found.ids:
+				if id not in result.ids:
+					result.ids.append(id)
+			for group in found.scopes:
+				if group not in result.scopes:
+					result.scopes.append(group)
+		return result
+	return {}
+
+
+func _attach_selector(section: Dictionary, selector: Dictionary) -> bool:
+	if selector.is_empty():
+		return false
+	if section.ids.is_empty() and section.scopes.is_empty():
+		section.ids = selector.ids
+		section.scopes = selector.scopes
+		return true
+	return section.ids == selector.ids and section.scopes == selector.scopes
+
+
+func _field(raw: String, guard := false) -> String:
+	if raw == "HEALTH":
+		return "HP" if guard else "HEALTH"
+	return FIELD_V1.get(raw,raw)
+
+
+func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA") -> Dictionary:
+	_player_id = player_id
+	if text.strip_edges().to_upper().begins_with("SCRIPT "):
+		return _decode_legacy(text,validate,max_rules)
+	if text.length() > CHARACTER_LIMIT:
+		return _fault(1,"Слишком длинный скрипт")
+	var name := ""
+	var host := ""
+	var header := 0
+	var bindings := {"LUNA":_player_id}
+	var sections: Array[Dictionary] = []
+	var section := {}
+	var in_if := false
+	var seen_if := false
+	var lines := text.replace("\r","").split("\n")
+	for index in lines.size():
+		var n := index + 1
+		var raw := _strip_comment(lines[index])
+		if raw.is_empty():
+			continue
+		var line := raw.to_upper()
+		var verb := line.get_slice(" ",0)
+		var rest := raw.substr(verb.length()).strip_edges()
+		if header == 0:
+			var value: Variant = _name(rest,true) if verb == "NAME" else null
+			if value == null or value.length() > 48 or "\n" in value or "\r" in value:
+				return _fault(n,'Укажи название: NAME "Мой скрипт"')
+			name = value
+			header = 1
+			continue
+		if header == 1:
+			if verb == "BIND":
+				var eq := rest.find("=")
+				var symbol := rest.left(eq).strip_edges().to_upper() if eq >= 0 else ""
+				var id: Variant = _name(rest.substr(eq+1).strip_edges(),true) if eq >= 0 else null
+				if symbol == "LUNA" and id == _player_id:
+					continue
+				if _alias_name.search(symbol) == null or symbol in RESERVED or bindings.has(symbol) or id == null or id.is_empty() or id in bindings.values():
+					return _fault(n,"Укажи уникальное имя и настоящий ID объекта")
+				bindings[symbol] = id
+				continue
+			if verb != "ON" or (rest.to_upper() != "NOTEBOOK" and not bindings.has(rest.to_upper())):
+				return _fault(n,"Укажи носитель: ON NOTEBOOK или имя из BIND")
+			host = str(bindings.get(rest.to_upper(),""))
+			header = 2
+			continue
+		if section.is_empty():
+			if verb not in ["WHEN","EVERY"]:
+				return _fault(n,"Начни правило с WHEN или EVERY")
+			if sections.size() >= max_rules:
+				return _fault(n,"Слишком много правил")
+			section = _new_rule(n)
+			section.event_selector = {}
+			section.guard_selector = {}
+			section.event_id = ""
+			in_if = false
+			seen_if = false
+			if verb == "EVERY":
+				section.trigger = "EVERY " + rest.to_upper()
+			elif not rest.is_empty():
+				var m := _member.search(rest.to_upper())
+				var owner := m.get_string(1).strip_edges() if m else ""
+				var event := m.get_string(2) if m else rest.to_upper()
+				var old: String = {"DROP":"DROPPED","THROW":"THROWN","PICKUP":"PICKED_UP","LAND":"LANDS","JUMP":"JUMPED","HURT":"HURT","HEAL":"HEALED","SLEEP":"SLEPT","WAKE":"WOKE"}.get(event,"")
+				if old.is_empty():
+					return _fault(n,"Неизвестное событие")
+				var self_event: bool = old in ["DROPPED","THROWN","PICKED_UP"] or (old == "LANDS" and not owner.is_empty() and (owner == "SELF" or (bindings.has(owner) and bindings[owner] == host)))
+				if self_event:
+					if owner != "SELF" and (owner.is_empty() or str(bindings.get(owner,"")) != host or host.is_empty()):
+						return _fault(n,"Событие предмета должно относиться к носителю ON")
+					section.trigger = "WHEN SELF." + old
+				else:
+					section.trigger = "WHEN ACTOR." + old
+					if not owner.is_empty():
+						section.event_selector = _resolve(owner,bindings)
+						if section.event_selector.is_empty():
+							return _fault(n,"Неизвестный участник события")
+			continue
+		if verb == "END":
+			if not rest.is_empty():
+				return _fault(n,"После END не нужно ничего писать")
+			if in_if:
+				in_if = false
+				continue
+			var spawn: bool = section.actions.size() == 1 and str(section.actions[0]).begins_with("SPAWN CAT")
+			if not section.guard_selector.is_empty():
+				if spawn and section.guard_selector.ids == [_player_id] and section.guard_selector.scopes.is_empty():
+					section.luna_guard = true
+				elif not _attach_selector(section,section.guard_selector):
+					return _fault(section.line,"Условие и действия относятся к одной цели")
+			if not section.event_selector.is_empty():
+				if section.ids.is_empty() and section.scopes.is_empty():
+					_attach_selector(section,section.event_selector)
+				elif section.ids != section.event_selector.ids or section.scopes != section.event_selector.scopes:
+					if section.event_selector.ids.size() != 1 or not section.event_selector.scopes.is_empty():
+						return _fault(section.line,"Отдельный источник события должен быть одним конкретным существом")
+					section.event_id = section.event_selector.ids[0]
+			sections.append(section)
+			section = {}
+			continue
+		if verb == "TARGET":
+			if not _attach_selector(section,_resolve(rest,bindings)):
+				return _fault(n,"Неизвестная или другая цель")
+			continue
+		if verb == "IF":
+			if seen_if or not section.actions.is_empty():
+				return _fault(n,"Условия должны стоять перед действиями")
+			in_if = true
+			seen_if = true
+			for clause in rest.to_upper().split(" AND "):
+				var match_check := _check.search(clause)
+				if match_check == null:
+					var draft := _draft_check.search(clause)
+					if draft == null:
+						return _fault(n,"Укажи условие, например FOX.HEALTH < 35")
+					section.guards.append("%s %s %s" % [_field(draft.get_string(1),true),draft.get_string(2),draft.get_string(3)])
+					continue
+				var target := match_check.get_string(1).strip_edges()
+				var property := _field(match_check.get_string(2),true)
+				var selector := _resolve(target,bindings)
+				if target == "LUNA" and not bindings.has("LUNA") and section.trigger.begins_with("EVERY"):
+					section.luna_guard = true
+				elif selector.is_empty() or (not section.guard_selector.is_empty() and section.guard_selector != selector):
+					return _fault(n,"Условия относятся к одной цели правила")
+				else:
+					section.guard_selector = selector
+				section.guards.append("%s %s %s" % [property,match_check.get_string(3),match_check.get_string(4)])
+			continue
+		if seen_if and not in_if:
+			return _fault(n,"Действия после IF должны находиться внутри него")
+		var compact := line.replace(" ","").replace("\t","")
+		if compact.begins_with("SPAWN(") and compact.ends_with(")"):
+			var args := _parts(compact.substr(6,compact.length()-7))
+			if args.size() not in [1,2] or args[0] != "CAT" or (args.size() == 2 and (not args[1].is_valid_int() or int(args[1]) not in range(1,7))):
+				return _fault(n,"SPAWN(CAT, число от 1 до 6)")
+			section.actions.append("SPAWN CAT" + (" "+args[1] if args.size()==2 and args[1]!="1" else ""))
+			continue
+		var assigned := _set.search(line)
+		var called := _call.search(line)
+		var actor := assigned.get_string(1) if assigned else (called.get_string(1) if called else "")
+		var field := ""
+		var value := ""
+		var command := ""
+		var args := ""
+		if assigned or called:
+			if not _attach_selector(section,_resolve(actor,bindings)):
+				return _fault(n,"Укажи одну цель правила (имя из BIND или GROUP)")
+			if assigned:
+				field = assigned.get_string(2)
+				value = assigned.get_string(3)
+			else:
+				command = called.get_string(2)
+				args = called.get_string(3).strip_edges()
+		else:
+			var draft_set := _draft_set.search(line)
+			var draft_call := _draft_call.search(line)
+			if draft_set:
+				field = draft_set.get_string(1)
+				value = draft_set.get_string(2)
+			elif draft_call:
+				command = draft_call.get_string(1)
+				args = draft_call.get_string(2).strip_edges()
+			else:
+				return _fault(n,"Нужно действие над объектом")
+		if not field.is_empty():
+			section.actions.append("SET %s = %s" % [_field(field),value])
+		elif command in ["JUMP","SLEEP","WAKE"] and args.is_empty():
+			section.actions.append("JUMP" if command == "JUMP" else ("SET IS_ASLEEP = ON" if command == "SLEEP" else "SET IS_ASLEEP = OFF"))
+		elif command == "HEAL" and args.is_valid_int():
+			section.actions.append("HEAL BY "+args)
+		elif command in ["FOLLOW","RUN_AWAY","CHASE"] and args in ["LUNA","ANY","TREE","FRIDGE"]:
+			section.actions.append("SET TARGET_GROUP = " + args)
+			section.actions.append("SET BEHAVIOR_MODE = " + ("FLEE" if command == "RUN_AWAY" else command))
+		elif command in ["WANDER","STOP"] and args.is_empty():
+			section.actions.append("SET BEHAVIOR_MODE = " + ("IDLE" if command == "STOP" else command))
+		else:
+			return _fault(n,"Неизвестное или неподдерживаемое действие")
+	if not section.is_empty():
+		return _fault(lines.size(),"Закрой правило END")
+	if sections.is_empty():
+		return _fault(lines.size(),"Добавь хотя бы одно правило")
+	return _build_result(name,host,sections,validate)
 
 
 func _value(value: Variant) -> String:
@@ -97,7 +426,7 @@ func _new_rule(line: int) -> Dictionary:
 	return {"line":line,"ids":[],"scopes":[],"trigger":"","guards":[],"actions":[],"part":0}
 
 
-func decode(text: String, validate: Callable, max_rules: int) -> Dictionary:
+func _decode_legacy(text: String, validate: Callable, max_rules: int) -> Dictionary:
 	if text.length() > CHARACTER_LIMIT:
 		return _fault(1,"Слишком длинный скрипт")
 	var name := ""
@@ -189,12 +518,19 @@ func decode(text: String, validate: Callable, max_rules: int) -> Dictionary:
 	if rules.is_empty():
 		return _fault(raw_lines.size(),"Добавь хотя бы RULE 1")
 
+	return _build_result(name,host,rules,validate)
+
+
+func _build_result(name: String, host: String, rules: Array[Dictionary], validate: Callable) -> Dictionary:
 	var rows: Array[Dictionary] = []
 	for section in rules:
 		var action: bool = not section.actions.is_empty()
 		var timed: bool = not section.trigger.is_empty()
-		var legacy: String = section.trigger if timed else ("EVERY 1 MIN" if section.actions == ["SPAWN CAT"] else "WHEN SELF.DROPPED")
-		var alias := "LUNA" if section.actions == ["SPAWN CAT"] else "ACTOR"
+		var spawn: bool = section.actions.size() == 1 and str(section.actions[0]).begins_with("SPAWN CAT")
+		var legacy: String = section.trigger if timed else ("EVERY 1 MIN" if spawn else "WHEN SELF.DROPPED")
+		var alias := "LUNA" if spawn else "ACTOR"
+		if section.get("luna_guard",false) and not spawn:
+			return _fault(section.line,"Условие LUNA относится только к спавну")
 		if not section.guards.is_empty():
 			legacy += " IF " + (" AND ".join(section.guards.map(func(gate): return alias + "." + gate)))
 		var ops: Array = []
@@ -203,15 +539,17 @@ func decode(text: String, validate: Callable, max_rules: int) -> Dictionary:
 				"SPAWN CAT": ops.append(command)
 				"JUMP": ops.append("JUMP ACTOR")
 				_:
-					if command.begins_with("HEAL BY "):
+					if command.begins_with("SPAWN CAT "):
+						ops.append(command)
+					elif command.begins_with("HEAL BY "):
 						ops.append("HEAL ACTOR " + command.substr(5))
 					elif command.begins_with("SET "):
 						ops.append("SET ACTOR." + command.substr(4))
 		legacy += " THEN " + (" AND ".join(ops) if action else "SET ACTOR.IS_ASLEEP = ON")
-		var program: Dictionary = validate.call(legacy)
+		var program: Dictionary = validate.call(legacy,str(section.get("event_id","")))
 		if program.is_empty():
 			return _fault(section.line,"Проверь совместимость события, условий и действий в правиле")
 		var ids: Array = section.ids
 		rows.append({"line":section.line,"program":program,"when":timed,"action":action,"target":ids[0] if ids else "",
-			"others":ids.slice(1),"scopes":section.scopes})
+			"others":ids.slice(1),"scopes":section.scopes,"event_id":section.get("event_id","")})
 	return {"ok":true,"name":name,"host":host,"rows":rows}

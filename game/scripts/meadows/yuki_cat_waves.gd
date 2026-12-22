@@ -43,14 +43,15 @@ func advance(entry: Dictionary, minutes: float, current: String, router, doors: 
 	for address in destinations:
 		if count >= TOTAL:
 			break
-		if created.values().count(address) + pending.get(address,[]).size() >= PER_ROOM:
-			continue
-		serial += 1
-		var id := "YUKI_CAT_%d" % serial
-		if address == current:
-			_materialize(address, id, place)
-		else:
-			if not pending.has(address):
-				pending[address] = []
-			pending[address].append(id)
-		count += 1
+		for i in int(entry.program.get("action",{}).get("count",1)):
+			if count >= TOTAL or created.values().count(address) + pending.get(address,[]).size() >= PER_ROOM:
+				break
+			serial += 1
+			var id := "YUKI_CAT_%d" % serial
+			if address == current:
+				_materialize(address, id, place)
+			else:
+				if not pending.has(address):
+					pending[address] = []
+				pending[address].append(id)
+			count += 1

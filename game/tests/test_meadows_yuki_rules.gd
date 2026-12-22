@@ -18,7 +18,7 @@ func _test() -> void:
 	var p: Dictionary = book._validate_source("WHEN ACTOR.HURT IF ACTOR.HP <= 30 AND ACTOR.IS_ALIVE = ON THEN HEAL ACTOR BY 7 AND SET ACTOR.SIZE = 0.7")
 	assert(not p.is_empty() and p == book._validate_source(book._language.format_program(p)))
 	for example in book.REFERENCES.EXAMPLES:
-		assert(not book._validate_source(example.source).is_empty(),example.title)
+		assert(not book._validate_source(example.source,world.actor.entity_id if example.get("event_source","")=="luna" else "").is_empty(),example.title)
 
 	# No world effect on preview. The template creates two independent rules as one script.
 	_key(world,KEY_ENTER)
@@ -34,7 +34,7 @@ func _test() -> void:
 	await _button(book,"rule_1")
 	assert("PICKED_UP" in book.source)
 	await _button(book,"code")
-	assert("PICKED_UP" in book._code.text)
+	assert("DONUT.PICKUP" in book._code.text)
 	await _button(book,"done")
 	assert(book._controls.has("install"))
 	await _button(book,"install")

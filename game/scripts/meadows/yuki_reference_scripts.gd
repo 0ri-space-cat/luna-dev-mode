@@ -20,4 +20,11 @@ const EXAMPLES := [
 	{"id":"donut_two_rules","title":"Пончик с двумя правилами","target":"fox","host":"DONUT",
 		"source":"WHEN SELF.DROPPED THEN SET FOX.IS_ASLEEP = ON",
 		"extra":["WHEN SELF.PICKED_UP THEN SET ACTOR.IS_ASLEEP = OFF"]},
+	{"id":"fox_mirror","title":"Прыгай за мной","target":"fox","event_source":"luna",
+		"source":"WHEN ACTOR.JUMPED THEN JUMP ACTOR"},
+	{"id":"cat_wave","title":"Котопокалипсис: волны","target":"none",
+		"source":"EVERY 2 SECONDS THEN SPAWN CAT 5"},
+	{"id":"fox_sleep","title":"Ночная смена","target":"fox",
+		"source":"WHEN ACTOR.SLEPT THEN SET ACTOR.MOVE_SPEED = 1",
+		"extra":["WHEN ACTOR.WOKE THEN SET ACTOR.MOVE_SPEED = 2"]},
 ]
