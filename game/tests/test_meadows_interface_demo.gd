@@ -110,6 +110,8 @@ func _test() -> void:
 	assert(diary.position.y > (hud.PORTRAIT_CENTER.y + hud.PORTRAIT_RADIUS) * hud.vital_block_scale() and not diary.intersects(hud.slot_visual_rect(54)))
 	assert(diary.size.is_equal_approx(Vector2(110.2,106.4) * hud.vitals_scale(v)))
 	assert(hud.hit(diary.get_center()) == "LUNA_DIARY" and hud.mouse_down(diary.get_center()))
+	assert(meadow.diary.opened and not hud.visible)
+	meadow.diary.close()
 	assert(hud.hover_target_at(diary.get_center()) == "LUNA_DIARY")
 	hud.update_pointer_feedback(diary.get_center(), true, 1.0 / 60.0)
 	assert(hud._diary_art.get_rect().get_center().is_equal_approx(diary.get_center()))

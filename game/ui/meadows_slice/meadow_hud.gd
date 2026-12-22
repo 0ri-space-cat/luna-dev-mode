@@ -498,7 +498,9 @@ func mouse_down(point: Vector2) -> bool:
 		picked.emit(id)
 		return true
 	match id:
-		"LUNA_DIARY":return true # Book contents are a separate feature; do not cast through it.
+		"LUNA_DIARY":
+			if is_instance_valid(owner_view.diary): owner_view.diary.open()
+			return true
 		"BACKPACK":toggle_bag();return true
 		"WAND_SLOT":
 			if owner_view.tool_showcase_enabled or active_tool() != "wand" or owner_view.projection.carried:

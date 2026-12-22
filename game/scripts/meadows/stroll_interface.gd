@@ -18,6 +18,8 @@ const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_generate
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
 const UtilityArtifacts = preload("res://scripts/meadows/meadow_utility_artifacts.gd")
 var utility_artifacts: UtilityArtifacts
+const Diary = preload("res://scripts/meadows/meadow_diary.gd")
+var diary: Diary
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const ToolWindow = preload("res://ui/meadows_slice/meadow_tool_window.gd")
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
@@ -260,6 +262,9 @@ func _ready() -> void:
 	else:
 		hud_layer.add_child(hud)
 	hud.setup(self)
+	diary = Diary.new()
+	add_child(diary)
+	diary.setup(self,hud_layer)
 	if tool_showcase_enabled:
 		hud.available_tools.assign(ToolShowcase.IDs)
 	hud.picked.connect(_picked_target)
@@ -596,6 +601,7 @@ func _physics_process(dt: float) -> void:
 	_step_item_landings()
 	_route_input = previous_drive
 	world_clock.advance(dt)
+	if is_instance_valid(diary): diary.observe()
 	if is_instance_valid(notebook):
 		notebook.tick(dt)
 	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
@@ -1116,6 +1122,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventPanGesture and is_instance_valid(utility_artifacts) \
 			and absf(event.delta.y)>absf(event.delta.x) and utility_artifacts.portals.adjust_aim(event.position,-event.delta.y*.45):
 		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(diary) and diary.route(event):
 		return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.route(event):
 		return

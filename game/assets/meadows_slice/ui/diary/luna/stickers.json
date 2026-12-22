@@ -1,0 +1,305 @@
+{
+  "author": "LUNA",
+  "style": "scrapbook",
+  "stickers": [
+    {
+      "id": "moon",
+      "asset": "moon.webp",
+      "tags": [
+        "identity",
+        "sky"
+      ],
+      "source_size": [
+        209,
+        211
+      ]
+    },
+    {
+      "id": "stars",
+      "asset": "stars.webp",
+      "tags": [
+        "sky",
+        "celebration"
+      ],
+      "source_size": [
+        214,
+        206
+      ]
+    },
+    {
+      "id": "rainbow",
+      "asset": "rainbow.webp",
+      "tags": [
+        "nature",
+        "joy"
+      ],
+      "source_size": [
+        245,
+        182
+      ]
+    },
+    {
+      "id": "heart",
+      "asset": "heart.webp",
+      "tags": [
+        "emotion",
+        "friendship"
+      ],
+      "source_size": [
+        210,
+        206
+      ]
+    },
+    {
+      "id": "hat",
+      "asset": "hat.webp",
+      "tags": [
+        "identity",
+        "magic"
+      ],
+      "source_size": [
+        245,
+        210
+      ]
+    },
+    {
+      "id": "fox",
+      "asset": "fox.webp",
+      "tags": [
+        "fauna",
+        "discovery"
+      ],
+      "source_size": [
+        237,
+        235
+      ]
+    },
+    {
+      "id": "paw",
+      "asset": "paw.webp",
+      "tags": [
+        "fauna",
+        "tracking"
+      ],
+      "source_size": [
+        198,
+        203
+      ]
+    },
+    {
+      "id": "flowers",
+      "asset": "flowers.webp",
+      "tags": [
+        "nature",
+        "meadow"
+      ],
+      "source_size": [
+        217,
+        212
+      ]
+    },
+    {
+      "id": "crystals",
+      "asset": "crystals.webp",
+      "tags": [
+        "nature",
+        "meadow"
+      ],
+      "source_size": [
+        209,
+        208
+      ]
+    },
+    {
+      "id": "island",
+      "asset": "island.webp",
+      "tags": [
+        "location",
+        "meadow",
+        "water"
+      ],
+      "source_size": [
+        245,
+        212
+      ]
+    },
+    {
+      "id": "mushrooms",
+      "asset": "mushrooms.webp",
+      "tags": [
+        "nature",
+        "forest"
+      ],
+      "source_size": [
+        222,
+        194
+      ]
+    },
+    {
+      "id": "grass",
+      "asset": "grass.webp",
+      "tags": [
+        "nature",
+        "meadow"
+      ],
+      "source_size": [
+        200,
+        190
+      ]
+    },
+    {
+      "id": "butterfly",
+      "asset": "butterfly.webp",
+      "tags": [
+        "fauna",
+        "nature"
+      ],
+      "source_size": [
+        231,
+        182
+      ]
+    },
+    {
+      "id": "water",
+      "asset": "water.webp",
+      "tags": [
+        "nature",
+        "water"
+      ],
+      "source_size": [
+        169,
+        188
+      ]
+    },
+    {
+      "id": "cloud",
+      "asset": "cloud.webp",
+      "tags": [
+        "sky",
+        "weather"
+      ],
+      "source_size": [
+        240,
+        179
+      ]
+    },
+    {
+      "id": "mug",
+      "asset": "mug.webp",
+      "tags": [
+        "rest",
+        "home"
+      ],
+      "source_size": [
+        199,
+        228
+      ]
+    },
+    {
+      "id": "notebook",
+      "asset": "notebook.webp",
+      "tags": [
+        "identity",
+        "diary"
+      ],
+      "source_size": [
+        215,
+        227
+      ]
+    },
+    {
+      "id": "wand",
+      "asset": "wand.webp",
+      "tags": [
+        "tool",
+        "magic"
+      ],
+      "source_size": [
+        187,
+        241
+      ]
+    },
+    {
+      "id": "potion",
+      "asset": "potion.webp",
+      "tags": [
+        "tool",
+        "alchemy"
+      ],
+      "source_size": [
+        192,
+        228
+      ]
+    },
+    {
+      "id": "scanner",
+      "asset": "scanner.webp",
+      "tags": [
+        "tool",
+        "discovery"
+      ],
+      "source_size": [
+        211,
+        218
+      ]
+    },
+    {
+      "id": "tape_lilac",
+      "asset": "tape_lilac.webp",
+      "tags": [
+        "decoration"
+      ],
+      "source_size": [
+        232,
+        152
+      ]
+    },
+    {
+      "id": "tape_pink",
+      "asset": "tape_pink.webp",
+      "tags": [
+        "decoration"
+      ],
+      "source_size": [
+        222,
+        150
+      ]
+    },
+    {
+      "id": "star_trail",
+      "asset": "star_trail.webp",
+      "tags": [
+        "decoration",
+        "sky"
+      ],
+      "source_size": [
+        227,
+        151
+      ]
+    },
+    {
+      "id": "sparkles",
+      "asset": "sparkles.webp",
+      "tags": [
+        "magic",
+        "celebration"
+      ],
+      "source_size": [
+        166,
+        161
+      ]
+    },
+    {
+      "id": "shooting_star",
+      "asset": "shooting_star.webp",
+      "tags": [
+        "sky",
+        "magic"
+      ],
+      "source_size": [
+        243,
+        163
+      ]
+    }
+  ]
+}
