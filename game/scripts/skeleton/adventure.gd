@@ -84,14 +84,15 @@ func _ready() -> void:
 	home.desktop_requested = _start_desktop_visit
 	home.ghost_ride_requested = _start_ghost_ride
 	home.meta_merged = func(): return meta.merged
-	home.meta_wallpaper = func(): return meta.selected_wallpaper()
+	home.yuki_wallpaper_memory = meta
+	home.yuki_wallpaper_select = _choose_meta_wallpaper
 	home.commands.parameter_changed.connect(_on_parameter_changed)
 	home.fauna_death_started.connect(_on_fauna_death_started)
 	home.forest_bank_interacted.connect(_on_forest_bank_interacted)
 	home.ancient_console.command_submitted.connect(_on_ancient_command)
 	_pause_menu = PauseMenu.new()
 	add_child(_pause_menu)
-	_pause_menu.setup(save_game, load_game, home.set_game_mode, _choose_meta_wallpaper, func(): return meta.unlocked_wallpaper())
+	_pause_menu.setup(save_game, load_game, home.set_game_mode)
 	events.event_dropped.connect(_on_overflow)
 	_recovery_view.finished.connect(_finish_recovery)
 	var profile := _store.read_snapshot(profile_path)
@@ -166,7 +167,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if _away and outer.current_address in [OuterRoutes.DESKTOP, OuterRoutes.WHITE_ADDRESS]:
 				return
-			_pause_menu.open(home.game_mode, not _away, not _away and meta.wallpaper_available(), meta.wallpaper_selected)
+			_pause_menu.open(home.game_mode, not _away)
 		KEY_F5:
 			_notice("Сохранено" if save_game() else "Сохранение недоступно")
 		KEY_F9:
@@ -815,7 +816,6 @@ func _choose_meta_wallpaper(enabled: bool) -> bool:
 	if not _write_profile(journal, _manual, _continuity, {}, false):
 		meta.restore(before)
 		return false
-	home._update_window_visual()
 	return true
 
 
@@ -1074,6 +1074,7 @@ func _restore_profile(profile: Dictionary) -> bool:
 	white_discovered = discovered
 	_impostor_seen = next_impostor
 	meta = next_meta
+	home.yuki_wallpaper_memory = meta
 	journal = candidate
 	rare_encounters = candidate_rare
 	home.clear_rare_presentation()

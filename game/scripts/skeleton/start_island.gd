@@ -98,7 +98,8 @@ var _forward_remaining := 0.0
 var _forward_behavior := ""
 var ghost_ride_requested: Callable
 var meta_merged: Callable
-var meta_wallpaper: Callable
+var yuki_wallpaper_memory: RefCounted
+var yuki_wallpaper_select: Callable
 var ghost_offer := ""
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
 const MountainH7 = preload("res://scripts/skeleton/mountain_h7_2d.gd")
@@ -4390,7 +4391,6 @@ func _update_window_visual() -> void:
 	if is_instance_valid(_window_frame):
 		_window_frame.active = game_mode == "WINDOWED"
 		_window_frame.solid = game_frame_solid
-		_window_frame.wallpaper = meta_wallpaper.call() if _window_frame.active and meta_wallpaper.is_valid() else null
 		_window_frame.queue_redraw()
 
 

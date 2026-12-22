@@ -6,6 +6,12 @@ var _code: LineEdit
 var _programs: VBoxContainer
 var _message: Label
 var _switch: Button
+var _tabs: TabContainer
+var _wallpaper_tab: VBoxContainer
+var _wallpaper_preview: TextureRect
+var _wallpaper_button: CheckButton
+var _wallpaper_thumbnail: TextureRect
+const DEFAULT_ART = preload("res://assets/meadows_slice/ui/notebook/restored/wall-2.webp")
 
 
 func _ready() -> void:
@@ -22,6 +28,7 @@ func _ready() -> void:
 	_targets = OptionButton.new()
 	root.add_child(_targets)
 	var tabs := TabContainer.new()
+	_tabs = tabs
 	root.add_child(tabs)
 	var cards := VBoxContainer.new()
 	cards.name = "Карточки"
@@ -51,6 +58,28 @@ func _ready() -> void:
 	add.text = "Установить независимую копию"
 	add.pressed.connect(func(): _install(_code.text))
 	code.add_child(add)
+	_wallpaper_tab = VBoxContainer.new()
+	_wallpaper_tab.name = "Обои"
+	tabs.add_child(_wallpaper_tab)
+	_wallpaper_preview = TextureRect.new()
+	_wallpaper_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_wallpaper_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_wallpaper_preview.custom_minimum_size = Vector2(0,190)
+	_wallpaper_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_wallpaper_tab.add_child(_wallpaper_preview)
+	var choice := HBoxContainer.new()
+	choice.alignment = BoxContainer.ALIGNMENT_CENTER
+	_wallpaper_tab.add_child(choice)
+	_wallpaper_thumbnail = TextureRect.new()
+	_wallpaper_thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_wallpaper_thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_wallpaper_thumbnail.custom_minimum_size = Vector2(102,58)
+	choice.add_child(_wallpaper_thumbnail)
+	_wallpaper_button = CheckButton.new()
+	_wallpaper_button.text = "Лиловый рассвет"
+	_wallpaper_button.toggled.connect(_choose_wallpaper)
+	choice.add_child(_wallpaper_button)
+	tabs.set_tab_hidden(_wallpaper_tab.get_index(),true)
 	_switch = Button.new()
 	_switch.pressed.connect(_toggle_running)
 	root.add_child(_switch)
@@ -77,6 +106,7 @@ func open_for(owner_world: Node) -> void:
 	world = owner_world
 	_refresh_targets()
 	_refresh_rules()
+	_refresh_wallpaper()
 	_message.text = ""
 	show()
 
@@ -138,3 +168,23 @@ func _toggle_rule(id: int, enabled: bool) -> void:
 func _remove_rule(id: int) -> void:
 	world.yuki.remove(id)
 	_refresh_rules()
+
+# Adventure still uses the original notebook panel; the fully styled Meadows
+# desktop uses the same durable memory via configure_wallpaper_reward().
+func _refresh_wallpaper() -> void:
+	var memory: RefCounted = world.yuki_wallpaper_memory
+	var available: bool = memory != null and world.yuki_wallpaper_select.is_valid() and memory.wallpaper_available()
+	var index := _wallpaper_tab.get_index()
+	if not available and _tabs.current_tab == index: _tabs.current_tab = 0
+	_tabs.set_tab_hidden(index,not available)
+	_wallpaper_button.set_pressed_no_signal(available and memory.wallpaper_selected)
+	_wallpaper_thumbnail.texture = memory.unlocked_wallpaper() if available else null
+	_wallpaper_preview.texture = (memory.selected_wallpaper() if memory.wallpaper_selected else DEFAULT_ART) if available else null
+
+func _choose_wallpaper(enabled: bool) -> void:
+	if not world.yuki_wallpaper_select.is_valid() or not world.yuki_wallpaper_select.call(enabled):
+		_wallpaper_button.set_pressed_no_signal(not enabled)
+		_message.text = "Не удалось изменить обои"
+		return
+	_message.text = ""
+	_refresh_wallpaper()

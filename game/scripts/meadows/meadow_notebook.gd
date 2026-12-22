@@ -74,6 +74,34 @@ const WALL_NAMES := ["Звезда над лесом","Лабораторный 
 const DESKTOP_PREFS := "user://yuki_desktop.cfg"
 const DEFAULT_WALLPAPER := 1
 var _wallpaper_index := DEFAULT_WALLPAPER
+# The campaign attaches its durable meta memory and an atomic persistence callback.
+# The independent F6 prototype has neither, so never grants the reward itself.
+var _meta_wallpaper_memory: RefCounted
+var _meta_wallpaper_select: Callable
+
+func configure_wallpaper_reward(memory: RefCounted, select_reward: Callable) -> void:
+	_meta_wallpaper_memory = memory
+	_meta_wallpaper_select = select_reward
+	if is_instance_valid(_desktop):
+		_desktop_wallpaper.texture = _current_wallpaper()
+		_refresh_desktop_backdrop()
+		var win: Control = _wm.window_for("wallpaper")
+		if is_instance_valid(win):
+			_clear_app(win.body)
+			_wallpaper_app(win.body)
+
+func _bonus_available() -> bool:
+	return _meta_wallpaper_memory != null and _meta_wallpaper_select.is_valid() and _meta_wallpaper_memory.wallpaper_available()
+
+func _bonus_selected() -> bool:
+	return _bonus_available() and _meta_wallpaper_memory.wallpaper_selected
+
+func _current_wallpaper() -> Texture2D:
+	return _meta_wallpaper_memory.unlocked_wallpaper() if _bonus_selected() else WALLPAPERS[_wallpaper_index]
+
+func _current_wallpaper_name() -> String:
+	return "Лиловый рассвет" if _bonus_selected() else WALL_NAMES[_wallpaper_index]
+
 var _opening: Control
 var _opening_t := -1.0
 var _desktop_ui: Control
@@ -2466,8 +2494,8 @@ func _wallpaper_app(body: Control) -> void:
 	stage.add_theme_stylebox_override(&"panel",Prism.preview_well())
 	stage.size_flags_vertical = SIZE_EXPAND_FILL
 	body.add_child(stage)
-	Prism.photo(stage,WALLPAPERS[_wallpaper_index],Vector2(185,142),16)
-	var caption := _label(WALL_NAMES[_wallpaper_index])
+	Prism.photo(stage,_current_wallpaper(),Vector2(185,142),16)
+	var caption := _label(_current_wallpaper_name())
 	Prism.heading(caption,16)
 	body.add_child(caption)
 
@@ -2475,11 +2503,16 @@ func _wallpaper_app(body: Control) -> void:
 	strip.add_theme_constant_override(&"separation",10)
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(strip)
-	for i in WALLPAPERS.size():
-		var tab := _desktop_button("wallpaper_" + str(i),"",strip,_choose_wallpaper.bind(i),null,i == _wallpaper_index)
-		tab.custom_minimum_size = Vector2(84,51)
-		tab.tooltip_text = WALL_NAMES[i]
-		var art := Prism.photo(tab,WALLPAPERS[i],Vector2.ZERO,9,true)
+	var count := WALLPAPERS.size() + int(_bonus_available())
+	# Six cards must still fit in a resized window.
+	var thumb_width := 64 if count > WALLPAPERS.size() else 84
+	if count > WALLPAPERS.size(): strip.add_theme_constant_override(&"separation",6)
+	for i in count:
+		var bonus := i == WALLPAPERS.size()
+		var tab := _desktop_button("wallpaper_" + str(i),"",strip,_choose_wallpaper.bind(i),null,_bonus_selected() if bonus else (not _bonus_selected() and i == _wallpaper_index))
+		tab.custom_minimum_size = Vector2(thumb_width,44 if count > WALLPAPERS.size() else 51)
+		tab.tooltip_text = "Лиловый рассвет" if bonus else WALL_NAMES[i]
+		var art := Prism.photo(tab,_meta_wallpaper_memory.unlocked_wallpaper() if bonus else WALLPAPERS[i],Vector2.ZERO,7,false)
 		art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		art.offset_left = 4
 		art.offset_right = -4
@@ -2488,21 +2521,26 @@ func _wallpaper_app(body: Control) -> void:
 
 
 func _light_wallpaper() -> bool:
-	return _wallpaper_index in [DEFAULT_WALLPAPER,4]
+	return _bonus_selected() or _wallpaper_index in [DEFAULT_WALLPAPER,4]
 
 
 func _desktop_surround() -> Color:
 	if _light_wallpaper():
-		return Color("#f0e2e8") if _wallpaper_index == DEFAULT_WALLPAPER else Color("#e0bad5")
+		return Color("#dcd0ec") if _bonus_selected() else (Color("#f0e2e8") if _wallpaper_index == DEFAULT_WALLPAPER else Color("#e0bad5"))
 	return Color("#241132")
 
 
 func _choose_wallpaper(index: int) -> void:
-	_wallpaper_index = index
-	var config := ConfigFile.new()
-	config.set_value("desktop","wallpaper",index)
-	config.save(DESKTOP_PREFS)
-	_desktop_wallpaper.texture = WALLPAPERS[index]
+	if index < 0 or index > WALLPAPERS.size(): return
+	var bonus := index == WALLPAPERS.size()
+	if bonus and not _bonus_available(): return
+	if bonus != _bonus_selected() and not _meta_wallpaper_select.call(bonus): return
+	if not bonus:
+		_wallpaper_index = index
+		var config := ConfigFile.new()
+		config.set_value("desktop","wallpaper",index)
+		config.save(DESKTOP_PREFS)
+	_desktop_wallpaper.texture = _current_wallpaper()
 	_shade.color = _desktop_surround()
 	var win: Control = _wm.window_for("wallpaper")
 	if is_instance_valid(win):
@@ -2520,7 +2558,7 @@ func _build_desktop() -> void:
 	move_child(screen,1)
 	var wallpaper := TextureRect.new()
 	_desktop_wallpaper = wallpaper
-	wallpaper.texture = WALLPAPERS[_wallpaper_index]
+	wallpaper.texture = _current_wallpaper()
 	wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	wallpaper.mouse_filter = MOUSE_FILTER_IGNORE

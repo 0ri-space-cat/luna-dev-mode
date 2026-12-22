@@ -4,7 +4,6 @@ const INSET := Vector2(0.16, 0.18)
 var active := false
 var solid := true
 var physics_tick: Callable
-var wallpaper: Texture2D
 
 
 func _ready() -> void:
@@ -28,20 +27,10 @@ func _draw() -> void:
 	var size := logical_size(get_viewport().get_visible_rect().size)
 	var frame := Rect2(size * INSET, size * (Vector2.ONE - INSET * 2.0))
 	var ink := Color("343348")
-	# Render only the four desktop bands: never paint over the game or
-	# change a collision/real desktop. The same source crop serves all bands.
-	for band: Rect2 in [
-		Rect2(Vector2.ZERO, Vector2(size.x, frame.position.y)),
-		Rect2(Vector2(0, frame.end.y), Vector2(size.x, size.y-frame.end.y)),
-		Rect2(Vector2(0, frame.position.y), Vector2(frame.position.x, frame.size.y)),
-		Rect2(Vector2(frame.end.x, frame.position.y), Vector2(size.x-frame.end.x, frame.size.y))]:
-		if wallpaper == null:
-			draw_rect(band, ink)
-		else:
-			var art_size := wallpaper.get_size()
-			var cover := maxf(size.x/art_size.x, size.y/art_size.y)
-			var origin := (art_size-size/cover)*.5
-			draw_texture_rect_region(wallpaper,band,Rect2(origin+band.position/cover,band.size/cover))
+	draw_rect(Rect2(Vector2.ZERO, Vector2(size.x, frame.position.y)), ink)
+	draw_rect(Rect2(Vector2(0, frame.end.y), Vector2(size.x, size.y - frame.end.y)), ink)
+	draw_rect(Rect2(Vector2(0, frame.position.y), Vector2(frame.position.x, frame.size.y)), ink)
+	draw_rect(Rect2(Vector2(frame.end.x, frame.position.y), Vector2(size.x - frame.end.x, frame.size.y)), ink)
 	draw_rect(frame.grow(2.0), Color("b8a8d1") if solid else Color("e5d4fa"), false, 3.0)
 	draw_rect(Rect2(frame.position - Vector2(0, 22), Vector2(frame.size.x, 22)), Color("695b86"))
 	draw_string(ThemeDB.fallback_font, frame.position + Vector2(9, -6), "LUNA: Dev Mode", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("f1e9fa"))
