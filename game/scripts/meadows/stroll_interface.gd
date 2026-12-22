@@ -30,6 +30,8 @@ const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
 const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
 const Flute = preload("res://scripts/meadows/meadow_flute.gd")
+const LunaDoor = preload("res://scripts/meadows/meadow_luna_door.gd")
+var luna_door: LunaDoor
 var flute: Flute
 var notebook: Notebook
 const TurtlePaletteSlider = preload("res://ui/meadows_slice/turtle_palette_slider.gd")
@@ -282,6 +284,9 @@ func _ready() -> void:
 		flute = Flute.new()
 		add_child(flute)
 		flute.setup(self,hud_layer)
+		luna_door = LunaDoor.new()
+		add_child(luna_door)
+		luna_door.setup(self,hud_layer)
 		_portal_hint = preload("res://ui/meadows_slice/meadow_portal_hint.gd").new()
 		hud_layer.add_child(_portal_hint)
 	hud_layer.add_child(tool_window)
@@ -557,6 +562,13 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(luna_door) and luna_door.running():
+		if not luna_door.moving_between_rooms():
+			super._physics_process(dt)
+			moon._hide_contact = true
+			moon.queue_redraw()
+		luna_door.tick(dt)
+		return
 	_update_fox_tremor(dt)
 	if not pause_world.mode.is_empty():
 		return
@@ -659,7 +671,16 @@ func _update_fox_tremor(dt: float) -> void:
 		- _camera_axis(center, half, CAMERA_ART.position.y, CAMERA_ART.end.y)
 
 
+func _entity_location(point: Vector2) -> String:
+	if is_instance_valid(luna_door) and luna_door.owns_point(point):
+		return LunaDoor.ROOM_ID
+	return super._entity_location(point)
+
+
 func _update_camera() -> void:
+	if is_instance_valid(luna_door) and luna_door.in_room:
+		luna_door.update_camera()
+		return
 	if not is_instance_valid(utility_artifacts) or not utility_artifacts.camera_locked:
 		super._update_camera()
 
@@ -824,6 +845,11 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(luna_door):
+		luna_door.present()
+		if luna_door.running():
+			if luna_door.in_room: _update_eye_focus(dt)
+			return
 	if is_instance_valid(_underside_view):
 		_underside_view.present(_underside_probe,get_viewport(),dt)
 		_underside_figure_active = _underside_view.phase > 0.0
@@ -1056,6 +1082,9 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if is_instance_valid(luna_door) and luna_door.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(flute) and flute.route(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1176,6 +1205,8 @@ func _input(event: InputEvent) -> void:
 			elif key == Controls.ITEM:
 				if _selected_pocket():
 					_apply_active(_pointer_for_action(), true)
+				elif is_instance_valid(luna_door):
+					luna_door.enter()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.TOOL:
 				_use_equipped_tool(_pointer_for_action())
@@ -1220,6 +1251,9 @@ func _input(event: InputEvent) -> void:
 				# An unrelated selected pocket item is still used explicitly with E.
 				utility_artifacts.capsule.use(event.position)
 				get_viewport().set_input_as_handled()
+			elif event.pressed and is_instance_valid(luna_door) and luna_door.held():
+				luna_door.place_from_cursor(event.position)
+				get_viewport().set_input_as_handled()
 			elif event.pressed and hud.active_tool() == "tamagotchi-care":
 				get_viewport().set_input_as_handled()
 			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
@@ -1238,6 +1272,8 @@ func _selected_pocket() -> bool:
 func _use_equipped_tool(screen: Vector2) -> bool:
 	if not _can_use_scene_controls() or not _drag_id.is_empty() or not screen.is_finite():
 		return false
+	if is_instance_valid(luna_door) and hud.active_tool() == LunaDoor.ID:
+		return luna_door.place_from_cursor(screen) if luna_door.held() else luna_door.enter()
 	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
 		return utility_artifacts.capsule.use(screen)
 	if hud.active_tool() == "tamagotchi-care":
@@ -1792,6 +1828,8 @@ func _event_key(event: InputEventKey) -> Key:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if is_instance_valid(luna_door) and luna_door.running():
+		return false
 	return is_instance_valid(actor) and actor.accepts_player_input() and (allow_air or actor.motion.grounded) \
 		and _target.is_empty() and pause_world.mode.is_empty() and not hud.surveying \
 		and not hud.map_large and not hud.wheel_open and not tool_window.visible and _tab_clock < 0.0 \
@@ -2265,6 +2303,8 @@ func _tool_floor_point(id: String, screen: Vector2) -> Vector2:
 func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
 	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
 		return false
+	if id == LunaDoor.ID and is_instance_valid(luna_door) and not luna_door.may_place_at(point,height):
+		return false
 	return _clear_of_ground_tools(id,point)
 
 
@@ -2335,7 +2375,11 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 		if point.is_finite():
 			_place_showcase_tool(id,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
 		return
-	if not moved or not _showcase_ground.has(id):
+	if not _showcase_ground.has(id):
+		return
+	if not moved:
+		if id == LunaDoor.ID and is_instance_valid(luna_door):
+			luna_door.enter()
 		return
 	var item: Dictionary = _showcase_ground[id]
 	if not item["drop"].grounded or not _ground_tool_reachable(item["point"],item["drop"].elevation):
@@ -2359,14 +2403,14 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	var anchor := Node2D.new()
 	layer.add_child(anchor)
 	anchor.position = point - Vector2(0,height)
-	_soft_contact(anchor,Vector2(35,10))
+	_soft_contact(anchor,Vector2(105,20) if id == LunaDoor.ID else Vector2(35,10))
 	var icon := Sprite2D.new()
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.texture = art
 	var k: float = ToolShowcase.GROUND_EDGE[id] / maxf(art.get_width(),art.get_height())
 	icon.scale = Vector2.ONE * k
 	var rest := 0.0 if id == "luna-door" else -.10
-	var end := Vector2(0,-art.get_height()*k*.46)
+	var end := Vector2(0,-art.get_height()*k*(.50 if id == LunaDoor.ID else .46))
 	anchor.add_child(icon)
 	var item := {"node":anchor,"icon":icon,"drop":DropMotion.new(),"end":end,"rest":rest}
 	_showcase_ground[id] = item
@@ -2388,6 +2432,8 @@ func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carr
 
 
 func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_step: Vector2) -> Vector2:
+	if id == LunaDoor.ID:
+		return point
 	if not drop.grounded or not actor.motion.grounded or absf(drop.elevation-actor.motion.elevation) > 4.0 \
 			or not player_step.is_finite() or player_step.length_squared() > 196.0:
 		return point

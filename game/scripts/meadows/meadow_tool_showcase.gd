@@ -20,7 +20,7 @@ const GROUND_EDGE := {
 	"remote":46.0,
 	"prism":42.0,"gravity-gun":57.0,"portal-gun":62.0,"compass":44.0,
 	"camera":54.0,"laptop":51.0,"hourglass":44.0,"time-button":38.0,
-	"mia-lab":51.0,"lantern":44.0,"catalog":63.0,"luna-door":80.0,
+	"mia-lab":51.0,"lantern":44.0,"catalog":63.0,"luna-door":254.0,
 	"tamagotchi":45.0,"tamagotchi-care":47.0,"bestiary":47.0,"stamp":42.0,"flute":44.0,
 }
 
