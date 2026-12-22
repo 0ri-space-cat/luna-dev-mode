@@ -94,7 +94,7 @@ const VITAL_ORIGIN := Vector2(111, 12)
 const VITAL_ROW := 31.0
 const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
-const WORLD_MAP = preload("res://scripts/skeleton/eternia_map_2d.gd")
+const WORLD_MAP = preload("res://ui/meadows_slice/meadow_atlas.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
 # Keep the original marker as the fallback for an unknown/older profile.
 const MAP_PLAYER_FALLBACK = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
@@ -262,8 +262,9 @@ func setup(view: Node) -> void:
 	add_child(_map_player_icon)
 	add_child(_world_map)
 	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_world_map.landmarks = WORLD_MAP.LANDMARKS
+	_world_map.landmarks = WORLD_MAP.PUBLIC_ATLAS
 	_world_map.routes = WORLD_MAP.ROUTES
+	_world_map.dismissed.connect(toggle_world_map)
 	# QA fixture only visits Meadows; never fabricate the player's campaign discoveries.
 	var known: Array[String] = [WORLD_MAP.Meadows.LOCATION_ID]
 	_world_map.show_places(known,known[0])
@@ -272,7 +273,8 @@ func setup(view: Node) -> void:
 
 func _resize_map() -> void:
 	var visible_size := get_viewport_rect().size
-	_world_map.size = Vector2(680,440)*vitals_scale(visible_size)
+	var w := maxf(120.0,minf(visible_size.x-96.0,(visible_size.y-114.0)*1.5))
+	_world_map.size = Vector2(w+32.0,w/1.5+64.0)
 	_world_map.position = (visible_size-_world_map.size)*.5
 	_layout_diary()
 	_update_bag_art()
@@ -345,6 +347,10 @@ func update_pointer_feedback(point: Vector2, enabled: bool, dt: float) -> void:
 func toggle_world_map() -> void:
 	map_large = not map_large
 	_world_map.visible = map_large
+	if map_large:
+		_world_map.open_atlas()
+		refresh_map_player()
+	else: _world_map.close_atlas()
 	queue_redraw()
 
 func art(key: String) -> Texture2D:
@@ -1171,6 +1177,7 @@ func refresh_map_player() -> void:
 		_map_player_icon.hide()
 		return
 	var current := map_player_texture(owner_view.active_character_key())
+	_world_map.set_player(((owner_view.actor.position-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE),current)
 	if _map_player_icon.texture != current:
 		_map_player_icon.texture = current
 		_map_player_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if current == MAP_PLAYER_FALLBACK else CanvasItem.TEXTURE_FILTER_NEAREST
