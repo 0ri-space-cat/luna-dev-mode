@@ -25,6 +25,7 @@ var assignment := RegEx.new()
 var _event := RegEx.new()
 var _compare := RegEx.new()
 var _verb := RegEx.new()
+var _decimal := RegEx.create_from_string("^[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4})$")
 
 
 func setup(view: Node) -> void:
@@ -41,7 +42,7 @@ func setup(view: Node) -> void:
 		var high: int = {"zoom":3,"slot_capacity":Hud.BAG_MAX}.get(key,view.RESOURCE_MAX)
 		specs[key] = {"kind":"int","min":0,"max":high,"default":high,"step":1}
 	specs.color = {"kind":"float","min":0,"max":1,"step":.01,"default":.6}
-	assignment.compile("^SET (FOX|ACTOR) *\\. *([A-Z_]+) *= *([A-Z_]+[0-9]*|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
+	assignment.compile("^SET (FOX|ACTOR) *\\. *([A-Z_]+) *([+*/-]?=) *([A-Z_]+[0-9]*|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
 
 	specs.heal = {"kind":"int","min":1,"max":100,"default":10,"step":1}
 	specs.hop = {"kind":"bool","default":true}
@@ -161,6 +162,57 @@ func make(key: String,value: Variant,alias := "ACTOR") -> Dictionary:
 	if key in ACTIVE_ACTIONS:
 		return {"kind":"HEAL" if key == "heal" else "JUMP","target":alias,"value":value}
 	return {"kind":"SET","field":TOKENS.get(key,key.to_upper()),"value":value,"target":alias}
+
+
+const NUMERIC_OPERATORS := ["=","+=","-=","*=","/="]
+
+
+func relative_allowed(key: String) -> bool:
+	return specs.has(key) and specs[key].kind in ["int","float"] and key not in ["color","heal","mana","stamina"]
+
+
+func operand(key: String, raw: String, operation: String) -> Variant:
+	if not specs.has(key) or operation not in NUMERIC_OPERATORS:
+		return null
+	if operation == "=":
+		return _typed(specs[key],raw)
+	if not relative_allowed(key) or _decimal.search(raw) == null or not raw.is_valid_float():
+		return null
+	var value := float(raw)
+	if not is_finite(value) or absf(value) > 1000000000.0 or (operation == "/=" and is_zero_approx(value)):
+		return null
+	return value
+
+
+func action_value(body: Node, action: Dictionary) -> Variant:
+	var operation: String = action.get("operator","=")
+	if operation == "=":
+		return action.get("value")
+	var key := key_of(action)
+	if not relative_allowed(key):
+		return null
+	var current: Variant = body.get_parameter(key)
+	if not (current is int or current is float):
+		return null
+	var result := float(current)
+	var amount := float(action.value)
+	match operation:
+		"+=": result += amount
+		"-=": result -= amount
+		"*=": result *= amount
+		"/=":
+			if is_zero_approx(amount):
+				return null
+			result /= amount
+		_: return null
+	if not is_finite(result):
+		return null
+	var spec: Dictionary = specs[key]
+	result = clampf(result,spec.min,spec.max)
+	if spec.kind == "int":
+		return roundi(result)
+	var step := float(spec.get("step",0))
+	return clampf(snappedf(result,step),spec.min,spec.max) if step > 0 else result
 
 
 func _typed(spec: Dictionary,raw: String) -> Variant:
@@ -305,11 +357,15 @@ func parse(text: String) -> Dictionary:
 		var key: String = TOKENS.find_key(field) if field in TOKENS.values() else field.to_lower()
 		if not specs.has(key) or key in ACTIVE_ACTIONS or seen.has(key) or TOKENS.get(key,field) != field:
 			return bad
-		var value: Variant = _typed(specs[key],hit.get_string(3))
+		var operation := hit.get_string(3)
+		var value: Variant = operand(key,hit.get_string(4),operation)
 		if value == null:
 			return bad
 		seen[key] = true
-		list.append(make(key,value,hit.get_string(1)))
+		var action := make(key,value,hit.get_string(1))
+		if operation != "=":
+			action.operator = operation
+		list.append(action)
 	result.program.action = list.pop_front()
 	if list:
 		result.program.extras = list
@@ -335,6 +391,6 @@ func format_program(program: Dictionary) -> String:
 			"SPAWN": line += "\n   " + word + "SPAWN CAT" + (" %d" % op.count if op.has("count") else "")
 			"HEAL": line += "\n   " + word + ("HEAL %s BY %d" % [op.target,int(op.value)])
 			"JUMP": line += "\n   " + word + ("JUMP %s" % op.target)
-			_: line += "\n   " + word + ("SET %s.%s = %s" % [op.target,op.field,V1._value_text(op.value)])
+			_: line += "\n   " + word + ("SET %s.%s %s %s" % [op.target,op.field,op.get("operator","="),String.num(float(op.value),4) if op.has("operator") else V1._value_text(op.value)])
 		first = false
 	return line

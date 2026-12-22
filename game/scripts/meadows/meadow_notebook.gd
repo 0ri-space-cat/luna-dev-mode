@@ -842,8 +842,11 @@ func _describe(op: Dictionary) -> String:
 		return "Ячейка " + value.get_slice("_",1) + (" · Стены" if value.begins_with("SOLID") else " · Проход")
 	if value is String:
 		return _language.CHOICES.get(value,value)
+	if op.has("operator"):
+		var symbol: String = {"+=":"+","-=":"−","*=":"×","/=":"÷"}.get(op.operator,op.operator)
+		return _language.title(key) + " " + symbol + " " + _number(value)
 	if key == "size":
-		return "Размер × " + _number(value)
+		return "Размер = " + _number(value)
 	return _language.title(key) + "  " + _number(value)
 
 
@@ -1259,7 +1262,7 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 		who += " · +" + str(others)
 	if _action_chosen:
 		var key := _language.key_of(program.action)
-		what = _gravity_summary(float(program.action.value)) if key == "gravity_scale" else _describe(program.action)
+		what = _gravity_summary(float(program.action.value)) if key == "gravity_scale" and not program.action.has("operator") else _describe(program.action)
 		if program.has("extras"):
 			what += " · +" + str(program.extras.size())
 		third = _icon(key)
@@ -1507,12 +1510,47 @@ func _options() -> void:
 	_button("bank","Все параметры",list,_field.bind("bank"),true)
 
 
-func _find(key: String) -> Variant:
+func _find_action(key: String) -> Dictionary:
 	if _action_chosen:
 		for op in _language.actions(_validate_source(source)):
 			if _language.key_of(op) == key:
-				return op.value
-	return null
+				return op
+	return {}
+
+
+func _find(key: String) -> Variant:
+	return _find_action(key).get("value")
+
+
+func _operation_picker(list: Control, key: String) -> OptionButton:
+	if not _language.relative_allowed(key):
+		return null
+	var picker := OptionButton.new()
+	Prism.button(picker)
+	picker.size_flags_horizontal = SIZE_EXPAND_FILL
+	for label in ["Установить (=)","Прибавить (+)","Вычесть (−)","Умножить (×)","Разделить (÷)"]:
+		picker.add_item(label)
+	picker.select(maxi(0,_language.NUMERIC_OPERATORS.find(_find_action(key).get("operator","="))))
+	list.add_child(picker)
+	_controls["numeric_operation"] = picker
+	return picker
+
+
+func _operation(mode_picker: OptionButton) -> String:
+	return "=" if not is_instance_valid(mode_picker) else _language.NUMERIC_OPERATORS[mode_picker.selected]
+
+
+func _operand_text(key: String, raw: String, mode_picker: OptionButton) -> Variant:
+	return _language.operand(key,raw.strip_edges().replace(",", "."),_operation(mode_picker))
+
+
+func _default_operand(key: String, operation: String) -> float:
+	if operation in ["*=","/="]:
+		return 2.0
+	if operation in ["+=","-="]:
+		return 0.5 if _language.specs[key].kind=="float" else 1.0
+	return float(_language.specs[key].default)
+
 
 
 func _value_picker(list: Control,key: String) -> void:
@@ -1520,6 +1558,7 @@ func _value_picker(list: Control,key: String) -> void:
 	var value: Variant = _find(key)
 	if value == null:
 		value = spec.default
+	var operation_picker := _operation_picker(list,key)
 	var row := HBoxContainer.new()
 	list.add_child(row)
 	_picture(row,_icon(key),44)
@@ -1580,24 +1619,39 @@ func _value_picker(list: Control,key: String) -> void:
 		slider.scrollable = false
 		row.add_child(slider)
 		_controls.slider = slider
-		var done := _button("apply","Готово",row,func(): _put(key,slider.value),true)
+		var confirm := func():
+			var checked: Variant = _operand_text(key,box.text,operation_picker)
+			if checked != null:
+				_put(key,checked,_operation(operation_picker))
+		var done := _button("apply","Готово",row,confirm,true)
+		var fit := func():
+			var absolute := _operation(operation_picker) == "="
+			slider.visible = absolute
+			box.size_flags_horizontal = SIZE_SHRINK_BEGIN if absolute else SIZE_EXPAND_FILL
+			var checked: Variant = _operand_text(key,box.text,operation_picker)
+			done.disabled = checked == null
+			if checked != null and absolute:
+				slider.set_value_no_signal(checked)
+		if is_instance_valid(operation_picker):
+			operation_picker.item_selected.connect(func(_index: int):
+				box.text = _number(_default_operand(key,_operation(operation_picker)))
+				fit.call())
+		fit.call()
 		slider.value_changed.connect(func(v: float):
 			box.text = _number(v)
 			done.disabled = false)
-		box.text_changed.connect(func(raw: String):
-			var checked: Variant = _language._typed(spec,raw.replace(",","."))
-			done.disabled = checked == null
-			if not done.disabled:
-				slider.set_value_no_signal(checked))
+		box.text_changed.connect(func(_raw: String): fit.call())
 		box.text_submitted.connect(func(_raw: String):
 			if not done.disabled:
-				_put(key,slider.value))
+				confirm.call())
 
 
-func _put(key: String,value: Variant) -> void:
+func _put(key: String,value: Variant,operation := "=") -> void:
 	var p := _validate_source(source)
 	var ops := _language.actions(p) if _action_chosen else []
 	var next := _language.make(key,value)
+	if operation != "=":
+		next.operator = operation
 	var index := ops.size()
 	for i in ops.size():
 		if _language.key_of(ops[i]) == key:
@@ -1698,6 +1752,7 @@ func _style_slider(slider: HSlider) -> void:
 
 func _gravity_row(list: Control) -> void:
 	var spec: Dictionary = view.parameters.get_spec("player","gravity_scale")
+	var operation_picker := _operation_picker(list,"gravity_scale")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation",7)
 	list.add_child(row)
@@ -1724,34 +1779,40 @@ func _gravity_row(list: Control) -> void:
 	slider.size_flags_horizontal = SIZE_EXPAND_FILL
 	scale_row.add_child(_label(_number(spec.max)))
 	_controls["gravity_slider"] = slider
-	var apply := _button("float","Готово",row,_set_gravity.bind(box),true)
+	var apply := _button("float","Готово",row,func(): _set_gravity(box,_operation(operation_picker)),true)
+	var fit := func():
+		var absolute := _operation(operation_picker) == "="
+		scale_row.visible = absolute
+		var checked: Variant = _operand_text("gravity_scale",box.text,operation_picker)
+		apply.disabled = checked == null
+		if checked != null and absolute:
+			slider.set_value_no_signal(checked)
+			_preview_number(slider.value)
+	operation_picker.item_selected.connect(func(_index: int):
+		box.text = _number(_default_operand("gravity_scale",_operation(operation_picker)))
+		fit.call())
+	fit.call()
 	slider.value_changed.connect(func(value: float):
 		box.text = _number(value)
 		_preview_number(value)
 		apply.disabled = false)
-	box.text_changed.connect(func(text: String):
-		var raw := text.strip_edges().replace(",",".")
-		var value := float(raw)
-		apply.disabled = not raw.is_valid_float() or not is_finite(value) or value < spec.min or value > spec.max
-		if not apply.disabled:
-			slider.set_value_no_signal(value)
-			_preview_number(slider.value))
+	box.text_changed.connect(func(_text: String): fit.call())
 	box.text_submitted.connect(func(_value: String):
 		if not apply.disabled:
-			_set_gravity(box))
+			_set_gravity(box,_operation(operation_picker)))
 
 
-func _set_gravity(box: LineEdit) -> void:
+func _set_gravity(box: LineEdit,operation := "=") -> void:
 	var raw := box.text.strip_edges().replace(",",".")
-	var spec: Dictionary = view.parameters.get_spec("player","gravity_scale")
-	if not raw.is_valid_float() or not is_finite(float(raw)) or float(raw) < spec.min or float(raw) > spec.max:
+	var value: Variant = _language.operand("gravity_scale",raw,operation)
+	if value == null:
 		return
 	if not host_id and not _when_set and not _action_chosen:
 		var p := _validate_source(source)
 		p.trigger = _validate_source(REFERENCES.FLOATING).trigger
 		_when_set = true
 		_sync_alias(p)
-	_put("gravity_scale",float(raw))
+	_put("gravity_scale",value,operation)
 
 
 func _open_guard_picker(field: String) -> void:
@@ -3475,15 +3536,18 @@ func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity :=
 			continue
 		if field != "alive" and not body.get_parameter("alive"):
 			continue
+		var value: Variant = _language.action_value(body,op)
+		if value == null:
+			continue
 		if not lease_gravity or field != "gravity_scale":
-			if _language.apply(view,body,field,op.value):
+			if _language.apply(view,body,field,value):
 				applied = true
 			continue
 		var id := body.entity_id
 		var effect: Dictionary = floating.get(id,{})
 		if effect.is_empty() or effect.revision != body.gravity_revision or effect.body != body:
 			effect = {"body":body,"before":body.gravity_scale,"owners":{}}
-		if not body.set_parameter("gravity_scale",op.value):
+		if not body.set_parameter("gravity_scale",value):
 			continue
 		effect.revision = body.gravity_revision
 		effect.owners.erase(key)

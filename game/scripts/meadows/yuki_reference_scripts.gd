@@ -24,6 +24,8 @@ const EXAMPLES := [
 		"source":"WHEN ACTOR.JUMPED THEN JUMP ACTOR"},
 	{"id":"cat_wave","title":"Котопокалипсис: волны","target":"none",
 		"source":"EVERY 2 SECONDS THEN SPAWN CAT 5"},
+	{"id":"fox_grow","title":"Растущая лисичка","target":"fox",
+		"source":"EVERY 5 MIN THEN SET ACTOR.SIZE += 0.2"},
 	{"id":"fox_sleep","title":"Ночная смена","target":"fox",
 		"source":"WHEN ACTOR.SLEPT THEN SET ACTOR.MOVE_SPEED = 1",
 		"extra":["WHEN ACTOR.WOKE THEN SET ACTOR.MOVE_SPEED = 2"]},

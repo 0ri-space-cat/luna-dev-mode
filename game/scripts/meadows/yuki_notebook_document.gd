@@ -10,7 +10,7 @@ const EVENTS := {
 }
 var _bare := RegEx.create_from_string("^[A-Za-z0-9_][A-Za-z0-9_.:-]*$")
 var _predicate := RegEx.create_from_string("^[A-Z_]+ *[!=<>]+ *[A-Z_0-9.+-]+$")
-var _assignment := RegEx.create_from_string("^SET [A-Z_]+ *= *[A-Z_0-9.+-]+$")
+var _assignment := RegEx.create_from_string("^SET [A-Z_]+ *[+*/-]?= *[A-Z_0-9.+-]+$")
 
 
 # The public document has named bindings, event verbs and object operations.
@@ -27,9 +27,9 @@ var _alias_name := RegEx.create_from_string("^[A-Z_][A-Z_0-9]*$")
 var _invalid_alias := RegEx.create_from_string("[^A-Z_0-9]")
 var _member := RegEx.create_from_string("^(.+)\\.([A-Z_][A-Z_0-9]*)$")
 var _check := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\s*(!=|<=|>=|=|<|>)\\s*([A-Z_0-9.+-]+)$")
-var _set := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\s*=\\s*([A-Z_0-9.+-]+)$")
+var _set := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\s*([+*/-]=?|=)\\s*([A-Z_0-9.+-]+)$")
 var _draft_check := RegEx.create_from_string("^([A-Z_]+)\\s*(!=|<=|>=|=|<|>)\\s*([A-Z_0-9.+-]+)$")
-var _draft_set := RegEx.create_from_string("^([A-Z_]+)\\s*=\\s*([A-Z_0-9.+-]+)$")
+var _draft_set := RegEx.create_from_string("^([A-Z_]+)\\s*([+*/-]=?|=)\\s*([A-Z_0-9.+-]+)$")
 var _draft_call := RegEx.create_from_string("^([A-Z_]+)\\(([^()]*)\\)$")
 var _call := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\(([^()]*)\\)$")
 
@@ -125,7 +125,8 @@ func _effect_v2(action: Dictionary, target: String) -> String:
 				return prefix + ("SLEEP()" if action.value else "WAKE()")
 			if action.field == "BEHAVIOR_MODE" and action.value in ["IDLE","WANDER"]:
 				return prefix + ("STOP()" if action.value == "IDLE" else "WANDER()")
-			return prefix + "%s = %s" % [FIELD_V2.get(action.field,action.field),_value(action.value)]
+			var operation: String = action.get("operator","=")
+			return prefix + "%s %s %s" % [FIELD_V2.get(action.field,action.field),operation if operation == "=" else operation.trim_suffix("="),_value(action.value) if operation == "=" else String.num(float(action.value),4)]
 
 
 func _parts(raw: String) -> Array[String]:
@@ -335,6 +336,7 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 		var called := _call.search(line)
 		var actor := assigned.get_string(1) if assigned else (called.get_string(1) if called else "")
 		var field := ""
+		var operation := "="
 		var value := ""
 		var command := ""
 		var args := ""
@@ -343,7 +345,8 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 				return _fault(n,"Укажи одну цель правила (имя из BIND или GROUP)")
 			if assigned:
 				field = assigned.get_string(2)
-				value = assigned.get_string(3)
+				operation = assigned.get_string(3)
+				value = assigned.get_string(4)
 			else:
 				command = called.get_string(2)
 				args = called.get_string(3).strip_edges()
@@ -352,14 +355,15 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 			var draft_call := _draft_call.search(line)
 			if draft_set:
 				field = draft_set.get_string(1)
-				value = draft_set.get_string(2)
+				operation = draft_set.get_string(2)
+				value = draft_set.get_string(3)
 			elif draft_call:
 				command = draft_call.get_string(1)
 				args = draft_call.get_string(2).strip_edges()
 			else:
 				return _fault(n,"Нужно действие над объектом")
 		if not field.is_empty():
-			section.actions.append("SET %s = %s" % [_field(field),value])
+			section.actions.append("SET %s %s %s" % [_field(field),operation if operation.ends_with("=") else operation+"=",value])
 		elif command in ["JUMP","SLEEP","WAKE"] and args.is_empty():
 			section.actions.append("JUMP" if command == "JUMP" else ("SET IS_ASLEEP = ON" if command == "SLEEP" else "SET IS_ASLEEP = OFF"))
 		elif command == "HEAL" and args.is_valid_int():
