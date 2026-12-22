@@ -118,6 +118,9 @@ func _test() -> void:
 			continue
 		assert(scene.tool_is_carried(id) and scene._place_showcase_tool(id,point,height),id)
 		assert(not scene.tool_is_carried(id) and not scene._place_showcase_tool(id,point,height),id)
+		if id=="luna-door":
+			assert(not scene._pick_showcase_tool(id),"Door is unavailable until it materializes.")
+			for i in 45: await physics_frame
 		assert(scene._pick_showcase_tool(id) and hud.active_tool() == id and scene.tool_is_carried(id),id)
 	# Real mouse routing for a non-wand tool, plus ordinary wand ownership stays intact.
 	assert(hud.activate_tool("stamp"))

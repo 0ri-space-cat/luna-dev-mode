@@ -1,0 +1,13 @@
+shader_type canvas_item;
+render_mode unshaded;
+
+// The sprite moves up from the physical threshold. Only the part above
+// that fixed plane is shown; the art itself is never stretched or sliced.
+uniform float reveal : hint_range(0.0,1.0) = 1.0;
+
+void fragment() {
+	if (reveal < 0.99999) {
+		float feather = TEXTURE_PIXEL_SIZE.y * 1.5;
+		COLOR.a *= 1.0 - smoothstep(reveal - feather, reveal + feather, UV.y);
+	}
+}

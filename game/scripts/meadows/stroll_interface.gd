@@ -35,6 +35,7 @@ var remote: Remote
 const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
 const Flute = preload("res://scripts/meadows/meadow_flute.gd")
 const LunaDoor = preload("res://scripts/meadows/meadow_luna_door.gd")
+const DoorAppearance = preload("res://scripts/meadows/meadow_door_appearance.gd")
 var luna_door: LunaDoor
 var flute: Flute
 var notebook: Notebook
@@ -2233,6 +2234,7 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			_drag_slot = -1
 		elif not ground_tool.is_empty():
 			var item: Dictionary = _showcase_ground[ground_tool]
+			if item.has("appearance") and not item["appearance"].ready_to_use(): return true
 			if not item["drop"].grounded or not _ground_tool_reachable(item["point"],item["drop"].elevation):
 				return true
 			_drag_id = DRAG_PREVIEW_PREFIX + ground_tool
@@ -2385,6 +2387,7 @@ func _showcase_tool_at(screen: Vector2) -> String:
 	for id: String in _showcase_ground:
 		var item: Dictionary = _showcase_ground[id]
 		var icon: Sprite2D = item["icon"]
+		if not icon.visible: continue
 		var image_rect := icon.get_global_transform_with_canvas() * icon.get_rect()
 		if image_rect.grow(5.0).has_point(screen):
 			return id
@@ -2426,13 +2429,15 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 		return false
 	if restoring and (not Ground.contains(point) or not actor.motion._has_support(point,height,_decks,false) or not _clear_of_ground_tools(id,point)):
 		return false
+	# Existing saves keep their already committed supported anchor even if
+	# Luna has since changed body size. New placement uses the full threshold.
 	var art := hud.showcase_tool_art(id)
 	if art == null:
 		return false
 	var anchor := Node2D.new()
 	layer.add_child(anchor)
 	anchor.position = point - Vector2(0,height)
-	_soft_contact(anchor,Vector2(105,20) if id == LunaDoor.ID else Vector2(35,10))
+	_soft_contact(anchor,Vector2(128,22) if id == LunaDoor.ID else Vector2(35,10))
 	var icon := Sprite2D.new()
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.texture = art
@@ -2443,16 +2448,27 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	anchor.add_child(icon)
 	var item := {"node":anchor,"icon":icon,"drop":DropMotion.new(),"end":end,"rest":rest}
 	_showcase_ground[id] = item
-	_settle_showcase_tool(item,point,height,carry_offset,carry_lean)
+	if id == LunaDoor.ID:
+		var appearance := DoorAppearance.new()
+		anchor.add_child(appearance)
+		item["appearance"] = appearance
+		appearance.bind_sprite(icon,restoring)
+	_settle_showcase_tool(item,point,height,carry_offset,carry_lean,restoring)
 	if id == "time-button" and is_instance_valid(utility_artifacts):
 		utility_artifacts.rewind_motion.discard_interval()
 	return true
 
 
-func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carry_offset: Vector2, carry_lean: float) -> void:
+func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carry_offset: Vector2, carry_lean: float, restoring := false) -> void:
 	item["point"] = point
 	item["height"] = height
 	item["node"].position = point - Vector2(0,height)
+	if item.has("appearance"):
+		item["drop"].reset_on_surface(point,height)
+		item["offset"] = Vector2.ZERO
+		item["lean"] = 0.0
+		item["appearance"].begin(restoring)
+		return
 	_start_downward_drop(item["drop"],point,height,TOOL_RELEASE_LIFT)
 	item["offset"] = carry_offset
 	item["lean"] = carry_lean
@@ -2483,6 +2499,9 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 		var item: Dictionary = _showcase_ground[id]
 		var drop := item["drop"] as DropMotion
 		var point: Vector2 = item["point"]
+		if item.has("appearance"):
+			item["appearance"].tick(dt,_drag_id == DRAG_PREVIEW_PREFIX + id)
+			continue
 		if _drag_id != DRAG_PREVIEW_PREFIX + id:
 			point = _nudge_ground_tool(id,point,drop,player_step)
 			item["point"] = point
@@ -2505,6 +2524,7 @@ func _pick_showcase_tool(id: String) -> bool:
 	if not tool_showcase_enabled or not _showcase_ground.has(id) or id not in hud.available_tools:
 		return false
 	var item: Dictionary = _showcase_ground[id]
+	if item.has("appearance") and not item["appearance"].ready_to_use(): return false
 	var position_2d: Vector2 = item["point"]
 	if not _ground_tool_reachable(position_2d,item["drop"].elevation):
 		return false

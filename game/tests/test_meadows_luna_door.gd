@@ -65,11 +65,25 @@ func _test():
 	var point:=Vector2(668,455)
 	_click(_screen(point))
 	assert(not world.tool_is_carried(Door.ID) and world._showcase_ground.size()==1)
+	var appearance=world._showcase_ground[Door.ID]["appearance"]
+	assert(not appearance.ready_to_use() and not door.near_home())
+	var real_foot: Vector2=world._showcase_ground[Door.ID]["point"]
+	var start_y:float=world._showcase_ground[Door.ID]["icon"].position.y
+	await _frames(12)
+	assert(not appearance.ready_to_use() and appearance.progress>0.0 and appearance.progress<1.0)
+	assert(world._showcase_ground[Door.ID]["point"]==real_foot)
+	assert(world._showcase_ground[Door.ID]["icon"].position.y<start_y)
+	assert(not door.enter() and not world._pick_showcase_tool(Door.ID))
 	await _frames(45)
+	assert(appearance.ready_to_use() and appearance.progress==1.0)
 	var node:Node=world._showcase_ground[Door.ID]["node"]
 	var icon:Sprite2D=world._showcase_ground[Door.ID]["icon"]
 	assert(world._showcase_ground[Door.ID]["drop"].grounded)
 	assert(is_equal_approx(icon.texture.get_height()*icon.scale.y,Door.DOOR_HEIGHT))
+	assert(Door.DOOR_HEIGHT == world.Visual.IDLE_HEIGHT_WORLD)
+	assert(icon.texture.get_width()*icon.scale.x < Door.DOOR_HEIGHT*.65)
+	assert(is_equal_approx(icon.position.y + Door.DOOR_HEIGHT*.5,0.0))
+	assert(icon.material.get_shader_parameter("reveal")==1.0)
 	var records: Array=world.entities.list_ids()
 	var exterior: Vector2=fox.position
 	var time: int=world.world_clock.minute_of_day()

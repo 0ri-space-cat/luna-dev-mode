@@ -12,7 +12,9 @@ const OPEN = preload("res://assets/meadows_slice/ui/tools/showcase/luna-door-ope
 const ROOM := Rect2(3960,3960,900,620)
 const ROOM_ART := Rect2(3340,3340,2140,1860)
 const RETURN_DOOR := Vector2(4485,4280)
-const DOOR_HEIGHT := 254.0
+const DoorAppearance = preload("res://scripts/meadows/meadow_door_appearance.gd")
+const DOOR_HEIGHT := DoorAppearance.WORLD_HEIGHT
+const HALF_THRESHOLD := 52.0
 const PHASE_SECONDS := .23
 const REACH := 105.0
 enum Phase { IDLE, LEAVING, IN_ROOM, RETURNING }
@@ -38,6 +40,7 @@ var _home_texture: Texture2D
 var _home_icon_scale := Vector2.ONE
 var _room_art := Node2D.new()
 var _room_door := Sprite2D.new()
+var _room_threshold := DoorAppearance.new()
 var _fade_layer := CanvasLayer.new()
 var _fade := ColorRect.new()
 var _hint := Label.new()
@@ -65,9 +68,11 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	_room_art.add_child(background)
 	_room_door.texture = OPEN
 	_room_door.scale = Vector2.ONE * (DOOR_HEIGHT / float(OPEN.get_height()))
-	_room_door.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_room_door.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_room_door.position = RETURN_DOOR - Vector2(0,DOOR_HEIGHT*.5+9)
 	_room_art.add_child(_room_door)
+	_room_threshold.position=RETURN_DOOR
+	_room_art.add_child(_room_threshold)
 	view.layer.add_child(_room_art)
 	_room_art.hide()
 	_fade_layer.layer = 68
@@ -129,9 +134,11 @@ func _available() -> bool:
 func may_place_at(point: Vector2, height: float) -> bool:
 	if view.actor.position.distance_to(point) < view.actor.foot_radius()+30.0:
 		return false
-	# The upright doorway has a real threshold width; make sure both sides
-	# stand on the same supported plane rather than clip the painted bank.
-	for dx: float in [-30.0,30.0]:
+	return threshold_supported(point,height)
+
+func threshold_supported(point: Vector2,height: float,half_width := HALF_THRESHOLD) -> bool:
+	# Both sides of the actual narrow threshold stand on the same plane.
+	for dx: float in [-half_width,half_width]:
 		var edge := point + Vector2(dx,0)
 		if not Ground.contains(edge) or not view.actor.motion._has_support(edge,height,view._decks,true) \
 			or not view.actor.fits_walls_at(edge,height,7.0) or not view.actor._is_dry(edge,height):
@@ -152,7 +159,7 @@ func place_from_cursor(screen: Vector2) -> bool:
 
 func near_home() -> bool:
 	var item := ground_door()
-	if item.is_empty() or not item["drop"].grounded:
+	if item.is_empty() or not item["drop"].grounded or (item.has("appearance") and not item["appearance"].ready_to_use()):
 		return false
 	return view.actor.motion.grounded and view._ground_tool_reachable(item["point"],item["drop"].elevation) \
 		and view.actor.position.distance_to(item["point"]) <= REACH + view.actor.foot_radius()
@@ -426,6 +433,7 @@ func tick(dt: float) -> void:
 	if clamped.distance_to(view.actor.position)>.01 or absf(view.actor.motion.elevation)>150.0:
 		_set_actor_at(clamped,0.0) # Real room boundary; Home is always a recovery option.
 	_room_clock += dt
+	_room_threshold.tick(dt)
 	_room_door.position = RETURN_DOOR-Vector2(0,DOOR_HEIGHT*.5+10.0+sin(_room_clock*1.6)*5.0)
 
 
@@ -446,10 +454,12 @@ func present() -> void:
 	if _hint.text != label:
 		_hint.text = label
 		_hint.reset_size()
-	var origin: Vector2 = _room_door.get_global_transform_with_canvas().origin if in_room else item["icon"].get_global_transform_with_canvas().origin
+	var sprite: Sprite2D = _room_door if in_room else item["icon"]
+	var origin: Vector2 = sprite.get_global_transform_with_canvas().origin
+	var half_width: float = sprite.texture.get_width()*sprite.get_global_transform_with_canvas().get_scale().x*.5
 	var size := _hint.get_combined_minimum_size()
 	var viewport: Vector2 = view.get_viewport_rect().size
-	_hint.position = Vector2(clampf(origin.x+125.0,8.0,viewport.x-size.x-8.0),
+	_hint.position = Vector2(clampf(origin.x+half_width+10.0,8.0,viewport.x-size.x-8.0),
 		clampf(origin.y-8.0,8.0,viewport.y-size.y-8.0))
 
 func restore_room(point: Vector2,motion: Dictionary) -> bool:
