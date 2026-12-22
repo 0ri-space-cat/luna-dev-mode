@@ -167,7 +167,7 @@ func _tour() -> void:
 	_motion(hub)
 	await _frames(17)
 	_click(hub)
-	assert(hud.catalog_open and hud.available_tools.size()==18 and hud.available_tools.has("remote"))
+	assert(hud.catalog_open and hud.available_tools.size()==19 and hud.available_tools.has("remote"))
 	await _frames(80)
 	_key(KEY_ESCAPE)
 	assert(not hud.catalog_open)

@@ -326,6 +326,26 @@ func cast_reach(heading: StringName) -> float:
 	return float(_catalog[cast_bank(heading)].get("depth_reach",0.0))
 
 
+const FLUTE_PLAYING = preload("res://assets/meadows_slice/characters/luna/interactions/flute-playing.webp")
+var _flute_clock := 0.0
+
+
+func show_flute(elevation: float) -> void:
+	# A complete illustrated cel, never a detached hand or flute over an idle face.
+	# Breathing scales around the original contact point, not the sprite center.
+	_flute_clock += get_physics_process_delta_time()
+	var f := IDLE_HEIGHT_WORLD * _pose_scale(&"south","idle",0) * body_visual_size / float(FLUTE_PLAYING.get_height())
+	var breathing := 1.0 + .006 * sin(_flute_clock * 3.3)
+	_sprite.texture = FLUTE_PLAYING
+	_sprite.material = null
+	_sprite.flip_h = false
+	_sprite.z_index = 0
+	_sprite.scale = Vector2(f,f*breathing)
+	_sprite.position = -Vector2(FLUTE_PLAYING.get_width()*.5,FLUTE_PLAYING.get_height()) * _sprite.scale - Vector2(0,elevation)
+	visual_state = "flute"
+	_hide_contact = false
+
+
 func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
 	var bank := cast_bank(heading)
 	var clip: Dictionary = _catalog[bank]

@@ -29,6 +29,8 @@ const TargetPreview = preload("res://scripts/meadows/meadow_target_preview.gd")
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
 const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
+const Flute = preload("res://scripts/meadows/meadow_flute.gd")
+var flute: Flute
 var notebook: Notebook
 const TurtlePaletteSlider = preload("res://ui/meadows_slice/turtle_palette_slider.gd")
 const TurtleCoat = preload("res://scripts/meadows/turtle_coat_profile.gd")
@@ -277,6 +279,9 @@ func _ready() -> void:
 		utility_artifacts = UtilityArtifacts.new()
 		add_child(utility_artifacts)
 		utility_artifacts.setup(self,hud_layer)
+		flute = Flute.new()
+		add_child(flute)
+		flute.setup(self,hud_layer)
 		_portal_hint = preload("res://ui/meadows_slice/meadow_portal_hint.gd").new()
 		hud_layer.add_child(_portal_hint)
 	hud_layer.add_child(tool_window)
@@ -556,11 +561,17 @@ func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
 		return
 	var previous_drive := _route_input
+	if is_instance_valid(flute) and flute.playing:
+		_route_input = Vector2.ZERO
 	if hud.map_large or tool_window.visible:
 		_route_input = Vector2.ZERO
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.physics_tick(dt)
 	super._physics_process(dt)
+	if is_instance_valid(flute):
+		flute.tick(dt)
+		if flute.playing:
+			moon.show_flute(actor.motion.elevation)
 	if is_instance_valid(_underside_probe):
 		_underside_probe.sync()
 	if is_instance_valid(utility_artifacts):
@@ -665,6 +676,8 @@ func _ambient_delta(dt: float) -> float:
 
 
 func _keyboard_movement() -> Vector2:
+	if is_instance_valid(flute) and flute.playing:
+		return Vector2.ZERO
 	if hud.map_large:
 		return Vector2.ZERO
 	return Vector2.ZERO if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
@@ -816,6 +829,7 @@ func _process(dt: float) -> void:
 		_underside_figure_active = _underside_view.phase > 0.0
 		_underside_hud.material.set_shader_parameter(&"amount",_underside_view.phase)
 	_update_eye_focus(dt)
+	if is_instance_valid(flute): flute.present(dt)
 	_step_wand_sizes(dt)
 	if is_instance_valid(_turtle_palette_panel):
 		_turtle_palette_panel.visible = _can_use_turtle_palette_panel()
@@ -1038,9 +1052,13 @@ func _notification(what: int) -> void:
 		_tab_clock = -1.0
 		if is_instance_valid(utility_artifacts):
 			utility_artifacts.capsule.cancel_throw()
+		if is_instance_valid(flute): flute.cancel()
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if is_instance_valid(flute) and flute.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _self_hold >= 0.0 and event is InputEventMouseButton \
 			and ((event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed) \
 				or (event.button_index == MOUSE_BUTTON_LEFT and event.pressed)):

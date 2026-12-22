@@ -107,7 +107,7 @@ func _test() -> void:
 	var first := Vector2(660,453)
 	var second := Vector2(540,493)
 	var ids: Array = scene.hud.available_tools.duplicate()
-	assert(ids.size() == 18 and "remote" in ids and "wand" in ids)
+	assert(ids.size() == 19 and "remote" in ids and "wand" in ids)
 	for id: String in ids:
 		assert(scene.hud.activate_tool(id))
 		assert(not scene.hud.bag_open)

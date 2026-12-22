@@ -31,7 +31,7 @@ func _test() -> void:
 	root.add_child(scene)
 	await physics_frame
 	assert(scene.tool_showcase_enabled and scene.hud.available_tools == Tools.IDs)
-	assert(scene.hud.available_tools.size() == 17)
+	assert(scene.hud.available_tools.size() == 18)
 	for id: String in Tools.IDs:
 		if id != "wand":
 			assert(Tools.visual(id) != null, id)
@@ -120,6 +120,7 @@ func _test() -> void:
 		assert(not scene.tool_is_carried(id) and not scene._place_showcase_tool(id,point,height),id)
 		assert(scene._pick_showcase_tool(id) and hud.active_tool() == id and scene.tool_is_carried(id),id)
 	# Real mouse routing for a non-wand tool, plus ordinary wand ownership stays intact.
+	assert(hud.activate_tool("stamp"))
 	hud.bag_open = true
 	var dest: Vector2 = scene.get_viewport().get_canvas_transform() * (point - Vector2(0,height))
 	scene._input(_mouse(hud.tool_center(),true))
