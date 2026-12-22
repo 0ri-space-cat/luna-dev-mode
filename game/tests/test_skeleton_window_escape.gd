@@ -20,7 +20,13 @@ func _run() -> void:
 	var home = game.home
 	var traveler = home.actor
 	assert(not game.white_discovered and not game._visit_white_void())
+	assert(not game.meta.wallpaper_available() and game.meta.unlocked_wallpaper() == null)
+	assert(not game._choose_meta_wallpaper(true))
 	assert(home.set_game_mode("WINDOWED") and not home.set_game_frame_solid(false))
+	assert(home._window_frame.wallpaper == null)
+	game._pause_menu.open(home.game_mode,true,game.meta.wallpaper_available(),game.meta.wallpaper_selected)
+	assert(not game._pause_menu._wallpaper_button.visible)
+	game._pause_menu.close()
 	assert(not game._start_desktop_visit())
 	var early: Dictionary = home.make_snapshot()
 	_place(home, Vector2(510, 535))
@@ -130,6 +136,7 @@ func _run() -> void:
 	assert(game.outer.use_route() and not game.meta.merged)
 	assert(game.outer.use_route() and not game.meta.merged)
 	assert(game.outer.decline_meta() and not game.meta.merged)
+	assert(not game.meta.wallpaper_available())
 	assert(game.outer.use_route() and game.outer.use_route())
 	assert(game.save_game() and game.load_game())
 	assert(not game.meta.merged and game.outer._meta_stage == 0)
@@ -139,8 +146,21 @@ func _run() -> void:
 	assert(not game.outer.use_route() and not game._commit_meta_event("MERGE"))
 	assert(game.outer.actor == traveler and not game.outer.get_node("Interface").visible)
 	assert(Store.new().read_snapshot(path)["meta"] == {"merged": true, "pixel_seen": false})
+	assert(game.meta.wallpaper_available() and not game.meta.wallpaper_selected)
+	assert(game.meta.unlocked_wallpaper().get_size() == Vector2(1920,1080))
+	assert(not game._choose_meta_wallpaper(true)) # No settings within White Void.
 	assert(game._return_to_home() and home.actor == traveler and home.game_frame_solid)
 	assert(game.apply_local_rollback(early) and game.white_discovered and game.meta.merged)
+	assert(home.set_game_mode("WINDOWED"))
+	game._pause_menu.open(home.game_mode,true,game.meta.wallpaper_available(),game.meta.wallpaper_selected)
+	assert(game._pause_menu._wallpaper_button.visible)
+	game._pause_menu._wallpaper_button.pressed.emit()
+	assert(game._pause_menu._wallpaper_preview.visible and game._pause_menu._wallpaper_image.texture != null)
+	game._pause_menu._wallpaper_toggle.button_pressed = true
+	assert(game.meta.wallpaper_selected and home._window_frame.wallpaper != null)
+	assert(Store.new().read_snapshot(path)["meta"]["wallpaper_selected"])
+	game._pause_menu._close_wallpaper()
+	game._pause_menu.close()
 	_place(home, Island.AncientConsole.RETURN_POINT)
 	assert(home.interact())
 	home.ancient_console._submit("TELEPORT " + Routes.WHITE_ADDRESS)
@@ -171,6 +191,8 @@ func _run() -> void:
 	root.add_child(game)
 	await physics_frame
 	assert(game._profile_valid and game.white_discovered and game.meta.merged and game.meta.pixel_seen)
+	assert(game.meta.wallpaper_selected and game.meta.selected_wallpaper() != null)
+	assert(game._choose_meta_wallpaper(false) and game.meta.wallpaper_available() and game.meta.selected_wallpaper() == null)
 	var home2 = game.home
 	_place(home2, Island.AncientConsole.RETURN_POINT)
 	assert(home2.interact())

@@ -131,7 +131,14 @@ func _draw_ground() -> void:
 
 
 func _draw_desktop() -> void:
-	_gradient(Color("39354e"), Color("77708b"))
+	var wallpaper: Texture2D = world.meta.selected_wallpaper() if world.meta != null else null
+	if wallpaper == null:
+		_gradient(Color("39354e"), Color("77708b"))
+	else:
+		var desktop := Vector2(1280,800)
+		var art := wallpaper.get_size()
+		var cover := maxf(desktop.x/art.x,desktop.y/art.y)
+		draw_texture_rect_region(wallpaper,Rect2(Vector2.ZERO,desktop),Rect2((art-desktop/cover)*.5,desktop/cover))
 	var window := Rect2(115, 220, 450, 355)
 	draw_rect(window, Color("46495c"))
 	draw_rect(window.grow(4), Color("b4a6ca"), false, 3.0)
