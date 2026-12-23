@@ -67,7 +67,7 @@ func _test() -> void:
 	var normal = Entry.instantiate()
 	root.add_child(normal)
 	await _frames(3)
-	assert(normal._underside_probe == null and normal.wand_pair == null)
+	assert(normal._underside_probe == null and normal.wand_pair != null and is_instance_valid(normal._underside_view))
 	normal.queue_free()
 	await process_frame
 	scene = Entry.instantiate()
@@ -128,16 +128,13 @@ func _test() -> void:
 	await _frames(24)
 	assert(view.phase > .99 and scene._underside_figure_active)
 	assert(view.island_radius > 0.0 and view.island_radius < first_radius)
-	var camera: Camera3D = view._camera
-	assert(camera.projection == Camera3D.PROJECTION_PERSPECTIVE)
-	var near := Vector3(700,0,510)
-	var far := Vector3(700,0,250)
-	var step := Vector3(50,0,0)
-	var near_width := camera.unproject_position(near).distance_to(camera.unproject_position(near + step))
-	var far_width := camera.unproject_position(far).distance_to(camera.unproject_position(far + step))
-	assert(near_width > far_width * 1.15)
-	var target: Vector3 = view._figures["luna"].position
-	assert(absf(target.z-scene.actor.position.y) < .05)
+	# The accepted projection keeps the actual world-camera transform rather
+	# than moving to a second, misleading view of a duplicated character.
+	assert(view._world.transform.is_equal_approx(root.get_canvas_transform()))
+	assert(view._figures["luna"].transform.is_equal_approx(scene.moon._sprite.global_transform))
+	assert(view._figures["fox"].visible)
+	assert(view.first_circle.z>0.0 and view.contains_screen(Vector2(view.first_circle.x,view.first_circle.y)))
+	assert(not view.contains_screen(Vector2(30,30)))
 
 	_input_key(KEY_SPACE)
 	assert(not scene.actor.motion.grounded)

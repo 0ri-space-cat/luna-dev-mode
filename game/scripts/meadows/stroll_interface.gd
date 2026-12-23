@@ -207,14 +207,14 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	wand_pair=WandPair.new()
+	wand_pair.original=projection # The very same physical wand.
+	_underside_view=UndersideView.new()
+	add_child(_underside_view)
 	if developer_demo and (qa_underside_enabled or "--qa-underside" in OS.get_cmdline_user_args()):
-		wand_pair = WandPair.new()
-		wand_pair.original = projection # Read the same wand that backpack drag moves.
-		_underside_probe = UndersideProbe.new()
+		_underside_probe=UndersideProbe.new()
 		layer.add_child(_underside_probe)
 		_underside_probe.mount(self)
-		_underside_view = UndersideView.new()
-		add_child(_underside_view)
 	_body_contacts.view = self
 	add_child(_body_contacts)
 	world_clock.set_time_of_day(800.0)
@@ -868,12 +868,16 @@ func _process(dt: float) -> void:
 	if is_instance_valid(luna_door):
 		luna_door.present()
 		if luna_door.running():
+			if is_instance_valid(_underside_view) and _underside_figure_active:
+				_underside_view.suspend()
+				_underside_figure_active=false
+				_underside_view.apply_hud(_underside_hud.material)
 			if luna_door.in_room: _update_eye_focus(dt)
 			return
 	if is_instance_valid(_underside_view):
-		_underside_view.present(_underside_probe,get_viewport(),dt)
+		_underside_view.present(self,get_viewport(),dt)
 		_underside_figure_active = _underside_view.phase > 0.0
-		_underside_hud.material.set_shader_parameter(&"amount",_underside_view.phase)
+		_underside_view.apply_hud(_underside_hud.material)
 	_update_eye_focus(dt)
 	if is_instance_valid(flute): flute.present(dt)
 	_step_wand_sizes(dt)
@@ -1194,6 +1198,16 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor):return
+	if is_instance_valid(_underside_view) and _underside_figure_active:
+		if event is InputEventMouseButton and event.pressed and _drag_id.is_empty() \
+				and not _underside_view.contains_screen(event.position) and not hud.hit(event.position).is_empty():
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo \
+				and wand_pair.outside_all_on_plane(actor.position) \
+				and _event_key(event) in [Controls.TOOL,Controls.BAG,Controls.MAP,KEY_ENTER,KEY_KP_ENTER,KEY_1,KEY_2,KEY_3,KEY_4]:
+			get_viewport().set_input_as_handled()
+			return
 	if is_instance_valid(luna_door) and luna_door.route(event):
 		get_viewport().set_input_as_handled()
 		return
