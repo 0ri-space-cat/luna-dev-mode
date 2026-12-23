@@ -226,7 +226,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		hide()
 		return
 	# Portrait opens Luna herself. Only actual HUD properties use the compact layout.
-	var compact := id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","WAND_SLOT"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
+	var compact := id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
 	var lift := 0
 	if compact:
 		var fields: Array[Dictionary] = []
@@ -247,6 +247,10 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		portrait = VALUE_PORTRAIT
 	if id == "BACKPACK":
 		portrait = BAG_PORTRAIT
+	elif id == "PLAYER_CURSOR":
+		portrait=preload("res://assets/meadows_slice/ui/hack/cursor-v42.png")
+	elif id == "GAME_FRAME":
+		portrait=preload("res://assets/meadows_slice/ui/desktop/game-frame-icon.svg")
 	if portrait != null:
 		var thumb := _texture(self,portrait,Rect2(32,34,41,38))
 		thumb.name = "TargetPortrait"

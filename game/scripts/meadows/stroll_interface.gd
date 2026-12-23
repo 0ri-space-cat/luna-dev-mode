@@ -89,6 +89,11 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 var _aim_pointer := Vector2.INF
+# Shared protected UI parameters, saved with the world (not display preferences).
+var window_limit := true
+var game_frame_solid := true
+var meta_host: Control
+var _meta_return_anchor := Vector2.INF
 var _target_preview: TargetPreview
 var _target_preview_clock := 0.0
 var _target_preview_id := ""
@@ -620,6 +625,7 @@ func _physics_process(dt: float) -> void:
 	mana -= fire.advance(dt, self, _casting_allowed())
 	stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
 	_body_contacts.begin_step()
+	_step_window_balance(dt)
 
 
 func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
@@ -935,6 +941,8 @@ func _body_reachable_for_drag(pointer: Vector2) -> bool:
 
 
 func _click_edit(point: Vector2) -> bool:
+	if _open_meta_target(point):
+		return true
 	if hud.active_tool() in ["tamagotchi","tamagotchi-care"]: return false
 	var body := _preview_body(point)
 	if not is_instance_valid(body):
@@ -951,6 +959,90 @@ func _click_edit(point: Vector2) -> bool:
 			_clear_target_preview()
 		return opened
 	return _open_ordinary_body(body)
+
+
+# The cursor is a real reachable system target, not a global menu option.
+func _meta_target_at(point: Vector2) -> String:
+	if not is_instance_valid(meta_host) or not can_pick_advanced() or get_tree().paused \
+			or not _can_use_scene_controls() or not observer.luna_eyes_open or _underside_figure_active \
+			or not _drag_id.is_empty() or hud.catalog_open or _selected_pocket() or not hud.hit(point).is_empty() \
+			or (is_instance_valid(luna_door) and luna_door.running()):
+		return ""
+	var screen := get_viewport_rect()
+	if not screen.has_point(point): return ""
+	var foot := luna_screen()
+	# When the cursor is itself near the boundary, the actual frame takes
+	# priority; otherwise approaching Luna would always select her cursor.
+	var edge := minf(minf(point.x,screen.size.x-point.x),minf(point.y,screen.size.y-point.y))
+	if meta_host.display_mode=="WINDOWED" and utility_artifacts.camera_locked \
+			and edge<=18.0 and foot.distance_to(point)<=120.0:
+		return "GAME_FRAME"
+	if foot.distance_to(point)<=32.0 and not is_instance_valid(_pick_ordinary_item(point)):
+		return "PLAYER_CURSOR"
+	return ""
+
+func _open_meta_target(point: Vector2) -> bool:
+	var id := _meta_target_at(point)
+	if id.is_empty() or not _target.is_empty(): return false
+	var spec := target_schema(id)
+	if spec.is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor): return false
+	fire.cancel_windup()
+	_ordinary_target=false
+	_target=id
+	set_hack_backdrop(true)
+	_open_window(id,spec,point)
+	return true
+
+func apply_window_jolt(delta_v: Vector2) -> void:
+	if not is_instance_valid(meta_host) or window_limit or not meta_host.desktop_unlocked() \
+			or get_tree().paused or not pause_world.mode.is_empty() \
+			or not _can_use_scene_controls(true) or not delta_v.is_finite(): return
+	# Physics impulses through the same contact/weight solver as spells.
+	# Clamp each body's incremental speed; never double-apply via attachments.
+	for id: String in entities.list_ids():
+		var body := entities.get_entity(id) as EntityBody
+		if not is_instance_valid(body) or body.stowed or not body.visible or body.is_attached() \
+				or (body != actor and not body.get_parameter("alive") and body.record.category not in ["food","drink","prop"]):
+			continue
+		if _entity_location(body.position) != _entity_location(actor.position): continue
+		# Bolted lamps/furniture do not slide as loose objects.
+		if not body.get_parameter("alive") and not body.get_parameter("pickable"): continue
+		var strength := 1.0 if body.motion.grounded else .3
+		var impulse := delta_v.limit_length(75.0)*strength
+		body.apply_impulse(impulse)
+		# Use the actual sprite's contact-centred transform for a brief lean.
+		var art := _visual_for_target(id)
+		if is_instance_valid(art):
+			var shear:=delta_v.length()/maxf(body._total_mass(),.35)*strength
+			var balance:=float(body.get_meta("window_balance",0.0))+shear*.55
+			body.set_meta("window_balance",minf(balance,180.0))
+			var sign_:=signf(-delta_v.x if absf(delta_v.x)>3.0 else -delta_v.y)
+			var toppled: bool=body.motion.grounded and body.get_parameter("alive") and balance>115.0
+			if toppled:
+				body.set_meta("window_stagger",.40)
+				body.set_meta("window_lean",sign_*.80)
+			elif float(body.get_meta("window_stagger",0.0))<=0.0:
+				body.set_meta("window_lean",clampf(-delta_v.x*.003,-.20,.20))
+
+func _step_window_balance(dt: float) -> void:
+	for id: String in entities.list_ids():
+		var body := entities.get_entity(id) as EntityBody
+		if not is_instance_valid(body): continue
+		var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*200.0)
+		if balance>0.0: body.set_meta("window_balance",balance)
+		elif body.has_meta("window_balance"): body.remove_meta("window_balance")
+		var stagger:=move_toward(float(body.get_meta("window_stagger",0.0)),0.0,dt)
+		if stagger>0.0: body.set_meta("window_stagger",stagger)
+		elif body.has_meta("window_stagger"): body.remove_meta("window_stagger")
+		if not body.has_meta("window_lean"): continue
+		var lean := float(body.get_meta("window_lean"))
+		var art: Node2D = moon if body==actor else _visual_for_target(id)
+		if is_instance_valid(art): art.rotation=lean
+		lean=move_toward(lean,0.0,dt*(.65 if stagger>0.0 else 2.5))
+		if is_zero_approx(lean):
+			if is_instance_valid(art): art.rotation=0.0
+			body.remove_meta("window_lean")
+		else: body.set_meta("window_lean",lean)
 
 
 func _clear_target_preview() -> void:
@@ -1541,6 +1633,10 @@ func close_target() -> void:
 func target_schema(id: String) -> Dictionary:
 	if not can_pick_advanced():return {}
 	match id:
+		"PLAYER_CURSOR":
+			return _single("Курсор","Общее",{"id":"WINDOW_LIMIT","kind":"bool","value":window_limit})
+		"GAME_FRAME":
+			return _single("Рамка игры","Общее",{"id":"GAME_FRAME","kind":"bool","value":game_frame_solid})
 		"LUNA","PORTRAIT":
 			var tabs: Dictionary={}
 			for field in SELF_FIELDS:
@@ -1809,6 +1905,16 @@ func commit_target(id: String, values: Dictionary) -> bool:
 
 func _apply_field(id:String,field:String,value:Variant)->bool:
 	match id:
+		"PLAYER_CURSOR":
+			if field!="WINDOW_LIMIT" or not value is bool: return false
+			window_limit=value
+			if is_instance_valid(meta_host): meta_host.refresh_cursor_limit()
+			return true
+		"GAME_FRAME":
+			if field!="GAME_FRAME" or not value is bool or not is_instance_valid(meta_host) \
+					or meta_host.display_mode!="WINDOWED" or not utility_artifacts.camera_locked: return false
+			game_frame_solid=value
+			return true
 		"HEALTH": return field == "max_health" and actor.set_max_health(value)
 		"LUNA","PORTRAIT":
 			if not actor.set_parameter(field,value):return false

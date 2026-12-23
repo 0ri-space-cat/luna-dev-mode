@@ -505,7 +505,7 @@ func resume_suspended_life() -> void:
 
 
 func _can_act() -> bool:
-	return not stowed and not vortex_captured and magic_stasis_remaining <= 0.0 and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
+	return not stowed and not vortex_captured and magic_stasis_remaining <= 0.0 and float(get_meta("window_stagger",0.0))<=0.0 and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
 
 
 func _allows_ride() -> bool:

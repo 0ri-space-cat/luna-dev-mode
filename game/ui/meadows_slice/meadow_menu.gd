@@ -24,6 +24,7 @@ const PAUSE_KEY_WIDTH := 82
 const PAUSE_GUIDE_FONT_SIZE := 18
 
 var title_mode := false
+var virtual_title := false
 var _settings := false
 var _confirm_exit := false
 var _confirm_load := false
@@ -104,7 +105,7 @@ func _build() -> void:
 		else:
 			_button("Начать игру",Vector2(x,y),305,func():start_requested.emit())
 		_button("Настройки",Vector2(x+24,y+76+step),280,_show_settings.bind(true))
-		_button("Выход",Vector2(x+48,y+152+step),200,func():get_tree().quit())
+		_button("Выход",Vector2(x+48,y+152+step),200,_exit_title)
 	else:
 		_button("Продолжить",Vector2(x,y),278,func():resume_requested.emit())
 		_button("Сохранить",Vector2(x+10,y+62),250,func():save_requested.emit())
@@ -120,6 +121,10 @@ func _build() -> void:
 	if visible:
 		_buttons.front().grab_focus()
 	_stage.queue_redraw()
+
+func _exit_title() -> void:
+	if virtual_title: exit_requested.emit()
+	else: get_tree().quit()
 
 func _show_settings(on: bool) -> void:
 	_settings = on

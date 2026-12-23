@@ -114,7 +114,7 @@ static func make(w: Node) -> Dictionary:
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
 		"gravity":u.gravity_index,"lantern":u.lantern_on,"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"portals":portals,
-		"eyes":w.observer.luna_eyes_open,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue} if is_instance_valid(w.remote) else {},
+		"eyes":w.observer.luna_eyes_open,"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
@@ -127,6 +127,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 		if not d.get(key) is String: return false
 	for key in ["map_visible","lantern","camera_locked","eyes"]:
 		if not d.get(key) is bool: return false
+	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
 		and integer(d.get("summon_serial"),0,1000000) and number(d.get("wand_height"),0,1000) and point(d.get("camera")).is_finite()
@@ -389,6 +390,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u.gravity_index=int(d.gravity)
 	u.lantern_on=d.lantern
 	u.camera_locked=d.camera_locked
+	w.window_limit=d.get("window_limit",true)
+	w.game_frame_solid=d.get("game_frame_solid",true)
+	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()
 	w.cam.position=point(d.camera)
 	w.cam.reset_smoothing()
 	_restore_portals(d.portals,u.portals)

@@ -44,7 +44,17 @@ func _test():
 	assert(desktop.buttons.size()==4 and desktop.buttons[0].tooltip_text=="LUNA: DEV MODE")
 	# The upper menu bar and colored window controls are real, not decoration.
 	assert(desktop.tabs.map(func(b):return b.text)==["Игра","Вид","Окна"])
-	assert(shell.window_buttons.map(func(b):return b.tooltip_text)==["В главное меню","Свернуть","Развернуть"])
+	assert(shell.window_buttons.map(func(b):return b.tooltip_text)==["Закрыть игру","Свернуть","Развернуть"])
+	assert(w.window_limit and not shell.desktop_unlocked())
+	_mouse(desktop.tabs[2].get_global_rect().get_center())
+	await _frames(2)
+	assert(not desktop.is_menu_open())
+	_mouse(shell.game_rect().position+w.luna_screen())
+	await _frames(3)
+	assert(w._target=="PLAYER_CURSOR" and w.editor.visible)
+	assert(w.commit_target("PLAYER_CURSOR",{"WINDOW_LIMIT":false}))
+	await _frames(2)
+	assert(shell.desktop_unlocked() and not w.window_limit)
 	_mouse(desktop.tabs[2].get_global_rect().get_center())
 	await _frames(2)
 	assert(desktop.is_menu_open() and paused and desktop.menu_items.size()==4)
@@ -62,11 +72,10 @@ func _test():
 	assert(not shell.minimized and shell.frame.visible and not paused and w.actor==actor)
 	_mouse(shell.window_buttons[0].get_global_rect().get_center())
 	await _frames(2)
-	assert(paused and w._pause_menu.visible and w._pause_menu._confirm_exit)
-	_key(KEY_ESCAPE)
+	assert(paused and desktop.is_app_open() and desktop._heading.text=="Закрыть игру?")
 	_key(KEY_ESCAPE)
 	await _frames(2)
-	assert(not paused and not w._pause_menu.visible)
+	assert(not paused and not desktop.is_app_open())
 	# Switching via the menu is the same virtual setting, not host fullscreen.
 	var native_mode := root.mode
 	_mouse(desktop.tabs[1].get_global_rect().get_center())
@@ -156,6 +165,25 @@ func _test():
 	assert(restored.scene_file_path=="res://scenes/meadows/meadow_session.tscn" and restored.display_mode=="WINDOWED")
 	assert(restored.world.get_viewport()==restored.game_viewport and restored.world.mana>=47.0)
 	assert(Prefs.read_notes(prefs_path)=="Наблюдение: лиса у ручья.")
+	assert(not restored.world.window_limit and restored.desktop_unlocked())
+	var restored_actor=restored.world.actor
+	_mouse(restored.window_buttons[0].get_global_rect().get_center())
+	await _frames(3)
+	assert(restored.desktop.is_app_open() and paused)
+	var close: Button
+	for child in restored.desktop._content.get_children():
+		for b in child.get_children():
+			if b is Button and b.text=="Сохранить и закрыть": close=b
+	assert(is_instance_valid(close))
+	_mouse(close.get_global_rect().get_center())
+	await _frames(5)
+	assert(restored.closed and not restored.frame.visible and paused)
+	_mouse(restored.desktop.buttons[0].get_global_rect().get_center())
+	await _frames(5)
+	assert(not restored.closed and is_instance_valid(restored._title_menu) and paused)
+	_mouse(restored._title_menu._buttons[0].get_global_rect().get_center())
+	await _frames(5)
+	assert(not paused and not is_instance_valid(restored._title_menu) and restored.world.actor==restored_actor)
 	for file in [prefs_path,save_path,save_path+".bak"]:
 		if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("PASS real session, menu tabs, colored window controls, four desktop apps, notes persistence, pause/display, same world, restored checkpoint")
