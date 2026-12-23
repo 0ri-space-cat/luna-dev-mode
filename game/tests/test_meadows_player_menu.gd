@@ -2,7 +2,7 @@ extends SceneTree
 
 const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const TITLE := "res://scenes/meadows/alpha_title.tscn"
-const MEADOWS := "res://scenes/meadows/interface_demo.tscn"
+const MEADOWS := "res://scenes/meadows/meadow_session.tscn"
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -48,8 +48,9 @@ func _run() -> void:
 	if menu.has_profile: await _key(KEY_DOWN)
 	await _key(KEY_ENTER)
 	await _frames(5)
-	var meadow := current_scene
-	assert(meadow.scene_file_path == MEADOWS, "Start enters existing Meadows")
+	var session := current_scene
+	assert(session.scene_file_path == MEADOWS, "Start enters the virtual display host")
+	var meadow: Node = session.world
 	var clock = meadow.world_clock
 	var position: Vector2 = meadow.actor.position
 	await _key(KEY_ESCAPE)

@@ -1334,7 +1334,7 @@ func _resume_meadows() -> void:
 
 func _exit_meadows() -> void:
 	_resume_meadows()
-	get_tree().change_scene_to_file("res://scenes/meadows/alpha_title.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scenes/meadows/alpha_title.tscn")
 
 
 func _try_fox_interaction(carry: bool) -> bool:

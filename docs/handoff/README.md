@@ -14,10 +14,10 @@
 git clone --branch work/meadows-playable-slice https://github.com/0ri-space-cat/luna-dev-mode.git
 cd luna-dev-mode
 godot --headless --path game --editor --import --quit
-godot --path game res://scenes/meadows/interface_demo.tscn
+godot --path game res://scenes/meadows/meadow_session.tscn
 ```
 
-Или импортируй [game/project.godot](../../game/project.godot) в редакторе, открой [interface_demo.tscn](../../game/scenes/meadows/interface_demo.tscn) и нажми **F6**. Это исходники рабочей демки, не подписанный установщик. Для запуска ничего не нужно доставать из архива или чата.
+Или импортируй [game/project.godot](../../game/project.godot) в редакторе, открой [meadow_session.tscn](../../game/scenes/meadows/meadow_session.tscn) и нажми **F6**. Это исходники рабочей демки, не подписанный установщик. Для запуска ничего не нужно доставать из архива или чата.
 
 **Короткая проверка руками:** WASD/Shift, Луна смотрит по движению, мышь задаёт направление заклинания; карта на M; выбери стихию колесом или 1–4, выпусти заклинание через Q; E использует выбранный предмет. Подойди к цели, наведи курсор и кликни по цветному контуру. Enter открывает окно самого инструмента; скрытый выбор интерфейса сейчас не назначен. Включи нужные поля у лисы, затем R для езды и спешивания, F для переноски и постановки на землю. I открывает и закрывает рюкзак. Короткий клик по активному слоту открывает круг; удержи полсекунды, чтобы перетащить инструмент на пол. Перетащи его с пола обратно в слот: он станет активным, а прежний останется в банке. В круге выбери Призму и поищи надписи у водопада. Колесо меняет размер голубого стекла, ЛКМ двигает его с лёгким наклоном, отпускание возвращает в центр. [Все управление и регрессии F6](../../game/scenes/meadows/README.md).
 
@@ -26,7 +26,7 @@ godot --path game res://scenes/meadows/interface_demo.tscn
 | Если ищешь | Открывай |
 |---|---|
 | Канон, правила и сюжет | [Производственный мануал](../manual/00_LUNA_PRODUCTION_MANUAL.md), [главы сценария](../scenario/README.md), [интерфейс и взаимодействие](../design/INTERACTION_AND_UI_MANIFEST.md), [скрытые слои](../design/HIDDEN_LAYERS_EXPERIENCE_MANIFEST.md). Исторические планы не доказательство реализации. |
-| Сцена, код и HUD | [Вход F6](../../game/scenes/meadows/interface_demo.tscn), [слой сцены](../../game/scripts/meadows/stroll_interface.gd), [HUD/редактор](../../game/ui/meadows_slice/), [игровые ресурсы](../../game/assets/meadows_slice/). |
+| Сцена, код и HUD | [Вход F6 с виртуальным экраном](../../game/scenes/meadows/meadow_session.tscn), [прямой игровой мир для регрессий](../../game/scenes/meadows/interface_demo.tscn), [слой сцены](../../game/scripts/meadows/stroll_interface.gd), [HUD/редактор](../../game/ui/meadows_slice/), [игровые ресурсы](../../game/assets/meadows_slice/). |
 | Луна и ростер | [Манифест игрового банка Луны](../../game/assets/meadows_slice/characters/luna/manifest.json), [позы рук](../../game/assets/meadows_slice/characters/luna/hand_states.json), [аудит рук](../../game/assets/meadows_slice/characters/luna/HAND_POSE_AUDIT.md), [палитра](../../game/assets/meadows_slice/characters/luna/luna_palette.json), [исходники и статусы ростера](../../assets/production/characters/). `review/` не подставлять в игру. |
 | HUD, карта, дневник, портреты | [Рисовка мини-карты и стиль маркеров](../design/MEADOWS_MINIMAP_MARKER_ETALON.md), [мини-карта F6](../../game/assets/meadows_slice/ui/minimap/), [дневник](../../game/assets/meadows_slice/ui/diary/), [диалоговые стикеры и мастера](../design/media/dialogue-stickers/). Часы в игре — цифры под мини-картой, без панорамы. |
 | Артефакты и магия | [Аудит и каталог арт-вариантов](../design/MEADOWS_TOOL_ART_AUDIT.md), [утверждённые варианты](../design/media/tools/), [16 игровых изображений в селекторе](../../game/assets/meadows_slice/ui/tools/showcase/), [общие VFX](../../game/scripts/meadows/element_vfx.gd), [эталоны огня и молнии](../../assets/approved/hud/references/spell-vfx-v1/) и [льда и ветра](../../DEVELOPMENT%20HISTORY/archive/meadows-handoff/references/). «Призыв пламенного зверя» зафиксирован в мануале как отдельная будущая магия. |

@@ -5,6 +5,7 @@ const PATH := "user://luna_meadows_prototype.json"
 const KIND := "luna_meadows_prototype"
 const VERSION := 1
 const ENTRY := "res://scenes/meadows/interface_demo.tscn"
+const SESSION := "res://scenes/meadows/meadow_session.tscn"
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
@@ -176,11 +177,21 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 	for file in [path,path+".bak"]:
 		var data := store._read_file(file)
 		if not valid_envelope(data): continue
-		var candidate: Node = load(ENTRY).instantiate()
+		# A current game hosted in a virtual viewport must be restored into a
+		# new complete session, not a bare fixture that loses the desktop.
+		# Direct simulation fixtures continue loading the same direct world.
+		var active := tree.current_scene
+		var hosted := is_instance_valid(active) and active.scene_file_path==SESSION
+		var from_title := owner.scene_file_path=="res://scenes/meadows/alpha_title.tscn"
+		var use_session := hosted or from_title
+		var candidate: Node = load(SESSION if use_session else ENTRY).instantiate()
 		candidate.profile_path = path
+		if use_session:
+			candidate.display_path = active.display_path if hosted else owner.display_path
 		candidate.hide()
 		tree.root.add_child(candidate)
-		if candidate.restore_meadow_profile(data):
+		var restored_world: Node = candidate.world if use_session else candidate
+		if restored_world.restore_meadow_profile(data):
 			var old := tree.current_scene
 			tree.current_scene = candidate
 			candidate.show()

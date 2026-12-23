@@ -40,9 +40,7 @@ func _ready() -> void:
 	title_bar = Control.new()
 	title_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(title_bar)
-	title_bar.draw.connect(func():
-		title_bar.draw_rect(Rect2(Vector2.ZERO,title_bar.size),Color("#6b5887"))
-		title_bar.draw_string(ThemeDB.fallback_font,Vector2(12,21),"LUNA: Dev Mode",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#f5eaff")))
+	title_bar.draw.connect(_paint_title_bar)
 	frame.mouse_exited.connect(_leave_game_pointer)
 	resized.connect(_layout)
 	_layout()
@@ -112,5 +110,10 @@ func _leave_game_pointer() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(world) or not event is InputEventKey:
 		return
+	var outer := get_viewport()
 	game_viewport.push_input(event,true)
-	get_viewport().set_input_as_handled()
+	if is_instance_valid(outer): outer.set_input_as_handled()
+
+func _paint_title_bar() -> void:
+	title_bar.draw_rect(Rect2(Vector2.ZERO,title_bar.size),Color("#6b5887"))
+	title_bar.draw_string(ThemeDB.fallback_font,Vector2(12,21),"LUNA: Dev Mode",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#f5eaff"))

@@ -177,8 +177,10 @@ func _test():
 	assert(menu.has_profile and menu._buttons[0].text=="Продолжить")
 	menu._buttons[0].pressed.emit()
 	await process_frame
-	w=current_scene
-	assert(w!=title and not w.luna_door.running() and w.actor.position.distance_to(Vector2(591,444))<2)
+	var session := current_scene
+	assert(session!=title and session.scene_file_path=="res://scenes/meadows/meadow_session.tscn")
+	w=session.world
+	assert(not w.luna_door.running() and w.actor.position.distance_to(Vector2(591,444))<2)
 	var reserve:=Store.new()._read_file(path+".bak")
 	var malformed:=Store.new().read_snapshot(path)
 	malformed.version=123
@@ -191,7 +193,7 @@ func _test():
 	assert(Store.new()._read_file(path+".bak")==reserve)
 	w._resume_meadows()
 	# No viable profile: never discard the active game.
-	var active=w
+	var active=current_scene
 	for name in [path,path+".bak"]:
 		var broken:=FileAccess.open(name,FileAccess.WRITE)
 		broken.store_string("{")
@@ -200,7 +202,7 @@ func _test():
 	await _menu_button(w,"Загрузить")
 	assert(paused and current_scene==active and w._pause_menu.visible)
 	w._resume_meadows()
-	w.queue_free()
+	active.queue_free()
 	await process_frame
 	for name in [path,path+".bak"]: DirAccess.remove_absolute(ProjectSettings.globalize_path(name))
 	print("MEADOWS PROFILE FULL: menu save/backup/load, giant pet, stamp, notebook, recipes, tools, room and failed load")
