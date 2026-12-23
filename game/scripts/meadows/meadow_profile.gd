@@ -56,7 +56,8 @@ static func make(w: Node) -> Dictionary:
 	for entry: Dictionary in world.entities:
 		var b: Body = w.entities.get_entity(entry.id)
 		entry.components = b.record.get_components()
-		entry.stowed = b.stowed
+		# Meta exterior parking is never an inventory state in a save.
+		entry.stowed = b.stowed and b!=w.actor
 		entry.care = pair(b.get_meta(u.TAMA_CARE,Vector2(.55,.66)))
 		entry.dials=b.get_meta("meadow_arcade_dials",{}).duplicate(true)
 		entry.seat=b.seat_snapshot()
@@ -75,7 +76,15 @@ static func make(w: Node) -> Dictionary:
 					var c: Color = art.material.get_shader_parameter(Fauna.COAT_SLOTS[i])
 					colors.append([c.r,c.g,c.b,c.a])
 			entry.coat = {"id":String(art.coat_palette),"colors":colors,"cooling":float(art.material.get_shader_parameter("cream_cooling")) if not colors.is_empty() else 0.0}
-		if (b.stowed and b!=u.capsule.body) or (b==w.actor and not room.is_empty()):
+		if b==w.actor and b.stowed and is_instance_valid(w.meta_host) and w.meta_host.outside:
+			var at: Vector2 = w.meta_host.safe_return_anchor()
+			if not at.is_finite(): at=w.meta_host._outside_anchor
+			var h: float = w.meta_host._outside_height
+			entry.position=pair(at)
+			entry.location_id=w.LevelID
+			entry.motion={"elevation":h,"vertical_speed":0.0,"grounded":true,"anchor":[at.x,at.y,h]}
+			entry.dynamics.impulse_velocity=[0,0]
+		if (b.stowed and b!=u.capsule.body and b!=w.actor) or (b==w.actor and not room.is_empty()):
 			var at: Vector2 = w.luna_door._return_position if b==w.actor else w._entrance
 			var h: float = w.luna_door._return_height if b==w.actor else 0.0
 			entry.position = pair(at)

@@ -203,7 +203,7 @@ func physics_tick(dt: float) -> void:
 	compass_feedback = maxf(0.0,compass_feedback-dt)
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
-	rewind_motion.tick(view,dt,view.tool_is_carried("time-button"))
+	rewind_motion.tick(view,dt,not view.actor.stowed and view.tool_is_carried("time-button"))
 	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
 	var pace: float = view.world_clock.scale()
 	var gravity := float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.0
@@ -300,7 +300,7 @@ func _summon_from_catalog(kind: String,color: String,tokens: Array[String],setti
 
 
 func _observe_fauna() -> void:
-	if not view.observer.luna_eyes_open:
+	if view.actor.stowed or not view.observer.luna_eyes_open:
 		return
 	if not is_instance_valid(view.actor) or view.hud.map_large or view.hud.catalog_open 			or field_guide.visible or _catalog_open or _lab_open or not _qa_preview.is_empty() or view.editor.visible:
 		return
@@ -439,7 +439,7 @@ func step() -> void:
 
 func _lantern_in_hand() -> bool:
 	# Leave E available for releasing a carried creature while the light is stowed.
-	return view.hud.active_tool() == "lantern" and view.tool_is_carried("lantern") \
+	return not view.actor.stowed and view.hud.active_tool() == "lantern" and view.tool_is_carried("lantern") \
 		and view._target.is_empty() and not view.actor.is_riding() and not view.actor.has_passenger()
 
 

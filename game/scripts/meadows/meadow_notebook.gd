@@ -3683,7 +3683,7 @@ func tick(dt: float) -> void:
 				body.motion.vertical_speed = minf(body.motion.vertical_speed,sqrt(2*body.GRAVITY*body.gravity_scale*clearance))
 			continue
 		body.motion.vertical_speed = move_toward(body.motion.vertical_speed,0,body.GRAVITY * dt)
-		if body == view.actor and not body.has_passenger() and not body.is_attached():
+		if body == view.actor and not body.stowed and not body.has_passenger() and not body.is_attached():
 			view.moon.show_weightless(dt,body.motion.elevation)
 
 

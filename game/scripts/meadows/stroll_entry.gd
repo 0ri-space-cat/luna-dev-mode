@@ -189,21 +189,24 @@ func _tree_contact_shadow() -> Texture2D:
 	return ImageTexture.create_from_image(im)
 
 func _physics_process(dt: float) -> void:
-	var travel := actor.position.distance_to(_prev)
-	_prev = actor.position
-	var movement := _route_input if _driven else _keyboard_movement()
-	movement = movement.limit_length()
-	var sprint_requested := _route_run if _driven else Input.is_physical_key_pressed(KEY_SHIFT)
-	var run := _can_sprint_this_tick(sprint_requested, dt)
-	_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, dt * 5.0)
-	var drive := Vector2(movement.x,movement.y * 0.72)
-	var body := actor as EntityBody
-	# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
-	body.sprinting = run and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
-	apply_player_input(drive * _gait)
-	moon.body_visual_size = float(body.get_parameter("size"))
-	moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
-	moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
+	# Outside the virtual frame the same visual belongs to the desktop.
+	# Do not sample player keys or update the parked actor/cel.
+	if not actor.stowed:
+		var travel := actor.position.distance_to(_prev)
+		_prev = actor.position
+		var movement := _route_input if _driven else _keyboard_movement()
+		movement = movement.limit_length()
+		var sprint_requested := _route_run if _driven else Input.is_physical_key_pressed(KEY_SHIFT)
+		var run := _can_sprint_this_tick(sprint_requested, dt)
+		_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, dt * 5.0)
+		var drive := Vector2(movement.x,movement.y * 0.72)
+		var body := actor as EntityBody
+		# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
+		body.sprinting = run and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
+		apply_player_input(drive * _gait)
+		moon.body_visual_size = float(body.get_parameter("size"))
+		moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
+		moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)

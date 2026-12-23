@@ -614,16 +614,17 @@ func _physics_process(dt: float) -> void:
 	_step_item_landings()
 	_route_input = previous_drive
 	world_clock.advance(dt)
-	if is_instance_valid(diary): diary.observe()
+	if is_instance_valid(diary) and not actor.stowed: diary.observe()
 	if is_instance_valid(notebook):
 		notebook.tick(dt)
-	if is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
+	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
 	_tick_demo_fauna(dt)
 	magic.tick(dt)
-	mana=minf(RESOURCE_MAX,mana+4.0*dt)
+	if not actor.stowed:
+		mana=minf(RESOURCE_MAX,mana+4.0*dt)
+		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
 	mana -= fire.advance(dt, self, _casting_allowed())
-	stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
 
@@ -731,7 +732,7 @@ func _layout_fox_rider() -> void:
 
 
 func prism_held() -> bool:
-	return is_instance_valid(actor) and hud.active_tool() == "prism" and tool_is_carried("prism")
+	return is_instance_valid(actor) and not actor.stowed and hud.active_tool() == "prism" and tool_is_carried("prism")
 
 
 func _begin_prism_drag(at: Vector2) -> bool:
@@ -874,6 +875,24 @@ func _process(dt: float) -> void:
 				_underside_view.apply_hud(_underside_hud.material)
 			if luna_door.in_room: _update_eye_focus(dt)
 			return
+	if actor.stowed:
+		# The real meadow continues to render, but no perception-dependent
+		# overlay or world pointer may use Luna's external visual.
+		if is_instance_valid(_underside_view):
+			_underside_view.suspend()
+			_underside_figure_active=false
+			_underside_view.apply_hud(_underside_hud.material)
+		_eye_filter.hide()
+		_world_to_eye_buffer.hide()
+		_eye_to_hack_buffer.hide()
+		_step_wand_sizes(dt)
+		_sync_prism_inscriptions(dt)
+		_sync_loose_item_art(dt)
+		_sync_dormant_creatures(dt)
+		if is_instance_valid(utility_artifacts): utility_artifacts.step()
+		_portal_hint.hide()
+		_clear_target_preview()
+		return
 	if is_instance_valid(_underside_view):
 		_underside_view.present(self,get_viewport(),dt)
 		_underside_figure_active = _underside_view.phase > 0.0
@@ -1219,7 +1238,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(flute): flute.cancel()
 
 func _input(event: InputEvent) -> void:
-	if not is_instance_valid(actor):return
+	if not is_instance_valid(actor) or actor.stowed: return
 	if is_instance_valid(_underside_view) and _underside_figure_active:
 		if event is InputEventMouseButton and event.pressed and _drag_id.is_empty() \
 				and not _underside_view.contains_screen(event.position) and not hud.hit(event.position).is_empty():
@@ -1521,7 +1540,7 @@ func world_hit(point: Vector2) -> String:
 		var art := _visual_for_target(id)
 		if is_instance_valid(art) and (art.get_global_transform_with_canvas()*art.get_rect()).has_point(point):
 			return id
-	if projected.has_point(point):return "LUNA"
+	if not actor.stowed and projected.has_point(point):return "LUNA"
 	var rel:=point-maple_screen()
 	if is_instance_valid(tree_visual) and Rect2(-125,-302,250,310).has_point(rel):return "MEADOW_MAPLE"
 	return ""
@@ -1577,7 +1596,7 @@ func open_target(id: String) -> bool:
 
 func _visual_for_target(id: String) -> Sprite2D:
 	match id:
-		"LUNA","PORTRAIT": return moon._sprite
+		"LUNA","PORTRAIT": return moon._sprite if not actor.stowed else null
 		"MEADOW_MAPLE": return tree_visual
 		FOX_ID: return _fox_cel
 		TURTLE_ID: return _turtle_cel

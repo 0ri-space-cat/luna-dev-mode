@@ -180,10 +180,12 @@ func _test():
 	s._begin_outside(Vector2(90,580),anchor)
 	s.minimize_window(true)
 	assert(s.outside and s.minimized and paused)
+	var expected:Vector2=s.safe_return_anchor()
+	assert(expected.is_finite())
 	key(KEY_HOME)
 	await frames(6)
 	assert(not s.outside and not s.minimized and not paused and w.actor==actor)
-	assert(actor.position.distance_to(anchor)<4.0)
+	assert(actor.position.distance_to(expected)<4.0)
 	for f in [save_path,save_path+".bak",cfg]:
 		if FileAccess.file_exists(f): DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	print("PASS window inertia & recovery")

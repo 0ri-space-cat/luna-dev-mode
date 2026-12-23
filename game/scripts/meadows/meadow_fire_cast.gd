@@ -249,7 +249,7 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 		if is_instance_valid(body):
 			Thermal.tick_body(body, active_time, true)
 			electric.tick_body(body, active_time)
-	electric.tick_body(world.actor, active_time)
+	if not world.actor.stowed: electric.tick_body(world.actor, active_time)
 	electric.tick(active_time)
 	_update_effect(active_time)
 	return spent

@@ -213,12 +213,9 @@ func _physics_process(dt: float) -> void:
 	if desktop.is_app_open() or desktop.is_menu_open() or is_instance_valid(_title_menu) or (get_tree().paused and not outside):
 		_stop_window_drag()
 	if outside:
-		_last_frame_position=frame.position
-		_window_velocity=Vector2.ZERO
 		_step_outside(dt)
-		return
-	_check_frame_crossing()
-	if outside: return
+	else:
+		_check_frame_crossing()
 	var active:=display_mode==WINDOWED and desktop_unlocked() and not closed and not minimized \
 		and not get_tree().paused and not is_instance_valid(_title_menu) and not _resizing_window
 	var speed: Vector2=(frame.position-_last_frame_position)/maxf(dt,.001)
@@ -242,7 +239,7 @@ func _check_frame_crossing() -> void:
 	if not is_instance_valid(world.actor) or get_tree().paused or display_mode!="WINDOWED" \
 			or _resizing_window or not world.utility_artifacts.camera_locked \
 			or (not world._can_use_scene_controls(true) and float(world.actor.get_meta("window_stagger",0.0))<=0.0) \
-			or world.luna_door.running() or world.actor.is_attached():
+			or world.luna_door.running():
 		_previous_inside=false
 		return
 	var position: Vector2=world.actor.position
@@ -252,12 +249,21 @@ func _check_frame_crossing() -> void:
 	var inside:=boundary.has_point(foot)
 	if _previous_inside and not inside and _previous_world_pos.is_finite() and position.distance_to(_previous_world_pos)>0.01:
 		var allowed: bool=not world.game_frame_solid and world.developer_demo \
-			and world.access.wand_mode==world.AccessState.DEVELOPER and world.projection.carried
+			and world.access.wand_mode==world.AccessState.DEVELOPER and world.projection.carried \
+			and not world.actor.is_attached() and not world.actor.has_passenger() and world._profile_quiet()
 		if allowed:
 			_begin_outside(frame.position+foot,_previous_world_pos)
 			return
 		# Barrier restores at most the last physics step, not a distant teleport.
-		world.actor.position=_previous_world_pos
+		if world.actor.is_attached() and is_instance_valid(world.actor._carrier):
+			var carrier=world.actor._carrier
+			carrier.position+=_previous_world_pos-position
+			carrier.velocity=Vector2.ZERO
+			carrier._impulse_velocity=Vector2.ZERO
+			carrier._update_rider_position()
+		else:
+			world.actor.position=_previous_world_pos
+			world.actor._update_rider_position()
 		world.actor.velocity=Vector2.ZERO
 		world.actor._impulse_velocity=Vector2.ZERO
 		inside=true
@@ -272,13 +278,22 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	_outside_visual_scale=world.moon.get_global_transform_with_canvas().get_scale()
 	_outside_anchor=anchor
 	_outside_height=world.actor.motion.elevation
+	if not world.actor.motion.grounded:
+		# Save/return to the last genuine support rather than a mid-air plane.
+		_outside_anchor=world.actor.motion._safe_position
+		_outside_height=world.actor.motion._safe_elevation
 	_outside_return_pause=get_tree().paused
-	world.actor.position=anchor
+	world.actor.position=_outside_anchor
+	world.actor.motion.reset_on_surface(_outside_anchor,_outside_height)
 	world.actor.velocity=Vector2.ZERO
 	world.actor._impulse_velocity=Vector2.ZERO
 	world.apply_player_input(Vector2.ZERO)
 	world._cancel_pointer_gesture()
 	world._clear_target_preview()
+	world._clear_self_hold()
+	world.fire.cancel_windup()
+	if is_instance_valid(world.flute): world.flute.cancel()
+	world.utility_artifacts.rewind_motion.discard_interval()
 	# A fall inside the simulation is not inherited by the separate desktop walk.
 	for key in ["window_stagger","window_balance","window_lean","window_lean_target"]:
 		if world.actor.has_meta(key): world.actor.remove_meta(key)
@@ -290,8 +305,13 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	_outside_pos=world.moon.position
 	_outside_layer.show()
 	world.hud.hide()
-	get_tree().paused=true
+	# A parked actor has no world footprint, collision, AI visibility or
+	# physics; its identity/inventory stay intact. The rest of the world runs.
+	world.actor.sprinting=false
+	world.actor.set_stowed(true)
 	outside=true
+	_last_frame_position=frame.position
+	_window_velocity=Vector2.ZERO
 	_stop_window_drag()
 
 func _desktop_luna_scale() -> Vector2:
@@ -377,7 +397,7 @@ func _step_outside(dt: float) -> void:
 		_step_tear_fall(dt)
 		return
 	_tear_cooldown=maxf(0.0,_tear_cooldown-dt)
-	if desktop.is_app_open() or desktop.is_menu_open() or is_instance_valid(_title_menu): return
+	if desktop.is_app_open() or desktop.is_menu_open() or is_instance_valid(_title_menu) or world._pause_menu.visible: return
 	var direction:=_outside_movement()
 	if direction.is_zero_approx():
 		world.moon.show_pose(Vector2.ZERO,0.0,false,0.0)
@@ -411,17 +431,43 @@ func _outside_interact() -> void:
 		# Luna can use the minimizer even with a still-confined cursor.
 		minimize_window(true)
 
+func _return_position_is_safe(point:Vector2,height:float) -> bool:
+	var a=world.actor
+	var projected: Vector2=game_viewport.get_canvas_transform()*(point-Vector2(0,height))
+	if not Rect2(Vector2.ZERO,game_viewport.size).grow(-5.0).has_point(projected): return false
+	if not a.motion._has_support(point,height,a.surfaces,true) or not a.fits_walls_at(point,height,a.foot_radius()) or not a._is_dry(point,height): return false
+	for id in world.entities.list_ids():
+		var other=world.entities.get_entity(id)
+		if other==a or other.stowed or not other.visible: continue
+		if height < other.motion.elevation+other.body_height() and other.motion.elevation < height+a.body_height() and other.position.distance_to(point) < a.foot_radius()+other.foot_radius()+1.0: return false
+	return true
+
+func safe_return_anchor() -> Vector2:
+	# Other creatures may now move into the old return spot. Prefer it, then
+	# choose the nearest valid dry support rather than overlapping a body.
+	if _return_position_is_safe(_outside_anchor,_outside_height): return _outside_anchor
+	for radius:float in [18.0,36.0,54.0,80.0,120.0,180.0,260.0]:
+		for i in 16:
+			var point:=_outside_anchor+Vector2.from_angle(i*TAU/16.0)*radius
+			if _return_position_is_safe(point,_outside_height): return point
+	return Vector2.INF
+
 func _return_from_outside() -> void:
 	if not outside: return
+	var at:=safe_return_anchor()
+	if not at.is_finite(): return
 	world.moon.reparent(world.actor,false)
 	world.moon.position=Vector2.ZERO
 	world.moon.scale=_inside_visual_scale
 	world.moon.rotation=0.0
 	world.moon.show()
-	world.actor.position=_outside_anchor
-	world.actor.motion.reset_on_surface(_outside_anchor,_outside_height)
+	world.actor.position=at
+	world.actor.motion.reset_on_surface(at,_outside_height)
+	world.actor.set_stowed(false)
 	world.actor.velocity=Vector2.ZERO
 	world.actor._impulse_velocity=Vector2.ZERO
+	world._prev=at
+	world._tool_last_player_position=at
 	world.moon.show_pose(Vector2.ZERO,0.0,false,_outside_height)
 	world.hud.show()
 	_outside_layer.hide()
@@ -483,6 +529,9 @@ func _input(event: InputEvent) -> void:
 			else: desktop.close_menu()
 			get_viewport().set_input_as_handled()
 		return # Notes receive text, Luna does not walk or interact through them.
+	if outside and event is InputEventKey and world._pause_menu.visible:
+		super._input(event)
+		return
 	if outside and event is InputEventKey:
 		if event.pressed and not event.echo:
 			var key: Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
@@ -505,7 +554,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed \
 				and desktop_unlocked() and display_mode==WINDOWED and not closed and not minimized \
-				and not outside and _resize_rect().has_point(event.position) and not desktop.is_app_open() and not desktop.is_menu_open():
+				and _resize_rect().has_point(event.position) and not desktop.is_app_open() and not desktop.is_menu_open():
 			_leave_game_pointer()
 			_resizing_window=true
 			_resize_start=event.position
@@ -600,7 +649,7 @@ func minimize_window(by_luna: bool=false) -> void:
 func restore_window() -> void:
 	if not minimized: return
 	minimized=false
-	get_tree().paused=true if outside else _minimize_previous_pause
+	get_tree().paused=_minimize_previous_pause
 	_layout()
 	frame.grab_focus()
 
@@ -630,7 +679,9 @@ func reopen_window() -> void:
 	if not closed: return
 	closed=false
 	_layout()
-	if outside: return
+	if outside:
+		get_tree().paused=false
+		return
 	# The original running world remains paused while the ordinary title is shown.
 	# Continue reuses the saved instance; a new game is a separate explicit choice.
 	_title_menu=Menu.new()

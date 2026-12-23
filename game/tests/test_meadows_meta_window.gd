@@ -133,7 +133,7 @@ func _test():
 		if s.outside: break
 	w.set_test_input(Vector2.ZERO)
 	await frames(2)
-	assert(s.outside and paused and w.actor==actor and w.moon.get_parent()==s._outside_layer)
+	assert(s.outside and not paused and actor.stowed and w.actor==actor and w.moon.get_parent()==s._outside_layer)
 	assert(w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(screen_scale))
 	assert(is_equal_approx(w.moon.body_visual_size,body_size))
 	print("OUTSIDE ",s._outside_pos," frame ",s.game_rect()," scale ",screen_scale)
@@ -159,7 +159,7 @@ func _test():
 	await drive_to(s,s.desktop.buttons[0].get_global_rect().get_center()+Vector2(0,100))
 	press(KEY_E)
 	await frames(4)
-	assert(not s.closed and s.outside)
+	assert(not s.closed and s.outside and not paused and actor.stowed)
 	# Walk around the edge, then back into the open window.
 	await drive_to(s,Vector2(110,s.game_rect().position.y+220))
 	w.set_test_input(Vector2.RIGHT)

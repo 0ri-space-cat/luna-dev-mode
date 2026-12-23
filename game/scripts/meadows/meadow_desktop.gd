@@ -300,7 +300,7 @@ func _open(index: int) -> void:
 		empty.add_theme_color_override("font_color",INK)
 		_content.add_child(empty)
 	_was_paused=get_tree().paused
-	get_tree().paused=true
+	if not host.outside: get_tree().paused=true
 	_overlay.show()
 	if is_instance_valid(_note): _note.grab_focus()
 
@@ -339,7 +339,7 @@ func confirm_close() -> void:
 				close_app()
 			else: description.text="Сначала заверши действие или повтори сохранение.")
 	_was_paused=get_tree().paused
-	get_tree().paused=true
+	if not host.outside: get_tree().paused=true
 	_overlay.show()
 
 func close_app() -> void:
@@ -348,7 +348,7 @@ func close_app() -> void:
 	_overlay.hide()
 	_open_app=-1
 	get_tree().paused=_was_paused
-	if host.closed: get_tree().paused=true
+	if host.closed or host.minimized: get_tree().paused=true
 	if not game_minimized: host.frame.grab_focus()
 
 
@@ -437,7 +437,7 @@ func _show_menu(index: int) -> void:
 	if is_app_open(): close_app()
 	if not is_menu_open():
 		_menu_was_paused=get_tree().paused
-		get_tree().paused=true
+		if not host.outside: get_tree().paused=true
 	_active_tab=index
 	for i in tabs.size(): tabs[i].set_pressed_no_signal(i==index)
 	for child in _menu_list.get_children():
@@ -484,7 +484,7 @@ func close_menu() -> void:
 	_active_tab=-1
 	for tab in tabs: tab.set_pressed_no_signal(false)
 	get_tree().paused=_menu_was_paused
-	if host.closed: get_tree().paused=true
+	if host.closed or host.minimized: get_tree().paused=true
 	if not game_minimized: host.frame.grab_focus()
 
 func _choose_menu(action: String) -> void:
