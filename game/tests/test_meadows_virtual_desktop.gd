@@ -124,6 +124,17 @@ func _test():
 	_mouse(desktop.buttons[0].get_global_rect().get_center())
 	await _frames(3)
 	assert(not paused and w.actor==actor)
+	# Settings replaces Continue and the exit to title remains the final item.
+	_mouse(desktop.tabs[0].get_global_rect().get_center())
+	await _frames(2)
+	assert(desktop.menu_items.map(func(b):return b.text)==["Настройки","Сохранить…","Загрузить…","Выход в меню"])
+	_mouse(desktop.menu_items[0].get_global_rect().get_center())
+	await _frames(2)
+	assert(paused and w._pause_menu.visible and w._pause_menu._settings)
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	await _frames(2)
+	assert(not paused)
 	w.mana=47.0
 	_mouse(desktop.tabs[0].get_global_rect().get_center())
 	await _frames(2)

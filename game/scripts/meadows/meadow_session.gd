@@ -41,8 +41,8 @@ func _layout() -> void:
 	else:
 		frame.show()
 	for i in window_buttons.size():
-		window_buttons[i].position=Vector2(7+i*27,1)
-		window_buttons[i].size=Vector2(27,28)
+		window_buttons[i].position=Vector2(7+i*27,0)
+		window_buttons[i].size=Vector2(27,30)
 	desktop.present(game_rect(),display_mode==WINDOWED,minimized)
 
 func _paint_title_bar() -> void:
@@ -54,7 +54,7 @@ func _paint_title_bar() -> void:
 	title_bar.draw_style_box(fill,r)
 	title_bar.draw_line(Vector2(0,r.size.y-1),Vector2(r.size.x,r.size.y-1),Color("#d9b5ed"),1.2,true)
 	# One readable title, no shrunken duplicate moon/star/app icon.
-	title_bar.draw_string(Pixel,Vector2(100,21),"LUNA: DEV MODE",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#71469e"))
+	title_bar.draw_string(Pixel,Vector2(100,Desktop.centered_baseline(r.size.y*.5,16)),"LUNA: DEV MODE",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#71469e"))
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(desktop) and desktop.is_menu_open():

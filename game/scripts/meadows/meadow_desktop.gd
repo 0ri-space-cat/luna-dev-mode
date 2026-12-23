@@ -77,6 +77,23 @@ static func rounded_style(fill: Color,rim: Color,radius: int,border: int) -> Sty
 	style.anti_aliasing_size=1.2
 	return style
 
+static func centered_baseline(center_y: float,font_size: int) -> float:
+	return roundf(center_y+(Pixel.get_ascent(font_size)-Pixel.get_descent(font_size))*.5)
+
+func _draw_menu_moon(center: Vector2) -> void:
+	# A small, readable crescent silhouette rather than a scaled app illustration.
+	var points:=PackedVector2Array()
+	for i in range(25):
+		var a:=lerpf(-1.0,-5.24,float(i)/24.0)
+		points.append(center+Vector2(cos(a),sin(a))*10.0)
+	# The inner contour is offset to the right, making both tips narrow.
+	for i in range(1,24):
+		var t:=float(i)/24.0
+		points.append(center+Vector2(5.3-7.9*sin(PI*t),8.6*cos(PI*t)))
+	draw_colored_polygon(points,Color("#624287"))
+	points.append(points[0])
+	draw_polyline(points,Color("#624287"),1.15,true)
+
 func _rounded(r: Rect2,radius: int,fill: Color,rim: Color,border: int=2) -> void:
 	draw_style_box(rounded_style(fill,rim,radius,border),r)
 
@@ -90,8 +107,7 @@ func _draw() -> void:
 	# The original 01's pill-like top panel; no reduced copies of app icons.
 	var bar := Rect2(26,11,size.x-52,36)
 	_rounded(bar,18,Color(0.94,0.82,1,.87),Color("#d9b8f5"),2)
-	draw_string(Pixel,Vector2(45,34),"ETERNIA",HORIZONTAL_ALIGNMENT_LEFT,-1,14,INK)
-	draw_line(Vector2(160,20),Vector2(160,38),Color("#c29de4"),1.0,true)
+	_draw_menu_moon(Vector2(51,29))
 	# Fictional desktop status shows the *world* clock, never host data.
 	if is_instance_valid(host) and is_instance_valid(host.world):
 		var minute: int=host.world.world_clock.minute_of_day()
@@ -100,7 +116,7 @@ func _draw() -> void:
 		draw_arc(at,8,0,TAU,32,INK,1.8,true)
 		draw_line(at,at+Vector2(0,-4),INK,1.7,true)
 		draw_line(at,at+Vector2(4,2),INK,1.7,true)
-		draw_string(Pixel,at+Vector2(16,6),status,HORIZONTAL_ALIGNMENT_LEFT,-1,14,INK)
+		draw_string(Pixel,Vector2(at.x+16,centered_baseline(at.y,14)),status,HORIZONTAL_ALIGNMENT_LEFT,-1,14,INK)
 	# Rounded cream window frame, with the thin darker edge of concept 01.
 	# The game remains a true, unscaled subviewport inside the decorative frame.
 	if not game_minimized:
@@ -250,8 +266,8 @@ func _make_menu_bar() -> void:
 		var button := Button.new()
 		button.text=["Игра","Вид","Окна"][i]
 		button.toggle_mode=true
-		button.position=Vector2(172+i*83,14)
-		button.size=Vector2(78,30)
+		button.position=Vector2(72+i*83,11)
+		button.size=Vector2(78,36)
 		button.focus_mode=Control.FOCUS_NONE
 		button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 		button.add_theme_font_override("font",Pixel)
@@ -324,7 +340,7 @@ func _show_menu(index: int) -> void:
 	menu_items.clear()
 	var entries: Array = []
 	match index:
-		0: entries=[["Продолжить","continue"],["Сохранить…","save"],["Загрузить…","load"],["В главное меню…","exit"]]
+		0: entries=[["Настройки","settings"],["Сохранить…","save"],["Загрузить…","load"],["Выход в меню","exit"]]
 		1: entries=[["Полный экран","full"],["Оконный режим","window"],["Свернуть игру","minimize"]]
 		2: entries=[["LUNA: DEV MODE","game"],["Заметки","notes"],["Сообщения","messages"],["Настройки","settings"]]
 	for entry in entries:
