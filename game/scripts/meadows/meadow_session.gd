@@ -30,6 +30,8 @@ var _minimize_previous_pause := false
 var outside := false
 var _outside_layer := Node2D.new()
 var _outside_pos := Vector2.ZERO
+var _outside_visual_scale := Vector2.ONE
+var _inside_visual_scale := Vector2.ONE
 var _outside_anchor := Vector2.INF
 var _outside_height := 0.0
 var _outside_return_pause := false
@@ -255,6 +257,10 @@ func _check_frame_crossing() -> void:
 	_previous_world_pos=position
 
 func _begin_outside(point: Vector2,anchor: Vector2) -> void:
+	# Capture the actual canvas projection before moving the same visual to
+	# the desktop. Preserve hacked BODY_SIZE as well as camera zoom.
+	_inside_visual_scale=world.moon.scale
+	_outside_visual_scale=world.moon.get_global_transform_with_canvas().get_scale()
 	_outside_anchor=anchor
 	_outside_height=world.actor.motion.elevation
 	_outside_return_pause=get_tree().paused
@@ -275,14 +281,30 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	_stop_window_drag()
 
 func _desktop_luna_scale() -> Vector2:
-	# Projection on the external desktop is deliberately smaller than the
-	# in-window portrait, keeping the entire sprite readable in its margins.
-	var body_size: float=maxf(1.0,world.moon.body_visual_size)
-	return world.cam.zoom*(.37 if not in_meta_test_space else .64)/body_size
+	# Same projected size on both physical sides of the window and tear.
+	return _outside_visual_scale
 
 func _clamp_outside(point: Vector2) -> Vector2:
-	if in_meta_test_space: return point.clamp(Vector2(48,195),size-Vector2(48,18))
-	return point.clamp(Vector2(34,114),size-Vector2(34,14))
+	# Keep the sprite's current silhouette on the desktop wherever possible,
+	# without rescaling it. If the available rim is too narrow, keep the feet
+	# actually outside rather than snapping them back into the game.
+	var bounds: Rect2=world.moon._sprite.transform*world.moon._sprite.get_rect()
+	var low:=Vector2(maxf(10.0,4.0-bounds.position.x*_outside_visual_scale.x),maxf(82.0,4.0-bounds.position.y*_outside_visual_scale.y))
+	var high:=Vector2(minf(size.x-10.0,size.x-4.0-bounds.end.x*_outside_visual_scale.x),minf(size.y-14.0,size.y-4.0-bounds.end.y*_outside_visual_scale.y))
+	if low.x>high.x:
+		low.x=10.0
+		high.x=size.x-10.0
+	if low.y>high.y:
+		low.y=82.0
+		high.y=size.y-14.0
+	var safe:=point.clamp(low,high)
+	if not in_meta_test_space and not closed and not minimized and not game_rect().has_point(point) and game_rect().has_point(safe):
+		return point.clamp(Vector2(10,82),size-Vector2(10,14))
+	return safe
+
+func _outside_hit_distance(point: Vector2) -> float:
+	var rect: Rect2=world.moon._sprite.get_global_transform_with_canvas()*world.moon._sprite.get_rect()
+	return point.distance_to(point.clamp(rect.position,rect.end))
 
 func _outside_movement() -> Vector2:
 	if world._driven: return world._route_input.limit_length()
@@ -326,11 +348,11 @@ func _step_tear_fall(dt: float) -> void:
 	# Land outside the corresponding opening, not inside its trigger.
 	_outside_pos=(_reverse_tear_rect().get_center()+Vector2(160,20)) if in_meta_test_space \
 		else (desktop.tear_rect().get_center()+Vector2(-150,0))
-	_outside_pos=_clamp_outside(_outside_pos)
-	world.moon.position=_outside_pos
 	world.moon.rotation=0.0
 	world.moon.scale=_desktop_luna_scale()
 	world.moon.show_pose(Vector2.ZERO,0.0,false,0.0)
+	_outside_pos=_clamp_outside(_outside_pos)
+	world.moon.position=_outside_pos
 	_tear_fall=-1.0
 	_tear_cooldown=.45
 
@@ -363,15 +385,15 @@ func _step_outside(dt: float) -> void:
 func _outside_interact() -> void:
 	if not outside or in_meta_test_space or _tear_fall>=0.0: return
 	if closed or minimized:
-		if _outside_pos.distance_to(desktop.buttons[0].get_global_rect().get_center())<=80.0:
+		if _outside_hit_distance(desktop.buttons[0].get_global_rect().get_center())<=32.0:
 			if closed: reopen_window()
 			else: restore_window()
 		return
-	var red:=_outside_pos.distance_to(window_buttons[0].get_global_rect().get_center())
-	var yellow:=_outside_pos.distance_to(window_buttons[1].get_global_rect().get_center())
-	if red<=75.0 and red<=yellow:
+	var red:=_outside_hit_distance(window_buttons[0].get_global_rect().get_center())
+	var yellow:=_outside_hit_distance(window_buttons[1].get_global_rect().get_center())
+	if red<=32.0 and red<=yellow:
 		close_virtual_game(true)
-	elif yellow<=50.0:
+	elif yellow<=32.0:
 		# Luna can use the minimizer even with a still-confined cursor.
 		minimize_window(true)
 
@@ -379,7 +401,7 @@ func _return_from_outside() -> void:
 	if not outside: return
 	world.moon.reparent(world.actor,false)
 	world.moon.position=Vector2.ZERO
-	world.moon.scale=Vector2.ONE
+	world.moon.scale=_inside_visual_scale
 	world.moon.rotation=0.0
 	world.moon.show()
 	world.actor.position=_outside_anchor
@@ -539,7 +561,7 @@ func _paint_window_button(button: Button,index: int) -> void:
 	button.draw_circle(c,9.5,rims[index],true,-1,true)
 	button.draw_circle(c,8.5,colors[index],true,-1,true)
 	var luna_close:=outside and not in_meta_test_space and _tear_fall<0.0 and index in [0,1] \
-		and _outside_pos.distance_to(button.get_global_rect().get_center())<=(75.0 if index==0 else 50.0)
+		and _outside_hit_distance(button.get_global_rect().get_center())<=32.0
 	if luna_close: button.draw_arc(c,11.0,0.0,TAU,32,Color("#fff6c2"),2.0,true)
 	if not button.is_hovered() and not button.is_pressed() and not luna_close: return
 	match index:

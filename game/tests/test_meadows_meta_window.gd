@@ -123,6 +123,8 @@ func _test():
 	assert(w._target=="GAME_FRAME")
 	await save_switch(s,"GAME_FRAME")
 	assert(not w.game_frame_solid)
+	var screen_scale: Vector2=w.moon.get_global_transform_with_canvas().get_scale()
+	var body_size: float=w.moon.body_visual_size
 	w.set_test_input(Vector2.RIGHT,true)
 	for i in 100:
 		await frames(1)
@@ -130,11 +132,15 @@ func _test():
 	w.set_test_input(Vector2.ZERO)
 	await frames(2)
 	assert(s.outside and paused and w.actor==actor and w.moon.get_parent()==s._outside_layer)
-	print("OUTSIDE ",s._outside_pos," frame ",s.game_rect())
+	assert(w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(screen_scale))
+	assert(is_equal_approx(w.moon.body_visual_size,body_size))
+	print("OUTSIDE ",s._outside_pos," frame ",s.game_rect()," scale ",screen_scale)
 	# Close with the cursor, save, and still retain the same walking Luna.
-	# Luna walks up the side and along the top of the window to its red button.
-	await drive_to(s,Vector2(s.game_rect().end.x+18,s.game_rect().position.y-7))
-	await drive_to(s,Vector2(s.window_buttons[0].get_global_rect().get_center().x,s.game_rect().position.y-7))
+	# Full-size Luna walks around the bottom, then approaches the red
+	# control from the left with her upper body, not by shrinking her sprite.
+	await drive_to(s,Vector2(s.game_rect().end.x+8,s.game_rect().end.y+38))
+	await drive_to(s,Vector2(s.game_rect().position.x-45,s.game_rect().end.y+38))
+	await drive_to(s,Vector2(s.game_rect().position.x-40,310))
 	press(KEY_E)
 	await frames(3)
 	print("CLOSE ",s.closed," pos ",s._outside_pos," button ",s.window_buttons[0].get_global_rect().get_center()," outside ",s.outside," tear ",s._tear_fall," in void ",s.in_meta_test_space)
@@ -142,16 +148,18 @@ func _test():
 	await drive_to(s,s.desktop.tear_rect().get_center())
 	await frames(85)
 	assert(s.in_meta_test_space and s.outside and w.moon.visible)
+	assert(w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(screen_scale))
 	await drive_to(s,s._reverse_tear_rect().get_center())
 	await frames(85)
 	assert(not s.in_meta_test_space and s.outside and w.moon.visible)
+	assert(w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(screen_scale))
 	# Reopen by walking Luna to the actual desktop app icon and interacting.
-	await drive_to(s,s.desktop.buttons[0].get_global_rect().get_center())
+	await drive_to(s,s.desktop.buttons[0].get_global_rect().get_center()+Vector2(0,100))
 	press(KEY_E)
 	await frames(4)
 	assert(not s.closed and s.outside)
 	# Walk around the edge, then back into the open window.
-	await drive_to(s,Vector2(40,s.game_rect().position.y+130))
+	await drive_to(s,Vector2(110,s.game_rect().position.y+220))
 	w.set_test_input(Vector2.RIGHT)
 	for i in 150:
 		await frames(1)
@@ -160,6 +168,7 @@ func _test():
 	await frames(4)
 	assert(not s.outside and not paused and w.actor==actor and w.moon.get_parent()==actor and records==w.entities.list_ids())
 	assert(not w.window_limit and not w.game_frame_solid)
+	assert(w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(screen_scale))
 	for file in [save_path,save_path+".bak",cfg]:
 		if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("PASS cursor boundary, actual window drag, locked frame hack and real walk, closed-world continuity, two-way tear, same Luna and safe return")
