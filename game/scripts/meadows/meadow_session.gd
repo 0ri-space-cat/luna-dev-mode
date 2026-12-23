@@ -36,13 +36,13 @@ func _layout() -> void:
 func _paint_title_bar() -> void:
 	if not is_instance_valid(title_bar): return
 	var r := Rect2(Vector2.ZERO,title_bar.size)
-	title_bar.draw_colored_polygon(Desktop.chamfer(r,7),Color("#efd6fb"))
-	title_bar.draw_line(Vector2(0,r.size.y-1),Vector2(r.size.x,r.size.y-1),Color("#a878d0"),1.5,true)
-	title_bar.draw_texture_rect(Desktop.ICONS[0],Rect2(8,3,24,24),false)
-	title_bar.draw_string(Pixel,Vector2(39,21),"LUNA: DEV MODE",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#71469e"))
-	for i in 3:
-		var x := r.size.x-18-i*10
-		title_bar.draw_colored_polygon(PackedVector2Array([Vector2(x-8,20),Vector2(x-2,10),Vector2(x+4,10),Vector2(x-2,20)]),Color("#b68be2"))
+	var fill := Desktop.rounded_style(Color("#fff0f8"),Color("#fff0f8"),11,0)
+	fill.corner_radius_bottom_left=0
+	fill.corner_radius_bottom_right=0
+	title_bar.draw_style_box(fill,r)
+	title_bar.draw_line(Vector2(0,r.size.y-1),Vector2(r.size.x,r.size.y-1),Color("#d9b5ed"),1.2,true)
+	# One readable title, no shrunken duplicate moon/star/app icon.
+	title_bar.draw_string(Pixel,Vector2(16,21),"LUNA: DEV MODE",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#71469e"))
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(desktop) and desktop.is_app_open():

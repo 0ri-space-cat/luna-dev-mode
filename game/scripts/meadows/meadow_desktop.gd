@@ -1,5 +1,5 @@
 extends Control
-## Astral sunrise wallpaper, approved four-icon rail, and light chamfered chrome.
+## Astral sunrise wallpaper, approved four-icon rail, and the softly rounded light chrome from 01.
 ## This is entirely fictional: no host desktop, messages, file system or OS APIs.
 const WALL: Texture2D = preload("res://assets/meadows_slice/ui/desktop/astral-sunrise.webp")
 const ICONS: Array[Texture2D] = [preload("res://assets/meadows_slice/ui/desktop/icon-game.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-notes.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-messages.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-settings.webp")]
@@ -54,16 +54,18 @@ func present(rect: Rect2,windowed: bool) -> void:
 		buttons[i].size = Vector2.ONE*side
 	queue_redraw()
 
-static func chamfer(r: Rect2,k: float) -> PackedVector2Array:
-	var p := r.position
-	var e := r.end
-	return PackedVector2Array([p+Vector2(k,0),Vector2(e.x-k,p.y),Vector2(e.x,p.y+k),Vector2(e.x,e.y-k),Vector2(e.x-k,e.y),Vector2(p.x+k,e.y),Vector2(p.x,e.y-k),Vector2(p.x,p.y+k)])
+static func rounded_style(fill: Color,rim: Color,radius: int,border: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color=fill
+	style.border_color=rim
+	style.set_corner_radius_all(radius)
+	style.set_border_width_all(border)
+	style.anti_aliasing=true
+	style.anti_aliasing_size=1.2
+	return style
 
-func _paint_shape(p: PackedVector2Array,tint: Color,rim: Color,width: float) -> void:
-	draw_colored_polygon(p,tint)
-	var closed := p.duplicate()
-	closed.append(p[0])
-	draw_polyline(closed,rim,width,true)
+func _rounded(r: Rect2,radius: int,fill: Color,rim: Color,border: int=2) -> void:
+	draw_style_box(rounded_style(fill,rim,radius,border),r)
 
 func _draw() -> void:
 	if not visible: return
@@ -72,26 +74,29 @@ func _draw() -> void:
 	var scale_ := maxf(size.x/sw.x,size.y/sw.y)
 	var source := Rect2((sw-size/scale_)*.5,size/scale_)
 	draw_texture_rect_region(WALL,Rect2(Vector2.ZERO,size),source)
-	var bar := Rect2(22,11,size.x-44,29)
-	_paint_shape(chamfer(bar,8),Color(0.94,0.82,1,.77),Color("#b18be6"),1.2)
-	draw_texture_rect(ICONS[1],Rect2(31,15,20,20),false)
-	draw_string(Pixel,Vector2(59,31),"ETERNIA",HORIZONTAL_ALIGNMENT_LEFT,-1,14,INK)
-	# Light, angular window chrome with flat pastel edging. The actual game is
-	# rendered separately and cannot touch the desktop pixels.
-	var f := _frame_rect.grow(7)
+	# The original 01's pill-like top panel; no reduced copies of app icons.
+	var bar := Rect2(26,11,size.x-52,32)
+	_rounded(bar,16,Color(0.94,0.82,1,.83),Color("#d9b8f5"),2)
+	draw_string(Pixel,Vector2(48,32),"ETERNIA",HORIZONTAL_ALIGNMENT_LEFT,-1,14,INK)
+	# Rounded cream window frame, with the thin darker edge of concept 01.
+	# The game remains a true, unscaled subviewport inside the decorative frame.
+	var f := _frame_rect.grow(9)
 	f.position.y -= 30
 	f.size.y += 30
-	_paint_shape(chamfer(f.grow(3),14),Color("#7651a5"),Color("#c59cf5"),1.0)
-	_paint_shape(chamfer(f,11),Color("#fbdef5"),Color("#fcecff"),2.0)
+	var shadow := rounded_style(Color("#fff0f8"),Color("#6d428f"),18,2)
+	shadow.shadow_color=Color(0.25,0.12,0.42,.25)
+	shadow.shadow_size=5
+	shadow.shadow_offset=Vector2(0,3)
+	draw_style_box(shadow,f)
 	if not buttons.is_empty():
 		var rail := Rect2(buttons[0].position-Vector2(9,10),Vector2(buttons[0].size.x+18,buttons[3].position.y+buttons[3].size.y-buttons[0].position.y+20))
-		_paint_shape(chamfer(rail,12),Color(0.95,0.87,1.0,.38),Color(0.98,0.90,1,.8),1.5)
+		_rounded(rail,22,Color(0.95,0.87,1.0,.38),Color(0.98,0.90,1,.8),2)
 		for i in buttons.size():
 			if i == 0 or buttons[i].is_hovered():
 				var r := Rect2(buttons[i].position,buttons[i].size).grow(4)
-				_paint_shape(chamfer(r,11),Color(1.0,.98,.85,.58),Color("#fff4b7") if i==0 else Color("#fef5ff"),2.0)
+				_rounded(r,18,Color(1.0,.98,.85,.58),Color("#fff4b7") if i==0 else Color("#fef5ff"),2)
 			if i==0:
-				draw_rect(Rect2(buttons[i].position+Vector2(-12,buttons[i].size.y*.3),Vector2(4,buttons[i].size.y*.4)),Color("#fff4b7"))
+				_rounded(Rect2(buttons[i].position+Vector2(-12,buttons[i].size.y*.3),Vector2(4,buttons[i].size.y*.4)),3,Color("#fff4b7"),Color("#fff4b7"),0)
 
 func _make_panel() -> void:
 	_overlay = Control.new()
