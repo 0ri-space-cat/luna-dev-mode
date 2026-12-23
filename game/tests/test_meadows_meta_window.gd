@@ -103,6 +103,8 @@ func _test():
 	print("DRAG ",old_fox," -> ",fox.position," cursor ",s.frame.position)
 	await drag(s.title_bar.position+Vector2(220,15),s.title_bar.position+Vector2(420,15))
 	assert(s.frame.position.x>=original.x-4)
+	# Recover from the intentional knockdown before interacting with tools.
+	await frames(120)
 	# Lock the actual camera using the carried camera tool.
 	assert(w.hud.activate_tool("camera"))
 	assert(w.utility_artifacts.toggle_camera())

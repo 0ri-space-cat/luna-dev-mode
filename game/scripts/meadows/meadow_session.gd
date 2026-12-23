@@ -210,7 +210,11 @@ func _stop_window_drag() -> void:
 func _physics_process(dt: float) -> void:
 	if not is_instance_valid(world): return
 	refresh_cursor_limit()
+	if desktop.is_app_open() or desktop.is_menu_open() or is_instance_valid(_title_menu) or (get_tree().paused and not outside):
+		_stop_window_drag()
 	if outside:
+		_last_frame_position=frame.position
+		_window_velocity=Vector2.ZERO
 		_step_outside(dt)
 		return
 	_check_frame_crossing()
@@ -222,17 +226,22 @@ func _physics_process(dt: float) -> void:
 	if not active:
 		_window_velocity=Vector2.ZERO
 		return
-	var next:=_window_velocity.lerp(speed,1.0-exp(-dt*17.0))
-	var jolt:=(_window_velocity-next)*.32
+	# Sample at the simulation tick, not once per mouse event. A sudden
+	# stop or reversal is a real acceleration just like the initial pull.
+	# Convert viewport pixels into world units before calculating inertia.
+	var next:=_window_velocity.lerp(speed.limit_length(3200.0),1.0-exp(-dt*24.0))
+	var jolt:=(_window_velocity-next)*.78
 	_window_velocity=next
-	if jolt.length()>1.0:
-		world.apply_window_jolt(jolt.limit_length(75.0))
+	if jolt.length()>2.0:
+		var world_jolt: Vector2=game_viewport.get_canvas_transform().affine_inverse().basis_xform(jolt)
+		world.apply_window_jolt(world_jolt.limit_length(240.0))
 
 # Detect a real foot crossing the locked viewport boundary, not the position
 # of the mouse or a UI resize. Keep the same registered Luna and visual.
 func _check_frame_crossing() -> void:
 	if not is_instance_valid(world.actor) or get_tree().paused or display_mode!="WINDOWED" \
-			or _resizing_window or not world.utility_artifacts.camera_locked or not world._can_use_scene_controls(true) \
+			or _resizing_window or not world.utility_artifacts.camera_locked \
+			or (not world._can_use_scene_controls(true) and float(world.actor.get_meta("window_stagger",0.0))<=0.0) \
 			or world.luna_door.running() or world.actor.is_attached():
 		_previous_inside=false
 		return
@@ -270,6 +279,11 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	world.apply_player_input(Vector2.ZERO)
 	world._cancel_pointer_gesture()
 	world._clear_target_preview()
+	# A fall inside the simulation is not inherited by the separate desktop walk.
+	for key in ["window_stagger","window_balance","window_lean","window_lean_target"]:
+		if world.actor.has_meta(key): world.actor.remove_meta(key)
+	world.moon.rotation=0.0
+	world.moon.queue_redraw()
 	world.moon.reparent(_outside_layer,false)
 	world.moon.scale=_desktop_luna_scale()
 	world.moon.position=_clamp_outside(point)
@@ -377,7 +391,7 @@ func _step_outside(dt: float) -> void:
 		if _tear_cooldown<=0.0 and _reverse_contains(_outside_pos): _begin_tear_fall(true)
 		return
 	# A physically walked return; closing/reopening does not move Luna.
-	if not minimized and not closed and not game_rect().has_point(old) and game_rect().has_point(_outside_pos):
+	if not minimized and not closed and old.distance_to(_outside_pos)>0.01 and game_rect().has_point(_outside_pos):
 		_return_from_outside()
 	elif _tear_cooldown<=0.0 and (closed or minimized or not game_rect().has_point(_outside_pos)) and desktop.tear_contains(_outside_pos):
 		_begin_tear_fall(false)
@@ -416,11 +430,11 @@ func _return_from_outside() -> void:
 	in_meta_test_space=false
 	_tear_fall=-1.0
 	_previous_inside=false
-	get_tree().paused=_outside_return_pause
 	if closed:
 		closed=false
 		_layout()
 	if minimized: restore_window()
+	get_tree().paused=_outside_return_pause
 	frame.grab_focus()
 
 func _paint_clipped_cursor() -> void:
@@ -455,6 +469,8 @@ func _release_virtual_pointer() -> void:
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_stop_window_drag()
+		if is_instance_valid(frame): _last_frame_position=frame.position
+		_window_velocity=Vector2.ZERO
 		_release_virtual_pointer()
 
 func _exit_tree() -> void:

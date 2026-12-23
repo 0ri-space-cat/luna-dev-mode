@@ -259,7 +259,7 @@ func _physics_process(dt: float) -> void:
 	if fox_motion:
 		_animate_fox(body, travel, dt)
 		return
-	if not body.get_parameter("alive") or body.get_parameter("asleep"):
+	if not body.get_parameter("alive") or body.get_parameter("asleep") or float(body.get_meta("window_stagger",0.0))>0.0:
 		frame_idx = 3
 	elif travel.length() > .17:
 		var previous_step := floori(gait / step_distance) % 4
@@ -346,11 +346,13 @@ func _sync_rest_contact(body: EntityBody, settled: float) -> void:
 	# the same patch of grass. Standing art uses the original footprint.
 	var weight := _visual_body_size(body)
 	var facing := -1.0 if _facing else 1.0
+	var fall:=sin(float(body.get_meta("window_lean",0.0)))
 	if not fox_motion:
-		ground_contact.scale = _standing_contact_scale * weight
+		ground_contact.position=Vector2(fall*24.0*weight,1.0)
+		ground_contact.scale = _standing_contact_scale * weight * Vector2(1.0+absf(fall)*.5,1.0)
 		return
-	ground_contact.position = Vector2(facing * settled * 3.0 * weight, 1.0 + settled * 3.4 * weight)
-	ground_contact.scale = _standing_contact_scale * weight * Vector2.ONE.lerp(Vector2(1.50, 1.65), settled)
+	ground_contact.position = Vector2((facing * settled * 3.0 + fall*24.0)*weight, 1.0 + settled * 3.4 * weight)
+	ground_contact.scale = _standing_contact_scale * weight * Vector2.ONE.lerp(Vector2(1.50, 1.65), settled) * Vector2(1.0+absf(fall)*.5,1.0)
 
 
 func _set_rest_frame(frame: int) -> void:
@@ -404,6 +406,11 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 			force = .24 if held_reaction == &"tuck" else .42
 		else:
 			index = 0
+	elif float(body.get_meta("window_stagger",0.0))>0.0:
+		pose = "window_fall"
+		index = 0
+		eyelid = .86
+		force = .22
 	elif not body.motion.grounded:
 		pose = "leap" if body.motion.vertical_speed > 0 else "land"
 		index = 2 if body.motion.vertical_speed > 0 else 1
@@ -433,7 +440,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	z_index = 4 if carried else 0
 	if carried:
 		_facing = true
-	elif absf(travel.x) > .12:
+	elif absf(travel.x) > .12 and pose != "window_fall":
 		_facing = travel.x < 0
 	elif pose == "sniff":
 		_facing = not bool(body.get("face_right"))
@@ -536,7 +543,10 @@ func _update_cel(which: int,height: float) -> void:
 	var resting := which == REST_CEL
 	var tucked := which == TUCK_CEL
 	var crop := _rest_bounds if resting else (_tuck_bounds if tucked else _bounds[which])
-	rotation = 0.0
+	# The cel register resets native rotation every physics tick. Retain the
+	# separate window-inertia lean after normal paw contact alignment.
+	var body := get_parent() as EntityBody
+	rotation = float(body.get_meta("window_lean",0.0)) if is_instance_valid(body) and not body.is_attached() else 0.0
 	for layer in _coat_layers:
 		var mask := _rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which])
 		if layer.get_shader_parameter(&"coat_mask") != mask:
@@ -551,7 +561,6 @@ func _update_cel(which: int,height: float) -> void:
 		layer.set_shader_parameter("ink_match", correction)
 	texture = _rest_texture if resting else (TUCK_ART if tucked else cels[which])
 	region_rect = crop
-	var body := get_parent() as EntityBody
 	var basis := _bounds[0].size.y if resting or tucked or _was_held else crop.size.y
 	_rendered_size = _visual_body_size(body)
 	var k := visual_height*_art_scale*_rendered_size/float(basis)

@@ -282,7 +282,9 @@ func advance_idle(dt: float, stationary: bool) -> void:
 	palette.pose_material.set_shader_parameter(&"idle_hair_b", hair[1])
 	palette.pose_material.set_shader_parameter(&"idle_chest", Vector2(_cel.get_width() * 0.5, 151.0))
 	var clock := fposmod(idle_time, 12.25)
-	var blink := eyes_closed or (clock >= 1.73 and clock < 1.83) or (
+	# A purely visual wince while knocked down, not the hidden-layer eye action.
+	var knocked_down:=float(get_parent().get_meta("window_stagger",0.0))>0.0
+	var blink := knocked_down or eyes_closed or (clock >= 1.73 and clock < 1.83) or (
 		clock >= 5.51 and clock < 5.61) or (clock >= 9.44 and clock < 9.54)
 	if not blink:
 		return
@@ -493,7 +495,15 @@ func _duration(clip: Dictionary) -> float:
 func _draw() -> void:
 	if _hide_contact:
 		return
-	draw_texture_rect(_shadow, Rect2(Vector2(-34, -9) * body_visual_size, Vector2(68, 18) * body_visual_size), false, Color(1,1,1,0.65))
+	var lean:=float(get_parent().get_meta("window_lean",0.0))
+	var laid:=absf(sin(lean))
+	# The body can rotate on its side, but the contact stays on the grass.
+	# Spread it beneath the torso instead of turning the shadow upright.
+	var center:=Vector2(sin(lean)*88.0*body_visual_size,0.0)
+	var extent:=Vector2(lerpf(68.0,170.0,laid),lerpf(18.0,26.0,laid))*body_visual_size
+	draw_set_transform(center.rotated(-lean),-lean)
+	draw_texture_rect(_shadow,Rect2(-extent*.5,extent),false,Color(1,1,1,0.65))
+	draw_set_transform(Vector2.ZERO)
 
 func _sync_sprite(lift: float) -> void:
 	_sprite.texture = _cel

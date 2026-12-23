@@ -1000,53 +1000,75 @@ func _open_meta_target(point: Vector2) -> bool:
 func apply_window_jolt(delta_v: Vector2) -> void:
 	if not is_instance_valid(meta_host) or window_limit or not meta_host.desktop_unlocked() \
 			or get_tree().paused or not pause_world.mode.is_empty() \
-			or not _can_use_scene_controls(true) or not delta_v.is_finite(): return
-	# Physics impulses through the same contact/weight solver as spells.
-	# Clamp each body's incremental speed; never double-apply via attachments.
+			or not delta_v.is_finite() or not is_instance_valid(actor) \
+			or not _target.is_empty() or hud.map_large or tool_window.visible \
+			or (is_instance_valid(luna_door) and luna_door.running()): return
+	# This is a world impulse, NOT a player action. In particular Luna
+	# being stunned must not disable later shakes for everyone else.
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
-		if not is_instance_valid(body) or body.stowed or not body.visible or body.is_attached() \
-				or (body != actor and not body.get_parameter("alive") and body.record.category not in ["food","drink","prop"]):
-			continue
+		if not is_instance_valid(body) or body.stowed or not body.visible or body.is_attached(): continue
 		if _entity_location(body.position) != _entity_location(actor.position): continue
-		# Bolted lamps/furniture do not slide as loose objects.
-		if not body.get_parameter("alive") and not body.get_parameter("pickable"): continue
-		var strength := 1.0 if body.motion.grounded else .3
-		var impulse := delta_v.limit_length(75.0)*strength
-		body.apply_impulse(impulse)
-		# Use the actual sprite's contact-centred transform for a brief lean.
-		var art := _visual_for_target(id)
-		if is_instance_valid(art):
-			var shear:=delta_v.length()/maxf(body._total_mass(),.35)*strength
-			var balance:=float(body.get_meta("window_balance",0.0))+shear*.55
-			body.set_meta("window_balance",minf(balance,180.0))
-			var sign_:=signf(-delta_v.x if absf(delta_v.x)>3.0 else -delta_v.y)
-			var toppled: bool=body.motion.grounded and body.get_parameter("alive") and balance>115.0
-			if toppled:
-				body.set_meta("window_stagger",.40)
-				body.set_meta("window_lean",sign_*.80)
-			elif float(body.get_meta("window_stagger",0.0))<=0.0:
-				body.set_meta("window_lean",clampf(-delta_v.x*.003,-.20,.20))
+		var living: bool = body.get_parameter("alive")
+		if not living and (body.record.category not in ["food","drink","prop"] or not body.get_parameter("pickable")): continue
+		if body.vortex_captured or body.magic_stasis_remaining>0.0 or body.sink_remaining>0.0 or body.root_remaining>0.0: continue
+		var grounded: bool = body.motion.grounded
+		var mass: float = body._total_mass()
+		# Retain inertia by mass, with a soft response curve so even heavy
+		# animals react. Limit only the shake's added speed, not spell speed.
+		var sensitivity := 1.0 / sqrt(clampf(mass,.35,30.0))
+		var velocity_delta := delta_v * sensitivity * (1.0 if grounded else .65)
+		var prior: Vector2 = body._impulse_velocity
+		var max_speed := maxf(330.0,prior.length())
+		var impulse := ((prior+velocity_delta).limit_length(max_speed)-prior)*mass
+		var shear := velocity_delta.length()
+		var balance := minf(200.0,float(body.get_meta("window_balance",0.0))+maxf(0.0,shear-24.0)*.85)
+		var toppled := living and grounded and not body.has_passenger() and balance>86.0 and shear>38.0
+		var lift := 0.0
+		if toppled and shear>95.0 and body._current_water()==null and body.motion.vertical_speed<=0.0:
+			lift=clampf(shear*.48,44.0,112.0)*mass
+		if not body.apply_impulse(impulse,lift): continue
+		body.set_meta("window_balance",balance)
+		var previous_stagger := float(body.get_meta("window_stagger",0.0))
+		var previous_target := float(body.get_meta("window_lean_target",0.0))
+		var sign_ := signf(delta_v.x if absf(delta_v.x)>3.0 else delta_v.y)
+		if toppled:
+			# Keep the fallen side stable even if the player reverses again.
+			body.set_meta("window_stagger",.82)
+			body.set_meta("window_lean_target",previous_target if previous_stagger>0.0 else sign_*1.42)
+		elif previous_stagger>0.0:
+			if shear>70.0: body.set_meta("window_stagger",maxf(previous_stagger,.62))
+		else:
+			body.set_meta("window_lean_target",sign_*clampf(shear*.008,0.0,.62))
+
 
 func _step_window_balance(dt: float) -> void:
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
 		if not is_instance_valid(body): continue
-		var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*200.0)
+		var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*115.0)
 		if balance>0.0: body.set_meta("window_balance",balance)
 		elif body.has_meta("window_balance"): body.remove_meta("window_balance")
 		var stagger:=move_toward(float(body.get_meta("window_stagger",0.0)),0.0,dt)
+		if body.stowed or body.is_attached(): stagger=0.0
 		if stagger>0.0: body.set_meta("window_stagger",stagger)
 		elif body.has_meta("window_stagger"): body.remove_meta("window_stagger")
-		if not body.has_meta("window_lean"): continue
-		var lean := float(body.get_meta("window_lean"))
+		if not body.has_meta("window_lean_target") and not body.has_meta("window_lean"): continue
+		var lean := float(body.get_meta("window_lean",0.0))
+		var target := float(body.get_meta("window_lean_target",0.0))
+		if stagger<=0.0: target=move_toward(target,0.0,dt*2.8)
+		if body.stowed or body.is_attached(): target=0.0
+		lean=move_toward(lean,target,dt*(12.0 if stagger>0.0 else 7.0))
 		var art: Node2D = moon if body==actor else _visual_for_target(id)
-		if is_instance_valid(art): art.rotation=lean
-		lean=move_toward(lean,0.0,dt*(.65 if stagger>0.0 else 2.5))
-		if is_zero_approx(lean):
-			if is_instance_valid(art): art.rotation=0.0
-			body.remove_meta("window_lean")
-		else: body.set_meta("window_lean",lean)
+		if is_instance_valid(art) and not body.is_attached():
+			art.rotation=lean
+			if body==actor: moon.queue_redraw()
+		if is_zero_approx(lean) and is_zero_approx(target):
+			if body.has_meta("window_lean"): body.remove_meta("window_lean")
+			if body.has_meta("window_lean_target"): body.remove_meta("window_lean_target")
+		else:
+			body.set_meta("window_lean",lean)
+			body.set_meta("window_lean_target",target)
 
 
 func _clear_target_preview() -> void:
@@ -2313,7 +2335,7 @@ func _sync_loose_item_art(dt: float = 0.0) -> void:
 		var lean := float(art.get_meta(&"drop_lean",0.0))
 		var follow := 1.0-exp(-dt*19.0)
 		art.position += release_offset
-		art.rotation = lean
+		art.rotation = lean + float(body.get_meta("window_lean",0.0))
 		if not release_offset.is_zero_approx() or not is_zero_approx(lean):
 			art.set_meta(&"drop_offset", release_offset.lerp(Vector2.ZERO,follow))
 			art.set_meta(&"drop_lean",lerpf(lean,0.0,follow))
