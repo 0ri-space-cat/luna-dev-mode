@@ -7,6 +7,8 @@ signal save_requested
 signal load_requested
 var has_profile := false
 var _status := ""
+var _read_display_mode: Callable
+var _change_display_mode: Callable
 
 const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
@@ -136,11 +138,23 @@ func _load_confirmed() -> void:
 	_show_load(false)
 	load_requested.emit()
 
+# The prototype shell supplies an in-game display setting independently of
+# the actual system-window setting used by the legacy standalone scene.
+func configure_virtual_display(read_mode: Callable, change_mode: Callable) -> void:
+	_read_display_mode = read_mode
+	_change_display_mode = change_mode
+	if _settings and is_node_ready(): _build()
+
 func _fullscreen_label() -> String:
+	if _read_display_mode.is_valid():
+		return "Экран: оконный" if _read_display_mode.call() == "WINDOWED" else "Экран: полный"
 	return "Полный экран: да" if get_window().mode == Window.MODE_FULLSCREEN else "Полный экран: нет"
 
 func _toggle_fullscreen() -> void:
-	get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	if _read_display_mode.is_valid() and _change_display_mode.is_valid():
+		_change_display_mode.call("FULLSCREEN" if _read_display_mode.call() == "WINDOWED" else "WINDOWED")
+	else:
+		get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	_buttons.front().text = _fullscreen_label()
 	_stage.queue_redraw()
 
