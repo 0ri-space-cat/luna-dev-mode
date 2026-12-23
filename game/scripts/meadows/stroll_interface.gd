@@ -1048,17 +1048,25 @@ func apply_window_jolt(delta_v: Vector2) -> void:
 			lift=clampf(shear*.48,44.0,112.0)*mass
 		if not body.apply_impulse(impulse,lift): continue
 		body.set_meta("window_balance",balance)
-		var previous_stagger := float(body.get_meta("window_stagger",0.0))
-		var previous_target := float(body.get_meta("window_lean_target",0.0))
 		var sign_ := signf(delta_v.x if absf(delta_v.x)>3.0 else delta_v.y)
 		if toppled:
-			# Keep the fallen side stable even if the player reverses again.
-			body.set_meta("window_stagger",.82)
-			body.set_meta("window_lean_target",previous_target if previous_stagger>0.0 else sign_*1.42)
-		elif previous_stagger>0.0:
-			if shear>70.0: body.set_meta("window_stagger",maxf(previous_stagger,.62))
+			knock_body_down(body,sign_)
+		elif Knockdown.active(body):
+			if shear>70.0: Knockdown.prolong(body,.72)
 		else:
-			body.set_meta("window_lean_target",sign_*clampf(shear*.008,0.0,.62))
+			body.set_meta("window_lean_target",sign_*clampf(shear*.006,0.0,.38))
+
+
+# One entry point for future stomp/impact mechanics as well as window inertia.
+func knock_body_down(body: EntityBody,side: float,duration: float=Knockdown.LENGTH) -> bool:
+	if not Knockdown.start(body,side,duration): return false
+	if body==actor:
+		fire.cancel_windup()
+		_clear_self_hold()
+		_cancel_pointer_gesture()
+	body.set_meta("window_lean",0.0)
+	body.set_meta("window_lean_target",0.0)
+	return true
 
 
 func _step_window_balance(dt: float) -> void:
@@ -1068,17 +1076,19 @@ func _step_window_balance(dt: float) -> void:
 		var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*115.0)
 		if balance>0.0: body.set_meta("window_balance",balance)
 		elif body.has_meta("window_balance"): body.remove_meta("window_balance")
-		var stagger:=move_toward(float(body.get_meta("window_stagger",0.0)),0.0,dt)
-		if body.stowed or body.is_attached(): stagger=0.0
-		if stagger>0.0: body.set_meta("window_stagger",stagger)
-		elif body.has_meta("window_stagger"): body.remove_meta("window_stagger")
+		Knockdown.tick(body,dt)
+		var art: Node2D = moon if body==actor else _visual_for_target(id)
+		if Knockdown.active(body):
+			# The pose itself is painted; do not turn it like a cardboard cutout.
+			if is_instance_valid(art):
+				art.rotation=0.0
+				if body==actor: moon.queue_redraw()
+			continue
 		if not body.has_meta("window_lean_target") and not body.has_meta("window_lean"): continue
 		var lean := float(body.get_meta("window_lean",0.0))
-		var target := float(body.get_meta("window_lean_target",0.0))
-		if stagger<=0.0: target=move_toward(target,0.0,dt*2.8)
+		var target := move_toward(float(body.get_meta("window_lean_target",0.0)),0.0,dt*2.8)
 		if body.stowed or body.is_attached(): target=0.0
-		lean=move_toward(lean,target,dt*(12.0 if stagger>0.0 else 7.0))
-		var art: Node2D = moon if body==actor else _visual_for_target(id)
+		lean=move_toward(lean,target,dt*7.0)
 		if is_instance_valid(art) and not body.is_attached():
 			art.rotation=lean
 			if body==actor: moon.queue_redraw()

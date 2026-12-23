@@ -1,6 +1,7 @@
 extends SceneTree
 const Session=preload("res://scenes/meadows/meadow_session.tscn")
 const Prefs=preload("res://scripts/meadows/meadow_display_preferences.gd")
+const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 var cfg: String="user://inertia_%d.cfg"%OS.get_process_id()
 var save_path: String="user://inertia_%d.json"%OS.get_process_id()
 var s
@@ -41,7 +42,7 @@ func stable(body,at:Vector2):
 	body.motion.reset_on_surface(at,0.0)
 	body._impulse_velocity=Vector2.ZERO
 	body.velocity=Vector2.ZERO
-	for k in ["window_stagger","window_balance","window_lean","window_lean_target"]:
+	for k in ["window_stagger","window_balance","window_lean","window_lean_target","knockdown_age","knockdown_side"]:
 		if body.has_meta(k): body.remove_meta(k)
 func _test():
 	root.size=Vector2i(1024,640) if OS.get_environment("SHAKE_SMALL")=="1" else Vector2i(1280,800)
@@ -109,6 +110,9 @@ func _test():
 	var max_fox:=0.0
 	var max_luna:=0.0
 	var max_lean:=0.0
+	var fox_poses:Dictionary={}
+	var turtle_poses:Dictionary={}
+	var luna_poses:Dictionary={}
 	var max_turtle:=0.0
 	var turtle_lean:=0.0
 	var stunned_ticks:=0
@@ -123,6 +127,9 @@ func _test():
 				max_fox=maxf(max_fox,fox._impulse_velocity.length())
 				max_luna=maxf(max_luna,actor._impulse_velocity.length())
 				max_lean=maxf(max_lean,absf(w._fox_cel.rotation))
+				if Fall.active(fox): fox_poses[Fall.frame(fox)]=true
+				if Fall.active(turtle): turtle_poses[Fall.frame(turtle)]=true
+				if Fall.active(actor): luna_poses[Fall.frame(actor)]=true
 				max_turtle=maxf(max_turtle,turtle._impulse_velocity.length())
 				turtle_lean=maxf(turtle_lean,absf(w._turtle_cel.rotation))
 				if actor.has_meta("window_stagger"):
@@ -133,9 +140,9 @@ func _test():
 	await frames(12)
 	await snap("03-fall")
 	print("SHAKE speed fox/luna ",max_fox,", ",max_luna," lean ",max_lean," stunned ",stunned_ticks," second ",second_jolt)
-	assert(max_fox>100 and max_luna>75 and max_lean>1.0 and stunned_ticks>10 and second_jolt)
+	assert(max_fox>100 and max_luna>75 and fox_poses.has(2) and luna_poses.has(2) and max_lean<.5 and stunned_ticks>10 and second_jolt)
 	print("TURTLE ",max_turtle," lean ",turtle_lean)
-	assert(max_turtle>45 and turtle_lean>1.0)
+	assert(max_turtle>45 and turtle_poses.has(2) and turtle_lean<.5)
 	assert(lamp.position.distance_to(lamp_before)<.05 and fox.get_parameter("health")==hp and actor.get_parameter("health")==luna_hp)
 	await frames(115)
 	assert(not actor.has_meta("window_stagger") and not fox.has_meta("window_stagger") and not turtle.has_meta("window_stagger"))

@@ -2,6 +2,7 @@ extends Node2D
 ## Draws the project sprite banks against the body's real ground position.
 ## A quarantined atlas is never loaded, including as a fallback.
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
+const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
 const CAST_BANK := "wand/east-master"
 const CAST_READY := 0
@@ -148,8 +149,30 @@ func locomotion_heading() -> Vector2:
 	return Vector2.from_angle(float(DIRECTIONS.find(facing)) * PI / 4.0)
 
 
+func show_knockdown(body:Node,lift:float) -> void:
+	var pose_index:=Fall.frame(body)
+	if pose_index<0: return
+	visual_state="knockdown"
+	cast_pose_frame=-1
+	_idle_weight=0.0
+	_landing_time=0.0
+	_gait_bank=""
+	_sprite.material=null
+	_sprite.z_index=0
+	_sprite.texture=Fall.CELS["luna"][pose_index]
+	_sprite.flip_h=Fall.side(body)<0.0
+	_sprite.scale=Vector2.ONE*(IDLE_HEIGHT_WORLD/float(Fall.BASIS["luna"]))*body_visual_size*Fall.squash(body)
+	var dim:=_sprite.texture.get_size()
+	var contact:=float(Fall.ANCHORS["luna"][pose_index])
+	if _sprite.flip_h: contact=1.0-contact
+	_sprite.position=-Vector2(dim.x*contact,dim.y-2.0)*_sprite.scale-Vector2(0,lift)
+	rotation=0.0
+	queue_redraw()
+
+
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
 	# A brief aim pose may face the spell, but must not take over travel or idle.
+	if visual_state=="knockdown": queue_redraw()
 	if cast_pose_frame >= 0:
 		direction = _locomotion_direction
 	cast_pose_frame = -1
@@ -495,11 +518,13 @@ func _duration(clip: Dictionary) -> float:
 func _draw() -> void:
 	if _hide_contact:
 		return
-	var lean:=float(get_parent().get_meta("window_lean",0.0))
-	var laid:=absf(sin(lean))
+	var body:=get_parent()
+	var lean:=float(body.get_meta("window_lean",0.0))
+	var posed:=Fall.frame(body)
+	var laid:float=1.0 if posed==2 else (.48 if posed in [1,3] else absf(sin(lean)))
 	# The body can rotate on its side, but the contact stays on the grass.
 	# Spread it beneath the torso instead of turning the shadow upright.
-	var center:=Vector2(sin(lean)*88.0*body_visual_size,0.0)
+	var center:=Vector2((Fall.side(body)*24.0*laid if posed>=0 else sin(lean)*88.0)*body_visual_size,0.0)
 	var extent:=Vector2(lerpf(68.0,170.0,laid),lerpf(18.0,26.0,laid))*body_visual_size
 	draw_set_transform(center.rotated(-lean),-lean)
 	draw_texture_rect(_shadow,Rect2(-extent*.5,extent),false,Color(1,1,1,0.65))

@@ -100,7 +100,7 @@ func _test():
 		await frames(3)
 	mouse(p+Vector2(20,0),2)
 	await frames(8)
-	assert(fox.has_meta("window_stagger") and absf(w._fox_cel.rotation)>1.0)
+	assert(fox.has_meta("window_stagger") and w._fox_cel.pose=="knockdown" and absf(w._fox_cel.rotation)<.01)
 	assert(actor.position==anchor and visual.position==outside_at and not actor.has_meta("window_stagger"))
 	await snap("02-fox-falls")
 	await frames(100)

@@ -295,7 +295,7 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	if is_instance_valid(world.flute): world.flute.cancel()
 	world.utility_artifacts.rewind_motion.discard_interval()
 	# A fall inside the simulation is not inherited by the separate desktop walk.
-	for key in ["window_stagger","window_balance","window_lean","window_lean_target"]:
+	for key in ["window_stagger","window_balance","window_lean","window_lean_target","knockdown_age","knockdown_side"]:
 		if world.actor.has_meta(key): world.actor.remove_meta(key)
 	world.moon.rotation=0.0
 	world.moon.queue_redraw()

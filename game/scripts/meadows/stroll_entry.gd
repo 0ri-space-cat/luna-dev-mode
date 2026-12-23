@@ -4,6 +4,7 @@ extends "res://scripts/skeleton/entity_fixture.gd"
 const MeadowParameters = preload("res://scripts/meadows/meadow_parameters.gd")
 const Router = preload("res://scripts/runtime2d/location_router_2d.gd")
 const Visual = preload("res://scripts/meadows/luna_stroll_visual.gd")
+const Knockdown = preload("res://scripts/meadows/meadow_knockdown.gd")
 const Catalog := "res://data/meadows/stroll_catalog.json"
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
@@ -205,8 +206,11 @@ func _physics_process(dt: float) -> void:
 		body.sprinting = run and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
 		apply_player_input(drive * _gait)
 		moon.body_visual_size = float(body.get_parameter("size"))
-		moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
-		moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
+		if Knockdown.active(body):
+			moon.show_knockdown(body,actor.motion.elevation)
+		else:
+			moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
+			moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)

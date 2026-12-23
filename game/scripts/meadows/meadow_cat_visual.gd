@@ -1,6 +1,7 @@
 extends Sprite2D
 ## Existing cat art registered to the real body for both summoning routes.
 const Art = preload("res://scripts/meadows/yuki_action_art.gd")
+const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
 const BASE_SCALE := .31
 const FOOT_Y := 28.0
 const SHADOW_SCALE := Vector2(.65,.55)
@@ -31,6 +32,22 @@ func _physics_process(_dt: float) -> void:
 func _sync_body_projection() -> void:
 	var body := get_parent() as SkeletonElevationBody2D
 	var size_ratio := _display_size if _display_size > 0.0 else body.body_size
+	if Fall.active(body):
+		var i:=Fall.frame(body)
+		texture=Fall.CELS["cat"][i]
+		rotation=0.0
+		flip_h=Fall.side(body)>0.0
+		var dim:=texture.get_size()
+		var anchor:=float(Fall.ANCHORS["cat"][i])
+		if flip_h: anchor=1.0-anchor
+		offset=Vector2(.5-anchor,.5-(1.0-2.0/dim.y))*dim
+		scale=Vector2.ONE*(Art.SPAWN_CAT.get_height()*BASE_SCALE/float(Fall.BASIS["cat"]))*size_ratio*Fall.squash(body)
+		position.y=-body.motion.elevation
+		if is_instance_valid(shadow): shadow.scale=SHADOW_SCALE*size_ratio*Vector2(1.45 if i==2 else 1.0,1.0)
+		return
+	texture=Art.SPAWN_CAT
+	offset=Vector2.ZERO
+	flip_h=false
 	scale = Vector2.ONE * BASE_SCALE * size_ratio
 	position.y = -FOOT_Y * size_ratio - body.motion.elevation
 	if is_instance_valid(shadow):

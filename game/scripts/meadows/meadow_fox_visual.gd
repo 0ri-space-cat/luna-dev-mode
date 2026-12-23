@@ -54,6 +54,7 @@ const IDLE_TAIL_AMOUNT := .62
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
 var cels: Array[Texture2D] = [
 	IDLE_CEL,
 	preload("res://assets/meadows_slice/characters/fox/fox-1.webp"),
@@ -244,6 +245,9 @@ func _physics_process(dt: float) -> void:
 	var travel := body.global_position-_last
 	_last = body.global_position
 	phase += dt
+	if Fall.active(body):
+		_present_knockdown(body)
+		return
 	if _was_held and not body.is_carried():
 		# A sleeping fox may take the rest-animation path immediately on release.
 		_was_held = false
@@ -275,6 +279,42 @@ func _physics_process(dt: float) -> void:
 	_update_cel(frame_idx,body.motion.elevation)
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
+
+func _present_knockdown(body:EntityBody) -> void:
+	var i:=Fall.frame(body)
+	var kind: String="fox" if fox_motion else "turtle"
+	pose="knockdown"
+	cel_index=0
+	for mark in _sleep_marks: mark.hide()
+	rotation=0.0
+	z_index=0
+	_art_scale=1.0
+	texture=Fall.CELS[kind][i]
+	region_rect=Rect2(Vector2.ZERO,texture.get_size())
+	for coat_layer in _coat_layers:
+		coat_layer.set_shader_parameter("coat_mask",Fall.MASKS[kind][i])
+		coat_layer.set_shader_parameter("ink_match",Vector3.ZERO)
+	if fox_motion:
+		_rider_foreground.hide()
+		for key in ["tail_amount","sniff","eyelid","alarm"]:
+			_fox_material.set_shader_parameter(key,0.0)
+		_fox_material.set_shader_parameter("heat",_burn_strength(body))
+	_rendered_size=_visual_body_size(body)
+	var k:=visual_height*_rendered_size/float(Fall.BASIS[kind])
+	scale=Vector2.ONE*k*Fall.squash(body)
+	flip_h=Fall.side(body)<0.0
+	var dim:=texture.get_size()
+	var anchor:=Vector2(float(Fall.ANCHORS[kind][i]),1.0-2.0/dim.y)
+	if flip_h: anchor.x=1.0-anchor.x
+	offset=(Vector2(.5,.5)-anchor)*dim
+	position=Vector2(0,-body.motion.elevation)
+	if is_instance_valid(ground_contact):
+		var flat:=1.0 if i==2 else .25
+		ground_contact.position=Vector2(Fall.side(body)*10.0*flat*_rendered_size,1.0)
+		ground_contact.scale=_standing_contact_scale*_rendered_size*Vector2(1.0+flat*.6,1.0+flat*.25)
+	var tint:Color=body.get_parameter("color")
+	modulate=Color.WHITE if coat_palette!=&"original" or tint==Color("#b790dd") else tint
+
 
 # Game sleep is immediate. Its illustration settles through three painted
 # in-betweens, then travels the same bank in reverse on waking.
@@ -518,6 +558,10 @@ var _rendered_size := 1.0
 
 func present_body_size(value: float) -> void:
 	_display_size = value
+	var body:=get_parent() as EntityBody
+	if Fall.active(body):
+		_present_knockdown(body)
+		return
 	if not is_equal_approx(value, _rendered_size):
 		scale *= value / _rendered_size
 		if fox_motion and cel_index == REST_CEL:
@@ -606,6 +650,11 @@ func saddle_contact() -> Vector2:
 func fire_tips() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	if not fox_motion or texture == null:
+		return points
+	if pose=="knockdown":
+		for uv:Vector2 in [Vector2(.22,.24),Vector2(.54,.12),Vector2(.84,.24)]:
+			if flip_h: uv.x=1.0-uv.x
+			points.append(to_global((uv-Vector2(.5,.5))*texture.get_size()+offset))
 		return points
 	if cel_index in [REST_CEL, TUCK_CEL]:
 		var bounds := Rect2(_rest_bounds if cel_index == REST_CEL else _tuck_bounds)
