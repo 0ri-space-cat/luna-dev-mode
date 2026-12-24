@@ -6,6 +6,8 @@ const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const NIGHT_BEARER_MASK := 2
 const WORLD_GLOW_MASK := 4
 const MAX_LIGHT_POSES := 128
+const WORLD_GLOW_MIN_DIAMETER := 79.2
+const WORLD_GLOW_MAX_DIAMETER := 2400.0
 const LAMP_ART = preload("res://assets/meadows_slice/world/stamp-lamp.webp")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const GlowContour = preload("res://scripts/meadows/meadow_target_preview.gd")
@@ -249,7 +251,12 @@ func present_glow() -> void:
 		light.position=anchor
 		# Same soft radial falloff as the approved lamp; scale and emission
 		# power follow the real body. No opaque disk, no screen-space bloom.
-		light.texture_scale=clampf(diameter*2.55/float(light.texture.get_width()),.45,3.8)
+		# Keep enough lit scenery outside the silhouette even at giant size.
+		# The old 3.8 texture-scale cap flattened the range at 669 world px.
+		# Grow with the actual spring-animated art, not the unbounded editor value.
+		var giant_mix := smoothstep(2.0,5.0,view._shown_body_size(body))
+		var light_diameter := clampf(diameter*lerpf(2.55,2.7,giant_mix),WORLD_GLOW_MIN_DIAMETER,WORLD_GLOW_MAX_DIAMETER)
+		light.texture_scale=light_diameter/float(light.texture.get_width())
 		light.energy=lerpf(.035,1.05,night)
 		if not is_instance_valid(rim):
 			rim = GlowContour.new()
