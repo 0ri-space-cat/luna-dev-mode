@@ -66,15 +66,17 @@ var _console: CONSOLE
 const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg")
 const Opening = preload("res://ui/meadows_slice/meadow_yuki_opening.gd")
 const WALLPAPERS := [
-	preload("res://assets/meadows_slice/ui/notebook/restored/wall-1.webp"),
-	preload("res://assets/meadows_slice/ui/notebook/restored/wall-2.webp"),
-	preload("res://assets/meadows_slice/ui/notebook/restored/wall-3.webp"),
-	preload("res://assets/meadows_slice/ui/notebook/restored/wall-4.webp"),
-	preload("res://assets/meadows_slice/ui/notebook/restored/wall-5.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/wallpapers-2026-12-24/wall-1.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/wallpapers-2026-12-24/wall-2.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/wallpapers-2026-12-24/wall-3.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/wallpapers-2026-12-24/wall-4.webp"),
+	preload("res://assets/meadows_slice/ui/notebook/wallpapers-2026-12-24/wall-5.webp"),
 ]
-const WALL_NAMES := ["Звезда над лесом","Лабораторный чертёж","Розовый 16-бит","Орбита","Снежная наклейка"]
+const WALL_NAMES := ["Утро в лаборатории","Световая призма","Лаборатория над облаками","Снежная капсула","Ночная звёздная карта"]
+const WALL_COLLECTION_VERSION := 2
 const DESKTOP_PREFS := "user://yuki_desktop.cfg"
-const DEFAULT_WALLPAPER := 1
+const DEFAULT_WALLPAPER := 0
+const WallpaperCollection = preload("res://ui/meadows_slice/meadow_yuki_wallpapers.gd")
 var _wallpaper_index := DEFAULT_WALLPAPER
 # The campaign attaches its durable meta memory and an atomic persistence callback.
 # The independent F6 prototype has neither, so never grants the reward itself.
@@ -108,6 +110,7 @@ var _opening: Control
 var _opening_t := -1.0
 var _desktop_ui: Control
 var _desktop_clock: Label
+var _tool_exit: Button
 const Prism = preload("res://ui/meadows_slice/meadow_yuki_prism.gd")
 const JournalApps = preload("res://ui/meadows_slice/meadow_yuki_journal_apps.gd")
 const GALLERY_ART = preload("res://assets/meadows_slice/ui/notebook/restored/gallery.svg")
@@ -148,6 +151,7 @@ var _content := VBoxContainer.new()
 var _name_entry: LineEdit
 var _script_name := ""
 var _code: CodeEdit
+var _crystal_code_preview: CodeEdit
 var _error: Label
 var _paused_for_pick := false
 var _controls: Dictionary = {}
@@ -186,7 +190,13 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	_opening.hide()
 	var prefs := ConfigFile.new()
 	if prefs.load(DESKTOP_PREFS) == OK:
-		_wallpaper_index = clampi(int(prefs.get_value("desktop","wallpaper",DEFAULT_WALLPAPER)),0,WALLPAPERS.size()-1)
+		if int(prefs.get_value("desktop","wallpaper_collection",0)) == WALL_COLLECTION_VERSION:
+			_wallpaper_index = clampi(int(prefs.get_value("desktop","wallpaper",DEFAULT_WALLPAPER)),0,WALLPAPERS.size()-1)
+		else:
+			# Retired collection indices must not silently select arbitrary new art.
+			prefs.set_value("desktop","wallpaper",DEFAULT_WALLPAPER)
+			prefs.set_value("desktop","wallpaper_collection",WALL_COLLECTION_VERSION)
+			prefs.save(DESKTOP_PREFS)
 	resized.connect(_layout_window)
 	hide()
 
@@ -195,6 +205,7 @@ func _start_opening() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_opening_t = 0.0
+	if is_instance_valid(_tool_exit): _tool_exit.hide()
 	_opening.show()
 	_present_opening()
 
@@ -212,6 +223,7 @@ func _process(delta: float) -> void:
 
 
 func _present_opening() -> void:
+	_opening.target_rect = _desktop_target_rect()
 	_opening.present(_opening_t)
 	_opening.visible = _opening_t < Opening.END_CROSSFADE
 	_desktop.modulate.a = 1.0 if _opening_t >= Opening.START_ZOOM else 0.0
@@ -274,6 +286,19 @@ func _art_button(id: String, tip: String, parent: Control, art: Texture2D, edge:
 func _script_primary(parent: Control) -> void:
 	var button := _button("install","Сохранить" if _editing_existing else "Создать",parent,_install,true)
 	button.custom_minimum_size = Vector2(126,39)
+	if _desktop_session and mode in EDITOR_MODES:
+		var styles := {&"normal":Color("#a383d5"),&"hover":Color("#b699e2"),&"pressed":Color("#9371c6"),&"disabled":Color("#e5d8f1")}
+		for state in styles:
+			var crystal := _skin(styles[state],Color("#9774c8") if state != &"disabled" else Color("#dccbeb"),12)
+			crystal.border_width_bottom = 3
+			button.add_theme_stylebox_override(state,crystal)
+		for state in [&"font_color",&"font_pressed_color",&"font_hover_color",&"font_focus_color"]:
+			button.add_theme_color_override(state,Color.WHITE)
+		button.add_theme_color_override(&"font_disabled_color",Color("#987eaa"))
+		button.add_theme_font_size_override(&"font_size",15)
+		button.add_theme_stylebox_override(&"focus",_skin(Color.TRANSPARENT,Color("#7954b1"),12))
+		_refresh_create()
+		return
 	button.add_theme_font_override(&"font", PIXEL)
 	button.add_theme_font_size_override(&"font_size", 12)
 	button.add_theme_stylebox_override(&"normal", _texture_skin(PRIMARY_ART,12,16,7))
@@ -380,6 +405,9 @@ func _raised(fill: Color, edge: Color) -> StyleBoxFlat:
 
 func _card(id: String, caption: String, value: String, parent: VBoxContainer, action: Callable,
 		fill: Color, edge: Color, art: Texture2D) -> void:
+	if _desktop_session and mode in EDITOR_MODES:
+		_crystal_card(id,caption,value,parent,action,fill,edge,art)
+		return
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 6)
 	column.mouse_filter = MOUSE_FILTER_IGNORE
@@ -441,6 +469,77 @@ func _card(id: String, caption: String, value: String, parent: VBoxContainer, ac
 	plus.add_theme_stylebox_override(&"pressed", _plus_style(Color("#eda2c5")))
 
 
+func _crystal_card(id: String, caption: String, value: String, parent: VBoxContainer, action: Callable,
+		fill: Color, edge: Color, art: Texture2D) -> void:
+	var column := VBoxContainer.new()
+	column.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(column)
+	_hover_cards[id] = column
+	var lane := HBoxContainer.new()
+	column.add_child(lane)
+	var button := _button(id,"",lane,action)
+	button.size_flags_horizontal = SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = 56 if get_viewport_rect().size.y < 740 else 62
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	var face := _skin(fill if art else Color("#fff9fc"),edge if art else Color("#ead1e1"),13)
+	face.content_margin_left = 12
+	face.border_width_bottom = 3 if art else 1
+	button.add_theme_stylebox_override(&"normal",face)
+	var over := face.duplicate() as StyleBoxFlat
+	over.bg_color = face.bg_color.lightened(.12)
+	button.add_theme_stylebox_override(&"hover",over)
+	button.add_theme_stylebox_override(&"pressed",over)
+	button.add_theme_stylebox_override(&"focus",_skin(Color.TRANSPARENT,edge,13))
+	if mode == "edit":
+		button.set_drag_forwarding(func(_at: Vector2): return null,_accept_tool_drop.bind(id),_drop_tool.bind(id))
+	var inner := HBoxContainer.new()
+	inner.mouse_filter = MOUSE_FILTER_IGNORE
+	inner.add_theme_constant_override(&"separation",9)
+	button.add_child(inner)
+	inner.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	inner.offset_left = 11
+	inner.offset_right = -9
+	inner.offset_top = 5
+	inner.offset_bottom = -7
+	if art:
+		_picture(inner,art,31).name = "ValueIcon"
+	var text := VBoxContainer.new()
+	text.mouse_filter = MOUSE_FILTER_IGNORE
+	text.size_flags_horizontal = SIZE_EXPAND_FILL
+	text.size_flags_vertical = SIZE_SHRINK_CENTER
+	text.add_theme_constant_override(&"separation",1)
+	inner.add_child(text)
+	var title := _label(caption)
+	title.mouse_filter = MOUSE_FILTER_IGNORE
+	Prism.heading(title,11)
+	title.add_theme_color_override(&"font_color",Color("#786582"))
+	text.add_child(title)
+	var label := _label(value.replace("\n"," "))
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	Prism.heading(label,15)
+	label.add_theme_color_override(&"font_color",Color("#483451") if art else Color("#8d7089"))
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text.add_child(label)
+	if id == "then":
+		_controls["then_value"] = label
+	if art:
+		button.tooltip_text = label.text
+	if mode != "edit" or (id != "when" and _kind(_validate_source(source)) == "cats"):
+		return
+	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _action_chosen else _choose_action}[id]
+	var plus := _button("plus_" + id,"+",inner,add)
+	plus.tooltip_text = {"when":"Условие","target":"Добавить цель","then":"Добавить действие"}[id]
+	plus.custom_minimum_size = Vector2(25,25)
+	plus.size_flags_vertical = SIZE_SHRINK_CENTER
+	plus.focus_mode = Control.FOCUS_NONE
+	plus.add_theme_font_size_override(&"font_size",16)
+	for state in [&"normal",&"hover",&"pressed"]:
+		var cap := _skin(Color("#ffffffbb") if state == &"normal" else Color("#fff7ff"),edge.lightened(.23),9)
+		cap.set_content_margin_all(0)
+		plus.add_theme_stylebox_override(state,cap)
+
+
 func _plus_style(fill: Color) -> StyleBoxFlat:
 	var style := _skin(fill, Color("#d899b9"), 14)
 	style.content_margin_top = 0
@@ -456,12 +555,23 @@ func _card_arrow(row: HBoxContainer) -> void:
 	_picture(holder,JOIN,28).custom_minimum_size.y = 114
 
 
+func _desktop_target_rect() -> Rect2:
+	# Physical instrument controls live on the surrounding surface, never in the OS.
+	var ratio := minf(size.x/1280.0,maxf(1.0,size.y-48.0)/720.0)
+	var extent := (Vector2(1280,720)*ratio).round()
+	return Rect2(Vector2(roundf((size.x-extent.x)*.5),maxf(44.0,roundf((size.y-extent.y)*.5))),extent)
+
+
 func _layout_window() -> void:
 	var desktop_mode := _desktop_session and is_instance_valid(_desktop) and mode in (["home"] + EDITOR_MODES)
+	if is_instance_valid(_tool_exit): _tool_exit.visible = desktop_mode and _opening_t < 0.0
 	if desktop_mode:
-		var ratio := minf(size.x/1280.0,size.y/720.0)
-		_desktop.size = (Vector2(1280,720)*ratio).round()
-		_desktop.position = ((size-_desktop.size)*.5).round()
+		var target := _desktop_target_rect()
+		_desktop.size = target.size
+		_desktop.position = target.position
+		if is_instance_valid(_tool_exit):
+			_tool_exit.size = Vector2(32,32)
+			_tool_exit.position = Vector2(target.end.x-40.0,maxf(2.0,floorf((target.position.y-_tool_exit.size.y)*.5))).round()
 		if is_instance_valid(_palette):
 			_palette.reset_size()
 			var desktop_rect := _desktop.get_global_rect()
@@ -519,6 +629,7 @@ func _screen(next: String) -> void:
 	_hover = ""
 	_controls.clear()
 	_hover_cards.clear()
+	_crystal_code_preview = null
 	if is_instance_valid(_palette):
 		_palette.hide()
 		_palette.queue_free()
@@ -604,28 +715,30 @@ func _screen(next: String) -> void:
 	if _is_carrier(host_id):
 		_picture(title,icons.entity(view,host_id),36)
 	if embedded and mode != "code":
-		_art_button("code","Код",title,CODE_ART,32,_open_code)
+		var switcher := PanelContainer.new()
+		switcher.add_theme_stylebox_override(&"panel",Prism.plate(Color("#eaddf0"),Color.TRANSPARENT,11,3))
+		title.add_child(switcher)
+		var tabs := HBoxContainer.new()
+		tabs.add_theme_constant_override(&"separation",2)
+		switcher.add_child(tabs)
+		var blocks := _desktop_button("crystal_blocks","Блоки",tabs,Callable(),null,true)
+		blocks.focus_mode = Control.FOCUS_NONE
+		blocks.custom_minimum_size.y = 30
+		Prism.button(blocks,Color.WHITE,Color("#f5edf8"),8,4)
+		var code := _desktop_button("code","Код",tabs,_open_code)
+		code.custom_minimum_size.y = 30
+		Prism.button(code,Color("#eaddf0"),Color.TRANSPARENT,8,4)
 	match mode:
 		"edit","action_choice","condition_choice","scope_choice","event_choice":
 			var workspace := _row()
-			var work := workspace
-			if embedded:
-				workspace.alignment = BoxContainer.ALIGNMENT_CENTER
-				work = HBoxContainer.new()
-				work.add_theme_constant_override(&"separation",10)
-				workspace.add_child(work)
-				var bounds: Control = _wm.window_for("scripts")
-				var center_width := func():
-					work.custom_minimum_size.x = clampf(bounds.size.x - 46.0,0.0,670.0)
-				bounds.resized.connect(center_width)
-				workspace.tree_exiting.connect(func():
-					if is_instance_valid(bounds) and bounds.resized.is_connected(center_width):
-						bounds.resized.disconnect(center_width))
-				center_width.call()
-			_add_toolbox(work)
-			var cards := _workbench_surface(work)
+			workspace.add_theme_constant_override(&"separation",10)
+			workspace.size_flags_vertical = SIZE_EXPAND_FILL
+			_add_toolbox(workspace)
+			var cards := _workbench_surface(workspace)
 			_show_draft_cards(cards)
-			workspace.custom_minimum_size.y = 258 if embedded else 380
+			if embedded:
+				_add_crystal_preview(workspace)
+			workspace.custom_minimum_size.y = 251 if embedded else 380
 			var footer := _editor_footer(embedded)
 			if embedded:
 				_rule_tabs(footer)
@@ -640,10 +753,16 @@ func _screen(next: String) -> void:
 			if not _controls.has("install"):
 				var inactive := _button("create_disabled","Создать",footer,Callable())
 				inactive.disabled = true
-				inactive.add_theme_font_override(&"font",PIXEL)
-				inactive.add_theme_font_size_override(&"font_size",12)
-				inactive.add_theme_stylebox_override(&"disabled",_skin(Color("#f0d7e7"),Color("#e7cada"),12))
-				inactive.add_theme_color_override(&"font_disabled_color",Color("#9c8098"))
+				if embedded:
+					inactive.custom_minimum_size = Vector2(126,39)
+					inactive.add_theme_font_size_override(&"font_size",15)
+					inactive.add_theme_stylebox_override(&"disabled",_skin(Color("#e5d8f1"),Color("#dccbeb"),12))
+					inactive.add_theme_color_override(&"font_disabled_color",Color("#987eaa"))
+				else:
+					inactive.add_theme_font_override(&"font",PIXEL)
+					inactive.add_theme_font_size_override(&"font_size",12)
+					inactive.add_theme_stylebox_override(&"disabled",_skin(Color("#f0d7e7"),Color("#e7cada"),12))
+					inactive.add_theme_color_override(&"font_disabled_color",Color("#9c8098"))
 			if mode == "event_choice":
 				_event_options()
 			elif mode == "action_choice":
@@ -657,7 +776,7 @@ func _screen(next: String) -> void:
 			_stash_row()
 			_code.text = _document.encode(_script_name,host_id,_draft_rows,_language,_item_name,_document_species_name,view.actor.entity_id)
 			_code.add_theme_color_override(&"caret_color",INK)
-			_code.add_theme_color_override(&"current_line_color",Color("#fce6f2"))
+			_code.add_theme_color_override(&"current_line_color",Color("#f3e7f6"))
 			_code.add_theme_color_override(&"line_number_color",Color("#956987"))
 			_code.highlight_current_line = true
 			_code.add_theme_color_override(&"completion_background_color",Color("#fff6fb"))
@@ -683,34 +802,8 @@ func _screen(next: String) -> void:
 			_code.add_theme_font_override(&"font",CODE_MONO)
 			_code.add_theme_font_size_override(&"font_size",15 if get_viewport_rect().size.y >= 740 else 13)
 			_code.add_theme_constant_override(&"line_spacing",2)
-			_code.add_theme_stylebox_override(&"normal", _skin(Color("#fcf6fa"), EDGE))
-			var colors := CodeHighlighter.new()
-			for word in ["NAME","BIND","ON","WHEN","IF","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
-				colors.add_keyword_color(word,Color("#a23176"))
-			for word in ["NOTEBOOK","SCREEN","WORLD","GROUP","CAT","LUNA","FOX","TURTLE","DONUT"]:
-				colors.add_keyword_color(word,Color("#226385"))
-			colors.number_color = Color("#187657")
-			colors.symbol_color = INK
-			colors.add_keyword_color("SPAWN",Color("#157568"))
-			colors.add_keyword_color("JUMPED",Color("#925a21"))
-			colors.add_keyword_color("GRAVITY_SCALE",Color("#6545a0"))
-			for event in ["DROP","THROW","LAND","PICKUP","HURT"]:
-				colors.add_keyword_color(event,Color("#925a21"))
-			for operation in ["HEAL","JUMP","SLEEP","WAKE"]:
-				colors.add_keyword_color(operation,Color("#157568"))
-			for guard in ["HEALTH","ASLEEP","BASE_COLOR","SIZE","IS_AIRBORNE","IS_ASLEEP"]:
-				colors.add_keyword_color(guard,Color("#6545a0"))
-			colors.add_keyword_color("SET",Color("#157568"))
-			for key in _language.specs:
-				colors.add_keyword_color(_language.TOKENS.get(key,key.to_upper()),Color("#6545a0"))
-			colors.add_keyword_color("IS_ALIVE",Color("#6545a0"))
-			colors.add_keyword_color("ON",Color("#187657"))
-			colors.add_keyword_color("OFF",Color("#187657"))
-			colors.add_keyword_color("TRUE",Color("#187657"))
-			colors.add_keyword_color("FALSE",Color("#187657"))
-			colors.add_color_region("#","",Color("#7f6a82"),true)
-			colors.add_color_region("\"","\"",Color("#236d70"))
-			_code.syntax_highlighter = colors
+			_code.add_theme_stylebox_override(&"normal", _skin(Color("#fdf9fdf3"), Color("#dfcbe8"),14))
+			_code.syntax_highlighter = _crystal_highlighter()
 			_code.code_completion_enabled = true
 			_code.code_completion_prefixes = ["."," ","("]
 			_code.code_completion_requested.connect(_complete)
@@ -726,6 +819,104 @@ func _screen(next: String) -> void:
 			var save := _button("code_save","Сохранить" if _editing_existing else "Создать",footer,_accept_code.bind(true),true)
 			Prism.button(save,Prism.SELECTED,Prism.VIOLET)
 	_layout_window.call_deferred()
+
+
+func _crystal_highlighter() -> CodeHighlighter:
+	var colors := CodeHighlighter.new()
+	for word in ["NAME","BIND","ON","WHEN","IF","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
+		colors.add_keyword_color(word,Color("#a23176"))
+	for word in ["NOTEBOOK","SCREEN","WORLD","GROUP","CAT","LUNA","FOX","TURTLE","DONUT"]:
+		colors.add_keyword_color(word,Color("#226385"))
+	colors.number_color = Color("#187657")
+	colors.symbol_color = INK
+	colors.add_keyword_color("SPAWN",Color("#157568"))
+	colors.add_keyword_color("JUMPED",Color("#925a21"))
+	colors.add_keyword_color("GRAVITY_SCALE",Color("#6545a0"))
+	for event in ["DROP","THROW","LAND","PICKUP","HURT"]:
+		colors.add_keyword_color(event,Color("#925a21"))
+	for operation in ["HEAL","JUMP","SLEEP","WAKE"]:
+		colors.add_keyword_color(operation,Color("#157568"))
+	for guard in ["HEALTH","ASLEEP","BASE_COLOR","SIZE","IS_AIRBORNE","IS_ASLEEP"]:
+		colors.add_keyword_color(guard,Color("#6545a0"))
+	colors.add_keyword_color("SET",Color("#157568"))
+	for key in _language.specs:
+		colors.add_keyword_color(_language.TOKENS.get(key,key.to_upper()),Color("#6545a0"))
+	colors.add_keyword_color("IS_ALIVE",Color("#6545a0"))
+	colors.add_keyword_color("ON",Color("#187657"))
+	colors.add_keyword_color("OFF",Color("#187657"))
+	colors.add_keyword_color("TRUE",Color("#187657"))
+	colors.add_keyword_color("FALSE",Color("#187657"))
+	colors.add_color_region("#","",Color("#7f6a82"),true)
+	colors.add_color_region("\"","\"",Color("#236d70"))
+	return colors
+
+
+func _refresh_crystal_code() -> void:
+	if not is_instance_valid(_crystal_code_preview) or _crystal_code_preview.is_queued_for_deletion():
+		return
+	_stash_row()
+	_crystal_code_preview.text = _document.encode(_script_name,host_id,_draft_rows,_language,_item_name,_document_species_name,view.actor.entity_id)
+
+
+func _add_crystal_preview(workspace: HBoxContainer) -> void:
+	var panel := PanelContainer.new()
+	panel.name = "CrystalCodePanel"
+	panel.custom_minimum_size.x = 248
+	panel.size_flags_horizontal = SIZE_EXPAND_FILL
+	panel.size_flags_vertical = SIZE_EXPAND_FILL
+	var skin := Prism.plate(Color("#fbf5fdf0"),Color("#ddcbe6"),15,1)
+	panel.add_theme_stylebox_override(&"panel",skin)
+	workspace.add_child(panel)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override(&"separation",0)
+	panel.add_child(stack)
+	var ribbon := PanelContainer.new()
+	var ribbon_skin := Prism.plate(Color("#f1e7f7"),Color("#e7d6ef"),13,9)
+	ribbon_skin.corner_radius_bottom_left = 0
+	ribbon_skin.corner_radius_bottom_right = 0
+	ribbon.add_theme_stylebox_override(&"panel",ribbon_skin)
+	stack.add_child(ribbon)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override(&"separation",8)
+	ribbon.add_child(head)
+	_picture(head,CODE_ART,21)
+	var heading := _label("Код сценария")
+	Prism.heading(heading,14)
+	heading.add_theme_color_override(&"font_color",Color("#7b5f96"))
+	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(heading)
+	_crystal_code_preview = CodeEdit.new()
+	_crystal_code_preview.name = "CrystalCodePreview"
+	_crystal_code_preview.editable = false
+	_crystal_code_preview.gutters_draw_line_numbers = true
+	_crystal_code_preview.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_crystal_code_preview.size_flags_vertical = SIZE_EXPAND_FILL
+	_crystal_code_preview.custom_minimum_size.y = 180
+	_crystal_code_preview.add_theme_font_override(&"font",CODE_MONO)
+	_crystal_code_preview.add_theme_font_size_override(&"font_size",13 if get_viewport_rect().size.y < 740 else 14)
+	_crystal_code_preview.add_theme_color_override(&"font_color",Color("#483451"))
+	_crystal_code_preview.add_theme_color_override(&"font_readonly_color",Color("#483451"))
+	_crystal_code_preview.add_theme_color_override(&"background_color",Color.TRANSPARENT)
+	_crystal_code_preview.add_theme_color_override(&"line_number_color",Color("#956f9e"))
+	_crystal_code_preview.add_theme_constant_override(&"line_spacing",3)
+	var page := Prism.plate(Color("#fffaffd9"),Color.TRANSPARENT,12,8)
+	page.corner_radius_top_left = 0
+	page.corner_radius_top_right = 0
+	_crystal_code_preview.add_theme_stylebox_override(&"normal",page)
+	_crystal_code_preview.add_theme_stylebox_override(&"read_only",page)
+	_crystal_code_preview.syntax_highlighter = _crystal_highlighter()
+	stack.add_child(_crystal_code_preview)
+	_refresh_crystal_code()
+	# Narrow user-resized windows retain every block and the full editable Code tab.
+	# On ordinary 1280/1024 screens the default width displays all three regions.
+	var bounds: Control = _wm.window_for("scripts")
+	var adapt := func():
+		panel.visible = bounds.size.x >= 750.0
+	bounds.resized.connect(adapt)
+	panel.tree_exiting.connect(func():
+		if is_instance_valid(bounds) and bounds.resized.is_connected(adapt):
+			bounds.resized.disconnect(adapt))
+	adapt.call()
 
 
 func _editor_footer(embedded: bool) -> HBoxContainer:
@@ -1031,6 +1222,8 @@ func _workbench_surface(parent: Control) -> VBoxContainer:
 	var cards := VBoxContainer.new()
 	cards.mouse_filter = MOUSE_FILTER_IGNORE
 	cards.size_flags_horizontal = SIZE_EXPAND_FILL
+	if _desktop_session and mode in EDITOR_MODES:
+		cards.size_flags_vertical = SIZE_SHRINK_CENTER
 	cards.add_theme_constant_override(&"separation",12 if _desktop_session else 22)
 	body.add_child(cards)
 	track.draw.connect(func():
@@ -1038,21 +1231,23 @@ func _workbench_surface(parent: Control) -> VBoxContainer:
 			return
 		var ys: Array[float] = []
 		for child in cards.get_children():
-			var lane: Control = child.get_child(1)
-			ys.append(child.position.y+lane.position.y+lane.size.y*.5)
+			var lane: Control = child.get_child(0 if _desktop_session and mode in EDITOR_MODES else 1)
+			ys.append(cards.position.y+child.position.y+lane.position.y+lane.size.y*.5)
 		track.draw_line(Vector2(9,ys[0]),Vector2(9,ys[2]),Color("#d9b8d5"),3,true)
 		var tones := [Color("#c18b62"),Color("#bf78a0"),Color("#9580bb")]
 		for i in range(3):
 			track.draw_circle(Vector2(9,ys[i]),7,tones[i],true,-1,true)
 			track.draw_circle(Vector2(9,ys[i]),3,Color("#fff6fb"),true,-1,true))
 	cards.sort_children.connect(track.queue_redraw)
+	cards.resized.connect(track.queue_redraw)
+	body.resized.connect(track.queue_redraw)
 	return cards
 
 
 func _add_toolbox(parent: Control) -> void:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size.x = 156 if _desktop_session else 272
-	var surface := _skin(Color("#f9e6f1"),Color("#e6b9d1"),14)
+	var surface := _skin(Color("#f0e2f5") if _desktop_session else Color("#f9e6f1"),Color("#dec9ea") if _desktop_session else Color("#e6b9d1"),14)
 	surface.set_content_margin_all(6 if _desktop_session else 9)
 	panel.add_theme_stylebox_override(&"panel",surface)
 	parent.add_child(panel)
@@ -1068,7 +1263,7 @@ func _add_toolbox(parent: Control) -> void:
 		if _desktop_session:
 			tab.add_theme_font_size_override(&"font_size",14)
 		tab.add_theme_constant_override(&"h_separation",8)
-		var base := _skin(Color("#fff9fc") if active else Color.TRANSPARENT,Color("#e9c3d7") if active else Color.TRANSPARENT,8)
+		var base := _skin((Color("#fae3bf") if _desktop_session else Color("#fff9fc")) if active else Color.TRANSPARENT,(Color("#e1c18b") if _desktop_session else Color("#e9c3d7")) if active else Color.TRANSPARENT,8)
 		base.content_margin_top = 2
 		base.content_margin_bottom = 2
 		tab.add_theme_stylebox_override(&"normal",base)
@@ -2183,6 +2378,7 @@ func _add_name_field(parent: Control) -> void:
 
 func _rename_draft(value: String) -> void:
 	_script_name = value
+	_refresh_crystal_code()
 	_refresh_create()
 
 
@@ -2362,16 +2558,17 @@ func _closed_desktop_app(app: String) -> void:
 
 func _spawn_app(app: String) -> void:
 	var specs := {
-		"scripts":["Скрипты",DOCK_ART.scripts,Color("#d8ceff"),Vector2(605,458)],
+		"scripts":["Скрипты",DOCK_ART.scripts,Color("#d8ceff"),Vector2(940,510)],
 		"console":["Консоль",DOCK_ART.console,Color("#d8e6ff"),Vector2(590,350)],
-		"gallery":["Галерея",DOCK_ART.gallery,Color("#ccf6e8"),Vector2(615,447)],
+		"gallery":["Галерея",DOCK_ART.gallery,Color("#ccf6e8"),Vector2(740,470)],
 		"notes":["Заметки",DOCK_ART.notes,Color("#ffe6bd"),Vector2(615,396)],
-		"messages":["Сообщения",DOCK_ART.messages,Color("#ffcee8"),Vector2(615,450)],
-		"wallpaper":["Обои",DOCK_ART.wallpaper,Color("#e0caff"),Vector2(590,416)],
-		"trash":["Корзина",DOCK_ART.trash,Color("#ffdaef"),Vector2(600,411)],
+		"messages":["Сообщения",DOCK_ART.messages,Color("#ffcee8"),Vector2(535,445)],
+		"wallpaper":["Обои",DOCK_ART.wallpaper,Color("#e0caff"),Vector2(740,430)],
+		"trash":["Корзина",DOCK_ART.trash,Color("#ffdaef"),Vector2(690,430)],
 	}
 	var spec: Array = specs[app]
-	var window: Control = _wm.spawn(app,spec[0],_filtered_dock_icon(spec[1]),spec[2],spec[3],Vector2(448,290))
+	var minimum := Vector2(435,280) if app == "messages" else Vector2(448,290)
+	var window: Control = _wm.spawn(app,spec[0],_filtered_dock_icon(spec[1]),spec[2],spec[3],minimum)
 	var body: Control = window.body
 	match app:
 		"scripts":
@@ -2590,44 +2787,16 @@ func _open_example(example: Dictionary) -> void:
 
 
 func _wallpaper_app(body: Control) -> void:
-	var stage := PanelContainer.new()
-	stage.add_theme_stylebox_override(&"panel",Prism.preview_well())
-	stage.size_flags_vertical = SIZE_EXPAND_FILL
-	body.add_child(stage)
-	Prism.photo(stage,_current_wallpaper(),Vector2(185,142),16)
-	var caption := _label(_current_wallpaper_name())
-	Prism.heading(caption,16)
-	body.add_child(caption)
-
-	var strip := HBoxContainer.new()
-	strip.add_theme_constant_override(&"separation",10)
-	strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_child(strip)
-	var count := WALLPAPERS.size() + int(_bonus_available())
-	# Six cards must still fit in a resized window.
-	var thumb_width := 64 if count > WALLPAPERS.size() else 84
-	if count > WALLPAPERS.size(): strip.add_theme_constant_override(&"separation",6)
-	for i in count:
-		var bonus := i == WALLPAPERS.size()
-		var tab := _desktop_button("wallpaper_" + str(i),"",strip,_choose_wallpaper.bind(i),null,_bonus_selected() if bonus else (not _bonus_selected() and i == _wallpaper_index))
-		tab.custom_minimum_size = Vector2(thumb_width,44 if count > WALLPAPERS.size() else 51)
-		tab.tooltip_text = "Лиловый рассвет" if bonus else WALL_NAMES[i]
-		var art := Prism.photo(tab,_meta_wallpaper_memory.unlocked_wallpaper() if bonus else WALLPAPERS[i],Vector2.ZERO,7,false)
-		art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		art.offset_left = 4
-		art.offset_right = -4
-		art.offset_top = 4
-		art.offset_bottom = -4
+	WallpaperCollection.present(self,body)
 
 
 func _light_wallpaper() -> bool:
-	return _bonus_selected() or _wallpaper_index in [DEFAULT_WALLPAPER,4]
+	return _bonus_selected() or _wallpaper_index in [0,1,2,3]
 
 
 func _desktop_surround() -> Color:
-	if _light_wallpaper():
-		return Color("#dcd0ec") if _bonus_selected() else (Color("#f0e2e8") if _wallpaper_index == DEFAULT_WALLPAPER else Color("#e0bad5"))
-	return Color("#241132")
+	if _bonus_selected(): return Color("#dcd0ec")
+	return [Color("#f6e5e8"),Color("#e9d8f8"),Color("#dce7f1"),Color("#dfeaf7"),Color("#241132")][_wallpaper_index]
 
 
 func _choose_wallpaper(index: int) -> void:
@@ -2638,6 +2807,8 @@ func _choose_wallpaper(index: int) -> void:
 	if not bonus:
 		_wallpaper_index = index
 		var config := ConfigFile.new()
+		config.load(DESKTOP_PREFS)
+		config.set_value("desktop","wallpaper_collection",WALL_COLLECTION_VERSION)
 		config.set_value("desktop","wallpaper",index)
 		config.save(DESKTOP_PREFS)
 	_desktop_wallpaper.texture = _current_wallpaper()
@@ -2689,21 +2860,20 @@ func _build_desktop() -> void:
 	_desktop_ui.add_child(time_chip)
 	time_chip.anchor_left = .078
 	time_chip.anchor_top = .042
-	time_chip.offset_right = 57
+	time_chip.offset_right = 85
 	_desktop_clock = _label("")
 	_desktop_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_desktop_clock.add_theme_color_override(&"font_color",Prism.INK if light else Color("#fff6ff"))
-	_desktop_clock.add_theme_font_size_override(&"font_size",13)
+	_desktop_clock.add_theme_font_size_override(&"font_size",21)
 	time_chip.add_child(_desktop_clock)
 
-	var desktop_exit := _desktop_button("desktop_exit","×",_desktop_ui,_close)
-	desktop_exit.z_index = 3
-	Prism.button(desktop_exit,Color("#fff5fbe4"),Color("#fffbff"),11,4)
-	desktop_exit.tooltip_text = "Закрыть ноутбук"
-	desktop_exit.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	desktop_exit.offset_left = -55
-	desktop_exit.offset_right = -22
-	desktop_exit.offset_top = 20
+	_tool_exit = _desktop_button("desktop_exit","×",self,_close)
+	_tool_exit.name = "NotebookExit"
+	_tool_exit.z_index = 4
+	_tool_exit.custom_minimum_size = Vector2(32,32)
+	Prism.button(_tool_exit,Color("#fff5fbe4"),Color("#fffbff"),11,2)
+	_tool_exit.add_theme_font_size_override("font_size",23)
+	_tool_exit.tooltip_text = "Закрыть ноутбук"
 
 	_wm = WindowManager.new()
 	_desktop_ui.add_child(_wm)

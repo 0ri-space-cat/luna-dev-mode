@@ -131,6 +131,8 @@ const FRAMES := [
 
 var _frame := 0
 var _time := 0.0
+# Final notebook screen rect is supplied by its instrument shell.
+var target_rect := Rect2()
 
 
 func present(time: float) -> void:
@@ -150,8 +152,9 @@ func zoom() -> float:
 func screen_rect() -> Rect2:
 	var ratio := minf(size.x / BASE_SIZE.x, size.y / BASE_SIZE.y)
 	var origin := (size - BASE_SIZE * ratio) * 0.5
-	var rect := Rect2(APERTURE.position.lerp(Vector2.ZERO,zoom()), APERTURE.size.lerp(BASE_SIZE,zoom()))
-	return Rect2(origin + rect.position * ratio,rect.size * ratio)
+	var start := Rect2(origin + APERTURE.position * ratio, APERTURE.size * ratio)
+	var finish := target_rect if target_rect.has_area() else Rect2(origin, BASE_SIZE * ratio)
+	return Rect2(start.position.lerp(finish.position,zoom()),start.size.lerp(finish.size,zoom()))
 
 
 func _draw() -> void:

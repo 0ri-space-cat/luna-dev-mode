@@ -7,6 +7,8 @@ var world: Node
 var notebook: Control
 var field: LineEdit
 var feedback: Label
+var last_command: Label
+var status_icon: Label
 
 func setup(view: Node, owner: Control) -> void:
 	world=view
@@ -16,40 +18,78 @@ func _ready() -> void:
 	size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation",10)
+	# One terminal sheet, not a dialogue or accumulated query log.
 	var output:=PanelContainer.new()
-	output.add_theme_stylebox_override("panel",Prism.plate(Color("#302342"),Color("#674f86"),16,15))
+	output.add_theme_stylebox_override("panel",Prism.plate(Color("#faf7fd"),Color("#d9c5e8"),16,14))
 	output.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	add_child(output)
-	feedback=Label.new()
+	var stack:=VBoxContainer.new()
+	stack.add_theme_constant_override("separation",9)
+	output.add_child(stack)
+	var command_row:=HBoxContainer.new()
+	command_row.add_theme_constant_override("separation",9)
+	stack.add_child(command_row)
+	var prompt:=_label("›",Color("#a37ac5"),20)
+	command_row.add_child(prompt)
+	last_command=_label("",Color("#654689"),15)
+	last_command.name="CurrentCommand"
+	last_command.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY
+	last_command.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	command_row.add_child(last_command)
+	var result_row:=HBoxContainer.new()
+	result_row.add_theme_constant_override("separation",7)
+	stack.add_child(result_row)
+	var indent:=Control.new()
+	indent.custom_minimum_size.x=11
+	result_row.add_child(indent)
+	status_icon=_label("",Color("#518578"),15)
+	status_icon.visible=false
+	result_row.add_child(status_icon)
+	feedback=_label("",Color("#518578"),14)
 	feedback.name="CommandFeedback"
-	feedback.text="›"
-	feedback.add_theme_color_override("font_color",Color("#e9dcff"))
-	feedback.add_theme_font_override("font",Mono)
-	feedback.add_theme_font_size_override("font_size",15)
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	output.add_child(feedback)
+	feedback.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	result_row.add_child(feedback)
+	var input_plate:=PanelContainer.new()
+	input_plate.add_theme_stylebox_override("panel",Prism.plate(Color("#fffaff"),Color("#c9b9e3"),14,6))
+	add_child(input_plate)
 	var row:=HBoxContainer.new()
-	row.add_theme_constant_override("separation",8)
-	add_child(row)
+	row.add_theme_constant_override("separation",5)
+	input_plate.add_child(row)
+	var input_prompt:=_label("›",Color("#9165be"),21)
+	input_prompt.custom_minimum_size.x=18
+	input_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	input_prompt.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	row.add_child(input_prompt)
 	field=LineEdit.new()
 	field.name="ConsoleCommand"
 	field.max_length=128
-	field.placeholder_text="Введите команду"
 	field.add_theme_font_override("font",Mono)
-	field.add_theme_font_size_override("font_size",16)
-	field.add_theme_color_override("font_color",Prism.INK)
-	field.add_theme_color_override("font_placeholder_color",Prism.MUTED)
-	field.add_theme_color_override("caret_color",Prism.INK)
-	field.add_theme_stylebox_override("normal",Prism.plate(Prism.PAPER,Prism.EDGE,12,10))
-	field.add_theme_stylebox_override("focus",Prism.plate(Prism.PAPER,Prism.VIOLET,12,10))
+	field.add_theme_font_size_override("font_size",15)
+	field.add_theme_color_override("font_color",Color("#654689"))
+	field.add_theme_color_override("caret_color",Color("#a37ac5"))
+	field.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+	field.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 	field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	field.text_submitted.connect(_submit)
 	row.add_child(field)
 	var execute:=Button.new()
-	execute.text="Ввод"
+	execute.name="ExecuteCommand"
+	execute.text="↵"
+	execute.custom_minimum_size=Vector2(37,34)
+	execute.add_theme_font_size_override("font_size",20)
 	execute.pressed.connect(func(): _submit(field.text))
-	Prism.button(execute,Prism.SELECTED)
+	Prism.button(execute,Color("#dfcef2"),Color("#c1a6e2"),10,3)
 	row.add_child(execute)
+
+func _label(value:String, color:Color, points:int) -> Label:
+	var line:=Label.new()
+	line.text=value
+	line.add_theme_font_override("font",Mono)
+	line.add_theme_font_size_override("font_size",points)
+	line.add_theme_color_override("font_color",color)
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return line
 
 # An explicit finite parser. Unknown names are intentionally not disclosed in
 # errors; the known command grants only the current unique wand's mode, not
@@ -70,12 +110,21 @@ func _eligible() -> bool:
 
 func _submit(command: String) -> void:
 	if not _eligible(): return
+	if command.strip_edges().is_empty(): return
+	last_command.text=command.strip_edges()
+	status_icon.visible=true
 	var tokens:=command.strip_edges().to_upper().replace("\t"," ").split(" ",false)
 	var level:=wand_level(tokens)
 	if not level.is_empty() and world.access.set_wand_mode(level):
 		if is_instance_valid(world.meta_host): world.meta_host.refresh_cursor_limit()
 		feedback.text="OK    WAND_LEVEL = "+world.access.wand_mode
-		field.clear()
+		status_icon.text="✓"
+		status_icon.add_theme_color_override("font_color",Color("#518578"))
+		feedback.add_theme_color_override("font_color",Color("#518578"))
 	else:
 		feedback.text="Команда отклонена."
+		status_icon.text="×"
+		status_icon.add_theme_color_override("font_color",Color("#ab5276"))
+		feedback.add_theme_color_override("font_color",Color("#ab5276"))
+	field.clear()
 	field.grab_focus()
