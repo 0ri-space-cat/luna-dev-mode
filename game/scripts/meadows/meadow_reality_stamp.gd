@@ -228,7 +228,9 @@ func present_glow() -> void:
 			if is_instance_valid(light): light.enabled=false
 			continue
 		var bounds:=_visible_light_bounds(art)
-		var center:=bounds.position+bounds.size*Vector2(.5,.44)
+		# The head/ears raise the painted bounds well above the visual torso.
+		# Place the source near the center of the mass, not high on the back.
+		var center:=bounds.position+bounds.size*Vector2(.5,.58)
 		var anchor:=body.to_local(art.to_global(center))
 		var extent: Vector2=bounds.size*art.scale.abs()
 		var diameter:=maxf(extent.x,extent.y)

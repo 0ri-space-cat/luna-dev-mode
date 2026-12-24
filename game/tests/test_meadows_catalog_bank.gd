@@ -126,6 +126,14 @@ func _test():
 	assert(is_instance_valid(rim) and rim.visible and rim.get_parent()==m._visual_for_target(born.entity_id))
 	assert(rim.material.get_shader_parameter("glow_mode"))
 	assert(not m._fox.has_active_ability("GLOW"))
+	# New entity ID, same rendering law; no special-case for the original fox.
+	stamp.present_glow()
+	var born_art:Sprite2D=m._visual_for_target(born.entity_id)
+	var born_bounds:Rect2=stamp._visible_light_bounds(born_art)
+	var born_light:PointLight2D=born.get_meta(&"meadow_world_glow")
+	var born_center:Vector2=born_art.to_local(born_light.global_position)
+	assert(((born_center-born_bounds.position)/born_bounds.size).distance_to(Vector2(.5,.58))<.001)
+	assert(born_light.enabled)
 	if not proof.is_empty():
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(proof.path_join("02-born.png"))==OK)

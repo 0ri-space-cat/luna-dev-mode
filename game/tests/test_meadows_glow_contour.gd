@@ -14,6 +14,7 @@ func capture(label: String) -> void:
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_png(path.path_join(label+".png"))==OK)
 func check(body: Node) -> Node2D:
+	world.utility_artifacts.reality_stamp.present_glow()
 	var art: Sprite2D=world._visual_for_target(body.entity_id)
 	var rim: Node2D=body.get_meta(&"meadow_ability_rim")
 	assert(is_instance_valid(rim) and rim.visible and rim.get_parent()==art)
@@ -37,6 +38,11 @@ func check(body: Node) -> Node2D:
 		assert(self_light.color.b<self_light.color.r)
 		assert(is_equal_approx(world_light.energy,1.05))
 	assert(art.get_rect().has_point(art.to_local(world_light.global_position)))
+	var visible_bounds: Rect2=world.utility_artifacts.reality_stamp._visible_light_bounds(art)
+	var center: Vector2=art.to_local(world_light.global_position)
+	assert(((center-visible_bounds.position)/visible_bounds.size).distance_to(Vector2(.5,.58))<.001)
+	if world.daylight.night_mix>.8:
+		assert(body._ability_glow.global_position.is_equal_approx(world_light.global_position))
 	assert(not body.has_meta(&"meadow_ability_bloom"))
 	return rim
 func _test() -> void:
