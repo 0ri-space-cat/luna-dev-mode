@@ -65,6 +65,7 @@ func mount_lamp(body: Body) -> void:
 	_lamp_light.energy = .85
 	_lamp_light.position = Vector2(32,-128)
 	lamp.add_child(_lamp_light)
+	_lamp_light.add_to_group(&"surface_illumination")
 	_lamp_emission = Sprite2D.new()
 	_lamp_emission.texture = _lamp_light.texture
 	_lamp_emission.position = _lamp_light.position
@@ -252,6 +253,7 @@ func present_glow() -> void:
 			light.color=Color("#ffeeab")
 			light.range_item_cull_mask=WORLD_GLOW_MASK
 			body.add_child(light)
+			light.add_to_group(&"surface_illumination")
 			body.set_meta(&"meadow_world_glow",light)
 		light.enabled=true
 		light.position=anchor

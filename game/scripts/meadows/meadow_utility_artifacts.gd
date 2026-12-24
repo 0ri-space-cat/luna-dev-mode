@@ -132,6 +132,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	lantern_light.texture_scale = .83
 	lantern_light.enabled = false
 	lantern_sprite.add_child(lantern_light)
+	lantern_light.add_to_group(&"surface_illumination")
 	var switches := OS.get_cmdline_user_args()
 	if "--qa-scanner-ui" in switches and view.developer_demo:
 		_open_scanner_review.call_deferred()

@@ -17,6 +17,8 @@ const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PrismPaneMotion = preload("res://scripts/meadows/prism_pane_motion.gd")
 const PrismGlassFX = preload("res://assets/meadows_slice/fx/prism_glass.gdshader")
 const PrismGlassArt = preload("res://assets/meadows_slice/fx/prism_lens_generated.webp")
+const DarkMusic = preload("res://scripts/runtime2d/dark_music_inscription_2d.gd")
+const SurfaceIllumination = preload("res://scripts/runtime2d/surface_illumination_2d.gd")
 const PrismInscription = preload("res://scripts/runtime2d/prism_inscription_2d.gd")
 const UtilityArtifacts = preload("res://scripts/meadows/meadow_utility_artifacts.gd")
 var utility_artifacts: UtilityArtifacts
@@ -205,6 +207,7 @@ var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
 var _body_contacts := BodyContacts.new()
+@onready var _dark_music_inscriptions := get_node_or_null("DarkMusicInscriptions") as Node2D
 @onready var _prism_inscriptions := get_node_or_null("PrismInscriptions") as Node2D
 
 func _ready() -> void:
@@ -819,6 +822,21 @@ func _sync_prism_inscriptions(dt: float) -> void:
 				_prism_zoom, _pane_motion.center, _pane_motion.tilt)
 
 
+func _sync_dark_music_inscriptions(dt: float, available := true) -> void:
+	if not is_instance_valid(_dark_music_inscriptions): return
+	var reading: bool = available and is_instance_valid(actor) and not actor.stowed \
+		and observer.luna_eyes_open and not _underside_figure_active
+	var ambient := SurfaceIllumination.outdoor_ambient(daylight.night_mix)
+	var lights: Array[Node] = []
+	for source: Node in get_tree().get_nodes_in_group(SurfaceIllumination.GROUP):
+		if is_ancestor_of(source): lights.append(source)
+	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
+	for child: Node in _dark_music_inscriptions.get_children():
+		var sign := child as DarkMusic
+		if sign != null:
+			sign.present(reading and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),ambient,lights,dt)
+
+
 func _can_use_turtle_palette_panel() -> bool:
 	return (is_instance_valid(_turtle_palette_panel) and _target.is_empty() and not hud.surveying
 		and not (is_instance_valid(notebook) and notebook.has_focus_mode())
@@ -888,6 +906,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(luna_door):
 		luna_door.present()
 		if luna_door.running():
+			_sync_dark_music_inscriptions(dt,false)
 			if is_instance_valid(_underside_view) and _underside_figure_active:
 				_underside_view.suspend()
 				_underside_figure_active=false
@@ -909,6 +928,7 @@ func _process(dt: float) -> void:
 		_sync_loose_item_art(dt)
 		_sync_dormant_creatures(dt)
 		if is_instance_valid(utility_artifacts): utility_artifacts.step()
+		_sync_dark_music_inscriptions(dt,false)
 		_portal_hint.hide()
 		_clear_target_preview()
 		return
@@ -934,6 +954,7 @@ func _process(dt: float) -> void:
 		var luna_grip: Vector2 = moon.get_global_transform_with_canvas()*Vector2(15,-60-actor.motion.elevation)
 		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
 		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
+	_sync_dark_music_inscriptions(dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	_step_self_hack(dt)

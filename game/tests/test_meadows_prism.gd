@@ -124,7 +124,11 @@ func _test() -> void:
 	assert(first._age > first.LENS_OPEN_SECONDS)
 	assert(scene._prism_glass.visible and scene._glass_strength == 1.0)
 	assert(scene._prism_glass.mouse_filter == Control.MOUSE_FILTER_IGNORE)
-	assert(scene._prism_glass.get_parent().layer < scene.hud.get_parent().layer)
+	# HUD may be nested in the established underside CanvasGroup.
+	var hud_canvas: Node = scene.hud.get_parent()
+	while hud_canvas != null and not hud_canvas is CanvasLayer:
+		hud_canvas = hud_canvas.get_parent()
+	assert(hud_canvas is CanvasLayer and scene._prism_glass.get_parent().layer < hud_canvas.layer)
 	assert(first.INK == Color.WHITE)
 	assert(scene._prism_glass.material.get_shader_parameter("pane_art") is Texture2D)
 	assert(first.material.get_shader_parameter("pane_window") is Texture2D)
