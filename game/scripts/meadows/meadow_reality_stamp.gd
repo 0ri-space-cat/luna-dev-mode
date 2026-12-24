@@ -4,6 +4,8 @@ const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd"
 const DURATION := 90.0
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const NIGHT_BEARER_MASK := 2
+const WORLD_GLOW_MASK := 4
+const MAX_LIGHT_POSES := 128
 const LAMP_ART = preload("res://assets/meadows_slice/world/stamp-lamp.webp")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const GlowContour = preload("res://scripts/meadows/meadow_target_preview.gd")
@@ -15,10 +17,18 @@ var _lamp_light: PointLight2D
 var _lamp_emission: Sprite2D
 var _lamp_art: Sprite2D
 var _lamp_base_size := 1.0
+var _world_light_texture: GradientTexture2D
+var _light_poses := {}
 
 func _init(owner: Node, service) -> void:
 	view = owner
 	bank = service
+	# All outdoor painted scenery can receive the same real Godot light.
+	# Keep layer 1 for the ordinary lamp and lantern.
+	for art: Sprite2D in view._daylight_backgrounds + view._fall_frames:
+		art.light_mask |= WORLD_GLOW_MASK
+	if is_instance_valid(view.tree_visual):
+		view.tree_visual.light_mask |= WORLD_GLOW_MASK
 
 func setup_lamp() -> void:
 	# A physical scene donor, not preloaded QA inventory.
@@ -161,52 +171,92 @@ func tick(dt: float) -> void:
 	present_glow()
 
 
+# Frame-specific alpha bounds keep the emitter in the creature's real painted
+# body, not at its collision foot, transparent padding or ground contact.
+func _visible_light_bounds(art: Sprite2D) -> Rect2:
+	var tex := art.texture
+	var region := Rect2(Vector2.ZERO,tex.get_size())
+	if art.region_enabled:
+		region=art.region_rect
+	elif art.hframes>1 or art.vframes>1:
+		var frame_size:=region.size/Vector2(art.hframes,art.vframes)
+		region=Rect2(Vector2(art.frame_coords)*frame_size,frame_size)
+	var key:=str(tex.get_instance_id())+":"+str(region)
+	if not _light_poses.has(key):
+		var uv:=Rect2(Vector2.ZERO,Vector2.ONE)
+		var image:=tex.get_image()
+		if image!=null and not image.is_empty():
+			if image.is_compressed(): image.decompress()
+			var r:=Rect2i(region).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
+			if r.has_area():
+				var crop:=image.get_region(r)
+				var used:=crop.get_used_rect()
+				if used.has_area(): uv=Rect2(Vector2(used.position)/Vector2(r.size),Vector2(used.size)/Vector2(r.size))
+		if _light_poses.size()>=MAX_LIGHT_POSES: _light_poses.erase(_light_poses.keys()[0])
+		_light_poses[key]=uv
+	var uv: Rect2=_light_poses[key]
+	if art.flip_h: uv.position.x=1.0-uv.end.x
+	if art.flip_v: uv.position.y=1.0-uv.end.y
+	var bounds:=art.get_rect()
+	return Rect2(bounds.position+uv.position*bounds.size,uv.size*bounds.size)
+
+
 func present_glow() -> void:
+	var darkness: float = view.daylight.night_mix if is_instance_valid(view.daylight) else 0.0
+	var night := smoothstep(.03,.82,darkness)
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		if not is_instance_valid(body): continue
-		var emits: bool = body.emits_local_light()
-		if not emits and not body.has_meta(&"meadow_ability_rim") and not is_instance_valid(body._ability_glow): continue
 		var art: Sprite2D = view._visual_for_target(id)
-		var darkness: float = view.daylight.night_mix if is_instance_valid(view.daylight) else 0.0
-		# The shared runtime still owns the ability and semantic light source;
-		# on authored Meadows sprites, do not cast that generic RGB-additive
-		# light onto the owner or the daylight ground. The lamp has its own lamp
-		# presentation and is deliberately not outlined.
+		var emits: bool = body.emits_local_light()
+		var active: bool = id != LAMP_ID and emits and not body.stowed \
+			and is_instance_valid(art) and art.texture!=null and art.is_visible_in_tree()
+		# Separate masks allow the scene light to fall on the terrain and
+		# other bodies, never on its own pigments. Self-light is bounded.
+		if is_instance_valid(art):
+			art.light_mask = (art.light_mask | NIGHT_BEARER_MASK) & ~WORLD_GLOW_MASK if active \
+				else (art.light_mask | WORLD_GLOW_MASK) & ~NIGHT_BEARER_MASK
 		if is_instance_valid(body._ability_glow) and (is_instance_valid(art) or id == LAMP_ID):
 			if body._ability_glow.get_parent() == body._marker: body._ability_glow.reparent(body,false)
 			body._ability_glow.range_item_cull_mask = 0
 		var rim: GlowContour = body.get_meta(&"meadow_ability_rim") as GlowContour if body.has_meta(&"meadow_ability_rim") else null
-		var bloom: GlowContour = body.get_meta(&"meadow_ability_bloom") as GlowContour if body.has_meta(&"meadow_ability_bloom") else null
-		var active: bool = id != LAMP_ID and emits and not body.stowed \
-			and is_instance_valid(art) and art.is_visible_in_tree()
-		if is_instance_valid(art):
-			art.light_mask = art.light_mask | NIGHT_BEARER_MASK if active and darkness > .03 else art.light_mask & ~NIGHT_BEARER_MASK
+		var light: PointLight2D = body.get_meta(&"meadow_world_glow") as PointLight2D if body.has_meta(&"meadow_world_glow") else null
 		if not active:
 			if is_instance_valid(rim): rim.hide()
-			if is_instance_valid(bloom): bloom.hide()
+			if is_instance_valid(light): light.enabled=false
 			continue
-		if darkness > .03 and is_instance_valid(body._ability_glow):
+		var bounds:=_visible_light_bounds(art)
+		var center:=bounds.position+bounds.size*Vector2(.5,.44)
+		var anchor:=body.to_local(art.to_global(center))
+		var extent: Vector2=bounds.size*art.scale.abs()
+		var diameter:=maxf(extent.x,extent.y)
+		if is_instance_valid(body._ability_glow) and night>.001:
 			var source: PointLight2D = body._ability_glow
 			source.range_item_cull_mask = NIGHT_BEARER_MASK
-			source.energy = .24 * smoothstep(.03,.82,darkness)
-			# The light hits only the marked creature art, not the ground.
-			source.position = body.to_local(art.to_global(art.get_rect().get_center()))
-			var extent: Vector2 = art.get_rect().size * art.scale.abs()
-			source.texture_scale = maxf(.5, maxf(extent.x,extent.y)/source.texture.get_width()*1.7)
-		if not is_instance_valid(bloom):
-			bloom = GlowContour.new()
-			bloom.name = "AbilityGlowBloom"
-			art.add_child(bloom)
-			art.move_child(bloom,0)
-			body.set_meta(&"meadow_ability_bloom",bloom)
-		bloom.present_bloom(art,view._shown_body_size(body),darkness)
+			source.energy = .43 * night
+			source.position = anchor
+			source.texture_scale = maxf(.5,diameter/source.texture.get_width()*1.7)
+		if not is_instance_valid(light):
+			if _world_light_texture==null: _world_light_texture=view.utility_artifacts._halo()
+			light=PointLight2D.new()
+			light.name="CreatureWorldLight"
+			light.texture=_world_light_texture
+			light.color=Color("#ffeeab")
+			light.range_item_cull_mask=WORLD_GLOW_MASK
+			body.add_child(light)
+			body.set_meta(&"meadow_world_glow",light)
+		light.enabled=true
+		light.position=anchor
+		# Same soft radial falloff as the approved lamp; scale and emission
+		# power follow the real body. No opaque disk, no screen-space bloom.
+		light.texture_scale=clampf(diameter*2.55/float(light.texture.get_width()),.45,3.8)
+		light.energy=lerpf(.035,1.05,night)
 		if not is_instance_valid(rim):
 			rim = GlowContour.new()
 			rim.name = "AbilityGlowContour"
 			art.add_child(rim)
 			body.set_meta(&"meadow_ability_rim",rim)
-		rim.present_glow(art,view._shown_body_size(body))
+		rim.present_glow(art,view._shown_body_size(body),night)
 
 func restore_marks(saved: Dictionary) -> bool:
 	var row := current()
