@@ -121,6 +121,10 @@ func _test():
 	assert(bank.amount(holder,"GLOW")==0 and born.has_active_ability("GLOW"))
 	assert(born.record.get_component("ABILITY_SET").instances.keys()==[glow])
 	assert(born.emits_local_light() and is_instance_valid(born._ability_glow) and born._ability_glow.enabled)
+	assert(born._ability_glow.range_item_cull_mask==0)
+	var rim: Node2D=born.get_meta(&"meadow_ability_rim")
+	assert(is_instance_valid(rim) and rim.visible and rim.get_parent()==m._visual_for_target(born.entity_id))
+	assert(rim.material.get_shader_parameter("glow_mode"))
 	assert(not m._fox.has_active_ability("GLOW"))
 	if not proof.is_empty():
 		await RenderingServer.frame_post_draw
@@ -142,7 +146,7 @@ func _test():
 	await process_frame
 	await drag(panel._entries[0].button.get_global_rect().get_center(),panel._bank_rows.get_child(0).get_global_rect().get_center())
 	assert(bank.amount(holder,"GLOW")==1 and not born.has_active_ability("GLOW"))
-	assert(not born.emits_local_light())
+	assert(not born.emits_local_light() and not rim.visible)
 	key(KEY_ESCAPE)
 	await frames(2)
 	# Revalidate the point at the end of printing: a blocked spawn leaves the bank intact.

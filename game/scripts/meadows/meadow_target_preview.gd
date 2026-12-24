@@ -21,6 +21,14 @@ func present(art: Sprite2D, color: Color, body_scale: float) -> void:
 	present_fixed(art, color, stroke_width(body_scale))
 
 
+func present_glow(art: Sprite2D, body_scale: float) -> void:
+	# Pixel-space glow follows the same exact pose registration as the
+	# selection contour, including flipped cels, region bounds and tail motion.
+	_ink.set_shader_parameter(&"glow_mode",true)
+	var radius := clampf(10.5 * pow(maxf(.5,body_scale),.34),8.0,21.0)
+	present_fixed(art,Color("#fff1b7"),radius,.28)
+
+
 func present_fixed(art: Sprite2D, color: Color, radius: float, edge_softness := .15) -> void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
 		hide()

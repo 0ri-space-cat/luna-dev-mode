@@ -10,6 +10,8 @@ uniform vec4 ink : source_color = vec4(1.0);
 uniform float stroke_width_px = 4.8;
 uniform float edge_softness = 0.15;
 uniform bool fox_motion = false;
+// Separate visual mode for the GLOW ability. The normal hacking stroke is unchanged.
+uniform bool glow_mode = false;
 uniform vec3 motion = vec3(0.0);
 varying vec2 local_pos;
 
@@ -47,9 +49,23 @@ void fragment() {
 	float center = silhouette(sample_at);
 	// One solid stroke, no halo. Only antialias the outer raster edge.
 	float coverage = 0.0;
-	if (center < 0.995) {
+	if (glow_mode && center < 0.995) {
+		// Nested soft falloffs follow alpha edges, including the animated tail.
+		// No addition to the sprite's RGB and no radial disk on the floor.
+		float rim = around(sample_at, stroke_width_px * 0.23 * x, stroke_width_px * 0.23 * y);
+		float middle = max(rim, around(sample_at, stroke_width_px * 0.47 * x, stroke_width_px * 0.47 * y));
+		float haze = max(middle, around(sample_at, stroke_width_px * 0.74 * x, stroke_width_px * 0.74 * y));
+		float outer = max(haze, around(sample_at, stroke_width_px * x, stroke_width_px * y));
+		float inner = smoothstep(0.10, 0.92, rim);
+		float soft = smoothstep(0.10, 0.94, middle);
+		float veil = smoothstep(0.03, 0.97, haze);
+		float far = smoothstep(0.03, 0.97, outer);
+		coverage = (0.86 * inner + 0.37 * max(soft-inner,0.0) + 0.16 * max(veil-soft,0.0) + 0.045 * max(far-veil,0.0)) * (1.0-center);
+		vec3 hue = mix(vec3(1.0,0.88,0.52),ink.rgb,inner);
+		COLOR = vec4(hue,coverage * ink.a);
+	} else if (!glow_mode && center < 0.995) {
 		float dilated = around(sample_at, stroke_width_px*x, stroke_width_px*y);
 		coverage = smoothstep(0.5 - edge_softness, 0.5 + edge_softness, dilated);
 	}
-	COLOR = vec4(ink.rgb, coverage * ink.a);
+	if (!glow_mode || center >= 0.995) { COLOR = vec4(ink.rgb, coverage * ink.a); }
 }

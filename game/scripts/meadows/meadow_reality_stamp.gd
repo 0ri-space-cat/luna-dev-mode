@@ -5,6 +5,7 @@ const DURATION := 90.0
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const LAMP_ART = preload("res://assets/meadows_slice/world/stamp-lamp.webp")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const GlowContour = preload("res://scripts/meadows/meadow_target_preview.gd")
 var view: Node
 var bank
 var marks := {}
@@ -156,12 +157,35 @@ func tick(dt: float) -> void:
 		var lit := lamp.has_active_ability("GLOW")
 		_lamp_light.enabled = lit
 		_lamp_emission.visible = lit
+	present_glow()
+
+
+func present_glow() -> void:
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
-		if is_instance_valid(body) and is_instance_valid(body._ability_glow):
-			# Meadows fauna hide the generic marker; keep actual light visible.
+		if not is_instance_valid(body): continue
+		var emits: bool = body.emits_local_light()
+		if not emits and not body.has_meta(&"meadow_ability_rim") and not is_instance_valid(body._ability_glow): continue
+		var art: Sprite2D = view._visual_for_target(id)
+		# The shared runtime still owns the ability and semantic light source;
+		# on authored Meadows sprites, do not cast that generic RGB-additive
+		# light onto the owner or the daylight ground. The lamp has its own lamp
+		# presentation and is deliberately not outlined.
+		if is_instance_valid(body._ability_glow) and (is_instance_valid(art) or id == LAMP_ID):
 			if body._ability_glow.get_parent() == body._marker: body._ability_glow.reparent(body,false)
-			body._ability_glow.position = Vector2(0,-body.motion.elevation-body.body_height()*.5)
+			body._ability_glow.range_item_cull_mask = 0
+		var rim: GlowContour = body.get_meta(&"meadow_ability_rim") as GlowContour if body.has_meta(&"meadow_ability_rim") else null
+		var active: bool = id != LAMP_ID and emits and not body.stowed \
+			and is_instance_valid(art) and art.is_visible_in_tree()
+		if not active:
+			if is_instance_valid(rim): rim.hide()
+			continue
+		if not is_instance_valid(rim):
+			rim = GlowContour.new()
+			rim.name = "AbilityGlowContour"
+			art.add_child(rim)
+			body.set_meta(&"meadow_ability_rim",rim)
+		rim.present_glow(art,view._shown_body_size(body))
 
 func restore_marks(saved: Dictionary) -> bool:
 	var row := current()

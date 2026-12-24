@@ -450,6 +450,7 @@ func toggle_lantern() -> bool:
 
 
 func step() -> void:
+	reality_stamp.present_glow()
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
 		clock_panel.hide()
 	_sync_lantern()
