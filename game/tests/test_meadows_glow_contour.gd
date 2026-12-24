@@ -27,6 +27,15 @@ func check(body: Node) -> Node2D:
 	assert(is_instance_valid(world_light) and world_light.enabled and world_light.get_parent()==body)
 	assert(world_light.range_item_cull_mask==world.utility_artifacts.reality_stamp.WORLD_GLOW_MASK)
 	assert((art.light_mask & world_light.range_item_cull_mask)==0)
+	if world.daylight.night_mix>.8:
+		var self_light: PointLight2D=body._ability_glow
+		var bounds: Rect2=world.utility_artifacts.reality_stamp._visible_light_bounds(art)
+		var extent:Vector2=bounds.size*art.scale.abs()
+		var diameter:float=maxf(extent.x,extent.y)
+		assert(self_light.texture_scale*self_light.texture.get_width()>=diameter*2.75)
+		assert(self_light.energy>.43 and self_light.energy<.5)
+		assert(self_light.color.b<self_light.color.r)
+		assert(is_equal_approx(world_light.energy,1.05))
 	assert(art.get_rect().has_point(art.to_local(world_light.global_position)))
 	assert(not body.has_meta(&"meadow_ability_bloom"))
 	return rim

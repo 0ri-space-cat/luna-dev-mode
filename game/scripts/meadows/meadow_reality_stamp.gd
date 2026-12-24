@@ -235,9 +235,13 @@ func present_glow() -> void:
 		if is_instance_valid(body._ability_glow) and night>.001:
 			var source: PointLight2D = body._ability_glow
 			source.range_item_cull_mask = NIGHT_BEARER_MASK
-			source.energy = .43 * night
+			# Broader, gently lifted self-light reaches the paws and tail, rather
+			# than only brightening the center. Counter the blue night ambient
+			# with a restrained warm tint; the world-light and rim are unchanged.
+			source.energy = .49 * night
+			source.color = Color(1.0,.96,.58)
 			source.position = anchor
-			source.texture_scale = maxf(.5,diameter/source.texture.get_width()*1.7)
+			source.texture_scale = maxf(.5,diameter/source.texture.get_width()*2.8)
 		if not is_instance_valid(light):
 			if _world_light_texture==null: _world_light_texture=view.utility_artifacts._halo()
 			light=PointLight2D.new()
