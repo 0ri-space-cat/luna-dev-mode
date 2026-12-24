@@ -1,6 +1,7 @@
 extends Control
 ## Astral sunrise wallpaper, approved four-icon rail, and the softly rounded light chrome from 01.
-## This is entirely fictional: no host desktop, messages, file system or OS APIs.
+## Only the game is interactive. The other three icons are scenic decoration,
+## not applications or a second version of Yuki’s notebook.
 const WALL: Texture2D = preload("res://assets/meadows_slice/ui/desktop/astral-sunrise.webp")
 const ICONS: Array[Texture2D] = [preload("res://assets/meadows_slice/ui/desktop/icon-game.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-notes.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-messages.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-settings.webp")]
 const TEAR_FRAMES: Array[Texture2D] = [
@@ -14,7 +15,6 @@ const TEAR_FRAMES: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/desktop/tear/tear-07.png")]
 const NAMES := ["LUNA: DEV MODE","Заметки","Сообщения","Настройки"]
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const Prefs = preload("res://scripts/meadows/meadow_display_preferences.gd")
 const INK := Color("#7650a8")
 const PALE := Color("#fff0f8")
 var host: Control
@@ -24,10 +24,8 @@ var _overlay: Control
 var _panel: PanelContainer
 var _heading: Label
 var _content: VBoxContainer
-var _note: TextEdit
 var _was_paused := false
 var _open_app := -1
-var _notes_path := Prefs.PATH
 var tabs: Array[Button] = []
 var menu_items: Array[Button] = []
 var _menu_overlay: Control
@@ -44,9 +42,8 @@ var _tear_frame := 0
 var _tear_view:=TextureRect.new()
 var _window_chrome:=Control.new()
 
-func setup(owner: Control,preferences_path: String) -> void:
+func setup(owner: Control,_preferences_path: String) -> void:
 	host = owner
-	_notes_path = preferences_path
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -69,13 +66,16 @@ func setup(owner: Control,preferences_path: String) -> void:
 		button.texture_disabled=ICONS[i]
 		button.ignore_texture_size = true
 		button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if i==0 else Control.CURSOR_ARROW
 		button.focus_mode = Control.FOCUS_NONE
-		button.tooltip_text = NAMES[i]
+		button.tooltip_text = NAMES[i] if i==0 else ""
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if i==0 else Control.MOUSE_FILTER_IGNORE
+		button.disabled=i!=0
 		add_child(button)
-		button.pressed.connect(_open.bind(i))
-		button.mouse_entered.connect(queue_redraw)
-		button.mouse_exited.connect(queue_redraw)
+		if i==0:
+			button.pressed.connect(_open.bind(i))
+			button.mouse_entered.connect(queue_redraw)
+			button.mouse_exited.connect(queue_redraw)
 		buttons.append(button)
 	_make_panel()
 	_make_menu_bar()
@@ -164,7 +164,7 @@ func _draw() -> void:
 		var rail := Rect2(buttons[0].position-Vector2(9,10),Vector2(buttons[0].size.x+18,buttons[3].position.y+buttons[3].size.y-buttons[0].position.y+20))
 		_rounded(rail,22,Color(0.95,0.87,1.0,.38),Color(0.98,0.90,1,.8),2)
 		for i in buttons.size():
-			if (i == 0 and not game_minimized) or buttons[i].is_hovered():
+			if i == 0 and (not game_minimized or buttons[i].is_hovered()):
 				var r := Rect2(buttons[i].position,buttons[i].size).grow(4)
 				_rounded(r,18,Color(1.0,.98,.85,.58),Color("#fff4b7") if i==0 and not game_minimized else Color("#fef5ff"),2)
 			if i==0 and not game_minimized:
@@ -243,66 +243,29 @@ func is_app_open() -> bool:
 
 func set_interaction_enabled(enabled: bool) -> void:
 	interaction_enabled=enabled
-	for button in buttons:
-		button.disabled=not enabled
+	for i in buttons.size():
+		buttons[i].disabled=i!=0 or not enabled
 	for tab in tabs:
 		tab.disabled=not enabled
 	if not enabled and is_menu_open(): close_menu()
 	if not enabled and is_app_open(): close_app()
 
 func _open(index: int) -> void:
-	if not visible or not interaction_enabled or not is_instance_valid(host.world): return
-	if host.closed and index==0:
+	if index!=0 or not visible or not interaction_enabled or not is_instance_valid(host.world): return
+	if host.closed:
 		host.reopen_window()
 		return
 	if is_app_open(): close_app()
-	if index==0:
-		host.restore_window()
-		if get_tree().paused and host.world._pause_menu.visible: host.world._resume_meadows()
-		host.frame.grab_focus()
-		return
-	if index==3:
-		if host.closed: return
-		host.restore_window()
-		if not get_tree().paused: host.world._pause_meadows()
-		if host.world._pause_menu.visible: host.world._pause_menu._show_settings(true)
-		return
-	for child in _content.get_children():
-		_content.remove_child(child)
-		child.queue_free()
-	_note=null
-	_open_app=index
-	_heading.text=NAMES[index]
-	if index==1:
-		_note=TextEdit.new()
-		_note.text=Prefs.read_notes(_notes_path)
-		_note.placeholder_text="Запиши свою мысль…"
-		_note.custom_minimum_size=Vector2(410,205)
-		_note.size_flags_vertical=Control.SIZE_EXPAND_FILL
-		_note.add_theme_font_size_override("font_size",19)
-		_note.add_theme_color_override("font_color",INK)
-		_note.add_theme_color_override("caret_color",INK)
-		var sheet := StyleBoxFlat.new()
-		sheet.bg_color=Color("#fdfaff")
-		sheet.set_corner_radius_all(8)
-		sheet.content_margin_left=12
-		sheet.content_margin_right=12
-		sheet.content_margin_top=12
-		_note.add_theme_stylebox_override("normal",sheet)
-		_content.add_child(_note)
-	else:
-		var empty := Label.new()
-		empty.text="Нет сообщений"
-		empty.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		empty.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		empty.size_flags_vertical=Control.SIZE_EXPAND_FILL
-		empty.add_theme_font_size_override("font_size",20)
-		empty.add_theme_color_override("font_color",INK)
-		_content.add_child(empty)
-	_was_paused=get_tree().paused
-	if not host.outside: get_tree().paused=true
-	_overlay.show()
-	if is_instance_valid(_note): _note.grab_focus()
+	host.restore_window()
+	if get_tree().paused and host.world._pause_menu.visible: host.world._resume_meadows()
+	host.frame.grab_focus()
+
+# Game settings belong to its own game menu, never to the decorative rail.
+func _open_game_settings() -> void:
+	if host.closed or not interaction_enabled: return
+	host.restore_window()
+	if not get_tree().paused: host.world._pause_meadows()
+	if host.world._pause_menu.visible: host.world._pause_menu._show_settings(true)
 
 func confirm_close() -> void:
 	if not interaction_enabled or host.closed: return
@@ -311,7 +274,6 @@ func confirm_close() -> void:
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
-	_note=null
 	_open_app=4
 	_heading.text="Закрыть игру?"
 	var description:=Label.new()
@@ -344,7 +306,6 @@ func confirm_close() -> void:
 
 func close_app() -> void:
 	if not is_app_open(): return
-	if is_instance_valid(_note): Prefs.write_notes(_note.text,_notes_path)
 	_overlay.hide()
 	_open_app=-1
 	get_tree().paused=_was_paused
@@ -448,7 +409,7 @@ func _show_menu(index: int) -> void:
 	match index:
 		0: entries=[["Настройки","settings"],["Сохранить…","save"],["Загрузить…","load"],["Выход в меню","exit"]]
 		1: entries=[["Полный экран","full"],["Оконный режим","window"],["Свернуть игру","minimize"]]
-		2: entries=[["LUNA: DEV MODE","game"],["Заметки","notes"],["Сообщения","messages"],["Настройки","settings"]]
+		2: entries=[["LUNA: DEV MODE","game"]]
 	for entry in entries:
 		var row := Button.new()
 		row.text=entry[0]
@@ -491,9 +452,7 @@ func _choose_menu(action: String) -> void:
 	close_menu()
 	match action:
 		"continue","game": _open(0)
-		"notes": _open(1)
-		"messages": _open(2)
-		"settings": _open(3)
+		"settings": _open_game_settings()
 		"full": host.set_display_mode("FULLSCREEN")
 		"window": host.set_display_mode("WINDOWED")
 		"minimize": host.minimize_window()

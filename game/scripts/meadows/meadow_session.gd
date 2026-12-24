@@ -37,6 +37,7 @@ var _outside_height := 0.0
 var _outside_return_pause := false
 var _previous_world_pos := Vector2.INF
 var _previous_inside := false
+var _last_layout_size := Vector2.ZERO
 var _tear_fall := -1.0
 var _tear_from := Vector2.ZERO
 var _tear_destination := Vector2.ZERO
@@ -129,6 +130,16 @@ func _layout() -> void:
 	_previous_inside=false
 	_reverse_tear.position=_reverse_tear_rect().position
 	_reverse_tear.size=_reverse_tear_rect().size
+	if outside and size!=_last_layout_size:
+		if _tear_fall<0:
+			# An actual viewport resize must not strand Luna beyond the desktop.
+			_outside_pos=_clamp_outside(_outside_pos)
+			world.moon.position=_outside_pos
+		else:
+			# Re-anchor the visual transition to the resized tear itself.
+			if _last_layout_size.x>0 and _last_layout_size.y>0: _tear_from*=size/_last_layout_size
+			_tear_destination=_reverse_tear_rect().get_center() if _tear_returning else desktop.tear_rect().get_center()
+	_last_layout_size=size
 
 func _paint_title_bar() -> void:
 	if not is_instance_valid(title_bar): return
@@ -423,18 +434,27 @@ func _outside_interact() -> void:
 			if closed: reopen_window()
 			else: restore_window()
 		return
-	var red:=_outside_hit_distance(window_buttons[0].get_global_rect().get_center())
-	var yellow:=_outside_hit_distance(window_buttons[1].get_global_rect().get_center())
-	if red<=32.0 and red<=yellow:
-		close_virtual_game(true)
-	elif yellow<=32.0:
-		# Luna can use the minimizer even with a still-confined cursor.
-		minimize_window(true)
+	match _outside_window_button():
+		0: close_virtual_game(true)
+		1: minimize_window(true)
 
-func _return_position_is_safe(point:Vector2,height:float) -> bool:
+func _outside_window_button() -> int:
+	if not outside or closed or minimized or in_meta_test_space or _tear_fall>=0.0: return -1
+	var red_point:=window_buttons[0].get_global_rect().get_center()
+	var yellow_point:=window_buttons[1].get_global_rect().get_center()
+	var red:=_outside_hit_distance(red_point)
+	var yellow:=_outside_hit_distance(yellow_point)
+	if minf(red,yellow)>32.0: return -1
+	# A giant silhouette can overlap both circles. Tie-break by the actual
+	# character position so a deliberate approach to yellow cannot close.
+	if is_equal_approx(red,yellow):
+		return 0 if _outside_pos.distance_to(red_point)<=_outside_pos.distance_to(yellow_point) else 1
+	return 0 if red<yellow else 1
+
+func _return_position_is_safe(point:Vector2,height:float,require_visible:bool=true) -> bool:
 	var a=world.actor
 	var projected: Vector2=game_viewport.get_canvas_transform()*(point-Vector2(0,height))
-	if not Rect2(Vector2.ZERO,game_viewport.size).grow(-5.0).has_point(projected): return false
+	if require_visible and not Rect2(Vector2.ZERO,game_viewport.size).grow(-5.0).has_point(projected): return false
 	if not a.motion._has_support(point,height,a.surfaces,true) or not a.fits_walls_at(point,height,a.foot_radius()) or not a._is_dry(point,height): return false
 	for id in world.entities.list_ids():
 		var other=world.entities.get_entity(id)
@@ -442,19 +462,26 @@ func _return_position_is_safe(point:Vector2,height:float) -> bool:
 		if height < other.motion.elevation+other.body_height() and other.motion.elevation < height+a.body_height() and other.position.distance_to(point) < a.foot_radius()+other.foot_radius()+1.0: return false
 	return true
 
-func safe_return_anchor() -> Vector2:
+func safe_return_anchor(require_visible:bool=true) -> Vector2:
 	# Other creatures may now move into the old return spot. Prefer it, then
 	# choose the nearest valid dry support rather than overlapping a body.
-	if _return_position_is_safe(_outside_anchor,_outside_height): return _outside_anchor
-	for radius:float in [18.0,36.0,54.0,80.0,120.0,180.0,260.0]:
-		for i in 16:
-			var point:=_outside_anchor+Vector2.from_angle(i*TAU/16.0)*radius
-			if _return_position_is_safe(point,_outside_height): return point
+	if _return_position_is_safe(_outside_anchor,_outside_height,require_visible): return _outside_anchor
+	for radius:float in [18.0,36.0,54.0,80.0,120.0,180.0,260.0,360.0,500.0,700.0]:
+		for i in 24:
+			var point:=_outside_anchor+Vector2.from_angle(i*TAU/24.0)*radius
+			if _return_position_is_safe(point,_outside_height,require_visible): return point
 	return Vector2.INF
 
-func _return_from_outside() -> void:
+func _return_from_outside(allow_reframe:bool=false) -> void:
 	if not outside: return
 	var at:=safe_return_anchor()
+	if not at.is_finite() and allow_reframe:
+		# HOME remains an emergency route even if a narrow resized viewport has
+		# no walkable ground. Restore an actual valid support, not a clone.
+		at=safe_return_anchor(false)
+		if at.is_finite():
+			world.cam.position=at-Vector2(0,world.actor.body_height()*.28)
+			world.cam.reset_smoothing()
 	if not at.is_finite(): return
 	world.moon.reparent(world.actor,false)
 	world.moon.position=Vector2.ZERO
@@ -528,14 +555,14 @@ func _input(event: InputEvent) -> void:
 			if desktop.is_app_open(): desktop.close_app()
 			else: desktop.close_menu()
 			get_viewport().set_input_as_handled()
-		return # Notes receive text, Luna does not walk or interact through them.
+		return # Luna does not walk or interact through game dialogs.
 	if outside and event is InputEventKey and world._pause_menu.visible:
 		super._input(event)
 		return
 	if outside and event is InputEventKey:
 		if event.pressed and not event.echo:
 			var key: Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
-			if key==KEY_HOME: _return_from_outside()
+			if key==KEY_HOME: _return_from_outside(true)
 			elif key==KEY_E: _outside_interact()
 		get_viewport().set_input_as_handled()
 		return
@@ -591,7 +618,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode)==KEY_ESCAPE:
 			desktop.close_app()
 			get_viewport().set_input_as_handled()
-		return # TextEdit receives normal input; the game does not.
+		return # The close confirmation receives normal input; the game does not.
 	if minimized:
 		if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode)==KEY_ESCAPE:
 			restore_window()
@@ -625,8 +652,7 @@ func _paint_window_button(button: Button,index: int) -> void:
 	var ink:=Color("#6f487d")
 	button.draw_circle(c,9.5,rims[index],true,-1,true)
 	button.draw_circle(c,8.5,colors[index],true,-1,true)
-	var luna_close:=outside and not in_meta_test_space and _tear_fall<0.0 and index in [0,1] \
-		and _outside_hit_distance(button.get_global_rect().get_center())<=32.0
+	var luna_close:=index==_outside_window_button()
 	if luna_close: button.draw_arc(c,11.0,0.0,TAU,32,Color("#fff6c2"),2.0,true)
 	if not button.is_hovered() and not button.is_pressed() and not luna_close: return
 	match index:

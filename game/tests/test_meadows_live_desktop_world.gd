@@ -106,17 +106,18 @@ func _test():
 	await frames(100)
 	assert(not fox.has_meta("window_stagger"))
 	await snap("03-recovery")
-	# Notes/menu do not freeze the meadow from outside; explicit minimize does.
+	# Scenic icons do not open apps or freeze the world while Luna is outside.
 	t=w.world_clock._day_minute
-	click(s.desktop.buttons[1].get_global_rect().get_center())
-	await frames(30)
-	assert(s.desktop.is_app_open() and not paused and w.world_clock._day_minute>t)
-	key(KEY_ESCAPE)
-	await frames(3)
-	assert(not s.desktop.is_app_open() and not paused)
+	for i in [1,2,3]:
+		click(s.desktop.buttons[i].get_global_rect().get_center())
+		await frames(10)
+		assert(not s.desktop.is_app_open() and not paused)
+	assert(w.world_clock._day_minute>t)
 	# Explicit settings/pause is still actionable from the desktop; only the
 	# world and external movement freeze, not the operating-system character.
-	click(s.desktop.buttons[3].get_global_rect().get_center())
+	click(s.desktop.tabs[0].get_global_rect().get_center())
+	await frames(3)
+	click(s.desktop.menu_items[0].get_global_rect().get_center())
 	await frames(3)
 	assert(paused and w._pause_menu.visible and w._pause_menu._settings)
 	key(KEY_ESCAPE)

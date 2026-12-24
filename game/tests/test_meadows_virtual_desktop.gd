@@ -57,10 +57,8 @@ func _test():
 	assert(shell.desktop_unlocked() and not w.window_limit)
 	_mouse(desktop.tabs[2].get_global_rect().get_center())
 	await _frames(2)
-	assert(desktop.is_menu_open() and paused and desktop.menu_items.size()==4)
-	_mouse(desktop.menu_items[1].get_global_rect().get_center())
-	await _frames(2)
-	assert(not desktop.is_menu_open() and desktop.is_app_open() and paused)
+	assert(desktop.is_menu_open() and paused and desktop.menu_items.size()==1)
+	assert(desktop.menu_items[0].text=="LUNA: DEV MODE")
 	_key(KEY_ESCAPE)
 	await _frames(2)
 	assert(not desktop.is_app_open() and not paused)
@@ -94,30 +92,18 @@ func _test():
 	await _frames(2)
 	clock=w.world_clock.minute_of_day()
 
-	_mouse(desktop.buttons[1].get_global_rect().get_center())
+	# Three scenic rail icons are inert: no focus, hidden app, or pause.
+	for i in [1,2,3]:
+		assert(desktop.buttons[i].disabled and desktop.buttons[i].mouse_filter==Control.MOUSE_FILTER_IGNORE)
+		_mouse(desktop.buttons[i].get_global_rect().get_center())
+		await _frames(2)
+		assert(not desktop.is_app_open() and not paused and not w._pause_menu.visible)
+		# Even an accidental programmatic dispatch cannot reopen the old apps.
+		desktop._open(i)
+		assert(not desktop.is_app_open() and not paused)
+	_mouse(desktop.tabs[0].get_global_rect().get_center())
 	await _frames(2)
-	assert(desktop.is_app_open() and paused and is_instance_valid(desktop._note))
-	# The actual text widget, not the game viewport, receives printable keys.
-	var letter:=InputEventKey.new()
-	letter.keycode=KEY_A
-	letter.physical_keycode=KEY_A
-	letter.unicode=97
-	letter.pressed=true
-	root.push_input(letter,true)
-	await _frames(2)
-	assert(desktop._note.text=="a")
-	desktop._note.text="Наблюдение: лиса у ручья."
-	await _frames(5)
-	assert(w.actor==actor and w.world_clock.minute_of_day()==clock)
-	_key(KEY_ESCAPE)
-	await _frames(2)
-	assert(not desktop.is_app_open() and not paused and Prefs.read_notes(prefs_path)=="Наблюдение: лиса у ручья.")
-	_mouse(desktop.buttons[2].get_global_rect().get_center())
-	await _frames(2)
-	assert(desktop.is_app_open() and desktop._heading.text=="Сообщения")
-	_key(KEY_ESCAPE)
-	await _frames(2)
-	_mouse(desktop.buttons[3].get_global_rect().get_center())
+	_mouse(desktop.menu_items[0].get_global_rect().get_center())
 	await _frames(2)
 	assert(paused and w._pause_menu.visible and w._pause_menu._settings)
 	var inside: Vector2=shell.game_rect().position+w._pause_menu._buttons[0].get_global_rect().get_center()
@@ -164,7 +150,6 @@ func _test():
 	var restored=current_scene
 	assert(restored.scene_file_path=="res://scenes/meadows/meadow_session.tscn" and restored.display_mode=="WINDOWED")
 	assert(restored.world.get_viewport()==restored.game_viewport and restored.world.mana>=47.0)
-	assert(Prefs.read_notes(prefs_path)=="Наблюдение: лиса у ручья.")
 	assert(not restored.world.window_limit and restored.desktop_unlocked())
 	var restored_actor=restored.world.actor
 	_mouse(restored.window_buttons[0].get_global_rect().get_center())
@@ -186,5 +171,5 @@ func _test():
 	assert(not paused and not is_instance_valid(restored._title_menu) and restored.world.actor==restored_actor)
 	for file in [prefs_path,save_path,save_path+".bak"]:
 		if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	print("PASS real session, menu tabs, colored window controls, four desktop apps, notes persistence, pause/display, same world, restored checkpoint")
+	print("PASS real session, menu tabs, colored window controls, one game app, three inert decorative icons, pause/display, same world, restored checkpoint")
 	quit()

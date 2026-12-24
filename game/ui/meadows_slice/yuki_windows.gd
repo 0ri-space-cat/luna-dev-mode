@@ -26,6 +26,7 @@ var _tracking: AppWindow
 var _moving := false
 var _mouse_origin := Vector2.ZERO
 var _start := Rect2()
+var _dock_inset := 83.0
 
 
 func _ready() -> void:
@@ -34,7 +35,14 @@ func _ready() -> void:
 
 
 func _workspace() -> Rect2:
-	return Rect2(Vector2(17,45),Vector2(maxf(2,size.x-34),maxf(2,size.y-128)))
+	return Rect2(Vector2(17,45),Vector2(maxf(2,size.x-34),maxf(2,size.y-45.0-_dock_inset)))
+
+
+func reserve_dock(inset: float) -> void:
+	var next:=maxf(83.0,inset)
+	if is_equal_approx(next,_dock_inset): return
+	_dock_inset=next
+	_fit_all()
 
 
 func window_for(id: String) -> AppWindow:

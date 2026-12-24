@@ -61,6 +61,8 @@ var _drop_hint: Label
 const FRAME = preload("res://assets/meadows_slice/ui/notebook/window_frame.svg")
 const CLOSE_ART = preload("res://assets/meadows_slice/ui/notebook/button_close.svg")
 const CODE_ART = preload("res://assets/meadows_slice/ui/notebook/button_code.svg")
+const CONSOLE = preload("res://scripts/meadows/meadow_console.gd")
+var _console: CONSOLE
 const PLUS_ART = preload("res://assets/meadows_slice/ui/notebook/button_new.svg")
 const Opening = preload("res://ui/meadows_slice/meadow_yuki_opening.gd")
 const WALLPAPERS := [
@@ -112,6 +114,18 @@ const GALLERY_ART = preload("res://assets/meadows_slice/ui/notebook/restored/gal
 const NOTES_ART = preload("res://assets/meadows_slice/ui/notebook/notes_app.svg")
 const MESSAGES_ART = preload("res://assets/meadows_slice/ui/notebook/messages_app.svg")
 const START_SIGIL = preload("res://assets/meadows_slice/ui/notebook/start_sigil.svg")
+const DOCK_ART := {
+	"scripts":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/scripts.png"),
+	"console":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/console.png"),
+	"gallery":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/gallery.png"),
+	"notes":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/notes.png"),
+	"messages":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/messages.png"),
+	"wallpaper":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/wallpapers.png"),
+	"trash":preload("res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/trash.png"),
+}
+var _dock_buttons: Array[Button] = []
+var _dock_texture_cache := {}
+
 
 const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
 const REFERENCES = preload("res://scripts/meadows/yuki_reference_scripts.gd")
@@ -2325,13 +2339,15 @@ func _clear_app(body: Control) -> void:
 
 func _focus_desktop_app(app: String) -> void:
 	_desktop_app = app
-	for id in ["scripts","notes","gallery","messages","wallpaper","trash"]:
+	for id in DOCK_ART:
 		var button := _desktop_controls.get("desktop_" + id) as Button
 		if is_instance_valid(button):
 			var sty := button.get_theme_stylebox(&"normal") as StyleBoxFlat
-			sty.shadow_color = Color("#d6a0f4be") if _wm.is_open(id) else Color.TRANSPARENT
-			sty.shadow_size = 5 if _wm.is_open(id) else 0
-			sty.set_border_width_all(2 if id == app else 1)
+			sty.bg_color = Color("#eed6f364") if id==app else Color.TRANSPARENT
+			sty.border_color = Color("#e0c3e6")
+			sty.set_border_width_all(1 if id==app else 0)
+			var dot:=button.get_node("AppStack/Indicator") as ColorRect
+			dot.modulate.a=1.0 if _wm.is_open(id) else 0.0
 
 
 func _closed_desktop_app(app: String) -> void:
@@ -2346,19 +2362,24 @@ func _closed_desktop_app(app: String) -> void:
 
 func _spawn_app(app: String) -> void:
 	var specs := {
-		"scripts":["Скрипты",CODE_ART,Color("#d8ceff"),Vector2(605,458)],
-		"gallery":["Галерея",GALLERY_ART,Color("#ccf6e8"),Vector2(615,447)],
-		"notes":["Заметки",NOTES_ART,Color("#ffe6bd"),Vector2(615,396)],
-		"messages":["Сообщения",MESSAGES_ART,Color("#ffcee8"),Vector2(615,450)],
-		"wallpaper":["Обои",START_SIGIL,Color("#e0caff"),Vector2(590,416)],
-		"trash":["Корзина",BIN,Color("#ffdaef"),Vector2(600,411)],
+		"scripts":["Скрипты",DOCK_ART.scripts,Color("#d8ceff"),Vector2(605,458)],
+		"console":["Консоль",DOCK_ART.console,Color("#d8e6ff"),Vector2(590,350)],
+		"gallery":["Галерея",DOCK_ART.gallery,Color("#ccf6e8"),Vector2(615,447)],
+		"notes":["Заметки",DOCK_ART.notes,Color("#ffe6bd"),Vector2(615,396)],
+		"messages":["Сообщения",DOCK_ART.messages,Color("#ffcee8"),Vector2(615,450)],
+		"wallpaper":["Обои",DOCK_ART.wallpaper,Color("#e0caff"),Vector2(590,416)],
+		"trash":["Корзина",DOCK_ART.trash,Color("#ffdaef"),Vector2(600,411)],
 	}
 	var spec: Array = specs[app]
-	var window: Control = _wm.spawn(app,spec[0],spec[1],spec[2],spec[3],Vector2(448,290))
+	var window: Control = _wm.spawn(app,spec[0],_filtered_dock_icon(spec[1]),spec[2],spec[3],Vector2(448,290))
 	var body: Control = window.body
 	match app:
 		"scripts":
 			_fill_scripts()
+		"console":
+			_console=CONSOLE.new()
+			_console.setup(view,self)
+			body.add_child(_console)
 		"wallpaper":
 			_wallpaper_app(body)
 		_:
@@ -2380,19 +2401,96 @@ func _desktop_button(id: String, caption: String, parent: Control, action: Calla
 	return button
 
 
-func _desktop_shortcut(id: String, caption: String, art: Texture2D, rail: Control, action: Callable, color: Color, active := false) -> Button:
-	var shortcut := _button(id,"",rail,action,false,art)
+# Generate texture mip levels from the original painted RGBA. No icon redraw
+# or permanently reduced source: smooth downsampling at any window size.
+func _filtered_dock_icon(art:Texture2D) -> Texture2D:
+	var id:=art.get_instance_id()
+	if _dock_texture_cache.has(id): return _dock_texture_cache[id]
+	var pixels:=art.get_image()
+	if pixels.is_compressed() and pixels.decompress()!=OK: return art
+	if not pixels.has_mipmaps(): pixels.generate_mipmaps()
+	var filtered:=ImageTexture.create_from_image(pixels)
+	_dock_texture_cache[id]=filtered
+	return filtered
+
+
+func _desktop_shortcut(id: String, caption: String, art: Texture2D, rail: Control, action: Callable) -> Button:
+	var shortcut := _button(id,"",rail,action,false,null)
 	shortcut.tooltip_text = caption
-	shortcut.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shortcut.custom_minimum_size = Vector2(42,42)
-	shortcut.add_theme_constant_override(&"icon_max_width",25)
-	Prism.button(shortcut,color,Color("#fffaff") if active else Color("#ffffff80"),13,5)
-	if active:
-		var active_rim := shortcut.get_theme_stylebox(&"normal") as StyleBoxFlat
-		active_rim.shadow_color = Color("#e6bcffbc")
-		active_rim.shadow_size = 5
-		active_rim.set_border_width_all(2)
+	shortcut.focus_mode=Control.FOCUS_ALL
+	shortcut.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	Prism.button(shortcut,Color.TRANSPARENT,Color.TRANSPARENT,12,0)
+	shortcut.add_theme_stylebox_override("hover",Prism.plate(Color("#f4dff36c"),Color("#e9cdeb"),12,0))
+	shortcut.add_theme_stylebox_override("pressed",Prism.plate(Color("#eacceb"),Color("#cba0db"),12,0))
+	var stack:=VBoxContainer.new()
+	stack.name="AppStack"
+	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation",2)
+	stack.alignment=BoxContainer.ALIGNMENT_CENTER
+	shortcut.add_child(stack)
+	stack.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var picture:=TextureRect.new()
+	picture.name="AppIcon"
+	picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	picture.texture=_filtered_dock_icon(art)
+	picture.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.size_flags_horizontal=SIZE_SHRINK_CENTER
+	stack.add_child(picture)
+	var label:=Label.new()
+	label.name="AppLabel"
+	label.text=caption
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	Prism.heading(label,13)
+	label.add_theme_color_override("font_color",Color("#58355e"))
+	stack.add_child(label)
+	var indicator:=ColorRect.new()
+	indicator.name="Indicator"
+	indicator.color=Color("#b16ac6")
+	indicator.modulate.a=0.0
+	indicator.custom_minimum_size=Vector2(12,3)
+	indicator.size_flags_horizontal=SIZE_SHRINK_CENTER
+	indicator.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stack.add_child(indicator)
+	_dock_buttons.append(shortcut)
 	return shortcut
+
+
+func _dock_style(light: bool) -> StyleBoxFlat:
+	var glass := Prism.glass(26,9)
+	glass.bg_color=Color("#fff6fbdc") if light else Color("#f6e5f7df")
+	glass.border_color=Color("#fffaff")
+	glass.shadow_color=Color("#4c28492e")
+	return glass
+
+
+func _layout_dock(screen: Control, taskbar: PanelContainer, dock: HBoxContainer) -> void:
+	if screen.size.x<1.0 or _dock_buttons.is_empty(): return
+	var gap:=clampi(roundi(screen.size.x*.009),3,11)
+	var margin:=clampi(roundi(screen.size.x*.012),7,13)
+	var tile_width:=clampf((screen.size.x-42.0-2*margin-7*gap-1)/7.0,33.0,94.0)
+	var icon_edge:=minf(75.0,minf(tile_width-7.0,screen.size.x*.085))
+	var label_size:=clampi(floori(tile_width*.15),9,14)
+	var cell_height:=icon_edge+float(label_size)*1.6+10.0
+	dock.add_theme_constant_override("separation",gap)
+	var plate:=taskbar.get_theme_stylebox("panel") as StyleBoxFlat
+	plate.content_margin_left=margin
+	plate.content_margin_right=margin
+	plate.content_margin_top=7
+	plate.content_margin_bottom=7
+	for button in _dock_buttons:
+		button.custom_minimum_size=Vector2(tile_width,cell_height)
+		var picture:=button.get_node("AppStack/AppIcon") as TextureRect
+		picture.custom_minimum_size=Vector2.ONE*icon_edge
+		var label:=button.get_node("AppStack/AppLabel") as Label
+		label.add_theme_font_size_override("font_size",label_size)
+	taskbar.reset_size()
+	var bottom:=clampf(screen.size.y*.04,12,25)
+	var dock_height:=taskbar.get_combined_minimum_size().y
+	taskbar.position=Vector2(roundf((screen.size.x-taskbar.size.x)*.5),roundf(screen.size.y-dock_height-bottom))
+	_wm.reserve_dock(dock_height+bottom+5.0)
 
 
 func _desktop_list(parent: Control, keys: Array, entries: Dictionary) -> void:
@@ -2615,53 +2713,30 @@ func _build_desktop() -> void:
 
 	var taskbar := PanelContainer.new()
 	taskbar.name = "DesktopDock"
-	var glass := Prism.glass(22,9)
-	if light:
-		glass.bg_color = Color("#fff7f9a6")
-		glass.border_color = Color("#fffaff")
-		glass.shadow_color = Color("#4c28492e")
-	taskbar.add_theme_stylebox_override(&"panel",glass)
+	taskbar.add_theme_stylebox_override("panel",_dock_style(light))
 	_desktop_ui.add_child(taskbar)
-	taskbar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
-	var dock_center := func(): taskbar.position = Vector2(roundf((screen.size.x-taskbar.size.x)*0.5),screen.size.y-taskbar.size.y-32)
-	taskbar.resized.connect(dock_center)
-	screen.resized.connect(dock_center)
-	dock_center.call_deferred()
+	taskbar.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
 	var dock := HBoxContainer.new()
-	dock.add_theme_constant_override(&"separation",12)
+	dock.name="DockIcons"
+	dock.alignment=BoxContainer.ALIGNMENT_CENTER
 	taskbar.add_child(dock)
 	for app: Array in [
-		["scripts","Скрипты",CODE_ART,Color("#d8ceff")],
-		["gallery","Галерея",GALLERY_ART,Color("#ccf6e8")],
-		["notes","Заметки",NOTES_ART,Color("#ffe6bd")],
-		["messages","Сообщения",MESSAGES_ART,Color("#ffcee8")],
-		["wallpaper","Обои",START_SIGIL,Color("#e0caff")],
+		["scripts","Скрипты"],["console","Консоль"],["gallery","Галерея"],
+		["notes","Заметки"],["messages","Сообщения"],["wallpaper","Обои"],["trash","Корзина"],
 	]:
-		var button := _desktop_shortcut("desktop_" + app[0],app[1],app[2],dock,_toggle_desktop_app.bind(app[0]),app[3],_desktop_app == app[0])
+		if app[0]=="trash":
+			var divide:=ColorRect.new()
+			divide.name="TrashDivider"
+			divide.color=Color("#d2b3d6a0")
+			divide.custom_minimum_size.x=1
+			divide.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			dock.add_child(divide)
+		var button := _desktop_shortcut("desktop_" + app[0],app[1],DOCK_ART[app[0]],dock,_toggle_desktop_app.bind(app[0]))
 		_controls["task_" + app[0]] = button
 
-	var recycle := VBoxContainer.new()
-	recycle.z_index = 2
-	_desktop_ui.add_child(recycle)
-	recycle.alignment = BoxContainer.ALIGNMENT_CENTER
-	recycle.add_theme_constant_override(&"separation",3)
-	recycle.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
-	recycle.offset_left = -112
-	recycle.offset_right = -20
-	recycle.offset_top = -97
-	recycle.offset_bottom = -24
-	var trash := _desktop_shortcut("desktop_trash","Корзина",BIN,recycle,_toggle_desktop_app.bind("trash"),Color("#ffdaef"),_desktop_app == "trash")
-	trash.size_flags_horizontal = SIZE_SHRINK_CENTER
-	var label := _label("Корзина")
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_color_override(&"font_color",Prism.INK if light else WHITE)
-	label.add_theme_color_override(&"font_shadow_color",Color("#fff4fb") if light else Color("#381a47"))
-	label.add_theme_constant_override(&"shadow_offset_y",2)
-	label.add_theme_font_size_override(&"font_size",12)
-	recycle.add_child(label)
-
-	label.name = "RecycleTitle"
+	var relayout := func(): _layout_dock(screen,taskbar,dock)
+	screen.resized.connect(relayout)
+	relayout.call_deferred()
 	_desktop_controls = _controls.duplicate()
 	_layout_window()
 
@@ -2671,15 +2746,9 @@ func _refresh_desktop_backdrop() -> void:
 	_desktop_clock.add_theme_color_override(&"font_color",Prism.INK if light else Color("#fff6ff"))
 	_desktop_ui.get_node("DesktopTime").add_theme_stylebox_override("panel",Prism.plate(Color("#fff9fbe0"),Color("#aa78915e"),10,7) if light else Prism.plate(Color("#3a1c43ac"),Color("#ffe3fb72"),10,7))
 	_desktop_ui.get_node("DesktopRim").add_theme_stylebox_override("panel",Prism.plate(Color.TRANSPARENT,Color("#91648649") if light else Color("#ffe7f756"),24,0))
-	var glass := Prism.glass(22,9)
-	if light:
-		glass.bg_color = Color("#fff7f9a6")
-		glass.border_color = Color("#fffaff")
-		glass.shadow_color = Color("#4c28492e")
-	_desktop_ui.get_node("DesktopDock").add_theme_stylebox_override("panel",glass)
-	var recycle := _desktop_ui.find_child("RecycleTitle",true,false) as Label
-	recycle.add_theme_color_override("font_color",Prism.INK if light else WHITE)
-	recycle.add_theme_color_override("font_shadow_color",Color("#fff4fb") if light else Color("#381a47"))
+	var taskbar:=_desktop_ui.get_node("DesktopDock") as PanelContainer
+	taskbar.add_theme_stylebox_override("panel",_dock_style(light))
+	_layout_dock(_desktop,taskbar,taskbar.get_node("DockIcons"))
 
 
 func _transfer_view() -> void:

@@ -78,6 +78,7 @@ static func make(w: Node) -> Dictionary:
 			entry.coat = {"id":String(art.coat_palette),"colors":colors,"cooling":float(art.material.get_shader_parameter("cream_cooling")) if not colors.is_empty() else 0.0}
 		if b==w.actor and b.stowed and is_instance_valid(w.meta_host) and w.meta_host.outside:
 			var at: Vector2 = w.meta_host.safe_return_anchor()
+			if not at.is_finite(): at=w.meta_host.safe_return_anchor(false)
 			if not at.is_finite(): at=w.meta_host._outside_anchor
 			var h: float = w.meta_host._outside_height
 			entry.position=pair(at)
@@ -113,7 +114,7 @@ static func make(w: Node) -> Dictionary:
 		"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
-		"wand":w.projection.snapshot(),"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
+		"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
 		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
@@ -137,6 +138,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 	for key in ["map_visible","lantern","camera_locked","eyes"]:
 		if not d.get(key) is bool: return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
+	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
 		and integer(d.get("summon_serial"),0,1000000) and number(d.get("wand_height"),0,1000) and point(d.get("camera")).is_finite()
@@ -144,6 +146,8 @@ static func valid_envelope(d: Dictionary) -> bool:
 static func write(w: Node,path := PATH) -> bool:
 	# Do not serialize an in-flight portal, projectile or print as two bodies.
 	if not w._profile_quiet(): return false
+	if is_instance_valid(w.meta_host) and w.meta_host.outside and not w.meta_host.safe_return_anchor(false).is_finite():
+		return false # Never write an outside checkpoint without real dry support.
 	var data := make(w)
 	if not valid_envelope(data): return false
 	# Validate what actually passes through JSON, not the live Variant graph.
@@ -438,6 +442,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u.gravity_index=int(d.gravity)
 	u.lantern_on=d.lantern
 	u.camera_locked=d.camera_locked
+	if not w.access.set_wand_mode(d.get("wand_mode","DEVELOPER" if w.developer_demo else "PLAYFUL")): return false
 	w.window_limit=d.get("window_limit",true)
 	w.game_frame_solid=d.get("game_frame_solid",true)
 	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()
