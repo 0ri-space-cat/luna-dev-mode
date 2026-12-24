@@ -1,0 +1,28 @@
+extends RefCounted
+# Generated technical distance masks; source art is unchanged.
+const MAPS := {
+	"res://assets/meadows_slice/characters/fox/fox-0.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-fox-0.png"),
+	"res://assets/meadows_slice/characters/fox/fox-1.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-fox-1.png"),
+	"res://assets/meadows_slice/characters/fox/fox-2.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-fox-2.png"),
+	"res://assets/meadows_slice/characters/fox/fox-3.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-fox-3.png"),
+	"res://assets/meadows_slice/characters/fox/settle-1.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-settle-1.png"),
+	"res://assets/meadows_slice/characters/fox/settle-2.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-settle-2.png"),
+	"res://assets/meadows_slice/characters/fox/settle-3.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-settle-3.png"),
+	"res://assets/meadows_slice/characters/fox/settle-4.webp": preload("res://assets/meadows_slice/fx/glow-fields/fox-settle-4.png"),
+	"res://assets/meadows_slice/characters/knockdown/fox-0.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-fox-0.png"),
+	"res://assets/meadows_slice/characters/knockdown/fox-1.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-fox-1.png"),
+	"res://assets/meadows_slice/characters/knockdown/fox-2.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-fox-2.png"),
+	"res://assets/meadows_slice/characters/knockdown/fox-3.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-fox-3.png"),
+	"res://assets/meadows_slice/characters/knockdown/turtle-0.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-turtle-0.png"),
+	"res://assets/meadows_slice/characters/knockdown/turtle-1.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-turtle-1.png"),
+	"res://assets/meadows_slice/characters/knockdown/turtle-2.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-turtle-2.png"),
+	"res://assets/meadows_slice/characters/knockdown/turtle-3.webp": preload("res://assets/meadows_slice/fx/glow-fields/knockdown-turtle-3.png"),
+	"res://assets/meadows_slice/characters/turtle/settle-1.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-settle-1.png"),
+	"res://assets/meadows_slice/characters/turtle/settle-2.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-settle-2.png"),
+	"res://assets/meadows_slice/characters/turtle/settle-3.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-settle-3.png"),
+	"res://assets/meadows_slice/characters/turtle/settle-4.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-settle-4.png"),
+	"res://assets/meadows_slice/characters/turtle/turtle-0.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-turtle-0.png"),
+	"res://assets/meadows_slice/characters/turtle/turtle-1.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-turtle-1.png"),
+	"res://assets/meadows_slice/characters/turtle/turtle-2.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-turtle-2.png"),
+	"res://assets/meadows_slice/characters/turtle/turtle-3.webp": preload("res://assets/meadows_slice/fx/glow-fields/turtle-turtle-3.png"),
+}

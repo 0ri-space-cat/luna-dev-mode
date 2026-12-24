@@ -177,21 +177,30 @@ func present_glow() -> void:
 			if body._ability_glow.get_parent() == body._marker: body._ability_glow.reparent(body,false)
 			body._ability_glow.range_item_cull_mask = 0
 		var rim: GlowContour = body.get_meta(&"meadow_ability_rim") as GlowContour if body.has_meta(&"meadow_ability_rim") else null
+		var bloom: GlowContour = body.get_meta(&"meadow_ability_bloom") as GlowContour if body.has_meta(&"meadow_ability_bloom") else null
 		var active: bool = id != LAMP_ID and emits and not body.stowed \
 			and is_instance_valid(art) and art.is_visible_in_tree()
 		if is_instance_valid(art):
 			art.light_mask = art.light_mask | NIGHT_BEARER_MASK if active and darkness > .03 else art.light_mask & ~NIGHT_BEARER_MASK
 		if not active:
 			if is_instance_valid(rim): rim.hide()
+			if is_instance_valid(bloom): bloom.hide()
 			continue
 		if darkness > .03 and is_instance_valid(body._ability_glow):
 			var source: PointLight2D = body._ability_glow
 			source.range_item_cull_mask = NIGHT_BEARER_MASK
-			source.energy = .15 * smoothstep(.03,.82,darkness)
+			source.energy = .24 * smoothstep(.03,.82,darkness)
 			# The light hits only the marked creature art, not the ground.
 			source.position = body.to_local(art.to_global(art.get_rect().get_center()))
 			var extent: Vector2 = art.get_rect().size * art.scale.abs()
 			source.texture_scale = maxf(.5, maxf(extent.x,extent.y)/source.texture.get_width()*1.7)
+		if not is_instance_valid(bloom):
+			bloom = GlowContour.new()
+			bloom.name = "AbilityGlowBloom"
+			art.add_child(bloom)
+			art.move_child(bloom,0)
+			body.set_meta(&"meadow_ability_bloom",bloom)
+		bloom.present_bloom(art,view._shown_body_size(body),darkness)
 		if not is_instance_valid(rim):
 			rim = GlowContour.new()
 			rim.name = "AbilityGlowContour"

@@ -1,6 +1,8 @@
 extends Node2D
 ## Independent layer: no recoloring or filtering changes to the creature itself.
 const OutlineShader = preload("res://assets/meadows_slice/fx/target_preview.gdshader")
+const BloomShader = preload("res://assets/meadows_slice/fx/creature_glow_bloom.gdshader")
+const GlowDistance = preload("res://scripts/meadows/meadow_glow_distance.gd")
 const FoxShader = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const STROKE_BASE_PX := 4.8
 const STROKE_MAX_PX := 16.0
@@ -29,6 +31,19 @@ func present_glow(art: Sprite2D, body_scale: float) -> void:
 	present_fixed(art,Color("#fff1b7"),radius,.28)
 
 
+func present_bloom(art: Sprite2D, body_scale: float, darkness: float) -> void:
+	if _ink.shader != BloomShader: _ink.shader = BloomShader
+	var night := smoothstep(.03,.82,darkness)
+	var spread := lerpf(14.0,43.0,night)
+	var radius := clampf(spread * pow(maxf(.5,body_scale),.38),10.0,76.0)
+	var canvas_bounds: Rect2=art.get_global_transform_with_canvas()*art.get_rect()
+	radius=minf(radius,maxf(2.0,minf(canvas_bounds.size.x,canvas_bounds.size.y)*.72))
+	# Daylight keeps its palette; at night the silhouette emits visible,
+	# soft warm light into the immediate scenery around it.
+	var strength := lerpf(.16,.96,night)
+	present_fixed(art,Color(1.0,.9,.6,strength),radius,.28)
+
+
 func present_fixed(art: Sprite2D, color: Color, radius: float, edge_softness := .15) -> void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
 		hide()
@@ -52,6 +67,15 @@ func present_fixed(art: Sprite2D, color: Color, radius: float, edge_softness := 
 		var frame_size := tex_rect.size / Vector2(art.hframes, art.vframes)
 		tex_rect = Rect2(Vector2(art.frame_coords) * frame_size, frame_size)
 	var size := art.texture.get_size()
+	if _ink.shader == BloomShader:
+		var field:=GlowDistance.for_pose(art.texture,tex_rect)
+		if field.is_empty():
+			hide()
+			return
+		_ink.set_shader_parameter(&"distance_field",field.texture)
+		_ink.set_shader_parameter(&"field_rect",field.uv_rect)
+		_ink.set_shader_parameter(&"field_source_size",field.source_size)
+		_ink.set_shader_parameter(&"distance_limit",field.distance_limit)
 	_ink.set_shader_parameter(&"pose", art.texture)
 	_ink.set_shader_parameter(&"local_rect", Vector4(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y))
 	_ink.set_shader_parameter(&"texture_rect", Vector4(tex_rect.position.x / size.x, tex_rect.position.y / size.y, tex_rect.size.x / size.x, tex_rect.size.y / size.y))

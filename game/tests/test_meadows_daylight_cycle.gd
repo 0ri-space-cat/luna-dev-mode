@@ -57,6 +57,10 @@ func _test() -> void:
 	assert(fox.emits_local_light() and not utility.reality_stamp._lamp_light.enabled)
 	var rim: Node2D=fox.get_meta(&"meadow_ability_rim")
 	assert(rim.visible and rim.material.get_shader_parameter("glow_mode"))
+	var bloom: Node2D=fox.get_meta(&"meadow_ability_bloom")
+	assert(bloom.visible and bloom.get_parent()==rim.get_parent())
+	var day_strength:float=bloom.material.get_shader_parameter("ink").a
+	var day_radius:float=bloom.material.get_shader_parameter("stroke_width_px")
 	var original_color: Color=fox.get_parameter("color")
 	await phase(800.0,"01-Day")
 	await phase(360.0,"02-Sunrise")
@@ -65,12 +69,15 @@ func _test() -> void:
 	await phase(30.0,"05-Night")
 	assert(world.daylight.night_mix>.8 and rim.visible and fox.get_parameter("color")==original_color)
 	assert(fox._ability_glow.range_item_cull_mask==utility.reality_stamp.NIGHT_BEARER_MASK)
-	assert(fox._ability_glow.energy > 0.0 and fox._ability_glow.energy < .2)
+	assert(fox._ability_glow.energy > 0.0 and fox._ability_glow.energy < .3)
+	assert(bloom.material.get_shader_parameter("ink").a>day_strength*3.0)
+	assert(bloom.material.get_shader_parameter("stroke_width_px")>day_radius*1.7)
+	assert(bloom.material.get_shader_parameter("pose")==world._visual_for_target(fox.entity_id).texture)
 	# Lamp can still be lit at night when its real module is returned.
 	assert(bank.move_instance(holder,fox.entity_id,token,true))
 	assert(bank.move_instance(holder,lamp.entity_id,token,false))
 	await frames(5)
-	assert(not rim.visible and utility.reality_stamp._lamp_light.enabled)
+	assert(not rim.visible and not bloom.visible and utility.reality_stamp._lamp_light.enabled)
 	await phase(30.0,"06-Night-Lamp")
 	# Test actual passage of time without changing the prior clock rules.
 	assert(world.world_clock.set_time_of_day(1439.8))
