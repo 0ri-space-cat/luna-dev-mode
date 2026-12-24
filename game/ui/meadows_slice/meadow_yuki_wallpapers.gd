@@ -15,9 +15,14 @@ static func present(book: Control, body: Control) -> void:
 	shelf.custom_minimum_size.x = 228
 	shelf.add_theme_stylebox_override("panel",Prism.plate(Color("#f0e9fa"),Color("#e4d7f0"),17,7))
 	layout.add_child(shelf)
+	var list := ScrollContainer.new()
+	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shelf.add_child(list)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation",5)
-	shelf.add_child(rows)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_child(rows)
 
 	var count: int = book.WALLPAPERS.size() + int(book._bonus_available())
 	for i in count:
@@ -26,7 +31,7 @@ static func present(book: Control, body: Control) -> void:
 		var art: Texture2D = book._meta_wallpaper_memory.unlocked_wallpaper() if bonus else book.WALLPAPERS[i]
 		var title: String = "Лиловый рассвет" if bonus else book.WALL_NAMES[i]
 		var button: Button = book._desktop_button("wallpaper_" + str(i),"",rows,book._choose_wallpaper.bind(i),null,selected)
-		button.custom_minimum_size = Vector2(214,55)
+		button.custom_minimum_size = Vector2(200,50)
 		button.tooltip_text = title
 		Prism.button(button,Color("#dfcff6") if selected else Color("#fffbffbf"),Color("#bd98e5") if selected else Color("#fffbff"),12,4)
 		var row := HBoxContainer.new()
@@ -38,7 +43,7 @@ static func present(book: Control, body: Control) -> void:
 		row.offset_right = -5
 		row.offset_top = 4
 		row.offset_bottom = -4
-		var thumb := Prism.photo(row,book._filtered_dock_icon(art),Vector2(74,42),8,true)
+		var thumb := Prism.photo(row,book._filtered_dock_icon(art),Vector2(70,38),8,true)
 		thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var name := Label.new()
@@ -70,11 +75,20 @@ static func present(book: Control, body: Control) -> void:
 	var image := Prism.photo(stage,book._filtered_dock_icon(book._current_wallpaper()),Vector2(120,72),8,false)
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var viewport := body.get_parent() as Control
 	var fit := func():
-		var target := clampf((preview.size.x-16.0)*9.0/16.0,76.0,250.0)
+		if not is_instance_valid(preview) or not is_instance_valid(image) or not is_instance_valid(viewport):
+			return
+		var view_height: float = viewport.size.y
+		var height_limit := maxf(76.0,view_height-65.0)
+		var target := clampf((preview.size.x-16.0)*9.0/16.0,76.0,minf(250.0,height_limit))
 		if not is_equal_approx(image.custom_minimum_size.y,target):
 			image.custom_minimum_size.y = target
 	preview.resized.connect(fit)
+	viewport.resized.connect(fit)
+	preview.tree_exiting.connect(func():
+		if is_instance_valid(viewport) and viewport.resized.is_connected(fit):
+			viewport.resized.disconnect(fit))
 	fit.call_deferred()
 
 	var captionbar := HBoxContainer.new()
