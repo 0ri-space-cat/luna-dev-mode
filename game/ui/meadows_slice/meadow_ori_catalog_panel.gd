@@ -533,6 +533,7 @@ func _refresh_options() -> void:
 	_select_color(0)
 	var maximum := clampi(int(_selected.get("slots",1)),0,4)
 	var seen := {}
+	var selected_types := {}
 	if maximum > 0:
 		for item: Dictionary in _bank:
 			var id := str(item.get("id",""))
@@ -541,6 +542,7 @@ func _refresh_options() -> void:
 				continue
 			seen[id] = true
 			var title := str(item.get("label",""))
+			var ability := str(item.get("ability_id",id))
 			var token := PropertyCard.new()
 			_style_button(token,10)
 			token.property_title = title
@@ -554,12 +556,14 @@ func _refresh_options() -> void:
 			var illustration := _image(item.get("icon") as Texture2D,Vector2.ZERO)
 			_deck_put(token,illustration,Rect2(5,5,44,44))
 			token.toggled.connect(func(on: bool):
-				if on and _tokens.size() >= maximum:
+				if on and (_tokens.size() >= maximum or selected_types.has(ability)):
 					token.set_pressed_no_signal(false)
 				elif on:
 					_tokens.append(id)
+					selected_types[ability] = id
 				else:
-					_tokens.erase(id))
+					_tokens.erase(id)
+					if selected_types.get(ability) == id: selected_types.erase(ability))
 			_abilities.add_child(token)
 	_empty_bank.visible = seen.is_empty()
 	_bank_scroll.visible = not seen.is_empty()

@@ -90,6 +90,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	reality_stamp = RealityStamp.new(view,module_bank)
 	add_child(summons)
 	summons.view = view
+	summons.bank = module_bank
 	capsule.view = view
 	add_child(capsule)
 	overlay.add_child(clock_panel)
@@ -272,7 +273,7 @@ func open_catalog() -> bool:
 	_catalog_open = true
 	_catalog_hud_visible = view.hud.visible
 	view.hud.hide()
-	catalog_panel.present(summons.forms(_encountered),[],summons.allowed())
+	catalog_panel.present(summons.forms(_encountered),_catalog_bank_rows(),summons.allowed())
 	return true
 
 
@@ -286,14 +287,32 @@ func _dismiss_catalog() -> void:
 		_close_preview()
 
 
+func _catalog_bank_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var stock: Dictionary = view.actor.record.get_component("ABILITY_BANK").get("instances",{})
+	for token: String in stock:
+		var module: Dictionary = stock[token]
+		var ability: String = module.ability_id
+		if not ScannerSession.Properties.ROWS.has(ability):
+			continue
+		var copy: Array = ScannerSession.Properties.ROWS[ability]
+		rows.append({"id":token,"ability_id":ability,"label":copy[0],"description":copy[1],
+			"icon":ScannerSession.Properties.icon(ability),
+			"available":module.enabled and not module.protected and ability in ["FLY","GLOW"]})
+	return rows
+
+
 func _summon_from_catalog(kind: String,color: String,tokens: Array[String],settings: Dictionary = {}) -> void:
-	if not _catalog_open or not tokens.is_empty() or not summons.allowed():
+	if not _catalog_open or not summons.allowed():
+		return
+	if module_bank.catalog_selection(view.actor.entity_id,tokens).size() != tokens.size():
+		catalog_panel.set_hint("Свойство недоступно")
 		return
 	var forms := summons.forms(_encountered)
 	var index := forms.find_custom(func(form): return form.get("id") == kind)
 	if index < 0: return
 	var point := summons.find_support(float(settings.get("size",forms[index].get("default_size",1.0))))
-	if point.is_finite() and summons.begin(forms[index],color,point,settings):
+	if point.is_finite() and summons.begin(forms[index],color,point,settings,tokens):
 		_dismiss_catalog()
 	else:
 		catalog_panel.set_hint("Здесь тесно")

@@ -24,7 +24,7 @@ func _test() -> void:
 	await process_frame
 	assert(panel.visible)
 	assert(panel._entries.size() == Properties.ROWS.size())
-	assert(panel._bank_rows.get_child_count() == 36)
+	assert(panel._bank_rows.get_child_count() == Properties.ROWS.size()+1)
 	assert(panel._bank_scroll.get_v_scroll_bar().visible)
 	var seen := {}
 	for entry: Dictionary in panel._entries:
@@ -73,7 +73,7 @@ func _test() -> void:
 	assert(panel.visible and m.actor.record.get_component("ABILITY_BANK").instances.size() == Properties.ROWS.size())
 	await _check_fox_idle(m,panel)
 	print("MEADOWS SCANNER FOX OK: shared tail motion, registered blink, world still frozen")
-	print("MEADOWS SCANNER REVIEW OK: 34 distinct icons, wheel browsing, one module transferred and restored")
+	print("MEADOWS SCANNER REVIEW OK: %d distinct icons, wheel browsing, one module transferred and restored" % Properties.ROWS.size())
 	quit()
 
 

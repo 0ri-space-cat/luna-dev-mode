@@ -59,3 +59,50 @@ func stamp_transfer(holder_id: String, token: String, loading: bool) -> bool:
 	_write_collection(after,"STAMP_SLOT","instances",slot)
 	var steps: Array[Dictionary] = [{"kind":"components","target":holder,"entity_id":holder_id,"before":before,"after":after}]
 	return commands.execute_batch(steps,holder_id,"stamp:template")
+
+
+# Catalog selections are read-only until materialization. Check the exact
+# instance identities twice, and move all chosen modules in one transaction.
+func catalog_selection(holder_id: String, tokens: Array[String]) -> Dictionary:
+	var holder: Node = world.get_entity(holder_id)
+	if not is_instance_valid(holder) or tokens.size() > SLOTS:
+		return {}
+	var stock := instances(holder.record.get_components(), "ABILITY_BANK")
+	var chosen := {}
+	var types := {}
+	for token: String in tokens:
+		var module: Dictionary = stock.get(token,{})
+		if module.is_empty() or chosen.has(token) or module.protected or not module.enabled:
+			return {}
+		var ability: String = module.ability_id
+		# Only effects with real Meadows runtime behavior are installable.
+		if ability not in ["FLY","GLOW"] or types.has(ability):
+			return {}
+		chosen[token] = module.duplicate(true)
+		types[ability] = true
+	return chosen
+
+
+func catalog_install(holder_id: String, recipient_id: String, selected: Dictionary) -> bool:
+	if selected.is_empty():
+		return true
+	var tokens: Array[String] = []
+	tokens.assign(selected.keys())
+	if catalog_selection(holder_id,tokens) != selected:
+		return false
+	var holder: Node = world.get_entity(holder_id)
+	var recipient: Node = world.get_entity(recipient_id)
+	if not _valid_pair(holder,recipient,holder_id,recipient_id,"CATALOG"):
+		return false
+	var holder_before: Dictionary = holder.record.get_components()
+	var recipient_before: Dictionary = recipient.record.get_components()
+	if not recipient_before.get("ABILITY_SET",{}).is_empty():
+		return false
+	var stock := instances(holder_before,"ABILITY_BANK")
+	for token: String in tokens:
+		stock.erase(token)
+	var holder_after := holder_before.duplicate(true)
+	var recipient_after := recipient_before.duplicate(true)
+	_write_collection(holder_after,"ABILITY_BANK","instances",stock)
+	_write_collection(recipient_after,"ABILITY_SET","instances",selected)
+	return _commit(holder,holder_id,holder_before,holder_after,recipient,recipient_id,recipient_before,recipient_after,"catalog:install")

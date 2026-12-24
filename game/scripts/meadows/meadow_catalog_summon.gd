@@ -1,5 +1,5 @@
 extends Node
-## Encounter-gated authored forms. Ability slots deliberately stay empty.
+## Encounter-gated authored forms. Only explicitly selected real bank instances install.
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
@@ -9,6 +9,8 @@ const PRINT = preload("res://assets/meadows_slice/fx/catalog_rain.gdshader")
 const Rain = preload("res://scripts/meadows/pink_rain.gd")
 const FOX_IDLE = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 var view: Node
+const Bank = preload("res://scripts/meadows/meadow_ability_bank.gd")
+var bank: Bank
 var live_id := ""
 var serial := 0
 var pending: Sprite2D
@@ -19,7 +21,7 @@ func forms(encounters: Dictionary) -> Array:
 	for id: String in encounters:
 		if id not in ["fox","turtle","cat"] or not view.species_available(id): continue
 		var form: Dictionary = encounters[id].duplicate()
-		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":0,
+		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":4,
 			"default_size":.8 if id == "turtle" else 1.0,
 			"default_speed":.9 if id == "fox" else (.4 if id == "turtle" else 2.0)},true)
 		if id == "cat":
@@ -98,7 +100,7 @@ func _safe(point: Vector2, body_size: float = 1.0) -> bool:
 	return true
 
 
-func begin(form: Dictionary, color_id: String, point: Vector2, settings: Dictionary = {}) -> bool:
+func begin(form: Dictionary, color_id: String, point: Vector2, settings: Dictionary = {}, tokens: Array[String] = []) -> bool:
 	var child_size := float(settings.get("size",form.get("default_size",1.0)))
 	var child_speed := float(settings.get("speed",form.get("default_speed",2.0)))
 	if not is_finite(child_size) or not is_finite(child_speed):
@@ -107,6 +109,10 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	child_speed = snappedf(clampf(child_speed,0.0,5.0),.1)
 	if not allowed() or not point.is_finite() or not _safe(point,child_size) or not form.get("studied",false):
 		return false
+	var selected: Dictionary = bank.catalog_selection(view.actor.entity_id,tokens)
+	if selected.size() != tokens.size():
+		return false
+	var owner: String = view.actor.entity_id
 	var kind := str(form.get("id",""))
 	if kind not in ["fox","turtle","cat"] or not view.species_available(kind) or not form.get("available",false) or form.get("boss",false):
 		return false
@@ -144,15 +150,18 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	rain.playback_speed = 1.75
 	rain.catalog_print = print_material
 	rain.bind_sprite(pending)
-	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed),CONNECT_ONE_SHOT)
+	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed,owner,selected),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(pending.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	pending.add_child(rain)
 	return true
 
 
 func _materialize(form: Dictionary, coat: StringName, point: Vector2,
-		child_size: float, child_speed: float) -> void:
-	if not view.tool_is_carried("catalog") or not _safe(point,child_size):
+		child_size: float, child_speed: float, owner: String, selected: Dictionary) -> void:
+	var tokens: Array[String] = []
+	tokens.assign(selected.keys())
+	if view.actor.entity_id != owner or not view.tool_is_carried("catalog") or not _safe(point,child_size) \
+			or view.entities.count_live() >= view._entity_limit() or bank.catalog_selection(owner,tokens) != selected:
 		return
 	var kind: String = form["id"]
 	serial += 1
@@ -177,5 +186,14 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		art.set_coat_palette(coat)
 		view.fire.track_body(body,art)
 	body.set_parameter("speed",child_speed)
+	if not bank.catalog_install(owner,id,selected):
+		# No silent empty creature if a transaction is rejected.
+		view._ambient_patrols.erase(id)
+		view.fire.untrack_body(body)
+		view.entities.unregister_entity(id)
+		body.hide()
+		body.process_mode = Node.PROCESS_MODE_DISABLED
+		body.queue_free()
+		return
 	pending.hide()
 	live_id = id
