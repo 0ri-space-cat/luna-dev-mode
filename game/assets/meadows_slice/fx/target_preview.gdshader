@@ -60,7 +60,7 @@ void fragment() {
 		float soft = smoothstep(0.10, 0.94, middle);
 		float veil = smoothstep(0.03, 0.97, haze);
 		float far = smoothstep(0.03, 0.97, outer);
-		coverage = (0.86 * inner + 0.37 * max(soft-inner,0.0) + 0.16 * max(veil-soft,0.0) + 0.045 * max(far-veil,0.0)) * (1.0-center);
+		coverage = (0.92 * inner + 0.44 * max(soft-inner,0.0) + 0.21 * max(veil-soft,0.0) + 0.065 * max(far-veil,0.0)) * (1.0-center);
 		vec3 hue = mix(vec3(1.0,0.88,0.52),ink.rgb,inner);
 		COLOR = vec4(hue,coverage * ink.a);
 	} else if (!glow_mode && center < 0.995) {

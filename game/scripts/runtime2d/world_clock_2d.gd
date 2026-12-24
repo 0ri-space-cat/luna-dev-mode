@@ -50,6 +50,10 @@ func advance(unscaled_delta: float) -> void:
 		set_time_of_day(fposmod(_day_minute + elapsed_minutes, float(MINUTES_PER_DAY)))
 
 
+func precise_minute_of_day() -> float:
+	return _day_minute
+
+
 func minute_of_day() -> int:
 	return int(_day_minute)
 

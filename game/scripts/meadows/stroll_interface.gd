@@ -63,6 +63,8 @@ const Menu = preload("res://ui/meadows_slice/meadow_menu.gd")
 const Controls = preload("res://ui/meadows_slice/meadow_controls.gd")
 const Pause = preload("res://scripts/runtime2d/system_pause_2d.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
+const Daylight = preload("res://scripts/meadows/meadow_daylight.gd")
+var daylight: Daylight
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Backpack = preload("res://scripts/skeleton/backpack_2d.gd")
 const Fire = preload("res://scripts/meadows/meadow_fire_cast.gd")
@@ -221,6 +223,9 @@ func _ready() -> void:
 	_body_contacts.view = self
 	add_child(_body_contacts)
 	world_clock.set_time_of_day(800.0)
+	daylight = Daylight.new()
+	add_child(daylight)
+	daylight.setup(self,_daylight_backgrounds,_fall_frames)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
 	add_child(screen_layer)
@@ -879,6 +884,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(daylight): daylight.present()
 	if is_instance_valid(luna_door):
 		luna_door.present()
 		if luna_door.running():

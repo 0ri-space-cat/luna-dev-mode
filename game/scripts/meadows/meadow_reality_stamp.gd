@@ -3,6 +3,7 @@ extends RefCounted
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const DURATION := 90.0
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
+const NIGHT_BEARER_MASK := 2
 const LAMP_ART = preload("res://assets/meadows_slice/world/stamp-lamp.webp")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const GlowContour = preload("res://scripts/meadows/meadow_target_preview.gd")
@@ -167,6 +168,7 @@ func present_glow() -> void:
 		var emits: bool = body.emits_local_light()
 		if not emits and not body.has_meta(&"meadow_ability_rim") and not is_instance_valid(body._ability_glow): continue
 		var art: Sprite2D = view._visual_for_target(id)
+		var darkness: float = view.daylight.night_mix if is_instance_valid(view.daylight) else 0.0
 		# The shared runtime still owns the ability and semantic light source;
 		# on authored Meadows sprites, do not cast that generic RGB-additive
 		# light onto the owner or the daylight ground. The lamp has its own lamp
@@ -177,9 +179,19 @@ func present_glow() -> void:
 		var rim: GlowContour = body.get_meta(&"meadow_ability_rim") as GlowContour if body.has_meta(&"meadow_ability_rim") else null
 		var active: bool = id != LAMP_ID and emits and not body.stowed \
 			and is_instance_valid(art) and art.is_visible_in_tree()
+		if is_instance_valid(art):
+			art.light_mask = art.light_mask | NIGHT_BEARER_MASK if active and darkness > .03 else art.light_mask & ~NIGHT_BEARER_MASK
 		if not active:
 			if is_instance_valid(rim): rim.hide()
 			continue
+		if darkness > .03 and is_instance_valid(body._ability_glow):
+			var source: PointLight2D = body._ability_glow
+			source.range_item_cull_mask = NIGHT_BEARER_MASK
+			source.energy = .15 * smoothstep(.03,.82,darkness)
+			# The light hits only the marked creature art, not the ground.
+			source.position = body.to_local(art.to_global(art.get_rect().get_center()))
+			var extent: Vector2 = art.get_rect().size * art.scale.abs()
+			source.texture_scale = maxf(.5, maxf(extent.x,extent.y)/source.texture.get_width()*1.7)
 		if not is_instance_valid(rim):
 			rim = GlowContour.new()
 			rim.name = "AbilityGlowContour"

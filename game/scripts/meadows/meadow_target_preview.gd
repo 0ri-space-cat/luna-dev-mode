@@ -25,7 +25,7 @@ func present_glow(art: Sprite2D, body_scale: float) -> void:
 	# Pixel-space glow follows the same exact pose registration as the
 	# selection contour, including flipped cels, region bounds and tail motion.
 	_ink.set_shader_parameter(&"glow_mode",true)
-	var radius := clampf(10.5 * pow(maxf(.5,body_scale),.34),8.0,21.0)
+	var radius := clampf(11.8 * pow(maxf(.5,body_scale),.34),8.5,23.0)
 	present_fixed(art,Color("#fff1b7"),radius,.28)
 
 

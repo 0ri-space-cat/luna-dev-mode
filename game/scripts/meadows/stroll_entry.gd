@@ -30,6 +30,7 @@ var moon := Visual.new()
 var cam := Camera2D.new()
 var route := Router.new()
 var _fall_frames: Array[Sprite2D] = []
+var _daylight_backgrounds: Array[Sprite2D] = []
 var _entrance := Vector2(240,440)
 var _prev := Vector2.ZERO
 var _water_seconds := 0.0
@@ -125,12 +126,14 @@ func _build_art() -> void:
 	plate.centered = false
 	plate.z_index = -20
 	add_child(plate)
+	_daylight_backgrounds.append(plate)
 	var painted_margin := Sprite2D.new()
 	painted_margin.texture = load(WORLD + "meadow-camera.webp")
 	painted_margin.centered = false
 	painted_margin.position = Vector2(CAMERA_ART.position)
 	painted_margin.z_index = -20
 	add_child(painted_margin)
+	_daylight_backgrounds.append(painted_margin)
 	var fall_material := ShaderMaterial.new()
 	fall_material.shader = FALL_EDGES
 	for spec in [["far",Vector2(477,29)], ["near",Vector2(106,195)]]:

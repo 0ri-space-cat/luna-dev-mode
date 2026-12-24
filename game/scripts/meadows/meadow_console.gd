@@ -101,6 +101,27 @@ static func wand_level(tokens: PackedStringArray) -> String:
 		return tokens[3]
 	return ""
 
+static func time_value(tokens: PackedStringArray) -> int:
+	var value := ""
+	if tokens.size()==3 and tokens[0]=="SET" and tokens[1] in ["TIME","WORLD_TIME"]:
+		value=tokens[2]
+	elif tokens.size()==2 and tokens[0] in ["TIME","WORLD_TIME"]:
+		value=tokens[1]
+	else:
+		return -1
+	var phases := {"MORNING":360,"DAY":720,"EVENING":1080,"NIGHT":0}
+	if phases.has(value):
+		return phases[value]
+	var parts := value.split(":",true)
+	if parts.size()!=2 or parts[0].length()!=2 or parts[1].length()!=2:
+		return -1
+	for part: String in parts:
+		for character: String in part:
+			if character not in "0123456789": return -1
+	var hour:=int(parts[0])
+	var minute:=int(parts[1])
+	return hour*60+minute if hour<24 and minute<60 else -1
+
 func _eligible() -> bool:
 	return is_instance_valid(world) and is_instance_valid(notebook) and is_visible_in_tree() and notebook.has_focus_mode() \
 		and notebook._wm.active=="console" and notebook._wm.is_open("console") \
@@ -115,9 +136,16 @@ func _submit(command: String) -> void:
 	status_icon.visible=true
 	var tokens:=command.strip_edges().to_upper().replace("\t"," ").split(" ",false)
 	var level:=wand_level(tokens)
+	var minute:=time_value(tokens)
 	if not level.is_empty() and world.access.set_wand_mode(level):
 		if is_instance_valid(world.meta_host): world.meta_host.refresh_cursor_limit()
 		feedback.text="OK    WAND_LEVEL = "+world.access.wand_mode
+		status_icon.text="✓"
+		status_icon.add_theme_color_override("font_color",Color("#518578"))
+		feedback.add_theme_color_override("font_color",Color("#518578"))
+	elif minute>=0 and world.world_clock.set_time_of_day(float(minute)):
+		if is_instance_valid(world.daylight): world.daylight.present()
+		feedback.text="OK    WORLD_TIME = %02d:%02d" % [minute/60,minute%60]
 		status_icon.text="✓"
 		status_icon.add_theme_color_override("font_color",Color("#518578"))
 		feedback.add_theme_color_override("font_color",Color("#518578"))
