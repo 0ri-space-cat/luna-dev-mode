@@ -30,36 +30,29 @@ func _test():
 	w._turtle_cel=w._add_fauna_visual(turtle,"turtle")
 	park(actor,Vector2(650,485))
 	park(fox,Vector2(470,465))
-	var cat=w.spawn_entity({"id":"KNOCKDOWN_CAT","category":"cat","label":"Котик","material":"FABRIC"},Vector2(745,475),0.0)
-	assert(is_instance_valid(cat))
-	cat.reparent(w.layer,true)
-	w._add_cat_visual(cat)
-	for b in [fox,turtle,cat]:
+	for b in [fox,turtle]:
 		b.set_parameter("behavior_mode","IDLE")
 	park(actor,Vector2(650,485))
 	park(fox,Vector2(470,465))
 	park(turtle,Vector2(385,535))
-	park(cat,Vector2(838,475))
 	w.cam.position_smoothing_enabled=false
 	await frames(20)
-	var cat_art=w._visual_for_target(cat.entity_id)
-	assert(is_instance_valid(cat_art))
-	var artists=[w.moon._sprite,w._fox_cel,w._turtle_cel,cat_art]
-	var names=["luna","fox","turtle","cat"]
-	var bodies=[actor,fox,turtle,cat]
+	var artists=[w.moon._sprite,w._fox_cel,w._turtle_cel]
+	var names=["luna","fox","turtle"]
+	var bodies=[actor,fox,turtle]
 	var initial_sizes: Array[float]=[]
 	var initial_health: Array[int]=[]
 	for b in bodies:
 		initial_sizes.append(b.body_size)
 		initial_health.append(b.get_parameter("health"))
 	await snap("01-standing")
-	for i in 4:
-		assert(w.knock_body_down(bodies[i],-1.0 if i==3 else 1.0))
+	for i in 3:
+		assert(w.knock_body_down(bodies[i],1.0))
 		assert(not bodies[i]._can_act())
 	var checked:Dictionary={}
 	for i in 76:
 		await frames(1)
-		for j in 4:
+		for j in 3:
 			var pose:=Fall.frame(bodies[j])
 			if pose<0: continue
 			# Parent and child's physics process can differ by one tick.
@@ -68,6 +61,10 @@ func _test():
 				assert(absf(artists[j].rotation)<.01)
 				assert(abs(actual-pose)<=1 or actual==2 and pose==3)
 				checked[names[j]+str(actual)]=true
+				if j==0:
+					assert(artists[j].material==w.moon._fall_palette)
+				else:
+					assert(artists[j].material.get_shader_parameter("knockdown_grade")==j+1)
 		if i==3: await snap("02-lose-balance")
 		if i==11: await snap("03-fall")
 		if i==27: await snap("04-grounded")
@@ -78,10 +75,13 @@ func _test():
 			await frames(8)
 			assert(is_equal_approx(age,float(actor.get_meta("knockdown_age"))))
 			paused=false
-	assert(checked.size()==16,str(checked.keys()))
-	for j in 4:
+	assert(checked.size()==12,str(checked.keys()))
+	for j in 3:
 		assert(not Fall.active(bodies[j]) and bodies[j].body_size==initial_sizes[j] and bodies[j].get_parameter("health")==initial_health[j])
 		assert(not artists[j].texture in Fall.CELS[names[j]])
+	assert(w.moon._sprite.material==w.moon.palette.pose_material)
+	assert(w._fox_cel.material.get_shader_parameter("knockdown_grade")==0)
+	assert(w._turtle_cel.material.get_shader_parameter("knockdown_grade")==0)
 	await snap("06-recovered")
 	# A dyed giant fox still uses the corresponding authored coat mask.
 	Hue.install(w._fox_cel)
@@ -103,7 +103,7 @@ func _test():
 	assert(Fall.side(fox)==side and Fall.frame(fox)==2)
 	await frames(85)
 	assert(not Fall.active(fox) and w._fox_cel.coat_palette==&"glacier")
-	cat.set_stowed(true)
-	assert(not w.knock_body_down(cat,1.0))
-	print("PASS all 16 authored poses, pause, recovery, size, recolor and repeated knockdown")
+	turtle.set_stowed(true)
+	assert(not w.knock_body_down(turtle,1.0))
+	print("PASS all 12 authored poses, pause, recovery, size, recolor and repeated knockdown")
 	quit()

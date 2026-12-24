@@ -20,6 +20,9 @@ vec3 paint_ramp(vec3 shadow, vec3 mid, vec3 light, float shade) {
 		: mix(mid, light, (shade - .67) / .33);
 }
 
+#include "res://assets/meadows_slice/characters/knockdown/pose_palette.gdshaderinc"
+uniform int knockdown_grade = 0;
+
 // Per-cel registration against the original idle ink, preserving midtones.
 uniform vec3 ink_match = vec3(0.0);
 
@@ -27,7 +30,7 @@ vec3 coated(vec3 base, vec2 uv) {
 	float violet_ink = (1.0 - smoothstep(.10,.24,base.g)) * smoothstep(.025,.11,min(base.r,base.b)-base.g);
 	base = clamp(base + ink_match * violet_ink, vec3(0.0), vec3(1.0));
 	if (!coat_enabled) {
-		return base;
+		return knockdown_grade > 0 ? pose_match(base,knockdown_grade) : base;
 	}
 	vec3 weights = texture(coat_mask, uv).rgb;
 	if (coat_mask_has_trim) {

@@ -311,7 +311,7 @@ func _observe_fauna() -> void:
 				or body.get_world_location_id() != view.actor.get_world_location_id():
 			continue
 		var kind: String = body.record.category
-		if kind not in ["fox","turtle","cat","deerfox"] or _encountered.has(kind):
+		if kind not in ["fox","turtle","cat","deerfox"] or not view.species_available(kind) or _encountered.has(kind):
 			continue # No hidden entries or emots are inferred from the art bank.
 		var art: Sprite2D = view._visual_for_target(id)
 		if art == null or art.texture == null or not art.is_visible_in_tree() \

@@ -28,6 +28,9 @@ const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const FoxBody = preload("res://scripts/meadows/meadow_fox_body.gd")
 const FaunaSprite = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const CatSprite = preload("res://scripts/meadows/meadow_cat_visual.gd")
+# Rejected placeholder art is confined to historical automated fixtures.
+# Do not expose this switch in the live game or its consoles.
+var qa_placeholder_cat := false
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
 const TargetPreview = preload("res://scripts/meadows/meadow_target_preview.gd")
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
@@ -534,6 +537,16 @@ func request_cast_at(screen: Vector2) -> bool:
 	var movement := _route_input if _driven else _keyboard_movement()
 	var fallback := movement if movement.length_squared() > 0.002 else moon.locomotion_heading()
 	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected, fallback)
+
+func species_available(category: String) -> bool:
+	return category != "cat" or qa_placeholder_cat
+
+
+func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> EntityBody:
+	if not species_available(str(definition.get("category",""))):
+		return null
+	return super.spawn_entity(definition, point, height)
+
 
 func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)

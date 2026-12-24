@@ -17,7 +17,7 @@ var pending: Sprite2D
 func forms(encounters: Dictionary) -> Array:
 	var result := []
 	for id: String in encounters:
-		if id not in ["fox","turtle","cat"]: continue
+		if id not in ["fox","turtle","cat"] or not view.species_available(id): continue
 		var form: Dictionary = encounters[id].duplicate()
 		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":0,
 			"default_size":.8 if id == "turtle" else 1.0,
@@ -108,7 +108,7 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	if not allowed() or not point.is_finite() or not _safe(point,child_size) or not form.get("studied",false):
 		return false
 	var kind := str(form.get("id",""))
-	if kind not in ["fox","turtle","cat"] or not form.get("available",false) or form.get("boss",false):
+	if kind not in ["fox","turtle","cat"] or not view.species_available(kind) or not form.get("available",false) or form.get("boss",false):
 		return false
 	var coat := &"original"
 	var chosen := {}

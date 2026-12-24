@@ -168,6 +168,7 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	tree.paused=true
 	var trial: Node=load(ENTRY).instantiate()
 	trial.profile_path=path
+	trial.qa_placeholder_cat=w.qa_placeholder_cat
 	trial.hide()
 	tree.root.add_child(trial)
 	var ok: bool=trial.restore_meadow_profile(data)
@@ -302,6 +303,44 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not d.room.is_empty():
 		if not d.ground.has(Door.ID) or not Door.ROOM.has_point(point(d.room.get("position"))) or not d.room.get("motion") is Dictionary: return false
 	if not _portals_valid(d.portals,u.portals): return false
+	# The old cat's artwork was rejected. Remove it only from the loaded
+	# copy of an otherwise valid profile; reclaim any transferable modules.
+	# The on-disk original remains untouched until the player next saves.
+	if not w.species_available("cat"):
+		d = d.duplicate(true)
+		var retired := {}
+		var reclaimed := {}
+		for id in ids:
+			if ids[id].category != "cat": continue
+			retired[id] = true
+			reclaimed.merge(ids[id].components.get("ABILITY_SET",{}).get("instances",{}))
+		if not reclaimed.is_empty():
+			var hero: Dictionary = d.world.entities.filter(func(row): return row.id == w.ENTITY_ID)[0]
+			var bank: Dictionary = hero.components.get("ABILITY_BANK",{"instances":{}})
+			var instances: Dictionary = bank.get("instances",{})
+			instances.merge(reclaimed)
+			# Never discard the player's earned modules to make room.
+			if instances.size()>preload("res://scripts/core/component_registry.gd").MAX_BANK_INSTANCES: return false
+			bank.instances=instances
+			hero.components["ABILITY_BANK"]=bank
+		d.world.entities = d.world.entities.filter(func(row):return not retired.has(row.id))
+		ids.clear()
+		for row in d.world.entities:
+			if row.get("attachment") is Dictionary and retired.has(row.attachment.get("carrier_id")):
+				row.attachment.carrier_id=""
+				row.attachment.carried=false
+			ids[row.id]=row
+		if retired.has(d.capsule): d.capsule=""
+		if retired.has(d.summon_id): d.summon_id=""
+		d.encounters.erase("cat")
+		for id in retired:
+			d.marks.erase(id)
+			d.health_seen.erase(id)
+			if d.scripts.get("leases") is Dictionary: d.scripts.leases.erase(id)
+		if d.scripts.get("waves") is Dictionary:
+			# No queued cat wave may resurrect the retired fixture.
+			if d.scripts.waves.get("created") is Dictionary: d.scripts.waves.created.clear()
+			if d.scripts.waves.get("pending") is Dictionary: d.scripts.waves.pending.clear()
 	# Base entity restore builds and validates candidates before replacing bodies.
 	# This fresh instance is disposable if a later subsystem rejects the record.
 	w.actor.remove_child(w.moon)

@@ -15,6 +15,7 @@ func _capture(name: String) -> void:
 
 func _test() -> void:
 	var world = Entry.instantiate()
+	world.qa_placeholder_cat = true
 	root.add_child(world)
 	await physics_frame
 	var tools = world.utility_artifacts

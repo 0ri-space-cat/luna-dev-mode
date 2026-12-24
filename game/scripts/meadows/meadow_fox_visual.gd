@@ -294,6 +294,7 @@ func _present_knockdown(body:EntityBody) -> void:
 	for coat_layer in _coat_layers:
 		coat_layer.set_shader_parameter("coat_mask",Fall.MASKS[kind][i])
 		coat_layer.set_shader_parameter("ink_match",Vector3.ZERO)
+		coat_layer.set_shader_parameter("knockdown_grade",2 if fox_motion else 3)
 	if fox_motion:
 		_rider_foreground.hide()
 		for key in ["tail_amount","sniff","eyelid","alarm"]:
@@ -603,6 +604,7 @@ func _update_cel(which: int,height: float) -> void:
 		elif resting:
 			correction = Vector3(-12,-4,6)/255.0 if _rest_frame == REST_CEL else Vector3(-7,-4,14)/255.0
 		layer.set_shader_parameter("ink_match", correction)
+		layer.set_shader_parameter("knockdown_grade",0)
 	texture = _rest_texture if resting else (TUCK_ART if tucked else cels[which])
 	region_rect = crop
 	var basis := _bounds[0].size.y if resting or tucked or _was_held else crop.size.y

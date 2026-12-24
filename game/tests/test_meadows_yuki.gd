@@ -51,6 +51,7 @@ func _wait_frames(n: int) -> void:
 func _test() -> void:
 	_graph()
 	var world := Entry.instantiate()
+	world.qa_placeholder_cat = true
 	root.add_child(world)
 	await _wait_frames(3)
 	var book = world.notebook

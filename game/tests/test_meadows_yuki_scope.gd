@@ -19,6 +19,7 @@ func _test() -> void:
 	root.content_scale_size = Vector2i(1280,720)
 	root.size = Vector2i(1280,720)
 	var world := Entry.instantiate()
+	world.qa_placeholder_cat = true
 	root.add_child(world)
 	await physics_frame
 

@@ -121,6 +121,7 @@ static func catalog(view: Node, kind := "creatures", accept := Callable()) -> Ar
 	var groups: Dictionary = {}
 	if kind == "creatures":
 		for species in NOTEBOOK_SPECIES:
+			if not view.species_available(species): continue
 			groups[species] = {"ids": [], "sample": ""}
 	for id: String in view.entities.list_ids():
 		var body := _body(view, id)

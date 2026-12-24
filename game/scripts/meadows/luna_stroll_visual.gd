@@ -55,6 +55,7 @@ var _hide_contact := false
 var _carry_texture := AtlasTexture.new()
 var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
+var _fall_palette := ShaderMaterial.new()
 var _east_cast_cels: Array[Texture2D] = []
 var _facing_casts: Dictionary = {}
 var palette := Palette.new()
@@ -74,6 +75,7 @@ var _step_heading := &""
 
 
 func _ready() -> void:
+	_fall_palette.shader = preload("res://assets/meadows_slice/characters/knockdown/luna_pose_palette.gdshader")
 	_carry_texture.atlas = FOX_PALM
 	_carry_texture.region = FOX_PALM_REGION
 	_carry_texture.filter_clip = true
@@ -157,7 +159,7 @@ func show_knockdown(body:Node,lift:float) -> void:
 	_idle_weight=0.0
 	_landing_time=0.0
 	_gait_bank=""
-	_sprite.material=null
+	_sprite.material=_fall_palette
 	_sprite.z_index=0
 	_sprite.texture=Fall.CELS["luna"][pose_index]
 	_sprite.flip_h=Fall.side(body)<0.0

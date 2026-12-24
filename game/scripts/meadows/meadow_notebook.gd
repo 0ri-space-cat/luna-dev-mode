@@ -1186,7 +1186,7 @@ func _show_tools() -> void:
 			if _available("asleep"):
 				_tool("sleep","Усыпить",_icon("asleep"),"then",_put.bind("asleep",true))
 				_tool("wake","Разбудить",_icon("time"),"then",_put.bind("asleep",false))
-			if not host_id and not target_id and _scopes.is_empty() and (not _when_set or _kind(_validate_source(source)) in ["cats","timer"]):
+			if view.species_available("cat") and not host_id and not target_id and _scopes.is_empty() and (not _when_set or _kind(_validate_source(source)) in ["cats","timer"]):
 				_tool("spawn","Создать кошку",_icon("cats"),"then",_switch.bind("cats"))
 		"parameters":
 			if _kind(_validate_source(source)) != "cats":
@@ -1514,7 +1514,7 @@ func _options() -> void:
 		return
 	var current := _selected
 	var list := _popup("Результат" if not current else _language.title(current),412,_screen.bind("edit"))
-	if not current and not target_id and not host_id and (not _when_set or kind == "timer"):
+	if view.species_available("cat") and not current and not target_id and not host_id and (not _when_set or kind == "timer"):
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
 	if not current and _available("heal"):
 		_option(list,"heal","Восстановить здоровье",_icon("health"),_field.bind("heal"))
@@ -2189,6 +2189,7 @@ func _refresh_create() -> void:
 
 func _my_scripts() -> Dictionary:
 	var scripts := _unbound.duplicate()
+	if not view.species_available("cat"): scripts.erase("cats")
 	for key in installed:
 		if not installed[key].get("copy",false):
 			scripts[key] = installed[key]
@@ -2423,6 +2424,7 @@ func _fill_scripts() -> void:
 	if _show_examples:
 		var list := _list(body,REFERENCES.EXAMPLES.size())
 		for entry: Dictionary in REFERENCES.EXAMPLES:
+			if entry.id == "cat_wave" and not view.species_available("cat"): continue
 			var event_id: String = view.actor.entity_id if entry.get("event_source","") == "luna" else ""
 			var program := _validate_source(entry.source,event_id)
 			if not program.is_empty():
@@ -3659,8 +3661,9 @@ func tick(dt: float) -> void:
 				continue
 			if _kind(row.program) == "jump" and not row.get("scopes",[]).is_empty():
 				_watch_jumps(row)
-			elif _kind(row.program) == "cats" and _passes(row,view.actor):
-				waves.advance(row,minutes,room,view.route,doors,_spawn_cat)
+			elif _kind(row.program) == "cats":
+				if view.species_available("cat") and _passes(row,view.actor):
+					waves.advance(row,minutes,room,view.route,doors,_spawn_cat)
 			elif _kind(row.program) == "timer":
 				var interval: float = row.program.trigger.minutes
 				row.elapsed += minutes
@@ -3688,6 +3691,7 @@ func tick(dt: float) -> void:
 
 
 func _spawn_cat(id: String) -> bool:
+	if not view.species_available("cat"): return false
 	for i in 24:
 		var point: Vector2 = view.actor.position + Vector2.from_angle((i + waves.serial * 3) * TAU / 12) * (78 if i < 12 else 103)
 		if absf(point.x - view.actor.position.x) < 67.0 and point.y < view.actor.position.y:

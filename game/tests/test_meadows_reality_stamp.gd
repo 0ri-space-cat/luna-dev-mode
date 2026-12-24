@@ -48,6 +48,7 @@ func drag(p:Vector2,q:Vector2):
 func _test():
 	root.size=Vector2i(1280,800)
 	m=Entry.instantiate()
+	m.qa_placeholder_cat = true
 	root.add_child(m)
 	await frames(9)
 	t=m.utility_artifacts
