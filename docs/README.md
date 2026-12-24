@@ -10,6 +10,7 @@
 
 | Область | Источник истины / рабочий контракт |
 |---|---|
+| Познавательный каркас | [Карта семи основных законов, обходов и мета-финала](design/KNOWLEDGE_AND_PUZZLE_MAP_RU.md) |
 | Скрытые слои | [Законы](manual/06_HIDDEN_LAYER_LAWS.md), [антимеметическая экология](scenario/ANTIMEMETIC_LAYER.md), [манифест опыта](design/HIDDEN_LAYERS_EXPERIENCE_MANIFEST.md) |
 | Алхимия и магия | [Рецепты и 15 рун](manual/05_ALCHEMY_RECIPES_AND_RUNE_STUDY.md), [матрица приёмки](design/SPELL_ALCHEMY_MUSIC_ACCEPTANCE.md) |
 | UI и игровой опыт | [Взаимодействия](design/INTERACTION_AND_UI_MANIFEST.md), [движение](design/GAME_FEEL_AND_MOTION_CONTRACT.md), [путь игрока](design/PLAYER_JOURNEY_AND_DISCOVERY_AUDIT.md) |
