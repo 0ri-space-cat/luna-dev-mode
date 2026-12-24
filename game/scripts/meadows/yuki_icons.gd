@@ -3,6 +3,7 @@ extends RefCounted
 const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const SHEET = preload("res://assets/meadows_slice/ui/notebook/glyphs.svg")
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
+const EMOT = preload("res://assets/meadows_slice/world/antimemetic/emot.webp")
 const DEERFOX = preload("res://assets/meadows_slice/ui/bestiary/deerfox.png")
 const FOX = preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg")
 const TURTLE = preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle-gold.png")
@@ -32,6 +33,7 @@ static func species(key: String) -> Texture2D:
 		"turtle": return TURTLE
 		"cat": return CAT
 		"deerfox": return DEERFOX
+		"emot": return EMOT
 	return null
 
 

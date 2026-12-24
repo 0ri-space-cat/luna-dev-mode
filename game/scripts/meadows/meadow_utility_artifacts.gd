@@ -69,6 +69,8 @@ var _tama_open := false
 var _tama_hud_visible := true
 var _tama_review_care: CareModel
 var _tama_review_health := 0
+const Antimemetic = preload("res://scripts/meadows/meadow_antimemetic.gd")
+var antimemetic := Antimemetic.new()
 var lantern_on := false
 var rewind_motion := MotionRewind.new()
 var camera_locked := false
@@ -84,6 +86,8 @@ var _qa_preview := ""
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
+	add_child(antimemetic)
+	antimemetic.setup(view)
 	tool_colors.load_preferences()
 	module_bank = ModuleBank.new(view.entities, view.commands)
 	scanner_session = ScannerSession.new(module_bank, scanner_panel, view.actor.entity_id)
@@ -331,8 +335,8 @@ func _observe_fauna() -> void:
 				or body.get_world_location_id() != view.actor.get_world_location_id():
 			continue
 		var kind: String = body.record.category
-		if kind not in ["fox","turtle","cat","deerfox"] or not view.species_available(kind) or _encountered.has(kind):
-			continue # No hidden entries or emots are inferred from the art bank.
+		if kind not in ["fox","turtle","cat","deerfox","emot"] or not view.species_available(kind) or _encountered.has(kind):
+			continue # No entries are inferred from the art bank.
 		var art: Sprite2D = view._visual_for_target(id)
 		if art == null or art.texture == null or not art.is_visible_in_tree() \
 				or not view.get_viewport_rect().has_point((art.get_global_transform_with_canvas()*art.get_rect()).get_center()):
@@ -344,7 +348,7 @@ func _observe_fauna() -> void:
 			"icon":Icons.species(kind),"portrait":art.texture,
 			"description":{"fox":"На прогулке часто останавливается принюхаться.",
 				"turtle":"Неторопливо обходит поляну и отдыхает у берега.",
-				"deerfox":"Редкий зверёк Больших Лугов, связанный со звёздами."}.get(kind,""),
+				"deerfox":"Редкий зверёк Больших Лугов, связанный со звёздами.","emot":"Эфирное существо. Находится здесь и без Фонаря, но не удерживается в восприятии."}.get(kind,""),
 			"traits":["Звёздный мост"] if kind == "deerfox" else []}
 
 
@@ -447,14 +451,16 @@ func toggle_lantern() -> bool:
 		return false
 	lantern_on = not lantern_on
 	_sync_lantern()
+	antimemetic.present(0.0,lantern_light.enabled)
 	return true
 
 
-func step() -> void:
+func step(dt := 0.0) -> void:
 	reality_stamp.present_glow()
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
 		clock_panel.hide()
 	_sync_lantern()
+	antimemetic.present(dt, lantern_light.enabled)
 	_observe_fauna()
 
 

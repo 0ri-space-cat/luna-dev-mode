@@ -47,7 +47,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _eligible(body: Body) -> bool:
-	return is_instance_valid(body) and body.is_visible_in_tree() and body.motion.grounded \
+	return is_instance_valid(body) and (body.is_visible_in_tree() or body.has_meta(&"antimemetic_physical")) and body.motion.grounded \
 		and not body.stowed and not body.is_attached() and not body.has_passenger() \
 		and not body.ghost_phased and not body.vortex_captured and body.sink_remaining <= 0.0
 
@@ -85,7 +85,7 @@ func _contact(a: Body,b: Body,budget: float, spent: Dictionary) -> void:
 
 
 func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, spent: Dictionary) -> float:
-	if body.root_remaining > 0.0 or body.magic_stasis_remaining > 0.0:
+	if body.has_meta(&"antimemetic_fixed") or body.root_remaining > 0.0 or body.magic_stasis_remaining > 0.0:
 		return 0.0
 	var used := float(spent.get(body,0.0))
 	# A sprint can exceed the push limit. Let the runner give back its own

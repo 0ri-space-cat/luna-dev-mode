@@ -236,7 +236,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	var modules := {}
 	for row in states:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
-		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop"]: return false
+		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot"]: return false
 		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
 		for field in row.dials:
 			var dial: Variant=row.dials[field]
@@ -290,7 +290,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for id in d.map_points:
 		if id!="tree" or not point(d.map_points[id]).is_finite(): return false
 	for id in d.encounters:
-		if id not in ["fox","turtle","cat","deerfox"] or not d.encounters[id] is String: return false
+		if id not in ["fox","turtle","cat","deerfox","emot"] or not d.encounters[id] is String: return false
 	for id in d.recipes:
 		if id!=u.brewing.HEALING or d.recipes[id]!=true: return false
 	if not d.remote.is_empty():
@@ -373,7 +373,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
 		b.set_meta(u.TAMA_CARE,point(row.care))
 		if id!=w.ENTITY_ID:
-			if id==Lamp.LAMP_ID:
+			if id in [u.antimemetic.EMOT,u.antimemetic.MONOLITH]:
+				u.antimemetic.mount(b)
+			elif id==Lamp.LAMP_ID:
 				u.reality_stamp.mount_lamp(b)
 			elif b.record.category in ["fox","turtle","cat"]:
 				if not _mount_fauna(w,b,row): return false
@@ -382,6 +384,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			elif b.record.category in ["food","drink","prop"]:
 				_mount_item(w,b,row)
 		b.set_stowed(row.stowed)
+		if b.has_meta(&"antimemetic_physical"): b.hide()
 		if b is FaunaBody and not row.stowed: b._update_death_visual()
 		b._sync_projection()
 	w._health_known.clear()
@@ -421,7 +424,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u._encountered.clear()
 	for id in d.encounters:
 		u._encountered[id]={"id":id,"label":d.encounters[id],"encountered":true,"icon":Icons.species(id),"portrait":null,
-			"description":{"fox":"На прогулке часто останавливается принюхаться.","turtle":"Неторопливо обходит поляну и отдыхает у берега."}.get(id,""),"traits":[]}
+			"description":{"fox":"На прогулке часто останавливается принюхаться.","turtle":"Неторопливо обходит поляну и отдыхает у берега.","emot":"Эфирное существо. Находится здесь и без Фонаря, но не удерживается в восприятии."}.get(id,""),"traits":[]}
 		for b_id in ids:
 			if ids[b_id].category==id:
 				var art = w._visual_for_target(b_id)
@@ -452,6 +455,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not u.reality_stamp.restore_marks(d.marks): return false
 	if is_instance_valid(w.notebook) and not w.notebook.restore_profile(d.scripts): return false
 	if not d.room.is_empty() and not w.luna_door.restore_room(point(d.room.position),d.room.motion): return false
+	u.antimemetic.ensure_residents()
 	return true
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:

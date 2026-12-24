@@ -22,6 +22,7 @@ var island_radius:=0.0
 var first_circle:=Vector3.ZERO
 var second_circle:=Vector3.ZERO
 var _figures:Dictionary={}
+var _hidden_footprints:Dictionary={}
 
 func _ready() -> void:
 	layer=3
@@ -142,8 +143,15 @@ func present(scene,viewport:Viewport,dt:float)->void:
 	_composite.show()
 	_screen_copy.show()
 	var active:Dictionary={}
+	var hidden:Dictionary={}
 	for id:String in scene.entities.list_ids():
 		var body=scene.entities.get_entity(id)
+		if is_instance_valid(body) and not body.stowed and body.has_meta(&"antimemetic_physical"):
+			# The topological layer exposes only a real contact footprint, never
+			# the hidden creature sprite, monolith surface, runes or data.
+			hidden[id] = true
+			_put_hidden_footprint(id,body)
+			continue
 		var art:Sprite2D=scene.moon._sprite if body==scene.actor else scene._visual_for_target(id)
 		if not is_instance_valid(body) or body.stowed or not body.is_visible_in_tree() or not is_instance_valid(art) or not art.visible or art.texture==null:continue
 		var key:String="luna" if body==scene.actor else ("fox" if id==scene.FOX_ID else id)
@@ -151,6 +159,24 @@ func present(scene,viewport:Viewport,dt:float)->void:
 		_put_figure(key,art,body.position.y)
 	for key in _figures.keys():
 		_figures[key].visible=active.has(key)
+	for key in _hidden_footprints.keys():
+		_hidden_footprints[key].visible=hidden.has(key)
+
+func _put_hidden_footprint(id:String,body:Node2D)->void:
+	if not _hidden_footprints.has(id):
+		var outline := Line2D.new()
+		outline.width=1.6
+		outline.default_color=Color("#67e1f3")
+		outline.antialiased=true
+		_figures_layer.add_child(outline)
+		_hidden_footprints[id]=outline
+	var line: Line2D=_hidden_footprints[id]
+	line.position=body.position-Vector2(0,body.motion.elevation)
+	line.z_index=clampi(int(body.position.y),-1000,1000)
+	var points:=PackedVector2Array()
+	for i in range(33):
+		points.append(Vector2.from_angle(TAU*float(i)/32.0)*body.foot_radius())
+	line.points=points
 
 func contains_screen(point:Vector2)->bool:
 	if phase<=0.0:return true

@@ -1,0 +1,105 @@
+extends Node
+## Permanent prototype residents, not temporary spawn-on-reveal effects.
+const Perception = preload("res://scripts/runtime2d/antimemetic_perception_2d.gd")
+const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
+const EMOT := "MEADOWS_AM_EMOT"
+const MONOLITH := "MEADOWS_AM_MONOLITH"
+const EMOT_ART = preload("res://assets/meadows_slice/world/antimemetic/emot.webp")
+const STONE_ART = preload("res://assets/meadows_slice/world/antimemetic/monolith.webp")
+const COMMAND := "SET TIME NIGHT"
+const IRIDESCENCE = preload("res://assets/meadows_slice/world/antimemetic/emot_iridescence.gdshader")
+var view: Node
+var age := 0.0
+
+class Inscription extends Node2D:
+	func _draw() -> void:
+		var s := .72
+		var words := COMMAND.split(" ")
+		for i in words.size():
+			var line := Runes.encode(words[i])
+			Runes.draw_encoded(self,line,Vector2(-Runes.encoded_width(line,s)*.5,23*i),Color("#4c426d"),s)
+
+func setup(owner: Node) -> void:
+	view = owner
+
+func ensure_residents() -> void:
+	for spec: Dictionary in [
+		{"id":EMOT,"category":"emot","label":"Эмот","material":"FABRIC","point":Vector2(973,350)},
+		{"id":MONOLITH,"category":"prop","label":"Антимеметический монолит","material":"STONE","point":Vector2(1088,303)},
+	]:
+		var body := view.entities.get_entity(spec.id) as Body
+		if body == null:
+			for offset: Vector2 in [Vector2.ZERO,Vector2(0,40),Vector2(-40,0),Vector2(0,-40)]:
+				body = view.spawn_entity(spec,spec.point+offset,0.0)
+				if body != null: break
+			if body == null: continue # Older crowded saves stay loadable; no eviction.
+			body.reparent(view.layer,true)
+			if spec.id == EMOT:
+				body.set_parameter("behavior_mode","WANDER")
+				body.set_parameter("speed",.6)
+				body.set_parameter("size",1.3)
+			else:
+				body.set_parameter("size",1.65)
+				body.set_parameter("mass",1000.0)
+				body.set_parameter("ai_enabled",false)
+		mount(body)
+
+func mount(body: Body) -> void:
+	if not is_instance_valid(body) or body.has_meta(&"antimemetic_art"): return
+	body.set_meta(&"antimemetic_physical",true)
+	body._marker.hide()
+	body.self_modulate.a = 0.0
+	var shadow: Sprite2D = view._soft_contact(body,Vector2(43,11) if body.entity_id==EMOT else Vector2(63,17))
+	shadow.position.y = -1.0
+	shadow.modulate.a = .45 if body.entity_id==EMOT else .88
+	var art := Sprite2D.new()
+	art.texture = EMOT_ART if body.entity_id == EMOT else STONE_ART
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.scale = Vector2.ONE * ((66.0 if body.entity_id == EMOT else 150.0)/art.texture.get_height())
+	body.add_child(art)
+	body.set_meta(&"antimemetic_art",art)
+	if body.entity_id == EMOT:
+		var material := ShaderMaterial.new()
+		material.shader = IRIDESCENCE
+		art.material = material
+	if body.entity_id == MONOLITH:
+		body.set_meta(&"antimemetic_fixed",true)
+		body.set_physics_process(false)
+		var writing := Inscription.new()
+		writing.position = Vector2(-4,-105)
+		body.add_child(writing)
+	body.hide()
+
+func art_for(body: Body) -> Sprite2D:
+	return body.get_meta(&"antimemetic_art",null) as Sprite2D if is_instance_valid(body) else null
+
+func can_perceive(body: Body, channel: bool) -> bool:
+	if not is_instance_valid(body) or body.stowed or not is_instance_valid(view.actor): return false
+	var actor: Body = view.actor
+	var source := Vector3(actor.position.x,actor.position.y,actor.motion.elevation+30.0)
+	var target := Vector3(body.position.x,body.position.y,body.motion.elevation+18.0)
+	return Perception.perceived(view.observer.luna_eyes_open,channel,
+		actor.get_world_location_id()==body.get_world_location_id(), actor.position.distance_to(body.position),
+		Body.segment_clears_walls(source,target,view._walls),not actor.stowed and not view._underside_figure_active)
+
+func present(dt: float, channel: bool) -> void:
+	age += maxf(dt,0.0)
+	for id: String in [EMOT,MONOLITH]:
+		var body := view.entities.get_entity(id) as Body
+		var art := art_for(body)
+		if art == null: continue
+		var seen := can_perceive(body,channel)
+		body.visible = seen
+		if id == EMOT:
+			var size := body.body_size/1.3
+			var phase := sin(age*2.7)
+			art.position = Vector2(0,-(39.0+phase*4.5)*size-body.motion.elevation)
+			var art_scale := 66.0*size/art.texture.get_height()
+			art.scale = Vector2(1.0+.025*phase,1.0-.025*phase)*art_scale
+			art.flip_h = body.velocity.x < -2.0
+			art.modulate.a = .92
+			if art.material is ShaderMaterial and art.material.shader == IRIDESCENCE:
+				art.material.set_shader_parameter(&"phase",age*.7)
+		else:
+			art.position = Vector2(0,-75.0-body.motion.elevation)

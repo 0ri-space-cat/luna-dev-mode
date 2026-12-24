@@ -399,6 +399,7 @@ func _ready() -> void:
 
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.reality_stamp.setup_lamp()
+		utility_artifacts.antimemetic.ensure_residents()
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
@@ -557,7 +558,7 @@ func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> Enti
 
 
 func _starts_alive(category: String) -> bool:
-	return category in ["fox", "turtle", "cat"] or super._starts_alive(category)
+	return category in ["fox", "turtle", "cat", "emot"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if (identity == FOX_ID or identity.begins_with("CATALOG_FOX_") or identity.begins_with(MEADOW_FAUNA_COPY_PREFIX)) and category == "fox":
@@ -906,6 +907,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(luna_door):
 		luna_door.present()
 		if luna_door.running():
+			if is_instance_valid(utility_artifacts): utility_artifacts.antimemetic.present(0.0,false)
 			_sync_dark_music_inscriptions(dt,false)
 			if is_instance_valid(_underside_view) and _underside_figure_active:
 				_underside_view.suspend()
@@ -927,7 +929,7 @@ func _process(dt: float) -> void:
 		_sync_prism_inscriptions(dt)
 		_sync_loose_item_art(dt)
 		_sync_dormant_creatures(dt)
-		if is_instance_valid(utility_artifacts): utility_artifacts.step()
+		if is_instance_valid(utility_artifacts): utility_artifacts.step(dt)
 		_sync_dark_music_inscriptions(dt,false)
 		_portal_hint.hide()
 		_clear_target_preview()
@@ -949,7 +951,7 @@ func _process(dt: float) -> void:
 		remote.discover_props()
 	_sync_dormant_creatures(dt)
 	if is_instance_valid(utility_artifacts):
-		utility_artifacts.step()
+		utility_artifacts.step(dt)
 		utility_artifacts.portals.update_aim(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position())
 		var luna_grip: Vector2 = moon.get_global_transform_with_canvas()*Vector2(15,-60-actor.motion.elevation)
 		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
@@ -1166,7 +1168,7 @@ func _sync_dormant_creatures(dt: float) -> void:
 		return
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
-		if body == actor or body.stowed or not body.get_parameter("alive"):
+		if body == actor or body.stowed or not body.get_parameter("alive") or body.has_meta(&"antimemetic_physical"):
 			continue
 		var art := _visual_for_target(id)
 		if not is_instance_valid(art):
@@ -1652,6 +1654,8 @@ func _visual_for_target(id: String) -> Sprite2D:
 		TURTLE_ID: return _turtle_cel
 	var body := entities.get_entity(id) as EntityBody
 	if is_instance_valid(body):
+		if body.has_meta(&"antimemetic_art"):
+			return body.get_meta(&"antimemetic_art") as Sprite2D
 		if body.has_meta(&"loose_art"):
 			return body.get_meta(&"loose_art") as Sprite2D
 		for child in body.get_children():
@@ -2905,7 +2909,7 @@ func _wand_edit_reach(_target: EntityBody) -> float:
 
 
 func _hack_body_visible(body: EntityBody) -> bool:
-	if not is_instance_valid(body) or body == actor or body.stowed or not body.is_visible_in_tree():
+	if not is_instance_valid(body) or body == actor or body.stowed or not body.is_visible_in_tree() or body.has_meta(&"antimemetic_fixed"):
 		return false
 	# A loose prop can keep its physics body while its sprite is hidden.
 	if body.has_meta(&"loose_art"):
