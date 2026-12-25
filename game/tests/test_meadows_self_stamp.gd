@@ -90,6 +90,19 @@ func _test()->void:
 	assert(holo.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
 	var badge:Sprite2D=mark.badge.get_ref()
 	assert(badge.visible and badge.position.y<=holo.position.y and badge.z_index>holo.z_index and badge.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
+	# Luna's unshaded authored palette uses an explicit ambient uniform.
+	# Glow restores source colors in darkness, never adds or clips pigments.
+	var glow_ambient:Vector3=art.material.get_shader_parameter("meadow_ambient")
+	var night_color:Color=m.daylight.ambient.color
+	var base_ambient:=Vector3(night_color.r,night_color.g,night_color.b)
+	assert(glow_ambient.x>base_ambient.x+.20 and glow_ambient.y>base_ambient.y+.20)
+	assert(glow_ambient.z>base_ambient.z and glow_ambient.x<=1.0 and glow_ambient.y<=1.0 and glow_ambient.z<=1.0)
+	assert(art.material.shader.resource_path.ends_with("canonical_palette.gdshader"))
+	m.world_clock.set_time_of_day(720)
+	m.daylight.present()
+	assert(art.material.get_shader_parameter("meadow_ambient")==Vector3.ONE,"daylight unchanged by glow")
+	m.world_clock.set_time_of_day(70)
+	m.daylight.present()
 	await capture("glow")
 	# The stamp slot and one temporary mark survive a real save/load.
 	var profile:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(m)))
@@ -110,6 +123,9 @@ func _test()->void:
 	assert(original.temporary_ability=="GLOW")
 	stamp.tick(91.0)
 	assert(original.temporary_ability.is_empty() and not original.emits_local_light() and stamp.marks.is_empty())
+	m.daylight.present()
+	var expired_ambient:Vector3=art.material.get_shader_parameter("meadow_ambient")
+	assert(expired_ambient.is_equal_approx(base_ambient),"expiration immediately restores ordinary night shading")
 	assert(m._pick_showcase_tool("stamp"))
 	assert(stamp.unload_template())
 	# FLY uses the existing real physics; the test donor is a fixture, not a free gift in gameplay.

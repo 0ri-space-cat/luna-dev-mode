@@ -68,7 +68,8 @@ func present() -> void:
 		m.set_shader_parameter("night_mix",night_mix)
 		m.set_shader_parameter("warmth",warmth)
 	# Luna's source-palette shaders intentionally don't receive generic point
-	# lights; apply only the ambient illumination, not the ability's glow.
+	# lights. The shared actual local-light predicate therefore restores
+	# bounded own illumination through the existing ambient uniform.
 	# Apply ambient to every physical Luna, not just the current observer.
 	# Each hero owns its palette material; switching observers cannot change
 	# which bodies are illuminated or leave a copy at the default daylight.
@@ -85,4 +86,9 @@ func _shade_hero(visual: Node,body: Node,shade: Color) -> void:
 	var material := visual._sprite.material as ShaderMaterial
 	if material != null and material.shader in [LUNA_PALETTE,LUNA_FALL]:
 		var hero_shade := Color.WHITE if body.stowed else shade
+		# Same night activation curve as the ordinary bearer/world glow pass.
+		# Recover a portion of the source palette, not additive white pixels:
+		# the hand-painted hues, ink, alpha and normal daylight stay intact.
+		if not body.stowed and body.emits_local_light():
+			hero_shade=hero_shade.lerp(Color.WHITE,.72*smoothstep(.03,.82,night_mix))
 		material.set_shader_parameter("meadow_ambient",Vector3(hero_shade.r,hero_shade.g,hero_shade.b))
