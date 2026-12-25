@@ -78,6 +78,18 @@ func _test()->void:
 	m.world_clock.set_time_of_day(70)
 	await frames(8)
 	assert(is_instance_valid(original.get_meta(&"meadow_world_glow")) and original.get_meta(&"meadow_world_glow").enabled)
+	var mark:Dictionary=stamp.marks[original.entity_id]
+	var holo=mark.holo.get_ref()
+	var art:Sprite2D=m._visual_for_target(original.entity_id)
+	var paint:Rect2=stamp._visible_light_bounds(art)
+	var projected:Rect2=art.get_global_transform_with_canvas()*paint
+	var anchor:Vector2=holo.get_global_transform_with_canvas().origin
+	assert(holo.is_visible_in_tree() and projected.has_point(anchor),"ring is on the visible painted body, not the collision anchor")
+	assert(anchor.y<=projected.position.y+projected.size.y*.8 and anchor.y>=projected.position.y+projected.size.y*.6)
+	assert(holo.radius>=projected.size.x*.35/m.cam.zoom.x and holo.z_index>art.z_index)
+	assert(holo.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
+	var badge:Sprite2D=mark.badge.get_ref()
+	assert(badge.visible and badge.position.y<=holo.position.y and badge.z_index>holo.z_index and badge.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
 	await capture("glow")
 	# The stamp slot and one temporary mark survive a real save/load.
 	var profile:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(m)))

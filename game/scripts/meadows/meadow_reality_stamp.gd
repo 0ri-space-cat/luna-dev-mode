@@ -166,13 +166,32 @@ func _apply_mark(body: Body,row: Dictionary,self_mark: bool) -> bool:
 	if self_mark:
 		_attach_holo(body,marks[body.entity_id])
 	_tick_mark(body,badge,DURATION)
+	if self_mark:_present_holo(body,marks[body.entity_id],0.0)
 	return true
 
 func _attach_holo(body: Body,mark: Dictionary) -> void:
 	var holo:=SelfHolo.new()
 	body.add_child(holo)
-	holo.present(body,mark.remaining,0.0)
 	mark.holo=weakref(holo)
+	var badge:=mark.badge.get_ref() as Sprite2D
+	if is_instance_valid(badge):
+		badge.z_index=13
+		var unlit:=CanvasItemMaterial.new()
+		unlit.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		badge.material=unlit
+	_present_holo(body,mark,0.0)
+
+func _present_holo(body: Body,mark: Dictionary,dt: float) -> void:
+	if not mark.has("holo"):return
+	var holo=mark.holo.get_ref()
+	if not is_instance_valid(holo):return
+	var art: Sprite2D=view._visual_for_target(body.entity_id)
+	var bounds:=_visible_light_bounds(art) if is_instance_valid(art) and art.texture!=null else Rect2()
+	holo.present(body,art,bounds,mark.remaining,dt)
+	var badge:=mark.badge.get_ref() as Sprite2D
+	if is_instance_valid(badge):
+		badge.visible=holo.visible
+		badge.position=holo.badge_offset
 
 func _can_self_hold(point: Vector2) -> bool:
 	if not point.is_finite() or not view._can_use_scene_controls() or not view.observer.luna_eyes_open or view._underside_figure_active or not view._drag_id.is_empty() or view._selected_pocket():
@@ -297,9 +316,7 @@ func tick(dt: float) -> void:
 			_remove_mark(id,mark)
 		elif is_instance_valid(badge):
 			_tick_mark(body,badge,mark.remaining)
-			if mark.has("holo"):
-				var holo=mark.holo.get_ref()
-				if is_instance_valid(holo):holo.present(body,mark.remaining,dt)
+			_present_holo(body,mark,dt)
 	_tick_flight()
 	if is_instance_valid(view.hud):view.hud.queue_redraw()
 	if is_instance_valid(lamp):
