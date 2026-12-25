@@ -6,10 +6,10 @@ const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 func _initialize() -> void:
 	call_deferred("_test")
 
-func _key(world: Node,key: Key) -> void:
+func _key(world: Node,key: Key,down:=true) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = key
-	event.pressed = true
+	event.pressed = down
 	world._input(event)
 
 func _pointer(world: Node,where: Vector2) -> void:
@@ -135,6 +135,8 @@ func _test() -> void:
 	assert(is_equal_approx(fox.get_parameter("size"),before))
 	assert(visual.coat_palette != &"glacier" or not is_equal_approx(remote.fox_hue,.6))
 	remote.fx.advance(2.0)
+	await process_frame
+	await process_frame
 
 	var at := Vector2.INF
 	var screen := Vector2.INF
@@ -143,7 +145,7 @@ func _test() -> void:
 		for i in 32:
 			var p: Vector2 = world.actor.position + Vector2.from_angle(i*TAU/32) * radius
 			var projected: Vector2 = world.get_viewport().get_canvas_transform() * (p-Vector2(0,elevation))
-			if remote._placement_ok(projected,p,elevation) and world.world_hit(projected).is_empty():
+			if remote._placement_ok(projected,p,elevation) and remote._free_aim(projected):
 				at = p
 				screen = projected
 				break
@@ -151,6 +153,14 @@ func _test() -> void:
 	assert(at.is_finite(),"Find a reachable unoccupied dry location for the donut")
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
 	_key(world,KEY_ENTER)
+	assert(remote.mode.is_empty(),"one Enter must not expose the hidden printer")
+	_pointer(world,screen)
+	_key(world,KEY_Q)
+	_key(world,KEY_Q,false)
+	assert(remote.mode.is_empty(),"short Q in empty space is not the printer")
+	_key(world,KEY_Q)
+	for frame in 100:await physics_frame
+	_key(world,KEY_Q,false)
 	assert(remote.mode == "spawner" and remote.ui.submit.disabled and remote.unlocked_props().is_empty())
 	remote.begin_placement("DONUT")
 	assert(remote.mode == "spawner" and not remote.ghost.visible)
@@ -177,7 +187,9 @@ func _test() -> void:
 	assert(sample.stowed and world.hud.items[bag_slot] == "DONUT")
 	world.hud.bag_open = false
 	_pointer(world,screen)
-	_key(world,KEY_ENTER)
+	_key(world,KEY_Q)
+	for frame in 100:await physics_frame
+	_key(world,KEY_Q,false)
 	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text == "Съедобный пончик. Одна порция.")
 	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать" and remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
@@ -306,5 +318,5 @@ func _test() -> void:
 		await _capture("04 — Галерея, вкладка зелий.png")
 	world.queue_free()
 	await process_frame
-	print("MEADOWS REMOTE OK: wand size/body, common Luna lines, TAB draft/cancel/apply, E color only, Enter/placement/donut")
+	print("MEADOWS REMOTE OK: wand size/body, common Luna lines, LMB draft/cancel/apply, Q recolor, hidden Q hold/placement/donut")
 	quit(0)

@@ -12,6 +12,8 @@ const Access = preload("res://scripts/runtime2d/access_state_2d.gd")
 const CopyFX = preload("res://scripts/meadows/meadow_lake_copy_fx.gd")
 const WandContactFX=preload("res://scripts/meadows/meadow_wand_contact_fx.gd")
 const Wading = preload("res://scripts/meadows/meadow_lake_wading.gd")
+const GroundItemPose = preload("res://scripts/meadows/meadow_ground_item_pose.gd")
+const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
 const MAX_LUNA_COPIES := 8
 const COPY_INTERVAL := 5.0
@@ -27,6 +29,8 @@ var view: Node
 var modes := {Pair.ORIGINAL: Access.PLAYFUL}
 var other_art := Sprite2D.new()
 var other_contact: Sprite2D
+var other_pose: GroundItemPose
+var other_motion := DropMotion.new()
 var plate := Sprite2D.new()
 var hero_art := {}
 var touching := {}
@@ -401,6 +405,7 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 		if kind in ["food","drink"]:view._consumables[id]=copy.record
 		view.hud.instance_item_art[id]=view.hud.instance_item_art.get(source.entity_id,view.Hud.ITEM_ART.get(source.entity_id,"donut" if kind=="food" else "potion"))
 	if kind in ["player","fox","turtle","emot"]: copy.record.set_parameter("health",source.get_parameter("health"))
+	if is_instance_valid(view.remote):view.remote.copy_paint(source,copy)
 	if kind!="player":copy_serial+=1
 	lake_cooldown=GLOBAL_COPY_INTERVAL
 	source_cooldowns[source.entity_id]=COPY_INTERVAL
@@ -597,9 +602,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 		if not previous.motion.grounded or not previous._is_dry(previous.position,previous.motion.elevation):return false
 		if not view.projection.drop_at(previous.position,previous.location_id):return false
 		view.wand_pair.held=""
-		view._wand_drop_motion.reset_on_surface(previous.position,previous.motion.elevation)
-		view._ground_wand.position=previous.position-Vector2(0,previous.motion.elevation+5.0)
-		view._ground_wand.show()
+		view._restore_ground_wand(previous.position,previous.motion.elevation)
 		view.fire.cancel_windup()
 	if not restoring:
 		if clone_acts.has(id):_cancel_clone_act(id,target)
@@ -664,12 +667,13 @@ func _refresh_wands() -> void:
 		other_art.hide()
 		other_contact.hide()
 		return
-	view._configure_ground_wand_sprite(other_art)
-	other_art.position=other.ground_position-Vector2(0,5)
-	other_art.rotation=-.50
-	other_contact.position=other.ground_position
-	other_contact.visible=other_art.self_modulate.a>0.0
+	if other_pose == null:
+		view._configure_ground_wand_sprite(other_art)
+		other_pose = view._new_ground_wand_pose(other_art,other_contact)
+	other_motion.reset_on_surface(other.ground_position,0.0)
+	other_pose.reset()
 	other_art.show()
+	other_pose.present(other.ground_position,other.ground_position,other_motion,view._decks)
 
 func exchange_nearby() -> bool:
 	if not view.projection.carried and view.projection.ground_location_id==view.actor.location_id and view.projection.ground_position.distance_to(view.actor.position)<=Pair.REACH and view._wand_drop_motion.grounded:

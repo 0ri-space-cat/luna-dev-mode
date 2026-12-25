@@ -130,17 +130,8 @@ func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
 	if body == view.actor:
 		var colors: Array = view.parameters.get_spec("player","color").choices
 		return view._apply_field("LUNA","color",colors[roundi(value*(colors.size()-1))].value)
-	if body == view._fox:
-		var art = view._fox_cel
-		if not art.coat_palettes.has(&"remote_0"):
-			Hue.install(art)
-		if Hue.apply(art,value):
-			view.remote.fox_hue = value
-			return true
-	if body == view._turtle:
-		var mix: Dictionary = view.TurtleCoat.spectrum_at(value)
-		view._turtle_cel.set_coat_palette_mix(mix.from,mix.to,mix.t)
-		return true
+	if body == view._fox or body == view._turtle:
+		return is_instance_valid(view.remote) and view.remote.apply_color(body,float(value))
 	return false
 
 

@@ -125,7 +125,7 @@ static func make(w: Node) -> Dictionary:
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
 		"gravity":u.gravity_index,"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"portals":portals,
-		"eyes":w.observer.luna_eyes_open,"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue} if is_instance_valid(w.remote) else {},
+		"eyes":w.observer.luna_eyes_open,"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
@@ -319,6 +319,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not integer(d.remote.get("created"),0,w.remote.MAX_CREATED) or not d.remote.get("seen") is Dictionary or not number(d.remote.get("hue"),-1,1): return false
 		for id in d.remote.seen:
 			if id!="DONUT" or d.remote.seen[id]!=true: return false
+		var painted:Variant=d.remote.get("painted",{})
+		if not painted is Dictionary:return false
+		for id in painted:
+			if not ids.has(id) or ids[id].category not in ["food","drink","prop","fox","turtle","emot"] or not number(painted[id],0,1):return false
 	for id in ids:
 		for spec in [["BREWED_VIAL_",d.brew_serial],["CATALOG_",d.summon_serial],["REMOTE_",d.remote.get("created",0)]]:
 			if id.begins_with(spec[0]):
@@ -422,6 +426,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w.remote.created=int(d.remote.created)
 		w.remote._seen_props=d.remote.seen.duplicate()
 		w.remote.fox_hue=float(d.remote.hue)
+		if not w.remote.restore_paint(d.remote.get("painted",{})):return false
 	w._luna_tint=w.actor.get_parameter("color")
 	w.moon._sprite.modulate=w._luna_tint
 	w._prev=w.actor.position
@@ -466,9 +471,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		placed.drop.reset_on_surface(placed.point,placed.height)
 		placed.icon.position=placed.end
 	if not w.projection.carried:
-		w._wand_drop_motion.reset_on_surface(w.projection.ground_position,float(d.wand_height))
-		w._ground_wand.position=w.projection.ground_position-Vector2(0,float(d.wand_height)+5)
-		w._ground_wand.show()
+		w._restore_ground_wand(w.projection.ground_position,float(d.wand_height))
 	u.refresh_tool_appearance()
 	u.gravity_index=int(d.gravity)
 	if not w.actor.set_parameter("see_invisible",d.see_invisible): return false

@@ -105,18 +105,27 @@ func _test() -> void:
 	if not proof.is_empty():
 		for i: int in range(60,102): await _capture(proof.path_join("frame-%03d.jpg" % i))
 	assert(world.hud.activate_tool("remote"))
-	assert(remote.open_spawn())
 	assert(remote.unlocked_props().any(func(item): return item.id == HEAL))
+	var was_bag:bool=world.hud.bag_open
+	world.hud.bag_open=false
+	world.hud.slot_selected=-1
 	var screen := Vector2.INF
 	for radius: float in [60.0,75.0,91.0]:
 		for i: int in 20:
 			var p: Vector2 = world.actor.position+Vector2.from_angle(i*TAU/20)*radius
 			var target: Vector2 = root.get_canvas_transform()*p
-			if remote._placement_ok(target,p,0):
+			if remote._placement_ok(target,p,0) and remote._free_aim(target):
 				screen = target
 				break
 		if screen.is_finite(): break
 	assert(screen.is_finite())
+	var move:=InputEventMouseMotion.new()
+	move.position=screen
+	world._input(move)
+	_key(world,KEY_Q)
+	for frame in 100:await physics_frame
+	_key(world,KEY_Q,false)
+	assert(remote.mode=="spawner")
 	remote.begin_placement(HEAL)
 	assert(remote.place_at(screen))
 	for i: int in 108: await physics_frame
@@ -125,6 +134,7 @@ func _test() -> void:
 	if not proof.is_empty(): await _capture(proof.path_join("02-printed.jpg"))
 	# A printed bottle must be retrievable through the real bag gesture.
 	# A blocked destination must not consume it or fabricate a new instance.
+	world.hud.bag_open=was_bag
 	assert(world.hud.bag_open)
 	var slot: int = world.backpack.items.find("")
 	assert(slot >= 0 and printed.motion.grounded)

@@ -8,13 +8,14 @@ const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
+const GroundItemPose = preload("res://scripts/meadows/meadow_ground_item_pose.gd")
 const WAND_REBOUND := .24
 const WAND_RELEASE_LIFT := 8.5
 # The HUD uses its own small packed icon. A floor object uses the exact
 # approved Moonstone master at a readable world scale, not that UI atlas.
 const WAND_GROUND_ART=preload("res://assets/meadows_slice/ui/tools/art/source/wand-moonstone.webp")
 const WAND_GROUND_EDGE:=68.0
-const WAND_GROUND_CONTACT:=Vector2(45,12)
+const WAND_GROUND_CONTACT:=Vector2(54,16)
 const TOOL_RELEASE_LIFT := 9.0
 const DragFollow = preload("res://scripts/meadows/meadow_drag_follow.gd")
 var vortex: BagVortex
@@ -191,8 +192,7 @@ const TOOL_FOOT_RADIUS := 9.0
 var _drag_follow := DragFollow.new()
 var _drag_world_art: Sprite2D
 var _drag_source_alpha := 1.0
-var _wand_settle_offset := Vector2.ZERO
-var _wand_release_lean := 0.0
+var _wand_pose: GroundItemPose
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
 var _wand_drop_motion := DropMotion.new()
@@ -382,11 +382,11 @@ func _ready() -> void:
 	_refresh_bag()
 
 	_refresh_ground_wand_art()
-	_ground_wand.rotation = -.50
 	_ground_wand.hide()
 	_wand_contact = _soft_contact(layer,WAND_GROUND_CONTACT)
 	_wand_contact.hide()
 	layer.add_child(_ground_wand)
+	_wand_pose = _new_ground_wand_pose(_ground_wand,_wand_contact)
 	layer.add_child(fire)
 	reflected_cast=ReflectedCast.new()
 	layer.add_child(reflected_cast)
@@ -693,6 +693,7 @@ func _physics_process(dt: float) -> void:
 	_step_ground_wand_drop(world_dt, tool_player_step)
 	_step_showcase_tools(world_dt, tool_player_step)
 	_step_item_landings()
+	_step_loose_item_poses(world_clock.sim_delta(dt))
 	_route_input = previous_drive
 	world_clock.advance(dt)
 	if is_instance_valid(diary) and not actor.stowed: diary.observe()
@@ -973,6 +974,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(remote):remote.tick(dt)
 	if is_instance_valid(daylight): daylight.present()
 	if is_instance_valid(duplication_lake): duplication_lake.present_wading(dt)
 	if is_instance_valid(luna_door):
@@ -1018,8 +1020,6 @@ func _process(dt: float) -> void:
 	_sync_loose_item_art(dt)
 	_step_tool_press(dt)
 	_update_drag_presentation(dt)
-	if is_instance_valid(remote) and not editor.visible:
-		remote.discover_props()
 	_sync_dormant_creatures(dt)
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.step(dt)
@@ -1065,7 +1065,7 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 	if hud.active_tool() == "tamagotchi-care":
 		return null
 	if hud.active_tool() == "remote" and is_instance_valid(remote):
-		return remote.preview_fox(pointer)
+		return remote.preview_target(pointer)
 	if hud.active_tool() == "laptop" and is_instance_valid(notebook):
 		return notebook.preview_host(pointer)
 	return _pick_ordinary_item(pointer)
@@ -1089,7 +1089,7 @@ func _click_edit(point: Vector2) -> bool:
 	if hud.active_tool() == "stamp":
 		return utility_artifacts.reality_stamp.apply(body)
 	if hud.active_tool() == "remote":
-		return remote.open_fox(point)
+		return remote.open_target(point)
 	if hud.active_tool() == "laptop":
 		var opened := notebook.open_host(point)
 		if opened:
@@ -1407,6 +1407,7 @@ func _open_reflected_self_hack() -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
 		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
+		if is_instance_valid(remote):remote.cancel_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 		_clear_target_preview()
 		_clear_self_hold()
@@ -2483,7 +2484,7 @@ func _prepare_drag_presentation(screen: Vector2) -> void:
 	if _drag_id == DRAG_WAND:
 		hud.drag_world_tex = _ground_wand.texture
 		hud.drag_world_edge = WAND_GROUND_EDGE*zoom
-		hud.drag_world_rotation = -.50
+		hud.drag_world_rotation = _ground_wand.rotation if _drag_slot < 0 else -.50
 		hud.drag_world_lift = (WAND_RELEASE_LIFT+5.0)*zoom
 		_drag_world_art = _ground_wand if _drag_slot < 0 else null
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
@@ -2590,6 +2591,11 @@ func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
 	art.set_meta(&"base_size", body.body_size)
 	art.set_meta(&"base_scale", art.scale)
 	art.set_meta(&"base_offset", art.position)
+	var pose := GroundItemPose.new()
+	# Round food is resistant to spin; a vessel and ordinary prop can rock.
+	var spin: float = {"food":.20,"drink":.66}.get(body.record.category,.85)
+	pose.bind(art,contact,art.position,0.0,Vector2(.5,.5),spin)
+	body.set_meta(&"loose_pose",pose)
 	# Defaults of ordinary pocket items, including printed copies; edited values
 	# remain on the same body across pickup and subsequent drops.
 	var category: String = body.record.category
@@ -2598,31 +2604,32 @@ func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
 	body.configure_dynamics(mass,spring)
 
 
-func _sync_loose_item_art(dt: float = 0.0) -> void:
-	_wand_contact.visible = _ground_wand.visible and not projection.carried and _ground_wand.self_modulate.a > 0.0
-	_wand_contact.position = projection.ground_position
+func _step_loose_item_poses(dt: float) -> void:
 	for id: String in _inventory_bodies:
 		var body := _inventory_bodies[id] as EntityBody
 		if not is_instance_valid(body) or body.stowed:
 			continue
-		var art := body.get_meta(&"loose_art", null) as Sprite2D
-		if not is_instance_valid(art):
+		var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
+		if pose != null:
+			pose.step(dt,body.motion)
+
+
+func _sync_loose_item_art(_dt: float = 0.0) -> void:
+	if _wand_pose != null:
+		if _ground_wand.visible and not projection.carried:
+			_wand_pose.present(projection.ground_position,projection.ground_position,_wand_drop_motion,_decks)
+		else:
+			_wand_contact.hide()
+	for id: String in _inventory_bodies:
+		var body := _inventory_bodies[id] as EntityBody
+		if not is_instance_valid(body) or body.stowed:
 			continue
-		var ratio := body.body_size / float(art.get_meta(&"base_size"))
-		# The meadow has one ground plane. Only the painted item follows elevation.
-		var contact := body.get_meta(&"loose_contact") as Sprite2D
-		contact.scale = Vector2(28,9) * ratio / _contact_art.get_size()
-		contact.visible = art.visible and art.self_modulate.a > 0.0
-		art.scale = Vector2(art.get_meta(&"base_scale")) * ratio
-		art.position = Vector2(art.get_meta(&"base_offset")) * ratio - Vector2(0,body.motion.elevation)
-		var release_offset: Vector2 = art.get_meta(&"drop_offset",Vector2.ZERO)
-		var lean := float(art.get_meta(&"drop_lean",0.0))
-		var follow := 1.0-exp(-dt*19.0)
-		art.position += release_offset
-		art.rotation = lean + float(body.get_meta("window_lean",0.0))
-		if not release_offset.is_zero_approx() or not is_zero_approx(lean):
-			art.set_meta(&"drop_offset", release_offset.lerp(Vector2.ZERO,follow))
-			art.set_meta(&"drop_lean",lerpf(lean,0.0,follow))
+		var art := body.get_meta(&"loose_art",null) as Sprite2D
+		var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
+		if not is_instance_valid(art) or pose == null:
+			continue
+		var ratio := body.body_size/float(art.get_meta(&"base_size"))
+		pose.present(body.position,Vector2.ZERO,body.motion,body.surfaces,ratio,0.0,float(body.get_meta("window_lean",0.0)))
 
 
 func _body_at_screen(screen: Vector2) -> EntityBody:
@@ -2713,6 +2720,22 @@ func _refresh_ground_wand_art() -> void:
 	_configure_ground_wand_sprite(_ground_wand)
 
 
+func _new_ground_wand_pose(art: Sprite2D, contact: Sprite2D) -> GroundItemPose:
+	var pose := GroundItemPose.new()
+	# Authored joint near the crescent/stem supports the heavier crown. Rotate
+	# the unchanged master as a rigid drawing; both wand identities share it.
+	pose.bind(art,contact,Vector2(0,-5),.72,Vector2(.44,.53),1.0,
+		WAND_GROUND_CONTACT,true,-.88,Vector2(5,2))
+	return pose
+
+
+func _restore_ground_wand(point: Vector2,height: float) -> void:
+	_wand_drop_motion.reset_on_surface(point,height)
+	_wand_pose.reset()
+	_ground_wand.show()
+	_wand_pose.present(point,point,_wand_drop_motion,_decks)
+
+
 func _ground_wand_hit(screen: Vector2) -> bool:
 	return not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
 		and _ground_wand.get_rect().has_point(_ground_wand.get_global_transform_with_canvas().affine_inverse() * screen)
@@ -2785,11 +2808,10 @@ func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
 	projection.ground_location_id = _entity_location(point)
 	_refresh_ground_wand_art()
 	_start_downward_drop(_wand_drop_motion,point,height,WAND_RELEASE_LIFT)
-	_wand_settle_offset = _release_lag(screen)
-	_wand_release_lean = hud.drag_tilt
-	_ground_wand.rotation = -.50 + _wand_release_lean
-	_ground_wand.position = point-Vector2(0,_wand_drop_motion.elevation+5.0)+_wand_settle_offset
+	var held_angle: float = hud.drag_world_rotation if not hud.dragged_item.is_empty() else -.50
+	_wand_pose.begin(held_angle + hud.drag_tilt,_release_lag(screen))
 	_ground_wand.show()
+	_wand_pose.present(point,point,_wand_drop_motion,_decks)
 
 
 func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
@@ -2801,11 +2823,8 @@ func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
 		projection.ground_position = point
 		projection.ground_location_id = _entity_location(point)
 	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY,_decks,WAND_REBOUND)
-	var follow := 1.0-exp(-dt*19.0)
-	_wand_settle_offset = _wand_settle_offset.lerp(Vector2.ZERO,follow)
-	_wand_release_lean = lerpf(_wand_release_lean,0.0,follow)
-	_ground_wand.position = point-Vector2(0,_wand_drop_motion.elevation+5.0)+_wand_settle_offset
-	_ground_wand.rotation = -.50 + _wand_release_lean
+	_wand_pose.step(dt,_wand_drop_motion)
+	_wand_pose.present(point,point,_wand_drop_motion,_decks)
 
 
 func tool_is_carried(id: String) -> bool:
@@ -2872,7 +2891,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	var anchor := Node2D.new()
 	layer.add_child(anchor)
 	anchor.position = point - Vector2(0,height)
-	_soft_contact(anchor,Vector2(128,22) if id == LunaDoor.ID else Vector2(35,10))
+	var contact := _soft_contact(anchor,Vector2(128,22) if id == LunaDoor.ID else Vector2(35,10))
 	var icon := Sprite2D.new()
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.texture = art
@@ -2888,6 +2907,10 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 		anchor.add_child(appearance)
 		item["appearance"] = appearance
 		appearance.bind_sprite(icon,restoring)
+	else:
+		var pose := GroundItemPose.new()
+		pose.bind(icon,contact,end,rest,Vector2(.5,.5),.85,Vector2(35,10))
+		item["pose"] = pose
 	_settle_showcase_tool(item,point,height,carry_offset,carry_lean,restoring)
 	if id == "time-button" and is_instance_valid(utility_artifacts):
 		utility_artifacts.rewind_motion.discard_interval()
@@ -2904,11 +2927,14 @@ func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carr
 		item["lean"] = 0.0
 		item["appearance"].begin(restoring)
 		return
-	_start_downward_drop(item["drop"],point,height,TOOL_RELEASE_LIFT)
-	item["offset"] = carry_offset
-	item["lean"] = carry_lean
-	item["icon"].rotation = float(item["rest"])+carry_lean
-	item["icon"].position = (item["end"] as Vector2)+Vector2(0,-TOOL_RELEASE_LIFT)+carry_offset
+	var pose := item["pose"] as GroundItemPose
+	if restoring:
+		item["drop"].reset_on_surface(point,height)
+		pose.reset()
+	else:
+		_start_downward_drop(item["drop"],point,height,TOOL_RELEASE_LIFT)
+		pose.begin(float(item["rest"])+carry_lean,carry_offset)
+	pose.present(point,Vector2.ZERO,item["drop"],_decks,1.0,height)
 
 
 func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_step: Vector2) -> Vector2:
@@ -2929,7 +2955,6 @@ func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_ste
 
 
 func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
-	var follow := 1.0-exp(-dt*19.0)
 	for id: String in _showcase_ground:
 		var item: Dictionary = _showcase_ground[id]
 		var drop := item["drop"] as DropMotion
@@ -2942,10 +2967,9 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 			item["point"] = point
 			item["node"].position = point - Vector2(0,float(item["height"]))
 		drop.step(point,point,dt,-ElevationBody.GRAVITY,_decks,.25)
-		item["offset"] = (item["offset"] as Vector2).lerp(Vector2.ZERO,follow)
-		item["lean"] = lerpf(item["lean"],0.0,follow)
-		item["icon"].position = (item["end"] as Vector2)-Vector2(0,drop.elevation-float(item["height"]))+item["offset"]
-		item["icon"].rotation = float(item["rest"])+float(item["lean"])
+		var pose := item["pose"] as GroundItemPose
+		pose.step(dt,drop)
+		pose.present(point,Vector2.ZERO,drop,_decks,1.0,float(item["height"]))
 
 
 func _ground_tool_reachable(point: Vector2, elevation: float) -> bool:
@@ -3054,10 +3078,10 @@ func _pocket_release_lift(body: EntityBody) -> float:
 func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen: Vector2) -> void:
 	var gravity := float(body.get_parameter("gravity_scale"))
 	var art := body.get_meta(&"loose_art",null) as Sprite2D
-	if is_instance_valid(art):
-		art.rotation = hud.drag_tilt
-		art.set_meta(&"drop_offset",_release_lag(screen))
-		art.set_meta(&"drop_lean",hud.drag_tilt)
+	var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
+	if is_instance_valid(art) and pose != null:
+		var ratio := body.body_size/float(art.get_meta(&"base_size"))
+		pose.begin(hud.drag_tilt,_release_lag(screen),ratio)
 	if is_instance_valid(notebook):
 		notebook.on_item_thrown(body)
 	if gravity <= 0.0:
@@ -3067,6 +3091,7 @@ func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen
 		return
 	_start_downward_drop(body.motion,point,height,_pocket_release_lift(body))
 	_pending_item_landings[body.entity_id] = body
+	_sync_loose_item_art()
 
 
 func _step_item_landings() -> void:
@@ -3488,7 +3513,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet() -> bool:
-	return (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not is_instance_valid(remote.pending_spawn))
+	return (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
 func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)

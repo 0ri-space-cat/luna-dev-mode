@@ -4,6 +4,8 @@ signal canceled
 signal appearance_applied(hue: float)
 signal spawn_selected(id: String)
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
+const TargetPaint=preload("res://scripts/meadows/meadow_remote_paint.gd")
+const TurtleCoat=preload("res://scripts/meadows/turtle_coat_profile.gd")
 const Visual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
@@ -114,6 +116,7 @@ var _sheet: CenterContainer
 var _preview: TextureRect
 var _sample := ShaderMaterial.new()
 var _hue_label: Label
+var _paint_kind:="fox"
 var _baseline_hue := -1.0
 var _draft_hue := -1.0
 var _entries: Array[Dictionary] = []
@@ -240,8 +243,9 @@ func _layout(title: String, width: float) -> VBoxContainer:
 	show()
 	return root
 
-func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: float) -> void:
+func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: float, paint_kind:="fox", preview_phase:=0.0) -> void:
 	var box := _layout(title,375)
+	_paint_kind=paint_kind
 	_baseline_hue = baseline_hue
 	_draft_hue = baseline_hue
 	var preview_bg := PanelContainer.new()
@@ -268,9 +272,11 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sample = ShaderMaterial.new()
-	_sample.shader = COAT
-	_sample.set_shader_parameter(&"coat_mask",mask)
-	_sample.set_shader_parameter(&"coat_mask_has_trim",false)
+	_sample.shader = TargetPaint.EMOT if paint_kind=="emot" else (TargetPaint.SPRITE if paint_kind=="pigment" else COAT)
+	if paint_kind=="emot":_sample.set_shader_parameter(&"phase",preview_phase)
+	if paint_kind not in ["pigment","emot"]:
+		_sample.set_shader_parameter(&"coat_mask",mask)
+		_sample.set_shader_parameter(&"coat_mask_has_trim",paint_kind=="turtle")
 	_preview.material = _sample
 	host.add_child(_preview)
 	if wheel_trial:
@@ -364,10 +370,13 @@ func _knob(tone: Color) -> Texture2D:
 func _sync_sample() -> void:
 	var sw := Hue.sample(maxf(_draft_hue,0))
 	var enabled := _draft_hue >= 0
-	_sample.set_shader_parameter(&"coat_enabled",enabled)
-	_sample.set_shader_parameter(&"cream_cooling",1.0)
-	for i in 6:
-		_sample.set_shader_parameter(Visual.COAT_SLOTS[i],sw["colors"][i])
+	if _paint_kind in ["pigment","emot"]:
+		TargetPaint.configure_pigment(_sample,_draft_hue)
+	else:
+		_sample.set_shader_parameter(&"coat_enabled",enabled)
+		_sample.set_shader_parameter(&"cream_cooling",0.0 if _paint_kind=="turtle" else 1.0)
+		var colors: Array=TurtleCoat.swatches_at(maxf(_draft_hue,0)) if _paint_kind=="turtle" else sw["colors"]
+		for i in colors.size():_sample.set_shader_parameter(Visual.COAT_SLOTS[i],colors[i])
 	if is_instance_valid(hue_slider):
 		var knob := _knob(sw["colors"][1] if enabled else WHITE)
 		for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:
