@@ -44,6 +44,8 @@ var qa_placeholder_cat := false
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
 const TargetPreview = preload("res://scripts/meadows/meadow_target_preview.gd")
 const WandGlitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
+# Archived candidates; artist requests no active distortion until reference review.
+const WAND_GLITCH_ENABLED=false
 var _wand_glitch:=WandGlitch.new()
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
@@ -2149,7 +2151,7 @@ func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
 func _step_wand_sizes(dt: float) -> void:
 	var edited := entities.get_entity(_target) as EntityBody if editor.visible else null
 	var visual := _visual_for_target(_target) if editor.visible and _target not in ["","PORTRAIT"] else null
-	if editor.visible and hud.active_tool()=="wand" and is_instance_valid(visual):_wand_glitch.present(visual,dt)
+	if WAND_GLITCH_ENABLED and editor.visible and hud.active_tool()=="wand" and is_instance_valid(visual):_wand_glitch.present(visual,dt)
 	else:_wand_glitch.clear()
 	var editing_fauna := visual is FaunaSprite or visual is CatSprite
 	if editing_fauna:

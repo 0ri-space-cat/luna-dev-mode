@@ -1,11 +1,14 @@
 extends Control
 ## Cards and code edit a draft. Only committed programs subscribe to game events.
 const TargetScope = preload("res://scripts/meadows/yuki_target_scope.gd")
-const YukiSelection=preload("res://scripts/meadows/yuki_script_selection.gd")
+const SelectionOutline=preload("res://scripts/meadows/meadow_target_preview.gd")
+const SelectionInk=preload("res://scripts/meadows/pink_rain.gd")
 const YUKI_CURSOR=preload("res://assets/ui/cursor/yuki-pointer.svg")
 const YUKI_TEXT_CURSOR=preload("res://assets/ui/cursor/yuki-text.svg")
 const WORLD_CURSOR=preload("res://assets/ui/cursor/prism.png")
-var _selection_cube:YukiSelection
+var _selection_outline:SelectionOutline
+var _selection_outline_id:=""
+var _selection_ink_time:=0.0
 var _yuki_cursor_active:=false
 var _others := []
 var _scopes: Array[Dictionary] = []
@@ -178,8 +181,6 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 32
-	_selection_cube=YukiSelection.new()
-	add_child(_selection_cube)
 	_shell.name = "NotebookWindow"
 	_shade.color = Color("#2411325c")
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
@@ -219,9 +220,10 @@ func _start_opening() -> void:
 
 
 func _process(delta: float) -> void:
-	if is_instance_valid(_selection_cube):
-		_present_selection_cube()
-		_selection_cube.step(delta)
+	if mode in ["host_pick","fox_pick"]:
+		_present_selection_outline(delta)
+	else:
+		_hide_selection_outline()
 	if visible and is_instance_valid(_desktop_clock):
 		var time := Time.get_time_dict_from_system()
 		_desktop_clock.text = "%02d:%02d" % [time.hour,time.minute]
@@ -634,7 +636,7 @@ func _screen(next: String) -> void:
 	_drag_sources.clear()
 	mode = next
 	_set_yuki_cursor(true)
-	if is_instance_valid(_selection_cube):_selection_cube.cancel()
+	_hide_selection_outline()
 	if next != "condition_choice":
 		_guard_field = ""
 	if next != "event_choice":
@@ -3555,7 +3557,7 @@ func _close() -> void:
 		_paused_for_pick = false
 	mode = ""
 	_hover = ""
-	if is_instance_valid(_selection_cube):_selection_cube.cancel()
+	_hide_selection_outline()
 	_set_yuki_cursor(false)
 	hide()
 
@@ -4043,7 +4045,7 @@ func route(event: InputEvent) -> bool:
 			get_viewport().set_input_as_handled()
 		elif mode in ["host_pick","fox_pick"] and event is InputEventMouse:
 			_hover = _candidate(event.position)
-			_present_selection_cube()
+			_present_selection_outline(0.0)
 			queue_redraw()
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _hover.is_empty():
 				if mode == "host_pick" or _kind(_validate_source(source)) == "cats":
@@ -4071,19 +4073,30 @@ func route(event: InputEvent) -> bool:
 	return true
 
 
-# Script editor selection is intentionally distinct from wand hacking.
-# Binding still uses the existing real-world target resolver and permissions.
-func _present_selection_cube() -> void:
-	if not is_instance_valid(_selection_cube):return
+# Same authored alpha-registered rainbow contour as the ordinary wand.
+# Editor pick retains its own existing target authorization and pink cursor.
+func _present_selection_outline(dt:float) -> void:
 	if not visible or mode not in ["host_pick","fox_pick"] or _hover.is_empty():
-		_selection_cube.aim("",Rect2())
+		_hide_selection_outline()
 		return
 	var art:Sprite2D=view._visual_for_target("LUNA" if _hover==view.actor.entity_id else _hover)
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:
-		_selection_cube.aim("",Rect2())
+		_hide_selection_outline()
 		return
-	var painted:Rect2=view.utility_artifacts.reality_stamp._visible_light_bounds(art)
-	_selection_cube.aim(_hover,art.get_global_transform_with_canvas()*painted,art)
+	if not is_instance_valid(_selection_outline):
+		_selection_outline=SelectionOutline.new()
+		add_child(_selection_outline)
+	if _selection_outline_id!=_hover:_selection_ink_time=0.0
+	_selection_outline_id=_hover
+	var inks: Array=SelectionInk.INKS.slice(0,4)
+	_selection_ink_time=fposmod(_selection_ink_time+dt,inks.size()*.8)
+	var body:Node=view.entities.get_entity(_hover)
+	var scale_value:float=view._shown_body_size(body) if is_instance_valid(body) else 1.0
+	_selection_outline.present(art,SelectionInk.editor_ink(_selection_ink_time,inks),scale_value)
+
+func _hide_selection_outline() -> void:
+	_selection_outline_id=""
+	if is_instance_valid(_selection_outline):_selection_outline.hide()
 
 
 func _set_yuki_cursor(active:bool) -> void:
@@ -4101,6 +4114,8 @@ func _set_yuki_cursor(active:bool) -> void:
 
 
 func _exit_tree() -> void:
+	_hide_selection_outline()
+	if is_instance_valid(_selection_outline):_selection_outline.queue_free()
 	_set_yuki_cursor(false)
 
 
