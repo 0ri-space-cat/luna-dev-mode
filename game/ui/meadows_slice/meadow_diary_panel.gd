@@ -87,28 +87,57 @@ func _draw_spread() -> void:
 			continue
 		var page := _entries[index]
 		var time := "%02d:%02d" % [int(page.minute/60),int(page.minute%60)]
-		_place(_copy,_label(time,27,Color("#a985a3")),Rect2(x+302,90,80,40))
-		_place(_copy,_label(page.title,46,DEEP,true),Rect2(x+14,102,390,64))
-		var words := _label(page.body,28,INK)
-		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		words.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		var font: Font = words.get_theme_font("font")
-		var px := 28
-		while px > 19 and font.get_multiline_string_size(page.body,HORIZONTAL_ALIGNMENT_LEFT,386,px,-1,TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND).y > 190.0:
-			px -= 1
-		words.add_theme_font_size_override("font_size",px)
-		words.add_theme_constant_override("line_spacing",-3)
-		_place(_copy,words,Rect2(x+15,176,386,196))
-		# Each template supplies semantic stickers. Reserved art positions stay
-		# outside the writing area and remain stable on reopen/save/load.
-		var slots := [Rect2(x+119,393,173,136),Rect2(x+13,410,91,92),Rect2(x+300,415,86,88),Rect2(x+24,65,56,36),Rect2(x+306,366,82,39)]
-		if page.event == "MEADOWS_FIRST_FOX":
-			slots[0] = Rect2(x+120,388,177,142)
-			slots[1] = Rect2(x+23,426,86,75)
-			slots[2] = Rect2(x+294,421,82,77)
-		for i in mini(slots.size(),page.stickers.size()):
-			var r: Rect2 = slots[i]
-			_sticker(str(page.character),str(page.stickers[i]),r,[-.065,.10,.08,-.13,-.035][i])
+		_place(_copy,_label(time,27,Color("#a985a3")),Rect2(x+310,74,80,36))
+		_place(_copy,_label(page.title,46,DEEP,true),Rect2(x+14,101,390,64))
+		var paragraphs: Array = page.get("paragraphs",[page.body])
+		var writing: Array[Label] = []
+		for paragraph in paragraphs:
+			var words := _label(paragraph,30,INK)
+			words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			words.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			words.add_theme_constant_override("line_spacing",1)
+			_place(_copy,words,Rect2(x+15,171,386,0))
+			writing.append(words)
+		# Keep handwriting comfortably large; growing discoveries consume the
+		# artwork reserve instead of squeezing lines into a postage stamp.
+		var gap := 9.0
+		var px := 30
+		var used := 0.0
+		while true:
+			used = gap*float(writing.size()-1)
+			for words in writing:
+				words.add_theme_font_size_override("font_size",px)
+				used += words.get_minimum_size().y
+			if used<=326.0 or px<=25: break
+			px-=1
+		var y := 171.0
+		for words in writing:
+			var height := words.get_minimum_size().y
+			words.position.y = y
+			words.size = Vector2(386,height)
+			y+=height+gap
+		var art_top := maxf(330.0,y+3.0)
+		var art_height := maxf(0.0,528.0-art_top)
+		var topic: String = page.get("topic",page.event)
+		# One little header doodle; the rest of the scrapbook adapts naturally
+		# to the number of paragraphs, never covering the handwriting.
+		var stickers: Array = page.stickers
+		if not stickers.is_empty():
+			var header: String = "sparkles" if stickers.has("sparkles") else str(stickers.back())
+			_sticker(str(page.character),header,Rect2(x+25,62,54,31),-.12)
+		var count := 0 if art_height<38.0 else (1 if art_height<76.0 else (3 if art_height<116.0 else 4))
+		var slots: Array[Rect2] = []
+		if count==1:
+			slots = [Rect2(x+145,art_top,112,art_height)]
+		elif count>1:
+			slots = [Rect2(x+111,art_top,179,art_height),Rect2(x+18,art_top+art_height*.16,81,art_height*.62),Rect2(x+304,art_top+art_height*.22,82,art_height*.61),Rect2(x+300,art_top+art_height*.72,87,art_height*.25)]
+			if topic=="LAKE":
+				slots[0] = Rect2(x+78,art_top,237,art_height)
+				slots[1] = Rect2(x+12,art_top,77,art_height*.56)
+			elif topic=="WAND_SECRETS":
+				slots[0] = Rect2(x+109,art_top,183,art_height)
+		for i in mini(slots.size(),mini(count,stickers.size())):
+			_sticker(str(page.character),str(stickers[i]),slots[i],[-.065,.10,.08,-.035][i])
 		var page_no := _label(str(index+1),24,Color("#a985a3"))
 		page_no.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_place(_copy,page_no,Rect2(x+170,534,38,32))

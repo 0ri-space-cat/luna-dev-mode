@@ -16,8 +16,39 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	# This is a genuine scene arrival, not a catalogue/species unlock.
 	model.record(character,"MEADOWS_FIRST_VISIT",view.world_clock.minute_of_day())
 
+func note(event_id: String) -> bool:
+	if not is_instance_valid(view): return false
+	return model.record(character,event_id,view.world_clock.minute_of_day())
+
+func _observing() -> bool:
+	return not opened and view.observer.luna_eyes_open and view.actor.accepts_player_input() and not view.actor.stowed
+
+func _visible_body(body: Body, art: Sprite2D, distance: float) -> bool:
+	return is_instance_valid(body) and body!=view.actor and not body.stowed and body.get_parameter("alive") and body.location_id==view.actor.location_id and view.actor.position.distance_to(body.position)<=distance and is_instance_valid(art) and art.is_visible_in_tree() and view.get_viewport_rect().has_point(art.get_global_transform_with_canvas().origin)
+
+func _observe_lake() -> void:
+	var lake = view.duplication_lake
+	if not is_instance_valid(lake) or not lake.inside(): return
+	note("LAKE_DISCOVERED")
+	for id in lake.hero_art:
+		var body := view.entities.get_entity(id) as Body
+		if not _visible_body(body,lake.visual_for(id),380.0): continue
+		var birth: Dictionary = lake.birth_egress.get(id,{})
+		# Do not learn from a submerged sprite or from a distant offscreen copy.
+		if not birth.is_empty() and float(birth.age)<lake.RISE_SECONDS: continue
+		if not lake.is_clone_id(id): continue
+		note("LAKE_FIRST_COPY")
+		if not birth.is_empty(): continue
+		var act: Dictionary = lake.clone_acts.get(id,{})
+		if act.get("phase","")=="IMITATE" and body.velocity.length()>4.0:
+			note("LAKE_COPY_IMITATES")
+		elif act.get("phase","") in ["FLEE","ROAM"] and body.velocity.length()>4.0:
+			note("LAKE_COPY_ROAMS")
+
 func observe() -> void:
-	if opened or model.has(character,"MEADOWS_FIRST_FOX") or not view.observer.luna_eyes_open or not view.actor.accepts_player_input(): return
+	if not _observing(): return
+	_observe_lake()
+	if model.has(character,"MEADOWS_FIRST_FOX"): return
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		if not is_instance_valid(body) or body.record.category != "fox" or not body.get_parameter("alive") or body.stowed: continue

@@ -1353,6 +1353,7 @@ func _open_reflected_self_hack() -> bool:
 	_target="LUNA"
 	set_hack_backdrop(true)
 	_open_window("LUNA",spec,luna_screen())
+	if is_instance_valid(diary): diary.note("SELF_REFLECTION_HACK")
 	return true
 
 func _notification(what: int) -> void:

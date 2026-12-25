@@ -652,6 +652,7 @@ func dip_wand(contact: Vector2) -> bool:
 	view.magic.sync_pair(view.wand_pair.retained,true)
 	_refresh_wands()
 	_copy_fx(contact,point,other_art)
+	if is_instance_valid(view.diary) and view.observer.luna_eyes_open: view.diary.note("LAKE_WAND_DUPLICATED")
 	return true
 
 func _refresh_wands() -> void:
@@ -761,7 +762,9 @@ func commit_other(id: String,values: Dictionary) -> bool:
 			return false
 	for i in powers:
 		if not staged.set_power(id,i,powers[i]):return false
+	var mode_changed: bool = modes[id]!=new_mode
 	modes[id]=new_mode
+	if mode_changed and is_instance_valid(view.diary): view.diary.note("LAKE_WAND_HACKED")
 	view.magic.loadouts[id]=staged.loadouts[id]
 	view.close_target()
 	return true
@@ -806,6 +809,7 @@ func step_other_hold(dt: float) -> bool:
 		var point:=other_art.position
 		var first_upgrade: bool=modes[hold_id]!=Access.DEVELOPER
 		modes[hold_id]=Access.DEVELOPER
+		if first_upgrade and is_instance_valid(view.diary): view.diary.note("LAKE_WAND_HACKED")
 		cancel_other_hold()
 		if first_upgrade:wand_contact_fx.succeed(point)
 	return true

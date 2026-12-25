@@ -102,6 +102,7 @@ func _test()->void:
 	await cast_at(left_wall_aim())
 	print("PLAYFUL reflection: ",w.reflected_cast.last_reason," receiver ",w.reflected_cast.last_receiver," bounced ",w.reflected_cast.last_bounced," count ",w.reflected_cast.reflection_count)
 	assert(w.reflected_cast.last_reason==&"body" and w.reflected_cast.last_receiver==StringName(original.entity_id) and w.reflected_cast.last_bounced and w.reflected_cast.reflection_count==1 and w._target.is_empty(),"physical reflected contact cannot grant self-rights")
+	assert(not w.diary.model.has("LUNA","SELF_REFLECTION_HACK"),"failed reflection cannot reveal self-hacking in the diary")
 	# Change permissions only through the opposite physical wand's editor.
 	await exchange()
 	assert(w.wand_pair.retained==Pair.ORIGINAL and w.access.wand_mode=="DEVELOPER")
@@ -113,8 +114,29 @@ func _test()->void:
 	await near_reflector()
 	await cast_at(left_wall_aim())
 	assert(w.reflected_cast.last_reason==&"body" and w.reflected_cast.last_bounced and w._target=="LUNA" and w.editor.visible and not w._ordinary_target)
+	assert(w.diary.model.has("LUNA","SELF_REFLECTION_HACK"),"actual authorized self-editor discovery enters the diary")
+	var wand_topics: Array[Dictionary] = []
+	for page in w.diary.model.entries("LUNA"):
+		if page.topic=="WAND_SECRETS":wand_topics.append(page)
+	assert(wand_topics.size()==1 and wand_topics[0].paragraphs.size()==3,"all actual discoveries grow a single wand page")
 	assert(not w.commit_target("LUNA",{"health":30}))
 	assert(w.commit_target("LUNA",{"see_invisible_CODE":"SEE_INVISIBLE = ON"}))
+	# Real journal scope and full three-paragraph wand topic must also fit.
+	var diary_point:Vector2=w.hud.diary_rect().get_center()
+	mouse(diary_point,MOUSE_BUTTON_LEFT,true)
+	mouse(diary_point,MOUSE_BUTTON_LEFT,false)
+	assert(w.diary.opened)
+	await process_frame
+	for c in w.diary.panel._copy.get_children():
+		if c is Label and c.autowrap_mode!=TextServer.AUTOWRAP_OFF:
+			assert(c.get_theme_font_size("font_size")>=25 and c.position.y+c.get_minimum_size().y<=520.0)
+	var capture:=OS.get_environment("MEADOWS_WAND_DIARY_CAPTURE")
+	if not capture.is_empty() and DisplayServer.get_name()!="headless":
+		for i in 12:await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(capture)==OK)
+	key(KEY_ESCAPE)
+	assert(not w.diary.opened)
 	assert(original.get_parameter("see_invisible"))
 	assert(not w._open_reflected_self_hack(),"no direct self-editor bypass without one-shot contact")
 	# Launch under valid rights, then lose the selected wand's mode before
