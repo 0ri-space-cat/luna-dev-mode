@@ -27,7 +27,7 @@ void fragment() {
 	scene = scene * (1.0 + strength * (vec3(0.02,0.043,0.095) + stripes)) + strength * (vec3(0.008,0.020,0.047) + band * vec3(0.025,0.04,0.06));
 	if (hacking) {
         // A light frozen-screen wash stays visible after the initial scan.
-        // Keep the original palette; lift the shadows rather than bleach the cels.
+        // Soft ice-blue wash marks the pause clearly; keep the noise level unchanged.
         float frame = floor(elapsed * 14.0);
         vec2 pixel = uv / SCREEN_PIXEL_SIZE;
         float row = floor(pixel.y / 2.0);
@@ -39,7 +39,7 @@ void fragment() {
         float roll = exp(-roll_dist * roll_dist);
         float dropout = step(0.91, signal_noise(vec2(row, frame)));
         float line = roll * (0.25 + 0.75 * dropout);
-        scene = mix(scene, vec3(0.79, 0.87, 0.97), strength * 0.095);
+        scene = mix(scene, vec3(0.68, 0.88, 1.0), strength * 0.34);
         scene += strength * (grit * 0.026 - scan * 0.020 + line * 0.047);
     }
     COLOR = vec4(clamp(scene, 0.0, 1.0),1.0);
