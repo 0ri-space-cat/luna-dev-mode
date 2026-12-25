@@ -13,12 +13,20 @@ float signal_noise(vec2 p) {
 }
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	// A light full-screen dissolve on entry; the world itself freezes immediately.
+	// Brief digital signal acquisition on entry; the world freezes immediately.
 	// Preserve the earlier scan for the remote's separate recoloring effect.
 	float center = mix(-0.09, 1.09, clamp(elapsed / sweep_seconds, 0.0, 1.0));
 	float offset = (uv.y - center) * 29.0;
 	float band = hacking ? 0.0 : exp(-offset * offset) * (1.0 - step(sweep_seconds, elapsed));
-	float acquired = hacking ? smoothstep(0.0, 0.90, elapsed) : 1.0;
+	// A few unequal horizontal packets lock to the new signal within 0.20s.
+	// No wipe, uniform fade, or repeated full-screen flashing.
+	float packet_row = floor(uv.y * 19.0 + signal_noise(vec2(floor(uv.y * 7.0), 8.0)) * 1.7);
+	float packet = signal_noise(vec2(packet_row, 37.0));
+	float acquired = hacking ? smoothstep(0.025 + packet * 0.12, 0.075 + packet * 0.12, elapsed) : 1.0;
+	float kick = hacking ? smoothstep(0.0, 0.035, elapsed) * (1.0 - smoothstep(0.105, 0.24, elapsed)) : 0.0;
+	float epoch = floor(elapsed * 24.0);
+	float fault = step(0.60, signal_noise(vec2(packet_row, epoch + 71.0)));
+	float packet_shift = kick * fault * (2.0 * signal_noise(vec2(packet_row + 42.0, epoch)) - 1.0) * 15.0;
 	float y = uv.y / SCREEN_PIXEL_SIZE.y;
 	float shift = band * (sin(y * 1.55 + elapsed * 25.0) * 5.0 + sin(y * 0.38 + elapsed * 14.0) * 4.0);
 	float px = SCREEN_PIXEL_SIZE.x * strength * (hacking ? 0.68 : 1.0);
@@ -30,7 +38,7 @@ void fragment() {
     float dropout = step(0.82, signal_noise(vec2(row, frame)));
     // A passing horizontal sync break briefly shifts a few scan rows, not the entire picture.
     float tear = hacking ? roll * (signal_noise(vec2(row + 51.0, frame)) - 0.5) * 9.0 * strength : 0.0;
-    vec2 sample_uv = uv + vec2(tear * SCREEN_PIXEL_SIZE.x, 0.0);
+    vec2 sample_uv = clamp(uv + vec2((tear + packet_shift) * SCREEN_PIXEL_SIZE.x, 0.0), vec2(0.0), vec2(1.0));
 	// A rapidly varying horizontal offset must not select an unpopulated mip level.
 	vec3 scene = vec3(textureLod(world_screen, sample_uv + vec2(px * (shift - band * 3.0),0),0.0).r,
 	                 textureLod(world_screen, sample_uv + vec2(px * shift,0),0.0).g,
@@ -48,9 +56,11 @@ void fragment() {
         scene = mix(scene, vec3(0.68, 0.88, 1.0), strength * 0.34);
         scene += strength * (grit * 0.054 - scan * 0.042 + line * 0.092);
     }
-    // Blend the full effect in, including noise and rolling sync defects.
-	// No directional wipe or bright flash.
-	vec3 raw = textureLod(world_screen, uv, 0.0).rgb;
+    // Split only a few signal packets; their cool fringe disappears with the kick.
+	vec3 raw = textureLod(world_screen, sample_uv, 0.0).rgb;
+	vec3 fringe = vec3(textureLod(world_screen, clamp(sample_uv + vec2(3.0 * SCREEN_PIXEL_SIZE.x, 0.0),vec2(0.0),vec2(1.0)),0.0).r,
+	                   raw.g, textureLod(world_screen, clamp(sample_uv - vec2(3.0 * SCREEN_PIXEL_SIZE.x, 0.0),vec2(0.0),vec2(1.0)),0.0).b);
 	vec3 result = mix(raw, scene, acquired);
+	result = mix(result, fringe * vec3(0.80, 1.0, 1.12), kick * fault * 0.22);
 	COLOR = vec4(clamp(result, 0.0, 1.0), 1.0);
 }
