@@ -19,17 +19,8 @@ const vec3 TINT=vec3(.08,.72,1.0);
 
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise2(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.0-2.0*f);return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),u.x),mix(hash21(i+vec2(0.,1.)),hash21(i+vec2(1.)),u.x),u.y);}
-float front(vec2 p,float phase,float speed,float t){
- float age=fract(t*speed+phase); float env=sin(age*3.14159265); env*=env;
- float y=.20+.40*age+.025*sin(p.x*7.5+phase*8.)+.009*cos(p.x*18.+phase*5.);
- float d=p.y-y;
- float crest=exp(-pow(d/.010,2.)); float tail=exp(-pow((d+.015)/.019,2.));
- float across=.65+.35*sin(p.x*8.+phase*10.0+age*2.);
- return env*(crest-.25*tail)*across;
-}
-
-// 03: softly advected underwater light, 04: living reflections of the cave,
-// 05: softened, slowed surface fronts. The approved art and shore never move.
+// 03: softly advected underwater light, 04: living reflections of the cave.
+// No travelling surface fronts; the approved art and shore never move.
 void fragment() {
   vec2 p=UV;
   float t=TIME;
@@ -46,7 +37,5 @@ void fragment() {
   float glow=smoothstep(.38,.75,.58*n+.42*m);
   float depth=smoothstep(.22,.6,p.y);
   vec3 underwater_light=vec3(.04,.55,.72)*(glow-.26)*.20*w*(.55+.45*depth);
-  float soft_wave=front(p,.02,.068,t)+front(p,.39,.058,t)+front(p,.73,.053,t);
-  vec3 surface_light=TINT*soft_wave*w*.052;
-  COLOR = vec4(clamp(base+movement*(underwater_light+reflected_light+surface_light),0.0,1.0),1.0);
+  COLOR = vec4(clamp(base+movement*(underwater_light+reflected_light),0.0,1.0),1.0);
 }
