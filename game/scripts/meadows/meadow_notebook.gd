@@ -4083,7 +4083,7 @@ func _present_selection_cube() -> void:
 		_selection_cube.aim("",Rect2())
 		return
 	var painted:Rect2=view.utility_artifacts.reality_stamp._visible_light_bounds(art)
-	_selection_cube.aim(_hover,art.get_global_transform_with_canvas()*painted)
+	_selection_cube.aim(_hover,art.get_global_transform_with_canvas()*painted,art)
 
 
 func _set_yuki_cursor(active:bool) -> void:

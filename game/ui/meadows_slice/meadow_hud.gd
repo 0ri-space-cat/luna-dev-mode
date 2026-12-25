@@ -26,6 +26,21 @@ const SPELL_ANGLE_STEP := -25.0
 const TOOL_HALO_GLASS := Color("#ead9f8d3")
 const TOOL_HALO_LILAC := Color("#dda8ff")
 const TOOL_HALO_CYAN := Color("#82dce9")
+# The holder is the same translucent glass in the HUD and favorite wheel.
+# Only its material is tinted, never the approved illustrated icon.
+const TOOL_GLASS_BY_ID := {
+	"wand":"#ead9f8","prism":"#b9dfff","gravity-gun":"#9ebcf9",
+	"portal-gun":"#b4eaf3","compass":"#d6befb","camera":"#d4b0ef",
+	"laptop":"#ffc0df","hourglass":"#ffdcac","time-button":"#ffb4c6",
+	"mia-lab":"#b9d8f6","catalog":"#a8e8ec","luna-door":"#c4b1f8",
+	"tamagotchi":"#ffe195","tamagotchi-care":"#fada88",
+	"bestiary":"#e9d8ac","stamp":"#b3e8ec","flute":"#c7c8fa",
+	"scanner":"#a5e5f5","remote":"#fac1d4","lantern":"#ffe2a8",
+}
+static func tool_glass(id: String) -> Color:
+	if id.is_empty() or not TOOL_GLASS_BY_ID.has(id):return TOOL_HALO_GLASS
+	return Color(Color(TOOL_GLASS_BY_ID[id]).lerp(Color.WHITE,.08),.92)
+
 const WAND_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
 const PRISM_FOREGROUND = preload("res://assets/meadows_slice/ui/tools/art/prism.webp")
 const DESIGN := Vector2(1280, 720)
@@ -613,6 +628,7 @@ func activate_tool(id: String) -> bool:
 		return false
 	tool_index = index
 	slot_selected = -1
+	queue_redraw()
 	return true
 
 
@@ -1030,7 +1046,7 @@ func draw_clock() -> void:
 
 # Common material for the selected wand and spell buttons.
 # All rings scale within the existing pointer bounds.
-func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true, selected: bool = false) -> void:
+func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true, selected: bool = false, tool_id: String = "") -> void:
 	var weight := clampf(radius / 24.0, 0.85, 2.4)
 	var glass_radius := radius - .9
 	var upper_radius := glass_radius - maxf(2.5, weight * 1.8)
@@ -1039,16 +1055,18 @@ func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_ban
 	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false, STICKER_SHADOW_TINT)
 	var ink_width := 1.95 if radius < 30.0 else 2.65
 	var ink_inner := glass_radius - .55
-	draw_circle(center, glass_radius, TOOL_HALO_GLASS, true, -1.0, true)
+	var glass:=tool_glass(tool_id)
+	var accent:=TOOL_HALO_LILAC if tool_id.is_empty() or tool_id=="wand" else Color(glass).darkened(.13)
+	draw_circle(center, glass_radius, glass, true, -1.0, true)
 	if selected:
 		draw_selected_ring(center, ink_inner + ink_width * .5, ink_width)
 	else:
 		draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
 	draw_arc(center, upper_radius, 0.0, TAU, 64,
-		Color(TOOL_HALO_LILAC, .38 * intensity), weight * .85, true)
+		Color(accent, .38 * intensity), weight * .85, true)
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
 	draw_arc(center, upper_radius, deg_to_rad(187.0), deg_to_rad(315.0), 42,
-		Color(TOOL_HALO_LILAC, .92 * intensity), weight * 1.12, true)
+		Color(accent, .92 * intensity), weight * 1.12, true)
 	if cyan_band:
 		draw_arc(center, lower_radius, deg_to_rad(24.0), deg_to_rad(128.0), 36,
 			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
@@ -1133,7 +1151,7 @@ func catalog_label(id: String) -> String:
 
 
 func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: float = 1.0, selected: bool = false) -> void:
-	draw_double_halo(center,radius,.82,false,selected)
+	draw_double_halo(center,radius,.82,false,selected,id)
 	var ratio := 1.73
 	if id == "wand":
 		ratio = WAND_ICON_TO_RADIUS
@@ -1152,7 +1170,7 @@ func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: fl
 
 
 func draw_prism_tool(center: Vector2, radius: float) -> void:
-	draw_double_halo(center, radius, 1.0, false)
+	draw_double_halo(center, radius, 1.0, false, false, "prism")
 	var art_size := PRISM_FOREGROUND.get_size()
 	var icon := art_size * (radius * 1.26 / maxf(art_size.x, art_size.y))
 	draw_texture_rect(PRISM_FOREGROUND, Rect2(center - icon * 0.5, icon), false)
@@ -1192,7 +1210,7 @@ func draw_tools() -> void:
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
 		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
-		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false)
+		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false, false, "wand")
 		# The approved symbol is separate from the holder so it stays untouched.
 		paint_tool_foreground(Vector2.ZERO, 51.0 * WAND_ICON_TO_RADIUS, "wand")
 	elif owner_view.tool_showcase_enabled:
