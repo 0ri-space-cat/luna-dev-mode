@@ -104,12 +104,10 @@ func _test() -> void:
 	# Normal artifact changes pace but cannot reveal the exemption field.
 	assert(world.hud.activate_tool("hourglass"))
 	_key(world,KEY_ENTER)
-	assert(world.utility_artifacts.clock_panel.visible)
-	assert(world.utility_artifacts.clock_panel._buttons.keys()==["SLOW","NORMAL","FAST"])
+	assert(world.hud.hourglass_arc_visible() and not world.utility_artifacts.has_window())
 	await _capture("02_pace")
-	world.utility_artifacts.clock_panel._buttons["SLOW"].pressed.emit()
-	assert(world.world_clock.mode=="SLOW")
-	_key(world,KEY_ESCAPE)
+	_click(world,world.hud.hourglass_arc_point(.5))
+	assert(is_equal_approx(world.world_clock.scale(),.5) and not world.utility_artifacts.has_window())
 	# Physically put the hourglass on a reachable dry area, then click with the wand.
 	world.actor.position=Vector2(591,444)
 	world.actor.motion.reset_on_surface(world.actor.position,0)

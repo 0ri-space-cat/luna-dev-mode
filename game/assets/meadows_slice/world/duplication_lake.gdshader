@@ -1,4 +1,5 @@
 shader_type canvas_item;
+uniform float world_time=0.0;
 render_mode unshaded;
 uniform float movement : hint_range(0.0,1.0) = 1.0;
 float shore_edge(float x) {
@@ -51,7 +52,7 @@ float noise2(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.0-2.0*f);return mi
 // No travelling surface fronts; only the illuminated near edge gently laps.
 void fragment() {
   vec2 p=UV;
-  float t=TIME;
+  float t=world_time;
   float w=wet(p);
   float reflected=w*smoothstep(.195,.238,p.y)*(1.0-smoothstep(.33,.405,p.y));
   float reflection_wave=sin(p.y*134.0-t*2.35+p.x*8.0)*.0042+sin(p.y*61.0+t*.82)*.0034;

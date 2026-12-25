@@ -33,28 +33,38 @@ func _click_center(button: Button) -> void:
 		root.push_input(click, true)
 
 
+func _click_pace(rate:float) -> void:
+	var point:Vector2=world.hud.hourglass_arc_point(rate)
+	for down in [true,false]:
+		var click:=InputEventMouseButton.new()
+		click.position=point
+		click.global_position=point
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.pressed=down
+		root.push_input(click,true)
+
+
 func _clear_floor(body: Node, point: Vector2) -> void:
 	body.position = point
 	body.motion.reset_on_surface(point, 0.0)
+	body.velocity=Vector2.ZERO
+	body._impulse_velocity=Vector2.ZERO
+	body._sync_projection()
 
 
 func _sample_pace(mode: String) -> Vector3:
 	var actor = world.actor
 	var fox = world._fox
 	var tools = world.utility_artifacts
+	world.set_test_input(Vector2.ZERO)
+	for frame in 3: await physics_frame
 	_clear_floor(actor, Vector2(700, 530))
 	_clear_floor(fox, Vector2(505, 530))
-	_key(KEY_ENTER)
-	await process_frame
-	await process_frame
-	assert(tools.clock_panel.visible and not tools.clock_panel.get_global_rect().intersects(
-		Rect2(world.hud.tool_center() - Vector2(52, 52), Vector2(104, 104))))
-	_click_center(tools.clock_panel._buttons[mode])
-	assert(world.world_clock.mode == mode and tools.clock_panel._buttons[mode].button_pressed)
+	assert(world.hud.hourglass_arc_visible() and not tools.has_window())
+	_click_pace(.5 if mode=="SLOW" else (2.0 if mode=="FAST" else 1.0))
+	assert(world.world_clock.mode == mode and not tools.has_window())
 	if mode == "FAST":
 		await _capture("01-Песочные-часы")
-	_key(KEY_ESCAPE)
-	assert(not tools.has_window())
 	world.set_test_input(Vector2.RIGHT)
 	for frame: int in 18:
 		await physics_frame
@@ -83,12 +93,8 @@ func _test() -> void:
 	assert(slow.x > 18.0 and absf(fast.x - slow.x) < 1.0, "Luna walks at the same rate.")
 	assert(slow.y > 8.0 and fast.y > slow.y * 3.8, "Fox actually travels faster, not just changing a counter.")
 	assert(is_equal_approx(fast.z, slow.z * 4.0))
-	_key(KEY_ENTER)
-	await process_frame
-	_click_center(tools.clock_panel._buttons["NORMAL"])
-	assert(world.world_clock.mode == "NORMAL")
-	_key(KEY_ENTER)
-	assert(not tools.has_window())
+	_click_pace(1.0)
+	assert(world.world_clock.mode == "NORMAL" and not tools.has_window())
 
 	world.queue_free()
 	await process_frame

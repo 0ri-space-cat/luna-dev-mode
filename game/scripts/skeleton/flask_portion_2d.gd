@@ -89,9 +89,16 @@ func _wall_contact(collider: Object, _speed: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_queued_for_deletion():
+	if is_queued_for_deletion() or world_motion_scale <= 0.0:
 		return
 	delta *= world_motion_scale
+	var substeps := maxi(1,ceili(delta*60.0)) if world_motion_scale > 2.0 else 1
+	for index in substeps:
+		_step_portion(delta/float(substeps))
+		if is_queued_for_deletion(): return
+
+
+func _step_portion(delta: float) -> void:
 	_elapsed += delta
 	if _elapsed >= LIFETIME:
 		_finish(&"timeout", Vector3(position.x, position.y, motion.elevation))

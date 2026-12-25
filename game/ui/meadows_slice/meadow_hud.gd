@@ -38,6 +38,7 @@ const LAKE_GEOMETRY=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 # Full room UVs and live world coordinates stay independent of camera zoom.
 const LAKE_MAP_AREA:=Rect2(.025,.035,.95,.93)
 const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
+const RadialValue = preload("res://ui/meadows_slice/meadow_radial_value.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8
 const FAVORITE_RING_RADIUS := 128.0
@@ -461,6 +462,26 @@ func item_art_key(id: String) -> String:
 func active_tool() -> String:
 	return available_tools[tool_index]
 
+func hourglass_arc_visible() -> bool:
+	return is_instance_valid(owner_view) and active_tool()=="hourglass" and owner_view.tool_is_carried("hourglass") \
+		and not wheel_open and not catalog_open and not map_large and not surveying
+
+
+func hourglass_arc_fraction(point: Vector2) -> float:
+	var k:=vitals_scale(get_viewport_rect().size)
+	var current:=RadialValue.fraction_from_speed(owner_view.world_clock.scale(),owner_view.world_clock.MAX_PACE_SCALE)
+	return RadialValue.fraction_at((point-tool_center())/k,current)
+
+
+func hourglass_arc_hit(point: Vector2) -> bool:
+	return hourglass_arc_visible() and RadialValue.hits((point-tool_center())/vitals_scale(get_viewport_rect().size))
+
+
+func hourglass_arc_point(rate:float) -> Vector2:
+	# Return the exact live control location, also used by actual-input tests.
+	return tool_center()+RadialValue.point(RadialValue.fraction_from_speed(rate,owner_view.world_clock.MAX_PACE_SCALE))*vitals_scale(get_viewport_rect().size)
+
+
 func _over_tool_button(point: Vector2) -> bool:
 	return point.distance_to(tool_center()) < 53.0 * vitals_scale(get_viewport_rect().size)
 
@@ -479,6 +500,7 @@ func hit(point: Vector2) -> String:
 		for i in items.size():
 			if slot_visual_rect(i).has_point(point):return ("BACKPACK_SLOT_%d" % i) if items[i].is_empty() else ("ITEM_"+items[i])
 	var k := vitals_scale(get_viewport_rect().size)
+	if hourglass_arc_hit(point):return "HOURGLASS_ARC"
 	if not wheel_open and _over_tool_button(point):return "WAND_SLOT"
 	if active_tool() == "wand" and owner_view.projection.carried:
 		for i in SPELL_COUNT:
@@ -783,6 +805,9 @@ func _draw() -> void:
 	draw_set_transform(tool_center(),0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
 	draw_tools()
 	var tools = owner_view.utility_artifacts
+	if hourglass_arc_visible() and is_instance_valid(tools):
+		draw_set_transform(tool_center(),0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
+		RadialValue.paint(self,RadialValue.fraction_from_speed(owner_view.world_clock.scale(),owner_view.world_clock.MAX_PACE_SCALE),tools.hourglass_dragging)
 	if is_instance_valid(tools) and active_tool() == "portal-gun":
 		var mask: int = tools.portals.pair_mask()
 		for i: int in 2:

@@ -92,6 +92,7 @@ func _ready() -> void:
 
 
 func jump() -> void:
+	if world_motion_scale <= 0.0: return
 	if motion.grounded and not is_attached():
 		_take_off(JUMP_SPEED * _load_factor())
 
@@ -493,6 +494,7 @@ func can_swim() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if delta <= 0.0: return
 	if is_attached():
 		return
 	var position_before := position

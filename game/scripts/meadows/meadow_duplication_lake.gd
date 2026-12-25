@@ -32,6 +32,7 @@ var other_contact: Sprite2D
 var other_pose: GroundItemPose
 var other_motion := DropMotion.new()
 var plate := Sprite2D.new()
+var _surface_time := 0.0
 var hero_art := {}
 var touching := {}
 var surface_contacts := {}
@@ -831,6 +832,9 @@ func tick(_dt: float) -> void:
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
 	_refresh_wands()
 	if not inside() and _presenting_cave:_leave_camera()
+	if _dt <= 0.0: return
+	_surface_time += _dt
+	plate.material.set_shader_parameter("world_time",_surface_time)
 	# Living bodies can copy repeatedly while remaining in the water; a
 	# shared lake cooldown prevents cascades from firing in the same frame.
 	lake_cooldown=maxf(0.0,lake_cooldown-maxf(0.0,_dt))

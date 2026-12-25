@@ -85,7 +85,7 @@ func _contact(a: Body,b: Body,budget: float, spent: Dictionary) -> void:
 
 
 func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, spent: Dictionary) -> float:
-	if body.has_meta(&"antimemetic_fixed") or body.root_remaining > 0.0 or body.magic_stasis_remaining > 0.0:
+	if body.world_motion_scale <= 0.0 or body.has_meta(&"antimemetic_fixed") or body.root_remaining > 0.0 or body.magic_stasis_remaining > 0.0:
 		return 0.0
 	var used := float(spent.get(body,0.0))
 	# A sprint can exceed the push limit. Let the runner give back its own

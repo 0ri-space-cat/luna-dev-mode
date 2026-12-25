@@ -1,6 +1,10 @@
 shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/remote_pigment.gdshaderinc"
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
+varying vec4 sprite_tint;
+void vertex() { sprite_tint = COLOR; }
 void fragment() {
+	#include "res://assets/meadows_slice/fx/ground_item_sampling.gdshaderinc"
+	COLOR = ground_color * sprite_tint;
 	COLOR.rgb = rain_mix(remote_pigment(COLOR.rgb), UV);
 }

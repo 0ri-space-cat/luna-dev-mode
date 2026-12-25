@@ -55,19 +55,38 @@ func _test() -> void:
 	var release_angle: float = w._ground_wand.rotation
 	var release_shadow: float = w._wand_contact.modulate.a
 	assert(absf(release_angle-w._wand_pose.rest_angle)>.3)
-	await capture("01-release")
+	await capture("01-air")
 	var saw_contact := false
-	var seen_turn := false
-	for i in 70:
+	var saw_tip := false
+	var contact_angle := INF
+	var tip_speeds: Array[float] = []
+	var clip_path := OS.get_environment("MEADOWS_ITEM_POSE_CLIP")
+	for i in 100:
 		await physics_frame
-		if absf(w._ground_wand.rotation-release_angle)>.15 and not saw_contact:
-			seen_turn = true
-		if i==4:
-			await capture("02-fall")
+		var named := ""
+		var current_angle: float = w._wand_pose.angle
+		if not saw_contact:
+			assert(absf(current_angle-release_angle)<.04,"no gravitational torque before the first true contact")
 		if w._wand_drop_motion.landing_contact.is_finite() and not saw_contact:
 			saw_contact=true
-			await capture("03-contact")
-	assert(saw_contact and seen_turn and w._wand_drop_motion.grounded)
+			contact_angle=current_angle
+			named="02-contact-upright"
+			assert(absf(contact_angle-release_angle)<.04)
+		if saw_contact and not saw_tip and absf(current_angle-contact_angle)>.25:
+			saw_tip=true
+			named="03-tipping"
+		if saw_contact and not saw_tip and absf(w._wand_pose.angular_velocity)>.05:
+			tip_speeds.append(absf(w._wand_pose.angular_velocity))
+		if not clip_path.is_empty() or (not proof.is_empty() and not named.is_empty()):
+			await RenderingServer.frame_post_draw
+			var rendered := root.get_texture().get_image()
+			if not clip_path.is_empty():
+				assert(rendered.save_png(clip_path.path_join("%04d.png"%i))==OK)
+			if not proof.is_empty() and not named.is_empty():
+				assert(rendered.save_png(proof.path_join(named+".png"))==OK)
+	assert(saw_contact and saw_tip and w._wand_drop_motion.grounded)
+	print("POST CONTACT SPEED SAMPLES: ",tip_speeds)
+	assert(tip_speeds.size()>2 and tip_speeds.back()>tip_speeds.front()*1.5,"heavy crown must accelerate after contact")
 	assert(is_equal_approx(w._ground_wand.rotation,.72) and not w._wand_pose.active)
 	assert(w._wand_contact.visible and w._wand_contact.modulate.a>release_shadow)
 	assert(w._wand_contact.position.distance_to(wand)<10.0)

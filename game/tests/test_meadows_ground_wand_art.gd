@@ -76,6 +76,10 @@ func _test()->void:
 	await frames(55)
 	assert(not w.projection.carried and w._ground_wand.visible and lake.other_art.visible and w._wand_drop_motion.grounded)
 	assert(w.projection.ground_position.distance_to(drop)<1.1 and w.wand_pair.duplicate.ground_position==dupe)
+	# The heavier ends must first make contact and finish tipping on their supports.
+	for i in 180:
+		if not w._wand_pose.active and not lake.other_pose.active:break
+		await physics_frame
 	assert(w._ground_wand.scale==lake.other_art.scale and w._ground_wand.rotation==lake.other_art.rotation and w._wand_contact.scale==lake.other_contact.scale)
 	print("PHYSICAL WAND ART: master=",w.WAND_GROUND_ART.get_size()," world edge=",w.WAND_GROUND_EDGE," screen edge=",w.WAND_GROUND_EDGE*root.get_canvas_transform().y.length())
 	await _capture("lake-both-wands-floor")

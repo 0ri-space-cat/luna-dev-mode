@@ -101,11 +101,13 @@ func tick(dt: float) -> void:
 				_spawn("signal",[{"id":Magic.HACK_EFFECT,"value":1}],_direction)
 				world.mana-=float(Magic.SPELLS[Magic.HACK].mana)
 				world.magic.cooldowns[Magic.HACK]=float(Magic.SPELLS[Magic.HACK].cooldown)
+	if is_instance_valid(shot) and not shot.is_queued_for_deletion():
+		shot.world_motion_scale=world.world_clock.scale()
 	if is_instance_valid(shot) and not shot.is_queued_for_deletion() and _kind=="signal":
 		if not _wand_authorized():_authority_lost=true
 		if world.access.wand_mode!=Access.DEVELOPER:_launch_mode=Access.PLAYFUL
 	if is_instance_valid(shot) and not shot.is_queued_for_deletion() and is_instance_valid(_glyph):
-		_flight_age+=dt
+		_flight_age+=world.world_clock.sim_delta(dt)
 		_glyph.position=shot.projected_position()-shot.position
 		_glyph.modulate.a=.78+.22*sin(_flight_age*36.0)
 

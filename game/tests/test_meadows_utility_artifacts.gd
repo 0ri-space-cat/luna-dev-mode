@@ -13,6 +13,16 @@ func _key(world: Node, code: Key) -> void:
 	world._input(event)
 
 
+func _pace(world:Node,rate:float) -> void:
+	var at:Vector2=world.hud.hourglass_arc_point(rate)
+	for down in [true,false]:
+		var ev:=InputEventMouseButton.new()
+		ev.button_index=MOUSE_BUTTON_LEFT
+		ev.position=at
+		ev.pressed=down
+		world._input(ev)
+
+
 func _capture(name: String) -> void:
 	var directory := OS.get_environment("LUNA_TOOL_PROOF")
 	if directory.is_empty():
@@ -30,9 +40,9 @@ func _test() -> void:
 	assert(is_instance_valid(tools))
 	assert(world.hud.activate_tool("hourglass"))
 	_key(world,KEY_ENTER)
-	assert(tools.clock_panel.visible and world.world_clock.mode == "NORMAL")
+	assert(world.hud.hourglass_arc_visible() and not tools.has_window() and world.world_clock.mode == "NORMAL")
 	await _capture("01 — Песочные часы")
-	tools.clock_panel._buttons["SLOW"].pressed.emit()
+	_pace(world,.5)
 	assert(world.world_clock.mode == "SLOW")
 	await physics_frame
 	await physics_frame
@@ -40,12 +50,11 @@ func _test() -> void:
 	var water: float = world._water_seconds
 	for i: int in 12: await physics_frame
 	var slow: float = world._water_seconds-water
-	tools.clock_panel._buttons["FAST"].pressed.emit()
+	_pace(world,2.0)
 	water = world._water_seconds
 	for i: int in 12: await physics_frame
 	assert(world._water_seconds-water > slow * 3.8 and world._fox.world_motion_scale == 2.0)
-	tools.clock_panel._buttons["NORMAL"].pressed.emit()
-	_key(world,KEY_ESCAPE)
+	_pace(world,1.0)
 	assert(not tools.has_window() and world.world_clock.mode == "NORMAL")
 	assert(not world.hud.activate_tool("lantern"))
 	assert(tools.antimemetic.awaken_sight_from_toffi())

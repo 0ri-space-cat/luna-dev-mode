@@ -693,10 +693,14 @@ func _physics_process(dt: float) -> void:
 	_update_fox_attachments(_actor_delta(dt))
 	var tool_player_step: Vector2 = actor.position - _tool_last_player_position
 	_tool_last_player_position = actor.position
-	_step_ground_wand_drop(world_dt, tool_player_step)
-	_step_showcase_tools(world_dt, tool_player_step)
-	_step_item_landings()
-	_step_loose_item_poses(world_clock.sim_delta(dt))
+	if world_dt > 0.0:
+		# High pace uses the same small integration interval as ordinary physics.
+		var substeps := maxi(1, ceili(world_dt * 60.0)) if world_clock.scale()>2.0 else 1
+		for i in substeps:
+			_step_ground_wand_drop(world_dt/float(substeps), tool_player_step if i==0 else Vector2.ZERO)
+			_step_showcase_tools(world_dt/float(substeps), tool_player_step if i==0 else Vector2.ZERO)
+		_step_item_landings()
+		_step_loose_item_poses(world_dt)
 	_route_input = previous_drive
 	world_clock.advance(dt)
 	if is_instance_valid(diary) and not actor.stowed: diary.observe()
@@ -704,7 +708,7 @@ func _physics_process(dt: float) -> void:
 		notebook.tick(dt)
 	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
-	_tick_demo_fauna(world_dt)
+	if world_dt > 0.0: _tick_demo_fauna(world_dt)
 	magic.tick(dt)
 	var player_dt := _actor_delta(dt)
 	if not actor.stowed:
@@ -1219,10 +1223,12 @@ func knock_body_down(body: EntityBody,side: float,duration: float=Knockdown.LENG
 	return true
 
 
-func _step_window_balance(dt: float) -> void:
+func _step_window_balance(unscaled_dt: float) -> void:
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
 		if not is_instance_valid(body): continue
+		var dt := world_clock.luna_delta(unscaled_dt) if body==actor else world_clock.sim_delta(unscaled_dt)
+		if dt <= 0.0: continue
 		var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*115.0)
 		if balance>0.0: body.set_meta("window_balance",balance)
 		elif body.has_meta("window_balance"): body.remove_meta("window_balance")
@@ -2375,6 +2381,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 func _cancel_pointer_gesture() -> void:
 	_clear_self_hold()
+	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_hourglass_drag()
 	if is_instance_valid(utility_artifacts):utility_artifacts.reality_stamp.cancel_flight_input()
 	hud.cancel_catalog_press()
 	_pane_motion.release()
@@ -2590,7 +2597,7 @@ func _register_loose_item_art(body: EntityBody, art: Sprite2D) -> void:
 	body.move_child(contact,art.get_index())
 	body.set_meta(&"loose_contact",contact)
 	body.set_meta(&"loose_art", art)
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	art.set_meta(&"base_size", body.body_size)
 	art.set_meta(&"base_scale", art.scale)
 	art.set_meta(&"base_offset", art.position)
@@ -2728,7 +2735,7 @@ func _new_ground_wand_pose(art: Sprite2D, contact: Sprite2D) -> GroundItemPose:
 	# Authored joint near the crescent/stem supports the heavier crown. Rotate
 	# the unchanged master as a rigid drawing; both wand identities share it.
 	pose.bind(art,contact,Vector2(0,-5),.72,Vector2(.44,.53),1.0,
-		WAND_GROUND_CONTACT,true,-.88,Vector2(5,2))
+		WAND_GROUND_CONTACT,true,-.88,Vector2(5,2),Vector2(.035,.955))
 	return pose
 
 
@@ -2907,7 +2914,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	anchor.position = point - Vector2(0,height)
 	var contact := _soft_contact(anchor,Vector2(128,22) if id == LunaDoor.ID else Vector2(35,10))
 	var icon := Sprite2D.new()
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	icon.texture = art
 	var k: float = ToolShowcase.GROUND_EDGE[id] / maxf(art.get_width(),art.get_height())
 	icon.scale = Vector2.ONE * k

@@ -35,11 +35,14 @@ func _test() -> void:
 	var old: Array[Texture2D] = [load(PATH+"donut.webp"),load(PATH+"potion.webp"),scene.WAND_GROUND_ART]
 	var sprites: Array[Sprite2D] = [bodies[0].get_meta(&"loose_art"),bodies[1].get_meta(&"loose_art"),ground_wand]
 	var now: Array[Texture2D] = []
+	var materials: Array[Material] = []
 	for i in sprites.size():
 		var spr := sprites[i]
 		var tex := spr.texture
 		now.append(tex)
-		assert(spr.texture_filter==(CanvasItem.TEXTURE_FILTER_LINEAR if i==2 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS))
+		materials.append(spr.material)
+		assert(spr.texture_filter==CanvasItem.TEXTURE_FILTER_LINEAR)
+		assert(spr.material is ShaderMaterial and spr.material.shader==preload("res://assets/meadows_slice/fx/remote_pigment_sprite.gdshader"))
 		assert(tex.get_size()==old[i].get_size() and tex==old[i])
 		var src := old[i].get_image()
 		var result := tex.get_image()
@@ -91,6 +94,7 @@ func _test() -> void:
 					sprites[i].texture = ImageTexture.create_from_image(previous)
 				else:
 					sprites[i].texture = now[i]
+				sprites[i].material = materials[i] if state==2 else null
 				sprites[i].texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if state==2 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			for step in 7:
 				var drift := Vector2(step*.23,step*.077)

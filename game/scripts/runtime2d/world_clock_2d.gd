@@ -5,12 +5,14 @@ extends RefCounted
 ## The rates are engineering placeholders pending author balancing.
 
 signal mode_changed(mode: String)
+signal pace_changed(pace: float)
 signal minute_changed(minute: int)
 
 const SLOW := "SLOW"
 const NORMAL := "NORMAL"
 const FAST := "FAST"
 const SCALES := {SLOW: 0.5, NORMAL: 1.0, FAST: 2.0}
+const MAX_PACE_SCALE := 8.0
 const MINUTES_PER_DAY := 24 * 60
 const MORNING_MINUTE := 6 * 60
 const START_MINUTE := 9 * 60
@@ -21,6 +23,7 @@ const MINUTES_PER_SIM_SECOND := 1.0
 enum Phase { MORNING, DAY, EVENING, NIGHT }
 
 var mode := NORMAL
+var _pace_scale := -1.0
 # Meadows may deliberately exempt the player from the world pace.
 var affects_luna := false
 var _day_minute: float = float(START_MINUTE)
@@ -29,15 +32,33 @@ var _day_minute: float = float(START_MINUTE)
 func set_mode(requested: String) -> bool:
 	if not SCALES.has(requested):
 		return false
-	if mode == requested:
-		return true
+	var previous := scale()
+	var previous_mode := mode
 	mode = requested
-	mode_changed.emit(mode)
+	_pace_scale = -1.0
+	if mode != previous_mode: mode_changed.emit(mode)
+	if previous != scale(): pace_changed.emit(scale())
+	return true
+
+
+func set_pace_scale(value: float) -> bool:
+	if not is_finite(value) or value < 0.0 or value > MAX_PACE_SCALE:
+		return false
+	var previous := scale()
+	var previous_mode := mode
+	_pace_scale = value
+	for legacy: String in SCALES:
+		if value == float(SCALES[legacy]):
+			mode = legacy
+			_pace_scale = -1.0
+			break
+	if mode != previous_mode: mode_changed.emit(mode)
+	if previous != scale(): pace_changed.emit(scale())
 	return true
 
 
 func scale() -> float:
-	return float(SCALES.get(mode, 1.0))
+	return _pace_scale if _pace_scale >= 0.0 else float(SCALES.get(mode, 1.0))
 
 
 func luna_scale() -> float:
@@ -128,6 +149,7 @@ func snapshot() -> Dictionary:
 	var data := {"mode": mode, "day_minute": _day_minute}
 	# Legacy states and other scenes remain identical unless explicitly enabled.
 	if affects_luna: data["affects_luna"] = true
+	if _pace_scale >= 0.0: data["pace_scale"] = _pace_scale
 	return data
 
 
@@ -145,13 +167,19 @@ func restore(data: Variant) -> bool:
 		return false
 	var requested_affects: Variant = data.get("affects_luna",false)
 	if not requested_affects is bool: return false
+	var requested_pace: Variant = data.get("pace_scale",-1.0)
+	if data.has("pace_scale") and (typeof(requested_pace) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(requested_pace)) or float(requested_pace)<0.0 or float(requested_pace)>MAX_PACE_SCALE): return false
+	var previous_pace := scale()
 	var previous_mode := mode
 	var previous_minute := minute_of_day()
 	mode = str(requested_mode)
+	_pace_scale = float(requested_pace)
 	affects_luna = requested_affects
 	_day_minute = requested_minute
 	if mode != previous_mode:
 		mode_changed.emit(mode)
+	if previous_pace != scale():
+		pace_changed.emit(scale())
 	if minute_of_day() != previous_minute:
 		minute_changed.emit(minute_of_day())
 	return true

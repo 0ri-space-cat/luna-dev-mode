@@ -33,6 +33,8 @@ const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
 var view: Node
 var clock_panel := Glass.new()
+const RadialValue = preload("res://ui/meadows_slice/meadow_radial_value.gd")
+var hourglass_dragging := false
 var scanner_panel := Scanner.new()
 const ModuleBank = preload("res://scripts/meadows/meadow_ability_bank.gd")
 var module_bank: ModuleBank
@@ -138,6 +140,7 @@ func has_window() -> bool:
 
 
 func route(event: InputEvent) -> bool:
+	if route_hourglass(event):return true
 	if not has_window():
 		return false
 	if event is InputEventKey and event.pressed and not event.echo \
@@ -166,13 +169,57 @@ func route(event: InputEvent) -> bool:
 
 
 func open_hourglass() -> bool:
-	if view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass") \
-			or not view._can_use_scene_controls() or has_window():
-		return false
-	view.fire.cancel_windup()
-	view.apply_player_input(Vector2.ZERO)
-	clock_panel.present(view.world_clock.mode,view.hud.tool_center(),view.get_viewport_rect().size)
-	return true
+	# The real circular slider is in the HUD; no redundant standard window.
+	return view.hud.hourglass_arc_visible() and view._can_use_scene_controls(true)
+
+
+func cancel_hourglass_drag() -> void:
+	hourglass_dragging=false
+	if is_instance_valid(view): view.hud.queue_redraw()
+
+
+func _hourglass_allowed() -> bool:
+	return view.hud.hourglass_arc_visible() and view._can_use_scene_controls(true) \
+		and view._drag_id.is_empty() and not view.get_tree().paused \
+		and (not is_instance_valid(view.notebook) or not view.notebook.has_focus_mode()) \
+		and (not is_instance_valid(view.remote) or not view.remote.has_focus_mode())
+
+
+func _set_hourglass_position(point:Vector2) -> void:
+	var fraction:float=view.hud.hourglass_arc_fraction(point)
+	var value:=RadialValue.speed_from_fraction(fraction,view.world_clock.MAX_PACE_SCALE)
+	# Exact detents for the previous canonical values and the STOP endpoint;
+	# all other positions are continuous to a hundredth of normal speed.
+	view.world_clock.set_pace_scale(roundf(value*100.0)/100.0)
+	view.hud.queue_redraw()
+
+
+func route_hourglass(event:InputEvent) -> bool:
+	if hourglass_dragging:
+		if not _hourglass_allowed():
+			cancel_hourglass_drag()
+			return false
+		if event is InputEventMouseMotion:
+			_set_hourglass_position(event.position)
+			view.get_viewport().set_input_as_handled()
+			return true
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			_set_hourglass_position(event.position)
+			cancel_hourglass_drag()
+			view.get_viewport().set_input_as_handled()
+			return true
+		if event is InputEventKey and event.pressed and not event.echo and view._event_key(event)==KEY_ESCAPE:
+			cancel_hourglass_drag()
+			view.get_viewport().set_input_as_handled()
+			return true
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		if _hourglass_allowed() and view.hud.hourglass_arc_hit(event.position):
+			view.fire.cancel_windup()
+			hourglass_dragging=true
+			_set_hourglass_position(event.position)
+			view.get_viewport().set_input_as_handled()
+			return true
+	return false
 
 
 func _pick_pace(mode: String) -> void:
@@ -428,6 +475,7 @@ func press_time_button() -> bool:
 
 
 func step(dt := 0.0) -> void:
+	if hourglass_dragging and not _hourglass_allowed():cancel_hourglass_drag()
 	reality_stamp.present_glow()
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
 		clock_panel.hide()

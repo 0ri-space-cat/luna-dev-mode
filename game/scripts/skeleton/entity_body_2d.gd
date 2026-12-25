@@ -934,6 +934,7 @@ func _can_use_rider_drive() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if world_motion_scale <= 0.0: return
 	if magic_stasis_remaining > 0.0:
 		magic_stasis_remaining = maxf(0.0, magic_stasis_remaining - delta)
 		return
@@ -945,6 +946,16 @@ func _physics_process(delta: float) -> void:
 		_impulse_velocity = Vector2.ZERO
 		return
 	delta *= motion_time_scale()
+	if delta <= 0.0: return
+	var substeps := maxi(1, ceili(delta * 60.0)) if world_motion_scale > 2.0 else 1
+	var landing := Vector3.INF
+	for index in substeps:
+		_step_world_motion(delta / float(substeps))
+		if motion.landing_contact.is_finite(): landing = motion.landing_contact
+	if landing.is_finite(): motion.landing_contact = landing
+
+
+func _step_world_motion(delta: float) -> void:
 	sleep_remaining = maxf(0.0, sleep_remaining - delta)
 	_sync_ability_glow()
 	if not _can_act() or root_remaining > 0.0:

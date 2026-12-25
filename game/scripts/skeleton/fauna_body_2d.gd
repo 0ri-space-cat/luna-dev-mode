@@ -163,6 +163,7 @@ func restore_life(state: Variant) -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if world_motion_scale <= 0.0: return
 	if stowed:
 		return
 	if magic_stasis_remaining > 0.0:
