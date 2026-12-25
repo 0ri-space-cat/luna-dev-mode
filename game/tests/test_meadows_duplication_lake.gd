@@ -173,7 +173,10 @@ func _test() -> void:
 	assert(is_instance_valid(copy) and copy.record.category=="fox" and copy!=f)
 	assert(copy.record.get_components().is_empty())
 	assert(lake.lake_cooldown>0.0,"successful copy starts shared lake cooldown")
-	await _frames(125)
+	# Deeper physical births need time to wade the full shelf, not a shallow 2s limit.
+	for frame in 360:
+		if not lake.birth_egress.has(copy.entity_id):break
+		await physics_frame
 	assert(not lake.birth_egress.has(copy.entity_id) and not Geometry.water_touch(copy.position),"a copied fox walks itself out before ordinary AI resumes")
 	assert(not copy.get_parameter("ai_enabled"),"emergence did not change copied AI settings")
 	# Item drag test: choose a real pocket item then drop it in the same water.

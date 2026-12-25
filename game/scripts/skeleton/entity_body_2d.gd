@@ -1037,7 +1037,9 @@ func _wander_on_support(delta: float) -> Vector2:
 	if autonomous_destination.is_finite():
 		var offset := autonomous_destination - position
 		var step_length := WALK_SPEED * delta * movement_multiplier()
-		return offset.limit_length(step_length) / step_length if step_length > 0.0 else Vector2.ZERO
+		# F6 lake choreography supplies transient per-instance gait only.
+		var pace:=clampf(float(get_meta(&"meadow_lake_clone_pace",1.0)),.3,1.0)
+		return offset.limit_length(step_length * pace) / step_length if step_length > 0.0 else Vector2.ZERO
 	if profile_interest.is_finite():
 		return _approach_on_support(profile_interest, profile_interest_gap)
 	if music_interest.is_finite():

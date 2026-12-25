@@ -227,7 +227,7 @@ func _free_shore(source: Body, near: Vector2, use_shore:=true) -> Vector2:
 	return Vector2.INF
 
 func _wet_birth_safe(source: Body,point: Vector2) -> bool:
-	if not Geometry.water_touch(point) or not source.motion._has_support(point,0.0,view._decks,true) or source._is_dry(point,0.0) or not source.fits_walls_at(point,0.0,source.foot_radius()):return false
+	if Geometry.depth_at(point)<Geometry.BIRTH_MIN_DEPTH-.01 or not source.motion._has_support(point,0.0,view._decks,true) or source._is_dry(point,0.0) or not source.fits_walls_at(point,0.0,source.foot_radius()):return false
 	for id in view.entities.list_ids():
 		var other: Body=view.entities.get_entity(id)
 		if is_instance_valid(other) and not other.stowed and other.position.distance_to(point)<other.foot_radius()+source.foot_radius()+4.0:return false
@@ -247,11 +247,11 @@ func _living_birth(source: Body,contact: Vector2) -> Dictionary:
 	for i in 16:
 		var side:=1.0 if rng.randf()<.5 else -1.0
 		var x:=clampf(contact.x+distance*side*rng.randf_range(.84,1.55),Geometry.BANK.position.x+source.foot_radius()+6.0,Geometry.BANK.end.x-source.foot_radius()-6.0)
-		if absf(x-contact.x)>=distance*.65:candidates.append(Vector2(x,Geometry.sampled_shore_y(x)-rng.randf_range(12.0,41.0)))
+		if absf(x-contact.x)>=distance*.65:candidates.append(Vector2(x,Geometry.sampled_shore_y(x)-rng.randf_range(Geometry.BIRTH_MIN_DEPTH,Geometry.BIRTH_MAX_DEPTH)))
 	for direction in [1.0,-1.0,1.5,-1.5,.75,-.75]:
 		var x:=clampf(contact.x+distance*direction,Geometry.BANK.position.x+source.foot_radius()+6.0,Geometry.BANK.end.x-source.foot_radius()-6.0)
 		if absf(x-contact.x)<distance*.65:continue
-		for depth in [31.0,17.0,8.0]:
+		for depth in [98.0,86.0,76.0]:
 			candidates.append(Vector2(x,Geometry.sampled_shore_y(x)-depth))
 	var previous: Vector2=last_birth_points.get(source.entity_id,Vector2.INF)
 	for allow_repeat in [false,true]:
@@ -429,7 +429,7 @@ func _register_clone_encounter(source: Body,copy: Body) -> void:
 	# Hacked replicas inherit normal entity control instead of being forced
 	# into the encounter choreography again.
 	if not copy.get_parameter("ai_enabled") or copy.get_parameter("behavior_mode")!="WANDER":return
-	clone_acts[copy.entity_id]={"kind":kind,"age":0.0,"phase":"SURPRISE" if kind=="FIRST" else ("WATCH" if kind=="CURIOUS" else "FLEE"),"sample":0.0,"goal":[copy.position.x,copy.position.y]}
+	clone_acts[copy.entity_id]=_new_clone_act(copy,kind)
 	clone_behavior_event.emit(copy.entity_id,clone_acts[copy.entity_id].phase)
 
 func _cancel_clone_act(id: String,body: Body) -> void:
@@ -437,6 +437,8 @@ func _cancel_clone_act(id: String,body: Body) -> void:
 	if is_instance_valid(body):
 		body.autonomous_destination=Vector2.INF
 		body.set_meta(&"lake_flee_sprint",false)
+		body.remove_meta(&"meadow_lake_clone_pace")
+		body.sprinting=false
 
 func _clone_phase(id: String,act: Dictionary,phase: String) -> void:
 	if act.phase!=phase:
@@ -450,8 +452,14 @@ func _depart_clone(id: String,body: Body) -> void:
 	if not _may_depart(body):
 		_cancel_clone_act(id,body)
 		return
+	# Cross the same physical exit as the player. If the destination is
+	# occupied the clone waits; never retire a body in the observed room.
+	var destination:=_free_shore(body,Geometry.MEADOW_RETURN,false)
+	if not destination.is_finite():return
 	clone_behavior_event.emit(id,"DEPARTED")
-	clone_acts.erase(id)
+	_move_body(body,destination)
+	_cancel_clone_act(id,body)
+	if body.location_id==view.actor.location_id:return
 	hero_art.erase(id)
 	birth_egress.erase(id)
 	touching.erase(id)
@@ -459,6 +467,55 @@ func _depart_clone(id: String,body: Body) -> void:
 	view.fire.untrack_body(body)
 	view.entities.unregister_entity(id)
 	body.queue_free()
+
+# Every decision belongs to this identity and its saved decision counter.
+# The generated gait is transient; the hackable MOVE_SPEED remains intact.
+func _clone_rng(id: String,turn: int) -> RandomNumberGenerator:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=absi((id+":"+str(turn)+":lake").hash())
+	return rng
+
+func _new_clone_act(body: Body,kind: String) -> Dictionary:
+	var rng:=_clone_rng(body.entity_id,0)
+	var fast:=kind=="FIRST" or (kind!="CURIOUS" and clone_number(body.entity_id)%7==1)
+	return {"kind":kind,"age":0.0,"phase":"SURPRISE" if kind=="FIRST" else ("WATCH" if kind=="CURIOUS" else ("FLEE" if fast else "ROAM")),"sample":0.0,"goal":[body.position.x,body.position.y],"turn":0,"until":0.0,"linger":1.25 if kind=="FIRST" else (0.0 if fast else rng.randf_range(40.0,54.0)),"pace":rng.randf_range(.66,.96),"face":[0.0,1.0]}
+
+func _clone_drive(body: Body,act: Dictionary,goal: Vector2,pace: float,sprint: bool) -> void:
+	body.autonomous_destination=goal
+	body.sprinting=sprint and body.motion.grounded
+	body.set_meta(&"lake_flee_sprint",sprint)
+	body.set_meta(&"meadow_lake_clone_pace",pace)
+
+func _choose_roam(id: String,body: Body,act: Dictionary) -> void:
+	act.turn=int(act.turn)+1
+	var rng:=_clone_rng(id,int(act.turn))
+	var heading:=Vector2.from_angle(rng.randf_range(-.12,PI+.12))
+	# First dry moves deliberately fan out instead of all heading at the gate.
+	if int(act.turn)==1:
+		heading=[Vector2.LEFT,Vector2.DOWN,Vector2.RIGHT][clone_number(id)%3]
+	var idle:=int(act.turn)>1 and rng.randf()<.31
+	var radius: float=body.foot_radius()
+	var goal:=body.position
+	if not idle:
+		for attempt in 8:
+			var path: Vector2=heading.rotated(rng.randf_range(-.24,.24) if attempt==0 else rng.randf_range(-PI,PI))
+			var x:=clampf(body.position.x+path.x*rng.randf_range(95.0,280.0),Geometry.BANK.position.x+radius+35.0,Geometry.BANK.end.x-radius-22.0)
+			var y:=clampf(body.position.y+path.y*rng.randf_range(90.0,195.0),Geometry.shore_y(x)+radius+33.0,Geometry.BANK.end.y-radius-15.0)
+			var candidate:=Vector2(x,y)
+			if candidate.distance_to(body.position)>55.0 and _place_safe(body,candidate):
+				goal=candidate
+				break
+	if goal==body.position:
+		_clone_phase(id,act,"LOOK" if rng.randf()<.5 else "HESITATE")
+		act.until=float(act.age)+rng.randf_range(.35,2.1)
+		var face:=Vector2.from_angle(rng.randf_range(0.0,TAU))
+		act.face=[face.x,face.y]
+		act.pace=.45
+	else:
+		_clone_phase(id,act,"ROAM")
+		act.until=float(act.age)+rng.randf_range(1.0,3.8)
+		act.pace=rng.randf_range(.46,1.0)
+	act.goal=[goal.x,goal.y]
 
 func _tick_clone_acts(dt: float) -> void:
 	for id in clone_acts.keys():
@@ -476,11 +533,11 @@ func _tick_clone_acts(dt: float) -> void:
 		act.age=float(act.age)+dt
 		if act.kind=="FIRST" and act.age<1.25:
 			_clone_phase(id,act,"SURPRISE")
-			body.autonomous_destination=body.position
+			_clone_drive(body,act,body.position,.5,false)
 			continue
 		if act.kind=="CURIOUS" and act.age<2.1:
 			_clone_phase(id,act,"WATCH")
-			body.autonomous_destination=body.position
+			_clone_drive(body,act,body.position,.5,false)
 			continue
 		if act.kind=="CURIOUS" and act.age<6.4 and view.actor.location_id==Geometry.ID:
 			_clone_phase(id,act,"IMITATE")
@@ -492,19 +549,25 @@ func _tick_clone_acts(dt: float) -> void:
 				var goal: Vector2=view.actor.position+offset
 				if not _place_safe(body,goal):goal=body.position
 				act.goal=[goal.x,goal.y]
-			body.autonomous_destination=Vector2(act.goal[0],act.goal[1])
+			_clone_drive(body,act,Vector2(act.goal[0],act.goal[1]),.74,false)
+			continue
+		if act.age<float(act.linger):
+			var goal:=Vector2(act.goal[0],act.goal[1])
+			if act.phase not in ["ROAM","LOOK","HESITATE"] or float(act.age)>=float(act.until) or (act.phase=="ROAM" and body.position.distance_to(goal)<12.0):
+				_choose_roam(id,body,act)
+				goal=Vector2(act.goal[0],act.goal[1])
+			_clone_drive(body,act,goal,float(act.pace),act.phase=="ROAM" and float(act.pace)>.84)
 			continue
 		_clone_phase(id,act,"FLEE")
-		body.set_meta(&"lake_flee_sprint",true)
-		# Actual dry approach and gate: the copy does not blink out at birth.
+		# The real cave exit is the only retirement boundary; no visible timed removal.
 		var radius: float=body.foot_radius()
 		var x:=clampf(body.position.x,Geometry.BANK.position.x+radius+7,Geometry.BANK.end.x-radius-7)
 		var lane:=clampf(Geometry.CAVE_GATE.y,Geometry.shore_y(x)+radius+12,Geometry.BANK.end.y-radius-8)
 		var goal:=Vector2(x,lane) if absf(body.position.y-lane)>20.0 else Geometry.CAVE_GATE
-		if body.position.distance_to(Geometry.CAVE_GATE)<23.0:
+		if body.position.distance_to(Geometry.CAVE_GATE)<12.0:
 			_depart_clone(id,body)
 			continue
-		body.autonomous_destination=goal
+		_clone_drive(body,act,goal,maxf(.74,float(act.pace)),true)
 
 func visual_for(id: String) -> Sprite2D:
 	if is_wand_id(id):return other_art if is_instance_valid(view.wand_pair) and id!=view.wand_pair.retained and other_art.visible else null
@@ -783,6 +846,9 @@ func tick(_dt: float) -> void:
 		var facing:=Vector2.ZERO
 		if clone_acts.has(id) and clone_acts[id].phase in ["SURPRISE","WATCH"] and view.actor.location_id==body.location_id:
 			facing=(view.actor.position-body.position).normalized()
+		elif clone_acts.has(id) and clone_acts[id].phase in ["LOOK","HESITATE"]:
+			var face: Array=clone_acts[id].face
+			facing=Vector2(face[0],face[1])
 		visual.show_pose(body.direction,body.velocity.length()*_dt,body.sprinting,body.motion.elevation,facing)
 		visual.advance_idle(_dt,body.velocity.length_squared()<.04)
 
@@ -904,11 +970,20 @@ func restore(value: Dictionary) -> bool:
 	for id in acts:
 		var b: Body=view.entities.get_entity(id)
 		var act: Variant=acts[id]
-		if not is_clone_id(id) or not is_instance_valid(b) or not act is Dictionary or not act.get("kind") in ["FIRST","CURIOUS","FLEE"] or not act.get("phase") in ["SURPRISE","WATCH","IMITATE","FLEE"]:return false
+		if not is_clone_id(id) or not is_instance_valid(b) or not act is Dictionary or not act.get("kind") in ["FIRST","CURIOUS","FLEE"] or not act.get("phase") in ["SURPRISE","WATCH","IMITATE","FLEE","ROAM","LOOK","HESITATE"]:return false
 		for k in ["age","sample"]:
 			if not (act.get(k) is float or act.get(k) is int) or not is_finite(float(act[k])) or float(act[k]) < -10.0 or float(act[k])>100000.0:return false
 		if not act.get("goal") is Array or act.goal.size()!=2 or not act.goal.all(func(n):return (n is float or n is int) and is_finite(float(n)) and absf(float(n))<10000):return false
-		clone_acts[id]=act.duplicate(true)
+		var migrated:=_new_clone_act(b,act.kind)
+		for k in ["turn","until","linger","pace"]:
+			var n: Variant=act.get(k,migrated[k])
+			if not (n is float or n is int) or not is_finite(float(n)) or n<0 or n>100000.0:return false
+			if k=="pace" and (n<.3 or n>1.0):return false
+			if k=="turn" and int(n)!=float(n):return false
+		var face: Variant=act.get("face",migrated.face)
+		if not face is Array or face.size()!=2 or not face.all(func(n):return (n is int or n is float) and is_finite(float(n)) and absf(float(n))<=1.0):return false
+		migrated.merge(act,true)
+		clone_acts[id]=migrated
 	if not value.get("sight",{}) is Dictionary:return false
 	for id in value.get("sight",{}):
 		var b: Body=view.entities.get_entity(id)

@@ -3,13 +3,15 @@ extends RefCounted
 ## organic bank supplies physical support, the water-entry strip and dry births.
 const ID := "ET_DUPLICATION_LAKE_TEST"
 const ART := Rect2(2048,0,1280,800)
-const BANK := Rect2(2215,337,946,410)
+const BANK := Rect2(2215,275,946,472)
 const ENTRY := Vector2(2310,665)
 const MEADOW_GATE := Vector2(1180,335)
 const MEADOW_RETURN := Vector2(1110,345)
 const CAVE_GATE := Vector2(2265,680)
 const STRIP := 24.0
-const WADING_DEPTH := 64.0
+const WADING_DEPTH := 124.0
+const BIRTH_MIN_DEPTH := 76.0
+const BIRTH_MAX_DEPTH := 105.0
 const COPY_DEPTH := 24.0
 const PROFILE := [Vector2(.06,.45),Vector2(.09,.51),Vector2(.14,.55),Vector2(.25,.565),Vector2(.33,.60),Vector2(.40,.625),Vector2(.50,.627),Vector2(.60,.61),Vector2(.65,.583),Vector2(.72,.58),Vector2(.80,.57),Vector2(.84,.53),Vector2(.90,.51),Vector2(.96,.48)]
 
