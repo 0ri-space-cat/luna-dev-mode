@@ -26,6 +26,7 @@ const RISE_SECONDS := .85
 var view: Node
 var modes := {Pair.ORIGINAL: Access.PLAYFUL}
 var other_art := Sprite2D.new()
+var other_contact: Sprite2D
 var plate := Sprite2D.new()
 var hero_art := {}
 var touching := {}
@@ -63,6 +64,8 @@ func setup(owner: Node) -> void:
 	lake_material.shader=preload("res://assets/meadows_slice/world/duplication_lake.gdshader")
 	plate.material=lake_material
 	view.add_child(plate)
+	other_contact=view._soft_contact(view.layer,view.WAND_GROUND_CONTACT)
+	other_contact.hide()
 	view.layer.add_child(other_art)
 	wand_contact_fx=WandContactFX.new()
 	view.layer.add_child(wand_contact_fx)
@@ -659,12 +662,13 @@ func _refresh_wands() -> void:
 	var other: Field=view.wand_pair.other()
 	if other==null or other.carried:
 		other_art.hide()
+		other_contact.hide()
 		return
-	other_art.texture=view.hud.wand_sampling_art()
-	other_art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	other_art.scale=Vector2.ONE*(46.0/maxf(other_art.texture.get_width(),other_art.texture.get_height()))
+	view._configure_ground_wand_sprite(other_art)
 	other_art.position=other.ground_position-Vector2(0,5)
 	other_art.rotation=-.50
+	other_contact.position=other.ground_position
+	other_contact.visible=other_art.self_modulate.a>0.0
 	other_art.show()
 
 func exchange_nearby() -> bool:

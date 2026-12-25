@@ -10,6 +10,11 @@ const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const WAND_REBOUND := .24
 const WAND_RELEASE_LIFT := 8.5
+# The HUD uses its own small packed icon. A floor object uses the exact
+# approved Moonstone master at a readable world scale, not that UI atlas.
+const WAND_GROUND_ART=preload("res://assets/meadows_slice/ui/tools/art/source/wand-moonstone.webp")
+const WAND_GROUND_EDGE:=68.0
+const WAND_GROUND_CONTACT:=Vector2(45,12)
 const TOOL_RELEASE_LIFT := 9.0
 const DragFollow = preload("res://scripts/meadows/meadow_drag_follow.gd")
 var vortex: BagVortex
@@ -379,7 +384,7 @@ func _ready() -> void:
 	_refresh_ground_wand_art()
 	_ground_wand.rotation = -.50
 	_ground_wand.hide()
-	_wand_contact = _soft_contact(layer,Vector2(31,9))
+	_wand_contact = _soft_contact(layer,WAND_GROUND_CONTACT)
 	_wand_contact.hide()
 	layer.add_child(_ground_wand)
 	layer.add_child(fire)
@@ -2408,7 +2413,7 @@ func _prepare_drag_presentation(screen: Vector2) -> void:
 	var zoom := get_viewport().get_canvas_transform().y.length()
 	if _drag_id == DRAG_WAND:
 		hud.drag_world_tex = _ground_wand.texture
-		hud.drag_world_edge = 46.0*zoom
+		hud.drag_world_edge = WAND_GROUND_EDGE*zoom
 		hud.drag_world_rotation = -.50
 		hud.drag_world_lift = (WAND_RELEASE_LIFT+5.0)*zoom
 		_drag_world_art = _ground_wand if _drag_slot < 0 else null
@@ -2628,10 +2633,15 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	return true
 
 
+func _configure_ground_wand_sprite(sprite: Sprite2D) -> void:
+	# Both physical identities intentionally use one shared source/scale.
+	# No recoloring, padding, generated replacement or HUD filter override.
+	sprite.texture=WAND_GROUND_ART
+	sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.scale=Vector2.ONE*(WAND_GROUND_EDGE/maxf(sprite.texture.get_width(),sprite.texture.get_height()))
+
 func _refresh_ground_wand_art() -> void:
-	_ground_wand.texture = hud.wand_sampling_art()
-	_ground_wand.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_ground_wand.scale = Vector2.ONE * (46.0 / maxf(_ground_wand.texture.get_width(), _ground_wand.texture.get_height()))
+	_configure_ground_wand_sprite(_ground_wand)
 
 
 func _ground_wand_hit(screen: Vector2) -> bool:
