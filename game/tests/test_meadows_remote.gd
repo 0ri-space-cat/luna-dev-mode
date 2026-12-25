@@ -99,6 +99,7 @@ func _test() -> void:
 	assert(remote.fx.selecting and not world.editor.visible and world.pause_world.mode == "editor")
 	assert(world._fx.visible and is_zero_approx(world._fx_time))
 	assert(not world._fx.material.get_shader_parameter("hacking"), "recoloring preserves its distinct visual treatment")
+	assert(not world._hack_tv and world._wand_glitch.art==null)
 	remote.fx.set_process(false)
 	remote.fx.advance(4.0)
 	assert(not remote.fx.committed and not remote.fx.is_queued_for_deletion())

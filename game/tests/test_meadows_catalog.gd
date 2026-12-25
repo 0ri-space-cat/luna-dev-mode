@@ -26,6 +26,7 @@ func _test() -> void:
 	assert(world.hud.activate_tool("catalog"))
 	_enter(world)
 	assert(catalog.visible and not world.hud.visible and catalog._summon.disabled and catalog._forms.is_empty())
+	assert(not world._fx.visible and world._wand_glitch.art==null)
 	tools._summon_from_catalog("fox","glacier",no_tokens)
 	assert(not is_instance_valid(tools.summons.pending))
 	_enter(world)

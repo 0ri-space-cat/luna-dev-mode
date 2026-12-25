@@ -194,7 +194,7 @@ const PRISM_ZOOM_MAX := 6.6
 var _prism_zoom := PRISM_ZOOM_MIN
 var _prism_zoom_target := PRISM_ZOOM_MIN
 var _fx_time:=0.0
-var _hack_tv:=true
+var _hack_tv:=false
 const HACK_TV_STRENGTH:=0.68
 var _consumables:={}
 var _inventory_bodies: Dictionary = {}
@@ -1931,9 +1931,10 @@ func set_hack_backdrop(active: bool, hacking := true) -> void:
 		_clear_target_preview()
 		_fx_time = 0.0
 		_fx.material.set_shader_parameter(&"elapsed",0.0)
-		_hack_tv = hacking
-		_fx.material.set_shader_parameter(&"hacking",hacking)
-		_fx.material.set_shader_parameter(&"strength",HACK_TV_STRENGTH if hacking else 0.58)
+		# Proto-Luna's wand is the only tool that corrupts the world's signal.
+		_hack_tv = hacking and hud.active_tool()=="wand"
+		_fx.material.set_shader_parameter(&"hacking",_hack_tv)
+		_fx.material.set_shader_parameter(&"strength",HACK_TV_STRENGTH if _hack_tv else 0.58)
 	_fx.visible = active
 	if not active and is_instance_valid(_edit_size_outline):
 		_edit_size_outline.hide()
@@ -2245,7 +2246,7 @@ func _step_wand_sizes(dt: float) -> void:
 	elif is_instance_valid(remote) and remote.mode == "appearance" and is_instance_valid(_fox_cel):
 		_present_edit_outline(_fox_cel, _shown_body_size(_fox), dt, Remote.EDITOR_ROSES)
 	# Use the exact same ink sampled by the outline in this frame.
-	if WAND_GLITCH_ENABLED and editor.visible and hud.active_tool()=="wand" and is_instance_valid(visual):
+	if WAND_GLITCH_ENABLED and _hack_tv and _fx.visible and editor.visible and pause_world.mode==Pause.EDITOR and hud.active_tool()=="wand" and is_instance_valid(visual):
 		_wand_glitch.present(visual,dt,PinkRain.editor_ink(_edit_size_ink_clock,_wand_preview_inks))
 	else:_wand_glitch.clear()
 
