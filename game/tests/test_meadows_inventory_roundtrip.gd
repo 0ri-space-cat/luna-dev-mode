@@ -23,10 +23,10 @@ func _click(point: Vector2) -> void:
 	_mouse(point,false)
 
 
-func _key(code: Key, shift := false) -> void:
+func _key(code: Key, shift := false, down:=true) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
-	event.pressed = true
+	event.pressed = down
 	event.shift_pressed = shift
 	root.push_input(event,true)
 
@@ -98,6 +98,7 @@ func _test() -> void:
 	assert(meadow._item_is_in_front(fox))
 	_click(_slot(1))
 	_key(KEY_E)
+	_key(KEY_E,false,false)
 	assert(not luna.is_riding() and potion.get_parameter("portions") == 2)
 	assert(luna.get_parameter("health") == hp-30 and meadow.fire.clock < 0.0)
 	var use_point: Vector2 = canvas * (luna.position + Vector2(80,0))
@@ -105,6 +106,7 @@ func _test() -> void:
 	assert(potion.get_parameter("portions") == 1 and luna.get_parameter("health") == hp-5)
 	assert(potion.set_parameter("portions",0))
 	_key(KEY_E)
+	_key(KEY_E,false,false)
 	assert(not luna.is_riding() and potion.stowed and luna.get_parameter("health") == hp-5)
 	assert(meadow.pocket_portions("HEALTH_POTION") == 0)
 	assert(potion.set_parameter("portions",1))
@@ -139,6 +141,7 @@ func _test() -> void:
 	var live: int = meadow.entities.count_live()
 	_click(_slot(1))
 	_key(KEY_E)
+	_key(KEY_E,false,false)
 	assert(hud.items[1].is_empty() and hud.slot_selected == -1)
 	assert(meadow.entities.get_entity("HEALTH_POTION") == null and meadow.entities.count_live() == live-1)
 	assert(not meadow._inventory_bodies.has("HEALTH_POTION") and not meadow._consumables.has("HEALTH_POTION"))

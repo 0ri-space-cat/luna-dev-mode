@@ -6,10 +6,10 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
-func _key(world: Node, code: Key) -> void:
+func _key(world: Node, code: Key, down:=true) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
-	event.pressed = true
+	event.pressed = down
 	world._input(event)
 
 
@@ -99,6 +99,7 @@ func _test() -> void:
 	var brewed_effects: Array = drink.food_effects.duplicate(true)
 	assert(world.hud.bag_open and world.hud.slot_selected == world.backpack.items.find("BREWED_VIAL_1"))
 	_key(world,KEY_E)
+	_key(world,KEY_E,false)
 	assert(int(world.actor.get_parameter("health")) == hp+25 and world.actor.alchemy_regen_remaining == 12.0)
 	assert(not world.backpack.items.has("BREWED_VIAL_1") and world.entities.get_entity("BREWED_VIAL_1") == null)
 	if not proof.is_empty():
@@ -140,9 +141,11 @@ func _test() -> void:
 	world.actor.record.set_parameter("health",41)
 	world.hud.slot_selected = slot
 	_key(world,KEY_E)
+	_key(world,KEY_E,false)
 	assert(int(world.actor.get_parameter("health"))==66 and world.actor.alchemy_regen_remaining==12.0)
 	assert(not world.backpack.items.has("REMOTE_VIAL_1") and world.entities.get_entity("REMOTE_VIAL_1")==null)
 	_key(world,KEY_E)
+	_key(world,KEY_E,false)
 	assert(int(world.actor.get_parameter("health"))==66, "An empty slot cannot use the printed potion twice")
 	if not proof.is_empty(): await _capture(proof.path_join("03-used-printed-copy.jpg"))
 	print("MEADOWS MIA OK — recipe gate, no split brew, no full-bag loss, healing and printer, blocked pickup preserves print, printed copy heals exactly once")

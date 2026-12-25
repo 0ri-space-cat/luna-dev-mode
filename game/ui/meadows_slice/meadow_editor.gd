@@ -378,13 +378,14 @@ func _tab_tile(slot: int, selected: bool) -> AtlasTexture:
 
 
 func _add_present_tabs() -> void:
-	for tab: String in TAB_NAMES:
+	for canonical: String in TAB_NAMES:
+		var tab: String="Заклинания" if canonical=="Поведение" and entries.has("Заклинания") else canonical
 		if not entries.has(tab):
 			continue
 		var place := _slot_tabs.size()
 		_slot_tabs.append(tab)
 		var x := roundf(26.0 + 43.5 * place)
-		var tile := _texture(self,_tab_tile(TAB_NAMES.find(tab),false),Rect2(x,76,43,56))
+		var tile := _texture(self,_tab_tile(TAB_NAMES.find(canonical),false),Rect2(x,76,43,56))
 		tile.name = "TabTile_" + str(place)
 		_tab_tiles[tab] = tile
 		var button := _hit(self,Rect2(x+2,88,37,35),tab,func(): show_tab(tab))
@@ -399,7 +400,7 @@ func show_tab(tab: String) -> void:
 	var tab_index := maxi(0,_slot_tabs.find(tab))
 	if tabs != null: tabs.texture = _cut(TAB_ART,Rect2(0,64*tab_index,318,64))
 	for name: String in _tab_tiles:
-		_tab_tiles[name].texture = _tab_tile(TAB_NAMES.find(name),name == tab)
+		_tab_tiles[name].texture = _tab_tile(TAB_NAMES.find("Поведение" if name=="Заклинания" else name),name == tab)
 	if section != null: section.text = tab.to_upper()
 	controls.clear()
 	for c in list.get_children():
@@ -442,7 +443,7 @@ func show_tab(tab: String) -> void:
 
 		var caption := str(field["label"] if field.has("caption_ru") else APPROVED_LABELS.get(key.to_lower(),field.get("label",key))).to_upper()
 		var field_label := _label(row,ROW_LABEL_BOUNDS,caption,ROW_LABEL_PT)
-		field_label.add_theme_font_override("font",_row_font)
+		field_label.add_theme_font_override("font",preload("res://assets/meadows_slice/ui/font/CodeMono.ttf") if field.get("glitch",false) else _row_font)
 		field_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.set_meta("caption", field_label)
 		row.set_meta("latin_caption", caption)

@@ -63,6 +63,7 @@ const SPELL_ART: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/spells/ice.svg"),
 	preload("res://assets/meadows_slice/ui/spells/lightning.svg"),
 	preload("res://assets/meadows_slice/ui/spells/wind.svg"),
+	preload("res://assets/meadows_slice/ui/spells/signal.svg"),
 ]
 const SPELL_COUNT := 4
 const CLOCK_SIZE := Vector2(110.0, 34.0)
@@ -465,7 +466,7 @@ func hit(point: Vector2) -> String:
 	if not wheel_open and _over_tool_button(point):return "WAND_SLOT"
 	if active_tool() == "wand" and owner_view.projection.carried:
 		for i in SPELL_COUNT:
-			if point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
+			if owner_view.magic.slots[i]>=0 and point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
 	return ""
 
 func anchor_for(id: String) -> Vector2:
@@ -1114,19 +1115,22 @@ func draw_tools() -> void:
 			var offset := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
 			_set_tool_draw_scale(offset, _hover_scales[3 + i])
 			var p := Vector2.ZERO
-			var chosen: bool = i == owner_view.magic.selected
-			var cooldown: float = owner_view.magic.cooldowns[i]
+			var spell: int=owner_view.magic.slots[i]
+			var art_index:=4 if spell==owner_view.Magic.HACK else spell
+			if art_index<0 or art_index>4 or (art_index==4 and spell!=owner_view.Magic.HACK):continue
+			var chosen: bool = spell == owner_view.magic.selected
+			var cooldown: float = owner_view.magic.cooldowns[spell]
 			var shade := Vector2.ONE * (SPELL_RADIUS + 11.0)
 			draw_texture_rect(_soft_shadow, Rect2(p + Vector2(0, 2.0) - shade, shade * 2.0),
 				false, STICKER_SHADOW_TINT)
-			var art_size := _spell_images[i].get_size()
+			var art_size := _spell_images[art_index].get_size()
 			var icon_size := art_size * (40.0 / maxf(art_size.x, art_size.y))
-			draw_texture_rect(SmallArt.sampling_texture(_spell_images[i]), Rect2(p - icon_size * 0.5, icon_size),
+			draw_texture_rect(SmallArt.sampling_texture(_spell_images[art_index]), Rect2(p - icon_size * 0.5, icon_size),
 				false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			if chosen:
 				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)
 			if cooldown > 0.0:
-				var duration: float = owner_view.magic.SPELLS[i]["cooldown"]
+				var duration: float = owner_view.magic.SPELLS[spell]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
 		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])

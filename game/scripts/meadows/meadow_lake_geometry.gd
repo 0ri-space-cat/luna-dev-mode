@@ -58,7 +58,7 @@ static func walls() -> Array[Dictionary]:
 	var r := BANK
 	var out: Array[Dictionary] = []
 	for bounds: Rect2 in [Rect2(r.position-Vector2(40,0),Vector2(40,r.size.y)),Rect2(Vector2(r.end.x,r.position.y),Vector2(40,r.size.y)),Rect2(Vector2(r.position.x-40,r.end.y),Vector2(r.size.x+80,40))]:
-		out.append({"bounds":bounds,"height":250.0,"layer":1})
+		out.append({"bounds":bounds,"height":250.0,"layer":1,"reflects_projectiles":bounds.size.x==40.0})
 	# Sample the same curved top edge into strips for the existing swept-body
 	# wall/support APIs. A shallow strip remains physically wet, not blocked.
 	for row in water_bounds():

@@ -208,6 +208,8 @@ var _wand_contact: Sprite2D
 var _luna_tint:=Color.WHITE
 var _maple_record
 var fire := Fire.new()
+const ReflectedCast=preload("res://scripts/meadows/meadow_reflected_cast.gd")
+var reflected_cast: ReflectedCast
 var _body_contacts := BodyContacts.new()
 @onready var _dark_music_inscriptions := get_node_or_null("DarkMusicInscriptions") as Node2D
 @onready var _prism_inscriptions := get_node_or_null("PrismInscriptions") as Node2D
@@ -381,6 +383,9 @@ func _ready() -> void:
 	_wand_contact.hide()
 	layer.add_child(_ground_wand)
 	layer.add_child(fire)
+	reflected_cast=ReflectedCast.new()
+	layer.add_child(reflected_cast)
+	reflected_cast.setup(self)
 	fire.creature_harmed.connect(_remember_creature_health)
 	if developer_demo and qa_wood_enabled:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
@@ -545,6 +550,9 @@ func _casting_allowed() -> bool:
 
 
 func request_cast_at(screen: Vector2) -> bool:
+	if is_instance_valid(reflected_cast) and reflected_cast.busy():return false
+	if magic.selected==Magic.HACK:
+		return is_instance_valid(reflected_cast) and fire.clock<0.0 and not is_instance_valid(fire.shot) and reflected_cast.begin_signal(screen)
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():
 		return false
 	var projected := get_viewport().get_canvas_transform().affine_inverse() * screen
@@ -678,6 +686,7 @@ func _physics_process(dt: float) -> void:
 		mana=minf(RESOURCE_MAX,mana+4.0*dt)
 		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
 	mana -= fire.advance(dt, self, _casting_allowed())
+	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
 
@@ -1317,8 +1326,23 @@ func _step_self_hack(dt: float) -> void:
 	_self_windup = 0.0
 	moon.show_cast(&"south", moon.CAST_READY, actor.motion.elevation)
 
+func _open_reflected_self_hack() -> bool:
+	if not is_instance_valid(reflected_cast) or not reflected_cast.consume_self_impact():return false
+	if not can_pick_advanced() or not _can_use_scene_controls() or not observer.luna_eyes_open or _underside_figure_active or _selected_pocket():return false
+	var spec:=target_schema("LUNA")
+	if Editor.editable_tabs(spec.get("tabs",{})).is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor):return false
+	_clear_self_hold()
+	_self_windup=-1.0
+	fire.cancel_windup()
+	_ordinary_target=false
+	_target="LUNA"
+	set_hack_backdrop(true)
+	_open_window("LUNA",spec,luna_screen())
+	return true
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 		_clear_target_preview()
 		_clear_self_hold()
@@ -1331,6 +1355,13 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(actor) or actor.stowed: return
+	if is_instance_valid(reflected_cast) and event is InputEventKey and not event.echo:
+		var held_key:=_event_key(event)
+		if held_key==Controls.ITEM and not event.pressed and reflected_cast.end_potion_hold(_pointer_for_action()):
+			get_viewport().set_input_as_handled()
+			return
+		if held_key!=Controls.ITEM and event.pressed:reflected_cast.cancel_hold()
+	if is_instance_valid(reflected_cast) and event is InputEventMouseButton and event.pressed:reflected_cast.cancel_hold()
 	if is_instance_valid(_underside_view) and _underside_figure_active:
 		if event is InputEventMouseButton and event.pressed and _drag_id.is_empty() \
 				and not _underside_view.contains_screen(event.position) and not hud.hit(event.position).is_empty():
@@ -1471,7 +1502,8 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 				if _selected_pocket():
-					_apply_active(_pointer_for_action(), true)
+					if not is_instance_valid(reflected_cast) or not reflected_cast.begin_potion_hold():
+						_apply_active(_pointer_for_action(), true)
 				elif is_instance_valid(luna_door):
 					luna_door.enter()
 				get_viewport().set_input_as_handled()
@@ -1556,6 +1588,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 	if not is_instance_valid(_pause_menu) or get_tree().paused:
 		return
 	_clear_target_preview()
@@ -1671,6 +1704,7 @@ func _picked_target(id: String) -> void:
 
 func set_hack_backdrop(active: bool) -> void:
 	if active:
+		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 		_clear_target_preview()
 		_fx_time = 0.0
 		_fx.material.set_shader_parameter(&"elapsed",0.0)
@@ -1774,6 +1808,7 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 	return obstacles
 
 func close_target() -> void:
+	if is_instance_valid(reflected_cast):reflected_cast.clear_lease()
 	var body := entities.get_entity(_target) as EntityBody
 	if is_instance_valid(body) and _size_springs.has(body):
 		_retarget_wand_size(body, float(body.get_parameter("size")))
@@ -1831,9 +1866,10 @@ func target_schema(id: String) -> Dictionary:
 		"WAND_SLOT":
 			return _single("Инструмент","Палочка",_readonly("ACTIVE_TOOL",hud.active_tool()))
 	if id.begins_with("SPELL_") and id.trim_prefix("SPELL_").is_valid_int():
-		var i:=int(id.trim_prefix("SPELL_"))
-		if i<0 or i>=4:return {}
-		return _single(SPELL_NAMES[i],"Заклинание",_readonly("POWER",magic.power(i)))
+		var slot:=int(id.trim_prefix("SPELL_"))
+		if slot<0 or slot>=magic.slots.size() or magic.slots[slot]<0:return {}
+		var i: int=magic.slots[slot]
+		return _single(Magic.SPELLS[i].name,"Заклинание",_readonly("POWER",magic.power(i)))
 	if id.begins_with("BACKPACK_SLOT_") and id.trim_prefix("BACKPACK_SLOT_").is_valid_int():
 		var slot:=int(id.trim_prefix("BACKPACK_SLOT_"))
 		if slot<0 or slot>=hud.items.size() or not hud.items[slot].is_empty():return {}
@@ -1988,7 +2024,7 @@ func _present_edit_outline(art: Sprite2D, shown_size: float, dt: float, inks: Ar
 func _submit_wand_editor(id: String, values: Dictionary) -> void:
 	if id != _target:
 		return
-	var body := (actor as EntityBody) if id in ["LUNA","PORTRAIT"] else entities.get_entity(id) as EntityBody
+	var body := (actor as EntityBody) if not _ordinary_target and id in ["LUNA","PORTRAIT"] else entities.get_entity(id) as EntityBody
 	var edits := values.duplicate()
 	var chosen := {}
 	if is_instance_valid(body):
@@ -2161,25 +2197,21 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	var body := _inventory_bodies.get(id) as EntityBody
 	if not is_instance_valid(body) or not body.stowed or not body.get_parameter("edible"):
 		return false
-	var portions := int(body.get_parameter("portions"))
-	if portions < 1 or not body.set_parameter("portions", portions - 1):
-		return false
+	var effects: Array=body.food_effects.duplicate(true)
+	if not _consume_meadow_portion(body,slot):return false
+	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 	fire.cancel_windup()
-	var hp_before := int(actor.get_parameter("health"))
-	for effect: Dictionary in body.food_effects:
-		match effect["id"]:
-			"HEAL": actor.heal_body(int(effect["value"]))
-			"REGEN": actor.alchemy_regen_remaining = maxf(actor.alchemy_regen_remaining, float(effect["value"]))
-	if int(actor.get_parameter("health")) > hp_before:
-		var sparkle := preload("res://scripts/meadows/meadow_heal_glimmer.gd").new()
-		sparkle.scale = Vector2.ONE*actor.body_size
-		sparkle.position.y = -actor.motion.elevation
-		actor.add_child(sparkle)
-	if portions == 1:
-		backpack.items[slot] = ""
-		hud.slot_selected = -1
-		# A finished item no longer exists. Leaving it stowed used up part of
-		# the live world budget every time the player ate or drank something.
+	_apply_meadow_dose(actor,effects)
+	return true
+
+func _consume_meadow_portion(body: EntityBody,slot: int) -> bool:
+	if not is_instance_valid(body) or slot<0 or slot>=backpack.items.size() or backpack.items[slot]!=body.entity_id or not body.stowed or not body.get_parameter("edible"):return false
+	var portions:=int(body.get_parameter("portions"))
+	if portions<1 or not body.set_parameter("portions",portions-1):return false
+	if portions==1:
+		var id: String=body.entity_id
+		backpack.items[slot]=""
+		hud.slot_selected=-1
 		_inventory_bodies.erase(id)
 		_consumables.erase(id)
 		_pending_item_landings.erase(id)
@@ -2188,6 +2220,19 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 		body.queue_free()
 		_refresh_bag()
 	return true
+
+func _apply_meadow_dose(body: EntityBody,effects: Array) -> void:
+	if not is_instance_valid(body) or not body.get_parameter("alive"):return
+	var hp_before:=int(body.get_parameter("health"))
+	for effect: Dictionary in effects:
+		match effect["id"]:
+			"HEAL":body.heal_body(int(effect["value"]))
+			"REGEN":body.alchemy_regen_remaining=maxf(body.alchemy_regen_remaining,float(effect["value"]))
+	if int(body.get_parameter("health"))>hp_before:
+		var sparkle:=preload("res://scripts/meadows/meadow_heal_glimmer.gd").new()
+		sparkle.scale=Vector2.ONE*body.body_size
+		sparkle.position.y=-body.motion.elevation
+		body.add_child(sparkle)
 
 
 func pocket_portions(id: String) -> int:
@@ -2976,8 +3021,8 @@ func _drive_source_choices(body: EntityBody) -> Array[Dictionary]:
 	return options
 
 
-func _wand_edit_reach(_target: EntityBody) -> float:
-	return MEADOW_HACK_REACH
+func _wand_edit_reach(target: EntityBody) -> float:
+	return ReflectedCast.LEASE_REACH if is_instance_valid(reflected_cast) and reflected_cast.lease_valid(target) else MEADOW_HACK_REACH
 
 
 func _hack_body_visible(body: EntityBody) -> bool:
@@ -2994,6 +3039,7 @@ func _hack_body_reachable(body: EntityBody) -> bool:
 	if not is_instance_valid(actor) or not _hack_body_visible(body) \
 			or body.get_world_location_id() != _entity_location(actor.position):
 		return false
+	if is_instance_valid(reflected_cast) and reflected_cast.lease_valid(body):return true
 	var gap := body.position - actor.position
 	var height: float = body.motion.elevation - actor.motion.elevation
 	if Vector3(gap.x, gap.y, height).length_squared() > MEADOW_HACK_REACH * MEADOW_HACK_REACH:
@@ -3333,7 +3379,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet() -> bool:
-	return (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not is_instance_valid(remote.pending_spawn))
+	return (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not is_instance_valid(remote.pending_spawn))
 
 func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)

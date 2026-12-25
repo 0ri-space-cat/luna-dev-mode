@@ -542,9 +542,11 @@ func open_other(screen: Vector2) -> bool:
 	level.value=modes[id]
 	var spells: Array[Dictionary]=[]
 	for i in range(4):
+		spells.append({"id":"SPELL_ENABLED_"+str(i),"label":view.Magic.SPELLS[i].name,"kind":"bool","value":view.magic.loadouts[id].slots.has(i)})
 		spells.append({"id":"SPELL_POWER_"+str(i),"label":view.Magic.SPELLS[i].id,"kind":"int","value":view.magic.loadouts[id].powers[i],"min":1,"max":view.Magic.POWER_LIMITS[i],"step":1})
+	spells.append({"id":"SPELL_ENABLED_"+str(view.Magic.HACK),"label":view.Magic.SPELLS[view.Magic.HACK].name,"glitch":true,"kind":"bool","value":view.magic.loadouts[id].slots.has(view.Magic.HACK)})
 	view.set_hack_backdrop(true)
-	view._open_window(id,{"title":"Палочка","portrait":other_art.texture,"tabs":{"Общее":[level,{"id":"ACCESS_LEVEL_CODE","kind":"hidden_code","code_for":"ACCESS_LEVEL","value":"ACCESS_LEVEL = "+modes[id]}],"Поведение":spells}},screen)
+	view._open_window(id,{"title":"Палочка","portrait":other_art.texture,"tabs":{"Общее":[level,{"id":"ACCESS_LEVEL_CODE","kind":"hidden_code","code_for":"ACCESS_LEVEL","value":"ACCESS_LEVEL = "+modes[id]}],"Заклинания":spells}},screen)
 	return true
 
 func commit_other(id: String,values: Dictionary) -> bool:
@@ -553,6 +555,7 @@ func commit_other(id: String,values: Dictionary) -> bool:
 	if other==null or other.carried or other.ground_location_id!=view.actor.location_id or other.ground_position.distance_to(view.actor.position)>view.MEADOW_HACK_CLICK_REACH:return false
 	var new_mode: String=modes[id]
 	var powers := {}
+	var enabled := {}
 	for field in values:
 		if field=="ACCESS_LEVEL" or field=="ACCESS_LEVEL_CODE":
 			if values.has("ACCESS_LEVEL") and values.has("ACCESS_LEVEL_CODE"):return false
@@ -564,9 +567,26 @@ func commit_other(id: String,values: Dictionary) -> bool:
 			var value: Variant=values[field]
 			if index<0 or index>=4 or not value is int or value<1 or value>view.Magic.POWER_LIMITS[index]:return false
 			powers[index]=value
+		elif field.begins_with("SPELL_ENABLED_") and field.trim_prefix("SPELL_ENABLED_").is_valid_int():
+			var index:=int(field.trim_prefix("SPELL_ENABLED_"))
+			if index not in [0,1,2,3,view.Magic.HACK] or not values[field] is bool:return false
+			enabled[index]=values[field]
 		else:return false
+	# Stage the actual shared slot validator. Release slots first so the
+	# transaction is independent of click/dictionary ordering; a rejected
+	# fifth slot never partially changes mode or spell power.
+	var staged: RefCounted=view.Magic.new()
+	staged.loadouts[id]=view.magic.loadouts[id].duplicate(true)
+	for i in enabled:
+		if not enabled[i] and not staged.set_enabled(id,i,false):return false
+	for i in enabled:
+		if enabled[i] and not staged.set_enabled(id,i,true):
+			view.editor.reject_value("SPELL_ENABLED_"+str(i),"Сначала освободи один из четырёх слотов.")
+			return false
+	for i in powers:
+		if not staged.set_power(id,i,powers[i]):return false
 	modes[id]=new_mode
-	for i in powers: view.magic.set_power(id,i,powers[i])
+	view.magic.loadouts[id]=staged.loadouts[id]
 	view.close_target()
 	return true
 
@@ -678,7 +698,10 @@ func hero_sight() -> Dictionary:
 	return state
 
 func restore(value: Dictionary) -> bool:
+	for config in view.magic.loadouts.values():
+		if not config.slots.all(func(spell):return spell in [-1,0,1,2,3,view.Magic.HACK]):return false
 	if value.is_empty():
+		if view.magic.retained!=Pair.ORIGINAL or view.magic.loadouts.size()!=1:return false
 		view.wand_pair.original=view.projection
 		modes={Pair.ORIGINAL:view.access.wand_mode}
 		return true
@@ -686,6 +709,7 @@ func restore(value: Dictionary) -> bool:
 	var base:=Field.new()
 	if not base.restore(value.base) or not view.wand_pair.restore(base,value.pair):return false
 	var expected := [Pair.ORIGINAL] if view.wand_pair.duplicate==null else [Pair.ORIGINAL,Pair.DUPLICATE]
+	if view.magic.retained!=view.wand_pair.retained or view.magic.loadouts.size()!=expected.size() or not expected.all(func(id):return view.magic.loadouts.has(id)):return false
 	if value.modes.size()!=expected.size() or not value.modes.keys().all(func(id):return id in expected and value.modes[id] in [Access.ORDINARY,Access.PLAYFUL,Access.DEVELOPER]):return false
 	for field in [view.wand_pair.original,view.wand_pair.duplicate]:
 		if field!=null and not field.carried and (not view.Ground.contains(field.ground_position) or view._entity_location(field.ground_position)!=field.ground_location_id):return false

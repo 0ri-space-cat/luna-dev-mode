@@ -57,6 +57,8 @@ func _test() -> void:
 	assert(hud.slot_selected == 0 and meadow.fire.clock < 0.0)
 	meadow.actor.take_nonlethal_damage(50)
 	_key(KEY_E)
+	assert(meadow.actor.get_parameter("health") == 50, "drink press waits so a held key may throw")
+	_key(KEY_E,false)
 	assert(meadow.actor.get_parameter("health") == 75 and meadow.actor.alchemy_regen_remaining == 12.0)
 	assert(hud.items[0].is_empty() and hud.slot_selected == -1 and meadow.fire.clock < 0.0)
 

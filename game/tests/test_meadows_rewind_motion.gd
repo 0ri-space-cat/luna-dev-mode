@@ -6,10 +6,10 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
-func _use(view: Node, key: Key = KEY_Q) -> void:
+func _use(view: Node, key: Key = KEY_Q, down:=true) -> void:
 	var ev := InputEventKey.new()
 	ev.keycode = key
-	ev.pressed = true
+	ev.pressed = down
 	view._input(ev)
 
 
@@ -36,6 +36,7 @@ func _test_stack_use() -> void:
 	assert(moved.distance_to(origin) > 24.0 and not button.history.preview(button.WINDOW).is_empty())
 	view.hud.slot_selected = 0
 	_use(view, KEY_E)
+	_use(view, KEY_E,false)
 	assert(view.backpack.items[0] == id and view.pocket_portions(id) == 2)
 	view.hud.slot_selected = -1
 	_use(view)
