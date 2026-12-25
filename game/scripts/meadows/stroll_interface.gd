@@ -1304,11 +1304,14 @@ func _can_hold_self_hack(point: Vector2) -> bool:
 
 
 func _clear_self_hold() -> void:
+	if is_instance_valid(utility_artifacts):utility_artifacts.reality_stamp.cancel_self_hold()
 	_self_hold = -1.0
 	_self_hold_origin = Vector2.INF
 
 
 func _start_self_hold(point: Vector2) -> bool:
+	if is_instance_valid(utility_artifacts) and hud.active_tool()=="stamp":
+		return utility_artifacts.reality_stamp.start_self_hold(point)
 	if not _can_hold_self_hack(point):
 		return false
 	_self_hold = 0.0
@@ -1317,6 +1320,7 @@ func _start_self_hold(point: Vector2) -> bool:
 
 
 func _step_self_hack(dt: float) -> void:
+	if is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.step_self_hold(dt):return
 	if is_instance_valid(duplication_lake) and duplication_lake.step_other_hold(dt): return
 	if _self_windup >= 0.0:
 		_self_windup += dt
@@ -1372,6 +1376,7 @@ func _notification(what: int) -> void:
 		_tab_clock = -1.0
 		if is_instance_valid(utility_artifacts):
 			utility_artifacts.capsule.cancel_throw()
+			utility_artifacts.reality_stamp.cancel_flight_input()
 		if is_instance_valid(flute): flute.cancel()
 
 func _input(event: InputEvent) -> void:
@@ -1401,10 +1406,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(duplication_lake) and ((event is InputEventMouseButton and ((event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed) or (event.button_index==MOUSE_BUTTON_LEFT and event.pressed))) or (event is InputEventKey and event.pressed and not event.echo)):
 		duplication_lake.cancel_other_hold()
-	if _self_hold >= 0.0 and event is InputEventMouseButton \
-			and ((event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed) \
-				or (event.button_index == MOUSE_BUTTON_LEFT and event.pressed)):
+	if event is InputEventMouseButton and ((event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed) or (event.button_index == MOUSE_BUTTON_LEFT and event.pressed)):
 		_clear_self_hold()
+	if event is InputEventKey and not event.echo and is_instance_valid(utility_artifacts):
+		# Release always wins, even while a panel owns the keyboard.
+		if not event.pressed and utility_artifacts.reality_stamp.flight_key(event):
+			get_viewport().set_input_as_handled()
+			return
+		if event.pressed:utility_artifacts.reality_stamp.cancel_self_hold()
 	if is_instance_valid(utility_artifacts):
 		var portals := utility_artifacts.portals
 		if portals.takes_input():
@@ -1463,6 +1472,9 @@ func _input(event: InputEvent) -> void:
 		if key == Controls.EYES and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 			if event.pressed and _can_use_scene_controls(true) and _drag_id.is_empty():
 				set_luna_eyes(not observer.luna_eyes_open)
+			get_viewport().set_input_as_handled()
+			return
+		if key == KEY_SPACE and event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.flight_key(event):
 			get_viewport().set_input_as_handled()
 			return
 		if key == KEY_SPACE and event.pressed and _can_use_scene_controls() and _drag_id.is_empty():
@@ -2303,6 +2315,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 func _cancel_pointer_gesture() -> void:
 	_clear_self_hold()
+	if is_instance_valid(utility_artifacts):utility_artifacts.reality_stamp.cancel_flight_input()
 	hud.cancel_catalog_press()
 	_pane_motion.release()
 	_cancel_bag_drag()

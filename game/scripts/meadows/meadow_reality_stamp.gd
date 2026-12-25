@@ -2,6 +2,10 @@ extends RefCounted
 ## The template belongs to STAMP_SLOT; temporary grants never enter ABILITY_SET.
 const Properties = preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const DURATION := 90.0
+const SELF_HOLD := 3.2
+const SELF_SLOP := 16.0
+const SELF_FLIGHT_HEIGHT := 144.0
+const SelfHolo = preload("res://scripts/meadows/meadow_self_stamp_holo.gd")
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const NIGHT_BEARER_MASK := 2
 const WORLD_GLOW_MASK := 4
@@ -21,10 +25,22 @@ var _lamp_art: Sprite2D
 var _lamp_base_size := 1.0
 var _world_light_texture: GradientTexture2D
 var _light_poses := {}
+var _self_hold := -1.0
+var _self_origin := Vector2.INF
+var _self_subject := ""
+var _self_token := ""
+var _flight_pressed := false
+var _flight_subject := ""
+var _hud_plate: StyleBoxFlat
 
 func _init(owner: Node, service) -> void:
 	view = owner
 	bank = service
+	_hud_plate=StyleBoxFlat.new()
+	_hud_plate.bg_color=Color("#53376d")
+	_hud_plate.border_color=Color("#b8e4ef")
+	_hud_plate.set_border_width_all(1)
+	_hud_plate.set_corner_radius_all(12)
 	# All outdoor painted scenery can receive the same real Godot light.
 	# Keep layer 1 for the ordinary lamp.
 	for art: Sprite2D in view._daylight_backgrounds + view._fall_frames:
@@ -128,8 +144,15 @@ func apply(body: Body) -> bool:
 	var row := current()
 	if row.is_empty() or not view.tool_is_carried("stamp") or view.hud.active_tool() != "stamp" or not view._can_use_scene_controls(): return false
 	if not is_instance_valid(body) or body.record.category not in ["fox","cat","turtle"] or not body.get_parameter("alive") or not view._hack_body_reachable(body): return false
+	return _apply_mark(body,row,false)
+
+func _apply_mark(body: Body,row: Dictionary,self_mark: bool) -> bool:
 	if marks.has(body.entity_id) or not body.temporary_ability.is_empty() or body.has_active_ability(row.ability_id): return false
 	if row.ability_id not in ["FLY","GLOW"] or not row.enabled or row.protected: return false
+	if self_mark:
+		for id in marks:
+			var other: Body=marks[id].body.get_ref()
+			if is_instance_valid(other) and other.record.category=="player":return false
 	body.temporary_ability = row.ability_id
 	var badge := Sprite2D.new()
 	badge.texture = Properties.icon(row.ability_id)
@@ -140,8 +163,123 @@ func apply(body: Body) -> bool:
 	var bounce := badge.create_tween()
 	bounce.tween_property(badge,"scale",Vector2.ONE*.27,.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	marks[body.entity_id] = {"body":weakref(body),"badge":weakref(badge),"remaining":DURATION,"token":row.id,"ability":row.ability_id}
+	if self_mark:
+		_attach_holo(body,marks[body.entity_id])
 	_tick_mark(body,badge,DURATION)
 	return true
+
+func _attach_holo(body: Body,mark: Dictionary) -> void:
+	var holo:=SelfHolo.new()
+	body.add_child(holo)
+	holo.present(body,mark.remaining,0.0)
+	mark.holo=weakref(holo)
+
+func _can_self_hold(point: Vector2) -> bool:
+	if not point.is_finite() or not view._can_use_scene_controls() or not view.observer.luna_eyes_open or view._underside_figure_active or not view._drag_id.is_empty() or view._selected_pocket():
+		return false
+	if view.hud.active_tool()!="stamp" or not view.tool_is_carried("stamp") or view.hud.hit(point)!="" or not view.get_viewport_rect().has_point(point):
+		return false
+	var body: Body=view.actor
+	if not is_instance_valid(body) or body.record.category!="player" or not body.get_parameter("alive") or body.stowed or body.is_attached() or body.has_passenger():return false
+	var row:=current()
+	if row.is_empty() or not row.enabled or row.protected or row.ability_id not in ["FLY","GLOW"] or not body.temporary_ability.is_empty() or body.has_active_ability(row.ability_id):return false
+	for id in marks:
+		var other: Body=marks[id].body.get_ref()
+		if is_instance_valid(other) and other.record.category=="player":return false
+	return view._hack_pick_rect(body).has_point(point)
+
+func start_self_hold(point: Vector2) -> bool:
+	cancel_self_hold()
+	if not _can_self_hold(point):return false
+	_self_hold=0.0
+	_self_origin=point
+	_self_subject=view.actor.entity_id
+	_self_token=current().id
+	return true
+
+func cancel_self_hold() -> void:
+	_self_hold=-1.0
+	_self_origin=Vector2.INF
+	_self_subject=""
+	_self_token=""
+
+func step_self_hold(dt: float) -> bool:
+	if _self_hold<0.0:return false
+	if not _can_self_hold(view._aim_pointer) or view._aim_pointer.distance_to(_self_origin)>SELF_SLOP or view.actor.entity_id!=_self_subject or current().get("id","")!=_self_token:
+		cancel_self_hold()
+		return false
+	_self_hold+=maxf(0.0,dt)
+	if _self_hold>=SELF_HOLD:
+		cancel_self_hold()
+		_apply_mark(view.actor,current(),true)
+	return true
+
+func flight_key(event: InputEventKey) -> bool:
+	if view._event_key(event)!=KEY_SPACE:return false
+	if not event.pressed:
+		var was_pressed:=_flight_pressed
+		cancel_flight_input()
+		return was_pressed
+	if event.echo:return _flight_pressed
+	if not _hero_flying(view.actor) or not view._can_use_scene_controls(true) or view.actor.is_attached():return false
+	_flight_pressed=true
+	_flight_subject=view.actor.entity_id
+	return true
+
+func _hero_flying(body: Body) -> bool:
+	return is_instance_valid(body) and body.record.category=="player" and marks.has(body.entity_id) and body.temporary_ability=="FLY"
+
+func cancel_flight_input() -> void:
+	if not _flight_subject.is_empty():
+		var body:=view.entities.get_entity(_flight_subject) as Body
+		if is_instance_valid(body):body.thrust_requested=false
+	_flight_pressed=false
+	_flight_subject=""
+
+func _tick_flight() -> void:
+	if not _flight_pressed:return
+	var body:=view.entities.get_entity(_flight_subject) as Body
+	if not _hero_flying(body) or body!=view.actor or body.stowed or not body.get_parameter("alive") or not view._can_use_scene_controls(true) or body.is_attached():
+		cancel_flight_input()
+		return
+	# Existing elevation physics applies true thrust. Brake by anticipating
+	# upward momentum rather than snapping to an artificial altitude cap.
+	var above: float=body.motion.elevation-body.motion._safe_elevation
+	var predicted: float=above+pow(maxf(body.motion.vertical_speed,0.0),2.0)/(2.0*body.GRAVITY)
+	body.thrust_requested=predicted<SELF_FLIGHT_HEIGHT
+
+func _remove_mark(id: String,mark: Dictionary) -> void:
+	var body:=mark.body.get_ref() as Body
+	if is_instance_valid(body) and body.temporary_ability==mark.ability:
+		body.temporary_ability=""
+		body._sync_ability_glow()
+		if mark.ability=="FLY" and body.record.category=="player":
+			if _flight_subject==id:cancel_flight_input()
+			body.thrust_requested=false
+			# Flight expiry never teleports, and no invulnerable/permanent flight
+			# is awarded. Existing glide physics supplies a brief safe descent.
+			if body.get_parameter("alive") and not body.motion.grounded and not body.is_attached() and not body.can_fly():
+				body.motion.vertical_speed=minf(body.motion.vertical_speed,0.0)
+				body.start_glide(4.0)
+	var badge:=mark.badge.get_ref() as Sprite2D
+	if is_instance_valid(badge):badge.queue_free()
+	if mark.has("holo"):
+		var holo=mark.holo.get_ref()
+		if is_instance_valid(holo):holo.queue_free()
+	marks.erase(id)
+
+func draw_self_status(hud: Control) -> void:
+	var body: Body=view.actor
+	if not is_instance_valid(body) or body.record.category!="player" or not marks.has(body.entity_id):return
+	var mark: Dictionary=marks[body.entity_id]
+	var remaining:=ceili(mark.remaining)
+	var caption:="%d:%02d" % [remaining/60,remaining%60]
+	var rect:=Rect2(126,107,86,32)
+	hud.draw_style_box(_hud_plate,rect)
+	hud.draw_texture_rect(Properties.icon(mark.ability),Rect2(130,110,26,26),false,Color("#d9faff"))
+	var ink:=Color("#fff5e0") if remaining>5 else Color("#ffcf9f")
+	hud.draw_string(ThemeDB.fallback_font,Vector2(161,129),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
+
 
 func _tick_mark(body: Body, badge: Sprite2D, remaining: float) -> void:
 	badge.position = Vector2(body.foot_radius()*.68,-body.motion.elevation-body.body_height()-10)
@@ -155,11 +293,15 @@ func tick(dt: float) -> void:
 		var body := mark.body.get_ref() as Body
 		var badge := mark.badge.get_ref() as Sprite2D
 		mark.remaining = maxf(0.0,mark.remaining-dt)
-		if not is_instance_valid(body) or not body.get_parameter("alive") or mark.remaining <= 0.0 or row.get("id","") != mark.token or body.temporary_ability != mark.ability:
-			if is_instance_valid(body) and body.temporary_ability == mark.ability: body.temporary_ability = ""
-			if is_instance_valid(badge): badge.queue_free()
-			marks.erase(id)
-		elif is_instance_valid(badge): _tick_mark(body,badge,mark.remaining)
+		if not is_instance_valid(body) or not body.get_parameter("alive") or mark.remaining <= 0.0 or row.get("id","") != mark.token or not row.get("enabled",false) or row.get("protected",true) or row.get("ability_id","") != mark.ability or body.temporary_ability != mark.ability:
+			_remove_mark(id,mark)
+		elif is_instance_valid(badge):
+			_tick_mark(body,badge,mark.remaining)
+			if mark.has("holo"):
+				var holo=mark.holo.get_ref()
+				if is_instance_valid(holo):holo.present(body,mark.remaining,dt)
+	_tick_flight()
+	if is_instance_valid(view.hud):view.hud.queue_redraw()
 	if is_instance_valid(lamp):
 		var ratio := float(lamp.body_size)/_lamp_base_size
 		var elevation := Vector2(0,lamp.motion.elevation)
@@ -276,12 +418,23 @@ func present_glow() -> void:
 
 func restore_marks(saved: Dictionary) -> bool:
 	var row := current()
+	var hero_count:=0
+	# Validate everything before changing the new scene's transient effects.
 	for id in saved:
 		var mark: Variant = saved[id]
 		var body := view.entities.get_entity(id) as Body
-		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or body.record.category not in ["fox","cat","turtle"]: return false
+		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or body.record.category not in ["fox","cat","turtle","player"] or not row.enabled or row.protected: return false
 		var time: Variant=mark.get("remaining")
 		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.has_active_ability(row.ability_id): return false
+		if body.record.category=="player":
+			hero_count+=1
+			if hero_count>1:return false
+	cancel_self_hold()
+	cancel_flight_input()
+	for id in marks.keys(): _remove_mark(id,marks[id])
+	for id in saved:
+		var body:=view.entities.get_entity(id) as Body
+		var time: float=float(saved[id].remaining)
 		body.temporary_ability=row.ability_id
 		var badge:=Sprite2D.new()
 		badge.texture=Properties.icon(row.ability_id)
@@ -291,4 +444,5 @@ func restore_marks(saved: Dictionary) -> bool:
 		body.add_child(badge)
 		marks[id]={"body":weakref(body),"badge":weakref(badge),"remaining":float(time),"token":row.id,"ability":row.ability_id}
 		_tick_mark(body,badge,float(time))
+		if body.record.category=="player": _attach_holo(body,marks[id])
 	return true

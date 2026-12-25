@@ -7,6 +7,7 @@ func accepts(id: String, ability: String) -> bool:
 	var body: Node = world.get_entity(id)
 	if not is_instance_valid(body) or body.get("record") == null:
 		return false
+	if body.record.category in ["player","luna"]:return false
 	if id == "MEADOWS_LAMP_DONOR" and ability != "GLOW":
 		return false
 	var installed: Dictionary = body.record.get_component("ABILITY_SET")

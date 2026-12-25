@@ -768,6 +768,7 @@ func _draw() -> void:
 		corners(vs*.5,vs*.5-Vector2(12,12),ink)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
+	if is_instance_valid(owner_view.utility_artifacts):owner_view.utility_artifacts.reality_stamp.draw_self_status(self)
 	draw_set_transform(Vector2.ZERO)
 	draw_clock()
 	draw_set_transform(Vector2.ZERO)
