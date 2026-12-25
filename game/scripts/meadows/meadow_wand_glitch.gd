@@ -1,42 +1,181 @@
 extends RefCounted
-## One temporary material lease for the real wand target. The normal palette,
-## texture, size and animation remain in place. Never used by Remote or Yuki.
-const Plain=preload("res://assets/meadows_slice/fx/native_world_sampling.gdshader")
+## One target-local capture lease for wand editing. A real Sprite2D is
+## captured using its original material, live cel and world transform.
+## No source material or sprite art is replaced, and no children are copied.
+const Wave=preload("res://assets/meadows_slice/fx/wand_wave_glitch.gdshader")
+const WAIT_MIN:=2.0
+const WAIT_MAX:=5.0
+const BURST_MIN:=.20
+const BURST_MAX:=.30
+const MAX_SOURCE_EDGE:=2048
+var rng:=RandomNumberGenerator.new()
 var art:Sprite2D
+var capture:SubViewport
+var painted:Sprite2D
+var overlay:Sprite2D
 var material:ShaderMaterial
-var fallback:ShaderMaterial
 var phase:=0.0
-func present(target:Sprite2D,dt:float) -> void:
+var remaining_delay:=0.0
+var duration:=0.0
+var strength:=0.0
+var bursts:=0
+var _warm_frames:=0
+var _source_hidden:=false
+var _source_tint:=Color.WHITE
+
+func _init()->void:
+	rng.randomize()
+
+func present(target:Sprite2D,dt:float,ink:Color=Color.WHITE)->void:
 	if not is_instance_valid(target) or not target.is_visible_in_tree() or target.texture==null:
 		clear()
 		return
-	if art!=target or material!=target.material:
+	if art!=target:
 		clear()
 		art=target
-		if target.material==null:
-			fallback=ShaderMaterial.new()
-			fallback.shader=Plain
-			target.material=fallback
-		material=target.material as ShaderMaterial
-		if material==null or not _supports(material):
-			clear()
+		remaining_delay=rng.randf_range(WAIT_MIN,WAIT_MAX)
+	if duration<=0.0 and _warm_frames<=0:
+		remaining_delay-=dt
+		if remaining_delay>0.0:return
+		_prepare()
+		return
+	if not is_instance_valid(capture) or not is_instance_valid(overlay):
+		clear()
+		return
+	_sync_capture()
+	material.set_shader_parameter("contour_ink",ink)
+	if _warm_frames>0:
+		_warm_frames-=1
+		if _warm_frames>0:return
+		# Two frame boundaries were allowed for the viewport to paint the
+		# real sprite before replacing its presentation for this brief burst.
+		_source_tint=art.self_modulate
+		_source_hidden=true
+		art.self_modulate.a=0.0
+		overlay.show()
+		phase=0.0
+		bursts+=1
+	else:
+		phase+=dt
+		if phase>=duration:
+			_finish_burst()
 			return
-		phase=0.08
-	phase=fposmod(phase+dt,100.0)
-	material.set_shader_parameter("hack_distortion",1.0)
-	material.set_shader_parameter("hack_glitch_phase",phase)
-func _supports(value:ShaderMaterial) -> bool:
-	if value.shader==null:return false
-	# All registered materials include the same uniform. The text check also
-	# works during headless integration tests, before GPU compilation.
-	return value.shader.code.contains("hack_distortion_uv.gdshaderinc")
-func clear() -> void:
-	if is_instance_valid(material) and _supports(material):
-		material.set_shader_parameter("hack_distortion",0.0)
-		material.set_shader_parameter("hack_glitch_phase",0.0)
-	if is_instance_valid(art) and is_instance_valid(fallback) and art.material==fallback:
-		art.material=null
-	art=null
+	var t:=clampf(phase/duration,0.,1.)
+	var envelope:=0.0
+	if t<.23:envelope=smoothstep(0.,.23,t)
+	elif t<.40:envelope=1.
+	else:envelope=1.-smoothstep(.40,1.,t)
+	material.set_shader_parameter("burst",envelope)
+	material.set_shader_parameter("scan_clock",phase)
+
+func _prepare()->void:
+	duration=rng.randf_range(BURST_MIN,BURST_MAX)
+	strength=rng.randf_range(.42,.64)
+	phase=0.
+	_warm_frames=2
+	_source_tint=art.self_modulate
+	capture=SubViewport.new()
+	capture.name="WandWaveSource"
+	capture.transparent_bg=true
+	capture.disable_3d=true
+	capture.world_2d=World2D.new()
+	capture.render_target_clear_mode=SubViewport.CLEAR_MODE_ALWAYS
+	capture.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	art.add_child(capture)
+	painted=Sprite2D.new()
+	painted.name="PaintedCel"
+	capture.add_child(painted)
+	overlay=Sprite2D.new()
+	overlay.name="WandWave"
+	overlay.centered=false
+	overlay.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	overlay.texture=capture.get_texture()
+	overlay.hide()
+	art.add_child(overlay)
+	material=ShaderMaterial.new()
+	material.shader=Wave
+	material.set_shader_parameter("sprite_tex",capture.get_texture())
+	material.set_shader_parameter("layout",rng.randf_range(1.,170.))
+	material.set_shader_parameter("strength",strength)
+	material.set_shader_parameter("burst",0.)
+	overlay.material=material
+	_sync_capture()
+
+func _sync_capture()->void:
+	if not is_instance_valid(art) or not is_instance_valid(painted):return
+	var bounds:=art.get_rect()
+	# Cel resolution (not screen-sized), bounded only for extraordinary source
+	# textures. Never inflate or reduce normal palette/animation source art.
+	var ratio:=minf(1.,float(MAX_SOURCE_EDGE)/maxf(1.,maxf(bounds.size.x,bounds.size.y)))
+	var desired:=Vector2i(maxi(2,ceili(bounds.size.x*ratio)),maxi(2,ceili(bounds.size.y*ratio)))
+	if capture.size!=desired:
+		capture.size=desired
+	var fit:=Vector2(desired)/bounds.size.max(Vector2.ONE)
+	capture.canvas_transform=Transform2D(0.,fit,0.,-bounds.position*fit)*art.global_transform.affine_inverse()
+	painted.global_transform=art.global_transform
+	painted.texture=art.texture
+	painted.hframes=art.hframes
+	painted.vframes=art.vframes
+	painted.frame=art.frame
+	painted.centered=art.centered
+	painted.offset=art.offset
+	painted.flip_h=art.flip_h
+	painted.flip_v=art.flip_v
+	painted.region_enabled=art.region_enabled
+	painted.region_rect=art.region_rect
+	painted.region_filter_clip_enabled=art.region_filter_clip_enabled
+	painted.texture_filter=art.texture_filter
+	painted.texture_repeat=art.texture_repeat
+	painted.material=art.material
+	# Local self tint is part of the captured paint. Inherited modulate and
+	# world light remain on the overlay, exactly once, in the real world.
+	painted.self_modulate=_source_tint if _source_hidden else art.self_modulate
+	overlay.position=bounds.position
+	overlay.scale=Vector2.ONE/fit
+	overlay.light_mask=art.light_mask
+	if _source_hidden:
+		# If another presentation layer changed our self tint during a burst,
+		# keep that latest authored state, rather than overwriting on restore.
+		if art.self_modulate.a>0.0:
+			_source_tint=art.self_modulate
+			painted.self_modulate=_source_tint
+		art.self_modulate.a=0.0
+
+func _finish_burst()->void:
+	_release_capture()
+	duration=0.
+	phase=0.
+	remaining_delay=rng.randf_range(WAIT_MIN,WAIT_MAX)
+
+func _release_capture()->void:
+	if is_instance_valid(art) and _source_hidden and is_zero_approx(art.self_modulate.a):
+		art.self_modulate=_source_tint
+	_source_hidden=false
+	_warm_frames=0
+	if is_instance_valid(overlay):
+		overlay.hide()
+		# Break the viewport texture dependencies before its render target
+		# is destroyed (especially important on the Compatibility backend).
+		overlay.material=null
+		overlay.texture=null
+		overlay.queue_free()
+	if is_instance_valid(material):
+		material.set_shader_parameter("sprite_tex",null)
+	if is_instance_valid(painted):
+		painted.material=null
+		painted.texture=null
+	if is_instance_valid(capture):
+		capture.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		capture.queue_free()
+	overlay=null
+	capture=null
+	painted=null
 	material=null
-	fallback=null
-	phase=0.0
+
+func clear()->void:
+	_release_capture()
+	art=null
+	phase=0.
+	duration=0.
+	remaining_delay=0.
+	strength=0.

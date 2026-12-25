@@ -46,8 +46,8 @@ var qa_placeholder_cat := false
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
 const TargetPreview = preload("res://scripts/meadows/meadow_target_preview.gd")
 const WandGlitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
-# Archived candidates; artist requests no active distortion until reference review.
-const WAND_GLITCH_ENABLED=false
+# Approved brief living-light wave; the rainbow contour remains intact.
+const WAND_GLITCH_ENABLED=true
 var _wand_glitch:=WandGlitch.new()
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
@@ -2195,8 +2195,6 @@ func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
 func _step_wand_sizes(dt: float) -> void:
 	var edited := entities.get_entity(_target) as EntityBody if editor.visible else null
 	var visual := _visual_for_target(_target) if editor.visible and _target not in ["","PORTRAIT"] else null
-	if WAND_GLITCH_ENABLED and editor.visible and hud.active_tool()=="wand" and is_instance_valid(visual):_wand_glitch.present(visual,dt)
-	else:_wand_glitch.clear()
 	var editing_fauna := visual is FaunaSprite or visual is CatSprite
 	if editing_fauna:
 		var raw: Variant = editor.pending.get("size")
@@ -2240,6 +2238,10 @@ func _step_wand_sizes(dt: float) -> void:
 		_present_edit_outline(visual, _shown_body_size(edited) if is_instance_valid(edited) else 1.0, dt, _wand_preview_inks)
 	elif is_instance_valid(remote) and remote.mode == "appearance" and is_instance_valid(_fox_cel):
 		_present_edit_outline(_fox_cel, _shown_body_size(_fox), dt, Remote.EDITOR_ROSES)
+	# Use the exact same ink sampled by the outline in this frame.
+	if WAND_GLITCH_ENABLED and editor.visible and hud.active_tool()=="wand" and is_instance_valid(visual):
+		_wand_glitch.present(visual,dt,PinkRain.editor_ink(_edit_size_ink_clock,_wand_preview_inks))
+	else:_wand_glitch.clear()
 
 
 func _present_edit_outline(art: Sprite2D, shown_size: float, dt: float, inks: Array) -> void:
