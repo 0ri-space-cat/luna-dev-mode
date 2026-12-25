@@ -5,6 +5,9 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 func _test() -> void:
+	var hz := 30 if OS.get_environment("LUNA_MODULE_FPS") == "30" else 60
+	Engine.physics_ticks_per_second = hz
+	root.size = Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT") == "1024" else Vector2i(1280,800)
 	var preview := OS.get_environment("HACK_QA_OUT")
 	if not preview.is_empty():
 		root.content_scale_size = Vector2i(1280,720)
@@ -41,7 +44,7 @@ func _test() -> void:
 	if preview.is_empty() and movie.is_empty():
 		var origin: Vector2 = meadow.actor.position
 		assert(meadow.fire.begin(Vector3(origin.x + 185,origin.y,0),origin,0))
-		for i in 4:
+		for i in ceili(4.0*hz/60.0):
 			await physics_frame
 		assert(meadow.moon.cast_pose_frame in [meadow.moon.CAST_READY,meadow.moon.CAST_MIDDLE])
 	var click := InputEventMouseButton.new()
@@ -54,7 +57,15 @@ func _test() -> void:
 	assert(meadow._fox_cel.visible)
 	var frozen: Vector2 = fox.position
 	var water: float = meadow._water_seconds
-	for i in range(34 if movie.is_empty() else 92):
+	var lake_time: float = meadow.duplication_lake._surface_time
+	var lake_serial: int = meadow.duplication_lake.clone_serial
+	var time: Dictionary = meadow.world_clock.snapshot()
+	var emot_age: float = meadow.utility_artifacts.antimemetic.age
+	var luna_pos: Vector2 = meadow.actor.position
+	var luna_cel: Texture2D = meadow.moon._sprite.texture
+	assert(meadow.pause_world.mode == meadow.Pause.EDITOR and meadow.layer.process_mode == Node.PROCESS_MODE_DISABLED)
+	assert(meadow._fx.visible and meadow._fx.material.get_shader_parameter("hacking"))
+	for i in range(ceili(34.0*hz/60.0) if movie.is_empty() else 92):
 		await process_frame
 		if not movie.is_empty() and i%2 == 0:
 			await _capture(movie,take)
@@ -64,6 +75,10 @@ func _test() -> void:
 			assert(root.get_texture().get_image().save_png(preview + "/fox-%02d.png" % i)==OK)
 	assert(meadow.editor.modulate.a > .99 and meadow._edit_size_outline.visible and meadow._edit_size_outline.get_parent() == meadow._fox_cel)
 	assert(fox.position == frozen and is_equal_approx(meadow._water_seconds,water))
+	assert(meadow.actor.position == luna_pos and meadow.moon._sprite.texture == luna_cel)
+	assert(meadow.duplication_lake._surface_time == lake_time and meadow.duplication_lake.clone_serial == lake_serial)
+	assert(meadow.world_clock.snapshot() == time and meadow.utility_artifacts.antimemetic.age == emot_age)
+	assert(meadow._fx_time > 0.0 and is_equal_approx(meadow._fx.material.get_shader_parameter("strength"),meadow.HACK_TV_STRENGTH))
 	assert(not meadow.commit_target("MEADOWS_FOX",{"material":"METAL"}))
 	assert(not meadow.commit_target("MEADOWS_FOX",{"health":20}))
 	meadow.editor.show_tab("Разум")
@@ -87,6 +102,8 @@ func _test() -> void:
 	await physics_frame
 	await physics_frame
 	assert(meadow._water_seconds>water)
+	assert(not meadow._fx.visible and meadow.pause_world.mode.is_empty() and meadow.layer.process_mode != Node.PROCESS_MODE_DISABLED)
+	assert(meadow.world_clock.snapshot() != time and meadow.duplication_lake._surface_time > lake_time)
 	if not movie.is_empty():
 		for i in range(62):
 			await process_frame

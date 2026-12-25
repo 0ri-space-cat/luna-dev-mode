@@ -213,7 +213,7 @@ func open_target(point:Vector2)->bool:
 	mode="appearance"
 	_target_body=body
 	_target_art=art
-	view.set_hack_backdrop(true)
+	view.set_hack_backdrop(true,false)
 	var paint_kind:=TargetPaint.kind(body,art)
 	var baseline:=_baseline(body,art)
 	var preview:Texture2D=art.cels[0] if art is Visual else art.texture

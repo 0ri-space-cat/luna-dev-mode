@@ -194,6 +194,8 @@ const PRISM_ZOOM_MAX := 6.6
 var _prism_zoom := PRISM_ZOOM_MIN
 var _prism_zoom_target := PRISM_ZOOM_MIN
 var _fx_time:=0.0
+var _hack_tv:=true
+const HACK_TV_STRENGTH:=0.68
 var _consumables:={}
 var _inventory_bodies: Dictionary = {}
 var _drag_id := ""
@@ -1077,9 +1079,11 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	# The editor runs on wall time; ambient world presentation must not.
+	var ambient_dt := dt if pause_world.mode.is_empty() else 0.0
 	if is_instance_valid(superposition):
 		if superposition.escaping():return
-		superposition.present(dt)
+		if pause_world.mode.is_empty():superposition.present(dt)
 	if is_instance_valid(white_void) and white_void.active:return
 	if is_instance_valid(remote):remote.tick(dt)
 	if is_instance_valid(daylight): daylight.present()
@@ -1088,7 +1092,7 @@ func _process(dt: float) -> void:
 		luna_door.present()
 		if luna_door.running():
 			if is_instance_valid(utility_artifacts): utility_artifacts.antimemetic.present(0.0,false)
-			_sync_dark_music_inscriptions(dt,false)
+			_sync_dark_music_inscriptions(ambient_dt,false)
 			if is_instance_valid(_underside_view) and _underside_figure_active:
 				_underside_view.suspend()
 				_underside_figure_active=false
@@ -1108,9 +1112,9 @@ func _process(dt: float) -> void:
 		_step_wand_sizes(dt)
 		_sync_prism_inscriptions(dt)
 		_sync_loose_item_art(dt)
-		_sync_dormant_creatures(dt)
-		if is_instance_valid(utility_artifacts): utility_artifacts.step(dt)
-		_sync_dark_music_inscriptions(dt,false)
+		_sync_dormant_creatures(ambient_dt)
+		if is_instance_valid(utility_artifacts): utility_artifacts.step(ambient_dt)
+		_sync_dark_music_inscriptions(ambient_dt,false)
 		_portal_hint.hide()
 		_clear_target_preview()
 		return
@@ -1127,21 +1131,21 @@ func _process(dt: float) -> void:
 	_sync_loose_item_art(dt)
 	_step_tool_press(dt)
 	_update_drag_presentation(dt)
-	_sync_dormant_creatures(dt)
+	_sync_dormant_creatures(ambient_dt)
 	if is_instance_valid(utility_artifacts):
-		utility_artifacts.step(dt)
+		utility_artifacts.step(ambient_dt)
 		utility_artifacts.portals.update_aim(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position())
 		var luna_grip: Vector2 = moon.get_global_transform_with_canvas()*Vector2(15,-60-actor.motion.elevation)
 		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
 		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
-	_sync_dark_music_inscriptions(dt)
+	_sync_dark_music_inscriptions(ambient_dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
 	_step_self_hack(dt)
 	if _fx.visible:
 		_fx_time+=dt
 		_fx.material.set_shader_parameter("elapsed",_fx_time)
-		_fx.material.set_shader_parameter("strength", .14 if is_instance_valid(_edit_size_outline) and _edit_size_outline.visible else .58)
+		_fx.material.set_shader_parameter("strength", HACK_TV_STRENGTH if _hack_tv else (.14 if is_instance_valid(_edit_size_outline) and _edit_size_outline.visible else .58))
 	if editor.visible and not _target.is_empty():
 		_editor_age += dt
 		editor.modulate.a = smoothstep(.08,.38,_editor_age)
@@ -1921,13 +1925,15 @@ func _picked_target(id: String) -> void:
 	if id.is_empty():id=world_hit(get_viewport().get_mouse_position())
 	open_target(id)
 
-func set_hack_backdrop(active: bool) -> void:
+func set_hack_backdrop(active: bool, hacking := true) -> void:
 	if active:
 		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 		_clear_target_preview()
 		_fx_time = 0.0
 		_fx.material.set_shader_parameter(&"elapsed",0.0)
-		_fx.material.set_shader_parameter(&"strength",0.58)
+		_hack_tv = hacking
+		_fx.material.set_shader_parameter(&"hacking",hacking)
+		_fx.material.set_shader_parameter(&"strength",HACK_TV_STRENGTH if hacking else 0.58)
 	_fx.visible = active
 	if not active and is_instance_valid(_edit_size_outline):
 		_edit_size_outline.hide()
