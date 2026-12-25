@@ -71,7 +71,9 @@ func clear() -> void:
 
 func _release_subject(id:String) -> void:
 	var body:Body=view.entities.get_entity(id)
-	if is_instance_valid(body):body.remove_meta(&"temporal_discrete")
+	if is_instance_valid(body):
+		body.remove_meta(&"temporal_discrete")
+		body.remove_meta(&"temporal_facing")
 	_subjects.erase(id)
 
 func _remove(id:String) -> void:
@@ -120,6 +122,21 @@ func _jump(body:Body,state:Dictionary) -> void:
 		if p.is_finite():candidates.append(p)
 	if candidates.size()<2:return
 	var chosen:Vector2=candidates.pop_at(_rng.randi_range(1,candidates.size()-1))
+	# Orientation is another sampled state, not the displacement vector.
+	# Side-facing creatures retain their authored cels; directional heroes
+	# can use every existing facing. Never keep one side for >2 jumps.
+	var old:Vector2=state.get("facing",Vector2.ZERO)
+	var side:float=-1.0 if _rng.randf()<.5 else 1.0
+	if not old.is_zero_approx() and signf(old.x)==side and int(state.get("same_side",0))>=1:side=-side
+	state.same_side=int(state.get("same_side",0))+1 if signf(old.x)==side else 0
+	var facing:=Vector2(side,0.0)
+	if body.record.category=="player":
+		facing=Vector2(side,float(_rng.randi_range(-1,1))).normalized()
+	state.facing=facing
+	body.set_meta(&"temporal_facing",facing)
+	var alternatives:Array=[]
+	for i in candidates.size():alternatives.append(_rng.randf()<.5)
+	state.alternative_left=alternatives
 	# Actual entity moves; collision/AI identity and data remain unchanged.
 	body.position=chosen
 	body.motion.reset_on_surface(chosen,body.motion.elevation)
@@ -168,6 +185,14 @@ func present(dt:float) -> void:
 		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
 		keep[id]=true
 		var group:Array=echoes[id] if echoes.has(id) else _make_echoes(id)
+		var sampled:Vector2=b.get_meta(&"temporal_facing",Vector2.ZERO)
+		# Body-bound fauna and hero cels own their offsets and pose; simple
+		# sprite species use the same facing sample through this fallback.
+		if not sampled.is_zero_approx() and b.record.category!="player" and not art.has_method("_update_cel"):
+			var flip_left:=sampled.x<0.0
+			if art.flip_h!=flip_left:
+				art.flip_h=flip_left
+				art.offset.x=-art.offset.x
 		var seed:float=float(absi(id.hash())%71)/71.0
 		for i in ECHOS_PER_SUBJECT:
 			var ghost:Sprite2D=group[i]
@@ -176,6 +201,10 @@ func present(dt:float) -> void:
 			var candidate:Vector2=positions[i] if i<positions.size() else Vector2.INF
 			var offset:Vector2=candidate-b.position if candidate.is_finite() else Vector2.ZERO
 			_copy_geometry(ghost,art)
+			var alternative:Array=_subjects.get(id,{}).get("alternative_left",[])
+			if b.record.category!="player" and i<alternative.size() and ghost.flip_h!=bool(alternative[i]):
+				ghost.flip_h=bool(alternative[i])
+				ghost.offset.x=-ghost.offset.x
 			ghost.global_transform=art.global_transform
 			ghost.global_position+=offset
 			# Asynchronous overlapping pulses, not rapid flashing.

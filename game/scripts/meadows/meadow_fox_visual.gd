@@ -245,6 +245,9 @@ func _physics_process(dt: float) -> void:
 	dt *= body.world_motion_scale
 	if dt <= 0.0: return
 	var travel := Vector2.ZERO if body.has_meta(&"temporal_discrete") else body.global_position-_last
+	if body.has_meta(&"temporal_facing"):
+		var facing:Vector2=body.get_meta(&"temporal_facing")
+		_facing=facing.x<0.0
 	_last = body.global_position
 	phase += dt
 	if Fall.active(body):
@@ -485,7 +488,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		_facing = true
 	elif absf(travel.x) > .12 and pose != "window_fall":
 		_facing = travel.x < 0
-	elif pose == "sniff":
+	elif pose == "sniff" and not body.has_meta(&"temporal_facing"):
 		_facing = not bool(body.get("face_right"))
 	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else IDLE_TAIL_SPEED)))
 	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0

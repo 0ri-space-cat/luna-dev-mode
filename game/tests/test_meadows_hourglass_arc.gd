@@ -38,6 +38,7 @@ func _test() -> void:
 	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_TIME_VIEWPORT")=="1024" else Vector2i(1280,800)
 	w=Entry.instantiate()
+	w.qa_turtle_enabled=true
 	w.profile_path="user://hourglass_arc_%d.json"%OS.get_process_id()
 	root.add_child(w)
 	current_scene=w
@@ -91,6 +92,27 @@ func _test() -> void:
 	var clock_test:=Clock.new()
 	assert(clock_test.restore(w.world_clock.snapshot()) and clock_test.superposition_active())
 	assert(clock_test.set_pace_scale(8.0) and not clock_test.superposition_active())
+	# The same idle animation is 2x in real time, with natural blink hold.
+	w.set_test_input(Vector2.ZERO)
+	w.actor.velocity=Vector2.ZERO
+	w.actor._impulse_velocity=Vector2.ZERO
+	w._prev=w.actor.position
+	w.moon.show_pose(Vector2.ZERO,0.0,false,w.actor.motion.elevation,Vector2.DOWN)
+	await _frames(5)
+	w.moon.idle_time=1.65
+	var idle_before:float=w.moon.idle_time
+	var blink_frames:=0
+	for i in roundi(hz*.20):
+		await physics_frame
+		if w.moon._sprite.texture==w.moon.SOUTH_BLINK:blink_frames+=1
+	assert(absf(w.moon.idle_time-idle_before-.4)<.075)
+	assert(blink_frames>=roundi(hz*.06) and blink_frames<=ceili(hz*.14))
+	# Also when the unmodified hourglass affects Luna, retain moderate idle pace.
+	w.world_clock.affects_luna=true
+	idle_before=w.moon.idle_time
+	await _frames(roundi(hz*.20))
+	assert(absf(w.moon.idle_time-idle_before-.4)<.075 and not w.superposition.escaping())
+	w.world_clock.affects_luna=false
 	# Same location and true clock phase: not cosmetic time or copied entities.
 	w.world_clock.set_time_of_day(720)
 	var lamp=w.utility_artifacts.reality_stamp
@@ -101,6 +123,8 @@ func _test() -> void:
 	var largest_jump:=0.0
 	var last_fox:Vector2=w._fox.position
 	var fox_locations:Dictionary={}
+	var fox_facing:Dictionary={}
+	var turtle_facing:Dictionary={}
 	for i in 18:
 		await _frames(roundi(hz*.29))
 		saw_on=saw_on or lamp._lamp_light.enabled
@@ -108,11 +132,19 @@ func _test() -> void:
 		largest_jump=maxf(largest_jump,last_fox.distance_to(w._fox.position))
 		last_fox=w._fox.position
 		fox_locations[Vector2i(last_fox)]=true
+		if w._fox.has_meta(&"temporal_facing"):
+			var direction:Vector2=w._fox.get_meta(&"temporal_facing")
+			assert(w._fox_cel.flip_h==(direction.x<0.0))
+			fox_facing[direction.x<0.0]=true
+		if w._turtle.has_meta(&"temporal_facing"):
+			var direction:Vector2=w._turtle.get_meta(&"temporal_facing")
+			assert(w._turtle_cel.flip_h==(direction.x<0.0))
+			turtle_facing[direction.x<0.0]=true
 		for group in w.superposition.echoes.values():
 			for ghost in group:
 				if ghost.visible:saw_echo=true
 		if i==2:await _capture("02-superposition")
-	assert(saw_on and saw_off and saw_echo and w.entities.list_ids().size()==count and largest_jump>90.0 and fox_locations.size()>5)
+	assert(saw_on and saw_off and saw_echo and w.entities.list_ids().size()==count and largest_jump>90.0 and fox_locations.size()>5 and fox_facing.size()==2 and turtle_facing.size()==2)
 	before=w.actor.position
 	w.set_test_input(Vector2.RIGHT)
 	await _frames(roundi(hz*.2))
@@ -157,7 +189,7 @@ func _test() -> void:
 	home.pressed=true
 	root.push_input(home,true)
 	assert(not w.white_void.active and hero.position.distance_to(origin)<2.0 and hero.location_id!="META_WHITE_VOID" and w.hud.visible)
-	print("MEADOWS HOURGLASS SECRETS OK: deliberate extremes, true STOP, discreet creature jumps, cycling lamp, intact player into real Void and return ",root.size," @",hz)
+	print("MEADOWS HOURGLASS SECRETS OK: deliberate extremes, true STOP, discrete creature jumps + bilateral facing, 2x idle & natural blink, cycling lamp, intact player into real Void and return ",root.size," @",hz)
 	w.queue_free()
 	await process_frame
 	quit(0)

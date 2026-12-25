@@ -293,7 +293,7 @@ func _motion_cel(key: String, clip: Dictionary, slot: int) -> Texture2D:
 
 # The world physics clock stops when the hacking panel freezes the world.
 # Apply only to the actual idle artwork, never to missing-motion fallbacks.
-func advance_idle(dt: float, stationary: bool) -> void:
+func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
 	_landing_time = maxf(0.0, _landing_time - dt)
 	var active := stationary and _landing_time <= 0.0 and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
 	_idle_weight = move_toward(_idle_weight, 1.0, dt * 5.0) if active else 0.0
@@ -310,8 +310,11 @@ func advance_idle(dt: float, stationary: bool) -> void:
 	var clock := fposmod(idle_time, 12.25)
 	# A purely visual wince while knocked down, not the hidden-layer eye action.
 	var knocked_down:=float(get_parent().get_meta("window_stagger",0.0))>0.0
-	var blink := knocked_down or eyes_closed or (clock >= 1.73 and clock < 1.83) or (
-		clock >= 5.51 and clock < 5.61) or (clock >= 9.44 and clock < 9.54)
+	# Faster idle timing increases blink frequency, not shutter speed:
+	# preserve the natural real-time eye closure at 2x.
+	var duration:=.10*clampf(blink_window_scale,1.0,2.0)
+	var blink := knocked_down or eyes_closed or (clock >= 1.73 and clock < 1.73+duration) or (
+		clock >= 5.51 and clock < 5.51+duration) or (clock >= 9.44 and clock < 9.44+duration)
 	if not blink:
 		return
 	if direction == &"south" and sprite_idle_direction == &"south":

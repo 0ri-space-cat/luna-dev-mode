@@ -215,7 +215,7 @@ func _physics_process(dt: float) -> void:
 			moon.show_knockdown(body,actor.motion.elevation)
 		else:
 			moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
-			moon.advance_idle(player_dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
+			moon.advance_idle(_idle_visual_delta(dt,player_dt), movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded,_idle_blink_window())
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
@@ -227,6 +227,12 @@ func _can_sprint_this_tick(requested: bool, _dt: float) -> bool:
 
 func _actor_delta(dt: float) -> float:
 	return dt
+
+
+func _idle_visual_delta(_real_dt:float,player_dt:float) -> float:return player_dt
+
+
+func _idle_blink_window() -> float:return 1.0
 
 
 func _ambient_delta(dt: float) -> float:

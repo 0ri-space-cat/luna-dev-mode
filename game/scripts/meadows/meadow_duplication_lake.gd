@@ -893,13 +893,17 @@ func tick(_dt: float) -> void:
 		visual.body_visual_size=float(body.get_parameter("size"))
 		visual._sprite.modulate=body.get_parameter("color")
 		var facing:=Vector2.ZERO
-		if clone_acts.has(id) and clone_acts[id].phase in ["SURPRISE","WATCH"] and view.actor.location_id==body.location_id:
+		if body.has_meta(&"temporal_facing"):
+			facing=body.get_meta(&"temporal_facing")
+		elif clone_acts.has(id) and clone_acts[id].phase in ["SURPRISE","WATCH"] and view.actor.location_id==body.location_id:
 			facing=(view.actor.position-body.position).normalized()
 		elif clone_acts.has(id) and clone_acts[id].phase in ["LOOK","HESITATE"]:
 			var face: Array=clone_acts[id].face
 			facing=Vector2(face[0],face[1])
 		visual.show_pose(body.direction,body.velocity.length()*_dt,body.sprinting,body.motion.elevation,facing)
-		visual.advance_idle(_dt,body.velocity.length_squared()<.04)
+		var superposed:bool=view.world_clock.superposition_active()
+		var idle_dt:float=_dt*2.0/view.world_clock.scale() if superposed else _dt
+		visual.advance_idle(idle_dt,body.velocity.length_squared()<.04,2.0 if superposed else 1.0)
 
 func snapshot() -> Dictionary:
 	remember_mode()

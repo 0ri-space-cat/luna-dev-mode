@@ -111,7 +111,8 @@ func present(dt: float, view_enabled := true) -> void:
 			art.position = Vector2(0,-(39.0+phase*4.5)*size-body.motion.elevation)
 			var art_scale := 66.0*size/art.texture.get_height()
 			art.scale = Vector2(1.0+.025*phase,1.0-.025*phase)*art_scale
-			art.flip_h = body.velocity.x < -2.0
+			var temporal_facing:Vector2=body.get_meta(&"temporal_facing",Vector2.ZERO)
+			art.flip_h = temporal_facing.x<0.0 if not temporal_facing.is_zero_approx() else body.velocity.x < -2.0
 			art.modulate.a = .92
 			if art.material is ShaderMaterial and art.material.shader == IRIDESCENCE:
 				art.material.set_shader_parameter(&"phase",age*.7)

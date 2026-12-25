@@ -47,7 +47,8 @@ func _sync_body_projection() -> void:
 		return
 	texture=Art.SPAWN_CAT
 	offset=Vector2.ZERO
-	flip_h=false
+	var temporal_facing:Vector2=body.get_meta(&"temporal_facing",Vector2.ZERO)
+	flip_h=temporal_facing.x<0.0
 	scale = Vector2.ONE * BASE_SCALE * size_ratio
 	position.y = -FOOT_Y * size_ratio - body.motion.elevation
 	if is_instance_valid(shadow):
