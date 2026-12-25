@@ -200,8 +200,8 @@ func _draw():
 	var life:=1.0-smoothstep(.56,1.0,t)
 	if life<=.01:return
 	var ring:=8.0+18.0*ease(t,.55)
-	_ellipse(ring,Color(VIOLET,life*.94),2.7)
-	_ellipse(ring-1.6,Color(LILAC,life),1.45)
+	_ellipse(ring,Color("#b28ae6",life*.97),2.65)
+	_ellipse(ring-1.6,Color("#e5c7ff",life),1.45)
 	for i in 12:
 		var p:=clampf((t-float(i%4)*.045)/.83,0,1)
 		if p<=0 or p>=1:continue
