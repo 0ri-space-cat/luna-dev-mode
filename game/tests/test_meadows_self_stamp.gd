@@ -97,6 +97,7 @@ func _test()->void:
 	var base_ambient:=Vector3(night_color.r,night_color.g,night_color.b)
 	assert(glow_ambient.x>base_ambient.x+.20 and glow_ambient.y>base_ambient.y+.20)
 	assert(glow_ambient.z>base_ambient.z and glow_ambient.x<=1.0 and glow_ambient.y<=1.0 and glow_ambient.z<=1.0)
+	assert(glow_ambient.x>=.95 and glow_ambient.y>=.95 and glow_ambient.z>=.95,"strong local emission nearly restores the source palette")
 	assert(art.material.shader.resource_path.ends_with("canonical_palette.gdshader"))
 	m.world_clock.set_time_of_day(720)
 	m.daylight.present()

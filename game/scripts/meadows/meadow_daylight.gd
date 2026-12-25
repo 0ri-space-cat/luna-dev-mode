@@ -90,5 +90,5 @@ func _shade_hero(visual: Node,body: Node,shade: Color) -> void:
 		# Recover a portion of the source palette, not additive white pixels:
 		# the hand-painted hues, ink, alpha and normal daylight stay intact.
 		if not body.stowed and body.emits_local_light():
-			hero_shade=hero_shade.lerp(Color.WHITE,.72*smoothstep(.03,.82,night_mix))
+			hero_shade=hero_shade.lerp(Color.WHITE,.94*smoothstep(.03,.82,night_mix))
 		material.set_shader_parameter("meadow_ambient",Vector3(hero_shade.r,hero_shade.g,hero_shade.b))

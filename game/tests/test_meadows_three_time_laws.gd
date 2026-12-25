@@ -15,7 +15,7 @@ func _frames(n: int) -> void:
 func _capture(name: String) -> void:
 	var directory := OS.get_environment("LUNA_TIME_PROOF")
 	if directory.is_empty(): return
-	for i in 12: await process_frame
+	for i in 35: await process_frame
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_png(directory.path_join(name+"_%dx%d_%d.png"%[root.size.x,root.size.y,frames_per_second]))==OK)
 
