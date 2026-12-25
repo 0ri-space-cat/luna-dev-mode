@@ -8,7 +8,14 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const HeroArt = preload("res://scripts/meadows/luna_stroll_visual.gd")
 const Flora = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Access = preload("res://scripts/runtime2d/access_state_2d.gd")
-const LUNA_COPY := "LUNA_LAKE_COPY"
+const CopyFX = preload("res://scripts/meadows/meadow_lake_copy_fx.gd")
+const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
+const MAX_LUNA_COPIES := 8
+const COPY_INTERVAL := 5.0
+const GLOBAL_COPY_INTERVAL := 2.0
+const LAKE_DENSITY_BUDGET := 12.0
+const RETRY_DELAY := 1.0
+const MAX_SERIAL := 1000000
 const COPY_PREFIX := "LAKE_COPY_"
 const MAX_COPY := 12
 const HOLD := 3.2
@@ -19,6 +26,13 @@ var plate := Sprite2D.new()
 var hero_art := {}
 var touching := {}
 var copy_serial := 0
+var lake_cooldown := 0.0
+var source_cooldowns := {}
+var clone_serial := 0
+var first_clone_seen := false
+var clone_acts := {}
+signal first_luna_copy_encounter(source_id: String, copy_id: String)
+signal clone_behavior_event(copy_id: String, phase: String)
 var dual := false
 var other_hold := -1.0
 var hold_id := ""
@@ -40,6 +54,53 @@ func setup(owner: Node) -> void:
 	view.layer.add_child(other_art)
 	other_art.hide()
 	hero_art[view.actor.entity_id]=view.moon
+
+static func clone_id(index: int) -> String:
+	return LUNA_COPY if index==1 else LUNA_COPY+"_"+str(index)
+
+static func is_clone_id(id: String) -> bool:
+	if id==LUNA_COPY:return true
+	if not id.begins_with(LUNA_COPY+"_"):return false
+	var suffix:=id.trim_prefix(LUNA_COPY+"_")
+	return suffix.is_valid_int() and int(suffix)>=2 and int(suffix)<=MAX_SERIAL and str(int(suffix))==suffix
+
+static func clone_number(id: String) -> int:
+	return 1 if id==LUNA_COPY else int(id.trim_prefix(LUNA_COPY+"_"))
+
+func _next_clone_id() -> String:
+	var count:=0
+	for id in view.entities.list_ids():
+		if is_clone_id(id):count+=1
+	return clone_id(clone_serial+1) if count<MAX_LUNA_COPIES and clone_serial<MAX_SERIAL else ""
+
+func _controlled_count() -> int:
+	var count:=0
+	for id in hero_art:
+		var b: Body=view.entities.get_entity(id)
+		if is_instance_valid(b) and b.accepts_player_input():count+=1
+	return count
+
+func _live_ordinary_copies() -> int:
+	var count:=0
+	for id in view.entities.list_ids():
+		if id.begins_with(COPY_PREFIX):count+=1
+	return count
+
+func _density_cost(body: Body) -> float:
+	# One normal-sized resident = one unit; small objects take less room,
+	# giant bodies consume disproportionately more of the usable bank.
+	return clampf(pow(maxf(.1,body.body_size),1.35),.30,LAKE_DENSITY_BUDGET)
+
+func lake_density() -> float:
+	var density:=0.0
+	for id in view.entities.list_ids():
+		var b: Body=view.entities.get_entity(id)
+		if is_instance_valid(b) and not b.stowed and b.location_id==Geometry.ID and Geometry.ART.has_point(b.position):
+			density+=_density_cost(b)
+	return density
+
+func _regular_copy_available(source: Body) -> bool:
+	return lake_cooldown<=0.0 and float(source_cooldowns.get(source.entity_id,0.0))<=0.0 and lake_density()+_density_cost(source)<=LAKE_DENSITY_BUDGET+.001
 
 func inside() -> bool:
 	return is_instance_valid(view.actor) and Geometry.ART.has_point(view.actor.position)
@@ -88,10 +149,18 @@ func interact(together: bool=false) -> bool:
 	if not inside() and p.distance_to(Geometry.MEADOW_GATE)<=85.0:
 		return travel(true)
 	if exchange_nearby():return true
-	var other: Body = view.entities.get_entity(LUNA_COPY if view.actor.entity_id != LUNA_COPY else view.ENTITY_ID)
-	if is_instance_valid(other) and not other.stowed and other.location_id==view.actor.location_id and other.position.distance_to(p)<105.0:
-		return select_body(other.entity_id,together)
-	return false
+	# E selects the nearest already controlled body. Autonomy/PLAYER can be
+	# changed by the very same wand editor as any other living entity.
+	var best: Body
+	var near:=105.0
+	for id in hero_art:
+		var other: Body=view.entities.get_entity(id)
+		if not is_instance_valid(other) or other==view.actor or other.stowed or not other.accepts_player_input() or other.location_id!=view.actor.location_id:continue
+		var d:=other.position.distance_to(p)
+		if d<near:
+			near=d
+			best=other
+	return select_body(best.entity_id,together) if is_instance_valid(best) else false
 
 func travel(to_cave: bool) -> bool:
 	if not _valid_travel() or inside()==to_cave:return false
@@ -108,14 +177,13 @@ func travel(to_cave: bool) -> bool:
 	_move_body(view.actor,destination)
 	# Carried inventory is one shared set; no per-body replica. A dual-controlled
 	# companion travels only if it was beside the selected body at the gate.
-	var companion: Body = view.entities.get_entity(LUNA_COPY if view.actor.entity_id!=LUNA_COPY else view.ENTITY_ID)
-	if dual and is_instance_valid(companion) and companion.location_id==old_location:
+	for id in hero_art:
+		var companion: Body=view.entities.get_entity(id)
+		if not is_instance_valid(companion) or companion==view.actor or not companion.accepts_player_input() or companion.location_id!=old_location:continue
 		if companion.position.distance_to(old)<100.0:
 			var next := _free_shore(companion,destination+Vector2(70,0),false)
 			if next.is_finite():_move_body(companion,next)
-		else:
-			companion.set_parameter("control_source","NONE")
-			dual=false
+	dual=_controlled_count()>1
 	view._prev=destination
 	view._tool_last_player_position=destination
 	if to_cave:
@@ -151,15 +219,17 @@ func _free_shore(source: Body, near: Vector2, use_shore:=true) -> Vector2:
 
 func _eligible_body(body: Body) -> bool:
 	if not is_instance_valid(body) or body.entity_id in ["MAP",view.utility_artifacts.reality_stamp.LAMP_ID] or body.is_attached() or body.has_passenger() or body.is_queued_for_deletion():return false
-	if body.record.category in ["player","fox","turtle"]:return body.get_parameter("alive")
-	return body.record.category in ["food","drink","prop"] and view._inventory_bodies.has(body.entity_id) and body.get_parameter("pickable")
+	if body.record.category in ["player","fox","turtle","emot"]:return body.get_parameter("alive")
+	if not body.record.category in ["food","drink","prop"] or not view._inventory_bodies.has(body.entity_id) or not body.get_parameter("pickable"):return false
+	var art: Sprite2D=view._visual_for_target(body.entity_id)
+	return is_instance_valid(art) and art.texture!=null
 
 func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 	if not from_dip and (not is_instance_valid(source) or source.position.distance_to(contact)>0.1 or source._is_dry(contact,source.motion.elevation)):return null
-	if not Geometry.wet(contact) or not _eligible_body(source) or view.entities.count_live()>=view._entity_limit():return null
+	if not Geometry.wet(contact) or not _eligible_body(source) or view.entities.count_live()>=view._entity_limit() or not _regular_copy_available(source):return null
 	var kind: String=source.record.category
-	var id := LUNA_COPY if kind=="player" else COPY_PREFIX+str(copy_serial+1)
-	if view.entities.get_entity(id)!=null or (kind!="player" and copy_serial>=MAX_COPY):return null
+	var id := _next_clone_id() if kind=="player" else COPY_PREFIX+str(copy_serial+1)
+	if id.is_empty() or view.entities.get_entity(id)!=null or (kind!="player" and (_live_ordinary_copies()>=MAX_COPY or copy_serial>=MAX_SERIAL)):return null
 	var point := _free_shore(source,contact)
 	if not point.is_finite():return null
 	var copy: Body=view.spawn_entity({"id":id,"category":kind,"label":source.record.display_name,"material":source.get_parameter("material")},point,0.0)
@@ -168,15 +238,25 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 		view.entities.unregister_entity(id)
 		copy.free()
 		return null
-	for key in ["mass","gravity_scale","bounciness","speed","color","pickable","rideable","max_health","health","see_invisible","ai_enabled","behavior_mode","luna_relation","edible","portions"]:
+	for key in ["mass","gravity_scale","bounciness","speed","color","pickable","rideable","max_health","health","see_invisible","ai_enabled","behavior_mode","luna_relation","edible","portions","run_up_distance","pounce_power","follow_distance","target_group","sense_range"]:
 		if copy.can_edit_parameter(key) and source.can_edit_parameter(key):copy.set_parameter(key,source.get_parameter(key))
 	# Never copy an existing identity's unique tokens, companion ownership,
 	# scripts, mirror-control edges, inventory contents, or timers.
 	copy.reparent(view.layer,true)
 	if kind=="player":
+		# A first-generation full-size copy is an autonomous living Luna,
+		# not a second player controller. Deliberately hacked clone behavior
+		# is inherited by subsequent copies under the same general rule.
+		var autonomous: bool=source.entity_id==view.ENTITY_ID or bool(source.get_parameter("ai_enabled"))
 		copy.set_parameter("control_source","NONE")
-		copy.set_parameter("ai_enabled",false)
+		copy.set_parameter("ai_enabled",autonomous)
+		if source.entity_id==view.ENTITY_ID:
+			copy.set_parameter("behavior_mode","WANDER")
+		elif not autonomous and source.get_parameter("control_source")=="PLAYER":
+			copy.set_parameter("control_source","PLAYER")
 		mount_hero(copy)
+		clone_serial=clone_number(copy.entity_id)
+		_register_clone_encounter(source,copy)
 	elif kind in ["fox","turtle"]:
 		copy._marker.hide()
 		copy.self_modulate.a=0.0
@@ -196,25 +276,41 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 				visual.coat_palettes[palette]=swatches
 				visual.coat_cooling[palette]=material.get_shader_parameter(&"cream_cooling")
 			visual.set_coat_palette(palette)
-		copy.set_parameter("behavior_mode","IDLE")
+		if not source.get_parameter("ai_enabled") and source.get_parameter("control_source")=="PLAYER":
+			copy.set_parameter("control_source","PLAYER")
 		view.fire.track_body(copy,visual)
+	elif kind=="emot":
+		view.utility_artifacts.antimemetic.mount(copy)
+		# Hidden fauna use the same own perception law, not visibility copied from a screenshot.
+		view.utility_artifacts.antimemetic.present(0.0)
 	else:
 		if kind in ["food","drink"]:copy.food_effects.assign(source.food_effects)
 		var art := Sprite2D.new()
 		var old: Sprite2D=view._visual_for_target(source.entity_id)
 		art.texture=old.texture
-		art.position=old.position
-		art.scale=old.scale
+		# Preserve the unscaled authored art; a hacked/stowed object's current
+		# screen transform is not the source of its future visual proportions.
+		art.position=old.get_meta(&"base_offset",old.position)
+		art.scale=old.get_meta(&"base_scale",old.scale)
 		copy.add_child(art)
 		copy._marker.hide()
 		view._register_loose_item_art(copy,art)
+		art.set_meta(&"base_size",float(old.get_meta(&"base_size",source.body_size)))
 		for key in ["mass","bounciness"]: copy.set_parameter(key,source.get_parameter(key))
 		view._inventory_bodies[id]=copy
 		if kind in ["food","drink"]:view._consumables[id]=copy.record
 		view.hud.instance_item_art[id]=view.hud.instance_item_art.get(source.entity_id,view.Hud.ITEM_ART.get(source.entity_id,"donut" if kind=="food" else "potion"))
-	if kind in ["player","fox","turtle"]: copy.record.set_parameter("health",source.get_parameter("health"))
+	if kind in ["player","fox","turtle","emot"]: copy.record.set_parameter("health",source.get_parameter("health"))
 	if kind!="player":copy_serial+=1
+	lake_cooldown=GLOBAL_COPY_INTERVAL
+	source_cooldowns[source.entity_id]=COPY_INTERVAL
+	_copy_fx(contact,copy.position,view._visual_for_target(copy.entity_id))
 	return copy
+
+func _copy_fx(contact: Vector2,birth:=Vector2.INF,art: Sprite2D=null) -> void:
+	var effect:=CopyFX.new()
+	view.layer.add_child(effect)
+	effect.begin(contact,birth,art)
 
 func mount_hero(body: Body) -> void:
 	var visual:=HeroArt.new()
@@ -224,6 +320,94 @@ func mount_hero(body: Body) -> void:
 	hero_art[body.entity_id]=visual
 	visual.body_visual_size=float(body.get_parameter("size"))
 	visual._sprite.modulate=body.get_parameter("color")
+	# Stable per-instance variation; independently seeded wandering brains,
+	# even when several copies wake up in the same frame after loading.
+	var seed:=absi(body.entity_id.hash())
+	body.brain._wander_direction=Vector2.from_angle(float(seed%1000)/1000.0*TAU)
+	body.brain._wander_timer=.35+float(seed%110)/100.0
+
+func _register_clone_encounter(source: Body,copy: Body) -> void:
+	var kind:="FIRST" if not first_clone_seen else ("CURIOUS" if clone_serial%5==3 else "FLEE")
+	if not first_clone_seen:
+		first_clone_seen=true
+		first_luna_copy_encounter.emit(source.entity_id,copy.entity_id)
+	# Hacked replicas inherit normal entity control instead of being forced
+	# into the encounter choreography again.
+	if not copy.get_parameter("ai_enabled") or copy.get_parameter("behavior_mode")!="WANDER":return
+	clone_acts[copy.entity_id]={"kind":kind,"age":0.0,"phase":"SURPRISE" if kind=="FIRST" else ("WATCH" if kind=="CURIOUS" else "FLEE"),"sample":0.0,"goal":[copy.position.x,copy.position.y]}
+	clone_behavior_event.emit(copy.entity_id,clone_acts[copy.entity_id].phase)
+
+func _cancel_clone_act(id: String,body: Body) -> void:
+	clone_acts.erase(id)
+	if is_instance_valid(body):
+		body.autonomous_destination=Vector2.INF
+		body.set_meta(&"lake_flee_sprint",false)
+
+func _clone_phase(id: String,act: Dictionary,phase: String) -> void:
+	if act.phase!=phase:
+		act.phase=phase
+		clone_behavior_event.emit(id,phase)
+
+func _may_depart(body: Body) -> bool:
+	return body!=view.actor and not body.accepts_player_input() and not body.stowed and not body.is_attached() and not body.has_passenger() and body.companion_owner.is_empty() and body.record.get_components().is_empty() and not view.utility_artifacts.reality_stamp.marks.has(body.entity_id)
+
+func _depart_clone(id: String,body: Body) -> void:
+	if not _may_depart(body):
+		_cancel_clone_act(id,body)
+		return
+	clone_behavior_event.emit(id,"DEPARTED")
+	clone_acts.erase(id)
+	hero_art.erase(id)
+	touching.erase(id)
+	source_cooldowns.erase(id)
+	view.fire.untrack_body(body)
+	view.entities.unregister_entity(id)
+	body.queue_free()
+
+func _tick_clone_acts(dt: float) -> void:
+	for id in clone_acts.keys():
+		var body: Body=view.entities.get_entity(id)
+		if not is_instance_valid(body):
+			clone_acts.erase(id)
+			continue
+		# Player commands win over flavor AI. Never force a controlled or
+		# otherwise reprogrammed creature through an exit or remove its modules.
+		if not _may_depart(body) or not body.get_parameter("alive") or not body.get_parameter("ai_enabled") or body.get_parameter("behavior_mode")!="WANDER" or body.location_id!=Geometry.ID:
+			_cancel_clone_act(id,body)
+			continue
+		if body.get_parameter("asleep"):continue
+		var act: Dictionary=clone_acts[id]
+		act.age=float(act.age)+dt
+		if act.kind=="FIRST" and act.age<1.25:
+			_clone_phase(id,act,"SURPRISE")
+			body.autonomous_destination=body.position
+			continue
+		if act.kind=="CURIOUS" and act.age<2.1:
+			_clone_phase(id,act,"WATCH")
+			body.autonomous_destination=body.position
+			continue
+		if act.kind=="CURIOUS" and act.age<6.4 and view.actor.location_id==Geometry.ID:
+			_clone_phase(id,act,"IMITATE")
+			act.sample=float(act.sample)-dt
+			if act.sample<=0.0:
+				act.sample=.7
+				var offset:=Vector2(34.0 if clone_number(id)%2 else -34.0,12.0)
+				var goal: Vector2=view.actor.position+offset
+				if not _place_safe(body,goal):goal=body.position
+				act.goal=[goal.x,goal.y]
+			body.autonomous_destination=Vector2(act.goal[0],act.goal[1])
+			continue
+		_clone_phase(id,act,"FLEE")
+		body.set_meta(&"lake_flee_sprint",true)
+		# Actual dry approach and gate: the copy does not blink out at birth.
+		var radius: float=body.foot_radius()
+		var x:=clampf(body.position.x,Geometry.BANK.position.x+radius+7,Geometry.BANK.end.x-radius-7)
+		var lane:=clampf(Geometry.CAVE_GATE.y,Geometry.shore_y(x)+radius+12,Geometry.BANK.end.y-radius-8)
+		var goal:=Vector2(x,lane) if absf(body.position.y-lane)>20.0 else Geometry.CAVE_GATE
+		if body.position.distance_to(Geometry.CAVE_GATE)<23.0:
+			_depart_clone(id,body)
+			continue
+		body.autonomous_destination=goal
 
 func visual_for(id: String) -> Sprite2D:
 	if is_wand_id(id):return other_art if is_instance_valid(view.wand_pair) and id!=view.wand_pair.retained and other_art.visible else null
@@ -236,7 +420,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	var target: Body=view.entities.get_entity(id)
 	if not is_instance_valid(target) or not hero_art.has(id) or not is_instance_valid(hero_art[id]) or target.stowed or not target.get_parameter("alive") or target.is_attached() or target.has_passenger():return false
 	var previous: Body=view.actor
-	if together and (previous.location_id!=target.location_id or previous.position.distance_to(target.position)>180.0):return false
+	if together and not restoring and (previous.location_id!=target.location_id or previous.position.distance_to(target.position)>180.0):return false
 	if not restoring and target!=previous and view.projection.carried:
 		# The old hand leaves its actual wand on dry support; ownership does
 		# not teleport when the observer changes bodies.
@@ -247,16 +431,18 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 		view._ground_wand.position=previous.position-Vector2(0,previous.motion.elevation+5.0)
 		view._ground_wand.show()
 		view.fire.cancel_windup()
-	if not target.set_parameter("ai_enabled",false) or not target.set_parameter("control_source","PLAYER"):return false
-	if target!=previous and not together:
-		previous.set_parameter("control_source","NONE")
-		previous.direction=Vector2.ZERO
-	dual=together and previous!=target
-	if not dual:
-		for hero_id in hero_art:
-			if hero_id==id:continue
-			var b: Body=view.entities.get_entity(hero_id)
-			if is_instance_valid(b):b.set_parameter("control_source","NONE")
+	if not restoring:
+		if clone_acts.has(id):_cancel_clone_act(id,target)
+		if not target.set_parameter("ai_enabled",false) or not target.set_parameter("control_source","PLAYER"):return false
+		if not together:
+			for hero_id in hero_art:
+				if hero_id==id:continue
+				var b: Body=view.entities.get_entity(hero_id)
+				if is_instance_valid(b) and b.accepts_player_input():
+					b.set_parameter("control_source","NONE")
+					b.direction=Vector2.ZERO
+					if is_clone_id(hero_id):b.set_parameter("ai_enabled",true)
+	dual=_controlled_count()>1
 	# Switch the actual observer/caster, never move either body.
 	view.actor=target
 	view.moon=hero_art[id]
@@ -281,7 +467,7 @@ func dip_item(body: Body,contact: Vector2) -> bool:
 	# If there is no safe copy location, the original is still safely returned.
 	body.set_stowed(false)
 	_move_body(body,shore)
-	copy_body(body,contact,true)
+	if copy_body(body,contact,true)==null:_copy_fx(contact)
 	return true
 
 func is_wand_id(id: String) -> bool:
@@ -298,6 +484,7 @@ func dip_wand(contact: Vector2) -> bool:
 	modes[Pair.DUPLICATE]=modes[Pair.ORIGINAL]
 	view.magic.sync_pair(view.wand_pair.retained,true)
 	_refresh_wands()
+	_copy_fx(contact,point,other_art)
 	return true
 
 func _refresh_wands() -> void:
@@ -416,26 +603,72 @@ func tick(_dt: float) -> void:
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
 	_refresh_wands()
 	if not inside() and _presenting_cave:_leave_camera()
-	# The physical water surface detects an actual entry once, not every frame.
+	# Living bodies can copy repeatedly while remaining in the water; a
+	# shared lake cooldown prevents cascades from firing in the same frame.
+	lake_cooldown=maxf(0.0,lake_cooldown-maxf(0.0,_dt))
+	for old_id in source_cooldowns.keys():
+		var remaining:=float(source_cooldowns[old_id])-maxf(0.0,_dt)
+		if remaining<=0.0 or not is_instance_valid(view.entities.get_entity(old_id)):source_cooldowns.erase(old_id)
+		else:source_cooldowns[old_id]=remaining
+	for old_id in touching.keys():
+		if not is_instance_valid(view.entities.get_entity(old_id)):touching.erase(old_id)
+	var ready: Array[String]=[]
+	var newly_wet: Array[String]=[]
 	for id in view.entities.list_ids():
 		var body: Body=view.entities.get_entity(id)
 		var wet:=is_instance_valid(body) and not body.stowed and Geometry.wet(body.position) and body.motion.elevation<=8.0 and not body._is_dry(body.position,body.motion.elevation)
-		if wet and not touching.has(id):
-			touching[id]=true
-			copy_body(body,body.position)
-		elif not wet:touching.erase(id)
+		if not wet:
+			touching.erase(id)
+			continue
+		if not touching.has(id):
+			touching[id]=COPY_INTERVAL
+			newly_wet.append(id)
+		else:touching[id]=minf(COPY_INTERVAL,float(touching[id])+maxf(0.0,_dt))
+		if touching[id]>=COPY_INTERVAL:ready.append(id)
+	var copied_id:=""
+	if lake_cooldown<=0.0:
+		# Sorted registry order is deterministic; unsuccessful sources retry
+		# after one second rather than consuming every subsequent frame.
+		for id in ready:
+			var body: Body=view.entities.get_entity(id)
+			if not _eligible_body(body):
+				touching[id]=COPY_INTERVAL-RETRY_DELAY
+				continue
+			if is_instance_valid(copy_body(body,body.position)):
+				touching[id]=0.0
+				copied_id=id
+				break
+			touching[id]=COPY_INTERVAL-RETRY_DELAY
+	for id in newly_wet:
+		if id!=copied_id:
+			var body: Body=view.entities.get_entity(id)
+			if is_instance_valid(body):_copy_fx(body.position)
+	_tick_clone_acts(maxf(0.0,_dt))
+	dual=_controlled_count()>1
 	for id in hero_art:
 		var body: Body=view.entities.get_entity(id)
 		if not is_instance_valid(body) or body==view.actor:continue
 		var visual: HeroArt=hero_art[id]
 		visual.body_visual_size=float(body.get_parameter("size"))
-		visual.show_pose(body.direction,body.velocity.length()*_dt,body.sprinting,body.motion.elevation)
+		visual._sprite.modulate=body.get_parameter("color")
+		var facing:=Vector2.ZERO
+		if clone_acts.has(id) and clone_acts[id].phase in ["SURPRISE","WATCH"] and view.actor.location_id==body.location_id:
+			facing=(view.actor.position-body.position).normalized()
+		visual.show_pose(body.direction,body.velocity.length()*_dt,body.sprinting,body.motion.elevation,facing)
 		visual.advance_idle(_dt,body.velocity.length_squared()<.04)
 
 func snapshot() -> Dictionary:
 	remember_mode()
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
-	return {"base":view.wand_pair.original.snapshot(),"pair":view.wand_pair.snapshot(),"modes":modes.duplicate(),"active_body":view.actor.entity_id,"dual":dual,"serial":copy_serial,"wet":touching.keys(),"sight":hero_sight()}
+	# A save taken just after a movement/transition cannot resurrect stale wet contacts.
+	var snapshot_wet := {}
+	for id in touching:
+		var b: Body=view.entities.get_entity(id)
+		if is_instance_valid(b) and not b.stowed and Geometry.wet(b.position):snapshot_wet[id]=touching[id]
+	var snapshot_cooldowns := {}
+	for id in source_cooldowns:
+		if is_instance_valid(view.entities.get_entity(id)):snapshot_cooldowns[id]=source_cooldowns[id]
+	return {"base":view.wand_pair.original.snapshot(),"pair":view.wand_pair.snapshot(),"modes":modes.duplicate(),"active_body":view.actor.entity_id,"dual":_controlled_count()>1,"serial":copy_serial,"wet":snapshot_wet.keys(),"wet_elapsed":snapshot_wet,"cooldown":lake_cooldown,"source_cooldowns":snapshot_cooldowns,"clone_serial":clone_serial,"first_clone_seen":first_clone_seen,"clone_acts":clone_acts.duplicate(true),"sight":hero_sight()}
 
 func hero_sight() -> Dictionary:
 	var state := {}
@@ -449,7 +682,7 @@ func restore(value: Dictionary) -> bool:
 		view.wand_pair.original=view.projection
 		modes={Pair.ORIGINAL:view.access.wand_mode}
 		return true
-	if not value.get("base") is Dictionary or not value.get("pair") is Dictionary or not value.get("modes") is Dictionary or not value.get("dual") is bool or not value.get("wet") is Array or not value.get("active_body") in [view.ENTITY_ID,LUNA_COPY] or not (value.get("serial") is int or value.get("serial") is float) or int(value.serial)!=float(value.serial) or int(value.serial)<0 or int(value.serial)>MAX_COPY:return false
+	if not value.get("base") is Dictionary or not value.get("pair") is Dictionary or not value.get("modes") is Dictionary or not value.get("dual") is bool or not value.get("wet") is Array or not (value.get("active_body")==view.ENTITY_ID or (value.get("active_body") is String and is_clone_id(value.active_body))) or not (value.get("serial") is int or value.get("serial") is float) or int(value.serial)!=float(value.serial) or int(value.serial)<0 or int(value.serial)>MAX_SERIAL:return false
 	var base:=Field.new()
 	if not base.restore(value.base) or not view.wand_pair.restore(base,value.pair):return false
 	var expected := [Pair.ORIGINAL] if view.wand_pair.duplicate==null else [Pair.ORIGINAL,Pair.DUPLICATE]
@@ -461,27 +694,66 @@ func restore(value: Dictionary) -> bool:
 	modes=value.modes.duplicate()
 	if modes[view.wand_pair.retained]!=view.access.wand_mode:return false
 	view.magic.sync_pair(view.wand_pair.retained,view.wand_pair.duplicate!=null)
+	var saved_cooldown: Variant=value.get("cooldown",0.0)
+	if not (saved_cooldown is int or saved_cooldown is float) or not is_finite(float(saved_cooldown)) or saved_cooldown<0 or saved_cooldown>GLOBAL_COPY_INTERVAL:return false
+	lake_cooldown=float(saved_cooldown)
+	var saved_sources: Variant=value.get("source_cooldowns",{})
+	if not saved_sources is Dictionary:return false
+	source_cooldowns.clear()
+	for id in saved_sources:
+		var rem: Variant=saved_sources[id]
+		if not is_instance_valid(view.entities.get_entity(id)) or not (rem is float or rem is int) or not is_finite(float(rem)) or rem<=0 or rem>COPY_INTERVAL:return false
+		source_cooldowns[id]=float(rem)
 	copy_serial=int(value.serial)
 	for id in view.entities.list_ids():
 		if id.begins_with(COPY_PREFIX) and (not id.trim_prefix(COPY_PREFIX).is_valid_int() or int(id.trim_prefix(COPY_PREFIX))>copy_serial):return false
+	if _live_ordinary_copies()>MAX_COPY:return false
 	touching.clear()
+	var saved_elapsed: Variant=value.get("wet_elapsed",{})
+	if not saved_elapsed is Dictionary:return false
 	for id in value.wet:
 		var b: Body=view.entities.get_entity(id)
-		if not is_instance_valid(b) or not Geometry.wet(b.position):return false
-		touching[id]=true
-	var original: Body=view.entities.get_entity(view.ENTITY_ID)
+		if not is_instance_valid(b) or not Geometry.wet(b.position) or touching.has(id):return false
+		var elapsed: Variant=saved_elapsed.get(id,0.0)
+		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or elapsed<0 or elapsed>COPY_INTERVAL:return false
+		touching[id]=float(elapsed)
+	if not saved_elapsed.keys().all(func(id):return touching.has(id)):return false
 	hero_art[view.ENTITY_ID]=view.moon
-	var clone: Body=view.entities.get_entity(LUNA_COPY)
-	if is_instance_valid(clone) and not hero_art.has(LUNA_COPY):mount_hero(clone)
-	if not value.get("sight",{}) is Dictionary: return false
+	for id in view.entities.list_ids():
+		var b: Body=view.entities.get_entity(id)
+		if b.record.category=="player" and id!=view.ENTITY_ID:
+			if not is_clone_id(id):return false
+			if not hero_art.has(id):mount_hero(b)
+	var largest:=0
+	var clone_count:=0
+	for id in hero_art:
+		if is_clone_id(id):
+			largest=maxi(largest,clone_number(id))
+			clone_count+=1
+	if clone_count>MAX_LUNA_COPIES:return false
+	var saved_serial: Variant=value.get("clone_serial",largest)
+	if not (saved_serial is int or saved_serial is float) or not is_finite(float(saved_serial)) or int(saved_serial)!=float(saved_serial) or saved_serial<largest or saved_serial>MAX_SERIAL:return false
+	clone_serial=int(saved_serial)
+	var first: Variant=value.get("first_clone_seen",clone_serial>0)
+	if not first is bool or (clone_serial>0 and not first):return false
+	first_clone_seen=first
+	var acts: Variant=value.get("clone_acts",{})
+	if not acts is Dictionary:return false
+	clone_acts.clear()
+	for id in acts:
+		var b: Body=view.entities.get_entity(id)
+		var act: Variant=acts[id]
+		if not is_clone_id(id) or not is_instance_valid(b) or not act is Dictionary or not act.get("kind") in ["FIRST","CURIOUS","FLEE"] or not act.get("phase") in ["SURPRISE","WATCH","IMITATE","FLEE"]:return false
+		for k in ["age","sample"]:
+			if not (act.get(k) is float or act.get(k) is int) or not is_finite(float(act[k])) or float(act[k]) < -10.0 or float(act[k])>100000.0:return false
+		if not act.get("goal") is Array or act.goal.size()!=2 or not act.goal.all(func(n):return (n is float or n is int) and is_finite(float(n)) and absf(float(n))<10000):return false
+		clone_acts[id]=act.duplicate(true)
+	if not value.get("sight",{}) is Dictionary:return false
 	for id in value.get("sight",{}):
 		var b: Body=view.entities.get_entity(id)
-		if id not in [view.ENTITY_ID,LUNA_COPY] or not is_instance_valid(b) or not value.sight[id] is bool or not b.set_parameter("see_invisible",value.sight[id]):return false
-	if value.active_body==LUNA_COPY:
-		if not select_body(LUNA_COPY,value.dual,true):return false
-	elif value.dual:
-		if not is_instance_valid(clone) or not clone.set_parameter("control_source","PLAYER"):return false
-		dual=true
+		if not hero_art.has(id) or not is_instance_valid(b) or not value.sight[id] is bool or not b.set_parameter("see_invisible",value.sight[id]):return false
+	if not select_body(value.active_body,value.dual,true):return false
+	dual=_controlled_count()>1
 	if inside():update_camera()
 	_refresh_wands()
 	return true

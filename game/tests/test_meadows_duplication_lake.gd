@@ -4,6 +4,7 @@ const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Geometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const Lake=preload("res://scripts/meadows/meadow_duplication_lake.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
+const CopyFX=preload("res://scripts/meadows/meadow_lake_copy_fx.gd")
 var w: Node
 
 func _initialize() -> void:call_deferred("_test")
@@ -35,6 +36,13 @@ func _point(body: Node,p: Vector2) -> void:
 	body.velocity=Vector2.ZERO
 	body._sync_projection()
 func _screen(p: Vector2)->Vector2:return root.get_canvas_transform()*p
+func _assign_player(body: Node) -> void:
+	var art: Sprite2D=w._visual_for_target(body.entity_id)
+	var screen: Vector2=w._hack_pick_rect(body).get_center()
+	_mouse(screen,MOUSE_BUTTON_LEFT,true)
+	assert(w._target==body.entity_id and w.editor.visible,"physical clone must have the ordinary living-body editor")
+	assert(w.commit_target(body.entity_id,{"ai_enabled":false,"control_source":"PLAYER"}),"the same normal editor assigns clone control")
+
 
 func _test() -> void:
 	root.size=Vector2i(1024,640) if "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
@@ -67,6 +75,7 @@ func _test() -> void:
 	# The held HUD gesture is exercised through ordinary input. It must leave
 	# one real second wand, not a second selection of the same ProjectionField.
 	assert(w.wand_pair.duplicate!=null,"wand dipped through carried HUD drag")
+	assert(w.layer.get_children().any(func(child):return child is CopyFX and child.success and is_instance_valid(child.silhouette)),"one successful copy creates a real water cue and matching sprite overlay")
 	assert(w.wand_pair.original!=w.wand_pair.duplicate)
 	assert(lake.modes[Pair.ORIGINAL]=="PLAYFUL" and lake.modes[Pair.DUPLICATE]=="PLAYFUL")
 	var second: Vector2=_screen(w.wand_pair.duplicate.ground_position-Vector2(0,5))
@@ -96,14 +105,31 @@ func _test() -> void:
 	var clone: Node=w.entities.get_entity(Lake.LUNA_COPY)
 	assert(is_instance_valid(clone) and clone!=original,"physical contact produced a second Luna")
 	assert(clone.record.get_components().is_empty() and not clone.accepts_player_input())
+	assert(clone.get_parameter("ai_enabled") and clone.get_parameter("behavior_mode")=="WANDER","new full Luna has independent AI")
+	assert(is_equal_approx(clone.get_parameter("size"),original.get_parameter("size")),"no chibi exception")
 	assert(w.entities.get_entity(w.ENTITY_ID)==original)
+	# A real observer assignment must go through the ordinary wand editor.
+	# Re-entering the water does not reset the original's own five-second cooldown.
+	_point(clone,Vector2(contact.x-220,660))
+	_point(original,clone.position+Vector2(50,0))
+	await _frames(3)
+	_key(KEY_E)
+	assert(w.actor==original and w.access.wand_mode=="DEVELOPER","an autonomous clone is not secretly player-controlled by E")
+	_assign_player(clone)
+	assert(not lake.clone_acts.has(clone.entity_id) or not clone.get_parameter("ai_enabled"))
+	_point(original,contact)
+	await _frames(110)
+	assert(w.entities.get_entity(Lake.clone_id(2))==null,"re-entry cannot bypass individual five-second cooldown")
+	await _frames(220)
+	var clone_two: Node=w.entities.get_entity(Lake.clone_id(2))
+	assert(is_instance_valid(clone_two) and clone_two!=clone and clone_two.get_parameter("ai_enabled"),"continuous water contact makes another autonomous full Luna")
 	var capture:=OS.get_environment("MEADOWS_LAKE_CAPTURE")
 	if not capture.is_empty():
 		for i in 12:await process_frame
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(capture)==OK)
 	var next: Vector2=clone.position
-	_point(original,next+Vector2(30,0))
+	_point(original,next+Vector2(50,0))
 	await _frames(3)
 	_key(KEY_E)
 	assert(w.actor==clone and clone.accepts_player_input() and not original.accepts_player_input(),"E switches original observer without moving either")
@@ -114,17 +140,28 @@ func _test() -> void:
 	# a second observer while still driving both actual bodies.
 	_point(original,Vector2(contact.x-220,660))
 	_point(clone,original.position+Vector2(55,0))
+	# Recover the physical wand, rather than assigning control without one.
+	_point(original,w.projection.ground_position+Vector2(15,0))
+	_key(KEY_E)
+	assert(w.projection.carried)
+	_point(original,Vector2(contact.x-220,660))
+	_point(clone,original.position+Vector2(55,0))
+	_point(clone_two,original.position+Vector2(110,0))
 	await _frames(3)
+	_assign_player(clone)
+	_assign_player(clone_two)
 	_key(KEY_E,true)
 	assert(w.actor==clone and original.accepts_player_input() and clone.accepts_player_input() and lake.dual)
 	var a: Vector2=original.position
 	var b: Vector2=clone.position
+	var c: Vector2=clone_two.position
 	w.set_test_input(Vector2.RIGHT)
 	await _frames(18)
 	w.set_test_input(Vector2.ZERO)
-	assert(original.position.x>a.x and clone.position.x>b.x,"both player bodies actually move")
+	assert(original.position.x>a.x and clone.position.x>b.x and clone_two.position.x>c.x,"three independently controlled bodies actually move")
 	w.return_to_luna()
 	assert(w.actor==original and not lake.dual and not clone.accepts_player_input())
+	await _frames(125) # allow the earlier Luna copy's lake-wide cooldown to elapse
 	# The real fox body enters water, retaining its original identity and not
 	# creating a second rare module. Copy uses the species visual constructor.
 	var f: Node=w._fox
@@ -135,8 +172,11 @@ func _test() -> void:
 	var copy: Node=w.entities.get_entity(Lake.COPY_PREFIX+"1")
 	assert(is_instance_valid(copy) and copy.record.category=="fox" and copy!=f)
 	assert(copy.record.get_components().is_empty())
+	assert(lake.lake_cooldown>0.0,"successful copy starts shared lake cooldown")
+	await _frames(125)
 	# Item drag test: choose a real pocket item then drop it in the same water.
 	var item: Node=w._inventory_bodies["DONUT"]
+	assert(item.set_parameter("size",.85))
 	_point(original,contact+Vector2(-120,65))
 	await _frames(3)
 	_key(KEY_I)
@@ -146,8 +186,24 @@ func _test() -> void:
 	_motion(_screen(contact+Vector2(-120,0)))
 	_mouse(_screen(contact+Vector2(-120,0)),MOUSE_BUTTON_LEFT,false)
 	await _frames(4)
-	assert(w.entities.get_entity(Lake.COPY_PREFIX+"2")!=null and not item.stowed,"ordinary bag dip produces another real item")
+	var item_copy: Node=w.entities.get_entity(Lake.COPY_PREFIX+"2")
+	assert(is_instance_valid(item_copy) and not item.stowed,"ordinary bag dip produces another real item")
+	assert(is_equal_approx(item_copy.get_parameter("size"),item.get_parameter("size")))
+	assert(item_copy.get_meta(&"loose_art").scale.is_equal_approx(item.get_meta(&"loose_art").scale),"duplicated hacked object uses the same canonical visual scale")
 	_key(KEY_ESCAPE)
+	# Even naturally invisible entities use the same physical water contract.
+	# Their copy must not bypass the separate SEE_INVISIBLE/eyes laws.
+	var emot: Node=w.entities.get_entity(w.utility_artifacts.antimemetic.EMOT)
+	emot.set_parameter("ai_enabled",false)
+	emot.set_parameter("behavior_mode","IDLE")
+	_point(emot,Vector2(contact.x-260,Geometry.shore_y(contact.x-260)))
+	await _frames(4)
+	assert(w.entities.get_entity(Lake.COPY_PREFIX+"3")==null,"a second source waits for the shared cooldown instead of instant chain cloning")
+	await _frames(125)
+	var emot_copy: Node=w.entities.get_entity(Lake.COPY_PREFIX+"3")
+	assert(is_instance_valid(emot_copy) and emot_copy.record.category=="emot" and emot_copy.has_meta(&"antimemetic_art"),"copy inherits real invisible species art and identity")
+	w.utility_artifacts.antimemetic.present(0.0)
+	assert(not emot.visible and not emot_copy.visible,"water copy must not reveal hidden fauna")
 	# Round-trip actual JSON state, including active duplicate wand and bodies.
 	assert(clone.set_parameter("see_invisible",true) and original.set_parameter("see_invisible",false))
 	assert(lake.select_body(clone.entity_id,false))
@@ -157,7 +213,11 @@ func _test() -> void:
 	assert(fresh.restore_meadow_profile(data),"new cave profile restores without migration loss")
 	assert(fresh.duplication_lake.inside() and fresh.wand_pair.retained==Pair.DUPLICATE and fresh.duplication_lake.modes[Pair.ORIGINAL]=="ORDINARY")
 	assert(fresh.entities.get_entity(Lake.LUNA_COPY)!=null and fresh.entities.get_entity(Lake.COPY_PREFIX+"2")!=null)
+	assert(fresh.entities.get_entity(Lake.clone_id(2))!=null and fresh.duplication_lake.hero_art.has(Lake.clone_id(2)),"multiple Luna identities survive profile roundtrip")
+	assert(is_equal_approx(fresh.duplication_lake.lake_cooldown, lake.lake_cooldown),"lake cooldown survives save/reload")
+	assert(fresh.entities.get_entity(Lake.COPY_PREFIX+"3").has_meta(&"antimemetic_art"),"invisible duplicate restored with correct species renderer")
 	assert(fresh.actor.entity_id==Lake.LUNA_COPY and fresh.actor.get_parameter("see_invisible") and not fresh.entities.get_entity(w.ENTITY_ID).get_parameter("see_invisible"))
+	assert(not fresh.layer.get_children().any(func(child):return child is CopyFX),"temporary materialization presentation is not persisted")
 	fresh.free()
 	w.cam.make_current()
 	w.return_to_luna()

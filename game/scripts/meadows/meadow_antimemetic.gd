@@ -49,20 +49,22 @@ func ensure_residents() -> void:
 
 func mount(body: Body) -> void:
 	if not is_instance_valid(body) or body.has_meta(&"antimemetic_art"): return
+	var is_emot:=body.record.category=="emot"
+	if not is_emot and body.entity_id!=MONOLITH:return
 	body.set_meta(&"antimemetic_physical",true)
 	body._marker.hide()
 	body.self_modulate.a = 0.0
-	var shadow: Sprite2D = view._soft_contact(body,Vector2(43,11) if body.entity_id==EMOT else Vector2(63,17))
+	var shadow: Sprite2D = view._soft_contact(body,Vector2(43,11) if is_emot else Vector2(63,17))
 	body.set_meta(&"meadow_ground_contact",shadow)
 	shadow.position.y = -1.0
-	shadow.modulate.a = .45 if body.entity_id==EMOT else .88
+	shadow.modulate.a = .45 if is_emot else .88
 	var art := Sprite2D.new()
-	art.texture = EMOT_ART if body.entity_id == EMOT else STONE_ART
+	art.texture = EMOT_ART if is_emot else STONE_ART
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	art.scale = Vector2.ONE * ((66.0 if body.entity_id == EMOT else 150.0)/art.texture.get_height())
+	art.scale = Vector2.ONE * ((66.0 if is_emot else 150.0)/art.texture.get_height())
 	body.add_child(art)
 	body.set_meta(&"antimemetic_art",art)
-	if body.entity_id == EMOT:
+	if is_emot:
 		var material := ShaderMaterial.new()
 		material.shader = IRIDESCENCE
 		art.material = material
@@ -75,7 +77,7 @@ func mount(body: Body) -> void:
 	body.hide()
 
 func art_for(body: Body) -> Sprite2D:
-	return body.get_meta(&"antimemetic_art",null) as Sprite2D if is_instance_valid(body) else null
+	return body.get_meta(&"antimemetic_art",null) as Sprite2D if is_instance_valid(body) and body.has_meta(&"antimemetic_art") else null
 
 # Narrative event; Toffi’s scene can call this once, independently of any tool.
 func awaken_sight_from_toffi() -> bool:
@@ -97,13 +99,13 @@ func can_perceive(body: Body) -> bool:
 
 func present(dt: float, view_enabled := true) -> void:
 	age += maxf(dt,0.0)
-	for id: String in [EMOT,MONOLITH]:
+	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		var art := art_for(body)
 		if art == null: continue
 		var seen := view_enabled and can_perceive(body)
 		body.visible = seen
-		if id == EMOT:
+		if body.record.category=="emot":
 			var size := body.body_size/1.3
 			var phase := sin(age*2.7)
 			art.position = Vector2(0,-(39.0+phase*4.5)*size-body.motion.elevation)

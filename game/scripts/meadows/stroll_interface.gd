@@ -582,11 +582,11 @@ func _prepare_map() -> void:
 		_water_volumes.append(WaterVolume.new(bounds,-12.0,8.0,Vector2.ZERO,1.3))
 
 func _build_entity(definition: Dictionary) -> EntityBody:
-	if definition.get("id") == DuplicationLake.LUNA_COPY and definition.get("category") == "player":
+	if definition.get("id") is String and DuplicationLake.is_clone_id(definition.id) and definition.get("category") == "player":
 		if definition.get("material") != "FABRIC": return null
 		var body := EntityBody.new()
-		_configure_body(body,DuplicationLake.LUNA_COPY)
-		body.record=EntityRecord.new(DuplicationLake.LUNA_COPY,"player","Луна",parameters,{"material":"FABRIC","alive":true,"asleep":false,"ai_enabled":false,"control_source":"NONE"})
+		_configure_body(body,definition.id)
+		body.record=EntityRecord.new(definition.id,"player","Луна",parameters,{"material":"FABRIC","alive":true,"asleep":false,"ai_enabled":false,"control_source":"NONE"})
 		body.world_registry=entities
 		body.size_scales_damage=true
 		return body

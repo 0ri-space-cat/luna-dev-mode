@@ -207,7 +207,7 @@ func _physics_process(dt: float) -> void:
 		var drive := Vector2(movement.x,movement.y * 0.72)
 		var body := actor as EntityBody
 		# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
-		body.sprinting = run and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded
+		body.sprinting = (run and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded) or (bool(body.get_meta(&"lake_flee_sprint",false)) and body.get_parameter("ai_enabled") and body.motion.grounded)
 		apply_player_input(drive * _gait)
 		moon.body_visual_size = float(body.get_parameter("size"))
 		if Knockdown.active(body):

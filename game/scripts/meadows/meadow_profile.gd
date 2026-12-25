@@ -399,9 +399,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
 		b.set_meta(u.TAMA_CARE,point(row.care))
 		if id!=w.ENTITY_ID:
-			if id==w.DuplicationLake.LUNA_COPY:
+			if w.DuplicationLake.is_clone_id(id) and b.record.category=="player":
 				w.duplication_lake.mount_hero(b)
-			elif id in [u.antimemetic.EMOT,u.antimemetic.MONOLITH]:
+			elif b.record.category=="emot" or id==u.antimemetic.MONOLITH:
 				u.antimemetic.mount(b)
 			elif id==Lamp.LAMP_ID:
 				u.reality_stamp.mount_lamp(b)
