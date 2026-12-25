@@ -202,8 +202,9 @@ func _physics_process(dt: float) -> void:
 		var movement := _route_input if _driven else _keyboard_movement()
 		movement = movement.limit_length()
 		var sprint_requested := _route_run if _driven else Input.is_physical_key_pressed(KEY_SHIFT)
-		var run := _can_sprint_this_tick(sprint_requested, dt)
-		_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, dt * 5.0)
+		var player_dt := _actor_delta(dt)
+		var run := _can_sprint_this_tick(sprint_requested, player_dt)
+		_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, player_dt * 5.0)
 		var drive := Vector2(movement.x,movement.y * 0.72)
 		var body := actor as EntityBody
 		# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
@@ -214,7 +215,7 @@ func _physics_process(dt: float) -> void:
 			moon.show_knockdown(body,actor.motion.elevation)
 		else:
 			moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
-			moon.advance_idle(dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
+			moon.advance_idle(player_dt, movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded)
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
@@ -222,6 +223,10 @@ func _physics_process(dt: float) -> void:
 
 func _can_sprint_this_tick(requested: bool, _dt: float) -> bool:
 	return requested
+
+
+func _actor_delta(dt: float) -> float:
+	return dt
 
 
 func _ambient_delta(dt: float) -> float:

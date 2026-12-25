@@ -150,7 +150,9 @@ func _test() -> void:
 	meadow.hold_step(.7)
 	assert(hud.surveying)
 	assert(meadow.target_schema("LUNA_DIARY").is_empty(), "A visible reserved control does not grant editor access.")
-	assert(not meadow.open_target("CLOCK") and not meadow.editor.visible, "No empty editor for read-only targets.")
+	assert(meadow.open_target("CLOCK") and meadow.editor.visible)
+	assert(meadow.commit_target("CLOCK",{"TIME":"13:20"}))
+	assert(meadow.press_tab(empty));meadow.hold_step(3.1)
 	assert(meadow.open_target("MINIMAP"))
 	var old_time:Dictionary=meadow.world_clock.snapshot()
 	var old_water:float=meadow._water_seconds

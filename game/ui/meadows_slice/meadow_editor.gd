@@ -226,7 +226,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		hide()
 		return
 	# Portrait opens Luna herself. Only actual HUD properties use the compact layout.
-	var compact := id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
+	var compact := id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","HOURGLASS","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
 	var lift := 0
 	if compact:
 		var fields: Array[Dictionary] = []
@@ -247,6 +247,8 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		portrait = VALUE_PORTRAIT
 	if id == "BACKPACK":
 		portrait = BAG_PORTRAIT
+	elif id == "HOURGLASS":
+		portrait=preload("res://assets/meadows_slice/ui/tools/showcase/hourglass.webp")
 	elif id == "PLAYER_CURSOR":
 		portrait=preload("res://assets/meadows_slice/ui/hack/cursor-v42.png")
 	elif id == "GAME_FRAME":
@@ -468,6 +470,20 @@ func show_tab(tab: String) -> void:
 			input.text_changed.connect(func(new_text: String):
 				pending.erase(str(field.get("code_for","")))
 				pending[key]=new_text)
+			controls[key]=input
+		elif kind == "time":
+			var input := LineEdit.new()
+			input.name = "ClockTime"
+			input.text = str(value)
+			input.max_length = 5
+			input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			input.add_theme_font_override("font",_row_font)
+			input.add_theme_font_size_override("font_size",12)
+			input.add_theme_color_override("font_color",Color("#f9eafb"))
+			input.add_theme_stylebox_override("normal",_relation_skin(Color("#35204f"),Color("#a389ca")))
+			row.add_child(input)
+			_layout(input,Rect2(134,1,110,24))
+			input.text_changed.connect(func(new_text: String):pending[key]=new_text)
 			controls[key]=input
 		elif kind == "bool":
 			_add_switch(row,key,bool(value))

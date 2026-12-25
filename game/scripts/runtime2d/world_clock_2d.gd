@@ -21,6 +21,8 @@ const MINUTES_PER_SIM_SECOND := 1.0
 enum Phase { MORNING, DAY, EVENING, NIGHT }
 
 var mode := NORMAL
+# Meadows may deliberately exempt the player from the world pace.
+var affects_luna := false
 var _day_minute: float = float(START_MINUTE)
 
 
@@ -36,6 +38,28 @@ func set_mode(requested: String) -> bool:
 
 func scale() -> float:
 	return float(SCALES.get(mode, 1.0))
+
+
+func luna_scale() -> float:
+	return scale() if affects_luna else 1.0
+
+
+func luna_delta(unscaled_delta: float) -> float:
+	if not is_finite(unscaled_delta) or unscaled_delta < 0.0:
+		return 0.0
+	return unscaled_delta * luna_scale()
+
+
+static func exact_time(value: Variant) -> int:
+	if not value is String: return -1
+	var parts: PackedStringArray = value.split(":",true)
+	if parts.size()!=2 or parts[0].length()!=2 or parts[1].length()!=2: return -1
+	for part: String in parts:
+		for character: String in part:
+			if character not in "0123456789": return -1
+	var hour:=int(parts[0])
+	var minute:=int(parts[1])
+	return hour*60+minute if hour<24 and minute<60 else -1
 
 
 func sim_delta(unscaled_delta: float) -> float:
@@ -101,7 +125,10 @@ func is_in_window(start: int, end: int) -> bool:
 
 
 func snapshot() -> Dictionary:
-	return {"mode": mode, "day_minute": _day_minute}
+	var data := {"mode": mode, "day_minute": _day_minute}
+	# Legacy states and other scenes remain identical unless explicitly enabled.
+	if affects_luna: data["affects_luna"] = true
+	return data
 
 
 func restore(data: Variant) -> bool:
@@ -116,9 +143,12 @@ func restore(data: Variant) -> bool:
 	var requested_minute := float(saved_minute)
 	if not is_finite(requested_minute) or requested_minute < 0.0 or requested_minute >= MINUTES_PER_DAY:
 		return false
+	var requested_affects: Variant = data.get("affects_luna",false)
+	if not requested_affects is bool: return false
 	var previous_mode := mode
 	var previous_minute := minute_of_day()
 	mode = str(requested_mode)
+	affects_luna = requested_affects
 	_day_minute = requested_minute
 	if mode != previous_mode:
 		mode_changed.emit(mode)

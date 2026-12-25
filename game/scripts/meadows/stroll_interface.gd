@@ -659,7 +659,8 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if is_instance_valid(duplication_lake): duplication_lake.tick(dt)
+	var world_dt := world_clock.sim_delta(dt)
+	if is_instance_valid(duplication_lake): duplication_lake.tick(world_dt)
 	if is_instance_valid(luna_door) and luna_door.running():
 		if not luna_door.moving_between_rooms():
 			super._physics_process(dt)
@@ -686,11 +687,11 @@ func _physics_process(dt: float) -> void:
 		_underside_probe.sync()
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.portals.tick(dt)
-	_update_fox_attachments(dt)
+	_update_fox_attachments(_actor_delta(dt))
 	var tool_player_step: Vector2 = actor.position - _tool_last_player_position
 	_tool_last_player_position = actor.position
-	_step_ground_wand_drop(dt, tool_player_step)
-	_step_showcase_tools(dt, tool_player_step)
+	_step_ground_wand_drop(world_dt, tool_player_step)
+	_step_showcase_tools(world_dt, tool_player_step)
 	_step_item_landings()
 	_route_input = previous_drive
 	world_clock.advance(dt)
@@ -699,12 +700,13 @@ func _physics_process(dt: float) -> void:
 		notebook.tick(dt)
 	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
-	_tick_demo_fauna(dt)
+	_tick_demo_fauna(world_dt)
 	magic.tick(dt)
+	var player_dt := _actor_delta(dt)
 	if not actor.stowed:
-		mana=minf(RESOURCE_MAX,mana+4.0*dt)
-		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * dt, 0.0, RESOURCE_MAX)
-	mana -= fire.advance(dt, self, _casting_allowed())
+		mana=minf(RESOURCE_MAX,mana+4.0*player_dt)
+		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
+	mana -= fire.advance(player_dt, self, _casting_allowed(),world_dt)
 	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
@@ -797,6 +799,10 @@ func return_to_luna() -> bool:
 	if returned and is_instance_valid(utility_artifacts):
 		utility_artifacts.return_camera()
 	return returned
+
+
+func _actor_delta(dt: float) -> float:
+	return world_clock.luna_delta(dt)
 
 
 func _ambient_delta(dt: float) -> float:
@@ -1111,6 +1117,39 @@ func _meta_target_at(point: Vector2) -> String:
 	if foot.distance_to(point)<=32.0 and not is_instance_valid(_pick_ordinary_item(point)):
 		return "PLAYER_CURSOR"
 	return ""
+
+func _time_target_allowed() -> bool:
+	return can_pick_advanced() and _can_use_scene_controls() and not get_tree().paused \
+		and observer.luna_eyes_open and not _underside_figure_active and not hud.catalog_open \
+		and not _selected_pocket() and not _pane_motion.dragging \
+		and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) \
+		and (not is_instance_valid(remote) or not remote.has_focus_mode())
+
+
+func _hourglass_reachable() -> bool:
+	if not _showcase_ground.has("hourglass"): return false
+	var item: Dictionary = _showcase_ground["hourglass"]
+	return item["drop"].grounded and _ground_tool_reachable(item["point"],item["drop"].elevation)
+
+
+func _open_time_target(id: String, point: Vector2) -> bool:
+	if not _time_target_allowed() or not point.is_finite(): return false
+	if id == "CLOCK":
+		if not _drag_id.is_empty() or hud.hit(point) != id: return false
+	elif id == "HOURGLASS":
+		if not _hourglass_reachable() or _showcase_tool_at(point) != "hourglass": return false
+		# Only the click (not a drag) on a grounded hourglass uses this path.
+		if _drag_id != DRAG_PREVIEW_PREFIX + "hourglass" or _drag_slot != -1: return false
+	else: return false
+	var spec := target_schema(id)
+	if spec.is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor): return false
+	fire.cancel_windup()
+	_ordinary_target=false
+	_target=id
+	set_hack_backdrop(true)
+	_open_window(id,spec,point)
+	return true
+
 
 func _open_meta_target(point: Vector2) -> bool:
 	var id := _meta_target_at(point)
@@ -1567,6 +1606,9 @@ func _input(event: InputEvent) -> void:
 						or (is_instance_valid(duplication_lake) and duplication_lake.start_other_hold(event.position)) or _start_self_hold(event.position):
 					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and _open_time_target("CLOCK",event.position):
+				get_viewport().set_input_as_handled()
+				return
 			if _handle_bag_drag_button(event):
 				get_viewport().set_input_as_handled()
 				return
@@ -1775,6 +1817,7 @@ func open_target(id: String) -> bool:
 
 func _visual_for_target(id: String) -> Sprite2D:
 	if id=="LUNA" and _target=="LUNA" and not _ordinary_target:return moon._sprite
+	if id=="HOURGLASS" and _showcase_ground.has("hourglass"):return _showcase_ground["hourglass"]["icon"]
 	if is_instance_valid(duplication_lake):
 		var actual := duplication_lake.visual_for(id)
 		if is_instance_valid(actual): return actual
@@ -1903,7 +1946,10 @@ func target_schema(id: String) -> Dictionary:
 		"MANA":return _single("Мана","Общее",_number("MANA",mana,0.0,RESOURCE_MAX))
 		"STAMINA":return _single("Выносливость","Общее",_number("STAMINA",stamina,0.0,RESOURCE_MAX))
 		"MINIMAP":return _single("Мини-карта","Карта",{"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.zoom_steps})
-		"CLOCK":return _single("Время суток","Время",_readonly("TIME",hud.clock_string()))
+		"CLOCK":return _single("Время суток","Время",{"id":"TIME","kind":"time","value":hud.clock_string()})
+		"HOURGLASS":
+			if not _hourglass_reachable():return {}
+			return _single("Песочные часы","Время",{"id":"AFFECTS_LUNA","label":"Влияет на Луну","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna})
 		"BACKPACK":
 			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
 			capacity["decimal"] = _bag_capacity
@@ -2183,6 +2229,16 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 		"MANA":mana=float(value);return true
 		"STAMINA":stamina=float(value);return true
 		"MINIMAP":hud.zoom_steps=int(value);return true
+		"CLOCK":
+			if field != "TIME":return false
+			var minute := world_clock.exact_time(value)
+			if minute < 0 or not world_clock.set_time_of_day(float(minute)):return false
+			if is_instance_valid(daylight):daylight.present()
+			return true
+		"HOURGLASS":
+			if field != "AFFECTS_LUNA" or not value is bool or not _hourglass_reachable():return false
+			world_clock.affects_luna = value
+			return true
 		"BACKPACK":
 			_bag_capacity = str(value)
 			_refresh_bag()
@@ -2785,7 +2841,9 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 	if not _showcase_ground.has(id):
 		return
 	if not moved:
-		if id == LunaDoor.ID and is_instance_valid(luna_door):
+		if id == "hourglass":
+			_open_time_target("HOURGLASS",screen)
+		elif id == LunaDoor.ID and is_instance_valid(luna_door):
 			luna_door.enter()
 		return
 	var item: Dictionary = _showcase_ground[id]

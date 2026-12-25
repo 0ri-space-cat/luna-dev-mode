@@ -197,8 +197,8 @@ func physics_tick(dt: float) -> void:
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as SkeletonElevationBody2D
 		if body != null:
-			# Keep the player moving at normal speed while the environment changes pace.
-			body.world_motion_scale = 1.0 if body == view.actor else pace
+			# The hidden hourglass field controls only the player exemption.
+			body.world_motion_scale = view.world_clock.luna_scale() if body == view.actor else pace
 			body.world_gravity_multiplier = gravity
 
 

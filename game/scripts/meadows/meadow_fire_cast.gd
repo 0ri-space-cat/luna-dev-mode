@@ -214,7 +214,10 @@ func cancel_windup() -> void:
 		clock = -1.0
 		fx.clear()
 
-func advance(active_time: float, world: Node, may_cast: bool) -> float:
+func advance(active_time: float, world: Node, may_cast: bool, environment_time := -1.0) -> float:
+	# The caster has its own time; released projectiles, impacts and thermal
+	# effects belong to the world. The ordinary rate remains unchanged.
+	var world_dt := active_time if environment_time < 0.0 else environment_time
 	var spent := 0.0
 	if clock >= 0.0:
 		if clock < RELEASE_TIMES[element] and (not may_cast or not _has_budget(world.magic, world.mana, element)):
@@ -247,11 +250,13 @@ func advance(active_time: float, world: Node, may_cast: bool) -> float:
 					_show_cast_pose(world,world.moon.CAST_MIDDLE if _recovery_age < RECOVER * .5 else world.moon.CAST_LOWER)
 	for body in bodies:
 		if is_instance_valid(body):
-			Thermal.tick_body(body, active_time, true)
-			electric.tick_body(body, active_time)
+			Thermal.tick_body(body, world_dt, true)
+			electric.tick_body(body, world_dt)
 	if not world.actor.stowed: electric.tick_body(world.actor, active_time)
-	electric.tick(active_time)
-	_update_effect(active_time)
+	electric.tick(world_dt)
+	if is_instance_valid(shot):
+		shot.world_motion_scale = world.world_clock.scale()
+	_update_effect(world_dt)
 	return spent
 
 func _show_cast_pose(world: Node, slot: int) -> Vector2:

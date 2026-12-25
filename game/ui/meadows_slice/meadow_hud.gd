@@ -1249,7 +1249,7 @@ func corners(center:Vector2,extent:Vector2,c:Color)->void:
 			var p:=center+Vector2(u*extent.x,v*extent.y)
 			draw_polyline(PackedVector2Array([p-Vector2(9*u,0),p,p-Vector2(0,9*v)]),c,3.0,true)
 
-# Share the same game-time label between the HUD and read-only editor.
+# Share the same game-time label between the HUD and the hidden editor.
 func clock_string() -> String:
 	var minute: int = owner_view.minute_of_day()
 	return "%02d:%02d" % [floori(float(minute)/60),minute%60]
