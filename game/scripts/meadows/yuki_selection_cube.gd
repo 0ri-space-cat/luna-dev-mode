@@ -104,29 +104,36 @@ func _edge(layer:Node2D,a:Vector2,b:Vector2,near:bool) -> void:
 
 func _rain_column(layer:Node2D,x:float,top:float,bottom:float,index:int,glyph_scale:float,strength:float) -> void:
 	if bottom-top<10.0:return
-	var spacing:=18.0*glyph_scale
-	var scroll:=fposmod(phase*(35.0+index*2.7)+float(index)*11.0,spacing)
+	# Deliberately separated glyphs: read as individual moving marks,
+	# not a flickering texture. Column positions and glyph identity
+	# advance together, so a given mark does not mutate mid-fall.
+	var spacing:=maxf(27.0*glyph_scale,23.0)
+	var travel:=phase*(19.0+float(index%5)*1.7)+float(index)*11.0
+	var scroll:=fposmod(travel,spacing)
+	var cycle:=floori(travel/spacing)
 	var count:=ceili((bottom-top)/spacing)+1
 	for row in count:
 		var y:=top+float(row)*spacing+scroll-spacing
 		if y<top or y+14.0*glyph_scale>bottom:continue
-		var token:=posmod(index*17+row*11+floori(phase*5.0+index*.8),Runes.GLYPHS.size())
+		var token:=posmod(index*17+(row-cycle)*11,Runes.GLYPHS.size())
 		var pulse:=smoothstep(.0,.56,fposmod(float(row)*.22-phase*.8+index*.34,1.0))
-		var alpha:float=opacity*strength*lerpf(.28,.95,pulse)
-		Runes.glyph(layer,token,Vector2(x+.8,y+.8),Color("#8b2469",alpha*.66),glyph_scale)
+		var alpha:float=opacity*strength*lerpf(.50,.84,pulse)
+		Runes.glyph(layer,token,Vector2(x+.8,y+.8),Color("#8b2469",alpha*.38),glyph_scale)
 		Runes.glyph(layer,token,Vector2(x,y),Color(CORE,alpha),glyph_scale)
 
 # Project the entire rune geometry with both local axes, not merely its
 # position. Side glyphs shear, and roof glyphs foreshorten with their plane.
-func _face_runes(layer:Node2D,origin:Vector2,u:Vector2,v:Vector2,index:int,scale_hint:float,strength:float) -> void:
+func _face_runes(layer:Node2D,origin:Vector2,u:Vector2,v:Vector2,index:int,scale_hint:float,strength:float,max_columns:int=3,edges_only:bool=false) -> void:
 	var w:=u.length()
 	var h:=v.length()
 	if w<10.0 or h<10.0:return
 	var glyph_scale:=scale_hint*clampf(w/24.0,.62,1.0)
-	var columns:=maxi(1,floori((w-7.0)/(15.0*glyph_scale)))
+	var columns:=mini(max_columns,maxi(1,floori((w-7.0)/(24.0*glyph_scale))))
 	layer.draw_set_transform_matrix(Transform2D(u/w,v/h,origin))
 	for c in columns:
 		var x:float=3.0+(w-7.0-10.0*glyph_scale)*(float(c)+.5)/float(columns)
+		if edges_only and columns==2:
+			x=5.0 if c==0 else w-5.0-10.0*glyph_scale
 		_rain_column(layer,x,2.0,h-2.0,index*11+c,glyph_scale,strength)
 	layer.draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -139,9 +146,9 @@ func _rear() -> void:
 	_face(rear,p,0,1,5,4,Color(PINK,.18*opacity))
 	_face(rear,p,0,4,7,3,Color(HOT,.16*opacity))
 	var glyph_scale:=clampf(bounds.size.y/155.0,.76,1.04)
-	_face_runes(rear,p[0],p[1]-p[0],p[3]-p[0],0,glyph_scale,.85)
-	_face_runes(rear,p[0],p[4]-p[0],p[3]-p[0],1,glyph_scale,.87)
-	_face_runes(rear,p[0],p[1]-p[0],p[4]-p[0],2,glyph_scale*.79,.85)
+	_face_runes(rear,p[0],p[1]-p[0],p[3]-p[0],0,glyph_scale,.72,3)
+	_face_runes(rear,p[0],p[4]-p[0],p[3]-p[0],1,glyph_scale,.80,1)
+	_face_runes(rear,p[0],p[1]-p[0],p[4]-p[0],2,glyph_scale*.79,.72,3)
 	for i in range(4):
 		_edge(rear,p[EDGES[i][0]],p[EDGES[i][1]],false)
 
@@ -152,7 +159,7 @@ func _front() -> void:
 	_face(front,p,4,5,6,7,Color(HOT,.10*opacity))
 	_face(front,p,1,5,6,2,Color(PINK,.18*opacity))
 	var glyph_scale:=clampf(bounds.size.y/155.0,.76,1.04)
-	_face_runes(front,p[4],p[5]-p[4],p[7]-p[4],3,glyph_scale,.51)
-	_face_runes(front,p[1],p[5]-p[1],p[2]-p[1],4,glyph_scale,.91)
+	_face_runes(front,p[4],p[5]-p[4],p[7]-p[4],3,glyph_scale,.37,2,true)
+	_face_runes(front,p[1],p[5]-p[1],p[2]-p[1],4,glyph_scale,.80,1)
 	for i in range(4,12):
 		_edge(front,p[EDGES[i][0]],p[EDGES[i][1]],true)

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 render_mode unshaded;
 
 // The sprite moves up from the physical threshold. Only the part above
@@ -14,4 +15,5 @@ void fragment() {
 		float feather = TEXTURE_PIXEL_SIZE.y * 1.5;
 		COLOR.a *= 1.0 - smoothstep(reveal - feather, reveal + feather, UV.y);
 	}
+	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 }

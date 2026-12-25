@@ -121,6 +121,7 @@ var _rest_elapsed := 0.0
 var _rest_reveal_delay := 0.0
 
 func _ready() -> void:
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	var body := get_parent() as Node2D
 	_last = body.global_position
 	if is_instance_valid(ground_contact):
@@ -565,6 +566,7 @@ var _rendered_size := 1.0
 func present_body_size(value: float) -> void:
 	_display_size = value
 	var body:=get_parent() as EntityBody
+	value=body._active_body_size(value) if is_instance_valid(body) else value
 	if Fall.active(body):
 		_present_knockdown(body)
 		return
@@ -585,7 +587,7 @@ func finish_body_size_preview() -> void:
 
 
 func _visual_body_size(body: EntityBody) -> float:
-	return _display_size if _display_size > 0.0 else float(body.get_parameter("size"))
+	return body._active_body_size(_display_size) if _display_size > 0.0 else body.body_size
 
 
 func _update_cel(which: int,height: float) -> void:

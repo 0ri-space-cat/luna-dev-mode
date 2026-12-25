@@ -1,11 +1,11 @@
 extends Control
 ## Cards and code edit a draft. Only committed programs subscribe to game events.
 const TargetScope = preload("res://scripts/meadows/yuki_target_scope.gd")
-const YukiCube=preload("res://scripts/meadows/yuki_selection_cube.gd")
+const YukiSelection=preload("res://scripts/meadows/yuki_script_selection.gd")
 const YUKI_CURSOR=preload("res://assets/ui/cursor/yuki-pointer.svg")
 const YUKI_TEXT_CURSOR=preload("res://assets/ui/cursor/yuki-text.svg")
 const WORLD_CURSOR=preload("res://assets/ui/cursor/prism.png")
-var _selection_cube:YukiCube
+var _selection_cube:YukiSelection
 var _yuki_cursor_active:=false
 var _others := []
 var _scopes: Array[Dictionary] = []
@@ -178,7 +178,7 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 32
-	_selection_cube=YukiCube.new()
+	_selection_cube=YukiSelection.new()
 	add_child(_selection_cube)
 	_shell.name = "NotebookWindow"
 	_shade.color = Color("#2411325c")
@@ -4071,7 +4071,7 @@ func route(event: InputEvent) -> bool:
 	return true
 
 
-# The same reusable projection can accompany Yuki's own future wand.
+# Script editor selection is intentionally distinct from wand hacking.
 # Binding still uses the existing real-world target resolver and permissions.
 func _present_selection_cube() -> void:
 	if not is_instance_valid(_selection_cube):return

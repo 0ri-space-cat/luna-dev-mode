@@ -60,14 +60,13 @@ func mount(body: Body) -> void:
 	shadow.modulate.a = .45 if is_emot else .88
 	var art := Sprite2D.new()
 	art.texture = EMOT_ART if is_emot else STONE_ART
-	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	art.scale = Vector2.ONE * ((66.0 if is_emot else 150.0)/art.texture.get_height())
 	body.add_child(art)
 	body.set_meta(&"antimemetic_art",art)
-	if is_emot:
-		var material := ShaderMaterial.new()
-		material.shader = IRIDESCENCE
-		art.material = material
+	var material := ShaderMaterial.new()
+	material.shader = IRIDESCENCE if is_emot else preload("res://assets/meadows_slice/fx/native_world_sampling.gdshader")
+	art.material = material
 	if body.entity_id == MONOLITH:
 		body.set_meta(&"antimemetic_fixed",true)
 		body.set_physics_process(false)

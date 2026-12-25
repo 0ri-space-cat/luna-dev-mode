@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 varying float lake_world_y;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
@@ -12,7 +13,10 @@ void vertex() { VERTEX.y += lake_rise_offset; lake_world_y = (MODEL_MATRIX * vec
 }
 
 void fragment() {
-	vec4 texel = texture(TEXTURE, UV);
+	vec2 native_sample_uv = UV;
+	vec4 native_sample_bounds = vec4(0.0,0.0,1.0,1.0);
+	#include "res://assets/meadows_slice/fx/native_source_sampling.gdshaderinc"
+	vec4 texel = native_color;
 	// Raw UV scale is used for the gate, so wagging tails cannot flicker.
 	float texels_per_pixel = max(length(dFdx(UV) / TEXTURE_PIXEL_SIZE),
 		length(dFdy(UV) / TEXTURE_PIXEL_SIZE));
@@ -23,10 +27,11 @@ void fragment() {
 			texture(TEXTURE, UV + vec2(p.x, 0.0)), texture(TEXTURE, UV - vec2(0.0, p.y)),
 			texture(TEXTURE, UV + vec2(0.0, p.y)), ink_amount);
 	}
-	texel.rgb = coated(texel.rgb, UV);
+	texel.rgb = coated(texel.rgb, native_sample_uv);
 	COLOR = texel * tint;
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
 	COLOR.rgb = mix(COLOR.rgb, vec3(luma), dormant);
 	COLOR.rgb = rain_mix(COLOR.rgb, UV);
+	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, lake_world_y);
 }

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 varying float lake_world_y;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
@@ -31,7 +32,11 @@ float face_stroke(vec2 p, vec2 a, vec2 b, float radius) {
 
 void fragment() {
 	vec2 uv = meadow_fox_motion_uv(UV, tail_phase, tail_amount, sniff);
-	vec4 texel = texture(TEXTURE, uv);
+	vec2 native_sample_uv = uv;
+	vec4 native_sample_bounds = vec4(0.0,0.0,1.0,1.0);
+	#include "res://assets/meadows_slice/fx/native_source_sampling.gdshaderinc"
+	vec4 texel = native_color;
+	uv = native_sample_uv;
 	// Raw UV scale is used for the gate, so wagging tails cannot flicker.
 	float texels_per_pixel = max(length(dFdx(UV) / TEXTURE_PIXEL_SIZE),
 		length(dFdy(UV) / TEXTURE_PIXEL_SIZE));
@@ -100,5 +105,6 @@ void fragment() {
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
 	COLOR.rgb = mix(COLOR.rgb, vec3(luma), dormant);
 	COLOR.rgb = rain_mix(COLOR.rgb, UV);
+	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, lake_world_y);
 }

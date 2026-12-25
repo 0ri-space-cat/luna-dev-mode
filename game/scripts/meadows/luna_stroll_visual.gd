@@ -57,6 +57,7 @@ var _carry_texture := AtlasTexture.new()
 var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
 var _fall_palette := ShaderMaterial.new()
+var _native_pose := ShaderMaterial.new()
 var _east_cast_cels: Array[Texture2D] = []
 var _facing_casts: Dictionary = {}
 var palette := Palette.new()
@@ -77,6 +78,7 @@ var _step_heading := &""
 
 func _ready() -> void:
 	_fall_palette.shader = preload("res://assets/meadows_slice/characters/knockdown/luna_pose_palette.gdshader")
+	_native_pose.shader = preload("res://assets/meadows_slice/fx/native_world_sampling.gdshader")
 	_carry_texture.atlas = FOX_PALM
 	_carry_texture.region = FOX_PALM_REGION
 	_carry_texture.filter_clip = true
@@ -368,7 +370,7 @@ func show_flute(elevation: float) -> void:
 	var f := IDLE_HEIGHT_WORLD * _pose_scale(&"south","idle",0) * body_visual_size / float(FLUTE_PLAYING.get_height())
 	var breathing := 1.0 + .006 * sin(_flute_clock * 3.3)
 	_sprite.texture = FLUTE_PLAYING
-	_sprite.material = null
+	_sprite.material = _native_pose
 	_sprite.flip_h = false
 	_sprite.z_index = 0
 	_sprite.scale = Vector2(f,f*breathing)

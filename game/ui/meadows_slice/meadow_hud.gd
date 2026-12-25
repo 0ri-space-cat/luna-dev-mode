@@ -53,6 +53,14 @@ const LAKE_GEOMETRY=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 # Full room UVs and live world coordinates stay independent of camera zoom.
 const LAKE_MAP_AREA:=Rect2(.025,.035,.95,.93)
 const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
+const NATIVE_ICON_SAMPLER=preload("res://assets/meadows_slice/fx/native_icon_sampling.gdshader")
+var _native_icon_layer:=Node2D.new()
+var _native_badge_layer:=Node2D.new()
+var _native_drag_layer:=Node2D.new()
+var _native_icon_calls:Array[Dictionary]=[]
+var _native_badge_calls:Array[Dictionary]=[]
+var _native_drag_calls:Array[Dictionary]=[]
+var _native_icon_transform:=Transform2D.IDENTITY
 const RadialValue = preload("res://ui/meadows_slice/meadow_radial_value.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8
@@ -103,11 +111,11 @@ const RESOURCE_ICONS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/vitals/light/gem.png"),
 	preload("res://assets/meadows_slice/ui/vitals/light/bolt.png"),
 ]
-const VITAL_SHADOW = preload("res://assets/meadows_slice/ui/vitals/light/backing.png")
+
 const PORTRAIT_HALO = preload("res://assets/meadows_slice/ui/vitals/light/ring-halo.png")
 const BAR_HALO = preload("res://assets/meadows_slice/ui/vitals/light/bar-halo.png")
 const VITAL_MAGNIFICATION := 1.38
-const VITAL_SHADOW_TINT := Color(1.0, 1.0, 1.0, .87)
+const VITAL_SHADOW_TINT := Color(1.0, 1.0, 1.0, .80)
 const BAG_EDGE = preload("res://assets/meadows_slice/ui/inventory/backpack_edge.gdshader")
 const PORTRAIT_CENTER := Vector2(63, 61)
 const PORTRAIT_RADIUS := 47.0
@@ -210,9 +218,32 @@ var target := ""
 var _art := {}
 var _portrait: Texture2D
 var _soft_shadow := GradientTexture2D.new()
+var _vital_shadow := GradientTexture2D.new()
 
 func setup(view: Node) -> void:
 	owner_view = view
+	# Separate draw item lets the physical-item area sampler work on tool
+	# images without changing any of the HUD text, glass, or ring geometry.
+	var native_material:=ShaderMaterial.new()
+	native_material.shader=NATIVE_ICON_SAMPLER
+	for layer in [_native_icon_layer,_native_badge_layer,_native_drag_layer]:
+		add_child(layer)
+		layer.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		if layer!=_native_badge_layer:layer.material=native_material
+	_native_icon_layer.draw.connect(_draw_native_icons)
+	_native_badge_layer.draw.connect(_draw_native_badges)
+	_native_drag_layer.draw.connect(_draw_native_drag)
+	# A broad, gradual alpha falloff, not an ink-edged solid backing.
+	var vital_gradient:=Gradient.new()
+	vital_gradient.offsets=PackedFloat32Array([0.0,.43,.57,.71,.86,1.0])
+	vital_gradient.colors=PackedColorArray([Color("#160d2f9b"),Color("#160d2f9b"),Color("#160d2f77"),Color("#160d2f3d"),Color("#160d2f10"),Color("#160d2f00")])
+	_vital_shadow.gradient=vital_gradient
+	_vital_shadow.fill=GradientTexture2D.FILL_RADIAL
+	_vital_shadow.fill_from=Vector2(.5,.5)
+	_vital_shadow.fill_to=Vector2(1.0,.5)
+	_vital_shadow.width=1024
+	_vital_shadow.height=512
+
 	if view.tool_showcase_enabled:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -785,9 +816,9 @@ func draw_inventory_cards() -> void:
 			var item := art("inventory/items/" + item_art_key(items[i]))
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
-				draw_texture_rect(item, _pocket_art_rect(item, Vector2.ZERO, 38.0), false)
-				if count > 1:
-					_draw_portion_count(count)
+				var transform:=Transform2D(0.0,Vector2.ONE*scale_px,0.0,slot_visual_rect(i).get_center())
+				_native_icon_calls.append({"texture":item,"rect":_pocket_art_rect(item,Vector2.ZERO,38.0),"transform":transform,"tint":Color.WHITE})
+				if count>1:_native_badge_calls.append({"count":count,"transform":transform})
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
 	draw_set_transform(Vector2.ZERO)
@@ -799,7 +830,7 @@ func _pocket_art_rect(tex: Texture2D, center: Vector2, edge: float) -> Rect2:
 	return Rect2(center - extent * .5, extent)
 
 
-func _draw_portion_count(count: int) -> void:
+func _draw_portion_count(count: int, layer:CanvasItem) -> void:
 	var text := str(count)
 	const FONT_SIZE := 13
 	var font := ThemeDB.fallback_font
@@ -807,12 +838,36 @@ func _draw_portion_count(count: int) -> void:
 	var span := maxf(16.0, width + 7.0)
 	# Keep a fixed right margin when the number grows to two digits.
 	var badge := Rect2(Vector2(25.0 - span, -24.5), Vector2(span, 15.0))
-	draw_style_box(_portion_plate, badge)
+	layer.draw_style_box(_portion_plate, badge)
 	var baseline := Vector2(roundf(badge.get_center().x-width*.5), -12.0)
-	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color("#572878"))
+	layer.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color("#572878"))
 
+
+func _draw_native_art(layer:Node2D,calls:Array[Dictionary]) -> void:
+	for call in calls:
+		layer.draw_set_transform_matrix(call.transform)
+		layer.draw_texture_rect(call.texture,call.rect,false,call.tint)
+	layer.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func _draw_native_icons() -> void:
+	_draw_native_art(_native_icon_layer,_native_icon_calls)
+
+func _draw_native_drag() -> void:
+	_draw_native_art(_native_drag_layer,_native_drag_calls)
+
+func _draw_native_badges() -> void:
+	for call in _native_badge_calls:
+		_native_badge_layer.draw_set_transform_matrix(call.transform)
+		_draw_portion_count(call.count,_native_badge_layer)
+	_native_badge_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func _draw() -> void:
+	_native_icon_calls.clear()
+	_native_badge_calls.clear()
+	_native_drag_calls.clear()
+	_native_icon_layer.queue_redraw()
+	_native_badge_layer.queue_redraw()
+	_native_drag_layer.queue_redraw()
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
 	_draw_creature_health()
 	if is_instance_valid(owner_view.utility_artifacts) and owner_view.utility_artifacts.camera_change > 0.0:
@@ -864,6 +919,7 @@ func _draw() -> void:
 		if owner_view.tool_showcase_enabled:
 			var k := vitals_scale(get_viewport_rect().size)
 			draw_set_transform(screen(hub) - hub * k, 0, Vector2.ONE * k)
+			_native_icon_transform=Transform2D(0.0,Vector2.ONE*k,0.0,screen(hub)-hub*k)
 		for i in WHEEL_PAGE_SIZE:
 			var p := wheel_slot(hub,i)
 			var tool := wheel_tool(i)
@@ -885,6 +941,10 @@ func _draw() -> void:
 		var size := get_viewport_rect().size
 		var k := vitals_scale(size)
 		draw_set_transform(size * .5 - DESIGN * .5 * k, 0, Vector2.ONE * k)
+		_native_icon_transform=Transform2D(0.0,Vector2.ONE*k,0.0,size*.5-DESIGN*.5*k)
+		var modal_rect:=_native_icon_transform*CATALOG_BOUNDS
+		_native_icon_calls=_native_icon_calls.filter(func(call):return not modal_rect.intersects(call.transform*call.rect))
+		_native_badge_calls=_native_badge_calls.filter(func(call):return not modal_rect.has_point(call.transform.origin))
 		draw_catalog()
 	if not dragged_item.is_empty():
 		draw_set_transform(Vector2.ZERO)
@@ -901,7 +961,8 @@ func _draw() -> void:
 		if ghost != null:
 			var held_center := drag_screen-Vector2(0,drag_world_lift*drag_world_blend)
 			draw_set_transform(held_center,drag_tilt+drag_world_rotation*drag_world_blend)
-			draw_texture_rect(ghost,_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),false,Color.WHITE)
+			var rotation:=drag_tilt+drag_world_rotation*drag_world_blend
+			_native_drag_calls.append({"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"tint":Color.WHITE})
 			draw_set_transform(Vector2.ZERO)
 	if surveying:
 		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
@@ -1013,7 +1074,7 @@ func draw_vital_bar(bar: Rect2, c: Color, fraction: float) -> void:
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
 	var maxs: Array = owner_view.max_vitals()
-	draw_texture_rect(VITAL_SHADOW, Rect2(0, 0, 400, 142), false, VITAL_SHADOW_TINT)
+	draw_texture_rect(_vital_shadow,Rect2(-35,-25,458,169),false,VITAL_SHADOW_TINT)
 	draw_portrait()
 	for i in 3:
 		var row := vital_row_rect(i)
@@ -1166,7 +1227,14 @@ func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: fl
 		return
 	var dims := tex.get_size()
 	var icon := dims * (edge / maxf(dims.x,dims.y))
-	draw_texture_rect(tex,Rect2(center - icon * .5,icon),false,Color(1,1,1,opacity))
+	var rect:=Rect2(center-icon*.5,icon)
+	var tint:=Color(1,1,1,opacity)
+	# Wand/prism already have the approved crisp treatment; other symbols
+	# use full-resolution pixel footprint integration (not a resized texture).
+	if id in ["wand","prism"]:
+		draw_texture_rect(tex,rect,false,tint)
+	else:
+		_native_icon_calls.append({"texture":tex,"rect":rect,"transform":_native_icon_transform,"tint":tint})
 
 
 func draw_prism_tool(center: Vector2, radius: float) -> void:
@@ -1179,6 +1247,7 @@ func draw_prism_tool(center: Vector2, radius: float) -> void:
 func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
 	var k := vitals_scale(get_viewport_rect().size)
 	draw_set_transform(tool_center() + offset * k, 0, Vector2.ONE * (k * factor))
+	_native_icon_transform=Transform2D(0.0,Vector2.ONE*(k*factor),0.0,tool_center()+offset*k)
 
 
 func draw_tools() -> void:

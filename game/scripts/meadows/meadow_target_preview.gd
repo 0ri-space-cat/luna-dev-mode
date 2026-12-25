@@ -21,9 +21,9 @@ func present(art: Sprite2D, color: Color, body_scale: float) -> void:
 	present_fixed(art, color, stroke_width(body_scale))
 
 
-func present_spectral(art:Sprite2D) -> void:
+func present_spectral(art:Sprite2D,body_scale:float=1.0) -> void:
 	_ink.set_shader_parameter(&"spectral_mode",true)
-	present_fixed(art,Color.WHITE,4.0,.13)
+	present_fixed(art,Color.WHITE,clampf(4.0*sqrt(maxf(.1,body_scale)),1.4,4.0),.13)
 
 
 func present_glow(art: Sprite2D, body_scale: float, night: float = 0.0) -> void:

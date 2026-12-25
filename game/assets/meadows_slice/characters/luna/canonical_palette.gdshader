@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 render_mode unshaded;
@@ -173,24 +174,32 @@ void fragment() {
 		float edge = smoothstep(0.0, 3.0, min(dist.x, dist.y));
 		sample_uv -= drift * TEXTURE_PIXEL_SIZE * (idle_weight * edge);
 	}
-	vec4 c = texture(TEXTURE, sample_uv);
+	vec2 native_sample_uv = sample_uv;
+	vec4 native_sample_bounds = cel_uv_bounds;
+	#include "res://assets/meadows_slice/fx/native_source_sampling.gdshaderinc"
+	vec4 c = native_color;
+	sample_uv = native_sample_uv;
 	if (ink_finish > 0.0 && c.a > 0.0) {
 		vec2 tap = TEXTURE_PIXEL_SIZE * 0.90;
+		float filtered_alpha = c.a;
 		c = refine_line(c,
 			texture(TEXTURE, sample_uv - vec2(0.0, tap.y)),
 			texture(TEXTURE, sample_uv + vec2(0.0, tap.y)),
 			texture(TEXTURE, sample_uv + vec2(tap.x, 0.0)),
 			texture(TEXTURE, sample_uv - vec2(tap.x, 0.0)), ink_finish);
+		c.a = mix(c.a, filtered_alpha, smoothstep(4.0, 12.0, native_footprint));
 	}
 	if ((edge_clarity > 0.0 || line_relief > 0.0) && c.a > 0.0) {
 		vec2 tap = TEXTURE_PIXEL_SIZE * 1.38;
 		vec2 lo = cel_uv_bounds.xy + TEXTURE_PIXEL_SIZE * 0.5;
 		vec2 hi = cel_uv_bounds.zw - TEXTURE_PIXEL_SIZE * 0.5;
+		float filtered_alpha = c.a;
 		c = balance_edges(c,
 			texture(TEXTURE, clamp(sample_uv - vec2(0.0,tap.y),lo,hi)),
 			texture(TEXTURE, clamp(sample_uv + vec2(0.0,tap.y),lo,hi)),
 			texture(TEXTURE, clamp(sample_uv + vec2(tap.x,0.0),lo,hi)),
 			texture(TEXTURE, clamp(sample_uv - vec2(tap.x,0.0),lo,hi)));
+		c.a = mix(c.a, filtered_alpha, smoothstep(4.0, 12.0, native_footprint));
 	}
 	if (idle_weight > 0.0 && lens_a.z > 0.0) {
 		vec2 point = sample_uv / TEXTURE_PIXEL_SIZE;
@@ -264,5 +273,6 @@ void fragment() {
 		float aa = max(fwidth(distance_to_rim) * 0.55, 0.15);
 		COLOR.a *= 1.0 - smoothstep(-aa, aa, distance_to_rim);
 	}
+	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, portal_world.y);
 }

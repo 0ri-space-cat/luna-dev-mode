@@ -429,7 +429,7 @@ func mount_hero(body: Body) -> void:
 	body.add_child(visual)
 	hero_art[body.entity_id]=visual
 	if is_instance_valid(view.daylight):view.daylight.present()
-	visual.body_visual_size=float(body.get_parameter("size"))
+	visual.body_visual_size=body.body_size
 	visual._sprite.modulate=body.get_parameter("color")
 	# Stable per-instance variation; independently seeded wandering brains,
 	# even when several copies wake up in the same frame after loading.
@@ -890,7 +890,7 @@ func tick(_dt: float) -> void:
 		var body: Body=view.entities.get_entity(id)
 		if not is_instance_valid(body) or body==view.actor:continue
 		var visual: HeroArt=hero_art[id]
-		visual.body_visual_size=float(body.get_parameter("size"))
+		visual.body_visual_size=body.body_size
 		visual._sprite.modulate=body.get_parameter("color")
 		var facing:=Vector2.ZERO
 		if body.has_meta(&"temporal_facing"):

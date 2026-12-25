@@ -26,6 +26,9 @@ func _test():
 	await physics_frame
 	var hud=w.hud
 	var colors:Dictionary={}
+	assert(hud._native_icon_layer.texture_filter==CanvasItem.TEXTURE_FILTER_LINEAR)
+	assert(hud._native_icon_layer.material.shader.resource_path.ends_with("native_icon_sampling.gdshader"))
+	assert(hud._vital_shadow.width==1024 and hud._vital_shadow.fill==GradientTexture2D.FILL_RADIAL)
 	for id in hud.available_tools:
 		assert(hud.TOOL_GLASS_BY_ID.has(id),id)
 		var tint:Color=hud.tool_glass(id)
@@ -33,6 +36,9 @@ func _test():
 		colors[tint]=id
 		assert(hud.activate_tool(id))
 		assert(hud.active_tool()==id)
+		if id not in ["wand","tamagotchi","tamagotchi-care"]:
+			var source:Texture2D=Showcase.PRISM if id=="prism" else load(Showcase.ROOT+id+".webp")
+			assert(hud.showcase_tool_art(id)==source and source.get_size()==hud.showcase_tool_art(id).get_size(),id)
 		await frames(2)
 		if id in ["wand","hourglass","laptop","catalog","time-button","stamp","tamagotchi","bestiary"]:
 			await snap("slot-"+id)
@@ -64,6 +70,15 @@ func _test():
 		hud.wheel_open=false
 		hud.queue_redraw()
 		await frames(2)
+	hud.catalog_open=true
+	hud.queue_redraw()
+	await frames(5)
+	await snap("catalog")
+	hud.catalog_open=false
+	hud.bag_open=true
+	hud.queue_redraw()
+	await frames(5)
+	await snap("inventory")
 	print("MEADOWS TOOL GLASS OK: distinct shared palette, actual equipment and wheel selection at ",root.size," @",hz)
 	w.queue_free()
 	await process_frame

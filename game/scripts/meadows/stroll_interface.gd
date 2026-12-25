@@ -43,6 +43,8 @@ const CatSprite = preload("res://scripts/meadows/meadow_cat_visual.gd")
 var qa_placeholder_cat := false
 const PinkRain = preload("res://scripts/meadows/pink_rain.gd")
 const TargetPreview = preload("res://scripts/meadows/meadow_target_preview.gd")
+const WandGlitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
+var _wand_glitch:=WandGlitch.new()
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
 const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
@@ -1980,6 +1982,7 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 	return obstacles
 
 func close_target() -> void:
+	_wand_glitch.clear()
 	if is_instance_valid(reflected_cast):reflected_cast.clear_lease()
 	var body := entities.get_entity(_target) as EntityBody
 	if is_instance_valid(body) and _size_springs.has(body):
@@ -2115,7 +2118,10 @@ func _resolve_wand_size(body: EntityBody, dial: float, policy: Dictionary, field
 
 
 func _shown_body_size(body: EntityBody) -> float:
-	return float(_size_springs[body]["shown"]) if _size_springs.has(body) else body.body_size
+	if not _size_springs.has(body):return body.body_size
+	var state:Dictionary=_size_springs[body]
+	var shown:=float(state["shown"])
+	return body._active_body_size(shown) if state["art"] is FaunaSprite else shown
 
 
 func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
@@ -2143,6 +2149,8 @@ func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
 func _step_wand_sizes(dt: float) -> void:
 	var edited := entities.get_entity(_target) as EntityBody if editor.visible else null
 	var visual := _visual_for_target(_target) if editor.visible and _target not in ["","PORTRAIT"] else null
+	if editor.visible and hud.active_tool()=="wand" and is_instance_valid(visual):_wand_glitch.present(visual,dt)
+	else:_wand_glitch.clear()
 	var editing_fauna := visual is FaunaSprite or visual is CatSprite
 	if editing_fauna:
 		var raw: Variant = editor.pending.get("size")

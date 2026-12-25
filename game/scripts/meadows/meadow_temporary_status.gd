@@ -101,7 +101,7 @@ func present(body:Node,art:Sprite2D,paint:Rect2,active:Array[String],zoom:Vector
 	scale=Vector2(1.0/maxf(zoom.x,.05),1.0/maxf(zoom.y,.05))
 	states=active.duplicate()
 	local_badge_center=position
-	contour.present_spectral(art)
+	contour.present_spectral(art,body.body_size)
 	show()
 	queue_redraw()
 

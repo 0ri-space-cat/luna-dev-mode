@@ -141,7 +141,7 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	if kind == "cat":
 		pending.scale = Vector2.ONE * CatSprite.BASE_SCALE * child_size
 		pending.position.y -= CatSprite.FOOT_Y * child_size
-		pending.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pending.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	else:
 		var crop := Rect2(pending.texture.get_image().get_used_rect())
 		pending.offset = pending.texture.get_size()*.5 - crop.position - Vector2(.51,.97)*crop.size
