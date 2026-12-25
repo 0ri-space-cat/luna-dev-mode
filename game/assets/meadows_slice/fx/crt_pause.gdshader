@@ -13,9 +13,15 @@ float signal_noise(vec2 p) {
 }
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	float center = mix(-0.09, 1.09, clamp(elapsed / sweep_seconds, 0.0, 1.0));
+	// A single rolling TV scan acquires the frozen picture from top to bottom.
+	// Keep the original world visible ahead of the scan. Only the presentation
+	// is delayed: the simulation is paused immediately by the editor.
+	float duration = hacking ? 0.66 : sweep_seconds;
+	float t = clamp(elapsed / duration, 0.0, 1.0);
+	float center = mix(-0.16, 1.16, t);
 	float offset = (uv.y - center) * 29.0;
-	float band = exp(-offset * offset) * (1.0 - step(sweep_seconds, elapsed));
+	float band = exp(-offset * offset) * (1.0 - step(duration, elapsed));
+	float acquired = hacking ? 1.0 - smoothstep(center - 0.085, center + 0.085, uv.y) : 1.0;
 	float y = uv.y / SCREEN_PIXEL_SIZE.y;
 	float shift = band * (sin(y * 1.55 + elapsed * 25.0) * 5.0 + sin(y * 0.38 + elapsed * 14.0) * 4.0);
 	float px = SCREEN_PIXEL_SIZE.x * strength * (hacking ? 0.68 : 1.0);
@@ -45,5 +51,10 @@ void fragment() {
         scene = mix(scene, vec3(0.68, 0.88, 1.0), strength * 0.34);
         scene += strength * (grit * 0.054 - scan * 0.042 + line * 0.092);
     }
-    COLOR = vec4(clamp(scene, 0.0, 1.0),1.0);
+    // Local cyan sync edge (not a full-screen flash). The approved static
+	// grade and interference are unchanged once the wave has crossed.
+	vec3 raw = textureLod(world_screen, uv, 0.0).rgb;
+	float edge = hacking ? band * 0.055 * strength : 0.0;
+	vec3 result = mix(raw, scene, acquired) + vec3(0.45, 0.8, 1.0) * edge;
+	COLOR = vec4(clamp(result, 0.0, 1.0), 1.0);
 }
