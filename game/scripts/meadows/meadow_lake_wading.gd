@@ -15,6 +15,15 @@ var surfaces: Array[Dictionary]=[]
 var phase:=0.0
 func _ready() -> void: z_index=4
 
+static func visual_depth(body: Node) -> float:
+	if not is_instance_valid(body) or body.stowed or body.motion.elevation>=3.5 or not Geometry.water_touch(body.position) or body._is_dry(body.position,body.motion.elevation):return 0.0
+	return minf(Geometry.depth_at(body.position)*.92,64.0*body.body_size)
+
+static func surface_point(body: Node) -> Vector2:
+	# The ripple must meet the SAME projected waterline as the submerged cel,
+	# not its invisible ground-foot anchor below the surface.
+	return body.global_position-Vector2(0,body.motion.elevation+visual_depth(body))
+
 func present(view: Node,dt: float) -> void:
 	if not is_instance_valid(view):return
 	# Keep the environment frozen when the editor pauses the game.
@@ -30,11 +39,9 @@ func present(view: Node,dt: float) -> void:
 		if not is_instance_valid(art):continue
 		var mat:=art.material as ShaderMaterial
 		if mat==null or mat.shader==null or not SUPPORTED.has(mat.shader.resource_path):continue
-		var target:=0.0
-		if not b.stowed and b.motion.elevation<3.5 and Geometry.water_touch(b.position) and not b._is_dry(b.position,b.motion.elevation):
-			# The art is larger than the collision body; use a continuous visual
-			# waterline, bounded for tiny and giant bodies alike.
-			target=minf(Geometry.depth_at(b.position)*.92,64.0*b.body_size)
+		# The art is larger than the collision body; use a continuous visual
+		# waterline, bounded for tiny and giant bodies alike.
+		var target:=visual_depth(b)
 		var depth:=move_toward(float(depths.get(id,target)),target,step*145.0)
 		if not Geometry.ART.has_point(b.position) or b.stowed or b.motion.elevation>=3.5:depth=0.0
 		depths[id]=depth

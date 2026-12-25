@@ -269,7 +269,7 @@ func _start_birth(body: Body,exit: Vector2) -> void:
 	birth_egress[body.entity_id]={"age":0.0,"exit":[exit.x,exit.y]}
 	body.set_meta(&"meadow_lake_birth_drive",Vector2.ZERO)
 	# Suppress ordinary autonomous motion until water releases the copy.
-	_copy_fx(body.position)
+	_copy_fx(Wading.surface_point(body))
 	if is_instance_valid(wading):wading.present(view,0.0)
 
 func _finish_birth(id: String,body: Body) -> void:
@@ -397,7 +397,7 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 	if living:
 		last_birth_points[source.entity_id]=point
 		_start_birth(copy,birth.exit)
-		_copy_fx(contact)
+		_copy_fx(Wading.surface_point(source))
 	else:_copy_fx(contact,copy.position,view._visual_for_target(copy.entity_id))
 	return copy
 
@@ -834,7 +834,7 @@ func tick(_dt: float) -> void:
 	for id in newly_wet:
 		if id!=copied_id:
 			var body: Body=view.entities.get_entity(id)
-			if is_instance_valid(body):_copy_fx(body.position)
+			if is_instance_valid(body):_copy_fx(Wading.surface_point(body) if body.record.category in ["player","fox","turtle","emot"] else body.position)
 	_tick_clone_acts(maxf(0.0,_dt))
 	dual=_controlled_count()>1
 	for id in hero_art:
