@@ -83,7 +83,7 @@ const MEADOW_HACK_CLICK_REACH := 216.0 # Leaves room for the authored giant-size
 const DRAG_WAND := "WAND_TOOL"
 const DRAG_PREVIEW_PREFIX := "TOOL_PREVIEW/"
 const RESOURCE_MAX := 100.0
-const SELF_FIELDS := ["gravity_scale","speed","size","ai_enabled","control_source"]
+const SELF_FIELDS := ["gravity_scale","speed","size","ai_enabled","control_source","see_invisible"]
 const SPELL_NAMES := ["Огонь","Лёд","Молния","Ветер"]
 const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Карта","DONUT":"Пончик"}
 @export var qa_stone_enabled := false
@@ -1505,7 +1505,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 		return _click_edit(screen)
 	if hud.active_tool() == "tamagotchi-care":
 		return false
-	if is_instance_valid(utility_artifacts) and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
+	if is_instance_valid(utility_artifacts) and (utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
 		return true
 	return request_cast_at(screen)
 
@@ -1749,7 +1749,7 @@ func target_schema(id: String) -> Dictionary:
 		"LUNA","PORTRAIT":
 			var tabs: Dictionary={}
 			for field in SELF_FIELDS:
-				if field == "control_source" or not actor.can_edit_parameter(field):continue
+				if field == "control_source" or (field == "see_invisible" and id != "LUNA") or not actor.can_edit_parameter(field):continue
 				var spec:=parameters.get_spec("player",field).duplicate()
 				if spec.is_empty():continue
 				spec["value"]=actor.get_parameter(field)
@@ -2085,7 +2085,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	var slot: int = hud.slot_selected
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
 		if not keyboard and is_instance_valid(utility_artifacts) \
-				and (utility_artifacts.toggle_lantern() or utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
+				and (utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
 				or utility_artifacts.pull_item(screen)):
 			return true
 		return false # Wand casts route through Q, never a world click.

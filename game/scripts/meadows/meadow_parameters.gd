@@ -5,6 +5,11 @@ const GIANT_SIZE := 7.5
 const GIANT_FAUNA := ["fox","turtle"]
 
 
+func _init() -> void:
+	super._init()
+	register_parameter({"id":"see_invisible","label":"SEE_INVISIBLE","display_name":"Восприятие невидимого","kind":"bool","default":false,"categories":["player"],"hint":"Восприятие невидимого мира"})
+
+
 func get_spec(category: String, key: String) -> Dictionary:
 	var spec := super.get_spec(category,key)
 	if key == "size" and category in GIANT_FAUNA and not spec.is_empty():

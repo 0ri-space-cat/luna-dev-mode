@@ -90,8 +90,6 @@ func _test() -> void:
 	_key(KEY_ENTER)
 	assert(not tools.has_window())
 
-	# Start the lantern pass in a fresh copy of the playable scene. The
-	# chase above can leave the fox in a committed pounce.
 	world.queue_free()
 	await process_frame
 	world = Entry.instantiate()
@@ -106,38 +104,14 @@ func _test() -> void:
 	world.moon.direction = &"east"
 	_key(KEY_F)
 	assert(actor.has_passenger() and fox.is_carried_by(actor), "Pick up the fox with F.")
-	assert(world.hud.activate_tool("lantern"))
-	await process_frame
-	assert(not tools.lantern_sprite.visible and not tools.lantern_light.enabled)
-	_key(KEY_Q)
-	assert(actor.has_passenger() and not tools.lantern_on)
+	assert(world.hud.activate_tool("prism"))
+	assert(tools.antimemetic.awaken_sight_from_toffi())
 	_key(KEY_F)
-	assert(not actor.has_passenger() and not tools.lantern_on, "F releases independently of the selected lantern.")
-	for i: int in 50:
-		await physics_frame
-		if actor.motion.grounded:
-			break
-	assert(actor.motion.grounded)
-	# Hold the same camera framing across on/off proof frames.
-	world.cam.position_smoothing_enabled = false
-	await physics_frame
-	_key(KEY_Q)
-	await process_frame
-	assert(tools.lantern_on and tools.lantern_sprite.visible and tools.lantern_light.enabled)
-	await _capture("02-Фонарь-включен")
+	assert(not actor.has_passenger() and actor.get_parameter("see_invisible"))
 	assert(world.hud.activate_tool("wand"))
 	await process_frame
-	await process_frame
-	assert(not tools.lantern_sprite.visible and not tools.lantern_light.enabled)
-	assert(world.hud.activate_tool("lantern"))
-	await process_frame
-	await process_frame
-	assert(tools.lantern_light.enabled)
-	_key(KEY_Q)
-	await process_frame
-	assert(not tools.lantern_on and not tools.lantern_light.enabled)
-	await _capture("03-Фонарь-выключен")
-	print("MEADOWS LANTERN AND PACE OK — real buttons, movement, safe creature release and lamp tool switch")
+	assert(actor.get_parameter("see_invisible") and not world.hud.available_tools.has("lantern"))
+	print("MEADOWS PERCEPTION AND PACE OK — real buttons, movement, safe creature release and lasting sight")
 	world.queue_free()
 	await process_frame
 	quit(0)

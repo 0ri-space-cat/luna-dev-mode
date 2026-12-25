@@ -204,8 +204,6 @@ func enter(restoring := false) -> bool:
 		view.flute.cancel()
 		view.flute._hint.hide()
 	view._prism_glass.hide()
-	view.utility_artifacts.lantern_sprite.hide()
-	view.utility_artifacts.lantern_light.enabled = false
 	view._portal_hint.hide()
 	if is_instance_valid(view._turtle_palette_panel):
 		view._turtle_palette_panel.hide()

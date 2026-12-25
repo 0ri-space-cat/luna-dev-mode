@@ -47,15 +47,9 @@ func _test() -> void:
 	tools.clock_panel._buttons["NORMAL"].pressed.emit()
 	_key(world,KEY_ESCAPE)
 	assert(not tools.has_window() and world.world_clock.mode == "NORMAL")
-	assert(world.hud.activate_tool("lantern"))
-	await process_frame
-	await process_frame
-	assert(tools.lantern_sprite.visible and not tools.lantern_light.enabled)
-	_key(world,KEY_Q)
-	assert(tools.lantern_light.enabled and not tools.has_window())
-	await _capture("02 — Фонарь Тоффи")
-	_key(world,KEY_Q)
-	assert(not tools.lantern_light.enabled)
+	assert(not world.hud.activate_tool("lantern"))
+	assert(tools.antimemetic.awaken_sight_from_toffi())
+	assert(world.actor.get_parameter("see_invisible") and not tools.has_window())
 	assert(world.hud.activate_tool("compass"))
 	_key(world,KEY_Q)
 	await physics_frame
@@ -96,7 +90,7 @@ func _test() -> void:
 	await _capture("08 — Штамп реальности")
 	_key(world,KEY_ESCAPE)
 	assert(not tools.has_window() and world.pause_world.mode.is_empty())
-	print("MEADOWS ARTIFACTS OK — pace affects world not player, live lantern switch, scanner and care visual test modes")
+	print("MEADOWS ARTIFACTS OK — pace affects world not player, persistent innate perception, scanner and care visual test modes")
 	world.queue_free()
 	await process_frame
 	quit(0)

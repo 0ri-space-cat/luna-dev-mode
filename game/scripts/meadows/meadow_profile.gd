@@ -122,7 +122,7 @@ static func make(w: Node) -> Dictionary:
 		"recipes":u.brewing.learned.duplicate(),"brew_serial":u.brewing._serial,
 		"summon_serial":u.summons.serial,"summon_id":u.summons.live_id,
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
-		"gravity":u.gravity_index,"lantern":u.lantern_on,"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
+		"gravity":u.gravity_index,"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"portals":portals,
 		"eyes":w.observer.luna_eyes_open,"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
@@ -135,8 +135,12 @@ static func valid_envelope(d: Dictionary) -> bool:
 		if not d.get(key) is Array: return false
 	for key in ["capacity","tool","capsule","summon_id"]:
 		if not d.get(key) is String: return false
-	for key in ["map_visible","lantern","camera_locked","eyes"]:
+	for key in ["map_visible","camera_locked","eyes"]:
 		if not d.get(key) is bool: return false
+	if d.has("lantern") and not d.lantern is bool: return false
+	if d.has("sight_awakened") or d.has("see_invisible"):
+		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
+	elif not d.get("lantern") is bool: return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
@@ -229,6 +233,15 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 static func restore(w: Node,d: Dictionary) -> bool:
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts): return false
 	var u = w.utility_artifacts
+	# Legacy handheld visibility migrates to innate perception, never to light.
+	d = d.duplicate(true)
+	if not d.has("see_invisible"):
+		d.sight_awakened = d.lantern or d.encounters.has("emot")
+		d.see_invisible = d.sight_awakened
+	if d.tool == "lantern": d.tool = "wand"
+	for i in d.favorites.size():
+		if d.favorites[i] == "lantern": d.favorites[i] = ""
+	d.ground.erase("lantern")
 	if not Clock.new().restore(d.clock) or not DiaryModel.new().restore(d.diary): return false
 	var states: Variant = d.world.get("entities")
 	if not states is Array or states.size()>w._entity_limit(): return false
@@ -424,7 +437,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u._encountered.clear()
 	for id in d.encounters:
 		u._encountered[id]={"id":id,"label":d.encounters[id],"encountered":true,"icon":Icons.species(id),"portrait":null,
-			"description":{"fox":"На прогулке часто останавливается принюхаться.","turtle":"Неторопливо обходит поляну и отдыхает у берега.","emot":"Эфирное существо. Находится здесь и без Фонаря, но не удерживается в восприятии."}.get(id,""),"traits":[]}
+			"description":{"fox":"На прогулке часто останавливается принюхаться.","turtle":"Неторопливо обходит поляну и отдыхает у берега.","emot":"Эфирное существо. Оно всегда здесь, даже когда его невозможно увидеть."}.get(id,""),"traits":[]}
 		for b_id in ids:
 			if ids[b_id].category==id:
 				var art = w._visual_for_target(b_id)
@@ -443,7 +456,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w._ground_wand.show()
 	u.refresh_tool_appearance()
 	u.gravity_index=int(d.gravity)
-	u.lantern_on=d.lantern
+	if not w.actor.set_parameter("see_invisible",d.see_invisible): return false
+	u.antimemetic.sight_awakened=d.sight_awakened
 	u.camera_locked=d.camera_locked
 	if not w.access.set_wand_mode(d.get("wand_mode","DEVELOPER" if w.developer_demo else "PLAYFUL")): return false
 	w.window_limit=d.get("window_limit",true)
@@ -456,6 +470,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if is_instance_valid(w.notebook) and not w.notebook.restore_profile(d.scripts): return false
 	if not d.room.is_empty() and not w.luna_door.restore_room(point(d.room.position),d.room.motion): return false
 	u.antimemetic.ensure_residents()
+	u.antimemetic.present(0.0)
 	return true
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:

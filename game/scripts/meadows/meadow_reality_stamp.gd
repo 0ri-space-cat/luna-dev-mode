@@ -26,7 +26,7 @@ func _init(owner: Node, service) -> void:
 	view = owner
 	bank = service
 	# All outdoor painted scenery can receive the same real Godot light.
-	# Keep layer 1 for the ordinary lamp and lantern.
+	# Keep layer 1 for the ordinary lamp.
 	for art: Sprite2D in view._daylight_backgrounds + view._fall_frames:
 		art.light_mask |= WORLD_GLOW_MASK
 	if is_instance_valid(view.tree_visual):

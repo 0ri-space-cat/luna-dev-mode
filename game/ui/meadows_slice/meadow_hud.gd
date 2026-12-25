@@ -47,7 +47,7 @@ const CATALOG_NAMES := {
 	"prism":"Призма", "gravity-gun":"Гравипушка", "portal-gun":"Портал-ган",
 	"compass":"Грави-компас", "camera":"Камера", "laptop":"Ноутбук",
 	"hourglass":"Песочные\nчасы", "time-button":"Кнопка\nвремени", "mia-lab":"Лаборатория",
-	"lantern":"Фонарь", "catalog":"Каталог", "luna-door":"Дверь",
+	"catalog":"Каталог", "luna-door":"Дверь",
 	"tamagotchi":"Покебол", "tamagotchi-care":"Тамагочи", "bestiary":"Бестиарий", "stamp":"Штамп", "flute":"Флейта", "scanner":"Сканер",
 }
 # Same item/abilities for every profile; approved names and art are presentation only.

@@ -11,6 +11,8 @@ const COMMAND := "SET TIME NIGHT"
 const IRIDESCENCE = preload("res://assets/meadows_slice/world/antimemetic/emot_iridescence.gdshader")
 var view: Node
 var age := 0.0
+var sight_awakened := false
+signal sight_awakened_by_toffi
 
 class Inscription extends Node2D:
 	func _draw() -> void:
@@ -74,22 +76,31 @@ func mount(body: Body) -> void:
 func art_for(body: Body) -> Sprite2D:
 	return body.get_meta(&"antimemetic_art",null) as Sprite2D if is_instance_valid(body) else null
 
-func can_perceive(body: Body, channel: bool) -> bool:
+# Narrative event; Toffi’s scene can call this once, independently of any tool.
+func awaken_sight_from_toffi() -> bool:
+	if sight_awakened or not is_instance_valid(view.actor): return false
+	if not view.actor.set_parameter("see_invisible",true): return false
+	sight_awakened = true
+	present(0.0)
+	sight_awakened_by_toffi.emit()
+	return true
+
+func can_perceive(body: Body) -> bool:
 	if not is_instance_valid(body) or body.stowed or not is_instance_valid(view.actor): return false
 	var actor: Body = view.actor
 	var source := Vector3(actor.position.x,actor.position.y,actor.motion.elevation+30.0)
 	var target := Vector3(body.position.x,body.position.y,body.motion.elevation+18.0)
-	return Perception.perceived(view.observer.luna_eyes_open,channel,
+	return Perception.perceived(view.observer.luna_eyes_open,actor.get_parameter("see_invisible")==true,
 		actor.get_world_location_id()==body.get_world_location_id(), actor.position.distance_to(body.position),
 		Body.segment_clears_walls(source,target,view._walls),not actor.stowed and not view._underside_figure_active)
 
-func present(dt: float, channel: bool) -> void:
+func present(dt: float, view_enabled := true) -> void:
 	age += maxf(dt,0.0)
 	for id: String in [EMOT,MONOLITH]:
 		var body := view.entities.get_entity(id) as Body
 		var art := art_for(body)
 		if art == null: continue
-		var seen := can_perceive(body,channel)
+		var seen := view_enabled and can_perceive(body)
 		body.visible = seen
 		if id == EMOT:
 			var size := body.body_size/1.3

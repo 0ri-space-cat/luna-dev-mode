@@ -31,7 +31,7 @@ func _test() -> void:
 	root.add_child(scene)
 	await physics_frame
 	assert(scene.tool_showcase_enabled and scene.hud.available_tools == Tools.IDs)
-	assert(scene.hud.available_tools.size() == 19)
+	assert(scene.hud.available_tools.size() == 18)
 	for id: String in Tools.IDs:
 		if id != "wand":
 			assert(Tools.visual(id) != null, id)
@@ -39,7 +39,7 @@ func _test() -> void:
 	assert(hud.active_tool() == "wand")
 	assert(hud.catalog_label("wand") == "Палочка Луны")
 	assert(hud.catalog_label("camera") == "Камера" and hud.catalog_label("stamp") == "Штамп")
-	assert(hud.catalog_label("lantern") == "Фонарь" and hud.catalog_label("catalog") == "Каталог")
+	assert(not hud.available_tools.has("lantern") and hud.catalog_label("catalog") == "Каталог")
 	assert(hud.catalog_label("laptop") == "Ноутбук" and hud.catalog_label("mia-lab") == "Лаборатория")
 	assert(is_equal_approx(hud.diary_rect().get_center().x,hud.PORTRAIT_CENTER.x * hud.vital_block_scale()))
 	assert(hud.diary_rect().position.y > (hud.PORTRAIT_CENTER.y + hud.PORTRAIT_RADIUS) * hud.vital_block_scale())
@@ -76,23 +76,23 @@ func _test() -> void:
 	scene._input(_mouse(center,false))
 	assert(not hud.wheel_open and hud.catalog_open)
 	# Last two open slots accept stars; the next outline can't pin until one is removed.
-	for index: int in [10,11,12]:
+	for index: int in [9,10,11]:
 		var star: Vector2 = hud.catalog_star(hud.catalog_tile(index)).get_center()
 		star = root.get_visible_rect().size * .5 + (star - Vector2(640,360)) * hud.vitals_scale(root.get_visible_rect().size)
 		scene._input(_mouse(star,true))
 		scene._input(_mouse(star,false))
-	assert(hud.favorites.has("lantern") and hud.favorites.has("catalog") and not hud.favorites.has("luna-door"))
+	assert(hud.favorites.has("mia-lab") and hud.favorites.has("catalog") and not hud.favorites.has("luna-door"))
 	assert(hud.active_tool() == "wand" and hud.catalog_open)
 	if not qa.is_empty():
 		await _capture(qa + "/catalog.png")
-	var release_star: Vector2 = hud.catalog_star(hud.catalog_tile(11)).get_center()
+	var release_star: Vector2 = hud.catalog_star(hud.catalog_tile(10)).get_center()
 	release_star = root.get_visible_rect().size * .5 + (release_star - Vector2(640,360)) * hud.vitals_scale(root.get_visible_rect().size)
 	scene._input(_mouse(release_star,false))
 	assert(hud.favorites.has("catalog"), "An unmatched release must not toggle a favorite")
 	scene._input(_mouse(release_star,true))
 	scene._input(_mouse(release_star,false))
 	assert(not hud.favorites.has("catalog") and hud.catalog_open)
-	var door: Vector2 = hud.catalog_tile(12).get_center()
+	var door: Vector2 = hud.catalog_tile(11).get_center()
 	door = root.get_visible_rect().size * .5 + (door - Vector2(640,360)) * hud.vitals_scale(root.get_visible_rect().size)
 	scene._input(_mouse(door,true))
 	scene._input(_mouse(door,false))
@@ -150,10 +150,10 @@ func _test() -> void:
 				break
 			if scene._place_showcase_tool(examples[used],actor_pos+v,height):
 				used += 1
-		hud.tool_index = hud.available_tools.find("lantern")
+		hud.tool_index = hud.available_tools.find("catalog")
 		await create_timer(.22).timeout
 		await _capture(qa + "/ground.png")
-	print("MEADOWS TOOL SHOWCASE OK — 16 full-size approved silhouettes, eight favorites, independent center and catalog, preview drop/pickup")
+	print("MEADOWS TOOL SHOWCASE OK — all current full-size approved silhouettes, eight favorites, independent center and catalog, preview drop/pickup")
 	scene.queue_free()
 	await process_frame
 	quit()

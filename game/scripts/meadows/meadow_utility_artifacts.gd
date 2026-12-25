@@ -31,13 +31,6 @@ const Recipes = preload("res://scripts/runtime2d/alchemy_recipes_2d.gd")
 const Vial = preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
 const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
-# Lantern sprite centers, with the top of the handle at the visible palm.
-const LANTERN_CENTERS := {
-	&"east": Vector2(4,-72), &"south_east": Vector2(35,-72), &"south": Vector2(30,-66),
-	&"south_west": Vector2(-33,-65), &"west": Vector2(-5,-72),
-	&"north_west": Vector2(-27,-73), &"north": Vector2(30,-85), &"north_east": Vector2(25,-73),
-}
-
 var view: Node
 var clock_panel := Glass.new()
 var scanner_panel := Scanner.new()
@@ -71,15 +64,12 @@ var _tama_review_care: CareModel
 var _tama_review_health := 0
 const Antimemetic = preload("res://scripts/meadows/meadow_antimemetic.gd")
 var antimemetic := Antimemetic.new()
-var lantern_on := false
 var rewind_motion := MotionRewind.new()
 var camera_locked := false
 var gravity_index := 0
 var compass_feedback := 0.0
 var camera_change := 0.0
 var _pull_cooldown := 0.0
-var lantern_sprite := Sprite2D.new()
-var lantern_light := PointLight2D.new()
 var _scanner_hud_visible := true
 var _qa_preview := ""
 
@@ -126,18 +116,9 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	scanner_panel.canceled.connect(_dismiss_scanner)
 	tama_shell.dismissed.connect(_dismiss_tama)
 	tama_creation.dismissed.connect(_close_preview)
-	lantern_sprite.texture = Tools.visual("lantern")
-	lantern_sprite.hide()
-	lantern_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	view.moon.add_child(lantern_sprite)
-	lantern_light.texture = _halo()
-	lantern_light.color = Color("#d6f19b")
-	lantern_light.energy = .55
-	lantern_light.texture_scale = .83
-	lantern_light.enabled = false
-	lantern_sprite.add_child(lantern_light)
-	lantern_light.add_to_group(&"surface_illumination")
 	var switches := OS.get_cmdline_user_args()
+	if "--qa-awaken-sight" in switches and view.developer_demo:
+		antimemetic.awaken_sight_from_toffi.call_deferred()
 	if "--qa-scanner-ui" in switches and view.developer_demo:
 		_open_scanner_review.call_deferred()
 	elif "--qa-tamagotchi-create" in switches:
@@ -348,7 +329,7 @@ func _observe_fauna() -> void:
 			"icon":Icons.species(kind),"portrait":art.texture,
 			"description":{"fox":"На прогулке часто останавливается принюхаться.",
 				"turtle":"Неторопливо обходит поляну и отдыхает у берега.",
-				"deerfox":"Редкий зверёк Больших Лугов, связанный со звёздами.","emot":"Эфирное существо. Находится здесь и без Фонаря, но не удерживается в восприятии."}.get(kind,""),
+				"deerfox":"Редкий зверёк Больших Лугов, связанный со звёздами.","emot":"Эфирное существо. Оно всегда здесь, даже когда его невозможно увидеть."}.get(kind,""),
 			"traits":["Звёздный мост"] if kind == "deerfox" else []}
 
 
@@ -446,43 +427,12 @@ func press_time_button() -> bool:
 	return true # Consume the press even when safe local history is not available.
 
 
-func toggle_lantern() -> bool:
-	if not _lantern_in_hand() or not view._can_use_scene_controls():
-		return false
-	lantern_on = not lantern_on
-	_sync_lantern()
-	antimemetic.present(0.0,lantern_light.enabled)
-	return true
-
-
 func step(dt := 0.0) -> void:
 	reality_stamp.present_glow()
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
 		clock_panel.hide()
-	_sync_lantern()
-	antimemetic.present(dt, lantern_light.enabled)
+	antimemetic.present(dt)
 	_observe_fauna()
-
-
-func _lantern_in_hand() -> bool:
-	# Leave E available for releasing a carried creature while the light is stowed.
-	return not view.actor.stowed and view.hud.active_tool() == "lantern" and view.tool_is_carried("lantern") \
-		and view._target.is_empty() and not view.actor.is_riding() and not view.actor.has_passenger()
-
-
-func _sync_lantern() -> void:
-	var held := _lantern_in_hand()
-	lantern_sprite.visible = held
-	lantern_light.enabled = held and lantern_on
-	if not held:
-		return
-	var ratio: float = view.actor.get_parameter("size")
-	var grip: Vector2 = LANTERN_CENTERS.get(view.moon.direction,Vector2(30,-66))
-	lantern_sprite.position = grip * ratio - Vector2(0,view.actor.motion.elevation)
-	lantern_sprite.scale = Vector2.ONE * (25.0 * ratio / maxf(lantern_sprite.texture.get_width(),lantern_sprite.texture.get_height()))
-	lantern_sprite.self_modulate = Color("#fff9ce") if lantern_on else Color("#bcac9a")
-	# PointLight must not shrink with the art's pixel scale.
-	lantern_light.scale = Vector2.ONE / lantern_sprite.scale.x
 
 
 func _halo() -> GradientTexture2D:

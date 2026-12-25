@@ -92,22 +92,11 @@ func _test() -> void:
 	key(KEY_V,false)
 	await frames(22)
 	assert(cover()>.97)
-	# A real movable tool obscures the sign locally, even though the night is unchanged.
-	move(world.actor,Vector2(372,205))
-	assert(world.hud.activate_tool("lantern"))
-	world.moon.direction=&"east"
-	key(KEY_Q,true)
-	key(KEY_Q,false)
+	# Innate perception does not emit light or conceal musical ink.
+	assert(tools.antimemetic.awaken_sight_from_toffi())
 	await frames(22)
-	print("lit ink ",cover(), " light ",tools.lantern_light.global_position, " alpha ",sign.ink_alpha)
-	assert(tools.lantern_light.enabled and cover()<.80 and sign.ink_alpha[2]<.15)
-	await capture("04-lantern")
-	key(KEY_Q,true)
-	key(KEY_Q,false)
-	await frames(22)
-	assert(not tools.lantern_light.enabled and cover()>.97)
-	await capture("04b-rediscovered")
-	# A second source (not the lantern tool flag) controls the same surface.
+	assert(cover()>.97)
+	# A second physical source controls the same surface.
 	move(world.actor,Vector2(515,280))
 	move(lamp,Vector2(850,350))
 	move(fox,Vector2(382,330))
@@ -123,7 +112,7 @@ func _test() -> void:
 	# Prove the shared sampler works independently of the clock, for a dark cave
 	# at midday and the same exact radial light at a distant or disabled position.
 	var local := PointLight2D.new()
-	local.texture=tools.lantern_light.texture
+	local.texture=tools.reality_stamp._lamp_light.texture
 	local.energy=.85
 	world.add_child(local)
 	local.position=sign.global_position
@@ -162,5 +151,5 @@ func _test() -> void:
 	assert(actual_sign.visible and actual_sign.phrase==Music.PHRASES["M11"])
 	host.queue_free()
 	await process_frame
-	print("MEADOWS DARK MUSIC OK: real clock, existing M11, prism independent, eyes, lantern, transferable GLOW, local exposure")
+	print("MEADOWS DARK MUSIC OK: real clock, existing M11, prism independent, eyes, independent innate sight, transferable GLOW, local exposure")
 	quit(0)

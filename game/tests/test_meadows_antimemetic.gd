@@ -46,13 +46,27 @@ func _test() -> void:
 	e.set_parameter("behavior_mode","IDLE")
 	world.cam.position_smoothing_enabled=false
 	world.moon.direction=&"east"
-	assert(world.hud.activate_tool("lantern"))
+	assert(not world.hud.activate_tool("lantern"))
+	assert(world.actor.get_parameter("see_invisible")==false)
 	await frames(5)
 	assert(not e.visible and not s.visible)
+	# An ordinary physical lamp can illuminate without granting perception.
+	var lamp: PointLight2D = u.reality_stamp._lamp_light
+	var source: Dictionary = {"enabled":lamp.enabled,"position":lamp.position}
+	lamp.enabled=true
+	lamp.global_position=e.global_position
+	u.antimemetic.present(0.0)
+	assert(not e.visible and not s.visible)
+	lamp.enabled=source.enabled
+	lamp.position=source.position
 	await capture("01-hidden")
-	key(KEY_Q)
+	assert(u.antimemetic.awaken_sight_from_toffi())
+	assert(not u.antimemetic.awaken_sight_from_toffi())
 	await frames(5)
-	assert(e.visible and s.visible and u.lantern_on)
+	assert(e.visible and s.visible and world.actor.get_parameter("see_invisible"))
+	assert(world.hud.activate_tool("prism"))
+	await frames(5)
+	assert(e.visible and s.visible)
 	assert(u._encountered.has("emot"))
 	await capture("02-revealed")
 	key(KEY_V)
@@ -62,6 +76,15 @@ func _test() -> void:
 	key(KEY_V)
 	await frames(5)
 	assert(e.visible and s.visible)
+	# Range and geometry are independent of the ability.
+	var near: Vector2=world.actor.position
+	move(world.actor,Vector2(590,402))
+	await frames(5)
+	assert(not e.visible and not s.visible)
+	move(world.actor,near)
+	await frames(5)
+	assert(e.visible and s.visible)
+	assert(world.entities.get_entity(Ecology.EMOT)==e and world.entities.get_entity(Ecology.MONOLITH)==s)
 	# Geometry blocks the channel. The entity and its position are stable.
 	world._walls.append({"bounds":Rect2(970,355,16,75),"height":250.0,"layer":1})
 	await frames(4)
@@ -69,7 +92,8 @@ func _test() -> void:
 	world._walls.pop_back()
 	await frames(4)
 	assert(e.visible)
-	key(KEY_Q)
+	assert(world.actor.set_parameter("see_invisible",false))
+	assert(not u.antimemetic.awaken_sight_from_toffi())
 	await frames(5)
 	assert(not e.visible and not s.visible and u._encountered.has("emot"))
 	assert(not world._hack_body_visible(e))
@@ -80,7 +104,7 @@ func _test() -> void:
 	world.set_test_input(Vector2.ZERO)
 	print("collision gap ",world.actor.position.distance_to(s.position)," stone ",s.position)
 	assert(world.actor.position.x<s.position.x and world.actor.position.distance_to(s.position)>=world.actor.foot_radius()+s.foot_radius()-1.0)
-	# The real Prism is not a substitute for the Lantern.
+	# The real Prism is not a substitute for innate sight.
 	assert(world.hud.activate_tool("prism"))
 	await frames(5)
 	assert(not e.visible and not s.visible)
@@ -108,16 +132,34 @@ func _test() -> void:
 	var legacy: Dictionary=data.duplicate(true)
 	legacy.world.entities=legacy.world.entities.filter(func(row):return row.id not in [Ecology.EMOT,Ecology.MONOLITH])
 	legacy.encounters.erase("emot")
+	legacy.erase("see_invisible")
+	legacy.erase("sight_awakened")
+	legacy["lantern"]=true
+	legacy.tool="lantern"
+	legacy.favorites[7]="lantern"
+	legacy.ground["lantern"]={"point":[400,400],"height":0}
 	var older=Entry.instantiate()
 	root.add_child(older)
 	assert(older.restore_meadow_profile(legacy))
 	assert(is_instance_valid(older.entities.get_entity(Ecology.EMOT)))
 	assert(is_instance_valid(older.entities.get_entity(Ecology.MONOLITH)))
+	assert(older.actor.get_parameter("see_invisible") and older.utility_artifacts.antimemetic.sight_awakened)
+	assert(older.hud.active_tool()=="wand" and not older.hud.favorites.has("lantern") and not older._showcase_ground.has("lantern"))
 	older.queue_free()
+	# A player who previously met an emot with the retired lamp turned off
+	# must not lose their newly innate sight or be forced to know self-hack.
+	legacy.lantern=false
+	legacy.encounters["emot"]="Эмот"
+	var known=Entry.instantiate()
+	root.add_child(known)
+	assert(known.restore_meadow_profile(legacy))
+	assert(known.actor.get_parameter("see_invisible") and known.utility_artifacts.antimemetic.sight_awakened)
+	known.queue_free()
 	var restored=Entry.instantiate()
 	root.add_child(restored)
 	assert(restored.restore_meadow_profile(data))
 	assert(restored.utility_artifacts._encountered.has("emot"))
+	assert(restored.utility_artifacts.antimemetic.sight_awakened and not restored.actor.get_parameter("see_invisible"))
 	assert(is_instance_valid(restored.entities.get_entity(Ecology.EMOT)))
 	assert(is_instance_valid(restored.entities.get_entity(Ecology.MONOLITH)))
 	restored.queue_free()

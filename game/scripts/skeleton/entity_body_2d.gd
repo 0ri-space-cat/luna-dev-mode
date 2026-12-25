@@ -218,6 +218,8 @@ func get_parameter(key: String) -> Variant:
 
 
 func can_edit_parameter(key: String) -> bool:
+	if key == "see_invisible":
+		return record.category == "player" and not record.registry.get_spec(record.category,key).is_empty()
 	if key == "max_health":
 		return record.category not in ["player", "food", "drink", "prop", "plant", "fridge", "administrator", "wand"]
 	if key == "luna_relation" and not companion_owner.is_empty():
@@ -325,7 +327,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 		return false
 	if key == "max_health":
 		return set_max_health(value)
-	if key in ["edible", "portions"]:
+	if key in ["edible", "portions", "see_invisible"]:
 		return record.set_parameter(key, value)
 	if key in Parameters.ATTACHMENT_FIELDS:
 		if not value is bool:

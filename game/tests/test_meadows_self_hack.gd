@@ -33,7 +33,7 @@ func _key(code: Key) -> void:
 
 
 func _test() -> void:
-	root.size = Vector2i(1280,800)
+	root.size = Vector2i(1024,640) if "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
 	meadow = Entry.instantiate()
 	root.add_child(meadow)
 	for i in 8: await physics_frame
@@ -77,13 +77,25 @@ func _test() -> void:
 	assert(meadow.editor.visible and meadow.editor.id == "LUNA")
 	assert(not meadow.hud.surveying and meadow.fire.clock < 0.0)
 	assert(not meadow.commit_target("LUNA", {"health": 10}))
+	assert(not meadow.commit_target("LUNA", {"see_invisible": "yes"}))
+	assert(meadow.target_schema("LUNA").tabs["Разум"].any(func(spec):return spec.id=="see_invisible"))
+	assert(not meadow.target_schema("PORTRAIT").tabs["Разум"].any(func(spec):return spec.id=="see_invisible"))
 	meadow.editor.show_tab("Физика")
 	if not capture.is_empty():
 		for i in 42: await process_frame
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(capture) == OK)
-	assert(meadow.commit_target("LUNA", {"speed": 1.2}))
+	assert(meadow.commit_target("LUNA", {"speed": 1.2,"see_invisible":true}))
 	assert(is_equal_approx(float(meadow.actor.get_parameter("speed")), 1.2))
 	assert(not meadow.editor.visible and meadow.pause_world.mode.is_empty())
+	assert(meadow.actor.get_parameter("see_invisible"))
+	# Reopen via the same hidden gesture, not a direct write.
+	_mouse(empty, MOUSE_BUTTON_RIGHT, true)
+	meadow._step_self_hack(meadow.SELF_HACK_HOLD + .02)
+	_mouse(empty, MOUSE_BUTTON_RIGHT, false)
+	meadow._step_self_hack(meadow.SELF_HACK_WINDUP + .02)
+	assert(meadow.editor.visible and meadow.editor.id=="LUNA")
+	assert(meadow.commit_target("LUNA", {"see_invisible":false}))
+	assert(not meadow.actor.get_parameter("see_invisible"))
 	print("MEADOWS SELF HACK OK: hidden RMB hold, modal/range guards, actual Luna editor and protected health")
 	quit(0)

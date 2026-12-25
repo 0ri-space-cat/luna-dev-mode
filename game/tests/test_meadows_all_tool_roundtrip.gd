@@ -98,7 +98,7 @@ func _test() -> void:
 	scene._fox.motion.reset_on_surface(scene._fox.position,0.0)
 	assert(scene._fox.set_parameter("behavior_mode","IDLE"))
 	await _ticks(3)
-	await _check_high_ledge("lantern")
+	await _check_high_ledge("catalog")
 	await _check_high_ledge("wand")
 	if OS.has_environment("MEADOWS_TOOL_LEDGE_ONLY"):
 		quit()
@@ -107,7 +107,7 @@ func _test() -> void:
 	var first := Vector2(660,453)
 	var second := Vector2(540,493)
 	var ids: Array = scene.hud.available_tools.duplicate()
-	assert(ids.size() == 20 and "remote" in ids and "wand" in ids)
+	assert(ids.size() == 19 and not "lantern" in ids and "remote" in ids and "wand" in ids)
 	for id: String in ids:
 		assert(scene.hud.activate_tool(id))
 		assert(not scene.hud.bag_open)
