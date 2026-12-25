@@ -1,6 +1,12 @@
 extends Control
 ## Cards and code edit a draft. Only committed programs subscribe to game events.
 const TargetScope = preload("res://scripts/meadows/yuki_target_scope.gd")
+const YukiCube=preload("res://scripts/meadows/yuki_selection_cube.gd")
+const YUKI_CURSOR=preload("res://assets/ui/cursor/yuki-pointer.svg")
+const YUKI_TEXT_CURSOR=preload("res://assets/ui/cursor/yuki-text.svg")
+const WORLD_CURSOR=preload("res://assets/ui/cursor/prism.png")
+var _selection_cube:YukiCube
+var _yuki_cursor_active:=false
 var _others := []
 var _scopes: Array[Dictionary] = []
 var _species := ""
@@ -172,6 +178,8 @@ func setup(world: Node, hud_layer: CanvasLayer) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 32
+	_selection_cube=YukiCube.new()
+	add_child(_selection_cube)
 	_shell.name = "NotebookWindow"
 	_shade.color = Color("#2411325c")
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
@@ -211,6 +219,9 @@ func _start_opening() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_selection_cube):
+		_present_selection_cube()
+		_selection_cube.step(delta)
 	if visible and is_instance_valid(_desktop_clock):
 		var time := Time.get_time_dict_from_system()
 		_desktop_clock.text = "%02d:%02d" % [time.hour,time.minute]
@@ -622,6 +633,8 @@ func _screen(next: String) -> void:
 	_stop_drag()
 	_drag_sources.clear()
 	mode = next
+	_set_yuki_cursor(true)
+	if is_instance_valid(_selection_cube):_selection_cube.cancel()
 	if next != "condition_choice":
 		_guard_field = ""
 	if next != "event_choice":
@@ -2826,7 +2839,7 @@ func _build_desktop() -> void:
 	screen.mouse_filter = MOUSE_FILTER_IGNORE
 	screen.clip_contents = true
 	add_child(screen)
-	move_child(screen,1)
+	move_child(screen,_shade.get_index()+1)
 	var wallpaper := TextureRect.new()
 	_desktop_wallpaper = wallpaper
 	wallpaper.texture = _current_wallpaper()
@@ -3542,6 +3555,8 @@ func _close() -> void:
 		_paused_for_pick = false
 	mode = ""
 	_hover = ""
+	if is_instance_valid(_selection_cube):_selection_cube.cancel()
+	_set_yuki_cursor(false)
 	hide()
 
 
@@ -4028,6 +4043,7 @@ func route(event: InputEvent) -> bool:
 			get_viewport().set_input_as_handled()
 		elif mode in ["host_pick","fox_pick"] and event is InputEventMouse:
 			_hover = _candidate(event.position)
+			_present_selection_cube()
 			queue_redraw()
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _hover.is_empty():
 				if mode == "host_pick" or _kind(_validate_source(source)) == "cats":
@@ -4055,19 +4071,38 @@ func route(event: InputEvent) -> bool:
 	return true
 
 
-func _draw() -> void:
-	if _hover.is_empty():
+# The same reusable projection can accompany Yuki's own future wand.
+# Binding still uses the existing real-world target resolver and permissions.
+func _present_selection_cube() -> void:
+	if not is_instance_valid(_selection_cube):return
+	if not visible or mode not in ["host_pick","fox_pick"] or _hover.is_empty():
+		_selection_cube.aim("",Rect2())
 		return
-	var art: Sprite2D = view._visual_for_target("LUNA" if _hover == view.actor.entity_id else _hover)
-	if not is_instance_valid(art):
+	var art:Sprite2D=view._visual_for_target("LUNA" if _hover==view.actor.entity_id else _hover)
+	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:
+		_selection_cube.aim("",Rect2())
 		return
-	var r := (art.get_global_transform_with_canvas() * art.get_rect()).grow(6)
-	for edge in [Vector2(1,1),Vector2(-1,1),Vector2(1,-1),Vector2(-1,-1)]:
-		var c: Vector2 = r.get_center() - r.size * edge * .5
-		draw_line(c,c+Vector2(edge.x*12,0),Color("#8d4771"),4.0,true)
-		draw_line(c,c+Vector2(0,edge.y*12),Color("#8d4771"),4.0,true)
-		draw_line(c,c+Vector2(edge.x*11,0),Color("#ffdded"),2.0,true)
-		draw_line(c,c+Vector2(0,edge.y*11),Color("#ffdded"),2.0,true)
+	var painted:Rect2=view.utility_artifacts.reality_stamp._visible_light_bounds(art)
+	_selection_cube.aim(_hover,art.get_global_transform_with_canvas()*painted)
+
+
+func _set_yuki_cursor(active:bool) -> void:
+	if active==_yuki_cursor_active:return
+	_yuki_cursor_active=active
+	if DisplayServer.get_name()=="headless":return
+	if active:
+		Input.set_custom_mouse_cursor(YUKI_CURSOR,Input.CURSOR_ARROW,Vector2(3,3))
+		Input.set_custom_mouse_cursor(YUKI_CURSOR,Input.CURSOR_POINTING_HAND,Vector2(3,3))
+		Input.set_custom_mouse_cursor(YUKI_TEXT_CURSOR,Input.CURSOR_IBEAM,Vector2(12,12))
+	else:
+		Input.set_custom_mouse_cursor(WORLD_CURSOR,Input.CURSOR_ARROW,Vector2(4,4))
+		Input.set_custom_mouse_cursor(null,Input.CURSOR_POINTING_HAND)
+		Input.set_custom_mouse_cursor(null,Input.CURSOR_IBEAM)
+
+
+func _exit_tree() -> void:
+	_set_yuki_cursor(false)
+
 
 # Persist only stable script identifiers and validated source, never Nodes,
 # callables, transient UI drafts or subscriptions.

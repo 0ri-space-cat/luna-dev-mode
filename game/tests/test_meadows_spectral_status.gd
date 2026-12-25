@@ -45,6 +45,7 @@ func _test():
 	var sa:Node=actor.get_meta(&"temporary_status_visual")
 	var sf:Node=fox.get_meta(&"temporary_status_visual")
 	assert(sa.states==["STOMP"] and sf.states==["STOMP"])
+	assert(sa.badge_tint("STOMP")!=sa.badge_tint("REGEN") and sa.badge_tint("FLY")!=sa.badge_tint("SLOW_FALL"))
 	assert(sa.contour.material.get_shader_parameter("spectral_mode"))
 	assert(sf.contour.material.get_shader_parameter("spectral_mode"))
 	var art:Sprite2D=w._visual_for_target(actor.entity_id)
