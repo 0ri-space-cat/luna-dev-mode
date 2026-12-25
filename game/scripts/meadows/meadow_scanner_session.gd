@@ -45,7 +45,7 @@ func _rows(data: Dictionary, side: int) -> Array[Dictionary]:
 		var module: Dictionary = modules[token]
 		var id: String = module.ability_id
 		counts[id] = counts.get(id,0) + 1
-		if not module.protected and not _offered[side].has(id):
+		if module.enabled and not module.protected and bank.Runtime.supports(id) and not _offered[side].has(id):
 			_offered[side][id] = token
 	for id: String in counts:
 		var available: bool = _offered[side].has(id) and (side == 0 or bank.accepts(target.entity_id,id))

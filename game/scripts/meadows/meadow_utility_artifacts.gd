@@ -342,7 +342,7 @@ func _catalog_bank_rows() -> Array[Dictionary]:
 		var copy: Array = ScannerSession.Properties.ROWS[ability]
 		rows.append({"id":token,"ability_id":ability,"label":copy[0],"description":copy[1],
 			"icon":ScannerSession.Properties.icon(ability),
-			"available":module.enabled and not module.protected and ability in ["FLY","GLOW"]})
+			"available":module.enabled and not module.protected and module_bank.Runtime.supports(ability)})
 	return rows
 
 

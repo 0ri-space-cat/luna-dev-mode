@@ -1,0 +1,144 @@
+extends Node2D
+## Single Meadows compatibility registry and real contact-driven effects.
+## A card becomes transferable only when its effect is implemented here or
+## in the shared body runtime. Module instances remain in the ability bank.
+const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const IMPLEMENTED := {
+	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
+	"STOMP":"landing","BOUNCY_BACK":"contact",
+}
+const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
+const STOMP_MIN_SPEED := 92.0
+const STOMP_RADIUS := 118.0
+const BOUNCE_MIN_SPEED := 36.0
+var view:Node
+var _before:Dictionary={}
+var _rings:Array[Dictionary]=[]
+var _cooldown:Dictionary={}
+
+static func supports(id:String) -> bool:return IMPLEMENTED.has(id)
+
+static func living(body:Node) -> bool:
+	return is_instance_valid(body) and body.get("record")!=null and body.get_parameter("alive") and body.record.category not in LIVING_EXCLUSIONS
+
+static func compatible(body:Node,id:String,temporary:=false) -> bool:
+	if not supports(id) or not is_instance_valid(body) or body.get("record")==null or body.stowed:return false
+	if body.record.category in ["player","luna"]:return temporary and living(body)
+	if body.record.category in ["prop","fridge"]:
+		# Ordinary inert emitters can only carry their own light. An awakened
+		# object uses the same physical landing behavior as living bodies.
+		return id=="GLOW" or (body.get_parameter("alive") and id=="STOMP")
+	return living(body)
+
+static func active(body:Body,id:String) -> bool:
+	return is_instance_valid(body) and compatible(body,id,true) and body.uses_module(id)
+
+func setup(world:Node) -> void:
+	view=world
+	z_index=2
+
+func _eligible(body:Body) -> bool:
+	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
+
+func begin_step() -> void:
+	_before.clear()
+	for id in view.entities.list_ids():
+		var body:Body=view.entities.get_entity(id)
+		if _eligible(body):_before[id]={"position":body.position,"height":body.motion.elevation,"speed":body.motion.vertical_speed,"grounded":body.motion.grounded}
+
+func after_motion(dt:float) -> void:
+	if not is_instance_valid(view):return
+	for key in _cooldown.keys():
+		var elapsed:float=view.world_clock.luna_delta(dt) if key==view.actor.entity_id else view.world_clock.sim_delta(dt)
+		_cooldown[key]=maxf(0.0,float(_cooldown[key])-elapsed)
+		if _cooldown[key]<=0.0:_cooldown.erase(key)
+	if not view.pause_world.mode.is_empty() or (is_instance_valid(view.white_void) and view.white_void.active) or (is_instance_valid(view.superposition) and view.superposition.escaping()):
+		_before.clear()
+		return
+	for id in _before:
+		var subject:Body=view.entities.get_entity(id)
+		if not _eligible(subject) or subject.world_motion_scale<=0.0 or subject.has_meta(&"temporal_discrete"):continue
+		var previous:Dictionary=_before[id]
+		if previous.grounded or float(previous.speed)>=-BOUNCE_MIN_SPEED:continue
+		# Bouncy back is a one-way physical top contact, before an ordinary
+		# landing can trigger another effect. Ascending from below never bounces.
+		if _bounce(subject,previous):continue
+		if active(subject,"STOMP") and not _cooldown.has(id) and float(previous.speed)<-STOMP_MIN_SPEED and subject.motion.landing_contact.is_finite():
+			_stomp(subject,subject.motion.landing_contact)
+			_cooldown[id]=.65
+	_before.clear()
+
+func bounce_top(bearer:Body) -> float:
+	var top:=bearer.motion.elevation+bearer.body_height()*.72
+	# The visual back occupies more than the abstract collision capsule;
+	# derive its support height from the actual live sprite alpha bounds.
+	var art:Sprite2D=view._visual_for_target(bearer.entity_id)
+	if is_instance_valid(art) and art.texture!=null:
+		var bounds:Rect2=view.utility_artifacts.reality_stamp._visible_light_bounds(art)
+		var pin:Vector2=bearer.to_local(art.to_global(bounds.position+bounds.size*Vector2(.5,.46)))
+		top=maxf(top,-pin.y)
+	return top
+
+func _bounce(subject:Body,previous:Dictionary) -> bool:
+	if subject._current_water()!=null:return false
+	var best:Body=null
+	var best_top:float=-INF
+	for id in view.entities.list_ids():
+		var bearer:Body=view.entities.get_entity(id)
+		if bearer==subject or not _eligible(bearer) or not active(bearer,"BOUNCY_BACK") or not bearer.motion.grounded or bearer.get_world_location_id()!=subject.get_world_location_id():continue
+		var top:float=bounce_top(bearer)
+		if float(previous.height)<top or subject.motion.elevation>top or top<=best_top:continue
+		if subject.position.distance_to(bearer.position)>bearer.foot_radius()+subject.foot_radius()*.65:continue
+		if not subject.fits_walls_at(subject.position,top,subject.foot_radius()):continue
+		best=bearer
+		best_top=top
+	if not is_instance_valid(best):return false
+	subject.motion.elevation=best_top
+	subject.motion.grounded=false
+	subject.motion.vertical_speed=clampf(-float(previous.speed)*1.12,175.0,360.0)
+	subject.motion.landing_contact=Vector3.INF
+	subject._sync_projection()
+	_ring(best.position,best.motion.elevation,38.0*sqrt(best.body_size),Color("#91e6f4"))
+	return true
+
+func _stomp(source:Body,contact:Vector3) -> void:
+	var center:=Vector2(contact.x,contact.y)
+	var radius:=clampf(STOMP_RADIUS*sqrt(source.body_size),72.0,340.0)
+	for id in view.entities.list_ids():
+		var target:Body=view.entities.get_entity(id)
+		if target==source or not _eligible(target) or not living(target) or not target.motion.grounded or target.world_motion_scale<=0.0 or target.get_world_location_id()!=source.get_world_location_id():continue
+		if absf(target.motion.elevation-contact.z)>9.0:continue
+		var gap:=center.distance_to(target.position)
+		if gap>radius+target.foot_radius():continue
+		if not Body.segment_clears_walls(Vector3(center.x,center.y,contact.z+12.0),Vector3(target.position.x,target.position.y,target.motion.elevation+12.0),source.walls):continue
+		var away:=center.direction_to(target.position)
+		if away.is_zero_approx():away=Vector2.RIGHT
+		target.apply_impulse(away*(90.0*sqrt(target._total_mass())))
+		view.knock_body_down(target,away.x if absf(away.x)>.05 else away.y)
+	_ring(center,contact.z,radius,Color("#ffe3a2"))
+	if not view._fox_tremor_blocked():
+		view._fox_tremor_age=0.0
+		view._fox_tremor_peak=clampf(4.0*sqrt(source.body_size),4.0,12.0)
+
+func _ring(point:Vector2,height:float,radius:float,tint:Color) -> void:
+	_rings.append({"point":point-Vector2(0,height),"radius":radius,"tint":tint,"age":0.0})
+	if _rings.size()>12:_rings.pop_front()
+	queue_redraw()
+
+func _process(dt:float) -> void:
+	if _rings.is_empty():return
+	for ring in _rings:ring.age=float(ring.age)+view.world_clock.sim_delta(dt)
+	for i in range(_rings.size()-1,-1,-1):
+		if float(_rings[i].age)>.38:_rings.remove_at(i)
+	queue_redraw()
+
+func _draw() -> void:
+	for ring in _rings:
+		var t:=clampf(float(ring.age)/.38,0.0,1.0)
+		var radius:=float(ring.radius)*lerpf(.18,1.0,smoothstep(0.0,1.0,t))
+		var tint:Color=ring.tint
+		tint.a=.75*(1.0-t)
+		draw_set_transform(ring.point,0.0,Vector2(1.0,.48))
+		draw_arc(Vector2.ZERO,radius,0.0,TAU,48,Color("#6b4865",.42*(1.0-t)),5.0,true)
+		draw_arc(Vector2.ZERO,radius,0.0,TAU,48,tint,2.7,true)
+	draw_set_transform(Vector2.ZERO)

@@ -4,6 +4,8 @@ extends "res://scripts/meadows/stroll_entry.gd"
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
+const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
+var module_runtime:ModuleRuntime
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
@@ -244,6 +246,9 @@ func _ready() -> void:
 		_underside_probe.mount(self)
 	_body_contacts.view = self
 	add_child(_body_contacts)
+	module_runtime=ModuleRuntime.new()
+	layer.add_child(module_runtime)
+	module_runtime.setup(self)
 	world_clock.set_time_of_day(800.0)
 	world_clock.affects_luna=true # Until the player discovers the hourglass hack.
 	daylight = Daylight.new()

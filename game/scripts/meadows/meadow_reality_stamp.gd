@@ -8,6 +8,7 @@ const SELF_FLIGHT_HEIGHT := 144.0
 const SelfHolo = preload("res://scripts/meadows/meadow_self_stamp_holo.gd")
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const NIGHT_BEARER_MASK := 2
+const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const WORLD_GLOW_MASK := 4
 const MAX_LIGHT_POSES := 128
 const WORLD_GLOW_MIN_DIAMETER := 79.2
@@ -107,7 +108,7 @@ func rows() -> Array[Dictionary]:
 	for token: String in stock:
 		var row: Dictionary = stock[token].duplicate(true)
 		row.id = token
-		row.available = row.enabled and not row.protected and row.ability_id in ["FLY","GLOW"]
+		row.available = row.enabled and not row.protected and Runtime.supports(row.ability_id)
 		result.append(row)
 	return result
 
@@ -126,10 +127,10 @@ func target_at(screen: Vector2, scanner: bool) -> Body:
 	var distance := INF
 	for id: String in view.entities.list_ids():
 		var b := view.entities.get_entity(id) as Body
-		if not is_instance_valid(b) or b == view.actor: continue
-		var fauna: bool = b.record.category in ["fox","cat","turtle"] and b.get_parameter("alive")
+		if not is_instance_valid(b) or b.record.category in ["player","luna"]: continue
+		var fauna: bool = Runtime.living(b)
 		if not fauna and not (scanner and id == LAMP_ID): continue
-		if not scanner and (marks.has(id) or not b.temporary_ability.is_empty() or b.has_active_ability(row.ability_id)): continue
+		if not scanner and (not Runtime.compatible(b,row.ability_id,true) or marks.has(id) or not b.temporary_ability.is_empty() or b.uses_module(row.ability_id)): continue
 		if not view._hack_body_reachable(b): continue
 		var art: Sprite2D = view._visual_for_target(id)
 		if not is_instance_valid(art) or not art.visible: continue
@@ -143,12 +144,12 @@ func target_at(screen: Vector2, scanner: bool) -> Body:
 func apply(body: Body) -> bool:
 	var row := current()
 	if row.is_empty() or not view.tool_is_carried("stamp") or view.hud.active_tool() != "stamp" or not view._can_use_scene_controls(): return false
-	if not is_instance_valid(body) or body.record.category not in ["fox","cat","turtle"] or not body.get_parameter("alive") or not view._hack_body_reachable(body): return false
+	if not is_instance_valid(body) or body.record.category in ["player","luna"] or not Runtime.living(body) or not view._hack_body_reachable(body): return false
 	return _apply_mark(body,row,false)
 
 func _apply_mark(body: Body,row: Dictionary,self_mark: bool) -> bool:
-	if marks.has(body.entity_id) or not body.temporary_ability.is_empty() or body.has_active_ability(row.ability_id): return false
-	if row.ability_id not in ["FLY","GLOW"] or not row.enabled or row.protected: return false
+	if marks.has(body.entity_id) or not body.temporary_ability.is_empty() or body.uses_module(row.ability_id): return false
+	if not Runtime.compatible(body,row.ability_id,true) or not row.enabled or row.protected: return false
 	if self_mark:
 		for id in marks:
 			var other: Body=marks[id].body.get_ref()
@@ -201,7 +202,7 @@ func _can_self_hold(point: Vector2) -> bool:
 	var body: Body=view.actor
 	if not is_instance_valid(body) or body.record.category!="player" or not body.get_parameter("alive") or body.stowed or body.is_attached() or body.has_passenger():return false
 	var row:=current()
-	if row.is_empty() or not row.enabled or row.protected or row.ability_id not in ["FLY","GLOW"] or not body.temporary_ability.is_empty() or body.has_active_ability(row.ability_id):return false
+	if row.is_empty() or not row.enabled or row.protected or not Runtime.supports(row.ability_id) or not body.temporary_ability.is_empty() or body.uses_module(row.ability_id):return false
 	for id in marks:
 		var other: Body=marks[id].body.get_ref()
 		if is_instance_valid(other) and other.record.category=="player":return false
@@ -444,9 +445,9 @@ func restore_marks(saved: Dictionary) -> bool:
 	for id in saved:
 		var mark: Variant = saved[id]
 		var body := view.entities.get_entity(id) as Body
-		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or body.record.category not in ["fox","cat","turtle","player"] or not row.enabled or row.protected: return false
+		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or not Runtime.compatible(body,row.ability_id,true) or not row.enabled or row.protected: return false
 		var time: Variant=mark.get("remaining")
-		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.has_active_ability(row.ability_id): return false
+		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.uses_module(row.ability_id): return false
 		if body.record.category=="player":
 			hero_count+=1
 			if hero_count>1:return false

@@ -1,13 +1,14 @@
 extends "res://scripts/core/ability_bank_service.gd"
 ## The four slots belong to the recipient, not to the shared stock.
 const SLOTS := 4
+const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 
 
 func accepts(id: String, ability: String) -> bool:
 	var body: Node = world.get_entity(id)
 	if not is_instance_valid(body) or body.get("record") == null:
 		return false
-	if body.record.category in ["player","luna"]:return false
+	if not Runtime.compatible(body,ability) or body.temporary_ability==ability:return false
 	if id == "MEADOWS_LAMP_DONOR" and ability != "GLOW":
 		return false
 	var installed: Dictionary = body.record.get_component("ABILITY_SET")
@@ -33,8 +34,14 @@ func move_instance(holder_id: String, other_id: String, instance_id: String, ext
 		if not is_instance_valid(holder) or holder.get("record") == null:
 			return _fail("Bank unavailable")
 		var stock := instances(holder.record.get_components(), "ABILITY_BANK")
-		if not stock.has(instance_id) or not accepts(other_id, stock[instance_id].ability_id):
+		if not stock.has(instance_id) or not stock[instance_id].enabled or not accepts(other_id, stock[instance_id].ability_id):
 			return _fail("Module unavailable, duplicate ability or four occupied slots")
+	else:
+		var donor:Node=world.get_entity(other_id)
+		if not is_instance_valid(donor):return _fail("Donor unavailable")
+		var installed:=instances(donor.record.get_components(),"ABILITY_SET")
+		if not installed.has(instance_id) or not installed[instance_id].enabled or not Runtime.supports(installed[instance_id].ability_id):
+			return _fail("Module effect unavailable")
 	return super.move_instance(holder_id, other_id, instance_id, extracting)
 
 # Store the real template in the holder record, not a second untracked copy.
@@ -51,7 +58,7 @@ func stamp_transfer(holder_id: String, token: String, loading: bool) -> bool:
 	if not source.has(token) or dest.has(token) or dest.size() >= (1 if loading else Components.MAX_BANK_INSTANCES):
 		return false
 	var module: Dictionary = source[token]
-	if module.protected or not module.enabled or module.ability_id not in ["FLY","GLOW"]:
+	if module.protected or not module.enabled or not Runtime.supports(module.ability_id):
 		return false
 	source.erase(token)
 	dest[token] = module
@@ -77,7 +84,7 @@ func catalog_selection(holder_id: String, tokens: Array[String]) -> Dictionary:
 			return {}
 		var ability: String = module.ability_id
 		# Only effects with real Meadows runtime behavior are installable.
-		if ability not in ["FLY","GLOW"] or types.has(ability):
+		if not Runtime.supports(ability) or types.has(ability):
 			return {}
 		chosen[token] = module.duplicate(true)
 		types[ability] = true
@@ -97,7 +104,7 @@ func catalog_install(holder_id: String, recipient_id: String, selected: Dictiona
 		return false
 	var holder_before: Dictionary = holder.record.get_components()
 	var recipient_before: Dictionary = recipient.record.get_components()
-	if not recipient_before.get("ABILITY_SET",{}).is_empty():
+	if not recipient_before.get("ABILITY_SET",{}).is_empty() or selected.values().any(func(module):return not Runtime.compatible(recipient,module.ability_id)):
 		return false
 	var stock := instances(holder_before,"ABILITY_BANK")
 	for token: String in tokens:

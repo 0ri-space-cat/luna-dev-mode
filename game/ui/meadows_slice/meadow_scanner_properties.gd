@@ -4,6 +4,7 @@ const SHEETS := [
 	preload("res://assets/meadows_slice/ui/scanner/properties-1.webp"),
 	preload("res://assets/meadows_slice/ui/scanner/properties-2.webp"),
 ]
+const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const PER_SHEET := 18
 const COLUMNS := 6
 const CELL := 96
@@ -29,7 +30,7 @@ const ROWS := {
 	"FROM_ASHES":["Из пепла","После смертельного удара носитель может один раз восстать из пепла."],
 	"WINGS":["Крылья","Позволяют носителю летать."],
 	"FAIRY_MAGIC":["Магия феи","Уменьшает того, кого носитель атакует."],
-	"PERCEPTION_FILTER":["Фильтр восприятия","Скрывает носителя, пока его не осветят подходящим фонарём."],
+	"PERCEPTION_FILTER":["Фильтр восприятия","Скрывает носителя от обычного восприятия."],
 	"WATER_BUBBLE":["Водяной пузырь","Заключает противника в пузырь."],
 	"GUST":["Ветер","Сдувает противника порывом ветра."],
 	"FIRE_BREATH":["Огонь","Позволяет поджечь противника."],
@@ -71,6 +72,6 @@ static func icon(id: String) -> Texture2D:
 static func review_bank() -> Dictionary:
 	var instances := {}
 	for id: String in ROWS:
-		var implemented: bool = id in ["FLY", "GLOW"]
+		var implemented: bool = Runtime.supports(id)
 		instances["QA_SCANNER_" + id] = {"ability_id":id,"enabled":implemented,"protected":not implemented}
 	return {"instances":instances}

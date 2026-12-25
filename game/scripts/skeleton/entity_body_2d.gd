@@ -296,6 +296,10 @@ func has_active_ability(ability_id: String) -> bool:
 	return false
 
 
+func uses_module(ability_id:String) -> bool:
+	return get_parameter("alive") and (temporary_ability==ability_id or has_active_ability(ability_id) or record.get_component("ABILITY_SET").get("ids",[]).has(ability_id))
+
+
 func emits_local_light() -> bool:
 	var alive: bool = get_parameter("alive")
 	return (consumable_glow_remaining > 0.0 and (alive or record.category in ["prop", "fridge"])) \
@@ -851,6 +855,10 @@ func _sync_potion_projection() -> void:
 
 
 func _air_gravity(gravity: float) -> float:
+	# Sloth/umbrella property is a passive descent; it does not boost a
+	# jump, flight thrust, water, or alter any stored GRAVITY parameter.
+	if uses_module("SLOW_FALL") and motion.vertical_speed<0.0 and not (thrust_requested and can_fly()):
+		return gravity*.20-motion.vertical_speed*2.7
 	if (glide_remaining > 0.0 or ghost_remaining > 0.0) and not (thrust_requested and can_fly()):
 		return gravity * GLIDE_GRAVITY - motion.vertical_speed * GLIDE_DRAG
 	return gravity

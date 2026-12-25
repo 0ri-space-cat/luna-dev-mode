@@ -19,6 +19,7 @@ func _ready() -> void:
 # The scene runs before its bodies. Record positions after portal and item updates.
 func begin_step() -> void:
 	_starts.clear()
+	if is_instance_valid(view.module_runtime):view.module_runtime.begin_step()
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		if _eligible(body):
@@ -28,6 +29,7 @@ func begin_step() -> void:
 func _physics_process(dt: float) -> void:
 	if not is_instance_valid(view) or not view.pause_world.mode.is_empty():
 		return
+	if is_instance_valid(view.module_runtime):view.module_runtime.after_motion(dt)
 	var bodies: Array[Body] = []
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
