@@ -2,23 +2,32 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform float movement : hint_range(0.0,1.0) = 1.0;
 float shore_edge(float x) {
-  // Match the physical bank trace; the outer tips are visual-only.
-  if (x<0.060) return mix(0.390,0.450,clamp((x-0.000)/0.060,0.0,1.0));
-  if (x<0.090) return mix(0.450,0.510,clamp((x-0.060)/0.030,0.0,1.0));
-  if (x<0.140) return mix(0.510,0.550,clamp((x-0.090)/0.050,0.0,1.0));
-  if (x<0.250) return mix(0.550,0.565,clamp((x-0.140)/0.110,0.0,1.0));
-  if (x<0.330) return mix(0.565,0.600,clamp((x-0.250)/0.080,0.0,1.0));
-  if (x<0.400) return mix(0.600,0.625,clamp((x-0.330)/0.070,0.0,1.0));
-  if (x<0.500) return mix(0.625,0.627,clamp((x-0.400)/0.100,0.0,1.0));
-  if (x<0.600) return mix(0.627,0.610,clamp((x-0.500)/0.100,0.0,1.0));
-  if (x<0.650) return mix(0.610,0.583,clamp((x-0.600)/0.050,0.0,1.0));
-  if (x<0.720) return mix(0.583,0.580,clamp((x-0.650)/0.070,0.0,1.0));
-  if (x<0.800) return mix(0.580,0.570,clamp((x-0.720)/0.080,0.0,1.0));
-  if (x<0.840) return mix(0.570,0.530,clamp((x-0.800)/0.040,0.0,1.0));
-  if (x<0.900) return mix(0.530,0.510,clamp((x-0.840)/0.060,0.0,1.0));
-  if (x<0.960) return mix(0.510,0.480,clamp((x-0.900)/0.060,0.0,1.0));
-  if (x<1.000) return mix(0.480,0.430,clamp((x-0.960)/0.040,0.0,1.0));
-  return .430;
+  // Traced from the bright water/ground transition in the approved plate.
+  if (x<0.059) return mix(0.390,0.440,clamp((x-0.000)/0.059,0.0,1.0));
+  if (x<0.083) return mix(0.440,0.456,clamp((x-0.059)/0.024,0.0,1.0));
+  if (x<0.107) return mix(0.456,0.535,clamp((x-0.083)/0.024,0.0,1.0));
+  if (x<0.154) return mix(0.535,0.555,clamp((x-0.107)/0.047,0.0,1.0));
+  if (x<0.202) return mix(0.555,0.564,clamp((x-0.154)/0.048,0.0,1.0));
+  if (x<0.250) return mix(0.564,0.569,clamp((x-0.202)/0.048,0.0,1.0));
+  if (x<0.297) return mix(0.569,0.584,clamp((x-0.250)/0.047,0.0,1.0));
+  if (x<0.345) return mix(0.584,0.607,clamp((x-0.297)/0.048,0.0,1.0));
+  if (x<0.393) return mix(0.607,0.621,clamp((x-0.345)/0.048,0.0,1.0));
+  if (x<0.440) return mix(0.621,0.627,clamp((x-0.393)/0.047,0.0,1.0));
+  if (x<0.488) return mix(0.627,0.627,clamp((x-0.440)/0.048,0.0,1.0));
+  if (x<0.536) return mix(0.627,0.620,clamp((x-0.488)/0.048,0.0,1.0));
+  if (x<0.583) return mix(0.620,0.609,clamp((x-0.536)/0.047,0.0,1.0));
+  if (x<0.631) return mix(0.609,0.589,clamp((x-0.583)/0.048,0.0,1.0));
+  if (x<0.679) return mix(0.589,0.578,clamp((x-0.631)/0.048,0.0,1.0));
+  if (x<0.727) return mix(0.578,0.578,clamp((x-0.679)/0.048,0.0,1.0));
+  if (x<0.774) return mix(0.578,0.578,clamp((x-0.727)/0.047,0.0,1.0));
+  if (x<0.822) return mix(0.578,0.565,clamp((x-0.774)/0.048,0.0,1.0));
+  if (x<0.846) return mix(0.565,0.542,clamp((x-0.822)/0.024,0.0,1.0));
+  if (x<0.870) return mix(0.542,0.521,clamp((x-0.846)/0.024,0.0,1.0));
+  if (x<0.917) return mix(0.521,0.504,clamp((x-0.870)/0.047,0.0,1.0));
+  if (x<0.941) return mix(0.504,0.495,clamp((x-0.917)/0.024,0.0,1.0));
+  if (x<0.965) return mix(0.495,0.421,clamp((x-0.941)/0.024,0.0,1.0));
+  if (x<1.000) return mix(0.421,0.400,clamp((x-0.965)/0.035,0.0,1.0));
+  return .400;
 }
 float shore(float x) {
   // Preserve the approved interior animation mask.
@@ -48,13 +57,18 @@ void fragment() {
   float reflection_wave=sin(p.y*134.0-t*2.35+p.x*8.0)*.0042+sin(p.y*61.0+t*.82)*.0034;
   vec3 original=texture(TEXTURE,p).rgb;
   float edge_distance=p.y-shore_edge(p.x);
-  float edge_band=exp(-pow(edge_distance/.031,2.0));
+  float edge_band=1.0-smoothstep(.017,.046,abs(edge_distance));
   float edge_ends=smoothstep(.018,.075,p.x)*(1.0-smoothstep(.925,.982,p.x));
   // Move only the existing cyan water edge, not the dry floor or stone silhouettes.
   float cyan=smoothstep(.12,.40,original.g-original.r)*smoothstep(.42,.78,original.b);
-  float edge_mask=edge_band*edge_ends*cyan;
-  float lap=(sin(t*.93+p.x*13.0)*.0019+sin(t*.71-p.x*23.0)*.0008)*edge_mask;
-  vec2 q=p+vec2(reflection_wave*reflected,lap)*movement;
+  // Sample both sides of the actual line. A color mask here would pin the
+  // bright line in place because the pixels on the ground side cannot move.
+  float edge_mask=edge_band*edge_ends;
+  float derivative=(shore_edge(clamp(p.x+.004,0.0,1.0))-shore_edge(clamp(p.x-.004,0.0,1.0)))/.008;
+  vec2 normal=normalize(vec2(-derivative*.625,1.0));
+  float lap=(sin(t*1.04+p.x*12.0)*.0085+sin(t*.74-p.x*20.0)*.0023)*edge_mask;
+  vec2 shore_motion=vec2(normal.x*.625,normal.y)*lap;
+  vec2 q=p+(vec2(reflection_wave*reflected,0.0)+shore_motion)*movement;
   vec3 base=texture(TEXTURE,clamp(q,vec2(.0005),vec2(.9995))).rgb;
   float reflection_sheen=.5+.5*sin(p.y*68.0-t*1.25+p.x*3.0);
   vec3 reflected_light=TINT*reflected*(reflection_sheen-.5)*.043;
