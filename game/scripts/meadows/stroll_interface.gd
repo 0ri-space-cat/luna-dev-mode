@@ -1,6 +1,8 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const ClickWalk=preload("res://scripts/meadows/meadow_click_walk.gd")
+var click_walk:ClickWalk
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
@@ -240,6 +242,9 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	click_walk=ClickWalk.new()
+	layer.add_child(click_walk)
+	click_walk.setup(self)
 	duplication_lake=DuplicationLake.new()
 	add_child(duplication_lake)
 	duplication_lake.setup(self)
@@ -686,15 +691,18 @@ func _tick_demo_fauna(dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	if is_instance_valid(superposition) and superposition.escaping():
+		if is_instance_valid(click_walk):click_walk.cancel()
 		superposition.tick_escape(dt)
 		return
 	if is_instance_valid(white_void) and white_void.active:
+		if is_instance_valid(click_walk):click_walk.cancel()
 		super._physics_process(dt)
 		white_void.tick()
 		return
 	var world_dt := world_clock.sim_delta(dt)
 	if is_instance_valid(duplication_lake): duplication_lake.tick(world_dt)
 	if is_instance_valid(luna_door) and luna_door.running():
+		if is_instance_valid(click_walk):click_walk.cancel()
 		if not luna_door.moving_between_rooms():
 			super._physics_process(dt)
 			moon._hide_contact = true
@@ -703,12 +711,30 @@ func _physics_process(dt: float) -> void:
 		return
 	_update_fox_tremor(dt)
 	if not pause_world.mode.is_empty():
+		if is_instance_valid(click_walk):click_walk.cancel()
 		return
+	var previous_drive := _route_input
+	var previous_driven := _driven
+	var previous_run := _route_run
+	var manual := _route_input if _driven else _keyboard_movement()
+	if click_walk.active:
+		if not manual.is_zero_approx() or not _click_walk_allowed() or actor.stowed:
+			click_walk.cancel()
+		else:
+			var auto_drive:=click_walk.drive(actor,dt)
+			if not auto_drive.is_zero_approx():
+				_route_input=auto_drive
+				_driven=true
+				_route_run=Input.is_physical_key_pressed(KEY_SHIFT)
 	if is_instance_valid(superposition) and (not is_instance_valid(luna_door) or not luna_door.running()) and (not is_instance_valid(flute) or not flute.playing):
 		var movement:=_route_input if _driven else _keyboard_movement()
-		if superposition.try_escape(movement):return
+		if superposition.try_escape(movement):
+			_route_input=previous_drive
+			_driven=previous_driven
+			_route_run=previous_run
+			click_walk.cancel()
+			return
 		superposition.physics_tick(dt)
-	var previous_drive := _route_input
 	if is_instance_valid(flute) and flute.playing:
 		_route_input = Vector2.ZERO
 	if hud.map_large or tool_window.visible:
@@ -736,6 +762,8 @@ func _physics_process(dt: float) -> void:
 		_step_item_landings()
 		_step_loose_item_poses(world_dt)
 	_route_input = previous_drive
+	_driven=previous_driven
+	_route_run=previous_run
 	world_clock.advance(dt)
 	if is_instance_valid(diary) and not actor.stowed: diary.observe()
 	if is_instance_valid(notebook):
@@ -1487,6 +1515,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		if is_instance_valid(click_walk):click_walk.cancel()
 		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 		if is_instance_valid(remote):remote.cancel_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
@@ -1500,7 +1529,18 @@ func _notification(what: int) -> void:
 			utility_artifacts.reality_stamp.cancel_flight_input()
 		if is_instance_valid(flute): flute.cancel()
 
+func _click_walk_allowed()->bool:
+	return _can_use_scene_controls() and not get_tree().paused and not hud.catalog_open and _drag_id.is_empty() and not _pane_motion.dragging and observer.luna_eyes_open and not _underside_figure_active \
+		and (not is_instance_valid(flute) or not flute.playing) and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) and (not is_instance_valid(remote) or not remote.has_focus_mode())
+
+func _try_click_move(screen:Vector2)->bool:
+	if not _click_walk_allowed() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():return false
+	return click_walk.begin(screen,actor)
+
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(click_walk) and click_walk.active:
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:click_walk.cancel()
+		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event)!=KEY_SHIFT:click_walk.cancel()
 	if is_instance_valid(superposition) and superposition.escaping():
 		get_viewport().set_input_as_handled()
 		return
@@ -1693,6 +1733,8 @@ func _input(event: InputEvent) -> void:
 				if (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1)) \
 						or (is_instance_valid(duplication_lake) and duplication_lake.start_other_hold(event.position)) or _start_self_hold(event.position):
 					get_viewport().set_input_as_handled()
+				elif _try_click_move(event.position):
+					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed and _open_time_target("CLOCK",event.position):
 				get_viewport().set_input_as_handled()
@@ -1722,6 +1764,8 @@ func _input(event: InputEvent) -> void:
 			elif event.pressed and hud.active_tool() == "tamagotchi-care":
 				get_viewport().set_input_as_handled()
 			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
+				get_viewport().set_input_as_handled()
+			elif event.pressed and _try_click_move(event.position):
 				get_viewport().set_input_as_handled()
 
 
