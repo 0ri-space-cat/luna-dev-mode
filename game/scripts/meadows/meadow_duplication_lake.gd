@@ -902,8 +902,9 @@ func tick(_dt: float) -> void:
 			facing=Vector2(face[0],face[1])
 		visual.show_pose(body.direction,body.velocity.length()*_dt,body.sprinting,body.motion.elevation,facing)
 		var superposed:bool=view.world_clock.superposition_active()
-		var idle_dt:float=_dt*2.0/view.world_clock.scale() if superposed else _dt
-		visual.advance_idle(idle_dt,body.velocity.length_squared()<.04,2.0 if superposed else 1.0)
+		var idle_rate:float=view.world_clock.SUPERPOSITION_IDLE_RATE if superposed else 1.0
+		var idle_dt:float=_dt*idle_rate/view.world_clock.scale() if superposed else _dt
+		visual.advance_idle(idle_dt,body.velocity.length_squared()<.04,idle_rate)
 
 func snapshot() -> Dictionary:
 	remember_mode()

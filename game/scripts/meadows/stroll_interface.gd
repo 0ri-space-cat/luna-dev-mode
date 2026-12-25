@@ -841,10 +841,10 @@ func _actor_delta(dt: float) -> float:
 
 
 func _idle_visual_delta(real_dt:float,player_dt:float) -> float:
-	return real_dt*2.0 if world_clock.superposition_active() else player_dt
+	return real_dt*world_clock.SUPERPOSITION_IDLE_RATE if world_clock.superposition_active() else player_dt
 
 func _idle_blink_window() -> float:
-	return 2.0 if world_clock.superposition_active() else 1.0
+	return world_clock.SUPERPOSITION_IDLE_RATE if world_clock.superposition_active() else 1.0
 
 func _ambient_delta(dt: float) -> float:
 	return world_clock.sim_delta(dt)

@@ -92,7 +92,7 @@ func _test() -> void:
 	var clock_test:=Clock.new()
 	assert(clock_test.restore(w.world_clock.snapshot()) and clock_test.superposition_active())
 	assert(clock_test.set_pace_scale(8.0) and not clock_test.superposition_active())
-	# The same idle animation is 2x in real time, with natural blink hold.
+	# The same idle animation is 3x in real time, with natural blink hold.
 	w.set_test_input(Vector2.ZERO)
 	w.actor.velocity=Vector2.ZERO
 	w.actor._impulse_velocity=Vector2.ZERO
@@ -105,13 +105,13 @@ func _test() -> void:
 	for i in roundi(hz*.20):
 		await physics_frame
 		if w.moon._sprite.texture==w.moon.SOUTH_BLINK:blink_frames+=1
-	assert(absf(w.moon.idle_time-idle_before-.4)<.075)
+	assert(absf(w.moon.idle_time-idle_before-.6)<.11)
 	assert(blink_frames>=roundi(hz*.06) and blink_frames<=ceili(hz*.14))
 	# Also when the unmodified hourglass affects Luna, retain moderate idle pace.
 	w.world_clock.affects_luna=true
 	idle_before=w.moon.idle_time
 	await _frames(roundi(hz*.20))
-	assert(absf(w.moon.idle_time-idle_before-.4)<.075 and not w.superposition.escaping())
+	assert(absf(w.moon.idle_time-idle_before-.6)<.11 and not w.superposition.escaping())
 	w.world_clock.affects_luna=false
 	# Same location and true clock phase: not cosmetic time or copied entities.
 	w.world_clock.set_time_of_day(720)
@@ -189,7 +189,7 @@ func _test() -> void:
 	home.pressed=true
 	root.push_input(home,true)
 	assert(not w.white_void.active and hero.position.distance_to(origin)<2.0 and hero.location_id!="META_WHITE_VOID" and w.hud.visible)
-	print("MEADOWS HOURGLASS SECRETS OK: deliberate extremes, true STOP, discrete creature jumps + bilateral facing, 2x idle & natural blink, cycling lamp, intact player into real Void and return ",root.size," @",hz)
+	print("MEADOWS HOURGLASS SECRETS OK: deliberate extremes, true STOP, discrete creature jumps + bilateral facing, 3x idle & natural blink, cycling lamp, intact player into real Void and return ",root.size," @",hz)
 	w.queue_free()
 	await process_frame
 	quit(0)

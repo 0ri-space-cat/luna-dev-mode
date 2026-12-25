@@ -311,8 +311,8 @@ func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
 	# A purely visual wince while knocked down, not the hidden-layer eye action.
 	var knocked_down:=float(get_parent().get_meta("window_stagger",0.0))>0.0
 	# Faster idle timing increases blink frequency, not shutter speed:
-	# preserve the natural real-time eye closure at 2x.
-	var duration:=.10*clampf(blink_window_scale,1.0,2.0)
+	# preserve the natural real-time eye closure at higher idle rates.
+	var duration:=.10*clampf(blink_window_scale,1.0,3.0)
 	var blink := knocked_down or eyes_closed or (clock >= 1.73 and clock < 1.73+duration) or (
 		clock >= 5.51 and clock < 5.51+duration) or (clock >= 9.44 and clock < 9.44+duration)
 	if not blink:

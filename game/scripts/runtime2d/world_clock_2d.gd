@@ -14,6 +14,7 @@ const NORMAL := "NORMAL"
 const FAST := "FAST"
 const SCALES := {SLOW: 0.5, NORMAL: 1.0, FAST: 2.0}
 const MAX_PACE_SCALE := 8.0
+const SUPERPOSITION_IDLE_RATE := 3.0
 const SUPERPOSITION_MINUTES_PER_SECOND := 300.0 # one calendar cycle in 4.8 real seconds
 const MINUTES_PER_DAY := 24 * 60
 const MORNING_MINUTE := 6 * 60
