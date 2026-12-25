@@ -41,6 +41,8 @@ const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
 const Flute = preload("res://scripts/meadows/meadow_flute.gd")
 const LunaDoor = preload("res://scripts/meadows/meadow_luna_door.gd")
 const DoorAppearance = preload("res://scripts/meadows/meadow_door_appearance.gd")
+const DuplicationLake = preload("res://scripts/meadows/meadow_duplication_lake.gd")
+var duplication_lake: DuplicationLake
 var luna_door: LunaDoor
 var flute: Flute
 var notebook: Notebook
@@ -215,6 +217,9 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	duplication_lake=DuplicationLake.new()
+	add_child(duplication_lake)
+	duplication_lake.setup(self)
 	wand_pair=WandPair.new()
 	wand_pair.original=projection # The very same physical wand.
 	_underside_view=UndersideView.new()
@@ -330,6 +335,7 @@ func _ready() -> void:
 	_pause_menu.load_requested.connect(_load_from_menu)
 	_pause_menu.exit_requested.connect(_exit_meadows)
 	access.set_wand_mode(AccessState.DEVELOPER if developer_demo else AccessState.PLAYFUL)
+	duplication_lake.remember_mode()
 	_bag_capacity = str(hud.items.size())
 	backpack.items.assign(hud.items)
 	add_child(backpack)
@@ -564,6 +570,28 @@ func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> Enti
 func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat", "emot"] or super._starts_alive(category)
 
+func _prepare_map() -> void:
+	super._prepare_map()
+	# Shared physical support and actual water volumes, not a visual-only room.
+	_decks.append(LakeGeometry.deck())
+	_surfaces.append(LakeGeometry.deck())
+	for wall in LakeGeometry.walls():
+		_walls.append(wall)
+		_build_wall(wall)
+	for bounds in LakeGeometry.water_bounds():
+		_water_volumes.append(WaterVolume.new(bounds,-12.0,8.0,Vector2.ZERO,1.3))
+
+func _build_entity(definition: Dictionary) -> EntityBody:
+	if definition.get("id") == DuplicationLake.LUNA_COPY and definition.get("category") == "player":
+		if definition.get("material") != "FABRIC": return null
+		var body := EntityBody.new()
+		_configure_body(body,DuplicationLake.LUNA_COPY)
+		body.record=EntityRecord.new(DuplicationLake.LUNA_COPY,"player","Луна",parameters,{"material":"FABRIC","alive":true,"asleep":false,"ai_enabled":false,"control_source":"NONE"})
+		body.world_registry=entities
+		body.size_scales_damage=true
+		return body
+	return super._build_entity(definition)
+
 func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if category == "fox":
 		var fox := FoxBody.new()
@@ -604,6 +632,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(duplication_lake): duplication_lake.tick(dt)
 	if is_instance_valid(luna_door) and luna_door.running():
 		if not luna_door.moving_between_rooms():
 			super._physics_process(dt)
@@ -717,12 +746,16 @@ func _update_fox_tremor(dt: float) -> void:
 
 
 func _entity_location(point: Vector2) -> String:
+	if LakeGeometry.ART.has_point(point): return LakeGeometry.ID
 	if is_instance_valid(luna_door) and luna_door.owns_point(point):
 		return LunaDoor.ROOM_ID
 	return super._entity_location(point)
 
 
 func _update_camera() -> void:
+	if is_instance_valid(duplication_lake) and duplication_lake.inside():
+		duplication_lake.update_camera()
+		return
 	if is_instance_valid(luna_door) and luna_door.in_room:
 		luna_door.update_camera()
 		return
@@ -731,6 +764,7 @@ func _update_camera() -> void:
 
 
 func return_to_luna() -> bool:
+	if is_instance_valid(duplication_lake): duplication_lake.recover_original()
 	var returned := super.return_to_luna()
 	if returned and is_instance_valid(utility_artifacts):
 		utility_artifacts.return_camera()
@@ -1008,6 +1042,7 @@ func _body_reachable_for_drag(pointer: Vector2) -> bool:
 
 
 func _click_edit(point: Vector2) -> bool:
+	if is_instance_valid(duplication_lake) and duplication_lake.open_other(point): return true
 	if _open_meta_target(point):
 		return true
 	if hud.active_tool() in ["tamagotchi","tamagotchi-care"]: return false
@@ -1229,6 +1264,7 @@ func hold_step(dt: float) -> void:
 
 
 func _can_hold_self_hack(point: Vector2) -> bool:
+	if is_instance_valid(duplication_lake) and not duplication_lake.other_at(point).is_empty(): return false
 	return can_pick_advanced() and _can_use_scene_controls() and not get_tree().paused \
 		and observer.luna_eyes_open and not _underside_figure_active and not hud.catalog_open \
 		and _drag_id.is_empty() and not _pane_motion.dragging and not _selected_pocket() \
@@ -1252,6 +1288,7 @@ func _start_self_hold(point: Vector2) -> bool:
 
 
 func _step_self_hack(dt: float) -> void:
+	if is_instance_valid(duplication_lake) and duplication_lake.step_other_hold(dt): return
 	if _self_windup >= 0.0:
 		_self_windup += dt
 		moon.show_cast(&"south", moon.CAST_READY if _self_windup < .12 else moon.CAST_MIDDLE, actor.motion.elevation)
@@ -1282,6 +1319,7 @@ func _step_self_hack(dt: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 		_clear_target_preview()
 		_clear_self_hold()
 		fire.cancel_windup()
@@ -1309,6 +1347,8 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(flute) and flute.route(event):
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(duplication_lake) and ((event is InputEventMouseButton and ((event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed) or (event.button_index==MOUSE_BUTTON_LEFT and event.pressed))) or (event is InputEventKey and event.pressed and not event.echo)):
+		duplication_lake.cancel_other_hold()
 	if _self_hold >= 0.0 and event is InputEventMouseButton \
 			and ((event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed) \
 				or (event.button_index == MOUSE_BUTTON_LEFT and event.pressed)):
@@ -1427,6 +1467,9 @@ func _input(event: InputEvent) -> void:
 				_try_fox_interaction(false)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM:
+				if is_instance_valid(duplication_lake) and duplication_lake.interact(event.shift_pressed):
+					get_viewport().set_input_as_handled()
+					return
 				if _selected_pocket():
 					_apply_active(_pointer_for_action(), true)
 				elif is_instance_valid(luna_door):
@@ -1456,7 +1499,7 @@ func _input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if event.pressed:
 				if (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1)) \
-						or _start_self_hold(event.position):
+						or (is_instance_valid(duplication_lake) and duplication_lake.start_other_hold(event.position)) or _start_self_hold(event.position):
 					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if _handle_bag_drag_button(event):
@@ -1599,6 +1642,9 @@ func world_hit(point: Vector2) -> String:
 	if is_instance_valid(tree_visual) and Rect2(-125,-302,250,310).has_point(rel):return "MEADOW_MAPLE"
 	return ""
 
+func ability_owner() -> EntityBody:
+	return entities.get_entity(ENTITY_ID) as EntityBody
+
 func vitals() -> Array:
 	return [actor.get_parameter("health"),mana,stamina]
 func max_vitals() -> Array:
@@ -1649,6 +1695,10 @@ func open_target(id: String) -> bool:
 	return true
 
 func _visual_for_target(id: String) -> Sprite2D:
+	if id=="LUNA" and _target=="LUNA" and not _ordinary_target:return moon._sprite
+	if is_instance_valid(duplication_lake):
+		var actual := duplication_lake.visual_for(id)
+		if is_instance_valid(actual): return actual
 	match id:
 		"LUNA","PORTRAIT": return moon._sprite if not actor.stowed else null
 		"MEADOW_MAPLE": return tree_visual
@@ -1764,6 +1814,7 @@ func target_schema(id: String) -> Dictionary:
 				var tab: String="Физика" if field in ["gravity_scale","speed","size"] else "Разум"
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
+				if field=="see_invisible":tabs[tab].append({"id":"see_invisible_CODE","kind":"hidden_code","code_for":"see_invisible","value":"SEE_INVISIBLE = "+("ON" if spec.value else "OFF")})
 			return {"title":"Луна","tabs":tabs}
 		"HEALTH":
 			var spec:=parameters.get_spec("player","max_health").duplicate()
@@ -1972,8 +2023,19 @@ func _submit_wand_editor(id: String, values: Dictionary) -> void:
 
 
 func commit_target(id: String, values: Dictionary) -> bool:
+	if is_instance_valid(duplication_lake) and duplication_lake.is_wand_id(id):
+		return duplication_lake.commit_other(id,values)
 	if _ordinary_target:
 		return _commit_ordinary_item(id, values)
+	if values.has("see_invisible_CODE"):
+		if id!="LUNA" or values.has("see_invisible"):return false
+		var parsed: Dictionary=parameters.hidden_assignment("player","see_invisible",values.see_invisible_CODE)
+		if not parsed.get("ok",false):
+			editor.reject_value("see_invisible_CODE","Неверное значение.")
+			return false
+		values=values.duplicate()
+		values.erase("see_invisible_CODE")
+		values.see_invisible=parsed.value
 	if id!=_target or not can_pick_advanced() or pause_world.mode!=Pause.EDITOR:return false
 	var schema:=target_schema(id)
 	var edits: Dictionary={}
@@ -2513,6 +2575,8 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			return
 		if not moved or not hit.is_empty():
 			return
+		var raw := get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,actor.motion.elevation)
+		if is_instance_valid(duplication_lake) and duplication_lake.dip_wand(raw): return
 		var point := _tool_floor_point("wand",screen)
 		var height: float = actor.motion.elevation
 		if point.is_finite() and projection.drop_at(point, _entity_location(point)):
@@ -2781,6 +2845,12 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
 		var height: float = actor.motion.elevation
 		point.y += height
+		if is_instance_valid(duplication_lake) and duplication_lake.dip_item(body,point):
+			if from_bag:
+				backpack.items[_drag_slot]=""
+				hud.slot_selected=-1
+			_refresh_bag()
+			return
 		point = _reachable_pocket_drop(body, point, height)
 		if not point.is_finite():
 			return
@@ -3263,7 +3333,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet() -> bool:
-	return is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not is_instance_valid(remote.pending_spawn))
+	return (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not is_instance_valid(remote.pending_spawn))
 
 func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)
@@ -3299,7 +3369,7 @@ func _build_saved_entity(state: Variant,version: int) -> EntityBody:
 		return null
 	if body!=null and state.get("category") in ["food","drink"]:
 		body.food_effects.assign(drink_effects)
-	if body!=null and state.has("seat") and body.entity_id!=ENTITY_ID and not body.load_seat(state.seat):
+	if body!=null and state.has("seat") and body.record.category!="player" and not body.load_seat(state.seat):
 		body.free()
 		return null
 	if body!=null and state.get("category")=="fox":

@@ -29,7 +29,7 @@ func visible_support_mesh(include_world := false) -> ArrayMesh:
 		return mesh
 	var edges := PackedVector3Array()
 	for surface: Dictionary in home._surfaces:
-		if not surface.has("outline"):
+		if not surface.has("outline") or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
 			continue
 		var outline: PackedVector2Array = surface["outline"]
 		var height: float = surface["height"]
@@ -52,7 +52,7 @@ func visible_surface_mesh(include_world := false) -> ArrayMesh:
 		return mesh
 	var faces := PackedVector3Array()
 	for surface: Dictionary in home._surfaces:
-		if not surface.has("outline"):
+		if not surface.has("outline") or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
 			continue
 		var outline: PackedVector2Array = surface["outline"]
 		var height: float = surface["height"]

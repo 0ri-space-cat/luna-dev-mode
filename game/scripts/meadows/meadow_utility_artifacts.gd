@@ -275,7 +275,7 @@ func _dismiss_catalog() -> void:
 
 func _catalog_bank_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	var stock: Dictionary = view.actor.record.get_component("ABILITY_BANK").get("instances",{})
+	var stock: Dictionary = view.ability_owner().record.get_component("ABILITY_BANK").get("instances",{})
 	for token: String in stock:
 		var module: Dictionary = stock[token]
 		var ability: String = module.ability_id
@@ -291,7 +291,7 @@ func _catalog_bank_rows() -> Array[Dictionary]:
 func _summon_from_catalog(kind: String,color: String,tokens: Array[String],settings: Dictionary = {}) -> void:
 	if not _catalog_open or not summons.allowed():
 		return
-	if module_bank.catalog_selection(view.actor.entity_id,tokens).size() != tokens.size():
+	if module_bank.catalog_selection(view.ENTITY_ID,tokens).size() != tokens.size():
 		catalog_panel.set_hint("Свойство недоступно")
 		return
 	var forms := summons.forms(_encountered)
@@ -452,8 +452,8 @@ func _halo() -> GradientTexture2D:
 func _open_scanner_review() -> void:
 	if not view.developer_demo:
 		return
-	if view.actor.record.get_component("ABILITY_BANK").is_empty():
-		if not view.actor.record.set_component("ABILITY_BANK",ScannerSession.Properties.review_bank()):
+	if view.ability_owner().record.get_component("ABILITY_BANK").is_empty():
+		if not view.ability_owner().record.set_component("ABILITY_BANK",ScannerSession.Properties.review_bank()):
 			return
 	preview("scanner")
 

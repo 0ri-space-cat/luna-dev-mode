@@ -78,7 +78,7 @@ func mount_lamp(body: Body) -> void:
 	lamp.add_child(_lamp_emission)
 
 func current() -> Dictionary:
-	var slot: Dictionary = view.actor.record.get_component("STAMP_SLOT").get("instances",{})
+	var slot: Dictionary = view.ability_owner().record.get_component("STAMP_SLOT").get("instances",{})
 	if slot.is_empty(): return {}
 	var token: String = slot.keys()[0]
 	var row: Dictionary = slot[token].duplicate(true)
@@ -87,7 +87,7 @@ func current() -> Dictionary:
 
 func rows() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var stock: Dictionary = view.actor.record.get_component("ABILITY_BANK").get("instances",{})
+	var stock: Dictionary = view.ability_owner().record.get_component("ABILITY_BANK").get("instances",{})
 	for token: String in stock:
 		var row: Dictionary = stock[token].duplicate(true)
 		row.id = token
@@ -96,11 +96,11 @@ func rows() -> Array[Dictionary]:
 	return result
 
 func load_template(token: String) -> bool:
-	return current().is_empty() and bank.stamp_transfer(view.actor.entity_id,token,true)
+	return current().is_empty() and bank.stamp_transfer(view.ENTITY_ID,token,true)
 
 func unload_template() -> bool:
 	var row := current()
-	return marks.is_empty() and not row.is_empty() and bank.stamp_transfer(view.actor.entity_id,row.id,false)
+	return marks.is_empty() and not row.is_empty() and bank.stamp_transfer(view.ENTITY_ID,row.id,false)
 
 func target_at(screen: Vector2, scanner: bool) -> Body:
 	if not screen.is_finite() or not view.hud.hit(screen).is_empty(): return null

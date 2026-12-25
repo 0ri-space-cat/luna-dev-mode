@@ -115,7 +115,7 @@ static func make(w: Node) -> Dictionary:
 		"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
-		"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
+		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
 		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
@@ -143,6 +143,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
 	elif not d.get("lantern") is bool: return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
+	if not d.get("duplication_lake",{}) is Dictionary: return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
@@ -239,6 +240,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not d.has("see_invisible"):
 		d.sight_awakened = d.lantern or d.encounters.has("emot")
 		d.see_invisible = d.sight_awakened
+		# A legacy lantern migration wins over any synthesized newer sight
+		# metadata; old snapshots predate duplicate Luna bodies.
+		if d.get("duplication_lake",{}).get("sight") is Dictionary:
+			d.duplication_lake.sight[w.ENTITY_ID]=d.see_invisible
 	if d.tool == "lantern": d.tool = "wand"
 	for i in d.favorites.size():
 		if d.favorites[i] == "lantern": d.favorites[i] = ""
@@ -370,6 +375,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w.actor.add_child(w.moon)
 		return false
 	w.actor.add_child(w.moon)
+	w.duplication_lake.hero_art={w.ENTITY_ID:w.moon}
 	w.actor._marker.hide()
 	w.actor.self_modulate.a=0.0
 	w._inventory_bodies.clear()
@@ -393,7 +399,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
 		b.set_meta(u.TAMA_CARE,point(row.care))
 		if id!=w.ENTITY_ID:
-			if id in [u.antimemetic.EMOT,u.antimemetic.MONOLITH]:
+			if id==w.DuplicationLake.LUNA_COPY:
+				w.duplication_lake.mount_hero(b)
+			elif id in [u.antimemetic.EMOT,u.antimemetic.MONOLITH]:
 				u.antimemetic.mount(b)
 			elif id==Lamp.LAMP_ID:
 				u.reality_stamp.mount_lamp(b)
@@ -467,6 +475,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u.antimemetic.sight_awakened=d.sight_awakened
 	u.camera_locked=d.camera_locked
 	if not w.access.set_wand_mode(d.get("wand_mode","DEVELOPER" if w.developer_demo else "PLAYFUL")): return false
+	if not w.duplication_lake.restore(d.get("duplication_lake",{})): return false
 	w.window_limit=d.get("window_limit",true)
 	w.game_frame_solid=d.get("game_frame_solid",true)
 	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()

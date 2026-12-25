@@ -16,6 +16,7 @@ const CAMERA_HAT_MARGIN := 264.0
 const CAMERA_SIDE_MARGIN := 108.0
 const CAMERA_FOOT_MARGIN := 25.0
 const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
+const LakeGeometry = preload("res://scripts/meadows/meadow_lake_geometry.gd")
 # Preserve the original storage/spawn reference, not a traversal boundary.
 const FIELD := Rect2(162, 325, 978, 238)
 const TREE_FOOT := Vector2(970, 500)

@@ -453,7 +453,22 @@ func show_tab(tab: String) -> void:
 			var glyph := _texture(row,SmallArt.sampling_texture(icon),Rect2(2,1,24,24))
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var kind: String = field.get("kind","")
-		if kind == "bool":
+		if kind == "hidden_code":
+			field_label.hide()
+			var input := LineEdit.new()
+			input.name="HiddenAssignment"
+			input.text=str(value)
+			input.add_theme_font_override("font",preload("res://assets/meadows_slice/ui/font/CodeMono.ttf"))
+			input.add_theme_font_size_override("font_size",10)
+			input.add_theme_color_override("font_color",Color("#d5e9ff"))
+			input.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+			row.add_child(input)
+			_layout(input,Rect2(8,1,228,24))
+			input.text_changed.connect(func(new_text: String):
+				pending.erase(str(field.get("code_for","")))
+				pending[key]=new_text)
+			controls[key]=input
+		elif kind == "bool":
 			_add_switch(row,key,bool(value))
 		elif kind in ["enum","color"]:
 			var drop := OptionButton.new()
@@ -470,7 +485,9 @@ func show_tab(tab: String) -> void:
 						pending.erase("target_group")
 					show_tab.call_deferred(tab))
 			else:
-				drop.item_selected.connect(func(idx: int): pending[key] = drop.get_item_metadata(idx))
+				drop.item_selected.connect(func(idx: int):
+					pending.erase(key+"_CODE")
+					pending[key] = drop.get_item_metadata(idx))
 			_choice_dropdown(drop)
 			# Give the selected value the same readable weight as a relation card.
 			field_label.size.x = 101
@@ -722,6 +739,7 @@ func _add_switch(row: Control, key: String, value: bool) -> void:
 	_layout(sw,Rect2(192,0,52,26))
 	var picture := _texture(row,_switch_skin(value),Rect2(192,0,52,26))
 	sw.toggled.connect(func(on: bool):
+		pending.erase(key+"_CODE")
 		pending[key] = on
 		picture.texture = _switch_skin(on)
 		if key == "ai_enabled" and not _drive_source.is_empty():

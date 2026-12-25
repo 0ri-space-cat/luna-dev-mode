@@ -55,7 +55,8 @@ static func at_minute(minute: float) -> Dictionary:
 
 func present() -> void:
 	if not is_instance_valid(view): return
-	var sample := at_minute(view.world_clock.precise_minute_of_day())
+	var cave: bool = is_instance_valid(view.duplication_lake) and view.duplication_lake.inside()
+	var sample := at_minute(0.0 if cave else view.world_clock.precise_minute_of_day())
 	# The test interior is a separate blank space, not the outdoor sky.
 	var interior: bool = is_instance_valid(view.luna_door) and view.luna_door.in_room
 	var shade: Color = Color.WHITE if interior else sample.ambient

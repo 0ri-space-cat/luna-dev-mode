@@ -132,7 +132,7 @@ func present(scene,viewport:Viewport,dt:float)->void:
 		_volume.size=Vector2i(raster)
 		_composite.size=raster
 	_world.transform=canvas
-	_sync_surfaces(scene._surfaces)
+	_sync_surfaces(scene._surfaces.filter(func(surface):return scene._entity_location(surface.bounds.get_center())==scene._entity_location(scene.actor.position)))
 	first_circle=_circle(original,canvas,raster)
 	second_circle=_circle(replica,canvas,raster)
 	island_radius=first_circle.z/canvas.get_scale().x

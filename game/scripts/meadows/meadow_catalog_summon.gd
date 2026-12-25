@@ -109,7 +109,7 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	child_speed = snappedf(clampf(child_speed,0.0,5.0),.1)
 	if not allowed() or not point.is_finite() or not _safe(point,child_size) or not form.get("studied",false):
 		return false
-	var selected: Dictionary = bank.catalog_selection(view.actor.entity_id,tokens)
+	var selected: Dictionary = bank.catalog_selection(view.ENTITY_ID,tokens)
 	if selected.size() != tokens.size():
 		return false
 	var owner: String = view.actor.entity_id
@@ -161,7 +161,7 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 	var tokens: Array[String] = []
 	tokens.assign(selected.keys())
 	if view.actor.entity_id != owner or not view.tool_is_carried("catalog") or not _safe(point,child_size) \
-			or view.entities.count_live() >= view._entity_limit() or bank.catalog_selection(owner,tokens) != selected:
+			or view.entities.count_live() >= view._entity_limit() or bank.catalog_selection(view.ENTITY_ID,tokens) != selected:
 		return
 	var kind: String = form["id"]
 	serial += 1
@@ -186,7 +186,7 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		art.set_coat_palette(coat)
 		view.fire.track_body(body,art)
 	body.set_parameter("speed",child_speed)
-	if not bank.catalog_install(owner,id,selected):
+	if not bank.catalog_install(view.ENTITY_ID,id,selected):
 		# No silent empty creature if a transaction is rejected.
 		view._ambient_patrols.erase(id)
 		view.fire.untrack_body(body)

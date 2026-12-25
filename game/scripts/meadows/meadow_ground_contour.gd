@@ -1,6 +1,7 @@
 extends RefCounted
 ## Foot-level perimeter traced from the 1280×720 meadow painting. The main
 ## bank is continuous; the falls, water, foreground foliage and drop stay out.
+const LakeGeometry = preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const LIMIT := Rect2(0,0,1280,720)
 const TEST_BAND := 8.0
 const WALL_HEIGHT := 250.0
@@ -26,7 +27,7 @@ const RIM := [
 
 
 static func contains(point: Vector2) -> bool:
-	return Geometry2D.is_point_in_polygon(point, PackedVector2Array(RIM))
+	return Geometry2D.is_point_in_polygon(point, PackedVector2Array(RIM)) or LakeGeometry.supports(point)
 
 
 static func contact_segments() -> PackedVector2Array:

@@ -3,6 +3,18 @@ extends "res://scripts/skeleton/entity_parameters_2d.gd"
 ## inventory props and Luna on the existing bounds.
 const GIANT_SIZE := 7.5
 const GIANT_FAUNA := ["fox","turtle"]
+const WAND_LEVEL := {"id":"access_level","label":"ACCESS_LEVEL","display_name":"Уровень доступа","kind":"enum","default":"PLAYFUL","choices":[{"name":"ORDINARY","value":"ORDINARY"},{"name":"PLAYFUL","value":"PLAYFUL"},{"name":"DEVELOPER","value":"DEVELOPER"}],"hint":"Уровень конкретной палочки."}
+
+func hidden_assignment(category: String,key: String,source: Variant) -> Dictionary:
+	if not source is String: return {"ok":false}
+	var parts: PackedStringArray=source.to_upper().strip_edges().split("=",true)
+	if parts.size()!=2 or parts[0].strip_edges()!=get_spec(category,key).get("label",""):return {"ok":false}
+	var value: Variant=parts[1].strip_edges()
+	if key=="see_invisible":
+		if value in ["ON","TRUE","1"]:value=true
+		elif value in ["OFF","FALSE","0"]:value=false
+		else:return {"ok":false}
+	return normalize(category,key,value)
 
 
 func _init() -> void:
@@ -11,6 +23,7 @@ func _init() -> void:
 
 
 func get_spec(category: String, key: String) -> Dictionary:
+	if category=="wand" and key=="access_level":return WAND_LEVEL.duplicate(true)
 	var spec := super.get_spec(category,key)
 	if key == "size" and category in GIANT_FAUNA and not spec.is_empty():
 		spec["max"] = GIANT_SIZE
@@ -20,6 +33,7 @@ func get_spec(category: String, key: String) -> Dictionary:
 
 
 func normalize(category: String, key: String, proposed: Variant) -> Dictionary:
+	if category=="wand" and key=="access_level":return _normalize_using_spec(WAND_LEVEL,proposed)
 	if key == "health" and category in GIANT_FAUNA:
 		return _normalize_using_spec(get_spec(category,key),proposed)
 	if key != "size" or category not in GIANT_FAUNA:
