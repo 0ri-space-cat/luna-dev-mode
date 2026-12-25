@@ -136,6 +136,9 @@ func _test() -> void:
 	_click(world,at)
 	assert(world._target=="HOURGLASS" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["AFFECTS_LUNA"])
+	var displayed:Dictionary=world.target_schema("HOURGLASS")
+	var row:Dictionary=displayed.tabs.values()[0][0]
+	assert(row.label=="AFFECTS_LUNA" and row.caption_ru=="Влияет на Луну")
 	assert(not world.commit_target("HOURGLASS",{"TIME":"12:00"}) and world.editor.visible)
 	var check_button: CheckButton=world.editor.controls["AFFECTS_LUNA"]
 	check_button.button_pressed=true

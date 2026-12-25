@@ -1155,6 +1155,8 @@ func draw_tools() -> void:
 		# The approved symbol is separate from the holder so it stays untouched.
 		paint_tool_foreground(Vector2.ZERO, 51.0 * WAND_ICON_TO_RADIUS, "wand")
 	elif owner_view.tool_showcase_enabled:
+		if active_tool()=="time-button" and owner_view._tool_press_age >= 0.0 and owner_view._tool_press_age < owner_view.TOOL_DRAG_HOLD:
+			_set_tool_draw_scale(Vector2.ZERO,.92)
 		paint_showcase_tool(Vector2.ZERO,51.0,active_tool())
 	elif active_tool() == "prism":
 		draw_prism_tool(Vector2.ZERO, 51.0)

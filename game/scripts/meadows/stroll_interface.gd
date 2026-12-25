@@ -1953,7 +1953,7 @@ func target_schema(id: String) -> Dictionary:
 		"CLOCK":return _single("Время суток","Время",{"id":"TIME","kind":"time","value":hud.clock_string()})
 		"HOURGLASS":
 			if not _hourglass_reachable():return {}
-			return _single("Песочные часы","Время",{"id":"AFFECTS_LUNA","label":"Влияет на Луну","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna})
+			return _single("Песочные часы","Время",{"id":"AFFECTS_LUNA","label":"AFFECTS_LUNA","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna})
 		"BACKPACK":
 			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
 			capacity["decimal"] = _bag_capacity
@@ -2854,6 +2854,17 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 		return
 	var hit: String = hud.hit(screen)
 	if _drag_slot >= 0:
+		if id == "time-button" and not moved and hit == "WAND_SLOT":
+			var is_tap := _tool_press_age < TOOL_DRAG_HOLD
+			_clear_bag_drag()
+			if is_tap and is_instance_valid(utility_artifacts):
+				utility_artifacts.press_time_button()
+			else:
+				# A stationary hold opens the usual tool selector; a held drag
+				# still transfers the physical item to the world.
+				hud.mouse_down(screen)
+				hud.mouse_up(screen)
+			return
 		if _finish_tool_tap(screen,hit) or not moved or not hit.is_empty():
 			return
 		var point := _tool_floor_point(id,screen)

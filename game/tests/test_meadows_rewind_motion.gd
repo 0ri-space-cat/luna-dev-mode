@@ -13,6 +13,14 @@ func _use(view: Node, key: Key = KEY_Q, down:=true) -> void:
 	view._input(ev)
 
 
+func _click_tool(view: Node, down: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = view.hud.tool_center()
+	ev.pressed = down
+	view._input(ev)
+
+
 func _test_stack_use() -> void:
 	var view = Entry.instantiate()
 	root.add_child(view)
@@ -68,8 +76,15 @@ func _test() -> void:
 	var button = tools.rewind_motion
 	assert(view.hud.activate_tool("time-button"))
 	var origin: Vector2 = view.actor.position
-	_use(view)
-	assert(not is_instance_valid(button.last_fx) and view.actor.position == origin)
+	_click_tool(view,true)
+	_click_tool(view,false)
+	assert(not is_instance_valid(button.last_fx) and view.actor.position == origin and not view.hud.wheel_open)
+	_click_tool(view,true)
+	for i in 40: await process_frame
+	_click_tool(view,false)
+	assert(view.hud.wheel_open, "Stationary hold opens the tool selector without rewinding")
+	view.hud._select_wheel_at(Vector2(30,30))
+	assert(not view.hud.wheel_open and not is_instance_valid(button.last_fx))
 	for i: int in 327: await physics_frame
 	view.set_test_input(Vector2.RIGHT)
 	for i: int in 32: await physics_frame
@@ -84,7 +99,9 @@ func _test() -> void:
 	assert(view.actor.position == moved and not is_instance_valid(button.last_fx), "No rewind across an inventory change.")
 	view.backpack.items[0] = slot_original
 	var ids: Array[String] = view.entities.list_ids()
-	_use(view)
+	_click_tool(view,true)
+	_click_tool(view,false)
+	assert(not view.hud.wheel_open)
 	assert(view.actor.position.distance_to(origin) < 4.0 and view.world_clock.minute_of_day() < minute)
 	assert(is_instance_valid(button.last_fx) and view.entities.list_ids() == ids)
 	assert(view.backpack.items[0] == slot_original and not tools.has_window())
