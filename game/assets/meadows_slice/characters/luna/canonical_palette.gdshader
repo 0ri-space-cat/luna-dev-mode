@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 render_mode unshaded;
 uniform vec3 meadow_ambient = vec3(1.0);
@@ -145,7 +146,7 @@ uniform vec2 portal_center;
 uniform vec2 portal_radii;
 varying vec2 portal_world;
 
-void vertex() {
+void vertex() { VERTEX.y += lake_rise_offset;
 	portal_world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
@@ -263,4 +264,5 @@ void fragment() {
 		float aa = max(fwidth(distance_to_rim) * 0.55, 0.15);
 		COLOR.a *= 1.0 - smoothstep(-aa, aa, distance_to_rim);
 	}
+	COLOR = lake_water_occlusion(COLOR, portal_world.y);
 }

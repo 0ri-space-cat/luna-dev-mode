@@ -50,7 +50,7 @@ func _test() -> void:
 		var x:=Geometry.ART.position.x+210.0+j*240.0
 		b.set_parameter("ai_enabled",false)
 		b.set_parameter("behavior_mode","IDLE")
-		_point(b,Vector2(x,Geometry.shore_y(x)))
+		_point(b,Geometry.deep_contact(x))
 	var prior:=0
 	var last_birth:=-10000
 	var max_seen:=0
@@ -79,7 +79,7 @@ func _test() -> void:
 			for j in sources.size():
 				var b:=sources[j]
 				var x:=Geometry.ART.position.x+210.0+j*240.0
-				if not Geometry.wet(b.position):_point(b,Vector2(x,Geometry.shore_y(x)))
+				if not Geometry.wet(b.position):_point(b,Geometry.deep_contact(x))
 	assert(max_seen>=3 and max_seen<=Lake.MAX_COPY+Lake.MAX_LUNA_COPIES,"experiments get several real copies, not an infinite flood")
 	assert(plateau>=120,"saturation stops further births while contacts remain")
 	print("MEADOWS LAKE SATURATION OK: %s independent copies, %s weighted density, no global-cooldown violation"%[max_seen,lake.lake_density()])

@@ -76,7 +76,7 @@ func _test()->void:
 	key(KEY_E)
 	await frames(8)
 	assert(lake.inside())
-	var wet:=Vector2(Geometry.ART.position.x+640,Geometry.shore_y(Geometry.ART.position.x+640))
+	var wet:=Geometry.deep_contact(Geometry.ART.position.x+640)
 	move_body(original,wet+Vector2(0,68))
 	await frames(8)
 	# Only the default four elemental slots appear initially.

@@ -1,5 +1,8 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
+varying float lake_world_y;
 uniform float phase = 0.0;
+void vertex() { VERTEX.y += lake_rise_offset; lake_world_y = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).y; }
 void fragment() {
 	vec4 c = COLOR;
 	// Only the translucent pastel material shifts; dark outline and face do not.
@@ -7,4 +10,5 @@ void fragment() {
 	float t = sin(phase + UV.x * 2.4 - UV.y * 1.7);
 	vec3 shifted = mix(c.rgb, t > 0.0 ? c.gbr : c.brg, abs(t) * 0.30 * bright);
 	COLOR = vec4(shifted, c.a);
+	COLOR = lake_water_occlusion(COLOR, lake_world_y);
 }

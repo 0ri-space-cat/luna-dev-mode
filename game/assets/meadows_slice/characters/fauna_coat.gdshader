@@ -1,11 +1,13 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
+varying float lake_world_y;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 #include "res://assets/meadows_slice/characters/magnified_ink.gdshaderinc"
 uniform float dormant : hint_range(0.0, 1.0) = 0.0;
 #include "res://assets/meadows_slice/characters/fauna_coat.gdshaderinc"
 varying vec4 tint;
 
-void vertex() {
+void vertex() { VERTEX.y += lake_rise_offset; lake_world_y = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).y;
 	tint = COLOR;
 }
 
@@ -26,4 +28,5 @@ void fragment() {
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
 	COLOR.rgb = mix(COLOR.rgb, vec3(luma), dormant);
 	COLOR.rgb = rain_mix(COLOR.rgb, UV);
+	COLOR = lake_water_occlusion(COLOR, lake_world_y);
 }

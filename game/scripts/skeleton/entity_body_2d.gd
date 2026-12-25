@@ -949,6 +949,12 @@ func _physics_process(delta: float) -> void:
 	_sync_ability_glow()
 	if not _can_act() or root_remaining > 0.0:
 		_stop_active_motion()
+	elif has_meta(&"meadow_lake_birth_drive") and not accepts_player_input() and not is_attached():
+		# The lake's birth reflex uses ordinary collision/wading movement,
+		# without editing saved AI, control or behavior fields.
+		direction=get_meta(&"meadow_lake_birth_drive")
+		thrust_requested=false
+		swim_intent=0.0
 	elif _can_use_rider_drive() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
 		direction = _rider.direction
 		thrust_requested = can_fly() and _rider.swim_intent > 0.0

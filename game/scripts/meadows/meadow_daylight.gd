@@ -5,6 +5,7 @@ extends Node
 const GRADE = preload("res://assets/meadows_slice/world/daylight_palette.gdshader")
 const LUNA_PALETTE = preload("res://assets/meadows_slice/characters/luna/canonical_palette.gdshader")
 const LUNA_FALL = preload("res://assets/meadows_slice/characters/knockdown/luna_pose_palette.gdshader")
+const CAVE_AMBIENT := Color("#d3e4fa") # the luminous lake softly fills the cavern
 const KEYS := [
 	[0.0,Color("#8298df"),.82,0.0],
 	[280.0,Color("#8298df"),.82,0.0],
@@ -59,7 +60,7 @@ func present() -> void:
 	var sample := at_minute(0.0 if cave else view.world_clock.precise_minute_of_day())
 	# The test interior is a separate blank space, not the outdoor sky.
 	var interior: bool = is_instance_valid(view.luna_door) and view.luna_door.in_room
-	var shade: Color = Color.WHITE if interior else sample.ambient
+	var shade: Color = Color.WHITE if interior else (CAVE_AMBIENT if cave else sample.ambient)
 	night_mix = 0.0 if interior else sample.night
 	warmth = 0.0 if interior else sample.warmth
 	ambient.color = shade
@@ -68,8 +69,20 @@ func present() -> void:
 		m.set_shader_parameter("warmth",warmth)
 	# Luna's source-palette shaders intentionally don't receive generic point
 	# lights; apply only the ambient illumination, not the ability's glow.
-	if is_instance_valid(view.moon) and is_instance_valid(view.moon._sprite):
-		var material := view.moon._sprite.material as ShaderMaterial
-		if material != null and material.shader in [LUNA_PALETTE,LUNA_FALL]:
-			var hero_shade: Color = Color.WHITE if view.actor.stowed else shade
-			material.set_shader_parameter("meadow_ambient",Vector3(hero_shade.r,hero_shade.g,hero_shade.b))
+	# Apply ambient to every physical Luna, not just the current observer.
+	# Each hero owns its palette material; switching observers cannot change
+	# which bodies are illuminated or leave a copy at the default daylight.
+	if is_instance_valid(view.duplication_lake) and not view.duplication_lake.hero_art.is_empty():
+		for id in view.duplication_lake.hero_art:
+			var body: Node = view.entities.get_entity(id)
+			if is_instance_valid(body):
+				_shade_hero(view.duplication_lake.hero_art[id],body,shade)
+	else:
+		_shade_hero(view.moon,view.actor,shade)
+
+func _shade_hero(visual: Node,body: Node,shade: Color) -> void:
+	if not is_instance_valid(visual) or not is_instance_valid(body) or not is_instance_valid(visual._sprite):return
+	var material := visual._sprite.material as ShaderMaterial
+	if material != null and material.shader in [LUNA_PALETTE,LUNA_FALL]:
+		var hero_shade := Color.WHITE if body.stowed else shade
+		material.set_shader_parameter("meadow_ambient",Vector3(hero_shade.r,hero_shade.g,hero_shade.b))

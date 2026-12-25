@@ -5,10 +5,12 @@ const Geometry = preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const Pair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Field = preload("res://scripts/runtime2d/projection_field_2d.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
+const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const HeroArt = preload("res://scripts/meadows/luna_stroll_visual.gd")
 const Flora = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Access = preload("res://scripts/runtime2d/access_state_2d.gd")
 const CopyFX = preload("res://scripts/meadows/meadow_lake_copy_fx.gd")
+const Wading = preload("res://scripts/meadows/meadow_lake_wading.gd")
 const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
 const MAX_LUNA_COPIES := 8
 const COPY_INTERVAL := 5.0
@@ -19,18 +21,23 @@ const MAX_SERIAL := 1000000
 const COPY_PREFIX := "LAKE_COPY_"
 const MAX_COPY := 12
 const HOLD := 3.2
+const RISE_SECONDS := .85
 var view: Node
 var modes := {Pair.ORIGINAL: Access.PLAYFUL}
 var other_art := Sprite2D.new()
 var plate := Sprite2D.new()
 var hero_art := {}
 var touching := {}
+var surface_contacts := {}
+var wading: Wading
 var copy_serial := 0
 var lake_cooldown := 0.0
 var source_cooldowns := {}
 var clone_serial := 0
 var first_clone_seen := false
 var clone_acts := {}
+var birth_egress := {}
+var last_birth_points := {}
 signal first_luna_copy_encounter(source_id: String, copy_id: String)
 signal clone_behavior_event(copy_id: String, phase: String)
 var dual := false
@@ -52,6 +59,8 @@ func setup(owner: Node) -> void:
 	plate.material=lake_material
 	view.add_child(plate)
 	view.layer.add_child(other_art)
+	wading=Wading.new()
+	view.layer.add_child(wading)
 	other_art.hide()
 	hero_art[view.actor.entity_id]=view.moon
 
@@ -217,6 +226,83 @@ func _free_shore(source: Body, near: Vector2, use_shore:=true) -> Vector2:
 		if source.position.distance_to(point)>source.foot_radius()*2.0+4.0 and _place_safe(source,point):return point
 	return Vector2.INF
 
+func _wet_birth_safe(source: Body,point: Vector2) -> bool:
+	if not Geometry.water_touch(point) or not source.motion._has_support(point,0.0,view._decks,true) or source._is_dry(point,0.0) or not source.fits_walls_at(point,0.0,source.foot_radius()):return false
+	for id in view.entities.list_ids():
+		var other: Body=view.entities.get_entity(id)
+		if is_instance_valid(other) and not other.stowed and other.position.distance_to(point)<other.foot_radius()+source.foot_radius()+4.0:return false
+	return true
+
+func _living_birth(source: Body,contact: Vector2) -> Dictionary:
+	# A fresh body needs actual water beneath it and a clear dry destination;
+	# never create a visually disconnected twin right on top of its source.
+	var visual_gap := 120.0 if source.record.category=="player" else 86.0
+	var distance := maxf(visual_gap*source.body_size,source.foot_radius()*2.0+12.0)
+	# Seed each new identity independently. Births scatter in X and depth
+	# around the source, not a single spawn marker or predictable left/right
+	# alternation. Validation always wins over a random draw.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=absi(("%s:%d:%d" % [source.entity_id,clone_serial+1,copy_serial+1]).hash())
+	var candidates: Array[Vector2]=[]
+	for i in 16:
+		var side:=1.0 if rng.randf()<.5 else -1.0
+		var x:=clampf(contact.x+distance*side*rng.randf_range(.84,1.55),Geometry.BANK.position.x+source.foot_radius()+6.0,Geometry.BANK.end.x-source.foot_radius()-6.0)
+		if absf(x-contact.x)>=distance*.65:candidates.append(Vector2(x,Geometry.sampled_shore_y(x)-rng.randf_range(12.0,41.0)))
+	for direction in [1.0,-1.0,1.5,-1.5,.75,-.75]:
+		var x:=clampf(contact.x+distance*direction,Geometry.BANK.position.x+source.foot_radius()+6.0,Geometry.BANK.end.x-source.foot_radius()-6.0)
+		if absf(x-contact.x)<distance*.65:continue
+		for depth in [31.0,17.0,8.0]:
+			candidates.append(Vector2(x,Geometry.sampled_shore_y(x)-depth))
+	var previous: Vector2=last_birth_points.get(source.entity_id,Vector2.INF)
+	for allow_repeat in [false,true]:
+		for point in candidates:
+			if not allow_repeat and previous.is_finite() and previous.distance_to(point)<maxf(38.0,30.0*source.body_size):continue
+			var shore:=Geometry.shore(point)
+			if _wet_birth_safe(source,point) and _place_safe(source,shore):
+				return {"point":point,"exit":shore}
+	return {}
+
+func _birth_approach(body: Body) -> bool:
+	return is_instance_valid(body) and not body.stowed and body.location_id==Geometry.ID and Geometry.BANK.has_point(body.position) and body.position.y<Geometry.sampled_shore_y(body.position.x)+18.0
+
+func _start_birth(body: Body,exit: Vector2) -> void:
+	birth_egress[body.entity_id]={"age":0.0,"exit":[exit.x,exit.y]}
+	body.set_meta(&"meadow_lake_birth_drive",Vector2.ZERO)
+	# Suppress ordinary autonomous motion until water releases the copy.
+	_copy_fx(body.position)
+	if is_instance_valid(wading):wading.present(view,0.0)
+
+func _finish_birth(id: String,body: Body) -> void:
+	birth_egress.erase(id)
+	if is_instance_valid(body):
+		body.remove_meta(&"meadow_lake_birth_drive")
+		# Species whose ordinary routes are relative to birth now live on land.
+		if body is Fauna and body.motion.grounded and body._is_dry(body.position,body.motion.elevation):
+			body.birth_point=body.position
+
+func _tick_births(dt: float) -> void:
+	for id in birth_egress.keys():
+		var body: Body=view.entities.get_entity(id)
+		if not is_instance_valid(body):
+			birth_egress.erase(id)
+			continue
+		if not _birth_approach(body):
+			_finish_birth(id,body)
+			continue
+		var state: Dictionary=birth_egress[id]
+		state.age=minf(RISE_SECONDS,float(state.age)+dt)
+		# A controlled/intercepted duplicate is never forcibly moved, but
+		# stays sterile until it actually leaves the water.
+		if body.accepts_player_input() or body.is_attached() or not body.get_parameter("alive") or body.get_parameter("asleep"):
+			body.remove_meta(&"meadow_lake_birth_drive")
+			continue
+		var goal:=Vector2(state.exit[0],state.exit[1])
+		if not _place_safe(body,goal):
+			var alternate:=_free_shore(body,body.position)
+			if alternate.is_finite():goal=alternate;state.exit=[goal.x,goal.y]
+		var heading:=body.position.direction_to(goal) if float(state.age)>=RISE_SECONDS else Vector2.ZERO
+		body.set_meta(&"meadow_lake_birth_drive",heading)
+
 func _eligible_body(body: Body) -> bool:
 	if not is_instance_valid(body) or body.entity_id in ["MAP",view.utility_artifacts.reality_stamp.LAMP_ID] or body.is_attached() or body.has_passenger() or body.is_queued_for_deletion():return false
 	if body.record.category in ["player","fox","turtle","emot"]:return body.get_parameter("alive")
@@ -226,13 +312,17 @@ func _eligible_body(body: Body) -> bool:
 
 func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 	if not from_dip and (not is_instance_valid(source) or source.position.distance_to(contact)>0.1 or source._is_dry(contact,source.motion.elevation)):return null
-	if not Geometry.wet(contact) or not _eligible_body(source) or view.entities.count_live()>=view._entity_limit() or not _regular_copy_available(source):return null
+	if not _eligible_body(source) or birth_egress.has(source.entity_id) or not Geometry.wet(contact) or view.entities.count_live()>=view._entity_limit() or not _regular_copy_available(source):return null
 	var kind: String=source.record.category
 	var id := _next_clone_id() if kind=="player" else COPY_PREFIX+str(copy_serial+1)
 	if id.is_empty() or view.entities.get_entity(id)!=null or (kind!="player" and (_live_ordinary_copies()>=MAX_COPY or copy_serial>=MAX_SERIAL)):return null
-	var point := _free_shore(source,contact)
+	var living: bool=kind in ["player","fox","turtle","emot"]
+	var birth: Dictionary=_living_birth(source,contact) if living else {}
+	if living and birth.is_empty():return null
+	var point: Vector2=birth.point if living else _free_shore(source,contact)
 	if not point.is_finite():return null
-	var copy: Body=view.spawn_entity({"id":id,"category":kind,"label":source.record.display_name,"material":source.get_parameter("material")},point,0.0)
+	var definition:={"id":id,"category":kind,"label":source.record.display_name,"material":source.get_parameter("material")}
+	var copy: Body=view.spawn_lake_birth(definition,point) if living else view.spawn_entity(definition,point,0.0)
 	if not is_instance_valid(copy):return null
 	if not copy.set_parameter("size",source.get_parameter("size")):
 		view.entities.unregister_entity(id)
@@ -304,7 +394,11 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 	if kind!="player":copy_serial+=1
 	lake_cooldown=GLOBAL_COPY_INTERVAL
 	source_cooldowns[source.entity_id]=COPY_INTERVAL
-	_copy_fx(contact,copy.position,view._visual_for_target(copy.entity_id))
+	if living:
+		last_birth_points[source.entity_id]=point
+		_start_birth(copy,birth.exit)
+		_copy_fx(contact)
+	else:_copy_fx(contact,copy.position,view._visual_for_target(copy.entity_id))
 	return copy
 
 func _copy_fx(contact: Vector2,birth:=Vector2.INF,art: Sprite2D=null) -> void:
@@ -318,6 +412,7 @@ func mount_hero(body: Body) -> void:
 	body.self_modulate.a=0.0
 	body.add_child(visual)
 	hero_art[body.entity_id]=visual
+	if is_instance_valid(view.daylight):view.daylight.present()
 	visual.body_visual_size=float(body.get_parameter("size"))
 	visual._sprite.modulate=body.get_parameter("color")
 	# Stable per-instance variation; independently seeded wandering brains,
@@ -358,6 +453,7 @@ func _depart_clone(id: String,body: Body) -> void:
 	clone_behavior_event.emit(id,"DEPARTED")
 	clone_acts.erase(id)
 	hero_art.erase(id)
+	birth_egress.erase(id)
 	touching.erase(id)
 	source_cooldowns.erase(id)
 	view.fire.untrack_body(body)
@@ -375,7 +471,7 @@ func _tick_clone_acts(dt: float) -> void:
 		if not _may_depart(body) or not body.get_parameter("alive") or not body.get_parameter("ai_enabled") or body.get_parameter("behavior_mode")!="WANDER" or body.location_id!=Geometry.ID:
 			_cancel_clone_act(id,body)
 			continue
-		if body.get_parameter("asleep"):continue
+		if body.get_parameter("asleep") or birth_egress.has(id):continue
 		var act: Dictionary=clone_acts[id]
 		act.age=float(act.age)+dt
 		if act.kind=="FIRST" and act.age<1.25:
@@ -391,7 +487,8 @@ func _tick_clone_acts(dt: float) -> void:
 			act.sample=float(act.sample)-dt
 			if act.sample<=0.0:
 				act.sample=.7
-				var offset:=Vector2(34.0 if clone_number(id)%2 else -34.0,12.0)
+				var gap:=maxf(112.0*body.body_size,body.foot_radius()+view.actor.foot_radius()+12.0)
+				var offset:=Vector2(gap if clone_number(id)%2 else -gap,12.0)
 				var goal: Vector2=view.actor.position+offset
 				if not _place_safe(body,goal):goal=body.position
 				act.goal=[goal.x,goal.y]
@@ -617,6 +714,9 @@ func step_other_hold(dt: float) -> bool:
 		cancel_other_hold()
 	return true
 
+func present_wading(dt: float) -> void:
+	if is_instance_valid(wading):wading.present(view,dt)
+
 func tick(_dt: float) -> void:
 	if not is_instance_valid(view.wand_pair) or view.get_tree().paused or not view.pause_world.mode.is_empty():return
 	remember_mode()
@@ -626,23 +726,32 @@ func tick(_dt: float) -> void:
 	# Living bodies can copy repeatedly while remaining in the water; a
 	# shared lake cooldown prevents cascades from firing in the same frame.
 	lake_cooldown=maxf(0.0,lake_cooldown-maxf(0.0,_dt))
+	for old_id in last_birth_points.keys():
+		if not is_instance_valid(view.entities.get_entity(old_id)):last_birth_points.erase(old_id)
 	for old_id in source_cooldowns.keys():
 		var remaining:=float(source_cooldowns[old_id])-maxf(0.0,_dt)
 		if remaining<=0.0 or not is_instance_valid(view.entities.get_entity(old_id)):source_cooldowns.erase(old_id)
 		else:source_cooldowns[old_id]=remaining
 	for old_id in touching.keys():
 		if not is_instance_valid(view.entities.get_entity(old_id)):touching.erase(old_id)
+	_tick_births(maxf(0.0,_dt))
 	var ready: Array[String]=[]
 	var newly_wet: Array[String]=[]
+	for old_id in surface_contacts.keys():
+		if not is_instance_valid(view.entities.get_entity(old_id)):surface_contacts.erase(old_id)
 	for id in view.entities.list_ids():
 		var body: Body=view.entities.get_entity(id)
-		var wet:=is_instance_valid(body) and not body.stowed and Geometry.wet(body.position) and body.motion.elevation<=8.0 and not body._is_dry(body.position,body.motion.elevation)
+		var surface:=is_instance_valid(body) and not body.stowed and Geometry.water_touch(body.position) and body.motion.elevation<=3.5 and not body._is_dry(body.position,body.motion.elevation)
+		if surface and not surface_contacts.has(id):
+			surface_contacts[id]=true
+			newly_wet.append(id)
+		elif not surface:surface_contacts.erase(id)
+		var wet:=surface and Geometry.wet(body.position) and not birth_egress.has(id)
 		if not wet:
 			touching.erase(id)
 			continue
 		if not touching.has(id):
 			touching[id]=COPY_INTERVAL
-			newly_wet.append(id)
 		else:touching[id]=minf(COPY_INTERVAL,float(touching[id])+maxf(0.0,_dt))
 		if touching[id]>=COPY_INTERVAL:ready.append(id)
 	var copied_id:=""
@@ -688,7 +797,11 @@ func snapshot() -> Dictionary:
 	var snapshot_cooldowns := {}
 	for id in source_cooldowns:
 		if is_instance_valid(view.entities.get_entity(id)):snapshot_cooldowns[id]=source_cooldowns[id]
-	return {"base":view.wand_pair.original.snapshot(),"pair":view.wand_pair.snapshot(),"modes":modes.duplicate(),"active_body":view.actor.entity_id,"dual":_controlled_count()>1,"serial":copy_serial,"wet":snapshot_wet.keys(),"wet_elapsed":snapshot_wet,"cooldown":lake_cooldown,"source_cooldowns":snapshot_cooldowns,"clone_serial":clone_serial,"first_clone_seen":first_clone_seen,"clone_acts":clone_acts.duplicate(true),"sight":hero_sight()}
+	var births: Dictionary={}
+	for id in birth_egress:
+		var b: Body=view.entities.get_entity(id)
+		if _birth_approach(b):births[id]=birth_egress[id].duplicate(true)
+	return {"shore_revision":2,"birth_egress":births,"base":view.wand_pair.original.snapshot(),"pair":view.wand_pair.snapshot(),"modes":modes.duplicate(),"active_body":view.actor.entity_id,"dual":_controlled_count()>1,"serial":copy_serial,"wet":snapshot_wet.keys(),"wet_elapsed":snapshot_wet,"cooldown":lake_cooldown,"source_cooldowns":snapshot_cooldowns,"clone_serial":clone_serial,"first_clone_seen":first_clone_seen,"clone_acts":clone_acts.duplicate(true),"sight":hero_sight()}
 
 func hero_sight() -> Dictionary:
 	var state := {}
@@ -735,13 +848,37 @@ func restore(value: Dictionary) -> bool:
 	touching.clear()
 	var saved_elapsed: Variant=value.get("wet_elapsed",{})
 	if not saved_elapsed is Dictionary:return false
+	var revision: Variant=value.get("shore_revision",1)
+	if not (revision is int or revision is float) or float(revision) not in [1.0,2.0]:return false
+	var seen_wet: Dictionary={}
 	for id in value.wet:
 		var b: Body=view.entities.get_entity(id)
-		if not is_instance_valid(b) or not Geometry.wet(b.position) or touching.has(id):return false
+		if not is_instance_valid(b) or seen_wet.has(id):return false
+		var legacy: bool=int(revision)==1 and Geometry.BANK.has_point(b.position) and absf(Geometry.sampled_shore_y(b.position.x)-b.position.y)<=14.0
+		if not Geometry.wet(b.position) and not legacy:return false
+		seen_wet[id]=true
 		var elapsed: Variant=saved_elapsed.get(id,0.0)
 		if not (elapsed is int or elapsed is float) or not is_finite(float(elapsed)) or elapsed<0 or elapsed>COPY_INTERVAL:return false
-		touching[id]=float(elapsed)
-	if not saved_elapsed.keys().all(func(id):return touching.has(id)):return false
+		if Geometry.wet(b.position):touching[id]=float(elapsed)
+	if not saved_elapsed.keys().all(func(id):return seen_wet.has(id)):return false
+	birth_egress.clear()
+	var births: Variant=value.get("birth_egress",{})
+	if not births is Dictionary:return false
+	for id in births:
+		var body: Body=view.entities.get_entity(id)
+		var state: Variant=births[id]
+		if not is_instance_valid(body) or not (is_clone_id(id) or id.begins_with(COPY_PREFIX)) or not body.record.category in ["player","fox","turtle","emot"] or not state is Dictionary:return false
+		var age: Variant=state.get("age")
+		var aim: Variant=state.get("exit")
+		if not (age is int or age is float) or not is_finite(float(age)) or age<0 or age>RISE_SECONDS or not aim is Array or aim.size()!=2:return false
+		if not aim.all(func(n):return (n is int or n is float) and is_finite(float(n))):return false
+		var goal:=Vector2(aim[0],aim[1])
+		if not Geometry.supports(goal) or Geometry.water_touch(goal):return false
+		if _birth_approach(body):
+			birth_egress[id]={"age":float(age),"exit":[goal.x,goal.y]}
+			touching.erase(id)
+			body.set_meta(&"meadow_lake_birth_drive",Vector2.ZERO)
+	surface_contacts.clear()
 	hero_art[view.ENTITY_ID]=view.moon
 	for id in view.entities.list_ids():
 		var b: Body=view.entities.get_entity(id)

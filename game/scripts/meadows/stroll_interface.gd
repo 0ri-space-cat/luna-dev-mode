@@ -565,6 +565,20 @@ func species_available(category: String) -> bool:
 	return category != "cat" or qa_placeholder_cat
 
 
+var _spawning_lake_birth := false
+
+func spawn_lake_birth(definition: Dictionary,point: Vector2) -> EntityBody:
+	if not LakeGeometry.water_touch(point) or not definition.get("category") in ["player","fox","turtle","emot"]:return null
+	_spawning_lake_birth=true
+	var body:=spawn_entity(definition,point,0.0)
+	_spawning_lake_birth=false
+	return body
+
+func _spawn_on_support(body: EntityBody,point: Vector2,height: float) -> bool:
+	if _spawning_lake_birth:
+		return height==0.0 and LakeGeometry.water_touch(point) and not body._is_dry(point,height) and body.motion.start_on_safe_support(point,height,body.surfaces)
+	return super._spawn_on_support(body,point,height)
+
 func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> EntityBody:
 	if not species_available(str(definition.get("category",""))):
 		return null
@@ -587,7 +601,7 @@ func _prepare_map() -> void:
 		_walls.append(wall)
 		_build_wall(wall)
 	for bounds in LakeGeometry.water_bounds():
-		_water_volumes.append(WaterVolume.new(bounds,-12.0,8.0,Vector2.ZERO,1.3))
+		_water_volumes.append(WaterVolume.new(bounds,-12.0,3.5,Vector2.ZERO,1.3))
 
 func _build_entity(definition: Dictionary) -> EntityBody:
 	if definition.get("id") is String and DuplicationLake.is_clone_id(definition.id) and definition.get("category") == "player":
@@ -949,6 +963,7 @@ func _update_eye_focus(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(daylight): daylight.present()
+	if is_instance_valid(duplication_lake): duplication_lake.present_wading(dt)
 	if is_instance_valid(luna_door):
 		luna_door.present()
 		if luna_door.running():
