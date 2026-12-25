@@ -31,14 +31,15 @@ func _test() -> void:
 	for i in 4: await physics_frame
 	var bodies: Array[Node] = [scene._inventory_bodies["DONUT"],scene._inventory_bodies["HEALTH_POTION"]]
 	var ground_wand: Sprite2D = scene._ground_wand
-	var old: Array[Texture2D] = [load(PATH+"donut.webp"),load(PATH+"potion.webp"),scene.hud.wand_presentation()["art"]]
+	var hud_wand: Texture2D=scene.hud.wand_presentation()["art"]
+	var old: Array[Texture2D] = [load(PATH+"donut.webp"),load(PATH+"potion.webp"),scene.WAND_GROUND_ART]
 	var sprites: Array[Sprite2D] = [bodies[0].get_meta(&"loose_art"),bodies[1].get_meta(&"loose_art"),ground_wand]
 	var now: Array[Texture2D] = []
 	for i in sprites.size():
 		var spr := sprites[i]
 		var tex := spr.texture
 		now.append(tex)
-		assert(spr.texture_filter==CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
+		assert(spr.texture_filter==(CanvasItem.TEXTURE_FILTER_LINEAR if i==2 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS))
 		assert(tex.get_size()==old[i].get_size() and tex==old[i])
 		var src := old[i].get_image()
 		var result := tex.get_image()
@@ -100,7 +101,7 @@ func _test() -> void:
 				await process_frame
 				await _take(dest,"%d-%02d"%[state,step])
 	assert(scene.hud.art("inventory/items/donut")==now[0] and scene.hud.art("inventory/items/potion")==now[1])
-	assert(scene.hud.wand_sampling_art()==now[2])
+	assert(scene.hud.wand_sampling_art()==hud_wand and hud_wand.get_size()==Vector2(192,192) and now[2]==scene.WAND_GROUND_ART,"HUD retains its packed icon, physical wand retains unchanged Moonstone master")
 	print("SMALL ART OK — same full-size pixels, shared originals without mipmaps, real tiny items")
 	scene.queue_free()
 	await process_frame
