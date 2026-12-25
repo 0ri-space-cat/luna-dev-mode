@@ -7,12 +7,12 @@ import numpy as np
 SR=48000
 PROFILES=[
 dict(id="03",name="Bup-Luna",key="luna",status="approved",dur=.092,f0=385,contour=[1.01,1.09,1.00,.88],formants=[[420,1250,2900],[520,1730,3000]],widths=[260,420,720],warmth=.95,buzz=.14,breath=.025,vibrato=.012,nose=.21),
-dict(id="11",name="Yuki",key="yuki",status="candidate",dur=.075,f0=325,contour=[.83,1.32,.93,.76],formants=[[690,1730,2990],[450,2450,3360]],widths=[270,380,640],warmth=.61,buzz=.55,breath=.018,vibrato=.065,nose=.21),
-dict(id="12",name="Miya",key="miya",status="candidate",dur=.084,f0=337,contour=[.96,1.035,1.015,.93],formants=[[450,1540,2820],[480,1660,2920]],widths=[290,420,720],warmth=.94,buzz=.12,breath=.027,vibrato=.008,nose=.12),
-dict(id="13",name="Ori",key="ori",status="candidate",dur=.078,f0=271,contour=[.96,1.075,1.025,.91],formants=[[490,1400,2670],[480,1750,2800]],widths=[250,410,680],warmth=.82,buzz=.24,breath=.022,vibrato=.009,nose=.13),
-dict(id="14",name="Toffi",key="toffi",status="candidate",dur=.103,f0=216,contour=[.96,1.07,.98,.85],formants=[[390,870,2450],[435,1160,2570]],widths=[250,400,700],warmth=1.0,buzz=.08,breath=.035,vibrato=.012,nose=.13),
-dict(id="15",name="Leia",key="leia",status="candidate",dur=.063,f0=600,contour=[.91,1.16,1.065,.90],formants=[[560,2500,3620],[390,2920,3850]],widths=[290,500,700],warmth=.78,buzz=.11,breath=.034,vibrato=.018,nose=.16),
-dict(id="16",name="Oni",key="oni",status="candidate",dur=.082,f0=346,contour=[.98,1.025,.995,.94],formants=[[355,1910,3070],[340,2110,3230]],widths=[230,370,570],warmth=.67,buzz=.29,breath=.012,vibrato=.006,nose=.16,android=.10),
+dict(id="11",name="Yuki",key="yuki",status="approved",dur=.075,f0=325,contour=[.83,1.32,.93,.76],formants=[[690,1730,2990],[450,2450,3360]],widths=[270,380,640],warmth=.61,buzz=.55,breath=.018,vibrato=.065,nose=.21),
+dict(id="12",name="Miya",key="miya",status="approved",dur=.084,f0=337,contour=[.96,1.035,1.015,.93],formants=[[450,1540,2820],[480,1660,2920]],widths=[290,420,720],warmth=.94,buzz=.12,breath=.027,vibrato=.008,nose=.12),
+dict(id="13",name="Ori",key="ori",status="approved",dur=.078,f0=271,contour=[.96,1.075,1.025,.91],formants=[[490,1400,2670],[480,1750,2800]],widths=[250,410,680],warmth=.82,buzz=.24,breath=.022,vibrato=.009,nose=.13),
+dict(id="14",name="Toffi",key="toffi",status="approved",dur=.103,f0=216,contour=[.96,1.07,.98,.85],formants=[[390,870,2450],[435,1160,2570]],widths=[250,400,700],warmth=1.0,buzz=.08,breath=.035,vibrato=.012,nose=.13),
+dict(id="15",name="Leia",key="leia",status="approved",dur=.063,f0=600,contour=[.91,1.16,1.065,.90],formants=[[560,2500,3620],[390,2920,3850]],widths=[290,500,700],warmth=.78,buzz=.11,breath=.034,vibrato=.018,nose=.16),
+dict(id="16",name="Oni",key="oni",status="approved",dur=.082,f0=346,contour=[.98,1.025,.995,.94],formants=[[355,1910,3070],[340,2110,3230]],widths=[230,370,570],warmth=.67,buzz=.29,breath=.012,vibrato=.006,nose=.16,android=.10),
 ]
 def save(path,y):
     y=np.clip(y,-.999,.999)
