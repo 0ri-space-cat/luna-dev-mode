@@ -64,7 +64,7 @@ func after_motion(dt:float) -> void:
 		# landing can trigger another effect. Ascending from below never bounces.
 		if _bounce(subject,previous):continue
 		if active(subject,"STOMP") and not _cooldown.has(id) and float(previous.speed)<-STOMP_MIN_SPEED and subject.motion.landing_contact.is_finite():
-			_stomp(subject,subject.motion.landing_contact)
+			_stomp(subject,subject.motion.landing_contact,-float(previous.speed))
 			_cooldown[id]=.65
 	_before.clear()
 
@@ -101,7 +101,7 @@ func _bounce(subject:Body,previous:Dictionary) -> bool:
 	_ring(best.position,best.motion.elevation,38.0*sqrt(best.body_size),Color("#91e6f4"))
 	return true
 
-func _stomp(source:Body,contact:Vector3) -> void:
+func _stomp(source:Body,contact:Vector3,impact_speed:float) -> void:
 	var center:=Vector2(contact.x,contact.y)
 	var radius:=clampf(STOMP_RADIUS*sqrt(source.body_size),72.0,340.0)
 	for id in view.entities.list_ids():
@@ -116,9 +116,7 @@ func _stomp(source:Body,contact:Vector3) -> void:
 		target.apply_impulse(away*(90.0*sqrt(target._total_mass())))
 		view.knock_body_down(target,away.x if absf(away.x)>.05 else away.y)
 	_ring(center,contact.z,radius,Color("#ffe3a2"))
-	if not view._fox_tremor_blocked():
-		view._fox_tremor_age=0.0
-		view._fox_tremor_peak=clampf(4.0*sqrt(source.body_size),4.0,12.0)
+	view.request_stomp_tremor(center,source.body_size,source._total_mass(),impact_speed)
 
 func _ring(point:Vector2,height:float,radius:float,tint:Color) -> void:
 	_rings.append({"point":point-Vector2(0,height),"radius":radius,"tint":tint,"age":0.0})

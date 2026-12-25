@@ -77,7 +77,12 @@ func _test():
 			fell=true
 			break
 	assert(fell and not Fall.active(actor) and w.module_runtime._rings.size()>0)
-	await frames(roundi(hz*.22))
+	var normal_peak:=0.0
+	for i in roundi(hz*.22):
+		await physics_frame
+		normal_peak=maxf(normal_peak,absf(w.cam.offset.y*w.cam.zoom.y))
+	print("STOMP actual camera peak ",normal_peak,"px")
+	assert(normal_peak>=10.0,"Stomp must visibly shake the real game camera.")
 	await capture("02-stomp")
 	Fall.clear(turtle)
 	# A neutral upward physical rebound from a transferred back property.
@@ -114,7 +119,12 @@ func _test():
 			hero_stomp=true
 			break
 	assert(hero_stomp)
-	await frames(roundi(hz*.25))
+	var hero_peak:=0.0
+	for i in roundi(hz*.25):
+		await physics_frame
+		hero_peak=maxf(hero_peak,absf(w.cam.offset.y*w.cam.zoom.y))
+	assert(hero_peak>=10.0)
+	print("SELF STOMP actual camera peak ",hero_peak,"px")
 	await capture("04-self-stomp")
 	var saved:Dictionary=Profile.make(w)
 	assert(Profile.valid_envelope(saved))

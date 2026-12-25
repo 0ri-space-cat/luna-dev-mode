@@ -132,6 +132,9 @@ const FOX_TREMOR_DURATION := .27
 const FOX_TREMOR_MAX_PX := 10.0
 var _fox_tremor_age := FOX_TREMOR_DURATION
 var _fox_tremor_peak := 0.0
+const STOMP_TREMOR_DURATION := .42
+var _stomp_tremor_age := STOMP_TREMOR_DURATION
+var _stomp_tremor_peak := 0.0
 var _fox_contact: Sprite2D
 var _carry_steps := 0.0
 var _attachment_progress := 1.0
@@ -785,9 +788,25 @@ func _fox_tremor_blocked() -> bool:
 	return not pause_world.mode.is_empty() or (is_instance_valid(utility_artifacts) and utility_artifacts.camera_locked)
 
 
+func request_stomp_tremor(point:Vector2,body_size:float,mass:float,impact_speed:float) -> void:
+	if not is_instance_valid(cam) or _fox_tremor_blocked():return
+	var screen:=get_viewport().get_canvas_transform()*point
+	if not get_viewport_rect().grow(120.0).has_point(screen):return
+	# Impact velocity, mass and body size all matter. The dedicated impulse
+	# is much heavier than footsteps and cannot be overwritten by a paw.
+	var velocity_factor:=clampf((impact_speed-92.0)/190.0,0.0,1.4)
+	var weight:=sqrt(clampf(mass,.25,64.0))
+	var amount:=clampf((18.0+12.0*velocity_factor)*pow(maxf(.2,body_size),.30)*pow(weight,.22),13.0,42.0)
+	var distance_factor:=1.0-smoothstep(get_viewport_rect().size.length()*.38,get_viewport_rect().size.length()*.68,screen.distance_to(get_viewport_rect().size*.5))
+	_stomp_tremor_age=0.0
+	_stomp_tremor_peak=maxf(_stomp_tremor_peak*.65,amount*lerpf(.65,1.0,distance_factor))
+
+
 func _clear_fox_tremor() -> void:
 	_fox_tremor_age = FOX_TREMOR_DURATION
 	_fox_tremor_peak = 0.0
+	_stomp_tremor_age=STOMP_TREMOR_DURATION
+	_stomp_tremor_peak=0.0
 	cam.offset.y = 0.0
 
 
@@ -799,15 +818,22 @@ func _update_fox_tremor(dt: float) -> void:
 		return
 	_fox_tremor_age = minf(_fox_tremor_age + dt, FOX_TREMOR_DURATION)
 	var t := _fox_tremor_age / FOX_TREMOR_DURATION
-	if t >= 1.0:
-		cam.offset.y = 0.0
+	_stomp_tremor_age=minf(_stomp_tremor_age+dt,STOMP_TREMOR_DURATION)
+	var st:=_stomp_tremor_age/STOMP_TREMOR_DURATION
+	var paw:=sin(t*TAU*1.15)*pow(1.0-t,1.65)*_fox_tremor_peak if t<1.0 else 0.0
+	# Heavy thump: fast initial displacement and two progressively smaller
+	# rebounds. Measured in screen pixels so camera zoom cannot weaken it.
+	var stomp:=sin(st*TAU*1.65)*pow(1.0-st,1.55)*_stomp_tremor_peak if st<1.0 else 0.0
+	if st>=1.0:_stomp_tremor_peak=0.0
+	if t>=1.0 and st>=1.0:
+		cam.offset.y=0.0
 		return
-	# A short downward/upward kick on the world camera. The HUD has its own canvas.
-	var kick := sin(t * TAU * 1.15) * pow(1.0 - t, 1.65) * _fox_tremor_peak / cam.zoom.y
+	var kick:=clampf(paw+stomp,-44.0,44.0)/cam.zoom.y
 	var center := cam.get_screen_center_position().y - cam.offset.y
 	var half := get_viewport_rect().size.y / (2.0 * cam.zoom.y)
-	cam.offset.y = _camera_axis(center + kick, half, CAMERA_ART.position.y, CAMERA_ART.end.y) \
-		- _camera_axis(center, half, CAMERA_ART.position.y, CAMERA_ART.end.y)
+	# Current room bounds, including the lake rather than the Meadows plate.
+	cam.offset.y = _camera_axis(center + kick, half,cam.limit_top,cam.limit_bottom) \
+		- _camera_axis(center,half,cam.limit_top,cam.limit_bottom)
 
 
 func _entity_location(point: Vector2) -> String:
