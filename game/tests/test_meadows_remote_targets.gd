@@ -69,6 +69,7 @@ func _test()->void:
 	current_scene=w
 	await frames(8)
 	remote=w.remote
+	assert(is_instance_valid(w._turtle) and not is_instance_valid(w._turtle_palette_panel), "Live turtle fixture has no debug palette overlay.")
 	w.cam.position_smoothing_enabled=false
 	point(w.actor,Vector2(650,506))
 	point(w._fox,Vector2(555,440))

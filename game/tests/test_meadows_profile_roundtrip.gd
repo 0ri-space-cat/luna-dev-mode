@@ -140,7 +140,13 @@ func _test():
 	_move(luna,Vector2(591,444))
 	assert(w.hud.activate_tool(Door.ID))
 	assert(w._place_showcase_tool(Door.ID,Vector2(668,455),0))
-	await _frames(45)
+	# The persisted SLOW clock also slows the physical door emergence.
+	var threshold = w._showcase_ground[Door.ID]["appearance"]
+	assert(not threshold.ready_to_use())
+	for i in 180:
+		if threshold.ready_to_use(): break
+		await physics_frame
+	assert(threshold.ready_to_use(), "A door in slow time must still complete its physical emergence")
 	assert(w.luna_door.enter())
 	await _frames(40)
 	assert(w.luna_door.in_room)

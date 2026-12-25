@@ -10,7 +10,7 @@ func _test() -> void:
 	var fox = world._fox
 	var turtle = world._turtle
 	var luna = world.actor
-	world._turtle_palette_panel.queue_free()
+	assert(not is_instance_valid(world._turtle_palette_panel), "QA fauna do not open unrelated palette controls.")
 	assert(fox.set_parameter("size",1.0) and turtle.set_parameter("size",0.6))
 	assert(world.hud.activate_tool("laptop"))
 	_key(world,KEY_ENTER)

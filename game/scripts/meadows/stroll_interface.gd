@@ -97,6 +97,7 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var qa_stone_enabled := false
 @export var qa_wood_enabled := false
 @export var qa_turtle_enabled := false
+@export var qa_turtle_palette_enabled := false
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
 @export var remote_enabled := false
@@ -221,6 +222,8 @@ var _body_contacts := BodyContacts.new()
 
 func _ready() -> void:
 	if developer_demo and "--qa-turtle-palette" in OS.get_cmdline_user_args():
+		qa_turtle_palette_enabled = true
+	if developer_demo and qa_turtle_palette_enabled:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
@@ -450,7 +453,7 @@ func _add_cat_visual(body: EntityBody) -> void:
 
 
 func _attach_turtle_palette_panel(hud_layer: CanvasLayer) -> void:
-	if not developer_demo or not is_instance_valid(_turtle_cel):
+	if not developer_demo or not qa_turtle_palette_enabled or not is_instance_valid(_turtle_cel):
 		return
 	_turtle_palette_panel = TurtlePaletteSlider.new()
 	hud_layer.add_child(_turtle_palette_panel)

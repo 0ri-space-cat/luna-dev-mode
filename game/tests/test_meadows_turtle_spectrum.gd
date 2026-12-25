@@ -8,7 +8,7 @@ func _initialize() -> void:
 
 func _test() -> void:
 	var scene = Entry.instantiate()
-	scene.qa_turtle_enabled = true
+	scene.qa_turtle_palette_enabled = true
 	root.add_child(scene)
 	await physics_frame
 	var panel = scene._turtle_palette_panel

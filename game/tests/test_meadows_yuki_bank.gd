@@ -16,8 +16,7 @@ func _test() -> void:
 	world.qa_turtle_enabled = true
 	root.add_child(world)
 	await physics_frame
-	# QA creature stays live; the unrelated palette is not part of this capture.
-	world._turtle_palette_panel.queue_free()
+	assert(not is_instance_valid(world._turtle_palette_panel), "QA fauna do not open unrelated palette controls.")
 	book = world.notebook
 	var donut = world.entities.get_entity("DONUT")
 	assert(world.hud.activate_tool("laptop"))
