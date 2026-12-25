@@ -57,7 +57,7 @@ void fragment() {
   float reflection_wave=sin(p.y*134.0-t*2.35+p.x*8.0)*.0042+sin(p.y*61.0+t*.82)*.0034;
   vec3 original=texture(TEXTURE,p).rgb;
   float edge_distance=p.y-shore_edge(p.x);
-  float edge_band=1.0-smoothstep(.017,.046,abs(edge_distance));
+  float edge_band=1.0-smoothstep(.019,.052,abs(edge_distance));
   float edge_ends=smoothstep(.018,.075,p.x)*(1.0-smoothstep(.925,.982,p.x));
   // Move only the existing cyan water edge, not the dry floor or stone silhouettes.
   float cyan=smoothstep(.12,.40,original.g-original.r)*smoothstep(.42,.78,original.b);
@@ -66,7 +66,7 @@ void fragment() {
   float edge_mask=edge_band*edge_ends;
   float derivative=(shore_edge(clamp(p.x+.004,0.0,1.0))-shore_edge(clamp(p.x-.004,0.0,1.0)))/.008;
   vec2 normal=normalize(vec2(-derivative*.625,1.0));
-  float lap=(sin(t*1.04+p.x*12.0)*.0085+sin(t*.74-p.x*20.0)*.0023)*edge_mask;
+  float lap=(sin(t*.85+p.x*8.0)*.0048+sin(t*.52-p.x*14.0)*.0011)*edge_mask;
   vec2 shore_motion=vec2(normal.x*.625,normal.y)*lap;
   vec2 q=p+(vec2(reflection_wave*reflected,0.0)+shore_motion)*movement;
   vec3 base=texture(TEXTURE,clamp(q,vec2(.0005),vec2(.9995))).rgb;
@@ -81,6 +81,6 @@ void fragment() {
   // Slowly varying bioluminescence hugs the curved bank instead of drawing a new stripe.
   float edge_light=.5+.5*sin(p.x*8.0-t*.77+noise2(vec2(p.x*4.4,t*.08))*1.6);
   float reflected_edge=edge_ends*cyan*exp(-pow(edge_distance/.050,2.0));
-  vec3 shore_light=TINT*reflected_edge*(edge_light-.35)*.095;
+  vec3 shore_light=TINT*reflected_edge*(edge_light-.35)*.067;
   COLOR = vec4(clamp(base+movement*(underwater_light+reflected_light+shore_light),0.0,1.0),1.0);
 }
