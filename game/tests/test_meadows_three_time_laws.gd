@@ -68,6 +68,8 @@ func _test() -> void:
 	root.add_child(world)
 	current_scene=world
 	await _frames(5)
+	assert(world.world_clock.affects_luna)
+	world.world_clock.affects_luna=false
 	# Old profiles and invalid time syntax do not change unrelated state.
 	var check:=Clock.new()
 	assert(check.restore({"mode":"FAST","day_minute":719.0}))

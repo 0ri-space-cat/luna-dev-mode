@@ -6,6 +6,7 @@ extends RefCounted
 
 signal mode_changed(mode: String)
 signal pace_changed(pace: float)
+signal superposition_changed(active: bool)
 signal minute_changed(minute: int)
 
 const SLOW := "SLOW"
@@ -13,6 +14,7 @@ const NORMAL := "NORMAL"
 const FAST := "FAST"
 const SCALES := {SLOW: 0.5, NORMAL: 1.0, FAST: 2.0}
 const MAX_PACE_SCALE := 8.0
+const SUPERPOSITION_MINUTES_PER_SECOND := 300.0 # one calendar cycle in 4.8 real seconds
 const MINUTES_PER_DAY := 24 * 60
 const MORNING_MINUTE := 6 * 60
 const START_MINUTE := 9 * 60
@@ -24,6 +26,7 @@ enum Phase { MORNING, DAY, EVENING, NIGHT }
 
 var mode := NORMAL
 var _pace_scale := -1.0
+var _superposition := false
 # Meadows may deliberately exempt the player from the world pace.
 var affects_luna := false
 var _day_minute: float = float(START_MINUTE)
@@ -34,6 +37,7 @@ func set_mode(requested: String) -> bool:
 		return false
 	var previous := scale()
 	var previous_mode := mode
+	_clear_superposition()
 	mode = requested
 	_pace_scale = -1.0
 	if mode != previous_mode: mode_changed.emit(mode)
@@ -46,6 +50,7 @@ func set_pace_scale(value: float) -> bool:
 		return false
 	var previous := scale()
 	var previous_mode := mode
+	_clear_superposition()
 	_pace_scale = value
 	for legacy: String in SCALES:
 		if value == float(SCALES[legacy]):
@@ -55,6 +60,23 @@ func set_pace_scale(value: float) -> bool:
 	if mode != previous_mode: mode_changed.emit(mode)
 	if previous != scale(): pace_changed.emit(scale())
 	return true
+
+
+func superposition_active() -> bool:
+	return _superposition
+
+
+func _clear_superposition() -> void:
+	if _superposition:
+		_superposition = false
+		superposition_changed.emit(false)
+
+
+func enter_superposition() -> void:
+	if _superposition:return
+	set_pace_scale(MAX_PACE_SCALE)
+	_superposition = true
+	superposition_changed.emit(true)
 
 
 func scale() -> float:
@@ -90,7 +112,7 @@ func sim_delta(unscaled_delta: float) -> float:
 
 
 func advance(unscaled_delta: float) -> void:
-	var elapsed_minutes := sim_delta(unscaled_delta) * MINUTES_PER_SIM_SECOND
+	var elapsed_minutes := unscaled_delta * SUPERPOSITION_MINUTES_PER_SECOND if _superposition else sim_delta(unscaled_delta) * MINUTES_PER_SIM_SECOND
 	if is_finite(elapsed_minutes) and elapsed_minutes > 0.0:
 		set_time_of_day(fposmod(_day_minute + elapsed_minutes, float(MINUTES_PER_DAY)))
 
@@ -150,6 +172,7 @@ func snapshot() -> Dictionary:
 	# Legacy states and other scenes remain identical unless explicitly enabled.
 	if affects_luna: data["affects_luna"] = true
 	if _pace_scale >= 0.0: data["pace_scale"] = _pace_scale
+	if _superposition: data["superposition"] = true
 	return data
 
 
@@ -169,17 +192,22 @@ func restore(data: Variant) -> bool:
 	if not requested_affects is bool: return false
 	var requested_pace: Variant = data.get("pace_scale",-1.0)
 	if data.has("pace_scale") and (typeof(requested_pace) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(requested_pace)) or float(requested_pace)<0.0 or float(requested_pace)>MAX_PACE_SCALE): return false
+	var requested_superposition: Variant = data.get("superposition",false)
+	if not requested_superposition is bool or (requested_superposition and float(requested_pace)!=MAX_PACE_SCALE):return false
+	var previous_superposition := _superposition
 	var previous_pace := scale()
 	var previous_mode := mode
 	var previous_minute := minute_of_day()
 	mode = str(requested_mode)
 	_pace_scale = float(requested_pace)
+	_superposition = requested_superposition
 	affects_luna = requested_affects
 	_day_minute = requested_minute
 	if mode != previous_mode:
 		mode_changed.emit(mode)
 	if previous_pace != scale():
 		pace_changed.emit(scale())
+	if previous_superposition != _superposition:superposition_changed.emit(_superposition)
 	if minute_of_day() != previous_minute:
 		minute_changed.emit(minute_of_day())
 	return true

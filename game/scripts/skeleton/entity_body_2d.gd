@@ -958,6 +958,13 @@ func _physics_process(delta: float) -> void:
 func _step_world_motion(delta: float) -> void:
 	sleep_remaining = maxf(0.0, sleep_remaining - delta)
 	_sync_ability_glow()
+	# F6 temporal projection discretely commits the same body's support
+	# positions. Ordinary movement must not interpolate those jumps.
+	if has_meta(&"temporal_discrete"):
+		_stop_active_motion()
+		velocity=Vector2.ZERO
+		_impulse_velocity=Vector2.ZERO
+		return
 	if not _can_act() or root_remaining > 0.0:
 		_stop_active_motion()
 	elif has_meta(&"meadow_lake_birth_drive") and not accepts_player_input() and not is_attached():

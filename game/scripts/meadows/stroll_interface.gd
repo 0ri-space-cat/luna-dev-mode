@@ -153,6 +153,10 @@ const SPRINT_STAMINA_PER_SECOND := 18.0
 const REST_STAMINA_PER_SECOND := 14.0
 var _effort_exhausted:=false
 var world_clock:=Clock.new()
+const Superposition = preload("res://scripts/meadows/meadow_superposition.gd")
+var superposition:Superposition
+const WhiteVoid = preload("res://scripts/meadows/meadow_white_void.gd")
+var white_void:WhiteVoid
 var _known_map_points: Dictionary = {}
 var _tab_clock:=-1.0
 var _self_hold := -1.0
@@ -241,9 +245,16 @@ func _ready() -> void:
 	_body_contacts.view = self
 	add_child(_body_contacts)
 	world_clock.set_time_of_day(800.0)
+	world_clock.affects_luna=true # Until the player discovers the hourglass hack.
 	daylight = Daylight.new()
 	add_child(daylight)
 	daylight.setup(self,_daylight_backgrounds,_fall_frames)
+	superposition=Superposition.new()
+	add_child(superposition)
+	superposition.setup(self)
+	white_void=WhiteVoid.new()
+	add_child(white_void)
+	white_void.setup(self)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
 	add_child(screen_layer)
@@ -662,6 +673,13 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(superposition) and superposition.escaping():
+		superposition.tick_escape(dt)
+		return
+	if is_instance_valid(white_void) and white_void.active:
+		super._physics_process(dt)
+		white_void.tick()
+		return
 	var world_dt := world_clock.sim_delta(dt)
 	if is_instance_valid(duplication_lake): duplication_lake.tick(world_dt)
 	if is_instance_valid(luna_door) and luna_door.running():
@@ -674,6 +692,10 @@ func _physics_process(dt: float) -> void:
 	_update_fox_tremor(dt)
 	if not pause_world.mode.is_empty():
 		return
+	if is_instance_valid(superposition) and (not is_instance_valid(luna_door) or not luna_door.running()) and (not is_instance_valid(flute) or not flute.playing):
+		var movement:=_route_input if _driven else _keyboard_movement()
+		if superposition.try_escape(movement):return
+		superposition.physics_tick(dt)
 	var previous_drive := _route_input
 	if is_instance_valid(flute) and flute.playing:
 		_route_input = Vector2.ZERO
@@ -784,6 +806,7 @@ func _update_fox_tremor(dt: float) -> void:
 
 
 func _entity_location(point: Vector2) -> String:
+	if is_instance_valid(white_void) and white_void.owns(point):return WhiteVoid.ID
 	if LakeGeometry.ART.has_point(point): return LakeGeometry.ID
 	if is_instance_valid(luna_door) and luna_door.owns_point(point):
 		return LunaDoor.ROOM_ID
@@ -791,6 +814,9 @@ func _entity_location(point: Vector2) -> String:
 
 
 func _update_camera() -> void:
+	if is_instance_valid(white_void) and white_void.active:
+		white_void.update_camera()
+		return
 	if is_instance_valid(duplication_lake) and duplication_lake.inside():
 		duplication_lake.update_camera()
 		return
@@ -802,6 +828,7 @@ func _update_camera() -> void:
 
 
 func return_to_luna() -> bool:
+	if is_instance_valid(white_void) and white_void.active:return white_void.leave()
 	if is_instance_valid(duplication_lake): duplication_lake.recover_original()
 	var returned := super.return_to_luna()
 	if returned and is_instance_valid(utility_artifacts):
@@ -981,6 +1008,10 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(superposition):
+		if superposition.escaping():return
+		superposition.present(dt)
+	if is_instance_valid(white_void) and white_void.active:return
 	if is_instance_valid(remote):remote.tick(dt)
 	if is_instance_valid(daylight): daylight.present()
 	if is_instance_valid(duplication_lake): duplication_lake.present_wading(dt)
@@ -1429,6 +1460,12 @@ func _notification(what: int) -> void:
 		if is_instance_valid(flute): flute.cancel()
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(superposition) and superposition.escaping():
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(white_void) and white_void.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	if not is_instance_valid(actor) or actor.stowed: return
 	if is_instance_valid(reflected_cast) and event is InputEventKey and not event.echo:
 		var held_key:=_event_key(event)
@@ -3534,6 +3571,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet() -> bool:
+	if is_instance_valid(white_void) and white_void.active:return false
 	return (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
 func save_meadow_profile() -> bool:

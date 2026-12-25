@@ -36,6 +36,8 @@ func _test() -> void:
 	var world = Entry.instantiate()
 	root.add_child(world)
 	await physics_frame
+	assert(world.world_clock.affects_luna)
+	world.world_clock.affects_luna=false
 	var tools = world.utility_artifacts
 	assert(is_instance_valid(tools))
 	assert(world.hud.activate_tool("hourglass"))

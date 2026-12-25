@@ -81,6 +81,8 @@ func _test() -> void:
 	world = Entry.instantiate()
 	root.add_child(world)
 	await physics_frame
+	assert(world.world_clock.affects_luna)
+	world.world_clock.affects_luna=false
 	var tools = world.utility_artifacts
 	var actor = world.actor
 	var fox = world._fox

@@ -329,6 +329,10 @@ func tick(dt: float) -> void:
 		_lamp_emission.position = _lamp_light.position
 		_lamp_emission.scale = Vector2(.27,.38)*ratio
 		var lit := not lamp.stowed and lamp.has_active_ability("GLOW")
+		# During the overlapping days the street light follows the calendar.
+		# Its property/power token is never removed or re-granted by time.
+		if view.world_clock.superposition_active():
+			lit=lit and view.world_clock.phase() in [view.world_clock.Phase.NIGHT,view.world_clock.Phase.EVENING]
 		_lamp_light.enabled = lit
 		_lamp_emission.visible = lit
 	present_glow()

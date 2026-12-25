@@ -35,6 +35,7 @@ var view: Node
 var clock_panel := Glass.new()
 const RadialValue = preload("res://ui/meadows_slice/meadow_radial_value.gd")
 var hourglass_dragging := false
+var _hourglass_edge := 0
 var scanner_panel := Scanner.new()
 const ModuleBank = preload("res://scripts/meadows/meadow_ability_bank.gd")
 var module_bank: ModuleBank
@@ -175,6 +176,7 @@ func open_hourglass() -> bool:
 
 func cancel_hourglass_drag() -> void:
 	hourglass_dragging=false
+	_hourglass_edge=0
 	if is_instance_valid(view): view.hud.queue_redraw()
 
 
@@ -185,12 +187,20 @@ func _hourglass_allowed() -> bool:
 		and (not is_instance_valid(view.remote) or not view.remote.has_focus_mode())
 
 
-func _set_hourglass_position(point:Vector2) -> void:
+func _set_hourglass_position(point:Vector2, allow_secret:bool) -> void:
 	var fraction:float=view.hud.hourglass_arc_fraction(point)
-	var value:=RadialValue.speed_from_fraction(fraction,view.world_clock.MAX_PACE_SCALE)
-	# Exact detents for the previous canonical values and the STOP endpoint;
-	# all other positions are continuous to a hundredth of normal speed.
-	view.world_clock.set_pace_scale(roundf(value*100.0)/100.0)
+	var overshoot:int=view.hud.hourglass_overpull(point)
+	# A secret requires a captured drag that first reaches the appropriate
+	# ordinary endpoint, then deliberately exceeds its elastic travel.
+	if overshoot!=0 and _hourglass_edge==overshoot and allow_secret:
+		if overshoot<0:view.world_clock.set_pace_scale(0.0)
+		else:view.world_clock.enter_superposition()
+	elif overshoot==0 or view.hud.hourglass_secret_side()!=overshoot:
+		var value:=RadialValue.speed_from_fraction(fraction,view.world_clock.MAX_PACE_SCALE)
+		view.world_clock.set_pace_scale(roundf(value*100.0)/100.0)
+		# Do not arm an endpoint merely by jumping the cursor far off the track.
+		if overshoot==0:
+			_hourglass_edge=-1 if fraction<=.025 else (1 if fraction>=.975 else 0)
 	view.hud.queue_redraw()
 
 
@@ -200,11 +210,11 @@ func route_hourglass(event:InputEvent) -> bool:
 			cancel_hourglass_drag()
 			return false
 		if event is InputEventMouseMotion:
-			_set_hourglass_position(event.position)
+			_set_hourglass_position(event.position,true)
 			view.get_viewport().set_input_as_handled()
 			return true
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
-			_set_hourglass_position(event.position)
+			_set_hourglass_position(event.position,true)
 			cancel_hourglass_drag()
 			view.get_viewport().set_input_as_handled()
 			return true
@@ -216,7 +226,8 @@ func route_hourglass(event:InputEvent) -> bool:
 		if _hourglass_allowed() and view.hud.hourglass_arc_hit(event.position):
 			view.fire.cancel_windup()
 			hourglass_dragging=true
-			_set_hourglass_position(event.position)
+			_hourglass_edge=view.hud.hourglass_secret_side()
+			_set_hourglass_position(event.position,false)
 			view.get_viewport().set_input_as_handled()
 			return true
 	return false

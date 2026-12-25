@@ -25,6 +25,8 @@ func _test():
 	w.profile_path="user://wide_pace_%d.json"%OS.get_process_id()
 	root.add_child(w)
 	await _frames(5)
+	assert(w.world_clock.affects_luna)
+	w.world_clock.affects_luna=false
 	var a=w.actor
 	var fox=w._fox
 	w.set_test_input(Vector2.ZERO)

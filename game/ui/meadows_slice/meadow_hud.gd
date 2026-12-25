@@ -474,7 +474,23 @@ func hourglass_arc_fraction(point: Vector2) -> float:
 
 
 func hourglass_arc_hit(point: Vector2) -> bool:
-	return hourglass_arc_visible() and RadialValue.hits((point-tool_center())/vitals_scale(get_viewport_rect().size))
+	if not hourglass_arc_visible():return false
+	var local:Vector2=(point-tool_center())/vitals_scale(get_viewport_rect().size)
+	var secret:=hourglass_secret_side()
+	return RadialValue.hits(local) or (secret!=0 and local.distance_to(RadialValue.secret_point(secret))<=15.0)
+
+
+func hourglass_secret_side() -> int:
+	if owner_view.world_clock.superposition_active():return 1
+	return -1 if owner_view.world_clock.scale()==0.0 else 0
+
+
+func hourglass_secret_point(side:int) -> Vector2:
+	return tool_center()+RadialValue.secret_point(side)*vitals_scale(get_viewport_rect().size)
+
+
+func hourglass_overpull(point:Vector2) -> int:
+	return RadialValue.overpull((point-tool_center())/vitals_scale(get_viewport_rect().size))
 
 
 func hourglass_arc_point(rate:float) -> Vector2:
@@ -807,7 +823,7 @@ func _draw() -> void:
 	var tools = owner_view.utility_artifacts
 	if hourglass_arc_visible() and is_instance_valid(tools):
 		draw_set_transform(tool_center(),0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
-		RadialValue.paint(self,RadialValue.fraction_from_speed(owner_view.world_clock.scale(),owner_view.world_clock.MAX_PACE_SCALE),tools.hourglass_dragging)
+		RadialValue.paint(self,RadialValue.fraction_from_speed(owner_view.world_clock.scale(),owner_view.world_clock.MAX_PACE_SCALE),tools.hourglass_dragging,hourglass_secret_side())
 	if is_instance_valid(tools) and active_tool() == "portal-gun":
 		var mask: int = tools.portals.pair_mask()
 		for i: int in 2:

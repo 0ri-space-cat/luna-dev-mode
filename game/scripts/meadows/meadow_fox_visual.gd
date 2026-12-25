@@ -244,7 +244,7 @@ func _physics_process(dt: float) -> void:
 	var body := get_parent() as EntityBody
 	dt *= body.world_motion_scale
 	if dt <= 0.0: return
-	var travel := body.global_position-_last
+	var travel := Vector2.ZERO if body.has_meta(&"temporal_discrete") else body.global_position-_last
 	_last = body.global_position
 	phase += dt
 	if Fall.active(body):
