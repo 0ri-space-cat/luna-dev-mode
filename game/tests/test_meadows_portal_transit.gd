@@ -1,6 +1,7 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 const Pair = preload("res://scripts/meadows/meadow_portal_pair.gd")
+const Ecology = preload("res://scripts/meadows/meadow_antimemetic.gd")
 
 
 func _initialize() -> void:
@@ -66,6 +67,7 @@ func _capture(name: String) -> void:
 
 
 func _test() -> void:
+	root.size = Vector2i(1024,640) if "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
 	var world = Entry.instantiate()
 	root.add_child(world)
 	var actor: Node = world.actor
@@ -79,6 +81,15 @@ func _test() -> void:
 	var mouth := Vector2(536,456)
 	var near := Vector2(650,456)
 	var far := Vector2(875,455)
+	# A permanent invisible resident is a real solid body. Keep it stationary
+	# except when deliberately testing occupational rejection; otherwise its
+	# wander path makes portal fixtures dependent on elapsed time and FPS.
+	var emot: Node = world.entities.get_entity(Ecology.EMOT)
+	assert(is_instance_valid(emot) and not emot.visible)
+	assert(emot.set_parameter("behavior_mode","IDLE"))
+	var resident_home := Vector2(973,350)
+	emot.position = resident_home
+	emot.motion.reset_on_surface(resident_home,0.0)
 	assert(Pair.delay_for(114.)<1. and Pair.delay_for(339.)>1.4 and Pair.delay_for(3500.,true)==5.)
 	await _place(world,portals,mouth,near)
 	await _ticks(3)
@@ -124,8 +135,26 @@ func _test() -> void:
 	_key(world,KEY_ESCAPE)
 	assert(portals.phase == Pair.Phase.READY and world.hud.visible and actor.visible)
 	assert(actor.is_physics_processing() and world.backpack.items==bag and actor.position.distance_to(mouth)<42.)
+	# The new placement still must reject a physically occupied exit, even
+	# if the obstruction cannot be perceived. Moving it away then permits
+	# the exact same click, without restarting the world or changing tools.
+	_at(world,mouth+Vector2(0,81))
+	await _ticks(2)
+	_click(world,mouth)
+	assert(portals.pair_mask()==1)
+	emot.position = near
+	emot.motion.reset_on_surface(near,0.0)
+	_at(world,near+Vector2(0,81))
+	await _ticks(2)
+	assert(not emot.visible and world._body_contacts._eligible(emot))
+	_click(world,near,MOUSE_BUTTON_RIGHT)
+	assert(portals.pair_mask()==1, "Invisible occupied exit must not accept a portal")
+	emot.position = resident_home
+	emot.motion.reset_on_surface(resident_home,0.0)
+	await _ticks(2)
+	_click(world,near,MOUSE_BUTTON_RIGHT)
+	assert(portals.pair_mask()==3, "The same click must work once the exit becomes clear")
 	# The same body alternates mouths until it steers past the oval.
-	await _place(world,portals,mouth,near)
 	var launches: Array[int] = []
 	portals.traversed.connect(func(slot: int): launches.append(slot))
 	await _approach(world,portals,mouth)
