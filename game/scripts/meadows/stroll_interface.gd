@@ -554,22 +554,24 @@ func species_available(category: String) -> bool:
 func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> EntityBody:
 	if not species_available(str(definition.get("category",""))):
 		return null
-	return super.spawn_entity(definition, point, height)
+	var body := super.spawn_entity(definition, point, height)
+	if body is Fauna:
+		body.birth_point = point
+		body.birth_height = height
+	return body
 
 
 func _starts_alive(category: String) -> bool:
 	return category in ["fox", "turtle", "cat", "emot"] or super._starts_alive(category)
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
-	if (identity == FOX_ID or identity.begins_with("CATALOG_FOX_") or identity.begins_with(MEADOW_FAUNA_COPY_PREFIX)) and category == "fox":
+	if category == "fox":
 		var fox := FoxBody.new()
 		fox.uses_relation_cards = true
-		fox.birth_point = FOX_PATH[0]
 		return fox
-	if (identity == TURTLE_ID or identity.begins_with("CATALOG_TURTLE_") or identity.begins_with(MEADOW_FAUNA_COPY_PREFIX)) and category == "turtle":
+	if category == "turtle":
 		var turtle := preload("res://scripts/meadows/meadow_turtle_body.gd").new()
 		turtle.uses_relation_cards = true
-		turtle.birth_point = TURTLE_PATH[0]
 		return turtle
 	var body := super._create_entity_body(identity,category)
 	body.uses_relation_cards = category in ["fox","turtle","cat"]

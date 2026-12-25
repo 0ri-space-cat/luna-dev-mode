@@ -33,6 +33,8 @@ func can_edit_parameter(key: String) -> bool:
 
 func set_parameter(key: String, value: Variant) -> bool:
 	if key != "alive":
+		if key == "asleep" and value == true and not get_parameter("alive"):
+			return false
 		return super.set_parameter(key, value)
 	if not value is bool:
 		return false
@@ -50,6 +52,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 			passenger._detach_from_carrier()
 			passenger._recover_after_carrier_loss()
 	record.parameters["alive"] = false
+	record.parameters["asleep"] = false
 	sleep_remaining = 0.0
 	death_remaining = RESPAWN_SECONDS if life_suspended_remaining <= 0.0 else 0.0
 	death_episode_id = ""
@@ -136,7 +139,11 @@ func life_snapshot() -> Dictionary:
 
 
 func restore_life(state: Variant) -> bool:
-	if not state is Dictionary or not state.get("alive") is bool or state.get("asleep") != false:
+	if not state is Dictionary or not state.get("alive") is bool or not state.get("asleep") is bool:
+		return false
+	# A permanent (wand-set) sleep is distinct from the timed potion sleep.
+	# Species with an editable sleep state must round-trip it just like HP.
+	if state.asleep and (not state.alive or not can_edit_parameter("asleep")):
 		return false
 	var delay: Variant = state.get("respawn_remaining", 0.0)
 	var episode: Variant = state.get("death_episode_id", "")
@@ -148,6 +155,7 @@ func restore_life(state: Variant) -> bool:
 	if not _restore_health(state):
 		return false
 	record.parameters["alive"] = state["alive"]
+	record.parameters["asleep"] = state["asleep"]
 	death_remaining = float(delay)
 	death_episode_id = episode
 	last_revived_death_episode_id = ""

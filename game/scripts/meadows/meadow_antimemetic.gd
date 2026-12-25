@@ -53,6 +53,7 @@ func mount(body: Body) -> void:
 	body._marker.hide()
 	body.self_modulate.a = 0.0
 	var shadow: Sprite2D = view._soft_contact(body,Vector2(43,11) if body.entity_id==EMOT else Vector2(63,17))
+	body.set_meta(&"meadow_ground_contact",shadow)
 	shadow.position.y = -1.0
 	shadow.modulate.a = .45 if body.entity_id==EMOT else .88
 	var art := Sprite2D.new()

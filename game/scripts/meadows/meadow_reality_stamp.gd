@@ -48,6 +48,7 @@ func mount_lamp(body: Body) -> void:
 	lamp._marker.hide()
 	lamp.self_modulate.a = 0.0
 	var shadow: Sprite2D = view._soft_contact(lamp,Vector2(40,12))
+	lamp.set_meta(&"meadow_ground_contact",shadow)
 	shadow.position = Vector2(0,0)
 	var art := Sprite2D.new()
 	art.texture = LAMP_ART
@@ -168,7 +169,7 @@ func tick(dt: float) -> void:
 		_lamp_light.texture_scale = ratio
 		_lamp_emission.position = _lamp_light.position
 		_lamp_emission.scale = Vector2(.27,.38)*ratio
-		var lit := lamp.has_active_ability("GLOW")
+		var lit := not lamp.stowed and lamp.has_active_ability("GLOW")
 		_lamp_light.enabled = lit
 		_lamp_emission.visible = lit
 	present_glow()

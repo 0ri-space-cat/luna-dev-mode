@@ -71,13 +71,25 @@ func use(screen: Vector2) -> bool:
 	return true
 
 
+# The storage contract is shared with profile validation. An awakened
+# object is a creature at runtime; food, drink and the controlled player
+# remain outside the capsule's supported physical-body classes.
+static func supports_kind(category: String) -> bool:
+	return category in ["fox","turtle","cat","emot","prop"]
+
+
 func _can_capture(candidate: Body) -> bool:
 	if not is_instance_valid(candidate) or candidate == view.actor or candidate.is_queued_for_deletion() \
-		or not candidate.record.has_role("CREATURE") or not candidate.get_parameter("alive") \
+		or not supports_kind(candidate.record.category) or not candidate.record.has_role("CREATURE") or not candidate.get_parameter("alive") \
 		or candidate.accepts_player_input() or candidate.stowed or candidate.vortex_captured \
 		or candidate.is_attached() or candidate.has_passenger() or candidate.magic_stasis_remaining > 0.0:
 		return false
-	if not view._hack_body_visible(candidate) or candidate.get_world_location_id() != view._entity_location(view.actor.position):
+	# During intake the animation hides only the source sprite while echo
+	# renders it. Do not mistake that visual handoff for a lost target.
+	var projected := is_instance_valid(_arc) and _arc._art_hidden and _arc._art_was_visible \
+		and candidate.is_visible_in_tree() and not candidate.has_meta(&"antimemetic_fixed") \
+		and is_instance_valid(_arc.artist) and _arc.artist.get_parent() == candidate
+	if (not projected and not view._hack_body_visible(candidate)) or candidate.get_world_location_id() != view._entity_location(view.actor.position):
 		return false
 	var gap: Vector2 = candidate.position-view.actor.position
 	var h: float = candidate.motion.elevation-view.actor.motion.elevation
@@ -189,7 +201,7 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 			if is_instance_valid(art):
 				last.frame = art.global_transform
 				last.foot = pet.global_position - Vector2(0,pet.motion.elevation)
-				var shadow := pet.get_meta(&"meadow_ground_contact",null) as Sprite2D
+				var shadow := pet.get_meta(&"meadow_ground_contact") as Sprite2D if pet.has_meta(&"meadow_ground_contact") else null
 				_arc.project(art,not releasing,shadow,last.foot)
 		if age < contact_time:
 			var foot: Vector2 = ground.call()

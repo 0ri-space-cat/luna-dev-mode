@@ -133,7 +133,9 @@ func _wander_on_support(dt: float) -> Vector2:
 			if absf(visitor.position.x - position.x) > 4.0:
 				face_right = visitor.position.x > position.x
 		return Vector2.ZERO
-	var target: Vector2 = SCOUT_POINTS[_leg]
+	# The authored route is expressed relative to the real birth anchor.
+	# New foxes inhabit their own patch, not the original Meadows fox's route.
+	var target: Vector2 = birth_point + SCOUT_POINTS[_leg] - SCOUT_POINTS[0]
 	var distance := position.distance_to(target)
 	if distance < 8.0:
 		_rest = RESTS[_leg]

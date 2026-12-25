@@ -9,6 +9,7 @@ const SESSION := "res://scenes/meadows/meadow_session.tscn"
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
+const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
@@ -286,7 +287,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not integer(i,0,d.bag.items.size()-1) or broken.has(int(i)): return false
 		broken[int(i)]=true
 	if not d.capsule.is_empty():
-		if not ids.has(d.capsule) or pocket.has(d.capsule) or not ids[d.capsule].stowed or ids[d.capsule].category not in ["fox","turtle","cat"]: return false
+		if not ids.has(d.capsule) or pocket.has(d.capsule): return false
+		var pet: Dictionary = ids[d.capsule]
+		if not pet.stowed or not Capsule.supports_kind(pet.category) or not pet.get("life") is Dictionary or pet.life.get("alive") != true: return false
+		if d.capsule == w.utility_artifacts.antimemetic.MONOLITH: return false
 		pocket[d.capsule]=true
 	for id in ids:
 		if ids[id].stowed!=pocket.has(id) and not (id=="MAP" and ids[id].category=="prop" and ids[id].stowed): return false
@@ -382,7 +386,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if b is FaunaBody:
 			b.birth_point=point(row.birth)
 			b.birth_height=float(row.get("fauna",{}).get("birth_height",0))
-			b.death_remaining=float(row.get("fauna",{}).get("death",0))
+			# Modern life snapshot is authoritative. Legacy fauna data
+			# is only a fallback where it was the sole source.
+			if not row.get("life",{}).has("respawn_remaining"):
+				b.death_remaining=float(row.get("fauna",{}).get("death",0))
 		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
 		b.set_meta(u.TAMA_CARE,point(row.care))
 		if id!=w.ENTITY_ID:
