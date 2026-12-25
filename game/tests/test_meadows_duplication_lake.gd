@@ -43,6 +43,7 @@ func _test() -> void:
 	current_scene=w
 	await _frames(8)
 	var lake: Lake=w.duplication_lake
+	assert(lake.plate.material is ShaderMaterial and lake.plate.material.shader.resource_path.ends_with("duplication_lake.gdshader"),"approved animated lake material in actual scene")
 	var original: Node=w.actor
 	_point(original,Geometry.MEADOW_GATE-Vector2(45,0))
 	_key(KEY_E)

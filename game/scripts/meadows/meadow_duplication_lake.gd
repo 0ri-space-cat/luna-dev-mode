@@ -33,9 +33,9 @@ func setup(owner: Node) -> void:
 	plate.position=Geometry.ART.position
 	plate.scale=Geometry.ART.size/plate.texture.get_size()
 	plate.z_index=-20
-	var unlit := CanvasItemMaterial.new()
-	unlit.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	plate.material=unlit
+	var lake_material := ShaderMaterial.new()
+	lake_material.shader=preload("res://assets/meadows_slice/world/duplication_lake.gdshader")
+	plate.material=lake_material
 	view.add_child(plate)
 	view.layer.add_child(other_art)
 	other_art.hide()
