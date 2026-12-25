@@ -70,7 +70,7 @@ func _test()->void:
 	assert(original.record.get_component("ABILITY_SET").is_empty())
 	assert(stamp.current().id=="MEADOWS_LAMP_GLOW" and stamp.rows().is_empty())
 	assert(not service.accepts(original.entity_id,"GLOW"),"hero's permanent bank path is still forbidden")
-	assert(stamp.marks.size()==1 and is_instance_valid(stamp.marks[original.entity_id].holo.get_ref()))
+	assert(stamp.marks.size()==1 and original.has_meta(&"temporary_status_visual"))
 	var remaining:float=stamp.marks[original.entity_id].remaining
 	hold_self(4.0)
 	assert(is_equal_approx(remaining,stamp.marks[original.entity_id].remaining),"cannot refresh a temporary mark")
@@ -78,18 +78,15 @@ func _test()->void:
 	m.world_clock.set_time_of_day(70)
 	await frames(8)
 	assert(is_instance_valid(original.get_meta(&"meadow_world_glow")) and original.get_meta(&"meadow_world_glow").enabled)
-	var mark:Dictionary=stamp.marks[original.entity_id]
-	var holo=mark.holo.get_ref()
+	var status:Node=original.get_meta(&"temporary_status_visual")
 	var art:Sprite2D=m._visual_for_target(original.entity_id)
 	var paint:Rect2=stamp._visible_light_bounds(art)
 	var projected:Rect2=art.get_global_transform_with_canvas()*paint
-	var anchor:Vector2=holo.get_global_transform_with_canvas().origin
-	assert(holo.is_visible_in_tree() and projected.has_point(anchor),"ring is on the visible painted body, not the collision anchor")
-	assert(anchor.y<=projected.position.y+projected.size.y*.8 and anchor.y>=projected.position.y+projected.size.y*.6)
-	assert(holo.radius>=projected.size.x*.35/m.cam.zoom.x and holo.z_index>art.z_index)
-	assert(holo.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
-	var badge:Sprite2D=mark.badge.get_ref()
-	assert(badge.visible and badge.position.y<=holo.position.y and badge.z_index>holo.z_index and badge.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
+	var anchor:Vector2=status.get_global_transform_with_canvas().origin
+	assert(status.is_visible_in_tree() and status.states==["GLOW"])
+	assert(anchor.y<=projected.position.y-12.0 and absf(anchor.x-projected.get_center().x)<4.0)
+	assert(status.contour.is_visible_in_tree() and status.contour.material.get_shader_parameter("spectral_mode"))
+	assert(status.contour.get_parent()==art and status.material.light_mode==CanvasItemMaterial.LIGHT_MODE_UNSHADED)
 	# Luna's unshaded authored palette uses an explicit ambient uniform.
 	# Glow restores source colors in darkness, never adds or clips pigments.
 	var glow_ambient:Vector3=art.material.get_shader_parameter("meadow_ambient")

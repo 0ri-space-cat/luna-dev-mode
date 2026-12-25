@@ -491,6 +491,7 @@ func step(dt := 0.0) -> void:
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
 		clock_panel.hide()
 	antimemetic.present(dt)
+	reality_stamp.present_statuses()
 	_observe_fauna()
 
 

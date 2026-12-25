@@ -12,6 +12,8 @@ uniform float edge_softness = 0.15;
 uniform bool fox_motion = false;
 // Separate visual mode for the GLOW ability. The normal hacking stroke is unchanged.
 uniform bool glow_mode = false;
+// Independent white status effect. Does not recolor the source sprite.
+uniform bool spectral_mode = false;
 uniform vec3 motion = vec3(0.0);
 varying vec2 local_pos;
 
@@ -49,7 +51,11 @@ void fragment() {
 	float center = silhouette(sample_at);
 	// One solid stroke, no halo. Only antialias the outer raster edge.
 	float coverage = 0.0;
-	if (glow_mode && center < 0.995) {
+	if (spectral_mode && center < 0.995) {
+		float narrow = smoothstep(0.30,0.80,around(sample_at,stroke_width_px*0.52*x,stroke_width_px*0.52*y));
+		float wide = smoothstep(0.08,0.90,around(sample_at,stroke_width_px*x,stroke_width_px*y));
+		coverage=(narrow*.96+max(wide-narrow,0.0)*.26)*(1.0-center);
+	} else if (glow_mode && center < 0.995) {
 		// Nested soft falloffs follow alpha edges, including the animated tail.
 		// No addition to the sprite's RGB and no radial disk on the floor.
 		float rim = around(sample_at, stroke_width_px * 0.23 * x, stroke_width_px * 0.23 * y);

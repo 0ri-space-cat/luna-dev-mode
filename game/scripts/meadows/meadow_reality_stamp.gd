@@ -5,7 +5,7 @@ const DURATION := 90.0
 const SELF_HOLD := 3.2
 const SELF_SLOP := 16.0
 const SELF_FLIGHT_HEIGHT := 144.0
-const SelfHolo = preload("res://scripts/meadows/meadow_self_stamp_holo.gd")
+const TemporaryStatus=preload("res://scripts/meadows/meadow_temporary_status.gd")
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const NIGHT_BEARER_MASK := 2
 const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
@@ -155,44 +155,33 @@ func _apply_mark(body: Body,row: Dictionary,self_mark: bool) -> bool:
 			var other: Body=marks[id].body.get_ref()
 			if is_instance_valid(other) and other.record.category=="player":return false
 	body.temporary_ability = row.ability_id
-	var badge := Sprite2D.new()
-	badge.texture = Properties.icon(row.ability_id)
-	badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	badge.scale = Vector2.ZERO
-	badge.z_index = 9
-	body.add_child(badge)
-	var bounce := badge.create_tween()
-	bounce.tween_property(badge,"scale",Vector2.ONE*.27,.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	marks[body.entity_id] = {"body":weakref(body),"badge":weakref(badge),"remaining":DURATION,"token":row.id,"ability":row.ability_id}
-	if self_mark:
-		_attach_holo(body,marks[body.entity_id])
-	_tick_mark(body,badge,DURATION)
-	if self_mark:_present_holo(body,marks[body.entity_id],0.0)
+	marks[body.entity_id]={"body":weakref(body),"remaining":DURATION,"token":row.id,"ability":row.ability_id}
+	present_statuses()
 	return true
 
-func _attach_holo(body: Body,mark: Dictionary) -> void:
-	var holo:=SelfHolo.new()
-	body.add_child(holo)
-	mark.holo=weakref(holo)
-	var badge:=mark.badge.get_ref() as Sprite2D
-	if is_instance_valid(badge):
-		badge.z_index=13
-		var unlit:=CanvasItemMaterial.new()
-		unlit.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
-		badge.material=unlit
-	_present_holo(body,mark,0.0)
+func present_statuses() -> void:
+	for id in view.entities.list_ids():
+		var body:=view.entities.get_entity(id) as Body
+		if not is_instance_valid(body):continue
+		var status:TemporaryStatus=body.get_meta(&"temporary_status_visual") if body.has_meta(&"temporary_status_visual") else null
+		var active:=TemporaryStatus.active_states(body)
+		var art:Sprite2D=view._visual_for_target(id)
+		var eligible:bool=body.get_parameter("alive") and not body.stowed and view.observer.luna_eyes_open and not view._underside_figure_active and is_instance_valid(art) and art.texture!=null and art.is_visible_in_tree() and body.get_world_location_id()==view.actor.get_world_location_id()
+		if active.is_empty():
+			if is_instance_valid(status):
+				body.remove_meta(&"temporary_status_visual")
+				status.dispose()
+			continue
+		if not eligible:
+			if is_instance_valid(status):status.hide_status()
+			continue
+		if not is_instance_valid(status):
+			status=TemporaryStatus.new()
+			status.name="TemporaryStatus"
+			body.add_child(status)
+			body.set_meta(&"temporary_status_visual",status)
+		status.present(body,art,_visible_light_bounds(art),active,view.cam.zoom)
 
-func _present_holo(body: Body,mark: Dictionary,dt: float) -> void:
-	if not mark.has("holo"):return
-	var holo=mark.holo.get_ref()
-	if not is_instance_valid(holo):return
-	var art: Sprite2D=view._visual_for_target(body.entity_id)
-	var bounds:=_visible_light_bounds(art) if is_instance_valid(art) and art.texture!=null else Rect2()
-	holo.present(body,art,bounds,mark.remaining,dt)
-	var badge:=mark.badge.get_ref() as Sprite2D
-	if is_instance_valid(badge):
-		badge.visible=holo.visible
-		badge.position=holo.badge_offset
 
 func _can_self_hold(point: Vector2) -> bool:
 	if not point.is_finite() or not view._can_use_scene_controls() or not view.observer.luna_eyes_open or view._underside_figure_active or not view._drag_id.is_empty() or view._selected_pocket():
@@ -281,12 +270,8 @@ func _remove_mark(id: String,mark: Dictionary) -> void:
 			if body.get_parameter("alive") and not body.motion.grounded and not body.is_attached() and not body.can_fly():
 				body.motion.vertical_speed=minf(body.motion.vertical_speed,0.0)
 				body.start_glide(4.0)
-	var badge:=mark.badge.get_ref() as Sprite2D
-	if is_instance_valid(badge):badge.queue_free()
-	if mark.has("holo"):
-		var holo=mark.holo.get_ref()
-		if is_instance_valid(holo):holo.queue_free()
 	marks.erase(id)
+	present_statuses()
 
 func draw_self_status(hud: Control) -> void:
 	var body: Body=view.actor
@@ -301,23 +286,14 @@ func draw_self_status(hud: Control) -> void:
 	hud.draw_string(ThemeDB.fallback_font,Vector2(161,129),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
 
 
-func _tick_mark(body: Body, badge: Sprite2D, remaining: float) -> void:
-	badge.position = Vector2(body.foot_radius()*.68,-body.motion.elevation-body.body_height()-10)
-	badge.self_modulate.a = clampf(remaining/3.0,.14,1.0)
-	badge.visible = not body.stowed
-
 func tick(dt: float) -> void:
 	var row := current()
 	for id: String in marks.keys():
 		var mark: Dictionary = marks[id]
 		var body := mark.body.get_ref() as Body
-		var badge := mark.badge.get_ref() as Sprite2D
 		mark.remaining = maxf(0.0,mark.remaining-dt)
 		if not is_instance_valid(body) or not body.get_parameter("alive") or mark.remaining <= 0.0 or row.get("id","") != mark.token or not row.get("enabled",false) or row.get("protected",true) or row.get("ability_id","") != mark.ability or body.temporary_ability != mark.ability:
 			_remove_mark(id,mark)
-		elif is_instance_valid(badge):
-			_tick_mark(body,badge,mark.remaining)
-			_present_holo(body,mark,dt)
 	_tick_flight()
 	if is_instance_valid(view.hud):view.hud.queue_redraw()
 	if is_instance_valid(lamp):
@@ -458,13 +434,6 @@ func restore_marks(saved: Dictionary) -> bool:
 		var body:=view.entities.get_entity(id) as Body
 		var time: float=float(saved[id].remaining)
 		body.temporary_ability=row.ability_id
-		var badge:=Sprite2D.new()
-		badge.texture=Properties.icon(row.ability_id)
-		badge.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
-		badge.scale=Vector2.ONE*.27
-		badge.z_index=9
-		body.add_child(badge)
-		marks[id]={"body":weakref(body),"badge":weakref(badge),"remaining":float(time),"token":row.id,"ability":row.ability_id}
-		_tick_mark(body,badge,float(time))
-		if body.record.category=="player": _attach_holo(body,marks[id])
+		marks[id]={"body":weakref(body),"remaining":float(time),"token":row.id,"ability":row.ability_id}
+	present_statuses()
 	return true

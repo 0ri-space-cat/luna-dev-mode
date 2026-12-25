@@ -21,6 +21,11 @@ func present(art: Sprite2D, color: Color, body_scale: float) -> void:
 	present_fixed(art, color, stroke_width(body_scale))
 
 
+func present_spectral(art:Sprite2D) -> void:
+	_ink.set_shader_parameter(&"spectral_mode",true)
+	present_fixed(art,Color.WHITE,4.0,.13)
+
+
 func present_glow(art: Sprite2D, body_scale: float, night: float = 0.0) -> void:
 	# A restrained emissive seam only. Real world illumination comes from
 	# the physical lamp-style PointLight2D, not expansion of this contour.
