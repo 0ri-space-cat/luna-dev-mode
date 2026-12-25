@@ -4,10 +4,10 @@ const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const CELL:=20.0
 const WHITE=Color("#fffdf8")
-const LILAC=Color("#d6b3ff")
-const VIOLET=Color("#9066de")
-const BLUE=Color("#9deaff")
-const PINK=Color("#ffbdea")
+const LILAC=Color("#cba0ff")
+const VIOLET=Color("#8055c9")
+const BLUE=Color("#68dcfa")
+const PINK=Color("#ffa9e8")
 var view:Node
 var active:=false
 var destination:=Vector2.INF
@@ -200,14 +200,17 @@ func _draw():
 	var life:=1.0-smoothstep(.56,1.0,t)
 	if life<=.01:return
 	var ring:=8.0+18.0*ease(t,.55)
-	_ellipse(ring,Color(VIOLET,life*.7),2.3)
-	_ellipse(ring-1.6,Color(LILAC,life),1.2)
+	_ellipse(ring,Color(VIOLET,life*.94),2.7)
+	_ellipse(ring-1.6,Color(LILAC,life),1.45)
 	for i in 12:
 		var p:=clampf((t-float(i%4)*.045)/.83,0,1)
 		if p<=0 or p>=1:continue
 		var x:=sin(i*2.39)*(4.0+12.0*p)
 		var y:=-sin(p*PI)*float(17+i%5*5)-2.0
-		var s:=2.5+float(i%3)*1.5
+		var s:=2.7+float(i%3)*1.55
 		var c:Color=[WHITE,LILAC,BLUE,PINK][i%4]
 		var pos:=Vector2(roundf(x),roundf(y))
-		draw_rect(Rect2(pos-Vector2.ONE*s/2,Vector2.ONE*s),Color(c,life*(1.0-p*.5)))
+		var rect:=Rect2(pos-Vector2.ONE*s/2,Vector2.ONE*s)
+		var a:=life*(1.0-p*.22)
+		draw_rect(rect.grow(.45),Color(VIOLET,a*.42))
+		draw_rect(rect,Color(c,a))
