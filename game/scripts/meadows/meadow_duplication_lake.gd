@@ -10,6 +10,7 @@ const HeroArt = preload("res://scripts/meadows/luna_stroll_visual.gd")
 const Flora = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Access = preload("res://scripts/runtime2d/access_state_2d.gd")
 const CopyFX = preload("res://scripts/meadows/meadow_lake_copy_fx.gd")
+const WandContactFX=preload("res://scripts/meadows/meadow_wand_contact_fx.gd")
 const Wading = preload("res://scripts/meadows/meadow_lake_wading.gd")
 const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
 const MAX_LUNA_COPIES := 8
@@ -41,6 +42,10 @@ var last_birth_points := {}
 signal first_luna_copy_encounter(source_id: String, copy_id: String)
 signal clone_behavior_event(copy_id: String, phase: String)
 var dual := false
+var wand_contact_fx: WandContactFX
+var _hold_actor: Body
+var _hold_source: Field
+var _hold_target: Field
 var other_hold := -1.0
 var hold_id := ""
 var hold_point := Vector2.INF
@@ -59,6 +64,8 @@ func setup(owner: Node) -> void:
 	plate.material=lake_material
 	view.add_child(plate)
 	view.layer.add_child(other_art)
+	wand_contact_fx=WandContactFX.new()
+	view.layer.add_child(wand_contact_fx)
 	wading=Wading.new()
 	view.layer.add_child(wading)
 	other_art.hide()
@@ -683,16 +690,25 @@ func exchange_nearby() -> bool:
 	if is_instance_valid(view.meta_host):view.meta_host.refresh_cursor_limit()
 	return true
 
+func _other_reachable(other: Field) -> bool:
+	if other==null or other.carried or not is_instance_valid(view.actor) or other.ground_location_id!=view.actor.location_id:return false
+	var delta:Vector2=other.ground_position-view.actor.position
+	if Vector3(delta.x,delta.y,view.actor.motion.elevation).length()>view.MEADOW_HACK_CLICK_REACH:return false
+	return view.actor._clear_step(other.ground_position,minf(view.actor.motion.elevation,0.0))
+
 func other_at(screen: Vector2) -> String:
-	if not view.projection.carried or view.hud.active_tool()!="wand" or view.access.wand_mode==Access.ORDINARY or not other_art.visible or not screen.is_finite() or not view.hud.hit(screen).is_empty():return ""
+	if not view.projection.carried or view.hud.active_tool()!="wand" or view.access.wand_mode==Access.ORDINARY or not other_art.visible or not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():return ""
 	var other: Field=view.wand_pair.other()
-	if other==null or other.carried or other.ground_location_id!=view.actor.location_id or other.ground_position.distance_to(view.actor.position)>view.MEADOW_HACK_CLICK_REACH:return ""
-	if not view.actor._clear_step(other.ground_position,0.0):return ""
-	return (Pair.DUPLICATE if view.wand_pair.retained==Pair.ORIGINAL else Pair.ORIGINAL) if other_art.get_rect().grow(12).has_point(other_art.get_global_transform_with_canvas().affine_inverse()*screen) else ""
+	if not _other_reachable(other):return ""
+	# Margin is nine screen pixels, independent of large source texture or
+	# camera magnification. This remains a physical target, not a room hitbox.
+	var transform:=other_art.get_global_transform_with_canvas()
+	var margin:=9.0/maxf(.001,minf(transform.x.length(),transform.y.length()))
+	return (Pair.DUPLICATE if view.wand_pair.retained==Pair.ORIGINAL else Pair.ORIGINAL) if other_art.get_rect().grow(margin).has_point(transform.affine_inverse()*screen) else ""
 
 func open_other(screen: Vector2) -> bool:
 	var id:=other_at(screen)
-	if id.is_empty() or view.access.wand_mode!=Access.DEVELOPER or not view._can_use_scene_controls():return false
+	if id.is_empty() or view.access.wand_mode!=Access.DEVELOPER or not view._can_use_scene_controls() or not view.observer.luna_eyes_open or view._selected_pocket():return false
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):return false
 	view.fire.cancel_windup()
 	view._target=id
@@ -712,7 +728,7 @@ func open_other(screen: Vector2) -> bool:
 func commit_other(id: String,values: Dictionary) -> bool:
 	if view._target!=id or view.pause_world.mode!=view.Pause.EDITOR or view.access.wand_mode!=Access.DEVELOPER or id==view.wand_pair.retained or not view.projection.carried or not modes.has(id) or values.is_empty():return false
 	var other: Field=view.wand_pair.other()
-	if other==null or other.carried or other.ground_location_id!=view.actor.location_id or other.ground_position.distance_to(view.actor.position)>view.MEADOW_HACK_CLICK_REACH:return false
+	if not _other_reachable(other) or not view.observer.luna_eyes_open or view.hud.active_tool()!="wand" or view._selected_pocket():return false
 	var new_mode: String=modes[id]
 	var powers := {}
 	var enabled := {}
@@ -750,31 +766,48 @@ func commit_other(id: String,values: Dictionary) -> bool:
 	view.close_target()
 	return true
 
+func _hold_controls() -> bool:
+	return view._can_use_scene_controls() and not view.get_tree().paused and view.observer.luna_eyes_open and not view._underside_figure_active and not view.hud.catalog_open and view._drag_id.is_empty() and not view._pane_motion.dragging and not view._selected_pocket()
+
 func start_other_hold(screen: Vector2) -> bool:
 	var id:=other_at(screen)
-	if id.is_empty() or not view._can_use_scene_controls() or not view.observer.luna_eyes_open:return false
+	if id.is_empty() or not _hold_controls():return false
 	if view.access.wand_mode==Access.DEVELOPER:return open_other(screen)
 	if view.access.wand_mode!=Access.PLAYFUL:return false
+	# A previously upgraded target is not another escalation event.
+	if modes[id]==Access.DEVELOPER:return true
 	other_hold=0.0
 	hold_id=id
 	hold_point=screen
+	_hold_actor=view.actor
+	_hold_source=view.wand_pair.active()
+	_hold_target=view.wand_pair.other()
+	wand_contact_fx.charge(other_art.position,0.0,HOLD)
 	return true
 
 func cancel_other_hold() -> void:
 	other_hold=-1.0
 	hold_id=""
+	hold_point=Vector2.INF
+	_hold_actor=null
+	_hold_source=null
+	_hold_target=null
+	if is_instance_valid(wand_contact_fx):wand_contact_fx.cancel_charge()
 
 func step_other_hold(dt: float) -> bool:
 	if other_hold<0.0:return false
-	if not view._can_use_scene_controls() or not view.observer.luna_eyes_open or not view._aim_pointer.is_finite() or view._aim_pointer.distance_to(hold_point)>16.0 or other_at(view._aim_pointer)!=hold_id:
+	if not _hold_controls() or view.access.wand_mode!=Access.PLAYFUL or _hold_actor!=view.actor or _hold_source!=view.wand_pair.active() or _hold_target!=view.wand_pair.other() or not view._aim_pointer.is_finite() or view._aim_pointer.distance_to(hold_point)>16.0 or other_at(view._aim_pointer)!=hold_id:
 		cancel_other_hold()
 		return false
 	other_hold+=dt
+	wand_contact_fx.charge(other_art.position,other_hold,HOLD)
 	if other_hold>=HOLD:
-		# The held source stays PLAYFUL. Only the physically aimed other wand
-		# changes, regardless of which one was originally copied.
+		# Only the genuinely held source/target pair can grant this one new right.
+		var point:=other_art.position
+		var first_upgrade: bool=modes[hold_id]!=Access.DEVELOPER
 		modes[hold_id]=Access.DEVELOPER
 		cancel_other_hold()
+		if first_upgrade:wand_contact_fx.succeed(point)
 	return true
 
 func present_wading(dt: float) -> void:

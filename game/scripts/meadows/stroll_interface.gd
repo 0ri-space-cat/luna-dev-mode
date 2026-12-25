@@ -1705,12 +1705,24 @@ func active_character_key() -> String:
 	return "LUNA"
 
 func map_points() -> Dictionary:
-	var marks := _known_map_points.duplicate()
-	# Moving markers bind to the real body, never to the last patrol sample.
-	if is_instance_valid(_fox) and not _fox.stowed:
-		marks[FOX_ID] = {"kind":"fox","position":_fox.position}
-	if qa_turtle_enabled and is_instance_valid(_turtle) and not _turtle.stowed:
-		marks["turtle"] = {"kind":"turtle","position":_turtle.position}
+	var marks: Dictionary={}
+	if not is_instance_valid(actor):return marks
+	var location:=_entity_location(actor.position)
+	# Old meadow landmark knowledge never leaks into the separate lake.
+	for id in _known_map_points:
+		var p: Variant=_known_map_points[id]
+		if p is Vector2 and _entity_location(p)==location:marks[id]=p
+	# One marker per registered visible physical creature, local to the
+	# selected observer's room. The selected body has its own HUD sprite.
+	for id in entities.list_ids():
+		var body: EntityBody=entities.get_entity(id)
+		if not is_instance_valid(body) or body==actor or body.stowed or body.get_world_location_id()!=location or not body.is_visible_in_tree() or not body.get_parameter("alive"):continue
+		var kind: String=body.record.category
+		if kind not in ["player","fox","turtle","emot","cat","slime"]:continue
+		if kind=="emot" and (not is_instance_valid(utility_artifacts) or not utility_artifacts.antimemetic.can_perceive(body)):continue
+		# Retain the established turtle fixture marker for old callers.
+		var key: String="turtle" if body==_turtle else id
+		marks[key]={"kind":kind,"position":body.position}
 	return marks
 
 func _picked_target(id: String) -> void:

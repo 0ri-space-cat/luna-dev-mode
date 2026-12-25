@@ -33,6 +33,10 @@ const DESIGN := Vector2(1280, 720)
 # Map playable ground to the illustrated clearing, separate from the silhouettes.
 const MAP_FIELD := Rect2(16,126,1252,560)
 const MAP_CLEARING := Rect2(.23,.49,.59,.31)
+const LAKE_GEOMETRY=preload("res://scripts/meadows/meadow_lake_geometry.gd")
+# Registered against the illustrated sticker's actual curved shoreline.
+# Full room UVs and live world coordinates stay independent of camera zoom.
+const LAKE_MAP_AREA:=Rect2(.025,.035,.95,.93)
 const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const WHEEL_PAGE_SIZE := 8
@@ -97,6 +101,7 @@ const VITAL_WIDTH := 255.0
 const RESOURCE_WORDS := ["ЗДОРОВЬЕ","МАНА","ВЫНОСЛИВОСТЬ"]
 const WORLD_MAP = preload("res://ui/meadows_slice/meadow_atlas.gd")
 const MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp")
+const LAKE_MAP_ART = preload("res://assets/meadows_slice/ui/minimap/stickers/duplication-lake-painted.webp")
 # Keep the original marker as the fallback for an unknown/older profile.
 const MAP_PLAYER_FALLBACK = preload("res://assets/meadows_slice/ui/minimap/stickers_02/luna.svg")
 const MAP_CHIBI_LUNA = preload("res://assets/meadows_slice/ui/minimap/heroes/luna-chibi.png")
@@ -111,6 +116,8 @@ const MAP_PLAYER_BY_PROFILE := {
 	"LEIA": preload("res://assets/meadows_slice/ui/minimap/heroes/leya.png"),
 }
 const MAP_STICKERS := {
+	"player":MAP_CHIBI_LUNA,
+	"emot":preload("res://assets/meadows_slice/world/antimemetic/emot.webp"),
 	"tree": preload("res://assets/meadows_slice/ui/minimap/stickers_02/tree.svg"),
 	"fox": preload("res://assets/meadows_slice/ui/minimap/stickers_02/fox.svg"),
 	"turtle": preload("res://assets/meadows_slice/ui/minimap/stickers_02/turtle-gold.png"),
@@ -403,8 +410,17 @@ func spell_center(slot: int) -> Vector2:
 func map_origin() -> Vector2:
 	return logical(map_rect().get_center())
 
+func map_is_lake() -> bool:
+	return is_instance_valid(owner_view) and is_instance_valid(owner_view.actor) and LAKE_GEOMETRY.ART.has_point(owner_view.actor.position)
+
+func map_art() -> Texture2D:
+	return LAKE_MAP_ART if map_is_lake() else MAP_ART
+
 func map_screen_point(world: Vector2) -> Vector2:
 	var r := map_rect()
+	if map_is_lake():
+		var room_uv:=((world-LAKE_GEOMETRY.ART.position)/LAKE_GEOMETRY.ART.size).clamp(Vector2.ZERO,Vector2.ONE)
+		return r.position+(LAKE_MAP_AREA.position+room_uv*LAKE_MAP_AREA.size)*r.size
 	var in_field := ((world-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE)
 	return r.position + (MAP_CLEARING.position + in_field * MAP_CLEARING.size) * r.size
 
@@ -1165,11 +1181,11 @@ func draw_map() -> void:
 	var shade := map.grow(k * 23.0)
 	shade.position.y += k * 5.0
 	draw_texture_rect(_soft_shadow, shade, false)
-	draw_texture_rect(MAP_ART, map, false)
+	draw_texture_rect(map_art(), map, false)
 	for identity in marks:
 		var marker := map_marker(String(identity), marks[identity])
 		if not marker.is_empty():
-			draw_sticker(marker["texture"], map_screen_point(marker["position"]), MAP_ENTITY_WIDTH * k)
+			draw_sticker(marker["texture"], map_screen_point(marker["position"]), float(marker.get("width",MAP_ENTITY_WIDTH)) * k)
 
 
 static func map_player_texture(profile: String) -> Texture2D:
@@ -1181,7 +1197,14 @@ func refresh_map_player() -> void:
 		_map_player_icon.hide()
 		return
 	var current := map_player_texture(owner_view.active_character_key())
-	_world_map.set_player(((owner_view.actor.position-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE),current)
+	# The atlas has no authored cave placement yet. Never show a false
+	# meadow pin clamped to its edge when Luna is underground.
+	var region: String=owner_view._entity_location(owner_view.actor.position)
+	# The prototype field is the existing atlas's canonical meadow region.
+	if region==owner_view.LevelID:region=WORLD_MAP.Meadows.LOCATION_ID
+	_world_map.show_places(_world_map.discovered.duplicate(),region)
+	if region==WORLD_MAP.Meadows.LOCATION_ID:
+		_world_map.set_player(((owner_view.actor.position-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE),current)
 	if _map_player_icon.texture != current:
 		_map_player_icon.texture = current
 		_map_player_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if current == MAP_PLAYER_FALLBACK else CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1204,7 +1227,7 @@ func map_marker(identity: String, record: Variant) -> Dictionary:
 	var texture: Texture2D = MAP_STICKERS.get(kind)
 	if texture == null or not position is Vector2:
 		return {}
-	return {"texture": texture, "position": position}
+	return {"texture": texture, "position": position,"width":17.0 if kind=="player" else MAP_ENTITY_WIDTH}
 
 
 func draw_sticker(tex: Texture2D, foot: Vector2, width: float) -> void:
