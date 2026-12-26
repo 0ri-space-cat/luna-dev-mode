@@ -85,6 +85,7 @@ var element := Effect.Element.FIRE
 var _reacted := false
 var _receiver: Node2D
 var _attack_source: Node
+var _protection:Callable
 var electric := preload("res://scripts/skeleton/electric_discharge_2d.gd").new()
 var gust := Gust.new()
 var _gust_origin := Vector2.ZERO
@@ -448,7 +449,8 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 	if effect == "ELECTRO":
 		_reacted = electric.can_start(body, null)
 		if _reacted:
-			electric.pulse(body, body.position, null, int(effects[0]["value"]))
+			var shield:Callable=_protection.bind(_attack_source,effect) if _protection.is_valid() and is_instance_valid(_attack_source) else Callable()
+			electric.pulse(body, body.position, null, int(effects[0]["value"]),null,Callable(),shield)
 			_notify_spell_hit(body, effect, heading)
 			_emit_hostile_hit(body)
 		return _reacted
@@ -456,6 +458,10 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 		return false
 	if not body.get_parameter("alive") and not Thermal.accepts_inactive(body, effect):
 		return false
+	if _protection.is_valid() and is_instance_valid(_attack_source) and _protection.call(body,_attack_source,effect):
+		_reacted=true
+		_emit_hostile_hit(body)
+		return true
 	var previous: Dictionary = body.thermal_state.duplicate()
 	Thermal.apply(body, effect, int(effects[0]["value"]))
 	# A live creature registers the singe on the hit, then standard burn ticks

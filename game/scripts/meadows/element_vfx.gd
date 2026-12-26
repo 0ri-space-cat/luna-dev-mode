@@ -32,6 +32,8 @@ var _live_reach := INF
 var _root := Vector2.ZERO
 var _small_contact := false
 var _frozen_shell := false
+var _crystal_shell:=false
+var _crystal_bounds:=Rect2()
 var _shell_width := 0.0
 var _shell_remaining := 0.0
 
@@ -39,6 +41,7 @@ func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
 	element = kind
 	_frozen_shell = false
+	_crystal_shell=false
 	_live_reach = INF
 	_small_contact = false
 	start = from
@@ -68,6 +71,7 @@ func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void
 
 func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float, age: float, remaining: float) -> void:
 	_frozen_shell = true
+	_crystal_shell=false
 	target_ground = base
 	target_outline = shape
 	_shell_width = width
@@ -77,6 +81,36 @@ func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float
 	queue_redraw()
 
 
+# Crystalline armor follows the existing cel bounds, with independent facets;
+# unlike a frozen statue it neither tints nor covers the full creature.
+func present_crystal_shell(bounds:Rect2,age:float,remaining:float)->void:
+	_crystal_shell=true
+	_frozen_shell=false
+	_crystal_bounds=bounds
+	impact=age
+	_shell_remaining=remaining
+	drawable=bounds.has_area()
+	queue_redraw()
+
+func _draw_crystal_shell()->void:
+	var bounds:=_crystal_bounds
+	var grow:=smoothstep(0.0,.13,impact)
+	var fade:=smoothstep(0.0,.28,_shell_remaining)
+	var amount:=grow*fade
+	if amount<=0.0:return
+	var width:=bounds.size.x
+	var height:=bounds.size.y
+	var size:=clampf(minf(width,height)/70.0,.42,3.8)
+	# Reuse the same faceted crystal drawing already used by the ice effect.
+	# Short outward-facing facets frame the cel while leaving its face visible.
+	for i in 4:
+		var uv:Vector2=[Vector2(.16,.78),Vector2(.82,.78),Vector2(.04,.54),Vector2(.96,.54)][i]
+		var point:=bounds.position+bounds.size*uv
+		_crystal(point,(19.0+i%2*4.0)*size*grow,7.0*size*grow,[-.48,.48,-.78,.78][i],i,amount*.82)
+	var shine:=1.0-smoothstep(.04,.28,impact)
+	if shine>0.0:
+		_spark(bounds.get_center()+Vector2(width*.34,-height*.23),10.0*size*shine,Color("#e9ffff",shine))
+
 func clear() -> void:
 	drawable = false
 	target_outline.clear()
@@ -84,6 +118,9 @@ func clear() -> void:
 
 func _draw() -> void:
 	if not drawable:return
+	if _crystal_shell:
+		_draw_crystal_shell()
+		return
 	if _frozen_shell:
 		_draw_frozen_shell()
 		return

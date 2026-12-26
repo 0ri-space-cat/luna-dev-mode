@@ -291,7 +291,10 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 			row.contact=p
 			row.reacted=false
 			if is_instance_valid(receiver) and _effect_receiver(receiver,ability):
-				if ability==Elemental.FIRE:
+				if ability!=Elemental.BOLT and runtime.crystal.intercept(receiver,source,"PYRO" if ability==Elemental.FIRE else "ICE"):
+					row.reacted=true
+					runtime.respond_to_attack(source,receiver)
+				elif ability==Elemental.FIRE:
 					var reaction:=Elemental.burn(receiver,int(Elemental.POWER[ability]))
 					row.reacted=reaction.reacted
 					if reaction.hurt:world._remember_creature_health(receiver)
@@ -303,7 +306,7 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 					if row.reacted:runtime.respond_to_attack(source,receiver)
 				else:
 					var discharge:Electric=row.discharge
-					discharge.pulse(receiver,receiver.position,null,int(Elemental.POWER[ability]),source,_chain_receiver.bind(source))
+					discharge.pulse(receiver,receiver.position,null,int(Elemental.POWER[ability]),source,_chain_receiver.bind(source),runtime.crystal.intercept.bind(source,"ELECTRO"))
 					row.reacted=true
 					runtime.respond_to_attack(source,receiver)
 				if receiver.has_method("react_to_spell"):receiver.react_to_spell("PYRO" if ability==Elemental.FIRE else ("ICE" if ability==Elemental.FROST else "ELECTRO"),row.heading)

@@ -446,6 +446,7 @@ func _ready() -> void:
 	reflected_cast.setup(self)
 	fire.creature_harmed.connect(_remember_creature_health)
 	fire.hostile_hit.connect(module_runtime.respond_to_attack)
+	fire._protection=module_runtime.crystal.intercept
 	if developer_demo and qa_wood_enabled:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
 	if developer_demo and qa_stone_enabled:

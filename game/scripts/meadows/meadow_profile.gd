@@ -112,7 +112,7 @@ static func make(w: Node) -> Dictionary:
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i]} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,
-		"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
@@ -143,7 +143,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
 	elif not d.get("lantern") is bool: return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
-	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary or not d.get("ice_cells",{}) is Dictionary: return false
+	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary or not d.get("ice_cells",{}) is Dictionary or not d.get("crystal_defense",{}) is Dictionary: return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
@@ -489,6 +489,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.cam.reset_smoothing()
 	_restore_portals(d.portals,u.portals)
 	if not u.reality_stamp.restore_marks(d.marks): return false
+	if not w.module_runtime.crystal.restore(d.get("crystal_defense",{})):return false
 	if is_instance_valid(w.notebook) and not w.notebook.restore_profile(d.scripts): return false
 	if not d.room.is_empty() and not w.luna_door.restore_room(point(d.room.position),d.room.motion): return false
 	u.antimemetic.ensure_residents()

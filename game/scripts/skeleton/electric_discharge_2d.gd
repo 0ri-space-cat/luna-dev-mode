@@ -38,7 +38,7 @@ func _compatible(body: Body) -> bool:
 			or body.record.category in HeroProfile.ANIMALS))
 
 
-func pulse(receiver: Body, point: Vector2, water: Water, power: int, excluded: Body = null, filter: Callable = Callable()) -> void:
+func pulse(receiver: Body, point: Vector2, water: Water, power: int, excluded: Body = null, filter: Callable = Callable(), guard: Callable = Callable()) -> void:
 	_segments.clear()
 	_splashes.clear()
 	var address: String = home._entity_location(receiver.position if receiver != null else point)
@@ -59,7 +59,8 @@ func pulse(receiver: Body, point: Vector2, water: Water, power: int, excluded: B
 		else:
 			_add_splash(_project(destination))
 		var bath := first._current_water()
-		_affect(first, bath != null, maxi(1, power - hop * 2))
+		if not guard.is_valid() or not guard.call(first):
+			_affect(first, bath != null, maxi(1, power - hop * 2))
 		source = destination
 		first = _nearest(source, address, bath, visited, false, filter)
 	_flash = FLASH_SECONDS

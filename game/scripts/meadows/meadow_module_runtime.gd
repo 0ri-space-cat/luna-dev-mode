@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -14,6 +14,8 @@ const BOUNCE_MIN_SPEED := 36.0
 const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const Active=preload("res://scripts/meadows/meadow_active_abilities.gd")
 var directed:Active
+const Crystal=preload("res://scripts/meadows/meadow_crystal_defense.gd")
+var crystal:Crystal
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -44,6 +46,9 @@ func setup(world:Node) -> void:
 	directed=Active.new()
 	world.layer.add_child(directed)
 	directed.setup(world,self)
+	crystal=Crystal.new()
+	world.layer.add_child(crystal)
+	crystal.setup(world,self)
 
 func _eligible(body:Body) -> bool:
 	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
@@ -67,6 +72,7 @@ func after_motion(dt:float) -> void:
 		directed.cancel_all()
 		_before.clear()
 		return
+	crystal.tick(dt)
 	directed.tick(dt)
 	for id in _before:
 		var subject:Body=view.entities.get_entity(id)
