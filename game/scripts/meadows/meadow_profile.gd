@@ -302,7 +302,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for id in d.bag.items:
 		if not id is String: return false
 		if id.is_empty(): continue
-		if pocket.has(id) or not ids.has(id) or not ids[id].stowed or ids[id].category not in ["food","drink","prop"]: return false
+		if pocket.has(id) or not ids.has(id) or not ids[id].stowed: return false
+		var row:Dictionary=ids[id]
+		if row.category not in ["food","drink","prop"]:
+			if not w.supports_pocket_fauna(row.category) or not row.get("life") is Dictionary or row.life.get("alive")!=true:return false
 		pocket[id]=true
 	var broken := {}
 	for i in d.bag.broken:

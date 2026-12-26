@@ -527,6 +527,11 @@ func item_art_key(id: String) -> String:
 	return str(instance_item_art.get(id,ITEM_ART.get(id,"")))
 
 
+func pocket_art(id:String)->Texture2D:
+	var fauna:Texture2D=owner_view.pocket_fauna_texture(id)
+	return fauna if fauna!=null else art("inventory/items/"+item_art_key(id))
+
+
 func active_tool() -> String:
 	return available_tools[tool_index]
 
@@ -835,7 +840,7 @@ func draw_inventory_cards() -> void:
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
 		if not items[i].is_empty():
-			var item := art("inventory/items/" + item_art_key(items[i]))
+			var item := pocket_art(items[i])
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
 				var transform:=Transform2D(0.0,Vector2.ONE*scale_px,0.0,slot_visual_rect(i).get_center())
@@ -918,7 +923,7 @@ func draw_inventory_projection(canvas:CanvasItem,offset:Vector2,zoom:float)->voi
 		canvas.draw_style_box(broken if i in locked_slots else normal,r.grow(-5.45*k))
 		_paint_slot_damage(canvas,i,r,k)
 		if not items[i].is_empty():
-			var texture:=art("inventory/items/"+item_art_key(items[i]))
+			var texture:=pocket_art(items[i])
 			if texture!=null:
 				canvas.draw_texture_rect(texture,_pocket_art_rect(texture,r.get_center(),38.0*k),false)
 				var count:int=owner_view.pocket_portions(items[i])
@@ -1060,8 +1065,8 @@ func _draw() -> void:
 			ghost = wand_sampling_art()
 		elif dragged_item.begins_with("TOOL_PREVIEW/"):
 			ghost = showcase_tool_art(dragged_item.trim_prefix("TOOL_PREVIEW/"))
-		elif not item_art_key(dragged_item).is_empty():
-			ghost = art("inventory/items/" + item_art_key(dragged_item))
+		else:
+			ghost=pocket_art(dragged_item)
 		if drag_world_blend > .6 and drag_world_tex != null:
 			ghost = drag_world_tex
 		if ghost != null:

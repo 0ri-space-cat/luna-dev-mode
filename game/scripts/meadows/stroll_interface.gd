@@ -1334,7 +1334,7 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 
 func _body_reachable_for_drag(pointer: Vector2) -> bool:
 	var body := _body_at_screen(pointer)
-	return is_instance_valid(body) and _body_reachable(body)
+	return is_instance_valid(body) and _bag_body_reachable(body)
 
 
 func _click_edit(point: Vector2) -> bool:
@@ -2794,7 +2794,7 @@ func _reposition_panels() -> void:
 
 func _restore_drag_selection() -> void:
 	# Press previews the slot. Only a click or a successful transfer selects it.
-	if _drag_slot >= 0 and hud.slot_selected == _drag_slot and _inventory_bodies.has(_drag_id):
+	if _drag_slot >= 0 and hud.slot_selected == _drag_slot and is_instance_valid(_pocket_body(_drag_id)):
 		hud.slot_selected = _selection_before_drag if _selection_before_drag < hud.items.size() else -1
 
 
@@ -2889,8 +2889,18 @@ func _prepare_drag_presentation(screen: Vector2) -> void:
 		if _drag_slot < 0 and _showcase_ground.has(id):
 			_drag_world_art = _showcase_ground[id]["icon"]
 	else:
-		var body := _inventory_bodies.get(_drag_id) as EntityBody
+		var body := _pocket_body(_drag_id)
 		if body == null:
+			return
+		if supports_pocket_fauna(body.record.category):
+			var visual:=_visual_for_target(_drag_id)
+			if not is_instance_valid(visual) or visual.texture==null:return
+			hud.drag_world_tex=visual.texture
+			hud.drag_world_edge=maxf(visual.texture.get_width()*absf(visual.scale.x),visual.texture.get_height()*absf(visual.scale.y))*zoom
+			hud.drag_world_lift=0.0
+			hud.drag_world_rotation=0.0
+			_drag_world_art=visual if _drag_slot<0 else null
+			if is_instance_valid(_drag_world_art):_drag_source_alpha=_drag_world_art.self_modulate.a
 			return
 		var art := body.get_meta(&"loose_art",null) as Sprite2D
 		if art == null:
@@ -3021,6 +3031,52 @@ func _sync_loose_item_art(_dt: float = 0.0) -> void:
 		pose.present(body.position,Vector2.ZERO,body.motion,body.surfaces,ratio,0.0,float(body.get_meta("window_lean",0.0)))
 
 
+## The bag stores a registered physical body, not a copied card. Only the
+## deliberately unlocked cursor can lift a visible ordinary living animal.
+static func supports_pocket_fauna(category:String)->bool:
+	return category in ["fox","turtle","cat"]
+
+func _pocket_body(id:String)->EntityBody:
+	var body:=_inventory_bodies.get(id) as EntityBody
+	if is_instance_valid(body):return body
+	body=entities.get_entity(id) as EntityBody
+	return body if is_instance_valid(body) and supports_pocket_fauna(body.record.category) else null
+
+func _pocket_fauna_reachable(body:EntityBody)->bool:
+	if not is_instance_valid(body) or not supports_pocket_fauna(body.record.category) or window_limit or not can_pick_advanced():
+		return false
+	if not observer.luna_eyes_open or _underside_figure_active or body==actor or body.stowed or not body.get_parameter("alive") or body.accepts_player_input() or body.is_attached() or body.has_passenger() or body.vortex_captured or body.magic_stasis_remaining>0 or body.is_queued_for_deletion():
+		return false
+	if is_instance_valid(utility_artifacts) and utility_artifacts.capsule.busy():return false
+	return body.motion.grounded and _hack_body_reachable(body)
+
+func _bag_body_reachable(body:EntityBody)->bool:
+	if not is_instance_valid(body):return false
+	return _pocket_fauna_reachable(body) if supports_pocket_fauna(body.record.category) else _body_reachable(body)
+
+func pocket_fauna_texture(id:String)->Texture2D:
+	var body:=_pocket_body(id)
+	if not is_instance_valid(body) or not supports_pocket_fauna(body.record.category):return null
+	var visual:=_visual_for_target(id)
+	return visual.texture if is_instance_valid(visual) else null
+
+func _pocket_fauna_at(screen:Vector2)->EntityBody:
+	if not hud.bag_open or window_limit or not can_pick_advanced():return null
+	var closest:EntityBody
+	var best:=INF
+	for id:String in entities.list_ids():
+		var body:=entities.get_entity(id) as EntityBody
+		if not _pocket_fauna_reachable(body):continue
+		var art:=_visual_for_target(id)
+		if not is_instance_valid(art) or art.texture==null or not art.is_visible_in_tree():continue
+		var rect:=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+		if not rect.has_point(screen):continue
+		var distance:=screen.distance_squared_to(rect.get_center())
+		if distance<best:
+			best=distance
+			closest=body
+	return closest
+
 func _body_at_screen(screen: Vector2) -> EntityBody:
 	for id: String in _inventory_bodies:
 		var body := _inventory_bodies[id] as EntityBody
@@ -3032,7 +3088,7 @@ func _body_at_screen(screen: Vector2) -> EntityBody:
 				return body
 		elif Rect2(-25.0, -37.0, 50.0, 45.0).has_point(body.get_global_transform_with_canvas().affine_inverse() * screen):
 			return body
-	return null
+	return _pocket_fauna_at(screen)
 
 
 func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
@@ -3072,7 +3128,7 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 			hud.slot_selected = slot
 		elif hud.hit(event.position).is_empty():
 			var body := _body_at_screen(event.position)
-			if not is_instance_valid(body) or not _body_reachable(body):
+			if not is_instance_valid(body) or not _bag_body_reachable(body):
 				return false
 			_drag_id = body.entity_id
 			_drag_slot = -1
@@ -3090,6 +3146,12 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 		_finish_wand_drag(event.position, moved)
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
 		_finish_tool_preview_drag(_drag_id.trim_prefix(DRAG_PREVIEW_PREFIX), event.position, moved)
+	elif not moved and hud.dragged_item.is_empty() and _drag_slot<0:
+		var candidate:=_pocket_body(_drag_id)
+		if is_instance_valid(candidate) and supports_pocket_fauna(candidate.record.category) and _pocket_fauna_reachable(candidate) and _hack_pick_rect(candidate).has_point(event.position):
+			_clear_bag_drag()
+			_open_ordinary_body(candidate)
+			return true
 	elif moved or not hud.dragged_item.is_empty():
 		_restore_drag_selection()
 		if hud.bag_open and _can_use_scene_controls():
@@ -3398,7 +3460,7 @@ func _pick_showcase_tool(id: String) -> bool:
 
 
 func _finish_bag_drag(screen: Vector2) -> void:
-	var body := _inventory_bodies.get(_drag_id) as EntityBody
+	var body := _pocket_body(_drag_id)
 	if not is_instance_valid(body):
 		return
 	var destination := _bag_slot_at(screen)
@@ -3409,23 +3471,42 @@ func _finish_bag_drag(screen: Vector2) -> void:
 			var occupant: String = backpack.items[destination]
 			backpack.items[destination] = _drag_id
 			backpack.items[_drag_slot] = occupant
-		elif _drag_slot == -1 and backpack.items[destination].is_empty() and _body_reachable(body):
+		elif _drag_slot == -1 and backpack.items[destination].is_empty() and _bag_body_reachable(body):
 			backpack.items[destination] = _drag_id
 			body.set_stowed(true)
 			_forget_item_portal_trace(body)
-			if is_instance_valid(notebook):
+			if not supports_pocket_fauna(body.record.category) and is_instance_valid(notebook):
 				notebook.on_item_picked_up(body)
 		else:
 			return
 		hud.slot_selected = destination
 	elif hud.hit(screen).is_empty():
 		var from_bag := _drag_slot >= 0 and backpack.items[_drag_slot] == _drag_id and body.stowed
-		var from_floor := _drag_slot == -1 and _body_reachable(body)
+		var from_floor := _drag_slot == -1 and _bag_body_reachable(body)
 		if not (from_bag or from_floor):
 			return
 		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
 		var height: float = actor.motion.elevation
 		point.y += height
+		if supports_pocket_fauna(body.record.category):
+			# Same dry supported clearance contract as other creature travel.
+			if _entity_location(point)!=actor.location_id or not _can_drop_at(body,point,height):return
+			if not body.motion.start_on_safe_support(point,height,body.surfaces):return
+			_forget_item_portal_trace(body)
+			body.position=point
+			body.location_id=actor.location_id
+			body.autonomous_destination=Vector2.INF
+			body.ambient_destination=Vector2.INF
+			body._impulse_velocity=Vector2.ZERO
+			body.velocity=Vector2.ZERO
+			body._sync_projection()
+			if from_bag:
+				body.set_stowed(false)
+				backpack.items[_drag_slot]=""
+				hud.slot_selected=-1
+			sync_location_recovery(body)
+			_refresh_bag()
+			return
 		if is_instance_valid(duplication_lake) and duplication_lake.dip_item(body,point):
 			if from_bag:
 				backpack.items[_drag_slot]=""
