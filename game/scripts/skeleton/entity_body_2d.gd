@@ -47,6 +47,10 @@ var ambient_destination := Vector2.INF
 var soot_destination := Vector2.INF
 var soot_avoidance_source := Vector2.INF
 var magic_stasis_remaining := 0.0
+# A defensive shock interrupts voluntary motion, not gravity or external forces.
+# Separate from spatial STASIS and alchemical roots; saved per actual body.
+const PARALYSIS_SECONDS := 1.6
+var paralysis_remaining := 0.0
 var magic_illusion_target := Vector2.INF
 # Transient musical interest; never overwrites autonomous scripts or saved relationships.
 var music_interest := Vector2.INF
@@ -385,6 +389,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 			life_suspended_remaining = 0.0
 		elif not value:
 			sleep_remaining = 0.0
+			if key == "alive": paralysis_remaining = 0.0
 		if not _can_act():
 			_stop_active_motion()
 		return true
@@ -511,11 +516,11 @@ func resume_suspended_life() -> void:
 
 
 func _can_act() -> bool:
-	return not stowed and not vortex_captured and magic_stasis_remaining <= 0.0 and float(get_meta("window_stagger",0.0))<=0.0 and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
+	return not stowed and not vortex_captured and magic_stasis_remaining <= 0.0 and paralysis_remaining <= 0.0 and float(get_meta("window_stagger",0.0))<=0.0 and get_parameter("alive") and not get_parameter("asleep") and not is_alchemically_frozen()
 
 
 func _allows_ride() -> bool:
-	return not stowed and magic_stasis_remaining <= 0.0 and super._allows_ride() and get_parameter("rideable") == true \
+	return not stowed and paralysis_remaining <= 0.0 and magic_stasis_remaining <= 0.0 and super._allows_ride() and get_parameter("rideable") == true \
 		and (not has_temporary_life_only() or get_parameter("alive"))
 
 
@@ -963,7 +968,17 @@ func _physics_process(delta: float) -> void:
 	if landing.is_finite(): motion.landing_contact = landing
 
 
+func apply_paralysis() -> bool:
+	if not get_parameter("alive") or stowed or ghost_phased or vortex_captured or paralysis_remaining > 0.0:
+		return false
+	paralysis_remaining = PARALYSIS_SECONDS
+	_stop_active_motion()
+	velocity = Vector2.ZERO
+	return true
+
+
 func _step_world_motion(delta: float) -> void:
+	paralysis_remaining = maxf(0.0, paralysis_remaining - delta) if get_parameter("alive") else 0.0
 	sleep_remaining = maxf(0.0, sleep_remaining - delta)
 	_sync_ability_glow()
 	# F6 temporal projection discretely commits the same body's support

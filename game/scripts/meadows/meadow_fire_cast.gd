@@ -1,6 +1,7 @@
 extends Node2D
 ## One release pipeline for the Meadows wand. Adventure owns spell tuning and reactions.
 signal creature_harmed(body: Node)
+signal hostile_hit(attacker: Node, defender: Node)
 
 const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
@@ -83,6 +84,7 @@ var clock := -1.0
 var element := Effect.Element.FIRE
 var _reacted := false
 var _receiver: Node2D
+var _attack_source: Node
 var electric := preload("res://scripts/skeleton/electric_discharge_2d.gd").new()
 var gust := Gust.new()
 var _gust_origin := Vector2.ZERO
@@ -274,6 +276,7 @@ func _hold_wand() -> bool:
 
 func _release(world: Node, tip: Vector2) -> float:
 	var caster: SkeletonElevationBody2D = world.actor
+	_attack_source = caster
 	_visual_muzzle = caster.position + tip - Vector2(0,caster.motion.elevation)
 	var depth: float = world.moon.cast_reach(_cast_facing) * signf(_cast_heading.y)
 	var muzzle := Vector2(tip.x,depth)
@@ -365,6 +368,7 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH, true)
 	for body in struck:
 		_notify_spell_hit(body, "WIND", heading)
+		hostile_hit.emit(caster,body)
 	# Test the whole floor ray so even a thin wall between samples stops the effect.
 	var ray := Vector3(heading.x, heading.y, 0.0) * MEADOW_GUST_REACH
 	var reach := 1.0
@@ -401,6 +405,11 @@ func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Arra
 		_body_contact = from.lerp(finish,clampf(best / maxf(length,.001),0.0,1.0))
 	return found
 
+func _emit_hostile_hit(body: Node) -> void:
+	if is_instance_valid(_attack_source) and is_instance_valid(body):
+		hostile_hit.emit(_attack_source,body)
+
+
 func _notify_spell_hit(body: Node, effect: String, heading: Vector2) -> void:
 	if body.has_method("react_to_spell"):
 		body.react_to_spell(effect, heading)
@@ -415,6 +424,7 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 		if _reacted:
 			electric.pulse(body, body.position, null, int(effects[0]["value"]))
 			_notify_spell_hit(body, effect, heading)
+			_emit_hostile_hit(body)
 		return _reacted
 	if effect == "ICE" and not Thermal.can_chill(body):
 		return false
@@ -433,6 +443,8 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 			creature_harmed.emit(body)
 	_reacted = scorched or previous != body.thermal_state
 	_notify_spell_hit(body, effect, heading)
+	if scorched or (effect=="ICE" and _reacted and body.thermal_state.get("mode")=="frozen"):
+		_emit_hostile_hit(body)
 	return _reacted
 
 func _finished(reason: StringName, p: Vector3, body: Node) -> void:

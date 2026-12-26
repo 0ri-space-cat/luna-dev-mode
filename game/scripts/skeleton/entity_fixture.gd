@@ -172,6 +172,8 @@ func make_snapshot() -> Dictionary:
 		data["attachment"] = body.attachment_snapshot()
 		if body.magic_stasis_remaining > 0.0:
 			data["magic_stasis"] = body.magic_stasis_remaining
+		if body.paralysis_remaining > 0.0 and body.get_parameter("alive"):
+			data["paralysis"] = body.paralysis_remaining
 		if body.consumable_flight_remaining > 0.0:
 			data["consumable_flight"] = body.consumable_flight_remaining
 		if body.stone_remaining > 0.0:
@@ -409,6 +411,11 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 			body.free()
 			return null
 		body.magic_stasis_remaining = float(stasis)
+		var paralysis: Variant = state.get("paralysis", 0.0)
+		if not _valid_effect_duration(paralysis, EntityBody.PARALYSIS_SECONDS) or (float(paralysis) > 0.0 and not body.get_parameter("alive")):
+			body.free()
+			return null
+		body.paralysis_remaining = float(paralysis)
 		body.location_id = _entity_location(body.position)
 		if state.get("location_id") != body.location_id:
 			body.free()

@@ -65,6 +65,16 @@ func pulse(receiver: Body, point: Vector2, water: Water, power: int) -> void:
 	queue_redraw()
 
 
+# Presentation only, with no damage, chaining or second attack event.
+func present_defensive_arc(defender: Body, attacker: Body) -> void:
+	if _segments.size() >= MAX_TARGETS * 2:
+		_segments.pop_front()
+	_add_arc(_probe(defender), _probe(attacker))
+	_add_splash(_project(_probe(attacker)))
+	_flash = FLASH_SECONDS
+	queue_redraw()
+
+
 func _nearest(source: Vector3, address: String, water: Water, visited: Dictionary, only_in_water: bool) -> Body:
 	var best: Body
 	var best_distance := INF

@@ -421,7 +421,7 @@ func restore_marks(saved: Dictionary) -> bool:
 	for id in saved:
 		var mark: Variant = saved[id]
 		var body := view.entities.get_entity(id) as Body
-		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or not Runtime.compatible(body,row.ability_id,true) or not row.enabled or row.protected: return false
+		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or not Runtime.compatible(body,row.ability_id,true,true) or not row.enabled or row.protected: return false
 		var time: Variant=mark.get("remaining")
 		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.uses_module(row.ability_id): return false
 		if body.record.category=="player":

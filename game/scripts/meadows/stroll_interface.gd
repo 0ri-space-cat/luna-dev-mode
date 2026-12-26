@@ -430,6 +430,7 @@ func _ready() -> void:
 	layer.add_child(reflected_cast)
 	reflected_cast.setup(self)
 	fire.creature_harmed.connect(_remember_creature_health)
+	fire.hostile_hit.connect(module_runtime.respond_to_attack)
 	if developer_demo and qa_wood_enabled:
 		_add_cast_target(Fire.WOOD, "Тестовые дрова", "WOOD", Vector2(545,440), "firewood_test.svg", 2.0)
 	if developer_demo and qa_stone_enabled:

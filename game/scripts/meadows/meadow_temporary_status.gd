@@ -62,6 +62,7 @@ static func active_states(body:Node) -> Array[String]:
 		"ENERGY":body.energy_remaining,
 		"GHOST":body.ghost_remaining,
 		"ROOTS":body.root_remaining,
+		"PARALYSIS":body.paralysis_remaining if body.get_parameter("alive") else 0.0,
 		"MAGNET":body.magnet_remaining,
 		"ANGEL_AURA":body.angel_remaining,
 	}

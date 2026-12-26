@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -21,8 +21,10 @@ static func supports(id:String) -> bool:return IMPLEMENTED.has(id)
 static func living(body:Node) -> bool:
 	return is_instance_valid(body) and body.get("record")!=null and body.get_parameter("alive") and body.record.category not in LIVING_EXCLUSIONS
 
-static func compatible(body:Node,id:String,temporary:=false) -> bool:
-	if not supports(id) or not is_instance_valid(body) or body.get("record")==null or body.stowed:return false
+static func compatible(body:Node,id:String,temporary:=false,restoring_mark:=false) -> bool:
+	# A body already stamped before entering its capsule retains that same
+	# saved lease. Stowed bodies are still never new targets or active emitters.
+	if not supports(id) or not is_instance_valid(body) or body.get("record")==null or (body.stowed and not restoring_mark):return false
 	if body.record.category in ["player","luna"]:return temporary and living(body)
 	if body.record.category in ["prop","fridge"]:
 		# Ordinary inert emitters can only carry their own light. An awakened
@@ -67,6 +69,26 @@ func after_motion(dt:float) -> void:
 			_stomp(subject,subject.motion.landing_contact,-float(previous.speed))
 			_cooldown[id]=.65
 	_before.clear()
+
+# Respond to a confirmed directed attack, not proximity, incidental collisions,
+# burn ticks, wet ground or another defensive shock. The actual attacker is
+# captured when a projectile is released, not inferred from the current hero.
+func respond_to_attack(attacker:Body,defender:Body) -> bool:
+	if not is_instance_valid(attacker) or not is_instance_valid(defender) or attacker==defender:
+		return false
+	if not living(attacker) or not active(defender,"PARALYSIS") or attacker.stowed:
+		return false
+	if attacker.get_world_location_id()!=defender.get_world_location_id():
+		return false
+	if attacker.world_motion_scale<=0.0 or defender.world_motion_scale<=0.0 or not view.pause_world.mode.is_empty():
+		return false
+	var start:=Vector3(defender.position.x,defender.position.y,defender.motion.elevation+defender.body_height()*.44)
+	var finish:=Vector3(attacker.position.x,attacker.position.y,attacker.motion.elevation+attacker.body_height()*.44)
+	if not Body.segment_clears_walls(start,finish,defender.walls) or not attacker.apply_paralysis():
+		return false
+	view.fire.electric.present_defensive_arc(defender,attacker)
+	return true
+
 
 func bounce_top(bearer:Body) -> float:
 	var top:=bearer.motion.elevation+bearer.body_height()*.72
