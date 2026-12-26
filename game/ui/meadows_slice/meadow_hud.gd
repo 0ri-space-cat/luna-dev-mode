@@ -171,6 +171,8 @@ var map_visible := true:
 var map_large := false
 var _world_map := WORLD_MAP.new()
 var _map_player_icon := TextureRect.new()
+const LocationBanner=preload("res://ui/meadows_slice/meadow_location_banner.gd")
+var location_banner:=LocationBanner.new()
 var _spell_images: Array[AtlasTexture] = []
 var _bag_shadow := TextureRect.new()
 var _diary_art := TextureRect.new()
@@ -315,6 +317,8 @@ func setup(view: Node) -> void:
 	_map_player_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_map_player_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_map_player_icon)
+	add_child(location_banner)
+	location_banner.setup()
 	add_child(_world_map)
 	_world_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_map.landmarks = WORLD_MAP.PUBLIC_ATLAS

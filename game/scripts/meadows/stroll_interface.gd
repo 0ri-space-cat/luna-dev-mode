@@ -1176,6 +1176,7 @@ func _update_eye_focus(dt: float) -> void:
 func _process(dt: float) -> void:
 	# The editor runs on wall time; ambient world presentation must not.
 	var ambient_dt := dt if pause_world.mode.is_empty() else 0.0
+	if is_instance_valid(hud.location_banner) and is_instance_valid(actor):hud.location_banner.tick(self,ambient_dt)
 	if is_instance_valid(superposition):
 		if superposition.escaping():return
 		if pause_world.mode.is_empty():superposition.present(dt)

@@ -83,9 +83,13 @@ func import_catalog(document: Dictionary) -> bool:
 			if authored_rule_ids.has(rule_id):
 				return _fail("Rule IDs must be unique across the catalog")
 			authored_rule_ids[rule_id] = true
+		var display:Variant=row.get("display_name","")
+		var reveal:Variant=row.get("reveal_address",false)
+		if not display is String or display.length()>100 or not reveal is bool:
+			return _fail("Invalid location presentation")
 		if not candidate.register_location(str(row.get("id", "")),
 				str(row.get("scene", "")), prepared, int(required),
-				authored, rules):
+				authored, rules,display,reveal):
 			return _fail(candidate.last_error)
 	for row in links:
 		if not (row is Dictionary):
@@ -100,12 +104,12 @@ func import_catalog(document: Dictionary) -> bool:
 
 func register_location(address: String, scene_path: String, entry_points: Dictionary,
 		required_access: int = 0, authored_entities: Array = [],
-		rules: Array = []) -> bool:
+		rules: Array = [], display_name:= "", reveal_address:=false) -> bool:
 	if not _valid_id(address) or locations.has(address) or locations.size() >= MAX_LOCATIONS:
 		return _fail("Duplicate or invalid location ID")
 	if not scene_path.begins_with("res://") or not ResourceLoader.exists(scene_path):
 		return _fail("Scene path does not exist")
-	if entry_points.is_empty() or required_access < 0 or required_access > 3 or authored_entities.size() > 48:
+	if display_name.length()>100 or entry_points.is_empty() or required_access < 0 or required_access > 3 or authored_entities.size() > 48:
 		return _fail("Invalid entries or access")
 	var rule_checker = WorldRuleEngine.new()
 	if not rule_checker.validate_rules(rules):
@@ -119,7 +123,7 @@ func register_location(address: String, scene_path: String, entry_points: Dictio
 			return _fail("Invalid entry coordinate")
 	locations[address] = {"scene": scene_path, "entries": entry_points.duplicate(true),
 		"access": required_access, "entities": authored_entities.duplicate(true),
-		"rules": rules.duplicate(true)}
+		"rules": rules.duplicate(true),"display_name":display_name,"reveal_address":reveal_address}
 	last_error = ""
 	return true
 

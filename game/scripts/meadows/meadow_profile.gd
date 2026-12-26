@@ -100,7 +100,7 @@ static func make(w: Node) -> Dictionary:
 			var at: Vector2 = w.luna_door._return_position if b==w.actor else w._entrance
 			var h: float = w.luna_door._return_height if b==w.actor else 0.0
 			entry.position = pair(at)
-			entry.location_id=w.LevelID
+			entry.location_id=w._entity_location(at)
 			entry.motion = {"elevation":h,"vertical_speed":0.0,"grounded":true,"anchor":[at.x,at.y,h]}
 			entry.dynamics.impulse_velocity = [0,0]
 	var ground := {}

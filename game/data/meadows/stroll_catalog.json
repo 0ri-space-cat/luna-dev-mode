@@ -3,8 +3,44 @@
     {
       "id": "ET_MEADOWS_ART_TEST",
       "scene": "res://scenes/meadows/stroll_entry.tscn",
-      "entries": { "entry": [240, 440], "from_east": [1035, 394] }
+      "entries": {
+        "entry": [
+          240,
+          440
+        ],
+        "from_east": [
+          1035,
+          394
+        ],
+        "from_lake": [
+          1110,
+          345
+        ]
+      },
+      "display_name": "Большие луга",
+      "reveal_address": true
+    },
+    {
+      "id": "ET_DUPLICATION_LAKE_TEST",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          2310,
+          665
+        ]
+      },
+      "display_name": "Озеро дубликатов",
+      "reveal_address": true
     }
   ],
-  "doors": []
+  "doors": [
+    {
+      "id": "MEADOWS_LAKE_GATE",
+      "destination": "ET_DUPLICATION_LAKE_TEST"
+    },
+    {
+      "id": "LAKE_MEADOWS_GATE",
+      "destination": "ET_MEADOWS_ART_TEST"
+    }
+  ]
 }

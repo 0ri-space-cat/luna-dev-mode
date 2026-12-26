@@ -14,6 +14,8 @@ const WandContactFX=preload("res://scripts/meadows/meadow_wand_contact_fx.gd")
 const Wading = preload("res://scripts/meadows/meadow_lake_wading.gd")
 const GroundItemPose = preload("res://scripts/meadows/meadow_ground_item_pose.gd")
 const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
+const GATE_TO_LAKE:="MEADOWS_LAKE_GATE"
+const GATE_TO_MEADOW:="LAKE_MEADOWS_GATE"
 const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
 const MAX_LUNA_COPIES := 8
 const COPY_INTERVAL := 5.0
@@ -192,8 +194,15 @@ func interact(together: bool=false) -> bool:
 
 func travel(to_cave: bool) -> bool:
 	if not _valid_travel() or inside()==to_cave:return false
-	var destination := Geometry.ENTRY if to_cave else Geometry.MEADOW_RETURN
-	if not _place_safe(view.actor,destination):return false
+	# Both gates use the same authored address registry as other levels.
+	# Do not invent a room or accept an address with mismatched geometry.
+	var gate:=GATE_TO_LAKE if to_cave else GATE_TO_MEADOW
+	var entry: String="entry" if to_cave else "from_lake"
+	var resolved:Dictionary=view.route.resolve_door(gate,0,entry)
+	var expected: String=Geometry.ID if to_cave else view.LevelID
+	if not resolved.get("ok",false) or resolved.address!=expected:return false
+	var destination:Vector2=resolved.position
+	if view._entity_location(destination)!=expected or not _place_safe(view.actor,destination):return false
 	view.fire.cancel_windup()
 	view._clear_target_preview()
 	view._cancel_pointer_gesture()

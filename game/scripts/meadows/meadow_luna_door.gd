@@ -281,6 +281,8 @@ func _set_actor_at(point: Vector2, height: float) -> void:
 
 
 func _safe_home(point: Vector2, height: float) -> bool:
+	var location:String=_return_location if in_room else view.actor.location_id
+	if view._entity_location(point)!=location:return false
 	if not point.is_finite() or not Ground.contains(point) \
 		or not view.actor.motion._has_support(point,height,view._decks,true) \
 		or not view.actor._is_dry(point,height):
@@ -313,7 +315,8 @@ func _choose_return() -> Vector2:
 				return candidate
 	# Recovery is a last resort, not a way to travel to a new address.
 	# The original room is frozen, so ordinary return always uses its anchor.
-	var entrance: Vector2 = view._entrance
+	var resolved:Dictionary=view.route.resolve_address(_return_location)
+	var entrance:Vector2=resolved.get("position",Vector2.INF)
 	if _safe_home(entrance,0.0) and is_zero_approx(_return_height):
 		return entrance
 	for x: int in range(int(Ground.LIMIT.position.x)+30,int(Ground.LIMIT.end.x)-30,42):
