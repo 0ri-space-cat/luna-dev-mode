@@ -9,6 +9,9 @@ const TONGUE:="STICKY_TONGUE"
 const WIND:="GUST"
 const Gust=preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const Effect=preload("res://scripts/meadows/element_vfx.gd")
+const Elemental=preload("res://scripts/meadows/meadow_element_module.gd")
+const Electric=preload("res://scripts/skeleton/electric_discharge_2d.gd")
+const Thermal=preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 const WIND_DURATION:=.53
 const WIND_POWER:=18
 const WIND_REACH:=205.0
@@ -31,19 +34,20 @@ func setup(owner:Node,modules:Node)->void:
 	add_child(gust)
 	gust.hide() # Use the approved shared wind ribbon, not the debug streaks.
 
-static func supports(id:String)->bool:return id in [TONGUE,WIND]
+static func supports(id:String)->bool:return id in [TONGUE,WIND] or Elemental.supports(id)
 func busy()->bool:return not actions.is_empty()
 func active_id(body:Body)->String:
 	if not is_instance_valid(body):return ""
 	# Luna has one stamp; external callers choose the explicit property.
 	if supports(body.temporary_ability) and runtime.active(body,body.temporary_ability):return body.temporary_ability
-	for ability in [TONGUE,WIND]:
+	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT]:
 		if runtime.active(body,ability):return ability
 	return ""
 func progress(body:Body)->float:
 	if not is_instance_valid(body) or not actions.has(body.entity_id):return 1.0
 	var row:Dictionary=actions[body.entity_id]
-	return clampf(float(row.age)/(WIND_DURATION if row.ability==WIND else DURATION),0.0,1.0)
+	var duration:float=Elemental.duration(row.ability) if Elemental.supports(row.ability) else (WIND_DURATION if row.ability==WIND else DURATION)
+	return clampf(float(row.age)/duration,0.0,1.0)
 
 func _body_available(body:Body)->bool:
 	return is_instance_valid(body) and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0 and not body.has_meta(&"temporal_discrete") and not body.has_meta(&"antimemetic_fixed")
@@ -53,7 +57,9 @@ func _can_source(body:Body,ability:String)->bool:
 
 func _target_ok(source:Body,target:Body,ability:=TONGUE)->bool:
 	if not _body_available(target) or world.entities.get_entity(target.entity_id)!=target or target==source or target.get_world_location_id()!=source.get_world_location_id() or not target.is_visible_in_tree():return false
-	if not runtime.living(target) and not target.get_parameter("pickable"):return false
+	if Elemental.supports(ability):
+		if not _effect_receiver(target,ability):return false
+	elif not runtime.living(target) and not target.get_parameter("pickable"):return false
 	if target.magic_stasis_remaining>0 or target.world_motion_scale<=0.0:return false
 	var art:Sprite2D=world._visual_for_target(target.entity_id)
 	if is_instance_valid(art) and not art.is_visible_in_tree():return false
@@ -75,10 +81,16 @@ func request(source:Body,ability:String,target:Body)->bool:
 	var delta:=source.position.direction_to(target.position)
 	source.set_meta(&"module_aim",delta)
 	actions[source.entity_id]={"source":weakref(source),"target":weakref(target),"ability":ability,"age":0.0,"retract_from":1.0,"hit":false,"last":_target_pin(target),"scope":source.get_world_location_id(),"heading":delta}
-	if ability==WIND:
+	if ability==WIND or Elemental.supports(ability):
 		var fx:=Effect.new()
 		add_child(fx)
 		actions[source.entity_id].fx=fx
+		if ability==Elemental.BOLT:
+			var discharge:=Electric.new()
+			discharge.home=world
+			add_child(discharge)
+			discharge.pulse_damage.connect(world._remember_creature_health)
+			actions[source.entity_id].discharge=discharge
 	queue_redraw()
 	return true
 
@@ -104,6 +116,10 @@ func _end(id:String)->void:
 	if is_instance_valid(fx):
 		fx.hide()
 		fx.queue_free()
+	var discharge:Node=actions[id].get("discharge")
+	if is_instance_valid(discharge):
+		discharge.hide()
+		discharge.queue_free()
 	actions.erase(id)
 	queue_redraw()
 
@@ -125,6 +141,9 @@ func tick(dt:float)->void:
 		if step<=0.0:continue
 		if row.ability==WIND:
 			_tick_wind(id,row,source,target,step)
+			continue
+		if Elemental.supports(row.ability):
+			_tick_element(id,row,source,target,step)
 			continue
 		var before:float=row.age
 		row.age=minf(DURATION,before+step)
@@ -193,6 +212,79 @@ func _tick_wind(id:String,row:Dictionary,source:Body,target:Body,step:float)->vo
 	var age:=maxf(0.0,float(row.age)-EXTEND)
 	fx.present(Effect.Element.WIND,row.origin,row.end,0.0,lerpf(.2,1.0,smoothstep(0.0,.136,age)),age)
 	if row.age>=WIND_DURATION:_end(id)
+
+func _effect_receiver(body:Body,ability:String)->bool:
+	if not _body_available(body) or body.world_motion_scale<=0.0 or body.magic_stasis_remaining>0.0 or not body.is_visible_in_tree():return false
+	if ability==Elemental.FIRE:return runtime.living(body) or Thermal.accepts_inactive(body,"PYRO")
+	return runtime.living(body) or Electric.is_conductor(body)
+
+func _effect_blocker(body:Body)->bool:
+	return _body_available(body) and body.is_visible_in_tree()
+
+func _chain_receiver(body:Body,source:Body)->bool:
+	return is_instance_valid(body) and body.get_world_location_id()==source.get_world_location_id() and _effect_receiver(body,Elemental.BOLT)
+
+func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)->void:
+	var ability:String=row.ability
+	var fx:Effect=row.fx
+	var end_time:=Elemental.duration(ability)
+	var previous:float=row.age
+	row.age=minf(end_time,previous+step)
+	var kind:=Elemental.kind(ability)
+	if not row.has("from"):
+		if not _target_ok(source,target,ability) or source.position.distance_to(target.position)<source.foot_radius()+target.foot_radius()+3.0:
+			_end(id)
+			return
+		row.heading=source.position.direction_to(target.position)
+		source.set_meta(&"module_aim",row.heading)
+		var muzzle:=to_local(mouth_pin(source))
+		if row.age<Elemental.WINDUP:
+			fx.present(kind,muzzle,muzzle+Vector2(row.heading)*16.0,float(row.age)/Elemental.WINDUP,0.0,-1.0)
+			return
+		row.from=Elemental.point(source,.52)
+		row.to=Elemental.point(target,.4)
+		row.head=row.from
+		row.origin=muzzle
+		row.impact=-1.0
+	var flight:float=Elemental.FLIGHT[ability]
+	if not row.hit:
+		var progress:=clampf(maxf(0.0,float(row.age)-Elemental.WINDUP)/flight,0.0,1.0)
+		var goal:Vector3=Vector3(row.from).lerp(row.to,progress)
+		var hit:=Elemental.sweep(world,source,row.scope,row.head,goal,_effect_blocker)
+		row.head=hit.point
+		var p:=to_local(world.layer.to_global(Elemental.project(row.head)))
+		var receiver:Body=hit.body
+		if hit.stopped or progress>=1.0:
+			row.hit=true
+			row.impact=float(row.age)
+			row.contact=p
+			row.reacted=false
+			if is_instance_valid(receiver) and _effect_receiver(receiver,ability):
+				if ability==Elemental.FIRE:
+					var reaction:=Elemental.burn(receiver,int(Elemental.POWER[ability]))
+					row.reacted=reaction.reacted
+					if reaction.hurt:world._remember_creature_health(receiver)
+					if reaction.hostile:runtime.respond_to_attack(source,receiver)
+				else:
+					var discharge:Electric=row.discharge
+					discharge.pulse(receiver,receiver.position,null,int(Elemental.POWER[ability]),source,_chain_receiver.bind(source))
+					row.reacted=true
+					runtime.respond_to_attack(source,receiver)
+				if receiver.has_method("react_to_spell"):receiver.react_to_spell("PYRO" if ability==Elemental.FIRE else "ELECTRO",row.heading)
+				if row.reacted:landed.emit(ability,source.entity_id,receiver.entity_id)
+		else:
+			if ability==Elemental.FIRE:fx.present_projectile(kind,row.origin,p,row.heading,maxf(0.0,float(row.age)-Elemental.WINDUP))
+			else:fx.present(kind,row.origin,p,0.0,1.0,-1.0)
+			return
+	if row.hit:
+		var age:=maxf(0.0,float(row.age)-float(row.impact))
+		if ability==Elemental.FIRE:
+			fx.present_fire_contact(row.contact,age,row.reacted)
+		else:
+			fx.present(kind,row.origin,row.contact,0.0,1.0,age)
+			var discharge:Electric=row.discharge
+			discharge.tick(step if previous>=float(row.impact) else 0.0)
+		if age>=Elemental.AFTER or row.age>=end_time:_end(id)
 
 func _pull(source:Body,target:Body,dt:float)->void:
 	var toward:=target.position.direction_to(source.position)

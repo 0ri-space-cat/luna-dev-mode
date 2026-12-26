@@ -38,16 +38,17 @@ func _compatible(body: Body) -> bool:
 			or body.record.category in HeroProfile.ANIMALS))
 
 
-func pulse(receiver: Body, point: Vector2, water: Water, power: int) -> void:
+func pulse(receiver: Body, point: Vector2, water: Water, power: int, excluded: Body = null, filter: Callable = Callable()) -> void:
 	_segments.clear()
 	_splashes.clear()
 	var address: String = home._entity_location(receiver.position if receiver != null else point)
 	var source := _probe(receiver) if receiver != null else Vector3(point.x, point.y, water.surface)
 	var first := receiver
+	var visited := {}
+	if is_instance_valid(excluded):visited[excluded.entity_id]=true
 	if first == null:
 		_add_splash(point - Vector2(0.0, water.surface))
-		first = _nearest(source, address, water, {}, true)
-	var visited := {}
+		first = _nearest(source, address, water, visited, true, filter)
 	for hop in MAX_TARGETS:
 		if first == null:
 			break
@@ -60,7 +61,7 @@ func pulse(receiver: Body, point: Vector2, water: Water, power: int) -> void:
 		var bath := first._current_water()
 		_affect(first, bath != null, maxi(1, power - hop * 2))
 		source = destination
-		first = _nearest(source, address, bath, visited, false)
+		first = _nearest(source, address, bath, visited, false, filter)
 	_flash = FLASH_SECONDS
 	queue_redraw()
 
@@ -75,14 +76,14 @@ func present_defensive_arc(defender: Body, attacker: Body) -> void:
 	queue_redraw()
 
 
-func _nearest(source: Vector3, address: String, water: Water, visited: Dictionary, only_in_water: bool) -> Body:
+func _nearest(source: Vector3, address: String, water: Water, visited: Dictionary, only_in_water: bool, filter: Callable = Callable()) -> Body:
 	var best: Body
 	var best_distance := INF
 	for identity in home.entities.list_ids():
 		if visited.has(identity):
 			continue
 		var body := home.entities.get_entity(identity) as Body
-		if not _compatible(body) or home._entity_location(body.position) != address:
+		if not is_instance_valid(body) or not (bool(filter.call(body)) if filter.is_valid() else _compatible(body)) or home._entity_location(body.position) != address:
 			continue
 		var bath := body._current_water()
 		var shared_water := water != null and bath != null and (water == bath \
