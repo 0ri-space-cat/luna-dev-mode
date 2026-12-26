@@ -7,6 +7,7 @@ const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
+const BodyEffectClock=preload("res://scripts/meadows/meadow_body_effect_clock.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
 var breakable_terrain:=BreakableTerrain.new()
@@ -807,6 +808,7 @@ func _physics_process(dt: float) -> void:
 		mana=minf(RESOURCE_MAX,mana+4.0*player_dt)
 		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
 	mana -= fire.advance(player_dt, self, _casting_allowed(),world_dt)
+	BodyEffectClock.tick(self,dt)
 	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
@@ -3721,6 +3723,11 @@ func _save_from_menu() -> void:
 func _load_from_menu() -> void:
 	if not MeadowProfile.load_scene(self,profile_path):
 		_pause_menu.set_status("Нет подходящего сохранения")
+
+func _restore_reactive_form(body:EntityBody,state:Dictionary,version:int)->bool:
+	if not state.has("turning_red"):return true
+	return version>=3 and module_runtime.anger.load_body(body,state.turning_red)
+
 
 func _build_saved_entity(state: Variant,version: int) -> EntityBody:
 	var input: Variant=state

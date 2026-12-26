@@ -1,0 +1,20 @@
+extends RefCounted
+## The F6 world owns body effects even when no wand is equipped, including
+## actors and untracked creatures. Exactly one personal/world-clock tick.
+const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const Thermal=preload("res://scripts/skeleton/thermal_reactions_2d.gd")
+
+static func tick(world:Node,dt:float)->void:
+	if not world.pause_world.mode.is_empty():return
+	for id in world.entities.list_ids():
+		var body:Body=world.entities.get_entity(id)
+		if not is_instance_valid(body) or body.stowed or body.magic_stasis_remaining>0.0 or body.has_meta(&"temporal_discrete"):continue
+		var clock:float=world.world_clock.luna_delta(dt) if body==world.actor else world.world_clock.sim_delta(dt)
+		var elapsed:=clock*body.local_time_scale()
+		if elapsed<=0.0:continue
+		Thermal.tick_body(body,elapsed,true)
+		world.fire.electric.tick_body(body,elapsed)
+		if body.life_suspended_remaining>0.0:body.tick_life_suspension(elapsed)
+		body.tick_body_potions(elapsed)
+		body.tick_tempo(clock)
+		body.consumable_glow_remaining=maxf(0.0,body.consumable_glow_remaining-elapsed)

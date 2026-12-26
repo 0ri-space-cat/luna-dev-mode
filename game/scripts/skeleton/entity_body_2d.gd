@@ -20,6 +20,8 @@ const STONE_MASS_FACTOR := 4.0
 const TITAN_MASS_FACTOR := 5.0
 const TITAN_SIZE_FACTOR := 1.8
 const TITAN_MAX_SIZE := 3.0
+const REACTION_MAX_SIZE:=7.5
+const REACTION_MAX_FACTOR:=5.0
 const SHRINK_FACTOR := 0.5
 const GROW_FACTOR := 1.6
 const LOCAL_SLOW := 0.55
@@ -65,6 +67,11 @@ var jet_remaining := 0.0
 var glide_remaining := 0.0
 var stone_remaining := 0.0
 var titan_remaining := 0.0
+# Independent physical form lease from the F6 reactive module. Zero/one
+# defaults leave other scenes and the alchemy slots unchanged.
+var turning_red_remaining:=0.0
+var turning_red_recovery:=0.0
+var turning_red_factor:=1.0
 var potion_size_mode := ""
 var potion_size_remaining := 0.0
 var tempo_remaining := 0.0
@@ -636,7 +643,7 @@ func tick_body_potions(delta: float) -> void:
 	if titan_remaining > 0.0:
 		titan_remaining = maxf(0.0, titan_remaining - delta)
 		if titan_remaining == 0.0:
-			_apply_body_size(float(get_parameter("size")))
+			_apply_body_size(_active_body_size(float(get_parameter("size"))))
 	if not potion_size_mode.is_empty() and delta > 0.0:
 		potion_size_remaining = maxf(0.0, potion_size_remaining - delta)
 		if potion_size_remaining == 0.0:
@@ -673,14 +680,14 @@ func clear_body_potions() -> void:
 	alchemy_disposition.clear()
 	if titan_remaining > 0.0:
 		titan_remaining = 0.0
-		_apply_body_size(float(get_parameter("size")))
+		_apply_body_size(_active_body_size(float(get_parameter("size"))))
 	if not potion_size_mode.is_empty():
 		potion_size_remaining = 0.0
 		_finish_size_potion()
 
 
 func _finish_size_potion() -> void:
-	var baseline: float = get_parameter("size")
+	var baseline: float = _reaction_body_size(float(get_parameter("size")))
 	# A small body's exit stays open until there is room for the larger footprint.
 	if baseline > body_size and not _can_resize(baseline):
 		return
@@ -690,7 +697,11 @@ func _finish_size_potion() -> void:
 
 func _active_body_size(base_size: float) -> float:
 	var mode := "TITAN" if titan_remaining > 0.0 else potion_size_mode
-	return _potion_body_size(mode, base_size)
+	return maxf(_potion_body_size(mode,base_size),_reaction_body_size(base_size)) if turning_red_factor>1.0 else _potion_body_size(mode,base_size)
+
+
+func _reaction_body_size(base_size:float)->float:
+	return maxf(base_size,minf(base_size*turning_red_factor,REACTION_MAX_SIZE))
 
 
 static func _potion_body_size(mode: String, baseline: float) -> float:
@@ -705,6 +716,7 @@ func can_apply_size_potion(mode: String) -> bool:
 	if is_attached() or has_passenger():
 		return false
 	var requested := _potion_body_size(mode, float(get_parameter("size")))
+	if turning_red_factor>1.0:requested=maxf(requested,_reaction_body_size(float(get_parameter("size"))))
 	return is_equal_approx(requested, body_size) or _can_resize(requested)
 
 
@@ -721,13 +733,16 @@ func apply_size_potion(mode: String, seconds: float) -> void:
 
 
 func _attachment_form_is_stable() -> bool:
-	return not ghost_phased and sink_remaining <= 0.0 and root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty()
+	return not ghost_phased and sink_remaining <= 0.0 and root_remaining <= 0.0 and titan_remaining <= 0.0 and potion_size_mode.is_empty() and turning_red_factor<=1.0
 
 
 func _mass_multiplier() -> float:
-	if titan_remaining > 0.0:
-		return TITAN_MASS_FACTOR
-	return STONE_MASS_FACTOR if stone_remaining > 0.0 else 1.0
+	var alchemy_mass:=TITAN_MASS_FACTOR if titan_remaining>0.0 else (STONE_MASS_FACTOR if stone_remaining>0.0 else 1.0)
+	var form_mass:=1.0
+	if turning_red_factor>1.0 and record!=null:
+		var base:=maxf(.1,float(get_parameter("size")))
+		form_mass=_reaction_body_size(base)/base
+	return maxf(alchemy_mass,form_mass)
 
 
 var size_scales_damage := false

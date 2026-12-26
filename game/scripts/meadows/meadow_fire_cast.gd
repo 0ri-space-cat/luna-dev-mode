@@ -252,11 +252,6 @@ func advance(active_time: float, world: Node, may_cast: bool, environment_time :
 					clock = -1.0
 				else:
 					_show_cast_pose(world,world.moon.CAST_MIDDLE if _recovery_age < RECOVER * .5 else world.moon.CAST_LOWER)
-	for body in bodies:
-		if is_instance_valid(body):
-			Thermal.tick_body(body, world_dt, true)
-			electric.tick_body(body, world_dt)
-	if not world.actor.stowed: electric.tick_body(world.actor, active_time)
 	electric.tick(world_dt)
 	if is_instance_valid(shot):
 		shot.world_motion_scale = world.world_clock.scale()

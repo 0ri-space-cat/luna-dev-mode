@@ -275,6 +275,12 @@ func _validate_saved_entities(_candidates: Dictionary) -> bool:
 	return true
 
 
+# Scene-specific physical form leases may be restored before movement and
+# collision validation. The Adventure fixture does not install any.
+func _restore_reactive_form(_body:EntityBody,_state:Dictionary,_version:int)->bool:
+	return true
+
+
 func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 	if not state is Dictionary or not state.has("dynamics"):
 		return null
@@ -296,6 +302,9 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 	body.titan_remaining = float(titan)
 	body.potion_size_mode = scale.get("mode", "")
 	body.potion_size_remaining = float(scale.get("remaining", 0.0))
+	if not _restore_reactive_form(body,state,version):
+		body.free()
+		return null
 	if state.has("alchemy_ghost"):
 		var ghost: Variant = state["alchemy_ghost"]
 		if not _valid_effect_duration(ghost, ConsumableProfile.GHOST_LIMIT):

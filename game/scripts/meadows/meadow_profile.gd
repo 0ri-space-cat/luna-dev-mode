@@ -46,6 +46,7 @@ static func has_save(path := PATH) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
 
 static func make(w: Node) -> Dictionary:
+	w.module_runtime.anger.reconcile()
 	var world: Dictionary = w.make_snapshot()
 	var u = w.utility_artifacts
 	var room := {}
@@ -57,6 +58,7 @@ static func make(w: Node) -> Dictionary:
 	for entry: Dictionary in world.entities:
 		var b: Body = w.entities.get_entity(entry.id)
 		entry.components = b.record.get_components()
+		if b.turning_red_recovery>0.0:entry.turning_red=w.module_runtime.anger.save_body(b)
 		# Meta exterior parking is never an inventory state in a save.
 		entry.stowed = b.stowed and b!=w.actor
 		entry.care = pair(b.get_meta(u.TAMA_CARE,Vector2(.55,.66)))
@@ -489,7 +491,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.cam.reset_smoothing()
 	_restore_portals(d.portals,u.portals)
 	if not u.reality_stamp.restore_marks(d.marks): return false
-	if not w.module_runtime.crystal.restore(d.get("crystal_defense",{})):return false
+	if not w.module_runtime.crystal.restore(d.get("crystal_defense",{})) or not w.module_runtime.anger.validate_restored():return false
 	if is_instance_valid(w.notebook) and not w.notebook.restore_profile(d.scripts): return false
 	if not d.room.is_empty() and not w.luna_door.restore_room(point(d.room.position),d.room.motion): return false
 	u.antimemetic.ensure_residents()

@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -16,6 +16,8 @@ const Active=preload("res://scripts/meadows/meadow_active_abilities.gd")
 var directed:Active
 const Crystal=preload("res://scripts/meadows/meadow_crystal_defense.gd")
 var crystal:Crystal
+const TurningRed=preload("res://scripts/meadows/meadow_turning_red.gd")
+var anger:=TurningRed.new()
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -49,6 +51,7 @@ func setup(world:Node) -> void:
 	crystal=Crystal.new()
 	world.layer.add_child(crystal)
 	crystal.setup(world,self)
+	anger.setup(world,self)
 
 func _eligible(body:Body) -> bool:
 	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
@@ -73,6 +76,7 @@ func after_motion(dt:float) -> void:
 		_before.clear()
 		return
 	crystal.tick(dt)
+	anger.tick(dt)
 	directed.tick(dt)
 	for id in _before:
 		var subject:Body=view.entities.get_entity(id)
@@ -93,16 +97,17 @@ func after_motion(dt:float) -> void:
 func respond_to_attack(attacker:Body,defender:Body) -> bool:
 	if not is_instance_valid(attacker) or not is_instance_valid(defender) or attacker==defender:
 		return false
+	var grew:=anger.on_threat(attacker,defender)
 	if not living(attacker) or not active(defender,"PARALYSIS") or attacker.stowed:
-		return false
+		return grew
 	if attacker.get_world_location_id()!=defender.get_world_location_id():
-		return false
+		return grew
 	if attacker.world_motion_scale<=0.0 or defender.world_motion_scale<=0.0 or not view.pause_world.mode.is_empty():
-		return false
+		return grew
 	var start:=Vector3(defender.position.x,defender.position.y,defender.motion.elevation+defender.body_height()*.44)
 	var finish:=Vector3(attacker.position.x,attacker.position.y,attacker.motion.elevation+attacker.body_height()*.44)
 	if not Body.segment_clears_walls(start,finish,defender.walls) or not attacker.apply_paralysis():
-		return false
+		return grew
 	view.fire.electric.present_defensive_arc(defender,attacker)
 	return true
 
@@ -153,6 +158,7 @@ func _stomp(source:Body,contact:Vector3,impact_speed:float) -> void:
 		if away.is_zero_approx():away=Vector2.RIGHT
 		target.apply_impulse(away*(90.0*sqrt(target._total_mass())))
 		view.knock_body_down(target,away.x if absf(away.x)>.05 else away.y)
+		anger.on_threat(source,target)
 	view.breakable_terrain.impact(source,contact,radius)
 	_ring(center,contact.z,radius,Color("#ffe3a2"))
 	view.request_stomp_tremor(center,source.body_size,source._total_mass(),impact_speed)
