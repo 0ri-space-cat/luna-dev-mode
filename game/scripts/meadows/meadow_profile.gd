@@ -120,7 +120,7 @@ static func make(w: Node) -> Dictionary:
 	for i in 2:
 		var p: Vector3 = u.portals._points[i]
 		var art: Vector3 = u.portals._art_points[i]
-		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i]} if p.is_finite() else {})
+		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,
 		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
@@ -418,6 +418,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			# is only a fallback where it was the sole source.
 			if not row.get("life",{}).has("respawn_remaining"):
 				b.death_remaining=float(row.get("fauna",{}).get("death",0))
+		w.sync_location_recovery(b)
 		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
 		b.set_meta(u.TAMA_CARE,point(row.care))
 		if id!=w.ENTITY_ID:
@@ -571,7 +572,13 @@ static func _portals_valid(rows: Array,p: Node) -> bool:
 		if not row.get("point") is Array or not row.get("art") is Array or row.point.size()!=3 or row.art.size()!=3 or not row.get("wall") is bool or not number(row.get("size"),p.MIN_SCALE,p.MAX_SCALE): return false
 		for v in row.point+row.art:
 			if not number(v,-10000,10000): return false
-		if not Ground.contains(Vector2(row.point[0],row.point[1])): return false
+		var point:=Vector2(row.point[0],row.point[1])
+		var location:String=p.view._entity_location(point)
+		if not Ground.contains(point) or not p.view.route.locations.has(location):return false
+		if row.has("location_id") and (not row.location_id is String or row.location_id!=location):return false
+		if p.view._entity_location(Vector2(row.art[0],row.art[1]))!=location:return false
+		if row.wall and (Vector3(row.point[0],row.point[1],row.point[2])!=p.CLIFF_ARRIVAL or Vector3(row.art[0],row.art[1],row.art[2])!=p.CLIFF_FOOT):return false
+		if not row.wall and row.point!=row.art:return false
 	return true
 
 static func _restore_portals(rows: Array,p: Node) -> void:

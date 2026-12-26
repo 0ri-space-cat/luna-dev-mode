@@ -702,6 +702,37 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 		return body
 	return super._build_entity(definition)
 
+# F6 locations share a coordinate plane, but home/physics recovery and
+# local AI must follow the registered body, not the camera or birth screen.
+func _configure_body(body:ElevationBody,entity_id:String)->void:
+	super._configure_body(body,entity_id)
+	if body is Fauna:body.respawned.connect(_fauna_location_after_respawn.bind(body))
+
+func _fauna_location_after_respawn(_identity:String,body:Fauna)->void:
+	body.location_id=_entity_location(body.position)
+	sync_location_recovery(body)
+	if is_instance_valid(utility_artifacts):utility_artifacts.portals.forget_traveler(body)
+
+func sync_location_recovery(body:EntityBody)->void:
+	var at:Vector2=body.motion._safe_position
+	var height:float=body.motion._safe_elevation
+	if _entity_location(at)==body.location_id and body.motion._has_support(at,height,_decks,true) and body._is_dry(at,height) and body.fits_walls_at(at,height,body.foot_radius()):
+		body.emergency_anchor=Vector3(at.x,at.y,height)
+	elif _entity_location(Vector2(body.emergency_anchor.x,body.emergency_anchor.y))!=body.location_id and is_instance_valid(utility_artifacts):
+		var entry:Dictionary=route.resolve_address(body.location_id)
+		if entry.get("ok",false):
+			var point:Vector2=entry.position
+			var anchor:Vector3=utility_artifacts.portals._find_return(body,Vector3(point.x,point.y,0.0),body.location_id)
+			if anchor.is_finite():body.emergency_anchor=anchor
+	if body is Fauna:
+		var foreign:bool=_entity_location(body.birth_point)!=body.location_id
+		body.set_meta(&"meadow_foreign_patrol",foreign)
+		if foreign:
+			body.autonomous_destination=Vector2.INF
+			body.ambient_destination=Vector2.INF
+			body.profile_interest=Vector2.INF
+			body.music_interest=Vector2.INF
+
 func _create_entity_body(identity: String, category: String) -> EntityBody:
 	if category == "fox":
 		var fox := FoxBody.new()
@@ -723,6 +754,9 @@ func _tick_demo_fauna(dt: float) -> void:
 			continue
 		if body is FoxBody:
 			continue # The fox body owns its species behavior.
+		if body.get_meta(&"meadow_foreign_patrol",false):
+			body.autonomous_destination=Vector2.INF
+			continue
 		if not body.get_parameter("alive") or body.get_parameter("asleep") or not body.get_parameter("ai_enabled") \
 				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL":
 			body.autonomous_destination = Vector2.INF
@@ -3796,7 +3830,7 @@ func _profile_quiet(allow_map_drag:=false) -> bool:
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
-	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
+	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
 func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)

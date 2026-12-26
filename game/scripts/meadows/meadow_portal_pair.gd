@@ -40,6 +40,9 @@ var _aim: Dictionary = {}
 var _preview := Node2D.new()
 var _wall_ends: Array[bool] = [false,false]
 var _travelers: Dictionary = {}
+# Non-observed bodies use independent cross-location transits; this is not
+# a pocket or new entity, and unfinished transactions are not save points.
+var _other_routes:Dictionary={}
 var _optics: Array[Node] = []
 var _presentation: Node
 var _route: Dictionary = {}
@@ -69,6 +72,7 @@ func pair_mask() -> int:
 
 
 func clear_pair() -> void:
+	_cancel_other_routes()
 	var progress := elapsed / maxf(duration,.001)
 	var can_echo := phase == Phase.CROSSING and near_pair \
 		and progress >= .16 and progress <= (.97 if _floor_pair() else .84)
@@ -96,6 +100,9 @@ func clear_pair() -> void:
 
 func takes_input() -> bool:
 	return phase != Phase.READY
+
+func has_pending_routes()->bool:
+	return takes_input() or not _other_routes.is_empty()
 
 
 func handle_key(key: Key) -> void:
@@ -153,7 +160,8 @@ func _candidate(screen: Vector2) -> Dictionary:
 	var size := minf(aim_scale,WALL_MAX_SCALE) if wall else aim_scale
 	var art := CLIFF_FOOT if wall else Vector3(point.x,point.y,height)
 	var valid: bool = point.distance_to(body.position) >= MOUTH*size + body.foot_radius() \
-		and view._can_drop_at(body,point,height) and _arrival_safe(body,point,height)
+		and view._can_drop_at(body,point,height) and _arrival_safe(body,point,height) \
+		and view.route.locations.has(body.location_id) and view._entity_location(point)==body.location_id
 	if valid and not wall and size>1.0:
 		# Larger rings cannot overhang a bank or put half their opening in water.
 		for offset: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -215,6 +223,7 @@ func place_at_screen(screen: Vector2, which: int) -> bool:
 	var candidate := _candidate(screen)
 	if which not in [0,1] or candidate.is_empty() or not candidate.slots[which]:
 		return false
+	_cancel_other_routes()
 	_points[which] = candidate.point
 	_art_points[which] = candidate.art
 	_wall_ends[which] = candidate.wall
@@ -241,6 +250,7 @@ func tick(delta: float) -> void:
 	_flash = maxf(0.0,_flash-delta)
 	_clock = fposmod(_clock+delta * 1.50,TAU)
 	_tick_route(delta)
+	_tick_other_routes(view.world_clock.sim_delta(delta))
 	_draw_windows()
 	var mask := pair_mask()
 	if mask != 3:
@@ -268,10 +278,11 @@ func tick(delta: float) -> void:
 
 func _step_through(body: Body, previous: Vector2, previous_height: float) -> bool:
 	var point := body.position
-	if previous.is_equal_approx(point):
+	if previous.is_equal_approx(point) or view._entity_location(previous)!=body.location_id or view._entity_location(point)!=body.location_id:
 		return false
 	for slot: int in 2:
 		var start := _points[slot]
+		if endpoint_location(slot)!=body.location_id:continue
 		if absf(body.motion.elevation-start.z) > 2.0 or absf(previous_height-start.z) > 2.0:
 			continue
 		var mouth := _planar(start)
@@ -287,8 +298,10 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		if body == view.actor:
 			_begin_route(body,previous,previous_height,slot)
 			return false
-		# A floor crossing resets support only; the same body, planar
-		# momentum, gravity, inventory identity and behavior all survive.
+		if endpoint_location(slot)!=endpoint_location(1-slot):
+			_begin_other_route(body,previous,previous_height,slot)
+			return false
+		# Local floor crossing preserves existing immediate physics.
 		body.position = exit
 		_apply_transfer_size(body,size)
 		body.motion.reset_on_surface(exit,end.z)
@@ -313,7 +326,8 @@ func _arrival_size(body: Body, slot: int) -> float:
 	if not _aperture_fits(body,slot,1.0) or not _aperture_fits(body,other,ratio):
 		return -1.0
 	var end := _points[other]
-	if not _arrival_safe(body,_planar(end),end.z,ratio):
+	var destination:=endpoint_location(other)
+	if endpoint_location(slot)!=body.location_id or destination.is_empty() or not _arrival_safe(body,_planar(end),end.z,ratio,0.0,destination):
 		return -1.0
 	return target
 
@@ -334,14 +348,16 @@ func _apply_transfer_size(body: Body, target: float) -> void:
 func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int) -> void:
 	var exit := _points[1-slot]
 	var distance := _planar(_points[slot]).distance_to(_planar(exit))
-	near_pair = distance <= CLOSE_LIMIT
-	duration = delay_for(distance)
+	var separate:=endpoint_location(slot)!=endpoint_location(1-slot)
+	near_pair = not separate and distance <= CLOSE_LIMIT
+	duration = delay_for(distance,separate)
 	elapsed = 0.0
 	phase = Phase.CROSSING
 	_route = {"entry":Vector3(safe_entry.x,safe_entry.y,height),"exit":exit,
 		"entry_art":_art_points[slot],"exit_art":_art_points[1-slot],"slot":slot,
 		"entry_wall":_wall_ends[slot],"exit_wall":_wall_ends[1-slot],
 		"entry_size":_sizes[slot],"exit_size":_sizes[1-slot],
+		"entry_location":body.location_id,"exit_location":endpoint_location(1-slot),
 		"impulse":body._impulse_velocity,"layer":body.collision_layer,"mask":body.collision_mask,
 		"physics":body.is_physics_processing(),"hud":view.hud.visible}
 	body.set_physics_process(false)
@@ -430,6 +446,7 @@ func _floor_pair() -> bool:
 
 func _launch_floor_body(target: Vector3, size: float) -> void:
 	var body := view.actor as Body
+	var old_location:=body.location_id
 	body.position = _planar(target)
 	_apply_transfer_size(body,size)
 	body.motion.reset_on_surface(body.position,target.z)
@@ -441,8 +458,7 @@ func _launch_floor_body(target: Vector3, size: float) -> void:
 	body.show()
 	body.motion.add_impulse(FLOOR_LAUNCH_SPEED)
 	body._sync_projection()
-	view.reset_player_travel_trace()
-	view._update_camera()
+	_finish_player_arrival(body,old_location,target)
 	_presentation.clear_split()
 	_presentation.show_floor_vault(_mouth_screen(target),0.,.38 if near_pair else .19,_route["exit_size"])
 	phase = Phase.FLOOR_FLIGHT
@@ -493,6 +509,7 @@ func _restore_actor(arrived: bool) -> void:
 	if _route.is_empty():
 		return
 	var body := view.actor as Body
+	var old_location:=body.location_id
 	var anchor: Vector3 = _route["exit" if arrived else "entry"]
 	if not arrived:
 		anchor = _find_return(body,anchor)
@@ -510,10 +527,9 @@ func _restore_actor(arrived: bool) -> void:
 	body.set_physics_process(_route["physics"])
 	body.show()
 	body._sync_projection()
-	view.reset_player_travel_trace()
+	_finish_player_arrival(body,old_location,anchor)
 	view.moon.show()
 	view.hud.visible = _route["hud"]
-	view._update_camera()
 	_presentation.clear_split()
 	_presentation.clear_fall()
 	_presentation.clear_floor_vault()
@@ -527,16 +543,86 @@ func _restore_actor(arrived: bool) -> void:
 		traversed.emit(slot)
 
 
-func _find_return(body: Body, saved: Vector3) -> Vector3:
-	if _arrival_safe(body,_planar(saved),saved.z):
+func endpoint_location(slot:int)->String:
+	if slot not in [0,1] or not _points[slot].is_finite():return ""
+	var location:String=view._entity_location(_planar(_points[slot]))
+	return location if view.route.locations.has(location) else ""
+
+func _finish_player_arrival(body:Body,previous:String,anchor:Vector3)->void:
+	view.reset_player_travel_trace()
+	if previous!=body.location_id:
+		view.sync_location_recovery(body)
+		view.utility_artifacts.rewind_motion.discard_interval()
+		if is_instance_valid(view.click_walk):view.click_walk.cancel()
+		if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
+		view.reset_camera_for_location()
+	else:view._update_camera()
+
+func _begin_other_route(body:Body,previous:Vector2,height:float,slot:int)->void:
+	var token:=body.get_instance_id()
+	if _other_routes.has(token):return
+	var end:=_points[1-slot]
+	_other_routes[token]={"body":body,"slot":slot,"entry":Vector3(previous.x,previous.y,height),"exit":end,
+		"entry_location":body.location_id,"exit_location":endpoint_location(1-slot),
+		"remaining":delay_for(_planar(_points[slot]).distance_to(_planar(end)),true),
+		"impulse":body._impulse_velocity,"velocity":body.velocity,"direction":body.direction,
+		"physics":body.is_physics_processing(),"cancelled":false}
+	body.set_stowed(true)
+
+func _cancel_other_routes()->void:
+	for token in _other_routes:
+		var trip:Dictionary=_other_routes[token]
+		trip.cancelled=true
+		trip.remaining=0.0
+
+func _tick_other_routes(dt:float)->void:
+	if dt<=0.0:return
+	for token in _other_routes.keys():
+		var trip:Dictionary=_other_routes[token]
+		var body:Body=trip.body
+		if not is_instance_valid(body) or view.entities.get_entity(body.entity_id)!=body:
+			_other_routes.erase(token)
+			continue
+		trip.remaining=maxf(0.0,float(trip.remaining)-dt)
+		if trip.remaining>0.0:continue
+		var slot:int=trip.slot
+		var size:float=-1.0
+		if not trip.cancelled and endpoint_location(slot)==trip.entry_location and endpoint_location(1-slot)==trip.exit_location and _points[1-slot]==trip.exit:
+			size=_arrival_size(body,slot)
+		var arrived:=size>0.0
+		var anchor:Vector3=trip.exit if arrived else _find_return(body,trip.entry,trip.entry_location)
+		if not anchor.is_finite():
+			trip.cancelled=true
+			trip.remaining=.2
+			continue
+		if arrived:_apply_transfer_size(body,size)
+		body.position=_planar(anchor)
+		body.location_id=view._entity_location(body.position)
+		body.motion.reset_on_surface(body.position,anchor.z)
+		view.sync_location_recovery(body)
+		body.autonomous_destination=Vector2.INF
+		body.set_stowed(false)
+		body.set_physics_process(trip.physics)
+		body._impulse_velocity=trip.impulse if arrived else Vector2.ZERO
+		body.velocity=trip.velocity if arrived else Vector2.ZERO
+		body.direction=trip.direction if arrived else Vector2.ZERO
+		body._sync_projection()
+		_other_routes.erase(token)
+		_travelers[token]={"point":body.position,"height":body.motion.elevation,"latched":true}
+		if arrived:
+			_flash=.22
+			traversed.emit(slot)
+
+func _find_return(body: Body, saved: Vector3, location:="") -> Vector3:
+	if _arrival_safe(body,_planar(saved),saved.z,1.0,0.0,location):
 		return saved
 	for distance in [18.,34.,50.,64.]:
 		for i in 12:
 			var point := _planar(saved)+Vector2.from_angle(i*TAU/12.0)*float(distance)
-			if _arrival_safe(body,point,saved.z):
+			if _arrival_safe(body,point,saved.z,1.0,0.0,location):
 				return Vector3(point.x,point.y,saved.z)
 	var emergency := body.emergency_anchor
-	if emergency.is_finite() and _arrival_safe(body,_planar(emergency),emergency.z):
+	if emergency.is_finite() and _arrival_safe(body,_planar(emergency),emergency.z,1.0,0.0,location):
 		return emergency
 	# Large creatures can cover every local candidate and the backup point.
 	# Search outward in the same location before waiting for space.
@@ -545,7 +631,7 @@ func _find_return(body: Body, saved: Vector3) -> Vector3:
 			var samples:=ceili(TAU*distance/36.0)
 			for i in samples:
 				var point:=_planar(saved)+Vector2.from_angle(i*TAU/samples)*distance
-				if _arrival_safe(body,point,saved.z):return Vector3(point.x,point.y,saved.z)
+				if _arrival_safe(body,point,saved.z,1.0,0.0,location):return Vector3(point.x,point.y,saved.z)
 	return Vector3.INF
 
 
@@ -564,12 +650,13 @@ func _eligible(body: Body) -> bool:
 		and not body.is_attached() and not body.has_passenger()
 
 
-func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0, clearance := 0.0) -> bool:
+func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0, clearance := 0.0, destination_location:="") -> bool:
 	var support := body.motion
 	if not is_equal_approx(ratio,1.0):
 		support = Body.ElevationMotion.new()
 		support.safe_margin = body.support_margin_for_size(body.body_size*ratio)
-	if body.get_world_location_id() != view._entity_location(point) \
+	var expected:String=body.get_world_location_id() if destination_location.is_empty() else destination_location
+	if not view.route.locations.has(expected) or expected != view._entity_location(point) \
 			or not support._has_support(point,height,view._decks,true) or not body._is_dry(point,height) \
 			or not body.fits_walls_at(point,height,body.foot_radius()*ratio):
 		return false

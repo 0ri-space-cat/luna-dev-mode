@@ -109,7 +109,7 @@ func _wander_on_support(dt: float) -> Vector2:
 	if spell_flee_remaining > 0.0 and get_parameter("control_source") == "NONE" and motion.grounded:
 		activity = "panic"
 		return _panic_drive()
-	if get_parameter("behavior_mode") != "WANDER" or get_parameter("luna_relation") != "NEUTRAL" \
+	if get_meta(&"meadow_foreign_patrol",false) or get_parameter("behavior_mode") != "WANDER" or get_parameter("luna_relation") != "NEUTRAL" \
 			or has_directed_relation() or magic_illusion_target.is_finite() or profile_interest.is_finite() or music_interest.is_finite():
 		var drive := super._wander_on_support(dt)
 		activity = "sniff" if drive.length_squared() < .01 else "walk"

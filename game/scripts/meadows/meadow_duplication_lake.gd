@@ -231,6 +231,7 @@ func _move_body(body: Body,point: Vector2) -> void:
 	body.location_id=view._entity_location(point)
 	body.motion.reset_on_surface(point,0.0)
 	body.emergency_anchor=Vector3(point.x,point.y,0)
+	view.sync_location_recovery(body)
 	body.velocity=Vector2.ZERO
 	body._impulse_velocity=Vector2.ZERO
 	body.direction=Vector2.ZERO

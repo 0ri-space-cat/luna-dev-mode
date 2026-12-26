@@ -2,6 +2,8 @@ extends Node2D
 ## A visual-only destination aperture. No scene replication, collisions or transit logic.
 const APERTURE = preload("res://assets/meadows_slice/fx/meadow_portal_aperture.gdshader")
 const PLATE = preload("res://assets/meadows_slice/world/meadow.webp")
+const LAKE_PLATE=preload("res://assets/meadows_slice/world/duplication_lake.webp")
+const LakeGeometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const FLOOR_WIDTH := 94.0
 const FLOOR_HEIGHT := 45.0
 const FLOOR_INNER_RADII := Vector2(FLOOR_WIDTH,FLOOR_HEIGHT)*.5*.918
@@ -18,6 +20,9 @@ var _ink := ShaderMaterial.new()
 var _view := SubViewport.new()
 var _world := Node2D.new()
 var _sky := Sprite2D.new()
+var _sky_location:=""
+var _meadow_sky:=AtlasTexture.new()
+var _cave_roof:=AtlasTexture.new()
 var _plate := Sprite2D.new()
 var _actors: Dictionary = {}
 
@@ -29,10 +34,12 @@ func _ready() -> void:
 	_view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_view)
-	var sky_region := AtlasTexture.new()
-	sky_region.atlas = PLATE
-	sky_region.region = SKY_RECT
-	_sky.texture = sky_region
+	_meadow_sky.atlas = PLATE
+	_meadow_sky.region = SKY_RECT
+	_cave_roof.atlas=LAKE_PLATE
+	var art_size:=LAKE_PLATE.get_size()
+	_cave_roof.region=Rect2(art_size*Vector2(.40,.035),art_size*Vector2(.20,.11))
+	_sky.texture = _meadow_sky
 	_sky.centered = false
 	_sky.scale = Vector2(VIEW_SIZE) / SKY_RECT.size
 	_sky.z_index = -22
@@ -88,6 +95,11 @@ func _update_destination(world: Node, to: Vector3, wall: bool, size: float) -> v
 	var padding := Vector2(VIEW_SIZE)*0.50 * size / VIEW_ZOOM
 	var center := mouth - Vector2(0.,46.0)
 	var projection := Vector2.ONE*VIEW_ZOOM
+	var location:String=world._entity_location(Vector2(to.x,to.y))
+	if _sky_location!=location:
+		_sky_location=location
+		_sky.texture=_cave_roof if location==LakeGeometry.ID else _meadow_sky
+		_sky.scale=Vector2(VIEW_SIZE)/_sky.texture.get_size()
 	_sky.visible = not wall
 	_plate.visible = wall
 	if wall:
