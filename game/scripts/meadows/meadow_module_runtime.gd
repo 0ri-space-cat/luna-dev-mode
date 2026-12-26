@@ -182,8 +182,13 @@ func _draw() -> void:
 		var t:=clampf(float(ring.age)/.38,0.0,1.0)
 		var radius:=float(ring.radius)*lerpf(.18,1.0,smoothstep(0.0,1.0,t))
 		var tint:Color=ring.tint
-		tint.a=.75*(1.0-t)
+		tint.a=.82*(1.0-t)
 		draw_set_transform(ring.point,0.0,Vector2(1.0,.48))
-		draw_arc(Vector2.ZERO,radius,0.0,TAU,48,Color("#6b4865",.42*(1.0-t)),5.0,true)
-		draw_arc(Vector2.ZERO,radius,0.0,TAU,48,tint,2.7,true)
+		# Broken expanding arcs leave ground detail visible between impacts.
+		for i in 7:
+			var angle:=i*TAU/7.0+.11
+			var span:=(.76-.08*(i%3))*(1.0-.4*t)
+			var width:=lerpf(3.4,.65,t)
+			draw_arc(Vector2.ZERO,radius,angle,angle+span,16,Color("#935e78",tint.a*.36),width+1.6,true)
+			draw_arc(Vector2.ZERO,radius,angle,angle+span,16,tint,width,true)
 	draw_set_transform(Vector2.ZERO)

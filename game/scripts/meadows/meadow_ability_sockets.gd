@@ -12,9 +12,10 @@ static func mouth(world:Node,body:Body)->Vector2:
 	var aim:Vector2=body.get_meta(&"module_aim",Vector2.RIGHT)
 	if not is_instance_valid(art) or art.texture==null:
 		return body.global_position-Vector2(0,body.motion.elevation+body.body_height()*.58)+Vector2(signf(aim.x)*body.foot_radius()*.45,0)
-	var uv:=Vector2(.26 if aim.x<0 and not art.flip_h else .74,.40)
+	var uv:=Vector2(.26 if (aim.x<0)!=art.flip_h else .74,.40)
 	match body.record.category:
-		"fox":uv=Vector2(.86,.53)
+		"fox":uv=Vector2(.89,.57)
+		"cat":uv=Vector2(.34,.52)
 		"turtle":uv=Vector2(.89,.43)
 		"player","luna":
 			var dir:StringName=art.get_parent().get("direction") if art.get_parent().get("direction")!=null else &"south"

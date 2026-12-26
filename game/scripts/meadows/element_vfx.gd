@@ -17,6 +17,8 @@ const BOLT_EDGE := Color("#8d52c9")
 const BOLT_GOLD := Color("#ffdf51")
 const SAMPLES := 28
 
+# Creature casts share the palette with the wand but fit the emitting body.
+var emitter_scale:=0.0
 var element: int
 var start := Vector2.ZERO
 var contact := Vector2.ZERO
@@ -125,6 +127,20 @@ func _draw() -> void:
 		_draw_frozen_shell()
 		return
 	var head := start.lerp(contact,flight)
+	if emitter_scale>0.0 and flight>0.0:
+		if element==Element.WIND:
+			_breeze(head)
+			return
+		if element==Element.ICE and impact>=0.0:
+			# The thermal system owns the lasting shell.
+			var pulse:=1.0-smoothstep(.0,.22,impact)
+			for i in 5:
+				var dir:=Vector2.from_angle(i*TAU/5.0+.4)
+				_spark(contact+dir*(1.0-pulse)*22.0*emitter_scale,4.5*pulse*emitter_scale,MILK)
+			return
+		if element in [Element.FIRE,Element.ICE] and impact<0.0:
+			_breath(head)
+			return
 	match element:
 		Element.FIRE:_fire(head)
 		Element.ICE:_ice(head)
@@ -357,15 +373,16 @@ func _electric(head: Vector2) -> void:
 		var a := PackedVector2Array()
 		var widths := PackedFloat32Array()
 		var side := _basis()
+		var weight:=clampf(reach/195.,.18,.46)*emitter_scale if emitter_scale>0. else 1.0
 		var bends := [0.,-13.,15.,-34.,25.,-18.,24.,-16.,0.]
 		if impact > .049:
 			bends = [0.,-9.,21.,-26.,17.,-24.,29.,-8.,0.]
 		var fractions := [0.,.13,.21,.38,.48,.65,.74,.91,1.]
 		for i in bends.size():
 			var u: float = fractions[i]
-			a.append(start+lane*reach*u+side*bends[i]*minf(1.,reach/170.))
-			widths.append(maxf(.5,fade*(4.+19.*sin(PI*u)*(1.-u*.55))))
-		_stroke(a,Color(BOLT_EDGE,.13*fade),27.)
+			a.append(start+lane*reach*u+side*bends[i]*minf(1.,reach/170.)*sqrt(weight))
+			widths.append(maxf(.5,weight*fade*(4.+19.*sin(PI*u)*(1.-u*.55))))
+		_stroke(a,Color(BOLT_EDGE,.13*fade),27.*weight)
 		_ribbon(a,widths,Color("#633195",.95*fade))
 		for i in widths.size():widths[i]*=.74
 		_ribbon(a,widths,Color(BOLT_GOLD,fade))
@@ -374,13 +391,13 @@ func _electric(head: Vector2) -> void:
 		if reach>length*.7:
 			for i in [3,6]:
 				var sign_of := -1. if i==3 else 1.
-				var branch := PackedVector2Array([a[i],a[i]+lane*22.+side*26.*sign_of,a[i]+lane*16.+side*42.*sign_of])
-				_stroke(branch,Color(BOLT_EDGE,.75*fade),5.2)
-				_stroke(branch,Color(BOLT_GOLD,.9*fade),2.5)
+				var branch := PackedVector2Array([a[i],a[i]+lane*22.+side*26.*sign_of*weight,a[i]+lane*16.+side*42.*sign_of*weight])
+				_stroke(branch,Color(BOLT_EDGE,.75*fade),5.2*sqrt(weight))
+				_stroke(branch,Color(BOLT_GOLD,.9*fade),2.5*sqrt(weight))
 	if impact<0.0 or not hit:return
 	var life := 1.-smoothstep(.20,.64,impact)
 	if life<=0.:return
-	_spark(contact,38.*pow(life,2.)*(1.-smoothstep(.0,.27,impact)),Color(BOLT_GOLD,life),.42)
+	_spark(contact,(13.0*emitter_scale if emitter_scale>0.0 else 38.0)*pow(life,2.)*(1.-smoothstep(.0,.27,impact)),Color(BOLT_GOLD,life),.42)
 	if target_outline.size()<3:return
 	var outline := target_outline.duplicate()
 	outline.append(outline[0])
@@ -409,3 +426,45 @@ func _wind(head: Vector2) -> void:
 			_ribbon(path,sizes,Color(MINT,.58*life))
 			for i in sizes.size():sizes[i]*=.50
 			_ribbon(path,sizes,Color(MILK,.88*life))
+
+func _breeze(head:Vector2)->void:
+	var life:=1.0-smoothstep(.06,.40,impact)
+	var span:=head.distance_to(start)
+	if life<=0.0 or span<1.0:return
+	var spread:=minf(span*.14,20.0*emitter_scale)
+	for strand in 3:
+		var path:=PackedVector2Array()
+		var widths:=PackedFloat32Array()
+		for i in SAMPLES:
+			var t:=float(i)/(SAMPLES-1)
+			var envelope:=sin(PI*t)
+			var sway:=sin(t*TAU-impact*11.0+strand*.7)*.44
+			path.append(start.lerp(head,t)+_basis()*spread*(strand-1+sway)*t*(2.0-t))
+			widths.append((.12+envelope*(2.8 if strand==1 else 1.5))*emitter_scale*life)
+		_ribbon(path,widths,Color(MINT,.68*life))
+		for i in widths.size():widths[i]*=.45
+		_ribbon(path,widths,Color(MILK,.94*life))
+
+func _breath(head:Vector2)->void:
+	var span:=minf(_live_reach,135.0*emitter_scale)
+	if span<.1:return
+	var scale_fx:=minf(emitter_scale,span/32.0)
+	if element==Element.ICE:
+		for i in 7:
+			var t:=float(i)/7.0
+			var wave:=sin(i*2.4+flight*12.0)
+			var p:=head-lane*t*span+_basis()*wave*sin(t*PI)*9.0*scale_fx
+			_shard(p,lane.rotated(wave*.24),(10.5-7.0*t)*scale_fx,[ICE_A,ICE_C,ICE_B][i%3],1.0-t*.65)
+		return
+	for l in 3:
+		var path:=PackedVector2Array()
+		var widths:=PackedFloat32Array()
+		for i in SAMPLES:
+			var t:=float(i)/(SAMPLES-1)
+			var curl:=sin(t*TAU*1.4-flight*23.0+l*.4)*sin(t*PI)
+			path.append(head-lane*span*t+(_basis()*curl*5.0+Vector2.UP*t*t*6.0)*scale_fx)
+			widths.append((10.0-l*3.0)*scale_fx*pow(1.0-t,.78))
+		var tint:Color=[Color("#e65757"),ORANGE,HONEY][l]
+		_ribbon(path,widths,tint)
+		_disc(head,(10.0-l*3.0)*scale_fx,tint)
+	_disc(head+lane*2.0*scale_fx,2.8*scale_fx,WHITE_HOT)

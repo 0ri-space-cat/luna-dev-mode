@@ -49,6 +49,8 @@ func _sync_body_projection() -> void:
 	offset=Vector2.ZERO
 	var temporal_facing:Vector2=body.get_meta(&"temporal_facing",Vector2.ZERO)
 	flip_h=temporal_facing.x<0.0
+	if body.has_meta(&"module_aim"):
+		flip_h=Vector2(body.get_meta(&"module_aim")).x>0.0
 	scale = Vector2.ONE * BASE_SCALE * size_ratio
 	position.y = -FOOT_Y * size_ratio - body.motion.elevation
 	if is_instance_valid(shadow):

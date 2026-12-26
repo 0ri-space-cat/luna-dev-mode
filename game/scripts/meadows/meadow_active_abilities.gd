@@ -83,6 +83,7 @@ func request(source:Body,ability:String,target:Body)->bool:
 	actions[source.entity_id]={"source":weakref(source),"target":weakref(target),"ability":ability,"age":0.0,"retract_from":1.0,"hit":false,"last":_target_pin(target),"scope":source.get_world_location_id(),"heading":delta}
 	if ability==WIND or Elemental.supports(ability):
 		var fx:=Effect.new()
+		fx.emitter_scale=clampf(sqrt(source.body_size),.65,1.65)
 		add_child(fx)
 		actions[source.entity_id].fx=fx
 		if ability==Elemental.BOLT:
@@ -129,6 +130,7 @@ func request_water(source:Body,ability:String,target:Vector3)->bool:
 	var heading:=source.position.direction_to(Vector2(target.x,target.y))
 	source.set_meta(&"module_aim",heading)
 	var fx:=Effect.new()
+	fx.emitter_scale=clampf(sqrt(source.body_size),.65,1.65)
 	add_child(fx)
 	actions[source.entity_id]={"source":weakref(source),"target":null,"water":target,"ability":ability,"age":0.0,"hit":false,"scope":source.get_world_location_id(),"heading":heading,"fx":fx}
 	return true
@@ -284,6 +286,10 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 		var hit:=Elemental.sweep(world,source,row.scope,row.head,goal,_effect_blocker)
 		row.head=hit.point
 		var p:=to_local(world.layer.to_global(Elemental.project(row.head)))
+		# Physics sweeps from the body centre. Ease the painted muzzle
+		# offset out over the flight so the first cel never starts inside the face.
+		if not hit.stopped:
+			p+=(Vector2(row.origin)-to_local(world.layer.to_global(Elemental.project(row.from))))*(1.0-progress)
 		var receiver:Body=hit.body
 		if hit.stopped or progress>=1.0:
 			row.hit=true
@@ -314,7 +320,7 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 			elif not hit.stopped and row.has("water") and progress>=1.0:
 				row.reacted=world.ice_support.freeze(row.water,row.scope) if ability==Elemental.FROST else world.ice_support.melt(row.water,row.scope)
 		else:
-			if ability in [Elemental.FIRE,Elemental.FROST]:fx.present_projectile(kind,row.origin,p,row.heading,maxf(0.0,float(row.age)-Elemental.WINDUP))
+			if ability in [Elemental.FIRE,Elemental.FROST]:fx.present_projectile(kind,row.origin,p,Vector2(row.origin).direction_to(p),maxf(0.0,float(row.age)-Elemental.WINDUP))
 			else:fx.present(kind,row.origin,p,0.0,1.0,-1.0)
 			return
 	if row.hit:
@@ -352,16 +358,25 @@ func _draw()->void:
 		var reach:=smoothstep(0.0,EXTEND,age) if age<EXTEND else float(row.retract_from)*(1.0-smoothstep(EXTEND+PULL,DURATION,age))
 		if reach<=.01:continue
 		end=start.lerp(end,reach)
-		var width:=clampf(6.2*sqrt(source.body_size),3.0,16.0)
+		var length:=start.distance_to(end)
+		if length<1.0:continue
+		var width:=clampf(4.4*sqrt(source.body_size),2.4,11.0)*smoothstep(0.0,9.0,length)
 		var line:=PackedVector2Array()
-		for i in 13:
-			var t:=float(i)/12.0
-			line.append(start.lerp(end,t)+Vector2(0,sin(t*PI)*minf(start.distance_to(end)*.047,7.0)))
-		draw_polyline(line,Color("#793c65"),width+2.2,true)
-		draw_polyline(line,Color("#ec83ad"),width,true)
+		var normal:=start.direction_to(end).orthogonal()
+		var slack:=1.0-smoothstep(EXTEND,EXTEND+.09,age)+smoothstep(EXTEND+PULL,DURATION,age)
+		for i in 21:
+			var t:=float(i)/20.0
+			var sag:=minf(length*.10,11.0)*(.24+.76*slack)
+			line.append(start.lerp(end,t)+Vector2.DOWN*sin(t*PI)*sag)
+		# Rounded root and soft tip. The highlight stops short of both ends.
+		for edge in [true,false]:
+			var color:=Color("#713051") if edge else Color("#f67f99")
+			var rim:=1.2 if edge else 0.0
+			draw_polyline(line,color,width+rim*2.0,true)
+			draw_circle(start,width*.5+rim,color,true,-1.0,true)
+			draw_circle(end,width*.79+rim,color,true,-1.0,true)
+		if normal.y>0:normal=-normal
 		var sheen:=PackedVector2Array()
-		for p in line:sheen.append(p-Vector2(0,width*.19))
-		draw_polyline(sheen,Color("#ffb8ce"),maxf(1.0,width*.23),true)
-		draw_circle(end,width*.68,Color("#793c65"),true,-1.0,true)
-		draw_circle(end,width*.54,Color("#ec83ad"),true,-1.0,true)
-		draw_circle(end-Vector2(0,width*.17),width*.19,Color("#ffd5e4"),true,-1.0,true)
+		for i in range(2,18):sheen.append(line[i]+normal*width*.19)
+		draw_polyline(sheen,Color("#ffb7bd"),width*.24,true)
+		draw_circle(end+normal*width*.25,width*.23,Color("#ffe4dc"),true,-1.0,true)
