@@ -20,7 +20,15 @@ const ACTIVE_ACTIONS := {"heal":"Восстановить здоровье","hop
 const GUARDS := {"IS_ALIVE":"alive","IS_ASLEEP":"asleep","IS_AIRBORNE":"airborne","HP":"health","MOVE_SPEED":"speed","SIZE":"size","AI_ENABLED":"ai_enabled","PICKABLE":"pickable","RIDEABLE":"rideable","LUNA_RELATION":"luna_relation","BEHAVIOR_MODE":"behavior_mode","MASS":"mass","GRAVITY_SCALE":"gravity_scale"}
 const COMPARISONS := ["=","!=","<","<=",">",">="]
 const TOKENS := {"alive":"IS_ALIVE","asleep":"IS_ASLEEP","speed":"MOVE_SPEED"}
+const FIELD_V1 := {"HEALTH":"HP", "BASE_COLOR":"COLOR", "ASLEEP":"IS_ASLEEP", "SCALE":"SIZE",
+	"BODY_SIZE":"SIZE", "SPEED":"MOVE_SPEED", "ALIVE":"IS_ALIVE"}
+var terminal := preload("res://scripts/meadows/eternia_terminal.gd").new()
 var specs := {}
+
+static func field_name(raw:String,guard:=false)->String:
+	if raw=="HEALTH":return "HP" if guard else "HEALTH"
+	return FIELD_V1.get(raw,raw)
+
 var assignment := RegEx.new()
 var _event := RegEx.new()
 var _compare := RegEx.new()
@@ -83,17 +91,17 @@ func supports(view: Node, body: Node, key: String) -> bool:
 	if key == "heal":
 		return supports_species(view,body.record.category,key)
 	if key == "hop":
-		return body == view.actor or body == view._fox
+		return body == view.actor or body.record.category == "fox"
 	if body == view.actor:
 		return key == "collision" or key in HUD or key == "max_health" or key in view.SELF_FIELDS or key == "color"
 	if view._inventory_bodies.has(body.entity_id):
 		return key == ("mass" if body.record.category == "prop" else "portions") and body.can_edit_parameter(key)
 	if key == "color":
-		return body in [view._fox,view._turtle]
+		return body.record.category in ["fox","turtle"]
 	return key != "collision" and key not in HUD and body.can_edit_parameter(key) and not view.parameters.get_spec(body.record.category,key).is_empty()
 
 
-func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
+func apply(view: Node, body: Node, key: String, value: Variant, animate := true) -> bool:
 	if not supports(view,body,key):
 		return false
 	if key == "heal":
@@ -115,22 +123,15 @@ func apply(view: Node, body: Node, key: String, value: Variant) -> bool:
 	if key == "max_health" and body == view.actor:
 		return view._apply_field("HEALTH", key, value)
 	if key != "color":
-		if not body.set_parameter(key,value):
-			return false
-		if key == "size" and body.record.category == "cat":
-			var art: Sprite2D = view._visual_for_target(body.entity_id)
-			if is_instance_valid(art):
-				var scale_base: Vector2 = art.get_meta("notebook_base_scale",art.scale)
-				var position_base: Vector2 = art.get_meta("notebook_base_position",art.position)
-				art.set_meta("notebook_base_scale",scale_base)
-				art.set_meta("notebook_base_position",position_base)
-				art.scale = scale_base * float(value)
-				art.position = position_base * float(value)
+		var before:float=body.get_parameter("size") if key=="size" else 0.0
+		if not body.set_parameter(key,value):return false
+		if key=="size" and animate:
+			view._retarget_wand_size(body,body.get_parameter(key),before)
 		return true
 	if body == view.actor:
 		var colors: Array = view.parameters.get_spec("player","color").choices
 		return view._apply_field("LUNA","color",colors[roundi(value*(colors.size()-1))].value)
-	if body == view._fox or body == view._turtle:
+	if body.record.category in ["fox","turtle"]:
 		return is_instance_valid(view.remote) and view.remote.apply_color(body,float(value))
 	return false
 
@@ -220,7 +221,7 @@ func _typed(spec: Dictionary,raw: String) -> Variant:
 				if item.value == raw:
 					return raw
 		"int","float":
-			if not raw.is_valid_float() or float(raw) < spec.min or float(raw) > spec.max:
+			if not raw.is_valid_float() or not is_finite(float(raw)) or float(raw) < spec.min or float(raw) > spec.max:
 				return null
 			if spec.kind == "int":
 				return int(raw) if raw.is_valid_int() else null
@@ -302,7 +303,7 @@ func parse(text: String) -> Dictionary:
 			var guard := _compare.search(clause)
 			if guard == null:
 				return bad
-			var field := guard.get_string(2)
+			var field := field_name(guard.get_string(2),true)
 			var op := guard.get_string(3)
 			var spec := guard_spec(field)
 			if spec.is_empty() or fields.has(field) or (spec.kind in ["bool","enum"] and op not in ["=","!="]):
@@ -344,7 +345,7 @@ func parse(text: String) -> Dictionary:
 		var hit := assignment.search(line)
 		if hit == null:
 			return bad
-		var field := hit.get_string(2)
+		var field := field_name(hit.get_string(2))
 		var key: String = TOKENS.find_key(field) if field in TOKENS.values() else field.to_lower()
 		if not specs.has(key) or key in ACTIVE_ACTIONS or seen.has(key) or TOKENS.get(key,field) != field:
 			return bad

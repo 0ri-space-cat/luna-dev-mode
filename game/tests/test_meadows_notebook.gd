@@ -91,6 +91,7 @@ func _test() -> void:
 		root.content_scale_size = Vector2i(1280,720)
 		root.size = Vector2i(1280,720)
 	var world := Entry.instantiate()
+	world.qa_placeholder_cat = true # The legacy examples include CAT.
 	root.add_child(world)
 	await physics_frame
 	var notebook = world.notebook
@@ -203,7 +204,10 @@ func _test() -> void:
 	assert(notebook.mode == "edit" and not fox.get_parameter("asleep"))
 	await _capture("03а — Собранный скрипт.png")
 	assert(notebook._controls["install"].text == "Создать" and _count_label(notebook,"В пончик") == 0)
-	assert(notebook._controls["install"].get_theme_font("font") == notebook.PIXEL and notebook._controls["code"].icon != null)
+	if notebook._desktop_session:
+		assert(notebook._controls.install.get_theme_font_size("font_size")==15 and notebook._controls.code.text=="Код")
+	else:
+		assert(notebook._controls["install"].get_theme_font("font") == notebook.PIXEL and notebook._controls["code"].icon != null)
 	await _button(notebook,"install")
 	assert(notebook.mode == "edit" and notebook.installs == 1 and notebook.runs == 0)
 	assert(notebook._name_entry.text == title and notebook.installed["DONUT"]["name"] == title)

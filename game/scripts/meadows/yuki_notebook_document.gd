@@ -18,8 +18,7 @@ var _assignment := RegEx.create_from_string("^SET [A-Z_]+ *[+*/-]?= *[A-Z_0-9.+-
 const EVENT_V2 := {"THROWN":"THROW","DROPPED":"DROP","PICKED_UP":"PICKUP",
 	"LANDS":"LAND","JUMPED":"JUMP","HURT":"HURT","HEALED":"HEAL","SLEPT":"SLEEP","WOKE":"WAKE"}
 const FIELD_V2 := {"HP":"HEALTH", "COLOR":"BASE_COLOR", "IS_ASLEEP":"ASLEEP"}
-const FIELD_V1 := {"HEALTH":"HP", "BASE_COLOR":"COLOR", "ASLEEP":"IS_ASLEEP", "SCALE":"SIZE",
-	"BODY_SIZE":"SIZE", "SPEED":"MOVE_SPEED", "ALIVE":"IS_ALIVE"}
+const Bank = preload("res://scripts/meadows/yuki_bank.gd")
 const RESERVED := ["NAME","SCRIPT","ON","OFF","TRUE","FALSE","NOTEBOOK","BIND","GROUP","SCREEN","WORLD","WHEN","EVERY","IF","AND","END","TARGET","SELF","SPAWN","CAT"]
 
 var _player_id := "LUNA"
@@ -190,9 +189,7 @@ func _attach_selector(section: Dictionary, selector: Dictionary) -> bool:
 
 
 func _field(raw: String, guard := false) -> String:
-	if raw == "HEALTH":
-		return "HP" if guard else "HEALTH"
-	return FIELD_V1.get(raw,raw)
+	return Bank.field_name(raw,guard)
 
 
 func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA") -> Dictionary:

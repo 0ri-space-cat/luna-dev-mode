@@ -25,6 +25,7 @@ func _tap(id: String) -> void:
 
 func _test() -> void:
 	var world := Entry.instantiate()
+	world.qa_placeholder_cat = true # Explicit test fixture for the legacy CAT script.
 	root.add_child(world)
 	await physics_frame
 	book = world.notebook

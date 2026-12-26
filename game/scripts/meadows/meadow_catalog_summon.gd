@@ -1,5 +1,6 @@
 extends Node
 ## Encounter-gated authored forms. Only explicitly selected real bank instances install.
+const Dial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
@@ -164,36 +165,70 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 			or view.entities.count_live() >= view._entity_limit() or bank.catalog_selection(view.ENTITY_ID,tokens) != selected:
 		return
 	var kind: String = form["id"]
+	var body:=_create(kind,form["label"],point,child_size,child_speed,coat)
+	if body==null:return
+	if not bank.catalog_install(view.ENTITY_ID,body.entity_id,selected):
+		_discard(body)
+		return
+	pending.hide()
+	live_id=body.entity_id
+
+
+func _discard(body:Body)->void:
+	view._ambient_patrols.erase(body.entity_id)
+	view.fire.untrack_body(body)
+	view.entities.unregister_entity(body.entity_id)
+	body.hide()
+	body.process_mode=Node.PROCESS_MODE_DISABLED
+	body.queue_free()
+
+
+func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed:float,coat:StringName)->Body:
+	if serial>=1000000:return null
 	serial += 1
 	var id := "CATALOG_%s_%d" % [kind.to_upper(),serial]
 	var body: Body
 	if kind == "cat":
-		body = view.spawn_entity({"id":id,"category":kind,"label":form["label"],"material":"FABRIC"},point,0)
-		if body == null: return
+		body = view.spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"},point,0)
+		if body == null: return null
 		body.reparent(view.layer,true)
-		body.set_parameter("size",child_size)
+		if not body.set_parameter("size",child_size):
+			_discard(body)
+			return null
 		view._add_cat_visual(body)
 	else:
 		var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
 		for i: int in range(1,path.size()):
 			if not _safe(path[i],child_size): path[i] = point
-		body = view._spawn_demo_fauna(id,kind,form["label"],path,.9,1.3)
-		if body == null: return
-		body.set_parameter("size",child_size)
+		body = view._spawn_demo_fauna(id,kind,label,path,.9,1.3)
+		if body == null: return null
+		if not body.set_parameter("size",child_size):
+			_discard(body)
+			return null
 		body.birth_point = point
 		var art: Fauna = view._add_fauna_visual(body,kind)
 		if kind == "fox": Hue.install(art)
 		art.set_coat_palette(coat)
 		view.fire.track_body(body,art)
 	body.set_parameter("speed",child_speed)
-	if not bank.catalog_install(view.ENTITY_ID,id,selected):
-		# No silent empty creature if a transaction is rejected.
-		view._ambient_patrols.erase(id)
-		view.fire.untrack_body(body)
-		view.entities.unregister_entity(id)
-		body.hide()
-		body.process_mode = Node.PROCESS_MODE_DISABLED
-		body.queue_free()
-		return
-	pending.hide()
-	live_id = id
+	return body
+
+
+# The terminal creates an ordinary body with no donor, bank transaction
+# or discovery requirement. Keep the catalog's preview and live_id intact.
+func spawn_plain(kind:String,count:int,defaults:Dictionary)->int:
+	if kind not in ["fox","turtle","cat"] or not view.species_available(kind) or is_instance_valid(pending):return 0
+	if count<1 or count>20 or not view.actor.motion.grounded or view.actor.is_attached() or view.actor.has_passenger():return 0
+	var values:={"size":.8 if kind=="turtle" else 1.0,"speed":{"fox":.9,"turtle":.4,"cat":2.0}[kind]}
+	for key in defaults.get(kind,{}):
+		var policy:=Dial.rule(view.parameters.get_spec(kind,key))
+		values[key]=Dial.response(defaults[kind][key],policy)
+	var created:=0
+	for i in count:
+		if view.entities.count_live()>=view._entity_limit():break
+		var point:=find_support(values["size"])
+		if not point.is_finite():break
+		var body:=_create(kind,{"fox":"Лисичка","turtle":"Черепашка","cat":"Кошка"}[kind],point,values["size"],values.speed,&"original")
+		if body==null:break
+		created+=1
+	return created

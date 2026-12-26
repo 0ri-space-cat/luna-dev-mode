@@ -166,6 +166,7 @@ var _paused_for_pick := false
 var _controls: Dictionary = {}
 var _hover_cards: Dictionary = {}
 var _editing_existing := false
+var _edit_baseline:Dictionary = {}
 var _editing_host := ""
 
 
@@ -3131,6 +3132,7 @@ func _load_script(host: String) -> void:
 	_action_chosen = true
 	_editing_existing = _item_context.is_empty()
 	_editing_host = host if _editing_existing else ""
+	_edit_baseline = entry
 	_load_rows(entry)
 	_screen("edit")
 
@@ -3155,7 +3157,9 @@ func _complete() -> void:
 			if _available(pair[0]):
 				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,pair[1],pair[1])
 	else:
-		for option in ["WHEN","EVERY","IF","END","BIND","NAME","ON","GROUP","SCREEN","WORLD","SPAWN(CAT, 1)"]:
+		var options:=["WHEN","EVERY","IF","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
+		if view.species_available("cat"):options.append("SPAWN(CAT, 1)")
+		for option in options:
 			_code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT,option,option)
 	_code.update_code_completion_options(true)
 
@@ -3394,6 +3398,10 @@ func _accept_code(save := false) -> void:
 			_document_error(row.line,issue)
 			return
 		var program: Dictionary = row.program
+		if program.action.kind == "SPAWN" and not view.species_available("cat"):
+			_restore_row(snapshot)
+			_document_error(row.line,"В этом мире нет такого шаблона")
+			return
 		if program.action.kind == "SPAWN" and row.action and (not row.target.is_empty() or not row.scopes.is_empty()):
 			_restore_row(snapshot)
 			_document_error(row.line,"Для SPAWN CAT не нужна цель")
@@ -3428,8 +3436,8 @@ func _save_code_document() -> bool:
 	if not _editing_existing and installed.size() >= MAX_INSTALLED:
 		_error.text = "Нет места для скрипта"
 		return false
-	if _editing_existing and not installed.has(_editing_host):
-		_error.text = "Эта запись больше не существует"
+	if _editing_existing and not is_same(installed.get(_editing_host),_edit_baseline):
+		_error.text = "Скрипт изменён или удалён. Открой его заново."
 		return false
 	var previous: Dictionary = installed.get(_editing_host,{})
 	if previous.is_empty() or previous.name != _display_name() or previous.host != host_id \
@@ -3485,7 +3493,7 @@ func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
 
 func _accept_legacy_rule(save: bool) -> void:
 	var parsed := _validate_source(_code.text)
-	if parsed.is_empty():
+	if parsed.is_empty() or (_kind(parsed)=="cats" and not view.species_available("cat")):
 		_error.text = "Проверь событие и действие"
 		return
 	if _kind(parsed) != "cats":
@@ -3573,7 +3581,7 @@ func _is_carrier(id: String) -> bool:
 
 func _is_fox(id: String) -> bool:
 	var body := _body(id)
-	return is_instance_valid(body) and body == view._fox and not body.stowed and body.visible
+	return is_instance_valid(body) and body.record.category == "fox" and not body.stowed and body.visible
 
 
 func _kind(program: Dictionary) -> String:
@@ -3595,7 +3603,7 @@ func _binding_ok() -> bool:
 	if p.is_empty():
 		return false
 	if _kind(p) == "cats":
-		return _when_set
+		return _when_set and view.species_available("cat")
 	if not _event_id.is_empty() and not _event_supported(_event_id,p.trigger.get("event","")):
 		return false
 	if (not target_id and _scopes.is_empty()) or (_host_trigger(p) and not _is_carrier(host_id)):
@@ -3641,14 +3649,18 @@ func _install(copy := false) -> void:
 	if (not copy and mode not in ["edit","code"]) or not _all_rules_ready():
 		return
 	var key := _editing_host
-	if _editing_existing and not installed.has(key):
+	if _editing_existing and not is_same(installed.get(key),_edit_baseline):
+		_error.text = "Скрипт изменён или удалён. Открой его заново."
 		return
 	if not _editing_existing:
 		if installed.size() >= MAX_INSTALLED:
 			return
 		key = host_id if not host_id.is_empty() else "BOOK"
-		if installed.has(key):
-			key += "_" + str(installs)
+		var base:=key
+		var suffix:=installs
+		while installed.has(key):
+			key=base+"_"+str(suffix)
+			suffix+=1
 	var signature := _draft_signature()
 	var previous: Dictionary = installed.get(key,{})
 	var keep_timers: bool = not previous.is_empty() and previous.host == host_id and _signature_of_entry(previous) == signature
@@ -3690,6 +3702,7 @@ func _install(copy := false) -> void:
 	_item_context = ""
 	_editing_existing = true
 	_editing_host = key
+	_edit_baseline = head
 	_refresh_create()
 
 
@@ -3755,7 +3768,11 @@ func _event_bodies(entry: Dictionary) -> Array:
 
 
 func _watch_jumps(entry: Dictionary) -> void:
-	for subject in _event_bodies(entry):
+	# A captured event source is temporarily inactive but retains its ID.
+	# Subscribe on load even inside the capsule. Dispatch checks availability.
+	var subjects:=_event_bodies(entry)
+	if not entry.get("event_id","").is_empty():subjects=[entry.event_body]
+	for subject in subjects:
 		if not is_instance_valid(subject):
 			continue
 		var callback := _jumped.bind(subject)
@@ -4137,23 +4154,27 @@ func profile_snapshot() -> Dictionary:
 		var effect: Dictionary=floating[id]
 		if is_instance_valid(effect.body) and effect.body.gravity_revision==effect.revision:
 			leases[id]={"before":effect.before,"owners":effect.owners.duplicate()}
-	return {"installed":scripts,"unbound":_unbound.keys(),"installs":installs,"runs":runs,
+	return {"defaults":_language.terminal.defaults.duplicate(true),"installed":scripts,"unbound":_unbound.keys(),"installs":installs,"runs":runs,
 		"waves":{"serial":waves.serial,"room":waves.room,"created":waves.created.duplicate(),"pending":waves.pending.duplicate(true)},
 		"leases":leases}
 
 
 func restore_profile(data: Dictionary) -> bool:
+	# Stage all references. A bad last lease must not attach scripts, erase
+	# examples or leave live jump callbacks behind.
+	var staged:={}
+	var leases:={}
+	if not _language.terminal.valid_defaults(view,data.get("defaults",{})):return false
 	for field in ["installed","waves","leases"]:
 		if not data.get(field) is Dictionary: return false
 	if not data.get("unbound") is Array or not data.get("installs") is float and not data.get("installs") is int or not data.get("runs") is float and not data.get("runs") is int: return false
+	if not is_finite(float(data.installs)) or not is_finite(float(data.runs)) or floor(data.installs)!=data.installs or floor(data.runs)!=data.runs:return false
 	if data.installs<0 or data.runs<0 or data.installs>1000000000 or data.runs>1000000000 or data.installed.size()>MAX_INSTALLED: return false
 	for key in data.unbound:
 		if not _unbound.has(key): return false
-	for key in _unbound.keys():
-		if key not in data.unbound: _unbound.erase(key)
 	for key in data.installed:
 		var head: Variant=data.installed[key]
-		if not key is String or not head is Dictionary or not head.get("host") is String or not head.get("name") is String or not head.get("copy") is bool or not head.get("rows") is Array or head.rows.is_empty() or head.rows.size()>MAX_RULES: return false
+		if not key is String or key.is_empty() or not head is Dictionary or not head.get("host") is String or not head.get("name") is String or not head.get("copy") is bool or not head.get("rows") is Array or head.rows.is_empty() or head.rows.size()>MAX_RULES: return false
 		if not head.host.is_empty() and not _is_carrier(head.host): return false
 		var item:=_body(head.host)
 		var rows:= []
@@ -4165,10 +4186,22 @@ func restore_profile(data: Dictionary) -> bool:
 			var recipients:= []
 			for id in [saved.target]+saved.others:
 				if not id is String: return false
-				if not id.is_empty(): recipients.append(_body(id))
+				if id.is_empty():continue
+				var subject:=_body(id)
+				if not is_instance_valid(subject) or subject in recipients:return false
+				recipients.append(subject)
+			if not saved.event_id.is_empty():
+				var emitter:=_body(saved.event_id)
+				if not is_instance_valid(emitter) or program.trigger.get("source")!="ACTOR":return false
+				if not _event_species_supported(emitter.record.category,program.trigger.event):return false
+			if _host_trigger(program) and head.host.is_empty():return false
+			if program.action.kind!="SPAWN" and recipients.is_empty() and saved.scopes.is_empty():return false
 			for selector in saved.scopes:
 				if not selector is Dictionary or not selector.get("species") in TargetScope.NAMES or not selector.get("scope") in ["one","world","screen"]: return false
-				if selector.scope=="one" and not selector.get("id") is String: return false
+				if selector.scope=="one":
+					if not selector.get("id") is String:return false
+					var member:=_body(selector.id)
+					if not is_instance_valid(member) or member.record.category!=selector.species:return false
 			rows.append({"host":head.host,"item":item,"target":saved.target,"recipient":_body(saved.target),
 				"others":saved.others.duplicate(),"recipients":recipients,"scopes":saved.scopes.duplicate(true),
 				"event_id":saved.event_id,"event_body":_body(saved.event_id),"program":program,"enabled":saved.enabled,"elapsed":float(saved.elapsed)})
@@ -4176,14 +4209,10 @@ func restore_profile(data: Dictionary) -> bool:
 		entry.name=head.name
 		entry.copy=head.copy
 		if not rows.is_empty(): entry.additional_rules=rows
-		installed[key]=entry
-		if is_instance_valid(item):
-			if not item.has_meta("yuki_scripts"): item.set_meta("yuki_scripts",{})
-			item.get_meta("yuki_scripts")[key]=entry
-		for row: Dictionary in _rows(entry):
-			if _kind(row.program)=="jump": _watch_jumps(row)
+		staged[key]=entry
 	var ledger: Dictionary=data.waves
 	if not ledger.get("created") is Dictionary or not ledger.get("pending") is Dictionary or not ledger.get("room") is String or not (ledger.get("serial") is int or ledger.get("serial") is float): return false
+	if not is_finite(float(ledger.serial)) or floor(ledger.serial)!=ledger.serial:return false
 	if ledger.serial<0 or ledger.serial>1000000 or ledger.created.size()>waves.TOTAL: return false
 	var seen: Dictionary=ledger.created.duplicate()
 	for address in ledger.pending:
@@ -4192,18 +4221,33 @@ func restore_profile(data: Dictionary) -> bool:
 			if not id is String or not id.begins_with("YUKI_CAT_") or seen.has(id): return false
 			seen[id]=address
 	if seen.size()>waves.TOTAL: return false
-	waves.serial=int(ledger.serial)
-	waves.room=ledger.room
-	waves.created=ledger.created.duplicate()
-	waves.pending=ledger.pending.duplicate(true)
-	installs=int(data.installs)
-	runs=int(data.runs)
 	for id in data.leases:
 		var body:=_body(id)
 		var lease: Variant=data.leases[id]
 		if not is_instance_valid(body) or not lease is Dictionary or not lease.get("owners") is Dictionary or lease.owners.is_empty() or not (lease.get("before") is int or lease.get("before") is float): return false
 		if not view.parameters.normalize(body.record.category,"gravity_scale",lease.before).ok: return false
 		for key in lease.owners:
-			if not installed.has(key) or not view.parameters.normalize(body.record.category,"gravity_scale",lease.owners[key]).ok: return false
-		floating[id]={"body":body,"before":float(lease.before),"owners":lease.owners.duplicate(),"revision":body.gravity_revision}
+			if not staged.has(key) or not view.parameters.normalize(body.record.category,"gravity_scale",lease.owners[key]).ok: return false
+		leases[id]={"body":body,"before":float(lease.before),"owners":lease.owners.duplicate(),"revision":body.gravity_revision}
+	for key in installed:_detach(key,installed[key])
+	installed.clear()
+	floating=leases
+	_language.terminal.defaults=data.get("defaults",{}).duplicate(true)
+	for key in _unbound.keys():
+		if key not in data.unbound:_unbound.erase(key)
+	for key in staged:
+		var entry:Dictionary=staged[key]
+		var item:Variant=entry.item
+		installed[key]=entry
+		if is_instance_valid(item):
+			if not item.has_meta("yuki_scripts"): item.set_meta("yuki_scripts",{})
+			item.get_meta("yuki_scripts")[key]=entry
+		for row: Dictionary in _rows(entry):
+			if _kind(row.program)=="jump": _watch_jumps(row)
+	waves.serial=int(ledger.serial)
+	waves.room=ledger.room
+	waves.created=ledger.created.duplicate()
+	waves.pending=ledger.pending.duplicate(true)
+	installs=int(data.installs)
+	runs=int(data.runs)
 	return true

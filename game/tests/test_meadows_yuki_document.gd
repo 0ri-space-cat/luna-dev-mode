@@ -4,6 +4,7 @@ extends "res://tests/test_meadows_notebook.gd"
 
 func _test() -> void:
 	var world := Entry.instantiate()
+	world.qa_placeholder_cat = true # Explicit test fixture for the legacy CAT script.
 	root.add_child(world)
 	await physics_frame
 	var book = world.notebook
