@@ -2338,7 +2338,7 @@ func target_schema(id: String) -> Dictionary:
 	if id.begins_with("BACKPACK_SLOT_") and id.trim_prefix("BACKPACK_SLOT_").is_valid_int():
 		var slot:=int(id.trim_prefix("BACKPACK_SLOT_"))
 		if slot<0 or slot>=hud.items.size() or not hud.items[slot].is_empty():return {}
-		return _single("Пустая ячейка","Ячейка",{"id":"COLLISION","kind":"bool","value":backpack.slot_solid(slot)})
+		return {"title":"Ячейка","tabs":{"Ячейка":[_readonly("HEALTH",bag_traveler.slot_health(slot)),_number("MAX_HEALTH",bag_traveler.slot_max_health(slot),0,BagTraveler.MAX_HP)]}}
 	if is_instance_valid(entities.get_entity(id)) and id != "LUNA":
 		return _ordinary_item_spec(entities.get_entity(id) as EntityBody)
 	if id.begins_with("ITEM_") and id.trim_prefix("ITEM_") in hud.items:
@@ -2630,10 +2630,10 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			_refresh_bag()
 			return true
 	if id.begins_with("BACKPACK_SLOT_"):
-		if not value is bool:return false
-		if not bag_traveler.apply_collision(int(id.trim_prefix("BACKPACK_SLOT_")),value):return false
-		hud.locked_slots.assign(backpack.broken)
-		return true
+		var index:=int(id.trim_prefix("BACKPACK_SLOT_"))
+		if field=="MAX_HEALTH":return bag_traveler.set_max_health(index,value)
+		if field=="COLLISION" and value is bool:return bag_traveler.apply_collision(index,value)
+		return false
 	if id.begins_with("ITEM_"):
 		var rec:Variant=_consumables.get(id.trim_prefix("ITEM_"))
 		return rec!=null and rec.set_parameter(field,value)

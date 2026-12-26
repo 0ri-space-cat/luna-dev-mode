@@ -123,7 +123,7 @@ static func make(w: Node) -> Dictionary:
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,
 		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
-		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
+		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
 		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
@@ -308,6 +308,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for i in d.bag.broken:
 		if not integer(i,0,d.bag.items.size()-1) or broken.has(int(i)): return false
 		broken[int(i)]=true
+	if not w.bag_traveler.valid_durability(d.get("bag_durability",{}),d.bag.items,broken):return false
+	for i in broken:
+		if not d.bag.items[i].is_empty():return false
 	if not d.capsule.is_empty():
 		if not ids.has(d.capsule) or pocket.has(d.capsule): return false
 		var pet: Dictionary = ids[d.capsule]
@@ -452,6 +455,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w._tool_last_player_position=w.actor.position
 	w.backpack.items.assign(d.bag.items)
 	w.backpack.broken.assign(d.bag.broken.map(func(i):return int(i)))
+	w.bag_traveler.restore_durability(d.get("bag_durability",{}))
 	w._bag_capacity=d.capacity
 	w.hud.locked_slots.assign(w.backpack.broken)
 	w._refresh_bag()

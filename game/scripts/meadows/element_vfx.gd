@@ -154,7 +154,19 @@ func _stroke(a: PackedVector2Array, col: Color, width: float) -> void:
 	if a.size()>=2:draw_polyline(a,col,width,true)
 
 func _poly(a: PackedVector2Array,col: Color) -> void:
-	if a.size()>=3:draw_colored_polygon(a,col)
+	if a.size()<3:return
+	# Tiny polygons in distant authored spaces lose their area when
+	# triangulated in large absolute world coordinates. Draw local
+	# geometry at its actual translated position instead.
+	if a[0].length_squared()>8192.0*8192.0:
+		var origin:=a[0]
+		var local:=PackedVector2Array()
+		for point in a:local.append(point-origin)
+		if Geometry2D.triangulate_polygon(local).is_empty():return
+		draw_set_transform(origin)
+		draw_colored_polygon(local,col)
+		draw_set_transform(Vector2.ZERO)
+	else:draw_colored_polygon(a,col)
 
 func _spark(p: Vector2, radius: float, col: Color, angle: float = 0.) -> void:
 	if radius<0.7:return

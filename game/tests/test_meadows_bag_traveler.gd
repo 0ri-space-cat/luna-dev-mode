@@ -38,16 +38,21 @@ func double_click(at:Vector2):
 	e.double_click=true
 	root.push_input(e,true)
 	button(at,false)
+func key_state(key:Key,down:bool):
+	var e:=InputEventKey.new()
+	e.keycode=key
+	e.physical_keycode=key
+	e.pressed=down
+	root.push_input(e,true)
 func press(key:Key):
-	for down in [true,false]:
-		var e:=InputEventKey.new()
-		e.keycode=key
-		e.physical_keycode=key
-		e.pressed=down
-		root.push_input(e,true)
-func switch(field:String):
+	for down in [true,false]:key_state(key,down)
+func switch(field:String,value:=-1):
 	var control:Control=w.editor.controls[field]
-	click(outer(control.get_global_rect().get_center()))
+	if value>=0:
+		var slider:=control as HSlider
+		assert(slider!=null)
+		slider.value=value
+	else:click(outer(control.get_global_rect().get_center()))
 	await frames(2)
 	for b:Node in w.editor.get_children():
 		if b is Button and b.tooltip_text=="Сохранить":
@@ -77,7 +82,7 @@ func drag_to(target:Vector2, expected:bool):
 		await frames(1)
 	if expected:assert(w.bag_traveler.dragging)
 	button(target,false)
-	await frames(2)
+	await sec(.17)
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -140,6 +145,18 @@ func _test():
 	motion(grab()+Vector2(70,0))
 	await frames(2)
 	assert(w.bag_traveler.dragging)
+	var full_scale:float=w.bag_traveler._ghost_base.x
+	var peak:=0.0
+	var pivot:=grab()
+	for i in 8:
+		motion(pivot+Vector2(70-i*26,0))
+		await frames(1)
+		peak=maxf(peak,absf(w.bag_traveler._ghost.rotation))
+	assert(peak>.008,str([peak,w.bag_traveler._pointer_speed]))
+	motion(slot(2))
+	await sec(.25)
+	assert(w.bag_traveler._ghost.scale.x<full_scale*.65)
+	assert(w.bag_traveler._ghost.position.distance_to(w.hud.slot_visual_rect(2).get_center())<1.0)
 	press(KEY_ESCAPE)
 	assert(not w.bag_traveler.busy() and a.position.distance_to(old)<2.0 and is_equal_approx(moon.modulate.a,1.0))
 	# Re-open the bag if Escape followed normal HUD semantics.
@@ -155,11 +172,15 @@ func _test():
 	var old_zoom:Vector2=w.cam.zoom
 	await drag_to(slot(2),true)
 	assert(w.bag_traveler.active_slot==2, str([w.bag_traveler.active_slot,w.bag_traveler._eligible(),w._profile_quiet()]))
-	await sec(.4)
+	await sec(.65)
 	assert(w.actor==a and a.entity_id==w.ENTITY_ID and w.moon==moon and moon.get_parent()==a and w.entities.list_ids()==ids)
 	assert(w.backpack.items==items and not a.stowed and a.body_size==old_body_size and a.location_id==old_location)
 	assert(w.bag_traveler._cell.has_point(a.position))
 	assert(w.hud.scale.x>2 and w.bag_traveler.screen_cell().size.x>200)
+	assert(not w.cam.enabled)
+	var bg:Transform2D=w.get_viewport().get_canvas_transform()
+	assert(bg.get_scale().x>w.bag_traveler._origin.camera_transform.get_scale().x*2.0)
+	assert(bg.is_equal_approx(Transform2D(0.0,w.hud.scale,0.0,w.hud.position)*w.bag_traveler._origin.camera_transform))
 	assert(not w.hud.visible and is_instance_valid(w.bag_traveler._inventory_projection))
 	# A viewport resize magnifies the live cell again; it is not a second
 	# room or a sudden teleport back into the meadow.
@@ -180,17 +201,24 @@ func _test():
 	assert(w.bag_traveler.active() and w.bag_traveler._cell.has_point(a.position) and a.position.x>w.bag_traveler._cell.get_center().x)
 	assert(w.world_clock.snapshot()==frozen and w._fox.position==fox_position and w._fox.velocity==fox_speed)
 	assert(w.utility_artifacts.camera_locked==false and w.cam.position==old_cam and w.cam.zoom==old_zoom)
+	# Test the actual painted body, not merely its center or physics hull.
+	for direction:Vector2 in [Vector2.UP,Vector2.LEFT,Vector2.DOWN,Vector2.RIGHT]:
+		w.set_test_input(direction)
+		await sec(2.5)
+		var painted:Rect2=w.moon._sprite.get_global_transform_with_canvas()*Sockets.visible_bounds(w.moon._sprite)
+		var edge:Rect2=w.bag_traveler.screen_cell().grow(-4.0)
+		assert(edge.encloses(painted),str([direction,painted,edge]))
 	w.set_test_input(Vector2.ZERO)
 	press(KEY_TAB)
 	await frames(3)
-	assert(w._target=="BACKPACK_SLOT_2" and w.editor.visible and w.editor.controls.has("COLLISION"))
-	await switch("COLLISION")
+	assert(w._target=="BACKPACK_SLOT_2" and w.editor.visible and w.editor.controls.has("MAX_HEALTH") and not w.editor.controls.has("COLLISION"))
+	await switch("MAX_HEALTH",0)
 	assert(not w.editor.visible and not w.backpack.slot_solid(2) and w.bag_traveler.active() and a.walls.is_empty())
-	w.set_test_input(Vector2.RIGHT)
-	for i in range(hz*6):
+	await sec(.12)
+	assert(w.bag_traveler._leaving and a.surfaces.is_empty())
+	for i in range(hz*3):
 		await physics_frame
 		if not w.bag_traveler.active():break
-	w.set_test_input(Vector2.ZERO)
 	await frames(2)
 	assert(not w.bag_traveler.active(),str([a.position,w.bag_traveler._cell]))
 	assert(a.position.distance_to(old)<3.0 and a.motion==old_motion and a.surfaces==old_surf and a.location_id==old_location)
@@ -210,12 +238,12 @@ func _test():
 	double_click(slot(2))
 	await frames(3)
 	assert(w._target=="BACKPACK_SLOT_2" and w.editor.visible)
-	await switch("COLLISION")
+	await switch("MAX_HEALTH",24)
 	assert(w.backpack.slot_solid(2) and not w.hud.locked_slots.has(2) and not w.editor.visible)
 	# A repaired cell can be entered again with the same actor and exits by the same law.
 	await drag_to(slot(2),true)
 	assert(w.bag_traveler.active_slot==2)
-	await sec(.35)
+	await sec(.65)
 	press(KEY_TAB)
 	await frames(3)
 	assert(w._target=="BACKPACK_SLOT_2")
@@ -223,17 +251,75 @@ func _test():
 	await frames(2)
 	assert(w.backpack.slot_solid(2) and w.bag_traveler.active() and not w.editor.visible)
 	var displayed:Rect2=w.bag_traveler.screen_cell()
-	click(outer(Vector2(displayed.get_center().x,displayed.end.y-3.0)))
+	var here:Vector2=w.bag_traveler._canvas.transform*a.position
+	var candidates:=[Vector2(here.x,displayed.end.y-3.0),Vector2(here.x,displayed.position.y+3.0),Vector2(displayed.position.x+3.0,here.y),Vector2(displayed.end.x-3.0,here.y)]
+	candidates.sort_custom(func(p:Vector2,q:Vector2):return p.distance_to(here)<q.distance_to(here))
+	click(outer(candidates[0]))
 	await frames(3)
 	assert(w.editor.visible)
-	await switch("COLLISION")
-	assert(not w.backpack.slot_solid(2))
-	w.set_test_input(Vector2.LEFT)
-	for i in range(hz*7):
+	await switch("MAX_HEALTH",6)
+	assert(w.backpack.slot_solid(2) and w.bag_traveler.slot_health(2)==6)
+	# Q uses the actual original wand, mana and projectile, not an immediate HP edit.
+	var mana:float=w.mana
+	var releases:int=w.fire.releases
+	var rim:Rect2=w.bag_traveler.screen_cell()
+	motion(outer(Vector2(rim.end.x-2,rim.get_center().y)))
+	press(KEY_1)
+	press(KEY_Q)
+	await sec(.12)
+	assert(w.bag_traveler.slot_health(2)==6 and w.fire.clock>=0.0)
+	for i in range(hz*6):
 		await physics_frame
 		if not w.bag_traveler.active():break
 	w.set_test_input(Vector2.ZERO)
 	await frames(2)
+	assert(w.fire.releases==releases+1 and w.mana<mana and not w.backpack.slot_solid(2))
 	assert(not w.bag_traveler.active() and w.actor==a and w._profile_quiet() and w.backpack.items==items)
+	assert(w.cam.enabled and w.bag_traveler.slot_health(2)==0 and w.bag_traveler.slot_max_health(2)==6)
+	# A partial, intact HP setting is serializable with old-profile migration.
+	double_click(slot(2))
+	await frames(3)
+	await switch("MAX_HEALTH",24)
+	double_click(slot(2))
+	await frames(3)
+	await switch("MAX_HEALTH",17)
+	assert(w.bag_traveler.slot_health(2)==17)
+	assert(w.save_meadow_profile())
+	var durable:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w)))
+	assert(durable.bag_durability["2"].hp==17)
+	var bad:=durable.duplicate(true)
+	bad.bag_durability["2"].hp=18
+	assert(not w.restore_meadow_profile(bad) and w.bag_traveler.slot_health(2)==17)
+	# Selecting the potion in the real inventory before entering carries
+	# the equipped dose into the chamber. Hold E to throw it at the wall.
+	click(slot(0))
+	await frames(3)
+	assert(w.hud.slot_selected==0)
+	await drag_to(slot(2),true)
+	await sec(.65)
+	assert(w.bag_traveler._drink_at(0)!=null and w.bag_traveler._drink_slot==0)
+	rim=w.bag_traveler.screen_cell()
+	motion(outer(Vector2(rim.end.x-2,rim.get_center().y)))
+	key_state(KEY_E,true)
+	await sec(.40)
+	key_state(KEY_E,false)
+	await sec(.10)
+	assert(w.backpack.items[0].is_empty() and not w.entities.list_ids().has("HEALTH_POTION"))
+	await sec(1.8)
+	assert(w.bag_traveler.active() and w.bag_traveler.slot_health(2)==13)
+	# Destroy from a damaged cell and return without the consumed item.
+	press(KEY_TAB)
+	await frames(4)
+	assert(w.editor.visible)
+	await switch("MAX_HEALTH",0)
+	await sec(1.0)
+	assert(not w.bag_traveler.active() and w._profile_quiet() and w.backpack.items[0].is_empty())
+	assert(w.save_meadow_profile())
+	var final_state:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w)))
+	assert(final_state.bag_durability["2"].hp==0)
+	assert(Profile.load_scene(s,path))
+	await frames(12)
+	assert(current_scene.world.bag_traveler.slot_health(2)==0 and not current_scene.world.backpack.slot_solid(2))
+	assert(current_scene.world.backpack.items[0].is_empty())
 	print("PASS bag traveler real cursor / cell walls / editor / physical exit / frozen world / save",hz," ",root.size)
 	quit()

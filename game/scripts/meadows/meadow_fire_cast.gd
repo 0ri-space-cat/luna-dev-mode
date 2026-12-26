@@ -86,6 +86,7 @@ var _reacted := false
 var _receiver: Node2D
 var _attack_source: Node
 var _protection:Callable
+var _chamber_contact:Callable
 var electric := preload("res://scripts/skeleton/electric_discharge_2d.gd").new()
 var gust := Gust.new()
 var _gust_origin := Vector2.ZERO
@@ -252,7 +253,7 @@ func advance(active_time: float, world: Node, may_cast: bool, environment_time :
 					clock = -1.0
 				else:
 					_show_cast_pose(world,world.moon.CAST_MIDDLE if _recovery_age < RECOVER * .5 else world.moon.CAST_LOWER)
-	electric.tick(world_dt)
+	if not world.bag_traveler.active():electric.tick(world_dt)
 	if is_instance_valid(shot):
 		shot.world_motion_scale = world.world_clock.scale()
 	_update_effect(world_dt)
@@ -274,6 +275,7 @@ func _hold_wand() -> bool:
 func _release(world: Node, tip: Vector2) -> float:
 	var caster: SkeletonElevationBody2D = world.actor
 	_attack_source = caster
+	_chamber_contact=world.bag_traveler.spell_impact if world.bag_traveler.active() else Callable()
 	_visual_muzzle = caster.position + tip - Vector2(0,caster.motion.elevation)
 	var depth: float = world.moon.cast_reach(_cast_facing) * signf(_cast_heading.y)
 	var muzzle := Vector2(tip.x,depth)
@@ -346,14 +348,14 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot = Portion.new()
 	shot.reflects = false
 	shot.process_physics_priority = -1
-	shot.surfaces = world._surfaces
-	shot.walls = world._walls
+	shot.surfaces = caster.surfaces if _chamber_contact.is_valid() else world._surfaces
+	shot.walls = caster.walls if _chamber_contact.is_valid() else world._walls
 	shot.hit_body = _find_body
 	shot.landed = _apply_contact
 	shot.effects = [{"id": spell["effect"], "value": world.magic.power(element)}]
 	# Same physical ice law as a natural emitter, activated only by actual
 	# water contact (never by clicking an arbitrary decorative water plate).
-	if element in [Effect.Element.ICE,Effect.Element.FIRE]:
+	if not _chamber_contact.is_valid() and element in [Effect.Element.ICE,Effect.Element.FIRE]:
 		shot.reacts_with_water=true
 		shot.hit_water=_contact_water.bind(world,caster.get_world_location_id())
 	shot.flight_ended.connect(_finished)
@@ -367,20 +369,22 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	var force_height := caster.motion.elevation + 10.0
 	gust.home = world
 	var source := Vector3(ground_origin.x, ground_origin.y, force_height)
-	var struck := gust.release_at(source,
-		heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH, true)
-	for body in struck:
-		_notify_spell_hit(body, "WIND", heading)
-		hostile_hit.emit(caster,body)
+	if not _chamber_contact.is_valid():
+		var struck := gust.release_at(source,
+			heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH, true)
+		for body in struck:
+			_notify_spell_hit(body, "WIND", heading)
+			hostile_hit.emit(caster,body)
 	# Test the whole floor ray so even a thin wall between samples stops the effect.
 	var ray := Vector3(heading.x, heading.y, 0.0) * MEADOW_GUST_REACH
 	var reach := 1.0
-	if not SkeletonElevationBody2D.segment_clears_walls(source, source + ray, world._walls):
+	var walls:Array[Dictionary]=caster.walls if _chamber_contact.is_valid() else world._walls
+	if not SkeletonElevationBody2D.segment_clears_walls(source, source + ray, walls):
 		reach = 0.0
 		var blocked := 1.0
 		for i in 12:
 			var probe := (reach + blocked) * 0.5
-			if SkeletonElevationBody2D.segment_clears_walls(source, source + ray * probe, world._walls):
+			if SkeletonElevationBody2D.segment_clears_walls(source, source + ray * probe, walls):
 				reach = probe
 			else:
 				blocked = probe
@@ -390,6 +394,7 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	_gust_end = end - Vector2(0.0, force_height)
 	terminal = &"gust"
 	impact_clock = 0.0
+	if reach<1.0 and _chamber_contact.is_valid():_chamber_contact.call(element)
 
 
 func _contact_water(_effects:Array,from:Vector3,finish:Vector3,world:Node,scope:String)->bool:
@@ -476,6 +481,7 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 
 func _finished(reason: StringName, p: Vector3, body: Node) -> void:
 	terminal = reason
+	if reason==&"wall" and _chamber_contact.is_valid():_chamber_contact.call(element)
 	_receiver = body
 	last_receiver = StringName(body.entity_id) if is_instance_valid(body) else &""
 	var point := _body_contact if reason == &"body" and _body_contact.is_finite() else (_water_contact if reason==&"water" and _water_contact.is_finite() else p)

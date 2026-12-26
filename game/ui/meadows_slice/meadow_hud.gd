@@ -824,11 +824,13 @@ func draw_inventory_cards() -> void:
 	var scale_px := vitals_scale(get_viewport_rect().size) * inventory_layout_scale()
 	# Paint the entire row's soft shadows before the neighboring stickers.
 	for i in items.size():
+		if i in locked_slots:continue
 		var shade := slot_visual_rect(i).grow_individual(9.0 * scale_px, 7.0 * scale_px,
 			9.0 * scale_px, 16.0 * scale_px)
 		shade.position.y += 3.5 * scale_px
 		draw_texture_rect(_soft_shadow, shade, false, Color(1.0, 1.0, 1.0, .82))
 	for i in items.size():
+		if i in locked_slots:continue
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
@@ -850,6 +852,28 @@ func _paint_slot_plate(canvas:CanvasItem,i:int)->void:
 	canvas.draw_style_box(_slot_rim,SLOT_CARD.grow(-1.8))
 	canvas.draw_style_box(_slot_bevel,SLOT_CARD.grow(-4.3))
 	canvas.draw_style_box(_slot_locked if i in locked_slots else _slot_lilac,SLOT_CARD.grow(-5.45))
+	_paint_slot_damage(canvas,i,SLOT_CARD,1.0)
+
+# A small crack follows the original card geometry, not a second sticker.
+func _paint_slot_damage(canvas:CanvasItem,i:int,r:Rect2,k:float)->void:
+	if not is_instance_valid(owner_view):return
+	var slot=owner_view.get("bag_traveler")
+	if slot==null:return
+	var maximum:int=slot.slot_max_health(i)
+	if maximum<=0:return
+	var ratio:=float(slot.slot_health(i))/maximum
+	if ratio<.999:
+		var alpha:=clampf((1.0-ratio)*1.3,.22,.70)
+		var path:=PackedVector2Array()
+		for uv:Vector2 in [Vector2(.90,.25),Vector2(.78,.34),Vector2(.82,.46),Vector2(.66,.58)]:
+			path.append(r.position+r.size*uv)
+		canvas.draw_polyline(path,Color(.29,.13,.42,alpha),maxf(.9,k*1.0),true)
+		if ratio<.48:
+			var fork:=PackedVector2Array([r.position+r.size*Vector2(.78,.34),r.position+r.size*Vector2(.62,.27),r.position+r.size*Vector2(.52,.34)])
+			canvas.draw_polyline(fork,Color(.29,.13,.42,alpha),maxf(.9,k*.9),true)
+	if slot.active_slot==i and slot._last_damage_age>0.0:
+		var pulse:float=slot._last_damage_age/.20
+		canvas.draw_rect(r.grow(-6.0*k),Color(1.0,.84,.91,.18*pulse),false,maxf(1.0,k),true)
 
 func _projected_plate(source:StyleBoxFlat,k:float)->StyleBoxFlat:
 	var result:=source.duplicate() as StyleBoxFlat
@@ -878,18 +902,21 @@ func draw_inventory_projection(canvas:CanvasItem,offset:Vector2,zoom:float)->voi
 	var bag:Rect2=Rect2(offset+_bag_art.position*zoom,_bag_art.size*zoom)
 	if is_instance_valid(_bag_art.texture) and clip.intersects(bag):canvas.draw_texture_rect(_bag_art.texture,bag,false)
 	for i in items.size():
+		if i in locked_slots:continue
 		var base:=slot_visual_rect(i)
 		var r:=Rect2(offset+base.position*zoom,base.size*zoom)
 		var shade:=r.grow_individual(9.0*k,7.0*k,9.0*k,16.0*k)
 		shade.position.y+=3.5*k
 		if clip.intersects(shade):canvas.draw_texture_rect(_soft_shadow,shade,false,Color(1.0,1.0,1.0,.82))
 	for i in items.size():
+		if i in locked_slots:continue
 		var base:=slot_visual_rect(i)
 		var r:=Rect2(offset+base.position*zoom,base.size*zoom)
 		if not clip.intersects(r):continue
 		canvas.draw_style_box(rim,r.grow(-1.8*k))
 		canvas.draw_style_box(bevel,r.grow(-4.3*k))
 		canvas.draw_style_box(broken if i in locked_slots else normal,r.grow(-5.45*k))
+		_paint_slot_damage(canvas,i,r,k)
 		if not items[i].is_empty():
 			var texture:=art("inventory/items/"+item_art_key(items[i]))
 			if texture!=null:
