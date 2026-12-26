@@ -277,9 +277,7 @@ func _set_actor_at(point: Vector2, height: float) -> void:
 	view.actor._impulse_velocity = Vector2.ZERO
 	view.actor.direction = Vector2.ZERO
 	view.actor._sync_projection()
-	view._prev = point
-	view._tool_last_player_position = point
-	view._gait = 0.0
+	view.reset_player_travel_trace()
 
 
 func _safe_home(point: Vector2, height: float) -> bool:

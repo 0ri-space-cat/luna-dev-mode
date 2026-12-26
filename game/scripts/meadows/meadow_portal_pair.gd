@@ -26,7 +26,7 @@ const FLOOR_LAUNCH_SPEED := 224.0
 const FLOOR_FLIP_SECONDS := .73
 const FLOOR_TOUCHDOWN_SECONDS := .15
 const FLOOR_MOUTH_RADII := Vector2(45.,22.)
-enum Phase { READY, CROSSING, DISCONNECTED, FALL, FLOOR_FLIGHT }
+enum Phase { READY, CROSSING, DISCONNECTED, FALL, FLOOR_FLIGHT, RETURN_PENDING }
 var phase := Phase.READY
 var elapsed := 0.0
 var duration := 0.0
@@ -359,6 +359,10 @@ func _tick_route(dt: float) -> void:
 		return
 	elapsed += dt
 	match phase:
+		Phase.RETURN_PENDING:
+			# The old link may have disappeared. Retry only the return point,
+			# never the original crossing or its scale/impulse transaction.
+			if elapsed>=.2:_restore_actor(false)
 		Phase.CROSSING:
 			if elapsed >= duration:
 				var target: Vector3 = _route["exit"]
@@ -437,6 +441,7 @@ func _launch_floor_body(target: Vector3, size: float) -> void:
 	body.show()
 	body.motion.add_impulse(FLOOR_LAUNCH_SPEED)
 	body._sync_projection()
+	view.reset_player_travel_trace()
 	view._update_camera()
 	_presentation.clear_split()
 	_presentation.show_floor_vault(_mouth_screen(target),0.,.38 if near_pair else .19,_route["exit_size"])
@@ -491,16 +496,21 @@ func _restore_actor(arrived: bool) -> void:
 	var anchor: Vector3 = _route["exit" if arrived else "entry"]
 	if not arrived:
 		anchor = _find_return(body,anchor)
-	if anchor.is_finite():
-		body.position = _planar(anchor)
-		body.motion.reset_on_surface(body.position,anchor.z)
-		body.location_id = view._entity_location(body.position)
+	if not anchor.is_finite():
+		# Do not re-enable collisions at the stale, now occupied entrance.
+		phase=Phase.RETURN_PENDING
+		elapsed=0.0
+		return
+	body.position = _planar(anchor)
+	body.motion.reset_on_surface(body.position,anchor.z)
+	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"] if arrived else Vector2.ZERO
 	body.collision_layer = _route["layer"]
 	body.collision_mask = _route["mask"]
 	body.set_physics_process(_route["physics"])
 	body.show()
 	body._sync_projection()
+	view.reset_player_travel_trace()
 	view.moon.show()
 	view.hud.visible = _route["hud"]
 	view._update_camera()
@@ -526,7 +536,17 @@ func _find_return(body: Body, saved: Vector3) -> Vector3:
 			if _arrival_safe(body,point,saved.z):
 				return Vector3(point.x,point.y,saved.z)
 	var emergency := body.emergency_anchor
-	return emergency if _arrival_safe(body,_planar(emergency),emergency.z) else Vector3.INF
+	if emergency.is_finite() and _arrival_safe(body,_planar(emergency),emergency.z):
+		return emergency
+	# Large creatures can cover every local candidate and the backup point.
+	# Search outward in the same location before waiting for space.
+	if not view._decks.is_empty():
+		for distance:float in [88.,120.,160.,224.,320.,448.,640.,896.,1152.]:
+			var samples:=ceili(TAU*distance/36.0)
+			for i in samples:
+				var point:=_planar(saved)+Vector2.from_angle(i*TAU/samples)*distance
+				if _arrival_safe(body,point,saved.z):return Vector3(point.x,point.y,saved.z)
+	return Vector3.INF
 
 
 func _mouth_screen(point: Vector3) -> Vector2:
