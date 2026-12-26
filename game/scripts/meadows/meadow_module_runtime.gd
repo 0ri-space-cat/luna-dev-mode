@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -35,8 +35,8 @@ static func compatible(body:Node,id:String,temporary:=false,restoring_mark:=fals
 	if body.record.category in ["player","luna"]:return temporary and living(body)
 	if body.record.category in ["prop","fridge"]:
 		# Ordinary inert emitters can only carry their own light. An awakened
-		# object uses the same physical landing behavior as living bodies.
-		return id=="GLOW" or (body.get_parameter("alive") and id=="STOMP")
+		# object uses compatible physical landing and water emission behaviors.
+		return id=="GLOW" or (body.get_parameter("alive") and id in ["STOMP","WATER_STREAM"])
 	return living(body)
 
 static func active(body:Body,id:String) -> bool:

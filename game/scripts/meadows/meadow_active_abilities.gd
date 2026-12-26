@@ -40,7 +40,7 @@ func active_id(body:Body)->String:
 	if not is_instance_valid(body):return ""
 	# Luna has one stamp; external callers choose the explicit property.
 	if supports(body.temporary_ability) and runtime.active(body,body.temporary_ability):return body.temporary_ability
-	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST]:
+	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST,Elemental.WATER]:
 		if runtime.active(body,ability):return ability
 	return ""
 func progress(body:Body)->float:
@@ -243,6 +243,7 @@ func _effect_receiver(body:Body,ability:String)->bool:
 	if not _body_available(body) or body.world_motion_scale<=0.0 or body.magic_stasis_remaining>0.0 or not body.is_visible_in_tree():return false
 	if ability==Elemental.FIRE:return runtime.living(body) or Thermal.accepts_inactive(body,"PYRO")
 	if ability==Elemental.FROST:return Thermal.can_chill(body)
+	if ability==Elemental.WATER:return body.get_parameter("alive") or body.get_parameter("pickable") or Thermal.accepts_inactive(body,"HYDRO")
 	return runtime.living(body) or Electric.is_conductor(body)
 
 func _effect_blocker(body:Body)->bool:
@@ -297,7 +298,7 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 			row.contact=p
 			row.reacted=false
 			if is_instance_valid(receiver) and _effect_receiver(receiver,ability):
-				if ability!=Elemental.BOLT and runtime.crystal.intercept(receiver,source,"PYRO" if ability==Elemental.FIRE else "ICE"):
+				if ability in [Elemental.FIRE,Elemental.FROST] and runtime.crystal.intercept(receiver,source,"PYRO" if ability==Elemental.FIRE else "ICE"):
 					row.reacted=true
 					runtime.respond_to_attack(source,receiver)
 				elif ability==Elemental.FIRE:
@@ -310,12 +311,16 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 					Thermal.apply(receiver,"ICE",int(Elemental.POWER[ability]))
 					row.reacted=prior!=receiver.thermal_state
 					if row.reacted:runtime.respond_to_attack(source,receiver)
+				elif ability==Elemental.WATER:
+					var reaction:=Elemental.splash(receiver,source,row.heading,int(Elemental.POWER[ability]))
+					row.reacted=reaction.reacted
+					if reaction.hostile:runtime.respond_to_attack(source,receiver)
 				else:
 					var discharge:Electric=row.discharge
 					discharge.pulse(receiver,receiver.position,null,int(Elemental.POWER[ability]),source,_chain_receiver.bind(source),runtime.crystal.intercept.bind(source,"ELECTRO"))
 					row.reacted=true
 					runtime.respond_to_attack(source,receiver)
-				if receiver.has_method("react_to_spell"):receiver.react_to_spell("PYRO" if ability==Elemental.FIRE else ("ICE" if ability==Elemental.FROST else "ELECTRO"),row.heading)
+				if receiver.has_method("react_to_spell") and ability!=Elemental.WATER:receiver.react_to_spell("PYRO" if ability==Elemental.FIRE else ("ICE" if ability==Elemental.FROST else "ELECTRO"),row.heading)
 				if row.reacted:landed.emit(ability,source.entity_id,receiver.entity_id)
 			elif not hit.stopped and row.has("water") and progress>=1.0:
 				row.reacted=world.ice_support.freeze(row.water,row.scope) if ability==Elemental.FROST else world.ice_support.melt(row.water,row.scope)

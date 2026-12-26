@@ -10,13 +10,19 @@ const Effect=preload("res://scripts/meadows/element_vfx.gd")
 const FIRE:="FIRE_BREATH"
 const BOLT:="ELECTRICITY"
 const FROST:="FROST"
-const POWER:={FIRE:6,BOLT:6,FROST:5}
-const FLIGHT:={FIRE:.19,BOLT:.065,FROST:.21}
+const WATER:="WATER_STREAM"
+const POWER:={FIRE:6,BOLT:6,FROST:5,WATER:6}
+const FLIGHT:={FIRE:.19,BOLT:.065,FROST:.21,WATER:.23}
 const WINDUP:=.13
 const AFTER:=.38
 
 static func supports(id:String)->bool:return POWER.has(id)
-static func kind(id:String)->int:return Effect.Element.FIRE if id==FIRE else (Effect.Element.ICE if id==FROST else Effect.Element.BOLT)
+static func kind(id:String)->int:
+	match id:
+		FIRE:return Effect.Element.FIRE
+		FROST:return Effect.Element.ICE
+		WATER:return Effect.Element.WATER
+		_:return Effect.Element.BOLT
 static func duration(id:String)->float:return WINDUP+float(FLIGHT[id])+AFTER
 static func point(body:Body,ratio:float)->Vector3:return Vector3(body.position.x,body.position.y,body.motion.elevation+body.body_height()*ratio)
 static func project(p:Vector3)->Vector2:return Vector2(p.x,p.y-p.z)
@@ -60,3 +66,18 @@ static func burn(body:Body,power:int)->Dictionary:
 		(body as Fauna).take_fire_damage(2)
 		hurt=body.get_parameter("health")<health
 	return {"reacted":hurt or previous!=body.thermal_state,"hurt":hurt,"hostile":hurt or (body.get_parameter("alive") and body.thermal_state.get("mode")=="burn" and previous!=body.thermal_state)}
+
+# A single measured contact, not an implicit pool or a water-bubble spell.
+# Use the shared HYDRO state (extinguish first, wet on a later dose).
+static func splash(body:Body,source:Body,heading:Vector2,power:int)->Dictionary:
+	var previous:String=body.thermal_state.get("mode","")
+	var before:=body.thermal_state.duplicate()
+	Thermal.apply(body,"HYDRO",power)
+	var pushed:=false
+	if (body.get_parameter("alive") or body.get_parameter("pickable")) and previous!="frozen":
+		var impulse:=clampf(source._total_mass()*42.0,12.0,130.0)
+		# The same impulse is weaker on a heavy target; cap tiny bodies'
+		# acceleration rather than giving them unlimited velocity.
+		impulse=minf(impulse,body._total_mass()*70.0)
+		pushed=body.apply_impulse(heading.normalized()*impulse)
+	return {"reacted":pushed or before!=body.thermal_state,"hostile":pushed and previous not in ["burn","heat"]}

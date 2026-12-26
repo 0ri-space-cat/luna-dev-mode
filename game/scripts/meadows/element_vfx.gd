@@ -1,7 +1,7 @@
 extends Node2D
 ## Visual-only. The caller supplies phases, actual flight/contact and optional
 ## world-space target contour. Nothing here changes mana, thermal state or bodies.
-enum Element { FIRE, ICE, BOLT, WIND }
+enum Element { FIRE, ICE, BOLT, WIND, WATER }
 const INK := Color("#4c2456")
 const MAGENTA := Color("#d33f8c")
 const ORANGE := Color("#ff8449")
@@ -146,6 +146,7 @@ func _draw() -> void:
 		Element.ICE:_ice(head)
 		Element.BOLT:_electric(head)
 		Element.WIND:_wind(head)
+		Element.WATER:_water_stream(head)
 
 func _basis() -> Vector2:
 	return Vector2(-lane.y,lane.x)
@@ -480,3 +481,31 @@ func _breath(head:Vector2)->void:
 		_ribbon(path,widths,tint)
 		_disc(head,(10.0-l*3.0)*scale_fx,tint)
 	_disc(head+lane*2.0*scale_fx,2.8*scale_fx,WHITE_HOT)
+
+# Water follows the actual swept endpoint. No full creature overlay, ice
+# statue or synthetic target; a modest spray disperses after impact.
+func _water_stream(head:Vector2)->void:
+	var scale_now:=maxf(.65,emitter_scale)
+	var fade:=1.0 if impact<0.0 else 1.0-smoothstep(.0,.24,impact)
+	var span:=start.distance_to(head)
+	if span>1.0 and fade>.0:
+		var path:=PackedVector2Array()
+		var widths:=PackedFloat32Array()
+		var normal:=lane.orthogonal()
+		for i in 15:
+			var t:=float(i)/14.0
+			path.append(start.lerp(head,t)+normal*sin(t*TAU*1.7)*1.5*scale_now*sin(t*PI))
+			widths.append(lerpf(1.4,4.0,t)*scale_now*fade)
+		_ribbon(path,widths,Color("#7fdce9",.86*fade))
+		var narrow:=PackedFloat32Array()
+		for width in widths:narrow.append(width*.37)
+		_ribbon(path,narrow,Color("#d7faff",.92*fade))
+		for i in 6:
+			var t:=float(i+1)/7.0
+			var shift:=normal*float((-1 if i%2==0 else 1))*(2.0+t*6.0)*scale_now
+			_disc(start.lerp(head,t)+shift,(1.8-t*.7)*scale_now*fade,Color("#a6e8ff",.85*fade))
+	if impact>=0.0:
+		var decay:=1.0-smoothstep(.02,.36,impact)
+		for i in 7:
+			var heading:=lane.rotated((float(i)-3.0)*.45)
+			_disc(contact+heading*(3.0+impact*65.0)*scale_now,2.5*decay*scale_now,Color("#c3f6fa",decay*.87))
