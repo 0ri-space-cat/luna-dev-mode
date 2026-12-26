@@ -7,8 +7,14 @@ const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 const BURST_SECONDS:=.38
 const STRENGTH:=.55
 var _captures:Dictionary={}
-var _capture_key:=Vector3i.ZERO
+var _capture_key:=Vector4i.ZERO
 var _overlay:=Sprite2D.new()
+var _art:=TextureRect.new()
+var _presentation:Dictionary={}
+var _title_texture:Texture2D
+var _public_id:=""
+var _unknown:=false
+const UNKNOWN_BURST_AT:=.28
 var _wave:ShaderMaterial
 var _warm_frames:=0
 const IN:=.22
@@ -35,6 +41,13 @@ func _style(label:Label)->void:
 
 func setup()->void:
 	_style(self)
+	_art.name="AuthoredLocationTitle"
+	_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	_art.hide()
+	add_child(_art)
 	_overlay.name="LocationGlyphWave"
 	_overlay.centered=false
 	_overlay.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
@@ -46,8 +59,9 @@ func _exit_tree()->void:
 	_release_glitch()
 
 func _clear_burst()->void:
-	self_modulate=Color.WHITE
+	self_modulate=Color.WHITE if not _art.visible else Color(1,1,1,0)
 	if is_instance_valid(_overlay):_overlay.hide()
+	if is_instance_valid(_art):_art.modulate=Color.WHITE
 
 func _release_glitch()->void:
 	_clear_burst()
@@ -60,11 +74,11 @@ func _release_glitch()->void:
 			source.render_target_update_mode=SubViewport.UPDATE_DISABLED
 			source.queue_free()
 	_captures.clear()
-	_capture_key=Vector3i.ZERO
+	_capture_key=Vector4i.ZERO
 	_wave=null
 	_warm_frames=0
 
-func _capture_caption(content:String,font_size:int,height:int)->SubViewport:
+func _capture_caption(content:String,font_size:int,height:int,texture:Texture2D=null)->SubViewport:
 	var bounds:=PIXEL.get_string_size(content,HORIZONTAL_ALIGNMENT_CENTER,-1,font_size)
 	# Render the whole word/ID, not individual font atlas UVs. Keep a small
 	# transparent margin around the authored font outline and shadow.
@@ -72,25 +86,40 @@ func _capture_caption(content:String,font_size:int,height:int)->SubViewport:
 	source.transparent_bg=true
 	source.disable_3d=true
 	source.world_2d=World2D.new()
-	source.size=Vector2i(maxi(2,ceili(bounds.x)+16),maxi(height,ceili(bounds.y)+14))
+	var painted:=Vector2(maxi(2,ceili(bounds.x)+16),maxi(height,ceili(bounds.y)+14))
+	if texture!=null:
+		var native:=texture.get_size()
+		var ratio:=minf(_art.size.x/native.x,_art.size.y/native.y)
+		painted=native*ratio
+	source.size=Vector2i(painted.ceil())
 	source.render_target_clear_mode=SubViewport.CLEAR_MODE_ALWAYS
 	source.render_target_update_mode=SubViewport.UPDATE_ONCE
 	add_child(source)
-	var copy:=Label.new()
-	_style(copy)
-	copy.add_theme_font_size_override("font_size",font_size)
-	copy.text=content
-	copy.size=Vector2(source.size)
-	source.add_child(copy)
+	if texture!=null:
+		var image:=TextureRect.new()
+		image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		image.texture=texture
+		image.size=Vector2(source.size)
+		source.add_child(image)
+	else:
+		var copy:=Label.new()
+		_style(copy)
+		copy.add_theme_color_override("font_color",_ink() if _unknown else Color("#fff6ff"))
+		copy.add_theme_font_size_override("font_size",font_size)
+		copy.text=content
+		copy.size=Vector2(source.size)
+		source.add_child(copy)
 	return source
 
 func _prepare_glitch(name_size:int,id_size:int,height:int)->void:
-	var key:=Vector3i(name_size,id_size,height)
-	if key==_capture_key and _captures.size()==2:return
+	var key:=Vector4i(name_size,id_size,height,roundi(_art.size.x))
+	if key==_capture_key and _captures.size()==(1 if _unknown else 2):return
 	_release_glitch()
 	_capture_key=key
-	_captures[false]=_capture_caption(display_name,name_size,height)
-	_captures[true]=_capture_caption(address,id_size,height)
+	_captures[false]=_capture_caption(display_name,name_size,height,_title_texture)
+	if not _unknown:_captures[true]=_capture_caption(_public_id,id_size,height)
 	_wave=ShaderMaterial.new()
 	_wave.shader=Glitch.Wave
 	_wave.set_shader_parameter("layout",1.0+float(abs(hash(address+str(visits.get(address,0))))%169))
@@ -100,7 +129,7 @@ func _prepare_glitch(name_size:int,id_size:int,height:int)->void:
 	_warm_frames=2
 
 func _present_glitch(showing_id:bool,k:float)->void:
-	if not flash_id or age<ID_START-BURST_SECONDS:
+	if (not flash_id and not _unknown) or (not _unknown and age<ID_START-BURST_SECONDS):
 		_clear_burst()
 		return
 	_prepare_glitch(roundi(23*k),roundi(17*k),ceili(46*k))
@@ -109,7 +138,7 @@ func _present_glitch(showing_id:bool,k:float)->void:
 		if _warm_frames>0:
 			_clear_burst()
 			return
-	var center:=ID_START if age<ID_START+BURST_SECONDS*.5 else ID_END
+	var center:=UNKNOWN_BURST_AT if _unknown else (ID_START if age<ID_START+BURST_SECONDS*.5 else ID_END)
 	var t:float=(age-center+BURST_SECONDS*.5)/BURST_SECONDS
 	if t<0.0 or t>=1.0:
 		_clear_burst()
@@ -123,28 +152,52 @@ func _present_glitch(showing_id:bool,k:float)->void:
 	var jitter:=Vector2(sin(cel*4.1),sin(cel*5.3))*Vector2(.019,.013)
 	_overlay.position=(size-painted_size)*.5+painted_size*jitter
 	self_modulate.a=0.0
+	_art.modulate.a=0.0
 	_overlay.show()
+
+func _ink()->Color:
+	match _presentation.get("palette","WHITE"):
+		"VOID":return Color("#140c22")
+		"LILAC":return Color("#d9afff")
+		_:return Color("#fff6ff")
+
 
 func tick(w:Node,dt:float)->void:
 	var actual:String=w.actor.location_id
-	var entry:Dictionary=w.route.locations.get(actual,{})
+	var entry:Dictionary=w.route.title_for(actual)
 	# A secret / isolated temporary scene does not inherit the previous
 	# public name or reveal its internal address.
-	if w.actor.stowed or w._entity_location(w.actor.position)!=actual or not w.route.locations.has(actual) or str(entry.get("display_name","")).is_empty():
+	if w.actor.stowed or w._entity_location(w.actor.position)!=actual or entry.get("mode","NONE")=="NONE":
 		address=""
+		display_name=""
+		text=""
+		_public_id=""
+		_unknown=false
+		_title_texture=null
+		_art.texture=null
+		_art.hide()
+		_presentation={}
+		flash_id=false
 		age=END
 		_release_glitch()
 		hide()
 		return
-	if address!=actual:
+	if address!=actual or _presentation!=entry:
+		var arriving:=address!=actual
 		_release_glitch()
 		address=actual
-		display_name=entry.display_name
+		_presentation=entry
+		_unknown=entry.mode=="UNKNOWN"
+		display_name=entry.caption
+		_public_id=entry.get("id","")
+		_title_texture=load(entry.art) as Texture2D if not str(entry.art).is_empty() else null
+		_art.texture=_title_texture
+		add_theme_color_override("font_color",_ink() if _unknown else Color("#fff6ff"))
 		age=0.0
-		visits[actual]=int(visits.get(actual,0))+1
+		if arriving:visits[actual]=int(visits.get(actual,0))+1
 		# Second visit and every third after it guarantee an opportunity
 		# through observation rather than random bad luck.
-		flash_id=entry.get("reveal_address",false) and int(visits[actual])%3==2
+		flash_id=not _public_id.is_empty() and int(visits[actual])%3==2
 	if age>=END:
 		if not _captures.is_empty():_release_glitch()
 		hide()
@@ -158,12 +211,16 @@ func tick(w:Node,dt:float)->void:
 		hide()
 		return
 	var showing_id:=flash_id and age>=ID_START and age<ID_END
-	text=address if showing_id else display_name
+	text=_public_id if showing_id else display_name
 	var extent:=get_viewport_rect().size
 	var k:=clampf(extent.y/800.0,.78,1.35)
 	add_theme_font_size_override("font_size",roundi((17 if showing_id else 23)*k))
 	size=Vector2(extent.x*.68,46*k)
 	position=Vector2((extent.x-size.x)*.5,extent.y-67*k)
+	_art.size=size
+	_art.position=Vector2.ZERO
+	_art.visible=_title_texture!=null and not showing_id
+	self_modulate.a=0.0 if _art.visible else 1.0
 	modulate=Color.WHITE
 	modulate.a=smoothstep(0.0,IN,age)*(1.0-smoothstep(OUT,END,age))
 	_present_glitch(showing_id,k)

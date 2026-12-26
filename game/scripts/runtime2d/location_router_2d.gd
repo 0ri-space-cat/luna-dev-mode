@@ -4,6 +4,9 @@ extends RefCounted
 
 const WorldRuleEngine = preload("res://scripts/runtime2d/world_rule_engine_2d.gd")
 
+const TITLE_MODES := ["NAMED", "UNKNOWN", "NONE"]
+const TITLE_PALETTES := ["WHITE", "VOID", "LILAC"]
+
 const MAX_LOCATIONS := 128
 const MAX_DOORS := 512
 const MAX_CATALOG_BYTES := 1024 * 1024
@@ -85,11 +88,14 @@ func import_catalog(document: Dictionary) -> bool:
 			authored_rule_ids[rule_id] = true
 		var display:Variant=row.get("display_name","")
 		var reveal:Variant=row.get("reveal_address",false)
+		var title:Variant=row.get("title",{})
+		if not title is Dictionary:
+			return _fail("Invalid location title")
 		if not display is String or display.length()>100 or not reveal is bool:
 			return _fail("Invalid location presentation")
 		if not candidate.register_location(str(row.get("id", "")),
 				str(row.get("scene", "")), prepared, int(required),
-				authored, rules,display,reveal):
+				authored, rules,display,reveal,title):
 			return _fail(candidate.last_error)
 	for row in links:
 		if not (row is Dictionary):
@@ -104,13 +110,16 @@ func import_catalog(document: Dictionary) -> bool:
 
 func register_location(address: String, scene_path: String, entry_points: Dictionary,
 		required_access: int = 0, authored_entities: Array = [],
-		rules: Array = [], display_name:= "", reveal_address:=false) -> bool:
+		rules: Array = [], display_name:= "", reveal_address:=false, title:Dictionary={}) -> bool:
 	if not _valid_id(address) or locations.has(address) or locations.size() >= MAX_LOCATIONS:
 		return _fail("Duplicate or invalid location ID")
 	if not scene_path.begins_with("res://") or not ResourceLoader.exists(scene_path):
 		return _fail("Scene path does not exist")
 	if display_name.length()>100 or entry_points.is_empty() or required_access < 0 or required_access > 3 or authored_entities.size() > 48:
 		return _fail("Invalid entries or access")
+	var presentation := _prepare_title(display_name, reveal_address, title)
+	if presentation.is_empty():
+		return _fail("Invalid location title")
 	var rule_checker = WorldRuleEngine.new()
 	if not rule_checker.validate_rules(rules):
 		return _fail(rule_checker.last_error)
@@ -123,9 +132,38 @@ func register_location(address: String, scene_path: String, entry_points: Dictio
 			return _fail("Invalid entry coordinate")
 	locations[address] = {"scene": scene_path, "entries": entry_points.duplicate(true),
 		"access": required_access, "entities": authored_entities.duplicate(true),
-		"rules": rules.duplicate(true),"display_name":display_name,"reveal_address":reveal_address}
+		"rules": rules.duplicate(true),"display_name":display_name,
+		"reveal_address":presentation.reveal_address,"title":presentation}
 	last_error = ""
 	return true
+
+
+## Presentation never grants access or publishes another address. A silent
+## or anomalous location cannot accidentally reveal an ID via old metadata.
+func _prepare_title(display_name:String, reveal:bool, title:Dictionary)->Dictionary:
+	var mode:Variant=title.get("mode","NONE" if display_name.is_empty() else "NAMED")
+	var palette:Variant=title.get("palette","WHITE")
+	var art:Variant=title.get("art","")
+	if not (mode is String and mode in TITLE_MODES and palette is String and palette in TITLE_PALETTES and art is String):
+		return {}
+	if mode=="NAMED" and display_name.strip_edges().is_empty():
+		return {}
+	if not art.is_empty():
+		if mode=="NONE" or not art.begins_with("res://") or not ResourceLoader.exists(art,"Texture2D"):
+			return {}
+	return {"mode":mode,"palette":palette,"art":art,"reveal_address":mode=="NAMED" and reveal}
+
+## Only the resolved public caption goes to the HUD. The internal address
+## remains available exclusively to the routing/gameplay system.
+func title_for(address:String)->Dictionary:
+	var row:Dictionary=locations.get(address,{})
+	if row.is_empty():return {"mode":"NONE"}
+	var presentation:Dictionary=row.get("title",{})
+	var mode:String=presentation.get("mode","NONE")
+	if mode=="NONE":return {"mode":"NONE"}
+	return {"mode":mode,"palette":presentation.get("palette","WHITE"),
+		"art":presentation.get("art",""),"caption":"???" if mode=="UNKNOWN" else row.display_name,
+		"id":address if mode=="NAMED" and presentation.get("reveal_address",false) else ""}
 
 
 func register_door(door_id: String, destination: String) -> bool:

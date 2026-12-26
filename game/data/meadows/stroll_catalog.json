@@ -18,7 +18,8 @@
         ]
       },
       "display_name": "Большие луга",
-      "reveal_address": true
+      "reveal_address": true,
+      "title": {"mode": "NAMED"}
     },
     {
       "id": "ET_DUPLICATION_LAKE_TEST",
@@ -30,7 +31,8 @@
         ]
       },
       "display_name": "Озеро дубликатов",
-      "reveal_address": true
+      "reveal_address": true,
+      "title": {"mode": "NAMED"}
     },
     {
       "id": "MEADOWS_DOOR_TEST_SESSION",
@@ -40,7 +42,8 @@
           4329,
           4280
         ]
-      }
+      },
+      "title": {"mode": "NONE"}
     }
   ],
   "doors": [
