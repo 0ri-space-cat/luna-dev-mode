@@ -798,6 +798,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.reconcile()
 	if bag_traveler.active():
 		bag_traveler.tick(dt)
 		return
@@ -867,6 +868,10 @@ func _physics_process(dt: float) -> void:
 		_route_input = Vector2.ZERO
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.physics_tick(dt)
+	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
+		_route_input=utility_artifacts.time_forward.drive(dt)
+		_driven=true
+		_route_run=false
 	game_mode.tick(_route_input if _driven else _keyboard_movement())
 	super._physics_process(dt)
 	if is_instance_valid(flute):
@@ -1417,20 +1422,23 @@ func _time_target_allowed() -> bool:
 		and (not is_instance_valid(remote) or not remote.has_focus_mode())
 
 
-func _hourglass_reachable() -> bool:
-	if not _showcase_ground.has("hourglass"): return false
-	var item: Dictionary = _showcase_ground["hourglass"]
+func _time_artifact_reachable(tool:String) -> bool:
+	if not _showcase_ground.has(tool):return false
+	var item:Dictionary=_showcase_ground[tool]
 	return item["drop"].grounded and _ground_tool_reachable(item["point"],item["drop"].elevation)
+
+func _hourglass_reachable()->bool:return _time_artifact_reachable("hourglass")
 
 
 func _open_time_target(id: String, point: Vector2) -> bool:
 	if not _time_target_allowed() or not point.is_finite(): return false
 	if id == "CLOCK":
 		if not _drag_id.is_empty() or hud.hit(point) != id: return false
-	elif id == "HOURGLASS":
-		if not _hourglass_reachable() or _showcase_tool_at(point) != "hourglass": return false
-		# Only the click (not a drag) on a grounded hourglass uses this path.
-		if _drag_id != DRAG_PREVIEW_PREFIX + "hourglass" or _drag_slot != -1: return false
+	elif id in ["HOURGLASS","TIME_BUTTON"]:
+		var tool:="hourglass" if id=="HOURGLASS" else "time-button"
+		if not _time_artifact_reachable(tool) or _showcase_tool_at(point)!=tool:return false
+		# A click on the real grounded artifact, not a HUD shortcut or drag.
+		if _drag_id!=DRAG_PREVIEW_PREFIX+tool or _drag_slot!=-1:return false
 	else: return false
 	var spec := target_schema(id)
 	if spec.is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor): return false
@@ -1627,6 +1635,7 @@ func _sync_dormant_creatures(dt: float) -> void:
 
 
 func can_pick_advanced() -> bool:
+	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	return vortex == null and is_instance_valid(actor) and actor.accepts_player_input() and developer_demo 		and access.wand_mode==AccessState.DEVELOPER and projection.carried and hud.active_tool()=="wand"
 
 func _can_hold_tab() -> bool:
@@ -1735,6 +1744,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.stop()
 		bag_traveler.cancel_drag()
 		if bag_traveler.active():actor.direction=Vector2.ZERO
 		if is_instance_valid(click_walk):click_walk.cancel()
@@ -1760,6 +1770,12 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_ESCAPE:
+			utility_artifacts.time_forward.stop()
+			_pause_meadows()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and not event.pressed and game_mode.flight_key(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2220,6 +2236,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 		return luna_door.addresses.visual_for(id)
 	if id=="LUNA" and _target=="LUNA" and not _ordinary_target:return moon._sprite
 	if id=="HOURGLASS" and _showcase_ground.has("hourglass"):return _showcase_ground["hourglass"]["icon"]
+	if id=="TIME_BUTTON" and _showcase_ground.has("time-button"):return _showcase_ground["time-button"]["icon"]
 	if is_instance_valid(duplication_lake):
 		var actual := duplication_lake.visual_for(id)
 		if is_instance_valid(actual): return actual
@@ -2357,6 +2374,9 @@ func target_schema(id: String) -> Dictionary:
 		"HOURGLASS":
 			if not _hourglass_reachable():return {}
 			return _single("Песочные часы","Время",{"id":"AFFECTS_LUNA","label":"AFFECTS_LUNA","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna})
+		"TIME_BUTTON":
+			if not _time_artifact_reachable("time-button"):return {}
+			return _single("Кнопка времени","Время",{"id":"TIME_DIRECTION","label":"TIME_DIRECTION","caption_ru":"Направление времени","kind":"enum","value":utility_artifacts.time_direction,"choices":[{"name":"REWIND","value":"REWIND"},{"name":"FORWARD","value":"FORWARD"}]})
 		"BACKPACK":
 			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
 			capacity["decimal"] = _bag_capacity
@@ -2658,6 +2678,10 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			if field != "AFFECTS_LUNA" or not value is bool or not _hourglass_reachable():return false
 			world_clock.affects_luna = value
 			return true
+		"TIME_BUTTON":
+			if field!="TIME_DIRECTION" or not value is String or value not in ["REWIND","FORWARD"] or not _time_artifact_reachable("time-button"):return false
+			utility_artifacts.time_direction=value
+			return true
 		"BACKPACK":
 			_bag_capacity = str(value)
 			_refresh_bag()
@@ -2690,7 +2714,17 @@ func _event_key(event: InputEventKey) -> Key:
 	return event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 
 
+func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
+	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
+		var subject:=utility_artifacts.time_forward.subject
+		if is_instance_valid(subject) and movement.is_finite():
+			subject.direction=movement.limit_length()
+		return
+	super.apply_player_input(movement,jump_requested)
+
+
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if is_instance_valid(ancient_console) and ancient_console.visible:return false
 	if bag_traveler.active():return false
 	if is_instance_valid(luna_door) and luna_door.running():
@@ -3358,6 +3392,8 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 	if not moved:
 		if id == "hourglass":
 			_open_time_target("HOURGLASS",screen)
+		elif id=="time-button":
+			_open_time_target("TIME_BUTTON",screen)
 		elif id == LunaDoor.ID and is_instance_valid(luna_door):
 			if not _open_address_target(luna_door.addresses.ROOT,screen):luna_door.enter()
 		return
@@ -4041,6 +4077,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false) -> bool:
+	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false

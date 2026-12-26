@@ -68,6 +68,8 @@ var _tama_review_health := 0
 const Antimemetic = preload("res://scripts/meadows/meadow_antimemetic.gd")
 var antimemetic := Antimemetic.new()
 var rewind_motion := MotionRewind.new()
+var time_forward:=preload("res://scripts/meadows/meadow_time_forward.gd").new()
+var time_direction:="REWIND"
 var camera_locked := false
 var gravity_index := 0
 var compass_feedback := 0.0
@@ -79,6 +81,7 @@ var _qa_preview := ""
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
+	time_forward.setup(view)
 	add_child(antimemetic)
 	antimemetic.setup(view)
 	tool_colors.load_preferences()
@@ -483,6 +486,9 @@ func press_time_button() -> bool:
 	if view.hud.active_tool() != "time-button" or not view.tool_is_carried("time-button") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
+	if time_direction=="FORWARD":
+		time_forward.begin()
+		return true
 	if not view.module_runtime.directed.busy() and rewind_motion.rewind(view):
 		portals.reset_traveler_trace()
 	return true # Consume the press even when safe local history is not available.

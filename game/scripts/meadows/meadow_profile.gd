@@ -122,7 +122,7 @@ static func make(w: Node) -> Dictionary:
 		var p: Vector3 = u.portals._points[i]
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
-	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"game_mode":w.game_mode.mode,
+	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"game_mode":w.game_mode.mode,"time_direction":u.time_direction,
 		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
@@ -158,6 +158,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if not d.get("observation_surfaces",[]) is Array or not d.get("observation_gates",{}) is Dictionary or not d.get("address_doors",{}) is Dictionary:return false
 	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary or not d.get("ice_cells",{}) is Dictionary or not d.get("crystal_defense",{}) is Dictionary: return false
 	if d.get("game_mode",GameMode.ADVENTURE) not in GameMode.MODES:return false
+	if not d.get("time_direction","REWIND") is String or d.get("time_direction","REWIND") not in ["REWIND","FORWARD"]:return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
@@ -509,6 +510,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not w.access.set_wand_mode(d.get("wand_mode","DEVELOPER" if w.developer_demo else "PLAYFUL")): return false
 	if not w.duplication_lake.restore(d.get("duplication_lake",{})): return false
 	if not w.game_mode.restore(d.get("game_mode",GameMode.ADVENTURE)):return false
+	u.time_forward.stop()
+	u.time_direction=d.get("time_direction","REWIND")
 	w.window_limit=d.get("window_limit",true)
 	w.game_frame_solid=d.get("game_frame_solid",true)
 	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()
