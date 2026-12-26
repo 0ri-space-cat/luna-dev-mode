@@ -114,7 +114,7 @@ static func make(w: Node) -> Dictionary:
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i]} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,
-		"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"observation_surfaces":w.observation_surfaces.snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
@@ -127,7 +127,7 @@ static func make(w: Node) -> Dictionary:
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
 		"gravity":u.gravity_index,"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"portals":portals,
-		"eyes":w.observer.luna_eyes_open,"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
+		"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
@@ -140,11 +140,13 @@ static func valid_envelope(d: Dictionary) -> bool:
 		if not d.get(key) is String: return false
 	for key in ["map_visible","camera_locked","eyes"]:
 		if not d.get(key) is bool: return false
+	if d.has("observer_direction") and (not d.observer_direction is String or d.observer_direction not in ["east","south_east","south","south_west","west","north_west","north","north_east"]):return false
 	if d.has("lantern") and not d.lantern is bool: return false
 	if d.has("sight_awakened") or d.has("see_invisible"):
 		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
 	elif not d.get("lantern") is bool: return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
+	if not d.get("observation_surfaces",[]) is Array:return false
 	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary or not d.get("ice_cells",{}) is Dictionary or not d.get("crystal_defense",{}) is Dictionary: return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
@@ -183,6 +185,8 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	trial.qa_placeholder_cat=w.qa_placeholder_cat
 	trial.qa_breakable_enabled=w.qa_breakable_enabled
 	trial.authored_breakable_rocks=w.authored_breakable_rocks
+	trial.authored_observation_surfaces=w.authored_observation_surfaces
+	trial.authored_static_camera_anchors.assign(w.authored_static_camera_anchors)
 	trial.hide()
 	tree.root.add_child(trial)
 	var ok: bool=trial.restore_meadow_profile(data)
@@ -377,7 +381,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			if d.scripts.waves.get("pending") is Dictionary: d.scripts.waves.pending.clear()
 	# Base entity restore builds and validates candidates before replacing bodies.
 	# This fresh instance is disposable if a later subsystem rejects the record.
-	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})):return false
+	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})) or not w.observation_surfaces.stage(d.get("observation_surfaces",[])):return false
 	w.actor.remove_child(w.moon)
 	for b in w.fire.bodies.duplicate(): w.fire.untrack_body(b)
 	if not w.apply_snapshot(d.world):
@@ -496,6 +500,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not d.room.is_empty() and not w.luna_door.restore_room(point(d.room.position),d.room.motion): return false
 	u.antimemetic.ensure_residents()
 	u.antimemetic.present(0.0)
+	w.moon.direction=StringName(d.get("observer_direction","south"))
+	w.cam.force_update_scroll()
+	w._sync_observation_surfaces()
 	return true
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:

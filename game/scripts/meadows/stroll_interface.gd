@@ -20,6 +20,10 @@ var ice_support:=IceSupport.new()
 ## and the very same camera artifact switches it to following Luna.
 ## Values are world-plane camera centers; absence means ordinary follow.
 @export var authored_static_camera_anchors:Dictionary[String,Vector2]={}
+const ObservationSurfaces=preload("res://scripts/meadows/meadow_observation_surfaces.gd")
+var observation_surfaces:=ObservationSurfaces.new()
+## Each entry: stable id, location, world bounds, height, independent rule.
+@export var authored_observation_surfaces:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
@@ -477,6 +481,10 @@ func _ready() -> void:
 		utility_artifacts.reality_stamp.setup_lamp()
 		utility_artifacts.antimemetic.ensure_residents()
 		reset_camera_for_location()
+	observation_surfaces.setup(self)
+	for spec:Dictionary in authored_observation_surfaces:
+		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
+	observation_surfaces.sync(false)
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
@@ -749,6 +757,9 @@ func _physics_process(dt: float) -> void:
 	if not pause_world.mode.is_empty():
 		if is_instance_valid(click_walk):click_walk.cancel()
 		return
+	# Physical geometry is resolved before the next motion step. Do not
+	# change the world beneath a frozen editor/paused simulation.
+	_sync_observation_surfaces()
 	var previous_drive := _route_input
 	var previous_driven := _driven
 	var previous_run := _route_run
@@ -782,6 +793,7 @@ func _physics_process(dt: float) -> void:
 		flute.tick(dt)
 		if flute.playing:
 			moon.show_flute(actor.motion.elevation)
+	_sync_observation_surfaces()
 	if is_instance_valid(_underside_probe):
 		_underside_probe.sync()
 	if is_instance_valid(utility_artifacts):
@@ -1124,6 +1136,13 @@ func creature_health_marks() -> Array[Dictionary]:
 		if get_viewport_rect().grow(-10.0).has_point(pin):
 			marks.append({"pin":pin,"hp":int(body.get_parameter("health")),"max":int(body.get_parameter("max_health"))})
 	return marks
+
+
+func _sync_observation_surfaces()->void:
+	if observation_surfaces.definitions.is_empty():return
+	var facing:=Visual.DIRECTIONS.find(moon.direction)
+	if facing>=0:observer.facing=Vector2.from_angle(facing*PI/4.0)
+	observation_surfaces.sync()
 
 
 func set_luna_eyes(open: bool) -> void:
@@ -1709,6 +1728,9 @@ func _input(event: InputEvent) -> void:
 		if key == Controls.EYES and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 			if event.pressed and _can_use_scene_controls(true) and _drag_id.is_empty():
 				set_luna_eyes(not observer.luna_eyes_open)
+				# A jump immediately after V must not launch from a
+				# surface which the same input just made disappear.
+				if pause_world.mode.is_empty():_sync_observation_surfaces()
 			get_viewport().set_input_as_handled()
 			return
 		if key == KEY_SPACE and event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.flight_key(event):
