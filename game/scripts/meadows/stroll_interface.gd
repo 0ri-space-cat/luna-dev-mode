@@ -24,6 +24,10 @@ const ObservationSurfaces=preload("res://scripts/meadows/meadow_observation_surf
 var observation_surfaces:=ObservationSurfaces.new()
 ## Each entry: stable id, location, world bounds, height, independent rule.
 @export var authored_observation_surfaces:Array[Dictionary]=[]
+const ObservationGates=preload("res://scripts/meadows/meadow_observation_gates.gd")
+var observation_gates:=ObservationGates.new()
+## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE).
+@export var authored_observation_gates:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
@@ -485,6 +489,9 @@ func _ready() -> void:
 	for spec:Dictionary in authored_observation_surfaces:
 		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
 	observation_surfaces.sync(false)
+	observation_gates.setup(self)
+	for spec:Dictionary in authored_observation_gates:
+		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
@@ -759,6 +766,7 @@ func _physics_process(dt: float) -> void:
 		return
 	# Physical geometry is resolved before the next motion step. Do not
 	# change the world beneath a frozen editor/paused simulation.
+	observation_gates.tick(world_dt)
 	_sync_observation_surfaces()
 	var previous_drive := _route_input
 	var previous_driven := _driven
