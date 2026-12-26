@@ -10,7 +10,7 @@ const LAMP_ID := "MEADOWS_LAMP_DONOR"
 const NIGHT_BEARER_MASK := 2
 const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const WORLD_GLOW_MASK := 4
-const MAX_LIGHT_POSES := 128
+const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const WORLD_GLOW_MIN_DIAMETER := 79.2
 const WORLD_GLOW_MAX_DIAMETER := 2400.0
 const LAMP_ART = preload("res://assets/meadows_slice/world/stamp-lamp.webp")
@@ -25,7 +25,6 @@ var _lamp_emission: Sprite2D
 var _lamp_art: Sprite2D
 var _lamp_base_size := 1.0
 var _world_light_texture: GradientTexture2D
-var _light_poses := {}
 var _self_hold := -1.0
 var _self_origin := Vector2.INF
 var _self_subject := ""
@@ -284,6 +283,10 @@ func draw_self_status(hud: Control) -> void:
 	hud.draw_texture_rect(Properties.icon(mark.ability),Rect2(130,110,26,26),false,Color("#d9faff"))
 	var ink:=Color("#fff5e0") if remaining>5 else Color("#ffcf9f")
 	hud.draw_string(ThemeDB.fallback_font,Vector2(161,129),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16,ink)
+	if not view.module_runtime.directed.active_id(body).is_empty():
+		var key_rect:=Rect2(216,110,26,26)
+		hud.draw_style_box(_hud_plate,key_rect)
+		hud.draw_string(ThemeDB.fallback_font,Vector2(223,129),"G",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#fff5e0"))
 
 
 func tick(dt: float) -> void:
@@ -318,31 +321,7 @@ func tick(dt: float) -> void:
 # Frame-specific alpha bounds keep the emitter in the creature's real painted
 # body, not at its collision foot, transparent padding or ground contact.
 func _visible_light_bounds(art: Sprite2D) -> Rect2:
-	var tex := art.texture
-	var region := Rect2(Vector2.ZERO,tex.get_size())
-	if art.region_enabled:
-		region=art.region_rect
-	elif art.hframes>1 or art.vframes>1:
-		var frame_size:=region.size/Vector2(art.hframes,art.vframes)
-		region=Rect2(Vector2(art.frame_coords)*frame_size,frame_size)
-	var key:=str(tex.get_instance_id())+":"+str(region)
-	if not _light_poses.has(key):
-		var uv:=Rect2(Vector2.ZERO,Vector2.ONE)
-		var image:=tex.get_image()
-		if image!=null and not image.is_empty():
-			if image.is_compressed(): image.decompress()
-			var r:=Rect2i(region).intersection(Rect2i(Vector2i.ZERO,image.get_size()))
-			if r.has_area():
-				var crop:=image.get_region(r)
-				var used:=crop.get_used_rect()
-				if used.has_area(): uv=Rect2(Vector2(used.position)/Vector2(r.size),Vector2(used.size)/Vector2(r.size))
-		if _light_poses.size()>=MAX_LIGHT_POSES: _light_poses.erase(_light_poses.keys()[0])
-		_light_poses[key]=uv
-	var uv: Rect2=_light_poses[key]
-	if art.flip_h: uv.position.x=1.0-uv.end.x
-	if art.flip_v: uv.position.y=1.0-uv.end.y
-	var bounds:=art.get_rect()
-	return Rect2(bounds.position+uv.position*bounds.size,uv.size*bounds.size)
+	return Sockets.visible_bounds(art)
 
 
 func present_glow() -> void:
@@ -372,8 +351,7 @@ func present_glow() -> void:
 		var bounds:=_visible_light_bounds(art)
 		# The head/ears raise the painted bounds well above the visual torso.
 		# Place the source near the center of the mass, not high on the back.
-		var center:=bounds.position+bounds.size*Vector2(.5,.58)
-		var anchor:=body.to_local(art.to_global(center))
+		var anchor:=body.to_local(Sockets.art_pin(art,"glow",Vector2(.5,.58)))
 		var extent: Vector2=bounds.size*art.scale.abs()
 		var diameter:=maxf(extent.x,extent.y)
 		if is_instance_valid(body._ability_glow) and night>.001:

@@ -7,6 +7,7 @@ const TOOL := KEY_Q
 const EYES := KEY_V
 const BAG := KEY_I
 const MAP := KEY_M
+const ABILITY := KEY_G
 
 static func key_name(key: Key) -> String:
 	return OS.get_keycode_string(key)

@@ -480,7 +480,7 @@ func press_time_button() -> bool:
 	if view.hud.active_tool() != "time-button" or not view.tool_is_carried("time-button") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
-	if rewind_motion.rewind(view):
+	if not view.module_runtime.directed.busy() and rewind_motion.rewind(view):
 		portals.reset_traveler_trace()
 	return true # Consume the press even when safe local history is not available.
 

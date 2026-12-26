@@ -188,6 +188,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		queue_redraw()
 	var walking := input.length_squared() > 0.002 and distance > 0.035
 	var facing := input if input.length_squared() > .002 else preview_facing
+	if get_parent().has_meta(&"module_aim") and preview_facing.length_squared()>.002:facing=preview_facing
 	if facing.length_squared() > .002:
 		direction = DIRECTIONS[posmod(roundi(facing.angle() / (PI / 4.0)), 8)]
 	_locomotion_direction = direction

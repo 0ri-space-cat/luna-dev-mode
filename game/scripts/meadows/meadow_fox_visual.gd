@@ -598,6 +598,9 @@ func _update_cel(which: int,height: float) -> void:
 	# The cel register resets native rotation every physics tick. Retain the
 	# separate window-inertia lean after normal paw contact alignment.
 	var body := get_parent() as EntityBody
+	if body.has_meta(&"module_aim"):
+		var aim:Vector2=body.get_meta(&"module_aim")
+		if absf(aim.x)>.05:_facing=aim.x<0.0
 	rotation = float(body.get_meta("window_lean",0.0)) if is_instance_valid(body) and not body.is_attached() else 0.0
 	for layer in _coat_layers:
 		var mask := _rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which])

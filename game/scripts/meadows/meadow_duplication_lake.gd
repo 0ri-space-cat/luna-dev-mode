@@ -900,6 +900,9 @@ func tick(_dt: float) -> void:
 		elif clone_acts.has(id) and clone_acts[id].phase in ["LOOK","HESITATE"]:
 			var face: Array=clone_acts[id].face
 			facing=Vector2(face[0],face[1])
+		if body.has_meta(&"module_aim"):
+			facing=body.get_meta(&"module_aim")
+			if facing.y<-.25 and absf(facing.y)>=absf(facing.x)*.5:facing=Vector2.RIGHT if facing.x>=0 else Vector2.LEFT
 		visual.show_pose(body.direction,body.velocity.length()*_dt,body.sprinting,body.motion.elevation,facing)
 		var superposed:bool=view.world_clock.superposition_active()
 		var idle_rate:float=view.world_clock.SUPERPOSITION_IDLE_RATE if superposed else 1.0

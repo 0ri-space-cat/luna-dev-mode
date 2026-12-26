@@ -1728,6 +1728,10 @@ func _input(event: InputEvent) -> void:
 				elif is_instance_valid(luna_door):
 					luna_door.enter()
 				get_viewport().set_input_as_handled()
+			elif key == Controls.ABILITY and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				if not module_runtime.directed.active_id(actor).is_empty():
+					module_runtime.directed.request_player(_pointer_for_action())
+					get_viewport().set_input_as_handled()
 			elif key == Controls.TOOL:
 				_use_equipped_tool(_pointer_for_action())
 				get_viewport().set_input_as_handled()
@@ -3689,7 +3693,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet() -> bool:
 	if is_instance_valid(white_void) and white_void.active:return false
-	return (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
+	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
 func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)

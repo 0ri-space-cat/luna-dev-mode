@@ -5,12 +5,15 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
 const STOMP_RADIUS := 118.0
 const BOUNCE_MIN_SPEED := 36.0
+const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
+const Active=preload("res://scripts/meadows/meadow_active_abilities.gd")
+var directed:Active
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -38,6 +41,9 @@ static func active(body:Body,id:String) -> bool:
 func setup(world:Node) -> void:
 	view=world
 	z_index=2
+	directed=Active.new()
+	world.layer.add_child(directed)
+	directed.setup(world,self)
 
 func _eligible(body:Body) -> bool:
 	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
@@ -54,9 +60,14 @@ func after_motion(dt:float) -> void:
 		var elapsed:float=view.world_clock.luna_delta(dt) if key==view.actor.entity_id else view.world_clock.sim_delta(dt)
 		_cooldown[key]=maxf(0.0,float(_cooldown[key])-elapsed)
 		if _cooldown[key]<=0.0:_cooldown.erase(key)
-	if not view.pause_world.mode.is_empty() or (is_instance_valid(view.white_void) and view.white_void.active) or (is_instance_valid(view.superposition) and view.superposition.escaping()):
+	if not view.pause_world.mode.is_empty():
 		_before.clear()
 		return
+	if (is_instance_valid(view.white_void) and view.white_void.active) or (is_instance_valid(view.superposition) and view.superposition.escaping()):
+		directed.cancel_all()
+		_before.clear()
+		return
+	directed.tick(dt)
 	for id in _before:
 		var subject:Body=view.entities.get_entity(id)
 		if not _eligible(subject) or subject.world_motion_scale<=0.0 or subject.has_meta(&"temporal_discrete"):continue
@@ -96,8 +107,7 @@ func bounce_top(bearer:Body) -> float:
 	# derive its support height from the actual live sprite alpha bounds.
 	var art:Sprite2D=view._visual_for_target(bearer.entity_id)
 	if is_instance_valid(art) and art.texture!=null:
-		var bounds:Rect2=view.utility_artifacts.reality_stamp._visible_light_bounds(art)
-		var pin:Vector2=bearer.to_local(art.to_global(bounds.position+bounds.size*Vector2(.5,.46)))
+		var pin:Vector2=bearer.to_local(Sockets.art_pin(art,"back",Vector2(.5,.46)))
 		top=maxf(top,-pin.y)
 	return top
 

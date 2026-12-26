@@ -214,7 +214,9 @@ func _physics_process(dt: float) -> void:
 		if Knockdown.active(body):
 			moon.show_knockdown(body,actor.motion.elevation)
 		else:
-			moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation)
+			var aim:Vector2=body.get_meta(&"module_aim",Vector2.ZERO)
+			if aim.y<-.25 and absf(aim.y)>=absf(aim.x)*.5:aim=Vector2.RIGHT if aim.x>=0 else Vector2.LEFT
+			moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation,aim)
 			moon.advance_idle(_idle_visual_delta(dt,player_dt), movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded,_idle_blink_window())
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
