@@ -160,6 +160,7 @@ func _test():
 	assert(w.backpack.items==items and not a.stowed and a.body_size==old_body_size and a.location_id==old_location)
 	assert(w.bag_traveler._cell.has_point(a.position))
 	assert(w.hud.scale.x>2 and w.bag_traveler.screen_cell().size.x>200)
+	assert(not w.hud.visible and is_instance_valid(w.bag_traveler._inventory_projection))
 	# A viewport resize magnifies the live cell again; it is not a second
 	# room or a sudden teleport back into the meadow.
 	var original_size:Vector2i=root.size
@@ -194,7 +195,7 @@ func _test():
 	assert(not w.bag_traveler.active(),str([a.position,w.bag_traveler._cell]))
 	assert(a.position.distance_to(old)<3.0 and a.motion==old_motion and a.surfaces==old_surf and a.location_id==old_location)
 	assert(w.entities.list_ids()==ids and w.backpack.items==items and w.hud.scale.is_equal_approx(Vector2.ONE))
-	assert(not w.backpack.slot_solid(2) and w.hud.locked_slots.has(2) and w.hud.bag_open)
+	assert(not w.backpack.slot_solid(2) and w.hud.locked_slots.has(2) and w.hud.bag_open and w.hud.visible and w.bag_traveler._inventory_projection==null)
 	assert(w._profile_quiet() and w.save_meadow_profile())
 	var serialized:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w)))
 	assert(serialized.bag.broken.any(func(i):return int(i)==2) and serialized.bag.items==items,str([serialized.bag,items]))

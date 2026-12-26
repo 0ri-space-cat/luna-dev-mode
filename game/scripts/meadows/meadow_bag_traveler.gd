@@ -29,6 +29,7 @@ var _wall_nodes:Array[StaticBody2D]=[]
 var _canvas:CanvasLayer
 var _editor_canvas:CanvasLayer
 var _matte:ColorRect
+var _inventory_projection:Node2D
 var _origin:Dictionary={}
 var _previous:=Vector2.ZERO
 var _gait:=0.0
@@ -177,7 +178,7 @@ func enter(index:int)->bool:
 		"surfaces":actor.surfaces.duplicate(),"walls":actor.walls.duplicate(),"water":actor.water_volumes.duplicate(),
 		"step":actor.step_obstacle,"step2":actor.secondary_step_obstacle,"scope_mode":w.layer.process_mode,
 		"actor_mode":actor.process_mode,"scale":actor.world_motion_scale,"wind":actor.environmental_wind,
-		"gravity":actor.world_gravity_multiplier,"hud_pos":w.hud.position,"hud_scale":w.hud.scale,"editor_parent":w.editor.get_parent(),
+		"gravity":actor.world_gravity_multiplier,"hud_pos":w.hud.position,"hud_scale":w.hud.scale,"hud_visible":w.hud.visible,"editor_parent":w.editor.get_parent(),
 		"collision_mask":actor.collision_mask,"collision_layer":actor.collision_layer}
 	active_slot=index
 	_leaving=false
@@ -208,6 +209,15 @@ func enter(index:int)->bool:
 	hud_layer.add_child(_matte)
 	hud_layer.move_child(_matte,0)
 	_matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Repaint the same inventory cards in screen coordinates. Scaling the
+	# full HUD CanvasGroup / draw-style-box commands culled their rims on
+	# native GL; this is the exact shared plate painter, not new artwork.
+	_inventory_projection=Node2D.new()
+	_inventory_projection.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	hud_layer.add_child(_inventory_projection)
+	hud_layer.move_child(_inventory_projection,1)
+	_inventory_projection.draw.connect(_draw_inventory)
+	w.hud.hide()
 	actor.reparent(_canvas,false)
 	actor.process_mode=Node.PROCESS_MODE_PAUSABLE
 	actor.position=_previous
@@ -266,6 +276,9 @@ func screen_cell()->Rect2:
 	var r:Rect2=w.hud.slot_visual_rect(active_slot)
 	return Rect2(w.hud.position+r.position*w.hud.scale,r.size*w.hud.scale)
 
+func _draw_inventory()->void:
+	if active() and is_instance_valid(_inventory_projection):w.hud.draw_inventory_projection(_inventory_projection,w.hud.position,w.hud.scale.x)
+
 func _present_layout(dt:float)->void:
 	if not active():return
 	var view:Vector2=w.get_viewport_rect().size
@@ -283,6 +296,7 @@ func _present_layout(dt:float)->void:
 	var resized:=view!=_last_layout
 	_last_layout=view
 	if resized and w.editor.visible:w._reposition_panels()
+	if is_instance_valid(_inventory_projection):_inventory_projection.queue_redraw()
 	w.hud.queue_redraw()
 
 func present(dt:float)->void:
@@ -417,12 +431,16 @@ func leave()->void:
 	actor._sync_projection()
 	w.layer.process_mode=_origin.scope_mode
 	w.editor.reparent(_origin.editor_parent,false)
+	w.hud.visible=_origin.hud_visible
 	w.hud.scale=_origin.hud_scale
 	w.hud.position=_origin.hud_pos
 	_canvas.queue_free()
 	_editor_canvas.queue_free()
 	_matte.hide()
 	_matte.queue_free()
+	_inventory_projection.hide()
+	_inventory_projection.queue_free()
+	_inventory_projection=null
 	_canvas=null
 	_editor_canvas=null
 	_matte=null

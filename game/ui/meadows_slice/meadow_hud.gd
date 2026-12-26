@@ -185,6 +185,8 @@ var _portion_plate: StyleBoxFlat
 var _slot_lilac: StyleBoxFlat
 var _slot_locked: StyleBoxFlat
 var _slot_focus: StyleBoxFlat
+var _projection_scale:float=-1.0
+var _projection_plates:Array[StyleBoxFlat]=[]
 var _bag_art := TextureRect.new()
 var _hover_target := ""
 var _hover_scales := PackedFloat32Array([1.0,1.0,1.0,1.0,1.0,1.0,1.0])
@@ -829,9 +831,7 @@ func draw_inventory_cards() -> void:
 	for i in items.size():
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
-		draw_style_box(_slot_rim, SLOT_CARD.grow(-1.8))
-		draw_style_box(_slot_bevel, SLOT_CARD.grow(-4.3))
-		draw_style_box(_slot_locked if i in locked_slots else _slot_lilac, SLOT_CARD.grow(-5.45))
+		_paint_slot_plate(self,i)
 		if not items[i].is_empty():
 			var item := art("inventory/items/" + item_art_key(items[i]))
 			if item != null:
@@ -842,6 +842,65 @@ func draw_inventory_cards() -> void:
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
 	draw_set_transform(Vector2.ZERO)
+
+
+# Both ordinary HUD and the magnified physical HUD use precisely the
+# same plate geometry, colors, broken state and original item artwork.
+func _paint_slot_plate(canvas:CanvasItem,i:int)->void:
+	canvas.draw_style_box(_slot_rim,SLOT_CARD.grow(-1.8))
+	canvas.draw_style_box(_slot_bevel,SLOT_CARD.grow(-4.3))
+	canvas.draw_style_box(_slot_locked if i in locked_slots else _slot_lilac,SLOT_CARD.grow(-5.45))
+
+func _projected_plate(source:StyleBoxFlat,k:float)->StyleBoxFlat:
+	var result:=source.duplicate() as StyleBoxFlat
+	for corner:int in [CORNER_TOP_LEFT,CORNER_TOP_RIGHT,CORNER_BOTTOM_LEFT,CORNER_BOTTOM_RIGHT]:
+		result.set_corner_radius(corner,roundi(source.get_corner_radius(corner)*k))
+	for side:int in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		result.set_border_width(side,roundi(source.get_border_width(side)*k))
+	# Keep anti-aliasing in native pixels when the HUD is magnified.
+	result.anti_aliasing_size=source.anti_aliasing_size
+	return result
+
+func draw_inventory_projection(canvas:CanvasItem,offset:Vector2,zoom:float)->void:
+	var k:=vitals_scale(get_viewport_rect().size)*inventory_layout_scale()*zoom
+	if not is_equal_approx(k,_projection_scale) or _projection_plates.size()!=5:
+		_projection_scale=k
+		_projection_plates.assign([_projected_plate(_slot_rim,k),_projected_plate(_slot_bevel,k),
+			_projected_plate(_slot_lilac,k),_projected_plate(_slot_locked,k),_projected_plate(_slot_focus,k)])
+	var rim:=_projection_plates[0]
+	var bevel:=_projection_plates[1]
+	var normal:=_projection_plates[2]
+	var broken:=_projection_plates[3]
+	var focus:=_projection_plates[4]
+	var clip:=get_viewport_rect().grow(80.0)
+	# Scale the real bag and slot coordinates, not the entire CanvasGroup
+	# backing texture; even a tenfold zoom has viewport-sized draw bounds.
+	var bag:Rect2=Rect2(offset+_bag_art.position*zoom,_bag_art.size*zoom)
+	if is_instance_valid(_bag_art.texture) and clip.intersects(bag):canvas.draw_texture_rect(_bag_art.texture,bag,false)
+	for i in items.size():
+		var base:=slot_visual_rect(i)
+		var r:=Rect2(offset+base.position*zoom,base.size*zoom)
+		var shade:=r.grow_individual(9.0*k,7.0*k,9.0*k,16.0*k)
+		shade.position.y+=3.5*k
+		if clip.intersects(shade):canvas.draw_texture_rect(_soft_shadow,shade,false,Color(1.0,1.0,1.0,.82))
+	for i in items.size():
+		var base:=slot_visual_rect(i)
+		var r:=Rect2(offset+base.position*zoom,base.size*zoom)
+		if not clip.intersects(r):continue
+		canvas.draw_style_box(rim,r.grow(-1.8*k))
+		canvas.draw_style_box(bevel,r.grow(-4.3*k))
+		canvas.draw_style_box(broken if i in locked_slots else normal,r.grow(-5.45*k))
+		if not items[i].is_empty():
+			var texture:=art("inventory/items/"+item_art_key(items[i]))
+			if texture!=null:
+				canvas.draw_texture_rect(texture,_pocket_art_rect(texture,r.get_center(),38.0*k),false)
+				var count:int=owner_view.pocket_portions(items[i])
+				if count>1:
+					canvas.draw_set_transform(r.get_center(),0.0,Vector2.ONE*k)
+					_draw_portion_count(count,canvas)
+					canvas.draw_set_transform(Vector2.ZERO)
+		if slot_selected==i:canvas.draw_style_box(focus,r.grow(-5.7*k))
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func _pocket_art_rect(tex: Texture2D, center: Vector2, edge: float) -> Rect2:
