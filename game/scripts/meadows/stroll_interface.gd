@@ -1315,7 +1315,7 @@ func _meta_target_at(point: Vector2) -> String:
 	# When the cursor is itself near the boundary, the actual frame takes
 	# priority; otherwise approaching Luna would always select her cursor.
 	var edge := minf(minf(point.x,screen.size.x-point.x),minf(point.y,screen.size.y-point.y))
-	if meta_host.display_mode=="WINDOWED" and utility_artifacts.camera_locked \
+	if meta_host.display_mode=="WINDOWED" and screen.has_point(foot) \
 			and edge<=18.0 and foot.distance_to(point)<=120.0:
 		return "GAME_FRAME"
 	if foot.distance_to(point)<=32.0 and not is_instance_valid(_pick_ordinary_item(point)):
@@ -2459,7 +2459,10 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			return true
 		"GAME_FRAME":
 			if field!="GAME_FRAME" or not value is bool or not is_instance_valid(meta_host) \
-					or meta_host.display_mode!="WINDOWED" or not utility_artifacts.camera_locked: return false
+					or meta_host.display_mode!="WINDOWED": return false
+			var foot:=luna_screen()
+			var screen:=get_viewport_rect()
+			if not screen.has_point(foot) or minf(minf(foot.x,screen.size.x-foot.x),minf(foot.y,screen.size.y-foot.y))>138.0:return false
 			game_frame_solid=value
 			return true
 		"HEALTH": return field == "max_health" and actor.set_max_health(value)
@@ -3309,6 +3312,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 # A discontinuous relocation must not count as footsteps or sweep loose
 # tools across the segment between the two endpoints.
 func reset_player_travel_trace() -> void:
+	if is_instance_valid(meta_host):meta_host.invalidate_frame_crossing()
 	_prev=actor.position
 	_tool_last_player_position=actor.position
 	_gait=0.0
@@ -3781,6 +3785,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet() -> bool:
 	if is_instance_valid(white_void) and white_void.active:return false
+	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
 func save_meadow_profile() -> bool:

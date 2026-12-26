@@ -85,7 +85,7 @@ static func make(w: Node) -> Dictionary:
 			if not at.is_finite(): at=w.meta_host._outside_anchor
 			var h: float = w.meta_host._outside_height
 			entry.position=pair(at)
-			entry.location_id=w.LevelID
+			entry.location_id=w._entity_location(at)
 			entry.motion={"elevation":h,"vertical_speed":0.0,"grounded":true,"anchor":[at.x,at.y,h]}
 			entry.dynamics.impulse_velocity=[0,0]
 		if b.stowed and b==u.capsule.body:

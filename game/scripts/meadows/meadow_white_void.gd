@@ -91,9 +91,7 @@ func _set_actor(point:Vector2,height:float) -> void:
 	a._impulse_velocity=Vector2.ZERO
 	a.direction=Vector2.ZERO
 	a._sync_projection()
-	view._prev=point
-	view._gait=0.0
-	view._tool_last_player_position=point
+	view.reset_player_travel_trace()
 
 func update_camera() -> void:
 	if active:view.cam.position=view.actor.position-Vector2(0,88)

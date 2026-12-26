@@ -3,6 +3,8 @@ extends "res://scripts/meadows/meadow_display_shell.gd"
 ## simulation fixture for existing mechanics QA; normal play uses this host.
 const Prefs = preload("res://scripts/meadows/meadow_display_preferences.gd")
 const Desktop = preload("res://scripts/meadows/meadow_desktop.gd")
+const CursorDrag=preload("res://scripts/meadows/meadow_cursor_drag.gd")
+var cursor_drag:=CursorDrag.new()
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const Menu = preload("res://ui/meadows_slice/meadow_menu.gd")
 const WORLD := "res://scenes/meadows/interface_demo.tscn"
@@ -35,6 +37,7 @@ var _outside_visual_scale := Vector2.ONE
 var _inside_visual_scale := Vector2.ONE
 var _outside_anchor := Vector2.INF
 var _outside_height := 0.0
+var _outside_location := ""
 var _outside_return_pause := false
 var _previous_world_pos := Vector2.INF
 var _previous_inside := false
@@ -92,10 +95,12 @@ func _ready() -> void:
 	mouse_exited.connect(_release_virtual_pointer)
 	if get_window().has_signal("mouse_exited"):
 		get_window().connect("mouse_exited",_release_virtual_pointer)
+		get_window().connect("mouse_exited",cursor_drag.cancel)
 	var scene: Node=load(WORLD).instantiate()
 	scene.profile_path=profile_path
 	mount_game(scene)
 	world.meta_host=self
+	cursor_drag.setup(self)
 	if DisplayServer.get_name()!="headless":
 		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
 		add_child(_hires_cursor)
@@ -135,6 +140,7 @@ func _layout() -> void:
 	_previous_inside=false
 	_reverse_tear.position=_reverse_tear_rect().position
 	_reverse_tear.size=_reverse_tear_rect().size
+	if size!=_last_layout_size and _last_layout_size!=Vector2.ZERO and (cursor_drag.active or cursor_drag.pending):cursor_drag.cancel()
 	if outside and size!=_last_layout_size:
 		if _tear_fall<0:
 			# An actual viewport resize must not strand Luna beyond the desktop.
@@ -167,7 +173,9 @@ func refresh_cursor_limit() -> void:
 	desktop.set_interaction_enabled(allowed)
 	for button in window_buttons: button.disabled=not allowed
 	if is_instance_valid(_resize_handle): _resize_handle.queue_redraw()
-	if not allowed: _stop_window_drag()
+	if not allowed:
+		_stop_window_drag()
+		if cursor_drag.active or cursor_drag.pending:cursor_drag.cancel()
 	elif _cursor_hidden_by_shell: _release_virtual_pointer()
 
 func _clamp_window(at: Vector2) -> Vector2:
@@ -228,6 +236,11 @@ func _physics_process(dt: float) -> void:
 	refresh_cursor_limit()
 	if desktop.is_app_open() or desktop.is_menu_open() or is_instance_valid(_title_menu) or (get_tree().paused and not outside):
 		_stop_window_drag()
+	cursor_drag.tick(dt)
+	if cursor_drag.active:
+		_last_frame_position=frame.position
+		_window_velocity=Vector2.ZERO
+		return
 	if outside:
 		_step_outside(dt)
 	else:
@@ -249,11 +262,16 @@ func _physics_process(dt: float) -> void:
 		var world_jolt: Vector2=game_viewport.get_canvas_transform().affine_inverse().basis_xform(jolt)
 		world.apply_window_jolt(world_jolt.limit_length(240.0))
 
-# Detect a real foot crossing the locked viewport boundary, not the position
+func invalidate_frame_crossing()->void:
+	_previous_inside=false
+	_previous_world_pos=Vector2.INF
+
+
+# Detect a real foot crossing the viewport boundary, not the position
 # of the mouse or a UI resize. Keep the same registered Luna and visual.
 func _check_frame_crossing() -> void:
 	if not is_instance_valid(world.actor) or get_tree().paused or display_mode!="WINDOWED" \
-			or _resizing_window or not world.utility_artifacts.camera_locked \
+			or _resizing_window or (world.game_frame_solid and not world.utility_artifacts.camera_locked) \
 			or (not world._can_use_scene_controls(true) and float(world.actor.get_meta("window_stagger",0.0))<=0.0) \
 			or world.luna_door.running():
 		_previous_inside=false
@@ -263,12 +281,13 @@ func _check_frame_crossing() -> void:
 	var boundary:=Rect2(Vector2.ZERO,game_viewport.size)
 	if world.game_frame_solid: boundary=boundary.grow(-42.0)
 	var inside:=boundary.has_point(foot)
-	if _previous_inside and not inside and _previous_world_pos.is_finite() and position.distance_to(_previous_world_pos)>0.01:
+	# A moving FOLLOW camera or a resize alone cannot eject Luna.
+	var previous_projected:Vector2=game_viewport.get_canvas_transform()*_previous_world_pos if _previous_world_pos.is_finite() else Vector2.INF
+	if _previous_inside and not inside and _previous_world_pos.is_finite() and boundary.has_point(previous_projected) and position.distance_to(_previous_world_pos)>0.01:
 		var allowed: bool=not world.game_frame_solid and world.developer_demo \
 			and world.access.wand_mode==world.AccessState.DEVELOPER and world.projection.carried \
 			and not world.actor.is_attached() and not world.actor.has_passenger() and world._profile_quiet()
-		if allowed:
-			_begin_outside(frame.position+foot,_previous_world_pos)
+		if allowed and _begin_outside(frame.position+foot,_previous_world_pos):
 			return
 		# Barrier restores at most the last physics step, not a distant teleport.
 		if world.actor.is_attached() and is_instance_valid(world.actor._carrier):
@@ -287,17 +306,30 @@ func _check_frame_crossing() -> void:
 	_previous_inside=inside
 	_previous_world_pos=position
 
-func _begin_outside(point: Vector2,anchor: Vector2) -> void:
+func cursor_drag_busy()->bool:return cursor_drag.active
+
+func _cursor_departure_anchor()->Vector3:
+	var a=world.actor
+	if _return_position_is_safe(a.position,a.motion.elevation,false):
+		return Vector3(a.position.x,a.position.y,a.motion.elevation)
+	var saved:Vector2=a.motion._safe_position
+	var elevation:float=a.motion._safe_elevation
+	if _return_position_is_safe(saved,elevation,false):return Vector3(saved.x,saved.y,elevation)
+	return Vector3.INF
+
+func _begin_outside(point: Vector2,anchor: Vector2,anchor_height:=INF) -> bool:
+	var height:float=anchor_height if is_finite(anchor_height) else world.actor.motion.elevation
+	if not _return_position_is_safe(anchor,height,false) or (not world.actor.motion.grounded and not is_finite(anchor_height)):
+		anchor=world.actor.motion._safe_position
+		height=world.actor.motion._safe_elevation
+		if not _return_position_is_safe(anchor,height,false):return false
 	# Capture the actual canvas projection before moving the same visual to
 	# the desktop. Preserve hacked BODY_SIZE as well as camera zoom.
 	_inside_visual_scale=world.moon.scale
 	_outside_visual_scale=world.moon.get_global_transform_with_canvas().get_scale()
 	_outside_anchor=anchor
-	_outside_height=world.actor.motion.elevation
-	if not world.actor.motion.grounded:
-		# Save/return to the last genuine support rather than a mid-air plane.
-		_outside_anchor=world.actor.motion._safe_position
-		_outside_height=world.actor.motion._safe_elevation
+	_outside_height=height
+	_outside_location=world.actor.location_id
 	_outside_return_pause=get_tree().paused
 	world.actor.position=_outside_anchor
 	world.actor.motion.reset_on_surface(_outside_anchor,_outside_height)
@@ -310,6 +342,7 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	world.fire.cancel_windup()
 	if is_instance_valid(world.flute): world.flute.cancel()
 	world.utility_artifacts.rewind_motion.discard_interval()
+	world.utility_artifacts.portals.forget_traveler(world.actor)
 	# A fall inside the simulation is not inherited by the separate desktop walk.
 	for key in ["window_stagger","window_balance","window_lean","window_lean_target","knockdown_age","knockdown_side"]:
 		if world.actor.has_meta(key): world.actor.remove_meta(key)
@@ -329,6 +362,7 @@ func _begin_outside(point: Vector2,anchor: Vector2) -> void:
 	_last_frame_position=frame.position
 	_window_velocity=Vector2.ZERO
 	_stop_window_drag()
+	return true
 
 func _desktop_luna_scale() -> Vector2:
 	# Same projected size on both physical sides of the window and tear.
@@ -458,12 +492,13 @@ func _outside_window_button() -> int:
 
 func _return_position_is_safe(point:Vector2,height:float,require_visible:bool=true) -> bool:
 	var a=world.actor
+	if not point.is_finite() or world._entity_location(point)!=(_outside_location if outside else a.location_id):return false
 	var projected: Vector2=game_viewport.get_canvas_transform()*(point-Vector2(0,height))
 	if require_visible and not Rect2(Vector2.ZERO,game_viewport.size).grow(-5.0).has_point(projected): return false
 	if not a.motion._has_support(point,height,a.surfaces,true) or not a.fits_walls_at(point,height,a.foot_radius()) or not a._is_dry(point,height): return false
 	for id in world.entities.list_ids():
 		var other=world.entities.get_entity(id)
-		if other==a or other.stowed or not other.visible: continue
+		if other==a or other.stowed or world._entity_location(other.position)!=world._entity_location(point): continue
 		if height < other.motion.elevation+other.body_height() and other.motion.elevation < height+a.body_height() and other.position.distance_to(point) < a.foot_radius()+other.foot_radius()+1.0: return false
 	return true
 
@@ -494,12 +529,13 @@ func _return_from_outside(allow_reframe:bool=false) -> void:
 	world.moon.rotation=0.0
 	world.moon.show()
 	world.actor.position=at
+	world.actor.location_id=world._entity_location(at)
 	world.actor.motion.reset_on_surface(at,_outside_height)
 	world.actor.set_stowed(false)
 	world.actor.velocity=Vector2.ZERO
 	world.actor._impulse_velocity=Vector2.ZERO
-	world._prev=at
-	world._tool_last_player_position=at
+	world.reset_player_travel_trace()
+	world.utility_artifacts.portals.forget_traveler(world.actor)
 	world.moon.show_pose(Vector2.ZERO,0.0,false,_outside_height)
 	world.hud.show()
 	_outside_layer.hide()
@@ -546,6 +582,7 @@ func _release_virtual_pointer() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if cursor_drag.active or cursor_drag.pending:cursor_drag.cancel()
 		_stop_window_drag()
 		if is_instance_valid(frame): _last_frame_position=frame.position
 		_window_velocity=Vector2.ZERO
@@ -555,6 +592,9 @@ func _exit_tree() -> void:
 	_release_virtual_pointer()
 
 func _input(event: InputEvent) -> void:
+	if cursor_drag.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	if outside and event is InputEventKey and (desktop.is_app_open() or desktop.is_menu_open()):
 		if event.pressed and not event.echo and (event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode)==KEY_ESCAPE:
 			if desktop.is_app_open(): desktop.close_app()
@@ -668,6 +708,7 @@ func _paint_window_button(button: Button,index: int) -> void:
 		2: button.draw_rect(Rect2(c-Vector2(3.5,3.5),Vector2(7,7)),ink,false,1.5)
 
 func minimize_window(by_luna: bool=false) -> void:
+	if cursor_drag.pending or cursor_drag.active:cursor_drag.cancel()
 	if minimized or closed or display_mode!=WINDOWED or not is_instance_valid(world) or not (desktop_unlocked() or (outside and by_luna)): return
 	if desktop.is_menu_open(): desktop.close_menu()
 	if desktop.is_app_open(): desktop.close_app()
@@ -686,6 +727,7 @@ func restore_window() -> void:
 
 func set_display_mode(mode: String) -> bool:
 	if mode not in [FULLSCREEN,WINDOWED]: return false
+	if cursor_drag.pending or cursor_drag.active:cursor_drag.cancel()
 	if outside: return false
 	if minimized: restore_window()
 	if closed: return false
@@ -698,6 +740,7 @@ func _confirm_close() -> void:
 	if desktop_unlocked(): desktop.confirm_close()
 
 func close_virtual_game(by_luna: bool=false) -> bool:
+	if cursor_drag.pending or cursor_drag.active:cursor_drag.cancel()
 	if not (desktop_unlocked() or (outside and by_luna)) or closed or not world.save_meadow_profile(): return false
 	_stop_window_drag()
 	_leave_game_pointer()

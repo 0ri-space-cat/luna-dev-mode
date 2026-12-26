@@ -424,6 +424,7 @@ func toggle_camera() -> bool:
 			or not view._can_use_scene_controls() or has_window():
 		return false
 	camera_locked = not camera_locked
+	if is_instance_valid(view.meta_host):view.meta_host.invalidate_frame_crossing()
 	camera_change = .36
 	if camera_locked:
 		view._clear_fox_tremor()
@@ -436,6 +437,7 @@ func toggle_camera() -> bool:
 
 
 func return_camera() -> void:
+	if is_instance_valid(view.meta_host):view.meta_host.invalidate_frame_crossing()
 	camera_locked = false
 	camera_change = 0.0
 	view._update_camera()

@@ -212,8 +212,7 @@ func travel(to_cave: bool) -> bool:
 			var next := _free_shore(companion,destination+Vector2(70,0),false)
 			if next.is_finite():_move_body(companion,next)
 	dual=_controlled_count()>1
-	view._prev=destination
-	view._tool_last_player_position=destination
+	view.reset_player_travel_trace()
 	if not to_cave:_leave_camera()
 	view.reset_camera_for_location()
 	return true
@@ -624,8 +623,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	view.actor=target
 	view.moon=hero_art[id]
 	view._luna_tint=target.get_parameter("color")
-	view._prev=target.position
-	view._tool_last_player_position=target.position
+	view.reset_player_travel_trace()
 	view.utility_artifacts.portals.reset_traveler_trace()
 	view.utility_artifacts.rewind_motion.discard_interval()
 	view.set_luna_eyes(view.observer.luna_eyes_open)
