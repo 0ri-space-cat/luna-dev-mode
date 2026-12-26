@@ -46,6 +46,16 @@ static func move_near(view:Node, source:Body, destination:Body)->bool:
 				return _place(view,source,point,height)
 	return false
 
+# A map pin is not a throw: distance and line of sight to the old
+# position are irrelevant, but the target must be an exact free dry support
+# in the same registered ordinary location, not a guessed secret address.
+static func move_to_map_point(view:Node,source:Body,point:Vector2)->bool:
+	if source!=view.actor or not available(view,source) or not view._profile_quiet():return false
+	if not view.can_pick_advanced() or view.window_limit or not point.is_finite():return false
+	var portals=view.utility_artifacts.portals
+	if not portals._arrival_safe(source,point,0.0):return false
+	return _place(view,source,point,0.0)
+
 static func _place(view:Node,source:Body,point:Vector2,height:float)->bool:
 	if not source.motion.start_on_safe_support(point,height,source.surfaces):return false
 	view.utility_artifacts.portals.forget_traveler(source)

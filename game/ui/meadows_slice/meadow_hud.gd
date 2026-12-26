@@ -400,6 +400,7 @@ func update_pointer_feedback(point: Vector2, enabled: bool, dt: float) -> void:
 
 
 func toggle_world_map() -> void:
+	if is_instance_valid(owner_view):owner_view.map_drag.cancel()
 	map_large = not map_large
 	_world_map.visible = map_large
 	if map_large:
@@ -470,6 +471,21 @@ func map_screen_point(world: Vector2) -> Vector2:
 		return r.position+(LAKE_MAP_AREA.position+room_uv*LAKE_MAP_AREA.size)*r.size
 	var in_field := ((world-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE)
 	return r.position + (MAP_CLEARING.position + in_field * MAP_CLEARING.size) * r.size
+
+# Inverse mappings do not clamp: the decorative mountain/coast and
+# margins cannot become hidden teleport addresses.
+func minimap_world_at(point:Vector2)->Vector2:
+	var r:=map_rect()
+	if not map_visible or not r.has_point(point):return Vector2.INF
+	var uv:=(point-r.position)/r.size
+	var area:=LAKE_MAP_AREA if map_is_lake() else MAP_CLEARING
+	if not area.has_point(uv):return Vector2.INF
+	var world_rect:=LAKE_GEOMETRY.ART if map_is_lake() else MAP_FIELD
+	return world_rect.position+(uv-area.position)/area.size*world_rect.size
+
+func atlas_world_at(point:Vector2)->Vector2:
+	var uv:Vector2=_world_map.pointer_uv(point)
+	return MAP_FIELD.position+uv*MAP_FIELD.size if uv.is_finite() else Vector2.INF
 
 func bag_rect() -> Rect2:
 	return Rect2(10,552 if bag_open else 571,127,156 if bag_open else 137)
@@ -1324,7 +1340,7 @@ static func map_player_texture(profile: String) -> Texture2D:
 
 
 func refresh_map_player() -> void:
-	if not is_instance_valid(owner_view) or not is_instance_valid(owner_view.actor) or not map_visible:
+	if not is_instance_valid(owner_view) or not is_instance_valid(owner_view.actor):
 		_map_player_icon.hide()
 		return
 	var current := map_player_texture(owner_view.active_character_key())
@@ -1336,6 +1352,14 @@ func refresh_map_player() -> void:
 	_world_map.show_places(_world_map.discovered.duplicate(),region)
 	if region==WORLD_MAP.Meadows.LOCATION_ID:
 		_world_map.set_player(((owner_view.actor.position-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE),current)
+	var drag = owner_view.map_drag
+	var preview:Vector2=drag.pointer_foot if drag.dragging and drag.big else Vector2.INF
+	if _world_map.dragged_foot!=preview:
+		_world_map.dragged_foot=preview
+		if map_large:_world_map.queue_redraw()
+	if not map_visible:
+		_map_player_icon.hide()
+		return
 	if _map_player_icon.texture != current:
 		_map_player_icon.texture = current
 		_map_player_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if current == MAP_PLAYER_FALLBACK else CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1343,6 +1367,7 @@ func refresh_map_player() -> void:
 	var width := maxf(1.0, roundf(MAP_PLAYER_WIDTH * k))
 	var dimensions := Vector2(width, maxf(1.0, roundf(width * current.get_height() / current.get_width())))
 	var foot := map_screen_point(owner_view.actor.position)
+	if drag.dragging and not drag.big and map_rect().has_point(drag.pointer_foot):foot=drag.pointer_foot
 	_map_player_icon.position = (foot - dimensions * Vector2(.5,.91)).round()
 	_map_player_icon.size = dimensions
 	_map_player_icon.show()

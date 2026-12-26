@@ -3,6 +3,8 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const ClickWalk=preload("res://scripts/meadows/meadow_click_walk.gd")
 var click_walk:ClickWalk
+const MapDrag=preload("res://scripts/meadows/meadow_map_drag.gd")
+var map_drag:=MapDrag.new()
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
@@ -1004,7 +1006,7 @@ func _ambient_delta(dt: float) -> float:
 func _keyboard_movement() -> Vector2:
 	if is_instance_valid(flute) and flute.playing:
 		return Vector2.ZERO
-	if hud.map_large:
+	if hud.map_large or map_drag.busy():
 		return Vector2.ZERO
 	return Vector2.ZERO if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
 
@@ -1248,6 +1250,7 @@ func _process(dt: float) -> void:
 		_clear_target_preview()
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
 		get_window().has_focus() and _can_use_scene_controls() and not (is_instance_valid(remote) and remote.has_focus_mode()) and _drag_id.is_empty() and not _pane_motion.dragging, dt)
+	map_drag.tick(self)
 	hud.refresh_map_player()
 	hud.queue_redraw()
 
@@ -1722,6 +1725,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _handle_bag_motion(event):
+		get_viewport().set_input_as_handled()
+		return
+	if map_drag.route(self,event):
+		hud.refresh_map_player()
 		get_viewport().set_input_as_handled()
 		return
 	if hud.map_large:
@@ -2620,6 +2627,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	map_drag.cancel()
 	_clear_self_hold()
 	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_hourglass_drag()
 	if is_instance_valid(utility_artifacts):utility_artifacts.reality_stamp.cancel_flight_input()
@@ -3783,7 +3791,8 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	return true
 
 # Profile operations are available only in the full F6 scene.
-func _profile_quiet() -> bool:
+func _profile_quiet(allow_map_drag:=false) -> bool:
+	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.takes_input() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())

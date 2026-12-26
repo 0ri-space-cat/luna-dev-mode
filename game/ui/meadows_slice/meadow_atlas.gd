@@ -23,6 +23,7 @@ var zoom := 1.0
 var center_uv := Vector2(.5,.5)
 var player_uv := MEADOW_AREA.get_center()
 var player_art: Texture2D
+var dragged_foot:=Vector2.INF
 var _panning := false
 var _last_pointer := Vector2.ZERO
 var _hover := ""
@@ -39,6 +40,7 @@ func open_atlas() -> void:
 	queue_redraw()
 
 func close_atlas() -> void:
+	dragged_foot=Vector2.INF
 	_panning = false
 	_hover = ""
 	queue_redraw()
@@ -66,6 +68,26 @@ func _uv_at(local: Vector2) -> Vector2:
 	var chart := _chart()
 	var crop := _source_uv()
 	return crop.position+(local-chart.position)/chart.size*crop.size
+
+func player_foot_screen()->Vector2:
+	return get_global_transform_with_canvas()*_map_point(player_uv)
+
+func _player_badge(point:Vector2)->Rect2:
+	if player_art==null:return Rect2()
+	var width:=clampf(size.x*.046,29,43)
+	var extent:=Vector2(width,width*player_art.get_height()/player_art.get_width())
+	return Rect2(point-extent*Vector2(.5,.92),extent)
+
+func player_badge_screen()->Rect2:
+	if not visible or current!=Meadows.LOCATION_ID or current not in discovered:return Rect2()
+	var badge:=_player_badge(_map_point(player_uv))
+	return get_global_transform_with_canvas()*badge if _chart().encloses(badge) else Rect2()
+
+func pointer_uv(screen:Vector2)->Vector2:
+	var point:=get_global_transform_with_canvas().affine_inverse()*screen
+	if current!=Meadows.LOCATION_ID or current not in discovered or not _chart().has_point(point):return Vector2.INF
+	var uv:=_uv_at(point)
+	return (uv-MEADOW_AREA.position)/MEADOW_AREA.size if MEADOW_AREA.has_point(uv) else Vector2.INF
 
 func _pin(_unused: Rect2,id: String) -> Vector2:
 	return _map_point(PUBLIC_ATLAS.get(id,[Vector2.ZERO])[0])
@@ -163,11 +185,10 @@ func _draw() -> void:
 			draw_string(FONT,plaque.position+Vector2(7,16),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,PANEL_INK)
 	if current == Meadows.LOCATION_ID and current in discovered and player_art != null:
 		var point := _map_point(player_uv)
-		var width := clampf(size.x*.046,29,43)
-		var extent := Vector2(width,width*player_art.get_height()/player_art.get_width())
-		var badge := Rect2(point-extent*Vector2(.5,.92),extent)
+		if dragged_foot.is_finite():point=get_global_transform_with_canvas().affine_inverse()*dragged_foot
+		var badge := _player_badge(point)
 		if chart.encloses(badge):
-			draw_ellipse_marker(point,width*.37)
+			draw_ellipse_marker(point,badge.size.x*.37)
 			draw_texture_rect(player_art,badge,false)
 	for id in ["minus","plus","close"]:
 		var bounds := _button_rect(id)
