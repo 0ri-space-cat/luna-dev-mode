@@ -112,7 +112,7 @@ static func make(w: Node) -> Dictionary:
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i]} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,
-		"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"breakables":w.breakable_terrain.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
@@ -143,7 +143,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
 	elif not d.get("lantern") is bool: return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
-	if not d.get("duplication_lake",{}) is Dictionary: return false
+	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary: return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
@@ -179,6 +179,8 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	var trial: Node=load(ENTRY).instantiate()
 	trial.profile_path=path
 	trial.qa_placeholder_cat=w.qa_placeholder_cat
+	trial.qa_breakable_enabled=w.qa_breakable_enabled
+	trial.authored_breakable_rocks=w.authored_breakable_rocks
 	trial.hide()
 	tree.root.add_child(trial)
 	var ok: bool=trial.restore_meadow_profile(data)
@@ -373,6 +375,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			if d.scripts.waves.get("pending") is Dictionary: d.scripts.waves.pending.clear()
 	# Base entity restore builds and validates candidates before replacing bodies.
 	# This fresh instance is disposable if a later subsystem rejects the record.
+	if not w.breakable_terrain.restore(d.get("breakables",{})):return false
 	w.actor.remove_child(w.moon)
 	for b in w.fire.bodies.duplicate(): w.fire.untrack_body(b)
 	if not w.apply_snapshot(d.world):

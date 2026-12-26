@@ -137,6 +137,7 @@ func _stomp(source:Body,contact:Vector3,impact_speed:float) -> void:
 		if away.is_zero_approx():away=Vector2.RIGHT
 		target.apply_impulse(away*(90.0*sqrt(target._total_mass())))
 		view.knock_body_down(target,away.x if absf(away.x)>.05 else away.y)
+	view.breakable_terrain.impact(source,contact,radius)
 	_ring(center,contact.z,radius,Color("#ffe3a2"))
 	view.request_stomp_tremor(center,source.body_size,source._total_mass(),impact_speed)
 
@@ -146,6 +147,8 @@ func _ring(point:Vector2,height:float,radius:float,tint:Color) -> void:
 	queue_redraw()
 
 func _process(dt:float) -> void:
+	if not is_instance_valid(view) or not view.pause_world.mode.is_empty():return
+	view.breakable_terrain.tick(view.world_clock.sim_delta(dt))
 	if _rings.is_empty():return
 	for ring in _rings:ring.age=float(ring.age)+view.world_clock.sim_delta(dt)
 	for i in range(_rings.size()-1,-1,-1):

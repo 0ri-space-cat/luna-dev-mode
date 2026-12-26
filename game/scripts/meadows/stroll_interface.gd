@@ -8,6 +8,11 @@ const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 var module_runtime:ModuleRuntime
+const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
+var breakable_terrain:=BreakableTerrain.new()
+@export var qa_breakable_enabled:=false
+## Level-authored terrain entries: id, location, bounds, texture.
+@export var authored_breakable_rocks:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
@@ -268,6 +273,12 @@ func _ready() -> void:
 	module_runtime=ModuleRuntime.new()
 	layer.add_child(module_runtime)
 	module_runtime.setup(self)
+	breakable_terrain.setup(self)
+	for rock:Dictionary in authored_breakable_rocks:
+		if not rock.get("id") is String or not rock.get("location") is String or not rock.get("bounds") is Rect2 or not rock.get("texture") is Texture2D or not breakable_terrain.register_rock(rock.id,rock.location,rock.bounds,rock.texture):
+			push_error("Invalid authored breakable terrain: %s"%rock.get("id",""))
+	if developer_demo and (qa_breakable_enabled or "--qa-breakable" in OS.get_cmdline_user_args()):
+		breakable_terrain.register_rock("MEADOW_BREAKABLE_TEST",LevelID,Rect2(680,380,54,30),preload("res://assets/meadows_slice/ui/remote/props/stone.webp"))
 	world_clock.set_time_of_day(800.0)
 	world_clock.affects_luna=true # Until the player discovers the hourglass hack.
 	daylight = Daylight.new()
