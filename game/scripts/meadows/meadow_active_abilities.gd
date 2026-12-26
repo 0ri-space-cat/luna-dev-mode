@@ -6,6 +6,13 @@ const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 const TONGUE:="STICKY_TONGUE"
+const WIND:="GUST"
+const Gust=preload("res://scripts/skeleton/alchemy_gust_2d.gd")
+const Effect=preload("res://scripts/meadows/element_vfx.gd")
+const WIND_DURATION:=.53
+const WIND_POWER:=18
+const WIND_REACH:=205.0
+var gust:Gust
 const EXTEND:=.13
 const PULL:=.36
 const RETRACT:=.17
@@ -19,13 +26,24 @@ func setup(owner:Node,modules:Node)->void:
 	world=owner
 	runtime=modules
 	z_index=3
+	gust=Gust.new()
+	gust.home=world
+	add_child(gust)
+	gust.hide() # Use the approved shared wind ribbon, not the debug streaks.
 
-static func supports(id:String)->bool:return id==TONGUE
+static func supports(id:String)->bool:return id in [TONGUE,WIND]
 func busy()->bool:return not actions.is_empty()
 func active_id(body:Body)->String:
-	return TONGUE if is_instance_valid(body) and runtime.active(body,TONGUE) else ""
+	if not is_instance_valid(body):return ""
+	# Luna has one stamp; external callers choose the explicit property.
+	if supports(body.temporary_ability) and runtime.active(body,body.temporary_ability):return body.temporary_ability
+	for ability in [TONGUE,WIND]:
+		if runtime.active(body,ability):return ability
+	return ""
 func progress(body:Body)->float:
-	return clampf(float(actions.get(body.entity_id,{}).get("age",DURATION))/DURATION,0.0,1.0) if is_instance_valid(body) else 1.0
+	if not is_instance_valid(body) or not actions.has(body.entity_id):return 1.0
+	var row:Dictionary=actions[body.entity_id]
+	return clampf(float(row.age)/(WIND_DURATION if row.ability==WIND else DURATION),0.0,1.0)
 
 func _body_available(body:Body)->bool:
 	return is_instance_valid(body) and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0 and not body.has_meta(&"temporal_discrete") and not body.has_meta(&"antimemetic_fixed")
@@ -33,7 +51,7 @@ func _body_available(body:Body)->bool:
 func _can_source(body:Body,ability:String)->bool:
 	return _body_available(body) and world.entities.get_entity(body.entity_id)==body and runtime.active(body,ability) and body._can_act() and body.motion.grounded and not Fall.active(body)
 
-func _target_ok(source:Body,target:Body)->bool:
+func _target_ok(source:Body,target:Body,ability:=TONGUE)->bool:
 	if not _body_available(target) or world.entities.get_entity(target.entity_id)!=target or target==source or target.get_world_location_id()!=source.get_world_location_id() or not target.is_visible_in_tree():return false
 	if not runtime.living(target) and not target.get_parameter("pickable"):return false
 	if target.magic_stasis_remaining>0 or target.world_motion_scale<=0.0:return false
@@ -41,22 +59,26 @@ func _target_ok(source:Body,target:Body)->bool:
 	if is_instance_valid(art) and not art.is_visible_in_tree():return false
 	var offset:=target.position-source.position
 	var h:=target.motion.elevation-source.motion.elevation
-	if absf(h)>40.0 or Vector3(offset.x,offset.y,h).length()>clampf(REACH*sqrt(source.body_size),108.0,300.0):return false
+	if absf(h)>40.0 or Vector3(offset.x,offset.y,h).length()>clampf((WIND_REACH if ability==WIND else REACH)*sqrt(source.body_size),108.0,300.0):return false
 	var start:=Vector3(source.position.x,source.position.y,source.motion.elevation+source.body_height()*.52)
 	var end:=Vector3(target.position.x,target.position.y,target.motion.elevation+target.body_height()*.4)
 	return Body.segment_clears_walls(start,end,source.walls)
 
 # Exact physical body, real range, no free auto-aim or hidden target discovery.
 func request(source:Body,ability:String,target:Body)->bool:
-	if not supports(ability) or not _can_source(source,ability) or actions.has(source.entity_id) or not _target_ok(source,target):return false
+	if not supports(ability) or not _can_source(source,ability) or actions.has(source.entity_id) or not _target_ok(source,target,ability):return false
 	if source.world_motion_scale<=0.0 or not world.pause_world.mode.is_empty():return false
 	if target.position.distance_to(source.position)<source.foot_radius()+target.foot_radius()+3.0:return false
 	# The goal is to retrieve a real item or small creature, not teleport or
 	# yoink gigantic fixed objects. Heavy mobile targets resist the pull.
-	if target._total_mass()>source._total_mass()*8.0:return false
+	if ability==TONGUE and target._total_mass()>source._total_mass()*8.0:return false
 	var delta:=source.position.direction_to(target.position)
 	source.set_meta(&"module_aim",delta)
-	actions[source.entity_id]={"source":weakref(source),"target":weakref(target),"ability":ability,"age":0.0,"retract_from":1.0,"hit":false,"last":_target_pin(target),"scope":source.get_world_location_id()}
+	actions[source.entity_id]={"source":weakref(source),"target":weakref(target),"ability":ability,"age":0.0,"retract_from":1.0,"hit":false,"last":_target_pin(target),"scope":source.get_world_location_id(),"heading":delta}
+	if ability==WIND:
+		var fx:=Effect.new()
+		add_child(fx)
+		actions[source.entity_id].fx=fx
 	queue_redraw()
 	return true
 
@@ -68,7 +90,7 @@ func request_player(screen:Vector2)->bool:
 	var gap:=INF
 	for id in world.entities.list_ids():
 		var target:Body=world.entities.get_entity(id)
-		if not world._hack_body_visible(target) or not _target_ok(source,target):continue
+		if not world._hack_body_visible(target) or not _target_ok(source,target,ability):continue
 		var rect:Rect2=world._hack_pick_rect(target)
 		if rect.has_area() and rect.has_point(screen) and screen.distance_squared_to(rect.get_center())<gap:
 			best=target
@@ -78,6 +100,10 @@ func request_player(screen:Vector2)->bool:
 func _end(id:String)->void:
 	var body:Body=actions[id].source.get_ref()
 	if is_instance_valid(body):body.remove_meta(&"module_aim")
+	var fx:Node=actions[id].get("fx")
+	if is_instance_valid(fx):
+		fx.hide()
+		fx.queue_free()
 	actions.erase(id)
 	queue_redraw()
 
@@ -97,6 +123,9 @@ func tick(dt:float)->void:
 		# Clock/hack pause never advances the visual or grants delayed hits.
 		var step:=dt*source.motion_time_scale()
 		if step<=0.0:continue
+		if row.ability==WIND:
+			_tick_wind(id,row,source,target,step)
+			continue
 		var before:float=row.age
 		row.age=minf(DURATION,before+step)
 		var valid_target:=is_instance_valid(target) and _target_ok(source,target)
@@ -122,6 +151,49 @@ func tick(dt:float)->void:
 		if row.age>=DURATION:_end(id)
 	queue_redraw()
 
+# The same physical cone as wand wind, but with its own source, no wand
+# cooldown/mana or sprite animation. One hit per release and no cross-room push.
+func _wind_eligible(body:Body,source:Body)->bool:
+	return _body_available(body) and body!=source and body.get_world_location_id()==source.get_world_location_id() and body.is_visible_in_tree() and body.world_motion_scale>0.0 and body.magic_stasis_remaining<=0.0 and (runtime.living(body) or body.get_parameter("pickable")) and body._total_mass()<=maxf(4.0,source._total_mass()*4.0)
+
+func _tick_wind(id:String,row:Dictionary,source:Body,target:Body,step:float)->void:
+	row.age=minf(WIND_DURATION,float(row.age)+step)
+	var fx:Effect=row.fx
+	if not row.hit:
+		if not _target_ok(source,target,WIND) or source.position.distance_to(target.position)<source.foot_radius()+target.foot_radius()+3.0:
+			_end(id)
+			return
+		row.heading=source.position.direction_to(target.position)
+		source.set_meta(&"module_aim",row.heading)
+		if row.age<EXTEND:
+			var pin:=to_local(mouth_pin(source))
+			fx.present(Effect.Element.WIND,pin,pin+Vector2(row.heading)*20.0,row.age/EXTEND,0.0,-1.0)
+			return
+		row.hit=true
+		var origin:=Vector3(source.position.x,source.position.y,source.motion.elevation+10.0)
+		var heading:Vector2=row.heading
+		var reach:=clampf(WIND_REACH*sqrt(source.body_size),108.0,300.0)
+		var ray:=Vector3(heading.x,heading.y,0.0)*reach
+		var limit:=1.0
+		if not Body.segment_clears_walls(origin,origin+ray,source.walls):
+			var blocked:=1.0
+			limit=0.0
+			for i in 12:
+				var probe:=(blocked+limit)*.5
+				if Body.segment_clears_walls(origin,origin+ray*probe,source.walls):limit=probe
+				else:blocked=probe
+		var struck:=gust.release_at(origin,heading,source,WIND_POWER,reach,1.0,true,_wind_eligible.bind(source))
+		row.origin=to_local(mouth_pin(source))
+		row.end=to_local(world.layer.to_global(source.position+heading*reach*limit-Vector2(0,origin.z)))
+		for body in struck:
+			if runtime.living(body):
+				if body.has_method("react_to_spell"):body.react_to_spell("WIND",heading)
+				runtime.respond_to_attack(source,body)
+			landed.emit(WIND,source.entity_id,body.entity_id)
+	var age:=maxf(0.0,float(row.age)-EXTEND)
+	fx.present(Effect.Element.WIND,row.origin,row.end,0.0,lerpf(.2,1.0,smoothstep(0.0,.136,age)),age)
+	if row.age>=WIND_DURATION:_end(id)
+
 func _pull(source:Body,target:Body,dt:float)->void:
 	var toward:=target.position.direction_to(source.position)
 	var gap:=target.position.distance_to(source.position)-source.foot_radius()-target.foot_radius()-7.0
@@ -137,6 +209,7 @@ func _target_pin(body:Body)->Vector2:return Sockets.center(world,body)
 
 func _draw()->void:
 	for row:Dictionary in actions.values():
+		if row.ability!=TONGUE:continue
 		var source:Body=row.source.get_ref()
 		if not is_instance_valid(source) or not source.is_visible_in_tree():continue
 		var start:=to_local(mouth_pin(source))

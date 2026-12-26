@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0

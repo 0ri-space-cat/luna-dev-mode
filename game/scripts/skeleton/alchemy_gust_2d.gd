@@ -17,13 +17,17 @@ var _remaining := 0.0
 var _radial := false
 
 
-func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, reach: float = REACH, push_scale: float = 1.0, floor_ray: bool = false) -> Array[Body]:
+func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, reach: float = REACH, push_scale: float = 1.0, floor_ray: bool = false, filter: Callable = Callable()) -> Array[Body]:
 	var struck: Array[Body] = []
 	var center := Vector2(origin.x, origin.y)
 	var location: String = home._entity_location(center)
 	for identity in home.entities.list_ids():
 		var body := home.entities.get_entity(identity) as Body
-		if body == emitter or not eligible(body) or home._entity_location(body.position) != location:
+		if not is_instance_valid(body) or body == emitter or home._entity_location(body.position) != location:
+			continue
+		# A caller with another body registry may supply its own eligibility
+		# law. Existing spell and alchemy callers keep the original filter.
+		if not (bool(filter.call(body)) if filter.is_valid() else eligible(body)):
 			continue
 		var offset := body.position - center
 		var ahead := offset.dot(heading)
