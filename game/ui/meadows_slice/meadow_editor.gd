@@ -473,6 +473,27 @@ func show_tab(tab: String) -> void:
 				pending.erase(str(field.get("code_for","")))
 				pending[key]=new_text)
 			controls[key]=input
+		elif kind == "address":
+			row.custom_minimum_size.y=50
+			var input:=LineEdit.new()
+			input.name="LocationAddress"
+			input.text=str(value)
+			input.max_length=96
+			input.select_all_on_focus=true
+			input.expand_to_text_length=false
+			input.clip_contents=true
+			input.add_theme_constant_override("minimum_character_width",1)
+			input.add_theme_font_override("font",preload("res://assets/meadows_slice/ui/font/CodeMono.ttf"))
+			input.add_theme_font_size_override("font_size",11)
+			input.add_theme_color_override("font_color",Color("#f9eafb"))
+			input.add_theme_stylebox_override("normal",_relation_skin(Color("#35204f"),Color("#a389ca")))
+			input.tooltip_text=str(value)
+			row.add_child(input)
+			_layout(input,Rect2(8,25,236,23))
+			input.text_changed.connect(func(new_text:String):
+				input.tooltip_text=new_text
+				pending[key]=new_text)
+			controls[key]=input
 		elif kind == "time":
 			var input := LineEdit.new()
 			input.name = "ClockTime"

@@ -788,7 +788,11 @@ func _physics_process(dt: float) -> void:
 	var world_dt := world_clock.sim_delta(dt)
 	if is_instance_valid(ice_support) and pause_world.mode.is_empty():ice_support.tick(world_dt)
 	if is_instance_valid(duplication_lake): duplication_lake.tick(world_dt)
-	if is_instance_valid(luna_door) and luna_door.running():
+	var addressing:bool=is_instance_valid(luna_door) and luna_door.addresses.busy()
+	if addressing:
+		if is_instance_valid(click_walk):click_walk.cancel()
+		luna_door.tick(dt)
+	elif is_instance_valid(luna_door) and luna_door.running():
 		if is_instance_valid(click_walk):click_walk.cancel()
 		if not luna_door.moving_between_rooms():
 			super._physics_process(dt)
@@ -807,6 +811,12 @@ func _physics_process(dt: float) -> void:
 	var previous_drive := _route_input
 	var previous_driven := _driven
 	var previous_run := _route_run
+	# Ordinary addressed travel is a brief player-only transition: all
+	# existing locations and their clocks keep simulating underneath.
+	if addressing:
+		_route_input=Vector2.ZERO
+		_driven=true
+		_route_run=false
 	var manual := _route_input if _driven else _keyboard_movement()
 	if click_walk.active:
 		if not manual.is_zero_approx() or not _click_walk_allowed() or actor.stowed:
@@ -1219,8 +1229,8 @@ func _process(dt: float) -> void:
 	if is_instance_valid(daylight): daylight.present()
 	if is_instance_valid(duplication_lake): duplication_lake.present_wading(dt)
 	if is_instance_valid(luna_door):
-		luna_door.present()
-		if luna_door.running():
+		luna_door.present(ambient_dt)
+		if luna_door.running() and not luna_door.addresses.busy():
 			if is_instance_valid(utility_artifacts): utility_artifacts.antimemetic.present(0.0,false)
 			_sync_dark_music_inscriptions(ambient_dt,false)
 			if is_instance_valid(_underside_view) and _underside_figure_active:
@@ -1319,6 +1329,13 @@ func _body_reachable_for_drag(pointer: Vector2) -> bool:
 
 
 func _click_edit(point: Vector2) -> bool:
+	if is_instance_valid(luna_door):
+		var endpoint:=luna_door.addresses.target_at(point,false)
+		if not endpoint.is_empty():
+			if _open_address_target(endpoint,point):return true
+			if hud.active_tool() not in ["scanner","stamp","remote","laptop","tamagotchi","tamagotchi-care","portal-gun"]:
+				luna_door.addresses.use(endpoint)
+				return true
 	if is_instance_valid(duplication_lake) and duplication_lake.open_other(point): return true
 	if _open_meta_target(point):
 		return true
@@ -1392,6 +1409,18 @@ func _open_time_target(id: String, point: Vector2) -> bool:
 	_open_window(id,spec,point)
 	return true
 
+
+func _open_address_target(id:String,point:Vector2)->bool:
+	if not _time_target_allowed() or not _target.is_empty() or not is_instance_valid(luna_door):return false
+	if luna_door.addresses.target_at(point)!=id:return false
+	var spec:=target_schema(id)
+	if spec.is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor):return false
+	fire.cancel_windup()
+	_ordinary_target=false
+	_target=id
+	set_hack_backdrop(true)
+	_open_window(id,spec,point)
+	return true
 
 func _open_meta_target(point: Vector2) -> bool:
 	var id := _meta_target_at(point)
@@ -1498,6 +1527,17 @@ func _clear_target_preview() -> void:
 
 
 func _step_target_preview(pointer: Vector2, dt: float) -> void:
+	if is_instance_valid(luna_door) and _time_target_allowed() and _drag_id.is_empty():
+		var id:=luna_door.addresses.target_at(pointer)
+		var door_art:Sprite2D=luna_door.addresses.visual_for(id) if not id.is_empty() else null
+		if is_instance_valid(door_art) and door_art.is_visible_in_tree() and door_art.texture!=null:
+			if not is_instance_valid(_target_preview):
+				_target_preview=TargetPreview.new()
+				add_child(_target_preview)
+			_target_preview_id=id
+			_target_preview_clock=fposmod(_target_preview_clock+dt,_wand_preview_inks.size()*.8)
+			_target_preview.present(door_art,PinkRain.editor_ink(_target_preview_clock,_wand_preview_inks),1.0)
+			return
 	var body := _preview_body(pointer)
 	var art := _visual_for_target(body.entity_id) if is_instance_valid(body) else null
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
@@ -1673,6 +1713,11 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	# A literal address is text, including V, X, E and other normal controls.
+	# Let the focused editor field own those keystrokes; Escape still cancels.
+	if editor.visible and event is InputEventKey and _event_key(event)!=KEY_ESCAPE:
+		var address_input=editor.controls.get("TARGET_LOCATION")
+		if is_instance_valid(address_input) and address_input.has_focus():return
 	if is_instance_valid(click_walk) and click_walk.active:
 		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:click_walk.cancel()
 		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event)!=KEY_SHIFT:click_walk.cancel()
@@ -1721,6 +1766,10 @@ func _input(event: InputEvent) -> void:
 		if portals.takes_input():
 			if event is InputEventKey and event.pressed and not event.echo:
 				portals.handle_key(_event_key(event))
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_X and hud.active_tool()!="portal-gun" and is_instance_valid(luna_door) and luna_door.addresses.active() and not luna_door.addresses.nearest().is_empty() and luna_door._available():
+			luna_door.addresses.close()
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_X \
@@ -1840,6 +1889,10 @@ func _input(event: InputEvent) -> void:
 				_try_fox_interaction(false)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM:
+				if not _selected_pocket() and is_instance_valid(luna_door) and luna_door.addresses.owns_near() and luna_door._available():
+					luna_door.addresses.use(luna_door.addresses.nearest())
+					get_viewport().set_input_as_handled()
+					return
 				if is_instance_valid(duplication_lake) and duplication_lake.interact(event.shift_pressed):
 					get_viewport().set_input_as_handled()
 					return
@@ -2097,6 +2150,8 @@ func open_target(id: String) -> bool:
 	return true
 
 func _visual_for_target(id: String) -> Sprite2D:
+	if is_instance_valid(luna_door) and (id==luna_door.addresses.ROOT or id.begins_with(luna_door.addresses.PREFIX)):
+		return luna_door.addresses.visual_for(id)
 	if id=="LUNA" and _target=="LUNA" and not _ordinary_target:return moon._sprite
 	if id=="HOURGLASS" and _showcase_ground.has("hourglass"):return _showcase_ground["hourglass"]["icon"]
 	if is_instance_valid(duplication_lake):
@@ -2198,6 +2253,8 @@ func close_target() -> void:
 
 func target_schema(id: String) -> Dictionary:
 	if not can_pick_advanced():return {}
+	if is_instance_valid(luna_door) and (id==luna_door.addresses.ROOT or id.begins_with(luna_door.addresses.PREFIX)):
+		return luna_door.addresses.spec(id)
 	match id:
 		"PLAYER_CURSOR":
 			return _single("Курсор","Общее",{"id":"WINDOW_LIMIT","kind":"bool","value":window_limit})
@@ -2493,6 +2550,8 @@ func commit_target(id: String, values: Dictionary) -> bool:
 	return true
 
 func _apply_field(id:String,field:String,value:Variant)->bool:
+	if is_instance_valid(luna_door) and (id==luna_door.addresses.ROOT or id.begins_with(luna_door.addresses.PREFIX)):
+		return field=="TARGET_LOCATION" and luna_door.addresses.set_target(id,value)
 	match id:
 		"PLAYER_CURSOR":
 			if field!="WINDOW_LIMIT" or not value is bool: return false
@@ -3167,7 +3226,7 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 		if id == "hourglass":
 			_open_time_target("HOURGLASS",screen)
 		elif id == LunaDoor.ID and is_instance_valid(luna_door):
-			luna_door.enter()
+			if not _open_address_target(luna_door.addresses.ROOT,screen):luna_door.enter()
 		return
 	var item: Dictionary = _showcase_ground[id]
 	if not item["drop"].grounded or not _ground_tool_reachable(item["point"],item["drop"].elevation):
@@ -3222,6 +3281,8 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 
 
 func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carry_offset: Vector2, carry_lean: float, restoring := false) -> void:
+	if not restoring and item.has("appearance") and is_instance_valid(luna_door) and luna_door.addresses.active():
+		luna_door.addresses.close()
 	item["point"] = point
 	item["height"] = height
 	item["node"].position = point - Vector2(0,height)
@@ -3291,6 +3352,7 @@ func _pick_showcase_tool(id: String) -> bool:
 	var position_2d: Vector2 = item["point"]
 	if not _ground_tool_reachable(position_2d,item["drop"].elevation):
 		return false
+	if id==LunaDoor.ID and is_instance_valid(luna_door) and luna_door.addresses.active():luna_door.addresses.close()
 	_showcase_ground.erase(id)
 	item["node"].queue_free()
 	# The active slot is a selection, not ownership. The previous tool stays

@@ -31,6 +31,16 @@
       },
       "display_name": "Озеро дубликатов",
       "reveal_address": true
+    },
+    {
+      "id": "MEADOWS_DOOR_TEST_SESSION",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          4329,
+          4280
+        ]
+      }
     }
   ],
   "doors": [
@@ -41,6 +51,10 @@
     {
       "id": "LAKE_MEADOWS_GATE",
       "destination": "ET_MEADOWS_ART_TEST"
+    },
+    {
+      "id": "LUNA_ROOM_DOOR",
+      "destination": "MEADOWS_DOOR_TEST_SESSION"
     }
   ]
 }

@@ -19,6 +19,8 @@ const PHASE_SECONDS := .23
 const REACH := 105.0
 enum Phase { IDLE, LEAVING, IN_ROOM, RETURNING }
 
+const AddressDoors=preload("res://scripts/meadows/meadow_address_doors.gd")
+var addresses:=AddressDoors.new()
 var view: Node
 var phase: Phase = Phase.IDLE
 var in_room := false
@@ -49,6 +51,7 @@ var _room_clock := 0.0
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
 	view = owner
+	addresses.setup(self,view)
 	# A neutral, softly lit test space, not either canonical Void.
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([Color("#37264d"),Color("#171329")])
@@ -102,11 +105,11 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 
 
 func running() -> bool:
-	return phase != Phase.IDLE
+	return phase != Phase.IDLE or addresses.busy()
 
 
 func moving_between_rooms() -> bool:
-	return phase == Phase.LEAVING or phase == Phase.RETURNING
+	return phase == Phase.LEAVING or phase == Phase.RETURNING or addresses.busy()
 
 
 func owns_point(point: Vector2) -> bool:
@@ -166,6 +169,7 @@ func near_home() -> bool:
 
 
 func enter(restoring := false) -> bool:
+	if not restoring and addresses.owns_near():return addresses.use(addresses.nearest())
 	if (not restoring and not _available()) or not near_home():
 		return false
 	# A valid real return footpoint is required before committing the trip.
@@ -381,6 +385,7 @@ func near_exit() -> bool:
 
 
 func route(event: InputEvent) -> bool:
+	if addresses.busy():return true
 	if not running():
 		return false
 	if moving_between_rooms():
@@ -405,6 +410,9 @@ func route(event: InputEvent) -> bool:
 
 
 func tick(dt: float) -> void:
+	if addresses.busy():
+		addresses.tick(dt)
+		return
 	if moving_between_rooms():
 		_phase_age += dt
 		if not _transition_committed and _phase_age >= PHASE_SECONDS:
@@ -440,20 +448,24 @@ func update_camera() -> void:
 	view.cam.position = view.actor.position-Vector2(0,88)
 
 
-func present() -> void:
+func present(dt:=0.0) -> void:
+	if not addresses.busy():addresses.tick(dt)
 	if moving_between_rooms():
 		_hint.hide()
 		return
 	var item := ground_door()
-	var show := near_exit() if in_room else (not item.is_empty() and _available() and near_home())
+	var address_id:=addresses.nearest() if not in_room else ""
+	var address_row:=addresses.row_for(address_id)
+	var show := near_exit() if in_room else (_available() and (not address_row.is_empty() or (not item.is_empty() and near_home())))
 	_hint.visible = show
 	if not show:
 		return
 	var label := "E / ЛКМ  ·  Вернуться" if in_room else "E / ЛКМ  ·  Войти"
+	if not in_room and addresses.active() and view.hud.active_tool()!="portal-gun":label+="   X · Закрыть"
 	if _hint.text != label:
 		_hint.text = label
 		_hint.reset_size()
-	var sprite: Sprite2D = _room_door if in_room else item["icon"]
+	var sprite: Sprite2D = _room_door if in_room else (address_row.icon if not address_row.is_empty() else item["icon"])
 	var origin: Vector2 = sprite.get_global_transform_with_canvas().origin
 	var half_width: float = sprite.texture.get_width()*sprite.get_global_transform_with_canvas().get_scale().x*.5
 	var size := _hint.get_combined_minimum_size()
