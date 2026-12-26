@@ -10,6 +10,8 @@ const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
 var breakable_terrain:=BreakableTerrain.new()
+const IceSupport=preload("res://scripts/meadows/meadow_ice_support.gd")
+var ice_support:=IceSupport.new()
 @export var qa_breakable_enabled:=false
 ## Level-authored terrain entries: id, location, bounds, texture.
 @export var authored_breakable_rocks:Array[Dictionary]=[]
@@ -274,6 +276,8 @@ func _ready() -> void:
 	layer.add_child(module_runtime)
 	module_runtime.setup(self)
 	breakable_terrain.setup(self)
+	layer.add_child(ice_support)
+	ice_support.setup(self)
 	for rock:Dictionary in authored_breakable_rocks:
 		if not rock.get("id") is String or not rock.get("location") is String or not rock.get("bounds") is Rect2 or not rock.get("texture") is Texture2D or not breakable_terrain.register_rock(rock.id,rock.location,rock.bounds,rock.texture):
 			push_error("Invalid authored breakable terrain: %s"%rock.get("id",""))
@@ -614,7 +618,12 @@ func request_cast_at(screen: Vector2) -> bool:
 	# Input can change before the next physics tick updates the walking pose.
 	var movement := _route_input if _driven else _keyboard_movement()
 	var fallback := movement if movement.length_squared() > 0.002 else moon.locomotion_heading()
-	return fire.begin(fire.point_for_click(projected), actor.position, magic.selected, fallback)
+	var aim:=fire.point_for_click(projected)
+	var water:=Vector3.INF
+	if is_zero_approx(aim.z) and magic.selected in [1,0]:
+		water=ice_support.pointer(screen,actor.get_world_location_id())
+		if magic.selected==0 and water.is_finite() and not ice_support.frozen_at(Vector2(water.x,water.y)):water=Vector3.INF
+	return fire.begin(water if water.is_finite() else aim,actor.position,magic.selected,fallback,water.is_finite())
 
 func species_available(category: String) -> bool:
 	return category != "cat" or qa_placeholder_cat
@@ -719,6 +728,7 @@ func _physics_process(dt: float) -> void:
 		white_void.tick()
 		return
 	var world_dt := world_clock.sim_delta(dt)
+	if is_instance_valid(ice_support) and pause_world.mode.is_empty():ice_support.tick(world_dt)
 	if is_instance_valid(duplication_lake): duplication_lake.tick(world_dt)
 	if is_instance_valid(luna_door) and luna_door.running():
 		if is_instance_valid(click_walk):click_walk.cancel()

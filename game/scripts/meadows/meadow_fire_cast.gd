@@ -105,6 +105,7 @@ var _body_contact := Vector3.INF
 var _cast_facing: StringName = &"east"
 var _cast_heading := Vector2.RIGHT
 var _extended_floor := false
+var _water_contact:=Vector3.INF
 var _recovery_age := -1.0
 var _sprites := {}
 var _outlines := {} # Cached by cel texture, so an animated fox keeps its outline.
@@ -187,7 +188,7 @@ func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 	return spell_index in IMPLEMENTED and magic.selected == spell_index \
 		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(Magic.SPELLS[spell_index]["mana"])
 
-func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT) -> bool:
+func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT, water_target:=false) -> bool:
 	if not target.is_finite():
 		return false
 	var ray := Vector2(target.x, target.y) - origin
@@ -200,7 +201,7 @@ func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading:
 	aim_height = target.z
 	# A bare-floor pointer sets the heading, not a short fuse. Real creature
 	# clicks keep their resolved depth so that elevated and near bodies work.
-	_extended_floor = overlap or (is_zero_approx(aim_height) and ray.length() < MIN_FLOOR_REACH)
+	_extended_floor = not water_target and (overlap or (is_zero_approx(aim_height) and ray.length() < MIN_FLOOR_REACH))
 	if _extended_floor:
 		aim = origin + _cast_heading * MIN_FLOOR_REACH
 		if overlap:
@@ -315,6 +316,7 @@ func _release(world: Node, tip: Vector2) -> float:
 	_reacted = false
 	_receiver = null
 	_body_contact = Vector3.INF
+	_water_contact=Vector3.INF
 	electric.home = world
 	_air_age = 0.0
 	_head = origin - Vector2(0, height)
@@ -353,6 +355,11 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot.hit_body = _find_body
 	shot.landed = _apply_contact
 	shot.effects = [{"id": spell["effect"], "value": world.magic.power(element)}]
+	# Same physical ice law as a natural emitter, activated only by actual
+	# water contact (never by clicking an arbitrary decorative water plate).
+	if element in [Effect.Element.ICE,Effect.Element.FIRE]:
+		shot.reacts_with_water=true
+		shot.hit_water=_contact_water.bind(world,caster.get_world_location_id())
 	shot.flight_ended.connect(_finished)
 	add_child(shot)
 	shot._marker.hide()
@@ -388,6 +395,25 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 	terminal = &"gust"
 	impact_clock = 0.0
 
+
+func _contact_water(_effects:Array,from:Vector3,finish:Vector3,world:Node,scope:String)->bool:
+	var nearest:=INF
+	var point:=Vector3.INF
+	for water in world._water_volumes:
+		var entry:float=water.segment_entry(from,finish)
+		if not is_finite(entry) or entry>=nearest:continue
+		var p:=from.lerp(finish,entry)
+		# Nudge the numerical boundary toward the actual water interior;
+		# use the real free surface, even when the bolt lands slightly below.
+		var flat:=Vector2(p.x,p.y).clamp(water.bounds.position+Vector2(.01,.01),water.bounds.end-Vector2(.01,.01))
+		if world._entity_location(flat)!=scope:continue
+		if element==Effect.Element.FIRE and not world.ice_support.frozen_at(flat):continue
+		nearest=entry
+		point=Vector3(flat.x,flat.y,water.surface)
+	if not point.is_finite():return false
+	var result:bool=world.ice_support.freeze(point,scope) if element==Effect.Element.ICE else world.ice_support.melt(point,scope)
+	if result:_water_contact=point
+	return result
 
 func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Array) -> Node:
 	var found: Node
@@ -451,9 +477,9 @@ func _finished(reason: StringName, p: Vector3, body: Node) -> void:
 	terminal = reason
 	_receiver = body
 	last_receiver = StringName(body.entity_id) if is_instance_valid(body) else &""
-	var point := _body_contact if reason == &"body" and _body_contact.is_finite() else p
+	var point := _body_contact if reason == &"body" and _body_contact.is_finite() else (_water_contact if reason==&"water" and _water_contact.is_finite() else p)
 	impact_pos = Vector2(point.x, point.y - point.z)
-	if reason in [&"body", &"wall", &"ground"]:
+	if reason in [&"body", &"wall", &"ground", &"water"]:
 		impact_clock = 0.0
 	else:
 		fx.clear()

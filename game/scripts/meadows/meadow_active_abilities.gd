@@ -40,7 +40,7 @@ func active_id(body:Body)->String:
 	if not is_instance_valid(body):return ""
 	# Luna has one stamp; external callers choose the explicit property.
 	if supports(body.temporary_ability) and runtime.active(body,body.temporary_ability):return body.temporary_ability
-	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT]:
+	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST]:
 		if runtime.active(body,ability):return ability
 	return ""
 func progress(body:Body)->float:
@@ -107,7 +107,31 @@ func request_player(screen:Vector2)->bool:
 		if rect.has_area() and rect.has_point(screen) and screen.distance_squared_to(rect.get_center())<gap:
 			best=target
 			gap=screen.distance_squared_to(rect.get_center())
-	return is_instance_valid(best) and request(source,ability,best)
+	if is_instance_valid(best):return request(source,ability,best)
+	if ability in [Elemental.FROST,Elemental.FIRE]:
+		var water:Vector3=world.ice_support.pointer(screen,source.get_world_location_id())
+		return request_water(source,ability,water)
+	return false
+
+# Explicit water target: no invisible target entity and no false inventory item.
+func _water_ok(source:Body,ability:String,target:Vector3)->bool:
+	if ability not in [Elemental.FROST,Elemental.FIRE] or not target.is_finite():return false
+	var point:=Vector2(target.x,target.y)
+	var real:Vector3=world.ice_support.water_at(point,source.get_world_location_id())
+	if not real.is_finite() or absf(real.z-target.z)>.1:return false
+	if ability==Elemental.FIRE and not world.ice_support.frozen_at(point):return false
+	var start:=Elemental.point(source,.52)
+	if Vector2(start.x,start.y).distance_to(point)<source.foot_radius()+4.0 or start.distance_to(target)>clampf(REACH*sqrt(source.body_size),108.0,300.0):return false
+	return Body.segment_clears_walls(start,target,source.walls)
+
+func request_water(source:Body,ability:String,target:Vector3)->bool:
+	if not _can_source(source,ability) or actions.has(source.entity_id) or source.world_motion_scale<=0.0 or not world.pause_world.mode.is_empty() or not _water_ok(source,ability,target):return false
+	var heading:=source.position.direction_to(Vector2(target.x,target.y))
+	source.set_meta(&"module_aim",heading)
+	var fx:=Effect.new()
+	add_child(fx)
+	actions[source.entity_id]={"source":weakref(source),"target":null,"water":target,"ability":ability,"age":0.0,"hit":false,"scope":source.get_world_location_id(),"heading":heading,"fx":fx}
+	return true
 
 func _end(id:String)->void:
 	var body:Body=actions[id].source.get_ref()
@@ -132,7 +156,7 @@ func tick(dt:float)->void:
 	for id:String in actions.keys():
 		var row:Dictionary=actions[id]
 		var source:Body=row.source.get_ref()
-		var target:Body=row.target.get_ref()
+		var target:Body=row.target.get_ref() if row.target!=null else null
 		if not _can_source(source,row.ability) or source.get_world_location_id()!=row.scope:
 			_end(id)
 			continue
@@ -216,6 +240,7 @@ func _tick_wind(id:String,row:Dictionary,source:Body,target:Body,step:float)->vo
 func _effect_receiver(body:Body,ability:String)->bool:
 	if not _body_available(body) or body.world_motion_scale<=0.0 or body.magic_stasis_remaining>0.0 or not body.is_visible_in_tree():return false
 	if ability==Elemental.FIRE:return runtime.living(body) or Thermal.accepts_inactive(body,"PYRO")
+	if ability==Elemental.FROST:return Thermal.can_chill(body)
 	return runtime.living(body) or Electric.is_conductor(body)
 
 func _effect_blocker(body:Body)->bool:
@@ -232,17 +257,23 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 	row.age=minf(end_time,previous+step)
 	var kind:=Elemental.kind(ability)
 	if not row.has("from"):
-		if not _target_ok(source,target,ability) or source.position.distance_to(target.position)<source.foot_radius()+target.foot_radius()+3.0:
-			_end(id)
-			return
-		row.heading=source.position.direction_to(target.position)
+		if row.has("water"):
+			if not _water_ok(source,ability,row.water):
+				_end(id)
+				return
+			row.heading=source.position.direction_to(Vector2(row.water.x,row.water.y))
+		else:
+			if not _target_ok(source,target,ability) or source.position.distance_to(target.position)<source.foot_radius()+target.foot_radius()+3.0:
+				_end(id)
+				return
+			row.heading=source.position.direction_to(target.position)
 		source.set_meta(&"module_aim",row.heading)
 		var muzzle:=to_local(mouth_pin(source))
 		if row.age<Elemental.WINDUP:
 			fx.present(kind,muzzle,muzzle+Vector2(row.heading)*16.0,float(row.age)/Elemental.WINDUP,0.0,-1.0)
 			return
 		row.from=Elemental.point(source,.52)
-		row.to=Elemental.point(target,.4)
+		row.to=row.water if row.has("water") else Elemental.point(target,.4)
 		row.head=row.from
 		row.origin=muzzle
 		row.impact=-1.0
@@ -265,15 +296,22 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 					row.reacted=reaction.reacted
 					if reaction.hurt:world._remember_creature_health(receiver)
 					if reaction.hostile:runtime.respond_to_attack(source,receiver)
+				elif ability==Elemental.FROST:
+					var prior:Dictionary=receiver.thermal_state.duplicate()
+					Thermal.apply(receiver,"ICE",int(Elemental.POWER[ability]))
+					row.reacted=prior!=receiver.thermal_state
+					if row.reacted:runtime.respond_to_attack(source,receiver)
 				else:
 					var discharge:Electric=row.discharge
 					discharge.pulse(receiver,receiver.position,null,int(Elemental.POWER[ability]),source,_chain_receiver.bind(source))
 					row.reacted=true
 					runtime.respond_to_attack(source,receiver)
-				if receiver.has_method("react_to_spell"):receiver.react_to_spell("PYRO" if ability==Elemental.FIRE else "ELECTRO",row.heading)
+				if receiver.has_method("react_to_spell"):receiver.react_to_spell("PYRO" if ability==Elemental.FIRE else ("ICE" if ability==Elemental.FROST else "ELECTRO"),row.heading)
 				if row.reacted:landed.emit(ability,source.entity_id,receiver.entity_id)
+			elif not hit.stopped and row.has("water") and progress>=1.0:
+				row.reacted=world.ice_support.freeze(row.water,row.scope) if ability==Elemental.FROST else world.ice_support.melt(row.water,row.scope)
 		else:
-			if ability==Elemental.FIRE:fx.present_projectile(kind,row.origin,p,row.heading,maxf(0.0,float(row.age)-Elemental.WINDUP))
+			if ability in [Elemental.FIRE,Elemental.FROST]:fx.present_projectile(kind,row.origin,p,row.heading,maxf(0.0,float(row.age)-Elemental.WINDUP))
 			else:fx.present(kind,row.origin,p,0.0,1.0,-1.0)
 			return
 	if row.hit:
@@ -282,8 +320,9 @@ func _tick_element(id:String,row:Dictionary,source:Body,target:Body,step:float)-
 			fx.present_fire_contact(row.contact,age,row.reacted)
 		else:
 			fx.present(kind,row.origin,row.contact,0.0,1.0,age)
-			var discharge:Electric=row.discharge
-			discharge.tick(step if previous>=float(row.impact) else 0.0)
+			if ability==Elemental.BOLT:
+				var discharge:Electric=row.discharge
+				discharge.tick(step if previous>=float(row.impact) else 0.0)
 		if age>=Elemental.AFTER or row.age>=end_time:_end(id)
 
 func _pull(source:Body,target:Body,dt:float)->void:
