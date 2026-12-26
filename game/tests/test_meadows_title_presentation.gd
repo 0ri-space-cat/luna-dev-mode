@@ -54,7 +54,7 @@ func _test():
 	assert(label._captures[false].get_child(0) is TextureRect)
 	assert(label._captures[true].get_child(0) is Label)
 	while label.age<1.36:await frames(1)
-	assert(label.text==w.LevelID and not label._art.visible and label.self_modulate.a==1)
+	assert(label.text==w.LevelID and not label._art.visible and label.self_modulate.a==0 and label._overlay.material.shader==label.ID_CHROMATIC)
 	# Malformed art, palette and mode fail without mutating the live catalog.
 	var broken:Dictionary=data.duplicate(true)
 	broken.locations[0].title={"mode":"NAMED","art":"res://missing_title.png"}
