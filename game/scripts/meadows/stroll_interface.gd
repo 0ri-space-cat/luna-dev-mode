@@ -1434,8 +1434,8 @@ func _open_time_target(id: String, point: Vector2) -> bool:
 	if not _time_target_allowed() or not point.is_finite(): return false
 	if id == "CLOCK":
 		if not _drag_id.is_empty() or hud.hit(point) != id: return false
-	elif id in ["HOURGLASS","TIME_BUTTON"]:
-		var tool:="hourglass" if id=="HOURGLASS" else "time-button"
+	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN"]:
+		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun"}[id]
 		if not _time_artifact_reachable(tool) or _showcase_tool_at(point)!=tool:return false
 		# A click on the real grounded artifact, not a HUD shortcut or drag.
 		if _drag_id!=DRAG_PREVIEW_PREFIX+tool or _drag_slot!=-1:return false
@@ -2237,6 +2237,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 	if id=="LUNA" and _target=="LUNA" and not _ordinary_target:return moon._sprite
 	if id=="HOURGLASS" and _showcase_ground.has("hourglass"):return _showcase_ground["hourglass"]["icon"]
 	if id=="TIME_BUTTON" and _showcase_ground.has("time-button"):return _showcase_ground["time-button"]["icon"]
+	if id=="GRAVITY_GUN" and _showcase_ground.has("gravity-gun"):return _showcase_ground["gravity-gun"]["icon"]
 	if is_instance_valid(duplication_lake):
 		var actual := duplication_lake.visual_for(id)
 		if is_instance_valid(actual): return actual
@@ -2377,6 +2378,9 @@ func target_schema(id: String) -> Dictionary:
 		"TIME_BUTTON":
 			if not _time_artifact_reachable("time-button"):return {}
 			return _single("Кнопка времени","Время",{"id":"TIME_DIRECTION","label":"TIME_DIRECTION","caption_ru":"Направление времени","kind":"enum","value":utility_artifacts.time_direction,"choices":[{"name":"REWIND","value":"REWIND"},{"name":"FORWARD","value":"FORWARD"}]})
+		"GRAVITY_GUN":
+			if not _time_artifact_reachable("gravity-gun"):return {}
+			return _single("Гравипушка","Физика",{"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.0,"max":10.0,"step":0.1,"value":utility_artifacts.reverse_pull_threshold})
 		"BACKPACK":
 			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
 			capacity["decimal"] = _bag_capacity
@@ -2682,6 +2686,9 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			if field!="TIME_DIRECTION" or not value is String or value not in ["REWIND","FORWARD"] or not _time_artifact_reachable("time-button"):return false
 			utility_artifacts.time_direction=value
 			return true
+		"GRAVITY_GUN":
+			if field!="REVERSE_PULL_THRESHOLD" or not _time_artifact_reachable("gravity-gun"):return false
+			return utility_artifacts.set_reverse_pull_threshold(value)
 		"BACKPACK":
 			_bag_capacity = str(value)
 			_refresh_bag()
@@ -3394,6 +3401,8 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 			_open_time_target("HOURGLASS",screen)
 		elif id=="time-button":
 			_open_time_target("TIME_BUTTON",screen)
+		elif id=="gravity-gun":
+			_open_time_target("GRAVITY_GUN",screen)
 		elif id == LunaDoor.ID and is_instance_valid(luna_door):
 			if not _open_address_target(luna_door.addresses.ROOT,screen):luna_door.enter()
 		return

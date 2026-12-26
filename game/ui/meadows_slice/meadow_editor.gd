@@ -542,6 +542,7 @@ func show_tab(tab: String) -> void:
 			var decimal_room := 8 if kind == "float" else 0
 			var shift := extra + decimal_room
 			field_label.size.x -= shift + 12
+			if key == "REVERSE_PULL_THRESHOLD": _set_row_caption(row,false)
 			if extra > 0:
 				field_label.add_theme_font_size_override("font_size", 8)
 			var arcade: Dictionary = field.get("arcade",{})

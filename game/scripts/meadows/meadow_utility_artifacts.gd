@@ -74,6 +74,8 @@ var camera_locked := false
 var gravity_index := 0
 var compass_feedback := 0.0
 var camera_change := 0.0
+const DEFAULT_REVERSE_THRESHOLD:=3.0
+var reverse_pull_threshold:=DEFAULT_REVERSE_THRESHOLD
 var _pull_cooldown := 0.0
 var _scanner_hud_visible := true
 var _qa_preview := ""
@@ -448,15 +450,40 @@ func return_camera() -> void:
 	view.cam.reset_smoothing()
 
 
+func set_reverse_pull_threshold(value:Variant)->bool:
+	if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0.0 or float(value)>10.0:return false
+	reverse_pull_threshold=float(value)
+	return true
+
+
+func _pull_target(screen:Vector2,actor:Body)->Body:
+	# Gravity acts on actual visible world bodies, independently of bag access.
+	var closest:Body
+	var best:=INF
+	for id:String in view.entities.list_ids():
+		var body:=view.entities.get_entity(id) as Body
+		if not view._hack_body_visible(body) or body.get_world_location_id()!=actor.get_world_location_id():continue
+		var art:Sprite2D=view._visual_for_target(id)
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+		var rect:Rect2=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+		if not rect.has_point(screen):continue
+		var distance:=screen.distance_squared_to(rect.get_center())
+		if distance<best:
+			best=distance
+			closest=body
+	return closest
+
+
 func pull_item(screen: Vector2) -> bool:
 	if view.hud.active_tool() != "gravity-gun" or not view.tool_is_carried("gravity-gun") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
-	if _pull_cooldown > 0.0 or not screen.is_finite() or not view.hud.hit(screen).is_empty():
+	if get_tree().paused or _pull_cooldown > 0.0 or not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
 		return true
-	var body := view._body_at_screen(screen) as Body
 	var actor := view.actor as Body
-	if body == null or body.is_attached() or body.has_passenger() \
+	if not view.observer.luna_eyes_open or actor.is_attached() or actor.has_passenger() or view.world_clock.scale()<=0.0 or view.world_clock.luna_scale()<=0.0:return true
+	var body := _pull_target(screen,actor)
+	if body == null or body.is_attached() or body.has_passenger() or body.vortex_captured or body.magic_stasis_remaining>0.0 or body.sink_remaining>0.0 or body.is_alchemically_frozen() \
 			or body.get_world_location_id() != actor.get_world_location_id():
 		return true
 	var delta := actor.position - body.position
@@ -469,7 +496,10 @@ func pull_item(screen: Vector2) -> bool:
 		return true
 	var mass := body._total_mass()
 	var dir := delta.normalized()
-	var pulled := actor.apply_impulse(-dir*145.0,18.0) if mass > 3.0 \
+	var reverse:=mass/actor._total_mass()>reverse_pull_threshold
+	# A heavy flying body is not a stable anchor. No deferred force or warp.
+	if reverse and not body.motion.grounded:return true
+	var pulled := actor.apply_impulse(-dir*145.0,18.0) if reverse \
 		else body.apply_impulse(dir*115.0*mass,20.0)
 	if pulled:
 		_pull_cooldown = .30
@@ -477,7 +507,7 @@ func pull_item(screen: Vector2) -> bool:
 		view.layer.add_child(cue)
 		var item_point := body.global_position - Vector2(0,start.z)
 		var hand_point := actor.global_position - Vector2(0,end.z)
-		if mass > 3.0: cue.play_at(hand_point,item_point)
+		if reverse: cue.play_at(hand_point,item_point)
 		else: cue.play_at(item_point,hand_point)
 	return true
 
