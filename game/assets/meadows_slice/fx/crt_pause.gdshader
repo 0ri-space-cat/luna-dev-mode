@@ -45,7 +45,7 @@ void fragment() {
         float scan = 0.5 + 0.5 * sin(pixel.y * 1.570796);
         // Low-amplitude, narrow horizontal interference drifts slowly over the still scene.
         float line = roll * (0.25 + 0.75 * dropout);
-        scene = mix(scene, vec3(0.68, 0.88, 1.0), strength * 0.34);
+        scene = mix(scene, vec3(0.68, 0.88, 1.0), strength * 0.25);
         scene += strength * (grit * 0.054 - scan * 0.042 + line * 0.092);
     }
     // Split only a few signal packets; their cool fringe disappears with the kick.

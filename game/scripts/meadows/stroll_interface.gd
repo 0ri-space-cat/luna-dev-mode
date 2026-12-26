@@ -117,6 +117,7 @@ var _aim_pointer := Vector2.INF
 var window_limit := true
 var game_frame_solid := true
 var meta_host: Control
+var _hires_cursor:CanvasLayer
 var _meta_return_anchor := Vector2.INF
 var _target_preview: TargetPreview
 var _target_preview_clock := 0.0
@@ -244,6 +245,10 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	if developer_demo and get_viewport()==get_tree().root and DisplayServer.get_name()!="headless":
+		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
+		add_child(_hires_cursor)
+		_hires_cursor.setup(self)
 	click_walk=ClickWalk.new()
 	layer.add_child(click_walk)
 	click_walk.setup(self)
@@ -2245,9 +2250,9 @@ func _step_wand_sizes(dt: float) -> void:
 		_present_edit_outline(visual, _shown_body_size(edited) if is_instance_valid(edited) else 1.0, dt, _wand_preview_inks)
 	elif is_instance_valid(remote) and remote.mode == "appearance" and is_instance_valid(_fox_cel):
 		_present_edit_outline(_fox_cel, _shown_body_size(_fox), dt, Remote.EDITOR_ROSES)
-	# Use the exact same ink sampled by the outline in this frame.
+	# Glitch is a distinct, fixed cyan/magenta language; outline remains rainbow.
 	if WAND_GLITCH_ENABLED and _hack_tv and _fx.visible and editor.visible and pause_world.mode==Pause.EDITOR and hud.active_tool()=="wand" and is_instance_valid(visual):
-		_wand_glitch.present(visual,dt,PinkRain.editor_ink(_edit_size_ink_clock,_wand_preview_inks))
+		_wand_glitch.present(visual,dt)
 	else:_wand_glitch.clear()
 
 

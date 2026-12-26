@@ -1,12 +1,14 @@
 extends RefCounted
-## One target-local capture lease for wand editing. A real Sprite2D is
+## One target-local capture lease for a local digital glitch. Call present()
+## from an explicitly authorized wand or environmental anomaly trigger. A real Sprite2D is
 ## captured using its original material, live cel and world transform.
 ## No source material or sprite art is replaced, and no children are copied.
-const Wave=preload("res://assets/meadows_slice/fx/wand_wave_glitch.gdshader")
+const Wave=preload("res://assets/meadows_slice/fx/silhouette_glitch.gdshader")
 const WAIT_MIN:=2.0
 const WAIT_MAX:=5.0
-const BURST_MIN:=.20
-const BURST_MAX:=.30
+const BURST_MIN:=.36
+const BURST_MAX:=.40
+const GLITCH_CELS:=8
 const MAX_SOURCE_EDGE:=2048
 var rng:=RandomNumberGenerator.new()
 var art:Sprite2D
@@ -26,7 +28,7 @@ var _source_tint:=Color.WHITE
 func _init()->void:
 	rng.randomize()
 
-func present(target:Sprite2D,dt:float,ink:Color=Color.WHITE)->void:
+func present(target:Sprite2D,dt:float)->void:
 	if not is_instance_valid(target) or not target.is_visible_in_tree() or target.texture==null:
 		clear()
 		return
@@ -43,7 +45,6 @@ func present(target:Sprite2D,dt:float,ink:Color=Color.WHITE)->void:
 		clear()
 		return
 	_sync_capture()
-	material.set_shader_parameter("contour_ink",ink)
 	if _warm_frames>0:
 		_warm_frames-=1
 		if _warm_frames>0:return
@@ -61,12 +62,12 @@ func present(target:Sprite2D,dt:float,ink:Color=Color.WHITE)->void:
 			_finish_burst()
 			return
 	var t:=clampf(phase/duration,0.,1.)
-	var envelope:=0.0
-	if t<.23:envelope=smoothstep(0.,.23,t)
-	elif t<.40:envelope=1.
-	else:envelope=1.-smoothstep(.40,1.,t)
-	material.set_shader_parameter("burst",envelope)
-	material.set_shader_parameter("scan_clock",phase)
+	var cel:=mini(GLITCH_CELS-1,floori(t*GLITCH_CELS))
+	material.set_shader_parameter("phase",(float(cel)+.5)/GLITCH_CELS)
+	# Registration jumps are rigid translations, not deformation of the body.
+	# They affect only the temporary overlay; collision and true pose stay intact.
+	var jitter:=Vector2(sin(cel*4.1),sin(cel*5.3))*Vector2(.019,.013)
+	overlay.position=art.get_rect().position+art.get_rect().size*jitter
 
 func _prepare()->void:
 	duration=rng.randf_range(BURST_MIN,BURST_MAX)
@@ -97,7 +98,7 @@ func _prepare()->void:
 	material.set_shader_parameter("sprite_tex",capture.get_texture())
 	material.set_shader_parameter("layout",rng.randf_range(1.,170.))
 	material.set_shader_parameter("strength",strength)
-	material.set_shader_parameter("burst",0.)
+	material.set_shader_parameter("phase",-1.)
 	overlay.material=material
 	_sync_capture()
 

@@ -49,7 +49,7 @@ func verify_burst(art:Sprite2D,name:String,close_mid:=false)->void:
 		t+=1
 	assert(glitch.bursts==before+1 and glitch._source_hidden)
 	assert(t>=hz*1.7)
-	assert(glitch.duration>=.20 and glitch.duration<=.30)
+	assert(glitch.duration>=.36 and glitch.duration<=.40)
 	assert(glitch.strength>=.42 and glitch.strength<=.64)
 	assert(glitch.capture.transparent_bg and glitch.capture.size.x<=2048 and glitch.capture.size.y<=2048)
 	assert(glitch.painted.texture==art.texture and glitch.painted.material==original)
@@ -58,7 +58,8 @@ func verify_burst(art:Sprite2D,name:String,close_mid:=false)->void:
 	assert(glitch.painted.flip_h==art.flip_h and glitch.painted.flip_v==art.flip_v)
 	assert(glitch.overlay.get_parent()==art and glitch.overlay.visible and is_zero_approx(art.self_modulate.a))
 	assert(w._edit_size_outline.visible and w._edit_size_outline.get_parent()==art)
-	assert(glitch.material.get_shader_parameter("contour_ink")==w._edit_size_outline.material.get_shader_parameter("ink"))
+	assert(glitch.material.shader.resource_path.ends_with("silhouette_glitch.gdshader"))
+	assert(is_equal_approx(float(glitch.material.get_shader_parameter("phase")),0.5/8.0))
 	await snap(name+"-start")
 	for i in hz:
 		if not glitch._source_hidden or glitch.phase>=glitch.duration*.34:break
@@ -170,7 +171,7 @@ func _test():
 	await frames(6)
 	open_body(born)
 	await verify_burst(born_art,"catalog-glacier")
-	print("MEADOWS WAND WAVE OK: five real targets, random intervals, exact ink, intact source material, clean close and no Remote ",root.size," @",hz)
+	print("MEADOWS WAND WAVE OK: five real targets, random intervals, eight discrete cels, intact source material, clean close and no Remote ",root.size," @",hz)
 	w.queue_free()
 	await process_frame
 	quit(0)

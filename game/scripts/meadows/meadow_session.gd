@@ -23,6 +23,7 @@ var _drag_grab := Vector2.ZERO
 var _last_frame_position := Vector2.ZERO
 var _window_velocity := Vector2.ZERO
 var _cursor_overlay := Control.new()
+var _hires_cursor:CanvasLayer
 var _cursor_clipped := false
 var _cursor_hidden_by_shell := false
 var _clipped_pointer := Vector2.ZERO
@@ -95,6 +96,10 @@ func _ready() -> void:
 	scene.profile_path=profile_path
 	mount_game(scene)
 	world.meta_host=self
+	if DisplayServer.get_name()!="headless":
+		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
+		add_child(_hires_cursor)
+		_hires_cursor.setup(world,self)
 	refresh_cursor_limit()
 	set_display_mode(Prefs.read_mode(display_path))
 	display_mode_changed.connect(func(mode: String): Prefs.write_mode(mode,display_path))
@@ -511,7 +516,7 @@ func _return_from_outside(allow_reframe:bool=false) -> void:
 	frame.grab_focus()
 
 func _paint_clipped_cursor() -> void:
-	if not _cursor_clipped: return
+	if not _cursor_clipped or is_instance_valid(_hires_cursor): return
 	var p:=_clipped_pointer
 	var pts:=PackedVector2Array([p,p+Vector2(0,19),p+Vector2(5,14),p+Vector2(10,22),p+Vector2(13,20),p+Vector2(8,12),p+Vector2(17,12)])
 	_cursor_overlay.draw_colored_polygon(pts,Color("#fff6ff"))
