@@ -251,6 +251,7 @@ func physics_tick(dt: float) -> void:
 	rewind_motion.tick(view,dt,not view.actor.stowed and view.tool_is_carried("time-button"))
 	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
 	var pace: float = view.world_clock.scale()
+	antimemetic.tick_dinosaurs(view.world_clock.sim_delta(dt))
 	var gravity := float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.0
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as SkeletonElevationBody2D

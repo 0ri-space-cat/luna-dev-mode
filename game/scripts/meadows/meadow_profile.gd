@@ -198,6 +198,7 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	trial.authored_observation_surfaces=w.authored_observation_surfaces
 	trial.authored_observation_gates=w.authored_observation_gates
 	trial.authored_static_camera_anchors.assign(w.authored_static_camera_anchors)
+	trial.authored_dinosaurs.assign(w.authored_dinosaurs)
 	trial.hide()
 	tree.root.add_child(trial)
 	var ok: bool=trial.restore_meadow_profile(data)
@@ -274,7 +275,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	var modules := {}
 	for row in states:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
-		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot"]: return false
+		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
 		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
 		for field in row.dials:
 			var dial: Variant=row.dials[field]
@@ -432,7 +433,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if id!=w.ENTITY_ID:
 			if w.DuplicationLake.is_clone_id(id) and b.record.category=="player":
 				w.duplication_lake.mount_hero(b)
-			elif b.record.category=="emot" or id==u.antimemetic.MONOLITH:
+			elif b.record.category in ["emot","emot_giant"] or id==u.antimemetic.MONOLITH:
 				u.antimemetic.mount(b)
 			elif id==Lamp.LAMP_ID:
 				u.reality_stamp.mount_lamp(b)

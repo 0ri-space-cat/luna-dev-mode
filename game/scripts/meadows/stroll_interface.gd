@@ -6,6 +6,8 @@ var ancient_console:AncientConsole
 var game_mode:=preload("res://scripts/meadows/meadow_game_mode.gd").new()
 var terminal_bank:=preload("res://scripts/meadows/yuki_bank.gd").new()
 @export var authored_console_anchors:Dictionary[String,Vector2]={}
+## Explicit level-authored invisible residents: id, point, location. No default dinosaur in the meadow.
+@export var authored_dinosaurs:Array[Dictionary]=[]
 const ClickWalk=preload("res://scripts/meadows/meadow_click_walk.gd")
 var click_walk:ClickWalk
 const MapDrag=preload("res://scripts/meadows/meadow_map_drag.gd")
@@ -696,7 +698,7 @@ func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> Enti
 
 
 func _starts_alive(category: String) -> bool:
-	return category in ["fox", "turtle", "cat", "emot"] or super._starts_alive(category)
+	return category in ["fox", "turtle", "cat", "emot", "emot_giant"] or super._starts_alive(category)
 
 func _prepare_map() -> void:
 	super._prepare_map()
@@ -752,6 +754,8 @@ func sync_location_recovery(body:EntityBody)->void:
 			body.music_interest=Vector2.INF
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
+	if category=="emot_giant":
+		return preload("res://scripts/meadows/meadow_dinosaur_body.gd").new()
 	if category == "fox":
 		var fox := FoxBody.new()
 		fox.uses_relation_cards = true
