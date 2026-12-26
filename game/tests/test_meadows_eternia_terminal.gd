@@ -25,7 +25,7 @@ func _test():
 	assert(console._eligible())
 	await submit(s,console,"timespeed 2")
 	assert(w.world_clock.scale()==2.0)
-	for line in ["TIME NIGHT\n","TIMESPEED 0","SET TIME_SPEED 9","SET TIME_SPEED NaN","TIME 20:75","SET GAME_MODE WINDOWED","HELP","SET SPEED FOX 2","SET SIZE ENTITY.FOX -1","SET SEE_INVISIBLE ENTITY.FOX ON","SPAWN CAT","SPAWN FOX 21","TP LUNA YUKI","GAMEMODE CREATIVE"]:
+	for line in ["TIME NIGHT\n","TIMESPEED 0","SET TIME_SPEED 9","SET TIME_SPEED NaN","TIME 20:75","SET GAME_MODE WINDOWED","HELP","SET SPEED FOX 2","SET SIZE ENTITY.FOX -1","SET SEE_INVISIBLE ENTITY.FOX ON","SPAWN CAT","SPAWN FOX 21","TP LUNA YUKI","GAMEMODE HARDCORE","GAMEMODE UNKNOWN","GAME_MODE WINDOWED"]:
 		console._submit(line)
 		assert(console.status_icon.text=="×",line)
 	assert(w.world_clock.scale()==2.0)

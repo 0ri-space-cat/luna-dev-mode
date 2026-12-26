@@ -125,6 +125,16 @@ var _hover_palette: Palette
 
 
 var body_visual_size := 1.0
+var _mode_opacity:=1.0
+
+# The canonical palette samples the native alpha itself. Apply opacity
+# after grading within that shader, while ordinary pose materials receive
+# the inherited CanvasItem modulation as usual.
+func set_mode_opacity(value:float)->void:
+	_mode_opacity=clampf(value,0.0,1.0)
+	modulate.a=_mode_opacity
+	palette.pose_material.set_shader_parameter("game_mode_opacity",_mode_opacity)
+	if _hover_palette!=null:_hover_palette.pose_material.set_shader_parameter("game_mode_opacity",_mode_opacity)
 
 
 func show_weightless(dt: float, lift: float) -> void:
@@ -138,6 +148,7 @@ func show_weightless(dt: float, lift: float) -> void:
 			_hover_cels.append(cel)
 		_hover_palette = Palette.new()
 		_hover_palette.pose_material.set_shader_parameter("vortex_hair",true)
+		_hover_palette.pose_material.set_shader_parameter("game_mode_opacity",_mode_opacity)
 	_hover_clock += dt
 	var bob := sin(_hover_clock * 3.0)
 	var slot := 0 if bob < 0.0 else 1

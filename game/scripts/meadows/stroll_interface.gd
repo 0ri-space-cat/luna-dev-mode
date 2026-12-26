@@ -3,6 +3,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
 var ancient_console:AncientConsole
+var game_mode:=preload("res://scripts/meadows/meadow_game_mode.gd").new()
 var terminal_bank:=preload("res://scripts/meadows/yuki_bank.gd").new()
 @export var authored_console_anchors:Dictionary[String,Vector2]={}
 const ClickWalk=preload("res://scripts/meadows/meadow_click_walk.gd")
@@ -273,6 +274,7 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	game_mode.setup(self)
 	if developer_demo and get_viewport()==get_tree().root and DisplayServer.get_name()!="headless":
 		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
 		add_child(_hires_cursor)
@@ -861,6 +863,7 @@ func _physics_process(dt: float) -> void:
 		_route_input = Vector2.ZERO
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.physics_tick(dt)
+	game_mode.tick(_route_input if _driven else _keyboard_movement())
 	super._physics_process(dt)
 	if is_instance_valid(flute):
 		flute.tick(dt)
@@ -1239,6 +1242,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	game_mode.present()
 	if is_instance_valid(ancient_console):ancient_console.tick()
 	bag_traveler.present(dt)
 	if bag_traveler.active():return
@@ -1752,6 +1756,9 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.pressed and game_mode.flight_key(event):
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(ancient_console) and ancient_console.route(event):return
 	if bag_traveler.active():
 		if bag_traveler.route(event):get_viewport().set_input_as_handled()
@@ -1876,6 +1883,9 @@ func _input(event: InputEvent) -> void:
 				# A jump immediately after V must not launch from a
 				# surface which the same input just made disappear.
 				if pause_world.mode.is_empty():_sync_observation_surfaces()
+			get_viewport().set_input_as_handled()
+			return
+		if key == KEY_SPACE and event.pressed and game_mode.flight_key(event):
 			get_viewport().set_input_as_handled()
 			return
 		if key == KEY_SPACE and event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.flight_key(event):

@@ -4,6 +4,7 @@ shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 render_mode unshaded;
 uniform vec3 meadow_ambient = vec3(1.0);
+uniform float game_mode_opacity : hint_range(0.0, 1.0) = 1.0;
 uniform vec2 cel_y = vec2(0.0, 620.0);
 uniform vec3 crown_delta = vec3(0.0);
 uniform vec3 fabric_delta = vec3(0.0);
@@ -275,4 +276,5 @@ void fragment() {
 	}
 	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, portal_world.y);
+	COLOR.a *= game_mode_opacity;
 }
