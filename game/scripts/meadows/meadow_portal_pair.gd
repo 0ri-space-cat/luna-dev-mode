@@ -544,7 +544,7 @@ func _eligible(body: Body) -> bool:
 		and not body.is_attached() and not body.has_passenger()
 
 
-func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0) -> bool:
+func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0, clearance := 0.0) -> bool:
 	var support := body.motion
 	if not is_equal_approx(ratio,1.0):
 		support = Body.ElevationMotion.new()
@@ -558,7 +558,7 @@ func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0) -> b
 		if other != null and other != body and not other.stowed and not other.ghost_phased \
 				and height < other.motion.elevation + other.body_height() \
 				and other.motion.elevation < height + body.body_height()*ratio \
-				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius()*ratio:
+				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius()*ratio+clearance:
 			return false
 	return true
 

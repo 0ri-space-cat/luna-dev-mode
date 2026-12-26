@@ -1,6 +1,7 @@
 extends RefCounted
 ## Single-line entry into the notebook's parameter bank. System verbs are
 ## deliberately separate from the enumerable fields exposed by the editor.
+const Travel = preload("res://scripts/meadows/meadow_travel.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
 const Dial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const Scope = preload("res://scripts/meadows/yuki_target_scope.gd")
@@ -16,12 +17,18 @@ var defaults := {}
 func parse(line:String, bank) -> Dictionary:
 	if line.length()>128 or "\n" in line or "\r" in line:return {}
 	var tokens:=line.to_upper().replace("\t"," ").split(" ",false)
+	if tokens.size()==3 and tokens[0] in ["TELEPORT","TP"]:
+		return {"kind":"TELEPORT","source":tokens[1],"destination":tokens[2]}
+	var anchor:=""
+	if tokens.size() in [4,5] and tokens[0]=="SPAWN" and tokens[-2]=="AT":
+		anchor=tokens[-1]
+		tokens.resize(tokens.size()-2)
 	var spawn:=_spawn.search(" ".join(tokens))
 	if spawn:
 		var raw:=spawn.get_string(2)+spawn.get_string(3)
 		var count:=1 if raw.is_empty() else int(raw)
 		if count<1 or count>20:return {}
-		return {"kind":"SPAWN","species":spawn.get_string(1),"count":count}
+		return {"kind":"SPAWN","species":spawn.get_string(1),"count":count,"anchor":anchor}
 	if tokens.size()==3 and tokens[0]=="GET":
 		var key:String=bank.field_name(tokens[1])
 		if not TYPES.has(tokens[2]) or not FIELDS.has(key):return {}
@@ -73,8 +80,14 @@ func execute(line:String, console:Control) -> String:
 		"display":
 			if is_instance_valid(view.meta_host) and view.meta_host.set_display_mode(op.value):
 				return "DISPLAY_MODE = "+view.meta_host.display_mode
+		"TELEPORT":
+			var source:=Travel.resolve(view,op.source)
+			var target:=Travel.resolve(view,op.destination)
+			if Travel.move_near(view,source,target):return "TELEPORT"
 		"SPAWN":
-			var count:int=view.utility_artifacts.summons.spawn_plain(op.species.to_lower(),op.count,defaults)
+			var anchor:=Travel.resolve(view,op.anchor) if not op.anchor.is_empty() else view.actor as Travel.Body
+			if not is_instance_valid(anchor):return ""
+			var count:int=view.utility_artifacts.summons.spawn_plain(op.species.to_lower(),op.count,defaults,anchor)
 			if count>0:return "SPAWN %s × %d"%[op.species,count]
 		"GET":
 			var key:String=FIELDS[op.field]

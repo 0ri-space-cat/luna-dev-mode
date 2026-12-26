@@ -3276,6 +3276,14 @@ func _finish_bag_drag(screen: Vector2) -> void:
 	_refresh_bag()
 
 
+# A discontinuous relocation must not count as footsteps or sweep loose
+# tools across the segment between the two endpoints.
+func reset_player_travel_trace() -> void:
+	_prev=actor.position
+	_tool_last_player_position=actor.position
+	_gait=0.0
+
+
 func _forget_item_portal_trace(body: EntityBody) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.portals.forget_traveler(body)
@@ -3333,10 +3341,11 @@ func _step_item_landings() -> void:
 				notebook.on_item_landed(body)
 
 
-func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX) -> bool:
-	if not point.is_finite() or not Ground.contains(point) or actor.position.distance_to(point) > reach_limit \
+func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX, origin:EntityBody=null) -> bool:
+	if origin==null:origin=actor
+	if not point.is_finite() or not Ground.contains(point) or origin.position.distance_to(point) > reach_limit \
 		or not body.motion._has_support(point, height, _decks, true) or not body._is_dry(point, height) \
-		or not body.fits_walls_at(point, height, body.foot_radius()) or not actor._clear_step(point, height):
+		or not body.fits_walls_at(point, height, body.foot_radius()) or not origin._clear_step(point, height):
 		return false
 	for id in entities.list_ids():
 		var other := entities.get_entity(id) as EntityBody

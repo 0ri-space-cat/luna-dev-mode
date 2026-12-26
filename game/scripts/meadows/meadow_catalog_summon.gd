@@ -42,10 +42,11 @@ func forms(encounters: Dictionary) -> Array:
 	return result
 
 
-func find_support(body_size: float = 1.0) -> Vector2:
+func find_support(body_size: float = 1.0, anchor:Body=null) -> Vector2:
+	if anchor==null:anchor=view.actor
 	var canvas: Transform2D = view.get_viewport().get_canvas_transform()
 	var visible: Rect2 = view.get_viewport_rect().grow(-46)
-	var facing: float = (canvas.affine_inverse() * view.get_viewport().get_mouse_position()-view.actor.position).angle()
+	var facing: float = (canvas.affine_inverse() * view.get_viewport().get_mouse_position()-anchor.position).angle()
 	# A pass with lateral clearance keeps the new silhouette off Luna's face.
 	# In a small nook still allow a valid point if the preferred one is blocked.
 	var fallback := Vector2.INF
@@ -54,8 +55,8 @@ func find_support(body_size: float = 1.0) -> Vector2:
 		for i: int in 12:
 			var bias := (float((i+1) >> 1) if i % 2 else -float(i >> 1))
 			var offset := Vector2.from_angle(facing+bias*TAU/12)*radius
-			var point: Vector2 = view.actor.position+offset
-			if not visible.has_point(canvas*(point-Vector2(0,30))) or not _safe(point,body_size):
+			var point: Vector2 = anchor.position+offset
+			if (anchor==view.actor and not visible.has_point(canvas*(point-Vector2(0,30)))) or not _safe(point,body_size,anchor):
 				continue
 			if absf(offset.x) >= 92.0 or offset.y >= 88.0:
 				if _clear_silhouette(point):
@@ -86,8 +87,9 @@ func allowed() -> bool:
 	return held() and not is_instance_valid(pending) 		and view.entities.count_live() < view._entity_limit()
 
 
-func _safe(point: Vector2, body_size: float = 1.0) -> bool:
-	if not view._can_drop_at(view.actor,point,0.0) or view._spawn_is_occupied(point,0.0) \
+func _safe(point: Vector2, body_size: float = 1.0, anchor:Body=null) -> bool:
+	if anchor==null:anchor=view.actor
+	if not view._can_drop_at(anchor,point,0.0,view.WandPolicy.REACH_PX,anchor) or view._spawn_is_occupied(point,0.0) \
 			or view._entity_location(point) != view.actor.get_world_location_id():
 		return false
 	var radius := Body.FOOT_RADIUS*body_size
@@ -216,7 +218,9 @@ func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed
 
 # The terminal creates an ordinary body with no donor, bank transaction
 # or discovery requirement. Keep the catalog's preview and live_id intact.
-func spawn_plain(kind:String,count:int,defaults:Dictionary)->int:
+func spawn_plain(kind:String,count:int,defaults:Dictionary,anchor:Body=null)->int:
+	if anchor==null:anchor=view.actor
+	if not is_zero_approx(anchor.motion.elevation):return 0
 	if kind not in ["fox","turtle","cat"] or not view.species_available(kind) or is_instance_valid(pending):return 0
 	if count<1 or count>20 or not view.actor.motion.grounded or view.actor.is_attached() or view.actor.has_passenger():return 0
 	var values:={"size":.8 if kind=="turtle" else 1.0,"speed":{"fox":.9,"turtle":.4,"cat":2.0}[kind]}
@@ -226,7 +230,7 @@ func spawn_plain(kind:String,count:int,defaults:Dictionary)->int:
 	var created:=0
 	for i in count:
 		if view.entities.count_live()>=view._entity_limit():break
-		var point:=find_support(values["size"])
+		var point:=find_support(values["size"],anchor)
 		if not point.is_finite():break
 		var body:=_create(kind,{"fox":"Лисичка","turtle":"Черепашка","cat":"Кошка"}[kind],point,values["size"],values.speed,&"original")
 		if body==null:break
