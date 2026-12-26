@@ -17,6 +17,8 @@ var defaults := {}
 func parse(line:String, bank) -> Dictionary:
 	if line.length()>128 or "\n" in line or "\r" in line:return {}
 	var tokens:=line.to_upper().replace("\t"," ").split(" ",false)
+	if tokens.size()==2 and tokens[0] in ["TELEPORT","TP"]:
+		return {"kind":"ADDRESS","destination":tokens[1]}
 	if tokens.size()==3 and tokens[0] in ["TELEPORT","TP"]:
 		return {"kind":"TELEPORT","source":tokens[1],"destination":tokens[2]}
 	var anchor:=""
@@ -80,10 +82,15 @@ func execute(line:String, console:Control) -> String:
 		"display":
 			if is_instance_valid(view.meta_host) and view.meta_host.set_display_mode(op.value):
 				return "DISPLAY_MODE = "+view.meta_host.display_mode
+		"ADDRESS":
+			if Travel.move_to_address(view,view.actor,op.destination):return "TELEPORT"
 		"TELEPORT":
-			var source:=Travel.resolve(view,op.source)
-			var target:=Travel.resolve(view,op.destination)
-			if Travel.move_near(view,source,target):return "TELEPORT"
+			var source:=Travel.resolve(view,op.source,true)
+			if view.route.locations.has(op.destination):
+				if Travel.move_to_address(view,source,op.destination):return "TELEPORT"
+			else:
+				var target:=Travel.resolve(view,op.destination,true)
+				if Travel.move_near(view,source,target):return "TELEPORT"
 		"SPAWN":
 			var anchor:=Travel.resolve(view,op.anchor) if not op.anchor.is_empty() else view.actor as Travel.Body
 			if not is_instance_valid(anchor):return ""

@@ -4,7 +4,7 @@ extends RefCounted
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
 
-static func resolve(view:Node, token:String) -> Body:
+static func resolve(view:Node, token:String, allow_remote:=false) -> Body:
 	var result:Body
 	for id:String in view.entities.list_ids():
 		var body:=view.entities.get_entity(id) as Body
@@ -16,23 +16,28 @@ static func resolve(view:Node, token:String) -> Body:
 		else:continue
 		if result!=null:return null
 		result=body
-	if not available(view,result):return null
+	if not available(view,result,allow_remote):return null
 	return result
 
-static func available(view:Node, body:Body)->bool:
+static func available(view:Node, body:Body, allow_remote:=false)->bool:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree():return false
 	if view.entities.get_entity(body.entity_id)!=body or body.stowed or body.is_attached() or body.has_passenger():return false
 	if not body.get_parameter("alive") or not body.motion.grounded or body.ghost_phased or body.vortex_captured:return false
 	if body.sink_remaining>0 or body.magic_stasis_remaining>0 or body.world_motion_scale<=0 or Fall.active(body):return false
 	if body.has_meta(&"temporal_discrete") or body.has_meta(&"antimemetic_fixed"):return false
 	var location:=body.get_world_location_id()
-	return not location.is_empty() and location==view.actor.get_world_location_id() and location==view._entity_location(body.position)
+	if location.is_empty() or location!=view._entity_location(body.position):return false
+	if not allow_remote:return location==view.actor.get_world_location_id()
+	# Only the two (or future loaded) ordinary regions in the physical
+	# coordinate plane. A stowed/special body is never a remote anchor.
+	return view.route.resolve_address(location,view.access.avatar_access_level).get("ok",false) and view.Ground.contains(body.position)
 
 static func move_near(view:Node, source:Body, destination:Body)->bool:
-	if source==destination or not available(view,source) or not available(view,destination):return false
+	if source==destination or not available(view,source,true) or not available(view,destination,true):return false
 	var portals=view.utility_artifacts.portals
-	if portals.takes_input() or not view._profile_quiet():return false
+	if portals.takes_input() or not view._profile_quiet() or view.luna_door.in_room:return false
 	var height:=destination.motion.elevation
+	var location:=destination.get_world_location_id()
 	var radius:=source.foot_radius()+destination.foot_radius()
 	# Prefer clearance from wandering bodies, including unseen ones. In a
 	# cramped area the normal physical footprint remains the hard limit.
@@ -41,9 +46,9 @@ static func move_near(view:Node, source:Body, destination:Body)->bool:
 			for i in 16:
 				var angle:=PI*(i%2)+TAU*floori(i*.5)/16.0
 				var point:=destination.position+Vector2.from_angle(angle)*(radius+extra)
-				if not portals._arrival_safe(source,point,height,1.0,clearance):continue
+				if not portals._arrival_safe(source,point,height,1.0,clearance,location):continue
 				if not destination._clear_step(point,height,source):continue
-				return _place(view,source,point,height)
+				return _place(view,source,point,height,location)
 	return false
 
 # A map pin is not a throw: distance and line of sight to the old
@@ -56,16 +61,39 @@ static func move_to_map_point(view:Node,source:Body,point:Vector2)->bool:
 	if not portals._arrival_safe(source,point,0.0):return false
 	return _place(view,source,point,0.0)
 
-static func _place(view:Node,source:Body,point:Vector2,height:float)->bool:
+# Exact authored address, rather than a nearby body or a map pin.
+# Only currently materialized dry world geometry can receive a body; the
+# isolated door pocket and future metaworld cannot be fabricated by typing.
+static func move_to_address(view:Node,source:Body,address:String)->bool:
+	if not available(view,source,true) or not view._profile_quiet():return false
+	if view.utility_artifacts.portals.takes_input() or view.luna_door.in_room:return false
+	var result:Dictionary=view.route.resolve_address(address,view.access.avatar_access_level)
+	if not result.get("ok",false):return false
+	var point:Vector2=result.position
+	if not point.is_finite() or not view.Ground.contains(point) or view._entity_location(point)!=address:return false
+	if not view.utility_artifacts.portals._arrival_safe(source,point,0.0,1.0,0.0,address):return false
+	return _place(view,source,point,0.0,address)
+
+static func _place(view:Node,source:Body,point:Vector2,height:float,destination_location:="")->bool:
 	if not source.motion.start_on_safe_support(point,height,source.surfaces):return false
+	var previous:=source.location_id
 	view.utility_artifacts.portals.forget_traveler(source)
 	source.position=point
+	if not destination_location.is_empty():source.location_id=destination_location
 	source.velocity=Vector2.ZERO
 	source._impulse_velocity=Vector2.ZERO
 	source.direction=Vector2.ZERO
 	source.autonomous_destination=Vector2.INF
 	source._sync_projection()
+	if not destination_location.is_empty():
+		view.sync_location_recovery(source)
 	if source==view.actor:
 		view.reset_player_travel_trace()
-		view._update_camera()
+		if not destination_location.is_empty():
+			view.utility_artifacts.rewind_motion.discard_interval()
+			if is_instance_valid(view.click_walk):view.click_walk.cancel()
+		if previous!=source.location_id:
+			if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
+			view.reset_camera_for_location()
+		else:view._update_camera()
 	return true
