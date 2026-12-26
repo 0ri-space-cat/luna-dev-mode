@@ -27,7 +27,7 @@ func begin_step() -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if not is_instance_valid(view) or not view.pause_world.mode.is_empty():
+	if not is_instance_valid(view) or not view.pause_world.mode.is_empty() or view.bag_traveler.active():
 		return
 	if is_instance_valid(view.module_runtime):view.module_runtime.after_motion(dt)
 	var bodies: Array[Body] = []

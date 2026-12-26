@@ -270,6 +270,9 @@ func invalidate_frame_crossing()->void:
 # Detect a real foot crossing the viewport boundary, not the position
 # of the mouse or a UI resize. Keep the same registered Luna and visual.
 func _check_frame_crossing() -> void:
+	if world.bag_traveler.active():
+		invalidate_frame_crossing()
+		return
 	if not is_instance_valid(world.actor) or get_tree().paused or display_mode!="WINDOWED" \
 			or _resizing_window or (world.game_frame_solid and not world.utility_artifacts.camera_locked) \
 			or (not world._can_use_scene_controls(true) and float(world.actor.get_meta("window_stagger",0.0))<=0.0) \

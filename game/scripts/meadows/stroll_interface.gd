@@ -5,6 +5,8 @@ const ClickWalk=preload("res://scripts/meadows/meadow_click_walk.gd")
 var click_walk:ClickWalk
 const MapDrag=preload("res://scripts/meadows/meadow_map_drag.gd")
 var map_drag:=MapDrag.new()
+const BagTraveler=preload("res://scripts/meadows/meadow_bag_traveler.gd")
+var bag_traveler:=BagTraveler.new()
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
@@ -361,6 +363,7 @@ func _ready() -> void:
 	else:
 		hud_layer.add_child(hud)
 	hud.setup(self)
+	bag_traveler.setup(self,hud_layer)
 	diary = Diary.new()
 	add_child(diary)
 	diary.setup(self,hud_layer)
@@ -776,6 +779,9 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if bag_traveler.active():
+		bag_traveler.tick(dt)
+		return
 	if is_instance_valid(superposition) and superposition.escaping():
 		if is_instance_valid(click_walk):click_walk.cancel()
 		superposition.tick_escape(dt)
@@ -1011,6 +1017,7 @@ func reset_camera_for_location() -> void:
 
 
 func _update_camera() -> void:
+	if bag_traveler.active():return
 	if is_instance_valid(white_void) and white_void.active:
 		white_void.update_camera()
 		return
@@ -1218,6 +1225,8 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	bag_traveler.present(dt)
+	if bag_traveler.active():return
 	# The editor runs on wall time; ambient world presentation must not.
 	var ambient_dt := dt if pause_world.mode.is_empty() else 0.0
 	if is_instance_valid(hud.location_banner) and is_instance_valid(actor):hud.location_banner.tick(self,ambient_dt)
@@ -1422,6 +1431,18 @@ func _open_address_target(id:String,point:Vector2)->bool:
 	_open_window(id,spec,point)
 	return true
 
+# A double-click with the physically unlocked cursor edits actual HUD
+# capacity or the exact empty slot. Normal taps and item drags are unchanged.
+func _open_bag_hud_target(point:Vector2)->bool:
+	if window_limit or not _time_target_allowed() or not _target.is_empty() or not _drag_id.is_empty():return false
+	var id:String=hud.hit(point)
+	if id!="BACKPACK" and not id.begins_with("BACKPACK_SLOT_"):return false
+	if id.begins_with("BACKPACK_SLOT_") and not hud.bag_open:return false
+	hud.surveying=true
+	var opened:=open_target(id)
+	hud.surveying=false
+	return opened
+
 func _open_meta_target(point: Vector2) -> bool:
 	var id := _meta_target_at(point)
 	if id.is_empty() or not _target.is_empty(): return false
@@ -1435,6 +1456,7 @@ func _open_meta_target(point: Vector2) -> bool:
 	return true
 
 func apply_window_jolt(delta_v: Vector2) -> void:
+	if bag_traveler.active():return
 	if not is_instance_valid(meta_host) or window_limit or not meta_host.desktop_unlocked() \
 			or get_tree().paused or not pause_world.mode.is_empty() \
 			or not delta_v.is_finite() or not is_instance_valid(actor) \
@@ -1690,6 +1712,8 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		bag_traveler.cancel_drag()
+		if bag_traveler.active():actor.direction=Vector2.ZERO
 		if is_instance_valid(click_walk):click_walk.cancel()
 		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 		if is_instance_valid(remote):remote.cancel_hold()
@@ -1713,6 +1737,12 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if bag_traveler.active():
+		if bag_traveler.route(event):get_viewport().set_input_as_handled()
+		return
+	if bag_traveler.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	# A literal address is text, including V, X, E and other normal controls.
 	# Let the focused editor field own those keystrokes; Escape still cancels.
 	if editor.visible and event is InputEventKey and _event_key(event)!=KEY_ESCAPE:
@@ -1935,6 +1965,9 @@ func _input(event: InputEvent) -> void:
 				elif _try_click_move(event.position):
 					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and event.double_click and _open_bag_hud_target(event.position):
+				get_viewport().set_input_as_handled()
+				return
 			if event.pressed and _open_time_target("CLOCK",event.position):
 				get_viewport().set_input_as_handled()
 				return
@@ -2177,6 +2210,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 	return null
 
 func _selection_rect(id: String, center: Vector2, visual: Sprite2D) -> Rect2:
+	if bag_traveler.active() and id=="BACKPACK_SLOT_%d"%bag_traveler.active_slot:return bag_traveler.screen_cell()
 	if is_instance_valid(visual) and visual.texture != null:
 		var frame := visual.get_rect()
 		return visual.get_global_transform_with_canvas()*frame
@@ -2215,6 +2249,7 @@ func _open_window(id: String, spec: Dictionary, near: Vector2, keep_cast_pose :=
 	editor.modulate.a=0.0
 
 func _hack_window_avoid(id: String) -> Array[Rect2]:
+	if bag_traveler.active():return []
 	var view := get_viewport_rect().size
 	var k := hud.vitals_scale(view)
 	var obstacles: Array[Rect2] = [
@@ -2596,7 +2631,7 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			return true
 	if id.begins_with("BACKPACK_SLOT_"):
 		if not value is bool:return false
-		if not backpack.set_solid(int(id.trim_prefix("BACKPACK_SLOT_")),value):return false
+		if not bag_traveler.apply_collision(int(id.trim_prefix("BACKPACK_SLOT_")),value):return false
 		hud.locked_slots.assign(backpack.broken)
 		return true
 	if id.begins_with("ITEM_"):
@@ -2623,6 +2658,7 @@ func _event_key(event: InputEventKey) -> Key:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if bag_traveler.active():return false
 	if is_instance_valid(luna_door) and luna_door.running():
 		return false
 	return is_instance_valid(actor) and actor.accepts_player_input() and (allow_air or actor.motion.grounded) \
@@ -2721,6 +2757,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	bag_traveler.cancel_drag()
 	map_drag.cancel()
 	_clear_self_hold()
 	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_hourglass_drag()
@@ -3888,7 +3925,8 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	return true
 
 # Profile operations are available only in the full F6 scene.
-func _profile_quiet(allow_map_drag:=false) -> bool:
+func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false) -> bool:
+	if not allow_bag_traveler and bag_traveler.busy():return false
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
@@ -3898,6 +3936,7 @@ func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
+	if bag_traveler.busy():return false
 	return MeadowProfile.restore(self,data)
 
 func _save_from_menu() -> void:
