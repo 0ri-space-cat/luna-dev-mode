@@ -52,7 +52,8 @@ func present(view: Node,dt: float) -> void:
 				hero.queue_redraw()
 		elif b.has_meta(&"meadow_ground_contact"):
 			var shadow: Sprite2D=b.get_meta(&"meadow_ground_contact")
-			if is_instance_valid(shadow):
+			# During capture the capsule animates the only visible shadow.
+			if is_instance_valid(shadow) and not shadow.has_meta(&"capsule_shadow_owner"):
 				shadow.self_modulate.a=1.0-smoothstep(0.0,9.0,depth)
 		var line: float=b.global_position.y-b.motion.elevation-depth
 		var rise:=0.0

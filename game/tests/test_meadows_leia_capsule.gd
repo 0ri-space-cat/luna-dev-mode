@@ -82,7 +82,7 @@ func _test() -> void:
 	assert(capsule._arc.echo.global_position.distance_to(view._fox_cel.global_position) > 1.0)
 	await _key(KEY_ESCAPE)
 	assert(not capsule.busy() and not fox.stowed and view._fox_cel.visible)
-	assert(view._fox_contact.self_modulate.a > .0)
+	assert(view._fox_contact.self_modulate.a > .0 and not view._fox_contact.has_meta(&"capsule_shadow_owner"))
 	view._resume_meadows()
 	assert(view.backpack.items.has("DONUT"))
 	view.hud.slot_selected = view.backpack.items.find("DONUT")

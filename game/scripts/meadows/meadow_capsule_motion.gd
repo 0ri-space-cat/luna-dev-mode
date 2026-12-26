@@ -109,6 +109,7 @@ func project(visual: Sprite2D, hide_original: bool, contact_shadow: Sprite2D = n
 		shadow_echo.z_index = 3
 		shadow_echo.global_transform = contact_shadow.global_transform
 		if _art_hidden:
+			_real_shadow.set_meta(&"capsule_shadow_owner",get_instance_id())
 			_real_shadow.self_modulate.a = 0.0
 		else:
 			shadow_echo.hide()
@@ -118,10 +119,15 @@ func project(visual: Sprite2D, hide_original: bool, contact_shadow: Sprite2D = n
 		echo.hide()
 
 
+func _exit_tree() -> void:
+	restore_art()
+
+
 func restore_art() -> void:
 	if _art_hidden and is_instance_valid(artist):
 		artist.visible = _art_was_visible
-	if _art_hidden and is_instance_valid(_real_shadow):
+	if _art_hidden and is_instance_valid(_real_shadow) and _real_shadow.get_meta(&"capsule_shadow_owner",0)==get_instance_id():
+		_real_shadow.remove_meta(&"capsule_shadow_owner")
 		_real_shadow.self_modulate = _shadow_tint
 	_art_hidden = false
 	if is_instance_valid(shadow_echo):
