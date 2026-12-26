@@ -1,6 +1,10 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
+var ancient_console:AncientConsole
+var terminal_bank:=preload("res://scripts/meadows/yuki_bank.gd").new()
+@export var authored_console_anchors:Dictionary[String,Vector2]={}
 const ClickWalk=preload("res://scripts/meadows/meadow_click_walk.gd")
 var click_walk:ClickWalk
 const MapDrag=preload("res://scripts/meadows/meadow_map_drag.gd")
@@ -383,7 +387,16 @@ func _ready() -> void:
 		add_child(remote)
 	if notebook_enabled and tool_showcase_enabled:
 		notebook = Notebook.new()
+		notebook._language=terminal_bank
 		notebook.setup(self,hud_layer)
+	else:
+		terminal_bank.setup(self)
+	ancient_console=AncientConsole.new()
+	hud_layer.add_child(ancient_console)
+	var console_anchors:=authored_console_anchors.duplicate()
+	if developer_demo and "--qa-ancient-console" in OS.get_cmdline_user_args():
+		console_anchors[LevelID]=_entrance
+	ancient_console.setup(self,console_anchors)
 	if tool_showcase_enabled:
 		utility_artifacts = UtilityArtifacts.new()
 		add_child(utility_artifacts)
@@ -819,7 +832,7 @@ func _physics_process(dt: float) -> void:
 	var previous_run := _route_run
 	# Ordinary addressed travel is a brief player-only transition: all
 	# existing locations and their clocks keep simulating underneath.
-	if addressing:
+	if addressing or (is_instance_valid(ancient_console) and ancient_console.visible):
 		_route_input=Vector2.ZERO
 		_driven=true
 		_route_run=false
@@ -1055,6 +1068,7 @@ func _ambient_delta(dt: float) -> float:
 
 
 func _keyboard_movement() -> Vector2:
+	if is_instance_valid(ancient_console) and ancient_console.visible:return Vector2.ZERO
 	if is_instance_valid(flute) and flute.playing:
 		return Vector2.ZERO
 	if hud.map_large or map_drag.busy():
@@ -1225,6 +1239,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(ancient_console):ancient_console.tick()
 	bag_traveler.present(dt)
 	if bag_traveler.active():return
 	# The editor runs on wall time; ambient world presentation must not.
@@ -1737,6 +1752,7 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(ancient_console) and ancient_console.route(event):return
 	if bag_traveler.active():
 		if bag_traveler.route(event):get_viewport().set_input_as_handled()
 		return
@@ -1919,6 +1935,9 @@ func _input(event: InputEvent) -> void:
 				_try_fox_interaction(false)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM:
+				if not _selected_pocket() and is_instance_valid(ancient_console) and ancient_console.try_open():
+					get_viewport().set_input_as_handled()
+					return
 				if not _selected_pocket() and is_instance_valid(luna_door) and luna_door.addresses.owns_near() and luna_door._available():
 					luna_door.addresses.use(luna_door.addresses.nearest())
 					get_viewport().set_input_as_handled()
@@ -2658,6 +2677,7 @@ func _event_key(event: InputEventKey) -> Key:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if is_instance_valid(ancient_console) and ancient_console.visible:return false
 	if bag_traveler.active():return false
 	if is_instance_valid(luna_door) and luna_door.running():
 		return false

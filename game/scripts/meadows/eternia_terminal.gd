@@ -69,6 +69,27 @@ func execute(line:String, console:Control) -> String:
 	if bank.terminal!=self:return ""
 	var op:=parse(line,bank)
 	if op.is_empty():return ""
+	return _execute_op(view,bank,op)
+
+## An ancient console is not a notebook and grants no per-body editing.
+## Both surfaces share the actual world operations, not each other's access.
+func execute_ancient(line:String, console:Control) -> String:
+	if not is_instance_valid(console) or not console.eligible():return ""
+	var view:Node=console.world
+	if view.ancient_console!=console:return ""
+	var bank=view.terminal_bank
+	if bank.terminal!=self:return ""
+	if line.length()>128 or "\n" in line or "\r" in line:return ""
+	var tokens:=line.to_upper().replace("\t"," ").split(" ",false)
+	if tokens.size()==2:
+		if tokens[0]=="TIME_OF_DAY":tokens[0]="TIME"
+		if tokens[0]=="GAME_MODE":tokens=PackedStringArray(["SET","DISPLAY_MODE",tokens[1]])
+	var op:=parse(" ".join(tokens),bank)
+	if op.is_empty() or op.kind not in ["clock","pace","display","ADDRESS","SPAWN"]:return ""
+	if op.kind=="SPAWN" and not op.anchor.is_empty():return ""
+	return _execute_op(view,bank,op)
+
+func _execute_op(view:Node,bank,op:Dictionary)->String:
 	match op.kind:
 		"clock":
 			if view._apply_field("CLOCK","TIME",op.value):return "WORLD_TIME = "+op.value
