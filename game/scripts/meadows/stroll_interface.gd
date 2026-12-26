@@ -16,6 +16,10 @@ var ice_support:=IceSupport.new()
 @export var qa_breakable_enabled:=false
 ## Level-authored terrain entries: id, location, bounds, texture.
 @export var authored_breakable_rocks:Array[Dictionary]=[]
+## Fixed initial shot per location. A level can begin with a still camera
+## and the very same camera artifact switches it to following Luna.
+## Values are world-plane camera centers; absence means ordinary follow.
+@export var authored_static_camera_anchors:Dictionary[String,Vector2]={}
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
 const BagVortex = preload("res://scripts/meadows/bag_vortex.gd")
@@ -472,6 +476,7 @@ func _ready() -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.reality_stamp.setup_lamp()
 		utility_artifacts.antimemetic.ensure_residents()
+		reset_camera_for_location()
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
@@ -906,6 +911,37 @@ func _entity_location(point: Vector2) -> String:
 	if is_instance_valid(luna_door) and luna_door.owns_point(point):
 		return LunaDoor.ROOM_ID
 	return super._entity_location(point)
+
+
+# Use the actual camera canvas, not the actor position, the HUD's logical
+# design size, the desktop frame or the player's eye state. The rectangle
+# includes the projected elevation of an observed world object.
+func external_camera_observes(bounds:Rect2,height:=0.0)->bool:
+	if not is_instance_valid(cam) or not cam.is_inside_tree() or not bounds.has_area():return false
+	if is_instance_valid(meta_host) and (meta_host.minimized or meta_host.closed):return false
+	var projected:=Rect2(bounds.position-Vector2(0,height),bounds.size)
+	var viewport_rect:=get_viewport().get_visible_rect()
+	var transform:=get_viewport().get_canvas_transform()
+	var inverse:=transform.affine_inverse()
+	var visible_world:=Rect2(inverse*viewport_rect.position,Vector2.ZERO).expand(inverse*viewport_rect.end)
+	return visible_world.intersects(projected)
+
+
+func reset_camera_for_location() -> void:
+	if not is_instance_valid(utility_artifacts) or not is_instance_valid(actor):return
+	# Establish the location's limits and zoom before locking any shot.
+	utility_artifacts.camera_locked=false
+	_update_camera()
+	var location:String=actor.get_world_location_id()
+	if authored_static_camera_anchors.has(location):
+		var anchor:Vector2=authored_static_camera_anchors[location]
+		if anchor.is_finite():
+			var half:=get_viewport_rect().size/cam.zoom*.5
+			cam.position=Vector2(_camera_axis(anchor.x,half.x,cam.limit_left,cam.limit_right),
+				_camera_axis(anchor.y,half.y,cam.limit_top,cam.limit_bottom))
+			utility_artifacts.camera_locked=true
+	cam.reset_smoothing()
+	cam.force_update_scroll()
 
 
 func _update_camera() -> void:

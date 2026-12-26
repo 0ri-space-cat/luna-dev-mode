@@ -148,7 +148,11 @@ func update_camera() -> void:
 	view.cam.zoom=Vector2.ONE*maxf(fit.x,fit.y)*1.14
 	var half: Vector2=view.get_viewport_rect().size/view.cam.zoom*.5
 	var anchor: Vector2=view.actor.position.lerp(Geometry.ART.get_center(),.22)-Vector2(0,170)
-	view.cam.position=anchor.clamp(Geometry.ART.position+half,Geometry.ART.end-half)
+	# Camera lock belongs to the actual viewport even in this room.
+	# Establish a valid frame on entering, then never silently follow.
+	if entering or not view.utility_artifacts.camera_locked:
+		view.cam.position=Vector2(view._camera_axis(anchor.x,half.x,Geometry.ART.position.x,Geometry.ART.end.x),
+			view._camera_axis(anchor.y,half.y,Geometry.ART.position.y,Geometry.ART.end.y))
 	if entering:view.cam.reset_smoothing()
 
 func _leave_camera() -> void:
@@ -210,10 +214,8 @@ func travel(to_cave: bool) -> bool:
 	dual=_controlled_count()>1
 	view._prev=destination
 	view._tool_last_player_position=destination
-	if to_cave:
-		update_camera()
-	else:
-		_leave_camera()
+	if not to_cave:_leave_camera()
+	view.reset_camera_for_location()
 	return true
 
 func _move_body(body: Body,point: Vector2) -> void:
@@ -596,6 +598,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	var target: Body=view.entities.get_entity(id)
 	if not is_instance_valid(target) or not hero_art.has(id) or not is_instance_valid(hero_art[id]) or target.stowed or not target.get_parameter("alive") or target.is_attached() or target.has_passenger():return false
 	var previous: Body=view.actor
+	var location_changed:bool=previous.get_world_location_id()!=target.get_world_location_id()
 	if together and not restoring and (previous.location_id!=target.location_id or previous.position.distance_to(target.position)>180.0):return false
 	if not restoring and target!=previous and view.projection.carried:
 		# The old hand leaves its actual wand on dry support; ownership does
@@ -626,8 +629,9 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	view.utility_artifacts.portals.reset_traveler_trace()
 	view.utility_artifacts.rewind_motion.discard_interval()
 	view.set_luna_eyes(view.observer.luna_eyes_open)
-	if inside():update_camera()
-	else:_leave_camera()
+	if not inside():_leave_camera()
+	if location_changed and not restoring:view.reset_camera_for_location()
+	elif inside():update_camera()
 	return true
 
 func recover_original() -> void:
