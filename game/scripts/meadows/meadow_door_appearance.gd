@@ -1,8 +1,8 @@
 extends Node2D
 ## Grounded magic threshold, independent of the persistent tool point and
 ## the interior/session state. The original sprite rises without distortion.
-const WORLD_HEIGHT := 342.0 # full-height opening for an unscaled Luna
-const WIDTH_FACTOR := 1.40
+const WORLD_HEIGHT := 246.0 # small clearance above the normal Luna sprite
+const WIDTH_FACTOR := 1.20
 const DURATION := .70
 const RISE_SHADER = preload("res://assets/meadows_slice/fx/luna_door_rise.gdshader")
 const LILAC := Color("#d797ff")

@@ -32,6 +32,6 @@ static func visual(id: String) -> Texture2D:
 	if id == "wand" or not (IDs.has(id) or id == "remote"):
 		return null
 	if not _visuals.has(id):
-		var source: Texture2D = PRISM if id == "prism" else load(ROOT + id + ".webp")
+		var source: Texture2D = PRISM if id == "prism" else load(ROOT + ("luna-door-compact" if id=="luna-door" else id) + ".webp")
 		_visuals[id] = SmallArt.item_texture(source)
 	return _visuals[id] as Texture2D
