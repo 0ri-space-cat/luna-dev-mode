@@ -24,6 +24,7 @@ const PAUSE_KEY_WIDTH := 82
 const PAUSE_GUIDE_FONT_SIZE := 18
 
 var title_mode := false
+var death_mode:=false
 var virtual_title := false
 var _settings := false
 var _confirm_exit := false
@@ -88,7 +89,10 @@ func _build() -> void:
 	_buttons.clear()
 	var y := 332.0 if title_mode else PAUSE_BUTTON_ORIGIN.y
 	var x := 65.0 if title_mode else PAUSE_BUTTON_ORIGIN.x
-	if _confirm_exit:
+	if death_mode:
+		if has_profile:_button("Загрузить",Vector2(x,y),278,func():load_requested.emit())
+		_button("В главное меню",Vector2(x,y+(62 if has_profile else 0)),291,func():exit_requested.emit())
+	elif _confirm_exit:
 		_button("Назад",Vector2(x,y),208,_show_exit.bind(false))
 		_button("В главное меню",Vector2(x,y+74),291,func():exit_requested.emit())
 	elif _confirm_load:
@@ -167,7 +171,18 @@ func set_status(value: String) -> void:
 	_status = value
 	_stage.queue_redraw()
 
+func open_death(profile_exists:bool)->void:
+	death_mode=true
+	has_profile=profile_exists
+	_status=""
+	_settings=false
+	_confirm_exit=false
+	_confirm_load=false
+	show()
+	_build()
+
 func open_pause() -> void:
+	death_mode=false
 	_status = ""
 	_settings = false
 	_confirm_exit = false
@@ -180,6 +195,9 @@ func _input(event: InputEvent) -> void:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 	if key != KEY_ESCAPE:
+		return
+	if death_mode:
+		get_viewport().set_input_as_handled()
 		return
 	if _confirm_exit:
 		_show_exit(false)
@@ -211,7 +229,9 @@ func _paint() -> void:
 			var rail := _step(Rect2(44,178,321,291),14)
 			_stage.draw_colored_polygon(rail,Color("#201538f5"))
 			_outline(rail,Color("#9860b8"),1)
-		if _confirm_exit:
+		if death_mode:
+			_label("КОНЕЦ ИГРЫ",Vector2(61,254),27,TEXT,true)
+		elif _confirm_exit:
 			_label("Выйти из игры?",Vector2(61,228),21,TEXT,true)
 			_label("Текущий сеанс завершится",Vector2(61,257),17,PALE)
 		elif _confirm_load:
@@ -219,7 +239,7 @@ func _paint() -> void:
 			_label("Несохранённое будет потеряно",Vector2(61,257),16,PALE)
 		else:
 			_label("ПАУЗА",Vector2(61,254),37,TEXT,true)
-		_paint_pause_guide()
+		if not death_mode:_paint_pause_guide()
 	elif _settings:
 		_paint_guide()
 	for i in _buttons.size():

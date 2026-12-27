@@ -3,6 +3,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
 var ancient_console:AncientConsole
+var player_life:=preload("res://scripts/meadows/meadow_player_life.gd").new()
 var game_mode:=preload("res://scripts/meadows/meadow_game_mode.gd").new()
 var terminal_bank:=preload("res://scripts/meadows/yuki_bank.gd").new()
 @export var authored_console_anchors:Dictionary[String,Vector2]={}
@@ -277,6 +278,7 @@ func _ready() -> void:
 	super._ready()
 	if not is_instance_valid(actor):return
 	game_mode.setup(self)
+	player_life.setup(self)
 	if developer_demo and get_viewport()==get_tree().root and DisplayServer.get_name()!="headless":
 		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
 		add_child(_hires_cursor)
@@ -798,6 +800,8 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	player_life.tick(dt)
+	if player_life.terminal:return
 	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.reconcile()
 	if bag_traveler.active():
 		bag_traveler.tick(dt)
@@ -914,6 +918,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
+	if player_life.active():moon.show_knockdown(actor,actor.motion.elevation,2)
 
 
 func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
@@ -1057,6 +1062,7 @@ func _update_camera() -> void:
 
 
 func return_to_luna() -> bool:
+	if player_life.active():return false
 	if is_instance_valid(white_void) and white_void.active:return white_void.leave()
 	if is_instance_valid(duplication_lake): duplication_lake.recover_original()
 	var returned := super.return_to_luna()
@@ -1770,6 +1776,7 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if player_life.active():return # The death menu owns its own input.
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
 		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_ESCAPE:
 			utility_artifacts.time_forward.stop()
@@ -2076,6 +2083,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	if player_life.active():return
 	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 	if not is_instance_valid(_pause_menu) or get_tree().paused:
 		return
@@ -2090,15 +2098,20 @@ func _pause_meadows() -> void:
 	_pause_menu.open_pause()
 
 
+func _open_death_menu()->void:
+	get_tree().paused=true
+	_pause_menu.open_death(MeadowProfile.has_save(profile_path))
+
 func _resume_meadows() -> void:
-	if not _pause_menu.visible:
+	if player_life.active() or not _pause_menu.visible:
 		return
 	_pause_menu.hide()
 	get_tree().paused = false
 
 
 func _exit_meadows() -> void:
-	_resume_meadows()
+	if player_life.active():get_tree().paused=false
+	else:_resume_meadows()
 	get_tree().change_scene_to_file.call_deferred("res://scenes/meadows/alpha_title.tscn")
 
 
@@ -2722,6 +2735,7 @@ func _event_key(event: InputEventKey) -> Key:
 
 
 func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
+	if player_life.active():return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
 		var subject:=utility_artifacts.time_forward.subject
 		if is_instance_valid(subject) and movement.is_finite():
@@ -4085,7 +4099,8 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	return true
 
 # Profile operations are available only in the full F6 scene.
-func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false) -> bool:
+func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false) -> bool:
+	if player_life.active() and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
 	if not allow_map_drag and map_drag.busy():return false
@@ -4097,7 +4112,7 @@ func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
-	if bag_traveler.busy():return false
+	if bag_traveler.busy() or player_life.active():return false
 	return MeadowProfile.restore(self,data)
 
 func _save_from_menu() -> void:

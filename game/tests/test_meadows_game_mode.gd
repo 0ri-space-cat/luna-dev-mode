@@ -34,7 +34,7 @@ func _test():
 	key(KEY_E)
 	await frames(4)
 	assert(c.eligible())
-	for command in ["GAMEMODE HARDCORE","GAMEMODE UNKNOWN","GAME_MODE WINDOWED","SET GAMEMODE CREATIVE"]:
+	for command in ["GAMEMODE UNKNOWN","GAME_MODE WINDOWED","SET GAMEMODE CREATIVE"]:
 		await submit(s,c,command)
 		assert(not c.last_ok and w.game_mode.mode=="ADVENTURE" and s.display_mode=="FULLSCREEN")
 	await submit(s,c,"GAMEMODE CREATIVE")
@@ -66,6 +66,10 @@ func _test():
 	assert(w.moon.modulate.a<.6 and not a.ghost_phased and a.get_parameter("gravity_scale")==gravity)
 	assert(is_equal_approx(w.moon.palette.pose_material.get_shader_parameter("game_mode_opacity"),.48))
 	assert(not book._language.parse("EVERY 1 MIN THEN GAMEMODE CREATIVE").ok)
+	await submit(s,console,"GAMEMODE HARDCORE")
+	assert(console.status_icon.text=="✓" and w.game_mode.mode=="HARDCORE" and not a.can_fly())
+	await submit(s,console,"GAMEMODE SPECTATOR")
+	assert(console.status_icon.text=="✓" and w.game_mode.mode=="SPECTATOR" and a.can_fly())
 	await submit(s,console,"TELEPORT "+Lake.ID)
 	assert(console.status_icon.text=="✓" and a.location_id==Lake.ID and w.game_mode.mode=="SPECTATOR" and a.can_fly())
 	await submit(s,console,"TELEPORT "+w.LevelID)
@@ -92,7 +96,7 @@ func _test():
 	var saved:Dictionary=Profile.make(w)
 	assert(saved.game_mode=="SPECTATOR")
 	var invalid:=saved.duplicate(true)
-	invalid.game_mode="HARDCORE"
+	invalid.game_mode="INVALID"
 	assert(not Profile.valid_envelope(invalid))
 	assert(Profile.load_scene(s,path))
 	await frames(12)

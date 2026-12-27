@@ -12,7 +12,8 @@ static func tick(world:Node,dt:float)->void:
 		var clock:float=world.world_clock.luna_delta(dt) if body==world.actor else world.world_clock.sim_delta(dt)
 		var elapsed:=clock*body.local_time_scale()
 		if elapsed<=0.0:continue
-		Thermal.tick_body(body,elapsed,true)
+		var player_damage:Callable=world.player_life.damage if body==world.actor else Callable()
+		Thermal.tick_body(body,elapsed,true,player_damage)
 		world.fire.electric.tick_body(body,elapsed)
 		if body.life_suspended_remaining>0.0:body.tick_life_suspension(elapsed)
 		body.tick_body_potions(elapsed)

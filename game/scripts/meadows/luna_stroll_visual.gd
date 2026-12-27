@@ -165,8 +165,8 @@ func locomotion_heading() -> Vector2:
 	return Vector2.from_angle(float(DIRECTIONS.find(facing)) * PI / 4.0)
 
 
-func show_knockdown(body:Node,lift:float) -> void:
-	var pose_index:=Fall.frame(body)
+func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
+	var pose_index:=settled_pose if settled_pose>=0 else Fall.frame(body)
 	if pose_index<0: return
 	visual_state="knockdown"
 	cast_pose_frame=-1

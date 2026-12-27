@@ -17,7 +17,7 @@ var defaults := {}
 func parse(line:String, bank) -> Dictionary:
 	if line.length()>128 or "\n" in line or "\r" in line:return {}
 	var tokens:=line.to_upper().replace("\t"," ").split(" ",false)
-	if tokens.size()==2 and tokens[0]=="GAMEMODE" and tokens[1] in ["CREATIVE","SPECTATOR","ADVENTURE","SURVIVAL"]:
+	if tokens.size()==2 and tokens[0]=="GAMEMODE" and tokens[1] in ["CREATIVE","SPECTATOR","ADVENTURE","SURVIVAL","HARDCORE"]:
 		return {"kind":"gamemode","value":tokens[1]}
 	if tokens.size()==2 and tokens[0] in ["TELEPORT","TP"]:
 		return {"kind":"ADDRESS","destination":tokens[1]}

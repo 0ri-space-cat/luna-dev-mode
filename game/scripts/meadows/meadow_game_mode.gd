@@ -5,7 +5,8 @@ const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const ADVENTURE:="ADVENTURE"
 const CREATIVE:="CREATIVE"
 const SPECTATOR:="SPECTATOR"
-const MODES:=[ADVENTURE,CREATIVE,SPECTATOR]
+const HARDCORE:="HARDCORE"
+const MODES:=[ADVENTURE,CREATIVE,SPECTATOR,HARDCORE]
 const CREATIVE_HEIGHT:=220.0
 const HOVER_HEIGHT:=16.0
 const TOOLS:=["catalog","laptop"]
@@ -22,7 +23,7 @@ func setup(view:Node)->void:
 
 func _luna()->Body:
 	var body:Body=world.actor
-	return body if is_instance_valid(body) and body.record!=null and body.record.category=="player" and body.get_parameter("control_source")=="PLAYER" and not body.get_parameter("ai_enabled") else null
+	return body if is_instance_valid(body) and body.record!=null and body.record.category=="player" and body.get_parameter("alive") and body.get_parameter("control_source")=="PLAYER" and not body.get_parameter("ai_enabled") else null
 
 func _clear_thrust()->void:
 	if is_instance_valid(_subject) and _owns_thrust:_subject.thrust_requested=false
@@ -39,7 +40,7 @@ func _release_subject()->void:
 	_subject=null
 
 func reconcile()->void:
-	var next:=_luna() if mode!=ADVENTURE else null
+	var next:=_luna() if mode in [CREATIVE,SPECTATOR] else null
 	if next!=_subject:
 		_release_subject()
 		_subject=next
@@ -104,13 +105,13 @@ func flight_key(event:InputEventKey)->bool:
 		return was_pressed
 	if event.echo:return _pressed
 	reconcile()
-	if mode==ADVENTURE or not _eligible():return false
+	if mode not in [CREATIVE,SPECTATOR] or not _eligible():return false
 	_pressed=true
 	return true
 
 func tick(movement:Vector2)->void:
 	reconcile()
-	if mode==ADVENTURE or not _eligible():
+	if mode not in [CREATIVE,SPECTATOR] or not _eligible():
 		cancel_input()
 		return
 	# Spectator glides slightly off the ground while moving or holding
