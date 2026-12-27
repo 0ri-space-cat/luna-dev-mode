@@ -361,6 +361,19 @@ func place_at(screen: Vector2) -> bool:
 	pending_spawn = proxy
 	return true
 
+# Same print transaction without opening or impersonating the modal UI.
+# The Rift chooses an already learned item and a physically legal screen point.
+func corrupted_print(item:String,screen:Vector2)->bool:
+	if not _can_use() or not mode.is_empty() or is_instance_valid(fx) or not _can_print(item) or not screen.is_finite() or not get_viewport().get_visible_rect().has_point(screen):return false
+	if not _placement_ok(screen,_location(screen),float(view.actor.motion.elevation)):return false
+	draft_item=item
+	mode="place"
+	if place_at(screen):return true
+	mode=""
+	draft_item=""
+	return false
+
+
 func _spawn_print(item: String,point: Vector2,height: float) -> void:
 	if not _can_print(item) or created >= MAX_CREATED or view._spawn_is_occupied(point,height) 			or not view.actor.motion._has_support(point,height,view._decks,true):
 		return

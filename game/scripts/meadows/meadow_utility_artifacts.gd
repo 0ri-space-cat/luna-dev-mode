@@ -886,19 +886,30 @@ func _tama_action(action: String) -> void:
 	if not tama_shell.visible or tama_shell.palette_open() or view.hud.active_tool() != "tamagotchi-care" \
 			or not view.tool_is_carried("tamagotchi-care") or capsule.busy():
 		return
+	apply_pet_care(action)
+	if is_instance_valid(_tama_pet()) and _tama_pet().get_parameter("alive") and int(_tama_pet().get_parameter("health"))>0 and action in ["treat","wash","sleep","play"]:
+		var pet:=_tama_pet()
+		var care:=_tama_meters(pet)
+		tama_shell.update_meters(_tama_health(pet),care.x,care.y)
+		tama_shell.react_to_care(action)
+
+
+# Shared care action for the real handheld and non-modal rift pulses.
+func apply_pet_care(action:String)->bool:
+	if view.hud.active_tool()!="tamagotchi-care" or not view.tool_is_carried("tamagotchi-care") or capsule.busy():return false
 	var pet := _tama_pet()
-	if pet == null or not pet.get_parameter("alive") or int(pet.get_parameter("health")) <= 0:
-		return
+	if pet == null or not pet.get_parameter("alive") or int(pet.get_parameter("health")) <= 0:return false
 	var care := _tama_meters(pet)
+	var before:=care
+	var hp:=int(pet.get_parameter("health"))
 	match action:
 		"treat": pet.heal_body(TAMA_FEED_HEAL)
 		"wash": care.x = minf(1.0,care.x + TAMA_WASH_ENERGY)
 		"sleep": care.x = minf(1.0,care.x + TAMA_SLEEP_ENERGY)
 		"play": care.y = minf(1.0,care.y + TAMA_PLAY_MOOD)
-		_: return
+		_: return false
 	pet.set_meta(TAMA_CARE,care)
-	tama_shell.update_meters(_tama_health(pet),care.x,care.y)
-	tama_shell.react_to_care(action)
+	return before!=care or hp!=int(pet.get_parameter("health"))
 
 
 func _tama_choose_color(part: String, palette: String) -> void:

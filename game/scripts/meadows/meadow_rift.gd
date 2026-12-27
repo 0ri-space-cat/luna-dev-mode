@@ -8,6 +8,7 @@ const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const WandPair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Tools=preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Editor=preload("res://ui/meadows_slice/meadow_editor.gd")
+const Bestiary=preload("res://ui/meadows_slice/meadow_bestiary_panel.gd")
 const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 const TearShader=preload("res://assets/meadows_slice/fx/rift_noise.gdshader")
 const InfectionShader=preload("res://assets/meadows_slice/fx/rift_infection.gdshader")
@@ -26,6 +27,8 @@ var _overlays:Dictionary={}
 var _hud_overlays:Dictionary={}
 var _bursts:Dictionary={}
 var _hack_panels:Array[Dictionary]=[]
+var _book_echo:Control
+var _book_age:=0.0
 var _last_pulse:Dictionary={}
 var _head_inside:={}
 var _drag_inside:=""
@@ -111,6 +114,7 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 
 func restore(raw:Dictionary)->void:
 	_clear_hack_panels()
+	_clear_book()
 	for glitch in _bursts.values():glitch.clear()
 	_bursts.clear()
 	_last_pulse.clear()
@@ -308,9 +312,30 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	# editors or perform recursive time jumps as an unattended side effect.
 	if not world.player_is_present() or not world._profile_quiet() or not world._can_use_scene_controls() or not world.tool_is_carried(id) or world.hud.active_tool()!=id or world.hud.bag_open or world.hud.wheel_open or world.hud.map_large or world.hud.catalog_open or world._selected_pocket():return false
 	var screen:=_random_screen(row)
+	if not world.observer.luna_eyes_open or world.utility_artifacts.has_window() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
 	match id:
+		"prism":
+			if world._pane_motion.dragging:return false
+			var before:float=world._prism_zoom_target
+			world._prism_zoom_target=lerpf(world.PRISM_ZOOM_MIN,world.PRISM_ZOOM_MAX,_rand(row))
+			if absf(before-world._prism_zoom_target)<.5:world._prism_zoom_target=world.PRISM_ZOOM_MIN if before>2. else world.PRISM_ZOOM_MAX
+			return true
+		"laptop":return _notebook_chaos(row)
+		"catalog":return _catalog_chaos(row)
+		"mia-lab":return _lab_chaos(row)
+		"luna-door":return _door_chaos(row)
+		"tamagotchi":return _capsule_chaos(row,screen)
+		"tamagotchi-care":return _care_chaos(row)
+		"bestiary":return _bestiary_chaos(row)
+		"stamp":return _stamp_chaos(row)
+		"scanner":return _scanner_chaos(row)
 		"wand":return _wand_chaos(row)
-		"portal-gun":return world.utility_artifacts.portals.place_at_screen(screen,0 if _rand(row)<.5 else 1)
+		"portal-gun":
+			var slot:=0 if _rand(row)<.5 else 1
+			for i in 12:
+				if world.utility_artifacts.portals.place_at_screen(screen,slot):return true
+				screen=_random_screen(row)
+			return false
 		"gravity-gun":return _gravity_wave(row)
 		"camera":return world.utility_artifacts.toggle_camera()
 		"compass":return world.utility_artifacts.cycle_compass()
@@ -336,12 +361,197 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 			world.utility_artifacts.time_direction="FORWARD"
 			return world.utility_artifacts.time_forward.begin()
 		"remote":
-			var candidates:Array=[]
-			for key:String in world.entities.list_ids():
-				var body:=world.entities.get_entity(key) as Body
-				if is_instance_valid(body) and body!=world.actor and body.location_id==world.actor.location_id and not body.stowed and body.position.distance_to(world.actor.position)<160.:candidates.append(body)
-			if not candidates.is_empty():return world.remote.randomize_target(candidates[mini(candidates.size()-1,floori(_rand(row)*candidates.size()))])
+			if not is_instance_valid(world.remote):return false
+			if _rand(row)<.35:
+				for item:String in ["DONUT","ALC-R12"] if _rand(row)<.5 else ["ALC-R12","DONUT"]:
+					for i in 6:
+						if world.remote.corrupted_print(item,screen):return true
+						screen=_random_screen(row)
+			for body in _nearby(row):
+				if world.remote.randomize_target(body):return true
 	return false
+
+# Choose from actual nearby visible bodies; avoid HUD, hidden ecology, and
+# bodies currently carried, stowed, or using a transition.
+func _nearby(row:Dictionary)->Array[Body]:
+	var candidates:Array[Body]=[]
+	for identity:String in world.entities.list_ids():
+		var body:=world.entities.get_entity(identity) as Body
+		if not is_instance_valid(body) or body==world.actor or not body.get_parameter("alive") or body.stowed or body.is_attached() or body.has_passenger() or not world._hack_body_reachable(body):continue
+		if body.record.category not in ["fox","turtle","cat","food","drink","prop"]:continue
+		var art:Sprite2D=world._visual_for_target(identity)
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+		if not world.get_viewport_rect().intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)):continue
+		candidates.append(body)
+	# Stable deterministic order over the registered identities, no global RNG.
+	for i in range(candidates.size()-1,0,-1):
+		var j:=floori(_rand(row)*float(i+1))
+		var tmp:=candidates[i]
+		candidates[i]=candidates[j]
+		candidates[j]=tmp
+	return candidates
+
+func _notebook_chaos(row:Dictionary)->bool:
+	if not is_instance_valid(world.notebook):return false
+	# Execute one-shot real supported language operations. Do not alter the
+	# player's saved scripts, grant new access, or script the HUD.
+	var language=world.notebook._language
+	for body in _nearby(row):
+		var actions:Array=["hop","asleep","color","speed","gravity_scale"]
+		while not actions.is_empty():
+			var key:String=actions.pop_at(floori(_rand(row)*actions.size()))
+			if not language.supports(world,body,key):continue
+			var value:Variant=true
+			match key:
+				"asleep":value=not bool(body.get_parameter(key))
+				"color":value=_rand(row)
+				"speed","gravity_scale":
+					var field:Dictionary=world.parameters.get_spec(body.record.category,key)
+					value=clampf(lerpf(.25,2.4,_rand(row)),float(field.min),float(field.max))
+					if is_equal_approx(float(body.get_parameter(key)),float(value)):continue
+			if language.apply(world,body,key,value):
+				world.notebook.runs+=1
+				return true
+	return false
+
+func _catalog_chaos(row:Dictionary)->bool:
+	var u=world.utility_artifacts
+	if not u.summons.allowed():return false
+	u._observe_fauna()
+	var forms:Array=u.summons.forms(u._encountered)
+	while not forms.is_empty():
+		var form:Dictionary=forms.pop_at(floori(_rand(row)*forms.size()))
+		var size:=snappedf(lerpf(.55,1.8,_rand(row)),.1)
+		var point:Vector2=u.summons.find_support(size)
+		if not point.is_finite():continue
+		var colors:Array=form.get("colors",[])
+		var color:String=colors[floori(_rand(row)*colors.size())].id if not colors.is_empty() else "original"
+		var tokens:Array[String]=[]
+		if _rand(row)<.35:
+			var stock:Array=u._catalog_bank_rows()
+			while not stock.is_empty():
+				var token:Dictionary=stock.pop_at(floori(_rand(row)*stock.size()))
+				if token.available:
+					tokens.append(token.id)
+					break
+		if u.summons.begin(form,color,point,{"size":size,"speed":lerpf(.4,2.5,_rand(row))},tokens):return true
+	return false
+
+func _lab_chaos(row:Dictionary)->bool:
+	var brew=world.utility_artifacts.brewing
+	if not brew.held() or brew._serial>=1000000:return false
+	# Real registered potions; chaos prints onto nearby dry free ground,
+	# never overwrites a backpack cell. Original alchemy recipe stays intact.
+	for i in 12:
+		var screen:=_random_screen(row)
+		var point:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,world.actor.motion.elevation)
+		if not world._can_drop_at(world.actor,point,world.actor.motion.elevation) or world._spawn_is_occupied(point,world.actor.motion.elevation):continue
+		var id:="BREWED_VIAL_%d"%(brew._serial+1)
+		var effect:Array=[{"id":"COLOR","hue":_rand(row),"value":18.}] if _rand(row)<.5 else [{"id":"RAINBOW","value":12.}]
+		var item:Body=world.create_meadow_consumable(id,"COLOR_VIAL",point,world.actor.motion.elevation,-1,effect)
+		if is_instance_valid(item):
+			brew._serial+=1
+			world._launch_pocket_drop(item,point,world.actor.motion.elevation,screen)
+			return true
+	return false
+
+func _door_chaos(row:Dictionary)->bool:
+	if not world.luna_door.held() or not world.luna_door._available():return false
+	for i in 12:
+		var screen:=_random_screen(row)
+		if not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():continue
+		var point:Vector2=world._tool_floor_point("luna-door",screen)
+		if point.is_finite() and world._place_showcase_tool("luna-door",point,world.actor.motion.elevation):return true
+	return false
+
+func _capsule_chaos(row:Dictionary,screen:Vector2)->bool:
+	var capsule=world.utility_artifacts.capsule
+	if capsule.occupied():
+		for i in 12:
+			if capsule.use(screen):return true
+			screen=_random_screen(row)
+		return false
+	for body in _nearby(row):
+		if not capsule._can_capture(body):continue
+		var aim:Vector2=world._hack_pick_rect(body).get_center()
+		if capsule.use(aim):return true
+	return false
+
+func _care_chaos(row:Dictionary)->bool:
+	var u=world.utility_artifacts
+	var actions:Array=["play","wash","sleep","treat"]
+	while not actions.is_empty():
+		var action:String=actions.pop_at(floori(_rand(row)*actions.size()))
+		if u.apply_pet_care(action):return true
+	return false
+
+func _stamp_chaos(row:Dictionary)->bool:
+	var stamp=world.utility_artifacts.reality_stamp
+	if stamp.current().is_empty():
+		var tokens:Array=stamp.rows()
+		while not tokens.is_empty():
+			var token:Dictionary=tokens.pop_at(floori(_rand(row)*tokens.size()))
+			if token.available and stamp.load_template(token.id):return true
+		return false
+	for body in _nearby(row):
+		if stamp.apply(body):return true
+	# No duplication of the template and never remove an active mark.
+	return stamp.unload_template()
+
+func _scanner_chaos(row:Dictionary)->bool:
+	var bank=world.utility_artifacts.module_bank
+	var holder:Node=world.ability_owner()
+	var stock:Dictionary=holder.record.get_component("ABILITY_BANK").get("instances",{})
+	for body in _nearby(row):
+		if not world.utility_artifacts.reality_stamp.Runtime.living(body) and body.entity_id!=world.utility_artifacts.reality_stamp.LAMP_ID:continue
+		var installed:Dictionary=body.record.get_component("ABILITY_SET").get("instances",{})
+		var directions:Array=[true,false] if _rand(row)<.5 else [false,true]
+		for extracting:bool in directions:
+			var tokens:Array=(installed if extracting else stock).keys()
+			while not tokens.is_empty():
+				var token:String=tokens.pop_at(floori(_rand(row)*tokens.size()))
+				if bank.move_instance(holder.entity_id,body.entity_id,token,extracting):return true
+	return false
+
+func _bestiary_chaos(row:Dictionary)->bool:
+	var u=world.utility_artifacts
+	u._observe_fauna()
+	var records:Array=u._encountered.values()
+	if records.is_empty():return false
+	_clear_book()
+	var book:=Bestiary.new()
+	u.field_guide.get_parent().add_child(book)
+	book.present(records,false)
+	var known:Array=book._records
+	if known.is_empty():
+		book.queue_free()
+		return false
+	book._selected_id=known[floori(_rand(row)*known.size())].id
+	book._refresh()
+	book._close.release_focus()
+	book.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	book.size=world.get_viewport_rect().size
+	book.scale=Vector2.ONE*.5
+	book.position=Vector2(10.,10.)
+	book.modulate.a=.78
+	book.z_index=8
+	_disable_panel_input(book)
+	book.process_mode=Node.PROCESS_MODE_DISABLED
+	_book_echo=book
+	_book_age=0.
+	return true
+
+func _clear_book()->void:
+	if is_instance_valid(_book_echo):_book_echo.queue_free()
+	_book_echo=null
+
+func _present_book(dt:float)->void:
+	if not is_instance_valid(_book_echo):return
+	_book_age+=dt
+	if _book_age>1.3 or not world.pause_world.mode.is_empty() or world.hud.active_tool()!="bestiary":
+		_clear_book()
+		return
+	_book_echo.modulate.a=.78*(1.-smoothstep(.85,1.3,_book_age))
 
 # A glitched wand uses the real parameter gateway, not a bypass of
 # permissions or an invisible UI mutation. Short half-scale editor echoes
@@ -568,6 +778,7 @@ func _present_hud()->void:
 
 func present(dt:float)->void:
 	_present_hack_panels(dt)
+	_present_book(dt)
 	if geometry.is_empty() and states.is_empty() and _overlays.is_empty() and _bursts.is_empty() and _hud_overlays.is_empty():return
 	for material:ShaderMaterial in _tears.values():material.set_shader_parameter("tick",_clock)
 	# Keep ordinary HUD/character art and all existing palette shaders.
