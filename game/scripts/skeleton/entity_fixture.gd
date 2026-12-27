@@ -210,6 +210,7 @@ func make_snapshot() -> Dictionary:
 			data["life_suspended"] = body.life_suspended_remaining
 		if body.sleep_remaining > 0.0:
 			data["sleep_duration"] = body.sleep_remaining
+			if body.voluntary_rest:data["voluntary_rest"]=true
 		if body.get_parameter("alive") and not body.electric_charge.is_empty():
 			data["electric_charge"] = body.electric_charge.duplicate(true)
 		if not body.thermal_state.is_empty() and Thermal.valid_state(body.thermal_state, body):
@@ -414,7 +415,12 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 				or (float(sleep_duration) > 0.0 and not body.get_parameter("alive")):
 			body.free()
 			return null
+		var voluntary:Variant=state.get("voluntary_rest",false)
+		if not voluntary is bool or (voluntary and float(sleep_duration)<=0.0):
+			body.free()
+			return null
 		body.sleep_remaining = float(sleep_duration)
+		body.voluntary_rest=voluntary
 		var stasis: Variant = state.get("magic_stasis", 0.0)
 		if not _valid_effect_duration(stasis, 5.0) or (float(stasis) > 0.0 and (body.entity_id == ENTITY_ID or not body.get_parameter("alive") or body.sink_remaining > 0.0 or body.ghost_phased)):
 			body.free()

@@ -84,7 +84,7 @@ static func cross_autonomous_gate(view:Node,source:Body,door:String)->bool:
 	if not view.utility_artifacts.time_forward.can_cross_gate(door):return false
 	if not view._profile_quiet(false,false,false,true) or view.luna_door.in_room or view.utility_artifacts.portals.takes_input():return false
 	var gate:Dictionary=view.spatial.gate_by_id(source.location_id,door)
-	if gate.is_empty() or not is_equal_approx(float(gate.height),source.motion.elevation):return false
+	if gate.is_empty() or gate.get("forward","BLOCKED") not in ["PUBLIC","LIGHT_SECRET"] or not is_equal_approx(float(gate.height),source.motion.elevation):return false
 	if source.motion._support_exit(source.position,gate.point,source.surfaces)<1.0 or not source._clear_step(gate.point,source.motion.elevation):return false
 	var destination:Dictionary=view.route.resolve_door(door,view.access.avatar_access_level,gate.entry)
 	if not destination.get("ok",false):return false

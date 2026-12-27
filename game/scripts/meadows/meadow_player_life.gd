@@ -34,6 +34,7 @@ func fatal_contact(body:Body)->String:
 	body.record.parameters["alive"]=false
 	body.thermal_state={}
 	body.sleep_remaining=0.0
+	body.voluntary_rest=false
 	body.paralysis_remaining=0.0
 	body._stop_active_motion()
 	body.velocity=Vector2.ZERO

@@ -68,6 +68,7 @@ func _test():
 	var fox=w._fox
 	var u=w.utility_artifacts
 	var f=u.time_forward
+	f.qa_disable_episodes=true
 	assert(fox.set_parameter("ai_enabled",false) and fox.set_parameter("behavior_mode","IDLE") and fox.set_parameter("speed",1.0))
 	# Install an actual waiting, repeated notebook script through its UI.
 	assert(w.hud.activate_tool("laptop"))

@@ -57,6 +57,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 	paralysis_remaining = 0.0
 	record.parameters["asleep"] = false
 	sleep_remaining = 0.0
+	voluntary_rest=false
 	death_remaining = RESPAWN_SECONDS if life_suspended_remaining <= 0.0 else 0.0
 	death_episode_id = ""
 	last_revived_death_episode_id = ""
@@ -74,6 +75,7 @@ func take_fire_damage(amount: int) -> void:
 		take_nonlethal_damage(amount)
 		return
 	sleep_remaining = 0.0
+	voluntary_rest=false
 	var health := maxi(0, int(get_parameter("health")) - _size_scaled_damage(amount))
 	if health==0 and lethal_recovery.is_valid() and lethal_recovery.call(self):return
 	if record.set_parameter("health",health) and health == 0:
@@ -95,6 +97,7 @@ func _revive(automatic: bool) -> bool:
 			last_revived_death_episode_id = death_episode_id
 		record.parameters["asleep"] = false
 		sleep_remaining = 0.0
+	voluntary_rest=false
 	record.parameters["alive"] = true
 	record.set_parameter("health", get_parameter("max_health"))
 	death_remaining = 0.0

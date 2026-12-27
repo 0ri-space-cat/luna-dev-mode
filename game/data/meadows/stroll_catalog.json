@@ -27,6 +27,7 @@
         "gates": [
           {
             "door": "MEADOWS_LAKE_GATE",
+            "forward": "PUBLIC",
             "point": [
               1180,
               335
@@ -55,6 +56,7 @@
         "gates": [
           {
             "door": "LAKE_MEADOWS_GATE",
+            "forward": "PUBLIC",
             "point": [
               2265,
               680

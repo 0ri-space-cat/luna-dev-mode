@@ -121,7 +121,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		var p: Vector3 = u.portals._points[i]
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
-	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"time_direction":u.time_direction,"reverse_pull_threshold":u.reverse_pull_threshold,
+	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"time_direction":u.time_direction,"forward_episodes":u.time_forward.episodes.snapshot(),"reverse_pull_threshold":u.reverse_pull_threshold,
 		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
@@ -163,6 +163,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary or not d.get("ice_cells",{}) is Dictionary or not d.get("crystal_defense",{}) is Dictionary or not d.get("from_ashes",{}) is Dictionary: return false
 	# Retired mode field: known legacy saves load with normal physics; no new mode is serialized.
 	if d.has("game_mode") and (not d.game_mode is String or d.game_mode not in ["ADVENTURE","CREATIVE","SPECTATOR","HARDCORE"]):return false
+	if not preload("res://scripts/meadows/meadow_forward_episodes.gd").valid_state(d.get("forward_episodes",{})):return false
 	if not d.get("time_direction","REWIND") is String or d.get("time_direction","REWIND") not in ["REWIND","FORWARD"]:return false
 	if not number(d.get("reverse_pull_threshold",3.0),0.0,10.0):return false
 	if not UtilityArtifacts.valid_gravity_groups(d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS)):return false
@@ -590,6 +591,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u.camera_subject()
 	u.time_forward.stop()
 	u.time_direction=d.get("time_direction","REWIND")
+	if not u.time_forward.episodes.restore(d.get("forward_episodes",{})):return false
 	if not u.set_reverse_pull_threshold(d.get("reverse_pull_threshold",3.0)):return false
 	u._pull_cooldown=0.0
 	w.window_limit=d.get("window_limit",true)

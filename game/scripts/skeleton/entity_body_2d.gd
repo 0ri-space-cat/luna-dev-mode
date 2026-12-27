@@ -43,6 +43,7 @@ var autonomous_flight_target := Vector3.INF
 var _autonomous_flight_engaged := false
 const MAX_SLEEP_SECONDS := float(ConsumableProfile.SLEEP_LIMIT)
 var sleep_remaining := 0.0
+var voluntary_rest := false
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
 # Soot stimuli are derived from real local gaze/light, never persisted as AI edits.
@@ -396,6 +397,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 			life_suspended_remaining = 0.0
 		elif not value:
 			sleep_remaining = 0.0
+			voluntary_rest=false
 			if key == "alive": paralysis_remaining = 0.0
 		if not _can_act():
 			_stop_active_motion()
@@ -495,6 +497,7 @@ func suspend_life(seconds: float) -> bool:
 	if has_temporary_life_only():
 		record.parameters["alive"] = false
 		sleep_remaining = 0.0
+		voluntary_rest=false
 		_stop_active_motion()
 		return true
 	if not set_parameter("alive", false):
@@ -949,11 +952,22 @@ func can_fall_asleep() -> bool:
 		and (motion.grounded or (can_swim() and _current_water() != null))
 
 
-func try_fall_asleep(seconds: float) -> bool:
+func try_fall_asleep(seconds: float, voluntary:=false) -> bool:
 	if not is_finite(seconds) or seconds <= 0.0 or not can_fall_asleep():
 		return false
+	# A chosen nap must never turn an externally imposed sleep effect into
+	# something the player can dismiss. Another forced sleep takes priority.
+	if voluntary and sleep_remaining>0.0 and not voluntary_rest:return false
+	voluntary_rest=voluntary
 	sleep_remaining = maxf(sleep_remaining, minf(seconds, MAX_SLEEP_SECONDS))
 	_stop_active_motion()
+	return true
+
+
+func wake_voluntary_rest()->bool:
+	if sleep_remaining<=0.0 or not voluntary_rest:return false
+	sleep_remaining=0.0
+	voluntary_rest=false
 	return true
 
 
@@ -995,6 +1009,7 @@ func apply_paralysis() -> bool:
 func _step_world_motion(delta: float) -> void:
 	paralysis_remaining = maxf(0.0, paralysis_remaining - delta) if get_parameter("alive") else 0.0
 	sleep_remaining = maxf(0.0, sleep_remaining - delta)
+	if sleep_remaining<=0.0:voluntary_rest=false
 	_sync_ability_glow()
 	# F6 temporal projection discretely commits the same body's support
 	# positions. Ordinary movement must not interpolate those jumps.
@@ -1506,6 +1521,7 @@ func take_nonlethal_damage(amount: int) -> void:
 	if amount <= 0 or int(get_parameter("health")) <= 0:
 		return
 	sleep_remaining = 0.0
+	voluntary_rest=false
 	var minimum := maxi(1, int(record.registry.get_spec(record.category, "health")["min"]))
 	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - _size_scaled_damage(amount)))
 

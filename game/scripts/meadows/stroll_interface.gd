@@ -933,6 +933,9 @@ func _physics_process(dt: float) -> void:
 		_route_input=utility_artifacts.time_forward.drive(dt)
 		_driven=true
 		_route_run=false
+	# The approved blink artwork can indicate rest until a dedicated sleeping
+	# master is drawn. Personal observation remains its own mechanic.
+	moon.eyes_closed=not observer.luna_eyes_open or actor.get_parameter("asleep")
 	super._physics_process(dt)
 	if is_instance_valid(flute):
 		flute.tick(dt)
@@ -2878,6 +2881,8 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 		if is_instance_valid(subject) and movement.is_finite():
 			subject.direction=movement.limit_length()
 		return
+	if is_instance_valid(actor) and movement.is_finite() and (not movement.is_zero_approx() or jump_requested):
+		actor.wake_voluntary_rest()
 	super.apply_player_input(movement,jump_requested)
 
 

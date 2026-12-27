@@ -31,6 +31,7 @@
         "gates": [
           {
             "door": "MEADOWS_LAKE_GATE",
+            "forward": "PUBLIC",
             "point": [
               1180,
               335
@@ -39,6 +40,7 @@
           },
           {
             "door": "QA_TEMPLATE_ENTER",
+            "forward": "PUBLIC",
             "point": [
               420,
               440
@@ -67,6 +69,7 @@
         "gates": [
           {
             "door": "LAKE_MEADOWS_GATE",
+            "forward": "PUBLIC",
             "point": [
               2265,
               680
@@ -161,6 +164,7 @@
           },
           {
             "door": "QA_UPPER_RETURN",
+            "forward": "PUBLIC",
             "point": [
               5545,
               555
@@ -170,6 +174,7 @@
           },
           {
             "door": "QA_LOWER_RETURN",
+            "forward": "PUBLIC",
             "point": [
               5325,
               550

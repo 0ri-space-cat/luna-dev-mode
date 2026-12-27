@@ -117,12 +117,28 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			var at:=_point(gate.get("point"))
 			var entry:Variant=gate.get("entry","entry")
 			var raw_height:Variant=gate.get("height",0.)
+			var forward:Variant=gate.get("forward","BLOCKED")
+			if not forward is String or forward not in ["PUBLIC","LIGHT_SECRET","BLOCKED"]:return _fail("Invalid autonomous access "+id)
 			if not entry is String or not _number(raw_height,0.,180.) or not _dry_anchor(region,at,float(raw_height)):return _fail("Gate is not on its declared dry support "+id)
 			if _resolve_gate(router,gate.door,entry).is_empty():return _fail("Unresolved gate "+gate.door)
 			for existing in region.gates:
 				if is_equal_approx(float(existing.height),float(raw_height)) and existing.point.is_equal_approx(at):return _fail("Ambiguous gate position "+id)
 			assigned_gates[gate.door]=true
-			region.gates.append({"door":gate.door,"point":at,"entry":entry,"height":float(raw_height)})
+			region.gates.append({"door":gate.door,"point":at,"entry":entry,"height":float(raw_height),"forward":forward})
+		# Optional real refuges, e.g. a tree branch above a creature's
+		# approach. Both endpoints must already belong to authored geometry.
+		var refuges:Variant=data.get("forward_refuges",[])
+		if not refuges is Array or refuges.size()>16:return _fail("Invalid autonomous refuge list "+id)
+		region.forward_refuges=[]
+		for refuge in refuges:
+			if not refuge is Dictionary or not refuge.keys().all(func(k):return k in ["approach","approach_height","perch","height"]):return _fail("Invalid refuge "+id)
+			var approach:=_point(refuge.get("approach"))
+			var perch:=_point(refuge.get("perch"))
+			var low:Variant=refuge.get("approach_height",0.)
+			var high:Variant=refuge.get("height")
+			if not _number(low,0.,180.) or not _number(high,0.,180.) or float(high)-float(low)<12.0 or float(high)-float(low)>65.0:return _fail("Invalid refuge height "+id)
+			if not _dry_anchor(region,approach,float(low)) or not _dry_anchor(region,perch,float(high)) or approach.distance_to(perch)>105.0:return _fail("Refuge must use existing reachable supports "+id)
+			region.forward_refuges.append({"approach":approach,"approach_height":float(low),"perch":perch,"height":float(high)})
 		var authored:Array=router.locations[id].entities
 		if not authored.is_empty() and kind!="POLYGON":return _fail("Legacy provider cannot mix authored population "+id)
 		for body in authored:
@@ -348,6 +364,10 @@ func resolve_entry(router:RefCounted,location:String,access:=0,entry:="entry")->
 		return {"ok":false,"error":"UNMOUNTED_OR_UNSUPPORTED_ENTRY"}
 	result.height=float(heights[entry])
 	return result
+
+func forward_refuges_for(location:String)->Array:
+	return regions.get(location,{}).get("forward_refuges",[]).duplicate(true)
+
 
 func gates_for(location:String)->Array:
 	return regions.get(location,{}).get("gates",[]).duplicate(true)

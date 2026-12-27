@@ -6,6 +6,7 @@ const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const History=preload("res://scripts/meadows/meadow_world_history.gd")
 const ForwardClock=preload("res://scripts/meadows/meadow_forward_clock.gd")
+const Episodes=preload("res://scripts/meadows/meadow_forward_episodes.gd")
 const DURATION:=History.HOUR
 const INVALID:=Vector2.INF
 var view:Node
@@ -16,6 +17,8 @@ var _duration:=DURATION
 var elapsed_world:=0.0
 var last_result:="NONE"
 var clock:=ForwardClock.new()
+var episodes:=Episodes.new()
+var qa_disable_episodes:=false
 # Isolated historical six-second controller fixtures only; never exported or
 # used in the ordinary Q/HUD route.
 var qa_short_interval:=false
@@ -31,6 +34,7 @@ var _rng:=RandomNumberGenerator.new()
 
 func setup(owner:Node)->void:
 	view=owner
+	episodes.setup(owner)
 	_rng.randomize()
 
 func active()->bool:return _absent
@@ -72,13 +76,16 @@ func begin()->bool:
 	_gate={}
 	_tried_gate=false
 	_absent=true
+	if not qa_short_interval and not qa_disable_episodes:episodes.begin(_rng)
 	view.player_presence_changed.emit(false)
 	return true
 
 func stop(result:="INTERRUPTED")->void:
 	var was_absent:=_absent
 	clock.release()
-	if was_absent:last_result=result
+	if was_absent:
+		last_result=result
+		if result=="COMPLETED" and not qa_short_interval and not qa_disable_episodes:episodes.complete(self)
 	_absent=false
 	if is_instance_valid(subject):
 		subject.direction=Vector2.ZERO
@@ -119,6 +126,7 @@ func _select_gate()->void:
 	if _tried_gate or not subject.motion.grounded:return
 	var best:=220.0
 	for candidate:Dictionary in view.spatial.gates_for(location):
+		if candidate.forward!="PUBLIC":continue
 		if not is_equal_approx(float(candidate.height),subject.motion.elevation):continue
 		var distance:=subject.position.distance_to(candidate.point)
 		if distance>=best or not _dry_path(candidate.point):continue
@@ -133,13 +141,14 @@ func _select_gate()->void:
 	_rest=0.0
 
 func can_cross_gate(door:String)->bool:
-	return active() and not _gate.is_empty() and _eligible() and subject.motion.grounded and _gate.get("door")==door \
+	return active() and not _gate.is_empty() and _eligible() and subject.motion.grounded and _gate.get("door")==door and _gate.get("forward") in ["PUBLIC","LIGHT_SECRET"] \
 		and is_equal_approx(subject.motion.elevation,float(_gate.height)) \
 		and subject.position.distance_to(_gate.point)<22.0 and _dry_path(_gate.point)
 
 func _cross_gate()->bool:
 	if not can_cross_gate(_gate.get("door","")):return false
 	if not Travel.cross_autonomous_gate(view,subject,_gate.door):return false
+	if not qa_short_interval and not qa_disable_episodes:episodes.gate_arrived(_gate.forward)
 	location=subject.get_world_location_id()
 	goal=INVALID
 	_previous=subject.position
@@ -178,6 +187,9 @@ func drive(dt:float)->Vector2:
 		_stuck=0.0
 		_previous=subject.position
 		return Vector2.ZERO
+	if not qa_short_interval and not qa_disable_episodes:
+		var scripted:=episodes.drive(self,dt)
+		if not scripted.is_empty():return scripted.drive
 	if not subject.motion.grounded:return Vector2.ZERO
 	# Wait for ordinary movement and gate opening first; avoid chaining
 	# a return journey on the tick of arrival. The episode planner can
@@ -189,6 +201,7 @@ func drive(dt:float)->Vector2:
 		else:_stuck=0.0
 		_previous=subject.position
 		if _stuck>.55 or remaining<.6:
+			if not qa_short_interval and not qa_disable_episodes:episodes.gate_failed()
 			_gate={}
 			goal=INVALID
 			_stuck=0.0
