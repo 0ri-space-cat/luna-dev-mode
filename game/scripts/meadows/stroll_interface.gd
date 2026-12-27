@@ -3834,12 +3834,13 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 		if item.has("appearance"):
 			item["appearance"].tick(dt,_drag_id == DRAG_PREVIEW_PREFIX + id)
 			continue
-		if _drag_id != DRAG_PREVIEW_PREFIX + id:
+		var capsule_transfer:bool=id=="tamagotchi" and utility_artifacts.capsule.busy()
+		if _drag_id != DRAG_PREVIEW_PREFIX + id and not capsule_transfer:
 			point = _nudge_ground_tool(id,point,drop,player_step)
 			item["point"] = point
 			item["node"].position = point - Vector2(0,float(item["height"]))
 		var gravity:=_loose_gravity(point,drop.elevation)
-		if id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation):gravity=1.
+		if capsule_transfer or (id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation)):gravity=1.
 		var rebound:=.48 if id=="tamagotchi" and rift.capsule_scene_active() else .25
 		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_decks,rebound,_solid_slabs,TOOL_FOOT_RADIUS,12.)
 		if drop.grounded and not is_equal_approx(drop.elevation,float(item.height)):
@@ -4470,7 +4471,7 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
-	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and (allow_independent_rift or (not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())))
+	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and (allow_independent_rift or not utility_artifacts.capsule.busy()) 		and (allow_independent_rift or (not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())))
 
 func request_history_jump(ground:=false,span:=60.,corrupted:=false,calendar:=-1.)->bool:
 	if history_jump_pending or get_tree().paused or not _can_use_scene_controls() or not _profile_quiet() or world_clock.superposition_active():return false

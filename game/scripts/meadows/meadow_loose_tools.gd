@@ -126,6 +126,9 @@ func step(w:Node,dt:float)->void:
 	# Pointer interaction owns only its own anchor, not every other tool.
 	for id:String in ids:
 		var row:Dictionary=items[id]
+		if id=="tamagotchi" and w.utility_artifacts.capsule.busy():
+			velocities.erase(id)
+			continue
 		var retained:bool=id==wand_identity(w)
 		if (retained and w._drag_id==w.DRAG_WAND) or w._drag_id==w.DRAG_PREVIEW_PREFIX+id or (row.has("field") and not retained and w.duplication_lake.other_hold>=0.):
 			velocities.erase(id)

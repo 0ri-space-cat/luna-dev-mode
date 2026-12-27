@@ -742,7 +742,7 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	# A physical field or local presentation must not wait for an unrelated
 	# print/cast/landing on the other side of the screen. Actual transactions
 	# still enforce their own source leases and save gates.
-	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary"]
+	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary","mia-lab","wand","wand-copy","remote","laptop"]
 	if not world.player_is_present() or not world._profile_quiet(false,false,false,false,independent) or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
 	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
 	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism"])
@@ -785,7 +785,7 @@ func _nearby(row:Dictionary,source:Dictionary={})->Array[Body]:
 	var candidates:Array[Body]=[]
 	for identity:String in world.entities.list_ids():
 		var body:=world.entities.get_entity(identity) as Body
-		if not is_instance_valid(body) or body==world.actor or body.stowed or body.is_attached() or body.has_passenger():continue
+		if not is_instance_valid(body) or body==world.actor or body==world.utility_artifacts.capsule.transfer_body or body.stowed or body.is_attached() or body.has_passenger():continue
 		if body.record.category in ["fox","turtle","cat"] and not body.get_parameter("alive"):continue
 		if not (world._hack_body_reachable(body) if source.is_empty() else world._hack_body_visible(body) and ground_line(source,body.position,body.motion.elevation)):continue
 		if body.record.category not in ["fox","turtle","cat","food","drink","prop"]:continue
@@ -861,7 +861,13 @@ func _catalog_chaos(row:Dictionary,source:Dictionary={})->bool:
 
 func _lab_chaos(row:Dictionary,source:Dictionary={},phase:=-1)->bool:
 	var brew=world.utility_artifacts.brewing
-	if (source.is_empty() and not brew.held()) or brew._serial>=1000000 or not puddles.capacity_available():return false
+	if (source.is_empty() and not brew.held()) or brew._serial>=1000000 or brew._mix!=null or not puddles.capacity_available():return false
+	# No more than the finite pool capacity, counting vials already in flight.
+	var incoming:=0
+	for id:String in world._pending_item_landings:
+		var vial:Node=world.entities.get_entity(id)
+		if is_instance_valid(vial) and vial.has_meta(Puddles.SHATTER_META):incoming+=1
+	if incoming+puddles.rows.size()>=Puddles.LIMIT or incoming>=2:return false
 	# Mix, launch a real closed vial, then break only on physical landing.
 	# Bias two of the four throws towards real nearby creatures without
 	# spawning inside bodies; the remaining throws scatter across the field.
@@ -1013,7 +1019,7 @@ func _wand_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var candidates:Array[Body]=[]
 	for identity:String in world.entities.list_ids():
 		var body:=world.entities.get_entity(identity) as Body
-		if not is_instance_valid(body) or body==world.actor or body.is_attached() or body.has_passenger() or body.stowed:continue
+		if not is_instance_valid(body) or body==world.actor or body==world.utility_artifacts.capsule.transfer_body or body.is_attached() or body.has_passenger() or body.stowed:continue
 		if not (world._hack_body_reachable(body) if source.is_empty() else world._hack_body_visible(body) and ground_line(source,body.position,body.motion.elevation,world.MEADOW_HACK_REACH)):continue
 		if body.record.category not in ["player","fox","turtle","cat","food","drink","prop"]:continue
 		if world._hack_pick_rect(body).has_area():candidates.append(body)
@@ -1160,7 +1166,7 @@ func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 	var ids:Array=tools.keys()
 	ids.sort()
 	for id:String in ids:
-		if id==source.get("id","gravity-gun"):continue
+		if id==source.get("id","gravity-gun") or (id=="tamagotchi" and world.utility_artifacts.capsule.busy()):continue
 		var item:Dictionary=tools[id]
 		var art:Sprite2D=item.art
 		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue

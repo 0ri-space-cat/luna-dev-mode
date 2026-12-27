@@ -9,6 +9,7 @@ const TRANSFER_TIME := .67
 const RECALL_TIME := .30
 var view: Node
 var body: Body
+var transfer_body:Body # while a real capture/release animation owns the target
 var _arc: MotionFX
 var _flight: Tween
 var _ground_icon:Sprite2D
@@ -150,6 +151,7 @@ func _safe(pet: Body, spot: Vector2, height: float,source:Dictionary={}) -> bool
 
 
 func cancel_throw() -> void:
+	transfer_body=null
 	if is_instance_valid(_ground_icon):_ground_icon.modulate.a=_ground_alpha
 	_ground_icon=null
 	if _flight != null:
@@ -168,6 +170,7 @@ func _hand(side: float) -> Vector2:
 
 func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 		still_valid: Callable, done: Callable,source:Dictionary={}) -> void:
+	transfer_body=pet
 	view.fire.cancel_windup()
 	view._clear_target_preview()
 	var physical_ground:bool=not source.is_empty() and not bool(source.get("held",false))

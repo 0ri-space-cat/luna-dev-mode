@@ -54,7 +54,7 @@ func _test() -> void:
 			var texture := Tools.visual(id)
 			# Normal play keeps the approved source. Only the comparison
 			# build generates alternative downsampled copies.
-			var original: Texture2D = Tools.PRISM if id == "prism" else load(Tools.ROOT + id + ".webp")
+			var original: Texture2D = Tools.PRISM if id == "prism" else load(Tools.ROOT + ("luna-door-compact" if id=="luna-door" else id) + ".webp")
 			assert(texture == original and not texture.get_image().has_mipmaps(), id)
 			if id != "prism":
 				assert(maxi(texture.get_width(),texture.get_height()) > 256, id)
