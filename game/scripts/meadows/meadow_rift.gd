@@ -369,7 +369,7 @@ func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			return false
 		"prism":
 			prism_echo=source.duplicate()
-			prism_echo.zoom=lerpf(1.4,4.,_rand(row))
+			prism_echo.zoom=lerpf(.32,.55,_rand(row))
 			prism_echo_remaining=1.3
 			return true
 		"laptop":return _notebook_chaos(row,source)
@@ -653,15 +653,33 @@ func _bestiary_chaos(row:Dictionary,ground:=false)->bool:
 	book.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	book.size=world.get_viewport_rect().size
 	book.scale=Vector2.ONE*.5
-	book.position=Vector2(10.,10.)
 	book.modulate.a=.78
 	book.z_index=8
-	_disable_panel_input(book)
+	_disable_panel_input(book,false)
 	book.process_mode=Node.PROCESS_MODE_DISABLED
 	_book_echo=book
 	_book_ground=ground
 	_book_age=0.
+	_position_book()
 	return true
+
+func _position_book()->void:
+	if not is_instance_valid(_book_echo):return
+	var viewport:Vector2=world.get_viewport_rect().size
+	var extent:Vector2=_book_echo._book.size*_book_echo.scale
+	var origin:Vector2=world.luna_screen()
+	if _book_ground:
+		var source:=ground_source("bestiary")
+		if not source.is_empty():origin=world.get_viewport().get_canvas_transform()*(Vector2(source.point)-Vector2(0,source.height+30.))
+	# Keep the real book off the top vitals, minimap and bottom tool slot.
+	# Anchor beside the source, not on top of Luna's face.
+	var hero_rect:Rect2=world._hack_pick_rect(world.actor)
+	var left:=minf(origin.x-extent.x-38.,hero_rect.position.x-extent.x-20.)
+	var right:=maxf(origin.x+52.,hero_rect.end.x+20.)
+	var x:=right if right+extent.x<viewport.x-15. else left
+	var y:=clampf(origin.y-extent.y*.42,155.,maxf(155.,viewport.y-extent.y-108.))
+	var top:=Vector2(clampf(x,12.,maxf(12.,viewport.x-extent.x-12.)),y)
+	_book_echo.position=top-_book_echo._book.position*_book_echo.scale
 
 func _clear_book()->void:
 	if is_instance_valid(_book_echo):_book_echo.queue_free()
@@ -673,6 +691,7 @@ func _present_book(dt:float)->void:
 	if _book_age>1.3 or not world.pause_world.mode.is_empty() or (not _book_ground and world.hud.active_tool()!="bestiary") or (_book_ground and ground_source("bestiary").is_empty()):
 		_clear_book()
 		return
+	_position_book()
 	_book_echo.modulate.a=.78*(1.-smoothstep(.85,1.3,_book_age))
 
 # A glitched wand uses the real parameter gateway, not a bypass of
@@ -714,12 +733,12 @@ func _wand_chaos(row:Dictionary,source:Dictionary={})->bool:
 			break
 	return changed>0
 
-func _disable_panel_input(node:Node)->void:
+func _disable_panel_input(node:Node,dim_buttons:=true)->void:
 	if node is Control:
 		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		node.focus_mode=Control.FOCUS_NONE
-	if node is BaseButton:node.disabled=true
-	for child in node.get_children():_disable_panel_input(child)
+	if dim_buttons and node is BaseButton:node.disabled=true
+	for child in node.get_children():_disable_panel_input(child,dim_buttons)
 
 func _show_hack_panel(body:Body,field:Dictionary,before:float,after:float,slot:int)->void:
 	var art:Sprite2D=world._visual_for_target(body.entity_id)

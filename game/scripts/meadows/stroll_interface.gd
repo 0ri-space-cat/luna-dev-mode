@@ -1322,6 +1322,7 @@ func _sync_prism_inscriptions(dt: float) -> void:
 		_prism_glass.material.set_shader_parameter(&"lens_center",lens_center)
 		_prism_glass.material.set_shader_parameter(&"lens_zoom",lens_zoom)
 		_prism_glass.material.set_shader_parameter(&"lens_tilt",lens_tilt)
+		_prism_glass.material.set_shader_parameter(&"lens_strength",.83*smoothstep(0.,.20,rift.prism_echo_remaining)*smoothstep(0.,1.,_glass_strength))
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
 		if sign != null:
