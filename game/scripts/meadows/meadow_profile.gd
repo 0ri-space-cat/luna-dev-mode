@@ -122,7 +122,7 @@ static func make(w: Node) -> Dictionary:
 		var p: Vector3 = u.portals._points[i]
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
-	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"game_mode":w.game_mode.mode,"time_direction":u.time_direction,"reverse_pull_threshold":u.reverse_pull_threshold,
+	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"game_mode":w.game_mode.mode,"time_direction":u.time_direction,"reverse_pull_threshold":u.reverse_pull_threshold,
 		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
@@ -141,6 +141,7 @@ static func make(w: Node) -> Dictionary:
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
+	if not preload("res://scripts/meadows/meadow_script_recovery.gd").valid(d.get("script_recovery",{})):return false
 	if d.get("format")!=Store.FORMAT or d.get("kind")!=KIND or d.get("version")!=VERSION: return false
 	for key in ["world","clock","diary","bag","ground","wand","magic","themes","marks","encounters","recipes","scripts","map_points","room","remote"]:
 		if not d.get(key) is Dictionary: return false
@@ -547,7 +548,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.moon.direction=StringName(d.get("observer_direction","south"))
 	w.cam.force_update_scroll()
 	w._sync_observation_surfaces()
-	return true
+	return w.script_recovery.restore(d.get("script_recovery",{}))
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:
 	var icon: String = w.Hud.ITEM_ART.get(b.entity_id,"donut" if b.record.category=="food" else "potion")

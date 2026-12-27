@@ -83,6 +83,8 @@ const WAND_GLITCH_ENABLED=true
 var _wand_glitch:=WandGlitch.new()
 const Remote = preload("res://scripts/meadows/meadow_remote.gd")
 var remote: Remote
+const ScriptRecovery=preload("res://scripts/meadows/meadow_script_recovery.gd")
+var script_recovery:=ScriptRecovery.new()
 const Notebook = preload("res://scripts/meadows/meadow_notebook.gd")
 const Flute = preload("res://scripts/meadows/meadow_flute.gd")
 const LunaDoor = preload("res://scripts/meadows/meadow_luna_door.gd")
@@ -421,6 +423,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_reposition_panels)
 	pause_world.keyboard=false # Breakout is a later design in this route.
 	add_child(pause_world)
+	add_child(script_recovery)
+	script_recovery.setup(self)
 	var pause_layer := CanvasLayer.new()
 	pause_layer.layer = 72
 	add_child(pause_layer)
@@ -838,6 +842,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if script_recovery.tick(dt):return
 	if is_instance_valid(utility_artifacts):utility_artifacts.reconcile_pull()
 	player_life.tick(dt)
 	if player_life.terminal:return
@@ -943,7 +948,9 @@ func _physics_process(dt: float) -> void:
 	world_clock.advance(dt)
 	if is_instance_valid(diary) and not actor.stowed: diary.observe()
 	if is_instance_valid(notebook):
+		var waiting_recovery:=script_recovery.busy()
 		notebook.tick(dt)
+		if not waiting_recovery and script_recovery.busy():return
 	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
 	if world_dt > 0.0: _tick_demo_fauna(world_dt)
@@ -1303,6 +1310,9 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if script_recovery.active:
+		script_recovery.present()
+		return
 	game_mode.present()
 	if is_instance_valid(ancient_console):ancient_console.tick()
 	bag_traveler.present(dt)
@@ -1824,6 +1834,9 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if script_recovery.active:
+		get_viewport().set_input_as_handled()
+		return
 	# Release must win even if a modal panel acquired input during the hold.
 	if is_instance_valid(utility_artifacts) and utility_artifacts.pull_pointer(event):
 		get_viewport().set_input_as_handled()
@@ -4217,6 +4230,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false) -> bool:
+	if script_recovery.busy():return false
 	if player_life.active() and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and (utility_artifacts.time_forward.active() or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
@@ -4229,7 +4243,7 @@ func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
-	if bag_traveler.busy() or player_life.active():return false
+	if bag_traveler.busy() or player_life.active() or script_recovery.busy():return false
 	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pull()
 	return MeadowProfile.restore(self,data)
 

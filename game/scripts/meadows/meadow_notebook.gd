@@ -22,6 +22,7 @@ var waves := preload("res://scripts/meadows/yuki_cat_waves.gd").new()
 var doors: Array
 var floating := {}
 var _observed: Dictionary = {}
+const ScriptBatch=preload("res://scripts/meadows/meadow_script_batch.gd")
 var _dispatching := false
 var _timing_field := false
 var _guard_field := ""
@@ -3806,9 +3807,10 @@ func _jumped(body: Body) -> void:
 
 
 func _dispatch(source_kind: String, event: String, body: Body) -> void:
-	if _dispatching or not is_instance_valid(body):
+	if _dispatching or not is_instance_valid(body) or view.script_recovery.busy():
 		return
 	_dispatching = true
+	var batch:=ScriptBatch.new()
 	for key in installed:
 		for entry: Dictionary in _rows(installed[key]):
 			var trigger: Dictionary = entry.program.trigger
@@ -3818,12 +3820,13 @@ func _dispatch(source_kind: String, event: String, body: Body) -> void:
 				continue
 			if source_kind == "SELF":
 				if entry.item == body:
-					_run_targets(key,entry,view.actor.get_world_location_id() if body.stowed else body.get_world_location_id())
+					_queue_targets(batch,key,entry,view.actor.get_world_location_id() if body.stowed else body.get_world_location_id())
 			elif body in _event_bodies(entry):
 				if not str(entry.get("event_id","")).is_empty():
-					_run_targets(key,entry,body.get_world_location_id(),body)
+					_queue_targets(batch,key,entry,body.get_world_location_id(),body)
 				else:
-					_apply_actions(key,entry,body,event == "JUMPED")
+					_queue_body(batch,key,entry,body,event == "JUMPED")
+	_commit_batch(batch)
 	_dispatching = false
 
 
@@ -3831,12 +3834,35 @@ func _rows(entry: Dictionary) -> Array:
 	return [entry] + entry.get("additional_rules",[])
 
 
-func _run_targets(key: String, entry: Dictionary, room: String, event_body: Body = null) -> void:
+func _queue_targets(batch:RefCounted,key: String, entry: Dictionary, room: String, event_body: Body = null) -> void:
 	for subject in _recipients(entry):
 		if not is_instance_valid(subject):
 			continue
 		if subject.get_world_location_id() == room or _world_member(entry,subject.entity_id):
-			_apply_actions(key,entry,subject,false,event_body == subject and entry.program.trigger.get("event") in ["JUMPED","LANDS"],event_body == subject and entry.program.trigger.get("event") == "HEALED")
+			_queue_body(batch,key,entry,subject,false,event_body == subject and entry.program.trigger.get("event") in ["JUMPED","LANDS"],event_body == subject and entry.program.trigger.get("event") == "HEALED")
+
+
+func _queue_body(batch:RefCounted,key:String,entry:Dictionary,body:Body,lease:=false,skip_hop:=false,skip_heal:=false)->void:
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or _body(body.entity_id)!=body or body.stowed or body.is_attached() or body.has_passenger():return
+	# Guard evaluation itself is scheduled work; evaluate it only at commit,
+	# in the same rule order as before, since previous rules can change it.
+	var work:=1+_language.conditions(entry.program).size()+_language.actions(entry.program).size()
+	batch.admit(key,entry,body,work,lease,skip_hop,skip_heal)
+
+
+func _commit_batch(batch:RefCounted)->void:
+	if batch.overflow:
+		# Keep the complete script definitions and last committed state. Stop
+		# only contributors, so the player can edit/re-enable without a loop.
+		if view.script_recovery.request(batch):
+			for key in batch.owners:
+				if not installed.has(key):continue
+				for row in _rows(installed[key]):row.enabled=false
+				_release(key)
+		return
+	for job in batch.jobs:
+		if is_instance_valid(job.body):
+			_apply_actions(job.key,job.entry,job.body,job.lease,job.skip_hop,job.skip_heal)
 
 
 func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity := false,skip_hop := false,skip_heal := false) -> void:
@@ -3918,6 +3944,8 @@ func _release(key: String) -> void:
 
 
 func tick(dt: float) -> void:
+	if view.script_recovery.busy():return
+	var batch:=ScriptBatch.new()
 	var room: String = view._location_id()
 	if waves.room != room:
 		waves.enter(room,_spawn_cat)
@@ -3942,10 +3970,13 @@ func tick(dt: float) -> void:
 				row.elapsed += minutes
 				if row.elapsed + 0.000001 >= interval:
 					row.elapsed = fposmod(maxf(0.0,row.elapsed-interval),interval)
-					_dispatching = true
-					_run_targets(key,row,row.item.get_world_location_id() if is_instance_valid(row.item) and not row.item.stowed else room)
-					_dispatching = false
+					_queue_targets(batch,key,row,row.item.get_world_location_id() if is_instance_valid(row.item) and not row.item.stowed else room)
+	_dispatching=true
+	_commit_batch(batch)
+	_dispatching=false
+	if view.script_recovery.busy():return
 	_sample_actor_events()
+	if view.script_recovery.busy():return
 	for id in floating.keys():
 		var effect: Dictionary = floating[id]
 		var body: Body = effect.body if is_instance_valid(effect.body) else null
