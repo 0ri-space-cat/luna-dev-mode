@@ -854,6 +854,28 @@ func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
 		if body.apply_impulse(impulse,vertical):
 			affected_body(body.entity_id)
 			fired=true
+	# Artifacts have their own physical identities, not Entity records.
+	# Inert carried tools and the anchored door cannot become targets.
+	var tools:Dictionary=world.loose_tools.physical(world)
+	var ids:Array=tools.keys()
+	ids.sort()
+	for id:String in ids:
+		if id==source.get("id","gravity-gun"):continue
+		var item:Dictionary=tools[id]
+		var art:Sprite2D=item.art
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+		if not viewport.intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)):continue
+		var origin:Vector2=actor.position if source.is_empty() else source.point
+		if source.is_empty():
+			if world._entity_location(item.point)!=actor.location_id or not Body.segment_clears_walls(Vector3(origin.x,origin.y,actor.motion.elevation+26.),Vector3(item.point.x,item.point.y,item.height+10.),world._walls):continue
+		elif not ground_line(source,item.point,item.height):continue
+		var outward:Vector2=origin.direction_to(item.point)
+		if outward.is_zero_approx():outward=Vector2.from_angle(_rand(row)*TAU)
+		var heading:=outward.rotated(lerpf(-.55,.55,_rand(row))) if spread else -outward
+		if world.loose_tools.push(world,id,heading*lerpf(93.,170.,_rand(row))):
+			_affected_bursts[tool_key(id)]=true
+			_trigger_burst(tool_key(id),art)
+			fired=true
 	return fired
 
 func tick(dt:float)->void:

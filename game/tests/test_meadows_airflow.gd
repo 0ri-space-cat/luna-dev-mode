@@ -184,6 +184,13 @@ func _test():
 	assert(w.airflow._jet_force(Vector3(6720,560,100),DEST)==Vector3.ZERO)
 	assert(w.restore_meadow_profile(snapshot))
 	assert(w.airflow.jets[0].end.z>140.)
+	# Leave an actual tool on the horizontal field before moving away.
+	# Its inertia is part of the same hour, not a local visual effect.
+	assert(Travel.move_to_address(w,w.actor,SOURCE,"entry"))
+	at(w.actor,Vector2(5170,460))
+	await frames(3)
+	assert(w._place_showcase_tool("camera",Vector2(5230,518),0.))
+	await seconds(.8)
 	# The same live field survives actual absent-player hour + real rewind
 	# from another screen, away from the aperture itself.
 	assert(Travel.move_to_address(w,w.actor,w.LevelID,"entry"))
@@ -193,6 +200,7 @@ func _test():
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
 	await seconds(1.1)
 	var history=w.world_history
+	var tool_before:Vector2=w._showcase_ground.camera.point
 	press(KEY_Q)
 	assert(w.utility_artifacts.time_forward.active())
 	for i in 4000:
@@ -200,13 +208,18 @@ func _test():
 		if not w.utility_artifacts.time_forward.active():break
 	assert(w.utility_artifacts.time_forward.last_result=="COMPLETED",w.utility_artifacts.time_forward.last_result)
 	assert(not history.selection().is_empty() and w.airflow.jets.has(0))
+	assert(w._showcase_ground.camera.point.x>tool_before.x+10.)
+	var historic_tool:Vector2=Profile.point(history.selection().state.ground.camera.point)
 	w.utility_artifacts.time_direction="REWIND"
 	assert(w.request_history_jump())
 	await frames(9)
 	s=current_scene
 	w=s.world
 	assert(w.airflow.jets.has(0) and w.entities.list_ids().count("QA_AIR_PARCEL")==1)
-	print("PASS F6 AIRFLOW: physical field, mass, occlusion, dry transit, portal, profile, FORWARD and REWIND ",hz," ",root.size)
+	# The historical tool continues to move on the restored wind, so allow
+	# only the few native ticks elapsed since the true replacement world.
+	assert(not w.tool_is_carried("camera") and w._showcase_ground.camera.point.distance_to(historic_tool)<27.)
+	print("PASS F6 AIRFLOW: physical field, mass, occlusion, dry transit, portal, profile, FORWARD and REWIND with loose tool ",hz," ",root.size)
 	s.queue_free()
 	await process_frame
 	quit()

@@ -1,0 +1,147 @@
+extends RefCounted
+## Physical planar inertia for existing loose artifact anchors. An artifact
+## remains the same inventory identity; no Entity duplicate or HUD physics.
+## For now only supported dry sliding: don't silently lose an irreplaceable
+## artifact over a cliff or into water. Vertical release remains DropMotion.
+const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
+const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
+const MAX_SPEED:=170.
+const FOOT:=9.
+const HEAD:=12.
+const MASS:=1.0
+const DRAG:=4.4
+var velocities:Dictionary={}
+
+static func wand_identity(w:Node)->String:
+	return "wand-copy" if is_instance_valid(w.wand_pair) and w.wand_pair.retained==w.WandPair.DUPLICATE else "wand"
+
+func physical(w:Node)->Dictionary:
+	var items:Dictionary={}
+	for id:String in w._showcase_ground:
+		var row:Dictionary=w._showcase_ground[id]
+		if row.has("appearance"):continue # A placed, spatially anchored Luna Door.
+		if not row.drop.grounded:continue
+		items[id]={"point":row.point,"height":row.drop.elevation,"art":row.icon,"row":row,"motion":row.drop}
+	if not is_instance_valid(w.wand_pair):return items
+	var retained:String=wand_identity(w)
+	if not w.projection.carried and w._wand_drop_motion.grounded:
+		items[retained]={"point":w.projection.ground_position,"height":w._wand_drop_motion.elevation,"art":w._ground_wand,"field":w.projection,"motion":w._wand_drop_motion}
+	var other=w.wand_pair.other()
+	if other!=null and not other.carried and w.duplication_lake.other_motion.grounded:
+		var id:="wand-copy" if retained=="wand" else "wand"
+		items[id]={"point":other.ground_position,"height":w.duplication_lake.other_motion.elevation,"art":w.duplication_lake.other_art,"field":other,"motion":w.duplication_lake.other_motion}
+	return items
+
+func push(w:Node,id:String,impulse:Vector2)->bool:
+	if not impulse.is_finite() or impulse.length_squared()<.01 or not physical(w).has(id):return false
+	var prior:Vector2=velocities.get(id,Vector2.ZERO)
+	velocities[id]=(prior+impulse/MASS).limit_length(MAX_SPEED)
+	return true
+
+func _dry(w:Node,point:Vector2,height:float)->bool:
+	for volume in w._water_volumes:
+		if volume.submerged_fraction(point,height,HEAD)>0.:return false
+	return true
+
+func _support(w:Node,point:Vector2,height:float)->bool:
+	for surface:Dictionary in w._decks:
+		if surface.get("safe",true) and is_equal_approx(float(surface.height),height) and Motion.surface_contains(surface,point,FOOT):return true
+	return false
+
+func _clear(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary)->bool:
+	if w._entity_location(target)!=scope or not w.spatial.contains(target) or not _support(w,target,height) or not _dry(w,target,height):return false
+	if not Body.clears_walls(target,height,FOOT,w._walls,HEAD) or not Body.segment_clears_walls(Vector3(from.x,from.y,height+HEAD*.5),Vector3(target.x,target.y,height+HEAD*.5),w._walls):return false
+	for other:String in items:
+		if other==id:continue
+		var row:Dictionary=items[other]
+		if absf(float(row.height)-height)<HEAD and target.distance_to(row.point)<2.*FOOT:return false
+	# The existing placement/profile contract also reserves every tool
+	# anchor (including airborne drops and the installed Luna Door).
+	# Never produce an anchor that the ordinary save restore would reject.
+	var placement_id:=id
+	if items[id].has("field"):placement_id="wand" if items[id].field==w.projection else "wand-other"
+	if not w._clear_of_ground_tools(placement_id,target):return false
+	for identity:String in w.entities.list_ids():
+		var body=w.entities.get_entity(identity)
+		if not is_instance_valid(body) or body.stowed or body.ghost_phased or body.vortex_captured or body.sink_remaining>0. or (not body.is_visible_in_tree() and not body.has_meta(&"antimemetic_physical")) or body.location_id!=scope:continue
+		if height<body.motion.elevation+body.body_height() and body.motion.elevation<height+HEAD:
+			if target.distance_to(body.position)<FOOT+body.foot_radius() and target.distance_to(body.position)<=from.distance_to(body.position):return false
+	return true
+
+func _move(w:Node,row:Dictionary,point:Vector2)->void:
+	row.point=point
+	# Re-anchor the same supported vertical motion, including the shadow.
+	row.motion.reset_on_surface(point,float(row.height))
+	if row.has("field"):
+		row.field.ground_position=point
+		row.field.ground_location_id=w._entity_location(point)
+	else:
+		row.row.point=point
+		row.row.height=row.height
+		row.row.node.position=point-Vector2(0,float(row.height))
+
+func step(w:Node,dt:float)->void:
+	if dt<=0.:return
+	if velocities.is_empty() and w.airflow.by_location.is_empty():return
+	var items:=physical(w)
+	for id:String in velocities.keys():
+		if not items.has(id):velocities.erase(id)
+	# Stable physical identity order also survives JSON key sorting.
+	var ids:Array=items.keys()
+	ids.sort()
+	# Pointer interaction owns only its own anchor, not every other tool.
+	for id:String in ids:
+		var row:Dictionary=items[id]
+		var retained:bool=id==wand_identity(w)
+		if (retained and w._drag_id==w.DRAG_WAND) or w._drag_id==w.DRAG_PREVIEW_PREFIX+id or (row.has("field") and not retained and w.duplication_lake.other_hold>=0.):
+			velocities.erase(id)
+			continue
+		var point:Vector2=row.point
+		var height:float=row.height
+		var scope:String=w._entity_location(point)
+		var velocity:Vector2=velocities.get(id,Vector2.ZERO)
+		var flow:=Vector2.ZERO
+		if not w.airflow.by_location.is_empty():
+			var wind:Vector3=w.airflow.sample_at(Vector3(point.x,point.y,height+HEAD*.5),scope)
+			flow=(Vector2(wind.x,wind.y)/(MASS*DRAG)).limit_length(MAX_SPEED)
+		var decay:=exp(-DRAG*dt)
+		var next_velocity:=flow+(velocity-flow)*decay
+		if velocity.length()<.8 and next_velocity.length()<.8:
+			velocities.erase(id)
+			continue
+		# Substep distance at most 2 px, same law at 30, 60 and high time pace.
+		var delta:=flow*dt+(velocity-flow)*(1.-decay)/DRAG
+		var count:=maxi(1,ceili(delta.length()/2.))
+		var stopped:=false
+		for i in count:
+			var next:=point+delta/float(count)
+			if not _clear(w,id,point,next,height,scope,items):
+				stopped=true
+				break
+			point=next
+		if point!=row.point:_move(w,row,point)
+		if stopped:velocities.erase(id)
+		else:velocities[id]=next_velocity
+
+func snapshot(w:Node)->Dictionary:
+	var result:Dictionary={}
+	if velocities.is_empty():return result
+	var items:=physical(w)
+	for id:String in velocities:
+		var v:Vector2=velocities[id]
+		if items.has(id) and v.is_finite() and v.length()>=.8:result[id]=[v.x,v.y]
+	return result
+
+func restore(w:Node,data:Variant)->bool:
+	if not data is Dictionary or data.size()>24:return false
+	var restored:Dictionary={}
+	var items:=physical(w)
+	for id in data:
+		var raw:Variant=data[id]
+		if not id is String or not items.has(id) or not raw is Array or raw.size()!=2:return false
+		if not raw.all(func(n):return (n is float or n is int) and is_finite(float(n)) and absf(float(n))<=MAX_SPEED+.01):return false
+		var v:=Vector2(raw[0],raw[1])
+		if v.length()>MAX_SPEED+.01:return false
+		restored[id]=v
+	velocities=restored
+	return true

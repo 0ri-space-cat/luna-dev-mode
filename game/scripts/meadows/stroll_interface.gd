@@ -5,6 +5,7 @@ const Rift=preload("res://scripts/meadows/meadow_rift.gd")
 var rift:=Rift.new()
 const Airflow=preload("res://scripts/meadows/meadow_airflow.gd")
 var airflow:=Airflow.new()
+var loose_tools:=preload("res://scripts/meadows/meadow_loose_tools.gd").new()
 const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
 var ancient_console:AncientConsole
 var player_life:=preload("res://scripts/meadows/meadow_player_life.gd").new()
@@ -1021,6 +1022,7 @@ func _physics_process(dt: float) -> void:
 		# High pace uses the same small integration interval as ordinary physics.
 		var substeps := maxi(1, ceili(world_dt * 60.0)) if world_clock.scale()>2.0 else 1
 		for i in substeps:
+			loose_tools.step(self,world_dt/float(substeps))
 			_step_ground_wand_drop(world_dt/float(substeps), tool_player_step if i==0 else Vector2.ZERO)
 			_step_showcase_tools(world_dt/float(substeps), tool_player_step if i==0 else Vector2.ZERO)
 		_step_item_landings()

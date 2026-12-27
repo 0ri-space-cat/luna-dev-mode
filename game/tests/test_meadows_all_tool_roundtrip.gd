@@ -114,7 +114,14 @@ func _test() -> void:
 		_button(slot,true)
 		assert(not scene.hud.wheel_open, "%s: no wheel flash on press." % id)
 		_button(slot,false)
-		assert(scene.hud.wheel_open and scene.tool_is_carried(id))
+		if id=="time-button":
+			# The time button's approved quick tap is a time action, not the
+			# wheel. A stationary long hold still opens the same selector.
+			assert(not scene.hud.wheel_open and scene.tool_is_carried(id))
+			_button(slot,true)
+			await _ticks(35)
+			_button(slot,false)
+		assert(scene.hud.wheel_open and scene.tool_is_carried(id),id)
 		scene._cancel_pointer_gesture()
 		_button(slot,true)
 		_move(_at(first))
