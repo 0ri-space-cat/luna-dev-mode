@@ -23,7 +23,7 @@ func entity(world: Node, id: String) -> Texture2D:
 	if is_instance_valid(body) and body.record.category == "deerfox":
 		return DEERFOX
 	var item: String = world.hud.item_art_key(id)
-	return world.hud.art("inventory/items/" + item) if item else null
+	return world.hud.pocket_art(id) if item else null
 
 
 static func species(key: String) -> Texture2D:

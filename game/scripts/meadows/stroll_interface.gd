@@ -2,6 +2,7 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Rift=preload("res://scripts/meadows/meadow_rift.gd")
+const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 var rift:=Rift.new()
 const Airflow=preload("res://scripts/meadows/meadow_airflow.gd")
 var airflow:=Airflow.new()
@@ -590,6 +591,8 @@ func _mount_authored_population()->bool:
 					fire.track_body(body,art)
 			"donut","rainbow_donut","healing_potion","color_potion":
 				body=create_meadow_consumable(spec.id,{"donut":"DONUT","rainbow_donut":"RAINBOW_DONUT","healing_potion":"ALC-R12","color_potion":"COLOR_VIAL"}[spec.form],spec.point,spec.height,-1,spec.dose)
+			_:
+				if PropForms.known(spec.form):body=PropForms.mount_new(self,spec)
 		if is_instance_valid(body):
 			built.append(body)
 			sync_location_recovery(body)
@@ -3390,7 +3393,7 @@ func _step_loose_item_poses(dt: float) -> void:
 		var body := _inventory_bodies[id] as EntityBody
 		if not is_instance_valid(body) or body.stowed:
 			continue
-		var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
+		var pose:GroundItemPose=body.get_meta(&"loose_pose") as GroundItemPose if body.has_meta(&"loose_pose") else null
 		if pose != null:
 			pose.step(dt,body.motion)
 
@@ -3406,7 +3409,7 @@ func _sync_loose_item_art(_dt: float = 0.0) -> void:
 		if not is_instance_valid(body) or body.stowed:
 			continue
 		var art := body.get_meta(&"loose_art",null) as Sprite2D
-		var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
+		var pose:GroundItemPose=body.get_meta(&"loose_pose") as GroundItemPose if body.has_meta(&"loose_pose") else null
 		if not is_instance_valid(art) or pose == null:
 			continue
 		var ratio := body.body_size/float(art.get_meta(&"base_size"))
@@ -3434,7 +3437,7 @@ func _pocket_fauna_reachable(body:EntityBody)->bool:
 
 func _bag_body_reachable(body:EntityBody)->bool:
 	if not is_instance_valid(body):return false
-	return _pocket_fauna_reachable(body) if supports_pocket_fauna(body.record.category) else _body_reachable(body)
+	return _pocket_fauna_reachable(body) if supports_pocket_fauna(body.record.category) else (bool(body.get_parameter("pickable")) and _body_reachable(body))
 
 func pocket_fauna_texture(id:String)->Texture2D:
 	var body:=_pocket_body(id)
@@ -3462,11 +3465,12 @@ func _pocket_fauna_at(screen:Vector2)->EntityBody:
 func _body_at_screen(screen: Vector2) -> EntityBody:
 	for id: String in _inventory_bodies:
 		var body := _inventory_bodies[id] as EntityBody
-		if not is_instance_valid(body) or body.stowed or not body.visible:
+		if not is_instance_valid(body) or body.stowed or not body.visible or not body.get_parameter("pickable"):
 			continue
 		var art := body.get_meta(&"loose_art", null) as Sprite2D
 		if is_instance_valid(art):
-			if art.get_rect().has_point(art.get_global_transform_with_canvas().affine_inverse() * screen):
+			var hit_rect:Rect2=preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art) if PropForms.is_lamp(body) or PropForms.known(PropForms.form(body)) else art.get_rect()
+			if hit_rect.has_point(art.get_global_transform_with_canvas().affine_inverse() * screen):
 				return body
 		elif Rect2(-25.0, -37.0, 50.0, 45.0).has_point(body.get_global_transform_with_canvas().affine_inverse() * screen):
 			return body
@@ -3989,7 +3993,7 @@ func _pocket_release_lift(body: EntityBody) -> float:
 func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen: Vector2,extra_lift:=0.) -> void:
 	var gravity := float(body.get_parameter("gravity_scale"))
 	var art := body.get_meta(&"loose_art",null) as Sprite2D
-	var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
+	var pose:GroundItemPose=body.get_meta(&"loose_pose") as GroundItemPose if body.has_meta(&"loose_pose") else null
 	if is_instance_valid(art) and pose != null:
 		var ratio := body.body_size/float(art.get_meta(&"base_size"))
 		pose.begin(hud.drag_tilt,_release_lag(screen),ratio)
@@ -4136,6 +4140,12 @@ func _hack_pick_rect(body: EntityBody) -> Rect2:
 	var art := _visual_for_target(body.entity_id)
 	if is_instance_valid(art) and art.is_visible_in_tree():
 		var drawn := art.get_global_transform_with_canvas() * art.get_rect()
+		# Known authored objects have an intentional silhouette (a tall
+		# lamp's head, for example), not a padded animated character cel.
+		# Use the alpha bounds at the real transform; reach remains physical.
+		if PropForms.is_lamp(body) or PropForms.known(PropForms.form(body)):
+			drawn=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+			return rect.merge(drawn).grow(MEADOW_HACK_PICK_MARGIN) if get_viewport_rect().intersects(drawn) else Rect2()
 		# Pointer padding helps aim, but cannot make an offscreen sprite selectable.
 		if not get_viewport_rect().intersects(drawn):
 			return Rect2()
@@ -4183,7 +4193,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			if key in ["target_group","sense_range","follow_distance"]:
 				continue # Relations use cards; target is nested under the applicable behavior.
 			# Loose objects use the same physical fields as fauna. Food retains its own use fields.
-			if _inventory_bodies.has(body.entity_id) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
+			if _inventory_bodies.has(body.entity_id) and PropForms.form(body).is_empty() and not PropForms.is_lamp(body) and key not in ["size", "mass", "bounciness", "gravity_scale", "edible", "portions"]:
 				continue
 			if key in Parameters.FOX_FIELDS or not body.can_edit_parameter(key):
 				continue

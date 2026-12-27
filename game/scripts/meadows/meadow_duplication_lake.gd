@@ -24,6 +24,7 @@ const LAKE_DENSITY_BUDGET := 12.0
 const RETRY_DELAY := 1.0
 const MAX_SERIAL := 1000000
 const COPY_PREFIX := "LAKE_COPY_"
+const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const MAX_COPY := 12
 const HOLD := 3.2
 const RISE_SECONDS := .85
@@ -333,7 +334,7 @@ func _tick_births(dt: float) -> void:
 		body.set_meta(&"meadow_lake_birth_drive",heading)
 
 func _eligible_body(body: Body) -> bool:
-	if not is_instance_valid(body) or body.entity_id in ["MAP",view.utility_artifacts.reality_stamp.LAMP_ID] or body.is_attached() or body.has_passenger() or body.is_queued_for_deletion():return false
+	if not is_instance_valid(body) or (body.entity_id=="MAP" or PropForms.is_lamp(body)) or body.is_attached() or body.has_passenger() or body.is_queued_for_deletion():return false
 	if body.record.category in ["player","fox","turtle","emot"]:return body.get_parameter("alive")
 	if not body.record.category in ["food","drink","prop"] or not view._inventory_bodies.has(body.entity_id) or not body.get_parameter("pickable"):return false
 	var art: Sprite2D=view._visual_for_target(body.entity_id)
@@ -398,6 +399,12 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 		if not source.get_parameter("ai_enabled") and source.get_parameter("control_source")=="PLAYER":
 			copy.set_parameter("control_source","PLAYER")
 		view.fire.track_body(copy,visual)
+	elif kind=="prop" and not PropForms.form(source).is_empty():
+		if not PropForms.mount_ordinary(view,copy,PropForms.form(source)):
+			view.entities.unregister_entity(copy.entity_id)
+			copy.free()
+			return null
+		for field:String in ["mass","bounciness"]:copy.set_parameter(field,source.get_parameter(field))
 	elif kind=="emot":
 		view.utility_artifacts.antimemetic.mount(copy)
 		# Hidden fauna use the same own perception law, not visibility copied from a screenshot.

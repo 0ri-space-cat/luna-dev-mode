@@ -1,5 +1,6 @@
 extends RefCounted
 const Rift=preload("res://scripts/meadows/meadow_rift.gd")
+const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const UtilityArtifacts = preload("res://scripts/meadows/meadow_utility_artifacts.gd")
 ## F6 only. The Adventure envelope is deliberately never read or overwritten.
 const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
@@ -69,6 +70,8 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 	for entry: Dictionary in world.entities:
 		var b: Body = w.entities.get_entity(entry.id)
 		entry.components = b.record.get_components()
+		var prop_form:=PropForms.form(b)
+		if not prop_form.is_empty():entry.prop_form=prop_form
 		var colors_state:=Colors.state(b)
 		if not colors_state.is_empty():entry.color_states=colors_state.duplicate(true)
 		var schedule_state:=DailySchedule.state(b)
@@ -386,6 +389,18 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for row in states:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
 		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
+		var authored:Dictionary=w.spatial.population.get(row.id,{})
+		if not authored.is_empty() and PropForms.known(authored.form):
+			if row.category!="prop" or row.get("prop_form")!=authored.form:return false
+		if row.category=="prop" and row.id.begins_with(w.DuplicationLake.COPY_PREFIX) and not row.has("prop_form"):return false
+		if row.has("prop_form"):
+			if row.category!="prop" or not PropForms.known(row.prop_form):return false
+			# Actual level declaration or the existing physical lake copy
+			# namespace. Never let a forged form replace the legacy fixture.
+			if authored.is_empty() and not row.id.begins_with(w.DuplicationLake.COPY_PREFIX):return false
+			if not authored.is_empty() and authored.form!=row.prop_form:return false
+			if row.prop_form=="lamp" and authored.is_empty():return false
+			if row.prop_form!="lamp" and row.has("item_base_size") and (not number(row.item_base_size,.01,100) or not is_equal_approx(float(row.item_base_size),PropForms.initial_size(row.prop_form))):return false
 		if not Colors.valid_state(row.get("color_states",{}),row.category) or not FlowTransit.valid_state(row,w.spatial.flow_links):return false
 		var plan:Array=w.spatial.population.get(row.id,{}).get("daily_schedule",[])
 		if not DailySchedule.valid_state(row.get("daily_schedule_state",{}),plan):return false
@@ -441,7 +456,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		pocket[d.capsule]=true
 	for id in ids:
 		var transiting:bool=not ids[id].get("flow_transit",{}).is_empty()
-		if transiting and (pocket.has(id) or id=="MAP" or id in [w.Fire.WOOD,w.Fire.STONE,Lamp.LAMP_ID,u.antimemetic.MONOLITH]):return false
+		if transiting and (pocket.has(id) or id=="MAP" or id in [w.Fire.WOOD,w.Fire.STONE,u.antimemetic.MONOLITH]):return false
 		if ids[id].stowed!=(pocket.has(id) or transiting) and not (id=="MAP" and ids[id].category=="prop" and ids[id].stowed):return false
 	if d.favorites.size()!=8 or not d.tool in w.hud.available_tools: return false
 	for id in d.favorites:
@@ -545,6 +560,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.actor.self_modulate.a=0.0
 	w._inventory_bodies.clear()
 	w._consumables.clear()
+	w.hud.instance_item_art.clear()
+	u.reality_stamp.clear_lamps()
 	w._ambient_patrols.clear()
 	w._fox=null
 	w._fox_cel=null
@@ -576,8 +593,12 @@ static func restore(w: Node,d: Dictionary) -> bool:
 				w.duplication_lake.mount_hero(b)
 			elif b.record.category in ["emot","emot_giant"] or id==u.antimemetic.MONOLITH:
 				u.antimemetic.mount(b)
-			elif id==Lamp.LAMP_ID:
+			elif id==Lamp.LAMP_ID or row.get("prop_form","")=="lamp":
+				if row.has("prop_form"):b.set_meta(PropForms.META,row.prop_form)
 				u.reality_stamp.mount_lamp(b)
+			elif row.has("prop_form"):
+				if not PropForms.mount_ordinary(w,b,row.prop_form):return false
+				b.load_dynamics(row.dynamics)
 			elif b.record.category in ["fox","turtle","cat"]:
 				if not _mount_fauna(w,b,row): return false
 			elif id in [w.Fire.WOOD,w.Fire.STONE]:

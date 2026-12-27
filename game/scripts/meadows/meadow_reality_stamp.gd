@@ -7,6 +7,7 @@ const SELF_SLOP := 16.0
 const SELF_FLIGHT_HEIGHT := 144.0
 const TemporaryStatus=preload("res://scripts/meadows/meadow_temporary_status.gd")
 const LAMP_ID := "MEADOWS_LAMP_DONOR"
+const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const NIGHT_BEARER_MASK := 2
 const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const WORLD_GLOW_MASK := 4
@@ -24,6 +25,7 @@ var _lamp_light: PointLight2D
 var _lamp_emission: Sprite2D
 var _lamp_art: Sprite2D
 var _lamp_base_size := 1.0
+var _lamps:Dictionary={} # actual independent light emitters by registered identity
 var _world_light_texture: GradientTexture2D
 var _self_hold := -1.0
 var _self_origin := Vector2.INF
@@ -59,12 +61,23 @@ func setup_lamp() -> void:
 	lamp.reparent(view.layer,true)
 	mount_lamp(lamp)
 
+func clear_lamps()->void:
+	_lamps.clear()
+	lamp=null
+	_lamp_art=null
+	_lamp_light=null
+	_lamp_emission=null
+
+func lamp_light(body:Body)->PointLight2D:
+	if not is_instance_valid(body):return null
+	return _lamps.get(body.entity_id,{}).get("light") as PointLight2D
+
 func mount_lamp(body: Body) -> void:
-	lamp = body
-	lamp._marker.hide()
-	lamp.self_modulate.a = 0.0
-	var shadow: Sprite2D = view._soft_contact(lamp,Vector2(40,12))
-	lamp.set_meta(&"meadow_ground_contact",shadow)
+	if not is_instance_valid(body) or not PropForms.is_lamp(body):return
+	body._marker.hide()
+	body.self_modulate.a = 0.0
+	var shadow: Sprite2D = view._soft_contact(body,Vector2(40,12))
+	body.set_meta(&"meadow_ground_contact",shadow)
 	shadow.position = Vector2(0,0)
 	var art := Sprite2D.new()
 	art.texture = LAMP_ART
@@ -72,26 +85,40 @@ func mount_lamp(body: Body) -> void:
 	# The foot of the crook is left of the texture center.
 	art.position = Vector2(18,-90)
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	lamp.add_child(art)
-	_lamp_art = art
-	_lamp_base_size = 1.0
-	lamp.set_meta(&"loose_art",art)
-	_lamp_light = PointLight2D.new()
-	_lamp_light.texture = view.utility_artifacts._halo()
-	_lamp_light.color = Color("#ffeeab")
-	_lamp_light.energy = .85
-	_lamp_light.position = Vector2(32,-128)
-	lamp.add_child(_lamp_light)
-	_lamp_light.add_to_group(&"surface_illumination")
-	_lamp_emission = Sprite2D.new()
-	_lamp_emission.texture = _lamp_light.texture
-	_lamp_emission.position = _lamp_light.position
-	_lamp_emission.scale = Vector2(.27,.38)
-	_lamp_emission.self_modulate = Color(1,.83,.31,.8)
-	var blend := CanvasItemMaterial.new()
-	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_lamp_emission.material = blend
-	lamp.add_child(_lamp_emission)
+	body.add_child(art)
+	body.set_meta(&"loose_art",art)
+	# Lamp uses its own anchored light projection, but the same real pocket
+	# identity if its ordinary PICKABLE parameter is intentionally enabled.
+	art.set_meta(&"base_size",1.)
+	art.set_meta(&"base_scale",art.scale)
+	art.set_meta(&"base_offset",art.position)
+	view._inventory_bodies[body.entity_id]=body
+	view.hud.instance_item_art[body.entity_id]="@prop/lamp"
+	view.fire.track_body(body,art)
+	var light:=PointLight2D.new()
+	light.texture=view.utility_artifacts._halo()
+	light.color=Color("#ffeeab")
+	light.energy=.85
+	light.position=Vector2(32,-128)
+	body.add_child(light)
+	light.add_to_group(&"surface_illumination")
+	var emission:=Sprite2D.new()
+	emission.texture=light.texture
+	emission.position=light.position
+	emission.scale=Vector2(.27,.38)
+	emission.self_modulate=Color(1,.83,.31,.8)
+	var blend:=CanvasItemMaterial.new()
+	blend.blend_mode=CanvasItemMaterial.BLEND_MODE_ADD
+	emission.material=blend
+	body.add_child(emission)
+	_lamps[body.entity_id]={"body":weakref(body),"art":art,"light":light,"emission":emission}
+	# Legacy field aliases remain the old public F6 fixture only.
+	if body.entity_id==LAMP_ID:
+		lamp=body
+		_lamp_art=art
+		_lamp_light=light
+		_lamp_emission=emission
+	_present_lamp(body,_lamps[body.entity_id])
 
 func current() -> Dictionary:
 	var slot: Dictionary = view.ability_owner().record.get_component("STAMP_SLOT").get("instances",{})
@@ -128,12 +155,12 @@ func target_at(screen: Vector2, scanner: bool) -> Body:
 		var b := view.entities.get_entity(id) as Body
 		if not is_instance_valid(b) or b.record.category in ["player","luna"]: continue
 		var fauna: bool = Runtime.living(b)
-		if not fauna and not (scanner and id == LAMP_ID): continue
+		if not fauna and not (scanner and (PropForms.is_lamp(b) or PropForms.known(PropForms.form(b)))): continue
 		if not scanner and (not Runtime.compatible(b,row.ability_id,true) or marks.has(id) or not b.temporary_ability.is_empty() or b.uses_module(row.ability_id)): continue
 		if not view._hack_body_reachable(b): continue
 		var art: Sprite2D = view._visual_for_target(id)
 		if not is_instance_valid(art) or not art.visible: continue
-		var rect: Rect2 = art.get_global_transform_with_canvas() * art.get_rect() if id == LAMP_ID else view._hack_pick_rect(b)
+		var rect: Rect2 = art.get_global_transform_with_canvas() * art.get_rect() if PropForms.is_lamp(b) else view._hack_pick_rect(b)
 		var gap := rect.get_center().distance_to(screen)
 		if rect.has_point(screen) and gap < distance:
 			best = b
@@ -322,23 +349,36 @@ func tick(dt: float) -> void:
 			_remove_mark(id,mark)
 	_tick_flight()
 	if is_instance_valid(view.hud):view.hud.queue_redraw()
-	if is_instance_valid(lamp):
-		var ratio := float(lamp.body_size)/_lamp_base_size
-		var elevation := Vector2(0,lamp.motion.elevation)
-		_lamp_art.position = Vector2(18,-90)*ratio-elevation
-		_lamp_art.scale = Vector2.ONE*(180.0/LAMP_ART.get_height())*ratio
-		_lamp_light.position = Vector2(32,-128)*ratio-elevation
-		_lamp_light.texture_scale = ratio
-		_lamp_emission.position = _lamp_light.position
-		_lamp_emission.scale = Vector2(.27,.38)*ratio
-		var lit := not lamp.stowed and lamp.has_active_ability("GLOW")
-		# During the overlapping days the street light follows the calendar.
-		# Its property/power token is never removed or re-granted by time.
-		if view.world_clock.superposition_active():
-			lit=lit and view.world_clock.phase() in [view.world_clock.Phase.NIGHT,view.world_clock.Phase.EVENING]
-		_lamp_light.enabled = lit
-		_lamp_emission.visible = lit
+	for id:String in _lamps.keys():
+		var entry:Dictionary=_lamps[id]
+		var body:Body=entry.body.get_ref() as Body
+		if not is_instance_valid(body) or view.entities.get_entity(id)!=body:
+			_lamps.erase(id)
+			continue
+		_present_lamp(body,entry)
 	present_glow()
+
+
+func _present_lamp(body:Body,entry:Dictionary)->void:
+	var art:Sprite2D=entry.art
+	var light:PointLight2D=entry.light
+	var emission:Sprite2D=entry.emission
+	if not is_instance_valid(art) or not is_instance_valid(light) or not is_instance_valid(emission):return
+	var ratio:=float(body.body_size)/_lamp_base_size
+	var elevation:=Vector2(0,body.motion.elevation)
+	art.position=Vector2(18,-90)*ratio-elevation
+	art.scale=Vector2.ONE*(180.0/LAMP_ART.get_height())*ratio
+	light.position=Vector2(32,-128)*ratio-elevation
+	light.texture_scale=ratio
+	emission.position=light.position
+	emission.scale=Vector2(.27,.38)*ratio
+	var lit:=not body.stowed and body.has_active_ability("GLOW")
+	# Preserve the existing calendar presentation during superposition.
+	# Every lamp's unique module independently controls whether it emits.
+	if view.world_clock.superposition_active():
+		lit=lit and view.world_clock.phase() in [view.world_clock.Phase.NIGHT,view.world_clock.Phase.EVENING]
+	light.enabled=lit
+	emission.visible=lit
 
 
 # Frame-specific alpha bounds keep the emitter in the creature's real painted
@@ -355,14 +395,14 @@ func present_glow() -> void:
 		if not is_instance_valid(body): continue
 		var art: Sprite2D = view._visual_for_target(id)
 		var emits: bool = body.emits_local_light()
-		var active: bool = id != LAMP_ID and emits and not body.stowed \
+		var active: bool = not PropForms.is_lamp(body) and emits and not body.stowed \
 			and is_instance_valid(art) and art.texture!=null and art.is_visible_in_tree()
 		# Separate masks allow the scene light to fall on the terrain and
 		# other bodies, never on its own pigments. Self-light is bounded.
 		if is_instance_valid(art):
 			art.light_mask = (art.light_mask | NIGHT_BEARER_MASK) & ~WORLD_GLOW_MASK if active \
 				else (art.light_mask | WORLD_GLOW_MASK) & ~NIGHT_BEARER_MASK
-		if is_instance_valid(body._ability_glow) and (is_instance_valid(art) or id == LAMP_ID):
+		if is_instance_valid(body._ability_glow) and (is_instance_valid(art) or PropForms.is_lamp(body)):
 			if body._ability_glow.get_parent() == body._marker: body._ability_glow.reparent(body,false)
 			body._ability_glow.range_item_cull_mask = 0
 		var rim: GlowContour = body.get_meta(&"meadow_ability_rim") as GlowContour if body.has_meta(&"meadow_ability_rim") else null

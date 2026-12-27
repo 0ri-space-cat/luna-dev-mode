@@ -2,6 +2,7 @@ extends "res://scripts/core/ability_bank_service.gd"
 ## The four slots belong to the recipient, not to the shared stock.
 const SLOTS := 4
 const Runtime=preload("res://scripts/meadows/meadow_module_runtime.gd")
+const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 
 
 func accepts(id: String, ability: String) -> bool:
@@ -9,7 +10,7 @@ func accepts(id: String, ability: String) -> bool:
 	if not is_instance_valid(body) or body.get("record") == null:
 		return false
 	if not Runtime.compatible(body,ability) or body.temporary_ability==ability:return false
-	if id == "MEADOWS_LAMP_DONOR" and ability != "GLOW":
+	if PropForms.is_lamp(body) and ability != "GLOW":
 		return false
 	var installed: Dictionary = body.record.get_component("ABILITY_SET")
 	var ids: Array = installed.get("ids", [])

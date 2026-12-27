@@ -32,6 +32,7 @@ const CLEARANCE:=18.0
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
+const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
 var population:Dictionary={}
@@ -471,28 +472,39 @@ func natural_barrier_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
-	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or not id.is_valid_identifier() or others.has(id):return {}
-	if not form is String or not AUTHORED_FORMS.has(form):return {}
+	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
+	if not form is String or (not AUTHORED_FORMS.has(form) and not PropForms.known(form)):return {}
+	var category:String="prop" if PropForms.known(form) else AUTHORED_FORMS[form]
+	if row.has("glow_enabled") and (form!="lamp" or not row.glow_enabled is bool):return {}
 	var dose:Variant=row.get("dose",[])
 	var colors=preload("res://scripts/meadows/meadow_color_states.gd")
-	if not dose is Array or (not dose.is_empty() and form in ["fox","turtle"]):return {}
+	if not dose is Array or (not dose.is_empty() and category not in ["food","drink"]):return {}
 	if not dose.all(func(e):return e is Dictionary and e.get("id") in ["COLOR","RAINBOW"]):return {}
-	if not colors.valid_effects(dose,AUTHORED_FORMS[form]=="food"):return {}
+	if not colors.valid_effects(dose,category=="food"):return {}
 	if form=="color_potion" and dose.is_empty():return {}
 	var at:=_point(row.get("point"))
 	var raw_height:Variant=row.get("height",0.0)
 	if not _number(raw_height,0.,180.):return {}
 	var height:=float(raw_height)
-	if not _dry_anchor(region,at,height):return {}
+	var size:=PropForms.initial_size(form)
+	var radius:=Body.FOOT_RADIUS*size
+	var head:=Body.BODY_HEIGHT*size
+	if not _dry_anchor(region,at,height,maxf(CLEARANCE,radius+2.)):return {}
+	if category=="prop":
+		var blocks:Array[Dictionary]=[]
+		blocks.assign(region.get("slabs",[])+region.get("stair_steps",[]))
+		if not Body.clears_walls(at,height,radius,blocks,head):return {}
 	for key:String in entries:
 		if is_equal_approx(height,float(region.entry_heights[key])) and entries[key].distance_to(at)<ENTRY_CLEARANCE:return {}
 	for gate in region.gates:
 		if is_equal_approx(height,float(gate.height)) and at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
 	for other in others.values():
-		if other.location==location and absf(other.height-height)<42.0 and at.distance_to(other.point)<BODY_SEPARATION:return {}
+		var other_size:=PropForms.initial_size(other.form)
+		var separation:=maxf(BODY_SEPARATION,radius+Body.FOOT_RADIUS*other_size+2.)
+		if other.location==location and height<other.height+maxf(42.,Body.BODY_HEIGHT*other_size) and other.height<height+maxf(42.,head) and at.distance_to(other.point)<separation:return {}
 	var path:Array=[at,at]
 	var walk_route:Array[Vector3]=[]
 	if row.has("patrol"):
@@ -565,7 +577,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
 		schedule.append(phase)
-	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route}
+	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false}
 
 static func _walk_points(raw:Array,region:Dictionary)->Array[Vector3]:
 	var points:Array[Vector3]=[]
@@ -784,29 +796,29 @@ static func _contains(region:Dictionary,at:Vector2)->bool:
 static func _wet(region:Dictionary,at:Vector2)->bool:
 	return region.water.any(func(w):return w.bounds.has_point(at))
 
-static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0)->bool:
+static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0,margin:=CLEARANCE)->bool:
 	if not _contains(region,at):return false
 	if region.get("kind")!="POLYGON":return height==0.0 and not _wet(region,at)
 	var supported:=height==0.0
 	for terrace in region.get("terraces",[]):
 		var rect:Rect2=terrace.bounds
-		if terrace.height>height and rect.grow(CLEARANCE).has_point(at):return false
-		if terrace.height==height and Motion.surface_contains(terrace,at,CLEARANCE):supported=true
+		if terrace.height>height and rect.grow(margin).has_point(at):return false
+		if terrace.height==height and Motion.surface_contains(terrace,at,margin):supported=true
 	for platform in region.get("platforms",[]):
-		if platform.height==height and Motion.surface_contains(platform,at,CLEARANCE):supported=true
+		if platform.height==height and Motion.surface_contains(platform,at,margin):supported=true
 	for slab:Dictionary in region.get("slabs",[]):
-		if slab.height==height and Motion.surface_contains(slab,at,CLEARANCE):supported=true
+		if slab.height==height and Motion.surface_contains(slab,at,margin):supported=true
 		if not Body.clears_walls(at,height,Body.FOOT_RADIUS,[slab]):return false
 	for tread:Dictionary in region.get("stair_steps",[]):
 		if not Body.clears_walls(at,height,Body.FOOT_RADIUS,[tread]):return false
-		if is_equal_approx(float(tread.height),height) and Motion.surface_contains(tread,at,CLEARANCE):supported=true
+		if is_equal_approx(float(tread.height),height) and Motion.surface_contains(tread,at,margin):supported=true
 	if not supported:return false
 	# A normal Luna must fit here, not only a mathematical point.
-	const MARGIN:=CLEARANCE
+
 	var outline:PackedVector2Array=region.deck.outline
 	for i in outline.size():
-		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,outline[i],outline[(i+1)%outline.size()]))<MARGIN:return false
-	return not region.water.any(func(w):return height<float(w.surface) and w.bounds.grow(MARGIN).has_point(at))
+		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,outline[i],outline[(i+1)%outline.size()]))<margin:return false
+	return not region.water.any(func(w):return height<float(w.surface) and w.bounds.grow(margin).has_point(at))
 
 func biome_start(location:String)->Dictionary:
 	return regions.get(location,{}).get("respawn",{}).duplicate(true)

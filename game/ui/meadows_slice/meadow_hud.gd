@@ -541,7 +541,10 @@ func item_art_key(id: String) -> String:
 
 func pocket_art(id:String)->Texture2D:
 	var fauna:Texture2D=owner_view.pocket_fauna_texture(id)
-	return fauna if fauna!=null else art("inventory/items/"+item_art_key(id))
+	if fauna!=null:return fauna
+	var key:=item_art_key(id)
+	if key.begins_with("@prop/"):return preload("res://scripts/meadows/meadow_prop_forms.gd").texture(key.trim_prefix("@prop/"))
+	return art("inventory/items/"+key)
 
 
 func active_tool() -> String:
