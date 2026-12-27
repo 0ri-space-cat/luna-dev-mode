@@ -724,10 +724,16 @@ static func _portals_valid(rows: Array,p: Node) -> bool:
 static func _restore_portals(rows: Array,p: Node) -> void:
 	for i in 2:
 		var row: Dictionary=rows[i]
-		if row.is_empty(): continue
+		if row.is_empty():
+			p._points[i]=Vector3.INF
+			p._art_points[i]=Vector3.INF
+			p._sizes[i]=1.0
+			p._wall_ends[i]=false
+			continue
 		p._points[i]=Vector3(row.point[0],row.point[1],row.point[2])
 		p._art_points[i]=Vector3(row.art[0],row.art[1],row.art[2])
 		p._sizes[i]=float(row.size)
 		p._wall_ends[i]=row.wall
 	p.reset_traveler_trace()
 	p._draw_windows()
+	p.flow.refresh(0.)

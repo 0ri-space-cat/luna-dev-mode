@@ -6,6 +6,8 @@ signal traversed(from_slot: int)
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const PortalOptics = preload("res://scripts/meadows/meadow_portal_optics.gd")
 const PortalPresentation = preload("res://scripts/meadows/meadow_portal_presentation.gd")
+const PortalFlow=preload("res://scripts/meadows/meadow_portal_flow.gd")
+var flow:=PortalFlow.new()
 const MOUTH := 24.0
 const SPACING := 64.0
 const MIN_SCALE := .36
@@ -60,6 +62,7 @@ func setup(owner_view: Node) -> void:
 	_presentation = PortalPresentation.new()
 	add_child(_presentation)
 	_presentation.setup(view)
+	flow.setup(view,self)
 	_preview.z_index = -1
 	_preview.draw.connect(_draw_preview)
 	_preview.hide()
@@ -94,6 +97,7 @@ func clear_pair() -> void:
 	_sizes = [1.,1.]
 	_travelers.clear()
 	_flash = 0.0
+	flow.clear()
 	pair_changed.emit(0)
 	_draw_windows()
 
@@ -231,6 +235,7 @@ func place_at_screen(screen: Vector2, which: int) -> bool:
 	reset_traveler_trace()
 	pair_changed.emit(pair_mask())
 	_draw_windows()
+	flow.refresh(0.)
 	return true
 
 
@@ -252,6 +257,7 @@ func tick(delta: float) -> void:
 	_tick_route(delta)
 	_tick_other_routes(view.world_clock.sim_delta(delta))
 	_draw_windows()
+	flow.refresh(view.world_clock.sim_delta(delta))
 	var mask := pair_mask()
 	if mask != 3:
 		_travelers.clear()
