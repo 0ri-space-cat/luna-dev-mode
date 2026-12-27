@@ -69,15 +69,20 @@ func _sync_surfaces(surfaces:Array) -> void:
 		polys.append(projected)
 	if polys==_polygons: return
 	_polygons=polys
-	for p in _floor_nodes: p.queue_free()
-	_floor_nodes.clear()
-	for poly in _polygons:
+	# Moving physical supports update their vertices without rebuilding all
+	# floor draw nodes every video frame.
+	while _floor_nodes.size()>_polygons.size():
+		var retired:Polygon2D=_floor_nodes.pop_back()
+		_world.remove_child(retired)
+		retired.queue_free()
+	while _floor_nodes.size()<_polygons.size():
 		var node:=Polygon2D.new()
-		node.polygon=poly
 		node.material=_grid_material
 		node.antialiased=true
 		_world.add_child(node)
 		_floor_nodes.append(node)
+	for i in _polygons.size():
+		if _floor_nodes[i].polygon!=_polygons[i]:_floor_nodes[i].polygon=_polygons[i]
 	_terrain.queue_redraw()
 	_contours.queue_redraw()
 

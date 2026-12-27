@@ -526,7 +526,7 @@ func _ready() -> void:
 		utility_artifacts.antimemetic.ensure_residents()
 		reset_camera_for_location()
 	observation_surfaces.setup(self)
-	for spec:Dictionary in spatial.hidden_bridge_specs()+spatial.fragile_bridge_specs():
+	for spec:Dictionary in spatial.hidden_bridge_specs()+spatial.fragile_bridge_specs()+spatial.carrier_specs():
 		if not observation_surfaces.register_spec(spec):push_error("Invalid registered hidden bridge: %s"%spec.id)
 	for spec:Dictionary in authored_observation_surfaces:
 		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
@@ -910,6 +910,7 @@ func _physics_process(dt: float) -> void:
 	# change the world beneath a frozen editor/paused simulation.
 	observation_gates.tick(world_dt)
 	observation_surfaces.tick_fragile(world_dt)
+	observation_surfaces.tick_carriers(world_dt)
 	_sync_observation_surfaces()
 	var previous_drive := _route_input
 	var previous_driven := _driven

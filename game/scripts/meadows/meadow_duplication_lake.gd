@@ -609,7 +609,10 @@ func visual_for(id: String) -> Sprite2D:
 
 func select_body(id: String,together:=false,restoring:=false) -> bool:
 	var target: Body=view.entities.get_entity(id)
-	if not is_instance_valid(target) or not hero_art.has(id) or not is_instance_valid(hero_art[id]) or target.stowed or not target.get_parameter("alive") or target.is_attached() or target.has_passenger():return false
+	if not is_instance_valid(target) or not hero_art.has(id) or not is_instance_valid(hero_art[id]) or target.stowed or not target.get_parameter("alive"):return false
+	# A live switch remains forbidden while attached; restore merely
+	# reinstates the already validated controlled body and attachment graph.
+	if not restoring and (target.is_attached() or target.has_passenger()):return false
 	var previous: Body=view.actor
 	var location_changed:bool=previous.get_world_location_id()!=target.get_world_location_id()
 	if together and not restoring and (previous.location_id!=target.location_id or previous.position.distance_to(target.position)>180.0):return false

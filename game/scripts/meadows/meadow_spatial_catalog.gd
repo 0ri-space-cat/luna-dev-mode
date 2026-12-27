@@ -203,6 +203,26 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 					spec.reform_seconds=float(reform)
 				else:spec.hidden_bridge=true
 				region[field].append(spec)
+		# Moving one-way supports use real mass, not a perception switch. The
+		# first contract is intentionally isolated from static raised geometry.
+		var carriers:Variant=data.get("carriers",[])
+		if not carriers is Array or carriers.size()>16 or (not carriers.is_empty() and kind!="POLYGON"):return _fail("Invalid carrier list "+id)
+		region.carriers=[]
+		for carrier in carriers:
+			if not carrier is Dictionary or not carrier.keys().all(func(k):return k in ["id","bounds","height","minimum","capacity","speed"]):return _fail("Invalid carrier "+id)
+			var identity:Variant=carrier.get("id")
+			var bounds:=_rect(carrier.get("bounds"))
+			var high:Variant=carrier.get("height")
+			var low:Variant=carrier.get("minimum")
+			var capacity:Variant=carrier.get("capacity")
+			var speed:Variant=carrier.get("speed")
+			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or bridge_ids.has(identity):return _fail("Invalid carrier ID "+id)
+			if not bounds.has_area() or bounds.size.x<44 or bounds.size.y<44 or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid carrier footprint "+identity)
+			if not _number(low,4.,174.) or not _number(high,float(low)+6.,180.) or not _number(capacity,.1,100.) or not _number(speed,1.,60.):return _fail("Invalid carrier load or range "+identity)
+			for other in region.water+region.walls+region.terraces+region.platforms+region.slabs+region.stair_steps+region.hidden_bridges+region.fragile_bridges+region.carriers:
+				if bounds.grow(CLEARANCE).intersects(other.bounds):return _fail("Carrier needs isolated clearance "+identity)
+			bridge_ids[identity]=true
+			region.carriers.append({"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)})
 		# Only intentionally chosen lightweight routes can be used in a
 		# FORWARD episode. The runtime verifies real live support on each leg.
 		var paths:Variant=data.get("forward_paths",[])
@@ -250,6 +270,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			residents[spec.id]=spec
 			if residents.size()>MAX_AUTHORED_BODIES:return _fail("Authored body budget exceeded")
 		prepared[id]=region
+	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
 	if not prepared.has(MEADOW_ID) or not prepared.has(Lake.ID) or prepared.size()>MAX_REGIONS:return _fail("Missing baseline regions or too many regions")
 	# Resolve authored biome starts only after all ordinary geometry is
 	# validated. Legacy rows without a biome keep their own safe entry.
@@ -629,6 +650,12 @@ func hidden_bridge_specs()->Array[Dictionary]:
 func fragile_bridge_specs()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for region:Dictionary in regions.values():result.append_array(region.get("fragile_bridges",[]))
+	return result.duplicate(true)
+
+
+func carrier_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("carriers",[]))
 	return result.duplicate(true)
 
 

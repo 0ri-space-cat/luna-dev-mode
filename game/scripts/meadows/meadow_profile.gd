@@ -131,7 +131,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"time_direction":u.time_direction,"forward_episodes":u.time_forward.episodes.snapshot(),"reverse_pull_threshold":u.reverse_pull_threshold,
-		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
@@ -168,7 +168,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if d.get("camera_released_luna",false) and (d.get("camera_target","").is_empty() or d.camera_locked):return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
 	if not d.get("dinosaur_cooldowns",{}) is Dictionary:return false
-	if not d.get("fragile_supports",{}) is Dictionary or not d.get("observation_surfaces",[]) is Array or not d.get("observation_gates",{}) is Dictionary or not d.get("address_doors",{}) is Dictionary:return false
+	if not d.get("carrier_heights",{}) is Dictionary or not d.get("fragile_supports",{}) is Dictionary or not d.get("observation_surfaces",[]) is Array or not d.get("observation_gates",{}) is Dictionary or not d.get("address_doors",{}) is Dictionary:return false
 	if not d.get("duplication_lake",{}) is Dictionary or not d.get("breakables",{}) is Dictionary or not d.get("ice_cells",{}) is Dictionary or not d.get("crystal_defense",{}) is Dictionary or not d.get("from_ashes",{}) is Dictionary: return false
 	# Retired mode field: known legacy saves load with normal physics; no new mode is serialized.
 	if d.has("game_mode") and (not d.game_mode is String or d.game_mode not in ["ADVENTURE","CREATIVE","SPECTATOR","HARDCORE"]):return false
@@ -490,9 +490,12 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	# Base entity restore builds and validates candidates before replacing bodies.
 	# This fresh instance is disposable if a later subsystem rejects the record.
 	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})) or not w.observation_surfaces.stage(d.get("observation_surfaces",[])) or not w.observation_surfaces.restore_fragile(d.get("fragile_supports",{})) or not w.observation_gates.stage(d.get("observation_gates",{})):return false
+	var old_carrier_heights:Dictionary=w.observation_surfaces.carrier_snapshot()
+	if not w.observation_surfaces.stage_carriers(d.get("carrier_heights",{})):return false
 	w.actor.remove_child(w.moon)
 	for b in w.fire.bodies.duplicate(): w.fire.untrack_body(b)
 	if not w.apply_snapshot(d.world):
+		w.observation_surfaces.stage_carriers(old_carrier_heights)
 		w.actor.add_child(w.moon)
 		return false
 	w.actor.add_child(w.moon)
@@ -508,7 +511,12 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w._turtle_cel=null
 	for id in ids:
 		var b: Body = w.entities.get_entity(id)
-		b.reparent(w.layer,true)
+		# The validated attachment graph already exists. Ordinary reparent
+		# calls _exit_tree, which interprets this as a carrier disappearing.
+		# Use the common map migration path; preserve the world transform.
+		var old_transform:Transform2D=b.global_transform
+		b.reparent_for_map(w.layer)
+		b.global_transform=old_transform
 		var row: Dictionary = ids[id]
 		DailySchedule.restore(b,row.get("daily_schedule_state",{}))
 		if b is FaunaBody:

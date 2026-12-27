@@ -5,7 +5,7 @@ extends RefCounted
 signal changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Eyes=preload("res://scripts/runtime2d/observer_query_2d.gd")
-const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE"]
+const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE","CARRIER"]
 const LIMIT:=128
 const REFORM_DEFAULT:=4.0
 const REFORM_MAX:=30.0
@@ -57,9 +57,16 @@ func register_spec(spec:Dictionary)->bool:
 	if rule=="JUMP_FRAGILE":
 		if not (reform is int or reform is float) or not is_finite(float(reform)) or float(reform)<.5 or float(reform)>REFORM_MAX:return false
 	elif spec.has("reform_seconds"):return false
+	if rule=="CARRIER":
+		if hidden:return false
+		for key:String in ["minimum","capacity","speed"]:
+			var v:Variant=spec.get(key)
+			if not (v is int or v is float) or not is_finite(float(v)):return false
+		if spec.minimum<4.0 or spec.minimum>float(height)-6.0 or spec.capacity<.1 or spec.capacity>100.0 or spec.speed<1.0 or spec.speed>60.0:return false
 	definitions[id]={"location":scope,"rule":rule,"surface":surface}
+	if rule=="CARRIER":definitions[id].carrier={"high":float(height),"low":float(spec.minimum),"capacity":float(spec.capacity),"speed":float(spec.speed)}
 	if rule=="JUMP_FRAGILE":definitions[id].reform_seconds=float(reform)
-	if rule in ["ALWAYS","JUMP_FRAGILE"]:_set_solid(id,true,false)
+	if rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"]:_set_solid(id,true,false)
 	return true
 
 func eyes_observe(scope:String,point:Vector2,height:float)->bool:
@@ -75,7 +82,7 @@ func eyes_observe(scope:String,point:Vector2,height:float)->bool:
 func _required(row:Dictionary)->bool:
 	var surface:Dictionary=row.surface
 	var rule:String=row.rule
-	if rule=="ALWAYS":return true
+	if rule in ["ALWAYS","CARRIER"]:return true
 	if rule=="JUMP_FRAGILE":
 		return not fragile_remaining.has(surface.observation_surface)
 	if rule.begins_with("EYES_"):
@@ -168,7 +175,7 @@ func snapshot()->Array[String]:
 	# gates. Permanent surfaces are always built by their scene.
 	var ids:Array[String]=[]
 	for id:String in active:
-		if definitions[id].rule not in ["ALWAYS","JUMP_FRAGILE"]:ids.append(id)
+		if definitions[id].rule not in ["ALWAYS","JUMP_FRAGILE","CARRIER"]:ids.append(id)
 	ids.sort()
 	return ids
 
@@ -179,8 +186,87 @@ func stage(value:Variant)->bool:
 	if not value is Array or value.size()>LIMIT:return false
 	var ids:Dictionary={}
 	for id in value:
-		if not id is String or not definitions.has(id) or definitions[id].rule in ["ALWAYS","JUMP_FRAGILE"] or ids.has(id):return false
+		if not id is String or not definitions.has(id) or definitions[id].rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"] or ids.has(id):return false
 		ids[id]=true
 	for id:String in definitions:
-		_set_solid(id,definitions[id].rule in ["ALWAYS","JUMP_FRAGILE"] or ids.has(id),false)
+		_set_solid(id,definitions[id].rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"] or ids.has(id),false)
+	return true
+
+# Only actual grounded bodies at this height contribute, including a real
+# carried item or seated rider. Vision never appears in the physical law.
+func tick_carriers(dt:float)->void:
+	if dt<=0.0:return
+	for id:String in active:
+		var row:Dictionary=definitions[id]
+		if row.rule!="CARRIER":continue
+		var surface:Dictionary=row.surface
+		var old:float=surface.height
+		var config:Dictionary=row.carrier
+		var riders:Array[Body]=[]
+		var group:Array[Body]=[]
+		var bodies:Array[Body]=[]
+		var load_mass:=0.0
+		for identity:String in world.entities.list_ids():
+			var body:=world.entities.get_entity(identity) as Body
+			if not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed or body.location_id!=row.location or body.ghost_phased:continue
+			bodies.append(body)
+			if body.is_attached() or body.sink_remaining>0.0 or not body.motion.grounded or not is_equal_approx(body.motion.elevation,old) or not Body.ElevationMotion.surface_contains(surface,body.position):continue
+			riders.append(body)
+			for member in body.map_travelers():
+				group.append(member as Body)
+				load_mass+=member._effective_mass()
+		var target:=lerpf(config.high,config.low,clampf(load_mass/config.capacity-1.0,0.0,1.0))
+		var next:=move_toward(old,target,config.speed*dt)
+		var delta:=next-old
+		if delta==0.0:continue
+		var blocked:=false
+		for body:Body in group:
+			var feet:=body.motion.elevation+delta
+			var sweep_bottom:=minf(body.motion.elevation,feet)
+			var sweep_top:=maxf(body.motion.elevation,feet)+body.body_height()
+			if not Body.clears_walls(body.position,sweep_bottom,body.foot_radius(),body.walls,sweep_top-sweep_bottom):
+				blocked=true
+				break
+			for other:Body in bodies:
+				if group.has(other) or body.position.distance_to(other.position)>=body.foot_radius()+other.foot_radius():continue
+				if sweep_bottom<other.motion.elevation+other.body_height() and other.motion.elevation<sweep_top:
+					blocked=true
+					break
+			if blocked:break
+		if blocked:continue
+		# Don't sweep through a body standing or falling at another height.
+		for body:Body in bodies:
+			if group.has(body) or not Body.ElevationMotion.surface_contains(surface,body.position):continue
+			if delta>0.0 and body.motion.elevation>old and body.motion.elevation<next:
+				blocked=true
+			elif delta<0.0 and body.motion.elevation<old and body.motion.elevation+body.body_height()>next:
+				blocked=true
+			if blocked:break
+		if blocked:continue
+		surface.height=next
+		for body:Body in riders:
+			body.motion.elevation=next
+			body._update_rider_position()
+			body._sync_projection()
+		# Local pose-only rewind cannot restore moving geometry; preserve the
+		# ordinary interval when only a different screen is affected.
+		if is_instance_valid(world.utility_artifacts) and world.actor.get_world_location_id()==row.location:
+			world.utility_artifacts.rewind_motion.discard_interval()
+
+func carrier_snapshot()->Dictionary:
+	var state:Dictionary={}
+	for id:String in definitions:
+		if definitions[id].rule=="CARRIER":state[id]=definitions[id].surface.height
+	return state
+
+func stage_carriers(data:Variant)->bool:
+	if not data is Dictionary or data.size()>LIMIT:return false
+	for id in data:
+		if not id is String or not definitions.has(id) or definitions[id].rule!="CARRIER":return false
+		var height:Variant=data[id]
+		var row:Dictionary=definitions[id]
+		if not (height is int or height is float) or not is_finite(float(height)) or height<row.carrier.low or height>row.carrier.high:return false
+	for id:String in definitions:
+		var row:Dictionary=definitions[id]
+		if row.rule=="CARRIER":row.surface.height=float(data.get(id,row.carrier.high))
 	return true
