@@ -45,8 +45,8 @@ static func integer(v: Variant, lo: int, hi: int) -> bool:
 static func has_save(path := PATH) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
 
-static func make(w: Node) -> Dictionary:
-	w.module_runtime.anger.reconcile()
+static func make(w: Node, reconcile:=true) -> Dictionary:
+	if reconcile:w.module_runtime.anger.reconcile()
 	var world: Dictionary = w.make_snapshot()
 	var u = w.utility_artifacts
 	var room := {}

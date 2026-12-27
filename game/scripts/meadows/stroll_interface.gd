@@ -15,6 +15,7 @@ var map_drag:=MapDrag.new()
 const BagTraveler=preload("res://scripts/meadows/meadow_bag_traveler.gd")
 var bag_traveler:=BagTraveler.new()
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
+var world_history:=preload("res://scripts/meadows/meadow_world_history.gd").new()
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
@@ -955,7 +956,9 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(notebook):
 		var waiting_recovery:=script_recovery.busy()
 		notebook.tick(dt)
-		if not waiting_recovery and script_recovery.busy():return
+		if not waiting_recovery and script_recovery.busy():
+			world_history.advance(world_dt,_history_checkpoint)
+			return
 	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
 	if world_dt > 0.0: _tick_demo_fauna(world_dt)
@@ -970,6 +973,7 @@ func _physics_process(dt: float) -> void:
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
 	if player_life.active():moon.show_knockdown(actor,actor.motion.elevation,2)
+	world_history.advance(world_dt,_history_checkpoint)
 
 
 func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
@@ -4254,13 +4258,24 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
+func _history_checkpoint()->Dictionary:
+	# A history sample is not a disk save, and never normalizes live bodies.
+	# In-flight UI/meta transitions and superposition cannot be inferred from
+	# an ordinary checkpoint; leave a real gap instead.
+	if not _profile_quiet() or world_clock.superposition_active() or (is_instance_valid(meta_host) and meta_host.outside):return {}
+	var data:=MeadowProfile.make(self,false)
+	return data if MeadowProfile.valid_envelope(data) else {}
+
+
 func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pull()
-	return MeadowProfile.restore(self,data)
+	var ok:=MeadowProfile.restore(self,data)
+	if ok:world_history.reset()
+	return ok
 
 func _save_from_menu() -> void:
 	if not _profile_quiet():
