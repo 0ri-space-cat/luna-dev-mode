@@ -12,6 +12,7 @@ const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
 const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
@@ -61,6 +62,8 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		entry.components = b.record.get_components()
 		var colors_state:=Colors.state(b)
 		if not colors_state.is_empty():entry.color_states=colors_state.duplicate(true)
+		var schedule_state:=DailySchedule.state(b)
+		if not schedule_state.is_empty():entry.daily_schedule_state=schedule_state.duplicate(true)
 		if b.turning_red_recovery>0.0:entry.turning_red=w.module_runtime.anger.save_body(b)
 		# Meta exterior parking is never an inventory state in a save.
 		entry.stowed = b.stowed and b!=w.actor
@@ -352,6 +355,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
 		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
 		if not Colors.valid_state(row.get("color_states",{}),row.category):return false
+		var plan:Array=w.spatial.population.get(row.id,{}).get("daily_schedule",[])
+		if not DailySchedule.valid_state(row.get("daily_schedule_state",{}),plan):return false
 		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
 		for field in row.dials:
 			var dial: Variant=row.dials[field]
@@ -500,6 +505,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		var b: Body = w.entities.get_entity(id)
 		b.reparent(w.layer,true)
 		var row: Dictionary = ids[id]
+		DailySchedule.restore(b,row.get("daily_schedule_state",{}))
 		if b is FaunaBody:
 			b.birth_point=point(row.birth)
 			b.birth_height=float(row.get("fauna",{}).get("birth_height",0))

@@ -258,7 +258,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or not id.is_valid_identifier() or others.has(id):return {}
@@ -297,7 +297,35 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 			var steps:=maxi(1,ceili(a.distance_to(b)/8.0))
 			for step in range(steps+1):
 				if not _dry_anchor(region,a.lerp(b,float(step)/steps),height):return {}
-	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true)}
+	var raw_schedule:Variant=row.get("daily_schedule",[])
+	if not raw_schedule is Array or raw_schedule.size()>8 or (not raw_schedule.is_empty() and form not in ["fox","turtle"]):return {}
+	var schedule:Array=[]
+	var last:=-1
+	for moment in raw_schedule:
+		if not moment is Dictionary or not moment.keys().all(func(k):return k in ["at","action","path"]):return {}
+		var minute:Variant=moment.get("at")
+		var action:Variant=moment.get("action")
+		if not _number(minute,0.,1439.) or float(minute)!=floorf(float(minute)) or int(minute)<=last or action not in ["WANDER","WAIT","REST"]:return {}
+		last=int(minute)
+		var route:Array=[]
+		if action=="WANDER":
+			if moment.has("path"):return {}
+		else:
+			var raw:Variant=moment.get("path")
+			if not raw is Array or raw.is_empty() or raw.size()>12:return {}
+			for waypoint in raw:
+				var p:=_point(waypoint)
+				if not _dry_anchor(region,p,height):return {}
+				if not route.is_empty():
+					var a:Vector2=route.back()
+					var gap:=a.distance_to(p)
+					if gap<1.0 or gap>400.0:return {}
+					var count:=maxi(1,ceili(gap/8.0))
+					for step in range(count+1):
+						if not _dry_anchor(region,a.lerp(p,float(step)/count),height):return {}
+				route.append(p)
+		schedule.append({"at":last,"action":action,"path":route})
+	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule}
 
 static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	var destination:Variant=router.door_destinations.get(id)

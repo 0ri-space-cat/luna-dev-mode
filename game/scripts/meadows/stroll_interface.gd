@@ -25,6 +25,7 @@ var qa_legacy_rewind_motion:=false
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const BodyEffectClock=preload("res://scripts/meadows/meadow_body_effect_clock.gd")
+const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
 const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
@@ -833,8 +834,11 @@ func _tick_demo_fauna(dt: float) -> void:
 		var body := route_state["body"] as EntityBody
 		if not is_instance_valid(body) or body.stowed:
 			continue
+		var spec:Dictionary=spatial.population.get(body.entity_id,{})
+		if DailySchedule.tick(self,body,spec,dt):
+			continue
 		if body is FoxBody:
-			continue # The fox body owns its species behavior.
+			continue # The fox body owns its species behavior outside a schedule.
 		if body.get_meta(&"meadow_foreign_patrol",false):
 			body.autonomous_destination=Vector2.INF
 			continue
