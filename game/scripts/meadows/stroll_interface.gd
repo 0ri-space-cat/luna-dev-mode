@@ -523,7 +523,7 @@ func _ready() -> void:
 		utility_artifacts.antimemetic.ensure_residents()
 		reset_camera_for_location()
 	observation_surfaces.setup(self)
-	for spec:Dictionary in spatial.hidden_bridge_specs():
+	for spec:Dictionary in spatial.hidden_bridge_specs()+spatial.fragile_bridge_specs():
 		if not observation_surfaces.register_spec(spec):push_error("Invalid registered hidden bridge: %s"%spec.id)
 	for spec:Dictionary in authored_observation_surfaces:
 		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
@@ -776,6 +776,7 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 # local AI must follow the registered body, not the camera or birth screen.
 func _configure_body(body:ElevationBody,entity_id:String)->void:
 	super._configure_body(body,entity_id)
+	body.jumped.connect(observation_surfaces.jumped_from.bind(body))
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth
@@ -896,6 +897,7 @@ func _physics_process(dt: float) -> void:
 	# Physical geometry is resolved before the next motion step. Do not
 	# change the world beneath a frozen editor/paused simulation.
 	observation_gates.tick(world_dt)
+	observation_surfaces.tick_fragile(world_dt)
 	_sync_observation_surfaces()
 	var previous_drive := _route_input
 	var previous_driven := _driven

@@ -130,26 +130,34 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			region.gates.append({"door":gate.door,"point":at,"entry":entry,"height":float(raw_height),"forward":forward})
 		# Ordinary hidden bridges are permanent real top supports. Their
 		# only special presentation is the truthful outline in the underside.
-		var bridges:Variant=data.get("hidden_bridges",[])
-		if not bridges is Array or bridges.size()>32:return _fail("Invalid hidden bridges "+id)
-		region.hidden_bridges=[]
-		for bridge in bridges:
-			if not bridge is Dictionary or not bridge.keys().all(func(k):return k in ["id","outline","height"]):return _fail("Invalid hidden bridge "+id)
-			var identity:Variant=bridge.get("id")
-			var shape:Variant=bridge.get("outline")
-			var height:Variant=bridge.get("height")
-			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or bridge_ids.has(identity):return _fail("Invalid hidden bridge ID "+id)
-			if not _number(height,0.,180.) or not shape is Array or shape.size()<3 or shape.size()>64:return _fail("Invalid hidden bridge geometry "+identity)
-			var points:=PackedVector2Array()
-			for raw in shape:
-				var p:=_point(raw)
-				if not p.is_finite() or not region.bounds.grow(.001).has_point(p):return _fail("Bridge outside registered region "+identity)
-				points.append(p)
-			var bounds:=Rect2(points[0],Vector2.ZERO)
-			for p:Vector2 in points:bounds=bounds.expand(p)
-			if not ObservationSurfaces.valid_outline(bounds,points):return _fail("Malformed bridge outline "+identity)
-			bridge_ids[identity]=true
-			region.hidden_bridges.append({"id":identity,"location":id,"bounds":bounds,"outline":points,"height":float(height),"rule":"ALWAYS","hidden_bridge":true})
+		for field:String in ["hidden_bridges","fragile_bridges"]:
+			var fragile:=field=="fragile_bridges"
+			var bridges:Variant=data.get(field,[])
+			if not bridges is Array or bridges.size()>32:return _fail("Invalid bridge list "+id)
+			region[field]=[]
+			for bridge in bridges:
+				if not bridge is Dictionary or not bridge.keys().all(func(k):return k in (["id","outline","height","reform_seconds"] if fragile else ["id","outline","height"])):return _fail("Invalid bridge "+id)
+				var identity:Variant=bridge.get("id")
+				var shape:Variant=bridge.get("outline")
+				var height:Variant=bridge.get("height")
+				if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or bridge_ids.has(identity):return _fail("Invalid bridge ID "+id)
+				if not _number(height,0.,180.) or not shape is Array or shape.size()<3 or shape.size()>64:return _fail("Invalid bridge geometry "+identity)
+				var points:=PackedVector2Array()
+				for raw in shape:
+					var p:=_point(raw)
+					if not p.is_finite() or not region.bounds.grow(.001).has_point(p):return _fail("Bridge outside registered region "+identity)
+					points.append(p)
+				var bounds:=Rect2(points[0],Vector2.ZERO)
+				for p:Vector2 in points:bounds=bounds.expand(p)
+				if not ObservationSurfaces.valid_outline(bounds,points):return _fail("Malformed bridge outline "+identity)
+				bridge_ids[identity]=true
+				var spec:Dictionary={"id":identity,"location":id,"bounds":bounds,"outline":points,"height":float(height),"rule":"JUMP_FRAGILE" if fragile else "ALWAYS"}
+				if fragile:
+					var reform:Variant=bridge.get("reform_seconds",ObservationSurfaces.REFORM_DEFAULT)
+					if not _number(reform,.5,ObservationSurfaces.REFORM_MAX):return _fail("Invalid fragile bridge reform time "+identity)
+					spec.reform_seconds=float(reform)
+				else:spec.hidden_bridge=true
+				region[field].append(spec)
 		# Only intentionally chosen lightweight routes can be used in a
 		# FORWARD episode. The runtime verifies real live support on each leg.
 		var paths:Variant=data.get("forward_paths",[])
@@ -418,6 +426,12 @@ func resolve_entry(router:RefCounted,location:String,access:=0,entry:="entry")->
 func hidden_bridge_specs()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for region:Dictionary in regions.values():result.append_array(region.get("hidden_bridges",[]))
+	return result.duplicate(true)
+
+
+func fragile_bridge_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("fragile_bridges",[]))
 	return result.duplicate(true)
 
 

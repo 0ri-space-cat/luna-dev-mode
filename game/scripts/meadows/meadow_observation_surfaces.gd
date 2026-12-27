@@ -5,11 +5,14 @@ extends RefCounted
 signal changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Eyes=preload("res://scripts/runtime2d/observer_query_2d.gd")
-const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE"]
+const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE"]
 const LIMIT:=128
+const REFORM_DEFAULT:=4.0
+const REFORM_MAX:=30.0
 var world:Node
 var definitions:Dictionary={}
 var active:Dictionary={}
+var fragile_remaining:Dictionary={}
 
 func setup(owner:Node)->void:
 	world=owner
@@ -50,8 +53,13 @@ func register_spec(spec:Dictionary)->bool:
 	var hidden:Variant=spec.get("hidden_bridge",false)
 	if not hidden is bool or (hidden and rule!="ALWAYS"):return false
 	if hidden:surface.hidden_bridge=true
+	var reform:Variant=spec.get("reform_seconds",REFORM_DEFAULT)
+	if rule=="JUMP_FRAGILE":
+		if not (reform is int or reform is float) or not is_finite(float(reform)) or float(reform)<.5 or float(reform)>REFORM_MAX:return false
+	elif spec.has("reform_seconds"):return false
 	definitions[id]={"location":scope,"rule":rule,"surface":surface}
-	if rule=="ALWAYS":_set_solid(id,true,false)
+	if rule=="JUMP_FRAGILE":definitions[id].reform_seconds=float(reform)
+	if rule in ["ALWAYS","JUMP_FRAGILE"]:_set_solid(id,true,false)
 	return true
 
 func eyes_observe(scope:String,point:Vector2,height:float)->bool:
@@ -68,6 +76,8 @@ func _required(row:Dictionary)->bool:
 	var surface:Dictionary=row.surface
 	var rule:String=row.rule
 	if rule=="ALWAYS":return true
+	if rule=="JUMP_FRAGILE":
+		return not fragile_remaining.has(surface.observation_surface)
 	if rule.begins_with("EYES_"):
 		var seen:=eyes_observe(row.location,surface.bounds.get_center(),surface.height)
 		return seen if rule=="EYES_OBSERVED" else not seen
@@ -118,12 +128,47 @@ func _release_unsupported(removed:Array[Dictionary])->void:
 			body.motion.grounded=false
 			body.motion.landing_contact=Vector3.INF
 
+# Emitted only by a real grounded takeoff (ordinary jump or another
+# creature's actual leap). A body passing over it in the air or simply
+# walking on it does not dissolve the support. Every occupant shares it.
+func jumped_from(body:Body)->void:
+	if not is_instance_valid(world) or not is_instance_valid(body) or body.stowed or not body.get_parameter("alive"):return
+	var changed_shape:=false
+	for id:String in active:
+		var row:Dictionary=definitions[id]
+		if row.rule!="JUMP_FRAGILE" or row.location!=body.location_id:continue
+		if not is_equal_approx(float(row.surface.height),body.motion.elevation) or not Body.ElevationMotion.surface_contains(row.surface,body.position):continue
+		fragile_remaining[id]=float(row.reform_seconds)
+		changed_shape=true
+	if changed_shape:sync()
+
+func tick_fragile(sim_dt:float)->void:
+	if sim_dt<=0.0:return
+	for id in fragile_remaining.keys():
+		var left:=float(fragile_remaining[id])-sim_dt
+		if left<=.00001:fragile_remaining.erase(id)
+		else:fragile_remaining[id]=left
+
+func fragile_snapshot()->Dictionary:return fragile_remaining.duplicate(true)
+
+func restore_fragile(data:Variant)->bool:
+	if not data is Dictionary or data.size()>LIMIT:return false
+	for id in data:
+		if not id is String or not definitions.has(id) or definitions[id].rule!="JUMP_FRAGILE":return false
+		var left:Variant=data[id]
+		if not (left is int or left is float) or not is_finite(float(left)) or float(left)<=0.0 or float(left)>float(definitions[id].reform_seconds):return false
+	fragile_remaining=data.duplicate(true)
+	for id:String in definitions:
+		if definitions[id].rule=="JUMP_FRAGILE":_set_solid(id,not fragile_remaining.has(id),false)
+	return true
+
+
 func snapshot()->Array[String]:
 	# Serialize only the finite authored IDs, not geometry or new state
 	# gates. Permanent surfaces are always built by their scene.
 	var ids:Array[String]=[]
 	for id:String in active:
-		if definitions[id].rule!="ALWAYS":ids.append(id)
+		if definitions[id].rule not in ["ALWAYS","JUMP_FRAGILE"]:ids.append(id)
 	ids.sort()
 	return ids
 
@@ -134,8 +179,8 @@ func stage(value:Variant)->bool:
 	if not value is Array or value.size()>LIMIT:return false
 	var ids:Dictionary={}
 	for id in value:
-		if not id is String or not definitions.has(id) or definitions[id].rule=="ALWAYS" or ids.has(id):return false
+		if not id is String or not definitions.has(id) or definitions[id].rule in ["ALWAYS","JUMP_FRAGILE"] or ids.has(id):return false
 		ids[id]=true
 	for id:String in definitions:
-		_set_solid(id,definitions[id].rule=="ALWAYS" or ids.has(id),false)
+		_set_solid(id,definitions[id].rule in ["ALWAYS","JUMP_FRAGILE"] or ids.has(id),false)
 	return true
