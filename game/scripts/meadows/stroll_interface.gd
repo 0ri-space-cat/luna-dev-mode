@@ -861,7 +861,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if history_jump_pending:return
+	if history_jump_pending or not is_instance_valid(actor):return
 	if is_instance_valid(black_void) and black_void.active:
 		black_void.tick(dt)
 		return
@@ -1365,7 +1365,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	if history_jump_pending:return
+	if history_jump_pending or not is_instance_valid(actor):return
 	if is_instance_valid(black_void) and black_void.active:return
 	if script_recovery.active:
 		script_recovery.present()

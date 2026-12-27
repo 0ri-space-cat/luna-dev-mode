@@ -1,5 +1,6 @@
 extends Node2D
 ## Optional pointer movement uses the same locomotion input and collision rules as keys.
+const Multi=preload("res://scripts/meadows/meadow_multilevel_navigation.gd")
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const CELL:=20.0
@@ -15,6 +16,7 @@ var path:=PackedVector2Array()
 var _location:=""
 var _height:=0.0
 var _stair_path:=false
+var _waypoints:Array[Vector3]=[]
 var _destination_height:=0.
 var _actor:Body
 var _last:=Vector2.INF
@@ -37,6 +39,7 @@ func cancel():
 	active=false
 	destination=Vector2.INF
 	path.clear()
+	_waypoints.clear()
 	_stair_path=false
 	_actor=null
 
@@ -68,77 +71,48 @@ func begin(screen:Vector2,body:Body)->bool:
 		return false
 	destination=point
 	_retry=0
-	if not _plan(body):
+	if not _plan(body) and not _multi_path(body,point,_height):
 		cancel()
 		return false
 	active=true
-	position=destination-Vector2(0,_height)
+	position=destination-Vector2(0,_destination_height if _stair_path else _height)
 	_age=0.0
 	_last=body.position
 	_stuck=0
 	queue_redraw()
 	return true
 
-# Try visible higher/lower supports only on a real ordinary stair route.
-# This is a conservative direct path: the motion solver itself walks the
-# samples. It never uses hidden bridges or jumps to solve a knowledge puzzle.
+# Higher/lower projected destinations use a bounded, reusable graph of
+# visible floors and actual stair landings. Ordinary same-height movement
+# keeps the existing knowing-player direct hidden-support rule.
 func _try_stair_destination(projected:Vector2,body:Body)->bool:
-	var region:Dictionary=view.spatial.regions.get(_location,{})
-	if region.get("stair_runs",[]).is_empty():return false
-	var supports:Array[Dictionary]=[]
-	var candidates:Array[Dictionary]=[]
-	for surface:Dictionary in view._decks:
-		if view._entity_location(surface.bounds.get_center())!=_location or not surface.get("safe",true) or surface.get("hidden_bridge",false):continue
-		supports.append(surface)
-		var h:=float(surface.height)
-		if is_equal_approx(h,_height):continue
-		var point:=projected+Vector2(0,h)
-		if Motion.surface_contains(surface,point,_height_margin):
-			candidates.append({"point":point,"height":h})
-	candidates.sort_custom(func(a,b):return float(a.height)>float(b.height))
-	for option in candidates:
-		if _stair_line(body,option.point,float(option.height),supports):
-			destination=option.point
-			_destination_height=float(option.height)
-			_stair_path=true
-			path.append(destination)
+	if view.spatial.regions.get(_location,{}).get("stair_runs",[]).is_empty():return false
+	var nav:=Multi.new()
+	if not nav.setup(view,body,_location):return false
+	for option in nav.projected_candidates(projected):
+		if is_equal_approx(option.z,_height):continue
+		var route:=nav.plan(Vector3(body.position.x,body.position.y,body.motion.elevation),option)
+		if not route.is_empty():
+			_commit_multi(route,option)
 			return true
 	return false
 
+func _multi_path(body:Body,target:Vector2,height:float)->bool:
+	var nav:=Multi.new()
+	if not nav.setup(view,body,_location):return false
+	var end:=Vector3(target.x,target.y,height)
+	var route:=nav.plan(Vector3(body.position.x,body.position.y,body.motion.elevation),end)
+	if route.is_empty():return false
+	_commit_multi(route,end)
+	return true
 
-func _stair_line(body:Body,target:Vector2,target_height:float,supports:Array[Dictionary]=[])->bool:
-	if supports.is_empty():
-		for surface:Dictionary in view._decks:
-			if view._entity_location(surface.bounds.get_center())==_location and surface.get("safe",true) and not surface.get("hidden_bridge",false):supports.append(surface)
-	var simulation:=Motion.new()
-	simulation.reset_on_surface(body.position,body.motion.elevation)
-	simulation.safe_margin=body.motion.safe_margin
-	var last:=body.position
-	var sweep:=Rect2(last,Vector2.ZERO).expand(target).grow(body.foot_radius()+20.)
-	var walls:Array[Dictionary]=body.walls.filter(func(wall):return sweep.intersects(wall.bounds))
-	var slabs:Array[Dictionary]=body.solid_slabs.filter(func(slab):return sweep.intersects(slab.bounds))
-	var obstacles:Array[Body]=[]
-	for id:String in view.entities.list_ids():
-		var other:=view.entities.get_entity(id) as Body
-		if is_instance_valid(other) and other!=body and not other.stowed and other.is_inside_tree() and view._entity_location(other.position)==_location and other.collision_layer!=0 and sweep.grow(other.foot_radius()).has_point(other.position):
-			obstacles.append(other)
-	var n:=maxi(1,ceili(last.distance_to(target)/6.))
-	if n>512:return false
-	var changed:=false
-	for i in range(1,n+1):
-		var point:=body.position.lerp(target,float(i)/float(n))
-		var prior:=simulation.elevation
-		simulation.landing_contact=Vector3.INF
-		simulation.step(last,point,maxf(.001,last.distance_to(point)/Body.WALK_SPEED),-Body.GRAVITY,supports,0.,slabs,body.foot_radius(),body.body_height())
-		if not simulation.grounded or simulation.landing_contact.is_finite() or absf(prior-simulation.elevation)>Motion.MAX_STEP_RISE+.001:
-			return false
-		if not is_equal_approx(prior,simulation.elevation):changed=true
-		if not Body.clears_walls(point,simulation.elevation,body.foot_radius(),walls,body.body_height()):return false
-		for other:Body in obstacles:
-			if simulation.elevation<other.motion.elevation+other.body_height() and other.motion.elevation<simulation.elevation+body.body_height() and point.distance_to(other.position)<body.foot_radius()+other.foot_radius()+2.:
-				return false
-		last=point
-	return is_equal_approx(simulation.elevation,target_height) and (changed or _stair_path)
+func _commit_multi(route:Array[Vector3],end:Vector3)->void:
+	destination=Vector2(end.x,end.y)
+	_destination_height=end.z
+	_stair_path=true
+	_waypoints=route
+	path.clear()
+	for point in route:path.append(Vector2(point.x,point.y))
 
 
 func _collect(body:Body):
@@ -240,9 +214,11 @@ func drive(body:Body,dt:float)->Vector2:
 		cancel()
 		return Vector2.ZERO
 	while not path.is_empty() and body.position.distance_to(path[0])<5.0:
-		if _stair_path and absf(body.motion.elevation-_destination_height)>.1:
-			cancel()
-			return Vector2.ZERO
+		if _stair_path:
+			if _waypoints.is_empty() or absf(body.motion.elevation-_waypoints[0].z)>.1:
+				cancel()
+				return Vector2.ZERO
+			_waypoints.pop_front()
 		path.remove_at(0)
 	if path.is_empty():
 		cancel()
@@ -259,7 +235,7 @@ func drive(body:Body,dt:float)->Vector2:
 		_retry+=1
 		_stuck=0
 		var ok:=false
-		if _stair_path:ok=_stair_line(body,destination,_destination_height)
+		if _stair_path:ok=_multi_path(body,destination,_destination_height)
 		else:
 			_collect(body)
 			ok=_plan(body)
@@ -267,7 +243,7 @@ func drive(body:Body,dt:float)->Vector2:
 			cancel()
 			return Vector2.ZERO
 	# Skip a grid corner only if the real footprint can safely take the shortcut.
-	while path.size()>1 and _supported_line(body.position,path[1],body) and body._clear_step(path[1],_height):
+	while not _stair_path and path.size()>1 and _supported_line(body.position,path[1],body) and body._clear_step(path[1],_height):
 		path.remove_at(0)
 	var delta:=path[0]-body.position
 	return Vector2(delta.x,delta.y/.72).normalized()*minf(1.0,delta.length()/12.0)
