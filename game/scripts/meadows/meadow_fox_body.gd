@@ -84,7 +84,7 @@ func _steer_on_support(delta: float, social: Dictionary = {}) -> Vector2:
 	if navigation != null or not social.is_empty() or get_parameter("behavior_mode") != "CHASE":
 		return super._steer_on_support(delta, social)
 	var heading := brain.direction_for(self, world_registry, delta)
-	if heading.is_zero_approx() or _can_steer_on_support(heading):
+	if brain.last_spatial_route or heading.is_zero_approx() or _can_steer_on_support(heading):
 		return heading
 	# Keep the chase pace along a wall. A projected diagonal alone slows to
 	# a crawl when the prey is just past the corner of a wide footprint.

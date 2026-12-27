@@ -32,6 +32,9 @@ const ALCHEMY_PROTECTION_RANGE := 125.0
 var brain := Brain.new()
 var world_registry
 var navigation = null
+# Default empty: only the F6 host installs this optional directed route law.
+var directed_navigation_provider: Callable
+var directed_height_region: Callable
 
 var record: EntityRecord
 var location_id := ""
@@ -188,7 +191,7 @@ func _social_directive() -> Dictionary:
 	var distance := INF
 	for entry: Dictionary in candidates:
 		var other = world_registry.get_entity(entry.id)
-		if not _can_sense_social_target(other) or other.stowed:
+		if not _can_sense_directed_target(other) or other.stowed:
 			continue
 		var relation: String = cards.get("LUNA" if other.record.category == "player" else other.record.category, "NEUTRAL")
 		var which := {"AFRAID":"FLEE","LOYAL":"FOLLOW","HOSTILE":"CHASE"}.get(relation,"") as String
@@ -1163,6 +1166,7 @@ func _wander_on_support(delta: float) -> Vector2:
 
 func _steer_on_support(delta: float, social: Dictionary = {}) -> Vector2:
 	var heading := brain.direction_for(self, world_registry, delta, social)
+	if brain.last_spatial_route:return heading
 	if navigation == null and brain.last_resolved_mode == "FLEE" and not heading.is_zero_approx():
 		# Rooms without a navigation grid still have walls and edges. Try
 		# diagonals and then tangents instead of rechecking the blocked vector.
@@ -1199,6 +1203,16 @@ func _approach_on_support(point: Vector2, gap: float, short_probe: bool = false)
 		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
 			return heading
 	return Vector2.ZERO
+
+
+func directed_spatial_drive(mode:String,target:Node,dt:float)->Variant:
+	if directed_navigation_provider.is_valid():return directed_navigation_provider.call(self,mode,target,dt)
+	return null
+
+func _can_sense_directed_target(target:SkeletonElevationBody2D)->bool:
+	if _can_sense_social_target(target):return true
+	# Only directed social relations broaden height sensing on actual stair regions.
+	return directed_height_region.is_valid() and directed_height_region.call(self) and target!=null and target!=self and not target.is_attached() and target.is_visible_in_tree() and target.has_method("get_parameter") and target.call("get_parameter","alive") and target.get("location_id")==location_id
 
 
 func _can_sense_social_target(target: SkeletonElevationBody2D) -> bool:

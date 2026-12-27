@@ -15,6 +15,10 @@ var _remaining_plans:=1
 
 func setup(owner:Node)->void:world=owner
 func begin_tick()->void:_remaining_plans=1
+func claim_plan()->bool:
+	if _remaining_plans<=0:return false
+	_remaining_plans-=1
+	return true
 
 static func at(body:Body)->Vector3:return Vector3(body.position.x,body.position.y,body.motion.elevation)
 static func arrived(body:Body,target:Vector3)->bool:
@@ -99,8 +103,7 @@ func follow(body:Body,target:Vector3,owner:StringName,dt:float)->bool:
 			break
 		cache.path.pop_front()
 	if cache.path.is_empty():
-		if float(cache.retry)<=0. and _remaining_plans>0:
-			_remaining_plans-=1
+		if float(cache.retry)<=0. and claim_plan():
 			var nav:=Nav.new()
 			if nav.setup(world,body,body.location_id):
 				cache.path.assign(nav.plan(current,target))

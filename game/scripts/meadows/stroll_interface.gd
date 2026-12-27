@@ -33,6 +33,8 @@ const BodyEffectClock=preload("res://scripts/meadows/meadow_body_effect_clock.gd
 const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
 const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd")
 var autonomous_routes:=AutonomousRoute.new()
+const DirectedRoute=preload("res://scripts/meadows/meadow_directed_route.gd")
+var directed_routes:=DirectedRoute.new()
 const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
@@ -556,6 +558,7 @@ func _ready() -> void:
 			set_physics_process(false)
 			return
 	autonomous_routes.setup(self)
+	directed_routes.setup(self)
 	if not _mount_authored_population():
 		push_error("F6 authored population could not be mounted")
 		set_physics_process(false)
@@ -803,6 +806,9 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	super._configure_body(body,entity_id)
 	body.jumped.connect(observation_surfaces.jumped_from.bind(body))
 	body.terminal_fall_handler=player_life.terminal_fall
+	if body is EntityBody:
+		body.directed_navigation_provider=directed_routes.drive
+		body.directed_height_region=directed_routes.enabled
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth

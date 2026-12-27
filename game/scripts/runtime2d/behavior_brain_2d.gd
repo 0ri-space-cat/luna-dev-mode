@@ -24,11 +24,14 @@ var _route_navigation
 
 var last_target_id := ""
 var last_resolved_mode := "IDLE"
+# Optional physical 2D+height steering, only supplied by the F6 host.
+var last_spatial_route := false
 
 
 func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dictionary = {}) -> Vector2:
 	last_target_id = ""
 	last_resolved_mode = "IDLE"
+	last_spatial_route = false
 	if registry == null or actor.record == null:
 		return Vector2.ZERO
 	var mode := str(social.get("mode", actor.get_parameter("behavior_mode")))
@@ -68,6 +71,11 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 	if winner.is_empty():
 		return Vector2.ZERO
 	last_target_id = winner
+	if actor.has_method("directed_spatial_drive"):
+		var spatial: Variant = actor.directed_spatial_drive(mode,registry.get_entity(winner),delta)
+		if spatial is Vector2:
+			last_spatial_route = true
+			return spatial
 	var difference: Vector2 = target_position - actor.global_position
 	if difference.length_squared() < 0.01:
 		return Vector2.ZERO
