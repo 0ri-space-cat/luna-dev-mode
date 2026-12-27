@@ -227,6 +227,20 @@ func place_at_screen(screen: Vector2, which: int) -> bool:
 	var candidate := _candidate(screen)
 	if which not in [0,1] or candidate.is_empty() or not candidate.slots[which]:
 		return false
+	return _commit_candidate(candidate,which)
+
+func place_ground_corruption(source:Dictionary,point:Vector2,which:int)->bool:
+	if which not in [0,1] or source.get("id")!="portal-gun" or not view.rift.source_live(source) or phase!=Phase.READY or not is_instance_valid(view.actor):return false
+	var height:float=source.height
+	var size:=clampf(aim_scale,MIN_SCALE,MAX_SCALE)
+	if point.distance_to(Vector2(source.point))<MOUTH*size+8. or not view.rift.ground_drop_safe(source,point,height):return false
+	for offset:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var edge:=point+offset*FLOOR_MOUTH_RADII*size
+		if not view.actor.motion._has_support(edge,height,view._decks,true) or not view.actor._is_dry(edge,height) or not view.actor.fits_walls_at(edge,height,2.):return false
+	var candidate:Dictionary={"art":Vector3(point.x,point.y,height),"point":Vector3(point.x,point.y,height),"wall":false,"size":size}
+	return _has_spacing(candidate,which) and _commit_candidate(candidate,which)
+
+func _commit_candidate(candidate:Dictionary,which:int)->bool:
 	_cancel_other_routes()
 	_points[which] = candidate.point
 	_art_points[which] = candidate.art

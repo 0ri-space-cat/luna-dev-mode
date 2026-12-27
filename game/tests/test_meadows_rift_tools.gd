@@ -168,6 +168,10 @@ func _test():
 	await pulse("tamagotchi")
 	await frames(1.7)
 	assert(not u.capsule.occupied() and not pet.stowed and w.entities.get_entity(pet_id)==pet)
+	# A physical threshold needs an unoccupied doorway footprint.
+	place(w.actor,Vector2(5580,535))
+	await frames(.3)
+	w.cam.force_update_scroll()
 	assert(w.hud.activate_tool("luna-door"))
 	await pulse("luna-door")
 	assert(not w.tool_is_carried("luna-door") and not u.has_window() and not w.luna_door.running())

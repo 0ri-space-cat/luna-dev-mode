@@ -289,7 +289,10 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 # can change; there is only one authoritative active world at the commit.
 static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	if not is_instance_valid(owner) or not owner.history_jump_pending or not owner._profile_quiet():return false
-	if owner.hud.active_tool()!="time-button" or not owner.tool_is_carried("time-button") or owner.utility_artifacts.time_direction!="REWIND" or not owner.actor.accepts_player_input() or owner.world_clock.superposition_active():return false
+	if owner.utility_artifacts.time_direction!="REWIND" or not owner.actor.accepts_player_input() or owner.world_clock.superposition_active():return false
+	if owner.history_jump_ground:
+		if owner.rift.ground_source("time-button").is_empty():return false
+	elif owner.hud.active_tool()!="time-button" or not owner.tool_is_carried("time-button"):return false
 	var tree:=owner.get_tree()
 	if tree==null or tree.paused:return false
 	var active:=tree.current_scene

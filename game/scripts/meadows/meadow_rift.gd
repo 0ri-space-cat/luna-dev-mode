@@ -29,6 +29,9 @@ var _bursts:Dictionary={}
 var _hack_panels:Array[Dictionary]=[]
 var _book_echo:Control
 var _book_age:=0.0
+var _book_ground:=false
+var prism_echo:Dictionary={}
+var prism_echo_remaining:=0.0
 var _last_pulse:Dictionary={}
 var _head_inside:={}
 var _drag_inside:=""
@@ -113,6 +116,8 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 	return true
 
 func restore(raw:Dictionary)->void:
+	prism_echo.clear()
+	prism_echo_remaining=0.
 	_clear_hack_panels()
 	_clear_book()
 	for glitch in _bursts.values():glitch.clear()
@@ -300,19 +305,148 @@ func _restore_luna(body:Body,row:Dictionary)->bool:
 	if is_equal_approx(float(body.get_parameter("size")),size):return true
 	return _place_size(body,size) or _teleport(body,row,size)
 
+func ground_source(id:String)->Dictionary:
+	# Return the exact physical identity, never an inventory icon or a
+	# preview. The non-retained lake wand has its own projection and motion.
+	if not is_instance_valid(world.actor) or not contaminated_identity(id) or not world._drag_id.is_empty():return {}
+	var point:Vector2
+	var height:float
+	var art:Sprite2D
+	if id in ["wand","wand-copy"]:
+		var field=world.projection if tool_identity("wand")==id else (world.wand_pair.duplicate if id=="wand-copy" else world.wand_pair.original)
+		if field==null or field.carried or field.ground_location_id!=world.actor.location_id:return {}
+		var motion=world._wand_drop_motion if tool_identity("wand")==id else world.duplication_lake.other_motion
+		if not motion.grounded:return {}
+		point=field.ground_position
+		height=motion.elevation
+		art=_tool_art(id)
+	else:
+		var item:Dictionary=world._showcase_ground.get(id,{})
+		if item.is_empty() or not item.drop.grounded:return {}
+		if item.has("appearance") and not item.appearance.ready_to_use():return {}
+		point=item.point
+		height=item.drop.elevation
+		art=item.icon
+	if world._entity_location(point)!=world.actor.location_id or not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return {}
+	if not world.get_viewport_rect().intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)):return {}
+	return {"id":id,"point":point,"height":height,"location":world.actor.location_id}
+
+func contaminated_identity(id:String)->bool:
+	return float(states.get(tool_key(id),{}).get("remaining",0.))>0.
+
+func source_live(source:Dictionary)->bool:
+	if source.is_empty():return false
+	var live:=ground_source(source.id)
+	return not live.is_empty() and live.location==source.location and live.point.distance_to(source.point)<14. and absf(live.height-source.height)<3.
+
+func ground_line(source:Dictionary,point:Vector2,height:float,reach:float=160.)->bool:
+	if source.is_empty() or world._entity_location(point)!=source.location:return false
+	var origin:=Vector3(source.point.x,source.point.y,source.height+13.)
+	var target:=Vector3(point.x,point.y,height+13.)
+	return origin.distance_to(target)<=reach and Body.segment_clears_walls(origin,target,world._walls)
+
+func ground_drop_safe(source:Dictionary,point:Vector2,height:float,reach:float=160.,ratio:=1.)->bool:
+	if not ground_line(source,point,height,reach) or not world.get_viewport_rect().has_point(world.get_viewport().get_canvas_transform()*(point-Vector2(0,height))):return false
+	if world._spawn_is_occupied(point,height) or world.actor.position.distance_to(point)<world.actor.foot_radius()+Body.FOOT_RADIUS*ratio:return false
+	return world.utility_artifacts.portals._arrival_safe(world.actor,point,height,ratio,0.,source.location,false)
+
+func _ground_point(row:Dictionary,source:Dictionary)->Vector2:
+	return Vector2(source.point)+Vector2.from_angle(_rand(row)*TAU)*lerpf(45.,140.,_rand(row))
+
+func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
+	var u=world.utility_artifacts
+	match id:
+		"wand","wand-copy":return _wand_chaos(row,source)
+		"gravity-gun":return _gravity_wave(row,source)
+		"compass":return u.corrupt_compass(source)
+		"camera":return u.corrupt_camera(source)
+		"hourglass":return _clock_chaos(row)
+		"time-button":return _time_chaos(row,true)
+		"portal-gun":
+			var slot:=0 if _rand(row)<.5 else 1
+			for i in 12:
+				if u.portals.place_ground_corruption(source,_ground_point(row,source),slot):return true
+			return false
+		"prism":
+			prism_echo=source.duplicate()
+			prism_echo.zoom=lerpf(1.4,4.,_rand(row))
+			prism_echo_remaining=1.3
+			return true
+		"laptop":return _notebook_chaos(row,source)
+		"catalog":return _catalog_chaos(row,source)
+		"mia-lab":return _lab_chaos(row,source)
+		"tamagotchi":return _capsule_ground_chaos(row,source)
+		"tamagotchi-care":return _care_chaos(row,source)
+		"stamp":return _stamp_chaos(row,source)
+		"scanner":return _scanner_chaos(row,source)
+		"bestiary":return _bestiary_chaos(row,true)
+		"remote":return _remote_ground_chaos(row,source)
+		"flute":return world.flute.perform_ground(source)
+		"luna-door":
+			if world.luna_door.running() or world.luna_door.addresses.active():return false
+			# Physical door has already been deployed; replay its actual
+			# emergence rather than taking control / forcing entry.
+			world._showcase_ground[id].appearance.begin(false)
+			return true
+	return false
+
+func _clock_chaos(row:Dictionary)->bool:
+	if world.world_clock.superposition_active() or world.utility_artifacts.hourglass_dragging:return false
+	var paces:=[.5,1.,2.]
+	var pace:float=paces[mini(2,floori(_rand(row)*3.))]
+	if is_equal_approx(pace,world.world_clock.scale()):pace=1. if pace!=1. else 2.
+	return world.world_clock.set_pace_scale(pace)
+
+func _time_chaos(row:Dictionary,ground:bool=false)->bool:
+	if _rand(row)<.5:
+		var previous:Dictionary=world.world_history.selection()
+		if not previous.is_empty() and not previous.state.get("rift_states",{}).has(tool_key("time-button")):
+			world.utility_artifacts.time_direction="REWIND"
+			return world.request_history_jump(ground)
+		return false
+	world.utility_artifacts.time_direction="FORWARD"
+	return world.utility_artifacts.time_forward.begin(ground)
+
+func _remote_ground_chaos(row:Dictionary,source:Dictionary)->bool:
+	if not is_instance_valid(world.remote):return false
+	if _rand(row)<.35:
+		for item:String in ["DONUT","ALC-R12"] if _rand(row)<.5 else ["ALC-R12","DONUT"]:
+			for i in 8:
+				var point:=_ground_point(row,source)
+				if world.remote.corrupted_ground_print(item,point,source):return true
+	for body in _nearby(row,source):
+		if world.remote.corrupted_ground_color(body,source):return true
+	return false
+
+func _capsule_ground_chaos(row:Dictionary,source:Dictionary)->bool:
+	var capsule=world.utility_artifacts.capsule
+	if capsule.occupied():
+		for i in 12:
+			if capsule.use_ground(source,null,_ground_point(row,source)):return true
+		return false
+	for body in _nearby(row,source):
+		if capsule.use_ground(source,body,Vector2.INF):return true
+	return false
+
 func _random_screen(row:Dictionary)->Vector2:
 	var point:Vector2=world.actor.position+Vector2.from_angle(_rand(row)*TAU)*lerpf(50.,145.,_rand(row))
 	return world.get_viewport().get_canvas_transform()*(point-Vector2(0,world.actor.motion.elevation))
 
 func _tool_pulse(id:String,row:Dictionary)->bool:
+	if not world.player_is_present() or not world._profile_quiet() or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
+	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
+	var source:=ground_source(id)
+	# Physical ground emitters keep acting during a jump and a normal open
+	# bag; only a true modal/transaction or a different screen prevents them.
+	if not source.is_empty():return _ground_pulse(id,row,source)
+	if not world._can_use_scene_controls() or world.hud.bag_open or world.hud.wheel_open or world._selected_pocket() or not world.observer.luna_eyes_open:return false
 	if id in ["wand","wand-copy"]:
 		if tool_identity("wand")!=id:return false
 		id="wand"
 	# The actual tool retains identity and permissions. Never open modal
 	# editors or perform recursive time jumps as an unattended side effect.
-	if not world.player_is_present() or not world._profile_quiet() or not world._can_use_scene_controls() or not world.tool_is_carried(id) or world.hud.active_tool()!=id or world.hud.bag_open or world.hud.wheel_open or world.hud.map_large or world.hud.catalog_open or world._selected_pocket():return false
+	if not world.tool_is_carried(id) or world.hud.active_tool()!=id:return false
 	var screen:=_random_screen(row)
-	if not world.observer.luna_eyes_open or world.utility_artifacts.has_window() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
 	match id:
 		"prism":
 			if world._pane_motion.dragging:return false
@@ -339,27 +473,9 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 		"gravity-gun":return _gravity_wave(row)
 		"camera":return world.utility_artifacts.toggle_camera()
 		"compass":return world.utility_artifacts.cycle_compass()
-		"hourglass":
-			# Ordinary pace changes only; a corruption must not trap the
-			# world in STOP or trigger the hidden superposition escape.
-			if not world.world_clock.superposition_active() and not world.utility_artifacts.hourglass_dragging:
-				var paces:=[.5,1.,2.]
-				var pace:float=paces[mini(2,floori(_rand(row)*3.))]
-				if is_equal_approx(pace,world.world_clock.scale()):pace=1. if pace!=1. else 2.
-				return world.world_clock.set_pace_scale(pace)
+		"hourglass":return _clock_chaos(row)
 		"flute":return world.flute.perform("M02" if _rand(row)<.5 else "M11")
-		"time-button":
-			# A bad clock can truly jump, but it may not auto-rewind to
-			# a historical state containing the very same infected button.
-			# Ordinary manual rewind remains unchanged and full-world.
-			if _rand(row)<.5:
-				var previous:Dictionary=world.world_history.selection()
-				if not previous.is_empty() and not previous.state.get("rift_states",{}).has(tool_key("time-button")):
-					world.utility_artifacts.time_direction="REWIND"
-					return world.request_history_jump()
-				return false
-			world.utility_artifacts.time_direction="FORWARD"
-			return world.utility_artifacts.time_forward.begin()
+		"time-button":return _time_chaos(row)
 		"remote":
 			if not is_instance_valid(world.remote):return false
 			if _rand(row)<.35:
@@ -373,11 +489,13 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 
 # Choose from actual nearby visible bodies; avoid HUD, hidden ecology, and
 # bodies currently carried, stowed, or using a transition.
-func _nearby(row:Dictionary)->Array[Body]:
+func _nearby(row:Dictionary,source:Dictionary={})->Array[Body]:
 	var candidates:Array[Body]=[]
 	for identity:String in world.entities.list_ids():
 		var body:=world.entities.get_entity(identity) as Body
-		if not is_instance_valid(body) or body==world.actor or not body.get_parameter("alive") or body.stowed or body.is_attached() or body.has_passenger() or not world._hack_body_reachable(body):continue
+		if not is_instance_valid(body) or body==world.actor or body.stowed or body.is_attached() or body.has_passenger():continue
+		if body.record.category in ["fox","turtle","cat"] and not body.get_parameter("alive"):continue
+		if not (world._hack_body_reachable(body) if source.is_empty() else world._hack_body_visible(body) and ground_line(source,body.position,body.motion.elevation)):continue
 		if body.record.category not in ["fox","turtle","cat","food","drink","prop"]:continue
 		var art:Sprite2D=world._visual_for_target(identity)
 		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
@@ -391,12 +509,12 @@ func _nearby(row:Dictionary)->Array[Body]:
 		candidates[j]=tmp
 	return candidates
 
-func _notebook_chaos(row:Dictionary)->bool:
+func _notebook_chaos(row:Dictionary,source:Dictionary={})->bool:
 	if not is_instance_valid(world.notebook):return false
 	# Execute one-shot real supported language operations. Do not alter the
 	# player's saved scripts, grant new access, or script the HUD.
 	var language=world.notebook._language
-	for body in _nearby(row):
+	for body in _nearby(row,source):
 		var actions:Array=["hop","asleep","color","speed","gravity_scale"]
 		while not actions.is_empty():
 			var key:String=actions.pop_at(floori(_rand(row)*actions.size()))
@@ -414,15 +532,15 @@ func _notebook_chaos(row:Dictionary)->bool:
 				return true
 	return false
 
-func _catalog_chaos(row:Dictionary)->bool:
+func _catalog_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var u=world.utility_artifacts
-	if not u.summons.allowed():return false
+	if not u.summons.allowed(source):return false
 	u._observe_fauna()
 	var forms:Array=u.summons.forms(u._encountered)
 	while not forms.is_empty():
 		var form:Dictionary=forms.pop_at(floori(_rand(row)*forms.size()))
 		var size:=snappedf(lerpf(.55,1.8,_rand(row)),.1)
-		var point:Vector2=u.summons.find_support(size)
+		var point:Vector2=u.summons.find_support(size) if source.is_empty() else u.summons.find_ground_support(source,size,row)
 		if not point.is_finite():continue
 		var colors:Array=form.get("colors",[])
 		var color:String=colors[floori(_rand(row)*colors.size())].id if not colors.is_empty() else "original"
@@ -434,24 +552,27 @@ func _catalog_chaos(row:Dictionary)->bool:
 				if token.available:
 					tokens.append(token.id)
 					break
-		if u.summons.begin(form,color,point,{"size":size,"speed":lerpf(.4,2.5,_rand(row))},tokens):return true
+		if u.summons.begin(form,color,point,{"size":size,"speed":lerpf(.4,2.5,_rand(row))},tokens,source):return true
 	return false
 
-func _lab_chaos(row:Dictionary)->bool:
+func _lab_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var brew=world.utility_artifacts.brewing
-	if not brew.held() or brew._serial>=1000000:return false
+	if (source.is_empty() and not brew.held()) or brew._serial>=1000000:return false
 	# Real registered potions; chaos prints onto nearby dry free ground,
 	# never overwrites a backpack cell. Original alchemy recipe stays intact.
 	for i in 12:
 		var screen:=_random_screen(row)
-		var point:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,world.actor.motion.elevation)
-		if not world._can_drop_at(world.actor,point,world.actor.motion.elevation) or world._spawn_is_occupied(point,world.actor.motion.elevation):continue
+		var height:float=world.actor.motion.elevation if source.is_empty() else source.height
+		var point:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,height) if source.is_empty() else _ground_point(row,source)
+		if source.is_empty():
+			if not world._can_drop_at(world.actor,point,height) or world._spawn_is_occupied(point,height):continue
+		elif not ground_drop_safe(source,point,height):continue
 		var id:="BREWED_VIAL_%d"%(brew._serial+1)
 		var effect:Array=[{"id":"COLOR","hue":_rand(row),"value":18.}] if _rand(row)<.5 else [{"id":"RAINBOW","value":12.}]
-		var item:Body=world.create_meadow_consumable(id,"COLOR_VIAL",point,world.actor.motion.elevation,-1,effect)
+		var item:Body=world.create_meadow_consumable(id,"COLOR_VIAL",point,height,-1,effect)
 		if is_instance_valid(item):
 			brew._serial+=1
-			world._launch_pocket_drop(item,point,world.actor.motion.elevation,screen)
+			world._launch_pocket_drop(item,point,height,world.get_viewport().get_canvas_transform()*(point-Vector2(0,height)))
 			return true
 	return false
 
@@ -477,15 +598,15 @@ func _capsule_chaos(row:Dictionary,screen:Vector2)->bool:
 		if capsule.use(aim):return true
 	return false
 
-func _care_chaos(row:Dictionary)->bool:
+func _care_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var u=world.utility_artifacts
 	var actions:Array=["play","wash","sleep","treat"]
 	while not actions.is_empty():
 		var action:String=actions.pop_at(floori(_rand(row)*actions.size()))
-		if u.apply_pet_care(action):return true
+		if u.apply_pet_care(action,source):return true
 	return false
 
-func _stamp_chaos(row:Dictionary)->bool:
+func _stamp_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var stamp=world.utility_artifacts.reality_stamp
 	if stamp.current().is_empty():
 		var tokens:Array=stamp.rows()
@@ -493,16 +614,16 @@ func _stamp_chaos(row:Dictionary)->bool:
 			var token:Dictionary=tokens.pop_at(floori(_rand(row)*tokens.size()))
 			if token.available and stamp.load_template(token.id):return true
 		return false
-	for body in _nearby(row):
-		if stamp.apply(body):return true
+	for body in _nearby(row,source):
+		if (stamp.apply(body) if source.is_empty() else stamp.apply_ground(body,source)):return true
 	# No duplication of the template and never remove an active mark.
 	return stamp.unload_template()
 
-func _scanner_chaos(row:Dictionary)->bool:
+func _scanner_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var bank=world.utility_artifacts.module_bank
 	var holder:Node=world.ability_owner()
 	var stock:Dictionary=holder.record.get_component("ABILITY_BANK").get("instances",{})
-	for body in _nearby(row):
+	for body in _nearby(row,source):
 		if not world.utility_artifacts.reality_stamp.Runtime.living(body) and body.entity_id!=world.utility_artifacts.reality_stamp.LAMP_ID:continue
 		var installed:Dictionary=body.record.get_component("ABILITY_SET").get("instances",{})
 		var directions:Array=[true,false] if _rand(row)<.5 else [false,true]
@@ -513,7 +634,7 @@ func _scanner_chaos(row:Dictionary)->bool:
 				if bank.move_instance(holder.entity_id,body.entity_id,token,extracting):return true
 	return false
 
-func _bestiary_chaos(row:Dictionary)->bool:
+func _bestiary_chaos(row:Dictionary,ground:=false)->bool:
 	var u=world.utility_artifacts
 	u._observe_fauna()
 	var records:Array=u._encountered.values()
@@ -538,6 +659,7 @@ func _bestiary_chaos(row:Dictionary)->bool:
 	_disable_panel_input(book)
 	book.process_mode=Node.PROCESS_MODE_DISABLED
 	_book_echo=book
+	_book_ground=ground
 	_book_age=0.
 	return true
 
@@ -548,7 +670,7 @@ func _clear_book()->void:
 func _present_book(dt:float)->void:
 	if not is_instance_valid(_book_echo):return
 	_book_age+=dt
-	if _book_age>1.3 or not world.pause_world.mode.is_empty() or world.hud.active_tool()!="bestiary":
+	if _book_age>1.3 or not world.pause_world.mode.is_empty() or (not _book_ground and world.hud.active_tool()!="bestiary") or (_book_ground and ground_source("bestiary").is_empty()):
 		_clear_book()
 		return
 	_book_echo.modulate.a=.78*(1.-smoothstep(.85,1.3,_book_age))
@@ -556,11 +678,12 @@ func _present_book(dt:float)->void:
 # A glitched wand uses the real parameter gateway, not a bypass of
 # permissions or an invisible UI mutation. Short half-scale editor echoes
 # show the actual fields changed without seizing pointer, focus or pause.
-func _wand_chaos(row:Dictionary)->bool:
+func _wand_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var candidates:Array[Body]=[]
 	for identity:String in world.entities.list_ids():
 		var body:=world.entities.get_entity(identity) as Body
-		if not is_instance_valid(body) or body==world.actor or body.is_attached() or body.has_passenger() or not world._hack_body_reachable(body):continue
+		if not is_instance_valid(body) or body==world.actor or body.is_attached() or body.has_passenger() or body.stowed:continue
+		if not (world._hack_body_reachable(body) if source.is_empty() else world._hack_body_visible(body) and ground_line(source,body.position,body.motion.elevation,world.MEADOW_HACK_REACH)):continue
 		if body.record.category not in ["player","fox","turtle","cat","food","drink","prop"]:continue
 		if world._hack_pick_rect(body).has_area():candidates.append(body)
 	var changed:=0
@@ -570,7 +693,8 @@ func _wand_chaos(row:Dictionary)->bool:
 		var keys:Array=["size","mass","gravity_scale","bounciness"] if body.record.category in ["food","drink","prop"] else ["size","mass","speed","gravity_scale","bounciness"]
 		while not keys.is_empty():
 			var key:String=keys.pop_at(mini(keys.size()-1,floori(_rand(row)*keys.size())))
-			if not body.can_edit_parameter(key) or not world.wand_policy.authorize(world.actor,body,world.actor.location_id,world.projection,world.access,world.parameters,key,world.MEADOW_HACK_REACH):continue
+			if not body.can_edit_parameter(key):continue
+			if source.is_empty() and not world.wand_policy.authorize(world.actor,body,world.actor.location_id,world.projection,world.access,world.parameters,key,world.MEADOW_HACK_REACH):continue
 			var field:Dictionary=world.parameters.get_spec(body.record.category,key).duplicate()
 			if field.is_empty() or field.get("readonly",false) or not field.has("min") or not field.has("max"):continue
 			var before:=float(body.get_parameter(key))
@@ -580,7 +704,7 @@ func _wand_chaos(row:Dictionary)->bool:
 			v=clampf(v,float(field.min),float(field.max))
 			if absf(v-before)<.05:v=clampf(before+.3,float(field.min),float(field.max))
 			if key=="size" and not body.can_set_size(v):continue
-			if not world.request_wand_parameter_edit(body.entity_id,key,v):continue
+			if not (world.request_wand_parameter_edit(body.entity_id,key,v) if source.is_empty() else world.rift_ground_wand_edit(source,body,key,v)):continue
 			var after:=float(body.get_parameter(key))
 			if is_equal_approx(before,after):continue
 			if key=="size":world._retarget_wand_size(body,after,before)
@@ -645,19 +769,22 @@ func _present_hack_panels(dt:float)->void:
 # A corrupted gravity gun emits a wide physical field: on alternating
 # pulses all visible, loose movable objects pull inward or scatter outward.
 # The same wall, body, mass and impulse rules still govern every object.
-func _gravity_wave(row:Dictionary)->bool:
-	if not world.observer.luna_eyes_open or world.world_clock.scale()<=0. or world.actor.is_attached() or world.actor.has_passenger():return false
+func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
+	if world.world_clock.scale()<=0.:return false
+	if source.is_empty() and (not world.observer.luna_eyes_open or world.actor.is_attached() or world.actor.has_passenger()):return false
 	var spread:=int(row.pulse)%2==0
 	var fired:=false
 	var actor:Body=world.actor
 	var viewport:Rect2=world.get_viewport_rect()
 	for identity:String in world.entities.list_ids():
 		var body:=world.entities.get_entity(identity) as Body
-		if not is_instance_valid(body) or body==actor or body.record.category not in ["food","drink","prop"] or not body.get_parameter("pickable") or not world.utility_artifacts._pullable(body,actor) or not world.utility_artifacts._pull_line(body,actor):continue
+		if not is_instance_valid(body) or body==actor or body.record.category not in ["food","drink","prop"] or not body.get_parameter("pickable") or not world.utility_artifacts._pullable(body,actor):continue
+		if not (world.utility_artifacts._pull_line(body,actor) if source.is_empty() else ground_line(source,body.position,body.motion.elevation,450.)):continue
 		var art:Sprite2D=world._visual_for_target(identity)
 		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
 		if not viewport.intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)):continue
-		var outward:=actor.position.direction_to(body.position)
+		var origin:Vector2=actor.position if source.is_empty() else source.point
+		var outward:=origin.direction_to(body.position)
 		if outward.is_zero_approx():outward=Vector2.from_angle(_rand(row)*TAU)
 		var heading:=outward.rotated(lerpf(-.55,.55,_rand(row))) if spread else -outward
 		var mass:=body._total_mass()
@@ -708,7 +835,7 @@ func _amount(row:Dictionary)->float:
 	return clampf(.44+.26*sin(_clock*4.7+float(row.seed%117))+.50*(1.-smoothstep(.0,1.4,elapsed)),.21,1.)
 
 func _noise_sprite(parent:Node,key:String,pool:Dictionary)->Sprite2D:
-	var sprite:Sprite2D=pool.get(key)
+	var sprite=pool.get(key)
 	if is_instance_valid(sprite) and sprite.get_parent()!=parent:
 		sprite.queue_free()
 		sprite=null
@@ -777,6 +904,7 @@ func _present_hud()->void:
 		_ink(sprite,row)
 
 func present(dt:float)->void:
+	prism_echo_remaining=maxf(0.,prism_echo_remaining-dt)
 	_present_hack_panels(dt)
 	_present_book(dt)
 	if geometry.is_empty() and states.is_empty() and _overlays.is_empty() and _bursts.is_empty() and _hud_overlays.is_empty():return
@@ -787,8 +915,8 @@ func present(dt:float)->void:
 	for sprite in _hud_overlays.values():
 		if is_instance_valid(sprite):sprite.hide()
 	for key:String in _overlays.keys():
-		if not states.has(key):
-			var old:Sprite2D=_overlays[key]
+		if not states.has(key) or not is_instance_valid(_overlays[key]):
+			var old=_overlays[key]
 			if is_instance_valid(old):old.queue_free()
 			_overlays.erase(key)
 	for key:String in _bursts.keys():

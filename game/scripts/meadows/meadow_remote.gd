@@ -239,6 +239,17 @@ func randomize_target(body:Body)->bool:
 	if not _can_use() or not is_instance_valid(body) or is_instance_valid(fx):return false
 	var art:Sprite2D=view._visual_for_target(body.entity_id)
 	if not _available(body,art) or not TargetPaint.prepare(body,art):return false
+	return _random_paint(body,art)
+
+func corrupted_ground_color(body:Body,source:Dictionary)->bool:
+	if source.get("id")!="remote" or not view.rift.source_live(source) or not mode.is_empty() or is_instance_valid(fx) or not is_instance_valid(body):return false
+	if body.stowed or body.is_attached() or body.has_passenger() or not view.rift.ground_line(source,body.position,body.motion.elevation):return false
+	if body.record.category in ["fox","turtle","cat","emot"] and not body.get_parameter("alive"):return false
+	var art:Sprite2D=view._visual_for_target(body.entity_id)
+	if not is_instance_valid(art) or not art.is_visible_in_tree() or not TargetPaint.prepare(body,art):return false
+	return _random_paint(body,art)
+
+func _random_paint(body:Body,art:Sprite2D)->bool:
 	var prior:=_baseline(body,art)
 	var hue:=rng.randf()
 	if prior>=0 and minf(absf(hue-prior),1.0-absf(hue-prior))<.07:hue=fposmod(hue+.17,1.0)
@@ -347,6 +358,14 @@ func place_at(screen: Vector2) -> bool:
 	mode = ""
 	draft_item = ""
 	ghost.hide()
+	return _start_print(item,point,height)
+
+func corrupted_ground_print(item:String,point:Vector2,source:Dictionary)->bool:
+	if source.get("id")!="remote" or not view.rift.source_live(source) or not _can_print(item) or created>=MAX_CREATED or not mode.is_empty() or is_instance_valid(fx) or is_instance_valid(pending_spawn):return false
+	if not view.rift.ground_drop_safe(source,point,source.height):return false
+	return _start_print(item,point,source.height,source.duplicate(true))
+
+func _start_print(item:String,point:Vector2,height:float,source:Dictionary={})->bool:
 	var proxy := Sprite2D.new()
 	proxy.texture = _print_art(item)
 	proxy.self_modulate.a = 0.0
@@ -355,7 +374,7 @@ func place_at(screen: Vector2) -> bool:
 	proxy.position = point-Vector2(0,height) + PROP_ART_OFFSET
 	var rain := Paint.new()
 	rain.bind_sprite(proxy)
-	rain.painted.connect(_spawn_print.bind(item,point,height),CONNECT_ONE_SHOT)
+	rain.painted.connect(_spawn_print.bind(item,point,height,source),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(proxy.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	proxy.add_child(rain)
 	pending_spawn = proxy
@@ -374,7 +393,8 @@ func corrupted_print(item:String,screen:Vector2)->bool:
 	return false
 
 
-func _spawn_print(item: String,point: Vector2,height: float) -> void:
+func _spawn_print(item: String,point: Vector2,height: float,source:Dictionary={}) -> void:
+	if not source.is_empty() and (not view.rift.source_live(source) or not view.rift.ground_drop_safe(source,point,height)):return
 	if not _can_print(item) or created >= MAX_CREATED or view._spawn_is_occupied(point,height) 			or not view.actor.motion._has_support(point,height,view._decks,true):
 		return
 	var item_key := "DONUT" if item == "DONUT" else "VIAL"

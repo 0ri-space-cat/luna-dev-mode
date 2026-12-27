@@ -506,6 +506,12 @@ func cycle_compass() -> bool:
 	if view.hud.active_tool() != "compass" or not view.tool_is_carried("compass") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
+	return _cycle_compass_effect()
+
+func corrupt_compass(source:Dictionary)->bool:
+	return source.get("id")=="compass" and view.rift.source_live(source) and _cycle_compass_effect()
+
+func _cycle_compass_effect()->bool:
 	gravity_index = (gravity_index+1) % Mountain.STRENGTHS.size()
 	compass_feedback = 1.25
 	return true
@@ -519,6 +525,12 @@ func toggle_camera() -> bool:
 	if view.hud.active_tool() != "camera" or not view.tool_is_carried("camera") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
+	return _toggle_camera_effect()
+
+func corrupt_camera(source:Dictionary)->bool:
+	return source.get("id")=="camera" and view.rift.source_live(source) and _toggle_camera_effect()
+
+func _toggle_camera_effect()->bool:
 	camera_locked = not camera_locked
 	_reconcile_camera_control()
 	if is_instance_valid(view.meta_host):view.meta_host.invalidate_frame_crossing()
@@ -895,9 +907,16 @@ func _tama_action(action: String) -> void:
 
 
 # Shared care action for the real handheld and non-modal rift pulses.
-func apply_pet_care(action:String)->bool:
-	if view.hud.active_tool()!="tamagotchi-care" or not view.tool_is_carried("tamagotchi-care") or capsule.busy():return false
-	var pet := _tama_pet()
+func apply_pet_care(action:String,source:Dictionary={})->bool:
+	if capsule.busy():return false
+	if source.is_empty():
+		if view.hud.active_tool()!="tamagotchi-care" or not view.tool_is_carried("tamagotchi-care"):return false
+	elif source.get("id")!="tamagotchi-care" or not view.rift.source_live(source):return false
+	# Both devices may independently be on the ground; the link exists
+	# only to the same actual capsule/pet in this screen.
+	var ground_ball:Dictionary=view._showcase_ground.get("tamagotchi",{})
+	var linked:bool=_tama_linked() or (not source.is_empty() and not ground_ball.is_empty() and view._entity_location(ground_ball.point)==source.location)
+	var pet:Body=capsule.body if linked and capsule.occupied() else null
 	if pet == null or not pet.get_parameter("alive") or int(pet.get_parameter("health")) <= 0:return false
 	var care := _tama_meters(pet)
 	var before:=care

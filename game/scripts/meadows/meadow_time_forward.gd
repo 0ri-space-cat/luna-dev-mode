@@ -23,6 +23,7 @@ var qa_disable_episodes:=false
 # used in the ordinary Q/HUD route.
 var qa_short_interval:=false
 var _absent:=false
+var _ground_activation:=false
 var _gate:Dictionary={}
 var _tried_gate:=false
 var goal:=INVALID
@@ -43,7 +44,7 @@ func _eligible()->bool:
 	return is_instance_valid(subject) and subject==view.actor and subject.record.category=="player" and subject.get_parameter("alive") and not subject.get_parameter("ai_enabled") and subject.get_parameter("control_source")=="PLAYER" \
 		and not subject.stowed and not subject.is_attached() and not subject.has_passenger() and not subject.vortex_captured \
 		and subject.get_world_location_id()==location and view._entity_location(subject.position)==location \
-		and view.tool_is_carried("time-button") and view.hud.active_tool()=="time-button" \
+		and (_ground_activation or (view.tool_is_carried("time-button") and view.hud.active_tool()=="time-button")) \
 		and view.world_clock.scale()>0.0 and not view.world_clock.superposition_active() \
 		and view.pause_world.mode.is_empty() and not view.bag_traveler.active() and not view.luna_door.running() \
 		and not view.white_void.active and not view.utility_artifacts.portals.takes_input() \
@@ -51,8 +52,10 @@ func _eligible()->bool:
 		and not view.hud.map_large and not view.hud.bag_open and not view.hud.wheel_open and not view.hud.catalog_open \
 		and not view.tool_window.visible and (not is_instance_valid(view.notebook) or not view.notebook.has_focus_mode())
 
-func begin()->bool:
+func begin(ground:=false)->bool:
 	if active() or not view._profile_quiet() or not view._can_use_scene_controls():return false
+	if ground and view.rift.ground_source("time-button").is_empty():return false
+	_ground_activation=ground
 	subject=view.actor
 	location=subject.get_world_location_id()
 	if not _eligible() or not subject._can_act() or not subject.motion.grounded \
@@ -87,6 +90,7 @@ func stop(result:="INTERRUPTED")->void:
 		last_result=result
 		if result=="COMPLETED" and not qa_short_interval and not qa_disable_episodes:episodes.complete(self)
 	_absent=false
+	_ground_activation=false
 	if is_instance_valid(subject):
 		subject.direction=Vector2.ZERO
 	remaining=0.0

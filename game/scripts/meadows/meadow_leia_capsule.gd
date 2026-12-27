@@ -11,6 +11,8 @@ var view: Node
 var body: Body
 var _arc: MotionFX
 var _flight: Tween
+var _ground_icon:Sprite2D
+var _ground_alpha:=1.0
 
 
 func occupied() -> bool:
@@ -71,6 +73,18 @@ func use(screen: Vector2) -> bool:
 	return true
 
 
+func use_ground(source:Dictionary,target:Body,landing:Vector2)->bool:
+	if source.get("id")!="tamagotchi" or not view.rift.source_live(source) or busy() or not view.pause_world.mode.is_empty():return false
+	if occupied():
+		var pet:=body
+		var height:float=source.height
+		if not _safe(pet,landing,height,source):return false
+		_throw(pet,true,landing,height,func():return occupied() and body==pet and _safe(pet,landing,height,source),_release.bind(pet,landing,height,source),source)
+		return true
+	if not _can_capture(target,source):return false
+	_throw(target,false,Vector2.INF,0.,_can_capture.bind(target,source),_capture.bind(target,source),source)
+	return true
+
 # The storage contract is shared with profile validation. An awakened
 # object is a creature at runtime; food, drink and the controlled player
 # remain outside the capsule's supported physical-body classes.
@@ -78,7 +92,7 @@ static func supports_kind(category: String) -> bool:
 	return category in ["fox","turtle","cat","emot","prop"]
 
 
-func _can_capture(candidate: Body) -> bool:
+func _can_capture(candidate: Body,source:Dictionary={}) -> bool:
 	if not is_instance_valid(candidate) or candidate == view.actor or candidate.is_queued_for_deletion() \
 		or not supports_kind(candidate.record.category) or not candidate.record.has_role("CREATURE") or not candidate.get_parameter("alive") \
 		or candidate.accepts_player_input() or candidate.stowed or candidate.vortex_captured \
@@ -91,6 +105,8 @@ func _can_capture(candidate: Body) -> bool:
 		and is_instance_valid(_arc.artist) and _arc.artist.get_parent() == candidate
 	if (not projected and not view._hack_body_visible(candidate)) or candidate.get_world_location_id() != view._entity_location(view.actor.position):
 		return false
+	if not source.is_empty():
+		return view.rift.source_live(source) and view.rift.ground_line(source,candidate.position,candidate.motion.elevation,REACH+_reach_credit(candidate))
 	var gap: Vector2 = candidate.position-view.actor.position
 	var h: float = candidate.motion.elevation-view.actor.motion.elevation
 	var offset := maxf(0.0, gap.length() - _reach_credit(candidate))
@@ -120,7 +136,9 @@ func _landing(pet: Body, aimed: Vector2, height: float) -> Vector2:
 	return Vector2.INF
 
 
-func _safe(pet: Body, spot: Vector2, height: float) -> bool:
+func _safe(pet: Body, spot: Vector2, height: float,source:Dictionary={}) -> bool:
+	if not source.is_empty():
+		return view.rift.source_live(source) and spot.is_finite() and view.rift.ground_line(source,spot,height,REACH+_reach_credit(pet)) and view.utility_artifacts.portals._arrival_safe(pet,spot,height,1.,0.,source.location,true)
 	var credit := _reach_credit(pet)
 	var reach := REACH+credit
 	if not spot.is_finite() or view.actor.position.distance_to(spot) >= reach \
@@ -132,6 +150,8 @@ func _safe(pet: Body, spot: Vector2, height: float) -> bool:
 
 
 func cancel_throw() -> void:
+	if is_instance_valid(_ground_icon):_ground_icon.modulate.a=_ground_alpha
+	_ground_icon=null
 	if _flight != null:
 		_flight.kill()
 		_flight = null
@@ -147,11 +167,19 @@ func _hand(side: float) -> Vector2:
 
 
 func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
-		still_valid: Callable, done: Callable) -> void:
+		still_valid: Callable, done: Callable,source:Dictionary={}) -> void:
 	view.fire.cancel_windup()
 	view._clear_target_preview()
-	var side := 1.0 if (landing.x if releasing else pet.global_position.x) >= view.actor.global_position.x else -1.0
-	var start := _hand(side)
+	var origin_x:float=view.actor.global_position.x if source.is_empty() else source.point.x
+	var side := 1.0 if (landing.x if releasing else pet.global_position.x) >= origin_x else -1.0
+	var hand:=func()->Vector2:
+		return _hand(side) if source.is_empty() else view.layer.to_global(Vector2(source.point)-Vector2(0,source.height+15.))
+	var activation:=func()->bool:return _can_throw() if source.is_empty() else view.rift.source_live(source)
+	var start:Vector2=hand.call()
+	if not source.is_empty():
+		_ground_icon=view._showcase_ground["tamagotchi"].icon
+		_ground_alpha=_ground_icon.modulate.a
+		_ground_icon.modulate.a=0.
 	var ground := func() -> Vector2:
 		return view.layer.to_global(landing - Vector2(0,height)) if releasing \
 			else pet.global_position - Vector2(0,pet.motion.elevation)
@@ -164,7 +192,7 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 			return ground.call() + Vector2(-side * 32.0,-20.0)
 		return center.call() + Vector2(-side * (27.0 + minf(pet.foot_radius() * .55, 22.0)),-21.0)
 	var can_continue := func() -> bool:
-		return _can_throw() and still_valid.call()
+		return activation.call() and still_valid.call()
 	_arc = MotionFX.new()
 	# The effect takes world transforms; the field itself may carry a canvas
 	# transform. Never move or resize the physics body as part of animation.
@@ -185,7 +213,7 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 	# closed ball agree at joins, regardless of which frame crosses them.
 	_flight = _arc.create_tween().set_process_mode(Tween.TWEEN_PROCESS_IDLE)
 	_flight.tween_method(func(age: float):
-		if not _can_throw() or (not last.committed and not can_continue.call()):
+		if not activation.call() or (not last.committed and not can_continue.call()):
 			cancel_throw()
 			return
 		var dt := age - float(last.age)
@@ -221,15 +249,15 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 				return
 			last.committed = true
 			_arc.restore_art()
-			last.hand = _hand(side)
+			last.hand = hand.call()
 		last.hand = Vector2(last.hand).lerp(_hand(side), 1.0 - exp(-dt * 27.0))
 		_arc.recall(last.endpoint,last.hand,(age - contact_time) / RECALL_TIME, side)
 	,0.0,total,total)
 	_flight.tween_callback(cancel_throw)
 
 
-func _capture(target: Body) -> bool:
-	if occupied() or not _can_capture(target): return false
+func _capture(target: Body,source:Dictionary={}) -> bool:
+	if occupied() or not _can_capture(target,source): return false
 	body = target
 	view._forget_item_portal_trace(target)
 	view._clear_target_preview()
@@ -238,8 +266,8 @@ func _capture(target: Body) -> bool:
 	return true
 
 
-func _release(target: Body, spot: Vector2, height: float) -> bool:
-	if not occupied() or target != body or not _safe(target,spot,height): return false
+func _release(target: Body, spot: Vector2, height: float,source:Dictionary={}) -> bool:
+	if not occupied() or target != body or not _safe(target,spot,height,source): return false
 	var was_squeezed:=target.is_squeezed()
 	var head:=target.placement_headroom(spot,height,target.body_size,true)
 	if not is_finite(head) or not target.motion.start_on_safe_support(spot,height,target.surfaces): return false

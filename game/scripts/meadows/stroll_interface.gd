@@ -21,6 +21,7 @@ var bag_traveler:=BagTraveler.new()
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 var world_history:=preload("res://scripts/meadows/meadow_world_history.gd").new()
 var history_jump_pending:=false
+var history_jump_ground:=false
 ## Presence of the external player is independent of Luna, the camera and eyes.
 signal player_presence_changed(present:bool)
 # Former short motion rewind is retained only as an isolated QA primitive.
@@ -1292,7 +1293,9 @@ func _prism_drag_input(event: InputEvent) -> bool:
 func _sync_prism_inscriptions(dt: float) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_prism_inscriptions):
 		return
-	var active := prism_held()
+	var held := prism_held()
+	var echo:Dictionary=rift.prism_echo if is_instance_valid(rift) and rift.prism_echo_remaining>0. and not held and rift.source_live(rift.prism_echo) else {}
+	var active := held or not echo.is_empty()
 	var reading := active and observer.luna_eyes_open
 	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if active else 0.0
 	_prism_glass.visible = active
@@ -1307,12 +1310,23 @@ func _sync_prism_inscriptions(dt: float) -> void:
 		_prism_glass.material.set_shader_parameter(&"lens_tilt", _pane_motion.tilt)
 	else:
 		_pane_motion.reset()
+	var lens_center:=_pane_motion.center
+	var lens_tilt:=_pane_motion.tilt
+	var lens_zoom:=_prism_zoom
 	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
+	if not echo.is_empty():
+		lens_center=get_viewport().get_canvas_transform()*(Vector2(echo.point)-Vector2(0,echo.height+30.))/get_viewport_rect().size
+		lens_zoom=echo.zoom
+		lens_tilt=0.
+		from=Vector3(echo.point.x,echo.point.y,echo.height+16.)
+		_prism_glass.material.set_shader_parameter(&"lens_center",lens_center)
+		_prism_glass.material.set_shader_parameter(&"lens_zoom",lens_zoom)
+		_prism_glass.material.set_shader_parameter(&"lens_tilt",lens_tilt)
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
 		if sign != null:
 			sign.present(reading, reading and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),
-				_prism_zoom, _pane_motion.center, _pane_motion.tilt)
+				lens_zoom,lens_center,lens_tilt)
 
 
 func _sync_dark_music_inscriptions(dt: float, available := true) -> void:
@@ -4075,6 +4089,15 @@ func request_wand_parameter_edit(target_id: String, parameter_id: String, value:
 	return _hack_body_reachable(body) and super.request_wand_parameter_edit(target_id, parameter_id, value)
 
 
+# The floor wand is the real corrupt physical emitter. No pretend carried
+# projection, no actor/HUD/permission escalation, and same command history.
+func rift_ground_wand_edit(source:Dictionary,body:EntityBody,key:String,value:Variant)->bool:
+	if source.get("id") not in ["wand","wand-copy"] or not rift.source_live(source) or not _hack_body_visible(body) or body.is_attached() or body.has_passenger():return false
+	if body.record.category not in ["player","fox","turtle","cat","food","drink","prop"] or key not in ["size","mass","speed","gravity_scale","bounciness"] or access.wand_mode not in ["PLAYFUL","DEVELOPER"]:return false
+	if not body.can_edit_parameter(key) or not rift.ground_line(source,body.position,body.motion.elevation,MEADOW_HACK_REACH):return false
+	return commands.execute_set(body,key,value,actor.entity_id,"wand:rift-ground")
+
+
 func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	if not projection.carried or hud.active_tool() != "wand" or not _hack_body_reachable(body):
 		return {}
@@ -4383,21 +4406,27 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
-func request_history_jump()->bool:
+func request_history_jump(ground:=false)->bool:
 	if history_jump_pending or get_tree().paused or not _can_use_scene_controls() or not _profile_quiet() or world_clock.superposition_active():return false
-	if hud.active_tool()!="time-button" or not tool_is_carried("time-button") or hud.bag_open or actor.stowed or not actor.accepts_player_input():return false
+	if hud.bag_open or actor.stowed or not actor.accepts_player_input():return false
+	if ground:
+		if rift.ground_source("time-button").is_empty():return false
+	elif hud.active_tool()!="time-button" or not tool_is_carried("time-button"):return false
 	if is_instance_valid(meta_host) and not meta_host.history_jump_allowed():return false
 	var choice:=world_history.selection()
 	if choice.is_empty():return false
 	choice.erase("state") # Carry only the immutable record identity to the deferred commit.
 	history_jump_pending=true
+	history_jump_ground=ground
 	# Defer until the initiating key/pointer event has fully unwound.
 	_finish_history_jump.call_deferred(choice)
 	return true
 
 func _finish_history_jump(choice:Dictionary)->void:
 	if not history_jump_pending:return
-	if not MeadowProfile.rewind_scene(self,choice):history_jump_pending=false
+	if not MeadowProfile.rewind_scene(self,choice):
+		history_jump_pending=false
+		history_jump_ground=false
 
 
 func _history_checkpoint()->Dictionary:

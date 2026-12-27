@@ -83,11 +83,21 @@ func held() -> bool:
 	return is_instance_valid(view.actor) and view.tool_is_carried("catalog") 		and view.hud.active_tool() == "catalog"
 
 
-func allowed() -> bool:
-	return held() and not is_instance_valid(pending) 		and view.entities.count_live() < view._entity_limit()
+func allowed(source:Dictionary={}) -> bool:
+	return (held() if source.is_empty() else source.get("id")=="catalog" and view.rift.source_live(source)) and not is_instance_valid(pending) 		and view.entities.count_live() < view._entity_limit()
 
 
-func _safe(point: Vector2, body_size: float = 1.0, anchor:Body=null) -> bool:
+func find_ground_support(source:Dictionary,body_size:float,row:Dictionary)->Vector2:
+	if absf(float(source.height))>.01:return Vector2.INF
+	for i in 20:
+		var point:Vector2=view.rift._ground_point(row,source)
+		if _safe(point,body_size,null,source):return point
+	return Vector2.INF
+
+func _safe(point: Vector2, body_size: float = 1.0, anchor:Body=null,source:Dictionary={}) -> bool:
+	if not source.is_empty():
+		if absf(float(source.height))>.01 or not view.rift.ground_drop_safe(source,point,0.,160.,body_size):return false
+		return view.actor.fits_walls_at(point,0.,Body.FOOT_RADIUS*body_size)
 	if anchor==null:anchor=view.actor
 	if not view._can_drop_at(anchor,point,0.0,view.WandPolicy.REACH_PX,anchor) or view._spawn_is_occupied(point,0.0) \
 			or view._entity_location(point) != view.actor.get_world_location_id():
@@ -103,14 +113,14 @@ func _safe(point: Vector2, body_size: float = 1.0, anchor:Body=null) -> bool:
 	return true
 
 
-func begin(form: Dictionary, color_id: String, point: Vector2, settings: Dictionary = {}, tokens: Array[String] = []) -> bool:
+func begin(form: Dictionary, color_id: String, point: Vector2, settings: Dictionary = {}, tokens: Array[String] = [],source:Dictionary={}) -> bool:
 	var child_size := float(settings.get("size",form.get("default_size",1.0)))
 	var child_speed := float(settings.get("speed",form.get("default_speed",2.0)))
 	if not is_finite(child_size) or not is_finite(child_speed):
 		return false
 	child_size = snappedf(clampf(child_size,.5,2.0),.1)
 	child_speed = snappedf(clampf(child_speed,0.0,5.0),.1)
-	if not allowed() or not point.is_finite() or not _safe(point,child_size) or not form.get("studied",false):
+	if not allowed(source) or not point.is_finite() or not _safe(point,child_size,null,source) or not form.get("studied",false):
 		return false
 	var selected: Dictionary = bank.catalog_selection(view.ENTITY_ID,tokens)
 	if selected.size() != tokens.size():
@@ -153,21 +163,21 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	rain.playback_speed = 1.75
 	rain.catalog_print = print_material
 	rain.bind_sprite(pending)
-	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed,owner,selected),CONNECT_ONE_SHOT)
+	rain.finished.connect(_materialize.bind(form,coat,point,child_size,child_speed,owner,selected,source.duplicate(true)),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(pending.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	pending.add_child(rain)
 	return true
 
 
 func _materialize(form: Dictionary, coat: StringName, point: Vector2,
-		child_size: float, child_speed: float, owner: String, selected: Dictionary) -> void:
+		child_size: float, child_speed: float, owner: String, selected: Dictionary,source:Dictionary={}) -> void:
 	var tokens: Array[String] = []
 	tokens.assign(selected.keys())
-	if view.actor.entity_id != owner or not view.tool_is_carried("catalog") or not _safe(point,child_size) \
+	if view.actor.entity_id != owner or not (view.tool_is_carried("catalog") if source.is_empty() else view.rift.source_live(source)) or not _safe(point,child_size,null,source) \
 			or view.entities.count_live() >= view._entity_limit() or bank.catalog_selection(view.ENTITY_ID,tokens) != selected:
 		return
 	var kind: String = form["id"]
-	var body:=_create(kind,form["label"],point,child_size,child_speed,coat)
+	var body:=_create(kind,form["label"],point,child_size,child_speed,coat,source)
 	if body==null:return
 	if not bank.catalog_install(view.ENTITY_ID,body.entity_id,selected):
 		_discard(body)
@@ -185,7 +195,7 @@ func _discard(body:Body)->void:
 	body.queue_free()
 
 
-func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed:float,coat:StringName)->Body:
+func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed:float,coat:StringName,source:Dictionary={})->Body:
 	if serial>=1000000:return null
 	serial += 1
 	var id := "CATALOG_%s_%d" % [kind.to_upper(),serial]
@@ -201,7 +211,7 @@ func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed
 	else:
 		var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
 		for i: int in range(1,path.size()):
-			if not _safe(path[i],child_size): path[i] = point
+			if not _safe(path[i],child_size,null,source): path[i] = point
 		body = view._spawn_demo_fauna(id,kind,label,path,.9,1.3)
 		if body == null: return null
 		if not body.set_parameter("size",child_size):

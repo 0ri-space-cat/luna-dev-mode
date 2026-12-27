@@ -146,6 +146,13 @@ func apply(body: Body) -> bool:
 	if not is_instance_valid(body) or body.record.category in ["player","luna"] or not Runtime.living(body) or not view._hack_body_reachable(body): return false
 	return _apply_mark(body,row,false)
 
+func apply_ground(body:Body,source:Dictionary)->bool:
+	var row:=current()
+	if row.is_empty() or source.get("id")!="stamp" or not view.rift.source_live(source):return false
+	if not is_instance_valid(body) or body.record.category in ["player","luna"] or not Runtime.living(body) or not view._hack_body_visible(body):return false
+	if not view.rift.ground_line(source,body.position,body.motion.elevation):return false
+	return _apply_mark(body,row,false)
+
 func _apply_mark(body: Body,row: Dictionary,self_mark: bool) -> bool:
 	if marks.has(body.entity_id) or not body.temporary_ability.is_empty() or body.uses_module(row.ability_id): return false
 	if not Runtime.compatible(body,row.ability_id,true) or not row.enabled or row.protected: return false
