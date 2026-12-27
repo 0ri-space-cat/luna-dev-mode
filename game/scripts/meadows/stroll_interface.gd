@@ -25,6 +25,7 @@ var qa_legacy_rewind_motion:=false
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const BodyEffectClock=preload("res://scripts/meadows/meadow_body_effect_clock.gd")
+const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
 var breakable_terrain:=BreakableTerrain.new()
@@ -554,8 +555,8 @@ func _mount_authored_population()->bool:
 					if kind=="turtle":body.set_parameter("size",.8)
 					var art:=_add_fauna_visual(body,kind)
 					fire.track_body(body,art)
-			"donut","healing_potion":
-				body=create_meadow_consumable(spec.id,"DONUT" if spec.form=="donut" else "ALC-R12",spec.point,spec.height)
+			"donut","rainbow_donut","healing_potion","color_potion":
+				body=create_meadow_consumable(spec.id,{"donut":"DONUT","rainbow_donut":"RAINBOW_DONUT","healing_potion":"ALC-R12","color_potion":"COLOR_VIAL"}[spec.form],spec.point,spec.height,-1,spec.dose)
 		if is_instance_valid(body):
 			built.append(body)
 			sync_location_recovery(body)
@@ -2970,7 +2971,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if not _consume_meadow_portion(body,slot):return false
 	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 	fire.cancel_windup()
-	_apply_meadow_dose(actor,effects)
+	_apply_meadow_dose(actor,effects,id)
 	return true
 
 func _consume_meadow_portion(body: EntityBody,slot: int) -> bool:
@@ -2990,13 +2991,14 @@ func _consume_meadow_portion(body: EntityBody,slot: int) -> bool:
 		_refresh_bag()
 	return true
 
-func _apply_meadow_dose(body: EntityBody,effects: Array) -> void:
+func _apply_meadow_dose(body: EntityBody,effects: Array,source: String="DOSE") -> void:
 	if not is_instance_valid(body) or not body.get_parameter("alive"):return
 	var hp_before:=int(body.get_parameter("health"))
 	for effect: Dictionary in effects:
 		match effect["id"]:
 			"HEAL":body.heal_body(int(effect["value"]))
 			"REGEN":body.alchemy_regen_remaining=maxf(body.alchemy_regen_remaining,float(effect["value"]))
+	ColorStates.apply_dose(self,body,effects,source)
 	if int(body.get_parameter("health"))>hp_before:
 		var sparkle:=preload("res://scripts/meadows/meadow_heal_glimmer.gd").new()
 		sparkle.scale=Vector2.ONE*body.body_size
@@ -3213,12 +3215,17 @@ func _start_downward_drop(motion: DropMotion, at: Vector2, height: float, lift: 
 
 
 ## Shared body and inventory path for lab output and printed consumables.
-func create_meadow_consumable(id: String,item: String,point: Vector2,height: float,slot := -1) -> EntityBody:
-	if item not in ["DONUT","ALC-R12"] or not point.is_finite() or not is_finite(height):
+func create_meadow_consumable(id: String,item: String,point: Vector2,height: float,slot := -1,dose: Array=[]) -> EntityBody:
+	if item not in ["DONUT","ALC-R12","RAINBOW_DONUT","COLOR_VIAL"] or not point.is_finite() or not is_finite(height):
 		return null
-	var category := "food" if item == "DONUT" else "drink"
-	var label := "Пончик" if item == "DONUT" else "Зелье лечения"
-	var icon := "donut" if item == "DONUT" else "potion"
+	var category := "food" if item in ["DONUT","RAINBOW_DONUT"] else "drink"
+	var label: String = {"DONUT":"Пончик","RAINBOW_DONUT":"Радужный пончик","ALC-R12":"Зелье лечения","COLOR_VIAL":"Зелье цвета"}[item]
+	var icon := "donut" if category == "food" else "potion"
+	var effects:Array=dose.duplicate(true)
+	if item=="ALC-R12":effects.append_array(ConsumableProfile.RECIPES[item])
+	if item=="RAINBOW_DONUT" and not effects.any(func(e):return e is Dictionary and e.get("id")=="RAINBOW"):effects.append_array(ColorStates.RAINBOW_DONUT)
+	if item=="COLOR_VIAL" and not effects.any(func(e):return e is Dictionary and e.get("id") in ["COLOR","RAINBOW"]):return null
+	if not ColorStates.valid_effects(effects,category=="food"):return null
 	var definition := {"id":id,"category":category,"label":label,
 		"material":parameters.get_spec(category,"material")["default"]}
 	var body: EntityBody
@@ -3242,8 +3249,7 @@ func create_meadow_consumable(id: String,item: String,point: Vector2,height: flo
 	body.set_parameter("size",.45)
 	body.set_parameter("edible",true)
 	body.set_parameter("portions",1)
-	if category == "drink":
-		body.food_effects.assign(ConsumableProfile.RECIPES[item])
+	body.food_effects.assign(effects)
 	var art := Sprite2D.new()
 	art.texture = hud.art("inventory/items/"+icon)
 	art.position = Vector2(0,-14)
@@ -3254,6 +3260,7 @@ func create_meadow_consumable(id: String,item: String,point: Vector2,height: flo
 	_inventory_bodies[id] = body
 	_consumables[id] = body.record
 	hud.instance_item_art[id] = icon
+	ColorStates.present(self,body)
 	if slot >= 0:
 		backpack.items[slot] = id
 		_refresh_bag()
@@ -4378,14 +4385,20 @@ func _build_saved_entity(state: Variant,version: int) -> EntityBody:
 		if not state.get("food") is Dictionary: return null
 		input=state.duplicate(true)
 		var effects: Variant=state.food.get("effects",[])
-		if not ConsumableProfile.valid_effects(effects,state.category=="food"): return null
+		if not ColorStates.valid_effects(effects,state.category=="food"): return null
 		drink_effects.assign(effects)
 		input.food.effects=[]
 	var body := super._build_saved_entity(input,version)
+	if body!=null and not ColorStates.restore(body,state.get("color_states",{})):
+		body.free()
+		return null
 	if body!=null and (not state.get("components",{}) is Dictionary or not body.record.set_components(state.get("components",{}))):
 		body.free()
 		return null
 	if body!=null and state.get("category") in ["food","drink"]:
+		if state.get("color_states",{}).has("item_phase") and not drink_effects.any(func(e):return e.id=="RAINBOW"):
+			body.free()
+			return null
 		body.food_effects.assign(drink_effects)
 	if body!=null and state.has("seat") and body.record.category!="player" and not body.load_seat(state.seat):
 		body.free()

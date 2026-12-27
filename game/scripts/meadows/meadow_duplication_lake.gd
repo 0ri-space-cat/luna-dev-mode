@@ -420,6 +420,7 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 		view.hud.instance_item_art[id]=view.hud.instance_item_art.get(source.entity_id,view.Hud.ITEM_ART.get(source.entity_id,"donut" if kind=="food" else "potion"))
 	if kind in ["player","fox","turtle","emot"]: copy.record.set_parameter("health",source.get_parameter("health"))
 	if is_instance_valid(view.remote):view.remote.copy_paint(source,copy)
+	preload("res://scripts/meadows/meadow_color_states.gd").copy_state(view,source,copy)
 	if kind!="player":copy_serial+=1
 	lake_cooldown=GLOBAL_COPY_INTERVAL
 	source_cooldowns[source.entity_id]=COPY_INTERVAL

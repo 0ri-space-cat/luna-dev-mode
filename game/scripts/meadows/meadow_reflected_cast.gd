@@ -22,6 +22,7 @@ var _wand:=""
 var _launch_mode:=""
 var _authority_lost:=false
 var _kind:=""
+var _dose_source:="DOSE"
 var _receipt: Dictionary={}
 var _lease: Dictionary={}
 var _self_ticket: Dictionary={}
@@ -111,7 +112,8 @@ func tick(dt: float) -> void:
 		_glyph.position=shot.projected_position()-shot.position
 		_glyph.modulate.a=.78+.22*sin(_flight_age*36.0)
 
-func _spawn(kind: String,effects: Array,heading: Vector2) -> void:
+func _spawn(kind: String,effects: Array,heading: Vector2,source: String="DOSE") -> void:
+	_dose_source=source
 	_kind=kind
 	last_reason=&""
 	last_receiver=&""
@@ -173,7 +175,7 @@ func _finished(reason: StringName,_point: Vector3,body: Node) -> void:
 func _landed(effects: Array,receiver: Body,_point: Vector2,_water: Variant,_height: float,_heading: Vector2) -> bool:
 	if not is_instance_valid(receiver):return true
 	if _kind=="drink":
-		world._apply_meadow_dose(receiver,effects)
+		world._apply_meadow_dose(receiver,effects,_dose_source)
 		return true
 	if effects!=[{"id":Magic.HACK_EFFECT,"value":1}] or last_reason!=&"body":return true
 	_receipt={"target":receiver.entity_id,"instance":receiver.get_instance_id(),"caster":_caster_id,"location":_location,"wand":_wand,"mode":_launch_mode,"reflected":last_bounced}
@@ -219,7 +221,7 @@ func _selected_drink() -> Body:
 	if not world._selected_pocket():return null
 	var id: String=world.backpack.items[world.hud.slot_selected]
 	var item: Body=world._inventory_bodies.get(id)
-	return item if is_instance_valid(item) and item.record.category=="drink" and item.stowed and item.get_parameter("edible") and int(item.get_parameter("portions"))>0 and not item.food_effects.is_empty() and item.food_effects.all(func(e):return e.get("id") in ["HEAL","REGEN"]) else null
+	return item if is_instance_valid(item) and item.record.category=="drink" and item.stowed and item.get_parameter("edible") and int(item.get_parameter("portions"))>0 and not item.food_effects.is_empty() and item.food_effects.all(func(e):return e.get("id") in ["HEAL","REGEN","COLOR","RAINBOW"]) else null
 
 func begin_potion_hold() -> bool:
 	if busy() or not _controls() or is_instance_valid(world.fire.shot) or world.fire.clock>=0.0:return false
@@ -248,6 +250,7 @@ func end_potion_hold(screen: Vector2) -> bool:
 		return true
 	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return true
 	var effects: Array=item.food_effects.duplicate(true)
+	var source:=item.entity_id
 	if world._consume_meadow_portion(item,slot):
-		_spawn("drink",effects,_aim(screen))
+		_spawn("drink",effects,_aim(screen),source)
 	return true

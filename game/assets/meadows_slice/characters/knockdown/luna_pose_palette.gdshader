@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/temporary_pigment.gdshaderinc"
 #include "res://assets/meadows_slice/fx/remote_pigment.gdshaderinc"
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 #include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
@@ -16,7 +17,7 @@ void fragment() {
     vec4 c = native_color;
     c.rgb = pose_match(c.rgb,1);
     COLOR = c*tint;
-    COLOR.rgb = rain_mix(remote_hero_pigment(COLOR.rgb), UV) * meadow_ambient;
+    COLOR.rgb = rain_mix(temporary_hero_pigment(remote_hero_pigment(COLOR.rgb)), UV) * meadow_ambient;
 	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, lake_world_y);
 }

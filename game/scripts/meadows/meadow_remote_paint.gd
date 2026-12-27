@@ -14,7 +14,7 @@ static func kind(body:Node,art:Sprite2D)->String:
 	if body.record.category=="player" and art.get_parent().has_method("set_remote_pigment"):return "hero"
 	var mat:=art.material as ShaderMaterial
 	if body.record.category=="emot" and mat!=null and mat.shader==EMOT:return "emot"
-	if body.record.category in ["food","drink","prop"] and body.get_meta(&"loose_art",null)==art and (art.material==null or (mat!=null and mat.shader==SPRITE)):return "pigment"
+	if body.record.category in ["food","drink","prop"] and body.has_meta(&"loose_art") and body.get_meta(&"loose_art")==art and (art.material==null or (mat!=null and mat.shader==SPRITE)):return "pigment"
 	return ""
 
 static func wheel_hue(value:float)->float:

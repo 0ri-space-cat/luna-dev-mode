@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/temporary_pigment.gdshaderinc"
 #include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 varying float lake_world_y;
@@ -28,6 +29,7 @@ void fragment() {
 			texture(TEXTURE, UV + vec2(0.0, p.y)), ink_amount);
 	}
 	texel.rgb = coated(texel.rgb, native_sample_uv);
+	texel.rgb = temporary_pigment(texel.rgb);
 	COLOR = texel * tint;
 	float luma = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));
 	COLOR.rgb = mix(COLOR.rgb, vec3(luma), dormant);

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://assets/meadows_slice/fx/temporary_pigment.gdshaderinc"
 #include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 #include "res://assets/meadows_slice/fx/remote_pigment.gdshaderinc"
@@ -16,7 +17,7 @@ void fragment() {
 	float bright = smoothstep(0.39, 0.77, max(c.r, max(c.g, c.b)));
 	float t = sin(phase + UV.x * 2.4 - UV.y * 1.7);
 	vec3 shifted = mix(c.rgb, t > 0.0 ? c.gbr : c.brg, abs(t) * 0.30 * bright);
-	COLOR = vec4(rain_mix(remote_pigment(shifted), UV), c.a);
+	COLOR = vec4(rain_mix(temporary_pigment(remote_pigment(shifted)), UV), c.a);
 	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, lake_world_y);
 }

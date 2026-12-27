@@ -662,7 +662,8 @@ func _throw_drink()->void:
 	if not is_instance_valid(body) or not _aim.is_finite() or _leaving:return
 	if held<.35:
 		var effects:Array=body.food_effects.duplicate(true)
-		if w._consume_meadow_portion(body,_drink_slot):w._apply_meadow_dose(w.actor,effects)
+		var source:String=body.entity_id
+		if w._consume_meadow_portion(body,_drink_slot):w._apply_meadow_dose(w.actor,effects,source)
 		return
 	if not screen_cell().grow(30.0).has_point(_aim):return
 	var target:=_nearest_wall(_aim)

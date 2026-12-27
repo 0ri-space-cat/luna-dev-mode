@@ -2,6 +2,7 @@ extends RefCounted
 ## The F6 world owns body effects even when no wand is equipped, including
 ## actors and untracked creatures. Exactly one personal/world-clock tick.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Thermal=preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 
 static func tick(world:Node,dt:float)->void:
@@ -17,6 +18,7 @@ static func tick(world:Node,dt:float)->void:
 		world.fire.electric.tick_body(body,elapsed)
 		if body.life_suspended_remaining>0.0:body.tick_life_suspension(elapsed)
 		body.tick_body_potions(elapsed)
+		Colors.tick(world,body,elapsed)
 		body.tick_tempo(clock)
 		body.consumable_glow_remaining=maxf(0.0,body.consumable_glow_remaining-elapsed)
 		world.module_runtime.ashes.tick_body(body,elapsed)

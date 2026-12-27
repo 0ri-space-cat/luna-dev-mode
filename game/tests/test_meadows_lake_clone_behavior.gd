@@ -1,5 +1,6 @@
 extends SceneTree
 const Scene=preload("res://scenes/meadows/interface_demo.tscn")
+const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Lake=preload("res://scripts/meadows/meadow_duplication_lake.gd")
 const Geometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
@@ -38,6 +39,7 @@ func _test() -> void:
 	await _frames(5)
 	assert(lake.inside())
 	assert(w.remote.apply_color(w.actor,.63))
+	Colors.apply_dose(w,w.actor,[{"id":"COLOR","hue":.42,"value":20}],"LAKE_COLOR_QA")
 	var contact:=Geometry.deep_contact(Geometry.ART.position.x+650)
 	_point(w.actor,contact)
 	await _frames(4)
@@ -51,6 +53,8 @@ func _test() -> void:
 	var a: ShaderMaterial=w.moon._sprite.material
 	var b: ShaderMaterial=lake.hero_art[first.entity_id]._sprite.material
 	assert(a!=b and a.get_shader_parameter("meadow_ambient").is_equal_approx(b.get_shader_parameter("meadow_ambient")),"independent hero palettes share the same cave ambient")
+	assert(a.get_shader_parameter("temporary_pigment_enabled") and b.get_shader_parameter("temporary_pigment_enabled"))
+	assert(Colors.state(first).static.source=="LAKE_COLOR_QA")
 	assert(a.get_shader_parameter("remote_pigment_enabled") and b.get_shader_parameter("remote_pigment_enabled"))
 	assert(is_equal_approx(a.get_shader_parameter("remote_pigment_hue"),b.get_shader_parameter("remote_pigment_hue")))
 	assert(w.remote.apply_color(first,.25))
@@ -61,6 +65,7 @@ func _test() -> void:
 	root.add_child(newborn_scene)
 	assert(newborn_scene.restore_meadow_profile(born_state),"save during underwater emergence is valid")
 	assert(newborn_scene.duplication_lake.birth_egress.has(first.entity_id))
+	assert(Colors.state(newborn_scene.entities.get_entity(first.entity_id)).static.source=="LAKE_COLOR_QA")
 	assert(is_equal_approx(newborn_scene.remote.painted_hues[first.entity_id],.25))
 	assert(is_equal_approx(newborn_scene.remote.painted_hues[w.actor.entity_id],.63))
 	assert(newborn_scene.duplication_lake.copy_body(newborn_scene.entities.get_entity(first.entity_id),first.position)==null)

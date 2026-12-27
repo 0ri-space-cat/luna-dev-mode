@@ -12,6 +12,7 @@ const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
 const Lamp = preload("res://scripts/meadows/meadow_reality_stamp.gd")
@@ -58,6 +59,8 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 	for entry: Dictionary in world.entities:
 		var b: Body = w.entities.get_entity(entry.id)
 		entry.components = b.record.get_components()
+		var colors_state:=Colors.state(b)
+		if not colors_state.is_empty():entry.color_states=colors_state.duplicate(true)
 		if b.turning_red_recovery>0.0:entry.turning_red=w.module_runtime.anger.save_body(b)
 		# Meta exterior parking is never an inventory state in a save.
 		entry.stowed = b.stowed and b!=w.actor
@@ -348,6 +351,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for row in states:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
 		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
+		if not Colors.valid_state(row.get("color_states",{}),row.category):return false
 		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
 		for field in row.dials:
 			var dial: Variant=row.dials[field]
@@ -531,6 +535,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w.remote._seen_props=d.remote.seen.duplicate()
 		w.remote.fox_hue=float(d.remote.hue)
 		if not w.remote.restore_paint(d.remote.get("painted",{})):return false
+	for id in ids:Colors.present(w,w.entities.get_entity(id),ids[id].category=="player")
 	w._luna_tint=w.actor.get_parameter("color")
 	w.moon._sprite.modulate=w._luna_tint
 	w._prev=w.actor.position

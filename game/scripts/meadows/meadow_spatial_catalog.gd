@@ -29,7 +29,7 @@ const CLEARANCE:=18.0
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
-const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","healing_potion":"drink"}
+const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
 var population:Dictionary={}
 var last_error:=""
@@ -258,11 +258,17 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or not id.is_valid_identifier() or others.has(id):return {}
 	if not form is String or not AUTHORED_FORMS.has(form):return {}
+	var dose:Variant=row.get("dose",[])
+	var colors=preload("res://scripts/meadows/meadow_color_states.gd")
+	if not dose is Array or (not dose.is_empty() and form in ["fox","turtle"]):return {}
+	if not dose.all(func(e):return e is Dictionary and e.get("id") in ["COLOR","RAINBOW"]):return {}
+	if not colors.valid_effects(dose,AUTHORED_FORMS[form]=="food"):return {}
+	if form=="color_potion" and dose.is_empty():return {}
 	var at:=_point(row.get("point"))
 	var raw_height:Variant=row.get("height",0.0)
 	if not _number(raw_height,0.,180.):return {}
@@ -291,7 +297,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 			var steps:=maxi(1,ceili(a.distance_to(b)/8.0))
 			for step in range(steps+1):
 				if not _dry_anchor(region,a.lerp(b,float(step)/steps),height):return {}
-	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location}
+	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true)}
 
 static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	var destination:Variant=router.door_destinations.get(id)

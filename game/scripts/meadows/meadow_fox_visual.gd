@@ -199,6 +199,11 @@ func _ready() -> void:
 	_update_cel(0,0.0)
 	_apply_coat_palette()
 
+func set_temporary_pigment(enabled:bool,hue:float)->void:
+	for layer in _coat_layers:
+		layer.set_shader_parameter("temporary_pigment_enabled",enabled)
+		layer.set_shader_parameter("temporary_pigment_hue",hue)
+
 func set_dormant_strength(strength: float) -> void:
 	var layer := material as ShaderMaterial
 	if layer != null:

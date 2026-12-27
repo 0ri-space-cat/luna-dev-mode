@@ -1,5 +1,6 @@
 extends SceneTree
 const Entry=preload("res://scenes/meadows/interface_demo.tscn")
+const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 var world:Node
@@ -89,6 +90,8 @@ func _test()->void:
 	var bag:Array=world.backpack.items.duplicate()
 	var before:Vector2=actor.position
 	var day:float=world.world_clock.precise_minute_of_day()
+	Colors.apply_dose(world,actor,[{"id":"RAINBOW","value":3}],"FORWARD_COLOR_QA")
+	assert(Colors.state(actor).has("rainbow"))
 	# Actual activation via the ordinary interaction key.
 	key(KEY_Q)
 	assert(u.time_forward.active() and not world._can_use_scene_controls())
@@ -115,6 +118,7 @@ func _test()->void:
 	await frames(.3)
 	print("autonomous distance ",distance," time delta ",world.world_clock.precise_minute_of_day()-day)
 	assert(not u.time_forward.active() and distance>30. and hopped)
+	assert(Colors.state(actor).is_empty() and not world.moon._sprite.material.get_shader_parameter("temporary_pigment_enabled"))
 	assert(world.actor==actor and world.entities.list_ids()==ids and world.backpack.items==bag)
 	assert(fox.position.distance_to(fox_at)<2. and fox.get_parameter("control_source")=="PLAYER")
 	assert(fox.set_parameter("control_source","NONE") and fox.set_parameter("ai_enabled",true))
