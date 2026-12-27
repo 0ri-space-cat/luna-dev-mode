@@ -23,8 +23,14 @@ func damage(body:Body,amount:int)->void:
 	if body._size_scaled_damage(amount)<health:
 		body.take_nonlethal_damage(amount)
 		return
-	if world.module_runtime.ashes.try_rebirth(body):return
-	if not body.record.set_parameter("health",0):return
+	fatal_contact(body)
+
+# Authored hazards resolve a fatal contact independently of numerical damage
+# and body scale. Same protection and life policy as lethal ordinary damage.
+func fatal_contact(body:Body)->String:
+	if not is_instance_valid(body) or body!=world.actor or world.entities.get_entity(body.entity_id)!=body or body.record.category!="player" or active() or body.stowed or not body.get_parameter("alive"):return "IGNORED"
+	if world.module_runtime.ashes.try_rebirth(body):return "REBORN"
+	if not body.record.set_parameter("health",0):return "IGNORED"
 	body.record.parameters["alive"]=false
 	body.thermal_state={}
 	body.sleep_remaining=0.0
@@ -45,6 +51,7 @@ func damage(body:Body,amount:int)->void:
 	world._clear_self_hold()
 	world._cancel_pointer_gesture()
 	died.emit(body.entity_id)
+	return "DEATH"
 
 func tick(dt:float)->void:
 	if not active() or terminal:return
@@ -67,7 +74,8 @@ func _recover()->bool:
 	var entry:Dictionary=world.route.resolve_address(location)
 	if not entry.get("ok",false):return false
 	var start:Vector2=entry.position
-	var anchor:Vector3=world.utility_artifacts.portals._find_return(subject,Vector3(start.x,start.y,0.),location)
+	var safe:Callable=world.utility_artifacts.antimemetic.safe_recovery_point.bind(location)
+	var anchor:Vector3=world.utility_artifacts.portals._find_return(subject,Vector3(start.x,start.y,0.),location,safe,8.0)
 	if not anchor.is_finite():return false
 	if not Travel._place(world,subject,Vector2(anchor.x,anchor.y),anchor.z,location):return false
 	if not subject.record.set_parameter("health",subject.get_parameter("max_health")):return false

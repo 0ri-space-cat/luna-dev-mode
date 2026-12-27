@@ -90,7 +90,7 @@ func _test()->void:
 	assert(world.world_clock.set_pace_scale(1.))
 	await frames(.12)
 	# Physical contact returns the same hero and has no effect with eyes closed.
-	ecology.dinosaur_caught.connect(func(id,hero,returned):catches.append([id,hero,returned]))
+	ecology.dinosaur_caught.connect(func(id,hero,outcome):catches.append([id,hero,outcome]))
 	move(d,Vector2(900,415))
 	# Occupy the exact entry; recovery must select another dry point.
 	move(world._fox,world._entrance)
@@ -105,7 +105,11 @@ func _test()->void:
 	key(KEY_V)
 	await frames(.25)
 	print("catch events ",catches," hero ",hero.position)
-	assert(catches.size()==1 and catches[0]==[ID,hero.entity_id,true])
+	assert(catches.size()==1 and catches[0]==[ID,hero.entity_id,"DEATH"])
+	assert(world.player_life.active() and hero.get_parameter("health")==0 and not hero.get_parameter("alive"))
+	assert(not world.save_meadow_profile())
+	await frames(.75)
+	assert(not world.player_life.active() and hero.get_parameter("alive") and hero.get_parameter("health")==hero.get_parameter("max_health"))
 	assert(world.actor==hero and world.entities.list_ids()==identities)
 	assert(hero.position.distance_to(d.position)>290. and hero.get_world_location_id()==world.LevelID)
 	assert(hero.position.distance_to(world._fox.position)>=hero.foot_radius()+world._fox.foot_radius()-1.)
@@ -135,6 +139,7 @@ func _test()->void:
 	# An older profile without the level-authored resident migrates once.
 	var legacy:Dictionary=data.duplicate(true)
 	legacy.world.entities=legacy.world.entities.filter(func(row):return row.id!=ID)
+	legacy.erase("dinosaur_cooldowns")
 	var older=Entry.instantiate()
 	older.authored_dinosaurs.assign(world.authored_dinosaurs)
 	root.add_child(older)

@@ -613,16 +613,18 @@ func _tick_other_routes(dt:float)->void:
 			_flash=.22
 			traversed.emit(slot)
 
-func _find_return(body: Body, saved: Vector3, location:="") -> Vector3:
-	if _arrival_safe(body,_planar(saved),saved.z,1.0,0.0,location):
+func _find_return(body: Body, saved: Vector3, location:="",filter:=Callable(),clearance:=0.0) -> Vector3:
+	var permitted:=func(point:Vector2,height:float)->bool:
+		return (not filter.is_valid() or bool(filter.call(point))) and _arrival_safe(body,point,height,1.0,clearance,location)
+	if permitted.call(_planar(saved),saved.z):
 		return saved
 	for distance in [18.,34.,50.,64.]:
 		for i in 12:
 			var point := _planar(saved)+Vector2.from_angle(i*TAU/12.0)*float(distance)
-			if _arrival_safe(body,point,saved.z,1.0,0.0,location):
+			if permitted.call(point,saved.z):
 				return Vector3(point.x,point.y,saved.z)
 	var emergency := body.emergency_anchor
-	if emergency.is_finite() and _arrival_safe(body,_planar(emergency),emergency.z,1.0,0.0,location):
+	if emergency.is_finite() and permitted.call(_planar(emergency),emergency.z):
 		return emergency
 	# Large creatures can cover every local candidate and the backup point.
 	# Search outward in the same location before waiting for space.
@@ -631,7 +633,7 @@ func _find_return(body: Body, saved: Vector3, location:="") -> Vector3:
 			var samples:=ceili(TAU*distance/36.0)
 			for i in samples:
 				var point:=_planar(saved)+Vector2.from_angle(i*TAU/samples)*distance
-				if _arrival_safe(body,point,saved.z,1.0,0.0,location):return Vector3(point.x,point.y,saved.z)
+				if permitted.call(point,saved.z):return Vector3(point.x,point.y,saved.z)
 	return Vector3.INF
 
 

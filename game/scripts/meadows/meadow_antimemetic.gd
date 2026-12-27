@@ -3,7 +3,6 @@ extends Node
 const Perception = preload("res://scripts/runtime2d/antimemetic_perception_2d.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Dinosaur = preload("res://scripts/meadows/meadow_dinosaur_body.gd")
-const Travel = preload("res://scripts/meadows/meadow_travel.gd")
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const EMOT := "MEADOWS_AM_EMOT"
 const MONOLITH := "MEADOWS_AM_MONOLITH"
@@ -15,7 +14,7 @@ var view: Node
 var age := 0.0
 var sight_awakened := false
 signal sight_awakened_by_toffi
-signal dinosaur_caught(identity:String, hero_identity:String, returned:bool)
+signal dinosaur_caught(identity:String, hero_identity:String, outcome:String)
 
 class Inscription extends Node2D:
 	func _draw() -> void:
@@ -163,37 +162,38 @@ func tick_dinosaurs(dt:float)->void:
 		var from:=Vector3(dinosaur.position.x,dinosaur.position.y,dinosaur.motion.elevation+4.)
 		var to:=Vector3(hero.position.x,hero.position.y,hero.motion.elevation+4.)
 		if not Body.segment_clears_walls(from,to,view._walls):continue
-		# A busy tool cannot grant immunity. Only the relocation itself
-		# waits for a safe transaction; a contact still knocks Luna down.
-		dinosaur.catch_cooldown=2.0
-		var returned:bool=view._profile_quiet() and _return_after_catch(hero)
-		if not returned:
-			view.knock_body_down(hero,signf(hero.position.x-dinosaur.position.x))
+		# A busy tool cannot grant immunity. The physical contact resolves now;
+		# safe recovery, if allowed by mode, belongs to the common lifecycle.
+		var outcome:String=view.player_life.fatal_contact(hero)
+		if outcome=="IGNORED":continue
+		dinosaur.catch_cooldown=Dinosaur.CONTACT_RECOVERY
 		dinosaur.lose_attention()
-		dinosaur_caught.emit(id,hero.entity_id,returned)
+		dinosaur_caught.emit(id,hero.entity_id,outcome)
 
-# Use the same actual support/occupancy check as every ordinary address.
-# Until player death is defined this is a caught-and-returned encounter,
-# not a death, reset, immortality or inventory rewrite.
-func _return_after_catch(hero:Body)->bool:
-	var location:=hero.get_world_location_id()
-	var entry:Dictionary=view.route.resolve_address(location)
-	if not entry.get("ok",false):return false
-	var start:Vector2=entry.position
-	for radius:float in [0.,36.,72.,120.,180.]:
-		for index in (1 if radius==0. else 12):
-			var point:=start+Vector2.from_angle(TAU*index/12.)*radius
-			if not _safe_from_dinosaurs(point,location):continue
-			if not view.utility_artifacts.portals._arrival_safe(hero,point,0.,1.,8.,location):continue
-			view.fire.cancel_windup()
-			view.click_walk.cancel()
-			if Travel._place(view,hero,point,0.,location):
-				return true
-	return false
-
-func _safe_from_dinosaurs(point:Vector2,location:String)->bool:
+# Reused by the common recovery policy, even when another hazard was fatal.
+func safe_recovery_point(point:Vector2,location:String)->bool:
 	for id:String in view.entities.list_ids():
 		var d:=view.entities.get_entity(id) as Dinosaur
 		if is_instance_valid(d) and not d.stowed and d.get_parameter("alive") and d.get_world_location_id()==location and point.distance_to(d.position)<=Perception.REVEAL_RANGE+12.0:
 			return false
+	return true
+
+func snapshot_cooldowns()->Dictionary:
+	var result:Dictionary={}
+	for id in view.entities.list_ids():
+		var d:=view.entities.get_entity(id) as Dinosaur
+		if is_instance_valid(d) and d.catch_cooldown>0.0:result[id]=d.catch_cooldown
+	return result
+
+func restore_cooldowns(raw:Variant)->bool:
+	if not raw is Dictionary or raw.size()>view._entity_limit():return false
+	for id in raw:
+		var seconds:Variant=raw[id]
+		if not id is String or not (seconds is int or seconds is float) or not is_finite(float(seconds)) or float(seconds)<=0.0 or float(seconds)>Dinosaur.CONTACT_RECOVERY:return false
+		if not view.entities.get_entity(id) is Dinosaur:return false
+	for id in view.entities.list_ids():
+		var d:=view.entities.get_entity(id) as Dinosaur
+		if is_instance_valid(d):
+			d.lose_attention()
+			d.catch_cooldown=float(raw.get(id,0.0))
 	return true
