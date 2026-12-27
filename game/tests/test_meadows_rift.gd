@@ -112,6 +112,7 @@ func _test():
 	assert(w.rift.contaminated(id))
 	var key:=Rift.body_key(id)
 	assert(is_equal_approx(w.rift.states[key].original_size,original))
+	w.rift.states[key].delay=5.0 # Deterministic independent save / dose before chaotic displacement.
 	place(Vector2(5200,450))
 	await frames(.15)
 	assert(w.save_meadow_profile())
@@ -128,6 +129,7 @@ func _test():
 	assert(w.rift.contaminated(id) and w.rift.contaminated("wand",true) and w.rift.contaminated("QA_RIFT_DONUT"))
 	# Use an actual corrupted potion via E. Its seeded dose is chosen
 	# deterministically and not simply the original healing recipe.
+	assert(w.hud.activate_tool("scanner")) # Neither held corrupted compass nor its lift field interferes with this isolated dose.
 	place(Vector2(5350,440))
 	await frames(.1)
 	var p:Node=w.entities.get_entity("QA_RIFT_POTION")

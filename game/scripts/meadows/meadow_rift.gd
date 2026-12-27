@@ -38,6 +38,12 @@ var _last_pulse:Dictionary={}
 var _head_inside:={}
 var _lean_owner:Node2D
 var _lean_angle:=0.
+var _dip_id:=""
+var _dip_phase:=""
+var _dip_side:=0.
+var _dip_timer:=0.
+var _dip_retry:=0.
+var _dip_origin:=Vector2.ZERO
 var _drag_inside:=""
 var _drag_rift:=""
 var _clock:=0.0
@@ -159,6 +165,7 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 	return true
 
 func restore(raw:Dictionary)->void:
+	_cancel_dip()
 	prism_echo.clear()
 	prism_echo_remaining=0.
 	_clear_hack_panels()
@@ -211,7 +218,7 @@ func _head_rift(body:Body)->String:
 	var head:Vector2=world.layer.to_local(Sockets.art_pin(art,"rift_head",HEAD_UV))
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
-		if body.location_id!=spec.location or not spec.footprint.grow_individual(20.,0.,20.,0.).has_point(body.position):continue
+		if body.location_id!=spec.location or not spec.footprint.grow_individual(60.*body.body_size,0.,60.*body.body_size,0.).has_point(body.position):continue
 		if Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):return id
 	return ""
 
@@ -334,7 +341,7 @@ func _teleport(body:Body,row:Dictionary,size:=-1.)->bool:
 	return false
 
 func _luna_pulse(body:Body,row:Dictionary)->bool:
-	if not _body_available(body) or world.bag_traveler.active() or world.utility_artifacts.portals.has_pending_routes() or not world._drag_id.is_empty() or world.utility_artifacts.pull_held() or world.luna_door.running() or world.player_life.active():return false
+	if dip_busy() or not _body_available(body) or world.bag_traveler.active() or world.utility_artifacts.portals.has_pending_routes() or not world._drag_id.is_empty() or world.utility_artifacts.pull_held() or world.luna_door.running() or world.player_life.active():return false
 	var base:=float(row.original_size)
 	# Each jump and resize is a single physical commit, with alternating size extremes.
 	var size:=base*lerpf(.45,.85,_rand(row)) if float(body.get_parameter("size"))>=base else base*lerpf(1.25,2.1,_rand(row))
@@ -1195,30 +1202,85 @@ func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 			fired=true
 	return fired
 
-# Lean on the existing foot-pivoted visual when approaching the real slit.
-# No teleport, scale change or ghosting is used to fake the initial contact.
+# A deliberate head dip is a local player-only gesture. Feet stay on the
+# same ordinary physical support; the rotated real head socket must enter
+# the tear. Holding a direction briefly means leaning, not walking through.
+func dip_busy()->bool:return not _dip_phase.is_empty()
+
+func _cancel_dip()->void:
+	if is_instance_valid(_lean_owner) and is_equal_approx(_lean_owner.rotation,_lean_angle):_lean_owner.rotation=0.
+	_lean_angle=0.
+	_lean_owner=null
+	_dip_id=""
+	_dip_phase=""
+	_dip_timer=0.
+
+func _dip_valid(body:Body)->bool:
+	return _body_available(body) and body==world.actor and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not world.utility_artifacts.pull_held() and world._can_use_scene_controls() and not world.hud.bag_open
+
+func filter_head_dip(body:Body,intended:Vector2)->Vector2:
+	if dip_busy():
+		var spec:Dictionary=geometry.get(_dip_id,{})
+		if spec.is_empty() or not _dip_valid(body) or body.location_id!=spec.location or body.position.distance_to(_dip_origin)>12. or intended.x*_dip_side<-.15:
+			_cancel_dip()
+			return intended
+		return Vector2.ZERO
+	if _dip_retry>0. or geometry.is_empty() or not _dip_valid(body) or contaminated(body.entity_id) or absf(intended.x)<.45 or absf(intended.y)>absf(intended.x)*.7:return intended
+	var visual:Node2D=world.moon
+	if not is_zero_approx(visual.rotation):return intended
+	for id:String in geometry:
+		var spec:Dictionary=geometry[id]
+		if body.location_id!=spec.location or absf(body.position.y-spec.point.y)>spec.depth:continue
+		var dx:float=spec.point.x-body.position.x
+		# Normal-sized Luna can bow her head in from well outside the tear.
+		# Smaller or larger bodies use the same physical reach, not a fixed tween.
+		if dx*intended.x<=0. or absf(dx)>spec.width*.31+60.*body.body_size or absf(dx)<spec.width*.33:continue
+		var art:Sprite2D=visual._sprite
+		if not is_instance_valid(art) or art.texture==null:continue
+		var local_head:=visual.to_local(Sockets.art_pin(art,"rift_head",HEAD_UV))
+		var possible:=false
+		for tilt in [.20,.30,.40,.50,.60]:
+			var local_pose:=Transform2D(signf(dx)*tilt,visual.scale,0.,visual.position)
+			var head:Vector2=world.layer.to_local(visual.get_parent().to_global(local_pose*local_head))
+			if Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):possible=true;break
+		if not possible:continue
+		_dip_id=id
+		_dip_side=signf(dx)
+		_dip_origin=body.position
+		_dip_phase="LEAN"
+		_dip_timer=0.
+		_lean_owner=visual
+		world.moon.direction=&"east" if dx>0. else &"west"
+		return Vector2.ZERO
+	return intended
+
 func _update_head_lean(dt:float)->void:
+	if not dip_busy():return
 	var body:Body=world.actor
 	var visual:Node2D=world.moon
-	var angle:=0.
-	if _body_available(body) and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not contaminated(body.entity_id):
-		for spec:Dictionary in geometry.values():
-			if body.location_id!=spec.location or absf(body.position.y-spec.point.y)>spec.depth:continue
-			var dx:float=spec.point.x-body.position.x
-			if absf(dx)>spec.width*.5+30. or absf(dx)<6.:continue
-			if body.velocity.x*dx<=0.:continue
-			angle=signf(dx)*.24
-			break
-	if not is_instance_valid(_lean_owner) or _lean_owner!=visual:
-		_lean_owner=visual
-		_lean_angle=0.
-	if is_zero_approx(angle) and is_zero_approx(_lean_angle):return
-	if not is_zero_approx(_lean_angle) and not is_equal_approx(visual.rotation,_lean_angle):
-		_lean_angle=0.
+	if not _dip_valid(body) or visual!=_lean_owner or body.position.distance_to(_dip_origin)>12. or not is_equal_approx(visual.rotation,_lean_angle):
+		_cancel_dip()
 		return
-	if is_zero_approx(_lean_angle) and not is_zero_approx(visual.rotation):return
-	_lean_angle=move_toward(_lean_angle,angle,dt*1.9)
-	visual.rotation=_lean_angle
+	_dip_timer+=dt
+	match _dip_phase:
+		"LEAN":
+			_lean_angle=move_toward(_lean_angle,_dip_side*.60,dt*1.95)
+			visual.rotation=_lean_angle
+			if _head_rift(body)==_dip_id:
+				_dip_phase="HOLD"
+				_dip_timer=0.
+			elif _dip_timer>.48:
+				_dip_retry=.75 # Let continued walking proceed after an unreachable pose.
+				_dip_phase="RETURN"
+				_dip_timer=0.
+		"HOLD":
+			if _dip_timer>=.30 or _head_rift(body)!=_dip_id:
+				_dip_phase="RETURN"
+				_dip_timer=0.
+		"RETURN":
+			_lean_angle=move_toward(_lean_angle,0.,dt*2.7)
+			visual.rotation=_lean_angle
+			if is_zero_approx(_lean_angle):_cancel_dip()
 
 func tick(dt:float)->void:
 	if geometry.is_empty() and states.is_empty() and puddles.rows.is_empty():return
@@ -1230,7 +1292,8 @@ func tick(dt:float)->void:
 	_clock+=maxf(clock,personal)
 	if not geometry.is_empty():
 		var id:String=world.actor.entity_id
-		_update_head_lean(dt)
+		_dip_retry=maxf(0.,_dip_retry-personal)
+		_update_head_lean(personal)
 		var head:=_head_rift(world.actor)
 		if not head.is_empty() and not bool(_head_inside.get(id,false)):
 			_add(body_key(id),"luna",head,float(world.actor.get_parameter("size")))
@@ -1362,7 +1425,7 @@ func _present_dip_depth(id:String,root:Node2D)->void:
 	var actor:Body=world.actor
 	var dip:=false
 	var neck:=0.
-	if is_instance_valid(actor) and actor.location_id==spec.location and spec.footprint.grow_individual(22.,4.,22.,4.).has_point(actor.position):
+	if is_instance_valid(actor) and actor.location_id==spec.location and (id==_dip_id or spec.footprint.grow_individual(22.,4.,22.,4.).has_point(actor.position)):
 		var sprite:Sprite2D=world.moon._sprite
 		if is_instance_valid(sprite) and sprite.texture!=null:
 			var bounds:=Sockets.visible_bounds(sprite)
@@ -1419,7 +1482,7 @@ func present(dt:float)->void:
 			_affected_bursts.erase(key)
 	for key:String in states:
 		var row:Dictionary=states[key]
-		if float(row.remaining)<=0. or (key==tool_key("luna-door") and world.luna_door.addresses.busy()):continue
+		if float(row.remaining)<=0. or (key==tool_key("luna-door") and world.luna_door.addresses.busy()) or (row.kind=="luna" and dip_busy()):continue
 		var art:Sprite2D
 		if row.kind=="luna":
 			var identity:=key.trim_prefix(BODY_PREFIX)

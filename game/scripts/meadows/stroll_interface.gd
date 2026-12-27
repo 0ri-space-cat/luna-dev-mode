@@ -1003,6 +1003,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		var intended:=_route_input if _driven else _keyboard_movement()
 		var permitted:=bridge_hesitation.filter(actor,intended,dt)
+		if not bridge_hesitation.busy():permitted=rift.filter_head_dip(actor,permitted)
 		if not permitted.is_equal_approx(intended):
 			_route_input=permitted
 			_driven=true
@@ -2206,7 +2207,7 @@ func _input(event: InputEvent) -> void:
 					luna_door.addresses.use(luna_door.addresses.nearest())
 					get_viewport().set_input_as_handled()
 					return
-				if _use_authored_spatial_gate():
+				if not _selected_pocket() and _use_authored_spatial_gate():
 					get_viewport().set_input_as_handled()
 					return
 				if is_instance_valid(duplication_lake) and duplication_lake.interact(event.shift_pressed):
@@ -4474,7 +4475,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
-	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy():return false
+	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
