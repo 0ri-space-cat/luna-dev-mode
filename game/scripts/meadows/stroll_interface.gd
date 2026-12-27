@@ -997,7 +997,9 @@ func _physics_process(dt: float) -> void:
 			return
 	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
-	if world_dt > 0.0: _tick_demo_fauna(world_dt)
+	if world_dt > 0.0:
+		_tick_demo_fauna(world_dt)
+		preload("res://scripts/meadows/meadow_flow_transit.gd").tick(self,world_dt)
 	magic.tick(dt)
 	var player_dt := _actor_delta(dt)
 	if not actor.stowed:

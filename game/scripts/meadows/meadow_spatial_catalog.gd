@@ -32,6 +32,7 @@ const ENTRY_CLEARANCE:=42.0
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
 var population:Dictionary={}
+var flow_links:Dictionary={}
 var last_error:=""
 
 static func _number(v:Variant,low:float,high:float)->bool:
@@ -70,6 +71,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		if not bio_id is String or not bio_id.is_valid_identifier() or bio_id.length()>96 or biomes.has(bio_id) or not start is String or not entry is String:return _fail("Invalid biome start")
 		biomes[bio_id]={"address":start,"entry":entry}
 	var prepared:Dictionary={}
+	var prepared_flows:Dictionary={}
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
 	var height_layers:Dictionary={}
@@ -135,6 +137,26 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			var raw_height:Variant=console.get("height",0.)
 			if not _number(raw_height,0.,180.) or not _dry_anchor(region,at,float(raw_height)):return _fail("Ancient console is outside dry support "+id)
 			region.console={"point":at,"height":float(raw_height)}
+		# An outlet must be inside an authored moving water volume.
+		var outlets:Variant=data.get("flow_links",[])
+		if not outlets is Array or outlets.size()>8 or (kind!="POLYGON" and not outlets.is_empty()):return _fail("Invalid flow links "+id)
+		for outlet in outlets:
+			if not outlet is Dictionary or not outlet.keys().all(func(k):return k in ["id","bounds","destination","entry","seconds"]):return _fail("Invalid flow link "+id)
+			var link:Variant=outlet.get("id")
+			var target:Variant=outlet.get("destination")
+			var entry:Variant=outlet.get("entry","entry")
+			var duration:Variant=outlet.get("seconds")
+			var rect:=_rect(outlet.get("bounds"))
+			if not link is String or not link.is_valid_identifier() or link.length()>96 or prepared_flows.has(link) or not target is String or target==id or not entry is String or not _number(duration,.25,600.) or not rect.has_area():return _fail("Invalid flow address "+id)
+			var current:=Vector2.ZERO
+			for wet in region.water:
+				if wet.bounds.encloses(rect) and wet.flow.length_squared()>1.0:
+					if current!=Vector2.ZERO:return _fail("Ambiguous outlet current "+link)
+					current=wet.flow
+			if current==Vector2.ZERO:return _fail("Outlet requires real current "+link)
+			for other:Dictionary in prepared_flows.values():
+				if other.source==id and other.bounds.intersects(rect):return _fail("Overlapping flow outlets "+link)
+			prepared_flows[link]={"source":id,"bounds":rect,"current":current,"destination":target,"entry":entry,"seconds":float(duration),"park":entries.entry,"park_height":region.entry_heights.entry}
 		region.gates=[]
 		var gates:Variant=data.get("gates",[])
 		if not gates is Array or gates.size()>16:return _fail("Invalid gate list "+id)
@@ -249,7 +271,13 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for gate in prepared[pair[0]].gates:
 			if gate.door==pair[1] and _resolve_gate(router,gate.door,gate.entry).get("address")==pair[2]:found=true
 		if not found:return _fail("Missing lake route "+pair[1])
+	for link:String in prepared_flows:
+		var spec:Dictionary=prepared_flows[link]
+		if not prepared.has(spec.destination) or not prepared[spec.destination].entry_heights.has(spec.entry):return _fail("Flow arrival has no physical shore "+link)
+		# Water connects geography; it cannot bypass access-controlled areas.
+		if int(router.locations[spec.destination].access)>int(router.locations[spec.source].access):return _fail("Flow enters inaccessible area "+link)
 	regions=prepared
+	flow_links=prepared_flows
 	population=residents
 	last_error=""
 	return true

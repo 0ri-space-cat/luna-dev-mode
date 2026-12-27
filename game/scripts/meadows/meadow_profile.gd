@@ -12,6 +12,7 @@ const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
+const FlowTransit=preload("res://scripts/meadows/meadow_flow_transit.gd")
 const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
 const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
@@ -67,6 +68,8 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		if b.turning_red_recovery>0.0:entry.turning_red=w.module_runtime.anger.save_body(b)
 		# Meta exterior parking is never an inventory state in a save.
 		entry.stowed = b.stowed and b!=w.actor
+		var transit:=FlowTransit.state(b)
+		if not transit.is_empty():entry.flow_transit=transit.duplicate(true)
 		entry.care = pair(b.get_meta(u.TAMA_CARE,Vector2(.55,.66)))
 		entry.dials=b.get_meta("meadow_arcade_dials",{}).duplicate(true)
 		entry.seat=b.seat_snapshot()
@@ -102,7 +105,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 				entry.location_id=w._entity_location(point)
 				entry.motion={"elevation":parked.z,"vertical_speed":0.0,"grounded":true,"anchor":[parked.x,parked.y,parked.z]}
 				entry.dynamics.impulse_velocity=[0,0]
-		if (b.stowed and b!=u.capsule.body and b!=w.actor) or (b==w.actor and not room.is_empty()):
+		if (b.stowed and transit.is_empty() and b!=u.capsule.body and b!=w.actor) or (b==w.actor and not room.is_empty()):
 			var at: Vector2 = w.luna_door._return_position if b==w.actor else w._entrance
 			var h: float = w.luna_door._return_height if b==w.actor else 0.0
 			entry.position = pair(at)
@@ -354,7 +357,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for row in states:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
 		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
-		if not Colors.valid_state(row.get("color_states",{}),row.category):return false
+		if not Colors.valid_state(row.get("color_states",{}),row.category) or not FlowTransit.valid_state(row,w.spatial.flow_links):return false
 		var plan:Array=w.spatial.population.get(row.id,{}).get("daily_schedule",[])
 		if not DailySchedule.valid_state(row.get("daily_schedule_state",{}),plan):return false
 		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
@@ -405,7 +408,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if d.capsule == w.utility_artifacts.antimemetic.MONOLITH: return false
 		pocket[d.capsule]=true
 	for id in ids:
-		if ids[id].stowed!=pocket.has(id) and not (id=="MAP" and ids[id].category=="prop" and ids[id].stowed): return false
+		var transiting:bool=not ids[id].get("flow_transit",{}).is_empty()
+		if transiting and (pocket.has(id) or id=="MAP" or id in [w.Fire.WOOD,w.Fire.STONE,Lamp.LAMP_ID,u.antimemetic.MONOLITH]):return false
+		if ids[id].stowed!=(pocket.has(id) or transiting) and not (id=="MAP" and ids[id].category=="prop" and ids[id].stowed):return false
 	if d.favorites.size()!=8 or not d.tool in w.hud.available_tools: return false
 	for id in d.favorites:
 		if not id is String or (not id.is_empty() and not id in w.hud.available_tools): return false
@@ -529,6 +534,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 				w.fire.add_target(b,load(w.WORLD+("firewood_test.svg" if id==w.Fire.WOOD else "firestone_test.svg")))
 			elif b.record.category in ["food","drink","prop"]:
 				_mount_item(w,b,row)
+		if not row.get("flow_transit",{}).is_empty():b.set_meta(FlowTransit.META,row.flow_transit.duplicate(true))
 		b.set_stowed(row.stowed)
 		if b.has_meta(&"antimemetic_physical"): b.hide()
 		if b is FaunaBody and not row.stowed: b._update_death_visual()
