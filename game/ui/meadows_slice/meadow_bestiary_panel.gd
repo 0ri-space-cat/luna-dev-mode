@@ -215,6 +215,7 @@ func set_rift_visual(enabled:bool,dt:float)->void:
 			rift_visual=false
 			rift_page_id=""
 			_portrait.material=null
+			_portrait.position=_art_rect.position+Vector2(16,12)
 			_rift.reset()
 			_refresh()
 		return
@@ -245,6 +246,7 @@ func set_rift_visual(enabled:bool,dt:float)->void:
 		_desc.clear()
 		_desc.add_text(_rift.scrub(_rift_text))
 		_portrait.material=_rift.material
+	_portrait.position=_art_rect.position+Vector2(16,12)+_rift.jitter()
 
 
 func _add_tab(caption: String, emots: bool) -> void:

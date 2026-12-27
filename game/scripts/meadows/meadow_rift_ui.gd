@@ -40,3 +40,7 @@ func scrub(value:String)->String:
 		if letter in [" ","\n","\t"]:result+=letter
 		else:result+=GLYPHS[rng.randi_range(0,GLYPHS.length()-1)] if rng.randf()<.76 else letter
 	return result
+
+func jitter()->Vector2:
+	var jumps:Array[Vector2]=[Vector2.ZERO,Vector2(-4,1),Vector2(3,-2),Vector2(-2,3),Vector2.ZERO,Vector2(4,0),Vector2(-3,-2),Vector2.ZERO,Vector2(2,2),Vector2(-4,0),Vector2(3,1),Vector2.ZERO]
+	return jumps[clampi(cel,0,jumps.size()-1)]

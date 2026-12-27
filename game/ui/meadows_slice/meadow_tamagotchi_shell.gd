@@ -404,7 +404,7 @@ func set_rift_visual(enabled:bool,dt:float,records:Array)->void:
 		_rift_ghost.texture=_trim(selected.portrait)
 		for i in 3:_rift_display_values[i]=_rift.rng.randf_range(.04,1.)
 		prior=-1
-	_rift_ghost.position=_portrait.position
+	_rift_ghost.position=_portrait.position+_rift.jitter()
 	_rift_ghost.size=_portrait.size
 	_rift_ghost.flip_h=_portrait.flip_h if rift_page_id=="CURRENT" else false
 	_rift_ghost.flip_v=_portrait.flip_v if rift_page_id=="CURRENT" else false
