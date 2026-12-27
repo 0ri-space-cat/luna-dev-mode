@@ -1,12 +1,17 @@
 extends "res://tests/test_meadows_rift_ground.gd"
 ## Continuous native stress take. Setup uses physical dips and ordinary
 ## tool drops, then no forced pulses or synchronized timers for 15 seconds.
+func place(body:Node,p:Vector2):
+	assert(Travel._place(w,body,p,0.,"ET_RIFT_SANDBOX"))
+	body.velocity=Vector2.ZERO
+	body._impulse_velocity=Vector2.ZERO
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1280,800)
 	var host:=Session.instantiate()
-	host.location_catalog_path=Fixture
+	host.location_catalog_path="res://data/meadows/stroll_catalog.json"
 	host.profile_path="user://rift_chaos_natural.json"
 	root.add_child(host)
 	current_scene=host
@@ -14,7 +19,7 @@ func _test():
 	w=host.world
 	var u=w.utility_artifacts
 	w.rift._rng.seed=712903
-	assert(Travel.move_to_address(w,w.actor,Region))
+	assert(Travel.move_to_address(w,w.actor,"ET_RIFT_SANDBOX"))
 	w.cam.position_smoothing_enabled=false
 	place(w.actor,Vector2(5180,420))
 	var fox:Node=w._fox
@@ -25,7 +30,7 @@ func _test():
 	assert(is_instance_valid(turtle))
 	var cel=w._add_fauna_visual(turtle,"turtle")
 	w.fire.track_body(turtle,cel)
-	turtle.location_id=Region
+	turtle.location_id="ET_RIFT_SANDBOX"
 	turtle.set_parameter("behavior_mode","IDLE")
 	turtle.set_parameter("ai_enabled",false)
 	for j in 5:
@@ -67,6 +72,11 @@ func _test():
 		if is_instance_valid(b):original[id]=[b.position,b.get_parameter("size"),b.get_parameter("mass")]
 	var start_actions:Dictionary=w.rift.actions.duplicate()
 	await frames(15.)
+	var printed:Array[Node]=[]
+	for identity:String in w.entities.list_ids():
+		if identity.begins_with("CATALOG_") and not original.has(identity):printed.append(w.entities.get_entity(identity))
+	print("DURABLE CATALOG ",printed.size())
+	assert(printed.size()>=2,"Catalog must leave real creatures in world")
 	print("CHAOS_END ",Engine.get_process_frames()," ACTIONS ",w.rift.actions)
 	var distinct:=0
 	var count:=0

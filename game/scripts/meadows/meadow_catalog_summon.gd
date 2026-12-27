@@ -88,15 +88,14 @@ func allowed(source:Dictionary={}) -> bool:
 
 
 func find_ground_support(source:Dictionary,body_size:float,row:Dictionary)->Vector2:
-	if absf(float(source.height))>.01:return Vector2.INF
-	for i in 20:
-		var point:Vector2=view.rift._ground_point(row,source)
+	for i in 36:
+		var point:Vector2=view.rift._screen_world_point(row,0.)
 		if _safe(point,body_size,null,source):return point
 	return Vector2.INF
 
 func _safe(point: Vector2, body_size: float = 1.0, anchor:Body=null,source:Dictionary={}) -> bool:
 	if not source.is_empty():
-		if absf(float(source.height))>.01 or not view.rift.ground_drop_safe(source,point,0.,160.,body_size):return false
+		if not view.rift.ground_drop_safe(source,point,0.,160.,body_size):return false
 		return view.actor.fits_walls_at(point,0.,Body.FOOT_RADIUS*body_size)
 	if anchor==null:anchor=view.actor
 	if not view._can_drop_at(anchor,point,0.0,view.WandPolicy.REACH_PX,anchor) or view._spawn_is_occupied(point,0.0) \
@@ -186,6 +185,34 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 	live_id=body.entity_id
 	if not source.is_empty():view.rift.affected_body(body.entity_id)
 
+
+## A damaged catalog has no stable preview/confirmation stage. It commits
+## real creatures immediately, with the shared glitch presentation. Their
+## lifetime is ordinary world state, not tied to the source or its lease.
+func rift_print(form:Dictionary,color_id:String,point:Vector2,settings:Dictionary,tokens:Array[String],source:Dictionary)->bool:
+	if source.is_empty() or source.get("id")!="catalog" or not view.rift.source_live(source) or not allowed(source):return false
+	var kind:=str(form.get("id",""))
+	if kind not in ["fox","turtle","cat"] or not view.species_available(kind) or not form.get("studied",false) or not form.get("available",false) or form.get("boss",false):return false
+	var size:=snappedf(clampf(float(settings.get("size",1.)),.5,2.),.1)
+	var speed:=snappedf(clampf(float(settings.get("speed",1.)),0.,5.),.1)
+	if not point.is_finite() or not _safe(point,size,null,source):return false
+	var selected:Dictionary=bank.catalog_selection(view.ENTITY_ID,tokens)
+	if selected.size()!=tokens.size():return false
+	# Keep a bounded population of real corruption prints per region, even
+	# when the user repeatedly dips the tool.
+	var printed:=0
+	for identity:String in view.entities.list_ids():
+		var other:=view.entities.get_entity(identity) as Body
+		if identity.begins_with("CATALOG_") and is_instance_valid(other) and other.location_id==source.location:printed+=1
+	if printed>=20:return false
+	var body:=_create(kind,form["label"],point,size,speed,StringName(color_id),source)
+	if body==null:return false
+	if not bank.catalog_install(view.ENTITY_ID,body.entity_id,selected):
+		_discard(body)
+		return false
+	live_id=body.entity_id
+	view.rift.affected_body(body.entity_id)
+	return true
 
 func _discard(body:Body)->void:
 	view._ambient_patrols.erase(body.entity_id)

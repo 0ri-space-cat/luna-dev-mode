@@ -20,12 +20,13 @@ const HEAD_UV:=Vector2(.5,.27)
 const BODY_PREFIX:="B:"
 const TOOL_PREFIX:="T:"
 # Each sequence has a semantic arc; the seed chooses only its details.
-const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6,"remote":4,"flute":5,"mia-lab":4,"tamagotchi":8}
+const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":5,"portal-gun":6,"remote":4,"flute":5,"mia-lab":4,"tamagotchi":8}
 var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
 var _tears:Dictionary={}
 var _tear_art:Dictionary={}
+var _tear_rear:Dictionary={}
 var _bursts:Dictionary={}
 var _affected_bursts:Dictionary={}
 var _hud_bursts:Dictionary={}
@@ -35,6 +36,8 @@ var prism_echo:Dictionary={}
 var prism_echo_remaining:=0.0
 var _last_pulse:Dictionary={}
 var _head_inside:={}
+var _lean_owner:Node2D
+var _lean_angle:=0.
 var _drag_inside:=""
 var _drag_rift:=""
 var _clock:=0.0
@@ -81,6 +84,16 @@ func _mount_tear(spec:Dictionary)->void:
 			poly.material=mat
 			_tears[spec.id]=mat
 		root.add_child(poly)
+	# A second depth plane leaves Luna's shoulders and feet in front of
+	# the tear during a physical head dip, without changing its outline.
+	var rear:Array[Polygon2D]=[]
+	for i in 3:
+		var part:Polygon2D=root.get_child(i).duplicate()
+		part.z_index=-2
+		part.hide()
+		root.add_child(part)
+		rear.append(part)
+	_tear_rear[spec.id]=rear
 
 static func body_key(id:String)->String:return BODY_PREFIX+id
 static func tool_key(id:String)->String:return TOOL_PREFIX+id
@@ -179,7 +192,7 @@ func _rand(row:Dictionary)->float:
 func _add(key:String,kind:String,identity:String,size:=0.)->bool:
 	if states.has(key) or states.size()>=LIMIT or not geometry.has(identity):return false
 	var row:Dictionary={"kind":kind,"rift":identity,"remaining":DURATION,"delay":0.0,"seed":_rng.randi_range(1,2147483646),"pulse":0,"original_size":size}
-	row.delay=lerpf(DELAY_MIN,DELAY_MAX,_rand(row))
+	row.delay=lerpf(1.,2.5,_rand(row)) if kind=="luna" else lerpf(DELAY_MIN,DELAY_MAX,_rand(row))
 	states[key]=row
 	return true
 
@@ -198,7 +211,7 @@ func _head_rift(body:Body)->String:
 	var head:Vector2=world.layer.to_local(Sockets.art_pin(art,"rift_head",HEAD_UV))
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
-		if body.location_id!=spec.location or not spec.footprint.has_point(body.position):continue
+		if body.location_id!=spec.location or not spec.footprint.grow_individual(20.,0.,20.,0.).has_point(body.position):continue
 		if Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):return id
 	return ""
 
@@ -309,7 +322,7 @@ func _teleport(body:Body,row:Dictionary,size:=-1.)->bool:
 	for i in 30:
 		var point:=_screen_world_point(row,height)
 		if not bounds.has_point(point):continue
-		if size<0. and point.distance_to(body.position)<50.:continue
+		if point.distance_to(body.position)<50.:continue
 		if not world.utility_artifacts.portals._arrival_safe(body,point,height,ratio,1.,body.location_id,false):continue
 		if size>0.:
 			body.position=point
@@ -322,14 +335,12 @@ func _teleport(body:Body,row:Dictionary,size:=-1.)->bool:
 
 func _luna_pulse(body:Body,row:Dictionary)->bool:
 	if not _body_available(body) or world.bag_traveler.active() or world.utility_artifacts.portals.has_pending_routes() or not world._drag_id.is_empty() or world.utility_artifacts.pull_held() or world.luna_door.running() or world.player_life.active():return false
-	var pick:=_rand(row)
-	if pick<.50:return _teleport(body,row)
 	var base:=float(row.original_size)
-	var size:=base*lerpf(.45,2.1,_rand(row))
-	if absf(size-float(body.get_parameter("size")))<.08:size=base*.55
+	# Each jump and resize is a single physical commit, with alternating size extremes.
+	var size:=base*lerpf(.45,.85,_rand(row)) if float(body.get_parameter("size"))>=base else base*lerpf(1.25,2.1,_rand(row))
 	var limits:Dictionary=body.record.registry.get_spec(body.record.category,"size")
 	size=clampf(size,float(limits.min),float(limits.max))
-	return _place_size(body,size)
+	return _teleport(body,row,size) or _place_size(body,size)
 
 func _restore_luna(body:Body,row:Dictionary)->bool:
 	if not is_instance_valid(body):return true
@@ -742,10 +753,10 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	# A physical field or local presentation must not wait for an unrelated
 	# print/cast/landing on the other side of the screen. Actual transactions
 	# still enforce their own source leases and save gates.
-	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary","mia-lab","wand","wand-copy","remote","laptop"]
+	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary","mia-lab","wand","wand-copy","remote","laptop","catalog","scanner","stamp","flute"]
 	if not world.player_is_present() or not world._profile_quiet(false,false,false,false,independent) or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
 	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
-	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism"])
+	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism","catalog","laptop","wand","wand-copy","scanner","stamp","flute","remote"])
 	# Physical ground emitters keep acting during a jump and a normal open
 	# bag; only a true modal/transaction or a different screen prevents them.
 	if not source.is_empty():return _ground_pulse(id,row,source)
@@ -809,7 +820,7 @@ func _notebook_chaos(row:Dictionary,source:Dictionary={},scene:=-1)->bool:
 	var bodies:=_nearby(row,source)
 	var mode:=scene if scene>=0 else floori(_rand(row)*4.)
 	var changed:=0
-	var count:=mini(bodies.size(),5)
+	var count:=mini(bodies.size(),8)
 	for i in count:
 		var body:Body=bodies[i]
 		var operations:Array=[]
@@ -856,7 +867,7 @@ func _catalog_chaos(row:Dictionary,source:Dictionary={})->bool:
 				if token.available:
 					tokens.append(token.id)
 					break
-		if u.summons.begin(form,color,point,{"size":size,"speed":lerpf(.4,2.5,_rand(row))},tokens,source):return true
+		if u.summons.rift_print(form,color,point,{"size":size,"speed":lerpf(.6,3.8,_rand(row))},tokens,source):return true
 	return false
 
 func _lab_chaos(row:Dictionary,source:Dictionary={},phase:=-1)->bool:
@@ -1184,6 +1195,31 @@ func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 			fired=true
 	return fired
 
+# Lean on the existing foot-pivoted visual when approaching the real slit.
+# No teleport, scale change or ghosting is used to fake the initial contact.
+func _update_head_lean(dt:float)->void:
+	var body:Body=world.actor
+	var visual:Node2D=world.moon
+	var angle:=0.
+	if _body_available(body) and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not contaminated(body.entity_id):
+		for spec:Dictionary in geometry.values():
+			if body.location_id!=spec.location or absf(body.position.y-spec.point.y)>spec.depth:continue
+			var dx:float=spec.point.x-body.position.x
+			if absf(dx)>spec.width*.5+30. or absf(dx)<6.:continue
+			if body.velocity.x*dx<=0.:continue
+			angle=signf(dx)*.24
+			break
+	if not is_instance_valid(_lean_owner) or _lean_owner!=visual:
+		_lean_owner=visual
+		_lean_angle=0.
+	if is_zero_approx(angle) and is_zero_approx(_lean_angle):return
+	if not is_zero_approx(_lean_angle) and not is_equal_approx(visual.rotation,_lean_angle):
+		_lean_angle=0.
+		return
+	if is_zero_approx(_lean_angle) and not is_zero_approx(visual.rotation):return
+	_lean_angle=move_toward(_lean_angle,angle,dt*1.9)
+	visual.rotation=_lean_angle
+
 func tick(dt:float)->void:
 	if geometry.is_empty() and states.is_empty() and puddles.rows.is_empty():return
 	if not is_instance_valid(world.actor) or not world.pause_world.mode.is_empty():return
@@ -1194,6 +1230,7 @@ func tick(dt:float)->void:
 	_clock+=maxf(clock,personal)
 	if not geometry.is_empty():
 		var id:String=world.actor.entity_id
+		_update_head_lean(dt)
 		var head:=_head_rift(world.actor)
 		if not head.is_empty() and not bool(_head_inside.get(id,false)):
 			_add(body_key(id),"luna",head,float(world.actor.get_parameter("size")))
@@ -1221,7 +1258,7 @@ func tick(dt:float)->void:
 		row.delay=maxf(0.,float(row.delay)-(dt if id=="hourglass" and row.has("sequence") else elapsed))
 		if row.delay>0.:continue
 		var pacing:=_rand(row)
-		row.delay=lerpf(1.05,2.15,pacing/.32) if row.kind=="tool" and pacing<.32 else lerpf(DELAY_MIN,DELAY_MAX,pacing)
+		row.delay=lerpf(1.0,2.5,pacing) if row.kind=="luna" else lerpf(1.0,2.4,pacing) if row.kind=="tool" else lerpf(DELAY_MIN,DELAY_MAX,pacing)
 		row.pulse=int(row.pulse)+1
 		var changed:=false
 		if row.kind=="luna":changed=_luna_pulse(body,row)
@@ -1318,6 +1355,37 @@ func _present_hud(dt:float)->void:
 func _visible_art(art:Variant)->bool:
 	return is_instance_valid(art) and art is Sprite2D and art.is_visible_in_tree() and art.texture!=null and world.get_viewport_rect().grow(12.).intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art))
 
+func _present_dip_depth(id:String,root:Node2D)->void:
+	var spec:Dictionary=geometry[id]
+	var shape:=outline(spec)
+	var rear:Array=_tear_rear[id]
+	var actor:Body=world.actor
+	var dip:=false
+	var neck:=0.
+	if is_instance_valid(actor) and actor.location_id==spec.location and spec.footprint.grow_individual(22.,4.,22.,4.).has_point(actor.position):
+		var sprite:Sprite2D=world.moon._sprite
+		if is_instance_valid(sprite) and sprite.texture!=null:
+			var bounds:=Sockets.visible_bounds(sprite)
+			var neck_point:=root.to_local(sprite.to_global(bounds.position+bounds.size*Vector2(.5,.47)))
+			neck=neck_point.y
+			dip=true
+	for i in 3:
+		var front:Polygon2D=root.get_child(i)
+		var behind:Polygon2D=rear[i]
+		behind.position=front.position
+		behind.hide()
+		front.polygon=shape
+		if not dip:continue
+		var cut:=neck-front.position.y
+		var top:=PackedVector2Array([Vector2(-4096,-4096),Vector2(4096,-4096),Vector2(4096,cut),Vector2(-4096,cut)])
+		var bottom:=PackedVector2Array([Vector2(-4096,cut),Vector2(4096,cut),Vector2(4096,4096),Vector2(-4096,4096)])
+		var top_pieces:=Geometry2D.intersect_polygons(shape,top)
+		var bottom_pieces:=Geometry2D.intersect_polygons(shape,bottom)
+		front.polygon=top_pieces[0] if not top_pieces.is_empty() else PackedVector2Array()
+		if not bottom_pieces.is_empty():
+			behind.polygon=bottom_pieces[0]
+			behind.show()
+
 func present(dt:float)->void:
 	var prism_state:Dictionary=states.get(tool_key("prism"),{}).get("sequence",{})
 	var optical:=ground_source("prism",true) if not prism_state.is_empty() else {}
@@ -1339,6 +1407,7 @@ func present(dt:float)->void:
 		art.position=geometry[id].point+(offsets[index%offsets.size()] if burst else Vector2.ZERO)
 		art.get_child(0).position=Vector2(-4.2,-1.2) if burst else Vector2(-1.6,-.6)
 		art.get_child(1).position=Vector2(3.8,1.6) if burst else Vector2(1.6,.6)
+		_present_dip_depth(id,art)
 	# The tear is the only white-noise surface. Actual bodies retain their
 	# original art and transform, except for the brief shared cel capture.
 	for key:String in _bursts.keys():

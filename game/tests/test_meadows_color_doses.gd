@@ -123,6 +123,7 @@ func _test():
 	assert(Colors.state(hero).rainbow.source=="QA_RAINBOW" and Colors.state(hero).has("static"))
 	assert(not is_equal_approx(w.moon._sprite.material.get_shader_parameter("temporary_pigment_hue"),.57))
 	var both:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w)))
+	assert(w.moon._sprite.material.get_shader_parameter("temporary_pigment_vivid"))
 	var saved_phase:float=Colors.state(hero).rainbow.phase
 	assert(w.remote.apply_color(hero,.8))
 	assert(not is_equal_approx(base_hue,w.moon._sprite.material.get_shader_parameter("remote_pigment_hue")))
@@ -139,7 +140,7 @@ func _test():
 	hero=w.actor
 	fox=w._fox
 	assert(is_equal_approx(Colors.state(hero).rainbow.phase,saved_phase))
-	assert(is_equal_approx(w.moon._sprite.material.get_shader_parameter("temporary_pigment_hue"),saved_phase))
+	assert(is_equal_approx(w.moon._sprite.material.get_shader_parameter("temporary_pigment_hue"),Colors.rainbow_hue(saved_phase)))
 	assert(is_equal_approx(w.remote.painted_hues[hero.entity_id],.2))
 	# A thrown color vial uses the real FlaskPortion collision and receiver.
 	place(hero,Vector2(650,500))

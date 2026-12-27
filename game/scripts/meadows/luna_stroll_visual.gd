@@ -65,6 +65,7 @@ var _remote_enabled:=false
 var _remote_hue:=0.0
 var _temporary_enabled:=false
 var _temporary_hue:=0.0
+var _temporary_vivid:=false
 var _east_cast_cels: Array[Texture2D] = []
 var _facing_casts: Dictionary = {}
 var palette := Palette.new()
@@ -126,9 +127,10 @@ func set_remote_pigment(enabled:bool,hue:float)->void:
 		_configure_remote(material)
 	if _hover_palette!=null:_configure_remote(_hover_palette.pose_material)
 
-func set_temporary_pigment(enabled:bool,hue:float)->void:
+func set_temporary_pigment(enabled:bool,hue:float,vivid:=false)->void:
 	_temporary_enabled=enabled
 	_temporary_hue=hue
+	_temporary_vivid=vivid
 	for material in [palette.pose_material,_fall_palette,_native_pose]:
 		_configure_temporary(material)
 	if _hover_palette!=null:_configure_temporary(_hover_palette.pose_material)
@@ -136,6 +138,7 @@ func set_temporary_pigment(enabled:bool,hue:float)->void:
 func _configure_temporary(material:ShaderMaterial)->void:
 	material.set_shader_parameter("temporary_pigment_enabled",_temporary_enabled)
 	material.set_shader_parameter("temporary_pigment_hue",_temporary_hue)
+	material.set_shader_parameter("temporary_pigment_vivid",_temporary_vivid)
 
 func _configure_remote(material:ShaderMaterial)->void:
 	material.set_shader_parameter("remote_pigment_enabled",_remote_enabled)

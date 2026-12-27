@@ -8,18 +8,23 @@ func eat()->void:
 	w._input(e)
 	e.pressed=false
 	w._input(e)
+func place(body:Node,p:Vector2):
+	assert(Travel._place(w,body,p,0.,"ET_RIFT_SANDBOX"))
+	body.velocity=Vector2.ZERO
+	body._impulse_velocity=Vector2.ZERO
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1280,800)
 	var host:=Session.instantiate()
-	host.location_catalog_path=Fixture
+	host.location_catalog_path="res://data/meadows/stroll_catalog.json"
 	host.profile_path="user://qa_luna_rift_and_disco_%d.json"%hz
 	root.add_child(host)
 	current_scene=host
 	await frames(.3)
 	w=host.world
-	assert(Travel.move_to_address(w,w.actor,Region))
+	assert(Travel.move_to_address(w,w.actor,"ET_RIFT_SANDBOX"))
 	w.cam.position_smoothing_enabled=false
 	place(w.actor,Vector2(5390,480))
 	place(w._fox,Vector2(5530,510))
@@ -52,8 +57,8 @@ func _test():
 	var hues:Dictionary={}
 	for i in hz*12:
 		await physics_frame
-		if Colors.state(hero).has("rainbow"):hues[roundi(float(Colors.state(hero).rainbow.phase)*20.)]=true
-	assert(hues.size()>=15 and not Colors.state(hero).has("rainbow"),str(hues.size()))
+		if Colors.state(hero).has("rainbow"):hues[roundi(float(w.moon._sprite.material.get_shader_parameter("temporary_pigment_hue"))*100.)]=true
+	assert(hues.size()==8 and not Colors.state(hero).has("rainbow"),str(hues.size()))
 	print("CLIP_END rainbow ",Engine.get_process_frames())
 	await frames(.45)
 	# The actual head socket crosses the tear as Luna walks, no forced status.
@@ -72,23 +77,29 @@ func _test():
 	var sizes:Dictionary={}
 	var prior:Vector2=hero.position
 	var teleports:=0
+	var paired:=0
+	var previous_size:float=hero.get_parameter("size")
 	var last_actions:int=w.rift.actions.get(key,0)
-	for i in hz*61:
+	var short_audit:=OS.get_cmdline_user_args().has("--qa-head-short")
+	for i in hz*(8 if short_audit else 61):
 		await physics_frame
 		if hero.position.distance_to(prior)>26.:
 			teleports+=1
+			if not is_equal_approx(previous_size,float(hero.get_parameter("size"))):paired+=1
 			print("TELEPORT FRAME ",Engine.get_process_frames()," position ",hero.position)
 		prior=hero.position
+		previous_size=float(hero.get_parameter("size"))
 		if w.rift.actions.get(key,0)>last_actions:
 			sizes[hero.get_parameter("size")]=true
 			last_actions=w.rift.actions.get(key,0)
 			print("RIFT ACTION FRAME ",Engine.get_process_frames()," size ",hero.get_parameter("size"))
-		assert(hero.location_id==Region)
+		assert(hero.location_id=="ET_RIFT_SANDBOX")
 		if not w.rift.contaminated(id):break
-	assert(teleports>=2 and sizes.size()>=3 and not w.rift.contaminated(id) and is_equal_approx(hero.get_parameter("size"),original),str([teleports,sizes,w.rift.actions]))
+	if short_audit:assert(teleports>=3 and paired>=3 and sizes.size()>=3)
+	else:assert(teleports>=12 and paired>=10 and sizes.size()>=8 and not w.rift.contaminated(id) and is_equal_approx(hero.get_parameter("size"),original),str([teleports,sizes,w.rift.actions]))
 	await frames(.6)
 	print("CLIP_END head ",Engine.get_process_frames())
-	print("PASS real rainbow food + actual head dip: ",hues.size()," hues, ",teleports," teleports, ",sizes.size()," sizes, normal size restored")
+	print("PASS real rainbow food + actual head dip: ",hues.size()," hues, ",teleports," teleports, ",sizes.size()," sizes", " (short audit)" if short_audit else ", normal size restored")
 	current_scene.queue_free()
 	await process_frame
 	quit()

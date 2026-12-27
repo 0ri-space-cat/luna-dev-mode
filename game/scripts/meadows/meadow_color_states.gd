@@ -5,7 +5,11 @@ const Paint=preload("res://scripts/meadows/meadow_remote_paint.gd")
 const Consumables=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const META:=&"meadow_color_states"
 const MAX_SECONDS:=60
-const CYCLE_SECONDS:=1.6
+const CYCLE_SECONDS:=1.44
+const DISCO_HUES:=[.92,.48,.12,.76,.32,.035,.61,.85]
+
+static func rainbow_hue(phase:float)->float:
+	return DISCO_HUES[clampi(floori(fposmod(phase,1.)*float(DISCO_HUES.size())),0,DISCO_HUES.size()-1)]
 const RAINBOW_DONUT:=[{"id":"RAINBOW","value":12}]
 
 static func _number(value:Variant,lo:float,hi:float)->bool:
@@ -107,15 +111,17 @@ static func present(world:Node,body:Node,force_clear:=false)->void:
 	var art:Sprite2D=world._visual_for_target(body.entity_id)
 	if not Paint.prepare(body,art):return
 	var enabled:=hue>=0.
-	var angle:=maxf(0.,hue)
+	var disco:bool=current.has("rainbow") or item.get("rainbow",false)
+	var angle:=rainbow_hue(hue) if disco and enabled else maxf(0.,hue)
 	match Paint.kind(body,art):
-		"hero":art.get_parent().set_temporary_pigment(enabled,angle)
-		"fox","turtle":art.set_temporary_pigment(enabled,angle)
-		"emot","pigment":configure(art.material as ShaderMaterial,enabled,angle)
+		"hero":art.get_parent().set_temporary_pigment(enabled,angle,disco)
+		"fox","turtle":art.set_temporary_pigment(enabled,angle,disco)
+		"emot","pigment":configure(art.material as ShaderMaterial,enabled,angle,disco)
 
-static func configure(material:ShaderMaterial,enabled:bool,hue:float)->void:
+static func configure(material:ShaderMaterial,enabled:bool,hue:float,vivid:=false)->void:
 	material.set_shader_parameter("temporary_pigment_enabled",enabled)
 	material.set_shader_parameter("temporary_pigment_hue",hue)
+	material.set_shader_parameter("temporary_pigment_vivid",vivid)
 
 static func copy_state(world:Node,from:Node,to:Node)->void:
 	_write(to,state(from).duplicate(true))

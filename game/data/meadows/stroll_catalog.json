@@ -15,6 +15,10 @@
         "from_lake": [
           1110,
           345
+        ],
+        "from_rift": [
+          430,
+          450
         ]
       },
       "display_name": "Большие луга",
@@ -32,6 +36,14 @@
             "point": [
               1180,
               335
+            ],
+            "entry": "entry"
+          },
+          {
+            "door": "RIFT_SANDBOX_ENTER",
+            "point": [
+              420,
+              440
             ],
             "entry": "entry"
           }
@@ -80,6 +92,99 @@
       "title": {
         "mode": "NONE"
       }
+    },
+    {
+      "id": "ET_RIFT_SANDBOX",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          5100,
+          480
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          4800,
+          0,
+          1200,
+          800
+        ],
+        "outline": [
+          [
+            4880,
+            285
+          ],
+          [
+            5840,
+            285
+          ],
+          [
+            5890,
+            680
+          ],
+          [
+            4960,
+            700
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "water": [
+          {
+            "bounds": [
+              5430,
+              350,
+              100,
+              100
+            ],
+            "bottom": -18,
+            "surface": 5,
+            "flow": [
+              20,
+              0
+            ],
+            "drag": 1.5
+          }
+        ],
+        "gates": [
+          {
+            "door": "RIFT_SANDBOX_RETURN",
+            "point": [
+              5160,
+              480
+            ],
+            "entry": "from_rift"
+          }
+        ],
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          5400,
+          430
+        ],
+        "rifts": [
+          {
+            "id": "SANDBOX_RIFT",
+            "point": [
+              5250,
+              420
+            ],
+            "width": 70,
+            "bottom": 8,
+            "top": 205,
+            "depth": 22
+          }
+        ]
+      },
+      "entities": []
     }
   ],
   "doors": [
@@ -94,6 +199,14 @@
     {
       "id": "LUNA_ROOM_DOOR",
       "destination": "MEADOWS_DOOR_TEST_SESSION"
+    },
+    {
+      "id": "RIFT_SANDBOX_ENTER",
+      "destination": "ET_RIFT_SANDBOX"
+    },
+    {
+      "id": "RIFT_SANDBOX_RETURN",
+      "destination": "ET_MEADOWS_ART_TEST"
     }
   ]
 }
