@@ -516,6 +516,45 @@ func _ready() -> void:
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
+	if not _mount_authored_population():
+		push_error("F6 authored population could not be mounted")
+		set_physics_process(false)
+		return
+
+
+# A fresh scene mounts stable authored bodies once. Profile restoration replaces
+# this registry with the saved one (including absences after consumption/delete).
+func _mount_authored_population()->bool:
+	if entities.count_live()+spatial.population.size()>_entity_limit():return false
+	var built:Array[EntityBody]=[]
+	for spec:Dictionary in spatial.population.values():
+		var body:EntityBody
+		match spec.form:
+			"fox","turtle":
+				var kind:String=spec.form
+				body=_spawn_demo_fauna(spec.id,kind,"Лисичка" if kind=="fox" else "Черепашка",spec.path,.9,1.3)
+				if body!=null:
+					body.set_parameter("speed",.9 if kind=="fox" else .4)
+					if kind=="turtle":body.set_parameter("size",.8)
+					var art:=_add_fauna_visual(body,kind)
+					fire.track_body(body,art)
+			"donut","healing_potion":
+				body=create_meadow_consumable(spec.id,"DONUT" if spec.form=="donut" else "ALC-R12",spec.point,0.0)
+		if is_instance_valid(body):
+			built.append(body)
+			sync_location_recovery(body)
+		if not is_instance_valid(body) or body.location_id!=spec.location or not body.fits_walls_at(spec.point,0.0,body.foot_radius()):
+			push_error("Authored body conflicts with live geometry or registry: "+spec.id)
+			for b in built:
+				_ambient_patrols.erase(b.entity_id)
+				_inventory_bodies.erase(b.entity_id)
+				_consumables.erase(b.entity_id)
+				hud.instance_item_art.erase(b.entity_id)
+				fire.untrack_body(b)
+				entities.unregister_entity(b.entity_id)
+				b.free()
+			return false
+	return true
 
 
 func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:

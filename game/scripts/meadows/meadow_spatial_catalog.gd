@@ -8,7 +8,14 @@ const Void=preload("res://scripts/meadows/meadow_white_void.gd")
 const MEADOW_ID:="ET_MEADOWS_ART_TEST"
 const MEADOW_ART:=Rect2(-112,-152,1504,912)
 const MAX_REGIONS:=32
+# F6 currently simulates every region on one plane with a shared 24-body budget.
+# Reserve room for the baseline residents, inventory and runtime births.
+const MAX_AUTHORED_BODIES:=12
+const BODY_SEPARATION:=26.0
+const ENTRY_CLEARANCE:=42.0
+const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","healing_potion":"drink"}
 var regions:Dictionary={}
+var population:Dictionary={}
 var last_error:=""
 
 static func _number(v:Variant,low:float,high:float)->bool:
@@ -38,10 +45,11 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	if not source is Array:return _fail("Missing location rows")
 	var prepared:Dictionary={}
 	var assigned_gates:Dictionary={}
+	var residents:Dictionary={}
 	for row in source:
 		if not row is Dictionary:return _fail("Invalid location row")
 		if not row.has("spatial"):
-			if row.get("id")==Door.ROOM_ID:continue
+			if row.get("id")==Door.ROOM_ID and row.get("entities",[]).is_empty():continue
 			return _fail("Ordinary address has no spatial passport "+str(row.get("id")))
 		var id:String=str(row.get("id",""))
 		var data:Variant=row.spatial
@@ -86,6 +94,13 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			region.gates.append({"door":gate.door,"point":at,"entry":entry})
 		for at:Vector2 in router.locations[id].entries.values():
 			if not _dry_anchor(region,at):return _fail("Location entry is outside dry support "+id)
+		var authored:Array=router.locations[id].entities
+		if not authored.is_empty() and kind!="POLYGON":return _fail("Legacy provider cannot mix authored population "+id)
+		for body in authored:
+			var spec:=_resident(body,region,router.locations[id].entries.values(),residents,id)
+			if spec.is_empty():return _fail("Invalid authored body "+str(body.get("id")))
+			residents[spec.id]=spec
+			if residents.size()>MAX_AUTHORED_BODIES:return _fail("Authored body budget exceeded")
 		prepared[id]=region
 	if not prepared.has(MEADOW_ID) or not prepared.has(Lake.ID) or prepared.size()>MAX_REGIONS:return _fail("Missing baseline regions or too many regions")
 	for region in prepared.values():
@@ -99,8 +114,45 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if gate.door==pair[1] and _resolve_gate(router,gate.door,gate.entry).get("address")==pair[2]:found=true
 		if not found:return _fail("Missing lake route "+pair[1])
 	regions=prepared
+	population=residents
 	last_error=""
 	return true
+
+
+# Only real mounted forms, no arbitrary component grants, simulated sprites or
+# unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
+func _resident(row:Dictionary,region:Dictionary,entries:Array,others:Dictionary,location:String)->Dictionary:
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol"]):return {}
+	var id:Variant=row.get("id")
+	var form:Variant=row.get("form")
+	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or not id.is_valid_identifier() or others.has(id):return {}
+	if not form is String or not AUTHORED_FORMS.has(form):return {}
+	var at:=_point(row.get("point"))
+	if not _dry_anchor(region,at):return {}
+	for entry:Vector2 in entries:
+		if entry.distance_to(at)<ENTRY_CLEARANCE:return {}
+	for gate in region.gates:
+		if at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
+	for other in others.values():
+		if other.location==location and at.distance_to(other.point)<BODY_SEPARATION:return {}
+	var path:Array=[at,at]
+	if row.has("patrol"):
+		# Foxes keep their real species AI; turtles may use authored path anchors.
+		var raw:Variant=row.patrol
+		if form!="turtle" or not raw is Array or raw.is_empty() or raw.size()>16:return {}
+		path=[at]
+		for v in raw:
+			var target:=_point(v)
+			if not _dry_anchor(region,target):return {}
+			path.append(target)
+		# A straight leg through water or a concave edge is not a walkable route.
+		for i in path.size():
+			var a:Vector2=path[i]
+			var b:Vector2=path[(i+1)%path.size()]
+			var steps:=maxi(1,ceili(a.distance_to(b)/8.0))
+			for step in range(steps+1):
+				if not _dry_anchor(region,a.lerp(b,float(step)/steps)):return {}
+	return {"id":id,"form":form,"point":at,"path":path,"location":location}
 
 static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	var destination:Variant=router.door_destinations.get(id)
