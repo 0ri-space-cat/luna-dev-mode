@@ -70,7 +70,7 @@ func _test():
 	key(KEY_E)
 	await frames(4)
 	assert(c.eligible())
-	for cmd:String in ["HELP","GAME_MODE WINDOWED","GET SIZE ENTITY.FOX","SET SIZE ENTITY.FOX 2","SET WAND_LEVEL DEVELOPER","TP MEADOWS_FOX "+Lake.ID,"SPAWN FOX 2 AT LUNA","SPAWN FOX 21","SPAWN CAT","TELEPORT META_WHITE_VOID","TIME_OF_DAY BAD","TIME NIGHT\nSPAWN FOX"]:
+	for cmd:String in ["HELP","GAME_MODE WINDOWED","GET SIZE ENTITY.FOX","SET SIZE ENTITY.FOX 2","SET MASS ENTITY.FOX 3","GET GRAVITY_SCALE ENTITY.FOX","SET LUNA_RELATION ENTITY.FOX LOVE","SET WAND_LEVEL DEVELOPER","TP MEADOWS_FOX "+Lake.ID,"SPAWN FOX 2 AT LUNA","SPAWN FOX 21","SPAWN CAT","TELEPORT META_WHITE_VOID","TIME_OF_DAY BAD","TIME NIGHT\nSPAWN FOX"]:
 		c._submit(cmd)
 		assert(not c.last_ok and c.visible and a.location_id==w.LevelID,cmd)
 	assert(w.access.wand_mode=="ORDINARY" and w.access.avatar_access_level==avatar and fox.get_parameter("size")==size and w.entities.list_ids()==ids)

@@ -25,10 +25,15 @@ func _test():
 	assert(console._eligible())
 	await submit(s,console,"timespeed 2")
 	assert(w.world_clock.scale()==2.0)
-	for line in ["TIME NIGHT\n","TIMESPEED 0","SET TIME_SPEED 9","SET TIME_SPEED NaN","TIME 20:75","SET GAME_MODE WINDOWED","HELP","SET SPEED FOX 2","SET SIZE ENTITY.FOX -1","SET SEE_INVISIBLE ENTITY.FOX ON","SPAWN CAT","SPAWN FOX 21","TP LUNA YUKI","GAMEMODE HARDCORE","GAMEMODE UNKNOWN","GAME_MODE WINDOWED"]:
+	for line in ["TIME NIGHT\n","TIMESPEED 0","SET TIME_SPEED 9","SET TIME_SPEED NaN","TIME 20:75","SET GAME_MODE WINDOWED","HELP","SET SPEED FOX 2","SET SIZE ENTITY.FOX -1","SET SEE_INVISIBLE ENTITY.FOX ON","SPAWN CAT","SPAWN FOX 21","TP LUNA YUKI","GAMEMODE UNKNOWN","GAME_MODE WINDOWED"]:
 		console._submit(line)
 		assert(console.status_icon.text=="×",line)
 	assert(w.world_clock.scale()==2.0)
+	# HARDCORE is implemented now; retain an explicit successful round trip.
+	console._submit("GAMEMODE HARDCORE")
+	assert(console.status_icon.text=="✓" and w.game_mode.mode=="HARDCORE")
+	console._submit("GAMEMODE ADVENTURE")
+	assert(console.status_icon.text=="✓" and w.game_mode.mode=="ADVENTURE")
 	console._submit("SET TIME_SPEED NORMAL")
 	assert(w.world_clock.scale()==1.0)
 	console._submit("SET DISPLAY_MODE WINDOWED")

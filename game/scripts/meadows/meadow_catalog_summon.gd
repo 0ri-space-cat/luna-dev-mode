@@ -226,7 +226,12 @@ func spawn_plain(kind:String,count:int,defaults:Dictionary,anchor:Body=null)->in
 	var values:={"size":.8 if kind=="turtle" else 1.0,"speed":{"fox":.9,"turtle":.4,"cat":2.0}[kind]}
 	for key in defaults.get(kind,{}):
 		var policy:=Dial.rule(view.parameters.get_spec(kind,key))
-		values[key]=Dial.response(defaults[kind][key],policy)
+		var raw:Variant=defaults[kind][key]
+		if policy.is_empty():
+			if not view.parameters.normalize(kind,key,raw).get("ok",false):return 0
+			values[key]=raw
+		else:
+			values[key]=Dial.response(raw,policy)
 	var created:=0
 	for i in count:
 		if view.entities.count_live()>=view._entity_limit():break
@@ -234,5 +239,17 @@ func spawn_plain(kind:String,count:int,defaults:Dictionary,anchor:Body=null)->in
 		if not point.is_finite():break
 		var body:=_create(kind,{"fox":"Лисичка","turtle":"Черепашка","cat":"Кошка"}[kind],point,values["size"],values.speed,&"original")
 		if body==null:break
+		var applied:=true
+		var dials:Dictionary={}
+		for key in defaults.get(kind,{}):
+			if key not in ["size","speed"] and not body.set_parameter(key,values[key]):
+				applied=false
+				break
+			if not Dial.rule(view.parameters.get_spec(kind,key)).is_empty():
+				dials[key]={"dial":String.num(float(defaults[kind][key]),4),"actual":body.get_parameter(key)}
+		if not applied:
+			_discard(body)
+			break
+		body.set_meta(&"meadow_arcade_dials",dials)
 		created+=1
 	return created

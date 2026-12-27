@@ -8,7 +8,9 @@ const Scope = preload("res://scripts/meadows/yuki_target_scope.gd")
 const PHASES := {"MORNING":360,"DAY":720,"EVENING":1080,"NIGHT":0}
 const ALIASES := {"TIME":"WORLD_TIME","TIMESPEED":"TIME_SPEED","WAND_MODE":"WAND_LEVEL"}
 const TYPES := {"ENTITY.FOX":"fox","ENTITY.TURTLE":"turtle"}
-const FIELDS := {"SIZE":"size","MOVE_SPEED":"speed"}
+# Explicit global allowlist; the entire script/editor registry is not exposed.
+const FIELDS := {"SIZE":"size","MOVE_SPEED":"speed","MASS":"mass","GRAVITY_SCALE":"gravity_scale","BOUNCINESS":"bounciness","LUNA_RELATION":"luna_relation"}
+const ENUM_FIELDS := ["LUNA_RELATION"]
 const SYSTEM := {"WORLD_TIME":"clock","TIME_SPEED":"pace","WAND_LEVEL":"wand","DISPLAY_MODE":"display"}
 var _spawn := RegEx.create_from_string("^SPAWN (FOX|TURTLE|CAT)(?: ([0-9]{1,2})|\\(([0-9]{1,2})\\))?$")
 var _number := RegEx.create_from_string("^[0-9]+(?:\\.[0-9]{1,4})?$")
@@ -41,7 +43,11 @@ func parse(line:String, bank) -> Dictionary:
 		if tokens[1]=="ACCESS_LEVEL" and tokens[2]=="WAND":
 			return {"kind":"wand","value":tokens[3]}
 		var field:String=bank.field_name(tokens[1])
-		if not TYPES.has(tokens[2]) or not FIELDS.has(field) or not _number.search(tokens[3]):return {}
+		if not TYPES.has(tokens[2]) or not FIELDS.has(field):return {}
+		if ENUM_FIELDS.has(field):
+			if bank.operand(FIELDS[field],tokens[3],"=")==null:return {}
+			return {"kind":"SET","field":field,"species":TYPES[tokens[2]],"value":tokens[3],"literal":tokens[3]}
+		if not _number.search(tokens[3]):return {}
 		var value:=float(tokens[3])
 		if not is_finite(value) or value>Dial.RESPONSE_END:return {}
 		return {"kind":"SET","field":field,"species":TYPES[tokens[2]],"value":value,"literal":tokens[3]}
@@ -123,6 +129,16 @@ func _execute_op(view:Node,bank,op:Dictionary)->String:
 		"GET":
 			var key:String=FIELDS[op.field]
 			var rule:=Dial.rule(view.parameters.get_spec(op.species,key))
+			if ENUM_FIELDS.has(op.field):
+				var labels:Array[String]=[]
+				for id in Scope.candidates(view,op.species):
+					var body=view.entities.get_entity(id)
+					if not bank.supports(view,body,key):return ""
+					var label:String=body.get_parameter(key)
+					if label not in labels:labels.append(label)
+				labels.sort()
+				return op.field+" = "+" / ".join(labels) if not labels.is_empty() else ""
+			if rule.is_empty():return ""
 			var readings:PackedFloat64Array=[]
 			for id in Scope.candidates(view,op.species):
 				var body=view.entities.get_entity(id)
@@ -143,13 +159,16 @@ func _set_species(view:Node,bank,op:Dictionary)->bool:
 	var key:String=FIELDS[op.field]
 	var spec:Dictionary=view.parameters.get_spec(op.species,key)
 	var rule:=Dial.rule(spec)
-	if rule.is_empty() or op.value<rule.lo:return false
+	var enum_field:bool=ENUM_FIELDS.has(op.field)
+	if enum_field:
+		if not view.parameters.normalize(op.species,key,op.value).get("ok",false):return false
+	elif rule.is_empty() or op.value<rule.lo:return false
 	var pending:=[]
 	for id in Scope.candidates(view,op.species):
 		var body=view.entities.get_entity(id)
 		if not bank.supports(view,body,key) or body.is_attached() or body.has_passenger() or body.has_meta(&"temporal_discrete"):return false
-		var value:float=view._resolve_wand_size(body,op.value,rule,spec) if key=="size" else Dial.response(op.value,rule)
-		if not is_finite(value):return false
+		var value:Variant=op.value if enum_field else (view._resolve_wand_size(body,op.value,rule,spec) if key=="size" else Dial.response(op.value,rule))
+		if not view.parameters.normalize(op.species,key,value).get("ok",false):return false
 		pending.append({"body":body,"before":body.get_parameter(key),"value":value})
 	if pending.is_empty():return false
 	# A prior growth can take the room another member would need. Recheck
@@ -165,6 +184,7 @@ func _set_species(view:Node,bank,op:Dictionary)->bool:
 		done.append(change)
 	for change in done:
 		var body:Node=change.body
+		if enum_field:continue
 		var actual:float=body.get_parameter(key)
 		var dials:Dictionary=body.get_meta(&"meadow_arcade_dials",{})
 		dials[key]={"dial":op.literal,"actual":actual}
@@ -181,6 +201,10 @@ func valid_defaults(view:Node,data:Variant)->bool:
 		for key in data[species]:
 			if key not in FIELDS.values():return false
 			var value:Variant=data[species][key]
-			if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(value)):return false
-			if value<Dial.rule(view.parameters.get_spec(species,key)).lo or value>Dial.RESPONSE_END:return false
+			if ENUM_FIELDS.has(FIELDS.find_key(key)):
+				if not value is String or not view.parameters.normalize(species,key,value).get("ok",false):return false
+			else:
+				var rule:=Dial.rule(view.parameters.get_spec(species,key))
+				if rule.is_empty() or typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(value)):return false
+				if value<rule.lo or value>Dial.RESPONSE_END:return false
 	return true
