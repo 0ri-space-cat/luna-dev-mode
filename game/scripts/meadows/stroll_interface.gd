@@ -528,12 +528,23 @@ func _ready() -> void:
 	observation_surfaces.setup(self)
 	for spec:Dictionary in spatial.hidden_bridge_specs()+spatial.fragile_bridge_specs()+spatial.carrier_specs():
 		if not observation_surfaces.register_spec(spec):push_error("Invalid registered hidden bridge: %s"%spec.id)
+	for spec:Dictionary in spatial.natural_support_specs():
+		if not observation_surfaces.register_spec(spec):
+			push_error("Invalid registered natural support: %s"%spec.id)
+			set_physics_process(false)
+			return
 	for spec:Dictionary in authored_observation_surfaces:
 		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
 	observation_surfaces.sync(false)
+	world_clock.minute_changed.connect(_calendar_minute_changed)
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
+	for spec:Dictionary in spatial.natural_barrier_specs():
+		if not observation_gates.register_spec(spec):
+			push_error("Invalid registered natural barrier: %s"%spec.id)
+			set_physics_process(false)
+			return
 	if not _mount_authored_population():
 		push_error("F6 authored population could not be mounted")
 		set_physics_process(false)
@@ -1340,6 +1351,17 @@ func creature_health_marks() -> Array[Dictionary]:
 		if get_viewport_rect().grow(-10.0).has_point(pin):
 			marks.append({"pin":pin,"hp":int(body.get_parameter("health")),"max":int(body.get_parameter("max_health"))})
 	return marks
+
+
+func natural_event_active(id:String)->bool:
+	return spatial.phenomenon_active(id,world_clock.precise_minute_of_day())
+
+
+func _calendar_minute_changed(_minute:int)->void:
+	# A clock edit and the regular clock tick publish the same actual top
+	# surfaces immediately, before the next checkpoint. Barrier animation
+	# still advances via the shared physical world delta.
+	observation_surfaces.sync(true,true)
 
 
 func _sync_observation_surfaces()->void:

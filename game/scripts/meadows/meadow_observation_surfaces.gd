@@ -5,7 +5,7 @@ extends RefCounted
 signal changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Eyes=preload("res://scripts/runtime2d/observer_query_2d.gd")
-const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE","CARRIER"]
+const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE","CARRIER","DAILY_WINDOW"]
 const LIMIT:=128
 const REFORM_DEFAULT:=4.0
 const REFORM_MAX:=30.0
@@ -63,7 +63,11 @@ func register_spec(spec:Dictionary)->bool:
 			var v:Variant=spec.get(key)
 			if not (v is int or v is float) or not is_finite(float(v)):return false
 		if spec.minimum<4.0 or spec.minimum>float(height)-6.0 or spec.capacity<.1 or spec.capacity>100.0 or spec.speed<1.0 or spec.speed>60.0:return false
+	if rule=="DAILY_WINDOW":
+		var event:Variant=spec.get("event")
+		if not event is String or world.spatial.phenomena.get(event,{}).get("location")!=scope:return false
 	definitions[id]={"location":scope,"rule":rule,"surface":surface}
+	if rule=="DAILY_WINDOW":definitions[id].event=spec.event
 	if rule=="CARRIER":definitions[id].carrier={"high":float(height),"low":float(spec.minimum),"capacity":float(spec.capacity),"speed":float(spec.speed)}
 	if rule=="JUMP_FRAGILE":definitions[id].reform_seconds=float(reform)
 	if rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"]:_set_solid(id,true,false)
@@ -83,6 +87,7 @@ func _required(row:Dictionary)->bool:
 	var surface:Dictionary=row.surface
 	var rule:String=row.rule
 	if rule in ["ALWAYS","CARRIER"]:return true
+	if rule=="DAILY_WINDOW":return world.natural_event_active(row.event)
 	if rule=="JUMP_FRAGILE":
 		return not fragile_remaining.has(surface.observation_surface)
 	if rule.begins_with("EYES_"):
@@ -98,22 +103,28 @@ func _required(row:Dictionary)->bool:
 			and world.wand_pair.outside_all_on_plane(actor.position) and world.wand_pair.clear_rectangle_on_plane(surface.bounds)
 	return false
 
-func sync(notify:=true)->void:
+func sync(notify:=true,calendar_only:=false)->void:
 	if definitions.is_empty():return
 	var removed:Array[Dictionary]=[]
-	var any_change:=false
+	var local_change:=false
+	var local_removed:=false
 	for id:String in definitions:
-		var solid:=_required(definitions[id])
+		var row:Dictionary=definitions[id]
+		if calendar_only and row.rule!="DAILY_WINDOW":continue
+		var solid:=_required(row)
 		if active.has(id)==solid:continue
-		if not solid:removed.append(definitions[id].surface)
+		var affects_local:bool=row.rule!="DAILY_WINDOW" or (is_instance_valid(world.actor) and row.location==world.actor.get_world_location_id())
+		if not solid:
+			removed.append(row.surface)
+			local_removed=local_removed or affects_local
 		_set_solid(id,solid,notify)
-		any_change=true
+		local_change=local_change or affects_local
 	# A disappearing support is not a coyote-time platform. Leave the body
 	# at its exact world point and let its existing vertical integrator fall.
 	if not removed.is_empty():_release_unsupported(removed)
-	if any_change and notify and is_instance_valid(world.utility_artifacts):
+	if local_change and notify and is_instance_valid(world.utility_artifacts):
 		world.utility_artifacts.rewind_motion.discard_interval()
-		if not removed.is_empty() and is_instance_valid(world.click_walk):world.click_walk.cancel()
+		if local_removed and is_instance_valid(world.click_walk):world.click_walk.cancel()
 
 func _set_solid(id:String,solid:bool,notify:bool)->void:
 	if active.has(id)==solid:return
@@ -175,7 +186,7 @@ func snapshot()->Array[String]:
 	# gates. Permanent surfaces are always built by their scene.
 	var ids:Array[String]=[]
 	for id:String in active:
-		if definitions[id].rule not in ["ALWAYS","JUMP_FRAGILE","CARRIER"]:ids.append(id)
+		if definitions[id].rule not in ["ALWAYS","JUMP_FRAGILE","CARRIER","DAILY_WINDOW"]:ids.append(id)
 	ids.sort()
 	return ids
 
@@ -186,11 +197,19 @@ func stage(value:Variant)->bool:
 	if not value is Array or value.size()>LIMIT:return false
 	var ids:Dictionary={}
 	for id in value:
-		if not id is String or not definitions.has(id) or definitions[id].rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"] or ids.has(id):return false
+		if not id is String or not definitions.has(id) or definitions[id].rule in ["ALWAYS","JUMP_FRAGILE","CARRIER","DAILY_WINDOW"] or ids.has(id):return false
 		ids[id]=true
 	for id:String in definitions:
+		if definitions[id].rule=="DAILY_WINDOW":continue
 		_set_solid(id,definitions[id].rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"] or ids.has(id),false)
 	return true
+
+# Calendar support is derived solely from the saved time. No second clock
+# or independent saved switch can contradict its physical existence.
+func stage_calendar(minute:float)->void:
+	for id:String in definitions:
+		var row:Dictionary=definitions[id]
+		if row.rule=="DAILY_WINDOW":_set_solid(id,world.spatial.phenomenon_active(row.event,minute),false)
 
 # Only actual grounded bodies at this height contribute, including a real
 # carried item or seated rider. Vision never appears in the physical law.

@@ -5,7 +5,7 @@ extends RefCounted
 signal solidity_changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
-const RULES=["EYES_CLOSED","UNDERSIDE","PLAYER_ABSENT"]
+const RULES=["EYES_CLOSED","UNDERSIDE","PLAYER_ABSENT","DAILY_WINDOW"]
 const TIME:=.24
 const LIMIT:=128
 var world:Node
@@ -34,6 +34,9 @@ func register_spec(spec:Dictionary)->bool:
 		if bounds.intersects(wall.bounds):return false
 	for row:Dictionary in entries.values():
 		if bounds.intersects(row.wall.bounds):return false
+	if rule=="DAILY_WINDOW":
+		var event:Variant=spec.get("event")
+		if not event is String or world.spatial.phenomena.get(event,{}).get("location")!=scope:return false
 	var layer:=_height_layer(float(height))
 	if layer==0:return false
 	var wall:Dictionary={"bounds":bounds,"height":float(height),"layer":layer,"observation_gate":id}
@@ -45,6 +48,7 @@ func register_spec(spec:Dictionary)->bool:
 	world._surfaces.pop_back()
 	collider.collision_layer=0
 	var row:Dictionary={"location":scope,"rule":rule,"wall":wall,"top":top,"collider":collider,"solid":false,"openness":1.0}
+	if rule=="DAILY_WINDOW":row.event=spec.event
 	entries[id]=row
 	if not _wants_open(row) and not _blocked(row):
 		row.openness=0.0
@@ -70,6 +74,7 @@ func _wants_open(row:Dictionary)->bool:
 	# puzzles in other loaded regions. Local Luna gaze and the external camera
 	# retain their own rules; neither absence from a screen nor a menu counts.
 	if row.rule=="PLAYER_ABSENT":return not world.player_is_present()
+	if row.rule=="DAILY_WINDOW":return world.natural_event_active(row.event)
 	var actor:Body=world.actor
 	if not is_instance_valid(actor) or actor.stowed or not actor.get_parameter("alive") or actor.get_world_location_id()!=row.location:return false
 	# Canon: the DOOR requires actually closed eyes. Turning away, losing
@@ -131,18 +136,19 @@ func _set_solid(id:String,solid:bool,notify:bool)->void:
 	if notify:
 		# Current history/routes cannot cross a state change by replaying an
 		# invalid old trajectory. The next ordinary step uses new geometry.
-		if is_instance_valid(world.utility_artifacts):world.utility_artifacts.rewind_motion.discard_interval()
-		if is_instance_valid(world.click_walk):world.click_walk.cancel()
+		var affects_local:bool=row.rule!="DAILY_WINDOW" or (is_instance_valid(world.actor) and world.actor.get_world_location_id()==row.location)
+		if affects_local and is_instance_valid(world.utility_artifacts):world.utility_artifacts.rewind_motion.discard_interval()
+		if affects_local and is_instance_valid(world.click_walk):world.click_walk.cancel()
 		solidity_changed.emit(id,solid)
 
 func snapshot()->Dictionary:
 	var result:Dictionary={}
 	for id:String in entries:
 		var row:Dictionary=entries[id]
-		if not row.solid or row.openness>0.0:result[id]={"solid":row.solid,"openness":row.openness}
+		if row.rule=="DAILY_WINDOW" or not row.solid or row.openness>0.0:result[id]={"solid":row.solid,"openness":row.openness}
 	return result
 
-func stage(value:Variant)->bool:
+func stage(value:Variant,calendar_minute:float=-1.0)->bool:
 	if not value is Dictionary or value.size()>LIMIT:return false
 	for id in value:
 		if not id is String or not entries.has(id):return false
@@ -152,7 +158,14 @@ func stage(value:Variant)->bool:
 		if not (phase is int or phase is float) or not is_finite(float(phase)) or phase<0.0 or phase>1.0:return false
 		if (row.solid and phase>=1.0) or (not row.solid and phase<=0.0):return false
 	for id:String in entries:
-		var next:Dictionary=value.get(id,{"solid":true,"openness":0.0})
+		var current:Dictionary=entries[id]
+		var default_state:={"solid":true,"openness":0.0}
+		# Current saves always include even a completely closed natural
+		# barrier. A missing row is a pre-calendar save/new authored gate.
+		if current.rule=="DAILY_WINDOW" and not value.has(id):
+			var minute:=calendar_minute if calendar_minute>=0.0 else float(world.world_clock.precise_minute_of_day())
+			if world.spatial.phenomenon_active(current.event,minute):default_state={"solid":false,"openness":1.0}
+		var next:Dictionary=value.get(id,default_state)
 		entries[id].openness=float(next.openness)
 		_set_solid(id,next.solid,false)
 	return true

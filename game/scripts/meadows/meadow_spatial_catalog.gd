@@ -1,4 +1,5 @@
 extends RefCounted
+const Clock=preload("res://scripts/runtime2d/world_clock_2d.gd")
 const ObservationSurfaces=preload("res://scripts/meadows/meadow_observation_surfaces.gd")
 ## Ordinary F6 spaces share one world plane, but not one implicit address.
 ## Special pockets deliberately have no ordinary spatial record.
@@ -33,6 +34,7 @@ const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_don
 var regions:Dictionary={}
 var population:Dictionary={}
 var flow_links:Dictionary={}
+var phenomena:Dictionary={}
 var last_error:=""
 
 static func _number(v:Variant,low:float,high:float)->bool:
@@ -72,6 +74,9 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		biomes[bio_id]={"address":start,"entry":entry}
 	var prepared:Dictionary={}
 	var prepared_flows:Dictionary={}
+	var prepared_phenomena:Dictionary={}
+	var natural_gate_ids:Dictionary={}
+	var natural_gate_heights:Dictionary={}
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
 	var height_layers:Dictionary={}
@@ -223,6 +228,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				if bounds.grow(CLEARANCE).intersects(other.bounds):return _fail("Carrier needs isolated clearance "+identity)
 			bridge_ids[identity]=true
 			region.carriers.append({"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)})
+		if not _read_phenomena(data,region,entries,id,prepared_phenomena,bridge_ids,natural_gate_ids,natural_gate_heights):return false
 		# Only intentionally chosen lightweight routes can be used in a
 		# FORWARD episode. The runtime verifies real live support on each leg.
 		var paths:Variant=data.get("forward_paths",[])
@@ -265,11 +271,15 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		var authored:Array=router.locations[id].entities
 		if not authored.is_empty() and kind!="POLYGON":return _fail("Legacy provider cannot mix authored population "+id)
 		for body in authored:
-			var spec:=_resident(body,region,entries,residents,id)
+			var spec:=_resident(body,region,entries,residents,id,prepared_phenomena)
 			if spec.is_empty():return _fail("Invalid authored body "+str(body.get("id")))
+			for barrier:Dictionary in region.natural_barriers:
+				if float(spec.height)<barrier.height and barrier.bounds.grow(CLEARANCE).has_point(spec.point):return _fail("Natural barrier overlaps authored resident "+spec.id)
 			residents[spec.id]=spec
 			if residents.size()>MAX_AUTHORED_BODIES:return _fail("Authored body budget exceeded")
 		prepared[id]=region
+	if natural_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate natural geometry identity")
+	if natural_gate_ids.size()>128 or natural_gate_heights.size()>10:return _fail("Natural barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
 	if not prepared.has(MEADOW_ID) or not prepared.has(Lake.ID) or prepared.size()>MAX_REGIONS:return _fail("Missing baseline regions or too many regions")
 	# Resolve authored biome starts only after all ordinary geometry is
@@ -299,15 +309,88 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		if int(router.locations[spec.destination].access)>int(router.locations[spec.source].access):return _fail("Flow enters inaccessible area "+link)
 	regions=prepared
 	flow_links=prepared_flows
+	phenomena=prepared_phenomena
 	population=residents
 	last_error=""
 	return true
 
 
+# Time windows are authoring data, independent of tools, player presence,
+# quest flags, and visibility. Multiple physical outputs share one window.
+func _read_phenomena(data:Dictionary,region:Dictionary,entries:Dictionary,location:String,events:Dictionary,support_ids:Dictionary,gate_ids:Dictionary,gate_heights:Dictionary)->bool:
+	var raw:Variant=data.get("phenomena",[])
+	if not raw is Array or raw.size()>16 or (not raw.is_empty() and region.kind!="POLYGON"):return _fail("Invalid natural event list "+location)
+	region.natural_supports=[]
+	region.natural_barriers=[]
+	for event in raw:
+		if not event is Dictionary or not event.keys().all(func(k):return k in ["id","start","end","supports","barriers"]):return _fail("Invalid natural event "+location)
+		var event_id:Variant=event.get("id")
+		if not event_id is String or not event_id.is_valid_identifier() or event_id.length()>96 or events.has(event_id) or not Clock.is_valid_window(event.get("start"),event.get("end")):return _fail("Invalid natural event ID/window "+location)
+		var supports:Variant=event.get("supports",[])
+		var barriers:Variant=event.get("barriers",[])
+		if not supports is Array or supports.size()>8 or not barriers is Array or barriers.size()>8:return _fail("Invalid natural event geometry "+event_id)
+		events[event_id]={"location":location,"start":int(event.start),"end":int(event.end)}
+		for support in supports:
+			if not support is Dictionary or not support.keys().all(func(k):return k in ["id","outline","height"]):return _fail("Invalid natural support "+event_id)
+			var identity:Variant=support.get("id")
+			var shape:Variant=support.get("outline")
+			var height:Variant=support.get("height")
+			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not _number(height,0.,180.) or not shape is Array or shape.size()<3 or shape.size()>64:return _fail("Invalid natural support geometry "+event_id)
+			var points:=PackedVector2Array()
+			for coord in shape:
+				var p:=_point(coord)
+				if not p.is_finite() or not region.bounds.grow(.001).has_point(p):return _fail("Natural support outside region "+identity)
+				points.append(p)
+			var bounds:=Rect2(points[0],Vector2.ZERO)
+			for p:Vector2 in points:bounds=bounds.expand(p)
+			if not ObservationSurfaces.valid_outline(bounds,points):return _fail("Invalid natural outline "+identity)
+			for other in region.natural_supports+region.natural_barriers+region.carriers+region.hidden_bridges+region.fragile_bridges+region.platforms+region.terraces+region.slabs+region.stair_steps:
+				if bounds.intersects(other.bounds):return _fail("Natural support overlaps other raised geometry "+identity)
+			for wall:Dictionary in region.walls:
+				if float(wall.height)>float(height) and bounds.intersects(wall.bounds):return _fail("Natural support crosses solid wall "+identity)
+			support_ids[identity]=true
+			region.natural_supports.append({"id":identity,"location":location,"rule":"DAILY_WINDOW","event":event_id,"bounds":bounds,"outline":points,"height":float(height)})
+		for barrier in barriers:
+			if not barrier is Dictionary or not barrier.keys().all(func(k):return k in ["id","bounds","height"]):return _fail("Invalid natural barrier "+event_id)
+			var identity:Variant=barrier.get("id")
+			var bounds:=_rect(barrier.get("bounds"))
+			var height:Variant=barrier.get("height")
+			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not _number(height,1.,180.) or not bounds.has_area() or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid natural barrier geometry "+event_id)
+			for other in region.natural_supports+region.natural_barriers+region.carriers+region.hidden_bridges+region.fragile_bridges+region.walls+region.water+region.platforms+region.terraces+region.slabs+region.stair_steps:
+				if bounds.intersects(other.bounds):return _fail("Natural barrier overlaps real geometry "+identity)
+			for point:Vector2 in entries.values():
+				if bounds.grow(ENTRY_CLEARANCE).has_point(point):return _fail("Natural barrier overlaps entry "+identity)
+			for gate:Dictionary in region.gates:
+				if bounds.grow(ENTRY_CLEARANCE).has_point(gate.point):return _fail("Natural barrier overlaps address gate "+identity)
+			if region.has("console") and bounds.grow(ENTRY_CLEARANCE).has_point(region.console.point):return _fail("Natural barrier overlaps console "+identity)
+			gate_ids[identity]=true
+			gate_heights[float(height)]=true
+			region.natural_barriers.append({"id":identity,"location":location,"open_when":"DAILY_WINDOW","event":event_id,"bounds":bounds,"height":float(height)})
+	return true
+
+
+func phenomenon_active(id:String,minute:float)->bool:
+	if not phenomena.has(id) or not is_finite(minute) or minute<0.0 or minute>=Clock.MINUTES_PER_DAY:return false
+	var event:Dictionary=phenomena[id]
+	return (minute>=event.start and minute<event.end) if event.start<event.end else (minute>=event.start or minute<event.end)
+
+
+func natural_support_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("natural_supports",[]))
+	return result.duplicate(true)
+
+
+func natural_barrier_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("natural_barriers",[]))
+	return result.duplicate(true)
+
+
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
-func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule"]):return {}
+func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or not id.is_valid_identifier() or others.has(id):return {}
@@ -347,6 +430,17 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 			for step in range(steps+1):
 				if not _dry_anchor(region,a.lerp(b,float(step)/steps),height):return {}
 	var raw_schedule:Variant=row.get("daily_schedule",[])
+	# One event declaration drives the actual visit of an already-existing
+	# resident. Compile to the existing shared timetable: no spawning, no
+	# teleport or independent date to keep synchronized.
+	if row.has("natural_visit"):
+		var visit:Variant=row.natural_visit
+		if row.has("daily_schedule") or not visit is Dictionary or not visit.keys().all(func(k):return k in ["event","path"]):return {}
+		var event_id:Variant=visit.get("event")
+		if not event_id is String or not events.has(event_id) or events[event_id].location!=location:return {}
+		var event:Dictionary=events[event_id]
+		raw_schedule=[{"at":event.start,"action":"WAIT","path":visit.get("path")},{"at":event.end,"action":"WANDER"}]
+		raw_schedule.sort_custom(func(a,b):return a.at<b.at)
 	if not raw_schedule is Array or raw_schedule.size()>8 or (not raw_schedule.is_empty() and form not in ["fox","turtle"]):return {}
 	var schedule:Array=[]
 	var last:=-1

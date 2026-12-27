@@ -489,13 +489,20 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			if d.scripts.waves.get("pending") is Dictionary: d.scripts.waves.pending.clear()
 	# Base entity restore builds and validates candidates before replacing bodies.
 	# This fresh instance is disposable if a later subsystem rejects the record.
-	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})) or not w.observation_surfaces.stage(d.get("observation_surfaces",[])) or not w.observation_surfaces.restore_fragile(d.get("fragile_supports",{})) or not w.observation_gates.stage(d.get("observation_gates",{})):return false
+	var saved_minute:=float(d.clock.get("day_minute",Clock.START_MINUTE))
+	var old_gates:Dictionary=w.observation_gates.snapshot()
+	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})) or not w.observation_surfaces.stage(d.get("observation_surfaces",[])) or not w.observation_surfaces.restore_fragile(d.get("fragile_supports",{})) or not w.observation_gates.stage(d.get("observation_gates",{}),saved_minute):return false
 	var old_carrier_heights:Dictionary=w.observation_surfaces.carrier_snapshot()
-	if not w.observation_surfaces.stage_carriers(d.get("carrier_heights",{})):return false
+	if not w.observation_surfaces.stage_carriers(d.get("carrier_heights",{})):
+		w.observation_gates.stage(old_gates)
+		return false
+	w.observation_surfaces.stage_calendar(saved_minute)
 	w.actor.remove_child(w.moon)
 	for b in w.fire.bodies.duplicate(): w.fire.untrack_body(b)
 	if not w.apply_snapshot(d.world):
 		w.observation_surfaces.stage_carriers(old_carrier_heights)
+		w.observation_surfaces.stage_calendar(w.world_clock.precise_minute_of_day())
+		w.observation_gates.stage(old_gates)
 		w.actor.add_child(w.moon)
 		return false
 	w.actor.add_child(w.moon)
