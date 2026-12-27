@@ -18,10 +18,13 @@ const DELAY_MAX:=5.0
 const HEAD_UV:=Vector2(.5,.27)
 const BODY_PREFIX:="B:"
 const TOOL_PREFIX:="T:"
+# Each sequence has a semantic arc; the seed chooses only its details.
+const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3}
 var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
 var _tears:Dictionary={}
+var _tear_art:Dictionary={}
 var _bursts:Dictionary={}
 var _affected_bursts:Dictionary={}
 var _hud_bursts:Dictionary={}
@@ -61,6 +64,7 @@ func _mount_tear(spec:Dictionary)->void:
 	var root:=Node2D.new()
 	root.position=spec.point
 	add_child(root)
+	_tear_art[spec.id]=root
 	var shape:=outline(spec)
 	for tint:Color in [Color("#56d7e9"),Color("#e874ce"),Color.WHITE]:
 		var poly:=Polygon2D.new()
@@ -97,11 +101,23 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 		if not key is String or not row is Dictionary:return false
 		var required:=["kind","rift","remaining","delay","seed","pulse","original_size"]
 		if not required.all(func(k):return row.has(k)):return false
-		var allowed:=required+["gravity_active","lift_remaining"] if key==tool_key("compass") else required
+		var allowed:=required+["gravity_active","lift_remaining"] if key==tool_key("compass") else required.duplicate()
+		var scene_id:String=key.trim_prefix(TOOL_PREFIX)
+		if key.begins_with(TOOL_PREFIX) and SCENES.has(scene_id):allowed.append("sequence")
+		if row.has("sequence"):
+			var seq:Variant=row.sequence
+			if not SCENES.has(scene_id) or not seq is Dictionary or seq.size()!=(5 if scene_id=="hourglass" else 4) or not _number(seq.get("step"),1.,float(SCENES[scene_id]-1)) or int(seq.step)!=float(seq.step):return false
+			if not _number(seq.get("base"),0.,8.) or not _number(seq.get("owned"),0.,8.):return false
+			if scene_id=="hourglass" and not seq.get("luna") is bool:return false
+			if scene_id=="laptop" and (int(seq.base)!=float(seq.base) or seq.base>3.):return false
+			if scene_id=="camera" and (seq.base not in [0.,1.] or seq.owned not in [0.,1.]):return false
+			if scene_id=="prism" and (not _number(seq.base,1.,6.6) or not _number(seq.owned,1.,6.6)):return false
+			var uv:Variant=seq.get("uv")
+			if not uv is Array or uv.size()!=2 or not uv.all(func(n):return _number(n,.12,.89)):return false
 		if not row.keys().all(func(k):return k in allowed):return false
 		if row.has("gravity_active")!=row.has("lift_remaining"):return false
 		if row.has("gravity_active") and not row.gravity_active is bool:return false
-		if row.has("lift_remaining") and (not _number(row.lift_remaining,0.,.36) or (row.lift_remaining>0. and not row.gravity_active)):return false
+		if row.has("lift_remaining") and (not _number(row.lift_remaining,0.,.44) or (row.lift_remaining>0. and not row.gravity_active)):return false
 		if not row.rift is String or not rifts.has(row.rift) or not _number(row.remaining,0.,DURATION) or not _number(row.delay,0.,DELAY_MAX) or not _number(row.seed,1.,2147483646.) or int(row.seed)!=float(row.seed) or not _number(row.pulse,0.,1000.) or int(row.pulse)!=float(row.pulse):return false
 		if key.begins_with(BODY_PREFIX):
 			var id:String=key.trim_prefix(BODY_PREFIX)
@@ -141,6 +157,8 @@ func restore(raw:Dictionary)->void:
 		row.delay=float(row.delay)
 		row.original_size=float(row.original_size)
 		states[key]=row
+	var prism_state:Dictionary=states.get(tool_key("prism"),{}).get("sequence",{})
+	if not prism_state.is_empty() and not held_source("prism").is_empty():world._prism_zoom_target=float(prism_state.owned)
 	_head_inside.clear()
 	# Restore the true present contact without generating a new exposure.
 	if is_instance_valid(world.actor):_head_inside[world.actor.entity_id]=not _head_rift(world.actor).is_empty()
@@ -312,13 +330,14 @@ func _restore_luna(body:Body,row:Dictionary)->bool:
 	if is_equal_approx(float(body.get_parameter("size")),size):return true
 	return _place_size(body,size) or _teleport(body,row,size)
 
-func ground_source(id:String)->Dictionary:
+func ground_source(id:String,allow_airborne:=false)->Dictionary:
 	# Return the exact physical identity, never an inventory icon or a
 	# preview. The non-retained lake wand has its own projection and motion.
 	if not is_instance_valid(world.actor) or not contaminated_identity(id) or not world._drag_id.is_empty():return {}
 	var point:Vector2
 	var height:float
 	var art:Sprite2D
+	var airborne:=false
 	if id in ["wand","wand-copy"]:
 		var field=world.projection if tool_identity("wand")==id else (world.wand_pair.duplicate if id=="wand-copy" else world.wand_pair.original)
 		if field==null or field.carried or field.ground_location_id!=world.actor.location_id:return {}
@@ -329,14 +348,15 @@ func ground_source(id:String)->Dictionary:
 		art=_tool_art(id)
 	else:
 		var item:Dictionary=world._showcase_ground.get(id,{})
-		if item.is_empty() or not item.drop.grounded:return {}
+		if item.is_empty() or (not item.drop.grounded and not allow_airborne):return {}
+		airborne=not item.drop.grounded
 		if item.has("appearance") and not item.appearance.ready_to_use():return {}
 		point=item.point
 		height=item.drop.elevation
 		art=item.icon
 	if world._entity_location(point)!=world.actor.location_id or not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return {}
 	if not world.get_viewport_rect().intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)):return {}
-	return {"id":id,"point":point,"height":height,"location":world.actor.location_id}
+	return {"id":id,"point":point,"height":height,"location":world.actor.location_id,"in_flight":airborne}
 
 func contaminated_identity(id:String)->bool:
 	return float(states.get(tool_key(id),{}).get("remaining",0.))>0.
@@ -353,7 +373,7 @@ func source_live(source:Dictionary)->bool:
 	if source.get("held",false):
 		var hand:=held_source(source.id)
 		return not hand.is_empty() and hand.location==source.location
-	var live:=ground_source(source.id)
+	var live:=ground_source(source.id,source.get("in_flight",false))
 	return not live.is_empty() and live.location==source.location and live.point.distance_to(source.point)<14. and absf(live.height-source.height)<3.
 
 # Corruption is screen-wide, not a normal tool reach extension. Every
@@ -381,23 +401,16 @@ func _ground_point(row:Dictionary,source:Dictionary)->Vector2:
 
 func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 	var u=world.utility_artifacts
+	if SCENES.has(id):return _scene_pulse(id,row,source)
 	match id:
 		"wand","wand-copy":return _wand_chaos(row,source)
-		"gravity-gun":return _gravity_wave(row,source)
-		"compass":return _compass_chaos(row,source)
-		"camera":return u.corrupt_camera(source)
-		"hourglass":return _clock_chaos(row)
 		"time-button":return _time_chaos(row,true)
 		"portal-gun":
 			var slot:=0 if _rand(row)<.5 else 1
 			for i in 12:
 				if u.portals.place_ground_corruption(source,_ground_point(row,source),slot):return true
 			return false
-		"prism":
-			prism_echo=source.duplicate()
-			prism_echo.zoom=lerpf(.32,.55,_rand(row))
-			prism_echo_remaining=1.3
-			return true
+
 		"laptop":return _notebook_chaos(row,source)
 		"catalog":return _catalog_chaos(row,source)
 		"mia-lab":return _lab_chaos(row,source)
@@ -416,18 +429,128 @@ func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			return true
 	return false
 
-# Only a real corrupted compass pulse may change the field. Its
-# short inverted interval uses the normal vertical integrator, then returns
-# to a randomly chosen ordinary gravity so nothing can accelerate upwards
-# forever. The floor emitter may itself rise briefly and settle again.
-func _compass_chaos(row:Dictionary,source:Dictionary)->bool:
+# An episode remains bound to its real selected/loose artifact. A dormant
+# slot does not execute or retain a reversible camera/time/gravity lease.
+func _scene_available(id:String)->bool:
+	if not held_source(id).is_empty():return true
+	if world.tool_is_carried(id):return false
+	var item:Dictionary=world._showcase_ground.get(id,{})
+	return not item.is_empty() and world._entity_location(item.point)==world.actor.location_id and _visible_art(item.icon)
+
+func _finish_scene(id:String,row:Dictionary)->void:
+	var seq:Dictionary=row.get("sequence",{})
+	if seq.is_empty():return
+	if id=="compass":
+		row.gravity_active=false
+		row.lift_remaining=0.
+	elif id=="hourglass":
+		if not world.world_clock.superposition_active() and is_equal_approx(world.world_clock.scale(),float(seq.owned)):
+			world.world_clock.set_pace_scale(float(seq.base))
+		if world.world_clock.affects_luna:world.world_clock.affects_luna=bool(seq.get("luna",false))
+	elif id=="camera" and world.utility_artifacts.camera_locked==bool(seq.owned):
+		if world.utility_artifacts.camera_locked!=bool(seq.base):world.utility_artifacts._toggle_camera_effect()
+	elif id=="prism":
+		if is_equal_approx(world._prism_zoom_target,float(seq.owned)):world._prism_zoom_target=float(seq.base)
+		prism_echo.clear()
+		prism_echo_remaining=0.
+		if not world._pane_motion.dragging:world._pane_motion.release()
+	row.erase("sequence")
+
+func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
+	if not world.rift.source_live(source):return false
 	var u=world.utility_artifacts
-	var count:int=u.Mountain.STRENGTHS.size()
-	var choice:=(int(u.gravity_index)+1+floori(_rand(row)*float(count-1)))%count
-	if not u.corrupt_compass(source,choice):return false
-	row.gravity_active=true
-	row.lift_remaining=.34 if _rand(row)<.70 else 0.
-	return true
+	var seq:Dictionary=row.get("sequence",{})
+	if seq.is_empty():
+		var base:float=0.
+		match id:
+			"hourglass":base=world.world_clock.scale()
+			"camera":base=float(u.camera_locked)
+			"prism":base=world._prism_zoom_target
+			"laptop":base=floorf(_rand(row)*4.)
+		seq={"step":0,"base":base,"owned":base,"uv":[.50,.52]}
+		if id=="hourglass":seq.luna=world.world_clock.affects_luna
+	var phase:=int(seq.step)
+	var delay:=1.
+	var changed:=true
+	match id:
+		"compass":
+			if phase==4:
+				_finish_scene(id,row)
+				return true
+			row.gravity_active=true
+			# Two full lift/fall arcs, never random permanent compass setting.
+			row.lift_remaining=.40 if phase%2==0 else 0.
+			delay=.40 if phase%2==0 else 1.18
+			u.compass_feedback=1.25
+		"gravity-gun":
+			# pull-pull-throw, then again. The same real targets can return
+			# from a previous impulse; reject only ineligible world bodies.
+			var spread:=phase%3==2
+			changed=_gravity_wave(row,source,spread)
+			delay=.66 if spread else .19
+		"hourglass":
+			if world.world_clock.superposition_active() or u.hourglass_dragging:return false
+			if phase==6:
+				_finish_scene(id,row)
+				return true
+			var speed:float=.18 if phase==0 or phase==5 else 7.
+			changed=world.world_clock.set_pace_scale(speed)
+			world.world_clock.affects_luna=true
+			seq.owned=speed
+			if phase in [1,2,3,4]:
+				# A corrupted calendar stutters through actual daylight phases,
+				# not a false overlay; the physics clock still advances normally.
+				var times:=[400.,785.,1120.,60.]
+				world.world_clock.set_time_of_day(times[phase-1]+_rand(row)*25.)
+			delay=.72 if phase==0 or phase==5 else .38
+		"camera":
+			if phase==4:
+				_finish_scene(id,row)
+				return true
+			changed=u.corrupt_camera(source)
+			seq.owned=float(u.camera_locked)
+			delay=lerpf(.82,1.08,_rand(row))
+		"prism":
+			if world._pane_motion.dragging:return false
+			if phase==5:
+				_finish_scene(id,row)
+				return true
+			# Jump between alternating sides of the real optical pane.
+			var left:=phase%2==0
+			var uv:=Vector2(lerpf(.23,.36,_rand(row)) if left else lerpf(.66,.79,_rand(row)),lerpf(.24,.77,_rand(row)))
+			seq.uv=[uv.x,uv.y]
+			var base:float=seq.base
+			var zoom:=clampf(base*lerpf(.70,.86,_rand(row)) if left else base*lerpf(1.15,1.40,_rand(row)),world.PRISM_ZOOM_MIN,world.PRISM_ZOOM_MAX)
+			if left and base<=world.PRISM_ZOOM_MIN+.04:zoom=clampf(base*1.12,world.PRISM_ZOOM_MIN,world.PRISM_ZOOM_MAX)
+			seq.owned=zoom
+			if source.get("held",false):world._prism_zoom_target=zoom
+			else:
+				prism_echo=source.duplicate()
+				prism_echo.zoom=lerpf(.35,.47,_rand(row)) if left else lerpf(.52,.65,_rand(row))
+				prism_echo_remaining=1.3
+			delay=lerpf(.24,.35,_rand(row))
+		"laptop":
+			changed=_notebook_chaos(row,source,(int(seq.base)+phase)%4)
+			delay=lerpf(.45,.72,_rand(row))
+		"catalog":
+			changed=_catalog_chaos(row,source)
+			# The real printer owns its transaction, the next print waits
+			# until actual completion instead of fabricating a creature.
+			delay=.25
+	if not changed:return false
+	seq.step=phase+1
+	if seq.step>=int(SCENES[id]):
+		row.erase("sequence")
+	else:
+		row.sequence=seq
+		row.delay=delay
+	return changed
+
+func prism_scene_center()->Vector2:
+	var row:Dictionary=states.get(tool_key("prism"),{})
+	var seq:Dictionary=row.get("sequence",{})
+	if seq.is_empty() or not _scene_available("prism"):return Vector2.INF
+	return Vector2(seq.uv[0],seq.uv[1])
 
 func compass_field(point:Vector2=Vector2.INF,height:=0.)->bool:
 	var row:Dictionary=states.get(tool_key("compass"),{})
@@ -445,12 +568,11 @@ func compass_field(point:Vector2=Vector2.INF,height:=0.)->bool:
 func compass_lifting()->bool:
 	return float(states.get(tool_key("compass"),{}).get("lift_remaining",0.))>0.
 
-func _clock_chaos(row:Dictionary)->bool:
-	if world.world_clock.superposition_active() or world.utility_artifacts.hourglass_dragging:return false
-	var paces:=[.35,.65,1.,1.5,2.4,3.2]
-	var pace:float=paces[mini(paces.size()-1,floori(_rand(row)*paces.size()))]
-	if is_equal_approx(pace,world.world_clock.scale()):pace=1. if pace!=1. else 2.
-	return world.world_clock.set_pace_scale(pace)
+func compass_multiplier()->float:
+	var row:Dictionary=states.get(tool_key("compass"),{})
+	if row.has("sequence"):return -.85 if compass_lifting() else 1.65
+	# Legacy saves with an old one-shot inversion retain their original law.
+	return -.5 if compass_lifting() else float(world.utility_artifacts.Mountain.STRENGTHS[world.utility_artifacts.gravity_index])
 
 func _time_chaos(row:Dictionary,ground:bool=false)->bool:
 	if _rand(row)<.5:
@@ -498,10 +620,13 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary"]
 	if not world.player_is_present() or not world._profile_quiet(false,false,false,false,independent) or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
 	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
-	var source:=ground_source(id)
+	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism"])
 	# Physical ground emitters keep acting during a jump and a normal open
 	# bag; only a true modal/transaction or a different screen prevents them.
 	if not source.is_empty():return _ground_pulse(id,row,source)
+	if SCENES.has(id) and row.has("sequence") and not world.hud.bag_open and not world.hud.wheel_open:
+		var selected:=held_source(id)
+		if not selected.is_empty():return _scene_pulse(id,row,selected)
 	if not world._can_use_scene_controls() or world.hud.bag_open or world.hud.wheel_open or world._selected_pocket() or not world.observer.luna_eyes_open:return false
 	if id in ["wand","wand-copy"]:
 		if tool_identity("wand")!=id:return false
@@ -511,13 +636,8 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	if not world.tool_is_carried(id) or world.hud.active_tool()!=id:return false
 	var hand:=held_source(tool_identity(id))
 	if hand.is_empty():return false
+	if SCENES.has(id):return _scene_pulse(id,row,hand)
 	match id:
-		"prism":
-			if world._pane_motion.dragging:return false
-			var before:float=world._prism_zoom_target
-			world._prism_zoom_target=lerpf(world.PRISM_ZOOM_MIN,world.PRISM_ZOOM_MAX,_rand(row))
-			if absf(before-world._prism_zoom_target)<.5:world._prism_zoom_target=world.PRISM_ZOOM_MIN if before>2. else world.PRISM_ZOOM_MAX
-			return true
 		"laptop":return _notebook_chaos(row,hand)
 		"catalog":return _catalog_chaos(row,hand)
 		"mia-lab":return _lab_chaos(row,hand)
@@ -529,10 +649,6 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 		"scanner":return _scanner_chaos(row,hand)
 		"wand":return _wand_chaos(row,hand)
 		"portal-gun":return _ground_pulse(id,row,hand)
-		"gravity-gun":return _gravity_wave(row,hand)
-		"camera":return world.utility_artifacts.toggle_camera()
-		"compass":return world.utility_artifacts.cycle_compass()
-		"hourglass":return _clock_chaos(row)
 		"flute":return world.flute.perform_ground(hand) if _rand(row)<.5 else world.flute.perform("M02")
 		"time-button":return _time_chaos(row)
 		"remote":return _remote_ground_chaos(row,hand)
@@ -560,33 +676,39 @@ func _nearby(row:Dictionary,source:Dictionary={})->Array[Body]:
 		candidates[j]=tmp
 	return candidates
 
-func _notebook_chaos(row:Dictionary,source:Dictionary={})->bool:
+func _notebook_chaos(row:Dictionary,source:Dictionary={},scene:=-1)->bool:
 	if not is_instance_valid(world.notebook):return false
-	# Execute one-shot real supported language operations. Do not alter the
-	# player's saved scripts, grant new access, or script the HUD.
+	# Independent, authored one-shot sequences: no dependence on user bank
+	# or saved scripts. Every operation uses the actual language adapter.
 	var language=world.notebook._language
 	var bodies:=_nearby(row,source)
+	var mode:=scene if scene>=0 else floori(_rand(row)*4.)
 	var changed:=0
-	var count:=mini(bodies.size(),1+floori(_rand(row)*3.))
-	for body in bodies:
-		var actions:Array=["hop","asleep","color","speed","gravity_scale"]
-		while not actions.is_empty():
-			var key:String=actions.pop_at(floori(_rand(row)*actions.size()))
+	var count:=mini(bodies.size(),5)
+	for i in count:
+		var body:Body=bodies[i]
+		var operations:Array=[]
+		match mode:
+			0:operations=[["asleep",false],["color",_rand(row)],["hop",true]]
+			1:operations=[["speed",lerpf(.12,.40,_rand(row))],["asleep",true]]
+			2:operations=[["asleep",false],["speed",lerpf(2.,4.5,_rand(row))],["color",_rand(row)]]
+			3:operations=[["size",lerpf(.55,1.8,_rand(row))],["gravity_scale",lerpf(.3,1.6,_rand(row))],["hop",true]]
+		var applied:=false
+		for op:Array in operations:
+			var key:String=op[0]
 			if not language.supports(world,body,key):continue
-			var value:Variant=true
-			match key:
-				"asleep":value=not bool(body.get_parameter(key))
-				"color":value=_rand(row)
-				"speed","gravity_scale":
-					var field:Dictionary=world.parameters.get_spec(body.record.category,key)
-					value=clampf(lerpf(.25,2.4,_rand(row)),float(field.min),float(field.max))
-					if is_equal_approx(float(body.get_parameter(key)),float(value)):continue
+			var value:Variant=op[1]
+			if key in ["speed","size","gravity_scale"]:
+				var field:Dictionary=world.parameters.get_spec(body.record.category,key)
+				value=clampf(float(value),float(field.min),float(field.max))
+			if key=="size" and not body.can_set_size(value):continue
+			if key=="asleep" and bool(body.get_parameter(key))==value:continue
 			if language.apply(world,body,key,value):
 				world.notebook.runs+=1
-				affected_body(body.entity_id)
-				changed+=1
-				break
-		if changed>=count:break
+				applied=true
+		if applied:
+			affected_body(body.entity_id)
+			changed+=1
 	return changed>0
 
 func _catalog_chaos(row:Dictionary,source:Dictionary={})->bool:
@@ -770,10 +892,17 @@ func _wand_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var changed:=0
 	var count:=mini(candidates.size(),clampi(ceili(candidates.size()*.58)+floori(_rand(row)*2.),2,5))
 	for k in count:
-		var body:Body=candidates.pop_at(mini(candidates.size()-1,floori(_rand(row)*candidates.size())))
+		var index:=mini(candidates.size()-1,floori(_rand(row)*candidates.size()))
+		if k==0:
+			for j in candidates.size():
+				if candidates[j].record.category in ["food","drink"]:
+					index=j
+					break
+		var body:Body=candidates.pop_at(index)
+		var consumable:bool=body.record.category in ["food","drink"]
 		var keys:Array=["size","mass","gravity_scale","bounciness"] if body.record.category in ["food","drink","prop"] else ["size","mass","speed","gravity_scale","bounciness"]
 		while not keys.is_empty():
-			var key:String=keys.pop_at(mini(keys.size()-1,floori(_rand(row)*keys.size())))
+			var key:String=keys.pop_at(0 if consumable and keys[0]=="size" else mini(keys.size()-1,floori(_rand(row)*keys.size())))
 			if not body.can_edit_parameter(key):continue
 			if source.is_empty() and not world.wand_policy.authorize(world.actor,body,world.actor.location_id,world.projection,world.access,world.parameters,key,world.MEADOW_HACK_REACH):continue
 			var field:Dictionary=world.parameters.get_spec(body.record.category,key).duplicate()
@@ -789,6 +918,10 @@ func _wand_chaos(row:Dictionary,source:Dictionary={})->bool:
 			var after:=float(body.get_parameter(key))
 			if is_equal_approx(before,after):continue
 			if key=="size":world._retarget_wand_size(body,after,before)
+			if consumable and is_instance_valid(world.remote):
+				# Color changes belong to the same actual persistent item;
+				# this approved anomaly is not a fake overlay or Remote rain.
+				world.remote.apply_color(body,_rand(row))
 			field.value=after
 			_show_hack_panel(body,field,before,after,changed)
 			changed+=1
@@ -869,10 +1002,9 @@ func _present_hack_panels(dt:float)->void:
 # A corrupted gravity gun emits a wide physical field: on alternating
 # pulses all visible, loose movable objects pull inward or scatter outward.
 # The same wall, body, mass and impulse rules still govern every object.
-func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
+func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 	if world.world_clock.scale()<=0.:return false
 	if source.is_empty() and (not world.observer.luna_eyes_open or world.actor.is_attached() or world.actor.has_passenger()):return false
-	var spread:=int(row.seed)%2==0
 	var fired:=false
 	var actor:Body=world.actor
 	var viewport:Rect2=world.get_viewport_rect()
@@ -888,8 +1020,9 @@ func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
 		if outward.is_zero_approx():outward=Vector2.from_angle(_rand(row)*TAU)
 		var heading:=outward.rotated(lerpf(-.55,.55,_rand(row))) if spread else -outward
 		var mass:=body._total_mass()
-		var impulse:=heading*lerpf(93.,170.,_rand(row))*minf(mass,2.4)
-		var vertical:=lerpf(23.,45.,_rand(row))*minf(mass,2.4)
+		var desired:=heading*lerpf(240.,390.,_rand(row))
+		var impulse:Vector2=(desired-body._impulse_velocity).limit_length(460.)*minf(mass,2.4)
+		var vertical:=lerpf(58.,105.,_rand(row))*minf(mass,2.4) if spread else lerpf(23.,45.,_rand(row))*minf(mass,2.4)
 		if body.apply_impulse(impulse,vertical):
 			affected_body(body.entity_id)
 			fired=true
@@ -911,7 +1044,7 @@ func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
 		var outward:Vector2=origin.direction_to(item.point)
 		if outward.is_zero_approx():outward=Vector2.from_angle(_rand(row)*TAU)
 		var heading:=outward.rotated(lerpf(-.55,.55,_rand(row))) if spread else -outward
-		if world.loose_tools.push(world,id,heading*lerpf(93.,170.,_rand(row)),lerpf(115.,165.,_rand(row))):
+		if world.loose_tools.push(world,id,heading*lerpf(190.,260.,_rand(row))-Vector2(world.loose_tools.velocities.get(id,Vector2.ZERO)),lerpf(115.,165.,_rand(row))):
 			_affected_bursts[tool_key(id)]=true
 			_trigger_burst(tool_key(id),art)
 			fired=true
@@ -938,14 +1071,17 @@ func tick(dt:float)->void:
 			states.erase(key)
 			continue
 		var elapsed:=clock
+		var id:=key.trim_prefix(TOOL_PREFIX) if row.kind=="tool" else ""
+		if row.has("sequence") and not _scene_available(id):_finish_scene(id,row)
 		if row.kind=="luna" and body==world.actor:elapsed=personal*body.local_time_scale()
 		if elapsed<=0.:continue
 		row.remaining=maxf(0.,float(row.remaining)-elapsed)
 		if row.has("lift_remaining"):row.lift_remaining=maxf(0.,float(row.lift_remaining)-elapsed)
 		if float(row.remaining)<=0.:
+			if row.has("sequence"):_finish_scene(id,row)
 			if row.kind!="luna" or _restore_luna(body,row):states.erase(key)
 			continue
-		row.delay=maxf(0.,float(row.delay)-elapsed)
+		row.delay=maxf(0.,float(row.delay)-(dt if id=="hourglass" and row.has("sequence") else elapsed))
 		if row.delay>0.:continue
 		var pacing:=_rand(row)
 		row.delay=lerpf(1.05,2.15,pacing/.32) if row.kind=="tool" and pacing<.32 else lerpf(DELAY_MIN,DELAY_MAX,pacing)
@@ -954,6 +1090,7 @@ func tick(dt:float)->void:
 		if row.kind=="luna":changed=_luna_pulse(body,row)
 		elif row.kind=="tool":changed=_tool_pulse(key.trim_prefix(TOOL_PREFIX),row)
 		if changed:actions[key]=int(actions.get(key,0))+1
+		elif row.has("sequence"):row.delay=.22 # Retry a briefly busy physical emitter, preserving the phase.
 		if world.history_jump_pending:break
 
 func affected_body(identity:String)->void:
@@ -1045,11 +1182,27 @@ func _visible_art(art:Variant)->bool:
 	return is_instance_valid(art) and art is Sprite2D and art.is_visible_in_tree() and art.texture!=null and world.get_viewport_rect().grow(12.).intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art))
 
 func present(dt:float)->void:
-	prism_echo_remaining=maxf(0.,prism_echo_remaining-dt)
+	var prism_state:Dictionary=states.get(tool_key("prism"),{}).get("sequence",{})
+	var optical:=ground_source("prism",true) if not prism_state.is_empty() else {}
+	if not optical.is_empty():
+		prism_echo=optical
+		prism_echo.zoom=clampf(.46*float(prism_state.owned)/float(prism_state.base),.34,.66)
+		prism_echo_remaining=1.3
+	else:prism_echo_remaining=maxf(0.,prism_echo_remaining-dt)
 	_present_hack_panels(dt)
 	_present_book(dt)
 	if geometry.is_empty() and states.is_empty() and _bursts.is_empty() and _hud_bursts.is_empty():return
-	for material:ShaderMaterial in _tears.values():material.set_shader_parameter("tick",_clock)
+	for id:String in _tears:
+		var material:ShaderMaterial=_tears[id]
+		material.set_shader_parameter("tick",_clock)
+		var art:Node2D=_tear_art[id]
+		var index:=int(floor(_clock*14.))%23
+		var burst:=index in [3,4,5,12,13,19]
+		material.set_shader_parameter("glitch_gain",.84 if burst else 0.)
+		var offsets:=[Vector2(3,-1),Vector2(-4,1),Vector2(1,-3),Vector2(-2,2)]
+		art.position=geometry[id].point+(offsets[index%offsets.size()] if burst else Vector2.ZERO)
+		art.get_child(0).position=Vector2(-4.2,-1.2) if burst else Vector2(-1.6,-.6)
+		art.get_child(1).position=Vector2(3.8,1.6) if burst else Vector2(1.6,.6)
 	# The tear is the only white-noise surface. Actual bodies retain their
 	# original art and transform, except for the brief shared cel capture.
 	for key:String in _bursts.keys():

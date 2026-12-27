@@ -4,7 +4,7 @@ extends RefCounted
 ## cross-gap artifact recovery is implemented. No Entity or HUD duplicate.
 const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
-const MAX_SPEED:=170.
+const MAX_SPEED:=260.
 const FOOT:=9.
 const HEAD:=12.
 const MASS:=1.0

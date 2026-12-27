@@ -76,6 +76,12 @@ func drop(id:String):
 func pick(id:String):
 	await ready()
 	if w.rift.states.has(Rift.tool_key(id)):w.rift.states[Rift.tool_key(id)].delay=5.
+	# Real moving emitters cannot be grabbed while up in the air; let the
+	# existing drop integrator finish before the real pickup gesture.
+	for i in hz*4:
+		var drop=w._wand_drop_motion if id=="wand" else w._showcase_ground[id].drop
+		if drop.grounded:break
+		await physics_frame
 	var art:Sprite2D=w.rift._tool_art(id)
 	assert(is_instance_valid(art),id)
 	var physical:Vector2=w.projection.ground_position if id=="wand" else w._showcase_ground[id].point
@@ -145,20 +151,26 @@ func _test():
 	var count:Dictionary=w.rift.actions.duplicate()
 	for id in ["compass","hourglass","gravity-gun"]:arm(id)
 	await frames(.4)
-	assert(u.gravity_index!=gravity and w.world_clock.scale()!=pace and w.rift.actions.get(Rift.tool_key("gravity-gun"),0)>count.get(Rift.tool_key("gravity-gun"),0))
+	assert(u.gravity_index==gravity and w.rift.compass_field() and w.world_clock.scale()!=pace and w.rift.actions.get(Rift.tool_key("gravity-gun"),0)>count.get(Rift.tool_key("gravity-gun"),0))
 	assert(donut._impulse_velocity.length()>0. or donut.position.distance_to(Vector2(5120,390))>1.)
 	print("GROUND ACTION compass, hourglass, gravity-gun together FRAME ",Engine.get_process_frames())
 	w.hud.bag_open=true
 	gravity=u.gravity_index
+	var compass_actions:int=w.rift.actions.get(Rift.tool_key("compass"),0)
 	arm("compass")
-	await frames(.3)
-	assert(w.hud.bag_open and u.gravity_index!=gravity)
+	await frames(.5)
+	assert(w.hud.bag_open and u.gravity_index==gravity and w.rift.actions.get(Rift.tool_key("compass"),0)>compass_actions)
 	w.hud.bag_open=false
 	u.gravity_index=0
-	w.world_clock.set_pace_scale(1.)
+	# Finish the exercised mixed scene before moving to 16 independent
+	# test subjects; no unrelated pulses while the fixture is reset.
 	for id in ["compass","hourglass","gravity-gun"]:
-		w.rift.states[Rift.tool_key(id)].delay=5.
-		await pick(id)
+		var row:Dictionary=w.rift.states[Rift.tool_key(id)]
+		w.rift._finish_scene(id,row)
+		row.delay=5.
+	w.world_clock.set_pace_scale(1.)
+	await frames(1.3)
+	for id in ["compass","hourglass","gravity-gun"]:await pick(id)
 	# Recovered but unselected infected tool must not act.
 	assert(w.hud.active_tool()=="time-button")
 	var dormant:int=w.rift.actions.get(Rift.tool_key("compass"),0)

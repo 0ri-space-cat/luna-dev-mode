@@ -150,8 +150,7 @@ static func valid_gravity_groups(value:Variant)->bool:
 func gravity_for(group:String,point:=Vector2.INF,height:=0.)->float:
 	if not gravity_groups.get(group,false):return 1.
 	if view.rift.compass_field(point,height):
-		if view.rift.compass_lifting():return -.5
-		return float(Mountain.STRENGTHS[gravity_index])
+		return view.rift.compass_multiplier()
 	return float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
 
 func gravity_group(body:SkeletonElevationBody2D)->String:
