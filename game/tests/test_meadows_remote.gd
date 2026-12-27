@@ -155,14 +155,19 @@ func _test() -> void:
 	assert(at.is_finite(),"Find a reachable unoccupied dry location for the donut")
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
 	_key(world,KEY_ENTER)
-	assert(remote.mode.is_empty(),"one Enter must not expose the hidden printer")
+	assert(remote.mode.is_empty(),"Enter over an existing creature must not expose the printer")
 	_pointer(world,screen)
 	_key(world,KEY_Q)
 	_key(world,KEY_Q,false)
-	assert(remote.mode.is_empty(),"short Q in empty space is not the printer")
-	_key(world,KEY_Q)
-	for frame in 100:await physics_frame
-	_key(world,KEY_Q,false)
+	assert(remote.mode.is_empty() and is_instance_valid(remote.fx),"Q in empty space recolors Luna")
+	assert(not remote.painted_hues.has(world.actor.entity_id))
+	remote.fx.advance(remote.fx.paint_time()+.01)
+	assert(remote.painted_hues.has(world.actor.entity_id))
+	assert(world.moon._sprite.material.get_shader_parameter("remote_pigment_enabled"))
+	remote.fx.advance(2.0)
+	await process_frame
+	await process_frame
+	_key(world,KEY_ENTER)
 	assert(remote.mode == "spawner" and remote.ui.submit.disabled and remote.unlocked_props().is_empty())
 	remote.begin_placement("DONUT")
 	assert(remote.mode == "spawner" and not remote.ghost.visible)
@@ -189,9 +194,7 @@ func _test() -> void:
 	assert(sample.stowed and world.hud.items[bag_slot] == "DONUT")
 	world.hud.bag_open = false
 	_pointer(world,screen)
-	_key(world,KEY_Q)
-	for frame in 100:await physics_frame
-	_key(world,KEY_Q,false)
+	_key(world,KEY_ENTER)
 	assert(remote.mode == "spawner" and remote.ui.item_list.visible and remote.ui.status.text == "Съедобный пончик. Одна порция.")
 	assert(not world._fx.visible and world.pause_world.mode.is_empty())
 	assert(remote.ui.submit.text == "Создать" and remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
@@ -320,5 +323,5 @@ func _test() -> void:
 		await _capture("04 — Галерея, вкладка зелий.png")
 	world.queue_free()
 	await process_frame
-	print("MEADOWS REMOTE OK: wand size/body, common Luna lines, LMB draft/cancel/apply, Q recolor, hidden Q hold/placement/donut")
+	print("MEADOWS REMOTE OK: wand size/body, common Luna lines, LMB draft/cancel/apply, Q recolor, self Q, Enter printing/placement/donut")
 	quit(0)

@@ -11,6 +11,7 @@ static func kind(body:Node,art:Sprite2D)->String:
 	if art is Visual and not art.coat_masks.is_empty():
 		if body.record.category=="fox" and not art.coat_mask_has_trim:return "fox"
 		if body.record.category=="turtle" and art.coat_mask_has_trim:return "turtle"
+	if body.record.category=="player" and art.get_parent().has_method("set_remote_pigment"):return "hero"
 	var mat:=art.material as ShaderMaterial
 	if body.record.category=="emot" and mat!=null and mat.shader==EMOT:return "emot"
 	if body.record.category in ["food","drink","prop"] and body.get_meta(&"loose_art",null)==art and (art.material==null or (mat!=null and mat.shader==SPRITE)):return "pigment"
@@ -44,6 +45,9 @@ static func apply(body:Node,art:Sprite2D,value:float)->bool:
 			if value<0:return art.set_coat_palette(&"original")
 			var sw:=Turtle.spectrum_at(value)
 			return art.set_coat_palette_mix(sw.from,sw.to,sw.t)
+		"hero":
+			art.get_parent().set_remote_pigment(value>=0.0,wheel_hue(maxf(0.0,value)))
+			return true
 		"pigment","emot":
 			configure_pigment(art.material as ShaderMaterial,value)
 			return true

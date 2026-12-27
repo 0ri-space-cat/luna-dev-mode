@@ -61,6 +61,8 @@ var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
 var _fall_palette := ShaderMaterial.new()
 var _native_pose := ShaderMaterial.new()
+var _remote_enabled:=false
+var _remote_hue:=0.0
 var _east_cast_cels: Array[Texture2D] = []
 var _facing_casts: Dictionary = {}
 var palette := Palette.new()
@@ -115,6 +117,17 @@ func _ready() -> void:
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
+func set_remote_pigment(enabled:bool,hue:float)->void:
+	_remote_enabled=enabled
+	_remote_hue=hue
+	for material in [palette.pose_material,_fall_palette,_native_pose]:
+		_configure_remote(material)
+	if _hover_palette!=null:_configure_remote(_hover_palette.pose_material)
+
+func _configure_remote(material:ShaderMaterial)->void:
+	material.set_shader_parameter("remote_pigment_enabled",_remote_enabled)
+	material.set_shader_parameter("remote_pigment_hue",_remote_hue)
+
 func _physics_process(_dt:float)->void:
 	# The shadow belongs to the real highest support below the feet, not the
 	# base painting. Detached desktop/UI presentations have no world support.
@@ -153,6 +166,7 @@ func show_weightless(dt: float, lift: float) -> void:
 			cel.filter_clip = true
 			_hover_cels.append(cel)
 		_hover_palette = Palette.new()
+		_configure_remote(_hover_palette.pose_material)
 		_hover_palette.pose_material.set_shader_parameter("vortex_hair",true)
 	_hover_clock += dt
 	var bob := sin(_hover_clock * 3.0)

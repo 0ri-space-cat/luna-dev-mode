@@ -420,7 +420,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		var painted:Variant=d.remote.get("painted",{})
 		if not painted is Dictionary:return false
 		for id in painted:
-			if not ids.has(id) or ids[id].category not in ["food","drink","prop","fox","turtle","emot"] or not number(painted[id],0,1):return false
+			if not ids.has(id) or ids[id].category not in ["food","drink","prop","fox","turtle","emot","player"] or not number(painted[id],0,1):return false
 	for id in ids:
 		for spec in [["BREWED_VIAL_",d.brew_serial],["CATALOG_",d.summon_serial],["REMOTE_",d.remote.get("created",0)]]:
 			if id.begins_with(spec[0]):

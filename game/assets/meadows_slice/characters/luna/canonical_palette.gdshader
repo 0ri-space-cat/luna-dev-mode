@@ -2,6 +2,7 @@ shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
+#include "res://assets/meadows_slice/fx/remote_pigment.gdshaderinc"
 render_mode unshaded;
 uniform vec3 meadow_ambient = vec3(1.0);
 uniform vec2 cel_y = vec2(0.0, 620.0);
@@ -265,7 +266,7 @@ void fragment() {
 		}
 	}
 	COLOR = c;
-	COLOR.rgb = rain_mix(COLOR.rgb, UV) * meadow_ambient;
+	COLOR.rgb = rain_mix(remote_hero_pigment(COLOR.rgb), UV) * meadow_ambient;
 	if (portal_floor_clip) {
 		float x = (portal_world.x - portal_center.x) / portal_radii.x;
 		float rim_y = portal_center.y + portal_radii.y * sqrt(max(0.0, 1.0 - x*x));

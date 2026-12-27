@@ -1866,7 +1866,6 @@ func _notification(what: int) -> void:
 		if bag_traveler.active():actor.direction=Vector2.ZERO
 		if is_instance_valid(click_walk):click_walk.cancel()
 		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
-		if is_instance_valid(remote):remote.cancel_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 		_clear_target_preview()
 		_clear_self_hold()

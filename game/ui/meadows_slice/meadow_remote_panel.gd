@@ -272,9 +272,10 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sample = ShaderMaterial.new()
-	_sample.shader = TargetPaint.EMOT if paint_kind=="emot" else (TargetPaint.SPRITE if paint_kind=="pigment" else COAT)
+	_sample.shader = TargetPaint.EMOT if paint_kind=="emot" else (TargetPaint.SPRITE if paint_kind in ["pigment","hero"] else COAT)
 	if paint_kind=="emot":_sample.set_shader_parameter(&"phase",preview_phase)
-	if paint_kind not in ["pigment","emot"]:
+	if paint_kind=="hero":_sample.set_shader_parameter("hero_preview",true)
+	if paint_kind not in ["pigment","emot","hero"]:
 		_sample.set_shader_parameter(&"coat_mask",mask)
 		_sample.set_shader_parameter(&"coat_mask_has_trim",paint_kind=="turtle")
 	_preview.material = _sample
@@ -370,7 +371,7 @@ func _knob(tone: Color) -> Texture2D:
 func _sync_sample() -> void:
 	var sw := Hue.sample(maxf(_draft_hue,0))
 	var enabled := _draft_hue >= 0
-	if _paint_kind in ["pigment","emot"]:
+	if _paint_kind in ["pigment","emot","hero"]:
 		TargetPaint.configure_pigment(_sample,_draft_hue)
 	else:
 		_sample.set_shader_parameter(&"coat_enabled",enabled)

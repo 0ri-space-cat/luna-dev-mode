@@ -18,7 +18,6 @@ const CATALOG: Array[Dictionary] = [
 	{"id":"ALC-R12","category":"Зелья","label":"Зелье лечения","art":VIAL_ICON,"description":"Лечит и постепенно восстанавливает здоровье."}
 ]
 const MAX_CREATED := 18
-const SPAWN_HOLD:=1.35
 const FREE_AIM_SLOP:=24.0
 const PROP_ART_OFFSET := Vector2(0,-14)
 const PROP_ART_EDGE := 37.0
@@ -39,9 +38,6 @@ var painted_hues: Dictionary={}
 var _painted_art: Dictionary={}
 var _target_body: Body
 var _target_art: Sprite2D
-var _hold_age:=-1.0
-var _hold_anchor:=Vector2.INF
-var _hold_actor: Body
 
 func setup(owner_view: Node, hud_layer: CanvasLayer) -> void:
 	view = owner_view
@@ -84,9 +80,9 @@ func _can_use() -> bool:
 	return view._can_use_scene_controls() and not view.actor.stowed and not view.get_tree().paused and view.hud.active_tool()=="remote" and view.tool_is_carried("remote") and not view.hud.catalog_open and view._drag_id.is_empty() and view.observer.luna_eyes_open and not view._underside_figure_active and not (view.hud.bag_open and view._selected_pocket())
 
 func _available(body: Body,art: Sprite2D)->bool:
-	if not is_instance_valid(body) or body==view.actor or body.stowed or body.is_carried() or body._rider!=null or not body.is_visible_in_tree() or body.has_meta(&"antimemetic_fixed") or not view._body_reachable(body):return false
+	if not is_instance_valid(body) or body.stowed or body.is_carried() or body._rider!=null or not body.is_visible_in_tree() or body.has_meta(&"antimemetic_fixed") or (body!=view.actor and not view._body_reachable(body)):return false
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.self_modulate.a<=.001:return false
-	if body.record.category in ["fox","turtle","emot"] and not body.get_parameter("alive"):return false
+	if body.record.category in ["player","fox","turtle","emot"] and not body.get_parameter("alive"):return false
 	if body.record.category=="emot" and not view.utility_artifacts.antimemetic.can_perceive(body):return false
 	return not TargetPaint.kind(body,art).is_empty()
 
@@ -115,20 +111,15 @@ func preview_fox(point:Vector2)->Body:return preview_target(point)
 func open_fox(point:Vector2)->bool:return open_target(point)
 
 func _free_aim(p:Vector2)->bool:
-	if not _can_use() or view.hud.bag_open or is_instance_valid(fx) or not p.is_finite() or not get_viewport().get_visible_rect().has_point(p) or not view.hud.hit(p).is_empty() or is_instance_valid(_target_at(p,FREE_AIM_SLOP)):return false
+	if not _can_use() or view.hud.bag_open or is_instance_valid(fx) or is_instance_valid(pending_spawn) or not p.is_finite() or not get_viewport().get_visible_rect().has_point(p) or not view.hud.hit(p).is_empty() or is_instance_valid(_target_at(p,FREE_AIM_SLOP)):return false
 	var at:=_location(p)
 	var height:float=view.actor.motion.elevation
 	return view._can_drop_at(view.actor,at,height) and not view._spawn_is_occupied(at,height)
 
-func cancel_hold()->void:
-	_hold_age=-1.0
-	_hold_anchor=Vector2.INF
-	_hold_actor=null
-
 func busy()->bool:
-	return _hold_age>=0.0 or is_instance_valid(fx) or is_instance_valid(pending_spawn) or has_focus_mode()
+	return is_instance_valid(fx) or is_instance_valid(pending_spawn) or has_focus_mode()
 
-func tick(dt:float)->void:
+func tick(_dt:float)->void:
 	discover_props()
 	for id in painted_hues.keys():
 		var b:=view.entities.get_entity(id) as Body
@@ -139,23 +130,10 @@ func tick(dt:float)->void:
 		var art:Sprite2D=view._visual_for_target(id)
 		if is_instance_valid(art) and int(_painted_art.get(id,0))!=art.get_instance_id():
 			if TargetPaint.apply(b,art,float(painted_hues[id])):_painted_art[id]=art.get_instance_id()
-	if _hold_age<0.0:return
-	var p:Vector2=view._aim_pointer
-	if _hold_actor!=view.actor or not _free_aim(p) or p.distance_to(_hold_anchor)>16.0:
-		cancel_hold()
-		return
-	_hold_age+=maxf(0.0,dt)
-	if _hold_age>=SPAWN_HOLD:open_spawn()
 
 func route(event:InputEvent)->bool:
 	var key:Key=KEY_NONE
 	if event is InputEventKey and not event.echo:key=view._event_key(event)
-	if key==Controls.TOOL and not event.pressed and _hold_age>=0.0:
-		cancel_hold()
-		get_viewport().set_input_as_handled()
-		return true
-	if _hold_age>=0.0 and ((event is InputEventKey and event.pressed and not event.echo and key!=Controls.TOOL) or (event is InputEventMouseButton and event.pressed)):
-		cancel_hold()
 	if has_focus_mode():
 		if key==KEY_ESCAPE and event.pressed:
 			cancel()
@@ -172,15 +150,11 @@ func route(event:InputEvent)->bool:
 	if not pointer.is_finite():pointer=get_viewport().get_mouse_position()
 	match key:
 		KEY_ENTER,KEY_KP_ENTER:
-			# The former visible shortcut must not reveal the hidden printer.
-			cancel_hold()
+			open_spawn()
 		Controls.TOOL:
 			var target:=preview_target(pointer)
 			if is_instance_valid(target):randomize_target(target)
-			elif _free_aim(pointer):
-				_hold_age=0.0
-				_hold_anchor=pointer
-				_hold_actor=view.actor
+			elif _free_aim(pointer):randomize_target(view.actor)
 		_:
 			return false
 	get_viewport().set_input_as_handled()
@@ -208,7 +182,6 @@ func open_target(point:Vector2)->bool:
 	if not TargetPaint.prepare(body,art):
 		view.pause_world.finish()
 		return false
-	cancel_hold()
 	view.fire.cancel_windup()
 	mode="appearance"
 	_target_body=body
@@ -279,8 +252,7 @@ func randomize_target(body:Body)->bool:
 func randomize_fox()->bool:return randomize_target(preview_target(view._aim_pointer))
 
 func open_spawn()->bool:
-	if _hold_age<SPAWN_HOLD or _hold_actor!=view.actor or not _free_aim(view._aim_pointer) or not mode.is_empty():return false
-	cancel_hold()
+	if not _free_aim(view._aim_pointer) or not mode.is_empty():return false
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
 	discover_props()
@@ -295,6 +267,12 @@ func paint_snapshot()->Dictionary:
 	return saved
 
 func restore_paint(values:Dictionary)->bool:
+	# The original hero survives an in-place historical restore. Clear a
+	# newer dye before restoring an older snapshot without its color.
+	for id in view.entities.list_ids():
+		var body:=view.entities.get_entity(id) as Body
+		if is_instance_valid(body) and body.record.category=="player" and not values.has(id):
+			TargetPaint.apply(body,view._visual_for_target(id),-1.0)
 	painted_hues.clear()
 	_painted_art.clear()
 	for id in values:
@@ -393,7 +371,6 @@ func _spawn_print(item: String,point: Vector2,height: float) -> void:
 
 
 func cancel() -> void:
-	cancel_hold()
 	_target_body=null
 	_target_art=null
 	var editing := mode == "appearance"

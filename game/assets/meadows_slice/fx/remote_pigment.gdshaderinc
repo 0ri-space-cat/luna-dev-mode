@@ -23,3 +23,12 @@ vec3 remote_pigment(vec3 rgb) {
 	float fit = min(1.0,min((1.0-luma)/pos,luma/neg));
 	return mix(rgb, vec3(luma) + chromatic * fit, gate);
 }
+
+// Hero skin uses warm ochre tones. Preserve them with the same soft gate
+// across every authored pose, rather than washing the entire sprite.
+vec3 remote_hero_pigment(vec3 rgb) {
+	float skin = smoothstep(0.025,0.07,rgb.r-rgb.g)
+		* smoothstep(0.025,0.08,rgb.g-rgb.b)
+		* smoothstep(0.52,0.71,rgb.r);
+	return mix(remote_pigment(rgb),rgb,skin);
+}

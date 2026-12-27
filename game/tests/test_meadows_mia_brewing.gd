@@ -122,9 +122,7 @@ func _test() -> void:
 	var move:=InputEventMouseMotion.new()
 	move.position=screen
 	world._input(move)
-	_key(world,KEY_Q)
-	for frame in 100:await physics_frame
-	_key(world,KEY_Q,false)
+	_key(world,KEY_ENTER)
 	assert(remote.mode=="spawner")
 	remote.begin_placement(HEAL)
 	assert(remote.place_at(screen))
