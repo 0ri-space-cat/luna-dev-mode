@@ -25,6 +25,12 @@ var _emots_seen := false
 var _emots_tab := false
 var _selected_id := ""
 var _art_rect := Rect2()
+const RiftUI=preload("res://scripts/meadows/meadow_rift_ui.gd")
+var _rift:=RiftUI.new()
+var rift_visual:=false
+var rift_page_id:=""
+var _rift_text:=""
+
 
 
 func _ready() -> void:
@@ -66,6 +72,7 @@ func _ready() -> void:
 ## Each record: {id, label, encountered, emot?, icon?:Texture2D, portrait?:Texture2D,
 ## description?:String, traits?:Array[String]}. No UI action changes the encounter ledger.
 func present(records: Array, emots_seen: bool = false) -> void:
+	set_rift_visual(false,0.)
 	_records.clear()
 	_emots_seen = emots_seen
 	var known := {}
@@ -197,6 +204,47 @@ func _refresh() -> void:
 		for trait_text: Variant in traits:
 			if trait_text is String and not trait_text.strip_edges().is_empty():
 				_desc.add_text("\n· "+trait_text)
+
+
+## Only an opened real book flickers. Keep the chosen page and the encounter
+## ledger intact while the visible page, picture and text are temporarily bad.
+func set_rift_visual(enabled:bool,dt:float)->void:
+	enabled=enabled and visible and not _records.is_empty()
+	if not enabled:
+		if rift_visual:
+			rift_visual=false
+			rift_page_id=""
+			_portrait.material=null
+			_rift.reset()
+			_refresh()
+		return
+	if not rift_visual:
+		rift_visual=true
+		_rift.reset()
+		_portrait.material=_rift.material
+	var known:Array[Dictionary]=[]
+	for row in _records:
+		if bool(row.get("emot",false))==_emots_tab:known.append(row)
+	if known.is_empty():return
+	var previous:=_rift.cel
+	if _rift.tick(dt,known.size()):
+		var record:Dictionary=known[_rift.index]
+		rift_page_id=str(record.id)
+		_portrait.texture=record.get("portrait") as Texture2D
+		_portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if _portrait.texture==null:
+			_portrait.texture=record.get("icon") as Texture2D
+			_portrait.stretch_mode=TextureRect.STRETCH_KEEP_CENTERED
+		_rift_text=str(record.get("label",""))+"\n"+str(record.get("description",""))
+		for trait_text in record.get("traits",[]):
+			_rift_text+="\n· "+str(trait_text)
+		for button:Node in _entries.get_children():
+			if button is Button:_skin_button(button,button.text==str(record.get("label","")))
+		previous=-1
+	if previous!=_rift.cel:
+		_desc.clear()
+		_desc.add_text(_rift.scrub(_rift_text))
+		_portrait.material=_rift.material
 
 
 func _add_tab(caption: String, emots: bool) -> void:

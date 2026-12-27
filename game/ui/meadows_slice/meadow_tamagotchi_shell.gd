@@ -73,6 +73,16 @@ var _middle_meter_title: Label
 var _room_wash: GradientTexture2D
 var _window_glow: GradientTexture2D
 var _pad_glow: GradientTexture2D
+const RiftUI=preload("res://scripts/meadows/meadow_rift_ui.gd")
+var _rift:=RiftUI.new()
+var rift_visual:=false
+var rift_page_id:=""
+var _rift_ghost:TextureRect
+var _rift_display_values:=[0.0,0.0,0.0]
+var _rift_real_alpha:=1.0
+var _rift_real_heading:=""
+var _rift_display_heading:=""
+
 
 
 func _ready() -> void:
@@ -93,6 +103,13 @@ func _ready() -> void:
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rift_ghost=TextureRect.new()
+	_place(_rift_ghost,Rect2(115,100,219,177))
+	_rift_ghost.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_rift_ghost.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_rift_ghost.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_rift_ghost.material=_rift.material
+	_rift_ghost.hide()
 	_pet_modules = HBoxContainer.new()
 	_pet_modules.mouse_filter = Control.MOUSE_FILTER_PASS
 	_pet_modules.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -171,6 +188,7 @@ func present(pet_name: String, portrait: Texture2D = null, satiety := 0.0, mood 
 		health := 1.0, can_create := false) -> void:
 	if not is_node_ready():
 		return
+	set_rift_visual(false,0.,[])
 	_capsule_mode = false
 	_apply_room_theme("solar")
 	close_palette()
@@ -351,6 +369,50 @@ func update_meters(health: float, satiety: float, mood: float) -> void:
 	queue_redraw()
 
 
+## The cartridge lies to the viewer; never touch its actual pet/meters.
+func set_rift_visual(enabled:bool,dt:float,records:Array)->void:
+	enabled=enabled and visible
+	if not enabled:
+		if rift_visual:
+			rift_visual=false
+			rift_page_id=""
+			_rift.reset()
+			_rift_ghost.hide()
+			_portrait.self_modulate.a=_rift_real_alpha
+			_heading.text=_rift_real_heading
+			queue_redraw()
+		return
+	if not rift_visual:
+		rift_visual=true
+		_rift.reset()
+		_rift_real_alpha=_portrait.self_modulate.a
+		_rift_real_heading=_heading.text
+		_portrait.self_modulate.a=0.
+		_rift_ghost.show()
+	var choices:Array[Dictionary]=[]
+	if _portrait.texture!=null:choices.append({"id":"CURRENT","portrait":_portrait.texture,"label":_rift_real_heading})
+	for row in records:
+		if row is Dictionary and row.get("encountered",false) and not row.get("emot",false):
+			var image:Texture2D=row.get("portrait",row.get("icon")) as Texture2D
+			if image!=null:choices.append({"id":str(row.get("id","")),"portrait":image,"label":str(row.get("label",""))})
+	if choices.is_empty():return
+	var prior:=_rift.cel
+	if _rift.tick(dt,choices.size()):
+		var selected:Dictionary=choices[_rift.index]
+		rift_page_id=str(selected.id)
+		_rift_display_heading=str(selected.label)
+		_rift_ghost.texture=_trim(selected.portrait)
+		for i in 3:_rift_display_values[i]=_rift.rng.randf_range(.04,1.)
+		prior=-1
+	_rift_ghost.position=_portrait.position
+	_rift_ghost.size=_portrait.size
+	_rift_ghost.flip_h=_portrait.flip_h if rift_page_id=="CURRENT" else false
+	_rift_ghost.flip_v=_portrait.flip_v if rift_page_id=="CURRENT" else false
+	if prior!=_rift.cel:
+		_heading.text=_rift.scrub(_rift_display_heading) if _rift.cel%3==1 else _rift_display_heading
+		queue_redraw()
+
+
 func _fit() -> void:
 	var viewport := get_viewport_rect().size
 	var box := (OCCUPIED_CAPSULE if _occupied else EMPTY_CAPSULE) if _capsule_mode else FULL
@@ -471,7 +533,7 @@ func _draw() -> void:
 	draw_circle(Vector2(0,-23),69,_room_color(11),true,-1,true)
 	draw_set_transform(Vector2.ZERO)
 
-	var values := [_health,_satiety,_mood]
+	var values := _rift_display_values if rift_visual else [_health,_satiety,_mood]
 	var surfaces := _meter_surfaces()
 	for i in values.size():
 		var x := 27 + 215*i
@@ -482,3 +544,6 @@ func _draw() -> void:
 		fill.size.x *= values[i]
 		if fill.size.x > 0.0:
 			draw_style_box(Warm.plate(METER_TONES[i],Color.TRANSPARENT,mini(4,floori(fill.size.x*.5)),0),fill)
+		if rift_visual:
+			var digits:="%03d%%"%roundi(float(values[i])*100.)
+			draw_string(Warm.PIXEL,Vector2(x+144,354),digits,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#963b98"))

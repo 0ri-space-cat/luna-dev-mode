@@ -8,7 +8,6 @@ const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const WandPair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Tools=preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Editor=preload("res://ui/meadows_slice/meadow_editor.gd")
-const Bestiary=preload("res://ui/meadows_slice/meadow_bestiary_panel.gd")
 const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 const TearShader=preload("res://assets/meadows_slice/fx/rift_noise.gdshader")
 const DURATION:=60.0
@@ -30,9 +29,6 @@ var _affected_bursts:Dictionary={}
 var _hud_bursts:Dictionary={}
 var _hud_last_pulse:Dictionary={}
 var _hack_panels:Array[Dictionary]=[]
-var _book_echo:Control
-var _book_age:=0.0
-var _book_ground:=false
 var prism_echo:Dictionary={}
 var prism_echo_remaining:=0.0
 var _last_pulse:Dictionary={}
@@ -852,13 +848,10 @@ func _capsule_chaos(row:Dictionary,screen:Vector2)->bool:
 		if capsule.use(aim):return true
 	return false
 
-func _care_chaos(row:Dictionary,source:Dictionary={})->bool:
-	var u=world.utility_artifacts
-	var actions:Array=["play","wash","sleep","treat"]
-	while not actions.is_empty():
-		var action:String=actions.pop_at(floori(_rand(row)*actions.size()))
-		if u.apply_pet_care(action,source):return true
+func _care_chaos(_row:Dictionary,_source:Dictionary={})->bool:
+	# Presentation-only: no action from an unopened Tamagotchi.
 	return false
+
 
 # Every physically eligible participant receives a random compatible
 # implemented module from the full runtime catalog, not the held inventory.
@@ -894,65 +887,21 @@ func _scanner_chaos(row:Dictionary,source:Dictionary={})->bool:
 				break
 	return count>0
 
-func _bestiary_chaos(row:Dictionary,ground:=false)->bool:
-	var u=world.utility_artifacts
-	u._observe_fauna()
-	var records:Array=u._encountered.values()
-	if records.is_empty():return false
-	_clear_book()
-	var book:=Bestiary.new()
-	u.field_guide.get_parent().add_child(book)
-	book.present(records,false)
-	var known:Array=book._records
-	if known.is_empty():
-		book.queue_free()
-		return false
-	book._selected_id=known[floori(_rand(row)*known.size())].id
-	book._refresh()
-	book._close.release_focus()
-	book.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	book.size=world.get_viewport_rect().size
-	book.scale=Vector2.ONE*.5
-	book.modulate.a=.78
-	book.z_index=8
-	_disable_panel_input(book,false)
-	book.process_mode=Node.PROCESS_MODE_DISABLED
-	_book_echo=book
-	_book_ground=ground
-	_book_age=0.
-	_position_book()
-	return true
-
-func _position_book()->void:
-	if not is_instance_valid(_book_echo):return
-	var viewport:Vector2=world.get_viewport_rect().size
-	var extent:Vector2=_book_echo._book.size*_book_echo.scale
-	var origin:Vector2=world.luna_screen()
-	if _book_ground:
-		var source:=ground_source("bestiary")
-		if not source.is_empty():origin=world.get_viewport().get_canvas_transform()*(Vector2(source.point)-Vector2(0,source.height+30.))
-	# Keep the real book off the top vitals, minimap and bottom tool slot.
-	# Anchor beside the source, not on top of Luna's face.
-	var hero_rect:Rect2=world._hack_pick_rect(world.actor)
-	var left:=minf(origin.x-extent.x-38.,hero_rect.position.x-extent.x-20.)
-	var right:=maxf(origin.x+52.,hero_rect.end.x+20.)
-	var x:=right if right+extent.x<viewport.x-15. else left
-	var y:=clampf(origin.y-extent.y*.42,155.,maxf(155.,viewport.y-extent.y-108.))
-	var top:=Vector2(clampf(x,12.,maxf(12.,viewport.x-extent.x-12.)),y)
-	_book_echo.position=top-_book_echo._book.position*_book_echo.scale
+func _bestiary_chaos(_row:Dictionary,_ground:=false)->bool:
+	return false # never spawn a second book out in the world
 
 func _clear_book()->void:
-	if is_instance_valid(_book_echo):_book_echo.queue_free()
-	_book_echo=null
+	if is_instance_valid(world.utility_artifacts):
+		world.utility_artifacts.field_guide.set_rift_visual(false,0.)
+		world.utility_artifacts.tama_shell.set_rift_visual(false,0.,[])
 
 func _present_book(dt:float)->void:
-	if not is_instance_valid(_book_echo):return
-	_book_age+=dt
-	if _book_age>1.3 or not world.pause_world.mode.is_empty() or (not _book_ground and world.hud.active_tool()!="bestiary") or (_book_ground and ground_source("bestiary").is_empty()):
-		_clear_book()
-		return
-	_position_book()
-	_book_echo.modulate.a=.78*(1.-smoothstep(.85,1.3,_book_age))
+	var u=world.utility_artifacts
+	if not is_instance_valid(u):return
+	var guide_active:bool=u.field_guide.visible and world.hud.active_tool()=="bestiary" and world.tool_is_carried("bestiary") and contaminated_identity("bestiary")
+	var tama_active:bool=u._tama_open and u.tama_shell.visible and world.hud.active_tool()=="tamagotchi-care" and world.tool_is_carried("tamagotchi-care") and contaminated_identity("tamagotchi-care")
+	u.field_guide.set_rift_visual(guide_active,dt)
+	u.tama_shell.set_rift_visual(tama_active,dt,u._encountered.values() if tama_active else [])
 
 # A glitched wand uses the real parameter gateway, not a bypass of
 # permissions or an invisible UI mutation. Short half-scale editor echoes
