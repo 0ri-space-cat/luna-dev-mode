@@ -1200,6 +1200,12 @@ func camera_subject()->EntityBody:
 	return utility_artifacts.camera_subject() if is_instance_valid(utility_artifacts) else actor
 
 
+func _custom_player_pose(_dt:float)->bool:
+	if is_instance_valid(luna_door) and luna_door.addresses.busy():
+		luna_door.addresses.present_walk()
+		return true
+	return false
+
 func _update_camera() -> void:
 	if is_instance_valid(black_void) and black_void.active:
 		black_void.update_camera()

@@ -1284,14 +1284,14 @@ func present(dt:float)->void:
 	# original art and transform, except for the brief shared cel capture.
 	for key:String in _bursts.keys():
 		var burst:Glitch=_bursts[key]
-		if not world.pause_world.mode.is_empty() or not _visible_art(burst.art) or (not states.has(key) and not _affected_bursts.has(key)):
+		if (key==tool_key("luna-door") and world.luna_door.addresses.busy()) or not world.pause_world.mode.is_empty() or not _visible_art(burst.art) or (not states.has(key) and not _affected_bursts.has(key)):
 			burst.clear()
 			_bursts.erase(key)
 			_last_pulse.erase(key)
 			_affected_bursts.erase(key)
 	for key:String in states:
 		var row:Dictionary=states[key]
-		if float(row.remaining)<=0.:continue
+		if float(row.remaining)<=0. or (key==tool_key("luna-door") and world.luna_door.addresses.busy()):continue
 		var art:Sprite2D
 		if row.kind=="luna":
 			var identity:=key.trim_prefix(BODY_PREFIX)

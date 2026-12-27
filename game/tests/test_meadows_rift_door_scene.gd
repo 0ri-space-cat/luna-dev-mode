@@ -36,10 +36,26 @@ func _test():
 	var ids:Array=w.entities.list_ids()
 	assert(root_location==Region and initial_target==door.ROOM_ID and door.near_home())
 	print("CLIP_BEGIN door ",Engine.get_process_frames())
+	var base_z:int=w.actor.z_index
+	var base_scale:Vector2=w.moon.scale
+	var entry_walk:=false
+	var exit_walk:=false
+	var entry_inside:=false
+	var exit_inside:=false
 	arm("luna-door",1)
 	for i in hz*4:
 		await physics_frame
+		if address.busy():
+			if w.actor.location_id==Region:
+				entry_walk=entry_walk or w.moon.visual_state=="walk"
+				entry_inside=entry_inside or (is_instance_valid(address._foreground) and w.moon.scale.x<base_scale.x*.93)
+			else:
+				exit_walk=exit_walk or w.moon.visual_state=="walk"
+				exit_inside=exit_inside or (is_instance_valid(address._foreground) and w.moon.modulate.a<.99)
+			assert(address._vanishing.is_empty(),"exit must not vanish before walking out")
 		if w.actor.location_id!=Region and not door.running():break
+	assert(entry_walk and exit_walk and entry_inside and exit_inside,str([entry_walk,exit_walk,entry_inside,exit_inside]))
+	assert(w.actor.z_index==base_z and w.moon.scale==base_scale and is_equal_approx(w.moon.modulate.a,1.))
 	assert(w.actor.location_id==Lake.ID and not address.active() and address.ends.is_empty())
 	assert(w.actor.entity_id==id and w.entities.list_ids()==ids)
 	assert(address.nearest().is_empty() and not w.tool_is_carried("luna-door"))

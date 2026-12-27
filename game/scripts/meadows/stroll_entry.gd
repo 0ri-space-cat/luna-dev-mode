@@ -303,7 +303,8 @@ func _physics_process(dt: float) -> void:
 		apply_player_input(drive * _gait)
 		moon.body_visual_size = body.body_size
 		moon.body_squeeze_ratio=body.visual_squeeze_ratio(body.body_size)
-		if Knockdown.active(body):
+		if _custom_player_pose(dt):pass
+		elif Knockdown.active(body):
 			moon.show_knockdown(body,actor.motion.elevation)
 		else:
 			var aim:Vector2=body.get_meta(&"module_aim",Vector2.ZERO)
@@ -316,6 +317,8 @@ func _physics_process(dt: float) -> void:
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
 	_update_camera()
+
+func _custom_player_pose(_dt:float)->bool:return false
 
 func _can_sprint_this_tick(requested: bool, _dt: float) -> bool:
 	return requested

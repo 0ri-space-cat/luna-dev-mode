@@ -194,7 +194,7 @@ func _test():
 	assert(links.set_target(links.ROOT,ID))
 	key(KEY_E)
 	assert(links.busy())
-	await frames(.7)
+	await frames(1.4)
 	assert(not links.busy() and a.location_id==ID and a.motion.elevation==28.)
 	assert(links.ends.size()==1 and links.ends[0].height==28.)
 	assert(links.nearest()==links.ends[0].id)

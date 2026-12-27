@@ -5,7 +5,11 @@ extends RefCounted
 const ROOT:="LUNA_ROOM_DOOR"
 const PREFIX:="LUNA_TEMP_DOOR_"
 const MAX_ENDS:=12
-const PHASE:=.23
+const WALK_IN:=.48
+const CROSS:=.22
+const WALK_OUT:=.55
+const PHASE:=WALK_IN+CROSS+WALK_OUT
+const FRONT=preload("res://assets/meadows_slice/fx/door_foreground.gdshader")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Appearance=preload("res://scripts/meadows/meadow_door_appearance.gd")
@@ -20,6 +24,7 @@ var _vanishing:Array[Dictionary]=[]
 var _root_icon:Sprite2D
 var _root_texture:Texture2D
 var _root_scale:=Vector2.ONE
+var _foreground:Sprite2D
 
 func setup(owner:Node,world:Node)->void:
 	door=owner
@@ -124,8 +129,8 @@ func _solid_threshold(point:Vector2,height:float,location:String)->bool:
 func _arrival_near(row:Dictionary)->Vector3:
 	var a:Body=view.actor
 	var step:=maxf(68.0,a.foot_radius()+42.0)
-	for radius:float in [step,step+24,step+48]:
-		for direction:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN,Vector2.UP,Vector2(-1,1).normalized(),Vector2(1,1).normalized()]:
+	for radius:float in [maxf(105.,step),step+24,step,step+48]:
+		for direction:Vector2 in [Vector2.DOWN,Vector2(-1,1).normalized(),Vector2(1,1).normalized(),Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
 			var point:Vector2=row.point+direction*radius
 			if point.distance_to(a.position)<a.foot_radius()+4.0:continue
 			# Stepping through an address door should leave its own return
@@ -200,9 +205,10 @@ func use(id:String)->bool:
 		new_end=true
 	if not _solid_threshold(target.point,target.height,target.location):return false
 	var landing:=_arrival_near(target)
-	if not landing.is_finite():return false
+	if not landing.is_finite() or not _walk_safe(view.actor,view.actor.position,source.point,source.height):return false
 	trip={"source_id":id,"target":target,"arrival":landing,"new_end":new_end,
-		"source_location":source.location,"body":view.actor,"physics":view.actor.is_physics_processing(),"vanish_exit":vanish and new_end,"arrived":false}
+		"source_location":source.location,"body":view.actor,"physics":view.actor.is_physics_processing(),"vanish_exit":vanish and new_end,"arrived":false,
+		"source":source,"origin":view.actor.position,"base_scale":view.moon.scale,"base_alpha":view.moon.modulate.a,"base_z":view.actor.z_index,"movement":Vector2.ZERO,"distance":0.0,"visual_scale":1.0,"visual_alpha":1.0}
 	age=0.0
 	committed=false
 	view.fire.cancel_windup()
@@ -212,6 +218,8 @@ func use(id:String)->bool:
 	view.utility_artifacts.portals.reset_traveler_trace()
 	if is_instance_valid(view.click_walk):view.click_walk.cancel()
 	door._stop_actor()
+	view.actor.z_index=int(trip.base_z)+1
+	if id==ROOT:_open_root()
 	door._fade.modulate.a=0.0
 	door._fade.show()
 	door._hint.hide()
@@ -276,7 +284,8 @@ func _commit()->bool:
 	if trip.new_end and not _mount(target,trip.source_location):return false
 	var a:Body=view.actor
 	var old:=a.location_id
-	a.position=Vector2(at.x,at.y)
+	trip.arrival=at
+	a.position=target.point
 	a.location_id=target.location
 	a.motion.reset_on_surface(a.position,at.z)
 	a.velocity=Vector2.ZERO
@@ -318,6 +327,69 @@ func _tick_vanishing(dt:float)->void:
 			_vanishing.remove_at(i)
 
 
+func _walk_safe(body:Body,from:Vector2,to:Vector2,height:float)->bool:
+	for t:float in [0.,.25,.5,.75,1.]:
+		var point:=from.lerp(to,t)
+		if not body.motion._has_support(point,height,view._decks,true) or not body.fits_walls_at(point,height,body.foot_radius()) or not body._is_dry(point,height):return false
+	return true
+
+func _front(row:Dictionary,enabled:bool)->void:
+	if is_instance_valid(_foreground):
+		_foreground.hide()
+		_foreground.queue_free()
+		_foreground=null
+	if not enabled:return
+	var art:Sprite2D=row.get("icon")
+	if not is_instance_valid(art):return
+	_foreground=Sprite2D.new()
+	_foreground.texture=door.OPEN
+	_foreground.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_foreground.material=ShaderMaterial.new()
+	_foreground.material.shader=FRONT
+	view.layer.add_child(_foreground)
+	_foreground.global_transform=art.global_transform
+	_foreground.z_index=6
+
+func _walk(point:Vector2,facing:Vector2,scale_factor:float,alpha:float)->void:
+	var body:Body=trip.body
+	var previous:=body.position
+	body.position=point
+	body.motion.reset_on_surface(point,body.motion.elevation)
+	body._sync_projection()
+	trip.movement=facing
+	trip.distance=previous.distance_to(point)
+	trip.visual_scale=scale_factor
+	trip.visual_alpha=alpha
+
+# Called after the normal locomotion painter so the real authored walk cels
+# follow the threshold motion without allowing input or changing body size.
+func present_walk()->void:
+	if not busy():return
+	view.moon.show_pose(trip.movement,trip.distance,false,view.actor.motion.elevation)
+	view.moon.scale=Vector2(trip.base_scale)*float(trip.visual_scale)
+	view.moon.modulate.a=float(trip.base_alpha)*float(trip.visual_alpha)
+	view.moon._hide_contact=true
+	view.moon.queue_redraw()
+
+func _finish_walk(abort:=false)->void:
+	_front({},false)
+	if abort and is_instance_valid(trip.body):
+		var body:Body=trip.body
+		body.position=trip.origin
+		body.motion.reset_on_surface(body.position,trip.source.height)
+		body._sync_projection()
+		if not active():_close_root()
+	view.moon.scale=trip.base_scale
+	view.moon.modulate.a=trip.base_alpha
+	if is_instance_valid(trip.body):trip.body.z_index=trip.base_z
+	view.moon._hide_contact=false
+	view.moon.queue_redraw()
+	view._prev=view.actor.position
+	door._fade.hide()
+	if is_instance_valid(trip.body):trip.body.set_physics_process(trip.physics)
+	if not abort and trip.get("vanish_exit",false) and trip.get("arrived",false):_vanish_end(trip.target)
+	trip.clear()
+
 func tick(dt:float)->void:
 	_tick_vanishing(dt)
 	if not busy():
@@ -325,15 +397,41 @@ func tick(dt:float)->void:
 			if is_instance_valid(row.appearance):row.appearance.tick(dt)
 		return
 	age+=dt
-	if not committed and age>=PHASE:
+	var body:Body=trip.body
+	if not is_instance_valid(body):_finish_walk(true);return
+	var source:Dictionary=trip.source
+	if age<WALK_IN:
+		var t:=clampf(age/WALK_IN,0.,1.)
+		if not _walk_safe(body,trip.origin,source.point,source.height):_finish_walk(true);return
+		var point:Vector2=Vector2(trip.origin).lerp(source.point,smoothstep(0.,1.,t))
+		var fit:=smoothstep(.40,1.,t)
+		_walk(point,(Vector2(source.point)-Vector2(trip.origin)).normalized(),lerpf(1.,.58,fit),1.-smoothstep(.73,1.,t))
+		if t>.57 and not is_instance_valid(_foreground):_front(source,true)
+		door._fade.modulate.a=smoothstep(.78,1.,t)*.9
+		return
+	if not committed:
+		_front({},false)
 		committed=true
-		trip.arrived=_commit() # On rejection source body and old session remain untouched.
-	door._fade.modulate.a=smoothstep(0.0,1.0,clampf(age/PHASE,0.0,1.0)) if not committed else 1.0-smoothstep(0.0,1.0,clampf((age-PHASE)/PHASE,0.0,1.0))
-	if age>=PHASE*2.0:
-		door._fade.hide()
-		if is_instance_valid(trip.body):trip.body.set_physics_process(trip.physics)
-		if trip.get("vanish_exit",false) and trip.get("arrived",false):_vanish_end(trip.target)
-		trip.clear()
+		trip.arrived=_commit()
+		if not trip.arrived:_finish_walk(true);return
+		_front(trip.target,true)
+		_walk(trip.target.point,Vector2.DOWN,.58,0.)
+	var elapsed:=age-WALK_IN
+	if elapsed<CROSS:
+		door._fade.modulate.a=(1.-smoothstep(0.,1.,clampf(elapsed/CROSS,0.,1.)))*.9
+		return
+	door._fade.modulate.a=0.
+	var t:=clampf((elapsed-CROSS)/WALK_OUT,0.,1.)
+	var at:Vector3=trip.arrival
+	var target:Dictionary=trip.target
+	var end:=Vector2(at.x,at.y)
+	var point:Vector2=Vector2(target.point).lerp(end,smoothstep(0.,1.,t))
+	_walk(point,(end-Vector2(target.point)).normalized(),lerpf(.58,1.,smoothstep(.12,.85,t)),smoothstep(0.,.32,t))
+	if t>.36:_front({},false)
+	if age>=PHASE:
+		_finish_walk()
+		view.sync_location_recovery(body)
+		view.reset_player_travel_trace()
 
 func snapshot()->Dictionary:
 	var rows:Array=[]
