@@ -17,6 +17,11 @@ var active:=false
 var remaining:=0.0
 var _origin:=Vector2.ZERO
 var _label:Label
+var _keys:Dictionary={}
+var _checkpoint:Dictionary={}
+var _exceptions:Array[StaticBody2D]=[]
+var _last:=Vector2.ZERO
+var _pace:=1.0
 
 func setup(world:Node)->void:
 	view=world
@@ -61,17 +66,30 @@ func _can_suspend()->bool:
 # an existing transition to finish, but its offending scripts are disabled.
 func tick(dt:float)->bool:
 	if active:
+		if view.pause_world.freed:
+			if _crossed_unloaded_edge():
+				_finish(true)
+				return true
+			var motion:=_movement()
+			var a:Node=view.actor
+			a.direction=motion
+			var travel:float=a.position.distance_to(_last)
+			_last=a.position
+			view.moon.show_pose(motion,travel,false,a.motion.elevation)
+			view.moon.advance_idle(dt,travel<.035)
+			view._update_camera()
 		remaining=maxf(0.0,remaining-dt)
-		if remaining<=0.00001:
-			active=false
-			_label.hide()
-			view.pause_world.finish()
+		if remaining<=0.00001:_finish(false)
 		return true
 	if _pending and _can_suspend():
 		if not view.pause_world.begin(view.Pause.RECOVERY,view.layer,view.actor):return false
 		_pending=false
 		active=true
 		remaining=DURATION
+		_keys.clear()
+		_checkpoint=_safe_checkpoint()
+		_last=view.actor.position
+		_pace=view.actor.world_motion_scale
 		view.click_walk.cancel()
 		view.utility_artifacts.cancel_pull()
 		view.utility_artifacts.time_forward.stop()
@@ -89,6 +107,104 @@ func tick(dt:float)->bool:
 		active_seconds+=dt
 		instability=maxf(0.0,instability-dt*DECAY)
 	return false
+
+func _safe_checkpoint()->Dictionary:
+	var a:Node=view.actor
+	if not a.accepts_player_input() or a.is_attached() or a.has_passenger() or not a.motion.grounded:return {}
+	var room:String=a.location_id
+	if not view.spatial.regions.has(room):return {}
+	var anchor:Vector3=a.emergency_anchor
+	var snapshot:Dictionary=a.motion.snapshot()
+	var previous:=Vector3(snapshot.anchor[0],snapshot.anchor[1],snapshot.anchor[2])
+	for candidate in [Vector3(a.position.x,a.position.y,a.motion.elevation),previous,anchor]:
+		if not candidate.is_finite():continue
+		var point:=Vector2(candidate.x,candidate.y)
+		if view.utility_artifacts.portals._arrival_safe(a,point,candidate.z,1.0,0.0,room):
+			return {"point":point,"height":candidate.z,"room":room}
+	return {}
+
+func _movement()->Vector2:
+	var motion:=Vector2.ZERO
+	for key in _keys:
+		motion+=_direction(key)
+	return motion.limit_length()
+
+func _direction(key:Key)->Vector2:
+	match key:
+		KEY_W,KEY_UP:return Vector2.UP
+		KEY_S,KEY_DOWN:return Vector2.DOWN
+		KEY_A,KEY_LEFT:return Vector2.LEFT
+		KEY_D,KEY_RIGHT:return Vector2.RIGHT
+	return Vector2.ZERO
+
+func clear_input()->void:
+	_keys.clear()
+	if active and view.pause_world.freed:view.actor.direction=Vector2.ZERO
+
+func route(event:InputEvent)->void:
+	if not active or _checkpoint.is_empty() or not event is InputEventKey:return
+	var key:Key=view._event_key(event)
+	var direction:=_direction(key)
+	if direction.is_zero_approx():return
+	if not event.pressed:
+		_keys.erase(key)
+		return
+	if event.echo or _keys.has(key):return
+	_keys[key]=true
+	if not view.pause_world.freed and view.pause_world.resist(direction) and view.pause_world.freed:
+		# Only the region's exterior collision is omitted for the liberated
+		# traveler. Ordinary internal walls and all other bodies stay frozen.
+		var a:Node=view.actor
+		for edge in view.recovery_region_edges.get(_checkpoint.room,[]):
+			if not is_instance_valid(edge) or edge in a.get_collision_exceptions():continue
+			a.add_collision_exception_with(edge)
+			_exceptions.append(edge)
+		a.world_motion_scale=1.0
+
+func _crossed_unloaded_edge()->bool:
+	var a:Node=view.actor
+	if _checkpoint.is_empty() or view.spatial.contains(a.position):return false
+	if not a._is_dry(a.position,a.motion.elevation):return false
+	if a.motion.elevation < -18.0:return true
+	# Zero gravity/flight can leave a real contour without falling. Require
+	# clearance beyond the same physical exterior, not a camera pixel.
+	var region:Dictionary=view.spatial.regions[_checkpoint.room]
+	var outline:PackedVector2Array=region.deck.outline
+	var distance:=INF
+	for i in outline.size():
+		distance=minf(distance,a.position.distance_to(Geometry2D.get_closest_point_to_segment(a.position,outline[i],outline[(i+1)%outline.size()])))
+	return distance>maxf(30.0,a.foot_radius()+8.0)
+
+func _finish(escaped:bool)->void:
+	var a:Node=view.actor
+	var freed:bool=view.pause_world.freed
+	for edge in _exceptions:
+		if is_instance_valid(edge):a.remove_collision_exception_with(edge)
+	_exceptions.clear()
+	if freed and not _checkpoint.is_empty():
+		# The safe pre-breakout contact is the return anchor. No special
+		# visitor is ever left over an unloaded floor when suspension ends.
+		a.position=_checkpoint.point
+		a.motion.reset_on_surface(a.position,_checkpoint.height)
+		a.location_id=_checkpoint.room
+		a.velocity=Vector2.ZERO
+		a._impulse_velocity=Vector2.ZERO
+		a.direction=Vector2.ZERO
+		a.world_motion_scale=_pace
+		a._sync_projection()
+		view.reset_player_travel_trace()
+	_keys.clear()
+	active=false
+	remaining=0.0
+	_label.hide()
+	view.pause_world.finish()
+	if escaped and freed and view.black_void.enter():
+		if not history.is_empty() and history.back().id==serial:history.back()["escaped"]=true
+	elif freed:
+		view._update_camera()
+		view.cam.reset_smoothing()
+		view.cam.force_update_scroll()
+	_checkpoint={}
 
 func present()->void:
 	if active:_label.position=view.get_viewport().get_canvas_transform()*_origin
@@ -114,7 +230,7 @@ static func valid(value:Variant)->bool:
 	var previous_time:=0.0
 	for row in rows:
 		id+=1
-		if not row is Dictionary or row.size()!=4 or not _integer(row.get("id"),id,id) \
+		if not row is Dictionary or row.size() not in [4,5] or (row.size()==5 and row.get("escaped")!=true) or not _integer(row.get("id"),id,id) \
 			or not _number(row.get("time"),previous_time,float(value.active_seconds)) \
 			or not _integer(row.get("cost"),Batch.LIMIT+1,1000000) or not _integer(row.get("scripts"),1,16):return false
 		previous_time=float(row.time)

@@ -203,6 +203,8 @@ const Superposition = preload("res://scripts/meadows/meadow_superposition.gd")
 var superposition:Superposition
 const WhiteVoid = preload("res://scripts/meadows/meadow_white_void.gd")
 var white_void:WhiteVoid
+const BlackVoid=preload("res://scripts/meadows/meadow_black_void.gd")
+var black_void:BlackVoid
 var _known_map_points: Dictionary = {}
 var _tab_clock:=-1.0
 var _self_hold := -1.0
@@ -323,6 +325,9 @@ func _ready() -> void:
 	white_void=WhiteVoid.new()
 	add_child(white_void)
 	white_void.setup(self)
+	black_void=BlackVoid.new()
+	add_child(black_void)
+	black_void.setup(self)
 	var screen_layer:=CanvasLayer.new()
 	screen_layer.layer=5
 	add_child(screen_layer)
@@ -842,6 +847,9 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(black_void) and black_void.active:
+		black_void.tick(dt)
+		return
 	if script_recovery.tick(dt):return
 	if is_instance_valid(utility_artifacts):utility_artifacts.reconcile_pull()
 	player_life.tick(dt)
@@ -1053,7 +1061,13 @@ func _update_fox_tremor(dt: float) -> void:
 		- _camera_axis(center,half,cam.limit_top,cam.limit_bottom)
 
 
+func location_title_for(address:String)->Dictionary:
+	if is_instance_valid(black_void) and black_void.active and address==BlackVoid.ID:return black_void.title()
+	return route.title_for(address)
+
+
 func _entity_location(point: Vector2) -> String:
+	if is_instance_valid(black_void) and black_void.owns(point):return BlackVoid.ID
 	if is_instance_valid(white_void) and white_void.owns(point):return WhiteVoid.ID
 	if is_instance_valid(luna_door) and luna_door.owns_point(point):
 		return LunaDoor.ROOM_ID
@@ -1096,6 +1110,9 @@ func camera_subject()->EntityBody:
 
 
 func _update_camera() -> void:
+	if is_instance_valid(black_void) and black_void.active:
+		black_void.update_camera()
+		return
 	if bag_traveler.active():return
 	# Even a fixed frame must release an unavailable observation target.
 	if is_instance_valid(utility_artifacts):utility_artifacts.camera_subject()
@@ -1114,7 +1131,7 @@ func _update_camera() -> void:
 
 
 func return_to_luna() -> bool:
-	if player_life.active():return false
+	if player_life.active() or (is_instance_valid(black_void) and black_void.active):return false
 	if is_instance_valid(white_void) and white_void.active:return white_void.leave()
 	if is_instance_valid(utility_artifacts):utility_artifacts.clear_camera_target()
 	if is_instance_valid(duplication_lake): duplication_lake.recover_original()
@@ -1310,6 +1327,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(black_void) and black_void.active:return
 	if script_recovery.active:
 		script_recovery.present()
 		return
@@ -1807,6 +1825,8 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		if is_instance_valid(black_void):black_void.clear_input()
+		script_recovery.clear_input()
 		if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.stop()
 		bag_traveler.cancel_drag()
 		if bag_traveler.active():actor.direction=Vector2.ZERO
@@ -1834,7 +1854,11 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(black_void) and black_void.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	if script_recovery.active:
+		script_recovery.route(event)
 		get_viewport().set_input_as_handled()
 		return
 	# Release must win even if a modal panel acquired input during the hold.
@@ -2853,6 +2877,7 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if is_instance_valid(black_void) and black_void.active:return false
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if is_instance_valid(ancient_console) and ancient_console.visible:return false
 	if bag_traveler.active():return false
@@ -4230,7 +4255,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false) -> bool:
-	if script_recovery.busy():return false
+	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	if player_life.active() and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and (utility_artifacts.time_forward.active() or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
@@ -4243,7 +4268,7 @@ func save_meadow_profile() -> bool:
 	return MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
-	if bag_traveler.busy() or player_life.active() or script_recovery.busy():return false
+	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pull()
 	return MeadowProfile.restore(self,data)
 

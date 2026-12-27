@@ -55,7 +55,7 @@ func invalid_catalogs():
 	var space:=Space.new()
 	assert(router.import_catalog(data) and space.import_catalog(data,router))
 	var baseline:Dictionary=space.regions.duplicate()
-	for kind in ["overlap","bad_outline","missing_art","wet_entry","unresolved_gate","special_pocket","missing_spatial","duplicate_gate","bad_sky","bad_water","edge_entry","bad_camera"]:
+	for kind in ["overlap","bad_outline","missing_art","wet_entry","unresolved_gate","special_pocket","black_void_pocket","missing_spatial","duplicate_gate","bad_sky","bad_water","edge_entry","bad_camera"]:
 		var bad:Dictionary=data.duplicate(true)
 		var row:Dictionary=bad.locations.back()
 		match kind:
@@ -65,6 +65,7 @@ func invalid_catalogs():
 			"wet_entry":row.entries.entry=[5450,380]
 			"unresolved_gate":row.spatial.gates[0].door="UNKNOWN"
 			"special_pocket":shift_region(row,Vector2i(-1460,3340))
+			"black_void_pocket":shift_region(row,Vector2i(-13800,5000))
 			"missing_spatial":row.erase("spatial")
 			"duplicate_gate":row.spatial.gates[0].door="MEADOWS_LAKE_GATE"
 			"bad_sky":row.spatial.portal_sky_uv=[.9,.9,.3,.3]

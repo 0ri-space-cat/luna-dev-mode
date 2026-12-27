@@ -10,6 +10,8 @@ const SpatialCatalog=preload("res://scripts/meadows/meadow_spatial_catalog.gd")
 @export_file("*.json") var location_catalog_path:=Catalog
 var spatial:=SpatialCatalog.new()
 var _generic_camera_id:=""
+# Actual external collision nodes, separate from internal walls and terraces.
+var recovery_region_edges:Dictionary={}
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
@@ -102,11 +104,12 @@ func _prepare_map() -> void:
 func _mount_region_geometry(id:String)->void:
 	var region:Dictionary=spatial.regions[id]
 	var deck:Dictionary=region.deck.duplicate(true)
+	recovery_region_edges[id]=[]
 	_decks.append(deck)
 	_surfaces.append(deck)
 	for wall:Dictionary in region.walls:
 		_walls.append(wall.duplicate(true))
-		if region.segments.is_empty():_build_wall(wall)
+		if region.segments.is_empty():recovery_region_edges[id].append(_build_wall(wall))
 	if not region.segments.is_empty():
 		var edge:=StaticBody2D.new()
 		edge.name="PaintedMeadowEdge" if id==LevelID else "RegionEdge_"+id
@@ -119,6 +122,7 @@ func _mount_region_geometry(id:String)->void:
 		collider.shape=shape
 		edge.add_child(collider)
 		add_child(edge)
+		recovery_region_edges[id].append(edge)
 	# Solid side and a safe, exact top are two aspects of the same footprint.
 	for terrace:Dictionary in region.get("terraces",[]):
 		var wall:Dictionary=terrace.duplicate()

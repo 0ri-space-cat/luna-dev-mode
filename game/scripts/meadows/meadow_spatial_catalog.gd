@@ -5,6 +5,7 @@ const Ground=preload("res://scripts/meadows/meadow_ground_contour.gd")
 const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const Door=preload("res://scripts/meadows/meadow_luna_door.gd")
 const Void=preload("res://scripts/meadows/meadow_white_void.gd")
+const BlackVoid=preload("res://scripts/meadows/meadow_black_void.gd")
 const MEADOW_ID:="ET_MEADOWS_ART_TEST"
 const MEADOW_ART:=Rect2(-112,-152,1504,912)
 const MAX_REGIONS:=32
@@ -79,7 +80,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				region=_polygon(data,height_layers)
 			_:return _fail("Unknown spatial provider "+id)
 		if region.is_empty():return _fail("Invalid geometry or art "+id)
-		if region.bounds.intersects(Door.ROOM_ART) or region.bounds.intersects(Void.ART):return _fail("Spatial region overlaps a special pocket "+id)
+		if region.bounds.intersects(Door.ROOM_ART) or region.bounds.intersects(Void.ART) or region.bounds.intersects(BlackVoid.ART):return _fail("Spatial region overlaps a special pocket "+id)
 		# Real spatial footprints cannot overlap, including decorative camera
 		# reserves. No location is inferred from a gap in the world plane.
 		for other in prepared.values():

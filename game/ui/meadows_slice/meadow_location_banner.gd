@@ -189,7 +189,7 @@ func _ink()->Color:
 
 func tick(w:Node,dt:float)->void:
 	var actual:String=w.actor.location_id
-	var entry:Dictionary=w.route.title_for(actual)
+	var entry:Dictionary=w.location_title_for(actual) if w.has_method("location_title_for") else w.route.title_for(actual)
 	# A secret / isolated temporary scene does not inherit the previous
 	# public name or reveal its internal address.
 	if w.actor.stowed or w._entity_location(w.actor.position)!=actual or entry.get("mode","NONE")=="NONE":
