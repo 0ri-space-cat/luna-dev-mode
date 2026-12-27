@@ -98,7 +98,7 @@ static func cross_autonomous_gate(view:Node,source:Body,door:String)->bool:
 
 
 static func _place(view:Node,source:Body,point:Vector2,height:float,destination_location:="")->bool:
-	if not source.motion.start_on_safe_support(point,height,source.surfaces):return false
+	if not Body.clears_walls(point,height,source.foot_radius(),source.solid_slabs) or not source.motion.start_on_safe_support(point,height,source.surfaces):return false
 	var previous:=source.location_id
 	view.utility_artifacts.portals.forget_traveler(source)
 	source.position=point

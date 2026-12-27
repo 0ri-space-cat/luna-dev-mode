@@ -12,6 +12,7 @@ var spatial:=SpatialCatalog.new()
 var _generic_camera_id:=""
 # Actual external collision nodes, separate from internal walls and terraces.
 var recovery_region_edges:Dictionary={}
+var _solid_slabs:Array[Dictionary]=[]
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
@@ -141,6 +142,15 @@ func _mount_region_geometry(id:String)->void:
 		var top:Dictionary=platform.duplicate()
 		_decks.append(top)
 		_surfaces.append(top)
+	# Finite slabs: native side collider, real solid underside and safe top.
+	for slab:Dictionary in region.get("slabs",[]):
+		var wall:Dictionary=slab.duplicate()
+		_solid_slabs.append(wall)
+		_walls.append(wall)
+		_build_wall(wall)
+		var top:Dictionary={"bounds":wall.bounds,"height":wall.height}
+		_decks.append(top)
+		_surfaces.append(top)
 	for water:Dictionary in region.water:
 		_water_volumes.append(WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag))
 
@@ -167,6 +177,7 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 
 func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	super._configure_body(body, entity_id)
+	body.solid_slabs=_solid_slabs
 	body.emergency_anchor = Vector3(_entrance.x,_entrance.y,0.0)
 
 func _build_art() -> void:

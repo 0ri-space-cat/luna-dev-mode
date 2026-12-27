@@ -18,6 +18,10 @@ const MAX_AUTHORED_BODIES:=12
 const MAX_TERRACE_HEIGHTS:=8
 const MAX_TERRACES:=32
 const MAX_PLATFORMS:=32
+# Bits 22..29 are reserved for authored solid raised slabs.
+const MAX_SLAB_LAYERS:=8
+const MAX_SLABS:=32
+const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
 const CLEARANCE:=18.0
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const BODY_SEPARATION:=26.0
@@ -66,6 +70,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
 	var height_layers:Dictionary={}
+	var slab_layers:Dictionary={}
 	var bridge_ids:Dictionary={}
 	var path_ids:Dictionary={}
 	for row in source:
@@ -90,7 +95,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				region={"bounds":Lake.ART,"deck":Lake.deck(),"walls":Lake.walls(),"segments":PackedVector2Array(),"water":water}
 			"POLYGON":
 				if row.get("scene")!="res://scenes/meadows/interface_demo.tscn":return _fail("Ordinary polygon must use the shared F6 scene")
-				region=_polygon(data,height_layers)
+				region=_polygon(data,height_layers,slab_layers)
 			_:return _fail("Unknown spatial provider "+id)
 		if region.is_empty():return _fail("Invalid geometry or art "+id)
 		if region.bounds.intersects(Door.ROOM_ART) or region.bounds.intersects(Void.ART) or region.bounds.intersects(BlackVoid.ART):return _fail("Spatial region overlaps a special pocket "+id)
@@ -104,7 +109,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		region.biome=biome
 		if kind!="POLYGON" and data.has("abyss_zones"):return _fail("Open cliff requires authored polygon "+id)
 		if not region.has("abyss_zones"):region.abyss_zones=[]
-		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
+		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("slabs") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
 		if data.has("camera_anchor"):
 			var anchor:=_point(data.camera_anchor)
 			if not anchor.is_finite() or not region.bounds.has_point(anchor):return _fail("Invalid camera anchor "+id)
@@ -292,7 +297,7 @@ static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	return resolved if resolved.get("ok",false) else {}
 
 
-func _polygon(data:Dictionary,height_layers:Dictionary)->Dictionary:
+func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->Dictionary:
 	var bounds:=_rect(data.get("bounds"))
 	var source:Variant=data.get("outline")
 	var plate:=_texture(data.get("plate"))
@@ -398,6 +403,30 @@ func _polygon(data:Dictionary,height_layers:Dictionary)->Dictionary:
 		for other in region.platforms:
 			if footprint==other.bounds and h==other.height:return {}
 		region.platforms.append({"bounds":footprint,"height":h})
+	# A finite raised solid volume has a real underside, sides and top.
+	# One-way decks remain a deliberately different law.
+	var raw_slabs:Variant=data.get("slabs",[])
+	if not raw_slabs is Array or raw_slabs.size()>MAX_SLABS:return {}
+	region.slabs=[]
+	for row in raw_slabs:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["bounds","bottom","top"]):return {}
+		var footprint:=_rect(row.get("bounds"))
+		var lower:Variant=row.get("bottom")
+		var upper:Variant=row.get("top")
+		if footprint.size.x<2.*CLEARANCE+8 or footprint.size.y<2.*CLEARANCE+8 or not bounds.encloses(footprint) or not _number(lower,4.,172.) or not _number(upper,8.,180.) or float(upper)-float(lower)<4.:return {}
+		var bottom:=float(lower)
+		var top:=float(upper)
+		for terrace in region.terraces:
+			if footprint.intersects(terrace.bounds) and float(terrace.height)>bottom:return {}
+		for platform in region.platforms:
+			if footprint.intersects(platform.bounds) and float(platform.height)>bottom and float(platform.height)<top:return {}
+		for other in region.slabs:
+			if footprint.intersects(other.bounds) and bottom<float(other.height) and top>float(other.bottom):return {}
+		var pair:=Vector2(bottom,top)
+		if not slab_layers.has(pair):
+			if slab_layers.size()>=MAX_SLAB_LAYERS:return {}
+			slab_layers[pair]=1<<(22+slab_layers.size())
+		region.slabs.append({"bounds":footprint,"bottom":bottom,"height":top,"layer":slab_layers[pair]})
 	return region
 
 static func _rect_inside(region:Dictionary,rect:Rect2)->bool:
@@ -427,6 +456,9 @@ static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0)->bool:
 		if terrace.height==height and Motion.surface_contains(terrace,at,CLEARANCE):supported=true
 	for platform in region.get("platforms",[]):
 		if platform.height==height and Motion.surface_contains(platform,at,CLEARANCE):supported=true
+	for slab:Dictionary in region.get("slabs",[]):
+		if slab.height==height and Motion.surface_contains(slab,at,CLEARANCE):supported=true
+		if not Body.clears_walls(at,height,Body.FOOT_RADIUS,[slab]):return false
 	if not supported:return false
 	# A normal Luna must fit here, not only a mathematical point.
 	const MARGIN:=CLEARANCE
@@ -450,7 +482,7 @@ func is_abyss_at(location:String,point:Vector2)->bool:
 func top_height(at:Vector2)->float:
 	var region:Dictionary=regions.get(address_at(at),{})
 	var height:=0.0
-	for surface in region.get("terraces",[])+region.get("platforms",[]):
+	for surface in region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[]):
 		if surface.bounds.has_point(at):height=maxf(height,surface.height)
 	return height
 

@@ -31,6 +31,7 @@ const MAX_RIDER_FOOTPRINT_RATIO := 1.5
 var motion := ElevationMotion.new()
 var surfaces: Array[Dictionary] = []
 var walls: Array[Dictionary] = []
+var solid_slabs:Array[Dictionary]=[]
 var water_volumes: Array[WaterVolume] = []
 var direction := Vector2.ZERO
 signal jumped
@@ -589,11 +590,11 @@ func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> v
 		var previous := position
 		var hit := move_and_collide(displacement)
 		if hit == null:
-			motion.step(previous, position, remaining, acceleration, surfaces, _surface_bounciness())
+			_step_vertical(previous, position, remaining, acceleration)
 			return
 		var fraction_left := clampf(hit.get_remainder().length() / displacement.length(), 0.0, 1.0)
 		var after_impact := remaining * fraction_left
-		motion.step(previous, position, remaining - after_impact, acceleration, surfaces, _surface_bounciness())
+		_step_vertical(previous, position, remaining - after_impact, acceleration)
 		remaining = after_impact
 
 		var normal := hit.get_normal()
@@ -606,7 +607,15 @@ func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> v
 			rebound = 0.0
 		drive = drive.slide(normal)
 		_impulse_velocity = (_impulse_velocity.slide(normal) + normal * rebound).limit_length(MAX_IMPULSE_SPEED)
-	motion.step(position, position, remaining, acceleration, surfaces, _surface_bounciness())
+	_step_vertical(position, position, remaining, acceleration)
+
+
+func _step_vertical(from:Vector2,to:Vector2,dt:float,acceleration:float)->void:
+	var slabs:Array[Dictionary]=[]
+	for wall in solid_slabs:
+		if not _ignores_wall_in_motion(wall) and wall.bounds.grow(foot_radius()).intersects(Rect2(from,Vector2.ZERO).expand(to).grow(.01)):
+			slabs.append(wall)
+	motion.step(from,to,dt,acceleration,surfaces,_surface_bounciness(),slabs,foot_radius(),body_height())
 
 
 func _surface_bounciness() -> float:
@@ -616,7 +625,7 @@ func _surface_bounciness() -> float:
 func _update_wall_mask(feet: float) -> void:
 	collision_mask = 0
 	for wall in walls:
-		if feet < float(wall["height"]) - ElevationMotion.EPSILON and not _ignores_wall_in_motion(wall):
+		if feet < float(wall["height"]) - ElevationMotion.EPSILON and (not wall.has("bottom") or feet+body_height()>float(wall.bottom)+ElevationMotion.EPSILON) and not _ignores_wall_in_motion(wall):
 			collision_mask |= int(wall["layer"])
 
 
@@ -669,6 +678,8 @@ static func clears_walls(point: Vector2, elevation: float, radius: float,
 	for wall in room_walls:
 		if elevation >= float(wall["height"]):
 			continue
+		if wall.has("bottom") and elevation+radius*BODY_HEIGHT/FOOT_RADIUS<=float(wall.bottom)+ElevationMotion.EPSILON:
+			continue
 		var bounds: Rect2 = wall["bounds"]
 		var closest := point.clamp(bounds.position, bounds.end)
 		if point.distance_to(closest) < radius - 0.01:
@@ -695,6 +706,9 @@ static func segment_clears_walls(source: Vector3, target: Vector3, walls: Array[
 	var to := Vector2(target.x, target.y)
 	var low := minf(source.z, target.z)
 	for wall in walls:
+		if wall.has("bottom"):
+			if _segment_hits_slab(source,target,wall):return false
+			continue
 		if float(wall["height"]) <= low:
 			continue
 		var bounds: Rect2 = wall["bounds"]
@@ -709,3 +723,14 @@ static func segment_clears_walls(source: Vector3, target: Vector3, walls: Array[
 				if lerpf(source.z, target.z, fraction) < float(wall["height"]):
 					return false
 	return true
+
+
+static func _segment_hits_slab(source:Vector3,target:Vector3,wall:Dictionary)->bool:
+	var a:=Vector2(source.x,source.y)
+	var b:=Vector2(target.x,target.y)
+	var rect:Rect2=wall.bounds
+	var interval:=ElevationMotion.rect_interval(a,b-a,rect)
+	if interval.x>interval.y:return false
+	var h1:=lerpf(source.z,target.z,interval.x)
+	var h2:=lerpf(source.z,target.z,interval.y)
+	return minf(h1,h2)<float(wall.height) and maxf(h1,h2)>float(wall.bottom)

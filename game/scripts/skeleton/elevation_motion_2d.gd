@@ -40,7 +40,8 @@ func add_impulse(speed_delta: float) -> void:
 
 
 func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
-		surfaces: Array[Dictionary], bounciness: float = 0.0) -> void:
+		surfaces: Array[Dictionary], bounciness: float = 0.0,
+		slabs:Array[Dictionary]=[],radius:=0.0,height_of_body:=0.0) -> void:
 	if delta <= EPSILON:
 		return
 	if acceleration > 0.0 and grounded:
@@ -76,6 +77,35 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 				continue
 			landing_time = impact
 			landing_height = height
+		# Upward contact competes with downward landing within the same
+		# physical interval. A slab cannot be crossed by a fast jump.
+		var ceiling_time:=remaining+EPSILON
+		var ceiling_height:=INF
+		for slab:Dictionary in slabs:
+			var limit:=float(slab.bottom)-height_of_body
+			if elevation>limit+EPSILON:continue
+			var impact:=_ascending_impact(limit,acceleration)
+			if impact<0.0 or impact>=ceiling_time:continue
+			var at:=start.lerp(to,clampf(impact/remaining,0.,1.))
+			var rect:Rect2=slab.bounds
+			if at.distance_to(at.clamp(rect.position,rect.end))>=radius-EPSILON:
+				# The head may pass the underside height just outside the
+				# footprint, then enter it during the same XY sweep. Keep
+				# the body below the solid if that would end inside it.
+				var end_height:=elevation+vertical_speed*remaining+.5*acceleration*remaining*remaining
+				if to.distance_to(to.clamp(rect.position,rect.end))>=radius-EPSILON or end_height<=limit or end_height>=float(slab.height):continue
+				impact=remaining
+			if impact>=ceiling_time:continue
+			ceiling_time=impact
+			ceiling_height=limit
+		if ceiling_time<=remaining and ceiling_time<landing_time:
+			start=start.lerp(to,clampf(ceiling_time/remaining,0.,1.))
+			remaining-=ceiling_time
+			elevation=ceiling_height
+			vertical_speed=0.0
+			grounded=false
+			if acceleration>=0.0:return
+			continue
 		if landing_time > remaining:
 			elevation += vertical_speed * remaining + 0.5 * acceleration * remaining * remaining
 			vertical_speed += acceleration * remaining
@@ -136,6 +166,17 @@ func load_snapshot(data: Dictionary, position: Vector2, surfaces: Array[Dictiona
 	vertical_speed = float(speed)
 	grounded = on_support
 	return true
+
+
+func _ascending_impact(height:float,acceleration:float)->float:
+	if absf(acceleration)<EPSILON:
+		return maxf(0.,(height-elevation)/vertical_speed) if vertical_speed>EPSILON else -1.
+	var discriminant:=vertical_speed*vertical_speed+2.*acceleration*(height-elevation)
+	if discriminant<0.:return -1.
+	var up_speed:=sqrt(discriminant)
+	if up_speed<=EPSILON and not (acceleration>0. and absf(height-elevation)<=EPSILON):return -1.
+	var t:=(-vertical_speed+up_speed)/acceleration
+	return maxf(0.,t) if t>=-EPSILON else -1.
 
 
 func _descending_impact(height: float, acceleration: float) -> float:
@@ -226,6 +267,10 @@ static func surface_contains(surface: Dictionary, point: Vector2, margin: float 
 
 
 func _support_interval(from: Vector2, delta: Vector2, bounds: Rect2) -> Vector2:
+	return rect_interval(from,delta,bounds)
+
+
+static func rect_interval(from:Vector2,delta:Vector2,bounds:Rect2)->Vector2:
 	var entry := 0.0
 	var exit := 1.0
 	for axis in range(2):

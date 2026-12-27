@@ -88,7 +88,7 @@ func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> Enti
 
 
 func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
-	return body.motion.start_on_safe_support(point, height, body.surfaces) and body._is_dry(point, height)
+	return ElevationBody.clears_walls(point,height,body.foot_radius(),body.solid_slabs) and body.motion.start_on_safe_support(point, height, body.surfaces) and body._is_dry(point, height)
 
 
 func _spawn_is_occupied(point: Vector2, height: float) -> bool:
