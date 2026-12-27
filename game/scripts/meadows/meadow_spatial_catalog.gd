@@ -52,6 +52,16 @@ func _fail(reason:String)->bool:
 func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	var source:Variant=document.get("locations")
 	if not source is Array:return _fail("Missing location rows")
+	var raw_biomes:Variant=document.get("biomes",[])
+	if not raw_biomes is Array or raw_biomes.size()>32:return _fail("Invalid biome registry")
+	var biomes:Dictionary={}
+	for bio in raw_biomes:
+		if not bio is Dictionary or not bio.keys().all(func(k):return k in ["id","start_location","start_entry"]):return _fail("Invalid biome row")
+		var bio_id:Variant=bio.get("id")
+		var start:Variant=bio.get("start_location")
+		var entry:Variant=bio.get("start_entry","entry")
+		if not bio_id is String or not bio_id.is_valid_identifier() or bio_id.length()>96 or biomes.has(bio_id) or not start is String or not entry is String:return _fail("Invalid biome start")
+		biomes[bio_id]={"address":start,"entry":entry}
 	var prepared:Dictionary={}
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
@@ -89,6 +99,11 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for other in prepared.values():
 			if region.bounds.intersects(other.bounds):return _fail("Overlapping spatial regions "+id)
 		region.kind=kind
+		var biome:Variant=row.get("biome","")
+		if not biome is String or (not biome.is_empty() and not biomes.has(biome)):return _fail("Unknown biome "+id)
+		region.biome=biome
+		if kind!="POLYGON" and data.has("abyss_zones"):return _fail("Open cliff requires authored polygon "+id)
+		if not region.has("abyss_zones"):region.abyss_zones=[]
 		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
 		if data.has("camera_anchor"):
 			var anchor:=_point(data.camera_anchor)
@@ -206,6 +221,16 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if residents.size()>MAX_AUTHORED_BODIES:return _fail("Authored body budget exceeded")
 		prepared[id]=region
 	if not prepared.has(MEADOW_ID) or not prepared.has(Lake.ID) or prepared.size()>MAX_REGIONS:return _fail("Missing baseline regions or too many regions")
+	# Resolve authored biome starts only after all ordinary geometry is
+	# validated. Legacy rows without a biome keep their own safe entry.
+	for id:String in prepared:
+		var region:Dictionary=prepared[id]
+		var biome:String=region.biome
+		var destination:Dictionary={"address":id,"entry":"entry"} if biome.is_empty() else biomes[biome]
+		var address:String=destination.address
+		if not prepared.has(address) or (not biome.is_empty() and prepared[address].biome!=biome):return _fail("Biome start is outside its biome "+id)
+		if not prepared[address].entry_heights.has(destination.entry) or int(router.locations[address].access)>int(router.locations[id].access):return _fail("Biome start is inaccessible "+id)
+		region.respawn=destination.duplicate()
 	for region in prepared.values():
 		for gate in region.gates:
 			var destination:Dictionary=_resolve_gate(router,gate.door,gate.entry)
@@ -305,8 +330,22 @@ func _polygon(data:Dictionary,height_layers:Dictionary)->Dictionary:
 		if not _number(bottom,-200,0) or not _number(surface,.1,100) or not flow.is_finite() or flow.length()>500 or not _number(drag,0,20):return {}
 		water.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag)})
 	# One smooth collision/placement boundary implementation for all polygons.
-	var walls:=Ground.outside_bands_for(bounds,outline)
-	var region:={"bounds":bounds,"kind":"POLYGON","deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv}
+	var raw_abysses:Variant=data.get("abyss_zones",[])
+	if not raw_abysses is Array or raw_abysses.size()>16:return {}
+	var abysses:Array[Rect2]=[]
+	for raw in raw_abysses:
+		var zone:=_rect(raw)
+		if not zone.has_area() or not bounds.encloses(zone) or zone.size.x<32.0 or zone.size.y<32.0:return {}
+		var one:Array[Rect2]=[zone]
+		var clipped:=Ground.open_cliff_segments(segments,one)
+		if clipped==segments:return {} # Must actually open an exterior edge.
+		if clipped.is_empty():return {}
+		for existing:Rect2 in abysses:
+			if existing.intersects(zone):return {}
+		abysses.append(zone)
+		segments=clipped
+	var walls:=Ground.open_cliff_bands(Ground.outside_bands_for(bounds,outline),abysses)
+	var region:={"bounds":bounds,"kind":"POLYGON","abyss_zones":abysses,"deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv}
 	var terraces:Variant=data.get("terraces",[])
 	if not terraces is Array or terraces.size()>MAX_TERRACES:return {}
 	region.terraces=[]
@@ -395,6 +434,18 @@ static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0)->bool:
 	for i in outline.size():
 		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,outline[i],outline[(i+1)%outline.size()]))<MARGIN:return false
 	return not region.water.any(func(w):return height<float(w.surface) and w.bounds.grow(MARGIN).has_point(at))
+
+func biome_start(location:String)->Dictionary:
+	return regions.get(location,{}).get("respawn",{}).duplicate(true)
+
+
+func is_abyss_at(location:String,point:Vector2)->bool:
+	var region:Dictionary=regions.get(location,{})
+	if region.is_empty() or _contains(region,point):return false
+	for zone:Rect2 in region.get("abyss_zones",[]):
+		if zone.has_point(point):return true
+	return false
+
 
 func top_height(at:Vector2)->float:
 	var region:Dictionary=regions.get(address_at(at),{})

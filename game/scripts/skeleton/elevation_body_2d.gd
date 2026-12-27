@@ -47,6 +47,8 @@ var flight_enabled := false
 var thrust_requested := false
 var swim_intent := 0.0
 var recoveries := 0
+# Optional scene-specific terminal fall policy; other fixtures keep recovery.
+var terminal_fall_handler:Callable
 var entity_id := ""
 var emergency_anchor := Vector3.ZERO
 var _mass := 1.0
@@ -535,6 +537,12 @@ func _physics_process(delta: float) -> void:
 		_impulse_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO
 	if motion.elevation < RECOVERY_HEIGHT:
+		if terminal_fall_handler.is_valid() and bool(terminal_fall_handler.call(self)):
+			_impulse_velocity=Vector2.ZERO
+			velocity=Vector2.ZERO
+			motion.vertical_speed=0.0
+			_sync_projection()
+			return
 		position = motion.recover()
 		_impulse_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO

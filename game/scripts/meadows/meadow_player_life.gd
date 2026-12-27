@@ -10,11 +10,39 @@ var world:Node
 var subject:Body
 var elapsed:=0.0
 var terminal:=false
+var _abyss_id:=""
+var _abyss_paused:=false
 signal died(identity:String)
 signal recovered(identity:String)
 
 func setup(owner:Node)->void:world=owner
 func active()->bool:return is_instance_valid(subject)
+func abyss_falling()->bool:return not _abyss_id.is_empty() and not active()
+
+func clear_abyss()->void:
+	_abyss_id=""
+
+# Record only genuine unsupported travel into explicitly authored void.
+# Passing above a live bridge, or landing on a lower floor, is not fatal.
+func observe_abyss(body:Body)->void:
+	if not is_instance_valid(body) or body.record.category!="player" or body.stowed or not body.get_parameter("alive") or body.motion.grounded:
+		clear_abyss()
+		return
+	if not world.spatial.is_abyss_at(body.location_id,body.position):return
+	for surface:Dictionary in body.surfaces:
+		if float(surface.height)<=body.motion.elevation+.01 and Body.ElevationMotion.surface_contains(surface,body.position):return
+	_abyss_id=body.entity_id
+
+func terminal_fall(body:Body)->bool:
+	if not is_instance_valid(body) or body!=world.actor or body.record.category!="player":return false
+	if active():return subject==body
+	if _abyss_id!=body.entity_id and not world.spatial.is_abyss_at(body.location_id,body.position):return false
+	var result:=fatal_contact(body,"ABYSS")
+	clear_abyss()
+	# From Ashes is a genuine rescue; the ordinary last-safe-anchor recovery
+	# is now its consequence, not free immunity on every fall.
+	return result=="DEATH"
+
 
 # Called only by actual resolved damage, not editor changes or a UI slider.
 func damage(body:Body,amount:int)->void:
@@ -27,7 +55,7 @@ func damage(body:Body,amount:int)->void:
 
 # Authored hazards resolve a fatal contact independently of numerical damage
 # and body scale. Same protection and life policy as lethal ordinary damage.
-func fatal_contact(body:Body)->String:
+func fatal_contact(body:Body,cause:="HIT")->String:
 	if not is_instance_valid(body) or body!=world.actor or world.entities.get_entity(body.entity_id)!=body or body.record.category!="player" or active() or body.stowed or not body.get_parameter("alive"):return "IGNORED"
 	if world.module_runtime.ashes.try_rebirth(body):return "REBORN"
 	if not body.record.set_parameter("health",0):return "IGNORED"
@@ -42,6 +70,9 @@ func fatal_contact(body:Body)->String:
 	Fall.clear(body)
 	world.apply_player_input(Vector2.ZERO)
 	subject=body
+	_abyss_paused=cause=="ABYSS" and body.is_physics_processing()
+	if _abyss_paused:body.set_physics_process(false)
+	world.bridge_hesitation.cancel()
 	elapsed=0.
 	terminal=false
 	world.utility_artifacts.time_forward.stop()
@@ -67,8 +98,11 @@ func tick(dt:float)->void:
 	if elapsed>=MAX_WAIT:_end_session()
 
 func _recover()->bool:
-	var location:=subject.get_world_location_id()
-	var entry:Dictionary=world.spatial.resolve_entry(world.route,location,world.access.avatar_access_level)
+	var origin:=subject.get_world_location_id()
+	var destination:Dictionary=world.spatial.biome_start(origin)
+	if destination.is_empty():return false
+	var location:String=destination.address
+	var entry:Dictionary=world.spatial.resolve_entry(world.route,location,world.access.avatar_access_level,destination.entry)
 	if not entry.get("ok",false):return false
 	var start:Vector2=entry.position
 	var safe:Callable=world.utility_artifacts.antimemetic.safe_recovery_point.bind(location)
@@ -77,6 +111,9 @@ func _recover()->bool:
 	if not Travel._place(world,subject,Vector2(anchor.x,anchor.y),anchor.z,location):return false
 	if not subject.record.set_parameter("health",subject.get_parameter("max_health")):return false
 	subject.record.parameters["alive"]=true
+	if _abyss_paused:subject.set_physics_process(true)
+	_abyss_paused=false
+	clear_abyss()
 	var id:=subject.entity_id
 	subject=null
 	elapsed=0.

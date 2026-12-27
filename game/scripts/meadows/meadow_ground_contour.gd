@@ -73,3 +73,66 @@ static func outside_bands_for(bounds:Rect2,outline:PackedVector2Array,padding:=0
 static func _append_band(result: Array[Dictionary], left: float, right: float, y: float, h: float) -> void:
 	if right > left:
 		result.append({"bounds":Rect2(left,y,right-left,h),"height":WALL_HEIGHT,"layer":1})
+
+# Open an explicitly authored cliff corridor in the exact walking boundary.
+# The same rectangle clips the analytic placement/raycast bands and the
+# native segments, leaving the true absence of base support untouched.
+static func _segment_interval(a:Vector2,b:Vector2,zone:Rect2)->Vector2:
+	var delta:=b-a
+	var lo:=0.0
+	var hi:=1.0
+	for axis in 2:
+		if absf(delta[axis])<.000001:
+			if a[axis]<zone.position[axis] or a[axis]>zone.end[axis]:return Vector2(1,0)
+			continue
+		var m:= (zone.position[axis]-a[axis])/delta[axis]
+		var n:= (zone.end[axis]-a[axis])/delta[axis]
+		lo=maxf(lo,minf(m,n))
+		hi=minf(hi,maxf(m,n))
+		if lo>=hi:return Vector2(1,0)
+	return Vector2(lo,hi)
+
+
+static func open_cliff_segments(source:PackedVector2Array,zones:Array[Rect2])->PackedVector2Array:
+	var segments:=source.duplicate()
+	for zone:Rect2 in zones:
+		var next:=PackedVector2Array()
+		for i in range(0,segments.size(),2):
+			var a:=segments[i]
+			var b:=segments[i+1]
+			var cut:=_segment_interval(a,b,zone)
+			if cut.x>=cut.y:
+				next.append(a)
+				next.append(b)
+				continue
+			if cut.x>.00001:
+				next.append(a)
+				next.append(a.lerp(b,cut.x))
+			if cut.y<.99999:
+				next.append(a.lerp(b,cut.y))
+				next.append(b)
+		segments=next
+	return segments
+
+
+static func open_cliff_bands(source:Array[Dictionary],zones:Array[Rect2])->Array[Dictionary]:
+	var bands:=source.duplicate(true)
+	for zone:Rect2 in zones:
+		var next:Array[Dictionary]=[]
+		for wall:Dictionary in bands:
+			var r:Rect2=wall.bounds
+			var overlap:=r.intersection(zone)
+			if not overlap.has_area():
+				next.append(wall)
+				continue
+			for piece:Rect2 in [
+				Rect2(r.position,Vector2(r.size.x,overlap.position.y-r.position.y)),
+				Rect2(Vector2(r.position.x,overlap.end.y),Vector2(r.size.x,r.end.y-overlap.end.y)),
+				Rect2(Vector2(r.position.x,overlap.position.y),Vector2(overlap.position.x-r.position.x,overlap.size.y)),
+				Rect2(Vector2(overlap.end.x,overlap.position.y),Vector2(r.end.x-overlap.end.x,overlap.size.y))]:
+				if piece.size.x>.001 and piece.size.y>.001:
+					var item:=wall.duplicate()
+					item.bounds=piece
+					next.append(item)
+		bands=next
+	return bands

@@ -778,6 +778,7 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 func _configure_body(body:ElevationBody,entity_id:String)->void:
 	super._configure_body(body,entity_id)
 	body.jumped.connect(observation_surfaces.jumped_from.bind(body))
+	body.terminal_fall_handler=player_life.terminal_fall
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth
@@ -861,6 +862,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if script_recovery.tick(dt):return
 	if is_instance_valid(utility_artifacts):utility_artifacts.reconcile_pull()
+	player_life.observe_abyss(actor)
 	player_life.tick(dt)
 	if player_life.terminal:return
 	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.reconcile()
@@ -3821,6 +3823,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 # tools across the segment between the two endpoints.
 func reset_player_travel_trace() -> void:
 	bridge_hesitation.reset_trace()
+	player_life.clear_abyss()
 	if is_instance_valid(meta_host):meta_host.invalidate_frame_crossing()
 	_prev=actor.position
 	_tool_last_player_position=actor.position
@@ -4294,7 +4297,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false) -> bool:
 	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy():return false
-	if player_life.active() and not allow_death:return false
+	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
 	if not allow_map_drag and map_drag.busy():return false
