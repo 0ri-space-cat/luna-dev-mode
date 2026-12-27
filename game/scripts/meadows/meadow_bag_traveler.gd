@@ -336,6 +336,7 @@ func enter(index:int,foot_screen:=Vector2.INF)->bool:
 	actor.position=_previous
 	actor.surfaces.assign([{"bounds":_cell,"height":0.0}])
 	actor.walls.clear()
+	w.invalidate_native_mask_rules()
 	actor.water_volumes.clear()
 	actor.step_obstacle=null
 	actor.secondary_step_obstacle=null
@@ -382,6 +383,7 @@ func _sync_walls()->void:
 	if not active():return
 	var solid:bool=w.backpack.slot_solid(active_slot)
 	w.actor.walls.assign(_walls if solid else [])
+	w.invalidate_native_mask_rules()
 	for wall:StaticBody2D in _wall_nodes:wall.collision_layer=WALL_LAYER if solid else 0
 	w.actor._update_wall_mask(w.actor.motion.elevation)
 
@@ -738,6 +740,7 @@ func leave()->void:
 	actor.motion=_origin.motion
 	actor.surfaces.assign(_origin.surfaces)
 	actor.walls.assign(_origin.walls)
+	w.invalidate_native_mask_rules()
 	actor.water_volumes.assign(_origin.water)
 	actor.step_obstacle=_origin.step
 	actor.secondary_step_obstacle=_origin.step2

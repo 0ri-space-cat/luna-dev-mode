@@ -152,6 +152,17 @@ func has_component(id: String) -> bool:
 func get_component(id: String) -> Dictionary:
 	return (_components.get(id, {}) as Dictionary).duplicate(true)
 
+# Read-only predicates, not references to mutable component dictionaries.
+# Hot F6 physics checks can inspect the committed module set without an
+# unnecessary deep copy on every body and every motion substep.
+func has_enabled_ability_instance(ability_id:String)->bool:
+	for module in _components.get("ABILITY_SET",{}).get("instances",{}).values():
+		if module["enabled"] and module["ability_id"]==ability_id:return true
+	return false
+
+func lists_ability(ability_id:String)->bool:
+	return _components.get("ABILITY_SET",{}).get("ids",[]).has(ability_id)
+
 func set_component(id: String, data: Dictionary) -> bool:
 	var checked: Dictionary = ComponentRegistry.validate(id, data)
 	if not bool(checked["ok"]):

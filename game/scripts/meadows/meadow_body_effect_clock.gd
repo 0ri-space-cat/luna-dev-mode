@@ -7,10 +7,12 @@ const Thermal=preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 
 static func tick(world:Node,dt:float)->void:
 	if not world.pause_world.mode.is_empty():return
+	var world_delta:float=world.world_clock.sim_delta(dt)
+	var luna_delta:float=world.world_clock.luna_delta(dt)
 	for id in world.entities.list_ids():
 		var body:Body=world.entities.get_entity(id)
 		if not is_instance_valid(body) or body.stowed or body.magic_stasis_remaining>0.0 or body.has_meta(&"temporal_discrete"):continue
-		var clock:float=world.world_clock.luna_delta(dt) if body==world.actor else world.world_clock.sim_delta(dt)
+		var clock:float=luna_delta if body==world.actor else world_delta
 		var elapsed:=clock*body.local_time_scale()
 		if elapsed<=0.0:continue
 		var player_damage:Callable=world.player_life.damage if body==world.actor else Callable()

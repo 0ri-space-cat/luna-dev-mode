@@ -12,6 +12,9 @@ var spatial:=SpatialCatalog.new()
 var _generic_camera_id:=""
 # Actual external collision nodes, separate from internal walls and terraces.
 var recovery_region_edges:Dictionary={}
+var _native_mask_rules:Array[Dictionary]=[]
+var _native_mask_frame:=-1
+var _native_mask_count:=-1
 var _solid_slabs:Array[Dictionary]=[]
 var _stair_colliders:Array[Dictionary]=[]
 const LevelID := "ET_MEADOWS_ART_TEST"
@@ -66,6 +69,7 @@ func _ready() -> void:
 		return
 	_entrance = entry["position"]
 	parameters = MeadowParameters.new()
+	entities.cache_sorted_ids=true
 	_prepare_map()
 	commands.configure_world(entities)
 	_build_art()
@@ -93,6 +97,7 @@ func _ready() -> void:
 	cam.reset_smoothing()
 
 func _prepare_map() -> void:
+	invalidate_native_mask_rules()
 	_decks.clear()
 	_surfaces.clear()
 	for id:String in spatial.regions:
@@ -106,11 +111,15 @@ func _prepare_map() -> void:
 func _mount_region_geometry(id:String)->void:
 	var region:Dictionary=spatial.regions[id]
 	var deck:Dictionary=region.deck.duplicate(true)
+	if deck.has("outline"):
+		deck.convex_outline=EntityBody.ElevationMotion.verified_convex_outline(deck.outline)
 	recovery_region_edges[id]=[]
 	_decks.append(deck)
 	_surfaces.append(deck)
 	for wall:Dictionary in region.walls:
-		_walls.append(wall.duplicate(true))
+		var analytic:=wall.duplicate(true)
+		if not region.segments.is_empty():analytic.native_boundary_band=true
+		_walls.append(analytic)
 		if region.segments.is_empty():recovery_region_edges[id].append(_build_wall(wall))
 	if not region.segments.is_empty():
 		var edge:=StaticBody2D.new()
@@ -192,9 +201,42 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 
 
 
+# Analytic outside bands represent the same smooth native boundary
+# collider, but each used to be reconsidered for every native movement
+# and look-ahead. OR-ing collision mask bits depends only on the height,
+# bottom, layer and ghost-permeability tuple, never on a band footprint.
+# Retain all original walls for actual casts, placement and clearance.
+func invalidate_native_mask_rules()->void:
+	_native_mask_frame=-1
+	_native_mask_count=-1
+
+func native_mask_rules(body:ElevationBody)->Array[Dictionary]:
+	# Bag interiors, temporary rooms and voids may swap a body's independent
+	# wall array. Do not apply a global mask to another physical geometry.
+	if not is_same(body.walls,_walls):return body.walls
+	var frame:=Engine.get_physics_frames()
+	if _native_mask_frame==frame and _native_mask_count==_walls.size():return _native_mask_rules
+	_native_mask_frame=frame
+	_native_mask_count=_walls.size()
+	_native_mask_rules.clear()
+	var seen:Dictionary={}
+	for wall:Dictionary in _walls:
+		if wall.get("stair_step",false):continue
+		# Physical/dynamic walls are separate records; only static bands
+		# describing one native boundary are safe to collapse.
+		if not wall.get("native_boundary_band",false):
+			_native_mask_rules.append(wall)
+			continue
+		var key:=[wall.height,wall.get("bottom"),wall.layer,wall.get("ghost_permeable",false)]
+		if seen.has(key):continue
+		seen[key]=true
+		_native_mask_rules.append(wall)
+	return _native_mask_rules
+
 func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	super._configure_body(body, entity_id)
 	body.motion.fast_stationary=true
+	body.motion_mask_provider=native_mask_rules
 	body.solid_slabs=_solid_slabs
 	body.stair_colliders=_stair_colliders
 	body.emergency_anchor = Vector3(_entrance.x,_entrance.y,0.0)

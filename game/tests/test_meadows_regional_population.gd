@@ -83,12 +83,82 @@ func compare_stationary_path():
 		motion.step(at,Vector2(70,50),.15,-620.,supports)
 	assert(slow.elevation==5. and slow.snapshot()==fast.snapshot())
 
+# A moving body receives the exact same support exit and recovery anchor
+# as the old union solver. Concave floors and gaps may never shortcut.
+func compare_moving_convex_path():
+	var slow:=Body.ElevationMotion.new()
+	var fast:=Body.ElevationMotion.new()
+	fast.fast_stationary=true
+	var convex:=PackedVector2Array([Vector2(0,0),Vector2(100,0),Vector2(90,100),Vector2(10,100)])
+	var concave:=PackedVector2Array([Vector2(0,0),Vector2(100,0),Vector2(100,100),Vector2(60,100),Vector2(60,40),Vector2(40,40),Vector2(40,100),Vector2(0,100)])
+	var star:=PackedVector2Array([Vector2(0,0),Vector2(100,100),Vector2(0,100),Vector2(100,0)])
+	assert(Body.ElevationMotion.verified_convex_outline(convex))
+	assert(not Body.ElevationMotion.verified_convex_outline(concave) and not Body.ElevationMotion.verified_convex_outline(star))
+	var a:Dictionary={"bounds":Rect2(0,0,100,100),"height":0.0,"outline":convex,"convex_outline":true}
+	var b:Dictionary={"bounds":Rect2(110,0,100,100),"height":0.0}
+	var supports:Array[Dictionary]=[a,b]
+	for motion in [slow,fast]:motion.reset_on_surface(Vector2(30,26),0.)
+	for i in 70:
+		var from:=Vector2(30.+i*.75,26.+i*.65)
+		var to:=from+Vector2(.75,.65)
+		if i==15:supports.reverse() # cache points to a different actual floor
+		for motion in [slow,fast]:motion.step(from,to,1./60.,-620.,supports)
+		assert(slow.snapshot()==fast.snapshot(),str([i,slow.snapshot(),fast.snapshot()]))
+	# A concave shape cannot span the missing strip, nor can a gap.
+	a.outline=concave
+	a.erase("convex_outline")
+	# The old integrator hung when t=0 landed on the same concave
+	# polygon after leaving its first lobe. F6 must fall through the gap.
+	for pair in [[Vector2(25,70),Vector2(75,70)],[Vector2(75,70),Vector2(25,70)]]:
+		fast.reset_on_surface(pair[0],0.)
+		fast.step(pair[0],pair[1],.15,-620.,supports)
+		assert(not fast.grounded and is_equal_approx(fast.elevation,-3.41775),str(fast.snapshot()))
+	for motion in [slow,fast]:
+		motion.reset_on_surface(Vector2(80,20),0.)
+		motion.step(Vector2(80,20),Vector2(120,20),.15,-620.,supports)
+	assert(slow.snapshot()==fast.snapshot() and not fast.grounded)
+
+# The compact mask changes neither native collision bits nor the analytic
+# wall rectangles. Compare dynamically at different heights, including
+# same-frame replacement and private room geometry.
+func compare_native_mask(body:Body):
+	var provider:=body.motion_mask_provider
+	assert(provider.is_valid())
+	var rules:Array[Dictionary]=w.native_mask_rules(body)
+	assert(rules.size()<w._walls.size()/5,str([rules.size(),w._walls.size()]))
+	var original:=body.walls
+	var gate:Dictionary={"bounds":Rect2(12000,12000,20,20),"height":30.0,"layer":64,"ghost_permeable":true}
+	var slab:Dictionary={"bounds":Rect2(12000,12000,20,20),"bottom":45.0,"height":80.0,"layer":128}
+	for wall in [gate,slab]:
+		w._walls.append(wall)
+		w.invalidate_native_mask_rules()
+		for ghost in [false,true]:
+			body.ghost_phased=ghost
+			for feet in [-10.,0.,30.,50.,80.,250.,260.]:
+				body.motion_mask_provider=provider
+				body._update_wall_mask(feet)
+				var compressed:=body.collision_mask
+				body.motion_mask_provider=Callable()
+				body._update_wall_mask(feet)
+				assert(compressed==body.collision_mask,str([feet,ghost,compressed,body.collision_mask]))
+		w._walls.erase(wall)
+		w.invalidate_native_mask_rules()
+	body.ghost_phased=false
+	body.motion_mask_provider=provider
+	var private:Array[Dictionary]=[gate]
+	body.walls=private
+	assert(w.native_mask_rules(body)==private)
+	body.walls=original
+	body._update_wall_mask(body.motion.elevation)
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
 	check_catalog()
 	compare_stationary_path()
+	compare_moving_convex_path()
+	print("QA exact support and gap laws OK")
 	var host:=Session.instantiate()
 	host.location_catalog_path=Fixture
 	host.profile_path="user://scale_%d_%d.json"%[OS.get_process_id(),hz]
@@ -99,6 +169,8 @@ func _test():
 	w=host.world
 	assert(w.spatial.population.size()==60 and w._entity_limit()==84)
 	assert(w.entities.count_live()>60 and w.actor.location_id==w.LevelID)
+	compare_native_mask(w.actor)
+	print("QA native mask compact rules: ",w.native_mask_rules(w.actor).size(),"/",w._walls.size())
 	var fox:Body=w.entities.get_entity(CONTACT_FOX)
 	var turtle:Body=w.entities.get_entity(CONTACT_TURTLE)
 	var distant:Body=w.entities.get_entity(DISTANT_TURTLE)
@@ -199,7 +271,9 @@ func _test():
 	# FORWARD also uses the actual remote bodies and clock. As intended,
 	# new checkpoints are suppressed during the absent-player transaction.
 	history=w.world_history
-	assert(w.world_clock.set_pace_scale(4.))
+	var forward_pace:=float(OS.get_environment("LUNA_REGIONAL_FORWARD_PACE"))
+	if forward_pace<=0.:forward_pace=4.
+	assert(w.world_clock.set_pace_scale(forward_pace))
 	await frames(.4)
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_direction="FORWARD"
@@ -218,7 +292,7 @@ func _test():
 		if not w.utility_artifacts.time_forward.active():break
 	assert(not w.utility_artifacts.time_forward.active())
 	assert(w.utility_artifacts.time_forward.last_result=="COMPLETED",w.utility_artifacts.time_forward.last_result)
-	print("QA actual FORWARD wall msec: ",Time.get_ticks_msec()-forward_start)
+	print("QA actual FORWARD wall msec: ",Time.get_ticks_msec()-forward_start," pace ",forward_pace)
 	assert(w.world_clock.minute_of_day()-start_minute>=59.)
 	assert(w.entities.list_ids()==ids and not history.selection().is_empty())
 	w.utility_artifacts.time_direction="REWIND"

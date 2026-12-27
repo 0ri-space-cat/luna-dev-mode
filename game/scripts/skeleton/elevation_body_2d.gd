@@ -648,9 +648,15 @@ func _surface_bounciness() -> float:
 	return _bounciness
 
 
+# Optional F6 provider supplies an exact compact list of the mask rules
+# represented by the real native colliders. Placement/line tests still
+# use every authored analytic wall rectangle.
+var motion_mask_provider:Callable
+
 func _update_wall_mask(feet: float) -> void:
 	collision_mask = 0
-	for wall in walls:
+	var rules:Array[Dictionary]=motion_mask_provider.call(self) if motion_mask_provider.is_valid() else walls
+	for wall in rules:
 		if wall.get("stair_step",false):continue
 		if feet < float(wall["height"]) - ElevationMotion.EPSILON and (not wall.has("bottom") or feet+body_height()>float(wall.bottom)+ElevationMotion.EPSILON) and not _ignores_wall_in_motion(wall):
 			collision_mask |= int(wall["layer"])

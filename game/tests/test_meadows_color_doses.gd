@@ -106,8 +106,17 @@ func _test():
 	var art:Sprite2D=w._visual_for_target(donut.entity_id)
 	assert(art.material.get_shader_parameter("temporary_pigment_enabled"))
 	var phase0:float=art.material.get_shader_parameter("temporary_pigment_hue")
-	await frames(.35)
+	await frames(.10)
+	assert(is_equal_approx(phase0,art.material.get_shader_parameter("temporary_pigment_hue")))
+	await frames(.25)
 	assert(not is_equal_approx(phase0,art.material.get_shader_parameter("temporary_pigment_hue")))
+	var authored_effects:Array=donut.food_effects.duplicate(true)
+	donut.food_effects=[]
+	await frames(.04)
+	assert(Colors.state(donut).is_empty() and not art.material.get_shader_parameter("temporary_pigment_enabled"))
+	donut.food_effects=authored_effects
+	await frames(.07)
+	assert(art.material.get_shader_parameter("temporary_pigment_enabled"))
 	# Real grab into an empty pocket; then eat the same object with E.
 	var index:int=w.backpack.items.find("")
 	assert(index>=0 and w.hud.bag_open)

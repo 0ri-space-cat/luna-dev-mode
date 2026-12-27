@@ -5,6 +5,32 @@ extends RefCounted
 var _entries: Dictionary = {}
 const MAX_TOMBSTONES := 128
 var _tombstones: Dictionary = {}
+# F6 opts into a stable sorted registry order. Only the keys are cached;
+# every reader still resolves its weak reference, even within the same
+# frame. Direct free, retirement and reparenting cannot expose stale bodies.
+var cache_sorted_ids:=false
+var _sorted_ids:Array[String]=[]
+var _order_dirty:=true
+
+func _invalidate_live_ids()->void:
+	_order_dirty=true
+
+func _ordered_keys()->Array[String]:
+	if cache_sorted_ids and not _order_dirty:return _sorted_ids
+	var keys:Array[String]=[]
+	keys.assign(_entries.keys())
+	keys.sort()
+	if cache_sorted_ids:
+		_sorted_ids=keys
+		_order_dirty=false
+	return keys
+
+func live_entities_in_order()->Array[Node]:
+	var result:Array[Node]=[]
+	for identity:String in _ordered_keys():
+		var body:=get_entity(identity)
+		if is_instance_valid(body):result.append(body)
+	return result
 
 
 func register_entity(entity_id: String, entity: Node, group: String) -> bool:
@@ -13,12 +39,14 @@ func register_entity(entity_id: String, entity: Node, group: String) -> bool:
 	if _entries.has(entity_id) and get_entity(entity_id) != null:
 		return false
 	_entries[entity_id] = {"ref": weakref(entity), "group": group}
+	_invalidate_live_ids()
 	_tombstones.erase(entity_id)
 	return true
 
 
 func unregister_entity(entity_id: String) -> void:
 	_entries.erase(entity_id)
+	_invalidate_live_ids()
 
 
 ## An explicit deletion is a gameplay fact. Unregister alone is only a
@@ -27,6 +55,7 @@ func retire_entity(entity_id: String) -> bool:
 	if get_entity(entity_id) == null or (_tombstones.size() >= MAX_TOMBSTONES and not _tombstones.has(entity_id)):
 		return false
 	_entries.erase(entity_id)
+	_invalidate_live_ids()
 	_tombstones[entity_id] = true
 	return true
 
@@ -71,6 +100,7 @@ func get_entity(entity_id: String) -> Node:
 	var result: Object = ref.get_ref()
 	if not is_instance_valid(result):
 		_entries.erase(entity_id)
+		_invalidate_live_ids()
 		return null
 	return result as Node
 
@@ -110,9 +140,10 @@ func candidates_2d(origin_id: String, position: Vector2, target_group: String,
 	if sensing_distance < 0.0 or sensing_distance > 100000.0 or limit < 1 or limit > 24:
 		return result
 	var range_sq: float = sensing_distance * sensing_distance
-	for entity_id in list_ids():
+	for entity_id in (_ordered_keys() if cache_sorted_ids else list_ids()):
 		if entity_id == origin_id:
 			continue
+		if cache_sorted_ids and target_group!="ANY" and _entries.get(entity_id,{}).get("group","")!=target_group:continue
 		var target: Node = get_entity(entity_id)
 		if not (target is Node2D):
 			continue
@@ -147,7 +178,11 @@ func count_live() -> int:
 
 
 func list_ids() -> Array[String]:
-	var result: Array[String] = []
+	var result:Array[String]=[]
+	if cache_sorted_ids:
+		for identity:String in _ordered_keys():
+			if get_entity(identity)!=null:result.append(identity)
+		return result
 	for entity_id in _entries.keys():
 		if get_entity(str(entity_id)) != null:
 			result.append(str(entity_id))

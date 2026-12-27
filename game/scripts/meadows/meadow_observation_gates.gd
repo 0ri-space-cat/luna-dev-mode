@@ -124,10 +124,12 @@ func _set_solid(id:String,solid:bool,notify:bool)->void:
 	row.solid=solid
 	if solid:
 		world._walls.append(row.wall)
+		world.invalidate_native_mask_rules()
 		world._surfaces.append(row.top)
 		row.collider.collision_layer=row.wall.layer
 	else:
 		world._walls.erase(row.wall)
+		world.invalidate_native_mask_rules()
 		world._surfaces.erase(row.top)
 		row.collider.collision_layer=0
 		if notify:

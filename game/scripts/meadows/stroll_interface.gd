@@ -1819,11 +1819,11 @@ func _step_target_preview(pointer: Vector2, dt: float) -> void:
 func _sync_dormant_creatures(dt: float) -> void:
 	if not is_instance_valid(actor):
 		return
-	for id: String in entities.list_ids():
-		var body := entities.get_entity(id) as EntityBody
-		if body == actor or body.stowed or not body.get_parameter("alive") or body.has_meta(&"antimemetic_physical"):
+	for candidate:Node in entities.live_entities_in_order():
+		var body:=candidate as EntityBody
+		if not is_instance_valid(body) or body == actor or body.stowed or not body.get_parameter("alive") or body.has_meta(&"antimemetic_physical"):
 			continue
-		var art := _visual_for_target(id)
+		var art := _visual_for_target(body.entity_id)
 		if not is_instance_valid(art):
 			continue
 		var inactive: bool = not body.get_parameter("ai_enabled") and not body.accepts_player_input() \
@@ -2298,7 +2298,8 @@ func _selected_pocket() -> bool:
 
 
 func _use_equipped_tool(screen: Vector2) -> bool:
-	if not _can_use_scene_controls() or not _drag_id.is_empty() or not screen.is_finite():
+	var rewind_air:=is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND"
+	if not _can_use_scene_controls(rewind_air) or not _drag_id.is_empty() or not screen.is_finite():
 		return false
 	if is_instance_valid(luna_door) and hud.active_tool() == LunaDoor.ID:
 		return luna_door.place_from_cursor(screen) if luna_door.held() else luna_door.enter()
@@ -3046,7 +3047,8 @@ func _use_authored_spatial_gate()->bool:
 
 
 func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
-	if not _can_use_scene_controls() or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
+	var rewind_air:=not _selected_pocket() and not keyboard and is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND"
+	if not _can_use_scene_controls(rewind_air) or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
 		return false
 	var slot: int = hud.slot_selected
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
@@ -3480,7 +3482,8 @@ func _body_at_screen(screen: Vector2) -> EntityBody:
 
 func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	if event.pressed:
-		if not _can_use_scene_controls():
+		var rewind_tap:=hud.hit(event.position)=="WAND_SLOT" and hud.active_tool()=="time-button" and is_instance_valid(utility_artifacts) and utility_artifacts.time_direction=="REWIND"
+		if not _can_use_scene_controls(rewind_tap):
 			return false
 		var hit: String = hud.hit(event.position)
 		var slot := _bag_slot_at(event.position)
@@ -3699,9 +3702,10 @@ func _showcase_tool_at(screen: Vector2) -> String:
 
 
 func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void:
-	if not tool_showcase_enabled or not _can_use_scene_controls():
-		return
 	var hit: String = hud.hit(screen)
+	var rewind_tap:=id=="time-button" and not moved and hit=="WAND_SLOT" and _tool_press_age<TOOL_DRAG_HOLD and is_instance_valid(utility_artifacts) and utility_artifacts.time_direction=="REWIND"
+	if not tool_showcase_enabled or not _can_use_scene_controls(rewind_tap):
+		return
 	if _drag_slot >= 0:
 		if id == "time-button" and not moved and hit == "WAND_SLOT":
 			var is_tap := _tool_press_age < TOOL_DRAG_HOLD
@@ -4485,7 +4489,7 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and (allow_independent_rift or not utility_artifacts.capsule.busy()) 		and (allow_independent_rift or (not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())))
 
 func request_history_jump(ground:=false,span:=60.,corrupted:=false,calendar:=-1.)->bool:
-	if history_jump_pending or get_tree().paused or not _can_use_scene_controls() or not _profile_quiet() or world_clock.superposition_active():return false
+	if history_jump_pending or get_tree().paused or not _can_use_scene_controls(true) or not _profile_quiet() or world_clock.superposition_active():return false
 	if hud.bag_open or actor.stowed or not actor.accepts_player_input():return false
 	if not is_finite(span) or span<8. or span>world_history.HOUR or (not corrupted and not is_equal_approx(span,world_history.HOUR)):return false
 	if not is_finite(calendar) or calendar< -1. or calendar>=1440. or (not corrupted and calendar!=-1.):return false

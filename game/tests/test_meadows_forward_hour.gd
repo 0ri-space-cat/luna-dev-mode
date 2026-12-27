@@ -139,8 +139,15 @@ func _test():
 	assert(not chosen.is_empty() and chosen.stamp==original_stamp and chosen.state.scripts.waiting.size()==1)
 	if "--qa-forward-rewind" in OS.get_cmdline_user_args():
 		var was_hosted:=is_instance_valid(host)
+		# A real jump after arrival must not consume the available rewind window.
+		if hero.motion.grounded:
+			press(KEY_SPACE)
+			await frames(1)
+		assert(not hero.motion.grounded)
+		press(KEY_Q) # FORWARD is still refused while in the air.
+		assert(not f.active())
 		u.time_direction="REWIND"
-		press(KEY_Q)
+		press(KEY_Q,hz==30 and was_hosted)
 		await frames(ceili(.3*hz))
 		assert(not is_instance_valid(w))
 		var restored:Node=current_scene.world if was_hosted else current_scene

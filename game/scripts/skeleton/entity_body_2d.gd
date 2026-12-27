@@ -308,6 +308,7 @@ func refresh_form_marker() -> void:
 
 
 func has_active_ability(ability_id: String) -> bool:
+	if motion.fast_stationary:return record.has_enabled_ability_instance(ability_id)
 	for module in record.get_component("ABILITY_SET").get("instances", {}).values():
 		if module["enabled"] and module["ability_id"] == ability_id:
 			return true
@@ -315,7 +316,7 @@ func has_active_ability(ability_id: String) -> bool:
 
 
 func uses_module(ability_id:String) -> bool:
-	return get_parameter("alive") and (temporary_ability==ability_id or has_active_ability(ability_id) or record.get_component("ABILITY_SET").get("ids",[]).has(ability_id))
+	return get_parameter("alive") and (temporary_ability==ability_id or has_active_ability(ability_id) or (record.lists_ability(ability_id) if motion.fast_stationary else record.get_component("ABILITY_SET").get("ids",[]).has(ability_id)))
 
 
 func emits_local_light() -> bool:
@@ -996,18 +997,37 @@ func _physics_process(delta: float) -> void:
 	delta *= motion_time_scale()
 	if delta <= 0.0: return
 	var substeps := maxi(1, ceili(delta * 60.0)) if world_motion_scale > 2.0 else 1
-	# Optional F6 optimization: if an inert consumable is already at exact
-	# rest on live dry support, splitting this single body's synchronous
-	# tick cannot discover intermediate motion. Still advance its clocks
-	# and run one real ground step; immediately use full substeps after
-	# any impulse, support loss, water, wind, lift, awakening or attachment.
-	if substeps>1 and _can_coalesce_resting_consumable():substeps=1
+	# Proven rest is not a sleeping region. The actual support is checked
+	# every tick; body contacts, all gameplay effect clocks, and real new
+	# forces still run. With no XY or vertical motion the full integrator
+	# would only reassign zero velocity and recheck the same live floor.
+	var resting:=_can_coalesce_resting_consumable() if motion.fast_stationary else false
+	if resting and not environmental_wind_provider.is_valid() and not has_meta(&"temporal_discrete"):
+		_step_proven_resting_consumable(delta)
+		return
+	if substeps>1 and resting:substeps=1
 	var landing := Vector3.INF
 	for index in substeps:
 		_step_world_motion(delta / float(substeps))
 		if motion.landing_contact.is_finite(): landing = motion.landing_contact
 	if landing.is_finite(): motion.landing_contact = landing
 
+
+func _step_proven_resting_consumable(delta:float)->void:
+	# Same observable clocks as _step_world_motion, without a move_and_collide
+	# or a repeated gravity integration at exactly zero on a valid support.
+	paralysis_remaining=0.
+	sleep_remaining=maxf(0.,sleep_remaining-delta)
+	if sleep_remaining<=0.:voluntary_rest=false
+	_sync_ability_glow()
+	_stop_active_motion()
+	velocity=Vector2.ZERO
+	motion.landing_contact=Vector3.INF
+	if motion._safe_position!=position or motion._safe_elevation!=motion.elevation:
+		motion._update_anchor(position,surfaces)
+		_sync_projection()
+	elif _marker.position.y != -motion.elevation:
+		_sync_projection()
 
 func _can_coalesce_resting_consumable()->bool:
 	return motion.fast_stationary and record.category in ["food","drink"] and not get_parameter("alive") \

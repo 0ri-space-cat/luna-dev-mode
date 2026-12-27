@@ -350,8 +350,8 @@ func physics_tick(dt: float) -> void:
 	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
 	var pace: float = view.world_clock.scale()
 	antimemetic.tick_dinosaurs(view.world_clock.sim_delta(dt))
-	for id: String in view.entities.list_ids():
-		var body := view.entities.get_entity(id) as SkeletonElevationBody2D
+	for candidate:Node in view.entities.live_entities_in_order():
+		var body:=candidate as SkeletonElevationBody2D
 		if body != null:
 			# The hidden hourglass field controls only the player exemption.
 			body.world_motion_scale = view.world_clock.luna_scale() if body == view.actor else pace
@@ -741,7 +741,7 @@ func pull_item(screen: Vector2, hold:=false) -> bool:
 
 func press_time_button() -> bool:
 	if view.hud.active_tool() != "time-button" or not view.tool_is_carried("time-button") \
-			or not view._can_use_scene_controls() or has_window():
+			or not view._can_use_scene_controls(time_direction=="REWIND") or has_window():
 		return false
 	if time_direction=="FORWARD":
 		time_forward.begin()

@@ -23,8 +23,8 @@ func _ready() -> void:
 func begin_step() -> void:
 	_starts.clear()
 	if is_instance_valid(view.module_runtime):view.module_runtime.begin_step()
-	for id: String in view.entities.list_ids():
-		var body := view.entities.get_entity(id) as Body
+	for candidate:Node in view.entities.live_entities_in_order():
+		var body:=candidate as Body
 		if _eligible(body):
 			_starts[body] = body.position
 
@@ -34,8 +34,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if is_instance_valid(view.module_runtime):view.module_runtime.after_motion(dt)
 	var bodies: Array[Body] = []
-	for id: String in view.entities.list_ids():
-		var body := view.entities.get_entity(id) as Body
+	for candidate:Node in view.entities.live_entities_in_order():
+		var body:=candidate as Body
 		if _eligible(body):
 			bodies.append(body)
 	var spent := {}

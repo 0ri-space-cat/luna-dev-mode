@@ -79,15 +79,32 @@ static func _item_color(body:Node)->Dictionary:
 		if e.get("id")=="COLOR":static_hue=float(e.hue)
 	return {"hue":static_hue} if static_hue>=0. else {}
 
+static func _display_hue(current:Dictionary)->float:
+	if current.has("rainbow"):return rainbow_hue(float(current.rainbow.phase))
+	if current.has("static"):return float(current.static.hue)
+	return -1.
+
 static func tick(world:Node,body:Node,elapsed:float)->void:
 	var current:=state(body)
 	var item:=_item_color(body)
 	if item.get("rainbow",false):
-		current.item_phase=fposmod(float(current.get("item_phase",0.))+elapsed/CYCLE_SECONDS,1.)
+		var had_phase:=current.has("item_phase")
+		var previous:=float(current.get("item_phase",0.))
+		current.item_phase=fposmod(previous+elapsed/CYCLE_SECONDS,1.)
+		# Metadata dictionaries are reference values; subsequent phase edits
+		# update the same persisted state without reattaching it each tick.
+		if not had_phase:_write(body,current)
+		if not had_phase or rainbow_hue(previous)!=rainbow_hue(current.item_phase):present(world,body)
+		return
+	if current.has("item_phase"):
+		# A recipe can be edited in place. Drop the old rainbow phase and pigment.
+		current.erase("item_phase")
 		_write(body,current)
-		present(world,body)
+		present(world,body,true)
 		return
 	if current.is_empty():return
+	var before:=_display_hue(current)
+	var before_rainbow:=current.has("rainbow")
 	for key in ["static","rainbow"]:
 		if not current.has(key):continue
 		var lease:Dictionary=current[key]
@@ -96,8 +113,8 @@ static func tick(world:Node,body:Node,elapsed:float)->void:
 			current.erase(key)
 		elif key=="rainbow":
 			lease.phase=fposmod(float(lease.phase)+elapsed/CYCLE_SECONDS,1.)
-	_write(body,current)
-	present(world,body,true)
+	if current.is_empty():_write(body,current)
+	if before!=_display_hue(current) or before_rainbow!=current.has("rainbow"):present(world,body,true)
 
 static func present(world:Node,body:Node,force_clear:=false)->void:
 	var current:=state(body)

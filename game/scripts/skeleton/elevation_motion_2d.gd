@@ -89,7 +89,7 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			if not surface_contains(surface, position_at_impact):
 				continue
 			# Leaving a platform at time zero must not land on its departing edge.
-			if impact <= EPSILON and not surface_contains(surface, to):
+			if impact <= EPSILON and (not surface_contains(surface, to) or (fast_stationary and not _continues_ahead(surface,position_at_impact,to))):
 				continue
 			landing_time = impact
 			landing_height = height
@@ -240,7 +240,54 @@ func _entered_lower_tread_height(from:Vector2,to:Vector2,surfaces:Array[Dictiona
 	return lower if is_finite(lower) else elevation
 
 
+# Only validated static F6 outlines may opt in. A convex hull must contain
+# exactly the authored vertices in cyclic order; a star or concave shape
+# never receives the shortcut, even if its local edge signs look regular.
+static func verified_convex_outline(points:PackedVector2Array)->bool:
+	if points.size()<3:return false
+	var hull:=Geometry2D.convex_hull(points)
+	var n:=points.size()
+	if hull.size()==n+1 and hull[0]==hull[n]:hull.resize(n)
+	if hull.size()!=n:return false
+	for i in n:
+		var a:=hull.find(points[i])
+		var b:=hull.find(points[(i+1)%n])
+		if a<0 or b<0 or posmod(b-a,n) not in [1,n-1]:return false
+	return true
+
+# A departing edge of a concave floor may share its final destination
+# with the opposite bank. It cannot catch the body at t=0 across the gap.
+# Test the real first support interval, rather than only the endpoint;
+# otherwise the zero-duration land/depart loop can never consume time.
+func _continues_ahead(surface:Dictionary,from:Vector2,to:Vector2)->bool:
+	if from.is_equal_approx(to):return true
+	var bounds_interval:=_support_interval(from,to-from,surface.bounds)
+	if bounds_interval.x>EPSILON or bounds_interval.y<=EPSILON:return false
+	if not surface.has("outline"):return true
+	var intervals:Array[Vector2]=[]
+	_append_outline_intervals(intervals,from,to,surface.outline)
+	for span in intervals:
+		if span.x<=EPSILON and span.y>EPSILON:return true
+	return false
+
+func _continuous_convex_surface(surface:Dictionary,to:Vector2)->bool:
+	return (not surface.has("outline") or surface.get("convex_outline",false)) and surface_contains(surface,to)
+
+func _same_convex_support(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->bool:
+	if _stationary_support_index>=0 and _stationary_support_index<surfaces.size():
+		var hint:=surfaces[_stationary_support_index]
+		if is_equal_approx(float(hint.height),elevation) and surface_contains(hint,from):return _continuous_convex_surface(hint,to)
+	for i in surfaces.size():
+		var floor:=surfaces[i]
+		if is_equal_approx(float(floor.height),elevation) and surface_contains(floor,from):
+			_stationary_support_index=i
+			return _continuous_convex_surface(floor,to)
+	return false
+
 func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> float:
+	# Two points of the same proven convex support imply the entire segment
+	# is supported. Curves, holes and chained floors still use exact union.
+	if fast_stationary and _same_convex_support(from,to,surfaces):return 1.0
 	# Walk across a continuous union of same-height floors in either direction.
 	if not _has_support(from, elevation, surfaces, false):
 		return 0.0

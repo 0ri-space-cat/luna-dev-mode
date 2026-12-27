@@ -26,6 +26,7 @@ func register_rock(id:String,location:String,bounds:Rect2,texture:Texture2D)->bo
 		if bounds.intersects(other.bounds):return false
 	var wall:Dictionary={"bounds":bounds,"height":HEIGHT,"layer":LAYER,"breakable_id":id}
 	world._walls.append(wall)
+	world.invalidate_native_mask_rules()
 	var solid:StaticBody2D=world._build_wall(wall)
 	# _build_wall adds the same walkable-top record used by all terrain.
 	var top:Dictionary=world._surfaces[-1]
@@ -88,6 +89,7 @@ func _break(id:String,animate:bool)->void:
 	var entry:Dictionary=entries[id]
 	entry.broken=true
 	world._walls.erase(entry.wall)
+	world.invalidate_native_mask_rules()
 	world._surfaces.erase(entry.top)
 	var solid:StaticBody2D=entry.solid
 	# Disable the physical shape before the following body-motion tick; avoid
