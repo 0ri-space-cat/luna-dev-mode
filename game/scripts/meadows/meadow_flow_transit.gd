@@ -36,10 +36,17 @@ static func tick(w:Node,dt:float)->void:
 		if id=="MAP" or not w._inventory_bodies.has(id) or body.record.category not in ["food","drink","prop"] or not body._allows_pickup() or body.is_attached() or body.has_passenger() or body.ghost_phased or body.vortex_captured or body.accepts_player_input() or body.world_motion_scale<=0.0 or body.sink_remaining>0.0 or body.is_alchemically_frozen() or body.has_meta(&"temporal_discrete") or body.is_queued_for_deletion():continue
 		if w._drag_id==id or w._pending_item_landings.has(id) or w.utility_artifacts.portals.has_pending_routes() or w.utility_artifacts.pull_held() or w.reflected_cast.busy():continue
 		var wet=body._current_water()
-		if wet==null:continue
 		for link:String in w.spatial.flow_links:
 			var spec:Dictionary=w.spatial.flow_links[link]
-			if body.location_id!=spec.source or not spec.bounds.has_point(body.position) or not wet.flow.is_equal_approx(spec.current) or body._impulse_velocity.dot(spec.current.normalized())<.2:continue
+			if body.location_id!=spec.source or not spec.bounds.has_point(body.position):continue
+			if spec.get("medium","WATER")=="AIR":
+				if wet!=null:continue
+				var sample:=Vector3(body.position.x,body.position.y,body.motion.elevation+minf(body.body_height()*.45,12.))
+				if sample.z<spec.bottom or sample.z>spec.top:continue
+				var force:Vector3=w.airflow.sample_field(w.spatial.air_fields[spec.field],sample,spec.source)
+				var velocity:=Vector3(body._impulse_velocity.x,body._impulse_velocity.y,body.motion.vertical_speed)
+				if force.is_zero_approx() or velocity.dot(force.normalized())<.2:continue
+			elif wet==null or not wet.flow.is_equal_approx(spec.current) or body._impulse_velocity.dot(spec.current.normalized())<.2:continue
 			# Park invisibly on the source's ordinary entry, keeping the
 			# true source address and all semantic/body state in the snapshot.
 			var point:Vector2=spec.park

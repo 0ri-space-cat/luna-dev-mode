@@ -3,6 +3,8 @@ extends "res://scripts/meadows/stroll_entry.gd"
 ## not avatar access, campaign flags, or fields the data model cannot apply.
 const Rift=preload("res://scripts/meadows/meadow_rift.gd")
 var rift:=Rift.new()
+const Airflow=preload("res://scripts/meadows/meadow_airflow.gd")
+var airflow:=Airflow.new()
 const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
 var ancient_console:AncientConsole
 var player_life:=preload("res://scripts/meadows/meadow_player_life.gd").new()
@@ -295,6 +297,7 @@ func _ready() -> void:
 	if not is_instance_valid(actor):return
 	layer.add_child(rift)
 	rift.setup(self)
+	airflow.setup(self)
 	player_life.setup(self)
 	if developer_demo and get_viewport()==get_tree().root and DisplayServer.get_name()!="headless":
 		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
@@ -889,6 +892,7 @@ func _tick_demo_fauna(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if history_jump_pending or not is_instance_valid(actor):return
 	if is_instance_valid(black_void) and black_void.active:
+		actor.environmental_wind=Vector3.ZERO
 		black_void.tick(dt)
 		return
 	if script_recovery.tick(dt):return
@@ -908,6 +912,7 @@ func _physics_process(dt: float) -> void:
 		superposition.tick_escape(dt)
 		return
 	if is_instance_valid(white_void) and white_void.active:
+		actor.environmental_wind=Vector3.ZERO
 		if is_instance_valid(click_walk):click_walk.cancel()
 		super._physics_process(dt)
 		white_void.tick()
@@ -922,6 +927,7 @@ func _physics_process(dt: float) -> void:
 	elif is_instance_valid(luna_door) and luna_door.running():
 		if is_instance_valid(click_walk):click_walk.cancel()
 		if not luna_door.moving_between_rooms():
+			airflow.tick()
 			super._physics_process(dt)
 			moon._hide_contact = true
 			moon.queue_redraw()
@@ -938,6 +944,7 @@ func _physics_process(dt: float) -> void:
 	observation_surfaces.tick_fragile(world_dt)
 	observation_surfaces.tick_carriers(world_dt)
 	_sync_observation_surfaces()
+	airflow.tick()
 	var previous_drive := _route_input
 	var previous_driven := _driven
 	var previous_run := _route_run

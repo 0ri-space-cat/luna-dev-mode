@@ -654,6 +654,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.cam.force_update_scroll()
 	w._sync_observation_surfaces()
 	w.rift.restore(d.get("rift_states",{}))
+	w.airflow.tick()
 	return w.script_recovery.restore(d.get("script_recovery",{}))
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:

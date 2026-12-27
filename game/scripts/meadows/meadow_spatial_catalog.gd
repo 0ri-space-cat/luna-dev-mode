@@ -36,6 +36,7 @@ const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_don
 var regions:Dictionary={}
 var population:Dictionary={}
 var flow_links:Dictionary={}
+var air_fields:Dictionary={}
 var phenomena:Dictionary={}
 var rifts:Dictionary={}
 var last_error:=""
@@ -77,6 +78,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		biomes[bio_id]={"address":start,"entry":entry}
 	var prepared:Dictionary={}
 	var prepared_flows:Dictionary={}
+	var prepared_air:Dictionary={}
 	var prepared_phenomena:Dictionary={}
 	var prepared_rifts:Dictionary={}
 	var natural_gate_ids:Dictionary={}
@@ -146,6 +148,42 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			var raw_height:Variant=console.get("height",0.)
 			if not _number(raw_height,0.,180.) or not _dry_anchor(region,at,float(raw_height)):return _fail("Ancient console is outside dry support "+id)
 			region.console={"point":at,"height":float(raw_height)}
+		# A physical directional air volume is data, never a fake movement
+		# trigger. Its upstream face, walls and elevation remain meaningful.
+		var winds:Variant=data.get("air_fields",[])
+		if not winds is Array or winds.size()>8 or prepared_air.size()+winds.size()>32 or (kind!="POLYGON" and not winds.is_empty()):return _fail("Invalid air fields "+id)
+		for wind in winds:
+			if not wind is Dictionary or not wind.keys().all(func(k):return k in ["id","bounds","bottom","top","force"]):return _fail("Invalid air field "+id)
+			var identity:Variant=wind.get("id")
+			var rect:=_rect(wind.get("bounds"))
+			var bottom:Variant=wind.get("bottom")
+			var top:Variant=wind.get("top")
+			var vector:Variant=wind.get("force")
+			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or prepared_air.has(identity) or not rect.has_area() or not _rect_inside(region,rect):return _fail("Invalid air geometry "+id)
+			if not _number(bottom,0.,180.) or not _number(top,float(bottom)+8.,360.) or not vector is Array or vector.size()!=3 or not vector.all(func(n):return _number(n,-1200.,1200.)):return _fail("Invalid air height/force "+identity)
+			var force:=Vector3(float(vector[0]),float(vector[1]),float(vector[2]))
+			if force.length()<1. or force.length()>1200.:return _fail("Invalid air strength "+identity)
+			prepared_air[identity]={"id":identity,"location":id,"bounds":rect,"bottom":float(bottom),"top":float(top),"force":force}
+		# Wind links use the same physical-identity transit lease as water,
+		# but admit only air-driven movement within an existing field.
+		var air_outlets:Variant=data.get("air_links",[])
+		if not air_outlets is Array or air_outlets.size()>8 or (kind!="POLYGON" and not air_outlets.is_empty()):return _fail("Invalid air links "+id)
+		for outlet in air_outlets:
+			if not outlet is Dictionary or not outlet.keys().all(func(k):return k in ["id","field","bounds","bottom","top","destination","entry","seconds"]):return _fail("Invalid air link "+id)
+			var link:Variant=outlet.get("id")
+			var field_id:Variant=outlet.get("field")
+			var target:Variant=outlet.get("destination")
+			var entry:Variant=outlet.get("entry","entry")
+			var duration:Variant=outlet.get("seconds")
+			var rect:=_rect(outlet.get("bounds"))
+			var bottom:Variant=outlet.get("bottom")
+			var top:Variant=outlet.get("top")
+			if not link is String or not link.is_valid_identifier() or link.length()>96 or prepared_flows.has(link) or not field_id is String or not prepared_air.has(field_id) or not target is String or target==id or not entry is String or not _number(duration,.25,600.) or not rect.has_area():return _fail("Invalid air outlet "+id)
+			var field:Dictionary=prepared_air[field_id]
+			if field.location!=id or not field.bounds.encloses(rect) or not _number(bottom,field.bottom,field.top) or not _number(top,float(bottom)+4.,field.top):return _fail("Air outlet outside field "+link)
+			for other:Dictionary in prepared_flows.values():
+				if other.source==id and other.bounds.intersects(rect):return _fail("Overlapping air outlet "+link)
+			prepared_flows[link]={"medium":"AIR","field":field_id,"source":id,"bounds":rect,"bottom":float(bottom),"top":float(top),"destination":target,"entry":entry,"seconds":float(duration),"park":entries.entry,"park_height":region.entry_heights.entry}
 		# An outlet must be inside an authored moving water volume.
 		var outlets:Variant=data.get("flow_links",[])
 		if not outlets is Array or outlets.size()>8 or (kind!="POLYGON" and not outlets.is_empty()):return _fail("Invalid flow links "+id)
@@ -165,7 +203,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if current==Vector2.ZERO:return _fail("Outlet requires real current "+link)
 			for other:Dictionary in prepared_flows.values():
 				if other.source==id and other.bounds.intersects(rect):return _fail("Overlapping flow outlets "+link)
-			prepared_flows[link]={"source":id,"bounds":rect,"current":current,"destination":target,"entry":entry,"seconds":float(duration),"park":entries.entry,"park_height":region.entry_heights.entry}
+			prepared_flows[link]={"medium":"WATER","source":id,"bounds":rect,"current":current,"destination":target,"entry":entry,"seconds":float(duration),"park":entries.entry,"park_height":region.entry_heights.entry}
 		region.gates=[]
 		var gates:Variant=data.get("gates",[])
 		if not gates is Array or gates.size()>16:return _fail("Invalid gate list "+id)
@@ -335,6 +373,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		if int(router.locations[spec.destination].access)>int(router.locations[spec.source].access):return _fail("Flow enters inaccessible area "+link)
 	regions=prepared
 	flow_links=prepared_flows
+	air_fields=prepared_air
 	phenomena=prepared_phenomena
 	rifts=prepared_rifts
 	population=residents

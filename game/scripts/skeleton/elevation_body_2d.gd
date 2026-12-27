@@ -46,6 +46,8 @@ var gravity_scale := 1.0:
 var world_gravity_multiplier := 1.0
 var world_motion_scale := 1.0
 var environmental_wind := Vector3.ZERO
+# Optional physical scene sampler; Adventure keeps its existing direct value.
+var environmental_wind_provider:Callable
 var flight_enabled := false
 var thrust_requested := false
 var swim_intent := 0.0
@@ -524,6 +526,7 @@ func _physics_process(delta: float) -> void:
 	var load_factor := _load_factor()
 	var drive_speed := WALK_SPEED
 	var water := _current_water()
+	if environmental_wind_provider.is_valid():environmental_wind=environmental_wind_provider.call()
 	var gravity := -GRAVITY * gravity_scale * world_gravity_multiplier
 	var acceleration := (gravity if water != null else _air_gravity(gravity)) + environmental_wind.z / total_mass
 	if not environmental_wind.is_zero_approx():
