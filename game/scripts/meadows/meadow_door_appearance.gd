@@ -1,7 +1,8 @@
 extends Node2D
 ## Grounded magic threshold, independent of the persistent tool point and
 ## the interior/session state. The original sprite rises without distortion.
-const WORLD_HEIGHT := 228.0 # luna_stroll_visual.IDLE_HEIGHT_WORLD
+const WORLD_HEIGHT := 342.0 # full-height opening for an unscaled Luna
+const WIDTH_FACTOR := 1.40
 const DURATION := .70
 const RISE_SHADER = preload("res://assets/meadows_slice/fx/luna_door_rise.gdshader")
 const LILAC := Color("#d797ff")
@@ -28,6 +29,9 @@ func _ready() -> void:
 	_light.fill_to = Vector2(1,.5)
 	_light.width = 128
 	_light.height = 128
+
+static func open_scale(texture:Texture2D)->Vector2:
+	return Vector2(WIDTH_FACTOR,1.)*(WORLD_HEIGHT/float(texture.get_height()))
 
 func bind_sprite(sprite: Sprite2D, settled: bool) -> void:
 	icon = sprite

@@ -3766,6 +3766,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	icon.texture = art
 	var k: float = ToolShowcase.GROUND_EDGE[id] / maxf(art.get_width(),art.get_height())
 	icon.scale = Vector2.ONE * k
+	if id==LunaDoor.ID:icon.scale.x*=DoorAppearance.WIDTH_FACTOR
 	var rest := 0.0 if id == "luna-door" else -.10
 	var end := Vector2(0,-art.get_height()*k*(.50 if id == LunaDoor.ID else .46))
 	anchor.add_child(icon)

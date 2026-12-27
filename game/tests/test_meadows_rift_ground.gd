@@ -268,7 +268,7 @@ func _test():
 	await pick("tamagotchi")
 	await setup_tool("luna-door")
 	await pulse("luna-door")
-	await frames(1.65)
+	await frames(2.6)
 	var addresses=w.luna_door.addresses
 	if w.actor.location_id!=Region:
 		# Corruption discards the return threshold immediately after arrival.

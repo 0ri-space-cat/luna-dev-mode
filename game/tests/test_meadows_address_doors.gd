@@ -64,7 +64,7 @@ func use_to(location:String):
 	var clock_before:float=w.world_clock.snapshot().day_minute
 	press(KEY_E)
 	assert(links.busy() and a.position==before and not w.save_meadow_profile())
-	await seconds(1.40)
+	await seconds(2.6)
 	assert(w.world_clock.snapshot().day_minute>clock_before,"other locations keep simulating")
 	assert(not links.busy() and a.location_id==location and a.is_physics_processing(),str([a.location_id,location]))
 
@@ -121,7 +121,7 @@ func _test():
 	press(KEY_E)
 	assert(links.busy())
 	w._decks.clear()
-	await seconds(1.4)
+	await seconds(2.6)
 	assert(not links.busy() and not links.active() and a.position.distance_to(aborted_at)<2.0)
 	w._decks.assign(surfaces)
 	# Once programmed, the ordinary crossing does not need editing rights.

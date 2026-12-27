@@ -80,8 +80,8 @@ func _test():
 	var icon:Sprite2D=world._showcase_ground[Door.ID]["icon"]
 	assert(world._showcase_ground[Door.ID]["drop"].grounded)
 	assert(is_equal_approx(icon.texture.get_height()*icon.scale.y,Door.DOOR_HEIGHT))
-	assert(Door.DOOR_HEIGHT == world.Visual.IDLE_HEIGHT_WORLD)
-	assert(icon.texture.get_width()*icon.scale.x < Door.DOOR_HEIGHT*.65)
+	assert(Door.DOOR_HEIGHT > world.Visual.IDLE_HEIGHT_WORLD*1.35)
+	assert(icon.texture.get_width()*icon.scale.x > Door.DOOR_HEIGHT*.75)
 	assert(is_equal_approx(icon.position.y + Door.DOOR_HEIGHT*.5,0.0))
 	assert(icon.material.get_shader_parameter("reveal")==1.0)
 	var records: Array=world.entities.list_ids()

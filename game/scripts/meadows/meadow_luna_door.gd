@@ -69,7 +69,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	background.z_index = -25
 	_room_art.add_child(background)
 	_room_door.texture = OPEN
-	_room_door.scale = Vector2.ONE * (DOOR_HEIGHT / float(OPEN.get_height()))
+	_room_door.scale = DoorAppearance.open_scale(OPEN)
 	_room_door.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_room_door.position = RETURN_DOOR - Vector2(0,DOOR_HEIGHT*.5+9)
 	_room_art.add_child(_room_door)
@@ -225,7 +225,7 @@ func _show_home_open() -> void:
 	if not is_instance_valid(_home_icon):
 		return
 	_home_icon.texture = OPEN
-	_home_icon.scale = Vector2.ONE * (DOOR_HEIGHT / float(OPEN.get_height()))
+	_home_icon.scale = DoorAppearance.open_scale(OPEN)
 
 
 func _close_home() -> void:

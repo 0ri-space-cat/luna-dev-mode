@@ -27,7 +27,17 @@ func _test():
 	w.cam.position_smoothing_enabled=false
 	place(w.actor,Vector2(5180,450))
 	await frames(.15)
-	await setup_tool("luna-door")
+	if "--qa-door-framing" in OS.get_cmdline_user_args():
+		await dip("luna-door")
+		place(w.actor,Vector2(5330,635))
+		await frames(.15)
+		w.cam.force_update_scroll()
+		assert(w._tool_floor_clear("luna-door",Vector2(5400,560),0.))
+		await drag(w.hud.tool_center(),screen(Vector2(5400,560)))
+		await frames(1.)
+		assert(not w.tool_is_carried("luna-door") and w.hud.activate_tool("time-button"))
+	else:
+		await setup_tool("luna-door")
 	var door=w.luna_door
 	var address=door.addresses
 	var root_location:String=address.root_row().location
@@ -46,12 +56,13 @@ func _test():
 	for i in hz*4:
 		await physics_frame
 		if address.busy():
+			assert(w.moon.scale==base_scale,"no character shrinking during door passage")
 			if w.actor.location_id==Region:
 				entry_walk=entry_walk or w.moon.visual_state=="walk"
-				entry_inside=entry_inside or (is_instance_valid(address._foreground) and w.moon.scale.x<base_scale.x*.93)
+				entry_inside=entry_inside or (is_instance_valid(address._foreground) and w.moon.direction==&"north")
 			else:
 				exit_walk=exit_walk or w.moon.visual_state=="walk"
-				exit_inside=exit_inside or (is_instance_valid(address._foreground) and w.moon.modulate.a<.99)
+				exit_inside=exit_inside or (is_instance_valid(address._foreground) and w.moon.direction==&"south")
 			assert(address._vanishing.is_empty(),"exit must not vanish before walking out")
 		if w.actor.location_id!=Region and not door.running():break
 	assert(entry_walk and exit_walk and entry_inside and exit_inside,str([entry_walk,exit_walk,entry_inside,exit_inside]))
