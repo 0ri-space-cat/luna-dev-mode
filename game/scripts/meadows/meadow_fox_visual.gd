@@ -54,6 +54,7 @@ const IDLE_TAIL_AMOUNT := .62
 const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/secondary_motion.gdshader")
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
+const GroundPose=preload("res://scripts/meadows/meadow_ground_item_pose.gd")
 const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
 var cels: Array[Texture2D] = [
 	IDLE_CEL,
@@ -278,7 +279,7 @@ func _physics_process(dt: float) -> void:
 		frame_idx = [0,1,0,2][step]
 		if step != previous_step and frame_idx == 0 and body.motion.grounded \
 				and not body.direction.is_zero_approx() and travel.dot(body.direction.normalized()) > .17 and travel.length() < 12.0:
-			paw_contact.emit(body.global_position, body.body_size)
+			paw_contact.emit(body.global_position-Vector2(0,_shadow_height(body)), body.body_size)
 		if absf(travel.x) > .08: _facing = travel.x < 0
 	elif fposmod(phase,blink_period) > blink_period - .17:
 		frame_idx = 3
@@ -317,7 +318,7 @@ func _present_knockdown(body:EntityBody) -> void:
 	position=Vector2(0,-body.motion.elevation)
 	if is_instance_valid(ground_contact):
 		var flat:=1.0 if i==2 else .25
-		ground_contact.position=Vector2(Fall.side(body)*10.0*flat*_rendered_size,1.0)
+		ground_contact.position=Vector2(Fall.side(body)*10.0*flat*_rendered_size,1.0-_shadow_height(body))
 		ground_contact.scale=_standing_contact_scale*_rendered_size*Vector2(1.0+flat*.6,1.0+flat*.25)
 	var tint:Color=body.get_parameter("color")
 	modulate=Color.WHITE if coat_palette!=&"original" or tint==Color("#b790dd") else tint
@@ -386,6 +387,10 @@ func _animate_rest(body: EntityBody, dt: float) -> bool:
 	return true
 
 
+func _shadow_height(body:EntityBody)->float:
+	var support:=GroundPose.support_height(body.position,body.motion,body.surfaces)
+	return maxf(0.,support) if is_finite(support) else 0.0
+
 func _sync_rest_contact(body: EntityBody, settled: float) -> void:
 	if not is_instance_valid(ground_contact):
 		return
@@ -395,10 +400,10 @@ func _sync_rest_contact(body: EntityBody, settled: float) -> void:
 	var facing := -1.0 if _facing else 1.0
 	var fall:=sin(float(body.get_meta("window_lean",0.0)))
 	if not fox_motion:
-		ground_contact.position=Vector2(fall*24.0*weight,1.0)
+		ground_contact.position=Vector2(fall*24.0*weight,1.0-_shadow_height(body))
 		ground_contact.scale = _standing_contact_scale * weight * Vector2(1.0+absf(fall)*.5,1.0)
 		return
-	ground_contact.position = Vector2((facing * settled * 3.0 + fall*24.0)*weight, 1.0 + settled * 3.4 * weight)
+	ground_contact.position = Vector2((facing * settled * 3.0 + fall*24.0)*weight, 1.0 + settled * 3.4 * weight-_shadow_height(body))
 	ground_contact.scale = _standing_contact_scale * weight * Vector2.ONE.lerp(Vector2(1.50, 1.65), settled) * Vector2(1.0+absf(fall)*.5,1.0)
 
 
@@ -474,7 +479,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		# Each change of support is a footfall, not an idle timer.
 		if step != previous_step and not body.direction.is_zero_approx() \
 				and travel.dot(body.direction.normalized()) > .21 and travel.length() < 12.0:
-			paw_contact.emit(body.global_position, body.body_size)
+			paw_contact.emit(body.global_position-Vector2(0,_shadow_height(body)), body.body_size)
 		force = .70 if pose == "walk" else 1.0
 	else:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"

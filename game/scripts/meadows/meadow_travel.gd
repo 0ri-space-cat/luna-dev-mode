@@ -58,8 +58,9 @@ static func move_to_map_point(view:Node,source:Body,point:Vector2)->bool:
 	if source!=view.actor or not available(view,source) or not view._profile_quiet():return false
 	if not view.can_pick_advanced() or view.window_limit or not point.is_finite():return false
 	var portals=view.utility_artifacts.portals
-	if not portals._arrival_safe(source,point,0.0):return false
-	return _place(view,source,point,0.0)
+	var height:float=view.spatial.top_height(point)
+	if not portals._arrival_safe(source,point,height):return false
+	return _place(view,source,point,height)
 
 # Exact authored address, rather than a nearby body or a map pin.
 # Only currently materialized dry world geometry can receive a body; the

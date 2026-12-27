@@ -576,7 +576,7 @@ static func _mount_fauna(w: Node,b: Body,row: Dictionary) -> bool:
 	var kind: String=b.record.category
 	var path: Array=w.FOX_PATH if b.entity_id==w.FOX_ID else (w.TURTLE_PATH if b.entity_id==w.TURTLE_ID else [point(row.birth),point(row.birth),point(row.birth)])
 	var authored:Dictionary=w.spatial.population.get(b.entity_id,{})
-	if kind=="turtle" and authored.get("form")=="turtle" and authored.point.is_equal_approx(point(row.birth)):
+	if kind=="turtle" and authored.get("form")=="turtle" and authored.point.is_equal_approx(point(row.birth)) and is_equal_approx(float(authored.height),b.birth_height):
 		path=authored.path.duplicate()
 	w._ambient_patrols[b.entity_id]={"body":b,"kind":kind,"path":path,"leg":1,"rest":.8,"rest_between_legs":1.3}
 	var art: Fauna=w._add_fauna_visual(b,kind)

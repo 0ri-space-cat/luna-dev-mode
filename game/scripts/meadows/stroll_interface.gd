@@ -532,18 +532,18 @@ func _mount_authored_population()->bool:
 		match spec.form:
 			"fox","turtle":
 				var kind:String=spec.form
-				body=_spawn_demo_fauna(spec.id,kind,"Лисичка" if kind=="fox" else "Черепашка",spec.path,.9,1.3)
+				body=_spawn_demo_fauna(spec.id,kind,"Лисичка" if kind=="fox" else "Черепашка",spec.path,.9,1.3,spec.height)
 				if body!=null:
 					body.set_parameter("speed",.9 if kind=="fox" else .4)
 					if kind=="turtle":body.set_parameter("size",.8)
 					var art:=_add_fauna_visual(body,kind)
 					fire.track_body(body,art)
 			"donut","healing_potion":
-				body=create_meadow_consumable(spec.id,"DONUT" if spec.form=="donut" else "ALC-R12",spec.point,0.0)
+				body=create_meadow_consumable(spec.id,"DONUT" if spec.form=="donut" else "ALC-R12",spec.point,spec.height)
 		if is_instance_valid(body):
 			built.append(body)
 			sync_location_recovery(body)
-		if not is_instance_valid(body) or body.location_id!=spec.location or not body.fits_walls_at(spec.point,0.0,body.foot_radius()):
+		if not is_instance_valid(body) or body.location_id!=spec.location or not body.fits_walls_at(spec.point,spec.height,body.foot_radius()):
 			push_error("Authored body conflicts with live geometry or registry: "+spec.id)
 			for b in built:
 				_ambient_patrols.erase(b.entity_id)
@@ -662,8 +662,8 @@ func _soft_contact(parent: Node, extent: Vector2) -> Sprite2D:
 
 
 func _spawn_demo_fauna(id: String, kind: String, label: String, path: Array,
-		initial_rest: float, rest_between_legs: float) -> EntityBody:
-	var body := spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"}, path[0],0.0)
+		initial_rest: float, rest_between_legs: float, height:=0.0) -> EntityBody:
+	var body := spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"}, path[0],height)
 	if not is_instance_valid(body):
 		return null
 	body.reparent(layer,true)
@@ -2845,7 +2845,7 @@ func _can_use_scene_controls(allow_air: bool = false) -> bool:
 
 
 func _use_authored_spatial_gate()->bool:
-	if not _can_use_scene_controls() or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
+	if not _can_use_scene_controls() or not is_zero_approx(actor.motion.elevation) or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
 	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0)
 	if gate.is_empty() or gate.door in [DuplicationLake.GATE_TO_LAKE,DuplicationLake.GATE_TO_MEADOW]:return false
 	var destination:Dictionary=route.resolve_door(gate.door,access.avatar_access_level,gate.entry)

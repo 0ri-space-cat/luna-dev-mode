@@ -3,6 +3,8 @@ extends Node2D
 ## A quarantined atlas is never loaded, including as a fallback.
 const Palette = preload("res://scripts/meadows/luna_palette.gd")
 const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
+const GroundPose=preload("res://scripts/meadows/meadow_ground_item_pose.gd")
+const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const BANK := "res://assets/meadows_slice/characters/luna/"
 const CAST_BANK := "wand/east-master"
 const CAST_READY := 0
@@ -51,6 +53,7 @@ var _cache: Dictionary = {}
 var _cel: Texture2D
 var _anchor := Vector2.ZERO
 var _shadow := _contact_shadow()
+var _shadow_height:=0.0
 var _hide_contact := false
 var lake_immersion := 0.0
 var _carry_texture := AtlasTexture.new()
@@ -111,6 +114,18 @@ func _ready() -> void:
 	for key in doc.get("idle", {}).get("files", {}):
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
+
+func _physics_process(_dt:float)->void:
+	# The shadow belongs to the real highest support below the feet, not the
+	# base painting. Detached desktop/UI presentations have no world support.
+	var body:=get_parent() as Body
+	var height:=0.0
+	if is_instance_valid(body):
+		var support:=GroundPose.support_height(body.position,body.motion,body.surfaces)
+		if is_finite(support):height=maxf(0.,support)
+	if not is_equal_approx(height,_shadow_height):
+		_shadow_height=height
+		queue_redraw()
 
 func _verified_locomotion(key: String) -> Dictionary:
 	var clip: Dictionary = _catalog.get(key, {})
@@ -544,7 +559,7 @@ func _draw() -> void:
 	var laid:float=1.0 if posed==2 else (.48 if posed in [1,3] else absf(sin(lean)))
 	# The body can rotate on its side, but the contact stays on the grass.
 	# Spread it beneath the torso instead of turning the shadow upright.
-	var center:=Vector2((Fall.side(body)*24.0*laid if posed>=0 else sin(lean)*88.0)*body_visual_size,0.0)
+	var center:=Vector2((Fall.side(body)*24.0*laid if posed>=0 else sin(lean)*88.0)*body_visual_size,-_shadow_height)
 	var extent:=Vector2(lerpf(68.0,170.0,laid),lerpf(18.0,26.0,laid))*body_visual_size
 	draw_set_transform(center.rotated(-lean),-lean)
 	draw_texture_rect(_shadow,Rect2(-extent*.5,extent),false,Color(1,1,1,0.65*(1.0-smoothstep(0.0,9.0,lake_immersion))))

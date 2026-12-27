@@ -11,6 +11,12 @@ const MAX_REGIONS:=32
 # F6 currently simulates every region on one plane with a shared 24-body budget.
 # Reserve room for the baseline residents, inventory and runtime births.
 const MAX_AUTHORED_BODIES:=12
+# Bits 1..8: physical terrace heights. Bit 0 is the outer contour,
+# bit 9 breakable terrain, bits 10..19 conditional doors / bag isolation.
+const MAX_TERRACE_HEIGHTS:=8
+const MAX_TERRACES:=32
+const CLEARANCE:=18.0
+const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","healing_potion":"drink"}
@@ -46,6 +52,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	var prepared:Dictionary={}
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
+	var height_layers:Dictionary={}
 	for row in source:
 		if not row is Dictionary:return _fail("Invalid location row")
 		if not row.has("spatial"):
@@ -68,7 +75,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				region={"bounds":Lake.ART,"deck":Lake.deck(),"walls":Lake.walls(),"segments":PackedVector2Array(),"water":water}
 			"POLYGON":
 				if row.get("scene")!="res://scenes/meadows/interface_demo.tscn":return _fail("Ordinary polygon must use the shared F6 scene")
-				region=_polygon(data)
+				region=_polygon(data,height_layers)
 			_:return _fail("Unknown spatial provider "+id)
 		if region.is_empty():return _fail("Invalid geometry or art "+id)
 		if region.bounds.intersects(Door.ROOM_ART) or region.bounds.intersects(Void.ART):return _fail("Spatial region overlaps a special pocket "+id)
@@ -77,6 +84,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for other in prepared.values():
 			if region.bounds.intersects(other.bounds):return _fail("Overlapping spatial regions "+id)
 		region.kind=kind
+		if kind!="POLYGON" and data.has("terraces"):return _fail("Legacy geometry cannot mix terrace data "+id)
 		if data.has("camera_anchor"):
 			var anchor:=_point(data.camera_anchor)
 			if not anchor.is_finite() or not region.bounds.has_point(anchor):return _fail("Invalid camera anchor "+id)
@@ -122,19 +130,22 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Array,others:Dictionary,location:String)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or not id.is_valid_identifier() or others.has(id):return {}
 	if not form is String or not AUTHORED_FORMS.has(form):return {}
 	var at:=_point(row.get("point"))
-	if not _dry_anchor(region,at):return {}
+	var raw_height:Variant=row.get("height",0.0)
+	if not _number(raw_height,0.,180.):return {}
+	var height:=float(raw_height)
+	if not _dry_anchor(region,at,height):return {}
 	for entry:Vector2 in entries:
-		if entry.distance_to(at)<ENTRY_CLEARANCE:return {}
+		if height==0.0 and entry.distance_to(at)<ENTRY_CLEARANCE:return {}
 	for gate in region.gates:
-		if at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
+		if height==0.0 and at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
 	for other in others.values():
-		if other.location==location and at.distance_to(other.point)<BODY_SEPARATION:return {}
+		if other.location==location and absf(other.height-height)<42.0 and at.distance_to(other.point)<BODY_SEPARATION:return {}
 	var path:Array=[at,at]
 	if row.has("patrol"):
 		# Foxes keep their real species AI; turtles may use authored path anchors.
@@ -143,7 +154,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Array,others:Dictionary,
 		path=[at]
 		for v in raw:
 			var target:=_point(v)
-			if not _dry_anchor(region,target):return {}
+			if not _dry_anchor(region,target,height):return {}
 			path.append(target)
 		# A straight leg through water or a concave edge is not a walkable route.
 		for i in path.size():
@@ -151,8 +162,8 @@ func _resident(row:Dictionary,region:Dictionary,entries:Array,others:Dictionary,
 			var b:Vector2=path[(i+1)%path.size()]
 			var steps:=maxi(1,ceili(a.distance_to(b)/8.0))
 			for step in range(steps+1):
-				if not _dry_anchor(region,a.lerp(b,float(step)/steps)):return {}
-	return {"id":id,"form":form,"point":at,"path":path,"location":location}
+				if not _dry_anchor(region,a.lerp(b,float(step)/steps),height):return {}
+	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location}
 
 static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	var destination:Variant=router.door_destinations.get(id)
@@ -161,7 +172,7 @@ static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	return resolved if resolved.get("ok",false) else {}
 
 
-func _polygon(data:Dictionary)->Dictionary:
+func _polygon(data:Dictionary,height_layers:Dictionary)->Dictionary:
 	var bounds:=_rect(data.get("bounds"))
 	var source:Variant=data.get("outline")
 	var plate:=_texture(data.get("plate"))
@@ -200,7 +211,40 @@ func _polygon(data:Dictionary)->Dictionary:
 		water.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag)})
 	# One smooth collision/placement boundary implementation for all polygons.
 	var walls:=Ground.outside_bands_for(bounds,outline)
-	return {"bounds":bounds,"deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv}
+	var region:={"bounds":bounds,"kind":"POLYGON","deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv}
+	var terraces:Variant=data.get("terraces",[])
+	if not terraces is Array or terraces.size()>MAX_TERRACES:return {}
+	region.terraces=[]
+	for row in terraces:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["bounds","height"]):return {}
+		var footprint:=_rect(row.get("bounds"))
+		var raw_h:Variant=row.get("height")
+		if footprint.size.x<2.*CLEARANCE+8 or footprint.size.y<2.*CLEARANCE+8 or not _number(raw_h,8.,180.) or float(raw_h)!=floorf(float(raw_h)):return {}
+		var h:=float(raw_h)
+		# Full rectangular footprint and a dry clearance ring must fit inside
+		# the same ground polygon. Water bridges and overhangs are separate laws.
+		var rim:=footprint.grow(CLEARANCE)
+		var corners:=PackedVector2Array([rim.position,Vector2(rim.end.x,rim.position.y),rim.end,Vector2(rim.position.x,rim.end.y)])
+		for at in corners:
+			if not _contains(region,at) or _wet(region,at):return {}
+		for i in outline.size():
+			if rim.has_point(outline[i]):return {}
+			for k in 4:
+				if Geometry2D.segment_intersects_segment(outline[i],outline[(i+1)%outline.size()],corners[k],corners[(k+1)%4])!=null:return {}
+		for wet in water:
+			if rim.intersects(wet.bounds):return {}
+		# No intersecting solid sides, only disjoint blocks or a higher block
+		# wholly inside the lower with room to stand around it.
+		for other in region.terraces:
+			if not footprint.intersects(other.bounds):continue
+			if h>other.height and other.bounds.grow(-CLEARANCE*2.).encloses(footprint):continue
+			if h<other.height and footprint.grow(-CLEARANCE*2.).encloses(other.bounds):continue
+			return {}
+		if not height_layers.has(h):
+			if height_layers.size()>=MAX_TERRACE_HEIGHTS:return {}
+			height_layers[h]=1<<(height_layers.size()+1)
+		region.terraces.append({"bounds":footprint,"height":h,"layer":height_layers[h]})
+	return region
 
 static func _contains(region:Dictionary,at:Vector2)->bool:
 	return at.is_finite() and region.bounds.has_point(at) and Geometry2D.is_point_in_polygon(at,region.deck.outline)
@@ -208,15 +252,28 @@ static func _contains(region:Dictionary,at:Vector2)->bool:
 static func _wet(region:Dictionary,at:Vector2)->bool:
 	return region.water.any(func(w):return w.bounds.has_point(at))
 
-static func _dry_anchor(region:Dictionary,at:Vector2)->bool:
+static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0)->bool:
 	if not _contains(region,at) or _wet(region,at):return false
-	if region.get("kind")!="POLYGON":return true
+	if region.get("kind")!="POLYGON":return height==0.0
+	var supported:=height==0.0
+	for terrace in region.get("terraces",[]):
+		var rect:Rect2=terrace.bounds
+		if terrace.height>height and rect.grow(CLEARANCE).has_point(at):return false
+		if terrace.height==height and Motion.surface_contains(terrace,at,CLEARANCE):supported=true
+	if not supported:return false
 	# A normal Luna must fit here, not only a mathematical point.
-	const MARGIN:=18.0
+	const MARGIN:=CLEARANCE
 	var outline:PackedVector2Array=region.deck.outline
 	for i in outline.size():
 		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,outline[i],outline[(i+1)%outline.size()]))<MARGIN:return false
 	return not region.water.any(func(w):return w.bounds.grow(MARGIN).has_point(at))
+
+func top_height(at:Vector2)->float:
+	var region:Dictionary=regions.get(address_at(at),{})
+	var height:=0.0
+	for terrace in region.get("terraces",[]):
+		if terrace.bounds.has_point(at):height=maxf(height,terrace.height)
+	return height
 
 func address_at(at:Vector2)->String:
 	if not at.is_finite():return ""

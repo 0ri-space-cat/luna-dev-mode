@@ -119,6 +119,17 @@ func _mount_region_geometry(id:String)->void:
 		collider.shape=shape
 		edge.add_child(collider)
 		add_child(edge)
+	# Solid side and a safe, exact top are two aspects of the same footprint.
+	for terrace:Dictionary in region.get("terraces",[]):
+		var wall:Dictionary=terrace.duplicate()
+		_walls.append(wall)
+		_build_wall(wall)
+		# The ordinary wall builder also supplies an unsafe landing lip.
+		# Keep its real collision response; only the exact top becomes a safe
+		# placement, recovery, portal and authored-body surface.
+		var top:Dictionary={"bounds":wall.bounds,"height":wall.height}
+		_decks.append(top)
+		_surfaces.append(top)
 	for water:Dictionary in region.water:
 		_water_volumes.append(WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag))
 
@@ -310,7 +321,7 @@ func _generic_camera(locked:=false)->bool:
 	cam.zoom=Vector2.ONE*maxf(fit.x,fit.y)*1.14
 	if entering or not locked:
 		var half:=get_viewport_rect().size/cam.zoom*.5
-		var anchor:=camera_subject().position-Vector2(0,88)
+		var anchor:=camera_subject().position-Vector2(0,88+camera_subject().motion.elevation)
 		cam.position=Vector2(_camera_axis(anchor.x,half.x,bounds.position.x,bounds.end.x),_camera_axis(anchor.y,half.y,bounds.position.y,bounds.end.y))
 	if entering:cam.reset_smoothing()
 	return true
