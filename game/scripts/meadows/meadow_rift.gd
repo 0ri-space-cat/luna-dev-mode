@@ -911,7 +911,7 @@ func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
 		var outward:Vector2=origin.direction_to(item.point)
 		if outward.is_zero_approx():outward=Vector2.from_angle(_rand(row)*TAU)
 		var heading:=outward.rotated(lerpf(-.55,.55,_rand(row))) if spread else -outward
-		if world.loose_tools.push(world,id,heading*lerpf(93.,170.,_rand(row))):
+		if world.loose_tools.push(world,id,heading*lerpf(93.,170.,_rand(row)),lerpf(115.,165.,_rand(row))):
 			_affected_bursts[tool_key(id)]=true
 			_trigger_burst(tool_key(id),art)
 			fired=true

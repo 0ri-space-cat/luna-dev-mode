@@ -45,29 +45,38 @@ func _test():
 	assert(moving.camera.point.distance_to(initial.camera.point)>1.)
 	assert(moving.laptop.point.distance_to(initial.laptop.point)>1.)
 	assert(moving.wand.point.distance_to(initial.wand.point)>1.)
+	for id in ["camera","wand","laptop"]:
+		assert(moving[id].height>3. and not moving[id].motion.grounded,"real airborne body "+id)
 	assert(moving.remote.point==initial.remote.point and not w.loose_tools.velocities.has("remote"))
 	assert(w.rift._bursts.has(Rift.tool_key("camera")))
 	# Stop time mid-inertia, and resume the exact real movement.
 	assert(w.world_clock.set_pace_scale(0.))
 	var still:Vector2=w._showcase_ground.camera.point
 	var still_v:Vector2=w.loose_tools.velocities.camera
+	var still_height:float=w._showcase_ground.camera.drop.elevation
+	var still_vz:float=w._showcase_ground.camera.drop.vertical_speed
 	await frames(.6)
 	assert(w._showcase_ground.camera.point==still and w.loose_tools.velocities.camera==still_v)
+	assert(w._showcase_ground.camera.drop.elevation==still_height and w._showcase_ground.camera.drop.vertical_speed==still_vz)
 	assert(w.world_clock.set_pace_scale(1.))
 	# Ordinary profile captures the real position and in-flight planar velocity.
 	assert(w.rift.states.has(Rift.tool_key("gravity-gun")))
 	w.rift.states[Rift.tool_key("gravity-gun")].delay=5.
 	var checkpoint:Dictionary=Profile.make(w)
-	assert(checkpoint.loose_tool_velocity.has("camera"))
+	assert(checkpoint.loose_tool_velocity.has("camera") and checkpoint.ground.camera.has("motion") and not checkpoint.wand_motion.is_empty())
+	assert(Profile.valid_tool_flight(checkpoint.ground.camera.motion,w._showcase_ground.camera.point,0.))
 	assert(w.save_meadow_profile())
 	assert(Profile.load_scene(host,host.profile_path))
-	await process_frame
 	host=current_scene
 	w=host.world
 	assert(w.loose_tools.velocities.has("camera") and not w.tool_is_carried("camera") and not w.projection.carried)
+	assert(is_equal_approx(w._showcase_ground.camera.drop.elevation,float(checkpoint.ground.camera.motion.elevation)))
+	assert(is_equal_approx(w._showcase_ground.camera.drop.vertical_speed,float(checkpoint.ground.camera.motion.vertical_speed)))
+	assert(is_equal_approx(w._wand_drop_motion.elevation,float(checkpoint.wand_motion.elevation)))
 	await frames(.25)
 	assert(w._showcase_ground.camera.point.distance_to(still)>2.)
 	await frames(.9)
+	assert(w._showcase_ground.camera.drop.grounded and w._wand_drop_motion.grounded)
 	# A physical tool near water cannot disappear into the lake because
 	# a planar slide crosses a support/water boundary.
 	place(w.actor,Vector2(5375,395))
@@ -75,11 +84,11 @@ func _test():
 	assert(w._place_showcase_tool("scanner",Vector2(5413,395),0.))
 	await frames(.8)
 	var edge:Vector2=w._showcase_ground.scanner.point
-	assert(w.loose_tools.push(w,"scanner",Vector2(170,0)))
+	assert(w.loose_tools.push(w,"scanner",Vector2(170,0),145.))
 	await frames(1.)
 	var stopped:Vector2=w._showcase_ground.scanner.point
 	assert(stopped.x>=edge.x and stopped.x<5430.)
-	assert(w.loose_tools._support(w,stopped,0.))
+	assert(w.loose_tools._support(w,stopped,0.) and w._showcase_ground.scanner.drop.grounded)
 	place(w.actor,Vector2(5180,420))
 	await frames(.15)
 	assert(not w.loose_tools.restore(w,{"bestiary":[1.,1.]}))
@@ -97,7 +106,7 @@ func _test():
 	await frames(.8)
 	await pick("wand")
 	assert(w.projection.carried and not w.loose_tools.physical(w).has("wand"))
-	print("PASS F6 LOOSE TOOLS: actual held/floor pulses, far tools, wand, offscreen exclusion, pause, profile, shore and pickup ",hz," ",root.size)
+	print("PASS F6 LOOSE TOOLS: actual held/floor hops, far tools, wand, offscreen exclusion, pause, exact XY/Z profile, shore and pickup ",hz," ",root.size)
 	host.queue_free()
 	await process_frame
 	quit()

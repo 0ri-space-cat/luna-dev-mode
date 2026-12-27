@@ -1024,6 +1024,7 @@ func _physics_process(dt: float) -> void:
 		for i in substeps:
 			loose_tools.step(self,world_dt/float(substeps))
 			_step_ground_wand_drop(world_dt/float(substeps), tool_player_step if i==0 else Vector2.ZERO)
+			duplication_lake.step_other_wand(world_dt/float(substeps))
 			_step_showcase_tools(world_dt/float(substeps), tool_player_step if i==0 else Vector2.ZERO)
 		_step_item_landings()
 		_step_loose_item_poses(world_dt)
@@ -3551,6 +3552,7 @@ func _new_ground_wand_pose(art: Sprite2D, contact: Sprite2D) -> GroundItemPose:
 
 
 func _restore_ground_wand(point: Vector2,height: float) -> void:
+	loose_tools.velocities.erase(loose_tools.wand_identity(self))
 	_wand_drop_motion.reset_on_surface(point,height)
 	_wand_pose.reset()
 	_ground_wand.show()
@@ -3582,6 +3584,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 		return
 	if hit == "WAND_SLOT":
 		if projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
+			loose_tools.velocities.erase(loose_tools.wand_identity(self))
 			_ground_wand.hide()
 			hud.activate_tool("wand")
 	elif hit.is_empty():
@@ -3617,6 +3620,9 @@ func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
 func _clear_of_ground_tools(id: String, point: Vector2) -> bool:
 	if id != "wand" and not projection.carried and projection.ground_position.distance_to(point) < 18.0:
 		return false
+	if id!="wand-other" and is_instance_valid(wand_pair):
+		var other=wand_pair.other()
+		if other!=null and not other.carried and other.ground_position.distance_to(point)<18.0:return false
 	for other_id: String in _showcase_ground:
 		var foot: Vector2 = _showcase_ground[other_id]["point"]
 		if other_id != id and foot.distance_to(point) < 18.0:
@@ -3625,6 +3631,7 @@ func _clear_of_ground_tools(id: String, point: Vector2) -> bool:
 
 
 func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
+	loose_tools.velocities.erase(loose_tools.wand_identity(self))
 	projection.ground_position = point
 	projection.ground_location_id = _entity_location(point)
 	_refresh_ground_wand_art()
@@ -3717,6 +3724,7 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 	elif hit.is_empty():
 		var point := _tool_floor_point(id,screen)
 		if point.is_finite():
+			loose_tools.velocities.erase(id)
 			_settle_showcase_tool(item,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
 
 
@@ -3817,6 +3825,9 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 		var gravity:=_loose_gravity(point,drop.elevation)
 		if id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation):gravity=1.
 		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_decks,.25,_solid_slabs,TOOL_FOOT_RADIUS,12.)
+		if drop.grounded and not is_equal_approx(drop.elevation,float(item.height)):
+			item.height=drop.elevation
+			item.node.position=point-Vector2(0,drop.elevation)
 		var pose := item["pose"] as GroundItemPose
 		pose.step(dt,drop)
 		pose.present(point,Vector2.ZERO,drop,_decks,1.0,float(item["height"]))
@@ -3839,6 +3850,7 @@ func _pick_showcase_tool(id: String) -> bool:
 		return false
 	if id==LunaDoor.ID and is_instance_valid(luna_door) and luna_door.addresses.active():luna_door.addresses.close()
 	_showcase_ground.erase(id)
+	loose_tools.velocities.erase(id)
 	item["node"].queue_free()
 	# The active slot is a selection, not ownership. The previous tool stays
 	# carried and selectable in the bank; only this floor entry was removed.

@@ -1,8 +1,7 @@
 extends RefCounted
-## Physical planar inertia for existing loose artifact anchors. An artifact
-## remains the same inventory identity; no Entity duplicate or HUD physics.
-## For now only supported dry sliding: don't silently lose an irreplaceable
-## artifact over a cliff or into water. Vertical release remains DropMotion.
+## Coupled horizontal inertia and existing DropMotion for real artifacts.
+## Flight keeps a valid dry fallback directly under the moving anchor until
+## cross-gap artifact recovery is implemented. No Entity or HUD duplicate.
 const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const MAX_SPEED:=170.
@@ -10,6 +9,9 @@ const FOOT:=9.
 const HEAD:=12.
 const MASS:=1.0
 const DRAG:=4.4
+const MAX_HOP_HEIGHT:=90.
+# Lowest ordinary compass magnitude (0.25 × 620).
+const MIN_DOWNWARD:=155.
 var velocities:Dictionary={}
 
 static func wand_identity(w:Node)->String:
@@ -20,22 +22,36 @@ func physical(w:Node)->Dictionary:
 	for id:String in w._showcase_ground:
 		var row:Dictionary=w._showcase_ground[id]
 		if row.has("appearance"):continue # A placed, spatially anchored Luna Door.
-		if not row.drop.grounded:continue
-		items[id]={"point":row.point,"height":row.drop.elevation,"art":row.icon,"row":row,"motion":row.drop}
+		items[id]={"point":row.point,"height":row.drop.elevation,"base_height":row.height,"art":row.icon,"row":row,"motion":row.drop}
 	if not is_instance_valid(w.wand_pair):return items
 	var retained:String=wand_identity(w)
-	if not w.projection.carried and w._wand_drop_motion.grounded:
-		items[retained]={"point":w.projection.ground_position,"height":w._wand_drop_motion.elevation,"art":w._ground_wand,"field":w.projection,"motion":w._wand_drop_motion}
+	if not w.projection.carried:
+		items[retained]={"point":w.projection.ground_position,"height":w._wand_drop_motion.elevation,"base_height":w._wand_drop_motion.snapshot().anchor[2],"art":w._ground_wand,"field":w.projection,"motion":w._wand_drop_motion}
 	var other=w.wand_pair.other()
-	if other!=null and not other.carried and w.duplication_lake.other_motion.grounded:
+	if other!=null and not other.carried:
 		var id:="wand-copy" if retained=="wand" else "wand"
-		items[id]={"point":other.ground_position,"height":w.duplication_lake.other_motion.elevation,"art":w.duplication_lake.other_art,"field":other,"motion":w.duplication_lake.other_motion}
+		items[id]={"point":other.ground_position,"height":w.duplication_lake.other_motion.elevation,"base_height":w.duplication_lake.other_motion.snapshot().anchor[2],"art":w.duplication_lake.other_art,"field":other,"motion":w.duplication_lake.other_motion}
 	return items
 
-func push(w:Node,id:String,impulse:Vector2)->bool:
-	if not impulse.is_finite() or impulse.length_squared()<.01 or not physical(w).has(id):return false
+func push(w:Node,id:String,impulse:Vector2,lift:=0.)->bool:
+	if not impulse.is_finite() or not is_finite(lift) or lift<0. or (impulse.length_squared()<.01 and lift<.01):return false
+	var items:=physical(w)
+	if not items.has(id):return false
+	var row:Dictionary=items[id]
+	# The safety guarantee is the same for hand-placed and physical tools.
+	if not _support(w,row.point,row.base_height) or not _dry(w,row.point,row.base_height):return false
 	var prior:Vector2=velocities.get(id,Vector2.ZERO)
-	velocities[id]=(prior+impulse/MASS).limit_length(MAX_SPEED)
+	if impulse.length_squared()>=.01:velocities[id]=(prior+impulse/MASS).limit_length(MAX_SPEED)
+	if lift>0.:
+		var motion:Motion=row.motion
+		var clearance:=maxf(0.,motion.elevation-float(row.base_height))
+		var ceiling_speed:=sqrt(2.*MIN_DOWNWARD*maxf(0.,MAX_HOP_HEIGHT-clearance))
+		var added:=minf(lift/MASS,maxf(0.,ceiling_speed-motion.vertical_speed))
+		if added>0.:
+			if motion.grounded:
+				motion.reset_on_surface(row.point,float(row.base_height))
+				motion.landing_contact=Vector3.INF
+			motion.add_impulse(added)
 	return true
 
 func _dry(w:Node,point:Vector2,height:float)->bool:
@@ -45,16 +61,26 @@ func _dry(w:Node,point:Vector2,height:float)->bool:
 
 func _support(w:Node,point:Vector2,height:float)->bool:
 	for surface:Dictionary in w._decks:
-		if surface.get("safe",true) and is_equal_approx(float(surface.height),height) and Motion.surface_contains(surface,point,FOOT):return true
+		if surface.get("safe",true) and is_equal_approx(float(surface.height),height) and Motion.surface_contains(surface,point,14.):return true
 	return false
 
 func _clear(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary)->bool:
-	if w._entity_location(target)!=scope or not w.spatial.contains(target) or not _support(w,target,height) or not _dry(w,target,height):return false
+	var base_height:float=items[id].get("base_height",height)
+	if w._entity_location(target)!=scope or not w.spatial.contains(target) or not _support(w,target,base_height) or not _dry(w,target,base_height):return false
+	# Never leave a landing position in a wall or enter an overhead slab.
+	if not Body.clears_walls(target,base_height,FOOT,w._walls,HEAD) or not Body.clears_walls(target,height,FOOT,w._solid_slabs,HEAD):return false
+	# Keep this supported-hop contract on its actual base surface. Entering
+	# above a slab from below would create a different landing surface and
+	# might lose the only safe fallback at the edge of its roof.
+	for slab:Dictionary in w._solid_slabs:
+		if base_height>=float(slab.height) or height<float(slab.height):continue
+		var footprint:Rect2=slab.bounds
+		if target.distance_to(target.clamp(footprint.position,footprint.end))<FOOT:return false
 	if not Body.clears_walls(target,height,FOOT,w._walls,HEAD) or not Body.segment_clears_walls(Vector3(from.x,from.y,height+HEAD*.5),Vector3(target.x,target.y,height+HEAD*.5),w._walls):return false
 	for other:String in items:
 		if other==id:continue
 		var row:Dictionary=items[other]
-		if absf(float(row.height)-height)<HEAD and target.distance_to(row.point)<2.*FOOT:return false
+		if target.distance_to(row.point)<2.*FOOT:return false
 	# The existing placement/profile contract also reserves every tool
 	# anchor (including airborne drops and the installed Luna Door).
 	# Never produce an anchor that the ordinary save restore would reject.
@@ -64,21 +90,29 @@ func _clear(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:Stri
 	for identity:String in w.entities.list_ids():
 		var body=w.entities.get_entity(identity)
 		if not is_instance_valid(body) or body.stowed or body.ghost_phased or body.vortex_captured or body.sink_remaining>0. or (not body.is_visible_in_tree() and not body.has_meta(&"antimemetic_physical")) or body.location_id!=scope:continue
-		if height<body.motion.elevation+body.body_height() and body.motion.elevation<height+HEAD:
+		if (height<body.motion.elevation+body.body_height() and body.motion.elevation<height+HEAD) or (base_height<body.motion.elevation+body.body_height() and body.motion.elevation<base_height+HEAD):
 			if target.distance_to(body.position)<FOOT+body.foot_radius() and target.distance_to(body.position)<=from.distance_to(body.position):return false
 	return true
 
 func _move(w:Node,row:Dictionary,point:Vector2)->void:
 	row.point=point
-	# Re-anchor the same supported vertical motion, including the shadow.
-	row.motion.reset_on_surface(point,float(row.height))
+	# Change only the XY safe anchor. Preserve the same ballistic state
+	# and landing event; resetting elevation every horizontal step would
+	# turn an actual leap into a decorative planar slide.
+	var motion:Motion=row.motion
+	var height:=motion.elevation
+	var speed:=motion.vertical_speed
+	var grounded:=motion.grounded
+	motion.reset_on_surface(point,float(row.base_height))
+	motion.elevation=height
+	motion.vertical_speed=speed
+	motion.grounded=grounded
 	if row.has("field"):
 		row.field.ground_position=point
 		row.field.ground_location_id=w._entity_location(point)
 	else:
 		row.row.point=point
-		row.row.height=row.height
-		row.row.node.position=point-Vector2(0,float(row.height))
+		row.row.node.position=point-Vector2(0,float(row.base_height))
 
 func step(w:Node,dt:float)->void:
 	if dt<=0.:return
@@ -139,6 +173,8 @@ func restore(w:Node,data:Variant)->bool:
 	for id in data:
 		var raw:Variant=data[id]
 		if not id is String or not items.has(id) or not raw is Array or raw.size()!=2:return false
+		var row:Dictionary=items[id]
+		if not _support(w,row.point,row.base_height) or not _dry(w,row.point,row.base_height):return false
 		if not raw.all(func(n):return (n is float or n is int) and is_finite(float(n)) and absf(float(n))<=MAX_SPEED+.01):return false
 		var v:=Vector2(raw[0],raw[1])
 		if v.length()>MAX_SPEED+.01:return false

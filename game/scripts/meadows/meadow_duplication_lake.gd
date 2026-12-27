@@ -33,6 +33,7 @@ var other_art := Sprite2D.new()
 var other_contact: Sprite2D
 var other_pose: GroundItemPose
 var other_motion := DropMotion.new()
+var _presented_wand:Field
 var plate := Sprite2D.new()
 var _surface_time := 0.0
 var hero_art := {}
@@ -682,49 +683,73 @@ func dip_wand(contact: Vector2) -> bool:
 	if is_instance_valid(view.diary) and view.observer.luna_eyes_open: view.diary.note("LAKE_WAND_DUPLICATED")
 	return true
 
-func _refresh_wands() -> void:
+func _refresh_wands(initial_height:=0.) -> void:
 	var other: Field=view.wand_pair.other()
 	if other==null or other.carried:
 		other_art.hide()
 		other_contact.hide()
+		_presented_wand=null
 		return
 	if other_pose == null:
 		view._configure_ground_wand_sprite(other_art)
 		other_pose = view._new_ground_wand_pose(other_art,other_contact)
-	other_motion.reset_on_surface(other.ground_position,0.0)
-	other_pose.reset()
+	if _presented_wand!=other:
+		_presented_wand=other
+		other_motion.reset_on_surface(other.ground_position,initial_height)
+		other_motion.landing_contact=Vector3.INF
+		other_pose.reset()
 	other_art.show()
 	other_pose.present(other.ground_position,other.ground_position,other_motion,view._decks)
 
+# The second wand obeys the very same vertical drop as the retained one.
+# Presentation never resets the trajectory, even when the actor is away.
+func step_other_wand(dt:float)->void:
+	var other:Field=view.wand_pair.other()
+	if other==null or other.carried or _presented_wand!=other or other_pose==null:return
+	var point:=other.ground_position
+	other_motion.step(point,point,dt,-view.ElevationBody.GRAVITY*view._loose_gravity(point,other_motion.elevation),view._decks,view.WAND_REBOUND,view._solid_slabs,view.TOOL_FOOT_RADIUS,12.)
+	other_pose.step(dt,other_motion)
+	other_pose.present(point,point,other_motion,view._decks)
+
+
 func exchange_nearby() -> bool:
-	if not view.projection.carried and view.projection.ground_location_id==view.actor.location_id and view.projection.ground_position.distance_to(view.actor.position)<=Pair.REACH and view._wand_drop_motion.grounded:
+	if not view.projection.carried and view.projection.ground_location_id==view.actor.location_id and view.projection.ground_position.distance_to(view.actor.position)<=Pair.REACH and view._wand_drop_motion.grounded and absf(view._wand_drop_motion.elevation-view.actor.motion.elevation)<=view.TOOL_FOOT_RADIUS and view._ground_tool_reachable(view.projection.ground_position,view._wand_drop_motion.elevation):
 		if view.projection.pick_up_from(view.actor.position,Pair.REACH,view.actor.location_id):
 			view.wand_pair.held=view.wand_pair.retained
+			view.loose_tools.velocities.erase(view.loose_tools.wand_identity(view))
 			view._ground_wand.hide()
 			view.hud.activate_tool("wand")
 			return true
 	if view.wand_pair.duplicate==null:return false
 	var other: Field=view.wand_pair.other()
-	if other==null or other.carried or other.ground_location_id!=view.actor.location_id or other.ground_position.distance_to(view.actor.position)>Pair.REACH:return false
+	if other==null or other.carried or not other_motion.grounded or other.ground_location_id!=view.actor.location_id or other.ground_position.distance_to(view.actor.position)>Pair.REACH:return false
+	if not view.projection.carried and not view._wand_drop_motion.grounded:return false
+	if absf(other_motion.elevation-view.actor.motion.elevation)>view.TOOL_FOOT_RADIUS:return false
 	if not view.actor.motion.grounded or not view.actor._is_dry(view.actor.position,view.actor.motion.elevation):return false
+	if not view._ground_tool_reachable(other.ground_position,other_motion.elevation):return false
+	if view.projection.carried and (not view.loose_tools._support(view,view.actor.position,view.actor.motion.elevation) or not view._clear_of_ground_tools("wand-other",view.actor.position)):return false
 	remember_mode()
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
+	var old_height:float=view.actor.motion.elevation if view.projection.carried else view._wand_drop_motion.elevation
 	if not view.wand_pair.exchange(view.actor.position,view.actor.location_id):return false
+	# Exchange is an explicit pickup/drop transaction, not an impulse transfer.
+	view.loose_tools.velocities.erase("wand")
+	view.loose_tools.velocities.erase("wand-copy")
 	view.projection=view.wand_pair.active()
 	view.access.set_wand_mode(modes[view.wand_pair.retained])
 	view.magic.sync_pair(view.wand_pair.retained,true)
 	view._ground_wand.hide()
 	view.hud.activate_tool("wand")
 	view.fire.cancel_windup()
-	_refresh_wands()
+	_refresh_wands(old_height)
 	if is_instance_valid(view.meta_host):view.meta_host.refresh_cursor_limit()
 	return true
 
 func _other_reachable(other: Field) -> bool:
-	if other==null or other.carried or not is_instance_valid(view.actor) or other.ground_location_id!=view.actor.location_id:return false
+	if other==null or other.carried or not other_motion.grounded or not is_instance_valid(view.actor) or other.ground_location_id!=view.actor.location_id:return false
 	var delta:Vector2=other.ground_position-view.actor.position
-	if Vector3(delta.x,delta.y,view.actor.motion.elevation).length()>view.MEADOW_HACK_CLICK_REACH:return false
-	return view.actor._clear_step(other.ground_position,minf(view.actor.motion.elevation,0.0))
+	if Vector3(delta.x,delta.y,view.actor.motion.elevation-other_motion.elevation).length()>view.MEADOW_HACK_CLICK_REACH:return false
+	return view.actor._clear_step(other.ground_position,minf(view.actor.motion.elevation,other_motion.elevation))
 
 func other_at(screen: Vector2) -> String:
 	if not view.projection.carried or view.hud.active_tool()!="wand" or view.access.wand_mode==Access.ORDINARY or not other_art.visible or not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():return ""
