@@ -1,6 +1,8 @@
 extends RefCounted
 ## A calendar plan is an authored home-region intent, never a new brain,
 ## teleport, permanent AI setting, or a flag needed to unlock knowledge.
+const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd")
+const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const META:=&"meadow_daily_schedule_state"
 const DRIVE:=&"meadow_daily_schedule_drive"
 const AGE:=&"meadow_daily_schedule_probe"
@@ -15,8 +17,15 @@ static func _numeric(v:Variant,lo:float,hi:float)->bool:
 static func valid_state(row:Variant,plan:Array)->bool:
 	if not row is Dictionary:return false
 	if row.is_empty():return true
-	if plan.is_empty() or row.size()!=3 or not _numeric(row.get("phase"),0,plan.size()-1) or int(row.phase)!=float(row.phase) or not row.get("rest_owned") is bool or not _numeric(row.get("wake_delay"),0.,WAKE_DELAY):return false
-	return not row.rest_owned or plan[int(row.phase)].action=="REST"
+	if plan.is_empty() or row.size() not in [3,4] or not _numeric(row.get("phase"),0,plan.size()-1) or int(row.phase)!=float(row.phase) or not row.get("rest_owned") is bool or not _numeric(row.get("wake_delay"),0.,WAKE_DELAY):return false
+	var phase:Dictionary=plan[int(row.phase)]
+	var path:Array=phase.get("path3d",[])
+	if row.has("route_leg"):
+		if path.is_empty() or not _numeric(row.route_leg,0,path.size()-1) or int(row.route_leg)!=float(row.route_leg):return false
+		if row.rest_owned and int(row.route_leg)!=path.size()-1:return false
+	elif row.size()!=3 or (not path.is_empty() and row.rest_owned):return false
+	return not row.rest_owned or phase.action=="REST"
+
 
 static func state(body:Node)->Dictionary:
 	return body.get_meta(META,{})
@@ -24,7 +33,10 @@ static func state(body:Node)->Dictionary:
 static func restore(body:Node,row:Dictionary)->void:
 	if row.is_empty():
 		if body.has_meta(META):body.remove_meta(META)
-	else:body.set_meta(META,row.duplicate(true))
+	else:
+		var normalized:Dictionary={"phase":int(row.phase),"rest_owned":bool(row.rest_owned),"wake_delay":float(row.wake_delay)}
+		if row.has("route_leg"):normalized.route_leg=int(row.route_leg)
+		body.set_meta(META,normalized)
 
 static func phase_for(plan:Array,minute:float)->int:
 	if plan.is_empty():return -1
@@ -35,13 +47,9 @@ static func phase_for(plan:Array,minute:float)->int:
 	return index
 
 static func _stop_drive(body:Node)->void:
-	if body.has_meta(DRIVE):
-		# Only remove destination established by this scheduler. It is not
-		# entitled to overwrite a different controller's new target.
-		var old:Vector2=body.get_meta(DRIVE)
-		if body.autonomous_destination.is_equal_approx(old):body.autonomous_destination=Vector2.INF
-		body.remove_meta(DRIVE)
+	AutonomousRoute.stop(body,DRIVE)
 	if body.has_meta(AGE):body.remove_meta(AGE)
+
 
 static func _drive(body:Node,point:Vector2)->void:
 	body.autonomous_destination=point
@@ -97,6 +105,9 @@ static func tick(world:Node,body:Node,spec:Dictionary,dt:float)->bool:
 	if body.get_parameter("asleep") and not current.rest_owned:
 		_stop_drive(body)
 		return false # imposed/manual or independent voluntary sleep wins
+	var route3d:Array=plan[phase].get("path3d",[])
+	if not route3d.is_empty():
+		return _tick_height_route(world,body,current,route3d,action,dt)
 	if not body.motion.grounded or not is_equal_approx(body.motion.elevation,float(spec.height)):
 		_wake_owned(body,current)
 		_stop_drive(body)
@@ -126,3 +137,29 @@ static func tick(world:Node,body:Node,spec:Dictionary,dt:float)->bool:
 	_stop_drive(body)
 	body.set_meta(AGE,PROBE_INTERVAL)
 	return false
+
+
+# Ordered actual XYZ goals share the patrol follower. A saved cursor is
+# meaningful (which authored place has been visited), unlike the graph cache.
+static func _tick_height_route(world:Node,body:Body,current:Dictionary,route:Array,action:String,dt:float)->bool:
+	if not body.motion.grounded:
+		_wake_owned(body,current)
+		_stop_drive(body)
+		return false
+	if not current.has("route_leg"):current.route_leg=0
+	var leg:=int(current.route_leg)
+	var goal:Vector3=route[leg]
+	if AutonomousRoute.arrived(body,goal):
+		AutonomousRoute.stop(body,DRIVE)
+		_drive(body,body.position)
+		if leg<route.size()-1:
+			current.route_leg=leg+1
+			_wake_owned(body,current)
+		elif action=="REST" and float(current.wake_delay)<=0.:
+			if current.rest_owned:
+				if body.sleep_remaining<2.0:body.try_fall_asleep(REST_LEASE,true)
+			elif body.try_fall_asleep(REST_LEASE,true):current.rest_owned=true
+		return true
+	_wake_owned(body,current)
+	world.autonomous_routes.follow(body,goal,DRIVE,dt*body.local_time_scale())
+	return true

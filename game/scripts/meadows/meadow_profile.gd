@@ -14,6 +14,7 @@ const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const FlowTransit=preload("res://scripts/meadows/meadow_flow_transit.gd")
 const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
+const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd")
 const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
@@ -65,6 +66,8 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		if not colors_state.is_empty():entry.color_states=colors_state.duplicate(true)
 		var schedule_state:=DailySchedule.state(b)
 		if not schedule_state.is_empty():entry.daily_schedule_state=schedule_state.duplicate(true)
+		var patrol_state:=AutonomousRoute.state(b)
+		if not patrol_state.is_empty():entry.authored_walk_state=patrol_state.duplicate(true)
 		if b.turning_red_recovery>0.0:entry.turning_red=w.module_runtime.anger.save_body(b)
 		# Meta exterior parking is never an inventory state in a save.
 		entry.stowed = b.stowed and b!=w.actor
@@ -360,6 +363,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not Colors.valid_state(row.get("color_states",{}),row.category) or not FlowTransit.valid_state(row,w.spatial.flow_links):return false
 		var plan:Array=w.spatial.population.get(row.id,{}).get("daily_schedule",[])
 		if not DailySchedule.valid_state(row.get("daily_schedule_state",{}),plan):return false
+		if not AutonomousRoute.valid_state(row.get("authored_walk_state",{}),w.spatial.population.get(row.id,{})):return false
 		if not point(row.get("birth")).is_finite() or not point(row.get("care")).is_finite() or not row.get("dials") is Dictionary or not row.get("seat") is Dictionary: return false
 		for field in row.dials:
 			var dial: Variant=row.dials[field]
@@ -526,6 +530,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		b.global_transform=old_transform
 		var row: Dictionary = ids[id]
 		DailySchedule.restore(b,row.get("daily_schedule_state",{}))
+		AutonomousRoute.restore(b,row.get("authored_walk_state",{}))
 		if b is FaunaBody:
 			b.birth_point=point(row.birth)
 			b.birth_height=float(row.get("fauna",{}).get("birth_height",0))

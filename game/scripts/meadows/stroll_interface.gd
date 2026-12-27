@@ -26,6 +26,8 @@ const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const BodyEffectClock=preload("res://scripts/meadows/meadow_body_effect_clock.gd")
 const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
+const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd")
+var autonomous_routes:=AutonomousRoute.new()
 const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
@@ -545,6 +547,7 @@ func _ready() -> void:
 			push_error("Invalid registered natural barrier: %s"%spec.id)
 			set_physics_process(false)
 			return
+	autonomous_routes.setup(self)
 	if not _mount_authored_population():
 		push_error("F6 authored population could not be mounted")
 		set_physics_process(false)
@@ -572,7 +575,7 @@ func _mount_authored_population()->bool:
 		if is_instance_valid(body):
 			built.append(body)
 			sync_location_recovery(body)
-		if not is_instance_valid(body) or body.location_id!=spec.location or not body.fits_walls_at(spec.point,spec.height,body.foot_radius()):
+		if not is_instance_valid(body) or body.location_id!=spec.location or not body.fits_walls_at(spec.point,spec.height,body.foot_radius()) or not autonomous_routes.validate_authoring(body,spec):
 			push_error("Authored body conflicts with live geometry or registry: "+spec.id)
 			for b in built:
 				_ambient_patrols.erase(b.entity_id)
@@ -841,12 +844,20 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 
 
 func _tick_demo_fauna(dt: float) -> void:
+	autonomous_routes.begin_tick()
 	for route_state: Dictionary in _ambient_patrols.values():
 		var body := route_state["body"] as EntityBody
-		if not is_instance_valid(body) or body.stowed:
+		if not is_instance_valid(body):
+			continue
+		if body.stowed:
+			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
 			continue
 		var spec:Dictionary=spatial.population.get(body.entity_id,{})
 		if DailySchedule.tick(self,body,spec,dt):
+			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
+			continue
+		if not spec.get("walk_route",[]).is_empty():
+			autonomous_routes.tick_patrol(body,spec,dt,DailySchedule._can_schedule(body,spec) and not body.get_parameter("asleep") and not body.has_meta(&"temporal_discrete") and body.world_motion_scale>0.)
 			continue
 		if body is FoxBody:
 			continue # The fox body owns its species behavior outside a schedule.

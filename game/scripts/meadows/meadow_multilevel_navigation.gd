@@ -18,7 +18,7 @@ var _heights:Dictionary={}
 var _cells:=0
 var _margin:=0.
 
-func setup(view:Node,body:Body,location:String)->bool:
+func setup(view:Node,body:Body,location:String,include_bodies:=true)->bool:
 	_body=body
 	_region=view.spatial.regions.get(location,{})
 	if _region.is_empty():return false
@@ -30,6 +30,7 @@ func setup(view:Node,body:Body,location:String)->bool:
 		_heights[_height_key(float(surface.height))]=float(surface.height)
 	_walls.assign(body.walls.filter(func(wall):return area.intersects(wall.bounds)))
 	_slabs.assign(body.solid_slabs.filter(func(slab):return area.intersects(slab.bounds)))
+	if not include_bodies:return true
 	for id:String in view.entities.list_ids():
 		var other:=view.entities.get_entity(id) as Body
 		if is_instance_valid(other) and other!=body and not other.stowed and other.is_inside_tree() and view._entity_location(other.position)==location and other.collision_layer!=0:_obstacles.append(other)
@@ -84,10 +85,10 @@ func _plane_line(a:Vector2,b:Vector2,h:float)->bool:
 		if not _safe(a.lerp(b,float(i)/float(count)),h):return false
 	return true
 
-func _motion_line(a:Vector3,b:Vector3)->bool:
+func _motion_line(a:Vector3,b:Vector3,edge_start:=false)->bool:
 	# The same solver checks signed rise, both sides of finite ceilings,
 	# and normal descending treads, rather than inventing virtual elevators.
-	if not _safe(_xy(a),a.z) or not _safe(_xy(b),b.z):return false
+	if not (_actual_edge_start(a) if edge_start else _safe(_xy(a),a.z)) or not _safe(_xy(b),b.z):return false
 	var simulation:=Motion.new()
 	simulation.reset_on_surface(_xy(a),_canonical(a.z))
 	simulation.safe_margin=_body.motion.safe_margin
@@ -198,11 +199,47 @@ func _partial_node(nodes:Array[Dictionary],point:Vector3,run:int)->void:
 			_add_node(nodes,_xyz(t.bounds.get_center(),point.z),run)
 			return
 
+# A body saved or displaced just over a stair edge is genuinely grounded,
+# even though it lacks the planning margin used for new destinations.
+# Only the live body's actual visible support can seed this recovery leg.
+func _actual_edge_start(a:Vector3)->bool:
+	if not _body.motion.grounded or _body.position.distance_to(_xy(a))>.01 or absf(_body.motion.elevation-a.z)>.1 or not _clearance(_xy(a),a.z):return false
+	return _surfaces.any(func(s):return is_equal_approx(float(s.height),a.z) and Motion.surface_contains(s,_xy(a)))
+
+func _edge_route(a:Vector3,b:Vector3)->Array[Vector3]:
+	if not _actual_edge_start(a):return []
+	var candidates:Array[Vector3]=[]
+	# A tread's center is preferred; general ordinary-edge recovery
+	# uses a small bounded set of points on the same visible surface.
+	for s:Dictionary in _surfaces:
+		if not is_equal_approx(float(s.height),a.z) or not Motion.surface_contains(s,_xy(a)):continue
+		var r:Rect2=s.bounds
+		if r.size.x>2.*(_margin+1.) and r.size.y>2.*(_margin+1.):
+			var inner:=r.grow(-_margin-1.)
+			var point:=_xy(a).clamp(inner.position,inner.end)
+			if _safe(point,a.z):candidates.append(_xyz(point,a.z))
+		var center:=r.get_center()
+		if center.distance_to(_xy(a))<60. and _safe(center,a.z):candidates.append(_xyz(center,a.z))
+	for radius in [12.,24.,40.]:
+		for i in 8:
+			var point:=_xy(a)+Vector2.from_angle(float(i)*TAU/8.)*float(radius)
+			if _safe(point,a.z):candidates.append(_xyz(point,a.z))
+	candidates.sort_custom(func(p,q):return p.distance_squared_to(a)<q.distance_squared_to(a))
+	for i in mini(6,candidates.size()):
+		var point:=candidates[i]
+		if not _motion_line(a,point,true):continue
+		var rest:=plan(point,b)
+		if not rest.is_empty():
+			rest.push_front(point)
+			return rest
+	return []
+
 ## Return physical waypoints with their required foot heights. No waypoint
 ## ever identifies a hidden surface, and the graph is bounded by the
 ## authored staircase count and visible floor cell budget.
 func plan(a:Vector3,b:Vector3)->Array[Vector3]:
-	if not a.is_finite() or not b.is_finite() or not _safe(_xy(a),a.z) or not _safe(_xy(b),b.z):return []
+	if not a.is_finite() or not b.is_finite() or not _safe(_xy(b),b.z):return []
+	if not _safe(_xy(a),a.z):return _edge_route(a,b)
 	if _motion_line(a,b):return [b]
 	var start_run:=_run_of(a)
 	var end_run:=_run_of(b)

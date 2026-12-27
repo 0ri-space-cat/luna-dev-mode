@@ -416,22 +416,31 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	for other in others.values():
 		if other.location==location and absf(other.height-height)<42.0 and at.distance_to(other.point)<BODY_SEPARATION:return {}
 	var path:Array=[at,at]
+	var walk_route:Array[Vector3]=[]
 	if row.has("patrol"):
-		# Foxes keep their real species AI; turtles may use authored path anchors.
 		var raw:Variant=row.patrol
-		if form!="turtle" or not raw is Array or raw.is_empty() or raw.size()>16:return {}
-		path=[at]
-		for v in raw:
-			var target:=_point(v)
-			if not _dry_anchor(region,target,height):return {}
-			path.append(target)
-		# A straight leg through water or a concave edge is not a walkable route.
-		for i in path.size():
-			var a:Vector2=path[i]
-			var b:Vector2=path[(i+1)%path.size()]
-			var steps:=maxi(1,ceili(a.distance_to(b)/8.0))
-			for step in range(steps+1):
-				if not _dry_anchor(region,a.lerp(b,float(step)/steps),height):return {}
+		if form not in ["fox","turtle"] or not raw is Array or raw.is_empty() or raw.size()>16:return {}
+		# Explicit XYZ targets opt into common physical routing for either
+		# species. Legacy planar turtle routes retain their exact contract.
+		if raw[0] is Array and raw[0].size()==3:
+			walk_route=_walk_points(raw,region)
+			if walk_route.is_empty():return {}
+			walk_route.push_front(Vector3(at.x,at.y,height))
+			if not _route_spacing(walk_route,true):return {}
+		else:
+			if form!="turtle":return {}
+			path=[at]
+			for v in raw:
+				var target:=_point(v)
+				if not _dry_anchor(region,target,height):return {}
+				path.append(target)
+			# A straight leg through water or a concave edge is not a walkable route.
+			for i in path.size():
+				var a:Vector2=path[i]
+				var b:Vector2=path[(i+1)%path.size()]
+				var steps:=maxi(1,ceili(a.distance_to(b)/8.0))
+				for step in range(steps+1):
+					if not _dry_anchor(region,a.lerp(b,float(step)/steps),height):return {}
 	var raw_schedule:Variant=row.get("daily_schedule",[])
 	# One event declaration drives the actual visit of an already-existing
 	# resident. Compile to the existing shared timetable: no spawning, no
@@ -454,24 +463,46 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		if not _number(minute,0.,1439.) or float(minute)!=floorf(float(minute)) or int(minute)<=last or action not in ["WANDER","WAIT","REST"]:return {}
 		last=int(minute)
 		var route:Array=[]
+		var route3d:Array[Vector3]=[]
 		if action=="WANDER":
 			if moment.has("path"):return {}
 		else:
 			var raw:Variant=moment.get("path")
 			if not raw is Array or raw.is_empty() or raw.size()>12:return {}
-			for waypoint in raw:
-				var p:=_point(waypoint)
-				if not _dry_anchor(region,p,height):return {}
-				if not route.is_empty():
-					var a:Vector2=route.back()
-					var gap:=a.distance_to(p)
-					if gap<1.0 or gap>400.0:return {}
-					var count:=maxi(1,ceili(gap/8.0))
-					for step in range(count+1):
-						if not _dry_anchor(region,a.lerp(p,float(step)/count),height):return {}
-				route.append(p)
-		schedule.append({"at":last,"action":action,"path":route})
-	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule}
+			if raw[0] is Array and raw[0].size()==3:
+				route3d=_walk_points(raw,region)
+				if route3d.is_empty() or not _route_spacing(route3d,false):return {}
+			else:
+				for waypoint in raw:
+					var p:=_point(waypoint)
+					if not _dry_anchor(region,p,height):return {}
+					if not route.is_empty():
+						var a:Vector2=route.back()
+						var gap:=a.distance_to(p)
+						if gap<1.0 or gap>400.0:return {}
+						var count:=maxi(1,ceili(gap/8.0))
+						for step in range(count+1):
+							if not _dry_anchor(region,a.lerp(p,float(step)/count),height):return {}
+					route.append(p)
+		var phase:Dictionary={"at":last,"action":action,"path":route}
+		if not route3d.is_empty():phase.path3d=route3d
+		schedule.append(phase)
+	return {"id":id,"form":form,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route}
+
+static func _walk_points(raw:Array,region:Dictionary)->Array[Vector3]:
+	var points:Array[Vector3]=[]
+	for value in raw:
+		if not value is Array or value.size()!=3 or not _number(value[2],0.,180.):return []
+		var at:=_point(value.slice(0,2))
+		var h:=float(value[2])
+		if not _dry_anchor(region,at,h):return []
+		points.append(Vector3(at.x,at.y,h))
+	return points
+
+static func _route_spacing(points:Array[Vector3],closed:bool)->bool:
+	for i in range(1,points.size()):
+		if points[i].distance_to(points[i-1])<1. or points[i].distance_to(points[i-1])>1600.:return false
+	return not closed or (points[0].distance_to(points.back())>=1. and points[0].distance_to(points.back())<=1600.)
 
 static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
 	var destination:Variant=router.door_destinations.get(id)
