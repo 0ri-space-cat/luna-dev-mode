@@ -124,7 +124,7 @@ func _test():
 	w.world_clock.affects_luna=true
 	w.set_test_input(Vector2.RIGHT)
 	var lost:=false
-	for i in hz*4:
+	for i in hz*8:
 		await physics_frame
 		if not a.motion.grounded or a.motion.elevation<H-.1:
 			lost=true

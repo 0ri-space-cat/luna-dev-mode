@@ -170,7 +170,9 @@ func drive(body:Body,dt:float)->Vector2:
 		cancel()
 		return Vector2.ZERO
 	# Stalled paths can be rebuilt around a creature that has moved in the way.
-	if body.position.distance_to(_last)<.15:
+	if view.bridge_hesitation.waiting():
+		_stuck=0.0
+	elif body.position.distance_to(_last)<.15:
 		_stuck+=dt
 	else:
 		_stuck=maxf(0.0,_stuck-dt*3)

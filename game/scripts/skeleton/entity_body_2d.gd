@@ -44,6 +44,8 @@ var _autonomous_flight_engaged := false
 const MAX_SLEEP_SECONDS := float(ConsumableProfile.SLEEP_LIMIT)
 var sleep_remaining := 0.0
 var voluntary_rest := false
+# Personal experience, not a bridge collision/access parameter.
+var hidden_bridge_confident := false
 # Optional local encounters have their own transient goal, never owning the scripted route.
 var ambient_destination := Vector2.INF
 # Soot stimuli are derived from real local gaze/light, never persisted as AI edits.

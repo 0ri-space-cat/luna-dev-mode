@@ -39,6 +39,7 @@ var ice_support:=IceSupport.new()
 @export var authored_static_camera_anchors:Dictionary[String,Vector2]={}
 const ObservationSurfaces=preload("res://scripts/meadows/meadow_observation_surfaces.gd")
 var observation_surfaces:=ObservationSurfaces.new()
+var bridge_hesitation:=preload("res://scripts/meadows/meadow_bridge_hesitation.gd").new()
 ## Each entry: stable id, location, world bounds, height, independent rule.
 @export var authored_observation_surfaces:Array[Dictionary]=[]
 const ObservationGates=preload("res://scripts/meadows/meadow_observation_gates.gd")
@@ -863,6 +864,9 @@ func _physics_process(dt: float) -> void:
 	player_life.tick(dt)
 	if player_life.terminal:return
 	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.reconcile()
+	var absence:bool=is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active()
+	bridge_hesitation.observe(actor,absence)
+	if absence:bridge_hesitation.cancel()
 	if bag_traveler.active():
 		bag_traveler.tick(dt)
 		return
@@ -892,6 +896,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_update_fox_tremor(dt)
 	if not pause_world.mode.is_empty():
+		bridge_hesitation.cancel()
 		if is_instance_valid(click_walk):click_walk.cancel()
 		return
 	# Physical geometry is resolved before the next motion step. Do not
@@ -937,6 +942,17 @@ func _physics_process(dt: float) -> void:
 		_route_input=utility_artifacts.time_forward.drive(dt)
 		_driven=true
 		_route_run=false
+	else:
+		var intended:=_route_input if _driven else _keyboard_movement()
+		var permitted:=bridge_hesitation.filter(actor,intended,dt)
+		if not permitted.is_equal_approx(intended):
+			_route_input=permitted
+			_driven=true
+			_route_run=false
+		if bridge_hesitation.phase=="LOOK":
+			# Existing approved front-facing cel; dedicated surprise / careful
+			# step master belongs to the later common animation audit.
+			moon.direction=&"south"
 	# The approved blink artwork can indicate rest until a dedicated sleeping
 	# master is drawn. Personal observation remains its own mechanic.
 	moon.eyes_closed=not observer.luna_eyes_open or actor.get_parameter("asleep")
@@ -1840,6 +1856,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		bridge_hesitation.cancel()
 		if is_instance_valid(black_void):black_void.clear_input()
 		script_recovery.clear_input()
 		if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.stop()
@@ -2199,6 +2216,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	bridge_hesitation.cancel()
 	if player_life.active():return
 	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 	if not is_instance_valid(_pause_menu) or get_tree().paused:
@@ -3802,6 +3820,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 # A discontinuous relocation must not count as footsteps or sweep loose
 # tools across the segment between the two endpoints.
 func reset_player_travel_trace() -> void:
+	bridge_hesitation.reset_trace()
 	if is_instance_valid(meta_host):meta_host.invalidate_frame_crossing()
 	_prev=actor.position
 	_tool_last_player_position=actor.position
@@ -4274,7 +4293,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false) -> bool:
-	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
+	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy():return false
 	if player_life.active() and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
