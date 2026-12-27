@@ -22,6 +22,12 @@ var _hint_remaining := 0.0
 var _notes := Label.new()
 var _draw_notes := ""
 var _note_age := 0.0
+var _rift_notes:=Label.new()
+var _rift_phrase:=""
+var _rift_index:=0
+var _rift_note_clock:=0.0
+var _rift_source:Dictionary={}
+
 
 
 func setup(owner: Node, overlay: CanvasLayer) -> void:
@@ -49,6 +55,8 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	_hint.text = "Удерживай Q   •   ↑ ↓ ← →"
 	overlay.add_child(_hint)
 	overlay.add_child(_notes)
+	_style(_rift_notes,19,Color("#c6fbff"))
+	overlay.add_child(_rift_notes)
 
 
 func _style(label: Label, font_size: int, color: Color) -> void:
@@ -155,6 +163,42 @@ func perform_ground(source:Dictionary)->bool:
 			heard=true
 	return heard
 
+## Existing musical notes, not a bespoke soundtrack or simulated command.
+## Local visual/audio queue only; actual command state belongs to the Rift row.
+func rift_phrase(source:Dictionary,phrase:String)->bool:
+	if playing or source.get("id")!="flute" or not view.rift.source_live(source):return false
+	if phrase.is_empty() or phrase.length()>Music.MAX_NOTES:return false
+	for letter:String in phrase:
+		if not Music.GLYPHS.has(letter):return false
+	_rift_source=source.duplicate()
+	_rift_phrase=phrase
+	_rift_index=0
+	_rift_note_clock=0.
+	return true
+
+func _present_rift_phrase(dt:float)->void:
+	if _rift_phrase.is_empty() or playing or not view.rift.source_live(_rift_source):
+		_rift_notes.hide()
+		_rift_phrase=""
+		return
+	_rift_note_clock+=maxf(0.,dt)
+	if _rift_index==0 or _rift_note_clock>=.135:
+		_rift_note_clock=0.
+		if _rift_index>=_rift_phrase.length():
+			_rift_phrase=""
+			_rift_notes.hide()
+			return
+		var letter:String=_rift_phrase[_rift_index]
+		if DisplayServer.get_name()!="headless":(_players[letter] as AudioStreamPlayer).play()
+		_rift_index+=1
+		_rift_notes.text=Music.arrows(_rift_phrase.substr(0,_rift_index))
+		_rift_notes.show()
+	var pos:Vector2=view.get_viewport().get_canvas_transform()*(Vector2(_rift_source.point)-Vector2(0,float(_rift_source.height)+55.))
+	if _rift_source.get("held",false):pos=view.luna_screen()-Vector2(0,164.)
+	var size:Vector2=view.get_viewport_rect().size
+	_rift_notes.position=Vector2(clampf(pos.x+12.,12.,size.x-_rift_notes.get_combined_minimum_size().x-12.),clampf(pos.y,125.,size.y-100.))
+
+
 func _hears(animal: Body) -> bool:
 	if not is_instance_valid(animal) or animal == view.actor or animal.stowed \
 		or animal.record.category not in CREATURES or not animal.get_parameter("alive") \
@@ -169,19 +213,24 @@ func _hears(animal: Body) -> bool:
 func tick(dt: float) -> void:
 	if playing and not available(): cancel()
 	attraction.tick(dt)
+	var rift_source:Dictionary=view.rift.flute_attraction_source()
 	for id: String in view.entities.list_ids():
 		var animal := view.entities.get_entity(id) as Body
 		if not is_instance_valid(animal) or animal == view.actor or animal.record.category not in CREATURES:
 			continue
 		animal.music_interest = Vector2.INF
-		if attraction.remaining > 0.0 and _hears(animal) and animal.get_parameter("ai_enabled") \
-			and not animal.get_parameter("asleep") and animal.get_parameter("control_source") == "NONE" \
+		var ordinary:=attraction.remaining>0. and _hears(animal)
+		var anomalous:bool=not rift_source.is_empty() and not animal.stowed and not animal.is_attached() and not animal.has_passenger() and animal.get_parameter("alive") and view.rift.ground_line(rift_source,animal.position,animal.motion.elevation,HEARING)
+		if (ordinary or anomalous) and animal.get_parameter("ai_enabled") \
+			and not animal.get_parameter("asleep") and animal.get_parameter("control_source")=="NONE" \
 			and animal.get_parameter("behavior_mode") in ["AUTO","WANDER","IDLE"] \
 			and animal.get_parameter("luna_relation") not in ["HOSTILE","AFRAID"]:
-			animal.music_interest = view.actor.position
+			animal.music_interest=rift_source.point if anomalous else view.actor.position
+
 
 
 func present(dt: float) -> void:
+	_present_rift_phrase(dt if view.pause_world.mode.is_empty() else 0.)
 	if playing and not available(): cancel()
 	if not _hint_seen and available():
 		_hint_seen = true

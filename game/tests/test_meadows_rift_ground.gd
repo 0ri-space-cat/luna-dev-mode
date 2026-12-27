@@ -247,7 +247,8 @@ func _test():
 	await setup_tool("flute")
 	# Reset sleep so the actual melody can change the creature.
 	fox.set_parameter("asleep",false)
-	await pulse("flute")
+	for i in 4:
+		await pulse("flute")
 	assert(fox.get_parameter("asleep") or w.entities.get_entity(u.summons.live_id).get_parameter("asleep"))
 	await pick("flute")
 	await setup_tool("tamagotchi")

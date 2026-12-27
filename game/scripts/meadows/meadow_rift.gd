@@ -18,7 +18,7 @@ const HEAD_UV:=Vector2(.5,.27)
 const BODY_PREFIX:="B:"
 const TOOL_PREFIX:="T:"
 # Each sequence has a semantic arc; the seed chooses only its details.
-const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6}
+const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6,"remote":4,"flute":5}
 var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
@@ -532,6 +532,24 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			else:
 				changed=_portal_relocate(row,source,phase%2)
 				delay=lerpf(.18,.32,_rand(row))
+		"remote":
+			changed=_remote_ground_chaos(row,source,phase)
+			delay=.30 # the rain/print transaction owns its own completion
+		"flute":
+			match phase:
+				0,2,4:
+					var phrase:=""
+					var glyphs:="UDLR"
+					for i in 3:phrase+=glyphs[floori(_rand(row)*4.)]
+					changed=world.flute.rift_phrase(source,phrase)
+					delay=lerpf(.52,.75,_rand(row))
+				1:
+					changed=world.flute.rift_phrase(source,world.flute.Music.PHRASES.M02)
+					delay=2.15 # a sustained actual attraction around the source
+				3:
+					changed=world.flute.rift_phrase(source,world.flute.Music.PHRASES.M11)
+					if changed:world.flute.perform_ground(source)
+					delay=.90
 		"catalog":
 			changed=_catalog_chaos(row,source)
 			# The real printer owns its transaction, the next print waits
@@ -616,18 +634,34 @@ func _time_chaos(row:Dictionary,ground:bool=false)->bool:
 	world.utility_artifacts.time_direction="FORWARD"
 	return world.utility_artifacts.time_forward.begin(ground,span,true,calendar)
 
-func _remote_ground_chaos(row:Dictionary,source:Dictionary)->bool:
-	if not is_instance_valid(world.remote):return false
-	if _rand(row)<.35:
+func _remote_ground_chaos(row:Dictionary,source:Dictionary,phase:=-1)->bool:
+	if not is_instance_valid(world.remote) or is_instance_valid(world.remote.fx) or is_instance_valid(world.remote.pending_spawn):return false
+	# Print, paint twice in alternating parts of the visible screen, print.
+	# Each real print rolls its own size; hue/paint rain remain the real adapter.
+	if phase in [0,3] or (phase<0 and _rand(row)<.35):
 		for item:String in ["DONUT","ALC-R12"] if _rand(row)<.5 else ["ALC-R12","DONUT"]:
-			for i in 8:
+			for i in 12:
 				var point:=_ground_point(row,source)
-				if world.remote.corrupted_ground_print(item,point,source):return true
-	for body in _nearby(row,source):
+				var factor:=lerpf(.75,1.7,_rand(row))
+				if world.remote.corrupted_ground_print(item,point,source,factor):return true
+	var candidates:=_nearby(row,source)
+	if phase in [1,2]:
+		candidates.sort_custom(func(a:Body,b:Body):return a.position.x<b.position.x if phase==1 else a.position.x>b.position.x)
+	for body in candidates:
 		if world.remote.corrupted_ground_color(body,source):
 			affected_body(body.entity_id)
 			return true
 	return false
+
+## No alternate entity, no hidden attraction timer: the same saved episode
+## determines whether this real physical flute currently attracts creatures.
+func flute_attraction_source()->Dictionary:
+	var row:Dictionary=states.get(tool_key("flute"),{})
+	if float(row.get("remaining",0.))<=0. or int(row.get("sequence",{}).get("step",0))!=2:return {}
+	var source:=held_source("flute")
+	if source.is_empty():source=ground_source("flute")
+	return source
+
 
 func _capsule_ground_chaos(row:Dictionary,source:Dictionary)->bool:
 	var capsule=world.utility_artifacts.capsule

@@ -360,21 +360,21 @@ func place_at(screen: Vector2) -> bool:
 	ghost.hide()
 	return _start_print(item,point,height)
 
-func corrupted_ground_print(item:String,point:Vector2,source:Dictionary)->bool:
+func corrupted_ground_print(item:String,point:Vector2,source:Dictionary,scale_factor:=1.0)->bool:
 	if source.get("id")!="remote" or not view.rift.source_live(source) or not _can_print(item) or created>=MAX_CREATED or not mode.is_empty() or is_instance_valid(fx) or is_instance_valid(pending_spawn):return false
 	if not view.rift.ground_drop_safe(source,point,source.height):return false
-	return _start_print(item,point,source.height,source.duplicate(true))
+	return _start_print(item,point,source.height,source.duplicate(true),clampf(scale_factor,.7,1.8))
 
-func _start_print(item:String,point:Vector2,height:float,source:Dictionary={})->bool:
+func _start_print(item:String,point:Vector2,height:float,source:Dictionary={},scale_factor:=1.0)->bool:
 	var proxy := Sprite2D.new()
 	proxy.texture = _print_art(item)
 	proxy.self_modulate.a = 0.0
-	proxy.scale = Vector2.ONE * _prop_art_scale(proxy.texture)
+	proxy.scale = Vector2.ONE * _prop_art_scale(proxy.texture)*scale_factor
 	view.layer.add_child(proxy)
 	proxy.position = point-Vector2(0,height) + PROP_ART_OFFSET
 	var rain := Paint.new()
 	rain.bind_sprite(proxy)
-	rain.painted.connect(_spawn_print.bind(item,point,height,source),CONNECT_ONE_SHOT)
+	rain.painted.connect(_spawn_print.bind(item,point,height,source,scale_factor),CONNECT_ONE_SHOT)
 	rain.tree_exited.connect(proxy.queue_free,CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	proxy.add_child(rain)
 	pending_spawn = proxy
@@ -393,15 +393,19 @@ func corrupted_print(item:String,screen:Vector2)->bool:
 	return false
 
 
-func _spawn_print(item: String,point: Vector2,height: float,source:Dictionary={}) -> void:
+func _spawn_print(item: String,point: Vector2,height: float,source:Dictionary={},scale_factor:=1.0) -> void:
 	if not source.is_empty() and (not view.rift.source_live(source) or not view.rift.ground_drop_safe(source,point,height)):return
 	if not _can_print(item) or created >= MAX_CREATED or view._spawn_is_occupied(point,height) 			or not view.actor.motion._has_support(point,height,view._decks,true):
 		return
 	var item_key := "DONUT" if item == "DONUT" else "VIAL"
 	var id := "REMOTE_%s_%d" % [item_key,created+1]
-	if is_instance_valid(view.create_meadow_consumable(id,item,point,height)):
+	var body:Body=view.create_meadow_consumable(id,item,point,height)
+	if is_instance_valid(body):
 		created += 1
-		if not source.is_empty():view.rift.affected_body(id)
+		if not source.is_empty():
+			var size:float=float(body.get_parameter("size"))*clampf(scale_factor,.7,1.8)
+			if body.can_set_size(size):body.set_parameter("size",size)
+			view.rift.affected_body(id)
 
 
 func cancel() -> void:

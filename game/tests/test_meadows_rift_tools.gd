@@ -108,7 +108,9 @@ func _test():
 	u.return_camera()
 	assert(w.hud.activate_tool("flute"))
 	await pulse("flute")
-	assert(w.flute.attraction.remaining>0. or fox.get_parameter("asleep"))
+	assert(not w.flute._rift_phrase.is_empty())
+	await pulse("flute")
+	assert(not w.rift.flute_attraction_source().is_empty())
 	fox.set_parameter("asleep",false)
 	# Remote either uses the real paint FX or learned item print.
 	assert(w.hud.activate_tool("remote"))
