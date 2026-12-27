@@ -174,13 +174,15 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 	var origin_x:float=source.point.x if physical_ground else view.actor.global_position.x
 	var side := 1.0 if (landing.x if releasing else pet.global_position.x) >= origin_x else -1.0
 	var hand:=func()->Vector2:
-		return view.layer.to_global(Vector2(source.point)-Vector2(0,source.height+15.)) if physical_ground else _hand(side)
+		return _ground_icon.global_position if physical_ground and is_instance_valid(_ground_icon) else _hand(side)
 	var activation:=func()->bool:return _can_throw() if source.is_empty() else view.rift.source_live(source)
-	var start:Vector2=hand.call()
+	var ground_width:=0.
 	if physical_ground:
 		_ground_icon=view._showcase_ground["tamagotchi"].icon
 		_ground_alpha=_ground_icon.modulate.a
 		_ground_icon.modulate.a=0.
+		ground_width=_ground_icon.texture.get_width()*absf(_ground_icon.global_scale.x)
+	var start:Vector2=hand.call()
 	var ground := func() -> Vector2:
 		return view.layer.to_global(landing - Vector2(0,height)) if releasing \
 			else pet.global_position - Vector2(0,pet.motion.elevation)
@@ -201,7 +203,7 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 	_arc.top_level = true
 	_arc.setup(view.utility_artifacts.tool_colors.ball_texture(releasing))
 	var first_endpoint: Vector2 = endpoint.call()
-	_arc.fly(start, first_endpoint, 0.0, side)
+	_arc.fly(start, first_endpoint, 0.0, side,ground_width)
 	# An idle-process tween samples the render clock, not the physics tick.
 	# The gameplay commit remains at the exact end of the transfer.
 	var last := {
@@ -223,7 +225,7 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 			var aim: Vector2 = endpoint.call()
 			last.endpoint = Vector2(last.endpoint).lerp(aim, 1.0 - exp(-dt * 22.0))
 		if age < FLIGHT_TIME:
-			_arc.fly(start, last.endpoint, age / FLIGHT_TIME, side)
+			_arc.fly(start, last.endpoint, age / FLIGHT_TIME, side,ground_width)
 			return
 		if not last.started:
 			last.started = true
@@ -251,8 +253,11 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 			last.committed = true
 			_arc.restore_art()
 			last.hand = hand.call()
-		last.hand = Vector2(last.hand).lerp(_hand(side), 1.0 - exp(-dt * 27.0))
-		_arc.recall(last.endpoint,last.hand,(age - contact_time) / RECALL_TIME, side)
+			if physical_ground:
+				_arc.ball.texture=view.utility_artifacts.tool_colors.ball_texture(occupied())
+				_arc._scale=38./float(_arc.ball.texture.get_width())
+		last.hand = Vector2(last.hand).lerp(hand.call(), 1.0 - exp(-dt * 27.0))
+		_arc.recall(last.endpoint,last.hand,(age - contact_time) / RECALL_TIME, side,ground_width)
 	,0.0,total,total)
 	_flight.tween_callback(cancel_throw)
 

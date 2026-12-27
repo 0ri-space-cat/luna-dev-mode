@@ -20,7 +20,7 @@ const HEAD_UV:=Vector2(.5,.27)
 const BODY_PREFIX:="B:"
 const TOOL_PREFIX:="T:"
 # Each sequence has a semantic arc; the seed chooses only its details.
-const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6,"remote":4,"flute":5,"mia-lab":4}
+const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6,"remote":4,"flute":5,"mia-lab":4,"tamagotchi":8}
 var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
@@ -542,6 +542,15 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			else:
 				changed=_portal_relocate(row,source,phase%2)
 				delay=lerpf(.18,.32,_rand(row))
+		"tamagotchi":
+			# Physical ball alternates the same capture/release transaction
+			# with a real bouncy supported leap across the visible region.
+			var held:bool=source.get("held",false)
+			var exchange:=held or phase%2==0
+			if exchange and not held:world.loose_tools.velocities.erase("tamagotchi")
+			changed=_capsule_ground_chaos(row,source) if exchange else _capsule_hop(row,source,phase)
+			if not changed and not held:changed=_capsule_hop(row,source,phase)
+			delay=.28 if exchange else .85
 		"mia-lab":
 			changed=_lab_chaos(row,source,phase)
 			delay=lerpf(.43,.68,_rand(row))
@@ -675,6 +684,43 @@ func flute_attraction_source()->Dictionary:
 	if source.is_empty():source=ground_source("flute")
 	return source
 
+
+## A hop changes the real loose-tool trajectory, not just an overlay.
+## Every candidate keeps a dry fallback and clears intervening walls.
+func capsule_scene_active()->bool:
+	var row:Dictionary=states.get(tool_key("tamagotchi"),{})
+	return float(row.get("remaining",0.))>0. and not row.get("sequence",{}).is_empty() and world._showcase_ground.has("tamagotchi")
+
+func _capsule_hop(row:Dictionary,source:Dictionary,phase:int)->bool:
+	if source.get("held",false) or not source_live(source) or world.utility_artifacts.capsule.busy():return false
+	var loose=world.loose_tools
+	var items:Dictionary=loose.physical(world)
+	if not items.has("tamagotchi"):return false
+	var origin:Vector2=source.point
+	var height:float=source.height
+	var dest:=_ground_point(row,source)
+	var heading:=origin.direction_to(dest)
+	if heading.is_zero_approx():heading=Vector2.RIGHT
+	# Alternate screen directions, without dictating candidate targets.
+	var viewport:Rect2=world.get_viewport_rect()
+	var at:Vector2=world.get_viewport().get_canvas_transform()*origin
+	var toward:=1. if at.x<viewport.get_center().x else -1.
+	if phase%4==3:toward=-toward
+	heading=Vector2(toward,clampf(heading.y,-.7,.7)).normalized()
+	for i in 16:
+		var offset:=float(i/2+1)*.31*(1. if i%2==0 else -1.) if i>0 else 0.
+		var axis:=heading.rotated(offset)
+		var clear:=true
+		for distance:float in [20.,45.,70.,95.]:
+			var target:=origin+axis*distance
+			if not viewport.grow(-14.).has_point(world.get_viewport().get_canvas_transform()*target) or not loose._clear(world,"tamagotchi",origin,target,height,source.location,items):
+				clear=false
+				break
+		if not clear:continue
+		var changed:bool=loose.push(world,"tamagotchi",axis*lerpf(210.,250.,_rand(row))-Vector2(loose.velocities.get("tamagotchi",Vector2.ZERO)),lerpf(175.,205.,_rand(row)))
+		if changed:return true
+	# A tight but valid nook may only allow a vertical bounce.
+	return loose.push(world,"tamagotchi",-Vector2(loose.velocities.get("tamagotchi",Vector2.ZERO)),170.)
 
 func _capsule_ground_chaos(row:Dictionary,source:Dictionary)->bool:
 	var capsule=world.utility_artifacts.capsule

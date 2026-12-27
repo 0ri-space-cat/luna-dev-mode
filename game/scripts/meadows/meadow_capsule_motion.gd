@@ -58,7 +58,7 @@ static func _soft_progress(u: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 
-func fly(start: Vector2, finish: Vector2, t: float, side: float) -> void:
+func fly(start: Vector2, finish: Vector2, t: float, side: float, ground_width:=0.) -> void:
 	_phase = "flight"
 	_t = t
 	_start = start
@@ -70,7 +70,8 @@ func fly(start: Vector2, finish: Vector2, t: float, side: float) -> void:
 	var lift := sin(travel * PI)
 	ball.rotation = side * .51 * lift
 	ball.scale = Vector2.ONE * _scale * lerpf(.58,1.0,_soft_progress(t/.46))
-	ball.self_modulate.a = _soft_progress(t/.29)
+	ball.self_modulate.a = 1. if ground_width>0. else _soft_progress(t/.29)
+	if ground_width>0.:ball.scale=Vector2.ONE*lerpf(ground_width/float(ball.texture.get_width()),_scale,_soft_progress(t/.46))
 	shell_material.set_shader_parameter("handedness",side)
 	queue_redraw()
 
@@ -250,7 +251,7 @@ func exchange(ball_center: Vector2, creature_frame: Transform2D, creature_center
 	queue_redraw()
 
 
-func recall(start: Vector2, finish: Vector2, t: float, side: float) -> void:
+func recall(start: Vector2, finish: Vector2, t: float, side: float, ground_width:=0.) -> void:
 	_phase = "recall"
 	_t = t
 	_start = start
@@ -263,6 +264,9 @@ func recall(start: Vector2, finish: Vector2, t: float, side: float) -> void:
 	ball.rotation = side * .33 * sin(travel * PI)
 	ball.self_modulate.a = 1.0 - _soft_progress((t - .47) / .53)
 	ball.scale = Vector2.ONE * _scale * lerpf(1.0, .62, _soft_progress((t - .35) / .65))
+	if ground_width>0.:
+		ball.self_modulate.a=1.
+		ball.scale=Vector2.ONE*lerpf(_scale,ground_width/float(ball.texture.get_width()),_soft_progress(t))
 	queue_redraw()
 
 

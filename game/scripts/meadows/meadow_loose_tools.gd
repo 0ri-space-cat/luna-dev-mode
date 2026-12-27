@@ -138,13 +138,14 @@ func step(w:Node,dt:float)->void:
 		if not w.airflow.by_location.is_empty():
 			var wind:Vector3=w.airflow.sample_at(Vector3(point.x,point.y,height+HEAD*.5),scope)
 			flow=(Vector2(wind.x,wind.y)/(MASS*DRAG)).limit_length(MAX_SPEED)
-		var decay:=exp(-DRAG*dt)
+		var drag:=1.6 if id=="tamagotchi" and w.rift.capsule_scene_active() else DRAG
+		var decay:=exp(-drag*dt)
 		var next_velocity:=flow+(velocity-flow)*decay
 		if velocity.length()<.8 and next_velocity.length()<.8:
 			velocities.erase(id)
 			continue
 		# Substep distance at most 2 px, same law at 30, 60 and high time pace.
-		var delta:=flow*dt+(velocity-flow)*(1.-decay)/DRAG
+		var delta:=flow*dt+(velocity-flow)*(1.-decay)/drag
 		var count:=maxi(1,ceili(delta.length()/2.))
 		var stopped:=false
 		for i in count:

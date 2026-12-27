@@ -3840,7 +3840,8 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 			item["node"].position = point - Vector2(0,float(item["height"]))
 		var gravity:=_loose_gravity(point,drop.elevation)
 		if id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation):gravity=1.
-		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_decks,.25,_solid_slabs,TOOL_FOOT_RADIUS,12.)
+		var rebound:=.48 if id=="tamagotchi" and rift.capsule_scene_active() else .25
+		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_decks,rebound,_solid_slabs,TOOL_FOOT_RADIUS,12.)
 		if drop.grounded and not is_equal_approx(drop.elevation,float(item.height)):
 			item.height=drop.elevation
 			item.node.position=point-Vector2(0,drop.elevation)

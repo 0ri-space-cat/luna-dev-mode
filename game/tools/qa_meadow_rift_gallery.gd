@@ -199,6 +199,8 @@ func _test():
 	begin_clip("tamagotchi-release")
 	w.rift.states[Rift.tool_key("tamagotchi")].delay=5.
 	await pulse("tamagotchi")
+	await frames(1.6)
+	await pulse("tamagotchi")
 	await frames(1.7)
 	assert(not u.capsule.occupied() and not pet.stowed and w.entities.get_entity(pet_id)==pet)
 	await end_clip("tamagotchi-release",.5)

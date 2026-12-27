@@ -88,16 +88,25 @@ func _outline(id:String,row:Dictionary)->PackedVector2Array:
 	var result:=PackedVector2Array()
 	var center:=point(row.point)
 	var seed:=float(abs(id.hash())%101)
+	var radii:=PackedFloat32Array()
+	var vectors:=PackedVector2Array()
 	for i in 60:
 		var theta:=TAU*float(i)/60.
 		var wave:=1.+sin(theta*3.+seed)*.075+cos(theta*5.+seed*.51)*.055+sin(theta*8.+seed*.3)*.032
 		var v:=Vector2(cos(theta),sin(theta)*ELONGATION)*float(row.radius)*wave
 		# Liquid stays on this same dry surface and never crosses a wall.
-		for scale_factor:float in [1.0,.84,.68,.50,.32,.12,0.]:
+		vectors.append(v)
+		for scale_factor:float in [1.0,.94,.88,.82,.76,.70,.64,.58,.52,.46,.40,.34,.28,.22,.16,.10,0.]:
 			var end:=center+v*scale_factor
 			if _supported(end,row.height,row.location) and Body.segment_clears_walls(Vector3(center.x,center.y,row.height+2.),Vector3(end.x,end.y,row.height+2.),world._walls):
-				result.append(v*scale_factor)
+				radii.append(scale_factor)
 				break
+	# Smooth only inward: preserve every support constraint while removing
+	# the sharp radial teeth a hard clipping boundary would produce.
+	for i in 60:
+		var factor:=float(radii[i])
+		for j in range(-12,13):factor=minf(factor,float(radii[posmod(i+j,60)])+absf(float(j))*.035)
+		result.append(vectors[i]*factor)
 	return result
 
 func _touches(id:String,row:Dictionary,body:Body)->bool:
@@ -156,22 +165,22 @@ func _draw()->void:
 		var ink:=_pigment(row,age)
 		var shape:=PackedVector2Array()
 		for p:Vector2 in outline:shape.append(center+p*gain)
-		draw_colored_polygon(shape,Color(ink.darkened(.40),.68*fade))
+		draw_colored_polygon(shape,Color(ink.darkened(.23),.27*fade))
 		var inner:=PackedVector2Array()
 		for p:Vector2 in outline:inner.append(center+p*gain*.91)
-		draw_colored_polygon(inner,Color(ink,.76*fade))
+		draw_colored_polygon(inner,Color(ink,.29*fade))
 		# Translucent liquid has a softly doubled meniscus, not a flat marker.
 		var sheen:=PackedVector2Array()
 		for p:Vector2 in outline:sheen.append(center+p*gain*.70+Vector2(-2.,-3.)*gain)
-		draw_colored_polygon(sheen,Color(ink.lightened(.17),.30*fade))
+		draw_colored_polygon(sheen,Color(ink.lightened(.17),.10*fade))
 		shape.append(shape[0])
-		draw_polyline(shape,Color(ink.darkened(.35),.78*fade),1.7,true)
+		draw_polyline(shape,Color(ink.darkened(.25),.38*fade),1.25,true)
 		var highlight:=PackedVector2Array()
 		for i in range(31,45):highlight.append(center+outline[i]*gain*.72)
-		draw_polyline(highlight,Color(ink.lightened(.80),.86*fade),2.1,true)
+		draw_polyline(highlight,Color(ink.lightened(.80),.58*fade),1.5,true)
 		var thin:=PackedVector2Array()
 		for i in range(18,25):thin.append(center+outline[i]*gain*.61)
-		draw_polyline(thin,Color(ink.lightened(.88),.55*fade),1.15,true)
+		draw_polyline(thin,Color(ink.lightened(.88),.36*fade),1.0,true)
 		for i in [32,38,46]:
 			var glint:=center+outline[i]*gain*.62
 			draw_circle(glint,1.2*gain,Color(ink.lightened(.9),.68*fade),true,-1,true)
