@@ -21,6 +21,8 @@ var _selected := ""
 var waves := preload("res://scripts/meadows/yuki_cat_waves.gd").new()
 var doors: Array
 var floating := {}
+# One live continuation per installed rule and registered recipient.
+var _waiting:Dictionary={}
 var _observed: Dictionary = {}
 const ScriptBatch=preload("res://scripts/meadows/meadow_script_batch.gd")
 var _dispatching := false
@@ -143,6 +145,7 @@ var _dock_texture_cache := {}
 const PRIMARY_ART = preload("res://assets/meadows_slice/ui/notebook/button_primary.svg")
 const REFERENCES = preload("res://scripts/meadows/yuki_reference_scripts.gd")
 const MAX_INSTALLED := 16
+const MAX_WAITING:=MAX_INSTALLED*MAX_RULES*24
 
 var view: Node
 var mode := ""
@@ -873,7 +876,7 @@ func _screen(next: String) -> void:
 
 func _crystal_highlighter() -> CodeHighlighter:
 	var colors := CodeHighlighter.new()
-	for word in ["NAME","BIND","ON","WHEN","IF","ELSE","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
+	for word in ["NAME","BIND","ON","WHEN","IF","ELSE","WAIT","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
 		colors.add_keyword_color(word,Color("#a23176"))
 	for word in ["NOTEBOOK","SCREEN","WORLD","GROUP","CAT","LUNA","FOX","TURTLE","DONUT"]:
 		colors.add_keyword_color(word,Color("#226385"))
@@ -1094,7 +1097,7 @@ func _load_rows(entry: Dictionary) -> void:
 
 
 func _icon(key: String) -> Texture2D:
-	return icons.parameter({"hop":"jump","heal":"health"}.get(key,key))
+	return icons.parameter({"hop":"jump","heal":"health","wait":"time"}.get(key,key))
 
 
 func _portrait(kind: String) -> Texture2D:
@@ -1106,6 +1109,7 @@ func _ids() -> Array:
 
 
 func _describe(op: Dictionary) -> String:
+	if op.kind=="WAIT":return "Подождать %d с"%int(op.value)
 	var key := _language.key_of(op)
 	if key == "cats":
 		return "Создаёт кошку" if op.get("count",1) == 1 else "Создаёт кошек: %d" % int(op.count)
@@ -1362,7 +1366,7 @@ func _event_callback(row: Array) -> Callable:
 
 
 func _branch_event_conflict(p:Dictionary,event:String)->bool:
-	if _language.otherwise(p).is_empty():return false
+	if _language.otherwise(p).is_empty() and _wait_position(_language.actions(p))<0:return false
 	return _language.all_actions(p).any(func(op):
 		return (op.kind=="JUMP" and event in ["JUMPED","LANDS"]) or (op.kind=="HEAL" and event=="HEALED"))
 
@@ -1450,6 +1454,7 @@ func _show_tools() -> void:
 				if _available("size"):
 					_tool("guard_size","Размер…",_icon("size"),"when",_open_guard_picker.bind("SIZE"))
 		"commands":
+			if _available("wait"):_tool("wait","Подождать",APPROVED_TOOL_ART.time,"then",_field.bind("wait"))
 			if _available("heal"):
 				_tool("heal","Восстановить здоровье",_icon("health"),"then",_field.bind("heal"))
 			if _available("hop"):
@@ -1718,6 +1723,7 @@ func _option(list: Control, id: String, title: String, icon: Texture2D, action: 
 
 func _available(key: String) -> bool:
 	var p := _validate_source(source)
+	if key=="wait":return _kind(p)!="cats" and _visible_has_actions()
 	if _event_id.is_empty() and p.trigger.get("source") == "ACTOR":
 		if key == "hop" and p.trigger.get("event") in ["JUMPED","LANDS"] or key == "heal" and p.trigger.get("event") == "HEALED":
 			return false
@@ -1794,6 +1800,8 @@ func _options() -> void:
 	var list := _popup(("Иначе" if _else_view else "Результат") if not current else _language.title(current),412,_screen.bind("edit"))
 	if not _else_view and _language.otherwise(p).is_empty() and view.species_available("cat") and not current and not target_id and not host_id and (not _when_set or kind == "timer"):
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
+	if not current and _available("wait"):
+		_option(list,"wait","Подождать",APPROVED_TOOL_ART.time,_field.bind("wait"))
 	if not current and _available("heal"):
 		_option(list,"heal","Восстановить здоровье",_icon("health"),_field.bind("heal"))
 	if not current and _available("hop"):
@@ -1809,11 +1817,24 @@ func _options() -> void:
 		_gravity_row(list)
 	elif current and current != "asleep":
 		_value_picker(list,current)
+	if current=="wait" and not _find_action("wait").is_empty():
+		var order:=HBoxContainer.new()
+		list.add_child(order)
+		var sequence:=_visible_actions(p)
+		var at:=_wait_position(sequence)
+		var earlier:=_button("wait_earlier","↑ Раньше",order,_move_wait.bind(-1))
+		earlier.disabled=at<=0
+		var later:=_button("wait_later","↓ Позже",order,_move_wait.bind(1))
+		later.disabled=at>=sequence.size()-2
 	if current and _visible_has_actions() and _find(current) != null:
 		var remove:=_button("erase","Убрать действие",list,_erase_action.bind(current))
 		if not _else_view and _visible_actions(p).size()==1 and not _language.otherwise(p).is_empty():
 			remove.disabled=true
 			remove.tooltip_text="Сначала уберите действия «Иначе»"
+		var left:=_visible_actions(p).filter(func(op):return _language.key_of(op)!=current)
+		if not left.is_empty() and left.back().kind=="WAIT":
+			remove.disabled=true
+			remove.tooltip_text="После паузы должно остаться действие"
 	if _visible_actions(p).size()>1:
 		_details("then",list)
 	_button("bank","Все параметры",list,_field.bind("bank"),true)
@@ -1913,7 +1934,7 @@ func _value_picker(list: Control,key: String) -> void:
 			swatch.add_theme_stylebox_override(&"hover",_skin(color.lightened(.15),INK,12))
 	else:
 		var box := _numeric_field(84)
-		box.text = _number(value)
+		box.text = str(int(value)) if spec.kind=="int" and _operation(operation_picker)=="=" else _number(value)
 		row.add_child(box)
 		_controls.value = box
 		var slider := HSlider.new()
@@ -1941,11 +1962,11 @@ func _value_picker(list: Control,key: String) -> void:
 				slider.set_value_no_signal(checked)
 		if is_instance_valid(operation_picker):
 			operation_picker.item_selected.connect(func(_index: int):
-				box.text = _number(_default_operand(key,_operation(operation_picker)))
+				box.text = str(int(_default_operand(key,_operation(operation_picker)))) if spec.kind=="int" and _operation(operation_picker)=="=" else _number(_default_operand(key,_operation(operation_picker)))
 				fit.call())
 		fit.call()
 		slider.value_changed.connect(func(v: float):
-			box.text = _number(v)
+			box.text = str(roundi(v)) if spec.kind=="int" else _number(v)
 			done.disabled = false)
 		box.text_changed.connect(func(_raw: String): fit.call())
 		box.text_submitted.connect(func(_raw: String):
@@ -1964,9 +1985,28 @@ func _put(key: String,value: Variant,operation := "=") -> void:
 		if _language.key_of(ops[i]) == key:
 			index = i
 	if index == ops.size():
-		ops.append(next)
+		if key=="wait":
+			if ops.is_empty():return
+			ops.insert(ops.size()-1,next)
+		else:ops.append(next)
 	else:
 		ops[index] = next
+	_write(p,ops)
+
+
+func _wait_position(ops:Array)->int:
+	for i in ops.size():
+		if ops[i].kind=="WAIT":return i
+	return -1
+
+
+func _move_wait(delta:int)->void:
+	var p:=_validate_source(source)
+	var ops:=_visible_actions(p).duplicate()
+	var at:=_wait_position(ops)
+	if at<0 or at+delta<0 or at+delta>=ops.size()-1:return
+	var op:Dictionary=ops.pop_at(at)
+	ops.insert(at+delta,op)
 	_write(p,ops)
 
 
@@ -1976,6 +2016,7 @@ func _erase_action(key: String) -> void:
 
 
 func _write(p: Dictionary,ops: Array) -> void:
+	if not ops.is_empty() and ops.back().kind=="WAIT":return
 	var prior_action:=_action_chosen
 	if _else_view:
 		if not _can_choose_branch():return
@@ -2412,7 +2453,7 @@ func _cancel_scope() -> void:
 
 func _switch(kind: String, action: bool = true) -> void:
 	var draft := _validate_source(source)
-	if not _language.otherwise(draft).is_empty():
+	if not _language.otherwise(draft).is_empty() or _wait_position(_language.actions(draft))>=0:
 		if kind=="jump" and not action:
 			if _branch_event_conflict(draft,"JUMPED"):return
 		elif _kind(draft)!=kind:return
@@ -3240,7 +3281,7 @@ func _complete() -> void:
 			if _available(pair[0]):
 				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,pair[1],pair[1])
 	else:
-		var options:=["WHEN","EVERY","IF","ELSE","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
+		var options:=["WHEN","EVERY","IF","ELSE","WAIT","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
 		if view.species_available("cat"):options.append("SPAWN(CAT, 1)")
 		for option in options:
 			_code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT,option,option)
@@ -3281,7 +3322,7 @@ func _choose_action() -> void:
 	if _paused_for_pick:
 		_finish_pick()
 	var ops:=_visible_actions(_validate_source(source))
-	_field(_language.key_of(ops[0]) if not ops.is_empty() and ops[0].kind=="SET" else "")
+	_field(_language.key_of(ops[0]) if not ops.is_empty() and ops[0].kind in ["SET","WAIT"] else "")
 
 
 func _has_guard() -> bool:
@@ -3930,8 +3971,21 @@ func _queue_targets(batch:RefCounted,key: String, entry: Dictionary, room: Strin
 			_queue_body(batch,key,entry,subject,false,event_body == subject and entry.program.trigger.get("event") in ["JUMPED","LANDS"],event_body == subject and entry.program.trigger.get("event") == "HEALED")
 
 
+func _row_index(key:String,entry:Dictionary)->int:
+	if not installed.has(key):return -1
+	var rows:=_rows(installed[key])
+	for i in rows.size():
+		if is_same(rows[i],entry):return i
+	return -1
+
+
+func _wait_key(key:String,entry:Dictionary,body:Body)->Array:
+	return [key,_row_index(key,entry),body.entity_id]
+
+
 func _queue_body(batch:RefCounted,key:String,entry:Dictionary,body:Body,lease:=false,skip_hop:=false,skip_heal:=false)->void:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or _body(body.entity_id)!=body or body.stowed or body.is_attached() or body.has_passenger():return
+	if not _waiting.is_empty() and _waiting.has(_wait_key(key,entry,body)):return
 	# Guard evaluation itself is scheduled work; evaluate it only at commit,
 	# in the same rule order as before, since previous rules can change it.
 	var work:=1+_language.conditions(entry.program).size()+maxi(_language.actions(entry.program).size(),_language.otherwise(entry.program).size())
@@ -3949,7 +4003,14 @@ func _commit_batch(batch:RefCounted)->void:
 				_release(key)
 		return
 	for job in batch.jobs:
-		if is_instance_valid(job.body):
+		if not is_instance_valid(job.body):continue
+		if not job.resume.is_empty():
+			var state:Dictionary=_waiting.get(job.resume,{})
+			if state.is_empty():continue
+			_waiting.erase(job.resume)
+			if not _wait_entry(state).is_empty():
+				_execute_branch(job.key,job.entry,job.body,state.passed,state.next,state.counted,job.lease,job.skip_hop,job.skip_heal)
+		else:
 			_apply_actions(job.key,job.entry,job.body,job.lease,job.skip_hop,job.skip_heal)
 
 
@@ -3962,9 +4023,24 @@ func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity :=
 		if not _language.guard_matches(view,body,check):passed=false
 	# Rejecting a comparison is not an error; unsupported targets are.
 	# Evaluate all guards before any action and take exactly one branch.
+	_execute_branch(key,entry,body,passed,0,false,lease_gravity,skip_hop,skip_heal)
+
+
+func _execute_branch(key:String,entry:Dictionary,body:Body,passed:bool,start:int,counted:bool,lease_gravity:bool,skip_hop:bool,skip_heal:bool)->void:
 	var branch:=_language.actions(entry.program) if passed else _language.otherwise(entry.program)
-	var applied := false
-	for op in branch:
+	var wait_key:Array=[]
+	if start==0 and _wait_position(branch)>=0:
+		wait_key=_wait_key(key,entry,body)
+		if _waiting.has(wait_key) or wait_key[1]<0 or _waiting.size()>=MAX_WAITING:return
+	var applied:=false
+	for index in range(start,branch.size()):
+		var op:Dictionary=branch[index]
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or _body(body.entity_id)!=body or body.stowed or body.is_attached() or body.has_passenger():break
+		if op.kind=="WAIT":
+			if applied and not counted:runs+=1
+			_waiting[wait_key]={"key":key,"row":wait_key[1],"id":body.entity_id,"body":body,
+				"passed":passed,"next":index+1,"remaining":float(op.value),"counted":counted or applied}
+			return
 		var field := _language.key_of(op)
 		if skip_hop and field == "hop" or skip_heal and field == "heal":
 			continue
@@ -3988,8 +4064,38 @@ func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity :=
 		effect.owners[key] = body.gravity_scale
 		floating[id] = effect
 		applied = true
-	if applied:
+	if applied and not counted:
 		runs += 1
+
+
+func _wait_entry(state:Dictionary)->Dictionary:
+	if not installed.has(state.key):return {}
+	var rows:=_rows(installed[state.key])
+	if state.row<0 or state.row>=rows.size():return {}
+	var entry:Dictionary=rows[state.row]
+	var body:Body=state.body if is_instance_valid(state.body) else null
+	if not entry.enabled or not _live(entry) or not is_instance_valid(body) or body.is_queued_for_deletion() or _body(state.id)!=body or body.stowed or body.is_attached() or body.has_passenger():return {}
+	if not entry.get("event_id","").is_empty():
+		var emitter:Body=entry.get("event_body") if is_instance_valid(entry.get("event_body")) else null
+		if not is_instance_valid(emitter) or emitter.is_queued_for_deletion() or _body(entry.event_id)!=emitter or emitter.stowed:return {}
+	return entry
+
+
+func _collect_waits(batch:RefCounted,dt:float)->void:
+	for slot in _waiting.keys():
+		var state:Dictionary=_waiting[slot]
+		var entry:=_wait_entry(state)
+		if entry.is_empty():
+			_waiting.erase(slot)
+			continue
+		if dt<=0.0:continue
+		state.remaining=maxf(0.0,state.remaining-dt)
+		if state.remaining>0.000001:continue
+		var branch:=_language.actions(entry.program) if state.passed else _language.otherwise(entry.program)
+		var event:String=entry.program.trigger.get("event","")
+		var same_emitter:bool=entry.get("event_id","")==state.id
+		var lease:bool=event=="JUMPED" and entry.get("event_id","").is_empty()
+		batch.admit(state.key,entry,state.body,1+branch.size()-state.next,lease,same_emitter and event in ["JUMPED","LANDS"],same_emitter and event=="HEALED",slot)
 
 
 func _sample_actor_events() -> void:
@@ -4022,6 +4128,8 @@ func _sample_actor_events() -> void:
 
 
 func _release(key: String) -> void:
+	for slot in _waiting.keys():
+		if slot[0]==key:_waiting.erase(slot)
 	for id in floating.keys():
 		var effect: Dictionary = floating[id]
 		if not effect.owners.erase(key):
@@ -4044,7 +4152,9 @@ func tick(dt: float) -> void:
 	var room: String = view._location_id()
 	if waves.room != room:
 		waves.enter(room,_spawn_cat)
-	var minutes: float = view.world_clock.sim_delta(dt) * view.world_clock.MINUTES_PER_SIM_SECOND
+	var seconds:float=view.world_clock.sim_delta(dt)
+	_collect_waits(batch,seconds)
+	var minutes: float = seconds * view.world_clock.MINUTES_PER_SIM_SECOND
 	for key in installed.keys():
 		var entry: Dictionary = installed[key]
 		if not _live(entry):
@@ -4280,9 +4390,45 @@ func profile_snapshot() -> Dictionary:
 		var effect: Dictionary=floating[id]
 		if is_instance_valid(effect.body) and effect.body.gravity_revision==effect.revision:
 			leases[id]={"before":effect.before,"owners":effect.owners.duplicate()}
-	return {"defaults":_language.terminal.defaults.duplicate(true),"installed":scripts,"unbound":_unbound.keys(),"installs":installs,"runs":runs,
+	var waits:Array=[]
+	for state in _waiting.values():
+		if _wait_entry(state).is_empty():continue
+		var saved:Dictionary=state.duplicate()
+		saved.erase("body")
+		waits.append(saved)
+	return {"waiting":waits,"defaults":_language.terminal.defaults.duplicate(true),"installed":scripts,"unbound":_unbound.keys(),"installs":installs,"runs":runs,
 		"waves":{"serial":waves.serial,"room":waves.room,"created":waves.created.duplicate(),"pending":waves.pending.duplicate(true)},
 		"leases":leases}
+
+
+func _stage_waits(raw:Variant,staged:Dictionary)->Dictionary:
+	var bad:={"ok":false}
+	if not raw is Array or raw.size()>MAX_WAITING:return bad
+	var waits:Dictionary={}
+	for state in raw:
+		if not state is Dictionary or state.size()!=7 or not state.get("key") is String or not staged.has(state.key) or not state.get("id") is String or not state.get("passed") is bool or not state.get("counted") is bool:return bad
+		var rows:=_rows(staged[state.key])
+		for field in ["row","next"]:
+			var n:Variant=state.get(field)
+			if not (n is int or n is float) or not is_finite(float(n)) or floorf(float(n))!=float(n):return bad
+		if int(state.row)<0 or int(state.row)>=rows.size():return bad
+		var entry:Dictionary=rows[int(state.row)]
+		var body:=_body(state.id)
+		if not entry.enabled or not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed or body.is_attached() or body.has_passenger():return bad
+		var matching:bool=state.id==entry.target or state.id in entry.others
+		for selector in entry.scopes:
+			if selector.species==body.record.category and (selector.scope!="one" or selector.id==state.id):matching=true
+		if not matching:return bad
+		if not entry.event_id.is_empty() and (not is_instance_valid(entry.event_body) or entry.event_body.stowed):return bad
+		var branch:=_language.actions(entry.program) if state.passed else _language.otherwise(entry.program)
+		var next:=int(state.next)
+		if next<1 or next>=branch.size() or branch[next-1].kind!="WAIT" or (next==1 and state.counted):return bad
+		var remaining:Variant=state.get("remaining")
+		if not (remaining is int or remaining is float) or not is_finite(float(remaining)) or remaining<=0.0 or remaining>float(branch[next-1].value):return bad
+		var slot:=[state.key,int(state.row),state.id]
+		if waits.has(slot):return bad
+		waits[slot]={"key":state.key,"row":int(state.row),"id":state.id,"body":body,"passed":state.passed,"next":next,"remaining":float(remaining),"counted":state.counted}
+	return {"ok":true,"waits":waits}
 
 
 func restore_profile(data: Dictionary) -> bool:
@@ -4355,9 +4501,12 @@ func restore_profile(data: Dictionary) -> bool:
 		for key in lease.owners:
 			if not staged.has(key) or not view.parameters.normalize(body.record.category,"gravity_scale",lease.owners[key]).ok: return false
 		leases[id]={"body":body,"before":float(lease.before),"owners":lease.owners.duplicate(),"revision":body.gravity_revision}
+	var waiting_stage:=_stage_waits(data.get("waiting",[]),staged)
+	if not waiting_stage.ok:return false
 	for key in installed:_detach(key,installed[key])
 	installed.clear()
 	floating=leases
+	_waiting=waiting_stage.waits
 	_language.terminal.defaults=data.get("defaults",{}).duplicate(true)
 	for key in _unbound.keys():
 		if key not in data.unbound:_unbound.erase(key)

@@ -19,7 +19,7 @@ const EVENT_V2 := {"THROWN":"THROW","DROPPED":"DROP","PICKED_UP":"PICKUP",
 	"LANDS":"LAND","JUMPED":"JUMP","HURT":"HURT","HEALED":"HEAL","SLEPT":"SLEEP","WOKE":"WAKE"}
 const FIELD_V2 := {"HP":"HEALTH", "COLOR":"BASE_COLOR", "IS_ASLEEP":"ASLEEP"}
 const Bank = preload("res://scripts/meadows/yuki_bank.gd")
-const RESERVED := ["NAME","SCRIPT","ON","OFF","TRUE","FALSE","NOTEBOOK","BIND","GROUP","SCREEN","WORLD","WHEN","EVERY","IF","ELSE","AND","END","TARGET","SELF","SPAWN","CAT"]
+const RESERVED := ["NAME","SCRIPT","ON","OFF","TRUE","FALSE","NOTEBOOK","BIND","GROUP","SCREEN","WORLD","WHEN","EVERY","IF","ELSE","WAIT","AND","END","TARGET","SELF","SPAWN","CAT"]
 
 var _player_id := "LUNA"
 var _alias_name := RegEx.create_from_string("^[A-Z_][A-Z_0-9]*$")
@@ -123,6 +123,7 @@ func encode(name: String, host: String, rows: Array, bank, entity_name: Callable
 
 
 func _effect_v2(action: Dictionary, target: String) -> String:
+	if action.kind=="WAIT":return "WAIT %d SECONDS"%int(action.value)
 	var prefix := target + "." if not target.is_empty() else ""
 	match action.kind:
 		"SPAWN": return "SPAWN(CAT, %d)" % action.get("count",1)
@@ -340,6 +341,12 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 		if seen_if and not in_if:
 			return _fault(n,"Действия после IF должны находиться внутри него")
 		var destination:Array=section.otherwise if in_else else section.actions
+		if verb=="WAIT":
+			var units:=rest.to_upper().split(" ",false)
+			if units.size()!=2 or not units[0].is_valid_int() or units[1] not in ["SEC","SECONDS"] or int(units[0]) not in range(1,61):
+				return _fault(n,"WAIT: от 1 до 60 SECONDS")
+			destination.append("WAIT %d SECONDS"%int(units[0]))
+			continue
 		var compact := line.replace(" ","").replace("\t","")
 		if compact.begins_with("SPAWN(") and compact.ends_with(")"):
 			if in_else:return _fault(n,"SPAWN не поддерживает ELSE")
@@ -529,7 +536,7 @@ func _decode_legacy(text: String, validate: Callable, max_rules: int) -> Diction
 					rule.part = 2
 					rule.guards.append(rest)
 				else:
-					if _assignment.search(rest) == null and rest not in ["JUMP","SPAWN CAT"] and not rest.begins_with("HEAL BY "):
+					if _assignment.search(rest) == null and rest not in ["JUMP","SPAWN CAT"] and not rest.begins_with("HEAL BY ") and not rest.begins_with("WAIT "):
 						return _fault(n,"Нужно действие, например SET SIZE = 1.2")
 					rule.part = 3
 					rule.actions.append(rest)
@@ -548,7 +555,7 @@ func _legacy_ops(commands:Array)->Array:
 			"SPAWN CAT":ops.append(command)
 			"JUMP":ops.append("JUMP ACTOR")
 			_:
-				if command.begins_with("SPAWN CAT "):ops.append(command)
+				if command.begins_with("SPAWN CAT ") or command.begins_with("WAIT "):ops.append(command)
 				elif command.begins_with("HEAL BY "):ops.append("HEAL ACTOR "+command.substr(5))
 				elif command.begins_with("SET "):ops.append("SET ACTOR."+command.substr(4))
 	return ops

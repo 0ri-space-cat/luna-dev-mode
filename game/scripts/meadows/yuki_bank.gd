@@ -19,7 +19,7 @@ const HUD := {"mana":"MANA","stamina":"STAMINA"}
 const HOST_EVENTS := ["DROPPED","THROWN","LANDS","PICKED_UP"]
 const ACTOR_EVENTS := ["JUMPED","LANDS","HURT","HEALED","SLEPT","WOKE"]
 const EVENT_NAMES := {"DROPPED":"Бросок завершён","THROWN":"Начало броска","PICKED_UP":"Подбор предмета","LANDS":"Касание земли","JUMPED":"Прыжок","HURT":"Потеря здоровья","HEALED":"Восстановление здоровья","SLEPT":"Засыпание","WOKE":"Пробуждение"}
-const ACTIVE_ACTIONS := {"heal":"Восстановить здоровье","hop":"Подпрыгнуть"}
+const ACTIVE_ACTIONS := {"heal":"Восстановить здоровье","hop":"Подпрыгнуть","wait":"Подождать"}
 const GUARDS := {"IS_ALIVE":"alive","IS_ASLEEP":"asleep","IS_AIRBORNE":"airborne","HP":"health","MOVE_SPEED":"speed","SIZE":"size","AI_ENABLED":"ai_enabled","PICKABLE":"pickable","RIDEABLE":"rideable","LUNA_RELATION":"luna_relation","BEHAVIOR_MODE":"behavior_mode","MASS":"mass","GRAVITY_SCALE":"gravity_scale"}
 const COMPARISONS := ["=","!=","<","<=",">",">="]
 const TOKENS := {"alive":"IS_ALIVE","asleep":"IS_ASLEEP","speed":"MOVE_SPEED"}
@@ -57,6 +57,7 @@ func setup(view: Node) -> void:
 
 	specs.heal = {"kind":"int","min":1,"max":100,"default":10,"step":1}
 	specs.hop = {"kind":"bool","default":true}
+	specs.wait = {"kind":"int","min":1,"max":60,"default":2,"step":1}
 	_event.compile("^(?:WHEN (SELF|ACTOR)\\s*\\.\\s*([A-Z_]+)|EVERY ([0-9]{1,4}) (MIN|MINUTES|SEC|SECONDS))$")
 	_compare.compile("^(ACTOR|FOX|LUNA)\\s*\\.\\s*([A-Z_]+)\\s*(<=|>=|!=|=|<|>)\\s*([A-Z_][A-Z_0-9]*|[+-]?(?:[0-9]+(?:\\.[0-9]{1,4})?|\\.[0-9]{1,4}))$")
 	_verb.compile("^(HEAL (FOX|ACTOR) BY ([0-9]{1,3})|JUMP (FOX|ACTOR))$")
@@ -71,6 +72,7 @@ func supports_species(view: Node, species: String, key: String) -> bool:
 	# operation without a real runtime implementation for that kind of body.
 	if not specs.has(key):
 		return false
+	if key=="wait":return true
 	if key == "heal":
 		return species not in ["food","drink","prop"] and not view.parameters.get_spec(species,"health").is_empty()
 	if key == "hop":
@@ -91,6 +93,7 @@ func supports_species(view: Node, species: String, key: String) -> bool:
 func supports(view: Node, body: Node, key: String) -> bool:
 	if not is_instance_valid(body) or not specs.has(key):
 		return false
+	if key=="wait":return true
 	if key == "heal":
 		return supports_species(view,body.record.category,key)
 	if key == "hop":
@@ -105,7 +108,7 @@ func supports(view: Node, body: Node, key: String) -> bool:
 
 
 func apply(view: Node, body: Node, key: String, value: Variant, animate := true) -> bool:
-	if not supports(view,body,key):
+	if key=="wait" or not supports(view,body,key):
 		return false
 	if key == "heal":
 		var hp := int(body.get_parameter("health"))
@@ -140,6 +143,7 @@ func apply(view: Node, body: Node, key: String, value: Variant, animate := true)
 
 
 func key_of(action: Dictionary) -> String:
+	if action.kind=="WAIT":return "wait"
 	if action.kind == "SPAWN":
 		return "cats"
 	if action.kind == "HEAL":
@@ -162,6 +166,7 @@ func all_actions(program:Dictionary)->Array:
 
 
 func make(key: String,value: Variant,alias := "ACTOR") -> Dictionary:
+	if key=="wait":return {"kind":"WAIT","target":alias,"value":int(value)}
 	if key in ACTIVE_ACTIONS:
 		return {"kind":"HEAL" if key == "heal" else "JUMP","target":alias,"value":value}
 	return {"kind":"SET","field":TOKENS.get(key,key.to_upper()),"value":value,"target":alias}
@@ -171,7 +176,7 @@ const NUMERIC_OPERATORS := ["=","+=","-=","*=","/="]
 
 
 func relative_allowed(key: String) -> bool:
-	return specs.has(key) and specs[key].kind in ["int","float"] and key not in ["color","heal","mana","stamina"]
+	return specs.has(key) and specs[key].kind in ["int","float"] and key not in ["color","heal","mana","stamina","wait"]
 
 
 func operand(key: String, raw: String, operation: String) -> Variant:
@@ -359,6 +364,12 @@ func _parse_ops(text:String)->Array:
 	var list:= []
 	var seen := {}
 	for line in text.split(" AND "):
+		if line.begins_with("WAIT "):
+			var parts:=line.split(" ",false)
+			if seen.has("wait") or parts.size()!=3 or not parts[1].is_valid_int() or parts[2] not in ["SEC","SECONDS"] or int(parts[1]) not in range(1,61):return []
+			seen.wait=true
+			list.append(make("wait",int(parts[1])))
+			continue
 		var verb := _verb.search(line)
 		if verb != null:
 			var key := "hop" if not verb.get_string(4).is_empty() else "heal"
@@ -384,6 +395,13 @@ func _parse_ops(text:String)->Array:
 		if operation != "=":
 			action.operator = operation
 		list.append(action)
+	if not list.is_empty() and list.back().kind=="WAIT":return []
+	if seen.has("wait"):
+		for op in list:
+			if op.kind!="WAIT":
+				for delay in list:
+					if delay.kind=="WAIT":delay.target=op.target
+				break
 	return list
 
 
@@ -410,6 +428,7 @@ func _format_ops(ops:Array,branch:String)->String:
 	for op in ops:
 		var word := branch+" " if first else "AND "
 		match op.kind:
+			"WAIT":line+="\n   "+word+"WAIT %d SECONDS"%int(op.value)
 			"SPAWN": line += "\n   " + word + "SPAWN CAT" + (" %d" % op.count if op.has("count") else "")
 			"HEAL": line += "\n   " + word + ("HEAL %s BY %d" % [op.target,int(op.value)])
 			"JUMP": line += "\n   " + word + ("JUMP %s" % op.target)

@@ -404,6 +404,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			d.marks.erase(id)
 			d.health_seen.erase(id)
 			if d.scripts.get("leases") is Dictionary: d.scripts.leases.erase(id)
+		if d.scripts.get("waiting") is Array:
+			# A retired QA form cannot be the continuation's recipient.
+			# Leave malformed records for the ordinary staged validator.
+			d.scripts.waiting=d.scripts.waiting.filter(func(wait):return not wait is Dictionary or not retired.has(wait.get("id","")))
 		if d.scripts.get("waves") is Dictionary:
 			# No queued cat wave may resurrect the retired fixture.
 			if d.scripts.waves.get("created") is Dictionary: d.scripts.waves.created.clear()
