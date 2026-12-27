@@ -17,6 +17,8 @@ var bag_traveler:=BagTraveler.new()
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 var world_history:=preload("res://scripts/meadows/meadow_world_history.gd").new()
 var history_jump_pending:=false
+## Presence of the external player is independent of Luna, the camera and eyes.
+signal player_presence_changed(present:bool)
 # Former short motion rewind is retained only as an isolated QA primitive.
 var qa_legacy_rewind_motion:=false
 @export var profile_path := MeadowProfile.PATH
@@ -41,7 +43,7 @@ var observation_surfaces:=ObservationSurfaces.new()
 @export var authored_observation_surfaces:Array[Dictionary]=[]
 const ObservationGates=preload("res://scripts/meadows/meadow_observation_gates.gd")
 var observation_gates:=ObservationGates.new()
-## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE).
+## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE/PLAYER_ABSENT).
 @export var authored_observation_gates:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
 const ArcadeDial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
@@ -2878,6 +2880,10 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 	super.apply_player_input(movement,jump_requested)
 
 
+func player_is_present()->bool:
+	return not is_instance_valid(utility_artifacts) or not utility_artifacts.time_forward.active()
+
+
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
 	if history_jump_pending:return false
 	if is_instance_valid(black_void) and black_void.active:return false
@@ -4257,10 +4263,10 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	return true
 
 # Profile operations are available only in the full F6 scene.
-func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false) -> bool:
+func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false) -> bool:
 	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	if player_life.active() and not allow_death:return false
-	if is_instance_valid(utility_artifacts) and (utility_artifacts.time_forward.active() or utility_artifacts.pull_held()):return false
+	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false

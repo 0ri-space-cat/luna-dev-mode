@@ -76,6 +76,27 @@ static func move_to_address(view:Node,source:Body,address:String,entry:="entry")
 	if not view.utility_artifacts.portals._arrival_safe(source,point,height,1.0,0.0,address):return false
 	return _place(view,source,point,height,address)
 
+# An absent player's Luna may walk through an actual authored threshold,
+# including new regions and elevated gates. This is NOT a free address
+# teleport: the autonomous controller must authorize this exact live gate.
+static func cross_autonomous_gate(view:Node,source:Body,door:String)->bool:
+	if source!=view.actor or not available(view,source,true):return false
+	if not view.utility_artifacts.time_forward.can_cross_gate(door):return false
+	if not view._profile_quiet(false,false,false,true) or view.luna_door.in_room or view.utility_artifacts.portals.takes_input():return false
+	var gate:Dictionary=view.spatial.gate_by_id(source.location_id,door)
+	if gate.is_empty() or not is_equal_approx(float(gate.height),source.motion.elevation):return false
+	if source.motion._support_exit(source.position,gate.point,source.surfaces)<1.0 or not source._clear_step(gate.point,source.motion.elevation):return false
+	var destination:Dictionary=view.route.resolve_door(door,view.access.avatar_access_level,gate.entry)
+	if not destination.get("ok",false):return false
+	var entry:Dictionary=view.spatial.resolve_entry(view.route,destination.address,view.access.avatar_access_level,gate.entry)
+	if not entry.get("ok",false) or not view.utility_artifacts.portals._arrival_safe(source,entry.position,entry.height,1.0,4.0,destination.address):return false
+	var was_locked:bool=view.utility_artifacts.camera_locked
+	view.utility_artifacts.camera_locked=false
+	if _place(view,source,entry.position,entry.height,destination.address):return true
+	view.utility_artifacts.camera_locked=was_locked
+	return false
+
+
 static func _place(view:Node,source:Body,point:Vector2,height:float,destination_location:="")->bool:
 	if not source.motion.start_on_safe_support(point,height,source.surfaces):return false
 	var previous:=source.location_id

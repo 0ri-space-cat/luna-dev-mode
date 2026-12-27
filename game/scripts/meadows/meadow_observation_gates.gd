@@ -5,7 +5,7 @@ extends RefCounted
 signal solidity_changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
-const RULES=["EYES_CLOSED","UNDERSIDE"]
+const RULES=["EYES_CLOSED","UNDERSIDE","PLAYER_ABSENT"]
 const TIME:=.24
 const LIMIT:=128
 var world:Node
@@ -66,6 +66,10 @@ func _height_layer(height:float)->int:
 	return 0
 
 func _wants_open(row:Dictionary)->bool:
+	# The external player's departure is a global event, including authored
+	# puzzles in other loaded regions. Local Luna gaze and the external camera
+	# retain their own rules; neither absence from a screen nor a menu counts.
+	if row.rule=="PLAYER_ABSENT":return not world.player_is_present()
 	var actor:Body=world.actor
 	if not is_instance_valid(actor) or actor.stowed or not actor.get_parameter("alive") or actor.get_world_location_id()!=row.location:return false
 	# Canon: the DOOR requires actually closed eyes. Turning away, losing

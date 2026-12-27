@@ -349,6 +349,10 @@ func resolve_entry(router:RefCounted,location:String,access:=0,entry:="entry")->
 	result.height=float(heights[entry])
 	return result
 
+func gates_for(location:String)->Array:
+	return regions.get(location,{}).get("gates",[]).duplicate(true)
+
+
 func gate_by_id(location:String,door:String)->Dictionary:
 	for gate in regions.get(location,{}).get("gates",[]):
 		if gate.door==door:return gate
