@@ -107,6 +107,7 @@ static func _place(view:Node,source:Body,point:Vector2,height:float,destination_
 	source._impulse_velocity=Vector2.ZERO
 	source.direction=Vector2.ZERO
 	source.autonomous_destination=Vector2.INF
+	source.refresh_squeeze()
 	source._sync_projection()
 	if not destination_location.is_empty():
 		view.sync_location_recovery(source)

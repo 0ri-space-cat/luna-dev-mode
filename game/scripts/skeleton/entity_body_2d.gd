@@ -128,6 +128,7 @@ func set_stowed(value: bool) -> void:
 	stowed = value
 	visible = not value
 	process_mode = Node.PROCESS_MODE_DISABLED if value else Node.PROCESS_MODE_INHERIT
+	if not value:refresh_squeeze()
 	if value:
 		_stop_active_motion()
 		_impulse_velocity = Vector2.ZERO
@@ -1390,26 +1391,43 @@ func restore_control(state: Variant) -> bool:
 
 func can_set_size(value: Variant) -> bool:
 	var checked: Dictionary = record.registry.normalize(record.category, "size", value)
-	return checked["ok"] and _can_resize(_active_body_size(float(checked["value"])))
+	return checked["ok"] and is_finite(_manual_resize_height(_active_body_size(float(checked["value"]))))
 
 
-func _try_resize(value: float) -> bool:
-	if not _can_resize(value):
-		return false
+func _try_resize(value:float,allow_compression:=true)->bool:
+	var head:=_manual_resize_height(value) if allow_compression else (BODY_HEIGHT*value if _can_resize(value) else NAN)
+	if not is_finite(head):return false
+	squeeze_height=head if head<BODY_HEIGHT*value-.01 else INF
 	_apply_body_size(value)
+	if squeeze_jammed():
+		_stop_active_motion()
+		_impulse_velocity=Vector2.ZERO
+		velocity=Vector2.ZERO
 	return true
 
 
-func _can_resize(value: float) -> bool:
+# Only an explicit SIZE edit can choose this distorted form. Automatic
+# growth, temporary transformations and normal placement use _can_resize.
+func _manual_resize_height(value:float)->float:
+	var full:=BODY_HEIGHT*value
+	if _can_resize(value):return full
+	if value<MIN_SQUEEZE_SIZE or not motion.grounded or stowed or ghost_phased or not get_parameter("alive") or not (record.has_role("CREATURE") or record.category=="player") or is_attached() or has_passenger():return NAN
+	var gap:=ceiling_clearance(position,motion.elevation,FOOT_RADIUS*value,true)
+	if not is_finite(gap) or gap>=full-.01 or gap<full*MIN_SQUEEZE_RATIO:return NAN
+	return gap if _can_resize(value,gap) else NAN
+
+
+func _can_resize(value: float,head_height:=-1.0) -> bool:
+	if head_height<0.:head_height=BODY_HEIGHT*value
 	if is_attached() or has_passenger():
 		return false
 	var radius := FOOT_RADIUS * value
-	if not fits_walls_at(position, motion.elevation, radius):
+	if not clears_walls(position,motion.elevation,radius,walls,head_height):
 		return false
 	var state := motion.snapshot()
 	var anchor: Array = state["anchor"]
 	var anchor_point := Vector2(float(anchor[0]), float(anchor[1]))
-	if not fits_walls_at(anchor_point, float(anchor[2]), radius):
+	if not clears_walls(anchor_point,float(anchor[2]),radius,walls,head_height):
 		return false
 	var candidate := ElevationMotion.new()
 	candidate.safe_margin = support_margin_for_size(value)
@@ -1420,7 +1438,7 @@ func _can_resize(value: float) -> bool:
 			var other = world_registry.get_entity(identity)
 			if other == self or other.get("stowed") == true:
 				continue
-			if motion.elevation >= other.motion.elevation + other.body_height() or other.motion.elevation >= motion.elevation + BODY_HEIGHT * value:
+			if motion.elevation >= other.motion.elevation + other.body_height() or other.motion.elevation >= motion.elevation + head_height:
 				continue
 			if position.distance_to(other.position) < radius + other.foot_radius():
 				return false

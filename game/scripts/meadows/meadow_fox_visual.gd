@@ -44,6 +44,11 @@ const WAKE_STEP := .065
 # curled tail extends lower in perspective and is not the ground pin.
 const FOX_REST_PAW_Y := [303.5, 280.5, 251.5, 211.5]
 const FOX_REST_PAW_DEPTH := 2.0
+# Authored flattened giant pose: the common LOAF state selects it without
+# requiring a different physics body. Future species supply their own cel.
+const LOAF_ART=preload("res://assets/meadows_slice/characters/fox/loaf.webp")
+const LOAF_MASK=preload("res://assets/meadows_slice/characters/fox/coat-mask-loaf.png")
+const LOAF_CONTENT:=Rect2(12,12,1063,878)
 const IDLE_CEL = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 const BLINK_CEL = preload("res://assets/meadows_slice/characters/fox/fox-3.webp")
 const STANDING_CONTACT := Vector2(.51,.97)
@@ -86,6 +91,12 @@ var coat_palette: StringName = &"original"
 var contacts: Array[Vector2] = [STANDING_CONTACT,Vector2(.50,.97),Vector2(.50,.97),STANDING_CONTACT]
 var visual_height := 76.0
 var fox_motion := false
+# Optional per-species pose bank; a future artist supplies the dedicated
+# compressed cel, registered mask, visible bounds and mouth socket.
+var loaf_art:Texture2D
+var loaf_mask:Texture2D
+var loaf_content:=Rect2()
+var loaf_mouth_uv:=Vector2.INF
 var ground_contact: Sprite2D
 var _standing_contact_scale := Vector2.ONE
 var _palm := Vector2.INF
@@ -127,6 +138,11 @@ func _ready() -> void:
 	_last = body.global_position
 	if is_instance_valid(ground_contact):
 		_standing_contact_scale = ground_contact.scale
+	if fox_motion and loaf_art==null:
+		loaf_art=LOAF_ART
+		loaf_mask=LOAF_MASK
+		loaf_content=LOAF_CONTENT
+		loaf_mouth_uv=Vector2(.81,.52)
 	if fox_motion and coat_masks.is_empty():
 		coat_masks.assign(COAT_MASKS)
 		coat_palettes = COAT_PALETTES
@@ -252,6 +268,17 @@ func _physics_process(dt: float) -> void:
 		_facing=facing.x<0.0
 	_last = body.global_position
 	phase += dt
+	if body.is_squeezed():
+		if loaf_art!=null:_present_loaf(body)
+		else:
+			for mark in _sleep_marks:mark.hide()
+			_update_cel(0,body.motion.elevation)
+			pose="loaf"
+			_sync_rest_contact(body,.35)
+		return
+	if pose=="loaf":
+		if loaf_mouth_uv.is_finite():remove_meta(&"ability_mouth_uv")
+		pose="idle"
 	if Fall.active(body):
 		_present_knockdown(body)
 		return
@@ -287,6 +314,43 @@ func _physics_process(dt: float) -> void:
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 
+func _present_loaf(body:EntityBody)->void:
+	pose="loaf"
+	cel_index=0
+	for mark in _sleep_marks:mark.hide()
+	_rest_frame=0
+	_rest_elapsed=0.
+	rotation=0.
+	z_index=0
+	if fox_motion:
+		_rider_foreground.hide()
+		_fox_material.set_shader_parameter("eyelid",0.)
+		for key in ["tail_amount","sniff","alarm"]:_fox_material.set_shader_parameter(key,0.)
+		_fox_material.set_shader_parameter("heat",_burn_strength(body))
+	for layer in _coat_layers:
+		layer.set_shader_parameter("coat_mask",loaf_mask)
+		layer.set_shader_parameter("ink_match",Vector3.ZERO)
+		layer.set_shader_parameter("knockdown_grade",0)
+	texture=loaf_art
+	region_rect=Rect2(Vector2.ZERO,texture.get_size())
+	flip_h=_facing
+	_rendered_size=_visual_body_size(body)
+	# Artwork is already compressed anatomically. Calibrate to the actual
+	# headroom and keep it square rather than squashing the cel a second time.
+	var compressed_size:=_rendered_size*body.visual_squeeze_ratio(_rendered_size)
+	var content:=loaf_content if loaf_content.has_area() else Rect2(Vector2.ZERO,texture.get_size())
+	var k:=visual_height*compressed_size/content.size.y
+	scale=Vector2.ONE*k
+	var pin:=Vector2(content.get_center().x,content.end.y)
+	if flip_h:pin.x=texture.get_width()-pin.x
+	offset=texture.get_size()*.5-pin
+	position=Vector2(0,-body.motion.elevation)
+	if loaf_mouth_uv.is_finite():set_meta(&"ability_mouth_uv",loaf_mouth_uv)
+	_sync_rest_contact(body,.35)
+	var tint:Color=body.get_parameter("color")
+	modulate=Color.WHITE if coat_palette!=&"original" or tint==Color("#b790dd") else tint
+
+
 func _present_knockdown(body:EntityBody) -> void:
 	var i:=Fall.frame(body)
 	var kind: String="fox" if fox_motion else "turtle"
@@ -310,6 +374,7 @@ func _present_knockdown(body:EntityBody) -> void:
 	_rendered_size=_visual_body_size(body)
 	var k:=visual_height*_rendered_size/float(Fall.BASIS[kind])
 	scale=Vector2.ONE*k*Fall.squash(body)
+	scale.y*=body.visual_squeeze_ratio(_rendered_size)
 	flip_h=Fall.side(body)<0.0
 	var dim:=texture.get_size()
 	var anchor:=Vector2(float(Fall.ANCHORS[kind][i]),1.0-2.0/dim.y)
@@ -572,6 +637,12 @@ func present_body_size(value: float) -> void:
 	_display_size = value
 	var body:=get_parent() as EntityBody
 	value=body._active_body_size(value) if is_instance_valid(body) else value
+	if body.is_squeezed():
+		if loaf_art!=null:_present_loaf(body)
+		else:
+			_update_cel(0,body.motion.elevation)
+			pose="loaf"
+		return
 	if Fall.active(body):
 		_present_knockdown(body)
 		return
@@ -629,7 +700,7 @@ func _update_cel(which: int,height: float) -> void:
 		k *= .965
 	scale = Vector2.ONE*k
 	var breath := 1.0 if not resting or _rest_frame < REST_CEL else 1.0 + .015 * sin(_sleep_clock*TAU/2.5)
-	scale.y *= breath
+	scale.y *= breath*body.visual_squeeze_ratio(_rendered_size)
 	var rest_contact := Vector2(.51,.99)
 	if fox_motion and _rest_frame == REST_CEL:
 		rest_contact = Vector2(.53,.99)
@@ -667,6 +738,11 @@ func saddle_contact() -> Vector2:
 func fire_tips() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	if not fox_motion or texture == null:
+		return points
+	if pose=="loaf":
+		for uv:Vector2 in [Vector2(.12,.43),Vector2(.46,.05),Vector2(.82,.19)]:
+			if flip_h:uv.x=1.-uv.x
+			points.append(to_global((uv-Vector2(.5,.5))*texture.get_size()+offset))
 		return points
 	if pose=="knockdown":
 		for uv:Vector2 in [Vector2(.22,.24),Vector2(.54,.12),Vector2(.84,.24)]:

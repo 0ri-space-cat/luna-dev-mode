@@ -140,6 +140,7 @@ var _hover_palette: Palette
 
 
 var body_visual_size := 1.0
+var body_squeeze_ratio:=1.0
 
 
 func show_weightless(dt: float, lift: float) -> void:
@@ -182,6 +183,7 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 	_sprite.texture=Fall.CELS["luna"][pose_index]
 	_sprite.flip_h=Fall.side(body)<0.0
 	_sprite.scale=Vector2.ONE*(IDLE_HEIGHT_WORLD/float(Fall.BASIS["luna"]))*body_visual_size*Fall.squash(body)
+	_sprite.scale.y*=body_squeeze_ratio
 	var dim:=_sprite.texture.get_size()
 	var contact:=float(Fall.ANCHORS["luna"][pose_index])
 	if _sprite.flip_h: contact=1.0-contact
@@ -273,6 +275,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		# texture/anchor; no mixed frame is written into the pose cache.
 		_sprite.texture = _motion_cel(walk_key, walk, passing)
 		_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * _registered_scale(walk) * body_visual_size
+		_sprite.scale.y*=body_squeeze_ratio
 		_sprite.position = -Vector2(float(walk.pivot[0]),float(walk.pivot[1])) * _sprite.scale - Vector2(0,elevation)
 		_apply_edge_finish(walk_key, _sprite.texture)
 		palette.select(walk_key, passing)
@@ -389,7 +392,7 @@ func show_flute(elevation: float) -> void:
 	_sprite.material = _native_pose
 	_sprite.flip_h = false
 	_sprite.z_index = 0
-	_sprite.scale = Vector2(f,f*breathing)
+	_sprite.scale = Vector2(f,f*breathing*body_squeeze_ratio)
 	_sprite.position = -Vector2(FLUTE_PLAYING.get_width()*.5,FLUTE_PLAYING.get_height()) * _sprite.scale - Vector2(0,elevation)
 	visual_state = "flute"
 	_hide_contact = false
@@ -404,7 +407,7 @@ func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
 	var scale_world := IDLE_HEIGHT_WORLD * _pose_scale(heading,"idle",0) * body_visual_size / float(clip["drawn_height"])
 	# One calibration for the bank, matched to the established east profile.
 	# The whole image, sole and wand tip use the same transform in every cel.
-	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world)
+	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world*body_squeeze_ratio)
 	_cel = _cast_cels(heading)[slot]
 	_sprite.texture = _cel
 	_apply_edge_finish(bank, _cel)
@@ -565,8 +568,8 @@ func _sync_sprite(lift: float) -> void:
 	var f := per_pixel * visual_scale_factor * body_visual_size
 	_sprite.flip_h = flip_empty_motion_x
 	var anchor_x := _cel.get_width() - _anchor.x if flip_empty_motion_x else _anchor.x
-	_sprite.position = Vector2(-anchor_x * f, -_anchor.y * f - lift)
-	_sprite.scale = Vector2(f, f)
+	_sprite.position = Vector2(-anchor_x * f, -_anchor.y * f*body_squeeze_ratio - lift)
+	_sprite.scale = Vector2(f, f*body_squeeze_ratio)
 
 func _contact_shadow() -> Texture2D:
 	var im := Image.create_empty(64, 24, false, Image.FORMAT_RGBA8)

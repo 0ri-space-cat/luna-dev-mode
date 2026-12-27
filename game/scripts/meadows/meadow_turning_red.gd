@@ -47,7 +47,7 @@ func _try_grow(body:Body)->void:
 	var target_size:float=body.body_size
 	body.turning_red_factor=lo
 	target_size=body._active_body_size(baseline)
-	if not body._try_resize(target_size):
+	if not body._try_resize(target_size,false):
 		body.turning_red_factor=old
 		return
 	transformed.emit(body.entity_id,lo)

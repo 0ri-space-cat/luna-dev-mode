@@ -62,6 +62,11 @@ var _impulse_velocity := Vector2.ZERO
 var _marker: Polygon2D
 var _footprint: CircleShape2D
 var body_size := 1.0
+# Actual headroom when an intentional giant-size edit presses a living
+# body between a fixed solid ceiling and the floor. INF is ordinary form.
+var squeeze_height:=INF
+const MIN_SQUEEZE_RATIO:=.58
+const MIN_SQUEEZE_SIZE:=2.0
 var support_extra_limit := INF
 var drive_multiplier := 1.0
 var _carrier: SkeletonElevationBody2D
@@ -95,12 +100,13 @@ func _ready() -> void:
 
 
 func jump() -> void:
-	if world_motion_scale <= 0.0: return
+	if world_motion_scale <= 0.0 or squeeze_jammed(): return
 	if motion.grounded and not is_attached():
 		_take_off(JUMP_SPEED * _load_factor())
 
 
 func _take_off(speed: float) -> void:
+	if squeeze_jammed():return
 	var on_ground := motion.grounded
 	motion.add_impulse(speed)
 	if on_ground and not motion.grounded and motion.vertical_speed > 0.0:
@@ -500,6 +506,11 @@ func _physics_process(delta: float) -> void:
 	if delta <= 0.0: return
 	if is_attached():
 		return
+	refresh_squeeze()
+	if squeeze_jammed():
+		direction=Vector2.ZERO
+		thrust_requested=false
+		_impulse_velocity=Vector2.ZERO
 	var position_before := position
 	var motion_before := motion.snapshot() if has_passenger() else {}
 	var total_mass := _total_mass()
@@ -529,7 +540,11 @@ func _physics_process(delta: float) -> void:
 			# Shallow feet can wade. A floating body has no swimming stroke.
 			drive_speed = lerpf(WALK_SPEED, 0.0, minf(fraction / 0.35, 1.0))
 
+	if squeeze_jammed():
+		_impulse_velocity=Vector2.ZERO
+		acceleration=minf(0.,acceleration)
 	_move_with_contacts(direction.limit_length() * drive_speed * load_factor * movement_multiplier(), delta, acceleration)
+	refresh_squeeze()
 	if has_passenger() and (not _rider._clear_step(position, _rider.motion.elevation) \
 			or not _attachment_space_is_safe(_rider, _rider._carried)):
 		position = position_before
@@ -635,7 +650,7 @@ func _ignores_wall_in_motion(_wall: Dictionary) -> bool:
 
 func fits_motion_walls_at(point: Vector2, height: float) -> bool:
 	var obstacles := walls.filter(func(wall: Dictionary): return not _ignores_wall_in_motion(wall))
-	return clears_walls(point, height, foot_radius(), obstacles)
+	return clears_walls(point, height, foot_radius(), obstacles,body_height())
 
 
 func _sync_projection() -> void:
@@ -666,19 +681,62 @@ func foot_radius() -> float:
 
 
 func body_height() -> float:
-	return BODY_HEIGHT * body_size
+	return minf(BODY_HEIGHT*body_size,squeeze_height)
+
+
+func squeeze_jammed()->bool:
+	return motion.grounded and is_squeezed()
+
+
+func is_squeezed()->bool:
+	return is_finite(squeeze_height) and squeeze_height < BODY_HEIGHT*body_size-.01
+
+
+func ceiling_clearance(point:Vector2,feet:float,radius:float,require_center:=false)->float:
+	var clearance:=INF
+	for slab in solid_slabs:
+		if _ignores_wall_in_motion(slab):continue
+		var rect:Rect2=slab.bounds
+		if require_center and not rect.has_point(point):continue
+		if point.distance_to(point.clamp(rect.position,rect.end))>=radius-.01:continue
+		var gap:=float(slab.bottom)-feet
+		if gap>0.:clearance=minf(clearance,gap)
+	return clearance
+
+
+# Once a genuine falling or transported body is no longer confined, the
+# ordinary form returns. No new identity or stored permanent extra size.
+func refresh_squeeze()->void:
+	if not is_squeezed():return
+	var gap:=ceiling_clearance(position,motion.elevation,foot_radius())
+	if not is_finite(gap) or gap>=BODY_HEIGHT*body_size-.01:
+		if clears_walls(position,motion.elevation,foot_radius(),walls,BODY_HEIGHT*body_size):squeeze_height=INF
+	elif gap>=squeeze_height-.01:
+		squeeze_height=gap
+
+
+func visual_squeeze_ratio(shown_size:float)->float:
+	var gap:=squeeze_height
+	# The existing size preview shows the same proposed physical shape.
+	if motion.grounded and shown_size>=MIN_SQUEEZE_SIZE:
+		gap=minf(gap,ceiling_clearance(position,motion.elevation,FOOT_RADIUS*shown_size,true))
+	return clampf(gap/maxf(.01,BODY_HEIGHT*shown_size),MIN_SQUEEZE_RATIO,1.0)
 
 
 func fits_walls_at(point: Vector2, elevation: float, radius: float) -> bool:
-	return clears_walls(point, elevation, radius, walls)
+	var head:=radius*BODY_HEIGHT/FOOT_RADIUS
+	if is_squeezed() and point.is_equal_approx(position) and is_equal_approx(elevation,motion.elevation):
+		head=body_height()*radius/maxf(.01,foot_radius())
+	return clears_walls(point,elevation,radius,walls,head)
 
 
 static func clears_walls(point: Vector2, elevation: float, radius: float,
-		room_walls: Array[Dictionary]) -> bool:
+		room_walls: Array[Dictionary],head_height:=-1.0) -> bool:
+	if head_height<0.:head_height=radius*BODY_HEIGHT/FOOT_RADIUS
 	for wall in room_walls:
 		if elevation >= float(wall["height"]):
 			continue
-		if wall.has("bottom") and elevation+radius*BODY_HEIGHT/FOOT_RADIUS<=float(wall.bottom)+ElevationMotion.EPSILON:
+		if wall.has("bottom") and elevation+head_height<=float(wall.bottom)+ElevationMotion.EPSILON:
 			continue
 		var bounds: Rect2 = wall["bounds"]
 		var closest := point.clamp(bounds.position, bounds.end)
@@ -693,11 +751,12 @@ func support_margin_for_size(value: float) -> float:
 
 func _apply_body_size(value: float) -> void:
 	body_size = value
+	if BODY_HEIGHT*body_size<=squeeze_height+.01:squeeze_height=INF
 	motion.safe_margin = support_margin_for_size(value)
 	if _footprint != null:
 		_footprint.radius = foot_radius()
 	if _marker != null:
-		_marker.scale = Vector2.ONE * value
+		_marker.scale = Vector2(value,value*visual_squeeze_ratio(value))
 		queue_redraw()
 
 

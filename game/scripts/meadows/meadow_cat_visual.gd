@@ -7,6 +7,7 @@ const FOOT_Y := 28.0
 const SHADOW_SCALE := Vector2(.65,.55)
 
 var shadow: Sprite2D
+var pose:="idle"
 var _display_size := -1.0
 
 
@@ -32,6 +33,7 @@ func _physics_process(_dt: float) -> void:
 func _sync_body_projection() -> void:
 	var body := get_parent() as SkeletonElevationBody2D
 	var size_ratio := _display_size if _display_size > 0.0 else body.body_size
+	pose="loaf" if body.is_squeezed() else "idle"
 	if Fall.active(body):
 		var i:=Fall.frame(body)
 		texture=Fall.CELS["cat"][i]
@@ -42,6 +44,7 @@ func _sync_body_projection() -> void:
 		if flip_h: anchor=1.0-anchor
 		offset=Vector2(.5-anchor,.5-(1.0-2.0/dim.y))*dim
 		scale=Vector2.ONE*(Art.SPAWN_CAT.get_height()*BASE_SCALE/float(Fall.BASIS["cat"]))*size_ratio*Fall.squash(body)
+		scale.y*=body.visual_squeeze_ratio(size_ratio)
 		position.y=-body.motion.elevation
 		if is_instance_valid(shadow): shadow.scale=SHADOW_SCALE*size_ratio*Vector2(1.45 if i==2 else 1.0,1.0)
 		return
@@ -52,6 +55,8 @@ func _sync_body_projection() -> void:
 	if body.has_meta(&"module_aim"):
 		flip_h=Vector2(body.get_meta(&"module_aim")).x>0.0
 	scale = Vector2.ONE * BASE_SCALE * size_ratio
-	position.y = -FOOT_Y * size_ratio - body.motion.elevation
+	var squash:=body.visual_squeeze_ratio(size_ratio)
+	scale.y*=squash
+	position.y = -FOOT_Y * size_ratio*squash - body.motion.elevation
 	if is_instance_valid(shadow):
 		shadow.scale = SHADOW_SCALE * size_ratio

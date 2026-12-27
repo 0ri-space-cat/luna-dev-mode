@@ -73,7 +73,7 @@ func _test():
 	assert(peak>limit-.5 and a.motion.grounded and absf(a.motion.elevation)<.001)
 	# A large body cannot be placed or grown into the solid volume, but
 	# ordinary Luna gets under it and straight through.
-	assert(not a.can_set_size(2.))
+	assert(not a._can_resize(2.))
 	var p:=a.position
 	w.set_test_input(Vector2.RIGHT)
 	await frames(hz)

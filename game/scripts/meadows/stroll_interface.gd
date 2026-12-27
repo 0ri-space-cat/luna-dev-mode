@@ -2600,6 +2600,13 @@ func _largest_fitting_giant_size(body: EntityBody, requested: float, field: Dict
 	var low := ceili((current - .00001) / step)
 	var high := floori((requested + .00001) / step)
 	var best := current
+	# A ceiling can leave a small gap between the last normal size and
+	# the first legal giant loaf size. Do not let binary search discard
+	# the second valid range just because an ordinary size in between fails.
+	var loaf_start:=ceili((body.MIN_SQUEEZE_SIZE-.00001)/step)
+	if loaf_start>low and loaf_start<=high and is_finite(body.ceiling_clearance(body.position,body.motion.elevation,body.foot_radius(),true)) and body.can_set_size(loaf_start*step):
+		low=loaf_start
+		best=loaf_start*step
 	while low <= high:
 		var middle := floori((low + high) * .5)
 		var candidate := middle * step
@@ -3895,7 +3902,7 @@ func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit :
 		return false
 	for id in entities.list_ids():
 		var other := entities.get_entity(id) as EntityBody
-		if other != body and not other.stowed and absf(other.motion.elevation - height) < other.body_height() \
+		if other != body and not other.stowed and (absf(other.motion.elevation-height)<other.body_height() or (body.is_squeezed() and height<other.motion.elevation+other.body_height() and other.motion.elevation<height+body.body_size*body.BODY_HEIGHT)) \
 			and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
 			return false
 	return true

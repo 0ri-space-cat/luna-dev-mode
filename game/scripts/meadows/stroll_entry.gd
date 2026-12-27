@@ -280,17 +280,19 @@ func _physics_process(dt: float) -> void:
 		var drive := Vector2(movement.x,movement.y * 0.72)
 		var body := actor as EntityBody
 		# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
-		body.sprinting = (run and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded) or (bool(body.get_meta(&"lake_flee_sprint",false)) and body.get_parameter("ai_enabled") and body.motion.grounded)
+		body.sprinting = (run and not body.squeeze_jammed() and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded) or (bool(body.get_meta(&"lake_flee_sprint",false)) and body.get_parameter("ai_enabled") and body.motion.grounded)
 		apply_player_input(drive * _gait)
 		moon.body_visual_size = body.body_size
+		moon.body_squeeze_ratio=body.visual_squeeze_ratio(body.body_size)
 		if Knockdown.active(body):
 			moon.show_knockdown(body,actor.motion.elevation)
 		else:
 			var aim:Vector2=body.get_meta(&"module_aim",Vector2.ZERO)
 			if aim.y<-.25 and absf(aim.y)>=absf(aim.x)*.5:aim=Vector2.RIGHT if aim.x>=0 else Vector2.LEFT
-			var pose_input:=movement if body.accepts_player_input() else actual_delta.normalized()
+			var pose_input:=Vector2.ZERO if body.squeeze_jammed() else (movement if body.accepts_player_input() else actual_delta.normalized())
 			moon.show_pose(pose_input, travel, body.sprinting, actor.motion.elevation,aim)
 			moon.advance_idle(_idle_visual_delta(dt,player_dt), pose_input.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded,_idle_blink_window())
+			if body.is_squeezed():moon.visual_state="loaf"
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)

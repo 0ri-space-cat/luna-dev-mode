@@ -212,6 +212,7 @@ func make_snapshot() -> Dictionary:
 			data["sleep_duration"] = body.sleep_remaining
 			if body.voluntary_rest:data["voluntary_rest"]=true
 		if body.record.category=="player" and body.hidden_bridge_confident:data["hidden_bridge_confident"]=true
+		if body.is_squeezed():data["squeeze_height"]=body.squeeze_height
 		if body.get_parameter("alive") and not body.electric_charge.is_empty():
 			data["electric_charge"] = body.electric_charge.duplicate(true)
 		if not body.thermal_state.is_empty() and Thermal.valid_state(body.thermal_state, body):
@@ -314,9 +315,20 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 			return null
 		body.ghost_phased = true
 		body.ghost_remaining = float(ghost)
+	if state.has("squeeze_height"):
+		var h:Variant=state.squeeze_height
+		if version<3 or not (h is int or h is float) or not is_finite(float(h)) or float(h)<=0. or not (body.record.has_role("CREATURE") or body.record.category=="player"):
+			body.free()
+			return null
+		body.squeeze_height=float(h)
 	if ((version >= 5 and not body.set_parameter("gravity_scale", state["gravity_scale"])) or (version >= 4 and not body.restore_editor(state["editor"])) or (version >= 3 and not body.restore_movement(state["movement"])) or not _restore_body_state(body, state) or (version >= 1 and not body.restore_life(state["life"])) or (version >= 2 and not body.restore_control(state["control"]))):
 		body.free()
 		return null
+	if state.has("squeeze_height"):
+		var gap:=body.ceiling_clearance(body.position,body.motion.elevation,body.foot_radius())
+		if not body.is_squeezed() or body.body_height()<body.body_size*ElevationBody.BODY_HEIGHT*ElevationBody.MIN_SQUEEZE_RATIO-.01 or not is_finite(gap) or not is_equal_approx(gap,body.squeeze_height):
+			body.free()
+			return null
 	if body != null and body.record.category in ["food", "drink"]:
 		var food: Variant = state.get("food")
 		if not food is Dictionary:

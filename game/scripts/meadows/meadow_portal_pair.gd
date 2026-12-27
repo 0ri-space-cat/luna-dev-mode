@@ -305,6 +305,7 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		body.position = exit
 		_apply_transfer_size(body,size)
 		body.motion.reset_on_surface(exit,end.z)
+		body.refresh_squeeze()
 		body.location_id = view._entity_location(exit)
 		body._sync_projection()
 		_flash = .22
@@ -450,6 +451,7 @@ func _launch_floor_body(target: Vector3, size: float) -> void:
 	body.position = _planar(target)
 	_apply_transfer_size(body,size)
 	body.motion.reset_on_surface(body.position,target.z)
+	body.refresh_squeeze()
 	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"]
 	body.collision_layer = _route["layer"]
@@ -520,6 +522,7 @@ func _restore_actor(arrived: bool) -> void:
 		return
 	body.position = _planar(anchor)
 	body.motion.reset_on_surface(body.position,anchor.z)
+	body.refresh_squeeze()
 	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"] if arrived else Vector2.ZERO
 	body.collision_layer = _route["layer"]
@@ -666,7 +669,7 @@ func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0, clea
 		var other := view.entities.get_entity(id) as Body
 		if other != null and other != body and not other.stowed and not other.ghost_phased \
 				and height < other.motion.elevation + other.body_height() \
-				and other.motion.elevation < height + body.body_height()*ratio \
+				and other.motion.elevation < height + (body.body_size*Body.BODY_HEIGHT if body.is_squeezed() else body.body_height())*ratio \
 				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius()*ratio+clearance:
 			return false
 	return true
