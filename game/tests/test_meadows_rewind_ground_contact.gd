@@ -34,6 +34,7 @@ func _capture(name: String) -> void:
 func _test() -> void:
 	root.size = Vector2i(1280,800)
 	var world = Entry.instantiate()
+	world.qa_legacy_rewind_motion=true
 	root.add_child(world)
 	await _ticks(4)
 	var luna = world.actor
@@ -55,7 +56,7 @@ func _test() -> void:
 	assert(rewind.history.available_samples() == 0,"Dropping the button breaks its local history.")
 	await _ticks(60)
 	assert(world._pick_showcase_tool("time-button"))
-	_key_e()
+	assert(not rewind.rewind(world))
 	assert(not is_instance_valid(rewind.last_fx) and luna.position.is_equal_approx(origin),
 		"Picking the button up cannot rewind into its previous period of ownership.")
 	await _ticks(325)
@@ -71,7 +72,7 @@ func _test() -> void:
 	bad.bodies[fox.entity_id]["position"] = origin + Vector2(5,0)
 	assert(not rewind._accept(world,bad,current),"An actual intersection still cannot be restored.")
 	await _capture("01-до-отката")
-	_key_e()
+	assert(rewind.rewind(world))
 	assert(is_instance_valid(rewind.last_fx) and luna.position.distance_to(origin) < 1.0)
 	assert(fox.position.distance_to(touch) < 1.0 and fox.motion.grounded)
 	assert(rewind.history.cooldown_remaining > 0.0)
@@ -81,5 +82,5 @@ func _test() -> void:
 	assert(world._place_showcase_tool("time-button",drop,0.0))
 	await _ticks(65)
 	assert(rewind.history.cooldown_remaining < cooldown-.8 and rewind.history.available_samples() == 0)
-	print("MEADOWS CONTACT REWIND OK: resting contact restores, hard overlap rejected, no stale ownership window and cooldown keeps ticking")
+	print("MEADOWS LEGACY CONTACT PRIMITIVE OK: resting contact restores, hard overlap rejected, no stale ownership window and cooldown keeps ticking")
 	quit(0)

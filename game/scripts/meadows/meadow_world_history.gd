@@ -51,6 +51,19 @@ func selection(seconds:float=HOUR)->Dictionary:
 		return {"stamp":stamp,"age":now-stamp,"branch":branch,"state":decoded}
 	return {}
 
+# Re-read the immutable record rather than trusting a mutable copy held by
+# a caller. The branch and timestamp are the transaction's stable identity.
+func checkpoint(choice:Dictionary)->Dictionary:
+	if not choice.get("stamp") is float or choice.get("branch")!=branch:return {}
+	var at:float=choice.stamp
+	if not is_finite(at):return {}
+	for row in _records:
+		if row.stamp!=at:continue
+		var decoded:Variant=JSON.parse_string(row.encoded.get_string_from_utf8())
+		return decoded if decoded is Dictionary else {}
+	return {}
+
+
 ## Only call after a staging scene has successfully validated the selected
 ## immutable checkpoint. An abandoned/failed restore must not erase history.
 func commit_selection(choice:Dictionary)->bool:

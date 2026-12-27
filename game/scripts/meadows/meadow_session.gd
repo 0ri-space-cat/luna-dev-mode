@@ -7,6 +7,8 @@ const CursorDrag=preload("res://scripts/meadows/meadow_cursor_drag.gd")
 var cursor_drag:=CursorDrag.new()
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const Menu = preload("res://ui/meadows_slice/meadow_menu.gd")
+const HistoryProfile=preload("res://scripts/meadows/meadow_profile.gd")
+var history_blueprint_source:Node
 const WORLD := "res://scenes/meadows/interface_demo.tscn"
 @export var profile_path := "user://luna_meadows_prototype.json"
 @export_file("*.json") var location_catalog_path:="res://data/meadows/stroll_catalog.json"
@@ -100,6 +102,8 @@ func _ready() -> void:
 	var scene: Node=load(WORLD).instantiate()
 	scene.profile_path=profile_path
 	scene.location_catalog_path=location_catalog_path
+	if is_instance_valid(history_blueprint_source):HistoryProfile.copy_world_blueprint(history_blueprint_source,scene)
+	history_blueprint_source=null
 	mount_game(scene)
 	world.meta_host=self
 	cursor_drag.setup(self)
@@ -111,6 +115,19 @@ func _ready() -> void:
 	set_display_mode(Prefs.read_mode(display_path))
 	display_mode_changed.connect(func(mode: String): Prefs.write_mode(mode,display_path))
 	_layout()
+
+func history_jump_allowed()->bool:
+	return not outside and not minimized and not closed and not in_meta_test_space and _tear_fall<0.0 and not _dragging_window and not _resizing_window and not cursor_drag_busy() and not cursor_drag.pending and not desktop.is_app_open() and not desktop.is_menu_open() and not is_instance_valid(_title_menu)
+
+# Virtual display is a shell setting, not a physical object whose history
+# should teleport the outer window. Preserve its actual position and size
+# without writing preferences or triggering a display-mode action.
+func adopt_history_shell(source:Node)->void:
+	display_mode=source.display_mode
+	_window_offset=source._window_offset
+	_window_extent=source._window_extent
+	_layout()
+	refresh_cursor_limit()
 
 func _layout() -> void:
 	super._layout()

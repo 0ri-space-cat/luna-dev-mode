@@ -343,7 +343,7 @@ func physics_tick(dt: float) -> void:
 	compass_feedback = maxf(0.0,compass_feedback-dt)
 	_pull_cooldown = maxf(0.0,_pull_cooldown-dt)
 	camera_change = maxf(0.0,camera_change-dt)
-	rewind_motion.tick(view,dt,not view.actor.stowed and view.tool_is_carried("time-button"))
+	if view.qa_legacy_rewind_motion:rewind_motion.tick(view,dt,not view.actor.stowed and view.tool_is_carried("time-button"))
 	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
 	var pace: float = view.world_clock.scale()
 	antimemetic.tick_dinosaurs(view.world_clock.sim_delta(dt))
@@ -728,9 +728,8 @@ func press_time_button() -> bool:
 	if time_direction=="FORWARD":
 		time_forward.begin()
 		return true
-	if not view.module_runtime.directed.busy() and rewind_motion.rewind(view):
-		portals.reset_traveler_trace()
-	return true # Consume the press even when safe local history is not available.
+	view.request_history_jump()
+	return true # No fake/local rewind when the actual preceding hour is unavailable.
 
 
 func step(dt := 0.0) -> void:

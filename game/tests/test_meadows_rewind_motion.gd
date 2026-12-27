@@ -23,6 +23,7 @@ func _click_tool(view: Node, down: bool) -> void:
 
 func _test_stack_use() -> void:
 	var view = Entry.instantiate()
+	view.qa_legacy_rewind_motion=true
 	root.add_child(view)
 	await physics_frame
 	assert(view.hud.activate_tool("time-button"))
@@ -47,7 +48,7 @@ func _test_stack_use() -> void:
 	_use(view, KEY_E,false)
 	assert(view.backpack.items[0] == id and view.pocket_portions(id) == 2)
 	view.hud.slot_selected = -1
-	_use(view)
+	assert(not button.rewind(view))
 	assert(view.actor.position.is_equal_approx(moved) and not is_instance_valid(button.last_fx),
 		"Using one portion changes inventory even though the stack stays in its slot.")
 	assert(view.pocket_portions(id) == 2 and is_zero_approx(button.history.cooldown_remaining))
@@ -60,7 +61,7 @@ func _test_stack_use() -> void:
 	for i in 12:
 		await physics_frame
 	assert(view.actor.position.distance_to(moved) > 10.0)
-	_use(view)
+	assert(button.rewind(view))
 	assert(view.actor.position.distance_to(moved) < 1.0 and is_instance_valid(button.last_fx))
 	assert(view.pocket_portions(id) == 2 and button.history.cooldown_remaining > 0.0)
 	print("MEADOWS REWIND STACK OK: portion consumed, rewind blocked until fresh history")
@@ -70,6 +71,7 @@ func _test_stack_use() -> void:
 
 func _test() -> void:
 	var view = Entry.instantiate()
+	view.qa_legacy_rewind_motion=true
 	root.add_child(view)
 	await physics_frame
 	var tools = view.utility_artifacts
@@ -95,24 +97,23 @@ func _test() -> void:
 	assert(moved.distance_to(origin) > 24.0 and button.history.available_samples() >= 6)
 	var slot_original: String = view.backpack.items[0]
 	view.backpack.items[0] = ""
-	_use(view)
+	assert(not button.rewind(view))
 	assert(view.actor.position == moved and not is_instance_valid(button.last_fx), "No rewind across an inventory change.")
 	view.backpack.items[0] = slot_original
 	var ids: Array[String] = view.entities.list_ids()
-	_click_tool(view,true)
-	_click_tool(view,false)
+	assert(button.rewind(view))
 	assert(not view.hud.wheel_open)
 	assert(view.actor.position.distance_to(origin) < 4.0 and view.world_clock.minute_of_day() < minute)
 	assert(is_instance_valid(button.last_fx) and view.entities.list_ids() == ids)
 	assert(view.backpack.items[0] == slot_original and not tools.has_window())
-	_use(view)
+	assert(not button.rewind(view))
 	assert(button.history.cooldown_remaining > 0.0)
 	var proof := OS.get_environment("LUNA_REWIND_PROOF")
 	if not proof.is_empty():
 		for i: int in 14: await process_frame
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(proof)==OK)
-	print("MEADOWS TIME BUTTON OK — real local history, commit-only animation, same identities, checked inventory")
+	print("MEADOWS LEGACY MOTION PRIMITIVE OK — local history, commit-only animation, same identities, checked inventory")
 	view.queue_free()
 	await process_frame
 	await _test_stack_use()

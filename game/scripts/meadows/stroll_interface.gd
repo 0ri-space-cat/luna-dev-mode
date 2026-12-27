@@ -16,6 +16,9 @@ const BagTraveler=preload("res://scripts/meadows/meadow_bag_traveler.gd")
 var bag_traveler:=BagTraveler.new()
 const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 var world_history:=preload("res://scripts/meadows/meadow_world_history.gd").new()
+var history_jump_pending:=false
+# Former short motion rewind is retained only as an isolated QA primitive.
+var qa_legacy_rewind_motion:=false
 @export var profile_path := MeadowProfile.PATH
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
@@ -846,6 +849,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if history_jump_pending:return
 	if is_instance_valid(black_void) and black_void.active:
 		black_void.tick(dt)
 		return
@@ -1328,6 +1332,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if history_jump_pending:return
 	if is_instance_valid(black_void) and black_void.active:return
 	if script_recovery.active:
 		script_recovery.present()
@@ -1854,6 +1859,9 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if history_jump_pending:
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(black_void) and black_void.route(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2871,6 +2879,7 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if history_jump_pending:return false
 	if is_instance_valid(black_void) and black_void.active:return false
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if is_instance_valid(ancient_console) and ancient_console.visible:return false
@@ -4258,17 +4267,34 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
 
+func request_history_jump()->bool:
+	if history_jump_pending or get_tree().paused or not _can_use_scene_controls() or not _profile_quiet() or world_clock.superposition_active():return false
+	if hud.active_tool()!="time-button" or not tool_is_carried("time-button") or hud.bag_open or actor.stowed or not actor.accepts_player_input():return false
+	if is_instance_valid(meta_host) and not meta_host.history_jump_allowed():return false
+	var choice:=world_history.selection()
+	if choice.is_empty():return false
+	choice.erase("state") # Carry only the immutable record identity to the deferred commit.
+	history_jump_pending=true
+	# Defer until the initiating key/pointer event has fully unwound.
+	_finish_history_jump.call_deferred(choice)
+	return true
+
+func _finish_history_jump(choice:Dictionary)->void:
+	if not history_jump_pending:return
+	if not MeadowProfile.rewind_scene(self,choice):history_jump_pending=false
+
+
 func _history_checkpoint()->Dictionary:
 	# A history sample is not a disk save, and never normalizes live bodies.
 	# In-flight UI/meta transitions and superposition cannot be inferred from
 	# an ordinary checkpoint; leave a real gap instead.
-	if not _profile_quiet() or world_clock.superposition_active() or (is_instance_valid(meta_host) and meta_host.outside):return {}
+	if history_jump_pending or not _profile_quiet() or world_clock.superposition_active() or (is_instance_valid(meta_host) and meta_host.outside):return {}
 	var data:=MeadowProfile.make(self,false)
 	return data if MeadowProfile.valid_envelope(data) else {}
 
 
 func save_meadow_profile() -> bool:
-	return MeadowProfile.write(self,profile_path)
+	return not history_jump_pending and MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false

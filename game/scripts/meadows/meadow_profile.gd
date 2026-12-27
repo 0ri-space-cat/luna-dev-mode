@@ -192,6 +192,18 @@ static func write(w: Node,path := PATH) -> bool:
 		store.rejected_primary=path
 	return store.write_snapshot(data,path)
 
+# Authoring data, not runtime state. A staged world needs the same level
+# geometry, authored residents and QA fixture options as the actual source.
+static func copy_world_blueprint(source:Node,target:Node)->void:
+	for field in ["location_catalog_path","starting_location","qa_placeholder_cat","qa_breakable_enabled","qa_maple_enabled","qa_stone_enabled","qa_wood_enabled","qa_turtle_enabled","qa_turtle_palette_enabled","qa_underside_enabled","developer_demo","tool_showcase_enabled","remote_enabled","notebook_enabled","cursor_aim_enabled"]:
+		target.set(field,source.get(field))
+	target.authored_console_anchors=source.authored_console_anchors.duplicate(true)
+	target.authored_breakable_rocks.assign(source.authored_breakable_rocks)
+	target.authored_observation_surfaces.assign(source.authored_observation_surfaces)
+	target.authored_observation_gates.assign(source.authored_observation_gates)
+	target.authored_static_camera_anchors.assign(source.authored_static_camera_anchors)
+	target.authored_dinosaurs.assign(source.authored_dinosaurs)
+
 static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	if not valid_envelope(data): return false
 	var tree:=w.get_tree()
@@ -200,14 +212,7 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	tree.paused=true
 	var trial: Node=load(ENTRY).instantiate()
 	trial.profile_path=path
-	trial.location_catalog_path=w.location_catalog_path
-	trial.qa_placeholder_cat=w.qa_placeholder_cat
-	trial.qa_breakable_enabled=w.qa_breakable_enabled
-	trial.authored_breakable_rocks=w.authored_breakable_rocks
-	trial.authored_observation_surfaces=w.authored_observation_surfaces
-	trial.authored_observation_gates=w.authored_observation_gates
-	trial.authored_static_camera_anchors.assign(w.authored_static_camera_anchors)
-	trial.authored_dinosaurs.assign(w.authored_dinosaurs)
+	copy_world_blueprint(w,trial)
 	trial.hide()
 	tree.root.add_child(trial)
 	var ok: bool=trial.restore_meadow_profile(data)
@@ -262,6 +267,61 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 		if owner is Node2D and owner.get("cam") is Camera2D: owner.cam.make_current()
 	tree.paused = old_pause
 	return false
+
+# In-memory time jump. Unlike load_scene this never opens, rotates or
+# writes a profile and never falls back to some unrelated disk checkpoint.
+# A complete fresh F6 is staged before the current scene or its history
+# can change; there is only one authoritative active world at the commit.
+static func rewind_scene(owner:Node,choice:Dictionary)->bool:
+	if not is_instance_valid(owner) or not owner.history_jump_pending or not owner._profile_quiet():return false
+	if owner.hud.active_tool()!="time-button" or not owner.tool_is_carried("time-button") or owner.utility_artifacts.time_direction!="REWIND" or not owner.actor.accepts_player_input() or owner.world_clock.superposition_active():return false
+	var tree:=owner.get_tree()
+	if tree==null or tree.paused:return false
+	var active:=tree.current_scene
+	if not is_instance_valid(active):return false
+	var hosted:=active.scene_file_path==SESSION
+	if (hosted and active.world!=owner) or (not hosted and active!=owner):return false
+	if hosted and not active.history_jump_allowed():return false
+	var history=owner.world_history
+	if not choice.get("stamp") is float:return false
+	var age:float=history.now-choice.stamp
+	if not is_finite(age) or age<history.HOUR-.000001 or age>history.HOUR+history.MAX_GAP+.000001:return false
+	var data:Dictionary=history.checkpoint(choice)
+	if not valid_envelope(data):return false
+	# Technical incident facts must not disappear or be re-counted from an
+	# ordinary historical jump. The final court/meta ledger is not yet in F6.
+	data["script_recovery"]=owner.script_recovery.snapshot()
+	var candidate:Node=load(SESSION if hosted else ENTRY).instantiate()
+	candidate.profile_path=owner.profile_path
+	if hosted:
+		candidate.location_catalog_path=active.location_catalog_path
+		candidate.display_path=active.display_path
+		candidate.history_blueprint_source=owner
+	else:
+		copy_world_blueprint(owner,candidate)
+	tree.paused=true
+	candidate.hide()
+	tree.root.add_child(candidate)
+	if hosted:candidate.adopt_history_shell(active)
+	var next:Node=candidate.world if hosted else candidate
+	if not is_instance_valid(next) or not next.restore_meadow_profile(data) or not history.commit_selection(choice):
+		candidate.free()
+		if is_instance_valid(owner.cam):owner.cam.make_current()
+		tree.paused=false
+		return false
+	next.world_history=history
+	# Deferred entry has unwound player input. Detach the old world before
+	# unpausing: some of its children use explicit process modes, so hiding
+	# the parent alone is not enough to prevent one last physical tick.
+	active.hide()
+	active.process_mode=Node.PROCESS_MODE_DISABLED
+	tree.current_scene=candidate
+	tree.root.remove_child(active)
+	active.queue_free()
+	candidate.show()
+	if hosted:candidate.refresh_cursor_limit()
+	tree.paused=false
+	return true
 
 static func restore(w: Node,d: Dictionary) -> bool:
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts): return false
