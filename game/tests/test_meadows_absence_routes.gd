@@ -58,6 +58,7 @@ func _test():
 	var a=w.actor
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_direction="FORWARD"
+	w.utility_artifacts.time_forward.qa_short_interval=true
 	w.world_clock.set_mode("NORMAL")
 	place(Vector2(450,440),0.)
 	await wait(.08)

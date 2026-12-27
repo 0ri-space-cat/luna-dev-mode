@@ -614,6 +614,12 @@ func _exit_tree() -> void:
 	_release_virtual_pointer()
 
 func _input(event: InputEvent) -> void:
+	# No shell drag, resize or application switch while its game is executing
+	# an absence transaction. ESC retains the usual cancellation path.
+	if is_instance_valid(world) and is_instance_valid(world.utility_artifacts) and world.utility_artifacts.time_forward.active():
+		if event is InputEventKey:super._input(event)
+		get_viewport().set_input_as_handled()
+		return
 	if cursor_drag.route(event):
 		get_viewport().set_input_as_handled()
 		return

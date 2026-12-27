@@ -52,6 +52,7 @@ func _test()->void:
 	await frames(6)
 	var a=w.actor
 	var u=w.utility_artifacts
+	u.time_forward.qa_short_interval=true
 	var a_id:String=a.entity_id
 	var control:Dictionary=a.control_snapshot()
 	var before_ids:Array=w.entities.list_ids()

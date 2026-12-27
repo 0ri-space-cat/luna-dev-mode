@@ -72,6 +72,7 @@ func _test()->void:
 	world.world_clock.affects_luna=false
 	move(Vector2(590,444))
 	var u=world.utility_artifacts
+	u.time_forward.qa_short_interval=true
 	assert(u.time_direction=="REWIND")
 	await hack("FORWARD")
 	var actor=world.actor
@@ -139,6 +140,7 @@ func _test()->void:
 	var restored=Entry.instantiate()
 	root.add_child(restored)
 	assert(restored.restore_meadow_profile(saved))
+	restored.utility_artifacts.time_forward.qa_short_interval=true
 	assert(restored.utility_artifacts.time_direction=="FORWARD" and not restored.utility_artifacts.time_forward.active())
 	# Actual second region, same saved button and body, not a meadow-only path.
 	assert(Travel.move_to_address(restored,restored.actor,"ET_DUPLICATION_LAKE_TEST"))

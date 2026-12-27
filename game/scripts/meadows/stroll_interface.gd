@@ -979,6 +979,7 @@ func _physics_process(dt: float) -> void:
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
 	if player_life.active():moon.show_knockdown(actor,actor.motion.elevation,2)
+	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.finish_tick(dt,world_dt)
 	world_history.advance(world_dt,_history_checkpoint)
 
 
@@ -4303,6 +4304,7 @@ func save_meadow_profile() -> bool:
 	return not history_jump_pending and MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
+	if not player_is_present():return false
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pull()
 	var ok:=MeadowProfile.restore(self,data)

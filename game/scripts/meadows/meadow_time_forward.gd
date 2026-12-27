@@ -1,15 +1,24 @@
 extends RefCounted
 ## Temporary autonomous drive of the very same controlled Luna. Reuses
 ## normal support, wall and walking rules; does not rewrite AI parameters,
-## replace the body, accelerate the clock or replay a fabricated cutscene.
+## replace the body, change the Hourglass, or replay a fabricated cutscene.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
-const DURATION:=6.0
+const History=preload("res://scripts/meadows/meadow_world_history.gd")
+const ForwardClock=preload("res://scripts/meadows/meadow_forward_clock.gd")
+const DURATION:=History.HOUR
 const INVALID:=Vector2.INF
 var view:Node
 var subject:Body
 var location:=""
 var remaining:=0.0
+var _duration:=DURATION
+var elapsed_world:=0.0
+var last_result:="NONE"
+var clock:=ForwardClock.new()
+# Isolated historical six-second controller fixtures only; never exported or
+# used in the ordinary Q/HUD route.
+var qa_short_interval:=false
 var _absent:=false
 var _gate:Dictionary={}
 var _tried_gate:=false
@@ -27,7 +36,7 @@ func setup(owner:Node)->void:
 func active()->bool:return _absent
 
 func _eligible()->bool:
-	return is_instance_valid(subject) and subject==view.actor and subject.record.category=="player" and subject.accepts_player_input() and subject._can_act() \
+	return is_instance_valid(subject) and subject==view.actor and subject.record.category=="player" and subject.get_parameter("alive") and not subject.get_parameter("ai_enabled") and subject.get_parameter("control_source")=="PLAYER" \
 		and not subject.stowed and not subject.is_attached() and not subject.has_passenger() and not subject.vortex_captured \
 		and subject.get_world_location_id()==location and view._entity_location(subject.position)==location \
 		and view.tool_is_carried("time-button") and view.hud.active_tool()=="time-button" \
@@ -42,8 +51,11 @@ func begin()->bool:
 	if active() or not view._profile_quiet() or not view._can_use_scene_controls():return false
 	subject=view.actor
 	location=subject.get_world_location_id()
-	if not _eligible() or not subject.motion.grounded:
+	if not _eligible() or not subject._can_act() or not subject.motion.grounded \
+		or (not qa_short_interval and is_instance_valid(view.meta_host) and not view.meta_host.history_jump_allowed()) \
+		or (not qa_short_interval and not clock.begin(view,view.world_clock.scale(),DURATION,stop)):
 		stop()
+		last_result="REFUSED"
 		return false
 	view.click_walk.cancel()
 	view.fire.cancel_windup()
@@ -53,15 +65,20 @@ func begin()->bool:
 	_stuck=0.0
 	_previous=subject.position
 	_hopped=false
-	remaining=DURATION
+	_duration=6.0 if qa_short_interval else DURATION
+	remaining=_duration
+	elapsed_world=0.0
+	last_result="RUNNING"
 	_gate={}
 	_tried_gate=false
 	_absent=true
 	view.player_presence_changed.emit(false)
 	return true
 
-func stop()->void:
+func stop(result:="INTERRUPTED")->void:
 	var was_absent:=_absent
+	clock.release()
+	if was_absent:last_result=result
 	_absent=false
 	if is_instance_valid(subject):
 		subject.direction=Vector2.ZERO
@@ -74,7 +91,19 @@ func stop()->void:
 	if was_absent and is_instance_valid(view):view.player_presence_changed.emit(true)
 
 func reconcile()->void:
-	if active() and not _eligible():stop()
+	if active():
+		if clock.expired():stop("BUDGET")
+		elif not _eligible() or view.get_tree().paused:stop()
+
+# Count the exact world delta only after the actual common world tick.
+# Pacing, time-of-day, script timers, effects and physics all use their usual
+# adapters; the button cannot just set the calendar to the desired minute.
+func finish_tick(dt:float,world_dt:float)->void:
+	if not active():return
+	clock.record_tick(dt)
+	elapsed_world+=world_dt
+	remaining=maxf(0.0,_duration-elapsed_world)
+	if remaining<=.00001:stop("COMPLETED")
 
 # Authored travel uses a reachable threshold, not a fabricated position
 # change. A single near gate can become a real autonomous action.
@@ -143,15 +172,17 @@ func drive(dt:float)->Vector2:
 	if not _eligible():
 		stop()
 		return Vector2.ZERO
-	remaining=maxf(0.0,remaining-dt)
-	if remaining<=0.0:
-		stop()
+	# Incapacitation is an actual event inside the hour, not a reason to
+	# bring the player back. Let the common status clock resolve it first.
+	if not subject._can_act():
+		_stuck=0.0
+		_previous=subject.position
 		return Vector2.ZERO
 	if not subject.motion.grounded:return Vector2.ZERO
 	# Wait for ordinary movement and gate opening first; avoid chaining
-	# a return journey on the tick of arrival. The eventual hour-long
-	# controller can reuse this physical traversal without new APIs.
-	if DURATION-remaining>1.6 and remaining>1.4 and _gate.is_empty():_select_gate()
+	# a return journey on the tick of arrival. The episode planner can
+	# reuse this physical traversal without new address APIs.
+	if _duration-remaining>1.6 and remaining>1.4 and _gate.is_empty():_select_gate()
 	if not _gate.is_empty():
 		if _cross_gate():return Vector2.ZERO
 		if subject.position.distance_to(_previous)<.015:_stuck+=dt
