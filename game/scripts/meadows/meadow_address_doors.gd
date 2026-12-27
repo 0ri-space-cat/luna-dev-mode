@@ -52,7 +52,7 @@ func _registered_target(id:String)->String:
 func known_address(address:String,allow_pocket:=false)->bool:
 	if address.is_empty() or not address.is_valid_identifier() or address.length()>96:return false
 	if address==door.ROOM_ID:return allow_pocket and view.route.locations.has(address)
-	var resolved:Dictionary=view.route.resolve_address(address,view.access.avatar_access_level)
+	var resolved:Dictionary=view.spatial.resolve_entry(view.route,address,view.access.avatar_access_level)
 	return resolved.get("ok",false) and resolved.position.is_finite() and view._entity_location(resolved.position)==address and view.spatial.contains(resolved.position)
 
 func can_edit(id:String)->bool:
@@ -77,7 +77,8 @@ func set_target(id:String,value:Variant)->bool:
 
 func _near(row:Dictionary)->bool:
 	if row.is_empty() or not is_instance_valid(view.actor) or view.actor.stowed or not view.actor.motion.grounded:return false
-	if row.location!=view.actor.location_id or absf(float(row.height)-view.actor.motion.elevation)>6.0:return false
+	if row.location!=view.actor.location_id or not is_equal_approx(float(row.height),view.actor.motion.elevation):return false
+	if view.actor.motion._support_exit(view.actor.position,row.point,view._decks)<1.0:return false
 	if row.id==ROOT:return door.near_home()
 	return view.actor.position.distance_to(row.point)<=door.REACH+view.actor.foot_radius() and view._ground_tool_reachable(row.point,row.height)
 
@@ -112,10 +113,11 @@ func visual_for(id:String)->Sprite2D:
 func _solid_threshold(point:Vector2,height:float,location:String)->bool:
 	var motion:=Motion.new()
 	motion.safe_margin=7.0
+	motion.elevation=height
 	for offset:Vector2 in [Vector2.ZERO,Vector2(-door.HALF_THRESHOLD,0),Vector2(door.HALF_THRESHOLD,0)]:
 		var at:=point+offset
 		if not view.spatial.contains(at) or view._entity_location(at)!=location or not motion._has_support(at,height,view._decks,true) or not Body.clears_walls(at,height,7.0,view._walls) or not view.actor._is_dry(at,height):return false
-	return true
+	return motion._support_exit(point-Vector2(door.HALF_THRESHOLD,0),point+Vector2(door.HALF_THRESHOLD,0),view._decks)>=1.0
 
 func _arrival_near(row:Dictionary)->Vector3:
 	var a:Body=view.actor
@@ -128,11 +130,14 @@ func _arrival_near(row:Dictionary)->Vector3:
 			# endpoint closest, not the neighboring link of this same chain.
 			var closer:=false
 			for other in [root_row()]+ends:
-				if not other.is_empty() and other.id!=row.id and other.location==row.location and point.distance_to(other.point)<=radius+5.0:
+				if not other.is_empty() and other.id!=row.id and other.location==row.location and is_equal_approx(float(other.height),float(row.height)) and point.distance_to(other.point)<=radius+5.0:
 					closer=true
 					break
 			if closer:continue
 			if not view.utility_artifacts.portals._arrival_safe(a,point,row.height,1.0,0.0,row.location):continue
+			var support:=Motion.new()
+			support.elevation=row.height
+			if support._support_exit(point,row.point,view._decks)<1.0:continue
 			var connected:=true
 			for fraction:float in [.25,.5,.75,1.0]:
 				var between:Vector2=point.lerp(row.point,fraction)
@@ -142,18 +147,19 @@ func _arrival_near(row:Dictionary)->Vector3:
 			if connected:return Vector3(point.x,point.y,row.height)
 	return Vector3.INF
 
-func _spaced(point:Vector2,location:String,existing:Array)->bool:
+func _spaced(point:Vector2,location:String,existing:Array,height:=0.0)->bool:
 	# The two authored geographical exits remain usable on their own;
 	# a temporary door must not cover the natural interaction zone.
-	if not view.spatial.gate_near(location,point,136.0).is_empty():return false
+	if not view.spatial.gate_near(location,point,136.0,height).is_empty():return false
 	for row in existing:
-		if not row.is_empty() and row.location==location and Vector2(row.point).distance_to(point)<116.0:return false
+		if not row.is_empty() and row.location==location and is_equal_approx(float(row.height),height) and Vector2(row.point).distance_to(point)<116.0:return false
 	return true
 
 func _new_end(address:String)->Dictionary:
-	var resolved:Dictionary=view.route.resolve_address(address,view.access.avatar_access_level)
+	var resolved:Dictionary=view.spatial.resolve_entry(view.route,address,view.access.avatar_access_level)
 	if not resolved.get("ok",false) or ends.size()>=MAX_ENDS:return {}
 	var point:Vector2=resolved.position
+	var height:float=resolved.height
 	var id:=PREFIX+str(ends.size()+1)
 	var existing:Array=[root_row()]+ends
 	# Start near this real address, search only within its actual dry
@@ -161,9 +167,9 @@ func _new_end(address:String)->Dictionary:
 	for radius:float in [0.0,76.0,118.0,168.0,228.0,320.0,440.0]:
 		for direction:Vector2 in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP,Vector2(1,1).normalized(),Vector2(-1,1).normalized(),Vector2(1,-1).normalized(),Vector2(-1,-1).normalized()]:
 			var at:=point+direction*radius
-			if not _spaced(at,address,existing) or not _solid_threshold(at,0.0,address):continue
-			if not view.utility_artifacts.portals._arrival_safe(view.actor,at,0.0,1.0,8.0,address):continue
-			var row:Dictionary={"id":id,"point":at,"height":0.0,"location":address}
+			if not _spaced(at,address,existing,height) or not _solid_threshold(at,height,address):continue
+			if not view.utility_artifacts.portals._arrival_safe(view.actor,at,height,1.0,8.0,address):continue
+			var row:Dictionary={"id":id,"point":at,"height":height,"location":address}
 			if _arrival_near(row).is_finite():return row
 	return {}
 
@@ -256,7 +262,7 @@ func close()->bool:
 
 func _commit()->bool:
 	var body:Body=trip.body
-	if not is_instance_valid(body) or body!=view.actor or body.location_id!=trip.source_location or body.stowed or body.is_attached() or body.has_passenger() or not body._can_act():return false
+	if not is_instance_valid(body) or body!=view.actor or body.location_id!=trip.source_location or body.stowed or body.is_attached() or body.has_passenger() or not body._can_act() or not _near(row_for(trip.source_id)):return false
 	var target:Dictionary=trip.target
 	if not _solid_threshold(target.point,target.height,target.location):return false
 	var at:=_arrival_near(target)
@@ -316,11 +322,11 @@ func restore(data:Variant)->bool:
 		if not known_address(saved.location) or not known_address(saved.target):return false
 		var pair:Variant=saved.get("point")
 		var height:Variant=saved.get("height")
-		if not pair is Array or pair.size()!=2 or not (height is int or height is float) or not is_finite(float(height)) or float(height)!=0.0:return false
+		if not pair is Array or pair.size()!=2 or not (height is int or height is float) or not is_finite(float(height)) or float(height)<0.0 or float(height)>180.0:return false
 		for v in pair:
 			if not (v is int or v is float) or not is_finite(float(v)) or absf(float(v))>10000.0:return false
 		var point:=Vector2(pair[0],pair[1])
-		if not _spaced(point,saved.location,[root_row()]+validated) or not _solid_threshold(point,height,saved.location):return false
+		if not _spaced(point,saved.location,[root_row()]+validated,float(height)) or not _solid_threshold(point,height,saved.location):return false
 		validated.append({"id":expected,"point":point,"height":float(height),"location":saved.location,"target":saved.target})
 	for i in validated.size()-1:
 		var previous:String=root_row().location if i==0 else validated[i-1].location

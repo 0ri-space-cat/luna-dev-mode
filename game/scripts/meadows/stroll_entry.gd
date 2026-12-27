@@ -56,7 +56,7 @@ func _ready() -> void:
 		push_error("Invalid F6 catalog: "+route.last_error+" "+spatial.last_error)
 		set_physics_process(false)
 		return
-	var entry := route.resolve_address(LevelID)
+	var entry := spatial.resolve_entry(route,LevelID)
 	if not entry.get("ok",false):
 		set_physics_process(false)
 		return
@@ -65,7 +65,7 @@ func _ready() -> void:
 	_prepare_map()
 	commands.configure_world(entities)
 	_build_art()
-	actor = spawn_entity(PLAYER_DEFINITION, _entrance, 0.0)
+	actor = spawn_entity(PLAYER_DEFINITION, _entrance, entry.height)
 	if not is_instance_valid(actor):
 		push_error("Meadows entry unsuitable: no dry support")
 		set_physics_process(false)

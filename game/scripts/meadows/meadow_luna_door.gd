@@ -145,7 +145,9 @@ func threshold_supported(point: Vector2,height: float,half_width := HALF_THRESHO
 		if not view.spatial.contains(edge) or not view.actor.motion._has_support(edge,height,view._decks,true) \
 			or not view.actor.fits_walls_at(edge,height,7.0) or not view.actor._is_dry(edge,height):
 			return false
-	return true
+	var support:=Body.ElevationMotion.new()
+	support.elevation=height
+	return support._support_exit(point-Vector2(half_width,0),point+Vector2(half_width,0),view._decks)>=1.0
 
 
 func place_from_cursor(screen: Vector2) -> bool:
@@ -163,8 +165,9 @@ func near_home() -> bool:
 	var item := ground_door()
 	if item.is_empty() or not item["drop"].grounded or (item.has("appearance") and not item["appearance"].ready_to_use()):
 		return false
-	return view.actor.motion.grounded and view._ground_tool_reachable(item["point"],item["drop"].elevation) \
-		and view.actor.position.distance_to(item["point"]) <= REACH + view.actor.foot_radius()
+	return view.actor.motion.grounded and is_equal_approx(view.actor.motion.elevation,item["drop"].elevation) and view._ground_tool_reachable(item["point"],item["drop"].elevation) \
+		and view.actor.position.distance_to(item["point"]) <= REACH + view.actor.foot_radius() \
+		and view.actor.motion._support_exit(view.actor.position,item["point"],view._decks)>=1.0
 
 
 func enter(restoring := false) -> bool:
@@ -319,9 +322,9 @@ func _choose_return() -> Vector2:
 				return candidate
 	# Recovery is a last resort, not a way to travel to a new address.
 	# The original room is frozen, so ordinary return always uses its anchor.
-	var resolved:Dictionary=view.route.resolve_address(_return_location)
+	var resolved:Dictionary=view.spatial.resolve_entry(view.route,_return_location,view.access.avatar_access_level)
 	var entrance:Vector2=resolved.get("position",Vector2.INF)
-	if _safe_home(entrance,0.0) and is_zero_approx(_return_height):
+	if resolved.get("ok",false) and is_equal_approx(float(resolved.height),_return_height) and _safe_home(entrance,_return_height):
 		return entrance
 	var region:Dictionary=view.spatial.regions.get(_return_location,{})
 	if region.is_empty():return Vector2.INF

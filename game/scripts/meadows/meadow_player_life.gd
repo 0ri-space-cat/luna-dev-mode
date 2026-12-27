@@ -71,11 +71,11 @@ func tick(dt:float)->void:
 
 func _recover()->bool:
 	var location:=subject.get_world_location_id()
-	var entry:Dictionary=world.route.resolve_address(location)
+	var entry:Dictionary=world.spatial.resolve_entry(world.route,location,world.access.avatar_access_level)
 	if not entry.get("ok",false):return false
 	var start:Vector2=entry.position
 	var safe:Callable=world.utility_artifacts.antimemetic.safe_recovery_point.bind(location)
-	var anchor:Vector3=world.utility_artifacts.portals._find_return(subject,Vector3(start.x,start.y,0.),location,safe,8.0)
+	var anchor:Vector3=world.utility_artifacts.portals._find_return(subject,Vector3(start.x,start.y,entry.height),location,safe,8.0)
 	if not anchor.is_finite():return false
 	if not Travel._place(world,subject,Vector2(anchor.x,anchor.y),anchor.z,location):return false
 	if not subject.record.set_parameter("health",subject.get_parameter("max_health")):return false

@@ -84,11 +84,29 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for other in prepared.values():
 			if region.bounds.intersects(other.bounds):return _fail("Overlapping spatial regions "+id)
 		region.kind=kind
-		if kind!="POLYGON" and data.has("terraces"):return _fail("Legacy geometry cannot mix terrace data "+id)
+		if kind!="POLYGON" and (data.has("terraces") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
 		if data.has("camera_anchor"):
 			var anchor:=_point(data.camera_anchor)
 			if not anchor.is_finite() or not region.bounds.has_point(anchor):return _fail("Invalid camera anchor "+id)
 			region.camera_anchor=anchor
+		var raw_heights:Variant=data.get("entry_heights",{})
+		if not raw_heights is Dictionary:return _fail("Invalid entry heights "+id)
+		var entries:Dictionary=router.locations[id].entries
+		if not entries.has("entry"):return _fail("Ordinary region needs its default entry "+id)
+		for key in raw_heights:
+			if not key is String or not entries.has(key) or not _number(raw_heights[key],0.,180.):return _fail("Invalid named entry height "+id)
+		region.entry_heights={}
+		for key:String in entries:
+			var height:=float(raw_heights.get(key,0.))
+			if not _dry_anchor(region,entries[key],height):return _fail("Location entry is outside dry support "+id+"/"+key)
+			region.entry_heights[key]=height
+		if data.has("console"):
+			var console:Variant=data.console
+			if kind!="POLYGON" or not console is Dictionary or not console.keys().all(func(k):return k in ["point","height"]):return _fail("Invalid ancient console "+id)
+			var at:=_point(console.get("point"))
+			var raw_height:Variant=console.get("height",0.)
+			if not _number(raw_height,0.,180.) or not _dry_anchor(region,at,float(raw_height)):return _fail("Ancient console is outside dry support "+id)
+			region.console={"point":at,"height":float(raw_height)}
 		region.gates=[]
 		var gates:Variant=data.get("gates",[])
 		if not gates is Array or gates.size()>16:return _fail("Invalid gate list "+id)
@@ -96,16 +114,17 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if not gate is Dictionary or not gate.get("door") is String or assigned_gates.has(gate.door):return _fail("Invalid gate ID "+id)
 			var at:=_point(gate.get("point"))
 			var entry:Variant=gate.get("entry","entry")
-			if not entry is String or not _dry_anchor(region,at):return _fail("Gate is not on dry ground "+id)
+			var raw_height:Variant=gate.get("height",0.)
+			if not entry is String or not _number(raw_height,0.,180.) or not _dry_anchor(region,at,float(raw_height)):return _fail("Gate is not on its declared dry support "+id)
 			if _resolve_gate(router,gate.door,entry).is_empty():return _fail("Unresolved gate "+gate.door)
+			for existing in region.gates:
+				if is_equal_approx(float(existing.height),float(raw_height)) and existing.point.is_equal_approx(at):return _fail("Ambiguous gate position "+id)
 			assigned_gates[gate.door]=true
-			region.gates.append({"door":gate.door,"point":at,"entry":entry})
-		for at:Vector2 in router.locations[id].entries.values():
-			if not _dry_anchor(region,at):return _fail("Location entry is outside dry support "+id)
+			region.gates.append({"door":gate.door,"point":at,"entry":entry,"height":float(raw_height)})
 		var authored:Array=router.locations[id].entities
 		if not authored.is_empty() and kind!="POLYGON":return _fail("Legacy provider cannot mix authored population "+id)
 		for body in authored:
-			var spec:=_resident(body,region,router.locations[id].entries.values(),residents,id)
+			var spec:=_resident(body,region,entries,residents,id)
 			if spec.is_empty():return _fail("Invalid authored body "+str(body.get("id")))
 			residents[spec.id]=spec
 			if residents.size()>MAX_AUTHORED_BODIES:return _fail("Authored body budget exceeded")
@@ -129,7 +148,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
-func _resident(row:Dictionary,region:Dictionary,entries:Array,others:Dictionary,location:String)->Dictionary:
+func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String)->Dictionary:
 	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
@@ -140,10 +159,10 @@ func _resident(row:Dictionary,region:Dictionary,entries:Array,others:Dictionary,
 	if not _number(raw_height,0.,180.):return {}
 	var height:=float(raw_height)
 	if not _dry_anchor(region,at,height):return {}
-	for entry:Vector2 in entries:
-		if height==0.0 and entry.distance_to(at)<ENTRY_CLEARANCE:return {}
+	for key:String in entries:
+		if is_equal_approx(height,float(region.entry_heights[key])) and entries[key].distance_to(at)<ENTRY_CLEARANCE:return {}
 	for gate in region.gates:
-		if height==0.0 and at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
+		if is_equal_approx(height,float(gate.height)) and at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
 	for other in others.values():
 		if other.location==location and absf(other.height-height)<42.0 and at.distance_to(other.point)<BODY_SEPARATION:return {}
 	var path:Array=[at,at]
@@ -285,16 +304,27 @@ func contains(at:Vector2)->bool:
 	var id:=address_at(at)
 	return not id.is_empty() and _contains(regions[id],at)
 
+func resolve_entry(router:RefCounted,location:String,access:=0,entry:="entry")->Dictionary:
+	var result:Dictionary=router.resolve_address(location,access,entry)
+	if not result.get("ok",false):return result
+	var region:Dictionary=regions.get(location,{})
+	var heights:Dictionary=region.get("entry_heights",{})
+	if not heights.has(entry) or not _dry_anchor(region,result.position,float(heights[entry])):
+		return {"ok":false,"error":"UNMOUNTED_OR_UNSUPPORTED_ENTRY"}
+	result.height=float(heights[entry])
+	return result
+
 func gate_by_id(location:String,door:String)->Dictionary:
 	for gate in regions.get(location,{}).get("gates",[]):
 		if gate.door==door:return gate
 	return {}
 
 
-func gate_near(id:String,at:Vector2,max_distance:float)->Dictionary:
+func gate_near(id:String,at:Vector2,max_distance:float,height:=0.0)->Dictionary:
 	var found:Dictionary={}
 	var best:=max_distance
 	for gate in regions.get(id,{}).get("gates",[]):
+		if not is_equal_approx(height,float(gate.height)):continue
 		var distance:float=at.distance_to(gate.point)
 		if distance<best:
 			found=gate

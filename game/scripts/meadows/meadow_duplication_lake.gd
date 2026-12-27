@@ -174,7 +174,7 @@ func _valid_travel() -> bool:
 func interact(together: bool=false) -> bool:
 	if not _valid_travel():return false
 	var p: Vector2=view.actor.position
-	var gate:Dictionary=view.spatial.gate_near(view.actor.location_id,p,85.0)
+	var gate:Dictionary=view.spatial.gate_near(view.actor.location_id,p,85.0,view.actor.motion.elevation)
 	if inside() and gate.get("door")==GATE_TO_MEADOW:return travel(false)
 	if not inside() and gate.get("door")==GATE_TO_LAKE:return travel(true)
 	if exchange_nearby():return true
@@ -192,7 +192,7 @@ func interact(together: bool=false) -> bool:
 	return select_body(best.entity_id,together) if is_instance_valid(best) else false
 
 func travel(to_cave: bool) -> bool:
-	if not _valid_travel() or inside()==to_cave:return false
+	if not _valid_travel() or not is_zero_approx(view.actor.motion.elevation) or inside()==to_cave:return false
 	# Both gates use the same authored address registry as other levels.
 	# Do not invent a room or accept an address with mismatched geometry.
 	var gate:=GATE_TO_LAKE if to_cave else GATE_TO_MEADOW
@@ -201,7 +201,9 @@ func travel(to_cave: bool) -> bool:
 	var resolved:Dictionary=view.route.resolve_door(gate,view.access.avatar_access_level,passport.entry)
 	var expected: String=Geometry.ID if to_cave else view.LevelID
 	if not resolved.get("ok",false) or resolved.address!=expected:return false
-	var destination:Vector2=resolved.position
+	var entry:Dictionary=view.spatial.resolve_entry(view.route,resolved.address,view.access.avatar_access_level,passport.entry)
+	if not entry.get("ok",false) or not is_zero_approx(float(entry.height)):return false
+	var destination:Vector2=entry.position
 	if view._entity_location(destination)!=expected or not _place_safe(view.actor,destination):return false
 	view.fire.cancel_windup()
 	view._clear_target_preview()

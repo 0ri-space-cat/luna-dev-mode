@@ -779,10 +779,10 @@ func sync_location_recovery(body:EntityBody)->void:
 	if _entity_location(at)==body.location_id and body.motion._has_support(at,height,_decks,true) and body._is_dry(at,height) and body.fits_walls_at(at,height,body.foot_radius()):
 		body.emergency_anchor=Vector3(at.x,at.y,height)
 	elif _entity_location(Vector2(body.emergency_anchor.x,body.emergency_anchor.y))!=body.location_id and is_instance_valid(utility_artifacts):
-		var entry:Dictionary=route.resolve_address(body.location_id)
+		var entry:Dictionary=spatial.resolve_entry(route,body.location_id,access.avatar_access_level)
 		if entry.get("ok",false):
 			var point:Vector2=entry.position
-			var anchor:Vector3=utility_artifacts.portals._find_return(body,Vector3(point.x,point.y,0.0),body.location_id)
+			var anchor:Vector3=utility_artifacts.portals._find_return(body,Vector3(point.x,point.y,entry.height),body.location_id)
 			if anchor.is_finite():body.emergency_anchor=anchor
 	if body is Fauna:
 		var foreign:bool=_entity_location(body.birth_point)!=body.location_id
@@ -2845,9 +2845,14 @@ func _can_use_scene_controls(allow_air: bool = false) -> bool:
 
 
 func _use_authored_spatial_gate()->bool:
-	if not _can_use_scene_controls() or not is_zero_approx(actor.motion.elevation) or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
-	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0)
+	if not _can_use_scene_controls() or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
+	var height:float=actor.motion.elevation
+	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0,height)
 	if gate.is_empty() or gate.door in [DuplicationLake.GATE_TO_LAKE,DuplicationLake.GATE_TO_MEADOW]:return false
+	# Reach the actual threshold by continuous same-height support. A
+	# nearby opening across a gap, through a wall or one floor above
+	# cannot be used simply because the projected pixels are close.
+	if actor.motion._support_exit(actor.position,gate.point,_decks)<1.0 or not actor._clear_step(gate.point,height):return false
 	var destination:Dictionary=route.resolve_door(gate.door,access.avatar_access_level,gate.entry)
 	if not destination.get("ok",false):return false
 	return preload("res://scripts/meadows/meadow_travel.gd").move_to_address(self,actor,destination.address,gate.entry)

@@ -30,7 +30,7 @@ static func available(view:Node, body:Body, allow_remote:=false)->bool:
 	if not allow_remote:return location==view.actor.get_world_location_id()
 	# Only the two (or future loaded) ordinary regions in the physical
 	# coordinate plane. A stowed/special body is never a remote anchor.
-	return view.route.resolve_address(location,view.access.avatar_access_level).get("ok",false) and view.spatial.contains(body.position)
+	return view.spatial.resolve_entry(view.route,location,view.access.avatar_access_level).get("ok",false) and view.spatial.contains(body.position)
 
 static func move_near(view:Node, source:Body, destination:Body)->bool:
 	if source==destination or not available(view,source,true) or not available(view,destination,true):return false
@@ -68,12 +68,13 @@ static func move_to_map_point(view:Node,source:Body,point:Vector2)->bool:
 static func move_to_address(view:Node,source:Body,address:String,entry:="entry")->bool:
 	if not available(view,source,true) or not view._profile_quiet():return false
 	if view.utility_artifacts.portals.takes_input() or view.luna_door.in_room:return false
-	var result:Dictionary=view.route.resolve_address(address,view.access.avatar_access_level,entry)
+	var result:Dictionary=view.spatial.resolve_entry(view.route,address,view.access.avatar_access_level,entry)
 	if not result.get("ok",false):return false
 	var point:Vector2=result.position
 	if not point.is_finite() or not view.spatial.contains(point) or view._entity_location(point)!=address:return false
-	if not view.utility_artifacts.portals._arrival_safe(source,point,0.0,1.0,0.0,address):return false
-	return _place(view,source,point,0.0,address)
+	var height:float=result.height
+	if not view.utility_artifacts.portals._arrival_safe(source,point,height,1.0,0.0,address):return false
+	return _place(view,source,point,height,address)
 
 static func _place(view:Node,source:Body,point:Vector2,height:float,destination_location:="")->bool:
 	if not source.motion.start_on_safe_support(point,height,source.surfaces):return false

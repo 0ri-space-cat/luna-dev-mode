@@ -6,6 +6,7 @@ const Mono=preload("res://assets/meadows_slice/ui/font/CodeMono.ttf")
 const REACH:=54.0
 var world:Node
 var points:Dictionary[String,Vector2]={}
+var heights:Dictionary[String,float]={}
 var field:LineEdit
 var feedback:Label
 var address:=""
@@ -16,6 +17,12 @@ func setup(view:Node,anchors:Dictionary[String,Vector2])->void:
 	for id:String in anchors:
 		if world.route.locations.has(id) and anchors[id].is_finite() and world._entity_location(anchors[id])==id:
 			points[id]=anchors[id]
+			heights[id]=0.0
+	for id:String in world.spatial.regions:
+		var spec:Dictionary=world.spatial.regions[id].get("console",{})
+		if not spec.is_empty():
+			points[id]=spec.point
+			heights[id]=spec.height
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	var box:=VBoxContainer.new()
@@ -45,8 +52,13 @@ func setup(view:Node,anchors:Dictionary[String,Vector2])->void:
 func reachable()->bool:
 	if not is_instance_valid(world.actor) or not points.has(world.actor.location_id):return false
 	var actor=world.actor
+	var point:Vector2=points[actor.location_id]
+	var height:float=heights[actor.location_id]
 	return actor.accepts_player_input() and Travel.available(world,actor) \
-		and actor.position.distance_squared_to(points[actor.location_id])<=REACH*REACH
+		and is_equal_approx(actor.motion.elevation,height) \
+		and actor.position.distance_squared_to(point)<=REACH*REACH \
+		and actor.motion._support_exit(actor.position,point,world._decks)>=1.0 \
+		and actor._clear_step(point,height) and actor._is_dry(point,height)
 
 func eligible()->bool:
 	return visible and reachable() and world.actor.location_id==address and world._profile_quiet() \
