@@ -127,7 +127,8 @@ func _safe(pet: Body, spot: Vector2, height: float) -> bool:
 			or view._entity_location(spot) != view.actor.location_id \
 			or absf(height-view.actor.motion.elevation) >= 2.0:
 		return false
-	return view._can_drop_at(pet,spot,height,reach) if credit > 0.0 else view._can_drop_at(pet,spot,height)
+	var head:=pet.placement_headroom(spot,height,pet.body_size,true)
+	return is_finite(head) and view._can_drop_at(pet,spot,height,reach if credit>0. else view.WandPolicy.REACH_PX,null,head)
 
 
 func cancel_throw() -> void:
@@ -203,6 +204,11 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 				last.foot = pet.global_position - Vector2(0,pet.motion.elevation)
 				var shadow := pet.get_meta(&"meadow_ground_contact") as Sprite2D if pet.has_meta(&"meadow_ground_contact") else null
 				_arc.project(art,not releasing,shadow,last.foot)
+				if releasing:
+					var new_head:=pet.placement_headroom(landing,height,pet.body_size,true)
+					if is_finite(new_head) and not is_equal_approx(new_head,pet.body_height()):
+						var spec:Dictionary=art.capsule_pose_spec(new_head) if art.has_method("capsule_pose_spec") else {}
+						_arc.project_destination(spec,new_head,last.foot,pet.body_height())
 		if age < contact_time:
 			var foot: Vector2 = ground.call()
 			var frame: Transform2D = last.frame
@@ -234,13 +240,19 @@ func _capture(target: Body) -> bool:
 
 func _release(target: Body, spot: Vector2, height: float) -> bool:
 	if not occupied() or target != body or not _safe(target,spot,height): return false
-	if not target.motion.start_on_safe_support(spot,height,target.surfaces): return false
+	var was_squeezed:=target.is_squeezed()
+	var head:=target.placement_headroom(spot,height,target.body_size,true)
+	if not is_finite(head) or not target.motion.start_on_safe_support(spot,height,target.surfaces): return false
 	view._forget_item_portal_trace(target)
 	target.position = spot
 	target.location_id = view._entity_location(spot)
 	target.autonomous_destination = Vector2.INF
+	target.apply_placement_headroom(head)
 	target._sync_projection()
 	target.set_stowed(false)
+	if target.begin_loaf_rebound(was_squeezed):
+		var art:Sprite2D=view._visual_for_target(target.entity_id)
+		if is_instance_valid(art) and art.has_method("sync_capsule_release_pose"):art.sync_capsule_release_pose()
 	body = null
 	view.utility_artifacts.refresh_tool_appearance()
 	return true

@@ -1010,6 +1010,7 @@ func apply_paralysis() -> bool:
 
 
 func _step_world_motion(delta: float) -> void:
+	tick_loaf_rebound(delta)
 	paralysis_remaining = maxf(0.0, paralysis_remaining - delta) if get_parameter("alive") else 0.0
 	sleep_remaining = maxf(0.0, sleep_remaining - delta)
 	if sleep_remaining<=0.0:voluntary_rest=false
@@ -1399,6 +1400,29 @@ func _try_resize(value:float,allow_compression:=true)->bool:
 	if not is_finite(head):return false
 	squeeze_height=head if head<BODY_HEIGHT*value-.01 else INF
 	_apply_body_size(value)
+	return apply_placement_headroom(head)
+
+
+# Only an explicit SIZE edit can choose this distorted form. Automatic
+# growth, temporary transformations and normal placement use _can_resize.
+# One geometric envelope for intentional physical placement. Callers
+# separately validate support, reach, nearby bodies and the transaction.
+# Walking and automatic growth continue to use ordinary full-height fits.
+func placement_headroom(point:Vector2,feet:float,size:float,allow_compression:=false)->float:
+	if not point.is_finite() or not is_finite(feet) or not is_finite(size) or size<=0.:return NAN
+	var full:=BODY_HEIGHT*size
+	var radius:=FOOT_RADIUS*size
+	if clears_walls(point,feet,radius,walls,full):return full
+	if not allow_compression or size<MIN_SQUEEZE_SIZE or ghost_phased or not get_parameter("alive") or not (record.has_role("CREATURE") or record.category=="player") or is_attached() or has_passenger():return NAN
+	var gap:=ceiling_clearance(point,feet,radius,true)
+	if not is_finite(gap) or gap>=full-.01 or gap<full*MIN_SQUEEZE_RATIO:return NAN
+	return gap if clears_walls(point,feet,radius,walls,gap) else NAN
+
+
+func apply_placement_headroom(head:float)->bool:
+	if not is_finite(head) or head<=0. or head>BODY_HEIGHT*body_size+.01:return false
+	squeeze_height=head if head<BODY_HEIGHT*body_size-.01 else INF
+	tick_loaf_rebound(0.)
 	if squeeze_jammed():
 		_stop_active_motion()
 		_impulse_velocity=Vector2.ZERO
@@ -1406,15 +1430,9 @@ func _try_resize(value:float,allow_compression:=true)->bool:
 	return true
 
 
-# Only an explicit SIZE edit can choose this distorted form. Automatic
-# growth, temporary transformations and normal placement use _can_resize.
 func _manual_resize_height(value:float)->float:
-	var full:=BODY_HEIGHT*value
-	if _can_resize(value):return full
-	if value<MIN_SQUEEZE_SIZE or not motion.grounded or stowed or ghost_phased or not get_parameter("alive") or not (record.has_role("CREATURE") or record.category=="player") or is_attached() or has_passenger():return NAN
-	var gap:=ceiling_clearance(position,motion.elevation,FOOT_RADIUS*value,true)
-	if not is_finite(gap) or gap>=full-.01 or gap<full*MIN_SQUEEZE_RATIO:return NAN
-	return gap if _can_resize(value,gap) else NAN
+	var head:=placement_headroom(position,motion.elevation,value,motion.grounded and not stowed)
+	return head if is_finite(head) and _can_resize(value,head) else NAN
 
 
 func _can_resize(value: float,head_height:=-1.0) -> bool:

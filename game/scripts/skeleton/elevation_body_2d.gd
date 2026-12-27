@@ -67,6 +67,10 @@ var body_size := 1.0
 var squeeze_height:=INF
 const MIN_SQUEEZE_RATIO:=.58
 const MIN_SQUEEZE_SIZE:=2.0
+const LOAF_REBOUND_SECONDS:=.48
+var loaf_rebound_remaining:=0.
+var loaf_rebound_mode:=""
+
 var support_extra_limit := INF
 var drive_multiplier := 1.0
 var _carrier: SkeletonElevationBody2D
@@ -545,6 +549,7 @@ func _physics_process(delta: float) -> void:
 		acceleration=minf(0.,acceleration)
 	_move_with_contacts(direction.limit_length() * drive_speed * load_factor * movement_multiplier(), delta, acceleration)
 	refresh_squeeze()
+	tick_loaf_rebound(0.)
 	if has_passenger() and (not _rider._clear_step(position, _rider.motion.elevation) \
 			or not _attachment_space_is_safe(_rider, _rider._carried)):
 		position = position_before
@@ -713,6 +718,38 @@ func refresh_squeeze()->void:
 		if clears_walls(position,motion.elevation,foot_radius(),walls,BODY_HEIGHT*body_size):squeeze_height=INF
 	elif gap>=squeeze_height-.01:
 		squeeze_height=gap
+
+
+# The capsule changes physical shape only at its release transaction.
+# A soft elastic pose follows at the real simulation clock. Unfolding
+# also causes a small genuine hop; a pinned loaf can only jiggle.
+func begin_loaf_rebound(was_squeezed:bool)->bool:
+	if was_squeezed==is_squeezed():return false
+	loaf_rebound_mode="FOLD" if is_squeezed() else "UNFOLD"
+	loaf_rebound_remaining=LOAF_REBOUND_SECONDS
+	if loaf_rebound_mode=="UNFOLD" and motion.grounded:_take_off(118.)
+	return true
+
+
+func tick_loaf_rebound(dt:float)->void:
+	if loaf_rebound_remaining<=0.:return
+	if (loaf_rebound_mode=="FOLD")!=is_squeezed():
+		loaf_rebound_remaining=0.
+	else:loaf_rebound_remaining=maxf(0.,loaf_rebound_remaining-dt)
+	if loaf_rebound_remaining<=0.:loaf_rebound_mode=""
+
+
+static func loaf_rebound_sample(mode:String,progress:float)->Vector2:
+	var t:=clampf(progress,0.,1.)
+	var wave:=cos(t*3.*PI)*pow(1.-t,2.)
+	if mode=="FOLD":
+		return Vector2(1.+.18*wave,1.-.12*absf(wave))
+	return Vector2(1.+.14*wave,1.-.26*wave)
+
+
+func loaf_rebound_scale()->Vector2:
+	if loaf_rebound_remaining<=0.:return Vector2.ONE
+	return loaf_rebound_sample(loaf_rebound_mode,1.-loaf_rebound_remaining/LOAF_REBOUND_SECONDS)
 
 
 func visual_squeeze_ratio(shown_size:float)->float:

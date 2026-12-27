@@ -305,7 +305,7 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		body.position = exit
 		_apply_transfer_size(body,size)
 		body.motion.reset_on_surface(exit,end.z)
-		body.refresh_squeeze()
+		body.apply_placement_headroom(body.placement_headroom(exit,end.z,body.body_size,true))
 		body.location_id = view._entity_location(exit)
 		body._sync_projection()
 		_flash = .22
@@ -324,19 +324,20 @@ func _arrival_size(body: Body, slot: int) -> float:
 	var exit_body_size := body._active_body_size(target)
 	if not body.valid_precise_size(target) or not is_equal_approx(exit_body_size,body.body_size*ratio):
 		return -1.0
-	if not _aperture_fits(body,slot,1.0) or not _aperture_fits(body,other,ratio):
-		return -1.0
 	var end := _points[other]
+	var dest_head:=body.placement_headroom(_planar(end),end.z,exit_body_size,true)
+	if not is_finite(dest_head) or not _aperture_fits(body,slot,1.0) or not _aperture_fits(body,other,ratio,dest_head):
+		return -1.0
 	var destination:=endpoint_location(other)
-	if endpoint_location(slot)!=body.location_id or destination.is_empty() or not _arrival_safe(body,_planar(end),end.z,ratio,0.0,destination):
+	if endpoint_location(slot)!=body.location_id or destination.is_empty() or not _arrival_safe(body,_planar(end),end.z,ratio,0.0,destination,true):
 		return -1.0
 	return target
 
 
-func _aperture_fits(body: Body, slot: int, relative_size: float) -> bool:
+func _aperture_fits(body: Body, slot: int, relative_size: float,head:=-1.) -> bool:
 	if body.foot_radius()*relative_size > MOUTH*_sizes[slot]*FIT_GRACE:
 		return false
-	return not _wall_ends[slot] or body.body_height()*relative_size <= PortalOptics.WALL_HEIGHT*.78*_sizes[slot]*FIT_GRACE
+	return not _wall_ends[slot] or (body.body_height()*relative_size if head<0. else head) <= PortalOptics.WALL_HEIGHT*.78*_sizes[slot]*FIT_GRACE
 
 
 func _apply_transfer_size(body: Body, target: float) -> void:
@@ -424,7 +425,7 @@ func _tick_route(dt: float) -> void:
 ## Landing in the mouth is a real new crossing. Once the player steers
 ## past the visible oval, ordinary ground contact wins and the loop ends.
 func _loop_on_landing(body: Body) -> bool:
-	if pair_mask() != 3:
+	if pair_mask() != 3 or body.squeeze_jammed():
 		return false
 	var slot: int = 1-int(_route["slot"])
 	var rim := _points[slot]
@@ -451,17 +452,23 @@ func _launch_floor_body(target: Vector3, size: float) -> void:
 	body.position = _planar(target)
 	_apply_transfer_size(body,size)
 	body.motion.reset_on_surface(body.position,target.z)
-	body.refresh_squeeze()
+	body.apply_placement_headroom(body.placement_headroom(body.position,target.z,body.body_size,true))
 	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"]
 	body.collision_layer = _route["layer"]
 	body.collision_mask = _route["mask"]
 	body.set_physics_process(_route["physics"])
 	body.show()
-	body.motion.add_impulse(FLOOR_LAUNCH_SPEED)
+	if not body.squeeze_jammed():body.motion.add_impulse(FLOOR_LAUNCH_SPEED)
 	body._sync_projection()
 	_finish_player_arrival(body,old_location,target)
 	_presentation.clear_split()
+	if body.squeeze_jammed():
+		var slot:int=_route["slot"]
+		_end_floor_flight()
+		_flash=.22
+		traversed.emit(slot)
+		return
 	_presentation.show_floor_vault(_mouth_screen(target),0.,.38 if near_pair else .19,_route["exit_size"])
 	phase = Phase.FLOOR_FLIGHT
 	elapsed = 0.0
@@ -522,7 +529,7 @@ func _restore_actor(arrived: bool) -> void:
 		return
 	body.position = _planar(anchor)
 	body.motion.reset_on_surface(body.position,anchor.z)
-	body.refresh_squeeze()
+	body.apply_placement_headroom(body.placement_headroom(body.position,anchor.z,body.body_size,arrived or body.is_squeezed()))
 	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"] if arrived else Vector2.ZERO
 	body.collision_layer = _route["layer"]
@@ -602,6 +609,7 @@ func _tick_other_routes(dt:float)->void:
 		body.position=_planar(anchor)
 		body.location_id=view._entity_location(body.position)
 		body.motion.reset_on_surface(body.position,anchor.z)
+		body.apply_placement_headroom(body.placement_headroom(body.position,anchor.z,body.body_size,arrived or body.is_squeezed()))
 		view.sync_location_recovery(body)
 		body.autonomous_destination=Vector2.INF
 		body.set_stowed(false)
@@ -618,7 +626,7 @@ func _tick_other_routes(dt:float)->void:
 
 func _find_return(body: Body, saved: Vector3, location:="",filter:=Callable(),clearance:=0.0) -> Vector3:
 	var permitted:=func(point:Vector2,height:float)->bool:
-		return (not filter.is_valid() or bool(filter.call(point))) and _arrival_safe(body,point,height,1.0,clearance,location)
+		return (not filter.is_valid() or bool(filter.call(point))) and _arrival_safe(body,point,height,1.0,clearance,location,body.is_squeezed())
 	if permitted.call(_planar(saved),saved.z):
 		return saved
 	for distance in [18.,34.,50.,64.]:
@@ -655,21 +663,22 @@ func _eligible(body: Body) -> bool:
 		and not body.is_attached() and not body.has_passenger()
 
 
-func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0, clearance := 0.0, destination_location:="") -> bool:
+func _arrival_safe(body: Body, point: Vector2, height: float, ratio := 1.0, clearance := 0.0, destination_location:="",allow_compression:=false) -> bool:
 	var support := body.motion
 	if not is_equal_approx(ratio,1.0):
 		support = Body.ElevationMotion.new()
 		support.safe_margin = body.support_margin_for_size(body.body_size*ratio)
+	var head:=body.placement_headroom(point,height,body.body_size*ratio,allow_compression)
 	var expected:String=body.get_world_location_id() if destination_location.is_empty() else destination_location
 	if not view.route.locations.has(expected) or expected != view._entity_location(point) \
 			or not support._has_support(point,height,view._decks,true) or not body._is_dry(point,height) \
-			or not body.fits_walls_at(point,height,body.foot_radius()*ratio):
+			or not is_finite(head):
 		return false
 	for id: String in view.entities.list_ids():
 		var other := view.entities.get_entity(id) as Body
 		if other != null and other != body and not other.stowed and not other.ghost_phased \
 				and height < other.motion.elevation + other.body_height() \
-				and other.motion.elevation < height + (body.body_size*Body.BODY_HEIGHT if body.is_squeezed() else body.body_height())*ratio \
+				and other.motion.elevation < height + head \
 				and other.position.distance_to(point) < other.foot_radius() + body.foot_radius()*ratio+clearance:
 			return false
 	return true

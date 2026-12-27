@@ -1,6 +1,7 @@
 extends Node2D
 ## Presentation of a transaction controlled by MeadowLeiaCapsule. The
 ## projection is never a second creature and has no collision or input.
+const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
 const LID = preload("res://scripts/meadows/meadow_capsule_lid.gdshader")
 const GOLD := Color("#ffc563")
 const AMBER := Color("#ef9251")
@@ -11,6 +12,11 @@ var ball := Sprite2D.new()
 var shell_material := ShaderMaterial.new()
 var _side := 1.0
 var echo: Sprite2D
+var target_echo:Sprite2D
+var target_pose_frame:=Transform2D.IDENTITY
+var target_head:=0.
+var target_fold:=false
+var shape_blend:=0.
 var artist: Sprite2D
 var shadow_echo: Sprite2D
 var _real_shadow: Sprite2D
@@ -119,6 +125,45 @@ func project(visual: Sprite2D, hide_original: bool, contact_shadow: Sprite2D = n
 		echo.hide()
 
 
+# Optional second pose for a shape-changing release. Both projections
+# share the same actual body, ball, ground location, and render clock.
+func project_destination(spec:Dictionary,head:float,source_foot:Vector2,old_head:float)->void:
+	if not is_instance_valid(artist) or not is_instance_valid(echo):return
+	target_echo=Sprite2D.new()
+	target_echo.texture_filter=artist.texture_filter
+	target_echo.centered=artist.centered
+	target_echo.texture=spec.get("texture",artist.texture)
+	target_echo.material=spec.get("material",artist.material)
+	target_echo.offset=spec.get("offset",artist.offset)
+	target_echo.region_enabled=spec.get("region_enabled",artist.region_enabled)
+	target_echo.region_rect=spec.get("region_rect",artist.region_rect)
+	target_echo.region_filter_clip_enabled=artist.region_filter_clip_enabled
+	if spec.is_empty():
+		target_echo.hframes=artist.hframes
+		target_echo.vframes=artist.vframes
+		target_echo.frame=artist.frame
+	target_echo.flip_h=spec.get("flip_h",artist.flip_h)
+	target_echo.flip_v=artist.flip_v
+	target_echo.self_modulate=spec.get("tint",artist.self_modulate)
+	add_child(target_echo)
+	target_echo.top_level=true
+	target_echo.z_index=echo.z_index
+	target_echo.hide()
+	target_head=head
+	target_fold=head<old_head
+	if not spec.is_empty():
+		var parent_frame:Transform2D=artist.get_parent().global_transform
+		parent_frame.origin=Vector2.ZERO
+		target_pose_frame=parent_frame*Transform2D(0.,spec.scale,0.,spec.origin)
+	else:
+		# Generic species with no special cel still share the envelope.
+		target_pose_frame=artist.global_transform
+		var ratio:=head/maxf(.01,old_head)
+		target_pose_frame.origin-=source_foot
+		target_pose_frame.origin.y*=ratio
+		target_pose_frame.y*=ratio
+
+
 func _exit_tree() -> void:
 	restore_art()
 
@@ -134,6 +179,7 @@ func restore_art() -> void:
 		shadow_echo.hide()
 	if is_instance_valid(echo):
 		echo.hide()
+	if is_instance_valid(target_echo):target_echo.hide()
 
 
 func exchange(ball_center: Vector2, creature_frame: Transform2D, creature_center: Vector2,
@@ -171,8 +217,29 @@ func exchange(ball_center: Vector2, creature_frame: Transform2D, creature_center
 		echo.global_transform = base
 		var shine := pow(inward, 1.6) * charge
 		echo.modulate = Color.WHITE.lerp(Color("#ffd28d"), shine * .39)
-		echo.modulate.a = 1.0 - _soft_progress((inward - .72) / .28)
-		echo.visible = true
+		var opacity:=1.0-_soft_progress((inward-.72)/.28)
+		shape_blend=_soft_progress((t-.36)/.30) if releasing and is_instance_valid(target_echo) else 0.
+		echo.modulate.a=opacity*(1.-shape_blend)
+		echo.visible=shape_blend<.999
+		if releasing and is_instance_valid(target_echo):
+			# Anticipate the very same recoil that the live creature
+			# starts with, so the echo-to-body handoff is continuous.
+			var anticipation:=_soft_progress((t-.75)/.25)
+			var recoil:=Vector2.ONE.lerp(Body.loaf_rebound_sample("FOLD" if target_fold else "UNFOLD",0.),anticipation)
+			var final_frame:=target_pose_frame.scaled(recoil)
+			final_frame.origin+=ground
+			var final_center:=ground-Vector2(0,target_head*.52)
+			var local_center:=final_center-position
+			var final_lift:=minf(21.,local_center.distance_to(_sink)*.35)
+			var final_arc:=local_center.lerp(_sink,inward)+Vector2(0,-final_lift*sin(inward*PI))
+			var final_base:=final_frame
+			final_base.origin=Vector2.ZERO
+			final_base=final_base.scaled(Vector2.ONE*size)
+			final_base.origin=position+final_arc-final_base.basis_xform(final_frame.affine_inverse()*final_center)
+			target_echo.global_transform=final_base
+			target_echo.modulate=Color.WHITE.lerp(Color("#ffd28d"),shine*.39)
+			target_echo.modulate.a=opacity*shape_blend
+			target_echo.visible=shape_blend>0.
 		if is_instance_valid(shadow_echo):
 			# Move the soft ground contact with the pet, rather than leaving
 			# the physical body's shadow behind until storage commits.

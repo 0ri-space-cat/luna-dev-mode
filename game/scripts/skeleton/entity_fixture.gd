@@ -213,6 +213,7 @@ func make_snapshot() -> Dictionary:
 			if body.voluntary_rest:data["voluntary_rest"]=true
 		if body.record.category=="player" and body.hidden_bridge_confident:data["hidden_bridge_confident"]=true
 		if body.is_squeezed():data["squeeze_height"]=body.squeeze_height
+		if body.loaf_rebound_remaining>0.:data["loaf_rebound"]={"mode":body.loaf_rebound_mode,"remaining":body.loaf_rebound_remaining}
 		if body.get_parameter("alive") and not body.electric_charge.is_empty():
 			data["electric_charge"] = body.electric_charge.duplicate(true)
 		if not body.thermal_state.is_empty() and Thermal.valid_state(body.thermal_state, body):
@@ -329,6 +330,13 @@ func _build_saved_entity(state: Variant, version: int) -> EntityBody:
 		if not body.is_squeezed() or body.body_height()<body.body_size*ElevationBody.BODY_HEIGHT*ElevationBody.MIN_SQUEEZE_RATIO-.01 or not is_finite(gap) or not is_equal_approx(gap,body.squeeze_height):
 			body.free()
 			return null
+	if state.has("loaf_rebound"):
+		var rebound:Variant=state.loaf_rebound
+		if not rebound is Dictionary or rebound.size()!=2 or rebound.get("mode") not in ["FOLD","UNFOLD"] or (rebound.mode=="FOLD")!=body.is_squeezed() or not _valid_effect_duration(rebound.get("remaining"),ElevationBody.LOAF_REBOUND_SECONDS) or float(rebound.remaining)<=0.:
+			body.free()
+			return null
+		body.loaf_rebound_mode=rebound.mode
+		body.loaf_rebound_remaining=float(rebound.remaining)
 	if body != null and body.record.category in ["food", "drink"]:
 		var food: Variant = state.get("food")
 		if not food is Dictionary:

@@ -3894,17 +3894,23 @@ func _step_item_landings() -> void:
 				notebook.on_item_landed(body)
 
 
-func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX, origin:EntityBody=null) -> bool:
+func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX, origin:EntityBody=null,planned_head:=-1.) -> bool:
 	if origin==null:origin=actor
-	if not point.is_finite() or not spatial.contains(point) or origin.position.distance_to(point) > reach_limit \
+	if not is_instance_valid(body) or not is_instance_valid(origin) or not point.is_finite():return false
+	var fits:=body.fits_walls_at(point,height,body.foot_radius()) if planned_head<0. else ElevationBody.clears_walls(point,height,body.foot_radius(),body.walls,planned_head)
+	if not spatial.contains(point) or origin.position.distance_to(point) > reach_limit \
 		or not body.motion._has_support(point, height, _decks, true) or not body._is_dry(point, height) \
-		or not body.fits_walls_at(point, height, body.foot_radius()) or not origin._clear_step(point, height):
+		or not fits or not origin._clear_step(point, height):
 		return false
 	for id in entities.list_ids():
 		var other := entities.get_entity(id) as EntityBody
-		if other != body and not other.stowed and (absf(other.motion.elevation-height)<other.body_height() or (body.is_squeezed() and height<other.motion.elevation+other.body_height() and other.motion.elevation<height+body.body_size*body.BODY_HEIGHT)) \
-			and other.position.distance_to(point) < other.foot_radius() + body.foot_radius():
-			return false
+		if not is_instance_valid(other) or other==body or other.stowed:continue
+		var vertical_overlap:=absf(other.motion.elevation-height)<other.body_height()
+		if planned_head>=0.:
+			vertical_overlap=height<other.motion.elevation+other.body_height() and other.motion.elevation<height+planned_head
+		elif body.is_squeezed():
+			vertical_overlap=vertical_overlap or (height<other.motion.elevation+other.body_height() and other.motion.elevation<height+body.body_size*body.BODY_HEIGHT)
+		if vertical_overlap and other.position.distance_to(point)<other.foot_radius()+body.foot_radius():return false
 	return true
 
 

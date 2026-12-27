@@ -314,6 +314,46 @@ func _physics_process(dt: float) -> void:
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 
+# Read-only descriptor used by the Pokeball echo. The real body, facing,
+# palette, and current art are untouched until the release commits.
+func capsule_pose_spec(head:float)->Dictionary:
+	var body:=get_parent() as EntityBody
+	var ratio:=clampf(head/(body.BODY_HEIGHT*body.body_size),body.MIN_SQUEEZE_RATIO,1.)
+	var custom:=ratio<.999 and loaf_art!=null
+	var tex:Texture2D=loaf_art if custom else cels[0]
+	var bounds:=loaf_content if custom and loaf_content.has_area() else (Rect2(Vector2.ZERO,tex.get_size()) if custom else Rect2(_bounds[0]))
+	var k:=visual_height*body.body_size/maxf(1.,bounds.size.y)
+	var draw_scale:=Vector2.ONE*k*ratio if custom else Vector2(k,k*ratio)
+	var draw_offset:Vector2
+	if custom:
+		var pin:=Vector2(bounds.get_center().x,bounds.end.y)
+		if _facing:pin.x=tex.get_width()-pin.x
+		draw_offset=tex.get_size()*.5-pin
+	else:
+		var contact:Vector2=contacts[0]
+		var anchor:Vector2=(Vector2(.5,.5)-contact)*bounds.size if region_enabled else tex.get_size()*.5-bounds.position-contact*bounds.size
+		draw_offset=Vector2(-anchor.x if _facing else anchor.x,anchor.y)
+	var m:=material.duplicate() as ShaderMaterial if material is ShaderMaterial else null
+	if is_instance_valid(m):
+		if not _coat_layers.is_empty():m.set_shader_parameter("coat_mask",loaf_mask if custom else coat_masks[0])
+		m.set_shader_parameter("ink_match",Vector3.ZERO)
+		m.set_shader_parameter("knockdown_grade",0)
+		if fox_motion:
+			for key in ["tail_amount","sniff","alarm","eyelid"]:m.set_shader_parameter(key,0.)
+	return {"texture":tex,"material":m,"scale":draw_scale,"offset":draw_offset,"region_enabled":region_enabled,"region_rect":Rect2(Vector2.ZERO,tex.get_size()) if custom else bounds,"flip_h":_facing,"origin":Vector2.ZERO,"tint":self_modulate*modulate}
+
+
+func sync_capsule_release_pose()->void:
+	var body:=get_parent() as EntityBody
+	if body.is_squeezed() and loaf_art!=null:
+		_present_loaf(body)
+	else:
+		if loaf_mouth_uv.is_finite():remove_meta(&"ability_mouth_uv")
+		_update_cel(0,body.motion.elevation)
+		pose="loaf" if body.is_squeezed() else "idle"
+		_sync_rest_contact(body,.35 if body.is_squeezed() else 0.)
+
+
 func _present_loaf(body:EntityBody)->void:
 	pose="loaf"
 	cel_index=0
@@ -340,7 +380,7 @@ func _present_loaf(body:EntityBody)->void:
 	var compressed_size:=_rendered_size*body.visual_squeeze_ratio(_rendered_size)
 	var content:=loaf_content if loaf_content.has_area() else Rect2(Vector2.ZERO,texture.get_size())
 	var k:=visual_height*compressed_size/content.size.y
-	scale=Vector2.ONE*k
+	scale=Vector2.ONE*k*body.loaf_rebound_scale()
 	var pin:=Vector2(content.get_center().x,content.end.y)
 	if flip_h:pin.x=texture.get_width()-pin.x
 	offset=texture.get_size()*.5-pin
@@ -375,6 +415,7 @@ func _present_knockdown(body:EntityBody) -> void:
 	var k:=visual_height*_rendered_size/float(Fall.BASIS[kind])
 	scale=Vector2.ONE*k*Fall.squash(body)
 	scale.y*=body.visual_squeeze_ratio(_rendered_size)
+	scale*=body.loaf_rebound_scale()
 	flip_h=Fall.side(body)<0.0
 	var dim:=texture.get_size()
 	var anchor:=Vector2(float(Fall.ANCHORS[kind][i]),1.0-2.0/dim.y)
@@ -701,6 +742,7 @@ func _update_cel(which: int,height: float) -> void:
 	scale = Vector2.ONE*k
 	var breath := 1.0 if not resting or _rest_frame < REST_CEL else 1.0 + .015 * sin(_sleep_clock*TAU/2.5)
 	scale.y *= breath*body.visual_squeeze_ratio(_rendered_size)
+	scale*=body.loaf_rebound_scale()
 	var rest_contact := Vector2(.51,.99)
 	if fox_motion and _rest_frame == REST_CEL:
 		rest_contact = Vector2(.53,.99)

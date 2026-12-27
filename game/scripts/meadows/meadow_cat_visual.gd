@@ -45,6 +45,7 @@ func _sync_body_projection() -> void:
 		offset=Vector2(.5-anchor,.5-(1.0-2.0/dim.y))*dim
 		scale=Vector2.ONE*(Art.SPAWN_CAT.get_height()*BASE_SCALE/float(Fall.BASIS["cat"]))*size_ratio*Fall.squash(body)
 		scale.y*=body.visual_squeeze_ratio(size_ratio)
+		scale*=body.loaf_rebound_scale()
 		position.y=-body.motion.elevation
 		if is_instance_valid(shadow): shadow.scale=SHADOW_SCALE*size_ratio*Vector2(1.45 if i==2 else 1.0,1.0)
 		return
@@ -57,6 +58,17 @@ func _sync_body_projection() -> void:
 	scale = Vector2.ONE * BASE_SCALE * size_ratio
 	var squash:=body.visual_squeeze_ratio(size_ratio)
 	scale.y*=squash
-	position.y = -FOOT_Y * size_ratio*squash - body.motion.elevation
+	var rebound:=body.loaf_rebound_scale()
+	scale*=rebound
+	position.y = -FOOT_Y * size_ratio*squash*rebound.y - body.motion.elevation
 	if is_instance_valid(shadow):
 		shadow.scale = SHADOW_SCALE * size_ratio
+
+func capsule_pose_spec(head:float)->Dictionary:
+	var body:=get_parent() as SkeletonElevationBody2D
+	var ratio:=clampf(head/(body.BODY_HEIGHT*body.body_size),body.MIN_SQUEEZE_RATIO,1.)
+	return {"texture":Art.SPAWN_CAT,"material":material,"scale":Vector2(1.,ratio)*BASE_SCALE*body.body_size,"offset":Vector2.ZERO,"region_enabled":false,"region_rect":Rect2(Vector2.ZERO,Art.SPAWN_CAT.get_size()),"flip_h":flip_h,"origin":Vector2(0.,-FOOT_Y*body.body_size*ratio),"tint":self_modulate*modulate}
+
+
+func sync_capsule_release_pose()->void:
+	_sync_body_projection()

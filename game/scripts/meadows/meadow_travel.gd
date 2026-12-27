@@ -46,9 +46,9 @@ static func move_near(view:Node, source:Body, destination:Body)->bool:
 			for i in 16:
 				var angle:=PI*(i%2)+TAU*floori(i*.5)/16.0
 				var point:=destination.position+Vector2.from_angle(angle)*(radius+extra)
-				if not portals._arrival_safe(source,point,height,1.0,clearance,location):continue
+				if not portals._arrival_safe(source,point,height,1.0,clearance,location,true):continue
 				if not destination._clear_step(point,height,source):continue
-				return _place(view,source,point,height,location)
+				return _place(view,source,point,height,location,true)
 	return false
 
 # A map pin is not a throw: distance and line of sight to the old
@@ -59,8 +59,8 @@ static func move_to_map_point(view:Node,source:Body,point:Vector2)->bool:
 	if not view.can_pick_advanced() or view.window_limit or not point.is_finite():return false
 	var portals=view.utility_artifacts.portals
 	var height:float=view.spatial.top_height(point)
-	if not portals._arrival_safe(source,point,height):return false
-	return _place(view,source,point,height)
+	if not portals._arrival_safe(source,point,height,1.0,0.0,"",true):return false
+	return _place(view,source,point,height,"",true)
 
 # Exact authored address, rather than a nearby body or a map pin.
 # Only currently materialized dry world geometry can receive a body; the
@@ -73,8 +73,8 @@ static func move_to_address(view:Node,source:Body,address:String,entry:="entry")
 	var point:Vector2=result.position
 	if not point.is_finite() or not view.spatial.contains(point) or view._entity_location(point)!=address:return false
 	var height:float=result.height
-	if not view.utility_artifacts.portals._arrival_safe(source,point,height,1.0,0.0,address):return false
-	return _place(view,source,point,height,address)
+	if not view.utility_artifacts.portals._arrival_safe(source,point,height,1.0,0.0,address,true):return false
+	return _place(view,source,point,height,address,true)
 
 # An absent player's Luna may walk through an actual authored threshold,
 # including new regions and elevated gates. This is NOT a free address
@@ -97,8 +97,9 @@ static func cross_autonomous_gate(view:Node,source:Body,door:String)->bool:
 	return false
 
 
-static func _place(view:Node,source:Body,point:Vector2,height:float,destination_location:="")->bool:
-	if not Body.clears_walls(point,height,source.foot_radius(),source.solid_slabs) or not source.motion.start_on_safe_support(point,height,source.surfaces):return false
+static func _place(view:Node,source:Body,point:Vector2,height:float,destination_location:="",allow_compression:=false)->bool:
+	var head:=source.placement_headroom(point,height,source.body_size,allow_compression)
+	if not is_finite(head) or not source.motion.start_on_safe_support(point,height,source.surfaces):return false
 	var previous:=source.location_id
 	view.utility_artifacts.portals.forget_traveler(source)
 	source.position=point
@@ -107,7 +108,7 @@ static func _place(view:Node,source:Body,point:Vector2,height:float,destination_
 	source._impulse_velocity=Vector2.ZERO
 	source.direction=Vector2.ZERO
 	source.autonomous_destination=Vector2.INF
-	source.refresh_squeeze()
+	source.apply_placement_headroom(head)
 	source._sync_projection()
 	if not destination_location.is_empty():
 		view.sync_location_recovery(source)
