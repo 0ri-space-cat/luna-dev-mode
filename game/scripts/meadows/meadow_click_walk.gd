@@ -104,9 +104,14 @@ func _supported_line(a:Vector2,b:Vector2,body:Body)->bool:
 
 func _plan(body:Body)->bool:
 	path.clear()
+	# A knowing player can point along the real hidden support in a straight
+	# line. But automated pathfinding must not reveal a winding secret route
+	# just because its invisible polygon happens to exist in the physics.
 	if _supported_line(body.position,destination,body) and body._clear_step(destination,_height):
 		path.append(destination)
 		return true
+	if not view._underside_figure_active:
+		_surfaces=_surfaces.filter(func(surface):return not surface.get("hidden_bridge",false))
 	var bounds:=Rect2()
 	for s in _surfaces:
 		var r:Rect2=s.bounds

@@ -14,6 +14,23 @@ var active:Dictionary={}
 func setup(owner:Node)->void:
 	world=owner
 
+# Exact same polygon contract for the visible underside and physical support.
+# Reject malformed, self-intersecting or degenerate authoring geometry.
+static func valid_outline(bounds:Rect2,points:PackedVector2Array)->bool:
+	if points.size()<3 or points.size()>64 or not bounds.has_area():return false
+	var seen:Dictionary={}
+	for i in points.size():
+		var p:Vector2=points[i]
+		if not p.is_finite() or not bounds.grow(.001).has_point(p) or seen.has(p):return false
+		if p.distance_to(points[(i+1)%points.size()])<.01:return false
+		seen[p]=true
+	for i in points.size():
+		for j in range(i+2,points.size()):
+			if i==0 and j==points.size()-1:continue
+			if Geometry2D.segment_intersects_segment(points[i],points[(i+1)%points.size()],points[j],points[(j+1)%points.size()])!=null:return false
+	return Geometry2D.triangulate_polygon(points).size()==3*(points.size()-2)
+
+
 func register_spec(spec:Dictionary)->bool:
 	var id:Variant=spec.get("id")
 	var scope:Variant=spec.get("location")
@@ -26,8 +43,13 @@ func register_spec(spec:Dictionary)->bool:
 	if not (height is int or height is float) or not is_finite(float(height)) or height<0.0 or height>1000.0:return false
 	for point:Vector2 in [bounds.position,bounds.position+Vector2(bounds.size.x-.001,0),bounds.end-Vector2(.001,.001),bounds.position+Vector2(0,bounds.size.y-.001)]:
 		if world._entity_location(point)!=scope:return false
-	var outline:=PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)])
+	var outline:Variant=spec.get("outline",PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]))
+	if not outline is PackedVector2Array or not valid_outline(bounds,outline):return false
+	outline=outline.duplicate()
 	var surface:Dictionary={"bounds":bounds,"height":float(height),"safe":rule=="ALWAYS","outline":outline,"observation_surface":id}
+	var hidden:Variant=spec.get("hidden_bridge",false)
+	if not hidden is bool or (hidden and rule!="ALWAYS"):return false
+	if hidden:surface.hidden_bridge=true
 	definitions[id]={"location":scope,"rule":rule,"surface":surface}
 	if rule=="ALWAYS":_set_solid(id,true,false)
 	return true

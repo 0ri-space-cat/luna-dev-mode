@@ -2,7 +2,7 @@ extends RefCounted
 ## Episode bank plans ordinary physical actions. No spawned punchline,
 ## teleport, hidden access grant, permanent emotion or fabricated scene.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
-const KINDS:Array[String]=["FOX_NAP","GIANT_DONUT","LIGHT_SECRET","TREE_REFUGE","SOLO_NAP"]
+const KINDS:Array[String]=["FOX_NAP","GIANT_DONUT","LIGHT_SECRET","TREE_REFUGE","FAR_BANK","SOLO_NAP"]
 const PACK_RADIUS:=125.0
 const SEARCH_RADIUS:=320.0
 const INVALID:=Vector2.INF
@@ -15,6 +15,10 @@ var donut_id:=""
 var gate:Dictionary={}
 var refuge:Dictionary={}
 var _refuge_air:=false
+var route_points:=PackedVector2Array()
+var route_height:=0.0
+var route_location:=""
+var _route_index:=0
 var failed:Array[String]=[]
 var _attempts:Dictionary={}
 var prefer_authored:=false
@@ -33,6 +37,9 @@ func begin(rng:RandomNumberGenerator)->void:
 	gate={}
 	refuge={}
 	_refuge_air=false
+	route_points.clear()
+	_route_index=0
+	route_location=""
 	failed.clear()
 	_attempts.clear()
 	prefer_authored=rng.randf()<.5
@@ -66,6 +73,8 @@ func complete(controller)->void:
 	elif outcome=="GIANT_DONUT":
 		var donut:Body=world.entities.get_entity(donut_id)
 		if not is_instance_valid(donut) or donut.stowed or donut.location_id!=actor.location_id or float(donut.get_parameter("size"))<1.4 or donut.position.distance_to(actor.position)>240.0:outcome=""
+	elif outcome=="FAR_BANK":
+		if route_points.is_empty() or actor.location_id!=route_location or not actor.motion.grounded or not is_equal_approx(actor.motion.elevation,route_height) or actor.position.distance_to(route_points[-1])>32.0:outcome=""
 	elif outcome=="TREE_REFUGE":
 		if refuge.is_empty() or not actor.motion.grounded or not is_equal_approx(actor.motion.elevation,float(refuge.height)):outcome=""
 	elif outcome=="SOLO_NAP" and not actor.get_parameter("asleep"):outcome=""
@@ -158,6 +167,63 @@ func _secret_plan(controller)->Dictionary:
 		distance=gap
 	return best
 
+# Walking a declared route is not permission to teleport to its endpoint.
+# Every leg must have continuous, permanent, actual support at the actor's
+# height, including the turns of a concave hidden bridge.
+func _route_leg_safe(actor:Body,from:Vector2,to:Vector2,height:float)->bool:
+	if actor.motion._support_exit(from,to,actor.surfaces)<1.0:return false
+	var count:=maxi(1,ceili(from.distance_to(to)/7.0))
+	for i in range(count+1):
+		var p:=from.lerp(to,float(i)/count)
+		if not actor.motion._has_support(p,height,actor.surfaces,true) or not actor._is_dry(p,height) or not actor.fits_walls_at(p,height,actor.foot_radius()):return false
+	return true
+
+func _far_bank_plan(controller)->Dictionary:
+	var actor:Body=controller.subject
+	var best:Dictionary={}
+	var distance:=200.0
+	for candidate:Dictionary in world.spatial.forward_paths_for(actor.location_id):
+		var height:float=candidate.height
+		var points:PackedVector2Array=candidate.points
+		if not is_equal_approx(height,actor.motion.elevation) or points.size()<2:continue
+		var gap:=actor.position.distance_to(points[0])
+		if gap>=distance or not controller._dry_path(points[0]) or not _route_leg_safe(actor,actor.position,points[0],height):continue
+		if not _is_safe(actor,points[-1],height):continue
+		var valid:=true
+		for i in range(1,points.size()):
+			if not _route_leg_safe(actor,points[i-1],points[i],height):
+				valid=false
+				break
+		if not valid:continue
+		best={"kind":"FAR_BANK","point":points[0],"route":points,"height":height,"location":actor.location_id}
+		distance=gap
+	return best
+
+func _far_bank_drive(controller,dt:float)->Dictionary:
+	var actor:Body=controller.subject
+	if route_points.is_empty() or actor.location_id!=route_location or not actor.motion.grounded or not is_equal_approx(actor.motion.elevation,route_height):
+		_fail()
+		return {}
+	while _route_index<route_points.size() and actor.position.distance_to(route_points[_route_index])<=5.0:
+		_route_index+=1
+	if _route_index==route_points.size():
+		if _is_safe(actor,actor.position,route_height,0.0):
+			outcome="FAR_BANK"
+			return {"drive":Vector2.ZERO}
+		_fail()
+		return {}
+	var next:=route_points[_route_index]
+	_stuck=_stuck+dt if actor.position.distance_to(_last)<.02 else 0.0
+	_last=actor.position
+	if controller.remaining<.7 or _stuck>1.0 or not _route_leg_safe(actor,actor.position,next,route_height):
+		_fail()
+		return {}
+	if not controller._dry_path(next):return {"drive":Vector2.ZERO}
+	# Correct the usual projected Y gait and approach the turning point
+	# gently so we don't cut through the invisible inside corner.
+	var offset:=next-actor.position
+	return {"drive":Vector2(offset.x,offset.y/.72).normalized()*minf(1.0,offset.length()/18.0)}
+
 func _threat_near(actor:Body)->bool:
 	for id:String in world.entities.list_ids():
 		var body:Body=world.entities.get_entity(id)
@@ -231,6 +297,7 @@ func _choose(controller)->void:
 	var procedural:Array[Dictionary]=[]
 	if "FOX_NAP" not in failed:authored.append(_fox_plan(controller))
 	if "LIGHT_SECRET" not in failed:authored.append(_secret_plan(controller))
+	if "FAR_BANK" not in failed:authored.append(_far_bank_plan(controller))
 	if "GIANT_DONUT" not in failed:procedural.append(_donut_plan(controller))
 	authored=authored.filter(func(row):return not row.is_empty())
 	procedural=procedural.filter(func(row):return not row.is_empty())
@@ -249,6 +316,11 @@ func _choose(controller)->void:
 	target=plan.point
 	donut_id=plan.get("id","")
 	gate=plan.get("gate",{})
+	if mode=="FAR_BANK":
+		route_points=plan.route.duplicate()
+		route_location=plan.location
+		route_height=plan.height
+		_route_index=0
 	_refresh=0.0
 	_last=controller.subject.position
 	_stuck=0.0
@@ -269,6 +341,9 @@ func _fail()->void:
 	gate={}
 	refuge={}
 	_refuge_air=false
+	route_points.clear()
+	_route_index=0
+	route_location=""
 
 func gate_arrived(kind:String)->void:
 	if kind=="LIGHT_SECRET" and mode=="LIGHT_SECRET":
@@ -322,12 +397,14 @@ func drive(controller,dt:float)->Dictionary:
 	var elapsed:float=controller.elapsed_world
 	if mode=="LIGHT_SECRET":return {} # Ordinary gate controller owns the walk and crossing.
 	if mode=="TREE_REFUGE":return _refuge_drive(controller,dt)
+	if mode=="FAR_BANK":return _far_bank_drive(controller,dt)
 	if not actor.motion.grounded:return {}
 	if mode.is_empty() and elapsed>=_next_scan and controller.remaining>9.0:
 		_next_scan=elapsed+1.5
 		_choose(controller)
 		if mode=="LIGHT_SECRET":return {}
 		if mode=="TREE_REFUGE":return _refuge_drive(controller,dt)
+		if mode=="FAR_BANK":return _far_bank_drive(controller,dt)
 	if mode in ["FOX_NAP","GIANT_DONUT"]:
 		_refresh-=dt
 		if _refresh<=0.0:

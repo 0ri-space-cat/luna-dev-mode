@@ -523,6 +523,8 @@ func _ready() -> void:
 		utility_artifacts.antimemetic.ensure_residents()
 		reset_camera_for_location()
 	observation_surfaces.setup(self)
+	for spec:Dictionary in spatial.hidden_bridge_specs():
+		if not observation_surfaces.register_spec(spec):push_error("Invalid registered hidden bridge: %s"%spec.id)
 	for spec:Dictionary in authored_observation_surfaces:
 		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
 	observation_surfaces.sync(false)

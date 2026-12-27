@@ -1,4 +1,5 @@
 extends RefCounted
+const ObservationSurfaces=preload("res://scripts/meadows/meadow_observation_surfaces.gd")
 ## Ordinary F6 spaces share one world plane, but not one implicit address.
 ## Special pockets deliberately have no ordinary spatial record.
 const Ground=preload("res://scripts/meadows/meadow_ground_contour.gd")
@@ -55,6 +56,8 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
 	var height_layers:Dictionary={}
+	var bridge_ids:Dictionary={}
+	var path_ids:Dictionary={}
 	for row in source:
 		if not row is Dictionary:return _fail("Invalid location row")
 		if not row.has("spatial"):
@@ -125,6 +128,53 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				if is_equal_approx(float(existing.height),float(raw_height)) and existing.point.is_equal_approx(at):return _fail("Ambiguous gate position "+id)
 			assigned_gates[gate.door]=true
 			region.gates.append({"door":gate.door,"point":at,"entry":entry,"height":float(raw_height),"forward":forward})
+		# Ordinary hidden bridges are permanent real top supports. Their
+		# only special presentation is the truthful outline in the underside.
+		var bridges:Variant=data.get("hidden_bridges",[])
+		if not bridges is Array or bridges.size()>32:return _fail("Invalid hidden bridges "+id)
+		region.hidden_bridges=[]
+		for bridge in bridges:
+			if not bridge is Dictionary or not bridge.keys().all(func(k):return k in ["id","outline","height"]):return _fail("Invalid hidden bridge "+id)
+			var identity:Variant=bridge.get("id")
+			var shape:Variant=bridge.get("outline")
+			var height:Variant=bridge.get("height")
+			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or bridge_ids.has(identity):return _fail("Invalid hidden bridge ID "+id)
+			if not _number(height,0.,180.) or not shape is Array or shape.size()<3 or shape.size()>64:return _fail("Invalid hidden bridge geometry "+identity)
+			var points:=PackedVector2Array()
+			for raw in shape:
+				var p:=_point(raw)
+				if not p.is_finite() or not region.bounds.grow(.001).has_point(p):return _fail("Bridge outside registered region "+identity)
+				points.append(p)
+			var bounds:=Rect2(points[0],Vector2.ZERO)
+			for p:Vector2 in points:bounds=bounds.expand(p)
+			if not ObservationSurfaces.valid_outline(bounds,points):return _fail("Malformed bridge outline "+identity)
+			bridge_ids[identity]=true
+			region.hidden_bridges.append({"id":identity,"location":id,"bounds":bounds,"outline":points,"height":float(height),"rule":"ALWAYS","hidden_bridge":true})
+		# Only intentionally chosen lightweight routes can be used in a
+		# FORWARD episode. The runtime verifies real live support on each leg.
+		var paths:Variant=data.get("forward_paths",[])
+		if not paths is Array or paths.size()>16:return _fail("Invalid autonomous path list "+id)
+		region.forward_paths=[]
+		for path in paths:
+			if not path is Dictionary or not path.keys().all(func(k):return k in ["id","height","points"]):return _fail("Invalid autonomous path "+id)
+			var path_id:Variant=path.get("id")
+			var raw_points:Variant=path.get("points")
+			var at_height:Variant=path.get("height")
+			if not path_id is String or not path_id.is_valid_identifier() or path_id.length()>96 or path_ids.has(path_id):return _fail("Invalid autonomous path ID "+id)
+			if not _number(at_height,0.,180.) or not raw_points is Array or raw_points.size()<2 or raw_points.size()>20:return _fail("Malformed autonomous path "+path_id)
+			var waypoints:=PackedVector2Array()
+			var length:=0.0
+			for raw in raw_points:
+				var p:=_point(raw)
+				if not p.is_finite() or not region.bounds.has_point(p):return _fail("Path outside registered region "+path_id)
+				if not waypoints.is_empty():
+					var leg:=p.distance_to(waypoints[-1])
+					if leg<10.0 or leg>400.0:return _fail("Invalid autonomous path leg "+path_id)
+					length+=leg
+				waypoints.append(p)
+			if length>1200.0 or not _dry_anchor(region,waypoints[0],float(at_height)) or not _dry_anchor(region,waypoints[-1],float(at_height)):return _fail("Path needs real dry banks "+path_id)
+			path_ids[path_id]=true
+			region.forward_paths.append({"id":path_id,"points":waypoints,"height":float(at_height)})
 		# Optional real refuges, e.g. a tree branch above a creature's
 		# approach. Both endpoints must already belong to authored geometry.
 		var refuges:Variant=data.get("forward_refuges",[])
@@ -364,6 +414,16 @@ func resolve_entry(router:RefCounted,location:String,access:=0,entry:="entry")->
 		return {"ok":false,"error":"UNMOUNTED_OR_UNSUPPORTED_ENTRY"}
 	result.height=float(heights[entry])
 	return result
+
+func hidden_bridge_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("hidden_bridges",[]))
+	return result.duplicate(true)
+
+
+func forward_paths_for(location:String)->Array:
+	return regions.get(location,{}).get("forward_paths",[]).duplicate(true)
+
 
 func forward_refuges_for(location:String)->Array:
 	return regions.get(location,{}).get("forward_refuges",[]).duplicate(true)
