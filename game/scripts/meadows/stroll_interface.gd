@@ -1037,6 +1037,7 @@ func external_camera_observes(bounds:Rect2,height:=0.0)->bool:
 func reset_camera_for_location() -> void:
 	if not is_instance_valid(utility_artifacts) or not is_instance_valid(actor):return
 	# Establish the location's limits and zoom before locking any shot.
+	utility_artifacts.clear_camera_target()
 	utility_artifacts.camera_locked=false
 	_update_camera()
 	var location:String=actor.get_world_location_id()
@@ -1051,8 +1052,14 @@ func reset_camera_for_location() -> void:
 	cam.force_update_scroll()
 
 
+func camera_subject()->EntityBody:
+	return utility_artifacts.camera_subject() if is_instance_valid(utility_artifacts) else actor
+
+
 func _update_camera() -> void:
 	if bag_traveler.active():return
+	# Even a fixed frame must release an unavailable observation target.
+	if is_instance_valid(utility_artifacts):utility_artifacts.camera_subject()
 	if is_instance_valid(white_void) and white_void.active:
 		white_void.update_camera()
 		return
@@ -1069,6 +1076,7 @@ func _update_camera() -> void:
 func return_to_luna() -> bool:
 	if player_life.active():return false
 	if is_instance_valid(white_void) and white_void.active:return white_void.leave()
+	if is_instance_valid(utility_artifacts):utility_artifacts.clear_camera_target()
 	if is_instance_valid(duplication_lake): duplication_lake.recover_original()
 	var returned := super.return_to_luna()
 	if returned and is_instance_valid(utility_artifacts):
@@ -1443,10 +1451,11 @@ func _hourglass_reachable()->bool:return _time_artifact_reachable("hourglass")
 
 func _open_time_target(id: String, point: Vector2) -> bool:
 	if not _time_target_allowed() or not point.is_finite(): return false
+	if id=="CAMERA" and (white_void.active or luna_door.in_room):return false
 	if id == "CLOCK":
 		if not _drag_id.is_empty() or hud.hit(point) != id: return false
-	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS"]:
-		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun","GRAVITY_COMPASS":"compass"}[id]
+	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA"]:
+		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun","GRAVITY_COMPASS":"compass","CAMERA":"camera"}[id]
 		if not _time_artifact_reachable(tool) or _showcase_tool_at(point)!=tool:return false
 		# A click on the real grounded artifact, not a HUD shortcut or drag.
 		if _drag_id!=DRAG_PREVIEW_PREFIX+tool or _drag_slot!=-1:return false
@@ -1813,6 +1822,18 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not is_instance_valid(actor) or actor.stowed: return
+	# Observation without the primary controlled Luna does not grant access
+	# to her inventory or tools. The other explicitly controlled bodies still
+	# receive normal movement and jumps. Return and pause stay available.
+	if _target.is_empty() and (actor.get_parameter("ai_enabled") or actor.get_parameter("control_source")!="PLAYER"):
+		if event is InputEventKey and event.pressed and not event.echo:
+			match _event_key(event):
+				KEY_HOME:return_to_luna()
+				KEY_ESCAPE:_pause_meadows()
+				KEY_SPACE:
+					if pause_world.mode.is_empty():apply_player_input(_keyboard_movement(),true)
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(reflected_cast) and event is InputEventKey and not event.echo:
 		var held_key:=_event_key(event)
 		if held_key==Controls.ITEM and not event.pressed and reflected_cast.end_potion_hold(_pointer_for_action()):
@@ -2257,6 +2278,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 	if id=="TIME_BUTTON" and _showcase_ground.has("time-button"):return _showcase_ground["time-button"]["icon"]
 	if id=="GRAVITY_GUN" and _showcase_ground.has("gravity-gun"):return _showcase_ground["gravity-gun"]["icon"]
 	if id=="GRAVITY_COMPASS" and _showcase_ground.has("compass"):return _showcase_ground["compass"]["icon"]
+	if id=="CAMERA" and _showcase_ground.has("camera"):return _showcase_ground["camera"]["icon"]
 	if is_instance_valid(duplication_lake):
 		var actual := duplication_lake.visual_for(id)
 		if is_instance_valid(actual): return actual
@@ -2407,6 +2429,11 @@ func target_schema(id: String) -> Dictionary:
 			for key in utility_artifacts.GRAVITY_GROUPS:
 				groups.append({"id":key,"label":key,"caption_ru":captions[key],"kind":"bool","value":utility_artifacts.gravity_groups[key]})
 			return {"title":"Гравитационный компас","tabs":{"Физика":groups}}
+		"CAMERA":
+			if not _time_artifact_reachable("camera"):return {}
+			return {"title":"Камера","tabs":{"Камера":[
+				{"id":"CAMERA_MODE","label":"CAMERA_MODE","caption_ru":"Режим камеры","kind":"enum","value":"LOCKED" if utility_artifacts.camera_locked else "FOLLOW","choices":[{"name":"FOLLOW","value":"FOLLOW"},{"name":"LOCKED","value":"LOCKED"}]},
+				{"id":"FOLLOW_TARGET","label":"FOLLOW_TARGET","caption_ru":"Цель наблюдения","kind":"enum","value":utility_artifacts.camera_target,"choices":utility_artifacts.camera_choices()}]}}
 		"BACKPACK":
 			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
 			capacity["decimal"] = _bag_capacity
@@ -2656,6 +2683,12 @@ func commit_target(id: String, values: Dictionary) -> bool:
 		if id in ["LUNA","PORTRAIT","HEALTH"] and not parameters.normalize("player",field,value).get("ok",false):
 			editor.reject_value(field, "Объект не принимает это значение.")
 			return false
+	if id=="CAMERA":
+		if not _time_artifact_reachable("camera") or not utility_artifacts.configure_camera(values.get("CAMERA_MODE","LOCKED" if utility_artifacts.camera_locked else "FOLLOW"),values.get("FOLLOW_TARGET",utility_artifacts.camera_target)):
+			editor.reject_value("FOLLOW_TARGET","Неверное значение.")
+			return false
+		close_target()
+		return true
 	for field in values:
 		if not _apply_field(id,field,values[field]):
 			editor.reject_value(field, "Не удалось изменить. Объект не принимает это значение.")
@@ -3443,6 +3476,8 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 			_open_time_target("GRAVITY_GUN",screen)
 		elif id=="compass":
 			_open_time_target("GRAVITY_COMPASS",screen)
+		elif id=="camera":
+			_open_time_target("CAMERA",screen)
 		elif id == LunaDoor.ID and is_instance_valid(luna_door):
 			if not _open_address_target(luna_door.addresses.ROOT,screen):luna_door.enter()
 		return

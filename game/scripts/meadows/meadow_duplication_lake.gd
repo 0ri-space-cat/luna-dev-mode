@@ -149,7 +149,7 @@ func update_camera() -> void:
 	# selected observer and clamp to the real painted reserve.
 	view.cam.zoom=Vector2.ONE*maxf(fit.x,fit.y)*1.14
 	var half: Vector2=view.get_viewport_rect().size/view.cam.zoom*.5
-	var anchor: Vector2=view.actor.position.lerp(Geometry.ART.get_center(),.22)-Vector2(0,170)
+	var anchor: Vector2=view.camera_subject().position.lerp(Geometry.ART.get_center(),.22)-Vector2(0,170)
 	# Camera lock belongs to the actual viewport even in this room.
 	# Establish a valid frame on entering, then never silently follow.
 	if entering or not view.utility_artifacts.camera_locked:
@@ -618,6 +618,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 		view._restore_ground_wand(previous.position,previous.motion.elevation)
 		view.fire.cancel_windup()
 	if not restoring:
+		if target!=previous:view.utility_artifacts.clear_camera_target()
 		if clone_acts.has(id):_cancel_clone_act(id,target)
 		if not target.set_parameter("ai_enabled",false) or not target.set_parameter("control_source","PLAYER"):return false
 		if not together:

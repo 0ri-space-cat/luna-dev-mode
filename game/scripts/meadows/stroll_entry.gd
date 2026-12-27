@@ -197,7 +197,8 @@ func _physics_process(dt: float) -> void:
 	# Outside the virtual frame the same visual belongs to the desktop.
 	# Do not sample player keys or update the parked actor/cel.
 	if not actor.stowed:
-		var travel := actor.position.distance_to(_prev)
+		var actual_delta:Vector2=actor.position-_prev
+		var travel := actual_delta.length()
 		_prev = actor.position
 		var movement := _route_input if _driven else _keyboard_movement()
 		movement = movement.limit_length()
@@ -216,8 +217,9 @@ func _physics_process(dt: float) -> void:
 		else:
 			var aim:Vector2=body.get_meta(&"module_aim",Vector2.ZERO)
 			if aim.y<-.25 and absf(aim.y)>=absf(aim.x)*.5:aim=Vector2.RIGHT if aim.x>=0 else Vector2.LEFT
-			moon.show_pose(movement, travel, body.sprinting, actor.motion.elevation,aim)
-			moon.advance_idle(_idle_visual_delta(dt,player_dt), movement.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded,_idle_blink_window())
+			var pose_input:=movement if body.accepts_player_input() else actual_delta.normalized()
+			moon.show_pose(pose_input, travel, body.sprinting, actor.motion.elevation,aim)
+			moon.advance_idle(_idle_visual_delta(dt,player_dt), pose_input.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded,_idle_blink_window())
 	_water_seconds += _ambient_delta(dt)
 	for fall in _fall_frames:
 		fall.frame = floori(fmod(_water_seconds,1.1) / 1.1 * 12.0)
@@ -240,16 +242,19 @@ func _idle_blink_window() -> float:return 1.0
 func _ambient_delta(dt: float) -> float:
 	return dt
 
+func camera_subject()->EntityBody:return actor
+
+
 func _update_camera() -> void:
 	var view := get_viewport_rect().size / cam.zoom
 	var half := view * 0.5
-	var anchor := actor.position.lerp(Vector2(640,360),0.18)
+	var body:=camera_subject()
+	var anchor := body.position.lerp(Vector2(640,360),0.18)
 	# Start from the old composition. Only move into the reserve when Luna
 	# approaches a frame edge. This keeps the center of the meadow unchanged.
 	var center := Vector2(
 		_camera_axis(anchor.x, half.x, 0.0, EXTENT.x),
 		_camera_axis(anchor.y - 88.0, half.y, 0.0, EXTENT.y))
-	var body := actor as EntityBody
 	var visual_size := maxf(1.0, minf(float(body.get_parameter("size")), 1.2))
 	var focal := body.position - Vector2(0, clampf(body.motion.elevation, 0.0, 40.0))
 	center.x = clampf(center.x, focal.x + CAMERA_SIDE_MARGIN * visual_size - half.x,

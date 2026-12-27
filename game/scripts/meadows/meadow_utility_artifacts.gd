@@ -71,6 +71,70 @@ var rewind_motion := MotionRewind.new()
 var time_forward:=preload("res://scripts/meadows/meadow_time_forward.gd").new()
 var time_direction:="REWIND"
 var camera_locked := false
+var camera_target := ""
+# Only restore autonomy that the camera itself changed. Explicit multi-body
+# assignments remain independent of observation.
+var camera_released_luna := false
+
+func _camera_candidate(id:String)->Body:
+	var body:=view.entities.get_entity(id) as Body
+	if not is_instance_valid(body) or body==view.actor or body.stowed or body.is_queued_for_deletion() or not body.get_parameter("alive") or not view._hack_body_visible(body):return null
+	if body.get_world_location_id()!=view.actor.get_world_location_id():return null
+	return body
+
+func camera_choices()->Array:
+	var choices:Array=[{"name":"Луна","value":""}]
+	for id:String in view.entities.list_ids():
+		var body:=_camera_candidate(id)
+		if body==null:continue
+		if id!=camera_target and not view.external_camera_observes(Rect2(body.position-Vector2.ONE*body.foot_radius(),Vector2.ONE*body.foot_radius()*2.),body.motion.elevation):continue
+		choices.append({"name":body.record.display_name+" · "+id,"value":id})
+	return choices
+
+func _restore_camera_control()->void:
+	if camera_released_luna and is_instance_valid(view.actor):
+		view.actor.set_parameter("ai_enabled",false)
+	camera_released_luna=false
+
+func _reconcile_camera_control()->void:
+	if camera_locked or camera_target.is_empty():
+		_restore_camera_control()
+		return
+	if camera_released_luna or not view.actor.accepts_player_input():return
+	for id:String in view.entities.list_ids():
+		var body:=view.entities.get_entity(id) as Body
+		if is_instance_valid(body) and body!=view.actor and body.accepts_player_input():return
+	camera_released_luna=view.actor.set_parameter("ai_enabled",true)
+	view.actor.direction=Vector2.ZERO
+
+func camera_subject()->Body:
+	if camera_target.is_empty():return view.actor
+	var body:=_camera_candidate(camera_target)
+	if body==null:
+		camera_target=""
+		_restore_camera_control()
+		return view.actor
+	return body
+
+func configure_camera(mode:Variant,target:Variant)->bool:
+	if not mode is String or mode not in ["FOLLOW","LOCKED"] or not target is String:return false
+	if not camera_choices().any(func(choice):return choice.value==target):return false
+	if mode=="LOCKED" and not camera_locked:
+		view.cam.force_update_scroll()
+		view.cam.position=view.cam.get_screen_center_position()
+		view._clear_fox_tremor()
+	camera_locked=mode=="LOCKED"
+	camera_target=target
+	_reconcile_camera_control()
+	if is_instance_valid(view.meta_host):view.meta_host.invalidate_frame_crossing()
+	view._update_camera()
+	view.cam.reset_smoothing()
+	return true
+
+func clear_camera_target()->void:
+	camera_target=""
+	_restore_camera_control()
+
 var gravity_index := 0
 # Mutually exclusive physical categories; the current player's body has
 # priority, awakened objects follow their actual living state.
@@ -447,6 +511,7 @@ func toggle_camera() -> bool:
 			or not view._can_use_scene_controls() or has_window():
 		return false
 	camera_locked = not camera_locked
+	_reconcile_camera_control()
 	if is_instance_valid(view.meta_host):view.meta_host.invalidate_frame_crossing()
 	camera_change = .36
 	if camera_locked:
@@ -460,6 +525,7 @@ func toggle_camera() -> bool:
 
 
 func return_camera() -> void:
+	clear_camera_target()
 	if is_instance_valid(view.meta_host):view.meta_host.invalidate_frame_crossing()
 	camera_locked = false
 	camera_change = 0.0

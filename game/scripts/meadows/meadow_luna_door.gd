@@ -175,6 +175,7 @@ func enter(restoring := false) -> bool:
 	# A valid real return footpoint is required before committing the trip.
 	if not _safe_home(view.actor.position,view.actor.motion.elevation):
 		return false
+	if not restoring:view.utility_artifacts.clear_camera_target()
 	var item := ground_door()
 	_home_icon = item["icon"]
 	_home_texture = _home_icon.texture

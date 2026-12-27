@@ -136,6 +136,7 @@ static func make(w: Node) -> Dictionary:
 		"summon_serial":u.summons.serial,"summon_id":u.summons.live_id,
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
 		"gravity":u.gravity_index,"gravity_groups":u.gravity_groups.duplicate(),"dinosaur_cooldowns":u.antimemetic.snapshot_cooldowns(),"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
+		"camera_target":u.camera_target if room.is_empty() else "", "camera_released_luna":u.camera_released_luna if room.is_empty() else false,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"address_doors":w.luna_door.addresses.snapshot(),"portals":portals,
 		"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
@@ -155,6 +156,8 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if d.has("sight_awakened") or d.has("see_invisible"):
 		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
 	elif not d.get("lantern") is bool: return false
+	if not d.get("camera_target","") is String or not d.get("camera_released_luna",false) is bool:return false
+	if d.get("camera_released_luna",false) and (d.get("camera_target","").is_empty() or d.camera_locked):return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
 	if not d.get("dinosaur_cooldowns",{}) is Dictionary:return false
 	if not d.get("observation_surfaces",[]) is Array or not d.get("observation_gates",{}) is Dictionary or not d.get("address_doors",{}) is Dictionary:return false
@@ -514,6 +517,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u.camera_locked=d.camera_locked
 	if not w.access.set_wand_mode(d.get("wand_mode","DEVELOPER" if w.developer_demo else "PLAYFUL")): return false
 	if not w.duplication_lake.restore(d.get("duplication_lake",{})): return false
+	u.camera_target=d.get("camera_target","")
+	u.camera_released_luna=d.get("camera_released_luna",false)
+	if u.camera_released_luna and not w.actor.get_parameter("ai_enabled"):return false
+	u.camera_subject()
 	if not w.game_mode.restore(d.get("game_mode",GameMode.ADVENTURE)):return false
 	u.time_forward.stop()
 	u.time_direction=d.get("time_direction","REWIND")
