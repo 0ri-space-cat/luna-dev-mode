@@ -130,6 +130,13 @@ func _mount_region_geometry(id:String)->void:
 		var top:Dictionary={"bounds":wall.bounds,"height":wall.height}
 		_decks.append(top)
 		_surfaces.append(top)
+	# One-way decks do not create a planar collider or replace the lower
+	# ground/water. Existing falling, grounding, portals, and saves all look
+	# at these same top-surface records.
+	for platform:Dictionary in region.get("platforms",[]):
+		var top:Dictionary=platform.duplicate()
+		_decks.append(top)
+		_surfaces.append(top)
 	for water:Dictionary in region.water:
 		_water_volumes.append(WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag))
 
