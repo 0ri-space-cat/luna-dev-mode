@@ -25,6 +25,7 @@ var _warm_frames:=0
 var _source_hidden:=false
 var _source_tint:=Color.WHITE
 var _registration_px:=0.0
+var _preserve_colors:=false
 
 func _init()->void:
 	rng.randomize()
@@ -77,11 +78,12 @@ func present(target:Sprite2D,dt:float)->void:
 		overlay.position+=local_jump
 
 # An authorized real anomaly can start the very same burst at contact.
-func trigger(target:Sprite2D,registration_px:=0.0)->void:
+func trigger(target:Sprite2D,registration_px:=0.0,preserve_colors:=false)->void:
 	clear()
 	if not is_instance_valid(target) or target.texture==null or not target.is_visible_in_tree():return
 	art=target
 	_registration_px=clampf(registration_px,0.,4.)
+	_preserve_colors=preserve_colors
 	_prepare()
 
 func _prepare()->void:
@@ -113,6 +115,7 @@ func _prepare()->void:
 	material.set_shader_parameter("sprite_tex",capture.get_texture())
 	material.set_shader_parameter("layout",rng.randf_range(1.,170.))
 	material.set_shader_parameter("strength",strength)
+	material.set_shader_parameter("preserve_colors",_preserve_colors)
 	material.set_shader_parameter("phase",-1.)
 	overlay.material=material
 	_sync_capture()
@@ -196,3 +199,4 @@ func clear()->void:
 	remaining_delay=0.
 	strength=0.
 	_registration_px=0.
+	_preserve_colors=false

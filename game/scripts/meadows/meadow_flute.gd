@@ -159,7 +159,7 @@ func perform_ground(source:Dictionary)->bool:
 		var animal:=view.entities.get_entity(id) as Body
 		if not is_instance_valid(animal) or animal==view.actor or animal.stowed or animal.record.category not in CREATURES or not animal.get_parameter("alive") or animal.is_attached() or animal.has_passenger():continue
 		if view.rift.ground_line(source,animal.position,animal.motion.elevation,HEARING) and animal.try_fall_asleep(30.):
-			view.rift.affected_body(animal.entity_id)
+			view.rift.affected_body(animal.entity_id,true)
 			heard=true
 	return heard
 

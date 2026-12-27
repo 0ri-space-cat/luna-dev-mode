@@ -677,7 +677,7 @@ func _tick_other_routes(dt:float)->void:
 		_travelers[token]={"point":body.position,"height":body.motion.elevation,"latched":true}
 		if arrived:
 			_flash=.22
-			if trip.get("rift_open",false):view.rift.affected_body(body.entity_id)
+			if trip.get("rift_open",false):view.rift.affected_body(body.entity_id,true)
 			traversed.emit(slot)
 
 func _find_return(body: Body, saved: Vector3, location:="",filter:=Callable(),clearance:=0.0) -> Vector3:

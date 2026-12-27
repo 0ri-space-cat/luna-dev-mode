@@ -6,6 +6,7 @@ uniform sampler2D sprite_tex : filter_linear,repeat_disable;
 uniform float phase=-1.0;
 uniform float layout=1.0;
 uniform float strength=.55;
+uniform bool preserve_colors=false;
 float hash(float n){return fract(sin(n*127.1+layout*79.3)*43758.5453);}
 vec4 shape(vec2 p){
 	if(min(p.x,p.y)<0.0||max(p.x,p.y)>1.0)return vec4(0.0);
@@ -54,6 +55,7 @@ void fragment(){
 		light*=row_mix;
 		vec3 inner=mix(source.rgb,light,peak*0.94);
 		inner=mix(inner,light,0.38*e);
+		if(preserve_colors)inner=mix(source.rgb,core.rgb,0.13*core.a);
 		float magdist=(0.013+0.025*pow(sin(p*17.0),2.0))*mix(.82,1.15,clamp((strength-.42)/.22,0.,1.));
 		vec2 off=vec2(-magdist,0.017)*ghost;
 		float ma=shape(uv-off).a*ghost*0.94;

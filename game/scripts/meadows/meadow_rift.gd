@@ -473,6 +473,12 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			row.gravity_active=true
 			# Two full lift/fall arcs, never random permanent compass setting.
 			row.lift_remaining=.40 if phase%2==0 else 0.
+			if phase%2==0:
+				for identity:String in world.entities.list_ids():
+					var body:Body=world.entities.get_entity(identity) as Body
+					if not is_instance_valid(body) or body.stowed or not body.get_parameter("alive") or body.record.category not in ["player","fox","turtle","cat"]:continue
+					if world._entity_location(body.position)==source.location and world.get_viewport_rect().grow(12.).has_point(world.get_viewport().get_canvas_transform()*(body.position-Vector2(0,body.motion.elevation))):
+						affected_body(identity,true)
 			delay=.40 if phase%2==0 else 1.18
 			u.compass_feedback=1.25
 		"gravity-gun":
@@ -649,7 +655,7 @@ func _remote_ground_chaos(row:Dictionary,source:Dictionary,phase:=-1)->bool:
 		candidates.sort_custom(func(a:Body,b:Body):return a.position.x<b.position.x if phase==1 else a.position.x>b.position.x)
 	for body in candidates:
 		if world.remote.corrupted_ground_color(body,source):
-			affected_body(body.entity_id)
+			affected_body(body.entity_id,true)
 			return true
 	return false
 
@@ -671,7 +677,7 @@ func _capsule_ground_chaos(row:Dictionary,source:Dictionary)->bool:
 		return false
 	for body in _nearby(row,source):
 		if capsule.use_ground(source,body,Vector2.INF):
-			affected_body(body.entity_id)
+			affected_body(body.entity_id,true)
 			return true
 	return false
 
@@ -1083,7 +1089,7 @@ func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 		var impulse:Vector2=(desired-body._impulse_velocity).limit_length(460.)*minf(mass,2.4)
 		var vertical:=lerpf(58.,105.,_rand(row))*minf(mass,2.4) if spread else lerpf(23.,45.,_rand(row))*minf(mass,2.4)
 		if body.apply_impulse(impulse,vertical):
-			affected_body(body.entity_id)
+			affected_body(body.entity_id,true)
 			fired=true
 	# Artifacts have their own physical identities, not Entity records.
 	# Inert carried tools and the anchored door cannot become targets.
@@ -1154,19 +1160,19 @@ func tick(dt:float)->void:
 		elif row.has("sequence"):row.delay=.22 # Retry a briefly busy physical emitter, preserving the phase.
 		if world.history_jump_pending:break
 
-func affected_body(identity:String)->void:
+func affected_body(identity:String,preserve_colors:=false)->void:
 	var art:Sprite2D=world.moon._sprite if world.actor.entity_id==identity else world._visual_for_target(identity)
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return
 	_affected_bursts[body_key(identity)]=true
-	_trigger_burst(body_key(identity),art)
+	_trigger_burst(body_key(identity),art,preserve_colors and not states.has(body_key(identity)))
 
-func _trigger_burst(key:String,art:Sprite2D)->void:
+func _trigger_burst(key:String,art:Sprite2D,preserve_colors:=false)->void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return
 	if not _bursts.has(key):_bursts[key]=Glitch.new()
 	var burst:Glitch=_bursts[key]
 	if burst.art==art and (burst.duration>0. or burst._warm_frames>0):return
 	if art.self_modulate.a<=.01:return
-	burst.trigger(art,2.6)
+	burst.trigger(art,2.6,preserve_colors)
 
 func _state_burst(key:String,art:Sprite2D,row:Dictionary)->void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return
