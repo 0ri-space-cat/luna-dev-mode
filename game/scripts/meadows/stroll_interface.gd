@@ -838,6 +838,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(utility_artifacts):utility_artifacts.reconcile_pull()
 	player_life.tick(dt)
 	if player_life.terminal:return
 	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.reconcile()
@@ -1810,6 +1811,7 @@ func _notification(what: int) -> void:
 		_tab_clock = -1.0
 		if is_instance_valid(utility_artifacts):
 			utility_artifacts.capsule.cancel_throw()
+			utility_artifacts.cancel_pull()
 			utility_artifacts.reality_stamp.cancel_flight_input()
 		if is_instance_valid(flute): flute.cancel()
 
@@ -1822,6 +1824,10 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	# Release must win even if a modal panel acquired input during the hold.
+	if is_instance_valid(utility_artifacts) and utility_artifacts.pull_pointer(event):
+		get_viewport().set_input_as_handled()
+		return
 	if player_life.active():return # The death menu owns its own input.
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
 		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_ESCAPE:
@@ -2154,6 +2160,7 @@ func _pause_meadows() -> void:
 	_tab_clock = -1.0
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.capsule.cancel_throw()
+		utility_artifacts.cancel_pull()
 	apply_player_input(Vector2.ZERO)
 	get_tree().paused = true
 	_pause_menu.open_pause()
@@ -2865,7 +2872,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
 		if not keyboard and is_instance_valid(utility_artifacts) \
 				and (utility_artifacts.press_time_button() or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() \
-				or utility_artifacts.pull_item(screen)):
+				or utility_artifacts.pull_item(screen,true)):
 			return true
 		return false # Wand casts route through Q, never a world click.
 	var id: String = backpack.items[slot]
@@ -4211,7 +4218,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false) -> bool:
 	if player_life.active() and not allow_death:return false
-	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
+	if is_instance_valid(utility_artifacts) and (utility_artifacts.time_forward.active() or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false
@@ -4223,6 +4230,7 @@ func save_meadow_profile() -> bool:
 
 func restore_meadow_profile(data: Dictionary) -> bool:
 	if bag_traveler.busy() or player_life.active():return false
+	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pull()
 	return MeadowProfile.restore(self,data)
 
 func _save_from_menu() -> void:

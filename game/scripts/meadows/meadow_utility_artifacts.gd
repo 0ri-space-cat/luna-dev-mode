@@ -159,6 +159,14 @@ var camera_change := 0.0
 const DEFAULT_REVERSE_THRESHOLD:=3.0
 var reverse_pull_threshold:=DEFAULT_REVERSE_THRESHOLD
 var _pull_cooldown := 0.0
+# The hold is a transient input lease, never another entity or stored tool.
+var _pull_body: Body
+var _pull_actor: Body
+var _pull_room := ""
+var _pull_reverse := false
+var _pull_pointer := Vector2.ZERO
+var _pull_age := 0.0
+var _pull_fx_timer := 0.0
 var _scanner_hud_visible := true
 var _qa_preview := ""
 
@@ -345,6 +353,7 @@ func physics_tick(dt: float) -> void:
 			# The hidden hourglass field controls only the player exemption.
 			body.world_motion_scale = view.world_clock.luna_scale() if body == view.actor else pace
 			body.world_gravity_multiplier = gravity_for(gravity_group(body))
+	_tick_pull(dt)
 
 
 func open_field_guide() -> bool:
@@ -557,41 +566,158 @@ func _pull_target(screen:Vector2,actor:Body)->Body:
 	return closest
 
 
-func pull_item(screen: Vector2) -> bool:
+func pull_held() -> bool:
+	return is_instance_valid(_pull_body)
+
+
+func cancel_pull() -> void:
+	_pull_body = null
+	_pull_actor = null
+	_pull_room = ""
+	_pull_age = 0.0
+	_pull_fx_timer = 0.0
+
+
+func pull_pointer(event: InputEvent) -> bool:
+	if not pull_held(): return false
+	if event is InputEventMouseMotion:
+		_pull_pointer = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		cancel_pull()
+		return true
+	elif event is InputEventMouseButton and event.pressed:
+		cancel_pull()
+	return false
+
+
+func _pullable(body: Body, actor: Body) -> bool:
+	return view._hack_body_visible(body) and not body.is_queued_for_deletion() \
+		and view.entities.get_entity(body.entity_id) == body \
+		and not body.is_attached() and not body.has_passenger() and not body.vortex_captured \
+		and body.magic_stasis_remaining <= 0.0 and body.sink_remaining <= 0.0 and not body.is_alchemically_frozen() \
+		and not body.has_meta(&"temporal_discrete") and body.get_world_location_id() == actor.get_world_location_id()
+
+
+func _pull_line(body: Body, actor: Body) -> bool:
+	return Body.segment_clears_walls(Vector3(body.position.x,body.position.y,body.motion.elevation+10.0),
+		Vector3(actor.position.x,actor.position.y,actor.motion.elevation+26.0),view._walls)
+
+
+func reconcile_pull() -> void:
+	if not pull_held():
+		cancel_pull()
+		return
+	var actor := view.actor as Body
+	if not is_instance_valid(actor) or actor != _pull_actor or actor.get_world_location_id() != _pull_room \
+		or view.get_tree().paused or not view._can_use_scene_controls(true) or view.hud.active_tool() != "gravity-gun" \
+		or not view.tool_is_carried("gravity-gun") or not view._drag_id.is_empty() \
+		or view.hud.catalog_open or view._selected_pocket() or not view.observer.luna_eyes_open \
+		or actor.is_attached() or actor.has_passenger() or actor.stowed \
+		or view.world_clock.scale() <= 0.0 or view.world_clock.luna_scale() <= 0.0 \
+		or not _pull_pointer.is_finite() or not view.get_viewport_rect().has_point(_pull_pointer) \
+		or not _pullable(_pull_body,actor) or actor.position.distance_to(_pull_body.position) > 200.0 \
+		or absf(actor.motion.elevation-_pull_body.motion.elevation) > 110.0 or not _pull_line(_pull_body,actor):
+		cancel_pull()
+		return
+	var reverse := _pull_body._total_mass()/actor._total_mass() > reverse_pull_threshold
+	if reverse != _pull_reverse or (reverse and not _pull_body.motion.grounded):
+		cancel_pull()
+
+
+func _tick_pull(dt: float) -> void:
+	reconcile_pull()
+	if not pull_held(): return
+	_pull_age += dt
+	# A quick tap preserves the established impulse. Holding is continuous
+	# bounded acceleration, not a reparented body or a repeated click.
+	if _pull_age < .14: return
+	var body := _pull_body
+	var actor := _pull_actor
+	var moving := actor if _pull_reverse else body
+	var gap := actor.position.distance_to(body.position)
+	var min_gap := actor.foot_radius()+body.foot_radius()+8.0
+	var goal:Vector2
+	var height:float
+	if _pull_reverse:
+		goal = body.position + body.position.direction_to(actor.position)*minf(gap,min_gap)
+		height = body.motion.elevation
+		# Clear the lip before reaching a higher support; settle close to
+		# the anchor rather than endlessly hovering above its floor.
+		if gap>min_gap+12.0 and height>actor.motion.elevation+2.0:
+			height+=12.0
+	else:
+		var world_point:Vector2 = view.layer.to_local(view.get_viewport().get_canvas_transform().affine_inverse()*_pull_pointer)
+		var offset := world_point-actor.position+Vector2(0,actor.motion.elevation)
+		if offset.length() < .01:offset=actor.position.direction_to(body.position)*min_gap
+		if offset.length() < .01:offset=Vector2.RIGHT*min_gap
+		goal = actor.position + offset.normalized()*clampf(offset.length(),min_gap,maxf(min_gap,100.0))
+		height = actor.motion.elevation+28.0
+	# Apply a damped spring through the same physical impulse solver as
+	# wind, impacts and portals; collisions, mass and time remain real.
+	var accel := ((goal-moving.position)*28.0-moving.velocity*9.0).limit_length(900.0)
+	var dz := height-moving.motion.elevation
+	var gravity := moving.GRAVITY*moving.gravity_scale*moving.world_gravity_multiplier
+	var az := clampf(dz*38.0-moving.motion.vertical_speed*11.0+gravity,-1200.0,1600.0)
+	if _pull_reverse and dz <= 2.0 and moving.motion.grounded:az=0.0
+	var step := clampf(dt*moving.motion_time_scale(),0.0,.05)
+	if step <= 0.0: return
+	var mass := moving._total_mass()
+	if not moving.apply_impulse(accel*step*mass,az*step*mass):
+		cancel_pull()
+		return
+	_pull_fx_timer-=dt
+	if _pull_fx_timer<=0.0:
+		_pull_fx_timer=.25
+		_show_pull_fx(body,actor,_pull_reverse)
+
+
+func _show_pull_fx(body:Body,actor:Body,reverse:bool)->void:
+	var cue := PullFX.new()
+	view.layer.add_child(cue)
+	var item_point := body.global_position-Vector2(0,body.motion.elevation+10.0)
+	var hand_point := actor.global_position-Vector2(0,actor.motion.elevation+26.0)
+	if reverse:cue.play_at(hand_point,item_point)
+	else:cue.play_at(item_point,hand_point)
+
+
+func pull_item(screen: Vector2, hold:=false) -> bool:
 	if view.hud.active_tool() != "gravity-gun" or not view.tool_is_carried("gravity-gun") \
-			or not view._can_use_scene_controls() or has_window():
+			or not view._can_use_scene_controls() or has_window() or not view._drag_id.is_empty():
 		return false
 	if get_tree().paused or _pull_cooldown > 0.0 or not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
 		return true
 	var actor := view.actor as Body
 	if not view.observer.luna_eyes_open or actor.is_attached() or actor.has_passenger() or view.world_clock.scale()<=0.0 or view.world_clock.luna_scale()<=0.0:return true
 	var body := _pull_target(screen,actor)
-	if body == null or body.is_attached() or body.has_passenger() or body.vortex_captured or body.magic_stasis_remaining>0.0 or body.sink_remaining>0.0 or body.is_alchemically_frozen() \
-			or body.get_world_location_id() != actor.get_world_location_id():
+	if not _pullable(body,actor):
 		return true
 	var delta := actor.position - body.position
-	if delta.length() < actor.foot_radius()+body.foot_radius()+4.0 or delta.length() > 190.0 \
-			or absf(body.motion.elevation - actor.motion.elevation) > 35.0:
+	var mass := body._total_mass()
+	var reverse:=mass/actor._total_mass()>reverse_pull_threshold
+	var height_gap := absf(body.motion.elevation-actor.motion.elevation)
+	if delta.length() < actor.foot_radius()+body.foot_radius()+4.0 \
+			or Vector3(delta.x,delta.y,height_gap).length() > 190.0 or height_gap > (100.0 if reverse else 35.0):
 		return true
 	var start := Vector3(body.position.x,body.position.y,body.motion.elevation+10.0)
 	var end := Vector3(actor.position.x,actor.position.y,actor.motion.elevation+26.0)
 	if not Body.segment_clears_walls(start,end,view._walls):
 		return true
-	var mass := body._total_mass()
 	var dir := delta.normalized()
-	var reverse:=mass/actor._total_mass()>reverse_pull_threshold
 	# A heavy flying body is not a stable anchor. No deferred force or warp.
 	if reverse and not body.motion.grounded:return true
 	var pulled := actor.apply_impulse(-dir*145.0,18.0) if reverse \
 		else body.apply_impulse(dir*115.0*mass,20.0)
 	if pulled:
 		_pull_cooldown = .30
-		var cue := PullFX.new()
-		view.layer.add_child(cue)
-		var item_point := body.global_position - Vector2(0,start.z)
-		var hand_point := actor.global_position - Vector2(0,end.z)
-		if reverse: cue.play_at(hand_point,item_point)
-		else: cue.play_at(item_point,hand_point)
+		_show_pull_fx(body,actor,reverse)
+		if hold:
+			_pull_body=body
+			_pull_actor=actor
+			_pull_room=actor.get_world_location_id()
+			_pull_reverse=reverse
+			_pull_pointer=screen
+			_pull_age=0.0
+			_pull_fx_timer=.25
 	return true
 
 
