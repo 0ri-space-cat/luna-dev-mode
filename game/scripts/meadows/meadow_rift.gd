@@ -1160,7 +1160,7 @@ func tick(dt:float)->void:
 		elif row.has("sequence"):row.delay=.22 # Retry a briefly busy physical emitter, preserving the phase.
 		if world.history_jump_pending:break
 
-func affected_body(identity:String,preserve_colors:=false)->void:
+func affected_body(identity:String,preserve_colors:=true)->void:
 	var art:Sprite2D=world.moon._sprite if world.actor.entity_id==identity else world._visual_for_target(identity)
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return
 	_affected_bursts[body_key(identity)]=true

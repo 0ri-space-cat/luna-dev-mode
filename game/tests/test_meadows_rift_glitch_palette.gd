@@ -48,6 +48,8 @@ func _test():
 	ordinary.trigger(art)
 	assert(is_instance_valid(ordinary.material) and ordinary.material.get_shader_parameter("preserve_colors")==false)
 	ordinary.clear()
+	w.rift.affected_body(fox.entity_id)
+	assert(w.rift._bursts[body_key].material.get_shader_parameter("preserve_colors")==true)
 	print("PASS F6 RIFT PALETTE: kinetic creature original hue, infected tool and ordinary hack blue")
 	host.queue_free()
 	await process_frame
