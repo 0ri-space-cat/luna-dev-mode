@@ -1445,8 +1445,8 @@ func _open_time_target(id: String, point: Vector2) -> bool:
 	if not _time_target_allowed() or not point.is_finite(): return false
 	if id == "CLOCK":
 		if not _drag_id.is_empty() or hud.hit(point) != id: return false
-	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN"]:
-		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun"}[id]
+	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS"]:
+		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun","GRAVITY_COMPASS":"compass"}[id]
 		if not _time_artifact_reachable(tool) or _showcase_tool_at(point)!=tool:return false
 		# A click on the real grounded artifact, not a HUD shortcut or drag.
 		if _drag_id!=DRAG_PREVIEW_PREFIX+tool or _drag_slot!=-1:return false
@@ -2256,6 +2256,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 	if id=="HOURGLASS" and _showcase_ground.has("hourglass"):return _showcase_ground["hourglass"]["icon"]
 	if id=="TIME_BUTTON" and _showcase_ground.has("time-button"):return _showcase_ground["time-button"]["icon"]
 	if id=="GRAVITY_GUN" and _showcase_ground.has("gravity-gun"):return _showcase_ground["gravity-gun"]["icon"]
+	if id=="GRAVITY_COMPASS" and _showcase_ground.has("compass"):return _showcase_ground["compass"]["icon"]
 	if is_instance_valid(duplication_lake):
 		var actual := duplication_lake.visual_for(id)
 		if is_instance_valid(actual): return actual
@@ -2399,6 +2400,13 @@ func target_schema(id: String) -> Dictionary:
 		"GRAVITY_GUN":
 			if not _time_artifact_reachable("gravity-gun"):return {}
 			return _single("Гравипушка","Физика",{"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.0,"max":10.0,"step":0.1,"value":utility_artifacts.reverse_pull_threshold})
+		"GRAVITY_COMPASS":
+			if not _time_artifact_reachable("compass"):return {}
+			var groups:Array=[]
+			var captions:Dictionary={"AFFECTS_LUNA":"Влияет на Луну","AFFECTS_CREATURES":"Влияет на существ","AFFECTS_OBJECTS":"Влияет на предметы"}
+			for key in utility_artifacts.GRAVITY_GROUPS:
+				groups.append({"id":key,"label":key,"caption_ru":captions[key],"kind":"bool","value":utility_artifacts.gravity_groups[key]})
+			return {"title":"Гравитационный компас","tabs":{"Физика":groups}}
 		"BACKPACK":
 			var capacity := _number("SLOT_CAPACITY",hud.items.size(),0,Hud.BAG_MAX)
 			capacity["decimal"] = _bag_capacity
@@ -2636,6 +2644,9 @@ func commit_target(id: String, values: Dictionary) -> bool:
 				editor.reject_value(field, "Введите целое число")
 				return false
 			continue
+		if id=="GRAVITY_COMPASS" and not value is bool:
+			editor.reject_value(field,"Неверное значение.")
+			return false
 		if spec["kind"] in ["int","float","number"] and (typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(value)) or float(value)<float(spec["min"]) or float(value)>float(spec["max"])):
 			editor.reject_value(field, "Значение вне допустимого диапазона.")
 			return false
@@ -2707,6 +2718,10 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 		"GRAVITY_GUN":
 			if field!="REVERSE_PULL_THRESHOLD" or not _time_artifact_reachable("gravity-gun"):return false
 			return utility_artifacts.set_reverse_pull_threshold(value)
+		"GRAVITY_COMPASS":
+			if not _time_artifact_reachable("compass") or not utility_artifacts.gravity_groups.has(field) or not value is bool:return false
+			utility_artifacts.gravity_groups[field]=value
+			return true
 		"BACKPACK":
 			_bag_capacity = str(value)
 			_refresh_bag()
@@ -3359,6 +3374,10 @@ func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
 	_wand_pose.present(point,point,_wand_drop_motion,_decks)
 
 
+func _loose_gravity()->float:
+	return utility_artifacts.gravity_for("AFFECTS_OBJECTS") if is_instance_valid(utility_artifacts) else 1.0
+
+
 func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
 	if projection.carried or not _ground_wand.visible:
 		return
@@ -3367,7 +3386,7 @@ func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
 		point = _nudge_ground_tool("wand",point,_wand_drop_motion,player_step)
 		projection.ground_position = point
 		projection.ground_location_id = _entity_location(point)
-	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY,_decks,WAND_REBOUND)
+	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(),_decks,WAND_REBOUND)
 	_wand_pose.step(dt,_wand_drop_motion)
 	_wand_pose.present(point,point,_wand_drop_motion,_decks)
 
@@ -3422,6 +3441,8 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 			_open_time_target("TIME_BUTTON",screen)
 		elif id=="gravity-gun":
 			_open_time_target("GRAVITY_GUN",screen)
+		elif id=="compass":
+			_open_time_target("GRAVITY_COMPASS",screen)
 		elif id == LunaDoor.ID and is_instance_valid(luna_door):
 			if not _open_address_target(luna_door.addresses.ROOT,screen):luna_door.enter()
 		return
@@ -3528,7 +3549,7 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 			point = _nudge_ground_tool(id,point,drop,player_step)
 			item["point"] = point
 			item["node"].position = point - Vector2(0,float(item["height"]))
-		drop.step(point,point,dt,-ElevationBody.GRAVITY,_decks,.25)
+		drop.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(),_decks,.25)
 		var pose := item["pose"] as GroundItemPose
 		pose.step(dt,drop)
 		pose.present(point,Vector2.ZERO,drop,_decks,1.0,float(item["height"]))

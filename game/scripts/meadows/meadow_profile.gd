@@ -1,4 +1,5 @@
 extends RefCounted
+const UtilityArtifacts = preload("res://scripts/meadows/meadow_utility_artifacts.gd")
 ## F6 only. The Adventure envelope is deliberately never read or overwritten.
 const Store = preload("res://scripts/runtime2d/save_store_2d.gd")
 const PATH := "user://luna_meadows_prototype.json"
@@ -134,7 +135,7 @@ static func make(w: Node) -> Dictionary:
 		"recipes":u.brewing.learned.duplicate(),"brew_serial":u.brewing._serial,
 		"summon_serial":u.summons.serial,"summon_id":u.summons.live_id,
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
-		"gravity":u.gravity_index,"dinosaur_cooldowns":u.antimemetic.snapshot_cooldowns(),"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
+		"gravity":u.gravity_index,"gravity_groups":u.gravity_groups.duplicate(),"dinosaur_cooldowns":u.antimemetic.snapshot_cooldowns(),"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"address_doors":w.luna_door.addresses.snapshot(),"portals":portals,
 		"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
@@ -161,6 +162,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if d.get("game_mode",GameMode.ADVENTURE) not in GameMode.MODES:return false
 	if not d.get("time_direction","REWIND") is String or d.get("time_direction","REWIND") not in ["REWIND","FORWARD"]:return false
 	if not number(d.get("reverse_pull_threshold",3.0),0.0,10.0):return false
+	if not UtilityArtifacts.valid_gravity_groups(d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS)):return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
 		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
@@ -506,6 +508,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w._restore_ground_wand(w.projection.ground_position,float(d.wand_height))
 	u.refresh_tool_appearance()
 	u.gravity_index=int(d.gravity)
+	u.gravity_groups=d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS).duplicate()
 	if not w.actor.set_parameter("see_invisible",d.see_invisible): return false
 	u.antimemetic.sight_awakened=d.sight_awakened
 	u.camera_locked=d.camera_locked

@@ -72,6 +72,24 @@ var time_forward:=preload("res://scripts/meadows/meadow_time_forward.gd").new()
 var time_direction:="REWIND"
 var camera_locked := false
 var gravity_index := 0
+# Mutually exclusive physical categories; the current player's body has
+# priority, awakened objects follow their actual living state.
+const GRAVITY_GROUPS := {"AFFECTS_LUNA":true,"AFFECTS_CREATURES":true,"AFFECTS_OBJECTS":true}
+var gravity_groups:Dictionary=GRAVITY_GROUPS.duplicate()
+
+static func valid_gravity_groups(value:Variant)->bool:
+	if not value is Dictionary or value.size()!=GRAVITY_GROUPS.size():return false
+	for key in GRAVITY_GROUPS:
+		if not value.get(key) is bool:return false
+	return true
+
+func gravity_for(group:String)->float:
+	return float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") and gravity_groups.get(group,false) else 1.0
+
+func gravity_group(body:SkeletonElevationBody2D)->String:
+	if body==view.actor:return "AFFECTS_LUNA"
+	if body is Body and bool(body.get_parameter("alive")):return "AFFECTS_CREATURES"
+	return "AFFECTS_OBJECTS"
 var compass_feedback := 0.0
 var camera_change := 0.0
 const DEFAULT_REVERSE_THRESHOLD:=3.0
@@ -257,13 +275,12 @@ func physics_tick(dt: float) -> void:
 	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
 	var pace: float = view.world_clock.scale()
 	antimemetic.tick_dinosaurs(view.world_clock.sim_delta(dt))
-	var gravity := float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.0
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as SkeletonElevationBody2D
 		if body != null:
 			# The hidden hourglass field controls only the player exemption.
 			body.world_motion_scale = view.world_clock.luna_scale() if body == view.actor else pace
-			body.world_gravity_multiplier = gravity
+			body.world_gravity_multiplier = gravity_for(gravity_group(body))
 
 
 func open_field_guide() -> bool:
