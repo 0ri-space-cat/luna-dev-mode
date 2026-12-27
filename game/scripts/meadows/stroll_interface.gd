@@ -3984,7 +3984,7 @@ func _pocket_release_lift(body: EntityBody) -> float:
 	return 10.0 if body.record.category == "drink" else 13.0
 
 
-func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen: Vector2) -> void:
+func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen: Vector2,extra_lift:=0.) -> void:
 	var gravity := float(body.get_parameter("gravity_scale"))
 	var art := body.get_meta(&"loose_art",null) as Sprite2D
 	var pose := body.get_meta(&"loose_pose",null) as GroundItemPose
@@ -3997,8 +3997,12 @@ func _launch_pocket_drop(body: EntityBody, point: Vector2, height: float, screen
 		# The original no-gravity case still stays on the validated support.
 		if is_instance_valid(notebook):
 			notebook.on_item_landed(body)
+		if body.has_meta(Rift.Puddles.SHATTER_META):
+			body.remove_meta(Rift.Puddles.SHATTER_META)
+			rift.puddles.spill(body)
+			_destroy_spilled_vial(body)
 		return
-	_start_downward_drop(body.motion,point,height,_pocket_release_lift(body))
+	_start_downward_drop(body.motion,point,height,_pocket_release_lift(body)+maxf(0.,extra_lift))
 	_pending_item_landings[body.entity_id] = body
 	_sync_loose_item_art()
 
@@ -4008,10 +4012,30 @@ func _step_item_landings() -> void:
 		var body := _pending_item_landings[id] as EntityBody
 		if not is_instance_valid(body) or body.stowed:
 			_pending_item_landings.erase(id)
+			if is_instance_valid(body) and body.has_meta(Rift.Puddles.SHATTER_META):body.remove_meta(Rift.Puddles.SHATTER_META)
 		elif body.motion.landing_contact.is_finite() or body.motion.grounded:
 			_pending_item_landings.erase(id)
 			if is_instance_valid(notebook):
 				notebook.on_item_landed(body)
+			if body.has_meta(Rift.Puddles.SHATTER_META):
+				body.remove_meta(Rift.Puddles.SHATTER_META)
+				rift.puddles.spill(body)
+				_destroy_spilled_vial(body)
+
+
+func _destroy_spilled_vial(body:EntityBody)->void:
+	if not is_instance_valid(body) or body.stowed or body.record.category!="drink":return
+	var id:String=body.entity_id
+	_pending_item_landings.erase(id)
+	_inventory_bodies.erase(id)
+	_consumables.erase(id)
+	hud.instance_item_art.erase(id)
+	fire.untrack_body(body)
+	entities.unregister_entity(id)
+	rift.forget_body(id)
+	body.hide()
+	body.set_physics_process(false)
+	body.queue_free()
 
 
 func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX, origin:EntityBody=null,planned_head:=-1.) -> bool:

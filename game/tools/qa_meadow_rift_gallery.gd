@@ -134,7 +134,7 @@ func _test():
 	serial=u.brewing._serial
 	await pulse("mia-lab")
 	await frames(1.)
-	assert(u.brewing._serial>serial and is_instance_valid(w.entities.get_entity("BREWED_VIAL_%d"%u.brewing._serial)))
+	assert(u.brewing._serial>serial and w.rift.puddles.rows.has("PUDDLE_BREWED_VIAL_%d"%u.brewing._serial) and not is_instance_valid(w.entities.get_entity("BREWED_VIAL_%d"%u.brewing._serial)))
 	await end_clip("mia-lab",.85)
 	await pick("mia-lab")
 	disarm("mia-lab")

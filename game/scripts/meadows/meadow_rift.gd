@@ -10,6 +10,8 @@ const Tools=preload("res://scripts/meadows/meadow_tool_showcase.gd")
 const Editor=preload("res://ui/meadows_slice/meadow_editor.gd")
 const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 const TearShader=preload("res://assets/meadows_slice/fx/rift_noise.gdshader")
+const Puddles=preload("res://scripts/meadows/meadow_potion_puddles.gd")
+var puddles:=Puddles.new()
 const DURATION:=60.0
 const LIMIT:=24
 const DELAY_MIN:=2.0
@@ -18,7 +20,7 @@ const HEAD_UV:=Vector2(.5,.27)
 const BODY_PREFIX:="B:"
 const TOOL_PREFIX:="T:"
 # Each sequence has a semantic arc; the seed chooses only its details.
-const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6,"remote":4,"flute":5}
+const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6,"remote":4,"flute":5,"mia-lab":4}
 var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
@@ -41,6 +43,8 @@ var actions:Dictionary={} # diagnostic actual mutations, not game state
 
 func setup(owner:Node)->void:
 	world=owner
+	world.layer.add_child(puddles)
+	puddles.setup(world)
 	_rng.randomize()
 	geometry=world.spatial.rifts
 	z_index=2
@@ -538,6 +542,9 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			else:
 				changed=_portal_relocate(row,source,phase%2)
 				delay=lerpf(.18,.32,_rand(row))
+		"mia-lab":
+			changed=_lab_chaos(row,source,phase)
+			delay=lerpf(.43,.68,_rand(row))
 		"remote":
 			changed=_remote_ground_chaos(row,source,phase)
 			delay=.30 # the rain/print transaction owns its own completion
@@ -806,24 +813,34 @@ func _catalog_chaos(row:Dictionary,source:Dictionary={})->bool:
 		if u.summons.begin(form,color,point,{"size":size,"speed":lerpf(.4,2.5,_rand(row))},tokens,source):return true
 	return false
 
-func _lab_chaos(row:Dictionary,source:Dictionary={})->bool:
+func _lab_chaos(row:Dictionary,source:Dictionary={},phase:=-1)->bool:
 	var brew=world.utility_artifacts.brewing
-	if (source.is_empty() and not brew.held()) or brew._serial>=1000000:return false
-	# Real registered potions; chaos prints onto nearby dry free ground,
-	# never overwrites a backpack cell. Original alchemy recipe stays intact.
-	for i in 12:
-		var screen:=_random_screen(row)
+	if (source.is_empty() and not brew.held()) or brew._serial>=1000000 or not puddles.capacity_available():return false
+	# Mix, launch a real closed vial, then break only on physical landing.
+	# Bias two of the four throws towards real nearby creatures without
+	# spawning inside bodies; the remaining throws scatter across the field.
+	var candidates:=_nearby(row,source)
+	var targets:Array[Body]=[]
+	for body in candidates:
+		if body.record.category in Puddles.CATEGORIES:targets.append(body)
+	for i in 22:
 		var height:float=world.actor.motion.elevation if source.is_empty() else source.height
-		var point:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,height) if source.is_empty() else _ground_point(row,source)
+		var point:Vector2=_ground_point(row,source) if not source.is_empty() else world.get_viewport().get_canvas_transform().affine_inverse()*_random_screen(row)+Vector2(0,height)
+		if phase in [0,2] and not targets.is_empty() and i<12:
+			var body:Body=targets[i%targets.size()]
+			height=body.motion.elevation
+			var direction:Vector2=Vector2.from_angle(_rand(row)*TAU)
+			point=body.position+Vector2(direction.x,direction.y*Puddles.ELONGATION)*lerpf(36.,49.,_rand(row))
 		if source.is_empty():
 			if not world._can_drop_at(world.actor,point,height) or world._spawn_is_occupied(point,height):continue
 		elif not ground_drop_safe(source,point,height):continue
 		var id:="BREWED_VIAL_%d"%(brew._serial+1)
-		var effect:Array=[{"id":"COLOR","hue":_rand(row),"value":18.}] if _rand(row)<.5 else [{"id":"RAINBOW","value":12.}]
+		var effect:Array=[{"id":"COLOR","hue":_rand(row),"value":18.}] if phase%2==0 or (phase<0 and _rand(row)<.5) else [{"id":"RAINBOW","value":12.}]
 		var item:Body=world.create_meadow_consumable(id,"COLOR_VIAL",point,height,-1,effect)
 		if is_instance_valid(item):
 			brew._serial+=1
-			world._launch_pocket_drop(item,point,height,world.get_viewport().get_canvas_transform()*(point-Vector2(0,height)))
+			item.set_meta(Puddles.SHATTER_META,true)
+			world._launch_pocket_drop(item,point,height,world.get_viewport().get_canvas_transform()*(point-Vector2(0,height)),52.)
 			affected_body(item.entity_id)
 			return true
 	return false
@@ -1116,9 +1133,10 @@ func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 	return fired
 
 func tick(dt:float)->void:
-	if geometry.is_empty() and states.is_empty():return
+	if geometry.is_empty() and states.is_empty() and puddles.rows.is_empty():return
 	if not is_instance_valid(world.actor) or not world.pause_world.mode.is_empty():return
 	var clock:float=world.world_clock.sim_delta(dt)
+	puddles.tick(clock)
 	var personal:float=world.world_clock.luna_delta(dt)
 	if clock<=0. and personal<=0.:return
 	_clock+=maxf(clock,personal)
