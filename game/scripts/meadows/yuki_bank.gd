@@ -164,6 +164,27 @@ func otherwise(program:Dictionary)->Array:
 func all_actions(program:Dictionary)->Array:
 	return actions(program)+otherwise(program)
 
+# A bounded repeat wraps one complete branch, not its condition or event.
+# Keep the authored actions compact for cards and compatibility; only the
+# runtime sees the expanded finite operation sequence.
+const MAX_REPEAT:=10
+
+func repetitions(program:Dictionary,passed:=true)->int:
+	return int(program.get("repeat" if passed else "otherwise_repeat",1))
+
+func expanded_actions(program:Dictionary,passed:=true)->Array:
+	var base:=actions(program) if passed else otherwise(program)
+	var count:=repetitions(program,passed)
+	if count==1:return base
+	var expanded:Array=[]
+	for i in count:
+		expanded.append_array(base)
+	return expanded
+
+func branch_cost(program:Dictionary,passed:=true)->int:
+	return (actions(program).size() if passed else otherwise(program).size())*repetitions(program,passed)
+
+
 
 func make(key: String,value: Variant,alias := "ACTOR") -> Dictionary:
 	if key=="wait":return {"kind":"WAIT","target":alias,"value":int(value)}
@@ -349,15 +370,32 @@ func parse(text: String) -> Dictionary:
 			if int(count) != 1:
 				result.program.action.count = int(count)
 		return result
-	var list:=_parse_ops(branches[0])
-	if list.is_empty():return bad
+	var first:=_parse_branch(branches[0])
+	if first.is_empty():return bad
+	var list:Array=first.ops
 	result.program.action=list.pop_front()
 	if not list.is_empty():result.program.extras=list
+	if first.count>1:result.program.repeat=first.count
 	if branches.size()==2:
-		var alternate:=_parse_ops(branches[1])
+		var alternate:=_parse_branch(branches[1])
 		if alternate.is_empty():return bad
-		result.program.otherwise=alternate
+		result.program.otherwise=alternate.ops
+		if alternate.count>1:result.program.otherwise_repeat=alternate.count
 	return result
+
+
+func _parse_branch(text:String)->Dictionary:
+	var count:=1
+	var rest:=text
+	if rest.begins_with("REPEAT "):
+		var sep:=rest.find(" AND ")
+		if sep<0:return {}
+		var literal:=rest.substr(7,sep-7)
+		if not literal.is_valid_int() or int(literal)<1 or int(literal)>MAX_REPEAT:return {}
+		count=int(literal)
+		rest=rest.substr(sep+5)
+	var ops:=_parse_ops(rest)
+	return {} if ops.is_empty() else {"ops":ops,"count":count}
 
 
 func _parse_ops(text:String)->Array:
@@ -417,14 +455,14 @@ func format_program(program: Dictionary) -> String:
 	for check in conditions(program):
 		line += "\n   %s %s.%s %s %s" % ["IF" if first else "AND",check.target,check.field,check.get("op","="),V1._value_text(check.value)]
 		first = false
-	line += _format_ops(actions(program),"THEN")
-	if not otherwise(program).is_empty():line+=_format_ops(otherwise(program),"ELSE")
+	line += _format_ops(actions(program),"THEN",repetitions(program))
+	if not otherwise(program).is_empty():line+=_format_ops(otherwise(program),"ELSE",repetitions(program,false))
 	return line
 
 
-func _format_ops(ops:Array,branch:String)->String:
-	var line:=""
-	var first:=true
+func _format_ops(ops:Array,branch:String,repeat_count:=1)->String:
+	var line:="" if repeat_count==1 else "\n   "+branch+" REPEAT %d"%repeat_count
+	var first:=repeat_count==1
 	for op in ops:
 		var word := branch+" " if first else "AND "
 		match op.kind:

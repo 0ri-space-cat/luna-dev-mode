@@ -562,8 +562,15 @@ func _crystal_card(id: String, caption: String, value: String, parent: VBoxConta
 
 
 func _branch_switch(parent:Control)->void:
-	if not _can_choose_branch():return
 	var p:=_validate_source(source)
+	if _kind(p)!="cats" and not _visible_actions(p).is_empty():
+		var count:=_language.repetitions(p,not _else_view)
+		var repeat_button:=_button("repeat_count","×%d"%count,parent,_field.bind("repeat"),count>1)
+		repeat_button.custom_minimum_size=Vector2(34,28)
+		repeat_button.size_flags_vertical=SIZE_SHRINK_CENTER
+		repeat_button.add_theme_font_size_override("font_size",12)
+		repeat_button.tooltip_text="Повторить последовательность"
+	if not _can_choose_branch():return
 	var toggle:=_button("toggle_branch","Если да" if _else_view else "Иначе",parent,_toggle_branch,not _language.otherwise(p).is_empty())
 	toggle.custom_minimum_size=Vector2(62,28)
 	toggle.size_flags_vertical=SIZE_SHRINK_CENTER
@@ -876,7 +883,7 @@ func _screen(next: String) -> void:
 
 func _crystal_highlighter() -> CodeHighlighter:
 	var colors := CodeHighlighter.new()
-	for word in ["NAME","BIND","ON","WHEN","IF","ELSE","WAIT","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
+	for word in ["NAME","BIND","ON","WHEN","IF","ELSE","WAIT","REPEAT","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
 		colors.add_keyword_color(word,Color("#a23176"))
 	for word in ["NOTEBOOK","SCREEN","WORLD","GROUP","CAT","LUNA","FOX","TURTLE","DONUT"]:
 		colors.add_keyword_color(word,Color("#226385"))
@@ -1366,7 +1373,7 @@ func _event_callback(row: Array) -> Callable:
 
 
 func _branch_event_conflict(p:Dictionary,event:String)->bool:
-	if _language.otherwise(p).is_empty() and _wait_position(_language.actions(p))<0:return false
+	if _language.otherwise(p).is_empty() and _wait_position(_language.actions(p))<0 and _language.repetitions(p)==1:return false
 	return _language.all_actions(p).any(func(op):
 		return (op.kind=="JUMP" and event in ["JUMPED","LANDS"]) or (op.kind=="HEAL" and event=="HEALED"))
 
@@ -1764,6 +1771,17 @@ func _field(key: String) -> void:
 func _options() -> void:
 	var p := _validate_source(source)
 	var kind := _kind(p)
+	if _selected=="repeat" and kind!="cats" and not _visible_actions(p).is_empty():
+		var list:=_popup("Повторить последовательность",340,_screen.bind("edit"))
+		var count:=_language.repetitions(p,not _else_view)
+		_button("repeat_1","Без повтора",list,_set_repeat.bind(1),count==1)
+		var grid:=GridContainer.new()
+		grid.columns=3
+		list.add_child(grid)
+		for n in range(2,_language.MAX_REPEAT+1):
+			var item:=_button("repeat_"+str(n),"×%d"%n,grid,_set_repeat.bind(n),count==n)
+			item.size_flags_horizontal=SIZE_EXPAND_FILL
+		return
 	if kind == "cats":
 		var list := _popup("Действия",340,_screen.bind("edit"))
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_set_cat_count.bind(1))
@@ -1838,6 +1856,18 @@ func _options() -> void:
 	if _visible_actions(p).size()>1:
 		_details("then",list)
 	_button("bank","Все параметры",list,_field.bind("bank"),true)
+
+
+func _set_repeat(count:int)->void:
+	var p:=_validate_source(source)
+	if p.is_empty() or _kind(p)=="cats" or _visible_actions(p).is_empty() or count<1 or count>_language.MAX_REPEAT:return
+	var field:="otherwise_repeat" if _else_view else "repeat"
+	if count==1:p.erase(field)
+	else:p[field]=count
+	if not _sync_alias(p):
+		_rule_limit_notice()
+		return
+	_screen("edit")
 
 
 func _find_action(key: String) -> Dictionary:
@@ -2020,11 +2050,14 @@ func _write(p: Dictionary,ops: Array) -> void:
 	var prior_action:=_action_chosen
 	if _else_view:
 		if not _can_choose_branch():return
-		if ops.is_empty():p.erase("otherwise")
+		if ops.is_empty():
+			p.erase("otherwise")
+			p.erase("otherwise_repeat")
 		else:p.otherwise=ops
 	else:
 		if ops.is_empty() and not _language.otherwise(p).is_empty():return
 		_action_chosen = not ops.is_empty()
+		if not _action_chosen:p.erase("repeat")
 		if _action_chosen:
 			p.action = ops.pop_front()
 		p.erase("extras")
@@ -2453,7 +2486,7 @@ func _cancel_scope() -> void:
 
 func _switch(kind: String, action: bool = true) -> void:
 	var draft := _validate_source(source)
-	if not _language.otherwise(draft).is_empty() or _wait_position(_language.actions(draft))>=0:
+	if not _language.otherwise(draft).is_empty() or _wait_position(_language.actions(draft))>=0 or _language.repetitions(draft)>1:
 		if kind=="jump" and not action:
 			if _branch_event_conflict(draft,"JUMPED"):return
 		elif _kind(draft)!=kind:return
@@ -2555,7 +2588,7 @@ func _summary(entry: Dictionary) -> String:
 	for rule in entry.get("scopes",[]):
 		names.append(TargetScope.label(view,rule))
 	var further: int = entry.get("additional_rules",[]).size()
-	return _event_text(p) + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe)) + (" · Иначе: "+", ".join(_language.otherwise(p).map(_describe)) if not _language.otherwise(p).is_empty() else "") + (" · +%d" % further if further else "")
+	return _event_text(p) + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe)) + (" ×%d"%_language.repetitions(p) if _language.repetitions(p)>1 else "") + (" · Иначе: "+", ".join(_language.otherwise(p).map(_describe))+(" ×%d"%_language.repetitions(p,false) if _language.repetitions(p,false)>1 else "") if not _language.otherwise(p).is_empty() else "") + (" · +%d" % further if further else "")
 
 
 func _list(parent: Control, count: int) -> VBoxContainer:
@@ -3281,7 +3314,7 @@ func _complete() -> void:
 			if _available(pair[0]):
 				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,pair[1],pair[1])
 	else:
-		var options:=["WHEN","EVERY","IF","ELSE","WAIT","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
+		var options:=["WHEN","EVERY","IF","ELSE","WAIT","REPEAT","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
 		if view.species_available("cat"):options.append("SPAWN(CAT, 1)")
 		for option in options:
 			_code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT,option,option)
@@ -3988,7 +4021,7 @@ func _queue_body(batch:RefCounted,key:String,entry:Dictionary,body:Body,lease:=f
 	if not _waiting.is_empty() and _waiting.has(_wait_key(key,entry,body)):return
 	# Guard evaluation itself is scheduled work; evaluate it only at commit,
 	# in the same rule order as before, since previous rules can change it.
-	var work:=1+_language.conditions(entry.program).size()+maxi(_language.actions(entry.program).size(),_language.otherwise(entry.program).size())
+	var work:=1+_language.conditions(entry.program).size()+maxi(_language.branch_cost(entry.program),_language.branch_cost(entry.program,false))
 	batch.admit(key,entry,body,work,lease,skip_hop,skip_heal)
 
 
@@ -4027,9 +4060,9 @@ func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity :=
 
 
 func _execute_branch(key:String,entry:Dictionary,body:Body,passed:bool,start:int,counted:bool,lease_gravity:bool,skip_hop:bool,skip_heal:bool)->void:
-	var branch:=_language.actions(entry.program) if passed else _language.otherwise(entry.program)
+	var branch:=_language.expanded_actions(entry.program,passed)
 	var wait_key:Array=[]
-	if start==0 and _wait_position(branch)>=0:
+	if _wait_position(branch)>=0:
 		wait_key=_wait_key(key,entry,body)
 		if _waiting.has(wait_key) or wait_key[1]<0 or _waiting.size()>=MAX_WAITING:return
 	var applied:=false
@@ -4091,7 +4124,7 @@ func _collect_waits(batch:RefCounted,dt:float)->void:
 		if dt<=0.0:continue
 		state.remaining=maxf(0.0,state.remaining-dt)
 		if state.remaining>0.000001:continue
-		var branch:=_language.actions(entry.program) if state.passed else _language.otherwise(entry.program)
+		var branch:=_language.expanded_actions(entry.program,state.passed)
 		var event:String=entry.program.trigger.get("event","")
 		var same_emitter:bool=entry.get("event_id","")==state.id
 		var lease:bool=event=="JUMPED" and entry.get("event_id","").is_empty()
@@ -4420,7 +4453,7 @@ func _stage_waits(raw:Variant,staged:Dictionary)->Dictionary:
 			if selector.species==body.record.category and (selector.scope!="one" or selector.id==state.id):matching=true
 		if not matching:return bad
 		if not entry.event_id.is_empty() and (not is_instance_valid(entry.event_body) or entry.event_body.stowed):return bad
-		var branch:=_language.actions(entry.program) if state.passed else _language.otherwise(entry.program)
+		var branch:=_language.expanded_actions(entry.program,state.passed)
 		var next:=int(state.next)
 		if next<1 or next>=branch.size() or branch[next-1].kind!="WAIT" or (next==1 and state.counted):return bad
 		var remaining:Variant=state.get("remaining")
