@@ -69,6 +69,13 @@ func present(target:Sprite2D,dt:float)->void:
 	var jitter:=Vector2(sin(cel*4.1),sin(cel*5.3))*Vector2(.019,.013)
 	overlay.position=art.get_rect().position+art.get_rect().size*jitter
 
+# An authorized real anomaly can start the very same burst at contact.
+func trigger(target:Sprite2D)->void:
+	clear()
+	if not is_instance_valid(target) or target.texture==null or not target.is_visible_in_tree():return
+	art=target
+	_prepare()
+
 func _prepare()->void:
 	duration=rng.randf_range(BURST_MIN,BURST_MAX)
 	strength=rng.randf_range(.42,.64)

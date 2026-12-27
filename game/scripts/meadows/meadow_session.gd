@@ -58,6 +58,11 @@ var in_meta_test_space := false
 var window_buttons: Array[Button] = []
 
 func _ready() -> void:
+	# A private F6 QA launch, never added to the ordinary map or profile.
+	var rift_preview:=OS.get_cmdline_user_args().has("--qa-rift") and location_catalog_path=="res://data/meadows/stroll_catalog.json" and profile_path=="user://luna_meadows_prototype.json" and not is_instance_valid(history_blueprint_source)
+	if rift_preview:
+		location_catalog_path="res://tests/fixtures/meadow_rift_catalog.json"
+		profile_path="user://luna_rift_preview.json"
 	super._ready()
 	desktop=Desktop.new()
 	add_child(desktop)
@@ -106,6 +111,8 @@ func _ready() -> void:
 	history_blueprint_source=null
 	mount_game(scene)
 	world.meta_host=self
+	if rift_preview:
+		preload("res://scripts/meadows/meadow_travel.gd").move_to_address(world,world.actor,"QA_SPATIAL_TEMPLATE")
 	cursor_drag.setup(self)
 	if DisplayServer.get_name()!="headless":
 		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()

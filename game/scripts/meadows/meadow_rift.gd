@@ -1,0 +1,609 @@
+extends Node2D
+## F6 authored anomaly. The geometry is a vertical tear, not a portal:
+## physical head/held art enters it, then the same identity gets a finite
+## corrupting lease. This lease is entirely in the common profile/history.
+const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
+const Travel=preload("res://scripts/meadows/meadow_travel.gd")
+const WandPair=preload("res://scripts/skeleton/wand_pair_2d.gd")
+const Tools=preload("res://scripts/meadows/meadow_tool_showcase.gd")
+const Editor=preload("res://ui/meadows_slice/meadow_editor.gd")
+const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
+const TearShader=preload("res://assets/meadows_slice/fx/rift_noise.gdshader")
+const InfectionShader=preload("res://assets/meadows_slice/fx/rift_infection.gdshader")
+const DURATION:=60.0
+const LIMIT:=24
+const DELAY_MIN:=2.0
+const DELAY_MAX:=5.0
+const HEAD_UV:=Vector2(.5,.27)
+const BODY_PREFIX:="B:"
+const TOOL_PREFIX:="T:"
+var world:Node
+var geometry:Dictionary={}
+var states:Dictionary={}
+var _tears:Dictionary={}
+var _overlays:Dictionary={}
+var _hud_overlays:Dictionary={}
+var _bursts:Dictionary={}
+var _hack_panels:Array[Dictionary]=[]
+var _last_pulse:Dictionary={}
+var _head_inside:={}
+var _drag_inside:=""
+var _drag_rift:=""
+var _clock:=0.0
+var _rng:=RandomNumberGenerator.new()
+var actions:Dictionary={} # diagnostic actual mutations, not game state
+
+func setup(owner:Node)->void:
+	world=owner
+	_rng.randomize()
+	geometry=world.spatial.rifts
+	z_index=2
+	for spec:Dictionary in geometry.values():_mount_tear(spec)
+
+static func outline(spec:Dictionary)->PackedVector2Array:
+	var x:float=spec.width*.5
+	var mid:float=(spec.top+spec.bottom)*.5
+	var extent:float=(spec.top-spec.bottom)*.5
+	var result:=PackedVector2Array()
+	# Staggered silhouette like a tear in the actual canvas, not an oval gate.
+	for p:Vector2 in [Vector2(.16,-1),Vector2(.40,-.68),Vector2(.72,-.66),Vector2(.57,-.45),Vector2(1.,-.39),Vector2(.78,-.14),Vector2(.93,.04),Vector2(.53,.19),Vector2(.65,.39),Vector2(.25,.57),Vector2(.09,1.),Vector2(-.22,.71),Vector2(-.43,.57),Vector2(-.37,.37),Vector2(-.86,.27),Vector2(-.68,.04),Vector2(-1.,-.10),Vector2(-.68,-.31),Vector2(-.56,-.56),Vector2(-.23,-.71)]:
+		result.append(Vector2(p.x*x,p.y*extent-mid))
+	return result
+
+func _mount_tear(spec:Dictionary)->void:
+	var root:=Node2D.new()
+	root.position=spec.point
+	add_child(root)
+	var shape:=outline(spec)
+	for tint:Color in [Color("#56d7e9"),Color("#e874ce"),Color.WHITE]:
+		var poly:=Polygon2D.new()
+		poly.polygon=shape
+		poly.color=tint
+		if tint!=Color.WHITE:
+			poly.position=Vector2(-2.2,-.8) if tint==Color("#56d7e9") else Vector2(2.2,.9)
+		else:
+			var mat:=ShaderMaterial.new()
+			mat.shader=TearShader
+			poly.material=mat
+			_tears[spec.id]=mat
+		root.add_child(poly)
+
+static func body_key(id:String)->String:return BODY_PREFIX+id
+static func tool_key(id:String)->String:return TOOL_PREFIX+id
+static func _valid_tool(id:String)->bool:return id=="remote" or id in Tools.IDs
+func tool_identity(id:String)->String:
+	return "wand-copy" if id=="wand" and is_instance_valid(world.wand_pair) and world.wand_pair.retained==WandPair.DUPLICATE else id
+func hud_key(id:String)->String:return tool_key(tool_identity(id))
+static func _number(v:Variant,lo:float,hi:float)->bool:return (v is int or v is float) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
+
+func snapshot()->Dictionary:
+	var result:Dictionary={}
+	for key:String in states:
+		if key.begins_with(BODY_PREFIX) and world.entities.get_entity(key.trim_prefix(BODY_PREFIX))==null:continue
+		result[key]=states[key].duplicate(true)
+	return result
+
+static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Array,size_limits:Dictionary,lake:Dictionary)->bool:
+	if not raw is Dictionary or raw.size()>LIMIT:return false
+	for key in raw:
+		var row:Variant=raw[key]
+		if not key is String or not row is Dictionary or not row.keys().all(func(k):return k in ["kind","rift","remaining","delay","seed","pulse","original_size"]) or row.size()!=7:return false
+		if not row.rift is String or not rifts.has(row.rift) or not _number(row.remaining,0.,DURATION) or not _number(row.delay,0.,DELAY_MAX) or not _number(row.seed,1.,2147483646.) or int(row.seed)!=float(row.seed) or not _number(row.pulse,0.,1000.) or int(row.pulse)!=float(row.pulse):return false
+		if key.begins_with(BODY_PREFIX):
+			var id:String=key.trim_prefix(BODY_PREFIX)
+			var body:Dictionary=ids.get(id,{})
+			if body.is_empty():return false
+			if row.kind=="luna":
+				if body.category!="player" or not _number(row.original_size,float(size_limits.get("min",1.)),float(size_limits.get("max",1.))):return false
+			elif row.kind=="item":
+				if body.category not in ["food","drink","prop"] or row.original_size!=0 or row.remaining<=0.:return false
+			else:return false
+		elif key.begins_with(TOOL_PREFIX):
+			var id:String=key.trim_prefix(TOOL_PREFIX)
+			if row.kind!="tool" or row.original_size!=0 or row.remaining<=0.:return false
+			if id=="wand-copy":
+				var pair:Variant=lake.get("pair",{})
+				if "wand" not in available or not pair is Dictionary or not pair.get("duplicate",{}) is Dictionary or pair.get("duplicate",{}).is_empty():return false
+			elif not _valid_tool(id) or id not in available:return false
+		else:return false
+	return true
+
+func restore(raw:Dictionary)->void:
+	_clear_hack_panels()
+	for glitch in _bursts.values():glitch.clear()
+	_bursts.clear()
+	_last_pulse.clear()
+	for sprite in _overlays.values():
+		if is_instance_valid(sprite):sprite.queue_free()
+	_overlays.clear()
+	states={}
+	for key:String in raw:
+		var row:Dictionary=raw[key].duplicate(true)
+		row.seed=int(row.seed)
+		row.pulse=int(row.pulse)
+		row.remaining=float(row.remaining)
+		row.delay=float(row.delay)
+		row.original_size=float(row.original_size)
+		states[key]=row
+	_head_inside.clear()
+	# Restore the true present contact without generating a new exposure.
+	if is_instance_valid(world.actor):_head_inside[world.actor.entity_id]=not _head_rift(world.actor).is_empty()
+	_drag_inside=""
+	_drag_rift=""
+
+func _rand(row:Dictionary)->float:
+	row.seed=(int(row.seed)*48271)%2147483647
+	return float(row.seed)/2147483647.
+
+func _add(key:String,kind:String,identity:String,size:=0.)->bool:
+	if states.has(key) or states.size()>=LIMIT or not geometry.has(identity):return false
+	var row:Dictionary={"kind":kind,"rift":identity,"remaining":DURATION,"delay":0.0,"seed":_rng.randi_range(1,2147483646),"pulse":0,"original_size":size}
+	row.delay=lerpf(DELAY_MIN,DELAY_MAX,_rand(row))
+	states[key]=row
+	return true
+
+func contaminated(id:String,tool:=false)->bool:
+	return float(states.get(hud_key(id) if tool else body_key(id),{}).get("remaining",0.0))>0.
+
+func _projected_polygon(spec:Dictionary)->PackedVector2Array:
+	var result:=PackedVector2Array()
+	for p in outline(spec):result.append(spec.point+p)
+	return result
+
+func _head_rift(body:Body)->String:
+	if not is_instance_valid(body) or body.record.category!="player" or body.stowed or not body.get_parameter("alive") or body.ghost_phased or body.vortex_captured or body.is_attached() or body.has_passenger():return ""
+	var art:Sprite2D=world.moon._sprite if body==world.actor else world._visual_for_target(body.entity_id)
+	if not is_instance_valid(art) or art.texture==null:return ""
+	var head:Vector2=world.layer.to_local(Sockets.art_pin(art,"rift_head",HEAD_UV))
+	for id:String in geometry:
+		var spec:Dictionary=geometry[id]
+		if body.location_id!=spec.location or not spec.footprint.has_point(body.position):continue
+		if Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):return id
+	return ""
+
+# The actual held image is projected at its live height, tilt and scale.
+# A matching cursor position by itself is not a physical dip.
+func _held_rift()->String:
+	var hud=world.hud
+	if not is_instance_valid(world.actor) or world._drag_id.is_empty() or hud.dragged_item.is_empty() or hud.drag_world_tex==null or hud.drag_world_blend<.65 or not hud.hit(hud.drag_screen).is_empty():return ""
+	var tex:Texture2D=hud.drag_world_tex
+	var inverse:=world.get_viewport().get_canvas_transform().affine_inverse()
+	var center:Vector2=hud.drag_screen-Vector2(0,hud.drag_world_lift*hud.drag_world_blend)
+	var rotation:float=hud.drag_tilt+hud.drag_world_rotation*hud.drag_world_blend
+	var edge:float=lerpf(34.*hud.vitals_scale(world.get_viewport_rect().size),hud.drag_world_edge,hud.drag_world_blend)
+	var size:=tex.get_size()*edge/maxf(tex.get_width(),tex.get_height())
+	var projected:=PackedVector2Array()
+	for p:Vector2 in [Vector2(-.5,-.5),Vector2(.5,-.5),Vector2(.5,.5),Vector2(-.5,.5)]:
+		projected.append(inverse*(center+(p*size).rotated(rotation)))
+	var ground:Vector2=inverse*hud.drag_screen+Vector2(0,world.actor.motion.elevation)
+	for id:String in geometry:
+		var spec:Dictionary=geometry[id]
+		if spec.location!=world.actor.location_id or absf(ground.y-spec.point.y)>spec.depth+5.0 or world.actor.position.distance_to(spec.point)>world.WandPolicy.REACH_PX:continue
+		var reach_from:=Vector3(world.actor.position.x,world.actor.position.y,world.actor.motion.elevation+13.)
+		var reach_to:=Vector3(spec.point.x,spec.point.y,spec.bottom+10.)
+		if not Body.segment_clears_walls(reach_from,reach_to,world._walls):continue
+		if not Geometry2D.intersect_polygons(projected,_projected_polygon(spec)).is_empty():return id
+	return ""
+
+func observe_drag()->void:
+	var held:=_held_rift()
+	if held.is_empty():
+		_drag_inside=""
+		_drag_rift=""
+		return
+	if _drag_inside==world._drag_id and _drag_rift==held:return
+	var id:String=world._drag_id
+	var key: String
+	var kind: String
+	if id==world.DRAG_WAND:
+		key=hud_key("wand")
+		kind="tool"
+	elif id.begins_with(world.DRAG_PREVIEW_PREFIX):
+		var tool:=id.trim_prefix(world.DRAG_PREVIEW_PREFIX)
+		if _valid_tool(tool):
+			key=tool_key(tool)
+			kind="tool"
+	else:
+		var body:=world.entities.get_entity(id) as Body
+		if is_instance_valid(body) and body.record.category in ["food","drink","prop"] and id!="MAP":
+			key=body_key(id)
+			kind="item"
+	# Unsupported bodies and exhausted capacity must not intercept normal
+	# dropping. Existing active infections cannot be extended by dipping.
+	if key.is_empty() or (not states.has(key) and not _add(key,kind,held)):
+		_drag_inside=""
+		_drag_rift=""
+		return
+	_drag_inside=id
+	_drag_rift=held
+
+# Release onto the rupture is a completed dip, not a floor drop. Keep the
+# original inventory slot or ground item's previous physical address.
+func release_dip()->bool:
+	if geometry.is_empty():return false
+	observe_drag()
+	return not _drag_rift.is_empty() and _drag_inside==world._drag_id
+
+func end_drag()->void:
+	_drag_inside=""
+	_drag_rift=""
+
+# Deterministically choose existing dose effects while the item's lease is
+# active. The dose is selected BEFORE consuming a portion, so it travels
+# with the existing projectile and no phantom bottle is needed.
+func dose(body:Body)->Array:
+	var effects:=body.food_effects.duplicate(true)
+	var row:Dictionary=states.get(body_key(body.entity_id),{})
+	if row.is_empty() or float(row.remaining)<=0.:return effects
+	var pick:=floori(_rand(row)*4.)
+	match pick:
+		0:return [{"id":"RAINBOW","value":12.0}]
+		1:return [{"id":"COLOR","hue":_rand(row),"value":18.0}]
+		2:return [{"id":"HEAL","value":5}]
+		_:return [{"id":"REGEN","value":8}]
+	return effects
+
+func forget_body(id:String)->void:
+	if states.has(body_key(id)) and world.entities.get_entity(id)==null:states.erase(body_key(id))
+
+func _body_available(body:Body)->bool:
+	return is_instance_valid(body) and body.get_parameter("alive") and body.motion.grounded and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and not body.has_meta(&"temporal_discrete") and body.magic_stasis_remaining<=0. and world.spatial.regions.has(body.location_id) and world._entity_location(body.position)==body.location_id
+
+func _place_size(body:Body,size:float)->bool:
+	if not body.valid_precise_size(size) or not _body_available(body):return false
+	var actual:=body._active_body_size(size)
+	if not body._can_resize(actual):return false
+	body.squeeze_height=INF
+	body.apply_precise_size(size)
+	body._sync_projection()
+	if body==world.actor:world.moon.body_visual_size=size
+	return true
+
+func _teleport(body:Body,row:Dictionary,size:=-1.)->bool:
+	if not _body_available(body):return false
+	var region:Dictionary=world.spatial.regions[body.location_id]
+	var bounds:Rect2=region.bounds
+	var height:=body.motion.elevation
+	var ratio:=body._active_body_size(size)/body.body_size if size>0. else 1.0
+	for i in 30:
+		var point:=bounds.position+Vector2(_rand(row),_rand(row))*bounds.size
+		if size<0. and point.distance_to(body.position)<50.:continue
+		if not world.utility_artifacts.portals._arrival_safe(body,point,height,ratio,1.,body.location_id,false):continue
+		if size>0.:
+			body.position=point
+			body.motion.reset_on_surface(point,height)
+			body.squeeze_height=INF
+			body.apply_precise_size(size)
+			if body==world.actor:world.moon.body_visual_size=size
+		return Travel._place(world,body,point,height,body.location_id)
+	return false
+
+func _luna_pulse(body:Body,row:Dictionary)->bool:
+	if not _body_available(body) or world.bag_traveler.active() or world.utility_artifacts.portals.has_pending_routes() or not world._drag_id.is_empty() or world.utility_artifacts.pull_held() or world.luna_door.running() or world.player_life.active():return false
+	var pick:=_rand(row)
+	if pick<.50:return _teleport(body,row)
+	var base:=float(row.original_size)
+	var size:=base*lerpf(.45,2.1,_rand(row))
+	if absf(size-float(body.get_parameter("size")))<.08:size=base*.55
+	var limits:Dictionary=body.record.registry.get_spec(body.record.category,"size")
+	size=clampf(size,float(limits.min),float(limits.max))
+	return _place_size(body,size)
+
+func _restore_luna(body:Body,row:Dictionary)->bool:
+	if not is_instance_valid(body):return true
+	var size:=float(row.original_size)
+	if is_equal_approx(float(body.get_parameter("size")),size):return true
+	return _place_size(body,size) or _teleport(body,row,size)
+
+func _random_screen(row:Dictionary)->Vector2:
+	var point:Vector2=world.actor.position+Vector2.from_angle(_rand(row)*TAU)*lerpf(50.,145.,_rand(row))
+	return world.get_viewport().get_canvas_transform()*(point-Vector2(0,world.actor.motion.elevation))
+
+func _tool_pulse(id:String,row:Dictionary)->bool:
+	if id in ["wand","wand-copy"]:
+		if tool_identity("wand")!=id:return false
+		id="wand"
+	# The actual tool retains identity and permissions. Never open modal
+	# editors or perform recursive time jumps as an unattended side effect.
+	if not world.player_is_present() or not world._profile_quiet() or not world._can_use_scene_controls() or not world.tool_is_carried(id) or world.hud.active_tool()!=id or world.hud.bag_open or world.hud.wheel_open or world.hud.map_large or world.hud.catalog_open or world._selected_pocket():return false
+	var screen:=_random_screen(row)
+	match id:
+		"wand":return _wand_chaos(row)
+		"portal-gun":return world.utility_artifacts.portals.place_at_screen(screen,0 if _rand(row)<.5 else 1)
+		"gravity-gun":return _gravity_wave(row)
+		"camera":return world.utility_artifacts.toggle_camera()
+		"compass":return world.utility_artifacts.cycle_compass()
+		"hourglass":
+			# Ordinary pace changes only; a corruption must not trap the
+			# world in STOP or trigger the hidden superposition escape.
+			if not world.world_clock.superposition_active() and not world.utility_artifacts.hourglass_dragging:
+				var paces:=[.5,1.,2.]
+				var pace:float=paces[mini(2,floori(_rand(row)*3.))]
+				if is_equal_approx(pace,world.world_clock.scale()):pace=1. if pace!=1. else 2.
+				return world.world_clock.set_pace_scale(pace)
+		"flute":return world.flute.perform("M02" if _rand(row)<.5 else "M11")
+		"time-button":
+			# A bad clock can truly jump, but it may not auto-rewind to
+			# a historical state containing the very same infected button.
+			# Ordinary manual rewind remains unchanged and full-world.
+			if _rand(row)<.5:
+				var previous:Dictionary=world.world_history.selection()
+				if not previous.is_empty() and not previous.state.get("rift_states",{}).has(tool_key("time-button")):
+					world.utility_artifacts.time_direction="REWIND"
+					return world.request_history_jump()
+				return false
+			world.utility_artifacts.time_direction="FORWARD"
+			return world.utility_artifacts.time_forward.begin()
+		"remote":
+			var candidates:Array=[]
+			for key:String in world.entities.list_ids():
+				var body:=world.entities.get_entity(key) as Body
+				if is_instance_valid(body) and body!=world.actor and body.location_id==world.actor.location_id and not body.stowed and body.position.distance_to(world.actor.position)<160.:candidates.append(body)
+			if not candidates.is_empty():return world.remote.randomize_target(candidates[mini(candidates.size()-1,floori(_rand(row)*candidates.size()))])
+	return false
+
+# A glitched wand uses the real parameter gateway, not a bypass of
+# permissions or an invisible UI mutation. Short half-scale editor echoes
+# show the actual fields changed without seizing pointer, focus or pause.
+func _wand_chaos(row:Dictionary)->bool:
+	var candidates:Array[Body]=[]
+	for identity:String in world.entities.list_ids():
+		var body:=world.entities.get_entity(identity) as Body
+		if not is_instance_valid(body) or body==world.actor or body.is_attached() or body.has_passenger() or not world._hack_body_reachable(body):continue
+		if body.record.category not in ["player","fox","turtle","cat","food","drink","prop"]:continue
+		if world._hack_pick_rect(body).has_area():candidates.append(body)
+	var changed:=0
+	var count:=mini(candidates.size(),2+floori(_rand(row)*2.))
+	for k in count:
+		var body:Body=candidates.pop_at(mini(candidates.size()-1,floori(_rand(row)*candidates.size())))
+		var keys:Array=["size","mass","gravity_scale","bounciness"] if body.record.category in ["food","drink","prop"] else ["size","mass","speed","gravity_scale","bounciness"]
+		while not keys.is_empty():
+			var key:String=keys.pop_at(mini(keys.size()-1,floori(_rand(row)*keys.size())))
+			if not body.can_edit_parameter(key) or not world.wand_policy.authorize(world.actor,body,world.actor.location_id,world.projection,world.access,world.parameters,key,world.MEADOW_HACK_REACH):continue
+			var field:Dictionary=world.parameters.get_spec(body.record.category,key).duplicate()
+			if field.is_empty() or field.get("readonly",false) or not field.has("min") or not field.has("max"):continue
+			var before:=float(body.get_parameter(key))
+			var v:=before*lerpf(.55,1.8,_rand(row))
+			if key=="gravity_scale":v=lerpf(.25,2.4,_rand(row))
+			elif key=="bounciness":v=lerpf(.12,.95,_rand(row))
+			v=clampf(v,float(field.min),float(field.max))
+			if absf(v-before)<.05:v=clampf(before+.3,float(field.min),float(field.max))
+			if key=="size" and not body.can_set_size(v):continue
+			if not world.request_wand_parameter_edit(body.entity_id,key,v):continue
+			var after:=float(body.get_parameter(key))
+			if is_equal_approx(before,after):continue
+			if key=="size":world._retarget_wand_size(body,after,before)
+			field.value=after
+			_show_hack_panel(body,field,before,after,changed)
+			changed+=1
+			break
+	return changed>0
+
+func _disable_panel_input(node:Node)->void:
+	if node is Control:
+		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		node.focus_mode=Control.FOCUS_NONE
+	if node is BaseButton:node.disabled=true
+	for child in node.get_children():_disable_panel_input(child)
+
+func _show_hack_panel(body:Body,field:Dictionary,before:float,after:float,slot:int)->void:
+	var art:Sprite2D=world._visual_for_target(body.entity_id)
+	if not is_instance_valid(art) or art.texture==null:return
+	for i in range(_hack_panels.size()-1,-1,-1):
+		if _hack_panels[i].id==body.entity_id:_remove_hack_panel(i)
+	while _hack_panels.size()>=6:_remove_hack_panel(0)
+	var panel:=Editor.new()
+	world.editor.get_parent().add_child(panel)
+	var title:String=body.record.display_name
+	panel.open_target(body.entity_id,{"title":title,"subtitle":"%.2f → %.2f"%[before,after],"portrait":art.texture,"tabs":{"Физика":[field]},"rift_preview":true},Vector2.ZERO,world.get_viewport_rect().size)
+	panel.scale=Vector2.ONE*.5
+	panel.modulate.a=.69
+	panel.z_index=8
+	_disable_panel_input(panel)
+	panel.process_mode=Node.PROCESS_MODE_DISABLED
+	var glitch:=Glitch.new()
+	glitch.trigger(art)
+	_hack_panels.append({"id":body.entity_id,"panel":panel,"glitch":glitch,"age":0.0,"slot":slot})
+
+func _remove_hack_panel(i:int)->void:
+	var row:Dictionary=_hack_panels.pop_at(i)
+	row.glitch.clear()
+	if is_instance_valid(row.panel):row.panel.queue_free()
+
+func _clear_hack_panels()->void:
+	while not _hack_panels.is_empty():_remove_hack_panel(_hack_panels.size()-1)
+
+func _present_hack_panels(dt:float)->void:
+	for i in range(_hack_panels.size()-1,-1,-1):
+		var row:Dictionary=_hack_panels[i]
+		var art:Sprite2D=world._visual_for_target(row.id)
+		row.age=float(row.age)+dt
+		if row.age>1.0 or not is_instance_valid(art) or not art.is_visible_in_tree() or not world.pause_world.mode.is_empty():
+			_remove_hack_panel(i)
+			continue
+		var panel:Control=row.panel
+		var rect:Rect2=art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)
+		var extent:=panel.size*panel.scale
+		var offset:=Vector2(12.,-extent.y*.6+float(row.slot%3)*15.)
+		var target:=rect.end-Vector2(0,rect.size.y*.68)+offset
+		var limit:Vector2=world.get_viewport_rect().size-extent-Vector2(10,10)
+		panel.position=target.clamp(Vector2(10,10),limit)
+		panel.modulate.a=.69*(1.-smoothstep(.72,1.0,float(row.age)))
+		if row.glitch.duration>0. or row.glitch._warm_frames>0:row.glitch.present(art,dt)
+
+# A corrupted gravity gun emits a wide physical field: on alternating
+# pulses all visible, loose movable objects pull inward or scatter outward.
+# The same wall, body, mass and impulse rules still govern every object.
+func _gravity_wave(row:Dictionary)->bool:
+	if not world.observer.luna_eyes_open or world.world_clock.scale()<=0. or world.actor.is_attached() or world.actor.has_passenger():return false
+	var spread:=int(row.pulse)%2==0
+	var fired:=false
+	var actor:Body=world.actor
+	var viewport:Rect2=world.get_viewport_rect()
+	for identity:String in world.entities.list_ids():
+		var body:=world.entities.get_entity(identity) as Body
+		if not is_instance_valid(body) or body==actor or body.record.category not in ["food","drink","prop"] or not body.get_parameter("pickable") or not world.utility_artifacts._pullable(body,actor) or not world.utility_artifacts._pull_line(body,actor):continue
+		var art:Sprite2D=world._visual_for_target(identity)
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+		if not viewport.intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art)):continue
+		var outward:=actor.position.direction_to(body.position)
+		if outward.is_zero_approx():outward=Vector2.from_angle(_rand(row)*TAU)
+		var heading:=outward.rotated(lerpf(-.55,.55,_rand(row))) if spread else -outward
+		var mass:=body._total_mass()
+		var impulse:=heading*lerpf(93.,170.,_rand(row))*minf(mass,2.4)
+		var vertical:=lerpf(23.,45.,_rand(row))*minf(mass,2.4)
+		if body.apply_impulse(impulse,vertical):fired=true
+	return fired
+
+func tick(dt:float)->void:
+	if geometry.is_empty() and states.is_empty():return
+	if not is_instance_valid(world.actor) or not world.pause_world.mode.is_empty():return
+	var clock:float=world.world_clock.sim_delta(dt)
+	var personal:float=world.world_clock.luna_delta(dt)
+	if clock<=0. and personal<=0.:return
+	_clock+=maxf(clock,personal)
+	if not geometry.is_empty():
+		var id:String=world.actor.entity_id
+		var head:=_head_rift(world.actor)
+		if not head.is_empty() and not bool(_head_inside.get(id,false)):
+			_add(body_key(id),"luna",head,float(world.actor.get_parameter("size")))
+		_head_inside[id]=not head.is_empty()
+		observe_drag()
+	for key:String in states.keys():
+		var row:Dictionary=states[key]
+		var body:Body=world.entities.get_entity(key.trim_prefix(BODY_PREFIX)) as Body if key.begins_with(BODY_PREFIX) else null
+		if key.begins_with(BODY_PREFIX) and not is_instance_valid(body):
+			states.erase(key)
+			continue
+		var elapsed:=clock
+		if row.kind=="luna" and body==world.actor:elapsed=personal*body.local_time_scale()
+		if elapsed<=0.:continue
+		row.remaining=maxf(0.,float(row.remaining)-elapsed)
+		if float(row.remaining)<=0.:
+			if row.kind!="luna" or _restore_luna(body,row):states.erase(key)
+			continue
+		row.delay=maxf(0.,float(row.delay)-elapsed)
+		if row.delay>0.:continue
+		row.delay=lerpf(DELAY_MIN,DELAY_MAX,_rand(row))
+		row.pulse=int(row.pulse)+1
+		var changed:=false
+		if row.kind=="luna":changed=_luna_pulse(body,row)
+		elif row.kind=="tool":changed=_tool_pulse(key.trim_prefix(TOOL_PREFIX),row)
+		if changed:actions[key]=int(actions.get(key,0))+1
+		if world.history_jump_pending:break
+
+func _amount(row:Dictionary)->float:
+	var elapsed:=DURATION-float(row.remaining)
+	return clampf(.44+.26*sin(_clock*4.7+float(row.seed%117))+.50*(1.-smoothstep(.0,1.4,elapsed)),.21,1.)
+
+func _noise_sprite(parent:Node,key:String,pool:Dictionary)->Sprite2D:
+	var sprite:Sprite2D=pool.get(key)
+	if is_instance_valid(sprite) and sprite.get_parent()!=parent:
+		sprite.queue_free()
+		sprite=null
+	if not is_instance_valid(sprite):
+		sprite=Sprite2D.new()
+		sprite.name="RiftInfection"
+		sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		var shader:=ShaderMaterial.new()
+		shader.shader=InfectionShader
+		sprite.material=shader
+		parent.add_child(sprite)
+		pool[key]=sprite
+	return sprite
+
+func _ink(sprite:Sprite2D,row:Dictionary)->void:
+	var mat:ShaderMaterial=sprite.material
+	mat.set_shader_parameter("amount",_amount(row))
+	mat.set_shader_parameter("tick",_clock)
+	mat.set_shader_parameter("seed",float(int(row.seed)%997))
+	sprite.show()
+
+func _world_noise(key:String,art:Sprite2D,row:Dictionary)->void:
+	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null or art.self_modulate.a<=.01:return
+	var sprite:=_noise_sprite(art,key,_overlays)
+	sprite.position=Vector2.ZERO
+	sprite.rotation=0.
+	sprite.scale=Vector2.ONE
+	sprite.texture=art.texture
+	sprite.hframes=art.hframes
+	sprite.vframes=art.vframes
+	sprite.frame=art.frame
+	sprite.centered=art.centered
+	sprite.offset=art.offset
+	sprite.flip_h=art.flip_h
+	sprite.flip_v=art.flip_v
+	sprite.region_enabled=art.region_enabled
+	sprite.region_rect=art.region_rect
+	_ink(sprite,row)
+
+func _tool_art(id:String)->Sprite2D:
+	if id in ["wand","wand-copy"]:
+		if tool_identity("wand")==id:return world._ground_wand if not world.projection.carried else null
+		var physical:=WandPair.DUPLICATE if id=="wand-copy" else WandPair.ORIGINAL
+		return world.duplication_lake.visual_for(physical)
+
+	var row:Dictionary=world._showcase_ground.get(id,{})
+	return row.get("icon") as Sprite2D
+
+func _present_hud()->void:
+	var hud=world.hud
+	if not is_instance_valid(hud) or not hud.is_visible_in_tree() or hud.map_large or hud.surveying:return
+	var count:=0
+	for call:Dictionary in hud.rift_icon_calls:
+		var row:Dictionary=states.get(call.key,{})
+		if row.is_empty() or float(row.remaining)<=0.:continue
+		var sprite:=_noise_sprite(hud,str(count),_hud_overlays)
+		count+=1
+		sprite.z_index=8 if call.get("drag",false) else 2
+		sprite.centered=false
+		sprite.texture=call.texture
+		sprite.modulate=call.get("tint",Color.WHITE)
+		var rect:Rect2=call.rect
+		sprite.transform=Transform2D(0.,rect.size/call.texture.get_size(),0.,rect.position)
+		var source_transform:Transform2D=call.transform
+		sprite.transform=source_transform*sprite.transform
+		_ink(sprite,row)
+
+func present(dt:float)->void:
+	_present_hack_panels(dt)
+	if geometry.is_empty() and states.is_empty() and _overlays.is_empty() and _bursts.is_empty() and _hud_overlays.is_empty():return
+	for material:ShaderMaterial in _tears.values():material.set_shader_parameter("tick",_clock)
+	# Keep ordinary HUD/character art and all existing palette shaders.
+	for sprite in _overlays.values():
+		if is_instance_valid(sprite):sprite.hide()
+	for sprite in _hud_overlays.values():
+		if is_instance_valid(sprite):sprite.hide()
+	for key:String in _overlays.keys():
+		if not states.has(key):
+			var old:Sprite2D=_overlays[key]
+			if is_instance_valid(old):old.queue_free()
+			_overlays.erase(key)
+	for key:String in _bursts.keys():
+		if not states.has(key) or not world.pause_world.mode.is_empty():
+			_bursts[key].clear()
+			_bursts.erase(key)
+			_last_pulse.erase(key)
+	for key:String in states:
+		var row:Dictionary=states[key]
+		if float(row.remaining)<=0.:continue
+		if row.kind=="luna":
+			if not world.pause_world.mode.is_empty():continue
+			var identity:=key.trim_prefix(BODY_PREFIX)
+			var art:Sprite2D=world.moon._sprite if world.actor.entity_id==identity else world._visual_for_target(identity)
+			if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+			# Precisely the approved body-local cel effect, no global hack pause.
+			if not _bursts.has(key):_bursts[key]=Glitch.new()
+			var burst:Glitch=_bursts[key]
+			if _last_pulse.get(key,-1)!=row.pulse or (is_instance_valid(burst.art) and burst.art!=art):
+				_last_pulse[key]=row.pulse
+				burst.trigger(art)
+			if burst.duration>0. or burst._warm_frames>0:burst.present(art,dt)
+		elif row.kind=="item":
+			var body:=world.entities.get_entity(key.trim_prefix(BODY_PREFIX)) as Body
+			if is_instance_valid(body) and not body.stowed:_world_noise(key,world._visual_for_target(body.entity_id),row)
+		elif row.kind=="tool":
+			var tool:=key.trim_prefix(TOOL_PREFIX)
+			if tool in ["wand","wand-copy"] or not world.tool_is_carried(tool):_world_noise(key,_tool_art(tool),row)
+	if not states.is_empty():_present_hud()

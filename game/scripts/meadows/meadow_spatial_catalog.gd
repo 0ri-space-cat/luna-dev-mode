@@ -37,6 +37,7 @@ var regions:Dictionary={}
 var population:Dictionary={}
 var flow_links:Dictionary={}
 var phenomena:Dictionary={}
+var rifts:Dictionary={}
 var last_error:=""
 
 static func _number(v:Variant,low:float,high:float)->bool:
@@ -77,6 +78,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	var prepared:Dictionary={}
 	var prepared_flows:Dictionary={}
 	var prepared_phenomena:Dictionary={}
+	var prepared_rifts:Dictionary={}
 	var natural_gate_ids:Dictionary={}
 	var natural_gate_heights:Dictionary={}
 	var assigned_gates:Dictionary={}
@@ -231,6 +233,27 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			bridge_ids[identity]=true
 			region.carriers.append({"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)})
 		if not _read_phenomena(data,region,entries,id,prepared_phenomena,bridge_ids,natural_gate_ids,natural_gate_heights):return false
+		var raw_rifts:Variant=data.get("rifts",[])
+		if not raw_rifts is Array or raw_rifts.size()>8 or (not raw_rifts.is_empty() and kind!="POLYGON"):return _fail("Invalid rift list "+id)
+		for rift_row in raw_rifts:
+			if not rift_row is Dictionary or not rift_row.keys().all(func(k):return k in ["id","point","width","bottom","top","depth","height"]):return _fail("Invalid rift "+id)
+			var identity:Variant=rift_row.get("id")
+			var point:=_point(rift_row.get("point"))
+			var width:Variant=rift_row.get("width")
+			var bottom:Variant=rift_row.get("bottom")
+			var top:Variant=rift_row.get("top")
+			var depth:Variant=rift_row.get("depth",16.)
+			var height:Variant=rift_row.get("height",0.)
+			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or prepared_rifts.has(identity) or prepared_rifts.size()>=16:return _fail("Invalid rift identity "+id)
+			if not _number(width,24.,90.) or not _number(bottom,0.,45.) or not _number(top,float(bottom)+34.,300.) or not _number(depth,8.,35.) or not _number(height,0.,180.) or not _dry_anchor(region,point,float(height)):return _fail("Invalid physical rift "+identity)
+			var footprint:=Rect2(point-Vector2(float(width)*.5,float(depth)),Vector2(float(width),float(depth)*2.))
+			if not _rect_inside(region,footprint) or region.water.any(func(w):return footprint.intersects(w.bounds)):return _fail("Rift needs clear dry space "+identity)
+			for obstacle:Dictionary in region.walls+region.terraces+region.slabs+region.stair_steps:
+				if footprint.intersects(obstacle.bounds) and float(obstacle.height)>float(height)+float(bottom) and float(obstacle.get("bottom",0.))<float(height)+float(top):return _fail("Rift overlaps solid "+identity)
+			for other in prepared_rifts.values():
+				if other.location==id and footprint.intersects(other.footprint):return _fail("Overlapping rifts "+identity)
+			prepared_rifts[identity]={"id":identity,"location":id,"point":point,"width":float(width),"bottom":float(bottom)+float(height),"top":float(top)+float(height),"depth":float(depth),"height":float(height),"footprint":footprint}
+
 		# Only intentionally chosen lightweight routes can be used in a
 		# FORWARD episode. The runtime verifies real live support on each leg.
 		var paths:Variant=data.get("forward_paths",[])
@@ -313,6 +336,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	regions=prepared
 	flow_links=prepared_flows
 	phenomena=prepared_phenomena
+	rifts=prepared_rifts
 	population=residents
 	last_error=""
 	return true

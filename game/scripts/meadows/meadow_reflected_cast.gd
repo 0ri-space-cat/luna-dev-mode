@@ -249,7 +249,7 @@ func end_potion_hold(screen: Vector2) -> bool:
 		world._apply_active(screen,true)
 		return true
 	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return true
-	var effects: Array=item.food_effects.duplicate(true)
+	var effects: Array=world.rift.dose(item)
 	var source:=item.entity_id
 	if world._consume_meadow_portion(item,slot):
 		_spawn("drink",effects,_aim(screen),source)

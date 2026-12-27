@@ -226,7 +226,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		hide()
 		return
 	# Portrait opens Luna herself. Only actual HUD properties use the compact layout.
-	var compact := id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","HOURGLASS","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
+	var compact := bool(spec.get("rift_preview",false)) or id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","HOURGLASS","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("SPELL_")
 	var lift := 0
 	if compact:
 		var fields: Array[Dictionary] = []

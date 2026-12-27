@@ -661,7 +661,7 @@ func _throw_drink()->void:
 	var body:=_drink_at(_drink_slot)
 	if not is_instance_valid(body) or not _aim.is_finite() or _leaving:return
 	if held<.35:
-		var effects:Array=body.food_effects.duplicate(true)
+		var effects:Array=w.rift.dose(body)
 		var source:String=body.entity_id
 		if w._consume_meadow_portion(body,_drink_slot):w._apply_meadow_dose(w.actor,effects,source)
 		return
@@ -669,7 +669,7 @@ func _throw_drink()->void:
 	var target:=_nearest_wall(_aim)
 	var delta:Vector2=target-w.actor.position
 	if delta.length()<1.0:return
-	var effects:Array=body.food_effects.duplicate(true)
+	var effects:Array=w.rift.dose(body)
 	if not w._consume_meadow_portion(body,_drink_slot):return
 	_potion=Portion.new()
 	_potion.surfaces.assign(w.actor.surfaces)

@@ -60,6 +60,7 @@ var _native_drag_layer:=Node2D.new()
 var _native_icon_calls:Array[Dictionary]=[]
 var _native_badge_calls:Array[Dictionary]=[]
 var _native_drag_calls:Array[Dictionary]=[]
+var rift_icon_calls:Array[Dictionary]=[]
 var _native_icon_transform:=Transform2D.IDENTITY
 const RadialValue = preload("res://ui/meadows_slice/meadow_radial_value.gd")
 const ToolShowcase = preload("res://scripts/meadows/meadow_tool_showcase.gd")
@@ -856,6 +857,7 @@ func draw_inventory_cards() -> void:
 				var count: int = owner_view.pocket_portions(items[i])
 				var transform:=Transform2D(0.0,Vector2.ONE*scale_px,0.0,slot_visual_rect(i).get_center())
 				_native_icon_calls.append({"texture":item,"rect":_pocket_art_rect(item,Vector2.ZERO,38.0),"transform":transform,"tint":Color.WHITE})
+				rift_icon_calls.append({"key":"B:"+items[i],"texture":item,"rect":_pocket_art_rect(item,Vector2.ZERO,38.0),"transform":transform})
 				if count>1:_native_badge_calls.append({"count":count,"transform":transform})
 		if slot_selected == i:
 			draw_style_box(_slot_focus, SLOT_CARD.grow(-5.7))
@@ -987,6 +989,7 @@ func _draw() -> void:
 	_native_icon_calls.clear()
 	_native_badge_calls.clear()
 	_native_drag_calls.clear()
+	rift_icon_calls.clear()
 	_native_icon_layer.queue_redraw()
 	_native_badge_layer.queue_redraw()
 	_native_drag_layer.queue_redraw()
@@ -1085,6 +1088,8 @@ func _draw() -> void:
 			draw_set_transform(held_center,drag_tilt+drag_world_rotation*drag_world_blend)
 			var rotation:=drag_tilt+drag_world_rotation*drag_world_blend
 			_native_drag_calls.append({"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"tint":Color.WHITE})
+			var rift_key:String=owner_view.rift.hud_key("wand") if dragged_item=="WAND_TOOL" else ("T:"+dragged_item.trim_prefix("TOOL_PREVIEW/") if dragged_item.begins_with("TOOL_PREVIEW/") else "B:"+dragged_item)
+			rift_icon_calls.append({"key":rift_key,"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"drag":true})
 			draw_set_transform(Vector2.ZERO)
 	if surveying:
 		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
@@ -1351,6 +1356,7 @@ func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: fl
 	var icon := dims * (edge / maxf(dims.x,dims.y))
 	var rect:=Rect2(center-icon*.5,icon)
 	var tint:=Color(1,1,1,opacity)
+	rift_icon_calls.append({"key":owner_view.rift.hud_key(id),"texture":tex,"rect":rect,"transform":_native_icon_transform,"tint":tint})
 	# Wand/prism already have the approved crisp treatment; other symbols
 	# use full-resolution pixel footprint integration (not a resized texture).
 	if id in ["wand","prism"]:
@@ -1363,7 +1369,9 @@ func draw_prism_tool(center: Vector2, radius: float) -> void:
 	draw_double_halo(center, radius, 1.0, false, false, "prism")
 	var art_size := PRISM_FOREGROUND.get_size()
 	var icon := art_size * (radius * 1.26 / maxf(art_size.x, art_size.y))
-	draw_texture_rect(PRISM_FOREGROUND, Rect2(center - icon * 0.5, icon), false)
+	var rect:=Rect2(center - icon * 0.5, icon)
+	rift_icon_calls.append({"key":"T:prism","texture":PRISM_FOREGROUND,"rect":rect,"transform":_native_icon_transform})
+	draw_texture_rect(PRISM_FOREGROUND, rect, false)
 
 
 func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:

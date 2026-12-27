@@ -1,6 +1,8 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const Rift=preload("res://scripts/meadows/meadow_rift.gd")
+var rift:=Rift.new()
 const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
 var ancient_console:AncientConsole
 var player_life:=preload("res://scripts/meadows/meadow_player_life.gd").new()
@@ -291,6 +293,8 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	layer.add_child(rift)
+	rift.setup(self)
 	player_life.setup(self)
 	if developer_demo and get_viewport()==get_tree().root and DisplayServer.get_name()!="headless":
 		_hires_cursor=preload("res://scripts/meadows/meadow_hires_cursor.gd").new()
@@ -1023,6 +1027,7 @@ func _physics_process(dt: float) -> void:
 	if world_dt > 0.0:
 		_tick_demo_fauna(world_dt)
 		preload("res://scripts/meadows/meadow_flow_transit.gd").tick(self,world_dt)
+	rift.tick(dt)
 	magic.tick(dt)
 	var player_dt := _actor_delta(dt)
 	if not actor.stowed:
@@ -1402,6 +1407,7 @@ func _update_eye_focus(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if history_jump_pending or not is_instance_valid(actor):return
+	rift.present(dt)
 	if is_instance_valid(black_void) and black_void.active:return
 	if script_recovery.active:
 		script_recovery.present()
@@ -3007,7 +3013,7 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	var body := _inventory_bodies.get(id) as EntityBody
 	if not is_instance_valid(body) or not body.stowed or not body.get_parameter("edible"):
 		return false
-	var effects: Array=body.food_effects.duplicate(true)
+	var effects: Array=rift.dose(body)
 	if not _consume_meadow_portion(body,slot):return false
 	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 	fire.cancel_windup()
@@ -3027,6 +3033,7 @@ func _consume_meadow_portion(body: EntityBody,slot: int) -> bool:
 		_pending_item_landings.erase(id)
 		hud.instance_item_art.erase(id)
 		entities.unregister_entity(id)
+		rift.forget_body(id)
 		body.queue_free()
 		_refresh_bag()
 	return true
@@ -3127,6 +3134,7 @@ func _cancel_bag_drag() -> void:
 
 
 func _clear_bag_drag() -> void:
+	rift.end_drag()
 	_tool_press_age = -1.0
 	_selection_before_drag = -1
 	_drag_id = ""
@@ -3468,6 +3476,10 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 		return true
 	if _drag_id.is_empty():
 		return false
+	if rift.release_dip():
+		_restore_drag_selection()
+		_clear_bag_drag()
+		return true
 	var moved := event.position.distance_to(_drag_start) >= 9.0
 
 	if _drag_id == DRAG_WAND:
