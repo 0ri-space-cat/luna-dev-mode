@@ -467,13 +467,23 @@ func map_origin() -> Vector2:
 func map_is_lake() -> bool:
 	return is_instance_valid(owner_view) and is_instance_valid(owner_view.actor) and LAKE_GEOMETRY.ART.has_point(owner_view.actor.position)
 
+func _local_polygon_region()->Dictionary:
+	if not is_instance_valid(owner_view) or not is_instance_valid(owner_view.actor):return {}
+	var region:Dictionary=owner_view.spatial.regions.get(owner_view.actor.location_id,{})
+	return region if region.get("kind")=="POLYGON" else {}
+
+
 func map_art() -> Texture2D:
+	var local:=_local_polygon_region()
+	if not local.is_empty():return local.minimap
 	return LAKE_MAP_ART if map_is_lake() else MAP_ART
 
 func map_screen_point(world: Vector2) -> Vector2:
 	var r := map_rect()
-	if map_is_lake():
-		var room_uv:=((world-LAKE_GEOMETRY.ART.position)/LAKE_GEOMETRY.ART.size).clamp(Vector2.ZERO,Vector2.ONE)
+	var local:=_local_polygon_region()
+	if map_is_lake() or not local.is_empty():
+		var bounds:Rect2=local.get("bounds",LAKE_GEOMETRY.ART)
+		var room_uv:=((world-bounds.position)/bounds.size).clamp(Vector2.ZERO,Vector2.ONE)
 		return r.position+(LAKE_MAP_AREA.position+room_uv*LAKE_MAP_AREA.size)*r.size
 	var in_field := ((world-MAP_FIELD.position)/MAP_FIELD.size).clamp(Vector2.ZERO,Vector2.ONE)
 	return r.position + (MAP_CLEARING.position + in_field * MAP_CLEARING.size) * r.size
@@ -484,9 +494,10 @@ func minimap_world_at(point:Vector2)->Vector2:
 	var r:=map_rect()
 	if not map_visible or not r.has_point(point):return Vector2.INF
 	var uv:=(point-r.position)/r.size
-	var area:=LAKE_MAP_AREA if map_is_lake() else MAP_CLEARING
+	var local:=_local_polygon_region()
+	var area:=LAKE_MAP_AREA if map_is_lake() or not local.is_empty() else MAP_CLEARING
 	if not area.has_point(uv):return Vector2.INF
-	var world_rect:=LAKE_GEOMETRY.ART if map_is_lake() else MAP_FIELD
+	var world_rect:Rect2=local.get("bounds",LAKE_GEOMETRY.ART if map_is_lake() else MAP_FIELD)
 	return world_rect.position+(uv-area.position)/area.size*world_rect.size
 
 func atlas_world_at(point:Vector2)->Vector2:

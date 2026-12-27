@@ -3,7 +3,6 @@ extends Node
 ## inventories or clone IDs. Every echo comes from a registered visible sprite.
 const EchoShader=preload("res://assets/meadows_slice/fx/temporal_echo.gdshader")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
-const Ground=preload("res://scripts/meadows/meadow_ground_contour.gd")
 const MAX_SUBJECTS:=28
 const ECHOS_PER_SUBJECT:=3
 const COLORS:=[Color("#a8e7ff"),Color("#e4c9ff"),Color("#ffe6b4")]
@@ -94,7 +93,7 @@ func _eligible(body:Body) -> bool:
 
 func _safe(body:Body,p:Vector2) -> bool:
 	if view._entity_location(p)!=body.get_world_location_id():return false
-	if Ground.contains(body.position) and not Ground.contains(p):return false
+	if view.spatial.contains(body.position) and not view.spatial.contains(p):return false
 	if not body.motion._has_support(p,body.motion.elevation,body.surfaces,true) or not body.fits_walls_at(p,body.motion.elevation,body.foot_radius()) or not body._is_dry(p,body.motion.elevation):return false
 	if not view.get_viewport_rect().grow(-30.0).has_point(view.get_viewport().get_canvas_transform()*p):return false
 	for id in view.entities.list_ids():

@@ -9,6 +9,7 @@ const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const Menu = preload("res://ui/meadows_slice/meadow_menu.gd")
 const WORLD := "res://scenes/meadows/interface_demo.tscn"
 @export var profile_path := "user://luna_meadows_prototype.json"
+@export_file("*.json") var location_catalog_path:="res://data/meadows/stroll_catalog.json"
 @export var display_path := Prefs.PATH
 var desktop: Desktop
 var minimized := false
@@ -98,6 +99,7 @@ func _ready() -> void:
 		get_window().connect("mouse_exited",cursor_drag.cancel)
 	var scene: Node=load(WORLD).instantiate()
 	scene.profile_path=profile_path
+	scene.location_catalog_path=location_catalog_path
 	mount_game(scene)
 	world.meta_host=self
 	cursor_drag.setup(self)

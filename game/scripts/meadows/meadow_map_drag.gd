@@ -30,7 +30,9 @@ func _eligible(w:Node)->bool:
 	if w.hud.surveying or w.hud.wheel_open or w.hud.catalog_open or w.tool_window.visible or not w._target.is_empty() or w._selected_pocket():return false
 	if w.meta_host!=null and (w.meta_host.outside or w.meta_host.closed or w.meta_host.minimized):return false
 	if (is_instance_valid(w.notebook) and w.notebook.has_focus_mode()) or (is_instance_valid(w.remote) and w.remote.has_focus_mode()) or (is_instance_valid(w.diary) and w.diary.opened):return false
-	return w.actor.location_id in [w.LevelID,w.Hud.LAKE_GEOMETRY.ID]
+	# The atlas is still the existing painted geography; other ordinary
+	# regions use their own minimap projection until the atlas is authored.
+	return w.spatial.regions.has(w.actor.location_id) and (not w.hud.map_large or w.actor.location_id==w.LevelID)
 
 func still_valid(w:Node)->bool:
 	return busy() and _eligible(w) and w.actor==_body and w.actor.location_id==_location and w.hud.map_large==big and w.get_viewport_rect().size==_size and w.get_window().size==_window_size and (not is_instance_valid(w.meta_host) or w.meta_host.game_rect()==_frame) and (big or w.hud.map_visible)

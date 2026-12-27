@@ -53,7 +53,7 @@ func known_address(address:String,allow_pocket:=false)->bool:
 	if address.is_empty() or not address.is_valid_identifier() or address.length()>96:return false
 	if address==door.ROOM_ID:return allow_pocket and view.route.locations.has(address)
 	var resolved:Dictionary=view.route.resolve_address(address,view.access.avatar_access_level)
-	return resolved.get("ok",false) and resolved.position.is_finite() and view._entity_location(resolved.position)==address and view.Ground.contains(resolved.position)
+	return resolved.get("ok",false) and resolved.position.is_finite() and view._entity_location(resolved.position)==address and view.spatial.contains(resolved.position)
 
 func can_edit(id:String)->bool:
 	var row:=row_for(id)
@@ -114,7 +114,7 @@ func _solid_threshold(point:Vector2,height:float,location:String)->bool:
 	motion.safe_margin=7.0
 	for offset:Vector2 in [Vector2.ZERO,Vector2(-door.HALF_THRESHOLD,0),Vector2(door.HALF_THRESHOLD,0)]:
 		var at:=point+offset
-		if not view.Ground.contains(at) or view._entity_location(at)!=location or not motion._has_support(at,height,view._decks,true) or not Body.clears_walls(at,height,7.0,view._walls) or not view.actor._is_dry(at,height):return false
+		if not view.spatial.contains(at) or view._entity_location(at)!=location or not motion._has_support(at,height,view._decks,true) or not Body.clears_walls(at,height,7.0,view._walls) or not view.actor._is_dry(at,height):return false
 	return true
 
 func _arrival_near(row:Dictionary)->Vector3:
@@ -145,8 +145,7 @@ func _arrival_near(row:Dictionary)->Vector3:
 func _spaced(point:Vector2,location:String,existing:Array)->bool:
 	# The two authored geographical exits remain usable on their own;
 	# a temporary door must not cover the natural interaction zone.
-	var gate:Vector2=view.LakeGeometry.CAVE_GATE if location==view.LakeGeometry.ID else view.LakeGeometry.MEADOW_GATE
-	if point.distance_to(gate)<136.0:return false
+	if not view.spatial.gate_near(location,point,136.0).is_empty():return false
 	for row in existing:
 		if not row.is_empty() and row.location==location and Vector2(row.point).distance_to(point)<116.0:return false
 	return true

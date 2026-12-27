@@ -1,0 +1,193 @@
+extends RefCounted
+## Ordinary F6 spaces share one world plane, but not one implicit address.
+## Special pockets deliberately have no ordinary spatial record.
+const Ground=preload("res://scripts/meadows/meadow_ground_contour.gd")
+const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
+const Door=preload("res://scripts/meadows/meadow_luna_door.gd")
+const Void=preload("res://scripts/meadows/meadow_white_void.gd")
+const MEADOW_ID:="ET_MEADOWS_ART_TEST"
+const MEADOW_ART:=Rect2(-112,-152,1504,912)
+const MAX_REGIONS:=32
+var regions:Dictionary={}
+var last_error:=""
+
+static func _number(v:Variant,low:float,high:float)->bool:
+	return (v is int or v is float) and is_finite(float(v)) and float(v)>=low and float(v)<=high
+
+static func _point(v:Variant)->Vector2:
+	if not v is Array or v.size()!=2 or not _number(v[0],-9900,9900) or not _number(v[1],-9900,9900):return Vector2.INF
+	return Vector2(v[0],v[1])
+
+static func _rect(v:Variant)->Rect2:
+	if not v is Array or v.size()!=4:return Rect2()
+	var p:=_point(v.slice(0,2))
+	var size:=_point(v.slice(2,4))
+	if not p.is_finite() or not size.is_finite() or size.x<16 or size.y<16 or absf(p.x+size.x)>9900 or absf(p.y+size.y)>9900:return Rect2()
+	return Rect2(p,size)
+
+static func _texture(path:Variant)->Texture2D:
+	if not path is String or not path.begins_with("res://assets/") or ".." in path or not ResourceLoader.exists(path,"Texture2D"):return null
+	return load(path) as Texture2D
+
+func _fail(reason:String)->bool:
+	last_error=reason
+	return false
+
+func import_catalog(document:Dictionary,router:RefCounted)->bool:
+	var source:Variant=document.get("locations")
+	if not source is Array:return _fail("Missing location rows")
+	var prepared:Dictionary={}
+	var assigned_gates:Dictionary={}
+	for row in source:
+		if not row is Dictionary:return _fail("Invalid location row")
+		if not row.has("spatial"):
+			if row.get("id")==Door.ROOM_ID:continue
+			return _fail("Ordinary address has no spatial passport "+str(row.get("id")))
+		var id:String=str(row.get("id",""))
+		var data:Variant=row.spatial
+		if not router.locations.has(id) or prepared.has(id) or not data is Dictionary:return _fail("Invalid spatial row "+id)
+		var kind:Variant=data.get("kind")
+		var region:Dictionary={}
+		match kind:
+			"MEADOW":
+				if id!=MEADOW_ID:return _fail("Meadow provider belongs to its original address")
+				region={"bounds":MEADOW_ART,"deck":{"bounds":Ground.LIMIT,"height":0.0,"outline":PackedVector2Array(Ground.RIM)},"walls":Ground.outside_bands(),"segments":Ground.contact_segments(),"water":[]}
+			"LAKE":
+				if id!=Lake.ID:return _fail("Lake provider belongs to its original address")
+				var water:Array=[]
+				for bounds:Rect2 in Lake.water_bounds():
+					water.append({"bounds":bounds,"bottom":-12.0,"surface":3.5,"flow":Vector2.ZERO,"drag":1.3})
+				region={"bounds":Lake.ART,"deck":Lake.deck(),"walls":Lake.walls(),"segments":PackedVector2Array(),"water":water}
+			"POLYGON":
+				if row.get("scene")!="res://scenes/meadows/interface_demo.tscn":return _fail("Ordinary polygon must use the shared F6 scene")
+				region=_polygon(data)
+			_:return _fail("Unknown spatial provider "+id)
+		if region.is_empty():return _fail("Invalid geometry or art "+id)
+		if region.bounds.intersects(Door.ROOM_ART) or region.bounds.intersects(Void.ART):return _fail("Spatial region overlaps a special pocket "+id)
+		# Real spatial footprints cannot overlap, including decorative camera
+		# reserves. No location is inferred from a gap in the world plane.
+		for other in prepared.values():
+			if region.bounds.intersects(other.bounds):return _fail("Overlapping spatial regions "+id)
+		region.kind=kind
+		if data.has("camera_anchor"):
+			var anchor:=_point(data.camera_anchor)
+			if not anchor.is_finite() or not region.bounds.has_point(anchor):return _fail("Invalid camera anchor "+id)
+			region.camera_anchor=anchor
+		region.gates=[]
+		var gates:Variant=data.get("gates",[])
+		if not gates is Array or gates.size()>16:return _fail("Invalid gate list "+id)
+		for gate in gates:
+			if not gate is Dictionary or not gate.get("door") is String or assigned_gates.has(gate.door):return _fail("Invalid gate ID "+id)
+			var at:=_point(gate.get("point"))
+			var entry:Variant=gate.get("entry","entry")
+			if not entry is String or not _dry_anchor(region,at):return _fail("Gate is not on dry ground "+id)
+			if _resolve_gate(router,gate.door,entry).is_empty():return _fail("Unresolved gate "+gate.door)
+			assigned_gates[gate.door]=true
+			region.gates.append({"door":gate.door,"point":at,"entry":entry})
+		for at:Vector2 in router.locations[id].entries.values():
+			if not _dry_anchor(region,at):return _fail("Location entry is outside dry support "+id)
+		prepared[id]=region
+	if not prepared.has(MEADOW_ID) or not prepared.has(Lake.ID) or prepared.size()>MAX_REGIONS:return _fail("Missing baseline regions or too many regions")
+	for region in prepared.values():
+		for gate in region.gates:
+			var destination:Dictionary=_resolve_gate(router,gate.door,gate.entry)
+			if not prepared.has(destination.address):return _fail("Ordinary gate points to unmounted space")
+	# The lake's existing ecology and return path need their two real gates.
+	for pair in [[MEADOW_ID,"MEADOWS_LAKE_GATE",Lake.ID],[Lake.ID,"LAKE_MEADOWS_GATE",MEADOW_ID]]:
+		var found:=false
+		for gate in prepared[pair[0]].gates:
+			if gate.door==pair[1] and _resolve_gate(router,gate.door,gate.entry).get("address")==pair[2]:found=true
+		if not found:return _fail("Missing lake route "+pair[1])
+	regions=prepared
+	last_error=""
+	return true
+
+static func _resolve_gate(router:RefCounted,id:String,entry:String)->Dictionary:
+	var destination:Variant=router.door_destinations.get(id)
+	if not router.locations.has(destination):return {}
+	var resolved:Dictionary=router.resolve_door(id,int(router.locations[destination].access),entry)
+	return resolved if resolved.get("ok",false) else {}
+
+
+func _polygon(data:Dictionary)->Dictionary:
+	var bounds:=_rect(data.get("bounds"))
+	var source:Variant=data.get("outline")
+	var plate:=_texture(data.get("plate"))
+	var minimap:=_texture(data.get("minimap"))
+	if not bounds.has_area() or bounds.size.x>4096 or bounds.size.y>4096 or not source is Array or source.size()<3 or source.size()>128 or plate==null or minimap==null:return {}
+	var sky:Variant=data.get("portal_sky_uv")
+	if not sky is Array or sky.size()!=4 or not sky.all(func(n):return _number(n,0.,1.)):return {}
+	var sky_uv:=Rect2(sky[0],sky[1],sky[2],sky[3])
+	if sky_uv.size.x<=0 or sky_uv.size.y<=0 or sky_uv.end.x>1.000001 or sky_uv.end.y>1.000001:return {}
+	var outline:=PackedVector2Array()
+	for pair in source:
+		var at:=_point(pair)
+		if not at.is_finite() or not bounds.grow(.01).has_point(at) or outline.has(at):return {}
+		outline.append(at)
+	if Geometry2D.triangulate_polygon(outline).size()!=3*(outline.size()-2):return {}
+	var segments:=Ground.segments_for(outline)
+	var water:Array=[]
+	var raw_water:Variant=data.get("water",[])
+	if not raw_water is Array or raw_water.size()>32:return {}
+	for r in raw_water:
+		if not r is Dictionary:return {}
+		var wet:=_rect(r.get("bounds"))
+		if not wet.has_area() or not bounds.encloses(wet):return {}
+		var corners:=PackedVector2Array([wet.position,Vector2(wet.end.x,wet.position.y),wet.end,Vector2(wet.position.x,wet.end.y)])
+		for at in corners:
+			if not Geometry2D.is_point_in_polygon(at,outline):return {}
+		for i in outline.size():
+			if wet.has_point(outline[i]):return {}
+			for k in 4:
+				if Geometry2D.segment_intersects_segment(outline[i],outline[(i+1)%outline.size()],corners[k],corners[(k+1)%4])!=null:return {}
+		var bottom:Variant=r.get("bottom",-12.0)
+		var surface:Variant=r.get("surface",3.5)
+		var flow:=_point(r.get("flow",[0,0]))
+		var drag:Variant=r.get("drag",1.3)
+		if not _number(bottom,-200,0) or not _number(surface,.1,100) or not flow.is_finite() or flow.length()>500 or not _number(drag,0,20):return {}
+		water.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag)})
+	# One smooth collision/placement boundary implementation for all polygons.
+	var walls:=Ground.outside_bands_for(bounds,outline)
+	return {"bounds":bounds,"deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv}
+
+static func _contains(region:Dictionary,at:Vector2)->bool:
+	return at.is_finite() and region.bounds.has_point(at) and Geometry2D.is_point_in_polygon(at,region.deck.outline)
+
+static func _wet(region:Dictionary,at:Vector2)->bool:
+	return region.water.any(func(w):return w.bounds.has_point(at))
+
+static func _dry_anchor(region:Dictionary,at:Vector2)->bool:
+	if not _contains(region,at) or _wet(region,at):return false
+	if region.get("kind")!="POLYGON":return true
+	# A normal Luna must fit here, not only a mathematical point.
+	const MARGIN:=18.0
+	var outline:PackedVector2Array=region.deck.outline
+	for i in outline.size():
+		if at.distance_to(Geometry2D.get_closest_point_to_segment(at,outline[i],outline[(i+1)%outline.size()]))<MARGIN:return false
+	return not region.water.any(func(w):return w.bounds.grow(MARGIN).has_point(at))
+
+func address_at(at:Vector2)->String:
+	if not at.is_finite():return ""
+	for id:String in regions:
+		if regions[id].bounds.has_point(at):return id
+	return ""
+
+func contains(at:Vector2)->bool:
+	var id:=address_at(at)
+	return not id.is_empty() and _contains(regions[id],at)
+
+func gate_by_id(location:String,door:String)->Dictionary:
+	for gate in regions.get(location,{}).get("gates",[]):
+		if gate.door==door:return gate
+	return {}
+
+
+func gate_near(id:String,at:Vector2,max_distance:float)->Dictionary:
+	var found:Dictionary={}
+	var best:=max_distance
+	for gate in regions.get(id,{}).get("gates",[]):
+		var distance:float=at.distance_to(gate.point)
+		if distance<best:
+			found=gate
+			best=distance
+	return found

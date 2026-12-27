@@ -6,6 +6,10 @@ const Router = preload("res://scripts/runtime2d/location_router_2d.gd")
 const Visual = preload("res://scripts/meadows/luna_stroll_visual.gd")
 const Knockdown = preload("res://scripts/meadows/meadow_knockdown.gd")
 const Catalog := "res://data/meadows/stroll_catalog.json"
+const SpatialCatalog=preload("res://scripts/meadows/meadow_spatial_catalog.gd")
+@export_file("*.json") var location_catalog_path:=Catalog
+var spatial:=SpatialCatalog.new()
+var _generic_camera_id:=""
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
@@ -44,8 +48,12 @@ func _location_id() -> String:
 	return LevelID
 
 func _ready() -> void:
-	if not route.load_catalog_json(Catalog):
-		push_error(route.last_error)
+	var file:=FileAccess.open(location_catalog_path,FileAccess.READ) if location_catalog_path.begins_with("res://") and location_catalog_path.ends_with(".json") else null
+	var document:Variant=null
+	if file!=null and file.get_length()<=Router.MAX_CATALOG_BYTES:
+		document=JSON.parse_string(file.get_as_text())
+	if not document is Dictionary or not route.import_catalog(document) or not spatial.import_catalog(document,route):
+		push_error("Invalid F6 catalog: "+route.last_error+" "+spatial.last_error)
 		set_physics_process(false)
 		return
 	var entry := route.resolve_address(LevelID)
@@ -81,28 +89,46 @@ func _ready() -> void:
 	cam.reset_smoothing()
 
 func _prepare_map() -> void:
-	_decks.assign([{"bounds":Ground.LIMIT,"height":0.0,"outline":PackedVector2Array(Ground.RIM)}])
-	_surfaces.assign(_decks)
-	_walls.append_array(Ground.outside_bands())
-	var bank := StaticBody2D.new()
-	bank.name = "PaintedMeadowEdge"
-	bank.disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
-	bank.collision_layer = 1
-	bank.collision_mask = 0
-	var collider := CollisionShape2D.new()
-	var shape := ConcavePolygonShape2D.new()
-	shape.segments = Ground.contact_segments()
-	collider.shape = shape
-	bank.add_child(collider)
-	add_child(bank)
+	_decks.clear()
+	_surfaces.clear()
+	for id:String in spatial.regions:
+		if spatial.regions[id].kind!="LAKE":_mount_region_geometry(id)
 	if qa_maple_enabled:
 		var record := {"bounds":TreeBase,"height":250.0,"layer":1}
 		_walls.append(record)
 		_build_wall(record)
 
 
+func _mount_region_geometry(id:String)->void:
+	var region:Dictionary=spatial.regions[id]
+	var deck:Dictionary=region.deck.duplicate(true)
+	_decks.append(deck)
+	_surfaces.append(deck)
+	for wall:Dictionary in region.walls:
+		_walls.append(wall.duplicate(true))
+		if region.segments.is_empty():_build_wall(wall)
+	if not region.segments.is_empty():
+		var edge:=StaticBody2D.new()
+		edge.name="PaintedMeadowEdge" if id==LevelID else "RegionEdge_"+id
+		edge.disable_mode=CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
+		edge.collision_layer=1
+		edge.collision_mask=0
+		var collider:=CollisionShape2D.new()
+		var shape:=ConcavePolygonShape2D.new()
+		shape.segments=region.segments
+		collider.shape=shape
+		edge.add_child(collider)
+		add_child(edge)
+	for water:Dictionary in region.water:
+		_water_volumes.append(WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag))
+
+
+func _entity_location(point:Vector2)->String:
+	return spatial.address_at(point)
+
+
 func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
-	return Ground.contains(point) and super._spawn_on_support(body, point, height)
+	return spatial.contains(point) and super._spawn_on_support(body, point, height)
 
 
 func _build_entity(definition: Dictionary) -> EntityBody:
@@ -148,6 +174,18 @@ func _build_art() -> void:
 		fall.position = spec[1]
 		add_child(fall)
 		_fall_frames.append(fall)
+	for id:String in spatial.regions:
+		var region:Dictionary=spatial.regions[id]
+		if region.kind!="POLYGON":continue
+		var backdrop:=Sprite2D.new()
+		backdrop.name="RegionArt_"+id
+		backdrop.texture=region.plate
+		backdrop.centered=false
+		backdrop.position=region.bounds.position
+		backdrop.scale=region.bounds.size/backdrop.texture.get_size()
+		backdrop.z_index=-20
+		add_child(backdrop)
+		_daylight_backgrounds.append(backdrop)
 	layer.y_sort_enabled = true
 	add_child(layer)
 	if not qa_maple_enabled:
@@ -245,7 +283,41 @@ func _ambient_delta(dt: float) -> float:
 func camera_subject()->EntityBody:return actor
 
 
+func _leave_generic_camera()->void:
+	if _generic_camera_id.is_empty():return
+	_generic_camera_id=""
+	cam.limit_left=CAMERA_ART.position.x
+	cam.limit_top=CAMERA_ART.position.y
+	cam.limit_right=CAMERA_ART.end.x
+	cam.limit_bottom=CAMERA_ART.end.y
+	cam.zoom=Vector2.ONE*1.24
+
+
+func _generic_camera(locked:=false)->bool:
+	var id:=spatial.address_at(actor.position)
+	var region:Dictionary=spatial.regions.get(id,{})
+	if region.get("kind")!="POLYGON":
+		_leave_generic_camera()
+		return false
+	var entering:=id!=_generic_camera_id
+	_generic_camera_id=id
+	var bounds:Rect2=region.bounds
+	cam.limit_left=int(bounds.position.x)
+	cam.limit_top=int(bounds.position.y)
+	cam.limit_right=int(bounds.end.x)
+	cam.limit_bottom=int(bounds.end.y)
+	var fit:=get_viewport_rect().size/bounds.size
+	cam.zoom=Vector2.ONE*maxf(fit.x,fit.y)*1.14
+	if entering or not locked:
+		var half:=get_viewport_rect().size/cam.zoom*.5
+		var anchor:=camera_subject().position-Vector2(0,88)
+		cam.position=Vector2(_camera_axis(anchor.x,half.x,bounds.position.x,bounds.end.x),_camera_axis(anchor.y,half.y,bounds.position.y,bounds.end.y))
+	if entering:cam.reset_smoothing()
+	return true
+
+
 func _update_camera() -> void:
+	if _generic_camera():return
 	var view := get_viewport_rect().size / cam.zoom
 	var half := view * 0.5
 	var body:=camera_subject()

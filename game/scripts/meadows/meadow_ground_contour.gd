@@ -31,10 +31,14 @@ static func contains(point: Vector2) -> bool:
 
 
 static func contact_segments() -> PackedVector2Array:
-	var segments := PackedVector2Array()
-	for i in RIM.size():
-		segments.append(RIM[i])
-		segments.append(RIM[(i+1) % RIM.size()])
+	return segments_for(PackedVector2Array(RIM))
+
+
+static func segments_for(outline:PackedVector2Array)->PackedVector2Array:
+	var segments:=PackedVector2Array()
+	for i in outline.size():
+		segments.append(outline[i])
+		segments.append(outline[(i+1)%outline.size()])
 	return segments
 
 
@@ -42,23 +46,27 @@ static func contact_segments() -> PackedVector2Array:
 # Sample the same outline into thin outside bands; actual walking collision
 # uses the smooth segments rather than the staircase approximating these tests.
 static func outside_bands() -> Array[Dictionary]:
+	return outside_bands_for(LIMIT,PackedVector2Array(RIM),42.0)
+
+
+static func outside_bands_for(bounds:Rect2,outline:PackedVector2Array,padding:=0.0)->Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for row in range(ceili(LIMIT.size.y / TEST_BAND)):
-		var y := row * TEST_BAND
-		var h := minf(TEST_BAND, LIMIT.end.y - y)
+	for row in range(ceili(bounds.size.y / TEST_BAND)):
+		var y := bounds.position.y+row*TEST_BAND
+		var h := minf(TEST_BAND, bounds.end.y - y)
 		var scan := y + h * .5
 		var crossings: Array[float] = []
-		for i in RIM.size():
-			var a: Vector2 = RIM[i]
-			var b: Vector2 = RIM[(i+1) % RIM.size()]
+		for i in outline.size():
+			var a: Vector2 = outline[i]
+			var b: Vector2 = outline[(i+1) % outline.size()]
 			if (a.y > scan) != (b.y > scan):
 				crossings.append(lerpf(a.x,b.x,(scan-a.y)/(b.y-a.y)))
 		crossings.sort()
-		var left := LIMIT.position.x - 42.0
+		var left := bounds.position.x-padding
 		for i in range(0,crossings.size(),2):
 			_append_band(result,left,crossings[i],y,h)
 			left = crossings[i+1]
-		_append_band(result,left,LIMIT.end.x + 42.0,y,h)
+		_append_band(result,left,bounds.end.x+padding,y,h)
 	return result
 
 

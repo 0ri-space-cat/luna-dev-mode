@@ -23,6 +23,7 @@ var _sky := Sprite2D.new()
 var _sky_location:=""
 var _meadow_sky:=AtlasTexture.new()
 var _cave_roof:=AtlasTexture.new()
+var _authored_sky:=AtlasTexture.new()
 var _plate := Sprite2D.new()
 var _actors: Dictionary = {}
 
@@ -98,7 +99,13 @@ func _update_destination(world: Node, to: Vector3, wall: bool, size: float) -> v
 	var location:String=world._entity_location(Vector2(to.x,to.y))
 	if _sky_location!=location:
 		_sky_location=location
-		_sky.texture=_cave_roof if location==LakeGeometry.ID else _meadow_sky
+		var region:Dictionary=world.spatial.regions.get(location,{})
+		if region.get("kind")=="POLYGON":
+			_authored_sky.atlas=region.plate
+			var uv:Rect2=region.portal_sky_uv
+			_authored_sky.region=Rect2(uv.position*region.plate.get_size(),uv.size*region.plate.get_size())
+			_sky.texture=_authored_sky
+		else:_sky.texture=_cave_roof if location==LakeGeometry.ID else _meadow_sky
 		_sky.scale=Vector2(VIEW_SIZE)/_sky.texture.get_size()
 	_sky.visible = not wall
 	_plate.visible = wall

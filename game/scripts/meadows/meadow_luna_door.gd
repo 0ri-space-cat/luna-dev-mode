@@ -4,7 +4,6 @@ extends Node
 ## is not a second tool or a story destination.
 const ID := "luna-door"
 const ROOM_ID := "MEADOWS_DOOR_TEST_SESSION"
-const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const WaterVolume = preload("res://scripts/skeleton/water_volume_2d.gd")
 const FONT = preload("res://assets/meadows_slice/ui/font/CodeMono.ttf")
@@ -143,7 +142,7 @@ func threshold_supported(point: Vector2,height: float,half_width := HALF_THRESHO
 	# Both sides of the actual narrow threshold stand on the same plane.
 	for dx: float in [-half_width,half_width]:
 		var edge := point + Vector2(dx,0)
-		if not Ground.contains(edge) or not view.actor.motion._has_support(edge,height,view._decks,true) \
+		if not view.spatial.contains(edge) or not view.actor.motion._has_support(edge,height,view._decks,true) \
 			or not view.actor.fits_walls_at(edge,height,7.0) or not view.actor._is_dry(edge,height):
 			return false
 	return true
@@ -288,7 +287,7 @@ func _set_actor_at(point: Vector2, height: float) -> void:
 func _safe_home(point: Vector2, height: float) -> bool:
 	var location:String=_return_location if in_room else view.actor.location_id
 	if view._entity_location(point)!=location:return false
-	if not point.is_finite() or not Ground.contains(point) \
+	if not point.is_finite() or not view.spatial.contains(point) \
 		or not view.actor.motion._has_support(point,height,view._decks,true) \
 		or not view.actor._is_dry(point,height):
 		return false
@@ -324,8 +323,11 @@ func _choose_return() -> Vector2:
 	var entrance:Vector2=resolved.get("position",Vector2.INF)
 	if _safe_home(entrance,0.0) and is_zero_approx(_return_height):
 		return entrance
-	for x: int in range(int(Ground.LIMIT.position.x)+30,int(Ground.LIMIT.end.x)-30,42):
-		for y: int in range(int(Ground.LIMIT.position.y)+30,int(Ground.LIMIT.end.y)-30,42):
+	var region:Dictionary=view.spatial.regions.get(_return_location,{})
+	if region.is_empty():return Vector2.INF
+	var bounds:Rect2=region.deck.bounds
+	for x: int in range(int(bounds.position.x)+30,int(bounds.end.x)-30,42):
+		for y: int in range(int(bounds.position.y)+30,int(bounds.end.y)-30,42):
 			var candidate := Vector2(x,y)
 			if _safe_home(candidate,_return_height):
 				return candidate

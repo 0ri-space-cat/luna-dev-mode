@@ -19,7 +19,22 @@
       },
       "display_name": "Большие луга",
       "reveal_address": true,
-      "title": {"mode": "NAMED"}
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "MEADOW",
+        "gates": [
+          {
+            "door": "MEADOWS_LAKE_GATE",
+            "point": [
+              1180,
+              335
+            ],
+            "entry": "entry"
+          }
+        ]
+      }
     },
     {
       "id": "ET_DUPLICATION_LAKE_TEST",
@@ -32,7 +47,22 @@
       },
       "display_name": "Озеро дубликатов",
       "reveal_address": true,
-      "title": {"mode": "NAMED"}
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "LAKE",
+        "gates": [
+          {
+            "door": "LAKE_MEADOWS_GATE",
+            "point": [
+              2265,
+              680
+            ],
+            "entry": "from_lake"
+          }
+        ]
+      }
     },
     {
       "id": "MEADOWS_DOOR_TEST_SESSION",
@@ -43,7 +73,9 @@
           4280
         ]
       },
-      "title": {"mode": "NONE"}
+      "title": {
+        "mode": "NONE"
+      }
     }
   ],
   "doors": [

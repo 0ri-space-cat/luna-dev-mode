@@ -704,14 +704,8 @@ func _starts_alive(category: String) -> bool:
 
 func _prepare_map() -> void:
 	super._prepare_map()
-	# Shared physical support and actual water volumes, not a visual-only room.
-	_decks.append(LakeGeometry.deck())
-	_surfaces.append(LakeGeometry.deck())
-	for wall in LakeGeometry.walls():
-		_walls.append(wall)
-		_build_wall(wall)
-	for bounds in LakeGeometry.water_bounds():
-		_water_volumes.append(WaterVolume.new(bounds,-12.0,3.5,Vector2.ZERO,1.3))
+	# Same registered spatial passport as the other world regions.
+	_mount_region_geometry(LakeGeometry.ID)
 
 func _build_entity(definition: Dictionary) -> EntityBody:
 	if definition.get("id") is String and DuplicationLake.is_clone_id(definition.id) and definition.get("category") == "player":
@@ -1014,7 +1008,6 @@ func _update_fox_tremor(dt: float) -> void:
 
 func _entity_location(point: Vector2) -> String:
 	if is_instance_valid(white_void) and white_void.owns(point):return WhiteVoid.ID
-	if LakeGeometry.ART.has_point(point): return LakeGeometry.ID
 	if is_instance_valid(luna_door) and luna_door.owns_point(point):
 		return LunaDoor.ROOM_ID
 	return super._entity_location(point)
@@ -1041,13 +1034,12 @@ func reset_camera_for_location() -> void:
 	utility_artifacts.camera_locked=false
 	_update_camera()
 	var location:String=actor.get_world_location_id()
-	if authored_static_camera_anchors.has(location):
-		var anchor:Vector2=authored_static_camera_anchors[location]
-		if anchor.is_finite():
-			var half:=get_viewport_rect().size/cam.zoom*.5
-			cam.position=Vector2(_camera_axis(anchor.x,half.x,cam.limit_left,cam.limit_right),
-				_camera_axis(anchor.y,half.y,cam.limit_top,cam.limit_bottom))
-			utility_artifacts.camera_locked=true
+	var anchor:Vector2=authored_static_camera_anchors.get(location,spatial.regions.get(location,{}).get("camera_anchor",Vector2.INF))
+	if anchor.is_finite():
+		var half:=get_viewport_rect().size/cam.zoom*.5
+		cam.position=Vector2(_camera_axis(anchor.x,half.x,cam.limit_left,cam.limit_right),
+			_camera_axis(anchor.y,half.y,cam.limit_top,cam.limit_bottom))
+		utility_artifacts.camera_locked=true
 	cam.reset_smoothing()
 	cam.force_update_scroll()
 
@@ -1063,6 +1055,7 @@ func _update_camera() -> void:
 	if is_instance_valid(white_void) and white_void.active:
 		white_void.update_camera()
 		return
+	if _generic_camera(is_instance_valid(utility_artifacts) and utility_artifacts.camera_locked):return
 	if is_instance_valid(duplication_lake) and duplication_lake.inside():
 		duplication_lake.update_camera()
 		return
@@ -2005,6 +1998,9 @@ func _input(event: InputEvent) -> void:
 					luna_door.addresses.use(luna_door.addresses.nearest())
 					get_viewport().set_input_as_handled()
 					return
+				if _use_authored_spatial_gate():
+					get_viewport().set_input_as_handled()
+					return
 				if is_instance_valid(duplication_lake) and duplication_lake.interact(event.shift_pressed):
 					get_viewport().set_input_as_handled()
 					return
@@ -2809,6 +2805,15 @@ func _can_use_scene_controls(allow_air: bool = false) -> bool:
 		and (not is_instance_valid(utility_artifacts) or not utility_artifacts.has_window())
 
 
+func _use_authored_spatial_gate()->bool:
+	if not _can_use_scene_controls() or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
+	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0)
+	if gate.is_empty() or gate.door in [DuplicationLake.GATE_TO_LAKE,DuplicationLake.GATE_TO_MEADOW]:return false
+	var destination:Dictionary=route.resolve_door(gate.door,access.avatar_access_level,gate.entry)
+	if not destination.get("ok",false):return false
+	return preload("res://scripts/meadows/meadow_travel.gd").move_to_address(self,actor,destination.address,gate.entry)
+
+
 func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	if not _can_use_scene_controls() or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
 		return false
@@ -3497,7 +3502,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 		return false
 	if not restoring and not _tool_floor_clear(id,point,height):
 		return false
-	if restoring and (not Ground.contains(point) or not actor.motion._has_support(point,height,_decks,false) or not _clear_of_ground_tools(id,point)):
+	if restoring and (not spatial.contains(point) or not actor.motion._has_support(point,height,_decks,false) or not _clear_of_ground_tools(id,point)):
 		return false
 	# Existing saves keep their already committed supported anchor even if
 	# Luna has since changed body size. New placement uses the full threshold.
@@ -3754,7 +3759,7 @@ func _step_item_landings() -> void:
 
 func _can_drop_at(body: EntityBody, point: Vector2, height: float, reach_limit := WandPolicy.REACH_PX, origin:EntityBody=null) -> bool:
 	if origin==null:origin=actor
-	if not point.is_finite() or not Ground.contains(point) or origin.position.distance_to(point) > reach_limit \
+	if not point.is_finite() or not spatial.contains(point) or origin.position.distance_to(point) > reach_limit \
 		or not body.motion._has_support(point, height, _decks, true) or not body._is_dry(point, height) \
 		or not body.fits_walls_at(point, height, body.foot_radius()) or not origin._clear_step(point, height):
 		return false
@@ -4028,7 +4033,7 @@ func _copy_wand_fauna(id: String) -> void:
 	for angle in [0.0, PI/4.0, -PI/4.0, PI/2.0, -PI/2.0, PI]:
 		var point := source.position + toward.rotated(angle) * radius
 		# Never create across a wall, off a ledge or on top of another body.
-		if not Ground.contains(point) or _entity_location(point) != source.location_id \
+		if not spatial.contains(point) or _entity_location(point) != source.location_id \
 				or not source._clear_step(point, source.motion.elevation):
 			continue
 		var copy := spawn_entity({"id":copy_id,"category":kind,"label":source.record.display_name,
@@ -4056,7 +4061,7 @@ func _copy_wand_fauna(id: String) -> void:
 			copy.set_meta(&"meadow_ground_contact",shadow)
 			var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
 			for i in range(1,path.size()):
-				if not Ground.contains(path[i]) or not copy._clear_step(path[i],copy.motion.elevation):
+				if not spatial.contains(path[i]) or not copy._clear_step(path[i],copy.motion.elevation):
 					path[i] = point
 			_ambient_patrols[copy_id] = {"body":copy,"kind":kind,"path":path,"leg":1,
 				"rest":.9,"rest_between_legs":1.3}

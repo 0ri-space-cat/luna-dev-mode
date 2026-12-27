@@ -9,7 +9,6 @@ const ENTRY := "res://scenes/meadows/interface_demo.tscn"
 const SESSION := "res://scenes/meadows/meadow_session.tscn"
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Tools = preload("res://scripts/meadows/meadow_tool_showcase.gd")
-const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
 const Capsule = preload("res://scripts/meadows/meadow_leia_capsule.gd")
 const FaunaBody = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
@@ -200,6 +199,7 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	tree.paused=true
 	var trial: Node=load(ENTRY).instantiate()
 	trial.profile_path=path
+	trial.location_catalog_path=w.location_catalog_path
 	trial.qa_placeholder_cat=w.qa_placeholder_cat
 	trial.qa_breakable_enabled=w.qa_breakable_enabled
 	trial.authored_breakable_rocks=w.authored_breakable_rocks
@@ -235,6 +235,8 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 		var use_session := hosted or from_title
 		var candidate: Node = load(SESSION if use_session else ENTRY).instantiate()
 		candidate.profile_path = path
+		if hosted:candidate.location_catalog_path=active.location_catalog_path
+		elif not from_title:candidate.location_catalog_path=owner.location_catalog_path
 		if use_session:
 			candidate.display_path = active.display_path if hosted else owner.display_path
 		candidate.hide()
@@ -338,10 +340,10 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not id is String or (not id.is_empty() and not id in w.hud.available_tools): return false
 	for id in d.ground:
 		var item: Variant = d.ground[id]
-		if not Tools.GROUND_EDGE.has(id) or not id in w.hud.available_tools or not item is Dictionary or not point(item.get("point")).is_finite() or not Ground.contains(point(item.point)) or not number(item.get("height"),0,1000): return false
+		if not Tools.GROUND_EDGE.has(id) or not id in w.hud.available_tools or not item is Dictionary or not point(item.get("point")).is_finite() or not w.spatial.contains(point(item.point)) or not number(item.get("height"),0,1000): return false
 	for part in ["ball","handheld","window"]:
 		if not d.themes.get(part) is String or not u.tool_colors.available(part,d.themes[part]): return false
-	if not w.projection.restore(d.wand) or (not w.projection.carried and not Ground.contains(w.projection.ground_position)): return false
+	if not w.projection.restore(d.wand) or (not w.projection.carried and not w.spatial.contains(w.projection.ground_position)): return false
 	if not w.magic.restore(d.magic): return false
 	for id in d.map_points:
 		if id!="tree" or not point(d.map_points[id]).is_finite(): return false
@@ -529,6 +531,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.window_limit=d.get("window_limit",true)
 	w.game_frame_solid=d.get("game_frame_solid",true)
 	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()
+	w._update_camera()
 	w.cam.position=point(d.camera)
 	w.cam.reset_smoothing()
 	_restore_portals(d.portals,u.portals)
@@ -605,7 +608,7 @@ static func _portals_valid(rows: Array,p: Node) -> bool:
 			if not number(v,-10000,10000): return false
 		var point:=Vector2(row.point[0],row.point[1])
 		var location:String=p.view._entity_location(point)
-		if not Ground.contains(point) or not p.view.route.locations.has(location):return false
+		if not p.view.spatial.contains(point) or not p.view.route.locations.has(location):return false
 		if row.has("location_id") and (not row.location_id is String or row.location_id!=location):return false
 		if p.view._entity_location(Vector2(row.art[0],row.art[1]))!=location:return false
 		if row.wall and (Vector3(row.point[0],row.point[1],row.point[2])!=p.CLIFF_ARRIVAL or Vector3(row.art[0],row.art[1],row.art[2])!=p.CLIFF_FOOT):return false

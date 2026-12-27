@@ -174,10 +174,9 @@ func _valid_travel() -> bool:
 func interact(together: bool=false) -> bool:
 	if not _valid_travel():return false
 	var p: Vector2=view.actor.position
-	if inside() and p.distance_to(Geometry.CAVE_GATE)<=85.0:
-		return travel(false)
-	if not inside() and p.distance_to(Geometry.MEADOW_GATE)<=85.0:
-		return travel(true)
+	var gate:Dictionary=view.spatial.gate_near(view.actor.location_id,p,85.0)
+	if inside() and gate.get("door")==GATE_TO_MEADOW:return travel(false)
+	if not inside() and gate.get("door")==GATE_TO_LAKE:return travel(true)
 	if exchange_nearby():return true
 	# E selects the nearest already controlled body. Autonomy/PLAYER can be
 	# changed by the very same wand editor as any other living entity.
@@ -197,8 +196,9 @@ func travel(to_cave: bool) -> bool:
 	# Both gates use the same authored address registry as other levels.
 	# Do not invent a room or accept an address with mismatched geometry.
 	var gate:=GATE_TO_LAKE if to_cave else GATE_TO_MEADOW
-	var entry: String="entry" if to_cave else "from_lake"
-	var resolved:Dictionary=view.route.resolve_door(gate,0,entry)
+	var passport:Dictionary=view.spatial.gate_by_id(view.actor.location_id,gate)
+	if passport.is_empty():return false
+	var resolved:Dictionary=view.route.resolve_door(gate,view.access.avatar_access_level,passport.entry)
 	var expected: String=Geometry.ID if to_cave else view.LevelID
 	if not resolved.get("ok",false) or resolved.address!=expected:return false
 	var destination:Vector2=resolved.position
@@ -238,7 +238,7 @@ func _move_body(body: Body,point: Vector2) -> void:
 	body._sync_projection()
 
 func _place_safe(source: Body,point: Vector2) -> bool:
-	if not point.is_finite() or not view.Ground.contains(point) or not source.motion._has_support(point,0.0,view._decks,true) or not source._is_dry(point,0.0) or not source.fits_walls_at(point,0.0,source.foot_radius()):return false
+	if not point.is_finite() or not view.spatial.contains(point) or not source.motion._has_support(point,0.0,view._decks,true) or not source._is_dry(point,0.0) or not source.fits_walls_at(point,0.0,source.foot_radius()):return false
 	for id in view.entities.list_ids():
 		var b: Body=view.entities.get_entity(id)
 		if b!=source and not b.stowed and b.position.distance_to(point)<b.foot_radius()+source.foot_radius()+4.0:return false
@@ -589,9 +589,10 @@ func _tick_clone_acts(dt: float) -> void:
 		# The real cave exit is the only retirement boundary; no visible timed removal.
 		var radius: float=body.foot_radius()
 		var x:=clampf(body.position.x,Geometry.BANK.position.x+radius+7,Geometry.BANK.end.x-radius-7)
-		var lane:=clampf(Geometry.CAVE_GATE.y,Geometry.shore_y(x)+radius+12,Geometry.BANK.end.y-radius-8)
-		var goal:=Vector2(x,lane) if absf(body.position.y-lane)>20.0 else Geometry.CAVE_GATE
-		if body.position.distance_to(Geometry.CAVE_GATE)<12.0:
+		var gate:Vector2=view.spatial.gate_by_id(Geometry.ID,GATE_TO_MEADOW).point
+		var lane:=clampf(gate.y,Geometry.shore_y(x)+radius+12,Geometry.BANK.end.y-radius-8)
+		var goal:=Vector2(x,lane) if absf(body.position.y-lane)>20.0 else gate
+		if body.position.distance_to(gate)<12.0:
 			_depart_clone(id,body)
 			continue
 		_clone_drive(body,act,goal,maxf(.74,float(act.pace)),true)
@@ -961,7 +962,7 @@ func restore(value: Dictionary) -> bool:
 	if view.magic.retained!=view.wand_pair.retained or view.magic.loadouts.size()!=expected.size() or not expected.all(func(id):return view.magic.loadouts.has(id)):return false
 	if value.modes.size()!=expected.size() or not value.modes.keys().all(func(id):return id in expected and value.modes[id] in [Access.ORDINARY,Access.PLAYFUL,Access.DEVELOPER]):return false
 	for field in [view.wand_pair.original,view.wand_pair.duplicate]:
-		if field!=null and not field.carried and (not view.Ground.contains(field.ground_position) or view._entity_location(field.ground_position)!=field.ground_location_id):return false
+		if field!=null and not field.carried and (not view.spatial.contains(field.ground_position) or view._entity_location(field.ground_position)!=field.ground_location_id):return false
 	if view.wand_pair.active().snapshot()!=view.projection.snapshot():return false
 	view.projection=view.wand_pair.active()
 	modes=value.modes.duplicate()
