@@ -13,6 +13,7 @@ var _generic_camera_id:=""
 # Actual external collision nodes, separate from internal walls and terraces.
 var recovery_region_edges:Dictionary={}
 var _solid_slabs:Array[Dictionary]=[]
+var _stair_colliders:Array[Dictionary]=[]
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
@@ -151,6 +152,16 @@ func _mount_region_geometry(id:String)->void:
 		var top:Dictionary={"bounds":wall.bounds,"height":wall.height}
 		_decks.append(top)
 		_surfaces.append(top)
+	# Each stair tread is a real solid side, exact top, and a short
+	# permitted walking rise. No oversized unsafe landing lip.
+	for tread:Dictionary in region.get("stair_steps",[]):
+		var wall:=tread.duplicate()
+		_walls.append(wall)
+		var collider:=_build_wall(wall,null,false)
+		_stair_colliders.append({"shape":wall,"node":collider})
+		var top:Dictionary={"bounds":wall.bounds,"height":wall.height,"stair_step":true,"walk_up":true}
+		_decks.append(top)
+		_surfaces.append(top)
 	for water:Dictionary in region.water:
 		_water_volumes.append(WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag))
 
@@ -178,6 +189,7 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	super._configure_body(body, entity_id)
 	body.solid_slabs=_solid_slabs
+	body.stair_colliders=_stair_colliders
 	body.emergency_anchor = Vector3(_entrance.x,_entrance.y,0.0)
 
 func _build_art() -> void:

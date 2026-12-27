@@ -21,6 +21,9 @@ const MAX_PLATFORMS:=32
 # Bits 22..29 are reserved for authored solid raised slabs.
 const MAX_SLAB_LAYERS:=8
 const MAX_SLABS:=32
+const MAX_STAIR_RUNS:=12
+const MAX_STAIR_STEPS:=12
+const STAIR_LAYER:=1<<30
 const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
 const CLEARANCE:=18.0
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
@@ -109,7 +112,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		region.biome=biome
 		if kind!="POLYGON" and data.has("abyss_zones"):return _fail("Open cliff requires authored polygon "+id)
 		if not region.has("abyss_zones"):region.abyss_zones=[]
-		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("slabs") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
+		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("slabs") or data.has("stairs") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
 		if data.has("camera_anchor"):
 			var anchor:=_point(data.camera_anchor)
 			if not anchor.is_finite() or not region.bounds.has_point(anchor):return _fail("Invalid camera anchor "+id)
@@ -427,6 +430,52 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 			if slab_layers.size()>=MAX_SLAB_LAYERS:return {}
 			slab_layers[pair]=1<<(22+slab_layers.size())
 		region.slabs.append({"bounds":footprint,"bottom":bottom,"height":top,"layer":slab_layers[pair]})
+	# Solid stair runs are data on the same spatial passport, not scripts
+	# attached to individual doors or particular creatures. Their ends
+	# must actually join existing ordinary supports.
+	var raw_stairs:Variant=data.get("stairs",[])
+	if not raw_stairs is Array or raw_stairs.size()>MAX_STAIR_RUNS:return {}
+	region.stair_steps=[]
+	region.stair_runs=[]
+	for row in raw_stairs:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["bounds","direction","steps","from_height","to_height"]):return {}
+		var footprint:=_rect(row.get("bounds"))
+		var direction:Variant=row.get("direction")
+		var count:Variant=row.get("steps")
+		var low:Variant=row.get("from_height",0.)
+		var high:Variant=row.get("to_height")
+		var axes:Dictionary={"EAST":Vector2.RIGHT,"WEST":Vector2.LEFT,"SOUTH":Vector2.DOWN,"NORTH":Vector2.UP}
+		if not direction is String or not axes.has(direction) or not _number(count,2.,MAX_STAIR_STEPS) or float(count)!=floorf(float(count)) or not _number(low,0.,174.) or not _number(high,1.,180.):return {}
+		var n:=int(count)
+		var lower:=float(low)
+		var upper:=float(high)
+		var rise:=(upper-lower)/float(n)
+		if rise<=0. or rise>Motion.MAX_STEP_RISE:return {}
+		var axis:Vector2=axes[direction]
+		var depth:=absf(footprint.size.dot(axis))/float(n)
+		var width:=absf(footprint.size.dot(axis.orthogonal()))
+		if depth<2.*CLEARANCE+4 or width<2.*CLEARANCE+8 or not _rect_inside(region,footprint.grow(CLEARANCE)):return {}
+		for wet in water:
+			if footprint.grow(CLEARANCE).intersects(wet.bounds):return {}
+		for other in region.stair_runs:
+			if footprint.intersects(other.bounds):return {}
+		for terrace in region.terraces:
+			if footprint.intersects(terrace.bounds):return {}
+		var center:=footprint.get_center()
+		var entry:=center-axis*(depth*float(n)*.5+CLEARANCE+2.)
+		var exit:=center+axis*(depth*float(n)*.5+CLEARANCE+2.)
+		if not _dry_anchor(region,entry,lower) or not _dry_anchor(region,exit,upper):return {}
+		var run:={"bounds":footprint,"axis":axis,"entry":entry,"exit":exit,"from_height":lower,"to_height":upper}
+		for i in n:
+			var step_center:=center+axis*((float(i)+.5)*depth-depth*float(n)*.5)
+			var extent:=Vector2(depth,width) if absf(axis.x)>.5 else Vector2(width,depth)
+			var tread:={"bounds":Rect2(step_center-extent*.5,extent),"height":lerpf(lower,upper,float(i+1)/n),"layer":STAIR_LAYER,"stair_step":true,"walk_up":true}
+			for slab:Dictionary in region.slabs:
+				if tread.bounds.intersects(slab.bounds) and float(slab.bottom)<float(tread.height):return {}
+			for platform:Dictionary in region.platforms:
+				if tread.bounds.intersects(platform.bounds) and float(platform.height)<float(tread.height):return {}
+			region.stair_steps.append(tread)
+		region.stair_runs.append(run)
 	return region
 
 static func _rect_inside(region:Dictionary,rect:Rect2)->bool:
@@ -459,6 +508,9 @@ static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0)->bool:
 	for slab:Dictionary in region.get("slabs",[]):
 		if slab.height==height and Motion.surface_contains(slab,at,CLEARANCE):supported=true
 		if not Body.clears_walls(at,height,Body.FOOT_RADIUS,[slab]):return false
+	for tread:Dictionary in region.get("stair_steps",[]):
+		if not Body.clears_walls(at,height,Body.FOOT_RADIUS,[tread]):return false
+		if is_equal_approx(float(tread.height),height) and Motion.surface_contains(tread,at,CLEARANCE):supported=true
 	if not supported:return false
 	# A normal Luna must fit here, not only a mathematical point.
 	const MARGIN:=CLEARANCE
@@ -482,7 +534,7 @@ func is_abyss_at(location:String,point:Vector2)->bool:
 func top_height(at:Vector2)->float:
 	var region:Dictionary=regions.get(address_at(at),{})
 	var height:=0.0
-	for surface in region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[]):
+	for surface in region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[])+region.get("stair_steps",[]):
 		if surface.bounds.has_point(at):height=maxf(height,surface.height)
 	return height
 

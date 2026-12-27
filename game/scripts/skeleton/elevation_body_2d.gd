@@ -32,6 +32,8 @@ var motion := ElevationMotion.new()
 var surfaces: Array[Dictionary] = []
 var walls: Array[Dictionary] = []
 var solid_slabs:Array[Dictionary]=[]
+var stair_colliders:Array[Dictionary]=[]
+var _stair_exceptions:Dictionary={}
 var water_volumes: Array[WaterVolume] = []
 var direction := Vector2.ZERO
 signal jumped
@@ -353,6 +355,7 @@ func _clear_step(target: Vector2, feet: float, destination_body: SkeletonElevati
 	var blocked := test_move(global_transform, target - position)
 	if exclude_destination:
 		remove_collision_exception_with(destination_body)
+	_sync_stair_exceptions(motion.elevation)
 	collision_mask = original_mask
 	return not blocked
 
@@ -645,8 +648,34 @@ func _surface_bounciness() -> float:
 func _update_wall_mask(feet: float) -> void:
 	collision_mask = 0
 	for wall in walls:
+		if wall.get("stair_step",false):continue
 		if feet < float(wall["height"]) - ElevationMotion.EPSILON and (not wall.has("bottom") or feet+body_height()>float(wall.bottom)+ElevationMotion.EPSILON) and not _ignores_wall_in_motion(wall):
 			collision_mask |= int(wall["layer"])
+	_sync_stair_exceptions(feet)
+
+
+func _sync_stair_exceptions(feet:float)->void:
+	if stair_colliders.is_empty():return
+	# One reserved native layer suffices: collision exceptions are per
+	# body and actual tread, so equal-height ordinary walls stay solid.
+	for row:Dictionary in stair_colliders:
+		var wall:Dictionary=row.shape
+		var node:StaticBody2D=row.node
+		if not is_instance_valid(node):continue
+		collision_mask|=int(wall.layer)
+		var rise:=float(wall.height)-feet
+		var permitted:=rise<=ElevationMotion.EPSILON
+		if not permitted and motion.grounded and rise<=ElevationMotion.MAX_STEP_RISE+ElevationMotion.EPSILON:
+			var rect:Rect2=wall.bounds
+			var nearest:=position.clamp(rect.position,rect.end)
+			permitted=clears_walls(nearest,float(wall.height),foot_radius(),solid_slabs,body_height())
+		var key:=node.get_instance_id()
+		if permitted and not _stair_exceptions.has(key):
+			add_collision_exception_with(node)
+			_stair_exceptions[key]=true
+		elif not permitted and _stair_exceptions.has(key):
+			remove_collision_exception_with(node)
+			_stair_exceptions.erase(key)
 
 
 func _ignores_wall_in_motion(_wall: Dictionary) -> bool:
@@ -776,6 +805,7 @@ static func clears_walls(point: Vector2, elevation: float, radius: float,
 		if wall.has("bottom") and elevation+head_height<=float(wall.bottom)+ElevationMotion.EPSILON:
 			continue
 		var bounds: Rect2 = wall["bounds"]
+		if wall.get("stair_step",false) and float(wall.height)-elevation<=ElevationMotion.MAX_STEP_RISE+ElevationMotion.EPSILON and not bounds.has_point(point):continue
 		var closest := point.clamp(bounds.position, bounds.end)
 		if point.distance_to(closest) < radius - 0.01:
 			return false

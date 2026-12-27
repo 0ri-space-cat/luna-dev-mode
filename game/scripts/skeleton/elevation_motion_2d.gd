@@ -50,7 +50,7 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 	var remaining := delta
 	while remaining > EPSILON:
 		if grounded:
-			var next_tread := _entered_tread_height(start, to, surfaces)
+			var next_tread := _entered_tread_height(start,to,surfaces,slabs,radius,height_of_body)
 			if next_tread > elevation:
 				elevation = next_tread
 				_update_anchor(to, surfaces)
@@ -58,6 +58,12 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			var end_on_support := _support_exit(start, to, surfaces)
 			if end_on_support >= 1.0:
 				_update_anchor(to, surfaces)
+				return
+			var lower_tread:=_entered_lower_tread_height(start,to,surfaces,end_on_support)
+			if lower_tread<elevation:
+				elevation=lower_tread
+				vertical_speed=0.
+				_update_anchor(to,surfaces)
 				return
 			start = start.lerp(to, end_on_support)
 			remaining *= 1.0 - end_on_support
@@ -191,7 +197,7 @@ func _descending_impact(height: float, acceleration: float) -> float:
 	return (-vertical_speed - descending_speed) / acceleration
 
 
-func _entered_tread_height(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> float:
+func _entered_tread_height(from:Vector2,to:Vector2,surfaces:Array[Dictionary],slabs:Array[Dictionary]=[],radius:=0.,head:=0.) -> float:
 	var result := elevation
 	for surface in surfaces:
 		if not surface.get("walk_up", false):
@@ -199,8 +205,29 @@ func _entered_tread_height(from: Vector2, to: Vector2, surfaces: Array[Dictionar
 		var height: float = surface["height"]
 		if height > result and height <= elevation + MAX_STEP_RISE and surface_contains(surface,to) \
 				and not surface_contains(surface,from):
-			result = height
+			# A low ceiling also blocks walking up a tread; never raise a
+			# body's head into a solid overhead volume.
+			var blocked:=false
+			for slab:Dictionary in slabs:
+				var rect:Rect2=slab.bounds
+				if height<float(slab.height) and height+head>float(slab.bottom)+EPSILON and to.distance_to(to.clamp(rect.position,rect.end))<radius-EPSILON:
+					blocked=true
+					break
+			if not blocked:result = height
 	return result
+
+
+func _entered_lower_tread_height(from:Vector2,to:Vector2,surfaces:Array[Dictionary],exit_fraction:float)->float:
+	var from_stair:=surfaces.any(func(s):return s.get("stair_step",false) and is_equal_approx(float(s.height),elevation) and surface_contains(s,from))
+	var edge:=from.lerp(to,minf(1.,exit_fraction+maxf(.001,.02/maxf(.001,from.distance_to(to)))))
+	var lower:=-INF
+	for surface:Dictionary in surfaces:
+		var h:=float(surface.height)
+		if h>=elevation-EPSILON or elevation-h>MAX_STEP_RISE+EPSILON:continue
+		if not (from_stair or surface.get("stair_step",false)):continue
+		if not surface_contains(surface,to) or not surface_contains(surface,edge):continue
+		lower=maxf(lower,h)
+	return lower if is_finite(lower) else elevation
 
 
 func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> float:

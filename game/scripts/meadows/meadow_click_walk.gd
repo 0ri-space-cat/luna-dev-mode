@@ -14,6 +14,8 @@ var destination:=Vector2.INF
 var path:=PackedVector2Array()
 var _location:=""
 var _height:=0.0
+var _stair_path:=false
+var _destination_height:=0.
 var _actor:Body
 var _last:=Vector2.INF
 var _stuck:=0.0
@@ -35,17 +37,28 @@ func cancel():
 	active=false
 	destination=Vector2.INF
 	path.clear()
+	_stair_path=false
 	_actor=null
 
 func begin(screen:Vector2,body:Body)->bool:
 	cancel()
-	if not screen.is_finite() or not is_instance_valid(body) or body.stowed or not body.motion.grounded or body.is_riding():
+	if not screen.is_finite() or not is_instance_valid(body) or body.stowed or body.squeeze_jammed() or not body.motion.grounded or body.is_riding():
 		return false
 	_actor=body
 	_location=view._entity_location(body.position)
 	_height=body.motion.elevation
 	_height_margin=maxf(2.0,body.motion.safe_margin*.70)
-	var point:Vector2=view.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,_height)
+	var projection:Vector2=view.get_viewport().get_canvas_transform().affine_inverse()*screen
+	if _try_stair_destination(projection,body):
+		active=true
+		position=destination-Vector2(0,_destination_height)
+		_age=0.0
+		_last=body.position
+		_retry=0
+		_stuck=0.
+		queue_redraw()
+		return true
+	var point:Vector2=projection+Vector2(0,_height)
 	if view._entity_location(point)!=_location:
 		cancel()
 		return false
@@ -65,6 +78,68 @@ func begin(screen:Vector2,body:Body)->bool:
 	_stuck=0
 	queue_redraw()
 	return true
+
+# Try visible higher/lower supports only on a real ordinary stair route.
+# This is a conservative direct path: the motion solver itself walks the
+# samples. It never uses hidden bridges or jumps to solve a knowledge puzzle.
+func _try_stair_destination(projected:Vector2,body:Body)->bool:
+	var region:Dictionary=view.spatial.regions.get(_location,{})
+	if region.get("stair_runs",[]).is_empty():return false
+	var supports:Array[Dictionary]=[]
+	var candidates:Array[Dictionary]=[]
+	for surface:Dictionary in view._decks:
+		if view._entity_location(surface.bounds.get_center())!=_location or not surface.get("safe",true) or surface.get("hidden_bridge",false):continue
+		supports.append(surface)
+		var h:=float(surface.height)
+		if is_equal_approx(h,_height):continue
+		var point:=projected+Vector2(0,h)
+		if Motion.surface_contains(surface,point,_height_margin):
+			candidates.append({"point":point,"height":h})
+	candidates.sort_custom(func(a,b):return float(a.height)>float(b.height))
+	for option in candidates:
+		if _stair_line(body,option.point,float(option.height),supports):
+			destination=option.point
+			_destination_height=float(option.height)
+			_stair_path=true
+			path.append(destination)
+			return true
+	return false
+
+
+func _stair_line(body:Body,target:Vector2,target_height:float,supports:Array[Dictionary]=[])->bool:
+	if supports.is_empty():
+		for surface:Dictionary in view._decks:
+			if view._entity_location(surface.bounds.get_center())==_location and surface.get("safe",true) and not surface.get("hidden_bridge",false):supports.append(surface)
+	var simulation:=Motion.new()
+	simulation.reset_on_surface(body.position,body.motion.elevation)
+	simulation.safe_margin=body.motion.safe_margin
+	var last:=body.position
+	var sweep:=Rect2(last,Vector2.ZERO).expand(target).grow(body.foot_radius()+20.)
+	var walls:Array[Dictionary]=body.walls.filter(func(wall):return sweep.intersects(wall.bounds))
+	var slabs:Array[Dictionary]=body.solid_slabs.filter(func(slab):return sweep.intersects(slab.bounds))
+	var obstacles:Array[Body]=[]
+	for id:String in view.entities.list_ids():
+		var other:=view.entities.get_entity(id) as Body
+		if is_instance_valid(other) and other!=body and not other.stowed and other.is_inside_tree() and view._entity_location(other.position)==_location and other.collision_layer!=0 and sweep.grow(other.foot_radius()).has_point(other.position):
+			obstacles.append(other)
+	var n:=maxi(1,ceili(last.distance_to(target)/6.))
+	if n>512:return false
+	var changed:=false
+	for i in range(1,n+1):
+		var point:=body.position.lerp(target,float(i)/float(n))
+		var prior:=simulation.elevation
+		simulation.landing_contact=Vector3.INF
+		simulation.step(last,point,maxf(.001,last.distance_to(point)/Body.WALK_SPEED),-Body.GRAVITY,supports,0.,slabs,body.foot_radius(),body.body_height())
+		if not simulation.grounded or simulation.landing_contact.is_finite() or absf(prior-simulation.elevation)>Motion.MAX_STEP_RISE+.001:
+			return false
+		if not is_equal_approx(prior,simulation.elevation):changed=true
+		if not Body.clears_walls(point,simulation.elevation,body.foot_radius(),walls,body.body_height()):return false
+		for other:Body in obstacles:
+			if simulation.elevation<other.motion.elevation+other.body_height() and other.motion.elevation<simulation.elevation+body.body_height() and point.distance_to(other.position)<body.foot_radius()+other.foot_radius()+2.:
+				return false
+		last=point
+	return is_equal_approx(simulation.elevation,target_height) and (changed or _stair_path)
+
 
 func _collect(body:Body):
 	_surfaces.clear()
@@ -161,10 +236,13 @@ func _nearest(grid:AStarGrid2D,p:Vector2,offset:Vector2,body:Body,from_actor:boo
 
 func drive(body:Body,dt:float)->Vector2:
 	if not active:return Vector2.ZERO
-	if body!=_actor or body.stowed or not body.accepts_player_input() or body.is_riding() or not body.motion.grounded or absf(body.motion.elevation-_height)>.1 or view._entity_location(body.position)!=_location:
+	if body!=_actor or body.stowed or not body.accepts_player_input() or body.is_riding() or not body.motion.grounded or (not _stair_path and absf(body.motion.elevation-_height)>.1) or view._entity_location(body.position)!=_location:
 		cancel()
 		return Vector2.ZERO
 	while not path.is_empty() and body.position.distance_to(path[0])<5.0:
+		if _stair_path and absf(body.motion.elevation-_destination_height)>.1:
+			cancel()
+			return Vector2.ZERO
 		path.remove_at(0)
 	if path.is_empty():
 		cancel()
@@ -180,8 +258,12 @@ func drive(body:Body,dt:float)->Vector2:
 	if _stuck>.55:
 		_retry+=1
 		_stuck=0
-		_collect(body)
-		if _retry>2 or not _plan(body):
+		var ok:=false
+		if _stair_path:ok=_stair_line(body,destination,_destination_height)
+		else:
+			_collect(body)
+			ok=_plan(body)
+		if _retry>2 or not ok:
 			cancel()
 			return Vector2.ZERO
 	# Skip a grid corner only if the real footprint can safely take the shortcut.
