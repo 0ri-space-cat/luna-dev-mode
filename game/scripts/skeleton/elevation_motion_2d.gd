@@ -12,6 +12,10 @@ var grounded := false
 var landing_contact := Vector3.INF
 var safe_margin := 14.0
 var anchor_clearance: Callable
+# F6 opts into an exact stationary-support fast path. The cached index
+# is only a hint into the CURRENT support array, never retained geometry.
+var fast_stationary:=false
+var _stationary_support_index:=-1
 var _safe_position := Vector2.ZERO
 var _safe_elevation := 0.0
 
@@ -46,6 +50,12 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 		return
 	if acceleration > 0.0 and grounded:
 		grounded = false
+	# With no XY motion, entering a higher tread is impossible. A live
+	# same-height support supplies the full interval as before. Recheck
+	# the actual surface each tick (melt, calendar, carrier, breakage).
+	if fast_stationary and grounded and from==to and _stationary_supported(to,surfaces):
+		if _safe_position!=to or _safe_elevation!=elevation:_update_anchor(to,surfaces)
+		return
 	var start := from
 	var remaining := delta
 	while remaining > EPSILON:
@@ -325,6 +335,20 @@ func _update_anchor(point: Vector2, surfaces: Array[Dictionary]) -> void:
 			and (not anchor_clearance.is_valid() or anchor_clearance.call(point, elevation)):
 		_safe_position = point
 		_safe_elevation = elevation
+
+
+func _stationary_supported(point:Vector2,surfaces:Array[Dictionary])->bool:
+	if _stationary_support_index>=0 and _stationary_support_index<surfaces.size():
+		var hint:=surfaces[_stationary_support_index]
+		if is_equal_approx(float(hint.height),elevation) and surface_contains(hint,point):
+			return true
+	_stationary_support_index=-1
+	for i in surfaces.size():
+		var surface:=surfaces[i]
+		if is_equal_approx(float(surface.height),elevation) and surface_contains(surface,point):
+			_stationary_support_index=i
+			return true
+	return false
 
 
 func _has_support(point: Vector2, height: float, surfaces: Array[Dictionary],

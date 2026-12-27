@@ -169,6 +169,12 @@ func _mount_region_geometry(id:String)->void:
 func _entity_location(point:Vector2)->String:
 	return spatial.address_at(point)
 
+# Reserve the original dynamic body budget independently of the catalog.
+# The capacity is derived from the validated passport, never from mutable
+# residents currently visible, deleted, moved or stowed in a save.
+func _entity_limit()->int:
+	return MAX_ENTITIES+spatial.population.size()
+
 
 func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
 	return spatial.contains(point) and super._spawn_on_support(body, point, height)
@@ -188,6 +194,7 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 
 func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	super._configure_body(body, entity_id)
+	body.motion.fast_stationary=true
 	body.solid_slabs=_solid_slabs
 	body.stair_colliders=_stair_colliders
 	body.emergency_anchor = Vector3(_entrance.x,_entrance.y,0.0)

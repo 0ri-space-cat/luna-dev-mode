@@ -9,6 +9,9 @@ const PASSES := 2
 
 var view: Node
 var _starts := {}
+# Diagnostic counts for deterministic headless load tests, not game state.
+var last_contacts_considered:=0
+var last_all_pairs:=0
 
 
 func _ready() -> void:
@@ -36,16 +39,48 @@ func _physics_process(dt: float) -> void:
 		if _eligible(body):
 			bodies.append(body)
 	var spent := {}
+	last_contacts_considered=0
+	last_all_pairs=0
 	# A later pair can push the middle body back into the runner.
 	# Finish chains by cancelling inward travel only, without another push.
 	var passes := PASSES + 1 if bodies.size() >= 3 else PASSES
 	for pass_index in passes:
 		var budget := MAX_SPEED * dt if pass_index < PASSES else 0.0
-		for i in bodies.size():
-			for j in range(i+1,bodies.size()):
-				_contact(bodies[i],bodies[j],budget,spent)
+		var pairs:=_candidate_pairs(bodies,budget)
+		last_contacts_considered+=pairs.size()
+		last_all_pairs+=bodies.size()*(bodies.size()-1)/2
+		for pair in pairs:
+			_contact(bodies[pair.x],bodies[pair.y],budget,spent)
 		if spent.is_empty():
 			break
+
+
+# Conservative sweep-and-prune, rebuilt each pass. A contact may return a
+# runner toward its starting point even with zero push budget. Every move
+# using rollback reduces distance from that start; all other movement is
+# bounded by the pass budget. These envelopes therefore cover every
+# possible footprint until the next pass, even through a chain of pushes.
+# Do not use the camera or a cached location ID to cull real collisions.
+func _candidate_pairs(bodies:Array[Body],budget:float)->Array[Vector2i]:
+	var intervals:Array[Dictionary]=[]
+	for i in bodies.size():
+		var body:=bodies[i]
+		var start:Vector2=_starts.get(body,body.position)
+		var extent:=body.foot_radius()+start.distance_to(body.position)+budget
+		intervals.append({"index":i,"left":start.x-extent,"right":start.x+extent,
+			"low":start.y-extent,"high":start.y+extent})
+	intervals.sort_custom(func(a,b):return a.left<b.left if a.left!=b.left else a.index<b.index)
+	var result:Array[Vector2i]=[]
+	for i in intervals.size():
+		var a:=intervals[i]
+		for j in range(i+1,intervals.size()):
+			var b:=intervals[j]
+			if b.left>a.right:break
+			if b.low>a.high or b.high<a.low:continue
+			result.append(Vector2i(mini(a.index,b.index),maxi(a.index,b.index)))
+	# Preserve the old stable registry order for the actual sequential solver.
+	result.sort_custom(func(a,b):return a.x<b.x if a.x!=b.x else a.y<b.y)
+	return result
 
 
 func _eligible(body: Body) -> bool:

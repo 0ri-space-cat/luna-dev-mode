@@ -11,9 +11,11 @@ const BlackVoid=preload("res://scripts/meadows/meadow_black_void.gd")
 const MEADOW_ID:="ET_MEADOWS_ART_TEST"
 const MEADOW_ART:=Rect2(-112,-152,1504,912)
 const MAX_REGIONS:=32
-# F6 currently simulates every region on one plane with a shared 24-body budget.
-# Reserve room for the baseline residents, inventory and runtime births.
+# Each ordinary screen can declare its own residents. The bounded total
+# is separate from the F6 runtime reserve (inventory, births, summons).
+# All admitted residents still live in one actual world and history.
 const MAX_AUTHORED_BODIES:=12
+const MAX_AUTHORED_TOTAL:=60
 # Bits 1..8: physical terrace heights. Bit 0 is the outer contour,
 # bit 9 breakable terrain, bits 10..19 conditional doors / bag isolation.
 const MAX_TERRACE_HEIGHTS:=8
@@ -270,13 +272,14 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			region.forward_refuges.append({"approach":approach,"approach_height":float(low),"perch":perch,"height":float(high)})
 		var authored:Array=router.locations[id].entities
 		if not authored.is_empty() and kind!="POLYGON":return _fail("Legacy provider cannot mix authored population "+id)
+		if authored.size()>MAX_AUTHORED_BODIES:return _fail("Authored population exceeds screen budget "+id)
+		if residents.size()+authored.size()>MAX_AUTHORED_TOTAL:return _fail("Authored population exceeds world budget")
 		for body in authored:
 			var spec:=_resident(body,region,entries,residents,id,prepared_phenomena)
 			if spec.is_empty():return _fail("Invalid authored body "+str(body.get("id")))
 			for barrier:Dictionary in region.natural_barriers:
 				if float(spec.height)<barrier.height and barrier.bounds.grow(CLEARANCE).has_point(spec.point):return _fail("Natural barrier overlaps authored resident "+spec.id)
 			residents[spec.id]=spec
-			if residents.size()>MAX_AUTHORED_BODIES:return _fail("Authored body budget exceeded")
 		prepared[id]=region
 	if natural_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate natural geometry identity")
 	if natural_gate_ids.size()>128 or natural_gate_heights.size()>10:return _fail("Natural barrier budget exceeded")

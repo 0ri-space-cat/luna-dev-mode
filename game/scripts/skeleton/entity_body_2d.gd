@@ -993,11 +993,25 @@ func _physics_process(delta: float) -> void:
 	delta *= motion_time_scale()
 	if delta <= 0.0: return
 	var substeps := maxi(1, ceili(delta * 60.0)) if world_motion_scale > 2.0 else 1
+	# Optional F6 optimization: if an inert consumable is already at exact
+	# rest on live dry support, splitting this single body's synchronous
+	# tick cannot discover intermediate motion. Still advance its clocks
+	# and run one real ground step; immediately use full substeps after
+	# any impulse, support loss, water, wind, lift, awakening or attachment.
+	if substeps>1 and _can_coalesce_resting_consumable():substeps=1
 	var landing := Vector3.INF
 	for index in substeps:
 		_step_world_motion(delta / float(substeps))
 		if motion.landing_contact.is_finite(): landing = motion.landing_contact
 	if landing.is_finite(): motion.landing_contact = landing
+
+
+func _can_coalesce_resting_consumable()->bool:
+	return motion.fast_stationary and record.category in ["food","drink"] and not get_parameter("alive") \
+		and motion.grounded and motion.vertical_speed==0.0 and direction==Vector2.ZERO and _impulse_velocity==Vector2.ZERO \
+		and not is_attached() and not has_passenger() and not is_squeezed() and loaf_rebound_remaining<=0.0 \
+		and not thrust_requested and environmental_wind==Vector3.ZERO and gravity_scale*world_gravity_multiplier>=0.0 \
+		and _current_water()==null and motion._stationary_supported(position,surfaces)
 
 
 func apply_paralysis() -> bool:

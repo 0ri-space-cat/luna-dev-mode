@@ -1,0 +1,1025 @@
+{
+  "locations": [
+    {
+      "id": "ET_MEADOWS_ART_TEST",
+      "scene": "res://scenes/meadows/stroll_entry.tscn",
+      "entries": {
+        "entry": [
+          240,
+          440
+        ],
+        "from_east": [
+          1035,
+          394
+        ],
+        "from_lake": [
+          1110,
+          345
+        ],
+        "from_template": [
+          430,
+          450
+        ]
+      },
+      "display_name": "Большие луга",
+      "reveal_address": true,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "MEADOW",
+        "gates": [
+          {
+            "door": "MEADOWS_LAKE_GATE",
+            "point": [
+              1180,
+              335
+            ],
+            "entry": "entry"
+          },
+          {
+            "door": "QA_TEMPLATE_ENTER",
+            "point": [
+              420,
+              440
+            ],
+            "entry": "entry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ET_DUPLICATION_LAKE_TEST",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          2310,
+          665
+        ]
+      },
+      "display_name": "Озеро дубликатов",
+      "reveal_address": true,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "LAKE",
+        "gates": [
+          {
+            "door": "LAKE_MEADOWS_GATE",
+            "point": [
+              2265,
+              680
+            ],
+            "entry": "from_lake"
+          }
+        ]
+      }
+    },
+    {
+      "id": "MEADOWS_DOOR_TEST_SESSION",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          4329,
+          4280
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      }
+    },
+    {
+      "id": "QA_SPATIAL_TEMPLATE",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          4980,
+          480
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          4800,
+          0,
+          1200,
+          800
+        ],
+        "outline": [
+          [
+            4880,
+            240
+          ],
+          [
+            5900,
+            240
+          ],
+          [
+            5900,
+            700
+          ],
+          [
+            4880,
+            700
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          5400,
+          430
+        ],
+        "gates": [
+          {
+            "door": "QA_TEMPLATE_RETURN",
+            "point": [
+              5040,
+              480
+            ],
+            "entry": "from_template"
+          }
+        ]
+      },
+      "entities": [
+        {
+          "id": "LEVEL_SCALE_0_FOX",
+          "form": "fox",
+          "point": [
+            5200,
+            360
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_TURTLE",
+          "form": "turtle",
+          "point": [
+            5400,
+            360
+          ],
+          "patrol": [
+            [
+              5450,
+              360
+            ],
+            [
+              5450,
+              405
+            ]
+          ],
+          "daily_schedule": [
+            {
+              "at": 0,
+              "action": "WANDER"
+            },
+            {
+              "at": 1080,
+              "action": "REST",
+              "path": [
+                [
+                  5400,
+                  360
+                ]
+              ]
+            },
+            {
+              "at": 1090,
+              "action": "WANDER"
+            }
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_0",
+          "form": "rainbow_donut",
+          "point": [
+            5100,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_1",
+          "form": "healing_potion",
+          "point": [
+            5245,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_2",
+          "form": "rainbow_donut",
+          "point": [
+            5390,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_3",
+          "form": "healing_potion",
+          "point": [
+            5535,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_4",
+          "form": "rainbow_donut",
+          "point": [
+            5680,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_5",
+          "form": "healing_potion",
+          "point": [
+            5100,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_6",
+          "form": "rainbow_donut",
+          "point": [
+            5245,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_7",
+          "form": "healing_potion",
+          "point": [
+            5390,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_8",
+          "form": "rainbow_donut",
+          "point": [
+            5535,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_0_ITEM_9",
+          "form": "healing_potion",
+          "point": [
+            5680,
+            620
+          ]
+        }
+      ]
+    },
+    {
+      "id": "QA_POP_01",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          6480,
+          480
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          6300,
+          0,
+          1200,
+          800
+        ],
+        "outline": [
+          [
+            6380,
+            240
+          ],
+          [
+            7400,
+            240
+          ],
+          [
+            7400,
+            700
+          ],
+          [
+            6380,
+            700
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          6900,
+          430
+        ]
+      },
+      "entities": [
+        {
+          "id": "LEVEL_SCALE_1_FOX",
+          "form": "fox",
+          "point": [
+            6700,
+            360
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_TURTLE",
+          "form": "turtle",
+          "point": [
+            6900,
+            360
+          ],
+          "patrol": [
+            [
+              6950,
+              360
+            ],
+            [
+              6950,
+              405
+            ]
+          ],
+          "daily_schedule": [
+            {
+              "at": 0,
+              "action": "WANDER"
+            },
+            {
+              "at": 1080,
+              "action": "REST",
+              "path": [
+                [
+                  6900,
+                  360
+                ]
+              ]
+            },
+            {
+              "at": 1090,
+              "action": "WANDER"
+            }
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_0",
+          "form": "rainbow_donut",
+          "point": [
+            6600,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_1",
+          "form": "healing_potion",
+          "point": [
+            6745,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_2",
+          "form": "rainbow_donut",
+          "point": [
+            6890,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_3",
+          "form": "healing_potion",
+          "point": [
+            7035,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_4",
+          "form": "rainbow_donut",
+          "point": [
+            7180,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_5",
+          "form": "healing_potion",
+          "point": [
+            6600,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_6",
+          "form": "rainbow_donut",
+          "point": [
+            6745,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_7",
+          "form": "healing_potion",
+          "point": [
+            6890,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_8",
+          "form": "rainbow_donut",
+          "point": [
+            7035,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_1_ITEM_9",
+          "form": "healing_potion",
+          "point": [
+            7180,
+            620
+          ]
+        }
+      ]
+    },
+    {
+      "id": "QA_POP_02",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          7980,
+          480
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          7800,
+          0,
+          1200,
+          800
+        ],
+        "outline": [
+          [
+            7880,
+            240
+          ],
+          [
+            8900,
+            240
+          ],
+          [
+            8900,
+            700
+          ],
+          [
+            7880,
+            700
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          8400,
+          430
+        ]
+      },
+      "entities": [
+        {
+          "id": "LEVEL_SCALE_2_FOX",
+          "form": "fox",
+          "point": [
+            8200,
+            360
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_TURTLE",
+          "form": "turtle",
+          "point": [
+            8400,
+            360
+          ],
+          "patrol": [
+            [
+              8450,
+              360
+            ],
+            [
+              8450,
+              405
+            ]
+          ],
+          "daily_schedule": [
+            {
+              "at": 0,
+              "action": "WANDER"
+            },
+            {
+              "at": 1080,
+              "action": "REST",
+              "path": [
+                [
+                  8400,
+                  360
+                ]
+              ]
+            },
+            {
+              "at": 1090,
+              "action": "WANDER"
+            }
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_0",
+          "form": "rainbow_donut",
+          "point": [
+            8100,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_1",
+          "form": "healing_potion",
+          "point": [
+            8245,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_2",
+          "form": "rainbow_donut",
+          "point": [
+            8390,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_3",
+          "form": "healing_potion",
+          "point": [
+            8535,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_4",
+          "form": "rainbow_donut",
+          "point": [
+            8680,
+            520
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_5",
+          "form": "healing_potion",
+          "point": [
+            8100,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_6",
+          "form": "rainbow_donut",
+          "point": [
+            8245,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_7",
+          "form": "healing_potion",
+          "point": [
+            8390,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_8",
+          "form": "rainbow_donut",
+          "point": [
+            8535,
+            620
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_2_ITEM_9",
+          "form": "healing_potion",
+          "point": [
+            8680,
+            620
+          ]
+        }
+      ]
+    },
+    {
+      "id": "QA_POP_03",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          4980,
+          -520
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          4800,
+          -1000,
+          1200,
+          800
+        ],
+        "outline": [
+          [
+            4880,
+            -760
+          ],
+          [
+            5900,
+            -760
+          ],
+          [
+            5900,
+            -300
+          ],
+          [
+            4880,
+            -300
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          5400,
+          -570
+        ]
+      },
+      "entities": [
+        {
+          "id": "LEVEL_SCALE_3_FOX",
+          "form": "fox",
+          "point": [
+            5200,
+            -640
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_TURTLE",
+          "form": "turtle",
+          "point": [
+            5400,
+            -640
+          ],
+          "patrol": [
+            [
+              5450,
+              -640
+            ],
+            [
+              5450,
+              -595
+            ]
+          ],
+          "daily_schedule": [
+            {
+              "at": 0,
+              "action": "WANDER"
+            },
+            {
+              "at": 1080,
+              "action": "REST",
+              "path": [
+                [
+                  5400,
+                  -640
+                ]
+              ]
+            },
+            {
+              "at": 1090,
+              "action": "WANDER"
+            }
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_0",
+          "form": "rainbow_donut",
+          "point": [
+            5100,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_1",
+          "form": "healing_potion",
+          "point": [
+            5245,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_2",
+          "form": "rainbow_donut",
+          "point": [
+            5390,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_3",
+          "form": "healing_potion",
+          "point": [
+            5535,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_4",
+          "form": "rainbow_donut",
+          "point": [
+            5680,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_5",
+          "form": "healing_potion",
+          "point": [
+            5100,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_6",
+          "form": "rainbow_donut",
+          "point": [
+            5245,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_7",
+          "form": "healing_potion",
+          "point": [
+            5390,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_8",
+          "form": "rainbow_donut",
+          "point": [
+            5535,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_3_ITEM_9",
+          "form": "healing_potion",
+          "point": [
+            5680,
+            -380
+          ]
+        }
+      ]
+    },
+    {
+      "id": "QA_POP_04",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          6480,
+          -520
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          6300,
+          -1000,
+          1200,
+          800
+        ],
+        "outline": [
+          [
+            6380,
+            -760
+          ],
+          [
+            7400,
+            -760
+          ],
+          [
+            7400,
+            -300
+          ],
+          [
+            6380,
+            -300
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          6900,
+          -570
+        ]
+      },
+      "entities": [
+        {
+          "id": "LEVEL_SCALE_4_FOX",
+          "form": "fox",
+          "point": [
+            6700,
+            -640
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_TURTLE",
+          "form": "turtle",
+          "point": [
+            6900,
+            -640
+          ],
+          "patrol": [
+            [
+              6950,
+              -640
+            ],
+            [
+              6950,
+              -595
+            ]
+          ],
+          "daily_schedule": [
+            {
+              "at": 0,
+              "action": "WANDER"
+            },
+            {
+              "at": 1080,
+              "action": "REST",
+              "path": [
+                [
+                  6900,
+                  -640
+                ]
+              ]
+            },
+            {
+              "at": 1090,
+              "action": "WANDER"
+            }
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_0",
+          "form": "rainbow_donut",
+          "point": [
+            6600,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_1",
+          "form": "healing_potion",
+          "point": [
+            6745,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_2",
+          "form": "rainbow_donut",
+          "point": [
+            6890,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_3",
+          "form": "healing_potion",
+          "point": [
+            7035,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_4",
+          "form": "rainbow_donut",
+          "point": [
+            7180,
+            -480
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_5",
+          "form": "healing_potion",
+          "point": [
+            6600,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_6",
+          "form": "rainbow_donut",
+          "point": [
+            6745,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_7",
+          "form": "healing_potion",
+          "point": [
+            6890,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_8",
+          "form": "rainbow_donut",
+          "point": [
+            7035,
+            -380
+          ]
+        },
+        {
+          "id": "LEVEL_SCALE_4_ITEM_9",
+          "form": "healing_potion",
+          "point": [
+            7180,
+            -380
+          ]
+        }
+      ]
+    }
+  ],
+  "doors": [
+    {
+      "id": "MEADOWS_LAKE_GATE",
+      "destination": "ET_DUPLICATION_LAKE_TEST"
+    },
+    {
+      "id": "LAKE_MEADOWS_GATE",
+      "destination": "ET_MEADOWS_ART_TEST"
+    },
+    {
+      "id": "LUNA_ROOM_DOOR",
+      "destination": "MEADOWS_DOOR_TEST_SESSION"
+    },
+    {
+      "id": "QA_TEMPLATE_ENTER",
+      "destination": "QA_SPATIAL_TEMPLATE"
+    },
+    {
+      "id": "QA_TEMPLATE_RETURN",
+      "destination": "ET_MEADOWS_ART_TEST"
+    }
+  ]
+}
