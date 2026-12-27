@@ -29,11 +29,9 @@ func _test():
 		console._submit(line)
 		assert(console.status_icon.text=="×",line)
 	assert(w.world_clock.scale()==2.0)
-	# HARDCORE is implemented now; retain an explicit successful round trip.
-	console._submit("GAMEMODE HARDCORE")
-	assert(console.status_icon.text=="✓" and w.game_mode.mode=="HARDCORE")
-	console._submit("GAMEMODE ADVENTURE")
-	assert(console.status_icon.text=="✓" and w.game_mode.mode=="ADVENTURE")
+	for mode in ["CREATIVE","SPECTATOR","ADVENTURE","SURVIVAL","HARDCORE"]:
+		console._submit("GAMEMODE "+mode)
+		assert(console.status_icon.text=="×" and not w.actor.can_fly())
 	console._submit("SET TIME_SPEED NORMAL")
 	assert(w.world_clock.scale()==1.0)
 	console._submit("SET DISPLAY_MODE WINDOWED")

@@ -19,8 +19,6 @@ var defaults := {}
 func parse(line:String, bank) -> Dictionary:
 	if line.length()>128 or "\n" in line or "\r" in line:return {}
 	var tokens:=line.to_upper().replace("\t"," ").split(" ",false)
-	if tokens.size()==2 and tokens[0]=="GAMEMODE" and tokens[1] in ["CREATIVE","SPECTATOR","ADVENTURE","SURVIVAL","HARDCORE"]:
-		return {"kind":"gamemode","value":tokens[1]}
 	if tokens.size()==2 and tokens[0] in ["TELEPORT","TP"]:
 		return {"kind":"ADDRESS","destination":tokens[1]}
 	if tokens.size()==3 and tokens[0] in ["TELEPORT","TP"]:
@@ -92,14 +90,12 @@ func execute_ancient(line:String, console:Control) -> String:
 	if tokens.size()==2:
 		if tokens[0]=="TIME_OF_DAY":tokens[0]="TIME"
 	var op:=parse(" ".join(tokens),bank)
-	if op.is_empty() or op.kind not in ["clock","pace","display","ADDRESS","SPAWN","gamemode"]:return ""
+	if op.is_empty() or op.kind not in ["clock","pace","display","ADDRESS","SPAWN"]:return ""
 	if op.kind=="SPAWN" and not op.anchor.is_empty():return ""
 	return _execute_op(view,bank,op)
 
 func _execute_op(view:Node,bank,op:Dictionary)->String:
 	match op.kind:
-		"gamemode":
-			if view.game_mode.set_mode(op.value):return "GAMEMODE = "+view.game_mode.mode
 		"clock":
 			if view._apply_field("CLOCK","TIME",op.value):return "WORLD_TIME = "+op.value
 		"pace":

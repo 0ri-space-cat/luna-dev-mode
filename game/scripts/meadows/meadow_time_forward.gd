@@ -43,7 +43,6 @@ func begin()->bool:
 		return false
 	view.click_walk.cancel()
 	view.fire.cancel_windup()
-	view.game_mode.cancel_input()
 	view.apply_player_input(Vector2.ZERO)
 	goal=INVALID
 	_rest=0.0

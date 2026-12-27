@@ -45,7 +45,6 @@ func fatal_contact(body:Body)->String:
 	terminal=false
 	world.utility_artifacts.time_forward.stop()
 	world.utility_artifacts.rewind_motion.discard_interval()
-	world.game_mode.cancel_input()
 	world.click_walk.cancel()
 	world.fire.cancel_windup()
 	world._clear_self_hold()
@@ -57,9 +56,6 @@ func tick(dt:float)->void:
 	if not active() or terminal:return
 	elapsed+=maxf(0.,dt)
 	if elapsed<SETTLE:return
-	if world.game_mode.mode=="HARDCORE":
-		_end_session()
-		return
 	# The death itself cannot be postponed by a pending transaction; only
 	# recovery waits for the same physical and transactional safety checks.
 	if subject==world.actor and world._profile_quiet(false,false,true):

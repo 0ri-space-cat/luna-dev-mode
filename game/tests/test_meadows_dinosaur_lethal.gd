@@ -79,7 +79,7 @@ func _test()->void:
 	assert(hero.position.distance_to(w._entrance)>100. and hero.get_world_location_id()==w.LevelID)
 	assert(w.entities.list_ids()==ids and w.backpack.items==bag and w.actor==hero)
 	# Same physical creature and same normal controls; one genuine ash stamp
-	# prevents the fatal encounter even under HARDCORE.
+	# prevents the fatal encounter under ordinary life rules.
 	w.set_luna_eyes(false)
 	move(d,Vector2(900,415))
 	move(hero,Vector2(610,444))
@@ -94,7 +94,7 @@ func _test()->void:
 	assert(hero.temporary_ability=="FROM_ASHES")
 	w.set_luna_eyes(false)
 	await frames(2.1)
-	assert(w.game_mode.set_mode("HARDCORE") and not hero.can_fly())
+	assert(not hero.can_fly())
 	near_dino(d)
 	w.set_luna_eyes(true)
 	for i in fps:
@@ -124,7 +124,7 @@ func _test()->void:
 	d=w.entities.get_entity(ID)
 	ecology=w.utility_artifacts.antimemetic
 	assert(d.catch_cooldown>1.5 and not d.attention.pursuing and not d.visible)
-	assert(w.game_mode.mode=="HARDCORE" and w.module_runtime.ashes.spent(hero) and hero.temporary_ability=="FROM_ASHES")
+	assert(w.module_runtime.ashes.spent(hero) and hero.temporary_ability=="FROM_ASHES")
 	assert(not ecology.restore_cooldowns({ID:Dino.CONTACT_RECOVERY+1.}))
 	assert(not ecology.restore_cooldowns({"NONEXISTENT":1.}))
 	assert(d.catch_cooldown>1.5)
@@ -141,12 +141,11 @@ func _test()->void:
 	assert(hero.get_parameter("health")==0 and not hero.get_parameter("alive"))
 	assert(not w.save_meadow_profile())
 	await frames(.72)
-	assert(paused and w.player_life.terminal and w._pause_menu.death_mode)
+	assert(not paused and not w.player_life.active() and hero.get_parameter("alive") and ecology.safe_recovery_point(hero.position,w.LevelID))
 	assert(FileAccess.get_file_as_bytes(w.profile_path)==saved_bytes)
-	paused=false
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.profile_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.profile_path+".bak"))
 	w.queue_free()
 	await process_frame
-	print("MEADOWS ANTIMEMETIC LETHAL OK: contact, busy tool, safe recovery, real self stamp, saved recovery and hardcore")
+	print("MEADOWS ANTIMEMETIC LETHAL OK: contact, busy tool, safe recovery, real self stamp, saved recovery and ordinary recovery")
 	quit(0)

@@ -151,7 +151,6 @@ func _test()->void:
 	await frames(.2)
 	hold_self()
 	assert(actor.temporary_ability==ABILITY and stamp.current().id==TOKEN)
-	assert(w.game_mode.set_mode("HARDCORE"))
 	assert(actor.record.set_parameter("health",1))
 	await cast(turtle,actor)
 	assert(actor.thermal_state.get("mode")=="burn")
@@ -160,7 +159,7 @@ func _test()->void:
 		await physics_frame
 	assert(actor.get_parameter("alive") and not w.player_life.active() and ashes.spent(actor) and events.back()==actor.entity_id)
 	assert(actor.temporary_ability==ABILITY and actor.get_parameter("health")==ceili(float(actor.get_parameter("max_health"))*.15))
-	assert(w.game_mode.mode=="HARDCORE" and w.entities.list_ids()==original_ids)
+	assert(w.entities.list_ids()==original_ids)
 	# No free extra life even if the stamp is still active.
 	assert(actor.record.set_parameter("health",1))
 	await frames(.7)
@@ -170,9 +169,8 @@ func _test()->void:
 		await physics_frame
 	assert(w.player_life.active() and not actor.get_parameter("alive") and actor.get_parameter("health")==0 and events.size()==4)
 	await frames(.7)
-	assert(paused and w.player_life.terminal)
-	paused=false
+	assert(not paused and not w.player_life.active() and actor.get_parameter("alive") and events.size()==4)
 	w.queue_free()
 	await process_frame
-	print("MEADOWS FROM ASHES OK: real lethal fire, independent bearers, sleep, pause, save, stamp and hardcore")
+	print("MEADOWS FROM ASHES OK: real lethal fire, independent bearers, sleep, pause, save, stamp and ordinary recovery")
 	quit(0)

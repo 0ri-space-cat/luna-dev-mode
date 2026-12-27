@@ -17,17 +17,6 @@ func place(body:Node,at:Vector2):
 	body.direction=Vector2.ZERO
 	body._sync_projection()
 
-func mode(s,value:String):
-	var w=s.world
-	w.hud.slot_selected=-1
-	key(KEY_E)
-	await frames(4)
-	assert(w.ancient_console.eligible())
-	await submit(s,w.ancient_console,"GAMEMODE "+value)
-	assert(w.ancient_console.last_ok)
-	key(KEY_ESCAPE)
-	await frames(4)
-
 func ignite(w,hero_at:=Vector2(690,450),fox_at:=Vector2(610,450)):
 	var a=w.actor
 	var fox=w._fox
@@ -57,17 +46,12 @@ func _test():
 	var a=w.actor
 	w.player_life.died.connect(func(id):deaths.append([id,a.get_parameter("health"),a.get_parameter("alive")]))
 	w.player_life.recovered.connect(func(id):recoveries.append(id))
-	assert(w.game_mode.mode=="ADVENTURE" and a.set_max_health(80))
-	# Both terminals accept HARDCORE without granting flight or changing stats.
-	await mode(s,"HARDCORE")
-	assert(w.game_mode.mode=="HARDCORE" and not a.can_fly())
+	assert(a.set_max_health(80) and not a.can_fly())
 	assert(w.save_meadow_profile())
 	var saved:Dictionary=Profile.make(w)
-	assert(saved.game_mode=="HARDCORE")
+	assert(not saved.has("game_mode"))
 	var checkpoint:=FileAccess.get_file_as_bytes(path)
 	assert(not checkpoint.is_empty())
-	await mode(s,"SURVIVAL")
-	assert(w.game_mode.mode=="ADVENTURE")
 	var ids=w.entities.list_ids()
 	var bag=w.backpack.items.duplicate()
 	var control=a.control_snapshot()
@@ -102,40 +86,15 @@ func _test():
 	await sim(.9)
 	assert(not w.player_life.active() and a.get_parameter("alive") and a.location_id=="ET_DUPLICATION_LAKE_TEST")
 	assert(a.position.distance_to(Vector2(2310,665))<100. and recoveries.size()==2)
-	# Restore the hardcore checkpoint through the ordinary menu command.
+	# The original checkpoint still loads normally after both real deaths.
 	assert(Profile.load_scene(s,path))
 	await frames(12)
-	s=current_scene
-	w=s.world
-	a=w.actor
-	assert(w.game_mode.mode=="HARDCORE" and not a.can_fly())
-	var dead:Array=[]
-	w.player_life.died.connect(func(id):dead.append([id,a.get_parameter("health"),a.get_parameter("alive")]))
-	assert(a.record.set_parameter("health",2))
-	await ignite(w)
-	for i in hz*2:
-		if w.player_life.active():break
-		await physics_frame
-	assert(w.player_life.active() and dead==[[a.entity_id,0,false]])
-	# Use process frames to inspect the terminal screen while physics is paused.
-	await frames(ceili(hz*.8))
-	assert(paused and w.player_life.terminal and w._pause_menu.visible and w._pause_menu.death_mode)
-	assert(w._pause_menu._buttons.map(func(b):return b.text)==["Загрузить","В главное меню"])
-	assert(not a.get_parameter("alive") and a.get_parameter("health")==0 and not w.save_meadow_profile())
-	key(KEY_ESCAPE)
-	await frames(5)
-	assert(paused and w._pause_menu.visible)
-	assert(FileAccess.get_file_as_bytes(path)==checkpoint)
-	# The real load button starts a fresh session from the untouched checkpoint.
-	var load_button:Button=w._pause_menu._buttons[0]
-	click(s.game_rect().position+load_button.get_global_rect().get_center())
-	await frames(12)
-	assert(not paused and current_scene!=s and current_scene.world.actor.get_parameter("alive"))
-	assert(current_scene.world.game_mode.mode=="HARDCORE" and FileAccess.get_file_as_bytes(path)==checkpoint)
+	assert(current_scene!=s and current_scene.world.actor.get_parameter("alive"))
+	assert(not current_scene.world.actor.can_fly() and FileAccess.get_file_as_bytes(path)==checkpoint)
 	current_scene.queue_free()
 	await frames(3)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path+".bak"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(cfg))
-	print("MEADOWS PLAYER DEATH OK: actual fire contact, zero HP, normal recovery, hardcore menu, untouched save")
+	print("MEADOWS PLAYER DEATH OK: actual fire contact, zero HP, normal recovery, both screens, untouched save")
 	quit(0)

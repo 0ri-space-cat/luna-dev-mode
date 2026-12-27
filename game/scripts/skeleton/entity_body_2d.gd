@@ -889,7 +889,7 @@ func _thrust_acceleration() -> float:
 
 
 func can_fly() -> bool:
-	if bool(get_meta(&"meadow_mode_flight",false)) or has_potion_flight() or temporary_ability == "FLY" or super.can_fly():
+	if has_potion_flight() or temporary_ability == "FLY" or super.can_fly():
 		return true
 	for entry in record.get_component("ABILITY_SET").get("instances", {}).values():
 		if entry["enabled"] and entry["ability_id"] == "FLY":
