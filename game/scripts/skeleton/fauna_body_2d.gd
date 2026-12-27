@@ -14,6 +14,8 @@ var birth_height := 0.0
 var death_remaining := 0.0
 var death_episode_id := ""
 var last_revived_death_episode_id := ""
+# Optional scene-level interception of resolved lethal damage.
+var lethal_recovery:Callable
 
 
 func supports_consumable_life() -> bool:
@@ -73,6 +75,7 @@ func take_fire_damage(amount: int) -> void:
 		return
 	sleep_remaining = 0.0
 	var health := maxi(0, int(get_parameter("health")) - _size_scaled_damage(amount))
+	if health==0 and lethal_recovery.is_valid() and lethal_recovery.call(self):return
 	if record.set_parameter("health",health) and health == 0:
 		thermal_state = {}
 		set_parameter("alive",false)

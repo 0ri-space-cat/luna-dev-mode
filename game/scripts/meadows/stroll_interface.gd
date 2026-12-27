@@ -728,7 +728,12 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 # local AI must follow the registered body, not the camera or birth screen.
 func _configure_body(body:ElevationBody,entity_id:String)->void:
 	super._configure_body(body,entity_id)
-	if body is Fauna:body.respawned.connect(_fauna_location_after_respawn.bind(body))
+	if body is Fauna:
+		body.respawned.connect(_fauna_location_after_respawn.bind(body))
+		body.lethal_recovery=_try_fauna_rebirth
+
+func _try_fauna_rebirth(body:EntityBody)->bool:
+	return is_instance_valid(module_runtime) and is_instance_valid(module_runtime.ashes) and module_runtime.ashes.try_rebirth(body)
 
 func _fauna_location_after_respawn(_identity:String,body:Fauna)->void:
 	body.location_id=_entity_location(body.position)

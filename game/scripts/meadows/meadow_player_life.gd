@@ -23,6 +23,7 @@ func damage(body:Body,amount:int)->void:
 	if body._size_scaled_damage(amount)<health:
 		body.take_nonlethal_damage(amount)
 		return
+	if world.module_runtime.ashes.try_rebirth(body):return
 	if not body.record.set_parameter("health",0):return
 	body.record.parameters["alive"]=false
 	body.thermal_state={}

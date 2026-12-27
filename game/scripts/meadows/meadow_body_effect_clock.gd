@@ -19,3 +19,4 @@ static func tick(world:Node,dt:float)->void:
 		body.tick_body_potions(elapsed)
 		body.tick_tempo(clock)
 		body.consumable_glow_remaining=maxf(0.0,body.consumable_glow_remaining-elapsed)
+		world.module_runtime.ashes.tick_body(body,elapsed)

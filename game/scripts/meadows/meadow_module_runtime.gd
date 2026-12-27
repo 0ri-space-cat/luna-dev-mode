@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -18,6 +18,8 @@ const Crystal=preload("res://scripts/meadows/meadow_crystal_defense.gd")
 var crystal:Crystal
 const TurningRed=preload("res://scripts/meadows/meadow_turning_red.gd")
 var anger:=TurningRed.new()
+const Ashes=preload("res://scripts/meadows/meadow_from_ashes.gd")
+var ashes:Ashes
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -32,6 +34,7 @@ static func compatible(body:Node,id:String,temporary:=false,restoring_mark:=fals
 	# A body already stamped before entering its capsule retains that same
 	# saved lease. Stowed bodies are still never new targets or active emitters.
 	if not supports(id) or not is_instance_valid(body) or body.get("record")==null or (body.stowed and not restoring_mark):return false
+	if id=="FROM_ASHES" and not Ashes.has_lifecycle(body):return false
 	if body.record.category in ["player","luna"]:return temporary and living(body)
 	if body.record.category in ["prop","fridge"]:
 		# Ordinary inert emitters can only carry their own light. An awakened
@@ -52,6 +55,9 @@ func setup(world:Node) -> void:
 	world.layer.add_child(crystal)
 	crystal.setup(world,self)
 	anger.setup(world,self)
+	ashes=Ashes.new()
+	world.layer.add_child(ashes)
+	ashes.setup(world,self)
 
 func _eligible(body:Body) -> bool:
 	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
