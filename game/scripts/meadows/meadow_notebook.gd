@@ -152,6 +152,7 @@ var installed: Dictionary = {}
 var source := PRESET
 var _when_set := false
 var _action_chosen := false
+var _else_view:=false
 var installs := 0
 var runs := 0
 var _language := Language.new()
@@ -473,7 +474,7 @@ func _card(id: String, caption: String, value: String, parent: VBoxContainer, ac
 		button.tooltip_text = label.text
 	if mode != "edit" or (id != "when" and _kind(_validate_source(source)) == "cats"):
 		return
-	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _action_chosen else _choose_action}[id]
+	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _visible_has_actions() else _choose_action}[id]
 	var plus := _button("plus_" + id,"+",lane,add)
 	plus.tooltip_text = {"when":"Условие","target":"Добавить цель","then":"Добавить действие"}[id]
 	plus.custom_minimum_size = Vector2(26,26)
@@ -482,6 +483,7 @@ func _card(id: String, caption: String, value: String, parent: VBoxContainer, ac
 	plus.add_theme_stylebox_override(&"normal", _plus_style(Color("#fce5f1")))
 	plus.add_theme_stylebox_override(&"hover", _plus_style(Color("#f4b5d2")))
 	plus.add_theme_stylebox_override(&"pressed", _plus_style(Color("#eda2c5")))
+	if id=="then":_branch_switch(lane)
 
 
 func _crystal_card(id: String, caption: String, value: String, parent: VBoxContainer, action: Callable,
@@ -542,7 +544,7 @@ func _crystal_card(id: String, caption: String, value: String, parent: VBoxConta
 		button.tooltip_text = label.text
 	if mode != "edit" or (id != "when" and _kind(_validate_source(source)) == "cats"):
 		return
-	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _action_chosen else _choose_action}[id]
+	var add: Callable = {"when":_screen.bind("condition_choice"),"target":_pick_more,"then":_field.bind("bank") if _visible_has_actions() else _choose_action}[id]
 	var plus := _button("plus_" + id,"+",inner,add)
 	plus.tooltip_text = {"when":"Условие","target":"Добавить цель","then":"Добавить действие"}[id]
 	plus.custom_minimum_size = Vector2(25,25)
@@ -553,6 +555,37 @@ func _crystal_card(id: String, caption: String, value: String, parent: VBoxConta
 		var cap := _skin(Color("#ffffffbb") if state == &"normal" else Color("#fff7ff"),edge.lightened(.23),9)
 		cap.set_content_margin_all(0)
 		plus.add_theme_stylebox_override(state,cap)
+	if id=="then":_branch_switch(lane)
+
+
+func _branch_switch(parent:Control)->void:
+	if not _can_choose_branch():return
+	var p:=_validate_source(source)
+	var toggle:=_button("toggle_branch","Если да" if _else_view else "Иначе",parent,_toggle_branch,not _language.otherwise(p).is_empty())
+	toggle.custom_minimum_size=Vector2(62,28)
+	toggle.size_flags_vertical=SIZE_SHRINK_CENTER
+	toggle.add_theme_font_size_override("font_size",12)
+	toggle.tooltip_text="Действия при истинном условии" if _else_view else "Действия при ложном условии"
+	if not _else_view and not _language.otherwise(p).is_empty():
+		toggle.tooltip_text+=" · "+str(_language.otherwise(p).size())
+
+
+func _can_choose_branch()->bool:
+	return _action_chosen and _has_guard() and _kind(_validate_source(source))!="cats"
+
+
+func _toggle_branch()->void:
+	if not _can_choose_branch():return
+	_else_view=not _else_view
+	_screen("edit")
+
+
+func _visible_actions(p:Dictionary)->Array:
+	return _language.otherwise(p) if _else_view else (_language.actions(p) if _action_chosen else [])
+
+
+func _visible_has_actions()->bool:
+	return not _visible_actions(_validate_source(source)).is_empty()
 
 
 func _plus_style(fill: Color) -> StyleBoxFlat:
@@ -840,7 +873,7 @@ func _screen(next: String) -> void:
 
 func _crystal_highlighter() -> CodeHighlighter:
 	var colors := CodeHighlighter.new()
-	for word in ["NAME","BIND","ON","WHEN","IF","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
+	for word in ["NAME","BIND","ON","WHEN","IF","ELSE","AND","END","EVERY","MINUTES","SECONDS","TARGET"]:
 		colors.add_keyword_color(word,Color("#a23176"))
 	for word in ["NOTEBOOK","SCREEN","WORLD","GROUP","CAT","LUNA","FOX","TURTLE","DONUT"]:
 		colors.add_keyword_color(word,Color("#226385"))
@@ -962,7 +995,7 @@ func _rule_tabs(footer: HBoxContainer) -> void:
 
 func _draft_row() -> Dictionary:
 	return {
-		"source":source,"when":_when_set,"action":_action_chosen,"target":target_id,
+		"source":source,"when":_when_set,"action":_action_chosen,"target":target_id,"else_view":_else_view,
 		"others":_others.duplicate(),"scopes":_scopes.duplicate(true),"event_id":_event_id,
 	}
 
@@ -971,6 +1004,7 @@ func _restore_row(row: Dictionary) -> void:
 	source = row.source
 	_when_set = row.when
 	_action_chosen = row.action
+	_else_view=bool(row.get("else_view",false))
 	target_id = row.target
 	_others = row.others.duplicate()
 	_scopes.assign(row.scopes.duplicate(true))
@@ -1147,6 +1181,9 @@ func _details(id: String, column: Control) -> void:
 		for check in _language.conditions(program):
 			var field: String = check.field
 			_extra(column,"guard_"+field,"Если " + _guard_name(check),_icon(_guard_key(field) if not _guard_key(field).is_empty() else "alive"),_open_guard_picker.bind(field) if field not in ["IS_ALIVE","IS_ASLEEP","IS_AIRBORNE"] else _screen.bind("condition_choice"),_set_guard.bind(false,field))
+			if _language.conditions(program).size()==1 and not _language.otherwise(program).is_empty():
+				_controls["remove_guard_"+field].disabled=true
+				_controls["remove_guard_"+field].tooltip_text="Сначала уберите действия «Иначе»"
 	if id == "target":
 		for index in range(0 if target_id else 1,_scopes.size()):
 			var scope := _scopes[index]
@@ -1154,9 +1191,10 @@ func _details(id: String, column: Control) -> void:
 		for other in _others:
 			if is_instance_valid(_body(other)):
 				_extra(column,"who_"+other,_body(other).record.display_name,icons.entity(view,other),_pick_more,_remove_target.bind(other))
-	if id == "then" and _action_chosen and program.has("extras"):
+	if id == "then" and _visible_actions(program).size()>1:
+		var extras:=_visible_actions(program).slice(1)
 		var parent := column
-		if program.extras.size() > 1:
+		if extras.size() > 1:
 			var scroll := ScrollContainer.new()
 			scroll.custom_minimum_size.y = 52
 			scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1165,7 +1203,7 @@ func _details(id: String, column: Control) -> void:
 			parent.size_flags_horizontal = SIZE_EXPAND_FILL
 			scroll.add_child(parent)
 			scroll.set_deferred("scroll_vertical",9999)
-		for op in program.extras:
+		for op in extras:
 			var key := _language.key_of(op)
 			_extra(parent,"op_"+key,_describe(op),_icon(key),_field.bind(key),_erase_action.bind(key))
 
@@ -1323,8 +1361,15 @@ func _event_callback(row: Array) -> Callable:
 	return _choose_event.bind(row[2],row[3])
 
 
+func _branch_event_conflict(p:Dictionary,event:String)->bool:
+	if _language.otherwise(p).is_empty():return false
+	return _language.all_actions(p).any(func(op):
+		return (op.kind=="JUMP" and event in ["JUMPED","LANDS"]) or (op.kind=="HEAL" and event=="HEALED"))
+
+
 func _choose_event(who: String, event: String) -> void:
 	var p := _validate_source(source)
+	if who=="ACTOR" and _branch_event_conflict(p,event):return
 	_event_id = ""
 	if p.action.kind == "SPAWN":
 		p.action = _language.make("asleep",true)
@@ -1412,7 +1457,7 @@ func _show_tools() -> void:
 			if _available("asleep"):
 				_tool("sleep","Усыпить",_icon("asleep"),"then",_put.bind("asleep",true))
 				_tool("wake","Разбудить",_icon("time"),"then",_put.bind("asleep",false))
-			if view.species_available("cat") and not host_id and not target_id and _scopes.is_empty() and (not _when_set or _kind(_validate_source(source)) in ["cats","timer"]):
+			if not _else_view and _language.otherwise(_validate_source(source)).is_empty() and view.species_available("cat") and not host_id and not target_id and _scopes.is_empty() and (not _when_set or _kind(_validate_source(source)) in ["cats","timer"]):
 				_tool("spawn","Создать кошку",_icon("cats"),"then",_switch.bind("cats"))
 		"parameters":
 			if _kind(_validate_source(source)) != "cats":
@@ -1514,15 +1559,17 @@ func _show_draft_cards(parent: VBoxContainer) -> void:
 	var others := _others.size() + _scopes.size() - (1 if not target_id and not _scopes.is_empty() else 0)
 	if second and others > 0:
 		who += " · +" + str(others)
-	if _action_chosen:
-		var key := _language.key_of(program.action)
-		what = _gravity_summary(float(program.action.value)) if key == "gravity_scale" and not program.action.has("operator") else _describe(program.action)
-		if program.has("extras"):
-			what += " · +" + str(program.extras.size())
-		third = _icon(key)
+	if not _can_choose_branch():_else_view=false
+	var branch:=_visible_actions(program)
+	if not branch.is_empty():
+		var op:Dictionary=branch[0]
+		var key:=_language.key_of(op)
+		what=_gravity_summary(float(op.value)) if key=="gravity_scale" and not op.has("operator") else _describe(op)
+		if branch.size()>1:what+=" · +"+str(branch.size()-1)
+		third=_icon(key)
 	_card("when","Когда",when_text,parent,_edit_trigger,Color("#fae3bf"),Color("#c18b62"),first)
 	_card("target","Цель",who,parent,_pick_first,Color("#f7dce9"),Color("#bf78a0"),second)
-	_card("then","Результат",what,parent,_choose_action,Color("#e8dff8"),Color("#9580bb"),third)
+	_card("then",("Иначе" if _else_view else "Если да") if _can_choose_branch() else "Результат",what,parent,_choose_action,Color("#e8dff8"),Color("#9580bb"),third)
 
 
 func _edit_trigger() -> void:
@@ -1535,7 +1582,9 @@ func _edit_trigger() -> void:
 func _event_options() -> void:
 	if _event_source_picker:
 		var list := _popup("Источник события",335,_screen.bind("edit"))
-		_option(list,"event_same","Цель правила",APPROVED_TOOL_ART.events,_set_event_source.bind(""))
+		var same:=_option(list,"event_same","Цель правила",APPROVED_TOOL_ART.events,_set_event_source.bind(""))
+		same.disabled=_branch_event_conflict(_validate_source(source),_validate_source(source).trigger.get("event",""))
+		if same.disabled:same.tooltip_text="Действие не должно повторно вызывать собственное событие"
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.custom_minimum_size.y = 182
@@ -1581,7 +1630,10 @@ func _event_options() -> void:
 	scroll.add_child(choices)
 	for event in _events():
 		var id: String = {"dropped":"drop_event","jump":"jump_event","time":"minute"}.get(event[0],event[0])
-		_option(choices,id,event[1],event[4],_event_callback(event))
+		var choice:=_option(choices,id,event[1],event[4],_event_callback(event))
+		if event[2]=="ACTOR" and _branch_event_conflict(_validate_source(source),event[3]):
+			choice.disabled=true
+			choice.tooltip_text="Действие не должно повторно вызывать собственное событие"
 	if _when_set and _validate_source(source).trigger.get("source") == "ACTOR":
 		_option(list,"event_source","Источник: " + (_item_name(_event_id) if _event_id else "цель правила"),APPROVED_TOOL_ART.events,_open_event_source)
 	if _has_guard():
@@ -1606,6 +1658,7 @@ func _event_supported(id: String,event: String) -> bool:
 
 func _set_event_source(id: String) -> void:
 	var p := _validate_source(source)
+	if (id.is_empty() or (id==target_id and _others.is_empty() and _scopes.is_empty())) and _branch_event_conflict(p,p.trigger.get("event","")):return
 	if not id.is_empty() and not _event_supported(id,p.trigger.get("event","")):
 		return
 	if id == target_id and _others.is_empty() and _scopes.is_empty():
@@ -1724,9 +1777,8 @@ func _options() -> void:
 		grid.add_theme_constant_override(&"v_separation",5)
 		scroll.add_child(grid)
 		var used := []
-		if _action_chosen:
-			for op in _language.actions(p):
-				used.append(_language.key_of(op))
+		for op in _visible_actions(p):
+			used.append(_language.key_of(op))
 		for key in _language.specs:
 			if _available(key) and key not in used:
 				var b := _button("field_"+key,_language.title(key),grid,_field.bind(key),false,_icon(key))
@@ -1739,8 +1791,8 @@ func _options() -> void:
 			_section(list,"Больше параметров нет")
 		return
 	var current := _selected
-	var list := _popup("Результат" if not current else _language.title(current),412,_screen.bind("edit"))
-	if view.species_available("cat") and not current and not target_id and not host_id and (not _when_set or kind == "timer"):
+	var list := _popup(("Иначе" if _else_view else "Результат") if not current else _language.title(current),412,_screen.bind("edit"))
+	if not _else_view and _language.otherwise(p).is_empty() and view.species_available("cat") and not current and not target_id and not host_id and (not _when_set or kind == "timer"):
 		_option(list,"spawn","Создаёт кошку",_portrait("cats"),_switch.bind("cats"))
 	if not current and _available("heal"):
 		_option(list,"heal","Восстановить здоровье",_icon("health"),_field.bind("heal"))
@@ -1757,18 +1809,19 @@ func _options() -> void:
 		_gravity_row(list)
 	elif current and current != "asleep":
 		_value_picker(list,current)
-	if current and _action_chosen and _find(current) != null:
-		_button("erase","Убрать действие",list,_erase_action.bind(current))
-	if _action_chosen and _validate_source(source).has("extras"):
+	if current and _visible_has_actions() and _find(current) != null:
+		var remove:=_button("erase","Убрать действие",list,_erase_action.bind(current))
+		if not _else_view and _visible_actions(p).size()==1 and not _language.otherwise(p).is_empty():
+			remove.disabled=true
+			remove.tooltip_text="Сначала уберите действия «Иначе»"
+	if _visible_actions(p).size()>1:
 		_details("then",list)
 	_button("bank","Все параметры",list,_field.bind("bank"),true)
 
 
 func _find_action(key: String) -> Dictionary:
-	if _action_chosen:
-		for op in _language.actions(_validate_source(source)):
-			if _language.key_of(op) == key:
-				return op
+	for op in _visible_actions(_validate_source(source)):
+		if _language.key_of(op)==key:return op
 	return {}
 
 
@@ -1902,7 +1955,7 @@ func _value_picker(list: Control,key: String) -> void:
 
 func _put(key: String,value: Variant,operation := "=") -> void:
 	var p := _validate_source(source)
-	var ops := _language.actions(p) if _action_chosen else []
+	var ops := _visible_actions(p).duplicate()
 	var next := _language.make(key,value)
 	if operation != "=":
 		next.operator = operation
@@ -1919,28 +1972,49 @@ func _put(key: String,value: Variant,operation := "=") -> void:
 
 func _erase_action(key: String) -> void:
 	var p := _validate_source(source)
-	_write(p,_language.actions(p).filter(func(op): return _language.key_of(op) != key))
+	_write(p,_visible_actions(p).filter(func(op): return _language.key_of(op) != key))
 
 
 func _write(p: Dictionary,ops: Array) -> void:
-	_action_chosen = not ops.is_empty()
-	if _action_chosen:
-		p.action = ops.pop_front()
-	p.erase("extras")
-	if ops:
-		p.extras = ops
-	_sync_alias(p)
+	var prior_action:=_action_chosen
+	if _else_view:
+		if not _can_choose_branch():return
+		if ops.is_empty():p.erase("otherwise")
+		else:p.otherwise=ops
+	else:
+		if ops.is_empty() and not _language.otherwise(p).is_empty():return
+		_action_chosen = not ops.is_empty()
+		if _action_chosen:
+			p.action = ops.pop_front()
+		p.erase("extras")
+		if ops:p.extras=ops
+	if not _sync_alias(p):
+		_action_chosen=prior_action
+		_rule_limit_notice()
+		return
 	_screen("edit")
 
 
-func _sync_alias(p: Dictionary) -> void:
+func _rule_limit_notice()->void:
+	if is_instance_valid(_palette) and _palette.get_child_count()>0:
+		var parent:Node=_palette.get_child(0)
+		if is_instance_valid(parent) and not parent.has_node("RuleLimitNotice"):
+			var note:=_section(parent,"Правило слишком длинное")
+			note.name="RuleLimitNotice"
+			note.add_theme_color_override("font_color",Color("#bc2456"))
+
+
+func _sync_alias(p: Dictionary) -> bool:
 	var alias := "FOX" if p.trigger == {"kind":"WHEN","source":"SELF","event":"DROPPED"} and not _others and not _scopes and target_id in ["",view.FOX_ID] else "ACTOR"
-	for op in _language.actions(p):
+	for op in _language.all_actions(p):
 		if op.kind != "SPAWN":
 			op.target = alias
 	for check in _language.conditions(p):
 		check.target = "LUNA" if _kind(p) == "cats" else alias
-	source = _language.format_program(p)
+	var formatted:=_language.format_program(p)
+	if formatted.length()>_language.MAX_RULE_SOURCE:return false
+	source=formatted
+	return true
 
 
 func _gravity_value() -> float:
@@ -1982,15 +2056,17 @@ func _inline_changed(text: String) -> void:
 	field.add_theme_color_override(&"font_color",INK if valid else Color("#bc2456"))
 	if valid:
 		var program := _validate_source(source)
-		program.action.value = checked.value
-		source = _language.format_program(program)
+		var ops:=_visible_actions(program)
+		if not ops.is_empty():
+			ops[0].value = checked.value
+			source = _language.format_program(program)
 	_refresh_create()
 	if not valid and _controls.has("install"):
 		_controls.install.disabled = true
 
 
 func _preview_number(value: float) -> void:
-	if _action_chosen and _language.key_of(_validate_source(source).action) == "gravity_scale" and _controls.has("then_value"):
+	if _visible_has_actions() and _language.key_of(_visible_actions(_validate_source(source))[0]) == "gravity_scale" and _controls.has("then_value"):
 		_controls.then_value.text = _gravity_summary(value)
 
 
@@ -2150,7 +2226,9 @@ func _condition_options() -> void:
 		_option(list,"guard_more","Другой параметр",APPROVED_TOOL_ART.parameters,_open_guard_picker.bind("*"))
 	if _has_guard():
 		_details("when",list)
-		_option(list,"guard_clear","Без условия",BIN,_clear_guards)
+		var clear:=_option(list,"guard_clear","Без условия",BIN,_clear_guards)
+		clear.disabled=not _language.otherwise(_validate_source(source)).is_empty()
+		if clear.disabled:clear.tooltip_text="Сначала уберите действия «Иначе»"
 
 
 func _item_name(id: String) -> String:
@@ -2273,7 +2351,7 @@ func _scope_supported(species: String) -> bool:
 		if not support_key.is_empty() and not _species_supports(species,support_key):
 			return false
 	if _action_chosen:
-		for op in _language.actions(p):
+		for op in _language.all_actions(p):
 			if not _species_supports(species,_language.key_of(op)):
 				return false
 	return true
@@ -2334,6 +2412,10 @@ func _cancel_scope() -> void:
 
 func _switch(kind: String, action: bool = true) -> void:
 	var draft := _validate_source(source)
+	if not _language.otherwise(draft).is_empty():
+		if kind=="jump" and not action:
+			if _branch_event_conflict(draft,"JUMPED"):return
+		elif _kind(draft)!=kind:return
 	if kind in ["jump","cats","preset"]:
 		_event_id = ""
 	if kind == "jump" and draft.action.kind != "SPAWN" and not action:
@@ -2432,7 +2514,7 @@ func _summary(entry: Dictionary) -> String:
 	for rule in entry.get("scopes",[]):
 		names.append(TargetScope.label(view,rule))
 	var further: int = entry.get("additional_rules",[]).size()
-	return _event_text(p) + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe)) + (" · +%d" % further if further else "")
+	return _event_text(p) + " · " + (", ".join(names) + " · " if names else "") + ", ".join(_language.actions(p).map(_describe)) + (" · Иначе: "+", ".join(_language.otherwise(p).map(_describe)) if not _language.otherwise(p).is_empty() else "") + (" · +%d" % further if further else "")
 
 
 func _list(parent: Control, count: int) -> VBoxContainer:
@@ -3158,7 +3240,7 @@ func _complete() -> void:
 			if _available(pair[0]):
 				_code.add_code_completion_option(CodeEdit.KIND_FUNCTION,pair[1],pair[1])
 	else:
-		var options:=["WHEN","EVERY","IF","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
+		var options:=["WHEN","EVERY","IF","ELSE","END","BIND","NAME","ON","GROUP","SCREEN","WORLD"]
 		if view.species_available("cat"):options.append("SPAWN(CAT, 1)")
 		for option in options:
 			_code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT,option,option)
@@ -3166,6 +3248,7 @@ func _complete() -> void:
 
 
 func _new_script() -> void:
+	_else_view=false
 	_event_id = ""
 	_draft_rows.clear()
 	_rule_index = 0
@@ -3197,8 +3280,8 @@ func _sleep_value() -> bool:
 func _choose_action() -> void:
 	if _paused_for_pick:
 		_finish_pick()
-	var op: Dictionary = _validate_source(source).action
-	_field(_language.key_of(op) if _action_chosen and op.kind == "SET" else "")
+	var ops:=_visible_actions(_validate_source(source))
+	_field(_language.key_of(ops[0]) if not ops.is_empty() and ops[0].kind=="SET" else "")
 
 
 func _has_guard() -> bool:
@@ -3216,11 +3299,15 @@ func _guard_name(check: Dictionary) -> String:
 
 
 func _write_guards(p: Dictionary, checks: Array) -> void:
+	if checks.is_empty() and not _language.otherwise(p).is_empty():return
+	if checks.is_empty():_else_view=false
 	p.condition = checks.pop_front() if checks else {}
 	p.erase("extra_conditions")
 	if checks:
 		p.extra_conditions = checks
-	source = _language.format_program(p)
+	if not _sync_alias(p):
+		_rule_limit_notice()
+		return
 	_screen("edit")
 
 
@@ -3269,7 +3356,7 @@ func _compatible(id: String) -> bool:
 		if not _language.guard_supported(view,body,check.field):
 			return false
 	if _action_chosen:
-		for op in _language.actions(p):
+		for op in _language.all_actions(p):
 			if op.kind == "JUMP" and id == _event_id and p.trigger.get("event") in ["JUMPED","LANDS"]:
 				return false
 			if not _language.supports(view,body,_language.key_of(op)):
@@ -3471,7 +3558,7 @@ func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
 			if not _language.guard_supported(view,body,check.field):
 				return "Условие %s недоступно для «%s»" % [check.field,id]
 		if row.action:
-			for op in _language.actions(p):
+			for op in _language.all_actions(p):
 				if not _language.supports(view,body,_language.key_of(op)):
 					return "Действие недоступно для «%s»" % id
 	for group: Dictionary in row.scopes:
@@ -3486,7 +3573,7 @@ func _document_binding_issue(row: Dictionary, roster: Dictionary) -> String:
 			if not key.is_empty() and not _species_supports(species,key):
 				return "Условие %s недоступно для «%s»" % [check.field,species]
 		if row.action:
-			for op in _language.actions(p):
+			for op in _language.all_actions(p):
 				if not _species_supports(species,_language.key_of(op)):
 					return "Действие недоступно для «%s»" % species
 	return ""
@@ -3504,7 +3591,7 @@ func _accept_legacy_rule(save: bool) -> void:
 				if not support_key.is_empty() and not _species_supports(scope.species,support_key):
 					_error.text = "Условие недоступно для этой группы"
 					return
-			for op in _language.actions(parsed):
+			for op in _language.all_actions(parsed):
 				if not _species_supports(scope.species,_language.key_of(op)):
 					_error.text = "Параметр недоступен для этой цели"
 					return
@@ -3513,7 +3600,7 @@ func _accept_legacy_rule(save: bool) -> void:
 				if not _language.guard_supported(view,_body(id),check.field):
 					_error.text = "Условие недоступно для этой цели"
 					return
-			for op in _language.actions(parsed):
+			for op in _language.all_actions(parsed):
 				if not _language.supports(view,_body(id),_language.key_of(op)):
 					_error.text = "Параметр недоступен для этой цели"
 					return
@@ -3629,11 +3716,12 @@ func _validate_source(text: String, event_id: Variant = null) -> Dictionary:
 	if not parsed.ok:
 		return {}
 	var p: Dictionary = parsed.program
+	if _language.format_program(p).length()>_language.MAX_RULE_SOURCE:return {}
 	var alias := "LUNA" if p.action.kind == "SPAWN" else str(p.action.target)
 	if p.trigger.get("source","") == "ACTOR" and alias != "ACTOR":
 		return {}
 	if p.action.kind != "SPAWN":
-		for op in _language.actions(p):
+		for op in _language.all_actions(p):
 			if op.target != alias:
 				return {}
 			# A program cannot automatically jump on its own jump/landing.
@@ -3846,7 +3934,7 @@ func _queue_body(batch:RefCounted,key:String,entry:Dictionary,body:Body,lease:=f
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or _body(body.entity_id)!=body or body.stowed or body.is_attached() or body.has_passenger():return
 	# Guard evaluation itself is scheduled work; evaluate it only at commit,
 	# in the same rule order as before, since previous rules can change it.
-	var work:=1+_language.conditions(entry.program).size()+_language.actions(entry.program).size()
+	var work:=1+_language.conditions(entry.program).size()+maxi(_language.actions(entry.program).size(),_language.otherwise(entry.program).size())
 	batch.admit(key,entry,body,work,lease,skip_hop,skip_heal)
 
 
@@ -3866,10 +3954,17 @@ func _commit_batch(batch:RefCounted)->void:
 
 
 func _apply_actions(key: String, entry: Dictionary, body: Body, lease_gravity := false,skip_hop := false,skip_heal := false) -> void:
-	if body.is_queued_for_deletion() or _body(body.entity_id) != body or body.stowed or body.is_attached() or body.has_passenger() or not _passes(entry,body):
+	if body.is_queued_for_deletion() or _body(body.entity_id) != body or body.stowed or body.is_attached() or body.has_passenger() or not entry.enabled or not _live(entry):
 		return
+	var passed:=true
+	for check in _language.conditions(entry.program):
+		if not _language.guard_supported(view,body,check.field):return
+		if not _language.guard_matches(view,body,check):passed=false
+	# Rejecting a comparison is not an error; unsupported targets are.
+	# Evaluate all guards before any action and take exactly one branch.
+	var branch:=_language.actions(entry.program) if passed else _language.otherwise(entry.program)
 	var applied := false
-	for op in _language.actions(entry.program):
+	for op in branch:
 		var field := _language.key_of(op)
 		if skip_hop and field == "hop" or skip_heal and field == "heal":
 			continue

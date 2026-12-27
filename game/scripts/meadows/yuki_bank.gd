@@ -1,6 +1,9 @@
 extends RefCounted
 ## Meadows bindings live outside the text. ACTOR denotes each selected participant.
 const V1 = preload("res://scripts/runtime2d/yuki_script_language_v1.gd")
+# Two bounded branches share one rule; the old single-branch limit remains
+# ample for either branch in isolation. The runtime queue has its own cap.
+const MAX_RULE_SOURCE:=2*V1.MAX_SOURCE
 const Parameters = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
@@ -150,6 +153,14 @@ func actions(program: Dictionary) -> Array:
 	return [program.action] + program.get("extras",[])
 
 
+func otherwise(program:Dictionary)->Array:
+	return program.get("otherwise",[])
+
+
+func all_actions(program:Dictionary)->Array:
+	return actions(program)+otherwise(program)
+
+
 func make(key: String,value: Variant,alias := "ACTOR") -> Dictionary:
 	if key in ACTIVE_ACTIONS:
 		return {"kind":"HEAL" if key == "heal" else "JUMP","target":alias,"value":value}
@@ -271,7 +282,7 @@ func guard_matches(view: Node, body: Node, check: Dictionary) -> bool:
 
 func parse(text: String) -> Dictionary:
 	var bad := {"ok":false}
-	if text.length() > V1.MAX_SOURCE:
+	if text.length() > MAX_RULE_SOURCE:
 		return bad
 	var clean := " ".join(text.to_upper().replace("\t"," ").replace("\r"," ").replace("\n"," ").split(" ",false))
 	var halves := clean.split(" THEN ")
@@ -319,8 +330,11 @@ func parse(text: String) -> Dictionary:
 		result.program.condition = checks.pop_front()
 		if checks:
 			result.program.extra_conditions = checks
+	var branches:=halves[1].split(" ELSE ")
+	if branches.size()>2 or (branches.size()==2 and result.program.condition.is_empty()):
+		return bad
 	if halves[1] == "SPAWN CAT" or halves[1].begins_with("SPAWN CAT "):
-		if trigger.kind != "EVERY":
+		if trigger.kind != "EVERY" or branches.size()!=1:
 			return bad
 		result.program.action = {"kind":"SPAWN","species":"CAT"}
 		if halves[1] != "SPAWN CAT":
@@ -330,38 +344,47 @@ func parse(text: String) -> Dictionary:
 			if int(count) != 1:
 				result.program.action.count = int(count)
 		return result
-	var list := []
+	var list:=_parse_ops(branches[0])
+	if list.is_empty():return bad
+	result.program.action=list.pop_front()
+	if not list.is_empty():result.program.extras=list
+	if branches.size()==2:
+		var alternate:=_parse_ops(branches[1])
+		if alternate.is_empty():return bad
+		result.program.otherwise=alternate
+	return result
+
+
+func _parse_ops(text:String)->Array:
+	var list:= []
 	var seen := {}
-	for line in halves[1].split(" AND "):
+	for line in text.split(" AND "):
 		var verb := _verb.search(line)
 		if verb != null:
 			var key := "hop" if not verb.get_string(4).is_empty() else "heal"
 			var value: Variant = true if key == "hop" else _typed(specs.heal,verb.get_string(3))
 			if value == null or seen.has(key):
-				return bad
+				return []
 			seen[key] = true
 			list.append(make(key,value,verb.get_string(4) if key == "hop" else verb.get_string(2)))
 			continue
 		var hit := assignment.search(line)
 		if hit == null:
-			return bad
+			return []
 		var field := field_name(hit.get_string(2))
 		var key: String = TOKENS.find_key(field) if field in TOKENS.values() else field.to_lower()
 		if not specs.has(key) or key in ACTIVE_ACTIONS or seen.has(key) or TOKENS.get(key,field) != field:
-			return bad
+			return []
 		var operation := hit.get_string(3)
 		var value: Variant = operand(key,hit.get_string(4),operation)
 		if value == null:
-			return bad
+			return []
 		seen[key] = true
 		var action := make(key,value,hit.get_string(1))
 		if operation != "=":
 			action.operator = operation
 		list.append(action)
-	result.program.action = list.pop_front()
-	if list:
-		result.program.extras = list
-	return result
+	return list
 
 
 func conditions(program: Dictionary) -> Array:
@@ -376,9 +399,16 @@ func format_program(program: Dictionary) -> String:
 	for check in conditions(program):
 		line += "\n   %s %s.%s %s %s" % ["IF" if first else "AND",check.target,check.field,check.get("op","="),V1._value_text(check.value)]
 		first = false
-	first = true
-	for op in actions(program):
-		var word := "THEN " if first else "AND "
+	line += _format_ops(actions(program),"THEN")
+	if not otherwise(program).is_empty():line+=_format_ops(otherwise(program),"ELSE")
+	return line
+
+
+func _format_ops(ops:Array,branch:String)->String:
+	var line:=""
+	var first:=true
+	for op in ops:
+		var word := branch+" " if first else "AND "
 		match op.kind:
 			"SPAWN": line += "\n   " + word + "SPAWN CAT" + (" %d" % op.count if op.has("count") else "")
 			"HEAL": line += "\n   " + word + ("HEAL %s BY %d" % [op.target,int(op.value)])

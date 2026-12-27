@@ -19,7 +19,7 @@ const EVENT_V2 := {"THROWN":"THROW","DROPPED":"DROP","PICKED_UP":"PICKUP",
 	"LANDS":"LAND","JUMPED":"JUMP","HURT":"HURT","HEALED":"HEAL","SLEPT":"SLEEP","WOKE":"WAKE"}
 const FIELD_V2 := {"HP":"HEALTH", "COLOR":"BASE_COLOR", "IS_ASLEEP":"ASLEEP"}
 const Bank = preload("res://scripts/meadows/yuki_bank.gd")
-const RESERVED := ["NAME","SCRIPT","ON","OFF","TRUE","FALSE","NOTEBOOK","BIND","GROUP","SCREEN","WORLD","WHEN","EVERY","IF","AND","END","TARGET","SELF","SPAWN","CAT"]
+const RESERVED := ["NAME","SCRIPT","ON","OFF","TRUE","FALSE","NOTEBOOK","BIND","GROUP","SCREEN","WORLD","WHEN","EVERY","IF","ELSE","AND","END","TARGET","SELF","SPAWN","CAT"]
 
 var _player_id := "LUNA"
 var _alias_name := RegEx.create_from_string("^[A-Z_][A-Z_0-9]*$")
@@ -31,6 +31,21 @@ var _draft_check := RegEx.create_from_string("^([A-Z_]+)\\s*(!=|<=|>=|=|<|>)\\s*
 var _draft_set := RegEx.create_from_string("^([A-Z_]+)\\s*([+*/-]=?|=)\\s*([A-Z_0-9.+-]+)$")
 var _draft_call := RegEx.create_from_string("^([A-Z_]+)\\(([^()]*)\\)$")
 var _call := RegEx.create_from_string("^(.+)\\.([A-Z_]+)\\(([^()]*)\\)$")
+
+
+func _effect_lines(ops:Array,target:String,indent:String)->PackedStringArray:
+	var lines:=PackedStringArray()
+	var i:=0
+	while i<ops.size():
+		var op:Dictionary=ops[i]
+		var effect:=_effect_v2(op,target)
+		if op.get("field")=="TARGET_GROUP" and i+1<ops.size() and ops[i+1].get("field")=="BEHAVIOR_MODE" and ops[i+1].value in ["FOLLOW","CHASE","FLEE"]:
+			var verb:String="RUN_AWAY" if ops[i+1].value=="FLEE" else ops[i+1].value
+			effect=(target+"." if not target.is_empty() else "")+verb+"("+str(op.value)+")"
+			i+=1
+		lines.append(indent+effect)
+		i+=1
+	return lines
 
 
 func _alias_for(id: String, bindings: Dictionary) -> String:
@@ -89,17 +104,11 @@ func encode(name: String, host: String, rows: Array, bank, entity_name: Callable
 					conditions.append("%s%s %s %s" % [subject + "." if not subject.is_empty() else "",FIELD_V2.get(gate.field,gate.field),gate.get("op","="),_value(gate.value)])
 				body.append(NEST + "IF " + " AND ".join(conditions))
 			if row.action:
-				var ops: Array = bank.actions(program)
-				var i := 0
-				while i < ops.size():
-					var op: Dictionary = ops[i]
-					var effect := _effect_v2(op,target)
-					if op.get("field") == "TARGET_GROUP" and i+1 < ops.size() and ops[i+1].get("field") == "BEHAVIOR_MODE" and ops[i+1].value in ["FOLLOW","CHASE","FLEE"]:
-						var verb: String = "RUN_AWAY" if ops[i+1].value == "FLEE" else ops[i+1].value
-						effect = (target+"." if not target.is_empty() else "") + verb + "(" + str(op.value) + ")"
-						i += 1
-					body.append(NEST + (NEST if not guards.is_empty() else "") + effect)
-					i += 1
+				body.append_array(_effect_lines(bank.actions(program),target,NEST + (NEST if not guards.is_empty() else "")))
+				var alternate:Array=bank.otherwise(program)
+				if not alternate.is_empty():
+					body.append(NEST+"ELSE")
+					body.append_array(_effect_lines(alternate,target,NEST+NEST))
 			if not guards.is_empty():
 				body.append(NEST + "END")
 		body.append("END")
@@ -206,6 +215,7 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 	var section := {}
 	var in_if := false
 	var seen_if := false
+	var in_else:=false
 	var lines := text.replace("\r","").split("\n")
 	for index in lines.size():
 		var n := index + 1
@@ -249,6 +259,7 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 			section.event_id = ""
 			in_if = false
 			seen_if = false
+			in_else=false
 			if verb == "EVERY":
 				section.trigger = "EVERY " + rest.to_upper()
 			elif not rest.is_empty():
@@ -274,6 +285,7 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 			if not rest.is_empty():
 				return _fault(n,"После END не нужно ничего писать")
 			if in_if:
+				if in_else and section.otherwise.is_empty():return _fault(n,"Добавь действие после ELSE")
 				in_if = false
 				continue
 			var spawn: bool = section.actions.size() == 1 and str(section.actions[0]).begins_with("SPAWN CAT")
@@ -291,6 +303,11 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 					section.event_id = section.event_selector.ids[0]
 			sections.append(section)
 			section = {}
+			continue
+		if verb=="ELSE":
+			if not in_if or in_else or not rest.is_empty() or section.actions.is_empty():
+				return _fault(n,"ELSE возможен только после действий внутри IF")
+			in_else=true
 			continue
 		if verb == "TARGET":
 			if not _attach_selector(section,_resolve(rest,bindings)):
@@ -322,12 +339,14 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 			continue
 		if seen_if and not in_if:
 			return _fault(n,"Действия после IF должны находиться внутри него")
+		var destination:Array=section.otherwise if in_else else section.actions
 		var compact := line.replace(" ","").replace("\t","")
 		if compact.begins_with("SPAWN(") and compact.ends_with(")"):
+			if in_else:return _fault(n,"SPAWN не поддерживает ELSE")
 			var args := _parts(compact.substr(6,compact.length()-7))
 			if args.size() not in [1,2] or args[0] != "CAT" or (args.size() == 2 and (not args[1].is_valid_int() or int(args[1]) not in range(1,7))):
 				return _fault(n,"SPAWN(CAT, число от 1 до 6)")
-			section.actions.append("SPAWN CAT" + (" "+args[1] if args.size()==2 and args[1]!="1" else ""))
+			destination.append("SPAWN CAT" + (" "+args[1] if args.size()==2 and args[1]!="1" else ""))
 			continue
 		var assigned := _set.search(line)
 		var called := _call.search(line)
@@ -360,16 +379,16 @@ func decode(text: String, validate: Callable, max_rules: int, player_id := "LUNA
 			else:
 				return _fault(n,"Нужно действие над объектом")
 		if not field.is_empty():
-			section.actions.append("SET %s %s %s" % [_field(field),operation if operation.ends_with("=") else operation+"=",value])
+			destination.append("SET %s %s %s" % [_field(field),operation if operation.ends_with("=") else operation+"=",value])
 		elif command in ["JUMP","SLEEP","WAKE"] and args.is_empty():
-			section.actions.append("JUMP" if command == "JUMP" else ("SET IS_ASLEEP = ON" if command == "SLEEP" else "SET IS_ASLEEP = OFF"))
+			destination.append("JUMP" if command == "JUMP" else ("SET IS_ASLEEP = ON" if command == "SLEEP" else "SET IS_ASLEEP = OFF"))
 		elif command == "HEAL" and args.is_valid_int():
-			section.actions.append("HEAL BY "+args)
+			destination.append("HEAL BY "+args)
 		elif command in ["FOLLOW","RUN_AWAY","CHASE"] and args in ["LUNA","ANY","TREE","FRIDGE"]:
-			section.actions.append("SET TARGET_GROUP = " + args)
-			section.actions.append("SET BEHAVIOR_MODE = " + ("FLEE" if command == "RUN_AWAY" else command))
+			destination.append("SET TARGET_GROUP = " + args)
+			destination.append("SET BEHAVIOR_MODE = " + ("FLEE" if command == "RUN_AWAY" else command))
 		elif command in ["WANDER","STOP"] and args.is_empty():
-			section.actions.append("SET BEHAVIOR_MODE = " + ("IDLE" if command == "STOP" else command))
+			destination.append("SET BEHAVIOR_MODE = " + ("IDLE" if command == "STOP" else command))
 		else:
 			return _fault(n,"Неизвестное или неподдерживаемое действие")
 	if not section.is_empty():
@@ -424,7 +443,7 @@ func _fault(line: int, reason: String) -> Dictionary:
 
 
 func _new_rule(line: int) -> Dictionary:
-	return {"line":line,"ids":[],"scopes":[],"trigger":"","guards":[],"actions":[],"part":0}
+	return {"line":line,"ids":[],"scopes":[],"trigger":"","guards":[],"actions":[],"otherwise":[],"part":0}
 
 
 func _decode_legacy(text: String, validate: Callable, max_rules: int) -> Dictionary:
@@ -522,6 +541,19 @@ func _decode_legacy(text: String, validate: Callable, max_rules: int) -> Diction
 	return _build_result(name,host,rules,validate)
 
 
+func _legacy_ops(commands:Array)->Array:
+	var ops:Array=[]
+	for command:String in commands:
+		match command:
+			"SPAWN CAT":ops.append(command)
+			"JUMP":ops.append("JUMP ACTOR")
+			_:
+				if command.begins_with("SPAWN CAT "):ops.append(command)
+				elif command.begins_with("HEAL BY "):ops.append("HEAL ACTOR "+command.substr(5))
+				elif command.begins_with("SET "):ops.append("SET ACTOR."+command.substr(4))
+	return ops
+
+
 func _build_result(name: String, host: String, rules: Array[Dictionary], validate: Callable) -> Dictionary:
 	var rows: Array[Dictionary] = []
 	for section in rules:
@@ -534,19 +566,10 @@ func _build_result(name: String, host: String, rules: Array[Dictionary], validat
 			return _fault(section.line,"Условие LUNA относится только к спавну")
 		if not section.guards.is_empty():
 			legacy += " IF " + (" AND ".join(section.guards.map(func(gate): return alias + "." + gate)))
-		var ops: Array = []
-		for command: String in section.actions:
-			match command:
-				"SPAWN CAT": ops.append(command)
-				"JUMP": ops.append("JUMP ACTOR")
-				_:
-					if command.begins_with("SPAWN CAT "):
-						ops.append(command)
-					elif command.begins_with("HEAL BY "):
-						ops.append("HEAL ACTOR " + command.substr(5))
-					elif command.begins_with("SET "):
-						ops.append("SET ACTOR." + command.substr(4))
+		var ops:=_legacy_ops(section.actions)
 		legacy += " THEN " + (" AND ".join(ops) if action else "SET ACTOR.IS_ASLEEP = ON")
+		if not section.otherwise.is_empty():
+			legacy+=" ELSE "+" AND ".join(_legacy_ops(section.otherwise))
 		var program: Dictionary = validate.call(legacy,str(section.get("event_id","")))
 		if program.is_empty():
 			return _fault(section.line,"Проверь совместимость события, условий и действий в правиле")
