@@ -24,6 +24,7 @@
       },
       "spatial": {
         "kind": "MEADOW",
+        "rift_destination": true,
         "gates": [
           {
             "door": "MEADOWS_LAKE_GATE",
@@ -53,6 +54,7 @@
       },
       "spatial": {
         "kind": "LAKE",
+        "rift_destination": true,
         "gates": [
           {
             "door": "LAKE_MEADOWS_GATE",

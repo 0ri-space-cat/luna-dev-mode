@@ -229,16 +229,45 @@ func place_at_screen(screen: Vector2, which: int) -> bool:
 		return false
 	return _commit_candidate(candidate,which)
 
-func place_ground_corruption(source:Dictionary,point:Vector2,which:int)->bool:
-	if which not in [0,1] or source.get("id")!="portal-gun" or not view.rift.source_live(source) or phase!=Phase.READY or not is_instance_valid(view.actor):return false
+func place_ground_corruption(source:Dictionary,point:Vector2,which:int,requested_size:=NAN)->bool:
+	if which not in [0,1] or source.get("id")!="portal-gun" or not view.rift.source_live(source) or has_pending_routes() or not is_instance_valid(view.actor):return false
 	var height:float=source.height
-	var size:=clampf(aim_scale,MIN_SCALE,MAX_SCALE)
+	var size:=clampf(requested_size if is_finite(requested_size) else aim_scale,MIN_SCALE,MAX_SCALE)
 	if point.distance_to(Vector2(source.point))<MOUTH*size+8. or not view.rift.ground_drop_safe(source,point,height):return false
 	for offset:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 		var edge:=point+offset*FLOOR_MOUTH_RADII*size
 		if not view.actor.motion._has_support(edge,height,view._decks,true) or not view.actor._is_dry(edge,height) or not view.actor.fits_walls_at(edge,height,2.):return false
 	var candidate:Dictionary={"art":Vector3(point.x,point.y,height),"point":Vector3(point.x,point.y,height),"wall":false,"size":size}
 	return _has_spacing(candidate,which) and _commit_candidate(candidate,which)
+
+# A corrupted gun may deliberately open a real floor mouth under a body
+# already standing on it. It is not a trace fake or a teleport command:
+# check both physical mouths and enter exactly the ordinary crossing route.
+func place_under_corruption(source:Dictionary,body:Body,which:int)->bool:
+	if which not in [0,1] or source.get("id")!="portal-gun" or not view.rift.source_live(source) or has_pending_routes() or not _eligible(body):return false
+	var other:=1-which
+	if not _points[other].is_finite() or _wall_ends[other] or endpoint_location(other)!=body.location_id or body.location_id!=source.location:return false
+	var point:=body.position
+	var height:=body.motion.elevation
+	var size:=_sizes[other] # same aperture size; don't accidentally shrink a body
+	if body.foot_radius()>MOUTH*size*FIT_GRACE or not view.rift.ground_line(source,point,height):return false
+	var base_size:float=body.get_parameter("size")
+	if not body.valid_precise_size(base_size) or not is_equal_approx(body._active_body_size(base_size),body.body_size):return false
+	if not _arrival_safe(body,point,height) or not _arrival_safe(body,_planar(_points[other]),_points[other].z,1.,0.,body.location_id,true):return false
+	for offset:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var edge:=point+offset*FLOOR_MOUTH_RADII*size
+		if not body.motion._has_support(edge,height,view._decks,true) or not body._is_dry(edge,height) or not body.fits_walls_at(edge,height,2.):return false
+	var at:=Vector3(point.x,point.y,height)
+	var candidate:Dictionary={"art":at,"point":at,"wall":false,"size":size}
+	if not _has_spacing(candidate,which):return false
+	# The old entry remains intact unless the prospective pair is entirely
+	# valid. Both mouth geometry, source and destination are already checked.
+	if not _commit_candidate(candidate,which):return false
+	if _arrival_size(body,which)<0.:return false
+	if body==view.actor:_begin_route(body,point,height,which,true)
+	else:_begin_other_route(body,point,height,which,true)
+	return true
+
 
 func _commit_candidate(candidate:Dictionary,which:int)->bool:
 	_cancel_other_routes()
@@ -367,7 +396,7 @@ func _apply_transfer_size(body: Body, target: float) -> void:
 		view.moon.body_visual_size = target
 
 
-func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int) -> void:
+func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int,rift_open:=false) -> void:
 	var exit := _points[1-slot]
 	var distance := _planar(_points[slot]).distance_to(_planar(exit))
 	var separate:=endpoint_location(slot)!=endpoint_location(1-slot)
@@ -381,7 +410,7 @@ func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int) -> 
 		"entry_size":_sizes[slot],"exit_size":_sizes[1-slot],
 		"entry_location":body.location_id,"exit_location":endpoint_location(1-slot),
 		"impulse":body._impulse_velocity,"layer":body.collision_layer,"mask":body.collision_mask,
-		"physics":body.is_physics_processing(),"hud":view.hud.visible}
+		"physics":body.is_physics_processing(),"hud":view.hud.visible,"rift_open":rift_open}
 	body.set_physics_process(false)
 	body.collision_layer = 0
 	body.collision_mask = 0
@@ -445,7 +474,7 @@ func _tick_route(dt: float) -> void:
 ## Landing in the mouth is a real new crossing. Once the player steers
 ## past the visible oval, ordinary ground contact wins and the loop ends.
 func _loop_on_landing(body: Body) -> bool:
-	if pair_mask() != 3 or body.squeeze_jammed():
+	if pair_mask() != 3 or body.squeeze_jammed() or _route.get("rift_open",false):
 		return false
 	var slot: int = 1-int(_route["slot"])
 	var rim := _points[slot]
@@ -475,6 +504,9 @@ func _launch_floor_body(target: Vector3, size: float) -> void:
 	body.apply_placement_headroom(body.placement_headroom(body.position,target.z,body.body_size,true))
 	body.location_id = view._entity_location(body.position)
 	body._impulse_velocity = _route["impulse"]
+	if _route.get("rift_open",false):
+		var launch:Vector2=_planar(_route["entry"]).direction_to(_planar(target))
+		body._impulse_velocity+=launch*68.
 	body.collision_layer = _route["layer"]
 	body.collision_mask = _route["mask"]
 	body.set_physics_process(_route["physics"])
@@ -588,13 +620,13 @@ func _finish_player_arrival(body:Body,previous:String,anchor:Vector3)->void:
 		view.reset_camera_for_location()
 	else:view._update_camera()
 
-func _begin_other_route(body:Body,previous:Vector2,height:float,slot:int)->void:
+func _begin_other_route(body:Body,previous:Vector2,height:float,slot:int,rift_open:=false)->void:
 	var token:=body.get_instance_id()
 	if _other_routes.has(token):return
 	var end:=_points[1-slot]
 	_other_routes[token]={"body":body,"slot":slot,"entry":Vector3(previous.x,previous.y,height),"exit":end,
 		"entry_location":body.location_id,"exit_location":endpoint_location(1-slot),
-		"remaining":delay_for(_planar(_points[slot]).distance_to(_planar(end)),true),
+		"remaining":delay_for(_planar(_points[slot]).distance_to(_planar(end)),endpoint_location(slot)!=endpoint_location(1-slot)),"rift_open":rift_open,
 		"impulse":body._impulse_velocity,"velocity":body.velocity,"direction":body.direction,
 		"physics":body.is_physics_processing(),"cancelled":false}
 	body.set_stowed(true)
@@ -637,11 +669,15 @@ func _tick_other_routes(dt:float)->void:
 		body._impulse_velocity=trip.impulse if arrived else Vector2.ZERO
 		body.velocity=trip.velocity if arrived else Vector2.ZERO
 		body.direction=trip.direction if arrived else Vector2.ZERO
+		if arrived and trip.get("rift_open",false) and not body.squeeze_jammed():
+			body.motion.add_impulse(FLOOR_LAUNCH_SPEED*.74)
+			body._impulse_velocity+=_planar(trip.entry).direction_to(_planar(anchor))*72.
 		body._sync_projection()
 		_other_routes.erase(token)
 		_travelers[token]={"point":body.position,"height":body.motion.elevation,"latched":true}
 		if arrived:
 			_flash=.22
+			if trip.get("rift_open",false):view.rift.affected_body(body.entity_id)
 			traversed.emit(slot)
 
 func _find_return(body: Body, saved: Vector3, location:="",filter:=Callable(),clearance:=0.0) -> Vector3:

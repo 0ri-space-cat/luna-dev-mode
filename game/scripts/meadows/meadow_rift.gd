@@ -19,7 +19,7 @@ const HEAD_UV:=Vector2(.5,.27)
 const BODY_PREFIX:="B:"
 const TOOL_PREFIX:="T:"
 # Each sequence has a semantic arc; the seed chooses only its details.
-const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3}
+const SCENES:={"compass":5,"gravity-gun":6,"hourglass":7,"camera":5,"prism":6,"laptop":3,"catalog":3,"portal-gun":6}
 var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
@@ -71,6 +71,9 @@ func _mount_tear(spec:Dictionary)->void:
 		poly.polygon=shape
 		poly.color=tint
 		if tint!=Color.WHITE:
+			var outline_material:=CanvasItemMaterial.new()
+			outline_material.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			poly.material=outline_material
 			poly.position=Vector2(-2.2,-.8) if tint==Color("#56d7e9") else Vector2(2.2,.9)
 		else:
 			var mat:=ShaderMaterial.new()
@@ -94,7 +97,7 @@ func snapshot()->Dictionary:
 		result[key]=states[key].duplicate(true)
 	return result
 
-static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Array,size_limits:Dictionary,lake:Dictionary)->bool:
+static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Array,size_limits:Dictionary,lake:Dictionary,addresses:Array=[],public_destinations:Array=[])->bool:
 	if not raw is Dictionary or raw.size()>LIMIT:return false
 	for key in raw:
 		var row:Variant=raw[key]
@@ -104,6 +107,10 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 		var allowed:=required+["gravity_active","lift_remaining"] if key==tool_key("compass") else required.duplicate()
 		var scene_id:String=key.trim_prefix(TOOL_PREFIX)
 		if key.begins_with(TOOL_PREFIX) and SCENES.has(scene_id):allowed.append("sequence")
+		if key==tool_key("luna-door"):
+			allowed.append_array(["door_base","door_target"])
+			if row.has("door_base")!=row.has("door_target"):return false
+			if row.has("door_base") and (not row.door_base is String or not row.door_base in addresses or not row.door_target is String or not row.door_target in public_destinations):return false
 		if row.has("sequence"):
 			var seq:Variant=row.sequence
 			if not SCENES.has(scene_id) or not seq is Dictionary or seq.size()!=(5 if scene_id=="hourglass" else 4) or not _number(seq.get("step"),1.,float(SCENES[scene_id]-1)) or int(seq.step)!=float(seq.step):return false
@@ -405,11 +412,6 @@ func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 	match id:
 		"wand","wand-copy":return _wand_chaos(row,source)
 		"time-button":return _time_chaos(row,true)
-		"portal-gun":
-			var slot:=0 if _rand(row)<.5 else 1
-			for i in 12:
-				if u.portals.place_ground_corruption(source,_ground_point(row,source),slot):return true
-			return false
 
 		"laptop":return _notebook_chaos(row,source)
 		"catalog":return _catalog_chaos(row,source)
@@ -421,12 +423,7 @@ func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 		"bestiary":return _bestiary_chaos(row,true)
 		"remote":return _remote_ground_chaos(row,source)
 		"flute":return world.flute.perform_ground(source)
-		"luna-door":
-			if world.luna_door.running() or world.luna_door.addresses.active():return false
-			# Physical door has already been deployed; replay its actual
-			# emergence rather than taking control / forcing entry.
-			world._showcase_ground[id].appearance.begin(false)
-			return true
+		"luna-door":return _door_ground_chaos(row,source)
 	return false
 
 # An episode remains bound to its real selected/loose artifact. A dormant
@@ -532,6 +529,13 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 		"laptop":
 			changed=_notebook_chaos(row,source,(int(seq.base)+phase)%4)
 			delay=lerpf(.45,.72,_rand(row))
+		"portal-gun":
+			if phase in [3,5]:
+				changed=_portal_under_scene(row,source,phase==5)
+				delay=.22 # next phase waits for the real crossing/landing
+			else:
+				changed=_portal_relocate(row,source,phase%2)
+				delay=lerpf(.18,.32,_rand(row))
 		"catalog":
 			changed=_catalog_chaos(row,source)
 			# The real printer owns its transaction, the next print waits
@@ -574,15 +578,47 @@ func compass_multiplier()->float:
 	# Legacy saves with an old one-shot inversion retain their original law.
 	return -.5 if compass_lifting() else float(world.utility_artifacts.Mountain.STRENGTHS[world.utility_artifacts.gravity_index])
 
+func _portal_relocate(row:Dictionary,source:Dictionary,slot:int)->bool:
+	var portals=world.utility_artifacts.portals
+	var size:=lerpf(1.02,1.30,_rand(row))
+	for i in 28:
+		if portals.place_ground_corruption(source,_ground_point(row,source),slot,size):return true
+	return false
+
+func _portal_under_scene(row:Dictionary,source:Dictionary,prefer_luna:bool)->bool:
+	var portals=world.utility_artifacts.portals
+	var targets:Array[Body]=[]
+	for body in _nearby(row,source):
+		if body.record.category in ["player","fox","turtle","cat"]:targets.append(body)
+	if prefer_luna:targets.push_front(world.actor)
+	else:targets.append(world.actor)
+	# Two tries with the existing actual pair, then relocate a free exit if
+	# something now occupies it. Even in a crowd, no forced invalid spawn.
+	for attempt in 2:
+		for body:Body in targets:
+			if portals.place_under_corruption(source,body,1):return true
+			if portals.place_under_corruption(source,body,0):return true
+		if not _portal_relocate(row,source,0):break
+	return false
+
 func _time_chaos(row:Dictionary,ground:bool=false)->bool:
-	if _rand(row)<.5:
-		var previous:Dictionary=world.world_history.selection()
-		if not previous.is_empty() and not previous.state.get("rift_states",{}).has(tool_key("time-button")):
+	var backward:=_rand(row)<.5
+	# Full hour remains possible. Other motifs actually simulate or restore
+	# a random interval inside that hour, not a local animation or position snap.
+	var span:float=60. if _rand(row)>=.40 else lerpf(12.,48.,_rand(row))
+	var phase:int=world.world_clock.phase()
+	var moments:=[400.,780.,1120.,60.]
+	var calendar:float=moments[(phase+1+floori(_rand(row)*3.))%4]+_rand(row)*25.
+	if backward:
+		for requested:float in [span,60.]:
+			var previous:Dictionary=world.world_history.selection(requested)
+			if previous.is_empty() or previous.state.get("rift_states",{}).has(tool_key("time-button")):continue
 			world.utility_artifacts.time_direction="REWIND"
-			return world.request_history_jump(ground)
-		return false
+			return world.request_history_jump(ground,requested,true,calendar)
+		# No real uninfected checkpoint exists (e.g. just started the level):
+		# choose a real future interval rather than fake a rewind.
 	world.utility_artifacts.time_direction="FORWARD"
-	return world.utility_artifacts.time_forward.begin(ground)
+	return world.utility_artifacts.time_forward.begin(ground,span,true,calendar)
 
 func _remote_ground_chaos(row:Dictionary,source:Dictionary)->bool:
 	if not is_instance_valid(world.remote):return false
@@ -762,7 +798,45 @@ func _door_chaos(row:Dictionary,source:Dictionary={})->bool:
 		var screen:=_random_screen(row)
 		if not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():continue
 		var point:Vector2=world._tool_floor_point("luna-door",screen) if source.is_empty() else world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,source.height)
-		if point.is_finite() and world._place_showcase_tool("luna-door",point,world.actor.motion.elevation,Vector2.ZERO,0.,false,source):return true
+		if point.is_finite() and world._place_showcase_tool("luna-door",point,world.actor.motion.elevation,Vector2.ZERO,0.,false,source):
+			row.delay=1.05
+			return true
+	return false
+
+func _restore_door_target(row:Dictionary)->void:
+	if not row.has("door_base"):return
+	var addresses=world.luna_door.addresses
+	# A player's intentional edit wins. An existing real return endpoint
+	# is not removed: root_target only configures the next session.
+	if addresses.root_target()==row.door_target:
+		world.route.redirect_door(addresses.ROOT,row.door_base if addresses.known_address(row.door_base,true) else world.luna_door.ROOM_ID,"DEVELOPER")
+	row.erase("door_base")
+	row.erase("door_target")
+
+func _door_ground_chaos(row:Dictionary,source:Dictionary)->bool:
+	var door=world.luna_door
+	var addresses=door.addresses
+	if not source_live(source) or door.running() or addresses.active():return false
+	var candidates:Array[String]=world.spatial.rift_destinations()
+	candidates.erase(source.location)
+	if candidates.size()>1:candidates.erase(addresses.root_target())
+	while not candidates.is_empty():
+		var destination:String=candidates.pop_at(floori(_rand(row)*candidates.size()))
+		# Use the actual public address registry and the same safe endpoint
+		# search as ordinary doors. No guessed/leaked secret address.
+		if not addresses.known_address(destination) or addresses._new_end(destination).is_empty():continue
+		var prior:String=addresses.root_target()
+		if not world.route.redirect_door(addresses.ROOT,destination,"PLAYFUL"):continue
+		if not row.has("door_base") or prior!=row.door_target:row.door_base=prior
+		row.door_target=destination
+		if door.near_home() and door._available():
+			# Actual threshold and address-door transition with a physical
+			# return endpoint; no forced trip when Luna is across the screen.
+			if addresses.use(addresses.ROOT):return true
+		# Otherwise it still becomes a real newly addressed door, ready for
+		# a player to approach. Existing shared glitch accompanies the pulse.
+		world._showcase_ground["luna-door"].appearance.begin(false)
+		return true
 	return false
 
 func _capsule_chaos(row:Dictionary,screen:Vector2)->bool:
@@ -786,37 +860,39 @@ func _care_chaos(row:Dictionary,source:Dictionary={})->bool:
 		if u.apply_pet_care(action,source):return true
 	return false
 
+# Every physically eligible participant receives a random compatible
+# implemented module from the full runtime catalog, not the held inventory.
 func _stamp_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var stamp=world.utility_artifacts.reality_stamp
-	if stamp.current().is_empty():
-		var tokens:Array=stamp.rows()
-		while not tokens.is_empty():
-			var token:Dictionary=tokens.pop_at(floori(_rand(row)*tokens.size()))
-			if token.available and stamp.load_template(token.id):return true
-		return false
+	var abilities:Array=stamp.Runtime.IMPLEMENTED.keys()
+	abilities.sort()
+	var count:=0
 	for body in _nearby(row,source):
-		if (stamp.apply(body) if source.is_empty() else stamp.apply_ground(body,source)):
-			affected_body(body.entity_id)
-			return true
-	# No duplication of the template and never remove an active mark.
-	return stamp.unload_template()
+		if count>=8:break
+		var choices:Array=abilities.duplicate()
+		while not choices.is_empty():
+			var ability:String=choices.pop_at(floori(_rand(row)*choices.size()))
+			if stamp.apply_rift(body,source,ability):
+				affected_body(body.entity_id)
+				count+=1
+				break
+	return count>0
 
 func _scanner_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var bank=world.utility_artifacts.module_bank
-	var holder:Node=world.ability_owner()
-	var stock:Dictionary=holder.record.get_component("ABILITY_BANK").get("instances",{})
+	var abilities:Array=bank.Runtime.IMPLEMENTED.keys()
+	abilities.sort()
+	var count:=0
 	for body in _nearby(row,source):
-		if not world.utility_artifacts.reality_stamp.Runtime.living(body) and body.entity_id!=world.utility_artifacts.reality_stamp.LAMP_ID:continue
-		var installed:Dictionary=body.record.get_component("ABILITY_SET").get("instances",{})
-		var directions:Array=[true,false] if _rand(row)<.5 else [false,true]
-		for extracting:bool in directions:
-			var tokens:Array=(installed if extracting else stock).keys()
-			while not tokens.is_empty():
-				var token:String=tokens.pop_at(floori(_rand(row)*tokens.size()))
-				if bank.move_instance(holder.entity_id,body.entity_id,token,extracting):
-					affected_body(body.entity_id)
-					return true
-	return false
+		if count>=8:break
+		var choices:Array=abilities.duplicate()
+		while not choices.is_empty():
+			var ability:String=choices.pop_at(floori(_rand(row)*choices.size()))
+			if bank.grant_rift_instance(world,source,body.entity_id,ability):
+				affected_body(body.entity_id)
+				count+=1
+				break
+	return count>0
 
 func _bestiary_chaos(row:Dictionary,ground:=false)->bool:
 	var u=world.utility_artifacts
@@ -1073,11 +1149,13 @@ func tick(dt:float)->void:
 		var elapsed:=clock
 		var id:=key.trim_prefix(TOOL_PREFIX) if row.kind=="tool" else ""
 		if row.has("sequence") and not _scene_available(id):_finish_scene(id,row)
+		if id=="luna-door" and row.has("door_base") and not _scene_available(id):_restore_door_target(row)
 		if row.kind=="luna" and body==world.actor:elapsed=personal*body.local_time_scale()
 		if elapsed<=0.:continue
 		row.remaining=maxf(0.,float(row.remaining)-elapsed)
 		if row.has("lift_remaining"):row.lift_remaining=maxf(0.,float(row.lift_remaining)-elapsed)
 		if float(row.remaining)<=0.:
+			if id=="luna-door":_restore_door_target(row)
 			if row.has("sequence"):_finish_scene(id,row)
 			if row.kind!="luna" or _restore_luna(body,row):states.erase(key)
 			continue
@@ -1198,7 +1276,6 @@ func present(dt:float)->void:
 		var art:Node2D=_tear_art[id]
 		var index:=int(floor(_clock*14.))%23
 		var burst:=index in [3,4,5,12,13,19]
-		material.set_shader_parameter("glitch_gain",.84 if burst else 0.)
 		var offsets:=[Vector2(3,-1),Vector2(-4,1),Vector2(1,-3),Vector2(-2,2)]
 		art.position=geometry[id].point+(offsets[index%offsets.size()] if burst else Vector2.ZERO)
 		art.get_child(0).position=Vector2(-4.2,-1.2) if burst else Vector2(-1.6,-.6)

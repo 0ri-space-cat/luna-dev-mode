@@ -41,6 +41,13 @@ var phenomena:Dictionary={}
 var rifts:Dictionary={}
 var last_error:=""
 
+func rift_destinations()->Array[String]:
+	var result:Array[String]=[]
+	for address:String in regions:
+		if regions[address].get("rift_destination",false):result.append(address)
+	result.sort()
+	return result
+
 static func _number(v:Variant,low:float,high:float)->bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v)>=low and float(v)<=high
 
@@ -120,6 +127,14 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for other in prepared.values():
 			if region.bounds.intersects(other.bounds):return _fail("Overlapping spatial regions "+id)
 		region.kind=kind
+		# Accidental travel is opt-in. The two legacy public providers are
+		# allowed by their older passports; new polygon rooms must explicitly
+		# opt in, never infer a secret's accessibility from its title.
+		var legacy_public:bool=kind in ["MEADOW","LAKE"] and int(router.locations[id].access)==0 and router.locations[id].title.mode=="NAMED"
+		var rift_destination:Variant=data.get("rift_destination",legacy_public)
+		if not rift_destination is bool:return _fail("Invalid rift destination "+id)
+		if rift_destination and (int(router.locations[id].access)!=0 or router.locations[id].title.mode!="NAMED"):return _fail("Anomalous or protected room cannot be a rift destination "+id)
+		region.rift_destination=rift_destination
 		var biome:Variant=row.get("biome","")
 		if not biome is String or (not biome.is_empty() and not biomes.has(biome)):return _fail("Unknown biome "+id)
 		region.biome=biome

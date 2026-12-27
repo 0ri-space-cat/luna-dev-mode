@@ -24,6 +24,9 @@ var qa_disable_episodes:=false
 var qa_short_interval:=false
 var _absent:=false
 var _ground_activation:=false
+var _corrupted:=false
+var _corrupt_calendar:=-1.
+var _corrupt_departure_phase:=-1
 var _gate:Dictionary={}
 var _tried_gate:=false
 var goal:=INVALID
@@ -52,15 +55,18 @@ func _eligible()->bool:
 		and not view.hud.map_large and not view.hud.bag_open and not view.hud.wheel_open and not view.hud.catalog_open \
 		and not view.tool_window.visible and (not is_instance_valid(view.notebook) or not view.notebook.has_focus_mode())
 
-func begin(ground:=false)->bool:
+func begin(ground:=false,span:=DURATION,corrupted:=false,calendar:=-1.)->bool:
 	if active() or not view._profile_quiet() or not view._can_use_scene_controls():return false
+	if not is_finite(span) or span<8. or span>DURATION or (not corrupted and not is_equal_approx(span,DURATION)):return false
+	if not is_finite(calendar) or calendar< -1. or calendar>=1440. or (not corrupted and calendar!=-1.):return false
 	if ground and view.rift.ground_source("time-button").is_empty():return false
+	if corrupted and not ground and view.rift.held_source("time-button").is_empty():return false
 	_ground_activation=ground
 	subject=view.actor
 	location=subject.get_world_location_id()
 	if not _eligible() or not subject._can_act() or not subject.motion.grounded \
 		or (not qa_short_interval and is_instance_valid(view.meta_host) and not view.meta_host.history_jump_allowed()) \
-		or (not qa_short_interval and not clock.begin(view,view.world_clock.scale(),DURATION,stop)):
+		or (not qa_short_interval and not clock.begin(view,view.world_clock.scale(),span,stop,corrupted)):
 		stop()
 		last_result="REFUSED"
 		return false
@@ -72,7 +78,10 @@ func begin(ground:=false)->bool:
 	_stuck=0.0
 	_previous=subject.position
 	_hopped=false
-	_duration=6.0 if qa_short_interval else DURATION
+	_duration=6.0 if qa_short_interval else span
+	_corrupted=corrupted
+	_corrupt_calendar=calendar
+	_corrupt_departure_phase=view.world_clock.phase()
 	remaining=_duration
 	elapsed_world=0.0
 	last_result="RUNNING"
@@ -89,6 +98,17 @@ func stop(result:="INTERRUPTED")->void:
 	if was_absent:
 		last_result=result
 		if result=="COMPLETED" and not qa_short_interval and not qa_disable_episodes:episodes.complete(self)
+		if _corrupted:
+			# Only after the real simulation completes, the authored corrupted
+			# calendar may stutter into another daylight phase. Never pretend
+			# an interrupted absence actually ran to completion.
+			if result=="COMPLETED" and _corrupt_calendar>=0. and view.world_clock.phase()==_corrupt_departure_phase:
+				view.world_clock.set_time_of_day(_corrupt_calendar)
+			var row:Dictionary=view.rift.states.get(view.rift.tool_key("time-button"),{})
+			if not row.is_empty():row.delay=5.
+	_corrupted=false
+	_corrupt_calendar=-1.
+	_corrupt_departure_phase=-1
 	_absent=false
 	_ground_activation=false
 	if is_instance_valid(subject):

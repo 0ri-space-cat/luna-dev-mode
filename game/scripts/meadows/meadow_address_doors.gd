@@ -9,12 +9,14 @@ const PHASE:=.23
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Appearance=preload("res://scripts/meadows/meadow_door_appearance.gd")
+const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 var door:Node
 var view:Node
 var ends:Array[Dictionary]=[]
 var trip:Dictionary={}
 var age:=0.0
 var committed:=false
+var _vanishing:Array[Dictionary]=[]
 var _root_icon:Sprite2D
 var _root_texture:Texture2D
 var _root_scale:=Vector2.ONE
@@ -178,6 +180,10 @@ func use(id:String)->bool:
 	if not _near(source) or not door._available() or not view.actor._can_act() or busy():return false
 	var index:=_index(id)
 	var destination:=_registered_target(id)
+	# A redirected, contaminated physical root is a one-way anomaly.
+	# Ordinary intentional address chains retain their normal return door.
+	var rift_row:Dictionary=view.rift.states.get(view.rift.tool_key(door.ID),{})
+	var vanish:bool=id==ROOT and not active() and not view.rift.ground_source(door.ID).is_empty() and rift_row.get("door_target","")==destination and destination in view.spatial.rift_destinations()
 	var target:Dictionary={}
 	var new_end:=false
 	if index==0 and active():
@@ -196,7 +202,7 @@ func use(id:String)->bool:
 	var landing:=_arrival_near(target)
 	if not landing.is_finite():return false
 	trip={"source_id":id,"target":target,"arrival":landing,"new_end":new_end,
-		"source_location":source.location,"body":view.actor,"physics":view.actor.is_physics_processing()}
+		"source_location":source.location,"body":view.actor,"physics":view.actor.is_physics_processing(),"vanish_exit":vanish and new_end,"arrived":false}
 	age=0.0
 	committed=false
 	view.fire.cancel_windup()
@@ -285,7 +291,35 @@ func _commit()->bool:
 	else:view._update_camera()
 	return true
 
+# Deregister the actual exit at arrival, leaving only its short approved
+# silhouette glitch presentation. It cannot be used, targeted, or saved
+# as a live return threshold during the disappearing cel.
+func _vanish_end(row:Dictionary)->void:
+	if not ends.has(row):return
+	view.route.door_destinations.erase(row.id)
+	ends.erase(row)
+	_close_root()
+	var art:Sprite2D=row.icon
+	if not is_instance_valid(art) or not is_instance_valid(row.node):return
+	var glitch:=Glitch.new()
+	glitch.trigger(art,3.8)
+	_vanishing.append({"node":row.node,"art":art,"glitch":glitch,"age":0.})
+
+func _tick_vanishing(dt:float)->void:
+	for i in range(_vanishing.size()-1,-1,-1):
+		var fx:Dictionary=_vanishing[i]
+		fx.age+=maxf(0.,dt)
+		if is_instance_valid(fx.art):fx.glitch.present(fx.art,dt)
+		if fx.age>=.46 or not is_instance_valid(fx.node):
+			fx.glitch.clear()
+			if is_instance_valid(fx.node):
+				fx.node.hide()
+				fx.node.queue_free()
+			_vanishing.remove_at(i)
+
+
 func tick(dt:float)->void:
+	_tick_vanishing(dt)
 	if not busy():
 		for row in ends:
 			if is_instance_valid(row.appearance):row.appearance.tick(dt)
@@ -293,11 +327,12 @@ func tick(dt:float)->void:
 	age+=dt
 	if not committed and age>=PHASE:
 		committed=true
-		_commit() # On rejection source body and old session remain untouched.
+		trip.arrived=_commit() # On rejection source body and old session remain untouched.
 	door._fade.modulate.a=smoothstep(0.0,1.0,clampf(age/PHASE,0.0,1.0)) if not committed else 1.0-smoothstep(0.0,1.0,clampf((age-PHASE)/PHASE,0.0,1.0))
 	if age>=PHASE*2.0:
 		door._fade.hide()
 		if is_instance_valid(trip.body):trip.body.set_physics_process(trip.physics)
+		if trip.get("vanish_exit",false) and trip.get("arrived",false):_vanish_end(trip.target)
 		trip.clear()
 
 func snapshot()->Dictionary:

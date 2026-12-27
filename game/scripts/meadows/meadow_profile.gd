@@ -136,6 +136,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 	for id in u.reality_stamp.marks:
 		var m: Dictionary = u.reality_stamp.marks[id]
 		marks[id] = {"remaining":m.remaining,"token":m.token,"ability":m.ability}
+		if m.get("rift",false):marks[id].rift=true
 	var encounters := {}
 	for id in u._encountered:
 		encounters[id] = u._encountered[id].label
@@ -304,7 +305,7 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	if owner.utility_artifacts.time_direction!="REWIND" or not owner.actor.accepts_player_input() or owner.world_clock.superposition_active():return false
 	if owner.history_jump_ground:
 		if owner.rift.ground_source("time-button").is_empty():return false
-	elif owner.hud.active_tool()!="time-button" or not owner.tool_is_carried("time-button"):return false
+	elif owner.hud.active_tool()!="time-button" or not owner.tool_is_carried("time-button") or (owner.history_jump_corrupted and owner.rift.held_source("time-button").is_empty()):return false
 	var tree:=owner.get_tree()
 	if tree==null or tree.paused:return false
 	var active:=tree.current_scene
@@ -315,9 +316,11 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	var history=owner.world_history
 	if not choice.get("stamp") is float:return false
 	var age:float=history.now-choice.stamp
-	if not is_finite(age) or age<history.HOUR-.000001 or age>history.HOUR+history.MAX_GAP+.000001:return false
+	var span:float=owner.history_jump_span
+	if not number(span,8.,history.HOUR) or (not owner.history_jump_corrupted and not is_equal_approx(span,history.HOUR)):return false
+	if not is_finite(age) or age<span-.000001 or age>span+history.MAX_GAP+.000001:return false
 	var data:Dictionary=history.checkpoint(choice)
-	if not valid_envelope(data):return false
+	if not valid_envelope(data) or (owner.history_jump_corrupted and data.get("rift_states",{}).has(owner.rift.tool_key("time-button"))):return false
 	# Technical incident facts must not disappear or be re-counted from an
 	# ordinary historical jump. The final court/meta ledger is not yet in F6.
 	data["script_recovery"]=owner.script_recovery.snapshot()
@@ -340,6 +343,12 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 		tree.paused=false
 		return false
 	next.world_history=history
+	if owner.history_jump_corrupted:
+		# Restore the true snapshot first. Only the explicit anomalous
+		# calendar effect may then select a different daylight phase.
+		if number(owner.history_jump_calendar,0.,1439.999) and next.world_clock.phase()==owner.history_departure_phase:
+			next.world_clock.set_time_of_day(owner.history_jump_calendar)
+		next.present_corrupted_time_arrival()
 	# Deferred entry has unwound player input. Detach the old world before
 	# unpausing: some of its children use explicit process modes, so hiding
 	# the parent alone is not enough to prevent one last physical tick.
@@ -404,7 +413,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			for c in coat.colors:
 				if not c is Array or c.size()!=4 or not c.all(func(n):return number(n,0,1)): return false
 	if not ids.has(w.ENTITY_ID) or ids[w.ENTITY_ID].stowed: return false
-	if not Rift.valid_state(d.get("rift_states",{}),ids,w.spatial.rifts,w.hud.available_tools,w.parameters.get_spec("player","size"),d.get("duplication_lake",{})):return false
+	if not Rift.valid_state(d.get("rift_states",{}),ids,w.spatial.rifts,w.hud.available_tools,w.parameters.get_spec("player","size"),d.get("duplication_lake",{}),w.route.locations.keys(),w.spatial.rift_destinations()):return false
 	if not d.bag.get("items") is Array or not d.bag.get("broken") is Array or d.bag.items.size()>w.Hud.BAG_MAX or d.capacity.length()>65536 or not d.capacity.is_valid_int(): return false
 	if w.Hud.visible_slots(d.capacity)>d.bag.items.size(): return false
 	var pocket := {}

@@ -139,21 +139,19 @@ func _test():
 	await pulse("bestiary")
 	assert(is_instance_valid(w.rift._book_echo) and w.rift._book_echo._selected_id in u._encountered and w.rift._book_echo.mouse_filter==Control.MOUSE_FILTER_IGNORE)
 	assert(w.hud.activate_tool("scanner"))
-	# Conserved exact token, actual shared bank; not a fabricated property.
+	# The anomaly now grants abilities from the full real runtime catalog,
+	# leaving the ordinary original token and player stock unchanged.
 	var holder:Node=w.ability_owner()
+	var stock:Dictionary=holder.record.get_component("ABILITY_BANK").duplicate(true)
 	await pulse("scanner")
-	var in_stock:bool=holder.record.get_component("ABILITY_BANK").get("instances",{}).has("RIFT_TEST_STOMP")
-	assert(in_stock or fox.record.get_component("ABILITY_SET").get("instances",{}).has("RIFT_TEST_STOMP"))
-	if not in_stock:
-		for i in 3:
-			await pulse("scanner")
-			if holder.record.get_component("ABILITY_BANK").get("instances",{}).has("RIFT_TEST_STOMP"):break
-	assert(holder.record.get_component("ABILITY_BANK").get("instances",{}).has("RIFT_TEST_STOMP"))
+	assert(fox.record.get_component("ABILITY_SET").get("instances",{}).has("RIFT_TEST_STOMP"))
+	assert(holder.record.get_component("ABILITY_BANK")==stock)
+	assert(w.entities.list_ids().any(func(id):return w.entities.get_entity(id).record.get_component("ABILITY_SET").get("instances",{}).keys().any(func(token):return token.begins_with("RIFT_MODULE_"))))
 	assert(w.hud.activate_tool("stamp"))
+	var template:Dictionary=u.reality_stamp.current().duplicate(true)
 	await pulse("stamp")
-	assert(u.reality_stamp.current().id=="RIFT_TEST_STOMP")
-	await pulse("stamp")
-	assert(not u.reality_stamp.marks.is_empty())
+	assert(u.reality_stamp.current()==template and not u.reality_stamp.marks.is_empty())
+	assert(u.reality_stamp.marks.values().all(func(mark):return mark.get("rift",false)))
 	assert(w.hud.activate_tool("tamagotchi"))
 	await pulse("tamagotchi")
 	await frames(1.7)

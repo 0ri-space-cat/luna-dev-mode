@@ -44,6 +44,34 @@ func move_instance(holder_id: String, other_id: String, instance_id: String, ext
 			return _fail("Module effect unavailable")
 	return super.move_instance(holder_id, other_id, instance_id, extracting)
 
+# The author's corrupted Scanner creates a new *real* module, independently
+# of the player's stock. Ordinary transfer/extraction still conserves tokens.
+# Derived token identities prevent re-minting one body/ability while its
+# original gift is in another body, bank, or stamp. Bound global growth.
+const RIFT_INSTANCE_LIMIT:=64
+func grant_rift_instance(view:Node,source:Dictionary,recipient_id:String,ability:String)->bool:
+	if source.get("id")!="scanner" or not view.rift.source_live(source) or view.utility_artifacts.module_bank!=self or not accepts(recipient_id,ability):return false
+	var recipient:Node=world.get_entity(recipient_id)
+	if not is_instance_valid(recipient) or not Runtime.living(recipient) or not view._hack_body_visible(recipient) or not view.rift.ground_line(source,recipient.position,recipient.motion.elevation):return false
+	var token:="RIFT_MODULE_"+(recipient_id+"/"+ability).sha256_text().substr(0,24)
+	var count:=0
+	for id:String in world.list_ids():
+		var body:Node=world.get_entity(id)
+		if not is_instance_valid(body):continue
+		for component in ["ABILITY_SET","ABILITY_BANK","STAMP_SLOT"]:
+			for key:String in body.record.get_component(component).get("instances",{}):
+				if key==token:return false
+				if key.begins_with("RIFT_MODULE_"):count+=1
+	if count>=RIFT_INSTANCE_LIMIT:return false
+	var before:Dictionary=recipient.record.get_components()
+	var installed:=instances(before,"ABILITY_SET")
+	installed[token]={"ability_id":ability,"enabled":true,"protected":false}
+	var after:=before.duplicate(true)
+	_write_collection(after,"ABILITY_SET","instances",installed)
+	var steps:Array[Dictionary]=[{"kind":"components","target":recipient,"entity_id":recipient_id,"before":before,"after":after}]
+	return commands.execute_batch(steps,view.ENTITY_ID,"rift:scanner")
+
+
 # Store the real template in the holder record, not a second untracked copy.
 # Component history can therefore undo a transfer without minting a module.
 func stamp_transfer(holder_id: String, token: String, loading: bool) -> bool:

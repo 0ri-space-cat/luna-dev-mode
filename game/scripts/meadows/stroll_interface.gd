@@ -23,6 +23,12 @@ const MeadowProfile = preload("res://scripts/meadows/meadow_profile.gd")
 var world_history:=preload("res://scripts/meadows/meadow_world_history.gd").new()
 var history_jump_pending:=false
 var history_jump_ground:=false
+var history_jump_span:=60.
+var history_jump_corrupted:=false
+var history_jump_calendar:=-1.
+var history_departure_phase:=-1
+const TimeFlash=preload("res://scripts/meadows/meadow_time_flash.gd")
+var _history_flash:TimeFlash
 ## Presence of the external player is independent of Luna, the camera and eyes.
 signal player_presence_changed(present:bool)
 # Former short motion rewind is retained only as an isolated QA primitive.
@@ -4434,20 +4440,32 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
 	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and (allow_independent_rift or (not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())))
 
-func request_history_jump(ground:=false)->bool:
+func request_history_jump(ground:=false,span:=60.,corrupted:=false,calendar:=-1.)->bool:
 	if history_jump_pending or get_tree().paused or not _can_use_scene_controls() or not _profile_quiet() or world_clock.superposition_active():return false
 	if hud.bag_open or actor.stowed or not actor.accepts_player_input():return false
+	if not is_finite(span) or span<8. or span>world_history.HOUR or (not corrupted and not is_equal_approx(span,world_history.HOUR)):return false
+	if not is_finite(calendar) or calendar< -1. or calendar>=1440. or (not corrupted and calendar!=-1.):return false
 	if ground:
 		if rift.ground_source("time-button").is_empty():return false
-	elif hud.active_tool()!="time-button" or not tool_is_carried("time-button"):return false
+	elif hud.active_tool()!="time-button" or not tool_is_carried("time-button") or (corrupted and rift.held_source("time-button").is_empty()):return false
 	if is_instance_valid(meta_host) and not meta_host.history_jump_allowed():return false
-	var choice:=world_history.selection()
+	var choice:=world_history.selection(span)
 	if choice.is_empty():return false
-	choice.erase("state") # Carry only the immutable record identity to the deferred commit.
+	if corrupted and choice.state.get("rift_states",{}).has(rift.tool_key("time-button")):return false
+	choice.erase("state") # Carry only immutable record identity to the deferred commit.
 	history_jump_pending=true
 	history_jump_ground=ground
-	# Defer until the initiating key/pointer event has fully unwound.
-	_finish_history_jump.call_deferred(choice)
+	history_jump_span=span
+	history_jump_corrupted=corrupted
+	history_jump_calendar=calendar
+	history_departure_phase=world_clock.phase()
+	# For anomalous native presentation, freeze only during this brief
+	# transaction's departure. The actual history sample does not advance.
+	if corrupted and DisplayServer.get_name()!="headless":
+		_history_flash=TimeFlash.new()
+		add_child(_history_flash)
+		get_tree().create_timer(TimeFlash.DEPART,true,false,true).timeout.connect(_finish_history_jump.bind(choice))
+	else:_finish_history_jump.call_deferred(choice)
 	return true
 
 func _finish_history_jump(choice:Dictionary)->void:
@@ -4455,6 +4473,16 @@ func _finish_history_jump(choice:Dictionary)->void:
 	if not MeadowProfile.rewind_scene(self,choice):
 		history_jump_pending=false
 		history_jump_ground=false
+		history_jump_corrupted=false
+		history_jump_span=world_history.HOUR
+		history_jump_calendar=-1.
+		if is_instance_valid(_history_flash):_history_flash.arrive()
+
+func present_corrupted_time_arrival()->void:
+	if DisplayServer.get_name()=="headless":return
+	var reveal:=TimeFlash.new()
+	add_child(reveal)
+	reveal.arrive()
 
 
 func _history_checkpoint()->Dictionary:

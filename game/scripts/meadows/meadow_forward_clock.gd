@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoped F6 absence scheduler. Increase the number of real fixed physics steps
 ## per wall-clock second, NOT the size of a physics step. The private lease
 ## preserves the Hourglass, world clock and every body's local time policy.
+const TimeFlash=preload("res://scripts/meadows/meadow_time_flash.gd")
 const TARGET_WORLD_RATE:=12.0
 const MAX_FACTOR:=16
 const MAX_HZ:=960
@@ -18,7 +19,7 @@ var max_delta:=0.0
 
 func active()->bool:return not _saved.is_empty()
 
-func begin(owner:Node,pace:float,duration:float,cancel:Callable)->bool:
+func begin(owner:Node,pace:float,duration:float,cancel:Callable,corrupted:=false)->bool:
 	if active() or not is_instance_valid(owner) or not owner.is_inside_tree() or not is_finite(pace) or pace<=0.0:return false
 	if _holder!=null and _holder.get_ref()!=null:return false
 	# Do not accelerate another live scene (for example a staging restore).
@@ -56,14 +57,18 @@ func begin(owner:Node,pace:float,duration:float,cancel:Callable)->bool:
 	# Conceal the accelerated simulation. This is only transition plumbing;
 	# the authored electrical flash and native visual audit are separate.
 	if DisplayServer.get_name()!="headless":
-		_cover=CanvasLayer.new()
-		_cover.layer=71
-		var shade:=ColorRect.new()
-		shade.color=Color("#101426")
-		shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		_cover.add_child(shade)
-		owner.add_child(_cover)
-		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if corrupted:
+			_cover=TimeFlash.new()
+			owner.add_child(_cover)
+		else:
+			_cover=CanvasLayer.new()
+			_cover.layer=71
+			var shade:=ColorRect.new()
+			shade.color=Color("#101426")
+			shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			_cover.add_child(shade)
+			owner.add_child(_cover)
+			shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return true
 
 func record_tick(dt:float)->void:
@@ -90,6 +95,8 @@ func release()->void:
 		_watchdog.queue_free()
 	_watchdog=null
 	if is_instance_valid(_cover):
-		_cover.hide()
-		_cover.queue_free()
+		if _cover is TimeFlash and _cover.is_inside_tree():_cover.arrive()
+		else:
+			_cover.hide()
+			_cover.queue_free()
 	_cover=null

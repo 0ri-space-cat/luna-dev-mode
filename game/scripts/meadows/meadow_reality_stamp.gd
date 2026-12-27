@@ -116,7 +116,7 @@ func load_template(token: String) -> bool:
 
 func unload_template() -> bool:
 	var row := current()
-	return marks.is_empty() and not row.is_empty() and bank.stamp_transfer(view.ENTITY_ID,row.id,false)
+	return not marks.values().any(func(mark):return not mark.get("rift",false)) and not row.is_empty() and bank.stamp_transfer(view.ENTITY_ID,row.id,false)
 
 func target_at(screen: Vector2, scanner: bool) -> Body:
 	if not screen.is_finite() or not view.hud.hit(screen).is_empty(): return null
@@ -152,6 +152,21 @@ func apply_ground(body:Body,source:Dictionary)->bool:
 	if not is_instance_valid(body) or body.record.category in ["player","luna"] or not Runtime.living(body) or not view._hack_body_visible(body):return false
 	if not view.rift.ground_line(source,body.position,body.motion.elevation):return false
 	return _apply_mark(body,row,false)
+
+static func rift_token(id:String,ability:String)->String:
+	return "RIFT_STAMP_"+(id+"/"+ability).sha256_text().substr(0,24)
+
+# Independent temporary ability, not a secretly minted STAMP_SLOT token.
+# The same runtime/status, expiry and save paths serve both kinds of mark.
+func apply_rift(body:Body,source:Dictionary,ability:String)->bool:
+	if source.get("id")!="stamp" or not view.rift.source_live(source):return false
+	if not is_instance_valid(body) or body.record.category in ["player","luna"] or not Runtime.living(body) or not view._hack_body_visible(body):return false
+	if not view.rift.ground_line(source,body.position,body.motion.elevation) or not Runtime.compatible(body,ability,true):return false
+	if marks.has(body.entity_id) or not body.temporary_ability.is_empty() or body.uses_module(ability):return false
+	body.temporary_ability=ability
+	marks[body.entity_id]={"body":weakref(body),"remaining":DURATION,"token":rift_token(body.entity_id,ability),"ability":ability,"rift":true}
+	present_statuses()
+	return true
 
 func _apply_mark(body: Body,row: Dictionary,self_mark: bool) -> bool:
 	if marks.has(body.entity_id) or not body.temporary_ability.is_empty() or body.uses_module(row.ability_id): return false
@@ -302,7 +317,8 @@ func tick(dt: float) -> void:
 		var mark: Dictionary = marks[id]
 		var body := mark.body.get_ref() as Body
 		mark.remaining = maxf(0.0,mark.remaining-dt)
-		if not is_instance_valid(body) or not body.get_parameter("alive") or mark.remaining <= 0.0 or row.get("id","") != mark.token or not row.get("enabled",false) or row.get("protected",true) or row.get("ability_id","") != mark.ability or body.temporary_ability != mark.ability:
+		var lost_template:bool=not mark.get("rift",false) and (row.get("id","")!=mark.token or not row.get("enabled",false) or row.get("protected",true) or row.get("ability_id","")!=mark.ability)
+		if not is_instance_valid(body) or not body.get_parameter("alive") or mark.remaining <= 0.0 or lost_template or body.temporary_ability != mark.ability:
 			_remove_mark(id,mark)
 	_tick_flight()
 	if is_instance_valid(view.hud):view.hud.queue_redraw()
@@ -402,23 +418,31 @@ func present_glow() -> void:
 func restore_marks(saved: Dictionary) -> bool:
 	var row := current()
 	var hero_count:=0
-	# Validate everything before changing the new scene's transient effects.
+	var restored:Dictionary={}
+	# Validate all the ordinary and anomaly leases before changing any body.
 	for id in saved:
 		var mark: Variant = saved[id]
 		var body := view.entities.get_entity(id) as Body
-		if not mark is Dictionary or row.is_empty() or mark.get("token")!=row.id or mark.get("ability")!=row.ability_id or not is_instance_valid(body) or not body.get_parameter("alive") or not Runtime.compatible(body,row.ability_id,true,true) or not row.enabled or row.protected: return false
-		var time: Variant=mark.get("remaining")
-		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.uses_module(row.ability_id): return false
+		if not mark is Dictionary or not mark.get("rift",false) is bool or not is_instance_valid(body) or not body.get_parameter("alive") or not mark.get("ability") is String or not mark.get("token") is String:return false
+		var ability:String=mark.ability
+		if mark.get("rift",false):
+			if body.record.category in ["player","luna"] or mark.token!=rift_token(id,ability) or not Runtime.compatible(body,ability,true,true):return false
+		else:
+			if row.is_empty() or mark.token!=row.id or ability!=row.ability_id or not Runtime.compatible(body,ability,true,true) or not row.enabled or row.protected:return false
+		var time:Variant=mark.get("remaining")
+		if not (time is int or time is float) or not is_finite(float(time)) or time<=0 or time>DURATION or body.uses_module(ability):return false
 		if body.record.category=="player":
 			hero_count+=1
 			if hero_count>1:return false
+		var lease:Dictionary={"body":weakref(body),"remaining":float(time),"token":mark.token,"ability":ability}
+		if mark.get("rift",false):lease.rift=true
+		restored[id]=lease
 	cancel_self_hold()
 	cancel_flight_input()
 	for id in marks.keys(): _remove_mark(id,marks[id])
-	for id in saved:
-		var body:=view.entities.get_entity(id) as Body
-		var time: float=float(saved[id].remaining)
-		body.temporary_ability=row.ability_id
-		marks[id]={"body":weakref(body),"remaining":float(time),"token":row.id,"ability":row.ability_id}
+	for id in restored:
+		var body:Body=view.entities.get_entity(id)
+		body.temporary_ability=restored[id].ability
+	marks=restored
 	present_statuses()
 	return true

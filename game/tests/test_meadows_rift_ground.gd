@@ -227,15 +227,18 @@ func _test():
 	assert(is_instance_valid(w.rift._book_echo) and w.rift._book_ground)
 	await pick("bestiary")
 	await setup_tool("scanner")
-	await pulse("scanner")
 	var holder:Node=w.ability_owner()
-	assert(holder.record.get_component("ABILITY_BANK").get("instances",{}).has("GROUND_STOMP"))
+	var stock:Dictionary=holder.record.get_component("ABILITY_BANK").duplicate(true)
+	await pulse("scanner")
+	assert(holder.record.get_component("ABILITY_BANK")==stock)
+	assert(fox.record.get_component("ABILITY_SET").get("instances",{}).has("GROUND_STOMP"))
+	assert(w.entities.list_ids().any(func(id):return w.entities.get_entity(id).record.get_component("ABILITY_SET").get("instances",{}).keys().any(func(token):return token.begins_with("RIFT_MODULE_"))))
 	await pick("scanner")
 	await setup_tool("stamp")
+	var template:Dictionary=u.reality_stamp.current().duplicate(true)
 	await pulse("stamp")
-	assert(u.reality_stamp.current().id=="GROUND_STOMP")
-	await pulse("stamp")
-	assert(not u.reality_stamp.marks.is_empty())
+	assert(u.reality_stamp.current()==template and not u.reality_stamp.marks.is_empty())
+	assert(u.reality_stamp.marks.values().all(func(mark):return mark.get("rift",false)))
 	await pick("stamp")
 	await setup_tool("flute")
 	# Reset sleep so the actual melody can change the creature.
@@ -265,8 +268,14 @@ func _test():
 	await pick("tamagotchi")
 	await setup_tool("luna-door")
 	await pulse("luna-door")
-	assert(w._showcase_ground["luna-door"].appearance.age<.7)
-	await frames(1.)
+	await frames(.8)
+	var addresses=w.luna_door.addresses
+	if w.actor.location_id!=Region:
+		# Corruption discards the return threshold immediately after arrival.
+		assert(w.actor.location_id in w.spatial.rift_destinations() and not addresses.active() and addresses.nearest().is_empty())
+		assert(Travel.move_to_address(w,w.actor,Region))
+	else:assert(addresses.root_target() in w.spatial.rift_destinations())
+	await frames(.5)
 	await pick("luna-door")
 	# Do not leave a second corrupted held tool active during this
 	# independent time-button case. Expire the unrelated camera lease.
