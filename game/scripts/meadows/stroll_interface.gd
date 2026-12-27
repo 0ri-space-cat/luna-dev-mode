@@ -3635,8 +3635,8 @@ func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
 	_wand_pose.present(point,point,_wand_drop_motion,_decks)
 
 
-func _loose_gravity()->float:
-	return utility_artifacts.gravity_for("AFFECTS_OBJECTS") if is_instance_valid(utility_artifacts) else 1.0
+func _loose_gravity(point:=Vector2.INF,height:=0.)->float:
+	return utility_artifacts.gravity_for("AFFECTS_OBJECTS",point,height) if is_instance_valid(utility_artifacts) else 1.0
 
 
 func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
@@ -3647,7 +3647,7 @@ func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
 		point = _nudge_ground_tool("wand",point,_wand_drop_motion,player_step)
 		projection.ground_position = point
 		projection.ground_location_id = _entity_location(point)
-	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(),_decks,WAND_REBOUND)
+	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(point,_wand_drop_motion.elevation),_decks,WAND_REBOUND,_solid_slabs,TOOL_FOOT_RADIUS,12.)
 	_wand_pose.step(dt,_wand_drop_motion)
 	_wand_pose.present(point,point,_wand_drop_motion,_decks)
 
@@ -3814,7 +3814,9 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 			point = _nudge_ground_tool(id,point,drop,player_step)
 			item["point"] = point
 			item["node"].position = point - Vector2(0,float(item["height"]))
-		drop.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(),_decks,.25)
+		var gravity:=_loose_gravity(point,drop.elevation)
+		if id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation):gravity=1.
+		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_decks,.25,_solid_slabs,TOOL_FOOT_RADIUS,12.)
 		var pose := item["pose"] as GroundItemPose
 		pose.step(dt,drop)
 		pose.present(point,Vector2.ZERO,drop,_decks,1.0,float(item["height"]))
@@ -4407,7 +4409,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	return true
 
 # Profile operations are available only in the full F6 scene.
-func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false) -> bool:
+func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
 	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy():return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
@@ -4415,7 +4417,7 @@ func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_deat
 	if not allow_map_drag and map_drag.busy():return false
 	if is_instance_valid(white_void) and white_void.active:return false
 	if is_instance_valid(meta_host) and meta_host.cursor_drag_busy():return false
-	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())
+	return (not is_instance_valid(module_runtime) or not module_runtime.directed.busy()) and (not is_instance_valid(reflected_cast) or not reflected_cast.busy()) and (not is_instance_valid(duplication_lake) or duplication_lake.other_hold<0.0) and is_instance_valid(utility_artifacts) and is_instance_valid(luna_door) and not luna_door.moving_between_rooms() 		and pause_world.mode.is_empty() and _drag_id.is_empty() and not is_instance_valid(vortex) 		and not utility_artifacts.portals.has_pending_routes() and not utility_artifacts.capsule.busy() 		and (allow_independent_rift or (not is_instance_valid(fire.shot) and fire.clock<0 and not is_instance_valid(utility_artifacts.summons.pending) 		and utility_artifacts.brewing._mix==null and _pending_item_landings.is_empty() 		and (not is_instance_valid(remote) or not remote.busy())))
 
 func request_history_jump(ground:=false)->bool:
 	if history_jump_pending or get_tree().paused or not _can_use_scene_controls() or not _profile_quiet() or world_clock.superposition_active():return false

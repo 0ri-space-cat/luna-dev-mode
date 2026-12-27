@@ -147,8 +147,12 @@ static func valid_gravity_groups(value:Variant)->bool:
 		if not value.get(key) is bool:return false
 	return true
 
-func gravity_for(group:String)->float:
-	return float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") and gravity_groups.get(group,false) else 1.0
+func gravity_for(group:String,point:=Vector2.INF,height:=0.)->float:
+	if not gravity_groups.get(group,false):return 1.
+	if view.rift.compass_field(point,height):
+		if view.rift.compass_lifting():return -.5
+		return float(Mountain.STRENGTHS[gravity_index])
+	return float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
 
 func gravity_group(body:SkeletonElevationBody2D)->String:
 	if body==view.actor:return "AFFECTS_LUNA"
@@ -352,7 +356,7 @@ func physics_tick(dt: float) -> void:
 		if body != null:
 			# The hidden hourglass field controls only the player exemption.
 			body.world_motion_scale = view.world_clock.luna_scale() if body == view.actor else pace
-			body.world_gravity_multiplier = gravity_for(gravity_group(body))
+			body.world_gravity_multiplier = gravity_for(gravity_group(body),body.position,body.motion.elevation)
 	_tick_pull(dt)
 
 
@@ -508,8 +512,11 @@ func cycle_compass() -> bool:
 		return false
 	return _cycle_compass_effect()
 
-func corrupt_compass(source:Dictionary)->bool:
-	return source.get("id")=="compass" and view.rift.source_live(source) and _cycle_compass_effect()
+func corrupt_compass(source:Dictionary,choice:int)->bool:
+	if source.get("id")!="compass" or not view.rift.source_live(source) or choice<0 or choice>=Mountain.STRENGTHS.size() or choice==gravity_index:return false
+	gravity_index=choice
+	compass_feedback=1.25
+	return true
 
 func _cycle_compass_effect()->bool:
 	gravity_index = (gravity_index+1) % Mountain.STRENGTHS.size()

@@ -24,6 +24,7 @@ var bursts:=0
 var _warm_frames:=0
 var _source_hidden:=false
 var _source_tint:=Color.WHITE
+var _registration_px:=0.0
 
 func _init()->void:
 	rng.randomize()
@@ -68,12 +69,19 @@ func present(target:Sprite2D,dt:float)->void:
 	# They affect only the temporary overlay; collision and true pose stay intact.
 	var jitter:=Vector2(sin(cel*4.1),sin(cel*5.3))*Vector2(.019,.013)
 	overlay.position=art.get_rect().position+art.get_rect().size*jitter
+	# Environmental glitches can use a few extra screen pixels of the
+	# same cel registration jitter. Only the captured overlay moves.
+	if _registration_px>0.:
+		var offsets:Array[Vector2]=[Vector2.ZERO,Vector2(-1.,.1),Vector2(.8,-.4),Vector2(-.65,.55),Vector2(.35,-.65),Vector2(.7,.25),Vector2(-.2,-.25),Vector2.ZERO]
+		var local_jump:=art.get_global_transform_with_canvas().affine_inverse().basis_xform(offsets[cel]*_registration_px)
+		overlay.position+=local_jump
 
 # An authorized real anomaly can start the very same burst at contact.
-func trigger(target:Sprite2D)->void:
+func trigger(target:Sprite2D,registration_px:=0.0)->void:
 	clear()
 	if not is_instance_valid(target) or target.texture==null or not target.is_visible_in_tree():return
 	art=target
+	_registration_px=clampf(registration_px,0.,4.)
 	_prepare()
 
 func _prepare()->void:
@@ -187,3 +195,4 @@ func clear()->void:
 	duration=0.
 	remaining_delay=0.
 	strength=0.
+	_registration_px=0.

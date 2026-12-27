@@ -47,6 +47,12 @@ static func number(v: Variant, lo: float, hi: float) -> bool:
 static func integer(v: Variant, lo: int, hi: int) -> bool:
 	return number(v,lo,hi) and int(v)==float(v)
 
+static func valid_tool_flight(data:Variant,at:Vector2,height:float)->bool:
+	if not data is Dictionary:return false
+	if data.is_empty():return true
+	var anchor:Variant=data.get("anchor")
+	return data.get("grounded")==false and data.get("grounded") is bool and number(data.get("elevation"),height-.01,height+300.) and number(data.get("vertical_speed"),-1000.,1000.) and anchor is Array and anchor.size()==3 and number(anchor[0],-10000.,10000.) and number(anchor[1],-10000.,10000.) and number(anchor[2],0.,1000.) and Vector2(anchor[0],anchor[1]).distance_to(at)<.1 and absf(float(anchor[2])-height)<.1
+
 static func has_save(path := PATH) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
 
@@ -120,6 +126,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 	for id in w._showcase_ground:
 		var item: Dictionary = w._showcase_ground[id]
 		ground[id] = {"point":pair(item.point),"height":item.height}
+		if not item.drop.grounded:ground[id].motion=item.drop.snapshot(item.point,w._decks)
 	var marks := {}
 	for id in u.reality_stamp.marks:
 		var m: Dictionary = u.reality_stamp.marks[id]
@@ -138,7 +145,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
-		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,
+		"duplication_lake":w.duplication_lake.snapshot(),"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":w._wand_drop_motion.snapshot(w.projection.ground_position,w._decks) if not w.projection.carried and not w._wand_drop_motion.grounded else {},
 		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
@@ -427,9 +434,11 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	for id in d.ground:
 		var item: Variant = d.ground[id]
 		if not Tools.GROUND_EDGE.has(id) or not id in w.hud.available_tools or not item is Dictionary or not point(item.get("point")).is_finite() or not w.spatial.contains(point(item.point)) or not number(item.get("height"),0,1000): return false
+		if not valid_tool_flight(item.get("motion",{}),point(item.point),float(item.height)) or (id==Door.ID and not item.get("motion",{}).is_empty()):return false
 	for part in ["ball","handheld","window"]:
 		if not d.themes.get(part) is String or not u.tool_colors.available(part,d.themes[part]): return false
 	if not w.projection.restore(d.wand) or (not w.projection.carried and not w.spatial.contains(w.projection.ground_position)): return false
+	if not valid_tool_flight(d.get("wand_motion",{}),w.projection.ground_position,float(d.wand_height)) or (w.projection.carried and not d.get("wand_motion",{}).is_empty()):return false
 	if not w.magic.restore(d.magic): return false
 	for id in d.map_points:
 		if id!="tree" or not point(d.map_points[id]).is_finite(): return false
@@ -617,9 +626,11 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not w._place_showcase_tool(id,point(item.point),float(item.height),Vector2.ZERO,0.0,true): return false
 		var placed: Dictionary=w._showcase_ground[id]
 		placed.drop.reset_on_surface(placed.point,placed.height)
+		if not item.get("motion",{}).is_empty() and not placed.drop.load_snapshot(item.motion,placed.point,w._decks,0.):return false
 		placed.icon.position=placed.end
 	if not w.projection.carried:
 		w._restore_ground_wand(w.projection.ground_position,float(d.wand_height))
+		if not d.get("wand_motion",{}).is_empty() and not w._wand_drop_motion.load_snapshot(d.wand_motion,w.projection.ground_position,w._decks,0.):return false
 	u.refresh_tool_appearance()
 	u.gravity_index=int(d.gravity)
 	u.gravity_groups=d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS).duplicate()

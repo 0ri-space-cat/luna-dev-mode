@@ -11,7 +11,6 @@ const Editor=preload("res://ui/meadows_slice/meadow_editor.gd")
 const Bestiary=preload("res://ui/meadows_slice/meadow_bestiary_panel.gd")
 const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 const TearShader=preload("res://assets/meadows_slice/fx/rift_noise.gdshader")
-const InfectionShader=preload("res://assets/meadows_slice/fx/rift_infection.gdshader")
 const DURATION:=60.0
 const LIMIT:=24
 const DELAY_MIN:=2.0
@@ -23,8 +22,6 @@ var world:Node
 var geometry:Dictionary={}
 var states:Dictionary={}
 var _tears:Dictionary={}
-var _overlays:Dictionary={}
-var _hud_overlays:Dictionary={}
 var _bursts:Dictionary={}
 var _affected_bursts:Dictionary={}
 var _hud_bursts:Dictionary={}
@@ -97,7 +94,14 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 	if not raw is Dictionary or raw.size()>LIMIT:return false
 	for key in raw:
 		var row:Variant=raw[key]
-		if not key is String or not row is Dictionary or not row.keys().all(func(k):return k in ["kind","rift","remaining","delay","seed","pulse","original_size"]) or row.size()!=7:return false
+		if not key is String or not row is Dictionary:return false
+		var required:=["kind","rift","remaining","delay","seed","pulse","original_size"]
+		if not required.all(func(k):return row.has(k)):return false
+		var allowed:=required+["gravity_active","lift_remaining"] if key==tool_key("compass") else required
+		if not row.keys().all(func(k):return k in allowed):return false
+		if row.has("gravity_active")!=row.has("lift_remaining"):return false
+		if row.has("gravity_active") and not row.gravity_active is bool:return false
+		if row.has("lift_remaining") and (not _number(row.lift_remaining,0.,.36) or (row.lift_remaining>0. and not row.gravity_active)):return false
 		if not row.rift is String or not rifts.has(row.rift) or not _number(row.remaining,0.,DURATION) or not _number(row.delay,0.,DELAY_MAX) or not _number(row.seed,1.,2147483646.) or int(row.seed)!=float(row.seed) or not _number(row.pulse,0.,1000.) or int(row.pulse)!=float(row.pulse):return false
 		if key.begins_with(BODY_PREFIX):
 			var id:String=key.trim_prefix(BODY_PREFIX)
@@ -128,9 +132,6 @@ func restore(raw:Dictionary)->void:
 	_affected_bursts.clear()
 	_clear_hud_bursts()
 	_last_pulse.clear()
-	for sprite in _overlays.values():
-		if is_instance_valid(sprite):sprite.queue_free()
-	_overlays.clear()
 	states={}
 	for key:String in raw:
 		var row:Dictionary=raw[key].duplicate(true)
@@ -383,7 +384,7 @@ func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 	match id:
 		"wand","wand-copy":return _wand_chaos(row,source)
 		"gravity-gun":return _gravity_wave(row,source)
-		"compass":return u.corrupt_compass(source)
+		"compass":return _compass_chaos(row,source)
 		"camera":return u.corrupt_camera(source)
 		"hourglass":return _clock_chaos(row)
 		"time-button":return _time_chaos(row,true)
@@ -415,10 +416,39 @@ func _ground_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			return true
 	return false
 
+# Only a real corrupted compass pulse may change the field. Its
+# short inverted interval uses the normal vertical integrator, then returns
+# to a randomly chosen ordinary gravity so nothing can accelerate upwards
+# forever. The floor emitter may itself rise briefly and settle again.
+func _compass_chaos(row:Dictionary,source:Dictionary)->bool:
+	var u=world.utility_artifacts
+	var count:int=u.Mountain.STRENGTHS.size()
+	var choice:=(int(u.gravity_index)+1+floori(_rand(row)*float(count-1)))%count
+	if not u.corrupt_compass(source,choice):return false
+	row.gravity_active=true
+	row.lift_remaining=.34 if _rand(row)<.70 else 0.
+	return true
+
+func compass_field(point:Vector2=Vector2.INF,height:=0.)->bool:
+	var row:Dictionary=states.get(tool_key("compass"),{})
+	if row.is_empty() or row.remaining<=0. or not row.get("gravity_active",false):return false
+	if world.tool_is_carried("compass"):
+		if world.hud.active_tool()!="compass" or world.actor.stowed:return false
+	else:
+		# A brief actual lift must not cancel its own field on the first frame.
+		var item:Dictionary=world._showcase_ground.get("compass",{})
+		if item.is_empty() or world._entity_location(item.point)!=world.actor.location_id:return false
+		if not _visible_art(item.icon):return false
+	if not point.is_finite():return true
+	return world._entity_location(point)==world.actor.location_id and world.get_viewport_rect().grow(12.).has_point(world.get_viewport().get_canvas_transform()*(point-Vector2(0,height)))
+
+func compass_lifting()->bool:
+	return float(states.get(tool_key("compass"),{}).get("lift_remaining",0.))>0.
+
 func _clock_chaos(row:Dictionary)->bool:
 	if world.world_clock.superposition_active() or world.utility_artifacts.hourglass_dragging:return false
-	var paces:=[.5,1.,2.]
-	var pace:float=paces[mini(2,floori(_rand(row)*3.))]
+	var paces:=[.35,.65,1.,1.5,2.4,3.2]
+	var pace:float=paces[mini(paces.size()-1,floori(_rand(row)*paces.size()))]
 	if is_equal_approx(pace,world.world_clock.scale()):pace=1. if pace!=1. else 2.
 	return world.world_clock.set_pace_scale(pace)
 
@@ -462,7 +492,11 @@ func _random_screen(row:Dictionary)->Vector2:
 	return world.get_viewport().get_canvas_transform()*(point-Vector2(0,world.actor.motion.elevation))
 
 func _tool_pulse(id:String,row:Dictionary)->bool:
-	if not world.player_is_present() or not world._profile_quiet() or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
+	# A physical field or local presentation must not wait for an unrelated
+	# print/cast/landing on the other side of the screen. Actual transactions
+	# still enforce their own source leases and save gates.
+	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary"]
+	if not world.player_is_present() or not world._profile_quiet(false,false,false,false,independent) or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
 	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
 	var source:=ground_source(id)
 	# Physical ground emitters keep acting during a jump and a normal open
@@ -531,7 +565,10 @@ func _notebook_chaos(row:Dictionary,source:Dictionary={})->bool:
 	# Execute one-shot real supported language operations. Do not alter the
 	# player's saved scripts, grant new access, or script the HUD.
 	var language=world.notebook._language
-	for body in _nearby(row,source):
+	var bodies:=_nearby(row,source)
+	var changed:=0
+	var count:=mini(bodies.size(),1+floori(_rand(row)*3.))
+	for body in bodies:
 		var actions:Array=["hop","asleep","color","speed","gravity_scale"]
 		while not actions.is_empty():
 			var key:String=actions.pop_at(floori(_rand(row)*actions.size()))
@@ -547,8 +584,10 @@ func _notebook_chaos(row:Dictionary,source:Dictionary={})->bool:
 			if language.apply(world,body,key,value):
 				world.notebook.runs+=1
 				affected_body(body.entity_id)
-				return true
-	return false
+				changed+=1
+				break
+		if changed>=count:break
+	return changed>0
 
 func _catalog_chaos(row:Dictionary,source:Dictionary={})->bool:
 	var u=world.utility_artifacts
@@ -729,7 +768,7 @@ func _wand_chaos(row:Dictionary,source:Dictionary={})->bool:
 		if body.record.category not in ["player","fox","turtle","cat","food","drink","prop"]:continue
 		if world._hack_pick_rect(body).has_area():candidates.append(body)
 	var changed:=0
-	var count:=mini(candidates.size(),2+floori(_rand(row)*2.))
+	var count:=mini(candidates.size(),clampi(ceili(candidates.size()*.58)+floori(_rand(row)*2.),2,5))
 	for k in count:
 		var body:Body=candidates.pop_at(mini(candidates.size()-1,floori(_rand(row)*candidates.size())))
 		var keys:Array=["size","mass","gravity_scale","bounciness"] if body.record.category in ["food","drink","prop"] else ["size","mass","speed","gravity_scale","bounciness"]
@@ -833,7 +872,7 @@ func _present_hack_panels(dt:float)->void:
 func _gravity_wave(row:Dictionary,source:Dictionary={})->bool:
 	if world.world_clock.scale()<=0.:return false
 	if source.is_empty() and (not world.observer.luna_eyes_open or world.actor.is_attached() or world.actor.has_passenger()):return false
-	var spread:=int(row.pulse)%2==0
+	var spread:=int(row.seed)%2==0
 	var fired:=false
 	var actor:Body=world.actor
 	var viewport:Rect2=world.get_viewport_rect()
@@ -902,12 +941,14 @@ func tick(dt:float)->void:
 		if row.kind=="luna" and body==world.actor:elapsed=personal*body.local_time_scale()
 		if elapsed<=0.:continue
 		row.remaining=maxf(0.,float(row.remaining)-elapsed)
+		if row.has("lift_remaining"):row.lift_remaining=maxf(0.,float(row.lift_remaining)-elapsed)
 		if float(row.remaining)<=0.:
 			if row.kind!="luna" or _restore_luna(body,row):states.erase(key)
 			continue
 		row.delay=maxf(0.,float(row.delay)-elapsed)
 		if row.delay>0.:continue
-		row.delay=lerpf(DELAY_MIN,DELAY_MAX,_rand(row))
+		var pacing:=_rand(row)
+		row.delay=lerpf(1.05,2.15,pacing/.32) if row.kind=="tool" and pacing<.32 else lerpf(DELAY_MIN,DELAY_MAX,pacing)
 		row.pulse=int(row.pulse)+1
 		var changed:=false
 		if row.kind=="luna":changed=_luna_pulse(body,row)
@@ -927,7 +968,7 @@ func _trigger_burst(key:String,art:Sprite2D)->void:
 	var burst:Glitch=_bursts[key]
 	if burst.art==art and (burst.duration>0. or burst._warm_frames>0):return
 	if art.self_modulate.a<=.01:return
-	burst.trigger(art)
+	burst.trigger(art,2.6)
 
 func _state_burst(key:String,art:Sprite2D,row:Dictionary)->void:
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return
@@ -943,51 +984,6 @@ func _clear_hud_bursts()->void:
 	_hud_bursts.clear()
 	_hud_last_pulse.clear()
 
-func _amount(row:Dictionary)->float:
-	var elapsed:=DURATION-float(row.remaining)
-	return clampf(.44+.26*sin(_clock*4.7+float(row.seed%117))+.50*(1.-smoothstep(.0,1.4,elapsed)),.21,1.)
-
-func _noise_sprite(parent:Node,key:String,pool:Dictionary)->Sprite2D:
-	var sprite=pool.get(key)
-	if is_instance_valid(sprite) and sprite.get_parent()!=parent:
-		sprite.queue_free()
-		sprite=null
-	if not is_instance_valid(sprite):
-		sprite=Sprite2D.new()
-		sprite.name="RiftInfection"
-		sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
-		var shader:=ShaderMaterial.new()
-		shader.shader=InfectionShader
-		sprite.material=shader
-		parent.add_child(sprite)
-		pool[key]=sprite
-	return sprite
-
-func _ink(sprite:Sprite2D,row:Dictionary)->void:
-	var mat:ShaderMaterial=sprite.material
-	mat.set_shader_parameter("amount",_amount(row))
-	mat.set_shader_parameter("tick",_clock)
-	mat.set_shader_parameter("seed",float(int(row.seed)%997))
-	sprite.show()
-
-func _world_noise(key:String,art:Sprite2D,row:Dictionary)->void:
-	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null or art.self_modulate.a<=.01:return
-	var sprite:=_noise_sprite(art,key,_overlays)
-	sprite.position=Vector2.ZERO
-	sprite.rotation=0.
-	sprite.scale=Vector2.ONE
-	sprite.texture=art.texture
-	sprite.hframes=art.hframes
-	sprite.vframes=art.vframes
-	sprite.frame=art.frame
-	sprite.centered=art.centered
-	sprite.offset=art.offset
-	sprite.flip_h=art.flip_h
-	sprite.flip_v=art.flip_v
-	sprite.region_enabled=art.region_enabled
-	sprite.region_rect=art.region_rect
-	_ink(sprite,row)
-
 func _tool_art(id:String)->Sprite2D:
 	if id in ["wand","wand-copy"]:
 		if tool_identity("wand")==id:return world._ground_wand if not world.projection.carried else null
@@ -997,36 +993,28 @@ func _tool_art(id:String)->Sprite2D:
 	var row:Dictionary=world._showcase_ground.get(id,{})
 	return row.get("icon") as Sprite2D
 
+# HUD/drag captures use the same approved cel as physical sprites. The
+# original HUD is drawn normally between bursts; never coat it in TV static.
 func _present_hud(dt:float)->void:
 	var hud=world.hud
-	if not is_instance_valid(hud) or not hud.is_visible_in_tree() or hud.map_large or hud.surveying:
+	if not is_instance_valid(hud) or not hud.is_visible_in_tree() or hud.map_large or hud.surveying or not world.pause_world.mode.is_empty():
 		_clear_hud_bursts()
 		return
-	var count:=0
 	var used:Dictionary={}
-	for call:Dictionary in hud.rift_icon_calls:
+	for i in hud.rift_icon_calls.size():
+		var call:Dictionary=hud.rift_icon_calls[i]
 		var row:Dictionary=states.get(call.key,{})
 		if row.is_empty() or float(row.remaining)<=0.:continue
-		var sprite:=_noise_sprite(hud,str(count),_hud_overlays)
-		count+=1
-		sprite.z_index=8 if call.get("drag",false) else 2
-		sprite.centered=false
-		sprite.texture=call.texture
-		sprite.modulate=call.get("tint",Color.WHITE)
-		var rect:Rect2=call.rect
-		sprite.transform=Transform2D(0.,rect.size/call.texture.get_size(),0.,rect.position)
-		var source_transform:Transform2D=call.transform
-		sprite.transform=source_transform*sprite.transform
-		_ink(sprite,row)
-		var active:bool=call.get("drag",false) or (row.kind=="tool" and hud_key(hud.active_tool())==call.key)
-		if not active or not world.pause_world.mode.is_empty():continue
-		var slot:String=str(call.key)+":"+str(count)
+		var active:bool=call.get("drag",false) or (row.kind=="tool" and hud_key(hud.active_tool())==call.key and world.tool_is_carried(hud.active_tool()))
+		if not active:continue
+		var slot:String=str(call.key)+":"+str(i)
 		used[slot]=true
 		if not _hud_bursts.has(slot):
 			var proxy:=Sprite2D.new()
 			proxy.name="RiftIconCel"
 			proxy.centered=false
 			proxy.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+			proxy.hide()
 			hud.add_child(proxy)
 			_hud_bursts[slot]={"art":proxy,"glitch":Glitch.new()}
 		var data:Dictionary=_hud_bursts[slot]
@@ -1034,16 +1022,16 @@ func _present_hud(dt:float)->void:
 		var burst:Glitch=data.glitch
 		proxy.texture=call.texture
 		proxy.modulate=call.get("tint",Color.WHITE)
-		proxy.transform=sprite.transform
-		proxy.z_index=sprite.z_index+1
+		var rect:Rect2=call.rect
+		proxy.transform=call.transform*Transform2D(0.,rect.size/call.texture.get_size(),0.,rect.position)
+		proxy.z_index=9 if call.get("drag",false) else 3
 		if _hud_last_pulse.get(slot,-1)!=row.pulse:
 			_hud_last_pulse[slot]=row.pulse
 			proxy.show()
-			burst.trigger(proxy)
+			burst.trigger(proxy,2.4)
 		if burst.duration>0. or burst._warm_frames>0:
 			proxy.show()
 			burst.present(proxy,dt)
-			if burst._source_hidden:sprite.hide()
 		else:proxy.hide()
 	for slot:String in _hud_bursts.keys():
 		if used.has(slot):continue
@@ -1053,25 +1041,20 @@ func _present_hud(dt:float)->void:
 		_hud_bursts.erase(slot)
 		_hud_last_pulse.erase(slot)
 
+func _visible_art(art:Variant)->bool:
+	return is_instance_valid(art) and art is Sprite2D and art.is_visible_in_tree() and art.texture!=null and world.get_viewport_rect().grow(12.).intersects(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art))
+
 func present(dt:float)->void:
 	prism_echo_remaining=maxf(0.,prism_echo_remaining-dt)
 	_present_hack_panels(dt)
 	_present_book(dt)
-	if geometry.is_empty() and states.is_empty() and _overlays.is_empty() and _bursts.is_empty() and _hud_overlays.is_empty() and _hud_bursts.is_empty():return
+	if geometry.is_empty() and states.is_empty() and _bursts.is_empty() and _hud_bursts.is_empty():return
 	for material:ShaderMaterial in _tears.values():material.set_shader_parameter("tick",_clock)
-	# Keep ordinary HUD/character art and all existing palette shaders.
-	for sprite in _overlays.values():
-		if is_instance_valid(sprite):sprite.hide()
-	for sprite in _hud_overlays.values():
-		if is_instance_valid(sprite):sprite.hide()
-	for key:String in _overlays.keys():
-		if not states.has(key) or not is_instance_valid(_overlays[key]):
-			var old=_overlays[key]
-			if is_instance_valid(old):old.queue_free()
-			_overlays.erase(key)
+	# The tear is the only white-noise surface. Actual bodies retain their
+	# original art and transform, except for the brief shared cel capture.
 	for key:String in _bursts.keys():
 		var burst:Glitch=_bursts[key]
-		if not world.pause_world.mode.is_empty() or not is_instance_valid(burst.art) or not burst.art.is_visible_in_tree() or (not states.has(key) and not _affected_bursts.has(key)):
+		if not world.pause_world.mode.is_empty() or not _visible_art(burst.art) or (not states.has(key) and not _affected_bursts.has(key)):
 			burst.clear()
 			_bursts.erase(key)
 			_last_pulse.erase(key)
@@ -1085,20 +1068,15 @@ func present(dt:float)->void:
 			art=world.moon._sprite if world.actor.entity_id==identity else world._visual_for_target(identity)
 		elif row.kind=="item":
 			var body:=world.entities.get_entity(key.trim_prefix(BODY_PREFIX)) as Body
-			if is_instance_valid(body) and not body.stowed:
-				art=world._visual_for_target(body.entity_id)
-				_world_noise(key,art,row)
+			if is_instance_valid(body) and not body.stowed:art=world._visual_for_target(body.entity_id)
 		elif row.kind=="tool":
 			var tool:=key.trim_prefix(TOOL_PREFIX)
-			if tool in ["wand","wand-copy"] or not world.tool_is_carried(tool):
-				art=_tool_art(tool)
-				_world_noise(key,art,row)
-		if world.pause_world.mode.is_empty():_state_burst(key,art,row)
+			if tool in ["wand","wand-copy"] or not world.tool_is_carried(tool):art=_tool_art(tool)
+		if world.pause_world.mode.is_empty() and _visible_art(art):_state_burst(key,art,row)
 	for key:String in _bursts.keys():
 		var burst:Glitch=_bursts[key]
 		if burst.duration>0. or burst._warm_frames>0:
 			burst.present(burst.art,dt)
-			if burst._source_hidden and is_instance_valid(_overlays.get(key)):_overlays[key].hide()
 		else:
 			_affected_bursts.erase(key)
 			if not states.has(key):

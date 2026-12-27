@@ -202,6 +202,9 @@ func _test():
 	assert(w.hud.activate_tool("gravity-gun"))
 	await dip(w.hud.tool_center(),"gravity-gun",true)
 	var wave_key:=Rift.tool_key("gravity-gun")
+	# Polarity is now randomized. These two seeds exercise both real outcomes.
+	w.rift.states[wave_key].seed=1
+	w.rift.states[wave_key].delay=.05
 	for i in range(hz*6):
 		await physics_frame
 		if w.rift.actions.get(wave_key,0)>=1:break
@@ -211,6 +214,8 @@ func _test():
 	var before_right:Vector2=right.position
 	await frames(.45)
 	assert(left.position.distance_to(before_left)>2. and right.position.distance_to(before_right)>2.)
+	w.rift.states[wave_key].seed=2
+	w.rift.states[wave_key].delay=.05
 	for i in range(hz*7):
 		await physics_frame
 		if w.rift.actions.get(wave_key,0)>=2:break
