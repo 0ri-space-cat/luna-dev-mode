@@ -401,6 +401,7 @@ func _spawn_print(item: String,point: Vector2,height: float,source:Dictionary={}
 	var id := "REMOTE_%s_%d" % [item_key,created+1]
 	if is_instance_valid(view.create_meadow_consumable(id,item,point,height)):
 		created += 1
+		if not source.is_empty():view.rift.affected_body(id)
 
 
 func cancel() -> void:

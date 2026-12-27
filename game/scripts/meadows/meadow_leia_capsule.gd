@@ -170,13 +170,14 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 		still_valid: Callable, done: Callable,source:Dictionary={}) -> void:
 	view.fire.cancel_windup()
 	view._clear_target_preview()
-	var origin_x:float=view.actor.global_position.x if source.is_empty() else source.point.x
+	var physical_ground:bool=not source.is_empty() and not bool(source.get("held",false))
+	var origin_x:float=source.point.x if physical_ground else view.actor.global_position.x
 	var side := 1.0 if (landing.x if releasing else pet.global_position.x) >= origin_x else -1.0
 	var hand:=func()->Vector2:
-		return _hand(side) if source.is_empty() else view.layer.to_global(Vector2(source.point)-Vector2(0,source.height+15.))
+		return view.layer.to_global(Vector2(source.point)-Vector2(0,source.height+15.)) if physical_ground else _hand(side)
 	var activation:=func()->bool:return _can_throw() if source.is_empty() else view.rift.source_live(source)
 	var start:Vector2=hand.call()
-	if not source.is_empty():
+	if physical_ground:
 		_ground_icon=view._showcase_ground["tamagotchi"].icon
 		_ground_alpha=_ground_icon.modulate.a
 		_ground_icon.modulate.a=0.
@@ -283,4 +284,5 @@ func _release(target: Body, spot: Vector2, height: float,source:Dictionary={}) -
 		if is_instance_valid(art) and art.has_method("sync_capsule_release_pose"):art.sync_capsule_release_pose()
 	body = null
 	view.utility_artifacts.refresh_tool_appearance()
+	if not source.is_empty():view.rift.call_deferred("affected_body",target.entity_id)
 	return true

@@ -184,6 +184,7 @@ func _materialize(form: Dictionary, coat: StringName, point: Vector2,
 		return
 	pending.hide()
 	live_id=body.entity_id
+	if not source.is_empty():view.rift.affected_body(body.entity_id)
 
 
 func _discard(body:Body)->void:

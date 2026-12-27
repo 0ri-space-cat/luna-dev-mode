@@ -3718,11 +3718,13 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 			_settle_showcase_tool(item,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
 
 
-func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0, restoring := false) -> bool:
+func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0, restoring := false, rift_source:Dictionary={}) -> bool:
 	if not tool_showcase_enabled or id == "wand" or not ToolShowcase.GROUND_EDGE.has(id) or _showcase_ground.has(id):
 		return false
-	if not restoring and not _tool_floor_clear(id,point,height):
-		return false
+	if not restoring:
+		if rift_source.is_empty():
+			if not _tool_floor_clear(id,point,height):return false
+		elif id!=LunaDoor.ID or rift_source.get("id")!=id or not rift.source_live(rift_source) or not rift.ground_drop_safe(rift_source,point,height) or not luna_door.may_place_at(point,height) or not _clear_of_ground_tools(id,point):return false
 	if restoring and (not spatial.contains(point) or not actor.motion._has_support(point,height,_decks,false) or not _clear_of_ground_tools(id,point)):
 		return false
 	# Existing saves keep their already committed supported anchor even if

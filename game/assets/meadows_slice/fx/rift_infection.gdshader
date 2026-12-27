@@ -14,7 +14,8 @@ void fragment(){
 	float frame=floor(tick*11.);
 	float patches=.56*hash(tile+vec2(seed,frame*.13))+.44*hash(floor(tile*.42)+vec2(seed*.31,frame*.09));
 	float spread=smoothstep(.70-amount*.63,.83-amount*.63,patches);
-	float noise=step(.47,hash(floor(pixel/vec2(1.7,1.5))+vec2(frame*7.,seed*13.)));
-	vec3 rgb=mix(vec3(.055,.055,.075),vec3(.98),noise);
+	float noise=hash(floor(pixel/vec2(1.7,1.5))+vec2(frame*7.,seed*13.));
+	float shade=.985-pow(1.0-noise,3.6)*.23;
+	vec3 rgb=vec3(shade);
 	COLOR=vec4(rgb*tint.rgb,base.a*spread*min(1.0,amount*1.7)*tint.a);
 }
