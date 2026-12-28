@@ -22,26 +22,45 @@ func abyss_falling()->bool:return not _abyss_id.is_empty() and not active()
 func clear_abyss()->void:
 	_abyss_id=""
 
+# The physical root owns the group's elevation and support, not the
+# passenger's permanently airborne seat projection.
+func _physical_root(body:Body)->Body:
+	if not is_instance_valid(body):return null
+	if not body.is_attached():return body
+	var root:Body=body._carrier
+	if not is_instance_valid(root) or not root.has_passenger() or root._rider!=body or root.is_attached() or root.location_id!=body.location_id:return null
+	if world.entities.get_entity(root.entity_id)!=root:return null
+	return root
+
 # Record only genuine unsupported travel into explicitly authored void.
 # Passing above a live bridge, or landing on a lower floor, is not fatal.
 func observe_abyss(body:Body)->void:
-	if not is_instance_valid(body) or body.record.category!="player" or body.stowed or not body.get_parameter("alive") or body.motion.grounded:
+	if not is_instance_valid(body) or body.record.category!="player" or body.stowed or not body.get_parameter("alive"):
 		clear_abyss()
 		return
-	if not world.spatial.is_abyss_at(body.location_id,body.position):return
-	for surface:Dictionary in body.surfaces:
-		if Body.ElevationMotion.surface_height(surface,body.position)<=body.motion.elevation+.01 and Body.ElevationMotion.surface_contains(surface,body.position):return
+	var root:=_physical_root(body)
+	if root==null or root.motion.grounded:
+		clear_abyss()
+		return
+	if not world.spatial.is_abyss_at(root.location_id,root.position):return
+	for surface:Dictionary in root.surfaces:
+		if Body.ElevationMotion.surface_height(surface,root.position)<=root.motion.elevation+.01 and Body.ElevationMotion.surface_contains(surface,root.position):return
 	_abyss_id=body.entity_id
 
 func terminal_fall(body:Body)->bool:
-	if not is_instance_valid(body) or body!=world.actor or body.record.category!="player":return false
+	var player:Body=world.actor
+	if not is_instance_valid(player) or player.record.category!="player" or _physical_root(player)!=body:return false
 	if active():return subject==body
-	if _abyss_id!=body.entity_id and not world.spatial.is_abyss_at(body.location_id,body.position):return false
-	var result:=fatal_contact(body,"ABYSS")
+	if _abyss_id!=player.entity_id and not world.spatial.is_abyss_at(body.location_id,body.position):return false
+	# The root reached the real terminal threshold before its regular seat
+	# update. Resolve the player's death at the actual current seat pose.
+	if body!=player:body._update_rider_position()
+	var result:=fatal_contact(player,"ABYSS")
 	clear_abyss()
-	# From Ashes is a genuine rescue; the ordinary last-safe-anchor recovery
-	# is now its consequence, not free immunity on every fall.
-	return result=="DEATH"
+	# Only the dead observed player pauses below the cliff. An ordinary
+	# carrier still follows its own recovery policy. FROM_ASHES keeps a
+	# living pair together and that same recovery is the rescue.
+	return result=="DEATH" and body==player
 
 
 # Called only by actual resolved damage, not editor changes or a UI slider.
@@ -60,6 +79,10 @@ func fatal_contact(body:Body,cause:="HIT")->String:
 	if world.module_runtime.ashes.try_rebirth(body):return "REBORN"
 	if not body.record.set_parameter("health",0):return "IGNORED"
 	body.record.parameters["alive"]=false
+	# A terminal physical group fall must not drag its dead player back
+	# to the carrier's reserve. A successful Phoenix interception above
+	# does not alter the living attachment.
+	if cause=="ABYSS" and body.is_attached():body._detach_from_carrier()
 	# A dead Luna cannot hold another real body hostage until a dry
 	# dismount becomes available. The same loss policy releases it here.
 	if body.has_passenger():body.release_passenger_after_loss("DEATH")
