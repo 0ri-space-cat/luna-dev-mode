@@ -178,6 +178,31 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 var _aim_pointer := Vector2.INF
+var _equipped_art: Sprite2D
+
+func _present_equipped_art() -> Vector2:
+	if not is_instance_valid(_equipped_art):
+		_equipped_art = Sprite2D.new()
+		_equipped_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		moon.add_child(_equipped_art)
+	var left := moon.direction in [&"west", &"north_west", &"south_west"]
+	var side := -1.0 if left else 1.0
+	var grip: Vector2 = Vector2(side*22.0,-60.0*moon.body_squeeze_ratio)*actor.body_size - Vector2(0,actor.motion.elevation)
+	var id: String = hud.active_tool()
+	var show_item: bool = id in ToolShowcase.GROUND_EDGE and tool_is_carried(id) and not actor.stowed \
+		and not actor.has_passenger() and not Knockdown.active(actor) and _drag_id.is_empty() \
+		and not (id=="flute" and is_instance_valid(flute) and flute.playing) and fire.clock<0.0
+	_equipped_art.visible = show_item
+	if show_item:
+		var art := ToolShowcase.visual(id)
+		_equipped_art.texture = art
+		if art != null:
+			var edge := clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
+			_equipped_art.scale = Vector2.ONE*actor.body_size*edge/maxf(art.get_width(),art.get_height())
+			_equipped_art.flip_h = left
+			_equipped_art.position = grip
+			_equipped_art.show_behind_parent = moon.direction == &"north"
+	return moon.get_global_transform_with_canvas()*grip
 # Shared protected UI parameters, saved with the world (not display preferences).
 var window_limit := true
 var game_frame_solid := true
@@ -536,6 +561,7 @@ func _ready() -> void:
 	_fox = _spawn_demo_fauna(FOX_ID, "fox", "Лисичка", FOX_PATH, .8, .95)
 	if is_instance_valid(_fox):
 		_fox.set_parameter("speed", .9)
+		_fox.set_parameter("rideable", true)
 		_fox.configure_seat(24.0, EntityBody.SEAT_CAPACITY, false)
 		_fox_cel = _add_fauna_visual(_fox,"fox")
 		fire.track_body(_fox,_fox_cel)
@@ -1603,7 +1629,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.step(ambient_dt)
 		utility_artifacts.portals.update_aim(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position())
-		var luna_grip: Vector2 = moon.get_global_transform_with_canvas()*Vector2(15,-60-actor.motion.elevation)
+		var luna_grip: Vector2 = _present_equipped_art()
 		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
 		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
 	carry_interaction.present()
@@ -2349,7 +2375,7 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
 					get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
+		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.ctrl_pressed and hud.active_tool()=="portal-gun" and hud.hit(event.position).is_empty() and _drag_id.is_empty()):
 			if event.pressed:
 				if (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1)) \
 						or (is_instance_valid(duplication_lake) and duplication_lake.start_other_hold(event.position)) or _start_self_hold(event.position):
@@ -2382,8 +2408,12 @@ func _input(event: InputEvent) -> void:
 			elif event.pressed and is_instance_valid(luna_door) and luna_door.held():
 				luna_door.place_from_cursor(event.position)
 				get_viewport().set_input_as_handled()
+			elif event.pressed and hud.active_tool()=="gravity-gun" and not _selected_pocket():
+				if not utility_artifacts.pull_item(event.position,true):
+					_try_click_move(event.position)
+				get_viewport().set_input_as_handled()
 			elif event.pressed and hud.active_tool() in ["scanner","stamp"]:
-				_click_edit(event.position)
+				if not _click_edit(event.position):_try_click_move(event.position)
 				get_viewport().set_input_as_handled()
 			elif event.pressed and hud.active_tool() == "tamagotchi-care":
 				get_viewport().set_input_as_handled()
@@ -2403,7 +2433,7 @@ func _selected_pocket() -> bool:
 
 
 func _use_equipped_tool(screen: Vector2) -> bool:
-	var rewind_air:=is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND"
+	var rewind_air:=hud.active_tool()=="compass" or (is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND")
 	if not _can_use_scene_controls(rewind_air) or not _drag_id.is_empty() or not screen.is_finite():
 		return false
 	if is_instance_valid(luna_door) and hud.active_tool() == LunaDoor.ID:
@@ -2416,6 +2446,9 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 		return false
 	if is_instance_valid(utility_artifacts) and (utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
 		return true
+	if hud.active_tool() == "wand" and hud.hit(screen)!="":
+		# The pointer often still rests over the spell slot after selection.
+		screen = luna_screen() + moon.locomotion_heading()*90.0
 	return request_cast_at(screen)
 
 
@@ -2465,9 +2498,6 @@ func _try_ride_interaction()->bool:
 			return true
 		return false
 	if actor.has_passenger() or actor.is_attached() or (not actor.motion.grounded and SwimControl.basin_for(actor)==null):return false
-	var heading:=Visual.DIRECTIONS.find(moon.direction)
-	if heading<0:return false
-	var facing:=Vector2.from_angle(heading*PI/4.)
 	var candidates:Array[EntityBody]=[]
 	for id:String in entities.list_ids():
 		var mount:=entities.get_entity(id) as EntityBody
@@ -2475,7 +2505,7 @@ func _try_ride_interaction()->bool:
 		if mount.ghost_phased or mount.vortex_captured or mount.sink_remaining>0. or mount.has_meta(&"temporal_discrete"):continue
 		if not mount.motion.grounded and SwimControl.basin_for(mount)==null:continue
 		var gap:=mount.position-actor.position
-		if gap.length()>actor.BOARD_RADIUS or (not gap.is_zero_approx() and facing.dot(gap.normalized())<.70):continue
+		if gap.length()>actor.BOARD_RADIUS:continue
 		candidates.append(mount)
 	candidates.sort_custom(func(a,b):return actor.position.distance_squared_to(a.position)<actor.position.distance_squared_to(b.position))
 	for mount in candidates:
@@ -3183,7 +3213,7 @@ func _use_authored_spatial_gate()->bool:
 
 func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	var rewind_air:=not _selected_pocket() and not keyboard and is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND"
-	if not _can_use_scene_controls(rewind_air) or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
+	if not _can_use_scene_controls(rewind_air or hud.active_tool()=="compass") or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
 		return false
 	var slot: int = hud.slot_selected
 	if slot < 0 or slot >= hud.items.size() or backpack.items[slot].is_empty():
@@ -3343,7 +3373,8 @@ func _handle_bag_motion(event: InputEvent) -> bool:
 	if _tool_press_age >= 0.0:
 		_tool_press_pointer = event.position
 		if _tool_press_age < TOOL_DRAG_HOLD:
-			return true
+			if event.position.distance_to(_drag_start) < 12.0:return true
+			_tool_press_age = TOOL_DRAG_HOLD
 	_track_bag_pointer(event.position)
 	return true
 
@@ -3752,7 +3783,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 
 
 func _finish_tool_tap(screen: Vector2, hit: String) -> bool:
-	if _tool_press_age >= TOOL_DRAG_HOLD:
+	if _tool_press_age >= TOOL_DRAG_HOLD or (hit.is_empty() and screen.distance_to(_drag_start) >= 12.0):
 		return false
 	if hit == "WAND_SLOT":
 		hud.mouse_down(screen)
@@ -3782,6 +3813,11 @@ func _projected_drop_address(screen:Vector2)->Vector3:
 
 func _tool_floor_address(id:String,screen:Vector2)->Vector3:
 	var at:=_projected_drop_address(screen)
+	# Clamp a long drag to arm's reach, then validate the actual support there.
+	var delta:=Vector2(at.x,at.y)-actor.position
+	if delta.length()>WandPolicy.REACH_PX:
+		var near:=actor.position+delta.limit_length(WandPolicy.REACH_PX-0.1)
+		at=_projected_drop_address(get_viewport().get_canvas_transform()*(near-Vector2(0,actor.motion.elevation)))
 	return at if _tool_floor_clear(id,Vector2(at.x,at.y),at.z) else Vector3.INF
 
 # Compatibility for the few flat-threshold callers. New placements use

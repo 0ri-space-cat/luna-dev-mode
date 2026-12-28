@@ -164,7 +164,7 @@ func _candidate(screen: Vector2) -> Dictionary:
 	var size := minf(aim_scale,WALL_MAX_SCALE) if wall else aim_scale
 	var art := CLIFF_FOOT if wall else Vector3(point.x,point.y,height)
 	var valid: bool = point.distance_to(body.position) >= MOUTH*size + body.foot_radius() \
-		and view._can_drop_at(body,point,height) and _arrival_safe(body,point,height) \
+		and view._can_drop_at(body,point,height,view.get_viewport_rect().size.length()/view.cam.zoom.x) and _arrival_safe(body,point,height) \
 		and view.route.locations.has(body.location_id) and view._entity_location(point)==body.location_id
 	if valid and not wall and size>1.0:
 		# Larger rings cannot overhang a bank or put half their opening in water.

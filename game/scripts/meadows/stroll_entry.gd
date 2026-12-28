@@ -417,8 +417,8 @@ func _physics_process(dt: float) -> void:
 		# A short first step for direct input. Keep authored routes and
 		# sprint timing unchanged, including a complete stop at zero time.
 		if not _driven and not run and player_dt > 0.0 and not movement.is_zero_approx():
-			_gait = maxf(_gait, 0.24)
-		_gait = move_toward(_gait, (1.0 if run else 0.65) if not movement.is_zero_approx() else 0.0, player_dt * 5.0)
+			_gait = maxf(_gait, 0.32)
+		_gait = move_toward(_gait, (1.0 if run else 0.86) if not movement.is_zero_approx() else 0.0, player_dt * 5.0)
 		var drive := Vector2(movement.x,movement.y * 0.72)
 		var body := actor as EntityBody
 		# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.

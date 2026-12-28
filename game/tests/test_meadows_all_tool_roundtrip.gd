@@ -126,7 +126,7 @@ func _test() -> void:
 		_button(slot,true)
 		_move(_at(first))
 		await _ticks(12)
-		assert(scene.hud.dragged_item.is_empty() and not scene.hud.wheel_open)
+		assert(not scene.hud.dragged_item.is_empty() and not scene.hud.wheel_open)
 		await _ticks(23)
 		assert(not scene.hud.dragged_item.is_empty() and not scene.hud.wheel_open)
 		_button(_at(first),false)

@@ -75,7 +75,7 @@ func _test() -> void:
 	assert(not is_instance_valid(scene.entities.get_entity("MEADOWS_TURTLE")))
 	var fox = scene.entities.get_entity("MEADOWS_FOX")
 	var visual = scene._fox_cel
-	assert(fox.get_parameter("alive") and not fox.get_parameter("rideable") and not fox.get_parameter("pickable"))
+	assert(fox.get_parameter("alive") and fox.get_parameter("rideable") and not fox.get_parameter("pickable"))
 	var motions := {}
 	var frames := {}
 	var top := 0.0

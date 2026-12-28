@@ -518,7 +518,7 @@ func clear_portals() -> bool:
 
 func cycle_compass() -> bool:
 	if view.hud.active_tool() != "compass" or not view.tool_is_carried("compass") \
-			or not view._can_use_scene_controls() or has_window():
+			or not view._can_use_scene_controls(true) or has_window():
 		return false
 	return _cycle_compass_effect()
 
@@ -718,6 +718,7 @@ func pull_item(screen: Vector2, hold:=false) -> bool:
 	var actor := view.actor as Body
 	if not view.observer.luna_eyes_open or actor.is_attached() or actor.has_passenger() or view.world_clock.scale()<=0.0 or view.world_clock.luna_scale()<=0.0:return true
 	var body := _pull_target(screen,actor)
+	if body == null:return false
 	if not _pullable(body,actor):
 		return true
 	var delta := actor.position - body.position
