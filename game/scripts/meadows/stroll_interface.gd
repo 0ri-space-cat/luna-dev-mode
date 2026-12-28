@@ -4142,7 +4142,19 @@ func _finish_bag_drag(screen: Vector2) -> void:
 
 # A discontinuous relocation must not count as footsteps or sweep loose
 # tools across the segment between the two endpoints.
+func settle_travel_camera() -> void:
+	_update_camera()
+	# Do not pan across skipped terrain or disturb a separately observed subject.
+	if utility_artifacts.camera_locked or camera_subject() != actor:
+		return
+	var gap := (cam.get_screen_center_position() - cam.position) * cam.zoom
+	if gap.length() > get_viewport_rect().size.y * 0.20:
+		cam.reset_smoothing()
+		cam.force_update_scroll()
+
+
 func reset_player_travel_trace() -> void:
+	if is_instance_valid(click_walk):click_walk.cancel()
 	_landing_jump_until = -1
 	bridge_hesitation.reset_trace()
 	player_life.clear_abyss()

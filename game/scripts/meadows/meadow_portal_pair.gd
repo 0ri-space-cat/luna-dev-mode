@@ -615,10 +615,9 @@ func _finish_player_arrival(body:Body,previous:String,anchor:Vector3)->void:
 	if previous!=body.location_id:
 		view.sync_location_recovery(body)
 		view.utility_artifacts.rewind_motion.discard_interval()
-		if is_instance_valid(view.click_walk):view.click_walk.cancel()
 		if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
 		view.reset_camera_for_location()
-	else:view._update_camera()
+	else:view.settle_travel_camera()
 
 func _begin_other_route(body:Body,previous:Vector2,height:float,slot:int,rift_open:=false)->void:
 	var token:=body.get_instance_id()

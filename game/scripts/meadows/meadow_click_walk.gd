@@ -27,7 +27,7 @@ var _height_margin:=0.0
 var _surfaces:Array[Dictionary]=[]
 var _walls:Array[Dictionary]=[]
 var _obstacles:Array[Body]=[]
-var _age:=1.0
+var _age:=1.4
 
 func setup(owner:Node):
 	view=owner
@@ -36,7 +36,11 @@ func setup(owner:Node):
 	unlit.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	material=unlit
 
-func cancel():
+func cancel(arrived := false):
+	# A cancelled destination should stop pulsing, even on a short route.
+	if not arrived and _age < 1.4:
+		_age = 1.4
+		queue_redraw()
 	active=false
 	destination=Vector2.INF
 	path.clear()
@@ -227,7 +231,7 @@ func drive(body:Body,dt:float)->Vector2:
 			_waypoints.pop_front()
 		path.remove_at(0)
 	if path.is_empty():
-		cancel()
+		cancel(true)
 		return Vector2.ZERO
 	# Stalled paths can be rebuilt around a creature that has moved in the way.
 	if view.bridge_hesitation.waiting():

@@ -78,10 +78,11 @@ func _test() -> void:
 		var point: Vector2 = scene.actor.position + Vector2.from_angle(i * TAU / 48.0) * (WandPolicy.REACH_PX + 80.0)
 		var mouse: Vector2 = canvas * (point - Vector2(0, height))
 		if root.get_visible_rect().has_point(mouse) and hud.hit(mouse).is_empty():
-			var clamped: Vector2 = scene._reachable_pocket_drop(donut, point, height)
+			var clamped: Vector3 = scene._reachable_pocket_drop(donut, point, height)
 			if clamped.is_finite():
 				release_screen = mouse
-				expected = clamped
+				expected = Vector2(clamped.x, clamped.y)
+				assert(is_equal_approx(clamped.z, height))
 				assert(not scene._can_drop_at(donut, point, height))
 				break
 	assert(release_screen.is_finite(), "Test scene needs an unobstructed forward throw direction.")

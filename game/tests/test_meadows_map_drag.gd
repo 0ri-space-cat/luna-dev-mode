@@ -67,6 +67,7 @@ func _test():
 	button(end,false)
 	await frames(3)
 	assert(not w.map_drag.busy() and not h.map_large and a.position.distance_to(safe)<2.0,str(a.position))
+	assert(w.cam.get_screen_center_position().distance_to(w.cam.position)<2.0, "Camera swept across skipped terrain")
 	assert(w.entities.list_ids()==ids and w.backpack.items==bank and not s.outside)
 	# Invalid and occupied destinations never move the body.
 	for p in [h.map_screen_point(fox.position),h.map_rect().position+Vector2(6,6)]:

@@ -53,6 +53,7 @@ func _test():
 	w.set_test_input(Vector2.LEFT)
 	await frames(hz/2)
 	assert(not w.click_walk.active,"keyboard failed to cancel route")
+	assert(w.click_walk._age >= 1.4, "Cancelled marker is still animated")
 	w.set_test_input(Vector2.ZERO)
 	await frames(hz/3)
 	var before:Vector2=a.position

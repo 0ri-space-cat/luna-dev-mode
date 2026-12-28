@@ -119,11 +119,10 @@ static func _place(view:Node,source:Body,point:Vector2,height:float,destination_
 		view.reset_player_travel_trace()
 		if not destination_location.is_empty():
 			view.utility_artifacts.rewind_motion.discard_interval()
-			if is_instance_valid(view.click_walk):view.click_walk.cancel()
 		if previous!=source.location_id:
 			if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
 			view.reset_camera_for_location()
-		else:view._update_camera()
+		else:view.settle_travel_camera()
 	return true
 
 # Physical arrivals of an already attached pair are a different operation
@@ -204,11 +203,10 @@ static func place_group(view:Node,root:Body,point:Vector2,height:float,location:
 		view._cancel_pointer_gesture()
 		view.reset_player_travel_trace()
 		view.utility_artifacts.rewind_motion.discard_interval()
-		if is_instance_valid(view.click_walk):view.click_walk.cancel()
 		if previous!=location:
 			if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
 			view.reset_camera_for_location()
-		else:view._update_camera()
+		else:view.settle_travel_camera()
 	return true
 
 # Ordinary E threshold for a real carried or mounted player. Direct
