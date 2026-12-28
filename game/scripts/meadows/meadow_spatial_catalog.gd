@@ -353,6 +353,13 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if not _number(low,0.,180.) or not _number(high,0.,180.) or float(high)-float(low)<12.0 or float(high)-float(low)>65.0:return _fail("Invalid refuge height "+id)
 			if not _dry_anchor(region,approach,float(low)) or not _dry_anchor(region,perch,float(high)) or approach.distance_to(perch)>105.0:return _fail("Refuge must use existing reachable supports "+id)
 			region.forward_refuges.append({"approach":approach,"approach_height":float(low),"perch":perch,"height":float(high)})
+		# An optional basin must expose a genuine bank lane for a normal
+		# swimmer even with all authored solid barriers closed. This is a
+		# construction check, never a new switch, teleport or recovery point.
+		for basin:Dictionary in region.get("basins",[]):
+			basin.exits=_basin_exits(region,basin,Body.BODY_HEIGHT)
+			if basin.exits.is_empty():return _fail("Deep basin has no physical exit "+id)
+			basin.ride_exits=_basin_exits(region,basin,Body.BODY_HEIGHT*2.+16.)
 		var authored:Array=router.locations[id].entities
 		if not authored.is_empty() and kind!="POLYGON":return _fail("Legacy provider cannot mix authored population "+id)
 		if authored.size()>MAX_AUTHORED_BODIES:return _fail("Authored population exceeds screen budget "+id)
@@ -478,13 +485,16 @@ func natural_barrier_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
 	if not form is String or (not AUTHORED_FORMS.has(form) and not PropForms.known(form)):return {}
 	var category:String="prop" if PropForms.known(form) else AUTHORED_FORMS[form]
 	if row.has("glow_enabled") and (form!="lamp" or not row.glow_enabled is bool):return {}
+	var seat:Variant=row.get("seat",{})
+	if not seat is Dictionary:return {}
+	if row.has("seat") and (form not in ["fox","turtle"] or not valid_seat(seat)):return {}
 	var dose:Variant=row.get("dose",[])
 	var colors=preload("res://scripts/meadows/meadow_color_states.gd")
 	if not dose is Array or (not dose.is_empty() and category not in ["food","drink"]):return {}
@@ -583,7 +593,12 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
 		schedule.append(phase)
-	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false}
+	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+
+# Per-form authored saddle dimensions, independent of the ability bank.
+# The same finite values are used by the existing attachment snapshot.
+static func valid_seat(value:Variant)->bool:
+	return value is Dictionary and value.size()==3 and _number(value.get("height"),4.,48.) and _number(value.get("capacity"),.1,32.) and value.get("protected") is bool
 
 static func _walk_points(raw:Array,region:Dictionary)->Array[Vector3]:
 	var points:Array[Vector3]=[]
@@ -873,6 +888,32 @@ static func _contains(region:Dictionary,at:Vector2)->bool:
 
 static func _wet(region:Dictionary,at:Vector2)->bool:
 	return region.water.any(func(w):return w.bounds.has_point(at))
+
+# Sample actual perimeter lanes at authoring time. Full body clearance
+# from the vertical rise column to a dry bank is required. A one-way
+# deck is NOT an obstructing ceiling. Dynamic actors may still walk
+# across these lanes; the result never grants an ability or a path.
+static func _basin_exits(region:Dictionary,basin:Dictionary,head:float)->Array[Vector2]:
+	var result:Array[Vector2]=[]
+	var rect:Rect2=basin.bounds
+	var obstacles:Array[Dictionary]=[]
+	obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.natural_barriers)
+	var radius:=Body.FOOT_RADIUS
+	for normal:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var span:=absf(rect.size.dot(normal.orthogonal()))
+		var inset:=CLEARANCE+2.
+		var slices:=clampi(ceili((span-2.*inset)/24.),1,48)
+		for index in range(slices+1):
+			var side:=rect.get_center()+normal*absf(rect.size.dot(normal))*.5+normal.orthogonal()*lerpf(-span*.5+inset,span*.5-inset,float(index)/float(slices))
+			var inside:=side-normal*(radius+2.)
+			var outside:=side+normal*(CLEARANCE+4.)
+			if not _dry_anchor(region,outside,0.) or not Body.clears_walls(inside,0.,radius,obstacles,head):continue
+			var clear:=true
+			for i in 12:
+				var p:=inside.lerp(outside,float(i)/11.)
+				if not Body.clears_walls(p,0.,radius,obstacles,head):clear=false;break
+			if clear:result.append(outside)
+	return result
 
 static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0,margin:=CLEARANCE)->bool:
 	if not _contains(region,at):return false

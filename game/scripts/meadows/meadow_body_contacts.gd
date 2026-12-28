@@ -66,7 +66,7 @@ func _candidate_pairs(bodies:Array[Body],budget:float)->Array[Vector2i]:
 	for i in bodies.size():
 		var body:=bodies[i]
 		var start:Vector2=_starts.get(body,body.position)
-		var extent:=body.foot_radius()+start.distance_to(body.position)+budget
+		var extent:=body.group_foot_radius()+start.distance_to(body.position)+budget
 		intervals.append({"index":i,"left":start.x-extent,"right":start.x+extent,
 			"low":start.y-extent,"high":start.y+extent})
 	intervals.sort_custom(func(a,b):return a.left<b.left if a.left!=b.left else a.index<b.index)
@@ -85,7 +85,7 @@ func _candidate_pairs(bodies:Array[Body],budget:float)->Array[Vector2i]:
 
 func _eligible(body: Body) -> bool:
 	return is_instance_valid(body) and (body.is_visible_in_tree() or body.has_meta(&"antimemetic_physical")) and (body.motion.grounded or _deep_water(body)!=null) \
-		and not body.stowed and not body.is_attached() and not body.has_passenger() \
+		and not body.stowed and not body.is_attached() \
 		and not body.ghost_phased and not body.vortex_captured and body.sink_remaining <= 0.0
 
 
@@ -103,13 +103,16 @@ func _weight(body: Body) -> float:
 
 func _contact(a: Body,b: Body,budget: float, spent: Dictionary) -> void:
 	var offset := b.position-a.position
-	var overlap := a.foot_radius()+b.foot_radius()-offset.length()-SLOP
+	var overlap := a.group_foot_radius()+b.group_foot_radius()-offset.length()-SLOP
 	if overlap <= .001:return
 	var water_a=_deep_water(a)
 	var water_b=_deep_water(b)
-	if water_a!=null and water_a==water_b:
-		# Actual overlapping vertical body volumes, not a projected sprite.
-		if a.motion.elevation>=b.motion.elevation+b.body_height()-.01 or b.motion.elevation>=a.motion.elevation+a.body_height()-.01:return
+	if (water_a!=null and water_a==water_b) or ((a.has_passenger() or b.has_passenger()) and a.motion.grounded and b.motion.grounded):
+		# Each compound member has its own vertical volume and radius.
+		# Collide with the actual occupied interval, not the combined
+		# projected silhouette. Two groups never push their own passenger.
+		overlap=_volume_overlap(a,b,offset.length())
+		if overlap<=.001:return
 	elif not a.motion.grounded or not b.motion.grounded:return
 	elif absf(a.motion.elevation-b.motion.elevation)>CONTACT_HEIGHT_GAP:
 		# Feet on the same continuous slope are at different altitudes.
@@ -134,6 +137,27 @@ func _contact(a: Body,b: Body,budget: float, spent: Dictionary) -> void:
 		_move_on_ground(a,-axis,overlap-da-db,budget,spent)
 
 
+func _volume_overlap(a:Body,b:Body,distance:float)->float:
+	if not a.has_passenger() and not b.has_passenger():
+		if a.motion.elevation>=b.motion.elevation+b.body_height()-.01 or b.motion.elevation>=a.motion.elevation+a.body_height()-.01:return 0.
+		return a.foot_radius()+b.foot_radius()-distance-SLOP
+	var aa:Array=[a]
+	var bb:Array=[b]
+	if a.has_passenger():aa.append(a._rider)
+	if b.has_passenger():bb.append(b._rider)
+	var overlap:=0.
+	for x in aa:
+		for y in bb:
+			if x.motion.elevation>=y.motion.elevation+y.body_height()-.01 or y.motion.elevation>=x.motion.elevation+x.body_height()-.01:continue
+			overlap=maxf(overlap,float(x.foot_radius()+y.foot_radius())-distance-SLOP)
+	return overlap
+
+func _passenger_clear(body:Body,point:Vector2,feet:float)->bool:
+	if not body.has_passenger():return true
+	var rider:=body._rider
+	var elevation:=feet+body._attachment_height(rider._carried)
+	return body.attachment_space_at(rider,rider._carried,point,feet) and rider._clear_step(point,minf(elevation,rider.motion.elevation),body)
+
 func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, spent: Dictionary) -> float:
 	if body.squeeze_jammed() or body.world_motion_scale <= 0.0 or body.has_meta(&"antimemetic_fixed") or body.root_remaining > 0.0 or body.magic_stasis_remaining > 0.0:
 		return 0.0
@@ -154,8 +178,9 @@ func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, 
 			# A bounded lateral correction may move any real wet body, not
 			# lift it, alter its stroke or forge a safe dry anchor. The bank
 			# and actual finite walls remain authoritative on this step.
-			if volume.bounds.grow(-body.foot_radius()+.01).has_point(point) and volume.submerged_fraction(point,feet,body.body_height())>0. and (not body.motion.grounded or body.motion._has_support(point,feet,body.surfaces,false)) and body.fits_motion_walls_at(point,feet) and body._clear_step(point,feet):
+			if volume.bounds.grow(-body.foot_radius()+.01).has_point(point) and volume.submerged_fraction(point,feet,body.body_height())>0. and (not body.motion.grounded or body.motion._has_support(point,feet,body.surfaces,false)) and body.fits_motion_walls_at(point,feet) and body._clear_step(point,feet) and _passenger_clear(body,point,feet):
 				body.position=point
+				body._update_rider_position()
 				body._sync_projection()
 				spent[body]=used+amount
 				return amount
@@ -164,10 +189,11 @@ func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, 
 		var incline:=body.motion._ramp_trace(body.position,point,body.surfaces)
 		var target_feet:=feet if incline.is_empty() else (float(incline.height) if float(incline.fraction)>=1.-Body.ElevationMotion.EPSILON else INF)
 		if is_finite(target_feet) and body.motion._has_support(point,target_feet,body.surfaces,false) and body._is_dry(point,target_feet) \
-				and body.fits_motion_walls_at(point,target_feet) and body._clear_step(point,feet):
+				and body.fits_motion_walls_at(point,target_feet) and body._clear_step(point,feet) and _passenger_clear(body,point,target_feet):
 			body.position = point
 			body.motion.elevation=target_feet
 			if not is_equal_approx(feet,target_feet):body.motion._update_anchor(point,body.surfaces)
+			body._update_rider_position()
 			body._sync_projection()
 			spent[body] = used+amount
 			return amount

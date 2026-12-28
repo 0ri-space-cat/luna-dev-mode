@@ -354,7 +354,9 @@ func copy_body(source: Body,contact: Vector2,from_dip:=false) -> Body:
 	var definition:={"id":id,"category":kind,"label":source.record.display_name,"material":source.get_parameter("material")}
 	var copy: Body=view.spawn_lake_birth(definition,point) if living else view.spawn_entity(definition,point,0.0)
 	if not is_instance_valid(copy):return null
-	if not copy.set_parameter("size",source.get_parameter("size")):
+	# The saddle is ordinary form geometry, not a unique transferable
+	# module. Copy its actual dimensions/protection but never its rider.
+	if (kind!="player" and not copy.load_seat(source.seat_snapshot())) or not copy.set_parameter("size",source.get_parameter("size")):
 		view.entities.unregister_entity(id)
 		copy.free()
 		return null

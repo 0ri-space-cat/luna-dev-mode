@@ -534,7 +534,6 @@ func _ready() -> void:
 		_fox.set_parameter("speed", .9)
 		_fox.configure_seat(24.0, EntityBody.SEAT_CAPACITY, false)
 		_fox_cel = _add_fauna_visual(_fox,"fox")
-		_fox_cel.riding_surface_updated.connect(_layout_fox_rider)
 		fire.track_body(_fox,_fox_cel)
 	# The turtle remains available for its narrow regression, not the live F6 scene.
 	if qa_turtle_enabled:
@@ -621,6 +620,7 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	sprite.ground_contact = body.get_meta(&"meadow_ground_contact", null) as Sprite2D
 	if kind == "fox":
 		sprite.fox_motion = true
+		sprite.riding_surface_updated.connect(_layout_mount_rider.bind(body))
 	else:
 		sprite.cels.assign(TURTLE_CELS)
 		sprite.coat_masks.assign(TurtleCoat.MASKS)
@@ -814,7 +814,13 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 		body.world_registry=entities
 		body.size_scales_damage=true
 		return body
-	return super._build_entity(definition)
+	var result:=super._build_entity(definition)
+	if is_instance_valid(result):
+		var seat:Dictionary=spatial.population.get(result.entity_id,{}).get("seat",{})
+		if not seat.is_empty() and not result.configure_seat(float(seat.height),float(seat.capacity),seat.protected):
+			result.free()
+			return null
+	return result
 
 # F6 locations share a coordinate plane, but home/physics recovery and
 # local AI must follow the registered body, not the camera or birth screen.
@@ -1218,6 +1224,9 @@ func _custom_player_pose(_dt:float)->bool:
 	if is_instance_valid(luna_door) and luna_door.addresses.busy():
 		luna_door.addresses.present_walk()
 		return true
+	if actor.is_riding() and not player_life.active():
+		_layout_mount_rider(actor._carrier)
+		return true
 	return false
 
 func _update_camera() -> void:
@@ -1275,10 +1284,22 @@ func _keyboard_movement() -> Vector2:
 	return Vector2.ZERO if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
 
 
-func _layout_fox_rider() -> void:
-	# Emitted only after the actual mount's body and visual cel are updated.
-	if actor.is_riding() and _fox._rider == actor and pause_world.mode.is_empty():
-		moon.show_fox_ride(_fox_cel.saddle_contact(),_fox_cel.flip_h,actor.body_size,_attachment_start,_attachment_progress)
+func _layout_mount_rider(mount:EntityBody)->void:
+	# The original fox saddle is frame-specific. Other forms reuse the
+	# already painted rider pose with a named visual socket or physical
+	# saddle fallback. No new scaled-down Luna or fake linked body.
+	if not is_instance_valid(actor) or not is_instance_valid(mount) or not actor.is_riding() or actor._carrier!=mount or not pause_world.mode.is_empty() or player_life.active():return
+	var art:=_visual_for_target(mount.entity_id)
+	if art is FaunaSprite and art.fox_motion and art.texture!=null:
+		moon.show_fox_ride(art.saddle_contact(),art.flip_h,actor.body_size,_attachment_start,_attachment_progress)
+		return
+	var saddle:=Vector2(0.,-actor.motion.elevation)
+	var west:=mount.direction.x<-.01
+	if is_instance_valid(art) and art.texture!=null:
+		west=art.flip_h
+		saddle=actor.to_local(preload("res://scripts/meadows/meadow_ability_sockets.gd").art_pin(art,"seat",Vector2(.44,.30)))
+	moon.show_fox_ride(saddle,west,actor.body_size,_attachment_start,_attachment_progress)
+	moon.visual_state="ride"
 
 
 func prism_held() -> bool:
@@ -2163,7 +2184,7 @@ func _input(event: InputEvent) -> void:
 		if key == KEY_SPACE and event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.flight_key(event):
 			get_viewport().set_input_as_handled()
 			return
-		if key == KEY_SPACE and event.pressed and _can_use_scene_controls() and _drag_id.is_empty():
+		if key == KEY_SPACE and event.pressed and _can_use_scene_controls(actor.is_riding()) and _drag_id.is_empty():
 			apply_player_input(actor.direction, true)
 			get_viewport().set_input_as_handled()
 			return
@@ -2214,7 +2235,7 @@ func _input(event: InputEvent) -> void:
 				_try_fox_interaction(true)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.RIDE and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
-				_try_fox_interaction(false)
+				_try_ride_interaction()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM:
 				if not _selected_pocket() and is_instance_valid(ancient_console) and ancient_console.try_open():
@@ -2367,18 +2388,45 @@ func _exit_meadows() -> void:
 	get_tree().change_scene_to_file.call_deferred("res://scenes/meadows/alpha_title.tscn")
 
 
+func _try_ride_interaction()->bool:
+	if not _can_use_scene_controls(true) or not _drag_id.is_empty() or hud.catalog_open or actor.stowed or actor.ghost_phased or actor.vortex_captured or actor.sink_remaining>0. or Knockdown.active(actor):return false
+	if actor.is_riding():
+		if actor.try_dismount():
+			swim_control.clear()
+			_attachment_progress=1.
+			return true
+		return false
+	if actor.has_passenger() or actor.is_attached() or (not actor.motion.grounded and SwimControl.basin_for(actor)==null):return false
+	var heading:=Visual.DIRECTIONS.find(moon.direction)
+	if heading<0:return false
+	var facing:=Vector2.from_angle(heading*PI/4.)
+	var candidates:Array[EntityBody]=[]
+	for id:String in entities.list_ids():
+		var mount:=entities.get_entity(id) as EntityBody
+		if not _hack_body_visible(mount) or mount.location_id!=actor.location_id or not mount._allows_ride() or not mount._can_act() or Knockdown.active(mount):continue
+		if mount.ghost_phased or mount.vortex_captured or mount.sink_remaining>0. or mount.has_meta(&"temporal_discrete"):continue
+		if not mount.motion.grounded and SwimControl.basin_for(mount)==null:continue
+		var gap:=mount.position-actor.position
+		if gap.length()>actor.BOARD_RADIUS or (not gap.is_zero_approx() and facing.dot(gap.normalized())<.70):continue
+		candidates.append(mount)
+	candidates.sort_custom(func(a,b):return actor.position.distance_squared_to(a.position)<actor.position.distance_squared_to(b.position))
+	for mount in candidates:
+		var start:=actor.position-mount.position-Vector2(0.,actor.motion.elevation)
+		if not mount.try_board(actor):continue
+		_attachment_start=start
+		_attachment_progress=0.
+		fire.cancel_windup()
+		volume_drive.release(mount)
+		return true
+	return false
+
 func _try_fox_interaction(carry: bool) -> bool:
+	if not carry:return _try_ride_interaction()
 	if not is_instance_valid(_fox) or not actor.accepts_player_input() or not pause_world.mode.is_empty() \
 			or hud.map_large or hud.wheel_open or tool_window.visible or not _drag_id.is_empty():
 		return false
-	if actor.is_riding() and _fox._rider == actor:
-		if carry:
-			return false
-		actor.try_dismount()
-		return true
+	if actor.is_riding():return false
 	if _fox.is_carried_by(actor):
-		if not carry:
-			return false
 		actor.try_drop()
 		return true
 	if not _can_use_scene_controls() or actor.position.distance_to(_fox.position) > actor.BOARD_RADIUS or not _item_is_in_front(_fox):
@@ -2386,9 +2434,9 @@ func _try_fox_interaction(carry: bool) -> bool:
 	if not actor.motion.grounded or not _fox.motion.grounded or not _fox.get_parameter("alive"):
 		return false
 	var start: Vector2 = actor.position - _fox.position
-	var attached := actor.try_pick_up(_fox) if carry else _fox.try_board(actor)
+	var attached := actor.try_pick_up(_fox)
 	if attached:
-		_attachment_start = -start if _fox.is_carried_by(actor) else start
+		_attachment_start = -start
 		_attachment_progress = 0.0
 		fire.cancel_windup()
 	return attached
@@ -3033,9 +3081,14 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 		# Space applies a sustained stroke in water and a normal jump to
 		# any simultaneously controlled dry body. Never double the thrust.
 		super.apply_player_input(movement,false)
+		var jumped:Dictionary={}
 		for id:String in entities.list_ids():
 			var body:EntityBody=entities.get_entity(id)
-			if body.accepts_player_input() and not SwimControl.can_drive(body):body.jump()
+			if not body.accepts_player_input() or SwimControl.can_drive(body):continue
+			var traveler:EntityBody=body._carrier if body.is_riding() else body
+			if is_instance_valid(traveler) and not jumped.has(traveler) and not traveler.is_attached() and (traveler==body or traveler._current_water()==null):
+				traveler.jump()
+				jumped[traveler]=true
 	else:super.apply_player_input(movement,jump_requested)
 
 
@@ -4661,7 +4714,7 @@ func _build_saved_entity(state: Variant,version: int) -> EntityBody:
 			body.free()
 			return null
 		body.food_effects.assign(drink_effects)
-	if body!=null and state.has("seat") and body.record.category!="player" and not body.load_seat(state.seat):
+	if body!=null and state.has("seat") and body.record.category!="player" and (not SpatialCatalog.valid_seat(state.seat) or not body.load_seat(state.seat)):
 		body.free()
 		return null
 	if body!=null and state.get("category")=="fox":

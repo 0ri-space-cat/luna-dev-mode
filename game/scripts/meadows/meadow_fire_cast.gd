@@ -168,6 +168,20 @@ func untrack_body(body: Node2D) -> void:
 	_frozen_cues.erase(body)
 
 
+# Called only after a validated world swap has committed. The previous
+# bodies may already be freed, so clear the tracking tables and detached
+# effect nodes without dereferencing their invalid keys. Rejected saves
+# keep the original targets and their live fire/freeze presentation.
+func clear_tracked_bodies()->void:
+	for table:Dictionary in [_cues,_alpha_rims,_frozen_cues]:
+		for cue:Variant in table.values():
+			if is_instance_valid(cue):cue.queue_free()
+		table.clear()
+	bodies.clear()
+	_sprites.clear()
+	_moving_sprites.clear()
+
+
 func point_for_click(projected: Vector2) -> Vector3:
 	# Depth comes from the visible body, not the minimap or HUD. This
 	# only chooses an aim plane; the projectile can still be blocked or miss.

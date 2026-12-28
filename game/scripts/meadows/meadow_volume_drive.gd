@@ -17,7 +17,8 @@ var world:Node
 func setup(owner:Node)->void:world=owner
 
 func medium(body:Body)->String:
-	if world==null or not world.spatial.regions.has(body.location_id) or body.has_passenger() or body.is_attached() or body.is_squeezed():return ""
+	if world==null or not world.spatial.regions.has(body.location_id) or body.is_attached() or body.is_squeezed():return ""
+	if body.has_rider() and body._rider.has_method("accepts_player_input") and body._rider.accepts_player_input():return ""
 	var water=body._current_water()
 	if water!=null:
 		if not water.deep_basin or not body.can_swim():return ""
@@ -69,7 +70,7 @@ func tick(body:Body,dt:float)->Variant:
 	return heading
 
 func _gap(body:Body,target:Body,mode:String)->float:
-	var gap:=body.foot_radius()+target.foot_radius()+7.
+	var gap:=body.group_foot_radius()+target.group_foot_radius()+7.
 	if body.has_method("pursuit_clearance"):gap=maxf(gap,body.pursuit_clearance(target))
 	if mode=="FOLLOW":gap=maxf(gap,float(body.get_parameter("follow_distance"))*body.brain.PIXELS_PER_UNIT)
 	return gap
@@ -178,8 +179,11 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 		release(body)
 		return Vector2.ZERO
 	var row:Dictionary=body.get_meta(CACHE,{})
-	if row.is_empty() or row.mode!=mode or row.get("medium")!=travel_medium or row.id!=target.entity_id or row.location!=body.location_id or row.goal.distance_to(b)>RETARGET or row.last.distance_to(a)>RETARGET or not is_equal_approx(float(row.size),body.body_size) or not is_equal_approx(float(row.head),body.body_height()) or not is_equal_approx(float(row.gap),gap):
-		row={"mode":mode,"medium":travel_medium,"id":target.entity_id,"location":body.location_id,"goal":b,"size":body.body_size,"head":body.body_height(),"gap":gap,"path":[],"hold":a.z,"hold_xy":body.position,"last":a,"stall":0.,"retry":0.,"attempt":0,"refresh":0.,"near_clear":false}
+	var passenger:String=body._rider.entity_id if body.has_passenger() else ""
+	var clearance:=body.group_foot_radius()
+	var head:=body.group_height()
+	if row.is_empty() or row.mode!=mode or row.get("medium")!=travel_medium or row.id!=target.entity_id or row.location!=body.location_id or row.goal.distance_to(b)>RETARGET or row.last.distance_to(a)>RETARGET or not is_equal_approx(float(row.size),body.body_size) or not is_equal_approx(float(row.head),head) or not is_equal_approx(float(row.get("radius",0.)),clearance) or str(row.get("passenger",""))!=passenger or not is_equal_approx(float(row.gap),gap):
+		row={"mode":mode,"medium":travel_medium,"id":target.entity_id,"location":body.location_id,"goal":b,"size":body.body_size,"head":head,"radius":clearance,"passenger":passenger,"gap":gap,"path":[],"hold":a.z,"hold_xy":body.position,"last":a,"stall":0.,"retry":0.,"attempt":0,"refresh":0.,"near_clear":false}
 		body.set_meta(CACHE,row)
 	row.retry=maxf(0.,float(row.retry)-dt)
 	row.refresh=maxf(0.,float(row.refresh)-dt)
@@ -208,7 +212,7 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 		if float(row.refresh)<=0.:
 			row.refresh=.30
 			var hover_nav:=Nav.new()
-			row.near_clear=hover_nav.setup(world,body,travel_medium) and hover_nav._volumes_clear(a,b,body.foot_radius())
+			row.near_clear=hover_nav.setup(world,body,travel_medium) and hover_nav._volumes_clear(a,b,clearance)
 		if row.near_clear:
 			if travel_medium=="SWIM":return _steer(body,Nav.xyz(row.hold_xy,float(row.hold)),dt)
 			_hover(body,a.z if body.motion.grounded else float(row.hold),dt)
@@ -233,7 +237,7 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 	if float(row.refresh)<=0.:
 		row.refresh=.30
 		var check:=Nav.new()
-		if not check.setup(world,body,travel_medium) or not check._volumes_clear(a,next,body.foot_radius()+.25):
+		if not check.setup(world,body,travel_medium) or not check._volumes_clear(a,next,clearance+.25):
 			row.path.clear()
 			row.retry=RETRY
 			row.hold=a.z

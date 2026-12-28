@@ -925,6 +925,39 @@ func _allows_pickup() -> bool:
 	return not stowed and magic_stasis_remaining <= 0.0 and can_edit_parameter("pickable") and get_parameter("pickable") == true
 
 
+func _try_release()->bool:
+	if super._try_release():return true
+	if not motion.fast_stationary or not is_riding():return false
+	var mount:=_carrier
+	var water:=_current_water()
+	if water==null or not water.deep_basin:return false
+	var independent:=can_swim() and _can_act()
+	# A stranded passenger at an actual bed may step off the disabled
+	# mount and use their ordinary tools there. This is not a free swim.
+	var stranded:=not mount.can_swim() and mount.motion.grounded and is_equal_approx(mount.motion.elevation,water.bottom)
+	if not independent and not stranded:return false
+	var feet:=motion.elevation
+	var level:=water.bottom if stranded and not independent else feet
+	var distance:=maxf(DISMOUNT_DISTANCE,foot_radius()+mount.foot_radius()+3.)
+	for axis:Vector2 in [Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
+		var point:=position+axis*distance
+		if not water.bounds.grow(-foot_radius()).has_point(point) or water.submerged_fraction(point,level,body_height())<=0.:continue
+		if not fits_motion_walls_at(point,level) or not _clear_step(point,minf(feet,level),mount) or not _release_is_clear(point,level,feet):continue
+		if stranded and not independent and not motion._has_support(point,level,surfaces,false):continue
+		var falling_speed:=mount.motion.vertical_speed
+		_detach_from_carrier()
+		position=point
+		motion.elevation=level
+		motion.grounded=stranded and not independent
+		motion.vertical_speed=0. if motion.grounded else falling_speed
+		direction=Vector2.ZERO
+		swim_intent=0.
+		velocity=Vector2.ZERO
+		_impulse_velocity=Vector2.ZERO
+		_sync_projection()
+		return true
+	return false
+
 func _release_is_clear(point: Vector2, floor: float, feet: float) -> bool:
 	for identity in world_registry.list_ids():
 		var other := world_registry.get_entity(identity) as SkeletonElevationBody2D
@@ -985,7 +1018,9 @@ func wake_voluntary_rest()->bool:
 
 
 func _can_use_rider_drive() -> bool:
-	return can_fly()
+	# F6: a living ridden body obeys the actual rider, irrespective of form.
+	# Adventure keeps its established flight-only base behavior.
+	return motion.fast_stationary or can_fly()
 
 
 func _physics_process(delta: float) -> void:
@@ -1074,8 +1109,10 @@ func _step_world_motion(delta: float) -> void:
 		thrust_requested=false
 		swim_intent=0.0
 	elif _can_use_rider_drive() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
+		if motion.fast_stationary and volumetric_release_provider.is_valid() and has_meta(&"meadow_volume_drive"):volumetric_release_provider.call(self)
 		direction = _rider.direction
 		thrust_requested = can_fly() and _rider.swim_intent > 0.0
+		if motion.fast_stationary:swim_intent=_rider.swim_intent if can_swim() else 0.0
 	elif not companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE":
 		var owner_body := world_registry.get_entity(companion_owner) as SkeletonElevationBody2D
 		direction = Vector2.ZERO

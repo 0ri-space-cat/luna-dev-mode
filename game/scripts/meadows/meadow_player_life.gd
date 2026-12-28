@@ -93,7 +93,7 @@ func tick(dt:float)->void:
 	if subject==world.actor and world._profile_quiet(false,false,true):
 		if subject.is_attached():subject._try_release()
 		if subject.has_passenger():subject._rider._try_release()
-		if not subject.is_attached() and not subject.has_passenger() and not subject.stowed and _recover():
+		if (not subject.is_attached() or subject.is_riding()) and not subject.has_passenger() and not subject.stowed and _recover():
 			return
 	if elapsed>=MAX_WAIT:_end_session()
 
@@ -108,6 +108,9 @@ func _recover()->bool:
 	var safe:Callable=world.utility_artifacts.antimemetic.safe_recovery_point.bind(location)
 	var anchor:Vector3=world.utility_artifacts.portals._find_return(subject,Vector3(start.x,start.y,entry.height),location,safe,8.0)
 	if not anchor.is_finite():return false
+	# Death is a real biome recovery, not an ordinary dismount. A rider
+	# submerged or airborne cannot be held hostage by a dry-exit check.
+	if subject.is_riding():subject._detach_from_carrier()
 	if not Travel._place(world,subject,Vector2(anchor.x,anchor.y),anchor.z,location):return false
 	if not subject.record.set_parameter("health",subject.get_parameter("max_health")):return false
 	subject.record.parameters["alive"]=true

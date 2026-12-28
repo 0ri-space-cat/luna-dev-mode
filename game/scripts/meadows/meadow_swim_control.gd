@@ -18,7 +18,12 @@ static func basin_for(body:Body)->Variant:
 	return volume if volume!=null and volume.deep_basin else null
 
 static func can_drive(body:Body)->bool:
-	return is_instance_valid(body) and body.accepts_player_input() and not body.is_attached() and basin_for(body)!=null and body.can_swim()
+	if not is_instance_valid(body) or not body.accepts_player_input():return false
+	if body.is_riding():
+		var mount:=body._carrier as Body
+		if not is_instance_valid(mount) or not mount._can_act():return false
+		return (basin_for(mount)!=null and mount.can_swim()) or (mount._current_water()==null and mount.can_fly())
+	return not body.is_attached() and basin_for(body)!=null and body.can_swim()
 
 func allowed()->bool:
 	if not is_instance_valid(view) or not is_instance_valid(view.actor) or view.get_tree().paused or view.history_jump_pending or view.player_life.active() or view.actor.stowed:return false
@@ -40,8 +45,17 @@ func release_key(event:InputEvent)->void:
 	if key==KEY_SHIFT:down=false
 
 func press(event:InputEventKey)->bool:
-	if not has_basins or not event.pressed or event.echo or not allowed():return false
+	if not event.pressed or event.echo:return false
 	var key:Key=view._event_key(event)
+	if key not in [KEY_SPACE,KEY_SHIFT] or not allowed():return false
+	if not has_basins:
+		# A flying mount can use the same held ascent input in the old
+		# ordinary meadow, without enabling swimming or thrust for Luna.
+		var mounted:=false
+		for id:String in view.entities.list_ids():
+			var rider:Body=view.entities.get_entity(id)
+			if is_instance_valid(rider) and rider.is_riding() and can_drive(rider):mounted=true;break
+		if not mounted:return false
 	if key==KEY_SHIFT:down=true
 	elif key==KEY_SPACE:up=true
 	else:return false
@@ -50,16 +64,24 @@ func press(event:InputEventKey)->bool:
 			if can_drive(view.entities.get_entity(id)):return true
 	return false
 
+func _clear_body(body:Body)->void:
+	if not is_instance_valid(body):return
+	body.swim_intent=0.
+	if body.is_riding():
+		var mount:Body=body._carrier
+		if is_instance_valid(mount):
+			mount.swim_intent=0.
+			mount.thrust_requested=false
+
 func clear()->void:
 	up=false
 	down=false
 	for id:String in driven:
 		var body:Body=view.entities.get_entity(id)
-		if is_instance_valid(body):body.swim_intent=0.
+		_clear_body(body)
 	driven.clear()
 
 func tick()->void:
-	if not has_basins:return
 	if not up and not down:
 		if not driven.is_empty():clear()
 		return
@@ -78,5 +100,5 @@ func tick()->void:
 	for id:String in driven:
 		if next.has(id):continue
 		var body:Body=view.entities.get_entity(id)
-		if is_instance_valid(body):body.swim_intent=0.
+		_clear_body(body)
 	driven=next

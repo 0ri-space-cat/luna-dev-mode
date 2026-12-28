@@ -18,6 +18,7 @@ var walls:Array[Dictionary]=[]
 var decks:Array[Dictionary]=[]
 var water:Array=[]
 var radius:=0.
+var footprint:=0.
 var head:=0.
 var low:=0.
 var high:=CEILING
@@ -36,13 +37,19 @@ func setup(view:Node,entity:Body,medium:="AIR")->bool:
 		outline=Motion.ramp_outline({"bounds":swim_volume.bounds})
 		low=swim_volume.bottom
 		high=swim_volume.surface
+		# A normal unprotected saddle is physically safe only while the
+		# passenger's head stays above water; use the very same limit
+		# for planning, never create a new protection attribute from SWIM.
+		if body.has_rider() and not body._protected_seat:
+			low=maxf(low,high-body._attachment_height(false)-body._rider.body_height()+.05)
 	if outline.size()<3:return false
-	radius=body.foot_radius()+EDGE_GAP
-	head=body.body_height()+2.
+	footprint=body.group_foot_radius()
+	radius=footprint+EDGE_GAP
+	head=body.group_height()+2.
 	# Region boundary is checked against the exact authored contour below,
 	# not against inflated sampling bands which may cover open air inside it.
 	for wall:Dictionary in body.walls:
-		if scope.bounds.intersects(wall.bounds) and not wall.get("native_boundary_band",false) and not body._ignores_wall_in_motion(wall):walls.append(wall)
+		if scope.bounds.intersects(wall.bounds) and not wall.get("native_boundary_band",false) and (body.has_passenger() or not body._ignores_wall_in_motion(wall)):walls.append(wall)
 	for deck:Dictionary in body.surfaces:
 		if scope.bounds.intersects(deck.bounds):decks.append(deck)
 	for volume in body.water_volumes:
@@ -101,7 +108,7 @@ func clear_leg(a:Vector3,b:Vector3,relaxed_start:=false)->bool:
 	if not a.is_finite() or not b.is_finite() or a.z<low-.01 or b.z<low-.01 or a.z>high+.01 or b.z>high+.01:return false
 	var vertical:=xy(a).is_equal_approx(xy(b))
 	if not vertical and absf(a.z-b.z)>0.01:return false
-	var margin:=body.foot_radius()+.25 if relaxed_start else radius
+	var margin:=footprint+.25 if relaxed_start else radius
 	if not _boundary_segment(xy(a),xy(b),margin) or not _volumes_clear(a,b,margin):return false
 	if vertical and b.z<a.z-.01:
 		for deck:Dictionary in decks:

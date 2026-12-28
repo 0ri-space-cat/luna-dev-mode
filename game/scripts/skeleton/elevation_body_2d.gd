@@ -441,16 +441,28 @@ func _attach(rider: SkeletonElevationBody2D, carried: bool) -> void:
 
 
 func _attachment_space_is_safe(rider: SkeletonElevationBody2D, carried: bool) -> bool:
-	var feet := motion.elevation + _attachment_height(carried)
-	if not rider.fits_walls_at(position, feet, rider.foot_radius()):
+	return attachment_space_at(rider,carried,position,motion.elevation)
+
+# A proposed attachment-group movement uses the same seat constraints as
+# boarding and native integration. No synthetic passenger collision body.
+func attachment_space_at(rider:SkeletonElevationBody2D,carried:bool,at:Vector2,elevation:float)->bool:
+	var feet:=elevation+_attachment_height(carried)
+	if not rider.fits_walls_at(at,feet,rider.foot_radius()):
 		return false
 	if carried or _protected_seat:
 		return true
 	var head := feet + rider.body_height()
 	for volume in water_volumes:
-		if volume.bounds.has_point(position) and head <= volume.surface:
+		if volume.bounds.has_point(at) and head <= volume.surface:
 			return false
 	return true
+
+
+func group_foot_radius()->float:
+	return maxf(foot_radius(),_rider.foot_radius()) if has_passenger() else foot_radius()
+
+func group_height()->float:
+	return maxf(body_height(),_attachment_height(_rider._carried)+_rider.body_height()) if has_passenger() else body_height()
 
 
 func _update_rider_position() -> void:

@@ -224,7 +224,12 @@
           "point": [
             5105,
             535
-          ]
+          ],
+          "seat": {
+            "height": 16,
+            "capacity": 3,
+            "protected": true
+          }
         },
         {
           "id": "LEVEL_SWIM_TURTLE",
@@ -232,7 +237,12 @@
           "point": [
             5495,
             555
-          ]
+          ],
+          "seat": {
+            "height": 16,
+            "capacity": 3,
+            "protected": true
+          }
         }
       ]
     }

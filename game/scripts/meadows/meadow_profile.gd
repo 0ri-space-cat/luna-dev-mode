@@ -547,13 +547,16 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		return false
 	w.observation_surfaces.stage_calendar(saved_minute)
 	w.actor.remove_child(w.moon)
-	for b in w.fire.bodies.duplicate(): w.fire.untrack_body(b)
 	if not w.apply_snapshot(d.world):
 		w.observation_surfaces.stage_carriers(old_carrier_heights)
 		w.observation_surfaces.stage_calendar(w.world_clock.precise_minute_of_day())
 		w.observation_gates.stage(old_gates)
 		w.actor.add_child(w.moon)
 		return false
+	w.fire.clear_tracked_bodies()
+	w.swim_control.clear()
+	w._attachment_progress=1.
+	w._attachment_start=Vector2.ZERO
 	w.actor.add_child(w.moon)
 	w.duplication_lake.hero_art={w.ENTITY_ID:w.moon}
 	w.actor._marker.hide()
@@ -764,7 +767,6 @@ static func _mount_fauna(w: Node,b: Body,row: Dictionary) -> bool:
 		w._fox=b
 		w._fox_cel=art
 		w._fox_contact=shadow
-		art.riding_surface_updated.connect(w._layout_fox_rider)
 	elif b.entity_id==w.TURTLE_ID:
 		w._turtle=b
 		w._turtle_cel=art

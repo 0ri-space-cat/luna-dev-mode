@@ -57,7 +57,14 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 	var winner := ""
 	var nearest_sq := INF
 	var target_position := Vector2.ZERO
+	var passenger_id:=""
+	if actor.has_method("has_passenger") and actor.has_passenger() and actor.get("motion")!=null and actor.motion.fast_stationary:
+		passenger_id=actor._rider.entity_id
 	for entry in options:
+		# A carried or seated passenger is part of the carrier's own
+		# compound physical body, not the closest independent prey.
+		# Keep the Adventure candidate ordering untouched.
+		if entry["id"]==passenger_id:continue
 		if not social.is_empty() and entry["id"] != social["target"]:
 			continue
 		if mode == "CHASE" and entry["group"] == "LUNA" \
