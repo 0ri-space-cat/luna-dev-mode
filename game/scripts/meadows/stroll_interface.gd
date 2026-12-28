@@ -3499,7 +3499,7 @@ func _step_loose_item_poses(dt: float) -> void:
 func _sync_loose_item_art(_dt: float = 0.0) -> void:
 	if _wand_pose != null:
 		if _ground_wand.visible and not projection.carried:
-			_wand_pose.present(projection.ground_position,projection.ground_position,_wand_drop_motion,_decks)
+			_wand_pose.present(projection.ground_position,projection.ground_position,_wand_drop_motion,_surfaces)
 		else:
 			_wand_contact.hide()
 	for id: String in _inventory_bodies:
@@ -3671,10 +3671,10 @@ func _new_ground_wand_pose(art: Sprite2D, contact: Sprite2D) -> GroundItemPose:
 
 func _restore_ground_wand(point: Vector2,height: float) -> void:
 	loose_tools.velocities.erase(loose_tools.wand_identity(self))
-	_wand_drop_motion.reset_on_surface(point,height)
+	if not loose_tools.reset_contact(self,_wand_drop_motion,point,height):_wand_drop_motion.reset_on_surface(point,height)
 	_wand_pose.reset()
 	_ground_wand.show()
-	_wand_pose.present(point,point,_wand_drop_motion,_decks)
+	_wand_pose.present(point,point,_wand_drop_motion,_surfaces)
 
 
 func _ground_wand_hit(screen: Vector2) -> bool:
@@ -3751,12 +3751,21 @@ func _tool_floor_point(id:String,screen:Vector2)->Vector2:
 	return Vector2(at.x,at.y) if at.is_finite() else Vector2.INF
 
 
+func _artifact_destination_anchor(point:Vector2,height:float,full_contact:=true)->float:
+	if not point.is_finite() or not is_finite(height) or actor.position.distance_to(point)>WandPolicy.REACH_PX or not actor._clear_step(point,height):return INF
+	var anchor:=loose_tools.contact_anchor(self,point,height,full_contact)
+	if not is_finite(anchor):return INF
+	for identity:String in entities.list_ids():
+		var other:=entities.get_entity(identity) as EntityBody
+		if not is_instance_valid(other) or other==actor or other.stowed:continue
+		if height<other.motion.elevation+other.body_height() and other.motion.elevation<height+LooseTools.HEAD and other.position.distance_to(point)<other.foot_radius()+LooseTools.FOOT:return INF
+	return anchor
+
 func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
-	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0 or not _can_drop_at(actor,point,height):
-		return false
-	if id == LunaDoor.ID and is_instance_valid(luna_door) and not luna_door.may_place_at(point,height):
-		return false
-	if id!=LunaDoor.ID and not loose_tools.anchor_valid(self,point,height):return false
+	if actor.position.distance_to(point) <= actor.foot_radius() + 8.0:return false
+	if id==LunaDoor.ID:
+		if not _can_drop_at(actor,point,height) or (is_instance_valid(luna_door) and not luna_door.may_place_at(point,height)):return false
+	elif not is_finite(_artifact_destination_anchor(point,height)):return false
 	return _clear_of_ground_tools(id,point)
 
 
@@ -3778,11 +3787,11 @@ func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
 	projection.ground_position = point
 	projection.ground_location_id = _entity_location(point)
 	_refresh_ground_wand_art()
-	_start_downward_drop(_wand_drop_motion,point,height,loose_tools.release_lift(self,point,height,WAND_RELEASE_LIFT))
+	loose_tools.begin_release(self,_wand_drop_motion,point,height,WAND_RELEASE_LIFT)
 	var held_angle: float = hud.drag_world_rotation if not hud.dragged_item.is_empty() else -.50
 	_wand_pose.begin(held_angle + hud.drag_tilt,_release_lag(screen))
 	_ground_wand.show()
-	_wand_pose.present(point,point,_wand_drop_motion,_decks)
+	_wand_pose.present(point,point,_wand_drop_motion,_surfaces)
 
 
 func _loose_gravity(point:=Vector2.INF,height:=0.)->float:
@@ -3797,9 +3806,9 @@ func _step_ground_wand_drop(dt: float, player_step: Vector2) -> void:
 		point = _nudge_ground_tool("wand",point,_wand_drop_motion,player_step)
 		projection.ground_position = point
 		projection.ground_location_id = _entity_location(point)
-	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(point,_wand_drop_motion.elevation),_decks,WAND_REBOUND,_solid_slabs,TOOL_FOOT_RADIUS,12.)
+	_wand_drop_motion.step(point,point,dt,-ElevationBody.GRAVITY*_loose_gravity(point,_wand_drop_motion.elevation),_surfaces,WAND_REBOUND,_solid_slabs,TOOL_FOOT_RADIUS,12.)
 	_wand_pose.step(dt,_wand_drop_motion)
-	_wand_pose.present(point,point,_wand_drop_motion,_decks)
+	_wand_pose.present(point,point,_wand_drop_motion,_surfaces)
 
 
 func tool_is_carried(id: String) -> bool:
@@ -3879,7 +3888,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 		if rift_source.is_empty():
 			if not _tool_floor_clear(id,point,height):return false
 		elif id!=LunaDoor.ID or rift_source.get("id")!=id or not rift.source_live(rift_source) or not rift.ground_drop_safe(rift_source,point,height) or not luna_door.may_place_at(point,height) or not _clear_of_ground_tools(id,point):return false
-	if restoring and (not spatial.contains(point) or not actor.motion._has_support(point,height,_decks,false) or not _clear_of_ground_tools(id,point)):
+	if restoring and (not spatial.contains(point) or not actor.motion._has_support(point,height,_decks if id==LunaDoor.ID else _surfaces,false) or not _clear_of_ground_tools(id,point)):
 		return false
 	# Existing saves keep their already committed supported anchor even if
 	# Luna has since changed body size. New placement uses the full threshold.
@@ -3933,9 +3942,9 @@ func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carr
 		item["drop"].reset_on_surface(point,height)
 		pose.reset()
 	else:
-		_start_downward_drop(item["drop"],point,height,loose_tools.release_lift(self,point,height,TOOL_RELEASE_LIFT))
+		loose_tools.begin_release(self,item["drop"],point,height,TOOL_RELEASE_LIFT)
 		pose.begin(float(item["rest"])+carry_lean,carry_offset)
-	pose.present(point,Vector2.ZERO,item["drop"],_decks,1.0,height)
+	pose.present(point,Vector2.ZERO,item["drop"],_surfaces,1.0,height)
 
 
 func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_step: Vector2) -> Vector2:
@@ -3951,12 +3960,14 @@ func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_ste
 	if advance > .01:
 		var nudged := point + axis * advance
 		var height:=drop.elevation
-		var trace:=drop._ramp_trace(point,nudged,_decks)
+		var trace:=drop._ramp_trace(point,nudged,_surfaces)
 		if not trace.is_empty():
 			if float(trace.fraction)<1.-ElevationBody.ElevationMotion.EPSILON:return point
 			height=float(trace.height)
-		if _can_drop_at(actor,nudged,height) and loose_tools.anchor_valid(self,nudged,height) and _clear_of_ground_tools(id,nudged):
+		var anchor:=_artifact_destination_anchor(nudged,height,false)
+		if is_finite(anchor) and _clear_of_ground_tools(id,nudged):
 			drop.reset_on_surface(nudged,height)
+			drop._safe_elevation=anchor
 			return nudged
 	return point
 
@@ -3982,13 +3993,13 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 		var gravity:=_loose_gravity(point,drop.elevation)
 		if capsule_transfer or (id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation)):gravity=1.
 		var rebound:=.48 if id=="tamagotchi" and rift.capsule_scene_active() else .25
-		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_decks,rebound,_solid_slabs,TOOL_FOOT_RADIUS,12.)
+		drop.step(point,point,dt,-ElevationBody.GRAVITY*gravity,_surfaces,rebound,_solid_slabs,TOOL_FOOT_RADIUS,12.)
 		if drop.grounded and not is_equal_approx(drop.elevation,float(item.height)):
 			item.height=drop.elevation
 			item.node.position=point-Vector2(0,drop.elevation)
 		var pose := item["pose"] as GroundItemPose
 		pose.step(dt,drop)
-		pose.present(point,Vector2.ZERO,drop,_decks,1.0,float(item["height"]))
+		pose.present(point,Vector2.ZERO,drop,_surfaces,1.0,float(item["height"]))
 
 
 func _ground_tool_reachable(point: Vector2, elevation: float) -> bool:

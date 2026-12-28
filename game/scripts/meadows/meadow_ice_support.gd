@@ -74,7 +74,9 @@ func _remove(id:String,notify:bool)->void:
 	var row:Dictionary=cells[id]
 	for surface in row.surfaces:world._surfaces.erase(surface)
 	cells.erase(id)
-	if notify:_notify(row.surfaces[0].bounds.get_center(),false)
+	if notify:
+		world.observation_surfaces._release_unsupported(row.surfaces)
+		_notify(row.surfaces[0].bounds.get_center(),false)
 	queue_redraw()
 
 func _notify(point:Vector2,frozen:bool)->void:

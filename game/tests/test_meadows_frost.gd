@@ -58,6 +58,22 @@ func _test():
 	var actor=w.actor
 	var fox=w._fox
 	var turtle=w._turtle
+	if not is_instance_valid(turtle):
+		# Normal F6 has no QA turtle. Materialize the approved real form
+		# using the same Catalog transaction as a player-created body.
+		place(actor,Vector2(550,530))
+		await frames(3)
+		var summons=w.utility_artifacts.summons
+		assert(w.hud.activate_tool("catalog"))
+		var form:Dictionary={"id":"turtle","label":"Черепашка","studied":true,"available":true,"portrait":w.TURTLE_CELS[0],"default_size":.8}
+		var at:Vector2=summons.find_support(.8)
+		assert(at.is_finite() and summons.begin(form,"original",at))
+		for i in hz*4:
+			if not summons.live_id.is_empty() and not is_instance_valid(summons.pending):break
+			await physics_frame
+		turtle=w.entities.get_entity(summons.live_id)
+		assert(is_instance_valid(turtle) and turtle.record.category=="turtle")
+		assert(w.hud.activate_tool("wand"))
 	var bank=w.utility_artifacts.module_bank
 	var stamp=w.utility_artifacts.reality_stamp
 	var active=w.module_runtime.directed
@@ -145,7 +161,7 @@ func _test():
 	var saved:Dictionary=Profile.make(w)
 	assert(w.save_meadow_profile())
 	var fresh:=Entry.instantiate()
-	fresh.qa_turtle_enabled=true
+	Profile.copy_world_blueprint(w,fresh)
 	root.add_child(fresh)
 	assert(fresh.restore_meadow_profile(saved))
 	assert(fresh.ice_support.frozen_at(contact) and fresh.actor.motion.grounded and is_equal_approx(fresh.actor.motion.elevation,point.z))

@@ -42,20 +42,66 @@ func release_lift(w:Node,point:Vector2,height:float,lift:float)->float:
 	return lift
 
 func _resting_clear(w:Node,point:Vector2,height:float,motion:Motion,walls:Array[Dictionary])->bool:
-	return motion._has_support(point,height,w._decks,false) and _dry(w,point,height) and _volume_clear(w,point,height,walls)
+	return motion._has_support(point,height,w._surfaces,false) and _dry(w,point,height) and _volume_clear(w,point,height,walls)
 
-# Older compact rows recorded only the actual resting height. Recover
-# the nearest full-footprint support directly below a real marginal
-# landing without relocating the artifact or accepting a forged wall.
-func migrate_grounded(w:Node,point:Vector2,height:float)->Dictionary:
+# Temporary tops are real contacts, but never a permanent recovery pad.
+# A deliberate placement still needs its whole footprint on the top and
+# a dry, full-footprint fallback at the same XY. A real landing or nudge
+# can use a marginal contact, like the existing one-way deck law.
+func contact_anchor(w:Node,point:Vector2,height:float,full_contact:=true)->float:
+	if anchor_valid(w,point,height):return height
 	var walls:=_real_walls(w)
-	if not _resting_clear(w,point,height,new_motion(),walls):return {}
+	if not point.is_finite() or not is_finite(height) or not w.spatial.contains(point) or not _resting_clear(w,point,height,new_motion(),walls):return INF
+	if full_contact and not w._surfaces.any(func(surface):return is_equal_approx(Motion.surface_height(surface,point),height) and Motion.surface_contains(surface,point,FOOT)):return INF
 	var lower:float=-INF
-	for surface:Dictionary in w._decks:
+	for surface:Dictionary in w._surfaces:
 		var h:=Motion.surface_height(surface,point)
 		if h<height-.01 and h>lower and anchor_valid(w,point,h):lower=h
-	if not is_finite(lower):return {}
+	return lower if is_finite(lower) else INF
+
+func reset_contact(w:Node,motion:Motion,point:Vector2,height:float)->bool:
+	var anchor:=contact_anchor(w,point,height,false)
+	if not is_finite(anchor):return false
+	motion.reset_on_surface(point,height)
+	motion._safe_elevation=anchor
+	return true
+
+func begin_release(w:Node,motion:Motion,point:Vector2,height:float,lift:float)->bool:
+	if not reset_contact(w,motion,point,height):return false
+	motion.elevation+=release_lift(w,point,height,lift)
+	motion.vertical_speed=-8.
+	motion.grounded=false
+	motion.landing_contact=Vector3.INF
+	return true
+
+# Older compact rows recorded only the actual resting height. Recover
+# the nearest full-footprint support below without relocating it.
+func migrate_grounded(w:Node,point:Vector2,height:float)->Dictionary:
+	var lower:=contact_anchor(w,point,height,false)
+	if not is_finite(lower) or lower>=height-.01:return {}
 	return {"height":lower,"motion":{"elevation":height,"vertical_speed":0.,"grounded":true,"anchor":[point.x,point.y,lower]}}
+
+# A disappearing observation, timed or elemental top releases every
+# actual artifact without replacing its physical pose or fallback.
+func release_unsupported(w:Node,removed:Array[Dictionary])->void:
+	for row:Dictionary in physical(w).values():
+		var motion:Motion=row.motion
+		if not motion.grounded or not removed.any(func(surface):return is_equal_approx(Motion.surface_height(surface,row.point),motion.elevation) and surface.bounds.has_point(row.point)):continue
+		if not motion._has_support(row.point,motion.elevation,w._surfaces,false):
+			motion.grounded=false
+			motion.landing_contact=Vector3.INF
+
+# Carriers use the exact same fixed physical footprint as a real shove.
+func carrier_sweep_clear(w:Node,row:Dictionary,next:float,walls:Array[Dictionary])->bool:
+	var bottom:=minf(row.height,next)
+	return w.native_perimeter_clear(row.point,bottom,FOOT,true) and Body.clears_walls(row.point,bottom,FOOT,walls,absf(next-float(row.height))+HEAD)
+
+func carry_on_surface(row:Dictionary,height:float)->void:
+	var motion:Motion=row.motion
+	motion.elevation=height
+	if row.has("row"):
+		row.row.height=height
+		row.row.node.position=row.point-Vector2(0,height)
 
 # Both current volume and the valid dry recovery anchor must exist.
 # Do this after both physical wand identities and every floor tool are
@@ -122,9 +168,9 @@ func _dry(w:Node,point:Vector2,height:float)->bool:
 	return true
 
 func _support(w:Node,point:Vector2,height:float)->bool:
-	for surface:Dictionary in w._decks:
+	for surface:Dictionary in w._surfaces:
 		if surface.get("safe",true) and is_equal_approx(Motion.surface_height(surface,point),height) and Motion.surface_contains(surface,point,FOOT):return true
-	return Motion.ramp_safe_anchor(point,height,w._decks,FOOT)
+	return Motion.ramp_safe_anchor(point,height,w._surfaces,FOOT)
 
 func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary,real_walls:Variant=null)->float:
 	var base_height:float=items[id].get("base_height",height)
@@ -132,7 +178,7 @@ func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:flo
 	if not w.spatial.regions.get(scope,{}).get("ramps",[]).is_empty():
 		var probe:=Motion.new()
 		probe.elevation=base_height
-		var trace:=probe._ramp_trace(from,target,w._decks)
+		var trace:=probe._ramp_trace(from,target,w._surfaces)
 		if not trace.is_empty():
 			if float(trace.fraction)<1.-Motion.EPSILON:return INF
 			base_height=float(trace.height)

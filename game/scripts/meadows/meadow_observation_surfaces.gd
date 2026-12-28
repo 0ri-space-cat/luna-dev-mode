@@ -5,6 +5,7 @@ extends RefCounted
 signal changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Eyes=preload("res://scripts/runtime2d/observer_query_2d.gd")
+const LooseTools=preload("res://scripts/meadows/meadow_loose_tools.gd")
 const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE","CARRIER","DAILY_WINDOW"]
 const LIMIT:=128
 const REFORM_DEFAULT:=4.0
@@ -145,6 +146,7 @@ func _release_unsupported(removed:Array[Dictionary])->void:
 		if not body.motion._has_support(body.position,body.motion.elevation,body.surfaces,false):
 			body.motion.grounded=false
 			body.motion.landing_contact=Vector3.INF
+	world.loose_tools.release_unsupported(world,removed)
 
 # Emitted only by a real grounded takeoff (ordinary jump or another
 # creature's actual leap). A body passing over it in the air or simply
@@ -215,9 +217,16 @@ func stage_calendar(minute:float)->void:
 # carried item or seated rider. Vision never appears in the physical law.
 func tick_carriers(dt:float)->void:
 	if dt<=0.0:return
+	# Physical floor tools are separate stable identities, not Entity
+	# records. Collect only once, and only if a real carrier exists.
+	var artifacts:Dictionary={}
+	var loaded_artifacts:=false
 	for id:String in active:
 		var row:Dictionary=definitions[id]
 		if row.rule!="CARRIER":continue
+		if not loaded_artifacts:
+			artifacts=world.loose_tools.physical(world)
+			loaded_artifacts=true
 		var surface:Dictionary=row.surface
 		var old:float=surface.height
 		var config:Dictionary=row.carrier
@@ -234,6 +243,15 @@ func tick_carriers(dt:float)->void:
 			for member in body.map_travelers():
 				group.append(member as Body)
 				load_mass+=member._effective_mass()
+		var local_tools:Array[Dictionary]=[]
+		var tool_riders:Array[Dictionary]=[]
+		for artifact_id:String in artifacts:
+			var artifact:Dictionary=artifacts[artifact_id]
+			if world._entity_location(artifact.point)!=row.location:continue
+			local_tools.append(artifact)
+			if artifact.motion.grounded and is_equal_approx(float(artifact.height),old) and Body.ElevationMotion.surface_contains(surface,artifact.point):
+				tool_riders.append(artifact)
+				load_mass+=LooseTools.MASS
 		var target:=lerpf(config.high,config.low,clampf(load_mass/config.capacity-1.0,0.0,1.0))
 		var next:=move_toward(old,target,config.speed*dt)
 		var delta:=next-old
@@ -251,6 +269,12 @@ func tick_carriers(dt:float)->void:
 				if sweep_bottom<other.motion.elevation+other.body_height() and other.motion.elevation<sweep_top:
 					blocked=true
 					break
+			if not blocked:
+				for artifact:Dictionary in local_tools:
+					if tool_riders.has(artifact) or body.position.distance_to(artifact.point)>=body.foot_radius()+LooseTools.FOOT:continue
+					if sweep_bottom<artifact.height+LooseTools.HEAD and artifact.height<sweep_top:
+						blocked=true
+						break
 			if blocked:break
 		if blocked:continue
 		# Don't sweep through a body standing or falling at another height.
@@ -262,7 +286,31 @@ func tick_carriers(dt:float)->void:
 				blocked=true
 			if blocked:break
 		if blocked:continue
+		if not tool_riders.is_empty():
+			var walls:Array[Dictionary]=world.loose_tools._real_walls(world)
+			for artifact:Dictionary in tool_riders:
+				if not world.loose_tools.carrier_sweep_clear(world,artifact,next,walls):
+					blocked=true
+					break
+				# Same vertical swept volume as an Entity rider. Other
+				# bodies already riding this support move together.
+				var bottom:=minf(float(artifact.height),next)
+				var top:=maxf(float(artifact.height),next)+LooseTools.HEAD
+				for body:Body in bodies:
+					if group.has(body) or artifact.point.distance_to(body.position)>=LooseTools.FOOT+body.foot_radius():continue
+					if bottom<body.motion.elevation+body.body_height() and body.motion.elevation<top:
+						blocked=true
+						break
+				if blocked:break
+		if blocked:continue
+		for artifact:Dictionary in local_tools:
+			if tool_riders.has(artifact) or not Body.ElevationMotion.surface_contains(surface,artifact.point):continue
+			if (delta>0.0 and artifact.height>old and artifact.height<next) or (delta<0.0 and artifact.height<old and artifact.height+LooseTools.HEAD>next):
+				blocked=true
+				break
+		if blocked:continue
 		surface.height=next
+		for artifact:Dictionary in tool_riders:world.loose_tools.carry_on_surface(artifact,next)
 		for body:Body in riders:
 			body.motion.elevation=next
 			body._update_rider_position()

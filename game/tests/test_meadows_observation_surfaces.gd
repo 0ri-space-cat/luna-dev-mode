@@ -105,6 +105,12 @@ func _test():
 	await frames(roundi(hz*1.35))
 	assert(a.motion.grounded and is_equal_approx(a.motion.elevation,38.0),str(a.motion.snapshot()))
 	assert(a.position.distance_to(anchor)<1.0)
+	# A physically placed unique tool uses the very same temporary
+	# observation support and retains its separate dry floor anchor.
+	var tool_point:=Vector2(578,450)
+	assert(w._place_showcase_tool("remote",tool_point,38.))
+	await frames(roundi(hz*.65))
+	assert(w._showcase_ground.remote.drop.grounded and w._showcase_ground.remote.drop.elevation==38. and w._showcase_ground.remote.drop._safe_elevation==0.)
 	var saved:Dictionary=Profile.make(w)
 	assert(saved.observation_surfaces.has("EYE_BRIDGE") and saved.observer_direction=="east")
 	assert(w.save_meadow_profile())
@@ -113,6 +119,7 @@ func _test():
 	root.add_child(restored)
 	assert(restored.restore_meadow_profile(saved))
 	assert(restored.actor.motion.grounded and restored.actor.motion.elevation==38.0 and not restored.observer.luna_eyes_open)
+	assert(restored._showcase_ground.remote.drop.grounded and restored._showcase_ground.remote.drop.elevation==38.)
 	assert(restored.moon.direction==&"east")
 	# A saved geometry ID is only the old frame. Reopening the eyes
 	# during restore must not retain the support or create a safe anchor.
@@ -123,6 +130,8 @@ func _test():
 	root.add_child(changed)
 	assert(changed.restore_meadow_profile(changed_profile))
 	assert(not changed.actor.motion.grounded and not changed.observation_surfaces.active.has("EYE_BRIDGE"))
+	assert(not changed._showcase_ground.remote.drop.grounded and changed._showcase_ground.remote.drop.elevation==38. and changed._showcase_ground.remote.point==tool_point)
+	assert(Profile._preflight(changed,Profile.make(changed),changed.profile_path))
 	changed.queue_free()
 	restored.queue_free()
 	await process_frame
@@ -131,8 +140,10 @@ func _test():
 	press(w.Controls.EYES)
 	await frames(3)
 	assert(not on("EYE_BRIDGE") and not a.motion.grounded and a.motion.elevation<38.0 and a.position.distance_to(anchor)<1.0)
+	assert(not w._showcase_ground.remote.drop.grounded and w._showcase_ground.remote.drop.elevation<38.0)
 	await frames(roundi(hz*.7))
 	assert(a.motion.grounded and is_zero_approx(a.motion.elevation))
+	assert(w._showcase_ground.remote.drop.grounded and w._showcase_ground.remote.drop.elevation==0. and w._showcase_ground.remote.point==tool_point)
 	# A real wall breaks personal gaze; the camera remains an independent
 	# observer. Its decision is not the visibility of a sprite.
 	var wall:Dictionary={"bounds":Rect2(596,420,10,60),"height":100.0,"layer":1}

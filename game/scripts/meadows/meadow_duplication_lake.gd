@@ -631,7 +631,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	if not restoring and target!=previous and view.projection.carried:
 		# The old hand leaves its actual wand on dry support; ownership does
 		# not teleport when the observer changes bodies.
-		if not previous.motion.grounded or not view.loose_tools.anchor_valid(view,previous.position,previous.motion.elevation) or not view._clear_of_ground_tools("wand",previous.position):return false
+		if not previous.motion.grounded or not is_finite(view.loose_tools.contact_anchor(view,previous.position,previous.motion.elevation)) or not view._clear_of_ground_tools("wand",previous.position):return false
 		if not view.projection.drop_at(previous.position,previous.location_id):return false
 		view.wand_pair.held=""
 		view._restore_ground_wand(previous.position,previous.motion.elevation)
@@ -706,11 +706,11 @@ func _refresh_wands(initial_height:=0.) -> void:
 		other_pose = view._new_ground_wand_pose(other_art,other_contact)
 	if _presented_wand!=other:
 		_presented_wand=other
-		other_motion.reset_on_surface(other.ground_position,initial_height)
+		if not view.loose_tools.reset_contact(view,other_motion,other.ground_position,initial_height):other_motion.reset_on_surface(other.ground_position,initial_height)
 		other_motion.landing_contact=Vector3.INF
 		other_pose.reset()
 	other_art.show()
-	other_pose.present(other.ground_position,other.ground_position,other_motion,view._decks)
+	other_pose.present(other.ground_position,other.ground_position,other_motion,view._surfaces)
 
 # The second wand obeys the very same vertical drop as the retained one.
 # Presentation never resets the trajectory, even when the actor is away.
@@ -718,9 +718,9 @@ func step_other_wand(dt:float)->void:
 	var other:Field=view.wand_pair.other()
 	if other==null or other.carried or _presented_wand!=other or other_pose==null:return
 	var point:=other.ground_position
-	other_motion.step(point,point,dt,-view.ElevationBody.GRAVITY*view._loose_gravity(point,other_motion.elevation),view._decks,view.WAND_REBOUND,view._solid_slabs,view.TOOL_FOOT_RADIUS,12.)
+	other_motion.step(point,point,dt,-view.ElevationBody.GRAVITY*view._loose_gravity(point,other_motion.elevation),view._surfaces,view.WAND_REBOUND,view._solid_slabs,view.TOOL_FOOT_RADIUS,12.)
 	other_pose.step(dt,other_motion)
-	other_pose.present(point,point,other_motion,view._decks)
+	other_pose.present(point,point,other_motion,view._surfaces)
 
 
 func exchange_nearby() -> bool:
@@ -738,7 +738,7 @@ func exchange_nearby() -> bool:
 	if absf(other_motion.elevation-view.actor.motion.elevation)>view.TOOL_FOOT_RADIUS:return false
 	if not view.actor.motion.grounded or not view.actor._is_dry(view.actor.position,view.actor.motion.elevation):return false
 	if not view._ground_tool_reachable(other.ground_position,other_motion.elevation):return false
-	if view.projection.carried and (not view.loose_tools.anchor_valid(view,view.actor.position,view.actor.motion.elevation) or not view._clear_of_ground_tools("wand-other",view.actor.position)):return false
+	if view.projection.carried and (not is_finite(view.loose_tools.contact_anchor(view,view.actor.position,view.actor.motion.elevation)) or not view._clear_of_ground_tools("wand-other",view.actor.position)):return false
 	remember_mode()
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
 	var old_height:float=view.actor.motion.elevation if view.projection.carried else view._wand_drop_motion.elevation

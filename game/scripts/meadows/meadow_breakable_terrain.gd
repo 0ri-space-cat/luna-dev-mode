@@ -91,6 +91,9 @@ func _break(id:String,animate:bool)->void:
 	world._walls.erase(entry.wall)
 	world.invalidate_native_mask_rules()
 	world._surfaces.erase(entry.top)
+	if animate:
+		var removed:Array[Dictionary]=[entry.top]
+		world.observation_surfaces._release_unsupported(removed)
 	var solid:StaticBody2D=entry.solid
 	# Disable the physical shape before the following body-motion tick; avoid
 	# changing physics server state during a collision-query flush.

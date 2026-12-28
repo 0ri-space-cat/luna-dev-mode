@@ -5,6 +5,7 @@ extends RefCounted
 signal solidity_changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
+const LooseTools=preload("res://scripts/meadows/meadow_loose_tools.gd")
 const RULES=["EYES_CLOSED","UNDERSIDE","PLAYER_ABSENT","DAILY_WINDOW"]
 const TIME:=.24
 const LIMIT:=128
@@ -89,7 +90,23 @@ func _overlap(wall:Dictionary,point:Vector2,height:float,radius:float)->bool:
 	var rect:Rect2=wall.bounds
 	return point.distance_to(point.clamp(rect.position,rect.end))<radius+.5
 
-func _blocked(row:Dictionary)->bool:
+# The installed Luna Door is deliberately not a gravity-sensitive
+# loose artifact, but its actual anchored threshold must stay usable.
+# Reserve its authored horizontal span, not the sprite's full rectangle.
+func _installed_door_conflict(row:Dictionary)->bool:
+	var door:Dictionary=world._showcase_ground.get(world.LunaDoor.ID,{})
+	if door.is_empty() or world._entity_location(door.point)!=row.location or float(door.height)>=float(row.wall.height):return false
+	var half:float=world.LunaDoor.HALF_THRESHOLD
+	var extent:=Vector2(half+7.,7.)
+	var footprint:=Rect2(Vector2(door.point)-extent,extent*2.)
+	return footprint.intersects(row.wall.bounds.grow(.5))
+
+func installed_door_clear()->bool:
+	for row:Dictionary in entries.values():
+		if row.solid and _installed_door_conflict(row):return false
+	return true
+
+func _blocked(row:Dictionary,physical_tools:Variant=null)->bool:
 	for id:String in world.entities.list_ids():
 		var body:Body=world.entities.get_entity(id)
 		if not is_instance_valid(body) or body.stowed:continue
@@ -97,25 +114,41 @@ func _blocked(row:Dictionary)->bool:
 		# Never invalidate an airborne body's last real recovery point.
 		# On landing it will advance its own safe anchor normally.
 		if _overlap(row.wall,body.motion._safe_position,body.motion._safe_elevation,body.foot_radius()):return true
-	return false
+	# Physical floor artifacts and both real wands share the closure law.
+	# An airborne tool can be above the door while its reserved dry
+	# recovery anchor is still in the throat. Carried tools are absent
+	# from this mobile-artifact identity set; the installed door is
+	# checked separately with its existing static threshold.
+	var artifacts:Dictionary=world.loose_tools.physical(world) if physical_tools==null else physical_tools
+	for artifact:Dictionary in artifacts.values():
+		var motion=artifact.motion
+		if world._entity_location(artifact.point)==row.location and _overlap(row.wall,artifact.point,artifact.height,LooseTools.FOOT):return true
+		if _overlap(row.wall,motion._safe_position,motion._safe_elevation,LooseTools.FOOT):return true
+	return _installed_door_conflict(row)
 
 func openness(id:String)->float:return float(entries.get(id,{}).get("openness",0.0))
 func is_solid(id:String)->bool:return bool(entries.get(id,{}).get("solid",false))
 
 func tick(sim_dt:float)->void:
 	if sim_dt<=0.0:return
+	# All gates share the same actual artifact positions for this
+	# geometry tick; do not rebuild their identity set for every gate.
+	var artifacts:Variant=null
 	for id:String in entries:
 		var row:Dictionary=entries[id]
 		var open:=_wants_open(row)
 		# The closing fade can reverse if a large creature enters it;
 		# the wall is enabled only after everybody and their recovery
 		# points have actually cleared the vertical footprint.
-		if not row.solid and not open and _blocked(row):open=true
+		if not row.solid and not open:
+			if artifacts==null:artifacts=world.loose_tools.physical(world)
+			if _blocked(row,artifacts):open=true
 		row.openness=move_toward(float(row.openness),1.0 if open else 0.0,sim_dt/TIME)
 		if row.solid and row.openness>=1.0:
 			_set_solid(id,false,true)
 		elif not row.solid and row.openness<=0.0:
-			if _blocked(row):row.openness=1.0
+			if artifacts==null:artifacts=world.loose_tools.physical(world)
+			if _blocked(row,artifacts):row.openness=1.0
 			else:_set_solid(id,true,true)
 
 func _set_solid(id:String,solid:bool,notify:bool)->void:
