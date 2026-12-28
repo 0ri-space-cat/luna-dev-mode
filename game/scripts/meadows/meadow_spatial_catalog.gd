@@ -40,6 +40,7 @@ const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
+const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
 const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","antimemetic_monolith":"prop","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
@@ -391,6 +392,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				if float(spec.height)<barrier.height and barrier.bounds.grow(clearance).has_point(spec.point):return _fail("Conditional barrier overlaps authored resident "+spec.id)
 			residents[spec.id]=spec
 		prepared[id]=region
+	if not LampRound.validate_catalog(residents):return _fail("Invalid physical lamp round")
 	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
 	if conditional_gate_ids.size()>128 or conditional_gate_heights.size()>10:return _fail("Conditional barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
@@ -715,7 +717,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	var schedule:Array=[]
 	var last:=-1
 	for moment in raw_schedule:
-		if not moment is Dictionary or not moment.keys().all(func(k):return k in ["at","action","path"]):return {}
+		if not moment is Dictionary or not moment.keys().all(func(k):return k in ["at","action","path","lamp_stops"]):return {}
 		var minute:Variant=moment.get("at")
 		var action:Variant=moment.get("action")
 		if not _number(minute,0.,1439.) or float(minute)!=floorf(float(minute)) or int(minute)<=last or action not in ["WANDER","WAIT","REST"]:return {}
@@ -723,7 +725,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var route:Array=[]
 		var route3d:Array[Vector3]=[]
 		if action=="WANDER":
-			if moment.has("path"):return {}
+			if moment.has("path") or moment.has("lamp_stops"):return {}
 		else:
 			var raw:Variant=moment.get("path")
 			if not raw is Array or raw.is_empty() or raw.size()>12:return {}
@@ -744,6 +746,11 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 					route.append(p)
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
+		if moment.has("lamp_stops"):
+			if form!="emot" or action!="WAIT" or route3d.is_empty():return {}
+			var stops:=LampRound.prepare_stops(moment.lamp_stops,route3d.size())
+			if stops.is_empty():return {}
+			phase.lamp_stops=stops
 		schedule.append(phase)
 	var result:Dictionary={"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"journey_raw":journey,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
 	if form==EmotEcology.MONOLITH_FORM:result.inscription=inscription

@@ -3,6 +3,7 @@ extends Node
 const Perception = preload("res://scripts/runtime2d/antimemetic_perception_2d.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Dinosaur = preload("res://scripts/meadows/meadow_dinosaur_body.gd")
+const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const EMOT := "MEADOWS_AM_EMOT"
 const EMOT_SIZE:=1.3
@@ -207,7 +208,12 @@ func present(dt: float, view_enabled := true) -> void:
 			art.scale = Vector2(1.0+.025*phase,1.0-.025*phase)*art_scale
 			var temporal_facing:Vector2=body.get_meta(&"temporal_facing",Vector2.ZERO)
 			art.flip_h = temporal_facing.x<0.0 if not temporal_facing.is_zero_approx() else body.velocity.x < -2.0
-			art.modulate.a = .92
+			var authored:Dictionary=view.spatial.population.get(body.entity_id,{})
+			if authored.has("lamp_ids"):
+				var target:=LampRound.brightness(view,authored)
+				var brightness:=lerpf(art.modulate.r,target,1.-exp(-dt*7.)) if dt>0. else target
+				art.modulate=Color(brightness,brightness,brightness,.92)
+			else:art.modulate.a=.92
 			if art.material is ShaderMaterial and art.material.shader == IRIDESCENCE:
 				art.material.set_shader_parameter(&"phase",age*.7)
 		else:

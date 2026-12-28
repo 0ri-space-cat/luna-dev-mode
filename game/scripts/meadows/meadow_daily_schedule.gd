@@ -1,6 +1,7 @@
 extends RefCounted
 ## A calendar plan is an authored home-region intent, never a new brain,
 ## teleport, permanent AI setting, or a flag needed to unlock knowledge.
+const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
 const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const META:=&"meadow_daily_schedule_state"
@@ -17,13 +18,17 @@ static func _numeric(v:Variant,lo:float,hi:float)->bool:
 static func valid_state(row:Variant,plan:Array)->bool:
 	if not row is Dictionary:return false
 	if row.is_empty():return true
-	if plan.is_empty() or row.size() not in [3,4] or not _numeric(row.get("phase"),0,plan.size()-1) or int(row.phase)!=float(row.phase) or not row.get("rest_owned") is bool or not _numeric(row.get("wake_delay"),0.,WAKE_DELAY):return false
+	if plan.is_empty() or row.size() not in [3,4,5] or not _numeric(row.get("phase"),0,plan.size()-1) or int(row.phase)!=float(row.phase) or not row.get("rest_owned") is bool or not _numeric(row.get("wake_delay"),0.,WAKE_DELAY):return false
 	var phase:Dictionary=plan[int(row.phase)]
 	var path:Array=phase.get("path3d",[])
 	if row.has("route_leg"):
 		if path.is_empty() or not _numeric(row.route_leg,0,path.size()-1) or int(row.route_leg)!=float(row.route_leg):return false
 		if row.rest_owned and int(row.route_leg)!=path.size()-1:return false
 	elif row.size()!=3 or (not path.is_empty() and row.rest_owned):return false
+	if row.has("lamp_wait"):
+		if not row.has("route_leg") or not phase.get("lamp_stops",{}).has(int(row.route_leg)) or row.rest_owned or not _numeric(row.lamp_wait,0.,LampRound.PAUSE):return false
+		if float(row.lamp_wait)==0. and int(row.route_leg)!=path.size()-1:return false
+	if not row.keys().all(func(k):return k in ["phase","rest_owned","wake_delay","route_leg","lamp_wait"]):return false
 	return not row.rest_owned or phase.action=="REST"
 
 
@@ -36,6 +41,7 @@ static func restore(body:Node,row:Dictionary)->void:
 	else:
 		var normalized:Dictionary={"phase":int(row.phase),"rest_owned":bool(row.rest_owned),"wake_delay":float(row.wake_delay)}
 		if row.has("route_leg"):normalized.route_leg=int(row.route_leg)
+		if row.has("lamp_wait"):normalized.lamp_wait=float(row.lamp_wait)
 		body.set_meta(META,normalized)
 
 static func phase_for(plan:Array,minute:float)->int:
@@ -107,7 +113,7 @@ static func tick(world:Node,body:Node,spec:Dictionary,dt:float)->bool:
 		return false # imposed/manual or independent voluntary sleep wins
 	var route3d:Array=plan[phase].get("path3d",[])
 	if not route3d.is_empty():
-		return _tick_height_route(world,body,current,route3d,action,dt)
+		return _tick_height_route(world,body,current,route3d,action,dt,plan[phase].get("lamp_stops",{}))
 	if not body.motion.grounded or not is_equal_approx(body.motion.elevation,float(spec.height)):
 		_wake_owned(body,current)
 		_stop_drive(body)
@@ -141,7 +147,7 @@ static func tick(world:Node,body:Node,spec:Dictionary,dt:float)->bool:
 
 # Ordered actual XYZ goals share the patrol follower. A saved cursor is
 # meaningful (which authored place has been visited), unlike the graph cache.
-static func _tick_height_route(world:Node,body:Body,current:Dictionary,route:Array,action:String,dt:float)->bool:
+static func _tick_height_route(world:Node,body:Body,current:Dictionary,route:Array,action:String,dt:float,stops:Dictionary={})->bool:
 	if not body.motion.grounded:
 		_wake_owned(body,current)
 		_stop_drive(body)
@@ -152,7 +158,16 @@ static func _tick_height_route(world:Node,body:Body,current:Dictionary,route:Arr
 	if AutonomousRoute.arrived(body,goal):
 		AutonomousRoute.stop(body,DRIVE)
 		_drive(body,body.position)
+		if stops.has(leg):
+			if not current.has("lamp_wait"):current.lamp_wait=LampRound.PAUSE
+			var before:=float(current.lamp_wait)
+			if before>0.:
+				if body.world_motion_scale<=0. or not body._can_act() or body.ghost_phased or body.sink_remaining>0.:return true
+				current.lamp_wait=maxf(0.,before-dt*body.local_time_scale())
+				if float(current.lamp_wait)>0.:return true
+				LampRound.apply_visit(world,body,stops[leg])
 		if leg<route.size()-1:
+			current.erase("lamp_wait")
 			current.route_leg=leg+1
 			_wake_owned(body,current)
 		elif action=="REST" and float(current.wake_delay)<=0.:
