@@ -962,7 +962,18 @@ func sync_ambient_carrier_motion()->void:
 	for row:Array in ambient_carrier_views.values():
 		for assembly:Node2D in row:assembly.sync_motion(minute)
 
+# Input intent is transient. Never persist it in a world snapshot.
+var _landing_jump_until := -1
+
+func _landing_controls_free() -> bool:
+	return _can_use_scene_controls(true) and not actor.is_attached() and actor.world_motion_scale > 0.0 \
+		and _drag_id.is_empty() and not hud.bag_open and not hud.catalog_open \
+		and not notebook.has_focus_mode() and not remote.has_focus_mode() \
+		and not utility_artifacts.portals.takes_input() and not SwimControl.can_drive(actor)
+
 func _physics_process(dt: float) -> void:
+	var pending_jump := _landing_jump_until
+	_landing_jump_until = -1
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
 	if is_instance_valid(black_void) and black_void.active:
@@ -1073,6 +1084,11 @@ func _physics_process(dt: float) -> void:
 	# The approved blink artwork can indicate rest until a dedicated sleeping
 	# master is drawn. Personal observation remains its own mechanic.
 	moon.eyes_closed=not observer.luna_eyes_open or actor.get_parameter("asleep")
+	if pending_jump >= Engine.get_physics_frames() and _landing_controls_free():
+		if actor.motion.grounded:
+			actor.jump()
+		elif actor.motion.vertical_speed < 0.0:
+			_landing_jump_until = pending_jump
 	super._physics_process(dt)
 	if is_instance_valid(flute):
 		flute.tick(dt)
@@ -2228,7 +2244,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if key == KEY_SPACE and event.pressed and _can_use_scene_controls(actor.is_riding()) and _drag_id.is_empty():
+			_landing_jump_until = -1
 			apply_player_input(actor.direction, true)
+			get_viewport().set_input_as_handled()
+			return
+		if key == KEY_SPACE and event.pressed and actor.motion.vertical_speed < 0.0 and _landing_controls_free():
+			_landing_jump_until = Engine.get_physics_frames() + roundi(0.10 * Engine.physics_ticks_per_second)
 			get_viewport().set_input_as_handled()
 			return
 		if key==KEY_HOME and event.pressed and _target.is_empty():
@@ -2399,6 +2420,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	_landing_jump_until = -1
 	swim_control.clear()
 	bridge_hesitation.cancel()
 	if player_life.active():return
@@ -4121,6 +4143,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 # A discontinuous relocation must not count as footsteps or sweep loose
 # tools across the segment between the two endpoints.
 func reset_player_travel_trace() -> void:
+	_landing_jump_until = -1
 	bridge_hesitation.reset_trace()
 	player_life.clear_abyss()
 	if is_instance_valid(meta_host):meta_host.invalidate_frame_crossing()
