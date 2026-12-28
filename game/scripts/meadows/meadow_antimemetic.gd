@@ -5,6 +5,8 @@ const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const Dinosaur = preload("res://scripts/meadows/meadow_dinosaur_body.gd")
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
 const EMOT := "MEADOWS_AM_EMOT"
+const EMOT_SIZE:=1.3
+const EMOT_SPEED:=.6
 const MONOLITH := "MEADOWS_AM_MONOLITH"
 const EMOT_ART = preload("res://assets/meadows_slice/world/antimemetic/emot.webp")
 const STONE_ART = preload("res://assets/meadows_slice/world/antimemetic/monolith.webp")
@@ -27,6 +29,18 @@ class Inscription extends Node2D:
 func setup(owner: Node) -> void:
 	view = owner
 
+# The original meadow resident and authored Emots use one real form.
+# Restore/copy retain their existing record and never invoke this constructor.
+func spawn_emot(identity:String,point:Vector2,height:float)->Body:
+	var body:=view.spawn_entity({"id":identity,"category":"emot","label":"Эмот","material":"FABRIC"},point,height) as Body
+	if not is_instance_valid(body):return null
+	body.reparent(view.layer,true)
+	if not body.set_parameter("behavior_mode","WANDER") or not body.set_parameter("speed",EMOT_SPEED) or not body.set_parameter("size",EMOT_SIZE) or body.is_squeezed():
+		view.entities.unregister_entity(identity)
+		body.free()
+		return null
+	return body
+
 func ensure_residents() -> void:
 	for spec: Dictionary in [
 		{"id":EMOT,"category":"emot","label":"Эмот","material":"FABRIC","point":Vector2(973,350)},
@@ -35,15 +49,11 @@ func ensure_residents() -> void:
 		var body := view.entities.get_entity(spec.id) as Body
 		if body == null:
 			for offset: Vector2 in [Vector2.ZERO,Vector2(0,40),Vector2(-40,0),Vector2(0,-40)]:
-				body = view.spawn_entity(spec,spec.point+offset,0.0)
+				body = spawn_emot(spec.id,spec.point+offset,0.0) if spec.id==EMOT else view.spawn_entity(spec,spec.point+offset,0.0)
 				if body != null: break
 			if body == null: continue # Older crowded saves stay loadable; no eviction.
-			body.reparent(view.layer,true)
-			if spec.id == EMOT:
-				body.set_parameter("behavior_mode","WANDER")
-				body.set_parameter("speed",.6)
-				body.set_parameter("size",1.3)
-			else:
+			if spec.id != EMOT:
+				body.reparent(view.layer,true)
 				body.set_parameter("size",1.65)
 				body.set_parameter("mass",1000.0)
 				body.set_parameter("ai_enabled",false)
@@ -74,6 +84,13 @@ func mount(body: Body) -> void:
 		return
 	var is_emot:=body.record.category=="emot"
 	if not is_emot and body.entity_id!=MONOLITH:return
+	# Authored routes reuse the existing common scheduler. A migrated,
+	# captured or released resident keeps its own ID and never gets a
+	# second route or a new spawn merely because Luna can perceive it.
+	var authored:Dictionary=view.spatial.population.get(body.entity_id,{})
+	if is_emot and authored.get("form")=="emot" and (not authored.get("walk_route",[]).is_empty() or not authored.get("daily_schedule",[]).is_empty()):
+		view._ambient_patrols[body.entity_id]={"body":body,"kind":"emot","path":authored.path,"leg":1,"rest":.8,"rest_between_legs":1.3}
+
 	body.set_meta(&"antimemetic_physical",true)
 	body._marker.hide()
 	body.self_modulate.a = 0.0
@@ -131,7 +148,7 @@ func present(dt: float, view_enabled := true) -> void:
 		var seen := view_enabled and can_perceive(body)
 		body.visible = seen
 		if body.record.category=="emot":
-			var size := body.body_size/1.3
+			var size := body.body_size/EMOT_SIZE
 			var phase := sin(age*2.7)
 			art.position = Vector2(0,-(39.0+phase*4.5)*size-body.motion.elevation)
 			var art_scale := 66.0*size/art.texture.get_height()

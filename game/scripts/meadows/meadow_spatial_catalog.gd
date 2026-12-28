@@ -39,7 +39,8 @@ const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
-const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
+const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
+const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
 var population:Dictionary={}
 var flow_links:Dictionary={}
@@ -625,11 +626,11 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	var raw_height:Variant=row.get("height",0.0)
 	if not _number(raw_height,0.,180.):return {}
 	var height:=float(raw_height)
-	var size:=PropForms.initial_size(form)
+	var size:=EmotEcology.EMOT_SIZE if form=="emot" else PropForms.initial_size(form)
 	var radius:=Body.FOOT_RADIUS*size
 	var head:=Body.BODY_HEIGHT*size
 	if not _dry_anchor(region,at,height,maxf(CLEARANCE,radius+2.)):return {}
-	if category=="prop":
+	if category in ["prop","emot"]:
 		var blocks:Array[Dictionary]=[]
 		blocks.assign(region.get("slabs",[])+region.get("stair_steps",[]))
 		if not Body.clears_walls(at,height,radius,blocks,head):return {}
@@ -638,7 +639,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	for gate in region.gates:
 		if is_equal_approx(height,float(gate.height)) and at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
 	for other in others.values():
-		var other_size:=PropForms.initial_size(other.form)
+		var other_size:=EmotEcology.EMOT_SIZE if other.form=="emot" else PropForms.initial_size(other.form)
 		var separation:=maxf(BODY_SEPARATION,radius+Body.FOOT_RADIUS*other_size+2.)
 		if other.location==location and height<other.height+maxf(42.,Body.BODY_HEIGHT*other_size) and other.height<height+maxf(42.,head) and at.distance_to(other.point)<separation:return {}
 	var path:Array=[at,at]
@@ -663,9 +664,9 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		if not _route_spacing(swim_route,true):return {}
 	if row.has("patrol"):
 		var raw:Variant=row.patrol
-		if form not in ["fox","turtle"] or not raw is Array or raw.is_empty() or raw.size()>16:return {}
-		# Explicit XYZ targets opt into common physical routing for either
-		# species. Legacy planar turtle routes retain their exact contract.
+		if form not in ["fox","turtle","emot"] or not raw is Array or raw.is_empty() or raw.size()>16:return {}
+		# Explicit XYZ targets use one common physical route. Legacy
+		# planar turtle routes retain their exact contract.
 		if raw[0] is Array and raw[0].size()==3:
 			walk_route=_walk_points(raw,region)
 			if walk_route.is_empty():return {}
@@ -697,7 +698,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var event:Dictionary=events[event_id]
 		raw_schedule=[{"at":event.start,"action":"WAIT","path":visit.get("path")},{"at":event.end,"action":"WANDER"}]
 		raw_schedule.sort_custom(func(a,b):return a.at<b.at)
-	if not raw_schedule is Array or raw_schedule.size()>8 or (not raw_schedule.is_empty() and form not in ["fox","turtle"]):return {}
+	if not raw_schedule is Array or raw_schedule.size()>8 or (not raw_schedule.is_empty() and form not in ["fox","turtle","emot"]):return {}
 	var schedule:Array=[]
 	var last:=-1
 	for moment in raw_schedule:

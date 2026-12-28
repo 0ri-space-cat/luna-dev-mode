@@ -404,6 +404,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
 		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
 		var authored:Dictionary=w.spatial.population.get(row.id,{})
+		if not authored.is_empty() and (authored.form=="emot" or row.category=="emot") and authored.category!=row.category:return false
 		if not authored.is_empty() and PropForms.known(authored.form):
 			if row.category!="prop" or row.get("prop_form")!=authored.form:return false
 		if row.category=="prop" and row.id.begins_with(w.DuplicationLake.COPY_PREFIX) and not row.has("prop_form"):return false

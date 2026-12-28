@@ -287,6 +287,7 @@ func _release(target: Body, spot: Vector2, height: float,source:Dictionary={}) -
 	target.apply_placement_headroom(head)
 	target._sync_projection()
 	target.set_stowed(false)
+	if target.has_meta(&"antimemetic_physical"):view.utility_artifacts.antimemetic.present(0.0)
 	if target.begin_loaf_rebound(was_squeezed):
 		var art:Sprite2D=view._visual_for_target(target.entity_id)
 		if is_instance_valid(art) and art.has_method("sync_capsule_release_pose"):art.sync_capsule_release_pose()

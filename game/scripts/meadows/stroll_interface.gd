@@ -596,6 +596,9 @@ func _mount_authored_population()->bool:
 					if kind=="turtle":body.set_parameter("size",.8)
 					var art:=_add_fauna_visual(body,kind)
 					fire.track_body(body,art)
+			"emot":
+				body=utility_artifacts.antimemetic.spawn_emot(spec.id,spec.point,spec.height)
+				if is_instance_valid(body):utility_artifacts.antimemetic.mount(body)
 			"donut","rainbow_donut","healing_potion","color_potion":
 				body=create_meadow_consumable(spec.id,{"donut":"DONUT","rainbow_donut":"RAINBOW_DONUT","healing_potion":"ALC-R12","color_potion":"COLOR_VIAL"}[spec.form],spec.point,spec.height,-1,spec.dose)
 			_:
@@ -916,8 +919,8 @@ func _tick_demo_fauna(dt: float) -> void:
 		if not spec.get("walk_route",[]).is_empty():
 			autonomous_routes.tick_patrol(body,spec,dt,DailySchedule._can_schedule(body,spec) and not body.get_parameter("asleep") and not body.has_meta(&"temporal_discrete") and body.world_motion_scale>0.)
 			continue
-		if body is FoxBody:
-			continue # The fox body owns its species behavior outside a schedule.
+		if body is FoxBody or body.record.category=="emot":
+			continue # These bodies own their ordinary wandering outside authored intent.
 		if body.get_meta(&"meadow_foreign_patrol",false):
 			body.autonomous_destination=Vector2.INF
 			continue
@@ -2458,6 +2461,7 @@ func world_hit(point: Vector2) -> String:
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
 		if body == actor or body.stowed or not body.visible: continue
+		if body.has_meta(&"antimemetic_physical") and (not is_instance_valid(utility_artifacts) or not utility_artifacts.antimemetic.can_perceive(body)):continue
 		var art := _visual_for_target(id)
 		if is_instance_valid(art) and (art.get_global_transform_with_canvas()*art.get_rect()).has_point(point):
 			return id
@@ -4245,6 +4249,7 @@ func _wand_edit_reach(target: EntityBody) -> float:
 func _hack_body_visible(body: EntityBody) -> bool:
 	if not is_instance_valid(body) or body == actor or body.stowed or not body.is_visible_in_tree() or body.has_meta(&"antimemetic_fixed"):
 		return false
+	if body.has_meta(&"antimemetic_physical") and (not is_instance_valid(utility_artifacts) or not utility_artifacts.antimemetic.can_perceive(body)):return false
 	# A loose prop can keep its physics body while its sprite is hidden.
 	if body.has_meta(&"loose_art"):
 		var art := body.get_meta(&"loose_art") as Sprite2D
@@ -4376,7 +4381,10 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			if icon != null:
 				relation_icons[key] = icon
 		schema["relation_icons"] = relation_icons
-	if _ambient_patrols.has(body.entity_id):
+	if body.record.category=="emot":
+		var emot_art:=_visual_for_target(body.entity_id)
+		if is_instance_valid(emot_art):schema["portrait"]=emot_art.texture
+	elif _ambient_patrols.has(body.entity_id):
 		schema["portrait"] = FOX_PORTRAIT if body.record.category == "fox" else TURTLE_CELS[0]
 		schema["subtitle"] = "Луговая фауна"
 	elif _inventory_bodies.has(body.entity_id):
