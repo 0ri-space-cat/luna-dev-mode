@@ -110,7 +110,47 @@ func _test():
 	if u.capsule.occupied():assert(w.entities.get_entity(u.capsule.body.entity_id)==u.capsule.body and u.capsule.body.stowed)
 	print("ENSEMBLE DETAILS puddles ",puddles_seen," ball_path ",ball_path," moved food ",moved_food," body air ",air_body," wand panels ",saw_window," captured/released ",captured,"/",released)
 	assert(w.pause_world.mode.is_empty() and not w.editor.visible and w.hud.active_tool()=="scanner")
-	print("PASS F6 RIFT NATURAL CHAOS: unforced independent actions from ",distinct," tools / ",count," real commits")
+	# The eight independent leases share one full state. Wait for a real
+	# transaction boundary, not a reset/forced stop, then round-trip the
+	# mixed world while the sources retain their active timers and phases.
+	for i in hz*8:
+		if w._profile_quiet():break
+		await physics_frame
+	assert(w._profile_quiet(),"No safe mixed checkpoint")
+	var before:Dictionary=Profile.make(w)
+	var old_ids:Array=w.entities.list_ids()
+	assert(w.save_meadow_profile(),"Mixed chaos snapshot rejected")
+	if hz==30:
+		# The real run drives a donut close to the oblique native rim. Its
+		# legal checkpoint must load, but an otherwise identical counterfeit
+		# with the physical footprint intersecting that rim must not.
+		var bad:Dictionary=JSON.parse_string(JSON.stringify(before,"",true,true))
+		for state:Dictionary in bad.world.entities:
+			if state.id!="CHAOS_DONUT_1":continue
+			state.position=[5042.,694.]
+			state.motion.grounded=false
+			state.motion.elevation=0.
+			state.motion.vertical_speed=0.
+		assert(not Profile._preflight(w,bad,host.profile_path),"Intersecting native contour accepted")
+	assert(Profile.load_scene(host,host.profile_path))
+	host=current_scene
+	w=host.world
+	u=w.utility_artifacts
+	assert(w.entities.list_ids()==old_ids and w.hud.active_tool()=="scanner")
+	for state:Dictionary in before.world.entities:
+		if state.id!="CHAOS_DONUT_1":continue
+		var restored:Node=w.entities.get_entity(state.id)
+		assert(restored.position.distance_to(Vector2(state.position[0],state.position[1]))<.001)
+		assert(restored._impulse_velocity.distance_to(Vector2(state.dynamics.impulse_velocity[0],state.dynamics.impulse_velocity[1]))<.001)
+	assert(w.rift.states.size()==before.rift_states.size() and w.rift.puddles.rows.size()==before.potion_puddles.size())
+	for key:String in before.rift_states:
+		assert(JSON.parse_string(JSON.stringify(w.rift.states[key],"",true,true))==JSON.parse_string(JSON.stringify(before.rift_states[key],"",true,true)),key)
+	for id:String in placements:assert(not w.tool_is_carried(id))
+	if not before.capsule.is_empty():
+		assert(u.capsule.occupied() and u.capsule.body.entity_id==before.capsule and u.capsule.body.stowed)
+	await frames(4.)
+	assert(not w.rift.actions.is_empty() and w.pause_world.mode.is_empty())
+	print("PASS F6 RIFT NATURAL CHAOS: unforced independent actions from ",distinct," tools / ",count," real commits; mixed profile and resumed actions")
 	host.queue_free()
 	await process_frame
 	quit()

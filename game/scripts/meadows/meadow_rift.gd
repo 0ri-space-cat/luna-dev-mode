@@ -763,7 +763,7 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary","mia-lab","wand","wand-copy","remote","laptop","catalog","scanner","stamp","flute"]
 	if not world.player_is_present() or not world._profile_quiet(false,false,false,false,independent) or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
 	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
-	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism","catalog","laptop","wand","wand-copy","scanner","stamp","flute","remote"])
+	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism","catalog","laptop","wand","wand-copy","scanner","stamp","flute","remote","mia-lab"])
 	# Physical ground emitters keep acting during a jump and a normal open
 	# bag; only a true modal/transaction or a different screen prevents them.
 	if not source.is_empty():return _ground_pulse(id,row,source)
@@ -901,6 +901,12 @@ func _lab_chaos(row:Dictionary,source:Dictionary={},phase:=-1)->bool:
 			height=body.motion.elevation
 			var direction:Vector2=Vector2.from_angle(_rand(row)*TAU)
 			point=body.position+Vector2(direction.x,direction.y*Puddles.ELONGATION)*lerpf(36.,49.,_rand(row))
+		# A corrupted lab tossed by the compass or gravity gun is still
+		# an active loose tool. Choose a real landing support, not its
+		# temporary airborne elevation (or that of a flying target).
+		# A floor-bound lab keeps the existing same-level preference.
+		if source.get("in_flight",false) or not world.actor.motion._has_support(point,height,world._decks,true):
+			height=world.spatial.top_height(point)
 		if source.is_empty():
 			if not world._can_drop_at(world.actor,point,height) or world._spawn_is_occupied(point,height):continue
 		elif not ground_drop_safe(source,point,height):continue

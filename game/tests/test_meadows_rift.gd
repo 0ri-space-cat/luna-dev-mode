@@ -62,6 +62,7 @@ func _test():
 	current_scene=host
 	await frames(.3)
 	w=host.world
+	w.rift._rng.seed=712903
 	assert(w.spatial.rifts.size()==1)
 	assert(Travel.move_to_address(w,w.actor,Region))
 	w.cam.position_smoothing_enabled=false
@@ -76,6 +77,16 @@ func _test():
 	assert(w.rift.actions.get(Rift.tool_key("compass"),0)>0)
 	print("COMPASS ",compass_before," -> ",w.utility_artifacts.gravity_index)
 	assert(w.hud.activate_tool("wand"))
+	# The real compass may finish the preceding five-second interval in
+	# mid-lift. Selecting the wand ends the field but cannot teleport Luna
+	# onto the ground. Wait for the ordinary physical landing before the
+	# next actual pointer gesture; the separate ensemble covers overlaps.
+	for i in hz*4:
+		if w._can_use_scene_controls():break
+		await physics_frame
+	assert(w._can_use_scene_controls())
+	await frames(.15)
+	w.cam.force_update_scroll()
 	await dip(w.hud.tool_center(),"wand",true)
 	assert(w.tool_is_carried("wand"))
 	var donuts:int=w.backpack.items.find("")

@@ -111,7 +111,30 @@ func _test():
 	await frames(9.)
 	assert(w.rift.puddles.rows.is_empty())
 	assert(is_instance_valid(w.entities.get_entity("QA_ORDINARY_VIAL")))
-	print("PASS F6 RIFT LAB: four actual vials land and disappear; physical liquid, color/rainbow contact, no repeated dose, validated saved state, expiry")
+	# Regression: the real impulse used by a nearby corrupted gravity gun
+	# lifts the loose lab. It must still release an actual vial onto a dry
+	# support during flight, not wait indefinitely for its own landing.
+	await drop("mia-lab")
+	u=w.utility_artifacts
+	var start:int=u.brewing._serial
+	assert(w.loose_tools.push(w,"mia-lab",Vector2.ZERO,180.))
+	await frames(.15)
+	assert(w.rift.ground_source("mia-lab").is_empty())
+	assert(w.rift.ground_source("mia-lab",true).get("in_flight",false))
+	arm("mia-lab",4719)
+	for i in hz:
+		await physics_frame
+		if u.brewing._serial>start:break
+	assert(u.brewing._serial==start+1 and not w._showcase_ground["mia-lab"].drop.grounded)
+	var vial_id:="BREWED_VIAL_%d"%(start+1)
+	assert(w._pending_item_landings.has(vial_id))
+	w.rift.states[Rift.tool_key("mia-lab")].delay=5.
+	await frames(1.7)
+	assert(not is_instance_valid(w.entities.get_entity(vial_id)))
+	var pool:Dictionary=w.rift.puddles.rows.get("PUDDLE_"+vial_id,{})
+	assert(not pool.is_empty() and w.rift.puddles._supported(Puddles.point(pool.point),pool.height,pool.location))
+	assert(w.save_meadow_profile())
+	print("PASS F6 RIFT LAB: four actual vials land and disappear; physical liquid, color/rainbow contact, no repeated dose, validated saved state, expiry, airborne source creates real puddle")
 	current_scene.queue_free()
 	await process_frame
 	quit()

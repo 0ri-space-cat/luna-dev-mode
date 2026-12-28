@@ -211,8 +211,32 @@ func _entity_limit()->int:
 func _intersects_wall(point:Vector2,elevation:float)->bool:
 	return not EntityBody.clears_walls(point,elevation,EntityBody.FOOT_RADIUS,_walls)
 
+# Saved bodies use the same smooth native perimeter that moved them.
+# The eight-pixel outside bands are conservative ray/placement samples,
+# not the actual collision shape. Near an oblique boundary they can
+# overlap a perfectly legal resting or moving footprint.
+func _saved_perimeter_clear(point:Vector2,height:float,radius:float,grounded:bool)->bool:
+	var location:=spatial.address_at(point)
+	var region:Dictionary=spatial.regions.get(location,{})
+	if region.is_empty():return false
+	var segments:PackedVector2Array=region.get("segments",PackedVector2Array())
+	if segments.is_empty() or height>=Ground.WALL_HEIGHT:return true
+	if not spatial.contains(point) and (grounded or not spatial.is_abyss_at(location,point)):return false
+	for i in range(0,segments.size(),2):
+		if point.distance_to(Geometry2D.get_closest_point_to_segment(point,segments[i],segments[i+1]))<radius-.01:return false
+	return true
+
 func _restore_body_state(candidate:ElevationBody,row:Dictionary)->bool:
-	if not super._restore_body_state(candidate,row):return false
+	# Keep every real internal wall/slab and all the existing motion,
+	# support and water validators. Replace only the approximation during
+	# candidate restore; the original wall array remains the runtime one.
+	var all_walls:Array[Dictionary]=candidate.walls
+	candidate.walls=all_walls.filter(func(wall):return not wall.get("native_boundary_band",false))
+	var accepted:=super._restore_body_state(candidate,row)
+	candidate.walls=all_walls
+	if not accepted:return false
+	var anchor:Vector2=candidate.motion._safe_position
+	if not _saved_perimeter_clear(candidate.position,candidate.motion.elevation,candidate.foot_radius(),candidate.motion.grounded) or not _saved_perimeter_clear(anchor,candidate.motion._safe_elevation,candidate.foot_radius(),true):return false
 	if candidate.motion.elevation>=-.01:return true
 	var region:Dictionary=spatial.regions.get(_entity_location(candidate.position),{})
 	if region.get("basins",[]).is_empty() or not spatial.contains(candidate.position):return true
