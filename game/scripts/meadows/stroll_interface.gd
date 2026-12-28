@@ -599,6 +599,9 @@ func _mount_authored_population()->bool:
 			"emot":
 				body=utility_artifacts.antimemetic.spawn_emot(spec.id,spec.point,spec.height)
 				if is_instance_valid(body):utility_artifacts.antimemetic.mount(body)
+			"antimemetic_monolith":
+				body=utility_artifacts.antimemetic.spawn_monolith(spec.id,spec.point,spec.height,spec.inscription)
+				if is_instance_valid(body):utility_artifacts.antimemetic.mount(body)
 			"donut","rainbow_donut","healing_potion","color_potion":
 				body=create_meadow_consumable(spec.id,{"donut":"DONUT","rainbow_donut":"RAINBOW_DONUT","healing_potion":"ALC-R12","color_potion":"COLOR_VIAL"}[spec.form],spec.point,spec.height,-1,spec.dose)
 			_:

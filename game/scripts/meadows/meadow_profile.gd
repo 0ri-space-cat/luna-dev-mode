@@ -405,6 +405,17 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
 		var authored:Dictionary=w.spatial.population.get(row.id,{})
 		if not authored.is_empty() and (authored.form=="emot" or row.category=="emot") and authored.category!=row.category:return false
+		if authored.get("form")==u.antimemetic.MONOLITH_FORM:
+			if row.category!="prop" or row.get("material")!="STONE" or row.stowed or row.has("prop_form"):return false
+			# Fixed authoring geometry and inscription cannot be changed by
+			# a save or a different location. The catalog is the source.
+			if not point(row.get("position")).is_equal_approx(authored.point) or row.get("location_id")!=authored.location:return false
+			if not row.get("motion") is Dictionary or not number(row.motion.get("elevation"),authored.height-.001,authored.height+.001) or row.motion.get("grounded")!=true:return false
+			if not row.get("movement") is Dictionary or not number(row.movement.get("size"),u.antimemetic.monolith_size(authored.inscription)-.001,u.antimemetic.monolith_size(authored.inscription)+.001):return false
+			if not row.get("dynamics") is Dictionary or not number(row.dynamics.get("mass"),u.antimemetic.MONOLITH_MASS-.001,u.antimemetic.MONOLITH_MASS+.001):return false
+			if not row.get("attachment") is Dictionary or row.attachment.get("pickable")!=false or row.attachment.get("rideable")!=false or row.attachment.get("carrier_id")!="":return false
+			if not row.get("control") is Dictionary or row.control.get("ai_enabled")!=false or row.control.get("control_source")!="NONE":return false
+			if not row.get("life") is Dictionary or row.life.get("alive")!=false or row.life.get("asleep")!=false:return false
 		if not authored.is_empty() and PropForms.known(authored.form):
 			if row.category!="prop" or row.get("prop_form")!=authored.form:return false
 		if row.category=="prop" and row.id.begins_with(w.DuplicationLake.COPY_PREFIX) and not row.has("prop_form"):return false
@@ -467,11 +478,11 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not ids.has(d.capsule) or pocket.has(d.capsule): return false
 		var pet: Dictionary = ids[d.capsule]
 		if not pet.stowed or not Capsule.supports_kind(pet.category) or not pet.get("life") is Dictionary or pet.life.get("alive") != true: return false
-		if d.capsule == w.utility_artifacts.antimemetic.MONOLITH: return false
+		if u.antimemetic.is_monolith_id(d.capsule): return false
 		pocket[d.capsule]=true
 	for id in ids:
 		var transiting:bool=not ids[id].get("flow_transit",{}).is_empty()
-		if transiting and (pocket.has(id) or id=="MAP" or id in [w.Fire.WOOD,w.Fire.STONE,u.antimemetic.MONOLITH]):return false
+		if transiting and (pocket.has(id) or id=="MAP" or id in [w.Fire.WOOD,w.Fire.STONE] or u.antimemetic.is_monolith_id(id)):return false
 		if ids[id].stowed!=(pocket.has(id) or transiting) and not (id=="MAP" and ids[id].category=="prop" and ids[id].stowed):return false
 	if d.favorites.size()!=8 or not d.tool in w.hud.available_tools: return false
 	for id in d.favorites:
@@ -609,7 +620,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if id!=w.ENTITY_ID:
 			if w.DuplicationLake.is_clone_id(id) and b.record.category=="player":
 				w.duplication_lake.mount_hero(b)
-			elif b.record.category in ["emot","emot_giant"] or id==u.antimemetic.MONOLITH:
+			elif b.record.category in ["emot","emot_giant"] or u.antimemetic.is_monolith_id(id):
 				u.antimemetic.mount(b)
 			elif id==Lamp.LAMP_ID or row.get("prop_form","")=="lamp":
 				if row.has("prop_form"):b.set_meta(PropForms.META,row.prop_form)

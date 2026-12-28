@@ -41,7 +41,7 @@ const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
 const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
-const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
+const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","antimemetic_monolith":"prop","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
 var population:Dictionary={}
 var flow_links:Dictionary={}
@@ -384,8 +384,11 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for body in authored:
 			var spec:=_resident(body,region,entries,residents,id,prepared_phenomena)
 			if spec.is_empty():return _fail("Invalid authored body "+str(body.get("id")))
+			var clearance:=CLEARANCE
+			if spec.form==EmotEcology.MONOLITH_FORM:
+				clearance=maxf(clearance,Body.FOOT_RADIUS*_resident_size(spec.form,spec.inscription)+2.)
 			for barrier:Dictionary in region.natural_barriers+region.observation_gates:
-				if float(spec.height)<barrier.height and barrier.bounds.grow(CLEARANCE).has_point(spec.point):return _fail("Conditional barrier overlaps authored resident "+spec.id)
+				if float(spec.height)<barrier.height and barrier.bounds.grow(clearance).has_point(spec.point):return _fail("Conditional barrier overlaps authored resident "+spec.id)
 			residents[spec.id]=spec
 		prepared[id]=region
 	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
@@ -611,12 +614,17 @@ func observation_gate_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol","swim_journey"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol","swim_journey","inscription"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
 	if not form is String or (not AUTHORED_FORMS.has(form) and not PropForms.known(form)):return {}
 	var category:String="prop" if PropForms.known(form) else AUTHORED_FORMS[form]
+	var inscription:Variant=row.get("inscription","")
+	if form==EmotEcology.MONOLITH_FORM:
+		if not EmotEcology.valid_inscription(inscription) or not row.keys().all(func(k):return k in ["id","form","point","height","inscription"]):return {}
+		if inscription==EmotEcology.ALPHABET_KEY and others.values().any(func(b):return b.get("inscription")==EmotEcology.ALPHABET_KEY):return {}
+	elif row.has("inscription"):return {}
 	if row.has("glow_enabled") and (form!="lamp" or not row.glow_enabled is bool):return {}
 	var seat:Variant=row.get("seat",{})
 	if not seat is Dictionary:return {}
@@ -631,7 +639,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	var raw_height:Variant=row.get("height",0.0)
 	if not _number(raw_height,0.,180.):return {}
 	var height:=float(raw_height)
-	var size:=EmotEcology.EMOT_SIZE if form=="emot" else PropForms.initial_size(form)
+	var size:=_resident_size(form,inscription)
 	var radius:=Body.FOOT_RADIUS*size
 	var head:=Body.BODY_HEIGHT*size
 	if not _dry_anchor(region,at,height,maxf(CLEARANCE,radius+2.)):return {}
@@ -644,7 +652,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	for gate in region.gates:
 		if is_equal_approx(height,float(gate.height)) and at.distance_to(gate.point)<ENTRY_CLEARANCE:return {}
 	for other in others.values():
-		var other_size:=EmotEcology.EMOT_SIZE if other.form=="emot" else PropForms.initial_size(other.form)
+		var other_size:=_resident_size(other.form,other.get("inscription",""))
 		var separation:=maxf(BODY_SEPARATION,radius+Body.FOOT_RADIUS*other_size+2.)
 		if other.location==location and height<other.height+maxf(42.,Body.BODY_HEIGHT*other_size) and other.height<height+maxf(42.,head) and at.distance_to(other.point)<separation:return {}
 	var path:Array=[at,at]
@@ -737,7 +745,14 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
 		schedule.append(phase)
-	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"journey_raw":journey,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+	var result:Dictionary={"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"journey_raw":journey,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+	if form==EmotEcology.MONOLITH_FORM:result.inscription=inscription
+	return result
+
+static func _resident_size(form:String,inscription:String="")->float:
+	if form=="emot":return EmotEcology.EMOT_SIZE
+	if form==EmotEcology.MONOLITH_FORM:return EmotEcology.monolith_size(inscription)
+	return PropForms.initial_size(form)
 
 # Per-form authored saddle dimensions, independent of the ability bank.
 # The same finite values are used by the existing attachment snapshot.
