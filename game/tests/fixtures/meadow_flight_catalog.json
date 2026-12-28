@@ -1,0 +1,253 @@
+{
+  "locations": [
+    {
+      "id": "ET_MEADOWS_ART_TEST",
+      "scene": "res://scenes/meadows/stroll_entry.tscn",
+      "entries": {
+        "entry": [
+          240,
+          440
+        ],
+        "from_east": [
+          1035,
+          394
+        ],
+        "from_lake": [
+          1110,
+          345
+        ],
+        "from_template": [
+          430,
+          450
+        ]
+      },
+      "display_name": "Большие луга",
+      "reveal_address": true,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "MEADOW",
+        "gates": [
+          {
+            "door": "MEADOWS_LAKE_GATE",
+            "point": [
+              1180,
+              335
+            ],
+            "entry": "entry"
+          },
+          {
+            "door": "QA_TEMPLATE_ENTER",
+            "point": [
+              420,
+              440
+            ],
+            "entry": "entry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ET_DUPLICATION_LAKE_TEST",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          2310,
+          665
+        ]
+      },
+      "display_name": "Озеро дубликатов",
+      "reveal_address": true,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "LAKE",
+        "gates": [
+          {
+            "door": "LAKE_MEADOWS_GATE",
+            "point": [
+              2265,
+              680
+            ],
+            "entry": "from_lake"
+          }
+        ]
+      }
+    },
+    {
+      "id": "MEADOWS_DOOR_TEST_SESSION",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          4329,
+          4280
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      }
+    },
+    {
+      "id": "QA_SPATIAL_TEMPLATE",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          5000,
+          480
+        ],
+        "roof": [
+          5460,
+          400
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          4800,
+          0,
+          1200,
+          820
+        ],
+        "outline": [
+          [
+            4880,
+            285
+          ],
+          [
+            5840,
+            285
+          ],
+          [
+            5890,
+            720
+          ],
+          [
+            4960,
+            720
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "water": [
+          {
+            "bounds": [
+              5550,
+              550,
+              100,
+              70
+            ],
+            "bottom": -50,
+            "surface": 15,
+            "flow": [
+              20,
+              0
+            ],
+            "drag": 1.5
+          }
+        ],
+        "gates": [
+          {
+            "door": "QA_TEMPLATE_RETURN",
+            "point": [
+              5060,
+              480
+            ],
+            "entry": "from_template"
+          }
+        ],
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          5390,
+          490
+        ],
+        "slabs": [
+          {
+            "bounds": [
+              5370,
+              350,
+              170,
+              120
+            ],
+            "bottom": 52,
+            "top": 72
+          }
+        ],
+        "entry_heights": {
+          "roof": 72
+        },
+        "terraces": [
+          {
+            "bounds": [
+              5190,
+              445,
+              100,
+              225
+            ],
+            "height": 90
+          }
+        ],
+        "platforms": [
+          {
+            "bounds": [
+              5630,
+              365,
+              130,
+              100
+            ],
+            "height": 54
+          }
+        ]
+      },
+      "entities": [
+        {
+          "id": "LEVEL_FLIGHT_FOX",
+          "form": "fox",
+          "point": [
+            5040,
+            565
+          ]
+        },
+        {
+          "id": "LEVEL_FLIGHT_TURTLE",
+          "form": "turtle",
+          "point": [
+            5470,
+            405
+          ]
+        }
+      ]
+    }
+  ],
+  "doors": [
+    {
+      "id": "MEADOWS_LAKE_GATE",
+      "destination": "ET_DUPLICATION_LAKE_TEST"
+    },
+    {
+      "id": "LAKE_MEADOWS_GATE",
+      "destination": "ET_MEADOWS_ART_TEST"
+    },
+    {
+      "id": "LUNA_ROOM_DOOR",
+      "destination": "MEADOWS_DOOR_TEST_SESSION"
+    },
+    {
+      "id": "QA_TEMPLATE_ENTER",
+      "destination": "QA_SPATIAL_TEMPLATE"
+    },
+    {
+      "id": "QA_TEMPLATE_RETURN",
+      "destination": "ET_MEADOWS_ART_TEST"
+    }
+  ]
+}

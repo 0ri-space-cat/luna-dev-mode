@@ -43,6 +43,8 @@ const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd"
 var autonomous_routes:=AutonomousRoute.new()
 const DirectedRoute=preload("res://scripts/meadows/meadow_directed_route.gd")
 var directed_routes:=DirectedRoute.new()
+const VolumeDrive=preload("res://scripts/meadows/meadow_volume_drive.gd")
+var volume_drive:=VolumeDrive.new()
 const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
@@ -567,6 +569,7 @@ func _ready() -> void:
 			return
 	autonomous_routes.setup(self)
 	directed_routes.setup(self)
+	volume_drive.setup(self)
 	if not _mount_authored_population():
 		push_error("F6 authored population could not be mounted")
 		set_physics_process(false)
@@ -818,6 +821,8 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	body.terminal_fall_handler=player_life.terminal_fall
 	if body is EntityBody:
 		body.directed_navigation_provider=directed_routes.drive
+		body.volumetric_drive_provider=volume_drive.tick
+		body.volumetric_release_provider=volume_drive.release
 		body.directed_height_region=directed_routes.enabled
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
@@ -832,6 +837,7 @@ func _fauna_location_after_respawn(_identity:String,body:Fauna)->void:
 	if is_instance_valid(utility_artifacts):utility_artifacts.portals.forget_traveler(body)
 
 func sync_location_recovery(body:EntityBody)->void:
+	volume_drive.release(body)
 	var at:Vector2=body.motion._safe_position
 	var height:float=body.motion._safe_elevation
 	if _entity_location(at)==body.location_id and body.motion._has_support(at,height,_decks,true) and body._is_dry(at,height) and body.fits_walls_at(at,height,body.foot_radius()):

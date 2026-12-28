@@ -305,6 +305,12 @@ func _physics_process(dt: float) -> void:
 		return
 	if not body.get_parameter("alive") or body.get_parameter("asleep") or float(body.get_meta("window_stagger",0.0))>0.0:
 		frame_idx = 3
+	elif not body.motion.grounded and body.has_meta(&"meadow_volume_drive") and body.get_parameter("ai_enabled") and body.can_fly():
+		# A sustained flight holds a real existing pose rather than walking
+		# in midair in response to every tiny altitude correction.
+		pose="flight"
+		frame_idx=0
+		if absf(travel.x)>.08:_facing=travel.x<0
 	elif travel.length() > .17:
 		var previous_step := floori(gait / step_distance) % 4
 		gait += travel.length()
@@ -575,6 +581,12 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		index = 0
 		eyelid = .86
 		force = .22
+	elif not body.motion.grounded and body.has_meta(&"meadow_volume_drive") and body.get_parameter("ai_enabled") and body.can_fly():
+		# Stable approved airborne cel: the wing feedback may alternate
+		# thrust each fixed tick, not visual leap/land each tick.
+		pose="flight"
+		index=2
+		force=.40
 	elif not body.motion.grounded:
 		pose = "leap" if body.motion.vertical_speed > 0 else "land"
 		index = 2 if body.motion.vertical_speed > 0 else 1

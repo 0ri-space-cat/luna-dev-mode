@@ -16,7 +16,7 @@ func setup(owner:Node)->void:world=owner
 func enabled(body:Body)->bool:
 	if world==null:return false
 	var region:Dictionary=world.spatial.regions.get(body.location_id,{})
-	return not region.get("stair_runs",[]).is_empty() or not region.get("ramp_runs",[]).is_empty()
+	return not region.get("stair_runs",[]).is_empty() or not region.get("ramp_runs",[]).is_empty() or world.volume_drive.enabled(body)
 
 func _at(body:Body)->Vector3:return Route.at(body)
 
@@ -69,7 +69,11 @@ func _candidates(nav:Nav,body:Body,target:Vector3,mode:String,gap:float,minimum:
 	return result
 
 func drive(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
-	if not enabled(body):
+	if body.has_meta(&"meadow_volume_query"):
+		_clear(body)
+		return world.volume_drive.drive(body,mode,raw_target,dt)
+	var region:Dictionary=world.spatial.regions.get(body.location_id,{})
+	if region.get("stair_runs",[]).is_empty() and region.get("ramp_runs",[]).is_empty():
 		_clear(body)
 		return null # Legacy flat scenes retain their ordinary AI.
 	var target:=raw_target as Body

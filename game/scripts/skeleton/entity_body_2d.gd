@@ -34,6 +34,9 @@ var world_registry
 var navigation = null
 # Default empty: only the F6 host installs this optional directed route law.
 var directed_navigation_provider: Callable
+# Optional F6 physical XYZ intent. No behavior changes in Adventure.
+var volumetric_drive_provider: Callable
+var volumetric_release_provider: Callable
 var directed_height_region: Callable
 
 var record: EntityRecord
@@ -901,6 +904,7 @@ func _thrust_acceleration() -> float:
 func can_fly() -> bool:
 	if has_potion_flight() or temporary_ability == "FLY" or super.can_fly():
 		return true
+	if motion.fast_stationary:return record.has_enabled_ability_instance("FLY")
 	for entry in record.get_component("ABILITY_SET").get("instances", {}).values():
 		if entry["enabled"] and entry["ability_id"] == "FLY":
 			return true
@@ -942,6 +946,7 @@ func attachment_snapshot() -> Dictionary:
 
 
 func _stop_active_motion() -> void:
+	if volumetric_release_provider.is_valid() and has_meta(&"meadow_volume_drive"):volumetric_release_provider.call(self)
 	direction = Vector2.ZERO
 	thrust_requested = false
 	swim_intent = 0.0
@@ -1085,7 +1090,12 @@ func _step_world_motion(delta: float) -> void:
 					separation = 10.0
 			direction = _approach_on_support(follow_goal,separation)
 	elif get_parameter("ai_enabled"):
-		if can_fly() and autonomous_flight_target.is_finite() and not magic_illusion_target.is_finite():
+		var volume:Variant=null
+		if volumetric_drive_provider.is_valid() and (has_meta(&"meadow_volume_drive") or can_fly()):
+			volume=volumetric_drive_provider.call(self,delta)
+		if volume is Vector2:
+			direction=volume
+		elif can_fly() and autonomous_flight_target.is_finite() and not magic_illusion_target.is_finite():
 			var offset := Vector2(autonomous_flight_target.x, autonomous_flight_target.y) - position
 			direction = (offset / 45.0).limit_length(0.35)
 			thrust_requested = motion.elevation + motion.vertical_speed * 0.18 < autonomous_flight_target.z

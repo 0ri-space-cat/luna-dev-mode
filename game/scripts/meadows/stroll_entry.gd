@@ -189,6 +189,11 @@ func _entity_limit()->int:
 	return MAX_ENTITIES+spatial.population.size()
 
 
+# The old flat spawn precheck treated every raised slab as a solid
+# column down to the ground. F6 uses its actual finite lower face.
+func _intersects_wall(point:Vector2,elevation:float)->bool:
+	return not EntityBody.clears_walls(point,elevation,EntityBody.FOOT_RADIUS,_walls)
+
 func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
 	return spatial.contains(point) and super._spawn_on_support(body, point, height)
 
