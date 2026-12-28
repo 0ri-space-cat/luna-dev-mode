@@ -349,6 +349,7 @@ func _ready() -> void:
 	if developer_demo and (qa_breakable_enabled or "--qa-breakable" in OS.get_cmdline_user_args()):
 		breakable_terrain.register_rock("MEADOW_BREAKABLE_TEST",LevelID,Rect2(680,380,54,30),preload("res://assets/meadows_slice/ui/remote/props/stone.webp"))
 	world_clock.set_time_of_day(800.0)
+	sync_ambient_carrier_motion()
 	world_clock.affects_luna=true # Until the player discovers the hourglass hack.
 	daylight = Daylight.new()
 	add_child(daylight)
@@ -953,6 +954,14 @@ func _tick_demo_fauna(dt: float) -> void:
 			body.autonomous_destination = point
 
 
+# Resolve the same clock before a physics checkpoint (including accelerated
+# absence) rather than waiting for the next render frame.
+func sync_ambient_carrier_motion()->void:
+	if ambient_carrier_views.is_empty():return
+	var minute:float=world_clock.precise_minute_of_day()
+	for row:Array in ambient_carrier_views.values():
+		for assembly:Node2D in row:assembly.sync_motion(minute)
+
 func _physics_process(dt: float) -> void:
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
@@ -1091,6 +1100,7 @@ func _physics_process(dt: float) -> void:
 	_driven=previous_driven
 	_route_run=previous_run
 	world_clock.advance(dt)
+	sync_ambient_carrier_motion()
 	if is_instance_valid(diary) and not actor.stowed: diary.observe()
 	if is_instance_valid(notebook):
 		var waiting_recovery:=script_recovery.busy()
@@ -1117,6 +1127,7 @@ func _physics_process(dt: float) -> void:
 	_step_window_balance(dt)
 	if player_life.active():moon.show_knockdown(actor,actor.motion.elevation,2)
 	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.finish_tick(dt,world_dt)
+	sync_ambient_carrier_motion()
 	world_history.advance(world_dt,_history_checkpoint)
 
 

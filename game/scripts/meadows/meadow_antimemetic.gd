@@ -191,6 +191,9 @@ func can_perceive_point(location:String,point:Vector2,elevation:float)->bool:
 func present(dt: float, view_enabled := true) -> void:
 	age += maxf(dt,0.0)
 	view.observation_surfaces.present_carriers(self,view_enabled,age)
+	for identity:String in view.ambient_carrier_views:
+		for assembly:Node2D in view.ambient_carrier_views[identity]:
+			assembly.present(self,view.world_clock.precise_minute_of_day(),view_enabled)
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		if body is Dinosaur and body.has_meta(&"antimemetic_physical"):

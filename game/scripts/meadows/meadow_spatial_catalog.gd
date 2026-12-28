@@ -44,6 +44,7 @@ const BreathField=preload("res://scripts/meadows/meadow_breath_field.gd")
 const TidyRound=preload("res://scripts/meadows/meadow_tidy_round.gd")
 const FountainSupply=preload("res://scripts/meadows/meadow_fountain_supply.gd")
 const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
+const AmbientCarrier=preload("res://scripts/meadows/meadow_ambient_carrier.gd")
 const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","antimemetic_monolith":"prop","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
@@ -141,6 +142,17 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for other in prepared.values():
 			if region.bounds.intersects(other.bounds):return _fail("Overlapping spatial regions "+id)
 		region.kind=kind
+		# Quiet background giants are not gameplay bodies. Their
+		# authoring contract is optical and calendar-driven.
+		var ambient:Variant=data.get("ambient_carriers",[])
+		if not ambient is Array or ambient.size()>AmbientCarrier.MAX_VIEWS or (kind!="POLYGON" and not ambient.is_empty()):return _fail("Invalid distant carrier list "+id)
+		region.ambient_carriers=[]
+		for appearance:Variant in ambient:
+			var view_spec:=AmbientCarrier.parse(appearance,region,id)
+			if view_spec.is_empty():return _fail("Invalid distant carrier "+id)
+			var lookout:Vector3=view_spec.lookout
+			if not _dry_anchor(region,Vector2(lookout.x,lookout.y),lookout.z):return _fail("Distant carrier lookout must have real dry support "+id)
+			region.ambient_carriers.append(view_spec)
 		# Accidental travel is opt-in. The two legacy public providers are
 		# allowed by their older passports; new polygon rooms must explicitly
 		# opt in, never infer a secret's accessibility from its title.
@@ -403,6 +415,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	if not BreathField.validate_catalog(prepared_air,residents):return _fail("Invalid physical air source")
 	if not FountainSupply.validate_catalog(prepared,residents):return _fail("Invalid physical fountain source")
 	if not TidyRound.validate_catalog(residents):return _fail("Invalid physical tidy round")
+	if not AmbientCarrier.valid_set(prepared):return _fail("Invalid shared distant carrier identity")
 	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
 	if conditional_gate_ids.size()>128 or conditional_gate_heights.size()>10:return _fail("Conditional barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")

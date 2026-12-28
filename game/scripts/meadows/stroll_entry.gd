@@ -11,6 +11,8 @@ const SpatialCatalog=preload("res://scripts/meadows/meadow_spatial_catalog.gd")
 var spatial:=SpatialCatalog.new()
 const FountainSupply=preload("res://scripts/meadows/meadow_fountain_supply.gd")
 var fountain_supply:=FountainSupply.new()
+const AmbientCarrier=preload("res://scripts/meadows/meadow_ambient_carrier.gd")
+var ambient_carrier_views:Dictionary={}
 var _generic_camera_id:=""
 # Actual external collision nodes, separate from internal walls and terraces.
 var recovery_region_edges:Dictionary={}
@@ -346,6 +348,15 @@ func _build_art() -> void:
 		backdrop.z_index=-20
 		add_child(backdrop)
 		_daylight_backgrounds.append(backdrop)
+		for view_spec:Dictionary in region.get("ambient_carriers",[]):
+			var assembly:=AmbientCarrier.new()
+			assembly.mount(view_spec)
+			add_child(assembly)
+			if not ambient_carrier_views.has(view_spec.id):ambient_carrier_views[view_spec.id]=[]
+			ambient_carrier_views[view_spec.id].append(assembly)
+			# Shared ambient palette; these are ordinary painted sprites.
+			_daylight_backgrounds.append(assembly.island)
+			_daylight_backgrounds.append(assembly.bearer)
 	layer.y_sort_enabled = true
 	add_child(layer)
 	if not qa_maple_enabled:
