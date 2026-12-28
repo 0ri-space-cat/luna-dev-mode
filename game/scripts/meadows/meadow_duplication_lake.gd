@@ -14,6 +14,7 @@ const WandContactFX=preload("res://scripts/meadows/meadow_wand_contact_fx.gd")
 const Wading = preload("res://scripts/meadows/meadow_lake_wading.gd")
 const GroundItemPose = preload("res://scripts/meadows/meadow_ground_item_pose.gd")
 const LooseTools = preload("res://scripts/meadows/meadow_loose_tools.gd")
+const Travel = preload("res://scripts/meadows/meadow_travel.gd")
 const GATE_TO_LAKE:="MEADOWS_LAKE_GATE"
 const GATE_TO_MEADOW:="LAKE_MEADOWS_GATE"
 const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
@@ -194,6 +195,9 @@ func interact(together: bool=false) -> bool:
 	return select_body(best.entity_id,together) if is_instance_valid(best) else false
 
 func travel(to_cave: bool) -> bool:
+	if not is_instance_valid(view.actor):return false
+	if view.actor.is_attached() or view.actor.has_passenger():
+		return inside()!=to_cave and Travel.use_attached_gate(view,GATE_TO_LAKE if to_cave else GATE_TO_MEADOW)
 	if not _valid_travel() or not is_zero_approx(view.actor.motion.elevation) or inside()==to_cave:return false
 	# Both gates use the same authored address registry as other levels.
 	# Do not invent a room or accept an address with mismatched geometry.
@@ -216,19 +220,36 @@ func travel(to_cave: bool) -> bool:
 	var old: Vector2=view.actor.position
 	var old_location: String=view.actor.location_id
 	_move_body(view.actor,destination)
-	# Carried inventory is one shared set; no per-body replica. A dual-controlled
-	# companion travels only if it was beside the selected body at the gate.
-	for id in hero_art:
-		var companion: Body=view.entities.get_entity(id)
-		if not is_instance_valid(companion) or companion==view.actor or not companion.accepts_player_input() or companion.location_id!=old_location:continue
-		if companion.position.distance_to(old)<100.0:
-			var next := _free_shore(companion,destination+Vector2(70,0),false)
-			if next.is_finite():_move_body(companion,next)
-	dual=_controlled_count()>1
+	follow_nearby(old_location,old,destination,[view.actor])
 	view.reset_player_travel_trace()
 	if not to_cave:_leave_camera()
 	view.reset_camera_for_location()
 	return true
+
+# Carried inventory is one shared set; no per-body replica. A nearby
+# dual-controlled companion follows only with its whole real group.
+func follow_nearby(old_location:String,old_point:Vector2,destination:Vector2,already:Array)->void:
+	var seen:Array=already.duplicate()
+	for id in hero_art:
+		var companion:Body=view.entities.get_entity(id)
+		if not is_instance_valid(companion) or companion in seen or companion.location_id!=old_location or companion.position.distance_to(old_point)>=100.:continue
+		var root:=Travel.physical_root(view,companion)
+		if not is_instance_valid(root) or root in seen:continue
+		var group:=root.map_travelers()
+		var start:=destination+Vector2(70,0)
+		if root.has_passenger():
+			var distance:=maxf(68.,root.group_foot_radius()*2.+12.)
+			for offset in [Vector2.ZERO,Vector2(distance,0),Vector2(-distance,0),Vector2(0,distance),Vector2(distance,distance),Vector2(-distance,distance),Vector2(0,distance*2.)]:
+				var at:Vector2=start+offset
+				if Travel.place_group(view,root,at,0.,view.actor.location_id):
+					seen.append_array(group)
+					break
+		else:
+			var at:=_free_shore(companion,start,false)
+			if at.is_finite():
+				_move_body(companion,at)
+				seen.append(companion)
+	dual=_controlled_count()>1
 
 func _move_body(body: Body,point: Vector2) -> void:
 	body.position=point

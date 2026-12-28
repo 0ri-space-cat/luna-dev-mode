@@ -3121,7 +3121,10 @@ func _can_use_scene_controls(allow_air: bool = false) -> bool:
 
 
 func _use_authored_spatial_gate()->bool:
-	if not _can_use_scene_controls() or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
+	if not is_instance_valid(actor):return false
+	if actor.is_attached() or actor.has_passenger():
+		return preload("res://scripts/meadows/meadow_travel.gd").use_attached_gate(self)
+	if not _can_use_scene_controls() or hud.bag_open or not _drag_id.is_empty():return false
 	var height:float=actor.motion.elevation
 	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0,height)
 	if gate.is_empty() and not spatial.regions.get(actor.location_id,{}).get("ramps",[]).is_empty():
