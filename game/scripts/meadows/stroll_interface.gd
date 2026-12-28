@@ -565,9 +565,9 @@ func _ready() -> void:
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
-	for spec:Dictionary in spatial.natural_barrier_specs():
+	for spec:Dictionary in spatial.natural_barrier_specs()+spatial.observation_gate_specs():
 		if not observation_gates.register_spec(spec):
-			push_error("Invalid registered natural barrier: %s"%spec.id)
+			push_error("Invalid registered conditional barrier: %s"%spec.id)
 			set_physics_process(false)
 			return
 	autonomous_routes.setup(self)

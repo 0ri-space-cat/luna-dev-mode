@@ -96,8 +96,8 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	var prepared_air:Dictionary={}
 	var prepared_phenomena:Dictionary={}
 	var prepared_rifts:Dictionary={}
-	var natural_gate_ids:Dictionary={}
-	var natural_gate_heights:Dictionary={}
+	var conditional_gate_ids:Dictionary={}
+	var conditional_gate_heights:Dictionary={}
 	var assigned_gates:Dictionary={}
 	var residents:Dictionary={}
 	var height_layers:Dictionary={}
@@ -302,7 +302,8 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 				if bounds.grow(CLEARANCE).intersects(other.bounds):return _fail("Carrier needs isolated clearance "+identity)
 			bridge_ids[identity]=true
 			region.carriers.append({"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)})
-		if not _read_phenomena(data,region,entries,id,prepared_phenomena,bridge_ids,natural_gate_ids,natural_gate_heights):return false
+		if not _read_phenomena(data,region,entries,id,prepared_phenomena,bridge_ids,conditional_gate_ids,conditional_gate_heights):return false
+		if not _read_observation_gates(data,region,entries,id,bridge_ids,conditional_gate_ids,conditional_gate_heights):return false
 		var raw_rifts:Variant=data.get("rifts",[])
 		if not raw_rifts is Array or raw_rifts.size()>8 or (not raw_rifts.is_empty() and kind!="POLYGON"):return _fail("Invalid rift list "+id)
 		for rift_row in raw_rifts:
@@ -318,7 +319,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if not _number(width,24.,90.) or not _number(bottom,0.,45.) or not _number(top,float(bottom)+34.,300.) or not _number(depth,8.,35.) or not _number(height,0.,180.) or not _dry_anchor(region,point,float(height)):return _fail("Invalid physical rift "+identity)
 			var footprint:=Rect2(point-Vector2(float(width)*.5,float(depth)),Vector2(float(width),float(depth)*2.))
 			if not _rect_inside(region,footprint) or region.water.any(func(w):return footprint.intersects(w.bounds)):return _fail("Rift needs clear dry space "+identity)
-			for obstacle:Dictionary in region.walls+region.terraces+region.slabs+region.stair_steps:
+			for obstacle:Dictionary in region.walls+region.terraces+region.slabs+region.stair_steps+region.observation_gates:
 				if footprint.intersects(obstacle.bounds) and float(obstacle.height)>float(height)+float(bottom) and float(obstacle.get("bottom",0.))<float(height)+float(top):return _fail("Rift overlaps solid "+identity)
 			for other in prepared_rifts.values():
 				if other.location==id and footprint.intersects(other.footprint):return _fail("Overlapping rifts "+identity)
@@ -377,12 +378,12 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for body in authored:
 			var spec:=_resident(body,region,entries,residents,id,prepared_phenomena)
 			if spec.is_empty():return _fail("Invalid authored body "+str(body.get("id")))
-			for barrier:Dictionary in region.natural_barriers:
-				if float(spec.height)<barrier.height and barrier.bounds.grow(CLEARANCE).has_point(spec.point):return _fail("Natural barrier overlaps authored resident "+spec.id)
+			for barrier:Dictionary in region.natural_barriers+region.observation_gates:
+				if float(spec.height)<barrier.height and barrier.bounds.grow(CLEARANCE).has_point(spec.point):return _fail("Conditional barrier overlaps authored resident "+spec.id)
 			residents[spec.id]=spec
 		prepared[id]=region
-	if natural_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate natural geometry identity")
-	if natural_gate_ids.size()>128 or natural_gate_heights.size()>10:return _fail("Natural barrier budget exceeded")
+	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
+	if conditional_gate_ids.size()>128 or conditional_gate_heights.size()>10:return _fail("Conditional barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
 	if not prepared.has(MEADOW_ID) or not prepared.has(Lake.ID) or prepared.size()>MAX_REGIONS:return _fail("Missing baseline regions or too many regions")
 	# Resolve authored biome starts only after all ordinary geometry is
@@ -471,7 +472,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 static func _swim_mouth(region:Dictionary,point:Vector2,normal:Vector2,half:float,low:float,high:float)->Dictionary:
 	var tangent:=normal.orthogonal()
 	var obstacles:Array[Dictionary]=[]
-	obstacles.assign(region.get("walls",[])+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("basin_walls",[])+region.get("natural_barriers",[]))
+	obstacles.assign(region.get("walls",[])+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("basin_walls",[])+region.get("natural_barriers",[])+region.get("observation_gates",[]))
 	for basin:Dictionary in region.get("basins",[]):
 		var rect:Rect2=basin.bounds
 		if low<float(basin.bottom) or high>float(basin.surface) or not rect.has_point(point):continue
@@ -549,6 +550,34 @@ func _read_phenomena(data:Dictionary,region:Dictionary,entries:Dictionary,locati
 	return true
 
 
+# Only the existing closed-eyes and actual external-player-absence laws
+# belong to new conditional doors. Underlayer is not a switch for hidden
+# routes. Calendar barriers retain their own authoring field and budget.
+func _read_observation_gates(data:Dictionary,region:Dictionary,entries:Dictionary,location:String,support_ids:Dictionary,gate_ids:Dictionary,gate_heights:Dictionary)->bool:
+	var raw:Variant=data.get("observation_gates",[])
+	if not raw is Array or raw.size()>16 or (not raw.is_empty() and region.kind!="POLYGON"):return _fail("Invalid observation gate list "+location)
+	region.observation_gates=[]
+	for gate in raw:
+		if not gate is Dictionary or not gate.keys().all(func(k):return k in ["id","bounds","height","open_when"]):return _fail("Invalid observation gate "+location)
+		var identity:Variant=gate.get("id")
+		var rule:Variant=gate.get("open_when")
+		var bounds:=_rect(gate.get("bounds"))
+		var height:Variant=gate.get("height")
+		if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not rule is String or rule not in ["EYES_CLOSED","PLAYER_ABSENT"]:return _fail("Invalid observation gate identity or rule "+location)
+		if not _number(height,1.,180.) or not bounds.has_area() or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid observation gate geometry "+identity)
+		for other:Dictionary in region.natural_supports+region.natural_barriers+region.observation_gates+region.carriers+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.walls+region.water+region.platforms+region.terraces+region.slabs+region.stair_steps+region.get("ramps",[]):
+			if bounds.intersects(other.bounds):return _fail("Observation gate overlaps real geometry "+identity)
+		for point:Vector2 in entries.values():
+			if bounds.grow(ENTRY_CLEARANCE).has_point(point):return _fail("Observation gate overlaps entry "+identity)
+		for threshold:Dictionary in region.gates:
+			if bounds.grow(ENTRY_CLEARANCE).has_point(threshold.point):return _fail("Observation gate overlaps address gate "+identity)
+		if region.has("console") and bounds.grow(ENTRY_CLEARANCE).has_point(region.console.point):return _fail("Observation gate overlaps console "+identity)
+		gate_ids[identity]=true
+		gate_heights[float(height)]=true
+		region.observation_gates.append({"id":identity,"location":location,"open_when":rule,"bounds":bounds,"height":float(height)})
+	return true
+
+
 func phenomenon_active(id:String,minute:float)->bool:
 	if not phenomena.has(id) or not is_finite(minute) or minute<0.0 or minute>=Clock.MINUTES_PER_DAY:return false
 	var event:Dictionary=phenomena[id]
@@ -564,6 +593,12 @@ func natural_support_specs()->Array[Dictionary]:
 func natural_barrier_specs()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for region:Dictionary in regions.values():result.append_array(region.get("natural_barriers",[]))
+	return result.duplicate(true)
+
+
+func observation_gate_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("observation_gates",[]))
 	return result.duplicate(true)
 
 
@@ -717,7 +752,7 @@ static func _swim_points(raw:Array,region:Dictionary,radius:float,head:float,req
 	var points:Array[Vector3]=[]
 	var wet:=false
 	var obstacles:Array[Dictionary]=[]
-	obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.basin_walls+region.natural_barriers)
+	obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.basin_walls+region.natural_barriers+region.observation_gates)
 	for value in raw:
 		if not value is Array or value.size()!=3 or not _number(value[2],-80.,180.):return []
 		var at:=_point(value.slice(0,2))
@@ -786,7 +821,7 @@ static func _air_points(raw:Array,region:Dictionary,radius:float,head:float)->Ar
 	var points:Array[Vector3]=[]
 	var airborne:=false
 	var obstacles:Array[Dictionary]=[]
-	obstacles.assign(region.get("walls",[])+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("basin_walls",[])+region.get("natural_barriers",[]))
+	obstacles.assign(region.get("walls",[])+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("basin_walls",[])+region.get("natural_barriers",[])+region.get("observation_gates",[]))
 	var outline:PackedVector2Array=region.deck.get("outline",PackedVector2Array())
 	if outline.size()<3:return []
 	for value in raw:
@@ -1092,7 +1127,7 @@ static func _basin_exits(region:Dictionary,basin:Dictionary,head:float)->Array[V
 	var result:Array[Vector2]=[]
 	var rect:Rect2=basin.bounds
 	var obstacles:Array[Dictionary]=[]
-	obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.natural_barriers)
+	obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.natural_barriers+region.observation_gates)
 	var radius:=Body.FOOT_RADIUS
 	for normal:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 		var span:=absf(rect.size.dot(normal.orthogonal()))
@@ -1133,6 +1168,8 @@ static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0,margin:=CLEARAN
 		floors.assign([region.deck]+region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[])+region.ramps)
 		supported=Motion.ramp_safe_anchor(at,height,floors,margin)
 	if not supported:return false
+	for barrier:Dictionary in region.get("observation_gates",[]):
+		if float(barrier.height)>height and barrier.bounds.grow(margin).has_point(at):return false
 	# A normal Luna must fit here, not only a mathematical point.
 
 	var outline:PackedVector2Array=region.deck.outline
