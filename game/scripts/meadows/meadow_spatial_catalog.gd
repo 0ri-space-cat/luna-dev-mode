@@ -245,13 +245,17 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			region.gates.append({"door":gate.door,"point":at,"entry":entry,"height":float(raw_height),"forward":forward})
 		# Ordinary hidden bridges are permanent real top supports. Their
 		# only special presentation is the truthful outline in the underside.
-		for field:String in ["hidden_bridges","fragile_bridges"]:
+		for field:String in ["hidden_bridges","fragile_bridges","observation_bridges"]:
 			var fragile:=field=="fragile_bridges"
+			var observed:=field=="observation_bridges"
 			var bridges:Variant=data.get(field,[])
-			if not bridges is Array or bridges.size()>32:return _fail("Invalid bridge list "+id)
+			if not bridges is Array or bridges.size()>32 or (observed and not bridges.is_empty() and kind!="POLYGON"):return _fail("Invalid bridge list "+id)
 			region[field]=[]
 			for bridge in bridges:
-				if not bridge is Dictionary or not bridge.keys().all(func(k):return k in (["id","outline","height","reform_seconds"] if fragile else ["id","outline","height"])):return _fail("Invalid bridge "+id)
+				var keys:=["id","outline","height"]
+				if fragile:keys.append("reform_seconds")
+				if observed:keys.append("rule")
+				if not bridge is Dictionary or not bridge.keys().all(func(k):return k in keys):return _fail("Invalid bridge "+id)
 				var identity:Variant=bridge.get("id")
 				var shape:Variant=bridge.get("outline")
 				var height:Variant=bridge.get("height")
@@ -264,14 +268,19 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 					points.append(p)
 				var bounds:=Rect2(points[0],Vector2.ZERO)
 				for p:Vector2 in points:bounds=bounds.expand(p)
-				if not ObservationSurfaces.valid_outline(bounds,points):return _fail("Malformed bridge outline "+identity)
+				if not ObservationSurfaces.valid_outline(bounds,points) or (observed and not region.bounds.encloses(bounds)):return _fail("Malformed bridge outline "+identity)
+				var rule:Variant=bridge.get("rule") if observed else ("JUMP_FRAGILE" if fragile else "ALWAYS")
+				# Only the already distinct personal-eye and outside-camera
+				# laws are authored here. The Underlayer is not a switch for
+				# ordinary hidden geometry.
+				if not rule is String or (observed and rule not in ["EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED"]):return _fail("Invalid observation bridge rule "+identity)
 				bridge_ids[identity]=true
-				var spec:Dictionary={"id":identity,"location":id,"bounds":bounds,"outline":points,"height":float(height),"rule":"JUMP_FRAGILE" if fragile else "ALWAYS"}
+				var spec:Dictionary={"id":identity,"location":id,"bounds":bounds,"outline":points,"height":float(height),"rule":rule}
 				if fragile:
 					var reform:Variant=bridge.get("reform_seconds",ObservationSurfaces.REFORM_DEFAULT)
 					if not _number(reform,.5,ObservationSurfaces.REFORM_MAX):return _fail("Invalid fragile bridge reform time "+identity)
 					spec.reform_seconds=float(reform)
-				else:spec.hidden_bridge=true
+				elif not observed:spec.hidden_bridge=true
 				region[field].append(spec)
 		# Moving one-way supports use real mass, not a perception switch. The
 		# first contract is intentionally isolated from static raised geometry.
@@ -289,7 +298,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or bridge_ids.has(identity):return _fail("Invalid carrier ID "+id)
 			if not bounds.has_area() or bounds.size.x<44 or bounds.size.y<44 or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid carrier footprint "+identity)
 			if not _number(low,4.,174.) or not _number(high,float(low)+6.,180.) or not _number(capacity,.1,100.) or not _number(speed,1.,60.):return _fail("Invalid carrier load or range "+identity)
-			for other in region.water+region.walls+region.terraces+region.platforms+region.slabs+region.stair_steps+region.hidden_bridges+region.fragile_bridges+region.carriers:
+			for other in region.water+region.walls+region.terraces+region.platforms+region.slabs+region.stair_steps+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.carriers:
 				if bounds.grow(CLEARANCE).intersects(other.bounds):return _fail("Carrier needs isolated clearance "+identity)
 			bridge_ids[identity]=true
 			region.carriers.append({"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)})
@@ -515,7 +524,7 @@ func _read_phenomena(data:Dictionary,region:Dictionary,entries:Dictionary,locati
 			var bounds:=Rect2(points[0],Vector2.ZERO)
 			for p:Vector2 in points:bounds=bounds.expand(p)
 			if not ObservationSurfaces.valid_outline(bounds,points):return _fail("Invalid natural outline "+identity)
-			for other in region.natural_supports+region.natural_barriers+region.carriers+region.hidden_bridges+region.fragile_bridges+region.platforms+region.terraces+region.slabs+region.stair_steps:
+			for other in region.natural_supports+region.natural_barriers+region.carriers+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.platforms+region.terraces+region.slabs+region.stair_steps:
 				if bounds.intersects(other.bounds):return _fail("Natural support overlaps other raised geometry "+identity)
 			for wall:Dictionary in region.walls:
 				if float(wall.height)>float(height) and bounds.intersects(wall.bounds):return _fail("Natural support crosses solid wall "+identity)
@@ -527,7 +536,7 @@ func _read_phenomena(data:Dictionary,region:Dictionary,entries:Dictionary,locati
 			var bounds:=_rect(barrier.get("bounds"))
 			var height:Variant=barrier.get("height")
 			if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not _number(height,1.,180.) or not bounds.has_area() or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid natural barrier geometry "+event_id)
-			for other in region.natural_supports+region.natural_barriers+region.carriers+region.hidden_bridges+region.fragile_bridges+region.walls+region.water+region.platforms+region.terraces+region.slabs+region.stair_steps:
+			for other in region.natural_supports+region.natural_barriers+region.carriers+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.walls+region.water+region.platforms+region.terraces+region.slabs+region.stair_steps:
 				if bounds.intersects(other.bounds):return _fail("Natural barrier overlaps real geometry "+identity)
 			for point:Vector2 in entries.values():
 				if bounds.grow(ENTRY_CLEARANCE).has_point(point):return _fail("Natural barrier overlaps entry "+identity)
@@ -1181,6 +1190,12 @@ func hidden_bridge_specs()->Array[Dictionary]:
 func fragile_bridge_specs()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for region:Dictionary in regions.values():result.append_array(region.get("fragile_bridges",[]))
+	return result.duplicate(true)
+
+
+func observation_bridge_specs()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for region:Dictionary in regions.values():result.append_array(region.get("observation_bridges",[]))
 	return result.duplicate(true)
 
 

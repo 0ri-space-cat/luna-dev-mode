@@ -551,8 +551,8 @@ func _ready() -> void:
 		utility_artifacts.antimemetic.ensure_residents()
 		reset_camera_for_location()
 	observation_surfaces.setup(self)
-	for spec:Dictionary in spatial.hidden_bridge_specs()+spatial.fragile_bridge_specs()+spatial.carrier_specs():
-		if not observation_surfaces.register_spec(spec):push_error("Invalid registered hidden bridge: %s"%spec.id)
+	for spec:Dictionary in spatial.hidden_bridge_specs()+spatial.fragile_bridge_specs()+spatial.observation_bridge_specs()+spatial.carrier_specs():
+		if not observation_surfaces.register_spec(spec):push_error("Invalid registered physical bridge/support: %s"%spec.id)
 	for spec:Dictionary in spatial.natural_support_specs():
 		if not observation_surfaces.register_spec(spec):
 			push_error("Invalid registered natural support: %s"%spec.id)
