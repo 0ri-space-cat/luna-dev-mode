@@ -54,6 +54,8 @@ var swim_intent := 0.0
 var recoveries := 0
 # Optional scene-specific terminal fall policy; other fixtures keep recovery.
 var terminal_fall_handler:Callable
+# Optional physical loss policy installed only by the F6 world.
+var carrier_loss_handler:Callable
 var entity_id := ""
 var emergency_anchor := Vector3.ZERO
 var _mass := 1.0
@@ -489,14 +491,27 @@ func reparent_for_map(destination: Node2D) -> void:
 	_map_reparenting = false
 
 
+# Death keeps the ordinary safe release when available. Loss of a
+# physical carrier can instead use the scene's current-world policy.
+func release_passenger_after_loss(reason:String,try_ordinary:=true)->void:
+	if not has_passenger():return
+	var passenger:=_rider
+	if try_ordinary and passenger._try_release():return
+	if passenger.carrier_loss_handler.is_valid() and bool(passenger.carrier_loss_handler.call(passenger,self,reason)):return
+	if reason=="REMOVAL":
+		# Preserve the legacy exit-tree fallback for other scenes.
+		passenger._carrier=null
+		passenger._carried=false
+		_rider=null
+	else:passenger._detach_from_carrier()
+	passenger._recover_after_carrier_loss()
+
+
 func _exit_tree() -> void:
 	if _map_reparenting:
 		return
 	if has_passenger():
-		_rider._carrier = null
-		_rider._carried = false
-		_rider._recover_after_carrier_loss()
-		_rider = null
+		release_passenger_after_loss("REMOVAL",false)
 	if is_attached():
 		_carrier._rider = null
 		_carrier = null

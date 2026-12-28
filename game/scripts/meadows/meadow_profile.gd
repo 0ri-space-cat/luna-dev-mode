@@ -257,6 +257,7 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 	trial.hide()
 	tree.root.add_child(trial)
 	var ok: bool=trial.restore_meadow_profile(data)
+	trial.replacing_entities=true
 	trial.free()
 	w.cam.make_current()
 	tree.paused=was_paused
@@ -304,6 +305,7 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 					if DirAccess.rename_absolute(tmp,ProjectSettings.globalize_path(path))!=OK:
 						DirAccess.remove_absolute(tmp)
 			return true
+		if is_instance_valid(restored_world):restored_world.replacing_entities=true
 		candidate.free()
 		if owner is Node2D and owner.get("cam") is Camera2D: owner.cam.make_current()
 	tree.paused = old_pause
@@ -351,6 +353,7 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	if hosted:candidate.adopt_history_shell(active)
 	var next:Node=candidate.world if hosted else candidate
 	if not is_instance_valid(next) or not next.restore_meadow_profile(data) or not history.commit_selection(choice):
+		if is_instance_valid(next):next.replacing_entities=true
 		candidate.free()
 		if is_instance_valid(owner.cam):owner.cam.make_current()
 		tree.paused=false
@@ -367,6 +370,7 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	# the parent alone is not enough to prevent one last physical tick.
 	active.hide()
 	active.process_mode=Node.PROCESS_MODE_DISABLED
+	owner.replacing_entities=true
 	tree.current_scene=candidate
 	tree.root.remove_child(active)
 	active.queue_free()

@@ -60,6 +60,9 @@ func fatal_contact(body:Body,cause:="HIT")->String:
 	if world.module_runtime.ashes.try_rebirth(body):return "REBORN"
 	if not body.record.set_parameter("health",0):return "IGNORED"
 	body.record.parameters["alive"]=false
+	# A dead Luna cannot hold another real body hostage until a dry
+	# dismount becomes available. The same loss policy releases it here.
+	if body.has_passenger():body.release_passenger_after_loss("DEATH")
 	body.thermal_state={}
 	body.sleep_remaining=0.0
 	body.voluntary_rest=false

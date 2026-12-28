@@ -49,10 +49,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 	if is_attached():
 		_detach_from_carrier()
 	if has_passenger():
-		var passenger := _rider
-		if not passenger._try_release():
-			passenger._detach_from_carrier()
-			passenger._recover_after_carrier_loss()
+		release_passenger_after_loss("DEATH")
 	record.parameters["alive"] = false
 	paralysis_remaining = 0.0
 	record.parameters["asleep"] = false

@@ -208,6 +208,7 @@ var _stomp_tremor_age := STOMP_TREMOR_DURATION
 var _stomp_tremor_peak := 0.0
 var _fox_contact: Sprite2D
 var carry_interaction:=preload("res://scripts/meadows/meadow_carry.gd").new()
+var replacing_entities:=false
 var _attachment_progress := 1.0
 var _attachment_start := Vector2.ZERO
 var _turtle: EntityBody
@@ -829,6 +830,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	super._configure_body(body,entity_id)
 	body.jumped.connect(observation_surfaces.jumped_from.bind(body))
 	body.terminal_fall_handler=player_life.terminal_fall
+	body.carrier_loss_handler=preload("res://scripts/meadows/meadow_attachment_loss.gd").release.bind(self)
 	if body is EntityBody:
 		body.directed_navigation_provider=directed_routes.drive
 		body.volumetric_drive_provider=volume_drive.tick
@@ -838,6 +840,12 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth
+
+func apply_snapshot(data:Dictionary)->bool:
+	replacing_entities=true
+	var accepted:=super.apply_snapshot(data)
+	replacing_entities=false
+	return accepted
 
 func _try_fauna_rebirth(body:EntityBody)->bool:
 	return is_instance_valid(module_runtime) and is_instance_valid(module_runtime.ashes) and module_runtime.ashes.try_rebirth(body)
