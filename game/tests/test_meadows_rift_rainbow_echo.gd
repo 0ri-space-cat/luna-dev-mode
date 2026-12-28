@@ -161,7 +161,7 @@ func _test():
 					title_labels+=1
 			assert(title_labels>=3)
 			for item:ColorRect in panel._comment_rows:
-				assert(absf(item.color.h-hue)<.02,"Row must carry exactly the card hue")
+				assert(absf(item.color.h-panel._echo_matte.h)<.02,"Row must carry exactly the matte card hue")
 				assert(item.get_meta("caption").get_theme_color("font_color")==Color.WHITE)
 			assert(panel._echo_detail_material.get_shader_parameter("echo_detail"))
 			unique[hue]=true

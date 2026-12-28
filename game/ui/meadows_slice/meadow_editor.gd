@@ -41,6 +41,14 @@ var _footer_material := ShaderMaterial.new()
 var _tab_material := ShaderMaterial.new()
 var _echo_detail_material := ShaderMaterial.new()
 var echo_hue := -1.0
+# Muted, visibly distinct pastel swatches. The hue identifier stays
+# unchanged so a window keeps its palette for its entire lifetime.
+const ECHO_MATTE := {
+	.98:Color("#b86c7e"), .065:Color("#d39164"), .145:Color("#cfba5f"),
+	.37:Color("#72aa87"), .49:Color("#6ca5aa"), .61:Color("#7190c0"),
+	.74:Color("#9783c1"), .87:Color("#b680ac"),
+}
+var _echo_matte := Color("#9783c1")
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
@@ -129,6 +137,7 @@ func _ready() -> void:
 # Continue the nonzero edge of the baked halo outside the interactive rect.
 # The compact editor removes a blank strip between the same header and footer.
 func _draw() -> void:
+	if echo_hue>=0.0:return # Matte echoes keep the original frame, not the extra glow.
 	var lift := SIZE.y-size.y
 	for i in HALO_PAD:
 		var tint := Color(1,1,1,pow(1.0-float(i+1)/HALO_PAD,2.0))
@@ -180,8 +189,8 @@ func _label(parent: Control, bounds: Rect2, content: String, pts: int, color: Co
 	# white text on the colored header and the darker same-hue row.
 	if echo_hue >= 0.0:
 		color = Color.WHITE
-		label.add_theme_color_override("font_outline_color", Color.from_hsv(echo_hue,.60,.18))
-		label.add_theme_constant_override("outline_size",1)
+		label.add_theme_color_override("font_outline_color", _echo_matte.darkened(.55))
+		label.add_theme_constant_override("outline_size",2 if parent==self else 1)
 	label.add_theme_color_override("font_color", color)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if center:
@@ -215,8 +224,10 @@ static func editable_tabs(source: Dictionary) -> Dictionary:
 
 func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: Vector2) -> void:
 	echo_hue = float(spec.get("rift_echo_hue",-1.0)) if bool(spec.get("rift_preview",false)) else -1.0
+	_echo_matte = ECHO_MATTE.get(echo_hue,Color.from_hsv(echo_hue,.43,.72)) if echo_hue>=0.0 else Color("#9783c1")
 	for chrome_material:ShaderMaterial in [_footer_material,_tab_material,_echo_detail_material]:
 		chrome_material.set_shader_parameter("echo_hue",echo_hue)
+		chrome_material.set_shader_parameter("echo_matte_rgb",Vector3(_echo_matte.r,_echo_matte.g,_echo_matte.b))
 	# Only this node's baked edge/halo is drawn by _draw. Child portraits
 	# and text retain their own materials, so they cannot inherit the hue.
 	material = _footer_material if echo_hue >= 0.0 else null
@@ -316,7 +327,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	if not compact:
 		section = _label(self,Rect2(29,130,260,16),"",8)
 	var divider := ColorRect.new()
-	divider.color = Color.from_hsv(echo_hue,.42,.91) if echo_hue >= 0.0 else Color("#d1b3e4")
+	divider.color = _echo_matte.lightened(.27) if echo_hue >= 0.0 else Color("#d1b3e4")
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(divider)
 	_layout(divider,Rect2(29,87 if compact else 149,260,1))
@@ -448,7 +459,7 @@ func show_tab(tab: String) -> void:
 		var key: String = field["id"]
 		var value: Variant = pending.get(key,field.get("value",false))
 		var row := ColorRect.new()
-		row.color = Color.from_hsv(echo_hue,.70,.41 if i%2 else .36) if echo_hue >= 0.0 else Color("#482b6b" if i%2 else "#3a225b")
+		row.color = _echo_matte.darkened(.19 if i%2 else .24) if echo_hue >= 0.0 else Color("#482b6b" if i%2 else "#3a225b")
 		row.custom_minimum_size = Vector2(244,26)
 		row.clip_contents = true
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE

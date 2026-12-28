@@ -7,6 +7,7 @@ uniform bool tab_art = false;
 // Only the half-size corrupted wand instance supplies this hue.
 uniform float echo_hue = -1.0;
 uniform bool echo_detail = false;
+uniform vec3 echo_matte_rgb = vec3(.59,.51,.76);
 varying vec4 tint;
 void vertex() { tint = COLOR; }
 vec3 rgb_to_hsv(vec3 c) {
@@ -43,21 +44,23 @@ void fragment() {
 	if (echo_hue >= 0.0) {
 		vec3 hsv = rgb_to_hsv(c.rgb);
 		float violet_mask = smoothstep(0.61, 0.68, hsv.x) * (1.0-smoothstep(0.86, 0.93, hsv.x)) * smoothstep(0.07, 0.22, hsv.y);
-		// Rich but not fluorescent chrome. Warm hues keep their chroma:
-		// orange is copper-orange, yellow is sun-gold rather than beige.
-		float fill = smoothstep(0.31, 0.39, hsv.z) * (1.0 - smoothstep(0.50, 0.76, hsv.z));
-		float body_value = 0.69;
-		if (echo_hue > 0.04 && echo_hue < 0.20) body_value = 0.77;
-		if (echo_hue > 0.25 && echo_hue < 0.55) body_value = 0.67;
-		// A same-hue lower-contrast header keeps all tiny letters white.
-		if (!echo_detail && px.y > 24.0 && px.y < 78.0 && px.x > 75.0 && px.x < 260.0) {
-			body_value *= 1.0 - 0.13 * smoothstep(25.0,34.0,px.y) * (1.0-smoothstep(70.0,78.0,px.y));
+		// A matte pastel color ramp follows the existing light/dark shapes.
+		// White lettering and non-violet semantic icons stay white/unchanged.
+		float shadow = clamp((.43-hsv.z)/.43,0.0,1.0);
+		float light = clamp((hsv.z-.43)/.57,0.0,1.0);
+		vec3 matte = mix(echo_matte_rgb,echo_matte_rgb*.68,shadow);
+		matte = mix(matte,vec3(1.0),light*.36);
+		if (echo_detail) matte = mix(matte,echo_matte_rgb*.72,.45);
+		if (footer && px.x > 164.0 && px.x < 291.0) matte *= .82;
+		c.rgb = mix(c.rgb,matte,violet_mask);
+		// Keep a colored softened frame, not a fluorescent outline.
+		if (!echo_detail && !tab_art) {
+			vec2 size = 1.0/TEXTURE_PIXEL_SIZE;
+			float edge_distance = min(min(px.x,size.x-px.x),min(px.y,size.y-px.y));
+			float frame_edge = 1.0-smoothstep(16.0,23.0,edge_distance);
+			c.rgb = mix(c.rgb,mix(echo_matte_rgb,vec3(1.0),.42),frame_edge*.70);
+			c.a *= mix(.27,1.0,smoothstep(.45,.97,c.a));
 		}
-		if (echo_detail) body_value = 0.45;
-		if (footer && px.x > 164.0 && px.x < 291.0) body_value = 0.45;
-		float shade = mix(hsv.z + 0.04 * (1.0-hsv.z), body_value + (hsv.z-0.43)*0.38, fill);
-		float saturation = clamp(mix(hsv.y, 0.78, fill), 0.0, 1.0);
-		c.rgb = mix(c.rgb, hsv_to_rgb(vec3(echo_hue,saturation,clamp(shade,0.0,1.0))), violet_mask);
 	}
 	COLOR = c * tint;
 }
