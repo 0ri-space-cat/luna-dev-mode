@@ -72,10 +72,10 @@ func needs_route(body:Body,target:Body,mode:String)->bool:
 func _xyz(p:Vector2,h:=0.)->Vector3:return Vector3(p.x,p.y,h)
 func _xy(p:Vector3)->Vector2:return Vector2(p.x,p.y)
 
-func _lane_options(body:Body,water:Variant,wet:Volume,dry:Ground,near:Vector2,far:Vector2)->Array[Dictionary]:
+func _lane_options(body:Body,water:Variant,wet:Volume,dry:Ground,near:Vector2,far:Vector2,location:="")->Array[Dictionary]:
 	var options:Array[Dictionary]=[]
 	var spec:Dictionary={}
-	for basin:Dictionary in world.spatial.regions[body.location_id].basins:
+	for basin:Dictionary in world.spatial.regions[body.location_id if location.is_empty() else location].basins:
 		if basin.bounds==water.bounds:spec=basin;break
 	if spec.is_empty():return options
 	var radius:=body.group_foot_radius()
@@ -144,32 +144,33 @@ func _plan(body:Body,target:Body,mode:String,gap:float,attempt:int)->Array[Dicti
 	if src==dst or (src==null and not body.motion.grounded) or (dst==null and mode!="FLEE" and not target.motion.grounded):return []
 	return _plan_connection(body,Route.at(body),Route.at(target),src,dst,mode,gap,attempt,target,true)
 
-func _plan_exact(body:Body,from:Vector3,to:Vector3,attempt:int,live:=true)->Array[Dictionary]:
-	return _plan_connection(body,from,to,water_at(body,from),water_at(body,to),"POINT",0.,attempt,null,live)
+func _plan_exact(body:Body,from:Vector3,to:Vector3,attempt:int,live:=true,location:="",passage:="")->Array[Dictionary]:
+	return _plan_connection(body,from,to,water_at(body,from),water_at(body,to),"POINT",0.,attempt,null,live,location,passage)
 
-func _plan_connection(body:Body,at:Vector3,to:Vector3,src:Variant,dst:Variant,mode:String,gap:float,attempt:int,target:Body,include_bodies:bool)->Array[Dictionary]:
+func _plan_connection(body:Body,at:Vector3,to:Vector3,src:Variant,dst:Variant,mode:String,gap:float,attempt:int,target:Body,include_bodies:bool,location:="",passage:="")->Array[Dictionary]:
 	var out:Array[Dictionary]=[]
+	var scope:String=body.location_id if location.is_empty() else location
 	var dry:=Ground.new()
-	if not dry.setup(world,body,body.location_id,include_bodies):return out
+	if not dry.setup(world,body,scope,include_bodies):return out
 	if src==dst:
 		if mode!="POINT":return out
 		if src==null:
 			_append_steps(out,dry.plan(at,to),"WALK")
 		else:
 			var same:=Volume.new()
-			if same.setup(world,body,"SWIM",src):_append_steps(out,same.plan(at,to),"SWIM",src)
+			if same.setup(world,body,"SWIM",src,scope,passage):_append_steps(out,same.plan(at,to),"SWIM",src)
 		return out
 	var from_lanes:Array[Dictionary]=[]
 	var to_lanes:Array[Dictionary]=[]
 	var from_nav:=Volume.new()
 	var dest_nav:=Volume.new()
 	if src!=null:
-		if not from_nav.setup(world,body,"SWIM",src) or at.z<src.bottom-.01 or at.z>src.surface:return out
-		from_lanes=_lane_options(body,src,from_nav,dry,_xy(at),_xy(to))
+		if not from_nav.setup(world,body,"SWIM",src,scope) or at.z<src.bottom-.01 or at.z>src.surface:return out
+		from_lanes=_lane_options(body,src,from_nav,dry,_xy(at),_xy(to),scope)
 	else:from_lanes=[{"outside":at,"cost":0.}]
 	if dst!=null:
-		if not dest_nav.setup(world,body,"SWIM",dst):return out
-		to_lanes=_lane_options(body,dst,dest_nav,dry,_xy(to),_xy(at))
+		if not dest_nav.setup(world,body,"SWIM",dst,scope,passage):return out
+		to_lanes=_lane_options(body,dst,dest_nav,dry,_xy(to),_xy(at),scope)
 	else:
 		var goals:Array[Vector3]=[]
 		if mode=="POINT":
@@ -218,13 +219,13 @@ func _plan_connection(body:Body,at:Vector3,to:Vector3,src:Variant,dst:Variant,mo
 # Authoring uses static geometry and the actual standard form, not a
 # temporary grant of SWIM or simulated teleport. Runtime mass/ability
 # changes can still block a previously valid path.
-func validate_points(body:Body,points:Array)->bool:
+func validate_points(body:Body,points:Array,location:="",passage:="")->bool:
 	for i in range(1,points.size()):
 		var first:Vector3=points[i-1]
 		var second:Vector3=points[i]
 		var found:=false
 		for attempt in 8:
-			if not _plan_exact(body,first,second,attempt,false).is_empty():found=true;break
+			if not _plan_exact(body,first,second,attempt,false,location,passage).is_empty():found=true;break
 		if not found:return false
 	return true
 
@@ -325,7 +326,9 @@ func drive_exact(body:Body,point:Vector3,dt:float)->Vector2:
 		row={"mode":"POINT","id":"","goal":point,"dst":water_at(body,point),"location":body.location_id,"passenger":passenger,"radius":body.group_foot_radius(),"head":body.group_height(),"gap":0.,"last":at,"stall":0.,"retry":0.,"attempt":0,"path":[]}
 		body.set_meta(CACHE,row)
 	# If above the wet lip, the native fall must finish before searching.
-	var result:Variant=_progress(body,row,dt,func(attempt):return _rim_plan(body,water_at(body,point)) if rim_contact(body)!=null else _plan_exact(body,Route.at(body),point,attempt))
+	var journey:=Route.journey_step(body,world.spatial.population.get(body.entity_id,{}))
+	var passage:String=journey.get("passage","") if journey.get("point")==point else ""
+	var result:Variant=_progress(body,row,dt,func(attempt):return _rim_plan(body,water_at(body,point)) if rim_contact(body)!=null else _plan_exact(body,Route.at(body),point,attempt,true,"",passage))
 	return result if result is Vector2 else Vector2.ZERO
 
 func _progress(body:Body,row:Dictionary,dt:float,plan:Callable)->Variant:

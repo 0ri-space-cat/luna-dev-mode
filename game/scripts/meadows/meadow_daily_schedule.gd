@@ -60,8 +60,8 @@ static func _wake_owned(body:Node,current:Dictionary)->void:
 		body.wake_voluntary_rest()
 		current.rest_owned=false
 
-static func _can_schedule(body:Node,spec:Dictionary)->bool:
-	if body.location_id!=spec.location or not body.get_parameter("alive") or body.stowed or not body.get_parameter("ai_enabled") or body.get_parameter("control_source")!="NONE":return false
+static func _can_schedule(body:Node,spec:Dictionary,home_only:=true)->bool:
+	if (home_only and body.location_id!=spec.location) or not body.get_parameter("alive") or body.stowed or not body.get_parameter("ai_enabled") or body.get_parameter("control_source")!="NONE":return false
 	if body.get_parameter("behavior_mode")!="WANDER" or body.get_parameter("luna_relation")!="NEUTRAL" or body.has_directed_relation() or not body.companion_owner.is_empty():return false
 	if body.is_attached() or body.has_passenger() or body.vortex_captured or body.magic_stasis_remaining>0.0 or body.paralysis_remaining>0.0 or body.root_remaining>0.0 or body.is_squeezed():return false
 	if body.magic_illusion_target.is_finite() or body.profile_interest.is_finite() or body.music_interest.is_finite() or body._uses_alchemy_social_motion() or body.sensed_angel()!=null:return false

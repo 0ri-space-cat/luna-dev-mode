@@ -68,7 +68,10 @@ func tick(body:Body,dt:float)->Variant:
 		# The authored leg is eligible only while the real ordinary AI
 		# owns this body. A manual/relation override takes priority.
 		var spec:Dictionary=world.spatial.population.get(body.entity_id,{})
-		if not spec.get("swim_route",[]).is_empty() and preload("res://scripts/meadows/meadow_daily_schedule.gd")._can_schedule(body,spec) and shore.can_cross(body) and not body.has_meta(&"temporal_discrete"):
+		var journey:Dictionary=Route.journey_step(body,spec)
+		var traveling:bool=not journey.is_empty() and journey.location==body.location_id and Route.journey_goal(body,journey)==body.get_meta(shore.EXACT)
+		var scheduled:bool=traveling or not spec.get("swim_route",[]).is_empty()
+		if scheduled and preload("res://scripts/meadows/meadow_daily_schedule.gd")._can_schedule(body,spec,not traveling) and shore.can_cross(body) and not body.has_meta(&"temporal_discrete"):
 			_release_volume(body)
 			world.directed_routes._clear(body)
 			return shore.drive_exact(body,body.get_meta(shore.EXACT),dt)

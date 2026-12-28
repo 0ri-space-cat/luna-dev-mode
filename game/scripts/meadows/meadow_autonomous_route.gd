@@ -34,7 +34,8 @@ static func state(body:Body)->Dictionary:return body.get_meta(STATE,{})
 static func valid_state(row:Variant,spec:Dictionary)->bool:
 	if not row is Dictionary:return false
 	if row.is_empty():return true
-	var route:Array=spec.get("air_route",[])
+	var route:Array=spec.get("journey_route",[])
+	if route.is_empty():route=spec.get("air_route",[])
 	if route.is_empty():route=spec.get("swim_route",[])
 	if route.is_empty():route=spec.get("walk_route",[])
 	var leg:Variant=row.get("leg")
@@ -69,6 +70,19 @@ static func _drive(body:Body,owner:StringName,point:Vector2)->void:
 # Actual mounted body and static (not momentary occupied) terrain validate
 # authored route connectivity. Dynamic blocked paths wait safely at runtime.
 func validate_authoring(body:Body,spec:Dictionary)->bool:
+	var journey:Array=spec.get("journey_route",[])
+	if not journey.is_empty():
+		var previous:Vector3=journey[0].point
+		var location:String=journey[0].location
+		for i in range(1,journey.size()+1):
+			var step:Dictionary=journey[i%journey.size()]
+			if step.location!=location:return false
+			if not previous.is_equal_approx(step.point) and not world.volume_drive.shore.validate_points(body,[previous,step.point],location,step.get("passage","")):return false
+			if step.has("passage"):
+				previous=step.arrival
+				location=step.destination
+			else:previous=step.point
+		return true
 	var swim:Array=spec.get("swim_route",[])
 	if not swim.is_empty():
 		return world.volume_drive.shore.validate_points(body,swim+[swim[0]])
@@ -189,4 +203,58 @@ func tick_volume_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
 		saved.leg=(int(saved.leg)+1)%route.size()
 		saved.rest=REST
 	body.set_meta(exact,point)
+	return true
+
+# Itinerary ownership derives from the SAME durable leg/rest record.
+# A seam leg cannot be completed by reaching a nearby point; only the
+# native physical crossing callback may advance it to the opposite side.
+static func journey_step(body:Body,spec:Dictionary)->Dictionary:
+	var route:Array=spec.get("journey_route",[])
+	var saved:=state(body)
+	if route.is_empty() or saved.is_empty():return {}
+	return route[posmod(int(saved.leg)-1,route.size())] if float(saved.rest)>0. else route[int(saved.leg)]
+
+# A changed body may no longer fit the aperture, or an external impulse
+# may put it just beyond the near plane without a successful transfer.
+# Return to the genuine approach instead of hovering forever past the seam.
+static func journey_goal(body:Body,step:Dictionary)->Vector3:
+	if not step.has("passage"):return step.point
+	var point:Vector3=step.point
+	if body.group_foot_radius()>float(step.half_width)-.1 or point.z<float(step.floor) or point.z+body.group_height()>float(step.ceiling) or (body.position-step.plane).dot(step.normal)>0.:
+		return step.approach_point
+	return point
+
+func tick_journey(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
+	var route:Array=spec.get("journey_route",[])
+	if route.is_empty():return false
+	var shore=world.volume_drive.shore
+	if not eligible or not shore.can_cross(body):
+		stop(body,DRIVE)
+		return false
+	var saved:=state(body)
+	if saved.is_empty():
+		if body.location_id!=spec.location:return false
+		saved={"leg":1,"rest":.9}
+		body.set_meta(STATE,saved)
+	var step:=journey_step(body,spec)
+	if step.location!=body.location_id:
+		stop(body,DRIVE)
+		return false
+	if float(saved.rest)>0.:
+		saved.rest=maxf(0.,float(saved.rest)-dt*body.local_time_scale())
+	elif not step.has("passage") and shore.exact_arrived(body,step.point):
+		saved.leg=(int(saved.leg)+1)%route.size()
+		saved.rest=0. if step.get("approach",false) else REST
+	body.set_meta(shore.EXACT,journey_goal(body,journey_step(body,spec)))
+	return true
+
+func on_swim_passage(body:Body,mouth:Dictionary)->bool:
+	if not body.get_parameter("ai_enabled") or body.get_parameter("control_source")!="NONE" or body.has_passenger():return false
+	var spec:Dictionary=world.spatial.population.get(body.entity_id,{})
+	var step:=journey_step(body,spec)
+	if step.get("passage")!=mouth.id or step.get("location")!=body.location_id or step.get("destination")!=mouth.destination.location:return false
+	if not body.has_meta(world.volume_drive.shore.EXACT) or body.get_meta(world.volume_drive.shore.EXACT)!=step.point:return false
+	var saved:=state(body)
+	saved.leg=(int(saved.leg)+1)%spec.journey_route.size()
+	saved.rest=0.
 	return true

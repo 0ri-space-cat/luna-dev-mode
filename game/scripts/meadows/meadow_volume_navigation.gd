@@ -24,11 +24,14 @@ var low:=0.
 var high:=CEILING
 var expanded:=0
 var swim_volume:Variant=null
+var mouths:Array[Dictionary]=[]
+var permitted_passage:=""
 
-func setup(view:Node,entity:Body,medium:="AIR",selected_water:Variant=null)->bool:
+func setup(view:Node,entity:Body,medium:="AIR",selected_water:Variant=null,location:="",allowed_passage:="")->bool:
 	world=view
 	body=entity
-	scope=world.spatial.regions.get(body.location_id,{})
+	var address:String=body.location_id if location.is_empty() else location
+	scope=world.spatial.regions.get(address,{})
 	if scope.is_empty():return false
 	outline=scope.deck.get("outline",PackedVector2Array())
 	if medium=="SWIM":
@@ -37,6 +40,9 @@ func setup(view:Node,entity:Body,medium:="AIR",selected_water:Variant=null)->boo
 		# the body's currently occupied water. Never accept invented water.
 		if swim_volume==null or not body.water_volumes.has(swim_volume) or not swim_volume.deep_basin or not scope.bounds.intersects(swim_volume.bounds):return false
 		outline=Motion.ramp_outline({"bounds":swim_volume.bounds})
+		permitted_passage=allowed_passage
+		for mouth:Dictionary in world.spatial.swim_passages.get(address,[]):
+			if mouth.bounds==swim_volume.bounds:mouths.append(mouth)
 		low=swim_volume.bottom
 		high=swim_volume.surface
 		# A normal unprotected saddle is physically safe only while the
@@ -103,6 +109,22 @@ func _volumes_clear(a:Vector3,b:Vector3,margin:float)->bool:
 		if minf(z1,z2)<volume.surface+1. and maxf(z1,z2)+head>volume.bottom:return false
 	return true
 
+# A normal in-region path must not deliberately drive through a
+# physical seam. This is path selection only; native impulses and manual
+# input still obey the actual crossing law without artificial walls.
+func _unplanned_crossing(a:Vector3,b:Vector3)->bool:
+	for mouth:Dictionary in mouths:
+		if mouth.id==permitted_passage:continue
+		var normal:Vector2=mouth.normal
+		var before:float=(xy(a)-mouth.point).dot(normal)
+		var after:float=(xy(b)-mouth.point).dot(normal)
+		if before>0. or after<=0. or after-before<.0001:continue
+		var at:=a.lerp(b,clampf(-before/(after-before),0.,1.))
+		# Allow a margin for the real feedback stroke's small variation
+		# around each planned height and horizontal center.
+		if at.z>=float(mouth.floor)-3. and at.z+body.group_height()<=float(mouth.ceiling)+3. and absf((xy(at)-mouth.point).dot(normal.orthogonal()))+footprint<=float(mouth.half_width)+3.:return true
+	return false
+
 # The flight graph has horizontal and vertical legs. A downward leg cannot
 # pass through a one-way deck (upward flight may pass from underneath).
 # The final native body solver remains authoritative on actual collisions.
@@ -111,7 +133,7 @@ func clear_leg(a:Vector3,b:Vector3,relaxed_start:=false)->bool:
 	var vertical:=xy(a).is_equal_approx(xy(b))
 	if not vertical and absf(a.z-b.z)>0.01:return false
 	var margin:=maxf(.1,footprint-.15) if relaxed_start else radius
-	if not _boundary_segment(xy(a),xy(b),margin) or not _volumes_clear(a,b,margin):return false
+	if not _boundary_segment(xy(a),xy(b),margin) or not _volumes_clear(a,b,margin) or _unplanned_crossing(a,b):return false
 	if vertical and b.z<a.z-.01:
 		for deck:Dictionary in decks:
 			if not Motion.surface_contains(deck,xy(a)):continue

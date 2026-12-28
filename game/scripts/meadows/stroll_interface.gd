@@ -898,6 +898,9 @@ func _tick_demo_fauna(dt: float) -> void:
 		if DailySchedule.tick(self,body,spec,dt):
 			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
 			continue
+		if not spec.get("journey_route",[]).is_empty():
+			autonomous_routes.tick_journey(body,spec,dt,DailySchedule._can_schedule(body,spec,false) and not body.has_meta(&"temporal_discrete") and body.world_motion_scale>0.)
+			continue
 		if not spec.get("air_route",[]).is_empty() or not spec.get("swim_route",[]).is_empty():
 			autonomous_routes.tick_volume_patrol(body,spec,dt,DailySchedule._can_schedule(body,spec) and not body.has_meta(&"temporal_discrete") and body.world_motion_scale>0.)
 			continue

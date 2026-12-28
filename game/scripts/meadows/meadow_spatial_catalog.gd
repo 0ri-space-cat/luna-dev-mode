@@ -437,6 +437,14 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			mouth.destination=mouths[1-i].duplicate()
 			if not prepared_passages.has(mouth.location):prepared_passages[mouth.location]=[]
 			prepared_passages[mouth.location].append(mouth)
+	# Compile itineraries only after every real region and mouth is known.
+	for spec:Dictionary in residents.values():
+		var raw:Array=spec.get("journey_raw",[])
+		spec.erase("journey_raw")
+		if raw.is_empty():continue
+		var journey:=_swim_journey(raw,spec,prepared,prepared_passages)
+		if journey.is_empty():return _fail("Invalid submerged journey "+spec.id)
+		spec.journey_route=journey
 	regions=prepared
 	swim_passages=prepared_passages
 	flow_links=prepared_flows
@@ -553,7 +561,7 @@ func natural_barrier_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol","swim_journey"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
@@ -593,6 +601,8 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	var walk_route:Array[Vector3]=[]
 	var swim_route:Array[Vector3]=[]
 	var air_route:Array[Vector3]=[]
+	var journey:Variant=row.get("swim_journey",[])
+	if row.has("swim_journey") and (form not in ["fox","turtle"] or not journey is Array or journey.size()<3 or journey.size()>12 or row.has("patrol") or row.has("air_patrol") or row.has("swim_patrol") or row.has("daily_schedule") or row.has("natural_visit")):return {}
 	if row.has("air_patrol"):
 		var raw:Variant=row.air_patrol
 		if form not in ["fox","turtle"] or row.has("patrol") or row.has("swim_patrol") or row.has("daily_schedule") or row.has("natural_visit") or not raw is Array or raw.size()<2 or raw.size()>12:return {}
@@ -677,7 +687,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
 		schedule.append(phase)
-	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"journey_raw":journey,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
 
 # Per-form authored saddle dimensions, independent of the ability bank.
 # The same finite values are used by the existing attachment snapshot.
@@ -694,7 +704,7 @@ static func _walk_points(raw:Array,region:Dictionary)->Array[Vector3]:
 		points.append(Vector3(at.x,at.y,h))
 	return points
 
-static func _swim_points(raw:Array,region:Dictionary,radius:float,head:float)->Array[Vector3]:
+static func _swim_points(raw:Array,region:Dictionary,radius:float,head:float,require_wet:=true)->Array[Vector3]:
 	var points:Array[Vector3]=[]
 	var wet:=false
 	var obstacles:Array[Dictionary]=[]
@@ -711,8 +721,54 @@ static func _swim_points(raw:Array,region:Dictionary,radius:float,head:float)->A
 			if not submerged:return []
 			wet=true
 		points.append(Vector3(at.x,at.y,h))
-	if not wet:points.clear()
+	if require_wet and not wet:points.clear()
 	return points
+
+# An itinerary names only an existing physical passage, never an address
+# to teleport to. The following XYZ is interpreted on its opposite side.
+# Birth and the closed return leg remain ordinary physical goals.
+static func _swim_journey(raw:Array,spec:Dictionary,regions_by_id:Dictionary,mouths:Dictionary)->Array[Dictionary]:
+	var location:String=spec.location
+	var previous:=Vector3(spec.point.x,spec.point.y,spec.height)
+	var route:Array[Dictionary]=[{"location":location,"point":previous}]
+	var size:=PropForms.initial_size(spec.form)
+	var radius:=Body.FOOT_RADIUS*size
+	var head:=Body.BODY_HEIGHT*size
+	var crossings:=0
+	var foreign_goal:=false
+	for entry in raw:
+		if entry is Array:
+			var points:=_swim_points([entry],regions_by_id[location],radius,head,false)
+			if points.is_empty() or previous.distance_to(points[0])<1. or previous.distance_to(points[0])>1600.:return []
+			previous=points[0]
+			route.append({"location":location,"point":previous})
+			if location!=spec.location:foreign_goal=true
+			continue
+		if not entry is Dictionary or entry.size()!=2 or not entry.get("passage") is String or not _number(entry.get("depth"),-80.,0.):return []
+		var mouth:Dictionary={}
+		for candidate:Dictionary in mouths.get(location,[]):
+			if candidate.id==entry.passage:mouth=candidate;break
+		if mouth.is_empty():return []
+		var h:=float(entry.depth)
+		if h<float(mouth.floor)+2. or h+head+2.>float(mouth.ceiling) or radius+4.>float(mouth.half_width):return []
+		var near:Vector2=mouth.point-mouth.normal*10.
+		var far:Vector2=mouth.point+mouth.normal*8.
+		var arrival:Vector2=mouth.destination.point+mouth.normal*8.
+		var exit:Vector2=mouth.destination.point+mouth.normal*24.
+		if not mouth.bounds.grow(-radius-4.).has_point(near) or not mouth.bounds.grow(-radius-4.).has_point(far) or not mouth.destination.bounds.grow(-radius-4.).has_point(arrival) or not mouth.destination.bounds.grow(-radius-4.).has_point(exit):return []
+		var approach:=Vector3(near.x,near.y,h)
+		if previous.distance_to(approach)>1600.:return []
+		route.append({"location":location,"point":approach,"approach":true})
+		route.append({"location":location,"point":Vector3(far.x,far.y,h),"passage":mouth.id,"destination":mouth.destination.location,"arrival":Vector3(arrival.x,arrival.y,h),"approach_point":approach,"plane":mouth.point,"normal":mouth.normal,"floor":mouth.floor,"ceiling":mouth.ceiling,"half_width":mouth.half_width})
+		location=mouth.destination.location
+		previous=Vector3(exit.x,exit.y,h)
+		# Leave the reciprocal plane at the same depth BEFORE choosing a
+		# new shore lane. Otherwise a current or arrival braking can
+		# immediately send the resident back through the same seam.
+		route.append({"location":location,"point":previous,"approach":true})
+		crossings+=1
+	if crossings<2 or not foreign_goal or location!=spec.location or previous.distance_to(route[0].point)<1. or previous.distance_to(route[0].point)>1600.:return []
+	return route
 
 # Authoring points must be in the actual air column, not inside a
 # solid, under a dry floor or in water. Live connectivity is checked

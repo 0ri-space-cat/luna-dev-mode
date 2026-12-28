@@ -23,7 +23,7 @@ static func cross(body:Body,before:Vector3,w:Node)->void:
 		# actual velocity and any remainder of this physical integration step.
 		var arrival:Vector2=destination.point+(current-point)
 		var height:float=body.motion.elevation
-		if _fits(body,destination,arrival,height) and _transfer(w,body,destination,arrival):return
+		if _fits(body,destination,arrival,height) and _transfer(w,body,mouth,arrival):return
 		# A physically blocked far mouth behaves like a closed seam, not
 		# a lost traveler. Remain on the near side and retry on the next
 		# real stroke when its clearance returns.
@@ -50,7 +50,8 @@ static func _fits(body:Body,mouth:Dictionary,point:Vector2,z:float)->bool:
 	if body.has_passenger() and not body.attachment_space_at(body._rider,body._rider._carried,point,z):return false
 	return true
 
-static func _transfer(w:Node,body:Body,destination:Dictionary,point:Vector2)->bool:
+static func _transfer(w:Node,body:Body,mouth:Dictionary,point:Vector2)->bool:
+	var destination:Dictionary=mouth.destination
 	var location:String=destination.location
 	if int(w.route.locations[location].access)>w.access.avatar_access_level or w._entity_location(point)!=location:return false
 	var group:=body.map_travelers()
@@ -76,6 +77,7 @@ static func _transfer(w:Node,body:Body,destination:Dictionary,point:Vector2)->bo
 		anchors[member]=anchor
 	# Atomic seam commit. Same nodes/IDs, same attachment, no lease and no
 	# duplicated history. Use the real destination dry support for recovery.
+	var follows_journey:bool=w.autonomous_routes.on_swim_passage(body,mouth)
 	body.position=point
 	for member:Body in group:
 		var anchor:Vector3=anchors[member]
@@ -87,6 +89,9 @@ static func _transfer(w:Node,body:Body,destination:Dictionary,point:Vector2)->bo
 		w.utility_artifacts.portals.forget_traveler(member)
 		w.directed_routes._clear(member)
 		w.sync_location_recovery(member)
+	if follows_journey:
+		var step:Dictionary=w.autonomous_routes.journey_step(body,w.spatial.population[body.entity_id])
+		body.set_meta(w.volume_drive.shore.EXACT,step.point)
 	body._update_rider_position()
 	body._sync_projection()
 	if w.actor in group:
