@@ -1,4 +1,5 @@
 extends "res://scripts/skeleton/projection_passage_2d.gd"
+const InclineMotion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 ## Opt-in geometry probe for the render pass. It adds no story routes and is
 ## never mounted in the normal Meadows entry.
 
@@ -29,15 +30,14 @@ func visible_support_mesh(include_world := false) -> ArrayMesh:
 		return mesh
 	var edges := PackedVector3Array()
 	for surface: Dictionary in home._surfaces:
-		if not surface.has("outline") or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
+		if (not surface.has("outline") and not surface.has("ramp_axis")) or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
 			continue
-		var outline: PackedVector2Array = surface["outline"]
-		var height: float = surface["height"]
+		var outline:PackedVector2Array=surface.get("outline",InclineMotion.ramp_outline(surface))
 		for i in outline.size():
 			var a := outline[i]
 			var b := outline[(i + 1) % outline.size()]
-			edges.append(Vector3(a.x, height, a.y))
-			edges.append(Vector3(b.x, height, b.y))
+			edges.append(Vector3(a.x,InclineMotion.surface_height(surface,a),a.y))
+			edges.append(Vector3(b.x,InclineMotion.surface_height(surface,b),b.y))
 	if not edges.is_empty():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -52,19 +52,20 @@ func visible_surface_mesh(include_world := false) -> ArrayMesh:
 		return mesh
 	var faces := PackedVector3Array()
 	for surface: Dictionary in home._surfaces:
-		if not surface.has("outline") or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
+		if (not surface.has("outline") and not surface.has("ramp_axis")) or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
 			continue
-		var outline: PackedVector2Array = surface["outline"]
-		var height: float = surface["height"]
+		var outline:PackedVector2Array=surface.get("outline",InclineMotion.ramp_outline(surface))
 		for i in Geometry2D.triangulate_polygon(outline):
 			var p := outline[i]
-			faces.append(Vector3(p.x,height,p.y))
+			faces.append(Vector3(p.x,InclineMotion.surface_height(surface,p),p.y))
 		# The downward faces communicate edge and depth. They are render-only;
 		# there is no walkable underside, no new collision and no hidden slab.
 		for i in outline.size():
-			var a := Vector3(outline[i].x,height,outline[i].y)
-			var b := Vector3(outline[(i + 1) % outline.size()].x,height,outline[(i + 1) % outline.size()].y)
-			var low := Vector3(0.0, -minf(118.0,height + 96.0), 0.0)
+			var ap:=outline[i]
+			var bp:=outline[(i+1)%outline.size()]
+			var a:=Vector3(ap.x,InclineMotion.surface_height(surface,ap),ap.y)
+			var b:=Vector3(bp.x,InclineMotion.surface_height(surface,bp),bp.y)
+			var low:=Vector3(0.,-minf(118.,minf(a.y,b.y)+96.),0.)
 			faces.append_array(PackedVector3Array([a,b,a + low,a + low,b,b + low]))
 	if not faces.is_empty():
 		var arrays := []

@@ -22,7 +22,12 @@ func claim_plan()->bool:
 
 static func at(body:Body)->Vector3:return Vector3(body.position.x,body.position.y,body.motion.elevation)
 static func arrived(body:Body,target:Vector3)->bool:
-	return body.motion.grounded and absf(body.motion.elevation-target.z)<.1 and body.position.distance_to(Vector2(target.x,target.y))<ARRIVAL
+	if not body.motion.grounded or body.position.distance_to(Vector2(target.x,target.y))>=ARRIVAL:return false
+	if absf(body.motion.elevation-target.z)<.1:return true
+	var motion=Body.ElevationMotion
+	var current:Variant=motion.ramp_at(body.position,body.motion.elevation,body.surfaces)
+	var destination:Variant=motion.ramp_at(Vector2(target.x,target.y),target.z,body.surfaces)
+	return current!=null and destination!=null and is_same(current,destination)
 
 static func state(body:Body)->Dictionary:return body.get_meta(STATE,{})
 static func valid_state(row:Variant,spec:Dictionary)->bool:
@@ -97,7 +102,8 @@ func follow(body:Body,target:Vector3,owner:StringName,dt:float)->bool:
 			cache.stall=0.
 	cache.last=current
 	while not cache.path.is_empty() and body.position.distance_to(Vector2(cache.path[0].x,cache.path[0].y))<ARRIVAL:
-		if absf(body.motion.elevation-float(cache.path[0].z))>.1:
+		if not arrived(body,cache.path[0]):
+			if Body.ElevationMotion.ramp_at(body.position,body.motion.elevation,body.surfaces)!=null:break
 			cache.path.clear()
 			cache.retry=RETRY
 			break

@@ -1136,7 +1136,7 @@ func _wander_on_support(delta: float) -> Vector2:
 			for angle in [0.0, 0.8, -0.8, 1.6, -1.6]:
 				var heading: Vector2 = flee.rotated(angle)
 				var ahead := position + heading * 22.0
-				if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+				if can_walk_probe(ahead):
 					return heading
 			return Vector2.ZERO
 	var social := _social_directive() if get_parameter("behavior_mode") in ["WANDER","AUTO"] else {}
@@ -1160,7 +1160,7 @@ func _wander_on_support(delta: float) -> Vector2:
 			return Vector2.ZERO
 		var approach := offset.normalized()
 		var ahead := position + approach * 22.0
-		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+		if can_walk_probe(ahead):
 			return approach
 	if record.category == "soot_sprite" and get_parameter("behavior_mode") == "WANDER" and get_parameter("luna_relation") == "NEUTRAL":
 		if soot_avoidance_source.is_finite():
@@ -1170,7 +1170,7 @@ func _wander_on_support(delta: float) -> Vector2:
 			for angle: float in [0.0, 0.65, -0.65, 1.3, -1.3]:
 				var escape := away.rotated(angle)
 				var ahead := position + escape * 22.0
-				if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+				if can_walk_probe(ahead):
 					return escape
 			return Vector2.ZERO
 		if soot_destination.is_finite():
@@ -1207,8 +1207,7 @@ func _steer_on_support(delta: float, social: Dictionary = {}) -> Vector2:
 
 func _can_steer_on_support(heading: Vector2) -> bool:
 	var ahead := position + heading * 22.0
-	return is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) \
-		and _clear_step(ahead, motion.elevation)
+	return can_walk_probe(ahead)
 
 
 func _approach_on_support(point: Vector2, gap: float, short_probe: bool = false) -> Vector2:
@@ -1220,7 +1219,7 @@ func _approach_on_support(point: Vector2, gap: float, short_probe: bool = false)
 	for angle in [0.0, 0.65, -0.65]:
 		var heading := approach.rotated(angle)
 		var ahead := position + heading * probe
-		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+		if can_walk_probe(ahead):
 			return heading
 	return Vector2.ZERO
 
@@ -1332,10 +1331,8 @@ func _alchemy_social_direction(target: SkeletonElevationBody2D) -> Vector2:
 		if source != null:
 			heading = (target.position - source.position).normalized()
 	var landing := target.position + heading * 22.0
-	var feet: float = target.motion.elevation
 	var force := 45.0 * minf(target._effective_mass(), 1.0)
-	if not heading.is_zero_approx() and target._clear_step(landing, feet) \
-			and is_equal_approx(target._dry_landing_height(landing, feet), feet) \
+	if not heading.is_zero_approx() and target.can_walk_probe(landing) \
 			and target.apply_impulse(heading * force):
 		alchemy_disposition["cooldown"] = ALCHEMY_SHOVE_INTERVAL
 	return Vector2.ZERO

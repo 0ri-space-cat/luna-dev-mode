@@ -155,9 +155,9 @@ func place_from_cursor(screen: Vector2) -> bool:
 		return false
 	if not _available() or not screen.is_finite() or not view.hud.hit(screen).is_empty():
 		return true # Own the action while selected, even on an invalid target.
-	var point: Vector2 = view._tool_floor_point(ID,screen)
-	if point.is_finite():
-		view._place_showcase_tool(ID,point,view.actor.motion.elevation)
+	var at:Vector3=view._tool_floor_address(ID,screen)
+	if at.is_finite():
+		view._place_showcase_tool(ID,Vector2(at.x,at.y),at.z)
 	return true
 
 

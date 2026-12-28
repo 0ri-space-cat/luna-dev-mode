@@ -14,7 +14,9 @@ var world:Node
 func setup(owner:Node)->void:world=owner
 
 func enabled(body:Body)->bool:
-	return world!=null and not world.spatial.regions.get(body.location_id,{}).get("stair_runs",[]).is_empty()
+	if world==null:return false
+	var region:Dictionary=world.spatial.regions.get(body.location_id,{})
+	return not region.get("stair_runs",[]).is_empty() or not region.get("ramp_runs",[]).is_empty()
 
 func _at(body:Body)->Vector3:return Route.at(body)
 
@@ -46,17 +48,20 @@ func _candidates(nav:Nav,body:Body,target:Vector3,mode:String,gap:float,minimum:
 		for radius in radii:
 			for angle in [0.,PI/4.,-PI/4.,PI/2.,-PI/2.,3.*PI/4.,-3.*PI/4.,PI]:
 				var p:=point+away.rotated(angle)*float(radius)
-				if nav._safe(p,target.z):result.append(Vector3(p.x,p.y,target.z))
+				var h:=float(target.z)
+				var ramp:Variant=Body.ElevationMotion.ramp_at(point,target.z,nav._surfaces)
+				if ramp!=null and Body.ElevationMotion.surface_contains(ramp,p):h=Body.ElevationMotion.surface_height(ramp,p)
+				if nav._safe(p,h):result.append(Vector3(p.x,p.y,h))
 		result.sort_custom(func(a,b):return a.distance_to(at)+absf(a.distance_to(target)-gap)*1.25<b.distance_to(at)+absf(b.distance_to(target)-gap)*1.25)
 	else:
 		# Physical escape destinations can sit on another floor. Consider
 		# visible terrain only, including a real staircase's far landing.
 		for surface:Dictionary in nav._surfaces:
-			var h:=float(surface.height)
 			var box:Rect2=surface.bounds.grow(-nav._margin-1.)
 			if not box.has_area():continue
 			for desired:Vector2 in [from+away*FLEE_RADIUS,from+away.rotated(PI/3.)*FLEE_RADIUS,from+away.rotated(-PI/3.)*FLEE_RADIUS,box.get_center()]:
 				var p:=desired.clamp(box.position,box.end)
+				var h:=Body.ElevationMotion.surface_height(surface,p)
 				var candidate:=Vector3(p.x,p.y,h)
 				if candidate.distance_to(at)>18. and candidate.distance_to(at)<FLEE_RADIUS*2.5 and candidate.distance_to(target)>at.distance_to(target)+24. and nav._safe(p,h) and not result.has(candidate):
 					result.append(candidate)
@@ -80,7 +85,11 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
 	var at:=_at(body)
 	var goal:=_at(target)
 	var gap:=_gap(body,target,mode)
-	if mode!="FLEE" and absf(at.z-goal.z)<.1 and body.position.distance_to(target.position)<=gap+3.:
+	var connected:=absf(at.z-goal.z)<.1
+	if not connected and body.position.distance_to(target.position)<=gap+3.:
+		var trace:=body.motion._ramp_trace(body.position,target.position,body.surfaces)
+		connected=not trace.is_empty() and float(trace.fraction)>=1.-Body.ElevationMotion.EPSILON and absf(float(trace.height)-goal.z)<.002
+	if mode!="FLEE" and connected and body.position.distance_to(target.position)<=gap+3.:
 		_clear(body)
 		return Vector2.ZERO
 	if mode=="FLEE" and at.distance_to(goal)>=float(body.get_parameter("sense_range"))*body.brain.PIXELS_PER_UNIT*.9:
@@ -100,7 +109,8 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
 			row.stall=0.
 	row.last=at
 	while not row.path.is_empty() and body.position.distance_to(Vector2(row.path[0].x,row.path[0].y))<Route.ARRIVAL:
-		if absf(at.z-float(row.path[0].z))>.1:
+		if not Route.arrived(body,row.path[0]):
+			if Body.ElevationMotion.ramp_at(body.position,body.motion.elevation,body.surfaces)!=null:break
 			row.path.clear()
 			row.retry=REPLAN
 			break

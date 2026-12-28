@@ -55,10 +55,9 @@ func reachable()->bool:
 	var point:Vector2=points[actor.location_id]
 	var height:float=heights[actor.location_id]
 	return actor.accepts_player_input() and Travel.available(world,actor) \
-		and is_equal_approx(actor.motion.elevation,height) \
 		and actor.position.distance_squared_to(point)<=REACH*REACH \
-		and actor.motion._support_exit(actor.position,point,world._decks)>=1.0 \
-		and actor._clear_step(point,height) and actor._is_dry(point,height)
+		and is_equal_approx(actor.motion.walk_height(actor.position,point,world._decks),height) \
+		and actor._clear_step(point,actor.motion.elevation) and actor._is_dry(point,height)
 
 func eligible()->bool:
 	return visible and reachable() and world.actor.location_id==address and world._profile_quiet() \

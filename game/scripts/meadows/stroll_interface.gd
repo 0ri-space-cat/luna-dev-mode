@@ -3036,11 +3036,18 @@ func _use_authored_spatial_gate()->bool:
 	if not _can_use_scene_controls() or actor.is_attached() or actor.has_passenger() or hud.bag_open or not _drag_id.is_empty():return false
 	var height:float=actor.motion.elevation
 	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0,height)
+	if gate.is_empty() and not spatial.regions.get(actor.location_id,{}).get("ramps",[]).is_empty():
+		var best:=85.
+		for candidate:Dictionary in spatial.gates_for(actor.location_id):
+			var gap:float=actor.position.distance_to(candidate.point)
+			if gap<best and is_equal_approx(actor.motion.walk_height(actor.position,candidate.point,_decks),float(candidate.height)):
+				gate=candidate
+				best=gap
 	if gate.is_empty() or gate.door in [DuplicationLake.GATE_TO_LAKE,DuplicationLake.GATE_TO_MEADOW]:return false
-	# Reach the actual threshold by continuous same-height support. A
+	# Reach the actual threshold by a continuous physical support. A
 	# nearby opening across a gap, through a wall or one floor above
 	# cannot be used simply because the projected pixels are close.
-	if actor.motion._support_exit(actor.position,gate.point,_decks)<1.0 or not actor._clear_step(gate.point,height):return false
+	if not is_equal_approx(actor.motion.walk_height(actor.position,gate.point,_decks),float(gate.height)) or not actor._clear_step(gate.point,height):return false
 	var destination:Dictionary=route.resolve_door(gate.door,access.avatar_access_level,gate.entry)
 	if not destination.get("ok",false):return false
 	return preload("res://scripts/meadows/meadow_travel.gd").move_to_address(self,actor,destination.address,gate.entry)
@@ -3598,10 +3605,10 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			return
 		var raw := get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,actor.motion.elevation)
 		if is_instance_valid(duplication_lake) and duplication_lake.dip_wand(raw): return
-		var point := _tool_floor_point("wand",screen)
-		var height: float = actor.motion.elevation
-		if point.is_finite() and projection.drop_at(point, _entity_location(point)):
-			_settle_wand_at(point,height,screen)
+		var at:=_tool_floor_address("wand",screen)
+		var point:=Vector2(at.x,at.y)
+		if at.is_finite() and projection.drop_at(point, _entity_location(point)):
+			_settle_wand_at(point,at.z,screen)
 		return
 	if not moved or not _ground_tool_reachable(projection.ground_position,_wand_drop_motion.elevation):
 		return
@@ -3611,9 +3618,9 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 			_ground_wand.hide()
 			hud.activate_tool("wand")
 	elif hit.is_empty():
-		var point := _tool_floor_point("wand",screen)
-		if point.is_finite():
-			_settle_wand_at(point,actor.motion.elevation,screen)
+		var at:=_tool_floor_address("wand",screen)
+		if at.is_finite():
+			_settle_wand_at(Vector2(at.x,at.y),at.z,screen)
 
 
 func _finish_tool_tap(screen: Vector2, hit: String) -> bool:
@@ -3625,11 +3632,35 @@ func _finish_tool_tap(screen: Vector2, hit: String) -> bool:
 	return true
 
 
-func _tool_floor_point(id: String, screen: Vector2) -> Vector2:
-	var point := get_viewport().get_canvas_transform().affine_inverse() * screen
-	var height: float = actor.motion.elevation
-	point.y += height
-	return point if _tool_floor_clear(id,point,height) else Vector2.INF
+func _projected_drop_address(screen:Vector2)->Vector3:
+	var projected:Vector2=get_viewport().get_canvas_transform().affine_inverse()*screen
+	var flat:=projected+Vector2(0,actor.motion.elevation)
+	var result:=Vector3(flat.x,flat.y,actor.motion.elevation)
+	var best:=false
+	# On ordinary floors the old reachable-placement rule is exactly
+	# preserved. Only a genuinely connected incline may alter the
+	# projected XY / foot height; an overhang from the side is not a ramp.
+	if spatial.regions.get(actor.location_id,{}).get("ramps",[]).is_empty():return result
+	for surface:Dictionary in _decks:
+		var candidate:=ElevationBody.ElevationMotion.projected_point(surface,projected)
+		var point:=Vector2(candidate.x,candidate.y)
+		if _entity_location(point)!=actor.location_id or actor.position.distance_to(point)>WandPolicy.REACH_PX or not ElevationBody.ElevationMotion.surface_contains(surface,point):continue
+		var trace:=actor.motion._ramp_trace(actor.position,point,_decks)
+		if trace.is_empty() or float(trace.fraction)<1.-ElevationBody.ElevationMotion.EPSILON or absf(float(trace.height)-candidate.z)>.002:continue
+		if not best or candidate.z>result.z:
+			best=true
+			result=candidate
+	return result
+
+func _tool_floor_address(id:String,screen:Vector2)->Vector3:
+	var at:=_projected_drop_address(screen)
+	return at if _tool_floor_clear(id,Vector2(at.x,at.y),at.z) else Vector3.INF
+
+# Compatibility for the few flat-threshold callers. New placements use
+# the whole address, including its actual continuous height.
+func _tool_floor_point(id:String,screen:Vector2)->Vector2:
+	var at:=_tool_floor_address(id,screen)
+	return Vector2(at.x,at.y) if at.is_finite() else Vector2.INF
 
 
 func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
@@ -3720,9 +3751,9 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 			return
 		if _finish_tool_tap(screen,hit) or not moved or not hit.is_empty():
 			return
-		var point := _tool_floor_point(id,screen)
-		if point.is_finite():
-			_place_showcase_tool(id,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
+		var at:=_tool_floor_address(id,screen)
+		if at.is_finite():
+			_place_showcase_tool(id,Vector2(at.x,at.y),at.z,_release_lag(screen),hud.drag_tilt)
 		return
 	if not _showcase_ground.has(id):
 		return
@@ -3746,10 +3777,10 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 	if hit == "WAND_SLOT":
 		_pick_showcase_tool(id)
 	elif hit.is_empty():
-		var point := _tool_floor_point(id,screen)
-		if point.is_finite():
+		var at:=_tool_floor_address(id,screen)
+		if at.is_finite():
 			loose_tools.velocities.erase(id)
-			_settle_showcase_tool(item,point,actor.motion.elevation,_release_lag(screen),hud.drag_tilt)
+			_settle_showcase_tool(item,Vector2(at.x,at.y),at.z,_release_lag(screen),hud.drag_tilt)
 
 
 func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offset := Vector2.ZERO, carry_lean := 0.0, restoring := false, rift_source:Dictionary={}) -> bool:
@@ -3830,7 +3861,13 @@ func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_ste
 	var advance := minf(overlap,player_step.dot(axis))
 	if advance > .01:
 		var nudged := point + axis * advance
-		if _can_drop_at(actor,nudged,drop.elevation) and _clear_of_ground_tools(id,nudged):
+		var height:=drop.elevation
+		var trace:=drop._ramp_trace(point,nudged,_decks)
+		if not trace.is_empty():
+			if float(trace.fraction)<1.-ElevationBody.ElevationMotion.EPSILON:return point
+			height=float(trace.height)
+		if _can_drop_at(actor,nudged,height) and _clear_of_ground_tools(id,nudged):
+			if not is_equal_approx(drop.elevation,height):drop.reset_on_surface(nudged,height)
 			return nudged
 	return point
 
@@ -3910,9 +3947,9 @@ func _finish_bag_drag(screen: Vector2) -> void:
 		var from_floor := _drag_slot == -1 and _bag_body_reachable(body)
 		if not (from_bag or from_floor):
 			return
-		var point := get_viewport().get_canvas_transform().affine_inverse() * screen
-		var height: float = actor.motion.elevation
-		point.y += height
+		var at:=_projected_drop_address(screen)
+		var point:=Vector2(at.x,at.y)
+		var height:=float(at.z)
 		if supports_pocket_fauna(body.record.category):
 			# Same dry supported clearance contract as other creature travel.
 			if _entity_location(point)!=actor.location_id or not _can_drop_at(body,point,height):return
@@ -3938,9 +3975,10 @@ func _finish_bag_drag(screen: Vector2) -> void:
 				hud.slot_selected=-1
 			_refresh_bag()
 			return
-		point = _reachable_pocket_drop(body, point, height)
-		if not point.is_finite():
-			return
+		var landing:=_reachable_pocket_drop(body,point,height)
+		if not landing.is_finite():return
+		point=Vector2(landing.x,landing.y)
+		height=landing.z
 		_forget_item_portal_trace(body)
 		body.position = point
 		body.location_id = _entity_location(point)
@@ -3976,19 +4014,25 @@ func _forget_item_portal_trace(body: EntityBody) -> void:
 ## A world drop is a throw in the cursor's direction, not a request to place an
 ## item at unreachable scenery. Use the exact point when legal, otherwise land
 ## on the nearest valid part of that reach ray. A failed throw retains the item.
-func _reachable_pocket_drop(body: EntityBody, point: Vector2, height: float) -> Vector2:
+func _reachable_pocket_drop(body: EntityBody, point: Vector2, height: float) -> Vector3:
 	if _can_drop_at(body, point, height):
-		return point
+		return Vector3(point.x,point.y,height)
 	var offset := point - actor.position
 	var direction := offset.normalized()
 	var minimum := actor.foot_radius() + body.foot_radius() + 2.0
 	var distance := minf(offset.length(), WandPolicy.REACH_PX - 0.1)
 	while distance >= minimum:
 		var candidate: Vector2 = actor.position + direction * distance
-		if _can_drop_at(body, candidate, height):
-			return candidate
+		var h:=height
+		var trace:=actor.motion._ramp_trace(actor.position,candidate,_decks)
+		if not trace.is_empty():
+			if float(trace.fraction)<1.-ElevationBody.ElevationMotion.EPSILON:
+				distance-=5.
+				continue
+			h=float(trace.height)
+		if _can_drop_at(body,candidate,h):return Vector3(candidate.x,candidate.y,h)
 		distance -= 5.0
-	return Vector2.INF
+	return Vector3.INF
 
 
 func _pocket_release_lift(body: EntityBody) -> float:

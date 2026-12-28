@@ -101,7 +101,7 @@ func _outlet_supported(slot:int)->bool:
 	# Placement already checked the owner's footprint. The derived flow
 	# now needs the actual supporting plane, not a second fixed-size actor.
 	for support:Dictionary in world._decks:
-		if support.get("safe",true) and is_equal_approx(float(support.height),p.z) and Motion.surface_contains(support,_xy(p)):return true
+		if support.get("safe",true) and is_equal_approx(Motion.surface_height(support,_xy(p)),p.z) and Motion.surface_contains(support,_xy(p)):return true
 	return false
 
 func _solid_body(body:Body,scope:String)->bool:

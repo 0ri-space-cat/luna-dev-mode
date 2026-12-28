@@ -137,7 +137,7 @@ func step(dt: float, motion: Motion) -> void:
 static func support_height(point: Vector2, motion: Motion, surfaces: Array[Dictionary]) -> float:
 	var best := -INF
 	for surface in surfaces:
-		var height: float = surface["height"]
+		var height:=Motion.surface_height(surface,point)
 		if height <= motion.elevation+.001 and Motion.surface_contains(surface,point):
 			best = maxf(best,height)
 	return best

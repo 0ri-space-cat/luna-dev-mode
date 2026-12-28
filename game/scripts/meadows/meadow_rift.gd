@@ -920,8 +920,14 @@ func _door_chaos(row:Dictionary,source:Dictionary={})->bool:
 	for i in 12:
 		var screen:=_random_screen(row)
 		if not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():continue
-		var point:Vector2=world._tool_floor_point("luna-door",screen) if source.is_empty() else world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,source.height)
-		if point.is_finite() and world._place_showcase_tool("luna-door",point,world.actor.motion.elevation,Vector2.ZERO,0.,false,source):
+		var point:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen+Vector2(0,world.actor.motion.elevation if source.is_empty() else source.height)
+		var height:float=world.actor.motion.elevation if source.is_empty() else float(source.height)
+		if source.is_empty():
+			var at:Vector3=world._tool_floor_address("luna-door",screen)
+			if not at.is_finite():continue
+			point=Vector2(at.x,at.y)
+			height=at.z
+		if point.is_finite() and world._place_showcase_tool("luna-door",point,height,Vector2.ZERO,0.,false,source):
 			row.delay=1.05
 			return true
 	return false

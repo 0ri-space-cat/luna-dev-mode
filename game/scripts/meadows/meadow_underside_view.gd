@@ -1,4 +1,5 @@
 extends CanvasLayer
+const InclineMotion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 ## Approved 03: the same camera and true collision outline, generated decorative
 ## background, wire silhouettes and one circular window into normal rendering.
 const BACKDROP=preload("res://assets/meadows_slice/world/meadows-underside-03.webp")
@@ -62,10 +63,10 @@ func _disable() -> void:
 func _sync_surfaces(surfaces:Array) -> void:
 	var polys:Array[PackedVector2Array]=[]
 	for surface: Dictionary in surfaces:
-		if not surface.has("outline"): continue
-		var outline:PackedVector2Array=surface.outline
+		if not surface.has("outline") and not surface.has("ramp_axis"): continue
+		var outline:PackedVector2Array=surface.get("outline",InclineMotion.ramp_outline(surface))
 		var projected:=PackedVector2Array()
-		for p in outline: projected.append(p-Vector2(0,float(surface.height)))
+		for p in outline: projected.append(p-Vector2(0,InclineMotion.surface_height(surface,p)))
 		polys.append(projected)
 	if polys==_polygons: return
 	_polygons=polys

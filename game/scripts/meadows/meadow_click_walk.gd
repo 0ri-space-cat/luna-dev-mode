@@ -3,6 +3,7 @@ extends Node2D
 const Multi=preload("res://scripts/meadows/meadow_multilevel_navigation.gd")
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const Route=preload("res://scripts/meadows/meadow_autonomous_route.gd")
 const CELL:=20.0
 const WHITE=Color("#fffdf8")
 const LILAC=Color("#cba0ff")
@@ -86,11 +87,12 @@ func begin(screen:Vector2,body:Body)->bool:
 # visible floors and actual stair landings. Ordinary same-height movement
 # keeps the existing knowing-player direct hidden-support rule.
 func _try_stair_destination(projected:Vector2,body:Body)->bool:
-	if view.spatial.regions.get(_location,{}).get("stair_runs",[]).is_empty():return false
+	var region:Dictionary=view.spatial.regions.get(_location,{})
+	if region.get("stair_runs",[]).is_empty() and region.get("ramp_runs",[]).is_empty():return false
 	var nav:=Multi.new()
 	if not nav.setup(view,body,_location):return false
 	for option in nav.projected_candidates(projected):
-		if is_equal_approx(option.z,_height):continue
+		if is_equal_approx(option.z,_height) and Motion.ramp_at(body.position,body.motion.elevation,body.surfaces)==null:continue
 		var route:=nav.plan(Vector3(body.position.x,body.position.y,body.motion.elevation),option)
 		if not route.is_empty():
 			_commit_multi(route,option)
@@ -215,7 +217,11 @@ func drive(body:Body,dt:float)->Vector2:
 		return Vector2.ZERO
 	while not path.is_empty() and body.position.distance_to(path[0])<5.0:
 		if _stair_path:
-			if _waypoints.is_empty() or absf(body.motion.elevation-_waypoints[0].z)>.1:
+			if _waypoints.is_empty():
+				cancel()
+				return Vector2.ZERO
+			if not Route.arrived(body,_waypoints[0]):
+				if Motion.ramp_at(body.position,body.motion.elevation,body.surfaces)!=null:break
 				cancel()
 				return Vector2.ZERO
 			_waypoints.pop_front()

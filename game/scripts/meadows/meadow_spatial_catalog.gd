@@ -25,6 +25,8 @@ const MAX_PLATFORMS:=32
 const MAX_SLAB_LAYERS:=8
 const MAX_SLABS:=32
 const MAX_STAIR_RUNS:=12
+const MAX_RAMPS:=12
+const MAX_RAMP_GRADE:=.60
 const MAX_STAIR_STEPS:=12
 const STAIR_LAYER:=1<<30
 const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
@@ -141,7 +143,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		region.biome=biome
 		if kind!="POLYGON" and data.has("abyss_zones"):return _fail("Open cliff requires authored polygon "+id)
 		if not region.has("abyss_zones"):region.abyss_zones=[]
-		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("slabs") or data.has("stairs") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
+		if kind!="POLYGON" and (data.has("terraces") or data.has("platforms") or data.has("slabs") or data.has("stairs") or data.has("ramps") or data.has("entry_heights")):return _fail("Legacy geometry cannot mix terrace/entry height data "+id)
 		if data.has("camera_anchor"):
 			var anchor:=_point(data.camera_anchor)
 			if not anchor.is_finite() or not region.bounds.has_point(anchor):return _fail("Invalid camera anchor "+id)
@@ -777,6 +779,51 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 				if tread.bounds.intersects(platform.bounds) and float(platform.height)<float(tread.height):return {}
 			region.stair_steps.append(tread)
 		region.stair_runs.append(run)
+	# A rectangular one-way inclined deck has no fake staircase, column or
+	# solid underside. It can meet ordinary raised decks exactly at its
+	# endpoint seams; the lower floor remains independently walkable.
+	var raw_ramps:Variant=data.get("ramps",[])
+	if not raw_ramps is Array or raw_ramps.size()>MAX_RAMPS:return {}
+	region.ramps=[]
+	region.ramp_runs=[]
+	var axes:Dictionary={"EAST":Vector2.RIGHT,"WEST":Vector2.LEFT,"SOUTH":Vector2.DOWN,"NORTH":Vector2.UP}
+	for row in raw_ramps:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["bounds","direction","from_height","to_height"]):return {}
+		var footprint:=_rect(row.get("bounds"))
+		var direction:Variant=row.get("direction")
+		var low:Variant=row.get("from_height",0.)
+		var high:Variant=row.get("to_height")
+		if not direction is String or not axes.has(direction) or not _number(low,0.,174.) or not _number(high,1.,180.):return {}
+		var lower:=float(low)
+		var upper:=float(high)
+		var axis:Vector2=axes[direction]
+		var depth:=absf(footprint.size.dot(axis))
+		var width:=absf(footprint.size.dot(axis.orthogonal()))
+		if upper<=lower or depth<40. or width<2.*CLEARANCE+8 or (upper-lower)/depth>MAX_RAMP_GRADE or not _rect_inside(region,footprint.grow(CLEARANCE)):return {}
+		for wet in water:
+			if footprint.grow(CLEARANCE).intersects(wet.bounds):return {}
+		for other:Dictionary in region.platforms+region.ramps:
+			if footprint.intersects(other.bounds):return {}
+		# First incline contract is one-way deck to one-way deck or base
+		# terrain. A solid side at the high seam would stop the native
+		# footprint before it arrives at the matching height.
+		for solid:Dictionary in region.terraces+region.slabs+region.stair_steps:
+			if footprint.grow(CLEARANCE).intersects(solid.bounds):return {}
+		var center:=footprint.get_center()
+		var entry:=center-axis*(depth*.5+CLEARANCE+2.)
+		var exit:=center+axis*(depth*.5+CLEARANCE+2.)
+		if not _dry_anchor(region,entry,lower) or not _dry_anchor(region,exit,upper):return {}
+		# A safe anchor alone could be beyond an unwalkable gap. Sample
+		# the adjacent flat deck immediately beyond the real seam across
+		# the whole usable width, not just its center.
+		var flats:Array=[region.deck]+region.platforms
+		for side in [-1.,1.]:
+			var height_at_edge:=lower if side<0. else upper
+			for lateral in [-width*.5+CLEARANCE,0.,width*.5-CLEARANCE]:
+				var at:Vector2=center+axis*side*(depth*.5+.01)+axis.orthogonal()*lateral
+				if not flats.any(func(s):return absf(float(s.height)-height_at_edge)<.002 and Motion.surface_contains(s,at)):return {}
+		region.ramps.append({"bounds":footprint,"height":lower,"ramp_axis":axis,"ramp_rise":upper-lower})
+		region.ramp_runs.append({"bounds":footprint,"axis":axis,"entry":entry,"exit":exit,"from_height":lower,"to_height":upper})
 	return region
 
 static func _rect_inside(region:Dictionary,rect:Rect2)->bool:
@@ -812,6 +859,12 @@ static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0,margin:=CLEARAN
 	for tread:Dictionary in region.get("stair_steps",[]):
 		if not Body.clears_walls(at,height,Body.FOOT_RADIUS,[tread]):return false
 		if is_equal_approx(float(tread.height),height) and Motion.surface_contains(tread,at,margin):supported=true
+	for ramp:Dictionary in region.get("ramps",[]):
+		if Motion.surface_contains(ramp,at,margin) and is_equal_approx(Motion.surface_height(ramp,at),height):supported=true
+	if not supported and not region.get("ramps",[]).is_empty():
+		var floors:Array[Dictionary]=[]
+		floors.assign([region.deck]+region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[])+region.ramps)
+		supported=Motion.ramp_safe_anchor(at,height,floors,margin)
 	if not supported:return false
 	# A normal Luna must fit here, not only a mathematical point.
 
@@ -835,8 +888,8 @@ func is_abyss_at(location:String,point:Vector2)->bool:
 func top_height(at:Vector2)->float:
 	var region:Dictionary=regions.get(address_at(at),{})
 	var height:=0.0
-	for surface in region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[])+region.get("stair_steps",[]):
-		if surface.bounds.has_point(at):height=maxf(height,surface.height)
+	for surface in region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("ramps",[]):
+		if surface.bounds.has_point(at):height=maxf(height,Motion.surface_height(surface,at))
 	return height
 
 func address_at(at:Vector2)->String:

@@ -27,7 +27,7 @@ func setup(view:Node,body:Body,location:String,include_bodies:=true)->bool:
 	for surface:Dictionary in body.surfaces:
 		if view._entity_location(surface.bounds.get_center())!=location or not surface.get("safe",true) or surface.get("hidden_bridge",false):continue
 		_surfaces.append(surface)
-		_heights[_height_key(float(surface.height))]=float(surface.height)
+		if not surface.has("ramp_axis"):_heights[_height_key(float(surface.height))]=float(surface.height)
 	_walls.assign(body.walls.filter(func(wall):return area.intersects(wall.bounds)))
 	_slabs.assign(body.solid_slabs.filter(func(slab):return area.intersects(slab.bounds)))
 	if not include_bodies:return true
@@ -46,9 +46,10 @@ func projected_candidates(projected:Vector2)->Array[Vector3]:
 	var candidates:Array[Vector3]=[]
 	var seen:Dictionary={}
 	for surface in _surfaces:
-		var h:=float(surface.height)
+		var candidate:=Motion.projected_point(surface,projected)
+		var h:=float(candidate.z)
 		var key:=_height_key(h)
-		var p:=projected+Vector2(0,h)
+		var p:=_xy(candidate)
 		if seen.has(key) or not Motion.surface_contains(surface,p,_margin) or not _safe(p,h):continue
 		seen[key]=true
 		candidates.append(_xyz(p,h))
@@ -57,8 +58,8 @@ func projected_candidates(projected:Vector2)->Array[Vector3]:
 
 func _supported(p:Vector2,h:float)->bool:
 	for s in _surfaces:
-		if is_equal_approx(float(s.height),h) and Motion.surface_contains(s,p,_margin):return true
-	return false
+		if is_equal_approx(Motion.surface_height(s,p),h) and Motion.surface_contains(s,p,_margin):return true
+	return Motion.ramp_safe_anchor(p,h,_surfaces,_margin)
 
 func _clearance(p:Vector2,h:float)->bool:
 	# Vector3 stores single-precision coordinates; use the authored exact
@@ -80,7 +81,7 @@ func _plane_line(a:Vector2,b:Vector2,h:float)->bool:
 	motion.reset_on_surface(a,_canonical(h))
 	# Exact union coverage prevents a sub-cell gap from being skipped by an
 	# otherwise safe point sample. Point samples include the whole body.
-	if motion._support_exit(a,b,_surfaces)<1.0:return false
+	if not motion._ramp_trace(a,b,_surfaces).is_empty() or motion._support_exit(a,b,_surfaces)<1.0:return false
 	for i in range(1,count+1):
 		if not _safe(a.lerp(b,float(i)/float(count)),h):return false
 	return true
@@ -92,6 +93,7 @@ func _motion_line(a:Vector3,b:Vector3,edge_start:=false)->bool:
 	var simulation:=Motion.new()
 	simulation.reset_on_surface(_xy(a),_canonical(a.z))
 	simulation.safe_margin=_body.motion.safe_margin
+	simulation.fast_stationary=true
 	var last:=_xy(a)
 	var n:=maxi(1,ceili(last.distance_to(_xy(b))/6.))
 	if n>MAX_SEGMENT_SAMPLES:return false
@@ -110,7 +112,7 @@ func _grid_for(h:float)->Dictionary:
 	if _planes.has(key):return _planes[key]
 	var bounds:=Rect2()
 	for s in _surfaces:
-		if is_equal_approx(float(s.height),h):bounds=s.bounds if not bounds.has_area() else bounds.merge(s.bounds)
+		if not s.has("ramp_axis") and is_equal_approx(float(s.height),h):bounds=s.bounds if not bounds.has_area() else bounds.merge(s.bounds)
 	if not bounds.has_area():return {}
 	var size:=Vector2i(ceili(bounds.size.x/CELL),ceili(bounds.size.y/CELL))
 	var total:=size.x*size.y
@@ -183,19 +185,34 @@ func _add_node(nodes:Array[Dictionary],point:Vector3,run:int=-1)->void:
 	if not _safe(_xy(point),point.z):return
 	nodes.append({"at":point,"run":run})
 
+func _runs()->Array:
+	return _region.get("stair_runs",[])+_region.get("ramp_runs",[])
+
 func _run_of(point:Vector3)->int:
-	var runs:Array=_region.get("stair_runs",[])
+	var runs:=_runs()
+	var stairs:Array=_region.get("stair_runs",[])
 	for i in runs.size():
-		if runs[i].bounds.has_point(_xy(point)):
+		if not runs[i].bounds.has_point(_xy(point)):continue
+		if i<stairs.size():
 			for tread in _region.stair_steps:
-				if runs[i].bounds.has_point(tread.bounds.get_center()) and is_equal_approx(float(tread.height),point.z) and Motion.surface_contains(tread,_xy(point)):
-					return i
+				if runs[i].bounds.has_point(tread.bounds.get_center()) and is_equal_approx(float(tread.height),point.z) and Motion.surface_contains(tread,_xy(point)):return i
+		else:
+			var ramp:Dictionary=_region.ramps[i-stairs.size()]
+			if is_equal_approx(Motion.surface_height(ramp,_xy(point)),point.z) and Motion.surface_contains(ramp,_xy(point)):return i
 	return -1
 
 func _partial_node(nodes:Array[Dictionary],point:Vector3,run:int)->void:
 	if run<0:return
+	var stairs:Array=_region.get("stair_runs",[])
+	if run>=stairs.size():
+		var ramp:Dictionary=_region.ramps[run-stairs.size()]
+		var axis:Vector2=ramp.ramp_axis
+		var center:Vector2=ramp.bounds.get_center()
+		var p:=center+axis*(_xy(point)-center).dot(axis)
+		_add_node(nodes,_xyz(p,Motion.surface_height(ramp,p)),run)
+		return
 	for t in _region.stair_steps:
-		if _region.stair_runs[run].bounds.has_point(t.bounds.get_center()) and is_equal_approx(float(t.height),point.z) and Motion.surface_contains(t,_xy(point)):
+		if stairs[run].bounds.has_point(t.bounds.get_center()) and is_equal_approx(float(t.height),point.z) and Motion.surface_contains(t,_xy(point)):
 			_add_node(nodes,_xyz(t.bounds.get_center(),point.z),run)
 			return
 
@@ -204,7 +221,7 @@ func _partial_node(nodes:Array[Dictionary],point:Vector3,run:int)->void:
 # Only the live body's actual visible support can seed this recovery leg.
 func _actual_edge_start(a:Vector3)->bool:
 	if not _body.motion.grounded or _body.position.distance_to(_xy(a))>.01 or absf(_body.motion.elevation-a.z)>.1 or not _clearance(_xy(a),a.z):return false
-	return _surfaces.any(func(s):return is_equal_approx(float(s.height),a.z) and Motion.surface_contains(s,_xy(a)))
+	return _surfaces.any(func(s):return is_equal_approx(Motion.surface_height(s,_xy(a)),a.z) and Motion.surface_contains(s,_xy(a)))
 
 func _edge_route(a:Vector3,b:Vector3)->Array[Vector3]:
 	if not _actual_edge_start(a):return []
@@ -212,14 +229,16 @@ func _edge_route(a:Vector3,b:Vector3)->Array[Vector3]:
 	# A tread's center is preferred; general ordinary-edge recovery
 	# uses a small bounded set of points on the same visible surface.
 	for s:Dictionary in _surfaces:
-		if not is_equal_approx(float(s.height),a.z) or not Motion.surface_contains(s,_xy(a)):continue
+		if not is_equal_approx(Motion.surface_height(s,_xy(a)),a.z) or not Motion.surface_contains(s,_xy(a)):continue
 		var r:Rect2=s.bounds
 		if r.size.x>2.*(_margin+1.) and r.size.y>2.*(_margin+1.):
 			var inner:=r.grow(-_margin-1.)
 			var point:=_xy(a).clamp(inner.position,inner.end)
-			if _safe(point,a.z):candidates.append(_xyz(point,a.z))
+			var h:=Motion.surface_height(s,point)
+			if _safe(point,h):candidates.append(_xyz(point,h))
 		var center:=r.get_center()
-		if center.distance_to(_xy(a))<60. and _safe(center,a.z):candidates.append(_xyz(center,a.z))
+		var center_h:=Motion.surface_height(s,center)
+		if center.distance_to(_xy(a))<60. and _safe(center,center_h):candidates.append(_xyz(center,center_h))
 	for radius in [12.,24.,40.]:
 		for i in 8:
 			var point:=_xy(a)+Vector2.from_angle(float(i)*TAU/8.)*float(radius)
@@ -244,7 +263,7 @@ func plan(a:Vector3,b:Vector3)->Array[Vector3]:
 	var start_run:=_run_of(a)
 	var end_run:=_run_of(b)
 	var nodes:Array[Dictionary]=[{"at":a,"run":start_run},{"at":b,"run":end_run}]
-	var runs:Array=_region.get("stair_runs",[])
+	var runs:=_runs()
 	for i in runs.size():
 		var run:Dictionary=runs[i]
 		_add_node(nodes,_xyz(run.entry,float(run.from_height)),i)
@@ -275,8 +294,8 @@ func plan(a:Vector3,b:Vector3)->Array[Vector3]:
 			if i==cur or visited.has(i):continue
 			var target:Vector3=nodes[i].at
 			var segment:Array[Vector3]=[]
-			if is_equal_approx(from.z,target.z):segment=_planar(from,target)
-			elif nodes[cur].run>=0 and nodes[cur].run==nodes[i].run and _motion_line(from,target):segment=[target]
+			if nodes[cur].run>=0 and nodes[cur].run==nodes[i].run and _motion_line(from,target):segment=[target]
+			elif is_equal_approx(from.z,target.z):segment=_planar(from,target)
 			if segment.is_empty():continue
 			var cost:=best
 			var p:=from

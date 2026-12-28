@@ -51,7 +51,7 @@ func _panic_drive() -> Vector2:
 	for angle in [0.0, .66, -.66, 1.22, -1.22, 1.85, -1.85, PI]:
 		var aim := _flee_heading.rotated(angle)
 		var ahead := position + aim * 27.0
-		if is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) and _clear_step(ahead, motion.elevation):
+		if can_walk_probe(ahead):
 			_flee_heading = aim
 			if absf(aim.x) > .12:
 				face_right = aim.x > 0.0
@@ -146,7 +146,7 @@ func _wander_on_support(dt: float) -> Vector2:
 		return Vector2.ZERO
 	var heading := position.direction_to(target)
 	var ahead := position + heading * minf(distance,22.0)
-	if not is_equal_approx(_dry_landing_height(ahead, motion.elevation), motion.elevation) or not _clear_step(ahead, motion.elevation):
+	if not can_walk_probe(ahead):
 		_rest = .32
 		_leg = (_leg + 1) % SCOUT_POINTS.size()
 		_leg_distance = 0.0

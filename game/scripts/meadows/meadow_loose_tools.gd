@@ -61,38 +61,54 @@ func _dry(w:Node,point:Vector2,height:float)->bool:
 
 func _support(w:Node,point:Vector2,height:float)->bool:
 	for surface:Dictionary in w._decks:
-		if surface.get("safe",true) and is_equal_approx(float(surface.height),height) and Motion.surface_contains(surface,point,14.):return true
-	return false
+		if surface.get("safe",true) and is_equal_approx(Motion.surface_height(surface,point),height) and Motion.surface_contains(surface,point,14.):return true
+	return Motion.ramp_safe_anchor(point,height,w._decks,14.)
 
-func _clear(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary)->bool:
+func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary)->float:
 	var base_height:float=items[id].get("base_height",height)
-	if w._entity_location(target)!=scope or not w.spatial.contains(target) or not _support(w,target,base_height) or not _dry(w,target,base_height):return false
+	var motion:Motion=items[id].motion
+	if not w.spatial.regions.get(scope,{}).get("ramps",[]).is_empty():
+		var probe:=Motion.new()
+		probe.elevation=base_height
+		var trace:=probe._ramp_trace(from,target,w._decks)
+		if not trace.is_empty():
+			if float(trace.fraction)<1.-Motion.EPSILON:return INF
+			base_height=float(trace.height)
+	# A hopping tool can approach a slope but may not cross above its
+	# current ballistic height; the next real vertical step lands there.
+	if not motion.grounded and base_height>height+.002:return INF
+	var target_height:=base_height if motion.grounded else height
+	if w._entity_location(target)!=scope or not w.spatial.contains(target) or not _support(w,target,base_height) or not _dry(w,target,base_height):return INF
 	# Never leave a landing position in a wall or enter an overhead slab.
-	if not Body.clears_walls(target,base_height,FOOT,w._walls,HEAD) or not Body.clears_walls(target,height,FOOT,w._solid_slabs,HEAD):return false
+	if not Body.clears_walls(target,base_height,FOOT,w._walls,HEAD) or not Body.clears_walls(target,target_height,FOOT,w._solid_slabs,HEAD):return INF
 	# Keep this supported-hop contract on its actual base surface. Entering
 	# above a slab from below would create a different landing surface and
 	# might lose the only safe fallback at the edge of its roof.
 	for slab:Dictionary in w._solid_slabs:
-		if base_height>=float(slab.height) or height<float(slab.height):continue
+		if base_height>=float(slab.height) or target_height<float(slab.height):continue
 		var footprint:Rect2=slab.bounds
-		if target.distance_to(target.clamp(footprint.position,footprint.end))<FOOT:return false
-	if not Body.clears_walls(target,height,FOOT,w._walls,HEAD) or not Body.segment_clears_walls(Vector3(from.x,from.y,height+HEAD*.5),Vector3(target.x,target.y,height+HEAD*.5),w._walls):return false
+		if target.distance_to(target.clamp(footprint.position,footprint.end))<FOOT:return INF
+	if not Body.clears_walls(target,target_height,FOOT,w._walls,HEAD) or not Body.segment_clears_walls(Vector3(from.x,from.y,height+HEAD*.5),Vector3(target.x,target.y,target_height+HEAD*.5),w._walls):return INF
 	for other:String in items:
 		if other==id:continue
 		var row:Dictionary=items[other]
-		if target.distance_to(row.point)<2.*FOOT:return false
+		if target.distance_to(row.point)<2.*FOOT:return INF
 	# The existing placement/profile contract also reserves every tool
 	# anchor (including airborne drops and the installed Luna Door).
 	# Never produce an anchor that the ordinary save restore would reject.
 	var placement_id:=id
 	if items[id].has("field"):placement_id="wand" if items[id].field==w.projection else "wand-other"
-	if not w._clear_of_ground_tools(placement_id,target):return false
+	if not w._clear_of_ground_tools(placement_id,target):return INF
 	for identity:String in w.entities.list_ids():
 		var body=w.entities.get_entity(identity)
 		if not is_instance_valid(body) or body.stowed or body.ghost_phased or body.vortex_captured or body.sink_remaining>0. or (not body.is_visible_in_tree() and not body.has_meta(&"antimemetic_physical")) or body.location_id!=scope:continue
-		if (height<body.motion.elevation+body.body_height() and body.motion.elevation<height+HEAD) or (base_height<body.motion.elevation+body.body_height() and body.motion.elevation<base_height+HEAD):
-			if target.distance_to(body.position)<FOOT+body.foot_radius() and target.distance_to(body.position)<=from.distance_to(body.position):return false
-	return true
+		if (target_height<body.motion.elevation+body.body_height() and body.motion.elevation<target_height+HEAD) or (base_height<body.motion.elevation+body.body_height() and body.motion.elevation<base_height+HEAD):
+			if target.distance_to(body.position)<FOOT+body.foot_radius() and target.distance_to(body.position)<=from.distance_to(body.position):return INF
+	return base_height
+
+
+func _clear(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary)->bool:
+	return is_finite(_target_base_height(w,id,from,target,height,scope,items))
 
 func _move(w:Node,row:Dictionary,point:Vector2)->void:
 	row.point=point
@@ -104,7 +120,7 @@ func _move(w:Node,row:Dictionary,point:Vector2)->void:
 	var speed:=motion.vertical_speed
 	var grounded:=motion.grounded
 	motion.reset_on_surface(point,float(row.base_height))
-	motion.elevation=height
+	motion.elevation=float(row.base_height) if grounded else height
 	motion.vertical_speed=speed
 	motion.grounded=grounded
 	if row.has("field"):
@@ -112,6 +128,7 @@ func _move(w:Node,row:Dictionary,point:Vector2)->void:
 		row.field.ground_location_id=w._entity_location(point)
 	else:
 		row.row.point=point
+		row.row.height=float(row.base_height)
 		row.row.node.position=point-Vector2(0,float(row.base_height))
 
 func step(w:Node,dt:float)->void:
@@ -153,9 +170,12 @@ func step(w:Node,dt:float)->void:
 		var stopped:=false
 		for i in count:
 			var next:=point+delta/float(count)
-			if not _clear(w,id,point,next,height,scope,items):
+			var base:=_target_base_height(w,id,point,next,height,scope,items)
+			if not is_finite(base):
 				stopped=true
 				break
+			row.base_height=base
+			if row.motion.grounded:height=base
 			point=next
 		if point!=row.point:_move(w,row,point)
 		if stopped:velocities.erase(id)

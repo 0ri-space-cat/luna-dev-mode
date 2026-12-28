@@ -20,6 +20,84 @@ var _safe_position := Vector2.ZERO
 var _safe_elevation := 0.0
 
 
+# Static horizontal floors retain their authored height. A continuous
+# one-way ramp is a real affine support (not a sequence of hidden steps).
+# The plane is evaluated at the body's true XY, including airborne sweeps.
+static func surface_gradient(surface:Dictionary)->Vector2:
+	if not surface.has("ramp_axis"):return Vector2.ZERO
+	var axis:Vector2=surface.ramp_axis
+	return axis*float(surface.ramp_rise)/absf(Vector2(surface.bounds.size).dot(axis))
+
+static func surface_height(surface:Dictionary,point:Vector2)->float:
+	if not surface.has("ramp_axis"):return float(surface.height)
+	var axis:Vector2=surface.ramp_axis
+	var bounds:Rect2=surface.bounds
+	var start:=bounds.get_center()-axis*absf(bounds.size.dot(axis))*.5
+	return float(surface.height)+(point-start).dot(surface_gradient(surface))
+
+# Invert the normal 2.5D projection (x,y-z) on either flat or inclined
+# support. The authored grade is bounded away from a vertical plane.
+static func projected_point(surface:Dictionary,projected:Vector2)->Vector3:
+	var h:=surface_height(surface,projected)/(1.-surface_gradient(surface).y)
+	var p:=projected+Vector2(0,h)
+	return Vector3(p.x,p.y,surface_height(surface,p))
+
+static func ramp_outline(surface:Dictionary)->PackedVector2Array:
+	var rect:Rect2=surface.bounds
+	return PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+
+# A safe footprint may straddle a genuine ramp/flat seam. Requiring a
+# separate margin on each rectangle would leave an artificial gap in
+# placement, anchors and tool inertia although the physical deck is joined.
+# The complete conservative square must be covered, not just its corners.
+static func _polygon_area(poly:PackedVector2Array)->float:
+	if poly.size()<3:return 0.
+	var origin:=poly[0]
+	var twice:=0.
+	for i in poly.size():
+		twice+=(poly[i]-origin).cross(poly[(i+1)%poly.size()]-origin)
+	return absf(twice)*.5
+
+static func _flat_covers(rect:Rect2,height:float,surfaces:Array[Dictionary])->bool:
+	if rect.get_area()<=EPSILON:return true
+	for surface:Dictionary in surfaces:
+		if surface.has("ramp_axis") or not surface.get("safe",true) or absf(float(surface.height)-height)>.002 or not surface.bounds.grow(.001).encloses(rect):continue
+		if not surface.has("outline"):return true
+		var corners:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
+		var area:=0.
+		for poly in Geometry2D.intersect_polygons(corners,surface.outline):area+=_polygon_area(poly)
+		if absf(area-rect.get_area())<.05:return true
+	return false
+
+static func ramp_safe_anchor(point:Vector2,height:float,surfaces:Array[Dictionary],margin:float)->bool:
+	if margin<=0.:return false
+	var footprint:=Rect2(point-Vector2.ONE*margin,Vector2.ONE*2.*margin)
+	for ramp:Dictionary in surfaces:
+		if not ramp.has("ramp_axis") or not ramp.get("safe",true):continue
+		var bounds:Rect2=ramp.bounds
+		if not bounds.intersects(footprint) or absf(surface_height(ramp,point.clamp(bounds.position,bounds.end))-height)>.002:continue
+		var axis:Vector2=ramp.ramp_axis
+		var pieces:Array[Rect2]=[]
+		if absf(axis.x)>.5:
+			if footprint.position.y<bounds.position.y or footprint.end.y>bounds.end.y:continue
+			if footprint.position.x<bounds.position.x:pieces.append(Rect2(footprint.position,Vector2(bounds.position.x-footprint.position.x,footprint.size.y)))
+			if footprint.end.x>bounds.end.x:pieces.append(Rect2(Vector2(bounds.end.x,footprint.position.y),Vector2(footprint.end.x-bounds.end.x,footprint.size.y)))
+		else:
+			if footprint.position.x<bounds.position.x or footprint.end.x>bounds.end.x:continue
+			if footprint.position.y<bounds.position.y:pieces.append(Rect2(footprint.position,Vector2(footprint.size.x,bounds.position.y-footprint.position.y)))
+			if footprint.end.y>bounds.end.y:pieces.append(Rect2(Vector2(footprint.position.x,bounds.end.y),Vector2(footprint.size.x,footprint.end.y-bounds.end.y)))
+		var covered:=true
+		for piece in pieces:
+			var edge_height:=surface_height(ramp,piece.get_center().clamp(bounds.position,bounds.end))
+			if not _flat_covers(piece,edge_height,surfaces):covered=false;break
+		if covered:return true
+	return false
+
+static func ramp_at(point:Vector2,height:float,surfaces:Array[Dictionary])->Variant:
+	for surface:Dictionary in surfaces:
+		if surface.has("ramp_axis") and surface_contains(surface,point) and absf(surface_height(surface,point)-height)<.002:return surface
+	return null
+
 func reset_on_surface(point: Vector2, height: float) -> void:
 	elevation = height
 	vertical_speed = 0.0
@@ -53,46 +131,65 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 	# With no XY motion, entering a higher tread is impossible. A live
 	# same-height support supplies the full interval as before. Recheck
 	# the actual surface each tick (melt, calendar, carrier, breakage).
-	if fast_stationary and grounded and from==to and _stationary_supported(to,surfaces):
+	if grounded and from==to and (fast_stationary or ramp_at(to,elevation,surfaces)!=null) and _stationary_supported(to,surfaces):
 		if _safe_position!=to or _safe_elevation!=elevation:_update_anchor(to,surfaces)
 		return
 	var start := from
 	var remaining := delta
 	while remaining > EPSILON:
 		if grounded:
-			var next_tread := _entered_tread_height(start,to,surfaces,slabs,radius,height_of_body)
-			if next_tread > elevation:
-				elevation = next_tread
-				_update_anchor(to, surfaces)
-				return
-			var end_on_support := _support_exit(start, to, surfaces)
-			if end_on_support >= 1.0:
-				_update_anchor(to, surfaces)
-				return
-			var lower_tread:=_entered_lower_tread_height(start,to,surfaces,end_on_support)
-			if lower_tread<elevation:
-				elevation=lower_tread
-				vertical_speed=0.
+			# A landing may consume only part of the interval. Its subsequent
+			# stationary ramp support must not depart and re-land at t=0.
+			if start.distance_squared_to(to)<=EPSILON*EPSILON and ramp_at(to,elevation,surfaces)!=null:
 				_update_anchor(to,surfaces)
 				return
-			start = start.lerp(to, end_on_support)
-			remaining *= 1.0 - end_on_support
-			grounded = false
+			var ramp_trace:=_ramp_trace(start,to,surfaces)
+			if not ramp_trace.is_empty():
+				elevation=float(ramp_trace.height)
+				vertical_speed=0.
+				if float(ramp_trace.fraction)>=1.-EPSILON:
+					_update_anchor(to,surfaces)
+					return
+				start=start.lerp(to,float(ramp_trace.fraction))
+				remaining*=1.-float(ramp_trace.fraction)
+				grounded=false
+			else:
+				var next_tread := _entered_tread_height(start,to,surfaces,slabs,radius,height_of_body)
+				if next_tread > elevation:
+					elevation = next_tread
+					_update_anchor(to, surfaces)
+					return
+				var end_on_support := _support_exit(start, to, surfaces)
+				if end_on_support >= 1.0:
+					_update_anchor(to, surfaces)
+					return
+				var lower_tread:=_entered_lower_tread_height(start,to,surfaces,end_on_support)
+				if lower_tread<elevation:
+					elevation=lower_tread
+					vertical_speed=0.
+					_update_anchor(to,surfaces)
+					return
+				start = start.lerp(to, end_on_support)
+				remaining *= 1.0 - end_on_support
+				grounded = false
 		var landing_time := remaining + EPSILON
 		var landing_height := elevation
+		var landing_rate:=0.
 		for surface in surfaces:
-			var height: float = surface["height"]
-			var impact := _descending_impact(height, acceleration)
+			var height:=surface_height(surface,start)
+			var rate:=surface_gradient(surface).dot(to-start)/remaining if surface.has("ramp_axis") else 0.
+			var impact := _descending_impact_relative(height, acceleration,vertical_speed-rate)
 			if impact < 0.0 or impact >= landing_time:
 				continue
 			var position_at_impact := start.lerp(to, clampf(impact / remaining, 0.0, 1.0))
 			if not surface_contains(surface, position_at_impact):
 				continue
 			# Leaving a platform at time zero must not land on its departing edge.
-			if impact <= EPSILON and (not surface_contains(surface, to) or (fast_stationary and not _continues_ahead(surface,position_at_impact,to))):
+			if impact <= EPSILON and (not surface_contains(surface, to) or ((fast_stationary or surface.has("ramp_axis")) and not _continues_ahead(surface,position_at_impact,to))):
 				continue
 			landing_time = impact
-			landing_height = height
+			landing_height = surface_height(surface,position_at_impact)
+			landing_rate=rate
 		# Upward contact competes with downward landing within the same
 		# physical interval. A slab cannot be crossed by a fast jump.
 		var ceiling_time:=remaining+EPSILON
@@ -126,7 +223,7 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			elevation += vertical_speed * remaining + 0.5 * acceleration * remaining * remaining
 			vertical_speed += acceleration * remaining
 			return
-		var impact_speed := -(vertical_speed + acceleration * landing_time)
+		var impact_speed := -(vertical_speed + acceleration * landing_time-landing_rate)
 		start = start.lerp(to, landing_time / remaining)
 		remaining -= landing_time
 		elevation = landing_height
@@ -134,7 +231,7 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			landing_contact = Vector3(start.x, start.y, landing_height)
 		var rebound := impact_speed * bounciness
 		if rebound >= REST_SPEED:
-			vertical_speed = rebound
+			vertical_speed = rebound+landing_rate
 		else:
 			vertical_speed = 0.0
 			grounded = true
@@ -195,16 +292,19 @@ func _ascending_impact(height:float,acceleration:float)->float:
 	return maxf(0.,t) if t>=-EPSILON else -1.
 
 
-func _descending_impact(height: float, acceleration: float) -> float:
+func _descending_impact(height:float,acceleration:float)->float:
+	return _descending_impact_relative(height,acceleration,vertical_speed)
+
+func _descending_impact_relative(height:float,acceleration:float,speed:float)->float:
 	if absf(acceleration) < EPSILON:
-		return (height - elevation) / vertical_speed if vertical_speed < 0.0 else -1.0
-	var discriminant := vertical_speed * vertical_speed + 2.0 * acceleration * (height - elevation)
+		return (height - elevation) / speed if speed < 0.0 else -1.0
+	var discriminant := speed * speed + 2.0 * acceleration * (height - elevation)
 	if discriminant < 0.0:
 		return -1.0
 	var descending_speed := sqrt(discriminant)
 	if acceleration > 0.0 and descending_speed <= EPSILON:
 		return -1.0
-	return (-vertical_speed - descending_speed) / acceleration
+	return (-speed - descending_speed) / acceleration
 
 
 func _entered_tread_height(from:Vector2,to:Vector2,surfaces:Array[Dictionary],slabs:Array[Dictionary]=[],radius:=0.,head:=0.) -> float:
@@ -271,7 +371,7 @@ func _continues_ahead(surface:Dictionary,from:Vector2,to:Vector2)->bool:
 	return false
 
 func _continuous_convex_surface(surface:Dictionary,to:Vector2)->bool:
-	return (not surface.has("outline") or surface.get("convex_outline",false)) and surface_contains(surface,to)
+	return not surface.has("ramp_axis") and (not surface.has("outline") or surface.get("convex_outline",false)) and surface_contains(surface,to)
 
 func _same_convex_support(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->bool:
 	if _stationary_support_index>=0 and _stationary_support_index<surfaces.size():
@@ -284,6 +384,70 @@ func _same_convex_support(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->b
 			return _continuous_convex_surface(floor,to)
 	return false
 
+# Trace the supported part of the actual horizontal step, carrying the
+# foot height through each continuous matching seam. A lower floor under
+# a ramp remains a separate floor; entry must meet the affine plane at
+# exactly the current height. No snap to a high overhang or across a gap.
+func _ramp_trace(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->Dictionary:
+	if from.distance_squared_to(to)<=EPSILON*EPSILON:return {}
+	var delta:=to-from
+	var segment:=Rect2(from,Vector2.ZERO).expand(to).grow(.001)
+	var has_ramp:=false
+	for surface:Dictionary in surfaces:
+		if surface.has("ramp_axis") and segment.intersects(surface.bounds):
+			has_ramp=true
+			break
+	if not has_ramp:return {}
+	var spans:Array[Dictionary]=[]
+	for surface:Dictionary in surfaces:
+		if not segment.intersects(surface.bounds):continue
+		var interval:=_support_interval(from,delta,surface.bounds)
+		if interval.y-interval.x<=EPSILON:continue
+		if surface.has("outline"):
+			var parts:Array[Vector2]=[]
+			_append_outline_intervals(parts,from,to,surface.outline)
+			for part in parts:spans.append({"surface":surface,"interval":part})
+		else:spans.append({"surface":surface,"interval":interval})
+	var t:=0.
+	var h:=elevation
+	var used:=false
+	# Every iteration consumes a positive interval. Bounded by real
+	# supports, including multi-ramp seams between the author's floors.
+	for iteration in spans.size()*2+4:
+		if t>=1.-EPSILON:return {"fraction":1.,"height":h} if used else {}
+		var at:=from.lerp(to,t)
+		var choice:Dictionary={}
+		for row:Dictionary in spans:
+			var interval:Vector2=row.interval
+			if interval.x>t+EPSILON or interval.y<=t+EPSILON or absf(surface_height(row.surface,at)-h)>.002:continue
+			var incline:bool=row.surface.has("ramp_axis")
+			if choice.is_empty() or (incline and not choice.surface.has("ramp_axis")) or (incline==choice.surface.has("ramp_axis") and interval.y>float(choice.interval.y)):
+				choice=row
+		if choice.is_empty():return {"fraction":t,"height":h} if used else {}
+		var end:float=choice.interval.y
+		var support:Dictionary=choice.surface
+		if support.has("ramp_axis"):
+			used=true
+		else:
+			# Do not choose the long flat floor beneath an actual uphill
+			# entry. Follow it only up to the exact matching ramp seam.
+			for row:Dictionary in spans:
+				var entry:float=row.interval.x
+				if not row.surface.has("ramp_axis") or entry<=t+EPSILON or entry>end+EPSILON:continue
+				if absf(surface_height(row.surface,from.lerp(to,entry))-h)<=.002:end=minf(end,entry)
+		if end<=t+EPSILON:return {"fraction":t,"height":h} if used else {}
+		t=minf(1.,end)
+		h=surface_height(support,from.lerp(to,t))
+	return {"fraction":t,"height":h} if used else {}
+
+# Public dry-walk geometry query for movement planners, not a teleport.
+# Flat-support-only reach tests may continue using _support_exit unchanged.
+func walk_height(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->float:
+	if from.distance_squared_to(to)<=EPSILON*EPSILON:return elevation if _has_support(from,elevation,surfaces,false) else INF
+	var trace:=_ramp_trace(from,to,surfaces)
+	if not trace.is_empty():return float(trace.height) if float(trace.fraction)>=1.-EPSILON else INF
+	return elevation if _support_exit(from,to,surfaces)>=1.-EPSILON else INF
+
 func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> float:
 	# Two points of the same proven convex support imply the entire segment
 	# is supported. Curves, holes and chained floors still use exact union.
@@ -294,7 +458,7 @@ func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> f
 	var delta := to - from
 	var intervals: Array[Vector2] = []
 	for surface in surfaces:
-		if not is_equal_approx(float(surface["height"]), elevation):
+		if surface.has("ramp_axis") or not is_equal_approx(float(surface["height"]), elevation):
 			continue
 		var bounds: Rect2 = surface["bounds"]
 		var interval := _support_interval(from, delta, bounds)
@@ -387,12 +551,12 @@ func _update_anchor(point: Vector2, surfaces: Array[Dictionary]) -> void:
 func _stationary_supported(point:Vector2,surfaces:Array[Dictionary])->bool:
 	if _stationary_support_index>=0 and _stationary_support_index<surfaces.size():
 		var hint:=surfaces[_stationary_support_index]
-		if is_equal_approx(float(hint.height),elevation) and surface_contains(hint,point):
+		if is_equal_approx(surface_height(hint,point),elevation) and surface_contains(hint,point):
 			return true
 	_stationary_support_index=-1
 	for i in surfaces.size():
 		var surface:=surfaces[i]
-		if is_equal_approx(float(surface.height),elevation) and surface_contains(surface,point):
+		if is_equal_approx(surface_height(surface,point),elevation) and surface_contains(surface,point):
 			_stationary_support_index=i
 			return true
 	return false
@@ -403,10 +567,10 @@ func _has_support(point: Vector2, height: float, surfaces: Array[Dictionary],
 	for surface in surfaces:
 		if require_safe_anchor and not surface.get("safe", true):
 			continue
-		if is_equal_approx(float(surface["height"]), height) \
+		if is_equal_approx(surface_height(surface,point), height) \
 				and surface_contains(surface, point, safe_margin if require_safe_anchor else 0.0):
 			return true
-	return false
+	return require_safe_anchor and ramp_safe_anchor(point,height,surfaces,safe_margin)
 
 
 func _is_finite_number(value: Variant) -> bool:

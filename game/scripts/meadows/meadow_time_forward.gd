@@ -138,22 +138,28 @@ func finish_tick(dt:float,world_dt:float)->void:
 
 # Authored travel uses a reachable threshold, not a fabricated position
 # change. A single near gate can become a real autonomous action.
-func _dry_path(point:Vector2)->bool:
-	var height:=subject.motion.elevation
+func _route_height(point:Vector2)->float:
+	var incline:=subject.motion._ramp_trace(subject.position,point,subject.surfaces)
+	if incline.is_empty():return subject.motion.elevation
+	return float(incline.height) if float(incline.fraction)>=1.-Body.ElevationMotion.EPSILON else INF
+
+func _dry_path(point:Vector2,required_height:float=INF)->bool:
+	var base:=subject.motion.elevation
 	var samples:=maxi(1,ceili(subject.position.distance_to(point)/9.0))
 	for i in range(1,samples+1):
 		var step:=subject.position.lerp(point,float(i)/samples)
-		if not subject.motion._has_support(step,height,subject.surfaces,true) or not subject._is_dry(step,height) or not subject.fits_walls_at(step,height,subject.foot_radius()):return false
-	return subject._clear_step(point,height)
+		var h:=_route_height(step)
+		if not is_finite(h) or not subject.motion._has_support(step,h,subject.surfaces,true) or not subject._is_dry(step,h) or not subject.fits_walls_at(step,h,subject.foot_radius()):return false
+		if i==samples and is_finite(required_height) and not is_equal_approx(h,required_height):return false
+	return subject._clear_step(point,base)
 
 func _select_gate()->void:
 	if _tried_gate or not subject.motion.grounded:return
 	var best:=220.0
 	for candidate:Dictionary in view.spatial.gates_for(location):
 		if candidate.forward!="PUBLIC":continue
-		if not is_equal_approx(float(candidate.height),subject.motion.elevation):continue
 		var distance:=subject.position.distance_to(candidate.point)
-		if distance>=best or not _dry_path(candidate.point):continue
+		if distance>=best or not _dry_path(candidate.point,float(candidate.height)):continue
 		if not view.route.resolve_door(candidate.door,view.access.avatar_access_level,candidate.entry).get("ok",false):continue
 		best=distance
 		_gate=candidate
@@ -166,8 +172,7 @@ func _select_gate()->void:
 
 func can_cross_gate(door:String)->bool:
 	return active() and not _gate.is_empty() and _eligible() and subject.motion.grounded and _gate.get("door")==door and _gate.get("forward") in ["PUBLIC","LIGHT_SECRET"] \
-		and is_equal_approx(subject.motion.elevation,float(_gate.height)) \
-		and subject.position.distance_to(_gate.point)<22.0 and _dry_path(_gate.point)
+		and subject.position.distance_to(_gate.point)<22.0 and _dry_path(_gate.point,float(_gate.height))
 
 func _cross_gate()->bool:
 	if not can_cross_gate(_gate.get("door","")):return false
@@ -183,18 +188,19 @@ func _cross_gate()->bool:
 
 func _choose_goal()->Vector2:
 	if not subject.motion.grounded:return INVALID
-	var height:=subject.motion.elevation
 	var angle:=_rng.randf_range(0.0,TAU)
 	# Prefer modest, physical walks to reachable dry spots. This is a
 	# generic neutral activity; specific funny encounters remain level data.
 	for distance:float in [90.,65.,40.]:
 		for i in 12:
 			var p:=subject.position+Vector2.from_angle(angle+TAU*i/12.)*distance
-			if not view.utility_artifacts.portals._arrival_safe(subject,p,height,1.0,3.0,location):continue
+			var candidate_h:=_route_height(p)
+			if not is_finite(candidate_h) or not view.utility_artifacts.portals._arrival_safe(subject,p,candidate_h,1.0,3.0,location):continue
 			var clear:=true
 			for j in range(1,7):
 				var step:=subject.position.lerp(p,j/6.0)
-				if not subject.motion._has_support(step,height,subject.surfaces,true) or not subject._is_dry(step,height) or not subject.fits_walls_at(step,height,subject.foot_radius()):
+				var h:=_route_height(step)
+				if not is_finite(h) or not subject.motion._has_support(step,h,subject.surfaces,true) or not subject._is_dry(step,h) or not subject.fits_walls_at(step,h,subject.foot_radius()):
 					clear=false
 					break
 			if clear:return p

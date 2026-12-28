@@ -152,6 +152,10 @@ func _mount_region_geometry(id:String)->void:
 		var top:Dictionary=platform.duplicate()
 		_decks.append(top)
 		_surfaces.append(top)
+	for incline:Dictionary in region.get("ramps",[]):
+		var top:Dictionary=incline.duplicate(true)
+		_decks.append(top)
+		_surfaces.append(top)
 	# Finite slabs: native side collider, real solid underside and safe top.
 	for slab:Dictionary in region.get("slabs",[]):
 		var wall:Dictionary=slab.duplicate()

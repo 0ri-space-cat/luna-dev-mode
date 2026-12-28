@@ -40,7 +40,7 @@ func reset_trace()->void:
 func hidden_only(body:Body,point:Vector2)->bool:
 	var found:=false
 	for surface:Dictionary in body.surfaces:
-		if not is_equal_approx(float(surface.height),body.motion.elevation) or not Motion.surface_contains(surface,point):continue
+		if not is_equal_approx(Motion.surface_height(surface,point),body.motion.elevation) or not Motion.surface_contains(surface,point):continue
 		if not surface.get("hidden_bridge",false):return false
 		found=true
 	return found

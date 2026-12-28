@@ -30,7 +30,7 @@ func observe_abyss(body:Body)->void:
 		return
 	if not world.spatial.is_abyss_at(body.location_id,body.position):return
 	for surface:Dictionary in body.surfaces:
-		if float(surface.height)<=body.motion.elevation+.01 and Body.ElevationMotion.surface_contains(surface,body.position):return
+		if Body.ElevationMotion.surface_height(surface,body.position)<=body.motion.elevation+.01 and Body.ElevationMotion.surface_contains(surface,body.position):return
 	_abyss_id=body.entity_id
 
 func terminal_fall(body:Body)->bool:

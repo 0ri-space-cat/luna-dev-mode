@@ -20,7 +20,7 @@ func register_rock(id:String,location:String,bounds:Rect2,texture:Texture2D)->bo
 	# geometry instead of accidentally removing a different terrain record.
 	for point:Vector2 in [bounds.position,bounds.end,Vector2(bounds.position.x,bounds.end.y),Vector2(bounds.end.x,bounds.position.y),bounds.get_center()]:
 		if world._entity_location(point)!=location:return false
-		if not world._decks.any(func(surface:Dictionary):return is_zero_approx(float(surface.height)) and Motion.surface_contains(surface,point)):return false
+		if not world._decks.any(func(surface:Dictionary):return is_zero_approx(Motion.surface_height(surface,point)) and Motion.surface_contains(surface,point)):return false
 		if not world.actor._is_dry(point,0.0):return false
 	for other:Dictionary in world._walls:
 		if bounds.intersects(other.bounds):return false

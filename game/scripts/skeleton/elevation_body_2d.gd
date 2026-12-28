@@ -365,7 +365,7 @@ func _clear_step(target: Vector2, feet: float, destination_body: SkeletonElevati
 func _dry_landing_height(point: Vector2, feet: float) -> float:
 	var highest := -INF
 	for surface in surfaces:
-		var height: float = surface["height"]
+		var height:=ElevationMotion.surface_height(surface,point)
 		if not surface.get("safe", true) or not ElevationMotion.surface_contains(surface, point, motion.safe_margin):
 			continue
 		if height > feet + ElevationMotion.EPSILON or feet - height > MAX_SAFE_DROP:
@@ -374,6 +374,22 @@ func _dry_landing_height(point: Vector2, feet: float) -> float:
 			highest = maxf(highest, height)
 	return highest
 
+
+# Static support check for ordinary AI probes. Flat scenes retain their
+# existing dry landing and wall query. An authored ramp uses the same
+# continuous support trace as the real physical body, not a higher jump.
+func walk_probe_height(point:Vector2)->float:
+	var incline:=motion._ramp_trace(position,point,surfaces)
+	if not incline.is_empty():
+		var h:=float(incline.height)
+		if float(incline.fraction)<1.-ElevationMotion.EPSILON or not motion._has_support(point,h,surfaces,false) or not _is_dry(point,h):return INF
+		return h
+	var flat:=_dry_landing_height(point,motion.elevation)
+	return flat if is_equal_approx(flat,motion.elevation) else INF
+
+func can_walk_probe(point:Vector2)->bool:
+	var h:=walk_probe_height(point)
+	return is_finite(h) and (is_equal_approx(h,motion.elevation) or fits_motion_walls_at(point,h)) and _clear_step(point,motion.elevation)
 
 func _is_dry(point: Vector2, feet: float) -> bool:
 	for volume in water_volumes:
@@ -710,7 +726,7 @@ func _draw() -> void:
 	var shadow_height := -INF
 	for surface in surfaces:
 		var bounds: Rect2 = surface["bounds"]
-		var height: float = surface["height"]
+		var height:=ElevationMotion.surface_height(surface,position)
 		if bounds.has_point(position) and height <= motion.elevation + ElevationMotion.EPSILON:
 			shadow_height = maxf(shadow_height, height)
 	if not is_finite(shadow_height):

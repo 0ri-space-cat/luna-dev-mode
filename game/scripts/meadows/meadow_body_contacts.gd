@@ -97,12 +97,14 @@ func _weight(body: Body) -> float:
 
 
 func _contact(a: Body,b: Body,budget: float, spent: Dictionary) -> void:
-	if absf(a.motion.elevation-b.motion.elevation) > CONTACT_HEIGHT_GAP:
-		return
 	var offset := b.position-a.position
 	var overlap := a.foot_radius()+b.foot_radius()-offset.length()-SLOP
-	if overlap <= .001:
-		return
+	if overlap <= .001:return
+	if absf(a.motion.elevation-b.motion.elevation)>CONTACT_HEIGHT_GAP:
+		# Feet on the same continuous slope are at different altitudes.
+		# They still share physical space; a separate floor never does.
+		var trace:=a.motion._ramp_trace(a.position,b.position,a.surfaces)
+		if trace.is_empty() or float(trace.fraction)<1.-Body.ElevationMotion.EPSILON or absf(float(trace.height)-b.motion.elevation)>.002:return
 	var axis := offset.normalized()
 	if axis.is_zero_approx():
 		axis = (a.velocity-b.velocity).normalized()
@@ -136,9 +138,13 @@ func _move_on_ground(body: Body, axis: Vector2, distance: float, budget: float, 
 			return 0.0
 		var point := body.position+axis*amount
 		var feet := body.motion.elevation
-		if body.motion._has_support(point,feet,body.surfaces,false) and body._is_dry(point,feet) \
-				and body.fits_motion_walls_at(point,feet) and body._clear_step(point,feet):
+		var incline:=body.motion._ramp_trace(body.position,point,body.surfaces)
+		var target_feet:=feet if incline.is_empty() else (float(incline.height) if float(incline.fraction)>=1.-Body.ElevationMotion.EPSILON else INF)
+		if is_finite(target_feet) and body.motion._has_support(point,target_feet,body.surfaces,false) and body._is_dry(point,target_feet) \
+				and body.fits_motion_walls_at(point,target_feet) and body._clear_step(point,feet):
 			body.position = point
+			body.motion.elevation=target_feet
+			if not is_equal_approx(feet,target_feet):body.motion._update_anchor(point,body.surfaces)
 			body._sync_projection()
 			spent[body] = used+amount
 			return amount
