@@ -688,6 +688,10 @@ func cancel_pull() -> void:
 func pull_pointer(event: InputEvent) -> bool:
 	if not pull_held(): return false
 	if event is InputEventMouseMotion:
+		# A release outside the viewport may never deliver a button event.
+		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			cancel_pull()
+			return false
 		_pull_pointer = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		cancel_pull()
