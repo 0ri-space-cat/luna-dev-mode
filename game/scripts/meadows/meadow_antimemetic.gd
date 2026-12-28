@@ -128,7 +128,7 @@ func mount(body: Body) -> void:
 	# captured or released resident keeps its own ID and never gets a
 	# second route or a new spawn merely because Luna can perceive it.
 	var authored:Dictionary=view.spatial.population.get(body.entity_id,{})
-	if is_emot and authored.get("form")=="emot" and (not authored.get("walk_route",[]).is_empty() or not authored.get("daily_schedule",[]).is_empty()):
+	if is_emot and authored.get("form")=="emot" and (not authored.get("walk_route",[]).is_empty() or not authored.get("daily_schedule",[]).is_empty() or not authored.get("tidy_targets",[]).is_empty()):
 		view._ambient_patrols[body.entity_id]={"body":body,"kind":"emot","path":authored.path,"leg":1,"rest":.8,"rest_between_legs":1.3}
 
 	body.set_meta(&"antimemetic_physical",true)

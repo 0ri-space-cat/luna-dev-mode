@@ -41,6 +41,7 @@ const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
 const BreathField=preload("res://scripts/meadows/meadow_breath_field.gd")
+const TidyRound=preload("res://scripts/meadows/meadow_tidy_round.gd")
 const FountainSupply=preload("res://scripts/meadows/meadow_fountain_supply.gd")
 const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
 const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
@@ -401,6 +402,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	if not LampRound.validate_catalog(residents):return _fail("Invalid physical lamp round")
 	if not BreathField.validate_catalog(prepared_air,residents):return _fail("Invalid physical air source")
 	if not FountainSupply.validate_catalog(prepared,residents):return _fail("Invalid physical fountain source")
+	if not TidyRound.validate_catalog(residents):return _fail("Invalid physical tidy round")
 	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
 	if conditional_gate_ids.size()>128 or conditional_gate_heights.size()>10:return _fail("Conditional barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
@@ -624,7 +626,7 @@ func observation_gate_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol","swim_journey","inscription"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol","swim_journey","inscription","tidy_targets"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
@@ -761,6 +763,11 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 			phase.lamp_stops=stops
 		schedule.append(phase)
 	var result:Dictionary={"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"journey_raw":journey,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+	if row.has("tidy_targets"):
+		if form!="emot" or row.has("patrol") or row.has("daily_schedule") or row.has("natural_visit"):return {}
+		var tidy:=TidyRound.prepare(row.tidy_targets)
+		if tidy.is_empty():return {}
+		result.tidy_targets=tidy
 	if form==EmotEcology.MONOLITH_FORM:result.inscription=inscription
 	return result
 

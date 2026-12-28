@@ -39,6 +39,7 @@ var qa_legacy_rewind_motion:=false
 const BodyContacts = preload("res://scripts/meadows/meadow_body_contacts.gd")
 const ModuleRuntime=preload("res://scripts/meadows/meadow_module_runtime.gd")
 const BodyEffectClock=preload("res://scripts/meadows/meadow_body_effect_clock.gd")
+const TidyRound=preload("res://scripts/meadows/meadow_tidy_round.gd")
 const DailySchedule=preload("res://scripts/meadows/meadow_daily_schedule.gd")
 const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd")
 var autonomous_routes:=AutonomousRoute.new()
@@ -911,8 +912,12 @@ func _tick_demo_fauna(dt: float) -> void:
 			continue
 		if body.stowed:
 			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
+			AutonomousRoute.stop(body,TidyRound.DRIVE)
 			continue
 		var spec:Dictionary=spatial.population.get(body.entity_id,{})
+		if not spec.get("tidy_targets",[]).is_empty():
+			TidyRound.tick(self,body,spec,dt)
+			continue
 		if DailySchedule.tick(self,body,spec,dt):
 			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
 			continue
