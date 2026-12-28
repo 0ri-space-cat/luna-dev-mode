@@ -58,6 +58,18 @@ func equip(id: String):
 	if id!="wand":
 		assert(world._equipped_art.is_visible_in_tree() and world._equipped_art.texture!=null)
 
+	if id in ["portal-gun", "gravity-gun"]:
+		var original: StringName = world.moon.direction
+		for facing in [&"west", &"east"]:
+			world.moon.direction = facing
+			var socket: Vector2 = world._present_equipped_art()
+			var gun: Sprite2D = world._equipped_art
+			assert(gun.flip_h == (facing == &"east"))
+			var center := gun.get_global_transform_with_canvas().origin
+			assert(center.x > socket.x if gun.flip_h else center.x < socket.x)
+		world.moon.direction = original
+		world._present_equipped_art()
+
 func place(body: Node, at: Vector2):
 	body.position = at
 	body.motion.reset_on_surface(at,0.)
@@ -79,6 +91,18 @@ func _test():
 	var tools: Node = world.utility_artifacts
 	assert(fox.get_parameter("rideable"))
 	assert(fox.set_parameter("behavior_mode","IDLE"))
+	place(fox,Vector2(650,524))
+	place(actor,Vector2(588,524))
+	key(KEY_R)
+	assert(world.click_walk.active and not actor.is_riding())
+	Input.action_press("ui_left")
+	await frames(3)
+	Input.action_release("ui_left")
+	assert(not world.click_walk.active and not actor.is_riding())
+	key(KEY_R)
+	await frames(hz)
+	assert(actor.is_riding() and not world.click_walk.active)
+	key(KEY_R)
 	place(fox,Vector2(614,524))
 	place(actor,Vector2(588,524))
 	key(KEY_R)

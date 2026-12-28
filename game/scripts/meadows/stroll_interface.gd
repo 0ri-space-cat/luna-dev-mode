@@ -199,8 +199,17 @@ func _present_equipped_art() -> Vector2:
 		if art != null:
 			var edge := clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
 			_equipped_art.scale = Vector2.ONE*actor.body_size*edge/maxf(art.get_width(),art.get_height())
-			_equipped_art.flip_h = left
+			# Gun sprites face left in the wheel. Mirror around their handles,
+			# keeping the same palm socket as the other carried items.
+			var gun := id == "gravity-gun" or id == "portal-gun"
+			_equipped_art.flip_h = not left if gun else left
+			if moon.visual_state == "idle" and moon.direction in [&"west", &"east"]:
+				grip = Vector2(side*5.0,-77.0*moon.body_squeeze_ratio)*actor.body_size - Vector2(0,actor.motion.elevation)
 			_equipped_art.position = grip
+			if gun:
+				var handle := Vector2(0.27,0.22) if id == "gravity-gun" else Vector2(0.26,0.08)
+				var extent := art.get_size() * _equipped_art.scale
+				_equipped_art.position += Vector2(side*handle.x,-handle.y)*extent
 			_equipped_art.show_behind_parent = moon.direction == &"north"
 	return moon.get_global_transform_with_canvas()*grip
 # Shared protected UI parameters, saved with the world (not display preferences).
@@ -1071,6 +1080,15 @@ func _physics_process(dt: float) -> void:
 		if not manual.is_zero_approx() or not _click_walk_allowed() or actor.stowed:
 			click_walk.cancel()
 		else:
+			if click_walk.boarding_time>0.0:
+				var target:=click_walk.boarding_target
+				click_walk.boarding_time-=dt
+				if not is_instance_valid(target) or click_walk.boarding_time<=0.0 or target.stowed or target.location_id!=actor.location_id:
+					click_walk.cancel()
+				elif actor.position.distance_to(target.position)<=actor.BOARD_RADIUS or click_walk.destination.distance_to(target.position)>actor.BOARD_RADIUS-5.0:
+					var remaining:=click_walk.boarding_time
+					click_walk.cancel()
+					_try_ride_interaction(target,remaining)
 			var auto_drive:=click_walk.drive(actor,dt)
 			if not auto_drive.is_zero_approx():
 				_route_input=auto_drive
@@ -2492,9 +2510,10 @@ func _exit_meadows() -> void:
 	get_tree().change_scene_to_file.call_deferred("res://scenes/meadows/alpha_title.tscn")
 
 
-func _try_ride_interaction()->bool:
+func _try_ride_interaction(target:EntityBody=null,remaining:=0.85)->bool:
 	if not _can_use_scene_controls(true) or not _drag_id.is_empty() or hud.catalog_open or actor.stowed or actor.ghost_phased or actor.vortex_captured or actor.sink_remaining>0. or Knockdown.active(actor):return false
 	if actor.is_riding():
+		if target!=null:return false
 		if actor.try_dismount():
 			swim_control.clear()
 			_attachment_progress=1.
@@ -2508,12 +2527,17 @@ func _try_ride_interaction()->bool:
 		if mount.ghost_phased or mount.vortex_captured or mount.sink_remaining>0. or mount.has_meta(&"temporal_discrete"):continue
 		if not mount.motion.grounded and SwimControl.basin_for(mount)==null:continue
 		var gap:=mount.position-actor.position
-		if gap.length()>actor.BOARD_RADIUS:continue
+		if target!=null and mount!=target:continue
+		if gap.length()>80.0 or not mount._can_attach(actor,false):continue
 		candidates.append(mount)
 	candidates.sort_custom(func(a,b):return actor.position.distance_squared_to(a.position)<actor.position.distance_squared_to(b.position))
 	for mount in candidates:
+		if actor.position.distance_to(mount.position)>actor.BOARD_RADIUS:
+			if actor.motion.grounded and _click_walk_allowed() and click_walk.approach(actor,mount,remaining):return true
+			continue
 		var start:=actor.position-mount.position-Vector2(0.,actor.motion.elevation)
 		if not mount.try_board(actor):continue
+		click_walk.cancel()
 		_attachment_start=start
 		_attachment_progress=0.
 		fire.cancel_windup()

@@ -28,6 +28,8 @@ var _surfaces:Array[Dictionary]=[]
 var _walls:Array[Dictionary]=[]
 var _obstacles:Array[Body]=[]
 var _age:=1.4
+var boarding_target:Body
+var boarding_time:=0.0
 
 func setup(owner:Node):
 	view=owner
@@ -42,11 +44,28 @@ func cancel(arrived := false):
 		_age = 1.4
 		queue_redraw()
 	active=false
+	boarding_target=null
+	boarding_time=0.0
 	destination=Vector2.INF
 	path.clear()
 	_waypoints.clear()
 	_stair_path=false
 	_actor=null
+
+# A single short step to a moving saddle. Normal input cancels this
+# just like a ground click. Never chase around walls or across gaps.
+func approach(body:Body,mount:Body,remaining:=0.85)->bool:
+	cancel()
+	if remaining<=0.0 or not body._clear_step(mount.position,body.motion.elevation,mount):
+		return false
+	var stop:=mount.position.move_toward(body.position,body.BOARD_RADIUS-7.0)
+	var screen:Vector2=view.get_viewport().get_canvas_transform()*(stop-Vector2(0,body.motion.elevation))
+	if not begin(screen,body) or _stair_path or path.size()!=1:
+		cancel()
+		return false
+	boarding_target=mount
+	boarding_time=remaining
+	return true
 
 func begin(screen:Vector2,body:Body)->bool:
 	cancel()

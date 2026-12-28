@@ -91,7 +91,8 @@ func _test() -> void:
 	_pointer(world,pointer)
 	_click(world,world._pointer_for_action(),true)
 	assert(remote.mode == "appearance" and remote.ui.visible)
-	assert(remote.ui.submit.get_parent().get_child_count() == 1)
+	var reset: Button = remote.ui.submit.get_parent().get_node("RestoreOriginalColor")
+	assert(reset.text.is_empty() and reset.visible)
 	assert(remote.ui.submit.get_theme_font(&"font") == remote.ui.PIXEL)
 	assert(remote.ui.submit.get_theme_stylebox(&"normal").bg_color == remote.ui.CTA)
 	assert(remote.ui.submit.get_theme_stylebox(&"focus").border_color == remote.ui.FOCUS)
@@ -130,6 +131,25 @@ func _test() -> void:
 	remote.fx.advance(2.0)
 	await process_frame
 	await process_frame
+	for accept in [false,true]:
+		_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
+		_click(world,world._pointer_for_action(),true)
+		assert(remote.mode == "appearance")
+		await process_frame
+		reset = remote.ui.submit.get_parent().get_node("RestoreOriginalColor")
+		reset.pressed.emit()
+		assert(not remote.ui._sample.get_shader_parameter(&"coat_enabled"))
+		assert(not remote.ui.submit.disabled and visual.coat_palette==&"glacier")
+		if accept:
+			remote.ui.submit.pressed.emit()
+			remote.fx.advance(remote.fx.paint_time()+.01)
+			assert(visual.coat_palette==&"original" and not remote.painted_hues.has(fox.entity_id))
+			remote.fx.advance(2.)
+		else:
+			_key(world,KEY_ESCAPE)
+			assert(visual.coat_palette==&"glacier")
+		await process_frame
+		await process_frame
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
 	_key(world,KEY_Q)
 	assert(is_instance_valid(remote.fx) and not remote.fx.committed and not remote.ui.visible)
