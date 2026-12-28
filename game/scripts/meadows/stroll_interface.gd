@@ -832,6 +832,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 		body.directed_navigation_provider=directed_routes.drive
 		body.volumetric_drive_provider=volume_drive.tick
 		body.volumetric_release_provider=volume_drive.release
+		if not spatial.swim_passages.is_empty():body.volumetric_crossing_provider=preload("res://scripts/meadows/meadow_swim_passage.gd").cross.bind(self)
 		body.directed_height_region=directed_routes.enabled
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))

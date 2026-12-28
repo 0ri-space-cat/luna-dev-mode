@@ -37,6 +37,8 @@ var directed_navigation_provider: Callable
 # Optional F6 physical XYZ intent. No behavior changes in Adventure.
 var volumetric_drive_provider: Callable
 var volumetric_release_provider: Callable
+# Optional physical seam callback, invoked only after native movement.
+var volumetric_crossing_provider: Callable
 var directed_height_region: Callable
 
 var record: EntityRecord
@@ -1049,8 +1051,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if substeps>1 and resting:substeps=1
 	var landing := Vector3.INF
+	var landing_region:=location_id
+	var tracks_seam:=volumetric_crossing_provider.is_valid()
 	for index in substeps:
 		_step_world_motion(delta / float(substeps))
+		if tracks_seam and location_id!=landing_region:
+			landing=Vector3.INF
+			landing_region=location_id
 		if motion.landing_contact.is_finite(): landing = motion.landing_contact
 	if landing.is_finite(): motion.landing_contact = landing
 
@@ -1148,7 +1155,13 @@ func _step_world_motion(delta: float) -> void:
 		_drive_from_mirror()
 	elif not accepts_player_input():
 		_stop_active_motion()
-	super._physics_process(delta)
+	if volumetric_crossing_provider.is_valid() and can_swim() and not is_attached() and _current_water()!=null:
+		var before:=Vector3(position.x,position.y,motion.elevation)
+		var previous_recoveries:=recoveries
+		super._physics_process(delta)
+		if previous_recoveries==recoveries and before!=Vector3(position.x,position.y,motion.elevation):
+			volumetric_crossing_provider.call(self,before)
+	else:super._physics_process(delta)
 
 
 func _move_with_contacts(drive: Vector2, delta: float, acceleration: float) -> void:

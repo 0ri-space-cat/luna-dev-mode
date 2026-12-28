@@ -82,7 +82,10 @@ func _test():
 	invalid_catalogs()
 	var normal=Entry.instantiate()
 	root.add_child(normal)
-	assert(normal.spatial.regions.size()==2 and not normal.route.locations.has(ID))
+	# The authored Rift sandbox is now an ordinary region too. Check the
+	# production/fixture separation, not the obsolete two-region count.
+	assert(normal.spatial.regions.has(Space.MEADOW_ID) and normal.spatial.regions.has(Lake.ID) and normal.spatial.regions.has("ET_RIFT_SANDBOX") and not normal.route.locations.has(ID))
+	assert(normal.spatial.swim_passages.is_empty())
 	assert(normal._entity_location(Vector2(1800,400)).is_empty())
 	assert(normal.spatial.contains(Vector2(420,440)) and not normal.spatial.contains(Vector2(1800,400)))
 	normal.queue_free()

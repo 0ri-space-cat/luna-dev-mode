@@ -43,6 +43,7 @@ const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","donut":"food","rainbow_don
 var regions:Dictionary={}
 var population:Dictionary={}
 var flow_links:Dictionary={}
+var swim_passages:Dictionary={}
 var air_fields:Dictionary={}
 var phenomena:Dictionary={}
 var rifts:Dictionary={}
@@ -400,7 +401,44 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		if not prepared.has(spec.destination) or not prepared[spec.destination].entry_heights.has(spec.entry):return _fail("Flow arrival has no physical shore "+link)
 		# Water connects geography; it cannot bypass access-controlled areas.
 		if int(router.locations[spec.destination].access)>int(router.locations[spec.source].access):return _fail("Flow enters inaccessible area "+link)
+	var passages:Variant=document.get("swim_passages",[])
+	if not passages is Array or passages.size()>32:return _fail("Invalid submerged passage list")
+	var prepared_passages:Dictionary={}
+	var passage_ids:Dictionary={}
+	for passage in passages:
+		if not passage is Dictionary or not passage.keys().all(func(k):return k in ["id","ends","half_width","floor","ceiling"]):return _fail("Invalid submerged passage")
+		var key:Variant=passage.get("id")
+		var ends:Variant=passage.get("ends")
+		var half:Variant=passage.get("half_width")
+		var floor_z:Variant=passage.get("floor")
+		var ceil_z:Variant=passage.get("ceiling")
+		if not key is String or not key.is_valid_identifier() or key.length()>96 or passage_ids.has(key) or not ends is Array or ends.size()!=2 or not _number(half,Body.FOOT_RADIUS+2.,80.) or not _number(floor_z,-80.,-27.) or not _number(ceil_z,float(floor_z)+Body.BODY_HEIGHT+2.,0.):return _fail("Invalid submerged passage aperture")
+		passage_ids[key]=true
+		var mouths:Array[Dictionary]=[]
+		for end in ends:
+			if not end is Dictionary or not end.keys().all(func(k):return k in ["location","point","outward"]):return _fail("Invalid submerged mouth "+key)
+			var location:Variant=end.get("location")
+			var point:=_point(end.get("point"))
+			var normal:=_point(end.get("outward"))
+			if not location is String or not prepared.has(location) or not point.is_finite() or normal not in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:return _fail("Invalid submerged mouth address "+key)
+			var aperture:=_swim_mouth(prepared[location],point,normal,float(half),float(floor_z),float(ceil_z))
+			if aperture.is_empty():return _fail("Submerged mouth has no physical clearance "+key)
+			for existing:Dictionary in prepared_passages.get(location,[]):
+				if existing.point.distance_to(point)<existing.half_width+float(half)+30.:return _fail("Overlapping submerged mouths "+key)
+			mouths.append({"location":location,"point":point,"normal":normal,"bounds":aperture.bounds,"bed":aperture.bottom,"surface":aperture.surface,"flow":aperture.flow,"half_width":float(half),"floor":float(floor_z),"ceiling":float(ceil_z)})
+		# A reciprocal seam has congruent depths and opposite faces. It must
+		# not implement an access shortcut or an arbitrary coordinate warp.
+		if mouths[0].location==mouths[1].location or mouths[0].normal!=-mouths[1].normal or mouths[0].bed!=mouths[1].bed or mouths[0].surface!=mouths[1].surface or router.locations[mouths[0].location].access!=router.locations[mouths[1].location].access:return _fail("Incompatible submerged passage ends "+key)
+		var axis:Vector2=mouths[0].normal
+		if axis.dot(mouths[0].flow)*axis.dot(mouths[1].flow)<-.01:return _fail("Opposing current through submerged seam "+key)
+		for i in 2:
+			var mouth:=mouths[i].duplicate()
+			mouth.id=key
+			mouth.destination=mouths[1-i].duplicate()
+			if not prepared_passages.has(mouth.location):prepared_passages[mouth.location]=[]
+			prepared_passages[mouth.location].append(mouth)
 	regions=prepared
+	swim_passages=prepared_passages
 	flow_links=prepared_flows
 	air_fields=prepared_air
 	phenomena=prepared_phenomena
@@ -409,6 +447,36 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	last_error=""
 	return true
 
+
+# Physical tunnel seams sit just inside opposite deep-water banks, so a
+# failed crossing still meets the ordinary solid bank. The author supplies
+# a continuous aperture, not a dry entry or an arbitrary target coordinate.
+static func _swim_mouth(region:Dictionary,point:Vector2,normal:Vector2,half:float,low:float,high:float)->Dictionary:
+	var tangent:=normal.orthogonal()
+	var obstacles:Array[Dictionary]=[]
+	obstacles.assign(region.get("walls",[])+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("basin_walls",[])+region.get("natural_barriers",[]))
+	for basin:Dictionary in region.get("basins",[]):
+		var rect:Rect2=basin.bounds
+		if low<float(basin.bottom) or high>float(basin.surface) or not rect.has_point(point):continue
+		var gap:float=(rect.end.x-point.x) if normal==Vector2.RIGHT else ((point.x-rect.position.x) if normal==Vector2.LEFT else ((rect.end.y-point.y) if normal==Vector2.DOWN else (point.y-rect.position.y)))
+		if gap<Body.FOOT_RADIUS+5. or gap>54.:continue
+		# Test the whole aperture prism, not merely its centre. Project
+		# authored obstacles against a thin physical approach/exit corridor.
+		var approach:=Rect2(point-Vector2.ONE*0.01,Vector2.ONE*.02)
+		for sign_value:float in [-1.,1.]:
+			for across:float in [-1.,1.]:
+				approach=approach.expand(point+normal*sign_value*16.+tangent*across*half)
+		if not rect.encloses(approach):continue
+		var clear:=true
+		for wall:Dictionary in obstacles:
+			if float(wall.height)>low+.01 and float(wall.get("bottom",-INF))<high-.01 and wall.bounds.intersects(approach):
+				clear=false
+				break
+		if clear:
+			for wet:Dictionary in region.water:
+				if wet.get("basin",false) and wet.bounds==rect:
+					return {"bounds":rect,"bottom":basin.bottom,"surface":basin.surface,"flow":wet.flow}
+	return {}
 
 # Time windows are authoring data, independent of tools, player presence,
 # quest flags, and visibility. Multiple physical outputs share one window.
