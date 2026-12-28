@@ -47,6 +47,19 @@ func _test() -> void:
 	assert(w.hud.activate_tool("hourglass"))
 	assert(w.hud.hit(w.hud.tool_center())=="WAND_SLOT")
 	assert(w.hud.hit(w.hud.hourglass_arc_point(1.0))=="HOURGLASS_ARC")
+	# A lost release over the secret extension must not activate it.
+	_button(.1,true)
+	var hover := InputEventMouseMotion.new()
+	hover.position = w.hud.hourglass_secret_point(-1)
+	root.push_input(hover,true)
+	assert(not w.utility_artifacts.hourglass_dragging and w.world_clock.scale()==.1)
+	_button(8.,true)
+	var canceled := InputEventMouseButton.new()
+	canceled.button_index=MOUSE_BUTTON_LEFT
+	canceled.position=w.hud.hourglass_secret_point(1)
+	canceled.canceled=true
+	root.push_input(canceled,true)
+	assert(not w.utility_artifacts.hourglass_dragging and not w.world_clock.superposition_active())
 	_button(1.0,true)
 	assert(w.utility_artifacts.hourglass_dragging)
 	_move(.5)

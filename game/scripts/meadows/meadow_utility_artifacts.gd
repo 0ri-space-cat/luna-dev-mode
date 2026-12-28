@@ -375,11 +375,15 @@ func route_hourglass(event:InputEvent) -> bool:
 			cancel_hourglass_drag()
 			return false
 		if event is InputEventMouseMotion:
+			if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+				cancel_hourglass_drag()
+				return false
 			_set_hourglass_position(event.position,true)
 			view.get_viewport().set_input_as_handled()
 			return true
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
-			_set_hourglass_position(event.position,true)
+			if not event.canceled:
+				_set_hourglass_position(event.position,true)
 			cancel_hourglass_drag()
 			view.get_viewport().set_input_as_handled()
 			return true
