@@ -35,6 +35,25 @@ func press_g(at:Vector2):
 	vp.push_input(key,true)
 	key.pressed=false
 	vp.push_input(key,true)
+# Normal F6 does not create the old QA turtle. Materialize the approved
+# real Catalog form first, then the same module exercise runs on its body.
+func test_turtle()->Node:
+	if is_instance_valid(w._turtle):return w._turtle
+	place(w.actor,Vector2(550,530))
+	await frames(3)
+	var summons=w.utility_artifacts.summons
+	assert(w.hud.activate_tool("catalog"))
+	var form:Dictionary={"id":"turtle","label":"Черепашка","studied":true,"available":true,"portrait":w.TURTLE_CELS[0],"default_size":.8}
+	var point:Vector2=summons.find_support(.8)
+	assert(point.is_finite() and summons.begin(form,"original",point))
+	for i in hz*4:
+		if not summons.live_id.is_empty() and not is_instance_valid(summons.pending):break
+		await physics_frame
+	var turtle:Node=w.entities.get_entity(summons.live_id)
+	assert(is_instance_valid(turtle) and turtle.record.category=="turtle")
+	assert(w.hud.activate_tool("wand"))
+	return turtle
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -55,7 +74,7 @@ func _test():
 	await frames(6)
 	var actor=w.actor
 	var fox=w._fox
-	var turtle=w._turtle
+	var turtle=await test_turtle()
 	var bank=w.utility_artifacts.module_bank
 	var stamp=w.utility_artifacts.reality_stamp
 	var active=w.module_runtime.directed

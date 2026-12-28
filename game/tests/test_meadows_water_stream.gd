@@ -14,7 +14,7 @@ func _test():
 	w=host.world
 	var actor=w.actor
 	var fox=w._fox
-	var turtle=w._turtle
+	var turtle=await test_turtle()
 	var bank=w.utility_artifacts.module_bank
 	var stamp=w.utility_artifacts.reality_stamp
 	var active=w.module_runtime.directed
@@ -107,7 +107,7 @@ func _test():
 	var data:Dictionary=Profile.make(w)
 	assert(w.save_meadow_profile())
 	var fresh=Entry.instantiate()
-	fresh.qa_turtle_enabled=true
+	Profile.copy_world_blueprint(w,fresh)
 	root.add_child(fresh)
 	assert(fresh.restore_meadow_profile(data))
 	assert(fresh.actor.uses_module(WATER) and fresh._fox.is_alchemically_wet())

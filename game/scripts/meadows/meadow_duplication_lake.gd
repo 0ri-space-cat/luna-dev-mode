@@ -13,7 +13,7 @@ const CopyFX = preload("res://scripts/meadows/meadow_lake_copy_fx.gd")
 const WandContactFX=preload("res://scripts/meadows/meadow_wand_contact_fx.gd")
 const Wading = preload("res://scripts/meadows/meadow_lake_wading.gd")
 const GroundItemPose = preload("res://scripts/meadows/meadow_ground_item_pose.gd")
-const DropMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
+const LooseTools = preload("res://scripts/meadows/meadow_loose_tools.gd")
 const GATE_TO_LAKE:="MEADOWS_LAKE_GATE"
 const GATE_TO_MEADOW:="LAKE_MEADOWS_GATE"
 const LUNA_COPY := "LUNA_LAKE_COPY" # Legacy first clone ID.
@@ -33,7 +33,7 @@ var modes := {Pair.ORIGINAL: Access.PLAYFUL}
 var other_art := Sprite2D.new()
 var other_contact: Sprite2D
 var other_pose: GroundItemPose
-var other_motion := DropMotion.new()
+var other_motion := LooseTools.new_motion()
 var _presented_wand:Field
 var plate := Sprite2D.new()
 var _surface_time := 0.0
@@ -248,12 +248,14 @@ func _place_safe(source: Body,point: Vector2) -> bool:
 		if b!=source and not b.stowed and b.position.distance_to(point)<b.foot_radius()+source.foot_radius()+4.0:return false
 	return true
 
-func _free_shore(source: Body, near: Vector2, use_shore:=true) -> Vector2:
+func _free_shore(source: Body, near: Vector2, use_shore:=true, for_wand:=false) -> Vector2:
 	var start := Geometry.shore(near) if use_shore else near
 	var distance := maxf(68.0,source.foot_radius()*2.0+12.0)
 	for offset in [Vector2.ZERO,Vector2(distance,0),Vector2(-distance,0),Vector2(0,distance),Vector2(distance,distance),Vector2(-distance,distance),Vector2(0,distance*2.0)]:
 		var point: Vector2=start+offset
-		if source.position.distance_to(point)>source.foot_radius()*2.0+4.0 and _place_safe(source,point):return point
+		if source.position.distance_to(point)>source.foot_radius()*2.0+4.0 and _place_safe(source,point):
+			if for_wand and (not view.loose_tools.anchor_valid(view,point,0.) or not view._clear_of_ground_tools("wand-other",point)):continue
+			return point
 	return Vector2.INF
 
 func _wet_birth_safe(source: Body,point: Vector2) -> bool:
@@ -629,7 +631,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	if not restoring and target!=previous and view.projection.carried:
 		# The old hand leaves its actual wand on dry support; ownership does
 		# not teleport when the observer changes bodies.
-		if not previous.motion.grounded or not previous._is_dry(previous.position,previous.motion.elevation):return false
+		if not previous.motion.grounded or not view.loose_tools.anchor_valid(view,previous.position,previous.motion.elevation) or not view._clear_of_ground_tools("wand",previous.position):return false
 		if not view.projection.drop_at(previous.position,previous.location_id):return false
 		view.wand_pair.held=""
 		view._restore_ground_wand(previous.position,previous.motion.elevation)
@@ -680,7 +682,7 @@ func is_wand_id(id: String) -> bool:
 func dip_wand(contact: Vector2) -> bool:
 	if not inside() or not Geometry.wet(contact) or view.actor.position.distance_to(contact)>view.WandPolicy.REACH_PX or not view.projection.carried:return false
 	if view.wand_pair.duplicate!=null:return false
-	var point := _free_shore(view.actor,contact)
+	var point := _free_shore(view.actor,contact,true,true)
 	if not point.is_finite():return false
 	remember_mode()
 	view.wand_pair.held=view.wand_pair.retained
@@ -736,7 +738,7 @@ func exchange_nearby() -> bool:
 	if absf(other_motion.elevation-view.actor.motion.elevation)>view.TOOL_FOOT_RADIUS:return false
 	if not view.actor.motion.grounded or not view.actor._is_dry(view.actor.position,view.actor.motion.elevation):return false
 	if not view._ground_tool_reachable(other.ground_position,other_motion.elevation):return false
-	if view.projection.carried and (not view.loose_tools._support(view,view.actor.position,view.actor.motion.elevation) or not view._clear_of_ground_tools("wand-other",view.actor.position)):return false
+	if view.projection.carried and (not view.loose_tools.anchor_valid(view,view.actor.position,view.actor.motion.elevation) or not view._clear_of_ground_tools("wand-other",view.actor.position)):return false
 	remember_mode()
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
 	var old_height:float=view.actor.motion.elevation if view.projection.carried else view._wand_drop_motion.elevation

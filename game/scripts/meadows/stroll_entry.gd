@@ -211,11 +211,11 @@ func _entity_limit()->int:
 func _intersects_wall(point:Vector2,elevation:float)->bool:
 	return not EntityBody.clears_walls(point,elevation,EntityBody.FOOT_RADIUS,_walls)
 
-# Saved bodies use the same smooth native perimeter that moved them.
+# Analytic queries and saved bodies use the actual smooth native perimeter.
 # The eight-pixel outside bands are conservative ray/placement samples,
 # not the actual collision shape. Near an oblique boundary they can
 # overlap a perfectly legal resting or moving footprint.
-func _saved_perimeter_clear(point:Vector2,height:float,radius:float,grounded:bool)->bool:
+func native_perimeter_clear(point:Vector2,height:float,radius:float,grounded:bool)->bool:
 	var location:=spatial.address_at(point)
 	var region:Dictionary=spatial.regions.get(location,{})
 	if region.is_empty():return false
@@ -236,7 +236,7 @@ func _restore_body_state(candidate:ElevationBody,row:Dictionary)->bool:
 	candidate.walls=all_walls
 	if not accepted:return false
 	var anchor:Vector2=candidate.motion._safe_position
-	if not _saved_perimeter_clear(candidate.position,candidate.motion.elevation,candidate.foot_radius(),candidate.motion.grounded) or not _saved_perimeter_clear(anchor,candidate.motion._safe_elevation,candidate.foot_radius(),true):return false
+	if not native_perimeter_clear(candidate.position,candidate.motion.elevation,candidate.foot_radius(),candidate.motion.grounded) or not native_perimeter_clear(anchor,candidate.motion._safe_elevation,candidate.foot_radius(),true):return false
 	if candidate.motion.elevation>=-.01:return true
 	var region:Dictionary=spatial.regions.get(_entity_location(candidate.position),{})
 	if region.get("basins",[]).is_empty() or not spatial.contains(candidate.position):return true

@@ -52,7 +52,15 @@ static func valid_tool_flight(data:Variant,at:Vector2,height:float)->bool:
 	if not data is Dictionary:return false
 	if data.is_empty():return true
 	var anchor:Variant=data.get("anchor")
-	return data.get("grounded")==false and data.get("grounded") is bool and number(data.get("elevation"),height-.01,height+300.) and number(data.get("vertical_speed"),-1000.,1000.) and anchor is Array and anchor.size()==3 and number(anchor[0],-10000.,10000.) and number(anchor[1],-10000.,10000.) and number(anchor[2],0.,1000.) and Vector2(anchor[0],anchor[1]).distance_to(at)<.1 and absf(float(anchor[2])-height)<.1
+	# A real one-way deck can catch an artifact at a marginal contact
+	# above its last full-footprint recovery anchor. Such a grounded
+	# trajectory is not a fabricated landing and must persist exactly.
+	return data.get("grounded") is bool and number(data.get("elevation"),height-.01,height+300.) and number(data.get("vertical_speed"),-1000.,1000.) and (not data.grounded or absf(float(data.vertical_speed))<.001) and anchor is Array and anchor.size()==3 and number(anchor[0],-10000.,10000.) and number(anchor[1],-10000.,10000.) and number(anchor[2],0.,1000.) and Vector2(anchor[0],anchor[1]).distance_to(at)<.1 and absf(float(anchor[2])-height)<.1
+
+static func tool_motion(motion:Body.ElevationMotion,at:Vector2,decks:Array[Dictionary])->Dictionary:
+	if motion.grounded and is_equal_approx(motion.elevation,motion._safe_elevation) and motion._safe_position.distance_to(at)<.01:return {}
+	return motion.snapshot(at,decks)
+
 
 static func has_save(path := PATH) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
@@ -128,13 +136,15 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 	var ground := {}
 	for id in w._showcase_ground:
 		var item: Dictionary = w._showcase_ground[id]
-		ground[id] = {"point":pair(item.point),"height":item.height}
-		if not item.drop.grounded:ground[id].motion=item.drop.snapshot(item.point,w._decks)
+		ground[id] = {"point":pair(item.point),"height":item.drop._safe_elevation}
+		if id!=Door.ID:
+			var trajectory:=tool_motion(item.drop,item.point,w._decks)
+			if not trajectory.is_empty():ground[id].motion=trajectory
 	var second_wand:Dictionary={}
 	var other=w.wand_pair.other()
 	if other!=null and not other.carried:
 		var motion=w.duplication_lake.other_motion
-		second_wand={"height":motion.snapshot().anchor[2],"motion":motion.snapshot(other.ground_position,w._decks) if not motion.grounded else {}}
+		second_wand={"height":motion.snapshot().anchor[2],"motion":tool_motion(motion,other.ground_position,w._decks)}
 	var marks := {}
 	for id in u.reality_stamp.marks:
 		var m: Dictionary = u.reality_stamp.marks[id]
@@ -154,7 +164,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
-		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":w._wand_drop_motion.snapshot(w.projection.ground_position,w._decks) if not w.projection.carried and not w._wand_drop_motion.grounded else {},
+		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._decks) if not w.projection.carried else {},
 		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
@@ -662,14 +672,27 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if u._encountered[id].portrait==null: u._encountered[id].portrait=Icons.species(id)
 	for id in d.ground:
 		var item: Dictionary=d.ground[id]
-		if not w._place_showcase_tool(id,point(item.point),float(item.height),Vector2.ZERO,0.0,true): return false
+		var at:=point(item.point)
+		var base:=float(item.height)
+		var trajectory:Dictionary=item.get("motion",{})
+		if id!=Door.ID and trajectory.is_empty() and not w.loose_tools.anchor_valid(w,at,base):
+			var migrated:Dictionary=w.loose_tools.migrate_grounded(w,at,base)
+			if migrated.is_empty():return false
+			base=migrated.height
+			trajectory=migrated.motion
+		if not w._place_showcase_tool(id,at,base,Vector2.ZERO,0.0,true): return false
 		var placed: Dictionary=w._showcase_ground[id]
 		placed.drop.reset_on_surface(placed.point,placed.height)
-		if not item.get("motion",{}).is_empty() and not placed.drop.load_snapshot(item.motion,placed.point,w._decks,0.):return false
-		placed.icon.position=placed.end
+		if not trajectory.is_empty() and not placed.drop.load_snapshot(trajectory,placed.point,w._decks,0.):return false
+		if placed.drop.grounded:
+			placed.height=placed.drop.elevation
+			placed.node.position=placed.point-Vector2(0,float(placed.height))
+		if placed.has("pose"):placed.pose.present(placed.point,Vector2.ZERO,placed.drop,w._decks,1.,float(placed.height))
+		else:placed.icon.position=placed.end
 	if not w.projection.carried:
 		w._restore_ground_wand(w.projection.ground_position,float(d.wand_height))
 		if not d.get("wand_motion",{}).is_empty() and not w._wand_drop_motion.load_snapshot(d.wand_motion,w.projection.ground_position,w._decks,0.):return false
+		w._wand_pose.present(w.projection.ground_position,w.projection.ground_position,w._wand_drop_motion,w._decks)
 	u.refresh_tool_appearance()
 	u.gravity_index=int(d.gravity)
 	u.gravity_groups=d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS).duplicate()
@@ -716,7 +739,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.moon.direction=StringName(d.get("observer_direction","south"))
 	w.cam.force_update_scroll()
 	w._sync_observation_surfaces()
-	if not w.loose_tools.restore(w,d.get("loose_tool_velocity",{})):return false
+	if not w.loose_tools.validate_placed(w) or not w.loose_tools.restore(w,d.get("loose_tool_velocity",{})):return false
 	w.rift.restore(d.get("rift_states",{}))
 	if not w.rift.puddles.restore(d.get("potion_puddles",{})):return false
 	w.airflow.tick()

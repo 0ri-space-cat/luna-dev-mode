@@ -14,6 +14,66 @@ const MAX_HOP_HEIGHT:=90.
 const MIN_DOWNWARD:=155.
 var velocities:Dictionary={}
 
+# An artifact has its own fixed footprint, regardless of the current
+# carrier's hacked size. Its safe landing and checkpoint use the same
+# physical radius (not the default 14 px reserve of a living body).
+static func new_motion()->Motion:
+	var motion:=Motion.new()
+	motion.safe_margin=FOOT
+	motion.footprint_radius=FOOT
+	return motion
+
+func _real_walls(w:Node)->Array[Dictionary]:
+	return w._walls.filter(func(wall):return not wall.get("native_boundary_band",false))
+
+func _volume_clear(w:Node,point:Vector2,height:float,walls:Array[Dictionary])->bool:
+	return w.native_perimeter_clear(point,height,FOOT,true) and Body.clears_walls(point,height,FOOT,walls,HEAD)
+
+func anchor_valid(w:Node,point:Vector2,height:float)->bool:
+	return point.is_finite() and is_finite(height) and w.spatial.contains(point) and _support(w,point,height) and _dry(w,point,height) and _volume_clear(w,point,height,_real_walls(w))
+
+# Release animation is physical flight too. Start beneath a real ceiling,
+# not inside it; this also applies to the otherwise unchanged wand art.
+func release_lift(w:Node,point:Vector2,height:float,lift:float)->float:
+	for slab:Dictionary in w._solid_slabs:
+		var bounds:Rect2=slab.bounds
+		if height+HEAD<=float(slab.bottom)+Motion.EPSILON and point.distance_to(point.clamp(bounds.position,bounds.end))<FOOT:
+			lift=minf(lift,maxf(0.,float(slab.bottom)-HEAD-height))
+	return lift
+
+func _resting_clear(w:Node,point:Vector2,height:float,motion:Motion,walls:Array[Dictionary])->bool:
+	return motion._has_support(point,height,w._decks,false) and _dry(w,point,height) and _volume_clear(w,point,height,walls)
+
+# Older compact rows recorded only the actual resting height. Recover
+# the nearest full-footprint support directly below a real marginal
+# landing without relocating the artifact or accepting a forged wall.
+func migrate_grounded(w:Node,point:Vector2,height:float)->Dictionary:
+	var walls:=_real_walls(w)
+	if not _resting_clear(w,point,height,new_motion(),walls):return {}
+	var lower:float=-INF
+	for surface:Dictionary in w._decks:
+		var h:=Motion.surface_height(surface,point)
+		if h<height-.01 and h>lower and anchor_valid(w,point,h):lower=h
+	if not is_finite(lower):return {}
+	return {"height":lower,"motion":{"elevation":height,"vertical_speed":0.,"grounded":true,"anchor":[point.x,point.y,lower]}}
+
+# Both current volume and the valid dry recovery anchor must exist.
+# Do this after both physical wand identities and every floor tool are
+# restored, so JSON ordering cannot hide overlaps with the second wand.
+func validate_placed(w:Node)->bool:
+	var items:=physical(w)
+	var walls:=_real_walls(w)
+	for id:String in items:
+		var row:Dictionary=items[id]
+		var point:Vector2=row.point
+		var motion:Motion=row.motion
+		if motion._safe_position.distance_to(point)>.1 or not anchor_valid(w,motion._safe_position,motion._safe_elevation) or not _volume_clear(w,point,row.height,walls):return false
+		if motion.grounded and not _resting_clear(w,point,row.height,motion,walls):return false
+		var placement_id:=id
+		if row.has("field"):placement_id="wand" if row.field==w.projection else "wand-other"
+		if not w._clear_of_ground_tools(placement_id,point):return false
+	return true
+
 static func wand_identity(w:Node)->String:
 	return "wand-copy" if is_instance_valid(w.wand_pair) and w.wand_pair.retained==w.WandPair.DUPLICATE else "wand"
 
@@ -22,15 +82,15 @@ func physical(w:Node)->Dictionary:
 	for id:String in w._showcase_ground:
 		var row:Dictionary=w._showcase_ground[id]
 		if row.has("appearance"):continue # A placed, spatially anchored Luna Door.
-		items[id]={"point":row.point,"height":row.drop.elevation,"base_height":row.height,"art":row.icon,"row":row,"motion":row.drop}
+		items[id]={"point":row.point,"height":row.drop.elevation,"base_height":row.drop.elevation if row.drop.grounded else row.drop._safe_elevation,"art":row.icon,"row":row,"motion":row.drop}
 	if not is_instance_valid(w.wand_pair):return items
 	var retained:String=wand_identity(w)
 	if not w.projection.carried:
-		items[retained]={"point":w.projection.ground_position,"height":w._wand_drop_motion.elevation,"base_height":w._wand_drop_motion.snapshot().anchor[2],"art":w._ground_wand,"field":w.projection,"motion":w._wand_drop_motion}
+		items[retained]={"point":w.projection.ground_position,"height":w._wand_drop_motion.elevation,"base_height":w._wand_drop_motion.elevation if w._wand_drop_motion.grounded else w._wand_drop_motion._safe_elevation,"art":w._ground_wand,"field":w.projection,"motion":w._wand_drop_motion}
 	var other=w.wand_pair.other()
 	if other!=null and not other.carried:
 		var id:="wand-copy" if retained=="wand" else "wand"
-		items[id]={"point":other.ground_position,"height":w.duplication_lake.other_motion.elevation,"base_height":w.duplication_lake.other_motion.snapshot().anchor[2],"art":w.duplication_lake.other_art,"field":other,"motion":w.duplication_lake.other_motion}
+		items[id]={"point":other.ground_position,"height":w.duplication_lake.other_motion.elevation,"base_height":w.duplication_lake.other_motion.elevation if w.duplication_lake.other_motion.grounded else w.duplication_lake.other_motion._safe_elevation,"art":w.duplication_lake.other_art,"field":other,"motion":w.duplication_lake.other_motion}
 	return items
 
 func push(w:Node,id:String,impulse:Vector2,lift:=0.)->bool:
@@ -39,17 +99,19 @@ func push(w:Node,id:String,impulse:Vector2,lift:=0.)->bool:
 	if not items.has(id):return false
 	var row:Dictionary=items[id]
 	# The safety guarantee is the same for hand-placed and physical tools.
-	if not _support(w,row.point,row.base_height) or not _dry(w,row.point,row.base_height):return false
+	var motion:Motion=row.motion
+	if not anchor_valid(w,motion._safe_position,motion._safe_elevation) or motion._safe_position.distance_to(row.point)>.1:return false
+	if motion.grounded and not _resting_clear(w,row.point,motion.elevation,motion,_real_walls(w)):return false
 	var prior:Vector2=velocities.get(id,Vector2.ZERO)
 	if impulse.length_squared()>=.01:velocities[id]=(prior+impulse/MASS).limit_length(MAX_SPEED)
 	if lift>0.:
-		var motion:Motion=row.motion
 		var clearance:=maxf(0.,motion.elevation-float(row.base_height))
 		var ceiling_speed:=sqrt(2.*MIN_DOWNWARD*maxf(0.,MAX_HOP_HEIGHT-clearance))
 		var added:=minf(lift/MASS,maxf(0.,ceiling_speed-motion.vertical_speed))
 		if added>0.:
 			if motion.grounded:
-				motion.reset_on_surface(row.point,float(row.base_height))
+				# Launch from the true current support, not a lower
+				# recovery anchor on a partial one-way landing.
 				motion.landing_contact=Vector3.INF
 			motion.add_impulse(added)
 	return true
@@ -61,10 +123,10 @@ func _dry(w:Node,point:Vector2,height:float)->bool:
 
 func _support(w:Node,point:Vector2,height:float)->bool:
 	for surface:Dictionary in w._decks:
-		if surface.get("safe",true) and is_equal_approx(Motion.surface_height(surface,point),height) and Motion.surface_contains(surface,point,14.):return true
-	return Motion.ramp_safe_anchor(point,height,w._decks,14.)
+		if surface.get("safe",true) and is_equal_approx(Motion.surface_height(surface,point),height) and Motion.surface_contains(surface,point,FOOT):return true
+	return Motion.ramp_safe_anchor(point,height,w._decks,FOOT)
 
-func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary)->float:
+func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:float,scope:String,items:Dictionary,real_walls:Variant=null)->float:
 	var base_height:float=items[id].get("base_height",height)
 	var motion:Motion=items[id].motion
 	if not w.spatial.regions.get(scope,{}).get("ramps",[]).is_empty():
@@ -78,9 +140,15 @@ func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:flo
 	# current ballistic height; the next real vertical step lands there.
 	if not motion.grounded and base_height>height+.002:return INF
 	var target_height:=base_height if motion.grounded else height
-	if w._entity_location(target)!=scope or not w.spatial.contains(target) or not _support(w,target,base_height) or not _dry(w,target,base_height):return INF
+	if w._entity_location(target)!=scope or not w.spatial.contains(target):return INF
 	# Never leave a landing position in a wall or enter an overhead slab.
-	if not Body.clears_walls(target,base_height,FOOT,w._walls,HEAD) or not Body.clears_walls(target,target_height,FOOT,w._solid_slabs,HEAD):return INF
+	var walls:Array[Dictionary]=_real_walls(w) if real_walls==null else real_walls
+	if not _dry(w,target,base_height) or not _volume_clear(w,target,base_height,walls) or (not is_equal_approx(base_height,target_height) and not _volume_clear(w,target,target_height,walls)):return INF
+	# A partial but real top contact may keep a lower safe anchor. Permit
+	# creeping inward instead of trapping an artifact at that edge. The
+	# actual top and lower fallback must both remain present at the next XY.
+	if not _support(w,target,base_height):
+		if not motion.grounded or not _resting_clear(w,target,base_height,motion,walls) or not _support(w,target,motion._safe_elevation) or not _dry(w,target,motion._safe_elevation) or not _volume_clear(w,target,motion._safe_elevation,walls):return INF
 	# Keep this supported-hop contract on its actual base surface. Entering
 	# above a slab from below would create a different landing surface and
 	# might lose the only safe fallback at the edge of its roof.
@@ -88,7 +156,7 @@ func _target_base_height(w:Node,id:String,from:Vector2,target:Vector2,height:flo
 		if base_height>=float(slab.height) or target_height<float(slab.height):continue
 		var footprint:Rect2=slab.bounds
 		if target.distance_to(target.clamp(footprint.position,footprint.end))<FOOT:return INF
-	if not Body.clears_walls(target,target_height,FOOT,w._walls,HEAD) or not Body.segment_clears_walls(Vector3(from.x,from.y,height+HEAD*.5),Vector3(target.x,target.y,target_height+HEAD*.5),w._walls):return INF
+	if not Body.segment_clears_walls(Vector3(from.x,from.y,height+HEAD*.5),Vector3(target.x,target.y,target_height+HEAD*.5),walls):return INF
 	for other:String in items:
 		if other==id:continue
 		var row:Dictionary=items[other]
@@ -119,8 +187,10 @@ func _move(w:Node,row:Dictionary,point:Vector2)->void:
 	var height:=motion.elevation
 	var speed:=motion.vertical_speed
 	var grounded:=motion.grounded
-	motion.reset_on_surface(point,float(row.base_height))
-	motion.elevation=float(row.base_height) if grounded else height
+	var safe_height:=motion._safe_elevation
+	var base:float=row.base_height
+	motion.reset_on_surface(point,base if _support(w,point,base) else safe_height)
+	motion.elevation=base if grounded else height
 	motion.vertical_speed=speed
 	motion.grounded=grounded
 	if row.has("field"):
@@ -135,6 +205,7 @@ func step(w:Node,dt:float)->void:
 	if dt<=0.:return
 	if velocities.is_empty() and w.airflow.by_location.is_empty():return
 	var items:=physical(w)
+	var walls:=_real_walls(w)
 	for id:String in velocities.keys():
 		if not items.has(id):velocities.erase(id)
 	# Stable physical identity order also survives JSON key sorting.
@@ -170,7 +241,7 @@ func step(w:Node,dt:float)->void:
 		var stopped:=false
 		for i in count:
 			var next:=point+delta/float(count)
-			var base:=_target_base_height(w,id,point,next,height,scope,items)
+			var base:=_target_base_height(w,id,point,next,height,scope,items,walls)
 			if not is_finite(base):
 				stopped=true
 				break
@@ -198,7 +269,8 @@ func restore(w:Node,data:Variant)->bool:
 		var raw:Variant=data[id]
 		if not id is String or not items.has(id) or not raw is Array or raw.size()!=2:return false
 		var row:Dictionary=items[id]
-		if not _support(w,row.point,row.base_height) or not _dry(w,row.point,row.base_height):return false
+		var motion:Motion=row.motion
+		if not anchor_valid(w,motion._safe_position,motion._safe_elevation):return false
 		if not raw.all(func(n):return (n is float or n is int) and is_finite(float(n)) and absf(float(n))<=MAX_SPEED+.01):return false
 		var v:=Vector2(raw[0],raw[1])
 		if v.length()>MAX_SPEED+.01:return false

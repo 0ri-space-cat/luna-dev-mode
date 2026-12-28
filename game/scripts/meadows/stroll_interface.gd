@@ -6,7 +6,8 @@ const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 var rift:=Rift.new()
 const Airflow=preload("res://scripts/meadows/meadow_airflow.gd")
 var airflow:=Airflow.new()
-var loose_tools:=preload("res://scripts/meadows/meadow_loose_tools.gd").new()
+const LooseTools=preload("res://scripts/meadows/meadow_loose_tools.gd")
+var loose_tools:=LooseTools.new()
 const AncientConsole=preload("res://scripts/meadows/meadow_ancient_console.gd")
 var ancient_console:AncientConsole
 var player_life:=preload("res://scripts/meadows/meadow_player_life.gd").new()
@@ -272,14 +273,14 @@ const TOOL_DRAG_HOLD := 0.50
 var _tool_press_age := -1.0
 var _tool_press_pointer := Vector2.ZERO
 var _tool_last_player_position := Vector2.INF
-const TOOL_FOOT_RADIUS := 9.0
+const TOOL_FOOT_RADIUS := LooseTools.FOOT
 var _drag_follow := DragFollow.new()
 var _drag_world_art: Sprite2D
 var _drag_source_alpha := 1.0
 var _wand_pose: GroundItemPose
 var _ordinary_target := false
 var _ground_wand := Sprite2D.new()
-var _wand_drop_motion := DropMotion.new()
+var _wand_drop_motion := LooseTools.new_motion()
 const WandPair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const UndersideProbe = preload("res://scripts/meadows/meadow_underside_probe.gd")
 const UndersideView = preload("res://scripts/meadows/meadow_underside_view.gd")
@@ -3755,6 +3756,7 @@ func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
 		return false
 	if id == LunaDoor.ID and is_instance_valid(luna_door) and not luna_door.may_place_at(point,height):
 		return false
+	if id!=LunaDoor.ID and not loose_tools.anchor_valid(self,point,height):return false
 	return _clear_of_ground_tools(id,point)
 
 
@@ -3776,7 +3778,7 @@ func _settle_wand_at(point: Vector2, height: float, screen: Vector2) -> void:
 	projection.ground_position = point
 	projection.ground_location_id = _entity_location(point)
 	_refresh_ground_wand_art()
-	_start_downward_drop(_wand_drop_motion,point,height,WAND_RELEASE_LIFT)
+	_start_downward_drop(_wand_drop_motion,point,height,loose_tools.release_lift(self,point,height,WAND_RELEASE_LIFT))
 	var held_angle: float = hud.drag_world_rotation if not hud.dragged_item.is_empty() else -.50
 	_wand_pose.begin(held_angle + hud.drag_tilt,_release_lag(screen))
 	_ground_wand.show()
@@ -3897,7 +3899,7 @@ func _place_showcase_tool(id: String, point: Vector2, height: float, carry_offse
 	var rest := 0.0 if id == "luna-door" else -.10
 	var end := Vector2(0,-art.get_height()*k*(.50 if id == LunaDoor.ID else .46))
 	anchor.add_child(icon)
-	var item := {"node":anchor,"icon":icon,"drop":DropMotion.new(),"end":end,"rest":rest}
+	var item := {"node":anchor,"icon":icon,"drop":LooseTools.new_motion(),"end":end,"rest":rest}
 	_showcase_ground[id] = item
 	if id == LunaDoor.ID:
 		var appearance := DoorAppearance.new()
@@ -3931,7 +3933,7 @@ func _settle_showcase_tool(item: Dictionary, point: Vector2, height: float, carr
 		item["drop"].reset_on_surface(point,height)
 		pose.reset()
 	else:
-		_start_downward_drop(item["drop"],point,height,TOOL_RELEASE_LIFT)
+		_start_downward_drop(item["drop"],point,height,loose_tools.release_lift(self,point,height,TOOL_RELEASE_LIFT))
 		pose.begin(float(item["rest"])+carry_lean,carry_offset)
 	pose.present(point,Vector2.ZERO,item["drop"],_decks,1.0,height)
 
@@ -3953,8 +3955,8 @@ func _nudge_ground_tool(id: String, point: Vector2, drop: DropMotion, player_ste
 		if not trace.is_empty():
 			if float(trace.fraction)<1.-ElevationBody.ElevationMotion.EPSILON:return point
 			height=float(trace.height)
-		if _can_drop_at(actor,nudged,height) and _clear_of_ground_tools(id,nudged):
-			if not is_equal_approx(drop.elevation,height):drop.reset_on_surface(nudged,height)
+		if _can_drop_at(actor,nudged,height) and loose_tools.anchor_valid(self,nudged,height) and _clear_of_ground_tools(id,nudged):
+			drop.reset_on_surface(nudged,height)
 			return nudged
 	return point
 
@@ -3969,9 +3971,14 @@ func _step_showcase_tools(dt: float, player_step: Vector2) -> void:
 			continue
 		var capsule_transfer:bool=id=="tamagotchi" and utility_artifacts.capsule.busy()
 		if _drag_id != DRAG_PREVIEW_PREFIX + id and not capsule_transfer:
-			point = _nudge_ground_tool(id,point,drop,player_step)
-			item["point"] = point
-			item["node"].position = point - Vector2(0,float(item["height"]))
+			var nudged:=_nudge_ground_tool(id,point,drop,player_step)
+			if nudged!=point:
+				point=nudged
+				item["point"] = point
+				# A slope changes the support immediately, even when the
+				# same tick's inverted gravity lifts this artifact.
+				item["height"] = drop.elevation
+				item["node"].position = point - Vector2(0,float(item["height"]))
 		var gravity:=_loose_gravity(point,drop.elevation)
 		if capsule_transfer or (id=="compass" and gravity<0. and rift.compass_field(point,drop.elevation)):gravity=1.
 		var rebound:=.48 if id=="tamagotchi" and rift.capsule_scene_active() else .25

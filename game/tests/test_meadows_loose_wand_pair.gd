@@ -139,5 +139,18 @@ func _test()->void:
 	assert(is_equal_approx(fresh.duplication_lake.other_motion.elevation,float(both.second_wand.motion.elevation)))
 	fresh.free()
 	w.cam.make_current()
+	# The retained duplicate has already been checked when floor tools
+	# mount. The original wand is reconstructed later from the pair;
+	# it must not be allowed to overlap that reserved physical anchor.
+	assert(both.duplication_lake.pair.retained==Pair.DUPLICATE)
+	var overlap:Dictionary=both.duplicate(true)
+	overlap.duplication_lake.base.position=both.wand.position.duplicate()
+	overlap.duplication_lake.base.location_id=both.wand.location_id
+	for i in 2:overlap.second_wand.motion.anchor[i]=both.wand.position[i]
+	fresh=Scene.instantiate()
+	root.add_child(fresh)
+	assert(not fresh.restore_meadow_profile(overlap),"Both physical identities need distinct supported anchors.")
+	fresh.free()
+	w.cam.make_current()
 	print("PASS F6 LOOSE WAND PAIR: physical duplicated wand flies, profile and legacy migration, unique ownership through exchange")
 	quit()
