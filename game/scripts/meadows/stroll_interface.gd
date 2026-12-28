@@ -1349,7 +1349,8 @@ func _custom_player_pose(_dt:float)->bool:
 
 # Frame large nearby animals using their resting height. Breathing, gait and
 # the squash spring must not pump the camera on each animation frame.
-func _frame_nearby_fauna() -> void:
+func _frame_nearby_fauna() -> float:
+	var top := INF
 	var viewport := get_viewport_rect().size
 	var focus := camera_subject()
 	var desired := MEADOW_ZOOM
@@ -1362,13 +1363,19 @@ func _frame_nearby_fauna() -> void:
 		var art := _visual_for_target(id,body) as FaunaSprite
 		if not is_instance_valid(art) or not art.is_visible_in_tree():
 			continue
-		var fit := viewport.y * 0.87 / (art.visual_height * body.body_size)
+		var height: float = art.visual_height * body.body_size
+		var fit := viewport.y * 0.87 / height
 		var distance := (body.position-focus.position).length() * MEADOW_ZOOM / viewport.y
-		desired = minf(desired,lerpf(fit,MEADOW_ZOOM,smoothstep(0.55,1.05,distance)))
+		var weight := (1.0 - smoothstep(0.55,1.05,distance)) * smoothstep(5.0,6.0,body.body_size)
+		desired = minf(desired,lerpf(MEADOW_ZOOM,fit,weight))
+		# Fade toward the lowest possible top edge as the animal recedes.
+		var low := CAMERA_ART.end.y - viewport.y / MEADOW_ZOOM
+		top = minf(top,lerpf(low,body.position.y - height - 24.0,weight))
 	var minimum := viewport / Vector2(CAMERA_ART.size)
 	desired = minf(MEADOW_ZOOM,maxf(desired,maxf(minimum.x,minimum.y)))
 	if not is_equal_approx(cam.zoom.x,desired):
 		cam.zoom = Vector2.ONE * move_toward(cam.zoom.x,desired,get_physics_process_delta_time()*0.72)
+	return top
 
 
 func _update_camera() -> void:
@@ -1389,8 +1396,15 @@ func _update_camera() -> void:
 		luna_door.update_camera()
 		return
 	if not is_instance_valid(utility_artifacts) or not utility_artifacts.camera_locked:
-		_frame_nearby_fauna()
+		var top := _frame_nearby_fauna()
 		super._update_camera()
+		if is_finite(top):
+			# Raise the frame only as far as the painted sky and the subject's
+			# feet allow. Keep Camera2D smoothing and the ordinary horizontal aim.
+			var half := get_viewport_rect().size.y / (2.0 * cam.zoom.y)
+			var floor_y: float = camera_subject().position.y + CAMERA_FOOT_MARGIN - half
+			var target_y := minf(cam.position.y,maxf(floor_y,top + half))
+			cam.position.y = _camera_axis(target_y,half,CAMERA_ART.position.y,CAMERA_ART.end.y)
 
 
 func return_to_luna() -> bool:
