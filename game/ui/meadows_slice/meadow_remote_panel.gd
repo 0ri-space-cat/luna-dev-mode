@@ -277,6 +277,7 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	if paint_kind=="hero":_sample.set_shader_parameter("hero_preview",true)
 	if paint_kind not in ["pigment","emot","hero"]:
 		_sample.set_shader_parameter(&"coat_mask",mask)
+		_sample.set_shader_parameter(&"fox_continuous_dye",paint_kind=="fox")
 		_sample.set_shader_parameter(&"coat_mask_has_trim",paint_kind=="turtle")
 	_preview.material = _sample
 	host.add_child(_preview)

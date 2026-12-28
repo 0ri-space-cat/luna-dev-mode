@@ -256,6 +256,7 @@ func _apply_coat_swatches(palette: Array, cooling: float) -> void:
 	var enabled := not palette.is_empty()
 	for layer in _coat_layers:
 		layer.set_shader_parameter(&"coat_enabled", enabled)
+		layer.set_shader_parameter(&"fox_continuous_dye", fox_motion)
 		layer.set_shader_parameter(&"cream_cooling", cooling)
 		layer.set_shader_parameter(&"coat_mask_has_trim", coat_mask_has_trim)
 		for i in palette.size():

@@ -1,0 +1,150 @@
+extends SceneTree
+# Drive the actual session's viewport, including the tool wheel and pointer priority.
+const Session = preload("res://scenes/meadows/meadow_session.tscn")
+var host: Node
+var world: Node
+var hz := 60
+
+func _initialize():
+	call_deferred("_test")
+
+func frames(count: int):
+	for i in count: await physics_frame
+	await process_frame
+
+func key(code: Key):
+	for down in [true,false]:
+		var e := InputEventKey.new()
+		e.pressed = down
+		e.keycode = code
+		e.physical_keycode = code
+		root.push_input(e,true)
+
+func outer(at: Vector2) -> Vector2:
+	return host.frame.position + at * host.frame.size / Vector2(host.game_viewport.size)
+
+func button(at: Vector2, down: bool, side := MOUSE_BUTTON_LEFT, ctrl := false):
+	var e := InputEventMouseButton.new()
+	e.position = outer(at)
+	e.button_index = side
+	e.ctrl_pressed = ctrl
+	e.pressed = down
+	root.push_input(e,true)
+
+func click(at: Vector2, side := MOUSE_BUTTON_LEFT, ctrl := false):
+	button(at,true,side,ctrl)
+	button(at,false,side,ctrl)
+
+func drag(start: Vector2, end: Vector2):
+	button(start,true)
+	var e := InputEventMouseMotion.new()
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	e.position = outer(end)
+	e.relative = outer(end) - outer(start)
+	root.push_input(e,true)
+	button(end,false)
+
+func equip(id: String):
+	var hud: Node = world.hud
+	click(hud.tool_center())
+	await frames(2)
+	assert(hud.wheel_open)
+	var hub: Vector2 = hud.wheel_center()
+	var slot: int = hud.favorites.find(id)
+	assert(slot >= 0)
+	click(hud.screen(hub)+(hud.wheel_slot(hub,slot)-hub)*hud.compass_scale())
+	await frames(2)
+	assert(not hud.wheel_open and hud.active_tool()==id)
+	if id!="wand":
+		assert(world._equipped_art.is_visible_in_tree() and world._equipped_art.texture!=null)
+
+func place(body: Node, at: Vector2):
+	body.position = at
+	body.motion.reset_on_surface(at,0.)
+	body._sync_projection()
+
+func _test():
+	hz = 30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
+	Engine.physics_ticks_per_second = hz
+	root.size = Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
+	host = Session.instantiate()
+	host.profile_path = "user://controls_%d.json" % OS.get_process_id()
+	host.display_path = "user://controls_%d.cfg" % OS.get_process_id()
+	root.add_child(host)
+	current_scene = host
+	await frames(12)
+	world = host.world
+	var actor: Node = world.actor
+	var fox: Node = world._fox
+	var tools: Node = world.utility_artifacts
+	assert(fox.get_parameter("rideable"))
+	assert(fox.set_parameter("behavior_mode","IDLE"))
+	place(fox,Vector2(614,524))
+	place(actor,Vector2(588,524))
+	key(KEY_R)
+	assert(actor.is_riding())
+	var before: Vector2 = fox.position
+	Input.action_press("ui_left")
+	await frames(hz/3)
+	Input.action_release("ui_left")
+	assert(fox.position.x < before.x-3.)
+	key(KEY_R)
+	assert(not actor.is_riding())
+	place(actor,Vector2(588,524))
+	place(fox,Vector2(806,385))
+	await frames(hz)
+	await equip("portal-gun")
+	var t: Transform2D = world.get_viewport().get_canvas_transform()
+	click(t*Vector2(532,444))
+	click(t*Vector2(650,447),MOUSE_BUTTON_RIGHT)
+	assert(tools.portals.pair_mask()==3)
+	click(t*Vector2(647,462),MOUSE_BUTTON_LEFT,true)
+	assert(tools.portals._points[1].distance_to(Vector3(647,462,0))<1.)
+	assert(not world.click_walk.active)
+	key(KEY_X)
+	await equip("gravity-gun")
+	click(t*Vector2(480,490))
+	assert(world.click_walk.active)
+	place(fox,Vector2(712,524))
+	await frames(1)
+	var target: Vector2 = world._hack_pick_rect(fox).get_center()
+	button(target,true)
+	assert(tools.pull_held() and not world.click_walk.active)
+	button(target,false)
+	assert(not tools.pull_held())
+	await frames(hz)
+	var drop_at: Vector2 = world.get_viewport().get_canvas_transform() * (actor.position+Vector2(-68,10))
+	drag(world.hud.tool_center(),drop_at)
+	assert(not world.tool_is_carried("gravity-gun"))
+	await frames(hz)
+	var item: Dictionary = world._showcase_ground["gravity-gun"]
+	assert(item.drop.grounded)
+	var hover := InputEventMouseMotion.new()
+	hover.position = outer(item.icon.get_global_transform_with_canvas()*item.icon.get_rect().get_center())
+	root.push_input(hover,true)
+	key(KEY_E)
+	assert(world.tool_is_carried("gravity-gun"))
+	await equip("compass")
+	key(KEY_SPACE)
+	await frames(3)
+	assert(not actor.motion.grounded)
+	key(KEY_Q)
+	assert(tools.gravity_index==1)
+	var hud: Node = world.hud
+	var k: float = hud.compass_scale()
+	var center: Vector2 = hud.tool_center()+hud.COMPASS_CENTER*k
+	drag(center,center-Vector2(0,66)*k)
+	await frames(2)
+	assert(actor.world_gravity_multiplier==0.)
+	drag(center,center+Vector2(0,66)*k)
+	await frames(hz*2)
+	assert(actor.world_gravity_multiplier==5. and actor.motion.grounded and not actor.accepts_player_input())
+	key(KEY_Q)
+	await frames(hz)
+	assert(actor.world_gravity_multiplier==1. and actor.accepts_player_input())
+	await equip("wand")
+	key(KEY_2)
+	key(KEY_Q)
+	assert(world.fire.clock>=0.)
+	print("PASS F6 player controls ",root.size," @",hz)
+	quit()

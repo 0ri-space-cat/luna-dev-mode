@@ -2328,6 +2328,9 @@ func _input(event: InputEvent) -> void:
 				_try_ride_interaction()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM:
+				if not _selected_pocket() and _pick_pointed_tool(_pointer_for_action()):
+					get_viewport().set_input_as_handled()
+					return
 				if not _selected_pocket() and is_instance_valid(ancient_console) and ancient_console.try_open():
 					get_viewport().set_input_as_handled()
 					return
@@ -3753,6 +3756,27 @@ func _ground_wand_hit(screen: Vector2) -> bool:
 		and _ground_wand.get_rect().has_point(_ground_wand.get_global_transform_with_canvas().affine_inverse() * screen)
 
 
+func _pick_pointed_tool(screen: Vector2) -> bool:
+	if not _can_use_scene_controls() or not _drag_id.is_empty() or not hud.hit(screen).is_empty():
+		return false
+	if _ground_wand_hit(screen):
+		return _take_ground_wand()
+	var id := _showcase_tool_at(screen)
+	# A deployed door keeps its ordinary E interaction.
+	if id.is_empty() or id==LunaDoor.ID:return false
+	return _showcase_ground[id]["drop"].grounded and _pick_showcase_tool(id)
+
+
+func _take_ground_wand() -> bool:
+	if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position,_wand_drop_motion.elevation):
+		return false
+	if not projection.pick_up_from(actor.position,WandPolicy.REACH_PX,_entity_location(actor.position)):
+		return false
+	loose_tools.velocities.erase(loose_tools.wand_identity(self))
+	_ground_wand.hide()
+	return hud.activate_tool("wand")
+
+
 func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 	if not _can_use_scene_controls():
 		return
@@ -3772,10 +3796,7 @@ func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
 	if not moved or not _ground_tool_reachable(projection.ground_position,_wand_drop_motion.elevation):
 		return
 	if hit == "WAND_SLOT":
-		if projection.pick_up_from(actor.position, WandPolicy.REACH_PX, _entity_location(actor.position)):
-			loose_tools.velocities.erase(loose_tools.wand_identity(self))
-			_ground_wand.hide()
-			hud.activate_tool("wand")
+		_take_ground_wand()
 	elif hit.is_empty():
 		var at:=_tool_floor_address("wand",screen)
 		if at.is_finite():
