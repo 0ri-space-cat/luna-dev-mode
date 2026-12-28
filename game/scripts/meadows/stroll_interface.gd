@@ -847,6 +847,7 @@ func _fauna_location_after_respawn(_identity:String,body:Fauna)->void:
 
 func sync_location_recovery(body:EntityBody)->void:
 	volume_drive.release(body)
+	if body.has_meta(&"meadow_shore_exact_goal"):body.remove_meta(&"meadow_shore_exact_goal")
 	var at:Vector2=body.motion._safe_position
 	var height:float=body.motion._safe_elevation
 	if _entity_location(at)==body.location_id and body.motion._has_support(at,height,_decks,true) and body._is_dry(at,height) and body.fits_walls_at(at,height,body.foot_radius()):
@@ -894,6 +895,9 @@ func _tick_demo_fauna(dt: float) -> void:
 		var spec:Dictionary=spatial.population.get(body.entity_id,{})
 		if DailySchedule.tick(self,body,spec,dt):
 			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
+			continue
+		if not spec.get("swim_route",[]).is_empty():
+			autonomous_routes.tick_swim_patrol(body,spec,dt,DailySchedule._can_schedule(body,spec) and not body.has_meta(&"temporal_discrete") and body.world_motion_scale>0.)
 			continue
 		if not spec.get("walk_route",[]).is_empty():
 			autonomous_routes.tick_patrol(body,spec,dt,DailySchedule._can_schedule(body,spec) and not body.get_parameter("asleep") and not body.has_meta(&"temporal_discrete") and body.world_motion_scale>0.)

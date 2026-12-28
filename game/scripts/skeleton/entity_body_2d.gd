@@ -980,7 +980,8 @@ func attachment_snapshot() -> Dictionary:
 
 
 func _stop_active_motion() -> void:
-	if volumetric_release_provider.is_valid() and has_meta(&"meadow_volume_drive"):volumetric_release_provider.call(self)
+	if has_meta(&"meadow_shore_exact_goal"):remove_meta(&"meadow_shore_exact_goal")
+	if volumetric_release_provider.is_valid() and (has_meta(&"meadow_volume_drive") or has_meta(&"meadow_shore_drive")):volumetric_release_provider.call(self)
 	direction = Vector2.ZERO
 	thrust_requested = false
 	swim_intent = 0.0
@@ -1109,7 +1110,7 @@ func _step_world_motion(delta: float) -> void:
 		thrust_requested=false
 		swim_intent=0.0
 	elif _can_use_rider_drive() and is_instance_valid(_rider) and not _rider.is_carried() and _rider.has_method("accepts_player_input") and _rider.accepts_player_input():
-		if motion.fast_stationary and volumetric_release_provider.is_valid() and has_meta(&"meadow_volume_drive"):volumetric_release_provider.call(self)
+		if motion.fast_stationary and volumetric_release_provider.is_valid() and (has_meta(&"meadow_volume_drive") or has_meta(&"meadow_shore_drive")):volumetric_release_provider.call(self)
 		direction = _rider.direction
 		thrust_requested = can_fly() and _rider.swim_intent > 0.0
 		if motion.fast_stationary:swim_intent=_rider.swim_intent if can_swim() else 0.0
@@ -1129,7 +1130,7 @@ func _step_world_motion(delta: float) -> void:
 			direction = _approach_on_support(follow_goal,separation)
 	elif get_parameter("ai_enabled"):
 		var volume:Variant=null
-		if volumetric_drive_provider.is_valid() and (has_meta(&"meadow_volume_drive") or can_fly() or can_swim()):
+		if volumetric_drive_provider.is_valid() and (has_meta(&"meadow_volume_drive") or has_meta(&"meadow_shore_drive") or can_fly() or can_swim()):
 			volume=volumetric_drive_provider.call(self,delta)
 		if volume is Vector2:
 			direction=volume

@@ -13,8 +13,11 @@ const ARRIVAL_XY:=3.
 const ARRIVAL_Z:=2.8
 const HOVER:=10.
 var world:Node
+var shore:=preload("res://scripts/meadows/meadow_shore_drive.gd").new()
 
-func setup(owner:Node)->void:world=owner
+func setup(owner:Node)->void:
+	world=owner
+	shore.setup(owner)
 
 func medium(body:Body)->String:
 	if world==null or not world.spatial.regions.has(body.location_id) or body.is_attached() or body.is_squeezed():return ""
@@ -26,12 +29,21 @@ func medium(body:Body)->String:
 		var fraction:float=water.submerged_fraction(body.position,body.motion.elevation,body.body_height())
 		var natural:float=-Body.GRAVITY*body.gravity_scale*body.world_gravity_multiplier+minf(Body.GRAVITY*body._buoyancy*fraction/mass,Body.MAX_WATER_LIFT)
 		return "SWIM" if absf(natural)<Body.SWIM_ACCELERATION*body._load_factor()-20. else ""
+	if shore.active(body) and shore.can_cross(body):return "LAND"
 	if body.can_fly() and body.gravity_scale*body.world_gravity_multiplier>.02 and body._thrust_acceleration()*body._load_factor()>Body.GRAVITY*body.gravity_scale*body.world_gravity_multiplier+25.:return "AIR"
+	if body.motion.grounded and shore.can_cross(body):return "LAND"
 	return ""
 
 func enabled(body:Body)->bool:return not medium(body).is_empty()
 
 func release(body:Body)->void:
+	if body.has_meta(shore.EXACT):
+		body.swim_intent=0.
+		body.thrust_requested=false
+	shore.release(body)
+	_release_volume(body)
+
+func _release_volume(body:Body)->void:
 	if not body.has_meta(CACHE):return
 	body.remove_meta(CACHE)
 	body.thrust_requested=false
@@ -42,6 +54,18 @@ func release(body:Body)->void:
 # Other behavior and the authored Adventure flight are untouched.
 func tick(body:Body,dt:float)->Variant:
 	var mode:String=body.get_parameter("behavior_mode")
+	if body.has_meta(shore.EXACT):
+		# The authored leg is eligible only while the real ordinary AI
+		# owns this body. A manual/relation override takes priority.
+		var spec:Dictionary=world.spatial.population.get(body.entity_id,{})
+		if not spec.get("swim_route",[]).is_empty() and preload("res://scripts/meadows/meadow_daily_schedule.gd")._can_schedule(body,spec) and shore.can_cross(body) and not body.has_meta(&"temporal_discrete"):
+			_release_volume(body)
+			world.directed_routes._clear(body)
+			return shore.drive_exact(body,body.get_meta(shore.EXACT),dt)
+		body.remove_meta(shore.EXACT)
+		body.swim_intent=0.
+		body.thrust_requested=false
+		shore.release(body)
 	if mode not in ["CHASE","FOLLOW","FLEE","AUTO","WANDER"] or body.get_parameter("control_source")!="NONE":
 		release(body)
 		return null
@@ -166,6 +190,19 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 	var a:=Route.at(body)
 	var b:=Route.at(target)
 	var travel_medium:=medium(body)
+	var gap:=_gap(body,target,mode)
+	if shore.needs_route(body,target,mode):
+		world.directed_routes._clear(body)
+		_release_volume(body)
+		var mixed:Variant=shore.drive(body,target,mode,gap,dt)
+		if mixed is Vector2:return mixed
+		travel_medium=medium(body)
+	else:shore.release(body)
+	if travel_medium=="LAND":
+		_release_volume(body)
+		var land:Variant=world.directed_routes.drive_land(body,mode,target,dt)
+		return land if land is Vector2 else Vector2.ZERO
+	world.directed_routes._clear(body)
 	if travel_medium=="SWIM":
 		var water=body._current_water()
 		if target._current_water()!=water or a.z<water.bottom-.01 or a.z>water.surface:
@@ -174,7 +211,6 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 	elif a.z<0. or a.z>Nav.CEILING or b.z>Nav.CEILING:
 		release(body)
 		return Vector2.ZERO
-	var gap:=_gap(body,target,mode)
 	if mode=="FLEE" and a.distance_to(b)>=float(body.get_parameter("sense_range"))*body.brain.PIXELS_PER_UNIT*.9:
 		release(body)
 		return Vector2.ZERO
@@ -237,7 +273,7 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 	if float(row.refresh)<=0.:
 		row.refresh=.30
 		var check:=Nav.new()
-		if not check.setup(world,body,travel_medium) or not check._volumes_clear(a,next,clearance+.25):
+		if not check.setup(world,body,travel_medium) or not check._volumes_clear(a,next,maxf(.1,clearance-.15)):
 			row.path.clear()
 			row.retry=RETRY
 			row.hold=a.z

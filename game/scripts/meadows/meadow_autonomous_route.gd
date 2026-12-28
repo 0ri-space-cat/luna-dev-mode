@@ -33,7 +33,7 @@ static func state(body:Body)->Dictionary:return body.get_meta(STATE,{})
 static func valid_state(row:Variant,spec:Dictionary)->bool:
 	if not row is Dictionary:return false
 	if row.is_empty():return true
-	var route:Array=spec.get("walk_route",[])
+	var route:Array=spec.get("swim_route",[]) if not spec.get("swim_route",[]).is_empty() else spec.get("walk_route",[])
 	var leg:Variant=row.get("leg")
 	var rest:Variant=row.get("rest")
 	return not route.is_empty() and row.size()==2 and (leg is float or leg is int) and is_finite(float(leg)) and int(leg)==float(leg) and int(leg)>=0 and int(leg)<route.size() and (rest is int or rest is float) and is_finite(float(rest)) and float(rest)>=0. and float(rest)<=REST
@@ -44,6 +44,11 @@ static func restore(body:Body,row:Dictionary)->void:
 	else:body.set_meta(STATE,{"leg":int(row.leg),"rest":float(row.rest)})
 
 static func stop(body:Body,owner:StringName)->void:
+	if owner==DRIVE and body.has_meta(&"meadow_shore_exact_goal"):
+		body.remove_meta(&"meadow_shore_exact_goal")
+		body.swim_intent=0.
+		body.thrust_requested=false
+		if body.volumetric_release_provider.is_valid():body.volumetric_release_provider.call(body)
 	if body.has_meta(owner):
 		var old:Vector2=body.get_meta(owner)
 		var other:StringName=&"meadow_daily_schedule_drive" if owner==DRIVE else DRIVE
@@ -60,6 +65,9 @@ static func _drive(body:Body,owner:StringName,point:Vector2)->void:
 # Actual mounted body and static (not momentary occupied) terrain validate
 # authored route connectivity. Dynamic blocked paths wait safely at runtime.
 func validate_authoring(body:Body,spec:Dictionary)->bool:
+	var swim:Array=spec.get("swim_route",[])
+	if not swim.is_empty():
+		return world.volume_drive.shore.validate_points(body,swim+[swim[0]])
 	var route:Array=spec.get("walk_route",[])
 	var paths:Array=[]
 	if not route.is_empty():paths.append(route+[route[0]])
@@ -142,4 +150,28 @@ func tick_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
 		saved.leg=(int(saved.leg)+1)%route.size()
 		saved.rest=REST
 		_drive(body,DRIVE,body.position)
+	return true
+
+# One existing durable leg/rest record, with a different physical path
+# follower only for an explicitly authored amphibious patrol.
+func tick_swim_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
+	var route:Array=spec.get("swim_route",[])
+	if route.is_empty():return false
+	if not eligible or not world.volume_drive.shore.can_cross(body):
+		stop(body,DRIVE)
+		return false
+	var saved:=state(body)
+	if saved.is_empty():
+		saved={"leg":1,"rest":.9}
+		body.set_meta(STATE,saved)
+	var step:=dt*body.local_time_scale()
+	if float(saved.rest)>0.:
+		saved.rest=maxf(0.,float(saved.rest)-step)
+		body.set_meta(&"meadow_shore_exact_goal",route[posmod(int(saved.leg)-1,route.size())])
+		return true
+	var point:Vector3=route[int(saved.leg)]
+	if world.volume_drive.shore.exact_arrived(body,point):
+		saved.leg=(int(saved.leg)+1)%route.size()
+		saved.rest=REST
+	body.set_meta(&"meadow_shore_exact_goal",point)
 	return true

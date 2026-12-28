@@ -17,12 +17,17 @@ var _planes:Dictionary={}
 var _heights:Dictionary={}
 var _cells:=0
 var _margin:=0.
+var _radius:=0.
+var _head:=0.
 
 func setup(view:Node,body:Body,location:String,include_bodies:=true)->bool:
 	_body=body
 	_region=view.spatial.regions.get(location,{})
 	if _region.is_empty():return false
+	_radius=body.group_foot_radius()
+	_head=body.group_height()
 	_margin=maxf(2.,body.motion.safe_margin*.70)
+	if body.has_passenger():_margin=maxf(_margin,_radius+2.)
 	var area:Rect2=_region.bounds.grow(body.foot_radius()+20.)
 	for surface:Dictionary in body.surfaces:
 		if view._entity_location(surface.bounds.get_center())!=location or not surface.get("safe",true) or surface.get("hidden_bridge",false):continue
@@ -33,7 +38,7 @@ func setup(view:Node,body:Body,location:String,include_bodies:=true)->bool:
 	if not include_bodies:return true
 	for id:String in view.entities.list_ids():
 		var other:=view.entities.get_entity(id) as Body
-		if is_instance_valid(other) and other!=body and not other.stowed and other.is_inside_tree() and view._entity_location(other.position)==location and other.collision_layer!=0:_obstacles.append(other)
+		if is_instance_valid(other) and other!=body and (not body.has_passenger() or other!=body._rider) and not other.stowed and other.is_inside_tree() and view._entity_location(other.position)==location and other.collision_layer!=0:_obstacles.append(other)
 	return true
 
 static func _xyz(p:Vector2,h:float)->Vector3:return Vector3(p.x,p.y,h)
@@ -65,9 +70,9 @@ func _clearance(p:Vector2,h:float)->bool:
 	# Vector3 stores single-precision coordinates; use the authored exact
 	# tread elevation for height-vs-solid comparisons at a landing.
 	h=_canonical(h)
-	if not Body.clears_walls(p,h,_body.foot_radius(),_walls,_body.body_height()) or not _body._is_dry(p,h):return false
+	if not Body.clears_walls(p,h,_radius,_walls,_head) or not _body._is_dry(p,h):return false
 	for other:Body in _obstacles:
-		if h<other.motion.elevation+other.body_height() and other.motion.elevation<h+_body.body_height() and p.distance_to(other.position)<_body.foot_radius()+other.foot_radius()+2.:return false
+		if h<other.motion.elevation+other.body_height() and other.motion.elevation<h+_head and p.distance_to(other.position)<_radius+other.group_foot_radius()+2.:return false
 	return true
 
 func _safe(p:Vector2,h:float)->bool:
@@ -101,7 +106,7 @@ func _motion_line(a:Vector3,b:Vector3,edge_start:=false)->bool:
 		var point:=_xy(a).lerp(_xy(b),float(i)/float(n))
 		var prior:=simulation.elevation
 		simulation.landing_contact=Vector3.INF
-		simulation.step(last,point,maxf(.001,last.distance_to(point)/Body.WALK_SPEED),-Body.GRAVITY,_surfaces,0.,_slabs,_body.foot_radius(),_body.body_height())
+		simulation.step(last,point,maxf(.001,last.distance_to(point)/Body.WALK_SPEED),-Body.GRAVITY,_surfaces,0.,_slabs,_radius,_head)
 		if not simulation.grounded or simulation.landing_contact.is_finite() or absf(prior-simulation.elevation)>Motion.MAX_STEP_RISE+.001:return false
 		if not _clearance(point,simulation.elevation):return false
 		last=point
@@ -151,10 +156,71 @@ func _attach_grid(grid:Dictionary,id:int,point:Vector2,h:float)->void:
 			var other:=cell.y*size.x+cell.x
 			if graph.has_point(other) and _plane_line(point,graph.get_point_position(other),h):graph.connect_points(id,other)
 
+# The most common dry detour in a basin region needs only the real
+# clearance corners around the cut-out. Try a tiny visibility graph
+# before allocating a full raster grid. Every edge is still proved by
+# the same physical support / obstacle check; complicated scenes fall
+# back to the existing general graph.
+func _bank_detour(a:Vector3,b:Vector3)->Array[Vector3]:
+	if not is_zero_approx(a.z) or _region.get("basins",[]).is_empty():return []
+	var nodes:Array[Vector2]=[_xy(a),_xy(b)]
+	var choices:Array[Dictionary]=[]
+	for basin:Dictionary in _region.basins:
+		var padded:Rect2=basin.bounds.grow(maxf(_margin,_radius)+4.)
+		var corners:Array[int]=[]
+		for p:Vector2 in [padded.position,Vector2(padded.end.x,padded.position.y),padded.end,Vector2(padded.position.x,padded.end.y)]:
+			var id:=-1
+			if _safe(p,a.z):
+				id=nodes.find(p)
+				if id<0:
+					id=nodes.size()
+					nodes.append(p)
+				choices.append({"ids":[id],"cost":_xy(a).distance_to(p)+p.distance_to(_xy(b))})
+			corners.append(id)
+		for index in 4:
+			var i:=corners[index]
+			var j:=corners[(index+1)%4]
+			if i<0 or j<0:continue
+			for pair:Array in [[i,j],[j,i]]:
+				choices.append({"ids":pair,"cost":_xy(a).distance_to(nodes[pair[0]])+nodes[pair[0]].distance_to(nodes[pair[1]])+nodes[pair[1]].distance_to(_xy(b))})
+	if nodes.size()<3:return []
+	# Most routes only need one or two corners around one cut-out.
+	# Prove the shortest few first. Avoid dozens of full sampled edges
+	# in the visibility graph on every ordinary cycle of a patrol.
+	choices.sort_custom(func(x,y):return float(x.cost)<float(y.cost))
+	var memo:Dictionary={}
+	var edge:=func(i:int,j:int)->bool:
+		var key:=Vector2i(mini(i,j),maxi(i,j))
+		if not memo.has(key):memo[key]=_plane_line(nodes[i],nodes[j],a.z)
+		return bool(memo[key])
+	for choice:Dictionary in choices.slice(0,12):
+		var path:Array[Vector3]=[]
+		var previous:=0
+		var valid:=true
+		for i:int in choice.ids:
+			if not edge.call(previous,i):valid=false;break
+			path.append(_xyz(nodes[i],a.z))
+			previous=i
+		if valid and edge.call(previous,1):
+			path.append(b)
+			return path
+	var graph:=AStar2D.new()
+	for i in nodes.size():graph.add_point(i,nodes[i])
+	for i in nodes.size():
+		for j in range(i+1,nodes.size()):
+			if i==0 and j==1:continue # caller already proved direct leg blocked
+			if edge.call(i,j):graph.connect_points(i,j)
+	var points:=graph.get_point_path(0,1)
+	var path:Array[Vector3]=[]
+	for i in range(1,points.size()):path.append(_xyz(points[i],a.z))
+	return path
+
 func _planar(a:Vector3,b:Vector3)->Array[Vector3]:
 	if not is_equal_approx(a.z,b.z):return []
 	if _plane_line(_xy(a),_xy(b),a.z):return [b]
 	if not _safe(_xy(a),a.z) or not _safe(_xy(b),b.z):return []
+	var detour:=_bank_detour(a,b)
+	if not detour.is_empty():return detour
 	var grid:=_grid_for(a.z)
 	if grid.is_empty():return []
 	var graph:AStar2D=grid.graph

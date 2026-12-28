@@ -16,7 +16,7 @@ func setup(owner:Node)->void:world=owner
 func enabled(body:Body)->bool:
 	if world==null:return false
 	var region:Dictionary=world.spatial.regions.get(body.location_id,{})
-	return not region.get("stair_runs",[]).is_empty() or not region.get("ramp_runs",[]).is_empty() or world.volume_drive.enabled(body)
+	return not region.get("stair_runs",[]).is_empty() or not region.get("ramp_runs",[]).is_empty() or not region.get("basins",[]).is_empty() or world.volume_drive.enabled(body)
 
 func _at(body:Body)->Vector3:return Route.at(body)
 
@@ -70,10 +70,12 @@ func _candidates(nav:Nav,body:Body,target:Vector3,mode:String,gap:float,minimum:
 
 func drive(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
 	if body.has_meta(&"meadow_volume_query"):
-		_clear(body)
 		return world.volume_drive.drive(body,mode,raw_target,dt)
+	return drive_land(body,mode,raw_target,dt)
+
+func drive_land(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
 	var region:Dictionary=world.spatial.regions.get(body.location_id,{})
-	if region.get("stair_runs",[]).is_empty() and region.get("ramp_runs",[]).is_empty():
+	if region.get("stair_runs",[]).is_empty() and region.get("ramp_runs",[]).is_empty() and region.get("basins",[]).is_empty():
 		_clear(body)
 		return null # Legacy flat scenes retain their ordinary AI.
 	var target:=raw_target as Body
@@ -83,7 +85,7 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
 	if not body.motion.grounded or body.is_attached() or body.is_squeezed() or body.has_meta(&"temporal_discrete"):
 		_clear(body)
 		return Vector2.ZERO
-	if not target.motion.grounded:
+	if not target.motion.grounded and mode!="FLEE":
 		_clear(body)
 		return Vector2.ZERO
 	var at:=_at(body)
@@ -136,5 +138,5 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Variant:
 		if row.path.is_empty():return Vector2.ZERO
 	var next:Vector3=row.path[0]
 	var offset:=Vector2(next.x,next.y)-body.position
-	var stride:=Body.WALK_SPEED*dt*body.movement_multiplier()
+	var stride:=Body.WALK_SPEED*dt*body.movement_multiplier()*body._load_factor()
 	return offset.limit_length(stride)/stride if stride>0. else Vector2.ZERO

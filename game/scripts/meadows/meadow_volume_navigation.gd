@@ -25,15 +25,17 @@ var high:=CEILING
 var expanded:=0
 var swim_volume:Variant=null
 
-func setup(view:Node,entity:Body,medium:="AIR")->bool:
+func setup(view:Node,entity:Body,medium:="AIR",selected_water:Variant=null)->bool:
 	world=view
 	body=entity
 	scope=world.spatial.regions.get(body.location_id,{})
 	if scope.is_empty():return false
 	outline=scope.deck.get("outline",PackedVector2Array())
 	if medium=="SWIM":
-		swim_volume=entity._current_water()
-		if swim_volume==null or not swim_volume.deep_basin:return false
+		swim_volume=entity._current_water() if selected_water==null else selected_water
+		# A route may be planned from a real future bank point, not just
+		# the body's currently occupied water. Never accept invented water.
+		if swim_volume==null or not body.water_volumes.has(swim_volume) or not swim_volume.deep_basin or not scope.bounds.intersects(swim_volume.bounds):return false
 		outline=Motion.ramp_outline({"bounds":swim_volume.bounds})
 		low=swim_volume.bottom
 		high=swim_volume.surface
@@ -108,7 +110,7 @@ func clear_leg(a:Vector3,b:Vector3,relaxed_start:=false)->bool:
 	if not a.is_finite() or not b.is_finite() or a.z<low-.01 or b.z<low-.01 or a.z>high+.01 or b.z>high+.01:return false
 	var vertical:=xy(a).is_equal_approx(xy(b))
 	if not vertical and absf(a.z-b.z)>0.01:return false
-	var margin:=footprint+.25 if relaxed_start else radius
+	var margin:=maxf(.1,footprint-.15) if relaxed_start else radius
 	if not _boundary_segment(xy(a),xy(b),margin) or not _volumes_clear(a,b,margin):return false
 	if vertical and b.z<a.z-.01:
 		for deck:Dictionary in decks:

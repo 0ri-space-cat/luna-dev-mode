@@ -485,7 +485,7 @@ func natural_barrier_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
@@ -523,6 +523,14 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		if other.location==location and height<other.height+maxf(42.,Body.BODY_HEIGHT*other_size) and other.height<height+maxf(42.,head) and at.distance_to(other.point)<separation:return {}
 	var path:Array=[at,at]
 	var walk_route:Array[Vector3]=[]
+	var swim_route:Array[Vector3]=[]
+	if row.has("swim_patrol"):
+		var raw:Variant=row.swim_patrol
+		if form not in ["fox","turtle"] or row.has("patrol") or row.has("daily_schedule") or row.has("natural_visit") or not raw is Array or raw.size()<2 or raw.size()>12:return {}
+		swim_route=_swim_points(raw,region,radius,head)
+		if swim_route.is_empty():return {}
+		swim_route.push_front(Vector3(at.x,at.y,height))
+		if not _route_spacing(swim_route,true):return {}
 	if row.has("patrol"):
 		var raw:Variant=row.patrol
 		if form not in ["fox","turtle"] or not raw is Array or raw.is_empty() or raw.size()>16:return {}
@@ -593,7 +601,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
 		schedule.append(phase)
-	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
 
 # Per-form authored saddle dimensions, independent of the ability bank.
 # The same finite values are used by the existing attachment snapshot.
@@ -608,6 +616,26 @@ static func _walk_points(raw:Array,region:Dictionary)->Array[Vector3]:
 		var h:=float(value[2])
 		if not _dry_anchor(region,at,h):return []
 		points.append(Vector3(at.x,at.y,h))
+	return points
+
+static func _swim_points(raw:Array,region:Dictionary,radius:float,head:float)->Array[Vector3]:
+	var points:Array[Vector3]=[]
+	var wet:=false
+	var obstacles:Array[Dictionary]=[]
+	obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.basin_walls+region.natural_barriers)
+	for value in raw:
+		if not value is Array or value.size()!=3 or not _number(value[2],-80.,180.):return []
+		var at:=_point(value.slice(0,2))
+		var h:=float(value[2])
+		if not _dry_anchor(region,at,h,maxf(CLEARANCE,radius+2.)):
+			var submerged:=false
+			for basin:Dictionary in region.basins:
+				if basin.bounds.grow(-radius-4.).has_point(at) and h>=float(basin.bottom) and h<float(basin.surface)-.01 and Body.clears_walls(at,h,radius,obstacles,head):
+					submerged=true;break
+			if not submerged:return []
+			wet=true
+		points.append(Vector3(at.x,at.y,h))
+	if not wet:points.clear()
 	return points
 
 static func _route_spacing(points:Array[Vector3],closed:bool)->bool:
