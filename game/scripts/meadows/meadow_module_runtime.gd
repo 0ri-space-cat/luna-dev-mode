@@ -4,7 +4,7 @@ extends Node2D
 ## in the shared body runtime. Module instances remain in the ability bank.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
-	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent",
+	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent","SWIM":"swimming",
 	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]

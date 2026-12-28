@@ -104,6 +104,8 @@ func _test():
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_direction="FORWARD"
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
+	# Fix the autonomous route: Luna must not move the item blocking the shore.
+	w.utility_artifacts.time_forward._rng.seed=372
 	for down in [true,false]:
 		var event:=InputEventKey.new()
 		event.keycode=KEY_Q

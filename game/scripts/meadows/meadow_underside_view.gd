@@ -13,6 +13,9 @@ var _terrain:=Node2D.new()
 var _contours:=Node2D.new()
 var _figures_layer:=Node2D.new()
 var _polygons:Array[PackedVector2Array]=[]
+var _edge_polygons:Array[PackedVector2Array]=[]
+var _side_polygons:Array[PackedVector2Array]=[]
+var _basin_sides:Array[Dictionary]=[]
 var _floor_nodes:Array[Polygon2D]=[]
 var _composite:=ColorRect.new()
 var _screen_copy:=BackBufferCopy.new()
@@ -60,16 +63,36 @@ func _disable() -> void:
 	first_circle=Vector3.ZERO
 	second_circle=Vector3.ZERO
 
+func _project_floor(surface:Dictionary,outline:PackedVector2Array)->PackedVector2Array:
+	var projected:=PackedVector2Array()
+	for p in outline:projected.append(p-Vector2(0,InclineMotion.surface_height(surface,p)))
+	return projected
+
 func _sync_surfaces(surfaces:Array) -> void:
 	var polys:Array[PackedVector2Array]=[]
+	var edges:Array[PackedVector2Array]=[]
+	var sides:Array[PackedVector2Array]=[]
+	var bank_sides:Array[Dictionary]=[]
 	for surface: Dictionary in surfaces:
-		if not surface.has("outline") and not surface.has("ramp_axis"): continue
+		if not surface.has("outline") and not surface.has("ramp_axis"):continue
 		var outline:PackedVector2Array=surface.get("outline",InclineMotion.ramp_outline(surface))
-		var projected:=PackedVector2Array()
-		for p in outline: projected.append(p-Vector2(0,InclineMotion.surface_height(surface,p)))
-		polys.append(projected)
-	if polys==_polygons: return
+		var outer:=_project_floor(surface,outline)
+		edges.append(outer)
+		if not surface.get("basin_bed",false):sides.append(outer)
+		if surface.has("holes"):
+			var pieces:Array=surface.render_pieces if surface.has("render_pieces") else InclineMotion.render_pieces(surface)
+			for piece:PackedVector2Array in pieces:
+				polys.append(_project_floor(surface,piece))
+			for i in surface.holes.size():
+				var ring:=_project_floor(surface,InclineMotion.ramp_outline({"bounds":surface.holes[i]}))
+				edges.append(ring)
+				bank_sides.append({"ring":ring,"depth":float(surface.height)-float(surface.basin_depths[i])})
+		else:polys.append(outer)
+	if polys==_polygons and edges==_edge_polygons and sides==_side_polygons and bank_sides==_basin_sides:return
 	_polygons=polys
+	_edge_polygons=edges
+	_side_polygons=sides
+	_basin_sides=bank_sides
 	# Moving physical supports update their vertices without rebuilding all
 	# floor draw nodes every video frame.
 	while _floor_nodes.size()>_polygons.size():
@@ -91,7 +114,7 @@ func _draw_background() -> void:
 	_terrain.draw_rect(EXTENT.grow(1800),Color("#031020"))
 	_terrain.draw_texture_rect(BACKDROP,EXTENT,false)
 	# Front-facing side of actual support outlines, not a second walkable land.
-	for outline in _polygons:
+	for outline in _side_polygons:
 		for i in outline.size():
 			var a:=outline[i]
 			var b:=outline[(i+1)%outline.size()]
@@ -103,8 +126,20 @@ func _draw_background() -> void:
 				_terrain.draw_line(a+offset,b+offset,Color("#103651"),1.0,true)
 			_terrain.draw_line(a,a+down,Color("#10334a"),.85,true)
 
+	# The inner near-facing bank is a real finite side to the bed.
+	# No faces on artificial clipping seams of the render pieces.
+	for bank in _basin_sides:
+		var ring:PackedVector2Array=bank.ring
+		var down:=Vector2(0,float(bank.depth))
+		for i in ring.size():
+			var a:=ring[i]
+			var b:=ring[(i+1)%ring.size()]
+			if b.x<=a.x:continue
+			_terrain.draw_colored_polygon(PackedVector2Array([a,b,b+down,a+down]),Color("#031123"))
+			_terrain.draw_line(a,a+down,Color("#10334a"),.85,true)
+
 func _draw_contours() -> void:
-	for outline in _polygons:
+	for outline in _edge_polygons:
 		var closed:=outline.duplicate()
 		closed.append(outline[0])
 		_contours.draw_polyline(closed,Color("#67e1f3"),2.0,true)

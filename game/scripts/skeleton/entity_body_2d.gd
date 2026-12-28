@@ -912,8 +912,9 @@ func can_fly() -> bool:
 
 
 func can_swim() -> bool:
-	if super.can_swim():
+	if super.can_swim() or (motion.fast_stationary and temporary_ability=="SWIM"):
 		return true
+	if motion.fast_stationary:return record.has_enabled_ability_instance("SWIM")
 	for entry in record.get_component("ABILITY_SET").get("instances", {}).values():
 		if entry["enabled"] and entry["ability_id"] == "SWIM":
 			return true
@@ -1091,7 +1092,7 @@ func _step_world_motion(delta: float) -> void:
 			direction = _approach_on_support(follow_goal,separation)
 	elif get_parameter("ai_enabled"):
 		var volume:Variant=null
-		if volumetric_drive_provider.is_valid() and (has_meta(&"meadow_volume_drive") or can_fly()):
+		if volumetric_drive_provider.is_valid() and (has_meta(&"meadow_volume_drive") or can_fly() or can_swim()):
 			volume=volumetric_drive_provider.call(self,delta)
 		if volume is Vector2:
 			direction=volume

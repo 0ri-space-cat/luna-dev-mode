@@ -305,6 +305,11 @@ func _physics_process(dt: float) -> void:
 		return
 	if not body.get_parameter("alive") or body.get_parameter("asleep") or float(body.get_meta("window_stagger",0.0))>0.0:
 		frame_idx = 3
+	elif not body.motion.grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin:
+		# Existing relaxed cel until a species swimming pose is authored.
+		pose="swim"
+		frame_idx=0
+		if absf(travel.x)>.08:_facing=travel.x<0
 	elif not body.motion.grounded and body.has_meta(&"meadow_volume_drive") and body.get_parameter("ai_enabled") and body.can_fly():
 		# A sustained flight holds a real existing pose rather than walking
 		# in midair in response to every tiny altitude correction.
@@ -507,7 +512,7 @@ func _animate_rest(body: EntityBody, dt: float) -> bool:
 
 func _shadow_height(body:EntityBody)->float:
 	var support:=GroundPose.support_height(body.position,body.motion,body.surfaces)
-	return maxf(0.,support) if is_finite(support) else 0.0
+	return support if is_finite(support) else 0.0
 
 func _sync_rest_contact(body: EntityBody, settled: float) -> void:
 	if not is_instance_valid(ground_contact):
@@ -581,6 +586,10 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		index = 0
 		eyelid = .86
 		force = .22
+	elif not body.motion.grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin:
+		pose="swim"
+		index=2
+		force=.40
 	elif not body.motion.grounded and body.has_meta(&"meadow_volume_drive") and body.get_parameter("ai_enabled") and body.can_fly():
 		# Stable approved airborne cel: the wing feedback may alternate
 		# thrust each fixed tick, not visual leap/land each tick.

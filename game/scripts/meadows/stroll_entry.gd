@@ -112,7 +112,10 @@ func _mount_region_geometry(id:String)->void:
 	var region:Dictionary=spatial.regions[id]
 	var deck:Dictionary=region.deck.duplicate(true)
 	if deck.has("outline"):
-		deck.convex_outline=EntityBody.ElevationMotion.verified_convex_outline(deck.outline)
+		deck.convex_outline=not deck.has("holes") and EntityBody.ElevationMotion.verified_convex_outline(deck.outline)
+	if deck.has("holes"):
+		deck.render_pieces=EntityBody.ElevationMotion.render_pieces(deck)
+		deck.basin_depths=region.basins.map(func(b):return float(b.bottom))
 	recovery_region_edges[id]=[]
 	_decks.append(deck)
 	_surfaces.append(deck)
@@ -134,6 +137,18 @@ func _mount_region_geometry(id:String)->void:
 		edge.add_child(collider)
 		add_child(edge)
 		recovery_region_edges[id].append(edge)
+	# The actual cut-out floor, bed, and bank share the authored water
+	# footprint. No extra lip at height zero is registered for the rim.
+	for basin:Dictionary in region.get("basins",[]):
+		var bed:Dictionary={"bounds":basin.bounds,"height":basin.bottom,"safe":false,"basin_bed":true}
+		bed.outline=EntityBody.ElevationMotion.ramp_outline(bed)
+		bed.convex_outline=true
+		_decks.append(bed)
+		_surfaces.append(bed)
+	for bank:Dictionary in region.get("basin_walls",[]):
+		var wall:=bank.duplicate()
+		_walls.append(wall)
+		_build_wall(wall,null,false)
 	# Solid side and a safe, exact top are two aspects of the same footprint.
 	for terrace:Dictionary in region.get("terraces",[]):
 		var wall:Dictionary=terrace.duplicate()
@@ -176,7 +191,9 @@ func _mount_region_geometry(id:String)->void:
 		_decks.append(top)
 		_surfaces.append(top)
 	for water:Dictionary in region.water:
-		_water_volumes.append(WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag))
+		var volume:=WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag)
+		volume.deep_basin=water.get("basin",false)
+		_water_volumes.append(volume)
 
 
 func _entity_location(point:Vector2)->String:
@@ -193,6 +210,15 @@ func _entity_limit()->int:
 # column down to the ground. F6 uses its actual finite lower face.
 func _intersects_wall(point:Vector2,elevation:float)->bool:
 	return not EntityBody.clears_walls(point,elevation,EntityBody.FOOT_RADIUS,_walls)
+
+func _restore_body_state(candidate:ElevationBody,row:Dictionary)->bool:
+	if not super._restore_body_state(candidate,row):return false
+	if candidate.motion.elevation>=-.01:return true
+	var region:Dictionary=spatial.regions.get(_entity_location(candidate.position),{})
+	if region.get("basins",[]).is_empty() or not spatial.contains(candidate.position):return true
+	for basin:Dictionary in region.basins:
+		if basin.bounds.has_point(candidate.position) and candidate.motion.elevation>=float(basin.bottom)-.01:return true
+	return false # below an intact ordinary floor is not a valid basin snapshot
 
 func _spawn_on_support(body: EntityBody, point: Vector2, height: float) -> bool:
 	return spatial.contains(point) and super._spawn_on_support(body, point, height)
@@ -245,6 +271,7 @@ func native_mask_rules(body:ElevationBody)->Array[Dictionary]:
 func _configure_body(body: ElevationBody, entity_id: String) -> void:
 	super._configure_body(body, entity_id)
 	body.motion.fast_stationary=true
+	body.motion.footprint_radius=body.foot_radius()
 	body.motion_mask_provider=native_mask_rules
 	body.solid_slabs=_solid_slabs
 	body.stair_colliders=_stair_colliders

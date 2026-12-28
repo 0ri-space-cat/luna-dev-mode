@@ -138,7 +138,7 @@ static func support_height(point: Vector2, motion: Motion, surfaces: Array[Dicti
 	var best := -INF
 	for surface in surfaces:
 		var height:=Motion.surface_height(surface,point)
-		if height <= motion.elevation+.001 and Motion.surface_contains(surface,point):
+		if height <= motion.elevation+.001 and (Motion.surface_contains(surface,point) or (surface.has("holes") and motion.grounded and is_equal_approx(height,motion.elevation) and motion._physical_contains(surface,point))):
 			best = maxf(best,height)
 	return best
 

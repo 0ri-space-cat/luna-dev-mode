@@ -1,5 +1,5 @@
 extends RefCounted
-## F6-only autonomous flight. Uses the existing FLY thrust and actual XY/Z
+## F6-only autonomous flight and swimming. Uses existing thrust/stroke and actual XY/Z
 ## solver; cached routes are derived intent, not saved positions or abilities.
 const Nav=preload("res://scripts/meadows/meadow_volume_navigation.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -16,9 +16,19 @@ var world:Node
 
 func setup(owner:Node)->void:world=owner
 
-func enabled(body:Body)->bool:
-	return world!=null and world.spatial.regions.has(body.location_id) and body.can_fly() and body._current_water()==null and not body.has_passenger() and not body.is_attached() and not body.is_squeezed() \
-		and body.gravity_scale*body.world_gravity_multiplier>.02 and body._thrust_acceleration()*body._load_factor()>Body.GRAVITY*body.gravity_scale*body.world_gravity_multiplier+25.
+func medium(body:Body)->String:
+	if world==null or not world.spatial.regions.has(body.location_id) or body.has_passenger() or body.is_attached() or body.is_squeezed():return ""
+	var water=body._current_water()
+	if water!=null:
+		if not water.deep_basin or not body.can_swim():return ""
+		var mass:=body._total_mass()
+		var fraction:float=water.submerged_fraction(body.position,body.motion.elevation,body.body_height())
+		var natural:float=-Body.GRAVITY*body.gravity_scale*body.world_gravity_multiplier+minf(Body.GRAVITY*body._buoyancy*fraction/mass,Body.MAX_WATER_LIFT)
+		return "SWIM" if absf(natural)<Body.SWIM_ACCELERATION*body._load_factor()-20. else ""
+	if body.can_fly() and body.gravity_scale*body.world_gravity_multiplier>.02 and body._thrust_acceleration()*body._load_factor()>Body.GRAVITY*body.gravity_scale*body.world_gravity_multiplier+25.:return "AIR"
+	return ""
+
+func enabled(body:Body)->bool:return not medium(body).is_empty()
 
 func release(body:Body)->void:
 	if not body.has_meta(CACHE):return
@@ -73,6 +83,10 @@ func _target_options(nav:Nav,body:Body,target:Body,mode:String,gap:float)->Array
 	if mode!="FLEE":
 		var h:=maxf(0.,b.z+(HOVER if target.motion.grounded else 0.))
 		var heights:Array[float]=[h,maxf(0.,b.z),maxf(0.,b.z+22.)]
+		if nav.swim_volume!=null:
+			var top:=nav.high-maxf(4.,body.body_height()*.20)
+			h=clampf(b.z+2.,nav.low+2.,top)
+			heights=[h,clampf(b.z-12.,nav.low+2.,top),clampf(b.z+12.,nav.low+2.,top)]
 		var minimum:=_gap(body,target,"CHASE")
 		var radii:Array[float]=[gap+3.,gap+20.]
 		if gap>minimum+5.:radii.append(maxf(minimum+3.,gap*.65))
@@ -87,7 +101,11 @@ func _target_options(nav:Nav,body:Body,target:Body,mode:String,gap:float)->Array
 	else:
 		# Escape can be horizontal OR upward, with real clearance. Do not
 		# make the creature choose a known hidden path or leave the region.
-		for h in [maxf(10.,a.z+44.),maxf(10.,a.z),maxf(10.,a.z+100.),maxf(10.,a.z-30.)]:
+		var heights:Array[float]=[maxf(10.,a.z+44.),maxf(10.,a.z),maxf(10.,a.z+100.),maxf(10.,a.z-30.)]
+		if nav.swim_volume!=null:
+			var top:=nav.high-maxf(4.,body.body_height()*.20)
+			heights=[clampf(a.z+22.,nav.low+2.,top),clampf(a.z,nav.low+2.,top),clampf(a.z-22.,nav.low+2.,top)]
+		for h in heights:
 			for r in [160.,100.,60.,0.]:
 				for angle in [0.,PI/4.,-PI/4.,PI/2.,-PI/2.]:
 					var point:Vector2=body.position+away.rotated(angle)*float(r)
@@ -96,7 +114,19 @@ func _target_options(nav:Nav,body:Body,target:Body,mode:String,gap:float)->Array
 		result.sort_custom(func(x,y):return x.distance_to(b)-x.distance_to(a)*.3>y.distance_to(b)-y.distance_to(a)*.3)
 	return result
 
-func _hover(body:Body,height:float)->void:
+func _hover(body:Body,height:float,dt:=1./60.)->void:
+	var water=body._current_water()
+	if water!=null and water.deep_basin and body.can_swim():
+		# The stroke counters true gravity, buoyancy and drag through the
+		# existing SWIM acceleration. A strong current can still defeat it.
+		var mass:=body._total_mass()
+		var fraction:float=water.submerged_fraction(body.position,body.motion.elevation,body.body_height())
+		var drag:float=1.-exp(-water.resistance*fraction*dt/mass)
+		var base:float=-Body.GRAVITY*body.gravity_scale*body.world_gravity_multiplier+minf(Body.GRAVITY*body._buoyancy*fraction/mass,Body.MAX_WATER_LIFT)-body.motion.vertical_speed*drag/maxf(.001,dt)+body.environmental_wind.z/mass
+		var desired:=clampf((height-body.motion.elevation)*4.,-65.,75.)
+		body.swim_intent=clampf(((desired-body.motion.vertical_speed)*7.-base)/(Body.SWIM_ACCELERATION*body._load_factor()),-1.,1.)
+		body.thrust_requested=false
+		return
 	if body.motion.grounded and height<=body.motion.elevation+.35:
 		body.thrust_requested=false
 		return
@@ -107,12 +137,19 @@ func _hover(body:Body,height:float)->void:
 	body.swim_intent=0.
 
 func _steer(body:Body,destination:Vector3,dt:float)->Vector2:
-	_hover(body,destination.z)
+	_hover(body,destination.z,dt)
+	var offset:=Nav.xy(destination)-body.position
+	var pace:=clampf(offset.length()/24.,.25,.78)
+	var water=body._current_water()
+	if water!=null and water.deep_basin and body.can_swim():
+		var fraction:float=water.submerged_fraction(body.position,body.motion.elevation,body.body_height())
+		var speed:=lerpf(Body.WALK_SPEED,Body.SWIM_SPEED,fraction)*body._load_factor()*body.movement_multiplier()
+		if speed<=.001:return Vector2.ZERO
+		var desired:=offset.limit_length(speed*pace*dt)/maxf(.001,dt) if absf(body.motion.elevation-destination.z)<=6.5 else Vector2.ZERO
+		return ((desired-body._impulse_velocity)/speed).limit_length()
 	if absf(body.motion.elevation-destination.z)>6.5:return Vector2.ZERO
 	var stride:=Body.WALK_SPEED*body._load_factor()*body.movement_multiplier()*maxf(.001,dt)
 	if stride<=0.:return Vector2.ZERO
-	var offset:=Nav.xy(destination)-body.position
-	var pace:=clampf(offset.length()/24.,.25,.78)
 	return offset.limit_length(stride*pace)/stride
 
 func _arrived(body:Body,point:Vector3)->bool:
@@ -127,7 +164,13 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 		return Vector2.ZERO
 	var a:=Route.at(body)
 	var b:=Route.at(target)
-	if a.z<0. or a.z>Nav.CEILING or b.z>Nav.CEILING:
+	var travel_medium:=medium(body)
+	if travel_medium=="SWIM":
+		var water=body._current_water()
+		if target._current_water()!=water or a.z<water.bottom-.01 or a.z>water.surface:
+			release(body)
+			return Vector2.ZERO
+	elif a.z<0. or a.z>Nav.CEILING or b.z>Nav.CEILING:
 		release(body)
 		return Vector2.ZERO
 	var gap:=_gap(body,target,mode)
@@ -135,8 +178,8 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 		release(body)
 		return Vector2.ZERO
 	var row:Dictionary=body.get_meta(CACHE,{})
-	if row.is_empty() or row.mode!=mode or row.id!=target.entity_id or row.location!=body.location_id or row.goal.distance_to(b)>RETARGET or row.last.distance_to(a)>RETARGET or not is_equal_approx(float(row.size),body.body_size) or not is_equal_approx(float(row.head),body.body_height()) or not is_equal_approx(float(row.gap),gap):
-		row={"mode":mode,"id":target.entity_id,"location":body.location_id,"goal":b,"size":body.body_size,"head":body.body_height(),"gap":gap,"path":[],"hold":a.z,"last":a,"stall":0.,"retry":0.,"attempt":0,"refresh":0.,"near_clear":false}
+	if row.is_empty() or row.mode!=mode or row.get("medium")!=travel_medium or row.id!=target.entity_id or row.location!=body.location_id or row.goal.distance_to(b)>RETARGET or row.last.distance_to(a)>RETARGET or not is_equal_approx(float(row.size),body.body_size) or not is_equal_approx(float(row.head),body.body_height()) or not is_equal_approx(float(row.gap),gap):
+		row={"mode":mode,"medium":travel_medium,"id":target.entity_id,"location":body.location_id,"goal":b,"size":body.body_size,"head":body.body_height(),"gap":gap,"path":[],"hold":a.z,"hold_xy":body.position,"last":a,"stall":0.,"retry":0.,"attempt":0,"refresh":0.,"near_clear":false}
 		body.set_meta(CACHE,row)
 	row.retry=maxf(0.,float(row.retry)-dt)
 	row.refresh=maxf(0.,float(row.refresh)-dt)
@@ -147,10 +190,12 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 			row.retry=RETRY
 			row.stall=0.
 			row.hold=a.z
+			row.hold_xy=body.position
 	row.last=a
 	while not row.path.is_empty() and _arrived(body,row.path[0]):
 		var reached:Vector3=row.path.pop_front()
 		row.hold=reached.z
+		row.hold_xy=Nav.xy(reached)
 		row.stall=0.
 		if row.path.is_empty():
 			row.attempt=0
@@ -163,13 +208,14 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 		if float(row.refresh)<=0.:
 			row.refresh=.30
 			var hover_nav:=Nav.new()
-			row.near_clear=hover_nav.setup(world,body) and hover_nav._volumes_clear(a,b,body.foot_radius())
+			row.near_clear=hover_nav.setup(world,body,travel_medium) and hover_nav._volumes_clear(a,b,body.foot_radius())
 		if row.near_clear:
-			_hover(body,a.z if body.motion.grounded else float(row.hold))
+			if travel_medium=="SWIM":return _steer(body,Nav.xyz(row.hold_xy,float(row.hold)),dt)
+			_hover(body,a.z if body.motion.grounded else float(row.hold),dt)
 			return Vector2.ZERO
 	if row.path.is_empty() and float(row.retry)<=0. and world.autonomous_routes.claim_plan():
 		var nav:=Nav.new()
-		if nav.setup(world,body):
+		if nav.setup(world,body,travel_medium):
 			var options:=_target_options(nav,body,target,mode,gap)
 			if not options.is_empty():
 				var i:=int(row.attempt)%options.size()
@@ -180,16 +226,18 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 		row.retry=RETRY
 		row.stall=0.
 	if row.path.is_empty():
-		_hover(body,float(row.hold))
+		if travel_medium=="SWIM":return _steer(body,Nav.xyz(row.hold_xy,float(row.hold)),dt)
+		_hover(body,float(row.hold),dt)
 		return Vector2.ZERO
 	var next:Vector3=row.path[0]
 	if float(row.refresh)<=0.:
 		row.refresh=.30
 		var check:=Nav.new()
-		if not check.setup(world,body) or not check._volumes_clear(a,next,body.foot_radius()+.25):
+		if not check.setup(world,body,travel_medium) or not check._volumes_clear(a,next,body.foot_radius()+.25):
 			row.path.clear()
 			row.retry=RETRY
 			row.hold=a.z
-			_hover(body,a.z)
+			row.hold_xy=body.position
+			_hover(body,a.z,dt)
 			return Vector2.ZERO
 	return _steer(body,next,dt)

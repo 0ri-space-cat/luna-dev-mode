@@ -38,6 +38,12 @@ func visible_support_mesh(include_world := false) -> ArrayMesh:
 			var b := outline[(i + 1) % outline.size()]
 			edges.append(Vector3(a.x,InclineMotion.surface_height(surface,a),a.y))
 			edges.append(Vector3(b.x,InclineMotion.surface_height(surface,b),b.y))
+		for i in surface.get("holes",[]).size():
+			var ring:=InclineMotion.ramp_outline({"bounds":surface.holes[i]})
+			for k in ring.size():
+				var a:=ring[k]
+				var b:=ring[(k+1)%ring.size()]
+				edges.append_array(PackedVector3Array([Vector3(a.x,surface.height,a.y),Vector3(b.x,surface.height,b.y),Vector3(a.x,surface.height,a.y),Vector3(a.x,surface.basin_depths[i],a.y)]))
 	if not edges.is_empty():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -55,9 +61,21 @@ func visible_surface_mesh(include_world := false) -> ArrayMesh:
 		if (not surface.has("outline") and not surface.has("ramp_axis")) or home._entity_location(surface.bounds.get_center())!=home._entity_location(home.actor.position):
 			continue
 		var outline:PackedVector2Array=surface.get("outline",InclineMotion.ramp_outline(surface))
-		for i in Geometry2D.triangulate_polygon(outline):
-			var p := outline[i]
-			faces.append(Vector3(p.x,InclineMotion.surface_height(surface,p),p.y))
+		var pieces:Array=surface.render_pieces if surface.has("render_pieces") else [outline]
+		for piece:PackedVector2Array in pieces:
+			for i in Geometry2D.triangulate_polygon(piece):
+				var p:=piece[i]
+				faces.append(Vector3(p.x,InclineMotion.surface_height(surface,p),p.y))
+		for i in surface.get("holes",[]).size():
+			var ring:=InclineMotion.ramp_outline({"bounds":surface.holes[i]})
+			for k in ring.size():
+				var p:=ring[k]
+				var q:=ring[(k+1)%ring.size()]
+				var a:=Vector3(p.x,surface.height,p.y)
+				var b:=Vector3(q.x,surface.height,q.y)
+				var low:=Vector3(0.,float(surface.basin_depths[i])-float(surface.height),0.)
+				faces.append_array(PackedVector3Array([a,b,a+low,a+low,b,b+low]))
+		if surface.get("basin_bed",false):continue
 		# The downward faces communicate edge and depth. They are render-only;
 		# there is no walkable underside, no new collision and no hidden slab.
 		for i in outline.size():

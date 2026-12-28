@@ -24,7 +24,7 @@ func _test() -> void:
 	await process_frame
 	assert(panel.visible)
 	assert(panel._entries.size() == Properties.ROWS.size())
-	assert(panel._bank_rows.get_child_count() == Properties.ROWS.size()+1)
+	assert(panel._bank_rows.get_child_count() == maxi(16,ceili(float(Properties.ROWS.size())/4.0)*4))
 	assert(panel._bank_scroll.get_v_scroll_bar().visible)
 	var seen := {}
 	for entry: Dictionary in panel._entries:

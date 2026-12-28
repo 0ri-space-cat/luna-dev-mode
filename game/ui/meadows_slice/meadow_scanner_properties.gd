@@ -44,11 +44,16 @@ const ROWS := {
 	"ECHOLOCATION":["Эхолокация","Помогает находить скрытое по звуку."],
 	"WATER_STREAM":["Поток воды","Бьёт направленной струёй воды."],
 	"STAR_BRIDGE":["Звёздный мост","Создаёт полупрозрачную звёздную опору через пропасть."],
+	"SWIM":["Плавание","Позволяет двигаться и нырять в настоящей толще воды."],
 }
 static var _textures := {}
 
 
 static func icon(id: String) -> Texture2D:
+	if id=="SWIM":
+		# Existing neutral water-drop picture until the author approves a
+		# dedicated swimming badge; never use the blank atlas cell.
+		return preload("res://assets/meadows_slice/ui/diary/luna/water.webp")
 	if id == "STAR_BRIDGE":
 		return preload("res://assets/meadows_slice/ui/scanner/star-bridge.png")
 	if _textures.has(id):

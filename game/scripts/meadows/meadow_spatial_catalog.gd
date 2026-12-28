@@ -29,6 +29,10 @@ const MAX_RAMPS:=12
 const MAX_RAMP_GRADE:=.60
 const MAX_STAIR_STEPS:=12
 const STAIR_LAYER:=1<<30
+# Last dedicated native band, all basin shore rims share height zero.
+const BASIN_LAYER:=1<<31
+const MAX_BASINS:=4
+const BANK_WIDTH:=24.0
 const Body=preload("res://scripts/skeleton/elevation_body_2d.gd")
 const CLEARANCE:=18.0
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
@@ -621,6 +625,7 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 	if Geometry2D.triangulate_polygon(outline).size()!=3*(outline.size()-2):return {}
 	var segments:=Ground.segments_for(outline)
 	var water:Array=[]
+	var basins:Array[Dictionary]=[]
 	var raw_water:Variant=data.get("water",[])
 	if not raw_water is Array or raw_water.size()>32:return {}
 	for r in raw_water:
@@ -639,7 +644,23 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 		var flow:=_point(r.get("flow",[0,0]))
 		var drag:Variant=r.get("drag",1.3)
 		if not _number(bottom,-200,0) or not _number(surface,.1,100) or not flow.is_finite() or flow.length()>500 or not _number(drag,0,20):return {}
-		water.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag)})
+		var deep:Variant=r.get("basin",false)
+		if not deep is bool:return {}
+		if deep:
+			# Opt-in deep physics only. Beds remain above ordinary terminal
+			# falling recovery and every bank has actual dry clearance.
+			if basins.size()>=MAX_BASINS or not _number(bottom,-80.,-36.) or wet.size.x<96. or wet.size.y<96.:return {}
+			var rim:=wet.grow(BANK_WIDTH+CLEARANCE)
+			if not _rect_inside({"bounds":bounds,"deck":{"outline":outline}},rim):return {}
+			basins.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface)})
+		water.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag),"basin":deep})
+	# No overlapping deep water or overlapping shore volumes. Existing
+	# adjacent/overlapping legacy shallow sections retain their contract.
+	for basin in basins:
+		for wet in water:
+			if wet.basin and wet.bounds==basin.bounds and wet.bottom==basin.bottom and wet.surface==basin.surface:continue
+			if basin.bounds.grow(BANK_WIDTH).intersects(wet.bounds):return {}
+		if basins.filter(func(other):return other.bounds==basin.bounds).size()!=1:return {}
 	# One smooth collision/placement boundary implementation for all polygons.
 	var raw_abysses:Variant=data.get("abyss_zones",[])
 	if not raw_abysses is Array or raw_abysses.size()>16:return {}
@@ -656,7 +677,17 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 		abysses.append(zone)
 		segments=clipped
 	var walls:=Ground.open_cliff_bands(Ground.outside_bands_for(bounds,outline),abysses)
-	var region:={"bounds":bounds,"kind":"POLYGON","abyss_zones":abysses,"deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv}
+	var region:={"bounds":bounds,"kind":"POLYGON","abyss_zones":abysses,"deck":{"bounds":bounds,"height":0.0,"outline":outline},"walls":walls,"segments":segments,"water":water,"plate":plate,"minimap":minimap,"portal_sky_uv":sky_uv,"basins":basins,"basin_walls":[]}
+	if not basins.is_empty():
+		var holes:Array[Rect2]=[]
+		for basin:Dictionary in basins:
+			var rect:Rect2=basin.bounds
+			holes.append(rect)
+			# Native solid side strips live OUTSIDE the water footprint.
+			# They never add a new top/landing lip at the edge.
+			for strip:Rect2 in [Rect2(rect.position-Vector2(BANK_WIDTH,BANK_WIDTH),Vector2(BANK_WIDTH,rect.size.y+2.*BANK_WIDTH)),Rect2(Vector2(rect.end.x,rect.position.y-BANK_WIDTH),Vector2(BANK_WIDTH,rect.size.y+2.*BANK_WIDTH)),Rect2(rect.position-Vector2(0.,BANK_WIDTH),Vector2(rect.size.x,BANK_WIDTH)),Rect2(Vector2(rect.position.x,rect.end.y),Vector2(rect.size.x,BANK_WIDTH))]:
+				region.basin_walls.append({"bounds":strip,"height":0.,"layer":BASIN_LAYER,"basin_bank":true})
+		region.deck.holes=holes
 	var terraces:Variant=data.get("terraces",[])
 	if not terraces is Array or terraces.size()>MAX_TERRACES:return {}
 	region.terraces=[]
@@ -846,7 +877,7 @@ static func _wet(region:Dictionary,at:Vector2)->bool:
 static func _dry_anchor(region:Dictionary,at:Vector2,height:=0.0,margin:=CLEARANCE)->bool:
 	if not _contains(region,at):return false
 	if region.get("kind")!="POLYGON":return height==0.0 and not _wet(region,at)
-	var supported:=height==0.0
+	var supported:=height==0.0 and Motion.surface_contains(region.deck,at,margin)
 	for terrace in region.get("terraces",[]):
 		var rect:Rect2=terrace.bounds
 		if terrace.height>height and rect.grow(margin).has_point(at):return false
@@ -888,6 +919,8 @@ func is_abyss_at(location:String,point:Vector2)->bool:
 func top_height(at:Vector2)->float:
 	var region:Dictionary=regions.get(address_at(at),{})
 	var height:=0.0
+	for basin in region.get("basins",[]):
+		if basin.bounds.has_point(at):height=float(basin.bottom);break
 	for surface in region.get("terraces",[])+region.get("platforms",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("ramps",[]):
 		if surface.bounds.has_point(at):height=maxf(height,Motion.surface_height(surface,at))
 	return height

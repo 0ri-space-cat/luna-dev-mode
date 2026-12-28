@@ -16,7 +16,7 @@ var local_badge_center:=Vector2.ZERO
 # A consistent color language across properties and body potion states.
 # Hue belongs to the effect, not to the carrier or to the source instrument.
 const BADGE_TINTS:Dictionary={
-	"STOMP":"#ffbd83","REGEN":"#ffb9d1","FLY":"#b3e4fc",
+	"STOMP":"#ffbd83","REGEN":"#ffb9d1","FLY":"#b3e4fc","SWIM":"#74dedb",
 	"SLOW_FALL":"#d6c1fc","BOUNCY_BACK":"#a8edca","GLOW":"#fff19c",
 	"SHADOW":"#c3b9dd","SEEKER":"#c9dd91","CALL_FOR_HELP":"#f8c7a2",
 	"CHAMELEON":"#b5eadc","SLIDE":"#b9d8f7","PARALYSIS":"#f4d78d",

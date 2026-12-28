@@ -151,7 +151,7 @@ func _physics_process(_dt:float)->void:
 	var height:=0.0
 	if is_instance_valid(body):
 		var support:=GroundPose.support_height(body.position,body.motion,body.surfaces)
-		if is_finite(support):height=maxf(0.,support)
+		if is_finite(support):height=support
 	if not is_equal_approx(height,_shadow_height):
 		_shadow_height=height
 		queue_redraw()
@@ -234,7 +234,9 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 	if _hide_contact:
 		_hide_contact = false
 		queue_redraw()
-	var walking := input.length_squared() > 0.002 and distance > 0.035
+	var body:=get_parent() as Body
+	var swimming:=is_instance_valid(body) and not body.motion.grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin
+	var walking := not swimming and input.length_squared() > 0.002 and distance > 0.035
 	var facing := input if input.length_squared() > .002 else preview_facing
 	if get_parent().has_meta(&"module_aim") and preview_facing.length_squared()>.002:facing=preview_facing
 	if facing.length_squared() > .002:
@@ -250,7 +252,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		key = "empty/walk/%s" % direction
 		clip = _verified_locomotion(key)
 	# Use the relaxed pose while friendly art is missing; never show an obsolete glove pose.
-	if visual_state == "walk" and next_state == "idle" and _step_heading == direction and elevation <= 0.01:
+	if visual_state == "walk" and next_state == "idle" and _step_heading == direction and elevation <= 0.01 and not swimming:
 		_landing_time = 0.055
 	if next_state != "idle" or direction != _step_heading:
 		_landing_time = 0.0
@@ -262,7 +264,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		visual_scale_factor = _pose_scale(sprite_idle_direction, "idle", 0)
 		gait_ms = 0.0
 		_gait_bank = ""
-		visual_state = "idle"
+		visual_state = "swim" if swimming else "idle"
 		flip_empty_motion_x = false
 		source_key = ""
 		palette.select("empty/idle/%s" % sprite_idle_direction, 0)

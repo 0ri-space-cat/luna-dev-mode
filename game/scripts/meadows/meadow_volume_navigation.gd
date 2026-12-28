@@ -1,5 +1,5 @@
 extends RefCounted
-## Directed flight uses the same mounted spatial solids and height planes as
+## Directed flight and contained swimming use the same mounted spatial solids and height planes as
 ## native motion. Graph waypoints are only instructions to the physical body.
 ## A route never moves a body, changes its abilities or grants hidden support.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -22,13 +22,20 @@ var head:=0.
 var low:=0.
 var high:=CEILING
 var expanded:=0
+var swim_volume:Variant=null
 
-func setup(view:Node,entity:Body)->bool:
+func setup(view:Node,entity:Body,medium:="AIR")->bool:
 	world=view
 	body=entity
 	scope=world.spatial.regions.get(body.location_id,{})
 	if scope.is_empty():return false
 	outline=scope.deck.get("outline",PackedVector2Array())
+	if medium=="SWIM":
+		swim_volume=entity._current_water()
+		if swim_volume==null or not swim_volume.deep_basin:return false
+		outline=Motion.ramp_outline({"bounds":swim_volume.bounds})
+		low=swim_volume.bottom
+		high=swim_volume.surface
 	if outline.size()<3:return false
 	radius=body.foot_radius()+EDGE_GAP
 	head=body.body_height()+2.
@@ -78,6 +85,7 @@ func _volumes_clear(a:Vector3,b:Vector3,margin:float)->bool:
 		var z2:=lerpf(a.z,b.z,interval.y)
 		if minf(z1,z2)<float(wall.height)-.01 and maxf(z1,z2)+head>float(wall.get("bottom",-100000.))+.01:return false
 	for volume in water:
+		if volume==swim_volume:continue
 		if z_low>=volume.surface+1. or z_high<=volume.bottom or not sweep.intersects(volume.bounds):continue
 		var interval:=Motion.rect_interval(p,q-p,volume.bounds.grow(margin))
 		if interval.x>interval.y:continue
@@ -119,6 +127,8 @@ func _append_plane(planes:Array[float],h:float)->void:
 func _planes(a:Vector3,b:Vector3)->Array[float]:
 	var planes:Array[float]=[a.z]
 	_append_plane(planes,b.z)
+	if swim_volume!=null:
+		for h in [low+4.,lerpf(low,high,.5),high-6.]:_append_plane(planes,h)
 	_append_plane(planes,10.)
 	_append_plane(planes,28.)
 	# These open-air candidates are a planning budget, not a physical

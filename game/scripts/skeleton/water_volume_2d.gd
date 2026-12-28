@@ -10,6 +10,8 @@ var resistance: float
 var conductive_body: StringName
 # Optional physical resting-body threshold for shallow rough beds.
 var ground_hold_mass := INF
+# F6 opt-in cut-out with a real bed; legacy shallow/Adventure unchanged.
+var deep_basin:=false
 
 
 func _init(footprint: Rect2, bottom_z: float, surface_z: float,

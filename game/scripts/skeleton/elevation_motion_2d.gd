@@ -16,6 +16,10 @@ var anchor_clearance: Callable
 # is only a hint into the CURRENT support array, never retained geometry.
 var fast_stationary:=false
 var _stationary_support_index:=-1
+# Only an authored cut-out uses this footprint. A foot still supported by
+# the rim cannot begin falling through its own circle's bank collision.
+var footprint_radius:=0.0
+
 var _safe_position := Vector2.ZERO
 var _safe_elevation := 0.0
 
@@ -50,6 +54,25 @@ static func ramp_outline(surface:Dictionary)->PackedVector2Array:
 # separate margin on each rectangle would leave an artificial gap in
 # placement, anchors and tool inertia although the physical deck is joined.
 # The complete conservative square must be covered, not just its corners.
+# Geometry2D triangulation accepts simple polygons, not holes. Clip the
+# same authored outline into disjoint strips for rendering only; physics
+# still uses one base support with exact cut-outs.
+static func render_pieces(surface:Dictionary)->Array[PackedVector2Array]:
+	var outline:PackedVector2Array=surface.get("outline",ramp_outline(surface))
+	var pieces:Array[PackedVector2Array]=[outline]
+	var bounds:Rect2=surface.bounds
+	for hole:Rect2 in surface.get("holes",[]):
+		var strips:Array[Rect2]=[Rect2(bounds.position,Vector2(bounds.size.x,hole.position.y-bounds.position.y)),Rect2(Vector2(bounds.position.x,hole.end.y),Vector2(bounds.size.x,bounds.end.y-hole.end.y)),Rect2(Vector2(bounds.position.x,hole.position.y),Vector2(hole.position.x-bounds.position.x,hole.size.y)),Rect2(Vector2(hole.end.x,hole.position.y),Vector2(bounds.end.x-hole.end.x,hole.size.y))]
+		var remaining:Array[PackedVector2Array]=[]
+		for piece in pieces:
+			for strip in strips:
+				if not strip.has_area():continue
+				var clip:=ramp_outline({"bounds":strip})
+				for part in Geometry2D.intersect_polygons(piece,clip):
+					if _polygon_area(part)>.001:remaining.append(part)
+		pieces=remaining
+	return pieces
+
 static func _polygon_area(poly:PackedVector2Array)->float:
 	if poly.size()<3:return 0.
 	var origin:=poly[0]
@@ -62,6 +85,7 @@ static func _flat_covers(rect:Rect2,height:float,surfaces:Array[Dictionary])->bo
 	if rect.get_area()<=EPSILON:return true
 	for surface:Dictionary in surfaces:
 		if surface.has("ramp_axis") or not surface.get("safe",true) or absf(float(surface.height)-height)>.002 or not surface.bounds.grow(.001).encloses(rect):continue
+		if surface.has("holes") and surface.holes.any(func(h):return rect.intersects(h)):continue
 		if not surface.has("outline"):return true
 		var corners:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
 		var area:=0.
@@ -182,10 +206,10 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			if impact < 0.0 or impact >= landing_time:
 				continue
 			var position_at_impact := start.lerp(to, clampf(impact / remaining, 0.0, 1.0))
-			if not surface_contains(surface, position_at_impact):
+			if not _physical_contains(surface,position_at_impact):
 				continue
 			# Leaving a platform at time zero must not land on its departing edge.
-			if impact <= EPSILON and (not surface_contains(surface, to) or ((fast_stationary or surface.has("ramp_axis")) and not _continues_ahead(surface,position_at_impact,to))):
+			if impact <= EPSILON and (not _physical_contains(surface,to) or ((fast_stationary or surface.has("ramp_axis")) and not _continues_ahead(surface,position_at_impact,to))):
 				continue
 			landing_time = impact
 			landing_height = surface_height(surface,position_at_impact)
@@ -363,23 +387,24 @@ func _continues_ahead(surface:Dictionary,from:Vector2,to:Vector2)->bool:
 	if from.is_equal_approx(to):return true
 	var bounds_interval:=_support_interval(from,to-from,surface.bounds)
 	if bounds_interval.x>EPSILON or bounds_interval.y<=EPSILON:return false
-	if not surface.has("outline"):return true
+	if not surface.has("outline") and not surface.has("holes"):return true
 	var intervals:Array[Vector2]=[]
-	_append_outline_intervals(intervals,from,to,surface.outline)
+	if surface.has("holes"):intervals=_surface_intervals(surface,from,to)
+	else:_append_outline_intervals(intervals,from,to,surface.outline)
 	for span in intervals:
 		if span.x<=EPSILON and span.y>EPSILON:return true
 	return false
 
 func _continuous_convex_surface(surface:Dictionary,to:Vector2)->bool:
-	return not surface.has("ramp_axis") and (not surface.has("outline") or surface.get("convex_outline",false)) and surface_contains(surface,to)
+	return not surface.has("ramp_axis") and not surface.has("holes") and (not surface.has("outline") or surface.get("convex_outline",false)) and _physical_contains(surface,to)
 
 func _same_convex_support(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->bool:
 	if _stationary_support_index>=0 and _stationary_support_index<surfaces.size():
 		var hint:=surfaces[_stationary_support_index]
-		if is_equal_approx(float(hint.height),elevation) and surface_contains(hint,from):return _continuous_convex_surface(hint,to)
+		if is_equal_approx(float(hint.height),elevation) and _physical_contains(hint,from):return _continuous_convex_surface(hint,to)
 	for i in surfaces.size():
 		var floor:=surfaces[i]
-		if is_equal_approx(float(floor.height),elevation) and surface_contains(floor,from):
+		if is_equal_approx(float(floor.height),elevation) and _physical_contains(floor,from):
 			_stationary_support_index=i
 			return _continuous_convex_surface(floor,to)
 	return false
@@ -403,7 +428,10 @@ func _ramp_trace(from:Vector2,to:Vector2,surfaces:Array[Dictionary])->Dictionary
 		if not segment.intersects(surface.bounds):continue
 		var interval:=_support_interval(from,delta,surface.bounds)
 		if interval.y-interval.x<=EPSILON:continue
-		if surface.has("outline"):
+		if surface.has("holes"):
+			for part:Vector2 in _surface_intervals(surface,from,to):
+				if part.y-part.x>EPSILON:spans.append({"surface":surface,"interval":part})
+		elif surface.has("outline"):
 			var parts:Array[Vector2]=[]
 			_append_outline_intervals(parts,from,to,surface.outline)
 			for part in parts:spans.append({"surface":surface,"interval":part})
@@ -455,18 +483,18 @@ func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> f
 	# Walk across a continuous union of same-height floors in either direction.
 	if not _has_support(from, elevation, surfaces, false):
 		return 0.0
-	var delta := to - from
+	var delta:=to-from
 	var intervals: Array[Vector2] = []
 	for surface in surfaces:
 		if surface.has("ramp_axis") or not is_equal_approx(float(surface["height"]), elevation):
 			continue
-		var bounds: Rect2 = surface["bounds"]
-		var interval := _support_interval(from, delta, bounds)
-		if interval.x <= interval.y:
-			if surface.has("outline"):
-				_append_outline_intervals(intervals,from,to,surface["outline"])
-			else:
-				intervals.append(interval)
+		if surface.has("holes"):
+			intervals.append_array(_surface_intervals(surface,from,to))
+			continue
+		var interval:=_support_interval(from,delta,surface.bounds)
+		if interval.x<=interval.y:
+			if surface.has("outline"):_append_outline_intervals(intervals,from,to,surface.outline)
+			else:intervals.append(interval)
 	intervals.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 	var covered := 0.0
 	for interval in intervals:
@@ -477,6 +505,28 @@ func _support_exit(from: Vector2, to: Vector2, surfaces: Array[Dictionary]) -> f
 			return 1.0
 	return covered
 
+
+# Exact supported intervals, subtracting every real cut-out from the
+# same base surface. Internal boundaries are never new walkable seams.
+func _surface_intervals(surface:Dictionary,from:Vector2,to:Vector2)->Array[Vector2]:
+	var result:Array[Vector2]=[]
+	var delta:=to-from
+	var interval:=_support_interval(from,delta,surface.bounds)
+	if interval.x>interval.y:return result
+	if surface.has("outline"):_append_outline_intervals(result,from,to,surface.outline)
+	else:result.append(interval)
+	for hole:Rect2 in surface.get("holes",[]):
+		var unsupported:=hole.grow(-footprint_radius)
+		if not unsupported.has_area():continue
+		var gap:=_support_interval(from,delta,unsupported)
+		if gap.x>=gap.y:continue
+		var remaining:Array[Vector2]=[]
+		for span in result:
+			if gap.y<=span.x or gap.x>=span.y:remaining.append(span);continue
+			if gap.x>span.x:remaining.append(Vector2(span.x,gap.x))
+			if gap.y<span.y:remaining.append(Vector2(gap.y,span.y))
+		result=remaining
+	return result
 
 func _append_outline_intervals(result: Array[Vector2], from: Vector2, to: Vector2, outline: PackedVector2Array) -> void:
 	var delta := to - from
@@ -497,10 +547,17 @@ func _append_outline_intervals(result: Array[Vector2], from: Vector2, to: Vector
 			result.append(Vector2(cuts[i],cuts[i+1]))
 
 
-static func surface_contains(surface: Dictionary, point: Vector2, margin: float = 0.0) -> bool:
+func _physical_contains(surface:Dictionary,point:Vector2)->bool:
+	return surface_contains(surface,point,0.,footprint_radius)
+
+static func surface_contains(surface: Dictionary, point: Vector2, margin: float = 0.0,hole_inset:=0.) -> bool:
 	var bounds: Rect2 = surface["bounds"]
 	if bounds.size.x <= 2.0*margin or bounds.size.y <= 2.0*margin or not bounds.grow(-margin).has_point(point):
 		return false
+	if surface.has("holes"):
+		for hole:Rect2 in surface.holes:
+			var cut:=hole.grow(margin-hole_inset)
+			if cut.has_area() and cut.has_point(point):return false
 	if not surface.has("outline"):
 		return true
 	var outline: PackedVector2Array = surface["outline"]
@@ -551,12 +608,12 @@ func _update_anchor(point: Vector2, surfaces: Array[Dictionary]) -> void:
 func _stationary_supported(point:Vector2,surfaces:Array[Dictionary])->bool:
 	if _stationary_support_index>=0 and _stationary_support_index<surfaces.size():
 		var hint:=surfaces[_stationary_support_index]
-		if is_equal_approx(surface_height(hint,point),elevation) and surface_contains(hint,point):
+		if is_equal_approx(surface_height(hint,point),elevation) and _physical_contains(hint,point):
 			return true
 	_stationary_support_index=-1
 	for i in surfaces.size():
 		var surface:=surfaces[i]
-		if is_equal_approx(surface_height(surface,point),elevation) and surface_contains(surface,point):
+		if is_equal_approx(surface_height(surface,point),elevation) and _physical_contains(surface,point):
 			_stationary_support_index=i
 			return true
 	return false
@@ -568,7 +625,7 @@ func _has_support(point: Vector2, height: float, surfaces: Array[Dictionary],
 		if require_safe_anchor and not surface.get("safe", true):
 			continue
 		if is_equal_approx(surface_height(surface,point), height) \
-				and surface_contains(surface, point, safe_margin if require_safe_anchor else 0.0):
+				and (surface_contains(surface,point,safe_margin) if require_safe_anchor else _physical_contains(surface,point)):
 			return true
 	return require_safe_anchor and ramp_safe_anchor(point,height,surfaces,safe_margin)
 

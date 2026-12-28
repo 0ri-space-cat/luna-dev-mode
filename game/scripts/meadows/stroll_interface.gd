@@ -45,6 +45,8 @@ const DirectedRoute=preload("res://scripts/meadows/meadow_directed_route.gd")
 var directed_routes:=DirectedRoute.new()
 const VolumeDrive=preload("res://scripts/meadows/meadow_volume_drive.gd")
 var volume_drive:=VolumeDrive.new()
+const SwimControl=preload("res://scripts/meadows/meadow_swim_control.gd")
+var swim_control:=SwimControl.new()
 const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var module_runtime:ModuleRuntime
 const BreakableTerrain=preload("res://scripts/meadows/meadow_breakable_terrain.gd")
@@ -570,6 +572,7 @@ func _ready() -> void:
 	autonomous_routes.setup(self)
 	directed_routes.setup(self)
 	volume_drive.setup(self)
+	swim_control.setup(self)
 	if not _mount_authored_population():
 		push_error("F6 authored population could not be mounted")
 		set_physics_process(false)
@@ -913,6 +916,7 @@ func _tick_demo_fauna(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
 	if is_instance_valid(black_void) and black_void.active:
 		actor.environmental_wind=Vector3.ZERO
@@ -1961,6 +1965,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		swim_control.clear()
 		bridge_hesitation.cancel()
 		if is_instance_valid(black_void):black_void.clear_input()
 		script_recovery.clear_input()
@@ -1990,6 +1995,7 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	swim_control.release_key(event)
 	if history_jump_pending:
 		get_viewport().set_input_as_handled()
 		return
@@ -2038,6 +2044,7 @@ func _input(event: InputEvent) -> void:
 	# receive normal movement and jumps. Return and pause stay available.
 	if _target.is_empty() and (actor.get_parameter("ai_enabled") or actor.get_parameter("control_source")!="PLAYER"):
 		if event is InputEventKey and event.pressed and not event.echo:
+			swim_control.press(event)
 			match _event_key(event):
 				KEY_HOME:return_to_luna()
 				KEY_ESCAPE:_pause_meadows()
@@ -2147,6 +2154,10 @@ func _input(event: InputEvent) -> void:
 				# A jump immediately after V must not launch from a
 				# surface which the same input just made disappear.
 				if pause_world.mode.is_empty():_sync_observation_surfaces()
+			get_viewport().set_input_as_handled()
+			return
+		if swim_control.press(event):
+			apply_player_input(actor.direction,true)
 			get_viewport().set_input_as_handled()
 			return
 		if key == KEY_SPACE and event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.flight_key(event):
@@ -2321,6 +2332,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	swim_control.clear()
 	bridge_hesitation.cancel()
 	if player_life.active():return
 	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
@@ -3017,7 +3029,14 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 		return
 	if is_instance_valid(actor) and movement.is_finite() and (not movement.is_zero_approx() or jump_requested):
 		actor.wake_voluntary_rest()
-	super.apply_player_input(movement,jump_requested)
+	if jump_requested:
+		# Space applies a sustained stroke in water and a normal jump to
+		# any simultaneously controlled dry body. Never double the thrust.
+		super.apply_player_input(movement,false)
+		for id:String in entities.list_ids():
+			var body:EntityBody=entities.get_entity(id)
+			if body.accepts_player_input() and not SwimControl.can_drive(body):body.jump()
+	else:super.apply_player_input(movement,jump_requested)
 
 
 func player_is_present()->bool:

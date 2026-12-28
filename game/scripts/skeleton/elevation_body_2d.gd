@@ -89,6 +89,7 @@ var _map_reparenting := false
 func _ready() -> void:
 	disable_mode = CollisionObject2D.DISABLE_MODE_KEEP_ACTIVE
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	motion.footprint_radius=foot_radius()
 	collision_layer = 0
 	var footprint := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
@@ -727,7 +728,7 @@ func _draw() -> void:
 	for surface in surfaces:
 		var bounds: Rect2 = surface["bounds"]
 		var height:=ElevationMotion.surface_height(surface,position)
-		if bounds.has_point(position) and height <= motion.elevation + ElevationMotion.EPSILON:
+		if (ElevationMotion.surface_contains(surface,position) if surface.has("holes") else bounds.has_point(position)) and height <= motion.elevation + ElevationMotion.EPSILON:
 			shadow_height = maxf(shadow_height, height)
 	if not is_finite(shadow_height):
 		return
@@ -845,6 +846,7 @@ func _apply_body_size(value: float) -> void:
 	body_size = value
 	if BODY_HEIGHT*body_size<=squeeze_height+.01:squeeze_height=INF
 	motion.safe_margin = support_margin_for_size(value)
+	motion.footprint_radius=foot_radius()
 	if _footprint != null:
 		_footprint.radius = foot_radius()
 	if _marker != null:
