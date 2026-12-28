@@ -66,7 +66,9 @@ static func has_save(path := PATH) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
 
 static func make(w: Node, reconcile:=true) -> Dictionary:
-	if reconcile:w.module_runtime.anger.reconcile()
+	if reconcile:
+		w.module_runtime.anger.reconcile()
+		w.fountain_supply.sync(w)
 	var world: Dictionary = w.make_snapshot()
 	var u = w.utility_artifacts
 	var room := {}
@@ -566,14 +568,20 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	# This fresh instance is disposable if a later subsystem rejects the record.
 	var saved_minute:=float(d.clock.get("day_minute",Clock.START_MINUTE))
 	var old_gates:Dictionary=w.observation_gates.snapshot()
-	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})) or not w.observation_surfaces.stage(d.get("observation_surfaces",[])) or not w.observation_surfaces.restore_fragile(d.get("fragile_supports",{})) or not w.observation_gates.stage(d.get("observation_gates",{}),saved_minute):return false
+	var old_supply=w.fountain_supply.membership(w)
+	w.fountain_supply.stage(w,states,int(d.world.get("entity_state_version",0)),saved_minute)
+	if not w.breakable_terrain.restore(d.get("breakables",{})) or not w.ice_support.restore(d.get("ice_cells",{})) or not w.observation_surfaces.stage(d.get("observation_surfaces",[])) or not w.observation_surfaces.restore_fragile(d.get("fragile_supports",{})) or not w.observation_gates.stage(d.get("observation_gates",{}),saved_minute):
+		w.fountain_supply.restore_membership(w,old_supply)
+		return false
 	var old_carrier_heights:Dictionary=w.observation_surfaces.carrier_snapshot()
 	if not w.observation_surfaces.stage_carriers(d.get("carrier_heights",{})):
+		w.fountain_supply.restore_membership(w,old_supply)
 		w.observation_gates.stage(old_gates)
 		return false
 	w.observation_surfaces.stage_calendar(saved_minute)
 	w.actor.remove_child(w.moon)
 	if not w.apply_snapshot(d.world):
+		w.fountain_supply.restore_membership(w,old_supply)
 		w.observation_surfaces.stage_carriers(old_carrier_heights)
 		w.observation_surfaces.stage_calendar(w.world_clock.precise_minute_of_day())
 		w.observation_gates.stage(old_gates)
@@ -639,6 +647,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if b.has_meta(&"antimemetic_physical"): b.hide()
 		if b is FaunaBody and not row.stowed: b._update_death_visual()
 		b._sync_projection()
+	w.fountain_supply.sync(w)
 	w._health_known.clear()
 	for id in d.health_seen: w._health_known[w.entities.get_entity(id).get_instance_id()]=true
 	w.set_luna_eyes(d.eyes)

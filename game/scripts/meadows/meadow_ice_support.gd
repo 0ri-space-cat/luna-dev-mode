@@ -84,6 +84,27 @@ func _notify(point:Vector2,frozen:bool)->void:
 	if is_instance_valid(world.utility_artifacts):world.utility_artifacts.rewind_motion.discard_interval()
 	changed.emit(point,frozen)
 
+# A supplied wet patch uses the same temporary cell. If the water
+# actually goes away, remove just its physical ice section. A cell shared
+# with independent water keeps its remaining time and its real support.
+func reconcile_water_geometry()->void:
+	if cells.is_empty():return
+	for id:String in cells.keys():
+		var old:Dictionary=cells[id]
+		var current:=_geometry(id)
+		if current==old.surfaces:continue
+		var removed:Array[Dictionary]=[]
+		for surface:Dictionary in old.surfaces:
+			if surface not in current:removed.append(surface)
+			world._surfaces.erase(surface)
+		if current.is_empty():cells.erase(id)
+		else:
+			old.surfaces=current
+			world._surfaces.append_array(current)
+		if not removed.is_empty():world.observation_surfaces._release_unsupported(removed)
+		_notify(old.surfaces[0].bounds.get_center() if not old.surfaces.is_empty() else Vector2.ZERO,false)
+	queue_redraw()
+
 func tick(dt:float)->void:
 	if dt<=0 or cells.is_empty():return
 	for id in cells.keys():

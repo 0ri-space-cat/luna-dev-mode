@@ -9,6 +9,8 @@ const Catalog := "res://data/meadows/stroll_catalog.json"
 const SpatialCatalog=preload("res://scripts/meadows/meadow_spatial_catalog.gd")
 @export_file("*.json") var location_catalog_path:=Catalog
 var spatial:=SpatialCatalog.new()
+const FountainSupply=preload("res://scripts/meadows/meadow_fountain_supply.gd")
+var fountain_supply:=FountainSupply.new()
 var _generic_camera_id:=""
 # Actual external collision nodes, separate from internal walls and terraces.
 var recovery_region_edges:Dictionary={}
@@ -195,7 +197,8 @@ func _mount_region_geometry(id:String)->void:
 	for water:Dictionary in region.water:
 		var volume:=WaterVolume.new(water.bounds,water.bottom,water.surface,water.flow,water.drag)
 		volume.deep_basin=water.get("basin",false)
-		_water_volumes.append(volume)
+		if water.has("supply"):fountain_supply.register(volume,water.supply,id)
+		else:_water_volumes.append(volume)
 
 
 func _entity_location(point:Vector2)->String:

@@ -41,6 +41,7 @@ const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
 const BreathField=preload("res://scripts/meadows/meadow_breath_field.gd")
+const FountainSupply=preload("res://scripts/meadows/meadow_fountain_supply.gd")
 const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
 const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","antimemetic_monolith":"prop","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
@@ -399,6 +400,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		prepared[id]=region
 	if not LampRound.validate_catalog(residents):return _fail("Invalid physical lamp round")
 	if not BreathField.validate_catalog(prepared_air,residents):return _fail("Invalid physical air source")
+	if not FountainSupply.validate_catalog(prepared,residents):return _fail("Invalid physical fountain source")
 	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
 	if conditional_gate_ids.size()>128 or conditional_gate_heights.size()>10:return _fail("Conditional barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
@@ -932,7 +934,20 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 			var rim:=wet.grow(BANK_WIDTH+CLEARANCE)
 			if not _rect_inside({"bounds":bounds,"deck":{"outline":outline}},rim):return {}
 			basins.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface)})
-		water.append({"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag),"basin":deep})
+		var volume:Dictionary={"bounds":wet,"bottom":float(bottom),"surface":float(surface),"flow":flow,"drag":float(drag),"basin":deep}
+		if r.has("supply"):
+			if deep or float(bottom)<-12. or float(surface)>12.:return {}
+			var supply:=FountainSupply.prepare(r.supply)
+			if supply.is_empty():return {}
+			volume.supply=supply
+		water.append(volume)
+	# Conditional shallow volumes never compete with another volume in
+	# the same physical footprint; all independent/deep rules remain.
+	for wet:Dictionary in water:
+		if not wet.has("supply"):continue
+		for other:Dictionary in water:
+			if is_same(wet,other):continue
+			if wet.bounds.intersects(other.bounds):return {}
 	# No overlapping deep water or overlapping shore volumes. Existing
 	# adjacent/overlapping legacy shallow sections retain their contract.
 	for basin in basins:

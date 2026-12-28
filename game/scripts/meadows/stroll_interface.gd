@@ -578,6 +578,7 @@ func _ready() -> void:
 		push_error("F6 authored population could not be mounted")
 		set_physics_process(false)
 		return
+	fountain_supply.sync(self)
 
 
 # A fresh scene mounts stable authored bodies once. Profile restoration replaces
@@ -598,7 +599,9 @@ func _mount_authored_population()->bool:
 					fire.track_body(body,art)
 			"emot":
 				body=utility_artifacts.antimemetic.spawn_emot(spec.id,spec.point,spec.height)
-				if is_instance_valid(body):utility_artifacts.antimemetic.mount(body)
+				if is_instance_valid(body):
+					if spec.get("fountain_source",false) and spec.daily_schedule.is_empty():body.set_parameter("behavior_mode","IDLE")
+					utility_artifacts.antimemetic.mount(body)
 			"antimemetic_monolith":
 				body=utility_artifacts.antimemetic.spawn_monolith(spec.id,spec.point,spec.height,spec.inscription)
 				if is_instance_valid(body):utility_artifacts.antimemetic.mount(body)
@@ -975,6 +978,7 @@ func _physics_process(dt: float) -> void:
 		white_void.tick()
 		return
 	var world_dt := world_clock.sim_delta(dt)
+	if world_dt>0. and pause_world.mode.is_empty():fountain_supply.sync(self)
 	if is_instance_valid(ice_support) and pause_world.mode.is_empty():ice_support.tick(world_dt)
 	if is_instance_valid(duplication_lake): duplication_lake.tick(world_dt)
 	var addressing:bool=is_instance_valid(luna_door) and luna_door.addresses.busy()
@@ -1102,6 +1106,7 @@ func _physics_process(dt: float) -> void:
 		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
 	mana -= fire.advance(player_dt, self, _casting_allowed(),world_dt)
 	BodyEffectClock.tick(self,dt)
+	if world_dt>0.:fountain_supply.sync(self)
 	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
 	_body_contacts.begin_step()
 	_step_window_balance(dt)
@@ -4688,6 +4693,7 @@ func _history_checkpoint()->Dictionary:
 	# In-flight UI/meta transitions and superposition cannot be inferred from
 	# an ordinary checkpoint; leave a real gap instead.
 	if history_jump_pending or not _profile_quiet() or world_clock.superposition_active() or (is_instance_valid(meta_host) and meta_host.outside):return {}
+	fountain_supply.sync(self)
 	var data:=MeadowProfile.make(self,false)
 	return data if MeadowProfile.valid_envelope(data) else {}
 
