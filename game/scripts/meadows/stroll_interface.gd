@@ -1326,6 +1326,30 @@ func _custom_player_pose(_dt:float)->bool:
 		return true
 	return false
 
+# Frame large nearby animals using their resting height. Breathing, gait and
+# the squash spring must not pump the camera on each animation frame.
+func _frame_nearby_fauna() -> void:
+	var viewport := get_viewport_rect().size
+	var focus := camera_subject()
+	var desired := MEADOW_ZOOM
+	for id in _ambient_patrols:
+		var body := _ambient_patrols[id].body as EntityBody
+		if not is_instance_valid(body) or body.body_size < 5.0 or body.location_id != focus.location_id:
+			continue
+		if not _hack_body_visible(body) or body.is_squeezed():
+			continue
+		var art := _visual_for_target(id,body) as FaunaSprite
+		if not is_instance_valid(art) or not art.is_visible_in_tree():
+			continue
+		var fit := viewport.y * 0.87 / (art.visual_height * body.body_size)
+		var distance := (body.position-focus.position).length() * MEADOW_ZOOM / viewport.y
+		desired = minf(desired,lerpf(fit,MEADOW_ZOOM,smoothstep(0.55,1.05,distance)))
+	var minimum := viewport / Vector2(CAMERA_ART.size)
+	desired = minf(MEADOW_ZOOM,maxf(desired,maxf(minimum.x,minimum.y)))
+	if not is_equal_approx(cam.zoom.x,desired):
+		cam.zoom = Vector2.ONE * move_toward(cam.zoom.x,desired,get_physics_process_delta_time()*0.72)
+
+
 func _update_camera() -> void:
 	if is_instance_valid(black_void) and black_void.active:
 		black_void.update_camera()
@@ -1344,6 +1368,7 @@ func _update_camera() -> void:
 		luna_door.update_camera()
 		return
 	if not is_instance_valid(utility_artifacts) or not utility_artifacts.camera_locked:
+		_frame_nearby_fauna()
 		super._update_camera()
 
 

@@ -26,6 +26,7 @@ var _stair_colliders:Array[Dictionary]=[]
 const LevelID := "ET_MEADOWS_ART_TEST"
 const WORLD := "res://assets/meadows_slice/world/"
 const FALL_EDGES = preload("res://assets/meadows_slice/world/falls_soft_edges.gdshader")
+const MEADOW_ZOOM := 1.24
 const EXTENT := Vector2i(1280,720)
 # Extra painted scenery for framing; gameplay coordinates stay on the original plate.
 const CAMERA_ART := Rect2i(-112,-152,1504,912)
@@ -90,7 +91,7 @@ func _ready() -> void:
 	actor.add_child(moon)
 	_prev = actor.position
 	cam.position = Vector2(640, 360)
-	cam.zoom = Vector2(1.24, 1.24)
+	cam.zoom = Vector2.ONE * MEADOW_ZOOM
 	cam.limit_left = CAMERA_ART.position.x
 	cam.limit_top = CAMERA_ART.position.y
 	cam.limit_right = CAMERA_ART.end.x
@@ -470,7 +471,7 @@ func _leave_generic_camera()->void:
 	cam.limit_top=CAMERA_ART.position.y
 	cam.limit_right=CAMERA_ART.end.x
 	cam.limit_bottom=CAMERA_ART.end.y
-	cam.zoom=Vector2.ONE*1.24
+	cam.zoom=Vector2.ONE*MEADOW_ZOOM
 
 
 func _generic_camera(locked:=false)->bool:

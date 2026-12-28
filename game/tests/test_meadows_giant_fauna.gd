@@ -38,7 +38,8 @@ func _capture(name: String) -> void:
 
 
 func _test() -> void:
-	root.size = Vector2i(1280,800)
+	Engine.physics_ticks_per_second = 30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
+	root.size = Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
 	world = Entry.instantiate()
 	root.add_child(world)
 	await _ticks(4)
@@ -51,6 +52,7 @@ func _test() -> void:
 	luna.motion.reset_on_surface(luna.position,0.0)
 	world.cam.position_smoothing_enabled = false
 	await _ticks(5)
+	var normal_zoom: Vector2 = world.cam.zoom
 	var original_radius: float = fox.foot_radius()
 	var original_scale: float = world._fox_cel.scale.x
 	assert(fox.can_set_size(GIANT),"A giant must fit on the actual central bank.")
@@ -109,9 +111,16 @@ func _test() -> void:
 	assert(fox.position.distance_to(luna.position) >= fox.foot_radius()+luna.foot_radius())
 	assert(fox.set_parameter("behavior_mode","IDLE"))
 	await _capture("02-гигант-шаг")
+	var wide: Vector2 = world.cam.zoom
+	assert(wide.x < normal_zoom.x)
+	assert(world.utility_artifacts.configure_camera("LOCKED",""))
 	_edit_size(1.0)
+	await _ticks(25)
+	assert(world.cam.zoom.is_equal_approx(wide))
+	assert(world.utility_artifacts.configure_camera("FOLLOW",""))
 	await _ticks(100)
 	assert(fox.get_parameter("size") == 1.0 and is_equal_approx(fox.foot_radius(),original_radius))
+	assert(world.cam.zoom.is_equal_approx(normal_zoom))
 	await _capture("03-лиса-снова-обычная")
 	# A giant candidate at this closer position must keep the typed
 	# million but take only the largest real footprint that can fit.
