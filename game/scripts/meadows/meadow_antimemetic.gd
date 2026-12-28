@@ -128,16 +128,25 @@ func awaken_sight_from_toffi() -> bool:
 	return true
 
 func can_perceive(body: Body) -> bool:
-	if not is_instance_valid(body) or body.stowed or not is_instance_valid(view.actor): return false
-	var actor: Body = view.actor
-	var source := Vector3(actor.position.x,actor.position.y,actor.motion.elevation+30.0)
-	var target := Vector3(body.position.x,body.position.y,body.motion.elevation+18.0)
-	return Perception.perceived(view.observer.luna_eyes_open,actor.get_parameter("see_invisible")==true,
-		actor.get_world_location_id()==body.get_world_location_id(), actor.position.distance_to(body.position),
-		Body.segment_clears_walls(source,target,view._walls),not actor.stowed and not view._underside_figure_active)
+	if not is_instance_valid(body) or body.stowed:return false
+	return can_perceive_point(body.get_world_location_id(),body.position,body.motion.elevation+18.0)
+
+# The sensor is identical for a free physical Emot and an explicitly
+# authored supporter of a real moving platform.
+func can_perceive_point(location:String,point:Vector2,elevation:float)->bool:
+	if not is_instance_valid(view.actor) or not point.is_finite() or not is_finite(elevation):return false
+	var actor:Body=view.actor
+	# Test the cheap common predicate first; only candidates in the
+	# actual perceptual channel need a line-of-sight query.
+	if not Perception.perceived(view.observer.luna_eyes_open,actor.get_parameter("see_invisible")==true,
+		actor.get_world_location_id()==location,actor.position.distance_to(point),true,not actor.stowed and not view._underside_figure_active):return false
+	var source:=Vector3(actor.position.x,actor.position.y,actor.motion.elevation+30.0)
+	var target:=Vector3(point.x,point.y,elevation)
+	return Body.segment_clears_walls(source,target,view._walls)
 
 func present(dt: float, view_enabled := true) -> void:
 	age += maxf(dt,0.0)
+	view.observation_surfaces.present_carriers(self,view_enabled,age)
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		if body is Dinosaur and body.has_meta(&"antimemetic_physical"):

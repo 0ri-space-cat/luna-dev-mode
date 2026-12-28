@@ -40,6 +40,7 @@ const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
+const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
 var regions:Dictionary={}
 var population:Dictionary={}
@@ -289,7 +290,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		if not carriers is Array or carriers.size()>16 or (not carriers.is_empty() and kind!="POLYGON"):return _fail("Invalid carrier list "+id)
 		region.carriers=[]
 		for carrier in carriers:
-			if not carrier is Dictionary or not carrier.keys().all(func(k):return k in ["id","bounds","height","minimum","capacity","speed"]):return _fail("Invalid carrier "+id)
+			if not carrier is Dictionary or not carrier.keys().all(func(k):return k in ["id","bounds","height","minimum","capacity","speed","appearance"]):return _fail("Invalid carrier "+id)
 			var identity:Variant=carrier.get("id")
 			var bounds:=_rect(carrier.get("bounds"))
 			var high:Variant=carrier.get("height")
@@ -302,7 +303,11 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			for other in region.water+region.walls+region.terraces+region.platforms+region.slabs+region.stair_steps+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.carriers:
 				if bounds.grow(CLEARANCE).intersects(other.bounds):return _fail("Carrier needs isolated clearance "+identity)
 			bridge_ids[identity]=true
-			region.carriers.append({"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)})
+			var spec:Dictionary={"id":identity,"location":id,"rule":"CARRIER","bounds":bounds,"height":float(high),"minimum":float(low),"capacity":float(capacity),"speed":float(speed)}
+			if carrier.has("appearance"):
+				if CarrierPresentation.parse(carrier.appearance,bounds,float(low)).is_empty():return _fail("Invalid carrier appearance "+identity)
+				spec.appearance=carrier.appearance.duplicate(true)
+			region.carriers.append(spec)
 		if not _read_phenomena(data,region,entries,id,prepared_phenomena,bridge_ids,conditional_gate_ids,conditional_gate_heights):return false
 		if not _read_observation_gates(data,region,entries,id,bridge_ids,conditional_gate_ids,conditional_gate_heights):return false
 		var raw_rifts:Variant=data.get("rifts",[])

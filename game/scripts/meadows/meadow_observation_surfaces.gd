@@ -6,6 +6,7 @@ signal changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Eyes=preload("res://scripts/runtime2d/observer_query_2d.gd")
 const LooseTools=preload("res://scripts/meadows/meadow_loose_tools.gd")
+const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
 const RULES=["ALWAYS","EYES_OBSERVED","EYES_UNOBSERVED","CAMERA_OBSERVED","CAMERA_UNOBSERVED","UNDERSIDE","JUMP_FRAGILE","CARRIER","DAILY_WINDOW"]
 const LIMIT:=128
 const REFORM_DEFAULT:=4.0
@@ -14,6 +15,7 @@ var world:Node
 var definitions:Dictionary={}
 var active:Dictionary={}
 var fragile_remaining:Dictionary={}
+var carrier_presentations:Dictionary={}
 
 func setup(owner:Node)->void:
 	world=owner
@@ -58,12 +60,17 @@ func register_spec(spec:Dictionary)->bool:
 	if rule=="JUMP_FRAGILE":
 		if not (reform is int or reform is float) or not is_finite(float(reform)) or float(reform)<.5 or float(reform)>REFORM_MAX:return false
 	elif spec.has("reform_seconds"):return false
+	var appearance:Dictionary={}
 	if rule=="CARRIER":
 		if hidden:return false
 		for key:String in ["minimum","capacity","speed"]:
 			var v:Variant=spec.get(key)
 			if not (v is int or v is float) or not is_finite(float(v)):return false
 		if spec.minimum<4.0 or spec.minimum>float(height)-6.0 or spec.capacity<.1 or spec.capacity>100.0 or spec.speed<1.0 or spec.speed>60.0:return false
+		if spec.has("appearance"):
+			appearance=CarrierPresentation.parse(spec.appearance,bounds,float(spec.minimum))
+			if appearance.is_empty():return false
+	elif spec.has("appearance"):return false
 	if rule=="DAILY_WINDOW":
 		var event:Variant=spec.get("event")
 		if not event is String or world.spatial.phenomena.get(event,{}).get("location")!=scope:return false
@@ -72,7 +79,17 @@ func register_spec(spec:Dictionary)->bool:
 	if rule=="CARRIER":definitions[id].carrier={"high":float(height),"low":float(spec.minimum),"capacity":float(spec.capacity),"speed":float(spec.speed)}
 	if rule=="JUMP_FRAGILE":definitions[id].reform_seconds=float(reform)
 	if rule in ["ALWAYS","JUMP_FRAGILE","CARRIER"]:_set_solid(id,true,false)
+	if not appearance.is_empty():
+		var art:=CarrierPresentation.new()
+		art.name="CarrierPresentation_"+id
+		art.mount(definitions[id],appearance)
+		world.layer.add_child(art)
+		carrier_presentations[id]=art
 	return true
+
+func present_carriers(ecology:Node,enabled:bool,age:float)->void:
+	for art in carrier_presentations.values():
+		art.present(ecology,enabled,age)
 
 func eyes_observe(scope:String,point:Vector2,height:float)->bool:
 	var actor:Body=world.actor
@@ -310,6 +327,7 @@ func tick_carriers(dt:float)->void:
 				break
 		if blocked:continue
 		surface.height=next
+		if carrier_presentations.has(id):carrier_presentations[id].sync_height()
 		for artifact:Dictionary in tool_riders:world.loose_tools.carry_on_surface(artifact,next)
 		for body:Body in riders:
 			body.motion.elevation=next
@@ -335,5 +353,7 @@ func stage_carriers(data:Variant)->bool:
 		if not (height is int or height is float) or not is_finite(float(height)) or height<row.carrier.low or height>row.carrier.high:return false
 	for id:String in definitions:
 		var row:Dictionary=definitions[id]
-		if row.rule=="CARRIER":row.surface.height=float(data.get(id,row.carrier.high))
+		if row.rule=="CARRIER":
+			row.surface.height=float(data.get(id,row.carrier.high))
+			if carrier_presentations.has(id):carrier_presentations[id].sync_height()
 	return true
