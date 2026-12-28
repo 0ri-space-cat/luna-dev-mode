@@ -37,6 +37,13 @@ func _test() -> void:
 			assert(Tools.visual(id) != null, id)
 	var hud = scene.hud
 	assert(hud.active_tool() == "wand")
+	for i in hud.available_tools.size():
+		var tile_bounds: Rect2 = hud.catalog_tile(i)
+		var lines: PackedStringArray = hud.catalog_label(hud.available_tools[i]).replace(" ","\n").split("\n")
+		var width := tile_bounds.size.x-6.0
+		var pts: int = hud.catalog_font_size(lines,width)
+		for line in lines:
+			assert(hud.PIXEL.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x <= width,line)
 	assert(hud.catalog_label("wand") == "Палочка Луны")
 	assert(hud.catalog_label("camera") == "Камера" and hud.catalog_label("stamp") == "Штамп")
 	assert(not hud.available_tools.has("lantern") and hud.catalog_label("catalog") == "Каталог")

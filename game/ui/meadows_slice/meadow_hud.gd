@@ -213,7 +213,12 @@ var available_tools: Array[String] = ["wand"]
 var tool_index := 0
 var wheel_open := false
 var favorites: Array[String] = ["wand", "prism", "gravity-gun", "portal-gun", "compass", "camera", "", ""]
-var catalog_open := false
+var _favorite_destination := -1
+var catalog_open := false:
+	set(value):
+		catalog_open = value
+		if not value:
+			_favorite_destination = -1
 var _catalog_press := Vector2.INF
 var tool_down := false
 var _wheel_press_position := Vector2.ZERO
@@ -712,7 +717,9 @@ func mouse_up(point: Vector2) -> bool:
 func _select_wheel_at(point: Vector2) -> void:
 	tool_down = false
 	var slot := wheel_slot_at(point)
-	if owner_view.tool_showcase_enabled and wheel_center_hit(point):
+	var empty_slot := slot >= 0 and wheel_tool(slot).is_empty()
+	if owner_view.tool_showcase_enabled and (wheel_center_hit(point) or empty_slot):
+		_favorite_destination = slot if empty_slot else -1
 		catalog_open = true
 	elif slot >= 0:
 		activate_tool(wheel_tool(slot))
@@ -763,6 +770,10 @@ func wheel_slot_at(point: Vector2) -> int:
 	return -1
 
 
+func _can_fill_destination() -> bool:
+	return _favorite_destination >= 0 and _favorite_destination < favorites.size() and favorites[_favorite_destination].is_empty()
+
+
 func toggle_favorite(id: String) -> bool:
 	if not available_tools.has(id):
 		return false
@@ -770,7 +781,7 @@ func toggle_favorite(id: String) -> bool:
 	if old >= 0:
 		favorites[old] = ""
 	else:
-		var free := favorites.find("")
+		var free := _favorite_destination if _can_fill_destination() else favorites.find("")
 		if free < 0:
 			return false
 		favorites[free] = id
@@ -790,7 +801,7 @@ func catalog_tile(index: int) -> Rect2:
 
 
 func catalog_star(tile: Rect2) -> Rect2:
-	return Rect2(tile.end - Vector2(34, 32), Vector2(30, 28))
+	return Rect2(Vector2(tile.end.x-31,tile.position.y+2), Vector2(30, 28))
 
 
 func cancel_catalog_press() -> void:
@@ -826,6 +837,8 @@ func catalog_button(screen_point: Vector2, pressed: bool) -> void:
 		if star.has_point(point):
 			toggle_favorite(id)
 		elif activate_tool(id):
+			if _can_fill_destination() and not favorites.has(id):
+				favorites[_favorite_destination] = id
 			catalog_open = false
 		return
 
@@ -1323,18 +1336,24 @@ func draw_catalog() -> void:
 				border.border_color = SELECT_CORE if width == 1 else Color(SELECT_GLOW,.23 if width == 6 else .56)
 				border.set_border_width_all(width)
 				draw_style_box(border,tile)
-		paint_tool_foreground(tile.position + Vector2(tile.size.x * .5,34),61.0,id,1.0 if carried else .35)
+		paint_tool_foreground(tile.position + Vector2(tile.size.x * .5-9,35),57.0,id,1.0 if carried else .35)
 		# Stars sit in their own target; clicking them never changes the active tool.
 		var star := catalog_star(tile)
 		var pinned := favorites.has(id)
 		draw_catalog_star(star.get_center(),pinned,pinned or favorites.has(""),star.has_point(point))
-		var lines: PackedStringArray = catalog_label(id).split("\n")
+		var lines := catalog_label(id).replace(" ", "\n").split("\n")
+		var font_size := catalog_font_size(lines,tile.size.x-6.0)
 		for line in lines.size():
-			var font_size := 9
-			while font_size > 7 and PIXEL.get_string_size(lines[line],HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > tile.size.x-30.0:
-				font_size -= 1
-			draw_string(PIXEL,tile.position + Vector2(7,81 + line * 11 if lines.size() > 1 else 88),
-				lines[line],HORIZONTAL_ALIGNMENT_LEFT,tile.size.x-30,font_size,INK)
+			draw_string(PIXEL,tile.position + Vector2(3,81 + line * 11 if lines.size() > 1 else 88),
+				lines[line],HORIZONTAL_ALIGNMENT_CENTER,tile.size.x-6.0,font_size,INK)
+
+
+func catalog_font_size(lines: PackedStringArray, width: float) -> int:
+	var pts := 9
+	for line in lines:
+		while pts > 6 and PIXEL.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x > width:
+			pts -= 1
+	return pts
 
 
 func draw_catalog_star(center: Vector2, pinned: bool, enabled: bool, hovered: bool) -> void:

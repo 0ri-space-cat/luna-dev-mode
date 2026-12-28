@@ -89,6 +89,17 @@ func _test() -> void:
 	_move(outside)
 	_mouse(outside,false)
 	assert(not hud.wheel_open and not hud.tool_down and hud.active_tool() == "wand" and scene.fire.clock < 0.0)
+	# Dragging off the slot now drops the wand. Recover it before testing Q.
+	assert(not scene.tool_is_carried("wand"))
+	_key(KEY_Q)
+	assert(scene.fire.clock < 0.0)
+	for i in 50:
+		await physics_frame
+	var grab: Vector2 = scene._ground_wand.get_global_transform_with_canvas().origin
+	_mouse(grab,true)
+	_move(tool)
+	_mouse(tool,false)
+	assert(scene.tool_is_carried("wand"))
 	_mouse(outside,true)
 	_mouse(outside,false)
 	assert(scene.fire.clock < 0.0)

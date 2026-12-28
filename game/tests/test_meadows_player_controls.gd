@@ -166,6 +166,28 @@ func _test():
 	key(KEY_Q)
 	await frames(hz)
 	assert(actor.world_gravity_multiplier==1. and actor.accepts_player_input())
+	var free: int = hud.favorites.find("")
+	assert(free>=0)
+	var hub: Vector2 = hud.wheel_center()
+	var plus: Vector2 = hud.screen(hub)+(hud.wheel_slot(hub,free)-hub)*hud.compass_scale()
+	for cancel in [true,false]:
+		click(hud.tool_center())
+		click(plus)
+		assert(hud.catalog_open and not hud.wheel_open)
+		if cancel:
+			key(KEY_ESCAPE)
+			assert(not hud.catalog_open and hud.favorites[free]=="")
+			continue
+		var tile: Rect2 = hud.catalog_tile(hud.available_tools.find("mia-lab"))
+		var size: Vector2 = hud.get_viewport_rect().size
+		click(size*.5+(tile.get_center()-hud.DESIGN*.5)*hud.vitals_scale(size))
+		assert(not hud.catalog_open and hud.active_tool()=="mia-lab" and hud.favorites[free]=="mia-lab")
+	key(KEY_ENTER)
+	await frames(2)
+	assert(tools.lab_panel.visible)
+	key(KEY_ESCAPE)
+	await frames(2)
+	assert(not tools.lab_panel.visible)
 	await equip("wand")
 	key(KEY_2)
 	key(KEY_Q)
