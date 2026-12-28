@@ -4,7 +4,7 @@ const Bestiary = preload("res://ui/meadows_slice/meadow_bestiary_panel.gd")
 const PortalPair = preload("res://scripts/meadows/meadow_portal_pair.gd")
 const Stamp = preload("res://ui/meadows_slice/meadow_stamp_picker.gd")
 const Mountain = preload("res://scripts/skeleton/mountain_layout.gd")
-const GRAVITY_LABELS := ["Обычная","Слабее","Едва тянет","Сильнее"]
+const GRAVITY_LABELS := ["Обычная","Слабее","Едва тянет","Сильнее","Невесомость","Перегрузка"]
 const PullFX = preload("res://scripts/meadows/meadow_pull_fx.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const MotionRewind = preload("res://scripts/meadows/meadow_motion_rewind.gd")
@@ -135,7 +135,12 @@ func clear_camera_target()->void:
 	camera_target=""
 	_restore_camera_control()
 
+# Preserve the four existing save indices. Extremes require crossing the rail.
+const FIELD_STRENGTHS := [1.0, 0.5, 0.25, 1.5, 0.0, 5.0]
+const GravityFall = preload("res://scripts/meadows/meadow_knockdown.gd")
 var gravity_index := 0
+var compass_dragging := false
+var _compass_start := 0
 # Mutually exclusive physical categories; the current player's body has
 # priority, awakened objects follow their actual living state.
 const GRAVITY_GROUPS := {"AFFECTS_LUNA":true,"AFFECTS_CREATURES":true,"AFFECTS_OBJECTS":true}
@@ -151,7 +156,7 @@ func gravity_for(group:String,point:=Vector2.INF,height:=0.)->float:
 	if not gravity_groups.get(group,false):return 1.
 	if view.rift.compass_field(point,height):
 		return view.rift.compass_multiplier()
-	return float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
+	return float(FIELD_STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
 
 func gravity_group(body:SkeletonElevationBody2D)->String:
 	if body==view.actor:return "AFFECTS_LUNA"
@@ -239,6 +244,9 @@ func has_window() -> bool:
 
 
 func route(event: InputEvent) -> bool:
+	if _route_compass(event):
+		view.get_viewport().set_input_as_handled()
+		return true
 	if route_hourglass(event):return true
 	if not has_window():
 		return false
@@ -302,6 +310,45 @@ func _set_hourglass_position(point:Vector2, allow_secret:bool) -> void:
 	view.hud.queue_redraw()
 
 
+func _route_compass(event:InputEvent) -> bool:
+	var pinned:bool = gravity_index == 5 and GravityFall.active(view.actor)
+	if has_window() or view.get_tree().paused or not view.pause_world.mode.is_empty() or view.hud.map_large or view.hud.wheel_open or view.hud.catalog_open or view.hud.surveying or not view._drag_id.is_empty() or not view.tool_is_carried("compass"):
+		compass_dragging = false
+		return false
+	if (is_instance_valid(view.notebook) and view.notebook.has_focus_mode()) or (is_instance_valid(view.remote) and view.remote.has_focus_mode()):
+		compass_dragging = false
+		return false
+	if pinned and event is InputEventKey and event.pressed and not event.echo and view._event_key(event)==preload("res://ui/meadows_slice/meadow_controls.gd").TOOL:
+		gravity_index = 0
+		compass_dragging = false
+		return true
+	if view.hud.active_tool()!="compass" or (not pinned and not view._can_use_scene_controls(true)):
+		compass_dragging = false
+		return false
+	if compass_dragging and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		gravity_index = _compass_start
+		compass_dragging = false
+		return true
+	if not (event is InputEventMouseButton or event is InputEventMouseMotion):return false
+	var local:Vector2 = (event.position-view.hud.tool_center())/view.hud.compass_scale()
+	var offset:float = local.y-view.hud.COMPASS_CENTER.y
+	if not compass_dragging:
+		if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):return false
+		if absf(local.x-view.hud.COMPASS_CENTER.x)>18.0 or absf(offset)>66.0:return false
+		_compass_start = gravity_index
+		compass_dragging = true
+		view.click_walk.cancel()
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		compass_dragging = false
+	if offset < -56.0:gravity_index = 4
+	elif offset > 56.0:gravity_index = 5
+	elif offset < -30.0:gravity_index = 2
+	elif offset < -10.0:gravity_index = 1
+	elif offset > 20.0:gravity_index = 3
+	else:gravity_index = 0
+	return true
+
+
 func route_hourglass(event:InputEvent) -> bool:
 	if hourglass_dragging:
 		if not _hourglass_allowed():
@@ -356,7 +403,7 @@ func physics_tick(dt: float) -> void:
 	# Snapshot that choice once, but preserve per-body field tests when
 	# the actual corrupted compass is live (held or physically dropped).
 	var field_active:bool=view.rift.compass_field()
-	var ordinary_gravity:float=float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
+	var ordinary_gravity:float=float(FIELD_STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
 	for candidate:Node in view.entities.live_entities_in_order():
 		var body:=candidate as SkeletonElevationBody2D
 		if body != null:
@@ -367,6 +414,11 @@ func physics_tick(dt: float) -> void:
 				body.world_gravity_multiplier=1.
 			else:
 				body.world_gravity_multiplier=ordinary_gravity if gravity_groups.get(gravity_group(body),false) else 1.
+			if body.world_gravity_multiplier >= 5.0 and body.motion.grounded and body is Body and gravity_group(body)!="AFFECTS_OBJECTS":
+				if GravityFall.active(body):
+					GravityFall.prolong(body,GravityFall.RISE + .12)
+				else:
+					GravityFall.start(body,1.0,GravityFall.FALL_END + GravityFall.RISE)
 	_tick_pull(dt)
 
 
@@ -529,7 +581,7 @@ func corrupt_compass(source:Dictionary,choice:int)->bool:
 	return true
 
 func _cycle_compass_effect()->bool:
-	gravity_index = (gravity_index+1) % Mountain.STRENGTHS.size()
+	gravity_index = 0 if gravity_index>=4 else (gravity_index+1) % Mountain.STRENGTHS.size()
 	compass_feedback = 1.25
 	return true
 

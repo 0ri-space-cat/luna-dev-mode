@@ -211,7 +211,7 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if not UtilityArtifacts.valid_gravity_groups(d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS)):return false
 	if d.get("wand_mode","DEVELOPER") not in ["ORDINARY","PLAYFUL","DEVELOPER"]: return false
 	return number(d.get("mana"),0,100) and number(d.get("stamina"),0,100) and integer(d.get("slot"),-1,59) \
-		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,3) and integer(d.get("brew_serial"),0,1000000) \
+		and integer(d.get("zoom"),0,3) and integer(d.get("gravity"),0,UtilityArtifacts.FIELD_STRENGTHS.size()-1) and integer(d.get("brew_serial"),0,1000000) \
 		and integer(d.get("summon_serial"),0,1000000) and number(d.get("wand_height"),0,1000) and point(d.get("camera")).is_finite()
 
 static func write(w: Node,path := PATH) -> bool:
@@ -719,6 +719,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not d.get("wand_motion",{}).is_empty() and not w._wand_drop_motion.load_snapshot(d.wand_motion,w.projection.ground_position,w._surfaces,0.):return false
 		w._wand_pose.present(w.projection.ground_position,w.projection.ground_position,w._wand_drop_motion,w._surfaces)
 	u.refresh_tool_appearance()
+	u.compass_dragging=false
 	u.gravity_index=int(d.gravity)
 	u.gravity_groups=d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS).duplicate()
 	if not w.actor.set_parameter("see_invisible",d.see_invisible): return false

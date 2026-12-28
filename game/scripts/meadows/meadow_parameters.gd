@@ -1,7 +1,7 @@
 extends "res://scripts/skeleton/entity_parameters_2d.gd"
 ## Only the Meadow fauna can grow to giant sizes. Keep story,
 ## inventory props and Luna on the existing bounds.
-const GIANT_SIZE := 7.5
+const GIANT_SIZE := 8.0
 const GIANT_FAUNA := ["fox","turtle"]
 const WAND_LEVEL := {"id":"access_level","label":"ACCESS_LEVEL","display_name":"Уровень доступа","kind":"enum","default":"PLAYFUL","choices":[{"name":"ORDINARY","value":"ORDINARY"},{"name":"PLAYFUL","value":"PLAYFUL"},{"name":"DEVELOPER","value":"DEVELOPER"}],"hint":"Уровень конкретной палочки."}
 
@@ -26,7 +26,7 @@ func get_spec(category: String, key: String) -> Dictionary:
 	if category=="wand" and key=="access_level":return WAND_LEVEL.duplicate(true)
 	var spec := super.get_spec(category,key)
 	if key == "size" and category in GIANT_FAUNA and not spec.is_empty():
-		spec["max"] = GIANT_SIZE
+		spec["max"] = GIANT_SIZE if category=="fox" else 7.5
 	if key == "health" and category in GIANT_FAUNA+["player"] and not spec.is_empty():
 		spec["min"] = 0.0 # F6 resolved lethal damage; ordinary editor access is unchanged.
 	return spec
@@ -40,6 +40,6 @@ func normalize(category: String, key: String, proposed: Variant) -> Dictionary:
 		return super.normalize(category,key,proposed)
 	var spec := get_spec(category,key)
 	if not (proposed is float or proposed is int) or not is_finite(float(proposed)) \
-			or float(proposed) < float(spec["min"]) or float(proposed) > GIANT_SIZE:
+			or float(proposed) < float(spec["min"]) or float(proposed) > float(spec["max"]):
 		return {"ok":false,"error":"Outside the supported size range"}
 	return _normalize_using_spec(spec,proposed)

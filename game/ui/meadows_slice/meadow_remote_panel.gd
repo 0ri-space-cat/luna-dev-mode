@@ -299,6 +299,20 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	apply.add_theme_font_size_override(&"font_size",12)
 	apply.custom_minimum_size.x = 143
 	submit = apply
+	var reset := _button("")
+	reset.name = "RestoreOriginalColor"
+	reset.custom_minimum_size = Vector2(38,35)
+	reset.draw.connect(func():
+		var c := reset.size*.5
+		reset.draw_arc(c,8.,-2.0,3.55,32,INK,2.,true)
+		reset.draw_polyline(PackedVector2Array([c+Vector2(-10,-8),c+Vector2(-8,-3),c+Vector2(-3,-5)]),INK,2.,true))
+	reset.pressed.connect(func():
+		if is_instance_valid(hue_wheel):
+			hue_wheel.value = -1.0
+			hue_wheel.queue_redraw()
+		if is_instance_valid(hue_slider):hue_slider.set_value_no_signal(0.)
+		_change_hue(-1.0))
+	row.add_child(reset)
 	row.add_child(apply)
 	if not wheel_trial:
 		hue_slider.value_changed.connect(_change_hue)

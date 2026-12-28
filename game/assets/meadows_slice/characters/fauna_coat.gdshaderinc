@@ -55,5 +55,12 @@ vec3 coated(vec3 base, vec2 uv) {
 	vec3 cream_shift = vec3(-.043, .014, .135) * cream;
 	vec3 coral_shift = vec3(-.113, -.022, .149) * coral;
 	vec3 pearl = clamp(base + mix(cream_shift, coral_shift, smoothstep(.015, .092, base.r - base.g)) * cream_cooling, vec3(0.), vec3(1.));
-	return pearl * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
+	// Both masks can contribute at filtered edges. Keep the sum bounded
+	// and reserve the darkest source ink for the outline and ear details.
+	float coverage = weights.r + weights.g;
+	vec3 dye = (fur * weights.r + accent * weights.g) / max(coverage, .0001);
+	float lightness = dot(dye, vec3(.2126, .7152, .0722));
+	vec3 saturated = clamp(mix(vec3(lightness), dye, 1.24), vec3(0.), vec3(1.));
+	float ink_guard = smoothstep(.16, .32, max(base.r, max(base.g, base.b)));
+	return mix(pearl, saturated, min(coverage, 1.) * ink_guard);
 }

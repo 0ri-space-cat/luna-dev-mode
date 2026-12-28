@@ -5,16 +5,16 @@ signal brew_requested(elements: Array[String])
 signal dismissed
 
 const FONT = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const INK := Color("#23416d")
+const INK := Color("#244966")
 const LIGHT := Color("#f1f8ff")
 const BLUE := Color("#3d66af")
-const LINE := Color("#86aade")
+const LINE := Color("#9bbdd5")
 const RUNE_COLOR := {"heart":"#f48bc1","leaf":"#64dfb5","spark":"#ffc673","clock":"#9d9aff"}
 
 var _picks: Array[String] = []
 var _seats: Array[String] = ["","",""]
 var _elements := {}
-var _choices: HBoxContainer
+var _choices: Control
 var _altar: Altar
 var _result: Label
 var _note: Label
@@ -60,13 +60,13 @@ class RuneButton extends Button:
 		mouse_exited.connect(func(): hover = false; queue_redraw())
 
 	func _draw() -> void:
-		var c := size*.5
+		var c := Vector2(16,size.y*.5) if seat < 0 and size.x>80 else size*.5
 		var tint := Color(entry.get("glow","#91bbff"))
 		if seat >= 0:
 			var r := size.x*.5 - 2
 			draw_arc(c,r+1.0,0,TAU,64,Color("#dcecffb2"),1.2,true)
-			draw_circle(c,r-2,Color("#214171"),true,-1,true)
-			draw_circle(c,r-7,Color("#142d55"),true,-1,true)
+			draw_circle(c,r-2,Color("#bad7eb"),true,-1,true)
+			draw_circle(c,r-7,Color("#f3faff"),true,-1,true)
 			draw_arc(c,r-8,0,TAU,64,Color("#90b7e5a5"),1.1,true)
 			draw_arc(c,r-3,-2.62,-.52,32,Color("#f0f7ffbf"),1.5,true)
 			for i: int in 8:
@@ -81,9 +81,9 @@ class RuneButton extends Button:
 					draw_line(c,c+v,Color("#a8c9f3cb"),1.4,true)
 				return
 		elif hover or has_focus():
-			draw_circle(c,27,Color(.42,.60,.85,.23),true,-1,true)
+			draw_circle(c,17,Color(.42,.60,.85,.23),true,-1,true)
 		if rune_id.is_empty(): return
-		var k := 1.12 if seat >= 0 else .84
+		var k := 1.12 if seat >= 0 else .46
 		if lit and seat < 0: modulate.a = .53
 		else: modulate.a = 1.0
 		_stone(c,k,tint)
@@ -133,26 +133,14 @@ class RuneButton extends Button:
 
 
 class Altar extends Control:
-	const ANCHORS := [Vector2(.50,.26),Vector2(.258,.71),Vector2(.742,.71)]
+	const ANCHORS := [Vector2(.50,.20),Vector2(.25,.65),Vector2(.75,.65)]
 	var charge := 0.0
 	var brew := -1.0
 
 	func _draw() -> void:
-		var center := size*Vector2(.50,.49)
-		for j: int in 27:
-			var q := float(j)/27.0
-			draw_rect(Rect2(10,10+q*(size.y-20),size.x-20,(size.y-20)/27+1),
-				Color("#284980").lerp(Color("#192f58"),q))
-		var inner := Rect2(Vector2(15,15),size-Vector2(30,30))
-		draw_rect(inner,Color("#83aee080"),false,1,true)
-		for x: int in range(24,int(size.x)-15,15):
-			for y: int in range(24,int(size.y)-15,15):
-				draw_circle(Vector2(x,y),.7,Color("#b2ccf147"),true,-1,true)
-		for radius: float in [40,54,102,115]:
-			draw_arc(center,radius,0,TAU,96,Color("#85b6ed51"),1.0,true)
-		for i: int in 48:
-			var v := Vector2.from_angle(i*TAU/48)
-			draw_line(center+v*110,center+v*(116 if i%4 == 0 else 113),Color("#a9ccf278"),1,true)
+		var center := size*Vector2(.50,.50)
+		for radius: float in [102,115]:
+			draw_arc(center,radius,0,TAU,96,Color("#bad7eb"),1.0,true)
 		var points := PackedVector2Array()
 		for u: Vector2 in ANCHORS: points.append(size*u)
 		points.append(points[0])
@@ -166,10 +154,6 @@ class Altar extends Control:
 		for i: int in 6: core.append(center+Vector2.from_angle(i*TAU/6-PI/2)*15)
 		draw_colored_polygon(core,Color("#b6dbff").lerp(Color("#b1f1f7"),charge))
 		draw_circle(center,7,Color("#315588"),true,-1,true)
-		for side: int in [-1,1]:
-			var x := center.x+side*(size.x*.5-29.0)
-			for row: float in [30.0,size.y-28.0]:
-				draw_line(Vector2(x,row),Vector2(x-side*18,row),Color("#bfdafaab"),1.4,true)
 
 
 class FlaskLight extends Control:
@@ -197,39 +181,28 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(739,0)
-	var casing := _skin(Color("#e7f2ff"),Color("#7fa8de"),16,15,2)
-	casing.shadow_color = Color("#132d6177")
-	casing.shadow_size = 12
-	casing.shadow_offset = Vector2(0,5)
-	frame.add_theme_stylebox_override("panel",casing)
-	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Mia 02, Quiet Shelf. Local coordinates of the 870 x 530 authored plate.
+	var frame := Panel.new()
+	frame.custom_minimum_size = Vector2(870,530)
+	frame.add_theme_stylebox_override("panel",_skin(Color("#edf6fc"),LINE,24,0,2))
 	add_child(frame)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation",12)
-	frame.add_child(stack)
-	var bar := HBoxContainer.new()
-	stack.add_child(bar)
-	var title := _label("Лаборатория",18)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(title)
+	var title := _label("Лаборатория",19)
+	title.position = Vector2(28,26)
+	frame.add_child(title)
 	var cross := _button("×")
-	cross.custom_minimum_size = Vector2(35,31)
-	cross.tooltip_text = "Закрыть"
+	cross.position = Vector2(821,21)
+	cross.size = Vector2(34,34)
 	cross.pressed.connect(func(): dismissed.emit())
-	bar.add_child(cross)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",12)
-	stack.add_child(row)
-	var well := PanelContainer.new()
-	well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	well.add_theme_stylebox_override("panel",_skin(Color("#182e54"),LINE,12,0,2))
-	row.add_child(well)
+	frame.add_child(cross)
+	_choices = Control.new()
+	_choices.position = Vector2(27,73)
+	_choices.size = Vector2(211,383)
+	frame.add_child(_choices)
 	_altar = Altar.new()
-	_altar.custom_minimum_size = Vector2(430,300)
+	_altar.position = Vector2(256,80)
+	_altar.size = Vector2(358,345)
 	_altar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	well.add_child(_altar)
+	frame.add_child(_altar)
 	for i: int in 3:
 		var socket := RuneButton.new()
 		socket.owner_panel = self
@@ -240,9 +213,10 @@ func _ready() -> void:
 		_slots.append(socket)
 	_altar.resized.connect(_move_sockets)
 	var right := PanelContainer.new()
-	right.custom_minimum_size.x = 202
-	right.add_theme_stylebox_override("panel",_skin(Color("#dbeaff"),LINE,12,10,1))
-	row.add_child(right)
+	right.position = Vector2(620,77)
+	right.size = Vector2(219,330)
+	right.add_theme_stylebox_override("panel",_skin(Color("#e9f4fc"),LINE,12,10,1))
+	frame.add_child(right)
 	var stage := VBoxContainer.new()
 	stage.add_theme_constant_override("separation",7)
 	right.add_child(stage)
@@ -272,19 +246,12 @@ func _ready() -> void:
 	_note.custom_minimum_size.y = 37
 	stage.add_child(_note)
 	_brew = _button("Сварить",true)
-	stage.add_child(_brew)
+	_brew.text = "Создать"
+	_brew.position = Vector2(352,469)
+	_brew.size = Vector2(166,41)
+	frame.add_child(_brew)
 	_brew.pressed.connect(func():
 		if not _brew.disabled: brew_requested.emit(_picks.duplicate()))
-	var tray := PanelContainer.new()
-	tray.add_theme_stylebox_override("panel",_skin(Color("#d7e8fc"),LINE,10,5,1))
-	stack.add_child(tray)
-	var scroll := ScrollContainer.new()
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tray.add_child(scroll)
-	_choices = HBoxContainer.new()
-	_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_choices.add_theme_constant_override("separation",6)
-	scroll.add_child(_choices)
 	hide()
 
 
@@ -316,27 +283,28 @@ func _rebuild_shelf() -> void:
 		child.queue_free()
 	for id: String in _elements:
 		var entry: Dictionary = _elements[id]
+		var index := _runes.size()
 		var cell := PanelContainer.new()
-		cell.custom_minimum_size.x = 73
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_stylebox_override("panel",_skin(Color("#edf5ff"),Color("#a7c2e9"),8,4,1))
+		cell.position = Vector2(54.25 if index==14 else (index%2)*108.5,floori(index/2.0)*48.5)
+		cell.size = Vector2(102.5,42.5)
+		cell.add_theme_stylebox_override("panel",_skin(Color("#f3faff"),LINE,9,2,1))
 		_choices.add_child(cell)
-		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation",0)
-		cell.add_child(column)
 		var rune := RuneButton.new()
 		rune.owner_panel = self
 		rune.rune_id = id
 		rune.entry = entry
 		rune.tooltip_text = str(entry.get("label",id))
-		rune.custom_minimum_size.y = 52
+		rune.custom_minimum_size = Vector2(96,36)
 		rune.pressed.connect(_change.bind(id))
-		column.add_child(rune)
+		cell.add_child(rune)
 		_runes.append(rune)
-		var name := _label(rune.tooltip_text,9)
-		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var name := _label(rune.tooltip_text,8)
+		name.position = Vector2(33,0)
+		name.size = Vector2(62,36)
+		name.clip_text = true
+		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(name)
+		rune.add_child(name)
 
 
 func _move_sockets() -> void:

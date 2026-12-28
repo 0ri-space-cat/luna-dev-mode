@@ -646,7 +646,7 @@ func compass_multiplier()->float:
 	var row:Dictionary=states.get(tool_key("compass"),{})
 	if row.has("sequence"):return -.85 if compass_lifting() else 1.65
 	# Legacy saves with an old one-shot inversion retain their original law.
-	return -.5 if compass_lifting() else float(world.utility_artifacts.Mountain.STRENGTHS[world.utility_artifacts.gravity_index])
+	return -.5 if compass_lifting() else float(world.utility_artifacts.FIELD_STRENGTHS[world.utility_artifacts.gravity_index])
 
 func _portal_relocate(row:Dictionary,source:Dictionary,slot:int)->bool:
 	var portals=world.utility_artifacts.portals

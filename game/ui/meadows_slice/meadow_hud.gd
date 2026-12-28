@@ -550,6 +550,31 @@ func pocket_art(id:String)->Texture2D:
 func active_tool() -> String:
 	return available_tools[tool_index]
 
+const COMPASS_CENTER := Vector2(-74,-57)
+const COMPASS_MARKS := [0.,-20.,-40.,40.,-56.,56.]
+
+func compass_scale() -> float:
+	return vitals_scale(get_viewport_rect().size)
+
+func _draw_compass_field(tools:Node) -> void:
+	var c := COMPASS_CENTER
+	var top := c-Vector2(0,44)
+	var bottom := c+Vector2(0,44)
+	var ink := Color("#392550")
+	var pearl := Color("#fff4fc")
+	var tint := Color("#76e6f4") if tools.gravity_index in [1,2,4] else Color("#ffb58d")
+	draw_line(top,bottom,ink,13,true)
+	for end in [top,bottom]:draw_circle(end,6.5,ink)
+	draw_line(top,c,Color("#76e6f4"),3,true)
+	draw_line(c,bottom,Color("#ffb58d"),3,true)
+	for mark in [-40,-20,0,20,40]:
+		var d := Vector2(9 if mark==0 else 4,0)
+		draw_line(c+Vector2(0,mark)-d,c+Vector2(0,mark)+d,pearl,2,true)
+	var at := c+Vector2(0,COMPASS_MARKS[tools.gravity_index])
+	draw_circle(at,11 if tools.compass_dragging else 9,ink)
+	draw_circle(at,6,pearl if tools.gravity_index==0 else tint)
+	draw_circle(at-Vector2(2,2),1.8,Color.WHITE)
+
 func hourglass_arc_visible() -> bool:
 	return is_instance_valid(owner_view) and active_tool()=="hourglass" and owner_view.tool_is_carried("hourglass") \
 		and not wheel_open and not catalog_open and not map_large and not surveying
@@ -998,11 +1023,13 @@ func _draw() -> void:
 	_native_drag_layer.queue_redraw()
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
 	_draw_creature_health()
-	if is_instance_valid(owner_view.utility_artifacts) and owner_view.utility_artifacts.camera_change > 0.0:
+	if is_instance_valid(owner_view.utility_artifacts) and owner_view.utility_artifacts.camera_locked:
 		var vs := get_viewport_rect().size
-		var ink := Color("#dcf5fb")
-		ink.a = clampf(owner_view.utility_artifacts.camera_change*2.7,0.0,1.0)
-		corners(vs*.5,vs*.5-Vector2(12,12),ink)
+		var flash := smoothstep(.08,.36,float(owner_view.utility_artifacts.camera_change))
+		draw_rect(Rect2(Vector2.ZERO,vs),Color(.48,.65,1.,.055))
+		draw_rect(Rect2(Vector2.ZERO,vs),Color(1.,.96,.98,.20*flash))
+		draw_rect(Rect2(Vector2.ONE*6.,vs-Vector2.ONE*12.),Color(1.,.95,.99,.48),false,2.,true)
+		corners(vs*.5,vs*.5-Vector2(12,12),Color(.76,.94,1.,.72))
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
 	if is_instance_valid(owner_view.utility_artifacts):owner_view.utility_artifacts.reality_stamp.draw_self_status(self)
@@ -1033,14 +1060,8 @@ func _draw() -> void:
 				draw_circle(dot,3.8,color,true,-1.0,true)
 			else:
 				draw_arc(dot,3.7,0,TAU,18,color,1.0,true)
-	if is_instance_valid(tools) and active_tool() == "compass" and tools.compass_feedback > 0.0:
-		var tag: String = tools.compass_caption()
-		var width := PIXEL.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
-		var opacity := clampf(tools.compass_feedback*3.0,0.0,1.0)
-		var r := Rect2(-width*.5-7,-69,width+14,21)
-		draw_rect(r,Color("#302044")*Color(1,1,1,opacity))
-		draw_rect(r,Color("#bfafe0")*Color(1,1,1,opacity),false,1)
-		draw_string(PIXEL,Vector2(-width*.5,-55),tag,HORIZONTAL_ALIGNMENT_LEFT,-1,10,Color("#fff5db")*Color(1,1,1,opacity))
+	if is_instance_valid(tools) and active_tool()=="compass" and owner_view.tool_is_carried("compass") and not wheel_open and not catalog_open and not map_large and not surveying:
+		_draw_compass_field(tools)
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if wheel_open:
 		var hub := wheel_center()
