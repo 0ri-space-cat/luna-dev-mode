@@ -42,12 +42,17 @@ void fragment() {
 	if (echo_hue >= 0.0) {
 		vec3 hsv = rgb_to_hsv(c.rgb);
 		float violet_mask = smoothstep(0.61, 0.68, hsv.x) * (1.0-smoothstep(0.86, 0.93, hsv.x)) * smoothstep(0.07, 0.22, hsv.y);
-		float fill = 1.0 - smoothstep(0.47, 0.86, hsv.z);
-		float shade = hsv.z + 0.16 * fill;
-		// Yellow and green have more perceived light than blue: avoid eye-searing cards.
-		float brightness = dot(hsv_to_rgb(vec3(echo_hue, 0.83, 1.0)), vec3(0.2126,0.7152,0.0722));
-		shade *= mix(1.13, 0.71, brightness) * fill + (1.0-fill);
-		float saturation = clamp(max(hsv.y, 0.64 * fill), 0.0, 1.0);
+		// Keep the saturated spectral colors distinct. In particular, orange
+		// and yellow must not be darkened into brown/khaki for white text.
+		float fill = smoothstep(0.31, 0.39, hsv.z) * (1.0 - smoothstep(0.50, 0.76, hsv.z));
+		float body_value = 0.72;
+		if (echo_hue > 0.04 && echo_hue < 0.20) body_value = 0.93;
+		if (echo_hue > 0.25 && echo_hue < 0.55) body_value = 0.80;
+		// The small baked save-button remains a dark, legible inset,
+		// not a pale block; the main card stays genuinely orange/yellow.
+		if (footer && px.x > 164.0 && px.x < 291.0) body_value = 0.46;
+		float shade = mix(hsv.z + 0.10 * (1.0-hsv.z), body_value + (hsv.z-0.43)*0.42, fill);
+		float saturation = clamp(mix(hsv.y, 0.89, fill), 0.0, 1.0);
 		c.rgb = mix(c.rgb, hsv_to_rgb(vec3(echo_hue,saturation,clamp(shade,0.0,1.0))), violet_mask);
 	}
 	COLOR = c * tint;

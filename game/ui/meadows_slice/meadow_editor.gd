@@ -175,6 +175,11 @@ func _label(parent: Control, bounds: Rect2, content: String, pts: int, color: Co
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_override("font", PIXEL)
 	label.add_theme_font_size_override("font_size", pts)
+	# Bright warm/green/cyan echo cards use dark title ink; the
+	# dark parameter rows retain their original white text.
+	if echo_hue >= 0.0 and parent == self and bounds.position.y < 80.0:
+		if (echo_hue > 0.04 and echo_hue < 0.20) or (echo_hue > 0.25 and echo_hue < 0.55):
+			color = Color("#25172e") if color == INK else Color("#35243b")
 	label.add_theme_color_override("font_color", color)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if center:
