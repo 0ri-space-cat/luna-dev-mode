@@ -70,20 +70,21 @@ func equip(id: String):
 		world.moon.direction = original
 		world._present_equipped_art()
 
-func check_remote_grip():
+func check_grip(id: String):
 	var luna: Node = world.moon
 	var held: Sprite2D = world._equipped_art
 	var previous: StringName = luna.direction
 	for i in 8:
 		var heading := Vector2.from_angle(i*PI/4.)
 		luna.show_pose(Vector2.ZERO,0.,false,0.,heading)
-		luna.present_handheld_idle(0.)
+		if id=="remote":luna.present_handheld_idle(0.)
 		world._present_equipped_art()
-		assert(luna.handheld_on_palm()==(i in [1,2]))
-		assert(held.visible and held.position.is_equal_approx(luna.right_hand_grip()))
+		assert(luna.handheld_on_palm()==(id=="remote" and i in [1,2]))
+		assert(held.visible)
+		if id in ["remote","compass"]:assert(held.position.is_equal_approx(luna.right_hand_grip()))
 		var point := held.position
 		luna.show_pose(Vector2.ZERO,0.,false,24.,heading)
-		luna.present_handheld_idle(24.)
+		if id=="remote":luna.present_handheld_idle(24.)
 		world._present_equipped_art()
 		assert(held.position.is_equal_approx(point-Vector2(0,24)))
 		for sprint in [false,true]:
@@ -91,17 +92,29 @@ func check_remote_grip():
 			for frame in 64:
 				luna.show_pose(heading,4.0,sprint,0.)
 				if seen.has(luna._hand_frame):continue
-				world._present_equipped_art()
-				assert(held.visible and not held.flip_h)
-				assert(held.position.is_equal_approx(luna.right_hand_grip()))
+				var socket: Vector2 = world._present_equipped_art()
+				assert(held.visible)
+				var grip: Vector2 = luna.right_hand_grip()
+				if id=="remote":
+					assert(not held.flip_h and held.position.is_equal_approx(grip))
+					assert(held.offset.y < -held.texture.get_height()*.4)
+				else:
+					assert(held.offset==Vector2.ZERO and held.rotation==0.)
+					assert(held.get_rect().has_point(held.transform.affine_inverse()*grip))
+					if id=="compass":assert(held.position.is_equal_approx(grip))
+					assert(socket.is_equal_approx(luna.get_global_transform_with_canvas()*grip))
 				var cel: Sprite2D = luna._sprite
-				var local := cel.transform.affine_inverse()*held.position
+				var local := cel.transform.affine_inverse()*grip
 				assert(cel.get_rect().has_point(local))
 				var src := cel.texture.get_image()
 				if cel.flip_h:local.x = src.get_width()-1-local.x
 				assert(src.get_pixelv(Vector2i(local)).a > 0.3,str([luna.source_key,luna._hand_frame,local]))
 				seen[luna._hand_frame]=held.position
 			assert(seen.size()==4 and seen[0].distance_to(seen[1])+seen[0].distance_to(seen[2])>1.0,str([luna.source_key,seen]))
+	if id=="remote":
+		luna.show_weightless(.02,12.)
+		world._present_equipped_art()
+		assert(not held.visible)
 	luna.direction=previous
 	luna.show_pose(Vector2.ZERO,0.,false,0.)
 
@@ -154,8 +167,9 @@ func _test():
 	place(fox,Vector2(806,385))
 	await frames(hz)
 	await equip("remote")
-	check_remote_grip()
+	check_grip("remote")
 	await equip("portal-gun")
+	check_grip("portal-gun")
 	assert(world._equipped_art.offset==Vector2.ZERO and world._equipped_art.rotation==0.)
 	var t: Transform2D = world.get_viewport().get_canvas_transform()
 	click(t*Vector2(532,444))
@@ -166,6 +180,7 @@ func _test():
 	assert(not world.click_walk.active)
 	key(KEY_X)
 	await equip("gravity-gun")
+	check_grip("gravity-gun")
 	click(t*Vector2(480,490))
 	assert(world.click_walk.active)
 	place(fox,Vector2(712,524))
@@ -188,6 +203,7 @@ func _test():
 	key(KEY_E)
 	assert(world.tool_is_carried("gravity-gun"))
 	await equip("compass")
+	check_grip("compass")
 	key(KEY_SPACE)
 	await frames(3)
 	assert(not actor.motion.grounded)

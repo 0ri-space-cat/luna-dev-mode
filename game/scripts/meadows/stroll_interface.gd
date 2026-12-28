@@ -200,33 +200,36 @@ func _present_equipped_art() -> Vector2:
 		_equipped_art.offset = Vector2.ZERO
 		_equipped_art.texture = HandArt.sampling_texture(art)
 		if art != null:
-			var edge := clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
-			_equipped_art.scale = Vector2.ONE*actor.body_size*edge/maxf(art.get_width(),art.get_height())
-			if id == "remote":
-				if moon.visual_state not in ["idle","walk","run"] or actor.is_riding() or actor.vortex_captured or actor.world_gravity_multiplier==0.0:
-					_equipped_art.hide()
-					return moon.get_global_transform_with_canvas()*grip
+			var tracked: bool = moon.has_hand_grip() and not actor.is_riding() and not actor.vortex_captured
+			if tracked:
 				grip = moon.right_hand_grip()
-				var palm := moon.handheld_on_palm()
-				_equipped_art.position = grip
-				_equipped_art.scale = Vector2.ONE*moon.body_visual_size*34.0/art.get_height()
-				_equipped_art.flip_h = false
-				_equipped_art.rotation = deg_to_rad(26.0 if palm else -side*32.0)
-				_equipped_art.offset.y = art.get_height()*(-0.45 if palm else 0.34)
-				_equipped_art.show_behind_parent = not palm and moon.direction in [&"west",&"south_west",&"north_west",&"north",&"north_east"]
+			elif id == "remote":
+				_equipped_art.hide()
 				return moon.get_global_transform_with_canvas()*grip
-			# Gun sprites face left in the wheel. Mirror around their handles,
-			# keeping the same palm socket as the other carried items.
-			var gun := id == "gravity-gun" or id == "portal-gun"
-			_equipped_art.flip_h = not left if gun else left
-			if moon.visual_state == "idle" and moon.direction in [&"west", &"east"]:
-				grip = Vector2(side*5.0,-77.0*moon.body_squeeze_ratio)*actor.body_size - Vector2(0,actor.motion.elevation)
+			var edge := clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
+			var size: float = moon.body_visual_size if tracked else actor.body_size
+			_equipped_art.scale = Vector2.ONE*size*edge/maxf(art.get_width(),art.get_height())
 			_equipped_art.position = grip
-			if gun:
+			_equipped_art.show_behind_parent = moon.direction == &"north"
+			if id == "remote":
+				# Grip the base, leaving the dial clear of the fingers. The right
+				# hand is on screen left in front views, screen right from behind.
+				var palm := moon.handheld_on_palm()
+				var outward := -1.0 if moon.direction in [&"south",&"south_west",&"west"] else 1.0
+				_equipped_art.scale = Vector2.ONE*size*34.0/art.get_height()
+				_equipped_art.flip_h = false
+				var angle := 105.0 if moon.visual_state == "run" else 132.0
+				_equipped_art.rotation = deg_to_rad(26.0 if palm else outward*angle)
+				_equipped_art.offset.y = -art.get_height()*0.45
+				_equipped_art.show_behind_parent = not palm and moon.direction in [&"west",&"south_west",&"north_west",&"north",&"north_east"]
+			elif id in ["gravity-gun","portal-gun"]:
+				# Both source images point left. Mirror around the handle.
+				_equipped_art.flip_h = not left
 				var handle := Vector2(0.27,0.22) if id == "gravity-gun" else Vector2(0.26,0.08)
 				var extent := art.get_size() * _equipped_art.scale
 				_equipped_art.position += Vector2(side*handle.x,-handle.y)*extent
-			_equipped_art.show_behind_parent = moon.direction == &"north"
+			else:
+				_equipped_art.flip_h = left
 	return moon.get_global_transform_with_canvas()*grip
 # Shared protected UI parameters, saved with the world (not display preferences).
 var window_limit := true

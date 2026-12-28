@@ -594,8 +594,13 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 	return _open_palm(elevation,step_motion)
 
 
+func has_hand_grip() -> bool:
+	# Hover uses a separate atlas without changing the last locomotion state.
+	return _sprite.material == palette.pose_material and visual_state in ["idle","walk","run"]
+
+
 func present_handheld_idle(elevation: float) -> void:
-	if visual_state == "idle" and _hand_frame < 0 and direction in [&"south",&"south_east"] and not eyes_closed:
+	if has_hand_grip() and visual_state == "idle" and _hand_frame < 0 and direction in [&"south",&"south_east"] and not eyes_closed:
 		_clear_lenses()
 		_open_palm(elevation,0.0)
 
