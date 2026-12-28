@@ -6,7 +6,10 @@ const Consumables=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const META:=&"meadow_color_states"
 const MAX_SECONDS:=60
 const CYCLE_SECONDS:=1.44
-const DISCO_HUES:=[.92,.48,.12,.76,.32,.035,.61,.85]
+# Visible red → orange → yellow → green → cyan → blue → violet → magenta.
+# No tween: phase changes select an authored step, never a grey intermediate.
+const DISCO_HUES:=[.0,.075,.155,.325,.50,.625,.755,.9]
+const RIFT_RAINBOW:=[{"id":"RAINBOW","value":3}]
 
 static func rainbow_hue(phase:float)->float:
 	return DISCO_HUES[clampi(floori(fposmod(phase,1.)*float(DISCO_HUES.size())),0,DISCO_HUES.size()-1)]
@@ -70,6 +73,11 @@ static func apply_dose(world:Node,body:Node,effects:Array,source:String)->void:
 		elif e.id=="RAINBOW":current.rainbow={"remaining":float(e.value),"phase":0.0,"source":source}
 	_write(body,current)
 	present(world,body)
+
+static func apply_rift_rainbow(world:Node,body:Node,source:String)->void:
+	# A paint pulse must not shorten or reset a stronger existing food lease.
+	if not is_instance_valid(body) or state(body).has("rainbow"):return
+	apply_dose(world,body,RIFT_RAINBOW,source)
 
 static func _item_color(body:Node)->Dictionary:
 	if body.record.category not in ["food","drink"]:return {}

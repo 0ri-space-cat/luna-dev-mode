@@ -204,7 +204,12 @@ func _test():
 	assert(w.rift.actions.get(wand_key,0)>prior_actions and w.pause_world.mode.is_empty() and not w.editor.visible)
 	assert(w.rift._hack_panels.size()>0)
 	for echo:Dictionary in w.rift._hack_panels:
-		assert(echo.panel.scale==Vector2.ONE*.5 and echo.panel.modulate.a<.75 and echo.panel.mouse_filter==Control.MOUSE_FILTER_IGNORE)
+		assert(echo.panel.scale==Vector2.ONE*.5 and echo.panel.modulate.a==1.0 and echo.panel.mouse_filter==Control.MOUSE_FILTER_IGNORE and echo.panel.process_mode==Node.PROCESS_MODE_DISABLED)
+	for echo:Dictionary in w.rift._hack_panels:echo.age=.80
+	w.rift._present_hack_panels(.01)
+	for echo:Dictionary in w.rift._hack_panels:assert(echo.panel.modulate.a==1.0)
+	w.rift._present_hack_panels(.25)
+	assert(w.rift._hack_panels.is_empty() and w.pause_world.mode.is_empty())
 	var changed_fields:=0
 	for j in 2:
 		var b:Node=[left,right][j]

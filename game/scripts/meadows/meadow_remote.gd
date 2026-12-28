@@ -5,6 +5,7 @@ const RemotePanel = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Paint = preload("res://scripts/meadows/pink_rain.gd")
 const Hue = preload("res://scripts/meadows/remote_fox_palette.gd")
 const TargetPaint=preload("res://scripts/meadows/meadow_remote_paint.gd")
+const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 const TurtleCoat=preload("res://scripts/meadows/turtle_coat_profile.gd")
 const Visual = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -217,10 +218,11 @@ func _apply_target(hue:float)->void:
 
 func _apply_fox(hue:float)->void:_apply_target(hue)
 
-func _commit(body:Body,art:Sprite2D,hue:float)->void:
+func _commit(body:Body,art:Sprite2D,hue:float,corrupted:=false)->void:
 	# The actual body and its actual sprite must survive until the impact.
 	if not is_instance_valid(body) or not is_instance_valid(art) or view.entities.get_entity(body.entity_id)!=body or view._visual_for_target(body.entity_id)!=art:return
-	apply_color(body,hue)
+	if apply_color(body,hue) and corrupted:
+		ColorStates.apply_rift_rainbow(view,body,"RIFT_REMOTE")
 
 func apply_color(body:Body,hue:float)->bool:
 	if not is_instance_valid(body) or view.entities.get_entity(body.entity_id)!=body:return false
@@ -247,16 +249,16 @@ func corrupted_ground_color(body:Body,source:Dictionary)->bool:
 	if body.record.category in ["fox","turtle","cat","emot"] and not body.get_parameter("alive"):return false
 	var art:Sprite2D=view._visual_for_target(body.entity_id)
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or not TargetPaint.prepare(body,art):return false
-	return _random_paint(body,art)
+	return _random_paint(body,art,true)
 
-func _random_paint(body:Body,art:Sprite2D)->bool:
+func _random_paint(body:Body,art:Sprite2D,corrupted:=false)->bool:
 	var prior:=_baseline(body,art)
 	var hue:=rng.randf()
 	if prior>=0 and minf(absf(hue-prior),1.0-absf(hue-prior))<.07:hue=fposmod(hue+.17,1.0)
 	fx=Paint.new()
 	fx.recolor=true
 	fx.bind_sprite(art)
-	fx.painted.connect(_commit.bind(body,art,hue),CONNECT_ONE_SHOT)
+	fx.painted.connect(_commit.bind(body,art,hue,corrupted),CONNECT_ONE_SHOT)
 	art.add_child(fx)
 	return true
 

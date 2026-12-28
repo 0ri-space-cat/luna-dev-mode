@@ -1,4 +1,6 @@
 extends "res://tests/test_meadows_rift_ground.gd"
+const Colors = preload("res://scripts/meadows/meadow_color_states.gd")
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -50,7 +52,22 @@ func _test():
 	ordinary.clear()
 	w.rift.affected_body(fox.entity_id)
 	assert(w.rift._bursts[body_key].material.get_shader_parameter("preserve_colors")==true)
-	print("PASS F6 RIFT PALETTE: kinetic creature original hue, infected tool and ordinary hack blue")
+	# True paint impact only puts a finite rainbow lease on a corrupted colour.
+	assert(w.remote.apply_color(fox,.26) and Colors.state(fox).is_empty())
+	w.remote._commit(fox,art,.63,true)
+	assert(Colors.state(fox).rainbow.source=="RIFT_REMOTE")
+	assert(is_equal_approx(float(w.remote.painted_hues[fox.entity_id]),.63))
+	for index in Colors.DISCO_HUES.size():
+		var jump:=1.0/float(Colors.DISCO_HUES.size())
+		assert(Colors.rainbow_hue(index*jump+.01)==Colors.rainbow_hue((index+1)*jump-.01))
+		assert(Colors.rainbow_hue(index*jump+.01)!=Colors.rainbow_hue((index+1)*jump+.01))
+	Colors.tick(w,fox,3.1)
+	assert(Colors.state(fox).is_empty() and is_equal_approx(float(w.remote.painted_hues[fox.entity_id]),.63))
+	Colors.apply_dose(w,fox,[{"id":"RAINBOW","value":12}],"QA_ORDINARY_DOSE")
+	var dose:Dictionary=Colors.state(fox).rainbow.duplicate()
+	Colors.apply_rift_rainbow(w,fox,"RIFT_NOTEBOOK")
+	assert(Colors.state(fox).rainbow==dose)
+	print("PASS F6 RIFT PALETTE: ordinary paint stays, corruption pulses discretely, kinetic and hack bursts unchanged")
 	host.queue_free()
 	await process_frame
 	quit()

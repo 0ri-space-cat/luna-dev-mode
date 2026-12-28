@@ -11,6 +11,7 @@ const Editor=preload("res://ui/meadows_slice/meadow_editor.gd")
 const Glitch=preload("res://scripts/meadows/meadow_wand_glitch.gd")
 const TearShader=preload("res://assets/meadows_slice/fx/rift_noise.gdshader")
 const Puddles=preload("res://scripts/meadows/meadow_potion_puddles.gd")
+const ColorStates=preload("res://scripts/meadows/meadow_color_states.gd")
 var puddles:=Puddles.new()
 const DURATION:=60.0
 const LIMIT:=24
@@ -847,6 +848,7 @@ func _notebook_chaos(row:Dictionary,source:Dictionary={},scene:=-1)->bool:
 			if key=="size" and not body.can_set_size(value):continue
 			if key=="asleep" and bool(body.get_parameter(key))==value:continue
 			if language.apply(world,body,key,value):
+				if key=="color":ColorStates.apply_rift_rainbow(world,body,"RIFT_NOTEBOOK")
 				world.notebook.runs+=1
 				applied=true
 		if applied:
@@ -1110,7 +1112,7 @@ func _show_hack_panel(body:Body,field:Dictionary,before:float,after:float,slot:i
 	var title:String=body.record.display_name
 	panel.open_target(body.entity_id,{"title":title,"subtitle":"%.2f → %.2f"%[before,after],"portrait":art.texture,"tabs":{"Физика":[field]},"rift_preview":true},Vector2.ZERO,world.get_viewport_rect().size)
 	panel.scale=Vector2.ONE*.5
-	panel.modulate.a=.69
+	# This is a brief opaque echo, not a fading copy of the live editor.
 	panel.z_index=8
 	_disable_panel_input(panel)
 	panel.process_mode=Node.PROCESS_MODE_DISABLED
@@ -1161,7 +1163,6 @@ func _present_hack_panels(dt:float)->void:
 				best=point
 		panel.position=best
 		occupied.append(Rect2(best,extent))
-		panel.modulate.a=.69*(1.-smoothstep(.72,1.0,float(row.age)))
 
 # A corrupted gravity gun emits a wide physical field: on alternating
 # pulses all visible, loose movable objects pull inward or scatter outward.
