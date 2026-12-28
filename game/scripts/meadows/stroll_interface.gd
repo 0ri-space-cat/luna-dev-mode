@@ -207,7 +207,7 @@ const STOMP_TREMOR_DURATION := .42
 var _stomp_tremor_age := STOMP_TREMOR_DURATION
 var _stomp_tremor_peak := 0.0
 var _fox_contact: Sprite2D
-var _carry_steps := 0.0
+var carry_interaction:=preload("res://scripts/meadows/meadow_carry.gd").new()
 var _attachment_progress := 1.0
 var _attachment_start := Vector2.ZERO
 var _turtle: EntityBody
@@ -1051,7 +1051,7 @@ func _physics_process(dt: float) -> void:
 		_underside_probe.sync()
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.portals.tick(dt)
-	_update_fox_attachments(_actor_delta(dt))
+	_update_carry_attachments(_actor_delta(dt),world_dt)
 	var tool_player_step: Vector2 = actor.position - _tool_last_player_position
 	_tool_last_player_position = actor.position
 	if world_dt > 0.0:
@@ -1105,17 +1105,9 @@ func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
 	return not _effort_exhausted
 
 
-func _update_fox_attachments(dt: float) -> void:
-	if not is_instance_valid(_fox) or not is_instance_valid(_fox_cel):
-		return
-	var carrying := _fox.is_carried_by(actor)
-	_fox_contact.visible = not carrying
-	_attachment_progress = minf(1.0,_attachment_progress + dt / .25)
-	if carrying:
-		_carry_steps = _carry_steps + dt * 13.0 if actor.velocity.length() > 5.0 else 0.0
-		var grip: Vector2 = moon.show_fox_carry(actor.motion.elevation,_carry_steps)
-		_fox_cel.set_carry_palm(grip, _attachment_start, _attachment_progress)
-
+func _update_carry_attachments(dt:float,world_dt:float)->void:
+	_attachment_progress=minf(1.,_attachment_progress+dt/.25)
+	carry_interaction.step(self,dt,world_dt)
 
 
 func _fox_paw_contact(foot: Vector2, body_scale: float) -> void:
@@ -1542,6 +1534,7 @@ func _process(dt: float) -> void:
 		_sync_loose_item_art(dt)
 		_sync_dormant_creatures(ambient_dt)
 		if is_instance_valid(utility_artifacts): utility_artifacts.step(ambient_dt)
+		carry_interaction.present()
 		_sync_dark_music_inscriptions(ambient_dt,false)
 		_portal_hint.hide()
 		_clear_target_preview()
@@ -1566,6 +1559,7 @@ func _process(dt: float) -> void:
 		var luna_grip: Vector2 = moon.get_global_transform_with_canvas()*Vector2(15,-60-actor.motion.elevation)
 		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
 		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
+	carry_interaction.present()
 	_sync_dark_music_inscriptions(ambient_dt)
 	if _tab_clock>=0.0:
 		hold_step(dt)
@@ -2242,7 +2236,7 @@ func _input(event: InputEvent) -> void:
 				hud.toggle_bag()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.CARRY:
-				_try_fox_interaction(true)
+				carry_interaction.interact(self)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.RIDE and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
 				_try_ride_interaction()
@@ -2429,28 +2423,6 @@ func _try_ride_interaction()->bool:
 		volume_drive.release(mount)
 		return true
 	return false
-
-func _try_fox_interaction(carry: bool) -> bool:
-	if not carry:return _try_ride_interaction()
-	if not is_instance_valid(_fox) or not actor.accepts_player_input() or not pause_world.mode.is_empty() \
-			or hud.map_large or hud.wheel_open or tool_window.visible or not _drag_id.is_empty():
-		return false
-	if actor.is_riding():return false
-	if _fox.is_carried_by(actor):
-		actor.try_drop()
-		return true
-	if not _can_use_scene_controls() or actor.position.distance_to(_fox.position) > actor.BOARD_RADIUS or not _item_is_in_front(_fox):
-		return false
-	if not actor.motion.grounded or not _fox.motion.grounded or not _fox.get_parameter("alive"):
-		return false
-	var start: Vector2 = actor.position - _fox.position
-	var attached := actor.try_pick_up(_fox)
-	if attached:
-		_attachment_start = -start
-		_attachment_progress = 0.0
-		fire.cancel_windup()
-	return attached
-
 
 func _select_spell_slot(slot: int) -> bool:
 	if not actor.accepts_player_input() or not projection.carried or hud.active_tool() != "wand" \

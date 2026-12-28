@@ -60,6 +60,7 @@ const FOX_SECONDARY = preload("res://assets/meadows_slice/characters/fox/seconda
 const FAUNA_COAT = preload("res://assets/meadows_slice/characters/fauna_coat.gdshader")
 const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 const GroundPose=preload("res://scripts/meadows/meadow_ground_item_pose.gd")
+const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
 var cels: Array[Texture2D] = [
 	IDLE_CEL,
@@ -285,14 +286,14 @@ func _physics_process(dt: float) -> void:
 	if pose=="loaf":
 		if loaf_mouth_uv.is_finite():remove_meta(&"ability_mouth_uv")
 		pose="idle"
-	if Fall.active(body):
+	if Fall.active(body) and not body.is_carried():
 		_present_knockdown(body)
 		return
+	if is_instance_valid(ground_contact):
+		ground_contact.visible=not body.is_carried()
 	if _was_held and not body.is_carried():
-		# A sleeping fox may take the rest-animation path immediately on release.
-		_was_held = false
-		held_reaction = &"none"
-		_palm = Vector2.INF
+		# Rest may immediately resume after the actual physical release.
+		clear_carry_palm()
 	if _animate_rest(body, dt):
 		if fox_motion:
 			_fox_material.set_shader_parameter("eyelid",0.0)
@@ -303,7 +304,12 @@ func _physics_process(dt: float) -> void:
 	if fox_motion:
 		_animate_fox(body, travel, dt)
 		return
-	if not body.get_parameter("alive") or body.get_parameter("asleep") or float(body.get_meta("window_stagger",0.0))>0.0:
+	if body.is_carried():
+		_was_held=true
+		pose="held"
+		frame_idx=3 if not body.get_parameter("alive") or body.get_parameter("asleep") else 0
+		z_index=4
+	elif not body.get_parameter("alive") or body.get_parameter("asleep") or float(body.get_meta("window_stagger",0.0))>0.0:
 		frame_idx = 3
 	elif not body.motion.grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin:
 		# Existing relaxed cel until a species swimming pose is authored.
@@ -328,6 +334,10 @@ func _physics_process(dt: float) -> void:
 	elif fposmod(phase,blink_period) > blink_period - .17:
 		frame_idx = 3
 	_update_cel(frame_idx,body.motion.elevation)
+	if body.is_carried() and _palm.is_finite():
+		var pin:=body.to_local(Sockets.art_pin(self,"carry",Vector2(.5,.94)))-position
+		position=_lift_from.lerp(_palm-pin,smoothstep(0.,1.,_lift_progress))
+		position.y-=sin(_lift_progress*PI)*6.
 	var tint: Color = body.get_parameter("color")
 	modulate = Color.WHITE if coat_palette != &"original" or tint == Color("#b790dd") else tint
 
@@ -548,6 +558,31 @@ func set_carry_palm(palm: Vector2, ground_start: Vector2, progress: float) -> vo
 	_palm = palm
 	_lift_from = ground_start
 	_lift_progress = progress
+	# A held creature may be frozen while the carrier still moves. Its
+	# existing frame must remain at the hand even without a cel tick.
+	var body:=get_parent() as EntityBody
+	if is_instance_valid(body) and body.is_carried() and body.world_motion_scale<=0. and texture!=null:
+		var pin:=carry_contact() if fox_motion and cel_index!=REST_CEL else (body.to_local(Sockets.art_pin(self,"carry",Vector2(.5,.94)))-position)
+		position=_lift_from.lerp(_palm-pin,smoothstep(0.,1.,_lift_progress))
+		position.y-=sin(_lift_progress*PI)*6.
+		pose="held"
+		z_index=4
+		if is_instance_valid(ground_contact):ground_contact.hide()
+
+
+func clear_carry_palm()->void:
+	_was_held=false
+	held_reaction=&"none"
+	_palm=Vector2.INF
+	_art_scale=1.
+	z_index=0
+	var body:=get_parent() as EntityBody
+	if is_instance_valid(body) and not body.is_carried() and body.world_motion_scale<=0. and texture!=null:
+		# An exempt carrier can release a frozen passenger. Its own clock
+		# need not advance for the frame to leave the former hand.
+		_update_cel(3 if body.get_parameter("asleep") else 0,body.motion.elevation)
+		pose="idle"
+		if is_instance_valid(ground_contact):ground_contact.show()
 
 
 func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
@@ -642,7 +677,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	_fox_material.set_shader_parameter("sniff",sniff * (1.0-fright))
 	_fox_material.set_shader_parameter("alarm",maxf(fright,protest))
 	_fox_material.set_shader_parameter("face_offset",FACE_OFFSETS[mini(3,index)])
-	var lift := body.motion.elevation if not carried else 0.0
+	var lift := 0.0 if carried and _palm.is_finite() else body.motion.elevation
 	_update_cel(index,lift)
 	if carried and _palm.is_finite():
 		# Pin the underside of *this frame*, so both tucking and a little
