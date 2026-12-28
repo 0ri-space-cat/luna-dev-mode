@@ -1,0 +1,2 @@
+# Braced peek
+Approved hand-drawn-style generated interaction sprites: the canonical east/west idle poses are cel 00; cels 01–03 are authored whole poses. The 304×280 transparent artwork is registered around (152,280), the same ground anchor as the idle art. Reuse for windows/tears by choosing side, progressing cels, and using the authored head/neck contact coordinates in LunaStrollVisual rather than rotating the rig. The rift checks the actual named contact point inside its projected outline. Do not assign this bank to normal unarmed locomotion.

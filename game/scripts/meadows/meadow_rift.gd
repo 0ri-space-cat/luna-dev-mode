@@ -33,12 +33,14 @@ var _affected_bursts:Dictionary={}
 var _hud_bursts:Dictionary={}
 var _hud_last_pulse:Dictionary={}
 var _hack_panels:Array[Dictionary]=[]
-var prism_echo:Dictionary={}
-var prism_echo_remaining:=0.0
+const HACK_ECHO_HUES:=[.0,.07,.15,.31,.50,.61,.74,.85]
+var _hack_echo_next_color:=0
+const PRISM_PULSE_SECONDS:=0.5
+const PRISM_TWITCH_UV:=Vector2(.009,.012)
 var _last_pulse:Dictionary={}
 var _head_inside:={}
 var _lean_owner:Node2D
-var _lean_angle:=0.
+var _dip_frame: int = -1
 var _dip_id:=""
 var _dip_phase:=""
 var _dip_side:=0.
@@ -167,8 +169,6 @@ static func valid_state(raw:Variant,ids:Dictionary,rifts:Dictionary,available:Ar
 
 func restore(raw:Dictionary)->void:
 	_cancel_dip()
-	prism_echo.clear()
-	prism_echo_remaining=0.
 	_clear_hack_panels()
 	_clear_book()
 	for glitch in _bursts.values():glitch.clear()
@@ -185,8 +185,6 @@ func restore(raw:Dictionary)->void:
 		row.delay=float(row.delay)
 		row.original_size=float(row.original_size)
 		states[key]=row
-	var prism_state:Dictionary=states.get(tool_key("prism"),{}).get("sequence",{})
-	if not prism_state.is_empty() and not held_source("prism").is_empty():world._prism_zoom_target=float(prism_state.owned)
 	_head_inside.clear()
 	# Restore the true present contact without generating a new exposure.
 	if is_instance_valid(world.actor):_head_inside[world.actor.entity_id]=not _head_rift(world.actor).is_empty()
@@ -216,7 +214,9 @@ func _head_rift(body:Body)->String:
 	if not is_instance_valid(body) or body.record.category!="player" or body.stowed or not body.get_parameter("alive") or body.ghost_phased or body.vortex_captured or body.is_attached() or body.has_passenger():return ""
 	var art:Sprite2D=world.moon._sprite if body==world.actor else world._visual_for_target(body.entity_id)
 	if not is_instance_valid(art) or art.texture==null:return ""
-	var head:Vector2=world.layer.to_local(Sockets.art_pin(art,"rift_head",HEAD_UV))
+	var pin:Vector2=Sockets.art_pin(art,"rift_head",HEAD_UV)
+	if body==world.actor and dip_busy() and _dip_frame>=0:pin=world.moon.peek_pin(_dip_frame,_dip_side,body.motion.elevation)
+	var head:Vector2=world.layer.to_local(pin)
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
 		if body.location_id!=spec.location or not spec.footprint.grow_individual(60.*body.body_size,0.,60.*body.body_size,0.).has_point(body.position):continue
@@ -465,11 +465,6 @@ func _finish_scene(id:String,row:Dictionary)->void:
 		if world.world_clock.affects_luna:world.world_clock.affects_luna=bool(seq.get("luna",false))
 	elif id=="camera" and world.utility_artifacts.camera_locked==bool(seq.owned):
 		if world.utility_artifacts.camera_locked!=bool(seq.base):world.utility_artifacts._toggle_camera_effect()
-	elif id=="prism":
-		if is_equal_approx(world._prism_zoom_target,float(seq.owned)):world._prism_zoom_target=float(seq.base)
-		prism_echo.clear()
-		prism_echo_remaining=0.
-		if not world._pane_motion.dragging:world._pane_motion.release()
 	row.erase("sequence")
 
 func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
@@ -533,24 +528,18 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 			seq.owned=float(u.camera_locked)
 			delay=lerpf(.82,1.08,_rand(row))
 		"prism":
-			if world._pane_motion.dragging:return false
+			# A fixed optical center, little registration twitches, three
+			# half-second pulses with a real rest between. No zoom lease.
+			if not source.get("held",false) and source.get("in_flight",false):return false
 			if phase==5:
 				_finish_scene(id,row)
 				return true
-			# Jump between alternating sides of the real optical pane.
-			var left:=phase%2==0
-			var uv:=Vector2(lerpf(.23,.36,_rand(row)) if left else lerpf(.66,.79,_rand(row)),lerpf(.24,.77,_rand(row)))
+			var directions:=[Vector2.LEFT,Vector2(1.,-.6),Vector2(.25,1.)]
+			var dir:Vector2=directions[int(phase/2.)] if phase%2==0 else Vector2.ZERO
+			var uv:=Vector2(.50,.52)+dir*PRISM_TWITCH_UV*lerpf(.72,1.,_rand(row))
 			seq.uv=[uv.x,uv.y]
-			var base:float=seq.base
-			var zoom:=clampf(base*lerpf(.70,.86,_rand(row)) if left else base*lerpf(1.15,1.40,_rand(row)),world.PRISM_ZOOM_MIN,world.PRISM_ZOOM_MAX)
-			if left and base<=world.PRISM_ZOOM_MIN+.04:zoom=clampf(base*1.12,world.PRISM_ZOOM_MIN,world.PRISM_ZOOM_MAX)
-			seq.owned=zoom
-			if source.get("held",false):world._prism_zoom_target=zoom
-			else:
-				prism_echo=source.duplicate()
-				prism_echo.zoom=lerpf(.35,.47,_rand(row)) if left else lerpf(.52,.65,_rand(row))
-				prism_echo_remaining=1.3
-			delay=lerpf(.24,.35,_rand(row))
+			seq.owned=seq.base
+			delay=PRISM_PULSE_SECONDS if phase%2==0 else lerpf(.55,.82,_rand(row))
 		"laptop":
 			changed=_notebook_chaos(row,source,(int(seq.base)+phase)%4)
 			delay=lerpf(.45,.72,_rand(row))
@@ -605,11 +594,33 @@ func _scene_pulse(id:String,row:Dictionary,source:Dictionary)->bool:
 		row.delay=delay
 	return changed
 
-func prism_scene_center()->Vector2:
+# Pulse phase comes from the same saved world-time sequence and delay.
+# An inactive inventory slot or airborne/remote prism never reveals text.
+func prism_pulse_progress()->float:
 	var row:Dictionary=states.get(tool_key("prism"),{})
 	var seq:Dictionary=row.get("sequence",{})
-	if seq.is_empty() or not _scene_available("prism"):return Vector2.INF
-	return Vector2(seq.uv[0],seq.uv[1])
+	if seq.is_empty() or int(seq.step)%2==0 or float(row.remaining)<=0.:return -1.
+	if row.delay<=0. or row.delay>PRISM_PULSE_SECONDS:return -1.
+	if held_source("prism").is_empty() and ground_source("prism").is_empty():return -1.
+	return clampf(1.-float(row.delay)/PRISM_PULSE_SECONDS,0.,1.)
+
+func prism_scene_center()->Vector2:
+	var progress:=prism_pulse_progress()
+	if progress<0. or held_source("prism").is_empty():return Vector2.INF
+	var seq:Dictionary=states[tool_key("prism")].sequence
+	var delta:=Vector2(seq.uv[0],seq.uv[1])-Vector2(.50,.52)
+	# Discrete little steps around the current center, returning to it;
+	# never mutate the pane's drag target or camera.
+	var beats:=[0.,1.,.55,0.,-.35,.4,.18,0.]
+	return Vector2(.50,.52)+delta*beats[mini(7,floori(progress*8.))]
+
+func prism_ground_pulse()->Dictionary:
+	var progress:=prism_pulse_progress()
+	if progress<0.:return {}
+	var source:=ground_source("prism")
+	if source.is_empty():return {}
+	source.progress=progress
+	return source
 
 func compass_field(point:Vector2=Vector2.INF,height:=0.)->bool:
 	var row:Dictionary=states.get(tool_key("compass"),{})
@@ -764,7 +775,7 @@ func _tool_pulse(id:String,row:Dictionary)->bool:
 	var independent:bool=id in ["compass","hourglass","gravity-gun","camera","prism","bestiary","mia-lab","wand","wand-copy","remote","laptop","catalog","scanner","stamp","flute"]
 	if not world.player_is_present() or not world._profile_quiet(false,false,false,false,independent) or world.history_jump_pending or world.actor.stowed or not world.actor.get_parameter("alive") or world.hud.map_large or world.hud.catalog_open:return false
 	if world.utility_artifacts.has_window() or world.luna_door.running() or (is_instance_valid(world.notebook) and world.notebook.has_focus_mode()):return false
-	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","prism","catalog","laptop","wand","wand-copy","scanner","stamp","flute","remote","mia-lab"])
+	var source:=ground_source(id,id in ["compass","gravity-gun","hourglass","camera","catalog","laptop","wand","wand-copy","scanner","stamp","flute","remote","mia-lab"])
 	# Physical ground emitters keep acting during a jump and a normal open
 	# bag; only a true modal/transaction or a different screen prevents them.
 	if not source.is_empty():return _ground_pulse(id,row,source)
@@ -1110,7 +1121,9 @@ func _show_hack_panel(body:Body,field:Dictionary,before:float,after:float,slot:i
 	var panel:=Editor.new()
 	world.editor.get_parent().add_child(panel)
 	var title:String=body.record.display_name
-	panel.open_target(body.entity_id,{"title":title,"subtitle":"%.2f → %.2f"%[before,after],"portrait":art.texture,"tabs":{"Физика":[field]},"rift_preview":true},Vector2.ZERO,world.get_viewport_rect().size)
+	var hue:float=HACK_ECHO_HUES[_hack_echo_next_color]
+	_hack_echo_next_color=(_hack_echo_next_color+1)%HACK_ECHO_HUES.size()
+	panel.open_target(body.entity_id,{"rift_echo_hue":hue,"title":title,"subtitle":"%.2f → %.2f"%[before,after],"portrait":art.texture,"tabs":{"Физика":[field]},"rift_preview":true},Vector2.ZERO,world.get_viewport_rect().size)
 	panel.scale=Vector2.ONE*.5
 	# This is a brief opaque echo, not a fading copy of the live editor.
 	panel.z_index=8
@@ -1129,6 +1142,11 @@ func _clear_hack_panels()->void:
 func _present_hack_panels(dt:float)->void:
 	var occupied:Array[Rect2]=[]
 	var targets:Array[Rect2]=[]
+	# The world actor is not a corrupted-wand target, but small cards
+	# should not obscure her face merely because another body is nearby.
+	if not _hack_panels.is_empty() and _visible_art(world.moon._sprite):
+		var hero:Sprite2D=world.moon._sprite
+		targets.append(hero.get_global_transform_with_canvas()*Sockets.visible_bounds(hero))
 	for entry:Dictionary in _hack_panels:
 		var art:Sprite2D=world._visual_for_target(entry.id)
 		if is_instance_valid(art) and art.is_visible_in_tree() and art.texture!=null:targets.append(art.get_global_transform_with_canvas()*Sockets.visible_bounds(art))
@@ -1215,14 +1233,12 @@ func _gravity_wave(row:Dictionary,source:Dictionary={},spread:=false)->bool:
 			fired=true
 	return fired
 
-# A deliberate head dip is a local player-only gesture. Feet stay on the
-# same ordinary physical support; the rotated real head socket must enter
-# the tear. Holding a direction briefly means leaning, not walking through.
+# E initiates an authored braced peek; locomotion alone never does.
 func dip_busy()->bool:return not _dip_phase.is_empty()
 
 func _cancel_dip()->void:
-	if is_instance_valid(_lean_owner) and is_equal_approx(_lean_owner.rotation,_lean_angle):_lean_owner.rotation=0.
-	_lean_angle=0.
+	if is_instance_valid(_lean_owner):_lean_owner.set_braced_peek(-1,_dip_side,world.actor.motion.elevation if is_instance_valid(world.actor) else 0.)
+	_dip_frame=-1
 	_lean_owner=null
 	_dip_id=""
 	_dip_phase=""
@@ -1232,68 +1248,68 @@ func _dip_valid(body:Body)->bool:
 	return _body_available(body) and body==world.actor and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not world.utility_artifacts.pull_held() and world._can_use_scene_controls() and not world.hud.bag_open
 
 func filter_head_dip(body:Body,intended:Vector2)->Vector2:
-	if dip_busy():
-		var spec:Dictionary=geometry.get(_dip_id,{})
-		if spec.is_empty() or not _dip_valid(body) or body.location_id!=spec.location or body.position.distance_to(_dip_origin)>12. or intended.x*_dip_side<-.15:
-			_cancel_dip()
-			return intended
-		return Vector2.ZERO
-	if _dip_retry>0. or geometry.is_empty() or not _dip_valid(body) or contaminated(body.entity_id) or absf(intended.x)<.45 or absf(intended.y)>absf(intended.x)*.7:return intended
+	if not dip_busy():return intended
+	var spec:Dictionary=geometry.get(_dip_id,{})
+	if spec.is_empty() or not _dip_valid(body) or body.location_id!=spec.location or body.position.distance_to(_dip_origin)>12. or intended.x*_dip_side<-.15:
+		_cancel_dip()
+		return intended
+	return Vector2.ZERO
+
+func interact_head_dip()->bool:
+	var body:Body=world.actor
+	if dip_busy():return true
+	if _dip_retry>0. or geometry.is_empty() or not _dip_valid(body) or contaminated(body.entity_id):return false
 	var visual:Node2D=world.moon
-	if not is_zero_approx(visual.rotation):return intended
+	if not is_zero_approx(visual.rotation):return false
+	var best:float=INF
+	var target:=""
+	var side:=0.
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
 		if body.location_id!=spec.location or absf(body.position.y-spec.point.y)>spec.depth:continue
 		var dx:float=spec.point.x-body.position.x
-		# Normal-sized Luna can bow her head in from well outside the tear.
-		# Smaller or larger bodies use the same physical reach, not a fixed tween.
-		if dx*intended.x<=0. or absf(dx)>spec.width*.31+60.*body.body_size or absf(dx)<spec.width*.33:continue
-		var art:Sprite2D=visual._sprite
-		if not is_instance_valid(art) or art.texture==null:continue
-		var local_head:=visual.to_local(Sockets.art_pin(art,"rift_head",HEAD_UV))
-		var possible:=false
-		for tilt in [.20,.30,.40,.50,.60]:
-			var local_pose:=Transform2D(signf(dx)*tilt,visual.scale,0.,visual.position)
-			var head:Vector2=world.layer.to_local(visual.get_parent().to_global(local_pose*local_head))
-			if Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):possible=true;break
-		if not possible:continue
-		_dip_id=id
-		_dip_side=signf(dx)
-		_dip_origin=body.position
-		_dip_phase="LEAN"
-		_dip_timer=0.
-		_lean_owner=visual
-		world.moon.direction=&"east" if dx>0. else &"west"
-		return Vector2.ZERO
-	return intended
+		if absf(dx)<spec.width*.33 or absf(dx)>spec.width*.31+95.*body.body_size:continue
+		# The final drawn head actually overlaps the projected aperture; E does not teleport feet.
+		var head:Vector2=world.layer.to_local(visual.peek_pin(3,signf(dx),body.motion.elevation))
+		if not Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):continue
+		if absf(dx)<best:
+			best=absf(dx)
+			target=id
+			side=signf(dx)
+	if target.is_empty():return false
+	_dip_id=target
+	_dip_side=side
+	_dip_origin=body.position
+	_dip_phase="LEAN"
+	_dip_timer=0.
+	_lean_owner=visual
+	_dip_frame=0
+	visual.set_braced_peek(0,side,body.motion.elevation)
+	return true
 
 func _update_head_lean(dt:float)->void:
 	if not dip_busy():return
 	var body:Body=world.actor
 	var visual:Node2D=world.moon
-	if not _dip_valid(body) or visual!=_lean_owner or body.position.distance_to(_dip_origin)>12. or not is_equal_approx(visual.rotation,_lean_angle):
+	if not _dip_valid(body) or visual!=_lean_owner or body.position.distance_to(_dip_origin)>12.:
 		_cancel_dip()
 		return
 	_dip_timer+=dt
 	match _dip_phase:
 		"LEAN":
-			_lean_angle=move_toward(_lean_angle,_dip_side*.60,dt*1.95)
-			visual.rotation=_lean_angle
-			if _head_rift(body)==_dip_id:
-				_dip_phase="HOLD"
-				_dip_timer=0.
-			elif _dip_timer>.48:
-				_dip_retry=.75 # Let continued walking proceed after an unreachable pose.
-				_dip_phase="RETURN"
+			_dip_frame=clampi(1+floori(_dip_timer/.095),1,3)
+			visual.set_braced_peek(_dip_frame,_dip_side,body.motion.elevation)
+			if _dip_frame==3:
+				_dip_phase="HOLD" if _head_rift(body)==_dip_id else "RETURN"
 				_dip_timer=0.
 		"HOLD":
 			if _dip_timer>=.30 or _head_rift(body)!=_dip_id:
 				_dip_phase="RETURN"
 				_dip_timer=0.
 		"RETURN":
-			_lean_angle=move_toward(_lean_angle,0.,dt*2.7)
-			visual.rotation=_lean_angle
-			if is_zero_approx(_lean_angle):_cancel_dip()
+			_dip_frame=maxi(0,2-floori(_dip_timer/.080))
+			visual.set_braced_peek(_dip_frame,_dip_side,body.motion.elevation)
+			if _dip_frame==0:_cancel_dip()
 
 func tick(dt:float)->void:
 	if geometry.is_empty() and states.is_empty() and puddles.rows.is_empty():return
@@ -1308,7 +1324,7 @@ func tick(dt:float)->void:
 		_dip_retry=maxf(0.,_dip_retry-personal)
 		_update_head_lean(personal)
 		var head:=_head_rift(world.actor)
-		if not head.is_empty() and not bool(_head_inside.get(id,false)):
+		if dip_busy() and _dip_phase=="HOLD" and not head.is_empty() and not contaminated(id):
 			_add(body_key(id),"luna",head,float(world.actor.get_parameter("size")))
 		_head_inside[id]=not head.is_empty()
 		observe_drag()
@@ -1442,7 +1458,9 @@ func _present_dip_depth(id:String,root:Node2D)->void:
 		var sprite:Sprite2D=world.moon._sprite
 		if is_instance_valid(sprite) and sprite.texture!=null:
 			var bounds:=Sockets.visible_bounds(sprite)
-			var neck_point:=root.to_local(sprite.to_global(bounds.position+bounds.size*Vector2(.5,.47)))
+			var neck_global:=sprite.to_global(bounds.position+bounds.size*Vector2(.5,.47))
+			if id==_dip_id and _dip_frame>=0:neck_global=world.moon.peek_pin(_dip_frame,_dip_side,actor.motion.elevation,true)
+			var neck_point:=root.to_local(neck_global)
 			neck=neck_point.y
 			dip=true
 	for i in 3:
@@ -1463,13 +1481,6 @@ func _present_dip_depth(id:String,root:Node2D)->void:
 			behind.show()
 
 func present(dt:float)->void:
-	var prism_state:Dictionary=states.get(tool_key("prism"),{}).get("sequence",{})
-	var optical:=ground_source("prism",true) if not prism_state.is_empty() else {}
-	if not optical.is_empty():
-		prism_echo=optical
-		prism_echo.zoom=clampf(.46*float(prism_state.owned)/float(prism_state.base),.34,.66)
-		prism_echo_remaining=1.3
-	else:prism_echo_remaining=maxf(0.,prism_echo_remaining-dt)
 	_present_hack_panels(dt)
 	_present_book(dt)
 	if geometry.is_empty() and states.is_empty() and _bursts.is_empty() and _hud_bursts.is_empty():return
@@ -1506,7 +1517,8 @@ func present(dt:float)->void:
 		elif row.kind=="tool":
 			var tool:=key.trim_prefix(TOOL_PREFIX)
 			if tool in ["wand","wand-copy"] or not world.tool_is_carried(tool):art=_tool_art(tool)
-		if world.pause_world.mode.is_empty() and _visible_art(art):_state_burst(key,art,row)
+		if world.pause_world.mode.is_empty() and _visible_art(art):
+			if key!=tool_key("prism") or not prism_ground_pulse().is_empty():_state_burst(key,art,row)
 	for key:String in _bursts.keys():
 		var burst:Glitch=_bursts[key]
 		if burst.duration>0. or burst._warm_frames>0:

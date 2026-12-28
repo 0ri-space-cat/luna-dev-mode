@@ -1,6 +1,6 @@
 extends SceneTree
 # Standard F6 location catalog, no --qa-rift switch. Real E gate and
-# deliberate directional input, with foot and actual head-socket assertions.
+# deliberate E interaction, with foot and actual head-socket assertions.
 const Session=preload("res://scenes/meadows/meadow_session.tscn")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const Controls=preload("res://ui/meadows_slice/meadow_controls.gd")
@@ -63,37 +63,42 @@ func _test():
 	await frames(.5)
 	w.set_test_input(Vector2.ZERO)
 	assert(not w.rift.contaminated(id) and not w.rift.dip_busy())
-	# Abort a deliberate preparation from the opposite side when player moves away.
+	# Walking near the aperture never starts the authored interaction.
 	place(Vector2(5325,420))
 	await frames(.1)
 	w.set_test_input(Vector2.LEFT)
-	for i in hz*2:
-		await physics_frame
-		if w.rift.dip_busy():break
+	await frames(.10)
+	w.set_test_input(Vector2.ZERO)
+	assert(not w.rift.dip_busy() and not w.rift.contaminated(id))
+	place(Vector2(5325,420))
+	await frames(.1)
+	interact()
 	assert(w.rift.dip_busy() and not w.rift.contaminated(id))
 	w.set_test_input(Vector2.RIGHT)
 	await frames(.12)
 	assert(not w.rift.dip_busy() and not w.rift.contaminated(id))
-	# Approach again: lean head into genuine polygon while foot stays out.
+	# Press the real interaction key; no movement while approaching.
+	w.set_test_input(Vector2.ZERO)
 	place(Vector2(5175,420))
 	await frames(.1)
-	w.set_test_input(Vector2.RIGHT)
-	var planted:=Vector2.INF
+	var planted:Vector2=hero.position
+	interact()
+	assert(w.rift.dip_busy(),"E at genuine reach")
 	var leaned:=false
 	for i in hz*3:
 		await physics_frame
-		if w.rift.dip_busy() and not planted.is_finite():planted=hero.position
+		assert(is_zero_approx(w.moon.rotation))
 		if w.rift._dip_phase=="HOLD":
 			leaned=true
+			assert(w.moon.peek_frame==3 and w.moon.visual_state=="braced_peek")
 			assert(w.rift._head_rift(hero)=="SANDBOX_RIFT")
 			assert(absf(hero.position.x-5250.)>35.0,str(hero.position))
 			assert(planted.distance_to(hero.position)<12.)
 			assert(w.rift.contaminated(id))
 			break
 	assert(leaned,"No actual planted head dip")
-	w.set_test_input(Vector2.ZERO)
-	await frames(.65)
-	assert(not w.rift.dip_busy() and is_zero_approx(w.moon.rotation))
+	await frames(.75)
+	assert(not w.rift.dip_busy() and w.moon.peek_frame<0 and is_zero_approx(w.moon.rotation))
 	assert(w.rift.contaminated(id))
 	# Avoid a random teleport while verifying genuine return gate.
 	w.rift.states[key].delay=5.

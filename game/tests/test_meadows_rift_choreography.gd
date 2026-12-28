@@ -123,20 +123,24 @@ func _test():
 	arm("prism",814)
 	var centers:Array[float]=[]
 	var zooms:Dictionary={}
+	var real_zoom:float=w._prism_zoom_target
+	var point:Vector2=w._showcase_ground["prism"].point
 	previous=0
-	for i in hz*3:
+	for i in hz*4:
 		await physics_frame
 		var seq:Dictionary=w.rift.states[Rift.tool_key("prism")].get("sequence",{})
 		var step:int=seq.get("step",0)
 		if step!=previous:
 			if step==0:break
-			centers.append(w.rift.prism_scene_center().x)
+			centers.append(float(seq.uv[0]))
 			zooms[seq.owned]=true
 			previous=step
-	assert(centers.size()==5 and centers[0]<.5 and centers[1]>.5 and centers[2]<.5 and centers[3]>.5 and zooms.size()>=2,str([centers,zooms]))
+		assert(w._showcase_ground["prism"].point.distance_to(point)<.1)
+		assert(w._prism_zoom_target==real_zoom and not w._prism_glass.visible)
+	assert(centers.size()==5 and centers[0]<.5 and centers[1]==.5 and centers[2]>.5 and centers[3]==.5 and zooms.size()==1,str([centers,zooms]))
 	print("CLIP_END prism ",Engine.get_process_frames())
 	print("DIRECTED PRISM ",centers)
-	print("PASS F6 CHOREOGRAPHY: physical lift/fall twice, pull/throw/pull, slow-fast four phases, camera toggles, moving optical aperture")
+	print("PASS F6 CHOREOGRAPHY: physical lift/fall twice, pull/throw/pull, slow-fast four phases, camera toggles, fixed prism with small optical registration")
 	host.queue_free()
 	await process_frame
 	quit()

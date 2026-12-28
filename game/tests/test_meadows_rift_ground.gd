@@ -114,7 +114,7 @@ func pulse(id:String,limit:=7.):
 	await process_frame
 	assert(w.rift.actions.get(k,0)>count,"No physical ground pulse: "+id)
 	assert(w.pause_world.mode.is_empty() and not w.editor.visible and not w.utility_artifacts.has_window(),id)
-	w.rift.states[k].delay=5.
+	if id!="prism":w.rift.states[k].delay=5.
 	print("GROUND ACTION ",id," FRAME ",Engine.get_process_frames())
 func setup_tool(id:String):
 	await dip(id)
@@ -195,7 +195,7 @@ func _test():
 	await setup_tool("prism")
 	await pulse("prism")
 	await frames(.18)
-	assert(w._prism_glass.visible and not w.prism_held())
+	assert(not w._prism_glass.visible and not w.prism_held() and not w.rift.prism_ground_pulse().is_empty())
 	await pick("prism")
 	await setup_tool("remote")
 	await pulse("remote")

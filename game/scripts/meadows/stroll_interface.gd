@@ -1366,43 +1366,39 @@ func _sync_prism_inscriptions(dt: float) -> void:
 	if not is_instance_valid(actor) or not is_instance_valid(_prism_inscriptions):
 		return
 	var held := prism_held()
-	var echo:Dictionary=rift.prism_echo if is_instance_valid(rift) and rift.prism_echo_remaining>0. and not held and rift.source_live(rift.prism_echo) else {}
-	var scene_center:Vector2=rift.prism_scene_center() if is_instance_valid(rift) else Vector2.INF
-	var active := held or not echo.is_empty()
-	var reading := active and observer.luna_eyes_open
-	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if active else 0.0
-	_prism_glass.visible = active
-	if active:
+	var echo:Dictionary=rift.prism_ground_pulse() if is_instance_valid(rift) and not held else {}
+	var reading := held and observer.luna_eyes_open
+	_glass_strength = move_toward(_glass_strength, 1.0, dt / PrismInscription.LENS_OPEN_SECONDS) if held else 0.0
+	_prism_glass.visible = held
+	if held:
 		if not _can_use_scene_controls() or hud.catalog_open:
 			_pane_motion.release()
-		if held and scene_center.is_finite() and not _pane_motion.dragging:_pane_motion._target=scene_center
 		_pane_motion.advance(dt)
 		_prism_zoom = move_toward(_prism_zoom, _prism_zoom_target, dt * 7.0)
-		_prism_glass.material.set_shader_parameter(&"lens_strength", smoothstep(0.0,1.0,_glass_strength))
-		_prism_glass.material.set_shader_parameter(&"lens_zoom", _prism_zoom)
-		_prism_glass.material.set_shader_parameter(&"lens_center", _pane_motion.center)
-		_prism_glass.material.set_shader_parameter(&"lens_tilt", _pane_motion.tilt)
 	else:
 		_pane_motion.reset()
 	var lens_center:=_pane_motion.center
 	var lens_tilt:=_pane_motion.tilt
 	var lens_zoom:=_prism_zoom
-	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
-	if not echo.is_empty():
-		lens_center=get_viewport().get_canvas_transform()*(Vector2(echo.point)-Vector2(0,echo.height+30.))/get_viewport_rect().size
-		if scene_center.is_finite():lens_center=scene_center
-		lens_zoom=echo.zoom
-		lens_tilt=0.
-		from=Vector3(echo.point.x,echo.point.y,echo.height+16.)
-		_prism_glass.material.set_shader_parameter(&"lens_center",lens_center)
+	var scene_center:Vector2=rift.prism_scene_center() if held and is_instance_valid(rift) else Vector2.INF
+	if scene_center.is_finite() and not _pane_motion.dragging:lens_center+=scene_center-PrismPaneMotion.REST
+	if held:
+		_prism_glass.material.set_shader_parameter(&"lens_strength", smoothstep(0.0,1.0,_glass_strength))
 		_prism_glass.material.set_shader_parameter(&"lens_zoom",lens_zoom)
+		_prism_glass.material.set_shader_parameter(&"lens_center",lens_center)
 		_prism_glass.material.set_shader_parameter(&"lens_tilt",lens_tilt)
-		_prism_glass.material.set_shader_parameter(&"lens_strength",.83*smoothstep(0.,.20,rift.prism_echo_remaining)*smoothstep(0.,1.,_glass_strength))
+	var from := Vector3(actor.global_position.x, actor.global_position.y, actor.motion.elevation + 16.0)
+	# Only authored Prism inscriptions, not monoliths, hidden ecology, dark
+	# music or Underlayer. The whole visible room blinks without optical UI.
 	for child in _prism_inscriptions.get_children():
 		var sign := child as PrismInscription
-		if sign != null:
-			sign.present(reading, reading and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),
-				lens_zoom,lens_center,lens_tilt)
+		if sign == null:continue
+		if not echo.is_empty() and observer.luna_eyes_open and _entity_location(Vector2(sign.sight_point().x,sign.sight_point().y))==echo.location and get_viewport_rect().grow(10.).has_point(get_viewport().get_canvas_transform()*sign.global_position):
+			var origin:=Vector3(echo.point.x,echo.point.y,echo.height+16.)
+			if ElevationBody.segment_clears_walls(origin,sign.sight_point(),_walls):
+				sign.present_rift(float(echo.progress))
+				continue
+		sign.present(reading, reading and ElevationBody.segment_clears_walls(from, sign.sight_point(), _walls),lens_zoom,lens_center,lens_tilt)
 
 
 func _sync_dark_music_inscriptions(dt: float, available := true) -> void:
@@ -2269,6 +2265,9 @@ func _input(event: InputEvent) -> void:
 					return
 				if not _selected_pocket() and is_instance_valid(luna_door) and luna_door.addresses.owns_near() and luna_door._available():
 					luna_door.addresses.use(luna_door.addresses.nearest())
+					get_viewport().set_input_as_handled()
+					return
+				if not _selected_pocket() and rift.interact_head_dip():
 					get_viewport().set_input_as_handled()
 					return
 				if not _selected_pocket() and _use_authored_spatial_gate():

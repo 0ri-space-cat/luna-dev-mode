@@ -18,6 +18,50 @@ const FOX_PALM_FOOT := Vector2(649,1158)
 const FOX_PALM_GRIP := Vector2(632,658)
 const FOX_PALM_SCALE := 228.0 / 1080.0
 
+# Drawn window/rift interaction, using one planted ground pivot.
+const PEEK_BANK := BANK + "interactions/braced_peek/"
+const PEEK_HEAD := [Vector2(185,80),Vector2(205,75),Vector2(214,74),Vector2(255,88)]
+const PEEK_NECK := [Vector2(171,104),Vector2(179,103),Vector2(189,102),Vector2(243,113)]
+var peek_frame := -1
+var peek_facing := &"east"
+var _peek_cels: Dictionary = {}
+
+func peek_pin(frame:int,side:float,lift:float,neck:=false)->Vector2:
+	var pixels:Vector2=(PEEK_NECK if neck else PEEK_HEAD)[clampi(frame,0,3)]
+	if side<0.:pixels.x=304.-pixels.x
+	var heading:StringName=&"east" if side>0. else &"west"
+	var scale_px:=IDLE_HEIGHT_WORLD/280.0*_pose_scale(heading,"idle",0)*body_visual_size
+	return to_global((pixels-Vector2(152,280))*Vector2(scale_px,scale_px*body_squeeze_ratio)-Vector2(0,lift))
+
+func set_braced_peek(frame:int,side:float,lift:float)->void:
+	peek_frame=frame
+	if frame<0:
+		show_pose(Vector2.ZERO,0.,false,lift)
+		return
+	peek_facing=&"east" if side>0. else &"west"
+	direction=peek_facing
+	_locomotion_direction=direction
+	_landing_time=0.
+	_apply_braced_peek(lift)
+
+func _apply_braced_peek(lift:float)->void:
+	var name: String="%s_%02d"%[peek_facing,peek_frame]
+	if not _peek_cels.has(name):_peek_cels[name]=load(PEEK_BANK+"peek_"+name+".png")
+	_cel=_peek_cels[name]
+	sprite_idle_direction=peek_facing
+	visual_scale_factor=_pose_scale(peek_facing,"idle",0)
+	_anchor=Vector2(152,280)
+	flip_empty_motion_x=false
+	visual_state="braced_peek"
+	source_key=""
+	_sprite.material=palette.pose_material
+	_sprite.z_index=0
+	_hide_contact=false
+	palette.select("empty/idle/%s"%peek_facing,0)
+	_sync_sprite(lift)
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
+	_clear_lenses()
+
 const DIRECTIONS := [&"east", &"south_east", &"south", &"south_west", &"west", &"north_west", &"north", &"north_east"]
 const WORLD_PER_ATLAS_PIXEL := 1.38
 const IDLE_HEIGHT_WORLD := 228.0
@@ -224,6 +268,9 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 
 
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
+	if peek_frame>=0:
+		_apply_braced_peek(elevation)
+		return
 	# A brief aim pose may face the spell, but must not take over travel or idle.
 	if visual_state=="knockdown": queue_redraw()
 	if cast_pose_frame >= 0:

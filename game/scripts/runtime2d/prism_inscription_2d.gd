@@ -2,6 +2,7 @@ extends Node2D
 ## World-mounted, lens-only text. This node displays a parameter, it does not
 ## mutate it, register a console command, or reveal geometry.
 const Runes = preload("res://scripts/runtime2d/latin_runes_2d.gd")
+const RiftWave = preload("res://assets/meadows_slice/fx/silhouette_glitch.gdshader")
 const Lens = preload("res://assets/meadows_slice/fx/prism_rune_mask.gdshader")
 const PaneWindow = preload("res://assets/meadows_slice/fx/prism_lens_window.svg")
 const INK := Color.WHITE
@@ -13,6 +14,8 @@ const HALO_RADIUS := 0.82
 @export_range(0.35, 2.0, 0.05) var glyph_scale := 1.0
 var _encoded := ""
 var _age := 0.0
+var _rift_sprite:Sprite2D
+var _rift_active:=false
 
 
 func _ready() -> void:
@@ -33,6 +36,11 @@ func sight_point() -> Vector3:
 
 
 func present(lens_active: bool, unobstructed: bool, zoom: float, center: Vector2, tilt: float) -> void:
+	if _rift_active:
+		_rift_active=false
+		_rift_sprite.hide()
+		hide()
+		queue_redraw()
 	if lens_active and unobstructed:
 		material.set_shader_parameter(&"lens_zoom", zoom)
 		material.set_shader_parameter(&"lens_center", center)
@@ -47,13 +55,57 @@ func present(lens_active: bool, unobstructed: bool, zoom: float, center: Vector2
 	queue_redraw()
 
 
+# Same silhouette shader as the wand, using the identical authored rune
+# strokes rendered once into a small transparent texture. Independent of
+# the lens mask and deliberately not active on other hidden-layer nodes.
+func _prepare_rift_art()->void:
+	var size:=Vector2(ceilf(Runes.encoded_width(_encoded,glyph_scale))+8.,ceilf(14.*glyph_scale)+8.)
+	var capture:=SubViewport.new()
+	capture.size=Vector2i(size*2.)
+	capture.transparent_bg=true
+	capture.disable_3d=true
+	capture.world_2d=World2D.new()
+	capture.render_target_update_mode=SubViewport.UPDATE_ONCE
+	add_child(capture)
+	var glyphs:=Node2D.new()
+	glyphs.scale=Vector2.ONE*2.
+	glyphs.position=Vector2(8.,8.)
+	capture.add_child(glyphs)
+	glyphs.draw.connect(func():Runes.draw_encoded(glyphs,_encoded,Vector2.ZERO,INK,glyph_scale))
+	_rift_sprite=Sprite2D.new()
+	_rift_sprite.centered=false
+	_rift_sprite.position=Vector2(-Runes.encoded_width(_encoded,glyph_scale)*.5-4.,-14.*glyph_scale-4.)
+	_rift_sprite.scale=Vector2.ONE*.5
+	_rift_sprite.texture=capture.get_texture()
+	_rift_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	var wave:=ShaderMaterial.new()
+	wave.shader=RiftWave
+	wave.set_shader_parameter("sprite_tex",capture.get_texture())
+	wave.set_shader_parameter("layout",float(absi(parameter_id.hash())%160)+1.)
+	wave.set_shader_parameter("strength",.55)
+	_rift_sprite.material=wave
+	add_child(_rift_sprite)
+	_rift_sprite.hide()
+
+func present_rift(progress:float)->void:
+	if _encoded.is_empty():return
+	if not is_instance_valid(_rift_sprite):_prepare_rift_art()
+	if not _rift_active:
+		_rift_active=true
+		set_process(false)
+		show()
+		_rift_sprite.show()
+		queue_redraw()
+	# The same eight sharp cels fill the world-time half-second pulse.
+	_rift_sprite.material.set_shader_parameter("phase",(float(mini(7,floori(progress*8.)))+.5)/8.)
+
 func _process(delta: float) -> void:
 	_age += delta
 	queue_redraw()
 
 
 func _draw() -> void:
-	if _encoded.is_empty():
+	if _encoded.is_empty() or _rift_active:
 		return
 	var alpha := smoothstep(0.0, LENS_OPEN_SECONDS, _age)
 	var wobble := Vector2(sin(_age * 13.0) * 0.36, cos(_age * 18.0) * 0.28)

@@ -111,9 +111,15 @@ func _test():
 	var a:Node=w.actor
 	var id:String=a.entity_id
 	var original:float=a.get_parameter("size")
-	place(Vector2(5200,420))
+	place(Vector2(5175,420))
 	await frames(.1)
-	w.set_test_input(Vector2.RIGHT)
+	var interaction:=InputEventKey.new()
+	interaction.keycode=KEY_E
+	interaction.physical_keycode=KEY_E
+	interaction.pressed=true
+	w._input(interaction)
+	interaction.pressed=false
+	w._input(interaction)
 	for i in range(90):
 		await physics_frame
 		if w.rift.contaminated(id):break
@@ -189,7 +195,7 @@ func _test():
 	var right:Node=w.create_meadow_consumable("QA_FIELD_B","DONUT",Vector2(5220,370),0.)
 	assert(is_instance_valid(left) and is_instance_valid(right))
 	# Corrupted wand edits real ordinary world targets, and each visual
-	# echo is half-size, passive, translucent and never pauses simulation.
+	# echo is half-size, passive, opaque and never pauses simulation.
 	var original_fields:Array=[]
 	for b in [left,right]:
 		original_fields.append([b.get_parameter("size"),b.get_parameter("mass"),b.get_parameter("gravity_scale"),b.get_parameter("bounciness")])
@@ -205,9 +211,16 @@ func _test():
 	assert(w.rift._hack_panels.size()>0)
 	for echo:Dictionary in w.rift._hack_panels:
 		assert(echo.panel.scale==Vector2.ONE*.5 and echo.panel.modulate.a==1.0 and echo.panel.mouse_filter==Control.MOUSE_FILTER_IGNORE and echo.panel.process_mode==Node.PROCESS_MODE_DISABLED)
-	for echo:Dictionary in w.rift._hack_panels:echo.age=.80
+	var echo_hues:Dictionary={}
+	for echo:Dictionary in w.rift._hack_panels:
+		assert(float(echo.panel.echo_hue) in Rift.HACK_ECHO_HUES)
+		assert(not echo.panel.echo_hue in echo_hues.values())
+		echo_hues[echo.id]=echo.panel.echo_hue
+		echo.age=.80
+	assert(w.editor.echo_hue < 0.0)
+	assert(Rift.HACK_ECHO_HUES.size()==8)
 	w.rift._present_hack_panels(.01)
-	for echo:Dictionary in w.rift._hack_panels:assert(echo.panel.modulate.a==1.0)
+	for echo:Dictionary in w.rift._hack_panels:assert(echo.panel.modulate.a==1.0 and echo.panel.echo_hue==echo_hues[echo.id] and echo.panel._footer_material.get_shader_parameter("echo_hue")==echo_hues[echo.id])
 	w.rift._present_hack_panels(.25)
 	assert(w.rift._hack_panels.is_empty() and w.pause_world.mode.is_empty())
 	var changed_fields:=0

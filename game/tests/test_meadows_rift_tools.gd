@@ -120,7 +120,7 @@ func _test():
 	assert(w.hud.activate_tool("prism"))
 	var zoom:float=w._prism_zoom_target
 	await pulse("prism")
-	assert(zoom!=w._prism_zoom_target)
+	assert(zoom==w._prism_zoom_target,"Corruption must not change the real optical zoom")
 	assert(w.hud.activate_tool("laptop"))
 	var runs:int=w.notebook.runs
 	await pulse("laptop")

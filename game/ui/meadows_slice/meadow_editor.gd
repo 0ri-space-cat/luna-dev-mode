@@ -39,6 +39,8 @@ const DETAIL = preload("res://assets/meadows_slice/fx/hack_chrome_detail.gdshade
 const HALO_PAD := 12
 var _footer_material := ShaderMaterial.new()
 var _tab_material := ShaderMaterial.new()
+var _echo_detail_material := ShaderMaterial.new()
+var echo_hue := -1.0
 const TAB_ART = preload("res://assets/meadows_slice/ui/hack/tabs.png")
 const SWITCHES = preload("res://assets/meadows_slice/ui/hack/switches.png")
 const NUM_FRAME = preload("res://assets/meadows_slice/ui/hack/number.png")
@@ -111,6 +113,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_footer_material.shader = DETAIL
 	_tab_material.shader = DETAIL
+	_echo_detail_material.shader = DETAIL
 	_tab_material.set_shader_parameter("tab_art",true)
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
 	_row_focus_style = StyleBoxFlat.new()
@@ -149,6 +152,8 @@ func _texture(parent: Control, art: Texture2D, bounds: Rect2) -> TextureRect:
 		rect.material = _footer_material
 	elif source == TAB_ART:
 		rect.material = _tab_material
+	elif echo_hue >= 0.0 and source in [NUM_FRAME,TRACK,KNOB]:
+		rect.material = _echo_detail_material
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -202,6 +207,12 @@ static func editable_tabs(source: Dictionary) -> Dictionary:
 
 
 func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: Vector2) -> void:
+	echo_hue = float(spec.get("rift_echo_hue",-1.0)) if bool(spec.get("rift_preview",false)) else -1.0
+	for chrome_material:ShaderMaterial in [_footer_material,_tab_material,_echo_detail_material]:
+		chrome_material.set_shader_parameter("echo_hue",echo_hue)
+	# Only this node's baked edge/halo is drawn by _draw. Child portraits
+	# and text retain their own materials, so they cannot inherit the hue.
+	material = _footer_material if echo_hue >= 0.0 else null
 	validation_error = ""
 	id = target
 	_comment_speaker = str(spec.get("comment_speaker", "luna"))
