@@ -3,6 +3,7 @@ extends RefCounted
 ## F6 entities. No dynamic copies, fake animation or extra saved clock.
 const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const BreathField=preload("res://scripts/meadows/meadow_breath_field.gd")
 const Effect=preload("res://scripts/meadows/element_vfx.gd")
 const MAX_FORCE:=1200.
 const JET_HEIGHT:=145.
@@ -51,8 +52,15 @@ func _air_line(a:Vector3,b:Vector3)->bool:
 # Trace upstream to the physical face of the authored volume. Solid
 # geometry casts a wind shadow; the same path cannot be a shortcut
 # through a wall/ceiling. This query never samples a derived portal jet.
-func sample_field(spec:Dictionary,p:Vector3,scope:String)->Vector3:
+func sample_field(spec:Dictionary,p:Vector3,scope:String,exclude_source:String="")->Vector3:
 	if spec.location!=scope or not spec.bounds.has_point(_xy(p)) or p.z<spec.bottom or p.z>spec.top or _in_water(p):return Vector3.ZERO
+	var strength:=1.
+	var mouth:=Vector3.INF
+	if spec.has("breath"):
+		mouth=BreathField.source_mouth(world,spec,exclude_source)
+		if not mouth.is_finite():return Vector3.ZERO
+		strength=BreathField.strength(spec.breath,world.world_clock.precise_minute_of_day())
+		if strength<.000001:return Vector3.ZERO
 	var ray:Vector3=spec.force.normalized()
 	var b:Rect2=spec.bounds
 	var distance:=INF
@@ -65,12 +73,13 @@ func sample_field(spec:Dictionary,p:Vector3,scope:String)->Vector3:
 	if not is_finite(distance):return Vector3.ZERO
 	var source:=p-ray*maxf(0.,distance-.02)
 	if not _air_line(source,p):return Vector3.ZERO
-	return spec.force
+	if mouth.is_finite() and not _air_line(mouth,source):return Vector3.ZERO
+	return spec.force*strength
 
-func sample_at(p:Vector3,scope:String)->Vector3:
+func sample_at(p:Vector3,scope:String,exclude_source:String="")->Vector3:
 	var force:=Vector3.ZERO
 	for spec:Dictionary in by_location.get(scope,[]):
-		force+=sample_field(spec,p,scope)
+		force+=sample_field(spec,p,scope,exclude_source)
 	return force.limit_length(MAX_FORCE)
 
 # First floor-pair contract: descending real air enters the actual aperture,
@@ -127,7 +136,7 @@ func force_for(body:Body)->Vector3:
 	if not is_instance_valid(body) or body.stowed or body.ghost_phased or body.vortex_captured or body.is_attached() or body.has_meta(&"antimemetic_fixed") or body.has_meta(&"temporal_discrete") or not (body.get_parameter("alive") or body.get_parameter("pickable")) or body._current_water()!=null:return Vector3.ZERO
 	if body==world.actor and (world.bag_traveler.active() or world.white_void.active or world.black_void.active):return Vector3.ZERO
 	var point:=Vector3(body.position.x,body.position.y,body.motion.elevation+minf(body.body_height()*.45,12.))
-	var force:=sample_at(point,body.location_id)+_jet_force(point,body.location_id)
+	var force:=sample_at(point,body.location_id,body.entity_id)+_jet_force(point,body.location_id)
 	return force.limit_length(MAX_FORCE)
 
 func tick()->void:

@@ -999,7 +999,9 @@ func jump() -> void:
 
 
 func can_fall_asleep() -> bool:
-	return get_parameter("alive") and visible and not stowed and not vortex_captured \
+	# F6 physical hidden Emots do not stop being capable of sleep when
+	# the observer leaves. Other scene providers keep the old visible gate.
+	return get_parameter("alive") and (visible or (record.category=="emot" and has_meta(&"antimemetic_physical"))) and not stowed and not vortex_captured \
 		and not is_attached() and not has_passenger() \
 		and (motion.grounded or (can_swim() and _current_water() != null))
 

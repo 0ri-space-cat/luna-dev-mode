@@ -40,6 +40,7 @@ const BODY_SEPARATION:=26.0
 const ENTRY_CLEARANCE:=42.0
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 const EmotEcology=preload("res://scripts/meadows/meadow_antimemetic.gd")
+const BreathField=preload("res://scripts/meadows/meadow_breath_field.gd")
 const LampRound=preload("res://scripts/meadows/meadow_lamp_round.gd")
 const CarrierPresentation=preload("res://scripts/meadows/meadow_carrier_presentation.gd")
 const AUTHORED_FORMS:={"fox":"fox","turtle":"turtle","emot":"emot","antimemetic_monolith":"prop","donut":"food","rainbow_donut":"food","healing_potion":"drink","color_potion":"drink"}
@@ -179,7 +180,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		var winds:Variant=data.get("air_fields",[])
 		if not winds is Array or winds.size()>8 or prepared_air.size()+winds.size()>32 or (kind!="POLYGON" and not winds.is_empty()):return _fail("Invalid air fields "+id)
 		for wind in winds:
-			if not wind is Dictionary or not wind.keys().all(func(k):return k in ["id","bounds","bottom","top","force"]):return _fail("Invalid air field "+id)
+			if not wind is Dictionary or not wind.keys().all(func(k):return k in ["id","bounds","bottom","top","force","breath"]):return _fail("Invalid air field "+id)
 			var identity:Variant=wind.get("id")
 			var rect:=_rect(wind.get("bounds"))
 			var bottom:Variant=wind.get("bottom")
@@ -190,6 +191,10 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			var force:=Vector3(float(vector[0]),float(vector[1]),float(vector[2]))
 			if force.length()<1. or force.length()>1200.:return _fail("Invalid air strength "+identity)
 			prepared_air[identity]={"id":identity,"location":id,"bounds":rect,"bottom":float(bottom),"top":float(top),"force":force}
+			if wind.has("breath"):
+				var breath:=BreathField.prepare(wind.breath)
+				if breath.is_empty():return _fail("Invalid air breath "+identity)
+				prepared_air[identity].breath=breath
 		# Wind links use the same physical-identity transit lease as water,
 		# but admit only air-driven movement within an existing field.
 		var air_outlets:Variant=data.get("air_links",[])
@@ -393,6 +398,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			residents[spec.id]=spec
 		prepared[id]=region
 	if not LampRound.validate_catalog(residents):return _fail("Invalid physical lamp round")
+	if not BreathField.validate_catalog(prepared_air,residents):return _fail("Invalid physical air source")
 	if conditional_gate_ids.keys().any(func(g):return bridge_ids.has(g)):return _fail("Duplicate conditional geometry identity")
 	if conditional_gate_ids.size()>128 or conditional_gate_heights.size()>10:return _fail("Conditional barrier budget exceeded")
 	if bridge_ids.size()>ObservationSurfaces.LIMIT:return _fail("Too many authored observation supports")
