@@ -79,25 +79,31 @@ func _test():
 	assert(not w.rift.dip_busy() and not w.rift.contaminated(id))
 	# Press the real interaction key; no movement while approaching.
 	w.set_test_input(Vector2.ZERO)
-	place(Vector2(5175,420))
+	var sign_side:float=-1. if OS.get_environment("LUNA_PEEK_SIDE")=="west" else 1.
+	place(Vector2(5250.-75.*sign_side,420))
 	await frames(.1)
-	var planted:Vector2=hero.position
+	var planted:=Vector2.INF
 	interact()
 	assert(w.rift.dip_busy(),"E at genuine reach")
 	var leaned:=false
 	for i in hz*3:
 		await physics_frame
 		assert(is_zero_approx(w.moon.rotation))
+		if w.rift._dip_phase=="LEAN" and not planted.is_finite():planted=hero.position
+		if w.rift.dip_busy():assert(w.moon.direction==(&"east" if sign_side>0. else &"west"))
 		if w.rift._dip_phase=="HOLD":
 			leaned=true
 			assert(w.moon.peek_frame==3 and w.moon.visual_state=="braced_peek")
 			assert(w.rift._head_rift(hero)=="SANDBOX_RIFT")
 			assert(absf(hero.position.x-5250.)>35.0,str(hero.position))
-			assert(planted.distance_to(hero.position)<12.)
+			assert(planted.distance_to(hero.position)<3.)
+			var grip:Vector2=w.layer.to_local(w.moon.peek_grip(sign_side,hero.motion.elevation))
+			assert(absf(grip.x-w.rift._near_edge(w.rift.geometry["SANDBOX_RIFT"],grip.y,sign_side))<8.)
+			assert(w.rift._dip_noise>.9)
 			assert(w.rift.contaminated(id))
 			break
 	assert(leaned,"No actual planted head dip")
-	await frames(.75)
+	await frames(.85)
 	assert(not w.rift.dip_busy() and w.moon.peek_frame<0 and is_zero_approx(w.moon.rotation))
 	assert(w.rift.contaminated(id))
 	# Avoid a random teleport while verifying genuine return gate.

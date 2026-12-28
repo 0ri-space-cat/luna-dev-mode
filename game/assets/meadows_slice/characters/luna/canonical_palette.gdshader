@@ -147,6 +147,19 @@ float idle_falloff(vec2 p, vec2 c, vec2 radii) {
 uniform bool portal_floor_clip = false;
 uniform vec2 portal_center;
 uniform vec2 portal_radii;
+// A braced head enters the aperture as dissolving static, not behind a hard rectangle.
+uniform float peek_noise_amount = 0.0;
+uniform float peek_noise_side = 1.0;
+uniform vec4 peek_edge_y;
+uniform vec4 peek_edge_x;
+uniform float peek_neck_y = 0.0;
+uniform float peek_noise_tick = 0.0;
+float peek_hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float peek_edge_at(float y) {
+	if (y < peek_edge_y.y) return mix(peek_edge_x.x,peek_edge_x.y,clamp((y-peek_edge_y.x)/max(.01,peek_edge_y.y-peek_edge_y.x),0.0,1.0));
+	if (y < peek_edge_y.z) return mix(peek_edge_x.y,peek_edge_x.z,clamp((y-peek_edge_y.y)/max(.01,peek_edge_y.z-peek_edge_y.y),0.0,1.0));
+	return mix(peek_edge_x.z,peek_edge_x.w,clamp((y-peek_edge_y.z)/max(.01,peek_edge_y.w-peek_edge_y.z),0.0,1.0));
+}
 varying vec2 portal_world;
 
 void vertex() { VERTEX.y += lake_rise_offset;
@@ -277,4 +290,14 @@ void fragment() {
 	}
 	COLOR = hack_blocks(COLOR, native_sample_uv, native_sample_bounds);
 	COLOR = lake_water_occlusion(COLOR, portal_world.y);
+	if (peek_noise_amount > 0.0 && COLOR.a > 0.0) {
+		float depth = (portal_world.x - peek_edge_at(portal_world.y)) * peek_noise_side;
+		float cranial = 1.0-smoothstep(peek_neck_y-5.0,peek_neck_y+9.0,portal_world.y);
+		float grain = peek_hash(floor(portal_world/2.5)+vec2(floor(peek_noise_tick*15.0)*73.13));
+		float threshold = depth + 5.0*(grain-.5);
+		float whitening = cranial*peek_noise_amount*smoothstep(-8.0,8.0,threshold);
+		vec3 noise = vec3(.73+floor(grain*6.0)*.054);
+		COLOR.rgb = mix(COLOR.rgb,noise,whitening);
+		COLOR.a *= 1.0 - cranial*peek_noise_amount*smoothstep(2.0,20.0,threshold);
+	}
 }

@@ -154,6 +154,16 @@ func _test():
 			var panel:Control=echo.panel
 			assert(panel.modulate.a==1. and panel.scale==Vector2.ONE*.5 and panel.mouse_filter==Control.MOUSE_FILTER_IGNORE)
 			assert(not Rect2(panel.position,panel.size*panel.scale).intersects(face),"Small echo should avoid Luna’s face when space is available")
+			var title_labels:=0
+			for child in panel.get_children():
+				if child is Label and child.position.y<80.:
+					assert(child.get_theme_color("font_color")==Color.WHITE)
+					title_labels+=1
+			assert(title_labels>=3)
+			for item:ColorRect in panel._comment_rows:
+				assert(absf(item.color.h-hue)<.02,"Row must carry exactly the card hue")
+				assert(item.get_meta("caption").get_theme_color("font_color")==Color.WHITE)
+			assert(panel._echo_detail_material.get_shader_parameter("echo_detail"))
 			unique[hue]=true
 			hues[hue]=true
 		assert(w.editor.echo_hue==-1. and w.pause_world.mode.is_empty())

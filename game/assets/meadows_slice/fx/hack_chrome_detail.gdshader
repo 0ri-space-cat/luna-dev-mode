@@ -6,6 +6,7 @@ render_mode unshaded;
 uniform bool tab_art = false;
 // Only the half-size corrupted wand instance supplies this hue.
 uniform float echo_hue = -1.0;
+uniform bool echo_detail = false;
 varying vec4 tint;
 void vertex() { tint = COLOR; }
 vec3 rgb_to_hsv(vec3 c) {
@@ -42,17 +43,20 @@ void fragment() {
 	if (echo_hue >= 0.0) {
 		vec3 hsv = rgb_to_hsv(c.rgb);
 		float violet_mask = smoothstep(0.61, 0.68, hsv.x) * (1.0-smoothstep(0.86, 0.93, hsv.x)) * smoothstep(0.07, 0.22, hsv.y);
-		// Keep the saturated spectral colors distinct. In particular, orange
-		// and yellow must not be darkened into brown/khaki for white text.
+		// Rich but not fluorescent chrome. Warm hues keep their chroma:
+		// orange is copper-orange, yellow is sun-gold rather than beige.
 		float fill = smoothstep(0.31, 0.39, hsv.z) * (1.0 - smoothstep(0.50, 0.76, hsv.z));
-		float body_value = 0.72;
-		if (echo_hue > 0.04 && echo_hue < 0.20) body_value = 0.93;
-		if (echo_hue > 0.25 && echo_hue < 0.55) body_value = 0.80;
-		// The small baked save-button remains a dark, legible inset,
-		// not a pale block; the main card stays genuinely orange/yellow.
-		if (footer && px.x > 164.0 && px.x < 291.0) body_value = 0.46;
-		float shade = mix(hsv.z + 0.10 * (1.0-hsv.z), body_value + (hsv.z-0.43)*0.42, fill);
-		float saturation = clamp(mix(hsv.y, 0.89, fill), 0.0, 1.0);
+		float body_value = 0.69;
+		if (echo_hue > 0.04 && echo_hue < 0.20) body_value = 0.77;
+		if (echo_hue > 0.25 && echo_hue < 0.55) body_value = 0.67;
+		// A same-hue lower-contrast header keeps all tiny letters white.
+		if (!echo_detail && px.y > 24.0 && px.y < 78.0 && px.x > 75.0 && px.x < 260.0) {
+			body_value *= 1.0 - 0.13 * smoothstep(25.0,34.0,px.y) * (1.0-smoothstep(70.0,78.0,px.y));
+		}
+		if (echo_detail) body_value = 0.45;
+		if (footer && px.x > 164.0 && px.x < 291.0) body_value = 0.45;
+		float shade = mix(hsv.z + 0.04 * (1.0-hsv.z), body_value + (hsv.z-0.43)*0.38, fill);
+		float saturation = clamp(mix(hsv.y, 0.78, fill), 0.0, 1.0);
 		c.rgb = mix(c.rgb, hsv_to_rgb(vec3(echo_hue,saturation,clamp(shade,0.0,1.0))), violet_mask);
 	}
 	COLOR = c * tint;

@@ -33,7 +33,7 @@ var _affected_bursts:Dictionary={}
 var _hud_bursts:Dictionary={}
 var _hud_last_pulse:Dictionary={}
 var _hack_panels:Array[Dictionary]=[]
-const HACK_ECHO_HUES:=[.0,.075,.16,.31,.50,.61,.74,.87]
+const HACK_ECHO_HUES:=[.98,.065,.145,.37,.49,.61,.74,.87]
 var _hack_echo_next_color:=0
 const PRISM_PULSE_SECONDS:=0.5
 const PRISM_TWITCH_UV:=Vector2(.009,.012)
@@ -47,6 +47,10 @@ var _dip_side:=0.
 var _dip_timer:=0.
 var _dip_retry:=0.
 var _dip_origin:=Vector2.ZERO
+var _dip_anchor:=Vector2.ZERO
+var _dip_previous_distance:=INF
+var _dip_align_timer:=0.
+var _dip_noise:=0.
 var _drag_inside:=""
 var _drag_rift:=""
 var _clock:=0.0
@@ -219,7 +223,7 @@ func _head_rift(body:Body)->String:
 	var head:Vector2=world.layer.to_local(pin)
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
-		if body.location_id!=spec.location or not spec.footprint.grow_individual(60.*body.body_size,0.,60.*body.body_size,0.).has_point(body.position):continue
+		if body.location_id!=spec.location or not spec.footprint.grow_individual(108.*body.body_size,0.,108.*body.body_size,0.).has_point(body.position):continue
 		if Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):return id
 	return ""
 
@@ -1239,6 +1243,7 @@ func dip_busy()->bool:return not _dip_phase.is_empty()
 func _cancel_dip()->void:
 	if is_instance_valid(_lean_owner):_lean_owner.set_braced_peek(-1,_dip_side,world.actor.motion.elevation if is_instance_valid(world.actor) else 0.)
 	_dip_frame=-1
+	_dip_noise=0.
 	_lean_owner=null
 	_dip_id=""
 	_dip_phase=""
@@ -1247,10 +1252,32 @@ func _cancel_dip()->void:
 func _dip_valid(body:Body)->bool:
 	return _body_available(body) and body==world.actor and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not world.utility_artifacts.pull_held() and world._can_use_scene_controls() and not world.hud.bag_open
 
+# Find the near contour crossing at an actual artist-authored hand height.
+func _near_edge(spec:Dictionary,y:float,side:float)->float:
+	var polygon:=_projected_polygon(spec)
+	var edges:Array[float]=[]
+	for i in polygon.size():
+		var a:Vector2=polygon[i]
+		var b:Vector2=polygon[(i+1)%polygon.size()]
+		if minf(a.y,b.y)<=y and y<=maxf(a.y,b.y) and not is_equal_approx(a.y,b.y):
+			edges.append(lerpf(a.x,b.x,(y-a.y)/(b.y-a.y)))
+	if edges.is_empty():return spec.point.x
+	return edges.min() if side>0. else edges.max()
+
 func filter_head_dip(body:Body,intended:Vector2)->Vector2:
 	if not dip_busy():return intended
 	var spec:Dictionary=geometry.get(_dip_id,{})
-	if spec.is_empty() or not _dip_valid(body) or body.location_id!=spec.location or body.position.distance_to(_dip_origin)>12. or intended.x*_dip_side<-.15:
+	if spec.is_empty() or not _dip_valid(body) or body.location_id!=spec.location:
+		_cancel_dip()
+		return intended
+	if _dip_phase=="ALIGN":
+		# Deliberate body motion only once before the hands plant, never a visual teleport.
+		var gap:=_dip_anchor.x-body.position.x
+		if intended.x*_dip_side<-.15:
+			_cancel_dip()
+			return intended
+		return Vector2(clampf(gap*.10,-.62,.62),0.)
+	if body.position.distance_to(_dip_origin)>12. or intended.x*_dip_side<-.15:
 		_cancel_dip()
 		return intended
 	return Vector2.ZERO
@@ -1264,50 +1291,84 @@ func interact_head_dip()->bool:
 	var best:float=INF
 	var target:=""
 	var side:=0.
+	var anchor:=Vector2.ZERO
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
 		if body.location_id!=spec.location or absf(body.position.y-spec.point.y)>spec.depth:continue
 		var dx:float=spec.point.x-body.position.x
-		if absf(dx)<spec.width*.33 or absf(dx)>spec.width*.31+95.*body.body_size:continue
-		# The final drawn head actually overlaps the projected aperture; E does not teleport feet.
-		var head:Vector2=world.layer.to_local(visual.peek_pin(3,signf(dx),body.motion.elevation))
+		if absf(dx)<spec.width*.33 or absf(dx)>spec.width*.31+120.*body.body_size:continue
+		var grip:Vector2=world.layer.to_local(visual.peek_grip(signf(dx),body.motion.elevation))
+		var delta:=_near_edge(spec,grip.y,signf(dx))-grip.x+signf(dx)*2.
+		if absf(delta)>36.*body.body_size:continue
+		var position:=body.position+Vector2(delta,0.)
+		var head:Vector2=world.layer.to_local(visual.peek_pin(3,signf(dx),body.motion.elevation))+Vector2(delta,0.)
 		if not Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):continue
-		if absf(dx)<best:
-			best=absf(dx)
+		if not Body.segment_clears_walls(Vector3(body.position.x,body.position.y,body.motion.elevation+12.),Vector3(position.x,position.y,body.motion.elevation+12.),world._walls):continue
+		if absf(delta)<best:
+			best=absf(delta)
 			target=id
 			side=signf(dx)
+			anchor=position
 	if target.is_empty():return false
 	_dip_id=target
 	_dip_side=side
 	_dip_origin=body.position
-	_dip_phase="LEAN"
+	_dip_anchor=anchor
+	_dip_previous_distance=INF
+	_dip_align_timer=0.
+	_dip_phase="ALIGN"
 	_dip_timer=0.
+	_dip_noise=0.
 	_lean_owner=visual
-	_dip_frame=0
-	visual.set_braced_peek(0,side,body.motion.elevation)
+	_dip_frame=-1
+	visual.peek_align_side=side
+	visual.direction=&"east" if side>0. else &"west"
+	visual.show_pose(Vector2.ZERO,0.,false,body.motion.elevation,Vector2(side,0.))
 	return true
 
 func _update_head_lean(dt:float)->void:
 	if not dip_busy():return
 	var body:Body=world.actor
 	var visual:Node2D=world.moon
-	if not _dip_valid(body) or visual!=_lean_owner or body.position.distance_to(_dip_origin)>12.:
+	if not _dip_valid(body) or visual!=_lean_owner:
 		_cancel_dip()
 		return
 	_dip_timer+=dt
+	if _dip_phase=="ALIGN":
+		_dip_align_timer+=dt
+		var gap:float=absf(_dip_anchor.x-body.position.x)
+		if gap<=2.5 or (gap>_dip_previous_distance and _dip_previous_distance<6.):
+			# One final planted stance; remove residual walking momentum.
+			body.velocity=Vector2.ZERO
+			body.direction=Vector2.ZERO
+			_dip_origin=body.position
+			_dip_phase="LEAN"
+			_dip_timer=0.
+			_dip_frame=0
+			visual.set_braced_peek(0,_dip_side,body.motion.elevation)
+		elif _dip_align_timer>.75:
+			_cancel_dip()
+		_dip_previous_distance=gap
+		return
+	if body.position.distance_to(_dip_origin)>12.:
+		_cancel_dip()
+		return
 	match _dip_phase:
 		"LEAN":
-			_dip_frame=clampi(1+floori(_dip_timer/.095),1,3)
+			_dip_frame=clampi(floori(_dip_timer/.105),0,3)
+			_dip_noise=smoothstep(.10,.37,_dip_timer)
 			visual.set_braced_peek(_dip_frame,_dip_side,body.motion.elevation)
-			if _dip_frame==3:
+			if _dip_timer>=.39:
 				_dip_phase="HOLD" if _head_rift(body)==_dip_id else "RETURN"
 				_dip_timer=0.
 		"HOLD":
-			if _dip_timer>=.30 or _head_rift(body)!=_dip_id:
+			_dip_noise=1.
+			if _dip_timer>=.34 or _head_rift(body)!=_dip_id:
 				_dip_phase="RETURN"
 				_dip_timer=0.
 		"RETURN":
-			_dip_frame=maxi(0,2-floori(_dip_timer/.080))
+			_dip_noise=1.-smoothstep(0.,.29,_dip_timer)
+			_dip_frame=maxi(0,3-floori(_dip_timer/.100))
 			visual.set_braced_peek(_dip_frame,_dip_side,body.motion.elevation)
 			if _dip_frame==0:_cancel_dip()
 
@@ -1452,33 +1513,30 @@ func _present_dip_depth(id:String,root:Node2D)->void:
 	var shape:=outline(spec)
 	var rear:Array=_tear_rear[id]
 	var actor:Body=world.actor
-	var dip:=false
-	var neck:=0.
-	if is_instance_valid(actor) and actor.location_id==spec.location and (id==_dip_id or spec.footprint.grow_individual(22.,4.,22.,4.).has_point(actor.position)):
-		var sprite:Sprite2D=world.moon._sprite
-		if is_instance_valid(sprite) and sprite.texture!=null:
-			var bounds:=Sockets.visible_bounds(sprite)
-			var neck_global:=sprite.to_global(bounds.position+bounds.size*Vector2(.5,.47))
-			if id==_dip_id and _dip_frame>=0:neck_global=world.moon.peek_pin(_dip_frame,_dip_side,actor.motion.elevation,true)
-			var neck_point:=root.to_local(neck_global)
-			neck=neck_point.y
-			dip=true
+	var dip:bool=is_instance_valid(actor) and actor.location_id==spec.location and id==_dip_id and _dip_frame>=0
+	# Keep the entire aperture behind the sprite during the authored gesture. The
+	# head shader converts its entering pixels to matching white noise progressively.
 	for i in 3:
 		var front:Polygon2D=root.get_child(i)
 		var behind:Polygon2D=rear[i]
 		behind.position=front.position
 		behind.hide()
 		front.polygon=shape
-		if not dip:continue
-		var cut:=neck-front.position.y
-		var top:=PackedVector2Array([Vector2(-4096,-4096),Vector2(4096,-4096),Vector2(4096,cut),Vector2(-4096,cut)])
-		var bottom:=PackedVector2Array([Vector2(-4096,cut),Vector2(4096,cut),Vector2(4096,4096),Vector2(-4096,4096)])
-		var top_pieces:=Geometry2D.intersect_polygons(shape,top)
-		var bottom_pieces:=Geometry2D.intersect_polygons(shape,bottom)
-		front.polygon=top_pieces[0] if not top_pieces.is_empty() else PackedVector2Array()
-		if not bottom_pieces.is_empty():
-			behind.polygon=bottom_pieces[0]
+		if dip:
+			front.hide()
+			behind.polygon=shape
 			behind.show()
+		else:front.show()
+	if not dip:return
+	var upper:float=spec.point.y-spec.top+1.
+	var neck_global:Vector2=world.moon.peek_pin(_dip_frame,_dip_side,actor.motion.elevation,true)
+	var neck:float=world.layer.to_local(neck_global).y
+	var ys:=Vector4(upper,lerpf(upper,neck,.38),lerpf(upper,neck,.72),neck)
+	var xs:=Vector4(_near_edge(spec,ys.x,_dip_side),_near_edge(spec,ys.y,_dip_side),_near_edge(spec,ys.z,_dip_side),_near_edge(spec,ys.w,_dip_side))
+	var layer_offset:Vector2=world.layer.global_position
+	xs+=Vector4.ONE*layer_offset.x
+	ys+=Vector4.ONE*layer_offset.y
+	world.moon.set_peek_noise(_dip_side,_dip_noise,ys,xs,neck_global.y,_clock)
 
 func present(dt:float)->void:
 	_present_hack_panels(dt)
@@ -1489,7 +1547,7 @@ func present(dt:float)->void:
 		material.set_shader_parameter("tick",_clock)
 		var art:Node2D=_tear_art[id]
 		var index:=int(floor(_clock*14.))%23
-		var burst:=index in [3,4,5,12,13,19]
+		var burst:=index in [3,4,5,12,13,19] and id!=_dip_id
 		var offsets:=[Vector2(3,-1),Vector2(-4,1),Vector2(1,-3),Vector2(-2,2)]
 		art.position=geometry[id].point+(offsets[index%offsets.size()] if burst else Vector2.ZERO)
 		art.get_child(0).position=Vector2(-4.2,-1.2) if burst else Vector2(-1.6,-.6)

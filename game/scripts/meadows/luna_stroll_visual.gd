@@ -23,6 +23,7 @@ const PEEK_BANK := BANK + "interactions/braced_peek/"
 const PEEK_HEAD := [Vector2(185,80),Vector2(205,75),Vector2(214,74),Vector2(255,88)]
 const PEEK_NECK := [Vector2(171,104),Vector2(179,103),Vector2(189,102),Vector2(243,113)]
 var peek_frame := -1
+var peek_align_side := 0.0
 var peek_facing := &"east"
 var _peek_cels: Dictionary = {}
 
@@ -33,9 +34,28 @@ func peek_pin(frame:int,side:float,lift:float,neck:=false)->Vector2:
 	var scale_px:=IDLE_HEIGHT_WORLD/280.0*_pose_scale(heading,"idle",0)*body_visual_size
 	return to_global((pixels-Vector2(152,280))*Vector2(scale_px,scale_px*body_squeeze_ratio)-Vector2(0,lift))
 
+# Palm center in the artist-drawn last cel. Keep these coordinates in source pixels.
+func peek_grip(side:float,lift:float)->Vector2:
+	var pixels:=Vector2(228,140)
+	if side<0.:pixels.x=304.-pixels.x
+	var heading:StringName=&"east" if side>0. else &"west"
+	var scale_px:=IDLE_HEIGHT_WORLD/280.0*_pose_scale(heading,"idle",0)*body_visual_size
+	return to_global((pixels-Vector2(152,280))*Vector2(scale_px,scale_px*body_squeeze_ratio)-Vector2(0,lift))
+
+func set_peek_noise(side:float,amount:float,edge_y:Vector4,edge_x:Vector4,neck_y:float,tick:float)->void:
+	var mat:=palette.pose_material
+	mat.set_shader_parameter(&"peek_noise_amount",amount)
+	mat.set_shader_parameter(&"peek_noise_side",side)
+	mat.set_shader_parameter(&"peek_edge_y",edge_y)
+	mat.set_shader_parameter(&"peek_edge_x",edge_x)
+	mat.set_shader_parameter(&"peek_neck_y",neck_y)
+	mat.set_shader_parameter(&"peek_noise_tick",tick)
+
 func set_braced_peek(frame:int,side:float,lift:float)->void:
+	peek_align_side=0.
 	peek_frame=frame
 	if frame<0:
+		palette.pose_material.set_shader_parameter(&"peek_noise_amount",0.)
 		show_pose(Vector2.ZERO,0.,false,lift)
 		return
 	peek_facing=&"east" if side>0. else &"west"
@@ -271,6 +291,11 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 	if peek_frame>=0:
 		_apply_braced_peek(elevation)
 		return
+	# A short step into palm registration keeps her gaze toward the opening.
+	# Backward alignment uses the same side silhouette, not a spin to face away.
+	if not is_zero_approx(peek_align_side):
+		preview_facing=Vector2(peek_align_side,0.)
+		input=preview_facing*input.length()
 	# A brief aim pose may face the spell, but must not take over travel or idle.
 	if visual_state=="knockdown": queue_redraw()
 	if cast_pose_frame >= 0:

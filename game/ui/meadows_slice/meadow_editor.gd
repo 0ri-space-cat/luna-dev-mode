@@ -114,6 +114,7 @@ func _ready() -> void:
 	_footer_material.shader = DETAIL
 	_tab_material.shader = DETAIL
 	_echo_detail_material.shader = DETAIL
+	_echo_detail_material.set_shader_parameter("echo_detail",true)
 	_tab_material.set_shader_parameter("tab_art",true)
 	_art_origin = _texture(self, CHROME, Rect2(Vector2.ZERO, SIZE))
 	_row_focus_style = StyleBoxFlat.new()
@@ -175,11 +176,12 @@ func _label(parent: Control, bounds: Rect2, content: String, pts: int, color: Co
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_override("font", PIXEL)
 	label.add_theme_font_size_override("font_size", pts)
-	# Bright warm/green/cyan echo cards use dark title ink; the
-	# dark parameter rows retain their original white text.
-	if echo_hue >= 0.0 and parent == self and bounds.position.y < 80.0:
-		if (echo_hue > 0.04 and echo_hue < 0.20) or (echo_hue > 0.25 and echo_hue < 0.55):
-			color = Color("#25172e") if color == INK else Color("#35243b")
+	# Each echo keeps the entire family of colors consistent, including
+	# white text on the colored header and the darker same-hue row.
+	if echo_hue >= 0.0:
+		color = Color.WHITE
+		label.add_theme_color_override("font_outline_color", Color.from_hsv(echo_hue,.60,.18))
+		label.add_theme_constant_override("outline_size",1)
 	label.add_theme_color_override("font_color", color)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if center:
@@ -314,7 +316,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	if not compact:
 		section = _label(self,Rect2(29,130,260,16),"",8)
 	var divider := ColorRect.new()
-	divider.color = Color("#d1b3e4")
+	divider.color = Color.from_hsv(echo_hue,.42,.91) if echo_hue >= 0.0 else Color("#d1b3e4")
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(divider)
 	_layout(divider,Rect2(29,87 if compact else 149,260,1))
@@ -446,7 +448,7 @@ func show_tab(tab: String) -> void:
 		var key: String = field["id"]
 		var value: Variant = pending.get(key,field.get("value",false))
 		var row := ColorRect.new()
-		row.color = Color("#482b6b" if i%2 else "#3a225b")
+		row.color = Color.from_hsv(echo_hue,.70,.41 if i%2 else .36) if echo_hue >= 0.0 else Color("#482b6b" if i%2 else "#3a225b")
 		row.custom_minimum_size = Vector2(244,26)
 		row.clip_contents = true
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -473,6 +475,7 @@ func show_tab(tab: String) -> void:
 		if icon != null:
 			var glyph := _texture(row,SmallArt.sampling_texture(icon),Rect2(2,1,24,24))
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			if echo_hue >= 0.0:glyph.material = _echo_detail_material
 		var kind: String = field.get("kind","")
 		if kind == "hidden_code":
 			field_label.hide()
@@ -582,6 +585,7 @@ func show_tab(tab: String) -> void:
 				slider.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 			for state in ["grabber","grabber_highlight","grabber_disabled"]:
 				slider.add_theme_icon_override(state,_cut(KNOB, Rect2(5,6,15,15)))
+			if echo_hue>=0.0:slider.material=_echo_detail_material
 			row.add_child(slider)
 			_layout(slider,Rect2(158-shift,2,43,22))
 			if kind == "float":
@@ -595,6 +599,9 @@ func show_tab(tab: String) -> void:
 			box.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_theme_font_override("font",_row_font if kind == "float" else PIXEL)
 			box.add_theme_font_size_override("font_size",9)
+			if echo_hue>=0.0:
+				box.add_theme_color_override("font_color",Color.WHITE)
+				box.add_theme_color_override("font_uneditable_color",Color.WHITE)
 			# Leave the full frame visible. Focus, caret and long input stay inside it.
 			var frame := _texture(row, NUM_FRAME, Rect2(202-shift,2,41+shift,22))
 			frame.name = "ValueFrame"
