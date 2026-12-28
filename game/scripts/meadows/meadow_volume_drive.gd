@@ -37,7 +37,8 @@ func medium(body:Body)->String:
 func enabled(body:Body)->bool:return not medium(body).is_empty()
 
 func release(body:Body)->void:
-	if body.has_meta(shore.EXACT):
+	if body.has_meta(shore.EXACT) or body.has_meta(Route.AIR_EXACT):
+		if body.has_meta(Route.AIR_EXACT):body.remove_meta(Route.AIR_EXACT)
 		body.swim_intent=0.
 		body.thrust_requested=false
 	shore.release(body)
@@ -54,6 +55,15 @@ func _release_volume(body:Body)->void:
 # Other behavior and the authored Adventure flight are untouched.
 func tick(body:Body,dt:float)->Variant:
 	var mode:String=body.get_parameter("behavior_mode")
+	if body.has_meta(Route.AIR_EXACT):
+		var spec:Dictionary=world.spatial.population.get(body.entity_id,{})
+		if not spec.get("air_route",[]).is_empty() and preload("res://scripts/meadows/meadow_daily_schedule.gd")._can_schedule(body,spec) and medium(body)=="AIR" and not body.has_meta(&"temporal_discrete"):
+			shore.release(body)
+			world.directed_routes._clear(body)
+			return drive_air_exact(body,body.get_meta(Route.AIR_EXACT),dt)
+		body.remove_meta(Route.AIR_EXACT)
+		_release_volume(body)
+		body.thrust_requested=false
 	if body.has_meta(shore.EXACT):
 		# The authored leg is eligible only while the real ordinary AI
 		# owns this body. A manual/relation override takes priority.
@@ -280,4 +290,56 @@ func drive(body:Body,mode:String,raw_target:Node,dt:float)->Vector2:
 			row.hold_xy=body.position
 			_hover(body,a.z,dt)
 			return Vector2.ZERO
+	return _steer(body,next,dt)
+
+func air_arrived(body:Body,point:Vector3)->bool:
+	if not _arrived(body,point):return false
+	# A final landing waypoint means real support, not a shallow hover.
+	var landing:=body.motion._has_support(Nav.xy(point),point.z,body.surfaces,true) and body._is_dry(Nav.xy(point),point.z)
+	return not landing or (body.motion.grounded and absf(body.motion.elevation-point.z)<.1)
+
+func drive_air_exact(body:Body,target:Vector3,dt:float)->Vector2:
+	var here:=Route.at(body)
+	var clearance:=body.group_foot_radius()
+	var head:=body.group_height()
+	var row:Dictionary=body.get_meta(CACHE,{})
+	if row.get("mode")!="EXACT_AIR" or row.goal!=target or row.location!=body.location_id or not is_equal_approx(float(row.radius),clearance) or not is_equal_approx(float(row.head),head) or row.last.distance_to(here)>RETARGET:
+		row={"mode":"EXACT_AIR","goal":target,"location":body.location_id,"radius":clearance,"head":head,"last":here,"path":[],"retry":0.,"refresh":0.,"stall":0.,"hold":here}
+		body.set_meta(CACHE,row)
+	row.retry=maxf(0.,float(row.retry)-dt)
+	row.refresh=maxf(0.,float(row.refresh)-dt)
+	if air_arrived(body,target):
+		row.path.clear()
+		row.hold=target
+		row.last=here
+		return _steer(body,target,dt)
+	if not row.path.is_empty():
+		row.stall=float(row.stall)+dt if here.distance_to(row.last)<maxf(.025,dt*1.5) else maxf(0.,float(row.stall)-dt*2.)
+		if float(row.stall)>STALL:
+			row.path.clear()
+			row.retry=RETRY
+			row.stall=0.
+			row.hold=here
+	row.last=here
+	while not row.path.is_empty() and _arrived(body,row.path[0]):
+		# Preserve the final exact descent until native support catches it.
+		if row.path.size()==1:break
+		row.hold=row.path.pop_front()
+		row.stall=0.
+	if row.path.is_empty() and float(row.retry)<=0. and world.autonomous_routes.claim_plan():
+		var nav:=Nav.new()
+		if nav.setup(world,body,"AIR"):row.path.assign(nav.plan(here,target))
+		row.retry=RETRY
+		row.refresh=0.
+		row.stall=0.
+	if row.path.is_empty():return _steer(body,row.hold,dt)
+	var next:Vector3=row.path[0]
+	if float(row.refresh)<=0.:
+		row.refresh=.30
+		var check:=Nav.new()
+		if not check.setup(world,body,"AIR") or not check._volumes_clear(here,next,maxf(.1,clearance-.15)):
+			row.path.clear()
+			row.retry=RETRY
+			row.hold=here
+			return _steer(body,here,dt)
 	return _steer(body,next,dt)

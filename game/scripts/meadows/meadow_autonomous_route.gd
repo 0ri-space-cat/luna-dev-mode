@@ -5,6 +5,7 @@ const Nav=preload("res://scripts/meadows/meadow_multilevel_navigation.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const DRIVE:=&"meadow_walk_route_drive"
 const CACHE:=&"meadow_autonomous_navigation_cache"
+const AIR_EXACT:=&"meadow_air_exact_goal"
 const STATE:=&"meadow_authored_patrol_state"
 const ARRIVAL:=5.0
 const REST:=1.3
@@ -33,7 +34,9 @@ static func state(body:Body)->Dictionary:return body.get_meta(STATE,{})
 static func valid_state(row:Variant,spec:Dictionary)->bool:
 	if not row is Dictionary:return false
 	if row.is_empty():return true
-	var route:Array=spec.get("swim_route",[]) if not spec.get("swim_route",[]).is_empty() else spec.get("walk_route",[])
+	var route:Array=spec.get("air_route",[])
+	if route.is_empty():route=spec.get("swim_route",[])
+	if route.is_empty():route=spec.get("walk_route",[])
 	var leg:Variant=row.get("leg")
 	var rest:Variant=row.get("rest")
 	return not route.is_empty() and row.size()==2 and (leg is float or leg is int) and is_finite(float(leg)) and int(leg)==float(leg) and int(leg)>=0 and int(leg)<route.size() and (rest is int or rest is float) and is_finite(float(rest)) and float(rest)>=0. and float(rest)<=REST
@@ -44,8 +47,9 @@ static func restore(body:Body,row:Dictionary)->void:
 	else:body.set_meta(STATE,{"leg":int(row.leg),"rest":float(row.rest)})
 
 static func stop(body:Body,owner:StringName)->void:
-	if owner==DRIVE and body.has_meta(&"meadow_shore_exact_goal"):
-		body.remove_meta(&"meadow_shore_exact_goal")
+	if owner==DRIVE and (body.has_meta(&"meadow_shore_exact_goal") or body.has_meta(AIR_EXACT)):
+		for key in [&"meadow_shore_exact_goal",AIR_EXACT]:
+			if body.has_meta(key):body.remove_meta(key)
 		body.swim_intent=0.
 		body.thrust_requested=false
 		if body.volumetric_release_provider.is_valid():body.volumetric_release_provider.call(body)
@@ -68,6 +72,13 @@ func validate_authoring(body:Body,spec:Dictionary)->bool:
 	var swim:Array=spec.get("swim_route",[])
 	if not swim.is_empty():
 		return world.volume_drive.shore.validate_points(body,swim+[swim[0]])
+	var air:Array=spec.get("air_route",[])
+	if not air.is_empty():
+		var volume=preload("res://scripts/meadows/meadow_volume_navigation.gd").new()
+		if not volume.setup(world,body,"AIR"):return false
+		for i in air.size():
+			if volume.plan(air[i],air[(i+1)%air.size()]).is_empty():return false
+		return true
 	var route:Array=spec.get("walk_route",[])
 	var paths:Array=[]
 	if not route.is_empty():paths.append(route+[route[0]])
@@ -152,14 +163,17 @@ func tick_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
 		_drive(body,DRIVE,body.position)
 	return true
 
-# One existing durable leg/rest record, with a different physical path
-# follower only for an explicitly authored amphibious patrol.
-func tick_swim_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
-	var route:Array=spec.get("swim_route",[])
+# Land and volumetric patrols share exactly the same durable leg/rest
+# record. The selected medium changes only the physical path follower.
+func tick_volume_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
+	var air:bool=not spec.get("air_route",[]).is_empty()
+	var route:Array=spec.get("air_route" if air else "swim_route",[])
 	if route.is_empty():return false
-	if not eligible or not world.volume_drive.shore.can_cross(body):
+	var drive=world.volume_drive
+	if not eligible or not (drive.medium(body)=="AIR" if air else drive.shore.can_cross(body)):
 		stop(body,DRIVE)
 		return false
+	var exact:StringName=AIR_EXACT if air else drive.shore.EXACT
 	var saved:=state(body)
 	if saved.is_empty():
 		saved={"leg":1,"rest":.9}
@@ -167,11 +181,12 @@ func tick_swim_patrol(body:Body,spec:Dictionary,dt:float,eligible:bool)->bool:
 	var step:=dt*body.local_time_scale()
 	if float(saved.rest)>0.:
 		saved.rest=maxf(0.,float(saved.rest)-step)
-		body.set_meta(&"meadow_shore_exact_goal",route[posmod(int(saved.leg)-1,route.size())])
+		body.set_meta(exact,route[posmod(int(saved.leg)-1,route.size())])
 		return true
 	var point:Vector3=route[int(saved.leg)]
-	if world.volume_drive.shore.exact_arrived(body,point):
+	var reached:bool=drive.air_arrived(body,point) if air else drive.shore.exact_arrived(body,point)
+	if reached:
 		saved.leg=(int(saved.leg)+1)%route.size()
 		saved.rest=REST
-	body.set_meta(&"meadow_shore_exact_goal",point)
+	body.set_meta(exact,point)
 	return true

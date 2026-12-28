@@ -553,7 +553,7 @@ func natural_barrier_specs()->Array[Dictionary]:
 # Only real mounted forms, no arbitrary component grants, simulated sprites or
 # unknown parameters. Stable dedicated IDs avoid every runtime spawn namespace.
 func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictionary,location:String,events:Dictionary)->Dictionary:
-	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol"]):return {}
+	if not row.keys().all(func(k):return k in ["id","form","point","patrol","height","dose","daily_schedule","natural_visit","glow_enabled","seat","swim_patrol","air_patrol"]):return {}
 	var id:Variant=row.get("id")
 	var form:Variant=row.get("form")
 	if not id is String or not id.begins_with("LEVEL_") or id.length()<=6 or id.length()>96 or not id.is_valid_identifier() or others.has(id):return {}
@@ -592,6 +592,14 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 	var path:Array=[at,at]
 	var walk_route:Array[Vector3]=[]
 	var swim_route:Array[Vector3]=[]
+	var air_route:Array[Vector3]=[]
+	if row.has("air_patrol"):
+		var raw:Variant=row.air_patrol
+		if form not in ["fox","turtle"] or row.has("patrol") or row.has("swim_patrol") or row.has("daily_schedule") or row.has("natural_visit") or not raw is Array or raw.size()<2 or raw.size()>12:return {}
+		air_route=_air_points(raw,region,radius,head)
+		if air_route.is_empty():return {}
+		air_route.push_front(Vector3(at.x,at.y,height))
+		if not _route_spacing(air_route,true):return {}
 	if row.has("swim_patrol"):
 		var raw:Variant=row.swim_patrol
 		if form not in ["fox","turtle"] or row.has("patrol") or row.has("daily_schedule") or row.has("natural_visit") or not raw is Array or raw.size()<2 or raw.size()>12:return {}
@@ -669,7 +677,7 @@ func _resident(row:Dictionary,region:Dictionary,entries:Dictionary,others:Dictio
 		var phase:Dictionary={"at":last,"action":action,"path":route}
 		if not route3d.is_empty():phase.path3d=route3d
 		schedule.append(phase)
-	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
+	return {"id":id,"form":form,"category":category,"point":at,"path":path,"height":height,"location":location,"dose":dose.duplicate(true),"daily_schedule":schedule,"walk_route":walk_route,"swim_route":swim_route,"air_route":air_route,"glow_enabled":row.get("glow_enabled",true) if form=="lamp" else false,"seat":seat.duplicate(true)}
 
 # Per-form authored saddle dimensions, independent of the ability bank.
 # The same finite values are used by the existing attachment snapshot.
@@ -704,6 +712,32 @@ static func _swim_points(raw:Array,region:Dictionary,radius:float,head:float)->A
 			wet=true
 		points.append(Vector3(at.x,at.y,h))
 	if not wet:points.clear()
+	return points
+
+# Authoring points must be in the actual air column, not inside a
+# solid, under a dry floor or in water. Live connectivity is checked
+# again with the mounted standard body and the common volume graph.
+static func _air_points(raw:Array,region:Dictionary,radius:float,head:float)->Array[Vector3]:
+	var points:Array[Vector3]=[]
+	var airborne:=false
+	var obstacles:Array[Dictionary]=[]
+	obstacles.assign(region.get("walls",[])+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("basin_walls",[])+region.get("natural_barriers",[]))
+	var outline:PackedVector2Array=region.deck.get("outline",PackedVector2Array())
+	if outline.size()<3:return []
+	for value in raw:
+		if not value is Array or value.size()!=3 or not _number(value[2],0.,330.):return []
+		var at:=_point(value.slice(0,2))
+		var h:=float(value[2])
+		if not _contains(region,at):return []
+		for i in outline.size():
+			if at.distance_to(Geometry2D.get_closest_point_to_segment(at,outline[i],outline[(i+1)%outline.size()]))<radius+4.:return []
+		if not Body.clears_walls(at,h,radius+4.,obstacles,head+2.):return []
+		if region.get("water",[]).any(func(w):return h<float(w.surface)+1. and w.bounds.grow(radius+4.).has_point(at)):return []
+		if not _dry_anchor(region,at,h,maxf(CLEARANCE,radius+4.)):
+			if h<=.01:return []
+			airborne=true
+		points.append(Vector3(at.x,at.y,h))
+	if not airborne:points.clear()
 	return points
 
 static func _route_spacing(points:Array[Vector3],closed:bool)->bool:
