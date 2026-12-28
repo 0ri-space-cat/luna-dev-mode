@@ -277,8 +277,6 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	if paint_kind=="hero":_sample.set_shader_parameter("hero_preview",true)
 	if paint_kind not in ["pigment","emot","hero"]:
 		_sample.set_shader_parameter(&"coat_mask",mask)
-		_sample.set_shader_parameter(&"fox_continuous_dye",paint_kind=="fox")
-		_sample.set_shader_parameter(&"coat_mask_has_trim",paint_kind=="turtle")
 	_preview.material = _sample
 	host.add_child(_preview)
 	if wheel_trial:
@@ -389,10 +387,9 @@ func _sync_sample() -> void:
 	if _paint_kind in ["pigment","emot","hero"]:
 		TargetPaint.configure_pigment(_sample,_draft_hue)
 	else:
-		_sample.set_shader_parameter(&"coat_enabled",enabled)
-		_sample.set_shader_parameter(&"cream_cooling",0.0 if _paint_kind=="turtle" else 1.0)
-		var colors: Array=TurtleCoat.swatches_at(maxf(_draft_hue,0)) if _paint_kind=="turtle" else sw["colors"]
-		for i in colors.size():_sample.set_shader_parameter(Visual.COAT_SLOTS[i],colors[i])
+		var turtle := _paint_kind=="turtle"
+		var colors: Array = TurtleCoat.swatches_at(maxf(_draft_hue,0)) if turtle else sw["colors"]
+		Visual.configure_coat(_sample,colors if enabled else [],0.0 if turtle else 1.0,_paint_kind=="fox",turtle)
 	if is_instance_valid(hue_slider):
 		var knob := _knob(sw["colors"][1] if enabled else WHITE)
 		for key in [&"grabber",&"grabber_highlight",&"grabber_disabled"]:

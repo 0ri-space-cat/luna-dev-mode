@@ -651,12 +651,8 @@ func _apply_coat_preview(value: Dictionary) -> void:
 		coat.set_shader_parameter("lids_cel",Fauna.BLINK_CEL)
 		coat.set_shader_parameter("tail_amount",Fauna.IDLE_TAIL_AMOUNT)
 	if tinted:
-		coat.set_shader_parameter("coat_enabled",true)
 		coat.set_shader_parameter("coat_mask",mask)
-		coat.set_shader_parameter("coat_mask_has_trim",swatches.size() == 9)
-		coat.set_shader_parameter("cream_cooling",float(value.get("cooling",0.0)))
-		for i: int in swatches.size():
-			coat.set_shader_parameter(Fauna.COAT_SLOTS[i],Color(swatches[i]))
+		Fauna.configure_coat(coat,swatches,float(value.get("cooling",0.0)),fox,swatches.size()==9)
 	_portrait.material = coat
 
 

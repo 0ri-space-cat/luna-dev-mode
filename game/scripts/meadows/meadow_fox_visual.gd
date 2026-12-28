@@ -252,17 +252,22 @@ func _apply_coat_palette() -> void:
 	_apply_coat_swatches(palette, float(coat_cooling.get(coat_palette, 0.0)))
 
 
+# The portrait, falling print and live layers must use the same dye model.
+# Each caller still supplies its own mask for the currently displayed cel.
+static func configure_coat(layer: ShaderMaterial, palette: Array, cooling: float, fox: bool, trim: bool) -> void:
+	layer.set_shader_parameter(&"coat_enabled", not palette.is_empty())
+	layer.set_shader_parameter(&"fox_continuous_dye", fox)
+	layer.set_shader_parameter(&"cream_cooling", cooling)
+	layer.set_shader_parameter(&"coat_mask_has_trim", trim)
+	for i in palette.size():
+		var swatch: Color = palette[i] if palette[i] is Color else Color(palette[i])
+		layer.set_shader_parameter(COAT_SLOTS[i], swatch)
+
+
 func _apply_coat_swatches(palette: Array, cooling: float) -> void:
-	var enabled := not palette.is_empty()
 	for layer in _coat_layers:
-		layer.set_shader_parameter(&"coat_enabled", enabled)
-		layer.set_shader_parameter(&"fox_continuous_dye", fox_motion)
-		layer.set_shader_parameter(&"cream_cooling", cooling)
-		layer.set_shader_parameter(&"coat_mask_has_trim", coat_mask_has_trim)
-		for i in palette.size():
-			var swatch: Color = palette[i] if palette[i] is Color else Color(palette[i])
-			layer.set_shader_parameter(COAT_SLOTS[i], swatch)
-	if enabled:
+		configure_coat(layer,palette,cooling,fox_motion,coat_mask_has_trim)
+	if not palette.is_empty():
 		modulate = Color.WHITE
 
 

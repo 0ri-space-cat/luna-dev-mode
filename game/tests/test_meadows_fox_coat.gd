@@ -37,25 +37,31 @@ func _test() -> void:
 	assert(not art._fox_material.get_shader_parameter(&"coat_enabled"))
 	assert(not art.set_coat_palette(&"invalid") and art.coat_palette == &"original")
 	var original: Array = art.cels.duplicate()
+	var poses := [[Art.LOAF_ART,Art.LOAF_MASK]]
+	poses.append_array(Art.REST_ART["fox"])
+	for i in Art.Fall.CELS["fox"].size():
+		poses.append([Art.Fall.CELS["fox"][i],Art.Fall.MASKS["fox"][i]])
 	for i in original.size():
-		var mask: Image = Art.COAT_MASKS[i].get_image()
-		assert(Vector2(mask.get_size()) == original[i].get_size())
+		poses.append([original[i],Art.COAT_MASKS[i]])
+	for pose in poses:
+		var mask: Image = pose[1].get_image()
+		assert(Vector2(mask.get_size()) == pose[0].get_size(),pose[0].resource_path)
 		var ink_pixels := 0
 		var painted_pixels := 0
 		var accent_pixels := 0
-		var frame: Image = original[i].get_image()
+		var frame: Image = pose[0].get_image()
 		for y in range(0, mask.get_height(), 3):
 			for x in range(0, mask.get_width(), 3):
 				var data := mask.get_pixel(x,y)
 				var src := frame.get_pixel(x,y)
 				if src.a > .99 and src.v < .40:
-					assert(data.r == 0.0 and data.g == 0.0)
+					assert(data.r == 0.0 and data.g == 0.0,str([pose[0].resource_path,x,y]))
 					ink_pixels += 1
 				if data.r > .8:
 					painted_pixels += 1
 				if data.g > .8:
 					accent_pixels += 1
-		assert(ink_pixels > 300 and painted_pixels > 200 and accent_pixels > 30)
+		assert(ink_pixels > 300 and painted_pixels > 200 and accent_pixels > 30,str([pose[0].resource_path,ink_pixels,painted_pixels,accent_pixels]))
 	body.set_parameter("ai_enabled", false)
 	await _capture(path,"01-original")
 	_toggle(scene)

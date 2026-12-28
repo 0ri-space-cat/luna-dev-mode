@@ -1,5 +1,8 @@
 extends SceneTree
+const Fauna = preload("res://scripts/meadows/meadow_fox_visual.gd")
 const Rain = preload("res://scripts/meadows/pink_rain.gd")
+const Session = preload("res://scenes/meadows/meadow_session.tscn")
+const Profile = preload("res://scripts/meadows/meadow_profile.gd")
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 
 func _initialize() -> void:
@@ -11,11 +14,33 @@ func _enter(world: Node) -> void:
 	event.pressed = true
 	world._input(event)
 
+func _check_fox_dye(layer: ShaderMaterial, swatches: Array) -> void:
+	assert(layer.get_shader_parameter("coat_enabled"))
+	assert(layer.get_shader_parameter("fox_continuous_dye"),str(layer.shader.resource_path))
+	assert(not layer.get_shader_parameter("coat_mask_has_trim"))
+	assert(layer.get_shader_parameter("cream_cooling")==1.0)
+	for i in swatches.size():
+		assert(layer.get_shader_parameter(Fauna.COAT_SLOTS[i])==Color(swatches[i]))
+
+
 func _test() -> void:
+	var hosted := OS.get_environment("LUNA_CATALOG_HOST")=="1"
 	var compact := "--qa-compact" in OS.get_cmdline_user_args()
-	root.size = Vector2i(1024,640) if compact else Vector2i(1280,800)
-	var world = Entry.instantiate()
-	root.add_child(world)
+	var small := compact or OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024"
+	root.size = Vector2i(1024,640) if small else Vector2i(1280,800)
+	var world
+	if hosted:
+		Engine.physics_ticks_per_second = 30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
+		var host = Session.instantiate()
+		host.profile_path="user://catalog_%d.json"%OS.get_process_id()
+		host.display_path="user://catalog_%d.cfg"%OS.get_process_id()
+		root.add_child(host)
+		current_scene=host
+		for i in 12:await physics_frame
+		world=host.world
+	else:
+		world = Entry.instantiate()
+		root.add_child(world)
 	await physics_frame
 	var tools = world.utility_artifacts
 	var catalog = tools.catalog_panel
@@ -60,6 +85,9 @@ func _test() -> void:
 	var colors: Array = catalog._selected.colors
 	var glacier := colors.find_custom(func(c: Dictionary): return c.id == "glacier")
 	assert(glacier > 0)
+	for index in range(1,colors.size()):
+		catalog._palette.value = index
+		_check_fox_dye(catalog._portrait.material,colors[index].swatches)
 	catalog._palette.value = glacier
 	assert(catalog._color == "glacier" and catalog._portrait.material != null)
 	catalog._color_reset.pressed.emit()
@@ -95,6 +123,7 @@ func _test() -> void:
 	catalog._summon.pressed.emit()
 	assert(not catalog.visible and world.hud.visible and world.pause_world.mode.is_empty())
 	assert(is_instance_valid(tools.summons.pending) and tools.summons.live_id == "")
+	_check_fox_dye(tools.summons.pending.material,colors[glacier].swatches)
 	if OS.has_environment("CATALOG_MOTION_PROOF") and not proof.is_empty():
 		for i: int in 94:
 			await process_frame
@@ -123,10 +152,31 @@ func _test() -> void:
 	assert(not born.get_parameter("asleep") and born.get_parameter("ai_enabled"))
 	assert(born.get_parameter("luna_relation") == "NEUTRAL")
 	assert(world.FIELD.has_point(born.position) and born._is_dry(born.position,0.0) and not born.stowed and born.get_parameter("alive"))
-	assert(world._visual_for_target(born.entity_id).coat_palette == &"glacier")
+	var live: Fauna = world._visual_for_target(born.entity_id)
+	assert(live.coat_palette == &"glacier")
+	_check_fox_dye(live.material,colors[glacier].swatches)
+	_check_fox_dye(live._rider_material,colors[glacier].swatches)
 	assert(is_equal_approx(float(born.get_parameter("size")),1.3) and is_equal_approx(float(born.get_parameter("speed")),2.4))
 	assert(world._fox_cel.coat_palette == &"original")
 	assert(not is_instance_valid(tools.summons.pending))
+	if hosted:
+		assert(world.remote.apply_color(born,.315))
+		var id:String=born.entity_id
+		var color: Color=live.material.get_shader_parameter("fur_mid")
+		var data=Profile.make(world)
+		assert(world.remote.apply_color(born,-1.))
+		assert(not live.material.get_shader_parameter("coat_enabled"))
+		assert(world.restore_meadow_profile(data))
+		for i in 4:await physics_frame
+		var restored=world._visual_for_target(id)
+		assert(restored.material.get_shader_parameter("fox_continuous_dye"))
+		assert(restored.material.get_shader_parameter("coat_enabled"))
+		assert(restored.material.get_shader_parameter("fur_mid").is_equal_approx(color))
+		assert(world.remote.apply_color(world.entities.get_entity(id),-1.))
+		assert(not restored.material.get_shader_parameter("coat_enabled"))
+		print("PASS F6 catalog/remote profile ",root.size," @",Engine.physics_ticks_per_second)
+		quit()
+		return
 	# Read the selected speed through real movement, not only the registry.
 	var run_start := Vector2(525,470)
 	world.actor.position = run_start + Vector2(150,0)

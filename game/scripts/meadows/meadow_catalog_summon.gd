@@ -139,12 +139,8 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	print_material.shader = PRINT
 	if not chosen.is_empty():
 		var swatches: Array = chosen.get("swatches",[])
-		print_material.set_shader_parameter("coat_enabled",not swatches.is_empty())
 		print_material.set_shader_parameter("coat_mask",form.get("coat_mask"))
-		print_material.set_shader_parameter("coat_mask_has_trim",swatches.size() == 9)
-		print_material.set_shader_parameter("cream_cooling",float(chosen.get("cooling",0.0)))
-		for i: int in swatches.size():
-			print_material.set_shader_parameter(Fauna.COAT_SLOTS[i],Color(swatches[i]))
+		Fauna.configure_coat(print_material,swatches,float(chosen.get("cooling",0.0)),kind=="fox",swatches.size()==9)
 	pending = Sprite2D.new()
 	pending.texture = form["portrait"]
 	pending.material = print_material
