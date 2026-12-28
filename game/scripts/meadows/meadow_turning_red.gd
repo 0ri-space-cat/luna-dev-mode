@@ -70,18 +70,21 @@ func end_form(body:Body)->void:
 func reconcile()->void:
 	for id in _retry.keys():
 		if not is_instance_valid(world.entities.get_entity(id)):_retry.erase(id)
-	for id in world.entities.list_ids():
-		var body:Body=world.entities.get_entity(id)
+	for candidate:Node in world.entities.live_entities_in_order():
+		var body:=candidate as Body
 		if not is_instance_valid(body):continue
-		if not modules.active(body,ABILITY) or body.turning_red_remaining<=0.0:
-			if body.turning_red_remaining>0.0 or body.turning_red_factor>1.0:end_form(body)
+		# With no changed form or remaining lease there is nothing to
+		# reconcile. An effect applied this tick is still seen immediately.
+		if body.turning_red_remaining<=0.0 and body.turning_red_factor<=1.0:continue
+		if body.turning_red_remaining<=0.0 or not modules.active(body,ABILITY):end_form(body)
 
 func tick(dt:float)->void:
 	if not world.pause_world.mode.is_empty():return
 	reconcile()
-	for id in world.entities.list_ids():
-		var body:Body=world.entities.get_entity(id)
-		if not is_instance_valid(body) or body.stowed:continue
+	for candidate:Node in world.entities.live_entities_in_order():
+		var body:=candidate as Body
+		if not is_instance_valid(body) or body.stowed or (body.turning_red_remaining<=0.0 and body.turning_red_recovery<=0.0):continue
+		var id:String=body.entity_id
 		var elapsed:=dt*body.motion_time_scale()
 		if elapsed<=0.0:continue
 		body.turning_red_recovery=maxf(0.0,body.turning_red_recovery-elapsed)

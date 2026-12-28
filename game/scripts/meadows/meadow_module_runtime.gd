@@ -64,9 +64,13 @@ func _eligible(body:Body) -> bool:
 
 func begin_step() -> void:
 	_before.clear()
-	for id in view.entities.list_ids():
-		var body:Body=view.entities.get_entity(id)
-		if _eligible(body):_before[id]={"position":body.position,"height":body.motion.elevation,"speed":body.motion.vertical_speed,"grounded":body.motion.grounded}
+	for candidate:Node in view.entities.live_entities_in_order():
+		var body:=candidate as Body
+		# after_motion can only resolve a body already airborne and
+		# descending fast enough BEFORE the native physics step. Other
+		# bodies never use this sample, not even if they land next tick.
+		if not is_instance_valid(body) or body.motion.grounded or body.motion.vertical_speed>=-BOUNCE_MIN_SPEED:continue
+		if _eligible(body):_before[body.entity_id]={"position":body.position,"height":body.motion.elevation,"speed":body.motion.vertical_speed,"grounded":body.motion.grounded}
 
 func after_motion(dt:float) -> void:
 	if not is_instance_valid(view):return

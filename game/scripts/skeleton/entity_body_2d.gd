@@ -616,8 +616,11 @@ func start_alchemy_disposition(mode: String, source: String, seconds: float) -> 
 	alchemy_disposition = {"mode": mode, "source": source, "remaining": seconds, "cooldown": cooldown}
 
 
-func tick_body_potions(delta: float) -> void:
-	energy_remaining = maxf(0.0, energy_remaining - delta)
+func tick_body_potions(delta: float,skip_zero_writes:=false) -> void:
+	# F6 runs all clocks, even off-screen. Avoid reassigning exact zero
+	# timers or reading life state for inactive effects; newly added
+	# effect branches still execute normally. Adventure keeps its path.
+	if not skip_zero_writes or energy_remaining!=0.0:energy_remaining = maxf(0.0, energy_remaining - delta)
 	if sink_remaining > 0.0 and delta > 0.0:
 		if not get_parameter("alive") or delta >= sink_remaining:
 			finish_sink()
@@ -627,9 +630,9 @@ func tick_body_potions(delta: float) -> void:
 		ghost_remaining = maxf(0.0, ghost_remaining - delta)
 		if ghost_remaining <= 0.0:
 			_finish_ghost()
-	root_remaining = maxf(0.0, root_remaining - delta) if motion.grounded and not is_attached() else 0.0
-	magnet_remaining = maxf(0.0, magnet_remaining - delta) if get_parameter("alive") else 0.0
-	angel_remaining = maxf(0.0, angel_remaining - delta) if get_parameter("alive") else 0.0
+	if not skip_zero_writes or root_remaining!=0.0:root_remaining = maxf(0.0, root_remaining - delta) if motion.grounded and not is_attached() else 0.0
+	if not skip_zero_writes or magnet_remaining!=0.0:magnet_remaining = maxf(0.0, magnet_remaining - delta) if get_parameter("alive") else 0.0
+	if not skip_zero_writes or angel_remaining!=0.0:angel_remaining = maxf(0.0, angel_remaining - delta) if get_parameter("alive") else 0.0
 	if alchemy_regen_remaining > 0.0 and delta > 0.0:
 		var previous := alchemy_regen_remaining
 		alchemy_regen_remaining = maxf(0.0, previous - delta)
@@ -637,10 +640,10 @@ func tick_body_potions(delta: float) -> void:
 		if restored > 0 and get_parameter("alive"):
 			heal_body(restored)
 	var had_potion_flight := has_potion_flight()
-	consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
-	jet_remaining = maxf(0.0, jet_remaining - delta)
-	glide_remaining = maxf(0.0, glide_remaining - delta)
-	stone_remaining = maxf(0.0, stone_remaining - delta)
+	if not skip_zero_writes or consumable_flight_remaining!=0.0:consumable_flight_remaining = maxf(0.0, consumable_flight_remaining - delta)
+	if not skip_zero_writes or jet_remaining!=0.0:jet_remaining = maxf(0.0, jet_remaining - delta)
+	if not skip_zero_writes or glide_remaining!=0.0:glide_remaining = maxf(0.0, glide_remaining - delta)
+	if not skip_zero_writes or stone_remaining!=0.0:stone_remaining = maxf(0.0, stone_remaining - delta)
 	if not alchemy_disposition.is_empty():
 		alchemy_disposition["remaining"] = maxf(0.0, alchemy_disposition["remaining"] - delta)
 		alchemy_disposition["cooldown"] = maxf(0.0, alchemy_disposition["cooldown"] - delta)

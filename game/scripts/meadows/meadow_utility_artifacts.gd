@@ -348,14 +348,25 @@ func physics_tick(dt: float) -> void:
 	camera_change = maxf(0.0,camera_change-dt)
 	if view.qa_legacy_rewind_motion:rewind_motion.tick(view,dt,not view.actor.stowed and view.tool_is_carried("time-button"))
 	reality_stamp.tick(maxf(0.0,view.world_clock.sim_delta(dt)))
-	var pace: float = view.world_clock.scale()
+	var pace:float=view.world_clock.scale()
 	antimemetic.tick_dinosaurs(view.world_clock.sim_delta(dt))
+	var luna_pace:float=view.world_clock.luna_scale()
+	# An active corrupted field is the ONLY spatial variation of compass
+	# gravity. Ordinary gravity is one global choice and three groups.
+	# Snapshot that choice once, but preserve per-body field tests when
+	# the actual corrupted compass is live (held or physically dropped).
+	var field_active:bool=view.rift.compass_field()
+	var ordinary_gravity:float=float(Mountain.STRENGTHS[gravity_index]) if view.tool_is_carried("compass") else 1.
 	for candidate:Node in view.entities.live_entities_in_order():
 		var body:=candidate as SkeletonElevationBody2D
 		if body != null:
-			# The hidden hourglass field controls only the player exemption.
-			body.world_motion_scale = view.world_clock.luna_scale() if body == view.actor else pace
-			body.world_gravity_multiplier = gravity_for(gravity_group(body),body.position,body.motion.elevation)
+			body.world_motion_scale=luna_pace if body==view.actor else pace
+			if field_active:
+				body.world_gravity_multiplier=gravity_for(gravity_group(body),body.position,body.motion.elevation)
+			elif ordinary_gravity==1.:
+				body.world_gravity_multiplier=1.
+			else:
+				body.world_gravity_multiplier=ordinary_gravity if gravity_groups.get(gravity_group(body),false) else 1.
 	_tick_pull(dt)
 
 

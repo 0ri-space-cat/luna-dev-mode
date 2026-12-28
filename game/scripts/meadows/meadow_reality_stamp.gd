@@ -390,26 +390,27 @@ func _visible_light_bounds(art: Sprite2D) -> Rect2:
 func present_glow() -> void:
 	var darkness: float = view.daylight.night_mix if is_instance_valid(view.daylight) else 0.0
 	var night := smoothstep(.03,.82,darkness)
-	for id: String in view.entities.list_ids():
-		var body := view.entities.get_entity(id) as Body
-		if not is_instance_valid(body): continue
-		var art: Sprite2D = view._visual_for_target(id)
-		var emits: bool = body.emits_local_light()
-		var active: bool = not PropForms.is_lamp(body) and emits and not body.stowed \
+	for candidate:Node in view.entities.live_entities_in_order():
+		var body:=candidate as Body
+		if not is_instance_valid(body):continue
+		var art:Sprite2D=view._visual_for_target(body.entity_id,body)
+		var emits:bool=body.emits_local_light()
+		var active:bool=emits and not body.stowed and not PropForms.is_lamp(body) \
 			and is_instance_valid(art) and art.texture!=null and art.is_visible_in_tree()
 		# Separate masks allow the scene light to fall on the terrain and
 		# other bodies, never on its own pigments. Self-light is bounded.
 		if is_instance_valid(art):
-			art.light_mask = (art.light_mask | NIGHT_BEARER_MASK) & ~WORLD_GLOW_MASK if active \
+			var mask:int=(art.light_mask | NIGHT_BEARER_MASK) & ~WORLD_GLOW_MASK if active \
 				else (art.light_mask | WORLD_GLOW_MASK) & ~NIGHT_BEARER_MASK
+			if art.light_mask!=mask:art.light_mask=mask
 		if is_instance_valid(body._ability_glow) and (is_instance_valid(art) or PropForms.is_lamp(body)):
 			if body._ability_glow.get_parent() == body._marker: body._ability_glow.reparent(body,false)
 			body._ability_glow.range_item_cull_mask = 0
 		var rim: GlowContour = body.get_meta(&"meadow_ability_rim") as GlowContour if body.has_meta(&"meadow_ability_rim") else null
 		var light: PointLight2D = body.get_meta(&"meadow_world_glow") as PointLight2D if body.has_meta(&"meadow_world_glow") else null
 		if not active:
-			if is_instance_valid(rim): rim.hide()
-			if is_instance_valid(light): light.enabled=false
+			if is_instance_valid(rim) and rim.visible:rim.hide()
+			if is_instance_valid(light) and light.enabled:light.enabled=false
 			continue
 		var bounds:=_visible_light_bounds(art)
 		# The head/ears raise the painted bounds well above the visual torso.

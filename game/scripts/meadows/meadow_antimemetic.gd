@@ -175,9 +175,10 @@ func present(dt: float, view_enabled := true) -> void:
 func tick_dinosaurs(dt:float)->void:
 	if dt<=0.0:return
 	var hero:=view.actor as Body
-	for id:String in view.entities.list_ids():
-		var dinosaur:=view.entities.get_entity(id) as Dinosaur
+	for candidate:Node in view.entities.live_entities_in_order():
+		var dinosaur:=candidate as Dinosaur
 		if not is_instance_valid(dinosaur) or not dinosaur.has_meta(&"antimemetic_physical"):continue
+		var id:String=dinosaur.entity_id
 		var seen:bool=is_instance_valid(hero) and hero.record.category=="player" and hero.get_parameter("alive") and not hero.ghost_phased and can_perceive(dinosaur)
 		var point:=hero.position if seen else Vector2.INF
 		var gap:=dinosaur.foot_radius()+hero.foot_radius() if is_instance_valid(hero) else 0.0

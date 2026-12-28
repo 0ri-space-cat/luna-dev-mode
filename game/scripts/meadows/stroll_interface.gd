@@ -1798,16 +1798,24 @@ func knock_body_down(body: EntityBody,side: float,duration: float=Knockdown.LENG
 
 
 func _step_window_balance(unscaled_dt: float) -> void:
-	for id: String in entities.list_ids():
-		var body := entities.get_entity(id) as EntityBody
-		if not is_instance_valid(body): continue
-		var dt := world_clock.luna_delta(unscaled_dt) if body==actor else world_clock.sim_delta(unscaled_dt)
-		if dt <= 0.0: continue
-		var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*115.0)
-		if balance>0.0: body.set_meta("window_balance",balance)
-		elif body.has_meta("window_balance"): body.remove_meta("window_balance")
-		Knockdown.tick(body,dt)
-		var art: Node2D = moon if body==actor else _visual_for_target(id)
+	var world_delta:=world_clock.sim_delta(unscaled_dt)
+	var luna_delta:=world_clock.luna_delta(unscaled_dt)
+	for candidate:Node in entities.live_entities_in_order():
+		var body:=candidate as EntityBody
+		if not is_instance_valid(body):continue
+		var has_balance:=body.has_meta("window_balance")
+		var has_knockdown:=body.has_meta(Knockdown.AGE_KEY)
+		var has_lean:=body.has_meta("window_lean_target") or body.has_meta("window_lean")
+		if not has_balance and not has_knockdown and not has_lean:continue
+		var dt:=luna_delta if body==actor else world_delta
+		if dt<=0.0:continue
+		if has_balance:
+			var balance:=move_toward(float(body.get_meta("window_balance",0.0)),0.0,dt*115.0)
+			if balance>0.0:body.set_meta("window_balance",balance)
+			else:body.remove_meta("window_balance")
+		if has_knockdown:Knockdown.tick(body,dt)
+		if not Knockdown.active(body) and not has_lean:continue
+		var art:Node2D=moon if body==actor else _visual_for_target(body.entity_id,body)
 		if Knockdown.active(body):
 			# The pose itself is painted; do not turn it like a cardboard cutout.
 			if is_instance_valid(art):
@@ -2538,7 +2546,7 @@ func open_target(id: String) -> bool:
 	_open_window(id,spec,hud.screen(hud.anchor_for(id)))
 	return true
 
-func _visual_for_target(id: String) -> Sprite2D:
+func _visual_for_target(id: String,known_body:EntityBody=null) -> Sprite2D:
 	if is_instance_valid(luna_door) and (id==luna_door.addresses.ROOT or id.begins_with(luna_door.addresses.PREFIX)):
 		return luna_door.addresses.visual_for(id)
 	if id=="LUNA" and _target=="LUNA" and not _ordinary_target:return moon._sprite
@@ -2555,7 +2563,7 @@ func _visual_for_target(id: String) -> Sprite2D:
 		"MEADOW_MAPLE": return tree_visual
 		FOX_ID: return _fox_cel
 		TURTLE_ID: return _turtle_cel
-	var body := entities.get_entity(id) as EntityBody
+	var body:EntityBody=known_body if is_instance_valid(known_body) and known_body.entity_id==id else entities.get_entity(id) as EntityBody
 	if is_instance_valid(body):
 		if body.has_meta(&"antimemetic_art"):
 			return body.get_meta(&"antimemetic_art") as Sprite2D
