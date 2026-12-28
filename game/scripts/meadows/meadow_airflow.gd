@@ -11,12 +11,24 @@ var world:Node
 var jets:Dictionary={}
 var effects:Array[Effect]=[]
 var by_location:Dictionary={}
+# Shared, derived per-frame index. Bits: declared fields / current jet.
+# The same dictionary is referenced by stationary bodies, never persisted.
+const FIELD_SCOPE:=1
+const JET_SCOPE:=2
+var scope_index:Dictionary={}
+# Cache only the exact physical wall references intersecting an ordinary
+# region. Invalidation shares the world's native geometry mutation hook;
+# count changes also catch add/remove before the next tick.
+var _wall_regions:Dictionary={}
+var _wall_revision:=-1
+var _wall_count:=-1
 
 func setup(owner:Node)->void:
 	world=owner
 	for spec:Dictionary in world.spatial.air_fields.values():
 		if not by_location.has(spec.location):by_location[spec.location]=[]
 		by_location[spec.location].append(spec)
+		scope_index[spec.location]=FIELD_SCOPE
 	if by_location.is_empty():return
 	for i in 2:
 		var fx:=Effect.new()
@@ -26,20 +38,37 @@ func setup(owner:Node)->void:
 
 static func _xy(p:Vector3)->Vector2:return Vector2(p.x,p.y)
 
-func _clear_line(a:Vector3,b:Vector3)->bool:
+func _walls_near(corridor:Rect2,scope:String)->Array[Dictionary]:
+	var region:Dictionary=world.spatial.regions.get(scope,{})
+	var area:Rect2=region.get("bounds",Rect2())
+	# Any cross-region/missing/border ray keeps the authoritative full list.
+	if not area.has_area() or not area.encloses(corridor):return world._walls
+	if _wall_revision!=world.physical_wall_revision or _wall_count!=world._walls.size():
+		_wall_regions.clear()
+		_wall_revision=world.physical_wall_revision
+		_wall_count=world._walls.size()
+	if not _wall_regions.has(scope):
+		var candidates:Array[Dictionary]=[]
+		for wall:Dictionary in world._walls:
+			if area.intersects(wall.bounds):candidates.append(wall)
+		_wall_regions[scope]=candidates
+	return _wall_regions[scope]
+
+func _clear_line(a:Vector3,b:Vector3,scope:String)->bool:
 	var corridor:=Rect2(_xy(a),Vector2.ZERO).expand(_xy(b)).grow(.2)
 	var walls:Array[Dictionary]=[]
-	for wall:Dictionary in world._walls:
+	for wall:Dictionary in _walls_near(corridor,scope):
 		if corridor.intersects(wall.bounds):walls.append(wall)
 	return Body.segment_clears_walls(a,b,walls)
+
 
 func _in_water(p:Vector3)->bool:
 	for volume in world._water_volumes:
 		if volume.bounds.has_point(_xy(p)) and p.z>=volume.bottom and p.z<volume.surface:return true
 	return false
 
-func _air_line(a:Vector3,b:Vector3)->bool:
-	if not _clear_line(a,b):return false
+func _air_line(a:Vector3,b:Vector3,scope:String)->bool:
+	if not _clear_line(a,b,scope):return false
 	for volume in world._water_volumes:
 		var interval:=Motion.rect_interval(_xy(a),_xy(b-a),volume.bounds)
 		if interval.x>interval.y:continue
@@ -72,13 +101,14 @@ func sample_field(spec:Dictionary,p:Vector3,scope:String,exclude_source:String="
 	elif ray.z<-.0001:distance=minf(distance,(spec.top-p.z)/-ray.z)
 	if not is_finite(distance):return Vector3.ZERO
 	var source:=p-ray*maxf(0.,distance-.02)
-	if not _air_line(source,p):return Vector3.ZERO
-	if mouth.is_finite() and not _air_line(mouth,source):return Vector3.ZERO
+	if not _air_line(source,p,scope):return Vector3.ZERO
+	if mouth.is_finite() and not _air_line(mouth,source,scope):return Vector3.ZERO
 	return spec.force*strength
 
 func sample_at(p:Vector3,scope:String,exclude_source:String="")->Vector3:
+	if not by_location.has(scope):return Vector3.ZERO
 	var force:=Vector3.ZERO
-	for spec:Dictionary in by_location.get(scope,[]):
+	for spec:Dictionary in by_location[scope]:
 		force+=sample_field(spec,p,scope,exclude_source)
 	return force.limit_length(MAX_FORCE)
 
@@ -87,6 +117,8 @@ func sample_at(p:Vector3,scope:String,exclude_source:String="")->Vector3:
 # recursive sampling of output and no increased force above the source.
 func _refresh_jets()->void:
 	jets.clear()
+	scope_index.clear()
+	for scope:String in by_location:scope_index[scope]=FIELD_SCOPE
 	var pair=world.utility_artifacts.portals
 	if pair.pair_mask()!=3:return
 	for i in 2:
@@ -110,43 +142,60 @@ func _refresh_jets()->void:
 		var from:=out+Vector3(0,0,1.)
 		var end:=from+Vector3(0,0,JET_HEIGHT)
 		# Truncate at a genuine ceiling (including raised solid slabs).
-		if not _air_line(from,end):
+		if not _air_line(from,end,dest):
 			var lo:=0.
 			var hi:=1.
 			for n in 12:
 				var probe:=(lo+hi)*.5
-				if _air_line(from,from.lerp(end,probe)):lo=probe
+				if _air_line(from,from.lerp(end,probe),dest):lo=probe
 				else:hi=probe
 			end=from.lerp(end,lo)
 		if end.z-from.z<2.:continue
 		jets[i]={"source":scope,"location":dest,"point":from,"end":end,"radius":pair.MOUTH*pair._sizes[j],"force":strength}
+		scope_index[dest]=int(scope_index.get(dest,0))|JET_SCOPE
 
 func _jet_force(p:Vector3,scope:String)->Vector3:
+	if (int(scope_index.get(scope,0))&JET_SCOPE)==0:return Vector3.ZERO
 	var up:=0.
 	for spec:Dictionary in jets.values():
 		if spec.location!=scope or p.z<spec.point.z-1. or p.z>spec.end.z or _in_water(p):continue
 		var gap:=_xy(p).distance_to(_xy(spec.point))
-		if gap>=spec.radius or not _air_line(spec.point,p):continue
+		if gap>=spec.radius or not _air_line(spec.point,p,scope):continue
 		up+=float(spec.force)*(1.-.6*gap/spec.radius)
 	return Vector3(0,0,minf(MAX_FORCE,up))
 
 # Sample per existing body physics substep. High world pace must not
 # carry the previous force across an authored boundary for a whole frame.
+# Only regions with an actual authored field or current derived exit can
+# possibly have nonzero wind. Query the body's CURRENT region on every
+# native step; keeping its provider is essential for physical crossings.
+func has_air_context(scope:String)->bool:
+	return scope_index.has(scope)
+
 func force_for(body:Body)->Vector3:
-	if not is_instance_valid(body) or body.stowed or body.ghost_phased or body.vortex_captured or body.is_attached() or body.has_meta(&"antimemetic_fixed") or body.has_meta(&"temporal_discrete") or not (body.get_parameter("alive") or body.get_parameter("pickable")) or body._current_water()!=null:return Vector3.ZERO
+	if not is_instance_valid(body) or not has_air_context(body.location_id):return Vector3.ZERO
+	if body.stowed or body.ghost_phased or body.vortex_captured or body.is_attached() or body.has_meta(&"antimemetic_fixed") or body.has_meta(&"temporal_discrete"):return Vector3.ZERO
 	if body==world.actor and (world.bag_traveler.active() or world.white_void.active or world.black_void.active):return Vector3.ZERO
 	var point:=Vector3(body.position.x,body.position.y,body.motion.elevation+minf(body.body_height()*.45,12.))
 	var force:=sample_at(point,body.location_id,body.entity_id)+_jet_force(point,body.location_id)
+	# Even within a windy location most bodies are not inside its actual
+	# volume. Only an applicable nonzero sample needs body/water queries.
+	if force==Vector3.ZERO or not (body.get_parameter("alive") or body.get_parameter("pickable")) or body._current_water()!=null:return Vector3.ZERO
 	return force.limit_length(MAX_FORCE)
 
 func tick()->void:
 	if world.spatial.air_fields.is_empty():return
 	_refresh_jets()
-	for id:String in world.entities.list_ids():
-		var body:=world.entities.get_entity(id) as Body
+	for candidate:Node in world.entities.live_entities_in_order():
+		var body:=candidate as Body
 		if not is_instance_valid(body):continue
-		if not body.environmental_wind_provider.is_valid():body.environmental_wind_provider=Callable(self,"force_for").bind(body)
-		body.environmental_wind=force_for(body)
+		if not body.environmental_wind_provider.is_valid():
+			body.environmental_wind_provider=Callable(self,"force_for").bind(body)
+			body.environmental_wind_scope_index=scope_index
+		if has_air_context(body.location_id):
+			body.environmental_wind=force_for(body)
+		elif body.environmental_wind!=Vector3.ZERO:
+			body.environmental_wind=Vector3.ZERO
 
 	for fx in effects:
 		if fx.drawable:fx.clear()

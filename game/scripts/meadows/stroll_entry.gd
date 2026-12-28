@@ -13,6 +13,8 @@ var _generic_camera_id:=""
 # Actual external collision nodes, separate from internal walls and terraces.
 var recovery_region_edges:Dictionary={}
 var _native_mask_rules:Array[Dictionary]=[]
+# Physical topology revision for exact spatial-query caches.
+var physical_wall_revision:=0
 var _native_mask_frame:=-1
 var _native_mask_count:=-1
 var _solid_slabs:Array[Dictionary]=[]
@@ -266,6 +268,7 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 # bottom, layer and ghost-permeability tuple, never on a band footprint.
 # Retain all original walls for actual casts, placement and clearance.
 func invalidate_native_mask_rules()->void:
+	physical_wall_revision+=1
 	_native_mask_frame=-1
 	_native_mask_count=-1
 

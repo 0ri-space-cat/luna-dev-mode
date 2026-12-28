@@ -42,6 +42,9 @@ var volumetric_crossing_provider: Callable
 var directed_height_region: Callable
 
 var record: EntityRecord
+# Optional reference to the real scene sampler's current scope index.
+# F6 sets it with the provider; direct Adventure values keep null.
+var environmental_wind_scope_index:Variant=null
 var location_id := ""
 var step_obstacle: SkeletonElevationBody2D
 var secondary_step_obstacle: SkeletonElevationBody2D
@@ -1051,9 +1054,20 @@ func _physics_process(delta: float) -> void:
 	# forces still run. With no XY or vertical motion the full integrator
 	# would only reassign zero velocity and recheck the same live floor.
 	var resting:=_can_coalesce_resting_consumable() if motion.fast_stationary else false
-	if resting and not environmental_wind_provider.is_valid() and not has_meta(&"temporal_discrete"):
-		_step_proven_resting_consumable(delta)
-		return
+	if resting and not has_meta(&"temporal_discrete"):
+		# A provider's existence is not a force. At known stationary XY/Z,
+		# a fresh zero sample is stable for this body's native integration
+		# (other bodies and the world clock do not advance inside its step).
+		# A new nonzero gust preserves the full high-pace substeps below.
+		if environmental_wind_provider.is_valid():
+			if environmental_wind_scope_index is Dictionary and not environmental_wind_scope_index.has(location_id):
+				environmental_wind=Vector3.ZERO
+			else:
+				environmental_wind=environmental_wind_provider.call()
+			resting=environmental_wind==Vector3.ZERO
+		if resting:
+			_step_proven_resting_consumable(delta)
+			return
 	if substeps>1 and resting:substeps=1
 	var landing := Vector3.INF
 	var landing_region:=location_id

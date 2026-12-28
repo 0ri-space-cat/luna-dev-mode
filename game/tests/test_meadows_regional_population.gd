@@ -14,6 +14,14 @@ const DISTANT_TURTLE="LEVEL_SCALE_4_TURTLE"
 var hz:=60
 var w:Node
 
+# Same 84-body real load fixture; optional derivatives add a single distant
+# static or source-bound airflow, generated from the same base by QA tooling.
+func fixture_path()->String:
+	for mode in ["static","breath"]:
+		if "--regional-air="+mode in OS.get_cmdline_user_args():
+			return "res://tests/fixtures/meadow_regional_air_"+mode+"_generated.json"
+	return Fixture
+
 func _initialize():call_deferred("_test")
 func frames(seconds:float):
 	for i in ceili(seconds*hz):await physics_frame
@@ -30,7 +38,7 @@ func place(body:Body,at:Vector2):
 	w.sync_location_recovery(body)
 
 func check_catalog():
-	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Fixture))
+	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(fixture_path()))
 	var router:=Router.new()
 	var space:=Space.new()
 	assert(router.import_catalog(catalog) and space.import_catalog(catalog,router),space.last_error)
@@ -47,6 +55,7 @@ func check_catalog():
 	row.spatial.bounds=[7800,-1000,1200,800]
 	row.spatial.outline=[[7880,-760],[8900,-760],[8900,-300],[7880,-300]]
 	row.spatial.camera_anchor=[8400,-570]
+	row.spatial.erase("air_fields")
 	row.entities=[{"id":"LEVEL_WORLD_OVER","form":"donut","point":[8100,-400]}]
 	total.locations.append(row)
 	assert(router.import_catalog(total) and not space.import_catalog(total,router))
@@ -160,7 +169,7 @@ func _test():
 	compare_moving_convex_path()
 	print("QA exact support and gap laws OK")
 	var host:=Session.instantiate()
-	host.location_catalog_path=Fixture
+	host.location_catalog_path=fixture_path()
 	host.profile_path="user://scale_%d_%d.json"%[OS.get_process_id(),hz]
 	host.display_path=host.profile_path+".cfg"
 	root.add_child(host)
@@ -291,7 +300,10 @@ func _test():
 		await physics_frame
 		if not w.utility_artifacts.time_forward.active():break
 	assert(not w.utility_artifacts.time_forward.active())
-	assert(w.utility_artifacts.time_forward.last_result=="COMPLETED",w.utility_artifacts.time_forward.last_result)
+	if w.utility_artifacts.time_forward.last_result!="COMPLETED":
+		push_error("QA regional FORWARD "+w.utility_artifacts.time_forward.last_result+" after "+str(Time.get_ticks_msec()-forward_start)+" ms")
+		quit(1)
+		return
 	print("QA actual FORWARD wall msec: ",Time.get_ticks_msec()-forward_start," pace ",forward_pace)
 	assert(w.world_clock.minute_of_day()-start_minute>=59.)
 	assert(w.entities.list_ids()==ids and not history.selection().is_empty())
