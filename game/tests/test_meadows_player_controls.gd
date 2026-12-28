@@ -70,6 +70,42 @@ func equip(id: String):
 		world.moon.direction = original
 		world._present_equipped_art()
 
+func check_remote_grip():
+	var luna: Node = world.moon
+	var held: Sprite2D = world._equipped_art
+	var previous: StringName = luna.direction
+	for i in 8:
+		var heading := Vector2.from_angle(i*PI/4.)
+		luna.show_pose(Vector2.ZERO,0.,false,0.,heading)
+		luna.present_handheld_idle(0.)
+		world._present_equipped_art()
+		assert(luna.handheld_on_palm()==(i in [1,2]))
+		assert(held.visible and held.position.is_equal_approx(luna.right_hand_grip()))
+		var point := held.position
+		luna.show_pose(Vector2.ZERO,0.,false,24.,heading)
+		luna.present_handheld_idle(24.)
+		world._present_equipped_art()
+		assert(held.position.is_equal_approx(point-Vector2(0,24)))
+		for sprint in [false,true]:
+			var seen := {}
+			for frame in 64:
+				luna.show_pose(heading,4.0,sprint,0.)
+				if seen.has(luna._hand_frame):continue
+				world._present_equipped_art()
+				assert(held.visible and not held.flip_h)
+				assert(held.position.is_equal_approx(luna.right_hand_grip()))
+				var cel: Sprite2D = luna._sprite
+				var local := cel.transform.affine_inverse()*held.position
+				assert(cel.get_rect().has_point(local))
+				var src := cel.texture.get_image()
+				if cel.flip_h:local.x = src.get_width()-1-local.x
+				assert(src.get_pixelv(Vector2i(local)).a > 0.3,str([luna.source_key,luna._hand_frame,local]))
+				seen[luna._hand_frame]=held.position
+			assert(seen.size()==4 and seen[0].distance_to(seen[1])+seen[0].distance_to(seen[2])>1.0,str([luna.source_key,seen]))
+	luna.direction=previous
+	luna.show_pose(Vector2.ZERO,0.,false,0.)
+
+
 func place(body: Node, at: Vector2):
 	body.position = at
 	body.motion.reset_on_surface(at,0.)
@@ -117,7 +153,10 @@ func _test():
 	place(actor,Vector2(588,524))
 	place(fox,Vector2(806,385))
 	await frames(hz)
+	await equip("remote")
+	check_remote_grip()
 	await equip("portal-gun")
+	assert(world._equipped_art.offset==Vector2.ZERO and world._equipped_art.rotation==0.)
 	var t: Transform2D = world.get_viewport().get_canvas_transform()
 	click(t*Vector2(532,444))
 	click(t*Vector2(650,447),MOUSE_BUTTON_RIGHT)

@@ -178,12 +178,13 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 ## F6 sandbox experiment; disable to compare keyboard-facing locomotion.
 @export var cursor_aim_enabled := true
 var _aim_pointer := Vector2.INF
+const HandArt = preload("res://scripts/meadows/meadow_small_art.gd")
 var _equipped_art: Sprite2D
 
 func _present_equipped_art() -> Vector2:
 	if not is_instance_valid(_equipped_art):
 		_equipped_art = Sprite2D.new()
-		_equipped_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_equipped_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		moon.add_child(_equipped_art)
 	var left := moon.direction in [&"west", &"north_west", &"south_west"]
 	var side := -1.0 if left else 1.0
@@ -195,10 +196,25 @@ func _present_equipped_art() -> Vector2:
 	_equipped_art.visible = show_item
 	if show_item:
 		var art := ToolShowcase.visual(id)
-		_equipped_art.texture = art
+		_equipped_art.rotation = 0.0
+		_equipped_art.offset = Vector2.ZERO
+		_equipped_art.texture = HandArt.sampling_texture(art)
 		if art != null:
 			var edge := clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
 			_equipped_art.scale = Vector2.ONE*actor.body_size*edge/maxf(art.get_width(),art.get_height())
+			if id == "remote":
+				if moon.visual_state not in ["idle","walk","run"] or actor.is_riding() or actor.vortex_captured or actor.world_gravity_multiplier==0.0:
+					_equipped_art.hide()
+					return moon.get_global_transform_with_canvas()*grip
+				grip = moon.right_hand_grip()
+				var palm := moon.handheld_on_palm()
+				_equipped_art.position = grip
+				_equipped_art.scale = Vector2.ONE*moon.body_visual_size*34.0/art.get_height()
+				_equipped_art.flip_h = false
+				_equipped_art.rotation = deg_to_rad(26.0 if palm else -side*32.0)
+				_equipped_art.offset.y = art.get_height()*(-0.45 if palm else 0.34)
+				_equipped_art.show_behind_parent = not palm and moon.direction in [&"west",&"south_west",&"north_west",&"north",&"north_east"]
+				return moon.get_global_transform_with_canvas()*grip
 			# Gun sprites face left in the wheel. Mirror around their handles,
 			# keeping the same palm socket as the other carried items.
 			var gun := id == "gravity-gun" or id == "portal-gun"
@@ -1134,6 +1150,8 @@ func _physics_process(dt: float) -> void:
 		elif actor.motion.vertical_speed < 0.0:
 			_landing_jump_until = pending_jump
 	super._physics_process(dt)
+	if hud.active_tool()=="remote" and tool_is_carried("remote") and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and actor.motion.grounded:
+		moon.present_handheld_idle(actor.motion.elevation)
 	if is_instance_valid(flute):
 		flute.tick(dt)
 		if flute.playing:

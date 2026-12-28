@@ -143,6 +143,34 @@ var _gait_bank := ""
 var idle_time := 0.0
 var eyes_closed := false
 var _idle_weight := 0.0
+# Right palm in the displayed cel, after any locomotion mirror. Coordinates
+# are normalized against a 242 x 319 frame, including the denser walk banks.
+const WALK_PALM := {
+	&"east": [Vector2(97,201),Vector2(115,200),Vector2(165,186),Vector2(154,194)],
+	&"south_east": [Vector2(64,191),Vector2(103,201),Vector2(151,191),Vector2(94,198)],
+	&"south": [Vector2(84,186),Vector2(101,177),Vector2(88,182),Vector2(89,184)],
+	&"south_west": [Vector2(57,173),Vector2(70,187),Vector2(83,191),Vector2(61,181)],
+	&"west": [Vector2(69,189),Vector2(75,185),Vector2(158,198),Vector2(96,191)],
+	&"north_west": [Vector2(156,200),Vector2(161,205),Vector2(159,200),Vector2(155,204)],
+	&"north": [Vector2(161,176),Vector2(159,180),Vector2(161,195),Vector2(163,191)],
+	&"north_east": [Vector2(162,198),Vector2(160,204),Vector2(162,198),Vector2(162,203)],
+}
+const RUN_PALM := {
+	&"east": [Vector2(104,188),Vector2(126,185),Vector2(153,154),Vector2(121,188)],
+	&"west": [Vector2(88,152),Vector2(94,169),Vector2(140,187),Vector2(91,166)],
+	&"north_west": [Vector2(161,185),Vector2(168,169),Vector2(167,178),Vector2(163,163)],
+	&"north": [Vector2(165,185),Vector2(170,172),Vector2(163,136),Vector2(170,125)],
+	&"north_east": [Vector2(169,153),Vector2(176,136),Vector2(168,141),Vector2(176,127)],
+	&"south": [Vector2(114,169),Vector2(102,176),Vector2(93,169),Vector2(114,156)],
+}
+# Idle drawings have different widths. X is relative to their center.
+const IDLE_PALM := {
+	&"east":Vector2(5,183), &"south_east":Vector2(-12,186),
+	&"south":Vector2(-10,157), &"south_west":Vector2(-43,185),
+	&"west":Vector2(-25,182), &"north_west":Vector2(28,175),
+	&"north":Vector2(35,172), &"north_east":Vector2(31,181),
+}
+var _hand_frame := -1
 var _step_slot := -1
 var _landing_time := 0.0
 var _step_heading := &""
@@ -308,6 +336,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		queue_redraw()
 	var body:=get_parent() as Body
 	var swimming:=is_instance_valid(body) and not body.motion.grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin
+	_hand_frame = -1
 	var walking := not swimming and input.length_squared() > 0.002 and distance > 0.035
 	var facing := input if input.length_squared() > .002 else preview_facing
 	if get_parent().has_meta(&"module_aim") and preview_facing.length_squared()>.002:facing=preview_facing
@@ -360,6 +389,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 				slot = 3
 			_step_slot = slot
 			_step_heading = direction
+		_hand_frame = slot
 		_cel = _motion_cel(key, clip, slot)
 		_anchor = Vector2(float(clip["pivot"][0]), float(clip["pivot"][1]))
 		visual_scale_factor = _pose_scale(direction, next_state, slot)
@@ -378,6 +408,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		var walk := _verified_locomotion(walk_key)
 		# Settle on a single complete passing cel. Idle state keeps its own
 		# texture/anchor; no mixed frame is written into the pose cache.
+		_hand_frame = passing
 		_sprite.texture = _motion_cel(walk_key, walk, passing)
 		_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * _registered_scale(walk) * body_visual_size
 		_sprite.scale.y*=body_squeeze_ratio
@@ -560,6 +591,30 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 
 func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 	visual_state = "fox_carry"
+	return _open_palm(elevation,step_motion)
+
+
+func present_handheld_idle(elevation: float) -> void:
+	if visual_state == "idle" and _hand_frame < 0 and direction in [&"south",&"south_east"] and not eyes_closed:
+		_clear_lenses()
+		_open_palm(elevation,0.0)
+
+
+func right_hand_grip() -> Vector2:
+	if _sprite.texture == _carry_texture:
+		return _sprite.transform * (FOX_PALM_GRIP - FOX_PALM_REGION.position)
+	var size := _sprite.texture.get_size()
+	if _hand_frame >= 0:
+		var frames: Array = RUN_PALM[direction] if visual_state=="run" and RUN_PALM.has(direction) else WALK_PALM[direction]
+		return _sprite.transform * (Vector2(frames[_hand_frame]) * size / Vector2(242,319))
+	return _sprite.transform * (Vector2(size.x*.5,0) + Vector2(IDLE_PALM[direction]))
+
+
+func handheld_on_palm() -> bool:
+	return _sprite.texture == _carry_texture and visual_state=="idle"
+
+
+func _open_palm(elevation: float, step_motion: float) -> Vector2:
 	_hide_contact = false
 	queue_redraw()
 	_sprite.z_index = 0
