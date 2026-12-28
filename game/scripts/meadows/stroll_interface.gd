@@ -3394,8 +3394,10 @@ func _cancel_pointer_gesture() -> void:
 	bag_traveler.cancel_drag()
 	map_drag.cancel()
 	_clear_self_hold()
-	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_hourglass_drag()
-	if is_instance_valid(utility_artifacts):utility_artifacts.reality_stamp.cancel_flight_input()
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.cancel_compass_drag()
+		utility_artifacts.cancel_hourglass_drag()
+		utility_artifacts.reality_stamp.cancel_flight_input()
 	hud.cancel_catalog_press()
 	_pane_motion.release()
 	_cancel_bag_drag()

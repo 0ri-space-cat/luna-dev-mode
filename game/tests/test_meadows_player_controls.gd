@@ -1,5 +1,6 @@
 extends SceneTree
 # Drive the actual session's viewport, including the tool wheel and pointer priority.
+const Profile = preload("res://scripts/meadows/meadow_profile.gd")
 const Session = preload("res://scenes/meadows/meadow_session.tscn")
 var host: Node
 var world: Node
@@ -35,13 +36,17 @@ func click(at: Vector2, side := MOUSE_BUTTON_LEFT, ctrl := false):
 	button(at,true,side,ctrl)
 	button(at,false,side,ctrl)
 
-func drag(start: Vector2, end: Vector2):
-	button(start,true)
+func move_pointer(start: Vector2, end: Vector2, held: bool):
 	var e := InputEventMouseMotion.new()
-	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
 	e.position = outer(end)
 	e.relative = outer(end) - outer(start)
 	root.push_input(e,true)
+
+
+func drag(start: Vector2, end: Vector2):
+	button(start,true)
+	move_pointer(start,end,true)
 	button(end,false)
 
 func equip(id: String):
@@ -212,15 +217,51 @@ func _test():
 	var hud: Node = world.hud
 	var k: float = hud.compass_scale()
 	var center: Vector2 = hud.tool_center()+hud.COMPASS_CENTER*k
+	var heavy := center+Vector2(0,66)*k
+	button(center,true)
+	move_pointer(center,heavy,true)
+	assert(tools.compass_dragging and tools.gravity_index==5)
+	assert(Profile.make(world).gravity==1)
+	world.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert(not tools.compass_dragging and tools.gravity_index==1,"Interrupted compass change must roll back")
+	move_pointer(heavy,center,false)
+	assert(tools.gravity_index==1)
+	button(center,true)
+	move_pointer(center,heavy,true)
+	key(KEY_ESCAPE)
+	button(heavy,false)
+	assert(not tools.compass_dragging and tools.gravity_index==1 and not world.get_tree().paused)
+	button(center,true)
+	move_pointer(center,heavy,true)
+	move_pointer(heavy,center,false)
+	assert(not tools.compass_dragging and tools.gravity_index==1,"Lost release must not turn hover into a drag")
 	drag(center,center-Vector2(0,66)*k)
 	await frames(2)
 	assert(actor.world_gravity_multiplier==0.)
-	drag(center,center+Vector2(0,66)*k)
+	await equip("wand")
+	assert(actor.world_gravity_multiplier==0. and not tools.compass_dragging)
+	await equip("compass")
+	drag(center,heavy)
 	await frames(hz*2)
 	assert(actor.world_gravity_multiplier==5. and actor.motion.grounded and not actor.accepts_player_input())
-	key(KEY_Q)
+	var pinned := Profile.make(world)
+	assert(pinned.gravity==5)
+	# The first movement off the lower stop starts the rise animation.
+	# Keep tracking the hand until release, even while movement is blocked.
+	button(heavy,true)
+	move_pointer(heavy,center+Vector2(0,32)*k,true)
+	await frames(2)
+	move_pointer(center+Vector2(0,32)*k,center,true)
+	button(center,false)
 	await frames(hz)
 	assert(actor.world_gravity_multiplier==1. and actor.accepts_player_input())
+	assert(world.restore_meadow_profile(pinned))
+	await frames(hz)
+	assert(tools.gravity_index==5 and not tools.compass_dragging)
+	assert(not world.actor.accepts_player_input())
+	key(KEY_Q)
+	await frames(hz)
+	assert(world.actor.world_gravity_multiplier==1. and world.actor.accepts_player_input())
 	var free: int = hud.favorites.find("")
 	assert(free>=0)
 	var hub: Vector2 = hud.wheel_center()

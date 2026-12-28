@@ -310,25 +310,45 @@ func _set_hourglass_position(point:Vector2, allow_secret:bool) -> void:
 	view.hud.queue_redraw()
 
 
+func committed_gravity_index() -> int:
+	return _compass_start if compass_dragging else gravity_index
+
+
+func cancel_compass_drag() -> void:
+	if not compass_dragging:return
+	gravity_index = _compass_start
+	compass_dragging = false
+
+
 func _route_compass(event:InputEvent) -> bool:
 	var pinned:bool = gravity_index == 5 and GravityFall.active(view.actor)
 	if has_window() or view.get_tree().paused or not view.pause_world.mode.is_empty() or view.hud.map_large or view.hud.wheel_open or view.hud.catalog_open or view.hud.surveying or not view._drag_id.is_empty() or not view.tool_is_carried("compass"):
-		compass_dragging = false
+		cancel_compass_drag()
 		return false
 	if (is_instance_valid(view.notebook) and view.notebook.has_focus_mode()) or (is_instance_valid(view.remote) and view.remote.has_focus_mode()):
-		compass_dragging = false
+		cancel_compass_drag()
 		return false
 	if pinned and event is InputEventKey and event.pressed and not event.echo and view._event_key(event)==preload("res://ui/meadows_slice/meadow_controls.gd").TOOL:
 		gravity_index = 0
 		compass_dragging = false
 		return true
-	if view.hud.active_tool()!="compass" or (not pinned and not view._can_use_scene_controls(true)):
-		compass_dragging = false
+	if view.hud.active_tool()!="compass" or (not compass_dragging and not pinned and not view._can_use_scene_controls(true)):
+		cancel_compass_drag()
 		return false
-	if compass_dragging and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
-		gravity_index = _compass_start
-		compass_dragging = false
-		return true
+	if compass_dragging:
+		# Stay captured while Luna gets up from overload. Only a real LMB
+		# release commits the preview, even if focus changed outside F6.
+		if event is InputEventKey and event.pressed and view._event_key(event)==KEY_ESCAPE:
+			cancel_compass_drag()
+			return true
+		if event is InputEventMouseMotion and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			cancel_compass_drag()
+			return false
+		if event is InputEventMouseButton:
+			if event.button_index!=MOUSE_BUTTON_LEFT:return true
+			if event.canceled:
+				cancel_compass_drag()
+				return true
 	if not (event is InputEventMouseButton or event is InputEventMouseMotion):return false
 	var local:Vector2 = (event.position-view.hud.tool_center())/view.hud.compass_scale()
 	var offset:float = local.y-view.hud.COMPASS_CENTER.y
@@ -576,11 +596,13 @@ func cycle_compass() -> bool:
 
 func corrupt_compass(source:Dictionary,choice:int)->bool:
 	if source.get("id")!="compass" or not view.rift.source_live(source) or choice<0 or choice>=Mountain.STRENGTHS.size() or choice==gravity_index:return false
+	compass_dragging=false
 	gravity_index=choice
 	compass_feedback=1.25
 	return true
 
 func _cycle_compass_effect()->bool:
+	cancel_compass_drag()
 	gravity_index = 0 if gravity_index>=4 else (gravity_index+1) % Mountain.STRENGTHS.size()
 	compass_feedback = 1.25
 	return true
@@ -815,6 +837,7 @@ func press_time_button() -> bool:
 
 
 func step(dt := 0.0) -> void:
+	if compass_dragging and (view.hud.active_tool()!="compass" or not view.tool_is_carried("compass")):cancel_compass_drag()
 	if hourglass_dragging and not _hourglass_allowed():cancel_hourglass_drag()
 	reality_stamp.present_glow()
 	if clock_panel.visible and (view.hud.active_tool() != "hourglass" or not view.tool_is_carried("hourglass")):
