@@ -1,0 +1,3 @@
+# Сердитая лиса: первый рисунок реакции на ATTACK
+Built-in image generation: identity-preserving edit of the three exact approved fox cels (fox-0/1/2), edited eyebrows and determined mouth on transparent background. Prompt: keep the original outline, ears, fluffy tail, paws, colors, eye identity/proportions, highlights, shading, proportions, three silhouettes, spacing and registration. Add small angry inward-slanting dark plum eyebrows and a determined closed mouth. Cute comically annoyed; no extra decoration.
+Registered from the generated strip to the original 324×307 cel canvas and original alpha content bounds; corresponding coat masks derive from the same existing RGB zones. Side-by-side native source review checked all three. No pose scale change intended.

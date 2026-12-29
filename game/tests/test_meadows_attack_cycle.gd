@@ -2,6 +2,7 @@ extends SceneTree
 const Session=preload("res://scenes/meadows/meadow_session.tscn")
 const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Attack=preload("res://scripts/meadows/meadow_attack_drive.gd")
+const FoxArt=preload("res://scripts/meadows/meadow_fox_visual.gd")
 const AdventureParams=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 var w:Node
 var hz:=60
@@ -58,12 +59,16 @@ func _test():
 	assert(w.commit_target(f.entity_id,{"behavior_mode":"ATTACK","target_group":"LUNA"}))
 	w.close_target()
 	var seen:Dictionary={}
+	var angry_visible:=false
 	for i in hz*4:
 		await physics_frame
 		var cycle:Dictionary=Attack.state(f)
 		if not cycle.is_empty():seen[cycle.phase]=true
+		if cycle.get("phase")=="WINDUP" and w._fox_cel.texture==FoxArt.ANGRY_CELS[0]:
+			angry_visible=true
+			assert(w._fox_cel.material.get_shader_parameter("coat_mask")==FoxArt.ANGRY_MASKS[0])
 		if luna.get_parameter("health")<start_hp:break
-	assert(seen.has("WINDUP") and seen.has("LUNGE"),"must see warning and physical lunge")
+	assert(seen.has("WINDUP") and seen.has("LUNGE") and angry_visible,"must see authored warning and physical lunge")
 	assert(luna.get_parameter("health")==start_hp-1,"single resolved hit")
 	assert(Attack.state(f).phase=="RETREAT")
 	var hit_gap:float=f.position.distance_to(luna.position)
@@ -80,6 +85,7 @@ func _test():
 	assert(f.set_parameter("behavior_mode","IDLE"))
 	await frames(hz*2)
 	assert(Attack.state(f).is_empty() and luna.get_parameter("health")==start_hp-1)
+	assert(w._fox_cel.texture not in FoxArt.ANGRY_CELS)
 	# Opening distance while the fox winds up must cancel without a hit.
 	place(luna,Vector2(590,440))
 	place(f,Vector2(630,440))
@@ -94,6 +100,7 @@ func _test():
 	assert(f.set_parameter("ai_enabled",false))
 	await frames(hz)
 	assert(Attack.state(f).is_empty() and luna.get_parameter("health")==start_hp-1)
+	assert(w._fox_cel.texture not in FoxArt.ANGRY_CELS)
 	# A second, non-Fox physical body must not chase into the player's feet.
 	place(luna,Vector2(590,440))
 	place(f,Vector2(850,440))

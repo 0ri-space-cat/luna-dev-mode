@@ -68,6 +68,16 @@ var cels: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/fox-2.webp"),
 	BLINK_CEL,
 ]
+const ANGRY_CELS: Array[Texture2D]=[
+	preload("res://assets/meadows_slice/characters/fox/aggression/angry-0.webp"),
+	preload("res://assets/meadows_slice/characters/fox/aggression/angry-1.webp"),
+	preload("res://assets/meadows_slice/characters/fox/aggression/angry-2.webp"),
+]
+const ANGRY_MASKS: Array[Texture2D]=[
+	preload("res://assets/meadows_slice/characters/fox/aggression/coat-mask-0.png"),
+	preload("res://assets/meadows_slice/characters/fox/aggression/coat-mask-1.png"),
+	preload("res://assets/meadows_slice/characters/fox/aggression/coat-mask-2.png"),
+]
 const COAT_MASKS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/fox/coat-mask-0.png"),
 	preload("res://assets/meadows_slice/characters/fox/coat-mask-1.png"),
@@ -660,6 +670,16 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
 		eyelid = idle_eyelid(phase,blink_period)
 		force = .85 if pose == "sniff" else IDLE_TAIL_AMOUNT
+	var angry:bool=active and not carried and body.motion.grounded and body.get_parameter("behavior_mode")=="ATTACK" and body.get_parameter("ai_enabled") and body.get_parameter("control_source")=="NONE" and body._can_act() and body.brain.last_resolved_mode=="ATTACK" and not body.brain.last_target_id.is_empty() and not body.get("_panic_running") and float(body.get("spell_fright_remaining"))<=0. and body.root_remaining<=0. and body.companion_owner.is_empty() and not body._uses_alchemy_social_motion() and not body.magic_illusion_target.is_finite() and not body.has_passenger() and not body.has_meta(&"strong_hug_held") and not body.has_meta(&"strong_hug_calm")
+	if angry:
+		eyelid=0.
+		var stage:Dictionary=body.get_meta(&"meadow_attack_cycle",{})
+		if stage.get("phase")=="WINDUP":
+			pose="attack_windup"
+			force=.25
+			index=0
+		elif stage.get("phase")=="LUNGE":
+			pose="attack_lunge"
 	var fright: float = clampf(float(body.get("spell_fright_remaining")) * 8.0, 0.0, 1.0) if active and not carried else 0.0
 	if fright > 0.0:
 		eyelid = 0.0
@@ -672,7 +692,11 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	elif pose == "sniff" and not body.has_meta(&"temporal_facing"):
 		_facing = not bool(body.get("face_right"))
 	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else IDLE_TAIL_SPEED)))
-	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 else 0.0
+	if angry and not move:
+		var hostile:EntityBody=body.world_registry.get_entity(body.brain.last_target_id)
+		if is_instance_valid(hostile) and absf(hostile.position.x-body.position.x)>.1:
+			_facing=hostile.position.x<body.position.x
+	var sniff := (.5 + .5 * sin(phase * 9.0)) if pose == "sniff" and index == 0 and not angry else 0.0
 	var heat := _burn_strength(body)
 	# Reuse the registered expression only on the standing-bank kick cels,
 	# not on the differently drawn tucked face.
@@ -685,7 +709,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	_fox_material.set_shader_parameter("alarm",maxf(fright,protest))
 	_fox_material.set_shader_parameter("face_offset",FACE_OFFSETS[mini(3,index)])
 	var lift := 0.0 if carried and _palm.is_finite() else body.motion.elevation
-	_update_cel(index,lift)
+	_update_cel(index,lift,angry)
 	if carried and _palm.is_finite():
 		# Pin the underside of *this frame*, so both tucking and a little
 		# kick rotate around the palm, not the old ground pivot.
@@ -776,7 +800,7 @@ func _visual_body_size(body: EntityBody) -> float:
 	return body._active_body_size(_display_size) if _display_size > 0.0 else body.body_size
 
 
-func _update_cel(which: int,height: float) -> void:
+func _update_cel(which: int,height: float,angry:=false) -> void:
 	cel_index = which
 	var resting := which == REST_CEL
 	var tucked := which == TUCK_CEL
@@ -789,7 +813,7 @@ func _update_cel(which: int,height: float) -> void:
 		if absf(aim.x)>.05:_facing=aim.x<0.0
 	rotation = float(body.get_meta("window_lean",0.0)) if is_instance_valid(body) and not body.is_attached() else 0.0
 	for layer in _coat_layers:
-		var mask := _rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which])
+		var mask := ANGRY_MASKS[which] if angry else (_rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which]))
 		if layer.get_shader_parameter(&"coat_mask") != mask:
 			layer.set_shader_parameter(&"coat_mask", mask)
 		var correction := Vector3.ZERO
@@ -801,7 +825,7 @@ func _update_cel(which: int,height: float) -> void:
 			correction = Vector3(-12,-4,6)/255.0 if _rest_frame == REST_CEL else Vector3(-7,-4,14)/255.0
 		layer.set_shader_parameter("ink_match", correction)
 		layer.set_shader_parameter("knockdown_grade",0)
-	texture = _rest_texture if resting else (TUCK_ART if tucked else cels[which])
+	texture = ANGRY_CELS[which] if angry else (_rest_texture if resting else (TUCK_ART if tucked else cels[which]))
 	region_rect = crop
 	var basis := _bounds[0].size.y if resting or tucked or _was_held else crop.size.y
 	_rendered_size = _visual_body_size(body)
