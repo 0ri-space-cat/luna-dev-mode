@@ -114,7 +114,7 @@ func _test():
 	key(KEY_V,true)
 	await frames(.25)
 	if in_swim(actor) and w.moon.visual_state=="swim":
-		assert(not w.observer.luna_eyes_open)
+		assert(not w.observer.luna_eyes_open and visual._last_displayed.has("lens_patch"))
 		assert(w.moon.has_hand_grip() and w._equipped_art.visible)
 	key(KEY_V,false)
 	await frames(.05)
