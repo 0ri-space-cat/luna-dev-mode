@@ -404,6 +404,9 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	tree.paused=false
 	return true
 
+const NamedHeroes=preload("res://scripts/meadows/meadow_named_heroes.gd")
+const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
+
 static func restore(w: Node,d: Dictionary) -> bool:
 	if w.wand_projection.phantom_active():return false
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or w.passenger_routes.active() or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])) or not d.world.get("entities") is Array: return false
@@ -442,7 +445,11 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	var modules := {}
 	for row in states:
 		if not row is Dictionary or not row.get("id") is String or not row.id.is_valid_identifier() or row.id.length()>96 or ids.has(row.id) or not row.get("stowed") is bool or not row.get("components") is Dictionary: return false
-		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"]: return false
+		if row.get("category") not in ["player","fox","turtle","cat","food","drink","prop","emot","emot_giant"] and not NamedHeroes.is_named(str(row.get("category",""))): return false
+		if not NamedHeroes.valid_identity(row):return false
+		if NamedHeroes.is_named(row.category):
+			if not NamedHeroBody.valid_walk(row.get("hero_walk")) or row.stowed or row.has("fauna"):return false
+		elif row.has("hero_walk"):return false
 		var authored:Dictionary=w.spatial.population.get(row.id,{})
 		if not authored.is_empty() and (authored.form=="emot" or row.category=="emot") and authored.category!=row.category:return false
 		if authored.get("form")==u.antimemetic.MONOLITH_FORM:
@@ -690,6 +697,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if id!=w.ENTITY_ID:
 			if w.DuplicationLake.is_clone_id(id) and b.record.category=="player":
 				w.duplication_lake.mount_hero(b)
+			elif b is NamedHeroBody:
+				if not w.mount_named_hero(b):return false
 			elif b.record.category in ["emot","emot_giant"] or u.antimemetic.is_monolith_id(id):
 				u.antimemetic.mount(b)
 			elif id==Lamp.LAMP_ID or row.get("prop_form","")=="lamp":

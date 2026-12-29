@@ -92,6 +92,7 @@ var _comment_name: Label
 var _comment_line: Label
 var _comment_key := ""
 var _comment_timer := 0.0
+var _reaction_remaining:=0.
 var _comment_speaker := "luna"
 var _comment_portrait: Texture2D = COMMENT_LUNA
 var comment_avoid: Array[Rect2] = []
@@ -877,11 +878,16 @@ func _create_comment_panel() -> void:
 func _process(dt: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if _reaction_remaining>0.:
+		_reaction_remaining=maxf(0.,_reaction_remaining-dt)
+		if _reaction_remaining<=0.:_clear_comment()
+		return
 	_step_comment_hover(get_viewport().get_mouse_position(), dt,
 		get_window().has_focus() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 
 
 func _clear_comment() -> void:
+	_reaction_remaining=0.
 	_comment_key = ""
 	_comment_timer = 0.0
 	if is_instance_valid(_comment_fade):
@@ -949,7 +955,17 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 	_comment_timer += dt
 	if _comment_timer < COMMENT_DELAY:
 		return
-	var bounds := _comment_bounds(row.get_global_rect(), get_global_rect(), get_viewport_rect().size,
+	_present_comment(row.get_global_rect(),"Луна" if _comment_speaker=="luna" else _comment_speaker,_comment_portrait,line)
+
+func show_named_reaction(speaker:String,portrait:Texture2D,line:String)->void:
+	_clear_row_hover()
+	_reaction_remaining=3.0
+	var rect:=get_global_rect()
+	var anchor:=Rect2(rect.end-Vector2(70.,30.)*scale,Vector2(70.,30.)*scale)
+	_present_comment(anchor,speaker,portrait,line)
+
+func _present_comment(anchor:Rect2,speaker:String,portrait:Texture2D,line:String)->void:
+	var bounds := _comment_bounds(anchor, get_global_rect(), get_viewport_rect().size,
 		COMMENT_SIZE * scale, comment_avoid, line)
 	_comment_panel.position = ((bounds.position - get_global_rect().position) / scale).round()
 	_comment_panel.size = (bounds.size / scale).floor()
@@ -964,12 +980,12 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 		_layout(_comment_line,Rect2(COMMENT_BODY_LEFT,29,_comment_panel.size.x-COMMENT_BODY_LEFT-11.0,_comment_panel.size.y-38))
 	if _comment_panel.visible:
 		return
-	_comment_face.texture = _comment_portrait if _comment_portrait != null else COMMENT_LUNA
+	_comment_face.texture = portrait if portrait != null else COMMENT_LUNA
 	var native_sticker := _comment_face.texture.get_size() == Vector2.ONE * COMMENT_PORTRAIT_EDGE
 	_comment_face.material = _tab_material if _comment_face.texture == COMMENT_LUNA else null
 	_comment_face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if native_sticker else CanvasItem.TEXTURE_FILTER_LINEAR
 	_comment_face.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED if native_sticker else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_comment_name.text = "ЛУНА" if _comment_speaker == "luna" else _comment_speaker.to_upper()
+	_comment_name.text = speaker.to_upper()
 	_comment_line.text = line
 	_comment_panel.modulate.a = 0.0
 	_comment_panel.show()

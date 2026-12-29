@@ -59,6 +59,10 @@ var window_buttons: Array[Button] = []
 
 func _ready() -> void:
 	# A private F6 QA launch, never added to the ordinary map or profile.
+	var named_preview:=OS.get_cmdline_user_args().has("--qa-named-heroes") and location_catalog_path=="res://data/meadows/stroll_catalog.json" and profile_path=="user://luna_meadows_prototype.json" and not is_instance_valid(history_blueprint_source)
+	if named_preview:
+		profile_path="user://luna_named_heroes_preview.json"
+		display_path=profile_path+".cfg"
 	var rift_preview:=OS.get_cmdline_user_args().has("--qa-rift") and location_catalog_path=="res://data/meadows/stroll_catalog.json" and profile_path=="user://luna_meadows_prototype.json" and not is_instance_valid(history_blueprint_source)
 	if rift_preview:
 		location_catalog_path="res://tests/fixtures/meadow_rift_catalog.json"
@@ -111,6 +115,8 @@ func _ready() -> void:
 	history_blueprint_source=null
 	mount_game(scene)
 	world.meta_host=self
+	if named_preview and world.spawn_named_hero_trial()!=7:
+		push_warning("Some named playtest actors could not fit on this support")
 	if rift_preview:
 		preload("res://scripts/meadows/meadow_travel.gd").move_to_address(world,world.actor,"QA_SPATIAL_TEMPLATE")
 	cursor_drag.setup(self)

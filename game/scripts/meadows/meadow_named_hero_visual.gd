@@ -1,0 +1,33 @@
+extends "res://scripts/meadows/meadow_hero_locomotion.gd"
+## Full illustrated cels, anchored to the actual body and driven by traveled
+## distance, not synchronized time. No fallback to a pixel sprite.
+const GroundPose=preload("res://scripts/meadows/meadow_ground_item_pose.gd")
+var _body:Node
+var _previous:=Vector2.ZERO
+var _shadow:Sprite2D
+var _shadow_base:=Vector2.ONE
+
+func mount(body:Node,key:String,shadow:Sprite2D)->bool:
+	_body=body
+	_previous=body.global_position
+	_shadow=shadow
+	_shadow_base=shadow.scale
+	return configure(key)
+
+func _physics_process(_dt:float)->void:
+	if not is_instance_valid(_body):return
+	var at:Vector2=_body.global_position
+	var traveled:=at-_previous
+	_previous=at
+	if _body.stowed or not _body.visible:
+		_sprite.hide()
+		_shadow.hide()
+		return
+	var support:=GroundPose.support_height(_body.position,_body.motion,_body.surfaces)
+	_shadow.visible=is_finite(support) and not _body.is_carried()
+	if _shadow.visible:
+		_shadow.position=Vector2(0.,1.-support)
+	var body_size:float=_body.body_size
+	_shadow.scale=_shadow_base*body_size
+	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
+	step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))

@@ -193,6 +193,9 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 @export var qa_wood_enabled := false
 @export var qa_turtle_enabled := false
 @export var qa_turtle_palette_enabled := false
+const NamedHeroes=preload("res://scripts/meadows/meadow_named_heroes.gd")
+const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
+const NamedHeroVisual=preload("res://scripts/meadows/meadow_named_hero_visual.gd")
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
 @export var remote_enabled := false
@@ -772,6 +775,62 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	return sprite
 
 
+func mount_named_hero(body:EntityBody)->bool:
+	var key:=NamedHeroes.key_for(body.record.category)
+	if key.is_empty() or body.has_meta(&"named_hero_visual"):return false
+	body._marker.hide()
+	body.self_modulate.a=0.
+	var contact:=_soft_contact(body,Vector2(NamedHeroes.SHADOW_WIDTH[key],15.))
+	contact.position=Vector2(0,1)
+	var art:=NamedHeroVisual.new()
+	body.add_child(art)
+	if not art.mount(body,key,contact):
+		art.free()
+		contact.free()
+		return false
+	body.set_meta(&"named_hero_visual",art)
+	fire.track_body(body,art._sprite)
+	return true
+
+func spawn_named_hero(key:String,point:Vector2,height:float,identity:="")->EntityBody:
+	if not NamedHeroes.NAMES.has(key):return null
+	var id:=NamedHeroes.base_id(key) if identity.is_empty() else identity
+	var body:=spawn_entity(NamedHeroes.definition(key,id),point,height)
+	if not is_instance_valid(body):return null
+	body.reparent(layer,true)
+	body.set_parameter("pickable",false)
+	body.set_parameter("rideable",false)
+	if not mount_named_hero(body):
+		entities.unregister_entity(id)
+		body.free()
+		return null
+	return body
+
+# Opt-in playtest only. These actors are not assigned campaign story homes.
+func spawn_named_hero_trial()->int:
+	var count:=0
+	var origin:Vector2=actor.position
+	for key:String in NamedHeroes.NAMES:
+		for radius:float in [125.,185.,245.,300.]:
+			var made:=false
+			for i in 12:
+				var angle:float=(float(i)+float(count)*1.7)*TAU/12.
+				var p:=origin+Vector2.from_angle(angle)*radius
+				if _entity_location(p)!=actor.location_id:continue
+				var spaced:=true
+				for id:String in entities.list_ids():
+					var other:=entities.get_entity(id) as EntityBody
+					if other is NamedHeroBody and other.position.distance_to(p)<95.:
+						spaced=false
+						break
+				if not spaced:continue
+				if is_instance_valid(spawn_named_hero(key,p,actor.motion.elevation)):
+					count+=1
+					made=true
+					break
+			if made:break
+	return count
+
 func _add_cat_visual(body: EntityBody) -> void:
 	body._marker.hide()
 	body.self_modulate.a = 0.0
@@ -942,7 +1001,7 @@ func spawn_entity(definition: Dictionary, point: Vector2, height: float) -> Enti
 
 
 func _starts_alive(category: String) -> bool:
-	return category in ["fox", "turtle", "cat", "emot", "emot_giant"] or super._starts_alive(category)
+	return NamedHeroes.is_named(category) or category in ["fox", "turtle", "cat", "emot", "emot_giant"] or super._starts_alive(category)
 
 func _prepare_map() -> void:
 	super._prepare_map()
@@ -950,6 +1009,7 @@ func _prepare_map() -> void:
 	_mount_region_geometry(LakeGeometry.ID)
 
 func _build_entity(definition: Dictionary) -> EntityBody:
+	if not NamedHeroes.valid_identity(definition):return null
 	if definition.get("id") is String and DuplicationLake.is_clone_id(definition.id) and definition.get("category") == "player":
 		if definition.get("material") != "FABRIC": return null
 		var body := EntityBody.new()
@@ -998,6 +1058,7 @@ func make_snapshot()->Dictionary:
 	var snapshot:=super.make_snapshot()
 	for row:Dictionary in snapshot.entities:
 		var b:EntityBody=entities.get_entity(row.id)
+		if b is NamedHeroBody:row.hero_walk=b.walk_snapshot()
 		var state:=AttackDrive.state(b)
 		if not state.is_empty():row.attack_cycle=state
 	return snapshot
@@ -1040,6 +1101,7 @@ func sync_location_recovery(body:EntityBody)->void:
 			body.music_interest=Vector2.INF
 
 func _create_entity_body(identity: String, category: String) -> EntityBody:
+	if NamedHeroes.is_named(category):return NamedHeroBody.new()
 	if category=="emot_giant":
 		return preload("res://scripts/meadows/meadow_dinosaur_body.gd").new()
 	if category == "fox":
@@ -3167,6 +3229,8 @@ func _visual_for_target(id: String,known_body:EntityBody=null) -> Sprite2D:
 		TURTLE_ID: return _turtle_cel
 	var body:EntityBody=known_body if is_instance_valid(known_body) and known_body.entity_id==id else entities.get_entity(id) as EntityBody
 	if is_instance_valid(body):
+		if body.has_meta(&"named_hero_visual"):
+			return body.get_meta(&"named_hero_visual")._sprite
 		if body.has_meta(&"antimemetic_art"):
 			return body.get_meta(&"antimemetic_art") as Sprite2D
 		if body.has_meta(&"loose_art"):
@@ -3208,7 +3272,7 @@ func _open_window(id: String, spec: Dictionary, near: Vector2, keep_cast_pose :=
 	var body := entities.get_entity(id) as EntityBody
 	if _can_wand_fauna_action(body):
 		editor_spec["can_copy"] = body.get_parameter("alive") and entities.count_live() < _entity_limit() \
-			and not _next_wand_fauna_copy_id().is_empty()
+			and not (_next_named_copy_id(body) if body is NamedHeroBody else _next_wand_fauna_copy_id()).is_empty()
 		editor_spec["can_delete"] = true
 	editor_spec["omit_empty_tabs"] = true
 	editor_spec["comment_speaker"] = active_character_key().to_lower()
@@ -4972,6 +5036,8 @@ func _hack_pick_rect(body: EntityBody) -> Rect2:
 		# Known authored objects have an intentional silhouette (a tall
 		# lamp's head, for example), not a padded animated character cel.
 		# Use the alpha bounds at the real transform; reach remains physical.
+		if body is NamedHeroBody:
+			return rect.merge(drawn).grow(MEADOW_HACK_PICK_MARGIN) if get_viewport_rect().intersects(drawn) else Rect2()
 		if PropForms.is_lamp(body) or PropForms.known(PropForms.form(body)):
 			drawn=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
 			return rect.merge(drawn).grow(MEADOW_HACK_PICK_MARGIN) if get_viewport_rect().intersects(drawn) else Rect2()
@@ -4990,8 +5056,14 @@ func _hack_pick_rect(body: EntityBody) -> Rect2:
 
 # Use the same physical access check at the time of writing, not only
 # when the target picker builds its readout.
+func get_wand_editor_tabs(target_id:String)->Dictionary:
+	var named:=entities.get_entity(target_id) as EntityBody
+	if named is NamedHeroBody:return _ordinary_item_spec(named).get("tabs",{})
+	return super.get_wand_editor_tabs(target_id)
+
 func request_wand_parameter_edit(target_id: String, parameter_id: String, value: Variant) -> bool:
 	var body := entities.get_entity(target_id) as EntityBody
+	if is_instance_valid(body) and NamedHeroes.is_named(body.record.category) and not Parameters.storage_id(parameter_id) in NamedHeroes.FIELDS:return false
 	return _hack_body_reachable(body) and super.request_wand_parameter_edit(target_id, parameter_id, value)
 
 
@@ -5009,6 +5081,15 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 		return {}
 	if body == actor:
 		return {}
+	if NamedHeroes.is_named(body.record.category):
+		var fields:Array[Dictionary]=[]
+		for key:String in NamedHeroes.FIELDS:
+			if not body.can_edit_parameter(key) or not wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,key,MEADOW_HACK_REACH):continue
+			var field:Dictionary=parameters.get_spec(body.record.category,key).duplicate()
+			field["value"]=body.get_parameter(key)
+			_add_arcade_dial(field,body)
+			fields.append(field)
+		return {"title":body.record.display_name,"portrait":NamedHeroes.portrait(NamedHeroes.key_for(body.record.category)),"tabs":{"Физика":fields}} if not fields.is_empty() else {}
 	var tabs := {}
 	var drive_source := {}
 	for tab: String in Parameters.EDITOR_TABS:
@@ -5149,11 +5230,18 @@ func _open_ordinary_body(chosen: EntityBody) -> bool:
 func _can_wand_fauna_action(body: EntityBody) -> bool:
 	return _ordinary_target and _hack_body_reachable(body) and body.entity_id == _target \
 		and pause_world.mode == Pause.EDITOR and projection.carried and hud.active_tool() == "wand" \
-		and body.record.category in ["fox", "turtle", "cat"] and not body.is_queued_for_deletion() \
+		and (body is NamedHeroBody or body.record.category in ["fox", "turtle", "cat"]) and not body.is_queued_for_deletion() \
 		and body.motion.grounded and not body.is_attached() and not body.has_passenger() \
 		and body.companion_owner.is_empty() and not body.accepts_player_input() \
 		and _visual_for_target(body.entity_id) != null
 
+
+func _next_named_copy_id(body:EntityBody)->String:
+	var key:=NamedHeroes.key_for(body.record.category)
+	for i in range(1,NamedHeroes.MAX_COPIES+1):
+		var id:=NamedHeroes.copy_id(key,i)
+		if entities.get_entity(id)==null:return id
+	return ""
 
 func _next_wand_fauna_copy_id() -> String:
 	for slot in range(1, MEADOW_FAUNA_COPY_LIMIT + 1):
@@ -5167,7 +5255,7 @@ func _copy_wand_fauna(id: String) -> void:
 	var source := entities.get_entity(id) as EntityBody
 	if not _can_wand_fauna_action(source) or not source.get_parameter("alive"):
 		return
-	var copy_id := _next_wand_fauna_copy_id()
+	var copy_id := _next_named_copy_id(source) if source is NamedHeroBody else _next_wand_fauna_copy_id()
 	if copy_id.is_empty() or entities.count_live() >= _entity_limit():
 		return
 	var kind := str(source.record.category)
@@ -5181,6 +5269,18 @@ func _copy_wand_fauna(id: String) -> void:
 		if not spatial.contains(point) or _entity_location(point) != source.location_id \
 				or not source._clear_step(point, source.motion.elevation):
 			continue
+		if source is NamedHeroBody:
+			var named:=spawn_named_hero(NamedHeroes.key_for(kind),point,source.motion.elevation,copy_id)
+			if not is_instance_valid(named):continue
+			if not named.set_parameter("size",source.get_parameter("size")):
+				fire.untrack_body(named)
+				entities.unregister_entity(copy_id)
+				named.free()
+				continue
+			for key:String in NamedHeroes.FIELDS:
+				if key!="size":named.set_parameter(key,source.get_parameter(key))
+			close_target()
+			return
 		var copy := spawn_entity({"id":copy_id,"category":kind,"label":source.record.display_name,
 			"material":source.get_parameter("material")},point,source.motion.elevation)
 		if not is_instance_valid(copy):
@@ -5237,6 +5337,10 @@ func _delete_wand_fauna(id: String) -> void:
 	var body := entities.get_entity(id) as EntityBody
 	if not _can_wand_fauna_action(body):
 		return
+	if body is NamedHeroBody:
+		var key:=NamedHeroes.key_for(body.record.category)
+		editor.show_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
+		return
 	close_target()
 	_ambient_patrols.erase(id)
 	_health_known.erase(body.get_instance_id())
@@ -5253,6 +5357,9 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	var spec := _ordinary_item_spec(body)
 	if spec.is_empty():
 		return false
+	if body is NamedHeroBody:
+		for key:String in values:
+			if not key in NamedHeroes.FIELDS:return false
 	if values.has("control_source") and bool(values.get("ai_enabled",body.get_parameter("ai_enabled"))):
 		editor.reject_value("control_source", "Сначала отключи самостоятельность.")
 		return false
@@ -5425,6 +5532,9 @@ func _build_saved_entity(state: Variant,version: int) -> EntityBody:
 		drink_effects.assign(effects)
 		input.food.effects=[]
 	var body := super._build_saved_entity(input,version)
+	if body!=null and (state.has("hero_walk")!=(body is NamedHeroBody) or (body is NamedHeroBody and not body.load_walk(state.hero_walk))):
+		body.free()
+		return null
 	if body!=null and not AttackDrive.restore(body,state.get("attack_cycle",{})):
 		body.free()
 		return null

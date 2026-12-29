@@ -23,7 +23,7 @@ func _init() -> void:
 
 
 static func supports_attack(category:String)->bool:
-	return category not in ["player","food","drink","prop","plant","fridge","administrator","wand"]
+	return not category.begins_with("hero_") and category not in ["player","food","drink","prop","plant","fridge","administrator","wand"]
 
 func get_spec(category: String, key: String) -> Dictionary:
 	if category=="wand" and key=="access_level":return WAND_LEVEL.duplicate(true)
