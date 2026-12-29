@@ -24,6 +24,7 @@ const MEADOW_GUST_PUSH := 1.75
 const SCORCH_HP := 2
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
+const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
 class BurnCue extends Node2D:
@@ -89,6 +90,7 @@ var _protection:Callable
 var _chamber_contact:Callable
 var electric := preload("res://scripts/skeleton/electric_discharge_2d.gd").new()
 var gust := Gust.new()
+var supernova_gust:=Gust.new()
 var _gust_origin := Vector2.ZERO
 var _gust_end := Vector2.ZERO
 var aim := Vector2.ZERO
@@ -123,6 +125,8 @@ func _ready() -> void:
 	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
 	gust.hide()
 	add_child(gust)
+	supernova_gust.z_index=4
+	add_child(supernova_gust)
 
 func add_target(body: Node2D, art: Texture2D) -> void:
 	var sprite := Sprite2D.new()
@@ -173,6 +177,7 @@ func untrack_body(body: Node2D) -> void:
 # effect nodes without dereferencing their invalid keys. Rejected saves
 # keep the original targets and their live fire/freeze presentation.
 func clear_tracked_bodies()->void:
+	supernova_gust.clear()
 	for table:Dictionary in [_cues,_alpha_rims,_frozen_cues]:
 		for cue:Variant in table.values():
 			if is_instance_valid(cue):cue.queue_free()
@@ -271,6 +276,7 @@ func advance(active_time: float, world: Node, may_cast: bool, environment_time :
 	if is_instance_valid(shot):
 		shot.world_motion_scale = world.world_clock.scale()
 	_update_effect(world_dt)
+	supernova_gust.tick(world_dt)
 	return spent
 
 func _show_cast_pose(world: Node, slot: int) -> Vector2:
@@ -377,6 +383,19 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot._marker.hide()
 	shot.launch_velocity(origin, height, shot_velocity, vertical, caster.motion.snapshot()["anchor"])
 	return float(spell["mana"])
+
+func release_supernova(world:Node,caster:Body,power:int)->Array[Body]:
+	# Same bounded radial impulse as Adventure. Real world registry, no
+	# projectile clone, no HP effect beyond the established shockwave law.
+	supernova_gust.home=world
+	var origin:=Vector3(caster.position.x,caster.position.y,caster.motion.elevation+10.)
+	var allowed:=func(body:Body)->bool:return Gust.eligible(body) and world._hack_body_visible(body) and not body.has_meta(&"temporal_discrete")
+	var struck:=supernova_gust.release_radial(origin,caster,power,world._entity_location,allowed)
+	for body:Body in struck:
+		_notify_spell_hit(body,"WIND",(body.position-caster.position).normalized())
+		hostile_hit.emit(caster,body)
+	return struck
+
 
 func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2) -> void:
 	var ground_origin := caster.position

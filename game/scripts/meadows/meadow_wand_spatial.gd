@@ -11,7 +11,8 @@ const TIME_ECHO:=6
 const STASIS:=7
 const ILLUSION:=8
 const PHANTOM:=9
-const IMPLEMENTED:=[BLINK,SWAP,TIME_ECHO,STASIS,ILLUSION,PHANTOM]
+const SUPERNOVA:=Magic.SUPERNOVA
+const IMPLEMENTED:=[BLINK,SWAP,TIME_ECHO,STASIS,ILLUSION,PHANTOM,SUPERNOVA]
 const TARGET_REACH:=150.
 const ECHO_REACH:=200.
 const MIN_SHIFT:=16.
@@ -118,10 +119,13 @@ static func cast(w:Node,screen:Vector2)->bool:
 		or not Travel.available(w,caster) or caster.record.category!="player" or w.active_character_key()!="LUNA" \
 		or caster.is_squeezed() or w._selected_pocket() \
 		or not w.magic.slots.has(index) or w.magic.cooldowns[index]>0. or w.mana<float(Magic.SPELLS[index].mana):return false
-	if index!=PHANTOM and (not screen.is_finite() or not w.get_viewport_rect().has_point(screen) or not w.hud.hit(screen).is_empty()):return false
+	if index not in [PHANTOM,SUPERNOVA] and (not screen.is_finite() or not w.get_viewport_rect().has_point(screen) or not w.hud.hit(screen).is_empty()):return false
 	var reach:=float(w.magic.power(index))
 	var origin:=_point(caster)
-	if index==PHANTOM:
+	if index==SUPERNOVA:
+		if not w.script_recovery.reserve_supernova():return false
+		w.fire.release_supernova(w,caster,int(reach))
+	elif index==PHANTOM:
 		if not w.wand_projection.start_phantom(caster,reach):return false
 	elif index in [BLINK,ILLUSION]:
 		var aim:Vector2=w.get_viewport().get_canvas_transform().affine_inverse()*screen

@@ -2769,7 +2769,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 	# Q is the wand's cast. Remote's preexisting quick secondary color
 	# action is routed by its own controller, never a fallback after a cast.
 	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls() or not _drag_id.is_empty():return false
-	if magic.selected==SpatialWand.PHANTOM:return request_cast_at(luna_screen())
+	if magic.selected in [SpatialWand.PHANTOM,SpatialWand.SUPERNOVA]:return request_cast_at(luna_screen())
 	if not screen.is_finite():return false
 	if hud.hit(screen)!="":
 		screen = luna_screen() + moon.locomotion_heading()*90.0

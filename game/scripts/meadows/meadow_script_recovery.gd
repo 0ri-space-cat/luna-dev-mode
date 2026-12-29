@@ -2,6 +2,12 @@ extends Node
 ## The batch was rejected before its first mutation: the previous committed
 ## world is the checkpoint. This is not a Godot error or save-file rollback.
 const Batch=preload("res://scripts/meadows/meadow_script_batch.gd")
+const SharedEvents=preload("res://scripts/core/event_bus.gd")
+# Preserve Adventure's actual 72/128 reservation, 80/128 warning and
+# 20/128 per-second recovery, scaled to Meadows' existing 512-work queue.
+const NOVA_WORK:=72.0*Batch.LIMIT/SharedEvents.MAX_QUEUE
+const WARNING_WORK:=80.0*Batch.LIMIT/SharedEvents.MAX_QUEUE
+const WORK_DECAY:=SharedEvents.WORK_DECAY_PER_SECOND*Batch.LIMIT/SharedEvents.MAX_QUEUE
 const DURATION:=10.0
 const HISTORY_LIMIT:=64
 const MAX_SERIAL:=2147483647
@@ -11,6 +17,7 @@ var view:Node
 var serial:=0
 var active_seconds:=0.0
 var instability:=0.0
+var reserved_work:=0.0
 var history:Array[Dictionary]=[]
 var _pending:=false
 var active:=false
@@ -41,18 +48,39 @@ func setup(world:Node)->void:
 func busy()->bool:
 	return _pending or active
 
+func warning()->bool:return reserved_work>=WARNING_WORK
+
+func batch_over_limit(batch:RefCounted)->bool:
+	return batch.overflow or float(batch.cost)+reserved_work>Batch.LIMIT
+
 func request(batch:RefCounted)->bool:
-	if busy() or not batch.overflow or batch.cost<=Batch.LIMIT:return false
+	if busy() or not batch_over_limit(batch):return false
+	return _incident(ceili(float(batch.cost)+reserved_work),batch.owners.size(),"SCRIPTS")
+
+func reserve_supernova()->bool:
+	if busy():return false
+	var combined:=reserved_work+NOVA_WORK
+	if combined>Batch.LIMIT:
+		_incident(ceili(combined),0,"SUPERNOVA")
+		return false # the over-budget spell never applies its impulse or mana
+	reserved_work=combined
+	return true
+
+func _incident(cost:int,owners:int,source:String)->bool:
+	if busy() or cost<=Batch.LIMIT:return false
 	if serial<MAX_SERIAL:
 		serial+=1
-		history.append({"id":serial,"time":active_seconds,"cost":batch.cost,"scripts":batch.owners.size()})
+		var row:Dictionary={"id":serial,"time":active_seconds,"cost":cost,"scripts":owners}
+		if source=="SUPERNOVA":row.source=source
+		history.append(row)
 		if history.size()>HISTORY_LIMIT:history.pop_front()
 	instability=minf(100.0,instability+20.0)
+	reserved_work=0.0
 	_pending=true
 	return true
 
 func _can_suspend()->bool:
-	return not get_tree().paused and not view.player_life.active() and not view.actor.stowed \
+	return not get_tree().paused and not view.player_life.active() and not view.actor.stowed and not view.wand_projection.phantom_active() \
 		and not view.bag_traveler.busy() and not view.superposition.escaping() and not view.white_void.active \
 		and view.pause_world.mode.is_empty() and not view.luna_door.running() \
 		and not view.utility_artifacts.portals.has_pending_routes() and not view.utility_artifacts.capsule.busy() \
@@ -98,7 +126,7 @@ func tick(dt:float)->bool:
 		view._clear_target_preview()
 		view.apply_player_input(Vector2.ZERO)
 		_origin=view.get_viewport().get_canvas_transform().affine_inverse()*Vector2(28,152)
-		_label.text="Script queue capacity exceeded\nUncommitted batch discarded\nSource scripts suspended\nWorld checkpoint retained\nSimulation suspended"
+		_label.text="Simulation capacity exceeded\nUncommitted spell discarded\nWorld checkpoint retained\nSimulation suspended" if not history.is_empty() and history.back().get("source","")=="SUPERNOVA" else "Script queue capacity exceeded\nUncommitted batch discarded\nSource scripts suspended\nWorld checkpoint retained\nSimulation suspended"
 		_label.show()
 		present()
 		return true
@@ -106,6 +134,7 @@ func tick(dt:float)->bool:
 		and (view.world_clock.scale()>0.0 or view.world_clock.luna_scale()>0.0):
 		active_seconds+=dt
 		instability=maxf(0.0,instability-dt*DECAY)
+		reserved_work=maxf(0.0,reserved_work-dt*WORK_DECAY)
 	return false
 
 func _safe_checkpoint()->Dictionary:
@@ -210,7 +239,7 @@ func present()->void:
 	if active:_label.position=view.get_viewport().get_canvas_transform()*_origin
 
 func snapshot()->Dictionary:
-	return {"serial":serial,"active_seconds":active_seconds,"instability":instability,"history":history.duplicate(true)}
+	return {"serial":serial,"active_seconds":active_seconds,"instability":instability,"reserved_work":reserved_work,"history":history.duplicate(true)}
 
 static func _number(v:Variant,minimum:float,maximum:float)->bool:
 	return (v is int or v is float) and is_finite(float(v)) and float(v)>=minimum and float(v)<=maximum
@@ -220,7 +249,7 @@ static func _integer(v:Variant,minimum:int,maximum:int)->bool:
 static func valid(value:Variant)->bool:
 	if not value is Dictionary:return false
 	if value.is_empty():return true # earlier F6 profile
-	if value.size()!=4 or not _integer(value.get("serial"),0,MAX_SERIAL) \
+	if value.size() not in [4,5] or (value.size()==5 and not value.has("reserved_work")) or not _number(value.get("reserved_work",0.),0.,Batch.LIMIT) or not _integer(value.get("serial"),0,MAX_SERIAL) \
 		or not _number(value.get("active_seconds"),0,1.0e12) or not _number(value.get("instability"),0,100) \
 		or not value.get("history") is Array:return false
 	var rows:Array=value.history
@@ -230,9 +259,12 @@ static func valid(value:Variant)->bool:
 	var previous_time:=0.0
 	for row in rows:
 		id+=1
-		if not row is Dictionary or row.size() not in [4,5] or (row.size()==5 and row.get("escaped")!=true) or not _integer(row.get("id"),id,id) \
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["id","time","cost","scripts","source","escaped"]) or (row.has("escaped") and row.escaped!=true) or not _integer(row.get("id"),id,id) \
 			or not _number(row.get("time"),previous_time,float(value.active_seconds)) \
-			or not _integer(row.get("cost"),Batch.LIMIT+1,1000000) or not _integer(row.get("scripts"),1,16):return false
+			or not _integer(row.get("cost"),Batch.LIMIT+1,1000000):return false
+		if row.has("source"):
+			if row.source!="SUPERNOVA" or not _integer(row.get("scripts"),0,0):return false
+		elif not _integer(row.get("scripts"),1,16):return false
 		previous_time=float(row.time)
 	return count>0 or float(value.instability)==0.0
 
@@ -241,5 +273,6 @@ func restore(value:Dictionary)->bool:
 	serial=int(value.get("serial",0))
 	active_seconds=float(value.get("active_seconds",0.0))
 	instability=float(value.get("instability",0.0))
+	reserved_work=float(value.get("reserved_work",0.0))
 	history.assign(value.get("history",[]).duplicate(true))
 	return true

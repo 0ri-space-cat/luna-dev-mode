@@ -91,7 +91,7 @@ func _test():
 	assert(w.editor.visible and w._target==Pair.DUPLICATE)
 	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_8":true,"SPELL_POWER_8":8}))
 	assert(w.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
-	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_10":true,"SPELL_ENABLED_0":false}))
+	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_12":true,"SPELL_ENABLED_0":false}))
 	assert(w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_8":true,"SPELL_ENABLED_9":true,"SPELL_ENABLED_0":false,"SPELL_ENABLED_1":false,"SPELL_POWER_8":8,"SPELL_POWER_9":5}))
 	assert(w.magic.loadouts[Pair.DUPLICATE].slots==[8,9,2,3])
 	assert(w.magic.loadouts[Pair.ORIGINAL].slots==[0,1,2,3])

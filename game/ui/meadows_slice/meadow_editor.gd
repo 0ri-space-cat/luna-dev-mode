@@ -488,7 +488,22 @@ func show_tab(tab: String) -> void:
 			glyph.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			if echo_hue >= 0.0:glyph.material = _echo_detail_material
 		var kind: String = field.get("kind","")
-		if kind == "hidden_code":
+		if kind == "group":
+			row.custom_minimum_size.y=24
+			_layout(field_label,Rect2(8,0,228,24))
+			field_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			field_label.add_theme_color_override("font_color",Color("#e2ccff"))
+		elif kind == "warning":
+			row.custom_minimum_size.y=50
+			field_label.hide()
+			var badge:=Polygon2D.new()
+			badge.polygon=PackedVector2Array([Vector2(12,5),Vector2(4,20),Vector2(20,20)])
+			badge.color=Color("#ef7884")
+			row.add_child(badge)
+			var note:=_label(row,Rect2(25,2,214,46),str(field.label)+"\n"+str(value),10,Color("#fff0f2"))
+			note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			note.set_meta("warning_notice",true)
+		elif kind == "hidden_code":
 			field_label.hide()
 			var input := LineEdit.new()
 			input.name="HiddenAssignment"

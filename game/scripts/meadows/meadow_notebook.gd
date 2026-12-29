@@ -4026,7 +4026,7 @@ func _queue_body(batch:RefCounted,key:String,entry:Dictionary,body:Body,lease:=f
 
 
 func _commit_batch(batch:RefCounted)->void:
-	if batch.overflow:
+	if view.script_recovery.batch_over_limit(batch):
 		# Keep the complete script definitions and last committed state. Stop
 		# only contributors, so the player can edit/re-enable without a loop.
 		if view.script_recovery.request(batch):

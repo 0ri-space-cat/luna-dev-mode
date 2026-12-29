@@ -52,13 +52,15 @@ func release_at(origin: Vector3, heading: Vector2, emitter: Body, power: int, re
 	return struck
 
 
-func release_radial(origin: Vector3, emitter: Body, power: int) -> void:
+func release_radial(origin: Vector3, emitter: Body, power: int, scope_at:Callable=Callable(), filter:Callable=Callable()) -> Array[Body]:
+	var struck:Array[Body]=[]
 	var center := Vector2(origin.x, origin.y)
-	var scene: String = home._phase_scene(center)
+	var scene: String = scope_at.call(center) if scope_at.is_valid() else home._phase_scene(center)
 	for identity in home.entities.list_ids():
 		var body := home.entities.get_entity(identity) as Body
-		if body == emitter or body.stowed or not eligible(body) or home._phase_scene(body.position) != scene:
+		if not is_instance_valid(body) or body == emitter or body.stowed or not (bool(filter.call(body)) if filter.is_valid() else eligible(body)):
 			continue
+		if (scope_at.call(body.position) if scope_at.is_valid() else home._phase_scene(body.position))!=scene:continue
 		var offset := body.position - center
 		var distance := offset.length()
 		var height := body.motion.elevation + body.body_height() * 0.55
@@ -66,11 +68,12 @@ func release_radial(origin: Vector3, emitter: Body, power: int) -> void:
 				or not Body.segment_clears_walls(origin, Vector3(body.position.x, body.position.y, height), home._walls):
 			continue
 		var strength := 16.0 * power * lerpf(1.0, 0.25, distance / REACH)
-		body.apply_impulse(offset.normalized() * minf(strength, body._total_mass() * MAX_PUSH_SPEED))
+		if body.apply_impulse(offset.normalized() * minf(strength, body._total_mass() * MAX_PUSH_SPEED)):struck.append(body)
 	_radial = true
 	_origin = center - Vector2(0, origin.z)
 	_remaining = FLASH_SECONDS
 	queue_redraw()
+	return struck
 
 
 static func eligible(body: Body) -> bool:

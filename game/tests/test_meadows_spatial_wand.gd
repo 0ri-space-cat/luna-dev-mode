@@ -79,7 +79,7 @@ func _test():
 	assert(w.editor.visible and w._target==Pair.DUPLICATE)
 	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_4":true,"SPELL_POWER_4":180}))
 	assert(w.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
-	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_10":true,"SPELL_ENABLED_0":false}))
+	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_12":true,"SPELL_ENABLED_0":false}))
 	assert(w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_4":true,"SPELL_ENABLED_5":true,"SPELL_ENABLED_0":false,"SPELL_ENABLED_1":false,"SPELL_POWER_4":180,"SPELL_POWER_5":180}))
 	assert(w.magic.loadouts[Pair.DUPLICATE].slots==[4,5,2,3])
 	assert(w.magic.loadouts[Pair.ORIGINAL].slots==[0,1,2,3])
@@ -160,7 +160,7 @@ func _test():
 	# unsupported spell definitions castable by forged profile data.
 	var valid:Dictionary=Profile.make(w)
 	var invalid:Dictionary=valid.duplicate(true)
-	invalid.magic.loadouts[Pair.DUPLICATE].slots[0]=10
+	invalid.magic.loadouts[Pair.DUPLICATE].slots[0]=12
 	assert(not Profile.restore(w,invalid))
 	assert(w.magic.slots==[4,5,2,3])
 	# A physical flight-capable target can exchange unequal elevation;

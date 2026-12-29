@@ -812,7 +812,7 @@ func other_at(screen: Vector2) -> String:
 	var margin:=9.0/maxf(.001,minf(transform.x.length(),transform.y.length()))
 	return (Pair.DUPLICATE if view.wand_pair.retained==Pair.ORIGINAL else Pair.ORIGINAL) if other_art.get_rect().grow(margin).has_point(transform.affine_inverse()*screen) else ""
 
-const CASTABLE_SPELLS:=[0,1,2,3,4,5,6,7,8,9,11]
+const CASTABLE_SPELLS:=[0,1,2,3,10,4,5,6,7,8,9,11]
 
 func open_other(screen: Vector2) -> bool:
 	var id:=other_at(screen)
@@ -824,11 +824,14 @@ func open_other(screen: Vector2) -> bool:
 	var level: Dictionary=view.parameters.get_spec("wand","access_level")
 	level.id="ACCESS_LEVEL"
 	level.value=modes[id]
-	var spells: Array[Dictionary]=[]
+	var spells: Array[Dictionary]=[{"id":"SPELL_CATEGORY_ELEMENTS","label":"Элементальные","kind":"group"}]
 	for i in CASTABLE_SPELLS:
 		if i==view.Magic.HACK:continue
+		if i==4:spells.append({"id":"SPELL_CATEGORY_SPACE_TIME","label":"Пространственно-временные","kind":"group"})
+		if i==view.Magic.SUPERNOVA:spells.append({"id":"SUPERNOVA_WARNING","label":"Нестабильное заклинание.","kind":"warning","value":"Рекомендуем не включать до отладки."})
 		spells.append({"id":"SPELL_ENABLED_"+str(i),"label":view.Magic.SPELLS[i].name,"kind":"bool","value":view.magic.loadouts[id].slots.has(i)})
 		spells.append({"id":"SPELL_POWER_"+str(i),"label":view.Magic.SPELLS[i].id,"kind":"int","value":view.magic.loadouts[id].powers[i],"min":1,"max":view.Magic.POWER_LIMITS[i],"step":1})
+	spells.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
 	spells.append({"id":"SPELL_ENABLED_"+str(view.Magic.HACK),"label":view.Magic.SPELLS[view.Magic.HACK].name,"glitch":true,"kind":"bool","value":view.magic.loadouts[id].slots.has(view.Magic.HACK)})
 	view.set_hack_backdrop(true)
 	view._open_window(id,{"title":"Палочка","portrait":other_art.texture,"tabs":{"Общее":[level,{"id":"ACCESS_LEVEL_CODE","kind":"hidden_code","code_for":"ACCESS_LEVEL","value":"ACCESS_LEVEL = "+modes[id]}],"Заклинания":spells}},screen)

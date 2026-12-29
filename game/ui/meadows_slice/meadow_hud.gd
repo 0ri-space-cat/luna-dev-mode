@@ -1065,6 +1065,9 @@ func _draw() -> void:
 		corners(vs*.5,vs*.5-Vector2(12,12),Color(.76,.94,1.,.72))
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * vital_block_scale())
 	draw_vitals()
+	if owner_view.script_recovery.warning():
+		draw_colored_polygon(PackedVector2Array([Vector2(22,140),Vector2(14,154),Vector2(30,154)]),Color("#f47d82"))
+		draw_string(PIXEL,Vector2(36,153),"Нестабильность",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#fff0f2"))
 	if is_instance_valid(owner_view.utility_artifacts):owner_view.utility_artifacts.reality_stamp.draw_self_status(self)
 	draw_set_transform(Vector2.ZERO)
 	draw_clock()
@@ -1467,7 +1470,7 @@ func draw_tools() -> void:
 				draw_texture_rect(SmallArt.sampling_texture(_spell_images[art_index]), Rect2(p - icon_size * 0.5, icon_size),
 					false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			else:
-				var label:String="Эхо" if spell==6 else owner_view.magic.SPELLS[spell].name
+				var label:String="Эхо" if spell==6 else ("Нова" if spell==owner_view.Magic.SUPERNOVA else owner_view.magic.SPELLS[spell].name)
 				draw_string(PIXEL,p+Vector2(-20,3),label,HORIZONTAL_ALIGNMENT_CENTER,40,9,Color("#c1aacd") if cooldown>0.0 else Color.WHITE)
 			if chosen:
 				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)
