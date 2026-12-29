@@ -164,7 +164,7 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 	_sprite.position=-anchor*scale_xy-Vector2(0.,elevation)
 	_sprite.show()
 	active_cel=slot
-	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"mirror":mirrored,"walking":walking}
+	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"base_unit":float(frame.unit),"mirror":mirrored,"walking":walking}
 	return true
 
 func registered_foot()->Vector2:

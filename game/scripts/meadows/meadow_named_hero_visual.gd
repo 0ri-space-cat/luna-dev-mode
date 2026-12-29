@@ -6,6 +6,7 @@ var _body:Node
 var _previous:=Vector2.ZERO
 var _shadow:Sprite2D
 var _shadow_base:=Vector2.ONE
+var _display_size:=-1.0
 
 func mount(body:Node,key:String,shadow:Sprite2D)->bool:
 	_body=body
@@ -13,6 +14,30 @@ func mount(body:Node,key:String,shadow:Sprite2D)->bool:
 	_shadow=shadow
 	_shadow_base=shadow.scale
 	return configure(key)
+
+# The editor owns only a visual draft. Reproject the currently registered
+# cel immediately even while the world is paused; never move its foot or
+# change the actual body, pose, shader, gaze, movement or clone stage.
+func present_body_size(value:float)->void:
+	_display_size=value
+	_sync_size_projection()
+
+func finish_body_size_preview()->void:
+	_display_size=-1.
+	_sync_size_projection()
+
+func _visual_body_size()->float:
+	return _body._active_body_size(_display_size) if _display_size>0. else _body.body_size
+
+func _sync_size_projection()->void:
+	if not is_instance_valid(_body) or _last_displayed.is_empty() or not _sprite.visible:return
+	var shown:=_visual_body_size()
+	var unit:float=float(_last_displayed.base_unit)*shown
+	var shape:=Vector2(unit,unit*_body.visual_squeeze_ratio(shown))
+	_sprite.scale=shape
+	_sprite.position=-Vector2(_last_displayed.anchor)*shape-Vector2(0.,_body.motion.elevation)
+	_last_displayed.unit=unit
+	if is_instance_valid(_shadow):_shadow.scale=_shadow_base*shown
 
 func _physics_process(_dt:float)->void:
 	if not is_instance_valid(_body):return
@@ -27,7 +52,7 @@ func _physics_process(_dt:float)->void:
 	_shadow.visible=is_finite(support) and not _body.is_carried()
 	if _shadow.visible:
 		_shadow.position=Vector2(0.,1.-support)
-	var body_size:float=_body.body_size
+	var body_size:float=_visual_body_size()
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	set_encounter_eye(0,0.)

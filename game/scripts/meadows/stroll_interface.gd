@@ -3474,12 +3474,18 @@ func _shown_body_size(body: EntityBody) -> float:
 	if not _size_springs.has(body):return body.body_size
 	var state:Dictionary=_size_springs[body]
 	var shown:=float(state["shown"])
-	return body._active_body_size(shown) if state["art"] is FaunaSprite else shown
+	return body._active_body_size(shown) if state["art"] is FaunaSprite or body is NamedHeroBody else shown
 
+
+func _wand_size_presenter(body:EntityBody,art:Sprite2D)->Node:
+	if not is_instance_valid(body) or not is_instance_valid(art):return null
+	if body is NamedHeroBody:return body.get_meta(&"named_hero_visual",null) as Node
+	return art if art is FaunaSprite or art is CatSprite else null
 
 func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
 	var art := _visual_for_target(body.entity_id)
-	if not (art is FaunaSprite or art is CatSprite):
+	var presenter:=_wand_size_presenter(body,art)
+	if not is_instance_valid(presenter):
 		return
 	if art is CatSprite:
 		goal = body._active_body_size(goal)
@@ -3491,19 +3497,19 @@ func _retarget_wand_size(body: EntityBody, goal: float, before := NAN) -> void:
 		if is_equal_approx(initial, goal):
 			return
 		var spring := SizeSpring.new(initial)
-		state = {"spring":spring,"shown":initial,"art":art,
+		state = {"spring":spring,"shown":initial,"art":art,"presenter":presenter,
 			"min":float(parameters.get_spec(body.record.category, "size")["min"]),
 			"max":float(parameters.get_spec(body.record.category, "size")["max"])}
 		_size_springs[body] = state
-		art.call("present_body_size", initial)
+		presenter.call("present_body_size", initial)
 	state["spring"].goal = goal
 
 
 func _step_wand_sizes(dt: float) -> void:
 	var edited := entities.get_entity(_target) as EntityBody if editor.visible else null
 	var visual := _visual_for_target(_target) if editor.visible and _target not in ["","PORTRAIT"] else null
-	var editing_fauna := visual is FaunaSprite or visual is CatSprite
-	if editing_fauna:
+	var editing_body := is_instance_valid(_wand_size_presenter(edited,visual))
+	if editing_body:
 		var raw: Variant = editor.pending.get("size")
 		if raw != _size_draft:
 			_size_draft = raw
@@ -3520,10 +3526,11 @@ func _step_wand_sizes(dt: float) -> void:
 								_retarget_wand_size(edited, goal)
 	for body in _size_springs.keys():
 		var state: Dictionary = _size_springs[body]
-		var art: Sprite2D = state["art"]
-		if not is_instance_valid(body) or not is_instance_valid(art):
+		if not is_instance_valid(body) or not is_instance_valid(state.get("art")) or not is_instance_valid(state.get("presenter")):
 			_size_springs.erase(body)
 			continue
+		var art: Sprite2D = state["art"]
+		var presenter:Node=state["presenter"]
 		var spring: SizeSpring = state["spring"]
 		if body != edited:
 			# A potion, rewind or portal may change the body again while the
@@ -3533,13 +3540,13 @@ func _step_wand_sizes(dt: float) -> void:
 		var shown := clampf(spring.value, state["min"], state["max"])
 		# The spring is a presentation layer. Space checks and the footprint
 		# remain authoritative; suppress oversized recoil into occupied space.
-		if shown > maxf(float(state["shown"]), spring.goal) and not body._can_resize(body._active_body_size(shown) if art is FaunaSprite else shown):
+		if shown > maxf(float(state["shown"]), spring.goal) and not body._can_resize(body._active_body_size(shown) if art is FaunaSprite or body is NamedHeroBody else shown):
 			shown = maxf(float(state["shown"]), spring.goal)
 		state["shown"] = shown
-		art.call("present_body_size", shown)
+		presenter.call("present_body_size", shown)
 		fire.sync_body_effect(body)
 		if done and body != edited:
-			art.call("finish_body_size_preview")
+			presenter.call("finish_body_size_preview")
 			_size_springs.erase(body)
 	if is_instance_valid(visual):
 		_present_edit_outline(visual, _shown_body_size(edited) if is_instance_valid(edited) else 1.0, dt, _wand_preview_inks)
