@@ -74,6 +74,8 @@ func configure(key:String)->bool:
 	hero_key=key.to_lower()
 	_native_material.set_shader_parameter("encounter_eye_mode",0.)
 	_native_material.set_shader_parameter("peek_noise_amount",0.)
+	_native_material.set_shader_parameter("lake_wading",false)
+	_native_material.set_shader_parameter("lake_rise_offset",0.)
 	active_cel=-1
 	gait_distance=0.
 	facing=&"south"

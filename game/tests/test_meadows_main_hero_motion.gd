@@ -54,7 +54,7 @@ func _test():
 	assert(v.step(Vector2.ZERO,Vector2.DOWN,true,0.,1.,1.,1./hz,false,true,true))
 	assert(path(v).ends_with("/ori/hold/south-idle.webp") and not v._last_displayed.has("lens_patch") and v.registered_grip().is_finite())
 	var held_doc:=Bank.read(Bank.ROOT+"ori/hold/manifest.json")
-	assert(held_doc.frames.size()==25)
+	assert(held_doc.frames.size()==35)
 	for face:StringName in Hero.FACES:
 		var canonical:StringName=Hero.ALIASES.get(face,face)
 		var heading:=Vector2.from_angle(Hero.FACES.find(face)*PI/4.)
@@ -82,6 +82,21 @@ func _test():
 		v.reset_air_pose(true)
 		assert(v.step(Vector2.ZERO,heading,true,0.,1.15,1.,1./hz,false,false,false))
 		assert(path(v).contains("/ori/idle-") and not v.registered_grip().is_finite())
+		# Held airborne and landing cels use the same physics, with the
+		# handle registered to that actual drawn hand instead of idle.
+		for phase_name:String in ["air","crouch"]:
+			var altitude_test:=38. if phase_name=="air" else 0.
+			assert(v.step(Vector2.ZERO,heading,phase_name=="crouch",altitude_test,1.15,1.,1./hz,false,true,false))
+			var held_air:Dictionary=held_doc.frames[String(canonical)+"/"+phase_name]
+			assert(Bank.hold_frame(held_air,"ori",true) and path(v).ends_with("/"+held_air.file))
+			var air_grip:=Vector2(held_air.grip[0]-held_air.pivot[0],held_air.grip[1]-held_air.pivot[1])*float(held_air.unit)*1.15
+			if Hero.ALIASES.has(face):air_grip.x=-air_grip.x
+			air_grip.y-=altitude_test
+			assert(v.registered_grip().distance_to(air_grip)<.02)
+			assert(v.registered_foot().distance_to(Vector2(0.,-altitude_test))<.02)
+		var held_land:=path(v)
+		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.15,1.,0.,false,true,false) and path(v)==held_land)
+		v.reset_air_pose(true)
 		assert(v.step(Vector2.ZERO,heading,false,38.,1.15,1.,1./hz))
 		assert(path(v).ends_with("/ori/jump/"+String(canonical)+"-air.webp") and v._sprite.flip_h==Hero.ALIASES.has(face))
 		assert(v.registered_foot().distance_to(Vector2(0,-38.))<.02)
@@ -162,5 +177,5 @@ func _test():
 	await frames(.2)
 	assert(path(v).contains("/ori/idle-"))
 	assert(w.active_character_key()=="LUNA" and not w.restore_player_profile_key("ORI") and not w.restore_player_profile_key("LUNA_CHIBI"))
-	print("PASS main hero bank: Ori 30 motion plus 25 grip cels, eight mirrored directions, real jump/run, STOP and saved air, strict QA profile gate, no foreign pose/cache ",hz," ",root.size)
+	print("PASS main hero bank: Ori 30 motion plus 35 grip cels, eight mirrored directions, real jump/run, STOP and saved air, strict QA profile gate, no foreign pose/cache ",hz," ",root.size)
 	quit()

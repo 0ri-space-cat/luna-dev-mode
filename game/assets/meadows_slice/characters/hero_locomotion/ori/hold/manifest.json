@@ -450,6 +450,186 @@
         446,
         291
       ]
+    },
+    "south/air": {
+      "file": "ori/hold/south-air.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        297,
+        364
+      ]
+    },
+    "south/crouch": {
+      "file": "ori/hold/south-crouch.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        282,
+        378
+      ]
+    },
+    "south_east/air": {
+      "file": "ori/hold/south_east-air.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        316,
+        344
+      ]
+    },
+    "south_east/crouch": {
+      "file": "ori/hold/south_east-crouch.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        318,
+        372
+      ]
+    },
+    "east/air": {
+      "file": "ori/hold/east-air.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        341,
+        406
+      ]
+    },
+    "east/crouch": {
+      "file": "ori/hold/east-crouch.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        328,
+        423
+      ]
+    },
+    "north_east/air": {
+      "file": "ori/hold/north_east-air.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        464,
+        360
+      ]
+    },
+    "north_east/crouch": {
+      "file": "ori/hold/north_east-crouch.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        450,
+        415
+      ]
+    },
+    "north/air": {
+      "file": "ori/hold/north-air.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        449,
+        384
+      ]
+    },
+    "north/crouch": {
+      "file": "ori/hold/north-crouch.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        445,
+        408
+      ]
     }
   }
 }

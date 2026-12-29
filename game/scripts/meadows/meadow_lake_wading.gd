@@ -3,7 +3,9 @@ extends Node2D
 ## immersion is computed from the same world strip that drives copying;
 ## no authored cel, collision transform or persistent body state is edited.
 const Geometry = preload("res://scripts/meadows/meadow_lake_geometry.gd")
+const NamedHeroes=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const SUPPORTED := [
+	"res://assets/meadows_slice/fx/hero_locomotion_sampling.gdshader",
 	"res://assets/meadows_slice/characters/luna/canonical_palette.gdshader",
 	"res://assets/meadows_slice/characters/knockdown/luna_pose_palette.gdshader",
 	"res://assets/meadows_slice/characters/fox/secondary_motion.gdshader",
@@ -34,7 +36,7 @@ func present(view: Node,dt: float) -> void:
 		if not is_instance_valid(view.entities.get_entity(id)):depths.erase(id)
 	for id in view.entities.list_ids():
 		var b: Node=view.entities.get_entity(id)
-		if not is_instance_valid(b) or not b.record.category in ["player","fox","turtle","emot"]:continue
+		if not is_instance_valid(b) or (not b.record.category in ["player","fox","turtle","emot"] and not NamedHeroes.is_named(b.record.category)):continue
 		var art: Sprite2D=view.duplication_lake.visual_for(id) if b.record.category=="player" else view._visual_for_target(id)
 		if not is_instance_valid(art):continue
 		var mat:=art.material as ShaderMaterial
@@ -50,8 +52,12 @@ func present(view: Node,dt: float) -> void:
 			if is_instance_valid(hero):
 				hero.lake_immersion=depth
 				hero.queue_redraw()
-		elif b.has_meta(&"meadow_ground_contact"):
-			var shadow: Sprite2D=b.get_meta(&"meadow_ground_contact")
+		elif b.has_meta(&"meadow_ground_contact") or b.has_meta(&"named_hero_visual"):
+			var shadow:Sprite2D
+			if b.has_meta(&"named_hero_visual"):
+				var named:Node=b.get_meta(&"named_hero_visual")
+				if is_instance_valid(named):shadow=named._shadow
+			else:shadow=b.get_meta(&"meadow_ground_contact")
 			# During capture the capsule animates the only visible shadow.
 			if is_instance_valid(shadow) and not shadow.has_meta(&"capsule_shadow_owner"):
 				shadow.self_modulate.a=1.0-smoothstep(0.0,9.0,depth)
