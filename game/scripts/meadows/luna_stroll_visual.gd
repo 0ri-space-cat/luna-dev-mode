@@ -303,6 +303,15 @@ var body_squeeze_ratio:=1.0
 
 
 func show_weightless(dt: float, lift: float) -> void:
+	if _profile_key!="LUNA":
+		_hover_clock+=dt
+		var bob:=sin(_hover_clock*3.)
+		var slot:=0 if bob<0. else 1
+		var mirrored:=direction in [&"west",&"north_west",&"south_west"]
+		_profile_visual.present_profile_special("weightless",Vector2(0.,-lift-bob*2.5),mirrored,slot,body_visual_size,body_squeeze_ratio,eyes_closed)
+		visual_state="weightless"
+		_luna_sprite.hide()
+		return
 	if _hover_cels.is_empty():
 		var sheet := preload("res://assets/meadows_slice/characters/luna/interactions/bag-vortex.webp")
 		for i in [1,2]:
@@ -342,6 +351,17 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 	_idle_weight=0.0
 	_landing_time=0.0
 	_gait_bank=""
+	if _profile_key!="LUNA":
+		var mirrored:bool=Fall.side(body)<0.
+		var impact:Vector2=Fall.squash(body)
+		direction=&"west" if mirrored else &"east"
+		_locomotion_direction=direction
+		_profile_visual.present_profile_special("knockdown",Vector2(0.,-lift),mirrored,pose_index,body_visual_size*impact.x,body_squeeze_ratio*impact.y/impact.x,eyes_closed)
+		_luna_sprite.hide()
+		rotation=0.
+		_hide_contact=false
+		queue_redraw()
+		return
 	_luna_sprite.material=_fall_palette
 	_luna_sprite.z_index=0
 	_luna_sprite.texture=Fall.CELS["luna"][pose_index]
@@ -356,9 +376,9 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 	queue_redraw()
 
 
-# Initial profile adapter: available only in the isolated profile QA until
-# the held-tool and special-action banks are complete. One existing body,
-# one physical location, and the same visual anchor; no NPC replacement.
+# The temporary Chibi visual adapter is retained for isolated animation
+# contract tests and the NPC bank, not a selectable player profile. The
+# runtime profile registry never permits the retired key.
 func configure_profile(key:String)->bool:
 	if key not in ["LUNA","LUNA_CHIBI"]:return false
 	if key==_profile_key:return true
@@ -381,7 +401,11 @@ func configure_profile(key:String)->bool:
 func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,preview_facing:Vector2)->void:
 	_hide_contact=false
 	var body:=get_parent() as Body
-	if not is_instance_valid(body):return
+	# Outside the virtual window the same visual is deliberately reparented
+	# to the desktop while the physical traveler is parked. The desktop
+	# route itself supplies genuine distance and does not have a ground Body.
+	var in_world:=is_instance_valid(body)
+	var grounded:=body.motion.grounded if in_world else true
 	var facing:=input if input.length_squared()>.002 else preview_facing
 	if facing.length_squared()>.002:
 		direction=DIRECTIONS[posmod(roundi(facing.angle()/(PI/4.)),8)]
@@ -391,9 +415,9 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 	var traveled:=intent.normalized()*distance if not intent.is_zero_approx() else Vector2.ZERO
 	# The direction tracks even at rest, but a facing hint is not motion.
 	_profile_visual.facing=direction
-	var elapsed:=get_physics_process_delta_time()*body.motion_time_scale()
-	_profile_visual.step(traveled,intent,body.motion.grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding,eyes_closed)
-	visual_state="jump" if not body.motion.grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle"))
+	var elapsed:=get_physics_process_delta_time()*(body.motion_time_scale() if in_world else 1.)
+	_profile_visual.step(traveled,intent,grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding and in_world,eyes_closed)
+	visual_state="jump" if not grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle"))
 	_luna_sprite.hide()
 	queue_redraw()
 
@@ -694,6 +718,15 @@ func show_flute(elevation: float) -> void:
 	# A complete illustrated cel, never a detached hand or flute over an idle face.
 	# Breathing scales around the original contact point, not the sprite center.
 	_flute_clock += get_physics_process_delta_time()
+	if _profile_key!="LUNA":
+		var breathing:=sin(_flute_clock*3.3)
+		var slot:=0 if breathing<0. else 1
+		_profile_visual.present_profile_special("flute",Vector2(0.,-elevation),false,slot,body_visual_size,body_squeeze_ratio*(1.+.006*breathing),eyes_closed)
+		_profile_visual.facing=&"south"
+		visual_state="flute"
+		_hide_contact=false
+		_luna_sprite.hide()
+		return
 	var f := IDLE_HEIGHT_WORLD * _pose_scale(&"south","idle",0) * body_visual_size / float(FLUTE_PLAYING.get_height())
 	var breathing := 1.0 + .006 * sin(_flute_clock * 3.3)
 	_luna_sprite.texture = FLUTE_PLAYING
@@ -994,6 +1027,14 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 
 func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 	visual_state = "fox_carry"
+	if _profile_key!="LUNA":
+		var mirrored:=direction in [&"west",&"north_west",&"south_west"]
+		var slot:=0 if step_motion<=0. else 1+mini(floori(fposmod(step_motion,TAU)/TAU*4.),3)
+		_profile_visual.present_profile_special("carry",Vector2(0.,-elevation),mirrored,slot,body_visual_size,body_squeeze_ratio,eyes_closed)
+		_luna_sprite.hide()
+		_hide_contact=false
+		queue_redraw()
+		return _profile_visual.registered_grip()
 	return _open_palm(elevation,step_motion)
 
 

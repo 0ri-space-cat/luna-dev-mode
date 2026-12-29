@@ -1937,6 +1937,7 @@ func _process(dt: float) -> void:
 			if luna_door.in_room: _update_eye_focus(dt)
 			return
 	if actor.stowed:
+		if active_character_key()!="LUNA" and is_instance_valid(_equipped_art):_equipped_art.hide()
 		# The real meadow continues to render, but no perception-dependent
 		# overlay or world pointer may use Luna's external visual.
 		if is_instance_valid(_underside_view):
@@ -3416,7 +3417,7 @@ func target_schema(id: String) -> Dictionary:
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
 				if field=="see_invisible":tabs[tab].append({"id":"see_invisible_CODE","kind":"hidden_code","code_for":"see_invisible","value":"SEE_INVISIBLE = "+("ON" if spec.value else "OFF")})
-			if id=="PORTRAIT" and qa_profile_enabled:
+			if id=="PORTRAIT" and qa_profile_enabled and PlayerProfile.available(qa_profile_enabled).size()>1:
 				var choices:Array=[]
 				for key:String in PlayerProfile.available(qa_profile_enabled):choices.append({"name":PlayerProfile.NAMES[key],"value":key})
 				tabs["Профиль"]=[{"id":"PROFILE","label":"PROFILE","caption_ru":"Профиль","kind":"enum","value":active_character_key(),"choices":choices}]

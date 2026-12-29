@@ -132,7 +132,6 @@ const MAP_PLAYER_FALLBACK = preload("res://assets/meadows_slice/ui/minimap/stick
 const MAP_CHIBI_LUNA = preload("res://assets/meadows_slice/ui/minimap/heroes/luna-chibi.png")
 const MAP_PLAYER_BY_PROFILE := {
 	"LUNA": MAP_CHIBI_LUNA,
-	"LUNA_CHIBI": MAP_CHIBI_LUNA,
 	"ONI": preload("res://assets/meadows_slice/ui/minimap/heroes/oni.png"),
 	"YUKI": preload("res://assets/meadows_slice/ui/minimap/heroes/yuki.png"),
 	"TOFFI": preload("res://assets/meadows_slice/ui/minimap/heroes/toffi.png"),
@@ -229,7 +228,6 @@ var target := ""
 var _art := {}
 var _portrait: Texture2D
 var _luna_portrait:Texture2D
-const CHIBI_PORTRAIT=preload("res://assets/meadows_slice/ui/vitals/portrait-chibi-illustrated.png")
 var _soft_shadow := GradientTexture2D.new()
 var _vital_shadow := GradientTexture2D.new()
 
@@ -1204,8 +1202,8 @@ func vitals_anchor(point: Vector2) -> Vector2:
 func vital_row_rect(i: int) -> Rect2:
 	return Rect2(VITAL_ORIGIN+Vector2(0,i*VITAL_ROW),Vector2(VITAL_WIDTH,VITAL_ROW))
 
-func refresh_player_profile(key:String)->void:
-	_portrait=CHIBI_PORTRAIT if key=="LUNA_CHIBI" else _luna_portrait
+func refresh_player_profile(_key:String)->void:
+	_portrait=_luna_portrait
 	refresh_map_player()
 	queue_redraw()
 

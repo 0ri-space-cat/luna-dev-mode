@@ -4,6 +4,7 @@ const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const Hero=preload("res://scripts/meadows/meadow_hero_locomotion.gd")
+const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 var host:Node
 var w:Node
 var hz:=60
@@ -135,6 +136,24 @@ func _test():
 	b.walk_heading=Vector2.ZERO
 	b.walk_remaining=3.
 	await ticks(5)
+	assert(file(v).ends_with("/chibi/idle.webp"))
+	# Chibi is a nonplayable named body. The new art is used by her
+	# autonomous presentation, rather than only the retired avatar fixture.
+	assert(b.try_fall_asleep(.25))
+	await ticks(3)
+	assert(v._last_displayed.has("lens_patch") and v._native_material.get_shader_parameter("profile_lens_closed"))
+	await ticks(ceili(hz*.3))
+	await ticks(3)
+	assert(not v._last_displayed.has("lens_patch"))
+	assert(Fall.start(b,1.))
+	var seen_fall:Dictionary={}
+	for i in hz*2:
+		await physics_frame
+		await process_frame
+		if not Fall.active(b):break
+		if file(v).contains("/chibi/knockdown/"):seen_fall[v.active_cel]=true
+	assert(seen_fall.size()==4,str(seen_fall))
+	await ticks(3)
 	assert(file(v).ends_with("/chibi/idle.webp"))
 	print("PASS Chibi illustrated motion: 30 cels, 8 directions, actual jump and sprint, registered foot, STOP and saved air, landing and idle ",hz," ",root.size)
 	quit()

@@ -3,8 +3,8 @@ The master is an independently illustrated four-view close-up of this exact
 character closing her eyes (same glasses, skin and thin curved lids),
 SHA256 f911b88c098f4a6167ffba678e461dd107789e109f29a25c0926e505c2160f26.
 The atlas stores only the authored inside-lens drawing, individually
-registered to the original lens cavity in 90 actual source cels (44 empty
-and 44 holding tools; four visible-eye views × eleven states × two banks, plus the two mounted poses).
+registered to the original lens cavity in 106 actual source cels (44 empty
+and 44 holding tools; four visible-eye views × eleven states × two banks, plus mounted, knockdown, weightless, open-palm, flute and future peek poses).
 The rear view has no visible eye. The side and diagonal mirror through the
 same source UV as the sprite. Lens interior registration uses the actual
 original white/pupil geometry; technical clipping and palette matching

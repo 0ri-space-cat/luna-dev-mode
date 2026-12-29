@@ -4,6 +4,7 @@ const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const Prefs=preload("res://scripts/meadows/meadow_display_preferences.gd")
 const Hero=preload("res://scripts/meadows/meadow_hero_locomotion.gd")
+const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 var host:Node
 var w:Node
 var hz:=60
@@ -162,7 +163,7 @@ func _test():
 	assert(open_portrait() and not w.editor.entries.has("Профиль"))
 	assert(not w.commit_target("PORTRAIT",{"PROFILE":"LUNA_CHIBI"}))
 	w.close_target()
-	# Only the explicit isolated editor fixture opens the candidate art.
+	# The explicit editor fixture must no longer expose the retired Chibi profile.
 	w.qa_profile_enabled=true
 	assert(w.access.set_wand_mode("PLAYFUL"))
 	assert(not open_portrait())
@@ -174,7 +175,15 @@ func _test():
 	var objects:Array=w.backpack.items.duplicate()
 	var wand:Dictionary=w.projection.snapshot().duplicate(true)
 	var loadout:Array=w.magic.slots.duplicate()
-	choose("LUNA_CHIBI")
+	assert(open_portrait() and not w.editor.entries.has("Профиль"))
+	assert(not w.commit_target("PORTRAIT",{"PROFILE":"LUNA_CHIBI"}))
+	assert(not w.restore_player_profile_key("LUNA_CHIBI"))
+	w.close_target()
+	assert("LUNA_CHIBI" not in w.PlayerProfile.available(true))
+	# Test-only visual injection to verify the NPC-owned artwork in the
+	# authentic world, without a public player profile or unlock.
+	assert(w.moon.configure_profile("LUNA_CHIBI"))
+	w.player_profile.active="LUNA_CHIBI"
 	assert(w.active_character_key()=="LUNA_CHIBI" and w.actor==identity and w.entities.count_live()==count)
 	assert(w.actor.position==original_pos and is_equal_approx(w.actor.body_size,original_size))
 	assert(w.backpack.items==objects and w.projection.snapshot()==wand and w.magic.slots==loadout)
@@ -184,7 +193,7 @@ func _test():
 	assert(w.moon.has_hand_grip() and w._equipped_art.visible and w._equipped_art.texture!=null,str([w.moon.has_hand_grip(),w._equipped_art.visible,w.hud.active_tool(),w.fire.clock,w.actor.stowed,w.actor.has_passenger(),w._drag_id,w.moon._profile_visual._last_displayed]))
 	var grip:Vector2=w.moon.right_hand_grip()
 	assert(grip.is_finite() and grip.y<0.)
-	assert(w.hud._portrait.resource_path.ends_with("portrait-chibi-illustrated.png"))
+	assert(w.hud._portrait==w.hud._luna_portrait)
 	assert(not w._casting_allowed() and not w.request_cast_at(w.luna_screen()+Vector2(70,0)) and not w._select_spell_slot(1))
 	assert(w.hud.hit(w.hud.spell_center(0)).is_empty())
 	check_all_hold_cels()
@@ -296,35 +305,160 @@ func _test():
 	assert(place(Vector2(540,480)))
 	await ticks(ceili(hz*.3))
 	assert(w.actor.motion.grounded and art().ends_with("-idle.webp"),art())
+	# A real physical knockdown advances its four independent illustrated
+	# Chibi cels in the actor's own time, not a rescaled standing pose.
+	key(KEY_V,true)
+	assert(Fall.start(w.actor,1.))
+	var seen_fall:Dictionary={}
+	for i in hz*2:
+		await physics_frame
+		await process_frame
+		if not Fall.active(w.actor):break
+		if art().contains("/chibi/knockdown/"):
+			var slot:int=w.moon._profile_visual.active_cel
+			seen_fall[slot]=true
+			assert(w.moon.visual_state=="knockdown" and not w.moon.has_hand_grip() and not w.moon._sprite.flip_h)
+			assert(w.moon._profile_visual.registered_foot().distance_to(Vector2(0.,-w.actor.motion.elevation))<.03)
+			assert(w.moon._profile_visual._last_displayed.has("lens_patch")== (slot!=2))
+			if slot==2 and not seen_fall.has("stopped"):
+				assert(w.world_clock.set_pace_scale(0.))
+				var old:=art()
+				await ticks(ceili(hz*.15))
+				assert(art()==old and Fall.active(w.actor))
+				assert(w.world_clock.set_pace_scale(1.))
+				seen_fall["stopped"]=true
+	assert(seen_fall.size()==5,str(seen_fall))
+	key(KEY_V,false)
+	await ticks(4)
+	assert(not Fall.active(w.actor) and art().ends_with("-idle.webp") and w.moon.has_hand_grip())
+	assert(Fall.start(w.actor,-1.))
+	await ticks(2)
+	assert(art().contains("/chibi/knockdown/") and w.moon._sprite.flip_h)
+	Fall.clear(w.actor)
+	await ticks(4)
+	# The same actual visual is reparented to the desktop while the actor
+	# remains parked. It must still walk, not retain the last meadow pose.
+	assert(place(Vector2(540,480)))
+	await ticks(5)
+	var before_desktop:Vector2=w.actor.position
+	var canvas_scale:Vector2=w.moon.get_global_transform_with_canvas().get_scale()
+	w.window_limit=false
+	host.refresh_cursor_limit()
+	var outside_at:=Vector2(host.game_rect().position.x-65.,host.game_rect().get_center().y+50.)
+	assert(host._begin_outside(outside_at,before_desktop,w.actor.motion.elevation))
+	assert(host.outside and w.actor.stowed and w.moon.get_parent()==host._outside_layer)
+	var old_outside:Vector2=host._outside_pos
+	w.set_test_input(Vector2.DOWN)
+	for i in ceili(hz*.25):host._step_outside(1./hz)
+	assert(host._outside_pos.distance_to(old_outside)>5. and art().contains("/chibi/walk-"),str([host._outside_pos,art()]))
+	assert(w.actor.position==before_desktop and w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(canvas_scale))
+	assert(not w.moon.has_hand_grip())
+	w.set_test_input(Vector2.ZERO)
+	# Exercise the actual desktop tear presentation and its return, including
+	# both illustrated weightless poses and one unchanged physical traveler.
+	var float_cels:Dictionary={}
+	for returning:bool in [false,true]:
+		host._begin_tear_fall(returning)
+		for i in ceili(hz*1.2):
+			if host._tear_fall<0.:break
+			host._step_tear_fall(1./hz)
+			if art().contains("/chibi/weightless/"):
+				float_cels[w.moon._profile_visual.active_cel]=true
+				assert(not w.moon.has_hand_grip())
+		assert(host.in_meta_test_space!=returning and host._tear_fall<0.)
+	assert(float_cels.size()==2,str(float_cels))
+	assert(w.actor.position==before_desktop and w.moon.get_global_transform_with_canvas().get_scale().is_equal_approx(canvas_scale))
+	tap(KEY_HOME)
+	await ticks(4)
+	assert(not host.outside and not w.actor.stowed and w.actor.position.distance_to(before_desktop)<2.)
+	assert(w.moon.get_parent()==w.actor and w.moon._sprite.is_visible_in_tree() and w.moon.has_hand_grip())
+	w.window_limit=true
+	host.refresh_cursor_limit()
+	# F attaches the real small fox to the newly illustrated palm, following
+	# five authored carry cels and the same physical passenger graph.
+	assert(w._fox.set_parameter("pickable",true) and w._fox.set_parameter("mass",1.) and w._fox.set_parameter("size",.6))
+	assert(place(Vector2(458,443)))
+	assert(Travel._place(w,w._fox,Vector2(485,443),0.,w._entity_location(Vector2(485,443))))
+	w.moon.direction=&"east"
+	await ticks(3)
+	tap(KEY_F)
+	assert(w._fox.is_carried_by(w.actor))
+	await ticks(ceili(hz*.4))
+	assert(art().ends_with("/chibi/carry/0.webp") and w.moon.has_hand_grip())
+	var carried_slots:Dictionary={0:true}
+	var carry_start:Vector2=w.actor.position
+	w.set_test_input(Vector2.RIGHT)
+	for i in hz*2:
+		await physics_frame
+		await process_frame
+		assert(w._fox.is_carried_by(w.actor) and art().contains("/chibi/carry/"))
+		var row:Dictionary=w.carry_interaction.tracks[w.actor.entity_id]
+		assert(w._fox.to_global(row.palm).distance_to(w.moon.to_global(w.moon.right_hand_grip()))<.05)
+		assert((w._fox_cel.position+w._fox_cel.carry_contact()).distance_to(w._fox_cel._palm)<.1)
+		carried_slots[w.moon._profile_visual.active_cel]=true
+		if carried_slots.size()==5:break
+	assert(carried_slots.size()==5 and w.actor.position.distance_to(carry_start)>10.,str(carried_slots))
+	w.set_test_input(Vector2.ZERO)
+	key(KEY_V,true)
+	await ticks(3)
+	assert(w.moon._profile_visual._last_displayed.has("lens_patch") and w._fox.is_carried_by(w.actor))
+	key(KEY_V,false)
+	tap(KEY_F)
+	await ticks(5)
+	assert(not w._fox.is_carried_by(w.actor) and not art().contains("/chibi/carry/"))
+	assert(place(Vector2(540,480)))
+	await ticks(ceili(hz*.3))
+	assert(art().ends_with("-idle.webp"))
+	# The flute plays through the ordinary input and uses the actual
+	# two-handed Chibi pose. No duplicate floating held-tool image.
+	assert(w.hud.activate_tool("flute"))
+	var flute_start:Vector2=w.actor.position
+	key(KEY_E,true)
+	assert(w.flute.playing)
+	key(KEY_UP,true)
+	key(KEY_UP,false)
+	assert(w.flute.music.phrase=="U")
+	var playing_cels:Dictionary={}
+	for i in hz*2:
+		await physics_frame
+		await process_frame
+		if art().contains("/chibi/flute/"):
+			playing_cels[w.moon._profile_visual.active_cel]=true
+			w._present_equipped_art()
+			assert(not w._equipped_art.visible and not w.moon.has_hand_grip() and w.moon.visual_state=="flute")
+		if playing_cels.size()==2:break
+	assert(playing_cels.size()==2 and w.actor.position.distance_to(flute_start)<2.,str(playing_cels))
+	key(KEY_E,false)
+	await ticks(3)
+	assert(not w.flute.playing and not art().contains("/chibi/flute/"))
+	assert(w.hud.activate_tool("wand"))
+	await ticks(3)
+	assert(w.moon.has_hand_grip() and art().ends_with("-idle.webp"))
+	# Old unpublished fixture snapshots must migrate to ordinary Luna without
+	# changing ownership, while direct avatar selection stays denied.
 	var snapshot:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w),"",true,true))
-	assert(snapshot.hero_profile=="LUNA_CHIBI" and w.save_meadow_profile())
+	assert(snapshot.hero_profile=="LUNA")
+	var old:=snapshot.duplicate(true)
+	old.hero_profile="LUNA_CHIBI"
 	var invalid:=snapshot.duplicate(true)
 	invalid.hero_profile="INVENTED"
 	assert(not w.restore_meadow_profile(invalid) and w.active_character_key()=="LUNA_CHIBI")
-	w.qa_profile_enabled=false
-	assert(not w.restore_meadow_profile(snapshot) and w.active_character_key()=="LUNA_CHIBI")
-	w.qa_profile_enabled=true
-	await align_portrait()
-	choose("LUNA")
-	assert(w.active_character_key()=="LUNA" and w.moon._sprite==w.moon._luna_sprite and w.moon._sprite.visible)
-	assert(w.backpack.items==objects and w.magic.slots==loadout)
-	assert(w.restore_meadow_profile(snapshot))
-	await ticks(2)
-	assert(w.active_character_key()=="LUNA_CHIBI" and art().contains("/chibi/hold/") and art().ends_with("-idle.webp"))
-	# A real hosted reload keeps the isolated fixture authorization, not a
-	# global flag or a new ordinary save. The visual key persists on disk.
+	assert(w.restore_meadow_profile(old) and w.active_character_key()=="LUNA")
+	await ticks(3)
+	assert(w.moon._sprite==w.moon._luna_sprite and w.moon._sprite.visible)
+	assert(w.backpack.items==objects and w.magic.slots==loadout and w.projection.carried)
+	assert(w.save_meadow_profile())
 	assert(Profile.load_scene(w,host.profile_path))
 	host=current_scene
 	w=host.world
 	await ticks(3)
-	assert(w.qa_profile_enabled and w.active_character_key()=="LUNA_CHIBI" and art().contains("/chibi/hold/") and art().ends_with("-idle.webp"))
-	# The shared historical snapshot must carry the profile too. Take a
-	# checkpoint with Chibi, then choose Luna and perform the ordinary time
-	# button's forward/rewind transaction through genuine input.
+	assert(w.active_character_key()=="LUNA")
 	await align_portrait()
+	assert(open_portrait() and not w.editor.entries.has("Профиль"))
+	assert(not w.commit_target("PORTRAIT",{"PROFILE":"LUNA_CHIBI"}))
+	w.close_target()
 	w.world_history.reset()
 	await ticks(ceili(hz*.1))
-	choose("LUNA")
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_direction="FORWARD"
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
@@ -343,9 +477,9 @@ func _test():
 	assert(host!=current_scene)
 	host=current_scene
 	w=host.world
-	assert(w.active_character_key()=="LUNA_CHIBI" and w.qa_profile_enabled)
+	assert(w.active_character_key()=="LUNA" and w.qa_profile_enabled)
 	var legacy:=snapshot.duplicate(true)
 	legacy.erase("hero_profile")
 	assert(w.restore_meadow_profile(legacy) and w.active_character_key()=="LUNA")
-	print("PASS real protected profile fixture: same traveler/inventory/wand, 55 held cels, 90 registered eye patches, 8 directions, real walk/sprint/air/landing/eye hold/mount/dismount, STOP, spells disabled, disk save/legacy/denials/forward/rewind ",hz," ",root.size)
+	print("PASS NPC art fixture (no Chibi avatar): same traveler/inventory/wand, 55 held cels, 102 registered eye patches, 8 directions, real walk/sprint/air/landing/eye hold/mount/dismount/knockdown/desktop/tear/carry/flute, STOP, spells disabled, disk save/legacy/denials/forward/rewind ",hz," ",root.size)
 	quit()

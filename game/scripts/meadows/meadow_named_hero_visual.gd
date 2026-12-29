@@ -2,6 +2,7 @@ extends "res://scripts/meadows/meadow_hero_locomotion.gd"
 ## Full illustrated cels, anchored to the actual body and driven by traveled
 ## distance, not synchronized time. No fallback to a pixel sprite.
 const GroundPose=preload("res://scripts/meadows/meadow_ground_item_pose.gd")
+const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 var _body:Node
 var _previous:=Vector2.ZERO
 var _shadow:Sprite2D
@@ -57,6 +58,10 @@ func _physics_process(_dt:float)->void:
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	set_encounter_eye(0,0.)
+	var chibi_eyes:bool=hero_key=="chibi" and _body.get_parameter("asleep")
+	if hero_key=="chibi" and Fall.active(_body):
+		var impact:Vector2=Fall.squash(_body)
+		if present_profile_special("knockdown",Vector2(0.,-_body.motion.elevation),Fall.side(_body)<0.,Fall.frame(_body),body_size*impact.x,_body.visual_squeeze_ratio(body_size)*impact.y/impact.x,chibi_eyes):return
 	if not _body.miya_swat.is_empty() and _body.miya_swat.phase in ["RAISE","TOUCH","FOLLOW"] and _body.motion.grounded and _body._can_act():
 		if present_miya_swat(_body.miya_swat.phase,_body.miya_swat.face<0,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
 	if _body.hack_warning_remaining>0. and _body.motion.grounded and _body._can_act():
@@ -85,4 +90,4 @@ func _physics_process(_dt:float)->void:
 		# Running follows real voluntary motion: actual sprint or haste/edited
 		# speed, never an exaggerated walk after a blocked step or force alone.
 		var running:bool=_body.sprinting or _body.meeting_run or speed>_body.WALK_SPEED*1.22
-		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running)
+		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running,false,chibi_eyes)

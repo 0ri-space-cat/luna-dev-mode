@@ -412,7 +412,9 @@ func _clamp_outside(point: Vector2) -> Vector2:
 	# Keep the sprite's current silhouette on the desktop wherever possible,
 	# without rescaling it. If the available rim is too narrow, keep the feet
 	# actually outside rather than snapping them back into the game.
-	var bounds: Rect2=world.moon._sprite.transform*world.moon._sprite.get_rect()
+	var art:Sprite2D=world.moon._sprite
+	var visible:=art.get_rect() if world.active_character_key()=="LUNA" else preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+	var bounds: Rect2=art.transform*visible
 	var low:=Vector2(maxf(10.0,4.0-bounds.position.x*_outside_visual_scale.x),maxf(82.0,4.0-bounds.position.y*_outside_visual_scale.y))
 	var high:=Vector2(minf(size.x-10.0,size.x-4.0-bounds.end.x*_outside_visual_scale.x),minf(size.y-14.0,size.y-4.0-bounds.end.y*_outside_visual_scale.y))
 	if low.x>high.x:
@@ -427,7 +429,9 @@ func _clamp_outside(point: Vector2) -> Vector2:
 	return safe
 
 func _outside_hit_distance(point: Vector2) -> float:
-	var rect: Rect2=world.moon._sprite.get_global_transform_with_canvas()*world.moon._sprite.get_rect()
+	var art:Sprite2D=world.moon._sprite
+	var visible:=art.get_rect() if world.active_character_key()=="LUNA" else preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+	var rect: Rect2=art.get_global_transform_with_canvas()*visible
 	return point.distance_to(point.clamp(rect.position,rect.end))
 
 func _outside_movement() -> Vector2:
