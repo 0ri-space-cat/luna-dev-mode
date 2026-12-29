@@ -1,6 +1,7 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const SpatialWand=preload("res://scripts/meadows/meadow_wand_spatial.gd")
 const Rift=preload("res://scripts/meadows/meadow_rift.gd")
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
 var rift:=Rift.new()
@@ -855,12 +856,13 @@ func _add_cast_target(id: StringName, label: String, material: String, at: Vecto
 func _casting_allowed() -> bool:
 	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.has_passenger():
 		return false
-	return developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls() \
+	return actor.record.category=="player" and active_character_key()=="LUNA" and developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls() \
 		and not hud.catalog_open and _drag_id.is_empty() and (cursor_aim_enabled or (_route_input if _driven else _keyboard_movement()).is_zero_approx())
 
 
 func request_cast_at(screen: Vector2) -> bool:
 	if is_instance_valid(reflected_cast) and reflected_cast.busy():return false
+	if magic.selected in SpatialWand.IMPLEMENTED:return SpatialWand.cast(self,screen)
 	if magic.selected==Magic.HACK:
 		return is_instance_valid(reflected_cast) and fire.clock<0.0 and not is_instance_valid(fire.shot) and reflected_cast.begin_signal(screen)
 	if not _casting_allowed() or not fire.can_start(magic, mana) or not screen.is_finite() or not hud.hit(screen).is_empty():

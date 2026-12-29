@@ -812,6 +812,8 @@ func other_at(screen: Vector2) -> String:
 	var margin:=9.0/maxf(.001,minf(transform.x.length(),transform.y.length()))
 	return (Pair.DUPLICATE if view.wand_pair.retained==Pair.ORIGINAL else Pair.ORIGINAL) if other_art.get_rect().grow(margin).has_point(transform.affine_inverse()*screen) else ""
 
+const CASTABLE_SPELLS:=[0,1,2,3,4,5,11]
+
 func open_other(screen: Vector2) -> bool:
 	var id:=other_at(screen)
 	if id.is_empty() or view.access.wand_mode!=Access.DEVELOPER or not view._can_use_scene_controls() or not view.observer.luna_eyes_open or view._selected_pocket():return false
@@ -823,7 +825,8 @@ func open_other(screen: Vector2) -> bool:
 	level.id="ACCESS_LEVEL"
 	level.value=modes[id]
 	var spells: Array[Dictionary]=[]
-	for i in range(4):
+	for i in CASTABLE_SPELLS:
+		if i==view.Magic.HACK:continue
 		spells.append({"id":"SPELL_ENABLED_"+str(i),"label":view.Magic.SPELLS[i].name,"kind":"bool","value":view.magic.loadouts[id].slots.has(i)})
 		spells.append({"id":"SPELL_POWER_"+str(i),"label":view.Magic.SPELLS[i].id,"kind":"int","value":view.magic.loadouts[id].powers[i],"min":1,"max":view.Magic.POWER_LIMITS[i],"step":1})
 	spells.append({"id":"SPELL_ENABLED_"+str(view.Magic.HACK),"label":view.Magic.SPELLS[view.Magic.HACK].name,"glitch":true,"kind":"bool","value":view.magic.loadouts[id].slots.has(view.Magic.HACK)})
@@ -847,11 +850,11 @@ func commit_other(id: String,values: Dictionary) -> bool:
 		elif field.begins_with("SPELL_POWER_") and field.trim_prefix("SPELL_POWER_").is_valid_int():
 			var index:=int(field.trim_prefix("SPELL_POWER_"))
 			var value: Variant=values[field]
-			if index<0 or index>=4 or not value is int or value<1 or value>view.Magic.POWER_LIMITS[index]:return false
+			if index not in CASTABLE_SPELLS or index==view.Magic.HACK or not value is int or value<1 or value>view.Magic.POWER_LIMITS[index]:return false
 			powers[index]=value
 		elif field.begins_with("SPELL_ENABLED_") and field.trim_prefix("SPELL_ENABLED_").is_valid_int():
 			var index:=int(field.trim_prefix("SPELL_ENABLED_"))
-			if index not in [0,1,2,3,view.Magic.HACK] or not values[field] is bool:return false
+			if index not in CASTABLE_SPELLS or not values[field] is bool:return false
 			enabled[index]=values[field]
 		else:return false
 	# Stage the actual shared slot validator. Release slots first so the
@@ -1031,7 +1034,7 @@ func hero_sight() -> Dictionary:
 
 func restore(value: Dictionary) -> bool:
 	for config in view.magic.loadouts.values():
-		if not config.slots.all(func(spell):return spell in [-1,0,1,2,3,view.Magic.HACK]):return false
+		if not config.slots.all(func(spell):return spell==-1 or spell in CASTABLE_SPELLS):return false
 	if value.is_empty():
 		if view.magic.retained!=Pair.ORIGINAL or view.magic.loadouts.size()!=1:return false
 		view.wand_pair.original=view.projection

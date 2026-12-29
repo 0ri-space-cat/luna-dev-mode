@@ -24,6 +24,8 @@ const Lamp = preload("res://scripts/meadows/meadow_reality_stamp.gd")
 const Door = preload("res://scripts/meadows/meadow_luna_door.gd")
 const DiaryModel = preload("res://scripts/meadows/meadow_diary_model.gd")
 const Dial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
+const WandMagic=preload("res://scripts/skeleton/wand_magic_2d.gd")
+const Lake=preload("res://scripts/meadows/meadow_duplication_lake.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
 
 # The generic atomic writer keeps the last parseable V2 file. A Meadows
@@ -397,6 +399,12 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 
 static func restore(w: Node,d: Dictionary) -> bool:
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or w.passenger_routes.active() or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])) or not d.world.get("entities") is Array: return false
+	# Reject a valid generic Adventure loadout containing an unimplemented
+	# Meadows spell before touching any live world or active wand.
+	var staged_magic:=WandMagic.new()
+	if not staged_magic.restore(d.get("magic",{})):return false
+	for config in staged_magic.loadouts.values():
+		if not config.slots.all(func(spell):return spell==-1 or spell in Lake.CASTABLE_SPELLS):return false
 	for row:Variant in d.world.get("entities",[]):
 		if row is Dictionary and row.get("category")=="player" and w.passenger_routes.is_internal(str(row.get("location_id",""))):return false
 	var u = w.utility_artifacts
