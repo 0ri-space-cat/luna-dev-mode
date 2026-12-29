@@ -32,7 +32,7 @@ func same_stage(a:Dictionary,b:Dictionary)->bool:
 	for i in a.active.size():
 		var x:Dictionary=a.active[i]
 		var y:Dictionary=b.active[i]
-		if x.a!=y.a or x.b!=y.b or x.phase!=y.phase or int(x.side)!=int(y.side) or int(x.revision)!=int(y.revision) or not is_equal_approx(float(x.remaining),float(y.remaining)):return false
+		if x.a!=y.a or x.b!=y.b or x.phase!=y.phase or int(x.side)!=int(y.side) or int(x.revision)!=int(y.revision) or x.get("high","")!=y.get("high","") or not is_equal_approx(float(x.remaining),float(y.remaining)):return false
 	return true
 
 func row_for(id:String)->Dictionary:
@@ -104,9 +104,14 @@ func _test():
 	assert(body(la).meeting_reaction=="POINT_AND_JUMP" and body(ta).meeting_reaction=="HUG")
 	assert(body(la).meeting_face.dot(body(lb).meeting_face)<-.99)
 	assert(body(la).get_meta(&"named_hero_visual").active_cel==-1)
-	await frames(.27)
+	await frames(.38)
 	assert(body(la).get_meta(&"named_hero_visual")._sprite.texture.resource_path.ends_with("/encounter/point.webp"))
 	assert(body(lb).get_meta(&"named_hero_visual")._sprite.flip_h!=body(la).get_meta(&"named_hero_visual")._sprite.flip_h)
+	assert(body(ta).meeting_pose=="hug_high" and body(tb).meeting_pose=="hug_low")
+	assert(body(ta).get_meta(&"named_hero_visual")._sprite.texture.resource_path.ends_with("/encounter/hug_high.webp"))
+	assert(body(tb).get_meta(&"named_hero_visual")._sprite.texture.resource_path.ends_with("/encounter/hug_low.webp"))
+	assert(body(ta).get_meta(&"named_hero_visual")._sprite.flip_h!=body(tb).get_meta(&"named_hero_visual")._sprite.flip_h)
+	assert(absf(body(ta).position.distance_to(body(tb).position)-54.)<5.)
 	assert(w.world_clock.set_pace_scale(0.))
 	var stopped:=stage()
 	var p:=body(la).position
@@ -136,6 +141,7 @@ func _test():
 	var hop_positions:Dictionary={}
 	var hop_travel:Dictionary={}
 	var jump_counts:Dictionary={}
+	var toffi_retreat:=false
 	for id:String in [la,lb,lc,ld]:
 		jump_counts[id]=0
 		body(id).jumped.connect(func():jump_counts[id]+=1)
@@ -143,6 +149,7 @@ func _test():
 	for i in hz*7:
 		if w.named_hero_pairs.active.is_empty():break
 		await physics_frame
+		if row_for(ta).get("phase")=="UNHUG" and body(ta).position.distance_to(body(tb).position)>65.:toffi_retreat=true
 		for id:String in [la,lb,lc,ld]:
 			var b:=body(id)
 			if row_for(id).get("phase")=="HOP" and not b.motion.grounded:
@@ -156,6 +163,7 @@ func _test():
 				if midair.is_empty() and b.motion.elevation>5.:
 					midair=Profile.make(w)
 	assert(jumped.size()==4 and hop_art.size()==4,str([jumped,hop_art,stage()]))
+	assert(toffi_retreat,"Toffi must physically separate after opening arms")
 	assert(jump_counts.values().all(func(n):return n>=2),str(jump_counts))
 	assert(hop_travel.values().all(func(d):return d>15.),str(hop_travel))
 	assert(not midair.is_empty() and midair.world.named_hero_pairs.active.any(func(row):return row.phase=="HOP"))
@@ -184,6 +192,10 @@ func _test():
 	var future:Dictionary=after.duplicate(true)
 	future.world.named_hero_pairs.completed[la]=99
 	assert(not w.restore_meadow_profile(future))
+	var staged_toffi:Dictionary=after.duplicate(true)
+	staged_toffi.world.named_hero_pairs.completed[ta]=0
+	staged_toffi.world.named_hero_pairs.completed[tb]=0
+	assert(w.restore_meadow_profile(staged_toffi) and not w.named_hero_pairs.completed.has(ta) and not w.named_hero_pairs.completed.has(tb))
 	var legacy:Dictionary=after.duplicate(true)
 	legacy.world.erase("named_hero_pairs")
 	assert(w.restore_meadow_profile(legacy) and w.named_hero_pairs.completed.is_empty())
@@ -233,5 +245,5 @@ func _test():
 	assert(is_instance_valid(w.spawn_named_hero("leya",old_pos,0.,la)))
 	assert(row_for(la).is_empty() and row_for(lb).is_empty() and row_for(lc)==other_pair)
 	assert(w.named_hero_pairs.retry.has(lb) and not w.named_hero_pairs.completed.has(la))
-	print("PASS named hero pairs: mutual exclusive nearest pairs, physical approach, real pointing and repeated moving hops, distinct reaction keys, odd + new, STOP, corrupt / live profile and history, cross-region interruption, FORWARD and REWIND ",hz," ",root.size)
+	print("PASS named hero pairs: mutual exclusive nearest pairs, physical approach, real pointing, repeated moving hops, complementary physically aligned hug and release, odd + new, STOP, corrupt / live profile and history, cross-region interruption, FORWARD and REWIND ",hz," ",root.size)
 	quit()

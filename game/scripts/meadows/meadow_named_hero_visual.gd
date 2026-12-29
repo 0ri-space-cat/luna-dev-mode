@@ -31,8 +31,8 @@ func _physics_process(_dt:float)->void:
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	var action:String=_body.meeting_pose
-	if hero_key=="leya" and _body._can_act() and not _body.meeting_face.is_zero_approx() and ((action in ["recognize","point"] and _body.motion.grounded) or (action=="hop" and not _body.motion.grounded)):
-		if present_leya_encounter(action,_body.meeting_face.x<0.,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
+	if not action.is_empty() and _body._can_act() and not _body.meeting_face.is_zero_approx() and ((action!="hop" and _body.motion.grounded) or (action=="hop" and not _body.motion.grounded)):
+		if present_named_encounter(action,_body.meeting_face.x<0.,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
 	if _body.meeting_hold and _body._can_act() and _body.motion.grounded and not _body.meeting_face.is_zero_approx():
 		# Actual stationary directional cel, not a fabricated special pose.
 		step(Vector2.ZERO,_body.meeting_face,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))

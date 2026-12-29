@@ -8,10 +8,13 @@ const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const REACTIONS:={"leya":"POINT_AND_JUMP","toffi":"HUG","ori":"CATALOG","yuki":"WHISPER_AND_RUN","miya":"NOD_AND_WHISPER","oni":"DATA_EXCHANGE"}
 # Revision zero is staging only. Installing a future illustrated performance
 # increments that identity, so a rehearsal never consumes its real easter egg.
-const REACTION_REVISION:={"leya":1,"toffi":0,"ori":0,"yuki":0,"miya":0,"oni":0}
+const REACTION_REVISION:={"leya":1,"toffi":1,"ori":0,"yuki":0,"miya":0,"oni":0}
 const SEARCH_RADIUS:=280.
 const APPROACH_SECONDS:=8.
 const MEET_SECONDS:=1.25
+const TOFFI_MEET_SECONDS:=2.15
+const TOFFI_RELEASE_SECONDS:=1.2
+const TOFFI_SIZE_RATIO:=1.45
 const HOP_SECONDS:=2.8
 const LAND_SECONDS:=1.8
 const RETRY_SECONDS:=2.
@@ -30,31 +33,54 @@ static func _eligible(b:Hero,ground_required:=true)->bool:
 static func _gap(a:Hero,b:Hero)->float:
 	# Leave room for the authored full silhouettes, not just feet. Specific
 	# future pose banks can register their own physical/visual contact spacing.
-	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if _kind(a)=="leya" else 42.)*(a.body_size+b.body_size))
+	var kind:=_kind(a)
+	var total:=a.body_size+b.body_size
+	if kind=="toffi":
+		# Two profile torsos meet while the complementary near arms reach
+		# around each other. Registration scales with their real body sizes.
+		return maxf(a.foot_radius()+b.foot_radius()+2.*total,27.*total)
+	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if kind=="leya" else 42.)*total)
 
 static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
-	return is_instance_valid(a) and is_instance_valid(b) and a!=b and a.record.category==b.record.category \
-		and a.location_id==b.location_id and (not ground_phase or (absf(a.motion.elevation-b.motion.elevation)<=2. and a.position.distance_to(b.position)<=maxf(SEARCH_RADIUS,_gap(a,b)+28.)))
+	if not is_instance_valid(a) or not is_instance_valid(b) or a==b or a.record.category!=b.record.category or a.location_id!=b.location_id:return false
+	# A wildly different size needs a distinct kneeling/leg-hug drawing.
+	# Until one exists, keep incompatible actors free instead of hugging air.
+	if _kind(a)=="toffi" and maxf(a.body_size,b.body_size)>TOFFI_SIZE_RATIO*minf(a.body_size,b.body_size):return false
+	return not ground_phase or (absf(a.motion.elevation-b.motion.elevation)<=2. and a.position.distance_to(b.position)<=maxf(SEARCH_RADIUS,_gap(a,b)+28.))
+
+static func _horizontal(kind:String)->bool:
+	return kind in ["leya","toffi"]
+
+static func _tolerance(a:Hero,b:Hero)->float:
+	return minf(2.,2.*minf(a.body_size,b.body_size)) if _kind(a)=="toffi" else ARRIVAL_TOLERANCE
+
+static func _meet_limit(kind:String,revision:int)->float:
+	return TOFFI_MEET_SECONDS if kind=="toffi" and revision>=1 else MEET_SECONDS
+
+static func _toffi_high(a:Hero,b:Hero)->String:
+	return a.entity_id if a.body_size<=b.body_size else b.entity_id
 
 static func _side(a:Hero,b:Hero)->int:
 	return -1 if b.position.x<a.position.x else 1
 
-static func _goals(a:Hero,b:Hero,side:int)->Array[Vector2]:
+static func _goals(a:Hero,b:Hero,side:int,release:=false)->Array[Vector2]:
 	var offset:=b.position-a.position
-	var direction:=Vector2(side,0.) if _kind(a)=="leya" else offset.normalized()
+	var direction:=Vector2(side,0.) if _horizontal(_kind(a)) else offset.normalized()
 	if direction.is_zero_approx():direction=Vector2.RIGHT
 	var center:=(a.position+b.position)*.5
-	if _kind(a)!="leya" and offset.length()<=_gap(a,b):return [a.position,b.position]
-	return [center-direction*_gap(a,b)*.5,center+direction*_gap(a,b)*.5]
+	var gap:=_gap(a,b)
+	if release:gap+=16.*(a.body_size+b.body_size)
+	if not _horizontal(_kind(a)) and offset.length()<=gap:return [a.position,b.position]
+	return [center-direction*gap*.5,center+direction*gap*.5]
 
 static func _arrived(a:Hero,b:Hero,side:int)->bool:
 	var goals:=_goals(a,b,side)
-	return a.position.distance_to(goals[0])<=ARRIVAL_TOLERANCE and b.position.distance_to(goals[1])<=ARRIVAL_TOLERANCE and _clear_contact(a,b)
+	return a.position.distance_to(goals[0])<=_tolerance(a,b) and b.position.distance_to(goals[1])<=_tolerance(a,b) and _clear_contact(a,b)
 
 static func _clear_approach(a:Hero,b:Hero,side:int)->bool:
 	if _arrived(a,b,side):return true
 	var goals:=_goals(a,b,side)
-	if a.position.distance_to(goals[0])<=ARRIVAL_TOLERANCE and b.position.distance_to(goals[1])<=ARRIVAL_TOLERANCE:return false
+	if a.position.distance_to(goals[0])<=_tolerance(a,b) and b.position.distance_to(goals[1])<=_tolerance(a,b):return false
 	return (a.position.distance_to(goals[0])<=.5 or a.can_walk_probe(goals[0])) and (b.position.distance_to(goals[1])<=.5 or b.can_walk_probe(goals[1]))
 
 static func _clear_contact(a:Hero,b:Hero)->bool:
@@ -100,7 +126,7 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 	var a:Hero=actors[row.a]
 	var b:Hero=actors[row.b]
 	var offset:=b.position-a.position
-	var direction:=Vector2(row.side,0.) if _kind(a)=="leya" else offset.normalized()
+	var direction:=Vector2(row.side,0.) if _horizontal(_kind(a)) else offset.normalized()
 	if direction.is_zero_approx():direction=Vector2.RIGHT
 	if row.phase=="MEET":
 		a.meeting_face=direction
@@ -113,6 +139,10 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 			var pose:="recognize" if float(row.remaining)>MEET_SECONDS-.24 else "point"
 			a.meeting_pose=pose
 			b.meeting_pose=pose
+		elif _kind(a)=="toffi":
+			var opening:bool=float(row.remaining)>TOFFI_MEET_SECONDS-.30 or float(row.remaining)<.24
+			a.meeting_pose="open" if opening else ("hug_high" if row.high==row.a else "hug_low")
+			b.meeting_pose="open" if opening else ("hug_high" if row.high==row.b else "hug_low")
 	elif row.phase in ["HOP","LAND"]:
 		var elapsed:=HOP_SECONDS-float(row.remaining) if row.phase=="HOP" else HOP_SECONDS
 		var gait:=1. if elapsed<.9 or elapsed>=1.8 else -1.
@@ -128,7 +158,7 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 				hero.meeting_hop_direction=away
 				hero.jump()
 	else:
-		var goals:=_goals(a,b,int(row.side))
+		var goals:=_goals(a,b,int(row.side),row.phase=="UNHUG")
 		a.meeting_goal=goals[0]
 		b.meeting_goal=goals[1]
 
@@ -196,6 +226,7 @@ func _scan(actors:Dictionary,eligible:Dictionary)->void:
 		var plan:=_matching(ids,edges,(1<<ids.size())-1,{})
 		for candidate:Dictionary in plan.edges:
 			var row:Dictionary={"a":candidate.a,"b":candidate.b,"phase":"APPROACH","remaining":APPROACH_SECONDS,"side":candidate.side,"revision":int(REACTION_REVISION[key])}
+			if key=="toffi":row.high=_toffi_high(actors[row.a],actors[row.b])
 			active.append(row)
 			reserved[row.a]=true
 			reserved[row.b]=true
@@ -230,15 +261,16 @@ func tick(w:Node,world_dt:float)->void:
 		var airborne_phase:bool=row.phase in ["HOP","LAND"]
 		var ready:bool=(_eligible(a,false) and _eligible(b,false)) if airborne_phase else eligible.has(row.a) and eligible.has(row.b)
 		if not ready or not _compatible(a,b,not airborne_phase):
-			_release(row,actors,false)
+			_release(row,actors,row.phase=="UNHUG")
 			active.remove_at(i)
 			continue
 		var d:=a.position.distance_to(b.position)
 		var delta:=world_dt*minf(a.local_time_scale(),b.local_time_scale())
 		if row.phase=="APPROACH" and _arrived(a,b,int(row.side)):
 			row.phase="MEET"
-			row.remaining=MEET_SECONDS
-		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or not _clear_contact(a,b)):
+			row.remaining=_meet_limit(_kind(a),int(row.revision))
+			if _kind(a)=="toffi":row.high=_toffi_high(a,b)
+		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
 			_release(row,actors,false)
 			active.remove_at(i)
 			continue
@@ -248,6 +280,9 @@ func tick(w:Node,world_dt:float)->void:
 			if row.phase=="MEET" and _kind(a)=="leya":
 				row.phase="HOP"
 				row.remaining=HOP_SECONDS
+			elif row.phase=="MEET" and _kind(a)=="toffi":
+				row.phase="UNHUG"
+				row.remaining=TOFFI_RELEASE_SECONDS
 			elif row.phase=="HOP" and (not a.motion.grounded or not b.motion.grounded):
 				row.phase="LAND"
 				row.remaining=LAND_SECONDS
@@ -255,6 +290,10 @@ func tick(w:Node,world_dt:float)->void:
 				_release(row,actors,row.phase!="APPROACH")
 				active.remove_at(i)
 				continue
+		elif row.phase=="UNHUG" and d>=_gap(a,b)+16.*(a.body_size+b.body_size)-6.:
+			_release(row,actors,true)
+			active.remove_at(i)
+			continue
 		elif row.phase=="LAND" and a.motion.grounded and b.motion.grounded:
 			_release(row,actors,true)
 			active.remove_at(i)
@@ -307,13 +346,18 @@ static func valid_state(data:Variant,states:Variant)->bool:
 		if not id is String or not actors.has(id) or used.has(id) or not _valid_number(data.retry[id],RETRY_SECONDS):return false
 		used[id]=true
 	for row:Variant in data.active:
-		if not row is Dictionary or row.size()!=6 or not row.get("a") is String or not row.get("b") is String or row.a>=row.b:return false
+		if not row is Dictionary or row.size() not in [6,7] or not row.get("a") is String or not row.get("b") is String or row.a>=row.b:return false
 		if not actors.has(row.a) or not actors.has(row.b) or actors[row.a]!=actors[row.b] or used.has(row.a) or used.has(row.b):return false
 		var side:Variant=row.get("side")
-		if not (side is int or side is float) or float(side) not in [-1.,1.] or row.get("phase") not in ["APPROACH","MEET","HOP","LAND"]:return false
+		if not (side is int or side is float) or float(side) not in [-1.,1.] or row.get("phase") not in ["APPROACH","MEET","HOP","LAND","UNHUG"]:return false
 		if not _valid_revision(row.get("revision"),actors[row.a]):return false
+		var toffi:bool=actors[row.a]=="toffi" and int(row.revision)>=1
+		if toffi:
+			if row.size()!=7 or row.get("high") not in [row.a,row.b]:return false
+		elif row.size()!=6:return false
+		if row.phase=="UNHUG" and not toffi:return false
 		if row.phase in ["HOP","LAND"] and (actors[row.a]!="leya" or int(row.revision)<1):return false
-		var maximum:float={"APPROACH":APPROACH_SECONDS,"MEET":MEET_SECONDS,"HOP":HOP_SECONDS,"LAND":LAND_SECONDS}[row.phase]
+		var maximum:float={"APPROACH":APPROACH_SECONDS,"MEET":_meet_limit(actors[row.a],int(row.revision)),"HOP":HOP_SECONDS,"LAND":LAND_SECONDS,"UNHUG":TOFFI_RELEASE_SECONDS}[row.phase]
 		if not _valid_number(row.get("remaining"),maximum):return false
 		used[row.a]=true
 		used[row.b]=true
