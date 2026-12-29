@@ -56,7 +56,8 @@ func _test():
 		{"speaker":"YUKI","emotion":"delighted","text":"Хи-хи!"},
 		{"speaker":"ONI","emotion":"thoughtful","text":"Данные получены."},
 		{"speaker":"ORI","emotion":"concerned","text":Reg.DELETE_LINES.ori},
-		{"speaker":"TOFFI","emotion":"concerned","text":Reg.DELETE_LINES.toffi}]
+		{"speaker":"TOFFI","emotion":"concerned","text":Reg.DELETE_LINES.toffi},
+		{"speaker":"LEIA","emotion":"concerned","text":Reg.DELETE_LINES.leya}]
 	assert(not d.register_lines(id,[{"speaker":"YUKI","emotion":"unsupported","text":"X"}]))
 	assert(not d.register_lines(id,[{"speaker":"MIA","emotion":"smile","text":"X"}]))
 	assert(d.register_lines(id,rows))
@@ -111,6 +112,13 @@ func _test():
 	for emotion:String in ["smile","delighted","concerned","thoughtful"]:
 		var texture:=Portraits.expression("TOFFI",emotion)
 		assert(texture!=null and texture.get_size()==Vector2(512,512))
+	if not d.complete_text():key(KEY_ENTER)
+	key(KEY_ENTER)
+	await frames(.04)
+	assert(d.line_index==6 and d._face.texture.resource_path.ends_with("leya/03-concerned.webp") and d._speaker.text=="Лея" and d._back==Color(Portraits.COLORS.LEIA[0]))
+	for emotion:String in ["smile","delighted","concerned","thoughtful"]:
+		var texture:=Portraits.expression("LEIA",emotion)
+		assert(texture!=null and texture.get_size()==Vector2(512,512))
 	key(KEY_ESCAPE)
 	await frames(.07)
 	assert(not d.active() and w.pause_world.mode.is_empty())
@@ -118,7 +126,7 @@ func _test():
 	key(KEY_E)
 	await frames(.06)
 	assert(d.active())
-	for i in 12:key(KEY_E)
+	for i in 14:key(KEY_E)
 	assert(not d.active() and w.pause_world.mode.is_empty())
 	await frames(.1)
 	assert(w.world_clock.precise_minute_of_day()>time)
@@ -139,5 +147,5 @@ func _test():
 	# Out-of-reach dialogue is not offered or opened.
 	assert(Travel._place(w,w.actor,p+Vector2(-250,0),0.,w._entity_location(p+Vector2(-250,0))))
 	assert(not d.begin(id))
-	print("DIALOGUE PASS: real E routing and pause, typewriter, independent edges, five illustrated banks, mouse/keyboard, safe exit ",hz," ",root.size)
+	print("DIALOGUE PASS: real E routing and pause, typewriter, independent edges, six illustrated banks, mouse/keyboard, safe exit ",hz," ",root.size)
 	quit()

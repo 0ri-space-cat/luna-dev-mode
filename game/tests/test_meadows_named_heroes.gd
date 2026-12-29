@@ -157,5 +157,20 @@ func _test():
 	assert(w.editor._comment_face.texture.resource_path.ends_with("/toffi/03-concerned.webp"))
 	assert(w.editor._comment_name.text=="ТОФФИ" and w.editor._comment_line.text==Registry.DELETE_LINES.toffi)
 	w.close_target()
+	# Leia's actual protected deletion now uses the authored concerned
+	# portrait, not a foreign pixel sticker, and keeps him in the world.
+	var leya:Node=w.entities.get_entity(Registry.base_id("leya"))
+	var leya_id:String=leya.entity_id
+	place(w.actor,Vector2(490,440))
+	place(leya,Vector2(560,440))
+	leya.walk_remaining=3.
+	leya.walk_heading=Vector2.ZERO
+	await ticks(3)
+	open_editor(leya)
+	footer_action("Удалить")
+	assert(w.entities.get_entity(leya_id)==leya and w.editor.visible and w.editor._comment_panel.visible)
+	assert(w.editor._comment_face.texture.resource_path.ends_with("/leya/03-concerned.webp"))
+	assert(w.editor._comment_name.text=="ЛЕЯ" and w.editor._comment_line.text==Registry.DELETE_LINES.leya)
+	w.close_target()
 	print("PASS named heroes real trial: 7 bodies, independent motion, calibrated cels, physical-only edits, protected deletion reaction, independent clone and validated roundtrip ",hz," ",root.size)
 	quit()
