@@ -51,6 +51,16 @@ func remove_wall(entry:Dictionary):
 	w._walls.erase(entry.row)
 	w.invalidate_native_mask_rules()
 	entry.collider.queue_free()
+func visible_smoke(c:Node)->Dictionary:
+	var seen:Dictionary={}
+	for p:Sprite2D in c._fire_smoke_sprites:
+		if not p.visible:continue
+		assert(c._fire_smoke_active and p.texture.resource_path.contains("wand_fire_channel/smoke-"))
+		assert(p.z_index<c._held_art_sprite.z_index and p.material==c._held_art_sprite.material)
+		assert(p.modulate.a>.0 and p.modulate.a<=.851 and p.scale.x>0. and is_equal_approx(p.scale.x,p.scale.y))
+		assert((p.global_position-c._held_art_clip_point).dot(c._held_art_clip_direction)<=.1)
+		seen[p.name]=p.position
+	return seen
 func check_plume(c:Node)->int:
 	var art:Sprite2D=c._held_art_sprite
 	assert(c.drawable and art.visible and c.held_art_kind==Effect.Element.FIRE and c.element==Effect.Element.FIRE)
@@ -92,6 +102,7 @@ func _test():
 	assert(w.hud.activate_tool("wand") and w.magic.select(0))
 	var c:Node=w.fire.channel_fx
 	assert(c._held_art_banks[Effect.Element.FIRE].cels.size()==4 and w.fire.fx._held_art_banks.is_empty())
+	assert(c._fire_smoke_sprites.size()==12 and c._fire_smoke_textures.size()==4 and w.fire.fx._fire_smoke_sprites.is_empty())
 	w.cam.position_smoothing_enabled=false
 	place(a,Vector2(590,493))
 	place(fox,Vector2(795,493))
@@ -107,6 +118,15 @@ func _test():
 		await physics_frame
 		if c._held_art_sprite.visible:seen[check_plume(c)]=true
 	assert(seen.size()==4 and w.mana<94. and fox.thermal_state.get("mode") in ["burn","heat"],str([seen,fox.thermal_state,w.mana]))
+	var first_smoke:=visible_smoke(c)
+	await frames(.13)
+	var second_smoke:=visible_smoke(c)
+	var movers:=0
+	var variety:Dictionary={}
+	for p:Sprite2D in c._fire_smoke_sprites:
+		if p.visible:variety[p.texture.resource_path]=true
+		if first_smoke.has(p.name) and second_smoke.has(p.name) and first_smoke[p.name].distance_to(second_smoke[p.name])>1.:movers+=1
+	assert(first_smoke.size()>=6 and second_smoke.size()>=6 and movers>=4 and variety.size()==4,str([first_smoke.size(),second_smoke.size(),movers,variety]))
 	print("FIRE SOURCE QA ",[c.start,c.contact,c._held_art_visual_end,c._held_art_sprite.scale,c._held_art_sprite.rotation,c.held_art_frame])
 	var before:Vector2=c._held_art_clip_direction
 	cursor=screen(a.position+Vector2(-180,0))
@@ -115,7 +135,7 @@ func _test():
 	assert(c._held_art_sprite.visible and c._held_art_clip_direction.dot(before)<-.9)
 	check_plume(c)
 	finish(cursor)
-	assert(not w.fire.channel_active() and not c._held_art_sprite.visible and c.held_art_frame==-1)
+	assert(not w.fire.channel_active() and not c._held_art_sprite.visible and c.held_art_frame==-1 and visible_smoke(c).is_empty() and not c._fire_smoke_active)
 	# A wall physically protects the fox and clips the artwork.
 	await frames(2.4)
 	fox.thermal_state={}
@@ -130,6 +150,7 @@ func _test():
 	assert(w.fire.channel_active() and c.contact.x<=735.51 and c.contact.x>=735.35,str(c.contact))
 	assert(c._held_art_sprite.visible)
 	check_plume(c)
+	assert(not visible_smoke(c).is_empty())
 	assert(fox.thermal_state.is_empty(),str(fox.thermal_state))
 	finish(cursor)
 	remove_wall(blocked)
@@ -142,7 +163,7 @@ func _test():
 	start(cursor)
 	await frames(.45)
 	assert(w.fire.channel_active() and c.contact.x<=607.01 and c.contact.x<c.start.x)
-	assert(not c._held_art_sprite.visible and not c.drawable and w.mana<100.)
+	assert(not c._held_art_sprite.visible and not c.drawable and w.mana<100. and visible_smoke(c).is_empty())
 	finish(cursor)
 	remove_wall(close)
 	await frames(2.4)
@@ -177,7 +198,7 @@ func _test():
 	for i in ceili(.85*hz):
 		await physics_frame
 		short_seen=short_seen or w.fire.fx._short_sprite.visible
-		assert(not c._held_art_sprite.visible)
+		assert(not c._held_art_sprite.visible and visible_smoke(c).is_empty())
 	assert(short_seen)
-	print("PASS drawn sustained flame: four native cels, actual heat, real wall, turn, air aim, release and short separation ",hz," ",root.size)
+	print("PASS drawn sustained flame and dark independent smoke: four fire cels, four moving smoke cels, actual heat, wall, air, release and short separation ",hz," ",root.size)
 	quit()

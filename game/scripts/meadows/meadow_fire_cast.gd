@@ -136,6 +136,7 @@ func _ready() -> void:
 	channel_fx.preload_wind_cels()
 	channel_fx.preload_ice_storm()
 	channel_fx.preload_held_art(Effect.Element.FIRE,Effect.FIRE_CHANNEL_BANK)
+	channel_fx.preload_fire_smoke()
 	add_child(electric)
 	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
 	gust.hide()

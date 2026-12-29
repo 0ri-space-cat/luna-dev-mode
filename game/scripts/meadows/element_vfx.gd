@@ -21,6 +21,7 @@ const WIND_BANK:="res://assets/meadows_slice/fx/wand_wind/"
 const ICE_STORM_BANK:="res://assets/meadows_slice/fx/wand_ice_storm/"
 const ICE_STORM_COUNT:=30
 const FIRE_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_fire_channel/"
+const FIRE_SMOKE_COUNT:=12
 
 # Creature casts share the palette with the wand but fit the emitting body.
 var emitter_scale:=0.0
@@ -75,6 +76,10 @@ var held_art_kind:=-1
 var _held_art_clip_point:=Vector2.ZERO
 var _held_art_clip_direction:=Vector2.RIGHT
 var _held_art_visual_end:=Vector2.INF
+var _fire_smoke_textures:Array[Texture2D]=[]
+var _fire_smoke_sprites:Array[Sprite2D]=[]
+var _fire_smoke_active:=false
+
 
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
@@ -390,7 +395,67 @@ func preload_held_art(kind:int,folder:String)->void:
 		add_child(_held_art_sprite)
 		_held_art_sprite.hide()
 
+# Independently drawn, subdued curling smoke, only behind the held
+# flame. The spark/thermal state and short fire stay unchanged.
+func preload_fire_smoke()->void:
+	if not _fire_smoke_sprites.is_empty() or not is_instance_valid(_held_art_sprite):return
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(FIRE_CHANNEL_BANK+"smoke.json"))
+	if not data is Dictionary or data.get("version")!=1 or not data.get("particles",[]) is Array or data.particles.size()!=4:return
+	for row:Variant in data.particles:
+		if not row is Dictionary:
+			_fire_smoke_textures.clear()
+			return
+		var art:=load(FIRE_CHANNEL_BANK+str(row.get("file",""))) as Texture2D
+		if art==null or row.get("width")!=art.get_width() or row.get("height")!=art.get_height():
+			_fire_smoke_textures.clear()
+			return
+		_fire_smoke_textures.append(art)
+	for index in FIRE_SMOKE_COUNT:
+		var particle:=Sprite2D.new()
+		particle.name="DrawnFireSmoke_%d"%index
+		particle.texture=_fire_smoke_textures[index%_fire_smoke_textures.size()]
+		particle.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		particle.material=_held_art_sprite.material
+		# Behind the painted fire, with the same physical stop plane.
+		particle.z_index=-1
+		add_child(particle)
+		particle.hide()
+		_fire_smoke_sprites.append(particle)
+
+func _hide_fire_smoke()->void:
+	if not _fire_smoke_active:return
+	for particle in _fire_smoke_sprites:particle.hide()
+	_fire_smoke_active=false
+
+func _present_fire_smoke(muzzle:Vector2,endpoint:Vector2,axis:Vector2,visible_span:float,forward:float,growth:float,age:float)->void:
+	if _fire_smoke_sprites.is_empty():return
+	_fire_smoke_active=true
+	var normal:=Vector2(-axis.y,axis.x)
+	var reach_scale:=clampf(forward/120.,0.,1.)
+	for i in FIRE_SMOKE_COUNT:
+		var particle:=_fire_smoke_sprites[i]
+		var u:=fposmod(age*1.45+float(i)/float(FIRE_SMOKE_COUNT)+.019*sin(i*5.7),1.)
+		var fade:=smoothstep(.10,.30,u)*(1.-smoothstep(.70,1.,u))*growth
+		var diameter:=minf((26.+64.*u)*growth,minf(forward*.72,2.*visible_span*u))
+		if diameter<1. or fade<.025:
+			particle.hide()
+			continue
+		# Smoke drifts upward while the sides roll around the true stream.
+		# Keep the entire rolling lobe mostly inside the stop plane,
+		# not a stack of abruptly chopped smoke rectangles. The exact
+		# shader clip is still a safety net for the irregular edge.
+		var side:=1. if i%2==0 else -1.
+		var wobble:=sin(age*7.0+i*4.1)
+		var center:=muzzle+lane*(visible_span*u)+normal*(side*(6.+24.*u)+wobble*6.)*growth*reach_scale+Vector2(0.,-19.*u*growth*reach_scale)
+		center-=axis*maxf(0.,(center-endpoint).dot(axis)+diameter*.58)
+		particle.position=center
+		particle.rotation=lane.angle()+wobble*.46+side*u*.30
+		particle.scale=Vector2.ONE*diameter/maxf(particle.texture.get_width(),particle.texture.get_height())
+		particle.modulate=Color(1.,1.,1.,fade*.85)
+		particle.show()
+
 func _hide_held_art()->void:
+	_hide_fire_smoke()
 	if is_instance_valid(_held_art_sprite):_held_art_sprite.hide()
 	held_art_frame=-1
 	held_art_kind=-1
@@ -443,6 +508,8 @@ func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_ori
 	held_art_kind=kind
 	held_art_frame=frame
 	_held_art_sprite.show()
+	if kind==Element.FIRE:_present_fire_smoke(muzzle,endpoint,axis,visible_span,forward,growth,age)
+	else:_hide_fire_smoke()
 	queue_redraw()
 
 
