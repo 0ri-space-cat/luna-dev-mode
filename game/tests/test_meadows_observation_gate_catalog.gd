@@ -10,6 +10,7 @@ const Third="QA_SPATIAL_TEMPLATE"
 const Eye="QA_EYE_GATE"
 const Shy="QA_SHY_HOUSE"
 const Low="QA_LOW_EYE"
+const Open="QA_OPEN_EYE"
 var host:Node
 var w:Node
 var hz:=60
@@ -37,7 +38,7 @@ func invalid_catalogs():
 	var space:=Space.new()
 	assert(router.import_catalog(data) and space.import_catalog(data,router),space.last_error)
 	var stable:Dictionary=space.regions.duplicate(true)
-	assert(space.observation_gate_specs().size()==3 and space.natural_barrier_specs().is_empty())
+	assert(space.observation_gate_specs().size()==4 and space.natural_barrier_specs().is_empty())
 	for kind in ["underside","calendar","bad_rule","missing_rule","legacy","bad_height","invalid_bounds","outside","support_id","gate_duplicate","gate_overlap","entry","threshold","water","natural_id","natural_overlap","unknown_key","too_many","resident","rift","height_budget"]:
 		var bad:Dictionary=data.duplicate(true)
 		var row:Dictionary=bad.locations.back()
@@ -89,14 +90,14 @@ func _test():
 	current_scene=host
 	await frames(.3)
 	w=host.world
-	assert(w.observation_gates.entries.has(Eye) and w.observation_gates.entries.has(Shy) and w.observation_gates.entries.has(Low),"Ordinary catalog must mount actual conditional doors")
+	assert(w.observation_gates.entries.has(Eye) and w.observation_gates.entries.has(Shy) and w.observation_gates.entries.has(Low) and w.observation_gates.entries.has(Open),"Ordinary catalog must mount actual conditional doors")
 	var a:Body=w.actor
 	var fox:Body=w._fox
 	assert(fox.set_parameter("behavior_mode","IDLE") and fox.set_parameter("ai_enabled",false))
 	var eye:Dictionary=w.observation_gates.entries[Eye]
 	var shy:Dictionary=w.observation_gates.entries[Shy]
 	var low:Dictionary=w.observation_gates.entries[Low]
-	assert(solid(Eye) and solid(Shy) and solid(Low) and eye.wall.layer==shy.wall.layer and eye.wall.layer!=low.wall.layer)
+	assert(solid(Eye) and solid(Shy) and solid(Low) and solid(Open) and eye.wall.layer==shy.wall.layer and eye.wall.layer!=low.wall.layer)
 	assert(eye.collider.collision_layer==eye.wall.layer and w._walls.has(eye.wall))
 	# Closed physical door sits between Luna and the ordinary E threshold.
 	# E cannot shortcut through the wall, nor can ordinary walking.
@@ -109,10 +110,10 @@ func _test():
 	assert(a.position.x>=5223+a.foot_radius()-.5,str(a.position))
 	w.moon.direction=&"east"
 	await frames(.3)
-	assert(solid(Eye) and solid(Shy))
+	assert(solid(Eye) and solid(Shy) and not solid(Open))
 	tap(w.Controls.EYES)
 	await frames(.38)
-	assert(not solid(Eye) and solid(Shy) and not solid(Low) and eye.collider.collision_layer==0)
+	assert(not solid(Eye) and solid(Shy) and not solid(Low) and solid(Open) and eye.collider.collision_layer==0)
 	tap(KEY_E)
 	await frames(.2)
 	assert(a.location_id==w.LevelID,"The actual opening must now allow the ordinary E entrance")
@@ -124,14 +125,14 @@ func _test():
 	place(fox,Vector2(5213,465))
 	tap(w.Controls.EYES)
 	await frames(.4)
-	assert(not solid(Eye) and solid(Shy) and solid(Low))
+	assert(not solid(Eye) and solid(Shy) and solid(Low) and not solid(Open))
 	var saved:=Profile.make(w)
 	assert(saved.observation_gates[Eye].solid==false)
 	assert(w.save_meadow_profile())
 	reload_world()
 	a=w.actor
 	fox=w._fox
-	assert(not solid(Eye) and solid(Shy) and fox.position.distance_to(Vector2(5213,465))<1.)
+	assert(not solid(Eye) and solid(Shy) and not solid(Open) and fox.position.distance_to(Vector2(5213,465))<1.)
 	await frames(.08)
 	assert(not w.world_history._records.is_empty())
 	var mark:Dictionary=w.world_history._records.front()
@@ -147,7 +148,7 @@ func _test():
 	tap(KEY_Q)
 	assert(not w.player_is_present() and not w.save_meadow_profile())
 	await frames(.4)
-	assert(not solid(Shy) and solid(Eye) and solid(Low))
+	assert(not solid(Shy) and solid(Eye) and solid(Low) and solid(Open))
 	place(fox,Vector2(5300,400))
 	tap(KEY_ESCAPE)
 	assert(w.player_is_present())
@@ -176,7 +177,7 @@ func _test():
 	w=host.world
 	a=w.actor
 	fox=w._fox
-	assert(a.location_id==Third and not solid(Eye) and solid(Shy) and fox.position.distance_to(Vector2(5213,465))<1.)
+	assert(a.location_id==Third and not solid(Eye) and solid(Shy) and not solid(Open) and fox.position.distance_to(Vector2(5213,465))<1.)
 	# Real floor item and its recovery point hold a low door open even
 	# when eyes reopen and Luna steps away. Save and reload together.
 	place(a,Vector2(5605,385))

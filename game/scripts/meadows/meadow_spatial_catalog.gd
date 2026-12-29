@@ -584,7 +584,7 @@ func _read_phenomena(data:Dictionary,region:Dictionary,entries:Dictionary,locati
 	return true
 
 
-# Only the existing closed-eyes and actual external-player-absence laws
+# Personal open/closed eyes and actual external-player-absence laws
 # belong to new conditional doors. Underlayer is not a switch for hidden
 # routes. Calendar barriers retain their own authoring field and budget.
 func _read_observation_gates(data:Dictionary,region:Dictionary,entries:Dictionary,location:String,support_ids:Dictionary,gate_ids:Dictionary,gate_heights:Dictionary)->bool:
@@ -597,7 +597,7 @@ func _read_observation_gates(data:Dictionary,region:Dictionary,entries:Dictionar
 		var rule:Variant=gate.get("open_when")
 		var bounds:=_rect(gate.get("bounds"))
 		var height:Variant=gate.get("height")
-		if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not rule is String or rule not in ["EYES_CLOSED","PLAYER_ABSENT"]:return _fail("Invalid observation gate identity or rule "+location)
+		if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not rule is String or rule not in ["EYES_CLOSED","EYES_OPEN","PLAYER_ABSENT"]:return _fail("Invalid observation gate identity or rule "+location)
 		if not _number(height,1.,180.) or not bounds.has_area() or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid observation gate geometry "+identity)
 		for other:Dictionary in region.natural_supports+region.natural_barriers+region.observation_gates+region.carriers+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.walls+region.water+region.platforms+region.terraces+region.slabs+region.stair_steps+region.get("ramps",[]):
 			if bounds.intersects(other.bounds):return _fail("Observation gate overlaps real geometry "+identity)

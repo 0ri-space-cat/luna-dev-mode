@@ -384,6 +384,12 @@
             ],
             "height": 36,
             "open_when": "EYES_CLOSED"
+          },
+          {
+            "id": "QA_OPEN_EYE",
+            "bounds": [5130, 325, 20, 36],
+            "height": 110,
+            "open_when": "EYES_OPEN"
           }
         ]
       }

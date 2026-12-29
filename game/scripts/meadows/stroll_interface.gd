@@ -300,7 +300,9 @@ var _target:=""
 var _fx:=ColorRect.new()
 const ObserverQuery = preload("res://scripts/runtime2d/observer_query_2d.gd")
 const ClosedEyesShader = preload("res://assets/meadows_slice/fx/closed_eyes.gdshader")
-const EYE_TRANSITION_SECONDS := .22
+const EYE_TRANSITION_SECONDS := .36
+const EYE_MIN_RADIUS := .18
+const EYE_MAX_RADIUS := .27
 var observer := ObserverQuery.new()
 var _eye_filter := ColorRect.new()
 var _eye_clock := 0.0
@@ -1646,6 +1648,14 @@ func _update_eye_focus(dt: float) -> void:
 	_world_to_eye_buffer.visible = _underside_figure_active and _eye_filter.visible
 	_eye_to_hack_buffer.visible = (_eye_filter.visible or _underside_figure_active) and _fx.visible
 	if _eye_filter.visible:
+		var view_size := get_viewport_rect().size
+		var art: Sprite2D = moon._sprite
+		# Use the actual drawn body, including elevation and current camera,
+		# not viewport center. A locked camera may leave Luna off-screen.
+		var projected := art.get_global_transform_with_canvas() * art.get_rect()
+		if view_size.x > 0.0 and view_size.y > 0.0:
+			_eye_filter.material.set_shader_parameter(&"focus_uv", projected.get_center() / view_size)
+			_eye_filter.material.set_shader_parameter(&"focus_radius", clampf(projected.size.y * .60 / view_size.y,EYE_MIN_RADIUS,EYE_MAX_RADIUS))
 		_eye_filter.material.set_shader_parameter(&"amount", smoothstep(0.0, 1.0, _eye_clock))
 
 

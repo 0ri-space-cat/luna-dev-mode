@@ -6,7 +6,7 @@ signal solidity_changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const LooseTools=preload("res://scripts/meadows/meadow_loose_tools.gd")
-const RULES=["EYES_CLOSED","UNDERSIDE","PLAYER_ABSENT","DAILY_WINDOW"]
+const RULES=["EYES_CLOSED","EYES_OPEN","UNDERSIDE","PLAYER_ABSENT","DAILY_WINDOW"]
 const TIME:=.24
 const LIMIT:=128
 var world:Node
@@ -81,6 +81,7 @@ func _wants_open(row:Dictionary)->bool:
 	# Canon: the DOOR requires actually closed eyes. Turning away, losing
 	# line of sight, closing a notebook or moving the camera cannot open it.
 	if row.rule=="EYES_CLOSED":return not world.observer.luna_eyes_open
+	if row.rule=="EYES_OPEN":return world.observer.luna_eyes_open
 	if row.rule=="UNDERSIDE":
 		return world.observation_surfaces._required({"location":row.location,"rule":"UNDERSIDE","surface":row.wall})
 	return false
