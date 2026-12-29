@@ -152,6 +152,6 @@ func _test():
 	assert(w.restore_meadow_profile(snap))
 	npc=w.entities.get_entity(npcid)
 	assert(is_instance_valid(npc) and npc.can_swim() and Route.at(npc).distance_to(before)<.12)
-	assert(w.active_character_key()=="LUNA" and not Bank.ready_profile("ORI"))
+	assert(w.active_character_key()=="LUNA" and Bank.ready_profile("ORI") and not w.restore_player_profile_key("ORI"))
 	print("PASS Ori real deep-basin swim, vertical-only stroke, actual held remote and independent NPC save; ",hz," ",root.size)
 	quit()

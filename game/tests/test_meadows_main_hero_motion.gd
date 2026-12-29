@@ -30,9 +30,9 @@ func _test():
 	damaged=doc.duplicate(true)
 	damaged.frames["east/run-0"].file="chibi/run/east-0.webp"
 	assert(Bank.motion_group("ori",damaged,"run").is_empty() and Bank.motion_group("ori",damaged,"air").size()==10)
-	assert(not Bank.ready_profile("ORI") and not Bank.ready_profile("LUNA_CHIBI") and not PlayerProfile.available(true).has("ORI"))
+	assert(Bank.ready_profile("ORI") and not Bank.ready_profile("LUNA_CHIBI") and PlayerProfile.available(true).has("ORI") and not PlayerProfile.available(false).has("ORI"))
 	var missing:=Bank.missing_profile_banks("ORI")
-	assert(not missing.has("air") and not missing.has("run") and not missing.has("swim") and not missing.has("hold") and missing.has("integration"))
+	assert(missing.is_empty(),str(missing))
 	host=Session.instantiate()
 	host.profile_path="user://main_hero_motion_%d.json"%OS.get_process_id()
 	host.display_path=host.profile_path+".cfg"

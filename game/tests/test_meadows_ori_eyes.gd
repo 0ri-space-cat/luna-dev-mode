@@ -53,8 +53,8 @@ func _test():
 	assert(eye_doc.frames.size()==108 and eye_doc.eye_free.size()==61)
 	assert(Bank.eyes_complete("ori",bank,motion,hold_doc.frames))
 	var missing:=Bank.missing_profile_banks("ORI")
-	assert(missing==["integration"],str(missing))
-	assert(not Bank.ready_profile("ORI") and not PlayerProfile.available(true).has("ORI") and not PlayerProfile.available(true).has("LUNA_CHIBI"))
+	assert(missing.is_empty(),str(missing))
+	assert(Bank.ready_profile("ORI") and PlayerProfile.available(true).has("ORI") and not PlayerProfile.available(false).has("ORI") and not PlayerProfile.available(true).has("LUNA_CHIBI"))
 	host=Session.instantiate()
 	host.profile_path="user://ori_eyes_%d.json"%OS.get_process_id()
 	host.display_path=host.profile_path+".cfg"

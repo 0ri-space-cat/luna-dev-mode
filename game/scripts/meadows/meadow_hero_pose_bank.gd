@@ -167,10 +167,15 @@ static func missing_profile_banks(key:String)->Array[String]:
 	if portraits.expression(key,"smile")==null:missing.append("portrait")
 	return missing
 
+static var _ready_cache:Dictionary={}
+
 static func ready_profile(key:String)->bool:
 	# Fast reject while the release gate is absent; the complete asset
 	# audit runs only for a deliberately issued release manifest.
 	if not PROFILE_HERO.has(key):return false
 	var release:=read(ROOT+PROFILE_HERO[key]+"/profile-release.json")
 	if release.get("profile")!=key or release.get("integration_verified")!=true:return false
-	return missing_profile_banks(key).is_empty()
+	# Packaged art is immutable for a running scene. Repeated UI hover/commit,
+	# portrait refresh and snapshot validation must not reload 169 textures.
+	if not _ready_cache.has(key):_ready_cache[key]=missing_profile_banks(key).is_empty()
+	return _ready_cache[key]
