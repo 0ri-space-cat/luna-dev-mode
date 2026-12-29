@@ -1,0 +1,397 @@
+{
+  "schema": 1,
+  "banks": {
+    "east": {
+      "drawn_height": 600,
+      "frames": [
+        {
+          "file": "east-0.webp",
+          "foot": [
+            152,
+            590
+          ],
+          "grip": [
+            109,
+            371
+          ]
+        },
+        {
+          "file": "east-1.webp",
+          "foot": [
+            204,
+            604
+          ],
+          "grip": [
+            107,
+            343
+          ]
+        },
+        {
+          "file": "east-2.webp",
+          "foot": [
+            199,
+            588
+          ],
+          "grip": [
+            102,
+            350
+          ]
+        },
+        {
+          "file": "east-3.webp",
+          "foot": [
+            191,
+            566
+          ],
+          "grip": [
+            125,
+            376
+          ]
+        }
+      ]
+    },
+    "west": {
+      "drawn_height": 590,
+      "frames": [
+        {
+          "file": "west-0.webp",
+          "foot": [
+            151,
+            592
+          ],
+          "grip": [
+            50,
+            303
+          ]
+        },
+        {
+          "file": "west-1.webp",
+          "foot": [
+            164,
+            593
+          ],
+          "grip": [
+            58,
+            277
+          ]
+        },
+        {
+          "file": "west-2.webp",
+          "foot": [
+            139,
+            591
+          ],
+          "grip": [
+            30,
+            312
+          ]
+        },
+        {
+          "file": "west-3.webp",
+          "foot": [
+            140,
+            552
+          ],
+          "grip": [
+            70,
+            349
+          ]
+        }
+      ]
+    },
+    "south": {
+      "drawn_height": 608,
+      "frames": [
+        {
+          "file": "south-0.webp",
+          "foot": [
+            168,
+            612
+          ],
+          "grip": [
+            131,
+            300
+          ]
+        },
+        {
+          "file": "south-1.webp",
+          "foot": [
+            173,
+            611
+          ],
+          "grip": [
+            118,
+            299
+          ]
+        },
+        {
+          "file": "south-2.webp",
+          "foot": [
+            173,
+            597
+          ],
+          "grip": [
+            106,
+            310
+          ]
+        },
+        {
+          "file": "south-3.webp",
+          "foot": [
+            179,
+            563
+          ],
+          "grip": [
+            111,
+            321
+          ]
+        }
+      ]
+    },
+    "north": {
+      "drawn_height": 592,
+      "frames": [
+        {
+          "file": "north-0.webp",
+          "foot": [
+            143,
+            577
+          ],
+          "grip": [
+            284,
+            347
+          ]
+        },
+        {
+          "file": "north-1.webp",
+          "foot": [
+            140,
+            595
+          ],
+          "grip": [
+            285,
+            318
+          ]
+        },
+        {
+          "file": "north-2.webp",
+          "foot": [
+            144,
+            587
+          ],
+          "grip": [
+            299,
+            326
+          ]
+        },
+        {
+          "file": "north-3.webp",
+          "foot": [
+            152,
+            549
+          ],
+          "grip": [
+            283,
+            338
+          ]
+        }
+      ]
+    },
+    "south_east": {
+      "drawn_height": 600,
+      "frames": [
+        {
+          "file": "south_east-0.webp",
+          "foot": [
+            156,
+            603
+          ],
+          "grip": [
+            114,
+            376
+          ]
+        },
+        {
+          "file": "south_east-1.webp",
+          "foot": [
+            199,
+            604
+          ],
+          "grip": [
+            104,
+            342
+          ]
+        },
+        {
+          "file": "south_east-2.webp",
+          "foot": [
+            197,
+            600
+          ],
+          "grip": [
+            102,
+            349
+          ]
+        },
+        {
+          "file": "south_east-3.webp",
+          "foot": [
+            194,
+            576
+          ],
+          "grip": [
+            125,
+            375
+          ]
+        }
+      ]
+    },
+    "south_west": {
+      "drawn_height": 608,
+      "frames": [
+        {
+          "file": "south_west-0.webp",
+          "foot": [
+            166,
+            617
+          ],
+          "grip": [
+            41,
+            300
+          ]
+        },
+        {
+          "file": "south_west-1.webp",
+          "foot": [
+            165,
+            612
+          ],
+          "grip": [
+            59,
+            292
+          ]
+        },
+        {
+          "file": "south_west-2.webp",
+          "foot": [
+            136,
+            613
+          ],
+          "grip": [
+            35,
+            320
+          ]
+        },
+        {
+          "file": "south_west-3.webp",
+          "foot": [
+            145,
+            611
+          ],
+          "grip": [
+            55,
+            391
+          ]
+        }
+      ]
+    },
+    "north_east": {
+      "drawn_height": 585,
+      "frames": [
+        {
+          "file": "north_east-0.webp",
+          "foot": [
+            138,
+            576
+          ],
+          "grip": [
+            268,
+            295
+          ]
+        },
+        {
+          "file": "north_east-1.webp",
+          "foot": [
+            144,
+            588
+          ],
+          "grip": [
+            286,
+            284
+          ]
+        },
+        {
+          "file": "north_east-2.webp",
+          "foot": [
+            138,
+            586
+          ],
+          "grip": [
+            294,
+            312
+          ]
+        },
+        {
+          "file": "north_east-3.webp",
+          "foot": [
+            158,
+            554
+          ],
+          "grip": [
+            288,
+            319
+          ]
+        }
+      ]
+    },
+    "north_west": {
+      "drawn_height": 584,
+      "frames": [
+        {
+          "file": "north_west-0.webp",
+          "foot": [
+            151,
+            567
+          ],
+          "grip": [
+            286,
+            301
+          ]
+        },
+        {
+          "file": "north_west-1.webp",
+          "foot": [
+            157,
+            587
+          ],
+          "grip": [
+            264,
+            320
+          ]
+        },
+        {
+          "file": "north_west-2.webp",
+          "foot": [
+            156,
+            549
+          ],
+          "grip": [
+            280,
+            313
+          ]
+        },
+        {
+          "file": "north_west-3.webp",
+          "foot": [
+            167,
+            546
+          ],
+          "grip": [
+            267,
+            343
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -132,6 +132,15 @@ var _nudge_banks:Dictionary={}
 var _nudge_cels:Dictionary={}
 var _nudge_grip:=Vector2.INF
 var nudge_frame:=-1
+const JUMP_BANK:=BANK+"interactions/jump/"
+const JUMP_LAND_TIME:=.105
+var _jump_banks:Dictionary={}
+var _jump_cels:Dictionary={}
+var _jump_grip:=Vector2.INF
+var _jump_was_air:=false
+var _jump_land_time:=0.0
+var jump_frame:=-1
+
 var _fall_palette := ShaderMaterial.new()
 var _native_pose := ShaderMaterial.new()
 var _remote_enabled:=false
@@ -226,6 +235,7 @@ func _ready() -> void:
 	for key in doc.get("idle", {}).get("files", {}):
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	_load_nudge_banks()
+	_load_jump_registry()
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
 func set_remote_pigment(enabled:bool,hue:float)->void:
@@ -313,6 +323,9 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 	var pose_index:=settled_pose if settled_pose>=0 else Fall.frame(body)
 	if pose_index<0: return
 	visual_state="knockdown"
+	_jump_was_air=false
+	_jump_land_time=0.
+	jump_frame=-1
 	cast_pose_frame=-1
 	_idle_weight=0.0
 	_landing_time=0.0
@@ -334,7 +347,11 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
 	_nudge_grip=Vector2.INF
 	nudge_frame=-1
+	_jump_grip=Vector2.INF
+	jump_frame=-1
 	if peek_frame>=0:
+		_jump_was_air=false
+		_jump_land_time=0.
 		_apply_braced_peek(elevation)
 		return
 	# A short step into palm registration keeps her gaze toward the opening.
@@ -361,6 +378,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 	if facing.length_squared() > .002:
 		direction = DIRECTIONS[posmod(roundi(facing.angle() / (PI / 4.0)), 8)]
 	_locomotion_direction = direction
+	if _present_quick_jump(body,elevation):return
 	var next_state := ("run" if running else "walk") if walking else "idle"
 	var key := "empty/%s/%s" % [next_state, direction]
 	var clip := _verified_locomotion(key)
@@ -470,6 +488,7 @@ func _motion_cel(key: String, clip: Dictionary, slot: int) -> Texture2D:
 # Apply only to the actual idle artwork, never to missing-motion fallbacks.
 func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
 	_landing_time = maxf(0.0, _landing_time - dt)
+	_jump_land_time=maxf(0.0,_jump_land_time-dt)
 	var active := stationary and _landing_time <= 0.0 and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
 	_idle_weight = move_toward(_idle_weight, 1.0, dt * 5.0) if active else 0.0
 	palette.pose_material.set_shader_parameter(&"idle_weight", _idle_weight)
@@ -601,6 +620,75 @@ func _load_nudge_banks()->void:
 			_nudge_banks[key]=row
 			_nudge_cels[key]=art
 
+func _load_jump_registry()->void:
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(JUMP_BANK+"manifest.json"))
+	if not data is Dictionary:return
+	for key:String in data.get("banks",{}):
+		var row:Variant=data.banks[key]
+		if not row is Dictionary or not row.get("frames",[]) is Array or row.frames.size()!=4 or float(row.get("drawn_height",0.0))<=0.:continue
+		var valid:=true
+		for frame:Variant in row.frames:
+			if not frame is Dictionary or not frame.get("file","") is String or not frame.get("foot",[]) is Array or not frame.get("grip",[]) is Array or frame.foot.size()!=2 or frame.grip.size()!=2:
+				valid=false
+				break
+		if valid:_jump_banks[key]=row
+
+func _present_quick_jump(body:Body,lift:float)->bool:
+	# Projection follows the actual ballistic phase. No animation clock
+	# delays takeoff, changes air control, or predicts a landing.
+	var quick:=is_instance_valid(body) and body.motion.quick_jump and not body.is_attached() and not body.has_passenger()
+	if quick:
+		_jump_land_time=0.
+	elif _jump_was_air:
+		_jump_land_time=JUMP_LAND_TIME if is_instance_valid(body) and body.motion.grounded and body.motion.landing_contact.is_finite() else 0.
+	_jump_was_air=quick
+	if not quick and (not is_instance_valid(body) or not body.motion.grounded):_jump_land_time=0.
+	if not quick and _jump_land_time<=0.:return false
+	# Until the authored closed-eye variant exists, use the existing eye
+	# presentation for the visible face directions, never open the eyes by art.
+	if eyes_closed and direction not in [&"north",&"north_east",&"north_west"]:return false
+	if not _jump_banks.has(String(direction)):return false
+	var key:=String(direction)
+	var slot:=3
+	if quick:
+		var ratio:=body.motion.vertical_speed/maxf(1.,body.QUICK_JUMP_SPEED*body._load_factor())
+		slot=0 if ratio>.40 else (2 if ratio<-.30 else 1)
+	if not _jump_cels.has(key):
+		var textures:Array[Texture2D]=[]
+		for frame:Dictionary in _jump_banks[key].frames:
+			var texture:=load(JUMP_BANK+frame.file) as Texture2D
+			if texture==null:return false
+			textures.append(texture)
+		_jump_cels[key]=textures
+	var bank:Dictionary=_jump_banks[key]
+	var frame:Dictionary=bank.frames[slot]
+	var foot:=Vector2(float(frame.foot[0]),float(frame.foot[1]))
+	_jump_grip=Vector2(float(frame.grip[0]),float(frame.grip[1]))
+	var f:=IDLE_HEIGHT_WORLD*_pose_scale(direction,"idle",0)*body_visual_size/float(bank.drawn_height)
+	var scale_xy:=Vector2(f,f*body_squeeze_ratio)
+	_cel=_jump_cels[key][slot]
+	_sprite.texture=_cel
+	_sprite.material=_native_pose
+	_sprite.flip_h=false
+	_sprite.z_index=0
+	_sprite.scale=scale_xy
+	_sprite.position=-foot*scale_xy-Vector2(0,lift)
+	visual_state="jump"
+	source_key="interactions/jump/"+key
+	jump_frame=slot
+	cast_pose_frame=-1
+	_hand_frame=-1
+	_idle_weight=0.
+	_landing_time=0.
+	_gait_bank=""
+	gait_ms=0.
+	_hide_contact=false
+	flip_empty_motion_x=false
+	visual_scale_factor=_pose_scale(direction,"idle",0)
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
+	_clear_lenses()
+	return true
+
 func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->bool:
 	var key:="%s/%s"%[heading,mode]
 	if slot not in [0,1,2] or not _nudge_banks.has(key) or eyes_closed:return false
@@ -693,7 +781,7 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 func has_hand_grip() -> bool:
 	# A comic swat has its own registered anatomical grip, not a guess
 	# from a distant idle cell. Other nonlocomotion artwork remains separate.
-	return (visual_state=="nudge" and _nudge_grip.is_finite()) or (_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
+	return (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
 
 
 func present_handheld_idle(elevation: float) -> void:
@@ -703,6 +791,7 @@ func present_handheld_idle(elevation: float) -> void:
 
 
 func right_hand_grip() -> Vector2:
+	if visual_state=="jump" and _jump_grip.is_finite():return _sprite.transform*_jump_grip
 	if visual_state=="nudge" and _nudge_grip.is_finite():return _sprite.transform*_nudge_grip
 	if _sprite.texture == _carry_texture:
 		return _sprite.transform * (FOX_PALM_GRIP - FOX_PALM_REGION.position)
