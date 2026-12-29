@@ -204,13 +204,18 @@ func _has_spacing(candidate: Dictionary, slot: int) -> bool:
 	var other := 1-slot
 	if not _points[other].is_finite():
 		return true
+	return spacing_clear(candidate,_points[other],_art_points[other],_wall_ends[other],_sizes[other])
+
+
+# Check the two proposed mouths without reading or mutating the installed pair.
+func spacing_clear(candidate: Dictionary, other_point: Vector3, other_art: Vector3, other_wall: bool, other_size: float) -> bool:
 	var size: float = candidate.size
-	var clearance := maxf(SPACING*maxf(size,_sizes[other]),MOUTH*(size+_sizes[other]))
+	var clearance := maxf(SPACING*maxf(size,other_size),MOUTH*(size+other_size))
 	var gap := PortalOptics.aperture_center(candidate.art,candidate.wall) \
-		- PortalOptics.aperture_center(_art_points[other],_wall_ends[other])
+		- PortalOptics.aperture_center(other_art,other_wall)
 	var radii := (PortalOptics.aperture_size(candidate.wall,size) \
-		+ PortalOptics.aperture_size(_wall_ends[other],_sizes[other]))*.5
-	return _planar(candidate.point).distance_to(_planar(_points[other])) >= clearance \
+		+ PortalOptics.aperture_size(other_wall,other_size))*.5
+	return _planar(candidate.point).distance_to(_planar(other_point)) >= clearance \
 		and (gap/radii).length_squared() >= 1.0
 
 func _draw_preview() -> void:

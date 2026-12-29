@@ -839,6 +839,7 @@ static func _mount_fauna(w: Node,b: Body,row: Dictionary) -> bool:
 
 static func _portals_valid(rows: Array,p: Node) -> bool:
 	if rows.size()!=2: return false
+	var first := {}
 	for row in rows:
 		if not row is Dictionary: return false
 		if row.is_empty(): continue
@@ -850,8 +851,12 @@ static func _portals_valid(rows: Array,p: Node) -> bool:
 		if not p.view.spatial.contains(point) or not p.view.route.locations.has(location):return false
 		if row.has("location_id") and (not row.location_id is String or row.location_id!=location):return false
 		if p.view._entity_location(Vector2(row.art[0],row.art[1]))!=location:return false
-		if row.wall and (Vector3(row.point[0],row.point[1],row.point[2])!=p.CLIFF_ARRIVAL or Vector3(row.art[0],row.art[1],row.art[2])!=p.CLIFF_FOOT):return false
+		var foot := Vector3(row.point[0],row.point[1],row.point[2])
+		var art := Vector3(row.art[0],row.art[1],row.art[2])
+		if row.wall and (foot!=p.CLIFF_ARRIVAL or art!=p.CLIFF_FOOT or row.size>p.WALL_MAX_SCALE):return false
 		if not row.wall and row.point!=row.art:return false
+		if not first.is_empty():return p.spacing_clear(first,foot,art,row.wall,row.size)
+		first={"point":foot,"art":art,"wall":row.wall,"size":row.size}
 	return true
 
 static func _restore_portals(rows: Array,p: Node) -> void:
