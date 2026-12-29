@@ -1,4 +1,5 @@
 extends SceneTree
+const Profile = preload("res://scripts/meadows/meadow_profile.gd")
 const Session = preload("res://scenes/meadows/meadow_session.tscn")
 var host: Node
 var world: Node
@@ -36,7 +37,7 @@ func _test():
 	var normal := camera.zoom
 	for y in [390,460,520]:
 		place(fox,Vector2(550,y))
-		place(actor,Vector2(795,y+5))
+		place(actor,Vector2(795,mini(y+5,465)))
 		await frames(5)
 		assert(fox.set_parameter("size",world.parameters.GIANT_SIZE))
 		await frames(hz*2)
@@ -59,8 +60,30 @@ func _test():
 		assert(fox.set_parameter("size",1.))
 		await frames(hz)
 		assert(camera.position.is_equal_approx(locked) and camera.zoom.is_equal_approx(wide))
+		assert(actor.motion.grounded and world.native_perimeter_clear(actor.position,0.,actor.foot_radius(),true))
+		if y==520:
+			tools.portals.aim_scale = .82
+			assert(world.save_meadow_profile())
 		assert(tools.configure_camera("FOLLOW",""))
 		await frames(hz)
 		assert(camera.zoom.is_equal_approx(normal) and camera.position.y>locked.y)
+		if y==520:
+			var snapshot := Profile.Store.new().read_snapshot(world.profile_path)
+			assert(not snapshot.is_empty())
+			for invalid in [{"meadow_zoom_ratio":0.},{"meadow_zoom_ratio":NAN},{"portal_aim_scale":99.}]:
+				var broken := snapshot.duplicate(true)
+				broken.merge(invalid,true)
+				assert(not world.restore_meadow_profile(broken))
+				assert(world.actor==actor and not tools.camera_locked)
+			tools.portals.aim_scale=1.25
+			assert(world.restore_meadow_profile(snapshot))
+			await frames(4)
+			assert(tools.camera_locked and camera.position.is_equal_approx(locked))
+			assert(camera.zoom.is_equal_approx(wide),str([camera.zoom,wide]))
+			assert(is_equal_approx(tools.portals.aim_scale,.82))
+			snapshot.erase("portal_aim_scale")
+			snapshot.erase("meadow_zoom_ratio")
+			assert(world.restore_meadow_profile(snapshot))
+			assert(camera.zoom.is_equal_approx(normal) and tools.portals.aim_scale==1.)
 	print("PASS F6 giant framing ",root.size," @",hz)
 	quit()

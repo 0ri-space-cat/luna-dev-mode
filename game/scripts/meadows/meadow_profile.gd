@@ -176,6 +176,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
 		"gravity":u.committed_gravity_index(),"gravity_groups":u.gravity_groups.duplicate(),"dinosaur_cooldowns":u.antimemetic.snapshot_cooldowns(),"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera_target":u.camera_target if room.is_empty() else "", "camera_released_luna":u.camera_released_luna if room.is_empty() else false,
+		"meadow_zoom_ratio":minf(1.0,w.cam.zoom.x/w.MEADOW_ZOOM),"portal_aim_scale":u.portals.aim_scale,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"address_doors":w.luna_door.addresses.snapshot(),"portals":portals,
 		"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
@@ -196,6 +197,8 @@ static func valid_envelope(d: Dictionary) -> bool:
 	if d.has("sight_awakened") or d.has("see_invisible"):
 		if not d.get("sight_awakened") is bool or not d.get("see_invisible") is bool: return false
 	elif not d.get("lantern") is bool: return false
+	if not number(d.get("meadow_zoom_ratio",1.0),.01,1.0):return false
+	if not number(d.get("portal_aim_scale",1.0),UtilityArtifacts.PortalPair.MIN_SCALE,UtilityArtifacts.PortalPair.MAX_SCALE):return false
 	if not d.get("camera_target","") is String or not d.get("camera_released_luna",false) is bool:return false
 	if d.get("camera_released_luna",false) and (d.get("camera_target","").is_empty() or d.camera_locked):return false
 	if not d.get("window_limit",true) is bool or not d.get("game_frame_solid",true) is bool: return false
@@ -719,6 +722,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not d.get("wand_motion",{}).is_empty() and not w._wand_drop_motion.load_snapshot(d.wand_motion,w.projection.ground_position,w._surfaces,0.):return false
 		w._wand_pose.present(w.projection.ground_position,w.projection.ground_position,w._wand_drop_motion,w._surfaces)
 	u.refresh_tool_appearance()
+	u.cancel_hourglass_drag()
 	u.compass_dragging=false
 	u.gravity_index=int(d.gravity)
 	u.gravity_groups=d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS).duplicate()
@@ -750,8 +754,16 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.game_frame_solid=d.get("game_frame_solid",true)
 	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()
 	w._update_camera()
+	# Only the meadow has dynamic fauna framing. Other regions fit their
+	# own artwork. Never expose empty scenery on a larger display.
+	if u.camera_locked and w.cam.limit_top==w.CAMERA_ART.position.y and w.cam.limit_left==w.CAMERA_ART.position.x:
+		var minimum: Vector2 = w.get_viewport_rect().size / Vector2(w.CAMERA_ART.size)
+		var saved: float = w.MEADOW_ZOOM * float(d.get("meadow_zoom_ratio",1.0))
+		w.cam.zoom = Vector2.ONE * minf(w.MEADOW_ZOOM,maxf(saved,maxf(minimum.x,minimum.y)))
 	w.cam.position=point(d.camera)
 	w.cam.reset_smoothing()
+	u.portals.aim_scale=float(d.get("portal_aim_scale",1.0))
+	u.portals.update_aim(Vector2.INF)
 	_restore_portals(d.portals,u.portals)
 	if not u.reality_stamp.restore_marks(d.marks): return false
 	if not w.module_runtime.crystal.restore(d.get("crystal_defense",{})) or not w.module_runtime.anger.validate_restored() or not w.module_runtime.ashes.restore(d.get("from_ashes",{})):return false
