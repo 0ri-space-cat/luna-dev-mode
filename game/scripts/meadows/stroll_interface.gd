@@ -4925,7 +4925,6 @@ func save_meadow_profile() -> bool:
 func restore_meadow_profile(data: Dictionary) -> bool:
 	if not player_is_present():return false
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
-	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pull()
 	var ok:=MeadowProfile.restore(self,data)
 	if ok:world_history.reset()
 	return ok

@@ -599,6 +599,11 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.actor._marker.hide()
 	w.actor.self_modulate.a=0.0
 	w._inventory_bodies.clear()
+	# Only release gestures after the incoming entities have been accepted.
+	# An invalid profile must leave the current player's held target alone.
+	u.cancel_pull()
+	w._cancel_pointer_gesture()
+	w._tab_clock = -1.0
 	w._consumables.clear()
 	w.hud.instance_item_art.clear()
 	u.reality_stamp.clear_lamps()
@@ -722,8 +727,6 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not d.get("wand_motion",{}).is_empty() and not w._wand_drop_motion.load_snapshot(d.wand_motion,w.projection.ground_position,w._surfaces,0.):return false
 		w._wand_pose.present(w.projection.ground_position,w.projection.ground_position,w._wand_drop_motion,w._surfaces)
 	u.refresh_tool_appearance()
-	u.cancel_hourglass_drag()
-	u.compass_dragging=false
 	u.gravity_index=int(d.gravity)
 	u.gravity_groups=d.get("gravity_groups",UtilityArtifacts.GRAVITY_GROUPS).duplicate()
 	if not w.actor.set_parameter("see_invisible",d.see_invisible): return false
