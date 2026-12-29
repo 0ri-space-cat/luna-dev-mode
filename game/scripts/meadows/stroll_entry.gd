@@ -443,7 +443,7 @@ func _physics_process(dt: float) -> void:
 			var aim:Vector2=body.get_meta(&"module_aim",Vector2.ZERO)
 			if aim.y<-.25 and absf(aim.y)>=absf(aim.x)*.5:aim=Vector2.RIGHT if aim.x>=0 else Vector2.LEFT
 			var pose_input:=Vector2.ZERO if body.squeeze_jammed() or body.has_meta(&"strong_hug_held") else (movement if body.accepts_player_input() else actual_delta.normalized())
-			moon.show_pose(pose_input, travel, body.sprinting, actor.motion.elevation,aim)
+			moon.show_pose(pose_input, travel, body.sprinting, actor.motion.elevation,aim,actual_delta)
 			moon.advance_idle(_idle_visual_delta(dt,player_dt), pose_input.length_squared() <= 0.002 and travel < 0.035 and body.motion.grounded,_idle_blink_window())
 			if body.is_squeezed():moon.visual_state="loaf"
 	_water_seconds += _ambient_delta(dt)

@@ -66,7 +66,7 @@ func _physics_process(_dt:float)->void:
 	var swimming:bool=not _body.motion.grounded and _body.can_swim() and _body._current_water()!=null and _body._current_water().deep_basin
 	if (_body.has_meta(&"meadow_real_wand_holder") or _body.has_meta(&"meadow_echo_wand_pose")):
 		var speed:float=traveled.length()/maxf(_dt,0.001)
-		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),_dt*_body.motion_time_scale(),_body.echo_run or _body.sprinting or speed>_body.WALK_SPEED*1.22,true,closed_eyes,swimming)
+		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),_dt*_body.motion_time_scale(),_body.echo_run or _body.sprinting or speed>_body.WALK_SPEED*1.22,true,closed_eyes,swimming,_body.swim_intent if swimming else 0.)
 		_present_custody_art(body_size)
 		return
 	if Fall.active(_body):
@@ -100,7 +100,7 @@ func _physics_process(_dt:float)->void:
 		# Running follows real voluntary motion: actual sprint or haste/edited
 		# speed, never an exaggerated walk after a blocked step or force alone.
 		var running:bool=_body.sprinting or _body.meeting_run or _body.echo_run or speed>_body.WALK_SPEED*1.22
-		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running,false,closed_eyes,swimming)
+		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running,false,closed_eyes,swimming,_body.swim_intent if swimming else 0.)
 
 
 # The handle is pinned to each illustrated cel, not to an arbitrary body

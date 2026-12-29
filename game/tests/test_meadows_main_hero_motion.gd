@@ -22,7 +22,8 @@ func _test():
 	var doc:=Bank.motion_document("ori")
 	var jump:=Bank.motion_group("ori",doc,"air",true)
 	var run:=Bank.motion_group("ori",doc,"run",true)
-	assert(jump.size()==10 and run.size()==20,str([jump.size(),run.size()]))
+	var swim:=Bank.motion_group("ori",doc,"swim",true)
+	assert(jump.size()==10 and run.size()==20 and swim.size()==20,str([jump.size(),run.size(),swim.size()]))
 	var damaged:=doc.duplicate(true)
 	damaged.frames.erase("north/crouch")
 	assert(Bank.motion_group("ori",damaged,"air").is_empty() and Bank.motion_group("ori",damaged,"run").size()==20)
@@ -31,7 +32,7 @@ func _test():
 	assert(Bank.motion_group("ori",damaged,"run").is_empty() and Bank.motion_group("ori",damaged,"air").size()==10)
 	assert(not Bank.ready_profile("ORI") and not Bank.ready_profile("LUNA_CHIBI") and not PlayerProfile.available(true).has("ORI"))
 	var missing:=Bank.missing_profile_banks("ORI")
-	assert(not missing.has("air") and not missing.has("run") and missing.has("hold") and missing.has("eyes") and missing.has("integration"))
+	assert(not missing.has("air") and not missing.has("run") and not missing.has("swim") and not missing.has("hold") and missing.has("integration"))
 	host=Session.instantiate()
 	host.profile_path="user://main_hero_motion_%d.json"%OS.get_process_id()
 	host.display_path=host.profile_path+".cfg"
@@ -52,9 +53,9 @@ func _test():
 	assert(v._last_displayed.has("lens_patch") and v.registered_grip().is_finite())
 	assert(v.configure("ori"))
 	assert(v.step(Vector2.ZERO,Vector2.DOWN,true,0.,1.,1.,1./hz,false,true,true))
-	assert(path(v).ends_with("/ori/hold/south-idle.webp") and not v._last_displayed.has("lens_patch") and v.registered_grip().is_finite())
+	assert(path(v).ends_with("/ori/hold/south-idle.webp") and (not v._last_displayed.has("lens_patch") or v._lens_bank.has(Bank._eye_key(Bank.read(Bank.ROOT+"ori/hold/manifest.json").frames["south/idle"]))) and v.registered_grip().is_finite())
 	var held_doc:=Bank.read(Bank.ROOT+"ori/hold/manifest.json")
-	assert(held_doc.frames.size()==55)
+	assert(held_doc.frames.size()==75)
 	for face:StringName in Hero.FACES:
 		var canonical:StringName=Hero.ALIASES.get(face,face)
 		var heading:=Vector2.from_angle(Hero.FACES.find(face)*PI/4.)
@@ -128,9 +129,38 @@ func _test():
 		var old:=path(v)
 		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.15,1.,0.,false) and path(v)==old)
 		assert(v.step(Vector2.ZERO,heading,true,0.,1.15,1.,1./hz,true) and path(v).contains("/ori/idle-"))
-	# No aquatic bank yet. Swimming never displays an airborne jump.
-	assert(v.step(Vector2.RIGHT*4.,Vector2.RIGHT,false,0.,1.,1.,1./hz,false,false,false,true))
-	assert(path(v).contains("/ori/idle-"))
+	# All true swimming directions use their own strokes, including actual
+	# vertical-only progress, never a false airborne or dry walking pose.
+	for face:StringName in Hero.FACES:
+		var canonical:StringName=Hero.ALIASES.get(face,face)
+		var heading:=Vector2.from_angle(Hero.FACES.find(face)*PI/4.)
+		for holding:bool in [false,true]:
+			v.reset_air_pose(true)
+			var strokes:Dictionary={}
+			for i in 50:
+				assert(v.step(heading*3.,heading,false,-27.,1.15,.91,1./hz,false,holding,false,true,0.))
+				var row:Dictionary=(held_doc.frames if holding else swim)[String(canonical)+"/swim-"+str(v.active_cel)]
+				assert(path(v).ends_with("/"+row.file) and v._sprite.flip_h==Hero.ALIASES.has(face))
+				assert(v.registered_foot().distance_to(Vector2(0.,27.))<.035)
+				if holding:
+					var contact:=Vector2(row.grip[0]-row.pivot[0],row.grip[1]-row.pivot[1])*float(row.unit)*1.15
+					if Hero.ALIASES.has(face):contact.x=-contact.x
+					contact.y=contact.y*.91+27.
+					assert(v.registered_grip().distance_to(contact)<.035)
+				else:assert(not v.registered_grip().is_finite())
+				strokes[v.active_cel]=true
+			assert(strokes.size()==4)
+			var phase:float=v.gait_distance
+			var frozen:=path(v)
+			assert(v.step(Vector2.ZERO,Vector2.ZERO,false,-27.,1.15,.91,0.,false,holding,false,true,1.) and path(v)==frozen)
+			# Passive displacement in the current or opposed drive does
+			# not animate a voluntary stroke. Real vertical drive does.
+			assert(v.step(Vector2.LEFT*4.,Vector2.ZERO,false,-28.,1.15,.91,1./hz,false,holding,false,true,1.))
+			assert(is_equal_approx(v.gait_distance,phase))
+			assert(v.step(Vector2.ZERO,Vector2.ZERO,false,-25.,1.15,.91,1./hz,false,holding,false,true,1.))
+			assert(not is_equal_approx(v.gait_distance,phase))
+			assert(v.step(Vector2.ZERO,heading,true,0.,1.15,.91,1./hz,false,false,false,false))
+			assert(path(v).contains("/ori/idle-"))
 	b.walk_remaining=4.
 	b.walk_heading=Vector2.ZERO
 	await frames(.05)
@@ -190,5 +220,5 @@ func _test():
 	await frames(.2)
 	assert(path(v).contains("/ori/idle-"))
 	assert(w.active_character_key()=="LUNA" and not w.restore_player_profile_key("ORI") and not w.restore_player_profile_key("LUNA_CHIBI"))
-	print("PASS main hero bank: Ori 30 motion plus 55 grip cels, eight mirrored directions, real jump/run, STOP and saved air, strict QA profile gate, no foreign pose/cache ",hz," ",root.size)
+	print("PASS main hero bank: Ori 50 motion plus 75 grip cels, eight mirrored directions, real jump/run, STOP and saved air, strict QA profile gate, no foreign pose/cache ",hz," ",root.size)
 	quit()

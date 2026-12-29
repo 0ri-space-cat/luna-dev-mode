@@ -430,7 +430,7 @@ func configure_profile(key:String)->bool:
 		_present_profile(Vector2.ZERO,0.,false,body.motion.elevation,locomotion_heading())
 	return true
 
-func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,preview_facing:Vector2)->void:
+func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,preview_facing:Vector2,actual_delta:=Vector2.INF)->void:
 	_hide_contact=false
 	var body:=get_parent() as Body
 	# Outside the virtual window the same visual is deliberately reparented
@@ -449,12 +449,13 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 	_profile_visual.facing=direction
 	var elapsed:=get_physics_process_delta_time()*(body.motion_time_scale() if in_world else 1.)
 	var swimming:=in_world and not grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin
-	_profile_visual.step(traveled,intent,grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding and in_world,eyes_closed,swimming)
+	if swimming and actual_delta.is_finite():traveled=actual_delta
+	_profile_visual.step(traveled,intent,grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding and in_world,eyes_closed,swimming,body.swim_intent if swimming else 0.)
 	visual_state="swim" if swimming else ("jump" if not grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle")))
 	_luna_sprite.hide()
 	queue_redraw()
 
-func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
+func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO, actual_delta:Vector2=Vector2.INF) -> void:
 	if _profile_key!="LUNA":
 		if peek_frame>=0:
 			_apply_braced_peek(elevation)
@@ -462,7 +463,7 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		if not is_zero_approx(peek_align_side):
 			preview_facing=Vector2(peek_align_side,0.)
 			input=preview_facing*input.length()
-		_present_profile(input,distance,running,elevation,preview_facing)
+		_present_profile(input,distance,running,elevation,preview_facing,actual_delta)
 		return
 	_nudge_grip=Vector2.INF
 	_recoil_grip=Vector2.INF

@@ -35,6 +35,7 @@ var _air_bank:Dictionary={}
 var _run_bank:Dictionary={}
 var _swim_bank:Dictionary={}
 var _state_is_swim:=false
+var _swim_last_elevation:=NAN
 var _landing_seconds:=.12
 var _run_stride_factor:=1.48
 
@@ -87,6 +88,7 @@ func configure(key:String)->bool:
 	_run_bank.clear()
 	_swim_bank.clear()
 	_state_is_swim=false
+	_swim_last_elevation=NAN
 	_lens_bank.clear()
 	_lens_texture=null
 	_lens_attempted=false
@@ -134,10 +136,10 @@ func _walking_slot(phase:float,count:int)->int:
 		return 0 if phase<.18/.76 else (1 if phase<.5 else (2 if phase<.56/.76 else 3))
 	return mini(floori(phase*count),count-1)
 
-func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false,closed:=false,swimming:=false)->bool:
+func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false,closed:=false,swimming:=false,vertical_intent:=0.)->bool:
 	# Input is only a facing hint when there is no walk. A shove, teleport,
 	# frozen body or a blocked wall does not accumulate a fictional stride.
-	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:
+	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or not is_finite(vertical_intent) or body_size<=0. or squeeze<=0.:
 		_sprite.hide()
 		return false
 	_holding=holding and not _hold_bank.is_empty()
@@ -160,14 +162,23 @@ func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:
 			_state_is_swim=false
 			gait_distance=0.
 			return _present(false,elevation,body_size,squeeze)
+		# Only actual, voluntary progress through the water advances the
+		# stroke. Vertical-only ascent/descent uses the same bank and real
+		# elevation, not a jump or a time-driven idle wiggle. A STOP or
+		# blocked/drifted swimmer keeps the last genuine phase.
+		var vertical:=elevation-_swim_last_elevation if _state_is_swim and is_finite(_swim_last_elevation) else 0.
+		_swim_last_elevation=elevation
 		if not _state_is_swim:gait_distance=0.
-		var stroke:=directed and distance>.002 and actual_delta.dot(voluntary_intent)>0. and distance<=MAX_FRAME_DISTANCE*maxf(1.,body_size)
-		if stroke:gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),float(_hero.stride_world))
-		elif visual_dt!=0.:gait_distance=0.
+		var limit:=MAX_FRAME_DISTANCE*maxf(1.,body_size)
+		var planar_step:=distance if directed and distance>.002 and distance<=limit and actual_delta.dot(voluntary_intent)>0. else 0.
+		var depth_step:=absf(vertical) if absf(vertical)>.002 and absf(vertical)<=limit and vertical*vertical_intent>0. else 0.
+		var stroke:=Vector2(planar_step,depth_step).length()
+		if visual_dt!=0. and stroke>0.:gait_distance=fposmod(gait_distance+stroke/maxf(body_size,.05),float(_hero.stride_world))
 		_state_is_swim=true
 		return _present_registered_swim(elevation,body_size,squeeze)
 	if _state_is_swim:gait_distance=0.
 	_state_is_swim=false
+	_swim_last_elevation=NAN
 	# An independent drawn aerial bank. The actual elevation/ground
 	# transition chooses the pose; there is no invented vertical motion.
 	# Landing is a presentation-only ease of 120ms of the body's own time.
@@ -201,6 +212,7 @@ func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:
 
 func reset_air_pose(grounded:bool)->void:
 	_state_is_swim=false
+	_swim_last_elevation=NAN
 	_state_is_run=false
 	_air_seen=not grounded
 	_landing_remaining=0.
