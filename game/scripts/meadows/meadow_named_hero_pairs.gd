@@ -8,7 +8,7 @@ const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const REACTIONS:={"leya":"POINT_AND_JUMP","toffi":"HUG","ori":"CATALOG","yuki":"WHISPER_AND_RUN","miya":"NOD_AND_WHISPER","oni":"DATA_EXCHANGE"}
 # Revision zero is staging only. Installing a future illustrated performance
 # increments that identity, so a rehearsal never consumes its real easter egg.
-const REACTION_REVISION:={"leya":1,"toffi":1,"ori":1,"yuki":0,"miya":1,"oni":1}
+const REACTION_REVISION:={"leya":1,"toffi":1,"ori":1,"yuki":1,"miya":1,"oni":1}
 const SEARCH_RADIUS:=280.
 const APPROACH_SECONDS:=8.
 const MEET_SECONDS:=1.25
@@ -17,6 +17,10 @@ const MIYA_MEET_SECONDS:=4.35
 const ONI_MEET_SECONDS:=4.05
 const ORI_MEET_SECONDS:=2.05
 const ORI_AFTER_SECONDS:=1.3
+const YUKI_MEET_SECONDS:=1.85
+const YUKI_RUN_SECONDS:=5.8
+const YUKI_MAX_RUN:=880.
+const YUKI_MIN_RUN:=72.
 # Derived from the registered physical palm at (344,229), foot (200,703)
 # in the authored 440×735 cel, in the exact original east world units.
 const ONI_PALM_REACH:=144.*.2938659
@@ -50,6 +54,7 @@ static func _gap(a:Hero,b:Hero)->float:
 		return maxf(a.foot_radius()+b.foot_radius()+2.*total,27.*total)
 	if kind=="oni":return ONI_PALM_REACH*total
 	if kind=="ori":return maxf(a.foot_radius()+b.foot_radius()+12.,58.*total)
+	if kind=="yuki":return maxf(a.foot_radius()+b.foot_radius()+4.,30.*total)
 	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if kind=="leya" else (40. if kind=="miya" else 42.))*total)
 
 static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
@@ -58,6 +63,7 @@ static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
 	# Until one exists, keep incompatible actors free instead of hugging air.
 	if _kind(a)=="toffi" and maxf(a.body_size,b.body_size)>TOFFI_SIZE_RATIO*minf(a.body_size,b.body_size):return false
 	if _kind(a)=="oni" and not _oni_palms_level(a,b):return false
+	if _kind(a)=="yuki" and maxf(a.body_size,b.body_size)>1.12*minf(a.body_size,b.body_size):return false
 	return not ground_phase or (absf(a.motion.elevation-b.motion.elevation)<=2. and a.position.distance_to(b.position)<=maxf(SEARCH_RADIUS,_gap(a,b)+28.))
 
 static func _oni_palms_level(a:Hero,b:Hero)->bool:
@@ -66,9 +72,10 @@ static func _oni_palms_level(a:Hero,b:Hero)->bool:
 	return absf(ay-by)<=maxf(.5,ONI_PALM_HALF_HEIGHT*(a.body_size+b.body_size)-2.)
 
 static func _horizontal(kind:String)->bool:
-	return kind in ["leya","toffi","miya","oni","ori"]
+	return kind in ["leya","toffi","miya","oni","ori","yuki"]
 
 static func _tolerance(a:Hero,b:Hero)->float:
+	if _kind(a)=="yuki":return 2.
 	if _kind(a)=="oni":return clampf(1.2*minf(a.body_size,b.body_size),.6,1.2)
 	return minf(2.,2.*minf(a.body_size,b.body_size)) if _kind(a)=="toffi" else ARRIVAL_TOLERANCE
 
@@ -78,6 +85,7 @@ static func _meet_limit(kind:String,revision:int)->float:
 	if kind=="miya":return MIYA_MEET_SECONDS
 	if kind=="oni":return ONI_MEET_SECONDS
 	if kind=="ori":return ORI_MEET_SECONDS
+	if kind=="yuki":return YUKI_MEET_SECONDS
 	return MEET_SECONDS
 
 static func _toffi_high(a:Hero,b:Hero)->String:
@@ -94,7 +102,10 @@ static func _goals(a:Hero,b:Hero,side:int,release:=false)->Array[Vector2]:
 	var gap:=_gap(a,b)
 	if release:gap+=16.*(a.body_size+b.body_size)
 	if not _horizontal(_kind(a)) and offset.length()<=gap:return [a.position,b.position]
-	return [center-direction*gap*.5,center+direction*gap*.5]
+	# The whisperer's near hand belongs slightly in front of the listener,
+	# not hidden by their hair when both are facing in the same direction.
+	var depth:=Vector2(0.,2.) if _kind(a)=="yuki" else Vector2.ZERO
+	return [center-direction*gap*.5+depth,center+direction*gap*.5-depth]
 
 static func _arrived(a:Hero,b:Hero,side:int)->bool:
 	var goals:=_goals(a,b,side)
@@ -120,7 +131,7 @@ func register(b:Hero)->void:
 			if id not in [active[i].a,active[i].b]:continue
 			var other:String=active[i].b if active[i].a==id else active[i].a
 			if _tracked.has(other):
-				if active[i].phase=="ORI_AFTER":completed[other]=1
+				if active[i].phase in ["ORI_AFTER","YUKI_RUN"]:completed[other]=1
 				else:retry[other]=RETRY_SECONDS
 				var partner:=_tracked[other].get_ref() as Hero
 				if is_instance_valid(partner):partner.clear_meeting_drive()
@@ -191,6 +202,14 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 			var poses:=_miya_poses(float(row.remaining))
 			a.meeting_pose=poses[0]
 			b.meeting_pose=poses[1]
+		elif _kind(a)=="yuki":
+			var elapsed:=YUKI_MEET_SECONDS-float(row.remaining)
+			if elapsed<1.05:
+				b.meeting_face=direction
+				if elapsed>=.12:a.meeting_pose="whisper"
+			else:
+				if posmod(floori((elapsed-1.05)/.18),2)==0:a.meeting_pose="giggle"
+				if posmod(floori((elapsed-.99)/.18),2)==0:b.meeting_pose="giggle"
 		elif _kind(a)=="ori":
 			if row.phase=="ORI_AFTER":
 				var elapsed:=ORI_AFTER_SECONDS-float(row.remaining)
@@ -213,6 +232,20 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 				a.meeting_pose="talk_a" if posmod(floori((elapsed-2.0)/.24),2)==0 else "talk_b"
 			elif elapsed<3.90:
 				b.meeting_pose="talk_a" if posmod(floori((elapsed-2.95)/.24),2)==0 else "talk_b"
+	elif row.phase=="YUKI_RUN":
+		var pace:=minf(a.movement_multiplier(),b.movement_multiplier())
+		for hero:Hero in [a,b]:
+			var raw:Array=row.goal_a if hero==a else row.goal_b
+			var goal:=Vector2(raw[0],raw[1])
+			hero.meeting_goal=goal
+			var offset_to_goal:=goal-hero.position
+			if offset_to_goal.length()<=2.:
+				hero.meeting_hold=true
+				continue
+			hero.meeting_face=Vector2(signf(offset_to_goal.x),0.)
+			hero.meeting_run_pace=clampf(pace/maxf(.001,hero.movement_multiplier()),.01,1.)
+			hero.meeting_run=true
+			hero.meeting_reaction="WHISPER_AND_RUN"
 	elif row.phase in ["HOP","LAND"]:
 		var elapsed:=HOP_SECONDS-float(row.remaining) if row.phase=="HOP" else HOP_SECONDS
 		var gait:=1. if elapsed<.9 or elapsed>=1.8 else -1.
@@ -231,6 +264,64 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 		var goals:=_goals(a,b,int(row.side),row.phase=="UNHUG")
 		a.meeting_goal=goals[0]
 		b.meeting_goal=goals[1]
+
+# A camera can show the whole little island; there may be no legitimate
+# support outside its frame. Prefer a genuinely off-camera destination;
+# otherwise use the longest safe horizontal dash, never delete/teleport.
+static func _yuki_route_safe(w:Node,a:Hero,b:Hero,pa:Vector2,pb:Vector2)->bool:
+	return w.spatial.contains(pa) and w.spatial.contains(pb) and w._entity_location(pa)==a.location_id and w._entity_location(pb)==b.location_id and a.walk_probe_height(pa)==a.motion.elevation and b.walk_probe_height(pb)==b.motion.elevation and a._clear_step(pa,a.motion.elevation,b) and b._clear_step(pb,b.motion.elevation,a)
+
+static func _yuki_run_plan(w:Node,a:Hero,b:Hero)->Dictionary:
+	var world_to_view:Transform2D=w.get_viewport().get_canvas_transform()
+	var visible:Rect2=w.get_viewport_rect()
+	var best:Dictionary={}
+	var score:=-INF
+	# A slight diagonal can reach the real common shore beyond the camera
+	# instead of stopping at the first horizontal bend of the island.
+	for side:float in [-1.,1.]:
+		for angle:float in [0.,-.20,.20,-.38,.38,-.55,.55]:
+			var axis:=Vector2(side,0.).rotated(angle)
+			var last:=0.
+			var exits:=false
+			for i:int in floori(YUKI_MAX_RUN/16.):
+				var length:=16.*float(i+1)
+				var delta:=axis*length
+				var pa:=a.position+delta
+				var pb:=b.position+delta
+				if not _yuki_route_safe(w,a,b,pa,pb):break
+				last=length
+				var ax:float=(world_to_view*pa).x
+				var bx:float=(world_to_view*pb).x
+				var margin:=72.*maxf(a.body_size,b.body_size)*absf(world_to_view.x.x)
+				exits=(maxf(ax,bx)<visible.position.x-margin) if side<0. else (minf(ax,bx)>visible.end.x+margin)
+				if exits:break
+			if last<YUKI_MIN_RUN:continue
+			var candidate_score:=2000.-last if exits else last*absf(axis.x)
+			if candidate_score<=score:continue
+			score=candidate_score
+			var offset:=axis*last
+			var g1:=a.position+offset
+			var g2:=b.position+offset
+			best={"goal_a":[g1.x,g1.y],"goal_b":[g2.x,g2.y],"axis":[axis.x,axis.y]}
+	return best
+
+static func _yuki_goal_valid(v:Variant)->bool:
+	if not v is Array or v.size()!=2:return false
+	for x:Variant in v:
+		if not (x is int or x is float) or not is_finite(float(x)) or absf(float(x))>1000000.:return false
+	return true
+
+static func _yuki_run_valid(w:Node,row:Dictionary,a:Hero,b:Hero)->bool:
+	var axis:=Vector2(row.axis[0],row.axis[1])
+	for hero:Hero in [a,b]:
+		var raw:Array=row.goal_a if hero==a else row.goal_b
+		var goal:=Vector2(raw[0],raw[1])
+		var offset:=goal-hero.position
+		if absf(offset.cross(axis))>16.*maxf(.5,hero.body_size) or offset.dot(axis)<-4. or offset.length()>YUKI_MAX_RUN+32. or not w.spatial.contains(goal) or w._entity_location(goal)!=hero.location_id:return false
+	return true
+
+static func _yuki_run_arrived(row:Dictionary,a:Hero,b:Hero)->bool:
+	return a.position.distance_to(Vector2(row.goal_a[0],row.goal_a[1]))<=3. and b.position.distance_to(Vector2(row.goal_b[0],row.goal_b[1]))<=3.
 
 func _reserved()->Dictionary:
 	var reserved:Dictionary={}
@@ -331,7 +422,7 @@ func tick(w:Node,world_dt:float)->void:
 		var airborne_phase:bool=row.phase in ["HOP","LAND"]
 		var ready:bool=(_eligible(a,false) and _eligible(b,false)) if airborne_phase else eligible.has(row.a) and eligible.has(row.b)
 		if not ready or not _compatible(a,b,not airborne_phase):
-			_release(row,actors,row.phase in ["UNHUG","ORI_AFTER"])
+			_release(row,actors,row.phase in ["UNHUG","ORI_AFTER","YUKI_RUN"])
 			active.remove_at(i)
 			continue
 		var d:=a.position.distance_to(b.position)
@@ -340,7 +431,11 @@ func tick(w:Node,world_dt:float)->void:
 			row.phase="MEET"
 			row.remaining=_meet_limit(_kind(a),int(row.revision))
 			if _kind(a)=="toffi":row.high=_toffi_high(a,b)
-		elif row.phase in ["MEET","ORI_AFTER"] and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="ori" and (absf(d-_gap(a,b))>13.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="oni" and (absf(d-_gap(a,b))>3.*maxf(.6,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>3.*maxf(.6,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
+		elif row.phase=="YUKI_RUN" and (_yuki_run_arrived(row,a,b) or not _yuki_run_valid(w,row,a,b)):
+			_release(row,actors,true)
+			active.remove_at(i)
+			continue
+		elif row.phase in ["MEET","ORI_AFTER"] and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="yuki" and (absf(d-_gap(a,b))>12.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>10.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="ori" and (absf(d-_gap(a,b))>13.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="oni" and (absf(d-_gap(a,b))>3.*maxf(.6,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>3.*maxf(.6,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
 			_release(row,actors,row.phase=="ORI_AFTER")
 			active.remove_at(i)
 			continue
@@ -350,6 +445,15 @@ func tick(w:Node,world_dt:float)->void:
 			if row.phase=="MEET" and _kind(a)=="leya":
 				row.phase="HOP"
 				row.remaining=HOP_SECONDS
+			elif row.phase=="MEET" and _kind(a)=="yuki":
+				var route:=_yuki_run_plan(w,a,b)
+				if route.is_empty():
+					_release(row,actors,false)
+					active.remove_at(i)
+					continue
+				row.merge(route,true)
+				row.phase="YUKI_RUN"
+				row.remaining=YUKI_RUN_SECONDS
 			elif row.phase=="MEET" and _kind(a)=="ori":
 				var identity:String=w.utility_artifacts.summons.print_for_named_pair(a,b)
 				if identity.is_empty():
@@ -399,7 +503,7 @@ func snapshot(w:Node)->Dictionary:
 		else:
 			for id:String in [row.a,row.b]:
 				if actors.has(id):
-					if row.phase=="ORI_AFTER":done[id]=1
+					if row.phase in ["ORI_AFTER","YUKI_RUN"]:done[id]=1
 					else:cooldowns[id]=RETRY_SECONDS
 	return {"completed":done,"retry":cooldowns,"active":pairs}
 
@@ -428,19 +532,23 @@ static func valid_state(data:Variant,states:Variant)->bool:
 		if not id is String or not actors.has(id) or used.has(id) or not _valid_number(data.retry[id],RETRY_SECONDS):return false
 		used[id]=true
 	for row:Variant in data.active:
-		if not row is Dictionary or row.size() not in [6,7] or not row.get("a") is String or not row.get("b") is String or row.a>=row.b:return false
+		if not row is Dictionary or row.size() not in [6,7,9] or not row.get("a") is String or not row.get("b") is String or row.a>=row.b:return false
 		if not actors.has(row.a) or not actors.has(row.b) or actors[row.a]!=actors[row.b] or used.has(row.a) or used.has(row.b):return false
 		var side:Variant=row.get("side")
-		if not (side is int or side is float) or float(side) not in [-1.,1.] or row.get("phase") not in ["APPROACH","MEET","HOP","LAND","UNHUG","ORI_AFTER"]:return false
+		if not (side is int or side is float) or float(side) not in [-1.,1.] or row.get("phase") not in ["APPROACH","MEET","HOP","LAND","UNHUG","ORI_AFTER","YUKI_RUN"]:return false
 		if not _valid_revision(row.get("revision"),actors[row.a]):return false
 		var toffi:bool=actors[row.a]=="toffi" and int(row.revision)>=1
 		if toffi:
 			if row.size()!=7 or row.get("high") not in [row.a,row.b]:return false
+		elif row.phase=="YUKI_RUN":
+			if actors[row.a]!="yuki" or int(row.revision)<1 or row.size()!=9 or not _yuki_goal_valid(row.get("goal_a")) or not _yuki_goal_valid(row.get("goal_b")) or not _yuki_goal_valid(row.get("axis")):return false
+			var axis:=Vector2(row.axis[0],row.axis[1])
+			if absf(axis.length()-1.)>.001 or absf(axis.x)<.85:return false
 		elif row.size()!=6:return false
 		if row.phase=="UNHUG" and not toffi:return false
 		if row.phase=="ORI_AFTER" and (actors[row.a]!="ori" or int(row.revision)<1):return false
 		if row.phase in ["HOP","LAND"] and (actors[row.a]!="leya" or int(row.revision)<1):return false
-		var maximum:float={"APPROACH":APPROACH_SECONDS,"MEET":_meet_limit(actors[row.a],int(row.revision)),"HOP":HOP_SECONDS,"LAND":LAND_SECONDS,"UNHUG":TOFFI_RELEASE_SECONDS,"ORI_AFTER":ORI_AFTER_SECONDS}[row.phase]
+		var maximum:float={"APPROACH":APPROACH_SECONDS,"MEET":_meet_limit(actors[row.a],int(row.revision)),"HOP":HOP_SECONDS,"LAND":LAND_SECONDS,"UNHUG":TOFFI_RELEASE_SECONDS,"ORI_AFTER":ORI_AFTER_SECONDS,"YUKI_RUN":YUKI_RUN_SECONDS}[row.phase]
 		if not _valid_number(row.get("remaining"),maximum):return false
 		used[row.a]=true
 		used[row.b]=true
@@ -468,4 +576,4 @@ func restore(data:Dictionary,w:Node)->void:
 	# move a body during load. The first physics tick handles interruptions.
 	for row:Dictionary in active:
 		var grounded:bool=row.phase not in ["HOP","LAND"]
-		if _eligible(actors.get(row.a),grounded) and _eligible(actors.get(row.b),grounded) and _compatible(actors.get(row.a),actors.get(row.b),grounded):_drive(row,actors)
+		if _eligible(actors.get(row.a),grounded) and _eligible(actors.get(row.b),grounded) and _compatible(actors.get(row.a),actors.get(row.b),grounded) and (row.phase!="YUKI_RUN" or _yuki_run_valid(w,row,actors[row.a],actors[row.b])):_drive(row,actors)

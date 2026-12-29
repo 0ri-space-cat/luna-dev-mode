@@ -31,6 +31,13 @@ func _physics_process(_dt:float)->void:
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	set_encounter_eye(0,0.)
+	# The sprint is a true physical movement with its own illustrated cels.
+	# Choose the gait from remaining route distance so a saved run resumes
+	# on the same step. If a body is blocked, stop showing footfalls.
+	if _body.meeting_run and _body.motion.grounded and _body._can_act() and not traveled.is_zero_approx() and not _body.meeting_face.is_zero_approx():
+		var distance:float=_body.position.distance_to(_body.meeting_goal)
+		var slot:=posmod(-floori(distance/(24.*maxf(.25,body_size))),4)
+		if present_named_encounter(["run_a","run_b","run_c","run_d"][slot],_body.meeting_face.x<0.,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
 	var action:String=_body.meeting_pose
 	if not action.is_empty() and _body._can_act() and not _body.meeting_face.is_zero_approx() and ((action!="hop" and _body.motion.grounded) or (action=="hop" and not _body.motion.grounded)):
 		if present_named_encounter(action,_body.meeting_face.x<0.,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):

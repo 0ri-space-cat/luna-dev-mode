@@ -14,6 +14,8 @@ var meeting_pose:=""
 var meeting_eye_mode:=0
 var meeting_eye_clock:=0.
 var meeting_hop_direction:=Vector2.ZERO
+var meeting_run:=false
+var meeting_run_pace:=1.0
 
 func clear_meeting_drive()->void:
 	meeting_goal=Vector2.INF
@@ -24,6 +26,8 @@ func clear_meeting_drive()->void:
 	meeting_eye_mode=0
 	meeting_eye_clock=0.
 	meeting_hop_direction=Vector2.ZERO
+	meeting_run=false
+	meeting_run_pace=1.0
 
 func _ordinary_wander_available()->bool:
 	return get_parameter("behavior_mode")=="WANDER" and get_parameter("luna_relation")=="NEUTRAL" and not magic_illusion_target.is_finite() and sensed_angel()==null and not _uses_alchemy_social_motion() and not autonomous_destination.is_finite() and not profile_interest.is_finite() and not music_interest.is_finite() and not ambient_destination.is_finite() and _social_directive().is_empty()
@@ -65,6 +69,12 @@ func load_walk(state:Variant)->bool:
 	walk_heading=Vector2(state.heading[0],state.heading[1])
 	return true
 
+# Same 1.45 sprint ratio already used by the ordinary entity integrator.
+# Only this temporary autonomous meeting drive is boosted; hacked attributes
+# and persistent sprinting/control state stay unchanged.
+func movement_multiplier()->float:
+	return super.movement_multiplier()*(1.45 if meeting_run else 1.0)
+
 func _wander_on_support(delta:float)->Vector2:
 	if meeting_pose=="hop" and not is_attached() and _ordinary_wander_available():
 		if meeting_hop_direction.is_zero_approx():return Vector2.ZERO
@@ -85,7 +95,7 @@ func _wander_on_support(delta:float)->Vector2:
 		var heading:=offset.normalized()
 		if not can_walk_probe(position+heading*minf(22.,offset.length())):return Vector2.ZERO
 		var step:=WALK_SPEED*delta*movement_multiplier()
-		return heading*minf(.65,offset.length()/maxf(step,.001))
+		return heading*minf(meeting_run_pace if meeting_run else .65,offset.length()/maxf(step,.001))
 	walk_remaining=maxf(0.,walk_remaining-delta)
 	if walk_remaining<=0.:
 		if not walk_heading.is_zero_approx():

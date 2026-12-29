@@ -131,7 +131,7 @@ func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 
 # A genuinely illustrated action cel shares exactly the normal atlas sampling
 # and registered foot. It may never change the body's pose/position/size.
-const ENCOUNTER_BANKS:={"leya":{"rect":[0,0,680,740],"pivot":[304,690],"actions":["recognize","point","hop"]},"toffi":{"rect":[0,0,432,520],"pivot":[216,485],"actions":["open","hug_high","hug_low"]},"miya":{"rect":[0,0,384,480],"pivot":[192,455],"actions":["nod","talk_a","talk_b","whisper"]},"ori":{"rect":[0,0,680,740],"pivot":[304,690],"actions":["show","point","giggle"]},"oni":{"rect":[0,0,440,735],"pivot":[200,703],"actions":["palm","talk_a","talk_b"]}}
+const ENCOUNTER_BANKS:={"leya":{"rect":[0,0,680,740],"pivot":[304,690],"actions":["recognize","point","hop"]},"toffi":{"rect":[0,0,432,520],"pivot":[216,485],"actions":["open","hug_high","hug_low"]},"miya":{"rect":[0,0,384,480],"pivot":[192,455],"actions":["nod","talk_a","talk_b","whisper"]},"yuki":{"rect":[0,0,440,512],"pivot":[220,486],"actions":["whisper","giggle","run_a","run_b","run_c","run_d"]},"ori":{"rect":[0,0,680,740],"pivot":[304,690],"actions":["show","point","giggle"]},"oni":{"rect":[0,0,440,735],"pivot":[200,703],"actions":["palm","talk_a","talk_b"]}}
 
 func present_named_encounter(action:String,mirror:bool,elevation:float,body_size:float,squeeze:float)->bool:
 	var bank:Dictionary=ENCOUNTER_BANKS.get(hero_key,{})
