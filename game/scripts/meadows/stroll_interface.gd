@@ -1,6 +1,8 @@
 extends "res://scripts/meadows/stroll_entry.gd"
 ## In-game HUD/pause layer. QA grants only a carried DEVELOPER wand in this scene,
 ## not avatar access, campaign flags, or fields the data model cannot apply.
+const MeadowWandProjection=preload("res://scripts/meadows/meadow_wand_projection.gd")
+var wand_projection:=MeadowWandProjection.new()
 const SpatialWand=preload("res://scripts/meadows/meadow_wand_spatial.gd")
 const Rift=preload("res://scripts/meadows/meadow_rift.gd")
 const PropForms=preload("res://scripts/meadows/meadow_prop_forms.gd")
@@ -383,6 +385,7 @@ func _ready() -> void:
 	if not is_instance_valid(actor):return
 	layer.add_child(rift)
 	rift.setup(self)
+	wand_projection.setup(self)
 	airflow.setup(self)
 	player_life.setup(self)
 	if developer_demo and get_viewport()==get_tree().root and DisplayServer.get_name()!="headless":
@@ -1075,6 +1078,7 @@ func _physics_process(dt: float) -> void:
 	_landing_jump_until = -1
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
+	wand_projection.tick_phantom(dt)
 	blind_passages.tick()
 	montage_seams.tick(dt)
 	if is_instance_valid(black_void) and black_void.active:
@@ -1148,6 +1152,10 @@ func _physics_process(dt: float) -> void:
 	var previous_drive := _route_input
 	var previous_driven := _driven
 	var previous_run := _route_run
+	if wand_projection.phantom_active():
+		_route_input=Vector2.ZERO
+		_driven=true
+		_route_run=false
 	# Ordinary addressed travel is a brief player-only transition: all
 	# existing locations and their clocks keep simulating underneath.
 	if addressing or (is_instance_valid(ancient_console) and ancient_console.visible):
@@ -1245,6 +1253,7 @@ func _physics_process(dt: float) -> void:
 	_driven=previous_driven
 	_route_run=previous_run
 	world_clock.advance(dt)
+	wand_projection.tick_illusion(world_dt)
 	sync_ambient_carrier_motion()
 	if is_instance_valid(diary) and not actor.stowed: diary.observe()
 	if is_instance_valid(notebook):
@@ -1444,6 +1453,7 @@ func _frame_nearby_fauna() -> float:
 
 
 func _update_camera() -> void:
+	if wand_projection.camera_override():return
 	if is_instance_valid(black_void) and black_void.active:
 		black_void.update_camera()
 		return
@@ -2257,6 +2267,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		if wand_projection.phantom_active():wand_projection.end_phantom()
 		_release_eye_hold()
 		_landing_jump_until = -1
 		swim_control.clear()
@@ -2293,6 +2304,9 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if wand_projection.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	# A release belongs to the physical hold even when a panel has acquired
 	# focus, or a location transition is in progress.
 	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.EYES and (_eyes_held or (not observer.luna_eyes_open and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed)):
@@ -2754,13 +2768,16 @@ func _hack_at(point:Vector2)->bool:
 func _use_equipped_tool(screen: Vector2) -> bool:
 	# Q is the wand's cast. Remote's preexisting quick secondary color
 	# action is routed by its own controller, never a fallback after a cast.
-	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls() or not _drag_id.is_empty() or not screen.is_finite():return false
+	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls() or not _drag_id.is_empty():return false
+	if magic.selected==SpatialWand.PHANTOM:return request_cast_at(luna_screen())
+	if not screen.is_finite():return false
 	if hud.hit(screen)!="":
 		screen = luna_screen() + moon.locomotion_heading()*90.0
 	return request_cast_at(screen)
 
 
 func _pause_meadows() -> void:
+	if wand_projection.phantom_active():wand_projection.end_phantom()
 	_release_eye_hold()
 	_landing_jump_until = -1
 	swim_control.clear()
@@ -2782,6 +2799,7 @@ func _pause_meadows() -> void:
 
 
 func _open_death_menu()->void:
+	if wand_projection.phantom_active():wand_projection.end_phantom()
 	_release_eye_hold()
 	get_tree().paused=true
 	_pause_menu.open_death(MeadowProfile.has_save(profile_path))
@@ -3462,6 +3480,9 @@ func _event_key(event: InputEventKey) -> Key:
 
 
 func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
+	if wand_projection.phantom_active():
+		super.apply_player_input(Vector2.ZERO,false)
+		return
 	if player_life.active() or blind_passages.busy():return
 	if passenger_routes.active():
 		if movement.is_finite():actor.direction=movement.limit_length()
@@ -3493,6 +3514,7 @@ func player_is_present()->bool:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
+	if wand_projection.phantom_active():return false
 	if history_jump_pending or blind_passages.busy() or passenger_routes.active():return false
 	if is_instance_valid(black_void) and black_void.active:return false
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
@@ -5086,6 +5108,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
+	if wand_projection.phantom_active():return false
 	if blind_passages.busy() or passenger_routes.active() or montage_seams.busy() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false

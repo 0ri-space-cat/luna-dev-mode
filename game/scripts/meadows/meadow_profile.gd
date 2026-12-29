@@ -24,6 +24,7 @@ const Lamp = preload("res://scripts/meadows/meadow_reality_stamp.gd")
 const Door = preload("res://scripts/meadows/meadow_luna_door.gd")
 const DiaryModel = preload("res://scripts/meadows/meadow_diary_model.gd")
 const Dial = preload("res://scripts/meadows/meadow_arcade_dial.gd")
+const WandProjection=preload("res://scripts/meadows/meadow_wand_projection.gd")
 const WandMagic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_duplication_lake.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
@@ -68,6 +69,7 @@ static func has_save(path := PATH) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
 
 static func make(w: Node, reconcile:=true) -> Dictionary:
+	if w.wand_projection.phantom_active():return {}
 	if reconcile:
 		w.module_runtime.anger.reconcile()
 		w.fountain_supply.sync(w)
@@ -169,7 +171,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._surfaces) if not w.projection.carried else {},
-		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),
+		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),"wand_illusion":w.wand_projection.snapshot(),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
 		"themes":u.tool_colors._selected.duplicate(),"marks":marks,"encounters":encounters,
@@ -184,6 +186,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
+	if not WandProjection.valid_state(d.get("wand_illusion",{})):return false
 	if not preload("res://scripts/meadows/meadow_blind_passages.gd").valid_envelope(d.get("blind_trials",[])):return false
 	if not preload("res://scripts/meadows/meadow_script_recovery.gd").valid(d.get("script_recovery",{})):return false
 	if d.get("format")!=Store.FORMAT or d.get("kind")!=KIND or d.get("version")!=VERSION: return false
@@ -276,6 +279,9 @@ static func _preflight(w: Node,data: Dictionary,path: String) -> bool:
 static func load_scene(owner: Node,path := PATH) -> bool:
 	var tree := owner.get_tree()
 	if tree==null: return false
+	var active_scene:=tree.current_scene
+	var active_world:Node=active_scene.world if is_instance_valid(active_scene) and active_scene.scene_file_path==SESSION else active_scene
+	if is_instance_valid(active_world) and active_world.get("wand_projection")!=null and active_world.wand_projection.phantom_active():return false
 	var old_pause := tree.paused
 	tree.paused = true
 	var store := Store.new()
@@ -398,6 +404,7 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	return true
 
 static func restore(w: Node,d: Dictionary) -> bool:
+	if w.wand_projection.phantom_active():return false
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or w.passenger_routes.active() or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])) or not d.world.get("entities") is Array: return false
 	# Reject a valid generic Adventure loadout containing an unimplemented
 	# Meadows spell before touching any live world or active wand.
@@ -807,6 +814,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.rift.restore(d.get("rift_states",{}))
 	if not w.rift.puddles.restore(d.get("potion_puddles",{})):return false
 	w.airflow.tick()
+	if not w.wand_projection.restore(d.get("wand_illusion",{})):return false
 	return w.script_recovery.restore(d.get("script_recovery",{}))
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:

@@ -1235,7 +1235,7 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 	if not terraces is Array or terraces.size()>MAX_TERRACES:return {}
 	region.terraces=[]
 	for row in terraces:
-		if not row is Dictionary or not row.keys().all(func(k):return k in ["bounds","height"]):return {}
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["bounds","height","phantom_permeable"]) or not row.get("phantom_permeable",false) is bool:return {}
 		var footprint:=_rect(row.get("bounds"))
 		var raw_h:Variant=row.get("height")
 		if footprint.size.x<2.*CLEARANCE+8 or footprint.size.y<2.*CLEARANCE+8 or not _number(raw_h,8.,180.) or float(raw_h)!=floorf(float(raw_h)):return {}
@@ -1262,7 +1262,9 @@ func _polygon(data:Dictionary,height_layers:Dictionary,slab_layers:Dictionary)->
 		if not height_layers.has(h):
 			if height_layers.size()>=MAX_TERRACE_HEIGHTS:return {}
 			height_layers[h]=1<<(height_layers.size()+1)
-		region.terraces.append({"bounds":footprint,"height":h,"layer":height_layers[h]})
+		var terrace:Dictionary={"bounds":footprint,"height":h,"layer":height_layers[h]}
+		if row.get("phantom_permeable",false):terrace.phantom_permeable=true
+		region.terraces.append(terrace)
 	# Permanent raised one-way supports use the very same vertical contact
 	# law as the perception-dependent platforms. They have no solid column
 	# or ceiling; terrain below remains independent.

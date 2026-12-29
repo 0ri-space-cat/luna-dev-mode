@@ -611,6 +611,7 @@ func _release_virtual_pointer() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if is_instance_valid(world) and world.wand_projection.phantom_active():world.wand_projection.end_phantom()
 		if is_instance_valid(world):world._release_eye_hold()
 		if cursor_drag.active or cursor_drag.pending:cursor_drag.cancel()
 		_stop_window_drag()
@@ -622,6 +623,10 @@ func _exit_tree() -> void:
 	_release_virtual_pointer()
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(world) and world.wand_projection.phantom_active():
+		world.wand_projection.route(event)
+		get_viewport().set_input_as_handled()
+		return
 	# A physical eye release cannot be swallowed by a virtual desktop,
 	# dialog, minimized game or a focused shell control.
 	if is_instance_valid(world) and event is InputEventKey and not event.pressed and world._event_key(event)==world.Controls.EYES and world._eyes_held:
@@ -750,6 +755,7 @@ func _paint_window_button(button: Button,index: int) -> void:
 		2: button.draw_rect(Rect2(c-Vector2(3.5,3.5),Vector2(7,7)),ink,false,1.5)
 
 func minimize_window(by_luna: bool=false) -> void:
+	if is_instance_valid(world) and world.wand_projection.phantom_active():world.wand_projection.end_phantom()
 	if cursor_drag.pending or cursor_drag.active:cursor_drag.cancel()
 	if minimized or closed or display_mode!=WINDOWED or not is_instance_valid(world) or not (desktop_unlocked() or (outside and by_luna)): return
 	if desktop.is_menu_open(): desktop.close_menu()
@@ -782,6 +788,7 @@ func _confirm_close() -> void:
 	if desktop_unlocked(): desktop.confirm_close()
 
 func close_virtual_game(by_luna: bool=false) -> bool:
+	if is_instance_valid(world) and world.wand_projection.phantom_active():world.wand_projection.end_phantom()
 	if cursor_drag.pending or cursor_drag.active:cursor_drag.cancel()
 	if not (desktop_unlocked() or (outside and by_luna)) or closed or not world.save_meadow_profile(): return false
 	_stop_window_drag()

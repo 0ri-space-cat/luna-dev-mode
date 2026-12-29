@@ -812,7 +812,7 @@ func other_at(screen: Vector2) -> String:
 	var margin:=9.0/maxf(.001,minf(transform.x.length(),transform.y.length()))
 	return (Pair.DUPLICATE if view.wand_pair.retained==Pair.ORIGINAL else Pair.ORIGINAL) if other_art.get_rect().grow(margin).has_point(transform.affine_inverse()*screen) else ""
 
-const CASTABLE_SPELLS:=[0,1,2,3,4,5,6,7,11]
+const CASTABLE_SPELLS:=[0,1,2,3,4,5,6,7,8,9,11]
 
 func open_other(screen: Vector2) -> bool:
 	var id:=other_at(screen)
