@@ -406,6 +406,7 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 
 const NamedHeroes=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
+const NamedHeroPairs=preload("res://scripts/meadows/meadow_named_hero_pairs.gd")
 
 static func restore(w: Node,d: Dictionary) -> bool:
 	if w.wand_projection.phantom_active():return false
@@ -441,6 +442,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not Clock.new().restore(d.clock) or not DiaryModel.new().restore(d.diary): return false
 	var states: Variant = d.world.get("entities")
 	if not states is Array or states.size()>w._entity_limit(): return false
+	if not NamedHeroPairs.valid_state(d.world.get("named_hero_pairs",{}),states):return false
 	var ids := {}
 	var modules := {}
 	for row in states:

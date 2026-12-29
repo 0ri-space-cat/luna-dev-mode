@@ -196,6 +196,8 @@ const ITEM_NAMES := {"HEALTH_POTION":"Зелье здоровья","MAP":"Кар
 const NamedHeroes=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
 const NamedHeroVisual=preload("res://scripts/meadows/meadow_named_hero_visual.gd")
+const NamedHeroPairs=preload("res://scripts/meadows/meadow_named_hero_pairs.gd")
+var named_hero_pairs:=NamedHeroPairs.new()
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
 @export var remote_enabled := false
@@ -789,6 +791,7 @@ func mount_named_hero(body:EntityBody)->bool:
 		contact.free()
 		return false
 	body.set_meta(&"named_hero_visual",art)
+	named_hero_pairs.register(body as NamedHeroBody)
 	fire.track_body(body,art._sprite)
 	return true
 
@@ -1061,12 +1064,15 @@ func make_snapshot()->Dictionary:
 		if b is NamedHeroBody:row.hero_walk=b.walk_snapshot()
 		var state:=AttackDrive.state(b)
 		if not state.is_empty():row.attack_cycle=state
+	snapshot.named_hero_pairs=named_hero_pairs.snapshot(self)
 	return snapshot
 
 func apply_snapshot(data:Dictionary)->bool:
+	if not NamedHeroPairs.valid_state(data.get("named_hero_pairs",{}),data.get("entities")):return false
 	replacing_entities=true
 	var accepted:=super.apply_snapshot(data)
 	replacing_entities=false
+	if accepted:named_hero_pairs.restore(data.get("named_hero_pairs",{}),self)
 	return accepted
 
 func _try_fauna_rebirth(body:EntityBody)->bool:
@@ -1379,6 +1385,7 @@ func _physics_process(dt: float) -> void:
 		_known_map_points["tree"]=TREE_FOOT
 	if world_dt > 0.0:
 		_tick_demo_fauna(world_dt)
+		named_hero_pairs.tick(self,world_dt)
 		preload("res://scripts/meadows/meadow_flow_transit.gd").tick(self,world_dt)
 	rift.tick(dt)
 	magic.tick(dt)

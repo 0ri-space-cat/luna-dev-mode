@@ -5,6 +5,28 @@ const WALK_MOD:=2147483647
 var walk_rng:=0
 var walk_remaining:=0.
 var walk_heading:=Vector2.ZERO
+# Derived from the world encounter reservation, never a saved AI parameter.
+var meeting_goal:=Vector2.INF
+var meeting_face:=Vector2.ZERO
+var meeting_hold:=false
+var meeting_reaction:=""
+var meeting_pose:=""
+var meeting_hop_direction:=Vector2.ZERO
+
+func clear_meeting_drive()->void:
+	meeting_goal=Vector2.INF
+	meeting_face=Vector2.ZERO
+	meeting_hold=false
+	meeting_reaction=""
+	meeting_pose=""
+	meeting_hop_direction=Vector2.ZERO
+
+func _ordinary_wander_available()->bool:
+	return get_parameter("behavior_mode")=="WANDER" and get_parameter("luna_relation")=="NEUTRAL" and not magic_illusion_target.is_finite() and sensed_angel()==null and not _uses_alchemy_social_motion() and not autonomous_destination.is_finite() and not profile_interest.is_finite() and not music_interest.is_finite() and not ambient_destination.is_finite() and _social_directive().is_empty()
+
+func meeting_available(ground_required:=true)->bool:
+	return _can_act() and (motion.grounded or not ground_required) and not is_attached() and not has_passenger() and not ghost_phased and not squeeze_jammed() and root_remaining<=0. and sink_remaining<=0. and not has_meta(&"temporal_discrete") and not has_meta(&"strong_hug_calm") and companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source")=="NONE" and movement_multiplier()>0. and _is_dry(position,motion.elevation) and not (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)) and _ordinary_wander_available()
+
 
 func _ready()->void:
 	if walk_rng==0:
@@ -40,9 +62,26 @@ func load_walk(state:Variant)->bool:
 	return true
 
 func _wander_on_support(delta:float)->Vector2:
+	if meeting_pose=="hop" and not is_attached() and _ordinary_wander_available():
+		if meeting_hop_direction.is_zero_approx():return Vector2.ZERO
+		# Do not aim a celebratory hop off the safe floor. Collision and the
+		# vertical arc remain in the ordinary body integrator.
+		var probe:=position+meeting_hop_direction*24.
+		var floor:=motion._safe_elevation
+		if motion._has_support(probe,floor,surfaces,true) and _is_dry(probe,floor) and _clear_step(probe,motion.elevation):
+			return meeting_hop_direction*.52
+		return Vector2.ZERO
 	if not motion.grounded or is_attached():return Vector2.ZERO
-	if get_parameter("behavior_mode")!="WANDER" or get_parameter("luna_relation")!="NEUTRAL" or magic_illusion_target.is_finite() or sensed_angel()!=null or _uses_alchemy_social_motion() or autonomous_destination.is_finite() or profile_interest.is_finite() or music_interest.is_finite() or ambient_destination.is_finite() or not _social_directive().is_empty():
+	if not _ordinary_wander_available():
 		return super._wander_on_support(delta)
+	if meeting_hold:return Vector2.ZERO
+	if meeting_goal.is_finite():
+		var offset:=meeting_goal-position
+		if offset.length()<=.5:return Vector2.ZERO
+		var heading:=offset.normalized()
+		if not can_walk_probe(position+heading*minf(22.,offset.length())):return Vector2.ZERO
+		var step:=WALK_SPEED*delta*movement_multiplier()
+		return heading*minf(.65,offset.length()/maxf(step,.001))
 	walk_remaining=maxf(0.,walk_remaining-delta)
 	if walk_remaining<=0.:
 		if not walk_heading.is_zero_approx():

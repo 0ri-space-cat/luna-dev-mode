@@ -126,6 +126,19 @@ func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 	if walking:
 		slot=_walking_slot(gait_distance/float(_hero.stride_world),view.walk.size())
 		frame=view.walk[slot]
+	return _render_frame(frame,mirrored,elevation,body_size,squeeze,slot,walking)
+
+# A genuinely illustrated action cel shares exactly the normal atlas sampling
+# and registered foot. It may never change the body's pose/position/size.
+func present_leya_encounter(action:String,mirror:bool,elevation:float,body_size:float,squeeze:float)->bool:
+	if hero_key!="leya" or action not in ["recognize","point","hop"] or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:return false
+	var frame:Dictionary={"file":"leya/encounter/"+action+".webp","rect":[0,0,680,740],"pivot":[304,690],"unit":float(_hero.views.east.idle.unit)}
+	facing=&"west" if mirror else &"east"
+	gait_distance=0.
+	_state_is_walk=false
+	return _render_frame(frame,mirror,elevation,body_size,squeeze,-1,false)
+
+func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:float,squeeze:float,slot:int,walking:bool)->bool:
 	var tex:=_atlas(frame.file)
 	if tex==null:
 		_sprite.hide()
