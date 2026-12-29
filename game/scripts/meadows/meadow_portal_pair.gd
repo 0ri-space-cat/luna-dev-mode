@@ -758,8 +758,12 @@ func _draw_windows() -> void:
 
 
 func _eligible(body: Body) -> bool:
+	# A corrupted mouth must obey the same frozen-body boundary as
+	# ordinary movement and portal flow. Do not start a stowing route
+	# or overwrite a mouth under a body in personal stasis.
 	return is_instance_valid(body) and body.is_visible_in_tree() and not body.stowed \
 		and not body.vortex_captured and not body.ghost_phased and body.motion.grounded \
+		and body.magic_stasis_remaining <= 0.0 \
 		and not body.is_attached() and not body.has_passenger()
 
 

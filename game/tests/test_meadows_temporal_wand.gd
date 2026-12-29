@@ -194,6 +194,32 @@ func _test():
 	await frames(.3)
 	assert(fox.position.is_equal_approx(freeze_at) and is_equal_approx(fox.motion.elevation,height) and fox.magic_stasis_remaining>2.4)
 	assert(w.world_clock.set_pace_scale(1.))
+	if "--qa-temporal-composition" in OS.get_cmdline_user_args():
+		# A restored flight inside STASIS still belongs to the actual body.
+		# Other tools have their ordinary controls, but cannot drag it out
+		# of stopped time or replace its saved impulse in the background.
+		assert(w.hud.activate_tool("gravity-gun"))
+		await settle()
+		motion(screen(fox.position-Vector2(0,fox.motion.elevation+fox.body_height()*.5)))
+		tap(KEY_F)
+		assert(not w.utility_artifacts.pull_held() and fox._impulse_velocity.is_equal_approx(impulse))
+		assert(w.hud.activate_tool("compass"))
+		var gravity_before:int=w.utility_artifacts.gravity_index
+		motion(w.hud.tool_center())
+		tap(KEY_E)
+		await frames(.1)
+		assert(w.utility_artifacts.gravity_index!=gravity_before and fox.world_gravity_multiplier!=1.)
+		assert(fox.position.is_equal_approx(freeze_at) and is_equal_approx(fox.motion.elevation,height))
+		assert(fox._impulse_velocity.is_equal_approx(impulse) and is_equal_approx(fox.motion.vertical_speed,vertical))
+		# Cycle through ordinary compass modes with no physics tick between
+		# the remaining inputs; do not corrupt the original test's timeline.
+		for i in 6:
+			if w.utility_artifacts.gravity_index==gravity_before:break
+			tap(KEY_E)
+		assert(w.utility_artifacts.gravity_index==gravity_before and w.hud.activate_tool("wand"))
+		await frames(.05)
+		assert(fox.world_gravity_multiplier==1. and fox.magic_stasis_remaining>0.)
+		print("MEADOWS STASIS TOOL COMPOSITION OK: restored frozen flight, F pull refused, real E compass changes preserved native impulses")
 	await frames(1.3)
 	var mark:Dictionary=w.world_history.selection(.05)
 	assert(not mark.is_empty())

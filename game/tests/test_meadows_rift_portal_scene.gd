@@ -4,7 +4,7 @@ extends "res://tests/test_meadows_rift_ground.gd"
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
-	root.size=Vector2i(1280,800)
+	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
 	var host:=Session.instantiate()
 	host.location_catalog_path=Fixture
 	host.profile_path="user://rift_portal_directed_%d.json"%hz
@@ -23,6 +23,36 @@ func _test():
 	await setup_tool("portal-gun")
 	place(w.actor,Vector2(5180,450))
 	var p=w.utility_artifacts.portals
+	if "--qa-portal-stasis" in OS.get_cmdline_user_args():
+		# Same body timer set by Q in test_meadows_temporal_wand. Exercise
+		# the real corrupted portal entry with an actually dipped/dropped gun.
+		var source:Dictionary=w.rift.ground_source("portal-gun")
+		assert(not source.is_empty())
+		var laid:=false
+		for exit:Vector2 in [Vector2(5310,385),Vector2(5390,390),Vector2(5430,420),Vector2(5310,515)]:
+			if p.place_ground_corruption(source,exit,0,1.3):
+				laid=true
+				break
+		assert(laid)
+		var before:Array=p._points.duplicate()
+		var start_fox:Vector2=fox.position
+		fox.magic_stasis_remaining=1.
+		assert(not p.place_under_corruption(source,fox,1),"corrupted portal moved a body that was in STASIS")
+		assert(p._points==before and not p.has_pending_routes() and not fox.stowed and fox.position==start_fox)
+		await frames(1.15)
+		assert(fox.magic_stasis_remaining==0. and fox.position==start_fox)
+		assert(p.place_under_corruption(source,fox,1),"same geometry must permit an ordinary released body")
+		assert(p.has_pending_routes() and fox.stowed)
+		for i in hz*5:
+			await physics_frame
+			if not p.has_pending_routes():break
+		assert(not p.has_pending_routes() and not fox.stowed and fox.position.distance_to(start_fox)>30.)
+		assert(w.entities.get_entity(fox.entity_id)==fox and w.save_meadow_profile())
+		print("PASS F6 STASIS / RIFT PORTAL: frozen body unchanged, same real source and geometry work after natural expiry")
+		host.queue_free()
+		await process_frame
+		quit()
+		return
 	var start:Vector2=w.actor.position
 	var fox_start:Vector2=fox.position
 	var ids:Array=w.entities.list_ids()
