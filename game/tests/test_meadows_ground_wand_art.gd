@@ -110,9 +110,9 @@ func _test()->void:
 	await frames(6)
 	var target:Vector2=lake.other_art.get_global_transform_with_canvas().origin
 	assert(lake.other_at(target)==Pair.DUPLICATE)
-	mouse(target,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(target,true)
 	await frames(195)
-	mouse(target,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(target,false)
 	assert(lake.modes[Pair.DUPLICATE]=="DEVELOPER" and w.access.wand_mode=="PLAYFUL")
 	key(KEY_E)
 	await frames(4)
@@ -124,3 +124,13 @@ func _test()->void:
 	fresh.free()
 	print("MEADOWS GROUND WAND ART OK: approved unchanged HUD and master, both floor sprites, matching drag, actual pickup/hack/reach and save")
 	quit()
+
+func _hold_at(point:Vector2,down:bool)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	var event:=InputEventKey.new()
+	event.keycode=KEY_Z
+	event.physical_keycode=KEY_Z
+	event.pressed=down
+	root.push_input(event,true)

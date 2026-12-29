@@ -106,7 +106,7 @@ func _test():
 	assert(not s.outside and not s.cursor_drag.active and not a.stowed)
 	if not w._target.is_empty():press(KEY_ESCAPE)
 	# Actual legal hack through the existing editor.
-	click(foot())
+	_aim_action(foot(),KEY_Z)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")
@@ -119,6 +119,8 @@ func _test():
 	assert(s.cursor_drag.pending)
 	button(p,false)
 	await frames(3)
+	assert(w._target.is_empty() and not s.outside)
+	_aim_action(p,KEY_Z)
 	assert(w._target=="PLAYER_CURSOR" and not s.outside)
 	press(KEY_ESCAPE)
 	await frames(3)
@@ -230,7 +232,7 @@ func _test():
 	var local_foot:Vector2=w.luna_screen()
 	var edge:=Vector2(s.game_viewport.size.x-5,local_foot.y)
 	assert(local_foot.distance_to(edge)<=120.0,str(local_foot))
-	click(s.frame.position+edge)
+	_aim_action(s.frame.position+edge,KEY_Z)
 	await frames(3)
 	assert(w._target=="GAME_FRAME" and not w.utility_artifacts.camera_locked)
 	await switch("GAME_FRAME")
@@ -258,3 +260,14 @@ func _test():
 	s.queue_free()
 	await process_frame
 	quit(0)
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

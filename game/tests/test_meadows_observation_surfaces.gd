@@ -156,7 +156,7 @@ func _test():
 	# Camera sees actual projected rectangle; shift the locked frame to put
 	# one support completely outside it and another inside it.
 	assert(w.hud.activate_tool("camera"))
-	press(KEY_Q)
+	press(KEY_E)
 	assert(w.utility_artifacts.camera_locked)
 	w.cam.position=Vector2(505,345)
 	w.cam.reset_smoothing()
@@ -183,7 +183,7 @@ func _test():
 	assert(a.position.distance_to(camera_bridge_position)<1.0)
 	await frames(roundi(hz*.65))
 	assert(a.motion.grounded and is_zero_approx(a.motion.elevation))
-	press(KEY_Q)
+	press(KEY_E)
 	await frames(3)
 	# Underlayer: both the hero and the entire support must be outside
 	# every wand field. These are the real wand objects, not a state flag.

@@ -83,11 +83,11 @@ func _test() -> void:
 	var at: Vector2=world.hud.clock_rect().get_center()
 	for mode in ["ORDINARY","PLAYFUL"]:
 		assert(world.access.set_wand_mode(mode))
-		_click(world,at)
+		_aim_action(at,KEY_Z,world)
 		assert(world._target.is_empty() and not world.editor.visible)
 	assert(world.access.set_wand_mode("DEVELOPER"))
 	world.world_clock.set_mode("FAST")
-	_click(world,at)
+	_aim_action(at,KEY_Z,world)
 	assert(world._target=="CLOCK" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["TIME"])
 	var previous: Dictionary=world.world_clock.snapshot()
@@ -130,10 +130,10 @@ func _test() -> void:
 	at=icon.get_global_transform_with_canvas()*icon.get_rect().get_center()
 	assert(world._showcase_tool_at(at)=="hourglass")
 	world.access.set_wand_mode("PLAYFUL")
-	_click(world,at)
+	_aim_action(at,KEY_Z,world)
 	assert(world._target.is_empty())
 	world.access.set_wand_mode("DEVELOPER")
-	_click(world,at)
+	_aim_action(at,KEY_Z,world)
 	assert(world._target=="HOURGLASS" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["AFFECTS_LUNA"])
 	var displayed:Dictionary=world.target_schema("HOURGLASS")
@@ -147,7 +147,7 @@ func _test() -> void:
 	assert(world._target.is_empty() and world.world_clock.affects_luna and world.world_clock.mode=="SLOW")
 	await _frames(3)
 	assert(is_equal_approx(world.actor.world_motion_scale,.5) and is_equal_approx(world._fox.world_motion_scale,.5))
-	_click(world,at)
+	_aim_action(at,KEY_Z,world)
 	assert(world.editor.controls["AFFECTS_LUNA"].button_pressed)
 	world.editor.controls["AFFECTS_LUNA"].button_pressed=false
 	world.editor.submitted.emit("HOURGLASS",world.editor.pending.duplicate())
@@ -198,3 +198,14 @@ func _test() -> void:
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile_path))
 	quit(0)
+
+func _aim_action(point:Vector2,code:Key,world:Node)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	world._input(move)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		world._input(key)

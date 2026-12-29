@@ -142,7 +142,7 @@ func _test():
 	await frames(.2)
 	assert(a.location_id==ID)
 	assert(w.hud.activate_tool("camera"))
-	key(KEY_Q)
+	key(KEY_E)
 	w.cam.position_smoothing_enabled=false
 	place(a,Vector2(5250,540),0.)
 	await frames(.1)

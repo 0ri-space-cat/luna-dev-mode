@@ -91,8 +91,8 @@ func _test():
 	# per-body query for every registered identity and all three groups.
 	var u=w.utility_artifacts
 	assert(w.hud.activate_tool("compass"))
-	tap(KEY_Q)
-	tap(KEY_Q)
+	tap(KEY_E)
+	tap(KEY_E)
 	assert(u.gravity_index==2)
 	for mask in 8:
 		u.gravity_groups={"AFFECTS_LUNA":bool(mask&1),"AFFECTS_CREATURES":bool(mask&2),"AFFECTS_OBJECTS":bool(mask&4)}

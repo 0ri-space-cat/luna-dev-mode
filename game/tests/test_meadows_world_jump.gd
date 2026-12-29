@@ -14,25 +14,19 @@ func frames(seconds:float):
 	for i in ceili(seconds*fps):await physics_frame
 	await process_frame
 
-func press(w:Node,host:Node,mouse:=false,key:=KEY_Q)->void:
-	if mouse:
-		var pos:Vector2=w.hud.tool_center()
-		if is_instance_valid(host):pos+=host.game_rect().position
-		for down in [true,false]:
-			var e:=InputEventMouseButton.new()
-			e.position=pos
-			e.button_index=MOUSE_BUTTON_LEFT
-			e.pressed=down
-			if is_instance_valid(host):root.push_input(e,true)
-			else:w._input(e)
-	else:
-		for down in [true,false]:
-			var e:=InputEventKey.new()
-			e.keycode=key
-			e.physical_keycode=key
-			e.pressed=down
-			if is_instance_valid(host):root.push_input(e,true)
-			else:w._input(e)
+func press(w:Node,host:Node,mouse:=false,key:=KEY_E)->void:
+	# Both former mouse/tap routes now exercise the explicit E action.
+	if key==KEY_E:
+		var motion:=InputEventMouseMotion.new()
+		motion.position=w.hud.tool_center()
+		w.get_viewport().push_input(motion,true)
+	for down in [true,false]:
+		var e:=InputEventKey.new()
+		e.keycode=key
+		e.physical_keycode=key
+		e.pressed=down
+		if is_instance_valid(host):root.push_input(e,true)
+		else:w._input(e)
 
 func click_button(book:Node,id:String)->void:
 	var button:Button=book._controls[id]

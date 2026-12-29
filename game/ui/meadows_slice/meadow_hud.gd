@@ -666,6 +666,14 @@ func toggle_bag() -> void:
 	queue_redraw()
 
 
+func toggle_tool_wheel() -> void:
+	if catalog_open or map_large or surveying:return
+	wheel_open = not wheel_open
+	tool_down = false
+	_wheel_pick_on_release = false
+	if wheel_open:slot_selected = -1
+	queue_redraw()
+
 func mouse_down(point: Vector2) -> bool:
 	if map_large:return true
 	if wheel_open:

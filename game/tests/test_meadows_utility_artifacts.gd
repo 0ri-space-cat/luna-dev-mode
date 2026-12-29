@@ -62,14 +62,14 @@ func _test() -> void:
 	assert(tools.antimemetic.awaken_sight_from_toffi())
 	assert(world.actor.get_parameter("see_invisible") and not tools.has_window())
 	assert(world.hud.activate_tool("compass"))
-	_key(world,KEY_Q)
+	_key(world,KEY_E)
 	await physics_frame
 	await physics_frame
 	assert(world.actor.world_gravity_multiplier == .5 and tools.compass_caption() == "Слабее")
 	assert(not tools.has_window())
-	_key(world,KEY_Q)
-	_key(world,KEY_Q)
-	_key(world,KEY_Q)
+	_key(world,KEY_E)
+	_key(world,KEY_E)
+	_key(world,KEY_E)
 	await physics_frame
 	await physics_frame
 	assert(world.actor.world_gravity_multiplier == 1.0)

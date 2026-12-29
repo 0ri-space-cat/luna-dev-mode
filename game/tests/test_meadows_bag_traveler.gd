@@ -110,14 +110,14 @@ func _test():
 	if w.editor.visible:press(KEY_ESCAPE)
 	if w.hud.bag_open:click(outer(w.hud.screen(w.hud.bag_rect().get_center())))
 	await frames(2)
-	click(outer(w.luna_screen()))
+	_aim_action(outer(w.luna_screen()),KEY_Z)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")
 	assert(not w.window_limit)
 	# The unlocked cursor also reaches the actual capacity editor; the
 	# ordinary (single) backpack click remains a bag open/close gesture.
-	double_click(outer(w.hud.screen(w.hud.bag_rect().get_center())))
+	_aim_action(outer(w.hud.screen(w.hud.bag_rect().get_center())),KEY_Z)
 	await frames(3)
 	assert(w._target=="BACKPACK" and w.editor.controls.has("SLOT_CAPACITY"))
 	press(KEY_ESCAPE)
@@ -209,7 +209,7 @@ func _test():
 		var edge:Rect2=w.bag_traveler.screen_cell().grow(-4.0)
 		assert(edge.encloses(painted),str([direction,painted,edge]))
 	w.set_test_input(Vector2.ZERO)
-	press(KEY_TAB)
+	press(KEY_Z)
 	await frames(3)
 	assert(w._target=="BACKPACK_SLOT_2" and w.editor.visible and w.editor.controls.has("MAX_HEALTH") and not w.editor.controls.has("COLLISION"))
 	await switch("MAX_HEALTH",0)
@@ -235,7 +235,7 @@ func _test():
 	await drag_to(slot(2),true)
 	assert(not w.bag_traveler.active())
 	# Repair outside with actual ordinary HUD wand editor.
-	double_click(slot(2))
+	_aim_action(slot(2),KEY_Z)
 	await frames(3)
 	assert(w._target=="BACKPACK_SLOT_2" and w.editor.visible)
 	await switch("MAX_HEALTH",24)
@@ -244,7 +244,7 @@ func _test():
 	await drag_to(slot(2),true)
 	assert(w.bag_traveler.active_slot==2)
 	await sec(.65)
-	press(KEY_TAB)
+	press(KEY_Z)
 	await frames(3)
 	assert(w._target=="BACKPACK_SLOT_2")
 	press(KEY_ESCAPE)
@@ -254,7 +254,7 @@ func _test():
 	var here:Vector2=w.bag_traveler._canvas.transform*a.position
 	var candidates:=[Vector2(here.x,displayed.end.y-3.0),Vector2(here.x,displayed.position.y+3.0),Vector2(displayed.position.x+3.0,here.y),Vector2(displayed.end.x-3.0,here.y)]
 	candidates.sort_custom(func(p:Vector2,q:Vector2):return p.distance_to(here)<q.distance_to(here))
-	click(outer(candidates[0]))
+	_aim_action(outer(candidates[0]),KEY_Z)
 	await frames(3)
 	assert(w.editor.visible)
 	await switch("MAX_HEALTH",6)
@@ -277,10 +277,10 @@ func _test():
 	assert(not w.bag_traveler.active() and w.actor==a and w._profile_quiet() and w.backpack.items==items)
 	assert(w.cam.enabled and w.bag_traveler.slot_health(2)==0 and w.bag_traveler.slot_max_health(2)==6)
 	# A partial, intact HP setting is serializable with old-profile migration.
-	double_click(slot(2))
+	_aim_action(slot(2),KEY_Z)
 	await frames(3)
 	await switch("MAX_HEALTH",24)
-	double_click(slot(2))
+	_aim_action(slot(2),KEY_Z)
 	await frames(3)
 	await switch("MAX_HEALTH",17)
 	assert(w.bag_traveler.slot_health(2)==17)
@@ -307,8 +307,12 @@ func _test():
 	assert(w.backpack.items[0].is_empty() and not w.entities.list_ids().has("HEALTH_POTION"))
 	await sec(1.8)
 	assert(w.bag_traveler.active() and w.bag_traveler.slot_health(2)==13)
-	# Destroy from a damaged cell and return without the consumed item.
-	press(KEY_TAB)
+	# Destroy from the reached wall of a damaged cell.
+	var cell:=w.bag_traveler.screen_cell()
+	var foot_now:Vector2=w.bag_traveler._canvas.transform*a.position
+	var walls:=[Vector2(foot_now.x,cell.end.y-3.),Vector2(foot_now.x,cell.position.y+3.),Vector2(cell.position.x+3.,foot_now.y),Vector2(cell.end.x-3.,foot_now.y)]
+	walls.sort_custom(func(p:Vector2,q:Vector2):return p.distance_to(foot_now)<q.distance_to(foot_now))
+	_aim_action(outer(walls[0]),KEY_Z)
 	await frames(4)
 	assert(w.editor.visible)
 	await switch("MAX_HEALTH",0)
@@ -323,3 +327,14 @@ func _test():
 	assert(current_scene.world.backpack.items[0].is_empty())
 	print("PASS bag traveler real cursor / cell walls / editor / physical exit / frozen world / save",hz," ",root.size)
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

@@ -36,8 +36,8 @@ func _test():
 	await frames(.7)
 	assert(height()==44.)
 	assert(w.hud.activate_tool("compass"))
-	key(KEY_Q)
-	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_E)
 	assert(w.utility_artifacts.gravity_index==2)
 	for id in ["camera","laptop","wand"]:
 		assert(w.loose_tools.push(w,id,Vector2.ZERO,200.))
@@ -66,8 +66,8 @@ func _test():
 	place(w.actor,Vector2(5335,550))
 	await frames(.15)
 	assert(w.hud.activate_tool("compass"))
-	key(KEY_Q)
-	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_E)
 	assert(w.utility_artifacts.gravity_index==0)
 	key(KEY_SPACE)
 	for i in hz*4:
@@ -103,7 +103,7 @@ func _test():
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
 	w.utility_artifacts.time_forward._rng.seed=731
 	w.utility_artifacts.time_direction="FORWARD"
-	key(KEY_Q)
+	key(KEY_E)
 	assert(w.utility_artifacts.time_forward.active())
 	for i in 4000:
 		await physics_frame

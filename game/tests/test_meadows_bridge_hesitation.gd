@@ -128,7 +128,7 @@ func _test():
 	w.utility_artifacts.time_direction="FORWARD"
 	var f=w.utility_artifacts.time_forward
 	f._rng.seed=31
-	key(KEY_Q)
+	key(KEY_E)
 	assert(f.active())
 	while f.active():await physics_frame
 	assert(f.last_result=="COMPLETED" and f.episodes.outcome=="FAR_BANK",str(f.episodes.outcome))

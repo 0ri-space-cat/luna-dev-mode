@@ -81,6 +81,17 @@ func available() -> bool:
 		and (not is_instance_valid(view.remote) or not view.remote.has_focus_mode())
 
 
+func begin_interaction() -> bool:
+	if not available():return false
+	playing = true
+	music.clear()
+	last_melody = ""
+	_draw_notes = ""
+	view.fire.cancel_windup()
+	view.apply_player_input(Vector2.ZERO)
+	return true
+
+
 func route(event: InputEvent) -> bool:
 	if playing and not available():
 		cancel()
@@ -89,18 +100,9 @@ func route(event: InputEvent) -> bool:
 			cancel()
 		return false
 	var key: Key = view._event_key(event)
-	if key == KEY_Q and (playing or held()):
-		if event.echo:
-			return true
-		if event.pressed:
-			if not playing and available():
-				playing = true
-				music.clear()
-				last_melody = ""
-				_draw_notes = ""
-				view.fire.cancel_windup()
-				view.apply_player_input(Vector2.ZERO)
-		elif playing:
+	if key == KEY_E and playing:
+		if event.echo:return true
+		if not event.pressed:
 			var phrase: String = music.phrase
 			cancel(false)
 			last_melody = Music.resolve(phrase)

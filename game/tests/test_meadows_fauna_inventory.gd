@@ -58,7 +58,7 @@ func _test():
 	if w.editor.visible:press(KEY_ESCAPE)
 	if w.hud.bag_open:press(KEY_I)
 	await frames(3)
-	click(foot())
+	_aim_action(foot(),KEY_Z)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")
@@ -67,7 +67,7 @@ func _test():
 	await frames(3)
 	assert(w.hud.bag_open)
 	# A tap still opens the original editor despite the new drag gesture.
-	click(creature_point(fox))
+	_aim_action(creature_point(fox),KEY_Z)
 	await frames(2)
 	assert(w._target==fox.entity_id)
 	press(KEY_ESCAPE)
@@ -124,7 +124,7 @@ func _test():
 	# to the new dry support and keeps the original birth/recovery identity.
 	press(KEY_I)
 	await frames(2)
-	click(foot())
+	_aim_action(foot(),KEY_Z)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")
@@ -148,3 +148,14 @@ func _test():
 	assert(w.save_meadow_profile())
 	print("MEADOWS FAUNA INVENTORY OK: actual unlock, tap, blocked cell, two living bodies, save, swap and release")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

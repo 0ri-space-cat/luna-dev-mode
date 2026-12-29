@@ -51,7 +51,7 @@ func _test():
 	await frames(4)
 	assert(w.hud.activate_tool("camera"))
 	if not hosted:assert(w.utility_artifacts.camera_locked,"Authored shot begins still")
-	else:press(KEY_Q)
+	else:_camera_action()
 	assert(w.utility_artifacts.camera_locked)
 	var anchor:Vector2=w.cam.position
 	var initial:Vector2=a.position
@@ -84,7 +84,7 @@ func _test():
 		assert(w.external_camera_observes(marker) and w.utility_artifacts.camera_locked)
 		assert(host.set_display_mode("FULLSCREEN"))
 		await frames(3)
-	press(KEY_Q)
+	_camera_action()
 	assert(not w.utility_artifacts.camera_locked)
 	await frames(4)
 	assert(not w.cam.position.is_equal_approx(anchor))
@@ -92,11 +92,12 @@ func _test():
 	# Enter the real second location through the normal interact input.
 	place(a,Lake.MEADOW_GATE)
 	await frames(4)
+	assert(w.hud.activate_tool("wand"))
 	press(KEY_E)
 	await frames(8)
 	assert(w.duplication_lake.inside())
 	assert(w.hud.activate_tool("camera"))
-	press(KEY_Q)
+	_camera_action()
 	assert(w.utility_artifacts.camera_locked)
 	await frames(2)
 	var lake_anchor:Vector2=w.cam.position
@@ -120,7 +121,7 @@ func _test():
 	trial.queue_free()
 	await process_frame
 	w.cam.make_current()
-	press(KEY_Q)
+	press(KEY_E)
 	await frames(3)
 	assert(not w.utility_artifacts.camera_locked and not w.cam.position.is_equal_approx(lake_anchor))
 	# An authored cave shot uses the same reset and toggle, no new camera.
@@ -129,12 +130,13 @@ func _test():
 	assert(w.utility_artifacts.camera_locked)
 	var static_anchor:Vector2=w.cam.position
 	var actor_pos:Vector2=a.position
-	press(KEY_Q)
+	press(KEY_E)
 	await frames(3)
 	assert(not w.utility_artifacts.camera_locked and not w.cam.position.is_equal_approx(static_anchor))
 	assert(a.position.distance_to(actor_pos)<1.0 and a.body_size==size)
 	place(a,Lake.CAVE_GATE)
 	await frames(3)
+	assert(w.hud.activate_tool("wand"))
 	press(KEY_E)
 	await frames(8)
 	assert(not w.duplication_lake.inside())
@@ -145,3 +147,10 @@ func _test():
 	else:w.queue_free()
 	await process_frame
 	quit(0)
+
+func _camera_action()->void:
+	var event:=InputEventMouseMotion.new()
+	event.position=w.hud.tool_center()
+	w.get_viewport().push_input(event,true)
+	press(KEY_E)
+	w._aim_pointer=Vector2.INF

@@ -214,7 +214,7 @@ func _tour() -> void:
 
 	_beat("выделение лисички, редактор и пауза мира")
 	await _near_fox(26.0)
-	_click(scene._hack_pick_rect(fox).get_center())
+	_aim_action(scene._hack_pick_rect(fox).get_center(),KEY_Z)
 	assert(scene.editor.visible and scene._target=="MEADOWS_FOX")
 	var old_water: int = scene._fall_frames[0].frame
 	await _frames(50)
@@ -281,3 +281,14 @@ func _tour() -> void:
 	await process_frame
 	print("MEADOWS UNIFIED TOUR OK")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

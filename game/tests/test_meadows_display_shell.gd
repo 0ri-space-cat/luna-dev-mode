@@ -61,7 +61,7 @@ func _test() -> void:
 	assert(world._aim_pointer.distance_to(local) < 2.0,"Mouse must be remapped into the real subviewport")
 	assert(world.hud.activate_tool("wand"))
 	assert(world.world_hit(local) == fox.entity_id)
-	_mouse(rect.position+local,true)
+	_aim_action(rect.position+local,KEY_Z)
 	await _frames(2)
 	assert(world._target == fox.entity_id,"Click through the viewport must open the real creature editor")
 	_key(KEY_ESCAPE)
@@ -111,3 +111,14 @@ func _test() -> void:
 	assert(world.actor == actor and world._fox == fox and root.mode == original_mode)
 	print("PASS real subviewport, windowed/fullscreen, cursor offset, creature edit, exterior click, pause settings, resize, same world and OS mode")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

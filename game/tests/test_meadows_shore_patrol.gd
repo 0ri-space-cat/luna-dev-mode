@@ -121,7 +121,7 @@ func _test():
 	f.qa_disable_episodes=true
 	f._rng.seed=372
 	w.utility_artifacts.time_direction="FORWARD"
-	tap(KEY_Q)
+	tap(KEY_E)
 	assert(f.active())
 	var saw_dry:=false
 	var saw_second:=false

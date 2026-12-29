@@ -19,7 +19,9 @@ func _key(code: Key,shift:=false) -> void:
 	root.push_input(e,true)
 	e.pressed=false
 	root.push_input(e,true)
+var _test_left:=false
 func _mouse(point: Vector2,button: MouseButton,pressed: bool) -> void:
+	if button==MOUSE_BUTTON_LEFT:_test_left=pressed
 	var e:=InputEventMouseButton.new()
 	e.position=point
 	e.button_index=button
@@ -28,6 +30,7 @@ func _mouse(point: Vector2,button: MouseButton,pressed: bool) -> void:
 func _motion(point: Vector2) -> void:
 	var e:=InputEventMouseMotion.new()
 	e.position=point
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if _test_left else 0
 	root.push_input(e,true)
 func _point(body: Node,p: Vector2) -> void:
 	body.position=p
@@ -39,7 +42,7 @@ func _screen(p: Vector2)->Vector2:return root.get_canvas_transform()*p
 func _assign_player(body: Node) -> void:
 	var art: Sprite2D=w._visual_for_target(body.entity_id)
 	var screen: Vector2=w._hack_pick_rect(body).get_center()
-	_mouse(screen,MOUSE_BUTTON_LEFT,true)
+	_hold_at(screen,true)
 	assert(w._target==body.entity_id and w.editor.visible,"physical clone must have the ordinary living-body editor")
 	assert(w.commit_target(body.entity_id,{"ai_enabled":false,"control_source":"PLAYER"}),"the same normal editor assigns clone control")
 
@@ -80,20 +83,20 @@ func _test() -> void:
 	assert(lake.modes[Pair.ORIGINAL]=="PLAYFUL" and lake.modes[Pair.DUPLICATE]=="PLAYFUL")
 	var second: Vector2=_screen(w.wand_pair.duplicate.ground_position-Vector2(0,5))
 	assert(lake.other_at(second)==Pair.DUPLICATE,"second wand physically targetable")
-	_mouse(second,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(second,true)
 	w._step_self_hack(1.0)
-	_mouse(second,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(second,false)
 	assert(lake.modes[Pair.DUPLICATE]=="PLAYFUL","early release does not escalate")
-	_mouse(second,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(second,true)
 	w._step_self_hack(3.21)
-	_mouse(second,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(second,false)
 	assert(lake.modes[Pair.DUPLICATE]=="DEVELOPER" and w.access.wand_mode=="PLAYFUL","only target gains authority")
 	_point(original,w.wand_pair.duplicate.ground_position+Vector2(20,0))
 	_key(KEY_E)
 	assert(w.wand_pair.retained==Pair.DUPLICATE and w.access.wand_mode=="DEVELOPER")
 	await _frames(2)
 	var first: Vector2=_screen(w.wand_pair.original.ground_position-Vector2(0,5))
-	_mouse(first,MOUSE_BUTTON_LEFT,true)
+	_hold_at(first,true)
 	assert(w._target==Pair.ORIGINAL and w.editor.visible,"reverse physical target opens actual editor")
 	assert(not w.commit_target(Pair.ORIGINAL,{"ACCESS_LEVEL_CODE":"ACCESS_LEVEL = ROOT"}))
 	assert(w.commit_target(Pair.ORIGINAL,{"ACCESS_LEVEL_CODE":"ACCESS_LEVEL = ORDINARY","SPELL_POWER_0":13}))
@@ -257,3 +260,13 @@ func _test() -> void:
 	assert(w.world_clock.minute_of_day()>=720 and w.entities.get_entity(Lake.LUNA_COPY)!=null)
 	print("MEADOWS DUPLICATION LAKE OK: physical gates, water contact, symmetric independent wands, bodies, item and persistence")
 	quit()
+
+func _hold_at(point:Vector2,down:bool)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	var event:=InputEventKey.new()
+	event.keycode=KEY_Z
+	event.physical_keycode=KEY_Z
+	event.pressed=down
+	root.push_input(event,true)

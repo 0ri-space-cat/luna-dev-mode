@@ -49,7 +49,7 @@ func _test():
 	_mouse(desktop.tabs[2].get_global_rect().get_center())
 	await _frames(2)
 	assert(not desktop.is_menu_open())
-	_mouse(shell.game_rect().position+w.luna_screen())
+	_aim_action(shell.game_rect().position+w.luna_screen(),KEY_Z)
 	await _frames(3)
 	assert(w._target=="PLAYER_CURSOR" and w.editor.visible)
 	assert(w.commit_target("PLAYER_CURSOR",{"WINDOW_LIMIT":false}))
@@ -173,3 +173,14 @@ func _test():
 		if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("PASS real session, menu tabs, colored window controls, one game app, three inert decorative icons, pause/display, same world, restored checkpoint")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

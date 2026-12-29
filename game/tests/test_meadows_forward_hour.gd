@@ -14,21 +14,16 @@ func frames(n:int):
 	for i in n:await physics_frame
 	await process_frame
 func press(code:Key,mouse:=false):
+	if code==KEY_E:
+		var motion:=InputEventMouseMotion.new()
+		motion.position=w.hud.tool_center()
+		w.get_viewport().push_input(motion,true)
 	for down:bool in [true,false]:
-		var e:InputEvent
-		if mouse:
-			var m:=InputEventMouseButton.new()
-			m.button_index=MOUSE_BUTTON_LEFT
-			m.position=w.hud.tool_center()+(host.game_rect().position if is_instance_valid(host) else Vector2.ZERO)
-			m.pressed=down
-			e=m
-		else:
-			var k:=InputEventKey.new()
-			k.keycode=code
-			k.physical_keycode=code
-			k.pressed=down
-			e=k
-		root.push_input(e,true)
+		var k:=InputEventKey.new()
+		k.keycode=code
+		k.physical_keycode=code
+		k.pressed=down
+		root.push_input(k,true)
 func place(p:Vector2):
 	w.actor.position=p
 	w.actor.motion.reset_on_surface(p,0.)
@@ -108,12 +103,12 @@ func _test():
 	w.player_presence_changed.connect(func(p:bool):events.append(p))
 	f._rng.seed=31
 	var started:=Time.get_ticks_msec()
-	press(KEY_Q,hz==30 and is_instance_valid(host))
+	press(KEY_E,hz==30 and is_instance_valid(host))
 	assert(f.active() and not w.player_is_present() and f.clock.active())
 	assert(not engine_normal() and not f.qa_short_interval and f.remaining==60.)
 	assert(not w.save_meadow_profile() and not w.restore_meadow_profile(snapshot))
 	await frames(3)
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.active() and events==[false])
 	# Real temporary status is allowed to run its normal lifetime while
 	# the player remains absent, rather than aborting the time transaction.
@@ -144,10 +139,10 @@ func _test():
 			press(KEY_SPACE)
 			await frames(1)
 		assert(not hero.motion.grounded)
-		press(KEY_Q) # FORWARD is still refused while in the air.
+		press(KEY_E) # FORWARD is still refused while in the air.
 		assert(not f.active())
 		u.time_direction="REWIND"
-		press(KEY_Q,hz==30 and was_hosted)
+		press(KEY_E,hz==30 and was_hosted)
 		await frames(ceili(.3*hz))
 		assert(not is_instance_valid(w))
 		var restored:Node=current_scene.world if was_hosted else current_scene
@@ -161,7 +156,7 @@ func _test():
 		quit(0)
 		return
 	# Normal Escape cancels the scoped engine lease without changing hourglass.
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.active())
 	await frames(9)
 	press(KEY_ESCAPE)
@@ -169,11 +164,11 @@ func _test():
 	w._resume_meadows()
 	assert(not paused)
 	w.world_clock.set_pace_scale(.01)
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.last_result=="REFUSED" and not f.active() and engine_normal())
 	w.world_clock.set_pace_scale(pace)
 	# External pause also releases a lease (always-processing wall timer).
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.active())
 	paused=true
 	for i in 200:
@@ -182,7 +177,7 @@ func _test():
 	assert(not f.active() and engine_normal())
 	paused=false
 	# Scene removal (exit) must restore engine settings even mid-transaction.
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.active())
 	current_scene.queue_free()
 	await process_frame

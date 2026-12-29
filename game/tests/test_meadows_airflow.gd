@@ -201,7 +201,7 @@ func _test():
 	await seconds(1.1)
 	var history=w.world_history
 	var tool_before:Vector2=w._showcase_ground.camera.point
-	press(KEY_Q)
+	press(KEY_E)
 	assert(w.utility_artifacts.time_forward.active())
 	for i in 4000:
 		await physics_frame

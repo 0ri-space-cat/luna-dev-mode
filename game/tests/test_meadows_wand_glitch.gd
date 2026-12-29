@@ -15,9 +15,12 @@ func click(p:Vector2):
 		e.pressed=down
 		w._input(e)
 func rmb(p:Vector2,down:bool)->void:
-	var e:=InputEventMouseButton.new()
-	e.button_index=MOUSE_BUTTON_RIGHT
-	e.position=p
+	var move:=InputEventMouseMotion.new()
+	move.position=p
+	w._input(move)
+	var e:=InputEventKey.new()
+	e.keycode=KEY_E
+	e.physical_keycode=KEY_E
 	e.pressed=down
 	w._input(e)
 func snap(name:String):
@@ -32,7 +35,14 @@ func place(body:Node,p:Vector2)->void:
 	body._sync_projection()
 func open_body(body:Node)->void:
 	assert(w.hud.activate_tool("wand"))
-	click(w._hack_pick_rect(body).get_center())
+	var ev:=InputEventMouseMotion.new()
+	ev.position=w._hack_pick_rect(body).get_center()
+	w._input(ev)
+	var hack:=InputEventKey.new()
+	hack.keycode=KEY_Z
+	hack.physical_keycode=KEY_Z
+	hack.pressed=true
+	w._input(hack)
 	assert(w.editor.visible and w._target==body.entity_id)
 func verify_burst(art:Sprite2D,name:String,close_mid:=false)->void:
 	var glitch=w._wand_glitch

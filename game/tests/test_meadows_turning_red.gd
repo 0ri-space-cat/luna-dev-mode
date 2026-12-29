@@ -31,7 +31,7 @@ func press_g(at:Vector2):
 	move.position=at
 	vp.push_input(move,true)
 	var key:=InputEventKey.new()
-	key.physical_keycode=KEY_G
+	key.physical_keycode=KEY_E
 	key.pressed=true
 	vp.push_input(key,true)
 	key.pressed=false

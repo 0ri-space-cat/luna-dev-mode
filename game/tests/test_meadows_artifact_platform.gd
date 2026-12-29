@@ -35,8 +35,8 @@ func _test():
 	assert(not w.projection.carried and w.projection.ground_position.distance_to(Vector2(5420,505))<.2)
 	await frames(.7)
 	assert(w.hud.activate_tool("compass"))
-	key(KEY_Q)
-	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_E)
 	assert(w.utility_artifacts.gravity_index==2)
 	# Exercise the identical real vertical impulse used by the gravity gun.
 	for id in ["camera","laptop","wand"]:
@@ -104,7 +104,7 @@ func _test():
 	assert(w.hud.activate_tool("time-button"))
 	assert(w.world_history.selection().stamp==saved_mark)
 	w.utility_artifacts.time_direction="REWIND"
-	key(KEY_Q)
+	key(KEY_E)
 	await frames(.35)
 	assert(current_scene!=host)
 	host=current_scene

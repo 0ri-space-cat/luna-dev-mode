@@ -85,7 +85,7 @@ func _test():
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_direction="FORWARD"
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
-	press(KEY_Q)
+	press(KEY_E)
 	assert(w.utility_artifacts.time_forward.active())
 	while w.utility_artifacts.time_forward.active():await physics_frame
 	assert(w.utility_artifacts.time_forward.last_result=="COMPLETED")

@@ -77,7 +77,7 @@ func _test():
 	var original: Vector2=s.frame.position
 	await drag(s.title_bar.position+Vector2(220,15),s.title_bar.position+Vector2(110,15))
 	assert(s.frame.position==original and w.window_limit)
-	click(s.game_rect().position+w.luna_screen())
+	_aim_action(s.game_rect().position+w.luna_screen(),KEY_Z)
 	await frames(4)
 	assert(w._target=="PLAYER_CURSOR")
 	await save_switch(s,"WINDOW_LIMIT")
@@ -120,7 +120,7 @@ func _test():
 	assert(w.cam.position==locked and not s.outside)
 	assert(foot.x>s.game_viewport.size.x-65 and foot.x<s.game_viewport.size.x)
 	var edge:=Vector2(s.game_viewport.size.x-5,foot.y)
-	click(s.game_rect().position+edge)
+	_aim_action(s.game_rect().position+edge,KEY_Z)
 	await frames(3)
 	assert(w._target=="GAME_FRAME")
 	await save_switch(s,"GAME_FRAME")
@@ -175,3 +175,14 @@ func _test():
 		if FileAccess.file_exists(file): DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	print("PASS cursor boundary, actual window drag, locked frame hack and real walk, closed-world continuity, two-way tear, same Luna and safe return")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

@@ -43,10 +43,10 @@ func hack(mode:String)->void:
 	assert(world._showcase_tool_at(at)=="time-button")
 	for rights in ["ORDINARY","PLAYFUL"]:
 		assert(world.access.set_wand_mode(rights))
-		click(at)
+		_hack_at(at)
 		assert(world._target.is_empty() and not world.editor.visible)
 	assert(world.access.set_wand_mode("DEVELOPER"))
-	click(at)
+	_hack_at(at)
 	assert(world._target=="TIME_BUTTON" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["TIME_DIRECTION"])
 	assert(not world.commit_target("TIME_BUTTON",{"TIME_DIRECTION":"INVALID"}) and world.editor.visible)
@@ -93,7 +93,7 @@ func _test()->void:
 	Colors.apply_dose(world,actor,[{"id":"RAINBOW","value":3}],"FORWARD_COLOR_QA")
 	assert(Colors.state(actor).has("rainbow"))
 	# Actual activation via the ordinary interaction key.
-	key(KEY_Q)
+	_time_action()
 	assert(u.time_forward.active() and not world._can_use_scene_controls())
 	assert(not world.save_meadow_profile())
 	var distance:=0.
@@ -107,7 +107,7 @@ func _test()->void:
 		# A repeated click, Q or movement event cannot replace the session.
 		if i==2:
 			var left:float=u.time_forward.remaining
-			key(KEY_Q)
+			key(KEY_E)
 			key(KEY_SPACE)
 			click(world.hud.tool_center())
 			assert(u.time_forward.remaining==left)
@@ -127,11 +127,14 @@ func _test()->void:
 	assert(world.world_clock.precise_minute_of_day()-day>5. and world.world_clock.precise_minute_of_day()-day<8.)
 	# Zero world time refuses forward; it never changes the pace by itself.
 	assert(world.world_clock.set_pace_scale(0.))
-	key(KEY_Q)
+	_time_action()
 	assert(not u.time_forward.active() and world.world_clock.scale()==0.)
 	assert(world.world_clock.set_pace_scale(1.))
-	# Existing HUD click starts the same cycle; Escape cancels and pauses.
+	# Clicking the held icon now opens the wheel, never changes time.
 	click(world.hud.tool_center())
+	assert(world.hud.wheel_open and not u.time_forward.active())
+	key(KEY_TAB)
+	_time_action()
 	assert(u.time_forward.active())
 	await frames(.45)
 	key(KEY_ESCAPE)
@@ -176,3 +179,15 @@ func _test()->void:
 	await process_frame
 	print("MEADOWS TIME FORWARD OK ",fps," ",root.size)
 	quit(0)
+
+func _hack_at(point:Vector2)->void:
+	var e:=InputEventMouseMotion.new()
+	e.position=point
+	world._input(e)
+	key(KEY_Z)
+
+func _time_action()->void:
+	var e:=InputEventMouseMotion.new()
+	e.position=world.hud.tool_center()
+	world._input(e)
+	key(KEY_E)

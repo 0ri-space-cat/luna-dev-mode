@@ -298,7 +298,7 @@ func _test():
 	f.qa_disable_episodes=true
 	f._rng.seed=372
 	w.utility_artifacts.time_direction="FORWARD"
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.active())
 	var moved:=false
 	for i in 4000:
@@ -308,7 +308,7 @@ func _test():
 	print("RAMP FORWARD ",f.last_result," elapsed ",f.elapsed_world," moved ",moved)
 	assert(moved and f.last_result=="COMPLETED" and absf(w.world_history.now-history_before-60.)<.1)
 	w.utility_artifacts.time_direction="REWIND"
-	press(KEY_Q)
+	press(KEY_E)
 	await frames(.35)
 	host=current_scene
 	w=host.world

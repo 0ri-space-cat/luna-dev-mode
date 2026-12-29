@@ -124,6 +124,7 @@ func _trial(id: String, other: String) -> void:
 	if id == "wand":
 		assert(scene.fire.clock < 0.0)
 		_key(KEY_Q)
+	else:_key(KEY_E)
 	print("Potion=",hud.items[0]," cast=",scene.fire.clock," camera=",scene.utility_artifacts.camera_locked)
 	assert(hud.active_tool() == id and hud.slot_selected == -1 and hud.items[0] == "HEALTH_POTION")
 	assert(scene.fire.clock >= 0.0 if id == "wand" else scene.utility_artifacts.camera_locked)

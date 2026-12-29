@@ -26,7 +26,7 @@ func _footer(prefix: String) -> Button:
 
 func _open(body) -> void:
 	var point: Vector2 = meadow._hack_pick_rect(body).get_center()
-	_click(point)
+	_aim_action(point,KEY_Z)
 	assert(meadow._target == body.entity_id and meadow.editor.visible)
 	for i in 3:
 		await process_frame
@@ -100,3 +100,14 @@ func _test() -> void:
 	assert(not meadow.map_points().has(fox_id) and not meadow.editor.visible)
 	print("MEADOWS FAUNA LIFECYCLE OK: click copy with independent mixed palette, safe placement, delete copy and original")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

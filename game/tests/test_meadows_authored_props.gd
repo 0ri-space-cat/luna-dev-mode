@@ -108,7 +108,7 @@ func _test():
 	assert(w.utility_artifacts.reality_stamp.target_at(screen(LampA),true)==body(LampA))
 	print("CLIP_BEGIN props ",Engine.get_process_frames())
 	var point:=screen(LampA)
-	mouse(point,true);mouse(point,false)
+	_aim_action(point,KEY_E)
 	assert(w.utility_artifacts._scanner_open)
 	await frames(.15)
 	var panel=w.utility_artifacts.scanner_panel
@@ -252,7 +252,7 @@ func _test():
 	# Ordinary time button and its actual historical transaction.
 	assert(w.hud.activate_tool("time-button"))
 	var old:=host
-	key(KEY_Q)
+	key(KEY_E)
 	await frames(.5)
 	assert(current_scene!=old)
 	w=current_scene.world
@@ -296,3 +296,14 @@ func _test():
 	current_scene.queue_free()
 	await process_frame
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

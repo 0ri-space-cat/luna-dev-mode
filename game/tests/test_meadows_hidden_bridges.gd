@@ -172,7 +172,7 @@ func _test():
 	var f=w.utility_artifacts.time_forward
 	f._rng.seed=31
 	var ids:Array=w.entities.list_ids()
-	key(KEY_Q)
+	key(KEY_E)
 	assert(f.active())
 	var saw_bend:=false
 	var last:Vector2=a.position

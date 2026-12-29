@@ -40,10 +40,10 @@ func open_camera():
 	assert(w._showcase_tool_at(at)=="camera")
 	for rights in ["ORDINARY","PLAYFUL"]:
 		assert(w.access.set_wand_mode(rights))
-		click(at)
+		_aim_hack(at)
 		assert(w._target.is_empty())
 	assert(w.access.set_wand_mode("DEVELOPER"))
-	click(at)
+	_aim_hack(at)
 	assert(w._target=="CAMERA" and w.editor.visible and w.pause_world.mode=="editor")
 	assert(w.editor.controls.keys()==["CAMERA_MODE","FOLLOW_TARGET"])
 func choose(mode:String,id:String):
@@ -135,7 +135,7 @@ func _test():
 	await frames(.65)
 	w.set_test_input(Vector2.ZERO)
 	assert(a.position.x>p1.x+15 and fox.position.x>p2.x+15 and w.cam.position.is_equal_approx(anchor))
-	key(KEY_Q)
+	key(KEY_E)
 	assert(not u.camera_locked and w.camera_subject()==fox and a.accepts_player_input() and fox.accepts_player_input())
 	# Explicitly disconnect main Luna: the selected fox still receives jump.
 	assert(a.set_parameter("ai_enabled",true))
@@ -150,6 +150,7 @@ func _test():
 	place(fox,Vector2(2550,600))
 	place(a,Lake.MEADOW_GATE)
 	await frames(.12)
+	assert(w.hud.activate_tool("wand"))
 	key(KEY_E)
 	await frames(.3)
 	assert(w.duplication_lake.inside() and fox.location_id==Lake.ID)
@@ -200,3 +201,9 @@ func _test():
 	else:w.queue_free()
 	await process_frame
 	quit(0)
+
+func _aim_hack(point:Vector2)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	w._input(move)
+	key(KEY_Z)

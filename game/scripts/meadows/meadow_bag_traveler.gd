@@ -510,8 +510,10 @@ func _room_input(event:InputEvent)->bool:
 		if key==Controls.TOOL:
 			_cast(_aim)
 			return true
-		if key==KEY_TAB:
-			_open_cell()
+		if key==Controls.HACK:
+			var rim:=screen_cell()
+			if _aim.is_finite() and rim.grow(12).has_point(_aim) and not rim.grow(-rim.size.x*.12).has_point(_aim):_open_cell(_aim)
+			else:_open_cell()
 			return true
 		if key==KEY_SPACE and _zoom_age>=ZOOM_TIME:
 			w.actor.jump()
@@ -528,16 +530,13 @@ func _room_input(event:InputEvent)->bool:
 				_drink_slot=i
 				w.hud.slot_selected=i
 				return true
-		# Click on the actual containing wall, not on neighboring UI cards.
-		if r.grow(12).has_point(event.position) and not r.grow(-r.size.x*.12).has_point(event.position):
-			_open_cell(event.position)
 		return true
 	return event is InputEventMouse or event is InputEventGesture
 
 func _open_cell(point:=Vector2.INF)->bool:
 	if not active() or w.editor.visible or _zoom_age<ZOOM_TIME or not w.backpack.slot_solid(active_slot) or _cast_busy():return false
-	# Reach remains one physical law. TAB aims at the closest containing
-	# wall; a click uses the actual selected rim in the magnified HUD.
+	# Reach remains one physical law. Z aims at the closest containing
+	# wall; Z on the actual rim uses the selected point in the magnified HUD.
 	var at:Vector2=w.actor.position
 	var reach:float=WandPolicy.REACH_PX+w.actor.foot_radius()
 	if point.is_finite():

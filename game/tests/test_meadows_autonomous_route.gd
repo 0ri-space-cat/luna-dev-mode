@@ -159,8 +159,8 @@ func _test():
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
 	for down in [true,false]:
 		var e:=InputEventKey.new()
-		e.keycode=KEY_Q
-		e.physical_keycode=KEY_Q
+		e.keycode=KEY_E
+		e.physical_keycode=KEY_E
 		e.pressed=down
 		w._input(e)
 	assert(w.utility_artifacts.time_forward.active())

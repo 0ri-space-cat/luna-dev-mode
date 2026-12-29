@@ -86,15 +86,15 @@ func _test() -> void:
 	meadow.moon.direction = &"west"
 	_key(KEY_I) # With the bag closed, clicks on loose objects edit, not drag.
 	var aimed_donut: Vector2 = meadow._hack_pick_rect(donut).get_center()
-	_mouse(aimed_donut, true)
+	_aim_key(aimed_donut,KEY_Z)
 	assert(meadow._target == "DONUT", "Wand targeting does not require facing the object")
 	meadow.close_target()
 	meadow.projection.carried = false
 	meadow.moon.direction = &"east"
-	_mouse(aimed_donut, true)
+	_aim_key(aimed_donut,KEY_Z)
 	assert(meadow._target.is_empty())
 	meadow.projection.carried = true
-	_mouse(aimed_donut, true)
+	_aim_key(aimed_donut,KEY_Z)
 	assert(meadow._target == "DONUT" and meadow.editor.visible)
 	assert(not meadow.commit_target("DONUT", {"material": "WOOD"}))
 	assert(meadow.commit_target("DONUT", {"portions": 2}))
@@ -105,13 +105,18 @@ func _test() -> void:
 	_mouse(_slot(4), false)
 	assert(donut.stowed and hud.items[4] == "DONUT")
 	_mouse(world, true)
-	assert(donut.get_parameter("portions") == 1 and meadow.fire.clock < 0.0)
 	_mouse(world, false)
+	assert(donut.get_parameter("portions") == 2)
+	_key(KEY_E)
+	assert(donut.get_parameter("portions") == 1 and meadow.fire.clock < 0.0)
+	_key(KEY_E,false)
 	assert(donut.get_parameter("portions") == 1, "do not consume twice on mouse release")
 	var tool: Vector2 = hud.tool_center()
 	var drop: Vector2 = root.get_canvas_transform() * (meadow.actor.position + Vector2(63, 63))
-	_key(KEY_G)
-	assert(meadow.projection.carried, "G must not drop a tool")
+	hud.slot_selected=-1
+	_key(KEY_E)
+	_key(KEY_E,false)
+	assert(meadow.projection.carried, "E must not drop a tool")
 	_mouse(tool, true)
 	for i in 34: await physics_frame
 	_mouse(drop, false)
@@ -129,5 +134,12 @@ func _test() -> void:
 	_mouse(meadow._ground_wand.get_global_transform_with_canvas().origin, true)
 	_mouse(tool, false)
 	assert(meadow.projection.carried and not meadow._ground_wand.visible)
-	print("MEADOWS CONTROLS OK: Enter, shared E/LMB use, real item/wand drag and aimed click")
+	print("MEADOWS CONTROLS OK: Enter, contextual E and independent LMB walking, real item/wand drag and aimed click")
 	quit()
+
+func _aim_key(point:Vector2,code:Key)->void:
+	var e:=InputEventMouseMotion.new()
+	e.position=point
+	root.push_input(e,true)
+	_key(code)
+	_key(code,false)

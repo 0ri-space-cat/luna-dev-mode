@@ -174,8 +174,8 @@ func _test():
 	w.utility_artifacts.time_direction="REWIND"
 	for down:bool in [true,false]:
 		var e:=InputEventKey.new()
-		e.keycode=KEY_Q
-		e.physical_keycode=KEY_Q
+		e.keycode=KEY_E
+		e.physical_keycode=KEY_E
 		e.pressed=down
 		root.push_input(e,true)
 	await frames(hz)

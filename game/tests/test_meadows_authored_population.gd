@@ -136,7 +136,7 @@ func _test():
 	await frames(.25)
 	assert(w.actor.location_id==ID)
 	assert(w.hud.activate_tool("camera"))
-	key(KEY_Q)
+	key(KEY_E)
 	w.cam.position_smoothing_enabled=false
 	place(w.actor,donut.position+Vector2(-40,-25))
 	await frames(.15)

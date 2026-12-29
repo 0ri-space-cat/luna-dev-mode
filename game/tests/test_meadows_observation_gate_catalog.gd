@@ -145,7 +145,7 @@ func _test():
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_forward.qa_short_interval=true
 	w.utility_artifacts.time_direction="FORWARD"
-	tap(KEY_Q)
+	tap(KEY_E)
 	assert(not w.player_is_present() and not w.save_meadow_profile())
 	await frames(.4)
 	assert(not solid(Shy) and solid(Eye) and solid(Low) and solid(Open))
@@ -168,7 +168,7 @@ func _test():
 	assert(w.world_clock.set_pace_scale(1.))
 	assert(w.hud.activate_tool("time-button") and w.world_history.selection().stamp==mark.stamp)
 	w.utility_artifacts.time_direction="REWIND"
-	tap(KEY_Q)
+	tap(KEY_E)
 	for i in 12:
 		await process_frame
 		if host!=current_scene:break
@@ -213,7 +213,7 @@ func _test():
 		w.utility_artifacts.time_forward.qa_disable_episodes=true
 		var forward=w.utility_artifacts.time_forward
 		forward._rng.seed=31
-		tap(KEY_Q)
+		tap(KEY_E)
 		assert(forward.active() and not w.player_is_present())
 		await frames(.35)
 		assert(not solid(Shy) and forward.active())

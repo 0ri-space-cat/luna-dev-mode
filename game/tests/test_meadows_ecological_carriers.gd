@@ -240,7 +240,7 @@ func _test():
 	assert(w.world_clock.set_pace_scale(4.))
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
 	w.utility_artifacts.time_direction="FORWARD"
-	tap(KEY_Q)
+	tap(KEY_E)
 	assert(w.utility_artifacts.time_forward.active())
 	while w.utility_artifacts.time_forward.active():await physics_frame
 	assert(w.utility_artifacts.time_forward.last_result=="COMPLETED" and h(Second)==40. and h()==72.)
@@ -248,7 +248,7 @@ func _test():
 	assert(donut.motion.elevation==40. and count_visible(Second)==0)
 	assert(history.selection().stamp==mark.stamp,str([history.selection().stamp,mark.stamp]))
 	w.utility_artifacts.time_direction="REWIND"
-	tap(KEY_Q)
+	tap(KEY_E)
 	for i in 12:
 		await process_frame
 		if current_scene!=host:break

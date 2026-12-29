@@ -80,7 +80,7 @@ func _test()->void:
 	u.time_forward._rng.seed=77
 	# Actual Q, not a forged presence bit. Door opens through collision logic.
 	var history_count:int=w.world_history.count()
-	key(KEY_Q)
+	key(KEY_E)
 	assert(not w.player_is_present() and events==[false])
 	assert(not w.save_meadow_profile())
 	assert(not Travel.cross_autonomous_gate(w,a,w.duplication_lake.GATE_TO_LAKE),"Cannot teleport from arbitrary point")
@@ -127,7 +127,7 @@ func _test()->void:
 		var start:Vector2=a.position
 		var old_location:String=a.get_world_location_id()
 		assert(old_location!=expected[i])
-		key(KEY_Q)
+		key(KEY_E)
 		assert(u.time_forward.active() and not w.player_is_present())
 		var dist:=0.0
 		var last:Vector2=start
@@ -166,7 +166,7 @@ func _test()->void:
 	assert(Travel.move_to_address(w,blocker,Lake.ID),"Existing fox must occupy the exact destination")
 	place(ranges[0])
 	u.time_forward._rng.seed=31
-	key(KEY_Q)
+	key(KEY_E)
 	assert(u.time_forward.active())
 	await seconds(6.3)
 	assert(a.get_world_location_id()==w.LevelID and w.player_is_present())
@@ -174,7 +174,7 @@ func _test()->void:
 	assert(w.actor==a and blocker.get_world_location_id()==Lake.ID)
 	# STOP does not simulate absence or emit a false puzzle event.
 	w.world_clock.set_pace_scale(0.)
-	key(KEY_Q)
+	key(KEY_E)
 	assert(w.player_is_present() and events.size()==8)
 	w.world_clock.set_pace_scale(1.)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.profile_path))

@@ -40,9 +40,12 @@ func new_world()->Node:
 	return scene
 func hold_self()->void:
 	var at:Vector2=w._hack_pick_rect(w.actor).get_center()
-	var e:=InputEventMouseButton.new()
-	e.position=at
-	e.button_index=MOUSE_BUTTON_RIGHT
+	var move:=InputEventMouseMotion.new()
+	move.position=at
+	w._input(move)
+	var e:=InputEventKey.new()
+	e.keycode=KEY_E
+	e.physical_keycode=KEY_E
 	e.pressed=true
 	w._input(e)
 	w._step_self_hack(3.21)

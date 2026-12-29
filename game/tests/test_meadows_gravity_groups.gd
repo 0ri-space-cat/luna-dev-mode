@@ -36,10 +36,10 @@ func hack(luna:bool,creatures:bool,objects:bool)->void:
 	assert(world._showcase_tool_at(at)=="compass")
 	for rights in ["ORDINARY","PLAYFUL"]:
 		assert(world.access.set_wand_mode(rights))
-		click(at)
+		_aim_action(at,KEY_Z)
 		assert(world._target.is_empty() and not world.editor.visible)
 	assert(world.access.set_wand_mode("DEVELOPER"))
-	click(at)
+	_aim_action(at,KEY_Z)
 	assert(world._target=="GRAVITY_COMPASS" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["AFFECTS_LUNA","AFFECTS_CREATURES","AFFECTS_OBJECTS"])
 	var before:Dictionary=world.utility_artifacts.gravity_groups.duplicate()
@@ -71,8 +71,8 @@ func _test()->void:
 	world.cam.force_update_scroll()
 	await hack(false,false,true)
 	assert(world.hud.activate_tool("compass"))
-	key(KEY_Q)
-	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_E)
 	await frames(.1)
 	assert(u.gravity_index==2 and actor.world_gravity_multiplier==1. and fox.world_gravity_multiplier==1.)
 	var donut=world.create_meadow_consumable("GRAVITY_TEST_DONUT","DONUT",Vector2(700,444),0.)
@@ -140,3 +140,14 @@ func _test()->void:
 	await process_frame
 	print("MEADOWS GRAVITY GROUPS OK: real editor, atomic multi-selection, independent falling, removal, profile")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

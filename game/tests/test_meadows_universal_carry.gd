@@ -172,7 +172,7 @@ func _test():
 	grip(turtle,original_scale,true)
 	assert(turtle.record.get_components()==token and turtle.body_size==turtle_size and w.entities.list_ids()==identities and w.backpack.items==bag)
 	assert(w.hud.activate_tool("time-button"))
-	tap(KEY_Q)
+	tap(KEY_E)
 	assert(not w.utility_artifacts.time_forward.active(),"existing FORWARD restriction for attachments remains")
 	await frames(1.2)
 	var mark:Dictionary=w.world_history._records.back()
@@ -194,7 +194,7 @@ func _test():
 	assert(w.hud.activate_tool("time-button"))
 	assert(w.world_history.selection().stamp==mark.stamp)
 	w.utility_artifacts.time_direction="REWIND"
-	tap(KEY_Q)
+	tap(KEY_E)
 	for i in 12:
 		await process_frame
 		if current_scene!=host:break

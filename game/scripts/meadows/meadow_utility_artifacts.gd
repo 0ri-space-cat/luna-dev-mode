@@ -332,7 +332,7 @@ func _route_compass(event:InputEvent) -> bool:
 	if (is_instance_valid(view.notebook) and view.notebook.has_focus_mode()) or (is_instance_valid(view.remote) and view.remote.has_focus_mode()):
 		cancel_compass_drag()
 		return false
-	if pinned and event is InputEventKey and event.pressed and not event.echo and view._event_key(event)==preload("res://ui/meadows_slice/meadow_controls.gd").TOOL:
+	if pinned and event is InputEventKey and event.pressed and not event.echo and view._event_key(event)==preload("res://ui/meadows_slice/meadow_controls.gd").ITEM:
 		gravity_index = 0
 		compass_dragging = false
 		return true
@@ -692,11 +692,14 @@ func _pull_target(screen:Vector2,actor:Body)->Body:
 	return closest
 
 
+var _pull_key_latched := false
+
 func pull_held() -> bool:
 	return is_instance_valid(_pull_body)
 
 
 func cancel_pull() -> void:
+	_pull_key_latched = false
 	_pull_body = null
 	_pull_actor = null
 	_pull_room = ""
@@ -708,16 +711,23 @@ func pull_pointer(event: InputEvent) -> bool:
 	if not pull_held(): return false
 	if event is InputEventMouseMotion:
 		# A release outside the viewport may never deliver a button event.
-		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		if not _pull_key_latched and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			cancel_pull()
 			return false
 		_pull_pointer = event.position
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	elif not _pull_key_latched and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		cancel_pull()
 		return true
-	elif event is InputEventMouseButton and event.pressed:
+	elif not _pull_key_latched and event is InputEventMouseButton and event.pressed:
 		cancel_pull()
 	return false
+
+
+func toggle_pull(screen: Vector2) -> bool:
+	if pull_held():
+		cancel_pull()
+		return true
+	return pull_item(screen,true,true)
 
 
 func _pullable(body: Body, actor: Body) -> bool:
@@ -810,7 +820,7 @@ func _show_pull_fx(body:Body,actor:Body,reverse:bool)->void:
 	else:cue.play_at(item_point,hand_point)
 
 
-func pull_item(screen: Vector2, hold:=false) -> bool:
+func pull_item(screen: Vector2, hold:=false, latch:=false) -> bool:
 	if view.hud.active_tool() != "gravity-gun" or not view.tool_is_carried("gravity-gun") \
 			or not view._can_use_scene_controls() or has_window() or not view._drag_id.is_empty():
 		return false
@@ -842,6 +852,7 @@ func pull_item(screen: Vector2, hold:=false) -> bool:
 		_pull_cooldown = .30
 		_show_pull_fx(body,actor,reverse)
 		if hold:
+			_pull_key_latched=latch
 			_pull_body=body
 			_pull_actor=actor
 			_pull_room=actor.get_world_location_id()

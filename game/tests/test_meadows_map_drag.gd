@@ -50,7 +50,7 @@ func _test():
 	press(KEY_M)
 	assert(not h.map_large)
 	# Unlock through the actual editor, not a test permission flag.
-	click(foot())
+	_aim_action(foot(),KEY_Z)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")
@@ -150,3 +150,14 @@ func _test():
 	fresh.free()
 	print("MEADOWS MAP DRAG OK: actual cursor unlock, both maps, zoom, illegal targets, cancellation, lake, persistence")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

@@ -25,14 +25,14 @@ func _key(k: Key) -> void:
 
 func _run() -> void:
 	var guide := Controls.guide()
-	assert(guide.slice(0,7).map(func(entry):return entry[0]) == ["W A S D","Shift","Пробел","ЛКМ","Enter",
-		Controls.key_name(Controls.ITEM),Controls.key_name(Controls.TOOL)])
-	assert(not guide.any(func(entry):return entry[1] == "Выбор стихии"))
-	assert(guide[3] == ["ЛКМ", "Применить инструмент"])
-	assert(guide[4] == ["Enter", "Окно инструмента"])
-	assert(guide[6] == ["Q", "Заклинание / действие"])
-	assert(not guide.any(func(entry):return entry[0].to_lower() == "tab" or "взлом" in entry[1].to_lower()))
-	assert(ThemeDB.fallback_font.get_string_size(guide[3][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x < 243.0)
+	var by_key:Dictionary={}
+	for row in guide:by_key[row[0]]=row[1]
+	assert(by_key["ЛКМ"]=="Идти к курсору" and by_key["Q"]=="Заклинание")
+	assert(by_key["Z"]=="Взлом" and by_key["Tab"]=="Выбор инструмента")
+	assert(by_key["E"]=="Действие / способность")
+	assert(by_key["ЛКМ/ПКМ"]=="Синий / оранжевый портал")
+	for row in guide:
+		assert(ThemeDB.fallback_font.get_string_size(row[1],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x < 260.0,row)
 	assert(change_scene_to_file(TITLE) == OK)
 	await _frames(3)
 	var menu: Control = current_scene.get_child(0)

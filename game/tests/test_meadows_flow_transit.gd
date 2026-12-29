@@ -108,8 +108,8 @@ func _test():
 	w.utility_artifacts.time_forward._rng.seed=372
 	for down in [true,false]:
 		var event:=InputEventKey.new()
-		event.keycode=KEY_Q
-		event.physical_keycode=KEY_Q
+		event.keycode=KEY_E
+		event.physical_keycode=KEY_E
 		event.pressed=down
 		w._input(event)
 	assert(w.utility_artifacts.time_forward.active())

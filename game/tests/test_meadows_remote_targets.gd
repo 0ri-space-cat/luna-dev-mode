@@ -22,11 +22,14 @@ func key(code:Key,down:bool)->void:
 	e.physical_keycode=code
 	e.pressed=down
 	w._input(e)
+var left_down:=false
 func motion(p:Vector2)->void:
 	var e:=InputEventMouseMotion.new()
 	e.position=p
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if left_down else 0
 	w._input(e)
 func mouse(p:Vector2,down:bool)->void:
+	left_down=down
 	var e:=InputEventMouseButton.new()
 	e.button_index=MOUSE_BUTTON_LEFT
 	e.position=p
@@ -44,8 +47,8 @@ func open_color(body:Node)->void:
 	var p:=aim(body)
 	motion(p)
 	assert(remote.preview_target(p)==body,"actual selected registry body is targeted")
-	mouse(p,true)
-	mouse(p,false)
+	key(KEY_E,true)
+	key(KEY_E,false)
 	assert(remote.mode=="appearance" and remote._target_body==body and remote.ui.visible)
 func apply(h:float)->void:
 	remote.ui._change_hue(h)

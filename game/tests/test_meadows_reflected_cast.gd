@@ -19,7 +19,9 @@ func key_event(code:Key,pressed:bool) -> void:
 func key(code:Key) -> void:
 	key_event(code,true)
 	key_event(code,false)
+var left_down:=false
 func mouse(p:Vector2,button:MouseButton,pressed:bool) -> void:
+	if button==MOUSE_BUTTON_LEFT:left_down=pressed
 	var e:=InputEventMouseButton.new()
 	e.position=p
 	e.button_index=button
@@ -28,6 +30,7 @@ func mouse(p:Vector2,button:MouseButton,pressed:bool) -> void:
 func motion(p:Vector2) -> void:
 	var e:=InputEventMouseMotion.new()
 	e.position=p
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if left_down else 0
 	root.push_input(e,true)
 func move_body(body:Node,p:Vector2) -> void:
 	body.position=p
@@ -53,8 +56,7 @@ func aim_other()->Vector2:
 	return screen(w.wand_pair.other().ground_position-Vector2(0,5))
 func open_other()->void:
 	var p:=aim_other()
-	mouse(p,MOUSE_BUTTON_LEFT,true)
-	mouse(p,MOUSE_BUTTON_LEFT,false)
+	_aim_hack(p)
 	assert(w.editor.visible and w._target in [Pair.ORIGINAL,Pair.DUPLICATE])
 func exchange()->void:
 	move_body(w.actor,w.wand_pair.other().ground_position+Vector2(24,0))
@@ -256,3 +258,15 @@ func _test()->void:
 	rejected.free()
 	print("MEADOWS REFLECTED CAST OK: actual hidden slot, one-bounce rights, direct other Luna, reflected active clone, ordinary healing dose, profile")
 	quit()
+
+func _aim_hack(point:Vector2)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	w._input(move)
+	var event:=InputEventKey.new()
+	event.keycode=KEY_Z
+	event.physical_keycode=KEY_Z
+	event.pressed=true
+	w._input(event)
+	event.pressed=false
+	w._input(event)

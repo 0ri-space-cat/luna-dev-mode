@@ -179,7 +179,7 @@ func _test():
 	var f=w.utility_artifacts.time_forward
 	f.qa_disable_episodes=true
 	w.utility_artifacts.time_direction="FORWARD"
-	press(KEY_Q)
+	press(KEY_E)
 	assert(f.active())
 	var moved:=false
 	for i in 4000:
@@ -197,7 +197,7 @@ func _test():
 	var expected:=Vector3(snap.position[0],snap.position[1],snap.motion.elevation)
 	var branch:int=w.world_history.branch
 	w.utility_artifacts.time_direction="REWIND"
-	press(KEY_Q)
+	press(KEY_E)
 	for i in 12:
 		if current_scene!=host:break
 		await process_frame

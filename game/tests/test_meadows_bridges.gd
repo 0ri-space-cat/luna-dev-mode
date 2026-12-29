@@ -136,7 +136,7 @@ func _test():
 	await frames(.2)
 	assert(a.location_id==ID and a.motion.elevation==0.)
 	assert(w.hud.activate_tool("camera"))
-	key(KEY_Q)
+	key(KEY_E)
 	w.cam.position_smoothing_enabled=false
 	# Ground is independent below the bridge. Dry ground and the actual water
 	# are reachable without being raised automatically to the upper deck.

@@ -174,25 +174,33 @@ func _leave_camera() -> void:
 func _valid_travel() -> bool:
 	return view._can_use_scene_controls() and not view.get_tree().paused and not view.actor.stowed and not view.actor.is_attached() and not view.actor.has_passenger() and not view.hud.bag_open and view._drag_id.is_empty() and not view.utility_artifacts.portals.takes_input() and not view.utility_artifacts.capsule.busy()
 
-func interact(together: bool=false) -> bool:
-	if not _valid_travel():return false
-	var p: Vector2=view.actor.position
+func interaction_candidate()->String:
+	if not _valid_travel():return ""
+	var p:Vector2=view.actor.position
 	var gate:Dictionary=view.spatial.gate_near(view.actor.location_id,p,85.0,view.actor.motion.elevation)
-	if inside() and gate.get("door")==GATE_TO_MEADOW:return travel(false)
-	if not inside() and gate.get("door")==GATE_TO_LAKE:return travel(true)
-	if exchange_nearby():return true
-	# E selects the nearest already controlled body. Autonomy/PLAYER can be
-	# changed by the very same wand editor as any other living entity.
-	var best: Body
+	if inside() and gate.get("door")==GATE_TO_MEADOW:return "EXIT_LAKE"
+	if not inside() and gate.get("door")==GATE_TO_LAKE:return "ENTER_LAKE"
+	if _exchange_available():return "EXCHANGE_WAND"
+	var best:Body
 	var near:=105.0
 	for id in hero_art:
-		var other: Body=view.entities.get_entity(id)
+		var other:Body=view.entities.get_entity(id)
 		if not is_instance_valid(other) or other==view.actor or other.stowed or not other.accepts_player_input() or other.location_id!=view.actor.location_id:continue
 		var d:=other.position.distance_to(p)
 		if d<near:
 			near=d
 			best=other
-	return select_body(best.entity_id,together) if is_instance_valid(best) else false
+	return best.entity_id if is_instance_valid(best) else ""
+
+
+func interact(together: bool=false) -> bool:
+	var candidate:=interaction_candidate()
+	match candidate:
+		"EXIT_LAKE":return travel(false)
+		"ENTER_LAKE":return travel(true)
+		"EXCHANGE_WAND":return exchange_nearby()
+		"":return false
+		_:return select_body(candidate,together)
 
 func travel(to_cave: bool) -> bool:
 	if not is_instance_valid(view.actor):return false
@@ -744,14 +752,12 @@ func step_other_wand(dt:float)->void:
 	other_pose.present(point,point,other_motion,view._surfaces)
 
 
-func exchange_nearby() -> bool:
-	if not view.projection.carried and view.projection.ground_location_id==view.actor.location_id and view.projection.ground_position.distance_to(view.actor.position)<=Pair.REACH and view._wand_drop_motion.grounded and absf(view._wand_drop_motion.elevation-view.actor.motion.elevation)<=view.TOOL_FOOT_RADIUS and view._ground_tool_reachable(view.projection.ground_position,view._wand_drop_motion.elevation):
-		if view.projection.pick_up_from(view.actor.position,Pair.REACH,view.actor.location_id):
-			view.wand_pair.held=view.wand_pair.retained
-			view.loose_tools.velocities.erase(view.loose_tools.wand_identity(view))
-			view._ground_wand.hide()
-			view.hud.activate_tool("wand")
-			return true
+func _retained_available()->bool:
+	return not view.projection.carried and view.projection.ground_location_id==view.actor.location_id and view.projection.ground_position.distance_to(view.actor.position)<=Pair.REACH and view._wand_drop_motion.grounded and absf(view._wand_drop_motion.elevation-view.actor.motion.elevation)<=view.TOOL_FOOT_RADIUS and view._ground_tool_reachable(view.projection.ground_position,view._wand_drop_motion.elevation)
+
+
+func _exchange_available()->bool:
+	if _retained_available():return true
 	if view.wand_pair.duplicate==null:return false
 	var other: Field=view.wand_pair.other()
 	if other==null or other.carried or not other_motion.grounded or other.ground_location_id!=view.actor.location_id or other.ground_position.distance_to(view.actor.position)>Pair.REACH:return false
@@ -760,6 +766,19 @@ func exchange_nearby() -> bool:
 	if not view.actor.motion.grounded or not view.actor._is_dry(view.actor.position,view.actor.motion.elevation):return false
 	if not view._ground_tool_reachable(other.ground_position,other_motion.elevation):return false
 	if view.projection.carried and (not is_finite(view.loose_tools.contact_anchor(view,view.actor.position,view.actor.motion.elevation)) or not view._clear_of_ground_tools("wand-other",view.actor.position)):return false
+	return true
+
+
+func exchange_nearby() -> bool:
+	if not _exchange_available():return false
+	if _retained_available():
+		if view.projection.pick_up_from(view.actor.position,Pair.REACH,view.actor.location_id):
+			view.wand_pair.held=view.wand_pair.retained
+			view.loose_tools.velocities.erase(view.loose_tools.wand_identity(view))
+			view._ground_wand.hide()
+			view.hud.activate_tool("wand")
+			return true
+		return false
 	remember_mode()
 	view.wand_pair.held=view.wand_pair.retained if view.projection.carried else ""
 	var old_height:float=view.actor.motion.elevation if view.projection.carried else view._wand_drop_motion.elevation

@@ -69,8 +69,8 @@ func _test():
 	assert(active() and a.drop.elevation==0. and b.drop.elevation==0.,"Reformed top does not teleport the tools below it.")
 	# Real low gravity and an actual lift use the reformed physical top.
 	assert(w.hud.activate_tool("compass"))
-	key(KEY_Q)
-	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_E)
 	assert(w.utility_artifacts.gravity_index==2)
 	assert(w.loose_tools.push(w,"camera",Vector2.ZERO,200.))
 	await frames(3.)
@@ -80,8 +80,8 @@ func _test():
 	# supported-hop rule forbids losing a unique artifact without a
 	# genuine dry recovery point below it. A real ice tile over water
 	# must not be mistaken for permanent dry land.
-	key(KEY_Q)
-	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_E)
 	place(w.actor,Vector2(5400,395))
 	var ice:=Vector2(5490,395)
 	var water:Vector3=w.ice_support.water_at(ice,Region)

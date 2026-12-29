@@ -22,7 +22,9 @@ func key(code:Key)->void:
 	root.push_input(e,true)
 	e.pressed=false
 	root.push_input(e,true)
+var _test_left:=false
 func mouse(p:Vector2,button:MouseButton,down:bool)->void:
+	if button==MOUSE_BUTTON_LEFT:_test_left=down
 	var e:=InputEventMouseButton.new()
 	e.position=p
 	e.button_index=button
@@ -31,6 +33,7 @@ func mouse(p:Vector2,button:MouseButton,down:bool)->void:
 func motion(p:Vector2)->void:
 	var e:=InputEventMouseMotion.new()
 	e.position=p
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if _test_left else 0
 	root.push_input(e,true)
 func _test()->void:
 	root.size=Vector2i(1024,640) if "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
@@ -56,49 +59,59 @@ func _test()->void:
 	var fx:Node=lake.wand_contact_fx
 	var p:Vector2=screen(w.wand_pair.duplicate.ground_position-Vector2(0,5))
 	assert(not fx.visible and lake.other_at(p)==Pair.DUPLICATE)
-	mouse(p,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(p,true)
 	await frames(52)
 	assert(fx.charging and fx.visible and fx.strength>0.0 and lake.modes[Pair.DUPLICATE]=="PLAYFUL")
-	mouse(p,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(p,false)
 	assert(not fx.charging and not fx.visible and lake.modes[Pair.DUPLICATE]=="PLAYFUL")
-	mouse(p,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(p,true)
 	await frames(12)
 	motion(p+Vector2(50,0))
 	await frames(2)
 	assert(not fx.charging and lake.other_hold<0.0 and lake.modes[Pair.DUPLICATE]=="PLAYFUL")
-	mouse(p+Vector2(50,0),MOUSE_BUTTON_RIGHT,false)
-	mouse(p,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(p+Vector2(50,0),false)
+	_hold_at(p,true)
 	await frames(12)
 	# Invalidate the held physical source without moving the screen pointer.
 	w.access.set_wand_mode("ORDINARY")
 	await frames(2)
 	assert(not fx.charging and lake.modes[Pair.DUPLICATE]=="PLAYFUL")
-	mouse(p,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(p,false)
 	w.access.set_wand_mode("PLAYFUL")
-	mouse(p,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(p,true)
 	await frames(195)
 	assert(lake.modes[Pair.DUPLICATE]=="DEVELOPER" and w.access.wand_mode=="PLAYFUL" and fx.burst_remaining>0.0 and not fx.charging)
 	var capture:=OS.get_environment("MEADOWS_WAND_CONTACT_CAPTURE")
 	if not capture.is_empty():
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(capture)==OK)
-	mouse(p,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(p,false)
 	assert(fx.visible,"release doesn't erase actual successful one-shot")
 	await frames(45)
 	assert(not fx.visible and fx.burst_remaining<=0.0)
-	mouse(p,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(p,true)
 	await frames(15)
 	assert(not fx.visible and lake.other_hold<0.0,"already upgraded destination is not another escalation")
-	mouse(p,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(p,false)
 	point(w.actor,w.wand_pair.duplicate.ground_position+Vector2(20,0))
 	key(KEY_E)
 	await frames(4)
 	assert(w.wand_pair.retained==Pair.DUPLICATE and w.access.wand_mode=="DEVELOPER")
 	var reverse:Vector2=screen(w.wand_pair.original.ground_position-Vector2(0,5))
-	mouse(reverse,MOUSE_BUTTON_LEFT,true)
-	mouse(reverse,MOUSE_BUTTON_LEFT,false)
+	_hold_at(reverse,true)
+	_hold_at(reverse,false)
 	assert(w._target==Pair.ORIGINAL and w.editor.visible and not fx.visible)
 	assert(w.commit_target(Pair.ORIGINAL,{"ACCESS_LEVEL":"ORDINARY","SPELL_POWER_0":13}))
 	assert(lake.modes[Pair.ORIGINAL]=="ORDINARY" and lake.modes[Pair.DUPLICATE]=="DEVELOPER" and w.magic.loadouts[Pair.ORIGINAL].powers[0]!=w.magic.loadouts[Pair.DUPLICATE].powers[0])
 	print("MEADOWS WAND PAIR CONTACT OK: genuine hold, early release, aim and authority cancellation, one-shot success, symmetric physical editor")
 	quit()
+
+func _hold_at(point:Vector2,down:bool)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	var event:=InputEventKey.new()
+	event.keycode=KEY_Z
+	event.physical_keycode=KEY_Z
+	event.pressed=down
+	root.push_input(event,true)

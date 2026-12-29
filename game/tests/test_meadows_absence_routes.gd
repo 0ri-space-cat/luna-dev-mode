@@ -21,8 +21,8 @@ func place(p:Vector2,h:float):
 func q():
 	for down:bool in [true,false]:
 		var e:=InputEventKey.new()
-		e.keycode=KEY_Q
-		e.physical_keycode=KEY_Q
+		e.keycode=KEY_E
+		e.physical_keycode=KEY_E
 		e.pressed=down
 		w.get_viewport().push_input(e,true)
 func forward(seed_value:int,expected:String,expected_height:float):

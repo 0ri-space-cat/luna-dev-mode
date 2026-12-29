@@ -29,9 +29,12 @@ func self_point()->Vector2:
 	return m._hack_pick_rect(m.actor).get_center()
 func hold_self(dt:float)->void:
 	var p:=self_point()
-	mouse(p,MOUSE_BUTTON_RIGHT,true)
+	var move:=InputEventMouseMotion.new()
+	move.position=p
+	root.push_input(move,true)
+	key(KEY_E,true)
 	m._step_self_hack(dt)
-	mouse(p,MOUSE_BUTTON_RIGHT,false)
+	key(KEY_E,false)
 func capture(suffix:String)->void:
 	var prefix:=OS.get_environment("MEADOWS_SELF_STAMP_CAPTURE")
 	if not prefix.is_empty() and DisplayServer.get_name()!="headless":

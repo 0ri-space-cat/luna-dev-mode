@@ -112,7 +112,7 @@ func _test():
 	assert(w.cam.limit_left==4800 and w.cam.limit_right==6000)
 	assert(w.utility_artifacts.camera_locked)
 	assert(w.hud.activate_tool("camera"))
-	key(KEY_Q)
+	key(KEY_E)
 	assert(not w.utility_artifacts.camera_locked)
 	assert(w.hud.map_art()==w.spatial.regions[ID].minimap)
 	var marker:Vector2=w.hud.map_screen_point(a.position)
@@ -162,7 +162,7 @@ func _test():
 	var item=w.create_meadow_consumable("TEMPLATE_TEST_DONUT","DONUT",Vector2(5380,570),0.)
 	assert(is_instance_valid(item) and item.location_id==ID)
 	assert(w.hud.activate_tool("camera"))
-	key(KEY_Q)
+	key(KEY_E)
 	assert(w.utility_artifacts.camera_locked)
 	var fixed:Vector2=w.cam.position
 	assert(w.hud.activate_tool("portal-gun"))

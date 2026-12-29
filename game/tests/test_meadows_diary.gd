@@ -129,6 +129,7 @@ func _test():
 	mouse(m.hud.tool_center(),MOUSE_BUTTON_LEFT,true)
 	var motion:=InputEventMouseMotion.new()
 	motion.position=screen(contact)
+	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
 	root.push_input(motion,true)
 	for i in 40: await process_frame
 	mouse(screen(contact),MOUSE_BUTTON_LEFT,false)
@@ -137,13 +138,13 @@ func _test():
 	assert(diary.model.entries("LUNA").size()==4)
 	assert(topic_page(diary,"WAND_SECRETS").paragraphs.size()==1)
 	var second:Vector2=screen(m.wand_pair.duplicate.ground_position-Vector2(0,5))
-	mouse(second,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(second,true)
 	m._step_self_hack(1.0)
-	mouse(second,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(second,false)
 	assert(not diary.model.has("LUNA","LAKE_WAND_HACKED"))
-	mouse(second,MOUSE_BUTTON_RIGHT,true)
+	_hold_at(second,true)
 	m._step_self_hack(3.21)
-	mouse(second,MOUSE_BUTTON_RIGHT,false)
+	_hold_at(second,false)
 	assert(lake.modes[Pair.DUPLICATE]=="DEVELOPER" and diary.model.has("LUNA","LAKE_WAND_HACKED"))
 	assert(diary.model.entries("LUNA").size()==4)
 	assert(topic_page(diary,"WAND_SECRETS").paragraphs.size()==2)
@@ -217,3 +218,13 @@ func _test():
 	m.queue_free()
 	await process_frame
 	quit(0)
+
+func _hold_at(point:Vector2,down:bool)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	var event:=InputEventKey.new()
+	event.keycode=KEY_Z
+	event.physical_keycode=KEY_Z
+	event.pressed=down
+	root.push_input(event,true)

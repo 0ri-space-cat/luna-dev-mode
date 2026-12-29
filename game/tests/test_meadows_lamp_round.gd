@@ -199,7 +199,7 @@ func _test():
 	assert(w.world_clock.set_pace_scale(1.))
 	assert(w.hud.activate_tool("time-button") and w.world_history.selection().stamp==mark.stamp)
 	w.utility_artifacts.time_direction="REWIND"
-	tap(KEY_Q)
+	tap(KEY_E)
 	for i in 12:
 		await process_frame
 		if host!=current_scene:break
@@ -237,7 +237,7 @@ func _test():
 		w.utility_artifacts.time_direction="FORWARD"
 		w.utility_artifacts.time_forward.qa_disable_episodes=true
 		var forward=w.utility_artifacts.time_forward
-		tap(KEY_Q)
+		tap(KEY_E)
 		assert(forward.active() and not w.player_is_present())
 		while forward.active():await physics_frame
 		assert(forward.last_result=="COMPLETED" and w.player_is_present(),forward.last_result)

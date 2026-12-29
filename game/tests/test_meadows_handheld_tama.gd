@@ -105,7 +105,7 @@ func _test() -> void:
 	assert(pet.record.set_parameter("health",47))
 	await physics_frame
 	await process_frame
-	await _click(world._hack_pick_rect(pet).get_center())
+	await _aim_interact(world._hack_pick_rect(pet).get_center())
 	assert(tools.capsule.busy())
 	assert(tools.capsule._arc.ball.texture == hud.showcase_tool_art(BALL))
 	await _settle(tools.capsule)
@@ -141,7 +141,7 @@ func _test() -> void:
 	assert(hud.activate_tool(BALL))
 	var support: Vector2 = tools.summons.find_support(pet.body_size)
 	assert(support.is_finite())
-	await _click(root.get_canvas_transform()*support)
+	await _aim_interact(root.get_canvas_transform()*support)
 	await _settle(tools.capsule)
 	assert(not tools.capsule.occupied() and not pet.stowed and pet.visible)
 	assert(pet.get_parameter("health") == previous_health + 10 and tools._tama_meters(pet) == after)
@@ -188,3 +188,10 @@ func _proof(name: String) -> void:
 	if path.is_empty(): return
 	await RenderingServer.frame_post_draw
 	assert(root.get_texture().get_image().save_png(path.path_join(name)) == OK)
+
+func _aim_interact(point:Vector2)->void:
+	var e:=InputEventMouseMotion.new()
+	e.position=point
+	root.push_input(e,true)
+	await process_frame
+	await _key(KEY_E)

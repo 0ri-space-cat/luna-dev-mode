@@ -6,7 +6,7 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
-func _use(view: Node, key: Key = KEY_Q, down:=true) -> void:
+func _use(view: Node, key: Key = KEY_E, down:=true) -> void:
 	var ev := InputEventKey.new()
 	ev.keycode = key
 	ev.pressed = down

@@ -229,7 +229,7 @@ func _test():
 	assert(w.world_clock.set_pace_scale(1.))
 	assert(w.hud.activate_tool("time-button") and w.world_history.selection().stamp==mark.stamp)
 	w.utility_artifacts.time_direction="REWIND"
-	tap(KEY_Q)
+	tap(KEY_E)
 	for i in 12:
 		await process_frame
 		if current_scene!=host:break

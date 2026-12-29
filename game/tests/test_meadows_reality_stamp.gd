@@ -65,7 +65,7 @@ func _test():
 	var art:Sprite2D=m._visual_for_target(lamp.entity_id)
 	var point:Vector2=art.get_global_transform_with_canvas()*Vector2.ZERO
 	assert(stamp.target_at(point,true)==lamp,"real pointer and reach")
-	click(point)
+	aim_use(point)
 	assert(t._scanner_open and t.scanner_panel.visible)
 	var panel=t.scanner_panel
 	await process_frame
@@ -89,7 +89,7 @@ func _test():
 	var foxart:Sprite2D=m._visual_for_target(m._fox.entity_id)
 	var foxpoint:Vector2=foxart.get_global_transform_with_canvas()*Vector2.ZERO
 	assert(stamp.target_at(foxpoint,false)==m._fox)
-	click(foxpoint)
+	aim_use(foxpoint)
 	assert(m._fox.temporary_ability=="GLOW" and m._fox.emits_local_light())
 	assert(m._fox.record.get_component("ABILITY_SET").is_empty())
 	assert(not stamp.apply(m._fox) and not stamp.unload_template())
@@ -156,3 +156,9 @@ func _test():
 	m.queue_free()
 	await process_frame
 	quit(0)
+
+func aim_use(p:Vector2)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=p
+	root.push_input(move,true)
+	key(KEY_E)

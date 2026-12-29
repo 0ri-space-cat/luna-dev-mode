@@ -52,7 +52,7 @@ func _test():
 	var visual=w.moon
 	var anchor:Vector2=actor.position
 	var initial_scale:Vector2=visual.get_global_transform_with_canvas().get_scale()
-	click(s.game_rect().position+w.luna_screen())
+	_aim_action(s.game_rect().position+w.luna_screen(),KEY_Z)
 	await frames(4)
 	assert(w._target=="PLAYER_CURSOR")
 	assert(w.commit_target("PLAYER_CURSOR",{"WINDOW_LIMIT":false}))
@@ -174,3 +174,14 @@ func _test():
 		if FileAccess.file_exists(f): DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	print("PASS live desktop world, absent Luna, shake, pause/reopen, safe return")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

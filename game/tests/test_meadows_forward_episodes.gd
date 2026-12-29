@@ -101,7 +101,7 @@ func _test():
 	await frames(ceili(hz*.65))
 	assert(w.save_meadow_profile())
 	var disk:=FileAccess.get_file_as_bytes(path)
-	key(KEY_Q)
+	key(KEY_E)
 	assert(f.active() and not f.qa_disable_episodes)
 	while f.active():await physics_frame
 	print("episode ",f.episodes.outcome," completed ",f.last_result," location ",a.location_id," actor ",a.position," recent ",f.episodes.recent," failed ",f.episodes.failed)
@@ -140,7 +140,7 @@ func _test():
 		# Ordinary movement may still choose the actual protected gate, but
 		# the episode controller is not allowed to use that passage itself.
 		place(a,Vector2(5545,555),52.)
-		key(KEY_Q)
+		key(KEY_E)
 		assert(f.active() and not Travel.cross_autonomous_gate(w,a,"QA_UPPER_RETURN"))
 		await frames(4*hz)
 		assert(a.location_id==Third)

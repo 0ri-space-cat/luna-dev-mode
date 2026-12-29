@@ -72,7 +72,7 @@ func _test():
 	await frames(5)
 	assert(m.hud.activate_tool("scanner"))
 	var art:Sprite2D=m._visual_for_target(lamp.entity_id)
-	click(art.get_global_transform_with_canvas()*Vector2.ZERO)
+	_aim_action(art.get_global_transform_with_canvas()*Vector2.ZERO,KEY_E)
 	assert(t._scanner_open)
 	var panel=t.scanner_panel
 	await process_frame
@@ -149,7 +149,7 @@ func _test():
 	await frames(3)
 	assert(m.hud.activate_tool("scanner"))
 	var visual:Sprite2D=m._visual_for_target(born.entity_id)
-	click(visual.get_global_transform_with_canvas()*Vector2.ZERO)
+	_aim_action(visual.get_global_transform_with_canvas()*Vector2.ZERO,KEY_E)
 	assert(t._scanner_open)
 	await process_frame
 	await drag(panel._entries[0].button.get_global_rect().get_center(),panel._bank_rows.get_child(0).get_global_rect().get_center())
@@ -216,3 +216,14 @@ func _test():
 	m.queue_free()
 	await process_frame
 	quit(0)
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

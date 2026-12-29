@@ -41,22 +41,22 @@ func _test() -> void:
 	for i in 4:
 		await physics_frame
 	var point: Vector2 = art.get_global_transform_with_canvas() * art.get_rect().get_center()
-	_click(meadow, point)
+	_aim_action(point,KEY_Z)
 	assert(meadow._target == donut.entity_id)
 	_tap(meadow,KEY_ESCAPE)
 	art.hide()
 	assert(donut.is_visible_in_tree() and not donut.stowed)
-	_click(meadow, point)
+	_aim_action(point,KEY_Z)
 	assert(meadow._target.is_empty() and not meadow.editor.visible, "Invisible art must not open the editor or pick a different target")
 	meadow.fire.cancel_windup()
 	assert(not meadow.request_wand_parameter_edit(donut.entity_id,"size",1.0))
 	art.show()
 	donut.set_stowed(true)
-	_click(meadow, point)
+	_aim_action(point,KEY_Z)
 	assert(meadow._target.is_empty())
 	meadow.fire.cancel_windup()
 	donut.set_stowed(false)
-	_click(meadow, point)
+	_aim_action(point,KEY_Z)
 	assert(meadow._target == donut.entity_id)
 	assert(meadow.commit_target(donut.entity_id,{"size":0.8}))
 	assert(is_equal_approx(donut.body_size,0.8))
@@ -77,7 +77,7 @@ func _test() -> void:
 	await physics_frame
 	bounds = art.get_global_transform_with_canvas() * art.get_rect()
 	assert(screen.intersects(bounds) and not screen.encloses(bounds))
-	_click(meadow, screen.intersection(bounds).get_center())
+	_aim_action(screen.intersection(bounds).get_center(),KEY_Z)
 	assert(meadow._target == donut.entity_id)
 	_tap(meadow,KEY_ESCAPE)
 	var start: Vector2 = meadow.actor.position
@@ -89,3 +89,14 @@ func _test() -> void:
 	await process_frame
 	print("MEADOWS HIDDEN WAND TARGET OK")
 	quit()
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

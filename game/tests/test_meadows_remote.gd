@@ -12,12 +12,16 @@ func _key(world: Node,key: Key,down:=true) -> void:
 	event.pressed = down
 	world._input(event)
 
+var left_down:=false
+
 func _pointer(world: Node,where: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
 	event.position = where
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if left_down else 0
 	world._input(event)
 
 func _click(world: Node,where: Vector2, down: bool) -> void:
+	left_down=down
 	var event := InputEventMouseButton.new()
 	event.position = where
 	event.button_index = MOUSE_BUTTON_LEFT
@@ -65,7 +69,8 @@ func _test() -> void:
 	world.moon.direction = &"east"
 	await physics_frame
 	assert(world.hud.activate_tool("wand"))
-	_click(world,world._hack_pick_rect(fox).get_center(),true)
+	_pointer(world,world._hack_pick_rect(fox).get_center())
+	_key(world,KEY_Z)
 	assert(world._target == fox.entity_id and world.editor.visible)
 	assert(not world.editor.entries.has("Облик"))
 	var physics: Array = world.editor.entries["Физика"]
@@ -89,7 +94,7 @@ func _test() -> void:
 	assert(world.hud.activate_tool("remote"))
 	var pointer: Vector2 = visual.get_global_transform_with_canvas() * visual.get_rect().get_center()
 	_pointer(world,pointer)
-	_click(world,world._pointer_for_action(),true)
+	_key(world,KEY_E)
 	assert(remote.mode == "appearance" and remote.ui.visible)
 	var reset: Button = remote.ui.submit.get_parent().get_node("RestoreOriginalColor")
 	assert(reset.text.is_empty() and reset.visible)
@@ -117,7 +122,7 @@ func _test() -> void:
 	await process_frame
 	await process_frame
 	_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
-	_click(world,world._pointer_for_action(),true)
+	_key(world,KEY_E)
 	assert(remote.mode == "appearance")
 	await process_frame
 	_select_blue(remote.ui)
@@ -133,7 +138,7 @@ func _test() -> void:
 	await process_frame
 	for accept in [false,true]:
 		_pointer(world,visual.get_global_transform_with_canvas() * visual.get_rect().get_center())
-		_click(world,world._pointer_for_action(),true)
+		_key(world,KEY_E)
 		assert(remote.mode == "appearance")
 		await process_frame
 		reset = remote.ui.submit.get_parent().get_node("RestoreOriginalColor")

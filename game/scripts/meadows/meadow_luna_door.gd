@@ -155,6 +155,10 @@ func place_from_cursor(screen: Vector2) -> bool:
 		return false
 	if not _available() or not screen.is_finite() or not view.hud.hit(screen).is_empty():
 		return true # Own the action while selected, even on an invalid target.
+	# Direct E placement uses the chosen location, not the drag's
+	# automatic reach clamp. An invalid target must not place elsewhere.
+	var raw:Vector3=view._projected_drop_address(screen)
+	if not raw.is_finite() or view.actor.position.distance_to(Vector2(raw.x,raw.y))>view.WandPolicy.REACH_PX:return true
 	var at:Vector3=view._tool_floor_address(ID,screen)
 	if at.is_finite():
 		view._place_showcase_tool(ID,Vector2(at.x,at.y),at.z)
@@ -398,7 +402,7 @@ func route(event: InputEvent) -> bool:
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		match view._event_key(event):
-			KEY_E, KEY_Q:
+			KEY_E:
 				leave()
 			KEY_HOME:
 				leave(true)
@@ -409,9 +413,7 @@ func route(event: InputEvent) -> bool:
 			KEY_SPACE:
 				if view.actor.motion.grounded: view.apply_player_input(view.actor.direction,true)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var point: Vector2 = _room_door.get_global_transform_with_canvas().affine_inverse()*event.position
-		if _room_door.get_rect().has_point(point):
-			leave()
+		if view.observer.luna_eyes_open:view.click_walk.begin(event.position,view.actor)
 	return true # Only the local movement/jump/pause/return are live in this room.
 
 
@@ -466,7 +468,7 @@ func present(dt:=0.0) -> void:
 	_hint.visible = show
 	if not show:
 		return
-	var label := "E / ЛКМ  ·  Вернуться" if in_room else "E / ЛКМ  ·  Войти"
+	var label := "E  ·  Вернуться" if in_room else "E  ·  Войти"
 	if not in_room and addresses.active() and view.hud.active_tool()!="portal-gun":label+="   X · Закрыть"
 	if _hint.text != label:
 		_hint.text = label

@@ -166,3 +166,14 @@ func _test() -> void:
 	assert(hud.map_rect() == r0 and hud.clock_rect() == clock0)
 	print("MEADOWS METERS OK: mana recovery and spell threshold; real sprint, exhaustion and recovery; all map steps and reset")
 	quit(0)
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)

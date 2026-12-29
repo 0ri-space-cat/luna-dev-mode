@@ -41,10 +41,10 @@ func hack(threshold:float)->void:
 	assert(world._showcase_tool_at(at)=="gravity-gun")
 	for rights in ["ORDINARY","PLAYFUL"]:
 		assert(world.access.set_wand_mode(rights))
-		click(at)
+		_aim_action(at,KEY_Z)
 		assert(world._target.is_empty() and not world.editor.visible)
 	assert(world.access.set_wand_mode("DEVELOPER"))
-	click(at)
+	_aim_action(at,KEY_Z)
 	assert(world._target=="GRAVITY_GUN" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["REVERSE_PULL_THRESHOLD"])
 	assert(not world.commit_target("GRAVITY_GUN",{"REVERSE_PULL_THRESHOLD":-1.}) and world.editor.visible)
@@ -92,7 +92,7 @@ func _test()->void:
 	await frames(.08)
 	var at:=aim(fox)
 	assert(world.hud.hit(at).is_empty() and u._pull_target(at,actor)==fox)
-	click(at)
+	_pull(at)
 	assert(u._pull_cooldown>0. and actor._impulse_velocity.x>0. and fox._impulse_velocity.length()<.01)
 	await frames(.12)
 	assert(actor.position.x>origin.x+4. and fox.position.distance_to(dest)<1.)
@@ -104,7 +104,7 @@ func _test()->void:
 	reset_body(fox,dest)
 	assert(fox.set_parameter("mass",6.))
 	await frames(.08)
-	click(aim(fox))
+	_pull(aim(fox))
 	assert(u._pull_cooldown>0. and actor._impulse_velocity.length()<.01 and fox._impulse_velocity.x<0.)
 	await frames(.12)
 	assert(fox.position.x<dest.x-4. and actor.position.distance_to(origin)<1.)
@@ -116,28 +116,28 @@ func _test()->void:
 	move(origin)
 	reset_body(fox,dest)
 	await frames(.08)
-	click(aim(fox))
+	_pull(aim(fox))
 	assert(actor._impulse_velocity.x>0. and fox._impulse_velocity.length()<.01)
 	await frames(.7)
 	move(origin)
 	reset_body(fox,dest)
 	await frames(.08)
 	assert(world.world_clock.set_pace_scale(0.))
-	click(aim(fox))
+	_pull(aim(fox))
 	assert(u._pull_cooldown==0. and actor._impulse_velocity.length()<.01 and fox._impulse_velocity.length()<.01)
 	assert(world.world_clock.set_pace_scale(1.))
 	# Closed eyes, real wall and unreachable distance do not store any force.
 	world._walls.append({"bounds":Rect2(635,410,10,70),"height":200.0,"layer":1})
-	click(aim(fox))
+	_pull(aim(fox))
 	assert(u._pull_cooldown==0. and actor._impulse_velocity.length()<.01)
 	world._walls.pop_back()
 	world.observer.luna_eyes_open=false
-	click(aim(fox))
+	_pull(aim(fox))
 	assert(u._pull_cooldown==0. and actor._impulse_velocity.length()<.01)
 	world.observer.luna_eyes_open=true
 	reset_body(fox,Vector2(820,444))
 	await frames(.08)
-	click(aim(fox))
+	_pull(aim(fox))
 	assert(u._pull_cooldown==0. and actor._impulse_velocity.length()<.01)
 	# Save/load threshold on the unique grounded tool, never a new item.
 	move(origin)
@@ -161,3 +161,18 @@ func _test()->void:
 	await process_frame
 	print("MEADOWS REVERSE PULL OK: physical wand editor, live fox, relative threshold, zero time, profile")
 	quit(0)
+
+func _aim_action(point:Vector2,code:Key)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for down in [true,false]:
+		var key:=InputEventKey.new()
+		key.keycode=code
+		key.physical_keycode=code
+		key.pressed=down
+		root.push_input(key,true)
+
+func _pull(at:Vector2)->void:
+	_aim_action(at,KEY_F)
+	if world.utility_artifacts.pull_held():_aim_action(at,KEY_F)

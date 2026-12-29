@@ -25,7 +25,7 @@ func _test():
 	var clock=w.utility_artifacts.time_forward
 	w.utility_artifacts.time_direction="FORWARD"
 	var start_minute:float=w.world_clock.minute_of_day()
-	key(KEY_Q)
+	key(KEY_E)
 	assert(clock.active() and not w.player_is_present())
 	for i in 4000:
 		await physics_frame

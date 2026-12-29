@@ -1282,12 +1282,12 @@ func filter_head_dip(body:Body,intended:Vector2)->Vector2:
 		return intended
 	return Vector2.ZERO
 
-func interact_head_dip()->bool:
+func head_dip_candidate()->Dictionary:
 	var body:Body=world.actor
-	if dip_busy():return true
-	if _dip_retry>0. or geometry.is_empty() or not _dip_valid(body) or contaminated(body.entity_id):return false
+	if dip_busy():return {"busy":true}
+	if _dip_retry>0. or geometry.is_empty() or not _dip_valid(body) or contaminated(body.entity_id):return {}
 	var visual:Node2D=world.moon
-	if not is_zero_approx(visual.rotation):return false
+	if not is_zero_approx(visual.rotation):return {}
 	var best:float=INF
 	var target:=""
 	var side:=0.
@@ -1309,11 +1309,19 @@ func interact_head_dip()->bool:
 			target=id
 			side=signf(dx)
 			anchor=position
-	if target.is_empty():return false
-	_dip_id=target
-	_dip_side=side
+	if target.is_empty():return {}
+	return {"id":target,"side":side,"anchor":anchor}
+
+func interact_head_dip()->bool:
+	var candidate:=head_dip_candidate()
+	if candidate.is_empty():return false
+	if candidate.get("busy",false):return true
+	var body:Body=world.actor
+	var visual:Node2D=world.moon
+	_dip_id=candidate.id
+	_dip_side=candidate.side
 	_dip_origin=body.position
-	_dip_anchor=anchor
+	_dip_anchor=candidate.anchor
 	_dip_previous_distance=INF
 	_dip_align_timer=0.
 	_dip_phase="ALIGN"
@@ -1321,9 +1329,9 @@ func interact_head_dip()->bool:
 	_dip_noise=0.
 	_lean_owner=visual
 	_dip_frame=-1
-	visual.peek_align_side=side
-	visual.direction=&"east" if side>0. else &"west"
-	visual.show_pose(Vector2.ZERO,0.,false,body.motion.elevation,Vector2(side,0.))
+	visual.peek_align_side=_dip_side
+	visual.direction=&"east" if _dip_side>0. else &"west"
+	visual.show_pose(Vector2.ZERO,0.,false,body.motion.elevation,Vector2(_dip_side,0.))
 	return true
 
 func _update_head_lean(dt:float)->void:

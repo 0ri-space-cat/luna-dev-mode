@@ -21,7 +21,7 @@ const PAUSE_BUTTON_ORIGIN := Vector2(61,293)
 const PAUSE_GUIDE_RECT := Rect2(451,102,771,502)
 const PAUSE_COLUMN_WIDTH := 333
 const PAUSE_KEY_WIDTH := 82
-const PAUSE_GUIDE_FONT_SIZE := 18
+const PAUSE_GUIDE_FONT_SIZE := 16
 
 var title_mode := false
 var death_mode:=false
@@ -326,10 +326,10 @@ func _paint_guide() -> void:
 		_label(entries[i][1],origin+Vector2(120,23),17,TEXT)
 
 const GUIDE_GROUPS := [
-	["Движение", "#c4d9ff", ["W A S D","Shift","Пробел"]],
-	["Действия", "#ffd0f4", [Controls.RIDE,Controls.CARRY,Controls.EYES]],
-	["Инструменты", "#d5bdff", ["ЛКМ","Enter",Controls.TOOL]],
-	["Предметы и карта", "#ffe2a3", [Controls.ITEM,Controls.BAG,Controls.MAP]],
+	["Движение", "#c4d9ff", ["W A S D","ЛКМ","Shift","Пробел"]],
+	["Действия", "#ffd0f4", [Controls.ITEM,Controls.CARRY,Controls.RIDE,Controls.EYES]],
+	["Инструменты", "#d5bdff", [Controls.TOOL,Controls.HACK,"Enter","Tab","1–4"]],
+	["Мир и интерфейс", "#ffe2a3", ["ЛКМ/ПКМ",Controls.CLEAR,Controls.BAG,Controls.MAP,"Esc"]],
 ]
 
 func _guide_star(center: Vector2, radius: float, tint: Color) -> void:
@@ -353,14 +353,14 @@ func _guide_header() -> void:
 
 func _guide_key(key: String, at: Vector2, tint: Color) -> void:
 	var width := PAUSE_KEY_WIDTH if key.length()>2 else 44
-	var cap := _step(Rect2(at-Vector2(0,14),Vector2(width,32)),6)
+	var cap := _step(Rect2(at-Vector2(0,14),Vector2(width,27)),6)
 	_stage.draw_colored_polygon(cap,tint.darkened(.38))
-	cap = _step(Rect2(at-Vector2(0,16),Vector2(width,30)),6)
+	cap = _step(Rect2(at-Vector2(0,16),Vector2(width,25)),6)
 	_stage.draw_colored_polygon(cap,tint)
 	_outline(cap,tint.lightened(.7),1)
-	var size_px := 16 if key.length()>3 else 18
+	var size_px := 14 if key.length()>5 else (16 if key.length()>3 else 18)
 	var w := ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
-	_label(key,at+Vector2(round((width-w)/2.0),5),size_px,Color("#27163e"))
+	_label(key,at+Vector2(round((width-w)/2.0),2),size_px,Color("#27163e"))
 
 func _paint_pause_guide() -> void:
 	_guide_header()
@@ -379,6 +379,6 @@ func _paint_pause_guide() -> void:
 		for j in group[2].size():
 			var binding = group[2][j]
 			var key: String = binding if binding is String else Controls.key_name(binding)
-			var at := origin+Vector2(16,71+j*45)
+			var at := origin+Vector2(16,55+j*30)
 			_guide_key(key,at,tint)
 			_label(actions[key],at+Vector2(PAUSE_KEY_WIDTH+13,6),PAUSE_GUIDE_FONT_SIZE)

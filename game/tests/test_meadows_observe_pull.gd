@@ -39,7 +39,7 @@ func _test() -> void:
 	await physics_frame
 	await physics_frame
 	assert(world.hud.activate_tool("camera"))
-	_key(world,KEY_Q)
+	_key(world,KEY_E)
 	assert(world.utility_artifacts.camera_locked and not world.utility_artifacts.has_window())
 	var anchor: Vector2 = world.cam.position
 	var origin: Vector2 = actor.position
@@ -75,11 +75,12 @@ func _test() -> void:
 	assert(not donut.stowed and donut.motion.grounded)
 	var sprite: Sprite2D = world._visual_for_target("DONUT")
 	var from: float = actor.position.distance_to(donut.position)
-	_click(world,sprite.get_global_transform_with_canvas().origin,true)
+	_pull(world,sprite.get_global_transform_with_canvas().origin)
 	assert(world.utility_artifacts._pull_cooldown > .0 and not world.utility_artifacts.has_window())
 	await _capture("01-пончик-тянется-к-Луне")
 	for i: int in 13: await physics_frame
 	assert(actor.position.distance_to(donut.position) < from - 5.0)
+	_key(world,KEY_F)
 	for i: int in 25: await physics_frame
 	# Same donut, same location and target distance, but now heavy enough
 	# to anchor the beam. The contact must move Luna, not the prop.
@@ -91,7 +92,7 @@ func _test() -> void:
 	await physics_frame
 	var start: Vector2 = actor.position
 	var anchor_point: Vector2 = donut.position
-	_click(world,sprite.get_global_transform_with_canvas().origin,true)
+	_pull(world,sprite.get_global_transform_with_canvas().origin)
 	assert(world.utility_artifacts._pull_cooldown > .0)
 	await _capture("02-тяжёлый-пончик-тянет-Луну")
 	for i: int in 12: await physics_frame
@@ -102,3 +103,9 @@ func _test() -> void:
 	world.queue_free()
 	await process_frame
 	quit(0)
+
+func _pull(world:Node,point:Vector2)->void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	world._input(move)
+	_key(world,KEY_F)

@@ -128,11 +128,11 @@ func _test() -> void:
 	move(fox,Vector2(690,444))
 	await frames(30)
 	assert(not sign.visible and world.hud.activate_tool("flute"))
-	key(KEY_Q,true)
+	key(KEY_E,true)
 	for letter: String in sign.phrase:
 		key(KEYS[letter],true)
 		key(KEYS[letter],false)
-	key(KEY_Q,false)
+	key(KEY_E,false)
 	await frames(3)
 	assert(world.flute.last_melody=="M11" and fox.get_parameter("asleep"))
 	world.queue_free()

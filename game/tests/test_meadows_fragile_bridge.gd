@@ -109,12 +109,12 @@ func _test():
 		await frames(ceili(hz*.65))
 		var chosen_before:Dictionary=w.world_history.selection(.05)
 		assert(not chosen_before.is_empty() and chosen_before.state.fragile_supports.has(Bridge))
-		key(KEY_Q)
+		key(KEY_E)
 		assert(w.utility_artifacts.time_forward.active())
 		while w.utility_artifacts.time_forward.active():await physics_frame
 		assert(active() and w.utility_artifacts.time_forward.last_result=="COMPLETED")
 		w.utility_artifacts.time_direction="REWIND"
-		key(KEY_Q)
+		key(KEY_E)
 		await frames(ceili(hz*.2))
 		assert(not is_instance_valid(host))
 		host=current_scene

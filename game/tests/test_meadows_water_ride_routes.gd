@@ -156,7 +156,7 @@ func _test():
 	f.qa_disable_episodes=true
 	f._rng.seed=372
 	w.utility_artifacts.time_direction="FORWARD"
-	tap(KEY_Q)
+	tap(KEY_E)
 	assert(f.active())
 	for i in 4000:
 		await physics_frame

@@ -1084,12 +1084,25 @@ func _physics_process(dt: float) -> void:
 		if is_instance_valid(click_walk):click_walk.cancel()
 		luna_door.tick(dt)
 	elif is_instance_valid(luna_door) and luna_door.running():
-		if is_instance_valid(click_walk):click_walk.cancel()
+		var old_drive:=_route_input
+		var old_driven:=_driven
+		var old_run:=_route_run
 		if not luna_door.moving_between_rooms():
+			var manual:=_route_input if _driven else _keyboard_movement()
+			if click_walk.active:
+				if not manual.is_zero_approx() or not observer.luna_eyes_open:click_walk.cancel()
+				else:
+					_route_input=click_walk.drive(actor,dt)
+					_driven=true
+					_route_run=Input.is_physical_key_pressed(KEY_SHIFT)
 			airflow.tick()
 			super._physics_process(dt)
 			moon._hide_contact = true
 			moon.queue_redraw()
+		else:click_walk.cancel()
+		_route_input=old_drive
+		_driven=old_driven
+		_route_run=old_run
 		luna_door.tick(dt)
 		return
 	_update_fox_tremor(dt)
@@ -1889,8 +1902,8 @@ func _open_time_target(id: String, point: Vector2) -> bool:
 	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA"]:
 		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun","GRAVITY_COMPASS":"compass","CAMERA":"camera"}[id]
 		if not _time_artifact_reachable(tool) or _showcase_tool_at(point)!=tool:return false
-		# A click on the real grounded artifact, not a HUD shortcut or drag.
-		if _drag_id!=DRAG_PREVIEW_PREFIX+tool or _drag_slot!=-1:return false
+		# Z aims at the actual grounded artifact; a drag never opens it.
+		if not _drag_id.is_empty():return false
 	else: return false
 	var spec := target_schema(id)
 	if spec.is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor): return false
@@ -2231,8 +2244,12 @@ func _click_walk_allowed()->bool:
 	return _can_use_scene_controls() and not get_tree().paused and not hud.catalog_open and _drag_id.is_empty() and not _pane_motion.dragging and observer.luna_eyes_open and not _underside_figure_active \
 		and (not is_instance_valid(flute) or not flute.playing) and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) and (not is_instance_valid(remote) or not remote.has_focus_mode())
 
+func _portal_mouse_mode()->bool:
+	return is_instance_valid(utility_artifacts) and hud.active_tool()=="portal-gun" and tool_is_carried("portal-gun")
+
+
 func _try_click_move(screen:Vector2)->bool:
-	if not _click_walk_allowed() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():return false
+	if _portal_mouse_mode() or not _click_walk_allowed() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():return false
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
@@ -2242,6 +2259,10 @@ func _input(event: InputEvent) -> void:
 		_release_eye_hold(true)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and not event.pressed and _event_key(event) in [Controls.ITEM,Controls.HACK]:
+		if _self_hold>=0.0 or (is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp._self_hold>=0.0):
+			_clear_self_hold()
+		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 	swim_control.release_key(event)
 	if history_jump_pending:
 		get_viewport().set_input_as_handled()
@@ -2322,7 +2343,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if event is InputEventKey and event.pressed and not event.echo \
 				and wand_pair.outside_all_on_plane(actor.position) \
-				and _event_key(event) in [Controls.TOOL,Controls.BAG,Controls.MAP,KEY_ENTER,KEY_KP_ENTER,KEY_1,KEY_2,KEY_3,KEY_4]:
+				and _event_key(event) in [Controls.TOOL,Controls.HACK,Controls.WHEEL,Controls.BAG,Controls.MAP,KEY_ENTER,KEY_KP_ENTER,KEY_1,KEY_2,KEY_3,KEY_4]:
 			get_viewport().set_input_as_handled()
 			return
 	if is_instance_valid(luna_door) and luna_door.route(event):
@@ -2348,11 +2369,12 @@ func _input(event: InputEvent) -> void:
 				portals.handle_key(_event_key(event))
 			get_viewport().set_input_as_handled()
 			return
-		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_X and hud.active_tool()!="portal-gun" and is_instance_valid(luna_door) and luna_door.addresses.active() and not luna_door.addresses.nearest().is_empty() and luna_door._available():
-			luna_door.addresses.close()
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==Controls.CLEAR and hud.active_tool()!="portal-gun" and is_instance_valid(luna_door) and not luna_door.addresses.nearest().is_empty() and luna_door._available():
+			if luna_door.addresses.active():luna_door.addresses.close()
+			elif luna_door.near_home():_pick_showcase_tool(LunaDoor.ID)
 			get_viewport().set_input_as_handled()
 			return
-		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_X \
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==Controls.CLEAR \
 				and utility_artifacts.clear_portals():
 			get_viewport().set_input_as_handled()
 			return
@@ -2468,42 +2490,27 @@ func _input(event: InputEvent) -> void:
 				_cancel_bag_drag()
 				hud.toggle_bag()
 				get_viewport().set_input_as_handled()
+			elif key == Controls.WHEEL:
+				if hud.wheel_open:
+					hud.toggle_tool_wheel()
+				elif _can_use_scene_controls(true) and _drag_id.is_empty() and not hud.catalog_open:
+					fire.cancel_windup()
+					hud.toggle_tool_wheel()
+				get_viewport().set_input_as_handled()
 			elif key == Controls.CARRY:
-				carry_interaction.interact(self)
+				if hud.active_tool()=="gravity-gun" and tool_is_carried("gravity-gun"):
+					utility_artifacts.toggle_pull(_pointer_for_action())
+				else:carry_interaction.interact(self)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.RIDE and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
 				_try_ride_interaction()
 				get_viewport().set_input_as_handled()
-			elif key == Controls.ITEM:
-				if not _selected_pocket() and _pick_pointed_tool(_pointer_for_action()):
-					get_viewport().set_input_as_handled()
-					return
-				if not _selected_pocket() and is_instance_valid(ancient_console) and ancient_console.try_open():
-					get_viewport().set_input_as_handled()
-					return
-				if not _selected_pocket() and is_instance_valid(luna_door) and luna_door.addresses.owns_near() and luna_door._available():
-					luna_door.addresses.use(luna_door.addresses.nearest())
-					get_viewport().set_input_as_handled()
-					return
-				if not _selected_pocket() and rift.interact_head_dip():
-					get_viewport().set_input_as_handled()
-					return
-				if not _selected_pocket() and _use_authored_spatial_gate():
-					get_viewport().set_input_as_handled()
-					return
-				if is_instance_valid(duplication_lake) and duplication_lake.interact(event.shift_pressed):
-					get_viewport().set_input_as_handled()
-					return
-				if _selected_pocket():
-					if not is_instance_valid(reflected_cast) or not reflected_cast.begin_potion_hold():
-						_apply_active(_pointer_for_action(), true)
-				elif is_instance_valid(luna_door):
-					luna_door.enter()
+			elif key == Controls.ITEM and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				_perform_interaction(_pointer_for_action(),event.shift_pressed)
 				get_viewport().set_input_as_handled()
-			elif key == Controls.ABILITY and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-				if not module_runtime.directed.active_id(actor).is_empty():
-					module_runtime.directed.request_player(_pointer_for_action())
-					get_viewport().set_input_as_handled()
+			elif key == Controls.HACK and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				_hack_at(_pointer_for_action())
+				get_viewport().set_input_as_handled()
 			elif key == Controls.TOOL:
 				_use_equipped_tool(_pointer_for_action())
 				get_viewport().set_input_as_handled()
@@ -2524,19 +2531,10 @@ func _input(event: InputEvent) -> void:
 				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
 					get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.ctrl_pressed and hud.active_tool()=="portal-gun" and hud.hit(event.position).is_empty() and _drag_id.is_empty()):
-			if event.pressed:
-				if (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,1)) \
-						or (is_instance_valid(duplication_lake) and duplication_lake.start_other_hold(event.position)) or _start_self_hold(event.position):
-					get_viewport().set_input_as_handled()
-				elif _try_click_move(event.position):
-					get_viewport().set_input_as_handled()
+			if event.pressed and _portal_mouse_mode():
+				utility_artifacts.place_portal(event.position,1)
+				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed and event.double_click and _open_bag_hud_target(event.position):
-				get_viewport().set_input_as_handled()
-				return
-			if event.pressed and _open_time_target("CLOCK",event.position):
-				get_viewport().set_input_as_handled()
-				return
 			if _handle_bag_drag_button(event):
 				get_viewport().set_input_as_handled()
 				return
@@ -2548,24 +2546,8 @@ func _input(event: InputEvent) -> void:
 				if event.pressed and (hud.map_large or hud.wheel_open or magic.selected != previous_spell):
 					fire.cancel_windup()
 				get_viewport().set_input_as_handled()
-			elif event.pressed and is_instance_valid(utility_artifacts) and utility_artifacts.capsule.held():
-				# The equipped Pokeball owns world clicks, even on a miss.
-				# An unrelated selected pocket item is still used explicitly with E.
-				utility_artifacts.capsule.use(event.position)
-				get_viewport().set_input_as_handled()
-			elif event.pressed and is_instance_valid(luna_door) and luna_door.held():
-				luna_door.place_from_cursor(event.position)
-				get_viewport().set_input_as_handled()
-			elif event.pressed and hud.active_tool()=="gravity-gun" and not _selected_pocket():
-				if not utility_artifacts.pull_item(event.position,true):
-					_try_click_move(event.position)
-				get_viewport().set_input_as_handled()
-			elif event.pressed and hud.active_tool() in ["scanner","stamp"]:
-				if not _click_edit(event.position):_try_click_move(event.position)
-				get_viewport().set_input_as_handled()
-			elif event.pressed and hud.active_tool() == "tamagotchi-care":
-				get_viewport().set_input_as_handled()
-			elif event.pressed and (_click_edit(event.position) or (is_instance_valid(utility_artifacts) and utility_artifacts.place_portal(event.position,0)) or _apply_active(event.position)):
+			elif event.pressed and _portal_mouse_mode():
+				utility_artifacts.place_portal(event.position,0)
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_click_move(event.position):
 				get_viewport().set_input_as_handled()
@@ -2580,22 +2562,137 @@ func _selected_pocket() -> bool:
 	return slot >= 0 and slot < hud.items.size() and slot < backpack.items.size() and not backpack.items[slot].is_empty()
 
 
+# Choose an interaction before performing it. A rejected action never
+# falls through to a different tool, a meal, a doorway or a movement command.
+func _aim_near(screen:Vector2,point:Vector2,height:float)->bool:
+	if not screen.is_finite() or not hud.hit(screen).is_empty():return false
+	var projected:=get_viewport().get_canvas_transform()*(point-Vector2(0,height+24.0))
+	return screen.distance_to(projected)<65.0*cam.zoom.x
+
+
+func _interaction_context(screen:Vector2)->String:
+	var tool:String=hud.active_tool()
+	var held:=tool_is_carried(tool)
+	if _selected_pocket():return "POCKET"
+	if (actor.record.category!="player" or (tool=="stamp" and not actor.temporary_ability.is_empty())) and not module_runtime.directed.active_id(actor).is_empty():return "ABILITY"
+	var pointed:=screen.is_finite() and get_viewport_rect().has_point(screen) and hud.hit(screen).is_empty()
+	# Explicit self-contained tool action when one is equipped. Local
+	# thresholds remain accessible with the neutral wand, or by aiming at
+	# their physical location; E over a tool icon explicitly uses that tool.
+	var direct: String = {"compass":"COMPASS","camera":"CAMERA","time-button":"TIME","flute":"FLUTE"}.get(tool,"") if held else ""
+	if not direct.is_empty() and hud.hit(screen)=="WAND_SLOT":return direct
+	if (actor.is_attached() or actor.has_passenger()) and not _attached_gate_candidate().is_empty():return "GATE"
+	if pointed and (_ground_wand_hit(screen) or (not _showcase_tool_at(screen).is_empty() and _showcase_tool_at(screen)!=LunaDoor.ID)):
+		return "PICK_TOOL"
+	# Deliberately aimed compatible tools outrank incidental nearby scenery.
+	if pointed and held:
+		if tool in ["scanner","stamp","remote","laptop"] and is_instance_valid(_preview_body(screen)):return "TARGET_TOOL"
+		if tool=="tamagotchi" and is_instance_valid(utility_artifacts.capsule.aim(screen)):return "CAPSULE"
+	# A physical threshold, never a successful side effect, selects context.
+	if is_instance_valid(ancient_console) and ancient_console.reachable():
+		if direct.is_empty() or _aim_near(screen,ancient_console.points[actor.location_id],ancient_console.heights[actor.location_id]):return "CONSOLE"
+	if is_instance_valid(luna_door) and luna_door.addresses.owns_near():
+		if direct.is_empty() or not luna_door.addresses.target_at(screen).is_empty():return "ADDRESS"
+	var dip:Dictionary=rift.head_dip_candidate()
+	if not dip.is_empty():
+		if direct.is_empty() or dip.get("busy",false) or _aim_near(screen,rift.geometry[dip.id].point,actor.motion.elevation):return "RIFT"
+	var gate:=_authored_gate_candidate()
+	if not gate.is_empty() and (direct.is_empty() or _aim_near(screen,gate.point,gate.height)):return "GATE"
+	if is_instance_valid(duplication_lake):
+		var lake:=duplication_lake.interaction_candidate()
+		var lake_gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.,actor.motion.elevation)
+		if not lake.is_empty() and (direct.is_empty() or (not lake_gate.is_empty() and _aim_near(screen,lake_gate.point,lake_gate.height))):return "LAKE"
+	if is_instance_valid(luna_door) and luna_door.near_home():
+		if direct.is_empty() or not luna_door.addresses.target_at(screen).is_empty() or _showcase_tool_at(screen)==LunaDoor.ID:return "DOOR_ENTER"
+	if not direct.is_empty():return direct
+	if held:
+		match tool:
+			"remote":return "REMOTE_FREE"
+			"scanner","laptop":return "TARGET_TOOL"
+			"stamp":return "SELF_HOLD" if not is_instance_valid(_preview_body(screen)) else "TARGET_TOOL"
+			"tamagotchi":return "CAPSULE"
+			"luna-door":return "DOOR_PLACE"
+			"flute":return "FLUTE"
+			"compass":return "COMPASS"
+			"camera":return "CAMERA"
+			"time-button":return "TIME"
+	if not module_runtime.directed.active_id(actor).is_empty():return "ABILITY"
+	if pointed:
+		var body:=_body_at_screen(screen)
+		if is_instance_valid(body) and not supports_pocket_fauna(body.record.category):return "PICK_ITEM"
+	if held and tool=="wand":return "SELF_HOLD"
+	return ""
+
+
+func _perform_interaction(screen:Vector2,together:=false)->bool:
+	if not is_instance_valid(actor) or not _drag_id.is_empty() or hud.catalog_open or _pane_motion.dragging:return false
+	var tool:String=hud.active_tool()
+	var allow_air:=tool=="compass" or (tool=="time-button" and utility_artifacts.time_direction=="REWIND")
+	if not _can_use_scene_controls(allow_air) and not actor.is_attached() and not actor.has_passenger():return false
+	match _interaction_context(screen):
+		"POCKET":
+			if is_instance_valid(reflected_cast) and reflected_cast.begin_potion_hold():return true
+			return _apply_active(screen,true)
+		"ABILITY":return module_runtime.directed.request_player(screen)
+		"PICK_TOOL":return _pick_pointed_tool(screen)
+		"PICK_ITEM":
+			var body:=_body_at_screen(screen)
+			if not is_instance_valid(body) or not _bag_body_reachable(body):return false
+			for i in backpack.items.size():
+				if backpack.items[i].is_empty() and backpack.slot_solid(i):return _store_pocket_body(body,i)
+			return false
+		"TARGET_TOOL":return _apply_targeted_tool(screen)
+		"CAPSULE":return utility_artifacts.capsule.use(screen)
+		"CONSOLE":return ancient_console.try_open()
+		"ADDRESS":return luna_door.addresses.use(luna_door.addresses.nearest())
+		"RIFT":return rift.interact_head_dip()
+		"GATE":return _use_authored_spatial_gate()
+		"LAKE":return duplication_lake.interact(together)
+		"DOOR_ENTER":return luna_door.enter()
+		"DOOR_PLACE":return luna_door.place_from_cursor(screen)
+		"FLUTE":return flute.begin_interaction()
+		"COMPASS":return utility_artifacts.cycle_compass()
+		"CAMERA":return utility_artifacts.toggle_camera()
+		"TIME":return utility_artifacts.press_time_button()
+		"SELF_HOLD":return _start_self_hold(screen)
+		"REMOTE_FREE":return is_instance_valid(remote) and remote._free_aim(screen) and remote.randomize_target(actor)
+	return false
+
+
+func _apply_targeted_tool(point:Vector2)->bool:
+	var body:=_preview_body(point)
+	if not is_instance_valid(body):return false
+	match hud.active_tool():
+		"scanner":return utility_artifacts.open_scanner(body)
+		"stamp":return utility_artifacts.reality_stamp.apply(body)
+		"remote":return remote.open_target(point)
+		"laptop":return notebook.open_host(point)
+	return false
+
+
+func _hack_at(point:Vector2)->bool:
+	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls():return false
+	# Every existing reachable target keeps its independent permission checks.
+	if _open_bag_hud_target(point):return true
+	if _open_time_target("CLOCK",point):return true
+	var ground_tool:=_showcase_tool_at(point)
+	var time_targets:Dictionary={"hourglass":"HOURGLASS","time-button":"TIME_BUTTON","gravity-gun":"GRAVITY_GUN","compass":"GRAVITY_COMPASS","camera":"CAMERA"}
+	if time_targets.has(ground_tool):
+		return _open_time_target(time_targets[ground_tool],point)
+	if is_instance_valid(luna_door):
+		var id:=luna_door.addresses.target_at(point)
+		if not id.is_empty():return _open_address_target(id,point)
+	if is_instance_valid(duplication_lake) and not duplication_lake.other_at(point).is_empty():
+		return duplication_lake.start_other_hold(point)
+	if _open_meta_target(point):return true
+	return _open_ordinary_item(point)
+
+
 func _use_equipped_tool(screen: Vector2) -> bool:
-	var rewind_air:=hud.active_tool()=="compass" or (is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND")
-	if not _can_use_scene_controls(rewind_air) or not _drag_id.is_empty() or not screen.is_finite():
-		return false
-	if is_instance_valid(luna_door) and hud.active_tool() == LunaDoor.ID:
-		return luna_door.place_from_cursor(screen) if luna_door.held() else luna_door.enter()
-	if hud.active_tool() == "tamagotchi" and is_instance_valid(utility_artifacts):
-		return utility_artifacts.capsule.use(screen)
-	if hud.active_tool() in ["scanner","stamp"]:
-		return _click_edit(screen)
-	if hud.active_tool() == "tamagotchi-care":
-		return false
-	if is_instance_valid(utility_artifacts) and (utility_artifacts.press_time_button() 			or utility_artifacts.toggle_camera() or utility_artifacts.cycle_compass() or utility_artifacts.pull_item(screen)):
-		return true
-	if hud.active_tool() == "wand" and hud.hit(screen)!="":
-		# The pointer often still rests over the spell slot after selection.
+	# Q is the wand's cast. Remote's preexisting quick secondary color
+	# action is routed by its own controller, never a fallback after a cast.
+	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls() or not _drag_id.is_empty() or not screen.is_finite():return false
+	if hud.hit(screen)!="":
 		screen = luna_screen() + moon.locomotion_heading()*90.0
 	return request_cast_at(screen)
 
@@ -3343,11 +3440,23 @@ func _can_use_scene_controls(allow_air: bool = false) -> bool:
 		and (not is_instance_valid(utility_artifacts) or not utility_artifacts.has_window())
 
 
-func _use_authored_spatial_gate()->bool:
-	if not is_instance_valid(actor):return false
-	if actor.is_attached() or actor.has_passenger():
-		return preload("res://scripts/meadows/meadow_travel.gd").use_attached_gate(self)
-	if not _can_use_scene_controls() or hud.bag_open or not _drag_id.is_empty():return false
+func _attached_gate_candidate()->Dictionary:
+	var root:EntityBody=preload("res://scripts/meadows/meadow_travel.gd").physical_root(self,actor)
+	if not is_instance_valid(root):return {}
+	var height:float=root.motion.elevation
+	var gate:Dictionary=spatial.gate_near(root.location_id,root.position,85.,height)
+	if not gate.is_empty():return gate
+	var best:=85.
+	for candidate:Dictionary in spatial.gates_for(root.location_id):
+		var gap:float=root.position.distance_to(candidate.point)
+		if gap<best and is_equal_approx(root.motion.walk_height(root.position,candidate.point,root.surfaces),float(candidate.height)):
+			gate=candidate
+			best=gap
+	return gate
+
+
+func _authored_gate_candidate()->Dictionary:
+	if not is_instance_valid(actor):return {}
 	var height:float=actor.motion.elevation
 	var gate:Dictionary=spatial.gate_near(actor.location_id,actor.position,85.0,height)
 	if gate.is_empty() and not spatial.regions.get(actor.location_id,{}).get("ramps",[]).is_empty():
@@ -3357,7 +3466,18 @@ func _use_authored_spatial_gate()->bool:
 			if gap<best and is_equal_approx(actor.motion.walk_height(actor.position,candidate.point,_decks),float(candidate.height)):
 				gate=candidate
 				best=gap
-	if gate.is_empty() or gate.door in [DuplicationLake.GATE_TO_LAKE,DuplicationLake.GATE_TO_MEADOW]:return false
+	if gate.is_empty() or gate.door in [DuplicationLake.GATE_TO_LAKE,DuplicationLake.GATE_TO_MEADOW]:return {}
+	return gate
+
+
+func _use_authored_spatial_gate()->bool:
+	if not is_instance_valid(actor):return false
+	if actor.is_attached() or actor.has_passenger():
+		return preload("res://scripts/meadows/meadow_travel.gd").use_attached_gate(self)
+	if not _can_use_scene_controls() or hud.bag_open or not _drag_id.is_empty():return false
+	var gate:=_authored_gate_candidate()
+	if gate.is_empty():return false
+	var height:float=actor.motion.elevation
 	# Reach the actual threshold by a continuous physical support. A
 	# nearby opening across a gap, through a wall or one floor above
 	# cannot be used simply because the projected pixels are close.
@@ -3865,16 +3985,16 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
 		_finish_tool_preview_drag(_drag_id.trim_prefix(DRAG_PREVIEW_PREFIX), event.position, moved)
 	elif not moved and hud.dragged_item.is_empty() and _drag_slot<0:
-		var candidate:=_pocket_body(_drag_id)
-		if is_instance_valid(candidate) and supports_pocket_fauna(candidate.record.category) and _pocket_fauna_reachable(candidate) and _hack_pick_rect(candidate).has_point(event.position):
-			_clear_bag_drag()
-			_open_ordinary_body(candidate)
-			return true
+		_clear_bag_drag()
+		_try_click_move(event.position)
+		return true
 	elif moved or not hud.dragged_item.is_empty():
 		_restore_drag_selection()
 		if hud.bag_open and _can_use_scene_controls():
 			_finish_bag_drag(event.position)
+	var floor_tap:=not moved and _drag_slot<0 and hud.dragged_item.is_empty()
 	_clear_bag_drag()
+	if floor_tap:_try_click_move(event.position)
 	return true
 
 
@@ -4088,17 +4208,6 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 	if not tool_showcase_enabled or not _can_use_scene_controls(rewind_tap):
 		return
 	if _drag_slot >= 0:
-		if id == "time-button" and not moved and hit == "WAND_SLOT":
-			var is_tap := _tool_press_age < TOOL_DRAG_HOLD
-			_clear_bag_drag()
-			if is_tap and is_instance_valid(utility_artifacts):
-				utility_artifacts.press_time_button()
-			else:
-				# A stationary hold opens the usual tool selector; a held drag
-				# still transfers the physical item to the world.
-				hud.mouse_down(screen)
-				hud.mouse_up(screen)
-			return
 		if _finish_tool_tap(screen,hit) or not moved or not hit.is_empty():
 			return
 		var at:=_tool_floor_address(id,screen)
@@ -4107,20 +4216,7 @@ func _finish_tool_preview_drag(id: String, screen: Vector2, moved: bool) -> void
 		return
 	if not _showcase_ground.has(id):
 		return
-	if not moved:
-		if id == "hourglass":
-			_open_time_target("HOURGLASS",screen)
-		elif id=="time-button":
-			_open_time_target("TIME_BUTTON",screen)
-		elif id=="gravity-gun":
-			_open_time_target("GRAVITY_GUN",screen)
-		elif id=="compass":
-			_open_time_target("GRAVITY_COMPASS",screen)
-		elif id=="camera":
-			_open_time_target("CAMERA",screen)
-		elif id == LunaDoor.ID and is_instance_valid(luna_door):
-			if not _open_address_target(luna_door.addresses.ROOT,screen):luna_door.enter()
-		return
+	if not moved:return
 	var item: Dictionary = _showcase_ground[id]
 	if not item["drop"].grounded or not _ground_tool_reachable(item["point"],item["drop"].elevation):
 		return
@@ -4278,6 +4374,17 @@ func _pick_showcase_tool(id: String) -> bool:
 	return hud.activate_tool(id)
 
 
+func _store_pocket_body(body:EntityBody,destination:int)->bool:
+	if not is_instance_valid(body) or body.stowed or not _bag_body_reachable(body) or not backpack.slot_solid(destination) or not backpack.items[destination].is_empty():return false
+	backpack.items[destination]=body.entity_id
+	body.set_stowed(true)
+	_forget_item_portal_trace(body)
+	if not supports_pocket_fauna(body.record.category) and is_instance_valid(notebook):notebook.on_item_picked_up(body)
+	hud.slot_selected=destination
+	_refresh_bag()
+	return true
+
+
 func _finish_bag_drag(screen: Vector2) -> void:
 	var body := _pocket_body(_drag_id)
 	if not is_instance_valid(body):
@@ -4291,11 +4398,7 @@ func _finish_bag_drag(screen: Vector2) -> void:
 			backpack.items[destination] = _drag_id
 			backpack.items[_drag_slot] = occupant
 		elif _drag_slot == -1 and backpack.items[destination].is_empty() and _bag_body_reachable(body):
-			backpack.items[destination] = _drag_id
-			body.set_stowed(true)
-			_forget_item_portal_trace(body)
-			if not supports_pocket_fauna(body.record.category) and is_instance_valid(notebook):
-				notebook.on_item_picked_up(body)
+			if not _store_pocket_body(body,destination):return
 		else:
 			return
 		hud.slot_selected = destination

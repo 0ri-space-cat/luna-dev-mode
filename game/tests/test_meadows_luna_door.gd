@@ -58,12 +58,12 @@ func _test():
 	await _frames(4)
 	assert(world.hud.activate_tool(Door.ID))
 	# Out-of-range placement and a click on Luna are no-ops.
-	_click(_screen(Vector2(1100,400)))
+	_interact_at(_screen(Vector2(1100,400)))
 	assert(world.tool_is_carried(Door.ID))
-	_click(_screen(anchor))
+	_interact_at(_screen(anchor))
 	assert(world.tool_is_carried(Door.ID))
 	var point:=Vector2(668,455)
-	_click(_screen(point))
+	_interact_at(_screen(point))
 	assert(not world.tool_is_carried(Door.ID) and world._showcase_ground.size()==1)
 	var appearance=world._showcase_ground[Door.ID]["appearance"]
 	assert(not appearance.ready_to_use() and not door.near_home())
@@ -108,9 +108,9 @@ func _test():
 	await process_frame
 	assert(not paused and door.phase==Door.Phase.IN_ROOM)
 	var before:Vector2=actor.position
-	world.set_test_input(Vector2.RIGHT)
-	await _frames(40)
-	world.set_test_input(Vector2.ZERO)
+	_click(_screen(door.RETURN_DOOR-Vector2(12,0)))
+	assert(world.click_walk.active)
+	await _frames(80)
 	await _frames(3)
 	assert(actor.position.x>before.x+25 and door.near_exit())
 	assert(fox.position==exterior and world.world_clock.minute_of_day()==time)
@@ -120,7 +120,7 @@ func _test():
 	await _frames(70)
 	assert(actor.motion.grounded)
 	# A real click on the far endpoint (not a HUD button) returns.
-	_click(door._room_door.get_global_transform_with_canvas().origin)
+	_key(KEY_E)
 	assert(door.phase==Door.Phase.RETURNING)
 	await _frames(40)
 	assert(not door.running() and not door.in_room and world.hud.visible)
@@ -136,11 +136,11 @@ func _test():
 	assert(world._showcase_ground[Door.ID]["node"]==node)
 	assert(world._showcase_ground[Door.ID]["point"].distance_to(relocated)<.5)
 	assert(world.hud.activate_tool("camera"))
-	_key(KEY_Q)
+	_interact_at(world.hud.tool_center())
 	assert(world.utility_artifacts.camera_locked)
 	var original_camera: Vector2=world.cam.position
 	assert(actor.set_parameter("size",1.4))
-	_click(icon.get_global_transform_with_canvas().origin)
+	_interact_at(icon.get_global_transform_with_canvas().origin)
 	await _frames(40)
 	assert(door.phase==Door.Phase.IN_ROOM)
 	assert(is_equal_approx(float(actor.get_parameter("size")),1.4))
@@ -158,3 +158,9 @@ func _test():
 	world.queue_free()
 	await process_frame
 	quit()
+
+func _interact_at(screen:Vector2)->void:
+	var event:=InputEventMouseMotion.new()
+	event.position=screen
+	world._input(event)
+	_key(KEY_E)
