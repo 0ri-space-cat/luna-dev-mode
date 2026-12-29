@@ -103,6 +103,10 @@ func _test() -> void:
 	assert(luna.get_parameter("health") == hp-30 and meadow.fire.clock < 0.0)
 	var use_point: Vector2 = canvas * (luna.position + Vector2(80,0))
 	_click(use_point)
+	assert(potion.get_parameter("portions") == 2 and luna.get_parameter("health") == hp-30,
+		"World click walks; it must not drink a selected potion.")
+	_key(KEY_E)
+	_key(KEY_E,false,false)
 	assert(potion.get_parameter("portions") == 1 and luna.get_parameter("health") == hp-5)
 	assert(potion.set_parameter("portions",0))
 	_key(KEY_E)

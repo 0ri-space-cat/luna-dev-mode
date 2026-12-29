@@ -5,6 +5,18 @@ const SmallArt = preload("res://scripts/meadows/meadow_small_art.gd")
 const Icons = preload("res://scripts/meadows/yuki_icons.gd")
 const FOX := "MEADOWS_FOX"
 
+func hack(meadow:Node,body:Node)->void:
+	var aim:=InputEventMouseMotion.new()
+	aim.position=meadow._hack_pick_rect(body).get_center()
+	meadow._input(aim)
+	for down:bool in [true,false]:
+		var event:=InputEventKey.new()
+		event.keycode=KEY_Z
+		event.physical_keycode=KEY_Z
+		event.pressed=down
+		meadow._input(event)
+
+
 func _initialize() -> void:
 	call_deferred("_test")
 
@@ -31,11 +43,7 @@ func _test() -> void:
 	actor.motion.reset_on_surface(actor.position,0.0)
 	meadow.moon.direction = &"east"
 	fox.take_nonlethal_damage(30)
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(not meadow.editor.entries.has("Облик") and not meadow.editor._tab_tiles.has("Облик"))
 	assert(meadow.editor._slot_tabs == ["Общее","Физика","Разум","Поведение","Отношения"])
@@ -85,8 +93,7 @@ func _test() -> void:
 	meadow.editor.controls["max_health"].value = 150
 	assert(meadow.commit_target("HEALTH",meadow.editor.pending))
 	assert(meadow.vitals()[0] == 75 and meadow.max_vitals()[0] == 150)
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	assert(meadow._target == FOX)
 	var editor = meadow.editor
 	editor.show_tab("Поведение")
@@ -104,8 +111,7 @@ func _test() -> void:
 	assert(meadow.commit_target(FOX,editor.pending))
 	assert(fox.get_parameter("behavior_mode") == "FOLLOW" and fox.get_parameter("target_group") == "FRIDGE")
 	assert(fox.set_parameter("behavior_mode","WANDER") and fox.set_parameter("target_group","LUNA"))
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	editor.show_tab("Отношения")
 	assert(editor.list.has_node("Relation_LUNA") and editor.list.has_node("Relation_fox"))
 	for key: String in ["LUNA","fox"]:
@@ -151,8 +157,7 @@ func _test() -> void:
 	turtle.position = fox.position + Vector2(55,0)
 	turtle.brain.direction_for(turtle,meadow.entities,0.0)
 	assert(fox._social_directive().get("mode") == "GUARD")
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	assert(meadow._target == FOX)
 	editor.show_tab("Отношения")
 	editor.list.get_node("Relation_LUNA/RelationRemove").pressed.emit()

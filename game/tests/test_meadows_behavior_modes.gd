@@ -3,6 +3,18 @@ extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 const FOX := "MEADOWS_FOX"
 
+func hack(meadow:Node,body:Node)->void:
+	var aim:=InputEventMouseMotion.new()
+	aim.position=meadow._hack_pick_rect(body).get_center()
+	meadow._input(aim)
+	for down:bool in [true,false]:
+		var event:=InputEventKey.new()
+		event.keycode=KEY_Z
+		event.physical_keycode=KEY_Z
+		event.pressed=down
+		meadow._input(event)
+
+
 func _initialize() -> void:
 	call_deferred("_test")
 
@@ -24,17 +36,12 @@ func _test() -> void:
 	var start := Vector2(746, 149)
 	_place(fox, start)
 	_place(actor, start + Vector2(0, 58))
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(meadow.commit_target(FOX, {"behavior_mode":"IDLE"}))
 	for i: int in 70: await physics_frame
 	assert(fox.position.distance_to(start) < 1.0, "IDLE must stay put")
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(meadow.commit_target(FOX, {"behavior_mode":"FLEE","target_group":"LUNA"}))
 	for i: int in 100: await physics_frame
@@ -53,8 +60,7 @@ func _test() -> void:
 	_place(turtle, start + Vector2(0, 60))
 	assert(turtle.set_parameter("behavior_mode", "IDLE"))
 	_place(actor, start + Vector2(-48, 0))
-	click.position = meadow._hack_pick_rect(fox).get_center()
-	meadow._input(click)
+	hack(meadow,fox)
 	assert(meadow._target == FOX and meadow.editor.visible)
 	assert(meadow.commit_target(FOX, {"behavior_mode":"AUTO","relationship_cards":{"turtle":"AFRAID"}}))
 	for i: int in 10: await physics_frame

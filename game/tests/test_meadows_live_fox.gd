@@ -97,11 +97,10 @@ func _test() -> void:
 	scene.actor.position = fox.position - Vector2(26,0)
 	scene.actor.motion.reset_on_surface(scene.actor.position,0.0)
 	scene.moon.direction = &"east"
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = scene._hack_pick_rect(fox).get_center()
-	scene._input(click)
+	var aim := InputEventMouseMotion.new()
+	aim.position = scene._hack_pick_rect(fox).get_center()
+	scene._input(aim)
+	_key(scene,KEY_Z)
 	assert(scene.editor.visible and scene._target == "MEADOWS_FOX")
 	assert(fox.can_edit_parameter("run_up_distance") and fox.can_edit_parameter("pounce_power"))
 	assert(not scene.commit_target("MEADOWS_FOX",{"pounce_power":.8}))
@@ -167,7 +166,7 @@ func _test() -> void:
 	assert(not scene.actor.has_passenger() and not fox.is_attached())
 	await _grounded(fox)
 	assert(scene.entities.get_entity("MEADOWS_FOX") == fox and scene.map_points()["MEADOWS_FOX"]["position"] == fox.position)
-	print("MEADOWS LIVE FOX OK — sniff, gait, blink, tail, physical pounce, TAB common fields, E ride/steer/release, F right-hand carry/release")
+	print("MEADOWS LIVE FOX OK — sniff, gait, blink, tail, physical pounce, Z common fields, R ride/steer/release, F right-hand carry/release")
 	scene.queue_free()
 	await process_frame
 	quit(0)
