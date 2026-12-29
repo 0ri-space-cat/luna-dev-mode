@@ -52,7 +52,7 @@ func _test():
 	var visual=w.moon
 	var anchor:Vector2=actor.position
 	var initial_scale:Vector2=visual.get_global_transform_with_canvas().get_scale()
-	_aim_action(s.game_rect().position+w.luna_screen(),KEY_Z)
+	_aim_action(s.game_rect().position+w.luna_screen(),KEY_H)
 	await frames(4)
 	assert(w._target=="PLAYER_CURSOR")
 	assert(w.commit_target("PLAYER_CURSOR",{"WINDOW_LIMIT":false}))
@@ -77,7 +77,14 @@ func _test():
 	await frames(65)
 	assert(s.outside and visual.position.distance_to(at)>12.0 and actor.position==anchor)
 	assert(w.world_clock._day_minute>t and w._water_seconds>water)
+	var modifier:=InputEventKey.new()
+	modifier.keycode=KEY_SHIFT
+	modifier.physical_keycode=KEY_SHIFT
+	modifier.pressed=true
+	root.push_input(modifier,true)
 	key(KEY_Q)
+	modifier.pressed=false
+	root.push_input(modifier,true)
 	key(KEY_SPACE)
 	click(s.game_rect().position+Vector2(100,120))
 	await frames(4)

@@ -49,7 +49,7 @@ func _test():
 	_mouse(desktop.tabs[2].get_global_rect().get_center())
 	await _frames(2)
 	assert(not desktop.is_menu_open())
-	_aim_action(shell.game_rect().position+w.luna_screen(),KEY_Z)
+	_aim_action(shell.game_rect().position+w.luna_screen(),KEY_H)
 	await _frames(3)
 	assert(w._target=="PLAYER_CURSOR" and w.editor.visible)
 	assert(w.commit_target("PLAYER_CURSOR",{"WINDOW_LIMIT":false}))

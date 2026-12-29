@@ -39,8 +39,8 @@ func open_body(body:Node)->void:
 	ev.position=w._hack_pick_rect(body).get_center()
 	w._input(ev)
 	var hack:=InputEventKey.new()
-	hack.keycode=KEY_Z
-	hack.physical_keycode=KEY_Z
+	hack.keycode=KEY_H
+	hack.physical_keycode=KEY_H
 	hack.pressed=true
 	w._input(hack)
 	assert(w.editor.visible and w._target==body.entity_id)

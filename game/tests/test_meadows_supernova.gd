@@ -43,7 +43,9 @@ func settle():
 	await frames(.15)
 func cast(point:Vector2):
 	motion(screen(point))
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 func has_warning(node:Node)->bool:
 	if node is Label and node.has_meta("warning_notice") and node.text=="Нестабильное заклинание.\nРекомендуем не включать до отладки.":return true
 	for child:Node in node.get_children():
@@ -101,7 +103,7 @@ func _test():
 	await frames(.2)
 	assert(w.wand_pair.duplicate!=null)
 	motion(screen(w.wand_pair.other().ground_position-Vector2(0,5)))
-	tap(KEY_Z)
+	tap(KEY_H)
 	assert(w.editor.visible and w._target==Pair.DUPLICATE)
 	w.editor.show_tab("Заклинания")
 	assert(has_warning(w.editor),"actual warning row has the approved text and no editable value")
@@ -149,7 +151,9 @@ func _test():
 	var fox_hp:int=fox.get_parameter("health")
 	var turtle_hp:int=turtle.get_parameter("health")
 	motion(w.hud.tool_center())
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(is_equal_approx(w.mana,stock-24.) and w.magic.cooldowns[10]>1.9)
 	assert(recovery.reserved_work==recovery.NOVA_WORK and not recovery.warning() and not recovery.busy())
 	assert(fox._impulse_velocity.is_zero_approx() and turtle._impulse_velocity.x< -10.,str(["wall",fox._impulse_velocity,turtle._impulse_velocity]))
@@ -158,7 +162,9 @@ func _test():
 	w._walls.erase(wall)
 	# Cooldown is actual caster-wide state; failed quick repeat consumes nothing.
 	stock=w.mana
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(is_equal_approx(w.mana,stock) and recovery.reserved_work==recovery.NOVA_WORK)
 	var snapshot:Dictionary=Profile.make(w)
 	assert(snapshot.script_recovery.reserved_work==recovery.NOVA_WORK)
@@ -182,7 +188,9 @@ func _test():
 	var mark:Dictionary=w.world_history.selection(.05)
 	assert(not mark.is_empty() and mark.state.script_recovery.serial==0)
 	stock=w.mana
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(is_equal_approx(w.mana,stock-24.) and recovery.warning() and not recovery.busy(),str(["second",recovery.reserved_work,w.magic.cooldowns[10],w.mana]))
 	assert(fox._impulse_velocity.x>10. and turtle._impulse_velocity.x< -10.)
 	await frames(2.02)
@@ -198,7 +206,9 @@ func _test():
 	var before_bag:Array=w.backpack.items.duplicate()
 	var checkpoint:Vector2=luna.position
 	var world_minute:float=w.world_clock._day_minute
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(recovery.busy() and recovery.serial==1 and recovery.history.back().source=="SUPERNOVA",str(["third",recovery.reserved_work,w.magic.cooldowns[10],recovery.history]))
 	assert(recovery.history.back().cost>512 and recovery.history.back().scripts==0 and recovery.reserved_work==0.)
 	assert(is_equal_approx(w.mana,stock) and w.magic.cooldowns[10]==0. and fox._impulse_velocity.is_zero_approx() and turtle._impulse_velocity.is_zero_approx())
@@ -228,7 +238,9 @@ func _test():
 	await settle()
 	w.mana=100.
 	stock=w.mana
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(is_equal_approx(w.mana,stock-24.) and recovery.reserved_work==recovery.NOVA_WORK and not recovery.busy())
 	var runs:int=w.notebook.runs
 	for entry in w.notebook.installed.values():

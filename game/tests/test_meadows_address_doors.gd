@@ -24,7 +24,7 @@ func click_art(id:String):
 	var art:Sprite2D=links.visual_for(id)
 	assert(is_instance_valid(art))
 	aim(outer(art.get_global_transform_with_canvas().origin))
-	press(KEY_Z)
+	press(KEY_H)
 
 func open_address(id:String):
 	assert(w.hud.activate_tool("wand"))

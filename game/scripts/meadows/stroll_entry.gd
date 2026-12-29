@@ -403,6 +403,9 @@ func _tree_contact_shadow() -> Texture2D:
 			im.set_pixel(x, y, Color(0.21, 0.26, 0.08, ambient + contact))
 	return ImageTexture.create_from_image(im)
 
+func _manual_run_requested() -> bool:
+	return Input.is_physical_key_pressed(KEY_SHIFT)
+
 func _physics_process(dt: float) -> void:
 	# Outside the virtual frame the same visual belongs to the desktop.
 	# Do not sample player keys or update the parked actor/cel.
@@ -412,7 +415,7 @@ func _physics_process(dt: float) -> void:
 		_prev = actor.position
 		var movement := _route_input if _driven else _keyboard_movement()
 		movement = movement.limit_length()
-		var sprint_requested := _route_run if _driven else Input.is_physical_key_pressed(KEY_SHIFT)
+		var sprint_requested := _route_run if _driven else _manual_run_requested()
 		var player_dt := _actor_delta(dt)
 		var run := _can_sprint_this_tick(sprint_requested, player_dt)
 		# A short first step for direct input. Keep authored routes and

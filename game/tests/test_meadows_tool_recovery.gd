@@ -123,7 +123,14 @@ func _trial(id: String, other: String) -> void:
 	_click(point)
 	if id == "wand":
 		assert(scene.fire.clock < 0.0)
+		var modifier:=InputEventKey.new()
+		modifier.keycode=KEY_SHIFT
+		modifier.physical_keycode=KEY_SHIFT
+		modifier.pressed=true
+		root.push_input(modifier,true)
 		_key(KEY_Q)
+		modifier.pressed=false
+		root.push_input(modifier,true)
 	else:_key(KEY_E)
 	print("Potion=",hud.items[0]," cast=",scene.fire.clock," camera=",scene.utility_artifacts.camera_locked)
 	assert(hud.active_tool() == id and hud.slot_selected == -1 and hud.items[0] == "HEALTH_POTION")

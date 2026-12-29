@@ -81,7 +81,14 @@ func _test() -> void:
 			_mouse(outside,true)
 			_mouse(outside,false)
 			assert(scene.fire.clock < 0.0)
+			var modifier_1:=InputEventKey.new()
+			modifier_1.keycode=KEY_SHIFT
+			modifier_1.physical_keycode=KEY_SHIFT
+			modifier_1.pressed=true
+			root.push_input(modifier_1,true)
 			_key(KEY_Q)
+			modifier_1.pressed=false
+			root.push_input(modifier_1,true)
 			assert(scene.fire.clock >= 0.0)
 			scene.fire.cancel_windup()
 	print("Map interruption OK")
@@ -91,7 +98,14 @@ func _test() -> void:
 	assert(not hud.wheel_open and not hud.tool_down and hud.active_tool() == "wand" and scene.fire.clock < 0.0)
 	# Dragging off the slot now drops the wand. Recover it before testing Q.
 	assert(not scene.tool_is_carried("wand"))
+	var modifier_2:=InputEventKey.new()
+	modifier_2.keycode=KEY_SHIFT
+	modifier_2.physical_keycode=KEY_SHIFT
+	modifier_2.pressed=true
+	root.push_input(modifier_2,true)
 	_key(KEY_Q)
+	modifier_2.pressed=false
+	root.push_input(modifier_2,true)
 	assert(scene.fire.clock < 0.0)
 	for i in 50:
 		await physics_frame
@@ -103,7 +117,14 @@ func _test() -> void:
 	_mouse(outside,true)
 	_mouse(outside,false)
 	assert(scene.fire.clock < 0.0)
+	var modifier_3:=InputEventKey.new()
+	modifier_3.keycode=KEY_SHIFT
+	modifier_3.physical_keycode=KEY_SHIFT
+	modifier_3.pressed=true
+	root.push_input(modifier_3,true)
 	_key(KEY_Q)
+	modifier_3.pressed=false
+	root.push_input(modifier_3,true)
 	assert(scene.fire.clock >= 0.0)
 	scene.fire.cancel_windup()
 	_mouse(tool,true)

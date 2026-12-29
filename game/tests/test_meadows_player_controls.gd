@@ -317,7 +317,14 @@ func _test():
 	key(KEY_TAB)
 	assert(not hud.wheel_open)
 	key(KEY_2)
+	var modifier:=InputEventKey.new()
+	modifier.keycode=KEY_SHIFT
+	modifier.physical_keycode=KEY_SHIFT
+	modifier.pressed=true
+	root.push_input(modifier,true)
 	key(KEY_Q)
+	modifier.pressed=false
+	root.push_input(modifier,true)
 	assert(world.fire.clock>=0.)
 	print("PASS F6 player controls ",root.size," @",hz)
 	quit()

@@ -50,7 +50,7 @@ func _test():
 	press(KEY_M)
 	assert(not h.map_large)
 	# Unlock through the actual editor, not a test permission flag.
-	_aim_action(foot(),KEY_Z)
+	_aim_action(foot(),KEY_H)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")

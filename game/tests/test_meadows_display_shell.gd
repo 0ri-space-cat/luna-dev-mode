@@ -61,7 +61,7 @@ func _test() -> void:
 	assert(world._aim_pointer.distance_to(local) < 2.0,"Mouse must be remapped into the real subviewport")
 	assert(world.hud.activate_tool("wand"))
 	assert(world.world_hit(local) == fox.entity_id)
-	_aim_action(rect.position+local,KEY_Z)
+	_aim_action(rect.position+local,KEY_H)
 	await _frames(2)
 	assert(world._target == fox.entity_id,"Click through the viewport must open the real creature editor")
 	_key(KEY_ESCAPE)

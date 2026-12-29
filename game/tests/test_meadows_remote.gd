@@ -70,7 +70,7 @@ func _test() -> void:
 	await physics_frame
 	assert(world.hud.activate_tool("wand"))
 	_pointer(world,world._hack_pick_rect(fox).get_center())
-	_key(world,KEY_Z)
+	_key(world,KEY_H)
 	assert(world._target == fox.entity_id and world.editor.visible)
 	assert(not world.editor.entries.has("Облик"))
 	var physics: Array = world.editor.entries["Физика"]

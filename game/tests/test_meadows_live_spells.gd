@@ -51,7 +51,16 @@ func _trial(slot: int, qa: String, wall_enabled: bool = false) -> Dictionary:
 	cast.pressed = true
 	var click_plane: Vector3 = scene.fire.point_for_click(aim)
 	assert(is_equal_approx(click_plane.x,fox.position.x) and click_plane.z > 3.0)
+	var modifier:=InputEventKey.new()
+	modifier.keycode=KEY_SHIFT
+	modifier.physical_keycode=KEY_SHIFT
+	modifier.pressed=true
+	scene._input(modifier)
 	scene._input(cast)
+	cast.pressed=false
+	scene._input(cast)
+	modifier.pressed=false
+	scene._input(modifier)
 	assert(scene.fire.clock >= 0.0 and scene.fire.releases == 0)
 	var release_at := -1
 	var contact_at := -1

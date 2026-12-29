@@ -34,6 +34,8 @@ var _live_reach := INF
 var _root := Vector2.ZERO
 var _small_contact := false
 var _frozen_shell := false
+var _channel:=false
+var _channel_age:=0.0
 var _crystal_shell:=false
 var _crystal_bounds:=Rect2()
 var _shell_width := 0.0
@@ -42,6 +44,7 @@ var _shell_remaining := 0.0
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
 	element = kind
+	_channel=false
 	_frozen_shell = false
 	_crystal_shell=false
 	_live_reach = INF
@@ -113,6 +116,69 @@ func _draw_crystal_shell()->void:
 	if shine>0.0:
 		_spark(bounds.get_center()+Vector2(width*.34,-height*.23),10.0*size*shine,Color("#e9ffff",shine))
 
+func present_channel(kind:int,from:Vector2,to:Vector2,age:float)->void:
+	present(kind,from,to,0.0,1.0,-1.0)
+	_channel=true
+	_channel_age=age
+	queue_redraw()
+
+func _draw_channel()->void:
+	var span:=start.distance_to(contact)
+	if span<1.0:return
+	var age:=floorf(_channel_age*18.0)/18.0
+	var growth:=smoothstep(0.0,.13,_channel_age)
+	var basis:=_basis()
+	match element:
+		Element.FIRE:
+			# Larger overlapping tongues, a pale hot core and rolling smoke,
+			# with the silhouette carried outward instead of a static cone.
+			for i in range(10,0,-1):
+				var u:=fposmod(age*2.7+float(i)/10.0,1.0)
+				var p:=start.lerp(contact,u*growth)+basis*sin(u*TAU*1.5+i)*u*13.0
+				var radius:=(6.0+15.0*u)*growth*(1.0-smoothstep(.78,1.0,u))
+				var path:=PackedVector2Array()
+				for j in 17:
+					var a:=TAU*float(j)/17.0
+					var r:=radius*(1.0+.19*sin(a*3.0+age*12.0+i))
+					path.append(p+lane*cos(a)*r*1.75+basis*sin(a)*r)
+				_poly(path,Color("#d44e62",.86))
+				_poly(PackedVector2Array([p-lane*radius,p+basis*radius*.7,p+lane*radius*1.65,p-basis*radius*.72]),ORANGE)
+				_disc(p+lane*radius*.10,radius*.68,HONEY)
+				_disc(p-lane*radius*.18,radius*.39,WHITE_HOT)
+				if u>.66:
+					_disc(p+basis*radius*.9,radius*.40,Color("#5f596d",.33))
+		Element.BOLT:
+			# Quantised irregular facets, branching along a readable backbone.
+			var path:=PackedVector2Array([start])
+			var widths:=PackedFloat32Array([3.0*growth])
+			for i in 12:
+				var u:=float(i+1)/12.0
+				var offset:=sin(i*7.7+age*37.0)*minf(span*.07,13.0)*sin(PI*u)
+				path.append(start.lerp(contact,u*growth)+basis*offset)
+				widths.append((3.0+2.7*absf(sin(i*3.1+age*30.0)))*growth)
+			var halo:=widths.duplicate()
+			for i in halo.size():halo[i]*=2.75
+			_ribbon(path,halo,Color(BOLT_EDGE,.27))
+			_ribbon(path,widths,Color("#fff6b8",.86))
+			for i in widths.size():widths[i]*=.48
+			_ribbon(path,widths,Color("#ffffff",.98))
+			for i in [3,6,9]:
+				var p:=path[i]
+				var branch:=PackedVector2Array([p,p+lane*9.+basis*sin(i+age*22.0)*13.,p+lane*19.+basis*sin(i+age*22.0)*21.])
+				_stroke(branch,Color("#fff9d8",.8),2.0)
+		Element.ICE:
+			# Distinct ice shards travel in a widening stream; a few large
+			# faceted crystals make the cold visible against bright scenery.
+			for i in range(19,-1,-1):
+				var u:=fposmod(age*2.2+i*.113,1.0)
+				var flutter:=sin(i*4.2+age*8.)
+				var p:=start.lerp(contact,u*growth)+basis*flutter*minf(32.,span*.15)*u
+				var r:=(4.+float(i%5)*2.1)*growth*(1.0-.65*smoothstep(.76,1.,u))
+				_shard(p,lane.rotated(flutter*.29),r,[ICE_A,ICE_B,ICE_C][i%3],.90)
+				if i%4==0:_spark(p+basis*5.,r*.68,Color("#f4ffff",.72))
+		Element.WIND:
+			_wind_cone(contact,age,growth,1.0)
+
 func clear() -> void:
 	drawable = false
 	target_outline.clear()
@@ -120,6 +186,9 @@ func clear() -> void:
 
 func _draw() -> void:
 	if not drawable:return
+	if _channel:
+		_draw_channel()
+		return
 	if _crystal_shell:
 		_draw_crystal_shell()
 		return
@@ -421,24 +490,35 @@ func _electric(head: Vector2) -> void:
 	var point := outline[segment].lerp(outline[segment+1],fposmod(along,1.))
 	_spark(point,6.*life,Color(WHITE_HOT,life),.31)
 
+func _wind_cone(head:Vector2,age:float,growth:float,life:float)->void:
+	var span:=start.distance_to(head)
+	if span<1.0:return
+	var normal:=_basis()
+	# Expanding rolling gust: consecutive tapered leaves twist around the
+	# same central axis, all rooted in the wand, with no detached spirals.
+	for strand in 4:
+		var path:=PackedVector2Array()
+		var sizes:=PackedFloat32Array()
+		for i in SAMPLES:
+			var u:=float(i)/float(SAMPLES-1)
+			var width:=minf(span*.19,42.0)*u*growth
+			var wave:=sin(u*TAU*1.38-age*14.0+strand*TAU/4.0)
+			path.append(start.lerp(head,u*growth)+normal*wave*width)
+			sizes.append(maxf(.12,(1.2+10.0*u)*sin(PI*u)*life))
+		_ribbon(path,sizes,Color(MINT,.62*life))
+		for i in sizes.size():sizes[i]*=.57
+		_ribbon(path,sizes,Color(MILK,.88*life))
+	for i in 10:
+		var u:=fposmod(age*2.3+i*.193,1.0)
+		var p:=start.lerp(head,u*growth)+normal*sin(i*3.8)*minf(span*.17,35.0)*u
+		_stroke(PackedVector2Array([p-lane*(6.+10.*u),p+lane*(3.+7.*u)]),Color(MILK,.7*life*sin(PI*u)),1.6)
+
 func _wind(head: Vector2) -> void:
 	if flight<=0.0 and impact<0.0:
 		_spark(start,8.*charge,MILK)
 		return
-	var life := 1.-smoothstep(.0,.40,impact) if impact>=0.0 else 1.
-	if life>0.:
-		var span := minf(205.,start.distance_to(head))
-		for strand in 2:
-			var path := PackedVector2Array()
-			var sizes := PackedFloat32Array()
-			for i in SAMPLES:
-				var u := float(i)/float(SAMPLES-1)
-				var wave := sin(u*TAU*1.28 + flight*8.+strand*PI)
-				path.append(head-lane*(u*span)+_basis()*wave*42.*sin(PI*u))
-				sizes.append(maxf(.5,17.*pow(maxf(0.,sin(PI*u)),.85)*life))
-			_ribbon(path,sizes,Color(MINT,.58*life))
-			for i in sizes.size():sizes[i]*=.50
-			_ribbon(path,sizes,Color(MILK,.88*life))
+	var life:=1.-smoothstep(.0,.40,impact) if impact>=0.0 else 1.
+	if life>0.0:_wind_cone(head,maxf(0.0,impact),1.0,life)
 
 func _breeze(head:Vector2)->void:
 	var life:=1.0-smoothstep(.06,.40,impact)

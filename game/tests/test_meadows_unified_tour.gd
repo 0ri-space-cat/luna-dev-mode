@@ -214,7 +214,7 @@ func _tour() -> void:
 
 	_beat("выделение лисички, редактор и пауза мира")
 	await _near_fox(26.0)
-	_aim_action(scene._hack_pick_rect(fox).get_center(),KEY_Z)
+	_aim_action(scene._hack_pick_rect(fox).get_center(),KEY_H)
 	assert(scene.editor.visible and scene._target=="MEADOWS_FOX")
 	var old_water: int = scene._fall_frames[0].frame
 	await _frames(50)
@@ -262,7 +262,14 @@ func _tour() -> void:
 		var p := _screen(fox.position-Vector2(0,39))
 		assert(hud.hit(p).is_empty())
 		_motion(p)
+		var modifier:=InputEventKey.new()
+		modifier.keycode=KEY_SHIFT
+		modifier.physical_keycode=KEY_SHIFT
+		modifier.pressed=true
+		scene._input(modifier)
 		_key(KEY_Q)
+		modifier.pressed=false
+		scene._input(modifier)
 		assert(scene.fire.clock>=0.0, "cast rejected: %s distance %.1f"%[slot,scene.actor.position.distance_to(fox.position)])
 		await _frames(58)
 		if slot==3:

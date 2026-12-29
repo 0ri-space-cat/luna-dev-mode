@@ -58,7 +58,7 @@ func _test():
 	if w.editor.visible:press(KEY_ESCAPE)
 	if w.hud.bag_open:press(KEY_I)
 	await frames(3)
-	_aim_action(foot(),KEY_Z)
+	_aim_action(foot(),KEY_H)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")
@@ -67,7 +67,7 @@ func _test():
 	await frames(3)
 	assert(w.hud.bag_open)
 	# A tap still opens the original editor despite the new drag gesture.
-	_aim_action(creature_point(fox),KEY_Z)
+	_aim_action(creature_point(fox),KEY_H)
 	await frames(2)
 	assert(w._target==fox.entity_id)
 	press(KEY_ESCAPE)
@@ -124,7 +124,7 @@ func _test():
 	# to the new dry support and keeps the original birth/recovery identity.
 	press(KEY_I)
 	await frames(2)
-	_aim_action(foot(),KEY_Z)
+	_aim_action(foot(),KEY_H)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	await switch("WINDOW_LIMIT")

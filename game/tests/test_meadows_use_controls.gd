@@ -86,15 +86,15 @@ func _test() -> void:
 	meadow.moon.direction = &"west"
 	_key(KEY_I) # With the bag closed, clicks on loose objects edit, not drag.
 	var aimed_donut: Vector2 = meadow._hack_pick_rect(donut).get_center()
-	_aim_key(aimed_donut,KEY_Z)
+	_aim_key(aimed_donut,KEY_H)
 	assert(meadow._target == "DONUT", "Wand targeting does not require facing the object")
 	meadow.close_target()
 	meadow.projection.carried = false
 	meadow.moon.direction = &"east"
-	_aim_key(aimed_donut,KEY_Z)
+	_aim_key(aimed_donut,KEY_H)
 	assert(meadow._target.is_empty())
 	meadow.projection.carried = true
-	_aim_key(aimed_donut,KEY_Z)
+	_aim_key(aimed_donut,KEY_H)
 	assert(meadow._target == "DONUT" and meadow.editor.visible)
 	assert(not meadow.commit_target("DONUT", {"material": "WOOD"}))
 	assert(meadow.commit_target("DONUT", {"portions": 2}))

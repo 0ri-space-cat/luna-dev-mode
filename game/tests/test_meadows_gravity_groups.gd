@@ -36,10 +36,10 @@ func hack(luna:bool,creatures:bool,objects:bool)->void:
 	assert(world._showcase_tool_at(at)=="compass")
 	for rights in ["ORDINARY","PLAYFUL"]:
 		assert(world.access.set_wand_mode(rights))
-		_aim_action(at,KEY_Z)
+		_aim_action(at,KEY_H)
 		assert(world._target.is_empty() and not world.editor.visible)
 	assert(world.access.set_wand_mode("DEVELOPER"))
-	_aim_action(at,KEY_Z)
+	_aim_action(at,KEY_H)
 	assert(world._target=="GRAVITY_COMPASS" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["AFFECTS_LUNA","AFFECTS_CREATURES","AFFECTS_OBJECTS"])
 	var before:Dictionary=world.utility_artifacts.gravity_groups.duplicate()

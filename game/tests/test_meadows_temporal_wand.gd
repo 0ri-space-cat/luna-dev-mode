@@ -43,7 +43,9 @@ func settle():
 	await frames(.15)
 func cast(point:Vector2):
 	motion(screen(point))
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -75,7 +77,7 @@ func _test():
 	await frames(.2)
 	assert(w.wand_pair.duplicate!=null)
 	motion(screen(w.wand_pair.other().ground_position-Vector2(0,5)))
-	tap(KEY_Z)
+	tap(KEY_H)
 	assert(w.editor.visible and w._target==Pair.DUPLICATE)
 	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_6":true,"SPELL_POWER_6":2}))
 	assert(w.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])

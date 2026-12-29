@@ -26,7 +26,7 @@ func _footer(prefix: String) -> Button:
 
 func _open(body) -> void:
 	var point: Vector2 = meadow._hack_pick_rect(body).get_center()
-	_aim_action(point,KEY_Z)
+	_aim_action(point,KEY_H)
 	assert(meadow._target == body.entity_id and meadow.editor.visible)
 	for i in 3:
 		await process_frame

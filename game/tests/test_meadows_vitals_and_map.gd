@@ -94,7 +94,16 @@ func _test() -> void:
 	var cast := InputEventKey.new()
 	cast.keycode = KEY_Q
 	cast.pressed = true
+	var modifier:=InputEventKey.new()
+	modifier.keycode=KEY_SHIFT
+	modifier.physical_keycode=KEY_SHIFT
+	modifier.pressed=true
+	root.push_input(modifier,true)
 	root.push_input(cast,true)
+	cast.pressed=false
+	root.push_input(cast,true)
+	modifier.pressed=false
+	root.push_input(modifier,true)
 	assert(meadow.fire.clock >= 0.0)
 	for i in 28:
 		await physics_frame

@@ -184,7 +184,7 @@ func _hack_at(point:Vector2)->void:
 	var e:=InputEventMouseMotion.new()
 	e.position=point
 	world._input(e)
-	key(KEY_Z)
+	key(KEY_H)
 
 func _time_action()->void:
 	var e:=InputEventMouseMotion.new()

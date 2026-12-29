@@ -69,13 +69,7 @@ func _test():
 	e.button_index=MOUSE_BUTTON_LEFT
 	e.pressed=true
 	w._input(e)
-	assert(w._target.is_empty() and w.click_walk.active,"A regular click must walk even over a hackable creature")
-	var hack:=InputEventKey.new()
-	hack.keycode=KEY_Z
-	hack.physical_keycode=KEY_Z
-	hack.pressed=true
-	w._input(hack)
-	assert(w.editor.visible and not w.click_walk.active,"Explicit Z must interrupt movement and hack the aimed creature")
+	assert(w.editor.visible and not w.click_walk.active,"A wand click must hack the aimed creature, not walk")
 	w.close_target()
 	# A genuine physics wall in the central meadow tests the grid detour.
 	var wall:Dictionary={"bounds":Rect2(630,400,32,80),"height":250.0,"layer":1}

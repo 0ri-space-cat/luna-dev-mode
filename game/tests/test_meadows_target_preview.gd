@@ -99,8 +99,7 @@ func _test() -> void:
 	assert(meadow.hud.wheel_open and meadow._target.is_empty() and not meadow.hud.surveying)
 	_key_once(KEY_TAB)
 	_click(turtle_point)
-	assert(meadow._target.is_empty() and meadow.click_walk.active)
-	_key_once(KEY_Z)
+	assert(meadow.editor.visible and not meadow.click_walk.active)
 	assert(meadow.fire.clock < 0.0)
 	assert(meadow._target == turtle.entity_id and not contour.visible and meadow._target_preview_id.is_empty())
 	meadow.close_target()
@@ -112,7 +111,14 @@ func _test() -> void:
 	_click(empty)
 	assert(meadow._target.is_empty() and not contour.visible and not meadow.hud.surveying)
 	assert(meadow.fire.clock < 0.0, "Left click on empty grass must not cast")
+	var modifier_1:=InputEventKey.new()
+	modifier_1.keycode=KEY_SHIFT
+	modifier_1.physical_keycode=KEY_SHIFT
+	modifier_1.pressed=true
+	root.push_input(modifier_1,true)
 	_key_once(KEY_Q)
+	modifier_1.pressed=false
+	root.push_input(modifier_1,true)
 	assert(meadow.fire.clock >= 0.0, "Q casts toward empty grass without an edit target")
 	meadow.fire.cancel_windup()
 	_place(meadow.actor, Vector2(849, 505))
@@ -120,14 +126,21 @@ func _test() -> void:
 	fox_point = meadow._hack_pick_rect(fox).get_center()
 	_move(fox_point)
 	assert(not contour.visible, "A fox outside click range is not highlighted")
-	_key_once(KEY_Z)
+	_key_once(KEY_H)
 	assert(meadow._target.is_empty())
 	meadow.fire.cancel_windup()
 	_place(meadow.actor, Vector2(731, 494))
 	for i in 4: await physics_frame
 	_move(meadow._hack_pick_rect(fox).get_center())
 	assert(meadow._target_preview_id == fox.entity_id, "The aimed fox becomes selectable when Luna approaches")
+	var modifier_2:=InputEventKey.new()
+	modifier_2.keycode=KEY_SHIFT
+	modifier_2.physical_keycode=KEY_SHIFT
+	modifier_2.pressed=true
+	root.push_input(modifier_2,true)
 	_key_once(KEY_Q)
+	modifier_2.pressed=false
+	root.push_input(modifier_2,true)
 	assert(meadow._target.is_empty() and meadow.fire.clock >= 0.0, "Q casts even on a highlighted creature")
 	meadow.fire.cancel_windup()
 	# Point at somebody behind a known solid wall while others remain reachable.
@@ -138,7 +151,7 @@ func _test() -> void:
 	fox_point = meadow._hack_pick_rect(fox).get_center()
 	_move(fox_point)
 	assert(not contour.visible and meadow._target_preview_id.is_empty())
-	_key_once(KEY_Z)
+	_key_once(KEY_H)
 	assert(meadow._target.is_empty())
 	meadow.fire.cancel_windup()
 	wall.queue_free()

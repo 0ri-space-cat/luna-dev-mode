@@ -34,7 +34,16 @@ func _fire(element: int, offset: Vector2, expected: Vector2, turn_now := false) 
 	if turn_now:
 		# Reverse before the next physics tick updates the west-facing pose.
 		Input.action_press("ui_right")
+	var modifier:=InputEventKey.new()
+	modifier.keycode=KEY_SHIFT
+	modifier.physical_keycode=KEY_SHIFT
+	modifier.pressed=true
+	meadow._input(modifier)
 	meadow._input(cast)
+	cast.pressed=false
+	meadow._input(cast)
+	modifier.pressed=false
+	meadow._input(modifier)
 	if turn_now:
 		Input.action_release("ui_right")
 	assert(meadow.fire.clock >= 0.0, "Q must cast even if the pointer is close or exactly overlaps Luna.")

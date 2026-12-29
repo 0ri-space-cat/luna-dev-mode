@@ -206,4 +206,4 @@ func _aim_hack(point:Vector2)->void:
 	var move:=InputEventMouseMotion.new()
 	move.position=point
 	w._input(move)
-	key(KEY_Z)
+	key(KEY_H)

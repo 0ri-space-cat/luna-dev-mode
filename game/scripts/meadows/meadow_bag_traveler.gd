@@ -55,6 +55,7 @@ var _fall_age:=0.0
 var _fall_start:=Vector2.ZERO
 var _fall_scale:=1.0
 var _aim:=Vector2.ZERO
+var magic_held:=false
 var _drink_slot:=-1
 var _drink_hold:=-1.0
 var _potion:Portion
@@ -261,6 +262,7 @@ func cancel_drag()->void:
 	_body=null
 
 func enter(index:int,foot_screen:=Vector2.INF)->bool:
+	magic_held=false
 	if not _eligible() or index<0 or index>=w.hud.items.size() or not w.backpack.slot_solid(index) or not w.backpack.items[index].is_empty():return false
 	var actor:Node=w.actor
 	var anchor:Vector2=actor.position
@@ -496,6 +498,9 @@ func _room_input(event:InputEvent)->bool:
 		return false # the real editor owns its controls
 	if event is InputEventKey and not event.echo:
 		var key:Key=w._event_key(event)
+		if key==Controls.MAGIC:
+			magic_held=event.pressed and _can_cast()
+			return true
 		if key==Controls.ITEM:
 			if event.pressed:_begin_drink()
 			else:_throw_drink()
@@ -508,7 +513,7 @@ func _room_input(event:InputEvent)->bool:
 				w.hud.slot_selected=-1
 			return true
 		if key==Controls.TOOL:
-			_cast(_aim)
+			if magic_held:_cast(_aim)
 			return true
 		if key==Controls.HACK:
 			var rim:=screen_cell()
@@ -522,6 +527,12 @@ func _room_input(event:InputEvent)->bool:
 		return true
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		var r:=screen_cell()
+		if magic_held and r.grow(30.).has_point(event.position):
+			_cast(event.position)
+			return true
+		if r.grow(12.).has_point(event.position) and not r.grow(-r.size.x*.12).has_point(event.position):
+			_open_cell(event.position)
+			return true
 		for i in w.hud.items.size():
 			if i==active_slot:continue
 			var slot:Rect2=w.hud.slot_visual_rect(i)
@@ -535,8 +546,8 @@ func _room_input(event:InputEvent)->bool:
 
 func _open_cell(point:=Vector2.INF)->bool:
 	if not active() or w.editor.visible or _zoom_age<ZOOM_TIME or not w.backpack.slot_solid(active_slot) or _cast_busy():return false
-	# Reach remains one physical law. Z aims at the closest containing
-	# wall; Z on the actual rim uses the selected point in the magnified HUD.
+	# Reach remains one physical law. Click on the actual rim uses the
+	# selected point; the deliberate keyboard alternative finds the closest wall.
 	var at:Vector2=w.actor.position
 	var reach:float=WandPolicy.REACH_PX+w.actor.foot_radius()
 	if point.is_finite():

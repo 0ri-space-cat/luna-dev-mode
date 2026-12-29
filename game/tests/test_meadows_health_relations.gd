@@ -11,8 +11,8 @@ func hack(meadow:Node,body:Node)->void:
 	meadow._input(aim)
 	for down:bool in [true,false]:
 		var event:=InputEventKey.new()
-		event.keycode=KEY_Z
-		event.physical_keycode=KEY_Z
+		event.keycode=KEY_H
+		event.physical_keycode=KEY_H
 		event.pressed=down
 		meadow._input(event)
 

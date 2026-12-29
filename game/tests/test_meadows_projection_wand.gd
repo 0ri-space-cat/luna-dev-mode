@@ -46,7 +46,9 @@ func settle():
 	await frames(.15)
 func cast(point:Vector2):
 	motion(screen(point))
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 func _test():
 	var source:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Fixture))
 	var router:=Router.new()
@@ -87,7 +89,7 @@ func _test():
 	await frames(.2)
 	assert(w.wand_pair.duplicate!=null)
 	motion(screen(w.wand_pair.other().ground_position-Vector2(0,5)))
-	tap(KEY_Z)
+	tap(KEY_H)
 	assert(w.editor.visible and w._target==Pair.DUPLICATE)
 	assert(not w.commit_target(Pair.DUPLICATE,{"SPELL_ENABLED_8":true,"SPELL_POWER_8":8}))
 	assert(w.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
@@ -204,9 +206,11 @@ func _test():
 	# All normal tool/interaction/movement actions are routed away from
 	# the real body while the projection owns the controls.
 	tap(KEY_E)
-	tap(KEY_Z)
+	tap(KEY_H)
 	tap(KEY_1)
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	tap(KEY_SPACE)
 	tap(KEY_M)
 	tap(KEY_TAB)
@@ -243,7 +247,9 @@ func _test():
 	w.magic.cooldowns[9]=0.
 	w.mana=100.
 	motion(w.hud.tool_center())
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(w.wand_projection.phantom_active(),"self-cast does not depend on cursor target")
 	key(KEY_A,true)
 	await frames(1.0)

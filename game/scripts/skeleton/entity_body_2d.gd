@@ -1742,13 +1742,13 @@ func movement_multiplier() -> float:
 	return multiplier
 
 
-func take_nonlethal_damage(amount: int) -> void:
+func take_nonlethal_damage(amount: int, scale_by_size:=true) -> void:
 	if amount <= 0 or int(get_parameter("health")) <= 0:
 		return
 	sleep_remaining = 0.0
 	voluntary_rest=false
 	var minimum := maxi(1, int(record.registry.get_spec(record.category, "health")["min"]))
-	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - _size_scaled_damage(amount)))
+	record.set_parameter("health", maxi(minimum, int(get_parameter("health")) - (_size_scaled_damage(amount) if scale_by_size else amount)))
 
 
 func _update_thermal_tint() -> void:

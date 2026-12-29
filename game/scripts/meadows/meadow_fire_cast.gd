@@ -25,6 +25,10 @@ const SCORCH_HP := 2
 const Fauna = preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Gust = preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
+const ElementRay=preload("res://scripts/meadows/meadow_element_module.gd")
+const CHANNEL_REACH:=228.0
+const CHANNEL_MANA_PER_SECOND:=[21.0,18.0,24.0,16.0]
+const CHANNEL_PULSE:=.32
 const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
 
 class BurnCue extends Node2D:
@@ -81,6 +85,10 @@ class BurnCue extends Node2D:
 var bodies: Array[Node] = []
 var shot: Portion
 var fx := Effect.new()
+var channel_fx:=Effect.new()
+var _channel_element:=-1
+var _channel_age:=0.0
+var _channel_pulse:=0.0
 var clock := -1.0
 var element := Effect.Element.FIRE
 var _reacted := false
@@ -121,6 +129,8 @@ var _alpha_rims := {}
 func _ready() -> void:
 	fx.z_index = 3
 	add_child(fx)
+	channel_fx.z_index=3
+	add_child(channel_fx)
 	add_child(electric)
 	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
 	gust.hide()
@@ -177,6 +187,8 @@ func untrack_body(body: Node2D) -> void:
 # effect nodes without dereferencing their invalid keys. Rejected saves
 # keep the original targets and their live fire/freeze presentation.
 func clear_tracked_bodies()->void:
+	_channel_element=-1
+	channel_fx.clear()
 	supernova_gust.clear()
 	for table:Dictionary in [_cues,_alpha_rims,_frozen_cues]:
 		for cue:Variant in table.values():
@@ -203,13 +215,13 @@ func point_for_click(projected: Vector2) -> Vector3:
 	return Vector3(projected.x, projected.y, 0.0)
 
 func can_start(magic: RefCounted, mana: float) -> bool:
-	return clock < 0.0 and not is_instance_valid(shot) and _has_budget(magic, mana, magic.selected)
+	return not channel_active() and clock < 0.0 and not is_instance_valid(shot) and _has_budget(magic, mana, magic.selected)
 
 func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 	return spell_index in IMPLEMENTED and magic.selected == spell_index \
 		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(Magic.SPELLS[spell_index]["mana"])
 
-func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT, water_target:=false) -> bool:
+func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT, water_target:=false, airborne:=false) -> bool:
 	if not target.is_finite():
 		return false
 	var ray := Vector2(target.x, target.y) - origin
@@ -222,7 +234,7 @@ func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading:
 	aim_height = target.z
 	# A bare-floor pointer sets the heading, not a short fuse. Real creature
 	# clicks keep their resolved depth so that elevated and near bodies work.
-	_extended_floor = not water_target and (overlap or (is_zero_approx(aim_height) and ray.length() < MIN_FLOOR_REACH))
+	_extended_floor = not airborne and not water_target and (overlap or (is_zero_approx(aim_height) and ray.length() < MIN_FLOOR_REACH))
 	if _extended_floor:
 		aim = origin + _cast_heading * MIN_FLOOR_REACH
 		if overlap:
@@ -232,6 +244,82 @@ func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading:
 	impact_clock = -1.0
 	fx.clear()
 	return true
+
+func channel_active()->bool:return _channel_element>=0
+
+# Long casts replace the pending short release, never emit a second free shot.
+func begin_channel(world:Node,spell:int)->bool:
+	if not spell in IMPLEMENTED or clock<0.0 or clock>=RELEASE_TIMES[spell] or not _has_budget(world.magic,world.mana,spell):return false
+	cancel_windup()
+	_channel_element=spell
+	world.mana=maxf(0.0,world.mana-float(Magic.SPELLS[spell]["mana"]))
+	_channel_age=0.0
+	_channel_pulse=0.0
+	_attack_source=world.actor
+	_chamber_contact=Callable()
+	electric.home=world
+	releases+=1
+	return true
+
+func finish_channel(world:Node)->void:
+	if not channel_active():return
+	world.magic.cooldowns[_channel_element]=float(Magic.SPELLS[_channel_element]["cooldown"])
+	_channel_element=-1
+	channel_fx.clear()
+
+func tick_channel(world:Node,screen:Vector2,dt:float)->float:
+	if not channel_active() or dt<=0.0 or world.mana<=0.0:return 0.0
+	var caster:Body=world.actor
+	var spell:int=_channel_element
+	var spent:=minf(world.mana,dt*float(CHANNEL_MANA_PER_SECOND[spell]))
+	var time:=spent/float(CHANNEL_MANA_PER_SECOND[spell])
+	_channel_age+=time
+	_channel_pulse-=time
+	var pointed:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen
+	var target:=point_for_click(pointed)
+	var heading:=Vector2(target.x,target.y)-caster.position
+	if heading.length_squared()<.01:heading=world.moon.locomotion_heading()
+	if heading.length_squared()<.01:heading=Vector2.RIGHT
+	heading=heading.normalized()
+	_cast_heading=heading
+	var tip:=_show_cast_pose(world,world.moon.CAST_LEVEL)
+	var muzzle:=caster.position+tip-Vector2(0,caster.motion.elevation)
+	var low:=caster.motion.elevation+FLOOR_FLIGHT_HEIGHT
+	var ground:=Vector2(target.x,target.y)
+	var aim_distance:=maxf(ground.distance_to(caster.position),16.0)
+	var slope:=((target.z-low)/aim_distance) if not caster.motion.grounded or target.z>0.0 else 0.0
+	var reach:=CHANNEL_REACH
+	if slope<0.0:reach=minf(reach,maxf(8.0,low/(-slope)))
+	var origin:=Vector3(caster.position.x,caster.position.y,low)
+	var dest:=origin+Vector3(heading.x,heading.y,slope)*reach
+	var eligible:=func(body:Body)->bool:return spell!=Effect.Element.WIND and world._hack_body_visible(body)
+	var result:=ElementRay.sweep(world,caster,caster.get_world_location_id(),origin,dest,eligible)
+	var endpoint:Vector3=result.point
+	channel_fx.present_channel(spell,muzzle,ElementRay.project(endpoint),_channel_age)
+	if _channel_pulse>0.0:return spent
+	_channel_pulse=CHANNEL_PULSE
+	var power:int=world.magic.power(spell)
+	if spell==Effect.Element.WIND:
+		# The standard gust checks every recipient's physical wall path.
+		gust.home=world
+		for body in gust.release_at(origin,heading,caster,power,reach,MEADOW_GUST_PUSH*.42,true):
+			_notify_spell_hit(body,"WIND",heading)
+			hostile_hit.emit(caster,body)
+		return spent
+	var effect:String=Magic.SPELLS[spell]["effect"]
+	var contacts:Dictionary={}
+	for angle:float in ([0.0] if spell==Effect.Element.BOLT else [0.0,-.15,.15]):
+		var axis:=heading.rotated(angle)
+		var end:=origin+Vector3(axis.x,axis.y,slope)*reach
+		var hit:=result if is_zero_approx(angle) else ElementRay.sweep(world,caster,caster.get_world_location_id(),origin,end,eligible)
+		var other:Body=hit.body
+		if is_instance_valid(other) and not contacts.has(other):
+			contacts[other]=true
+			_apply_contact([{"id":effect,"value":power}],other,other.position,null,hit.point.z,axis)
+		elif not is_instance_valid(other) and spell in [Effect.Element.FIRE,Effect.Element.ICE]:
+			element=spell
+			_contact_water([],origin,hit.point,world,caster.get_world_location_id())
+	return spent
 
 func cancel_windup() -> void:
 	if clock >= 0.0 and clock < RELEASE_TIMES[element]:

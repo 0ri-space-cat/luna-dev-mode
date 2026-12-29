@@ -331,9 +331,9 @@ func _paint_guide() -> void:
 		_label(entries[i][1],origin+Vector2(120,23),17,TEXT)
 
 const GUIDE_GROUPS := [
-	["Движение", "#c4d9ff", ["W A S D","ЛКМ","Shift","Пробел"]],
-	["Действия", "#ffd0f4", [Controls.ITEM,Controls.CARRY,Controls.RIDE,Controls.EYES]],
-	["Инструменты", "#d5bdff", [Controls.TOOL,Controls.HACK,"Enter","Tab","1–4"]],
+	["Движение", "#c4d9ff", ["W A S D","ЛКМ",Controls.RUN,"Пробел"]],
+	["Действия", "#ffd0f4", [Controls.ITEM,Controls.CARRY,Controls.RIDE,Controls.EYES,"ПКМ"]],
+	["Инструменты", "#d5bdff", ["Shift","ЛКМ/Q","Enter","Tab","1–4"]],
 	["Мир и интерфейс", "#ffe2a3", ["ЛКМ/ПКМ",Controls.CLEAR,Controls.BAG,Controls.MAP,"Esc"]],
 ]
 

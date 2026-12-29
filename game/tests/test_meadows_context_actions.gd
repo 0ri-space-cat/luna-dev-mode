@@ -56,19 +56,21 @@ func _test():
 	var pointed:Vector2=w._hack_pick_rect(fox).get_center()
 	# Regular clicks on hackable, paintable and scannable bodies walk, never
 	# run a hidden editor or a tool as a fallback.
-	for tool in ["wand","remote","scanner","stamp","laptop","tamagotchi","tamagotchi-care","gravity-gun","compass","camera","time-button","hourglass","bestiary","catalog","mia-lab","luna-door","prism","flute"]:
+	for tool in ["remote","scanner","stamp","laptop","tamagotchi","tamagotchi-care","gravity-gun","compass","camera","time-button","hourglass","bestiary","catalog","mia-lab","luna-door","prism","flute"]:
 		assert(w.hud.activate_tool(tool),tool)
 		click(pointed)
 		assert(w._target.is_empty() and not u.has_window() and not w.remote.has_focus_mode() and not w.notebook.has_focus_mode() and not u.pull_held() and not u.capsule.busy() and not u.time_forward.active(),tool)
 		assert(not u.camera_locked and u.gravity_index==0,tool)
 		w.click_walk.cancel()
-	# Accurate activation with a physical key, not a simulated click.
+	# Wand clicks select an actual reachable physical target.
 	assert(w.hud.activate_tool("wand"))
 	aim(pointed)
-	tap(KEY_Z)
+	click(pointed)
 	assert(w._target==fox.entity_id and w.editor.visible)
 	w.close_target()
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(w.fire.clock>=0.)
 	w.fire.cancel_windup()
 	assert(w.hud.activate_tool("remote"))
@@ -135,5 +137,5 @@ func _test():
 	assert(w.hud.wheel_open)
 	tap(KEY_TAB)
 	assert(not w.hud.wheel_open)
-	print("PASS F6 context actions: 18 independent pointer modes, explicit E/Z/Q, inventory, 6 tool windows, portal mouse exception and Tab ",root.size," @",hz)
+	print("PASS F6 context actions: 18 independent pointer modes, explicit E, LMB and Shift+Q, inventory, 6 tool windows, portal mouse exception and Tab ",root.size," @",hz)
 	quit()

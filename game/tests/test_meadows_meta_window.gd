@@ -77,7 +77,7 @@ func _test():
 	var original: Vector2=s.frame.position
 	await drag(s.title_bar.position+Vector2(220,15),s.title_bar.position+Vector2(110,15))
 	assert(s.frame.position==original and w.window_limit)
-	_aim_action(s.game_rect().position+w.luna_screen(),KEY_Z)
+	_aim_action(s.game_rect().position+w.luna_screen(),KEY_H)
 	await frames(4)
 	assert(w._target=="PLAYER_CURSOR")
 	await save_switch(s,"WINDOW_LIMIT")
@@ -120,7 +120,7 @@ func _test():
 	assert(w.cam.position==locked and not s.outside)
 	assert(foot.x>s.game_viewport.size.x-65 and foot.x<s.game_viewport.size.x)
 	var edge:=Vector2(s.game_viewport.size.x-5,foot.y)
-	_aim_action(s.game_rect().position+edge,KEY_Z)
+	_aim_action(s.game_rect().position+edge,KEY_H)
 	await frames(3)
 	assert(w._target=="GAME_FRAME")
 	await save_switch(s,"GAME_FRAME")

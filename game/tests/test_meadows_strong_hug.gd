@@ -252,7 +252,9 @@ func _test():
 	assert(pair(turtle,luna) and luna.accepts_player_input() and not w._casting_allowed())
 	var mana:float=w.mana
 	pointer(w._hack_pick_rect(turtle).get_center())
+	key(KEY_SHIFT,true)
 	tap(KEY_Q)
+	key(KEY_SHIFT,false)
 	assert(is_equal_approx(w.mana,mana) and not is_instance_valid(w.fire.shot) and w.fire.clock<0.)
 	w.set_test_input(Vector2.RIGHT)
 	await frames(.15)

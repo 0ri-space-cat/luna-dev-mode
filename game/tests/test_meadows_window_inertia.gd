@@ -78,7 +78,7 @@ func _test():
 	mouse(start-Vector2(100,0),2)
 	await frames(8)
 	assert(s.frame.position==original and not actor.has_meta("window_stagger"))
-	_aim_action(s.game_rect().position+w.luna_screen(),KEY_Z)
+	_aim_action(s.game_rect().position+w.luna_screen(),KEY_H)
 	await frames(3)
 	assert(w._target=="PLAYER_CURSOR")
 	assert(w.commit_target("PLAYER_CURSOR",{"WINDOW_LIMIT":false}))

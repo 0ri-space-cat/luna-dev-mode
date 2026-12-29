@@ -111,7 +111,7 @@ func _hold_at(point:Vector2,down:bool)->void:
 	move.position=point
 	root.push_input(move,true)
 	var event:=InputEventKey.new()
-	event.keycode=KEY_Z
-	event.physical_keycode=KEY_Z
+	event.keycode=KEY_H
+	event.physical_keycode=KEY_H
 	event.pressed=down
 	root.push_input(event,true)

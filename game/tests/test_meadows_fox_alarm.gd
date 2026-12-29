@@ -42,7 +42,16 @@ func _trial(slot: int) -> void:
 	cast.pressed = true
 	if slot == 0:
 		await _shot("00-idle")
+	var modifier:=InputEventKey.new()
+	modifier.keycode=KEY_SHIFT
+	modifier.physical_keycode=KEY_SHIFT
+	modifier.pressed=true
+	scene._input(modifier)
 	scene._input(cast)
+	cast.pressed=false
+	scene._input(cast)
+	modifier.pressed=false
+	scene._input(modifier)
 	for tick in 59:
 		await physics_frame
 		if fox.spell_fright_remaining > 0.0:

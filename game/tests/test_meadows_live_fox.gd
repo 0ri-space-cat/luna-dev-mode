@@ -100,7 +100,7 @@ func _test() -> void:
 	var aim := InputEventMouseMotion.new()
 	aim.position = scene._hack_pick_rect(fox).get_center()
 	scene._input(aim)
-	_key(scene,KEY_Z)
+	_key(scene,KEY_H)
 	assert(scene.editor.visible and scene._target == "MEADOWS_FOX")
 	assert(fox.can_edit_parameter("run_up_distance") and fox.can_edit_parameter("pounce_power"))
 	assert(not scene.commit_target("MEADOWS_FOX",{"pounce_power":.8}))

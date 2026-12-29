@@ -48,7 +48,9 @@ func wait_shot() -> void:
 	await process_frame
 func cast_at(p:Vector2)->void:
 	aim(p)
+	key_event(KEY_SHIFT,true)
 	key(KEY_Q)
+	key_event(KEY_SHIFT,false)
 	assert(w.reflected_cast.busy(),"ordinary Q launches enabled signal")
 	assert(not w._profile_quiet(),"saving an unresolved physical projectile is refused")
 	await wait_shot()
@@ -146,7 +148,9 @@ func _test()->void:
 	await near_reflector()
 	w.magic.cooldowns[Magic.HACK]=0.0
 	aim(left_wall_aim())
+	key_event(KEY_SHIFT,true)
 	key(KEY_Q)
+	key_event(KEY_SHIFT,false)
 	for i in 90:
 		if is_instance_valid(w.reflected_cast.shot):break
 		await physics_frame
@@ -176,7 +180,9 @@ func _test()->void:
 	await frames(12)
 	w.magic.cooldowns[Magic.HACK]=0.0
 	aim(Vector2(2570,590))
+	key_event(KEY_SHIFT,true)
 	key(KEY_Q)
+	key_event(KEY_SHIFT,false)
 	for i in 90:
 		if is_instance_valid(w.reflected_cast.shot):break
 		await physics_frame
@@ -264,8 +270,8 @@ func _aim_hack(point:Vector2)->void:
 	move.position=point
 	w._input(move)
 	var event:=InputEventKey.new()
-	event.keycode=KEY_Z
-	event.physical_keycode=KEY_Z
+	event.keycode=KEY_H
+	event.physical_keycode=KEY_H
 	event.pressed=true
 	w._input(event)
 	event.pressed=false

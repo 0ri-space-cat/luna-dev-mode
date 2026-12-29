@@ -41,10 +41,10 @@ func hack(threshold:float)->void:
 	assert(world._showcase_tool_at(at)=="gravity-gun")
 	for rights in ["ORDINARY","PLAYFUL"]:
 		assert(world.access.set_wand_mode(rights))
-		_aim_action(at,KEY_Z)
+		_aim_action(at,KEY_H)
 		assert(world._target.is_empty() and not world.editor.visible)
 	assert(world.access.set_wand_mode("DEVELOPER"))
-	_aim_action(at,KEY_Z)
+	_aim_action(at,KEY_H)
 	assert(world._target=="GRAVITY_GUN" and world.editor.visible and world.pause_world.mode=="editor")
 	assert(world.editor.controls.keys()==["REVERSE_PULL_THRESHOLD"])
 	assert(not world.commit_target("GRAVITY_GUN",{"REVERSE_PULL_THRESHOLD":-1.}) and world.editor.visible)

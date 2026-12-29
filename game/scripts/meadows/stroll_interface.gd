@@ -241,6 +241,7 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.position += Vector2(side*handle.x,-handle.y)*extent
 			else:
 				_equipped_art.flip_h = left
+			if comic_nudge.busy():_equipped_art.rotation+=comic_nudge.swing_angle()
 	return moon.get_global_transform_with_canvas()*grip
 # Shared protected UI parameters, saved with the world (not display preferences).
 var window_limit := true
@@ -319,6 +320,15 @@ var _eye_filter := ColorRect.new()
 var _blindout := ColorRect.new()
 var _eye_clock := 0.0
 var _eyes_held := false
+var _run_toggled := false
+var _magic_shift := false
+var _mouse_hack_hold := false
+var comic_nudge:=preload("res://scripts/meadows/meadow_comic_nudge.gd").new()
+var _magic_source := 0 # 1 mouse, 2 keyboard
+var _magic_hold_age := 0.0
+var _magic_hold_spell := -1
+var _magic_hold_actor: EntityBody
+var _magic_hold_wand := ""
 var _eye_ui_filter := ColorRect.new()
 var _eye_ui_buffer := BackBufferCopy.new()
 var _eye_to_hack_buffer := BackBufferCopy.new()
@@ -856,11 +866,15 @@ func _add_cast_target(id: StringName, label: String, material: String, at: Vecto
 		target.set_parameter("size", size)
 		fire.add_target(target, load(WORLD + file))
 
+func _manual_run_requested() -> bool:
+	return _run_toggled
+
 func _casting_allowed() -> bool:
+	if comic_nudge.busy():return false
 	if is_instance_valid(module_runtime) and module_runtime.hug.blocks_attack(actor):return false
-	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.has_passenger():
+	if not is_instance_valid(actor) or not actor.accepts_player_input() or actor.has_passenger() or actor.is_attached() or SwimControl.can_drive(actor):
 		return false
-	return actor.record.category=="player" and active_character_key()=="LUNA" and developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls() \
+	return actor.record.category=="player" and active_character_key()=="LUNA" and developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls(true) \
 		and not hud.catalog_open and _drag_id.is_empty() and (cursor_aim_enabled or (_route_input if _driven else _keyboard_movement()).is_zero_approx())
 
 
@@ -881,7 +895,7 @@ func request_cast_at(screen: Vector2) -> bool:
 	if is_zero_approx(aim.z) and magic.selected in [1,0]:
 		water=ice_support.pointer(screen,actor.get_world_location_id())
 		if magic.selected==0 and water.is_finite() and not ice_support.frozen_at(Vector2(water.x,water.y)):water=Vector3.INF
-	return fire.begin(water if water.is_finite() else aim,actor.position,magic.selected,fallback,water.is_finite())
+	return fire.begin(water if water.is_finite() else aim,actor.position,magic.selected,fallback,water.is_finite(),not actor.motion.grounded)
 
 func species_available(category: String) -> bool:
 	return category != "cat" or qa_placeholder_cat
@@ -1081,6 +1095,8 @@ func _landing_controls_free() -> bool:
 		and not utility_artifacts.portals.takes_input() and not SwimControl.can_drive(actor)
 
 func _physics_process(dt: float) -> void:
+	if _magic_source!=0 and (not is_instance_valid(actor) or not _magic_mode()):_end_magic_gesture(true)
+	if comic_nudge.busy() and not comic_nudge.available(self):comic_nudge.cancel()
 	var pending_jump := _landing_jump_until
 	_landing_jump_until = -1
 	if is_instance_valid(actor):swim_control.tick()
@@ -1133,7 +1149,7 @@ func _physics_process(dt: float) -> void:
 				else:
 					_route_input=click_walk.drive(actor,dt)
 					_driven=true
-					_route_run=Input.is_physical_key_pressed(KEY_SHIFT)
+					_route_run=_run_toggled
 			airflow.tick()
 			super._physics_process(dt)
 			moon._hide_contact = true
@@ -1187,7 +1203,7 @@ func _physics_process(dt: float) -> void:
 			if not auto_drive.is_zero_approx():
 				_route_input=auto_drive
 				_driven=true
-				_route_run=Input.is_physical_key_pressed(KEY_SHIFT)
+				_route_run=_run_toggled
 	if is_instance_valid(superposition) and (not is_instance_valid(luna_door) or not luna_door.running()) and (not is_instance_valid(flute) or not flute.playing):
 		var movement:=_route_input if _driven else _keyboard_movement()
 		if superposition.try_escape(movement):
@@ -1280,7 +1296,10 @@ func _physics_process(dt: float) -> void:
 	if not actor.stowed:
 		mana=minf(RESOURCE_MAX,mana+4.0*player_dt)
 		if not passenger_routes.active():stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
+	if _magic_shift and not _casting_allowed():_magic_shift=false
+	_tick_magic_gesture(player_dt)
 	mana -= fire.advance(player_dt, self, _casting_allowed(),world_dt)
+	comic_nudge.tick(self,player_dt)
 	BodyEffectClock.tick(self,dt)
 	if world_dt>0.:fountain_supply.sync(self)
 	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
@@ -1759,6 +1778,8 @@ func _update_eye_focus(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if history_jump_pending or not is_instance_valid(actor):return
+	var tint:Color=Magic.SPELLS[magic.selected].get("color",Color("#dec2fa")) if magic.selected>=0 else Color("#dec2fa")
+	moon.present_magic_stance(_magic_mode() or (bag_traveler.active() and bag_traveler.magic_held and bag_traveler._can_cast()),tint,dt)
 	blind_passages.observe()
 	_blindout.visible=blind_passages.dark()
 	hud.set_blind_map_hidden(_blindout.visible)
@@ -1959,7 +1980,7 @@ func _open_time_target(id: String, point: Vector2) -> bool:
 	elif id in ["HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA"]:
 		var tool:String={"HOURGLASS":"hourglass","TIME_BUTTON":"time-button","GRAVITY_GUN":"gravity-gun","GRAVITY_COMPASS":"compass","CAMERA":"camera"}[id]
 		if not _time_artifact_reachable(tool) or _showcase_tool_at(point)!=tool:return false
-		# Z aims at the actual grounded artifact; a drag never opens it.
+		# A deliberate tap or keyboard alternative aims at the grounded artifact; a drag never opens it.
 		if not _drag_id.is_empty():return false
 	else: return false
 	var spec := target_schema(id)
@@ -2274,6 +2295,11 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		comic_nudge.cancel()
+		_magic_shift=false
+		bag_traveler.magic_held=false
+		_end_magic_gesture(true)
+		_mouse_hack_hold=false
 		if wand_projection.phantom_active():wand_projection.end_phantom()
 		_release_eye_hold()
 		_landing_jump_until = -1
@@ -2306,11 +2332,81 @@ func _portal_mouse_mode()->bool:
 	return is_instance_valid(utility_artifacts) and hud.active_tool()=="portal-gun" and tool_is_carried("portal-gun")
 
 
+func _begin_magic_gesture(screen:Vector2,source:int)->bool:
+	if _magic_source!=0 or comic_nudge.busy():return false
+	if not _use_equipped_tool(screen):return false
+	if magic.selected in fire.IMPLEMENTED:
+		_magic_source=source
+		_magic_hold_age=0.0
+		_magic_hold_spell=magic.selected
+		_magic_hold_actor=actor
+		_magic_hold_wand=wand_pair.held
+	return true
+
+func _end_magic_gesture(cancel_pending:=false)->void:
+	if fire.channel_active():fire.finish_channel(self)
+	elif cancel_pending and _magic_source!=0:fire.cancel_windup()
+	_magic_source=0
+	_magic_hold_spell=-1
+	_magic_hold_actor=null
+	_magic_hold_wand=""
+
+func _tick_magic_gesture(dt:float)->void:
+	if _magic_source==0:return
+	if not _magic_mode() or actor!=_magic_hold_actor or magic.selected!=_magic_hold_spell or _magic_hold_wand!=wand_pair.held:
+		_end_magic_gesture(true)
+		return
+	_magic_hold_age+=dt
+	if not fire.channel_active() and _magic_hold_age>=.15:
+		if not fire.begin_channel(self,_magic_hold_spell):
+			_end_magic_gesture()
+			return
+	if fire.channel_active():
+		var spent:=fire.tick_channel(self,_pointer_for_action(),dt)
+		mana=maxf(0.0,mana-spent)
+		if mana<=.001:_end_magic_gesture()
+
+func _magic_mode()->bool:
+	return _magic_shift and magic.selected>=0 and hud.active_tool()=="wand" and _casting_allowed()
+
+# A normal click has exactly one intention: a reachable physical target,
+# or walk. Abstract targets keep their deliberate keyboard alternative.
+func _try_world_click_hack(point:Vector2)->bool:
+	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls() or _selected_pocket() or not hud.hit(point).is_empty():return false
+	if is_instance_valid(duplication_lake) and not duplication_lake.other_at(point).is_empty():
+		_mouse_hack_hold=duplication_lake.start_other_hold(point)
+		return true
+	if is_instance_valid(luna_door):
+		var id:=luna_door.addresses.target_at(point)
+		if not id.is_empty():
+			_open_address_target(id,point)
+			return true
+	var body:=_pick_ordinary_item(point)
+	if is_instance_valid(body):
+		_open_ordinary_body(body)
+		return true
+	return false
+
 func _try_click_move(screen:Vector2)->bool:
 	if _portal_mouse_mode() or not _click_walk_allowed() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():return false
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.MAGIC:
+		_magic_shift=false
+		bag_traveler.magic_held=false
+		_end_magic_gesture()
+	if _magic_source==2 and event is InputEventKey and not event.pressed and _event_key(event)==Controls.TOOL:
+		_end_magic_gesture()
+	if _magic_source==1 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		_end_magic_gesture()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and _mouse_hack_hold:
+		_mouse_hack_hold=false
+		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
+		get_viewport().set_input_as_handled()
+		return
 	if wand_projection.route(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2379,7 +2475,7 @@ func _input(event: InputEvent) -> void:
 		if is_instance_valid(address_input) and address_input.has_focus():return
 	if is_instance_valid(click_walk) and click_walk.active:
 		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:click_walk.cancel()
-		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event)!=KEY_SHIFT:click_walk.cancel()
+		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event) not in [Controls.MAGIC,Controls.RUN]:click_walk.cancel()
 	if is_instance_valid(superposition) and superposition.escaping():
 		get_viewport().set_input_as_handled()
 		return
@@ -2582,11 +2678,17 @@ func _input(event: InputEvent) -> void:
 			elif key == Controls.ITEM and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 				_perform_interaction(_pointer_for_action(),event.shift_pressed)
 				get_viewport().set_input_as_handled()
+			elif key == Controls.RUN and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				if _can_use_scene_controls(true):_run_toggled=not _run_toggled
+				get_viewport().set_input_as_handled()
+			elif key == Controls.MAGIC and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				_magic_shift=magic.selected>=0 and _casting_allowed()
+				if _magic_shift:click_walk.cancel()
 			elif key == Controls.HACK and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 				_hack_at(_pointer_for_action())
 				get_viewport().set_input_as_handled()
 			elif key == Controls.TOOL:
-				_use_equipped_tool(_pointer_for_action())
+				if _magic_mode():_begin_magic_gesture(_pointer_for_action(),2)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER]:
 				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab() or utility_artifacts.open_stamp())
@@ -2608,7 +2710,13 @@ func _input(event: InputEvent) -> void:
 			if event.pressed and _portal_mouse_mode():
 				utility_artifacts.place_portal(event.position,1)
 				get_viewport().set_input_as_handled()
+			elif event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and comic_nudge.begin(self,event.position):
+				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and _magic_shift and hud.active_tool()=="wand" and hud.hit(event.position).is_empty() and not hud.bag_open and _drag_id.is_empty():
+				_begin_magic_gesture(event.position,1)
+				get_viewport().set_input_as_handled()
+				return
 			if _handle_bag_drag_button(event):
 				get_viewport().set_input_as_handled()
 				return
@@ -2622,6 +2730,11 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _portal_mouse_mode():
 				utility_artifacts.place_portal(event.position,0)
+				get_viewport().set_input_as_handled()
+			elif event.pressed and _magic_shift and hud.active_tool()=="wand":
+				_begin_magic_gesture(event.position,1)
+				get_viewport().set_input_as_handled()
+			elif event.pressed and _try_world_click_hack(event.position):
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_click_move(event.position):
 				get_viewport().set_input_as_handled()
@@ -2777,9 +2890,9 @@ func _hack_at(point:Vector2)->bool:
 
 
 func _use_equipped_tool(screen: Vector2) -> bool:
-	# Q is the wand's cast. Remote's preexisting quick secondary color
+	# Shift with click or Q is the wand's cast. Remote's quick secondary color
 	# action is routed by its own controller, never a fallback after a cast.
-	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls() or not _drag_id.is_empty():return false
+	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls(true) or not _drag_id.is_empty():return false
 	if magic.selected in [SpatialWand.PHANTOM,SpatialWand.SUPERNOVA]:return request_cast_at(luna_screen())
 	if not screen.is_finite():return false
 	if hud.hit(screen)!="":
@@ -2788,6 +2901,10 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	comic_nudge.cancel()
+	_end_magic_gesture(true)
+	_magic_shift=false
+	_mouse_hack_hold=false
 	if wand_projection.phantom_active():wand_projection.end_phantom()
 	_release_eye_hold()
 	_landing_jump_until = -1
@@ -4087,15 +4204,22 @@ func _handle_bag_drag_button(event: InputEventMouseButton) -> bool:
 		_finish_tool_preview_drag(_drag_id.trim_prefix(DRAG_PREVIEW_PREFIX), event.position, moved)
 	elif not moved and hud.dragged_item.is_empty() and _drag_slot<0:
 		_clear_bag_drag()
-		_try_click_move(event.position)
+		if not _try_world_click_hack(event.position):_try_click_move(event.position)
 		return true
 	elif moved or not hud.dragged_item.is_empty():
 		_restore_drag_selection()
 		if hud.bag_open and _can_use_scene_controls():
 			_finish_bag_drag(event.position)
 	var floor_tap:=not moved and _drag_slot<0 and hud.dragged_item.is_empty()
+	var tool_tap:=not moved and _drag_slot<0 and _drag_id.begins_with(DRAG_PREVIEW_PREFIX)
 	_clear_bag_drag()
-	if floor_tap:_try_click_move(event.position)
+	if tool_tap and hud.active_tool()=="wand":
+		var ground_tool:=_showcase_tool_at(event.position)
+		var time_targets:Dictionary={"hourglass":"HOURGLASS","time-button":"TIME_BUTTON","gravity-gun":"GRAVITY_GUN","compass":"GRAVITY_COMPASS","camera":"CAMERA"}
+		if time_targets.has(ground_tool):
+			_open_time_target(time_targets[ground_tool],event.position)
+			return true
+	if floor_tap and not _try_world_click_hack(event.position):_try_click_move(event.position)
 	return true
 
 
@@ -5120,6 +5244,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
+	if _magic_source!=0:return false
 	if wand_projection.phantom_active():return false
 	if blind_passages.busy() or passenger_routes.active() or montage_seams.busy() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
