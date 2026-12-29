@@ -105,6 +105,7 @@ static func _place(view:Node,source:Body,point:Vector2,height:float,destination_
 	var head:=source.placement_headroom(point,height,source.body_size,allow_compression)
 	if not is_finite(head) or not source.motion.start_on_safe_support(point,height,source.surfaces):return false
 	var previous:=source.location_id
+	view.module_runtime.grip.release_body(source,"TRAVEL")
 	view.utility_artifacts.portals.forget_traveler(source)
 	source.position=point
 	if not destination_location.is_empty():source.location_id=destination_location
@@ -198,6 +199,9 @@ static func place_group(view:Node,root:Body,point:Vector2,height:float,location:
 	for member:Body in group:
 		view.sync_location_recovery(member)
 		member._sync_projection()
+	# A contact release signal is only sent after all physical members
+	# have been committed; no observer sees half of a grouped transfer.
+	for member:Body in group:view.module_runtime.grip.release_body(member,"TRAVEL")
 	if view.actor in group:
 		view._attachment_progress=1.
 		view.fire.cancel_windup()

@@ -107,6 +107,32 @@ func _test():
 	place(turtle,Vector2(760,470))
 	fox.set_parameter("ai_enabled",false)
 	turtle.set_parameter("ai_enabled",false)
+	if "--qa-grip-swap" in OS.get_cmdline_user_args():
+		await settle()
+		tap(KEY_2)
+		assert(w.magic.selected==5 and w.wand_pair.retained==Pair.DUPLICATE)
+		# Release observers must see both already-committed swap positions,
+		# never a partial physical exchange.
+		assert(fox.record.set_component("ABILITY_SET",{"instances":{"QA_GRIP_SWAP_TOKEN":{"ability_id":"CLAW_GRIP","enabled":true,"protected":false}}}))
+		place(luna,Vector2(510,450))
+		place(fox,luna.position+Vector2(luna.foot_radius()+fox.foot_radius()+8.,0))
+		await settle()
+		var grip=w.module_runtime.grip
+		assert(w.module_runtime.directed.request(fox,"CLAW_GRIP",luna))
+		await frames(.15)
+		assert(grip.active(fox) and grip.incoming(luna)==fox)
+		var a:Vector2=luna.position
+		var b:Vector2=fox.position
+		var witnesses:Array=[]
+		grip.released.connect(func(src,dst,reason):witnesses.append([src,dst,reason,luna.position,fox.position]))
+		cast(fox.position-Vector2(0,fox.body_height()*.5))
+		assert(not grip.active(fox) and witnesses==[[fox.entity_id,luna.entity_id,"SPATIAL_MAGIC",b,a]],str([witnesses,luna.position,fox.position,a,b]))
+		assert(luna.position.is_equal_approx(b) and fox.position.is_equal_approx(a))
+		print("PASS CLAW_GRIP/SWAP: real second wand Q commits both bodies before the release signal ",hz," ",root.size)
+		host.queue_free()
+		await process_frame
+		quit()
+		return
 	await settle()
 	tap(KEY_1)
 	assert(w.magic.selected==4)

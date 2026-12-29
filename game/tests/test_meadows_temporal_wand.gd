@@ -107,6 +107,44 @@ func _test():
 	place(turtle,Vector2(760,470))
 	fox.set_parameter("ai_enabled",false)
 	turtle.set_parameter("ai_enabled",false)
+	if "--qa-grip-stasis" in OS.get_cmdline_user_args():
+		await settle()
+		tap(KEY_2)
+		assert(w.magic.selected==7 and w.wand_pair.retained==Pair.DUPLICATE)
+		# The actual contact exists before the regular Q cast. Stasis must
+		# release it at the committed spell, not drag the frozen victim.
+		assert(fox.record.set_component("ABILITY_SET",{"instances":{"QA_GRIP_STASIS_TOKEN":{"ability_id":"CLAW_GRIP","enabled":true,"protected":false}}}))
+		place(luna,Vector2(510,450))
+		place(fox,Vector2(590,450))
+		place(turtle,fox.position+Vector2(fox.foot_radius()+turtle.foot_radius()+8.,0))
+		await settle()
+		var grip=w.module_runtime.grip
+		assert(w.module_runtime.directed.request(fox,"CLAW_GRIP",turtle))
+		await frames(.25)
+		assert(grip.active(fox) and grip.incoming(turtle)==fox)
+		var hp:int=turtle.get_parameter("health")
+		var at:Vector2=turtle.position
+		var why:Array=[]
+		grip.released.connect(func(a,b,r):why.append([a,b,r]))
+		cast(turtle.position-Vector2(0,turtle.body_height()*.5))
+		assert(turtle.magic_stasis_remaining==3. and not grip.active(fox) and why==[[fox.entity_id,turtle_id,"STASIS"]],str(why))
+		await frames(.5)
+		assert(turtle.position==at and turtle.get_parameter("health")==hp and not grip.active(fox))
+		assert(w.save_meadow_profile())
+		var grip_path:String=host.profile_path
+		assert(Profile.load_scene(host,grip_path))
+		host=current_scene
+		w=host.world
+		turtle=w.entities.get_entity(turtle_id)
+		fox=w._fox
+		assert(turtle.magic_stasis_remaining>2.3 and not w.module_runtime.grip.active(fox))
+		assert(w.module_runtime.grip.states[fox.entity_id].cooldown>0.)
+		print("PASS CLAW_GRIP/STASIS: real second wand Q releases actual contact before freezing, saves timer and recovery ",hz," ",root.size)
+		host.queue_free()
+		await process_frame
+		for file in [grip_path,grip_path+".bak",grip_path+".cfg"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+		quit()
+		return
 	await settle()
 	tap(KEY_1)
 	assert(w.magic.selected==6)

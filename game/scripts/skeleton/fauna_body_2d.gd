@@ -66,6 +66,11 @@ func set_parameter(key: String, value: Variant) -> bool:
 
 
 func take_fire_damage(amount: int) -> void:
+	take_resolved_damage(amount)
+
+
+# Same resolved health lifecycle; caller chooses the contact source.
+func take_resolved_damage(amount: int) -> void:
 	if amount <= 0 or not get_parameter("alive"):
 		return
 	# Do not replace the nonlethal contract of other scenes or damage sources.

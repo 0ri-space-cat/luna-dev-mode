@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent","SWIM":"swimming",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -24,6 +24,8 @@ const TimeJump=preload("res://scripts/meadows/meadow_time_jump.gd")
 var time_jump:=TimeJump.new()
 const Burrow=preload("res://scripts/meadows/meadow_burrow.gd")
 var burrow:=Burrow.new()
+const Grip=preload("res://scripts/meadows/meadow_claw_grip.gd")
+var grip:=Grip.new()
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -64,6 +66,7 @@ func setup(world:Node) -> void:
 	ashes.setup(world,self)
 	time_jump.setup(world,self)
 	burrow.setup(world,self)
+	grip.setup(world,self)
 
 func _eligible(body:Body) -> bool:
 	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
@@ -89,6 +92,7 @@ func after_motion(dt:float) -> void:
 		return
 	if (is_instance_valid(view.white_void) and view.white_void.active) or (is_instance_valid(view.superposition) and view.superposition.escaping()):
 		directed.cancel_all()
+		grip.cancel_all("META_TRANSIT")
 		_before.clear()
 		return
 	crystal.tick(dt)

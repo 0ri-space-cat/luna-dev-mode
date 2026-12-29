@@ -8,6 +8,7 @@ const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 const TONGUE:="STICKY_TONGUE"
 const WIND:="GUST"
 const TIME_JUMP:="TIME_JUMP"
+const CLAW_GRIP:="CLAW_GRIP"
 const Gust=preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const Effect=preload("res://scripts/meadows/element_vfx.gd")
 const Elemental=preload("res://scripts/meadows/meadow_element_module.gd")
@@ -35,13 +36,13 @@ func setup(owner:Node,modules:Node)->void:
 	add_child(gust)
 	gust.hide() # Use the approved shared wind ribbon, not the debug streaks.
 
-static func supports(id:String)->bool:return id in [TONGUE,WIND,TIME_JUMP] or Elemental.supports(id)
+static func supports(id:String)->bool:return id in [TONGUE,WIND,TIME_JUMP,CLAW_GRIP] or Elemental.supports(id)
 func busy()->bool:return not actions.is_empty()
 func active_id(body:Body)->String:
 	if not is_instance_valid(body):return ""
 	# Luna has one stamp; external callers choose the explicit property.
 	if supports(body.temporary_ability) and runtime.active(body,body.temporary_ability):return body.temporary_ability
-	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST,Elemental.WATER,TIME_JUMP]:
+	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST,Elemental.WATER,TIME_JUMP,CLAW_GRIP]:
 		if runtime.active(body,ability):return ability
 	return ""
 func progress(body:Body)->float:
@@ -57,6 +58,7 @@ func _can_source(body:Body,ability:String)->bool:
 	return _body_available(body) and world.entities.get_entity(body.entity_id)==body and runtime.active(body,ability) and body._can_act() and body.motion.grounded and not Fall.active(body)
 
 func _target_ok(source:Body,target:Body,ability:=TONGUE)->bool:
+	if ability==CLAW_GRIP:return runtime.grip.can_request(source,target)
 	if not _body_available(target) or world.entities.get_entity(target.entity_id)!=target or target==source or target.get_world_location_id()!=source.get_world_location_id() or not target.is_visible_in_tree():return false
 	if Elemental.supports(ability):
 		if not _effect_receiver(target,ability):return false
@@ -73,6 +75,8 @@ func _target_ok(source:Body,target:Body,ability:=TONGUE)->bool:
 
 # Exact physical body, real range, no free auto-aim or hidden target discovery.
 func request(source:Body,ability:String,target:Body=null)->bool:
+	if runtime.grip.active(source):return false
+	if ability==CLAW_GRIP:return runtime.grip.request(source,target)
 	if ability==TIME_JUMP:
 		if is_instance_valid(target) and target!=source:return false
 		if not _can_source(source,ability) or actions.has(source.entity_id):return false

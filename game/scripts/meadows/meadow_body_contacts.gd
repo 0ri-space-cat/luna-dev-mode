@@ -34,10 +34,14 @@ func _physics_process(dt: float) -> void:
 		return
 	if is_instance_valid(view.module_runtime):view.module_runtime.after_motion(dt)
 	var bodies: Array[Body] = []
+	var pursuing: Array[Body] = []
 	for candidate:Node in view.entities.live_entities_in_order():
 		var body:=candidate as Body
 		if _eligible(body):
 			bodies.append(body)
+			# The same actual ground-body pass already resolves every native
+			# body. No second 84-body registry scan for an absent grip module.
+			if body.brain.last_resolved_mode=="CHASE" and not body.brain.last_target_id.is_empty():pursuing.append(body)
 	var spent := {}
 	last_contacts_considered=0
 	last_all_pairs=0
@@ -53,6 +57,9 @@ func _physics_process(dt: float) -> void:
 			_contact(bodies[pair.x],bodies[pair.y],budget,spent)
 		if spent.is_empty():
 			break
+	# A contact grip observes the final native contact solve, never a
+	# pre-movement pose of its victim.
+	if is_instance_valid(view.module_runtime):view.module_runtime.grip.tick(dt,pursuing)
 
 
 # Conservative sweep-and-prune, rebuilt each pass. A contact may return a

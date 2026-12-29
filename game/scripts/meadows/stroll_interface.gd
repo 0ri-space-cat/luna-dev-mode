@@ -944,7 +944,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	if body is EntityBody:
 		body.magic_stasis_scaled_clock=true
 		body.track_local_history=true
-		if not spatial.burrow_routes.is_empty():body.voluntary_motion_block_provider=_burrow_holds_motion
+		if not spatial.burrow_routes.is_empty():body.voluntary_motion_block_provider=_module_holds_motion
 		body.directed_navigation_provider=directed_routes.drive
 		body.volumetric_drive_provider=volume_drive.tick
 		body.volumetric_release_provider=volume_drive.release
@@ -955,8 +955,8 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth
 
-func _burrow_holds_motion(body:EntityBody)->bool:
-	return is_instance_valid(module_runtime) and module_runtime.burrow.holds_voluntary_motion(body)
+func _module_holds_motion(body:EntityBody)->bool:
+	return is_instance_valid(module_runtime) and (module_runtime.grip.active(body) or module_runtime.burrow.holds_voluntary_motion(body))
 
 func apply_snapshot(data:Dictionary)->bool:
 	replacing_entities=true
@@ -2645,6 +2645,7 @@ func _aim_near(screen:Vector2,point:Vector2,height:float)->bool:
 func _interaction_context(screen:Vector2)->String:
 	var tool:String=hud.active_tool()
 	var held:=tool_is_carried(tool)
+	if module_runtime.grip.shake_candidate(actor,screen):return "SHAKE_GRIP"
 	if _selected_pocket():return "POCKET"
 	if not montage_seams.candidate(screen).is_empty():return "MONTAGE_SEAM"
 	var station:=passenger_routes.station()
@@ -2714,6 +2715,7 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 			if is_instance_valid(reflected_cast) and reflected_cast.begin_potion_hold():return true
 			return _apply_active(screen,true)
 		"ABILITY":return module_runtime.directed.request_player(screen)
+		"SHAKE_GRIP":return module_runtime.grip.shake_target(actor)
 		"PICK_TOOL":return _pick_pointed_tool(screen)
 		"PICK_ITEM":
 			var body:=_body_at_screen(screen)
