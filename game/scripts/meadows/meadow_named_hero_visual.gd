@@ -8,6 +8,8 @@ var _previous:=Vector2.ZERO
 var _shadow:Sprite2D
 var _shadow_base:=Vector2.ONE
 var _display_size:=-1.0
+var _custody_art:Sprite2D
+const WAND_ART=preload("res://assets/meadows_slice/ui/tools/art/source/wand-moonstone.webp")
 
 func mount(body:Node,key:String,shadow:Sprite2D)->bool:
 	_body=body
@@ -39,9 +41,11 @@ func _sync_size_projection()->void:
 	_sprite.position=-Vector2(_last_displayed.anchor)*shape-Vector2(0.,_body.motion.elevation)
 	_last_displayed.unit=unit
 	if is_instance_valid(_shadow):_shadow.scale=_shadow_base*shown
+	if (_body.has_meta(&"meadow_real_wand_holder") or _body.has_meta(&"meadow_echo_wand_pose")):_present_custody_art(shown)
 
 func _physics_process(_dt:float)->void:
 	if not is_instance_valid(_body):return
+	if is_instance_valid(_custody_art):_custody_art.hide()
 	var at:Vector2=_body.global_position
 	var traveled:=at-_previous
 	_previous=at
@@ -59,6 +63,11 @@ func _physics_process(_dt:float)->void:
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	set_encounter_eye(0,0.)
 	var chibi_eyes:bool=hero_key=="chibi" and _body.get_parameter("asleep")
+	if (_body.has_meta(&"meadow_real_wand_holder") or _body.has_meta(&"meadow_echo_wand_pose")):
+		var speed:float=traveled.length()/maxf(_dt,0.001)
+		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),_dt*_body.motion_time_scale(),_body.echo_run or _body.sprinting or speed>_body.WALK_SPEED*1.22,true,chibi_eyes)
+		_present_custody_art(body_size)
+		return
 	if hero_key=="chibi" and Fall.active(_body):
 		var impact:Vector2=Fall.squash(_body)
 		if present_profile_special("knockdown",Vector2(0.,-_body.motion.elevation),Fall.side(_body)<0.,Fall.frame(_body),body_size*impact.x,_body.visual_squeeze_ratio(body_size)*impact.y/impact.x,chibi_eyes):return
@@ -91,3 +100,24 @@ func _physics_process(_dt:float)->void:
 		# speed, never an exaggerated walk after a blocked step or force alone.
 		var running:bool=_body.sprinting or _body.meeting_run or _body.echo_run or speed>_body.WALK_SPEED*1.22
 		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running,false,chibi_eyes)
+
+
+# The handle is pinned to each illustrated cel, not to an arbitrary body
+# offset. All independent copies keep their normal, empty-handed poses.
+func _present_custody_art(body_size:float)->void:
+	var grip:=registered_grip()
+	if not grip.is_finite():return
+	if not is_instance_valid(_custody_art):
+		_custody_art=Sprite2D.new()
+		_custody_art.texture=WAND_ART
+		_custody_art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(_custody_art)
+	var turn_left:=facing in [&"south",&"south_east",&"west",&"north_west"]
+	_custody_art.flip_h=turn_left
+	var handle:=Vector2(.20,.77)
+	if turn_left:handle.x=1.-handle.x
+	var tilt:=deg_to_rad(20.) if facing==&"east" else (-deg_to_rad(20.) if facing==&"west" else 0.)
+	_custody_art.rotation=tilt
+	_custody_art.scale=Vector2.ONE*body_size*52./maxf(WAND_ART.get_width(),WAND_ART.get_height())
+	_custody_art.position=grip-((handle-Vector2(.5,.5))*WAND_ART.get_size()*_custody_art.scale).rotated(tilt)
+	_custody_art.show()

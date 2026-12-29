@@ -1458,7 +1458,7 @@ func _clear_hud_bursts()->void:
 
 func _tool_art(id:String)->Sprite2D:
 	if id in ["wand","wand-copy"]:
-		if tool_identity("wand")==id:return world._ground_wand if not world.projection.carried else null
+		if tool_identity("wand")==id:return world._ground_wand if not world.projection.carried and not world.wand_custody.active() else null
 		var physical:=WandPair.DUPLICATE if id=="wand-copy" else WandPair.ORIGINAL
 		return world.duplication_lake.visual_for(physical)
 

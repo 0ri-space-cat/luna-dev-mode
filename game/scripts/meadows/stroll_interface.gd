@@ -200,6 +200,8 @@ const NamedHeroPairs=preload("res://scripts/meadows/meadow_named_hero_pairs.gd")
 var named_hero_pairs:=NamedHeroPairs.new()
 const DelayedEcho=preload("res://scripts/meadows/meadow_delayed_echo.gd")
 var delayed_echo:=DelayedEcho.new()
+const WandCustody=preload("res://scripts/meadows/meadow_wand_custody.gd")
+var wand_custody:=WandCustody.new()
 const NamedHackReactions=preload("res://scripts/meadows/meadow_named_hack_reactions.gd")
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
@@ -1383,6 +1385,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(utility_artifacts):
 		utility_artifacts.portals.tick(dt)
 	_update_carry_attachments(_actor_delta(dt),world_dt)
+	wand_custody.sync(self)
 	var tool_player_step: Vector2 = actor.position - _tool_last_player_position
 	_tool_last_player_position = actor.position
 	if world_dt > 0.0:
@@ -1906,6 +1909,7 @@ func _update_eye_focus(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if history_jump_pending or not is_instance_valid(actor):return
+	wand_custody.sync(self)
 	var tint:Color=Magic.SPELLS[magic.selected].get("color",Color("#dec2fa")) if magic.selected>=0 else Color("#dec2fa")
 	moon.present_magic_stance(_magic_mode() or (bag_traveler.active() and bag_traveler.magic_held and bag_traveler._can_cast()),tint,dt)
 	blind_passages.observe()
@@ -4472,7 +4476,7 @@ func _restore_ground_wand(point: Vector2,height: float) -> void:
 
 
 func _ground_wand_hit(screen: Vector2) -> bool:
-	return not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
+	return not wand_custody.active() and not projection.carried and _ground_wand.visible and hud.hit(screen).is_empty() \
 		and _ground_wand.get_rect().has_point(_ground_wand.get_global_transform_with_canvas().affine_inverse() * screen)
 
 
@@ -4488,6 +4492,7 @@ func _pick_pointed_tool(screen: Vector2) -> bool:
 
 
 func _take_ground_wand() -> bool:
+	if wand_custody.active():return false
 	if not _wand_drop_motion.grounded or not _ground_tool_reachable(projection.ground_position,_wand_drop_motion.elevation):
 		return false
 	if not projection.pick_up_from(actor.position,WandPolicy.REACH_PX,_entity_location(actor.position)):
@@ -4498,7 +4503,7 @@ func _take_ground_wand() -> bool:
 
 
 func _finish_wand_drag(screen: Vector2, moved: bool) -> void:
-	if not _can_use_scene_controls():
+	if wand_custody.active() or not _can_use_scene_controls():
 		return
 	var hit: String = hud.hit(screen)
 	if _drag_slot >= 0:
@@ -4587,7 +4592,7 @@ func _tool_floor_clear(id: String, point: Vector2, height: float) -> bool:
 
 
 func _clear_of_ground_tools(id: String, point: Vector2) -> bool:
-	if id != "wand" and not projection.carried and projection.ground_position.distance_to(point) < 18.0:
+	if id != "wand" and not wand_custody.active() and not projection.carried and projection.ground_position.distance_to(point) < 18.0:
 		return false
 	if id!="wand-other" and is_instance_valid(wand_pair):
 		var other=wand_pair.other()

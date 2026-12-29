@@ -757,6 +757,7 @@ func _retained_available()->bool:
 
 
 func _exchange_available()->bool:
+	if view.wand_custody.active():return false
 	if _retained_available():return true
 	if view.wand_pair.duplicate==null:return false
 	var other: Field=view.wand_pair.other()

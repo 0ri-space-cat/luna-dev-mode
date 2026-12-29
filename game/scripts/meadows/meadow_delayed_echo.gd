@@ -1,9 +1,11 @@
 extends RefCounted
 ## Physical "echo" drives for authored situations. A source emits intentions,
 ## not world coordinates; each follower has its own persistent time offset,
-## body, collision, and movement limits. No clone is created by this service.
+## body, collision, and movement limits. Birth is an explicit transaction,
+## never a side effect of a replayed command.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Named=preload("res://scripts/meadows/meadow_named_hero_body.gd")
+const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const MIN_DELAY:=.5
 const MAX_DELAY:=1.5
 const MAX_GROUPS:=4
@@ -55,6 +57,49 @@ func attach(w:Node,source_id:String,follower_id:String,delay:=-1.)->bool:
 	group.followers[follower_id]={"delay":delay,"until":float(group.clock)}
 	(f as Named).set_echo_drive(Vector2.ZERO,false)
 	return true
+
+# Scripted copy birth. Search nearby on real dry support, then instantiate
+# one separate named body, copy its safe physical values and bind its
+# individual delay. Failure rolls back just the newly created identity.
+func spawn_copy(w:Node,source_id:String,delay:=-1.)->String:
+	var source:=_body(w,source_id) as Named
+	if not _eligible(source) or not source.motion.grounded or source.is_attached() or source.has_passenger() or not source._can_act() or not source._ordinary_wander_available():return ""
+	if delay!=-1. and not _number(delay,MIN_DELAY,MAX_DELAY):return ""
+	var owner:=_owner(source_id)
+	if not owner.is_empty() and owner!=source_id:return ""
+	if groups.has(source_id):
+		if groups[source_id].followers.size()>=MAX_FOLLOWERS:return ""
+	elif groups.size()>=MAX_GROUPS:return ""
+	if w.entities.count_live()>=w._entity_limit():return ""
+	var key:=Registry.key_for(source.record.category)
+	var id:String=w._next_named_copy_id(source)
+	if key.is_empty() or id.is_empty():return ""
+	if delay<0.:delay=MIN_DELAY+float(posmod(id.hash(),1001))/1000.
+	var start:=posmod(id.hash(),8)
+	var spacing:=maxf(42.,source.foot_radius()*2.+10.)
+	for ring:float in [1.,1.5,2.]:
+		for i in 8:
+			var radius:=spacing*ring
+			var point:=source.position+Vector2.from_angle(float(posmod(start+i,8))*PI/4.)*radius
+			# The preflight tests the full, actual source-size footprint and
+			# straight approach, including every other body, not the default
+			# spawn radius of a miniature.
+			var height:float=source.motion.elevation
+			if w._entity_location(point)!=source.location_id or not w._can_drop_at(source,point,height,radius+.1,source):continue
+			var copy:=w.spawn_named_hero(key,point,height,id) as Named
+			if not is_instance_valid(copy):continue
+			var accepted:=true
+			for field:String in Registry.FIELDS+["color"]:
+				if not copy.set_parameter(field,source.get_parameter(field)):
+					accepted=false
+					break
+			if accepted:
+				accepted=attach(w,source_id,id,delay) if groups.has(source_id) else start(w,source_id,{id:delay})
+			if accepted:return id
+			w.fire.untrack_body(copy)
+			w.entities.unregister_entity(id)
+			copy.free()
+	return ""
 
 func _running(body:Body)->bool:
 	return body.sprinting or (body is Named and body.meeting_run)

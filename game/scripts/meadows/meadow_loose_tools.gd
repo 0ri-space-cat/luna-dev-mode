@@ -131,7 +131,7 @@ func physical(w:Node)->Dictionary:
 		items[id]={"point":row.point,"height":row.drop.elevation,"base_height":row.drop.elevation if row.drop.grounded else row.drop._safe_elevation,"art":row.icon,"row":row,"motion":row.drop}
 	if not is_instance_valid(w.wand_pair):return items
 	var retained:String=wand_identity(w)
-	if not w.projection.carried:
+	if not w.projection.carried and not w.wand_custody.active():
 		items[retained]={"point":w.projection.ground_position,"height":w._wand_drop_motion.elevation,"base_height":w._wand_drop_motion.elevation if w._wand_drop_motion.grounded else w._wand_drop_motion._safe_elevation,"art":w._ground_wand,"field":w.projection,"motion":w._wand_drop_motion}
 	var other=w.wand_pair.other()
 	if other!=null and not other.carried:

@@ -36,7 +36,7 @@ func tick(view: Node, dt: float, carried := true) -> void:
 
 
 func _capture(view: Node) -> Dictionary:
-	if view.actor.is_attached() or view.actor.has_passenger() or not view._pending_item_landings.is_empty() \
+	if view.wand_custody.active() or view.actor.is_attached() or view.actor.has_passenger() or not view._pending_item_landings.is_empty() \
 			or (not view.projection.carried and not view._wand_drop_motion.grounded):
 		return {}
 	var entries := {}

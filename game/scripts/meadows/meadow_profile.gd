@@ -71,6 +71,7 @@ static func has_save(path := PATH) -> bool:
 
 static func make(w: Node, reconcile:=true) -> Dictionary:
 	if w.wand_projection.phantom_active():return {}
+	w.wand_custody.sync(w)
 	if reconcile:
 		w.module_runtime.anger.reconcile()
 		w.fountain_supply.sync(w)
@@ -172,7 +173,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"regeneration":w.module_runtime.regeneration.snapshot(),"self_duplicate":w.module_runtime.self_duplicate.snapshot(),"time_jump":w.module_runtime.time_jump.snapshot(),"burrow":w.module_runtime.burrow.snapshot(),"claw_grip":w.module_runtime.grip.snapshot(),"strong_hug":w.module_runtime.hug.snapshot(),"call_help":w.module_runtime.call_help.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
-		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._surfaces) if not w.projection.carried else {},
+		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_custody":w.wand_custody.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried and not w.wand_custody.active() else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._surfaces) if not w.projection.carried and not w.wand_custody.active() else {},
 		"hero_profile":PlayerProfile.canonical_saved(w.active_character_key()),"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),"wand_illusion":w.wand_projection.snapshot(),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
@@ -448,6 +449,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not Clock.new().restore(d.clock) or not DiaryModel.new().restore(d.diary): return false
 	var states: Variant = d.world.get("entities")
 	if not states is Array or states.size()>w._entity_limit(): return false
+	if not w.WandCustody.valid_state(w,d,states):return false
 	if not NamedHeroPairs.valid_state(d.world.get("named_hero_pairs",{}),states) or not preload("res://scripts/meadows/meadow_delayed_echo.gd").valid_state(d.world.get("delayed_echo",{}),states):return false
 	var ids := {}
 	var modules := {}
@@ -797,7 +799,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			placed.node.position=placed.point-Vector2(0,float(placed.height))
 		if placed.has("pose"):placed.pose.present(placed.point,Vector2.ZERO,placed.drop,w._surfaces,1.,float(placed.height))
 		else:placed.icon.position=placed.end
-	if not w.projection.carried:
+	w.wand_custody.clear(w)
+	w._ground_wand.hide()
+	if not w.projection.carried and d.get("wand_custody",{}).is_empty():
 		w._restore_ground_wand(w.projection.ground_position,float(d.wand_height))
 		if not d.get("wand_motion",{}).is_empty() and not w._wand_drop_motion.load_snapshot(d.wand_motion,w.projection.ground_position,w._surfaces,0.):return false
 		w._wand_pose.present(w.projection.ground_position,w.projection.ground_position,w._wand_drop_motion,w._surfaces)
@@ -809,6 +813,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	u.camera_locked=d.camera_locked
 	if not w.access.set_wand_mode(d.get("wand_mode","DEVELOPER" if w.developer_demo else "PLAYFUL")): return false
 	if not w.duplication_lake.restore(d.get("duplication_lake",{})): return false
+	if not w.wand_custody.restore(w,d.get("wand_custody",{})):return false
 	var second:Variant=d.get("second_wand",{})
 	if not second is Dictionary:return false
 	var other=w.wand_pair.other()
