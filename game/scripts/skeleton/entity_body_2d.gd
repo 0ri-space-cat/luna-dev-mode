@@ -34,6 +34,9 @@ var world_registry
 var navigation = null
 # Default empty: only the F6 host installs this optional directed route law.
 var directed_navigation_provider: Callable
+# Explicitly installed by the Meadows host; Adventure retains its old behavior.
+var attack_drive_provider: Callable
+var spaced_pursuit := false
 # Optional short authored voluntary-motion hold; external physics remains.
 var voluntary_motion_block_provider:Callable
 # Optional F6 physical XYZ intent. No behavior changes in Adventure.
@@ -418,6 +421,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 		var checked: Dictionary = record.registry.normalize(record.category, key, value)
 		if not checked["ok"]:
 			return false
+		if key in ["behavior_mode","target_group"] and record.get_parameter(key)!=checked["value"] and attack_drive_provider.is_valid():attack_drive_provider.call(self,null,0.)
 		record.parameters[key] = checked["value"]
 		if key == "luna_relation" and uses_relation_cards and _relation_cards_initialized:
 			_relation_cards["LUNA"] = checked["value"]
@@ -1039,6 +1043,7 @@ func attachment_snapshot() -> Dictionary:
 
 
 func _stop_active_motion() -> void:
+	if attack_drive_provider.is_valid() and has_meta(&"meadow_attack_cycle"):attack_drive_provider.call(self,null,0.)
 	if has_meta(&"meadow_shore_exact_goal"):remove_meta(&"meadow_shore_exact_goal")
 	if volumetric_release_provider.is_valid() and (has_meta(&"meadow_volume_drive") or has_meta(&"meadow_shore_drive")):volumetric_release_provider.call(self)
 	direction = Vector2.ZERO
@@ -1364,6 +1369,13 @@ func _approach_on_support(point: Vector2, gap: float, short_probe: bool = false)
 	return Vector2.ZERO
 
 
+func can_attack_target(target:Node)->bool:
+	return attack_drive_provider.is_valid() and is_instance_valid(target) and target!=self and target.has_method("can_directly_harm") and target.get_parameter("alive") and not target.stowed and not target.is_attached() and not target.ghost_phased and can_directly_harm(target.entity_id)
+
+func attack_drive(target:Node,dt:float)->Variant:
+	if attack_drive_provider.is_valid():return attack_drive_provider.call(self,target,dt)
+	return Vector2.ZERO
+
 func directed_spatial_drive(mode:String,target:Node,dt:float)->Variant:
 	if directed_navigation_provider.is_valid():return directed_navigation_provider.call(self,mode,target,dt)
 	return null
@@ -1387,7 +1399,7 @@ func is_pursuing(identity: String) -> bool:
 	return _can_act() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE" \
 		and not alchemy_pauses_pursuit() and not _uses_alchemy_social_motion() \
 		and not autonomous_destination.is_finite() and not magic_illusion_target.is_finite() \
-		and brain.last_resolved_mode == "CHASE" and brain.last_target_id == identity
+		and brain.last_resolved_mode in ["CHASE","ATTACK"] and brain.last_target_id == identity
 
 
 func sensed_angel() -> SkeletonElevationBody2D:

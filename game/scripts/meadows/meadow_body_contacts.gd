@@ -40,10 +40,10 @@ func _physics_process(dt: float) -> void:
 		var body:=candidate as Body
 		if _eligible(body):
 			bodies.append(body)
-			if body.brain.last_resolved_mode=="CHASE" and not body.brain.last_target_id.is_empty():pursuing.append(body)
+			if body.brain.last_resolved_mode in ["CHASE","ATTACK"] and not body.brain.last_target_id.is_empty():pursuing.append(body)
 		# An airborne hunter can prolong an already established fight, but
 		# cannot start a ground contact. No extra scan for absent holds.
-		elif watch_airborne and is_instance_valid(body) and body.brain.last_resolved_mode=="CHASE" and not body.brain.last_target_id.is_empty():pursuing.append(body)
+		elif watch_airborne and is_instance_valid(body) and body.brain.last_resolved_mode in ["CHASE","ATTACK"] and not body.brain.last_target_id.is_empty():pursuing.append(body)
 	var spent := {}
 	last_contacts_considered=0
 	last_all_pairs=0

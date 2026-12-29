@@ -208,7 +208,7 @@ func tick(dt:float,pursuing:Array[Body])->void:
 	# Proximity, FRIEND, neutral wandering and a visible click alone are not
 	# a new hostile AI rule.
 	for body:Body in pursuing:
-		if not is_instance_valid(body) or body.brain.last_resolved_mode!="CHASE" or body.brain.last_target_id.is_empty():continue
+		if not is_instance_valid(body) or body.brain.last_resolved_mode not in ["CHASE","ATTACK"] or body.brain.last_target_id.is_empty():continue
 		if not runtime.active(body,ABILITY) or active(body) or float(_row(body).get("cooldown",0.))>0.:continue
 		if not body.is_pursuing(body.brain.last_target_id):continue
 		var prey:=world.entities.get_entity(body.brain.last_target_id) as Body

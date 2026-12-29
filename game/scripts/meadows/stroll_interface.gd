@@ -48,6 +48,7 @@ const AutonomousRoute=preload("res://scripts/meadows/meadow_autonomous_route.gd"
 var autonomous_routes:=AutonomousRoute.new()
 const DirectedRoute=preload("res://scripts/meadows/meadow_directed_route.gd")
 var directed_routes:=DirectedRoute.new()
+const AttackDrive=preload("res://scripts/meadows/meadow_attack_drive.gd")
 const VolumeDrive=preload("res://scripts/meadows/meadow_volume_drive.gd")
 var volume_drive:=VolumeDrive.new()
 const SwimControl=preload("res://scripts/meadows/meadow_swim_control.gd")
@@ -965,6 +966,8 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 		body.track_local_history=true
 		if not spatial.burrow_routes.is_empty():body.voluntary_motion_block_provider=_module_holds_motion
 		body.directed_navigation_provider=directed_routes.drive
+		body.spaced_pursuit=true
+		body.attack_drive_provider=AttackDrive.drive.bind(self)
 		body.volumetric_drive_provider=volume_drive.tick
 		body.volumetric_release_provider=volume_drive.release
 		if not spatial.swim_passages.is_empty():body.volumetric_crossing_provider=preload("res://scripts/meadows/meadow_swim_passage.gd").cross.bind(self)
@@ -976,6 +979,14 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 
 func _module_holds_motion(body:EntityBody)->bool:
 	return is_instance_valid(module_runtime) and (module_runtime.grip.active(body) or body.has_meta(&"strong_hug_held") or module_runtime.burrow.holds_voluntary_motion(body))
+
+func make_snapshot()->Dictionary:
+	var snapshot:=super.make_snapshot()
+	for row:Dictionary in snapshot.entities:
+		var b:EntityBody=entities.get_entity(row.id)
+		var state:=AttackDrive.state(b)
+		if not state.is_empty():row.attack_cycle=state
+	return snapshot
 
 func apply_snapshot(data:Dictionary)->bool:
 	replacing_entities=true
@@ -4998,7 +5009,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 			if key == "behavior_mode":
 				for choice: Dictionary in field["choices"]:
 					choice["name"] = {"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует",
-						"CHASE":"Догоняет","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
+						"CHASE":"Догоняет","ATTACK":"Атакует","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
 				if body.can_edit_parameter("target_group") \
 						and wand_policy.authorize(actor,body,_entity_location(actor.position),projection,access,parameters,"target_group",MEADOW_HACK_REACH):
 					var target_spec := parameters.get_spec(body.record.category,"target_group")
@@ -5232,7 +5243,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		for field: Dictionary in spec["tabs"][tab]:
 			if not field.get("readonly",false):
 				allowed[field["id"]] = true
-				if field.has("focus_target") and str(values.get("behavior_mode",body.get_parameter("behavior_mode"))) in ["FOLLOW","CHASE","FLEE"]:
+				if field.has("focus_target") and str(values.get("behavior_mode",body.get_parameter("behavior_mode"))) in ["FOLLOW","CHASE","ATTACK","FLEE"]:
 					allowed["target_group"] = true
 	for key: String in values:
 		if key in ["relationship_cards","control_source"]: continue
@@ -5376,6 +5387,9 @@ func _build_saved_entity(state: Variant,version: int) -> EntityBody:
 		drink_effects.assign(effects)
 		input.food.effects=[]
 	var body := super._build_saved_entity(input,version)
+	if body!=null and not AttackDrive.restore(body,state.get("attack_cycle",{})):
+		body.free()
+		return null
 	if body!=null and not ColorStates.restore(body,state.get("color_states",{})):
 		body.free()
 		return null

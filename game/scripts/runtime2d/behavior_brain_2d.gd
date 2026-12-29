@@ -46,7 +46,7 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 		return Vector2.ZERO
 	if mode == "WANDER":
 		return _wander(delta)
-	if mode not in ["FOLLOW", "CHASE", "FLEE"]:
+	if mode not in ["FOLLOW", "CHASE", "FLEE", "ATTACK"]:
 		return Vector2.ZERO
 
 	var distance_px: float = float(actor.get_parameter("sense_range")) * PIXELS_PER_UNIT
@@ -67,7 +67,8 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 		if entry["id"]==passenger_id:continue
 		if not social.is_empty() and entry["id"] != social["target"]:
 			continue
-		if mode == "CHASE" and entry["group"] == "LUNA" \
+		if mode=="ATTACK" and (not actor.has_method("can_attack_target") or not actor.can_attack_target(registry.get_entity(entry["id"]))):continue
+		if mode in ["CHASE","ATTACK"] and entry["group"] == "LUNA" \
 				and actor.has_method("alchemy_pauses_pursuit") and actor.alchemy_pauses_pursuit():
 			continue
 		var d: float = actor.global_position.distance_squared_to(entry["position"])
@@ -76,8 +77,18 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 			winner = str(entry["id"])
 			target_position = entry["position"]
 	if winner.is_empty():
+		if mode=="ATTACK" and actor.has_method("attack_drive"):actor.attack_drive(null,delta)
 		return Vector2.ZERO
 	last_target_id = winner
+	if mode=="ATTACK":
+		if not actor.has_method("attack_drive"):return Vector2.ZERO
+		var attack:Variant=actor.attack_drive(registry.get_entity(winner),delta)
+		if attack is Vector2:
+			last_spatial_route=true
+			return attack
+		# Approach on the same real navigation as a pursuit; the attack
+		# controller owns anticipation, the contact and the retreat.
+		mode="CHASE"
 	if actor.has_method("directed_spatial_drive"):
 		var spatial: Variant = actor.directed_spatial_drive(mode,registry.get_entity(winner),delta)
 		if spatial is Vector2:
@@ -120,9 +131,9 @@ func direction_for(actor: CharacterBody2D, registry, delta: float, social: Dicti
 		if recalculate:
 			destination = _flee_goal(actor, -difference.normalized())
 		return _navigated_direction(actor, destination, mode, delta)
-	if mode == "CHASE" and actor.has_method("pursuit_clearance"):
+	if mode == "CHASE" and (actor.has_method("pursuit_clearance") or actor.get("spaced_pursuit")==true):
 		var target: Variant = registry.get_entity(winner)
-		var gap := float(actor.pursuit_clearance(target))
+		var gap := float(actor.pursuit_clearance(target)) if actor.has_method("pursuit_clearance") else float(actor.foot_radius()+target.foot_radius()+12.0)
 		var remaining := difference.length() - gap
 		if remaining <= 0.0:
 			return Vector2.ZERO

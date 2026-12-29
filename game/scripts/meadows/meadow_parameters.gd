@@ -22,9 +22,14 @@ func _init() -> void:
 	register_parameter({"id":"see_invisible","label":"SEE_INVISIBLE","display_name":"Восприятие невидимого","kind":"bool","default":false,"categories":["player"],"hint":"Восприятие невидимого мира"})
 
 
+static func supports_attack(category:String)->bool:
+	return category not in ["player","food","drink","prop","plant","fridge","administrator","wand"]
+
 func get_spec(category: String, key: String) -> Dictionary:
 	if category=="wand" and key=="access_level":return WAND_LEVEL.duplicate(true)
 	var spec := super.get_spec(category,key)
+	if key=="behavior_mode" and supports_attack(category) and not spec.is_empty():
+		spec["choices"].append({"name":"ATTACK","value":"ATTACK"})
 	if key == "size" and category in GIANT_FAUNA and not spec.is_empty():
 		spec["max"] = GIANT_SIZE if category=="fox" else 7.5
 	if key == "health" and category in GIANT_FAUNA+["player"] and not spec.is_empty():
@@ -34,6 +39,7 @@ func get_spec(category: String, key: String) -> Dictionary:
 
 func normalize(category: String, key: String, proposed: Variant) -> Dictionary:
 	if category=="wand" and key=="access_level":return _normalize_using_spec(WAND_LEVEL,proposed)
+	if key=="behavior_mode" and supports_attack(category):return _normalize_using_spec(get_spec(category,key),proposed)
 	if key == "health" and category in GIANT_FAUNA+["player"]:
 		return _normalize_using_spec(get_spec(category,key),proposed)
 	if key != "size" or category not in GIANT_FAUNA:

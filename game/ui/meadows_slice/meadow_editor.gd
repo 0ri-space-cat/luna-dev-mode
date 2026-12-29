@@ -566,7 +566,7 @@ func show_tab(tab: String) -> void:
 			if field.has("focus_target"):
 				drop.item_selected.connect(func(idx: int):
 					pending[key] = drop.get_item_metadata(idx)
-					if pending[key] not in ["FOLLOW","CHASE","FLEE"]:
+					if pending[key] not in ["FOLLOW","CHASE","ATTACK","FLEE"]:
 						pending.erase("target_group")
 					show_tab.call_deferred(tab))
 			else:
@@ -580,7 +580,7 @@ func show_tab(tab: String) -> void:
 			row.add_child(drop)
 			_layout(drop,Rect2(134,1,110,24))
 			controls[key] = drop
-			if field.has("focus_target") and value in ["FOLLOW","CHASE","FLEE"]:
+			if field.has("focus_target") and value in ["FOLLOW","CHASE","ATTACK","FLEE"]:
 				_focus_target_control(field["focus_target"],str(value))
 		else:
 			var extra := 28 if key == "SLOT_CAPACITY" else 0
@@ -683,7 +683,7 @@ func _focus_target_control(field: Dictionary, mode: String) -> void:
 	row.custom_minimum_size = Vector2(244,26)
 	row.add_theme_stylebox_override("panel",_relation_skin(Color("#422b59"),Color("#674680")))
 	list.add_child(row)
-	_label(row,Rect2(34,0,110,26),{"FOLLOW":"За кем","CHASE":"Кого","FLEE":"От кого"}[mode],9)
+	_label(row,Rect2(34,0,110,26),{"FOLLOW":"За кем","CHASE":"Кого","ATTACK":"Кого","FLEE":"От кого"}[mode],9)
 	var drop := OptionButton.new()
 	_choice_dropdown(drop)
 	for option: Dictionary in field["choices"]:

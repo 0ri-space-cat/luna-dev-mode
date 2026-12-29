@@ -284,7 +284,7 @@ func tick(dt:float,pursuing:Array[Body],ground_bodies:Array[Body])->void:
 		# surrender, only actual local pressure keeps the embrace going.
 		if link.struggle<=0. and link.settle<=0. and link.pressure<=0.:_release(id,"FIGHT_ENDED")
 	for body:Body in pursuing:
-		if not is_instance_valid(body) or body.brain.last_resolved_mode!="CHASE" or body.brain.last_target_id.is_empty() or blocks_attack(body) or not runtime.active(body,ABILITY):continue
+		if not is_instance_valid(body) or body.brain.last_resolved_mode not in ["CHASE","ATTACK"] or body.brain.last_target_id.is_empty() or blocks_attack(body) or not runtime.active(body,ABILITY):continue
 		if not body.is_pursuing(body.brain.last_target_id):continue
 		var prey:=world.entities.get_entity(body.brain.last_target_id) as Body
 		if is_instance_valid(prey):request(body,prey)
