@@ -142,5 +142,20 @@ func _test():
 	assert(clone is HeroBody and clone.get_meta(&"named_hero_visual").hero_key=="miya")
 	assert(clone.walk_rng==saved_rng and is_equal_approx(miya.body_size,1.1))
 	assert(not w.request_wand_parameter_edit(miya.entity_id,"behavior_mode","ATTACK"))
+	# Toffi's actual protected deletion now uses the authored concerned
+	# portrait, not a foreign pixel sticker, and keeps him in the world.
+	var toffi:Node=w.entities.get_entity(Registry.base_id("toffi"))
+	var toffi_id:String=toffi.entity_id
+	place(w.actor,Vector2(490,440))
+	place(toffi,Vector2(560,440))
+	toffi.walk_remaining=3.
+	toffi.walk_heading=Vector2.ZERO
+	await ticks(3)
+	open_editor(toffi)
+	footer_action("Удалить")
+	assert(w.entities.get_entity(toffi_id)==toffi and w.editor.visible and w.editor._comment_panel.visible)
+	assert(w.editor._comment_face.texture.resource_path.ends_with("/toffi/03-concerned.webp"))
+	assert(w.editor._comment_name.text=="ТОФФИ" and w.editor._comment_line.text==Registry.DELETE_LINES.toffi)
+	w.close_target()
 	print("PASS named heroes real trial: 7 bodies, independent motion, calibrated cels, physical-only edits, protected deletion reaction, independent clone and validated roundtrip ",hz," ",root.size)
 	quit()
