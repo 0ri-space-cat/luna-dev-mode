@@ -27,7 +27,25 @@ var peek_align_side := 0.0
 var peek_facing := &"east"
 var _peek_cels: Dictionary = {}
 
+func can_braced_peek()->bool:
+	return _profile_key=="LUNA" or _profile_visual._profile_special_frames("peek").size()==4
+
+# The authored pin is measured in the same source rect and units as the
+# sprite that will actually be displayed. No Luna-relative guesses for
+# a differently sized or shaped profile.
+func _profile_peek_pin(frame:int,side:float,lift:float,pin:String)->Vector2:
+	var cells:Array=_profile_visual._profile_special_frames("peek")
+	if frame<0 or frame>=cells.size() or not is_finite(lift) or not is_finite(side) or is_zero_approx(side):return Vector2.INF
+	var cel:Dictionary=cells[frame]
+	var source:=Vector2(cel[pin][0],cel[pin][1])
+	var pivot:=Vector2(cel.pivot[0],cel.pivot[1])
+	var offset:=source-pivot
+	if side<0.:offset.x=-offset.x
+	var unit:float=float(cel.unit)*body_visual_size
+	return _profile_visual.to_global(offset*Vector2(unit,unit*body_squeeze_ratio)-Vector2(0.,lift))
+
 func peek_pin(frame:int,side:float,lift:float,neck:=false)->Vector2:
+	if _profile_key!="LUNA":return _profile_peek_pin(frame,side,lift,"neck" if neck else "head")
 	var pixels:Vector2=(PEEK_NECK if neck else PEEK_HEAD)[clampi(frame,0,3)]
 	if side<0.:pixels.x=304.-pixels.x
 	var heading:StringName=&"east" if side>0. else &"west"
@@ -36,6 +54,7 @@ func peek_pin(frame:int,side:float,lift:float,neck:=false)->Vector2:
 
 # Palm center in the artist-drawn last cel. Keep these coordinates in source pixels.
 func peek_grip(side:float,lift:float)->Vector2:
+	if _profile_key!="LUNA":return _profile_peek_pin(3,side,lift,"palm")
 	var pixels:=Vector2(228,140)
 	if side<0.:pixels.x=304.-pixels.x
 	var heading:StringName=&"east" if side>0. else &"west"
@@ -43,8 +62,8 @@ func peek_grip(side:float,lift:float)->Vector2:
 	return to_global((pixels-Vector2(152,280))*Vector2(scale_px,scale_px*body_squeeze_ratio)-Vector2(0,lift))
 
 func set_peek_noise(side:float,amount:float,edge_y:Vector4,edge_x:Vector4,neck_y:float,tick:float)->void:
-	var mat:=palette.pose_material
-	mat.set_shader_parameter(&"peek_noise_amount",amount)
+	var mat:ShaderMaterial=palette.pose_material if _profile_key=="LUNA" else _profile_visual._native_material
+	mat.set_shader_parameter(&"peek_noise_amount",amount if peek_frame>=0 else 0.)
 	mat.set_shader_parameter(&"peek_noise_side",side)
 	mat.set_shader_parameter(&"peek_edge_y",edge_y)
 	mat.set_shader_parameter(&"peek_edge_x",edge_x)
@@ -53,9 +72,10 @@ func set_peek_noise(side:float,amount:float,edge_y:Vector4,edge_x:Vector4,neck_y
 
 func set_braced_peek(frame:int,side:float,lift:float)->void:
 	peek_align_side=0.
-	peek_frame=frame
-	if frame<0:
+	peek_frame=frame if can_braced_peek() and frame in [0,1,2,3] else -1
+	if peek_frame<0:
 		palette.pose_material.set_shader_parameter(&"peek_noise_amount",0.)
+		_profile_visual._native_material.set_shader_parameter(&"peek_noise_amount",0.)
 		show_pose(Vector2.ZERO,0.,false,lift)
 		return
 	peek_facing=&"east" if side>0. else &"west"
@@ -65,6 +85,13 @@ func set_braced_peek(frame:int,side:float,lift:float)->void:
 	_apply_braced_peek(lift)
 
 func _apply_braced_peek(lift:float)->void:
+	if _profile_key!="LUNA":
+		if _profile_visual.present_profile_special("peek",Vector2(0.,-lift),peek_facing==&"west",peek_frame,body_visual_size,body_squeeze_ratio,eyes_closed):
+			visual_state="braced_peek"
+			_hide_contact=false
+			_luna_sprite.hide()
+			queue_redraw()
+		return
 	var name: String="%s_%02d"%[peek_facing,peek_frame]
 	if not _peek_cels.has(name):_peek_cels[name]=load(PEEK_BANK+"peek_"+name+".png")
 	_cel=_peek_cels[name]
@@ -386,6 +413,10 @@ func configure_profile(key:String)->bool:
 	var body:=get_parent() as Body
 	if not is_instance_valid(body):return false
 	if key!="LUNA" and not _profile_visual.configure("chibi" if key=="LUNA_CHIBI" else bank.PROFILE_HERO[key]):return false
+	peek_frame=-1
+	peek_align_side=0.
+	palette.pose_material.set_shader_parameter(&"peek_noise_amount",0.)
+	_profile_visual._native_material.set_shader_parameter(&"peek_noise_amount",0.)
 	_profile_key=key
 	if key=="LUNA":
 		_profile_visual.hide()
@@ -425,6 +456,12 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
 	if _profile_key!="LUNA":
+		if peek_frame>=0:
+			_apply_braced_peek(elevation)
+			return
+		if not is_zero_approx(peek_align_side):
+			preview_facing=Vector2(peek_align_side,0.)
+			input=preview_facing*input.length()
 		_present_profile(input,distance,running,elevation,preview_facing)
 		return
 	_nudge_grip=Vector2.INF

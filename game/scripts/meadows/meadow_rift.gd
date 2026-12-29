@@ -1250,7 +1250,7 @@ func _cancel_dip()->void:
 	_dip_timer=0.
 
 func _dip_valid(body:Body)->bool:
-	return _body_available(body) and body==world.actor and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not world.utility_artifacts.pull_held() and world._can_use_scene_controls() and not world.hud.bag_open
+	return _body_available(body) and body==world.actor and not world.luna_door.running() and not world.bag_traveler.active() and not world.player_life.active() and world._drag_id.is_empty() and not world.utility_artifacts.pull_held() and world._can_use_scene_controls() and not world.hud.bag_open and world.moon.can_braced_peek()
 
 # Find the near contour crossing at an actual artist-authored hand height.
 func _near_edge(spec:Dictionary,y:float,side:float)->float:
@@ -1297,11 +1297,14 @@ func head_dip_candidate()->Dictionary:
 		if body.location_id!=spec.location or absf(body.position.y-spec.point.y)>spec.depth:continue
 		var dx:float=spec.point.x-body.position.x
 		if absf(dx)<spec.width*.33 or absf(dx)>spec.width*.31+120.*body.body_size:continue
-		var grip:Vector2=world.layer.to_local(visual.peek_grip(signf(dx),body.motion.elevation))
+		var grip_world:Vector2=visual.peek_grip(signf(dx),body.motion.elevation)
+		var head_world:Vector2=visual.peek_pin(3,signf(dx),body.motion.elevation)
+		if not grip_world.is_finite() or not head_world.is_finite():continue
+		var grip:Vector2=world.layer.to_local(grip_world)
 		var delta:=_near_edge(spec,grip.y,signf(dx))-grip.x+signf(dx)*2.
 		if absf(delta)>36.*body.body_size:continue
 		var position:=body.position+Vector2(delta,0.)
-		var head:Vector2=world.layer.to_local(visual.peek_pin(3,signf(dx),body.motion.elevation))+Vector2(delta,0.)
+		var head:Vector2=world.layer.to_local(head_world)+Vector2(delta,0.)
 		if not Geometry2D.is_point_in_polygon(head,_projected_polygon(spec)):continue
 		if not Body.segment_clears_walls(Vector3(body.position.x,body.position.y,body.motion.elevation+12.),Vector3(position.x,position.y,body.motion.elevation+12.),world._walls):continue
 		if absf(delta)<best:

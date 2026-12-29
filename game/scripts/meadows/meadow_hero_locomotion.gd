@@ -73,6 +73,7 @@ func configure(key:String)->bool:
 	_atlases.clear()
 	hero_key=key.to_lower()
 	_native_material.set_shader_parameter("encounter_eye_mode",0.)
+	_native_material.set_shader_parameter("peek_noise_amount",0.)
 	active_cel=-1
 	gait_distance=0.
 	facing=&"south"

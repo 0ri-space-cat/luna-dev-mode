@@ -3,6 +3,7 @@ shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/remote_pigment.gdshaderinc"
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 #include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
+#include "res://assets/meadows_slice/fx/peek_head_noise.gdshaderinc"
 uniform vec4 source_bounds = vec4(0.0,0.0,1.0,1.0);
 // Only the registered iris of Oni's drawn palm cel. Clock comes from the
 // physical encounter state rather than wall time; STOP and rewind agree.
@@ -16,7 +17,8 @@ uniform bool profile_lens_closed = false;
 uniform vec4 profile_lens_target = vec4(0.0,0.0,1.0,1.0);
 uniform vec4 profile_lens_uv = vec4(0.0,0.0,1.0,1.0);
 varying vec4 sprite_tint;
-void vertex() { sprite_tint = COLOR; }
+varying vec2 peek_world;
+void vertex() { sprite_tint = COLOR; peek_world = (MODEL_MATRIX * vec4(VERTEX,0.0,1.0)).xy; }
 void fragment() {
 	vec2 native_sample_uv = UV;
 	vec4 native_sample_bounds = source_bounds;
@@ -37,4 +39,5 @@ void fragment() {
 		COLOR.rgb = mix(COLOR.rgb,(encounter_eye_mode < 1.5 ? data : success) * sprite_tint.rgb,iris*0.84);
 	}
 	COLOR = hack_blocks(COLOR,native_sample_uv,native_sample_bounds);
+	COLOR = peek_head_noise(COLOR,peek_world);
 }
