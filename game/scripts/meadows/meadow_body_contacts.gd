@@ -35,13 +35,15 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(view.module_runtime):view.module_runtime.after_motion(dt)
 	var bodies: Array[Body] = []
 	var pursuing: Array[Body] = []
+	var watch_airborne:bool=is_instance_valid(view.module_runtime) and not view.module_runtime.hug.states.is_empty()
 	for candidate:Node in view.entities.live_entities_in_order():
 		var body:=candidate as Body
 		if _eligible(body):
 			bodies.append(body)
-			# The same actual ground-body pass already resolves every native
-			# body. No second 84-body registry scan for an absent grip module.
 			if body.brain.last_resolved_mode=="CHASE" and not body.brain.last_target_id.is_empty():pursuing.append(body)
+		# An airborne hunter can prolong an already established fight, but
+		# cannot start a ground contact. No extra scan for absent holds.
+		elif watch_airborne and is_instance_valid(body) and body.brain.last_resolved_mode=="CHASE" and not body.brain.last_target_id.is_empty():pursuing.append(body)
 	var spent := {}
 	last_contacts_considered=0
 	last_all_pairs=0
@@ -59,7 +61,9 @@ func _physics_process(dt: float) -> void:
 			break
 	# A contact grip observes the final native contact solve, never a
 	# pre-movement pose of its victim.
-	if is_instance_valid(view.module_runtime):view.module_runtime.grip.tick(dt,pursuing)
+	if is_instance_valid(view.module_runtime):
+		view.module_runtime.grip.tick(dt,pursuing)
+		view.module_runtime.hug.tick(dt,pursuing,bodies)
 
 
 # Conservative sweep-and-prune, rebuilt each pass. A contact may return a

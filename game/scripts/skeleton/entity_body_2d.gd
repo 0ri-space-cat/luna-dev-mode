@@ -593,7 +593,7 @@ func _can_act() -> bool:
 
 
 func _allows_ride() -> bool:
-	return not stowed and paralysis_remaining <= 0.0 and magic_stasis_remaining <= 0.0 and super._allows_ride() and get_parameter("rideable") == true \
+	return not has_meta(&"strong_hug_held") and not stowed and paralysis_remaining <= 0.0 and magic_stasis_remaining <= 0.0 and super._allows_ride() and get_parameter("rideable") == true \
 		and (not has_temporary_life_only() or get_parameter("alive"))
 
 
@@ -1047,7 +1047,7 @@ func _stop_active_motion() -> void:
 
 
 func jump() -> void:
-	if not _can_act() or root_remaining > 0.0:
+	if not _can_act() or root_remaining > 0.0 or has_meta(&"strong_hug_held"):
 		return
 	super.jump()
 
@@ -1183,6 +1183,10 @@ func _step_world_motion(delta: float) -> void:
 		_impulse_velocity=Vector2.ZERO
 		return
 	if not _can_act() or root_remaining > 0.0 or (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)):
+		_stop_active_motion()
+	elif has_meta(&"strong_hug_calm") and get_parameter("ai_enabled") and get_parameter("control_source")=="NONE":
+		# A surrendered autonomous body rests its own drive, not gravity,
+		# HP or its stored relationship card.
 		_stop_active_motion()
 	elif has_meta(&"meadow_lake_birth_drive") and not accepts_player_input() and not is_attached():
 		# The lake's birth reflex uses ordinary collision/wading movement,
@@ -1378,6 +1382,7 @@ func _can_sense_social_target(target: SkeletonElevationBody2D) -> bool:
 
 
 func is_pursuing(identity: String) -> bool:
+	if has_meta(&"strong_hug_held") or has_meta(&"strong_hug_calm"):return false
 	if not _last_ecological_target.is_empty():_ecological_social_directive()
 	return _can_act() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE" \
 		and not alchemy_pauses_pursuit() and not _uses_alchemy_social_motion() \

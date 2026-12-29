@@ -857,6 +857,7 @@ func _add_cast_target(id: StringName, label: String, material: String, at: Vecto
 		fire.add_target(target, load(WORLD + file))
 
 func _casting_allowed() -> bool:
+	if is_instance_valid(module_runtime) and module_runtime.hug.blocks_attack(actor):return false
 	if not is_instance_valid(actor) or not actor.accepts_player_input() or not actor.motion.grounded or actor.has_passenger():
 		return false
 	return actor.record.category=="player" and active_character_key()=="LUNA" and developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls() \
@@ -864,6 +865,7 @@ func _casting_allowed() -> bool:
 
 
 func request_cast_at(screen: Vector2) -> bool:
+	if is_instance_valid(module_runtime) and module_runtime.hug.blocks_attack(actor):return false
 	if is_instance_valid(reflected_cast) and reflected_cast.busy():return false
 	if magic.selected in SpatialWand.IMPLEMENTED:return SpatialWand.cast(self,screen)
 	if magic.selected==Magic.HACK:
@@ -956,7 +958,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 		body.lethal_recovery=_try_fauna_rebirth
 
 func _module_holds_motion(body:EntityBody)->bool:
-	return is_instance_valid(module_runtime) and (module_runtime.grip.active(body) or module_runtime.burrow.holds_voluntary_motion(body))
+	return is_instance_valid(module_runtime) and (module_runtime.grip.active(body) or body.has_meta(&"strong_hug_held") or module_runtime.burrow.holds_voluntary_motion(body))
 
 func apply_snapshot(data:Dictionary)->bool:
 	replacing_entities=true
@@ -2645,6 +2647,7 @@ func _aim_near(screen:Vector2,point:Vector2,height:float)->bool:
 func _interaction_context(screen:Vector2)->String:
 	var tool:String=hud.active_tool()
 	var held:=tool_is_carried(tool)
+	if module_runtime.hug.release_candidate(actor,screen):return "RELEASE_HUG"
 	if module_runtime.grip.shake_candidate(actor,screen):return "SHAKE_GRIP"
 	if _selected_pocket():return "POCKET"
 	if not montage_seams.candidate(screen).is_empty():return "MONTAGE_SEAM"
@@ -2716,6 +2719,7 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 			return _apply_active(screen,true)
 		"ABILITY":return module_runtime.directed.request_player(screen)
 		"SHAKE_GRIP":return module_runtime.grip.shake_target(actor)
+		"RELEASE_HUG":return module_runtime.hug.let_go(actor)
 		"PICK_TOOL":return _pick_pointed_tool(screen)
 		"PICK_ITEM":
 			var body:=_body_at_screen(screen)
@@ -2825,6 +2829,7 @@ func _exit_meadows() -> void:
 
 
 func _try_ride_interaction(target:EntityBody=null,remaining:=0.85)->bool:
+	if module_runtime.hug.involved(actor):return false
 	if not _can_use_scene_controls(true) or not _drag_id.is_empty() or hud.catalog_open or actor.stowed or actor.ghost_phased or actor.vortex_captured or actor.sink_remaining>0. or Knockdown.active(actor):return false
 	if actor.is_riding():
 		if target!=null:return false

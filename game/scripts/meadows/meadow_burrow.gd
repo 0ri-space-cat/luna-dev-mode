@@ -51,7 +51,7 @@ func _companion(body:Body)->bool:
 	return body.companion_owner==world.actor.entity_id or body.relation_to(world.actor)=="LOYAL" or body.get_meta(world.utility_artifacts.TAMA_CARED,false)
 
 func _eligible(body:Body)->bool:
-	if not modules.active(body,ABILITY) or not body._can_act() or not body.motion.grounded or body.is_attached() or body.is_squeezed() or body.root_remaining>0. or Fall.active(body):return false
+	if body.has_meta(&"strong_hug_held") or not modules.active(body,ABILITY) or not body._can_act() or not body.motion.grounded or body.is_attached() or body.is_squeezed() or body.root_remaining>0. or Fall.active(body):return false
 	if body.world_motion_scale<=0. or body.location_id!=world._entity_location(body.position) or not body._is_dry(body.position,body.motion.elevation) or not body.motion._has_support(body.position,body.motion.elevation,world._decks,true):return false
 	if body.has_passenger() and (not body.has_rider() or body._rider!=world.actor):return false
 	for member:Body in body.map_travelers():

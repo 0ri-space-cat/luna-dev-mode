@@ -107,19 +107,22 @@ func _test():
 	place(turtle,Vector2(760,470))
 	fox.set_parameter("ai_enabled",false)
 	turtle.set_parameter("ai_enabled",false)
-	if "--qa-grip-stasis" in OS.get_cmdline_user_args():
+	var hug_test:bool="--qa-hug-stasis" in OS.get_cmdline_user_args()
+	if hug_test or "--qa-grip-stasis" in OS.get_cmdline_user_args():
+		var ability:="STRONG_HUG" if hug_test else "CLAW_GRIP"
 		await settle()
 		tap(KEY_2)
 		assert(w.magic.selected==7 and w.wand_pair.retained==Pair.DUPLICATE)
 		# The actual contact exists before the regular Q cast. Stasis must
 		# release it at the committed spell, not drag the frozen victim.
-		assert(fox.record.set_component("ABILITY_SET",{"instances":{"QA_GRIP_STASIS_TOKEN":{"ability_id":"CLAW_GRIP","enabled":true,"protected":false}}}))
+		assert(fox.record.set_component("ABILITY_SET",{"instances":{"QA_GRIP_STASIS_TOKEN":{"ability_id":ability,"enabled":true,"protected":false}}}))
 		place(luna,Vector2(510,450))
 		place(fox,Vector2(590,450))
 		place(turtle,fox.position+Vector2(fox.foot_radius()+turtle.foot_radius()+8.,0))
 		await settle()
-		var grip=w.module_runtime.grip
-		assert(w.module_runtime.directed.request(fox,"CLAW_GRIP",turtle))
+		var grip=w.module_runtime.hug if hug_test else w.module_runtime.grip
+		if hug_test:turtle.set_relation_cards({"fox":"HOSTILE","LUNA":"NEUTRAL"})
+		assert(w.module_runtime.directed.request(fox,ability,turtle))
 		await frames(.25)
 		assert(grip.active(fox) and grip.incoming(turtle)==fox)
 		var hp:int=turtle.get_parameter("health")
@@ -137,9 +140,11 @@ func _test():
 		w=host.world
 		turtle=w.entities.get_entity(turtle_id)
 		fox=w._fox
-		assert(turtle.magic_stasis_remaining>2.3 and not w.module_runtime.grip.active(fox))
-		assert(w.module_runtime.grip.states[fox.entity_id].cooldown>0.)
-		print("PASS CLAW_GRIP/STASIS: real second wand Q releases actual contact before freezing, saves timer and recovery ",hz," ",root.size)
+		grip=w.module_runtime.hug if hug_test else w.module_runtime.grip
+		assert(turtle.magic_stasis_remaining>2.3 and not grip.active(fox))
+		assert(float(grip.states[fox.entity_id].get("recovery" if hug_test else "cooldown",0.))>0.)
+		if hug_test:assert(fox.sleep_remaining<=0. and not turtle.has_meta(&"strong_hug_held"))
+		print("PASS ",ability,"/STASIS: real second wand Q releases actual contact before freezing, saves timer and recovery ",hz," ",root.size)
 		host.queue_free()
 		await process_frame
 		for file in [grip_path,grip_path+".bak",grip_path+".cfg"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(file))

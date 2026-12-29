@@ -107,6 +107,32 @@ func _test():
 	place(turtle,Vector2(760,470))
 	fox.set_parameter("ai_enabled",false)
 	turtle.set_parameter("ai_enabled",false)
+	if "--qa-hug-swap" in OS.get_cmdline_user_args():
+		await settle()
+		tap(KEY_2)
+		assert(w.magic.selected==5 and w.wand_pair.retained==Pair.DUPLICATE)
+		assert(fox.record.set_component("ABILITY_SET",{"instances":{"QA_HUG_SWAP_TOKEN":{"ability_id":"STRONG_HUG","enabled":true,"protected":false}}}))
+		turtle.set_relation_cards({"fox":"HOSTILE","LUNA":"NEUTRAL"})
+		place(luna,Vector2(510,450))
+		place(fox,Vector2(590,450))
+		place(turtle,fox.position+Vector2(fox.foot_radius()+turtle.foot_radius()+8.,0))
+		await settle()
+		var hug=w.module_runtime.hug
+		assert(w.module_runtime.directed.request(fox,"STRONG_HUG",turtle))
+		await frames(.15)
+		assert(hug.active(fox) and hug.incoming(turtle)==fox)
+		var a:Vector2=luna.position
+		var b:Vector2=turtle.position
+		var witnesses:Array=[]
+		hug.released.connect(func(src,dst,reason):witnesses.append([src,dst,reason,luna.position,turtle.position]))
+		cast(turtle.position-Vector2(0,turtle.body_height()*.5))
+		assert(not hug.active(fox) and witnesses==[[fox.entity_id,turtle_id,"SPATIAL_MAGIC",b,a]],str([witnesses,luna.position,turtle.position,a,b]))
+		assert(luna.position.is_equal_approx(b) and turtle.position.is_equal_approx(a) and not turtle.has_meta(&"strong_hug_held") and fox.sleep_remaining<=0.)
+		print("PASS STRONG_HUG/SWAP: real second wand Q commits both before releasing the held opponent ",hz," ",root.size)
+		host.queue_free()
+		await process_frame
+		quit()
+		return
 	if "--qa-grip-swap" in OS.get_cmdline_user_args():
 		await settle()
 		tap(KEY_2)

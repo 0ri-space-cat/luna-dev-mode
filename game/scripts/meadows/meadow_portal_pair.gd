@@ -396,7 +396,7 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 			_begin_other_route(body,previous,previous_height,slot)
 			return false
 		# Local floor crossing preserves existing immediate physics.
-		view.module_runtime.grip.release_body(body,"PORTAL")
+		view.module_runtime.release_contacts(body,"PORTAL")
 		body.position = exit
 		_apply_transfer_size(body,size)
 		body.motion.reset_on_surface(exit,end.z)
@@ -443,7 +443,7 @@ func _apply_transfer_size(body: Body, target: float) -> void:
 
 
 func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int,rift_open:=false) -> void:
-	view.module_runtime.grip.release_body(body,"PORTAL")
+	view.module_runtime.release_contacts(body,"PORTAL")
 	var exit := _points[1-slot]
 	var distance := _planar(_points[slot]).distance_to(_planar(exit))
 	var separate:=endpoint_location(slot)!=endpoint_location(1-slot)
@@ -669,7 +669,7 @@ func _finish_player_arrival(body:Body,previous:String,anchor:Vector3)->void:
 func _begin_other_route(body:Body,previous:Vector2,height:float,slot:int,rift_open:=false)->void:
 	var token:=body.get_instance_id()
 	if _other_routes.has(token):return
-	view.module_runtime.grip.release_body(body,"PORTAL")
+	view.module_runtime.release_contacts(body,"PORTAL")
 	var end:=_points[1-slot]
 	_other_routes[token]={"body":body,"slot":slot,"entry":Vector3(previous.x,previous.y,height),"exit":end,
 		"entry_location":body.location_id,"exit_location":endpoint_location(1-slot),

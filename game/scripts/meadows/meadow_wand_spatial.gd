@@ -139,7 +139,7 @@ static func cast(w:Node,screen:Vector2)->bool:
 		if not _local(w,caster,point,reach if index==BLINK else TARGET_REACH) or origin.distance_to(point)<MIN_SHIFT or not _ground(w,caster,point):return false
 		if index==BLINK:
 			_move(w,caster,point,true)
-			w.module_runtime.grip.release_body(caster,"SPATIAL_MAGIC")
+			w.module_runtime.release_contacts(caster,"SPATIAL_MAGIC")
 		elif not w.wand_projection.start_illusion(caster,point,reach):return false
 	else:
 		var target:=_pick(w,screen)
@@ -157,22 +157,22 @@ static func cast(w:Node,screen:Vector2)->bool:
 				_move(w,caster,destination,grounded)
 				# Both physical assignments are committed before a contact
 				# release signal can notify any listener.
-				w.module_runtime.grip.release_body(target,"SPATIAL_MAGIC")
-				w.module_runtime.grip.release_body(caster,"SPATIAL_MAGIC")
+				w.module_runtime.release_contacts(target,"SPATIAL_MAGIC")
+				w.module_runtime.release_contacts(caster,"SPATIAL_MAGIC")
 			TIME_ECHO:
 				# Use the one canonical world history, but restore ONLY the
 				# sampled point of the same living body, never its past stats.
 				var past:=echo_landing(w,target,reach)
 				if not past.is_finite():return false
 				_move(w,target,past,true)
-				w.module_runtime.grip.release_body(target,"SPATIAL_MAGIC")
+				w.module_runtime.release_contacts(target,"SPATIAL_MAGIC")
 			STASIS:
 				# One target at a time (the shared timer is serialized in
 				# the Entity snapshot, with its native vertical/XY impulse).
 				if target.entity_id==w.ENTITY_ID:return false
 				for body:Node in w.entities.live_entities_in_order():
 					if body.magic_stasis_remaining>0.0:return false
-				w.module_runtime.grip.release_body(target,"STASIS")
+				w.module_runtime.release_contacts(target,"STASIS")
 				target._stop_active_motion()
 				target.velocity=Vector2.ZERO
 				target.magic_stasis_remaining=reach

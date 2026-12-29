@@ -6,9 +6,9 @@ const Fauna=preload("res://scripts/skeleton/fauna_body_2d.gd")
 const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 const ABILITY:="CLAW_GRIP"
 const LIVING_EXCLUSIONS:=["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
-const CONTACT_REACH:=15.
-const CONTACT_GAP:=1.
-const FOLLOW_SPEED:=260.
+const Contact=preload("res://scripts/meadows/meadow_ground_contact_pair.gd")
+const CONTACT_REACH:=Contact.REACH
+const CONTACT_GAP:=Contact.GAP
 const MAX_DURATION:=6.
 const RECOVERY:=1.5
 const HIT_INTERVAL:=.5
@@ -49,21 +49,18 @@ func incoming(target:Body)->Body:
 	return null
 
 func _eligible(body:Body)->bool:
-	return runtime.living(body) and world.entities.get_entity(body.entity_id)==body and not body.is_queued_for_deletion() and body.visible and body.motion.grounded and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.is_squeezed() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0. and body.magic_stasis_remaining<=0. and not body.has_meta(&"temporal_discrete") and not body.has_meta(&"antimemetic_fixed") and body.location_id==world._entity_location(body.position) and world.spatial.contains(body.position) and body._is_dry(body.position,body.motion.elevation)
+	return Contact.eligible(world,runtime,body)
 
 func _pair_ok(source:Body,target:Body)->bool:
 	if not _eligible(source) or not _eligible(target) or source==target or not runtime.active(source,ABILITY) or not source._can_act() or source.root_remaining>0. or Fall.active(source) or not source.can_directly_harm(target.entity_id):return false
-	if source.location_id!=target.location_id or absf(source.motion.elevation-target.motion.elevation)>4.:return false
-	var a:=Vector3(source.position.x,source.position.y,source.motion.elevation+source.body_height()*.52)
-	var b:=Vector3(target.position.x,target.position.y,target.motion.elevation+target.body_height()*.44)
-	return Body.segment_clears_walls(a,b,source.walls)
+	return Contact.clear_pair(source,target)
 
 func _contact_distance(source:Body,target:Body)->float:
-	return source.foot_radius()+target.foot_radius()+CONTACT_GAP
+	return Contact.distance(source,target)
 
 func can_request(source:Body,target:Body)->bool:
 	if not _pair_ok(source,target) or source.world_motion_scale<=0. or target.world_motion_scale<=0. or not world.pause_world.mode.is_empty() or world.history_jump_pending or world.world_clock.superposition_active():return false
-	if active(source) or active(target) or is_instance_valid(incoming(source)) or is_instance_valid(incoming(target)) or runtime.directed.actions.has(source.entity_id) or float(_row(source).get("cooldown",0.))>0.:return false
+	if runtime.hug.involved(source) or runtime.hug.involved(target) or active(source) or active(target) or is_instance_valid(incoming(source)) or is_instance_valid(incoming(target)) or runtime.directed.actions.has(source.entity_id) or float(_row(source).get("cooldown",0.))>0.:return false
 	if source.position.distance_to(target.position)>_contact_distance(source,target)+CONTACT_REACH:return false
 	return source.position.distance_squared_to(target.position)>.0001
 
@@ -126,31 +123,7 @@ func _link_ok(source:Body,target:Body,row:Dictionary)->bool:
 	return _pair_ok(source,target) and source.location_id==row.link.scope and source.local_history_epoch==row.source_epoch and target.local_history_epoch==row.target_epoch and source.position.distance_to(target.position)<=_contact_distance(source,target)+CONTACT_REACH+14.
 
 func _correction(source:Body,target:Body,row:Dictionary,step:float)->bool:
-	var axis:=Vector2(float(row.link.axis[0]),float(row.link.axis[1]))
-	var goal:=target.position+axis*_contact_distance(source,target)
-	var displacement:=goal-source.position
-	# A fast external impulse or a discontinuous movement can detach the
-	# attacker; this is not a second portal or a passenger transaction.
-	if displacement.length()>FOLLOW_SPEED*step+CONTACT_REACH+5.:return false
-	var point:=source.position+displacement.limit_length(FOLLOW_SPEED*step)
-	if not world.spatial.contains(point) or world._entity_location(point)!=source.location_id:return false
-	var height:=source.walk_probe_height(point)
-	if not is_finite(height) or absf(height-target.motion.elevation)>4. or not world.native_perimeter_clear(point,height,source.foot_radius(),true) or not source.fits_motion_walls_at(point,height) or not source._clear_step(point,source.motion.elevation,target):return false
-	# The contact solver includes the native body footprint; the joint must
-	# not step through a third body even when that body has no native layer.
-	for other:Node in world.entities.live_entities_in_order():
-		if not other is Body or other==source or other==target or other.stowed or other.ghost_phased or not other.visible or other.location_id!=source.location_id:continue
-		if height>=other.motion.elevation+other.body_height() or other.motion.elevation>=height+source.body_height():continue
-		var required:float=source.foot_radius()+other.foot_radius()
-		var nearest:=Geometry2D.get_closest_point_to_segment(other.position,source.position,point)
-		if nearest.distance_to(other.position)<required-.65 and point.distance_to(other.position)<source.position.distance_to(other.position)+.001:return false
-	# Same bounded correction contract as ordinary contact resolution.
-	source.position=point
-	source.motion.elevation=height
-	source.motion._update_anchor(point,source.surfaces)
-	source._sync_projection()
-	source.set_meta(&"module_aim",source.position.direction_to(target.position))
-	return true
+	return Contact.follow(world,source,target,Vector2(row.link.axis[0],row.link.axis[1]),step)
 
 func _draw(row:Dictionary)->float:
 	row.rng=(int(row.rng)*48271)%MAX_RNG
@@ -255,45 +228,6 @@ func snapshot()->Dictionary:
 		result[id]={"rng":row.rng,"cooldown":remaining,"link":link}
 	return result
 
-static func _number(value:Variant,lo:float,hi:float)->bool:
-	return (value is int or value is float) and is_finite(float(value)) and float(value)>=lo and float(value)<=hi
-
-static func _saved_body(row:Dictionary)->bool:
-	return row.get("category") not in LIVING_EXCLUSIONS and not row.get("stowed",true) and row.get("life") is Dictionary and row.life.get("alive")==true and row.get("motion") is Dictionary and row.motion.get("grounded")==true and row.get("attachment") is Dictionary and row.attachment.get("carrier_id","") == "" and row.get("magic_stasis",0.)==0.
-
-static func _saved_module(row:Dictionary,marks:Dictionary)->bool:
-	var installed:Variant=row.get("components",{}).get("ABILITY_SET",{})
-	if not installed is Dictionary:return false
-	if installed.get("ids",[]) is Array and ABILITY in installed.get("ids",[]):return true
-	var instances:Variant=installed.get("instances",{})
-	if not instances is Dictionary:return false
-	for module:Variant in instances.values():
-		if module is Dictionary and module.get("enabled")==true and module.get("ability_id")==ABILITY:return true
-	var mark:Variant=marks.get(row.id,{})
-	return mark is Dictionary and mark.get("ability")==ABILITY and _number(mark.get("remaining"),.000001,3600.)
-
-
-static func _saved_radius(row:Dictionary)->float:
-	var movement:Variant=row.get("movement")
-	if not movement is Dictionary or not _number(movement.get("size"),.001,1000.):return -1.
-	var base:=float(movement.size)
-	var size_state:Variant=row.get("alchemy_size",{})
-	var reaction:Variant=row.get("turning_red",{})
-	if not size_state is Dictionary or not reaction is Dictionary:return -1.
-	var mode:Variant=size_state.get("mode","")
-	if not mode is String:return -1.
-	var titan:Variant=row.get("alchemy_titan",0.)
-	var factor:Variant=reaction.get("factor",1.)
-	if not _number(titan,0.,3600.) or not _number(factor,1.,Body.REACTION_MAX_FACTOR):return -1.
-	var actual:=Body._potion_body_size("TITAN" if float(titan)>0. else mode,base)
-	if float(factor)>1.:actual=maxf(actual,maxf(base,minf(base*float(factor),Body.REACTION_MAX_SIZE)))
-	return Body.FOOT_RADIUS*actual
-
-static func _saved_position(row:Dictionary)->Vector2:
-	var raw:Variant=row.get("position")
-	if not raw is Array or raw.size()!=2 or not raw.all(func(n):return _number(n,-10000.,10000.)):return Vector2.INF
-	return Vector2(raw[0],raw[1])
-
 static func valid_state(raw:Variant,ids:Dictionary,marks:Variant)->bool:
 	if not raw is Dictionary or raw.size()>ids.size() or not marks is Dictionary:return false
 	var paired:Dictionary={}
@@ -301,34 +235,37 @@ static func valid_state(raw:Variant,ids:Dictionary,marks:Variant)->bool:
 		if not id is String or not ids.has(id) or ids[id].get("category") in LIVING_EXCLUSIONS:return false
 		var row:Variant=raw[id]
 		if not row is Dictionary or row.size()!=3 or not row.keys().all(func(k):return k in ["rng","cooldown","link"]):return false
-		if not _number(row.get("rng"),1,MAX_RNG-1) or float(row.rng)!=floorf(float(row.rng)) or not _number(row.get("cooldown"),0.,RECOVERY) or not row.get("link") is Dictionary:return false
+		if not Contact.number(row.get("rng"),1,MAX_RNG-1) or float(row.rng)!=floorf(float(row.rng)) or not Contact.number(row.get("cooldown"),0.,RECOVERY) or not row.get("link") is Dictionary:return false
 		var link:Dictionary=row.link
 		if link.is_empty():continue
 		if row.cooldown!=0. or link.size()!=7 or not link.keys().all(func(k):return k in ["target","scope","axis","age","hit_wait","shake_wait","struck"]):return false
 		if not link.get("target") is String or not ids.has(link.target) or link.target==id or paired.has(id) or paired.has(link.target):return false
 		var source:Dictionary=ids[id]
 		var target:Dictionary=ids[link.target]
-		if not _saved_body(source) or not _saved_body(target) or not _saved_module(source,marks) or not link.get("scope") is String or link.scope.is_empty() or link.scope!=source.get("location_id") or link.scope!=target.get("location_id"):return false
+		if not Contact.saved_body(source) or not Contact.saved_body(target) or not Contact.saved_module(source,marks,ABILITY) or not link.get("scope") is String or link.scope.is_empty() or link.scope!=source.get("location_id") or link.scope!=target.get("location_id"):return false
 		for member:Dictionary in ids.values():
 			var attachment:Variant=member.get("attachment",{})
 			if not attachment is Dictionary or attachment.get("carrier_id","") in [id,link.target]:return false
-		if not link.get("axis") is Array or link.axis.size()!=2 or not link.axis.all(func(n):return _number(n,-1.,1.)) or absf(Vector2(link.axis[0],link.axis[1]).length()-1.)>.01:return false
-		if not _number(link.get("age"),0.,MAX_DURATION) or not _number(link.get("hit_wait"),0.,HIT_INTERVAL) or not _number(link.get("shake_wait"),0.,SHAKE_INTERVAL) or not link.get("struck") is bool:return false
-		if not _number(source.motion.get("elevation"),-1000.,1000.) or not _number(target.motion.get("elevation"),-1000.,1000.) or absf(float(source.motion.elevation)-float(target.motion.elevation))>4.:return false
-		var sr:=_saved_radius(source)
-		var tr:=_saved_radius(target)
-		var sp:=_saved_position(source)
-		var tp:=_saved_position(target)
+		if not link.get("axis") is Array or link.axis.size()!=2 or not link.axis.all(func(n):return Contact.number(n,-1.,1.)) or absf(Vector2(link.axis[0],link.axis[1]).length()-1.)>.01:return false
+		if not Contact.number(link.get("age"),0.,MAX_DURATION) or not Contact.number(link.get("hit_wait"),0.,HIT_INTERVAL) or not Contact.number(link.get("shake_wait"),0.,SHAKE_INTERVAL) or not link.get("struck") is bool:return false
+		if not Contact.number(source.motion.get("elevation"),-1000.,1000.) or not Contact.number(target.motion.get("elevation"),-1000.,1000.) or absf(float(source.motion.elevation)-float(target.motion.elevation))>4.:return false
+		var sr:=Contact.saved_radius(source)
+		var tr:=Contact.saved_radius(target)
+		var sp:=Contact.saved_position(source)
+		var tp:=Contact.saved_position(target)
 		if sr<=0. or tr<=0. or not sp.is_finite() or not tp.is_finite() or sp.distance_to(tp)>sr+tr+CONTACT_GAP+CONTACT_REACH+14.:return false
-		if source.life.get("asleep",false) or not _number(source.get("paralysis",0.),0.,0.):return false
+		if source.life.get("asleep",false) or not Contact.number(source.get("paralysis",0.),0.,0.):return false
 		paired[id]=true
 		paired[link.target]=true
 	return true
 
-func restore(raw:Dictionary)->void:
+func clear_runtime()->void:
 	for row:Dictionary in states.values():
 		if not row.link.is_empty():_unbind(row.body.get_ref())
 	states.clear()
+
+func restore(raw:Dictionary)->void:
+	clear_runtime()
 	for id:String in raw:
 		var source:Body=world.entities.get_entity(id)
 		var row:Dictionary=raw[id].duplicate(true)
