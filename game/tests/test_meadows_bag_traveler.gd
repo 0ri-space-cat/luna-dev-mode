@@ -308,9 +308,9 @@ func _test():
 	await sec(1.8)
 	assert(w.bag_traveler.active() and w.bag_traveler.slot_health(2)==13)
 	# Destroy from the reached wall of a damaged cell.
-	var cell:=w.bag_traveler.screen_cell()
+	var cell:Rect2=w.bag_traveler.screen_cell()
 	var foot_now:Vector2=w.bag_traveler._canvas.transform*a.position
-	var walls:=[Vector2(foot_now.x,cell.end.y-3.),Vector2(foot_now.x,cell.position.y+3.),Vector2(cell.position.x+3.,foot_now.y),Vector2(cell.end.x-3.,foot_now.y)]
+	var walls:Array[Vector2]=[Vector2(foot_now.x,cell.end.y-3.),Vector2(foot_now.x,cell.position.y+3.),Vector2(cell.position.x+3.,foot_now.y),Vector2(cell.end.x-3.,foot_now.y)]
 	walls.sort_custom(func(p:Vector2,q:Vector2):return p.distance_to(foot_now)<q.distance_to(foot_now))
 	_aim_action(outer(walls[0]),KEY_Z)
 	await frames(4)
