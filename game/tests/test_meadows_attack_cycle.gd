@@ -111,5 +111,27 @@ func _test():
 	var turtle_gap:float=turtle.position.distance_to(luna.position)
 	assert(turtle_gap>=turtle.foot_radius()+luna.foot_radius()+7. and turtle_gap<60.,"generic CHASE gap: %s"%turtle_gap)
 	assert(luna.get_parameter("health")==start_hp-1)
+	var art:Node=w._add_fauna_visual(turtle,"turtle")
+	assert(art.set_coat_palette(&"emerald"))
+	assert(art.angry_cels.size()==3 and art.angry_masks.size()==3)
+	assert(art.texture not in art.angry_cels,"CHASE preserves normal expression")
+	assert(turtle.set_parameter("behavior_mode","ATTACK"))
+	var turtle_seen:Dictionary={}
+	var turtle_hit:=false
+	for i in hz*4:
+		await physics_frame
+		var cycle:Dictionary=Attack.state(turtle)
+		if art.texture in art.angry_cels:
+			var idx:int=art.angry_cels.find(art.texture)
+			assert(art.material.get_shader_parameter("coat_mask")==art.angry_masks[idx])
+			assert(art.material.get_shader_parameter("coat_enabled"))
+			turtle_seen[idx]=true
+		if luna.get_parameter("health")==start_hp-2 and cycle.get("phase")=="RETREAT":
+			turtle_hit=true
+		if turtle_hit and Attack.state(turtle).get("phase")=="RECOVER":break
+	assert(turtle_hit and turtle_seen.has(0) and turtle_seen.size()>=2,str([turtle_hit,turtle_seen]))
+	assert(turtle.set_parameter("behavior_mode","IDLE"))
+	await frames(4)
+	assert(art.texture not in art.angry_cels and art.material.get_shader_parameter("coat_mask")==art.coat_masks[art.cel_index] and art.coat_palette==&"emerald")
 	print("PASS distinct CHASE/ATTACK, windup, contact, retreat, save restore, cancel ",hz," ",root.size)
 	quit()

@@ -28,8 +28,8 @@ def stencil(im, polygon, dx, dy):
     return mask.filter(ImageFilter.GaussianBlur(1.65))
 
 
-for i,(dx,dy) in enumerate(OFFSETS):
-    im = Image.open(ROOT / f"turtle-{i}.webp").convert("RGBA")
+def build_mask(im, i):
+    dx,dy = OFFSETS[i]
     dome = stencil(im,DOME,dx,dy)
     whole = stencil(im,WHOLE,dx,dy)
     mask = Image.new("RGB",im.size)
@@ -60,4 +60,16 @@ for i,(dx,dy) in enumerate(OFFSETS):
         softened.append(round((.25*value + .75*blur)*smooth(87,122,light)) if a else 0)
     red.putdata([min(s,255-g-b) for s,g,b in zip(softened,green.getdata(),blue.getdata())])
     mask = Image.merge("RGB",(red,green,blue))
-    mask.save(ROOT/f"coat-mask-{i}.png",optimize=True)
+    return mask
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Build registered turtle coat masks")
+    parser.add_argument("--aggression",action="store_true",help="only the three approved angry cels; do not overwrite neutral masks")
+    args = parser.parse_args()
+    directory = ROOT/"aggression" if args.aggression else ROOT
+    prefix = "angry" if args.aggression else "turtle"
+    for i in range(3 if args.aggression else len(OFFSETS)):
+        source = Image.open(directory/f"{prefix}-{i}.webp").convert("RGBA")
+        build_mask(source,i).save(directory/f"coat-mask-{i}.png",optimize=True)

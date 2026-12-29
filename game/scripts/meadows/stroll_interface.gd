@@ -151,6 +151,16 @@ const TURTLE_CELS: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/characters/turtle/turtle-3.webp"),
 ]
 
+const TURTLE_ANGRY_CELS:Array[Texture2D]=[
+	preload("res://assets/meadows_slice/characters/turtle/aggression/angry-0.webp"),
+	preload("res://assets/meadows_slice/characters/turtle/aggression/angry-1.webp"),
+	preload("res://assets/meadows_slice/characters/turtle/aggression/angry-2.webp"),
+]
+const TURTLE_ANGRY_MASKS:Array[Texture2D]=[
+	preload("res://assets/meadows_slice/characters/turtle/aggression/coat-mask-0.png"),
+	preload("res://assets/meadows_slice/characters/turtle/aggression/coat-mask-1.png"),
+	preload("res://assets/meadows_slice/characters/turtle/aggression/coat-mask-2.png"),
+]
 const DormantArt = preload("res://assets/meadows_slice/characters/dormant.gdshader")
 const SharedIcons = preload("res://scripts/meadows/yuki_icons.gd")
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
@@ -749,6 +759,8 @@ func _add_fauna_visual(body: EntityBody, kind: String) -> FaunaSprite:
 	else:
 		sprite.cels.assign(TURTLE_CELS)
 		sprite.coat_masks.assign(TurtleCoat.MASKS)
+		sprite.angry_cels.assign(TURTLE_ANGRY_CELS)
+		sprite.angry_masks.assign(TURTLE_ANGRY_MASKS)
 		sprite.coat_palettes = TurtleCoat.PALETTES
 		sprite.coat_mask_has_trim = true
 		sprite.contacts.assign([Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97),Vector2(.51,.97)])

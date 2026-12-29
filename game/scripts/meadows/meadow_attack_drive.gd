@@ -15,6 +15,15 @@ static func _clear(b:Body)->void:
 static func _active(b:Body)->bool:
 	return is_instance_valid(b) and b.get_parameter("behavior_mode")=="ATTACK" and b.get_parameter("ai_enabled") and b.get_parameter("control_source")=="NONE" and b._can_act() and not b.is_attached() and not b.has_passenger() and b.companion_owner.is_empty() and not b._uses_alchemy_social_motion() and not b.magic_illusion_target.is_finite() and not b.has_meta(&"strong_hug_held") and not b.has_meta(&"strong_hug_calm")
 
+# Shared read-only presentation predicate, not a second AI state.
+# An expression belongs to a genuine hostile target and active controller;
+# approaching before the windup is already visibly intentional.
+static func expression_active(b:Body)->bool:
+	if not _active(b) or not b.motion.grounded or b.root_remaining>0. or b.brain.last_resolved_mode!="ATTACK" or b.brain.last_target_id.is_empty() or b.stowed:return false
+	if b.world_registry==null:return false
+	var target:=b.world_registry.get_entity(b.brain.last_target_id) as Body
+	return b.can_attack_target(target) and target.location_id==b.location_id
+
 static func state(b:Body)->Dictionary:
 	if not _active(b):return {}
 	return b.get_meta(KEY,{}).duplicate(true)

@@ -62,6 +62,7 @@ const EntityBody = preload("res://scripts/skeleton/entity_body_2d.gd")
 const GroundPose=preload("res://scripts/meadows/meadow_ground_item_pose.gd")
 const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const Fall = preload("res://scripts/meadows/meadow_knockdown.gd")
+const AttackDrive=preload("res://scripts/meadows/meadow_attack_drive.gd")
 var cels: Array[Texture2D] = [
 	IDLE_CEL,
 	preload("res://assets/meadows_slice/characters/fox/fox-1.webp"),
@@ -94,6 +95,9 @@ const COAT_PALETTES := {
 const COAT_CREAM_COOLING := {&"glacier": 1.0}
 ## Other species provide their maps and swatches before entering the scene tree.
 var coat_masks: Array[Texture2D] = []
+# Optional identity-preserving three-frame aggression bank, supplied by species.
+var angry_cels:Array[Texture2D]=[]
+var angry_masks:Array[Texture2D]=[]
 var coat_palettes: Dictionary = {}
 var coat_cooling: Dictionary = {}
 var coat_mask_has_trim := false
@@ -158,6 +162,18 @@ func _ready() -> void:
 		coat_masks.assign(COAT_MASKS)
 		coat_palettes = COAT_PALETTES
 		coat_cooling = COAT_CREAM_COOLING
+	if fox_motion and angry_cels.is_empty():
+		angry_cels.assign(ANGRY_CELS)
+		angry_masks.assign(ANGRY_MASKS)
+	if not angry_cels.is_empty() or not angry_masks.is_empty():
+		var valid_angry:=angry_cels.size()==3 and angry_masks.size()==3 and cels.size()>=3
+		if valid_angry:
+			for i in 3:
+				if angry_cels[i]==null or angry_masks[i]==null or angry_cels[i].get_size()!=cels[i].get_size() or angry_masks[i].get_size()!=cels[i].get_size():valid_angry=false
+		if not valid_angry:
+			push_warning("Rejected mismatched aggression texture/mask bank")
+			angry_cels.clear()
+			angry_masks.clear()
 	_rest_bank = REST_ART["fox" if fox_motion else "turtle"]
 	if fox_motion:
 		_tuck_bounds = TUCK_ART.get_image().get_used_rect()
@@ -350,7 +366,20 @@ func _physics_process(dt: float) -> void:
 		if absf(travel.x) > .08: _facing = travel.x < 0
 	elif fposmod(phase,blink_period) > blink_period - .17:
 		frame_idx = 3
-	_update_cel(frame_idx,body.motion.elevation)
+	var angry:=not angry_cels.is_empty() and AttackDrive.expression_active(body)
+	if angry:
+		var stage:Dictionary=body.get_meta(&"meadow_attack_cycle",{})
+		if stage.get("phase")=="WINDUP":
+			frame_idx=0
+			pose="attack_windup"
+		elif stage.get("phase")=="LUNGE":
+			pose="attack_lunge"
+		if frame_idx==3:frame_idx=0
+		if frame_idx==0 or travel.length()<=.17:
+			var hostile:EntityBody=body.world_registry.get_entity(body.brain.last_target_id)
+			if is_instance_valid(hostile) and absf(hostile.position.x-body.position.x)>.1:
+				_facing=hostile.position.x<body.position.x
+	_update_cel(frame_idx,body.motion.elevation,angry)
 	if body.is_carried() and _palm.is_finite():
 		var pin:=body.to_local(Sockets.art_pin(self,"carry",Vector2(.5,.94)))-position
 		position=_lift_from.lerp(_palm-pin,smoothstep(0.,1.,_lift_progress))
@@ -670,7 +699,7 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		pose = "sniff" if body.get("activity") == "sniff" and body.get_parameter("ai_enabled") else "idle"
 		eyelid = idle_eyelid(phase,blink_period)
 		force = .85 if pose == "sniff" else IDLE_TAIL_AMOUNT
-	var angry:bool=active and not carried and body.motion.grounded and body.get_parameter("behavior_mode")=="ATTACK" and body.get_parameter("ai_enabled") and body.get_parameter("control_source")=="NONE" and body._can_act() and body.brain.last_resolved_mode=="ATTACK" and not body.brain.last_target_id.is_empty() and not body.get("_panic_running") and float(body.get("spell_fright_remaining"))<=0. and body.root_remaining<=0. and body.companion_owner.is_empty() and not body._uses_alchemy_social_motion() and not body.magic_illusion_target.is_finite() and not body.has_passenger() and not body.has_meta(&"strong_hug_held") and not body.has_meta(&"strong_hug_calm")
+	var angry:bool=active and not carried and not angry_cels.is_empty() and AttackDrive.expression_active(body) and not body.get("_panic_running") and float(body.get("spell_fright_remaining"))<=0.
 	if angry:
 		eyelid=0.
 		var stage:Dictionary=body.get_meta(&"meadow_attack_cycle",{})
@@ -801,6 +830,7 @@ func _visual_body_size(body: EntityBody) -> float:
 
 
 func _update_cel(which: int,height: float,angry:=false) -> void:
+	angry=angry and which>=0 and which<angry_cels.size() and which<angry_masks.size()
 	cel_index = which
 	var resting := which == REST_CEL
 	var tucked := which == TUCK_CEL
@@ -813,7 +843,7 @@ func _update_cel(which: int,height: float,angry:=false) -> void:
 		if absf(aim.x)>.05:_facing=aim.x<0.0
 	rotation = float(body.get_meta("window_lean",0.0)) if is_instance_valid(body) and not body.is_attached() else 0.0
 	for layer in _coat_layers:
-		var mask := ANGRY_MASKS[which] if angry else (_rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which]))
+		var mask := angry_masks[which] if angry else (_rest_mask if resting else (TUCK_MASK if tucked else coat_masks[which]))
 		if layer.get_shader_parameter(&"coat_mask") != mask:
 			layer.set_shader_parameter(&"coat_mask", mask)
 		var correction := Vector3.ZERO
@@ -825,7 +855,7 @@ func _update_cel(which: int,height: float,angry:=false) -> void:
 			correction = Vector3(-12,-4,6)/255.0 if _rest_frame == REST_CEL else Vector3(-7,-4,14)/255.0
 		layer.set_shader_parameter("ink_match", correction)
 		layer.set_shader_parameter("knockdown_grade",0)
-	texture = ANGRY_CELS[which] if angry else (_rest_texture if resting else (TUCK_ART if tucked else cels[which]))
+	texture = angry_cels[which] if angry else (_rest_texture if resting else (TUCK_ART if tucked else cels[which]))
 	region_rect = crop
 	var basis := _bounds[0].size.y if resting or tucked or _was_held else crop.size.y
 	_rendered_size = _visual_body_size(body)
