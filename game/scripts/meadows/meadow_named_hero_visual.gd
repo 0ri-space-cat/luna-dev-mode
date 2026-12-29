@@ -30,9 +30,12 @@ func _physics_process(_dt:float)->void:
 	var body_size:float=_body.body_size
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
+	set_encounter_eye(0,0.)
 	var action:String=_body.meeting_pose
 	if not action.is_empty() and _body._can_act() and not _body.meeting_face.is_zero_approx() and ((action!="hop" and _body.motion.grounded) or (action=="hop" and not _body.motion.grounded)):
-		if present_named_encounter(action,_body.meeting_face.x<0.,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
+		if present_named_encounter(action,_body.meeting_face.x<0.,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):
+			if action=="palm":set_encounter_eye(_body.meeting_eye_mode,_body.meeting_eye_clock)
+			return
 	if _body.meeting_hold and _body._can_act() and _body.motion.grounded and not _body.meeting_face.is_zero_approx():
 		# Actual stationary directional cel, not a fabricated special pose.
 		step(Vector2.ZERO,_body.meeting_face,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))

@@ -62,6 +62,7 @@ func configure(key:String)->bool:
 	_last_displayed.clear()
 	_atlases.clear()
 	hero_key=key.to_lower()
+	_native_material.set_shader_parameter("encounter_eye_mode",0.)
 	active_cel=-1
 	gait_distance=0.
 	facing=&"south"
@@ -130,7 +131,7 @@ func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 
 # A genuinely illustrated action cel shares exactly the normal atlas sampling
 # and registered foot. It may never change the body's pose/position/size.
-const ENCOUNTER_BANKS:={"leya":{"rect":[0,0,680,740],"pivot":[304,690],"actions":["recognize","point","hop"]},"toffi":{"rect":[0,0,432,520],"pivot":[216,485],"actions":["open","hug_high","hug_low"]},"miya":{"rect":[0,0,384,480],"pivot":[192,455],"actions":["nod","talk_a","talk_b","whisper"]}}
+const ENCOUNTER_BANKS:={"leya":{"rect":[0,0,680,740],"pivot":[304,690],"actions":["recognize","point","hop"]},"toffi":{"rect":[0,0,432,520],"pivot":[216,485],"actions":["open","hug_high","hug_low"]},"miya":{"rect":[0,0,384,480],"pivot":[192,455],"actions":["nod","talk_a","talk_b","whisper"]},"oni":{"rect":[0,0,440,735],"pivot":[200,703],"actions":["palm","talk_a","talk_b"]}}
 
 func present_named_encounter(action:String,mirror:bool,elevation:float,body_size:float,squeeze:float)->bool:
 	var bank:Dictionary=ENCOUNTER_BANKS.get(hero_key,{})
@@ -168,6 +169,16 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 
 func registered_foot()->Vector2:
 	return _sprite.transform*Vector2(_last_displayed.get("anchor",Vector2.ZERO)) if _sprite.visible else Vector2.INF
+
+func set_encounter_eye(mode:int,elapsed:float)->void:
+	if hero_key!="oni":return
+	_native_material.set_shader_parameter("encounter_eye_mode",0.)
+	if mode not in [1,2] or not is_finite(elapsed):return
+	var mask:=_atlas("oni/encounter/palm-eye-mask.webp")
+	if mask==null:return
+	_native_material.set_shader_parameter("encounter_eye_mask",mask)
+	_native_material.set_shader_parameter("encounter_eye_clock",elapsed)
+	_native_material.set_shader_parameter("encounter_eye_mode",float(mode))
 
 func set_remote_pigment(enabled:bool,hue:float)->void:
 	_native_material.set_shader_parameter("remote_pigment_enabled",enabled)

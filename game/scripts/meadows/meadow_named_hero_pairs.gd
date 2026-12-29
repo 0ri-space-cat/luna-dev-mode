@@ -8,12 +8,18 @@ const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const REACTIONS:={"leya":"POINT_AND_JUMP","toffi":"HUG","ori":"CATALOG","yuki":"WHISPER_AND_RUN","miya":"NOD_AND_WHISPER","oni":"DATA_EXCHANGE"}
 # Revision zero is staging only. Installing a future illustrated performance
 # increments that identity, so a rehearsal never consumes its real easter egg.
-const REACTION_REVISION:={"leya":1,"toffi":1,"ori":0,"yuki":0,"miya":1,"oni":0}
+const REACTION_REVISION:={"leya":1,"toffi":1,"ori":0,"yuki":0,"miya":1,"oni":1}
 const SEARCH_RADIUS:=280.
 const APPROACH_SECONDS:=8.
 const MEET_SECONDS:=1.25
 const TOFFI_MEET_SECONDS:=2.15
 const MIYA_MEET_SECONDS:=4.35
+const ONI_MEET_SECONDS:=4.05
+# Derived from the registered physical palm at (344,229), foot (200,703)
+# in the authored 440×735 cel, in the exact original east world units.
+const ONI_PALM_REACH:=144.*.2938659
+const ONI_PALM_RISE:=474.*.2938659
+const ONI_PALM_HALF_HEIGHT:=24.*.2938659
 const TOFFI_RELEASE_SECONDS:=1.2
 const TOFFI_SIZE_RATIO:=1.45
 const HOP_SECONDS:=2.8
@@ -40,6 +46,7 @@ static func _gap(a:Hero,b:Hero)->float:
 		# Two profile torsos meet while the complementary near arms reach
 		# around each other. Registration scales with their real body sizes.
 		return maxf(a.foot_radius()+b.foot_radius()+2.*total,27.*total)
+	if kind=="oni":return ONI_PALM_REACH*total
 	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if kind=="leya" else (40. if kind=="miya" else 42.))*total)
 
 static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
@@ -47,18 +54,26 @@ static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
 	# A wildly different size needs a distinct kneeling/leg-hug drawing.
 	# Until one exists, keep incompatible actors free instead of hugging air.
 	if _kind(a)=="toffi" and maxf(a.body_size,b.body_size)>TOFFI_SIZE_RATIO*minf(a.body_size,b.body_size):return false
+	if _kind(a)=="oni" and not _oni_palms_level(a,b):return false
 	return not ground_phase or (absf(a.motion.elevation-b.motion.elevation)<=2. and a.position.distance_to(b.position)<=maxf(SEARCH_RADIUS,_gap(a,b)+28.))
 
+static func _oni_palms_level(a:Hero,b:Hero)->bool:
+	var ay:=ONI_PALM_RISE*a.body_size+a.motion.elevation
+	var by:=ONI_PALM_RISE*b.body_size+b.motion.elevation
+	return absf(ay-by)<=maxf(.5,ONI_PALM_HALF_HEIGHT*(a.body_size+b.body_size)-2.)
+
 static func _horizontal(kind:String)->bool:
-	return kind in ["leya","toffi","miya"]
+	return kind in ["leya","toffi","miya","oni"]
 
 static func _tolerance(a:Hero,b:Hero)->float:
+	if _kind(a)=="oni":return clampf(1.2*minf(a.body_size,b.body_size),.6,1.2)
 	return minf(2.,2.*minf(a.body_size,b.body_size)) if _kind(a)=="toffi" else ARRIVAL_TOLERANCE
 
 static func _meet_limit(kind:String,revision:int)->float:
 	if revision<1:return MEET_SECONDS
 	if kind=="toffi":return TOFFI_MEET_SECONDS
 	if kind=="miya":return MIYA_MEET_SECONDS
+	if kind=="oni":return ONI_MEET_SECONDS
 	return MEET_SECONDS
 
 static func _toffi_high(a:Hero,b:Hero)->String:
@@ -171,6 +186,20 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 			var poses:=_miya_poses(float(row.remaining))
 			a.meeting_pose=poses[0]
 			b.meeting_pose=poses[1]
+		elif _kind(a)=="oni":
+			var elapsed:=ONI_MEET_SECONDS-float(row.remaining)
+			if elapsed<1.86:
+				var mode:=0 if elapsed<.24 else (1 if elapsed<1.4 else 2)
+				for hero:Hero in [a,b]:
+					hero.meeting_pose="palm"
+					hero.meeting_eye_mode=mode
+					hero.meeting_eye_clock=elapsed
+			elif elapsed<2.0:
+				pass # The palms lower to their original resting cels.
+			elif elapsed<2.95:
+				a.meeting_pose="talk_a" if posmod(floori((elapsed-2.0)/.24),2)==0 else "talk_b"
+			elif elapsed<3.90:
+				b.meeting_pose="talk_a" if posmod(floori((elapsed-2.95)/.24),2)==0 else "talk_b"
 	elif row.phase in ["HOP","LAND"]:
 		var elapsed:=HOP_SECONDS-float(row.remaining) if row.phase=="HOP" else HOP_SECONDS
 		var gait:=1. if elapsed<.9 or elapsed>=1.8 else -1.
@@ -298,7 +327,7 @@ func tick(w:Node,world_dt:float)->void:
 			row.phase="MEET"
 			row.remaining=_meet_limit(_kind(a),int(row.revision))
 			if _kind(a)=="toffi":row.high=_toffi_high(a,b)
-		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
+		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="oni" and (absf(d-_gap(a,b))>3.*maxf(.6,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>3.*maxf(.6,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
 			_release(row,actors,false)
 			active.remove_at(i)
 			continue

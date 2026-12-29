@@ -11,6 +11,8 @@ var meeting_face:=Vector2.ZERO
 var meeting_hold:=false
 var meeting_reaction:=""
 var meeting_pose:=""
+var meeting_eye_mode:=0
+var meeting_eye_clock:=0.
 var meeting_hop_direction:=Vector2.ZERO
 
 func clear_meeting_drive()->void:
@@ -19,6 +21,8 @@ func clear_meeting_drive()->void:
 	meeting_hold=false
 	meeting_reaction=""
 	meeting_pose=""
+	meeting_eye_mode=0
+	meeting_eye_clock=0.
 	meeting_hop_direction=Vector2.ZERO
 
 func _ordinary_wander_available()->bool:

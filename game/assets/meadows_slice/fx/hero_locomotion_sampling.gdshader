@@ -4,6 +4,11 @@ shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/pink_rain_mix.gdshaderinc"
 #include "res://assets/meadows_slice/fx/hack_distortion_uv.gdshaderinc"
 uniform vec4 source_bounds = vec4(0.0,0.0,1.0,1.0);
+// Only the registered iris of Oni's drawn palm cel. Clock comes from the
+// physical encounter state rather than wall time; STOP and rewind agree.
+uniform sampler2D encounter_eye_mask : filter_linear;
+uniform float encounter_eye_mode = 0.0;
+uniform float encounter_eye_clock = 0.0;
 varying vec4 sprite_tint;
 void vertex() { sprite_tint = COLOR; }
 void fragment() {
@@ -13,5 +18,12 @@ void fragment() {
 	COLOR = native_color * sprite_tint;
 	vec2 local_uv = (UV-source_bounds.xy)/max(source_bounds.zw-source_bounds.xy,vec2(0.00001));
 	COLOR.rgb = rain_mix(temporary_hero_pigment(remote_hero_pigment(COLOR.rgb)),local_uv);
+	if (encounter_eye_mode > 0.5) {
+		float iris = texture(encounter_eye_mask,local_uv).a;
+		float line = smoothstep(0.46,0.58,fract(local_uv.y * 99.0 - encounter_eye_clock * 4.5));
+		vec3 data = mix(vec3(0.09,0.36,0.95),vec3(0.10,0.96,1.0),line);
+		vec3 success = mix(vec3(0.08,0.80,0.24),vec3(0.58,1.0,0.50),0.50+0.50*sin(encounter_eye_clock * 9.0));
+		COLOR.rgb = mix(COLOR.rgb,(encounter_eye_mode < 1.5 ? data : success) * sprite_tint.rgb,iris*0.84);
+	}
 	COLOR = hack_blocks(COLOR,native_sample_uv,native_sample_bounds);
 }
