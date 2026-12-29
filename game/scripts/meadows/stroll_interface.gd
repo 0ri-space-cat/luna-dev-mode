@@ -2149,6 +2149,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		_landing_jump_until = -1
 		swim_control.clear()
 		bridge_hesitation.cancel()
 		if is_instance_valid(black_void):black_void.clear_input()
