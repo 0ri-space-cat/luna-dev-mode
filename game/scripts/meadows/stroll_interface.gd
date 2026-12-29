@@ -897,7 +897,7 @@ func request_cast_at(screen: Vector2) -> bool:
 	if is_zero_approx(aim.z) and magic.selected in [1,0]:
 		water=ice_support.pointer(screen,actor.get_world_location_id())
 		if magic.selected==0 and water.is_finite() and not ice_support.frozen_at(Vector2(water.x,water.y)):water=Vector3.INF
-	return fire.begin(water if water.is_finite() else aim,actor.position,magic.selected,fallback,water.is_finite(),not actor.motion.grounded)
+	return fire.begin(water if water.is_finite() else aim,actor.position,magic.selected,fallback,water.is_finite(),not actor.motion.grounded,projected)
 
 func species_available(category: String) -> bool:
 	return category != "cat" or qa_placeholder_cat

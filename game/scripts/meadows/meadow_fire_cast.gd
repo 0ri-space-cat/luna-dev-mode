@@ -115,7 +115,12 @@ var _visual_muzzle := Vector2.ZERO
 var _air_age := 0.0
 var _body_contact := Vector3.INF
 var _cast_facing: StringName = &"east"
+var _cast_visual_slot:=1
 var _cast_heading := Vector2.RIGHT
+var _projected_aim := Vector2.INF
+var _channel_ray_origin:=Vector3.INF
+var _channel_ray_destination:=Vector3.INF
+var _channel_visual_axis:=Vector2.ZERO
 var _extended_floor := false
 var _water_contact:=Vector3.INF
 var _recovery_age := -1.0
@@ -228,7 +233,7 @@ func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 	return spell_index in IMPLEMENTED and magic.selected == spell_index \
 		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(Magic.SPELLS[spell_index]["mana"])
 
-func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT, water_target:=false, airborne:=false) -> bool:
+func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT, water_target:=false, airborne:=false, projected_pointer:=Vector2.INF) -> bool:
 	if not target.is_finite():
 		return false
 	var ray := Vector2(target.x, target.y) - origin
@@ -237,6 +242,8 @@ func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading:
 	if _cast_heading.is_zero_approx():
 		_cast_heading = Vector2.RIGHT
 	element = spell_index
+	_cast_facing=&""
+	_projected_aim=projected_pointer if projected_pointer.is_finite() else ElementRay.project(target)
 	aim = Vector2(target.x, target.y)
 	aim_height = target.z
 	# A bare-floor pointer sets the heading, not a short fuse. Real creature
@@ -285,32 +292,76 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 	var time:=spent/float(CHANNEL_MANA_PER_SECOND[spell])
 	_channel_age+=time
 	_channel_pulse-=time
+	# The pointer specifies a direction, never a fuse/end position.
 	var pointed:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen
 	var target:=point_for_click(pointed)
-	var heading:=Vector2(target.x,target.y)-caster.position
-	if heading.length_squared()<.01:heading=world.moon.locomotion_heading()
-	if heading.length_squared()<.01:heading=Vector2.RIGHT
-	heading=heading.normalized()
-	_cast_heading=heading
+	var local_pointer:=pointed-caster.position+Vector2(0.,caster.motion.elevation)
+	var intent:Vector2=world.moon.cast_screen_intent(local_pointer,_cast_heading)
+	_projected_aim=pointed
 	var tip:=_show_cast_pose(world,world.moon.CAST_LEVEL)
 	var muzzle:=caster.position+tip-Vector2(0,caster.motion.elevation)
+	var visual_axis:Vector2=world.moon.cast_screen_axis(local_pointer,tip,intent)
 	var low:=caster.motion.elevation+(10.0 if spell==Effect.Element.WIND and caster.motion.grounded else FLOOR_FLIGHT_HEIGHT)
-	var ground:=Vector2(target.x,target.y)
-	var aim_distance:=maxf(ground.distance_to(caster.position),16.0)
-	var slope:=((target.z-low)/aim_distance) if not caster.motion.grounded or (target.z>0.0 and spell!=Effect.Element.WIND) else 0.0
-	var reach:=CHANNEL_REACH
-	if slope<0.0:reach=minf(reach,maxf(8.0,low/(-slope)))
 	var origin:=Vector3(caster.position.x,caster.position.y,low)
-	var dest:=origin+Vector3(heading.x,heading.y,slope)*reach
+	# Preserve the existing real low combat volume and depth-resolving
+	# creature clicks. On bare floor the real planar aim is preserved,
+	# with fixed inclination in the air; changing pointer distance
+	# alone cannot shorten the painted stream.
+	var body_target:=absf(target.z)>.001 or Vector2(target.x,target.y).distance_squared_to(pointed)>.01
+	var direction3:Vector3
+	var projected_axis:Vector2
+	if body_target and ElementRay.project(target-origin).length_squared()>.01:
+		var projected_delta:=ElementRay.project(target-origin)
+		direction3=(target-origin)/projected_delta.length()
+		projected_axis=projected_delta.normalized()
+		visual_axis=world.moon.cast_screen_axis(ElementRay.project(target)-caster.position+Vector2(0.,caster.motion.elevation),tip,intent)
+		if visual_axis.dot(projected_axis)<.35:visual_axis=projected_axis
+	else:
+		# A floor pointer still resolves to its real XY direction in
+		# this oblique scene. In particular, turning a sideward wand down
+		# in screen-space must not secretly redirect its ground force
+		# into the southern wall. The painted stream uses the actual
+		# projected wand-to-cursor direction and the same stop-plane.
+		var planar_axis:=caster.position.direction_to(Vector2(target.x,target.y))
+		if planar_axis.length_squared()<.01:planar_axis=_cast_heading
+		if planar_axis.length_squared()<.01:planar_axis=intent
+		var pitch:=0.0
+		if not caster.motion.grounded:
+			pitch=-minf(.50,low/CHANNEL_REACH)*clampf(.45+.55*planar_axis.y,.12,1.)
+		var raw:=Vector3(planar_axis.x,planar_axis.y,pitch)
+		direction3=raw/maxf(.001,ElementRay.project(raw).length())
+		projected_axis=ElementRay.project(direction3).normalized()
+		if visual_axis.dot(projected_axis)<.35:visual_axis=projected_axis
+	# The designed length is measured from the wand's projected tip
+	# to the unobstructed stop plane, not from the caster's feet to
+	# the pointer. Ground/wall/body intersections still clip it.
+	var extent:=maxf(8.,(muzzle-ElementRay.project(origin)).dot(projected_axis)+CHANNEL_REACH*maxf(.35,visual_axis.dot(projected_axis)))
+	if direction3.z<0.0:
+		if body_target:
+			# Only an actual resolved target can lead the cast into the
+			# real floor. A bare pointer doesn't create an early fuse.
+			extent=minf(extent,maxf(8.,low/(-direction3.z)))
+		else:
+			var z:=maxf(direction3.z,-low/extent*.995)
+			direction3=Vector3(projected_axis.x,projected_axis.y+z,z)
+	var dest:=origin+direction3*extent
+	var planar:=Vector2(dest.x-origin.x,dest.y-origin.y)
+	var reach:=planar.length()
+	var heading:=planar.normalized() if reach>.001 else intent
+	var slope:=float(dest.z-origin.z)/maxf(reach,.001)
+	_cast_heading=heading
+	_channel_ray_origin=origin
+	_channel_ray_destination=dest
+	_channel_visual_axis=visual_axis
 	var eligible:=func(body:Body)->bool:return spell!=Effect.Element.WIND and world._hack_body_visible(body)
 	var result:=ElementRay.sweep(world,caster,caster.get_world_location_id(),origin,dest,eligible)
 	var endpoint:Vector3=result.point
 	if spell==Effect.Element.WIND:
-		channel_fx.present_wand_wind(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),1.0,_channel_age,true)
+		channel_fx.present_wand_wind(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),1.0,_channel_age,true,visual_axis)
 	elif spell==Effect.Element.ICE:
-		channel_fx.present_wand_ice_storm(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age)
+		channel_fx.present_wand_ice_storm(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age,visual_axis)
 	elif spell in [Effect.Element.FIRE,Effect.Element.BOLT]:
-		channel_fx.present_wand_held_art(spell,muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age)
+		channel_fx.present_wand_held_art(spell,muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age,visual_axis)
 	else:channel_fx.present_channel(spell,muzzle,ElementRay.project(endpoint),_channel_age)
 	if _channel_pulse>0.0:return spent
 	_channel_pulse=CHANNEL_PULSE
@@ -396,9 +447,15 @@ func advance(active_time: float, world: Node, may_cast: bool, environment_time :
 
 func _show_cast_pose(world: Node, slot: int) -> Vector2:
 	if world.actor.has_meta("knockdown_age"): return Vector2.ZERO
-	# The direction is fixed by the original target through release and recovery.
-	_cast_facing = world.moon.DIRECTIONS[posmod(roundi(_cast_heading.angle() / (PI / 4.0)),8)]
-	return world.moon.show_cast(_cast_facing,slot,world.actor.motion.elevation,true)
+	# Short casts keep the chosen illustrated direction through recovery;
+	# held casts select the rod that actually points toward the live aim.
+	if _cast_facing.is_empty() or channel_active():
+		var local:Vector2=_projected_aim-world.actor.position+Vector2(0.,world.actor.motion.elevation)
+		var illustrated:Dictionary=world.moon.aim_cast_pose(local,_cast_heading,_cast_facing,_cast_visual_slot)
+		_cast_facing=illustrated.heading
+		_cast_visual_slot=illustrated.slot
+	var visual_slot:int=_cast_visual_slot if slot==world.moon.CAST_LEVEL else slot
+	return world.moon.show_cast(_cast_facing,visual_slot,world.actor.motion.elevation,true)
 
 
 func _hold_wand() -> bool:

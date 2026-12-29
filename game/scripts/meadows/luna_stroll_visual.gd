@@ -543,6 +543,75 @@ func _cast_cels(heading: StringName) -> Array:
 	return _facing_casts[heading]
 
 
+# The drawn rod's actual angle is not the compass angle of Luna's feet.
+# In this 2.5D view the SW drawing, for example, has an almost horizontal
+# wand while the south drawing points down. Inspect the artist's actual
+# registered grip and tip rather than selecting a cel from the XY ray.
+func cast_aim_geometry(heading:StringName,slot:=CAST_LEVEL)->Dictionary:
+	var body:=get_parent() as Body
+	var frame:Dictionary
+	var scale_pixels:Vector2
+	if is_instance_valid(body) and body.motion.quick_jump and not body.motion.grounded and not body.is_attached() and not body.has_passenger() and (not eyes_closed or heading in [&"north",&"north_east",&"north_west"]) and _air_cast_banks.has(String(heading)):
+		var bank:Dictionary=_air_cast_banks[String(heading)]
+		frame=bank.frames[slot]
+		var f:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
+		scale_pixels=Vector2(f,f*body_squeeze_ratio)
+	else:
+		var bank:Dictionary=_catalog[cast_bank(heading)]
+		frame=bank.frames[slot]
+		var f:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
+		scale_pixels=Vector2(f*float(bank.get("width_calibration",1.)),f*body_squeeze_ratio)
+	var foot:=Vector2(frame.foot[0],frame.foot[1])
+	var tip:=Vector2(frame.tip[0],frame.tip[1])
+	var grip:=Vector2(frame.grip[0],frame.grip[1])
+	var rod:Vector2=(tip-grip)*scale_pixels
+	return {"tip":(tip-foot)*scale_pixels,"axis":rod.normalized(),"visible":bool(frame.get("tip_visible",frame.get("wand_visible",true))) and rod.length()>IDLE_HEIGHT_WORLD*body_visual_size*.10}
+
+func cast_screen_intent(local_pointer:Vector2,fallback:Vector2)->Vector2:
+	var chest:=Vector2(0.,-IDLE_HEIGHT_WORLD*body_visual_size*body_squeeze_ratio*.56)
+	var delta:=local_pointer-chest
+	if not delta.is_finite() or delta.length()<8.:
+		return fallback.normalized() if fallback.length_squared()>.01 else Vector2.RIGHT
+	return delta.normalized()
+
+func cast_screen_axis(local_pointer:Vector2,local_tip:Vector2,intent:Vector2)->Vector2:
+	var delta:=local_pointer-local_tip
+	# A cursor inside the drawn reach must not reverse the wand's stream
+	# or collapse it to a zero-length point.
+	if not delta.is_finite() or delta.length()<12. or delta.normalized().dot(intent)<.10:
+		return intent
+	return delta.normalized()
+
+func aim_cast_pose(local_pointer:Vector2,fallback:Vector2,previous: StringName=&"",previous_slot:=CAST_LEVEL)->Dictionary:
+	var intent:=cast_screen_intent(local_pointer,fallback)
+	var selected:={"heading":&"east","slot":CAST_LEVEL}
+	var best:=-INF
+	for i in DIRECTIONS.size():
+		var heading:StringName=DIRECTIONS[i]
+		var nominal:=Vector2.from_angle(float(i)*PI/4.)
+		# The already approved lowering and middle cels also contain
+		# extended rods at useful downward angles. Use them as the
+		# actual held aim pose when appropriate rather than digitally
+		# rotating the heroine's arm or drawing a bent beam.
+		for slot:int in [CAST_LEVEL,CAST_LOWER,CAST_MIDDLE]:
+			var geometry:=cast_aim_geometry(heading,slot)
+			if not geometry.visible:continue
+			var axis:Vector2=geometry.axis
+			var aim:=cast_screen_axis(local_pointer,geometry.tip,intent)
+			var score:=.72*axis.dot(aim)+.28*axis.dot(intent)+.045*nominal.dot(intent)-(.025 if slot!=CAST_LEVEL else 0.)
+			# Retain a perfectly reasonable pose at an angular boundary;
+			# tiny mouse/foot changes should not make the arm jitter.
+			if heading==previous and slot==previous_slot:score+=.022
+			if score>best:
+				best=score
+				selected={"heading":heading,"slot":slot}
+	return selected
+
+
+func aim_cast_facing(local_pointer:Vector2,fallback:Vector2)->StringName:
+	return aim_cast_pose(local_pointer,fallback).heading
+
+
 func cast_reach(heading: StringName) -> float:
 	return float(_catalog[cast_bank(heading)].get("depth_reach",0.0))
 

@@ -214,7 +214,16 @@ func _hide_wind_sprite()->void:
 # The visual root is the actual registered wand tip. The generated cel's
 # far edge never advances beyond the live projected collision endpoint.
 # A wall closer than that tip must not create a backwards blowing cone.
-func present_wand_wind(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,progress:float,age:float,sustained:=false)->void:
+func _held_straight_endpoint(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,proposed:Vector2)->Vector2:
+	var physical_axis:=physical_origin.direction_to(endpoint)
+	var axis:=proposed.normalized() if proposed.length_squared()>.01 else physical_axis
+	var alignment:=axis.dot(physical_axis)
+	if alignment<.35:
+		axis=physical_axis
+		alignment=1.
+	return muzzle+axis*maxf(0.,(endpoint-muzzle).dot(physical_axis)/alignment)
+
+func present_wand_wind(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,progress:float,age:float,sustained:=false,aim_axis:=Vector2.ZERO)->void:
 	present(Element.WIND,muzzle,endpoint,0.,1. if sustained else progress,-1. if sustained else age)
 	if sustained:
 		_channel=true
@@ -235,7 +244,7 @@ func present_wand_wind(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,p
 	# a nearly vertical dangling vortex. Contact remains the real ray end.
 	var straight_end:=muzzle+forward_axis*forward
 	var elevation_correction:Vector2=(endpoint-straight_end).limit_length(forward*.38)
-	_wind_visual_end=straight_end+elevation_correction
+	_wind_visual_end=_held_straight_endpoint(muzzle,endpoint,physical_origin,aim_axis) if sustained else straight_end+elevation_correction
 	var span:=_wind_visual_end-muzzle
 	lane=span.normalized()
 	var growth:=smoothstep(0.,.13,age) if sustained else clampf(progress,0.,1.)
@@ -308,7 +317,7 @@ func _hide_ice_storm()->void:
 	_ice_storm_active=false
 	_ice_storm_visual_end=Vector2.INF
 
-func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float)->void:
+func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float,aim_axis:=Vector2.ZERO)->void:
 	present(Element.ICE,muzzle,endpoint,0.,1.,-1.,true,true)
 	_channel=true
 	_channel_age=age
@@ -322,14 +331,13 @@ func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vect
 		queue_redraw()
 		return
 	var growth:=smoothstep(0.,.16,age)
-	var straight_end:=muzzle+axis*forward
-	_ice_storm_visual_end=straight_end+(endpoint-straight_end).limit_length(forward*.55)
+	_ice_storm_visual_end=_held_straight_endpoint(muzzle,endpoint,physical_origin,aim_axis)
 	lane=muzzle.direction_to(_ice_storm_visual_end)
 	var span:=muzzle.distance_to(_ice_storm_visual_end)*growth
 	# Widen transverse to the actual force axis, not the slightly
 	# lowered visual spine; even particle centres must stay on the
 	# near side before the shader clips their outer crystal pixels.
-	var normal:=Vector2(-axis.y,axis.x)
+	var normal:=Vector2(-lane.y,lane.x)
 	var width:=minf(minf(ray.length()*.18,38.),forward*.40)*growth
 	_ice_storm_clip_point=to_global(endpoint)
 	_ice_storm_clip_direction=to_global(physical_origin).direction_to(_ice_storm_clip_point)
@@ -346,6 +354,9 @@ func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vect
 		var envelope:=u*width
 		var wobble:=sin(age*10.+float(i)*4.3+u*5.0)
 		var center:=muzzle+lane*(span*u)+normal*wobble*envelope
+		# Transverse drift is measured around the visible ray; keep
+		# centers on the real unblocked side of its physical stop-plane.
+		center-=axis*maxf(0.,(center-endpoint).dot(axis))
 		var diameter:float=(30.+float(i%3)*3. if index==5 else (18.+float(i%4)*2.4 if flake else 17.+float(i%4)*2.9))
 		diameter=minf(diameter*growth*(.80+.20*u),minf(2.*span*u,forward*.55))
 		var fade:=smoothstep(0.,.10,u)*(1.-smoothstep(.84,1.,u))*growth
@@ -437,7 +448,7 @@ func _hide_fire_smoke()->void:
 func _present_fire_smoke(muzzle:Vector2,endpoint:Vector2,axis:Vector2,visible_span:float,forward:float,growth:float,age:float)->void:
 	if _fire_smoke_sprites.is_empty():return
 	_fire_smoke_active=true
-	var normal:=Vector2(-axis.y,axis.x)
+	var normal:=Vector2(-lane.y,lane.x)
 	var reach_scale:=clampf(forward/120.,0.,1.)
 	for i in FIRE_SMOKE_COUNT:
 		var particle:=_fire_smoke_sprites[i]
@@ -468,7 +479,7 @@ func _hide_held_art()->void:
 	held_art_kind=-1
 	_held_art_visual_end=Vector2.INF
 
-func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float)->void:
+func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float,aim_axis:=Vector2.ZERO)->void:
 	if not _held_art_banks.has(kind):
 		present_channel(kind,muzzle,endpoint,age)
 		return
@@ -484,11 +495,9 @@ func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_ori
 		queue_redraw()
 		return
 	var bank:Dictionary=_held_art_banks[kind]
-	# The visible emission starts at the real wand tip. Let the volume
-	# approach the physical ray layer, without becoming a dangling beam
-	# when a blocking wall lies near the raised tip.
-	var straight_end:=muzzle+axis*forward
-	_held_art_visual_end=straight_end+(endpoint-straight_end).limit_length(forward*float(bank.sag))
+	# Straight projected stream from the registered wand tip. The
+	# collision stop-plane remains exact even at a diagonal elevation.
+	_held_art_visual_end=_held_straight_endpoint(muzzle,endpoint,physical_origin,aim_axis)
 	var span:=_held_art_visual_end-muzzle
 	lane=span.normalized()
 	var growth:=smoothstep(0.,.13,age)

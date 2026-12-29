@@ -52,7 +52,10 @@ func check_sprite(effect:Node,physical_end:Vector2,growth:float)->int:
 	var physical_dir:Vector2=effect._wind_clip_direction
 	assert(absf((effect.to_global(visual_end)-effect.to_global(physical_end)).dot(physical_dir))<.05)
 	assert((effect.to_global(front)-effect.to_global(physical_end)).dot(physical_dir)<=.05)
-	assert(effect.lane.dot(physical_dir)>.93)
+	if effect._channel:
+		assert(effect.lane.dot(w.fire._channel_visual_axis)>.995 and effect.lane.dot(physical_dir)>=.349)
+	else:
+		assert(effect.lane.dot(physical_dir)>.93)
 	assert(art.scale.x>0. and art.scale.y>0. and art.modulate.a>0. and art.modulate.a<=.841)
 	assert(art.offset.is_equal_approx(-effect._wind_anchors[frame]))
 	var material:=art.material as ShaderMaterial
@@ -180,7 +183,7 @@ func _test():
 	assert(w.magic.select(3))
 	w.mana=100.
 	count=w.fire.releases
-	cast_short(world_screen(a.position+Vector2(12,0)))
+	cast_short(world_screen(a.position+Vector2(145,-120)))
 	var backward:=false
 	var had_blocked:=false
 	for i in ceili(.95*hz):

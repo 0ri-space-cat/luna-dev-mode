@@ -68,7 +68,7 @@ func check_arc(c:Node)->int:
 	var d:Vector2=c._held_art_clip_direction
 	assert(absf((c.to_global(c._held_art_visual_end)-c.to_global(c.contact)).dot(d))<.05)
 	assert((c.to_global(tip)-c.to_global(c.contact)).dot(d)<=.05)
-	assert(c.lane.dot(d)>.70)
+	assert(c.lane.dot(w.fire._channel_visual_axis)>.995 and c.lane.dot(d)>=.349)
 	var mat:=art.material as ShaderMaterial
 	assert(mat.get_shader_parameter("wind_clip_point").is_equal_approx(c.to_global(c.contact)))
 	assert(mat.get_shader_parameter("wind_clip_direction").is_equal_approx(d))
@@ -140,7 +140,7 @@ func _test():
 	var close:=wall_at(607.)
 	await frames(.12)
 	w.mana=100.
-	cursor=screen(Vector2(602,493))
+	cursor=screen(a.position+Vector2(145,-120)) # aim at the actual sideward rod, not below the heroine
 	start(cursor)
 	await frames(.45)
 	assert(w.fire.channel_active() and c.contact.x<=607.01 and c.contact.x<c.start.x)
