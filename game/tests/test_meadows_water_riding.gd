@@ -186,14 +186,20 @@ func _test():
 	var stamp=w.utility_artifacts.reality_stamp
 	assert(stamp.load_template("QA_RIDER_SWIM") and w.hud.activate_tool("stamp"))
 	await frames(.08)
-	var pointer:Vector2=w._hack_pick_rect(w.actor).get_center()
-	for down in [true,false]:
-		var click:=InputEventMouseButton.new()
-		click.position=pointer
-		click.button_index=MOUSE_BUTTON_RIGHT
-		click.pressed=down
-		root.push_input(click,true)
-		if down:w._step_self_hack(3.21)
+	# The rider and mount overlap in projection after stepping off.
+	# Aim at the exposed lower part of Luna, not the turtle's rectangle;
+	# the established context prioritizes an explicitly pointed animal.
+	var hero_rect:Rect2=w._hack_pick_rect(w.actor)
+	var pointer:Vector2=hero_rect.position+hero_rect.size*Vector2(.5,.82)
+	assert(w._interaction_context(pointer)=="SELF_HOLD")
+	var aim:=InputEventMouseMotion.new()
+	aim.position=pointer
+	root.push_input(aim,true)
+	# The current contextual self-stamp gesture is a held E, not the
+	# former RMB gesture (RMB is now a physical shove).
+	key(KEY_E,true)
+	w._step_self_hack(3.21)
+	key(KEY_E,false)
 	assert(w.actor.can_swim() and w.actor.temporary_ability=="SWIM")
 	assert(bank.move_instance(w.actor.entity_id,turtle.entity_id,"QA_WATER_RIDE_TURTLE",false))
 	# The borderless bed step used a real cardinal direction. Facing the
@@ -222,9 +228,16 @@ func _test():
 	assert(not ordinary.seat_snapshot().protected)
 	place(ordinary,Vector2(5145,493))
 	place(w.actor,Vector2(5118,493))
+	# The current R action intentionally finds a reachable nearby mount
+	# regardless of the last facing direction. Verify both the ordinary
+	# rear-side mount and the dry dismount, then reset the fixture.
 	w.moon.direction=&"west"
 	tap(KEY_R)
-	assert(not w.actor.is_riding(),"No ride behind Luna")
+	attached(ordinary)
+	tap(KEY_R)
+	assert(not w.actor.is_riding())
+	place(ordinary,Vector2(5145,493))
+	place(w.actor,Vector2(5118,493))
 	w.moon.direction=&"east"
 	assert(ordinary.set_parameter("rideable",false))
 	tap(KEY_R)

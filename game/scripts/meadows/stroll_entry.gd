@@ -19,7 +19,8 @@ var recovery_region_edges:Dictionary={}
 var _native_mask_rules:Array[Dictionary]=[]
 # Physical topology revision for exact spatial-query caches.
 var physical_wall_revision:=0
-var _native_mask_frame:=-1
+var _native_mask_revision:=-1
+var _native_mask_rebuilds:=0
 var _native_mask_count:=-1
 var _solid_slabs:Array[Dictionary]=[]
 var _stair_colliders:Array[Dictionary]=[]
@@ -275,16 +276,21 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 # Retain all original walls for actual casts, placement and clearance.
 func invalidate_native_mask_rules()->void:
 	physical_wall_revision+=1
-	_native_mask_frame=-1
+	_native_mask_revision=-1
 	_native_mask_count=-1
 
 func native_mask_rules(body:ElevationBody)->Array[Dictionary]:
 	# Bag interiors, temporary rooms and voids may swap a body's independent
 	# wall array. Do not apply a global mask to another physical geometry.
 	if not is_same(body.walls,_walls):return body.walls
-	var frame:=Engine.get_physics_frames()
-	if _native_mask_frame==frame and _native_mask_count==_walls.size():return _native_mask_rules
-	_native_mask_frame=frame
+	# The boundary bands are authored immutable geometry; the same
+	# topology revision already owns airflow's spatial cache. Dynamic
+	# gate/terrain/bag transactions invalidate it, including replacements
+	# that leave the number of walls unchanged. Real dynamic dictionaries
+	# stay live references, not copied vertical rules.
+	if _native_mask_revision==physical_wall_revision and _native_mask_count==_walls.size():return _native_mask_rules
+	_native_mask_revision=physical_wall_revision
+	_native_mask_rebuilds+=1
 	_native_mask_count=_walls.size()
 	_native_mask_rules.clear()
 	var seen:Dictionary={}

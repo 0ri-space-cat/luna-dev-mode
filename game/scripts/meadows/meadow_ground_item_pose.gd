@@ -139,6 +139,11 @@ func step(dt: float, motion: Motion) -> void:
 static func support_height(point: Vector2, motion: Motion, surfaces: Array[Dictionary]) -> float:
 	var best := -INF
 	for surface in surfaces:
+		# Both exact containment paths reject a point outside the same
+		# bounds. Avoid evaluating a distant plane or polygon, including
+		# offscreen supports; never cache a moving support's result.
+		var bounds:Rect2=surface.bounds
+		if not bounds.has_point(point):continue
 		var height:=Motion.surface_height(surface,point)
 		if height <= motion.elevation+.001 and (Motion.surface_contains(surface,point) or (surface.has("holes") and motion.grounded and is_equal_approx(height,motion.elevation) and motion._physical_contains(surface,point))):
 			best = maxf(best,height)

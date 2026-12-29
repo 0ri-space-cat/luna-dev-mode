@@ -395,8 +395,9 @@ func can_walk_probe(point:Vector2)->bool:
 	return is_finite(h) and (is_equal_approx(h,motion.elevation) or fits_motion_walls_at(point,h)) and _clear_step(point,motion.elevation)
 
 func _is_dry(point: Vector2, feet: float) -> bool:
+	var height:=body_height()
 	for volume in water_volumes:
-		if volume.submerged_fraction(point, feet, body_height()) > 0.0:
+		if volume.bounds.has_point(point) and volume.submerged_fraction(point,feet,height)>0.0:
 			return false
 	return true
 
@@ -628,8 +629,15 @@ func _physics_process(delta: float) -> void:
 func _current_water() -> WaterVolume:
 	var selected: WaterVolume
 	var greatest_fraction := 0.0
+	# Skip only the exact XY condition the volume itself uses. Always
+	# read the current live array and true body dimensions; preserve the
+	# original strict comparison and first-volume tie order.
+	var point:=position
+	var feet:=motion.elevation
+	var height:=body_height()
 	for volume in water_volumes:
-		var fraction := volume.submerged_fraction(position, motion.elevation, body_height())
+		if not volume.bounds.has_point(point):continue
+		var fraction := volume.submerged_fraction(point,feet,height)
 		if fraction > greatest_fraction:
 			selected = volume
 			greatest_fraction = fraction
@@ -698,12 +706,17 @@ func _surface_bounciness() -> float:
 var motion_mask_provider:Callable
 
 func _update_wall_mask(feet: float) -> void:
-	collision_mask = 0
+	# Only the final union is consumed by native collision queries.
+	# Calculate it locally rather than re-publishing the same masks to
+	# PhysicsServer for every authored wall. Stair exceptions remain live.
+	var mask:=0
+	var head:=feet+body_height()
 	var rules:Array[Dictionary]=motion_mask_provider.call(self) if motion_mask_provider.is_valid() else walls
 	for wall in rules:
 		if wall.get("stair_step",false):continue
-		if feet < float(wall["height"]) - ElevationMotion.EPSILON and (not wall.has("bottom") or feet+body_height()>float(wall.bottom)+ElevationMotion.EPSILON) and not _ignores_wall_in_motion(wall):
-			collision_mask |= int(wall["layer"])
+		if feet < float(wall["height"]) - ElevationMotion.EPSILON and (not wall.has("bottom") or head>float(wall.bottom)+ElevationMotion.EPSILON) and not _ignores_wall_in_motion(wall):
+			mask|=int(wall["layer"])
+	if collision_mask!=mask:collision_mask=mask
 	_sync_stair_exceptions(feet)
 
 

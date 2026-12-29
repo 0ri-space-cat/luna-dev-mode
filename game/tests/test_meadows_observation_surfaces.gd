@@ -203,6 +203,12 @@ func _test():
 	# from the separate cave. Actual cave field is independent of eyes.
 	point(a,Lake.MEADOW_GATE)
 	await frames(2)
+	# Camera is still equipped. Its own E action has priority over an
+	# incidental nearby threshold unless the cursor points at the gate.
+	var gate_aim:=InputEventMouseMotion.new()
+	gate_aim.position=w.get_viewport().get_canvas_transform()*(Lake.MEADOW_GATE-Vector2(0,24))
+	w.get_viewport().push_input(gate_aim,true)
+	assert(w._interaction_context(gate_aim.position)=="LAKE")
 	press(KEY_E)
 	await frames(8)
 	assert(w.duplication_lake.inside() and on("CAVE_UNDER") and not on("UNDER_BRIDGE"))
