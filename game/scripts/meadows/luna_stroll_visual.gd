@@ -379,6 +379,7 @@ func configure_profile(key:String)->bool:
 	return true
 
 func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,preview_facing:Vector2)->void:
+	_hide_contact=false
 	var body:=get_parent() as Body
 	if not is_instance_valid(body):return
 	var facing:=input if input.length_squared()>.002 else preview_facing
@@ -968,6 +969,15 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	queue_redraw()
 	_luna_sprite.z_index = 3
 	var slot := 0 if progress < .63 else 1
+	var settle := smoothstep(0.0,1.0,progress)
+	var contact := entry.lerp(saddle,settle)
+	contact.y -= sin(progress * PI) * 7.0
+	if _profile_key!="LUNA":
+		direction=&"west" if fox_west else &"east"
+		_locomotion_direction=direction
+		_profile_visual.present_profile_rider(contact,fox_west,slot,rider_scale,body_squeeze_ratio,eyes_closed)
+		_luna_sprite.hide()
+		return
 	_luna_sprite.texture = _ride_cels[slot]
 	_luna_sprite.flip_h = fox_west
 	# Use the actual player's scale. Mounting never changes it.
@@ -975,9 +985,6 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	var knee := Vector2(333,562) if progress >= .63 else Vector2(334,565)
 	if fox_west:
 		knee.x = 600.0 - knee.x
-	var settle := smoothstep(0.0,1.0,progress)
-	var contact := entry.lerp(saddle,settle)
-	contact.y -= sin(progress * PI) * 7.0
 	_luna_sprite.position = contact - knee * factor
 	_luna_sprite.scale = Vector2.ONE * factor
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)

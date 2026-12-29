@@ -27,6 +27,7 @@ var _holding:=false
 var _eyes_closed:=false
 var _lens_bank:Dictionary={}
 var _lens_texture:Texture2D
+var _ride_bank:Array=[]
 var _landing_remaining:=0.
 const CHIBI_LANDING_SECONDS:=.12
 const CHIBI_RUN_STRIDE_FACTOR:=1.48
@@ -261,6 +262,7 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 	var unit:float=frame.unit*body_size
 	var scale_xy:=Vector2(unit,unit*squeeze)
 	_sprite.texture=tex
+	_sprite.z_index=0
 	_sprite.region_rect=rect
 	var atlas_size:=tex.get_size()
 	_native_material.set_shader_parameter("source_bounds",Vector4(rect.position.x/atlas_size.x,rect.position.y/atlas_size.y,rect.end.x/atlas_size.x,rect.end.y/atlas_size.y))
@@ -275,6 +277,25 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 		var grip:=Vector2(frame.grip[0],frame.grip[1])
 		if mirrored:grip.x=rect.size.x-grip.x
 		_last_displayed["grip"]=grip
+	return true
+
+func present_profile_rider(contact:Vector2,mirrored:bool,slot:int,size:float,squeeze:float,closed:bool)->bool:
+	if hero_key!="chibi" or slot not in [0,1] or not contact.is_finite() or not is_finite(size) or size<=0. or not is_finite(squeeze) or squeeze<=0.:return false
+	if _ride_bank.is_empty():
+		var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"chibi/ride/manifest.json"))
+		if not doc is Dictionary or doc.get("schema")!=1 or not doc.get("frames") is Array or doc.frames.size()!=2:return false
+		for cell:Variant in doc.frames:
+			if not _frame_valid(cell,"chibi/ride"):return false
+		_ride_bank=doc.frames
+	_eyes_closed=closed
+	_state_is_walk=false
+	_state_is_run=false
+	_air_seen=false
+	_landing_remaining=0.
+	facing=&"west" if mirrored else &"east"
+	if not _render_frame(_ride_bank[slot],mirrored,0.,size,squeeze,slot,false):return false
+	_sprite.position+=contact
+	_sprite.z_index=3
 	return true
 
 func set_profile_eyes(closed:bool)->void:
