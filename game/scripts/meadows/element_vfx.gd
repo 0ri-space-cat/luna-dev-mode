@@ -18,6 +18,8 @@ const BOLT_GOLD := Color("#ffdf51")
 const SAMPLES := 28
 const SHORT_BANK:="res://assets/meadows_slice/fx/wand_projectiles/"
 const WIND_BANK:="res://assets/meadows_slice/fx/wand_wind/"
+const ICE_STORM_BANK:="res://assets/meadows_slice/fx/wand_ice_storm/"
+const ICE_STORM_COUNT:=30
 
 # Creature casts share the palette with the wand but fit the emitting body.
 var emitter_scale:=0.0
@@ -55,12 +57,21 @@ var wind_frame:=-1
 var _wind_clip_point:=Vector2.ZERO
 var _wind_clip_direction:=Vector2.RIGHT
 var _wind_visual_end:=Vector2.INF
+var _ice_storm_textures:Array[Texture2D]=[]
+var _ice_storm_kinds:Array[String]=[]
+var _ice_storm_sprites:Array[Sprite2D]=[]
+var _ice_storm_material:ShaderMaterial
+var _ice_storm_active:=false
+var _ice_storm_clip_point:=Vector2.ZERO
+var _ice_storm_clip_direction:=Vector2.RIGHT
+var _ice_storm_visual_end:=Vector2.INF
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
-		progress: float, impact_time: float, landed: bool = true) -> void:
+		progress: float, impact_time: float, landed: bool = true,keep_storm:=false) -> void:
 	element = kind
 	_hide_short_sprite()
 	_hide_wind_sprite()
+	if not keep_storm:_hide_ice_storm()
 	_channel=false
 	_frozen_shell = false
 	_crystal_shell=false
@@ -240,6 +251,96 @@ func present_wand_wind(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,p
 	_wind_sprite.show()
 	queue_redraw()
 
+# Sustained ice is hand-painted snow and crystal particles, not repeated
+# copies of the short ice dart. Its pool exists only on Luna's held cast.
+func _ice_particle_index(slot:int)->int:
+	return 5 if slot%7==0 else slot%6
+
+func preload_ice_storm()->void:
+	if not _ice_storm_sprites.is_empty():return
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(ICE_STORM_BANK+"manifest.json"))
+	if not data is Dictionary or data.get("version")!=1 or not data.get("particles",[]) is Array or data.particles.size()!=6:return
+	for row:Variant in data.particles:
+		if not row is Dictionary or row.get("kind") not in ["flake","shard"]:
+			_ice_storm_textures.clear();_ice_storm_kinds.clear()
+			return
+		var art:=load(ICE_STORM_BANK+str(row.get("file",""))) as Texture2D
+		if art==null or row.get("width")!=art.get_width() or row.get("height")!=art.get_height():
+			_ice_storm_textures.clear();_ice_storm_kinds.clear()
+			return
+		_ice_storm_textures.append(art)
+		_ice_storm_kinds.append(row.kind)
+	# Same physical forward-plane clipping as the directed air volume,
+	# independent shader instance since wind and frost can have other aims.
+	_ice_storm_material=ShaderMaterial.new()
+	_ice_storm_material.shader=preload("res://assets/meadows_slice/fx/wand_wind_sampling.gdshader")
+	for index in ICE_STORM_COUNT:
+		var particle:=Sprite2D.new()
+		particle.name="DrawnFrost_%d"%index
+		particle.texture=_ice_storm_textures[_ice_particle_index(index)]
+		particle.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		particle.material=_ice_storm_material
+		add_child(particle)
+		particle.hide()
+		_ice_storm_sprites.append(particle)
+
+func _hide_ice_storm()->void:
+	if not _ice_storm_active:return
+	for particle in _ice_storm_sprites:particle.hide()
+	_ice_storm_active=false
+	_ice_storm_visual_end=Vector2.INF
+
+func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float)->void:
+	present(Element.ICE,muzzle,endpoint,0.,1.,-1.,true,true)
+	_channel=true
+	_channel_age=age
+	if _ice_storm_sprites.is_empty():return
+	var ray:=endpoint-physical_origin
+	var axis:=ray.normalized()
+	var forward:float=(endpoint-muzzle).dot(axis)
+	if ray.length_squared()<=.01 or forward<=1.:
+		_hide_ice_storm()
+		drawable=false
+		queue_redraw()
+		return
+	var growth:=smoothstep(0.,.16,age)
+	var straight_end:=muzzle+axis*forward
+	_ice_storm_visual_end=straight_end+(endpoint-straight_end).limit_length(forward*.55)
+	lane=muzzle.direction_to(_ice_storm_visual_end)
+	var span:=muzzle.distance_to(_ice_storm_visual_end)*growth
+	# Widen transverse to the actual force axis, not the slightly
+	# lowered visual spine; even particle centres must stay on the
+	# near side before the shader clips their outer crystal pixels.
+	var normal:=Vector2(-axis.y,axis.x)
+	var width:=minf(minf(ray.length()*.18,38.),forward*.40)*growth
+	_ice_storm_clip_point=to_global(endpoint)
+	_ice_storm_clip_direction=to_global(physical_origin).direction_to(_ice_storm_clip_point)
+	_ice_storm_material.set_shader_parameter("wind_clip_point",_ice_storm_clip_point)
+	_ice_storm_material.set_shader_parameter("wind_clip_direction",_ice_storm_clip_direction)
+	_ice_storm_active=true
+	for i in ICE_STORM_COUNT:
+		var particle:=_ice_storm_sprites[i]
+		var index:=_ice_particle_index(i)
+		var flake:=_ice_storm_kinds[index]=="flake"
+		# Low-discrepancy phase spacing: independently drifting crystals
+		# stream out from the wand, with no global randomness or state save.
+		var u:=fposmod(age*2.45+float(i)/float(ICE_STORM_COUNT)+.017*sin(i*7.3),1.)
+		var envelope:=u*width
+		var wobble:=sin(age*10.+float(i)*4.3+u*5.0)
+		var center:=muzzle+lane*(span*u)+normal*wobble*envelope
+		var diameter:float=(30.+float(i%3)*3. if index==5 else (18.+float(i%4)*2.4 if flake else 17.+float(i%4)*2.9))
+		diameter=minf(diameter*growth*(.80+.20*u),minf(2.*span*u,forward*.55))
+		var fade:=smoothstep(0.,.10,u)*(1.-smoothstep(.84,1.,u))*growth
+		if diameter<1. or fade<.025:
+			particle.hide()
+			continue
+		particle.position=center
+		particle.rotation=age*(3.4 if i%2==0 else -2.6)+float(i)*.7 if flake else lane.angle()+wobble*.46
+		particle.scale=Vector2.ONE*diameter/maxf(particle.texture.get_width(),particle.texture.get_height())
+		particle.modulate=Color(1.,1.,1.,fade*.98)
+		particle.show()
+	queue_redraw()
+
 func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void:
 	present(Element.FIRE, point, point, 0.0, 1.0, seconds)
 	_small_contact = not ignited
@@ -248,6 +349,7 @@ func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void
 func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float, age: float, remaining: float) -> void:
 	_hide_short_sprite()
 	_hide_wind_sprite()
+	_hide_ice_storm()
 	_frozen_shell = true
 	_crystal_shell=false
 	target_ground = base
@@ -264,6 +366,7 @@ func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float
 func present_crystal_shell(bounds:Rect2,age:float,remaining:float)->void:
 	_hide_short_sprite()
 	_hide_wind_sprite()
+	_hide_ice_storm()
 	_crystal_shell=true
 	_frozen_shell=false
 	_crystal_bounds=bounds
@@ -357,6 +460,7 @@ func _draw_channel()->void:
 func clear() -> void:
 	_hide_short_sprite()
 	_hide_wind_sprite()
+	_hide_ice_storm()
 	drawable = false
 	target_outline.clear()
 	queue_redraw()
@@ -365,6 +469,7 @@ func _draw() -> void:
 	if not drawable:return
 	if is_instance_valid(_short_sprite) and _short_sprite.visible:return
 	if is_instance_valid(_wind_sprite) and _wind_sprite.visible:return
+	if _ice_storm_active:return
 	if _channel:
 		_draw_channel()
 		return
