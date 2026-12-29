@@ -943,6 +943,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	body.carrier_loss_handler=preload("res://scripts/meadows/meadow_attachment_loss.gd").release.bind(self)
 	if body is EntityBody:
 		body.magic_stasis_scaled_clock=true
+		body.track_local_history=true
 		body.directed_navigation_provider=directed_routes.drive
 		body.volumetric_drive_provider=volume_drive.tick
 		body.volumetric_release_provider=volume_drive.release
@@ -5169,7 +5170,7 @@ func _echo_witness()->Dictionary:
 		var body:=candidate as EntityBody
 		if not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed or not body.get_parameter("alive") or body.is_attached() or body.has_passenger() or body.vortex_captured or body.ghost_phased or body.sink_remaining>0. or body.has_meta(&"temporal_discrete"):continue
 		if body.location_id!=_entity_location(body.position):continue
-		witnesses[body.entity_id]=[body.get_instance_id(),body.location_id]
+		witnesses[body.entity_id]=[body.get_instance_id(),body.location_id,body.local_history_epoch]
 	return witnesses
 
 

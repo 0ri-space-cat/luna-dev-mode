@@ -84,6 +84,12 @@ static func _pick(w:Node,screen:Vector2)->Body:
 			chosen=body
 	return chosen
 
+# Exact shared body-local return law, also used by the transferable TIME_JUMP.
+static func echo_landing(w:Node,body:Body,seconds:float)->Vector3:
+	var past:Vector3=w.world_history.echo_position(body.entity_id,body.get_instance_id(),body.location_id,seconds,body.local_history_epoch)
+	if not _local(w,body,past,ECHO_REACH) or not _ground(w,body,past) or _point(body).distance_to(past)<.1:return Vector3.INF
+	return past
+
 static func _air_supported(w:Node,caster:Body,destination:Vector3,target:Body)->bool:
 	if not target.can_fly() or not _space(w,caster,destination,target,false):return false
 	for deck:Dictionary in w._decks:
@@ -150,8 +156,8 @@ static func cast(w:Node,screen:Vector2)->bool:
 			TIME_ECHO:
 				# Use the one canonical world history, but restore ONLY the
 				# sampled point of the same living body, never its past stats.
-				var past:Vector3=w.world_history.echo_position(target.entity_id,target.get_instance_id(),target.location_id,reach)
-				if not _local(w,target,past,ECHO_REACH) or not _ground(w,target,past) or destination.distance_to(past)<.1:return false
+				var past:=echo_landing(w,target,reach)
+				if not past.is_finite():return false
 				_move(w,target,past,true)
 			STASIS:
 				# One target at a time (the shared timer is serialized in

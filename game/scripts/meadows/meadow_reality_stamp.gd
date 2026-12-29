@@ -335,7 +335,7 @@ func draw_self_status(hud: Control) -> void:
 	if not view.module_runtime.directed.active_id(body).is_empty():
 		var key_rect:=Rect2(216,110,26,26)
 		hud.draw_style_box(_hud_plate,key_rect)
-		hud.draw_string(ThemeDB.fallback_font,Vector2(223,129),"G",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#fff5e0"))
+		hud.draw_string(ThemeDB.fallback_font,Vector2(223,129),"E",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#fff5e0"))
 
 
 func tick(dt: float) -> void:

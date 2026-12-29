@@ -48,7 +48,14 @@ var record: EntityRecord
 # Optional reference to the real scene sampler's current scope index.
 # F6 sets it with the provider; direct Adventure values keep null.
 var environmental_wind_scope_index:Variant=null
-var location_id := ""
+# Optional F6 process-local identity witness. The normal address/visibility
+# fields and every Adventure call keep their established semantics.
+var track_local_history:=false
+var local_history_epoch:=0
+var location_id := "":
+	set(value):
+		if track_local_history and location_id!=value:local_history_epoch+=1
+		location_id=value
 var step_obstacle: SkeletonElevationBody2D
 var secondary_step_obstacle: SkeletonElevationBody2D
 var autonomous_destination := Vector2.INF
@@ -102,7 +109,10 @@ var body_obstacle_enabled := false
 var energy_remaining := 0.0
 var sprinting := false
 var vortex_captured := false
-var stowed := false
+var stowed := false:
+	set(value):
+		if track_local_history and stowed!=value:local_history_epoch+=1
+		stowed=value
 var companion_owner := ""
 var companion_follow_offset := Vector2.ZERO
 var companion_mood := 1.0:

@@ -120,7 +120,7 @@ func _test():
 	await frames(.5)
 	var live:Vector2=fox.position
 	assert(live.distance_to(past)>25. and live.distance_to(luna.position)<155.,str([live,past]))
-	assert(w.world_history.echo_position(fox.entity_id,fox.get_instance_id()+1,fox.location_id,2.)==Vector3.INF)
+	assert(w.world_history.echo_position(fox.entity_id,fox.get_instance_id()+1,fox.location_id,2.,fox.local_history_epoch)==Vector3.INF)
 	# Past position is not a license to overwrite a currently occupied space.
 	place(turtle,past)
 	await settle()

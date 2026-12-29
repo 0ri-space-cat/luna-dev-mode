@@ -56,7 +56,9 @@ func selection(seconds:float=HOUR)->Dictionary:
 
 # Resolve exactly one prior, physically continuous body. Never resurrect
 # a recycled entity ID or invent a missing checkpoint after load/transition.
-func echo_position(identity:String,instance:int,address:String,seconds:float)->Vector3:
+# The process-local epoch also catches an address/stow round trip between
+# two actual reference samples, without keeping any additional positions.
+func echo_position(identity:String,instance:int,address:String,seconds:float,epoch:int)->Vector3:
 	if identity.is_empty() or address.is_empty() or not is_finite(seconds) or seconds<=0. or seconds>HOUR:return Vector3.INF
 	var desired:=now-seconds
 	if desired<0.:return Vector3.INF
@@ -64,7 +66,7 @@ func echo_position(identity:String,instance:int,address:String,seconds:float)->V
 	for i in range(_records.size()-1,-1,-1):
 		var row:=_records[i]
 		var stamp:float=row.stamp
-		if previous-stamp>MAX_GAP or row.get("echo_witness",{}).get(identity,[])!=[instance,address]:return Vector3.INF
+		if previous-stamp>MAX_GAP or row.get("echo_witness",{}).get(identity,[])!=[instance,address,epoch]:return Vector3.INF
 		previous=stamp
 		if stamp>desired+.000001:continue
 		if desired-stamp>MAX_GAP:return Vector3.INF

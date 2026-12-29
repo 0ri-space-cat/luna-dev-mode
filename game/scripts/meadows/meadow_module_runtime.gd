@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent","SWIM":"swimming",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -20,6 +20,8 @@ const TurningRed=preload("res://scripts/meadows/meadow_turning_red.gd")
 var anger:=TurningRed.new()
 const Ashes=preload("res://scripts/meadows/meadow_from_ashes.gd")
 var ashes:Ashes
+const TimeJump=preload("res://scripts/meadows/meadow_time_jump.gd")
+var time_jump:=TimeJump.new()
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -58,6 +60,7 @@ func setup(world:Node) -> void:
 	ashes=Ashes.new()
 	world.layer.add_child(ashes)
 	ashes.setup(world,self)
+	time_jump.setup(world,self)
 
 func _eligible(body:Body) -> bool:
 	return is_instance_valid(body) and body.get_parameter("alive") and not body.stowed and not body.is_attached() and not body.has_passenger() and not body.ghost_phased and not body.vortex_captured and body.sink_remaining<=0.0
@@ -86,6 +89,7 @@ func after_motion(dt:float) -> void:
 		_before.clear()
 		return
 	crystal.tick(dt)
+	time_jump.tick(dt)
 	anger.tick(dt)
 	directed.tick(dt)
 	for id in _before:

@@ -7,6 +7,7 @@ const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 const TONGUE:="STICKY_TONGUE"
 const WIND:="GUST"
+const TIME_JUMP:="TIME_JUMP"
 const Gust=preload("res://scripts/skeleton/alchemy_gust_2d.gd")
 const Effect=preload("res://scripts/meadows/element_vfx.gd")
 const Elemental=preload("res://scripts/meadows/meadow_element_module.gd")
@@ -34,13 +35,13 @@ func setup(owner:Node,modules:Node)->void:
 	add_child(gust)
 	gust.hide() # Use the approved shared wind ribbon, not the debug streaks.
 
-static func supports(id:String)->bool:return id in [TONGUE,WIND] or Elemental.supports(id)
+static func supports(id:String)->bool:return id in [TONGUE,WIND,TIME_JUMP] or Elemental.supports(id)
 func busy()->bool:return not actions.is_empty()
 func active_id(body:Body)->String:
 	if not is_instance_valid(body):return ""
 	# Luna has one stamp; external callers choose the explicit property.
 	if supports(body.temporary_ability) and runtime.active(body,body.temporary_ability):return body.temporary_ability
-	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST,Elemental.WATER]:
+	for ability in [TONGUE,WIND,Elemental.FIRE,Elemental.BOLT,Elemental.FROST,Elemental.WATER,TIME_JUMP]:
 		if runtime.active(body,ability):return ability
 	return ""
 func progress(body:Body)->float:
@@ -71,7 +72,13 @@ func _target_ok(source:Body,target:Body,ability:=TONGUE)->bool:
 	return Body.segment_clears_walls(start,end,source.walls)
 
 # Exact physical body, real range, no free auto-aim or hidden target discovery.
-func request(source:Body,ability:String,target:Body)->bool:
+func request(source:Body,ability:String,target:Body=null)->bool:
+	if ability==TIME_JUMP:
+		if is_instance_valid(target) and target!=source:return false
+		if not _can_source(source,ability) or actions.has(source.entity_id):return false
+		if not runtime.time_jump.request(source):return false
+		landed.emit(ability,source.entity_id,source.entity_id)
+		return true
 	if not supports(ability) or not _can_source(source,ability) or actions.has(source.entity_id) or not _target_ok(source,target,ability):return false
 	if source.world_motion_scale<=0.0 or not world.pause_world.mode.is_empty():return false
 	if target.position.distance_to(source.position)<source.foot_radius()+target.foot_radius()+3.0:return false
@@ -98,7 +105,9 @@ func request(source:Body,ability:String,target:Body)->bool:
 func request_player(screen:Vector2)->bool:
 	var source:Body=world.actor
 	var ability:=active_id(source)
-	if ability.is_empty() or not world._can_use_scene_controls() or not world._drag_id.is_empty() or world.hud.bag_open or not world.observer.luna_eyes_open or world.hud.catalog_open or world._underside_figure_active or not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return false
+	if ability.is_empty() or not world._can_use_scene_controls() or not world._drag_id.is_empty() or world.hud.bag_open or not world.observer.luna_eyes_open or world.hud.catalog_open or world._underside_figure_active:return false
+	if ability==TIME_JUMP:return request(source,ability)
+	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return false
 	var best:Body=null
 	var gap:=INF
 	for id in world.entities.list_ids():
