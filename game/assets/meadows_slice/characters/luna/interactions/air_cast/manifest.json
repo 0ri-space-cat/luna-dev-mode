@@ -1,0 +1,557 @@
+{
+  "schema": 1,
+  "banks": {
+    "east": {
+      "drawn_height": 604,
+      "frames": [
+        {
+          "file": "east-0.webp",
+          "foot": [
+            186,
+            604
+          ],
+          "tip": [
+            350,
+            442
+          ],
+          "grip": [
+            261,
+            376
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "east-1.webp",
+          "foot": [
+            189,
+            604
+          ],
+          "tip": [
+            441,
+            266
+          ],
+          "grip": [
+            324,
+            275
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "east-2.webp",
+          "foot": [
+            188,
+            604
+          ],
+          "tip": [
+            348,
+            433
+          ],
+          "grip": [
+            258,
+            368
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "east-3.webp",
+          "foot": [
+            186,
+            604
+          ],
+          "tip": [
+            413,
+            366
+          ],
+          "grip": [
+            304,
+            329
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "west": {
+      "drawn_height": 583,
+      "frames": [
+        {
+          "file": "west-0.webp",
+          "foot": [
+            140,
+            583
+          ],
+          "tip": [
+            102,
+            386
+          ],
+          "grip": [
+            171,
+            386
+          ],
+          "tip_visible": false
+        },
+        {
+          "file": "west-1.webp",
+          "foot": [
+            257,
+            583
+          ],
+          "tip": [
+            22,
+            265
+          ],
+          "grip": [
+            134,
+            269
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "west-2.webp",
+          "foot": [
+            210,
+            583
+          ],
+          "tip": [
+            22,
+            419
+          ],
+          "grip": [
+            114,
+            354
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "west-3.webp",
+          "foot": [
+            208,
+            583
+          ],
+          "tip": [
+            24,
+            369
+          ],
+          "grip": [
+            118,
+            329
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "south": {
+      "drawn_height": 593,
+      "frames": [
+        {
+          "file": "south-0.webp",
+          "foot": [
+            156,
+            593
+          ],
+          "tip": [
+            77,
+            443
+          ],
+          "grip": [
+            79,
+            356
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south-1.webp",
+          "foot": [
+            158,
+            593
+          ],
+          "tip": [
+            58,
+            441
+          ],
+          "grip": [
+            83,
+            350
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south-2.webp",
+          "foot": [
+            158,
+            593
+          ],
+          "tip": [
+            89,
+            454
+          ],
+          "grip": [
+            85,
+            360
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south-3.webp",
+          "foot": [
+            156,
+            593
+          ],
+          "tip": [
+            87,
+            448
+          ],
+          "grip": [
+            93,
+            350
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "north": {
+      "drawn_height": 610,
+      "frames": [
+        {
+          "file": "north-0.webp",
+          "foot": [
+            184,
+            610
+          ],
+          "tip": [
+            377,
+            345
+          ],
+          "grip": [
+            280,
+            347
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north-1.webp",
+          "foot": [
+            182,
+            610
+          ],
+          "tip": [
+            367,
+            181
+          ],
+          "grip": [
+            297,
+            260
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north-2.webp",
+          "foot": [
+            184,
+            610
+          ],
+          "tip": [
+            361,
+            400
+          ],
+          "grip": [
+            269,
+            358
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north-3.webp",
+          "foot": [
+            182,
+            610
+          ],
+          "tip": [
+            363,
+            244
+          ],
+          "grip": [
+            286,
+            294
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "south_east": {
+      "drawn_height": 615,
+      "frames": [
+        {
+          "file": "south_east-0.webp",
+          "foot": [
+            174,
+            615
+          ],
+          "tip": [
+            218,
+            442
+          ],
+          "grip": [
+            132,
+            379
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south_east-1.webp",
+          "foot": [
+            186,
+            615
+          ],
+          "tip": [
+            380,
+            277
+          ],
+          "grip": [
+            280,
+            283
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south_east-2.webp",
+          "foot": [
+            172,
+            615
+          ],
+          "tip": [
+            282,
+            350
+          ],
+          "grip": [
+            180,
+            344
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south_east-3.webp",
+          "foot": [
+            184,
+            615
+          ],
+          "tip": [
+            320,
+            287
+          ],
+          "grip": [
+            203,
+            323
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "south_west": {
+      "drawn_height": 625,
+      "frames": [
+        {
+          "file": "south_west-0.webp",
+          "foot": [
+            143,
+            625
+          ],
+          "tip": [
+            58,
+            312
+          ],
+          "grip": [
+            58,
+            312
+          ],
+          "tip_visible": false
+        },
+        {
+          "file": "south_west-1.webp",
+          "foot": [
+            258,
+            625
+          ],
+          "tip": [
+            18,
+            311
+          ],
+          "grip": [
+            147,
+            302
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south_west-2.webp",
+          "foot": [
+            234,
+            625
+          ],
+          "tip": [
+            30,
+            431
+          ],
+          "grip": [
+            109,
+            362
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "south_west-3.webp",
+          "foot": [
+            227,
+            625
+          ],
+          "tip": [
+            21,
+            392
+          ],
+          "grip": [
+            125,
+            337
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "north_west": {
+      "drawn_height": 604,
+      "frames": [
+        {
+          "file": "north_west-0.webp",
+          "foot": [
+            154,
+            604
+          ],
+          "tip": [
+            269,
+            334
+          ],
+          "grip": [
+            269,
+            334
+          ],
+          "tip_visible": false
+        },
+        {
+          "file": "north_west-1.webp",
+          "foot": [
+            237,
+            604
+          ],
+          "tip": [
+            25,
+            178
+          ],
+          "grip": [
+            108,
+            234
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north_west-2.webp",
+          "foot": [
+            153,
+            604
+          ],
+          "tip": [
+            261,
+            330
+          ],
+          "grip": [
+            261,
+            330
+          ],
+          "tip_visible": false
+        },
+        {
+          "file": "north_west-3.webp",
+          "foot": [
+            242,
+            604
+          ],
+          "tip": [
+            17,
+            273
+          ],
+          "grip": [
+            111,
+            279
+          ],
+          "tip_visible": true
+        }
+      ]
+    },
+    "north_east": {
+      "drawn_height": 604,
+      "frames": [
+        {
+          "file": "north_east-0.webp",
+          "foot": [
+            161,
+            604
+          ],
+          "tip": [
+            349,
+            382
+          ],
+          "grip": [
+            253,
+            355
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north_east-1.webp",
+          "foot": [
+            163,
+            604
+          ],
+          "tip": [
+            411,
+            200
+          ],
+          "grip": [
+            307,
+            242
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north_east-2.webp",
+          "foot": [
+            158,
+            604
+          ],
+          "tip": [
+            310,
+            420
+          ],
+          "grip": [
+            231,
+            357
+          ],
+          "tip_visible": true
+        },
+        {
+          "file": "north_east-3.webp",
+          "foot": [
+            162,
+            604
+          ],
+          "tip": [
+            393,
+            280
+          ],
+          "grip": [
+            283,
+            282
+          ],
+          "tip_visible": true
+        }
+      ]
+    }
+  }
+}

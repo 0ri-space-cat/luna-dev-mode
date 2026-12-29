@@ -134,6 +134,9 @@ var _nudge_grip:=Vector2.INF
 var nudge_frame:=-1
 const JUMP_BANK:=BANK+"interactions/jump/"
 const JUMP_LAND_TIME:=.105
+const AIR_CAST_BANK:=BANK+"interactions/air_cast/"
+var _air_cast_banks:Dictionary={}
+var _air_cast_cels:Dictionary={}
 var _jump_banks:Dictionary={}
 var _jump_cels:Dictionary={}
 var _jump_grip:=Vector2.INF
@@ -236,6 +239,7 @@ func _ready() -> void:
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
 	_load_nudge_banks()
 	_load_jump_registry()
+	_load_air_cast_registry()
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
 func set_remote_pigment(enabled:bool,hue:float)->void:
@@ -718,7 +722,66 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	visual_scale_factor=_pose_scale(heading,"idle",0)
 	return true
 
-func show_cast(heading: StringName, slot: int, elevation: float) -> Vector2:
+# A new artwork bank only changes the visual pose; the caster and its
+# actual trajectory still supply the elevation and all physical contacts.
+func _load_air_cast_registry()->void:
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(AIR_CAST_BANK+"manifest.json"))
+	if not data is Dictionary:return
+	for key:String in data.get("banks",{}):
+		var row:Variant=data.banks[key]
+		if not row is Dictionary or not row.get("frames",[]) is Array or row.frames.size()!=4 or float(row.get("drawn_height",0.))<=0.:continue
+		var valid:=true
+		for cel:Variant in row.frames:
+			if not cel is Dictionary or not cel.get("file","") is String or not cel.get("foot",[]) is Array or not cel.get("tip",[]) is Array or cel.foot.size()!=2 or cel.tip.size()!=2:
+				valid=false
+				break
+		if valid:_air_cast_banks[key]=row
+
+func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
+	var body:=get_parent() as Body
+	if not is_instance_valid(body) or not body.motion.quick_jump or body.motion.grounded or body.is_attached() or body.has_passenger():return Vector2.INF
+	if eyes_closed and heading not in [&"north",&"north_east",&"north_west"]:return Vector2.INF
+	var key:=String(heading)
+	if not _air_cast_banks.has(key):return Vector2.INF
+	var bank:Dictionary=_air_cast_banks[key]
+	if not _air_cast_cels.has(key):
+		var textures:Array[Texture2D]=[]
+		for cel:Dictionary in bank.frames:
+			var texture:=load(AIR_CAST_BANK+cel.file) as Texture2D
+			if texture==null:return Vector2.INF
+			textures.append(texture)
+		_air_cast_cels[key]=textures
+	var frame:Dictionary=bank.frames[slot]
+	var foot:=Vector2(frame.foot[0],frame.foot[1])
+	var tip:=Vector2(frame.tip[0],frame.tip[1])
+	var size_world:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
+	var draw_scale:=Vector2(size_world,size_world*body_squeeze_ratio)
+	_cel=_air_cast_cels[key][slot]
+	_sprite.texture=_cel
+	_sprite.material=_native_pose
+	_sprite.flip_h=false
+	_sprite.z_index=0
+	_sprite.scale=draw_scale
+	_sprite.position=-foot*draw_scale-Vector2(0,elevation)
+	if cast_pose_frame<0:_locomotion_direction=direction
+	direction=heading
+	visual_state="cast"
+	source_key="interactions/air_cast/"+key
+	cast_pose_frame=slot
+	jump_frame=-1
+	_hand_frame=-1
+	_idle_weight=0.
+	_hide_contact=false
+	flip_empty_motion_x=false
+	visual_scale_factor=_pose_scale(heading,"idle",0)
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
+	_clear_lenses()
+	return (tip-foot)*draw_scale
+
+func show_cast(heading: StringName, slot: int, elevation: float, allow_air_art:=false) -> Vector2:
+	if allow_air_art:
+		var aerial_tip:=_air_cast_tip(heading,slot,elevation)
+		if aerial_tip.is_finite():return aerial_tip
 	var bank := cast_bank(heading)
 	var clip: Dictionary = _catalog[bank]
 	var frame: Dictionary = clip["frames"][slot]

@@ -387,7 +387,7 @@ func _show_cast_pose(world: Node, slot: int) -> Vector2:
 	if world.actor.has_meta("knockdown_age"): return Vector2.ZERO
 	# The direction is fixed by the original target through release and recovery.
 	_cast_facing = world.moon.DIRECTIONS[posmod(roundi(_cast_heading.angle() / (PI / 4.0)),8)]
-	return world.moon.show_cast(_cast_facing,slot,world.actor.motion.elevation)
+	return world.moon.show_cast(_cast_facing,slot,world.actor.motion.elevation,true)
 
 
 func _hold_wand() -> bool:
