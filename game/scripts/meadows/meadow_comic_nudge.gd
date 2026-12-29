@@ -5,6 +5,9 @@ const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna=preload("res://scripts/skeleton/fauna_body_2d.gd")
 const WINDUP:=.105
 const RECOVERY:=.30
+const NORMAL_PUSH_SPEED:=95.0
+const MAX_COMIC_SPEED:=1800.0
+const MAX_COMIC_LIFT:=250.0
 var age:=-1.0
 var heading:=Vector2.RIGHT
 var caster:Body
@@ -60,23 +63,36 @@ func swing_angle()->float:
 	var side:=signf(heading.x) if absf(heading.x)>.01 else 1.0
 	return side*deg_to_rad(lerpf(-24.,38.,smoothstep(0.0,WINDUP+.055,age)))*(1.0-smoothstep(WINDUP+.055,RECOVERY,age))
 
+# Size and mass are separate existing laws: resizing changes the visual
+# form, editing MASS changes its resistance. Convert the chosen velocity
+# to a real impulse so both still matter. A tiny body gets a comic arc;
+# a huge one barely budges, but every collision remains in the motion engine.
+static func push_velocity(source:Body,target:Body)->Vector2:
+	var size_ratio:=maxf(.05,source.body_size)/maxf(.05,target.body_size)
+	var mass_ratio:=maxf(.001,source._total_mass())/maxf(.001,target._total_mass())
+	var mass_factor:=sqrt(mass_ratio)
+	var planar:=clampf(NORMAL_PUSH_SPEED*pow(size_ratio,2.0)*mass_factor,1.0,MAX_COMIC_SPEED)
+	var loft:=MAX_COMIC_LIFT*smoothstep(1.05,4.0,size_ratio)*clampf(mass_factor,.15,1.0)
+	return Vector2(planar,loft)
+
 func _contact(world:Node)->void:
 	var best:Body=null
 	var best_gap:=INF
 	for id:String in world.entities.list_ids():
 		var other:Body=world.entities.get_entity(id)
-		if not other is Fauna or not world._hack_body_visible(other) or not other.get_parameter("alive") or other.get_world_location_id()!=caster.get_world_location_id():continue
+		if not other is Fauna or not world._hack_body_visible(other) or not other.get_parameter("alive") or other.is_attached() or other.get_world_location_id()!=caster.get_world_location_id():continue
 		if absf(other.motion.elevation-caster.motion.elevation)>maxf(10.0,caster.body_height()*.28):continue
 		var gap:=other.position-caster.position
-		var reach:=clampf(35.0*caster.body_size,24.0,56.0)+minf(other.foot_radius(),28.0)
+		var reach:=maxf(clampf(35.0*caster.body_size,24.0,56.0),caster.foot_radius()+12.0)+other.foot_radius()
 		if gap.length()>reach or gap.normalized().dot(heading)<.54 or not caster._clear_step(other.position,minf(caster.motion.elevation,other.motion.elevation),other):continue
 		if gap.length()<best_gap:
 			best_gap=gap.length()
 			best=other
 	if not is_instance_valid(best):return
 	best.take_nonlethal_damage(1,false)
-	var push:=minf(caster._total_mass()*85.0,best._total_mass()*95.0)
-	best.apply_impulse(caster.position.direction_to(best.position)*push)
+	var speed:=push_velocity(caster,best)
+	var mass:=best._total_mass()
+	best.apply_impulse(caster.position.direction_to(best.position)*speed.x*mass,speed.y*mass)
 	world.module_runtime.respond_to_attack(caster,best)
 	contacts+=1
 	last_target=best.entity_id

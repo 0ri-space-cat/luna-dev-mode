@@ -82,5 +82,39 @@ func _test():
 	assert(w.comic_nudge.busy() and w.comic_nudge.tool.is_empty())
 	await frames(ceili(.33*hz))
 	assert(w.comic_nudge.contacts==3 and fox.get_parameter("health")==health-3)
-	print("PASS comic nudge: one HP, no mana, real contact, retreat, wand, tool, bare hand and portal priority ",hz)
+	# Relative body size matters independently of the editable mass.
+	# Each real click contacts at the same physical gap, never teleports.
+	var speeds:Array[float]=[]
+	var launches:Array[float]=[]
+	var travel:Array[float]=[]
+	for size in [0.50,1.0,3.0]:
+		place(a,Vector2(590,493))
+		place(fox,Vector2(780,450))
+		assert(fox.set_parameter("size",size),str(size))
+		if size==.50:
+			assert(fox.can_apply_size_potion("SHRINK"))
+			fox.apply_size_potion("SHRINK",.8)
+		await frames(hz/2)
+		# Keep the real foot radii from overlapping as body size changes.
+		var gap:float=maxf(27.0,a.foot_radius()+fox.foot_radius()+2.0)
+		place(fox,a.position+Vector2(gap,0.0))
+		await frames(2)
+		var contacts:int=w.comic_nudge.contacts
+		click(w._hack_pick_rect(fox).get_center())
+		for i in ceili(.24*hz):
+			await physics_frame
+			if w.comic_nudge.contacts>contacts:break
+		assert(w.comic_nudge.contacts==contacts+1,str([size,fox.body_size,gap,w.comic_nudge.last_target]))
+		speeds.append(fox._impulse_velocity.length())
+		launches.append(fox.motion.vertical_speed)
+		var start:Vector2=fox.position
+		var max_gap:=0.0
+		for i in ceili(.7*hz):
+			await physics_frame
+			max_gap=maxf(max_gap,fox.position.distance_to(start))
+		travel.append(max_gap)
+	assert(speeds[0]>speeds[1]*6.0 and speeds[0]>1100.0 and launches[0]>150.0,str(speeds))
+	assert(speeds[2]<speeds[1]*.25 and absf(launches[2])<5.0,str(speeds))
+	assert(travel[0]>travel[1]*3.0 and travel[2]<travel[1]*.3,str(travel))
+	print("PASS comic nudge: one HP, wand/tool/palm/portal, real size-dependent velocity ",speeds," lift ",launches," distance ",travel," ",hz)
 	quit()
