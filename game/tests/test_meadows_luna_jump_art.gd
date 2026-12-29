@@ -57,7 +57,9 @@ func _test():
 			assert(slot>=0 and slot<4 and luna.direction==facing and luna.source_key=="interactions/jump/"+String(facing))
 			var cel:Sprite2D=luna._sprite
 			var row:Dictionary=luna._jump_banks[String(facing)].frames[slot]
-			assert(cel.material==luna._native_pose and not cel.flip_h and cel.texture!=null)
+			assert(cel.material==luna.palette.pose_material and luna.palette.has_pose(luna.source_key,slot) and not cel.flip_h and cel.texture!=null)
+			var colors:Array=luna.palette.pose_rows[luna.source_key][str(slot)].rgb
+			assert(cel.material.get_shader_parameter("fabric_delta").is_equal_approx(Vector3(colors[1][0],colors[1][1],colors[1][2])))
 			if first_scale<=0.:first_scale=cel.scale.x
 			assert(is_equal_approx(cel.scale.x,first_scale) and is_equal_approx(cel.scale.y,first_scale))
 			var root_pos:Vector2=cel.transform*Vector2(row.foot[0],row.foot[1])

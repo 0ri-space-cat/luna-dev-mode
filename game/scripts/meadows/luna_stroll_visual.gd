@@ -720,7 +720,7 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	var scale_xy:=Vector2(f,f*body_squeeze_ratio)
 	_cel=_jump_cels[key][slot]
 	_sprite.texture=_cel
-	_sprite.material=_native_pose
+	_sprite.material=palette.pose_material
 	_sprite.flip_h=false
 	_sprite.z_index=0
 	_sprite.scale=scale_xy
@@ -737,6 +737,8 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	_hide_contact=false
 	flip_empty_motion_x=false
 	visual_scale_factor=_pose_scale(direction,"idle",0)
+	_apply_edge_finish(source_key,_cel)
+	palette.select(source_key,slot)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
 	_clear_lenses()
 	return true
@@ -806,7 +808,7 @@ func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
 	var draw_scale:=Vector2(size_world,size_world*body_squeeze_ratio)
 	_cel=_air_cast_cels[key][slot]
 	_sprite.texture=_cel
-	_sprite.material=_native_pose
+	_sprite.material=palette.pose_material
 	_sprite.flip_h=false
 	_sprite.z_index=0
 	_sprite.scale=draw_scale
@@ -822,6 +824,8 @@ func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
 	_hide_contact=false
 	flip_empty_motion_x=false
 	visual_scale_factor=_pose_scale(heading,"idle",0)
+	_apply_edge_finish(source_key,_cel)
+	palette.select(source_key,slot)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
 	_clear_lenses()
 	return (tip-foot)*draw_scale

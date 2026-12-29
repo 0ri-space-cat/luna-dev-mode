@@ -14,6 +14,13 @@ func _init() -> void:
 		push_error("Missing Meadows Luna palette catalog")
 		return
 	pose_rows = doc.get("poses", {})
+	# Full drawn airborne cels use the same display palette and ambient
+	# as the approved standing/walking atlas, with measured RGB deltas.
+	var air:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"air_pose_palette.json"))
+	if not air is Dictionary or not air.get("poses",{}) is Dictionary:
+		push_error("Missing Meadows airborne palette catalog")
+	else:
+		pose_rows.merge(air.poses,false)
 	pose_material.shader = SHADER
 
 func has_pose(bank: String, slot: int) -> bool:

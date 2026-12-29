@@ -66,7 +66,9 @@ func _test():
 			var tip:Vector2=luna.show_cast(heading,slot,a.motion.elevation,true)
 			var cel:Sprite2D=luna._sprite
 			var r:Dictionary=luna._air_cast_banks[String(heading)].frames[slot]
-			assert(luna.source_key=="interactions/air_cast/"+String(heading) and luna.cast_pose_frame==slot and cel.material==luna._native_pose)
+			assert(luna.source_key=="interactions/air_cast/"+String(heading) and luna.cast_pose_frame==slot and cel.material==luna.palette.pose_material and luna.palette.has_pose(luna.source_key,slot))
+			var colors:Array=luna.palette.pose_rows[luna.source_key][str(slot)].rgb
+			assert(cel.material.get_shader_parameter("fabric_delta").is_equal_approx(Vector3(colors[1][0],colors[1][1],colors[1][2])))
 			assert(cel.texture.resource_path.ends_with(r.file))
 			assert((cel.transform*Vector2(r.foot[0],r.foot[1])).distance_to(Vector2(0,-a.motion.elevation))<.01)
 			assert((cel.transform*Vector2(r.tip[0],r.tip[1])).distance_to(tip-Vector2(0,a.motion.elevation))<.01)
