@@ -263,6 +263,33 @@ func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed
 	return create_ordinary(kind,label,"CATALOG_%s_%d"%[kind.to_upper(),serial],path,0.,child_size,child_speed,coat)
 
 
+# Two actual Ori bodies know their own catalogue. This is a separate
+# author-approved autonomous use: no player inventory, discovery, modules,
+# preview, or last selected entity is changed. Share the real materializer
+# and serial allocator, and choose support relative to the pair, not Luna.
+func print_for_named_pair(a:Body,b:Body)->String:
+	if not is_instance_valid(a) or not is_instance_valid(b) or a==b or a.record.category!="hero_ori" or b.record.category!="hero_ori":return ""
+	if a.location_id!=b.location_id or not a.motion.grounded or not b.motion.grounded or not is_zero_approx(a.motion.elevation) or not is_zero_approx(b.motion.elevation):return ""
+	if not view.species_available("fox") or view.entities.count_live()>=view._entity_limit() or serial>=1000000:return ""
+	var center:=(a.position+b.position)*.5
+	for offset:Vector2 in [Vector2(0,90),Vector2(0,-90),Vector2(12,75),Vector2(-12,75),Vector2(12,-75),Vector2(-12,-75),Vector2(0,62),Vector2(0,-62)]:
+		var point:=center+offset
+		if view._entity_location(point)!=a.location_id or not _named_print_safe(a,b,point):continue
+		var path:Array=[point,point+Vector2(40,0),point+Vector2(16,28)]
+		for i:int in range(1,path.size()):
+			if not _named_print_safe(a,b,path[i]):path[i]=point
+		var identity:="CATALOG_FOX_%d"%(serial+1)
+		if is_instance_valid(view.entities.get_entity(identity)):return ""
+		var body:=create_ordinary("fox","Лисичка",identity,path,0.,1.,.9,&"original")
+		if body==null:continue
+		serial+=1
+		return body.entity_id
+	return ""
+
+func _named_print_safe(a:Body,b:Body,point:Vector2)->bool:
+	return view._entity_location(point)==a.location_id and not view._spawn_is_occupied(point,0.) and view._can_drop_at(a,point,0.,view.WandPolicy.REACH_PX,a) and view._can_drop_at(b,point,0.,view.WandPolicy.REACH_PX,b)
+
+
 # The terminal creates an ordinary body with no donor, bank transaction
 # or discovery requirement. Keep the catalog's preview and live_id intact.
 func spawn_plain(kind:String,count:int,defaults:Dictionary,anchor:Body=null)->int:

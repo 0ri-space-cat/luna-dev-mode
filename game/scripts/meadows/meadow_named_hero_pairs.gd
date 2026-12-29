@@ -8,13 +8,15 @@ const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const REACTIONS:={"leya":"POINT_AND_JUMP","toffi":"HUG","ori":"CATALOG","yuki":"WHISPER_AND_RUN","miya":"NOD_AND_WHISPER","oni":"DATA_EXCHANGE"}
 # Revision zero is staging only. Installing a future illustrated performance
 # increments that identity, so a rehearsal never consumes its real easter egg.
-const REACTION_REVISION:={"leya":1,"toffi":1,"ori":0,"yuki":0,"miya":1,"oni":1}
+const REACTION_REVISION:={"leya":1,"toffi":1,"ori":1,"yuki":0,"miya":1,"oni":1}
 const SEARCH_RADIUS:=280.
 const APPROACH_SECONDS:=8.
 const MEET_SECONDS:=1.25
 const TOFFI_MEET_SECONDS:=2.15
 const MIYA_MEET_SECONDS:=4.35
 const ONI_MEET_SECONDS:=4.05
+const ORI_MEET_SECONDS:=2.05
+const ORI_AFTER_SECONDS:=1.3
 # Derived from the registered physical palm at (344,229), foot (200,703)
 # in the authored 440×735 cel, in the exact original east world units.
 const ONI_PALM_REACH:=144.*.2938659
@@ -47,6 +49,7 @@ static func _gap(a:Hero,b:Hero)->float:
 		# around each other. Registration scales with their real body sizes.
 		return maxf(a.foot_radius()+b.foot_radius()+2.*total,27.*total)
 	if kind=="oni":return ONI_PALM_REACH*total
+	if kind=="ori":return maxf(a.foot_radius()+b.foot_radius()+12.,58.*total)
 	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if kind=="leya" else (40. if kind=="miya" else 42.))*total)
 
 static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
@@ -63,7 +66,7 @@ static func _oni_palms_level(a:Hero,b:Hero)->bool:
 	return absf(ay-by)<=maxf(.5,ONI_PALM_HALF_HEIGHT*(a.body_size+b.body_size)-2.)
 
 static func _horizontal(kind:String)->bool:
-	return kind in ["leya","toffi","miya","oni"]
+	return kind in ["leya","toffi","miya","oni","ori"]
 
 static func _tolerance(a:Hero,b:Hero)->float:
 	if _kind(a)=="oni":return clampf(1.2*minf(a.body_size,b.body_size),.6,1.2)
@@ -74,6 +77,7 @@ static func _meet_limit(kind:String,revision:int)->float:
 	if kind=="toffi":return TOFFI_MEET_SECONDS
 	if kind=="miya":return MIYA_MEET_SECONDS
 	if kind=="oni":return ONI_MEET_SECONDS
+	if kind=="ori":return ORI_MEET_SECONDS
 	return MEET_SECONDS
 
 static func _toffi_high(a:Hero,b:Hero)->String:
@@ -116,7 +120,8 @@ func register(b:Hero)->void:
 			if id not in [active[i].a,active[i].b]:continue
 			var other:String=active[i].b if active[i].a==id else active[i].a
 			if _tracked.has(other):
-				retry[other]=RETRY_SECONDS
+				if active[i].phase=="ORI_AFTER":completed[other]=1
+				else:retry[other]=RETRY_SECONDS
 				var partner:=_tracked[other].get_ref() as Hero
 				if is_instance_valid(partner):partner.clear_meeting_drive()
 			active.remove_at(i)
@@ -167,7 +172,7 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 	var offset:=b.position-a.position
 	var direction:=Vector2(row.side,0.) if _horizontal(_kind(a)) else offset.normalized()
 	if direction.is_zero_approx():direction=Vector2.RIGHT
-	if row.phase=="MEET":
+	if row.phase in ["MEET","ORI_AFTER"]:
 		a.meeting_face=direction
 		b.meeting_face=-direction
 		a.meeting_reaction=REACTIONS[_kind(a)]
@@ -186,6 +191,14 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 			var poses:=_miya_poses(float(row.remaining))
 			a.meeting_pose=poses[0]
 			b.meeting_pose=poses[1]
+		elif _kind(a)=="ori":
+			if row.phase=="ORI_AFTER":
+				var elapsed:=ORI_AFTER_SECONDS-float(row.remaining)
+				for hero:Hero in [a,b]:
+					hero.meeting_pose="giggle" if posmod(floori((elapsed+(.08 if hero==b else 0.))/.19),2)==0 else ""
+			else:
+				var elapsed:=ORI_MEET_SECONDS-float(row.remaining)
+				if elapsed>=.18:a.meeting_pose="show" if elapsed<.83 or posmod(floori((elapsed-.83)/.26),2)==0 else "point"
 		elif _kind(a)=="oni":
 			var elapsed:=ONI_MEET_SECONDS-float(row.remaining)
 			if elapsed<1.86:
@@ -318,7 +331,7 @@ func tick(w:Node,world_dt:float)->void:
 		var airborne_phase:bool=row.phase in ["HOP","LAND"]
 		var ready:bool=(_eligible(a,false) and _eligible(b,false)) if airborne_phase else eligible.has(row.a) and eligible.has(row.b)
 		if not ready or not _compatible(a,b,not airborne_phase):
-			_release(row,actors,row.phase=="UNHUG")
+			_release(row,actors,row.phase in ["UNHUG","ORI_AFTER"])
 			active.remove_at(i)
 			continue
 		var d:=a.position.distance_to(b.position)
@@ -327,8 +340,8 @@ func tick(w:Node,world_dt:float)->void:
 			row.phase="MEET"
 			row.remaining=_meet_limit(_kind(a),int(row.revision))
 			if _kind(a)=="toffi":row.high=_toffi_high(a,b)
-		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="oni" and (absf(d-_gap(a,b))>3.*maxf(.6,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>3.*maxf(.6,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
-			_release(row,actors,false)
+		elif row.phase in ["MEET","ORI_AFTER"] and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="ori" and (absf(d-_gap(a,b))>13.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="oni" and (absf(d-_gap(a,b))>3.*maxf(.6,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>3.*maxf(.6,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
+			_release(row,actors,row.phase=="ORI_AFTER")
 			active.remove_at(i)
 			continue
 		else:
@@ -337,6 +350,16 @@ func tick(w:Node,world_dt:float)->void:
 			if row.phase=="MEET" and _kind(a)=="leya":
 				row.phase="HOP"
 				row.remaining=HOP_SECONDS
+			elif row.phase=="MEET" and _kind(a)=="ori":
+				var identity:String=w.utility_artifacts.summons.print_for_named_pair(a,b)
+				if identity.is_empty():
+					_release(row,actors,false)
+					active.remove_at(i)
+					continue
+				# The new body is already in the authoritative world snapshot.
+				# This phase is the commit boundary; no replay after interruption.
+				row.phase="ORI_AFTER"
+				row.remaining=ORI_AFTER_SECONDS
 			elif row.phase=="MEET" and _kind(a)=="toffi":
 				row.phase="UNHUG"
 				row.remaining=TOFFI_RELEASE_SECONDS
@@ -375,7 +398,9 @@ func snapshot(w:Node)->Dictionary:
 		if actors.has(row.a) and actors.has(row.b):pairs.append(row.duplicate(true))
 		else:
 			for id:String in [row.a,row.b]:
-				if actors.has(id):cooldowns[id]=RETRY_SECONDS
+				if actors.has(id):
+					if row.phase=="ORI_AFTER":done[id]=1
+					else:cooldowns[id]=RETRY_SECONDS
 	return {"completed":done,"retry":cooldowns,"active":pairs}
 
 static func _valid_number(v:Variant,maximum:float)->bool:
@@ -406,15 +431,16 @@ static func valid_state(data:Variant,states:Variant)->bool:
 		if not row is Dictionary or row.size() not in [6,7] or not row.get("a") is String or not row.get("b") is String or row.a>=row.b:return false
 		if not actors.has(row.a) or not actors.has(row.b) or actors[row.a]!=actors[row.b] or used.has(row.a) or used.has(row.b):return false
 		var side:Variant=row.get("side")
-		if not (side is int or side is float) or float(side) not in [-1.,1.] or row.get("phase") not in ["APPROACH","MEET","HOP","LAND","UNHUG"]:return false
+		if not (side is int or side is float) or float(side) not in [-1.,1.] or row.get("phase") not in ["APPROACH","MEET","HOP","LAND","UNHUG","ORI_AFTER"]:return false
 		if not _valid_revision(row.get("revision"),actors[row.a]):return false
 		var toffi:bool=actors[row.a]=="toffi" and int(row.revision)>=1
 		if toffi:
 			if row.size()!=7 or row.get("high") not in [row.a,row.b]:return false
 		elif row.size()!=6:return false
 		if row.phase=="UNHUG" and not toffi:return false
+		if row.phase=="ORI_AFTER" and (actors[row.a]!="ori" or int(row.revision)<1):return false
 		if row.phase in ["HOP","LAND"] and (actors[row.a]!="leya" or int(row.revision)<1):return false
-		var maximum:float={"APPROACH":APPROACH_SECONDS,"MEET":_meet_limit(actors[row.a],int(row.revision)),"HOP":HOP_SECONDS,"LAND":LAND_SECONDS,"UNHUG":TOFFI_RELEASE_SECONDS}[row.phase]
+		var maximum:float={"APPROACH":APPROACH_SECONDS,"MEET":_meet_limit(actors[row.a],int(row.revision)),"HOP":HOP_SECONDS,"LAND":LAND_SECONDS,"UNHUG":TOFFI_RELEASE_SECONDS,"ORI_AFTER":ORI_AFTER_SECONDS}[row.phase]
 		if not _valid_number(row.get("remaining"),maximum):return false
 		used[row.a]=true
 		used[row.b]=true
