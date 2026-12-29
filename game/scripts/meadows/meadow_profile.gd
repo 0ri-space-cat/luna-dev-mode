@@ -451,7 +451,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not NamedHeroes.valid_identity(row):return false
 		if NamedHeroes.is_named(row.category):
 			if not NamedHeroBody.valid_walk(row.get("hero_walk")) or row.stowed or row.has("fauna"):return false
-			if row.hero_walk.has("warning") and row.category not in ["hero_oni","hero_yuki","hero_miya"]:return false
+			if row.hero_walk.has("warning") and row.category not in ["hero_oni","hero_yuki","hero_miya","hero_ori","hero_toffi","hero_leya"]:return false
+			if row.hero_walk.has("warning") and row.category in ["hero_toffi","hero_leya"] and float(row.hero_walk.warning.remaining)>NamedHeroBody.SAFE_REACTION_SECONDS:return false
 			if row.hero_walk.has("swat") and row.category!="hero_miya":return false
 		elif row.has("hero_walk"):return false
 		var authored:Dictionary=w.spatial.population.get(row.id,{})

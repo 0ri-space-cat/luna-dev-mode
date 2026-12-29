@@ -5363,6 +5363,12 @@ func _delete_wand_fauna(id: String) -> void:
 			else:body.begin_hack_warning(actor.position)
 		else:
 			editor.show_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
+			if key=="ori" and body.begin_hack_warning(actor.position):
+				var art=body.get_meta(&"named_hero_visual")
+				var look:Vector2=body.hack_warning_face
+				var shown:=_shown_body_size(body)
+				if not art.present_hack_warning(look,body.motion.elevation,shown,body.visual_squeeze_ratio(shown)):
+					art.step(Vector2.ZERO,look,true,body.motion.elevation,shown,body.visual_squeeze_ratio(shown))
 		return
 	close_target()
 	_ambient_patrols.erase(id)
@@ -5387,6 +5393,10 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 		editor.reject_value("control_source", "Сначала отключи самостоятельность.")
 		return false
 	var before_size := float(body.get_parameter("size"))
+	var prior_physical:Dictionary={}
+	if body is NamedHeroBody:
+		for key:String in NamedHeroes.FIELDS:
+			if values.has(key):prior_physical[key]=body.get_parameter(key)
 	var pending_cards: Variant = values.get("relationship_cards")
 	if values.has("relationship_cards"):
 		if not spec.has("relationships") or not pending_cards is Dictionary \
@@ -5437,6 +5447,12 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 	if values.has("size"):
 		_retarget_wand_size(body, float(body.get_parameter("size")), before_size)
 	close_target()
+	if body is NamedHeroBody and prior_physical.keys().any(func(key):return not is_equal_approx(float(prior_physical[key]),float(body.get_parameter(key)))):
+		var key:=NamedHeroes.key_for(body.record.category)
+		if key in ["toffi","leya"]:body.begin_safe_hack_reaction(actor.position)
+		elif key=="ori":
+			body.hack_warning_remaining=0.
+			body.hack_warning_face=Vector2.ZERO
 	return true
 
 # Profile operations are available only in the full F6 scene.

@@ -60,7 +60,7 @@ func _physics_process(_dt:float)->void:
 		if present_miya_swat(_body.miya_swat.phase,_body.miya_swat.face<0,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
 	if _body.hack_warning_remaining>0. and _body.motion.grounded and _body._can_act():
 		var look:Vector2=_body.hack_warning_face
-		if present_hack_warning(look,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
+		if present_hack_warning(look,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),_body.hack_warning_remaining):return
 		step(Vector2.ZERO,look,true,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))
 		return
 	# The sprint is a true physical movement with its own illustrated cels.

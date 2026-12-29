@@ -3,6 +3,7 @@ extends "res://scripts/skeleton/entity_body_2d.gd"
 ## Ordinary forces, social/spatial overrides, walls and support remain real.
 const WALK_MOD:=2147483647
 const WARNING_SECONDS:=1.65
+const SAFE_REACTION_SECONDS:=1.20
 const SWAT_LIMITS:={"APPROACH":1.15,"RAISE":.25,"TOUCH":.10,"FOLLOW":.38}
 var walk_rng:=0
 var walk_remaining:=0.
@@ -101,7 +102,8 @@ func load_walk(state:Variant)->bool:
 	miya_swat.clear()
 	miya_swat_goal=Vector2.INF
 	if state.has("warning"):
-		if record.category not in ["hero_yuki","hero_oni","hero_miya"]:return false
+		if record.category not in ["hero_yuki","hero_oni","hero_miya","hero_ori","hero_toffi","hero_leya"]:return false
+		if record.category in ["hero_toffi","hero_leya"] and float(state.warning.remaining)>SAFE_REACTION_SECONDS:return false
 		hack_warning_remaining=float(state.warning.remaining)
 		hack_warning_face=Vector2(state.warning.face[0],state.warning.face[1])
 	elif state.has("swat"):
@@ -112,10 +114,18 @@ func load_walk(state:Variant)->bool:
 	return true
 
 func begin_hack_warning(source:Vector2)->bool:
-	if record.category not in ["hero_yuki","hero_oni","hero_miya"] or not _can_act() or not motion.grounded or is_attached() or not _ordinary_wander_available():return false
+	if record.category not in ["hero_yuki","hero_oni","hero_miya","hero_ori"]:return false
+	return _begin_hack_reaction(source,WARNING_SECONDS)
+
+func begin_safe_hack_reaction(source:Vector2)->bool:
+	if record.category not in ["hero_toffi","hero_leya"]:return false
+	return _begin_hack_reaction(source,SAFE_REACTION_SECONDS)
+
+func _begin_hack_reaction(source:Vector2,seconds:float)->bool:
+	if not _can_act() or not motion.grounded or is_attached() or not _ordinary_wander_available() or not get_parameter("ai_enabled") or get_parameter("control_source")!="NONE":return false
 	var toward:=source-position
 	hack_warning_face=toward.normalized() if not toward.is_zero_approx() else Vector2.DOWN
-	hack_warning_remaining=WARNING_SECONDS
+	hack_warning_remaining=seconds
 	miya_swat.clear()
 	miya_swat_goal=Vector2.INF
 	clear_meeting_drive()

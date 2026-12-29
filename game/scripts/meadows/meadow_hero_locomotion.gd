@@ -144,14 +144,19 @@ func present_named_encounter(action:String,mirror:bool,elevation:float,body_size
 
 # Independent full warning cels, with direction-specific original world
 # units and the exact registered pivot. Never turn a front face backwards.
-func present_hack_warning(direction:Vector2,elevation:float,body_size:float,squeeze:float)->bool:
-	if hero_key not in ["oni","yuki","miya"] or direction.is_zero_approx():return false
+func present_hack_warning(direction:Vector2,elevation:float,body_size:float,squeeze:float,remaining:=-1.)->bool:
+	if hero_key not in ["oni","yuki","miya","ori","toffi","leya"] or direction.is_zero_approx():return false
 	var face:="east" if absf(direction.x)>=absf(direction.y) else ("south" if direction.y>=0. else "north")
 	if face=="north":return false
 	var mirror:=face=="east" and direction.x<0.
-	var rect:Array=[0,0,440,480] if hero_key=="miya" else ([0,0,440,512] if hero_key=="yuki" else [0,0,440,743])
-	var pivot:Array=[220,455] if hero_key=="miya" else ([220,486] if hero_key=="yuki" else [200,711])
-	var frame:Dictionary={"file":hero_key+"/warning/"+face+".webp","rect":rect,"pivot":pivot,"unit":float(_hero.views[face].idle.unit)}
+	var banks:Dictionary={"miya":{"rect":[0,0,440,480],"pivot":[220,455]},"yuki":{"rect":[0,0,440,512],"pivot":[220,486]},"oni":{"rect":[0,0,440,743],"pivot":[200,711]},"ori":{"rect":[0,0,680,740],"pivot":[304,690]},"toffi":{"rect":[0,0,432,520],"pivot":[216,485]},"leya":{"rect":[0,0,680,740],"pivot":[304,690]}}
+	var bank:Dictionary=banks[hero_key]
+	var folder:="reaction" if hero_key in ["toffi","leya"] else "warning"
+	var action:=face
+	if folder=="reaction" and remaining>=0.:
+		var elapsed:=clampf(1.20-remaining,0.,1.20)
+		if (hero_key=="toffi" and elapsed>.44) or (hero_key=="leya" and posmod(floori(elapsed/.18),2)==1):action+="_b"
+	var frame:Dictionary={"file":hero_key+"/"+folder+"/"+action+".webp","rect":bank.rect,"pivot":bank.pivot,"unit":float(_hero.views[face].idle.unit)}
 	facing=&"west" if mirror else StringName(face)
 	gait_distance=0.
 	_state_is_walk=false
