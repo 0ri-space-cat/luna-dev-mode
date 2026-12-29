@@ -85,5 +85,21 @@ func _test():
 			snapshot.erase("meadow_zoom_ratio")
 			assert(world.restore_meadow_profile(snapshot))
 			assert(camera.zoom.is_equal_approx(normal) and tools.portals.aim_scale==1.)
+	assert(tools.configure_camera("FOLLOW",""))
+	assert(host.set_display_mode("WINDOWED"))
+	await frames(4)
+	assert(world._fox.set_parameter("size",world.parameters.GIANT_SIZE))
+	await frames(hz*2)
+	assert(tools.configure_camera("LOCKED",""))
+	var window_zoom := camera.zoom
+	var window_center := camera.position
+	assert(host.set_display_mode("FULLSCREEN"))
+	await frames(5)
+	var extent := Vector2(host.game_viewport.size)/camera.zoom
+	assert(extent.x<=world.CAMERA_ART.size.x+.1 and extent.y<=world.CAMERA_ART.size.y+.1,str([extent,window_zoom,camera.zoom]))
+	assert(is_equal_approx(Profile.make(world).meadow_zoom_ratio*world.MEADOW_ZOOM,window_zoom.x))
+	assert(host.set_display_mode("WINDOWED"))
+	await frames(5)
+	assert(camera.position.is_equal_approx(window_center) and camera.zoom.is_equal_approx(window_zoom))
 	print("PASS F6 giant framing ",root.size," @",hz)
 	quit()

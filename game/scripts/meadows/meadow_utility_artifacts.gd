@@ -70,7 +70,11 @@ var antimemetic := Antimemetic.new()
 var rewind_motion := MotionRewind.new()
 var time_forward:=preload("res://scripts/meadows/meadow_time_forward.gd").new()
 var time_direction:="REWIND"
-var camera_locked := false
+var _locked_zoom := 0.0
+var camera_locked := false:
+	set(value):
+		camera_locked = value
+		if not value:_locked_zoom = 0.0
 var camera_target := ""
 # Only restore autonomy that the camera itself changed. Explicit multi-body
 # assignments remain independent of observation.
@@ -408,7 +412,22 @@ func _pick_pace(mode: String) -> void:
 	clock_panel.set_pace(view.world_clock.mode)
 
 
+func preferred_zoom() -> float:
+	return _locked_zoom if _locked_zoom>0.0 else view.cam.zoom.x
+
+
+func fit_locked_meadow(saved_zoom := 0.0) -> void:
+	# Remember the actual shot, not the temporary crop required by a bigger
+	# viewport. Other regions have their own framing and camera limits.
+	if not camera_locked or view.cam.limit_top!=view.CAMERA_ART.position.y or view.cam.limit_left!=view.CAMERA_ART.position.x:
+		return
+	_locked_zoom = saved_zoom if saved_zoom>0.0 else preferred_zoom()
+	var minimum: Vector2 = view.get_viewport_rect().size / Vector2(view.CAMERA_ART.size)
+	view.cam.zoom = Vector2.ONE * maxf(_locked_zoom,maxf(minimum.x,minimum.y))
+
+
 func resize() -> void:
+	fit_locked_meadow()
 	if clock_panel.visible:
 		clock_panel.place_near(view.hud.tool_center(),view.get_viewport_rect().size)
 

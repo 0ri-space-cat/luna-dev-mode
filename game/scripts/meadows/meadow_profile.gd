@@ -176,7 +176,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"scripts":w.notebook.profile_snapshot() if is_instance_valid(w.notebook) else {},
 		"gravity":u.committed_gravity_index(),"gravity_groups":u.gravity_groups.duplicate(),"dinosaur_cooldowns":u.antimemetic.snapshot_cooldowns(),"sight_awakened":u.antimemetic.sight_awakened,"see_invisible":w.actor.get_parameter("see_invisible"),"camera_locked":u.camera_locked if room.is_empty() else w.luna_door._return_camera.locked,
 		"camera_target":u.camera_target if room.is_empty() else "", "camera_released_luna":u.camera_released_luna if room.is_empty() else false,
-		"meadow_zoom_ratio":minf(1.0,w.cam.zoom.x/w.MEADOW_ZOOM),"portal_aim_scale":u.portals.aim_scale,
+		"meadow_zoom_ratio":minf(1.0,u.preferred_zoom()/w.MEADOW_ZOOM),"portal_aim_scale":u.portals.aim_scale,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"address_doors":w.luna_door.addresses.snapshot(),"portals":portals,
 		"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
@@ -757,12 +757,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.game_frame_solid=d.get("game_frame_solid",true)
 	if is_instance_valid(w.meta_host): w.meta_host.refresh_cursor_limit()
 	w._update_camera()
-	# Only the meadow has dynamic fauna framing. Other regions fit their
-	# own artwork. Never expose empty scenery on a larger display.
-	if u.camera_locked and w.cam.limit_top==w.CAMERA_ART.position.y and w.cam.limit_left==w.CAMERA_ART.position.x:
-		var minimum: Vector2 = w.get_viewport_rect().size / Vector2(w.CAMERA_ART.size)
-		var saved: float = w.MEADOW_ZOOM * float(d.get("meadow_zoom_ratio",1.0))
-		w.cam.zoom = Vector2.ONE * minf(w.MEADOW_ZOOM,maxf(saved,maxf(minimum.x,minimum.y)))
+	u.fit_locked_meadow(w.MEADOW_ZOOM * float(d.get("meadow_zoom_ratio",1.0)))
 	w.cam.position=point(d.camera)
 	w.cam.reset_smoothing()
 	u.portals.aim_scale=float(d.get("portal_aim_scale",1.0))
