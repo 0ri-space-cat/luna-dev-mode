@@ -5454,7 +5454,8 @@ func _delete_wand_fauna(id: String) -> void:
 			if key=="miya":NamedHackReactions.begin_miya(self,body)
 			else:body.begin_hack_warning(actor.position)
 		else:
-			editor.show_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
+			var expression:Texture2D=DialoguePortraits.expression("ORI","concerned") if key=="ori" else NamedHeroes.portrait(key)
+			editor.show_named_reaction(body.record.display_name,expression,NamedHeroes.DELETE_LINES[key])
 			if key=="ori" and body.begin_hack_warning(actor.position):
 				var art=body.get_meta(&"named_hero_visual")
 				var look:Vector2=body.hack_warning_face

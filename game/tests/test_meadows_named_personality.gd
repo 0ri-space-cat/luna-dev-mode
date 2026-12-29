@@ -134,6 +134,7 @@ func _test():
 	var count:int=w.entities.count_live()
 	assert(open_editor(ori) and footer("Удалить"))
 	assert(w.editor.visible and w._target==ori.entity_id and w.editor._comment_line.text==Registry.DELETE_LINES.ori)
+	assert(w.editor._comment_face.texture.resource_path.ends_with("ori/03-concerned.webp") and w.editor._comment_panel.get_theme_stylebox("panel").bg_color==Color("#304c5d"))
 	assert(ori.hack_warning_remaining>0. and file(ori).ends_with("/ori/warning/east.webp") and art(ori)._sprite.flip_h)
 	assert(w.commit_target(ori.entity_id,{"size":1.1}) and ori.hack_warning_remaining<=0.)
 	assert(w.entities.count_live()==count and is_equal_approx(ori.body_size,1.1))
