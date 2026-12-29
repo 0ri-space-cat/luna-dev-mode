@@ -250,6 +250,9 @@ func channel_active()->bool:return _channel_element>=0
 # Long casts replace the pending short release, never emit a second free shot.
 func begin_channel(world:Node,spell:int)->bool:
 	if not spell in IMPLEMENTED or clock<0.0 or clock>=RELEASE_TIMES[spell] or not _has_budget(world.magic,world.mana,spell):return false
+	# If the remaining mana only buys a short spell, keep that legitimate
+	# release instead of swallowing all mana for an invisible channel.
+	if world.mana<float(Magic.SPELLS[spell]["mana"])+float(CHANNEL_MANA_PER_SECOND[spell])*.12:return false
 	cancel_windup()
 	_channel_element=spell
 	world.mana=maxf(0.0,world.mana-float(Magic.SPELLS[spell]["mana"]))
@@ -284,10 +287,10 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 	_cast_heading=heading
 	var tip:=_show_cast_pose(world,world.moon.CAST_LEVEL)
 	var muzzle:=caster.position+tip-Vector2(0,caster.motion.elevation)
-	var low:=caster.motion.elevation+FLOOR_FLIGHT_HEIGHT
+	var low:=caster.motion.elevation+(10.0 if spell==Effect.Element.WIND and caster.motion.grounded else FLOOR_FLIGHT_HEIGHT)
 	var ground:=Vector2(target.x,target.y)
 	var aim_distance:=maxf(ground.distance_to(caster.position),16.0)
-	var slope:=((target.z-low)/aim_distance) if not caster.motion.grounded or target.z>0.0 else 0.0
+	var slope:=((target.z-low)/aim_distance) if not caster.motion.grounded or (target.z>0.0 and spell!=Effect.Element.WIND) else 0.0
 	var reach:=CHANNEL_REACH
 	if slope<0.0:reach=minf(reach,maxf(8.0,low/(-slope)))
 	var origin:=Vector3(caster.position.x,caster.position.y,low)
@@ -302,7 +305,7 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 	if spell==Effect.Element.WIND:
 		# The standard gust checks every recipient's physical wall path.
 		gust.home=world
-		for body in gust.release_at(origin,heading,caster,power,reach,MEADOW_GUST_PUSH*.42,true):
+		for body in gust.release_at(origin,heading,caster,power,reach,MEADOW_GUST_PUSH*.42,true,Callable(),slope):
 			_notify_spell_hit(body,"WIND",heading)
 			hostile_hit.emit(caster,body)
 		return spent
@@ -488,16 +491,24 @@ func release_supernova(world:Node,caster:Body,power:int)->Array[Body]:
 func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector2) -> void:
 	var ground_origin := caster.position
 	var force_height := caster.motion.elevation + 10.0
+	var slope:=0.0
+	var distance:=MEADOW_GUST_REACH
+	# Existing ground spells remain floor-level even when aimed at an
+	# elevated body. An airborne caster may deliberately aim down/up.
+	if not caster.motion.grounded and not _extended_floor and not _chamber_contact.is_valid():
+		force_height=caster.motion.elevation+FLOOR_FLIGHT_HEIGHT
+		slope=(aim_height-force_height)/maxf(aim.distance_to(caster.position),16.0)
+		if slope<0.0:distance=minf(distance,maxf(8.0,force_height/(-slope)))
 	gust.home = world
 	var source := Vector3(ground_origin.x, ground_origin.y, force_height)
 	if not _chamber_contact.is_valid():
 		var struck := gust.release_at(source,
-			heading, caster, world.magic.power(element), MEADOW_GUST_REACH, MEADOW_GUST_PUSH, true)
+			heading, caster, world.magic.power(element), distance, MEADOW_GUST_PUSH, true,Callable(),slope)
 		for body in struck:
 			_notify_spell_hit(body, "WIND", heading)
 			hostile_hit.emit(caster,body)
-	# Test the whole floor ray so even a thin wall between samples stops the effect.
-	var ray := Vector3(heading.x, heading.y, 0.0) * MEADOW_GUST_REACH
+	# Test the whole physical ray, including thin walls and elevation.
+	var ray := Vector3(heading.x, heading.y, slope) * distance
 	var reach := 1.0
 	var walls:Array[Dictionary]=caster.walls if _chamber_contact.is_valid() else world._walls
 	if not SkeletonElevationBody2D.segment_clears_walls(source, source + ray, walls):
@@ -509,10 +520,9 @@ func _release_gust(world: Node, caster: SkeletonElevationBody2D, heading: Vector
 				reach = probe
 			else:
 				blocked = probe
-	var end := ground_origin + heading * MEADOW_GUST_REACH * reach
-	# Front moves across the same finite corridor as the impulse.
+	# Visual front and gameplay impulse use the same world direction.
 	_gust_origin = ground_origin - Vector2(0, force_height)
-	_gust_end = end - Vector2(0.0, force_height)
+	_gust_end = ElementRay.project(source+ray*reach)
 	terminal = &"gust"
 	impact_clock = 0.0
 	if reach<1.0 and _chamber_contact.is_valid():_chamber_contact.call(element)

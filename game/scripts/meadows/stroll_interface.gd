@@ -329,6 +329,7 @@ var _magic_hold_age := 0.0
 var _magic_hold_spell := -1
 var _magic_hold_actor: EntityBody
 var _magic_hold_wand := ""
+var _magic_hold_pointer:=Vector2.INF
 var _eye_ui_filter := ColorRect.new()
 var _eye_ui_buffer := BackBufferCopy.new()
 var _eye_to_hack_buffer := BackBufferCopy.new()
@@ -2334,6 +2335,7 @@ func _portal_mouse_mode()->bool:
 
 func _begin_magic_gesture(screen:Vector2,source:int)->bool:
 	if _magic_source!=0 or comic_nudge.busy():return false
+	if magic.selected in fire.IMPLEMENTED:screen=_spell_world_pointer(screen)
 	if not _use_equipped_tool(screen):return false
 	if magic.selected in fire.IMPLEMENTED:
 		_magic_source=source
@@ -2341,6 +2343,7 @@ func _begin_magic_gesture(screen:Vector2,source:int)->bool:
 		_magic_hold_spell=magic.selected
 		_magic_hold_actor=actor
 		_magic_hold_wand=wand_pair.held
+		_magic_hold_pointer=screen
 	return true
 
 func _end_magic_gesture(cancel_pending:=false)->void:
@@ -2350,6 +2353,7 @@ func _end_magic_gesture(cancel_pending:=false)->void:
 	_magic_hold_spell=-1
 	_magic_hold_actor=null
 	_magic_hold_wand=""
+	_magic_hold_pointer=Vector2.INF
 
 func _tick_magic_gesture(dt:float)->void:
 	if _magic_source==0:return
@@ -2362,7 +2366,14 @@ func _tick_magic_gesture(dt:float)->void:
 			_end_magic_gesture()
 			return
 	if fire.channel_active():
-		var spent:=fire.tick_channel(self,_pointer_for_action(),dt)
+		var pointed:=_pointer_for_action()
+		# HUD, outside-window pointer and modals do not aim through the UI.
+		if pointed.is_finite() and get_viewport_rect().has_point(pointed) and hud.hit(pointed).is_empty():
+			_magic_hold_pointer=pointed
+		if not _magic_hold_pointer.is_finite():
+			_end_magic_gesture(true)
+			return
+		var spent:=fire.tick_channel(self,_magic_hold_pointer,dt)
 		mana=maxf(0.0,mana-spent)
 		if mana<=.001:_end_magic_gesture()
 
@@ -2889,15 +2900,17 @@ func _hack_at(point:Vector2)->bool:
 	return _open_ordinary_item(point)
 
 
+func _spell_world_pointer(screen:Vector2)->Vector2:
+	if not screen.is_finite() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():
+		return luna_screen()+moon.locomotion_heading()*90.0
+	return screen
+
 func _use_equipped_tool(screen: Vector2) -> bool:
 	# Shift with click or Q is the wand's cast. Remote's quick secondary color
 	# action is routed by its own controller, never a fallback after a cast.
 	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls(true) or not _drag_id.is_empty():return false
 	if magic.selected in [SpatialWand.PHANTOM,SpatialWand.SUPERNOVA]:return request_cast_at(luna_screen())
-	if not screen.is_finite():return false
-	if hud.hit(screen)!="":
-		screen = luna_screen() + moon.locomotion_heading()*90.0
-	return request_cast_at(screen)
+	return request_cast_at(_spell_world_pointer(screen))
 
 
 func _pause_meadows() -> void:
@@ -5244,7 +5257,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
-	if _magic_source!=0:return false
+	if _magic_source!=0 or comic_nudge.busy() or fire.channel_active():return false
 	if wand_projection.phantom_active():return false
 	if blind_passages.busy() or passenger_routes.active() or montage_seams.busy() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false

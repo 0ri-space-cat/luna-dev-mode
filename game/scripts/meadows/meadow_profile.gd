@@ -633,6 +633,12 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		return false
 	w.blind_passages.restore(d.get("blind_trials",[]))
 	w.fire.clear_tracked_bodies()
+	# The accepted snapshot never reconstructs an input hold. This is after
+	# the live world swap: rejected saves keep the existing gesture intact.
+	w._end_magic_gesture(true)
+	w._magic_shift=false
+	w.bag_traveler.magic_held=false
+	w.comic_nudge.cancel()
 	w.swim_control.clear()
 	w._attachment_progress=1.
 	w._attachment_start=Vector2.ZERO
