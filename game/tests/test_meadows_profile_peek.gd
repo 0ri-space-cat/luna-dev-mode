@@ -68,7 +68,7 @@ func _test():
 	assert(not w.moon.can_braced_peek())
 	assert(not w.moon.peek_pin(3,1.,0.).is_finite())
 	assert(w.rift.head_dip_candidate().is_empty())
-	for hero_key:String in ["chibi","ori"]:
+	for hero_key:String in ["chibi","ori","toffi"]:
 		var cells:=Bank.special_frames(hero_key,"peek",true)
 		assert(cells.size()==4 and v.configure(hero_key))
 		for side in [1.,-1.]:
@@ -115,5 +115,5 @@ func _test():
 	assert(w.moon._profile_visual._native_material.get_shader_parameter("peek_noise_amount")==0.)
 	assert(w.moon.peek_frame==-1 and w.active_character_key()=="LUNA")
 	assert(not Profile.available(true).has("LUNA_CHIBI"))
-	print("PASS profile peek: actual E, Chibi and Ori own cels, both contour sides, head/palm/neck, shader clearance, incomplete bank refused; ",hz," ",root.size)
+	print("PASS profile peek: actual E, Chibi, Ori and Toffi own cels, both contour sides, head/palm/neck, shader clearance, incomplete bank refused; ",hz," ",root.size)
 	quit()

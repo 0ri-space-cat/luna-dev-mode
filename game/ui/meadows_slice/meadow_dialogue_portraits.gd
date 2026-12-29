@@ -18,6 +18,7 @@ const FILES:={
 	"YUKI":{"smile":"yuki/01-smile.webp","delighted":"yuki/02-delighted.webp","stern":"yuki/03-stern.webp","surprised":"yuki/04-surprised.webp"},
 	"ONI":{"smile":"oni/01-smile.webp","stern":"oni/02-stern.webp","thoughtful":"oni/03-thoughtful.webp","delighted":"oni/04-delighted.webp"},
 	"ORI":{"smile":"ori/01-smile.webp","delighted":"ori/02-delighted.webp","concerned":"ori/03-concerned.webp","thoughtful":"ori/04-thoughtful.webp"},
+	"TOFFI":{"smile":"toffi/01-smile.webp","delighted":"toffi/02-delighted.webp","concerned":"toffi/03-concerned.webp","thoughtful":"toffi/04-thoughtful.webp"},
 }
 static func speaker_for_hero(key:String)->String:
 	return {"miya":"MIA","leya":"LEIA","chibi":""}.get(key,key.to_upper())
