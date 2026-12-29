@@ -1350,6 +1350,366 @@
         432,
         368
       ]
+    },
+    "south/swim-0": {
+      "file": "toffi/hold/south-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        364,
+        365
+      ]
+    },
+    "south_east/swim-0": {
+      "file": "toffi/hold/south_east-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        386,
+        386
+      ]
+    },
+    "east/swim-0": {
+      "file": "toffi/hold/east-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        414,
+        394
+      ]
+    },
+    "north_east/swim-0": {
+      "file": "toffi/hold/north_east-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        498,
+        349
+      ]
+    },
+    "north/swim-0": {
+      "file": "toffi/hold/north-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        512,
+        331
+      ]
+    },
+    "south/swim-1": {
+      "file": "toffi/hold/south-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        350,
+        365
+      ]
+    },
+    "south_east/swim-1": {
+      "file": "toffi/hold/south_east-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        379,
+        399
+      ]
+    },
+    "east/swim-1": {
+      "file": "toffi/hold/east-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        400,
+        400
+      ]
+    },
+    "north_east/swim-1": {
+      "file": "toffi/hold/north_east-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        479,
+        358
+      ]
+    },
+    "north/swim-1": {
+      "file": "toffi/hold/north-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        509,
+        359
+      ]
+    },
+    "south/swim-2": {
+      "file": "toffi/hold/south-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        357,
+        368
+      ]
+    },
+    "south_east/swim-2": {
+      "file": "toffi/hold/south_east-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        379,
+        399
+      ]
+    },
+    "east/swim-2": {
+      "file": "toffi/hold/east-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        464,
+        403
+      ]
+    },
+    "north_east/swim-2": {
+      "file": "toffi/hold/north_east-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        521,
+        349
+      ]
+    },
+    "north/swim-2": {
+      "file": "toffi/hold/north-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        514,
+        352
+      ]
+    },
+    "south/swim-3": {
+      "file": "toffi/hold/south-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        360,
+        368
+      ]
+    },
+    "south_east/swim-3": {
+      "file": "toffi/hold/south_east-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        381,
+        399
+      ]
+    },
+    "east/swim-3": {
+      "file": "toffi/hold/east-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        399,
+        405
+      ]
+    },
+    "north_east/swim-3": {
+      "file": "toffi/hold/north_east-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        474,
+        359
+      ]
+    },
+    "north/swim-3": {
+      "file": "toffi/hold/north-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        507,
+        364
+      ]
     }
   }
 }

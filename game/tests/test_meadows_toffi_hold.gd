@@ -33,7 +33,7 @@ func _test():
 	assert(v.configure("toffi"))
 	w.player_profile.active="TOFFI" # isolated art fixture; never a public unlock or snapshot
 	var held_doc:=Bank.read(Bank.ROOT+"toffi/hold/manifest.json")
-	assert(held_doc.frames.size()>=75)
+	assert(held_doc.frames.size()==95)
 	for face:StringName in Hero.FACES:
 		var canonical:StringName=Hero.ALIASES.get(face,face)
 		var heading:=Vector2.from_angle(Hero.FACES.find(face)*PI/4.)
@@ -66,6 +66,22 @@ func _test():
 		v.reset_air_pose(true)
 		assert(v.step(Vector2.ZERO,heading,true,0.,1.15,1.,1./hz,false,false,false))
 		assert(not v.registered_grip().is_finite())
+		var strokes:Dictionary={}
+		for i in 50:
+			assert(v.step(heading*3.,heading,false,-27.,1.15,.91,1./hz,false,true,false,true,0.))
+			var row:Dictionary=held_doc.frames[String(canonical)+"/swim-"+str(v.active_cel)]
+			assert(Bank.hold_frame(row,"toffi",true) and path(v).ends_with("/"+row.file) and v._sprite.flip_h==Hero.ALIASES.has(face))
+			var contact:=Vector2(row.grip[0]-row.pivot[0],row.grip[1]-row.pivot[1])*float(row.unit)*1.15
+			if Hero.ALIASES.has(face):contact.x=-contact.x
+			contact.y=contact.y*.91+27.
+			assert(v.registered_grip().distance_to(contact)<.035 and v.registered_foot().distance_to(Vector2(0.,27.))<.035)
+			strokes[v.active_cel]=true
+		assert(strokes.size()==4)
+		var water_frozen:=path(v)
+		assert(v.step(Vector2.ZERO,Vector2.ZERO,false,-27.,1.15,.91,0.,false,true,false,true,0.) and path(v)==water_frozen)
+		var stroke_gait:float=v.gait_distance
+		assert(v.step(Vector2.ZERO,Vector2.ZERO,false,-23.,1.15,.91,1./hz,false,true,false,true,1.) and v.gait_distance>stroke_gait)
+		assert(v.step(Vector2.ZERO,heading,true,0.,1.15,1.,1./hz,false,true,false) and path(v).contains("/toffi/hold/") and path(v).ends_with("-idle.webp"))
 	# Real physical actor and equipped tool presentation with actual input.
 	assert(w.hud.activate_tool("remote"))
 	assert(place(actor,Vector2(490,475)))
@@ -86,7 +102,7 @@ func _test():
 	w.player_profile.active="LUNA"
 	assert(w.moon.configure_profile("LUNA"))
 	assert(w.actor==actor and not w.restore_player_profile_key("TOFFI"))
-	print("PASS Toffi own 75 dry grip cels, eight directions and original eight steps, registered grip/elevation, real remote and sprint, STOP, no public unlock ",hz," ",root.size)
+	print("PASS Toffi own 95 dry/water grip cels, eight directions and original eight steps, registered grip/elevation, real remote and sprint, STOP, no public unlock ",hz," ",root.size)
 	quit()
 func assert_grip(v:Node,held:Dictionary,face:StringName,altitude:float)->void:
 	assert(Bank.hold_frame(held,"toffi",true) and path(v).ends_with("/"+held.file))
