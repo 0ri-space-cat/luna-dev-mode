@@ -1485,6 +1485,13 @@ func _begin_prism_drag(at: Vector2) -> bool:
 	return true
 
 
+func _zoom_prism(steps: float) -> bool:
+	if not prism_held() or not is_finite(steps) or not _drag_id.is_empty() or not _can_use_scene_controls():
+		return false
+	_prism_zoom_target = clampf(_prism_zoom_target * pow(1.22,clampf(steps,-12.,12.)),PRISM_ZOOM_MIN,PRISM_ZOOM_MAX)
+	return true
+
+
 func _prism_drag_input(event: InputEvent) -> bool:
 	if not _pane_motion.dragging:
 		return false
@@ -1492,6 +1499,9 @@ func _prism_drag_input(event: InputEvent) -> bool:
 		_pane_motion.release()
 		return false
 	if event is InputEventMouseMotion:
+		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_pane_motion.release()
+			return false
 		var size := get_viewport_rect().size
 		if size.x > 0.0 and size.y > 0.0:
 			_pane_motion.track(event.position / size)
@@ -2299,7 +2309,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouse or event is InputEventPanGesture:
 		_aim_pointer = event.position
 	if event is InputEventPanGesture and is_instance_valid(utility_artifacts) \
-			and absf(event.delta.y)>absf(event.delta.x) and utility_artifacts.portals.adjust_aim(event.position,-event.delta.y*.45):
+			and absf(event.delta.y)>absf(event.delta.x) and (utility_artifacts.portals.adjust_aim(event.position,-event.delta.y*.45) or _zoom_prism(-event.delta.y*.45)):
 		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(diary) and diary.route(event):
@@ -2460,9 +2470,7 @@ func _input(event: InputEvent) -> void:
 			if event.pressed:
 				if is_instance_valid(utility_artifacts) and utility_artifacts.portals.adjust_aim(event.position,-step*(event.factor if event.factor > 0.0 else 1.0)):
 					get_viewport().set_input_as_handled()
-				elif prism_held() and not hud.wheel_open and _drag_id.is_empty() and _can_use_scene_controls():
-					_prism_zoom_target = clampf(_prism_zoom_target * pow(1.22, -step * maxf(event.factor, 1.0)),
-						PRISM_ZOOM_MIN, PRISM_ZOOM_MAX)
+				elif _zoom_prism(-step * (event.factor if event.factor>0. else 1.)):
 					get_viewport().set_input_as_handled()
 				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
 					get_viewport().set_input_as_handled()

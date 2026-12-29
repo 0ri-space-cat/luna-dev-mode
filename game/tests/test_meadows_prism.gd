@@ -35,6 +35,7 @@ func _scroll(button: MouseButton) -> void:
 
 func _motion(point: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
 	event.position = point
 	scene._input(event)
 
