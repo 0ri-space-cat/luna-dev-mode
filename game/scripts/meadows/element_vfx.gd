@@ -16,6 +16,7 @@ const ICE_C := Color("#d4afff")
 const BOLT_EDGE := Color("#8d52c9")
 const BOLT_GOLD := Color("#ffdf51")
 const SAMPLES := 28
+const SHORT_BANK:="res://assets/meadows_slice/fx/wand_projectiles/"
 
 # Creature casts share the palette with the wand but fit the emitting body.
 var emitter_scale:=0.0
@@ -40,10 +41,15 @@ var _crystal_shell:=false
 var _crystal_bounds:=Rect2()
 var _shell_width := 0.0
 var _shell_remaining := 0.0
+var _short_sprite:Sprite2D
+var _short_bank:Dictionary={}
+var _short_cels:Dictionary={}
+var short_frame:=-1
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
 	element = kind
+	_hide_short_sprite()
 	_channel=false
 	_frozen_shell = false
 	_crystal_shell=false
@@ -61,13 +67,69 @@ func present(kind: int, from: Vector2, to: Vector2, windup: float,
 
 # Live motion supplies the already projected head and tangent. Flight age
 # animates the flame profile; it does not interpolate a synthetic position.
-func present_projectile(kind: int, muzzle: Vector2, head: Vector2, heading: Vector2, age: float) -> void:
+func present_projectile(kind: int, muzzle: Vector2, head: Vector2, heading: Vector2, age: float, authored_short:=false) -> void:
 	present(kind, head, head, 0.0, age, -1.0)
 	_root = muzzle
 	_live_reach = head.distance_to(muzzle)
 	if not heading.is_zero_approx():
 		lane = heading.normalized()
+	if authored_short:_present_short_sprite(kind,head,age)
 
+# A short spell has authored, compact cels, unlike a sustained channel.
+# Preload only in Luna's wand effect, not on every frozen or burning body.
+func preload_short_projectiles()->void:
+	if is_instance_valid(_short_sprite):return
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(SHORT_BANK+"manifest.json"))
+	if not data is Dictionary:return
+	for key:String in data.get("banks",{}):
+		var row:Variant=data.banks[key]
+		if not row is Dictionary or not row.get("frames",[]) is Array or row.frames.size()!=3:continue
+		if float(row.get("drawn_width",0.0))<=0.0 or float(row.get("world_width",0.0))<=0.0:continue
+		var art:Array[Texture2D]=[]
+		var good:=true
+		for cel:Variant in row.frames:
+			if not cel is Dictionary or not cel.get("head",[]) is Array or cel.head.size()!=2:
+				good=false
+				break
+			var tex:=load(SHORT_BANK+str(cel.get("file",""))) as Texture2D
+			if tex==null:
+				good=false
+				break
+			art.append(tex)
+		if good:
+			_short_bank[key]=row
+			_short_cels[key]=art
+	_short_sprite=Sprite2D.new()
+	_short_sprite.centered=false
+	_short_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://assets/meadows_slice/fx/native_world_sampling.gdshader")
+	_short_sprite.material=material
+	add_child(_short_sprite)
+	_short_sprite.hide()
+
+func _hide_short_sprite()->void:
+	if is_instance_valid(_short_sprite):_short_sprite.hide()
+	short_frame=-1
+
+func _present_short_sprite(kind:int,head:Vector2,age:float)->void:
+	var key:=str(kind)
+	if not is_instance_valid(_short_sprite) or not _short_bank.has(key) or _live_reach<=1.0:return
+	var row:Dictionary=_short_bank[key]
+	var slot:=posmod(floori(age*7.0),3)
+	var cel:Dictionary=row.frames[slot]
+	var anchor:=Vector2(float(cel.head[0]),float(cel.head[1]))
+	# The leading artwork point is the true projectile head. At ignition,
+	# the tail cannot extend back through the wizard or ahead through a wall.
+	var f:=minf(float(row.world_width)/float(row.drawn_width),_live_reach/maxf(anchor.x,1.0))
+	_short_sprite.texture=_short_cels[key][slot]
+	_short_sprite.position=head
+	_short_sprite.rotation=lane.angle()
+	_short_sprite.offset=-anchor
+	_short_sprite.scale=Vector2.ONE*f
+	short_frame=slot
+	_short_sprite.show()
+	queue_redraw()
 
 func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void:
 	present(Element.FIRE, point, point, 0.0, 1.0, seconds)
@@ -75,6 +137,7 @@ func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void
 
 
 func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float, age: float, remaining: float) -> void:
+	_hide_short_sprite()
 	_frozen_shell = true
 	_crystal_shell=false
 	target_ground = base
@@ -89,6 +152,7 @@ func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float
 # Crystalline armor follows the existing cel bounds, with independent facets;
 # unlike a frozen statue it neither tints nor covers the full creature.
 func present_crystal_shell(bounds:Rect2,age:float,remaining:float)->void:
+	_hide_short_sprite()
 	_crystal_shell=true
 	_frozen_shell=false
 	_crystal_bounds=bounds
@@ -180,12 +244,14 @@ func _draw_channel()->void:
 			_wind_cone(contact,age,growth,1.0)
 
 func clear() -> void:
+	_hide_short_sprite()
 	drawable = false
 	target_outline.clear()
 	queue_redraw()
 
 func _draw() -> void:
 	if not drawable:return
+	if is_instance_valid(_short_sprite) and _short_sprite.visible:return
 	if _channel:
 		_draw_channel()
 		return
@@ -420,6 +486,19 @@ func _ice(head: Vector2) -> void:
 		var amp := 1.-smoothstep(.09,.40,impact)
 		var axis := Vector2.from_angle(-PI+float(i)*.46)
 		_shard(base+axis*(20.+float(i%3)*16.)*t*5.,axis,7.+i%3*2.,ICE_A,amp)
+	# A finite crystal impact finishes with a little shatter, not merely
+	# a static decal fading. Direction and world clock are deterministic.
+	if impact>.88:_ice_break(base,clampf((impact-.88)/.45,0.,1.),1.0)
+
+func _ice_break(base:Vector2,t:float,size:float)->void:
+	var opacity:=1.0-smoothstep(.35,1.0,t)
+	if opacity<=.0:return
+	for i in 9:
+		var side:=float(i-4)/4.0
+		var distance:=(18.+float((i*5)%4)*7.)*t
+		var p:=base+Vector2(side*(25.+distance),-float(i%3)*11.-sin(PI*t)*(14.+float(i%4)*6.))*size
+		var dir:=Vector2.from_angle(float(i)*1.71+t*(.85 if i%2==0 else -.75))
+		_shard(p,dir,(4.+float(i%4)*2.1)*size,[ICE_A,ICE_B,ICE_C][i%3],opacity)
 
 func _draw_frozen_shell() -> void:
 	var base := target_ground
@@ -440,6 +519,9 @@ func _draw_frozen_shell() -> void:
 		var h := [56.,36.,31.,54.,22.][i] as float
 		var angle := [-.35,-.19,.25,.38,.08][i] as float
 		_crystal(base + Vector2(x,y) * size,h*size*grow,(8.0+i%2*3.0)*size*grow,angle,i,fade*.81)
+	# The shared thermal lease, not an arbitrary effect timer, controls
+	# when frost loosens. Stopping time stops this final shatter as well.
+	if _shell_remaining<.45:_ice_break(base,1.0-clampf(_shell_remaining/.45,0.,1.),size)
 
 
 func _electric(head: Vector2) -> void:

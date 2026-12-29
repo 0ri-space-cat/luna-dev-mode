@@ -129,6 +129,7 @@ var _alpha_rims := {}
 func _ready() -> void:
 	fx.z_index = 3
 	add_child(fx)
+	fx.preload_short_projectiles()
 	channel_fx.z_index=3
 	add_child(channel_fx)
 	add_child(electric)
@@ -655,13 +656,13 @@ func _update_effect(delta: float) -> void:
 		_head = p
 		_air_age += delta
 		fx.target_outline.clear()
-		if element == Effect.Element.BOLT:
-			fx.present(element, _visual_muzzle, p, 0.0, 1.0, -1.0)
-		else:
-			# For a near target the collision ray may be backed up to avoid
-			# spanning an entity; art still emerges from the registered star.
-			var visible_head := (_visual_muzzle + p - _start).lerp(p,smoothstep(0.0,.078,_air_age))
-			fx.present_projectile(element, _visual_muzzle, visible_head, _travel, _air_age / 0.32)
+		# For a near target the collision ray may be backed up to avoid
+		# spanning an entity; the short art still emerges from the same
+		# registered star. Fast electrical travel uses its compact dart,
+		# while the long cast has a separate live branching beam.
+		var visible_head := (_visual_muzzle + p - _start).lerp(p,smoothstep(0.0,.078,_air_age))
+		if element==Effect.Element.BOLT:visible_head=p
+		fx.present_projectile(element,_visual_muzzle,visible_head,_travel,_air_age/.32,true)
 
 	for body in bodies:
 		sync_body_effect(body, delta)
