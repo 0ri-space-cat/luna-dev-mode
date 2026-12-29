@@ -198,6 +198,7 @@ func _restore_body_state(candidate: ElevationBody, body: Dictionary) -> bool:
 	if not candidate.motion.load_snapshot(height_state, candidate.position, candidate.surfaces,
 			ElevationBody.RECOVERY_HEIGHT):
 		return false
+	if candidate.motion.quick_jump and not candidate.quick_jump_enabled:return false
 	var anchor: Array = candidate.motion.snapshot()["anchor"]
 	var anchor_point := Vector2(float(anchor[0]), float(anchor[1]))
 	if not candidate.fits_motion_walls_at(candidate.position, candidate.motion.elevation) \

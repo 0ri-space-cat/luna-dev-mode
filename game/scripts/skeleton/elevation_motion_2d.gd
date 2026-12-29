@@ -9,6 +9,9 @@ const MAX_STEP_RISE := 6.0
 var elevation := 0.0
 var vertical_speed := 0.0
 var grounded := false
+# A voluntary quick jump is an actual ballistic phase, not a visual pose.
+# Optional in snapshots so midair rewind/load retains the same acceleration.
+var quick_jump := false
 var landing_contact := Vector3.INF
 var safe_margin := 14.0
 var anchor_clearance: Callable
@@ -126,6 +129,7 @@ func reset_on_surface(point: Vector2, height: float) -> void:
 	elevation = height
 	vertical_speed = 0.0
 	grounded = true
+	quick_jump = false
 	_safe_position = point
 	_safe_elevation = height
 
@@ -147,7 +151,8 @@ func add_impulse(speed_delta: float) -> void:
 
 func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 		surfaces: Array[Dictionary], bounciness: float = 0.0,
-		slabs:Array[Dictionary]=[],radius:=0.0,height_of_body:=0.0) -> void:
+		slabs:Array[Dictionary]=[],radius:=0.0,height_of_body:=0.0,
+		quick_landing_acceleration:=NAN) -> void:
 	if delta <= EPSILON:
 		return
 	if acceleration > 0.0 and grounded:
@@ -248,9 +253,13 @@ func step(from: Vector2, to: Vector2, delta: float, acceleration: float,
 			vertical_speed += acceleration * remaining
 			return
 		var impact_speed := -(vertical_speed + acceleration * landing_time-landing_rate)
+		# Use ordinary gravity during the remainder of a bounce/touchdown
+		# interval, not a few extra milliseconds of boosted jump gravity.
+		if quick_jump and is_finite(quick_landing_acceleration):acceleration=quick_landing_acceleration
 		start = start.lerp(to, landing_time / remaining)
 		remaining -= landing_time
 		elevation = landing_height
+		quick_jump = false
 		if not landing_contact.is_finite():
 			landing_contact = Vector3(start.x, start.y, landing_height)
 		var rebound := impact_speed * bounciness
@@ -270,10 +279,12 @@ func recover() -> Vector2:
 func snapshot(point: Vector2 = Vector2.INF, supports: Array[Dictionary] = []) -> Dictionary:
 	# A support can melt after this body moved but before the profile is written.
 	var on_support := grounded and (not point.is_finite() or _has_support(point, elevation, supports, false))
-	return {
+	var state:= {
 		"elevation": elevation, "vertical_speed": vertical_speed, "grounded": on_support,
 		"anchor": [_safe_position.x, _safe_position.y, _safe_elevation],
 	}
+	if quick_jump and not on_support:state["quick_jump"]=true
+	return state
 
 
 func load_snapshot(data: Dictionary, position: Vector2, surfaces: Array[Dictionary],
@@ -282,6 +293,8 @@ func load_snapshot(data: Dictionary, position: Vector2, surfaces: Array[Dictiona
 	var speed: Variant = data.get("vertical_speed")
 	var on_support: Variant = data.get("grounded")
 	var anchor: Variant = data.get("anchor")
+	var quick:Variant=data.get("quick_jump",false)
+	if not quick is bool or (quick and on_support==true):return false
 	if not _is_finite_number(height) or not _is_finite_number(speed) or not on_support is bool:
 		return false
 	if float(height) < minimum_height or absf(float(height)) > 100000.0 \
@@ -302,6 +315,7 @@ func load_snapshot(data: Dictionary, position: Vector2, surfaces: Array[Dictiona
 	elevation = float(height)
 	vertical_speed = float(speed)
 	grounded = on_support
+	quick_jump = quick
 	return true
 
 

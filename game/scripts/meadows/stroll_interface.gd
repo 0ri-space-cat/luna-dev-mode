@@ -955,6 +955,8 @@ func _build_entity(definition: Dictionary) -> EntityBody:
 # local AI must follow the registered body, not the camera or birth screen.
 func _configure_body(body:ElevationBody,entity_id:String)->void:
 	super._configure_body(body,entity_id)
+	# Physical Luna form (including her duplicate), not whichever creature is controlled.
+	body.quick_jump_enabled=entity_id==ENTITY_ID or DuplicationLake.is_clone_id(entity_id)
 	body.jumped.connect(observation_surfaces.jumped_from.bind(body))
 	body.terminal_fall_handler=player_life.terminal_fall
 	body.carrier_loss_handler=preload("res://scripts/meadows/meadow_attachment_loss.gd").release.bind(self)

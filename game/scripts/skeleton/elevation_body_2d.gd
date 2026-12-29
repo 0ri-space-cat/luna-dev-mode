@@ -8,6 +8,9 @@ const ElevationMotion = preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const WaterVolume = preload("res://scripts/skeleton/water_volume_2d.gd")
 const GRAVITY := 620.0
 const JUMP_SPEED := 295.0
+# Opt-in by the actual scene/form, so other bodies and Adventure keep their arc.
+const QUICK_JUMP_SPEED := 650.0
+const QUICK_JUMP_GRAVITY := 1950.0
 const FLIGHT_ACCELERATION := 940.0
 const WALK_SPEED := 175.0
 const SWIM_SPEED := 120.0
@@ -44,6 +47,9 @@ var gravity_scale := 1.0:
 		gravity_revision += 1
 # Derived from current world compass and local wind, not a body edit.
 var world_gravity_multiplier := 1.0
+var quick_jump_enabled:=false
+# Scratch for the current horizontal-contact integration only.
+var _quick_landing_acceleration:=NAN
 var world_motion_scale := 1.0
 var environmental_wind := Vector3.ZERO
 # Optional physical scene sampler; Adventure keeps its existing direct value.
@@ -113,7 +119,9 @@ func _ready() -> void:
 func jump() -> void:
 	if world_motion_scale <= 0.0 or squeeze_jammed(): return
 	if motion.grounded and not is_attached():
-		_take_off(JUMP_SPEED * _load_factor())
+		var quick:=quick_jump_enabled and _current_water()==null and not can_fly()
+		_take_off((QUICK_JUMP_SPEED if quick else JUMP_SPEED) * _load_factor())
+		motion.quick_jump=quick and not motion.grounded
 
 
 func _take_off(speed: float) -> void:
@@ -440,6 +448,7 @@ func _attach(rider: SkeletonElevationBody2D, carried: bool) -> void:
 	rider.thrust_requested = false
 	rider.swim_intent = 0.0
 	rider._impulse_velocity = Vector2.ZERO
+	rider.motion.quick_jump=false
 	_update_rider_position()
 
 
@@ -573,7 +582,17 @@ func _physics_process(delta: float) -> void:
 	var water := _current_water()
 	if environmental_wind_provider.is_valid():environmental_wind=environmental_wind_provider.call()
 	var gravity := -GRAVITY * gravity_scale * world_gravity_multiplier
-	var acceleration := (gravity if water != null else _air_gravity(gravity)) + environmental_wind.z / total_mass
+	var air_gravity:=gravity if water!=null else _air_gravity(gravity)
+	_quick_landing_acceleration=NAN
+	if motion.quick_jump:
+		if not quick_jump_enabled or motion.grounded or water!=null or can_fly():
+			motion.quick_jump=false
+		elif is_equal_approx(air_gravity,gravity):
+			# Keep the real hacked/local compass multiplier; special descent
+			# effects still implement their own original gravity law.
+			_quick_landing_acceleration=air_gravity+environmental_wind.z/total_mass
+			air_gravity=-QUICK_JUMP_GRAVITY*gravity_scale*world_gravity_multiplier
+	var acceleration:=air_gravity + environmental_wind.z / total_mass
 	if not environmental_wind.is_zero_approx():
 		_impulse_velocity = (_impulse_velocity + Vector2(environmental_wind.x, environmental_wind.y) * delta / total_mass).limit_length(MAX_IMPULSE_SPEED)
 	if water == null and thrust_requested and can_fly():
@@ -599,6 +618,7 @@ func _physics_process(delta: float) -> void:
 		_impulse_velocity=Vector2.ZERO
 		acceleration=minf(0.,acceleration)
 	_move_with_contacts(direction.limit_length() * drive_speed * load_factor * movement_multiplier(), delta, acceleration)
+	_quick_landing_acceleration=NAN
 	refresh_squeeze()
 	tick_loaf_rebound(0.)
 	if has_passenger() and (not _rider._clear_step(position, _rider.motion.elevation) \
@@ -693,7 +713,8 @@ func _step_vertical(from:Vector2,to:Vector2,dt:float,acceleration:float)->void:
 	for wall in solid_slabs:
 		if not _ignores_wall_in_motion(wall) and wall.bounds.grow(foot_radius()).intersects(Rect2(from,Vector2.ZERO).expand(to).grow(.01)):
 			slabs.append(wall)
-	motion.step(from,to,dt,acceleration,surfaces,_surface_bounciness(),slabs,foot_radius(),body_height())
+	var effective:=_quick_landing_acceleration if is_finite(_quick_landing_acceleration) and not motion.quick_jump else acceleration
+	motion.step(from,to,dt,effective,surfaces,_surface_bounciness(),slabs,foot_radius(),body_height(),_quick_landing_acceleration)
 
 
 func _surface_bounciness() -> float:

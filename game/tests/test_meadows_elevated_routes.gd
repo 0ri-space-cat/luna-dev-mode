@@ -29,13 +29,11 @@ func place(b:Node,p:Vector2,height:float):
 	b.velocity=Vector2.ZERO
 	b._impulse_velocity=Vector2.ZERO
 	b._sync_projection()
-func click_at(point:Vector2,height:float):
-	for down in [true,false]:
-		var e:=InputEventMouseButton.new()
-		e.position=w.get_viewport().get_canvas_transform()*(point-Vector2(0,height))
-		e.button_index=MOUSE_BUTTON_LEFT
-		e.pressed=down
-		w._input(e)
+func interact_at(point:Vector2,height:float):
+	var e:=InputEventMouseMotion.new()
+	e.position=w.get_viewport().get_canvas_transform()*(point-Vector2(0,height))
+	w._input(e)
+	key(KEY_E)
 
 func invalid_catalogs():
 	var doc:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Fixture))
@@ -186,7 +184,7 @@ func _test():
 	var door=w.luna_door
 	var links=door.addresses
 	assert(w.hud.activate_tool(door.ID))
-	click_at(Vector2(668,455),0.)
+	interact_at(Vector2(668,455),0.)
 	await frames(.9)
 	assert(door.near_home() and not links.active())
 	assert(w.hud.activate_tool("wand"))
