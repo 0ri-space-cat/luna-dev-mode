@@ -309,6 +309,7 @@ func _remove_mark(id: String,mark: Dictionary) -> void:
 	var body:=mark.body.get_ref() as Body
 	if is_instance_valid(body) and body.temporary_ability==mark.ability:
 		body.temporary_ability=""
+		if mark.ability=="REGENERATION":view.module_runtime.regeneration.discard_phase(body)
 		body._sync_ability_glow()
 		if mark.ability=="FLY" and body.record.category=="player":
 			if _flight_subject==id:cancel_flight_input()

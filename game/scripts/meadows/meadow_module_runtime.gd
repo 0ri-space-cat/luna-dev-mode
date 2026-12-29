@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent","SWIM":"swimming",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip","STRONG_HUG":"physical_surrender_hold","CALL_FOR_HELP":"local_kin_guard",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip","STRONG_HUG":"physical_surrender_hold","CALL_FOR_HELP":"local_kin_guard","REGENERATION":"self_heal",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -30,6 +30,8 @@ const Hug=preload("res://scripts/meadows/meadow_strong_hug.gd")
 var hug:=Hug.new()
 const CallHelp=preload("res://scripts/meadows/meadow_call_help.gd")
 var call_help:=CallHelp.new()
+const Regeneration=preload("res://scripts/meadows/meadow_regeneration.gd")
+var regeneration:=Regeneration.new()
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -74,6 +76,7 @@ func setup(world:Node) -> void:
 	grip.setup(world,self)
 	hug.setup(world,self)
 	call_help.setup(world,self)
+	regeneration.setup(world,self)
 
 func release_contacts(body:Body,reason:String)->void:
 	grip.release_body(body,reason)
