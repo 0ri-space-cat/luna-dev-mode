@@ -219,35 +219,48 @@ func _discard(body:Body)->void:
 	body.queue_free()
 
 
-func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed:float,coat:StringName,source:Dictionary={})->Body:
-	if serial>=1000000:return null
-	serial += 1
-	var id := "CATALOG_%s_%d" % [kind.to_upper(),serial]
-	var body: Body
-	if kind == "cat":
-		body = view.spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"},point,0)
-		if body == null: return null
+# Common ordinary fauna materializer. The catalog owns its printing ID
+# and placement policy; other real ecological arrivals supply their own
+# identity, support and checked patrol. No module/bank transaction here.
+func create_ordinary(kind:String,label:String,id:String,path:Array,height:float,child_size:float,child_speed:float,coat:StringName)->Body:
+	if not view.species_available(kind) or kind not in ["fox","turtle","cat"] or path.size()!=3:return null
+	var point:Vector2=path[0]
+	var body:Body
+	if kind=="cat":
+		body=view.spawn_entity({"id":id,"category":kind,"label":label,"material":"FABRIC"},point,height)
+		if body==null:return null
 		body.reparent(view.layer,true)
 		if not body.set_parameter("size",child_size):
 			_discard(body)
 			return null
 		view._add_cat_visual(body)
 	else:
-		var path := [point,point+Vector2(40,0),point+Vector2(16,28)]
-		for i: int in range(1,path.size()):
-			if not _safe(path[i],child_size,null,source): path[i] = point
-		body = view._spawn_demo_fauna(id,kind,label,path,.9,1.3)
-		if body == null: return null
+		body=view._spawn_demo_fauna(id,kind,label,path,.9,1.3,height)
+		if body==null:return null
 		if not body.set_parameter("size",child_size):
 			_discard(body)
 			return null
-		body.birth_point = point
-		var art: Fauna = view._add_fauna_visual(body,kind)
-		if kind == "fox": Hue.install(art)
-		art.set_coat_palette(coat)
+		body.birth_point=point
+		var art:Fauna=view._add_fauna_visual(body,kind)
+		if kind=="fox":Hue.install(art)
+		if not art.set_coat_palette(coat):
+			_discard(body)
+			return null
 		view.fire.track_body(body,art)
-	body.set_parameter("speed",child_speed)
+	if not body.set_parameter("speed",child_speed):
+		_discard(body)
+		return null
 	return body
+
+
+func _create(kind:String,label:String,point:Vector2,child_size:float,child_speed:float,coat:StringName,source:Dictionary={})->Body:
+	if serial>=1000000:return null
+	serial+=1
+	var path:Array=[point,point+Vector2(40,0),point+Vector2(16,28)]
+	if kind!="cat":
+		for i:int in range(1,path.size()):
+			if not _safe(path[i],child_size,null,source):path[i]=point
+	return create_ordinary(kind,label,"CATALOG_%s_%d"%[kind.to_upper(),serial],path,0.,child_size,child_speed,coat)
 
 
 # The terminal creates an ordinary body with no donor, bank transaction

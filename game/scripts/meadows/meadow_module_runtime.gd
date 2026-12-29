@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent","SWIM":"swimming",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip","STRONG_HUG":"physical_surrender_hold",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip","STRONG_HUG":"physical_surrender_hold","CALL_FOR_HELP":"local_kin_guard",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -28,6 +28,8 @@ const Grip=preload("res://scripts/meadows/meadow_claw_grip.gd")
 var grip:=Grip.new()
 const Hug=preload("res://scripts/meadows/meadow_strong_hug.gd")
 var hug:=Hug.new()
+const CallHelp=preload("res://scripts/meadows/meadow_call_help.gd")
+var call_help:=CallHelp.new()
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -43,6 +45,7 @@ static func compatible(body:Node,id:String,temporary:=false,restoring_mark:=fals
 	# saved lease. Stowed bodies are still never new targets or active emitters.
 	if not supports(id) or not is_instance_valid(body) or body.get("record")==null or (body.stowed and not restoring_mark):return false
 	if id=="FROM_ASHES" and not Ashes.has_lifecycle(body):return false
+	if id=="CALL_FOR_HELP" and not CallHelp.supports_species(body.record.category):return false
 	if body.record.category in ["player","luna"]:return temporary and living(body)
 	if body.record.category in ["prop","fridge"]:
 		# Ordinary inert emitters can only carry their own light. An awakened
@@ -70,6 +73,7 @@ func setup(world:Node) -> void:
 	burrow.setup(world,self)
 	grip.setup(world,self)
 	hug.setup(world,self)
+	call_help.setup(world,self)
 
 func release_contacts(body:Body,reason:String)->void:
 	grip.release_body(body,reason)
@@ -128,6 +132,7 @@ func respond_to_attack(attacker:Body,defender:Body) -> bool:
 	if not is_instance_valid(attacker) or not is_instance_valid(defender) or attacker==defender:
 		return false
 	hug.observe_attack(attacker,defender)
+	call_help.observe_attack(attacker,defender)
 	var grew:=anger.on_threat(attacker,defender)
 	if not living(attacker) or not active(defender,"PARALYSIS") or attacker.stowed:
 		return grew

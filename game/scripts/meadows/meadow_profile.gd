@@ -168,7 +168,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"time_direction":u.time_direction,"forward_episodes":u.time_forward.episodes.snapshot(),"reverse_pull_threshold":u.reverse_pull_threshold,
-		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"time_jump":w.module_runtime.time_jump.snapshot(),"burrow":w.module_runtime.burrow.snapshot(),"claw_grip":w.module_runtime.grip.snapshot(),"strong_hug":w.module_runtime.hug.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"time_jump":w.module_runtime.time_jump.snapshot(),"burrow":w.module_runtime.burrow.snapshot(),"claw_grip":w.module_runtime.grip.snapshot(),"strong_hug":w.module_runtime.hug.snapshot(),"call_help":w.module_runtime.call_help.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._surfaces) if not w.projection.carried else {},
@@ -187,7 +187,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
-	if not WandProjection.valid_state(d.get("wand_illusion",{})) or not d.get("time_jump",{}) is Dictionary or not d.get("claw_grip",{}) is Dictionary or not d.get("strong_hug",{}) is Dictionary:return false
+	if not WandProjection.valid_state(d.get("wand_illusion",{})) or not d.get("time_jump",{}) is Dictionary or not d.get("claw_grip",{}) is Dictionary or not d.get("strong_hug",{}) is Dictionary or not d.get("call_help",{}) is Dictionary:return false
 	if not preload("res://scripts/meadows/meadow_blind_passages.gd").valid_envelope(d.get("blind_trials",[])):return false
 	if not preload("res://scripts/meadows/meadow_script_recovery.gd").valid(d.get("script_recovery",{})):return false
 	if d.get("format")!=Store.FORMAT or d.get("kind")!=KIND or d.get("version")!=VERSION: return false
@@ -499,6 +499,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not preload("res://scripts/meadows/meadow_burrow.gd").valid_state(d.get("burrow",{}),ids,w.spatial.burrow_routes):return false
 	if not preload("res://scripts/meadows/meadow_claw_grip.gd").valid_state(d.get("claw_grip",{}),ids,d.get("marks",{})):return false
 	if not preload("res://scripts/meadows/meadow_strong_hug.gd").valid_state(d.get("strong_hug",{}),ids,d.get("marks",{}),d.get("claw_grip",{})):return false
+	if not preload("res://scripts/meadows/meadow_call_help.gd").valid_state(d.get("call_help",{}),ids,d.get("marks",{}),w,str(d.get("duplication_lake",{}).get("active_body",w.ENTITY_ID))):return false
 	if not Rift.valid_state(d.get("rift_states",{}),ids,w.spatial.rifts,w.hud.available_tools,w.parameters.get_spec("player","size"),d.get("duplication_lake",{}),w.route.locations.keys(),w.spatial.rift_destinations()):return false
 	if not w.rift.puddles.valid_state(d.get("potion_puddles",{}),ids):return false
 	if not d.bag.get("items") is Array or not d.bag.get("broken") is Array or d.bag.items.size()>w.Hud.BAG_MAX or d.capacity.length()>65536 or not d.capacity.is_valid_int(): return false
@@ -831,6 +832,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.module_runtime.hug.clear_runtime()
 	w.module_runtime.grip.restore(d.get("claw_grip",{}))
 	w.module_runtime.hug.restore(d.get("strong_hug",{}))
+	w.module_runtime.call_help.restore(d.get("call_help",{}))
 	return w.script_recovery.restore(d.get("script_recovery",{}))
 
 static func _mount_item(w: Node,b: Body,row: Dictionary) -> void:

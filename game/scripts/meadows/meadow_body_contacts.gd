@@ -35,7 +35,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(view.module_runtime):view.module_runtime.after_motion(dt)
 	var bodies: Array[Body] = []
 	var pursuing: Array[Body] = []
-	var watch_airborne:bool=is_instance_valid(view.module_runtime) and not view.module_runtime.hug.states.is_empty()
+	var watch_airborne:bool=is_instance_valid(view.module_runtime) and (not view.module_runtime.hug.states.is_empty() or not view.module_runtime.call_help.running.is_empty())
 	for candidate:Node in view.entities.live_entities_in_order():
 		var body:=candidate as Body
 		if _eligible(body):
@@ -64,6 +64,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(view.module_runtime):
 		view.module_runtime.grip.tick(dt,pursuing)
 		view.module_runtime.hug.tick(dt,pursuing,bodies)
+		if not pursuing.is_empty() or not view.module_runtime.call_help.running.is_empty():
+			view.module_runtime.call_help.tick(dt,pursuing,bodies)
 
 
 # Conservative sweep-and-prune, rebuilt each pass. A contact may return a
