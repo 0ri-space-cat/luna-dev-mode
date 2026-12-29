@@ -1,0 +1,163 @@
+extends Node2D
+## Recovered, explicitly illustrated locomotion banks for named characters.
+## Presentation only: one real body's traveled distance drives the gait. The
+## caller owns physical input, state, body identity, rights, and persistence.
+## No fallback into the historical pixel-art bank, and no fabricated poses.
+const ROOT:="res://assets/meadows_slice/characters/hero_locomotion/"
+const EDITION:="illustrated_full_cels_v1"
+const FACES:=[&"east",&"south_east",&"south",&"south_west",&"west",&"north_west",&"north",&"north_east"]
+const ALIASES:={&"west":&"east",&"south_west":&"south_east",&"north_west":&"north_east"}
+const OWN_FACES:=[&"south",&"south_east",&"east",&"north_east",&"north"]
+const MAX_FRAME_DISTANCE:=32.0
+var _registry:Dictionary={}
+var _hero:Dictionary={}
+var _atlases:Dictionary={}
+var _sprite:=Sprite2D.new()
+var _native_material:=ShaderMaterial.new()
+var hero_key:=""
+var facing:StringName=&"south"
+var gait_distance:=0.
+var active_cel:=-1
+var _last_displayed:Dictionary={}
+var _state_is_walk:=false
+
+func _ready()->void:
+	_sprite.centered=false
+	_sprite.region_enabled=true
+	_sprite.region_filter_clip_enabled=true
+	_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	_native_material.shader=preload("res://assets/meadows_slice/fx/hero_locomotion_sampling.gdshader")
+	_sprite.material=_native_material
+	add_child(_sprite)
+	_sprite.hide()
+
+func _read_registry()->bool:
+	if not _registry.is_empty():return true
+	var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"manifest.json"))
+	if not doc is Dictionary or doc.get("schema")!=1 or doc.get("edition")!=EDITION or not doc.get("heroes") is Dictionary:return false
+	_registry=doc.heroes
+	return true
+
+func available_heroes()->Array[String]:
+	var result:Array[String]=[]
+	if _read_registry():
+		for k:String in _registry:result.append(k)
+	return result
+
+func _frame_valid(cel:Variant)->bool:
+	if not cel is Dictionary or not cel.get("file") is String or not cel.file.ends_with(".webp"):return false
+	if cel.file.get_base_dir()!=hero_key or cel.file.contains("..") or not ResourceLoader.exists(ROOT+cel.file):return false
+	if not cel.get("rect") is Array or cel.rect.size()!=4 or not cel.get("pivot") is Array or cel.pivot.size()!=2:return false
+	for q:Variant in cel.rect+cel.pivot:
+		if not (q is float or q is int) or not is_finite(float(q)):return false
+	if cel.rect[0]<0 or cel.rect[1]<0 or cel.rect[2]<=0 or cel.rect[3]<=0:return false
+	if not (cel.get("unit") is float or cel.get("unit") is int) or not is_finite(float(cel.unit)) or not float(cel.unit)>0.:return false
+	return true
+
+func configure(key:String)->bool:
+	# Never preserve the previous character on an unknown/invalid request.
+	_sprite.hide()
+	_sprite.texture=null
+	_hero.clear()
+	_last_displayed.clear()
+	_atlases.clear()
+	hero_key=key.to_lower()
+	active_cel=-1
+	gait_distance=0.
+	facing=&"south"
+	_state_is_walk=false
+	if not _read_registry() or not _registry.has(hero_key):return false
+	var bank:Variant=_registry[hero_key]
+	if not bank is Dictionary or not bank.get("views") is Dictionary or not float(bank.get("stride_world",0.))>0.:return false
+	for face:StringName in OWN_FACES:
+		var view:Variant=bank.views.get(String(face))
+		if not view is Dictionary or not _frame_valid(view.get("idle")) or not view.get("walk") is Array or view.walk.size()<4:return false
+		for frame:Variant in view.walk:
+			if not _frame_valid(frame):return false
+	_hero=bank.duplicate(true)
+	return _present(false,0.,1.,1.)
+
+func _atlas(path:String)->Texture2D:
+	if not _atlases.has(path):
+		var texture:=load(ROOT+path) as Texture2D
+		if texture==null:return null
+		_atlases[path]=texture
+	return _atlases[path]
+
+func _walking_slot(phase:float,count:int)->int:
+	if count==4 and hero_key in ["ori","leya"]:
+		# Original 191/129/191/129 ms rhythm from the archive, normalized
+		# to distance: contacts settle a little longer than passing poses.
+		return 0 if phase<.191/.64 else (1 if phase<.5 else (2 if phase<.511/.64 else 3))
+	if count==4 and hero_key=="yuki":
+		var diagonal:=facing in [&"south_east",&"south_west",&"north_east",&"north_west"]
+		var contact:=.18/.76 if diagonal else 8./44.
+		return 0 if phase<contact else (1 if phase<.5 else (2 if phase<.5+contact else 3))
+	if count==4 and hero_key=="oni":
+		return 0 if phase<.18/.76 else (1 if phase<.5 else (2 if phase<.56/.76 else 3))
+	return mini(floori(phase*count),count-1)
+
+func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.)->bool:
+	# Input is only a facing hint when there is no walk. A shove, teleport,
+	# frozen body or a blocked wall does not accumulate a fictional stride.
+	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:
+		_sprite.hide()
+		return false
+	var distance:=actual_delta.length()
+	var directed:=voluntary_intent.length_squared()>.002
+	var moving:=grounded and directed and distance>.002 and distance<=MAX_FRAME_DISTANCE*maxf(1.,body_size) and actual_delta.dot(voluntary_intent)>0.
+	var look_hint:=actual_delta if moving else voluntary_intent
+	if directed and look_hint.length_squared()>.000004:
+		facing=FACES[posmod(roundi(look_hint.angle()/(PI/4.)),8)]
+	if moving:
+		gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),float(_hero.stride_world))
+	elif _state_is_walk:
+		gait_distance=0.
+	_state_is_walk=moving
+	return _present(moving,elevation,body_size,squeeze)
+
+func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
+	if _hero.is_empty():return false
+	var canonical:StringName=ALIASES.get(facing,facing)
+	var mirrored:=ALIASES.has(facing)
+	var view:Dictionary=_hero.views[String(canonical)]
+	var slot:=-1
+	var frame:Dictionary=view.idle
+	if walking:
+		slot=_walking_slot(gait_distance/float(_hero.stride_world),view.walk.size())
+		frame=view.walk[slot]
+	var tex:=_atlas(frame.file)
+	if tex==null:
+		_sprite.hide()
+		return false
+	var rect:=Rect2(Vector2(frame.rect[0],frame.rect[1]),Vector2(frame.rect[2],frame.rect[3]))
+	if not Rect2(Vector2.ZERO,tex.get_size()).encloses(rect):
+		_sprite.hide()
+		return false
+	var anchor:=Vector2(frame.pivot[0],frame.pivot[1])
+	if mirrored:anchor.x=rect.size.x-anchor.x
+	var unit:float=frame.unit*body_size
+	var scale_xy:=Vector2(unit,unit*squeeze)
+	_sprite.texture=tex
+	_sprite.region_rect=rect
+	var atlas_size:=tex.get_size()
+	_native_material.set_shader_parameter("source_bounds",Vector4(rect.position.x/atlas_size.x,rect.position.y/atlas_size.y,rect.end.x/atlas_size.x,rect.end.y/atlas_size.y))
+	_sprite.flip_h=mirrored
+	_sprite.scale=scale_xy
+	_sprite.position=-anchor*scale_xy-Vector2(0.,elevation)
+	_sprite.show()
+	active_cel=slot
+	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"mirror":mirrored,"walking":walking}
+	return true
+
+func registered_foot()->Vector2:
+	return _sprite.transform*Vector2(_last_displayed.get("anchor",Vector2.ZERO)) if _sprite.visible else Vector2.INF
+
+func set_remote_pigment(enabled:bool,hue:float)->void:
+	_native_material.set_shader_parameter("remote_pigment_enabled",enabled)
+	_native_material.set_shader_parameter("remote_pigment_hue",hue)
+
+func set_temporary_pigment(enabled:bool,hue:float,vivid:bool)->void:
+	_native_material.set_shader_parameter("temporary_pigment_enabled",enabled)
+	_native_material.set_shader_parameter("temporary_pigment_hue",hue)
+	_native_material.set_shader_parameter("temporary_pigment_vivid",vivid)
