@@ -21,6 +21,7 @@ const WIND_BANK:="res://assets/meadows_slice/fx/wand_wind/"
 const ICE_STORM_BANK:="res://assets/meadows_slice/fx/wand_ice_storm/"
 const ICE_STORM_COUNT:=30
 const FIRE_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_fire_channel/"
+const BOLT_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_bolt_channel/"
 const FIRE_SMOKE_COUNT:=12
 
 # Creature casts share the palette with the wand but fit the emitting body.
@@ -375,15 +376,21 @@ func preload_held_art(kind:int,folder:String)->void:
 	if not is_finite(forward_width) or forward_width<=0. or forward_width>1. or not is_finite(sag) or sag<0. or sag>1.:return
 	var cels:Array[Texture2D]=[]
 	var anchors:Array[Vector2]=[]
+	var ends:Array[Vector2]=[]
 	for row:Variant in data.frames:
 		if not row is Dictionary:return
 		var art:=load(folder+str(row.get("file",""))) as Texture2D
 		var anchor:=Vector2(float(row.get("anchor_x",-1.)),float(row.get("anchor_y",-1.)))
 		if art==null or not anchor.is_finite() or anchor.x<0. or anchor.y<0. or anchor.x>=art.get_width() or anchor.y>=art.get_height():return
 		if row.get("width")!=art.get_width() or row.get("height")!=art.get_height() or half+.01<maxf(anchor.y,art.get_height()-anchor.y):return
+		# A flame volume may register just its horizontal leading edge,
+		# but a drawn lightning arc registers both actual painted tips.
+		var end:=Vector2(float(row.get("end_x",art.get_width())),float(row.get("end_y",anchor.y)))
+		if not end.is_finite() or end.x<=anchor.x or end.x>art.get_width() or end.y<0. or end.y>=art.get_height():return
 		cels.append(art)
 		anchors.append(anchor)
-	_held_art_banks[kind]={"cels":cels,"anchors":anchors,"half":half,"fps":fps,"ratio":ratio,"cap":cap,"forward_width":forward_width,"sag":sag}
+		ends.append(end)
+	_held_art_banks[kind]={"cels":cels,"anchors":anchors,"ends":ends,"half":half,"fps":fps,"ratio":ratio,"cap":cap,"forward_width":forward_width,"sag":sag}
 	if not is_instance_valid(_held_art_sprite):
 		_held_art_sprite=Sprite2D.new()
 		_held_art_sprite.name="DrawnHeldChannel"
@@ -495,11 +502,20 @@ func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_ori
 	var art:Texture2D=bank.cels[frame]
 	var anchor:Vector2=bank.anchors[frame]
 	var half_width:=minf(minf(ray.length()*float(bank.ratio),float(bank.cap)),forward*float(bank.forward_width))*growth
+	var local_delta:Vector2=bank.ends[frame]-anchor
+	var sy:=half_width/float(bank.half)
+	var dy:=local_delta.y*sy
+	# Both endpoints remain registered while the irregular lightning
+	# backbone changes. Solve the longitudinal scale after the common
+	# transverse scale instead of letting the far tip jump with the cel.
+	if absf(dy)>=visible_span:sy*=visible_span*.8/absf(dy);dy=local_delta.y*sy
+	var sx:=sqrt(maxf(.0001,visible_span*visible_span-dy*dy))/local_delta.x
+	var drawn_axis:=Vector2(local_delta.x*sx,dy)
 	_held_art_sprite.texture=art
 	_held_art_sprite.position=muzzle
-	_held_art_sprite.rotation=span.angle()
+	_held_art_sprite.rotation=span.angle()-drawn_axis.angle()
 	_held_art_sprite.offset=-anchor
-	_held_art_sprite.scale=Vector2(visible_span/maxf(1.,art.get_width()-anchor.x),half_width/float(bank.half))
+	_held_art_sprite.scale=Vector2(sx,sy)
 	_held_art_clip_point=to_global(endpoint)
 	_held_art_clip_direction=to_global(physical_origin).direction_to(_held_art_clip_point)
 	var material:=_held_art_sprite.material as ShaderMaterial
