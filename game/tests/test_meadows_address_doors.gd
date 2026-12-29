@@ -15,10 +15,16 @@ func at(body:Node,p:Vector2):
 		w._update_camera()
 		w.cam.force_update_scroll()
 
+func aim(at:Vector2):
+	var event:=InputEventMouseMotion.new()
+	event.position=at
+	root.push_input(event,true)
+
 func click_art(id:String):
 	var art:Sprite2D=links.visual_for(id)
 	assert(is_instance_valid(art))
-	click(outer(art.get_global_transform_with_canvas().origin))
+	aim(outer(art.get_global_transform_with_canvas().origin))
+	press(KEY_Z)
 
 func open_address(id:String):
 	assert(w.hud.activate_tool("wand"))
@@ -93,7 +99,8 @@ func _test():
 	var bodies=w.entities.list_ids()
 	assert(links.root_target()==Door.ROOM_ID)
 	assert(w.hud.activate_tool(Door.ID))
-	click(outer(w.get_viewport().get_canvas_transform()*Vector2(668,455)))
+	aim(outer(w.get_viewport().get_canvas_transform()*Vector2(668,455)))
+	press(KEY_E)
 	await seconds(.9)
 	assert(d.near_home() and not links.active())
 	var original:Node=d.ground_door().node
@@ -208,7 +215,8 @@ func _test():
 	button(to,false)
 	await frames(3)
 	assert(w.tool_is_carried(Door.ID) and not links.active() and links.root_target()==Lake.ID)
-	click(outer(w.get_viewport().get_canvas_transform()*Vector2(668,455)))
+	aim(outer(w.get_viewport().get_canvas_transform()*Vector2(668,455)))
+	press(KEY_E)
 	await seconds(.9)
 	assert(d.near_home())
 	await use_to(Lake.ID)

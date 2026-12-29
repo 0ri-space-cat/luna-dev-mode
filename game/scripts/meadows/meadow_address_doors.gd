@@ -60,6 +60,7 @@ func _registered_target(id:String)->String:
 func known_address(address:String,allow_pocket:=false)->bool:
 	if address.is_empty() or not address.is_valid_identifier() or address.length()>96:return false
 	if address==door.ROOM_ID:return allow_pocket and view.route.locations.has(address)
+	if view.passenger_routes.is_internal(address):return false
 	var resolved:Dictionary=view.spatial.resolve_entry(view.route,address,view.access.avatar_access_level)
 	return resolved.get("ok",false) and resolved.position.is_finite() and view._entity_location(resolved.position)==address and view.spatial.contains(resolved.position)
 

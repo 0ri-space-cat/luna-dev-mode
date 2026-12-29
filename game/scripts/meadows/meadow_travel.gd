@@ -69,6 +69,7 @@ static func move_to_map_point(view:Node,source:Body,point:Vector2)->bool:
 # Only currently materialized dry world geometry can receive a body; the
 # isolated door pocket and future metaworld cannot be fabricated by typing.
 static func move_to_address(view:Node,source:Body,address:String,entry:="entry")->bool:
+	if view.passenger_routes.is_internal(address):return false
 	if not available(view,source,true) or not view._profile_quiet():return false
 	if view.utility_artifacts.portals.takes_input() or view.luna_door.in_room:return false
 	var result:Dictionary=view.spatial.resolve_entry(view.route,address,view.access.avatar_access_level,entry)

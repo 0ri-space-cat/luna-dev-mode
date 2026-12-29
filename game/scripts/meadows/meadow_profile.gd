@@ -396,7 +396,9 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	return true
 
 static func restore(w: Node,d: Dictionary) -> bool:
-	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])): return false
+	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or w.passenger_routes.active() or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])) or not d.world.get("entities") is Array: return false
+	for row:Variant in d.world.get("entities",[]):
+		if row is Dictionary and row.get("category")=="player" and w.passenger_routes.is_internal(str(row.get("location_id",""))):return false
 	var u = w.utility_artifacts
 	# Legacy handheld visibility migrates to innate perception, never to light.
 	d = d.duplicate(true)

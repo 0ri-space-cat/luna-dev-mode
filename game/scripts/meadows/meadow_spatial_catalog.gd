@@ -55,6 +55,7 @@ var air_fields:Dictionary={}
 var phenomena:Dictionary={}
 var rifts:Dictionary={}
 var blind_trials:Dictionary={}
+var passenger_routes:Dictionary={}
 var last_error:=""
 
 func rift_destinations()->Array[String]:
@@ -439,6 +440,8 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	# regions and gates. A malformed passport never mutates the live one.
 	var prepared_blind:=_read_blind_trials(document.get("blind_trials",[]),prepared,router)
 	if not prepared_blind.ok:return _fail("Invalid blind passage: "+prepared_blind.error)
+	var prepared_rides:=_read_passenger_routes(document.get("passenger_routes",[]),prepared,router,prepared_blind.trials)
+	if not prepared_rides.ok:return _fail("Invalid passenger route: "+prepared_rides.error)
 	# The lake's existing ecology and return path need their two real gates.
 	for pair in [[MEADOW_ID,"MEADOWS_LAKE_GATE",Lake.ID],[Lake.ID,"LAKE_MEADOWS_GATE",MEADOW_ID]]:
 		var found:=false
@@ -501,6 +504,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	phenomena=prepared_phenomena
 	rifts=prepared_rifts
 	blind_trials=prepared_blind.trials
+	passenger_routes=prepared_rides.routes
 	population=residents
 	last_error=""
 	return true
@@ -697,6 +701,85 @@ static func _read_blind_trials(raw:Variant,prepared:Dictionary,router:RefCounted
 	for trial:Dictionary in trials.values():
 		if interiors.has(trial.outside):return _blind_error("nested trial "+trial.id)
 	return {"ok":true,"trials":trials}
+
+
+# Passenger transport reserves real, separately authored loading/fall
+# geography. The scene uses the same body, not a second animated copy.
+static func _ride_error(error:String)->Dictionary:return {"ok":false,"error":error}
+
+static func _read_passenger_routes(raw:Variant,prepared:Dictionary,router:RefCounted,blind:Dictionary)->Dictionary:
+	if not raw is Array or raw.size()>16:return _ride_error("invalid list")
+	var rides:Dictionary={}
+	var internal:Dictionary={}
+	var stations:Array[Dictionary]=[]
+	var forbidden:Dictionary={}
+	for trial:Dictionary in blind.values():forbidden[trial.interior]=true
+	for row:Variant in raw:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["id","station","board_entry","destination","destination_entry","buffer","buffer_entry","frame","fall","fall_entry","edge","edge_entry","duration"]):return _ride_error("invalid passport")
+		for field:String in ["id","station","board_entry","destination","destination_entry","buffer","buffer_entry","fall","fall_entry","edge","edge_entry"]:
+			if not row.get(field) is String or row[field].is_empty() or row[field].length()>96:return _ride_error("invalid "+field)
+		var id:String=row.id
+		if not id.is_valid_identifier() or rides.has(id):return _ride_error("duplicate identity "+id)
+		var addresses:=[row.station,row.destination,row.buffer,row.fall,row.edge]
+		var seen:Dictionary={}
+		for address:String in addresses:
+			if not prepared.has(address) or seen.has(address) or forbidden.has(address):return _ride_error("missing or overlapping address "+id)
+			seen[address]=true
+			if int(router.locations[address].access)>int(router.locations[row.station].access):return _ride_error("route bypasses access "+id)
+		var result:Dictionary={"id":id}
+		for fields:Array in [["station","board_entry"],["destination","destination_entry"],["buffer","buffer_entry"],["fall","fall_entry"],["edge","edge_entry"]]:
+			var address:String=row[fields[0]]
+			var entry:String=row[fields[1]]
+			var region:Dictionary=prepared[address]
+			if not region.entry_heights.has(entry):return _ride_error("missing authored entry "+id)
+			result[fields[0]]=address
+			result[fields[1]]=entry
+			result[fields[0]+"_point"]=router.locations[address].entries[entry]
+			result[fields[0]+"_height"]=region.entry_heights[entry]
+		for address:String in [row.buffer,row.fall]:
+			var region:Dictionary=prepared[address]
+			if region.kind!="POLYGON" or region.rift_destination or not region.gates.is_empty() or not router.locations[address].entities.is_empty():return _ride_error("loading space must be isolated "+id)
+			for field:String in ["water","terraces","platforms","slabs","stairs","ramps","observation_gates","observation_bridges","natural_barriers","natural_supports","abyss_zones","rifts","carriers","hidden_bridges","fragile_bridges"]:
+				if not region.get(field,[]).is_empty():return _ride_error("loading floor must stay unobstructed "+id)
+			var signature:String="BUFFER" if address==row.buffer else "FALL"
+			if internal.has(address) and internal[address]!=signature:return _ride_error("mixed loading spaces "+id)
+			internal[address]=signature
+		if prepared[row.edge].rift_destination:return _ride_error("breakout cannot reveal public route "+id)
+		var frame:=_rect(row.get("frame"))
+		var duration:Variant=row.get("duration",6.)
+		var runner:Dictionary=prepared[row.buffer]
+		if not runner.has("camera_anchor") or Vector2(runner.camera_anchor).distance_to(frame.get_center())>20.:return _ride_error("loading camera must frame the physical boundary "+id)
+		if not _number(duration,5.,12.) or not frame.has_area() or frame.size.x<240. or frame.size.x>1200. or frame.size.y<100. or frame.size.y>340. or not frame.grow(-32.).has_point(result.buffer_point) or not _rect_inside(runner,frame.grow(65.)):return _ride_error("frame needs real space beyond its edges "+id)
+		for p:Vector2 in [frame.get_center(),frame.position-Vector2(0,55),frame.end+Vector2(0,55),Vector2(frame.end.x,frame.position.y-55),Vector2(frame.position.x,frame.end.y+55)]:
+			if not _dry_anchor(runner,p,float(result.buffer_height),CLEARANCE):return _ride_error("loading frame lacks a dry runner floor "+id)
+		for other:Dictionary in stations:
+			if other.station==row.station and Vector2(other.station_point).distance_to(result.station_point)<100.:return _ride_error("overlapping boarding stops "+id)
+		result.frame=frame
+		result.duration=float(duration)
+		stations.append(result)
+		rides[id]=result
+	# Ordinary thresholds must not expose the loading space or the
+	# one-way fall. Direct public route and secret result remain distinct.
+	for region:Dictionary in prepared.values():
+		for gate:Dictionary in region.gates:
+			if internal.has(_resolve_gate(router,gate.door,gate.entry).get("address")):return _ride_error("ordinary gate enters loading space")
+	for row:Dictionary in rides.values():
+		if internal.has(row.station) or internal.has(row.destination) or internal.has(row.edge):return _ride_error("route endpoint inside loading space")
+		var queue:Array[String]=[row.edge]
+		var visited:Dictionary={}
+		var safe:=false
+		while not queue.is_empty():
+			var current:String=queue.pop_front()
+			if visited.has(current):continue
+			visited[current]=true
+			if current in [row.station,row.destination] or prepared[current].rift_destination:
+				safe=true
+				break
+			for gate:Dictionary in prepared[current].gates:
+				var next:String=_resolve_gate(router,gate.door,gate.entry).get("address","")
+				if prepared.has(next) and not internal.has(next) and int(router.locations[next].access)<=int(router.locations[row.station].access):queue.append(next)
+		if not safe:return _ride_error("secret region needs an ordinary return "+row.id)
+	return {"ok":true,"routes":rides}
 
 
 func phenomenon_active(id:String,minute:float)->bool:

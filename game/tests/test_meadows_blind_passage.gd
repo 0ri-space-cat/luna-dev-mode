@@ -116,9 +116,11 @@ func _test():
 	assert(w.actor.location_id==Outside and refused.size()==1)
 	place(Vector2(6300,450),Outside)
 	await enter()
+	w.hud.map_visible=false
 	tap(KEY_M)
 	await frames(.1)
-	assert(not w.hud.map_large,"No atlas shortcut into the blind room")
+	assert(not w.hud.map_large and not w.hud.map_visible,"No atlas shortcut or preference change inside the blind room")
+	w.hud.map_visible=true
 	tap(KEY_TAB)
 	assert(w.hud.wheel_open)
 	key(KEY_V,false)

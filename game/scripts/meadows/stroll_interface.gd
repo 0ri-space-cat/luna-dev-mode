@@ -71,6 +71,8 @@ const ObservationGates=preload("res://scripts/meadows/meadow_observation_gates.g
 var observation_gates:=ObservationGates.new()
 const BlindPassages=preload("res://scripts/meadows/meadow_blind_passages.gd")
 var blind_passages:=BlindPassages.new()
+const PassengerRoutes=preload("res://scripts/meadows/meadow_passenger_routes.gd")
+var passenger_routes:=PassengerRoutes.new()
 ## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE/PLAYER_ABSENT).
 @export var authored_observation_gates:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
@@ -646,6 +648,7 @@ func _ready() -> void:
 	observation_surfaces.sync(false)
 	world_clock.minute_changed.connect(_calendar_minute_changed)
 	blind_passages.setup(self)
+	passenger_routes.setup(self)
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
@@ -1186,6 +1189,10 @@ func _physics_process(dt: float) -> void:
 			# Existing approved front-facing cel; dedicated surprise / careful
 			# step master belongs to the later common animation audit.
 			moon.direction=&"south"
+	if passenger_routes.active():
+		_route_input=passenger_routes.tick(dt,manual)
+		_driven=true
+		_route_run=passenger_routes.phase=="RUN"
 	# The approved blink artwork can indicate rest until a dedicated sleeping
 	# master is drawn. Personal observation remains its own mechanic.
 	moon.eyes_closed=not observer.luna_eyes_open or actor.get_parameter("asleep")
@@ -1241,7 +1248,7 @@ func _physics_process(dt: float) -> void:
 	var player_dt := _actor_delta(dt)
 	if not actor.stowed:
 		mana=minf(RESOURCE_MAX,mana+4.0*player_dt)
-		stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
+		if not passenger_routes.active():stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
 	mana -= fire.advance(player_dt, self, _casting_allowed(),world_dt)
 	BodyEffectClock.tick(self,dt)
 	if world_dt>0.:fountain_supply.sync(self)
@@ -1255,6 +1262,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
+	if passenger_routes.active():return requested
 	if not requested:
 		_effort_exhausted = false
 		return false
@@ -1722,6 +1730,7 @@ func _process(dt: float) -> void:
 	blind_passages.observe()
 	_blindout.visible=blind_passages.dark()
 	hud.set_blind_map_hidden(_blindout.visible)
+	passenger_routes.present()
 	if _blindout.visible and is_instance_valid(hud.location_banner):hud.location_banner.hide()
 	rift.present(dt)
 	if is_instance_valid(black_void) and black_void.active:return
@@ -1733,7 +1742,7 @@ func _process(dt: float) -> void:
 	if bag_traveler.active():return
 	# The editor runs on wall time; ambient world presentation must not.
 	var ambient_dt := dt if pause_world.mode.is_empty() else 0.0
-	if not _blindout.visible and is_instance_valid(hud.location_banner) and is_instance_valid(actor):hud.location_banner.tick(self,ambient_dt)
+	if not _blindout.visible and not passenger_routes.active() and is_instance_valid(hud.location_banner) and is_instance_valid(actor):hud.location_banner.tick(self,ambient_dt)
 	if is_instance_valid(superposition):
 		if superposition.escaping():return
 		if pause_world.mode.is_empty():superposition.present(dt)
@@ -2283,6 +2292,10 @@ func _input(event: InputEvent) -> void:
 	if history_jump_pending or blind_passages.busy():
 		get_viewport().set_input_as_handled()
 		return
+	if passenger_routes.active():
+		if event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_ESCAPE:_pause_meadows()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(black_void) and black_void.route(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2495,6 +2508,9 @@ func _input(event: InputEvent) -> void:
 			elif key == KEY_R and event.ctrl_pressed and event.shift_pressed and _quick_turtle_paint():
 				get_viewport().set_input_as_handled()
 			elif key==Controls.MAP:
+				if blind_passages.dark():
+					get_viewport().set_input_as_handled()
+					return
 				fire.cancel_windup()
 				# The map consumes pointer releases.
 				_tab_clock = -1.0
@@ -2519,7 +2535,7 @@ func _input(event: InputEvent) -> void:
 				else:carry_interaction.interact(self)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.RIDE and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
-				_try_ride_interaction()
+				if not passenger_routes.board():_try_ride_interaction()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 				_perform_interaction(_pointer_for_action(),event.shift_pressed)
@@ -2590,6 +2606,8 @@ func _interaction_context(screen:Vector2)->String:
 	var tool:String=hud.active_tool()
 	var held:=tool_is_carried(tool)
 	if _selected_pocket():return "POCKET"
+	var station:=passenger_routes.station()
+	if not station.is_empty() and (tool=="wand" or _aim_near(screen,station.station_point,station.station_height)):return "PASSENGER_RIDE"
 	# A blind door is the physical interaction in reach even if another
 	# tool is equipped; a cursor cannot intentionally aim in total darkness.
 	if not actor.is_attached() and not actor.has_passenger():
@@ -2668,6 +2686,7 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 		"ADDRESS":return luna_door.addresses.use(luna_door.addresses.nearest())
 		"RIFT":return rift.interact_head_dip()
 		"GATE":return _use_authored_spatial_gate()
+		"PASSENGER_RIDE":return passenger_routes.board()
 		"LAKE":return duplication_lake.interact(together)
 		"DOOR_ENTER":return luna_door.enter()
 		"DOOR_PLACE":return luna_door.place_from_cursor(screen)
@@ -3421,6 +3440,9 @@ func _event_key(event: InputEventKey) -> Key:
 
 func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 	if player_life.active() or blind_passages.busy():return
+	if passenger_routes.active():
+		if movement.is_finite():actor.direction=movement.limit_length()
+		return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
 		var subject:=utility_artifacts.time_forward.subject
 		if is_instance_valid(subject) and movement.is_finite():
@@ -3448,7 +3470,7 @@ func player_is_present()->bool:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
-	if history_jump_pending or blind_passages.busy():return false
+	if history_jump_pending or blind_passages.busy() or passenger_routes.active():return false
 	if is_instance_valid(black_void) and black_void.active:return false
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if is_instance_valid(ancient_console) and ancient_console.visible:return false
@@ -5038,7 +5060,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
-	if blind_passages.busy() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
+	if blind_passages.busy() or passenger_routes.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
@@ -5106,7 +5128,7 @@ func save_meadow_profile() -> bool:
 	return not history_jump_pending and MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
-	if not player_is_present():return false
+	if not player_is_present() or passenger_routes.active() or blind_passages.busy():return false
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	var ok:=MeadowProfile.restore(self,data)
 	if ok:world_history.reset()
