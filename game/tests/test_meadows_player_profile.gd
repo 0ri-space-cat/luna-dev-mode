@@ -3,6 +3,7 @@ const Session=preload("res://scenes/meadows/meadow_session.tscn")
 const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const Prefs=preload("res://scripts/meadows/meadow_display_preferences.gd")
+const Hero=preload("res://scripts/meadows/meadow_hero_locomotion.gd")
 var host:Node
 var w:Node
 var hz:=60
@@ -63,6 +64,45 @@ func choose(key:String):
 			assert(w._target.is_empty() and not w.editor.visible)
 			return
 	assert(false,"no save button")
+func check_chibi_grip(v:Node,face:StringName,phase:String,elevation:float,size:float)->void:
+	var canonical:StringName=Hero.ALIASES.get(face,face)
+	var path:String=String(canonical)+"-"+phase+".webp"
+	assert(art().ends_with("/chibi/hold/"+path),art())
+	assert(v._sprite.flip_h==Hero.ALIASES.has(face))
+	assert(v.registered_foot().distance_to(Vector2(0.,-elevation))<.02)
+	assert(v.registered_grip().is_finite())
+	var frame:Dictionary=v._hold_bank[String(canonical)+"/"+phase]
+	var local:=Vector2(frame.grip[0],frame.grip[1])
+	if v._sprite.flip_h:local.x=float(frame.rect[2])-local.x
+	assert(v.registered_grip().distance_to(v._sprite.transform*local)<.02)
+	assert(is_equal_approx(v._last_displayed.unit,float(frame.unit)*size))
+func check_all_hold_cels()->void:
+	var v:Node=w.moon._profile_visual
+	for face:StringName in Hero.FACES:
+		var dir:=Vector2.from_angle(Hero.FACES.find(face)*PI/4.)
+		v.reset_air_pose(true)
+		assert(v.step(Vector2.ZERO,dir,true,0.,1.2,1.,1./hz,false,true))
+		check_chibi_grip(v,face,"idle",0.,1.2)
+		for running:bool in [false,true]:
+			var seen:Dictionary={}
+			for n in 40:
+				assert(v.step(dir*4.,dir,true,0.,1.2,1.,1./hz,running,true))
+				check_chibi_grip(v,face,("run-" if running else "walk-")+str(v.active_cel),0.,1.2)
+				seen[v.active_cel]=true
+			assert(seen.size()==4,str(seen))
+			var old:=art()
+			assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.2,1.,0.,false,true))
+			if running:assert(art()==old)
+		assert(v.step(Vector2.ZERO,dir,false,32.,1.2,1.,1./hz,false,true))
+		check_chibi_grip(v,face,"air",32.,1.2)
+		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.2,1.,1./hz,false,true))
+		check_chibi_grip(v,face,"crouch",0.,1.2)
+		var remaining:float=v._landing_remaining
+		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.2,1.,0.,false,true))
+		assert(is_equal_approx(v._landing_remaining,remaining))
+		v.reset_air_pose(true)
+		assert(v.step(Vector2.ZERO,dir,true,0.,1.2,1.,1./hz,false,false))
+		assert(not v.registered_grip().is_finite())
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -109,6 +149,16 @@ func _test():
 	assert(w.hud._portrait.resource_path.ends_with("portrait-chibi-illustrated.png"))
 	assert(not w._casting_allowed() and not w.request_cast_at(w.luna_screen()+Vector2(70,0)) and not w._select_spell_slot(1))
 	assert(w.hud.hit(w.hud.spell_center(0)).is_empty())
+	check_all_hold_cels()
+	await ticks(2)
+	# A different carried tool must use the same actual animated hand.
+	assert(w.hud.activate_tool("remote"))
+	await ticks(2)
+	w._present_equipped_art()
+	assert(w.moon.has_hand_grip() and w._equipped_art.visible and w._equipped_art.texture!=null)
+	assert(w._equipped_art.position.distance_to(w.moon.right_hand_grip())<30.)
+	assert(w.hud.activate_tool("wand"))
+	await ticks(2)
 	w.utility_artifacts.configure_camera("FOLLOW","")
 	assert(place(Vector2(540,480)))
 	await ticks(3)
@@ -117,6 +167,26 @@ func _test():
 	await ticks(ceili(hz*.3))
 	assert(w.actor.position.distance_to(before)>4. and art().contains("/chibi/hold/") and art().contains("-walk-") and w.moon.has_hand_grip(),art())
 	w.set_test_input(Vector2.ZERO)
+	assert(place(Vector2(540,480)))
+	await ticks(2)
+	w.set_test_input(Vector2.RIGHT,true)
+	var sprint_cels:Dictionary={}
+	for i in hz*2:
+		await physics_frame
+		await process_frame
+		if art().contains("-run-"):
+			assert(w.moon.has_hand_grip(),art())
+			sprint_cels[w.moon._profile_visual.active_cel]=true
+		if sprint_cels.size()==4:break
+	assert(sprint_cels.size()==4,str(sprint_cels))
+	assert(w.world_clock.set_pace_scale(0.))
+	var frozen:=art()
+	await ticks(ceili(hz*.15))
+	assert(art()==frozen and w.moon.has_hand_grip())
+	assert(w.world_clock.set_pace_scale(1.))
+	w.set_test_input(Vector2.ZERO)
+	assert(place(Vector2(540,480)))
+	await ticks(4)
 	tap(KEY_SPACE)
 	var airborne:=false
 	for i in hz:
@@ -128,9 +198,28 @@ func _test():
 	assert(airborne)
 	for i in hz*4:
 		await physics_frame
-		if w.actor.motion.grounded:break
+		if w.actor.motion.grounded:
+			await process_frame
+			assert(art().ends_with("-crouch.webp") and w.moon.has_hand_grip(),art())
+			break
 	await ticks(ceili(hz*.25))
 	assert(w.actor.motion.grounded and art().contains("/chibi/hold/") and art().ends_with("-idle.webp"))
+	# Dropping this same physical wand hides its hand overlay. Picking it
+	# back up must not clone the item or teleport the player's body.
+	var ground_point:=Vector2.INF
+	for angle in 16:
+		var candidate:Vector2=w.actor.position+Vector2.from_angle(angle*TAU/16.)*56.
+		if w._tool_floor_clear("wand",candidate,w.actor.motion.elevation):ground_point=candidate;break
+	assert(ground_point.is_finite())
+	assert(w.projection.drop_at(ground_point,w._entity_location(ground_point)))
+	w._restore_ground_wand(ground_point,w.actor.motion.elevation)
+	await ticks(3)
+	w._present_equipped_art()
+	assert(not w.moon.has_hand_grip() and not w._equipped_art.visible and not w.projection.carried)
+	assert(w._take_ground_wand())
+	await ticks(3)
+	w._present_equipped_art()
+	assert(w.moon.has_hand_grip() and w._equipped_art.visible and w.projection.carried)
 	var snapshot:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w),"",true,true))
 	assert(snapshot.hero_profile=="LUNA_CHIBI" and w.save_meadow_profile())
 	var invalid:=snapshot.duplicate(true)
@@ -182,5 +271,5 @@ func _test():
 	var legacy:=snapshot.duplicate(true)
 	legacy.erase("hero_profile")
 	assert(w.restore_meadow_profile(legacy) and w.active_character_key()=="LUNA")
-	print("PASS real protected profile fixture: same traveler/inventory/wand, genuine Chibi rendered locomotion, spells disabled, disk save/legacy/denials/forward/rewind ",hz," ",root.size)
+	print("PASS real protected profile fixture: same traveler/inventory/wand, 55 registered held cels and 8 directions, real walk/sprint/air/landing, STOP, spells disabled, disk save/legacy/denials/forward/rewind ",hz," ",root.size)
 	quit()

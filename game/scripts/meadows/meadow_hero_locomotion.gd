@@ -51,9 +51,9 @@ func available_heroes()->Array[String]:
 		for k:String in _registry:result.append(k)
 	return result
 
-func _frame_valid(cel:Variant)->bool:
+func _frame_valid(cel:Variant,base_dir:="")->bool:
 	if not cel is Dictionary or not cel.get("file") is String or not cel.file.ends_with(".webp"):return false
-	if cel.file.get_base_dir()!=hero_key or cel.file.contains("..") or not ResourceLoader.exists(ROOT+cel.file):return false
+	if cel.file.get_base_dir()!=(hero_key if base_dir.is_empty() else base_dir) or cel.file.contains("..") or not ResourceLoader.exists(ROOT+cel.file):return false
 	if not cel.get("rect") is Array or cel.rect.size()!=4 or not cel.get("pivot") is Array or cel.pivot.size()!=2:return false
 	for q:Variant in cel.rect+cel.pivot:
 		if not (q is float or q is int) or not is_finite(float(q)):return false
@@ -168,7 +168,7 @@ func _present_chibi_jump(phase:String,elevation:float,body_size:float,squeeze:fl
 	_state_is_walk=false
 	_state_is_run=false
 	gait_distance=0.
-	if _holding and phase=="air":frame=_hold_frame(canonical,"air",frame)
+	if _holding:frame=_hold_frame(canonical,phase,frame)
 	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,-1,false)
 
 func _present_chibi_run(elevation:float,body_size:float,squeeze:float)->bool:
@@ -176,6 +176,7 @@ func _present_chibi_run(elevation:float,body_size:float,squeeze:float)->bool:
 	var stride:=float(_hero.stride_world)*CHIBI_RUN_STRIDE_FACTOR
 	var slot:=mini(floori(gait_distance/stride*4.),3)
 	var frame:Dictionary={"file":"chibi/run/"+String(canonical)+"-"+str(slot)+".webp","rect":[0,0,540,560],"pivot":[270,530],"unit":float(_hero.views[String(canonical)].idle.unit)}
+	if _holding:frame=_hold_frame(canonical,"run-"+str(slot),frame)
 	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,slot,true)
 
 func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
@@ -193,8 +194,11 @@ func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 
 func _hold_frame(canonical:StringName,phase:String,base:Dictionary)->Dictionary:
 	var frame:Variant=_hold_bank.get(String(canonical)+"/"+phase)
-	if frame is Dictionary and frame.get("file","").begins_with("chibi/hold/") and frame.get("grip") is Array and frame.grip.size()==2 and ResourceLoader.exists(ROOT+frame.file):return frame
-	return base
+	if not _frame_valid(frame,"chibi/hold") or not frame.get("grip") is Array or frame.grip.size()!=2:return base
+	for q:Variant in frame.grip:
+		if not (q is float or q is int) or not is_finite(float(q)):return base
+	if not Rect2(Vector2.ZERO,Vector2(frame.rect[2],frame.rect[3])).has_point(Vector2(frame.grip[0],frame.grip[1])):return base
+	return frame
 
 # A genuinely illustrated action cel shares exactly the normal atlas sampling
 # and registered foot. It may never change the body's pose/position/size.

@@ -1010,7 +1010,7 @@ func right_hand_grip() -> Vector2:
 
 
 func handheld_on_palm() -> bool:
-	return _luna_sprite.texture == _carry_texture and visual_state=="idle"
+	return _profile_key=="LUNA" and _luna_sprite.texture == _carry_texture and visual_state=="idle"
 
 
 func _open_palm(elevation: float, step_motion: float) -> Vector2:
