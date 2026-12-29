@@ -5,6 +5,7 @@ const Lake=preload("res://scripts/meadows/meadow_duplication_lake.gd")
 const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 var w:Node
+var left_pressed:=false
 func _initialize()->void:call_deferred("_test")
 func frames(n:int)->void:
 	for i in n:await physics_frame
@@ -24,6 +25,7 @@ func key(code:Key)->void:
 	e.pressed=false
 	root.push_input(e,true)
 func mouse(p:Vector2,button:MouseButton,down:bool)->void:
+	if button==MOUSE_BUTTON_LEFT:left_pressed=down
 	var e:=InputEventMouseButton.new()
 	e.position=p
 	e.button_index=button
@@ -32,6 +34,7 @@ func mouse(p:Vector2,button:MouseButton,down:bool)->void:
 func motion(p:Vector2)->void:
 	var e:=InputEventMouseMotion.new()
 	e.position=p
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if left_pressed else 0
 	root.push_input(e,true)
 func _test()->void:
 	root.size=Vector2i(1024,640) if "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
@@ -43,6 +46,7 @@ func _test()->void:
 	point(w.actor,Geometry.MEADOW_GATE-Vector2(45,0))
 	key(KEY_E)
 	await frames(8)
+	assert(lake.inside() and w.actor.location_id==Geometry.ID)
 	var contact:=Geometry.deep_contact(Geometry.ART.position.x+645)
 	point(w.actor,contact+Vector2(0,68))
 	await frames(4)
