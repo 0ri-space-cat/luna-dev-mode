@@ -337,6 +337,17 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 			_contact_water([],origin,hit.point,world,caster.get_world_location_id())
 	return spent
 
+# An intentional quick release in the air must not inherit a ground
+# windup that outlasts the short jump. Use the same real release transaction,
+# projectile, cost, recovery and cooldown; advancing the clock prevents a
+# second release when the physics step crosses the old threshold.
+func release_airborne_tap(world:Node,may_cast:bool)->float:
+	if not may_cast or world.actor.motion.grounded or channel_active() or clock<0.0 or clock>=RELEASE_TIMES[element] or not _has_budget(world.magic,world.mana,element):return 0.0
+	clock=RELEASE_TIMES[element]
+	var tip:=_show_cast_pose(world,world.moon.CAST_LEVEL)
+	return _release(world,tip)
+
+
 func cancel_windup() -> void:
 	if clock >= 0.0 and clock < RELEASE_TIMES[element]:
 		clock = -1.0

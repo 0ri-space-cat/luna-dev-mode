@@ -67,7 +67,7 @@ func _test():
 	var count:int=w.fire.releases
 	key(KEY_SHIFT,true)
 	await frames(2)
-	assert(w._magic_mode() and w.moon._magic_pulse.visible and not w._run_toggled)
+	assert(w._magic_mode() and w.moon._magic_haze.visible and not w._run_toggled)
 	button(target,true)
 	button(target,false)
 	key(KEY_SHIFT,false)

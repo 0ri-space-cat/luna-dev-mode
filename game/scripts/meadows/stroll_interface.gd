@@ -2359,6 +2359,14 @@ func _begin_magic_gesture(screen:Vector2,source:int)->bool:
 		_magic_hold_pointer=screen
 	return true
 
+# Only an actual intentional button/modifier release gets the immediate
+# short-air-cast path. Closing UI, focus loss and invalidated tools still
+# cancel without releasing a spell or spending its mana.
+func _release_magic_gesture(cancelled:=false)->void:
+	if not cancelled and _magic_source!=0 and _magic_hold_age<.15 and actor==_magic_hold_actor and magic.selected==_magic_hold_spell and wand_pair.held==_magic_hold_wand and _magic_mode():
+		mana=maxf(0.0,mana-fire.release_airborne_tap(self,_casting_allowed()))
+	_end_magic_gesture(cancelled)
+
 func _end_magic_gesture(cancel_pending:=false)->void:
 	if fire.channel_active():fire.finish_channel(self)
 	elif cancel_pending and _magic_source!=0:fire.cancel_windup()
@@ -2417,13 +2425,13 @@ func _try_click_move(screen:Vector2)->bool:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.MAGIC:
+		_release_magic_gesture(event.is_canceled())
 		_magic_shift=false
 		bag_traveler.magic_held=false
-		_end_magic_gesture()
 	if _magic_source==2 and event is InputEventKey and not event.pressed and _event_key(event)==Controls.TOOL:
-		_end_magic_gesture()
+		_release_magic_gesture(event.is_canceled())
 	if _magic_source==1 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
-		_end_magic_gesture()
+		_release_magic_gesture(event.is_canceled())
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and _mouse_hack_hold:

@@ -123,10 +123,7 @@ var lake_immersion := 0.0
 var _carry_texture := AtlasTexture.new()
 var _ride_cels: Array[AtlasTexture] = []
 var _sprite := Sprite2D.new()
-var _magic_pulse:=Sprite2D.new()
-var _magic_pulse_material:=ShaderMaterial.new()
-var _magic_pulse_phase:=0.0
-var _magic_pulse_strength:=0.0
+var _magic_haze:=preload("res://scripts/meadows/meadow_magic_haze.gd").new()
 const NUDGE_BANK:="res://assets/meadows_slice/characters/luna/interactions/nudge/"
 var _nudge_banks:Dictionary={}
 var _nudge_cels:Dictionary={}
@@ -213,12 +210,7 @@ func _ready() -> void:
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sprite.material = palette.pose_material
 	add_child(_sprite)
-	_magic_pulse.centered=false
-	_magic_pulse.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
-	_magic_pulse_material.shader=preload("res://assets/meadows_slice/fx/wand_stance_pulse.gdshader")
-	_magic_pulse.material=_magic_pulse_material
-	_magic_pulse.hide()
-	add_child(_magic_pulse)
+	add_child(_magic_haze)
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "manifest.json"))
 	if not doc is Dictionary:
 		push_error("Missing Meadows sprite registry")
@@ -575,29 +567,16 @@ func show_flute(elevation: float) -> void:
 	_hide_contact = false
 
 
-# Current authored cel and its anchor remain unchanged. Only a translucent
-# color band travels from the soles toward the head while magic is held.
+# Preparation is a stream of soft elemental vapor behind the heroine.
+# It follows the real raised pose; the sprite remains untouched.
 func present_magic_stance(active:bool,tint:Color,dt:float)->void:
-	_magic_pulse_strength=move_toward(_magic_pulse_strength,1.0 if active else 0.0,dt*9.0)
-	_magic_pulse.visible=_magic_pulse_strength>.005 and _sprite.visible and _sprite.texture!=null
-	if not _magic_pulse.visible:
-		_magic_pulse_phase=0.0
+	if _sprite.texture==null:
+		_magic_haze.present(false,tint,dt,0.,Vector2.ZERO,0,false)
 		return
-	_magic_pulse_phase=fposmod(_magic_pulse_phase+dt*1.6,1.0)
-	_magic_pulse.texture=_sprite.texture
-	_magic_pulse.transform=_sprite.transform
-	_magic_pulse.flip_h=_sprite.flip_h
-	_magic_pulse.z_index=_sprite.z_index+1
-	_magic_pulse_material.set_shader_parameter("magic_tint",tint)
-	_magic_pulse_material.set_shader_parameter("phase",_magic_pulse_phase)
-	_magic_pulse_material.set_shader_parameter("height_px",float(_sprite.texture.get_height()))
-	_magic_pulse_material.set_shader_parameter("strength",_magic_pulse_strength)
-	var bounds:=Vector4(0,0,1,1)
-	if _sprite.texture is AtlasTexture:
-		var region:Rect2=_sprite.texture.region
-		var size:Vector2=_sprite.texture.atlas.get_size()
-		if size.x>0.0 and size.y>0.0:bounds=Vector4(region.position.x/size.x,region.position.y/size.y,region.end.x/size.x,region.end.y/size.y)
-	_magic_pulse_material.set_shader_parameter("source_bounds",bounds)
+	var rect:=_sprite.transform*_sprite.get_rect()
+	var base_height:=IDLE_HEIGHT_WORLD*body_visual_size*body_squeeze_ratio*visual_scale_factor
+	var feet:=Vector2(0.,rect.end.y)
+	_magic_haze.present(active,tint,dt,base_height,feet,_sprite.z_index,_sprite.visible)
 
 # Hand-drawn source cels are registered by actual foot and palm
 # coordinates, just like locomotion and the canonical magic banks. Only
