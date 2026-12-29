@@ -1,0 +1,91 @@
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D world_screen : hint_screen_texture, repeat_disable, filter_linear;
+uniform float amount : hint_range(0.0,1.0)=0.0;
+uniform vec2 focus_uv=vec2(0.5);
+uniform float focus_radius=0.20;
+uniform float edge_softness=0.075;
+uniform int concept=1;
+float luma(vec3 x){return dot(x,vec3(.2126,.7152,.0722));}
+float lum_at(vec2 uv){return luma(textureLod(world_screen,uv,0.0).rgb);}
+float blur_at(vec2 uv,vec2 pixel){
+	float v=lum_at(uv)*.28;
+	v+=.12*(lum_at(uv+vec2(pixel.x,0.0))+lum_at(uv-vec2(pixel.x,0.0))+lum_at(uv+vec2(0.0,pixel.y))+lum_at(uv-vec2(0.0,pixel.y)));
+	v+=.06*(lum_at(uv+pixel)+lum_at(uv-pixel)+lum_at(uv+vec2(pixel.x,-pixel.y))+lum_at(uv+vec2(-pixel.x,pixel.y)));
+	return v;
+}
+float soft_field(vec2 p,float width,float height){
+	vec2 q=p/vec2(width,height);
+	return exp(-dot(q,q)*1.65);
+}
+float contour(vec2 at, vec2 offset){
+	float gx=lum_at(at+vec2(offset.x,0.0))-lum_at(at-vec2(offset.x,0.0));
+	float gy=lum_at(at+vec2(0.0,offset.y))-lum_at(at-vec2(0.0,offset.y));
+	return length(vec2(gx,gy));
+}
+void fragment(){
+	vec3 original=textureLod(world_screen,SCREEN_UV,0.0).rgb;
+	vec2 aspect=vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.0);
+	vec2 p=(SCREEN_UV-focus_uv)*aspect;
+	vec2 pixel=SCREEN_PIXEL_SIZE*(.009/SCREEN_PIXEL_SIZE.y);
+	float sharp=luma(original);
+	float soft=blur_at(SCREEN_UV,pixel);
+	float body=soft_field(p,focus_radius*.55,focus_radius*1.03);
+	float field=soft_field(p,focus_radius*1.35,focus_radius*1.16);
+	float radius=length(p);
+	float farthest=length(max(abs(focus_uv),abs(vec2(1.0)-focus_uv))*aspect)+.10;
+	float broad=0.0;
+	float gray=0.0;
+	vec3 closed=vec3(0.0);
+	if(concept==1){
+		// 01 — residual perception. Natural falloff instead of a spotlight.
+		float impression=soft_field(p,focus_radius*1.20,focus_radius*1.36);
+		gray=.016+impression*(.16+.54*mix(soft,sharp,body));
+		closed=vec3(gray);
+	}else if(concept==2){
+		// 02 — tactile impressions. Simplifies familiar painted objects.
+		float tactile=soft_field(p,focus_radius*1.35,focus_radius*1.25);
+		float edge=smoothstep(.04,.23,contour(SCREEN_UV,SCREEN_PIXEL_SIZE*2.7));
+		float shapes=.11+.22*smoothstep(.22,.75,soft)+.23*edge;
+		float character=mix(shapes,.10+.45*sharp,body);
+		gray=.018+tactile*character;
+		closed=vec3(gray*.99,gray,gray*1.015);
+	}else if(concept==3){
+		// 03 — dreamy low contrast haze. Nearby shapes, no illuminated ground.
+		float haze=soft_field(p+vec2(.01,-.015),focus_radius*1.55,focus_radius*1.54);
+		float mist=blur_at(SCREEN_UV,pixel*2.7);
+		float figure=soft_field(p,focus_radius*.76,focus_radius*1.28);
+		float detailed=mix(mist,sharp,figure*.91);
+		// Matte charcoal-gray ambience instead of bright illumination,
+		// with only shape-level information outside the immediate body.
+		gray=.06+.035*mist+haze*(.08+.31*detailed);
+		closed=vec3(gray*.97,gray,gray*1.035);
+	}else if(concept==4){
+		// 04 — soft eyelid-like narrowing, then a horizontal dim impression.
+		float horizontal=soft_field(p,focus_radius*1.56,focus_radius*.99);
+		gray=.014+horizontal*(.09+.38*mix(soft,sharp,body));
+		closed=vec3(gray);
+	}else{
+		// 05 — negative afterimage: light ground loses its detail; dark
+		// drawn marks linger as pale silver shapes, never hidden geometry.
+		float ink=soft_field(p,focus_radius*1.28,focus_radius*1.45);
+		float edge=smoothstep(.055,.30,contour(SCREEN_UV,SCREEN_PIXEL_SIZE*1.8));
+		float inv=pow(1.0-mix(soft,sharp,.8),1.65);
+		float memory=.025+.60*inv+.08*edge;
+		gray=.012+ink*memory;
+		closed=vec3(gray*.97,gray,gray*1.04);
+	}
+	// The effect begins with desaturation, then gradually replaces optical
+	// details by an impression of the objects immediately around the hero.
+	float desat=smoothstep(0.0,.62,amount);
+	vec3 fading=mix(original,vec3(luma(original)),desat);
+	float blend=smoothstep(.05,1.0,amount);
+	if(concept==4){
+		// Only this variant emphasizes the two eyelid bands. It stays soft.
+		float full_y=max(abs(focus_uv.y),abs(1.0-focus_uv.y))+.10;
+		float aperture=mix(full_y,focus_radius*1.03,amount);
+		float shade=smoothstep(aperture,aperture+.15,abs(p.y));
+		fading*=1.0-shade*.94;
+	}
+	COLOR=vec4(mix(fading,closed,blend),1.0);
+}
