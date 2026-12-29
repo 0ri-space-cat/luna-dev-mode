@@ -52,11 +52,23 @@ func _test():
 	assert(v._last_displayed.has("lens_patch") and v.registered_grip().is_finite())
 	assert(v.configure("ori"))
 	assert(v.step(Vector2.ZERO,Vector2.DOWN,true,0.,1.,1.,1./hz,false,true,true))
-	assert(path(v).contains("/ori/") and not v._last_displayed.has("lens_patch") and not v.registered_grip().is_finite())
+	assert(path(v).ends_with("/ori/hold/south-idle.webp") and not v._last_displayed.has("lens_patch") and v.registered_grip().is_finite())
+	var held_doc:=Bank.read(Bank.ROOT+"ori/hold/manifest.json")
+	assert(held_doc.frames.size()==5)
 	for face:StringName in Hero.FACES:
 		var canonical:StringName=Hero.ALIASES.get(face,face)
 		var heading:=Vector2.from_angle(Hero.FACES.find(face)*PI/4.)
 		v.reset_air_pose(true)
+		var held:Dictionary=held_doc.frames[String(canonical)+"/idle"]
+		assert(Bank.hold_frame(held,"ori",true))
+		assert(not Bank.hold_frame(held,"chibi",true))
+		assert(v.step(Vector2.ZERO,heading,true,0.,1.15,1.,1./hz,false,true,false))
+		var grip:=Vector2(held.grip[0]-held.pivot[0],held.grip[1]-held.pivot[1])*float(held.unit)*1.15
+		if Hero.ALIASES.has(face):grip.x=-grip.x
+		assert(path(v).ends_with("/"+held.file) and v.registered_grip().distance_to(grip)<.02)
+		assert(v.registered_foot().length()<.02)
+		assert(v.step(Vector2.ZERO,heading,true,0.,1.15,1.,1./hz,false,false,false))
+		assert(path(v).contains("/ori/idle-") and not v.registered_grip().is_finite())
 		assert(v.step(Vector2.ZERO,heading,false,38.,1.15,1.,1./hz))
 		assert(path(v).ends_with("/ori/jump/"+String(canonical)+"-air.webp") and v._sprite.flip_h==Hero.ALIASES.has(face))
 		assert(v.registered_foot().distance_to(Vector2(0,-38.))<.02)
@@ -137,5 +149,5 @@ func _test():
 	await frames(.2)
 	assert(path(v).contains("/ori/idle-"))
 	assert(w.active_character_key()=="LUNA" and not w.restore_player_profile_key("ORI") and not w.restore_player_profile_key("LUNA_CHIBI"))
-	print("PASS main hero bank: Ori 30 independent illustrated cels, eight mirrored directions, real jump/run, STOP and saved air, strict QA profile gate, no foreign pose/cache ",hz," ",root.size)
+	print("PASS main hero bank: Ori 30 motion plus 5 grip cels, eight mirrored directions, real jump/run, STOP and saved air, strict QA profile gate, no foreign pose/cache ",hz," ",root.size)
 	quit()

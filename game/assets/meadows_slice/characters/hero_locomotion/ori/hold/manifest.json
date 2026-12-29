@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "frames": {
+    "south/idle": {
+      "file": "ori/hold/south-idle.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        262,
+        346
+      ]
+    },
+    "south_east/idle": {
+      "file": "ori/hold/south_east-idle.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        318,
+        335
+      ]
+    },
+    "east/idle": {
+      "file": "ori/hold/east-idle.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        363,
+        365
+      ]
+    },
+    "north_east/idle": {
+      "file": "ori/hold/north_east-idle.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        458,
+        307
+      ]
+    },
+    "north/idle": {
+      "file": "ori/hold/north-idle.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        471,
+        309
+      ]
+    }
+  }
+}
