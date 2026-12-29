@@ -40,6 +40,9 @@ var volumetric_release_provider: Callable
 # Optional physical seam callback, invoked only after native movement.
 var volumetric_crossing_provider: Callable
 var directed_height_region: Callable
+# Optional physical ecology intent. Adventure and ordinary bodies leave it unset.
+var ecological_social_provider:Callable
+var _last_ecological_target:=""
 
 var record: EntityRecord
 # Optional reference to the real scene sampler's current scope index.
@@ -181,17 +184,44 @@ func _social_rules() -> Dictionary:
 	return _relation_cards if _relation_cards_initialized else {}
 
 
-func has_directed_relation() -> bool:
+func _personal_directed_relation() -> bool:
 	for value: String in _social_rules().values():
 		if value in ["HOSTILE", "AFRAID", "LOYAL"]:
 			return true
 	return false
 
 
+func _ecological_social_directive()->Dictionary:
+	if not ecological_social_provider.is_valid():return {}
+	var result:Variant=ecological_social_provider.call(self)
+	var directive:Dictionary=result if result is Dictionary else {}
+	# Some species return to their own non-brain patrol as soon as the
+	# external cause disappears. Retire only that cached ecological chase;
+	# other real personal intent must never be reported as a stale threat.
+	if directive.is_empty() and not _last_ecological_target.is_empty():
+		if not _personal_directed_relation() and get_parameter("luna_relation")=="NEUTRAL" and get_parameter("behavior_mode") in ["WANDER","AUTO"] and brain.last_resolved_mode=="CHASE" and brain.last_target_id==_last_ecological_target:
+			brain.last_target_id=""
+			brain.last_resolved_mode="IDLE"
+			brain.last_spatial_route=false
+		_last_ecological_target=""
+	return directive
+
+
+func _take_ecological_intent()->Dictionary:
+	var directive:=_ecological_social_directive()
+	_last_ecological_target=directive.get("target","")
+	return directive
+
+
+func has_directed_relation() -> bool:
+	return _personal_directed_relation() or not _ecological_social_directive().is_empty()
+
+
 func _social_directive() -> Dictionary:
+	if world_registry==null:return {}
 	var cards := _social_rules()
-	if not has_directed_relation() or world_registry == null:
-		return {}
+	if not _personal_directed_relation():
+		return _take_ecological_intent()
 	var candidates: Array[Dictionary] = world_registry.candidates_2d(entity_id, global_position,"ANY",
 		float(get_parameter("sense_range")) * brain.PIXELS_PER_UNIT, location_id)
 	var chosen: Dictionary = {}
@@ -221,7 +251,10 @@ func _social_directive() -> Dictionary:
 					and pursuer.has_method("is_pursuing") and pursuer.is_pursuing(chosen.target):
 				return {"mode":"GUARD","target":str(entry.id),
 					"point":friend.global_position.lerp(pursuer.global_position,.5)}
-	return chosen
+	if not chosen.is_empty():
+		_last_ecological_target=""
+		return chosen
+	return _take_ecological_intent()
 
 
 # Personal loyalty blocks outgoing directed harm, not damage from the world.
@@ -1323,6 +1356,7 @@ func _can_sense_social_target(target: SkeletonElevationBody2D) -> bool:
 
 
 func is_pursuing(identity: String) -> bool:
+	if not _last_ecological_target.is_empty():_ecological_social_directive()
 	return _can_act() and get_parameter("ai_enabled") and get_parameter("control_source") == "NONE" \
 		and not alchemy_pauses_pursuit() and not _uses_alchemy_social_motion() \
 		and not autonomous_destination.is_finite() and not magic_illusion_target.is_finite() \

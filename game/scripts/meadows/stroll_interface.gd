@@ -73,6 +73,8 @@ const BlindPassages=preload("res://scripts/meadows/meadow_blind_passages.gd")
 var blind_passages:=BlindPassages.new()
 const PassengerRoutes=preload("res://scripts/meadows/meadow_passenger_routes.gd")
 var passenger_routes:=PassengerRoutes.new()
+const HostilityFields=preload("res://scripts/meadows/meadow_hostility_fields.gd")
+var hostility_fields:=HostilityFields.new()
 ## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE/PLAYER_ABSENT).
 @export var authored_observation_gates:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
@@ -649,6 +651,7 @@ func _ready() -> void:
 	world_clock.minute_changed.connect(_calendar_minute_changed)
 	blind_passages.setup(self)
 	passenger_routes.setup(self)
+	hostility_fields.setup(self)
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
@@ -688,6 +691,9 @@ func _mount_authored_population()->bool:
 				body=utility_artifacts.antimemetic.spawn_emot(spec.id,spec.point,spec.height)
 				if is_instance_valid(body):
 					if spec.get("fountain_source",false) and spec.daily_schedule.is_empty():body.set_parameter("behavior_mode","IDLE")
+					if spec.has("hostility_field"):
+						body.set_parameter("behavior_mode","IDLE")
+						body.set_parameter("luna_relation","HOSTILE")
 					utility_artifacts.antimemetic.mount(body)
 			"antimemetic_monolith":
 				body=utility_artifacts.antimemetic.spawn_monolith(spec.id,spec.point,spec.height,spec.inscription)
@@ -933,6 +939,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 		body.volumetric_release_provider=volume_drive.release
 		if not spatial.swim_passages.is_empty():body.volumetric_crossing_provider=preload("res://scripts/meadows/meadow_swim_passage.gd").cross.bind(self)
 		body.directed_height_region=directed_routes.enabled
+		if hostility_fields.wants_identity(entity_id):body.ecological_social_provider=hostility_fields.directive_for
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth
@@ -986,7 +993,7 @@ func _create_entity_body(identity: String, category: String) -> EntityBody:
 		turtle.uses_relation_cards = true
 		return turtle
 	var body := super._create_entity_body(identity,category)
-	body.uses_relation_cards = category in ["fox","turtle","cat"]
+	body.uses_relation_cards = category in ["fox","turtle","cat"] or (category=="emot" and spatial.population.get(identity,{}).has("hostility_field"))
 	return body
 
 
@@ -1022,7 +1029,7 @@ func _tick_demo_fauna(dt: float) -> void:
 			body.autonomous_destination=Vector2.INF
 			continue
 		if not body.get_parameter("alive") or body.get_parameter("asleep") or not body.get_parameter("ai_enabled") \
-				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL":
+				or body.get_parameter("behavior_mode") != "WANDER" or body.get_parameter("luna_relation") != "NEUTRAL" or body.has_directed_relation():
 			body.autonomous_destination = Vector2.INF
 			continue
 		if route_state["rest"] > 0.0:
@@ -4835,7 +4842,7 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 	return schema
 
 
-const RELATION_TARGET_NAMES := {"LUNA":"Луна","fox":"Лисы","turtle":"Черепахи","cat":"Коты"}
+const RELATION_TARGET_NAMES := {"LUNA":"Луна","fox":"Лисы","turtle":"Черепахи","cat":"Коты","emot":"Эмоты"}
 
 
 func _relation_targets(body: EntityBody) -> Dictionary:
@@ -4847,6 +4854,8 @@ func _relation_targets(body: EntityBody) -> Dictionary:
 	for id: String in entities.list_ids():
 		var other := entities.get_entity(id) as EntityBody
 		if is_instance_valid(other) and other.uses_relation_cards and not other.stowed:
+			# A card must not reveal a previously unseen antimemetic species.
+			if other.record.category=="emot" and not utility_artifacts.antimemetic.can_perceive(other):continue
 			var key: String = other.record.category
 			choices[key] = RELATION_TARGET_NAMES.get(key, other.record.display_name)
 	return choices
