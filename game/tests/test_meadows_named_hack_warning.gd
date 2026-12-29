@@ -38,8 +38,13 @@ func check_card(key:String)->bool:
 	var card:Panel=w.editor._detached_reaction
 	if not is_instance_valid(card) or not card.is_visible_in_tree() or card.get_parent()==w.editor or card.mouse_filter!=Control.MOUSE_FILTER_IGNORE:return false
 	var labels:Array[String]=[]
+	var hd:=false
+	var wanted:="yuki/03-stern.webp" if key=="yuki" else "oni/02-stern.webp"
 	for child:Node in card.get_children():
 		if child is Label:labels.append(child.text)
+		if child is TextureRect and child.texture!=null and child.texture.resource_path.ends_with(wanted):hd=true
+	var palette:Array=preload("res://ui/meadows_slice/meadow_dialogue_portraits.gd").COLORS[key.to_upper()]
+	if card.get_theme_stylebox("panel").bg_color!=Color(palette[0]) or card.get_theme_stylebox("panel").border_color!=Color(palette[1]) or not hd:return false
 	return Registry.NAMES[key].to_upper() in labels and Registry.DELETE_LINES[key] in labels and w.get_viewport_rect().encloses(card.get_global_rect())
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60

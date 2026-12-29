@@ -12,6 +12,7 @@ const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const PIXEL = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const CHROME = preload("res://assets/meadows_slice/ui/hack/chrome-soft-violet.png")
 const Comments = preload("res://ui/meadows_slice/meadow_hack_comments.gd")
+const DialoguePortraits=preload("res://ui/meadows_slice/meadow_dialogue_portraits.gd")
 const COMMENT_DELAY := .44
 const COMMENT_SIZE := Vector2(236,89)
 const COMMENT_PORTRAIT_EDGE := 48.0
@@ -87,6 +88,7 @@ var _slot_tabs: Array[String] = []
 var _tab_tiles: Dictionary = {}
 var _scroll: ScrollContainer
 var _comment_panel: Panel
+var _comment_default_style:StyleBoxFlat
 var _detached_reaction:Panel
 var _detached_fade:Tween
 var _comment_face: TextureRect
@@ -866,6 +868,7 @@ func _create_comment_panel() -> void:
 	card.shadow_color = Color("#180c2930")
 	card.shadow_size = 8
 	card.shadow_offset = Vector2(0,2)
+	_comment_default_style=card
 	_comment_panel.add_theme_stylebox_override("panel",card)
 	add_child(_comment_panel)
 	_comment_face = _texture(_comment_panel,COMMENT_LUNA,Rect2(9,15,COMMENT_PORTRAIT_EDGE,COMMENT_PORTRAIT_EDGE))
@@ -1015,6 +1018,20 @@ func _present_comment(anchor:Rect2,speaker:String,portrait:Texture2D,line:String
 		_layout(_comment_line,Rect2(COMMENT_BODY_LEFT,29,_comment_panel.size.x-COMMENT_BODY_LEFT-11.0,_comment_panel.size.y-38))
 	if _comment_panel.visible:
 		return
+	# Reactions keep their compact nonmodal layout. Give the named speaker
+	# the same palette as their large dialogue, without recoloring the hack
+	# editor itself or changing Luna's approved ordinary comment.
+	var card:=_comment_default_style.duplicate() as StyleBoxFlat
+	var ink:=Color("#e7b1ff")
+	for id:String in DialoguePortraits.NAMES:
+		if id!="LUNA" and DialoguePortraits.NAMES[id]==speaker:
+			var palette:Array=DialoguePortraits.COLORS[id]
+			card.bg_color=Color(palette[0])
+			card.border_color=Color(palette[1])
+			ink=card.border_color
+			break
+	_comment_panel.add_theme_stylebox_override("panel",card)
+	_comment_name.add_theme_color_override("font_color",ink)
 	_comment_face.texture = portrait if portrait != null else COMMENT_LUNA
 	var native_sticker := _comment_face.texture.get_size() == Vector2.ONE * COMMENT_PORTRAIT_EDGE
 	_comment_face.material = _tab_material if _comment_face.texture == COMMENT_LUNA else null

@@ -289,6 +289,9 @@ var _target_preview_id := ""
 var _wand_preview_inks := PinkRain.INKS.slice(0, 4)
 var _portal_hint: Control
 var hud:=Hud.new()
+const DialogueBox=preload("res://ui/meadows_slice/meadow_dialogue_box.gd")
+const DialoguePortraits=preload("res://ui/meadows_slice/meadow_dialogue_portraits.gd")
+var dialogue:=DialogueBox.new()
 var editor:=Editor.new()
 var _editor_age := 0.0
 var _size_springs := {}
@@ -543,6 +546,8 @@ func _ready() -> void:
 	else:
 		hud_layer.add_child(hud)
 	hud.setup(self)
+	hud_layer.add_child(dialogue)
+	dialogue.setup(self)
 	bag_traveler.setup(self,hud_layer)
 	diary = Diary.new()
 	add_child(diary)
@@ -2590,6 +2595,9 @@ func _input(event: InputEvent) -> void:
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 		get_viewport().set_input_as_handled()
 		return
+	if dialogue.route(event):
+		get_viewport().set_input_as_handled()
+		return
 	if wand_projection.route(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2968,6 +2976,7 @@ func _interaction_context(screen:Vector2)->String:
 	if pointed and held:
 		if tool in ["scanner","stamp","remote","laptop"] and is_instance_valid(_preview_body(screen)):return "TARGET_TOOL"
 		if tool=="tamagotchi" and is_instance_valid(utility_artifacts.capsule.aim(screen)):return "CAPSULE"
+	if pointed and not dialogue.candidate(screen).is_empty():return "DIALOGUE"
 	# A physical threshold, never a successful side effect, selects context.
 	if is_instance_valid(ancient_console) and ancient_console.reachable():
 		if direct.is_empty() or _aim_near(screen,ancient_console.points[actor.location_id],ancient_console.heights[actor.location_id]):return "CONSOLE"
@@ -3016,6 +3025,7 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 		"ABILITY":return module_runtime.directed.request_player(screen)
 		"SHAKE_GRIP":return module_runtime.grip.shake_target(actor)
 		"RELEASE_HUG":return module_runtime.hug.let_go(actor)
+		"DIALOGUE":return dialogue.begin(dialogue.candidate(screen))
 		"PICK_TOOL":return _pick_pointed_tool(screen)
 		"PICK_ITEM":
 			var body:=_body_at_screen(screen)
@@ -5437,7 +5447,9 @@ func _delete_wand_fauna(id: String) -> void:
 	if body is NamedHeroBody:
 		var key:=NamedHeroes.key_for(body.record.category)
 		if key in ["oni","yuki","miya"]:
-			editor.show_detached_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
+			var expression:Texture2D=DialoguePortraits.expression(DialoguePortraits.speaker_for_hero(key),"stern")
+			if expression==null:expression=NamedHeroes.portrait(key)
+			editor.show_detached_named_reaction(body.record.display_name,expression,NamedHeroes.DELETE_LINES[key])
 			close_target()
 			if key=="miya":NamedHackReactions.begin_miya(self,body)
 			else:body.begin_hack_warning(actor.position)
@@ -5617,7 +5629,7 @@ func save_meadow_profile() -> bool:
 	return not history_jump_pending and MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
-	if not player_is_present() or passenger_routes.active() or blind_passages.busy() or montage_seams.busy():return false
+	if dialogue.active() or not player_is_present() or passenger_routes.active() or blind_passages.busy() or montage_seams.busy():return false
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	var ok:=MeadowProfile.restore(self,data)
 	if ok:
