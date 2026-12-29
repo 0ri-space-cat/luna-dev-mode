@@ -74,8 +74,8 @@ static func special_frames(hero:String,bank:String,check_bounds:=false)->Array:
 	return doc.frames
 
 # Closed-eye artwork is registered to the exact source rectangle. A
-# deliberately rear-facing/no-visible-eye cel must be listed explicitly
-# as eye_free rather than silently pretending to close invisible eyes.
+# deliberately rear-facing/no-visible-eye or already closed cel must be
+# listed explicitly as eye_free rather than inventing additional eyes.
 static func _eye_key(frame:Dictionary)->String:
 	return "%s:%d:%d"%[frame.file,roundi(frame.rect[0]),roundi(frame.rect[1])]
 

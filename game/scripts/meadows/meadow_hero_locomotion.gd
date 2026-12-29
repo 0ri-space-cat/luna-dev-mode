@@ -386,8 +386,8 @@ func _apply_lens_overlay(path:String,rect:Rect2)->void:
 	if not _eyes_closed or not _load_lens_bank():return
 	var key:="%s:%d:%d"%[path,roundi(rect.position.x),roundi(rect.position.y)]
 	var e:Variant=_lens_bank.get(key)
-	# A directly rear-facing character has no visible lenses. Do not invent
-	# an eye on the back of her head; this is the intended missing entry.
+	# A rear-facing or already closed-eye art cel has no patch.
+	# Deliberate exceptions are validated by the profile release gate.
 	if not e is Dictionary:return
 	if not e.get("patch_rect") is Array or e.patch_rect.size()!=4 or not e.get("atlas_rect") is Array or e.atlas_rect.size()!=4:return
 	var p:=Rect2(Vector2(e.patch_rect[0],e.patch_rect[1]),Vector2(e.patch_rect[2],e.patch_rect[3]))

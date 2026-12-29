@@ -111,7 +111,14 @@ func _test():
 	assert(actor.motion.elevation>depth0+20. and seen_vertical.size()>=2,str([actor.motion.elevation,depth0,seen_vertical,old_gait]))
 	# Keep swimming while advancing in the real basin and verify STOP.
 	w.set_test_input(Vector2.RIGHT)
+	key(KEY_V,true)
 	await frames(.25)
+	if in_swim(actor) and w.moon.visual_state=="swim":
+		assert(not w.observer.luna_eyes_open and visual._last_displayed.has("lens_patch"))
+		assert(w.moon.has_hand_grip() and w._equipped_art.visible)
+	key(KEY_V,false)
+	await frames(.05)
+	assert(w.observer.luna_eyes_open)
 	if in_swim(actor):
 		var frozen:=art();var gait:float=visual.gait_distance
 		assert(w.world_clock.set_pace_scale(0.))

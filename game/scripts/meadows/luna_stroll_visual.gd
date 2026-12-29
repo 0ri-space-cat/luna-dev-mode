@@ -609,8 +609,8 @@ func _motion_cel(key: String, clip: Dictionary, slot: int) -> Texture2D:
 # Apply only to the actual idle artwork, never to missing-motion fallbacks.
 func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
 	if _profile_key!="LUNA":
-		# No modification of a hidden ordinary Luna texture. The real Chibi
-		# cels carry their own hand-illustrated closed-eye interiors.
+		# No modification of the hidden ordinary Luna texture. Each real
+		# profile cel carries its own illustrated closed-eye interior.
 		if stationary:idle_time+=dt
 		var clock:=fposmod(idle_time,12.25)
 		var duration:=.10*clampf(blink_window_scale,1.0,3.0)
