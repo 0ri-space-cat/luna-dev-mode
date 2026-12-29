@@ -66,6 +66,7 @@ func _physics_process(dt: float) -> void:
 		view.module_runtime.hug.tick(dt,pursuing,bodies)
 		if not pursuing.is_empty() or not view.module_runtime.call_help.running.is_empty():
 			view.module_runtime.call_help.tick(dt,pursuing,bodies)
+		view.module_runtime.self_duplicate.tick(pursuing)
 
 
 # Conservative sweep-and-prune, rebuilt each pass. A contact may return a

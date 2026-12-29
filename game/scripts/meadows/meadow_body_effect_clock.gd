@@ -26,3 +26,4 @@ static func tick(world:Node,dt:float)->void:
 		if body.consumable_glow_remaining!=0.0:body.consumable_glow_remaining=maxf(0.0,body.consumable_glow_remaining-elapsed)
 		world.module_runtime.ashes.tick_body(body,elapsed)
 		world.module_runtime.regeneration.tick_body(body,elapsed)
+		world.module_runtime.self_duplicate.tick_body(body,elapsed)

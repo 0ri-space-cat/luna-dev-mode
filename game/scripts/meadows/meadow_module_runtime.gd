@@ -5,7 +5,7 @@ extends Node2D
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const IMPLEMENTED := {
 	"FLY":"flight","GLOW":"light","SLOW_FALL":"descent","SWIM":"swimming",
-	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip","STRONG_HUG":"physical_surrender_hold","CALL_FOR_HELP":"local_kin_guard","REGENERATION":"self_heal",
+	"STOMP":"landing","BOUNCY_BACK":"contact","PARALYSIS":"hostile_hit","STICKY_TONGUE":"directed","GUST":"directed","FIRE_BREATH":"directed","ELECTRICITY":"directed","FROST":"directed","CRYSTAL_ARMOR":"magic_guard","TURNING_RED":"danger_form","WATER_STREAM":"directed","FROM_ASHES":"lethal_recovery","TIME_JUMP":"historical_self_return","BURROW":"autonomous_burrow","CLAW_GRIP":"physical_contact_grip","STRONG_HUG":"physical_surrender_hold","CALL_FOR_HELP":"local_kin_guard","REGENERATION":"self_heal","DUPLICATE":"defensive_self_copy",
 }
 const LIVING_EXCLUSIONS := ["item","food","drink","potion","tool","prop","fridge","monolith","tree"]
 const STOMP_MIN_SPEED := 92.0
@@ -32,6 +32,8 @@ const CallHelp=preload("res://scripts/meadows/meadow_call_help.gd")
 var call_help:=CallHelp.new()
 const Regeneration=preload("res://scripts/meadows/meadow_regeneration.gd")
 var regeneration:=Regeneration.new()
+const SelfDuplicate=preload("res://scripts/meadows/meadow_self_duplicate.gd")
+var self_duplicate:=SelfDuplicate.new()
 var view:Node
 var _before:Dictionary={}
 var _rings:Array[Dictionary]=[]
@@ -48,6 +50,7 @@ static func compatible(body:Node,id:String,temporary:=false,restoring_mark:=fals
 	if not supports(id) or not is_instance_valid(body) or body.get("record")==null or (body.stowed and not restoring_mark):return false
 	if id=="FROM_ASHES" and not Ashes.has_lifecycle(body):return false
 	if id=="CALL_FOR_HELP" and not CallHelp.supports_species(body.record.category):return false
+	if id=="DUPLICATE" and (not SelfDuplicate.supports_species(body.record.category) or SelfDuplicate.is_copy(body.entity_id)):return false
 	if body.record.category in ["player","luna"]:return temporary and living(body)
 	if body.record.category in ["prop","fridge"]:
 		# Ordinary inert emitters can only carry their own light. An awakened
@@ -77,6 +80,7 @@ func setup(world:Node) -> void:
 	hug.setup(world,self)
 	call_help.setup(world,self)
 	regeneration.setup(world,self)
+	self_duplicate.setup(world,self)
 
 func release_contacts(body:Body,reason:String)->void:
 	grip.release_body(body,reason)
@@ -136,6 +140,7 @@ func respond_to_attack(attacker:Body,defender:Body) -> bool:
 		return false
 	hug.observe_attack(attacker,defender)
 	call_help.observe_attack(attacker,defender)
+	self_duplicate.observe_attack(attacker,defender)
 	var grew:=anger.on_threat(attacker,defender)
 	if not living(attacker) or not active(defender,"PARALYSIS") or attacker.stowed:
 		return grew

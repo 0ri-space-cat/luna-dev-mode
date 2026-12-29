@@ -20,7 +20,7 @@ const BADGE_TINTS:Dictionary={
 	"SLOW_FALL":"#d6c1fc","BOUNCY_BACK":"#a8edca","GLOW":"#fff19c",
 	"SHADOW":"#c3b9dd","SEEKER":"#c9dd91","CALL_FOR_HELP":"#f8c7a2",
 	"CHAMELEON":"#b5eadc","SLIDE":"#b9d8f7","PARALYSIS":"#f4d78d",
-	"STRONG_HUG":"#f5bbcf","TURNING_RED":"#ffafad","DUPLICATION":"#cad1ff",
+	"STRONG_HUG":"#f5bbcf","TURNING_RED":"#ffafad","DUPLICATE":"#cad1ff",
 	"CLAW_GRIP":"#ffaab7","INK_CLOUD":"#b6b5e5","CRYSTAL_ARMOR":"#aee5ed",
 	"AFTERIMAGE":"#bdbcf4","TIME_JUMP":"#ccb5ed","FROM_ASHES":"#ffc598",
 	"WINGS":"#dde7ff","FAIRY_MAGIC":"#efd3ff","PERCEPTION_FILTER":"#d5e0e9",
