@@ -18,7 +18,12 @@ const PALE := Color("#d2b7ec")
 const PINK := Color("#f383ff")
 const CYAN := Color("#8de8ff")
 const PAUSE_BUTTON_ORIGIN := Vector2(61,293)
-const PAUSE_GUIDE_RECT := Rect2(451,102,771,502)
+const PAUSE_GUIDE_RECT := Rect2(451,72,771,580)
+const PAUSE_CARD_SIZE := Vector2(357,226)
+const PAUSE_CARD_ORIGIN := Vector2(19,86)
+const PAUSE_CARD_STEP := Vector2(375,242)
+const PAUSE_ROW_ORIGIN := Vector2(16,62)
+const PAUSE_ROW_STEP := 34
 const PAUSE_COLUMN_WIDTH := 333
 const PAUSE_KEY_WIDTH := 82
 const PAUSE_GUIDE_FONT_SIZE := 16
@@ -343,13 +348,14 @@ func _guide_header() -> void:
 	_stage.draw_colored_polygon(panel,Color("#241937"))
 	_outline(panel,Color("#d3a2f4"),2)
 	_outline(_step(PAUSE_GUIDE_RECT.grow(-7),14),Color("#604577"),1)
-	_stage.draw_circle(Vector2(504,148),18,Color("#ffcbff"),true,-1,true)
-	_stage.draw_circle(Vector2(511,142),16,Color("#241937"),true,-1,true)
-	_guide_star(Vector2(513,145),9,Color("#fff3ad"))
-	_guide_star(Vector2(525,133),4,TEXT)
-	_label("УПРАВЛЕНИЕ",Vector2(547,159),26,TEXT,true)
-	_guide_star(Vector2(1170,147),12,PINK)
-	_guide_star(Vector2(1149,138),5,CYAN)
+	var top:=PAUSE_GUIDE_RECT.position
+	_stage.draw_circle(top+Vector2(53,46),18,Color("#ffcbff"),true,-1,true)
+	_stage.draw_circle(top+Vector2(60,40),16,Color("#241937"),true,-1,true)
+	_guide_star(top+Vector2(62,43),9,Color("#fff3ad"))
+	_guide_star(top+Vector2(74,31),4,TEXT)
+	_label("УПРАВЛЕНИЕ",top+Vector2(96,57),26,TEXT,true)
+	_guide_star(top+Vector2(719,45),12,PINK)
+	_guide_star(top+Vector2(698,36),5,CYAN)
 
 func _guide_key(key: String, at: Vector2, tint: Color) -> void:
 	var width := PAUSE_KEY_WIDTH if key.length()>2 else 44
@@ -362,6 +368,14 @@ func _guide_key(key: String, at: Vector2, tint: Color) -> void:
 	var w := ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
 	_label(key,at+Vector2(round((width-w)/2.0),2),size_px,Color("#27163e"))
 
+# Rects returned here are the same geometry used by the painted menu;
+# validate row clearances at either native viewport scale.
+static func pause_card_rect(index:int)->Rect2:
+	return Rect2(PAUSE_GUIDE_RECT.position+PAUSE_CARD_ORIGIN+Vector2((index%2)*PAUSE_CARD_STEP.x,floori(index/2.0)*PAUSE_CARD_STEP.y),PAUSE_CARD_SIZE)
+
+static func pause_row_anchor(card_index:int,row_index:int)->Vector2:
+	return pause_card_rect(card_index).position+PAUSE_ROW_ORIGIN+Vector2(0,row_index*PAUSE_ROW_STEP)
+
 func _paint_pause_guide() -> void:
 	_guide_header()
 	var actions := {}
@@ -370,8 +384,9 @@ func _paint_pause_guide() -> void:
 	for i in GUIDE_GROUPS.size():
 		var group: Array = GUIDE_GROUPS[i]
 		var tint := Color(group[1])
-		var origin := PAUSE_GUIDE_RECT.position+Vector2(19+(i%2)*373,86+floori(i/2.0)*201)
-		var card := _step(Rect2(origin,Vector2(360,190)),12)
+		var card_rect:=pause_card_rect(i)
+		var origin:=card_rect.position
+		var card:=_step(card_rect,12)
 		_stage.draw_colored_polygon(card,Color("#302146"))
 		_outline(card,Color("#624c79"),1)
 		_guide_star(origin+Vector2(26,28),10,tint)
@@ -379,6 +394,6 @@ func _paint_pause_guide() -> void:
 		for j in group[2].size():
 			var binding = group[2][j]
 			var key: String = binding if binding is String else Controls.key_name(binding)
-			var at := origin+Vector2(16,55+j*30)
+			var at:=pause_row_anchor(i,j)
 			_guide_key(key,at,tint)
 			_label(actions[key],at+Vector2(PAUSE_KEY_WIDTH+13,6),PAUSE_GUIDE_FONT_SIZE)

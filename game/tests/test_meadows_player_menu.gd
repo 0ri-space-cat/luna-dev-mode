@@ -24,6 +24,9 @@ func _key(k: Key) -> void:
 	await process_frame
 
 func _run() -> void:
+	if OS.get_environment("LUNA_MODULE_VIEWPORT") in ["1024","1280"]:
+		root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
+	if OS.get_environment("LUNA_MODULE_FPS")=="30":Engine.physics_ticks_per_second=30
 	var guide := Controls.guide()
 	var by_key:Dictionary={}
 	for row in guide:by_key[row[0]]=row[1]
@@ -71,6 +74,30 @@ func _run() -> void:
 			assert(actions[i].position.x > actions[i-1].position.x)
 			assert(actions[i].position.y > actions[i-1].position.y)
 	var guide_font := ThemeDB.fallback_font
+	var panel:Rect2=pause.PAUSE_GUIDE_RECT
+	assert(Rect2(Vector2.ZERO,Vector2(1280,720)).encloses(panel) and panel.size.y>=560.)
+	var cards:Array[Rect2]=[]
+	for i in pause.GUIDE_GROUPS.size():
+		var card:Rect2=pause.pause_card_rect(i)
+		cards.append(card)
+		assert(panel.grow(-14.).encloses(card),str(card))
+		var first:Vector2=pause.pause_row_anchor(i,0)
+		assert(first.y-16.-card.position.y-34.>=10.)
+		var last:int=pause.GUIDE_GROUPS[i][2].size()-1
+		assert(card.end.y-(pause.pause_row_anchor(i,last).y+13.)>=14.)
+		for j in range(1,last+1):
+			assert(pause.pause_row_anchor(i,j).y-16.-(pause.pause_row_anchor(i,j-1).y+13.)>=5.)
+		for binding in pause.GUIDE_GROUPS[i][2]:
+			var key:String=binding if binding is String else Controls.key_name(binding)
+			var text_width:=guide_font.get_string_size(by_key[key],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x
+			assert(card.size.x-(pause.PAUSE_ROW_ORIGIN.x+pause.PAUSE_KEY_WIDTH+13+text_width)>=12.,str([key,text_width]))
+	assert(cards[1].position.x-cards[0].end.x>=18.)
+	assert(cards[2].position.y-cards[0].end.y>=16.)
+	# Verify the actual scale/translation fit of the pause stage at the
+	# viewport used by this real session, not a separately drawn mockup.
+	var stage:Control=pause._stage
+	var scaled:=Rect2(stage.position+panel.position*stage.scale,panel.size*stage.scale)
+	assert(Rect2(Vector2.ZERO,pause.size).encloses(scaled),str([pause.size,scaled]))
 	for entry in guide:
 		assert(guide_font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_KEY_WIDTH)
 		assert(guide_font.get_string_size(entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_COLUMN_WIDTH-pause.PAUSE_KEY_WIDTH-11)
@@ -94,5 +121,5 @@ func _run() -> void:
 	await _key(KEY_ENTER)
 	await _frames(3)
 	assert(not paused and current_scene.scene_file_path == TITLE)
-	print("PASS title, keyboard focus, pause isolation, map hotkey, resume and confirmed exit")
+	print("PASS title, pause card air, actual stage fit, keyboard focus, pause isolation, map, resume and exit ",root.size)
 	quit()
