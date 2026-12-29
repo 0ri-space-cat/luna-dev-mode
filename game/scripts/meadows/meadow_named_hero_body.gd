@@ -2,9 +2,12 @@ extends "res://scripts/skeleton/entity_body_2d.gd"
 ## Independent, reproducible casual walking, not a synchronized fauna route.
 ## Ordinary forces, social/spatial overrides, walls and support remain real.
 const WALK_MOD:=2147483647
+const WARNING_SECONDS:=1.65
 var walk_rng:=0
 var walk_remaining:=0.
 var walk_heading:=Vector2.ZERO
+var hack_warning_remaining:=0.
+var hack_warning_face:=Vector2.ZERO
 # Derived from the world encounter reservation, never a saved AI parameter.
 var meeting_goal:=Vector2.INF
 var meeting_face:=Vector2.ZERO
@@ -33,7 +36,7 @@ func _ordinary_wander_available()->bool:
 	return get_parameter("behavior_mode")=="WANDER" and get_parameter("luna_relation")=="NEUTRAL" and not magic_illusion_target.is_finite() and sensed_angel()==null and not _uses_alchemy_social_motion() and not autonomous_destination.is_finite() and not profile_interest.is_finite() and not music_interest.is_finite() and not ambient_destination.is_finite() and _social_directive().is_empty()
 
 func meeting_available(ground_required:=true)->bool:
-	return _can_act() and (motion.grounded or not ground_required) and not is_attached() and not has_passenger() and not ghost_phased and not squeeze_jammed() and root_remaining<=0. and sink_remaining<=0. and not has_meta(&"temporal_discrete") and not has_meta(&"strong_hug_calm") and companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source")=="NONE" and movement_multiplier()>0. and _is_dry(position,motion.elevation) and not (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)) and _ordinary_wander_available()
+	return hack_warning_remaining<=0. and _can_act() and (motion.grounded or not ground_required) and not is_attached() and not has_passenger() and not ghost_phased and not squeeze_jammed() and root_remaining<=0. and sink_remaining<=0. and not has_meta(&"temporal_discrete") and not has_meta(&"strong_hug_calm") and companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source")=="NONE" and movement_multiplier()>0. and _is_dry(position,motion.elevation) and not (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)) and _ordinary_wander_available()
 
 
 func _ready()->void:
@@ -47,10 +50,14 @@ func _roll()->float:
 	return float(walk_rng)/float(WALK_MOD)
 
 func walk_snapshot()->Dictionary:
-	return {"rng":walk_rng,"remaining":walk_remaining,"heading":[walk_heading.x,walk_heading.y]}
+	var state:Dictionary={"rng":walk_rng,"remaining":walk_remaining,"heading":[walk_heading.x,walk_heading.y]}
+	if hack_warning_remaining>0.:
+		state.warning={"remaining":hack_warning_remaining,"face":[hack_warning_face.x,hack_warning_face.y]}
+	return state
 
 static func valid_walk(state:Variant)->bool:
-	if not state is Dictionary or state.size()!=3:return false
+	if not state is Dictionary or state.size() not in [3,4]:return false
+	if state.size()==4 and not state.has("warning"):return false
 	var r:Variant=state.get("rng")
 	var t:Variant=state.get("remaining")
 	var h:Variant=state.get("heading")
@@ -60,14 +67,48 @@ static func valid_walk(state:Variant)->bool:
 	for x:Variant in h:
 		if not (x is int or x is float) or not is_finite(float(x)):return false
 	var dir:=Vector2(h[0],h[1])
-	return dir.is_zero_approx() or absf(dir.length()-1.)<.001
+	if not dir.is_zero_approx() and absf(dir.length()-1.)>=.001:return false
+	if state.has("warning"):
+		var warning:Variant=state.warning
+		if not warning is Dictionary or warning.size()!=2:return false
+		var timer:Variant=warning.get("remaining")
+		var face:Variant=warning.get("face")
+		if not (timer is int or timer is float) or not is_finite(float(timer)) or timer<=0. or timer>WARNING_SECONDS:return false
+		if not face is Array or face.size()!=2:return false
+		for x:Variant in face:
+			if not (x is int or x is float) or not is_finite(float(x)):return false
+		if absf(Vector2(face[0],face[1]).length()-1.)>=.001:return false
+	return true
 
 func load_walk(state:Variant)->bool:
 	if not valid_walk(state):return false
 	walk_rng=int(state.rng)
 	walk_remaining=float(state.remaining)
 	walk_heading=Vector2(state.heading[0],state.heading[1])
+	hack_warning_remaining=0.
+	hack_warning_face=Vector2.ZERO
+	if state.has("warning"):
+		if record.category not in ["hero_yuki","hero_oni"]:return false
+		hack_warning_remaining=float(state.warning.remaining)
+		hack_warning_face=Vector2(state.warning.face[0],state.warning.face[1])
 	return true
+
+func begin_hack_warning(source:Vector2)->bool:
+	if record.category not in ["hero_yuki","hero_oni"] or not _can_act() or not motion.grounded or is_attached() or not _ordinary_wander_available():return false
+	var toward:=source-position
+	hack_warning_face=toward.normalized() if not toward.is_zero_approx() else Vector2.DOWN
+	hack_warning_remaining=WARNING_SECONDS
+	clear_meeting_drive()
+	return true
+
+func _step_world_motion(delta:float)->void:
+	if hack_warning_remaining>0.:
+		if not _can_act() or not motion.grounded or is_attached() or not get_parameter("ai_enabled") or get_parameter("control_source")!="NONE" or not _ordinary_wander_available():
+			hack_warning_remaining=0.
+		else:
+			hack_warning_remaining=maxf(0.,hack_warning_remaining-delta)
+		if hack_warning_remaining<=0.:hack_warning_face=Vector2.ZERO
+	super._step_world_motion(delta)
 
 # Same 1.45 sprint ratio already used by the ordinary entity integrator.
 # Only this temporary autonomous meeting drive is boosted; hacked attributes
@@ -88,7 +129,7 @@ func _wander_on_support(delta:float)->Vector2:
 	if not motion.grounded or is_attached():return Vector2.ZERO
 	if not _ordinary_wander_available():
 		return super._wander_on_support(delta)
-	if meeting_hold:return Vector2.ZERO
+	if hack_warning_remaining>0. or meeting_hold:return Vector2.ZERO
 	if meeting_goal.is_finite():
 		var offset:=meeting_goal-position
 		if offset.length()<=.5:return Vector2.ZERO

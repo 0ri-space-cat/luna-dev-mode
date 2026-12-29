@@ -87,6 +87,8 @@ var _slot_tabs: Array[String] = []
 var _tab_tiles: Dictionary = {}
 var _scroll: ScrollContainer
 var _comment_panel: Panel
+var _detached_reaction:Panel
+var _detached_fade:Tween
 var _comment_face: TextureRect
 var _comment_name: Label
 var _comment_line: Label
@@ -224,6 +226,7 @@ static func editable_tabs(source: Dictionary) -> Dictionary:
 
 
 func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: Vector2) -> void:
+	_clear_detached_reaction()
 	echo_hue = float(spec.get("rift_echo_hue",-1.0)) if bool(spec.get("rift_preview",false)) else -1.0
 	_echo_matte = ECHO_MATTE.get(echo_hue,Color.from_hsv(echo_hue,.43,.72)) if echo_hue>=0.0 else Color("#9783c1")
 	for chrome_material:ShaderMaterial in [_footer_material,_tab_material,_echo_detail_material]:
@@ -963,6 +966,38 @@ func show_named_reaction(speaker:String,portrait:Texture2D,line:String)->void:
 	var rect:=get_global_rect()
 	var anchor:=Rect2(rect.end-Vector2(70.,30.)*scale,Vector2(70.,30.)*scale)
 	_present_comment(anchor,speaker,portrait,line)
+
+# A simulation-aware character can dismiss the actual editor but finish
+# their existing line. The card is just a noninteractive HUD sibling,
+# not a second editor, pause, warning modal, or saved world state.
+func show_detached_named_reaction(speaker:String,portrait:Texture2D,line:String)->void:
+	_clear_detached_reaction()
+	show_named_reaction(speaker,portrait,line)
+	var origin:=_comment_panel.get_global_rect().position
+	var size_scale:=scale
+	_detached_reaction=_comment_panel.duplicate(0) as Panel
+	get_parent().add_child(_detached_reaction)
+	_detached_reaction.global_position=origin
+	_detached_reaction.scale=size_scale
+	_detached_reaction.modulate.a=0.
+	_detached_reaction.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child:Node in _detached_reaction.get_children():
+		if child is Control:child.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_detached_reaction.show()
+	_detached_fade=create_tween()
+	_detached_fade.tween_property(_detached_reaction,"modulate:a",1.,.12)
+	_detached_fade.tween_interval(2.65)
+	_detached_fade.tween_property(_detached_reaction,"modulate:a",0.,.20)
+	_detached_fade.tween_callback(_clear_detached_reaction)
+
+func _clear_detached_reaction()->void:
+	if is_instance_valid(_detached_fade):
+		_detached_fade.kill()
+		_detached_fade=null
+	if is_instance_valid(_detached_reaction):
+		_detached_reaction.hide()
+		_detached_reaction.queue_free()
+		_detached_reaction=null
 
 func _present_comment(anchor:Rect2,speaker:String,portrait:Texture2D,line:String)->void:
 	var bounds := _comment_bounds(anchor, get_global_rect(), get_viewport_rect().size,

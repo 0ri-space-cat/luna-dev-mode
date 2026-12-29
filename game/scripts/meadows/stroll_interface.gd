@@ -5353,7 +5353,12 @@ func _delete_wand_fauna(id: String) -> void:
 		return
 	if body is NamedHeroBody:
 		var key:=NamedHeroes.key_for(body.record.category)
-		editor.show_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
+		if key in ["oni","yuki"]:
+			editor.show_detached_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
+			close_target()
+			body.begin_hack_warning(actor.position)
+		else:
+			editor.show_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
 		return
 	close_target()
 	_ambient_patrols.erase(id)
@@ -5515,7 +5520,9 @@ func restore_meadow_profile(data: Dictionary) -> bool:
 	if not player_is_present() or passenger_routes.active() or blind_passages.busy() or montage_seams.busy():return false
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	var ok:=MeadowProfile.restore(self,data)
-	if ok:world_history.reset()
+	if ok:
+		editor._clear_detached_reaction()
+		world_history.reset()
 	return ok
 
 func _save_from_menu() -> void:

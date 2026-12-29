@@ -56,6 +56,11 @@ func _physics_process(_dt:float)->void:
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	set_encounter_eye(0,0.)
+	if _body.hack_warning_remaining>0. and _body.motion.grounded and _body._can_act():
+		var look:Vector2=_body.hack_warning_face
+		if present_hack_warning(look,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
+		step(Vector2.ZERO,look,true,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))
+		return
 	# The sprint is a true physical movement with its own illustrated cels.
 	# Choose the gait from remaining route distance so a saved run resumes
 	# on the same step. If a body is blocked, stop showing footfalls.

@@ -142,6 +142,21 @@ func present_named_encounter(action:String,mirror:bool,elevation:float,body_size
 	_state_is_walk=false
 	return _render_frame(frame,mirror,elevation,body_size,squeeze,-1,false)
 
+# Independent full warning cels, with direction-specific original world
+# units and the exact registered pivot. Never turn a front face backwards.
+func present_hack_warning(direction:Vector2,elevation:float,body_size:float,squeeze:float)->bool:
+	if hero_key not in ["oni","yuki"] or direction.is_zero_approx():return false
+	var face:="east" if absf(direction.x)>=absf(direction.y) else ("south" if direction.y>=0. else "north")
+	if face=="north":return false
+	var mirror:=face=="east" and direction.x<0.
+	var rect:Array=[0,0,440,512] if hero_key=="yuki" else [0,0,440,743]
+	var pivot:Array=[220,486] if hero_key=="yuki" else [200,711]
+	var frame:Dictionary={"file":hero_key+"/warning/"+face+".webp","rect":rect,"pivot":pivot,"unit":float(_hero.views[face].idle.unit)}
+	facing=&"west" if mirror else StringName(face)
+	gait_distance=0.
+	_state_is_walk=false
+	return _render_frame(frame,mirror,elevation,body_size,squeeze,-1,false)
+
 func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:float,squeeze:float,slot:int,walking:bool)->bool:
 	var tex:=_atlas(frame.file)
 	if tex==null:
