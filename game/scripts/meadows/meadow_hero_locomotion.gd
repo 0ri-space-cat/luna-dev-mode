@@ -22,6 +22,8 @@ var _last_displayed:Dictionary={}
 var _state_is_walk:=false
 var _state_is_run:=false
 var _air_seen:=false
+var _hold_bank:Dictionary={}
+var _holding:=false
 var _landing_remaining:=0.
 const CHIBI_LANDING_SECONDS:=.12
 const CHIBI_RUN_STRIDE_FACTOR:=1.48
@@ -74,6 +76,8 @@ func configure(key:String)->bool:
 	_state_is_walk=false
 	_state_is_run=false
 	_air_seen=false
+	_hold_bank.clear()
+	_holding=false
 	_landing_remaining=0.
 	if not _read_registry() or not _registry.has(hero_key):return false
 	var bank:Variant=_registry[hero_key]
@@ -84,6 +88,9 @@ func configure(key:String)->bool:
 		for frame:Variant in view.walk:
 			if not _frame_valid(frame):return false
 	_hero=bank.duplicate(true)
+	if hero_key=="chibi":
+		var held:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"chibi/hold/manifest.json"))
+		if held is Dictionary and held.get("schema")==1 and held.get("frames") is Dictionary:_hold_bank=held.frames
 	return _present(false,0.,1.,1.)
 
 func _atlas(path:String)->Texture2D:
@@ -106,12 +113,13 @@ func _walking_slot(phase:float,count:int)->int:
 		return 0 if phase<.18/.76 else (1 if phase<.5 else (2 if phase<.56/.76 else 3))
 	return mini(floori(phase*count),count-1)
 
-func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false)->bool:
+func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false)->bool:
 	# Input is only a facing hint when there is no walk. A shove, teleport,
 	# frozen body or a blocked wall does not accumulate a fictional stride.
 	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:
 		_sprite.hide()
 		return false
+	_holding=holding and hero_key=="chibi"
 	var distance:=actual_delta.length()
 	var directed:=voluntary_intent.length_squared()>.002
 	var moving:=grounded and directed and distance>.002 and distance<=MAX_FRAME_DISTANCE*maxf(1.,body_size) and actual_delta.dot(voluntary_intent)>0.
@@ -160,6 +168,7 @@ func _present_chibi_jump(phase:String,elevation:float,body_size:float,squeeze:fl
 	_state_is_walk=false
 	_state_is_run=false
 	gait_distance=0.
+	if _holding and phase=="air":frame=_hold_frame(canonical,"air",frame)
 	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,-1,false)
 
 func _present_chibi_run(elevation:float,body_size:float,squeeze:float)->bool:
@@ -179,7 +188,13 @@ func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 	if walking:
 		slot=_walking_slot(gait_distance/float(_hero.stride_world),view.walk.size())
 		frame=view.walk[slot]
+	if _holding:frame=_hold_frame(canonical,"walk-"+str(slot) if walking else "idle",frame)
 	return _render_frame(frame,mirrored,elevation,body_size,squeeze,slot,walking)
+
+func _hold_frame(canonical:StringName,phase:String,base:Dictionary)->Dictionary:
+	var frame:Variant=_hold_bank.get(String(canonical)+"/"+phase)
+	if frame is Dictionary and frame.get("file","").begins_with("chibi/hold/") and frame.get("grip") is Array and frame.grip.size()==2 and ResourceLoader.exists(ROOT+frame.file):return frame
+	return base
 
 # A genuinely illustrated action cel shares exactly the normal atlas sampling
 # and registered foot. It may never change the body's pose/position/size.
@@ -245,7 +260,15 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 	_sprite.show()
 	active_cel=slot
 	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"base_unit":float(frame.unit),"mirror":mirrored,"walking":walking}
+	if frame.get("grip") is Array:
+		var grip:=Vector2(frame.grip[0],frame.grip[1])
+		if mirrored:grip.x=rect.size.x-grip.x
+		_last_displayed["grip"]=grip
 	return true
+
+func registered_grip()->Vector2:
+	if not _sprite.visible or not _last_displayed.has("grip"):return Vector2.INF
+	return _sprite.transform*Vector2(_last_displayed.grip)
 
 func registered_foot()->Vector2:
 	return _sprite.transform*Vector2(_last_displayed.get("anchor",Vector2.ZERO)) if _sprite.visible else Vector2.INF

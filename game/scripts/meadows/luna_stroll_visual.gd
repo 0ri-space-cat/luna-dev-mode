@@ -126,6 +126,7 @@ var _luna_sprite := Sprite2D.new()
 const ProfileLocomotion=preload("res://scripts/meadows/meadow_hero_locomotion.gd")
 var _profile_visual:=ProfileLocomotion.new()
 var _profile_key:="LUNA"
+var profile_holding:=false
 # All physical visual consumers use the actually drawn sprite. The original
 # Luna renderer remains private and is never shown under another profile.
 var _sprite:Sprite2D:
@@ -390,7 +391,7 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 	# The direction tracks even at rest, but a facing hint is not motion.
 	_profile_visual.facing=direction
 	var elapsed:=get_physics_process_delta_time()*body.motion_time_scale()
-	_profile_visual.step(traveled,intent,body.motion.grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running)
+	_profile_visual.step(traveled,intent,body.motion.grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding)
 	visual_state="jump" if not body.motion.grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle"))
 	_luna_sprite.hide()
 	queue_redraw()
@@ -981,20 +982,21 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 
 
 func has_hand_grip() -> bool:
-	if _profile_key!="LUNA":return false # profile-specific grip cels have not passed acceptance yet
+	if _profile_key!="LUNA":return _profile_visual.registered_grip().is_finite()
 	# A comic swat has its own registered anatomical grip, not a guess
 	# from a distant idle cell. Other nonlocomotion artwork remains separate.
 	return (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_luna_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
 
 
 func present_handheld_idle(elevation: float) -> void:
+	if _profile_key!="LUNA":return
 	if has_hand_grip() and visual_state == "idle" and _hand_frame < 0 and direction in [&"south",&"south_east"] and not eyes_closed:
 		_clear_lenses()
 		_open_palm(elevation,0.0)
 
 
 func right_hand_grip() -> Vector2:
-	if _profile_key!="LUNA":return Vector2.INF
+	if _profile_key!="LUNA":return _profile_visual.registered_grip()
 	if visual_state=="hack_recoil" and _recoil_grip.is_finite():return _luna_sprite.transform*_recoil_grip
 	if visual_state=="jump" and _jump_grip.is_finite():return _luna_sprite.transform*_jump_grip
 	if visual_state=="nudge" and _nudge_grip.is_finite():return _luna_sprite.transform*_nudge_grip

@@ -218,12 +218,13 @@ func _present_equipped_art() -> Vector2:
 	var side := -1.0 if left else 1.0
 	var grip: Vector2 = Vector2(side*22.0,-60.0*moon.body_squeeze_ratio)*actor.body_size - Vector2(0,actor.motion.elevation)
 	var id: String = hud.active_tool()
-	var show_item: bool = (active_character_key()=="LUNA" or moon.has_hand_grip()) and id in ToolShowcase.GROUND_EDGE and tool_is_carried(id) and not actor.stowed \
+	var profile_wand:=id=="wand" and active_character_key()!="LUNA" and moon.has_hand_grip()
+	var show_item: bool = (active_character_key()=="LUNA" or moon.has_hand_grip()) and (id in ToolShowcase.GROUND_EDGE or profile_wand) and tool_is_carried(id) and not actor.stowed \
 		and not actor.has_passenger() and not Knockdown.active(actor) and _drag_id.is_empty() \
 		and not (id=="flute" and is_instance_valid(flute) and flute.playing) and fire.clock<0.0
 	_equipped_art.visible = show_item
 	if show_item:
-		var art := ToolShowcase.visual(id)
+		var art:Texture2D = WAND_GROUND_ART if profile_wand else ToolShowcase.visual(id)
 		_equipped_art.rotation = 0.0
 		_equipped_art.offset = Vector2.ZERO
 		_equipped_art.texture = HandArt.sampling_texture(art)
@@ -234,12 +235,18 @@ func _present_equipped_art() -> Vector2:
 			elif id == "remote":
 				_equipped_art.hide()
 				return moon.get_global_transform_with_canvas()*grip
-			var edge := clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
+			var edge := 56. if profile_wand else clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
 			var size: float = moon.body_visual_size if tracked else actor.body_size
 			_equipped_art.scale = Vector2.ONE*size*edge/maxf(art.get_width(),art.get_height())
 			_equipped_art.position = grip
 			_equipped_art.show_behind_parent = moon.direction == &"north"
-			if id == "remote":
+			if profile_wand:
+				var turn_left:=moon.direction in [&"south",&"south_east",&"west",&"south_west",&"north_west"]
+				_equipped_art.flip_h=turn_left
+				var handle:=Vector2(.20,.77)
+				if turn_left:handle.x=1.-handle.x
+				_equipped_art.position=grip-(handle-Vector2(.5,.5))*art.get_size()*_equipped_art.scale
+			elif id == "remote":
 				# Grip the base, leaving the dial clear of the fingers. The right
 				# hand is on screen left in front views, screen right from behind.
 				var palm := moon.handheld_on_palm()
@@ -1204,6 +1211,8 @@ func _physics_process(dt: float) -> void:
 	_landing_jump_until = -1
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
+	var held_id:String=hud.active_tool()
+	moon.profile_holding=active_character_key()!="LUNA" and (held_id=="wand" or held_id in ToolShowcase.GROUND_EDGE) and tool_is_carried(held_id) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and not Knockdown.active(actor)
 	wand_projection.tick_phantom(dt)
 	blind_passages.tick()
 	montage_seams.tick(dt)

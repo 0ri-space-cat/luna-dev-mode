@@ -100,7 +100,12 @@ func _test():
 	assert(w.active_character_key()=="LUNA_CHIBI" and w.actor==identity and w.entities.count_live()==count)
 	assert(w.actor.position==original_pos and is_equal_approx(w.actor.body_size,original_size))
 	assert(w.backpack.items==objects and w.projection.snapshot()==wand and w.magic.slots==loadout)
-	assert(art().contains("hero_locomotion/chibi/idle.webp") and w.moon._sprite.is_visible_in_tree() and not w.moon._luna_sprite.visible)
+	await ticks(2)
+	assert(art().contains("/chibi/hold/") and art().ends_with("-idle.webp") and w.moon._sprite.is_visible_in_tree() and not w.moon._luna_sprite.visible,art())
+	w._present_equipped_art()
+	assert(w.moon.has_hand_grip() and w._equipped_art.visible and w._equipped_art.texture!=null,str([w.moon.has_hand_grip(),w._equipped_art.visible,w.hud.active_tool(),w.fire.clock,w.actor.stowed,w.actor.has_passenger(),w._drag_id,w.moon._profile_visual._last_displayed]))
+	var grip:Vector2=w.moon.right_hand_grip()
+	assert(grip.is_finite() and grip.y<0.)
 	assert(w.hud._portrait.resource_path.ends_with("portrait-chibi-illustrated.png"))
 	assert(not w._casting_allowed() and not w.request_cast_at(w.luna_screen()+Vector2(70,0)) and not w._select_spell_slot(1))
 	assert(w.hud.hit(w.hud.spell_center(0)).is_empty())
@@ -110,7 +115,7 @@ func _test():
 	var before:Vector2=w.actor.position
 	w.set_test_input(Vector2.RIGHT)
 	await ticks(ceili(hz*.3))
-	assert(w.actor.position.distance_to(before)>4. and art().contains("/chibi/walk-"),art())
+	assert(w.actor.position.distance_to(before)>4. and art().contains("/chibi/hold/") and art().contains("-walk-") and w.moon.has_hand_grip(),art())
 	w.set_test_input(Vector2.ZERO)
 	tap(KEY_SPACE)
 	var airborne:=false
@@ -118,14 +123,14 @@ func _test():
 		await physics_frame
 		await process_frame
 		if not w.actor.motion.grounded:
-			assert(art().contains("/chibi/jump/") and art().ends_with("-air.webp"),art())
+			assert(art().contains("/chibi/hold/") and art().ends_with("-air.webp") and w.moon.has_hand_grip(),art())
 			airborne=true;break
 	assert(airborne)
 	for i in hz*4:
 		await physics_frame
 		if w.actor.motion.grounded:break
 	await ticks(ceili(hz*.25))
-	assert(w.actor.motion.grounded and art().contains("/chibi/idle.webp"))
+	assert(w.actor.motion.grounded and art().contains("/chibi/hold/") and art().ends_with("-idle.webp"))
 	var snapshot:Dictionary=JSON.parse_string(JSON.stringify(Profile.make(w),"",true,true))
 	assert(snapshot.hero_profile=="LUNA_CHIBI" and w.save_meadow_profile())
 	var invalid:=snapshot.duplicate(true)
@@ -140,14 +145,14 @@ func _test():
 	assert(w.backpack.items==objects and w.magic.slots==loadout)
 	assert(w.restore_meadow_profile(snapshot))
 	await ticks(2)
-	assert(w.active_character_key()=="LUNA_CHIBI" and art().contains("/chibi/idle.webp"))
+	assert(w.active_character_key()=="LUNA_CHIBI" and art().contains("/chibi/hold/") and art().ends_with("-idle.webp"))
 	# A real hosted reload keeps the isolated fixture authorization, not a
 	# global flag or a new ordinary save. The visual key persists on disk.
 	assert(Profile.load_scene(w,host.profile_path))
 	host=current_scene
 	w=host.world
 	await ticks(3)
-	assert(w.qa_profile_enabled and w.active_character_key()=="LUNA_CHIBI" and art().contains("/chibi/idle.webp"))
+	assert(w.qa_profile_enabled and w.active_character_key()=="LUNA_CHIBI" and art().contains("/chibi/hold/") and art().ends_with("-idle.webp"))
 	# The shared historical snapshot must carry the profile too. Take a
 	# checkpoint with Chibi, then choose Luna and perform the ordinary time
 	# button's forward/rewind transaction through genuine input.
