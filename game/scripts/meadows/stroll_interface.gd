@@ -69,6 +69,8 @@ var bridge_hesitation:=preload("res://scripts/meadows/meadow_bridge_hesitation.g
 @export var authored_observation_surfaces:Array[Dictionary]=[]
 const ObservationGates=preload("res://scripts/meadows/meadow_observation_gates.gd")
 var observation_gates:=ObservationGates.new()
+const BlindPassages=preload("res://scripts/meadows/meadow_blind_passages.gd")
+var blind_passages:=BlindPassages.new()
 ## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE/PLAYER_ABSENT).
 @export var authored_observation_gates:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
@@ -305,6 +307,7 @@ const EYE_MIN_RADIUS := .18
 const EYE_MAX_RADIUS := .27
 var observer := ObserverQuery.new()
 var _eye_filter := ColorRect.new()
+var _blindout := ColorRect.new()
 var _eye_clock := 0.0
 var _eyes_held := false
 var _eye_ui_filter := ColorRect.new()
@@ -444,6 +447,11 @@ func _ready() -> void:
 	mat.shader=HudFX
 	_fx.material=mat
 	screen_layer.add_child(_fx)
+	_blindout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_blindout.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_blindout.color=Color(.012,.012,.014,1.)
+	_blindout.hide()
+	screen_layer.add_child(_blindout)
 	_fx.hide()
 	var glass_layer := CanvasLayer.new()
 	glass_layer.layer = 4 # Above world art, below hack effects and HUD.
@@ -637,6 +645,7 @@ func _ready() -> void:
 		if not observation_surfaces.register_spec(spec):push_error("Invalid authored observation surface: %s"%spec.get("id",""))
 	observation_surfaces.sync(false)
 	world_clock.minute_changed.connect(_calendar_minute_changed)
+	blind_passages.setup(self)
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
@@ -1049,6 +1058,7 @@ func _physics_process(dt: float) -> void:
 	_landing_jump_until = -1
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
+	blind_passages.tick()
 	if is_instance_valid(black_void) and black_void.active:
 		actor.environmental_wind=Vector3.ZERO
 		black_void.tick(dt)
@@ -1663,9 +1673,11 @@ func _sync_observation_surfaces()->void:
 	observation_surfaces.sync()
 
 
-func set_luna_eyes(open: bool) -> void:
+func set_luna_eyes(open: bool,notify_trial:=true) -> void:
+	var was_open:=observer.luna_eyes_open
 	observer.luna_eyes_open = open
 	moon.eyes_closed = not open
+	if notify_trial and open and not was_open:blind_passages.eyes_opened()
 
 
 func _begin_eye_hold() -> void:
@@ -1688,9 +1700,9 @@ func _update_eye_focus(dt: float) -> void:
 	var goal := 0.0 if observer.luna_eyes_open else 1.0
 	_eye_clock = move_toward(_eye_clock, goal, dt / EYE_TRANSITION_SECONDS)
 	_eye_filter.visible = _eye_clock > 0.0
-	_eye_ui_filter.visible = _eye_filter.visible
+	_eye_ui_filter.visible = _eye_filter.visible or _blindout.visible
 	_eye_ui_buffer.visible = _eye_ui_filter.visible
-	_eye_ui_filter.material.set_shader_parameter(&"amount", smoothstep(0.0, .62, _eye_clock))
+	_eye_ui_filter.material.set_shader_parameter(&"amount", 1.0 if _blindout.visible else smoothstep(0.0, .62, _eye_clock))
 	_world_to_eye_buffer.visible = _underside_figure_active and _eye_filter.visible
 	_eye_to_hack_buffer.visible = (_eye_filter.visible or _underside_figure_active) and _fx.visible
 	if _eye_filter.visible:
@@ -1707,6 +1719,10 @@ func _update_eye_focus(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if history_jump_pending or not is_instance_valid(actor):return
+	blind_passages.observe()
+	_blindout.visible=blind_passages.dark()
+	hud.set_blind_map_hidden(_blindout.visible)
+	if _blindout.visible and is_instance_valid(hud.location_banner):hud.location_banner.hide()
 	rift.present(dt)
 	if is_instance_valid(black_void) and black_void.active:return
 	if script_recovery.active:
@@ -1717,7 +1733,7 @@ func _process(dt: float) -> void:
 	if bag_traveler.active():return
 	# The editor runs on wall time; ambient world presentation must not.
 	var ambient_dt := dt if pause_world.mode.is_empty() else 0.0
-	if is_instance_valid(hud.location_banner) and is_instance_valid(actor):hud.location_banner.tick(self,ambient_dt)
+	if not _blindout.visible and is_instance_valid(hud.location_banner) and is_instance_valid(actor):hud.location_banner.tick(self,ambient_dt)
 	if is_instance_valid(superposition):
 		if superposition.escaping():return
 		if pause_world.mode.is_empty():superposition.present(dt)
@@ -1777,7 +1793,7 @@ func _process(dt: float) -> void:
 		utility_artifacts.portals.update_aim(_aim_pointer if _aim_pointer.is_finite() else get_viewport().get_mouse_position())
 		var luna_grip: Vector2 = _present_equipped_art()
 		var holding_portal := hud.active_tool() == "portal-gun" and tool_is_carried("portal-gun")
-		_portal_hint.present(holding_portal,utility_artifacts.portals._aim_active(),luna_grip,get_viewport_rect().size,dt)
+		_portal_hint.present(holding_portal and not _blindout.visible,utility_artifacts.portals._aim_active() and not _blindout.visible,luna_grip,get_viewport_rect().size,dt)
 	carry_interaction.present()
 	_sync_dark_music_inscriptions(ambient_dt)
 	if _tab_clock>=0.0:
@@ -2264,7 +2280,7 @@ func _input(event: InputEvent) -> void:
 			_clear_self_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 	swim_control.release_key(event)
-	if history_jump_pending:
+	if history_jump_pending or blind_passages.busy():
 		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(black_void) and black_void.route(event):
@@ -2574,6 +2590,11 @@ func _interaction_context(screen:Vector2)->String:
 	var tool:String=hud.active_tool()
 	var held:=tool_is_carried(tool)
 	if _selected_pocket():return "POCKET"
+	# A blind door is the physical interaction in reach even if another
+	# tool is equipped; a cursor cannot intentionally aim in total darkness.
+	if not actor.is_attached() and not actor.has_passenger():
+		var blind_gate:=_authored_gate_candidate() if not blind_passages.definitions.is_empty() else {}
+		if not blind_gate.is_empty() and blind_passages.owns_door(blind_gate.door):return "GATE"
 	if (actor.record.category!="player" or (tool=="stamp" and not actor.temporary_ability.is_empty())) and not module_runtime.directed.active_id(actor).is_empty():return "ABILITY"
 	var pointed:=screen.is_finite() and get_viewport_rect().has_point(screen) and hud.hit(screen).is_empty()
 	# Explicit self-contained tool action when one is equipped. Local
@@ -3399,7 +3420,7 @@ func _event_key(event: InputEventKey) -> Key:
 
 
 func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
-	if player_life.active():return
+	if player_life.active() or blind_passages.busy():return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():
 		var subject:=utility_artifacts.time_forward.subject
 		if is_instance_valid(subject) and movement.is_finite():
@@ -3427,7 +3448,7 @@ func player_is_present()->bool:
 
 
 func _can_use_scene_controls(allow_air: bool = false) -> bool:
-	if history_jump_pending:return false
+	if history_jump_pending or blind_passages.busy():return false
 	if is_instance_valid(black_void) and black_void.active:return false
 	if is_instance_valid(utility_artifacts) and utility_artifacts.time_forward.active():return false
 	if is_instance_valid(ancient_console) and ancient_console.visible:return false
@@ -3476,7 +3497,7 @@ func _use_authored_spatial_gate()->bool:
 		return preload("res://scripts/meadows/meadow_travel.gd").use_attached_gate(self)
 	if not _can_use_scene_controls() or hud.bag_open or not _drag_id.is_empty():return false
 	var gate:=_authored_gate_candidate()
-	if gate.is_empty():return false
+	if gate.is_empty() or not blind_passages.gate_allowed(gate.door):return false
 	var height:float=actor.motion.elevation
 	# Reach the actual threshold by a continuous physical support. A
 	# nearby opening across a gap, through a wall or one floor above
@@ -5017,7 +5038,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
-	if script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
+	if blind_passages.busy() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false

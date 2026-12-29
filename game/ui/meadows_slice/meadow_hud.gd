@@ -169,6 +169,7 @@ var map_visible := true:
 		if _diary_art.is_inside_tree():
 			_layout_diary()
 		queue_redraw()
+var blind_map_hidden := false
 var map_large := false
 var _world_map := WORLD_MAP.new()
 var _map_player_icon := TextureRect.new()
@@ -411,7 +412,18 @@ func update_pointer_feedback(point: Vector2, enabled: bool, dt: float) -> void:
 	queue_redraw()
 
 
+func set_blind_map_hidden(hidden:bool)->void:
+	if blind_map_hidden==hidden:return
+	blind_map_hidden=hidden
+	if hidden and map_large:toggle_world_map()
+	if is_instance_valid(owner_view):owner_view.map_drag.cancel()
+	if hidden:_map_player_icon.hide()
+	else:refresh_map_player()
+	if _diary_art.is_inside_tree():_layout_diary()
+	queue_redraw()
+
 func toggle_world_map() -> void:
+	if not map_large and (blind_map_hidden or (is_instance_valid(owner_view) and owner_view.blind_passages.dark())):return
 	if is_instance_valid(owner_view):owner_view.map_drag.cancel()
 	map_large = not map_large
 	_world_map.visible = map_large
@@ -446,7 +458,7 @@ func clock_rect() -> Rect2:
 	var k := vitals_scale(get_viewport_rect().size)
 	var map := map_rect()
 	var size_px := CLOCK_SIZE * k
-	var top := map.end.y + 7.0 * k if map_visible else 12.0 * k
+	var top := map.end.y + 7.0 * k if map_visible and not blind_map_hidden else 12.0 * k
 	return Rect2(Vector2(map.get_center().x - size_px.x * .5, top), size_px)
 
 func diary_rect() -> Rect2:
@@ -498,7 +510,7 @@ func map_screen_point(world: Vector2) -> Vector2:
 # margins cannot become hidden teleport addresses.
 func minimap_world_at(point:Vector2)->Vector2:
 	var r:=map_rect()
-	if not map_visible or not r.has_point(point):return Vector2.INF
+	if not map_visible or blind_map_hidden or not r.has_point(point):return Vector2.INF
 	var uv:=(point-r.position)/r.size
 	var local:=_local_polygon_region()
 	var area:=LAKE_MAP_AREA if map_is_lake() or not local.is_empty() else MAP_CLEARING
@@ -628,7 +640,7 @@ func hit(point: Vector2) -> String:
 		if vital_row_rect(i).has_point(q):return ["HEALTH","MANA","STAMINA"][i]
 	if clock_rect().has_point(point):return "CLOCK"
 	if diary_rect().has_point(point):return "LUNA_DIARY"
-	if map_visible and map_rect().has_point(point):return "MINIMAP"
+	if map_visible and not blind_map_hidden and map_rect().has_point(point):return "MINIMAP"
 	if bag_rect().has_point(p):return "BACKPACK"
 	if bag_open:
 		for i in items.size():
@@ -1043,7 +1055,7 @@ func _draw() -> void:
 	_native_badge_layer.queue_redraw()
 	_native_drag_layer.queue_redraw()
 	if owner_view == null or not is_instance_valid(owner_view.actor):return
-	_draw_creature_health()
+	if not blind_map_hidden:_draw_creature_health()
 	if is_instance_valid(owner_view.utility_artifacts) and owner_view.utility_artifacts.camera_locked:
 		var vs := get_viewport_rect().size
 		var flash := smoothstep(.08,.36,float(owner_view.utility_artifacts.camera_change))
@@ -1057,7 +1069,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_clock()
 	draw_set_transform(Vector2.ZERO)
-	if map_visible:
+	if map_visible and not blind_map_hidden:
 		draw_map()
 	if bag_open:
 		draw_inventory_cards()
@@ -1141,8 +1153,8 @@ func _draw() -> void:
 		word(Vector2(435,694),"Выбери цель",11,Color("#e4faff"))
 		var id := hit(get_viewport().get_mouse_position())
 		if id.is_empty():id = owner_view.world_hit(get_viewport().get_mouse_position())
-		if not id.is_empty() and id != "LUNA_DIARY":corners(anchor_for(id),selection_extent(id),Color("#a8f3ff"))
-	if not target.is_empty():
+		if not blind_map_hidden and not id.is_empty() and id != "LUNA_DIARY":corners(anchor_for(id),selection_extent(id),Color("#a8f3ff"))
+	if not blind_map_hidden and not target.is_empty():
 		corners(anchor_for(target),selection_extent(target),Color("#a8f3ff"))
 
 func _draw_creature_health() -> void:
@@ -1522,7 +1534,7 @@ func refresh_map_player() -> void:
 	if _world_map.dragged_foot!=preview:
 		_world_map.dragged_foot=preview
 		if map_large:_world_map.queue_redraw()
-	if not map_visible:
+	if not map_visible or blind_map_hidden:
 		_map_player_icon.hide()
 		return
 	if _map_player_icon.texture != current:

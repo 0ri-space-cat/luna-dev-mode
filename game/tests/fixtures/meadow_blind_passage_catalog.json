@@ -1,0 +1,351 @@
+{
+  "locations": [
+    {
+      "id": "ET_MEADOWS_ART_TEST",
+      "scene": "res://scenes/meadows/stroll_entry.tscn",
+      "entries": {
+        "entry": [
+          240,
+          440
+        ],
+        "from_east": [
+          1035,
+          394
+        ],
+        "from_lake": [
+          1110,
+          345
+        ],
+        "from_template": [
+          430,
+          450
+        ]
+      },
+      "display_name": "Большие луга",
+      "reveal_address": true,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "MEADOW",
+        "gates": [
+          {
+            "door": "MEADOWS_LAKE_GATE",
+            "forward": "PUBLIC",
+            "point": [
+              1180,
+              335
+            ],
+            "entry": "entry"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ET_DUPLICATION_LAKE_TEST",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          2310,
+          665
+        ]
+      },
+      "display_name": "Озеро дубликатов",
+      "reveal_address": true,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "LAKE",
+        "gates": [
+          {
+            "door": "LAKE_MEADOWS_GATE",
+            "forward": "PUBLIC",
+            "point": [
+              2265,
+              680
+            ],
+            "entry": "from_lake"
+          }
+        ]
+      }
+    },
+    {
+      "id": "MEADOWS_DOOR_TEST_SESSION",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          4329,
+          4280
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      }
+    },
+    {
+      "id": "QA_BLIND_OUT",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          6300,
+          450
+        ],
+        "return": [
+          6300,
+          450
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          6100,
+          0,
+          800,
+          800
+        ],
+        "outline": [
+          [
+            6140,
+            240
+          ],
+          [
+            6860,
+            240
+          ],
+          [
+            6860,
+            650
+          ],
+          [
+            6140,
+            650
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          6500,
+          440
+        ],
+        "gates": [
+          {
+            "door": "QA_BLIND_ENTER",
+            "point": [
+              6469,
+              450
+            ],
+            "entry": "entry",
+            "forward": "BLOCKED"
+          }
+        ],
+        "observation_gates": [
+          {
+            "id": "QA_BLIND_ENTRY_WALL",
+            "bounds": [
+              6410,
+              360,
+              16,
+              180
+            ],
+            "height": 110,
+            "open_when": "BLIND_ENTRY",
+            "trial": "QA_BLIND"
+          }
+        ],
+        "rift_destination": false
+      }
+    },
+    {
+      "id": "QA_BLIND_IN",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          7400,
+          450
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          7300,
+          0,
+          800,
+          800
+        ],
+        "outline": [
+          [
+            7340,
+            240
+          ],
+          [
+            8060,
+            240
+          ],
+          [
+            8060,
+            650
+          ],
+          [
+            7340,
+            650
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          7700,
+          440
+        ],
+        "gates": [
+          {
+            "door": "QA_BLIND_EXIT_DOOR",
+            "point": [
+              7889,
+              450
+            ],
+            "entry": "entry",
+            "forward": "BLOCKED"
+          }
+        ],
+        "observation_gates": [
+          {
+            "id": "QA_BLIND_EXIT_WALL",
+            "bounds": [
+              7830,
+              360,
+              16,
+              180
+            ],
+            "height": 110,
+            "open_when": "BLIND_EXIT",
+            "trial": "QA_BLIND"
+          }
+        ],
+        "rift_destination": false,
+        "abyss_zones": [
+          [
+            7600,
+            620,
+            100,
+            180
+          ]
+        ]
+      }
+    },
+    {
+      "id": "QA_BLIND_REWARD",
+      "scene": "res://scenes/meadows/interface_demo.tscn",
+      "entries": {
+        "entry": [
+          8700,
+          450
+        ]
+      },
+      "title": {
+        "mode": "NONE"
+      },
+      "spatial": {
+        "kind": "POLYGON",
+        "bounds": [
+          8500,
+          0,
+          800,
+          800
+        ],
+        "outline": [
+          [
+            8540,
+            240
+          ],
+          [
+            9260,
+            240
+          ],
+          [
+            9260,
+            650
+          ],
+          [
+            8540,
+            650
+          ]
+        ],
+        "plate": "res://assets/meadows_slice/world/meadow.webp",
+        "minimap": "res://assets/meadows_slice/ui/minimap/stickers/meadow-painted.webp",
+        "portal_sky_uv": [
+          0.81,
+          0,
+          0.14,
+          0.07
+        ],
+        "camera_anchor": [
+          8900,
+          440
+        ],
+        "gates": [],
+        "observation_gates": [],
+        "rift_destination": false
+      }
+    }
+  ],
+  "doors": [
+    {
+      "id": "MEADOWS_LAKE_GATE",
+      "destination": "ET_DUPLICATION_LAKE_TEST"
+    },
+    {
+      "id": "LAKE_MEADOWS_GATE",
+      "destination": "ET_MEADOWS_ART_TEST"
+    },
+    {
+      "id": "LUNA_ROOM_DOOR",
+      "destination": "MEADOWS_DOOR_TEST_SESSION"
+    },
+    {
+      "id": "QA_BLIND_ENTER",
+      "destination": "QA_BLIND_IN"
+    },
+    {
+      "id": "QA_BLIND_EXIT_DOOR",
+      "destination": "QA_BLIND_REWARD"
+    }
+  ],
+  "blind_trials": [
+    {
+      "id": "QA_BLIND",
+      "outside": "QA_BLIND_OUT",
+      "interior": "QA_BLIND_IN",
+      "return_entry": "return",
+      "entrance_door": "QA_BLIND_ENTER",
+      "exit_door": "QA_BLIND_EXIT_DOOR",
+      "entry_barrier": "QA_BLIND_ENTRY_WALL",
+      "exit_barrier": "QA_BLIND_EXIT_WALL",
+      "finish": [
+        7798,
+        426,
+        24,
+        48
+      ],
+      "finish_height": 0
+    }
+  ]
+}

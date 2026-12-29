@@ -54,6 +54,7 @@ var swim_passages:Dictionary={}
 var air_fields:Dictionary={}
 var phenomena:Dictionary={}
 var rifts:Dictionary={}
+var blind_trials:Dictionary={}
 var last_error:=""
 
 func rift_destinations()->Array[String]:
@@ -434,6 +435,10 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		for gate in region.gates:
 			var destination:Dictionary=_resolve_gate(router,gate.door,gate.entry)
 			if not prepared.has(destination.address):return _fail("Ordinary gate points to unmounted space")
+	# A blind trial is assembled only from already validated physical
+	# regions and gates. A malformed passport never mutates the live one.
+	var prepared_blind:=_read_blind_trials(document.get("blind_trials",[]),prepared,router)
+	if not prepared_blind.ok:return _fail("Invalid blind passage: "+prepared_blind.error)
 	# The lake's existing ecology and return path need their two real gates.
 	for pair in [[MEADOW_ID,"MEADOWS_LAKE_GATE",Lake.ID],[Lake.ID,"LAKE_MEADOWS_GATE",MEADOW_ID]]:
 		var found:=false
@@ -495,6 +500,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	air_fields=prepared_air
 	phenomena=prepared_phenomena
 	rifts=prepared_rifts
+	blind_trials=prepared_blind.trials
 	population=residents
 	last_error=""
 	return true
@@ -592,12 +598,14 @@ func _read_observation_gates(data:Dictionary,region:Dictionary,entries:Dictionar
 	if not raw is Array or raw.size()>16 or (not raw.is_empty() and region.kind!="POLYGON"):return _fail("Invalid observation gate list "+location)
 	region.observation_gates=[]
 	for gate in raw:
-		if not gate is Dictionary or not gate.keys().all(func(k):return k in ["id","bounds","height","open_when"]):return _fail("Invalid observation gate "+location)
+		if not gate is Dictionary or not gate.keys().all(func(k):return k in ["id","bounds","height","open_when","trial"]):return _fail("Invalid observation gate "+location)
 		var identity:Variant=gate.get("id")
 		var rule:Variant=gate.get("open_when")
 		var bounds:=_rect(gate.get("bounds"))
 		var height:Variant=gate.get("height")
-		if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not rule is String or rule not in ["EYES_CLOSED","EYES_OPEN","PLAYER_ABSENT"]:return _fail("Invalid observation gate identity or rule "+location)
+		if not identity is String or not identity.is_valid_identifier() or identity.length()>96 or support_ids.has(identity) or gate_ids.has(identity) or not rule is String or rule not in ["EYES_CLOSED","EYES_OPEN","PLAYER_ABSENT","BLIND_ENTRY","BLIND_EXIT"]:return _fail("Invalid observation gate identity or rule "+location)
+		var trial:Variant=gate.get("trial","")
+		if not trial is String or (rule in ["BLIND_ENTRY","BLIND_EXIT"] and (not trial.is_valid_identifier() or trial.length()>96)) or (rule not in ["BLIND_ENTRY","BLIND_EXIT"] and gate.has("trial")):return _fail("Invalid blind gate link "+location)
 		if not _number(height,1.,180.) or not bounds.has_area() or not _rect_inside(region,bounds.grow(CLEARANCE)):return _fail("Invalid observation gate geometry "+identity)
 		for other:Dictionary in region.natural_supports+region.natural_barriers+region.observation_gates+region.carriers+region.hidden_bridges+region.fragile_bridges+region.observation_bridges+region.walls+region.water+region.platforms+region.terraces+region.slabs+region.stair_steps+region.get("ramps",[]):
 			if bounds.intersects(other.bounds):return _fail("Observation gate overlaps real geometry "+identity)
@@ -608,8 +616,87 @@ func _read_observation_gates(data:Dictionary,region:Dictionary,entries:Dictionar
 		if region.has("console") and bounds.grow(ENTRY_CLEARANCE).has_point(region.console.point):return _fail("Observation gate overlaps console "+identity)
 		gate_ids[identity]=true
 		gate_heights[float(height)]=true
-		region.observation_gates.append({"id":identity,"location":location,"open_when":rule,"bounds":bounds,"height":float(height)})
+		var row:Dictionary={"id":identity,"location":location,"open_when":rule,"bounds":bounds,"height":float(height)}
+		if not trial.is_empty():row.trial=trial
+		region.observation_gates.append(row)
 	return true
+
+
+# Trial passports reference two physical doors and their two independently
+# phased conditional barriers. The finish is a small area immediately
+# BEFORE the real exit threshold, not a checkpoint granted by arriving.
+static func _trial_gate(region:Dictionary,id:String)->Dictionary:
+	for gate:Dictionary in region.gates:
+		if gate.door==id:return gate
+	return {}
+
+
+static func _trial_wall(region:Dictionary,id:String)->Dictionary:
+	for wall:Dictionary in region.observation_gates:
+		if wall.id==id:return wall
+	return {}
+
+
+static func _crosses_rect(a:Vector2,b:Vector2,bounds:Rect2)->bool:
+	var p:=PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)])
+	for i in 4:
+		if Geometry2D.segment_intersects_segment(a,b,p[i],p[(i+1)%4])!=null:return true
+	return false
+
+
+static func _blind_error(message:String)->Dictionary:return {"ok":false,"error":message}
+
+
+static func _read_blind_trials(raw:Variant,prepared:Dictionary,router:RefCounted)->Dictionary:
+	if not raw is Array or raw.size()>8:return _blind_error("invalid list")
+	var trials:Dictionary={}
+	var interiors:Dictionary={}
+	var claimed:Dictionary={}
+	var doors:Dictionary={}
+	for row:Variant in raw:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["id","outside","interior","return_entry","entrance_door","exit_door","entry_barrier","exit_barrier","finish","finish_height"]):return _blind_error("invalid trial passport")
+		for field:String in ["id","outside","interior","return_entry","entrance_door","exit_door","entry_barrier","exit_barrier"]:
+			if not row.get(field) is String or row[field].is_empty() or row[field].length()>96:return _blind_error("invalid "+field)
+		var id:String=row.id
+		var outside:String=row.outside
+		var interior:String=row.interior
+		if not id.is_valid_identifier() or trials.has(id) or interiors.has(interior) or outside==interior or not prepared.has(outside) or not prepared.has(interior):return _blind_error("invalid trial identity or address "+id)
+		var outer:Dictionary=prepared[outside]
+		var inner:Dictionary=prepared[interior]
+		if outer.kind!="POLYGON" or inner.kind!="POLYGON" or inner.rift_destination or int(router.locations[outside].access)!=int(router.locations[interior].access):return _blind_error("trial requires matching physical regions and nonpublic interior "+id)
+		if not outer.entry_heights.has(row.return_entry):return _blind_error("missing exterior return "+id)
+		var return_point:Vector2=router.locations[outside].entries[row.return_entry]
+		var return_height:float=outer.entry_heights[row.return_entry]
+		var entrance:=_trial_gate(outer,row.entrance_door)
+		var exit:=_trial_gate(inner,row.exit_door)
+		if entrance.is_empty() or exit.is_empty() or doors.has(row.entrance_door) or doors.has(row.exit_door) or entrance.forward!="BLOCKED" or exit.forward!="BLOCKED":return _blind_error("invalid or autonomous threshold "+id)
+		var destination:=_resolve_gate(router,entrance.door,entrance.entry)
+		var reward:=_resolve_gate(router,exit.door,exit.entry)
+		if destination.get("address")!=interior or reward.get("address") in [outside,interior] or not prepared.has(reward.get("address")):return _blind_error("wrong entry/exit route "+id)
+		var entry_wall:=_trial_wall(outer,row.entry_barrier)
+		var exit_wall:=_trial_wall(inner,row.exit_barrier)
+		if entry_wall.is_empty() or exit_wall.is_empty() or claimed.has(row.entry_barrier) or claimed.has(row.exit_barrier) or entry_wall.open_when!="BLIND_ENTRY" or exit_wall.open_when!="BLIND_EXIT" or entry_wall.get("trial")!=id or exit_wall.get("trial")!=id:return _blind_error("missing linked physical barriers "+id)
+		var finish:=_rect(row.get("finish"))
+		var finish_height:Variant=row.get("finish_height",0.)
+		if not _number(finish_height,0.,180.) or not finish.has_area() or finish.size.x<12. or finish.size.y<12. or finish.size.x>144. or finish.size.y>144. or not _rect_inside(inner,finish) or finish.intersects(exit_wall.bounds) or finish.get_center().distance_to(exit.point)>=85. or not is_equal_approx(float(exit.height),float(finish_height)) or float(exit_wall.height)<=float(finish_height):return _blind_error("invalid finish zone "+id)
+		var midpoint:=finish.get_center()
+		for p:Vector2 in [midpoint,finish.position,finish.end-Vector2(.001,.001),Vector2(finish.end.x-.001,finish.position.y),Vector2(finish.position.x,finish.end.y-.001)]:
+			if not _dry_anchor(inner,p,float(finish_height),2.) or not Body.clears_walls(p,float(finish_height),Body.FOOT_RADIUS,inner.walls):return _blind_error("finish zone is not a real dry floor "+id)
+		if not is_equal_approx(return_height,float(entrance.height)) or float(entry_wall.height)<=return_height or return_point.distance_to(entrance.point)>260. or not _crosses_rect(return_point,entrance.point,entry_wall.bounds) or not _crosses_rect(midpoint,exit.point,exit_wall.bounds):return _blind_error("barriers must stand between the approach and the door "+id)
+		trials[id]={"id":id,"outside":outside,"interior":interior,"return_point":return_point,"return_height":return_height,"return_entry":row.return_entry,"entrance_door":row.entrance_door,"exit_door":row.exit_door,"entry_barrier":row.entry_barrier,"exit_barrier":row.exit_barrier,"finish":finish,"finish_height":float(finish_height)}
+		interiors[interior]=id
+		claimed[row.entry_barrier]=true
+		claimed[row.exit_barrier]=true
+		doors[row.entrance_door]=true
+		doors[row.exit_door]=true
+	# No dangling special walls or nested trial areas. The latter would
+	# make the forced exterior reset ambiguous.
+	for region:Dictionary in prepared.values():
+		for wall:Dictionary in region.observation_gates:
+			if wall.open_when in ["BLIND_ENTRY","BLIND_EXIT"] and not claimed.has(wall.id):return _blind_error("orphaned trial barrier "+wall.id)
+	for trial:Dictionary in trials.values():
+		if interiors.has(trial.outside):return _blind_error("nested trial "+trial.id)
+	return {"ok":true,"trials":trials}
 
 
 func phenomenon_active(id:String,minute:float)->bool:

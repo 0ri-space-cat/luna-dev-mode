@@ -87,7 +87,7 @@ static func cross_autonomous_gate(view:Node,source:Body,door:String)->bool:
 	if not view.utility_artifacts.time_forward.can_cross_gate(door):return false
 	if not view._profile_quiet(false,false,false,true) or view.luna_door.in_room or view.utility_artifacts.portals.takes_input():return false
 	var gate:Dictionary=view.spatial.gate_by_id(source.location_id,door)
-	if gate.is_empty() or gate.get("forward","BLOCKED") not in ["PUBLIC","LIGHT_SECRET"]:return false
+	if gate.is_empty() or gate.get("forward","BLOCKED") not in ["PUBLIC","LIGHT_SECRET"] or not view.blind_passages.gate_allowed(door):return false
 	if not is_equal_approx(source.motion.walk_height(source.position,gate.point,source.surfaces),float(gate.height)) or not source._clear_step(gate.point,source.motion.elevation):return false
 	var destination:Dictionary=view.route.resolve_door(door,view.access.avatar_access_level,gate.entry)
 	if not destination.get("ok",false):return false
@@ -123,6 +123,7 @@ static func _place(view:Node,source:Body,point:Vector2,height:float,destination_
 			if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
 			view.reset_camera_for_location()
 		else:view.settle_travel_camera()
+		view.blind_passages.observe()
 	return true
 
 # Physical arrivals of an already attached pair are a different operation
@@ -207,6 +208,7 @@ static func place_group(view:Node,root:Body,point:Vector2,height:float,location:
 			if not view.duplication_lake.inside():view.duplication_lake._leave_camera()
 			view.reset_camera_for_location()
 		else:view.settle_travel_camera()
+		view.blind_passages.observe()
 	return true
 
 # Ordinary E threshold for a real carried or mounted player. Direct
@@ -228,6 +230,7 @@ static func use_attached_gate(view:Node, required_door:="")->bool:
 				gate=candidate
 				best=gap
 	if gate.is_empty() or root.position.distance_to(gate.point)>85. or not is_equal_approx(root.motion.walk_height(root.position,gate.point,root.surfaces),float(gate.height)):return false
+	if not view.blind_passages.gate_allowed(gate.door):return false
 	var rider:Body=root._rider
 	if not root._clear_step(gate.point,height,rider) or not rider._clear_step(gate.point,rider.motion.elevation,root) or not root.attachment_space_at(rider,rider._carried,gate.point,float(gate.height)):return false
 	var destination:Dictionary=view.route.resolve_door(gate.door,view.access.avatar_access_level,gate.entry)

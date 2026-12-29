@@ -6,7 +6,7 @@ signal solidity_changed(identity:String,solid:bool)
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const LooseTools=preload("res://scripts/meadows/meadow_loose_tools.gd")
-const RULES=["EYES_CLOSED","EYES_OPEN","UNDERSIDE","PLAYER_ABSENT","DAILY_WINDOW"]
+const RULES=["EYES_CLOSED","EYES_OPEN","UNDERSIDE","PLAYER_ABSENT","DAILY_WINDOW","BLIND_ENTRY","BLIND_EXIT"]
 const TIME:=.24
 const LIMIT:=128
 var world:Node
@@ -38,6 +38,9 @@ func register_spec(spec:Dictionary)->bool:
 	if rule=="DAILY_WINDOW":
 		var event:Variant=spec.get("event")
 		if not event is String or world.spatial.phenomena.get(event,{}).get("location")!=scope:return false
+	if rule in ["BLIND_ENTRY","BLIND_EXIT"]:
+		var trial:Dictionary=world.blind_passages.definitions.get(spec.get("trial",""),{})
+		if trial.is_empty() or (rule=="BLIND_ENTRY" and (trial.entry_barrier!=id or trial.outside!=scope)) or (rule=="BLIND_EXIT" and (trial.exit_barrier!=id or trial.interior!=scope)):return false
 	var layer:=_height_layer(float(height))
 	if layer==0:return false
 	var wall:Dictionary={"bounds":bounds,"height":float(height),"layer":layer,"observation_gate":id}
@@ -50,6 +53,7 @@ func register_spec(spec:Dictionary)->bool:
 	collider.collision_layer=0
 	var row:Dictionary={"location":scope,"rule":rule,"wall":wall,"top":top,"collider":collider,"solid":false,"openness":1.0}
 	if rule=="DAILY_WINDOW":row.event=spec.event
+	if rule in ["BLIND_ENTRY","BLIND_EXIT"]:row.trial=spec.trial
 	entries[id]=row
 	if not _wants_open(row) and not _blocked(row):
 		row.openness=0.0
@@ -76,6 +80,7 @@ func _wants_open(row:Dictionary)->bool:
 	# retain their own rules; neither absence from a screen nor a menu counts.
 	if row.rule=="PLAYER_ABSENT":return not world.player_is_present()
 	if row.rule=="DAILY_WINDOW":return world.natural_event_active(row.event)
+	if row.rule in ["BLIND_ENTRY","BLIND_EXIT"]:return world.blind_passages.barrier_open(row.trial,row.rule=="BLIND_ENTRY",row.location)
 	var actor:Body=world.actor
 	if not is_instance_valid(actor) or actor.stowed or not actor.get_parameter("alive") or actor.get_world_location_id()!=row.location:return false
 	# Canon: the DOOR requires actually closed eyes. Turning away, losing

@@ -60,7 +60,7 @@ func terminal_fall(body:Body)->bool:
 	# Only the dead observed player pauses below the cliff. An ordinary
 	# carrier still follows its own recovery policy. FROM_ASHES keeps a
 	# living pair together and that same recovery is the rescue.
-	return result=="DEATH" and body==player
+	return result in ["DEATH","DREAM_RETURN"] and body==player
 
 
 # Called only by actual resolved damage, not editor changes or a UI slider.
@@ -77,6 +77,7 @@ func damage(body:Body,amount:int)->void:
 func fatal_contact(body:Body,cause:="HIT")->String:
 	if not is_instance_valid(body) or body!=world.actor or world.entities.get_entity(body.entity_id)!=body or body.record.category!="player" or active() or body.stowed or not body.get_parameter("alive"):return "IGNORED"
 	if world.module_runtime.ashes.try_rebirth(body):return "REBORN"
+	if world.blind_passages.intercept_fatal(body):return "DREAM_RETURN"
 	if not body.record.set_parameter("health",0):return "IGNORED"
 	body.record.parameters["alive"]=false
 	# A terminal physical group fall must not drag its dead player back

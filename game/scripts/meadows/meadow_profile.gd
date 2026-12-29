@@ -178,10 +178,11 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"camera_target":u.camera_target if room.is_empty() else "", "camera_released_luna":u.camera_released_luna if room.is_empty() else false,
 		"meadow_zoom_ratio":minf(1.0,u.preferred_zoom()/w.MEADOW_ZOOM),"portal_aim_scale":u.portals.aim_scale,
 		"camera":pair(w.cam.position if room.is_empty() else w.luna_door._return_camera.position),"room":room,"address_doors":w.luna_door.addresses.snapshot(),"portals":portals,
-		"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
+		"blind_trials":w.blind_passages.snapshot(),"eyes":w.observer.luna_eyes_open,"observer_direction":String(w.moon.direction),"window_limit":w.window_limit,"game_frame_solid":w.game_frame_solid,"remote":{"created":w.remote.created,"seen":w.remote._seen_props.duplicate(),"hue":w.remote.fox_hue,"painted":w.remote.paint_snapshot()} if is_instance_valid(w.remote) else {},
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
+	if not preload("res://scripts/meadows/meadow_blind_passages.gd").valid_envelope(d.get("blind_trials",[])):return false
 	if not preload("res://scripts/meadows/meadow_script_recovery.gd").valid(d.get("script_recovery",{})):return false
 	if d.get("format")!=Store.FORMAT or d.get("kind")!=KIND or d.get("version")!=VERSION: return false
 	for key in ["world","clock","diary","bag","ground","wand","magic","themes","marks","encounters","recipes","scripts","map_points","room","remote"]:
@@ -395,7 +396,7 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 	return true
 
 static func restore(w: Node,d: Dictionary) -> bool:
-	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts): return false
+	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])): return false
 	var u = w.utility_artifacts
 	# Legacy handheld visibility migrates to innate perception, never to light.
 	d = d.duplicate(true)
@@ -600,6 +601,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w.observation_gates.stage(old_gates)
 		w.actor.add_child(w.moon)
 		return false
+	w.blind_passages.restore(d.get("blind_trials",[]))
 	w.fire.clear_tracked_bodies()
 	w.swim_control.clear()
 	w._attachment_progress=1.
@@ -668,7 +670,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	w.fountain_supply.sync(w)
 	w._health_known.clear()
 	for id in d.health_seen: w._health_known[w.entities.get_entity(id).get_instance_id()]=true
-	w.set_luna_eyes(d.eyes)
+	w.set_luna_eyes(d.eyes,false)
 	if is_instance_valid(w.remote) and not d.remote.is_empty():
 		w.remote.created=int(d.remote.created)
 		w.remote._seen_props=d.remote.seen.duplicate()
