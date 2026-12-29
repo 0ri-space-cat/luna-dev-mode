@@ -3,7 +3,8 @@ extends Node2D
 ## Presentation only: one real body's traveled distance drives the gait. The
 ## caller owns physical input, state, body identity, rights, and persistence.
 ## No fallback into the historical pixel-art bank, and no fabricated poses.
-const ROOT:="res://assets/meadows_slice/characters/hero_locomotion/"
+const Bank=preload("res://scripts/meadows/meadow_hero_pose_bank.gd")
+const ROOT:=Bank.ROOT
 const EDITION:="illustrated_full_cels_v1"
 const FACES:=[&"east",&"south_east",&"south",&"south_west",&"west",&"north_west",&"north",&"north_east"]
 const ALIASES:={&"west":&"east",&"south_west":&"south_east",&"north_west":&"north_east"}
@@ -27,10 +28,15 @@ var _holding:=false
 var _eyes_closed:=false
 var _lens_bank:Dictionary={}
 var _lens_texture:Texture2D
+var _lens_attempted:=false
 var _special_banks:Dictionary={}
 var _landing_remaining:=0.
-const CHIBI_LANDING_SECONDS:=.12
-const CHIBI_RUN_STRIDE_FACTOR:=1.48
+var _air_bank:Dictionary={}
+var _run_bank:Dictionary={}
+var _swim_bank:Dictionary={}
+var _state_is_swim:=false
+var _landing_seconds:=.12
+var _run_stride_factor:=1.48
 
 func _ready()->void:
 	_sprite.centered=false
@@ -56,14 +62,7 @@ func available_heroes()->Array[String]:
 	return result
 
 func _frame_valid(cel:Variant,base_dir:="")->bool:
-	if not cel is Dictionary or not cel.get("file") is String or not cel.file.ends_with(".webp"):return false
-	if cel.file.get_base_dir()!=(hero_key if base_dir.is_empty() else base_dir) or cel.file.contains("..") or not ResourceLoader.exists(ROOT+cel.file):return false
-	if not cel.get("rect") is Array or cel.rect.size()!=4 or not cel.get("pivot") is Array or cel.pivot.size()!=2:return false
-	for q:Variant in cel.rect+cel.pivot:
-		if not (q is float or q is int) or not is_finite(float(q)):return false
-	if cel.rect[0]<0 or cel.rect[1]<0 or cel.rect[2]<=0 or cel.rect[3]<=0:return false
-	if not (cel.get("unit") is float or cel.get("unit") is int) or not is_finite(float(cel.unit)) or not float(cel.unit)>0.:return false
-	return true
+	return Bank.frame_valid(cel,hero_key if base_dir.is_empty() else base_dir)
 
 func configure(key:String)->bool:
 	# Never preserve the previous character on an unknown/invalid request.
@@ -81,6 +80,14 @@ func configure(key:String)->bool:
 	_state_is_run=false
 	_air_seen=false
 	_hold_bank.clear()
+	_air_bank.clear()
+	_run_bank.clear()
+	_swim_bank.clear()
+	_state_is_swim=false
+	_lens_bank.clear()
+	_lens_texture=null
+	_lens_attempted=false
+	_special_banks.clear()
 	_holding=false
 	_eyes_closed=false
 	_native_material.set_shader_parameter("profile_lens_closed",false)
@@ -94,9 +101,14 @@ func configure(key:String)->bool:
 		for frame:Variant in view.walk:
 			if not _frame_valid(frame):return false
 	_hero=bank.duplicate(true)
-	if hero_key=="chibi":
-		var held:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"chibi/hold/manifest.json"))
-		if held is Dictionary and held.get("schema")==1 and held.get("frames") is Dictionary:_hold_bank=held.frames
+	var motion:=Bank.motion_document(hero_key)
+	_air_bank=Bank.motion_group(hero_key,motion,"air")
+	_run_bank=Bank.motion_group(hero_key,motion,"run")
+	_swim_bank=Bank.motion_group(hero_key,motion,"swim")
+	_landing_seconds=Bank.positive_setting(motion,"landing_seconds",.12,.04,.35)
+	_run_stride_factor=Bank.positive_setting(motion,"run_stride_factor",1.48,1.,2.5)
+	var held:=Bank.read(ROOT+hero_key+"/hold/manifest.json")
+	if held.get("frames") is Dictionary:_hold_bank=held.frames
 	return _present(false,0.,1.,1.)
 
 func _atlas(path:String)->Texture2D:
@@ -119,71 +131,103 @@ func _walking_slot(phase:float,count:int)->int:
 		return 0 if phase<.18/.76 else (1 if phase<.5 else (2 if phase<.56/.76 else 3))
 	return mini(floori(phase*count),count-1)
 
-func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false,closed:=false)->bool:
+func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false,closed:=false,swimming:=false)->bool:
 	# Input is only a facing hint when there is no walk. A shove, teleport,
 	# frozen body or a blocked wall does not accumulate a fictional stride.
 	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:
 		_sprite.hide()
 		return false
-	_holding=holding and hero_key=="chibi"
-	_eyes_closed=closed and hero_key=="chibi"
+	_holding=holding and not _hold_bank.is_empty()
+	_eyes_closed=closed
 	var distance:=actual_delta.length()
 	var directed:=voluntary_intent.length_squared()>.002
 	var moving:=grounded and directed and distance>.002 and distance<=MAX_FRAME_DISTANCE*maxf(1.,body_size) and actual_delta.dot(voluntary_intent)>0.
 	var look_hint:=actual_delta if moving else voluntary_intent
 	if directed and look_hint.length_squared()>.000004:
 		facing=FACES[posmod(roundi(look_hint.angle()/(PI/4.)),8)]
-	# Chibi's independent drawn aerial bank. The actual elevation/ground
+	# True volumetric swimming is separate from airborne jumping. Only a
+	# complete registered five-facing stroke bank animates it; an NPC with
+	# no stroke art retains its own idle art, never a fake airborne pose.
+	if swimming:
+		_air_seen=false
+		_landing_remaining=0.
+		_state_is_run=false
+		_state_is_walk=false
+		if _swim_bank.is_empty():
+			_state_is_swim=false
+			gait_distance=0.
+			return _present(false,elevation,body_size,squeeze)
+		if not _state_is_swim:gait_distance=0.
+		var stroke:=directed and distance>.002 and actual_delta.dot(voluntary_intent)>0. and distance<=MAX_FRAME_DISTANCE*maxf(1.,body_size)
+		if stroke:gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),float(_hero.stride_world))
+		elif visual_dt!=0.:gait_distance=0.
+		_state_is_swim=true
+		return _present_registered_swim(elevation,body_size,squeeze)
+	if _state_is_swim:gait_distance=0.
+	_state_is_swim=false
+	# An independent drawn aerial bank. The actual elevation/ground
 	# transition chooses the pose; there is no invented vertical motion.
 	# Landing is a presentation-only ease of 120ms of the body's own time.
-	if hero_key=="chibi":
+	if not _air_bank.is_empty():
 		if not grounded:
 			_air_seen=true
 			_landing_remaining=0.
-			return _present_chibi_jump("air",elevation,body_size,squeeze)
+			return _present_registered_jump("air",elevation,body_size,squeeze)
 		if _air_seen:
 			_air_seen=false
-			_landing_remaining=CHIBI_LANDING_SECONDS
+			_landing_remaining=_landing_seconds
 		if _landing_remaining>0.:
 			var elapsed:=1./float(Engine.physics_ticks_per_second) if visual_dt<0. else visual_dt
 			_landing_remaining=maxf(0.,_landing_remaining-elapsed)
-			return _present_chibi_jump("crouch",elevation,body_size,squeeze)
+			return _present_registered_jump("crouch",elevation,body_size,squeeze)
 	# A paused sprint retains its actual illustrated phase, rather than
 	# snapping to idle on a zero-time tick. At ordinary time, a blocked or
 	# released movement still returns to idle immediately.
-	if hero_key=="chibi" and grounded and visual_dt==0. and _state_is_run:
-		return _present_chibi_run(elevation,body_size,squeeze)
-	var running:=hero_key=="chibi" and moving and run_mode
+	if not _run_bank.is_empty() and grounded and visual_dt==0. and _state_is_run:
+		return _present_registered_run(elevation,body_size,squeeze)
+	var running:=not _run_bank.is_empty() and moving and run_mode
 	if _state_is_run!=running:gait_distance=0.
 	if moving:
-		var stride:=float(_hero.stride_world)*(CHIBI_RUN_STRIDE_FACTOR if running else 1.)
+		var stride:=float(_hero.stride_world)*(_run_stride_factor if running else 1.)
 		gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),stride)
 	elif _state_is_walk:
 		gait_distance=0.
 	_state_is_walk=moving
 	_state_is_run=running
-	return _present_chibi_run(elevation,body_size,squeeze) if running else _present(moving,elevation,body_size,squeeze)
+	return _present_registered_run(elevation,body_size,squeeze) if running else _present(moving,elevation,body_size,squeeze)
 
 func reset_air_pose(grounded:bool)->void:
+	_state_is_swim=false
 	_state_is_run=false
 	_air_seen=not grounded
 	_landing_remaining=0.
 
-func _present_chibi_jump(phase:String,elevation:float,body_size:float,squeeze:float)->bool:
+func _present_registered_jump(phase:String,elevation:float,body_size:float,squeeze:float)->bool:
 	var canonical:StringName=ALIASES.get(facing,facing)
-	var frame:Dictionary={"file":"chibi/jump/"+String(canonical)+"-"+phase+".webp","rect":[0,0,460,530],"pivot":[230,500],"unit":float(_hero.views[String(canonical)].idle.unit)}
+	var frame:Dictionary=_air_bank.get(String(canonical)+"/"+phase,{})
+	if frame.is_empty():return false
 	_state_is_walk=false
 	_state_is_run=false
 	gait_distance=0.
 	if _holding:frame=_hold_frame(canonical,phase,frame)
 	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,-1,false)
 
-func _present_chibi_run(elevation:float,body_size:float,squeeze:float)->bool:
+func _present_registered_run(elevation:float,body_size:float,squeeze:float)->bool:
 	var canonical:StringName=ALIASES.get(facing,facing)
-	var stride:=float(_hero.stride_world)*CHIBI_RUN_STRIDE_FACTOR
+	var stride:=float(_hero.stride_world)*_run_stride_factor
 	var slot:=mini(floori(gait_distance/stride*4.),3)
-	var frame:Dictionary={"file":"chibi/run/"+String(canonical)+"-"+str(slot)+".webp","rect":[0,0,540,560],"pivot":[270,530],"unit":float(_hero.views[String(canonical)].idle.unit)}
+	var frame:Dictionary=_run_bank.get(String(canonical)+"/run-"+str(slot),{})
+	if frame.is_empty():return false
 	if _holding:frame=_hold_frame(canonical,"run-"+str(slot),frame)
+	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,slot,true)
+
+func _present_registered_swim(elevation:float,body_size:float,squeeze:float)->bool:
+	var canonical:StringName=ALIASES.get(facing,facing)
+	var slot:=mini(floori(gait_distance/float(_hero.stride_world)*4.),3)
+	var phase:="swim-"+str(slot)
+	var frame:Dictionary=_swim_bank.get(String(canonical)+"/"+phase,{})
+	if frame.is_empty():return false
+	if _holding:frame=_hold_frame(canonical,phase,frame)
 	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,slot,true)
 
 func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
@@ -201,10 +245,7 @@ func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 
 func _hold_frame(canonical:StringName,phase:String,base:Dictionary)->Dictionary:
 	var frame:Variant=_hold_bank.get(String(canonical)+"/"+phase)
-	if not _frame_valid(frame,"chibi/hold") or not frame.get("grip") is Array or frame.grip.size()!=2:return base
-	for q:Variant in frame.grip:
-		if not (q is float or q is int) or not is_finite(float(q)):return base
-	if not Rect2(Vector2.ZERO,Vector2(frame.rect[2],frame.rect[3])).has_point(Vector2(frame.grip[0],frame.grip[1])):return base
+	if not Bank.hold_frame(frame,hero_key):return base
 	return frame
 
 # A genuinely illustrated action cel shares exactly the normal atlas sampling
@@ -279,20 +320,17 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 		_last_displayed["grip"]=grip
 	return true
 
-const PROFILE_SPECIAL_COUNTS:={"ride":2,"knockdown":4,"weightless":2,"carry":5,"flute":2,"peek":4}
+const PROFILE_SPECIAL_COUNTS:=Bank.SPECIAL_COUNTS
 
 func _profile_special_frames(bank:String)->Array:
 	if not PROFILE_SPECIAL_COUNTS.has(bank):return []
 	if _special_banks.has(bank):return _special_banks[bank]
-	var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"chibi/"+bank+"/manifest.json"))
-	if not doc is Dictionary or doc.get("schema")!=1 or not doc.get("frames") is Array or doc.frames.size()!=PROFILE_SPECIAL_COUNTS[bank]:return []
-	for cell:Variant in doc.frames:
-		if not _frame_valid(cell,"chibi/"+bank):return []
-	_special_banks[bank]=doc.frames
+	var frames:=Bank.special_frames(hero_key,bank)
+	_special_banks[bank]=frames
 	return _special_banks[bank]
 
 func present_profile_special(bank:String,contact:Vector2,mirrored:bool,slot:int,size:float,squeeze:float,closed:bool,layer_z:=0)->bool:
-	if hero_key!="chibi" or not contact.is_finite() or not is_finite(size) or size<=0. or not is_finite(squeeze) or squeeze<=0.:return false
+	if not contact.is_finite() or not is_finite(size) or size<=0. or not is_finite(squeeze) or squeeze<=0.:return false
 	var frames:=_profile_special_frames(bank)
 	if slot<0 or slot>=frames.size():return false
 	_eyes_closed=closed
@@ -310,17 +348,18 @@ func present_profile_rider(contact:Vector2,mirrored:bool,slot:int,size:float,squ
 	return present_profile_special("ride",contact,mirrored,slot,size,squeeze,closed,3)
 
 func set_profile_eyes(closed:bool)->void:
-	_eyes_closed=closed and hero_key=="chibi"
+	_eyes_closed=closed
 	if _last_displayed.is_empty():
 		_native_material.set_shader_parameter("profile_lens_closed",false)
 		return
 	_apply_lens_overlay(_last_displayed.file,_last_displayed.rect)
 
 func _load_lens_bank()->bool:
-	if not _lens_bank.is_empty() and _lens_texture!=null:return true
-	var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"chibi/eyes/manifest.json"))
-	if not doc is Dictionary or doc.get("schema")!=1 or not doc.get("frames") is Dictionary:return false
-	_lens_texture=_atlas("chibi/eyes/closed-lenses.webp")
+	if _lens_attempted:return not _lens_bank.is_empty() and _lens_texture!=null
+	_lens_attempted=true
+	var doc:=Bank.read(ROOT+hero_key+"/eyes/manifest.json")
+	if not doc.get("frames") is Dictionary:return false
+	_lens_texture=_atlas(hero_key+"/eyes/closed-lenses.webp")
 	if _lens_texture==null:return false
 	_lens_bank=doc.frames
 	_native_material.set_shader_parameter("profile_lens_atlas",_lens_texture)
@@ -329,7 +368,7 @@ func _load_lens_bank()->bool:
 func _apply_lens_overlay(path:String,rect:Rect2)->void:
 	_native_material.set_shader_parameter("profile_lens_closed",false)
 	_last_displayed.erase("lens_patch")
-	if hero_key!="chibi" or not _eyes_closed or not _load_lens_bank():return
+	if not _eyes_closed or not _load_lens_bank():return
 	var key:="%s:%d:%d"%[path,roundi(rect.position.x),roundi(rect.position.y)]
 	var e:Variant=_lens_bank.get(key)
 	# A directly rear-facing character has no visible lenses. Do not invent

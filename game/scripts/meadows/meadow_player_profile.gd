@@ -2,6 +2,7 @@ extends RefCounted
 ## One persistent cosmetic player profile, never an entity or a separate
 ## inventory. The real campaign unlocks are outside the sandbox fixture.
 const LUNA:="LUNA"
+const Bank=preload("res://scripts/meadows/meadow_hero_pose_bank.gd")
 const RETIRED_CHIBI:="LUNA_CHIBI"
 const NAMES:={LUNA:"Луна","ORI":"Ори","TOFFI":"Тоффи","LEIA":"Лея","MIA":"Мия","YUKI":"Юки","ONI":"Они"}
 var active:=LUNA
@@ -14,10 +15,12 @@ static func canonical_saved(value:Variant)->Variant:
 static func valid(value:Variant)->bool:
 	return value is String and NAMES.has(value)
 
-static func available(_qa_skin_fixture:bool)->Array[String]:
-	# Only finished main-character profiles can appear in the actual editor;
-	# the remaining canonical main-character banks are still being prepared.
-	return [LUNA]
+static func available(qa_skin_fixture:bool)->Array[String]:
+	var result:Array[String]=[LUNA]
+	if qa_skin_fixture:
+		for key:String in Bank.PROFILE_HERO:
+			if Bank.ready_profile(key):result.append(key)
+	return result
 
 func permitted(value:Variant,qa_skin_fixture:bool)->bool:
 	return valid(value) and value in available(qa_skin_fixture)

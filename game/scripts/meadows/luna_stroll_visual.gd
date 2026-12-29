@@ -380,11 +380,12 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 # contract tests and the NPC bank, not a selectable player profile. The
 # runtime profile registry never permits the retired key.
 func configure_profile(key:String)->bool:
-	if key not in ["LUNA","LUNA_CHIBI"]:return false
+	var bank=preload("res://scripts/meadows/meadow_hero_pose_bank.gd")
+	if key not in ["LUNA","LUNA_CHIBI"] and not bank.ready_profile(key):return false
 	if key==_profile_key:return true
 	var body:=get_parent() as Body
 	if not is_instance_valid(body):return false
-	if key=="LUNA_CHIBI" and not _profile_visual.configure("chibi"):return false
+	if key!="LUNA" and not _profile_visual.configure("chibi" if key=="LUNA_CHIBI" else bank.PROFILE_HERO[key]):return false
 	_profile_key=key
 	if key=="LUNA":
 		_profile_visual.hide()
@@ -416,8 +417,9 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 	# The direction tracks even at rest, but a facing hint is not motion.
 	_profile_visual.facing=direction
 	var elapsed:=get_physics_process_delta_time()*(body.motion_time_scale() if in_world else 1.)
-	_profile_visual.step(traveled,intent,grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding and in_world,eyes_closed)
-	visual_state="jump" if not grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle"))
+	var swimming:=in_world and not grounded and body.can_swim() and body._current_water()!=null and body._current_water().deep_basin
+	_profile_visual.step(traveled,intent,grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding and in_world,eyes_closed,swimming)
+	visual_state="swim" if swimming else ("jump" if not grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle")))
 	_luna_sprite.hide()
 	queue_redraw()
 

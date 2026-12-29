@@ -1202,8 +1202,11 @@ func vitals_anchor(point: Vector2) -> Vector2:
 func vital_row_rect(i: int) -> Rect2:
 	return Rect2(VITAL_ORIGIN+Vector2(0,i*VITAL_ROW),Vector2(VITAL_WIDTH,VITAL_ROW))
 
-func refresh_player_profile(_key:String)->void:
+func refresh_player_profile(key:String)->void:
 	_portrait=_luna_portrait
+	if preload("res://scripts/meadows/meadow_hero_pose_bank.gd").ready_profile(key):
+		var portrait:Texture2D=preload("res://ui/meadows_slice/meadow_dialogue_portraits.gd").expression(key,"smile")
+		if portrait!=null:_portrait=portrait
 	refresh_map_player()
 	queue_redraw()
 
