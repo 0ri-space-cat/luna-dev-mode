@@ -12,6 +12,7 @@ const BLUE=Color("#68dcfa")
 const PINK=Color("#ffa9e8")
 var view:Node
 var active:=false
+var running:=false
 var destination:=Vector2.INF
 var path:=PackedVector2Array()
 var _location:=""
@@ -44,6 +45,7 @@ func cancel(arrived := false):
 		_age = 1.4
 		queue_redraw()
 	active=false
+	running=false
 	boarding_target=null
 	boarding_time=0.0
 	destination=Vector2.INF
@@ -67,7 +69,7 @@ func approach(body:Body,mount:Body,remaining:=0.85)->bool:
 	boarding_time=remaining
 	return true
 
-func begin(screen:Vector2,body:Body)->bool:
+func begin(screen:Vector2,body:Body,sprint:=false)->bool:
 	cancel()
 	if not screen.is_finite() or not is_instance_valid(body) or body.stowed or body.squeeze_jammed() or not body.motion.grounded or body.is_riding():
 		return false
@@ -78,6 +80,7 @@ func begin(screen:Vector2,body:Body)->bool:
 	var projection:Vector2=view.get_viewport().get_canvas_transform().affine_inverse()*screen
 	if _try_stair_destination(projection,body):
 		active=true
+		running=sprint
 		position=destination-Vector2(0,_destination_height)
 		_age=0.0
 		_last=body.position
@@ -99,6 +102,7 @@ func begin(screen:Vector2,body:Body)->bool:
 		cancel()
 		return false
 	active=true
+	running=sprint
 	position=destination-Vector2(0,_destination_height if _stair_path else _height)
 	_age=0.0
 	_last=body.position

@@ -322,6 +322,8 @@ var _blindout := ColorRect.new()
 var _eye_clock := 0.0
 var _eyes_held := false
 var _run_toggled := false
+var _last_ground_click:=Vector2.INF
+var _last_ground_click_ms:=-1
 var _magic_shift := false
 var _mouse_hack_hold := false
 var comic_nudge:=preload("res://scripts/meadows/meadow_comic_nudge.gd").new()
@@ -1163,7 +1165,7 @@ func _physics_process(dt: float) -> void:
 				else:
 					_route_input=click_walk.drive(actor,dt)
 					_driven=true
-					_route_run=_run_toggled
+					_route_run=click_walk.running
 			airflow.tick()
 			super._physics_process(dt)
 			moon._hide_contact = true
@@ -1217,7 +1219,7 @@ func _physics_process(dt: float) -> void:
 			if not auto_drive.is_zero_approx():
 				_route_input=auto_drive
 				_driven=true
-				_route_run=_run_toggled
+				_route_run=click_walk.running
 	if is_instance_valid(superposition) and (not is_instance_valid(luna_door) or not luna_door.running()) and (not is_instance_valid(flute) or not flute.playing):
 		var movement:=_route_input if _driven else _keyboard_movement()
 		if superposition.try_escape(movement):
@@ -2308,6 +2310,7 @@ func _open_reflected_self_hack() -> bool:
 	return true
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:_last_ground_click=Vector2.INF
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
 		comic_nudge.cancel()
 		_magic_shift=false
@@ -2419,11 +2422,26 @@ func _try_world_click_hack(point:Vector2)->bool:
 		return true
 	return false
 
-func _try_click_move(screen:Vector2)->bool:
+func _try_click_move(screen:Vector2,sprint:=false)->bool:
 	if _portal_mouse_mode() or not _click_walk_allowed() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():return false
-	return click_walk.begin(screen,actor)
+	if not click_walk.begin(screen,actor,sprint):return false
+	_last_ground_click=screen
+	_last_ground_click_ms=Time.get_ticks_msec()
+	return true
 
 func _input(event: InputEvent) -> void:
+	# Two successful ground clicks near the same screen point are a run.
+	# An intervening UI/tool/hack click consumes the candidacy, never
+	# turning a later ordinary click into an unintended sprint.
+	var repeat_ground:=false
+	if event is InputEventMouseButton and event.pressed:
+		repeat_ground=event.button_index==MOUSE_BUTTON_LEFT and _last_ground_click.is_finite() and event.position.distance_to(_last_ground_click)<=13.0 and Time.get_ticks_msec()-_last_ground_click_ms<=(550 if event.double_click else 350)
+		_last_ground_click=Vector2.INF
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_last_ground_click=Vector2.INF
+		# Cancel at the key edge, before modal routing/the next physics
+		# frame. A stale auto movement vector must not own WASD.
+		if _event_key(event) in [KEY_W,KEY_A,KEY_S,KEY_D] and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and is_instance_valid(click_walk):click_walk.cancel()
 	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.MAGIC:
 		_release_magic_gesture(event.is_canceled())
 		_magic_shift=false
@@ -2768,7 +2786,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_world_click_hack(event.position):
 				get_viewport().set_input_as_handled()
-			elif event.pressed and _try_click_move(event.position):
+			elif event.pressed and _try_click_move(event.position,repeat_ground):
 				get_viewport().set_input_as_handled()
 
 
