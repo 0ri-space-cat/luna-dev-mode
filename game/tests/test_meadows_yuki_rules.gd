@@ -53,7 +53,7 @@ func _test() -> void:
 	assert(fox.get_parameter("asleep") and book.runs == 1)
 	var empty: Vector2 = world.hud.screen(world.hud.slot_rect(world.hud.items.find("")).get_center())
 	_click(world,_art_point(world,"DONUT"),true)
-	_aim(world,empty)
+	_aim(world,empty,true)
 	_click(world,empty,false)
 	assert(donut.stowed and not fox.get_parameter("asleep") and book.runs == 2)
 	world.hud.bag_open = false

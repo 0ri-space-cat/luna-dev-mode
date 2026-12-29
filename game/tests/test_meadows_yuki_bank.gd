@@ -81,7 +81,7 @@ func _test() -> void:
 	var slot: int = world.hud.items.find("")
 	var empty: Vector2 = world.hud.screen(world.hud.slot_rect(slot).get_center())
 	_click(world,_art_point(world,"DONUT"),true)
-	_aim(world,empty)
+	_aim(world,empty,true)
 	_click(world,empty,false)
 	assert(donut.stowed)
 	await _hold(10)

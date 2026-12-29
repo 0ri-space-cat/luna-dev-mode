@@ -141,7 +141,7 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	assert(world._preview_body(_art_point(world,"DONUT")).entity_id == "DONUT")
-	_click(world,_art_point(world,"DONUT"),true)
+	_key(world,KEY_E)
 	assert(book.mode == "transfer")
 	await _drag_script(book,"BOOK")
 	assert(donut.get_meta("yuki_scripts").DONUT.name == "Котопокалипсис")
@@ -155,7 +155,7 @@ func _test() -> void:
 	await _wait_frames(64)
 	assert(book.waves.created.size() == 2)
 	_aim(world,_art_point(world,"DONUT"))
-	_click(world,_art_point(world,"DONUT"),true)
+	_key(world,KEY_E)
 	assert(book.mode == "transfer")
 	await _button(book,"delete_DONUT")
 	assert(donut.get_meta("yuki_scripts").is_empty() and book.installed.size() == 1)

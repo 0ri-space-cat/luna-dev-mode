@@ -53,7 +53,7 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	assert(world._preview_body(_art_point(world,"DONUT")).entity_id == "DONUT")
-	_click(world,_art_point(world,"DONUT"),true)
+	_key(world,KEY_E)
 	assert(book.mode == "transfer" and not book._controls.has("new") and not book._controls.has("install"))
 	assert(_count_label(book,"Пончик") == 1 and _count_label(book,"Мои скрипты") == 1)
 	await _capture("empty.png")
