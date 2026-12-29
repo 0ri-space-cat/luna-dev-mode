@@ -1,0 +1,97 @@
+extends SceneTree
+# Sprite registration and actual equipped tool through the real playable
+# session. This checks art selection/anchors, not the native GPU pixels.
+const Session=preload("res://scenes/meadows/meadow_session.tscn")
+var w:Node
+var host:Node
+var hz:=60
+func _initialize():call_deferred("_test")
+func frames(n:int):
+	for i in n:await physics_frame
+	await process_frame
+func place(body:Node,p:Vector2):
+	body.position=p
+	body.motion.reset_on_surface(p,0.)
+	body.velocity=Vector2.ZERO
+	body._impulse_velocity=Vector2.ZERO
+	body._sync_projection()
+func swat(point:Vector2):
+	for down in [true,false]:
+		var e:=InputEventMouseButton.new()
+		e.pressed=down
+		e.position=point
+		e.button_index=MOUSE_BUTTON_RIGHT
+		w.get_viewport().push_input(e,true)
+
+func trial(direction:String,mode:String)->bool:
+	var a:Node=w.actor
+	var fox:Node=w._fox
+	var point:=Vector2(650,493)
+	var side:=1.0 if direction=="east" else -1.0
+	place(a,point)
+	place(fox,point+Vector2(side*42.,0.))
+	await frames(3)
+	var before:int=w.comic_nudge.contacts
+	var screen:Vector2=w._hack_pick_rect(fox).get_center()
+	swat(screen)
+	assert(w.comic_nudge.busy())
+	var key:=direction+"/"+mode
+	var used:Dictionary={}
+	var reference_scale:=Vector2.ZERO
+	var bank:Dictionary=w.moon._nudge_banks[key]
+	for i in ceili(.35*hz):
+		await physics_frame
+		if w.moon.visual_state!="nudge":continue
+		assert(w.moon.source_key=="interactions/nudge/"+key and not w.moon._sprite.flip_h,str([mode,w.moon.source_key]))
+		var slot:int=w.moon.nudge_frame
+		assert(slot in [0,1,2])
+		var frame:Dictionary=bank.frames[slot]
+		var art:Sprite2D=w.moon._sprite
+		assert(art.texture.resource_path.ends_with(frame.file),art.texture.resource_path)
+		var foot:=Vector2(float(frame.foot[0]),float(frame.foot[1]))
+		assert((art.transform*foot).distance_to(Vector2(0,-a.motion.elevation))<.01)
+		assert(art.material==w.moon._native_pose)
+		if reference_scale==Vector2.ZERO:reference_scale=art.scale
+		assert(art.scale.is_equal_approx(reference_scale),"no scaling between attack cels")
+		if mode=="tool":
+			assert(w.moon.has_hand_grip() and is_instance_valid(w._equipped_art) and w._equipped_art.visible)
+			var grip:=Vector2(float(frame.grip[0]),float(frame.grip[1]))
+			assert(w.moon.right_hand_grip().distance_to(art.transform*grip)<.01)
+			assert(w._equipped_art.position.distance_to(w.moon.right_hand_grip())<.01,"actual pult stays attached to authored grip")
+		else:
+			assert(not w.moon.has_hand_grip() and not w._equipped_art.visible,"no borrowed item in palm/wand artwork")
+		used[slot]=true
+	assert(used.size()==3,str([key,used]))
+	assert(w.comic_nudge.contacts==before+1)
+	await frames(3)
+	assert(w.moon.visual_state!="nudge" and w.moon.nudge_frame<0)
+	return true
+
+func _test():
+	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
+	Engine.physics_ticks_per_second=hz
+	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
+	host=Session.instantiate()
+	host.profile_path="user://comic_art_%d.json"%OS.get_process_id()
+	host.display_path=host.profile_path+".cfg"
+	root.add_child(host)
+	current_scene=host
+	await frames(12)
+	w=host.world
+	w.cam.position_smoothing_enabled=false
+	assert(w._fox.set_parameter("behavior_mode","IDLE"))
+	assert(w.moon._nudge_banks.size()>=6)
+	assert(w.hud.activate_tool("wand"))
+	for n in ["east","west"]:
+		if not await trial(n,"wand"):quit(1);return
+	assert(w.hud.activate_tool("remote"))
+	for n in ["east","west"]:
+		if not await trial(n,"tool"):quit(1);return
+	assert(w.hud.activate_tool("wand"))
+	var drop:=Vector2(530,493)
+	assert(w.projection.drop_at(drop,w._entity_location(drop)))
+	w._restore_ground_wand(drop,0.0)
+	for n in ["east","west"]:
+		if not await trial(n,"palm"):quit(1);return
+	print("PASS comic nudge art: 18 native side cels, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
+	quit()

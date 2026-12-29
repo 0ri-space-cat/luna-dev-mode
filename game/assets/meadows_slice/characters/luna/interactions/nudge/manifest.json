@@ -1,0 +1,184 @@
+{
+  "banks": {
+    "east/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "east-palm-0.webp",
+          "foot": [
+            178.475,
+            704.482
+          ]
+        },
+        {
+          "file": "east-palm-1.webp",
+          "foot": [
+            178.475,
+            704.482
+          ]
+        },
+        {
+          "file": "east-palm-2.webp",
+          "foot": [
+            177.975,
+            704.482
+          ]
+        }
+      ]
+    },
+    "west/palm": {
+      "drawn_height": 691,
+      "frames": [
+        {
+          "file": "west-palm-0.webp",
+          "foot": [
+            195.556,
+            706.486
+          ]
+        },
+        {
+          "file": "west-palm-1.webp",
+          "foot": [
+            230.556,
+            706.486
+          ]
+        },
+        {
+          "file": "west-palm-2.webp",
+          "foot": [
+            196.056,
+            706.486
+          ]
+        }
+      ]
+    },
+    "east/wand": {
+      "drawn_height": 697,
+      "frames": [
+        {
+          "file": "east-wand-0.webp",
+          "foot": [
+            191.66,
+            710.507
+          ]
+        },
+        {
+          "file": "east-wand-1.webp",
+          "foot": [
+            179.66,
+            711.507
+          ]
+        },
+        {
+          "file": "east-wand-2.webp",
+          "foot": [
+            183.16,
+            711.507
+          ]
+        }
+      ]
+    },
+    "west/wand": {
+      "drawn_height": 698,
+      "frames": [
+        {
+          "file": "west-wand-0.webp",
+          "foot": [
+            228.396,
+            704.511
+          ]
+        },
+        {
+          "file": "west-wand-1.webp",
+          "foot": [
+            324.896,
+            704.511
+          ]
+        },
+        {
+          "file": "west-wand-2.webp",
+          "foot": [
+            244.396,
+            704.511
+          ]
+        }
+      ]
+    },
+    "east/tool": {
+      "drawn_height": 699,
+      "frames": [
+        {
+          "file": "east-tool-0.webp",
+          "foot": [
+            192.07,
+            711.514
+          ],
+          "grip": [
+            155,
+            320
+          ]
+        },
+        {
+          "file": "east-tool-1.webp",
+          "foot": [
+            180.57,
+            712.514
+          ],
+          "grip": [
+            341,
+            392
+          ]
+        },
+        {
+          "file": "east-tool-2.webp",
+          "foot": [
+            188.57,
+            712.514
+          ],
+          "grip": [
+            241,
+            389
+          ]
+        }
+      ]
+    },
+    "west/tool": {
+      "drawn_height": 699,
+      "frames": [
+        {
+          "file": "west-tool-0.webp",
+          "foot": [
+            209.444,
+            705.514
+          ],
+          "grip": [
+            98,
+            312
+          ]
+        },
+        {
+          "file": "west-tool-1.webp",
+          "foot": [
+            221.944,
+            705.514
+          ],
+          "grip": [
+            39,
+            355
+          ]
+        },
+        {
+          "file": "west-tool-2.webp",
+          "foot": [
+            211.444,
+            705.514
+          ],
+          "grip": [
+            106,
+            360
+          ]
+        }
+      ]
+    }
+  }
+}
