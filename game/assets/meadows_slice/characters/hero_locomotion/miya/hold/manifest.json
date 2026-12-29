@@ -1134,6 +1134,366 @@
         516,
         245
       ]
+    },
+    "south/swim-0": {
+      "file": "miya/hold/south-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        378,
+        378
+      ]
+    },
+    "south_east/swim-0": {
+      "file": "miya/hold/south_east-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        384,
+        388
+      ]
+    },
+    "east/swim-0": {
+      "file": "miya/hold/east-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        402,
+        372
+      ]
+    },
+    "north_east/swim-0": {
+      "file": "miya/hold/north_east-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        408,
+        368
+      ]
+    },
+    "north/swim-0": {
+      "file": "miya/hold/north-swim-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        528,
+        311
+      ]
+    },
+    "south/swim-1": {
+      "file": "miya/hold/south-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        371,
+        369
+      ]
+    },
+    "south_east/swim-1": {
+      "file": "miya/hold/south_east-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        370,
+        373
+      ]
+    },
+    "east/swim-1": {
+      "file": "miya/hold/east-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        416,
+        380
+      ]
+    },
+    "north_east/swim-1": {
+      "file": "miya/hold/north_east-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        449,
+        348
+      ]
+    },
+    "north/swim-1": {
+      "file": "miya/hold/north-swim-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        516,
+        314
+      ]
+    },
+    "south/swim-2": {
+      "file": "miya/hold/south-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        380,
+        379
+      ]
+    },
+    "south_east/swim-2": {
+      "file": "miya/hold/south_east-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        379,
+        371
+      ]
+    },
+    "east/swim-2": {
+      "file": "miya/hold/east-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        381,
+        361
+      ]
+    },
+    "north_east/swim-2": {
+      "file": "miya/hold/north_east-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        413,
+        361
+      ]
+    },
+    "north/swim-2": {
+      "file": "miya/hold/north-swim-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        502,
+        322
+      ]
+    },
+    "south/swim-3": {
+      "file": "miya/hold/south-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        379,
+        370
+      ]
+    },
+    "south_east/swim-3": {
+      "file": "miya/hold/south_east-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        373,
+        385
+      ]
+    },
+    "east/swim-3": {
+      "file": "miya/hold/east-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        398,
+        371
+      ]
+    },
+    "north_east/swim-3": {
+      "file": "miya/hold/north_east-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        428,
+        356
+      ]
+    },
+    "north/swim-3": {
+      "file": "miya/hold/north-swim-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        491,
+        328
+      ]
     }
   }
 }
