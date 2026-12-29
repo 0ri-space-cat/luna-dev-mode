@@ -16,13 +16,14 @@ func motion(p:Vector2):
 	var e:=InputEventMouseMotion.new()
 	e.position=outer(p)
 	root.push_input(e,true)
+func key(code:Key,down:bool):
+	var e:=InputEventKey.new()
+	e.pressed=down
+	e.keycode=code
+	e.physical_keycode=code
+	root.push_input(e,true)
 func tap(code:Key):
-	for down in [true,false]:
-		var e:=InputEventKey.new()
-		e.pressed=down
-		e.keycode=code
-		e.physical_keycode=code
-		root.push_input(e,true)
+	for down in [true,false]:key(code,down)
 func place(p:Vector2)->bool:return Travel._place(w,w.actor,p,0.,w._entity_location(p))
 func art()->String:return w.moon._sprite.texture.resource_path
 func open_portrait()->bool:
@@ -76,6 +77,25 @@ func check_chibi_grip(v:Node,face:StringName,phase:String,elevation:float,size:f
 	if v._sprite.flip_h:local.x=float(frame.rect[2])-local.x
 	assert(v.registered_grip().distance_to(v._sprite.transform*local)<.02)
 	assert(is_equal_approx(v._last_displayed.unit,float(frame.unit)*size))
+func check_eye_patch(v:Node,face:StringName)->void:
+	var old_texture:Texture2D=v._sprite.texture
+	var old_rect:Rect2=v._sprite.region_rect
+	var old_grip:Vector2=v.registered_grip()
+	var old_foot:Vector2=v.registered_foot()
+	v.set_profile_eyes(true)
+	var expected:bool=face!=&"north"
+	assert(v._last_displayed.has("lens_patch")==expected,str([face,art()]))
+	assert(v._native_material.get_shader_parameter("profile_lens_closed")==expected)
+	if expected:
+		assert(v._lens_texture!=null)
+		var bounds:Rect2=v._last_displayed.lens_patch
+		assert(Rect2(Vector2.ZERO,old_rect.size).encloses(bounds))
+	# Closed eyes only touch the illustrated lens interior; no changed cel,
+	# physical stance, feature, or grip regardless of body direction.
+	assert(v._sprite.texture==old_texture and v._sprite.region_rect==old_rect)
+	assert(old_foot==v.registered_foot() and old_grip==v.registered_grip())
+	v.set_profile_eyes(false)
+	assert(not v._last_displayed.has("lens_patch") and not v._native_material.get_shader_parameter("profile_lens_closed"))
 func check_all_hold_cels()->void:
 	var v:Node=w.moon._profile_visual
 	for face:StringName in Hero.FACES:
@@ -83,11 +103,13 @@ func check_all_hold_cels()->void:
 		v.reset_air_pose(true)
 		assert(v.step(Vector2.ZERO,dir,true,0.,1.2,1.,1./hz,false,true))
 		check_chibi_grip(v,face,"idle",0.,1.2)
+		check_eye_patch(v,face)
 		for running:bool in [false,true]:
 			var seen:Dictionary={}
 			for n in 40:
 				assert(v.step(dir*4.,dir,true,0.,1.2,1.,1./hz,running,true))
 				check_chibi_grip(v,face,("run-" if running else "walk-")+str(v.active_cel),0.,1.2)
+				if not seen.has(v.active_cel):check_eye_patch(v,face)
 				seen[v.active_cel]=true
 			assert(seen.size()==4,str(seen))
 			var old:=art()
@@ -95,14 +117,30 @@ func check_all_hold_cels()->void:
 			if running:assert(art()==old)
 		assert(v.step(Vector2.ZERO,dir,false,32.,1.2,1.,1./hz,false,true))
 		check_chibi_grip(v,face,"air",32.,1.2)
+		check_eye_patch(v,face)
 		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.2,1.,1./hz,false,true))
 		check_chibi_grip(v,face,"crouch",0.,1.2)
+		check_eye_patch(v,face)
 		var remaining:float=v._landing_remaining
 		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.2,1.,0.,false,true))
 		assert(is_equal_approx(v._landing_remaining,remaining))
 		v.reset_air_pose(true)
 		assert(v.step(Vector2.ZERO,dir,true,0.,1.2,1.,1./hz,false,false))
 		assert(not v.registered_grip().is_finite())
+		check_eye_patch(v,face)
+		# Also validate every empty-hand motion, not only the held bank.
+		for running:bool in [false,true]:
+			var seen:Dictionary={}
+			for n in 40:
+				assert(v.step(dir*4.,dir,true,0.,1.2,1.,1./hz,running,false))
+				if not seen.has(v.active_cel):check_eye_patch(v,face)
+				seen[v.active_cel]=true
+			assert(seen.size()==4)
+		assert(v.step(Vector2.ZERO,dir,false,32.,1.2,1.,1./hz))
+		check_eye_patch(v,face)
+		assert(v.step(Vector2.ZERO,Vector2.ZERO,true,0.,1.2,1.,1./hz))
+		check_eye_patch(v,face)
+		v.reset_air_pose(true)
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -166,6 +204,13 @@ func _test():
 	w.set_test_input(Vector2.RIGHT)
 	await ticks(ceili(hz*.3))
 	assert(w.actor.position.distance_to(before)>4. and art().contains("/chibi/hold/") and art().contains("-walk-") and w.moon.has_hand_grip(),art())
+	key(KEY_V,true)
+	await ticks(ceili(hz*.3))
+	assert(not w.observer.luna_eyes_open and w.moon.eyes_closed and w._eye_filter.visible)
+	assert(w.moon._profile_visual._last_displayed.has("lens_patch") and w.moon.has_hand_grip())
+	key(KEY_V,false)
+	assert(w.observer.luna_eyes_open and not w.moon._profile_visual._last_displayed.has("lens_patch"))
+
 	w.set_test_input(Vector2.ZERO)
 	assert(place(Vector2(540,480)))
 	await ticks(2)
@@ -271,5 +316,5 @@ func _test():
 	var legacy:=snapshot.duplicate(true)
 	legacy.erase("hero_profile")
 	assert(w.restore_meadow_profile(legacy) and w.active_character_key()=="LUNA")
-	print("PASS real protected profile fixture: same traveler/inventory/wand, 55 registered held cels and 8 directions, real walk/sprint/air/landing, STOP, spells disabled, disk save/legacy/denials/forward/rewind ",hz," ",root.size)
+	print("PASS real protected profile fixture: same traveler/inventory/wand, 55 held cels, 88 registered eye patches, 8 directions, real walk/sprint/air/landing/eye hold, STOP, spells disabled, disk save/legacy/denials/forward/rewind ",hz," ",root.size)
 	quit()

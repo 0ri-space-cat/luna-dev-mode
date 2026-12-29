@@ -24,6 +24,9 @@ var _state_is_run:=false
 var _air_seen:=false
 var _hold_bank:Dictionary={}
 var _holding:=false
+var _eyes_closed:=false
+var _lens_bank:Dictionary={}
+var _lens_texture:Texture2D
 var _landing_remaining:=0.
 const CHIBI_LANDING_SECONDS:=.12
 const CHIBI_RUN_STRIDE_FACTOR:=1.48
@@ -78,6 +81,8 @@ func configure(key:String)->bool:
 	_air_seen=false
 	_hold_bank.clear()
 	_holding=false
+	_eyes_closed=false
+	_native_material.set_shader_parameter("profile_lens_closed",false)
 	_landing_remaining=0.
 	if not _read_registry() or not _registry.has(hero_key):return false
 	var bank:Variant=_registry[hero_key]
@@ -113,13 +118,14 @@ func _walking_slot(phase:float,count:int)->int:
 		return 0 if phase<.18/.76 else (1 if phase<.5 else (2 if phase<.56/.76 else 3))
 	return mini(floori(phase*count),count-1)
 
-func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false)->bool:
+func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false,holding:=false,closed:=false)->bool:
 	# Input is only a facing hint when there is no walk. A shove, teleport,
 	# frozen body or a blocked wall does not accumulate a fictional stride.
 	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:
 		_sprite.hide()
 		return false
 	_holding=holding and hero_key=="chibi"
+	_eyes_closed=closed and hero_key=="chibi"
 	var distance:=actual_delta.length()
 	var directed:=voluntary_intent.length_squared()>.002
 	var moving:=grounded and directed and distance>.002 and distance<=MAX_FRAME_DISTANCE*maxf(1.,body_size) and actual_delta.dot(voluntary_intent)>0.
@@ -264,11 +270,49 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 	_sprite.show()
 	active_cel=slot
 	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"base_unit":float(frame.unit),"mirror":mirrored,"walking":walking}
+	_apply_lens_overlay(frame.file,rect)
 	if frame.get("grip") is Array:
 		var grip:=Vector2(frame.grip[0],frame.grip[1])
 		if mirrored:grip.x=rect.size.x-grip.x
 		_last_displayed["grip"]=grip
 	return true
+
+func set_profile_eyes(closed:bool)->void:
+	_eyes_closed=closed and hero_key=="chibi"
+	if _last_displayed.is_empty():
+		_native_material.set_shader_parameter("profile_lens_closed",false)
+		return
+	_apply_lens_overlay(_last_displayed.file,_last_displayed.rect)
+
+func _load_lens_bank()->bool:
+	if not _lens_bank.is_empty() and _lens_texture!=null:return true
+	var doc:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"chibi/eyes/manifest.json"))
+	if not doc is Dictionary or doc.get("schema")!=1 or not doc.get("frames") is Dictionary:return false
+	_lens_texture=_atlas("chibi/eyes/closed-lenses.webp")
+	if _lens_texture==null:return false
+	_lens_bank=doc.frames
+	_native_material.set_shader_parameter("profile_lens_atlas",_lens_texture)
+	return true
+
+func _apply_lens_overlay(path:String,rect:Rect2)->void:
+	_native_material.set_shader_parameter("profile_lens_closed",false)
+	_last_displayed.erase("lens_patch")
+	if hero_key!="chibi" or not _eyes_closed or not _load_lens_bank():return
+	var key:="%s:%d:%d"%[path,roundi(rect.position.x),roundi(rect.position.y)]
+	var e:Variant=_lens_bank.get(key)
+	# A directly rear-facing character has no visible lenses. Do not invent
+	# an eye on the back of her head; this is the intended missing entry.
+	if not e is Dictionary:return
+	if not e.get("patch_rect") is Array or e.patch_rect.size()!=4 or not e.get("atlas_rect") is Array or e.atlas_rect.size()!=4:return
+	var p:=Rect2(Vector2(e.patch_rect[0],e.patch_rect[1]),Vector2(e.patch_rect[2],e.patch_rect[3]))
+	var a:=Rect2(Vector2(e.atlas_rect[0],e.atlas_rect[1]),Vector2(e.atlas_rect[2],e.atlas_rect[3]))
+	var dim:=_lens_texture.get_size()
+	if p.size.x<=0. or p.size.y<=0. or p.size!=a.size or not Rect2(Vector2.ZERO,rect.size).encloses(p) or not Rect2(Vector2.ZERO,dim).encloses(a):return
+	_native_material.set_shader_parameter("profile_lens_atlas",_lens_texture)
+	_native_material.set_shader_parameter("profile_lens_target",Vector4(p.position.x/rect.size.x,p.position.y/rect.size.y,p.end.x/rect.size.x,p.end.y/rect.size.y))
+	_native_material.set_shader_parameter("profile_lens_uv",Vector4(a.position.x/dim.x,a.position.y/dim.y,a.end.x/dim.x,a.end.y/dim.y))
+	_native_material.set_shader_parameter("profile_lens_closed",true)
+	_last_displayed["lens_patch"]=p
 
 func registered_grip()->Vector2:
 	if not _sprite.visible or not _last_displayed.has("grip"):return Vector2.INF

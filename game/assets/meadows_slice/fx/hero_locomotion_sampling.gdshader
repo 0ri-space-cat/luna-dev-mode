@@ -9,14 +9,25 @@ uniform vec4 source_bounds = vec4(0.0,0.0,1.0,1.0);
 uniform sampler2D encounter_eye_mask : filter_linear;
 uniform float encounter_eye_mode = 0.0;
 uniform float encounter_eye_clock = 0.0;
+// Hand-illustrated closed-lens interiors, registered per actual source cel.
+// No replacement of body, glasses rim, pose, or silhouette.
+uniform sampler2D profile_lens_atlas : filter_linear, repeat_disable;
+uniform bool profile_lens_closed = false;
+uniform vec4 profile_lens_target = vec4(0.0,0.0,1.0,1.0);
+uniform vec4 profile_lens_uv = vec4(0.0,0.0,1.0,1.0);
 varying vec4 sprite_tint;
 void vertex() { sprite_tint = COLOR; }
 void fragment() {
 	vec2 native_sample_uv = UV;
 	vec4 native_sample_bounds = source_bounds;
 	#include "res://assets/meadows_slice/fx/native_source_sampling.gdshaderinc"
-	COLOR = native_color * sprite_tint;
 	vec2 local_uv = (UV-source_bounds.xy)/max(source_bounds.zw-source_bounds.xy,vec2(0.00001));
+	if (profile_lens_closed && all(greaterThanEqual(local_uv,profile_lens_target.xy)) && all(lessThanEqual(local_uv,profile_lens_target.zw))) {
+		vec2 q = (local_uv-profile_lens_target.xy)/max(profile_lens_target.zw-profile_lens_target.xy,vec2(0.00001));
+		vec4 lens = texture(profile_lens_atlas,mix(profile_lens_uv.xy,profile_lens_uv.zw,q));
+		native_color.rgb = mix(native_color.rgb,lens.rgb,lens.a);
+	}
+	COLOR = native_color * sprite_tint;
 	COLOR.rgb = rain_mix(temporary_hero_pigment(remote_hero_pigment(COLOR.rgb)),local_uv);
 	if (encounter_eye_mode > 0.5) {
 		float iris = texture(encounter_eye_mask,local_uv).a;

@@ -1,0 +1,1769 @@
+{
+  "schema": 1,
+  "atlas_size": [
+    1024,
+    200
+  ],
+  "frames": {
+    "chibi/idle.webp:139:6": {
+      "source_rect": [
+        139,
+        6,
+        254,
+        472
+      ],
+      "patch_rect": [
+        102,
+        150,
+        79,
+        31
+      ],
+      "atlas_rect": [
+        4,
+        4,
+        79,
+        31
+      ]
+    },
+    "chibi/hold/south-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        213,
+        229,
+        84,
+        30
+      ],
+      "atlas_rect": [
+        87,
+        4,
+        84,
+        30
+      ]
+    },
+    "chibi/walk-0.webp:169:7": {
+      "source_rect": [
+        169,
+        7,
+        307,
+        596
+      ],
+      "patch_rect": [
+        125,
+        182,
+        95,
+        38
+      ],
+      "atlas_rect": [
+        175,
+        4,
+        95,
+        38
+      ]
+    },
+    "chibi/hold/south-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        221,
+        221,
+        80,
+        30
+      ],
+      "atlas_rect": [
+        274,
+        4,
+        80,
+        30
+      ]
+    },
+    "chibi/walk-0.webp:796:7": {
+      "source_rect": [
+        796,
+        7,
+        307,
+        609
+      ],
+      "patch_rect": [
+        125,
+        182,
+        95,
+        38
+      ],
+      "atlas_rect": [
+        358,
+        4,
+        95,
+        38
+      ]
+    },
+    "chibi/hold/south-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        221,
+        223,
+        77,
+        32
+      ],
+      "atlas_rect": [
+        457,
+        4,
+        77,
+        32
+      ]
+    },
+    "chibi/walk-0.webp:169:634": {
+      "source_rect": [
+        169,
+        634,
+        307,
+        609
+      ],
+      "patch_rect": [
+        125,
+        182,
+        95,
+        38
+      ],
+      "atlas_rect": [
+        538,
+        4,
+        95,
+        38
+      ]
+    },
+    "chibi/hold/south-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        216,
+        221,
+        86,
+        32
+      ],
+      "atlas_rect": [
+        637,
+        4,
+        86,
+        32
+      ]
+    },
+    "chibi/walk-0.webp:796:634": {
+      "source_rect": [
+        796,
+        634,
+        307,
+        609
+      ],
+      "patch_rect": [
+        125,
+        182,
+        95,
+        38
+      ],
+      "atlas_rect": [
+        727,
+        4,
+        95,
+        38
+      ]
+    },
+    "chibi/hold/south-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        220,
+        224,
+        78,
+        32
+      ],
+      "atlas_rect": [
+        826,
+        4,
+        78,
+        32
+      ]
+    },
+    "chibi/run/south-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        233,
+        230,
+        87,
+        32
+      ],
+      "atlas_rect": [
+        908,
+        4,
+        87,
+        32
+      ]
+    },
+    "chibi/hold/south-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        220,
+        245,
+        77,
+        30
+      ],
+      "atlas_rect": [
+        4,
+        46,
+        77,
+        30
+      ]
+    },
+    "chibi/run/south-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        235,
+        243,
+        81,
+        31
+      ],
+      "atlas_rect": [
+        85,
+        46,
+        81,
+        31
+      ]
+    },
+    "chibi/hold/south-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        220,
+        263,
+        74,
+        28
+      ],
+      "atlas_rect": [
+        170,
+        46,
+        74,
+        28
+      ]
+    },
+    "chibi/run/south-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        233,
+        234,
+        88,
+        31
+      ],
+      "atlas_rect": [
+        248,
+        46,
+        88,
+        31
+      ]
+    },
+    "chibi/hold/south-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        217,
+        248,
+        81,
+        33
+      ],
+      "atlas_rect": [
+        340,
+        46,
+        81,
+        33
+      ]
+    },
+    "chibi/run/south-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        235,
+        243,
+        80,
+        31
+      ],
+      "atlas_rect": [
+        425,
+        46,
+        80,
+        31
+      ]
+    },
+    "chibi/hold/south-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        220,
+        256,
+        75,
+        28
+      ],
+      "atlas_rect": [
+        509,
+        46,
+        75,
+        28
+      ]
+    },
+    "chibi/jump/south-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        199,
+        221,
+        88,
+        33
+      ],
+      "atlas_rect": [
+        588,
+        46,
+        88,
+        33
+      ]
+    },
+    "chibi/hold/south-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        212,
+        237,
+        84,
+        31
+      ],
+      "atlas_rect": [
+        680,
+        46,
+        84,
+        31
+      ]
+    },
+    "chibi/jump/south-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        188,
+        214,
+        90,
+        32
+      ],
+      "atlas_rect": [
+        768,
+        46,
+        90,
+        32
+      ]
+    },
+    "chibi/hold/south-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        215,
+        261,
+        79,
+        32
+      ],
+      "atlas_rect": [
+        862,
+        46,
+        79,
+        32
+      ]
+    },
+    "chibi/idle.webp:621:6": {
+      "source_rect": [
+        621,
+        6,
+        271,
+        471
+      ],
+      "patch_rect": [
+        137,
+        142,
+        73,
+        33
+      ],
+      "atlas_rect": [
+        945,
+        46,
+        73,
+        33
+      ]
+    },
+    "chibi/hold/south_east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        227,
+        224,
+        70,
+        33
+      ],
+      "atlas_rect": [
+        4,
+        83,
+        70,
+        33
+      ]
+    },
+    "chibi/walk-1.webp:185:32": {
+      "source_rect": [
+        185,
+        32,
+        319,
+        541
+      ],
+      "patch_rect": [
+        158,
+        163,
+        84,
+        38
+      ],
+      "atlas_rect": [
+        78,
+        83,
+        84,
+        38
+      ]
+    },
+    "chibi/hold/south_east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        234,
+        216,
+        69,
+        34
+      ],
+      "atlas_rect": [
+        166,
+        83,
+        69,
+        34
+      ]
+    },
+    "chibi/walk-1.webp:765:33": {
+      "source_rect": [
+        765,
+        33,
+        311,
+        545
+      ],
+      "patch_rect": [
+        155,
+        163,
+        85,
+        37
+      ],
+      "atlas_rect": [
+        239,
+        83,
+        85,
+        37
+      ]
+    },
+    "chibi/hold/south_east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        237,
+        216,
+        69,
+        34
+      ],
+      "atlas_rect": [
+        328,
+        83,
+        69,
+        34
+      ]
+    },
+    "chibi/walk-1.webp:185:660": {
+      "source_rect": [
+        185,
+        660,
+        313,
+        548
+      ],
+      "patch_rect": [
+        158,
+        163,
+        85,
+        38
+      ],
+      "atlas_rect": [
+        401,
+        83,
+        85,
+        38
+      ]
+    },
+    "chibi/hold/south_east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        233,
+        218,
+        71,
+        33
+      ],
+      "atlas_rect": [
+        490,
+        83,
+        71,
+        33
+      ]
+    },
+    "chibi/walk-1.webp:764:660": {
+      "source_rect": [
+        764,
+        660,
+        312,
+        548
+      ],
+      "patch_rect": [
+        156,
+        163,
+        85,
+        38
+      ],
+      "atlas_rect": [
+        565,
+        83,
+        85,
+        38
+      ]
+    },
+    "chibi/hold/south_east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        231,
+        219,
+        71,
+        33
+      ],
+      "atlas_rect": [
+        654,
+        83,
+        71,
+        33
+      ]
+    },
+    "chibi/run/south_east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        254,
+        235,
+        71,
+        34
+      ],
+      "atlas_rect": [
+        729,
+        83,
+        71,
+        34
+      ]
+    },
+    "chibi/hold/south_east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        236,
+        230,
+        71,
+        34
+      ],
+      "atlas_rect": [
+        804,
+        83,
+        71,
+        34
+      ]
+    },
+    "chibi/run/south_east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        255,
+        241,
+        72,
+        33
+      ],
+      "atlas_rect": [
+        879,
+        83,
+        72,
+        33
+      ]
+    },
+    "chibi/hold/south_east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        234,
+        254,
+        68,
+        30
+      ],
+      "atlas_rect": [
+        4,
+        125,
+        68,
+        30
+      ]
+    },
+    "chibi/run/south_east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        253,
+        234,
+        71,
+        35
+      ],
+      "atlas_rect": [
+        76,
+        125,
+        71,
+        35
+      ]
+    },
+    "chibi/hold/south_east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        235,
+        243,
+        68,
+        31
+      ],
+      "atlas_rect": [
+        151,
+        125,
+        68,
+        31
+      ]
+    },
+    "chibi/run/south_east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        254,
+        234,
+        72,
+        33
+      ],
+      "atlas_rect": [
+        223,
+        125,
+        72,
+        33
+      ]
+    },
+    "chibi/hold/south_east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        236,
+        260,
+        69,
+        31
+      ],
+      "atlas_rect": [
+        299,
+        125,
+        69,
+        31
+      ]
+    },
+    "chibi/jump/south_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        238,
+        224,
+        71,
+        35
+      ],
+      "atlas_rect": [
+        372,
+        125,
+        71,
+        35
+      ]
+    },
+    "chibi/hold/south_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        226,
+        236,
+        72,
+        33
+      ],
+      "atlas_rect": [
+        447,
+        125,
+        72,
+        33
+      ]
+    },
+    "chibi/jump/south_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        225,
+        214,
+        70,
+        35
+      ],
+      "atlas_rect": [
+        523,
+        125,
+        70,
+        35
+      ]
+    },
+    "chibi/hold/south_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        226,
+        255,
+        74,
+        34
+      ],
+      "atlas_rect": [
+        597,
+        125,
+        74,
+        34
+      ]
+    },
+    "chibi/idle.webp:1127:6": {
+      "source_rect": [
+        1127,
+        6,
+        272,
+        472
+      ],
+      "patch_rect": [
+        200,
+        145,
+        20,
+        31
+      ],
+      "atlas_rect": [
+        675,
+        125,
+        20,
+        31
+      ]
+    },
+    "chibi/hold/east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        291,
+        214,
+        19,
+        32
+      ],
+      "atlas_rect": [
+        699,
+        125,
+        19,
+        32
+      ]
+    },
+    "chibi/walk-2.webp:210:32": {
+      "source_rect": [
+        210,
+        32,
+        298,
+        524
+      ],
+      "patch_rect": [
+        215,
+        164,
+        24,
+        33
+      ],
+      "atlas_rect": [
+        722,
+        125,
+        24,
+        33
+      ]
+    },
+    "chibi/hold/east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        297,
+        211,
+        17,
+        32
+      ],
+      "atlas_rect": [
+        750,
+        125,
+        17,
+        32
+      ]
+    },
+    "chibi/walk-2.webp:766:32": {
+      "source_rect": [
+        766,
+        32,
+        284,
+        524
+      ],
+      "patch_rect": [
+        214,
+        164,
+        23,
+        33
+      ],
+      "atlas_rect": [
+        771,
+        125,
+        23,
+        33
+      ]
+    },
+    "chibi/hold/east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        298,
+        209,
+        18,
+        32
+      ],
+      "atlas_rect": [
+        798,
+        125,
+        18,
+        32
+      ]
+    },
+    "chibi/walk-2.webp:210:661": {
+      "source_rect": [
+        210,
+        661,
+        301,
+        519
+      ],
+      "patch_rect": [
+        216,
+        162,
+        23,
+        34
+      ],
+      "atlas_rect": [
+        820,
+        125,
+        23,
+        34
+      ]
+    },
+    "chibi/hold/east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        300,
+        212,
+        19,
+        32
+      ],
+      "atlas_rect": [
+        847,
+        125,
+        19,
+        32
+      ]
+    },
+    "chibi/walk-2.webp:766:661": {
+      "source_rect": [
+        766,
+        661,
+        286,
+        525
+      ],
+      "patch_rect": [
+        215,
+        163,
+        23,
+        33
+      ],
+      "atlas_rect": [
+        870,
+        125,
+        23,
+        33
+      ]
+    },
+    "chibi/hold/east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        301,
+        213,
+        18,
+        32
+      ],
+      "atlas_rect": [
+        897,
+        125,
+        18,
+        32
+      ]
+    },
+    "chibi/run/east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        310,
+        236,
+        18,
+        30
+      ],
+      "atlas_rect": [
+        919,
+        125,
+        18,
+        30
+      ]
+    },
+    "chibi/hold/east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        293,
+        237,
+        18,
+        30
+      ],
+      "atlas_rect": [
+        941,
+        125,
+        18,
+        30
+      ]
+    },
+    "chibi/run/east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        310,
+        255,
+        19,
+        29
+      ],
+      "atlas_rect": [
+        963,
+        125,
+        19,
+        29
+      ]
+    },
+    "chibi/hold/east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        293,
+        253,
+        20,
+        28
+      ],
+      "atlas_rect": [
+        986,
+        125,
+        20,
+        28
+      ]
+    },
+    "chibi/run/east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        312,
+        238,
+        18,
+        30
+      ],
+      "atlas_rect": [
+        4,
+        164,
+        18,
+        30
+      ]
+    },
+    "chibi/hold/east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        297,
+        236,
+        19,
+        29
+      ],
+      "atlas_rect": [
+        26,
+        164,
+        19,
+        29
+      ]
+    },
+    "chibi/run/east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        311,
+        255,
+        19,
+        28
+      ],
+      "atlas_rect": [
+        49,
+        164,
+        19,
+        28
+      ]
+    },
+    "chibi/hold/east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        294,
+        251,
+        19,
+        28
+      ],
+      "atlas_rect": [
+        72,
+        164,
+        19,
+        28
+      ]
+    },
+    "chibi/jump/east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        306,
+        223,
+        18,
+        28
+      ],
+      "atlas_rect": [
+        95,
+        164,
+        18,
+        28
+      ]
+    },
+    "chibi/hold/east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        291,
+        216,
+        19,
+        32
+      ],
+      "atlas_rect": [
+        117,
+        164,
+        19,
+        32
+      ]
+    },
+    "chibi/jump/east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        288,
+        213,
+        17,
+        31
+      ],
+      "atlas_rect": [
+        140,
+        164,
+        17,
+        31
+      ]
+    },
+    "chibi/hold/east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        290,
+        257,
+        19,
+        32
+      ],
+      "atlas_rect": [
+        161,
+        164,
+        19,
+        32
+      ]
+    },
+    "chibi/idle.webp:125:515": {
+      "source_rect": [
+        125,
+        515,
+        270,
+        495
+      ],
+      "patch_rect": [
+        229,
+        145,
+        10,
+        25
+      ],
+      "atlas_rect": [
+        184,
+        164,
+        10,
+        25
+      ]
+    },
+    "chibi/hold/north_east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        311,
+        205,
+        10,
+        26
+      ],
+      "atlas_rect": [
+        198,
+        164,
+        10,
+        26
+      ]
+    },
+    "chibi/walk-3.webp:212:38": {
+      "source_rect": [
+        212,
+        38,
+        275,
+        509
+      ],
+      "patch_rect": [
+        238,
+        150,
+        9,
+        26
+      ],
+      "atlas_rect": [
+        212,
+        164,
+        9,
+        26
+      ]
+    },
+    "chibi/hold/north_east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        318,
+        204,
+        9,
+        27
+      ],
+      "atlas_rect": [
+        225,
+        164,
+        9,
+        27
+      ]
+    },
+    "chibi/walk-3.webp:756:38": {
+      "source_rect": [
+        756,
+        38,
+        275,
+        510
+      ],
+      "patch_rect": [
+        239,
+        153,
+        8,
+        27
+      ],
+      "atlas_rect": [
+        238,
+        164,
+        8,
+        27
+      ]
+    },
+    "chibi/hold/north_east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        316,
+        210,
+        9,
+        27
+      ],
+      "atlas_rect": [
+        250,
+        164,
+        9,
+        27
+      ]
+    },
+    "chibi/walk-3.webp:213:668": {
+      "source_rect": [
+        213,
+        668,
+        276,
+        505
+      ],
+      "patch_rect": [
+        238,
+        152,
+        9,
+        27
+      ],
+      "atlas_rect": [
+        263,
+        164,
+        9,
+        27
+      ]
+    },
+    "chibi/hold/north_east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        320,
+        209,
+        8,
+        28
+      ],
+      "atlas_rect": [
+        276,
+        164,
+        8,
+        28
+      ]
+    },
+    "chibi/walk-3.webp:757:670": {
+      "source_rect": [
+        757,
+        670,
+        275,
+        506
+      ],
+      "patch_rect": [
+        238,
+        153,
+        9,
+        27
+      ],
+      "atlas_rect": [
+        288,
+        164,
+        9,
+        27
+      ]
+    },
+    "chibi/hold/north_east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        321,
+        214,
+        9,
+        27
+      ],
+      "atlas_rect": [
+        301,
+        164,
+        9,
+        27
+      ]
+    },
+    "chibi/run/north_east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        334,
+        225,
+        6,
+        24
+      ],
+      "atlas_rect": [
+        314,
+        164,
+        6,
+        24
+      ]
+    },
+    "chibi/hold/north_east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        310,
+        227,
+        7,
+        21
+      ],
+      "atlas_rect": [
+        324,
+        164,
+        7,
+        21
+      ]
+    },
+    "chibi/run/north_east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        335,
+        238,
+        6,
+        21
+      ],
+      "atlas_rect": [
+        335,
+        164,
+        6,
+        21
+      ]
+    },
+    "chibi/hold/north_east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        314,
+        219,
+        11,
+        29
+      ],
+      "atlas_rect": [
+        345,
+        164,
+        11,
+        29
+      ]
+    },
+    "chibi/run/north_east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        339,
+        230,
+        6,
+        22
+      ],
+      "atlas_rect": [
+        360,
+        164,
+        6,
+        22
+      ]
+    },
+    "chibi/hold/north_east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        317,
+        233,
+        6,
+        25
+      ],
+      "atlas_rect": [
+        370,
+        164,
+        6,
+        25
+      ]
+    },
+    "chibi/run/north_east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        540,
+        560
+      ],
+      "patch_rect": [
+        333,
+        230,
+        9,
+        24
+      ],
+      "atlas_rect": [
+        380,
+        164,
+        9,
+        24
+      ]
+    },
+    "chibi/hold/north_east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        313,
+        222,
+        11,
+        29
+      ],
+      "atlas_rect": [
+        393,
+        164,
+        11,
+        29
+      ]
+    },
+    "chibi/jump/north_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        334,
+        207,
+        6,
+        23
+      ],
+      "atlas_rect": [
+        408,
+        164,
+        6,
+        23
+      ]
+    },
+    "chibi/hold/north_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        320,
+        207,
+        9,
+        27
+      ],
+      "atlas_rect": [
+        418,
+        164,
+        9,
+        27
+      ]
+    },
+    "chibi/jump/north_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        460,
+        530
+      ],
+      "patch_rect": [
+        311,
+        197,
+        5,
+        24
+      ],
+      "atlas_rect": [
+        431,
+        164,
+        5,
+        24
+      ]
+    },
+    "chibi/hold/north_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "patch_rect": [
+        314,
+        229,
+        11,
+        31
+      ],
+      "atlas_rect": [
+        440,
+        164,
+        11,
+        31
+      ]
+    }
+  }
+}

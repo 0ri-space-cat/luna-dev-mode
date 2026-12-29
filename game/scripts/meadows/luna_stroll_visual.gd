@@ -391,7 +391,7 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 	# The direction tracks even at rest, but a facing hint is not motion.
 	_profile_visual.facing=direction
 	var elapsed:=get_physics_process_delta_time()*body.motion_time_scale()
-	_profile_visual.step(traveled,intent,body.motion.grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding)
+	_profile_visual.step(traveled,intent,body.motion.grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running,profile_holding,eyes_closed)
 	visual_state="jump" if not body.motion.grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle"))
 	_luna_sprite.hide()
 	queue_redraw()
@@ -543,6 +543,15 @@ func _motion_cel(key: String, clip: Dictionary, slot: int) -> Texture2D:
 # The world physics clock stops when the hacking panel freezes the world.
 # Apply only to the actual idle artwork, never to missing-motion fallbacks.
 func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
+	if _profile_key!="LUNA":
+		# No modification of a hidden ordinary Luna texture. The real Chibi
+		# cels carry their own hand-illustrated closed-eye interiors.
+		if stationary:idle_time+=dt
+		var clock:=fposmod(idle_time,12.25)
+		var duration:=.10*clampf(blink_window_scale,1.0,3.0)
+		var blink:=stationary and ((clock>=1.73 and clock<1.73+duration) or (clock>=5.51 and clock<5.51+duration) or (clock>=9.44 and clock<9.44+duration))
+		_profile_visual.set_profile_eyes(eyes_closed or blink)
+		return
 	_landing_time = maxf(0.0, _landing_time - dt)
 	_jump_land_time=maxf(0.0,_jump_land_time-dt)
 	var active := stationary and _landing_time <= 0.0 and visual_state == "idle" and _cel != null and IDLE_HAIR.has(sprite_idle_direction)
@@ -986,6 +995,10 @@ func has_hand_grip() -> bool:
 	# A comic swat has its own registered anatomical grip, not a guess
 	# from a distant idle cell. Other nonlocomotion artwork remains separate.
 	return (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_luna_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
+
+
+func sync_profile_eyes()->void:
+	if _profile_key!="LUNA":_profile_visual.set_profile_eyes(eyes_closed)
 
 
 func present_handheld_idle(elevation: float) -> void:

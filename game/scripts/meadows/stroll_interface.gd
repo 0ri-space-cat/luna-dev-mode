@@ -1857,6 +1857,7 @@ func set_luna_eyes(open: bool,notify_trial:=true) -> void:
 	var was_open:=observer.luna_eyes_open
 	observer.luna_eyes_open = open
 	moon.eyes_closed = not open
+	moon.sync_profile_eyes()
 	if notify_trial and open and not was_open:blind_passages.eyes_opened()
 
 
