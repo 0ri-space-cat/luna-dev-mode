@@ -20,6 +20,7 @@ const SHORT_BANK:="res://assets/meadows_slice/fx/wand_projectiles/"
 const WIND_BANK:="res://assets/meadows_slice/fx/wand_wind/"
 const ICE_STORM_BANK:="res://assets/meadows_slice/fx/wand_ice_storm/"
 const ICE_STORM_COUNT:=30
+const FIRE_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_fire_channel/"
 
 # Creature casts share the palette with the wand but fit the emitting body.
 var emitter_scale:=0.0
@@ -65,13 +66,24 @@ var _ice_storm_active:=false
 var _ice_storm_clip_point:=Vector2.ZERO
 var _ice_storm_clip_direction:=Vector2.RIGHT
 var _ice_storm_visual_end:=Vector2.INF
+# General registered whole-cel bank for a held wand ray; no pool on
+# creatures or short projectile/impact renderers.
+var _held_art_sprite:Sprite2D
+var _held_art_banks:Dictionary={}
+var held_art_frame:=-1
+var held_art_kind:=-1
+var _held_art_clip_point:=Vector2.ZERO
+var _held_art_clip_direction:=Vector2.RIGHT
+var _held_art_visual_end:=Vector2.INF
+
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
-		progress: float, impact_time: float, landed: bool = true,keep_storm:=false) -> void:
+		progress: float, impact_time: float, landed: bool = true,keep_storm:=false,keep_held_art:=false) -> void:
 	element = kind
 	_hide_short_sprite()
 	_hide_wind_sprite()
 	if not keep_storm:_hide_ice_storm()
+	if not keep_held_art:_hide_held_art()
 	_channel=false
 	_frozen_shell = false
 	_crystal_shell=false
@@ -341,6 +353,99 @@ func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vect
 		particle.show()
 	queue_redraw()
 
+# Whole-cel held art is opt-in for the actual wand. The generic
+# procedural channel remains available to other renderers/fallbacks.
+func preload_held_art(kind:int,folder:String)->void:
+	if _held_art_banks.has(kind):return
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(folder+"manifest.json"))
+	if not data is Dictionary or data.get("version")!=1 or not data.get("frames",[]) is Array or data.frames.size()!=4:return
+	var half:=float(data.get("half_height",0.))
+	var fps:=float(data.get("fps",0.))
+	var ratio:=float(data.get("width_ratio",0.))
+	var cap:=float(data.get("width_cap",0.))
+	var forward_width:=float(data.get("forward_width",0.))
+	var sag:=float(data.get("sag",0.))
+	if not is_finite(half) or half<=0. or not is_finite(fps) or fps<=0. or fps>60.:return
+	if not is_finite(ratio) or ratio<=0. or ratio>1. or not is_finite(cap) or cap<=0. or cap>140.:return
+	if not is_finite(forward_width) or forward_width<=0. or forward_width>1. or not is_finite(sag) or sag<0. or sag>1.:return
+	var cels:Array[Texture2D]=[]
+	var anchors:Array[Vector2]=[]
+	for row:Variant in data.frames:
+		if not row is Dictionary:return
+		var art:=load(folder+str(row.get("file",""))) as Texture2D
+		var anchor:=Vector2(float(row.get("anchor_x",-1.)),float(row.get("anchor_y",-1.)))
+		if art==null or not anchor.is_finite() or anchor.x<0. or anchor.y<0. or anchor.x>=art.get_width() or anchor.y>=art.get_height():return
+		if row.get("width")!=art.get_width() or row.get("height")!=art.get_height() or half+.01<maxf(anchor.y,art.get_height()-anchor.y):return
+		cels.append(art)
+		anchors.append(anchor)
+	_held_art_banks[kind]={"cels":cels,"anchors":anchors,"half":half,"fps":fps,"ratio":ratio,"cap":cap,"forward_width":forward_width,"sag":sag}
+	if not is_instance_valid(_held_art_sprite):
+		_held_art_sprite=Sprite2D.new()
+		_held_art_sprite.name="DrawnHeldChannel"
+		_held_art_sprite.centered=false
+		_held_art_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		var material:=ShaderMaterial.new()
+		material.shader=preload("res://assets/meadows_slice/fx/wand_wind_sampling.gdshader")
+		_held_art_sprite.material=material
+		add_child(_held_art_sprite)
+		_held_art_sprite.hide()
+
+func _hide_held_art()->void:
+	if is_instance_valid(_held_art_sprite):_held_art_sprite.hide()
+	held_art_frame=-1
+	held_art_kind=-1
+	_held_art_visual_end=Vector2.INF
+
+func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float)->void:
+	if not _held_art_banks.has(kind):
+		present_channel(kind,muzzle,endpoint,age)
+		return
+	present(kind,muzzle,endpoint,0.,1.,-1.,true,false,true)
+	_channel=true
+	_channel_age=age
+	var ray:=endpoint-physical_origin
+	var axis:=ray.normalized()
+	var forward:float=(endpoint-muzzle).dot(axis)
+	if ray.length_squared()<=.01 or forward<=1.:
+		_hide_held_art()
+		drawable=false
+		queue_redraw()
+		return
+	var bank:Dictionary=_held_art_banks[kind]
+	# The visible emission starts at the real wand tip. Let the volume
+	# approach the physical ray layer, without becoming a dangling beam
+	# when a blocking wall lies near the raised tip.
+	var straight_end:=muzzle+axis*forward
+	_held_art_visual_end=straight_end+(endpoint-straight_end).limit_length(forward*float(bank.sag))
+	var span:=_held_art_visual_end-muzzle
+	lane=span.normalized()
+	var growth:=smoothstep(0.,.13,age)
+	var visible_span:=span.length()*growth
+	if visible_span<=1.:
+		_hide_held_art()
+		drawable=false
+		queue_redraw()
+		return
+	var frame:=posmod(floori(maxf(age,0.)*float(bank.fps)),bank.cels.size())
+	var art:Texture2D=bank.cels[frame]
+	var anchor:Vector2=bank.anchors[frame]
+	var half_width:=minf(minf(ray.length()*float(bank.ratio),float(bank.cap)),forward*float(bank.forward_width))*growth
+	_held_art_sprite.texture=art
+	_held_art_sprite.position=muzzle
+	_held_art_sprite.rotation=span.angle()
+	_held_art_sprite.offset=-anchor
+	_held_art_sprite.scale=Vector2(visible_span/maxf(1.,art.get_width()-anchor.x),half_width/float(bank.half))
+	_held_art_clip_point=to_global(endpoint)
+	_held_art_clip_direction=to_global(physical_origin).direction_to(_held_art_clip_point)
+	var material:=_held_art_sprite.material as ShaderMaterial
+	material.set_shader_parameter("wind_clip_point",_held_art_clip_point)
+	material.set_shader_parameter("wind_clip_direction",_held_art_clip_direction)
+	held_art_kind=kind
+	held_art_frame=frame
+	_held_art_sprite.show()
+	queue_redraw()
+
+
 func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void:
 	present(Element.FIRE, point, point, 0.0, 1.0, seconds)
 	_small_contact = not ignited
@@ -350,6 +455,7 @@ func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float
 	_hide_short_sprite()
 	_hide_wind_sprite()
 	_hide_ice_storm()
+	_hide_held_art()
 	_frozen_shell = true
 	_crystal_shell=false
 	target_ground = base
@@ -367,6 +473,7 @@ func present_crystal_shell(bounds:Rect2,age:float,remaining:float)->void:
 	_hide_short_sprite()
 	_hide_wind_sprite()
 	_hide_ice_storm()
+	_hide_held_art()
 	_crystal_shell=true
 	_frozen_shell=false
 	_crystal_bounds=bounds
@@ -461,6 +568,7 @@ func clear() -> void:
 	_hide_short_sprite()
 	_hide_wind_sprite()
 	_hide_ice_storm()
+	_hide_held_art()
 	drawable = false
 	target_outline.clear()
 	queue_redraw()
@@ -470,6 +578,7 @@ func _draw() -> void:
 	if is_instance_valid(_short_sprite) and _short_sprite.visible:return
 	if is_instance_valid(_wind_sprite) and _wind_sprite.visible:return
 	if _ice_storm_active:return
+	if is_instance_valid(_held_art_sprite) and _held_art_sprite.visible:return
 	if _channel:
 		_draw_channel()
 		return

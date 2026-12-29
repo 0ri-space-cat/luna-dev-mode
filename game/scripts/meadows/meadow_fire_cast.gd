@@ -135,6 +135,7 @@ func _ready() -> void:
 	add_child(channel_fx)
 	channel_fx.preload_wind_cels()
 	channel_fx.preload_ice_storm()
+	channel_fx.preload_held_art(Effect.Element.FIRE,Effect.FIRE_CHANNEL_BANK)
 	add_child(electric)
 	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
 	gust.hide()
@@ -306,6 +307,8 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 		channel_fx.present_wand_wind(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),1.0,_channel_age,true)
 	elif spell==Effect.Element.ICE:
 		channel_fx.present_wand_ice_storm(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age)
+	elif spell==Effect.Element.FIRE:
+		channel_fx.present_wand_held_art(spell,muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age)
 	else:channel_fx.present_channel(spell,muzzle,ElementRay.project(endpoint),_channel_age)
 	if _channel_pulse>0.0:return spent
 	_channel_pulse=CHANNEL_PULSE
