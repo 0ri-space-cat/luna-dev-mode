@@ -116,8 +116,12 @@ func _test():
 	await ticks(4)
 	open_editor(miya)
 	footer_action("Удалить")
-	assert(w.entities.get_entity(miya.entity_id)==miya and w.editor._reaction_remaining>0.)
-	assert(w.editor._comment_name.text=="МИЯ" and w.editor._comment_line.text==Registry.DELETE_LINES.miya)
+	assert(w.entities.get_entity(miya.entity_id)==miya and not w.editor.visible and is_instance_valid(w.editor._detached_reaction))
+	var texts:Array[String]=[]
+	for child:Node in w.editor._detached_reaction.get_children():
+		if child is Label:texts.append(child.text)
+	assert("МИЯ" in texts and Registry.DELETE_LINES.miya in texts)
+	open_editor(miya)
 	footer_action("Копировать")
 	var copy_id:=Registry.copy_id("miya",1)
 	var clone:Node=w.entities.get_entity(copy_id)

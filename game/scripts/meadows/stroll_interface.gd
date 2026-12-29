@@ -198,6 +198,7 @@ const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
 const NamedHeroVisual=preload("res://scripts/meadows/meadow_named_hero_visual.gd")
 const NamedHeroPairs=preload("res://scripts/meadows/meadow_named_hero_pairs.gd")
 var named_hero_pairs:=NamedHeroPairs.new()
+const NamedHackReactions=preload("res://scripts/meadows/meadow_named_hack_reactions.gd")
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
 @export var remote_enabled := false
@@ -1385,6 +1386,7 @@ func _physics_process(dt: float) -> void:
 		_known_map_points["tree"]=TREE_FOOT
 	if world_dt > 0.0:
 		_tick_demo_fauna(world_dt)
+		NamedHackReactions.tick(self,world_dt)
 		named_hero_pairs.tick(self,world_dt)
 		preload("res://scripts/meadows/meadow_flow_transit.gd").tick(self,world_dt)
 	rift.tick(dt)
@@ -1397,6 +1399,7 @@ func _physics_process(dt: float) -> void:
 	_tick_magic_gesture(player_dt)
 	mana -= fire.advance(player_dt, self, _casting_allowed(),world_dt)
 	comic_nudge.tick(self,player_dt)
+	NamedHackReactions.present_luna(self)
 	BodyEffectClock.tick(self,dt)
 	if world_dt>0.:fountain_supply.sync(self)
 	if is_instance_valid(reflected_cast):reflected_cast.tick(dt)
@@ -5353,10 +5356,11 @@ func _delete_wand_fauna(id: String) -> void:
 		return
 	if body is NamedHeroBody:
 		var key:=NamedHeroes.key_for(body.record.category)
-		if key in ["oni","yuki"]:
+		if key in ["oni","yuki","miya"]:
 			editor.show_detached_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
 			close_target()
-			body.begin_hack_warning(actor.position)
+			if key=="miya":NamedHackReactions.begin_miya(self,body)
+			else:body.begin_hack_warning(actor.position)
 		else:
 			editor.show_named_reaction(body.record.display_name,NamedHeroes.portrait(key),NamedHeroes.DELETE_LINES[key])
 		return

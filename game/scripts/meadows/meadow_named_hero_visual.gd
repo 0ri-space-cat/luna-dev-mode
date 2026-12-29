@@ -56,6 +56,8 @@ func _physics_process(_dt:float)->void:
 	_shadow.scale=_shadow_base*body_size
 	var intent:Vector2=_body.direction if _body._can_act() and not _body.is_attached() else Vector2.ZERO
 	set_encounter_eye(0,0.)
+	if not _body.miya_swat.is_empty() and _body.miya_swat.phase in ["RAISE","TOUCH","FOLLOW"] and _body.motion.grounded and _body._can_act():
+		if present_miya_swat(_body.miya_swat.phase,_body.miya_swat.face<0,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return
 	if _body.hack_warning_remaining>0. and _body.motion.grounded and _body._can_act():
 		var look:Vector2=_body.hack_warning_face
 		if present_hack_warning(look,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size)):return

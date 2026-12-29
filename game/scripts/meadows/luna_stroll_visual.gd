@@ -128,6 +128,9 @@ const NUDGE_BANK:="res://assets/meadows_slice/characters/luna/interactions/nudge
 var _nudge_banks:Dictionary={}
 var _nudge_cels:Dictionary={}
 var _nudge_grip:=Vector2.INF
+var _recoil_grip:=Vector2.INF
+var _recoil_cels:Dictionary={}
+const RECOIL_GRIPS:={&"east":Vector2(246,242),&"south":Vector2(201,242),&"west":Vector2(138,242)}
 var nudge_frame:=-1
 const JUMP_BANK:=BANK+"interactions/jump/"
 const JUMP_LAND_TIME:=.105
@@ -342,6 +345,7 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
 	_nudge_grip=Vector2.INF
+	_recoil_grip=Vector2.INF
 	nudge_frame=-1
 	_jump_grip=Vector2.INF
 	jump_frame=-1
@@ -772,6 +776,34 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	visual_scale_factor=_pose_scale(heading,"idle",0)
 	return true
 
+# A startled hand retracts only after the actual registered contact. Opposite
+# side views are distinct anatomical right-hand art, never a mirrored fist.
+func show_hack_recoil(heading:StringName,elevation:float)->bool:
+	if eyes_closed or not RECOIL_GRIPS.has(heading):return false
+	if not _recoil_cels.has(heading):_recoil_cels[heading]=load(BANK+"interactions/hack_recoil/"+String(heading)+".webp") as Texture2D
+	_cel=_recoil_cels[heading]
+	if _cel==null:return false
+	var f:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/560.
+	var shape:=Vector2(f,f*body_squeeze_ratio)
+	_sprite.texture=_cel
+	_sprite.material=_native_pose
+	_sprite.flip_h=false
+	_sprite.z_index=0
+	_sprite.scale=shape
+	_sprite.position=-Vector2(200,568)*shape-Vector2(0,elevation)
+	_recoil_grip=RECOIL_GRIPS[heading]
+	source_key="interactions/hack_recoil/"+String(heading)
+	visual_state="hack_recoil"
+	direction=heading
+	_locomotion_direction=heading
+	cast_pose_frame=-1
+	_idle_weight=0.
+	_hand_frame=-1
+	_hide_contact=false
+	flip_empty_motion_x=false
+	visual_scale_factor=_pose_scale(heading,"idle",0)
+	return true
+
 # A new artwork bank only changes the visual pose; the caster and its
 # actual trajectory still supply the elevation and all physical contacts.
 func _load_air_cast_registry()->void:
@@ -896,7 +928,7 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 func has_hand_grip() -> bool:
 	# A comic swat has its own registered anatomical grip, not a guess
 	# from a distant idle cell. Other nonlocomotion artwork remains separate.
-	return (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
+	return (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
 
 
 func present_handheld_idle(elevation: float) -> void:
@@ -906,6 +938,7 @@ func present_handheld_idle(elevation: float) -> void:
 
 
 func right_hand_grip() -> Vector2:
+	if visual_state=="hack_recoil" and _recoil_grip.is_finite():return _sprite.transform*_recoil_grip
 	if visual_state=="jump" and _jump_grip.is_finite():return _sprite.transform*_jump_grip
 	if visual_state=="nudge" and _nudge_grip.is_finite():return _sprite.transform*_nudge_grip
 	if _sprite.texture == _carry_texture:
