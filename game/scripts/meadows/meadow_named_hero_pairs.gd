@@ -8,11 +8,12 @@ const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
 const REACTIONS:={"leya":"POINT_AND_JUMP","toffi":"HUG","ori":"CATALOG","yuki":"WHISPER_AND_RUN","miya":"NOD_AND_WHISPER","oni":"DATA_EXCHANGE"}
 # Revision zero is staging only. Installing a future illustrated performance
 # increments that identity, so a rehearsal never consumes its real easter egg.
-const REACTION_REVISION:={"leya":1,"toffi":1,"ori":0,"yuki":0,"miya":0,"oni":0}
+const REACTION_REVISION:={"leya":1,"toffi":1,"ori":0,"yuki":0,"miya":1,"oni":0}
 const SEARCH_RADIUS:=280.
 const APPROACH_SECONDS:=8.
 const MEET_SECONDS:=1.25
 const TOFFI_MEET_SECONDS:=2.15
+const MIYA_MEET_SECONDS:=4.35
 const TOFFI_RELEASE_SECONDS:=1.2
 const TOFFI_SIZE_RATIO:=1.45
 const HOP_SECONDS:=2.8
@@ -39,7 +40,7 @@ static func _gap(a:Hero,b:Hero)->float:
 		# Two profile torsos meet while the complementary near arms reach
 		# around each other. Registration scales with their real body sizes.
 		return maxf(a.foot_radius()+b.foot_radius()+2.*total,27.*total)
-	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if kind=="leya" else 42.)*total)
+	return maxf(a.foot_radius()+b.foot_radius()+12.,(77. if kind=="leya" else (40. if kind=="miya" else 42.))*total)
 
 static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
 	if not is_instance_valid(a) or not is_instance_valid(b) or a==b or a.record.category!=b.record.category or a.location_id!=b.location_id:return false
@@ -49,13 +50,16 @@ static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
 	return not ground_phase or (absf(a.motion.elevation-b.motion.elevation)<=2. and a.position.distance_to(b.position)<=maxf(SEARCH_RADIUS,_gap(a,b)+28.))
 
 static func _horizontal(kind:String)->bool:
-	return kind in ["leya","toffi"]
+	return kind in ["leya","toffi","miya"]
 
 static func _tolerance(a:Hero,b:Hero)->float:
 	return minf(2.,2.*minf(a.body_size,b.body_size)) if _kind(a)=="toffi" else ARRIVAL_TOLERANCE
 
 static func _meet_limit(kind:String,revision:int)->float:
-	return TOFFI_MEET_SECONDS if kind=="toffi" and revision>=1 else MEET_SECONDS
+	if revision<1:return MEET_SECONDS
+	if kind=="toffi":return TOFFI_MEET_SECONDS
+	if kind=="miya":return MIYA_MEET_SECONDS
+	return MEET_SECONDS
 
 static func _toffi_high(a:Hero,b:Hero)->String:
 	return a.entity_id if a.body_size<=b.body_size else b.entity_id
@@ -122,6 +126,26 @@ func _release(row:Dictionary,actors:Dictionary,done:bool)->void:
 		else:
 			retry[id]=RETRY_SECONDS
 
+# Fixed illustrated conversational beats; no generated dialogue or extra
+# speaker UI. Their gestures are a shared world-time sequence that restores
+# from the very same remaining-time field as any pair.
+static func _miya_talk(elapsed:float)->String:
+	return "talk_a" if posmod(floori(elapsed/.18),2)==0 else "talk_b"
+
+static func _miya_poses(remaining:float)->Array[String]:
+	var elapsed:=clampf(MIYA_MEET_SECONDS-remaining,0.,MIYA_MEET_SECONDS)
+	if elapsed<.12:return ["",""]
+	if elapsed<.34:return ["nod","nod"]
+	if elapsed<.50:return ["",""]
+	if elapsed<1.62:return [_miya_talk(elapsed-.50),"nod" if elapsed>=1.13 and elapsed<1.33 else ""]
+	if elapsed<2.74:return ["nod" if elapsed>=2.23 and elapsed<2.43 else "",_miya_talk(elapsed-1.62)]
+	if elapsed<2.89:return ["",""]
+	if elapsed<3.42:return ["whisper",""]
+	if elapsed<3.55:return ["",""]
+	if elapsed<4.08:return ["","whisper"]
+	if elapsed<4.27:return ["nod","nod"]
+	return ["",""]
+
 func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 	var a:Hero=actors[row.a]
 	var b:Hero=actors[row.b]
@@ -143,6 +167,10 @@ func _drive(row:Dictionary,actors:Dictionary,launch:=false)->void:
 			var opening:bool=float(row.remaining)>TOFFI_MEET_SECONDS-.30 or float(row.remaining)<.24
 			a.meeting_pose="open" if opening else ("hug_high" if row.high==row.a else "hug_low")
 			b.meeting_pose="open" if opening else ("hug_high" if row.high==row.b else "hug_low")
+		elif _kind(a)=="miya":
+			var poses:=_miya_poses(float(row.remaining))
+			a.meeting_pose=poses[0]
+			b.meeting_pose=poses[1]
 	elif row.phase in ["HOP","LAND"]:
 		var elapsed:=HOP_SECONDS-float(row.remaining) if row.phase=="HOP" else HOP_SECONDS
 		var gait:=1. if elapsed<.9 or elapsed>=1.8 else -1.
@@ -270,7 +298,7 @@ func tick(w:Node,world_dt:float)->void:
 			row.phase="MEET"
 			row.remaining=_meet_limit(_kind(a),int(row.revision))
 			if _kind(a)=="toffi":row.high=_toffi_high(a,b)
-		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
+		elif row.phase=="MEET" and (d>_gap(a,b)+22. or d<a.foot_radius()+b.foot_radius()-1. or (_kind(a)=="leya" and absf(a.position.y-b.position.y)>15.) or (_kind(a)=="miya" and (absf(d-_gap(a,b))>16.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>12.*maxf(.5,minf(a.body_size,b.body_size)))) or (_kind(a)=="toffi" and (absf(d-_gap(a,b))>10.*maxf(.5,minf(a.body_size,b.body_size)) or absf(a.position.y-b.position.y)>8.*maxf(.5,minf(a.body_size,b.body_size)))) or not _clear_contact(a,b)):
 			_release(row,actors,false)
 			active.remove_at(i)
 			continue
