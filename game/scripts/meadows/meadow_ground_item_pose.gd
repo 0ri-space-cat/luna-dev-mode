@@ -113,7 +113,9 @@ func step(dt: float, motion: Motion) -> void:
 		var gap := wrapf(rest_angle-angle,-PI,PI)
 		if not touched:
 			angular_velocity *= exp(-step_dt*2.0)
-		elif motion.grounded and not impact and contact_age >= (.045 if flat else 0.0):
+		# Upright items start righting themselves at first contact, including
+		# the short rebound. Flat tools still need support before tipping.
+		elif not flat or (motion.grounded and not impact and contact_age >= .045):
 			if flat and absf(gap)>.30:
 				var upright := -PI*.5-shadow_axis
 				var arm := absf(sin(angle-upright))

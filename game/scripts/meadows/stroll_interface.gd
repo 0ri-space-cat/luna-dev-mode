@@ -2190,6 +2190,15 @@ func _input(event: InputEvent) -> void:
 		script_recovery.route(event)
 		get_viewport().set_input_as_handled()
 		return
+	# An interrupted pointer cannot throw, open the wheel or dip an item.
+	# Roll back the preview before any tool or modal can consume the release.
+	if not _drag_id.is_empty():
+		var canceled: bool = event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.canceled
+		var lost: bool = event is InputEventMouseMotion and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
+		if canceled or lost:
+			_cancel_bag_drag()
+			get_viewport().set_input_as_handled()
+			return
 	# Release must win even if a modal panel acquired input during the hold.
 	if is_instance_valid(utility_artifacts) and utility_artifacts.pull_pointer(event):
 		get_viewport().set_input_as_handled()
@@ -4316,12 +4325,29 @@ func _forget_item_portal_trace(body: EntityBody) -> void:
 ## item at unreachable scenery. Use the exact point when legal, otherwise land
 ## on the nearest valid part of that reach ray. A failed throw retains the item.
 func _reachable_pocket_drop(body: EntityBody, point: Vector2, height: float) -> Vector3:
-	if _can_drop_at(body, point, height):
-		return Vector3(point.x,point.y,height)
+	if not point.is_finite() or not is_finite(height):return Vector3.INF
 	var offset := point - actor.position
 	var direction := offset.normalized()
 	var minimum := actor.foot_radius() + body.foot_radius() + 2.0
-	var distance := minf(offset.length(), WandPolicy.REACH_PX - 0.1)
+	var distance := minf(offset.length(), WandPolicy.REACH_PX)
+	# A clear endpoint alone can put the item behind a creature. Sweep
+	# the item's footprint along the reach ray, including its release lift.
+	for other in entities.live_entities_in_order():
+		if not other is EntityBody or other==actor or other==body or other.stowed or not other.get_parameter("alive"):continue
+		var delta: Vector2 = other.position-actor.position
+		var along := direction.dot(delta)
+		if along<=0.:continue
+		var radius: float = body.foot_radius()+other.foot_radius()
+		var chord := radius*radius - pow(direction.cross(delta),2.)
+		if chord<=0.:continue
+		var entry := along-sqrt(chord)
+		if entry>=distance:continue
+		var lift := lerpf(actor.motion.elevation,height,clampf(entry/maxf(offset.length(),.01),0.,1.)) + _pocket_release_lift(body)
+		if lift < other.motion.elevation+other.body_height() and lift+body.body_height()>other.motion.elevation:
+			distance = entry-.1
+	if distance>=offset.length() and _can_drop_at(body,point,height):
+		return Vector3(point.x,point.y,height)
+	distance = minf(distance,WandPolicy.REACH_PX-.1)
 	while distance >= minimum:
 		var candidate: Vector2 = actor.position + direction * distance
 		var h:=height

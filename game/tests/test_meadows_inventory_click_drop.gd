@@ -11,10 +11,11 @@ func _initialize() -> void:
 	call_deferred("_test")
 
 
-func _mouse(point: Vector2, down: bool) -> void:
+func _mouse(point: Vector2, down: bool, canceled := false) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = down
+	event.canceled = canceled
 	event.position = point
 	root.push_input(event, true)
 
@@ -86,6 +87,11 @@ func _test() -> void:
 				assert(not scene._can_drop_at(donut, point, height))
 				break
 	assert(release_screen.is_finite(), "Test scene needs an unobstructed forward throw direction.")
+	var previous_slot: int = hud.slot_selected
+	_mouse(hud.slot_visual_rect(1).get_center(), true)
+	_mouse(release_screen, false, true)
+	assert(donut.stowed and hud.items[1]==donut.entity_id and hud.slot_selected==previous_slot)
+	assert(scene._drag_id.is_empty() and hud.dragged_item.is_empty())
 	_mouse(hud.slot_visual_rect(1).get_center(), true)
 	await process_frame
 	_mouse(release_screen, false)
