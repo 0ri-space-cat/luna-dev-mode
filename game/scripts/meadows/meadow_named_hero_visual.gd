@@ -45,6 +45,7 @@ func _physics_process(_dt:float)->void:
 	var traveled:=at-_previous
 	_previous=at
 	if _body.stowed or not _body.visible:
+		reset_air_pose(_body.motion.grounded)
 		_sprite.hide()
 		_shadow.hide()
 		return
@@ -79,4 +80,9 @@ func _physics_process(_dt:float)->void:
 		# Actual stationary directional cel, not a fabricated special pose.
 		step(Vector2.ZERO,_body.meeting_face,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))
 	else:
-		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size))
+		var visual_dt:float=_dt*_body.motion_time_scale()
+		var speed:float=traveled.length()/visual_dt if visual_dt>0. else 0.
+		# Running follows real voluntary motion: actual sprint or haste/edited
+		# speed, never an exaggerated walk after a blocked step or force alone.
+		var running:bool=_body.sprinting or _body.meeting_run or speed>_body.WALK_SPEED*1.22
+		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running)

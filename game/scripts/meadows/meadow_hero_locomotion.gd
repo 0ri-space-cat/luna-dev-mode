@@ -20,6 +20,11 @@ var gait_distance:=0.
 var active_cel:=-1
 var _last_displayed:Dictionary={}
 var _state_is_walk:=false
+var _state_is_run:=false
+var _air_seen:=false
+var _landing_remaining:=0.
+const CHIBI_LANDING_SECONDS:=.12
+const CHIBI_RUN_STRIDE_FACTOR:=1.48
 
 func _ready()->void:
 	_sprite.centered=false
@@ -67,6 +72,9 @@ func configure(key:String)->bool:
 	gait_distance=0.
 	facing=&"south"
 	_state_is_walk=false
+	_state_is_run=false
+	_air_seen=false
+	_landing_remaining=0.
 	if not _read_registry() or not _registry.has(hero_key):return false
 	var bank:Variant=_registry[hero_key]
 	if not bank is Dictionary or not bank.get("views") is Dictionary or not float(bank.get("stride_world",0.))>0.:return false
@@ -98,7 +106,7 @@ func _walking_slot(phase:float,count:int)->int:
 		return 0 if phase<.18/.76 else (1 if phase<.5 else (2 if phase<.56/.76 else 3))
 	return mini(floori(phase*count),count-1)
 
-func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.)->bool:
+func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:float,body_size:=1.,squeeze:=1.,visual_dt:=-1.,run_mode:=false)->bool:
 	# Input is only a facing hint when there is no walk. A shove, teleport,
 	# frozen body or a blocked wall does not accumulate a fictional stride.
 	if _hero.is_empty() or not actual_delta.is_finite() or not voluntary_intent.is_finite() or not is_finite(elevation) or not is_finite(body_size) or not is_finite(squeeze) or body_size<=0. or squeeze<=0.:
@@ -110,12 +118,56 @@ func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:
 	var look_hint:=actual_delta if moving else voluntary_intent
 	if directed and look_hint.length_squared()>.000004:
 		facing=FACES[posmod(roundi(look_hint.angle()/(PI/4.)),8)]
+	# Chibi's independent drawn aerial bank. The actual elevation/ground
+	# transition chooses the pose; there is no invented vertical motion.
+	# Landing is a presentation-only ease of 120ms of the body's own time.
+	if hero_key=="chibi":
+		if not grounded:
+			_air_seen=true
+			_landing_remaining=0.
+			return _present_chibi_jump("air",elevation,body_size,squeeze)
+		if _air_seen:
+			_air_seen=false
+			_landing_remaining=CHIBI_LANDING_SECONDS
+		if _landing_remaining>0.:
+			var elapsed:=1./float(Engine.physics_ticks_per_second) if visual_dt<0. else visual_dt
+			_landing_remaining=maxf(0.,_landing_remaining-elapsed)
+			return _present_chibi_jump("crouch",elevation,body_size,squeeze)
+	# A paused sprint retains its actual illustrated phase, rather than
+	# snapping to idle on a zero-time tick. At ordinary time, a blocked or
+	# released movement still returns to idle immediately.
+	if hero_key=="chibi" and grounded and visual_dt==0. and _state_is_run:
+		return _present_chibi_run(elevation,body_size,squeeze)
+	var running:=hero_key=="chibi" and moving and run_mode
+	if _state_is_run!=running:gait_distance=0.
 	if moving:
-		gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),float(_hero.stride_world))
+		var stride:=float(_hero.stride_world)*(CHIBI_RUN_STRIDE_FACTOR if running else 1.)
+		gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),stride)
 	elif _state_is_walk:
 		gait_distance=0.
 	_state_is_walk=moving
-	return _present(moving,elevation,body_size,squeeze)
+	_state_is_run=running
+	return _present_chibi_run(elevation,body_size,squeeze) if running else _present(moving,elevation,body_size,squeeze)
+
+func reset_air_pose(grounded:bool)->void:
+	_state_is_run=false
+	_air_seen=not grounded
+	_landing_remaining=0.
+
+func _present_chibi_jump(phase:String,elevation:float,body_size:float,squeeze:float)->bool:
+	var canonical:StringName=ALIASES.get(facing,facing)
+	var frame:Dictionary={"file":"chibi/jump/"+String(canonical)+"-"+phase+".webp","rect":[0,0,460,530],"pivot":[230,500],"unit":float(_hero.views[String(canonical)].idle.unit)}
+	_state_is_walk=false
+	_state_is_run=false
+	gait_distance=0.
+	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,-1,false)
+
+func _present_chibi_run(elevation:float,body_size:float,squeeze:float)->bool:
+	var canonical:StringName=ALIASES.get(facing,facing)
+	var stride:=float(_hero.stride_world)*CHIBI_RUN_STRIDE_FACTOR
+	var slot:=mini(floori(gait_distance/stride*4.),3)
+	var frame:Dictionary={"file":"chibi/run/"+String(canonical)+"-"+str(slot)+".webp","rect":[0,0,540,560],"pivot":[270,530],"unit":float(_hero.views[String(canonical)].idle.unit)}
+	return _render_frame(frame,ALIASES.has(facing),elevation,body_size,squeeze,slot,true)
 
 func _present(walking:bool,elevation:float,body_size:float,squeeze:float)->bool:
 	if _hero.is_empty():return false
