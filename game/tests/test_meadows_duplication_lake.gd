@@ -232,14 +232,18 @@ func _test() -> void:
 	# A second independently controlled Luna is a genuine carrier, not
 	# a separate copy of the held creature. Both must cross the actual
 	# nearby gate with it, even while the selected observer walks alone.
+	# Select both before positioning. Otherwise the independent clone's
+	# real autonomous motion during these three frames can put the fox
+	# outside the native 30-unit pickup reach (34.47 in the prior baseline).
+	assert(lake.select_body(clone.entity_id,true))
+	assert(lake.select_body(original.entity_id,true))
+	assert(lake.dual and clone.accepts_player_input())
 	_point(original,Geometry.CAVE_GATE+Vector2(35,0))
 	_point(clone,original.position+Vector2(55,0))
 	_point(f,clone.position+Vector2(25,0))
 	assert(f.set_parameter("pickable",true) and f.set_parameter("size",.7))
 	await _frames(3)
-	assert(lake.select_body(clone.entity_id,true))
-	assert(lake.select_body(original.entity_id,true))
-	assert(lake.dual and clone.accepts_player_input())
+	assert(clone.position.distance_to(f.position)<=clone.BOARD_RADIUS,"fixture must be within real pickup reach")
 	assert(clone.try_pick_up(f),"real companion attachment")
 	var identity_count:int=w.entities.list_ids().size()
 	_key(KEY_E)
