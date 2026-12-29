@@ -2105,12 +2105,28 @@ func _open_address_target(id:String,point:Vector2)->bool:
 	_open_window(id,spec,point)
 	return true
 
-# A double-click with the physically unlocked cursor edits actual HUD
-# capacity or the exact empty slot. Normal taps and item drags are unchanged.
-func _open_bag_hud_target(point:Vector2)->bool:
-	if window_limit or not _time_target_allowed() or not _target.is_empty() or not _drag_id.is_empty():return false
-	var id:String=hud.hit(point)
-	if id!="BACKPACK" and not id.begins_with("BACKPACK_SLOT_"):return false
+# Explicit advanced hack input addresses the actual projected HUD control.
+# Ordinary UI taps and drags keep their existing meaning. The portrait is a
+# protected closerange target; the other abstract fields require the cursor
+# law already used by the backpack. The clock retains its existing access.
+func _hud_portrait_reachable()->bool:
+	if actor.entity_id!=ENTITY_ID or not is_instance_valid(moon) or not moon._sprite.is_visible_in_tree() or actor.stowed:return false
+	var center:=Hud.PORTRAIT_CENTER*hud.vital_block_scale()
+	var reach:float=(Hud.PORTRAIT_RADIUS+3.0)*hud.vital_block_scale()+24.0
+	# The illustrated traveler can reach the portrait with its body, not
+	# just the ground anchor. Transparent atlas padding is not a handhold.
+	var visible:=moon._sprite.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(moon._sprite)
+	if not visible.intersects(get_viewport_rect()):return false
+	var contact:=Vector2(clampf(center.x,visible.position.x,visible.end.x),clampf(center.y,visible.position.y,visible.end.y))
+	return contact.distance_to(center)<=reach
+
+func _open_hud_target(point:Vector2,id:String)->bool:
+	if not _time_target_allowed() or not _target.is_empty() or not _drag_id.is_empty():return false
+	if not point.is_finite() or not get_viewport_rect().has_point(point) or hud.hit(point)!=id:return false
+	if id=="PORTRAIT":
+		if not _hud_portrait_reachable():return false
+	elif window_limit:return false
+	elif id not in ["HEALTH","MANA","STAMINA","MINIMAP","BACKPACK"] and not id.begins_with("BACKPACK_SLOT_"):return false
 	if id.begins_with("BACKPACK_SLOT_") and not hud.bag_open:return false
 	hud.surveying=true
 	var opened:=open_target(id)
@@ -3007,9 +3023,12 @@ func _apply_targeted_tool(point:Vector2)->bool:
 
 func _hack_at(point:Vector2)->bool:
 	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls():return false
-	# Every existing reachable target keeps its independent permission checks.
-	if _open_bag_hud_target(point):return true
-	if _open_time_target("CLOCK",point):return true
+	# UI consumes a deliberate hack hit even when its permissions refuse it;
+	# the attack must never fall through to a creature behind a HUD element.
+	var hud_id:=hud.hit(point) if point.is_finite() else ""
+	if not hud_id.is_empty():
+		return _open_time_target("CLOCK",point) if hud_id=="CLOCK" else _open_hud_target(point,hud_id)
+	# Every existing reachable world target keeps its independent checks.
 	var ground_tool:=_showcase_tool_at(point)
 	var time_targets:Dictionary={"hourglass":"HOURGLASS","time-button":"TIME_BUTTON","gravity-gun":"GRAVITY_GUN","compass":"GRAVITY_COMPASS","camera":"CAMERA"}
 	if time_targets.has(ground_tool):
