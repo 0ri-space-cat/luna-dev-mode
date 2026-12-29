@@ -75,6 +75,8 @@ const PassengerRoutes=preload("res://scripts/meadows/meadow_passenger_routes.gd"
 var passenger_routes:=PassengerRoutes.new()
 const HostilityFields=preload("res://scripts/meadows/meadow_hostility_fields.gd")
 var hostility_fields:=HostilityFields.new()
+const MontageSeams=preload("res://scripts/meadows/meadow_montage_seams.gd")
+var montage_seams:=MontageSeams.new()
 ## Door/seam: id, location, bounds, height, open_when (EYES_CLOSED/UNDERSIDE/PLAYER_ABSENT).
 @export var authored_observation_gates:Array[Dictionary]=[]
 const SizeSpring = preload("res://scripts/meadows/meadow_size_spring.gd")
@@ -652,6 +654,7 @@ func _ready() -> void:
 	blind_passages.setup(self)
 	passenger_routes.setup(self)
 	hostility_fields.setup(self)
+	montage_seams.setup(self)
 	observation_gates.setup(self)
 	for spec:Dictionary in authored_observation_gates:
 		if not observation_gates.register_spec(spec):push_error("Invalid authored observation gate: %s"%spec.get("id",""))
@@ -1069,6 +1072,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
 	blind_passages.tick()
+	montage_seams.tick(dt)
 	if is_instance_valid(black_void) and black_void.active:
 		actor.environmental_wind=Vector3.ZERO
 		black_void.tick(dt)
@@ -2292,9 +2296,15 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and not event.pressed and _event_key(event) in [Controls.ITEM,Controls.HACK]:
+		if _event_key(event)==Controls.ITEM:montage_seams.cancel()
 		if _self_hold>=0.0 or (is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp._self_hold>=0.0):
 			_clear_self_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
+	# A second physical action interrupts the planted two-hand hold.
+	# Pointer movement alone does not require pixel-perfect aiming.
+	if montage_seams.busy():
+		if (event is InputEventKey and event.pressed and not event.echo and _event_key(event)!=Controls.ITEM) or (event is InputEventMouseButton and event.pressed):
+			montage_seams.cancel()
 	swim_control.release_key(event)
 	if history_jump_pending or blind_passages.busy():
 		get_viewport().set_input_as_handled()
@@ -2613,6 +2623,7 @@ func _interaction_context(screen:Vector2)->String:
 	var tool:String=hud.active_tool()
 	var held:=tool_is_carried(tool)
 	if _selected_pocket():return "POCKET"
+	if not montage_seams.candidate(screen).is_empty():return "MONTAGE_SEAM"
 	var station:=passenger_routes.station()
 	if not station.is_empty() and (tool=="wand" or _aim_near(screen,station.station_point,station.station_height)):return "PASSENGER_RIDE"
 	# A blind door is the physical interaction in reach even if another
@@ -2694,6 +2705,7 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 		"RIFT":return rift.interact_head_dip()
 		"GATE":return _use_authored_spatial_gate()
 		"PASSENGER_RIDE":return passenger_routes.board()
+		"MONTAGE_SEAM":return montage_seams.begin(screen)
 		"LAKE":return duplication_lake.interact(together)
 		"DOOR_ENTER":return luna_door.enter()
 		"DOOR_PLACE":return luna_door.place_from_cursor(screen)
@@ -3630,6 +3642,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	montage_seams.cancel()
 	bag_traveler.cancel_drag()
 	map_drag.cancel()
 	_clear_self_hold()
@@ -5069,7 +5082,7 @@ func _commit_ordinary_item(id: String, values: Dictionary) -> bool:
 
 # Profile operations are available only in the full F6 scene.
 func _profile_quiet(allow_map_drag:=false, allow_bag_traveler:=false, allow_death:=false,allow_forward_route:=false,allow_independent_rift:=false) -> bool:
-	if blind_passages.busy() or passenger_routes.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
+	if blind_passages.busy() or passenger_routes.active() or montage_seams.busy() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active) or bridge_hesitation.busy() or (is_instance_valid(rift) and rift.dip_busy() and not allow_independent_rift):return false
 	if (player_life.active() or player_life.abyss_falling()) and not allow_death:return false
 	if is_instance_valid(utility_artifacts) and ((utility_artifacts.time_forward.active() and not allow_forward_route) or utility_artifacts.pull_held()):return false
 	if not allow_bag_traveler and bag_traveler.busy():return false
@@ -5137,7 +5150,7 @@ func save_meadow_profile() -> bool:
 	return not history_jump_pending and MeadowProfile.write(self,profile_path)
 
 func restore_meadow_profile(data: Dictionary) -> bool:
-	if not player_is_present() or passenger_routes.active() or blind_passages.busy():return false
+	if not player_is_present() or passenger_routes.active() or blind_passages.busy() or montage_seams.busy():return false
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	var ok:=MeadowProfile.restore(self,data)
 	if ok:world_history.reset()

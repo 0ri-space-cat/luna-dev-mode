@@ -153,7 +153,7 @@ func _test():
 	for i in fps*3:
 		await physics_frame
 		if recovery.active:break
-	assert(recovery.active and recovery.serial==2 and recovery.history.back().cost==675)
+	assert(recovery.active and recovery.serial==2 and recovery.history.back().cost==675,str([recovery.active,recovery.serial,recovery.history,donut.stowed,donut.motion.grounded,donut.position,book.runs]))
 	assert(not donut.stowed and book.runs==before_runs and w.entities.get_entity("DONUT")==donut)
 	for fox in foxes:assert(fox.get_parameter("mass")==1.)
 	await frames(10.8)

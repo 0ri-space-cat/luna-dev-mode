@@ -7,10 +7,11 @@ const ART:=Rect2(-9000,5000,2500,1800)
 const SPACE:=Rect2(-8730,5270,1960,1160)
 const LAND:=Vector2(-8230,5800)
 const EXIT:=Vector2(-7810,5800)
-# The largest legally resized Luna (7.5×) still has a genuine safe
-# contact at both ends. The arch never requires shrinking the traveler.
+# Wide supports retain a genuine safe contact even for enlarged forms.
+# The arch never requires shrinking the traveler.
 const START_PAD:=Rect2(LAND-Vector2(140,130),Vector2(280,260))
 const EXIT_PAD:=Rect2(EXIT-Vector2(150,130),Vector2(300,260))
+const SEAM_PAD_SIZE:=Vector2(280,260)
 const WALL_LAYER:=1<<21
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Water=preload("res://scripts/skeleton/water_volume_2d.gd")
@@ -22,14 +23,20 @@ var _home:Dictionary={}
 var _frozen:Dictionary={}
 var _wall_records:Array[Dictionary]=[]
 var _supports:Array[Dictionary]=[{"bounds":START_PAD,"height":0.0},{"bounds":EXIT_PAD,"height":0.0}]
+var _entry_points:Dictionary={"":LAND}
 var _drift:=Vector2.ZERO
 var _last:=Vector2.ZERO
 var _keys:Dictionary={}
 var _art:=Node2D.new()
 var _banner:=Banner.new()
 
+static func seam_pad_at(point:Vector2)->Rect2:return Rect2(point-SEAM_PAD_SIZE*.5,SEAM_PAD_SIZE)
+
 func setup(world:Node)->void:
 	view=world
+	for spec:Dictionary in view.spatial.montage_seams.values():
+		_entry_points[spec.id]=spec.landing
+		_supports.append({"bounds":seam_pad_at(spec.landing),"height":0.0})
 	view.layer.add_child(_art)
 	_art.hide()
 	# Only a graybox spatial plate and recovery light, not replacement art.
@@ -40,7 +47,8 @@ func setup(world:Node)->void:
 	background.color=Color("#070711")
 	background.z_index=-25
 	_art.add_child(background)
-	for pad in [START_PAD,EXIT_PAD]:
+	for surface:Dictionary in _supports:
+		var pad:Rect2=surface.bounds
 		var floor_art:=ColorRect.new()
 		floor_art.position=pad.position
 		floor_art.size=pad.size
@@ -106,7 +114,9 @@ func owns(point:Vector2)->bool:
 func title()->Dictionary:
 	return {"mode":"UNKNOWN","palette":"WHITE","art":"","caption":"???","id":""}
 
-func enter()->bool:
+func enter(landing_id:="")->bool:
+	if not _entry_points.has(landing_id):return false
+	var landing:Vector2=_entry_points[landing_id]
 	var a:Body=view.actor
 	if active or not is_instance_valid(a) or a.stowed or a.is_attached() or a.has_passenger():return false
 	if not a.motion.grounded or not view.spatial.contains(a.position):return false
@@ -116,7 +126,7 @@ func enter()->bool:
 		"gravity":a.world_gravity_multiplier,"pace":a.world_motion_scale,
 		"left":view.cam.limit_left,"right":view.cam.limit_right,"top":view.cam.limit_top,"bottom":view.cam.limit_bottom,
 		"camera":view.cam.position,"locked":view.utility_artifacts.camera_locked,
-		"bag_open":view.hud.bag_open,"filters":{}}
+		"bag_open":view.hud.bag_open,"hud_visible":view.hud.visible,"filters":{}}
 	for overlay in [view._eye_filter,view._world_to_eye_buffer,view._eye_to_hack_buffer,view._fx,view._prism_glass]:
 		_home.filters[overlay]=overlay.visible
 		overlay.hide()
@@ -141,10 +151,10 @@ func enter()->bool:
 	a.walls=_wall_records
 	var water:Array[Water]=[]
 	a.water_volumes=water
-	a.emergency_anchor=Vector3(LAND.x,LAND.y,0.0)
+	a.emergency_anchor=Vector3(landing.x,landing.y,0.0)
 	a.world_gravity_multiplier=0.0
 	a.world_motion_scale=1.0
-	_place(LAND,0.0)
+	_place(landing,0.0)
 	_last=a.position
 	view.utility_artifacts.camera_locked=false
 	view.utility_artifacts.rewind_motion.discard_interval()
@@ -216,14 +226,50 @@ func can_return()->bool:
 func leave()->bool:
 	if not can_return():return false
 	var a:Body=view.actor
-	a.location_id=_home.location
+	# A potion/time effect may have changed the traveler's actual
+	# footprint. Resolve a real ordinary landing with the restored
+	# geometry before leaving the common space; keep the exit usable if
+	# a legal landing is temporarily unavailable.
+	var void_surfaces:=a.surfaces
+	var void_walls:=a.walls
+	var void_water:=a.water_volumes
 	a.surfaces=_home.surfaces
 	a.walls=_home.walls
 	a.water_volumes=_home.water
-	a.emergency_anchor=_home.emergency
+	var destination:String=_home.location
+	var expected:=Vector3(_home.position.x,_home.position.y,_home.height)
+	var allowed:=func(point:Vector2)->bool:return view.utility_artifacts.antimemetic.safe_recovery_point(point,destination)
+	var anchor:Vector3=view.utility_artifacts.portals._find_return(a,expected,destination,allowed,2.)
+	if not anchor.is_finite():
+		var biome:Dictionary=view.spatial.biome_start(destination)
+		if not biome.is_empty():
+			var entry:Dictionary=view.spatial.resolve_entry(view.route,biome.address,view.access.avatar_access_level,biome.entry)
+			if entry.get("ok",false):
+				destination=biome.address
+				var at:Vector2=entry.position
+				var fallback_allowed:=func(point:Vector2)->bool:return view.utility_artifacts.antimemetic.safe_recovery_point(point,destination)
+				anchor=view.utility_artifacts.portals._find_return(a,Vector3(at.x,at.y,entry.height),destination,fallback_allowed,2.)
+	# If even the original biome is physically obstructed, the ordinary
+	# starting geography is the last safe reserve, never another secret.
+	if not anchor.is_finite() and destination!=view.LevelID:
+		var reserve:Dictionary=view.spatial.resolve_entry(view.route,view.LevelID,view.access.avatar_access_level)
+		if reserve.get("ok",false):
+			destination=view.LevelID
+			var at:Vector2=reserve.position
+			var reserve_allowed:=func(point:Vector2)->bool:return view.utility_artifacts.antimemetic.safe_recovery_point(point,destination)
+			anchor=view.utility_artifacts.portals._find_return(a,Vector3(at.x,at.y,reserve.height),destination,reserve_allowed,2.)
+	if not anchor.is_finite():
+		a.surfaces=void_surfaces
+		a.walls=void_walls
+		a.water_volumes=void_water
+		return false
+	a.location_id=destination
+	a.emergency_anchor=_home.emergency if destination==_home.location and anchor.is_equal_approx(expected) else anchor
 	a.world_gravity_multiplier=_home.gravity
 	a.world_motion_scale=_home.pace
-	_place(_home.position,_home.height)
+	var head:=a.placement_headroom(Vector2(anchor.x,anchor.y),anchor.z,a.body_size,a.is_squeezed())
+	_place(Vector2(anchor.x,anchor.y),anchor.z)
+	a.apply_placement_headroom(head)
 	active=false
 	_keys.clear()
 	_art.hide()
@@ -235,19 +281,21 @@ func leave()->bool:
 		var b:Body=view.entities.get_entity(id)
 		if is_instance_valid(b):b.set_physics_process(_frozen[id])
 	_frozen.clear()
-	view.cam.limit_left=_home.left
-	view.cam.limit_right=_home.right
-	view.cam.limit_top=_home.top
-	view.cam.limit_bottom=_home.bottom
-	view.utility_artifacts.camera_locked=_home.locked
-	if _home.locked:view.cam.position=_home.camera
-	else:view._update_camera()
+	if destination==_home.location:
+		view.cam.limit_left=_home.left
+		view.cam.limit_right=_home.right
+		view.cam.limit_top=_home.top
+		view.cam.limit_bottom=_home.bottom
+		view.utility_artifacts.camera_locked=_home.locked
+		if _home.locked:view.cam.position=_home.camera
+		else:view._update_camera()
+	else:view.reset_camera_for_location()
 	view.cam.reset_smoothing()
 	view.cam.force_update_scroll()
 	view.utility_artifacts.rewind_motion.discard_interval()
 	view.utility_artifacts.portals.reset_traveler_trace()
 	view.hud.bag_open=_home.bag_open
-	view.hud.show()
+	view.hud.visible=_home.hud_visible
 	if is_instance_valid(view.hud.location_banner):view.hud.location_banner.address=""
 	for overlay in _home.filters:
 		if is_instance_valid(overlay):overlay.visible=_home.filters[overlay]

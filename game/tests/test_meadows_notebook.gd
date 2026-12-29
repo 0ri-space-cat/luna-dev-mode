@@ -13,9 +13,10 @@ func _key(world: Node, key: Key) -> void:
 	world._input(event)
 
 
-func _aim(world: Node, at: Vector2) -> void:
+func _aim(world: Node, at: Vector2, dragging:=false) -> void:
 	var event := InputEventMouseMotion.new()
 	event.position = at
+	if dragging:event.button_mask=MOUSE_BUTTON_MASK_LEFT
 	world._input(event)
 
 
@@ -67,7 +68,7 @@ func _drop(world: Node, donut: Node, at: Vector2) -> void:
 	assert(index >= 0 and donut.stowed)
 	var slot: Vector2 = world.hud.screen(world.hud.slot_rect(index).get_center())
 	_click(world,slot,true)
-	_aim(world,at)
+	_aim(world,at,true)
 	_click(world,at,false)
 
 
@@ -159,7 +160,7 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	assert(world._preview_body(_art_point(world,"DONUT")).entity_id == "DONUT")
-	_click(world,_art_point(world,"DONUT"),true)
+	_key(world,KEY_E)
 	assert(notebook.mode == "transfer" and not notebook._controls.has("new"))
 	_key(world,KEY_ESCAPE)
 	_key(world,KEY_ENTER)
@@ -223,7 +224,7 @@ func _test() -> void:
 	assert(slot >= 0)
 	var empty: Vector2 = world.hud.screen(world.hud.slot_rect(slot).get_center())
 	_click(world,_art_point(world,"DONUT"),true)
-	_aim(world,empty)
+	_aim(world,empty,true)
 	_click(world,empty,false)
 	assert(donut.stowed)
 	_drop(world,donut,point)
@@ -238,7 +239,7 @@ func _test() -> void:
 	world.hud.bag_open = false
 	_aim(world,_art_point(world,"DONUT"))
 	assert(world._preview_body(_art_point(world,"DONUT")).entity_id == "DONUT")
-	_click(world,_art_point(world,"DONUT"),true)
+	_key(world,KEY_E)
 	assert(notebook.mode == "transfer" and notebook._controls.has("toggle_DONUT"))
 	_key(world,KEY_ESCAPE)
 	_key(world,KEY_ENTER)
@@ -263,7 +264,7 @@ func _test() -> void:
 	slot = world.hud.items.find("")
 	empty = world.hud.screen(world.hud.slot_rect(slot).get_center())
 	_click(world,_art_point(world,"DONUT"),true)
-	_aim(world,empty)
+	_aim(world,empty,true)
 	_click(world,empty,false)
 	assert(donut.stowed)
 	_drop(world,donut,point)

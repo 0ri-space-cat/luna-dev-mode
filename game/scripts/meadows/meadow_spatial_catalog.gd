@@ -57,6 +57,7 @@ var phenomena:Dictionary={}
 var rifts:Dictionary={}
 var blind_trials:Dictionary={}
 var passenger_routes:Dictionary={}
+var montage_seams:Dictionary={}
 var last_error:=""
 
 func rift_destinations()->Array[String]:
@@ -444,6 +445,8 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	if not prepared_blind.ok:return _fail("Invalid blind passage: "+prepared_blind.error)
 	var prepared_rides:=_read_passenger_routes(document.get("passenger_routes",[]),prepared,router,prepared_blind.trials)
 	if not prepared_rides.ok:return _fail("Invalid passenger route: "+prepared_rides.error)
+	var prepared_seams:=_read_montage_seams(document.get("montage_seams",[]),prepared,prepared_blind.trials,prepared_rides.routes,prepared_rifts)
+	if not prepared_seams.ok:return _fail("Invalid montage seam: "+prepared_seams.error)
 	# The lake's existing ecology and return path need their two real gates.
 	for pair in [[MEADOW_ID,"MEADOWS_LAKE_GATE",Lake.ID],[Lake.ID,"LAKE_MEADOWS_GATE",MEADOW_ID]]:
 		var found:=false
@@ -507,6 +510,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	rifts=prepared_rifts
 	blind_trials=prepared_blind.trials
 	passenger_routes=prepared_rides.routes
+	montage_seams=prepared_seams.seams
 	population=residents
 	last_error=""
 	return true
@@ -782,6 +786,54 @@ static func _read_passenger_routes(raw:Variant,prepared:Dictionary,router:RefCou
 				if prepared.has(next) and not internal.has(next) and int(router.locations[next].access)<=int(router.locations[row.station].access):queue.append(next)
 		if not safe:return _ride_error("secret region needs an ordinary return "+row.id)
 	return {"ok":true,"routes":rides}
+
+
+# Each cut belongs to actual geography and opens into a different
+# physical support in the one existing Black Void, never a new address.
+static func _seam_error(error:String)->Dictionary:return {"ok":false,"error":error}
+
+static func _read_montage_seams(raw:Variant,prepared:Dictionary,blind:Dictionary,rides:Dictionary,noise:Dictionary)->Dictionary:
+	if not raw is Array or raw.size()>6:return _seam_error("invalid list")
+	var seams:Dictionary={}
+	var pads:Array[Rect2]=[BlackVoid.START_PAD,BlackVoid.EXIT_PAD]
+	var reserved:Dictionary={}
+	for trial:Dictionary in blind.values():reserved[trial.interior]=true
+	for ride:Dictionary in rides.values():
+		reserved[ride.buffer]=true
+		reserved[ride.fall]=true
+	for row:Variant in raw:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["id","location","point","height","normal","landing"]):return _seam_error("invalid passport")
+		var id:Variant=row.get("id")
+		var location:Variant=row.get("location")
+		if not id is String or not id.is_valid_identifier() or id.length()>96 or seams.has(id) or not location is String or not prepared.has(location) or reserved.has(location):return _seam_error("invalid identity or region")
+		var region:Dictionary=prepared[location]
+		var point:=_point(row.get("point"))
+		var normal:=_point(row.get("normal"))
+		var height:Variant=row.get("height",0.)
+		var landing:=_point(row.get("landing"))
+		if region.kind!="POLYGON" or not point.is_finite() or not normal.is_finite() or not is_equal_approx(normal.length(),1.0) or not _number(height,0.,180.) or not landing.is_finite():return _seam_error("invalid approach or actual arrival "+id)
+		for i in 4:
+			var approach:=point-normal*8.*float(i)
+			if not _dry_anchor(region,approach,float(height),CLEARANCE) or not Body.clears_walls(approach,float(height),Body.FOOT_RADIUS,region.walls):return _seam_error("seam requires a reachable dry approach "+id)
+		# A secret hold must not compete with ordinary visible thresholds.
+		for gate:Dictionary in region.gates:
+			if is_equal_approx(float(gate.height),float(height)) and point.distance_to(gate.point)<100.:return _seam_error("seam overlaps door interaction "+id)
+		if region.has("console") and point.distance_to(region.console.point)<100.:return _seam_error("seam overlaps console "+id)
+		for portal:Dictionary in noise.values():
+			if portal.location==location and absf(float(portal.height)-float(height))<20. and point.distance_to(portal.point)<100.:return _seam_error("seam overlaps noisy rift "+id)
+		for ride:Dictionary in rides.values():
+			if ride.station==location and absf(float(ride.station_height)-float(height))<20. and point.distance_to(ride.station_point)<100.:return _seam_error("seam overlaps a station "+id)
+		for other:Dictionary in seams.values():
+			if other.location==location and absf(float(other.height)-float(height))<20. and point.distance_to(other.point)<100.:return _seam_error("overlapping seams "+id)
+		for barrier:Dictionary in region.get("observation_gates",[]):
+			if float(barrier.height)>float(height) and barrier.bounds.grow(50.).has_point(point):return _seam_error("seam overlaps conditional wall "+id)
+		var pad:=BlackVoid.seam_pad_at(landing)
+		if not BlackVoid.SPACE.encloses(pad.grow(20.)):return _seam_error("arrival outside the common void "+id)
+		for existing:Rect2 in pads:
+			if existing.grow(20.).intersects(pad):return _seam_error("arrival overlaps another fragment "+id)
+		pads.append(pad)
+		seams[id]={"id":id,"location":location,"point":point,"height":float(height),"normal":normal,"landing":landing}
+	return {"ok":true,"seams":seams}
 
 
 func phenomenon_active(id:String,minute:float)->bool:
