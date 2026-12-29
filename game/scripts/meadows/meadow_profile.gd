@@ -448,7 +448,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not Clock.new().restore(d.clock) or not DiaryModel.new().restore(d.diary): return false
 	var states: Variant = d.world.get("entities")
 	if not states is Array or states.size()>w._entity_limit(): return false
-	if not NamedHeroPairs.valid_state(d.world.get("named_hero_pairs",{}),states):return false
+	if not NamedHeroPairs.valid_state(d.world.get("named_hero_pairs",{}),states) or not preload("res://scripts/meadows/meadow_delayed_echo.gd").valid_state(d.world.get("delayed_echo",{}),states):return false
 	var ids := {}
 	var modules := {}
 	for row in states:

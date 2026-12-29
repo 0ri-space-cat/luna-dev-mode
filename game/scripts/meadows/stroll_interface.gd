@@ -198,6 +198,8 @@ const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
 const NamedHeroVisual=preload("res://scripts/meadows/meadow_named_hero_visual.gd")
 const NamedHeroPairs=preload("res://scripts/meadows/meadow_named_hero_pairs.gd")
 var named_hero_pairs:=NamedHeroPairs.new()
+const DelayedEcho=preload("res://scripts/meadows/meadow_delayed_echo.gd")
+var delayed_echo:=DelayedEcho.new()
 const NamedHackReactions=preload("res://scripts/meadows/meadow_named_hack_reactions.gd")
 @export var developer_demo := false
 @export var tool_showcase_enabled := false
@@ -1085,14 +1087,17 @@ func make_snapshot()->Dictionary:
 		var state:=AttackDrive.state(b)
 		if not state.is_empty():row.attack_cycle=state
 	snapshot.named_hero_pairs=named_hero_pairs.snapshot(self)
+	snapshot.delayed_echo=delayed_echo.snapshot()
 	return snapshot
 
 func apply_snapshot(data:Dictionary)->bool:
-	if not NamedHeroPairs.valid_state(data.get("named_hero_pairs",{}),data.get("entities")):return false
+	if not NamedHeroPairs.valid_state(data.get("named_hero_pairs",{}),data.get("entities")) or not DelayedEcho.valid_state(data.get("delayed_echo",{}),data.get("entities")):return false
 	replacing_entities=true
 	var accepted:=super.apply_snapshot(data)
 	replacing_entities=false
-	if accepted:named_hero_pairs.restore(data.get("named_hero_pairs",{}),self)
+	if accepted:
+		named_hero_pairs.restore(data.get("named_hero_pairs",{}),self)
+		delayed_echo.restore(self,data.get("delayed_echo",{}))
 	return accepted
 
 func _try_fauna_rebirth(body:EntityBody)->bool:
@@ -1408,6 +1413,7 @@ func _physics_process(dt: float) -> void:
 	if world_dt > 0.0:
 		_tick_demo_fauna(world_dt)
 		NamedHackReactions.tick(self,world_dt)
+		delayed_echo.tick(self,world_dt)
 		named_hero_pairs.tick(self,world_dt)
 		preload("res://scripts/meadows/meadow_flow_transit.gd").tick(self,world_dt)
 	rift.tick(dt)

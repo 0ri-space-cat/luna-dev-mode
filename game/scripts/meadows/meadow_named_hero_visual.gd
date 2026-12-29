@@ -89,5 +89,5 @@ func _physics_process(_dt:float)->void:
 		var speed:float=traveled.length()/visual_dt if visual_dt>0. else 0.
 		# Running follows real voluntary motion: actual sprint or haste/edited
 		# speed, never an exaggerated walk after a blocked step or force alone.
-		var running:bool=_body.sprinting or _body.meeting_run or speed>_body.WALK_SPEED*1.22
+		var running:bool=_body.sprinting or _body.meeting_run or _body.echo_run or speed>_body.WALK_SPEED*1.22
 		step(traveled,intent,_body.motion.grounded,_body.motion.elevation,body_size,_body.visual_squeeze_ratio(body_size),visual_dt,running,false,chibi_eyes)

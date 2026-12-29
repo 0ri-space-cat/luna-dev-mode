@@ -23,6 +23,20 @@ var meeting_eye_clock:=0.
 var meeting_hop_direction:=Vector2.ZERO
 var meeting_run:=false
 var meeting_run_pace:=1.0
+var echo_active:=false
+var echo_heading:=Vector2.ZERO
+var echo_run:=false
+
+func set_echo_drive(heading:Vector2,running:bool)->void:
+	if not echo_active:clear_meeting_drive()
+	echo_active=true
+	echo_heading=heading.limit_length()
+	echo_run=running and not echo_heading.is_zero_approx()
+
+func clear_echo_drive()->void:
+	echo_active=false
+	echo_heading=Vector2.ZERO
+	echo_run=false
 
 func clear_meeting_drive()->void:
 	meeting_goal=Vector2.INF
@@ -40,7 +54,7 @@ func _ordinary_wander_available()->bool:
 	return get_parameter("behavior_mode")=="WANDER" and get_parameter("luna_relation")=="NEUTRAL" and not magic_illusion_target.is_finite() and sensed_angel()==null and not _uses_alchemy_social_motion() and not autonomous_destination.is_finite() and not profile_interest.is_finite() and not music_interest.is_finite() and not ambient_destination.is_finite() and _social_directive().is_empty()
 
 func meeting_available(ground_required:=true)->bool:
-	return hack_warning_remaining<=0. and miya_swat.is_empty() and _can_act() and (motion.grounded or not ground_required) and not is_attached() and not has_passenger() and not ghost_phased and not squeeze_jammed() and root_remaining<=0. and sink_remaining<=0. and not has_meta(&"temporal_discrete") and not has_meta(&"strong_hug_calm") and companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source")=="NONE" and movement_multiplier()>0. and _is_dry(position,motion.elevation) and not (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)) and _ordinary_wander_available()
+	return not echo_active and hack_warning_remaining<=0. and miya_swat.is_empty() and _can_act() and (motion.grounded or not ground_required) and not is_attached() and not has_passenger() and not ghost_phased and not squeeze_jammed() and root_remaining<=0. and sink_remaining<=0. and not has_meta(&"temporal_discrete") and not has_meta(&"strong_hug_calm") and companion_owner.is_empty() and get_parameter("ai_enabled") and get_parameter("control_source")=="NONE" and movement_multiplier()>0. and _is_dry(position,motion.elevation) and not (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)) and _ordinary_wander_available()
 
 
 func _ready()->void:
@@ -144,7 +158,7 @@ func _step_world_motion(delta:float)->void:
 # Only this temporary autonomous meeting drive is boosted; hacked attributes
 # and persistent sprinting/control state stay unchanged.
 func movement_multiplier()->float:
-	return super.movement_multiplier()*(1.45 if meeting_run else 1.0)
+	return super.movement_multiplier()*(1.45 if meeting_run or echo_run else 1.0)
 
 func _wander_on_support(delta:float)->Vector2:
 	if meeting_pose=="hop" and not is_attached() and _ordinary_wander_available():
@@ -160,6 +174,8 @@ func _wander_on_support(delta:float)->Vector2:
 	if not _ordinary_wander_available():
 		return super._wander_on_support(delta)
 	if hack_warning_remaining>0. or meeting_hold:return Vector2.ZERO
+	if echo_active:
+		return echo_heading if not echo_heading.is_zero_approx() and _can_steer_on_support(echo_heading) else Vector2.ZERO
 	if not miya_swat.is_empty():
 		if miya_swat.phase!="APPROACH" or not miya_swat_goal.is_finite():return Vector2.ZERO
 		var offset:=miya_swat_goal-position
