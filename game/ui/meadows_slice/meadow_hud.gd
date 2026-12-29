@@ -228,6 +228,8 @@ var surveying := false
 var target := ""
 var _art := {}
 var _portrait: Texture2D
+var _luna_portrait:Texture2D
+const CHIBI_PORTRAIT=preload("res://assets/meadows_slice/ui/vitals/portrait-chibi-illustrated.png")
 var _soft_shadow := GradientTexture2D.new()
 var _vital_shadow := GradientTexture2D.new()
 
@@ -259,7 +261,8 @@ func setup(view: Node) -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_viewport().size_changed.connect(_resize_map)
-	_portrait = art("vitals/portrait-luna-clean-v1")
+	_luna_portrait = art("vitals/portrait-luna-clean-v1")
+	_portrait=_luna_portrait
 	_slot_ink = slot_plate(Color("#2a0941"), 14)
 	_slot_rim = slot_plate(Color("#2a0941"), 14)
 	_slot_rim.border_color = _slot_rim.bg_color
@@ -648,7 +651,7 @@ func hit(point: Vector2) -> String:
 	var k := vitals_scale(get_viewport_rect().size)
 	if hourglass_arc_hit(point):return "HOURGLASS_ARC"
 	if not wheel_open and _over_tool_button(point):return "WAND_SLOT"
-	if active_tool() == "wand" and owner_view.projection.carried:
+	if active_tool() == "wand" and owner_view.projection.carried and owner_view.active_character_key()=="LUNA":
 		for i in SPELL_COUNT:
 			if owner_view.magic.slots[i]>=0 and point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
 	return ""
@@ -1201,6 +1204,11 @@ func vitals_anchor(point: Vector2) -> Vector2:
 func vital_row_rect(i: int) -> Rect2:
 	return Rect2(VITAL_ORIGIN+Vector2(0,i*VITAL_ROW),Vector2(VITAL_WIDTH,VITAL_ROW))
 
+func refresh_player_profile(key:String)->void:
+	_portrait=CHIBI_PORTRAIT if key=="LUNA_CHIBI" else _luna_portrait
+	refresh_map_player()
+	queue_redraw()
+
 func draw_portrait() -> void:
 	var c := PORTRAIT_CENTER
 	var r := PORTRAIT_RADIUS
@@ -1452,7 +1460,7 @@ func draw_tools() -> void:
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
 		return
 	if active_tool() == "wand":
-		for i in SPELL_COUNT:
+		for i in (SPELL_COUNT if owner_view.active_character_key()=="LUNA" else 0):
 			var offset := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
 			_set_tool_draw_scale(offset, _hover_scales[3 + i])
 			var p := Vector2.ZERO

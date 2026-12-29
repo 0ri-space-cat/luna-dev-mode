@@ -74,8 +74,8 @@ func _apply_braced_peek(lift:float)->void:
 	flip_empty_motion_x=false
 	visual_state="braced_peek"
 	source_key=""
-	_sprite.material=palette.pose_material
-	_sprite.z_index=0
+	_luna_sprite.material=palette.pose_material
+	_luna_sprite.z_index=0
 	_hide_contact=false
 	palette.select("empty/idle/%s"%peek_facing,0)
 	_sync_sprite(lift)
@@ -122,7 +122,15 @@ var _hide_contact := false
 var lake_immersion := 0.0
 var _carry_texture := AtlasTexture.new()
 var _ride_cels: Array[AtlasTexture] = []
-var _sprite := Sprite2D.new()
+var _luna_sprite := Sprite2D.new()
+const ProfileLocomotion=preload("res://scripts/meadows/meadow_hero_locomotion.gd")
+var _profile_visual:=ProfileLocomotion.new()
+var _profile_key:="LUNA"
+# All physical visual consumers use the actually drawn sprite. The original
+# Luna renderer remains private and is never shown under another profile.
+var _sprite:Sprite2D:
+	get:return _luna_sprite if _profile_key=="LUNA" else _profile_visual._sprite
+
 var _magic_haze:=preload("res://scripts/meadows/meadow_magic_haze.gd").new()
 const NUDGE_BANK:="res://assets/meadows_slice/characters/luna/interactions/nudge/"
 var _nudge_banks:Dictionary={}
@@ -209,10 +217,12 @@ func _ready() -> void:
 		frame.region = Rect2(i * 600,0,600,600)
 		frame.filter_clip = true
 		_ride_cels.append(frame)
-	_sprite.centered = false
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_sprite.material = palette.pose_material
-	add_child(_sprite)
+	_luna_sprite.centered = false
+	_luna_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_luna_sprite.material = palette.pose_material
+	add_child(_luna_sprite)
+	add_child(_profile_visual)
+	_profile_visual.hide()
 	add_child(_magic_haze)
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "manifest.json"))
 	if not doc is Dictionary:
@@ -243,6 +253,7 @@ func set_remote_pigment(enabled:bool,hue:float)->void:
 	for material in [palette.pose_material,_fall_palette,_native_pose]:
 		_configure_remote(material)
 	if _hover_palette!=null:_configure_remote(_hover_palette.pose_material)
+	if _profile_key!="LUNA":_profile_visual.set_remote_pigment(enabled,hue)
 
 func set_temporary_pigment(enabled:bool,hue:float,vivid:=false)->void:
 	_temporary_enabled=enabled
@@ -251,6 +262,7 @@ func set_temporary_pigment(enabled:bool,hue:float,vivid:=false)->void:
 	for material in [palette.pose_material,_fall_palette,_native_pose]:
 		_configure_temporary(material)
 	if _hover_palette!=null:_configure_temporary(_hover_palette.pose_material)
+	if _profile_key!="LUNA":_profile_visual.set_temporary_pigment(enabled,hue,vivid)
 
 func _configure_temporary(material:ShaderMaterial)->void:
 	material.set_shader_parameter("temporary_pigment_enabled",_temporary_enabled)
@@ -306,11 +318,11 @@ func show_weightless(dt: float, lift: float) -> void:
 	var bob := sin(_hover_clock * 3.0)
 	var slot := 0 if bob < 0.0 else 1
 	_hover_palette.select("interactions/bag-vortex",slot + 1)
-	_sprite.texture = _hover_cels[slot]
-	_sprite.material = _hover_palette.pose_material
-	_sprite.flip_h = direction in [&"west",&"north_west",&"south_west"]
-	_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD * body_visual_size / 576.0
-	_sprite.position = -Vector2(232 if _sprite.flip_h else 186,580) * _sprite.scale - Vector2(0,lift + bob*2.5)
+	_luna_sprite.texture = _hover_cels[slot]
+	_luna_sprite.material = _hover_palette.pose_material
+	_luna_sprite.flip_h = direction in [&"west",&"north_west",&"south_west"]
+	_luna_sprite.scale = Vector2.ONE * IDLE_HEIGHT_WORLD * body_visual_size / 576.0
+	_luna_sprite.position = -Vector2(232 if _luna_sprite.flip_h else 186,580) * _luna_sprite.scale - Vector2(0,lift + bob*2.5)
 
 
 func locomotion_heading() -> Vector2:
@@ -329,21 +341,64 @@ func show_knockdown(body:Node,lift:float,settled_pose:=-1) -> void:
 	_idle_weight=0.0
 	_landing_time=0.0
 	_gait_bank=""
-	_sprite.material=_fall_palette
-	_sprite.z_index=0
-	_sprite.texture=Fall.CELS["luna"][pose_index]
-	_sprite.flip_h=Fall.side(body)<0.0
-	_sprite.scale=Vector2.ONE*(IDLE_HEIGHT_WORLD/float(Fall.BASIS["luna"]))*body_visual_size*Fall.squash(body)
-	_sprite.scale.y*=body_squeeze_ratio
-	var dim:=_sprite.texture.get_size()
+	_luna_sprite.material=_fall_palette
+	_luna_sprite.z_index=0
+	_luna_sprite.texture=Fall.CELS["luna"][pose_index]
+	_luna_sprite.flip_h=Fall.side(body)<0.0
+	_luna_sprite.scale=Vector2.ONE*(IDLE_HEIGHT_WORLD/float(Fall.BASIS["luna"]))*body_visual_size*Fall.squash(body)
+	_luna_sprite.scale.y*=body_squeeze_ratio
+	var dim:=_luna_sprite.texture.get_size()
 	var contact:=float(Fall.ANCHORS["luna"][pose_index])
-	if _sprite.flip_h: contact=1.0-contact
-	_sprite.position=-Vector2(dim.x*contact,dim.y-2.0)*_sprite.scale-Vector2(0,lift)
+	if _luna_sprite.flip_h: contact=1.0-contact
+	_luna_sprite.position=-Vector2(dim.x*contact,dim.y-2.0)*_luna_sprite.scale-Vector2(0,lift)
 	rotation=0.0
 	queue_redraw()
 
 
+# Initial profile adapter: available only in the isolated profile QA until
+# the held-tool and special-action banks are complete. One existing body,
+# one physical location, and the same visual anchor; no NPC replacement.
+func configure_profile(key:String)->bool:
+	if key not in ["LUNA","LUNA_CHIBI"]:return false
+	if key==_profile_key:return true
+	var body:=get_parent() as Body
+	if not is_instance_valid(body):return false
+	if key=="LUNA_CHIBI" and not _profile_visual.configure("chibi"):return false
+	_profile_key=key
+	if key=="LUNA":
+		_profile_visual.hide()
+		_luna_sprite.show()
+		show_pose(Vector2.ZERO,0.,false,body.motion.elevation,locomotion_heading())
+	else:
+		_luna_sprite.hide()
+		_profile_visual.show()
+		_profile_visual.set_remote_pigment(_remote_enabled,_remote_hue)
+		_profile_visual.set_temporary_pigment(_temporary_enabled,_temporary_hue,_temporary_vivid)
+		_present_profile(Vector2.ZERO,0.,false,body.motion.elevation,locomotion_heading())
+	return true
+
+func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,preview_facing:Vector2)->void:
+	var body:=get_parent() as Body
+	if not is_instance_valid(body):return
+	var facing:=input if input.length_squared()>.002 else preview_facing
+	if facing.length_squared()>.002:
+		direction=DIRECTIONS[posmod(roundi(facing.angle()/(PI/4.)),8)]
+	_locomotion_direction=direction
+	cast_pose_frame=-1
+	var intent:=input if input.length_squared()>.002 else Vector2.ZERO
+	var traveled:=intent.normalized()*distance if not intent.is_zero_approx() else Vector2.ZERO
+	# The direction tracks even at rest, but a facing hint is not motion.
+	_profile_visual.facing=direction
+	var elapsed:=get_physics_process_delta_time()*body.motion_time_scale()
+	_profile_visual.step(traveled,intent,body.motion.grounded,elevation,body_visual_size,body_squeeze_ratio,elapsed,running)
+	visual_state="jump" if not body.motion.grounded else ("run" if _profile_visual._state_is_run else ("walk" if _profile_visual._state_is_walk else "idle"))
+	_luna_sprite.hide()
+	queue_redraw()
+
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO) -> void:
+	if _profile_key!="LUNA":
+		_present_profile(input,distance,running,elevation,preview_facing)
+		return
 	_nudge_grip=Vector2.INF
 	_recoil_grip=Vector2.INF
 	nudge_frame=-1
@@ -364,8 +419,8 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 	if cast_pose_frame >= 0:
 		direction = _locomotion_direction
 	cast_pose_frame = -1
-	_sprite.material = palette.pose_material
-	_sprite.z_index = 0
+	_luna_sprite.material = palette.pose_material
+	_luna_sprite.z_index = 0
 	if _hide_contact:
 		_hide_contact = false
 		queue_redraw()
@@ -445,11 +500,11 @@ func show_pose(input: Vector2, distance: float, running: bool, elevation: float,
 		# Settle on a single complete passing cel. Idle state keeps its own
 		# texture/anchor; no mixed frame is written into the pose cache.
 		_hand_frame = passing
-		_sprite.texture = _motion_cel(walk_key, walk, passing)
-		_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * _registered_scale(walk) * body_visual_size
-		_sprite.scale.y*=body_squeeze_ratio
-		_sprite.position = -Vector2(float(walk.pivot[0]),float(walk.pivot[1])) * _sprite.scale - Vector2(0,elevation)
-		_apply_edge_finish(walk_key, _sprite.texture)
+		_luna_sprite.texture = _motion_cel(walk_key, walk, passing)
+		_luna_sprite.scale = Vector2.ONE * (WORLD_PER_ATLAS_PIXEL / float(walk.pixel_density)) * _registered_scale(walk) * body_visual_size
+		_luna_sprite.scale.y*=body_squeeze_ratio
+		_luna_sprite.position = -Vector2(float(walk.pivot[0]),float(walk.pivot[1])) * _luna_sprite.scale - Vector2(0,elevation)
+		_apply_edge_finish(walk_key, _luna_sprite.texture)
 		palette.select(walk_key, passing)
 
 # Calibrate a complete bank once relative to the idle for that facing.
@@ -512,7 +567,7 @@ func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
 	if not blink:
 		return
 	if direction == &"south" and sprite_idle_direction == &"south":
-		_sprite.texture = SOUTH_BLINK
+		_luna_sprite.texture = SOUTH_BLINK
 	elif IDLE_LENSES.has(sprite_idle_direction):
 		var lenses: Array = IDLE_LENSES[sprite_idle_direction]
 		palette.pose_material.set_shader_parameter(&"lens_a", lenses[0])
@@ -630,12 +685,12 @@ func show_flute(elevation: float) -> void:
 	_flute_clock += get_physics_process_delta_time()
 	var f := IDLE_HEIGHT_WORLD * _pose_scale(&"south","idle",0) * body_visual_size / float(FLUTE_PLAYING.get_height())
 	var breathing := 1.0 + .006 * sin(_flute_clock * 3.3)
-	_sprite.texture = FLUTE_PLAYING
-	_sprite.material = _native_pose
-	_sprite.flip_h = false
-	_sprite.z_index = 0
-	_sprite.scale = Vector2(f,f*breathing*body_squeeze_ratio)
-	_sprite.position = -Vector2(FLUTE_PLAYING.get_width()*.5,FLUTE_PLAYING.get_height()) * _sprite.scale - Vector2(0,elevation)
+	_luna_sprite.texture = FLUTE_PLAYING
+	_luna_sprite.material = _native_pose
+	_luna_sprite.flip_h = false
+	_luna_sprite.z_index = 0
+	_luna_sprite.scale = Vector2(f,f*breathing*body_squeeze_ratio)
+	_luna_sprite.position = -Vector2(FLUTE_PLAYING.get_width()*.5,FLUTE_PLAYING.get_height()) * _luna_sprite.scale - Vector2(0,elevation)
 	visual_state = "flute"
 	_hide_contact = false
 
@@ -643,13 +698,13 @@ func show_flute(elevation: float) -> void:
 # Preparation is a stream of soft elemental vapor behind the heroine.
 # It follows the real raised pose; the sprite remains untouched.
 func present_magic_stance(active:bool,tint:Color,dt:float)->void:
-	if _sprite.texture==null:
+	if _luna_sprite.texture==null:
 		_magic_haze.present(false,tint,dt,0.,Vector2.ZERO,0,false)
 		return
-	var rect:=_sprite.transform*_sprite.get_rect()
+	var rect:=_luna_sprite.transform*_luna_sprite.get_rect()
 	var base_height:=IDLE_HEIGHT_WORLD*body_visual_size*body_squeeze_ratio*visual_scale_factor
 	var feet:=Vector2(0.,rect.end.y)
-	_magic_haze.present(active,tint,dt,base_height,feet,_sprite.z_index,_sprite.visible)
+	_magic_haze.present(active,tint,dt,base_height,feet,_luna_sprite.z_index,_luna_sprite.visible)
 
 # Hand-drawn source cels are registered by actual foot and palm
 # coordinates, just like locomotion and the canonical magic banks. Only
@@ -723,12 +778,12 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	var f:=IDLE_HEIGHT_WORLD*_pose_scale(direction,"idle",0)*body_visual_size/float(bank.drawn_height)
 	var scale_xy:=Vector2(f,f*body_squeeze_ratio)
 	_cel=_jump_cels[key][slot]
-	_sprite.texture=_cel
-	_sprite.material=palette.pose_material
-	_sprite.flip_h=false
-	_sprite.z_index=0
-	_sprite.scale=scale_xy
-	_sprite.position=-foot*scale_xy-Vector2(0,lift)
+	_luna_sprite.texture=_cel
+	_luna_sprite.material=palette.pose_material
+	_luna_sprite.flip_h=false
+	_luna_sprite.z_index=0
+	_luna_sprite.scale=scale_xy
+	_luna_sprite.position=-foot*scale_xy-Vector2(0,lift)
 	visual_state="jump"
 	source_key="interactions/jump/"+key
 	jump_frame=slot
@@ -756,12 +811,12 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	var draw_scale:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
 	var scale_xy:=Vector2(draw_scale,draw_scale*body_squeeze_ratio)
 	_cel=_nudge_cels[key][slot]
-	_sprite.texture=_cel
-	_sprite.material=_native_pose
-	_sprite.flip_h=false
-	_sprite.z_index=0
-	_sprite.position=-foot*scale_xy-Vector2(0,elevation)
-	_sprite.scale=scale_xy
+	_luna_sprite.texture=_cel
+	_luna_sprite.material=_native_pose
+	_luna_sprite.flip_h=false
+	_luna_sprite.z_index=0
+	_luna_sprite.position=-foot*scale_xy-Vector2(0,elevation)
+	_luna_sprite.scale=scale_xy
 	_nudge_grip=Vector2(float(frame.grip[0]),float(frame.grip[1])) if frame.has("grip") else Vector2.INF
 	source_key="interactions/nudge/"+key
 	visual_state="nudge"
@@ -785,12 +840,12 @@ func show_hack_recoil(heading:StringName,elevation:float)->bool:
 	if _cel==null:return false
 	var f:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/560.
 	var shape:=Vector2(f,f*body_squeeze_ratio)
-	_sprite.texture=_cel
-	_sprite.material=_native_pose
-	_sprite.flip_h=false
-	_sprite.z_index=0
-	_sprite.scale=shape
-	_sprite.position=-Vector2(200,568)*shape-Vector2(0,elevation)
+	_luna_sprite.texture=_cel
+	_luna_sprite.material=_native_pose
+	_luna_sprite.flip_h=false
+	_luna_sprite.z_index=0
+	_luna_sprite.scale=shape
+	_luna_sprite.position=-Vector2(200,568)*shape-Vector2(0,elevation)
 	_recoil_grip=RECOIL_GRIPS[heading]
 	source_key="interactions/hack_recoil/"+String(heading)
 	visual_state="hack_recoil"
@@ -839,12 +894,12 @@ func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
 	var size_world:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
 	var draw_scale:=Vector2(size_world,size_world*body_squeeze_ratio)
 	_cel=_air_cast_cels[key][slot]
-	_sprite.texture=_cel
-	_sprite.material=palette.pose_material
-	_sprite.flip_h=false
-	_sprite.z_index=0
-	_sprite.scale=draw_scale
-	_sprite.position=-foot*draw_scale-Vector2(0,elevation)
+	_luna_sprite.texture=_cel
+	_luna_sprite.material=palette.pose_material
+	_luna_sprite.flip_h=false
+	_luna_sprite.z_index=0
+	_luna_sprite.scale=draw_scale
+	_luna_sprite.position=-foot*draw_scale-Vector2(0,elevation)
 	if cast_pose_frame<0:_locomotion_direction=direction
 	direction=heading
 	visual_state="cast"
@@ -876,13 +931,13 @@ func show_cast(heading: StringName, slot: int, elevation: float, allow_air_art:=
 	# The whole image, sole and wand tip use the same transform in every cel.
 	var draw_scale := Vector2(scale_world * float(clip.get("width_calibration", 1.0)),scale_world*body_squeeze_ratio)
 	_cel = _cast_cels(heading)[slot]
-	_sprite.texture = _cel
+	_luna_sprite.texture = _cel
 	_apply_edge_finish(bank, _cel)
-	_sprite.material = palette.pose_material
-	_sprite.flip_h = false
-	_sprite.z_index = 0
-	_sprite.position = -foot * draw_scale - Vector2(0,elevation)
-	_sprite.scale = draw_scale
+	_luna_sprite.material = palette.pose_material
+	_luna_sprite.flip_h = false
+	_luna_sprite.z_index = 0
+	_luna_sprite.position = -foot * draw_scale - Vector2(0,elevation)
+	_luna_sprite.scale = draw_scale
 	source_key = bank
 	if cast_pose_frame < 0:
 		_locomotion_direction = direction
@@ -901,10 +956,10 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	visual_state = "fox_ride"
 	_hide_contact = true
 	queue_redraw()
-	_sprite.z_index = 3
+	_luna_sprite.z_index = 3
 	var slot := 0 if progress < .63 else 1
-	_sprite.texture = _ride_cels[slot]
-	_sprite.flip_h = fox_west
+	_luna_sprite.texture = _ride_cels[slot]
+	_luna_sprite.flip_h = fox_west
 	# Use the actual player's scale. Mounting never changes it.
 	var factor := 177.0 / 370.0 * rider_scale
 	var knee := Vector2(333,562) if progress >= .63 else Vector2(334,565)
@@ -913,11 +968,11 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	var settle := smoothstep(0.0,1.0,progress)
 	var contact := entry.lerp(saddle,settle)
 	contact.y -= sin(progress * PI) * 7.0
-	_sprite.position = contact - knee * factor
-	_sprite.scale = Vector2.ONE * factor
+	_luna_sprite.position = contact - knee * factor
+	_luna_sprite.scale = Vector2.ONE * factor
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("interactions/fox-ride",slot)
-	_apply_edge_finish("", _sprite.texture)
+	_apply_edge_finish("", _luna_sprite.texture)
 
 
 func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
@@ -926,9 +981,10 @@ func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
 
 
 func has_hand_grip() -> bool:
+	if _profile_key!="LUNA":return false # profile-specific grip cels have not passed acceptance yet
 	# A comic swat has its own registered anatomical grip, not a guess
 	# from a distant idle cell. Other nonlocomotion artwork remains separate.
-	return (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
+	return (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_luna_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
 
 
 func present_handheld_idle(elevation: float) -> void:
@@ -938,35 +994,36 @@ func present_handheld_idle(elevation: float) -> void:
 
 
 func right_hand_grip() -> Vector2:
-	if visual_state=="hack_recoil" and _recoil_grip.is_finite():return _sprite.transform*_recoil_grip
-	if visual_state=="jump" and _jump_grip.is_finite():return _sprite.transform*_jump_grip
-	if visual_state=="nudge" and _nudge_grip.is_finite():return _sprite.transform*_nudge_grip
-	if _sprite.texture == _carry_texture:
-		return _sprite.transform * (FOX_PALM_GRIP - FOX_PALM_REGION.position)
-	var size := _sprite.texture.get_size()
+	if _profile_key!="LUNA":return Vector2.INF
+	if visual_state=="hack_recoil" and _recoil_grip.is_finite():return _luna_sprite.transform*_recoil_grip
+	if visual_state=="jump" and _jump_grip.is_finite():return _luna_sprite.transform*_jump_grip
+	if visual_state=="nudge" and _nudge_grip.is_finite():return _luna_sprite.transform*_nudge_grip
+	if _luna_sprite.texture == _carry_texture:
+		return _luna_sprite.transform * (FOX_PALM_GRIP - FOX_PALM_REGION.position)
+	var size := _luna_sprite.texture.get_size()
 	if _hand_frame >= 0:
 		var frames: Array = RUN_PALM[direction] if visual_state=="run" and RUN_PALM.has(direction) else WALK_PALM[direction]
-		return _sprite.transform * (Vector2(frames[_hand_frame]) * size / Vector2(242,319))
-	return _sprite.transform * (Vector2(size.x*.5,0) + Vector2(IDLE_PALM[direction]))
+		return _luna_sprite.transform * (Vector2(frames[_hand_frame]) * size / Vector2(242,319))
+	return _luna_sprite.transform * (Vector2(size.x*.5,0) + Vector2(IDLE_PALM[direction]))
 
 
 func handheld_on_palm() -> bool:
-	return _sprite.texture == _carry_texture and visual_state=="idle"
+	return _luna_sprite.texture == _carry_texture and visual_state=="idle"
 
 
 func _open_palm(elevation: float, step_motion: float) -> Vector2:
 	_hide_contact = false
 	queue_redraw()
-	_sprite.z_index = 0
-	_sprite.texture = _carry_texture
-	_sprite.flip_h = false # Authored anatomical right hand; no mirroring.
+	_luna_sprite.z_index = 0
+	_luna_sprite.texture = _carry_texture
+	_luna_sprite.flip_h = false # Authored anatomical right hand; no mirroring.
 	var carry_scale := FOX_PALM_SCALE * body_visual_size
-	_sprite.scale = Vector2.ONE * carry_scale
+	_luna_sprite.scale = Vector2.ONE * carry_scale
 	var step_bob := sin(step_motion) * 1.1 if step_motion > 0.0 else 0.0
-	_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
+	_luna_sprite.position = (FOX_PALM_REGION.position - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("interactions/fox-palm",0)
-	_apply_edge_finish("", _sprite.texture)
+	_apply_edge_finish("", _luna_sprite.texture)
 	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 
 
@@ -1058,7 +1115,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func _sync_sprite(lift: float) -> void:
-	_sprite.texture = _cel
+	_luna_sprite.texture = _cel
 	_apply_edge_finish("empty/idle/%s" % sprite_idle_direction if source_key.is_empty() else source_key, _cel)
 	if _cel == null:
 		return
@@ -1066,10 +1123,10 @@ func _sync_sprite(lift: float) -> void:
 	var density := maxf(1.0, float(_catalog.get(source_key, {}).get("pixel_density", 1.0)))
 	var per_pixel := WORLD_PER_ATLAS_PIXEL / density if not source_key.is_empty() else IDLE_HEIGHT_WORLD / float(_cel.get_height())
 	var f := per_pixel * visual_scale_factor * body_visual_size
-	_sprite.flip_h = flip_empty_motion_x
+	_luna_sprite.flip_h = flip_empty_motion_x
 	var anchor_x := _cel.get_width() - _anchor.x if flip_empty_motion_x else _anchor.x
-	_sprite.position = Vector2(-anchor_x * f, -_anchor.y * f*body_squeeze_ratio - lift)
-	_sprite.scale = Vector2(f, f*body_squeeze_ratio)
+	_luna_sprite.position = Vector2(-anchor_x * f, -_anchor.y * f*body_squeeze_ratio - lift)
+	_luna_sprite.scale = Vector2(f, f*body_squeeze_ratio)
 
 func _contact_shadow() -> Texture2D:
 	var im := Image.create_empty(64, 24, false, Image.FORMAT_RGBA8)

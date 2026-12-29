@@ -218,7 +218,7 @@ func _present_equipped_art() -> Vector2:
 	var side := -1.0 if left else 1.0
 	var grip: Vector2 = Vector2(side*22.0,-60.0*moon.body_squeeze_ratio)*actor.body_size - Vector2(0,actor.motion.elevation)
 	var id: String = hud.active_tool()
-	var show_item: bool = id in ToolShowcase.GROUND_EDGE and tool_is_carried(id) and not actor.stowed \
+	var show_item: bool = (active_character_key()=="LUNA" or moon.has_hand_grip()) and id in ToolShowcase.GROUND_EDGE and tool_is_carried(id) and not actor.stowed \
 		and not actor.has_passenger() and not Knockdown.active(actor) and _drag_id.is_empty() \
 		and not (id=="flute" and is_instance_valid(flute) and flute.playing) and fire.clock<0.0
 	_equipped_art.visible = show_item
@@ -387,6 +387,11 @@ const WandPair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const UndersideProbe = preload("res://scripts/meadows/meadow_underside_probe.gd")
 const UndersideView = preload("res://scripts/meadows/meadow_underside_view.gd")
 @export var qa_underside_enabled := false
+# Explicit fixture for the real protected profile transaction. The ordinary
+# prototype has no unfinished skin choices until art acceptance.
+@export var qa_profile_enabled:=false
+const PlayerProfile=preload("res://scripts/meadows/meadow_player_profile.gd")
+var player_profile:=PlayerProfile.new()
 var wand_pair: WandPair
 var _underside_probe: UndersideProbe
 var _underside_view: UndersideView
@@ -958,6 +963,7 @@ func _casting_allowed() -> bool:
 
 
 func request_cast_at(screen: Vector2) -> bool:
+	if active_character_key()!="LUNA":return false
 	if is_instance_valid(module_runtime) and module_runtime.hug.blocks_attack(actor):return false
 	if is_instance_valid(reflected_cast) and reflected_cast.busy():return false
 	if magic.selected in SpatialWand.IMPLEMENTED:return SpatialWand.cast(self,screen)
@@ -3137,7 +3143,7 @@ func _try_ride_interaction(target:EntityBody=null,remaining:=0.85)->bool:
 	return false
 
 func _select_spell_slot(slot: int) -> bool:
-	if not actor.accepts_player_input() or not projection.carried or hud.active_tool() != "wand" \
+	if active_character_key()!="LUNA" or not actor.accepts_player_input() or not projection.carried or hud.active_tool() != "wand" \
 		or hud.surveying or hud.map_large or hud.wheel_open or not pause_world.mode.is_empty():
 		return false
 	var previous := magic.selected
@@ -3159,6 +3165,8 @@ func world_hit(point: Vector2) -> String:
 	if not is_instance_valid(actor):return ""
 	var foot:=luna_screen()
 	var projected:=Rect2(foot+Vector2(-63,-254),Vector2(126,256))
+	if active_character_key()!="LUNA" and is_instance_valid(moon._sprite) and moon._sprite.is_visible_in_tree():
+		projected=moon._sprite.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(moon._sprite)
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
 		if body == actor or body.stowed or not body.visible: continue
@@ -3180,10 +3188,27 @@ func max_vitals() -> Array:
 	return [actor.get_parameter("max_health"),RESOURCE_MAX,RESOURCE_MAX]
 func minute_of_day() -> int:
 	return world_clock.minute_of_day()
-# Meadows F6 has one playable form. A multi-hero scene can return its real
-# profile/form key here without introducing a second profile state in the HUD.
+# Presentation shares this single saved key; the physical traveler, item
+# ownership and progression remain LUNA, never a cloned named NPC.
 func active_character_key() -> String:
-	return "LUNA"
+	return player_profile.active
+
+func profile_key_permitted(key:Variant)->bool:
+	return player_profile.permitted(key,qa_profile_enabled)
+
+func restore_player_profile_key(key:String)->bool:
+	if not profile_key_permitted(key) or not moon.configure_profile(key):return false
+	if not player_profile.set_active(key,qa_profile_enabled):return false
+	moon._sprite.modulate=_luna_tint
+	if is_instance_valid(hud):hud.refresh_player_profile(key)
+	return true
+
+func _commit_profile_choice(key:Variant)->bool:
+	if not profile_key_permitted(key) or _target!="PORTRAIT" or pause_world.mode!=Pause.EDITOR or not can_pick_advanced() or not _hud_portrait_reachable():return false
+	fire.cancel_windup()
+	_end_magic_gesture(true)
+	_magic_shift=false
+	return restore_player_profile_key(key)
 
 func map_points() -> Dictionary:
 	var marks: Dictionary={}
@@ -3375,7 +3400,11 @@ func target_schema(id: String) -> Dictionary:
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
 				if field=="see_invisible":tabs[tab].append({"id":"see_invisible_CODE","kind":"hidden_code","code_for":"see_invisible","value":"SEE_INVISIBLE = "+("ON" if spec.value else "OFF")})
-			return {"title":"Луна","tabs":tabs}
+			if id=="PORTRAIT" and qa_profile_enabled:
+				var choices:Array=[]
+				for key:String in PlayerProfile.available(qa_profile_enabled):choices.append({"name":PlayerProfile.NAMES[key],"value":key})
+				tabs["Профиль"]=[{"id":"PROFILE","label":"PROFILE","caption_ru":"Профиль","kind":"enum","value":active_character_key(),"choices":choices}]
+			return {"title":PlayerProfile.NAMES.get(active_character_key(),"Луна"),"tabs":tabs}
 		"HEALTH":
 			var spec:=parameters.get_spec("player","max_health").duplicate()
 			spec["value"]=actor.get_parameter("max_health")
@@ -3665,6 +3694,9 @@ func commit_target(id: String, values: Dictionary) -> bool:
 		if id in ["MANA","STAMINA","MINIMAP"] and float(value) != floorf(float(value)):
 			editor.reject_value(field, "Введите целое число.")
 			return false
+		if id=="PORTRAIT" and field=="PROFILE":
+			if not profile_key_permitted(value) or not _hud_portrait_reachable():return false
+			continue
 		if id in ["LUNA","PORTRAIT","HEALTH"] and not parameters.normalize("player",field,value).get("ok",false):
 			editor.reject_value(field, "Объект не принимает это значение.")
 			return false
@@ -3707,6 +3739,7 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			return true
 		"HEALTH": return field == "max_health" and actor.set_max_health(value)
 		"LUNA","PORTRAIT":
+			if id=="PORTRAIT" and field=="PROFILE":return _commit_profile_choice(value)
 			if not actor.set_parameter(field,value):return false
 			if field=="color":
 				_luna_tint=value
@@ -3935,7 +3968,7 @@ func pocket_portions(id: String) -> int:
 
 
 func _toggle_tool_window() -> bool:
-	if not _can_use_scene_controls() or hud.active_tool() != "wand" or not projection.carried:
+	if active_character_key()!="LUNA" or not _can_use_scene_controls() or hud.active_tool() != "wand" or not projection.carried:
 		return false
 	fire.cancel_windup()
 	_cancel_bag_drag()
@@ -3945,7 +3978,7 @@ func _toggle_tool_window() -> bool:
 
 
 func _choose_tool_spell(slot: int) -> void:
-	if not tool_window.visible or not projection.carried or not magic.select(slot):
+	if active_character_key()!="LUNA" or not tool_window.visible or not projection.carried or not magic.select(slot):
 		return
 	hud.slot_selected = -1
 	tool_window.present(magic, hud.tool_center(), get_viewport_rect().size)

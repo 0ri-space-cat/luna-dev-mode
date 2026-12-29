@@ -28,6 +28,7 @@ const WandProjection=preload("res://scripts/meadows/meadow_wand_projection.gd")
 const WandMagic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Lake=preload("res://scripts/meadows/meadow_duplication_lake.gd")
 const Clock = preload("res://scripts/runtime2d/world_clock_2d.gd")
+const PlayerProfile=preload("res://scripts/meadows/meadow_player_profile.gd")
 
 # The generic atomic writer keeps the last parseable V2 file. A Meadows
 # profile also needs to pass its gameplay validator before it can replace
@@ -172,7 +173,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._surfaces) if not w.projection.carried else {},
-		"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),"wand_illusion":w.wand_projection.snapshot(),
+		"hero_profile":w.active_character_key(),"mana":w.mana,"stamina":w.stamina,"magic":w.magic.snapshot({}),"wand_illusion":w.wand_projection.snapshot(),
 		"zoom":w.hud.zoom_steps,"map_visible":w.hud.map_visible,"map_points":map_points,
 		"capsule":u.capsule.body.entity_id if u.capsule.occupied() else "",
 		"themes":u.tool_colors._selected.duplicate(),"marks":marks,"encounters":encounters,
@@ -187,6 +188,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		"health_seen":w.entities.list_ids().filter(func(id):return w._health_known.has(w.entities.get_entity(id).get_instance_id()))}
 
 static func valid_envelope(d: Dictionary) -> bool:
+	if not PlayerProfile.valid(d.get("hero_profile",PlayerProfile.LUNA)):return false
 	if not WandProjection.valid_state(d.get("wand_illusion",{})) or not d.get("time_jump",{}) is Dictionary or not d.get("claw_grip",{}) is Dictionary or not d.get("strong_hug",{}) is Dictionary or not d.get("call_help",{}) is Dictionary:return false
 	if not preload("res://scripts/meadows/meadow_blind_passages.gd").valid_envelope(d.get("blind_trials",[])):return false
 	if not preload("res://scripts/meadows/meadow_script_recovery.gd").valid(d.get("script_recovery",{})):return false
@@ -248,7 +250,7 @@ static func write(w: Node,path := PATH) -> bool:
 # Authoring data, not runtime state. A staged world needs the same level
 # geometry, authored residents and QA fixture options as the actual source.
 static func copy_world_blueprint(source:Node,target:Node)->void:
-	for field in ["location_catalog_path","starting_location","qa_placeholder_cat","qa_breakable_enabled","qa_maple_enabled","qa_stone_enabled","qa_wood_enabled","qa_turtle_enabled","qa_turtle_palette_enabled","qa_underside_enabled","developer_demo","tool_showcase_enabled","remote_enabled","notebook_enabled","cursor_aim_enabled"]:
+	for field in ["location_catalog_path","starting_location","qa_placeholder_cat","qa_breakable_enabled","qa_maple_enabled","qa_stone_enabled","qa_wood_enabled","qa_turtle_enabled","qa_turtle_palette_enabled","qa_underside_enabled","qa_profile_enabled","developer_demo","tool_showcase_enabled","remote_enabled","notebook_enabled","cursor_aim_enabled"]:
 		target.set(field,source.get(field))
 	target.authored_console_anchors=source.authored_console_anchors.duplicate(true)
 	target.authored_breakable_rocks.assign(source.authored_breakable_rocks)
@@ -302,6 +304,9 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 		elif not from_title:candidate.location_catalog_path=owner.location_catalog_path
 		if use_session:
 			candidate.display_path = active.display_path if hosted else owner.display_path
+			if hosted and active_world.qa_profile_enabled:candidate.history_blueprint_source=active_world
+		elif is_instance_valid(active_world) and active_world.get("qa_profile_enabled")==true:
+			copy_world_blueprint(active_world,candidate)
 		candidate.hide()
 		tree.root.add_child(candidate)
 		var restored_world: Node = candidate.world if use_session else candidate
@@ -409,6 +414,7 @@ const NamedHeroBody=preload("res://scripts/meadows/meadow_named_hero_body.gd")
 const NamedHeroPairs=preload("res://scripts/meadows/meadow_named_hero_pairs.gd")
 
 static func restore(w: Node,d: Dictionary) -> bool:
+	if not w.profile_key_permitted(d.get("hero_profile",PlayerProfile.LUNA)):return false
 	if w.wand_projection.phantom_active():return false
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or w.passenger_routes.active() or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])) or not d.world.get("entities") is Array: return false
 	# Reject a valid generic Adventure loadout containing an unimplemented
@@ -734,6 +740,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		if not w.remote.restore_paint(d.remote.get("painted",{})):return false
 	for id in ids:Colors.present(w,w.entities.get_entity(id),ids[id].category=="player")
 	w._luna_tint=w.actor.get_parameter("color")
+	if not w.restore_player_profile_key(String(d.get("hero_profile",PlayerProfile.LUNA))):return false
 	w.moon._sprite.modulate=w._luna_tint
 	w._prev=w.actor.position
 	w._tool_last_player_position=w.actor.position

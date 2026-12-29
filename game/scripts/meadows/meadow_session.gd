@@ -58,6 +58,10 @@ var in_meta_test_space := false
 var window_buttons: Array[Button] = []
 
 func _ready() -> void:
+	var profile_preview:=OS.get_cmdline_user_args().has("--qa-profile-switch") and profile_path=="user://luna_meadows_prototype.json" and not is_instance_valid(history_blueprint_source)
+	if profile_preview:
+		profile_path="user://luna_profile_preview.json"
+		display_path=profile_path+".cfg"
 	# A private F6 QA launch, never added to the ordinary map or profile.
 	var named_preview:=OS.get_cmdline_user_args().has("--qa-named-heroes") and location_catalog_path=="res://data/meadows/stroll_catalog.json" and profile_path=="user://luna_meadows_prototype.json" and not is_instance_valid(history_blueprint_source)
 	if named_preview:
@@ -111,6 +115,7 @@ func _ready() -> void:
 	var scene: Node=load(WORLD).instantiate()
 	scene.profile_path=profile_path
 	scene.location_catalog_path=location_catalog_path
+	if profile_preview:scene.qa_profile_enabled=true
 	if is_instance_valid(history_blueprint_source):HistoryProfile.copy_world_blueprint(history_blueprint_source,scene)
 	history_blueprint_source=null
 	mount_game(scene)
