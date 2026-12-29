@@ -128,11 +128,11 @@ func _test():
 	assert(w.hud.activate_tool("remote") and not w.remote._available(first,w._visual_for_target(First)))
 	tap(KEY_F)
 	assert(not a.has_passenger() and not first.is_attached())
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	assert(not w._hack_body_visible(first) and w.world_hit(aim)!=First)
 	await frames(.15)
 	assert(not first.visible)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.15)
 	assert(first.visible)
 	w._walls.append({"bounds":Rect2(a.position.x+9,540,12,44),"height":250.,"layer":1})
@@ -230,3 +230,10 @@ func _test():
 	assert(not is_instance_valid(resident(Second)) and is_instance_valid(resident(First)) and is_instance_valid(resident(Ecology.MONOLITH)))
 	print("PASS F6 MONOLITH CATALOG: fixed A–Z key and approved rune text, true collision before perception, separate channels, save and REWIND ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

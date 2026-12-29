@@ -611,6 +611,7 @@ func _release_virtual_pointer() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if is_instance_valid(world):world._release_eye_hold()
 		if cursor_drag.active or cursor_drag.pending:cursor_drag.cancel()
 		_stop_window_drag()
 		if is_instance_valid(frame): _last_frame_position=frame.position
@@ -621,6 +622,12 @@ func _exit_tree() -> void:
 	_release_virtual_pointer()
 
 func _input(event: InputEvent) -> void:
+	# A physical eye release cannot be swallowed by a virtual desktop,
+	# dialog, minimized game or a focused shell control.
+	if is_instance_valid(world) and event is InputEventKey and not event.pressed and world._event_key(event)==world.Controls.EYES and world._eyes_held:
+		world._release_eye_hold()
+		get_viewport().set_input_as_handled()
+		return
 	# No shell drag, resize or application switch while its game is executing
 	# an absence transaction. ESC retains the usual cancellation path.
 	if is_instance_valid(world) and is_instance_valid(world.utility_artifacts) and world.utility_artifacts.time_forward.active():

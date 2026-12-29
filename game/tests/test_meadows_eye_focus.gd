@@ -53,7 +53,7 @@ func _test():
 	assert(w.utility_artifacts.configure_camera("LOCKED",""))
 	var camera:Vector2=w.cam.position
 	await capture("01-open")
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(ceili(hz*.12))
 	assert(w._eye_filter.visible and w._eye_clock>0.0 and w._eye_clock<1.0)
 	assert_projection()
@@ -84,12 +84,30 @@ func _test():
 	await frames(5)
 	assert_projection()
 	assert(w.save_meadow_profile())
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(ceili(hz*.12))
 	assert(w._eye_filter.visible and w._eye_clock<1.0)
 	await frames(ceili(hz*.42))
 	assert(not w._eye_filter.visible and is_zero_approx(w._eye_clock))
 	assert(w.observer.luna_eyes_open)
 	await capture("05-reopened")
+	# OS focus loss releases the physical hold, not just the shader.
+	_eye_key(true)
+	assert(not w.observer.luna_eyes_open and w._eyes_held)
+	w._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert(w.observer.luna_eyes_open and not w._eyes_held)
+	await frames(ceili(hz*.42))
+	assert(not w._eye_ui_filter.visible and not w._eye_ui_buffer.visible)
+	# A brief press/release, even within one frame, never toggles the eyes.
+	_eye_key(true)
+	_eye_key(false)
+	assert(w.observer.luna_eyes_open and not w._eyes_held)
 	print("PASS F6 eye focus ",root.size," @",hz)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

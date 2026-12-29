@@ -150,16 +150,16 @@ func _test():
 	assert(first.visible and not second.visible and w.map_points().has(First) and not w.map_points().has(Second))
 	assert(w.hud.activate_tool("wand"))
 	assert(w._ordinary_item_spec(first).portrait==w._visual_for_target(First).texture)
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	assert(not w._hack_body_visible(first) and w.world_hit(w._hack_pick_rect(first).get_center())!=First,"Input must not exploit the previous rendered frame")
 	await frames(.15)
 	assert(not first.visible and not w.map_points().has(First))
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.15)
 	tap(KEY_F)
 	await frames(.4)
 	assert(first.is_carried_by(a) and first.visible and first.entity_id==First)
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.12)
 	assert(first.is_carried_by(a) and not first.visible)
 	assert(w.save_meadow_profile())
@@ -175,7 +175,7 @@ func _test():
 		await physics_frame
 	await frames(.1)
 	assert(not first.is_attached() and first.motion.grounded and not first.visible)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.15)
 	# Real capsule click captures the same resident. Its hidden nature is
 	# not removed in storage, on reload or after relocating to another level.
@@ -285,3 +285,10 @@ func _test():
 	assert(not is_instance_valid(resident(Second)) and is_instance_valid(resident(First)) and is_instance_valid(resident(w.utility_artifacts.antimemetic.EMOT)))
 	print("PASS F6 EMOT CATALOG: validated data, two real hidden bodies, offscreen routes, perception, carry, capsule, travel, save and REWIND ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

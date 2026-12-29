@@ -405,7 +405,7 @@ func route(event: InputEvent) -> bool:
 			KEY_ESCAPE:
 				view._pause_meadows()
 			KEY_V:
-				view.set_luna_eyes(not view.observer.luna_eyes_open)
+				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:view._begin_eye_hold()
 			KEY_SPACE:
 				if view.actor.motion.grounded: view.apply_player_input(view.actor.direction,true)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

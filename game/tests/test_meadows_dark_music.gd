@@ -85,10 +85,8 @@ func _test() -> void:
 	assert(cover()>.97)
 
 	key(KEY_V,true)
-	key(KEY_V,false)
 	await frames(10)
 	assert(not world.observer.luna_eyes_open and not sign.visible and cover()<.001)
-	key(KEY_V,true)
 	key(KEY_V,false)
 	await frames(22)
 	assert(cover()>.97)

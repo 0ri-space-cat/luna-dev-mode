@@ -92,7 +92,7 @@ func _test():
 	assert(w.hud.activate_tool("wand"))
 	# Same array and same real surface for both actor and fauna, not a
 	# visual shader or a special collision only Luna knows about.
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await frames(3)
 	assert(not w.observer.luna_eyes_open and on("EYE_BRIDGE") and not on("EYE_PRESENT"))
 	assert(not fox.motion.grounded and fox.motion.elevation<38.0)
@@ -137,7 +137,7 @@ func _test():
 	await process_frame
 	w.cam.make_current()
 	# Opening the eyes removes support rather than moving the body.
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await frames(3)
 	assert(not on("EYE_BRIDGE") and not a.motion.grounded and a.motion.elevation<38.0 and a.position.distance_to(anchor)<1.0)
 	assert(not w._showcase_ground.remote.drop.grounded and w._showcase_ground.remote.drop.elevation<38.0)
@@ -163,10 +163,10 @@ func _test():
 	w.cam.force_update_scroll()
 	await frames(3)
 	assert(on("CAMERA_BRIDGE") and on("CAMERA_PRESENT"))
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await frames(2)
 	assert(on("CAMERA_BRIDGE") and on("CAMERA_PRESENT"))
-	press(w.Controls.EYES)
+	_eye_key(false)
 	# Luna actually lands on an out-of-frame support, then the same
 	# real frame moves over it. No invisible collider stays behind.
 	point(a,Vector2(1120,435))
@@ -233,3 +233,10 @@ func _test():
 	else:w.queue_free()
 	await process_frame
 	quit(0)
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

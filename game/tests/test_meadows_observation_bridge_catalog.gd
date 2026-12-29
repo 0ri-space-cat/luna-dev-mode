@@ -98,7 +98,7 @@ func _test():
 	w.moon.direction=&"east"
 	await frames(.15)
 	assert(not active(Shy))
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.1)
 	assert(active(Shy) and not w.observer.luna_eyes_open and not active("QA_EYE_PRESENT"))
 	tap(KEY_R)
@@ -121,7 +121,7 @@ func _test():
 	tool_on("remote",tool_at)
 	assert(fox.motion.grounded and fox.motion.elevation==38. and not w.observer.luna_eyes_open and active(Shy))
 	var old:=fox.position
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.08)
 	assert(not active(Shy) and not fox.motion.grounded and fox.motion.elevation<38. and fox.motion.elevation>0. and fox.position==old)
 	pair(fox,a)
@@ -163,10 +163,10 @@ func _test():
 	await frames(1.7)
 	pair(turtle,fox)
 	assert(turtle.motion.grounded and turtle.motion.elevation==38.)
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.12)
 	assert(active(Meta) and not active(Hidden) and turtle.motion.grounded)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	place(a,Vector2(5690,370))
 	var meta_tool:=Vector2(5770,410)
 	assert(w._place_showcase_tool("hourglass",meta_tool,38.))
@@ -245,3 +245,10 @@ func _test():
 	assert(w.entities.list_ids()==ids)
 	print("PASS F6 OBSERVATION BRIDGE CATALOG: validated data, real eyes/camera, two riding pairs, tools, offscreen, save/load and REWIND, ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

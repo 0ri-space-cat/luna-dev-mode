@@ -1,30 +1,42 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D world_screen : hint_screen_texture, repeat_disable, filter_linear;
-uniform float amount : hint_range(0.0, 1.0) = 0.0;
-// In normalized viewport coordinates; may lie outside a locked camera.
-uniform vec2 focus_uv = vec2(0.5);
-uniform float focus_radius : hint_range(0.1, 0.4) = 0.20;
-uniform float edge_softness : hint_range(0.02, 0.2) = 0.075;
-
-void fragment() {
-	// Keep edges readable and the blur proportional to the view, not monitor DPI.
-	vec2 ray = SCREEN_PIXEL_SIZE * (0.0022 / SCREEN_PIXEL_SIZE.y) * amount;
-	vec3 world = textureLod(world_screen, SCREEN_UV, 0.0).rgb;
-	vec3 soft = world * 0.48;
-	soft += textureLod(world_screen, SCREEN_UV + vec2(ray.x, 0.0), 0.0).rgb * 0.13;
-	soft += textureLod(world_screen, SCREEN_UV - vec2(ray.x, 0.0), 0.0).rgb * 0.13;
-	soft += textureLod(world_screen, SCREEN_UV + vec2(0.0, ray.y), 0.0).rgb * 0.13;
-	soft += textureLod(world_screen, SCREEN_UV - vec2(0.0, ray.y), 0.0).rgb * 0.13;
-	float luminance = dot(soft, vec3(0.2126, 0.7152, 0.0722));
-	// Circular in screen pixels rather than stretched by the viewport.
-	// At amount=0 even the furthest corner is entirely visible.
-	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
-	vec2 distance_from_focus = (SCREEN_UV - focus_uv) * aspect;
-	vec2 far_corner = max(abs(focus_uv), abs(vec2(1.0) - focus_uv)) * aspect;
-	float full_radius = length(far_corner) + edge_softness;
-	float radius = mix(full_radius, focus_radius, amount);
-	float darkness = smoothstep(radius, radius + edge_softness, length(distance_from_focus));
-	vec3 grey = mix(world, vec3(luminance), amount);
-	COLOR = vec4(mix(grey, vec3(0.014), darkness), 1.0);
+uniform float amount : hint_range(0.0,1.0)=0.0;
+uniform vec2 focus_uv=vec2(0.5);
+uniform float focus_radius=0.20;
+uniform float edge_softness=0.075;
+float luma(vec3 x){return dot(x,vec3(.2126,.7152,.0722));}
+float lum_at(vec2 uv){return luma(textureLod(world_screen,uv,0.0).rgb);}
+float blur_at(vec2 uv,vec2 pixel){
+	float v=lum_at(uv)*.28;
+	v+=.12*(lum_at(uv+vec2(pixel.x,0.0))+lum_at(uv-vec2(pixel.x,0.0))+lum_at(uv+vec2(0.0,pixel.y))+lum_at(uv-vec2(0.0,pixel.y)));
+	v+=.06*(lum_at(uv+pixel)+lum_at(uv-pixel)+lum_at(uv+vec2(pixel.x,-pixel.y))+lum_at(uv+vec2(-pixel.x,pixel.y)));
+	return v;
+}
+float soft_field(vec2 p,float width,float height){
+	vec2 q=p/vec2(width,height);
+	return exp(-dot(q,q)*1.65);
+}
+float contour(vec2 at, vec2 offset){
+	float gx=lum_at(at+vec2(offset.x,0.0))-lum_at(at-vec2(offset.x,0.0));
+	float gy=lum_at(at+vec2(0.0,offset.y))-lum_at(at-vec2(0.0,offset.y));
+	return length(vec2(gx,gy));
+}
+void fragment(){
+	vec3 original=textureLod(world_screen,SCREEN_UV,0.0).rgb;
+	vec2 aspect=vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.0);
+	vec2 p=(SCREEN_UV-focus_uv)*aspect;
+	vec2 pixel=SCREEN_PIXEL_SIZE*(.009/SCREEN_PIXEL_SIZE.y);
+	float sharp=luma(original);
+	float soft=blur_at(SCREEN_UV,pixel);
+	float ink=soft_field(p,focus_radius*1.28,focus_radius*1.45);
+	float edge=smoothstep(.055,.30,contour(SCREEN_UV,SCREEN_PIXEL_SIZE*1.8));
+	float inv=pow(1.0-mix(soft,sharp,.8),1.65);
+	float memory=.025+.60*inv+.08*edge;
+	float gray=.012+ink*memory;
+	vec3 closed=vec3(gray*.97,gray,gray*1.04);
+	float desat=smoothstep(0.0,.62,amount);
+	vec3 fading=mix(original,vec3(sharp),desat);
+	float blend=smoothstep(.05,1.0,amount);
+	COLOR=vec4(mix(fading,closed,blend),1.0);
 }

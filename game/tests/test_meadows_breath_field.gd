@@ -93,10 +93,10 @@ func _test():
 	assert(w.utility_artifacts.antimemetic.awaken_sight_from_toffi())
 	assert(w.utility_artifacts.antimemetic.can_perceive(resident(A)))
 	assert(is_equal_approx(field(AP,SOURCE).x,380.))
-	press(w.Controls.EYES)
+	_eye_key(true)
 	assert(not w.utility_artifacts.antimemetic.can_perceive(resident(A)))
 	assert(is_equal_approx(field(AP,SOURCE).x,380.))
-	press(w.Controls.EYES)
+	_eye_key(false)
 	if OS.get_cmdline_user_args().has("--capture-source"):
 		# A real pocket capsule stores the identical ecological body and
 		# suspends its environmental work until a safe physical release.
@@ -275,3 +275,10 @@ func _test():
 	assert(not is_instance_valid(resident(A)) and field(AP,SOURCE)==Vector3.ZERO)
 	print("PASS F6 BREATH FIELD: hidden natural sleep, real cyclic mass forces, two regions, walls, STOP, wake, outlet, portal, loose tool, profile and full FORWARD/REWIND ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

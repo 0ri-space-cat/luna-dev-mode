@@ -158,10 +158,10 @@ func _test():
 	assert(w.utility_artifacts.antimemetic.awaken_sight_from_toffi())
 	await frames(.12)
 	assert(first.visible and not second.visible and lit(LA) and lit(LB))
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.15)
 	assert(not first.visible and lit(LA) and lit(LB))
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.12)
 	# Extract actual original GLOW from first lamp. No route can recreate it.
 	assert(w.utility_artifacts.module_bank.move_instance(a.entity_id,LA,tokens[0],true))
@@ -247,3 +247,10 @@ func _test():
 		print("PASS actual absent hour crosses dawn and completes both distant lamp rounds")
 	print("PASS F6 LAMP ROUND: actual hidden walkers and four real lamps, ordered visit, independent sight, extracted GLOW, autonomy, save and REWIND ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

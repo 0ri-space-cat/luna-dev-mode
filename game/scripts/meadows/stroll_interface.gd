@@ -306,6 +306,9 @@ const EYE_MAX_RADIUS := .27
 var observer := ObserverQuery.new()
 var _eye_filter := ColorRect.new()
 var _eye_clock := 0.0
+var _eyes_held := false
+var _eye_ui_filter := ColorRect.new()
+var _eye_ui_buffer := BackBufferCopy.new()
 var _eye_to_hack_buffer := BackBufferCopy.new()
 var _world_to_eye_buffer := BackBufferCopy.new()
 
@@ -515,6 +518,20 @@ func _ready() -> void:
 	hud_layer.add_child(tool_window)
 	tool_window.dismissed.connect(tool_window.hide)
 	tool_window.spell_selected.connect(_choose_tool_spell)
+	# Desaturate the complete rendered HUD, without changing its layout or hitboxes.
+	var eye_ui_layer := CanvasLayer.new()
+	eye_ui_layer.layer = 7
+	add_child(eye_ui_layer)
+	_eye_ui_buffer.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_eye_ui_buffer.hide()
+	eye_ui_layer.add_child(_eye_ui_buffer)
+	_eye_ui_filter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_eye_ui_filter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var eye_ui_material := ShaderMaterial.new()
+	eye_ui_material.shader = preload("res://assets/meadows_slice/fx/closed_eyes_ui.gdshader")
+	_eye_ui_filter.material = eye_ui_material
+	_eye_ui_filter.hide()
+	eye_ui_layer.add_child(_eye_ui_filter)
 	get_viewport().size_changed.connect(_reposition_panels)
 	pause_world.keyboard=false # Breakout is a later design in this route.
 	add_child(pause_world)
@@ -1638,6 +1655,19 @@ func set_luna_eyes(open: bool) -> void:
 	moon.eyes_closed = not open
 
 
+func _begin_eye_hold() -> void:
+	_eyes_held = true
+	set_luna_eyes(false)
+	if pause_world.mode.is_empty():_sync_observation_surfaces()
+
+
+func _release_eye_hold(force: bool = false) -> void:
+	if not _eyes_held and not force:return
+	_eyes_held = false
+	set_luna_eyes(true)
+	if pause_world.mode.is_empty():_sync_observation_surfaces()
+
+
 func _update_eye_focus(dt: float) -> void:
 	var facing := Visual.DIRECTIONS.find(moon.direction)
 	if facing >= 0:
@@ -1645,6 +1675,9 @@ func _update_eye_focus(dt: float) -> void:
 	var goal := 0.0 if observer.luna_eyes_open else 1.0
 	_eye_clock = move_toward(_eye_clock, goal, dt / EYE_TRANSITION_SECONDS)
 	_eye_filter.visible = _eye_clock > 0.0
+	_eye_ui_filter.visible = _eye_filter.visible
+	_eye_ui_buffer.visible = _eye_ui_filter.visible
+	_eye_ui_filter.material.set_shader_parameter(&"amount", smoothstep(0.0, .62, _eye_clock))
 	_world_to_eye_buffer.visible = _underside_figure_active and _eye_filter.visible
 	_eye_to_hack_buffer.visible = (_eye_filter.visible or _underside_figure_active) and _fx.visible
 	if _eye_filter.visible:
@@ -1698,6 +1731,8 @@ func _process(dt: float) -> void:
 			_underside_figure_active=false
 			_underside_view.apply_hud(_underside_hud.material)
 		_eye_filter.hide()
+		_eye_ui_filter.hide()
+		_eye_ui_buffer.hide()
 		_world_to_eye_buffer.hide()
 		_eye_to_hack_buffer.hide()
 		_step_wand_sizes(dt)
@@ -2169,6 +2204,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
+		_release_eye_hold()
 		_landing_jump_until = -1
 		swim_control.clear()
 		bridge_hesitation.cancel()
@@ -2200,6 +2236,12 @@ func _try_click_move(screen:Vector2)->bool:
 	return click_walk.begin(screen,actor)
 
 func _input(event: InputEvent) -> void:
+	# A release belongs to the physical hold even when a panel has acquired
+	# focus, or a location transition is in progress.
+	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.EYES and (_eyes_held or (not observer.luna_eyes_open and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed)):
+		_release_eye_hold(true)
+		get_viewport().set_input_as_handled()
+		return
 	swim_control.release_key(event)
 	if history_jump_pending:
 		get_viewport().set_input_as_handled()
@@ -2364,10 +2406,7 @@ func _input(event: InputEvent) -> void:
 		var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
 		if key == Controls.EYES and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 			if event.pressed and _can_use_scene_controls(true) and _drag_id.is_empty():
-				set_luna_eyes(not observer.luna_eyes_open)
-				# A jump immediately after V must not launch from a
-				# surface which the same input just made disappear.
-				if pause_world.mode.is_empty():_sync_observation_surfaces()
+				_begin_eye_hold()
 			get_viewport().set_input_as_handled()
 			return
 		if swim_control.press(event):
@@ -2562,6 +2601,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	_release_eye_hold()
 	_landing_jump_until = -1
 	swim_control.clear()
 	bridge_hesitation.cancel()
@@ -2582,6 +2622,7 @@ func _pause_meadows() -> void:
 
 
 func _open_death_menu()->void:
+	_release_eye_hold()
 	get_tree().paused=true
 	_pause_menu.open_death(MeadowProfile.has_save(profile_path))
 

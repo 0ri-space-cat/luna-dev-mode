@@ -51,14 +51,14 @@ func _test()->void:
 	await frames(.75)
 	print("pursuit distance ",initial," -> ",d.position.distance_to(world.actor.position))
 	assert(d.position.distance_to(world.actor.position)<initial-10.)
-	key(KEY_V)
+	_eye_key(true)
 	await frames(.12)
 	assert(not d.attention.pursuing and not d.visible and not d.attention.last_known.is_finite())
 	assert(world._body_contacts._eligible(d))
 	var last:=d.position
 	await frames(.7)
 	assert(d.position.distance_to(last)<12.)
-	key(KEY_V)
+	_eye_key(false)
 	await frames(.12)
 	assert(d.attention.pursuing)
 	# Opaque physical wall and separation stop the same attention channel.
@@ -96,13 +96,13 @@ func _test()->void:
 	move(world._fox,world._entrance)
 	world._fox.set_parameter("behavior_mode","IDLE")
 	var gap:float=d.foot_radius()+world.actor.foot_radius()
-	key(KEY_V)
+	_eye_key(true)
 	move(world.actor,d.position-Vector2(gap+.5,0))
 	await frames(.4)
 	assert(catches.is_empty())
 	var hero=world.actor
 	var identities=world.entities.list_ids()
-	key(KEY_V)
+	_eye_key(false)
 	await frames(.25)
 	print("catch events ",catches," hero ",hero.position)
 	assert(catches.size()==1 and catches[0]==[ID,hero.entity_id,"DEATH"])
@@ -152,3 +152,10 @@ func _test()->void:
 	await process_frame
 	print("MEADOWS DINOSAUR OK")
 	quit(0)
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	world._input(event)

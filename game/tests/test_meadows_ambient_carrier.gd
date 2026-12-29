@@ -83,10 +83,10 @@ func _test():
 	# the hidden art is visible; no collisions or map entries appear.
 	var hit:String=w.world_hit(first.bearer.get_global_transform_with_canvas().origin)
 	assert(hit not in [MANTA,WALKER] and not w.map_points().has(MANTA) and not w.map_points().has(WALKER))
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.12)
 	assert(not first.bearer.visible and first.position==before)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.12)
 	assert(first.bearer.visible and first.position==before)
 	assert(w.entities.list_ids()==registry and w._surfaces.size()==surfaces and w._walls.size()==walls)
@@ -159,3 +159,10 @@ func _test():
 	assert(w.ambient_carrier_views.size()==2 and w.entities.get_entity(MANTA)==null)
 	print("PASS F6 DISTANT CARRIERS: same identity across views, real perception and clock, no actor/collision, STOP, midnight, profile and full FORWARD/REWIND ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

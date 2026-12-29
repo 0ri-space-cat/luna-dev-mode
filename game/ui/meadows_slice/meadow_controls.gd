@@ -20,5 +20,5 @@ static func guide() -> Array:
 		[key_name(ITEM), "Использовать"], [key_name(TOOL), "Заклинание / инструмент"],
 		[key_name(RIDE), "Сесть / слезть"], [key_name(CARRY), "Взять / отпустить"],
 		[key_name(BAG), "Рюкзак"], [key_name(MAP), "Карта"],
-		[key_name(EYES), "Закрыть глаза"],
+		[key_name(EYES), "Закрыть глаза (удерживать)"],
 	]

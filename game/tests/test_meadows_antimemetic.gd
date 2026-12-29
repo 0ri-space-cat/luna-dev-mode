@@ -69,11 +69,11 @@ func _test() -> void:
 	assert(e.visible and s.visible)
 	assert(u._encountered.has("emot"))
 	await capture("02-revealed")
-	key(KEY_V)
+	_eye_key(true)
 	await frames(5)
 	assert(not world.observer.luna_eyes_open and not e.visible and not s.visible)
 	await capture("03-eyes")
-	key(KEY_V)
+	_eye_key(false)
 	await frames(5)
 	assert(e.visible and s.visible)
 	# Range and geometry are independent of the ability.
@@ -167,3 +167,10 @@ func _test() -> void:
 	await process_frame
 	print("MEADOWS ANTIMEMETIC OK")
 	quit(0)
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	world._input(event)

@@ -93,7 +93,7 @@ func _test():
 	assert(solid("EYE_DOOR"),"Other perception channels do not substitute")
 	assert(a.set_parameter("see_invisible",false))
 	assert(w.hud.activate_tool("wand"))
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await seconds(.10)
 	assert(solid("EYE_DOOR") and phase("EYE_DOOR")>0.15 and phase("EYE_DOOR")<.8)
 	# An in-progress door is saved in its exact phase and freezes on
@@ -117,13 +117,13 @@ func _test():
 	# A body entering during closure reverses the phase before a collider
 	# can occupy it. Initially outside; then step in with ordinary movement.
 	place(a,Vector2(622,450))
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await seconds(.065)
 	assert(not solid("EYE_DOOR") and phase("EYE_DOOR")<1.0)
 	await move(Vector2.RIGHT,.12)
 	await seconds(.3)
 	assert(not solid("EYE_DOOR") and phase("EYE_DOOR")==1.0 and a.position.x>627)
-	press(w.Controls.EYES)
+	_eye_key(true)
 	# Cross using the same ordinary movement. Then open eyes while
 	# standing in the doorway: no wall spawns inside the participant.
 	await move(Vector2.RIGHT,.12)
@@ -134,7 +134,7 @@ func _test():
 	w.set_test_input(Vector2.ZERO)
 	await frames(2)
 	assert(a.position.x>=632 and a.position.x<=665,str(a.position))
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await seconds(.45)
 	assert(not solid("EYE_DOOR") and phase("EYE_DOOR")==1.0)
 	var standing:Vector2=a.position
@@ -161,12 +161,12 @@ func _test():
 	assert(solid("EYE_DOOR") and eye.collider.collision_layer==eye.wall.layer and w._surfaces.has(eye.top))
 	# A captured pet formerly in the throat does not keep a physical door
 	# open forever. Park only its stored checkpoint when serializing.
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await seconds(.4)
 	place(fox,Vector2(646,490))
 	fox.set_stowed(true)
 	w.utility_artifacts.capsule.body=fox
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await seconds(.5)
 	assert(solid("EYE_DOOR") and fox.stowed)
 	var pet_id:String=fox.entity_id
@@ -200,12 +200,12 @@ func _test():
 	a._sync_projection()
 	await seconds(.5)
 	assert(a.motion.grounded and is_equal_approx(a.motion.elevation,36.0))
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await seconds(.4)
 	assert(not solid("LOW_DOOR") and not a.motion.grounded and a.motion.elevation<36.0)
 	await seconds(.6)
 	assert(a.motion.grounded and is_zero_approx(a.motion.elevation))
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await move(Vector2.RIGHT,.4)
 	await seconds(.4)
 	assert(solid("LOW_DOOR"))
@@ -213,7 +213,7 @@ func _test():
 	# recovery anchor. Otherwise the low gate can close below a hopping
 	# tool, invalidating a perfectly legitimate save while it is airborne.
 	place(a,Vector2(895,440))
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await seconds(.4)
 	assert(not solid("LOW_DOOR"))
 	var tool_point:=Vector2(840,450)
@@ -227,7 +227,7 @@ func _test():
 	await seconds(.55)
 	var loose:Dictionary=w._showcase_ground.remote
 	assert(not loose.drop.grounded and loose.drop.elevation>36. and loose.drop._safe_elevation==0.)
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await seconds(.4)
 	assert(not solid("LOW_DOOR") and loose.drop.elevation>36.,"A closing door must not occupy the airborne tool's fallback.")
 	var tool_save:Dictionary=Profile.make(w)
@@ -246,11 +246,11 @@ func _test():
 	assert(w._pick_showcase_tool("remote"))
 	# Installing the ordinary Luna Door in an open throat must keep its
 	# actual static threshold clear, without making it a mobile artifact.
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await seconds(.4)
 	assert(w._place_showcase_tool("luna-door",tool_point,0.))
 	await seconds(.8)
-	press(w.Controls.EYES)
+	_eye_key(false)
 	await seconds(.4)
 	assert(not solid("LOW_DOOR") and not w.loose_tools.physical(w).has("luna-door"))
 	var door_save:Dictionary=Profile.make(w)
@@ -267,10 +267,10 @@ func _test():
 	press(KEY_E)
 	await seconds(.4)
 	assert(w.duplication_lake.inside() and solid("CAVE_SEAM"))
-	press(w.Controls.EYES)
+	_eye_key(true)
 	await seconds(.4)
 	assert(solid("CAVE_SEAM"),"Closed eyes alone do not open an underside passage")
-	press(w.Controls.EYES)
+	_eye_key(false)
 	# For the underlayer both the observer and entire doorway must be
 	# outside every real wand field, including a physically copied wand.
 	assert(w.wand_pair.drop_held(Vector2(280,450),w.LevelID))
@@ -305,3 +305,10 @@ func _test():
 	else:w.queue_free()
 	await process_frame
 	quit(0)
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

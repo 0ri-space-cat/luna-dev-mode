@@ -151,10 +151,10 @@ func _test():
 	assert_pose()
 	var before:=h()
 	assert(w.world_clock.set_pace_scale(0.))
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.2)
 	assert(h()==before and count_visible()==0 and art().plate.visible and art().supporters[0].get_instance_id()==first_sprite)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.2)
 	assert(h()==before and count_visible()==1 and w._surfaces.size()==surfaces)
 	# Perception may be occluded without touching the actual platform.
@@ -165,7 +165,7 @@ func _test():
 	w._walls.pop_back()
 	w.utility_artifacts.antimemetic.present(0.)
 	assert(count_visible()==1)
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.12)
 	var saved:=Profile.make(w)
 	assert(not saved.eyes and saved.carrier_heights[First]==before and saved.carrier_heights[Second]==80.)
@@ -189,7 +189,7 @@ func _test():
 	assert(w.world_clock.set_pace_scale(1.))
 	await frames(2.2)
 	assert(h()==36. and h(Second)==80.)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.15)
 	assert(count_visible()==1 and count_visible(Second)==0)
 	# Underlayer sees the very same outline at its actual height, not
@@ -271,3 +271,10 @@ func _test():
 	assert(w.entities.get_entity(First)==null and w.entities.get_entity(Second)==null and w._surfaces.size()==surfaces)
 	print("PASS F6 ECOLOGICAL CARRIERS: validated persistent art bindings, actual load, independent gaze, underside, save and full FORWARD/REWIND ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

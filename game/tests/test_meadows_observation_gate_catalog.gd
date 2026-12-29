@@ -111,7 +111,7 @@ func _test():
 	w.moon.direction=&"east"
 	await frames(.3)
 	assert(solid(Eye) and solid(Shy) and not solid(Open))
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.38)
 	assert(not solid(Eye) and solid(Shy) and not solid(Low) and solid(Open) and eye.collider.collision_layer==0)
 	tap(KEY_E)
@@ -123,7 +123,7 @@ func _test():
 	await frames(.4)
 	assert(not solid(Eye))
 	place(fox,Vector2(5213,465))
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.4)
 	assert(not solid(Eye) and solid(Shy) and solid(Low) and not solid(Open))
 	var saved:=Profile.make(w)
@@ -181,12 +181,12 @@ func _test():
 	# Real floor item and its recovery point hold a low door open even
 	# when eyes reopen and Luna steps away. Save and reload together.
 	place(a,Vector2(5605,385))
-	tap(w.Controls.EYES)
+	_eye_key(true)
 	await frames(.38)
 	assert(not solid(Low))
 	assert(w._place_showcase_tool("remote",Vector2(5560,385),0.))
 	await frames(.8)
-	tap(w.Controls.EYES)
+	_eye_key(false)
 	await frames(.45)
 	assert(not solid(Low) and solid(Shy))
 	var loose_save:=Profile.make(w)
@@ -230,3 +230,10 @@ func _test():
 		print("PASS normal full-hour absence and actual authored shy-house exit")
 	print("PASS F6 OBSERVATION GATE CATALOG: validated data, real E threshold, eyes, absence, offscreen physical occupancy, floor tool, save and REWIND, ",hz," ",root.size)
 	quit()
+
+func _eye_key(down:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_V
+	event.physical_keycode=KEY_V
+	event.pressed=down
+	w._input(event)

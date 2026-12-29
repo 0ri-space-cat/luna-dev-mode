@@ -296,6 +296,13 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 		tree.root.add_child(candidate)
 		var restored_world: Node = candidate.world if use_session else candidate
 		if restored_world.restore_meadow_profile(data):
+			# Restore physical state first, then reconcile transient player
+			# input. Loading from the title cannot leave V latched forever.
+			var previous_world: Node = active.world if hosted else active
+			if is_instance_valid(previous_world) and previous_world.get("_eyes_held")==true:
+				restored_world._begin_eye_hold()
+			else:
+				restored_world._release_eye_hold(true)
 			var old := tree.current_scene
 			tree.current_scene = candidate
 			candidate.show()
@@ -364,6 +371,9 @@ static func rewind_scene(owner:Node,choice:Dictionary)->bool:
 		tree.paused=false
 		return false
 	next.world_history=history
+	# A time jump replaces the scene, not the player's held key.
+	if owner._eyes_held:next._begin_eye_hold()
+	else:next._release_eye_hold(true)
 	if owner.history_jump_corrupted:
 		# Restore the true snapshot first. Only the explicit anomalous
 		# calendar effect may then select a different daylight phase.
