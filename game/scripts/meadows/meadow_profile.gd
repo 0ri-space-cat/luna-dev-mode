@@ -405,7 +405,13 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not staged_magic.restore(d.get("magic",{})):return false
 	for config in staged_magic.loadouts.values():
 		if not config.slots.all(func(spell):return spell==-1 or spell in Lake.CASTABLE_SPELLS):return false
+	var stopped:=0
 	for row:Variant in d.world.get("entities",[]):
+		if row is Dictionary and row.has("magic_stasis"):
+			if not number(row.magic_stasis,0.,5.):return false
+			if row.magic_stasis>0.:
+				stopped+=1
+				if stopped>1 or row.get("stowed",false) or not row.get("life") is Dictionary or not row.life.get("alive",false):return false
 		if row is Dictionary and row.get("category")=="player" and w.passenger_routes.is_internal(str(row.get("location_id",""))):return false
 	var u = w.utility_artifacts
 	# Legacy handheld visibility migrates to innate perception, never to light.

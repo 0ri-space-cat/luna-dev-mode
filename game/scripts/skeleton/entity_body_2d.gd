@@ -66,6 +66,7 @@ var ambient_destination := Vector2.INF
 var soot_destination := Vector2.INF
 var soot_avoidance_source := Vector2.INF
 var magic_stasis_remaining := 0.0
+var magic_stasis_scaled_clock := false # Meadows opts in; Adventure keeps original timing.
 # A defensive shock interrupts voluntary motion, not gravity or external forces.
 # Separate from spatial STASIS and alchemical roots; saved per actual body.
 const PARALYSIS_SECONDS := 1.6
@@ -144,6 +145,7 @@ func set_stowed(value: bool) -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED if value else Node.PROCESS_MODE_INHERIT
 	if not value:refresh_squeeze()
 	if value:
+		if magic_stasis_scaled_clock:magic_stasis_remaining=0.0
 		_stop_active_motion()
 		_impulse_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO
@@ -544,6 +546,7 @@ func suspend_life(seconds: float) -> bool:
 	life_suspended_remaining = seconds
 	if has_temporary_life_only():
 		record.parameters["alive"] = false
+		if magic_stasis_scaled_clock:magic_stasis_remaining=0.0
 		sleep_remaining = 0.0
 		voluntary_rest=false
 		_stop_active_motion()
@@ -822,6 +825,7 @@ func start_glide(seconds: float) -> void:
 
 func set_vortex_captured(captured: bool) -> void:
 	vortex_captured = captured
+	if captured and magic_stasis_scaled_clock:magic_stasis_remaining=0.0
 	visible = not captured and get_parameter("alive")
 	_stop_active_motion()
 	velocity = Vector2.ZERO
@@ -842,6 +846,7 @@ func can_sink() -> bool:
 
 
 func start_sink(seconds: float) -> void:
+	if magic_stasis_scaled_clock:magic_stasis_remaining=0.0
 	if sink_remaining <= 0.0:
 		motion.elevation -= SINK_DEPTH
 		motion.grounded = false
@@ -868,6 +873,7 @@ func finish_sink() -> void:
 
 
 func start_ghost(seconds: float) -> void:
+	if magic_stasis_scaled_clock:magic_stasis_remaining=0.0
 	if not ghost_phased and motion.grounded and _current_water() == null and root_remaining <= 0.0:
 		motion.add_impulse(GLIDE_LIFT * _load_factor())
 	ghost_phased = true
@@ -1070,7 +1076,11 @@ func _can_use_rider_drive() -> bool:
 func _physics_process(delta: float) -> void:
 	if world_motion_scale <= 0.0: return
 	if magic_stasis_remaining > 0.0:
-		magic_stasis_remaining = maxf(0.0, magic_stasis_remaining - delta)
+		if magic_stasis_scaled_clock and (not get_parameter("alive") or stowed or ghost_phased or vortex_captured or sink_remaining>0.0):
+			magic_stasis_remaining=0.0
+		else:
+			var elapsed:=delta*motion_time_scale() if magic_stasis_scaled_clock else delta
+			magic_stasis_remaining=maxf(0.0,magic_stasis_remaining-elapsed)
 		return
 	if vortex_captured or stowed:
 		return

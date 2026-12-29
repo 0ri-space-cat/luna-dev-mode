@@ -51,6 +51,7 @@ func set_parameter(key: String, value: Variant) -> bool:
 	if has_passenger():
 		release_passenger_after_loss("DEATH")
 	record.parameters["alive"] = false
+	if magic_stasis_scaled_clock:magic_stasis_remaining=0.0
 	paralysis_remaining = 0.0
 	record.parameters["asleep"] = false
 	sleep_remaining = 0.0

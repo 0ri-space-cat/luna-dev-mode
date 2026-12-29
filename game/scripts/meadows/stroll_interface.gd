@@ -939,6 +939,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	body.terminal_fall_handler=player_life.terminal_fall
 	body.carrier_loss_handler=preload("res://scripts/meadows/meadow_attachment_loss.gd").release.bind(self)
 	if body is EntityBody:
+		body.magic_stasis_scaled_clock=true
 		body.directed_navigation_provider=directed_routes.drive
 		body.volumetric_drive_provider=volume_drive.tick
 		body.volumetric_release_provider=volume_drive.release
@@ -1008,6 +1009,7 @@ func _tick_demo_fauna(dt: float) -> void:
 		var body := route_state["body"] as EntityBody
 		if not is_instance_valid(body):
 			continue
+		if body.magic_stasis_remaining>0.0:continue
 		if body.stowed:
 			AutonomousRoute.stop(body,AutonomousRoute.DRIVE)
 			AutonomousRoute.stop(body,TidyRound.DRIVE)
@@ -1249,7 +1251,7 @@ func _physics_process(dt: float) -> void:
 		var waiting_recovery:=script_recovery.busy()
 		notebook.tick(dt)
 		if not waiting_recovery and script_recovery.busy():
-			world_history.advance(world_dt,_history_checkpoint)
+			world_history.advance(world_dt,_history_checkpoint,_echo_witness)
 			return
 	if not actor.stowed and is_instance_valid(tree_visual) and actor.position.distance_to(TREE_FOOT)<245.0:
 		_known_map_points["tree"]=TREE_FOOT
@@ -1271,7 +1273,7 @@ func _physics_process(dt: float) -> void:
 	if player_life.active():moon.show_knockdown(actor,actor.motion.elevation,2)
 	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.finish_tick(dt,world_dt)
 	sync_ambient_carrier_motion()
-	world_history.advance(world_dt,_history_checkpoint)
+	world_history.advance(world_dt,_history_checkpoint,_echo_witness)
 
 
 func _can_sprint_this_tick(requested: bool, dt: float) -> bool:
@@ -2048,7 +2050,7 @@ func _step_window_balance(unscaled_dt: float) -> void:
 	var luna_delta:=world_clock.luna_delta(unscaled_dt)
 	for candidate:Node in entities.live_entities_in_order():
 		var body:=candidate as EntityBody
-		if not is_instance_valid(body):continue
+		if not is_instance_valid(body) or body.magic_stasis_remaining>0.0:continue
 		var has_balance:=body.has_meta("window_balance")
 		var has_knockdown:=body.has_meta(Knockdown.AGE_KEY)
 		var has_lean:=body.has_meta("window_lean_target") or body.has_meta("window_lean")
@@ -5136,6 +5138,16 @@ func present_corrupted_time_arrival()->void:
 	var reveal:=TimeFlash.new()
 	add_child(reveal)
 	reveal.arrive()
+
+
+func _echo_witness()->Dictionary:
+	var witnesses:Dictionary={}
+	for candidate:Node in entities.live_entities_in_order():
+		var body:=candidate as EntityBody
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or body.stowed or not body.get_parameter("alive") or body.is_attached() or body.has_passenger() or body.vortex_captured or body.ghost_phased or body.sink_remaining>0. or body.has_meta(&"temporal_discrete"):continue
+		if body.location_id!=_entity_location(body.position):continue
+		witnesses[body.entity_id]=[body.get_instance_id(),body.location_id]
+	return witnesses
 
 
 func _history_checkpoint()->Dictionary:

@@ -1467,7 +1467,7 @@ func draw_tools() -> void:
 				draw_texture_rect(SmallArt.sampling_texture(_spell_images[art_index]), Rect2(p - icon_size * 0.5, icon_size),
 					false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			else:
-				var label:String=owner_view.magic.SPELLS[spell].name
+				var label:String="Эхо" if spell==6 else owner_view.magic.SPELLS[spell].name
 				draw_string(PIXEL,p+Vector2(-20,3),label,HORIZONTAL_ALIGNMENT_CENTER,40,9,Color("#c1aacd") if cooldown>0.0 else Color.WHITE)
 			if chosen:
 				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)

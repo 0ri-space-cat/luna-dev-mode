@@ -33,6 +33,9 @@ func react_to_spell(effect: String, away: Vector2) -> void:
 
 func _physics_process(dt: float) -> void:
 	if world_motion_scale <= 0.0: return
+	if magic_stasis_remaining>0.0:
+		super._physics_process(dt)
+		return
 	spell_fright_remaining = maxf(0.0, spell_fright_remaining - dt * world_motion_scale)
 	spell_flee_remaining = maxf(0.0, spell_flee_remaining - dt * world_motion_scale)
 	_panic_running = false

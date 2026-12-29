@@ -197,7 +197,7 @@ func _ready() -> void:
 		coat_material.shader = FAUNA_COAT
 		material = coat_material
 		_coat_layers.append(coat_material)
-	_update_cel(0,0.0)
+	_update_cel(0,body.motion.elevation)
 	_apply_coat_palette()
 
 func set_temporary_pigment(enabled:bool,hue:float,vivid:=false)->void:
@@ -273,6 +273,7 @@ func _apply_coat_swatches(palette: Array, cooling: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	var body := get_parent() as EntityBody
+	if body.magic_stasis_remaining>0.0:return
 	dt *= body.world_motion_scale
 	if dt <= 0.0: return
 	var travel := Vector2.ZERO if body.has_meta(&"temporal_discrete") else body.global_position-_last

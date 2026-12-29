@@ -7,7 +7,11 @@ const Motion=preload("res://scripts/skeleton/elevation_motion_2d.gd")
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const BLINK:=4
 const SWAP:=5
-const IMPLEMENTED:=[BLINK,SWAP]
+const TIME_ECHO:=6
+const STASIS:=7
+const IMPLEMENTED:=[BLINK,SWAP,TIME_ECHO,STASIS]
+const TARGET_REACH:=150.
+const ECHO_REACH:=200.
 const MIN_SHIFT:=16.
 const MAX_AIR_DROP:=200.
 
@@ -121,22 +125,39 @@ static func cast(w:Node,screen:Vector2)->bool:
 		if not _local(w,caster,point,reach) or origin.distance_to(point)<MIN_SHIFT or not _ground(w,caster,point):return false
 		_move(w,caster,point,true)
 	else:
-		# Use the actual visible physical target. No hidden or remote ID
-		# can be inferred from its underlying coordinates.
 		var target:=_pick(w,screen)
 		if not _compatible(w,target) or target==caster:return false
 		var destination:=_point(target)
-		var grounded:=target.motion.grounded
-		if not _local(w,caster,destination,reach) or not _ground(w,target,origin,caster):return false
-		if grounded:
-			if not _ground(w,caster,destination,target):return false
-		elif not _air_supported(w,caster,destination,target):return false
-		_move(w,target,origin,true)
-		_move(w,caster,destination,grounded)
-	w.reset_player_travel_trace()
-	w.utility_artifacts.rewind_motion.discard_interval()
-	w.settle_travel_camera()
-	w.blind_passages.observe()
+		if not _local(w,caster,destination,reach if index==SWAP else TARGET_REACH):return false
+		match index:
+			SWAP:
+				var grounded:=target.motion.grounded
+				if not _ground(w,target,origin,caster):return false
+				if grounded:
+					if not _ground(w,caster,destination,target):return false
+				elif not _air_supported(w,caster,destination,target):return false
+				_move(w,target,origin,true)
+				_move(w,caster,destination,grounded)
+			TIME_ECHO:
+				# Use the one canonical world history, but restore ONLY the
+				# sampled point of the same living body, never its past stats.
+				var past:Vector3=w.world_history.echo_position(target.entity_id,target.get_instance_id(),target.location_id,reach)
+				if not _local(w,target,past,ECHO_REACH) or not _ground(w,target,past) or destination.distance_to(past)<.1:return false
+				_move(w,target,past,true)
+			STASIS:
+				# One target at a time (the shared timer is serialized in
+				# the Entity snapshot, with its native vertical/XY impulse).
+				if target.entity_id==w.ENTITY_ID:return false
+				for body:Node in w.entities.live_entities_in_order():
+					if body.magic_stasis_remaining>0.0:return false
+				target._stop_active_motion()
+				target.velocity=Vector2.ZERO
+				target.magic_stasis_remaining=reach
+	if index in [BLINK,SWAP]:
+		w.reset_player_travel_trace()
+		w.utility_artifacts.rewind_motion.discard_interval()
+		w.settle_travel_camera()
+		w.blind_passages.observe()
 	w.mana-=float(Magic.SPELLS[index].mana)
 	w.magic.cooldowns[index]=float(Magic.SPELLS[index].cooldown)
 	return true

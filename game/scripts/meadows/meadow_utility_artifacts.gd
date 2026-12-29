@@ -457,7 +457,7 @@ func physics_tick(dt: float) -> void:
 				body.world_gravity_multiplier=1.
 			else:
 				body.world_gravity_multiplier=ordinary_gravity if gravity_groups.get(gravity_group(body),false) else 1.
-			if body.world_gravity_multiplier >= 5.0 and body.motion.grounded and body is Body and gravity_group(body)!="AFFECTS_OBJECTS":
+			if body.world_gravity_multiplier >= 5.0 and body.motion.grounded and body is Body and body.magic_stasis_remaining<=0. and gravity_group(body)!="AFFECTS_OBJECTS":
 				if GravityFall.active(body):
 					GravityFall.prolong(body,GravityFall.RISE + .12)
 				else:
