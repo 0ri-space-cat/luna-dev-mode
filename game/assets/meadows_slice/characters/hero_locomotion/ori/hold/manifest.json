@@ -630,6 +630,366 @@
         445,
         408
       ]
+    },
+    "south/run-0": {
+      "file": "ori/hold/south-run-0.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        291,
+        346
+      ]
+    },
+    "south/run-1": {
+      "file": "ori/hold/south-run-1.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        294,
+        353
+      ]
+    },
+    "south/run-2": {
+      "file": "ori/hold/south-run-2.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        265,
+        350
+      ]
+    },
+    "south/run-3": {
+      "file": "ori/hold/south-run-3.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        297,
+        360
+      ]
+    },
+    "south_east/run-0": {
+      "file": "ori/hold/south_east-run-0.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        313,
+        413
+      ]
+    },
+    "south_east/run-1": {
+      "file": "ori/hold/south_east-run-1.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        309,
+        407
+      ]
+    },
+    "south_east/run-2": {
+      "file": "ori/hold/south_east-run-2.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        333,
+        418
+      ]
+    },
+    "south_east/run-3": {
+      "file": "ori/hold/south_east-run-3.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        334,
+        413
+      ]
+    },
+    "east/run-0": {
+      "file": "ori/hold/east-run-0.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        414,
+        401
+      ]
+    },
+    "east/run-1": {
+      "file": "ori/hold/east-run-1.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        414,
+        387
+      ]
+    },
+    "east/run-2": {
+      "file": "ori/hold/east-run-2.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        459,
+        410
+      ]
+    },
+    "east/run-3": {
+      "file": "ori/hold/east-run-3.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        445,
+        369
+      ]
+    },
+    "north_east/run-0": {
+      "file": "ori/hold/north_east-run-0.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        432,
+        322
+      ]
+    },
+    "north_east/run-1": {
+      "file": "ori/hold/north_east-run-1.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        447,
+        297
+      ]
+    },
+    "north_east/run-2": {
+      "file": "ori/hold/north_east-run-2.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        444,
+        301
+      ]
+    },
+    "north_east/run-3": {
+      "file": "ori/hold/north_east-run-3.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        458,
+        313
+      ]
+    },
+    "north/run-0": {
+      "file": "ori/hold/north-run-0.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        423,
+        309
+      ]
+    },
+    "north/run-1": {
+      "file": "ori/hold/north-run-1.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        431,
+        297
+      ]
+    },
+    "north/run-2": {
+      "file": "ori/hold/north-run-2.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        429,
+        312
+      ]
+    },
+    "north/run-3": {
+      "file": "ori/hold/north-run-3.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32761311,
+      "grip": [
+        432,
+        295
+      ]
     }
   }
 }
