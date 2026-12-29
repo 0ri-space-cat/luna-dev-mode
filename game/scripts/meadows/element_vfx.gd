@@ -17,6 +17,7 @@ const BOLT_EDGE := Color("#8d52c9")
 const BOLT_GOLD := Color("#ffdf51")
 const SAMPLES := 28
 const SHORT_BANK:="res://assets/meadows_slice/fx/wand_projectiles/"
+const WIND_BANK:="res://assets/meadows_slice/fx/wand_wind/"
 
 # Creature casts share the palette with the wand but fit the emitting body.
 var emitter_scale:=0.0
@@ -45,11 +46,21 @@ var _short_sprite:Sprite2D
 var _short_bank:Dictionary={}
 var _short_cels:Dictionary={}
 var short_frame:=-1
+var _wind_sprite:Sprite2D
+var _wind_cels:Array[Texture2D]=[]
+var _wind_anchors:Array[Vector2]=[]
+var _wind_fps:=12.0
+var _wind_half_height:=0.0
+var wind_frame:=-1
+var _wind_clip_point:=Vector2.ZERO
+var _wind_clip_direction:=Vector2.RIGHT
+var _wind_visual_end:=Vector2.INF
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true) -> void:
 	element = kind
 	_hide_short_sprite()
+	_hide_wind_sprite()
 	_channel=false
 	_frozen_shell = false
 	_crystal_shell=false
@@ -131,6 +142,104 @@ func _present_short_sprite(kind:int,head:Vector2,age:float)->void:
 	_short_sprite.show()
 	queue_redraw()
 
+# The drawn vortex is only loaded by the two wand renderers. Creature
+# emissions, elemental armor and legacy effects retain their own art.
+func preload_wind_cels()->void:
+	if is_instance_valid(_wind_sprite):return
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(WIND_BANK+"manifest.json"))
+	if not data is Dictionary or data.get("version")!=1 or not data.get("frames",[]) is Array or data.frames.size()!=4:return
+	var half:=float(data.get("half_height",0.))
+	var fps:=float(data.get("fps",0.))
+	if not is_finite(half) or half<=0. or not is_finite(fps) or fps<=0. or fps>60.:return
+	for row:Variant in data.frames:
+		if not row is Dictionary:
+			_wind_cels.clear();_wind_anchors.clear()
+			return
+		var art:=load(WIND_BANK+str(row.get("file",""))) as Texture2D
+		var anchor:=Vector2(float(row.get("anchor_x",-1.)),float(row.get("anchor_y",-1.)))
+		if art==null or not anchor.is_finite() or anchor.x<0. or anchor.y<0. or anchor.x>=art.get_width() or anchor.y>=art.get_height() or half+.01<maxf(anchor.y,art.get_height()-anchor.y):
+			_wind_cels.clear();_wind_anchors.clear()
+			return
+		if row.get("width")!=art.get_width() or row.get("height")!=art.get_height():
+			_wind_cels.clear();_wind_anchors.clear()
+			return
+		_wind_cels.append(art)
+		_wind_anchors.append(anchor)
+	_wind_fps=fps
+	_wind_half_height=half
+	_wind_sprite=Sprite2D.new()
+	_wind_sprite.name="DrawnWind"
+	_wind_sprite.centered=false
+	_wind_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://assets/meadows_slice/fx/wand_wind_sampling.gdshader")
+	_wind_sprite.material=material
+	add_child(_wind_sprite)
+	_wind_sprite.hide()
+
+func _hide_wind_sprite()->void:
+	if is_instance_valid(_wind_sprite):_wind_sprite.hide()
+	wind_frame=-1
+	_wind_visual_end=Vector2.INF
+
+# The visual root is the actual registered wand tip. The generated cel's
+# far edge never advances beyond the live projected collision endpoint.
+# A wall closer than that tip must not create a backwards blowing cone.
+func present_wand_wind(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,progress:float,age:float,sustained:=false)->void:
+	present(Element.WIND,muzzle,endpoint,0.,1. if sustained else progress,-1. if sustained else age)
+	if sustained:
+		_channel=true
+		_channel_age=age
+	var ray:=endpoint-physical_origin
+	var forward_axis:=ray.normalized()
+	var forward:float=(endpoint-muzzle).dot(forward_axis)
+	if ray.length_squared()<=.01 or forward<=1.:
+		drawable=false
+		queue_redraw()
+		return
+	if not is_instance_valid(_wind_sprite):return
+	# A floor-level impulse is low for collision, not a string falling
+	# down from the horizontal wand. Depict the upper volume of its
+	# flowing air: begin in the actual force direction, descend gently
+	# toward the affected layer, and end on the same physical stop plane.
+	# In particular, a close wall shortens the tube instead of producing
+	# a nearly vertical dangling vortex. Contact remains the real ray end.
+	var straight_end:=muzzle+forward_axis*forward
+	var elevation_correction:Vector2=(endpoint-straight_end).limit_length(forward*.38)
+	_wind_visual_end=straight_end+elevation_correction
+	var span:=_wind_visual_end-muzzle
+	lane=span.normalized()
+	var growth:=smoothstep(0.,.13,age) if sustained else clampf(progress,0.,1.)
+	var visible_span:=span.length()*growth
+	var life:=1. if sustained else 1.-smoothstep(0.,.40,age)
+	if visible_span<=1. or life<=.001:
+		drawable=false
+		queue_redraw()
+		return
+	var frame:=posmod(floori(maxf(age,0.)*_wind_fps),_wind_cels.size())
+	var art:=_wind_cels[frame]
+	var anchor:=_wind_anchors[frame]
+	_wind_sprite.texture=art
+	_wind_sprite.position=muzzle
+	_wind_sprite.rotation=span.angle()
+	_wind_sprite.offset=-anchor
+	# Use the actual force reach to set the width of the moving air,
+	# bounded by the remaining distance from the tip. It is not a skinny
+	# beam or a wide stationary sail when obstructed at short range.
+	var half_width:=minf(minf(ray.length()*.19,42.),forward*.38)*growth
+	_wind_sprite.scale=Vector2(visible_span/maxf(1.,art.get_width()-anchor.x),half_width/_wind_half_height)
+	_wind_sprite.modulate=Color(1.,1.,1.,life*.84)
+	# The pictured tube is tapered around the tip-to-end diagonal, while
+	# obstruction is measured along the actual projected force ray.
+	_wind_clip_point=to_global(endpoint)
+	_wind_clip_direction=to_global(physical_origin).direction_to(_wind_clip_point)
+	var material:=_wind_sprite.material as ShaderMaterial
+	material.set_shader_parameter("wind_clip_point",_wind_clip_point)
+	material.set_shader_parameter("wind_clip_direction",_wind_clip_direction)
+	wind_frame=frame
+	_wind_sprite.show()
+	queue_redraw()
+
 func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void:
 	present(Element.FIRE, point, point, 0.0, 1.0, seconds)
 	_small_contact = not ignited
@@ -138,6 +247,7 @@ func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void
 
 func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float, age: float, remaining: float) -> void:
 	_hide_short_sprite()
+	_hide_wind_sprite()
 	_frozen_shell = true
 	_crystal_shell=false
 	target_ground = base
@@ -153,6 +263,7 @@ func present_frozen_shell(base: Vector2, shape: PackedVector2Array, width: float
 # unlike a frozen statue it neither tints nor covers the full creature.
 func present_crystal_shell(bounds:Rect2,age:float,remaining:float)->void:
 	_hide_short_sprite()
+	_hide_wind_sprite()
 	_crystal_shell=true
 	_frozen_shell=false
 	_crystal_bounds=bounds
@@ -245,6 +356,7 @@ func _draw_channel()->void:
 
 func clear() -> void:
 	_hide_short_sprite()
+	_hide_wind_sprite()
 	drawable = false
 	target_outline.clear()
 	queue_redraw()
@@ -252,6 +364,7 @@ func clear() -> void:
 func _draw() -> void:
 	if not drawable:return
 	if is_instance_valid(_short_sprite) and _short_sprite.visible:return
+	if is_instance_valid(_wind_sprite) and _wind_sprite.visible:return
 	if _channel:
 		_draw_channel()
 		return

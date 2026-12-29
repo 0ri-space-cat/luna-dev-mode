@@ -32,8 +32,18 @@ func _trial(height: float) -> void:
 	for i in 60:
 		await physics_frame
 		var fx = meadow.fire.fx
-		if reach < 0 and fx.drawable and fx.impact >= 0 and is_equal_approx(fx.flight,1.0):
-			reach = fx.contact.x - origin.x
+		# A physical collision still exists when a very close wall is
+		# already before the registered wand tip. In that case the drawn
+		# gust is deliberately invisible rather than pointing backwards.
+		if reach < 0 and meadow.fire.terminal==&"gust" and fx.impact >= 0 and is_equal_approx(fx.flight,1.0):
+			reach = meadow.fire._gust_end.x - origin.x
+			assert(fx.contact.is_equal_approx(meadow.fire._gust_end),"presentation must keep the genuine impact endpoint")
+			var physical:Vector2=meadow.fire._gust_end-meadow.fire._gust_origin
+			var visible:Vector2=meadow.fire._gust_end-meadow.fire._visual_muzzle
+			if visible.dot(physical)<=0.:
+				assert(not fx._wind_sprite.visible and not fx.drawable,"no reverse gust behind the tip")
+			else:
+				assert(fx._wind_sprite.visible and fx.drawable)
 			var capture := OS.get_environment("MEADOW_GUST_CAPTURE")
 			if not capture.is_empty():
 				await RenderingServer.frame_post_draw

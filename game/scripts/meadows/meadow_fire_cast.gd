@@ -130,8 +130,10 @@ func _ready() -> void:
 	fx.z_index = 3
 	add_child(fx)
 	fx.preload_short_projectiles()
+	fx.preload_wind_cels()
 	channel_fx.z_index=3
 	add_child(channel_fx)
+	channel_fx.preload_wind_cels()
 	add_child(electric)
 	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
 	gust.hide()
@@ -299,7 +301,9 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 	var eligible:=func(body:Body)->bool:return spell!=Effect.Element.WIND and world._hack_body_visible(body)
 	var result:=ElementRay.sweep(world,caster,caster.get_world_location_id(),origin,dest,eligible)
 	var endpoint:Vector3=result.point
-	channel_fx.present_channel(spell,muzzle,ElementRay.project(endpoint),_channel_age)
+	if spell==Effect.Element.WIND:
+		channel_fx.present_wand_wind(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),1.0,_channel_age,true)
+	else:channel_fx.present_channel(spell,muzzle,ElementRay.project(endpoint),_channel_age)
 	if _channel_pulse>0.0:return spent
 	_channel_pulse=CHANNEL_PULSE
 	var power:int=world.magic.power(spell)
@@ -634,7 +638,7 @@ func _update_effect(delta: float) -> void:
 			fx.present_fire_contact(impact_pos, impact_clock, burning)
 		elif element == Effect.Element.WIND:
 			var progress := lerpf(.20,1.0,smoothstep(0.0,.136,impact_clock))
-			fx.present(element, _visual_muzzle, _gust_end, 0.0, progress, impact_clock)
+			fx.present_wand_wind(_visual_muzzle,_gust_end,_gust_origin,progress,impact_clock)
 		elif element == Effect.Element.BOLT:
 			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
 			fx.present(element, _visual_muzzle, impact_pos, 0.0, 1.0, impact_clock)
