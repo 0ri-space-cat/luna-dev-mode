@@ -66,6 +66,15 @@ func _test() -> void:
 	orange = portals._points[1]
 	_button(world,a,MOUSE_BUTTON_RIGHT)
 	assert(portals._points[1]==orange, "A right click on a blocked target may not move the orange portal")
+	assert(portals._rejected_slot==1 and portals._aim.slots[0] and not portals._aim.slots[1])
+	for i in 18:await physics_frame
+	assert(portals._rejected_slot==-1 and portals._points[1]==orange)
+	portals.aim_scale=portals.MAX_SCALE
+	var wall := t*Vector2(675,126)
+	assert(portals.adjust_aim(wall,1.) and portals._aim.wall)
+	assert(portals._aim.size==portals.WALL_MAX_SCALE and portals.aim_scale==portals.MAX_SCALE)
+	assert(not portals.adjust_aim(wall,NAN) and portals.aim_scale==portals.MAX_SCALE)
+	assert(portals.adjust_aim(wall,-1.) and portals.aim_scale<portals.WALL_MAX_SCALE)
 	_button(world,world.hud.tool_center(),MOUSE_BUTTON_RIGHT)
 	assert(portals._points[1]==orange)
 	_key(world,KEY_E)

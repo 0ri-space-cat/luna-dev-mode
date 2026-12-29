@@ -40,6 +40,10 @@ var aim_scale := 1.0
 var _sizes: Array[float] = [1.,1.]
 var _aim: Dictionary = {}
 var _preview := Node2D.new()
+const REJECT_SECONDS := .22
+var _rejected_slot := -1
+var _reject_time := 0.0
+var _reject_at := Vector2.ZERO
 var _wall_ends: Array[bool] = [false,false]
 var _travelers: Dictionary = {}
 # Non-observed bodies use independent cross-location transits; this is not
@@ -75,6 +79,7 @@ func pair_mask() -> int:
 
 
 func clear_pair() -> void:
+	_clear_rejection()
 	_cancel_other_routes()
 	var progress := elapsed / maxf(duration,.001)
 	var can_echo := phase == Phase.CROSSING and near_pair \
@@ -131,22 +136,36 @@ func _aim_active() -> bool:
 
 
 func adjust_aim(screen: Vector2, steps: float) -> bool:
-	if not _aim_active() or not screen.is_finite() or not view.hud.hit(screen).is_empty():
+	if not _aim_active() or not screen.is_finite() or not is_finite(steps) or not view.hud.hit(screen).is_empty():
 		return false
 	var wall := FALLS_FACE.has_point(view.get_viewport().get_canvas_transform().affine_inverse()*screen)
 	var limit := WALL_MAX_SCALE if wall else MAX_SCALE
+	# A capped wall preview must not shrink the floor setting on zoom-in.
+	if steps >= 0.0 and aim_scale >= limit:
+		update_aim(screen)
+		return true
 	var base := minf(aim_scale,limit) if steps < 0.0 else aim_scale
 	aim_scale = clampf(base*pow(SCALE_STEP,clampf(steps,-4.0,4.0)),MIN_SCALE,limit)
 	update_aim(screen)
 	return true
 
 
+func _clear_rejection() -> void:
+	if _rejected_slot<0:return
+	_rejected_slot = -1
+	_reject_time = 0.0
+	_preview.queue_redraw()
+
+
 func update_aim(screen: Vector2) -> void:
 	var candidate := _candidate(screen)
+	if _rejected_slot>=0 and (candidate.is_empty() or screen.distance_to(_reject_at)>12.0 or candidate.slots[_rejected_slot]):
+		_clear_rejection()
 	if candidate == _aim:
 		return
 	_aim = candidate
 	_preview.visible = not _aim.is_empty()
+	_preview.z_index = 0 if _aim.get("wall",false) else -1
 	_preview.queue_redraw()
 
 
@@ -200,6 +219,15 @@ func _draw_preview() -> void:
 	var radius := PortalOptics.aperture_size(_aim.wall,_aim.size)*.5*.953
 	var center := _preview.to_local(PortalOptics.aperture_center(_aim.art,_aim.wall))
 	var color := Color("#e6d8ff") if _aim.valid else Color("#ffa0a1")
+	# One color can be blocked while the other still fits. Mark the rejected
+	# shot at the reticle without hiding the valid alternative underneath.
+	if _rejected_slot>=0:
+		var opacity := _reject_time / REJECT_SECONDS
+		var r := 8.0 + 6.0*(1.0-opacity)
+		_preview.draw_circle(center,r,Color("#302652",.85*opacity),true,-1.,true)
+		_preview.draw_circle(center,r,Color(PortalOptics.COLORS[_rejected_slot],opacity),false,2.,true)
+		for arm: Vector2 in [Vector2(4,4),Vector2(-4,4)]:
+			_preview.draw_line(center-arm,center+arm,Color(color,opacity),2.,true)
 	if _aim.valid:
 		var disk := PackedVector2Array()
 		for i in 48:
@@ -225,7 +253,15 @@ func _draw_preview() -> void:
 
 func place_at_screen(screen: Vector2, which: int) -> bool:
 	var candidate := _candidate(screen)
-	if which not in [0,1] or candidate.is_empty() or not candidate.slots[which]:
+	if which not in [0,1] or candidate.is_empty():
+		return false
+	_clear_rejection()
+	if not candidate.slots[which]:
+		update_aim(screen)
+		_rejected_slot = which
+		_reject_at = screen
+		_reject_time = REJECT_SECONDS
+		_preview.queue_redraw()
 		return false
 	return _commit_candidate(candidate,which)
 
@@ -295,6 +331,10 @@ func forget_traveler(body: Body) -> void:
 func tick(delta: float) -> void:
 	if delta <= 0.0 or not is_instance_valid(view):
 		return
+	if _rejected_slot>=0:
+		_reject_time -= delta
+		if _reject_time<=0.0:_clear_rejection()
+		else:_preview.queue_redraw()
 	_flash = maxf(0.0,_flash-delta)
 	_clock = fposmod(_clock+delta * 1.50,TAU)
 	_tick_route(delta)
