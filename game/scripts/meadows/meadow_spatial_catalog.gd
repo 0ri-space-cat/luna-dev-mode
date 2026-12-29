@@ -57,6 +57,7 @@ var phenomena:Dictionary={}
 var rifts:Dictionary={}
 var blind_trials:Dictionary={}
 var passenger_routes:Dictionary={}
+var burrow_routes:Dictionary={}
 var montage_seams:Dictionary={}
 var last_error:=""
 
@@ -447,6 +448,8 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	if not prepared_rides.ok:return _fail("Invalid passenger route: "+prepared_rides.error)
 	var prepared_seams:=_read_montage_seams(document.get("montage_seams",[]),prepared,prepared_blind.trials,prepared_rides.routes,prepared_rifts)
 	if not prepared_seams.ok:return _fail("Invalid montage seam: "+prepared_seams.error)
+	var prepared_burrows:=_read_burrow_routes(document.get("burrow_routes",[]),prepared,router,prepared_blind.trials,prepared_rides.routes)
+	if not prepared_burrows.ok:return _fail("Invalid burrow route: "+prepared_burrows.error)
 	# The lake's existing ecology and return path need their two real gates.
 	for pair in [[MEADOW_ID,"MEADOWS_LAKE_GATE",Lake.ID],[Lake.ID,"LAKE_MEADOWS_GATE",MEADOW_ID]]:
 		var found:=false
@@ -510,6 +513,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 	rifts=prepared_rifts
 	blind_trials=prepared_blind.trials
 	passenger_routes=prepared_rides.routes
+	burrow_routes=prepared_burrows.routes
 	montage_seams=prepared_seams.seams
 	population=residents
 	last_error=""
@@ -787,6 +791,87 @@ static func _read_passenger_routes(raw:Variant,prepared:Dictionary,router:RefCou
 		if not safe:return _ride_error("secret region needs an ordinary return "+row.id)
 	return {"ok":true,"routes":rides}
 
+
+
+# Invisible underground paths are opt-in author data, never inferred from
+# arbitrary coordinates or from the public rift list alone.
+static func _read_burrow_routes(raw:Variant,prepared:Dictionary,router:RefCounted,blind:Dictionary,rides:Dictionary)->Dictionary:
+	if not raw is Array or raw.size()>128:return _ride_error("invalid burrow list")
+	var forbidden:Dictionary={}
+	for trial:Dictionary in blind.values():forbidden[trial.interior]=true
+	for ride:Dictionary in rides.values():
+		for address:String in [ride.buffer,ride.fall,ride.edge]:forbidden[address]=true
+	var result:Dictionary={}
+	for row:Variant in raw:
+		if not row is Dictionary or not row.keys().all(func(k):return k in ["source","delay","exits"]):return _ride_error("invalid burrow passport")
+		var source:Variant=row.get("source")
+		var delay:Variant=row.get("delay")
+		var exits:Variant=row.get("exits")
+		if not source is String or not prepared.has(source) or forbidden.has(source) or result.has(source):return _ride_error("duplicate or invalid burrow source")
+		if not delay is Array or delay.size()!=2 or not _number(delay[0],1.,120.) or not _number(delay[1],float(delay[0]),120.):return _ride_error("invalid burrow recovery")
+		if not exits is Array or exits.is_empty() or exits.size()>32:return _ride_error("invalid burrow exits")
+		var normalized:Array[Dictionary]=[]
+		var neighbors:Dictionary={}
+		for gate:Dictionary in prepared[source].gates:
+			neighbors[_resolve_gate(router,gate.door,gate.entry).get("address","")]=true
+		var weights:Dictionary={"NEAR":0.,"FAR":0.,"SECRET":0.}
+		var unique:Dictionary={}
+		for exit:Variant in exits:
+			if not exit is Dictionary or not exit.keys().all(func(k):return k in ["address","entry","tier","weight"]):return _ride_error("invalid burrow exit")
+			var address:Variant=exit.get("address")
+			var entry:Variant=exit.get("entry")
+			var tier:Variant=exit.get("tier")
+			var weight:Variant=exit.get("weight")
+			if not address is String or address==source or not prepared.has(address) or forbidden.has(address) or not entry is String or not prepared[address].entry_heights.has(entry):return _ride_error("unknown burrow landing")
+			if not tier is String or not weights.has(tier) or not _number(weight,1.,1000.) or float(weight)!=floorf(float(weight)):return _ride_error("invalid burrow weight")
+			if unique.has([address,entry]) or int(router.locations[address].access)>int(router.locations[source].access):return _ride_error("duplicate or protected burrow landing")
+			var point:Vector2=router.locations[address].entries[entry]
+			var height:float=prepared[address].entry_heights[entry]
+			if prepared[address].abyss_zones.any(func(a):return a.grow(CLEARANCE).has_point(point)) or not Body.clears_walls(point,height,Body.FOOT_RADIUS,prepared[address].walls):return _ride_error("burrow landing lacks permanent clearance "+address+" "+entry)
+			if tier=="NEAR" and not neighbors.has(address):return _ride_error("near exit must be adjacent")
+			if tier=="FAR" and neighbors.has(address):return _ride_error("far exit must be nonadjacent")
+			if tier=="SECRET":
+				if prepared[address].rift_destination or not _burrow_walk_home(address,entry,source,prepared,router,forbidden):return _ride_error("secret exit needs a dry ordinary walk home")
+			elif not prepared[address].rift_destination:return _ride_error("nonpublic exit must be a rare secret")
+			unique[[address,entry]]=true
+			weights[tier]+=float(weight)
+			normalized.append({"address":address,"entry":entry,"tier":tier,"weight":int(weight)})
+		var total:float=weights.NEAR+weights.FAR+weights.SECRET
+		if weights.NEAR<=total*.5 or weights.SECRET>total*.05 or weights.SECRET>0. and weights.FAR<=weights.SECRET:return _ride_error("near exits must dominate; secrets are rare")
+		result[source]={"delay":Vector2(float(delay[0]),float(delay[1])),"exits":normalized,"total":int(total)}
+	return {"ok":true,"routes":result}
+
+# Conservative authoring proof: an ordinary PUBLIC, ground-level walking
+# leg from the named arrival to each gate, no conditional geometry.
+static func _burrow_walk_home(address:String,entry:String,source:String,prepared:Dictionary,router:RefCounted,forbidden:Dictionary)->bool:
+	var queue:Array=[{"address":address,"entry":entry}]
+	var visited:Dictionary={}
+	while not queue.is_empty():
+		var node:Dictionary=queue.pop_front()
+		var current:String=node.address
+		var key:=[current,node.entry]
+		if visited.has(key):continue
+		visited[key]=true
+		if current==source or prepared[current].rift_destination:return true
+		var region:Dictionary=prepared[current]
+		if float(region.entry_heights[node.entry])!=0.:continue
+		var origin:Vector2=router.locations[current].entries[node.entry]
+		for gate:Dictionary in region.gates:
+			if gate.forward!="PUBLIC" or float(gate.height)!=0.:continue
+			var target:Dictionary=_resolve_gate(router,gate.door,gate.entry)
+			var next:String=target.get("address","")
+			if not prepared.has(next) or forbidden.has(next) or int(router.locations[next].access)>int(router.locations[source].access):continue
+			var clear:=true
+			var obstacles:Array[Dictionary]=[]
+			obstacles.assign(region.walls+region.terraces+region.slabs+region.stair_steps+region.natural_barriers+region.observation_gates)
+			var steps:=maxi(1,ceili(origin.distance_to(gate.point)/8.))
+			for i in range(steps+1):
+				var at:Vector2=origin.lerp(gate.point,float(i)/steps)
+				if not _dry_anchor(region,at,0.) or not Body.clears_walls(at,0.,Body.FOOT_RADIUS,obstacles) or region.get("abyss_zones",[]).any(func(a):return a.grow(CLEARANCE).has_point(at)):
+					clear=false
+					break
+			if clear:queue.append({"address":next,"entry":gate.entry})
+	return false
 
 # Each cut belongs to actual geography and opens into a different
 # physical support in the one existing Black Void, never a new address.

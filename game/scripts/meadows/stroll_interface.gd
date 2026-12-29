@@ -944,6 +944,7 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	if body is EntityBody:
 		body.magic_stasis_scaled_clock=true
 		body.track_local_history=true
+		if not spatial.burrow_routes.is_empty():body.voluntary_motion_block_provider=_burrow_holds_motion
 		body.directed_navigation_provider=directed_routes.drive
 		body.volumetric_drive_provider=volume_drive.tick
 		body.volumetric_release_provider=volume_drive.release
@@ -953,6 +954,9 @@ func _configure_body(body:ElevationBody,entity_id:String)->void:
 	if body is Fauna:
 		body.respawned.connect(_fauna_location_after_respawn.bind(body))
 		body.lethal_recovery=_try_fauna_rebirth
+
+func _burrow_holds_motion(body:EntityBody)->bool:
+	return is_instance_valid(module_runtime) and module_runtime.burrow.holds_voluntary_motion(body)
 
 func apply_snapshot(data:Dictionary)->bool:
 	replacing_entities=true

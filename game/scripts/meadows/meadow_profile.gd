@@ -98,6 +98,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		var transit:=FlowTransit.state(b)
 		if not transit.is_empty():entry.flow_transit=transit.duplicate(true)
 		entry.care = pair(b.get_meta(u.TAMA_CARE,Vector2(.55,.66)))
+		if b.get_meta(u.TAMA_CARED,false):entry.tama_cared=true
 		entry.dials=b.get_meta("meadow_arcade_dials",{}).duplicate(true)
 		entry.seat=b.seat_snapshot()
 		if b is FaunaBody:
@@ -167,7 +168,7 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 		var art: Vector3 = u.portals._art_points[i]
 		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"time_direction":u.time_direction,"forward_episodes":u.time_forward.episodes.snapshot(),"reverse_pull_threshold":u.reverse_pull_threshold,
-		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"time_jump":w.module_runtime.time_jump.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
+		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"time_jump":w.module_runtime.time_jump.snapshot(),"burrow":w.module_runtime.burrow.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
 		"tool":w.hud.active_tool(),"favorites":w.hud.favorites.duplicate(),"ground":ground,
 		"duplication_lake":w.duplication_lake.snapshot(),"second_wand":second_wand,"wand":w.projection.snapshot(),"wand_mode":w.access.wand_mode,"wand_height":w._wand_drop_motion.snapshot().anchor[2] if not w.projection.carried else 0.0,"wand_motion":tool_motion(w._wand_drop_motion,w.projection.ground_position,w._surfaces) if not w.projection.carried else {},
@@ -479,6 +480,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 			if not row.fauna is Dictionary or not number(row.fauna.get("death"),0,FaunaBody.RESPAWN_SECONDS) or not number(row.fauna.get("birth_height"),0,1000): return false
 		var care := point(row.care)
 		if care.x<0 or care.x>1 or care.y<0 or care.y>1: return false
+		if row.has("tama_cared") and not row.tama_cared is bool:return false
 		ids[row.id] = row
 		for c in ["ABILITY_SET","ABILITY_BANK","STAMP_SLOT"]:
 			var collection: Variant = row.components.get(c,{})
@@ -494,6 +496,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 				if not c is Array or c.size()!=4 or not c.all(func(n):return number(n,0,1)): return false
 	if not ids.has(w.ENTITY_ID) or ids[w.ENTITY_ID].stowed: return false
 	if not preload("res://scripts/meadows/meadow_time_jump.gd").valid_state(d.get("time_jump",{}),ids):return false
+	if not preload("res://scripts/meadows/meadow_burrow.gd").valid_state(d.get("burrow",{}),ids,w.spatial.burrow_routes):return false
 	if not Rift.valid_state(d.get("rift_states",{}),ids,w.spatial.rifts,w.hud.available_tools,w.parameters.get_spec("player","size"),d.get("duplication_lake",{}),w.route.locations.keys(),w.spatial.rift_destinations()):return false
 	if not w.rift.puddles.valid_state(d.get("potion_puddles",{}),ids):return false
 	if not d.bag.get("items") is Array or not d.bag.get("broken") is Array or d.bag.items.size()>w.Hud.BAG_MAX or d.capacity.length()>65536 or not d.capacity.is_valid_int(): return false
@@ -669,6 +672,9 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w.sync_location_recovery(b)
 		b.set_meta("meadow_arcade_dials",row.dials.duplicate(true))
 		b.set_meta(u.TAMA_CARE,point(row.care))
+		# Older profiles retain evidence of a real care change, without
+		# treating an untouched default meter as a new companion.
+		b.set_meta(u.TAMA_CARED,row.get("tama_cared",not point(row.care).is_equal_approx(Vector2(.55,.66))))
 		if id!=w.ENTITY_ID:
 			if w.DuplicationLake.is_clone_id(id) and b.record.category=="player":
 				w.duplication_lake.mount_hero(b)
@@ -802,6 +808,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not u.reality_stamp.restore_marks(d.marks): return false
 	if not w.module_runtime.crystal.restore(d.get("crystal_defense",{})) or not w.module_runtime.anger.validate_restored() or not w.module_runtime.ashes.restore(d.get("from_ashes",{})):return false
 	w.module_runtime.time_jump.restore(d.get("time_jump",{}))
+	w.module_runtime.burrow.restore(d.get("burrow",{}))
 	if is_instance_valid(w.notebook) and not w.notebook.restore_profile(d.scripts): return false
 	if not w.luna_door.addresses.restore(d.get("address_doors",{})):return false
 	if not d.room.is_empty():

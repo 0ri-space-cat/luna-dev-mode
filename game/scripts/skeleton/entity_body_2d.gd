@@ -34,6 +34,8 @@ var world_registry
 var navigation = null
 # Default empty: only the F6 host installs this optional directed route law.
 var directed_navigation_provider: Callable
+# Optional short authored voluntary-motion hold; external physics remains.
+var voluntary_motion_block_provider:Callable
 # Optional F6 physical XYZ intent. No behavior changes in Adventure.
 var volumetric_drive_provider: Callable
 var volumetric_release_provider: Callable
@@ -1180,7 +1182,7 @@ func _step_world_motion(delta: float) -> void:
 		velocity=Vector2.ZERO
 		_impulse_velocity=Vector2.ZERO
 		return
-	if not _can_act() or root_remaining > 0.0:
+	if not _can_act() or root_remaining > 0.0 or (voluntary_motion_block_provider.is_valid() and voluntary_motion_block_provider.call(self)):
 		_stop_active_motion()
 	elif has_meta(&"meadow_lake_birth_drive") and not accepts_player_input() and not is_attached():
 		# The lake's birth reflex uses ordinary collision/wading movement,

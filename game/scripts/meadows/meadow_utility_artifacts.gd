@@ -17,6 +17,7 @@ const TamaCreation = preload("res://ui/meadows_slice/meadow_tama_creation.gd")
 # The handheld keeps the previous care screen, without the old decay or
 # world penalties. These values belong to the creature, not to the tool slot.
 const TAMA_CARE := &"handheld_care"
+const TAMA_CARED := &"handheld_cared_pet"
 const TAMA_FEED_HEAL := 10
 const TAMA_WASH_ENERGY := .15
 const TAMA_SLEEP_ENERGY := .55
@@ -1059,6 +1060,9 @@ func apply_pet_care(action:String,source:Dictionary={})->bool:
 		"play": care.y = minf(1.0,care.y + TAMA_PLAY_MOOD)
 		_: return false
 	pet.set_meta(TAMA_CARE,care)
+	# A real accepted care interaction identifies this particular pet.
+	# It does not overwrite its ordinary relationship card.
+	pet.set_meta(TAMA_CARED,true)
 	return before!=care or hp!=int(pet.get_parameter("health"))
 
 

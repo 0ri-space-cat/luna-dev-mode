@@ -45,11 +45,15 @@ const ROWS := {
 	"WATER_STREAM":["Поток воды","Бьёт направленной струёй воды."],
 	"STAR_BRIDGE":["Звёздный мост","Создаёт полупрозрачную звёздную опору через пропасть."],
 	"SWIM":["Плавание","Позволяет двигаться и нырять в настоящей толще воды."],
+	"BURROW":["Кроличья нора","Носитель сам уходит под поверхность и появляется в другом месте."],
 }
 static var _textures := {}
 
 
 static func icon(id: String) -> Texture2D:
+	if id=="BURROW":
+		# Temporary neutral animal-track sticker; do not shift atlas cells.
+		return preload("res://assets/meadows_slice/ui/diary/luna/paw.webp")
 	if id=="SWIM":
 		# Existing neutral water-drop picture until the author approves a
 		# dedicated swimming badge; never use the blank atlas cell.
