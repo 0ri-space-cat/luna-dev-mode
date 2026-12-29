@@ -4968,7 +4968,10 @@ func _ordinary_item_spec(body: EntityBody) -> Dictionary:
 		var applicable: Array[Dictionary] = []
 		var keys: Array = Parameters.EDITOR_TABS[tab].duplicate()
 		if tab == "Физика":
+			keys.push_front("speed") # Physical locomotion speed, not an AI decision.
 			keys.push_front("size")
+		elif tab == "Поведение":
+			keys.erase("speed")
 		for key: String in keys:
 			if key in ["target_group","sense_range","follow_distance"]:
 				continue # Relations use cards; target is nested under the applicable behavior.
