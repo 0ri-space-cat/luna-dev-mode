@@ -163,6 +163,7 @@ var _magic_haze:=preload("res://scripts/meadows/meadow_magic_haze.gd").new()
 const NUDGE_BANK:="res://assets/meadows_slice/characters/luna/interactions/nudge/"
 var _nudge_banks:Dictionary={}
 var _nudge_cels:Dictionary={}
+var _nudge_eye_atlas:Texture2D
 var _nudge_grip:=Vector2.INF
 var _recoil_grip:=Vector2.INF
 var _recoil_cels:Dictionary={}
@@ -652,6 +653,7 @@ func advance_idle(dt: float, stationary: bool, blink_window_scale:=1.0) -> void:
 func _clear_lenses() -> void:
 	palette.pose_material.set_shader_parameter(&"lens_a", Vector4.ZERO)
 	palette.pose_material.set_shader_parameter(&"lens_b", Vector4.ZERO)
+	palette.pose_material.set_shader_parameter(&"special_eye_active",false)
 
 # Every pose is drawn as a whole sprite with the small wand already in the
 # right hand. The game never rotates the arm, composites it, or samples HUD art.
@@ -896,9 +898,14 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 
 func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->bool:
 	var key:="%s/%s"%[heading,mode]
-	if slot not in [0,1,2] or not _nudge_banks.has(key) or (eyes_closed and heading not in [&"north",&"north_east",&"north_west"]):return false
+	if slot not in [0,1,2] or not _nudge_banks.has(key):return false
 	var bank:Dictionary=_nudge_banks[key]
 	var frame:Dictionary=bank.frames[slot]
+	var closed:=eyes_closed and not bool(frame.get("eye_free",false))
+	if closed:
+		if not frame.has("closed_patch") or not frame.has("closed_atlas"):return false
+		if _nudge_eye_atlas==null:_nudge_eye_atlas=load(NUDGE_BANK+"closed-lenses.webp") as Texture2D
+		if _nudge_eye_atlas==null:return false
 	var foot:=Vector2(float(frame.foot[0]),float(frame.foot[1]))
 	var draw_scale:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
 	var scale_xy:=Vector2(draw_scale,draw_scale*body_squeeze_ratio)
@@ -925,6 +932,15 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	palette.select(source_key,slot)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
 	_clear_lenses()
+	if closed:
+		var patch:Array=frame.closed_patch
+		var atlas:Array=frame.closed_atlas
+		var size:=_cel.get_size()
+		var atlas_size:=_nudge_eye_atlas.get_size()
+		palette.pose_material.set_shader_parameter(&"special_eye_atlas",_nudge_eye_atlas)
+		palette.pose_material.set_shader_parameter(&"special_eye_target",Vector4(patch[0]/size.x,patch[1]/size.y,(patch[0]+patch[2])/size.x,(patch[1]+patch[3])/size.y))
+		palette.pose_material.set_shader_parameter(&"special_eye_uv",Vector4(atlas[0]/atlas_size.x,atlas[1]/atlas_size.y,(atlas[0]+atlas[2])/atlas_size.x,(atlas[1]+atlas[3])/atlas_size.y))
+		palette.pose_material.set_shader_parameter(&"special_eye_active",true)
 	return true
 
 # A startled hand retracts only after the actual registered contact. Opposite

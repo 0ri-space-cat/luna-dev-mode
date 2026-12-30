@@ -258,6 +258,9 @@ func _present_equipped_art() -> Vector2:
 				# hand is on screen left in front views, screen right from behind.
 				var palm := moon.handheld_on_palm()
 				var outward := -1.0 if moon.direction in [&"south",&"south_west",&"west"] else 1.0
+				# The dedicated swat cels place the active fist differently from
+				# the ordinary idle pose. Orient from its actual registered side.
+				if moon.visual_state=="nudge" and absf(grip.x)>1.:outward=signf(grip.x)
 				_equipped_art.scale = Vector2.ONE*size*34.0/art.get_height()
 				_equipped_art.flip_h = false
 				var angle := 105.0 if moon.visual_state == "run" else 132.0
@@ -275,6 +278,10 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.position += Vector2(side*handle.x,-handle.y)*extent
 			else:
 				_equipped_art.flip_h = left
+			if moon.visual_state=="nudge":
+				# A visible drawn fist already encodes depth. Keeping the tool
+				# behind the old idle silhouette hides it in the NW strike.
+				_equipped_art.show_behind_parent=false
 			if comic_nudge.busy():_equipped_art.rotation+=comic_nudge.swing_angle()
 	return moon.get_global_transform_with_canvas()*grip
 # Shared protected UI parameters, saved with the world (not display preferences).

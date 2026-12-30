@@ -45,6 +45,7 @@ func select(bank: String, slot: int) -> void:
 	if token == _last:
 		return
 	_last = token
+	pose_material.set_shader_parameter(&"special_eye_active",false)
 	var row: Dictionary = pose_rows.get(bank, {}).get(str(slot), {})
 	pose_material.set_shader_parameter(&"ink_finish", float(row.get("ink_finish", ink_finish_for(bank))))
 	pose_material.set_shader_parameter(&"ground_cleanup", float(row.get("ground_cleanup",0.0)))

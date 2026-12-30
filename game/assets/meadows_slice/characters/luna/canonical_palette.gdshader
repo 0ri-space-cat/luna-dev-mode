@@ -120,6 +120,13 @@ uniform vec2 idle_hair_a = vec2(0.0);
 uniform vec2 idle_hair_b = vec2(0.0);
 uniform vec4 lens_a = vec4(0.0);
 uniform vec4 lens_b = vec4(0.0);
+// Compact artist-drawn lens patches on whole special cels. The source body,
+// silhouette, foot registration and authored grip never change.
+uniform sampler2D special_eye_atlas : filter_linear, repeat_disable;
+uniform bool special_eye_active = false;
+uniform vec4 special_eye_target = vec4(0.0,0.0,1.0,1.0);
+uniform vec4 special_eye_uv = vec4(0.0,0.0,1.0,1.0);
+
 
 // Use cel space after idle motion so the rim never moves relative to the lid.
 vec3 closed_lid(vec3 original, vec2 point, vec4 lens) {
@@ -207,6 +214,11 @@ void fragment() {
 	if (idle_weight > 0.0 && lens_a.z > 0.0) {
 		vec2 point = sample_uv / TEXTURE_PIXEL_SIZE;
 		c.rgb = closed_lid(closed_lid(c.rgb, point, lens_a), point, lens_b);
+	}
+	if (special_eye_active && all(greaterThanEqual(sample_uv,special_eye_target.xy)) && all(lessThanEqual(sample_uv,special_eye_target.zw))) {
+		vec2 q = (sample_uv-special_eye_target.xy)/max(special_eye_target.zw-special_eye_target.xy,vec2(0.00001));
+		vec4 patch = texture(special_eye_atlas,mix(special_eye_uv.xy,special_eye_uv.zw,q));
+		c.rgb = mix(c.rgb,patch.rgb,patch.a);
 	}
 	vec3 matte_rgb = c.rgb * 255.0;
 	if (outline_taper > 0.0 && c.a > 0.94) {

@@ -23,7 +23,7 @@ func swat(point:Vector2):
 		e.button_index=MOUSE_BUTTON_RIGHT
 		w.get_viewport().push_input(e,true)
 
-func trial(direction:String,mode:String)->bool:
+func trial(direction:String,mode:String,closed:=false)->bool:
 	var a:Node=w.actor
 	var fox:Node=w._fox
 	var point:=Vector2(650,493)
@@ -53,11 +53,19 @@ func trial(direction:String,mode:String)->bool:
 		assert((art.transform*foot).distance_to(Vector2(0,-a.motion.elevation))<.01)
 		assert(art.material==w.moon.palette.pose_material and w.moon.palette.has_pose(w.moon.source_key,slot))
 		var colors:Array=w.moon.palette.pose_rows[w.moon.source_key][str(slot)].rgb
+		assert(w.moon.eyes_closed==closed)
+		var has_patch:bool=frame.has("closed_patch")
+		assert(has_patch!=bool(frame.get("eye_free",false)))
+		assert(art.material.get_shader_parameter("special_eye_active")== (closed and has_patch),str([key,slot,closed,has_patch]))
+		if closed and has_patch:
+			var r:Array=frame.closed_patch
+			var size:=art.texture.get_size()
+			assert(art.material.get_shader_parameter("special_eye_target").is_equal_approx(Vector4(r[0]/size.x,r[1]/size.y,(r[0]+r[2])/size.x,(r[1]+r[3])/size.y)))
 		assert(art.material.get_shader_parameter("fabric_delta").is_equal_approx(Vector3(colors[1][0],colors[1][1],colors[1][2])))
 		if reference_scale==Vector2.ZERO:reference_scale=art.scale
 		assert(art.scale.is_equal_approx(reference_scale),"no scaling between attack cels")
 		if mode=="tool":
-			assert(w.moon.has_hand_grip() and is_instance_valid(w._equipped_art) and w._equipped_art.visible)
+			assert(w.moon.has_hand_grip() and is_instance_valid(w._equipped_art) and w._equipped_art.visible and not w._equipped_art.show_behind_parent)
 			assert(art.texture.get_image().get_pixelv(Vector2i(frame.grip[0],frame.grip[1])).a>.6)
 			var grip:=Vector2(float(frame.grip[0]),float(frame.grip[1]))
 			assert(w.moon.right_hand_grip().distance_to(art.transform*grip)<.01)
@@ -69,8 +77,21 @@ func trial(direction:String,mode:String)->bool:
 	assert(w.comic_nudge.contacts==before+1)
 	await frames(3)
 	assert(w.moon.visual_state!="nudge" and w.moon.nudge_frame<0)
+	assert(not w.moon.palette.pose_material.get_shader_parameter("special_eye_active"))
 	return true
 
+func hold_eyes(on:bool):
+	var e:=InputEventKey.new()
+	e.pressed=on;e.keycode=KEY_V;e.physical_keycode=KEY_V
+	w.get_viewport().push_input(e,true)
+	await frames(3)
+	assert(w.observer.luna_eyes_open!=on and w.moon.eyes_closed==on)
+func all_trials(mode:String):
+	for closed:bool in [false,true]:
+		await hold_eyes(closed)
+		for n in w.moon.DIRECTIONS:
+			assert(await trial(n,mode,closed))
+	await hold_eyes(false)
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -86,16 +107,13 @@ func _test():
 	assert(w._fox.set_parameter("behavior_mode","IDLE"))
 	assert(w.moon._nudge_banks.size()==24)
 	assert(w.hud.activate_tool("wand"))
-	for n in w.moon.DIRECTIONS:
-		if not await trial(n,"wand"):quit(1);return
+	await all_trials("wand")
 	assert(w.hud.activate_tool("remote"))
-	for n in w.moon.DIRECTIONS:
-		if not await trial(n,"tool"):quit(1);return
+	await all_trials("tool")
 	assert(w.hud.activate_tool("wand"))
 	var drop:=Vector2(530,493)
 	assert(w.projection.drop_at(drop,w._entity_location(drop)))
 	w._restore_ground_wand(drop,0.0)
-	for n in w.moon.DIRECTIONS:
-		if not await trial(n,"palm"):quit(1);return
-	print("PASS comic nudge art: 72 native cels in all eight directions, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
+	await all_trials("palm")
+	print("PASS comic nudge art: 72 native cels with 41 illustrated closed-eye lens patches and 31 eye-free, all eight directions, actual V, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
 	quit()
