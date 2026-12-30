@@ -2210,9 +2210,13 @@ func apply_window_jolt(delta_v: Vector2) -> void:
 			or (is_instance_valid(luna_door) and luna_door.running()): return
 	# This is a world impulse, NOT a player action. In particular Luna
 	# being stunned must not disable later shakes for everyone else.
+	# The desktop may move in STOP, but its frozen bodies cannot receive new impulses.
+	var world_running:=world_clock.sim_delta(1.0)>0.0
+	var luna_running:=world_clock.luna_delta(1.0)>0.0
 	for id: String in entities.list_ids():
 		var body := entities.get_entity(id) as EntityBody
 		if not is_instance_valid(body) or body.stowed or not body.visible or body.is_attached(): continue
+		if not (luna_running if body==actor else world_running): continue
 		if _entity_location(body.position) != _entity_location(actor.position): continue
 		var living: bool = body.get_parameter("alive")
 		if not living and (body.record.category not in ["food","drink","prop"] or not body.get_parameter("pickable")): continue
