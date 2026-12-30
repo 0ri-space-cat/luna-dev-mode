@@ -4,19 +4,13 @@ extends Node2D
 const BANK:="res://assets/meadows_slice/fx/elemental_leap/"
 const SAMPLING=preload("res://assets/meadows_slice/fx/native_world_sampling.gdshader")
 const HEART=preload("res://assets/meadows_slice/fx/love_spell/heart.png")
-# Reuse the approved round Love projectile as a soft trampoline.
-# Its registered crown is the visual contact, not a new physics body.
-const LOVE_HAMSTER=preload("res://assets/meadows_slice/fx/love_spell/hamster.webp")
-const HAMSTER_CROWN:=Vector2(230.,26.)
 const LOVE:=12
 const DURATION:=.47
-const HEART_COUNT:=26
+const HEART_COUNT:=78
 const LOVE_MAX_DURATION:=.95
-const LOVE_RETRACT:=.14
-var _love_animal:Sprite2D
+const LOVE_DISSOLVE:=.23
 var _love_previous_lift:=0.
 var _love_retract_start:=-1.
-var _love_peak_visible:=0.
 var _banks:Dictionary={}
 var _sprites:Array[Sprite2D]=[]
 var _hearts:Array[Sprite2D]=[]
@@ -70,15 +64,6 @@ func _load_bank()->bool:
 	return true
 
 func _prepare_hearts()->void:
-	if not is_instance_valid(_love_animal):
-		_love_animal=Sprite2D.new()
-		_love_animal.texture=LOVE_HAMSTER
-		_love_animal.centered=false
-		_love_animal.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		_love_animal.region_enabled=true
-		_love_animal.region_filter_clip_enabled=true
-		add_child(_love_animal)
-		_love_animal.hide()
 	if not _hearts.is_empty():return
 	for i in HEART_COUNT:
 		var s:=Sprite2D.new()
@@ -96,10 +81,8 @@ func clear()->void:
 	origin=Vector2.INF
 	_love_previous_lift=0.
 	_love_retract_start=-1.
-	_love_peak_visible=0.
 	for s in _sprites:s.hide()
 	for s in _hearts:s.hide()
-	if is_instance_valid(_love_animal):_love_animal.hide()
 	hide()
 
 func begin(spell:int,world_origin:Vector2,elevation:float,body_height:float,sprite_z:int)->bool:
@@ -133,7 +116,7 @@ func advance(dt:float,elevation:float,world_foot:Vector2,body_visible:bool,visua
 		clear()
 		return
 	age+=maxf(0.,dt)
-	if age>=(LOVE_MAX_DURATION if kind==LOVE else DURATION) or (kind==LOVE and _love_retract_start>=0. and age>=_love_retract_start+.20):
+	if age>=(LOVE_MAX_DURATION if kind==LOVE else DURATION) or (kind==LOVE and _love_retract_start>=0. and age>=_love_retract_start+LOVE_DISSOLVE):
 		clear()
 		return
 	# Eruption is pinned to the actual starting support, not to the sprite
@@ -145,7 +128,7 @@ func advance(dt:float,elevation:float,world_foot:Vector2,body_visible:bool,visua
 	var visible_lift:=maxf(lift,origin.y-visual_sole_y) if is_finite(visual_sole_y) else lift
 	extent=minf(hero_height*1.05,maxf(hero_height*.14,visible_lift+hero_height*.10))*lerpf(.78,1.,gain)*(1.-.22*smoothstep(.29,DURATION,age))
 	if kind==LOVE:
-		_advance_love(lift,visible_lift,world_foot,visual_sole_y,gain)
+		_advance_love(lift,world_foot,visual_sole_y,gain)
 		phase=mini(2,floori(age/.14))
 		return
 	var from:=0
@@ -160,46 +143,49 @@ func advance(dt:float,elevation:float,world_foot:Vector2,body_visible:bool,visua
 	_cel(to,1,extent,blend*gain*fade)
 
 
-# The hamster emerges from the original support with an actual clipped
-# silhouette, makes one clear head-contact with the rising soles, then
-# returns below that same ground line. No fake platform or extra thrust.
-func _advance_love(physical_lift:float,visible_lift:float,world_foot:Vector2,sole_y:float,gain:float)->void:
-	var size:=Vector2(LOVE_HAMSTER.get_size())
-	# Crown follows the actual rise all the way from takeoff to apex;
-	# use uniform scale only, never squash the existing creature into a
-	# circle or stretch it into a fake new drawing.
-	_love_peak_visible=maxf(_love_peak_visible,visible_lift)
+# Latest author decision: a dense, rising stream of the existing coral
+# pixel hearts alone supports the visual takeoff. The source remains on
+# the real launch support, the top attaches to the visible soles, and
+# the whole stream dissolves upward as the physical jump turns downward.
+# No creature, second entity, support or new physical impulse.
+func _advance_love(physical_lift:float,world_foot:Vector2,sole_y:float,gain:float)->void:
 	if _love_retract_start<0. and ((age>.10 and physical_lift<_love_previous_lift-.12) or age>.70):
 		_love_retract_start=age
 	_love_previous_lift=physical_lift
-	var scale_factor:=maxf(hero_height*.64/size.y,(_love_peak_visible+2.)/maxf(1.,size.y-HAMSTER_CROWN.y))
-	var rise:=clampf(visible_lift+HAMSTER_CROWN.y*scale_factor,0.,size.y*scale_factor)
-	var retract:=1.
-	if _love_retract_start>=0.:
-		retract=1.-smoothstep(0.,LOVE_RETRACT,age-_love_retract_start)
-		rise=clampf(_love_peak_visible+HAMSTER_CROWN.y*scale_factor,0.,size.y*scale_factor)
-	var height:=rise*retract
-	_love_animal.region_rect=Rect2(0.,0.,size.x,clampf(height/scale_factor,0.,size.y))
-	_love_animal.position=to_local(origin+Vector2(-HAMSTER_CROWN.x*scale_factor,-height))
-	_love_animal.scale=Vector2.ONE*scale_factor
-	_love_animal.visible=height>1.0
-	_love_animal.modulate.a=1.
-	# Dense coral pixel hearts follow the lift immediately under the real
-	# feet, departing as one small cloud rather than loose, scattered confetti.
-	var fade:=1. if _love_retract_start<0. else 1.-smoothstep(0.,.20,age-_love_retract_start)
 	var foot:=Vector2(world_foot.x,sole_y if is_finite(sole_y) else world_foot.y)
-	var pivot:=origin.lerp(foot,smoothstep(.025,.16,age))+Vector2(0.,hero_height*.045)
-	pivot.y=minf(origin.y-hero_height*.045,pivot.y)
-	var bloom:=lerpf(.72,1.05,smoothstep(0.,.20,age))
+	var top:=Vector2(foot.x,minf(origin.y-hero_height*.035,foot.y+hero_height*.005))
+	var height:=maxf(hero_height*.06,origin.y-top.y)
+	# Compress the initial bunch rather than flooding a tiny area with the
+	# full pool. More hearts join as the jet grows to the whole lift.
+	var density:=clampf(height/(hero_height*.43),.35,1.)
+	var dissolve:=0. if _love_retract_start<0. else smoothstep(0.,LOVE_DISSOLVE,age-_love_retract_start)
+	var fade:=1.-dissolve
+	extent=height
 	for i in HEART_COUNT:
 		var s:=_hearts[i]
-		var radial:=sqrt((float(i)+.5)/HEART_COUNT)
-		var angle:=float(i)*2.39996323
 		var seed:=float(posmod(i*43+11,97))/97.
-		var displacement:=Vector2(cos(angle)*hero_height*.178,sin(angle)*hero_height*.076)*radial*bloom
-		var p:=pivot+displacement
-		p.y=minf(origin.y-hero_height*.035,p.y)
+		var seed2:=float(posmod(i*57+23,89))/89.
+		# Continuously rise within staggered, overlapping streams. There
+		# is no static grid, and the wrapped heart fades at both ends.
+		var t:=fposmod((float(i)+.5)/float(HEART_COUNT)+age*1.85+seed*.035,1.)
+		var density_gain:=smoothstep(seed2-.10,seed2+.10,density)
+		var lane:=float(i%6)
+		var lateral:=(lane+seed2)/6.*2.-1.
+		# A tight base opens into a broader, organic crown immediately
+		# beneath the feet: not a hard-sided rectangular column.
+		var half_width:=hero_height*lerpf(.067,.151,smoothstep(0.,.75,t))
+		var sway:=sin(t*TAU+age*7.+seed*TAU)*hero_height*.013
+		var p:=origin.lerp(top,t)+Vector2(lateral*half_width+sway,0.)
+		var width:=hero_height*(.048+.036*seed)
+		var unit_scale:=maxf(1.,roundf(width/HEART.get_width()))
+		var half_heart:=float(HEART.get_height())*unit_scale*.5
+		p.y=clampf(p.y,top.y+half_heart*.18,origin.y-half_heart*.45) if height>half_heart else origin.y-height*.53
+		# Lose the bottom of the upward stream first; retain the compact
+		# crown of hearts nearest the soles until the last dissolve.
+		var end_fade:=smoothstep(0.,.085,t)*(1.-.35*smoothstep(.95,1.,t))
+		var upward_fade:=1. if dissolve<=0. else smoothstep(dissolve-.12,dissolve+.08,t)
+		var opacity:=gain*fade*end_fade*upward_fade*density_gain*(.71+.29*seed)
 		s.position=to_local(p)
-		s.scale=Vector2.ONE*maxf(1.,roundf(hero_height*(.052+.022*seed)/HEART.get_width()))
-		s.modulate.a=gain*fade*(.84+.16*seed)
-		s.visible=s.modulate.a>.015
+		s.scale=Vector2.ONE*unit_scale
+		s.modulate.a=opacity
+		s.visible=opacity>.015

@@ -15,6 +15,10 @@ func key(code:Key,down:bool):
 	e.keycode=code;e.physical_keycode=code;e.pressed=down
 	w.get_viewport().push_input(e,true)
 func tap(code:Key):key(code,true);key(code,false)
+func move_key(code:Key,down:bool):
+	var e:=InputEventKey.new()
+	e.keycode=code;e.physical_keycode=code;e.pressed=down
+	Input.parse_input_event(e)
 func click(p:Vector2):
 	for down in [true,false]:
 		var e:=InputEventMouseButton.new()
@@ -74,10 +78,8 @@ func _test():
 		while effect.visible and effect.age<.085:await physics_frame
 		assert(effect.visible and effect.extent>0. and effect.z_index==w.moon._sprite.z_index-1)
 		if spell==Magic.LOVE:
-			var animal:Sprite2D=effect._love_animal
-			assert(animal.visible and animal.region_enabled and animal.texture==effect.LOVE_HAMSTER)
-			assert(absf(animal.global_position.y+animal.region_rect.size.y*animal.scale.y-origin.y)<.05,"hamster rises from the real support")
-			assert(animal.region_rect.size.y>0. and animal.region_rect.size.y<=animal.texture.get_height())
+			assert(effect._hearts.filter(func(s):return s.visible).size()>=20)
+			assert(effect.get_children().all(func(s):return s in effect._hearts or s in effect._sprites),"no creature or additional visual body")
 		await snap("spell-%02d-1-ignition"%spell)
 		# A second physical press in the air cannot produce another jump.
 		tap(KEY_SPACE)
@@ -90,38 +92,76 @@ func _test():
 				if s.visible:assert(s.global_position.distance_to(origin)<.03,"art stays pinned to launch support")
 		else:
 			var visible:Array=effect._hearts.filter(func(s):return s.visible)
-			assert(visible.size()>=24 and effect._love_animal.visible)
+			assert(visible.size()>=36 and visible.all(func(s):return s.texture==effect.HEART))
 			assert(w.moon._magic_haze._cloud.all(func(s):return not s.visible) and w.moon._magic_haze._trail.all(func(s):return not s.visible),"no second scattered halo in flight")
 			var spread:=Rect2(visible[0].global_position,Vector2.ZERO)
 			for heart:Sprite2D in visible:spread=spread.expand(heart.global_position)
-			assert(spread.size.x<=effect.hero_height*.39 and spread.size.y<=effect.hero_height*.24,"dense cloud")
-			assert(absf(effect._love_animal.global_position.y+effect._love_animal.region_rect.size.y*effect._love_animal.scale.y-origin.y)<.05)
-			print("LOVE trampoline: ",effect._love_animal.region_rect," hearts=",visible.size()," spread=",spread.size)
+			assert(spread.size.x<=effect.hero_height*.36 and spread.size.y>=effect.extent*.70,"compact full-height stream")
+			assert(spread.end.y<=origin.y and spread.end.y>=origin.y-effect.hero_height*.13,"real support")
+			print("LOVE stream: hearts=",visible.size()," spread=",spread.size," height=",effect.extent)
 		await snap("spell-%02d-2-lift"%spell)
 		if spell==Magic.LOVE:
 			while effect.age<.29:await physics_frame
-			var animal:Sprite2D=effect._love_animal
-			assert(animal.visible and effect._love_retract_start<0.)
+			var apex_hearts:Array=effect._hearts.filter(func(s):return s.visible)
+			assert(apex_hearts.size()>=48 and effect._love_retract_start<0.)
 			var actual_rise:float=actor.motion.elevation-effect.launch_elevation
-			assert(actual_rise>90. and animal.region_rect.size.y*animal.scale.y>=actual_rise,"extends the entire rise")
-			assert(is_equal_approx(animal.scale.x,animal.scale.y))
+			assert(actual_rise>90. and effect.extent>=actual_rise-14.,"extends the entire rise")
+			var apex_spread:=Rect2(apex_hearts[0].global_position,Vector2.ZERO)
+			for heart:Sprite2D in apex_hearts:apex_spread=apex_spread.expand(heart.global_position)
 			var bounds:=preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(w.moon._sprite)
 			var sole:float=w.moon._sprite.to_global(Vector2(bounds.get_center().x,bounds.end.y)).y
-			var crown:float=animal.global_position.y+effect.HAMSTER_CROWN.y*animal.scale.y
-			assert(absf(crown-sole)<14.,str([crown,sole,actual_rise]))
+			assert(absf(apex_spread.position.y-sole)<16.,str([apex_spread,sole,actual_rise]))
+			assert(apex_spread.end.y<=origin.y and apex_spread.size.y>=actual_rise*.78)
+			assert(apex_spread.size.x<=effect.hero_height*.36)
+			print("LOVE apex: hearts=",apex_hearts.size()," spread=",apex_spread.size," rise=",actual_rise)
 			await snap("spell-%02d-2b-apex"%spell)
 		while effect.visible and effect.age<.34:await physics_frame
 		assert(effect.visible and effect.phase==2)
 		await snap("spell-%02d-3-dissipate"%spell)
 		if spell==Magic.LOVE:
-			while effect.visible and effect.age<.43:await physics_frame
+			while effect.visible and effect._love_retract_start<0.:await physics_frame
 			assert(effect._love_retract_start>=0.)
-			await snap("spell-%02d-4-retract"%spell)
+			while effect.visible and effect.age-effect._love_retract_start<.075:await physics_frame
+			var fading:Array=effect._hearts.filter(func(s):return s.visible)
+			var maximum_alpha:=0.
+			for heart:Sprite2D in fading:maximum_alpha=maxf(maximum_alpha,heart.modulate.a)
+			print("LOVE dissolve: ",fading.size()," maximum alpha=",maximum_alpha," age=",effect.age," started=",effect._love_retract_start)
+			assert(fading.size()<effect.HEART_COUNT and maximum_alpha<.85,"upward dissolve begins")
+			await snap("spell-%02d-4-dissolve"%spell)
+			while effect.visible and effect.age-effect._love_retract_start<.155:await physics_frame
+			var last_hearts:Array=effect._hearts.filter(func(s):return s.visible)
+			assert(last_hearts.size()<fading.size() and last_hearts.all(func(s):return s.modulate.a<.5),"stream dissolves progressively")
+			await snap("spell-%02d-5-fade"%spell)
 		key(KEY_SHIFT,false)
 		await land()
 		await frames(ceili(.32*hz))
 		assert(not effect.visible and effect.kind<0)
-		if spell==Magic.LOVE:assert(not effect._love_animal.visible and effect._hearts.all(func(s):return not s.visible))
+		if spell==Magic.LOVE:assert(effect._hearts.all(func(s):return not s.visible))
+	# A directional jump must still have its upper stream immediately
+	# under the moving soles rather than stay as a detached ground cloud.
+	key(KEY_SHIFT,true)
+	move_key(KEY_D,true)
+	await frames(4)
+	tap(KEY_SPACE)
+	assert(effect.kind==Magic.LOVE and not actor.motion.grounded)
+	while effect.age<.20:await physics_frame
+	var moving_foot:Vector2=actor.global_position-Vector2(0.,actor.motion.elevation)
+	assert(absf(moving_foot.x-effect.origin.x)>10.,"actual horizontal jump")
+	var visible_moving:Array=effect._hearts.filter(func(s):return s.visible)
+	var upper:Sprite2D=visible_moving[0]
+	var lower:Sprite2D=visible_moving[0]
+	for heart:Sprite2D in visible_moving:
+		if heart.global_position.y<upper.global_position.y:upper=heart
+		if heart.global_position.y>lower.global_position.y:lower=heart
+	assert(absf(upper.global_position.x-moving_foot.x)<effect.hero_height*.18)
+	assert(absf(lower.global_position.x-effect.origin.x)<effect.hero_height*.18)
+	assert(lower.global_position.y<=effect.origin.y)
+	await snap("spell-12-6-directional")
+	move_key(KEY_D,false)
+	key(KEY_SHIFT,false)
+	await land()
+	await frames(ceili(.32*hz))
+	assert(effect.kind<0)
 	assert(w.entities.count_live()==count and w._decks.size()==decks and actor.get_parameter("health")==hp)
 	print("PASS ELEMENTAL LEAPS: real five spell takeoffs, three drawn phases tied to actual support, no double jump, unchanged jump physics/entities/terrain, lossless presentation ",hz," ",root.size)
 	quit()
