@@ -458,7 +458,11 @@ func physics_tick(dt: float) -> void:
 				body.world_gravity_multiplier=1.
 			else:
 				body.world_gravity_multiplier=ordinary_gravity if gravity_groups.get(gravity_group(body),false) else 1.
-			if body.world_gravity_multiplier >= 5.0 and body.motion.grounded and body is Body and body.magic_stasis_remaining<=0. and gravity_group(body)!="AFFECTS_OBJECTS":
+			# The compass setting may be changed in STOP, but its physical
+			# knockdown belongs to the body's own advancing clock. Starting
+			# a stagger at zero time locks Luna out of the tool wheel with
+			# no way to resume the Hourglass, even after resetting gravity.
+			if body.world_motion_scale>0.0 and body.world_gravity_multiplier >= 5.0 and body.motion.grounded and body is Body and body.magic_stasis_remaining<=0. and gravity_group(body)!="AFFECTS_OBJECTS":
 				if GravityFall.active(body):
 					GravityFall.prolong(body,GravityFall.RISE + .12)
 				else:
