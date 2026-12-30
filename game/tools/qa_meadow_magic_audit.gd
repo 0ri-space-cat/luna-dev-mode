@@ -43,7 +43,7 @@ func short_spell(slot:int,label:String):
  assert(captured.has(label+"-short"),label)
 func long_spell(slot:int,label:String):
  await settle(slot)
- var p:=cursor_at(Vector2(790,553))
+ var p:=cursor_at(Vector2(830,415) if OS.get_environment("LUNA_MAGIC_HORIZONTAL")=="1" else Vector2(790,553))
  aim(p);key(KEY_SHIFT,true);click(p,true)
  await frames(.48)
  assert(w.fire.channel_active() and w.fire.channel_fx.drawable,str([label,w.fire.channel_active()]))

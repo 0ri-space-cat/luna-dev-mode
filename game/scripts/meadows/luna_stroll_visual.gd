@@ -175,6 +175,8 @@ const AIR_CAST_BANK:=BANK+"interactions/air_cast/"
 var _air_cast_banks:Dictionary={}
 var _air_cast_cels:Dictionary={}
 var _air_cast_eye_atlas:Texture2D
+var _ground_cast_eyes:Dictionary={}
+var _ground_cast_eye_atlas:Texture2D
 var _jump_banks:Dictionary={}
 var _jump_cels:Dictionary={}
 var _jump_closed_cels:Dictionary={}
@@ -276,6 +278,8 @@ func _ready() -> void:
 	_load_nudge_banks()
 	_load_jump_registry()
 	_load_air_cast_registry()
+	var ground_eyes:Variant=JSON.parse_string(FileAccess.get_file_as_string(BANK+"wand/closed-cast-lenses.json"))
+	if ground_eyes is Dictionary:_ground_cast_eyes=ground_eyes
 	show_pose(Vector2.ZERO, 0.0, false, 0.0)
 
 func set_remote_pigment(enabled:bool,hue:float)->void:
@@ -1071,6 +1075,12 @@ func show_cast(heading: StringName, slot: int, elevation: float, allow_air_art:=
 	visual_scale_factor = _pose_scale(heading,"idle",0)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select(clip.get("palette_key",bank),slot if clip.get("palette_per_cel",false) or not clip.has("palette_key") else 0)
+	_clear_lenses()
+	if eyes_closed and _ground_cast_eyes.has(String(heading)):
+		var patch:Dictionary=_ground_cast_eyes[String(heading)][slot]
+		if patch.has("closed_patch"):
+			if _ground_cast_eye_atlas==null:_ground_cast_eye_atlas=load(BANK+"wand/closed-cast-lenses.webp") as Texture2D
+			if _ground_cast_eye_atlas!=null:_apply_special_eye_patch(patch,_ground_cast_eye_atlas)
 	return (tip - foot) * draw_scale
 
 

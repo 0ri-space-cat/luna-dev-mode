@@ -53,6 +53,8 @@ func _test():
 	var seen:Dictionary={}
 	var open_geometry:Dictionary={}
 	var closed_seen:Dictionary={}
+	var ground_seen:Dictionary={}
+	var ground_open:Dictionary={}
 	for closed:bool in [false,true]:
 		key(KEY_V,closed)
 		await frames(.12)
@@ -92,6 +94,18 @@ func _test():
 					assert(cel.material.get_shader_parameter("special_eye_target").is_equal_approx(Vector4(rect[0]/size.x,rect[1]/size.y,(rect[0]+rect[2])/size.x,(rect[1]+rect[3])/size.y)))
 					closed_seen[geometry_key]=true
 				seen[cel.texture.resource_path]=true
+			# All ground variants use their own registered eye art, even when called
+			# from the landing transition. Neither aim nor the source drawing changes.
+			for slot in 4:
+				var tip:Vector2=luna.show_cast(heading,slot,0.,false)
+				var g:Dictionary=luna._ground_cast_eyes[String(heading)][slot]
+				var id:="%s/%d"%[heading,slot]
+				assert(g.has("closed_patch")!=bool(g.get("eye_free",false)))
+				assert(luna.palette.pose_material.get_shader_parameter("special_eye_active")== (closed and g.has("closed_patch")),id)
+				if closed:
+					assert(ground_open[id]==tip,id)
+					if g.has("closed_patch"):ground_seen[id]=true
+				else:ground_open[id]=tip
 			# Genuine held spell while already airborne, then a landing without releasing.
 			aim(p)
 			key(KEY_SHIFT,true)
@@ -105,7 +119,8 @@ func _test():
 			assert(muzzle.distance_to(w.fire.channel_fx.to_global(w.fire.channel_fx.start))<26.,str([muzzle,w.fire.channel_fx.start]))
 			await frames(.31)
 			assert(a.motion.grounded and w.fire.channel_active() and luna.visual_state=="cast" and not luna.source_key.begins_with("interactions/air_cast/"),str([a.motion.grounded,luna.source_key]))
-			assert(not luna.palette.pose_material.get_shader_parameter("special_eye_active"))
+			var landing:Dictionary=luna._ground_cast_eyes[String(luna.direction)][luna.cast_pose_frame]
+			assert(luna.palette.pose_material.get_shader_parameter("special_eye_active")== (closed and landing.has("closed_patch")))
 			click(p,false)
 			key(KEY_SHIFT,false)
 			await frames(.26)
@@ -113,7 +128,7 @@ func _test():
 	key(KEY_V,false)
 	await frames(.12)
 	assert(w.observer.luna_eyes_open and not luna.eyes_closed)
-	assert(closed_seen.size()==20)
+	assert(closed_seen.size()==20 and ground_seen.size()==20 and ground_open.size()==32)
 	assert(seen.size()==32)
 	# Only the normal spell pathway opts in, hidden/self/nudge casts keep their own poses.
 	tap(KEY_SPACE)
