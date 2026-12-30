@@ -14,6 +14,7 @@ var verts := PackedVector3Array()
 var idx := PackedInt32Array()
 var colors := PackedColorArray()
 var uv := PackedVector2Array()
+var contour := PackedVector2Array()
 var ids := PackedInt32Array()
 var weights := PackedFloat32Array()
 var lock_ranges:Array[Vector2]=[]
@@ -72,6 +73,7 @@ func build(parent):
 	make_wand()
 	for j in verts.size():
 		uv.append(Vector2(.86,.8))
+		contour.append(Vector2.ZERO)
 	finish("Wand",null)
 
 func bind(a:String,b:String="",t:float=0.):
@@ -193,6 +195,7 @@ func read_group(part:String,buf:PackedByteArray):
 		var first_index = idx.size()
 		var short_side = "L" if buf.decode_s16(i)<0 else "R"
 		var look = Vector2(1.,1.)
+		var overlap:=0.
 		# Ink is deliberately assigned to major shapes, not every
 		# intersecting piece of sculpt. Tiny seams, bands, decorations,
 		# lace and individual curl overlaps are defined by color alone.
@@ -217,6 +220,26 @@ func read_group(part:String,buf:PackedByteArray):
 			look=Vector2(.92,.74) if group_index in [4,7,11,16,17] else Vector2(0.,.32)
 			if group_index in [16,17]:look.x=.50
 			if group_index in [13,15]:look.x=.25
+		# Selectively bring the ink closer on major overlaps. This is
+		# the same single hull, not a second line laid over the silhouette.
+		# Face details, laces, embroidery and overlapping hair tips keep
+		# the cleaner deep/no-ink settings from the approved iteration.
+		if part=="hair" and group_index in [0,1,2,3,4,5,7,9,10]:
+			overlap=.72
+			look.x=.66
+		elif part=="locks" and group_index in [10,11]:
+			overlap=.50
+		elif part.begins_with("arm") and group_index==2:
+			overlap=.80
+			look.x=.83
+		elif part=="body" and group_index in [11,18,19]:
+			overlap=.78
+			look.x=.58 if group_index!=11 else .78
+		elif part=="body" and group_index==7:
+			overlap=.44
+		elif part=="hat" and nv==252:
+			look.x=.32
+			overlap=.66
 		# Keep source colours as binding IDs. Only the displayed paint changes.
 		var swatch = color.to_html(false)
 		var ink = color
@@ -304,6 +327,7 @@ func read_group(part:String,buf:PackedByteArray):
 			verts.append(v)
 			colors.append(ink)
 			uv.append(look)
+			contour.append(Vector2(overlap,0.))
 			if part.begins_with("boot"):
 				# Sock follows shin, cuff cross-fades to the rigid shoe.
 				bind("Foot"+side,"Shin"+side,smoothstep(.222,.315,v.y))
@@ -361,6 +385,7 @@ func soften_crown(first:int,first_index:int):
 				verts.append(center+offset.limit_length(.026)*.27)
 				colors.append(colors[a])
 				uv.append(uv[a])
+				contour.append(contour[a])
 				bind_blend(a,b,.5)
 			points.append(mid[key])
 		for j in 3:
@@ -383,6 +408,7 @@ func leg(side:String):
 			verts.append(Vector3(x+radius*cos(theta),y,z+radius*sin(theta)))
 			colors.append(Color("ffcfb4",0.0))
 			uv.append(Vector2(.91,.42))
+			contour.append(Vector2.ZERO)
 			bind("Thigh"+side,"Shin"+side,1.-smoothstep(KNEE-.067,KNEE+.067,y))
 			if j:
 				var a = j*N+k
@@ -430,6 +456,7 @@ func finish(label:String,skin:Skin):
 	data[Mesh.ARRAY_NORMAL] = normals
 	data[Mesh.ARRAY_COLOR] = colors
 	data[Mesh.ARRAY_TEX_UV] = uv
+	data[Mesh.ARRAY_TEX_UV2] = contour
 	data[Mesh.ARRAY_INDEX] = idx
 	if skin:
 		data[Mesh.ARRAY_BONES] = ids
@@ -448,6 +475,7 @@ func finish(label:String,skin:Skin):
 	colors = PackedColorArray()
 	idx = PackedInt32Array()
 	uv = PackedVector2Array()
+	contour = PackedVector2Array()
 	weights = PackedFloat32Array()
 	ids = PackedInt32Array()
 

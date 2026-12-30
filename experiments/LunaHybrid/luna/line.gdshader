@@ -8,10 +8,10 @@ void vertex(){
 	float pixels = clamp(pixels_per_m * .020,1.85,3.4);
 	pos.xy += n.xy * (pixels / pixels_per_m) * UV.x * stroke;
 	// Larger depth offset keeps intersection seams behind the painted forms.
-	pos.z -= (.052+.025*(1.-UV.x));
+	pos.z -= mix(.052+.025*(1.-UV.x), .012+.012*(1.-UV.x), UV2.x);
 	POSITION = PROJECTION_MATRIX*pos;
 }
 void fragment(){
 	if(UV.x<.025){discard;}
-	ALBEDO = vec3(.17,.088,.207);
+	ALBEDO = mix(vec3(.17,.088,.207),vec3(.245,.128,.255),UV2.x*.62);
 }

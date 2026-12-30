@@ -55,8 +55,22 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 	var swing = sin(a)
 	# The older half-size stride made six tiny identical footfalls per
 	# second. A lower, breathing pelvis gives room for real long steps.
-	var bob = lerpf(-.068-.026*cos(2.*a+.32),-.092+.042*cos(2.*a-.69),run)
+	var bob = lerpf(-.021-.012*cos(2.*a+.32),-.047+.025*cos(2.*a-.69),run)
 	var pelvis = Vector3(.026*swing*amount*(1.-air),Model.PELVIS+amount*bob*(1.-air)-.025*air,.018*amount*sin(a*2.+.35)*(1.-air))
+	# Preserve the real stance anchor and straighten the leg instead
+	# of crouching throughout the entire cycle. Lower the hips only as
+	# far as the furthest reachable ankle requires at this instant.
+	if not feet.is_empty() and air<.24:
+		var allowed:=float(pelvis.y)
+		for s:int in [-1,1]:
+			var suffix: String="L" if s<0 else "R"
+			if not feet.has(suffix):continue
+			var foot:Vector3=feet[suffix].goal
+			var horizontal:=Vector2(foot.x-(pelvis.x+Model.HALF_WIDTH*s),foot.z-pelvis.z)
+			var reach:=float(L1+L2)-.009
+			var cap:=foot.y+sqrt(maxf(.04,reach*reach-horizontal.length_squared()))
+			allowed=minf(allowed,cap)
+		pelvis.y=lerpf(allowed,pelvis.y,smoothstep(.04,.24,air))
 	rig.set_bone_pose_position(joints.Pelvis,pelvis)
 	var breath = .008*sin(2.4*time)*(1.-amount)
 	rig.set_bone_pose_position(joints.Spine,Vector3.UP*(1.04-Model.PELVIS+breath))
@@ -119,10 +133,10 @@ func stride(p:float,run:=0.)->Vector3:
 	var step:=lerpf(STEP,Gait.RUN_STEP,run)
 	var cycle:=step/(1.-swing_time)
 	if p>=swing_time:
-		return Vector3(0,0,step*.5-(p-swing_time)*cycle)
+		return Vector3(0,0,step*.46-(p-swing_time)*cycle)
 	var u = p/swing_time
 	var envelope = pow(sin(PI*u),2.)
-	var z = step*(smoothstep(0.,1.,u)-.5)-cycle*swing_time*u*(1.-u)*(1.-2.*u)
+	var z = step*(smoothstep(0.,1.,u)-.54)-cycle*swing_time*u*(1.-u)*(1.-2.*u)
 	return Vector3(envelope*(.115+.365*cos(PI*u)),envelope*(.139+.095*run),z)
 
 func solve(side:String,hip:Vector3,goal:Vector3,toe:float):

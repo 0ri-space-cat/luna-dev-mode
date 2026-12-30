@@ -5,12 +5,12 @@ extends RefCounted
 const PELVIS:=.895
 const ANKLE:=.191
 const HALF_WIDTH:=.121
-const WALK_STEP:=.56
-const RUN_STEP:=.62
-const WALK_SWING:=.40
-const RUN_SWING:=.58
-const WALK_LIFT:=.13
-const RUN_LIFT:=.21
+const WALK_STEP:=.49
+const RUN_STEP:=.57
+const WALK_SWING:=.47
+const RUN_SWING:=.61
+const WALK_LIFT:=.105
+const RUN_LIFT:=.19
 var actor:Node3D
 var feet:Dictionary={}
 var initialized:=false
@@ -56,7 +56,7 @@ func _step_end(side:int,velocity:Vector3,phase:float,run:float)->Vector3:
 	var future_distance:=cycle(run)*scale*remaining
 	# At the end of swing half of the next stance remains ahead of the
 	# hips. Predict along the actual travel direction, not the painted yaw.
-	return root+lateral+Vector3.UP*(ANKLE*scale)+step_axis*(future_distance+stride*.5)*clampf(v.length()/.7,0.,1.)
+	return root+lateral+Vector3.UP*(ANKLE*scale)+step_axis*(future_distance+stride*.46)*clampf(v.length()/.7,0.,1.)
 
 func _start_forced(state:Dictionary,end:Vector3,duration:float):
 	state.forced=true
