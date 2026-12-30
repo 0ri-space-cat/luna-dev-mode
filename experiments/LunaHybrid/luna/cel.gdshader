@@ -6,6 +6,7 @@ varying vec3 base;
 varying float fabric;
 uniform vec4 fabric_tint : source_color = vec4(.57,.30,.76,1.);
 uniform float recolor_strength = 0.0;
+uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
 void vertex() {
 	world_n = MODEL_NORMAL_MATRIX * NORMAL;
 	base = COLOR.rgb;
@@ -23,5 +24,10 @@ void fragment() {
 	vec3 shade = mix(local_base * vec3(.64,.55,.72)+vec3(.019,.006,.020),local_base,half_light);
 	shade = mix(shade,local_base*vec3(1.03,1.025,1.04)+vec3(.008,.006,.01),sunlight);
 	// No glossy camera-dependent highlight: a clean drawn shade family.
-	ALBEDO = mix(local_base,shade,UV.y);
+	vec3 painted = mix(local_base,shade,UV.y);
+	// A narrow geometric edge band, on the inside of the sleeve only.
+	// Use a view-facing normal so the line follows the real posed surface,
+	// not fixed front/back strokes that appear through the arm.
+	float seam = smoothstep(.19,.62,UV2.y) * (1.-smoothstep(.12,.31,abs(normalize(NORMAL).z)));
+	ALBEDO = mix(painted, vec3(.225,.105,.254), seam*sleeve_detail*.82);
 }

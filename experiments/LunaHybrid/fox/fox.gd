@@ -18,6 +18,21 @@ var wave_active:=false
 var last_fur:=ORIGINAL_COAT
 var last_strength:=0.
 var target_fur:=ORIGINAL_COAT
+const FACE_VARIANTS:=["Original","Ласковая","Пуговки","Довольная","Любопытная","Озорная"]
+var face_variant:=0
+var face_bank:Node3D
+# Timestamp-driven, independently staggered lid animation, not dependent on
+# render FPS. Every mesh of a face is constructed once, then shown/hidden.
+var blink_stage:=0
+var blink_start:=0.
+var blink_end:=0.
+var blink_last_time:=-1.
+var blink_next_time:=0.
+var blink_close_time:=.10
+var blink_dwell_time:=.055
+var blink_open_time:=.115
+var blink_rng:=RandomNumberGenerator.new()
+
 
 func _init()->void:
  add_child(model)
@@ -25,6 +40,7 @@ func _init()->void:
  model.scale=Vector3.ONE*DISPLAY_SCALE
  sculpt.fox(model)
  head=model.get_node("Head")
+ face_bank=head.get_node("Face0")
  tail=model.get_node("Tail")
  torso=model.get_node("Torso")
  for s in [-1,1]:
@@ -33,6 +49,8 @@ func _init()->void:
    paws.append(paw)
    paw_rest.append(paw.position)
  prev_angle=rotation.y
+ blink_rng.seed=abs(get_instance_id()*991+101)
+ set_face_variant(2)
  pose(0.,0.,0.)
 
 func _notification(what:int)->void:
@@ -71,6 +89,48 @@ func set_color_wave(from_color:Color,to_color:Color,progress:float)->void:
  sculpt.paint.set_shader_parameter("recolor_strength",to_strength)
  sculpt.paint.set_shader_parameter("wave",clampf(progress,0.,1.))
  if progress>=1.:set_fur_color(to_color,to_strength)
+
+func set_face_variant(value:int)->void:
+ var index:=clampi(value,0,FACE_VARIANTS.size()-1)
+ if is_instance_valid(face_bank):face_bank.visible=false
+ var name_key:="Face%d"%index
+ if not head.has_node(name_key):sculpt.create_face(head,index)
+ face_bank=head.get_node(name_key)
+ face_bank.visible=true
+ face_variant=index
+ _show_blink_stage(blink_stage)
+
+func _show_blink_stage(value:int)->void:
+ for i in 6:
+  face_bank.get_node("Gaze%d"%i).visible=i==value
+
+func _schedule_blink(time:float)->void:
+ blink_next_time=time+blink_rng.randf_range(2.8,5.25)
+ blink_close_time=blink_rng.randf_range(.085,.108)
+ blink_dwell_time=blink_rng.randf_range(.052,.073)
+ blink_open_time=blink_rng.randf_range(.105,.135)
+ blink_start=blink_next_time
+ blink_end=blink_start+blink_close_time+blink_dwell_time+blink_open_time
+
+func _advance_blink(time:float)->void:
+ if blink_last_time<0. or time<blink_last_time-.01:
+  _schedule_blink(time)
+ blink_last_time=time
+ if time>=blink_end:
+  _schedule_blink(time)
+ var closure:=0.
+ var elapsed:=time-blink_start
+ if elapsed>=0.:
+  if elapsed<blink_close_time:
+   closure=smoothstep(0.,blink_close_time,elapsed)
+  elif elapsed<blink_close_time+blink_dwell_time:
+   closure=1.
+  else:
+   closure=1.-smoothstep(0.,blink_open_time,elapsed-blink_close_time-blink_dwell_time)
+ var stage:=clampi(roundi(closure*5.),0,5)
+ if stage!=blink_stage:
+  blink_stage=stage
+  _show_blink_stage(blink_stage)
 
 func reset_motion()->void:
  current_phase=0.;current_amount=0.;turn_speed=0.;prev_angle=rotation.y
@@ -119,10 +179,7 @@ func pose(phase:float,amount:float,time:float,run:float=0.,air:float=0.,rising:f
  var look:float=(smoothstep(3.84,4.54,look_cycle)-smoothstep(5.35,6.17,look_cycle))*(1.-a)
  head.rotation=Vector3(-.09+.026*sin(time*3.)+.07*a*sin(phase+PI*.5)-.08*rising*airborne,.12*look-.037*turn_speed+.028*sin(time*2.4),.026*sin(time*2.)+.07*look+.022*turn_speed)
  head.position.y=1.063+bob+breath+.012*a*cos(phase*2.)
- var blink_cycle:=fposmod(time+1.66,4.12)
- var blink_pos:=maxf(0.,1.-absf(blink_cycle-3.98)/.13)
- var blink_idx:=clampi(roundi(blink_pos*5.),0,5)
- for i in 6:head.get_child(i).visible=i==blink_idx
+ _advance_blink(time)
  tail.rotation=Vector3(.048*sin(time*4.)+.11*a*sin(phase),-.10+.14*sin(time*2.8)-turn_speed*.052,.055*sin(time*2.3)+.036*a*cos(phase))
  tail.position.y=.446+bob
  var tail_rig:Skeleton3D=tail.get_node("TailRig")

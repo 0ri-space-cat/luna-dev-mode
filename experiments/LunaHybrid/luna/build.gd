@@ -327,7 +327,13 @@ func read_group(part:String,buf:PackedByteArray):
 			verts.append(v)
 			colors.append(ink)
 			uv.append(look)
-			contour.append(Vector2(overlap,0.))
+			# One local ink mask, confined to the inward-facing portion of
+			# the purple sleeve. Feather at the cuff/shoulder and towards the
+			# outer sleeve; never change the silhouette or other body parts.
+			var sleeve_inner:=0.
+			if part.begins_with("arm") and group_index==2:
+				sleeve_inner=(1.-smoothstep(.205,.275,absf(v.x)))*smoothstep(.987,1.038,v.y)*(1.-smoothstep(1.38,1.448,v.y))
+			contour.append(Vector2(overlap,sleeve_inner))
 			if part.begins_with("boot"):
 				# Sock follows shin, cuff cross-fades to the rigid shoe.
 				bind("Foot"+side,"Shin"+side,smoothstep(.222,.315,v.y))

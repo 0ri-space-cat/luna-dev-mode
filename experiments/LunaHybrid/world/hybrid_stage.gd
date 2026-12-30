@@ -1,6 +1,7 @@
 extends Node3D
 ## One continuous author-approved illustration, with an independent, bounded
 ## 3D playable meadow. No duplicate art polygons placed in front of actors.
+const CEL_ADAPTATION_3:=preload("res://art/meadow-cel-adaptation-3.png")
 const CEL_ADAPTATION_2:=preload("res://art/meadow-cel-adaptation-2.png")
 const CEL_ADAPTATION:=preload("res://art/meadow-cel-adaptation.png")
 const SOURCE:=preload("res://art/meadow.webp")
@@ -247,9 +248,9 @@ func set_adapted_art(enabled:bool):
 	set_art_variant(1 if enabled else 0)
 
 func set_art_variant(index:int):
-	art_variant=posmod(index,3)
+	art_variant=posmod(index,4)
 	adapted_art=art_variant!=0
-	alternative_material.albedo_texture=CEL_ADAPTATION_2 if art_variant==2 else CEL_ADAPTATION
+	alternative_material.albedo_texture=[CEL_ADAPTATION,CEL_ADAPTATION,CEL_ADAPTATION_2,CEL_ADAPTATION_3][art_variant]
 	_update_art_visibility()
 
 func cycle_art():

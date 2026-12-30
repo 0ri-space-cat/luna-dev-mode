@@ -25,6 +25,10 @@ func _test():
 	await frames(24)
 	var shapes:Array[RID]=[]
 	for body:StaticBody3D in w.stage.collision_bodies:shapes.append(body.get_rid())
+	assert(w.stage.art_variant==3 and w.stage.alternative_plate.visible and not w.shadow.visible)
+	await shot("00-new-default")
+	tap(KEY_F9);await frames(3)
+	assert(w.stage.art_variant==0)
 	await shot("00-original")
 	tap(KEY_F9);await frames(15)
 	assert(w.stage.adapted_art and w.stage.alternative_plate.visible and not w.stage.get_node("OriginalMeadow").visible)
@@ -32,6 +36,37 @@ func _test():
 	tap(KEY_F9);await frames(3)
 	assert(w.stage.art_variant==2 and w.stage.alternative_plate.visible)
 	await shot("01b-adapted-2")
+	tap(KEY_F9);await frames(3)
+	assert(w.stage.art_variant==3 and w.stage.alternative_plate.visible and not w.shadow.visible)
+	await shot("01c-adapted-3")
+	var base_face:int=w.gameplay.fox_face_variant
+	var fox:RigidBody3D=w.gameplay.foxes.values()[0]
+	var face_order:=[0,1,2,4,5]
+	for i in face_order.size():
+		tap(KEY_F11);await frames(2)
+		assert(fox.model.face_variant==face_order[posmod(face_order.find(base_face)+i+1,face_order.size())])
+		if fox.model.face_variant>0:await shot("01c-face-%d"%fox.model.face_variant)
+	assert(fox.model.face_variant==base_face)
+	# Automatic blink of the real physics-driven animal, no QA forcing.
+	fox.record.set_parameter("behavior_mode","IDLE")
+	fox.record.set_parameter("ai_enabled",false)
+	var closed:=false
+	var reopened:=false
+	for i in 185:
+		await physics_frame
+		assert(fox.model.face_variant==2)
+		if fox.model.blink_stage==5 and not closed:
+			closed=true
+			await shot("01e-blink-closed")
+		if closed and fox.model.blink_stage==0:
+			reopened=true
+			await shot("01f-blink-open");break
+	assert(closed and reopened)
+	tap(KEY_F10);await frames(3)
+	assert(w.contact_shadows_enabled and w.shadow.visible and w.fox_shadows.size()==1)
+	await shot("01d-contact-shadows")
+	tap(KEY_F10);await frames(3)
+	assert(not w.shadow.visible and not w.fox_shadows.values()[0].visible)
 	# Point selected independently for each accessible side of the art.
 	for px:Vector2 in [Vector2(268,302),Vector2(1072,303),Vector2(546,175),Vector2(385,630)]:
 		var p:Vector3=w.stage.ground_point(px)

@@ -20,6 +20,7 @@ var world:Node3D
 var hud:CanvasLayer
 var foxes:Dictionary={}
 var serial:=0
+var fox_face_variant:=2
 var active_tool:="wand"
 var spell:=0
 var mana:=100.
@@ -97,8 +98,15 @@ func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue
 		return null
 	body.paint_color=paint;body.remote_hue=hue
 	if hue>=0.:body.model.set_fur_color(paint)
+	body.model.set_face_variant(fox_face_variant)
 	foxes[id]=body
 	return body
+func cycle_fox_face():
+	var order:=[0,1,2,4,5]
+	fox_face_variant=order[posmod(order.find(fox_face_variant)+1,order.size())]
+	for body in foxes.values():
+		if is_instance_valid(body):body.model.set_face_variant(fox_face_variant)
+
 func floor_point(at:Vector3)->Vector3:
 	# Bounded real stage only, never pick the original artwork plane.
 	if not at.is_finite():return Vector3.INF
