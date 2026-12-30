@@ -121,6 +121,10 @@ func _test():
 	for child:Node in w.editor._detached_reaction.get_children():
 		if child is Label:texts.append(child.text)
 	assert("МИЯ" in texts and Registry.DELETE_LINES.miya in texts)
+	var actual_stern:=false
+	for child:Node in w.editor._detached_reaction.get_children():
+		if child is TextureRect and child.texture!=null and child.texture.resource_path.ends_with("/miya/03-stern.webp"):actual_stern=true
+	assert(actual_stern,"Miya actual authored stern portrait")
 	open_editor(miya)
 	footer_action("Копировать")
 	var copy_id:=Registry.copy_id("miya",1)

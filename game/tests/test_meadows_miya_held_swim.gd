@@ -1,6 +1,6 @@
 extends SceneTree
 # Imported illustrated swimming in the real F6 deep basin. Fixture
-# injects an incomplete artwork adapter only; public profile stays gated.
+# uses the isolated artwork adapter; public profile stays gated.
 const Session=preload("res://scenes/meadows/meadow_session.tscn")
 const Travel=preload("res://scripts/meadows/meadow_travel.gd")
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -113,9 +113,9 @@ func _test():
 	w.set_test_input(Vector2.RIGHT)
 	key(KEY_V,true)
 	await frames(.25)
-	if in_swim(actor) and w.moon.visual_state=="swim":
-		assert(not w.observer.luna_eyes_open and not visual._last_displayed.has("lens_patch"))
-		assert(w.moon.has_hand_grip() and w._equipped_art.visible)
+	assert(in_swim(actor) and w.moon.visual_state=="swim","V must be exercised during the real swim")
+	assert(not w.observer.luna_eyes_open and visual._last_displayed.has("lens_patch"))
+	assert(w.moon.has_hand_grip() and w._equipped_art.visible)
 	key(KEY_V,false)
 	await frames(.05)
 	assert(w.observer.luna_eyes_open)
@@ -143,7 +143,7 @@ func _test():
 			assert(npc_art._sprite.texture.resource_path.contains("/miya/swim/") and not npc_art.registered_grip().is_finite())
 			break
 	assert(npc_wet,str(Route.at(npc)))
-	# No active incomplete profile is saved. The normal player key and
+	# No active isolated profile is saved. The normal player key and
 	# actual named aquatic state roundtrip through the ordinary profile.
 	w.player_profile.active="LUNA";assert(w.moon.configure_profile("LUNA"))
 	var npcid:String=npc.entity_id
