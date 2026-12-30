@@ -110,6 +110,13 @@ func configure(key:String)->bool:
 		for frame:Variant in view.walk:
 			if not _frame_valid(frame):return false
 	_hero=bank.duplicate(true)
+	# Prepare only the ordinary idle/walk atlas files of this active hero
+	# while the body/profile is being configured. Action banks remain lazy;
+	# idle/walk changes must not load a large new atlas in a physics tick.
+	# ResourceLoader shares the same immutable texture across live clones.
+	for face:StringName in OWN_FACES:
+		var view:Dictionary=_hero.views[String(face)]
+		for frame:Dictionary in [view.idle]+view.walk:_atlas(frame.file)
 	var motion:=Bank.motion_document(hero_key)
 	_air_bank=Bank.motion_group(hero_key,motion,"air")
 	_run_bank=Bank.motion_group(hero_key,motion,"run")

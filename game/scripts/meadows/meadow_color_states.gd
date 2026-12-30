@@ -92,6 +92,16 @@ static func _display_hue(current:Dictionary)->float:
 	if current.has("static"):return float(current.static.hue)
 	return -1.
 
+# Static recipe pigment is presented on the recipe edit; it has no clock.
+# Check live recipe contents, not a cached classification, so a newly added
+# rainbow or a removed rainbow with a pending phase is observed immediately.
+static func needs_tick(body:Node)->bool:
+	if body.has_meta(META):return true
+	if body.record.category not in ["food","drink"]:return false
+	for e in body.food_effects:
+		if e.get("id")=="RAINBOW":return true
+	return false
+
 static func tick(world:Node,body:Node,elapsed:float)->void:
 	var current:=state(body)
 	var item:=_item_color(body)

@@ -22,9 +22,10 @@ func key(code:Key,down:bool)->void:
 func press(code:Key)->void:
 	key(code,true)
 	key(code,false)
-func aim(p:Vector2)->void:
+func aim(p:Vector2,held_left:=false)->void:
 	var e:=InputEventMouseMotion.new()
 	e.position=p
+	if held_left:e.button_mask=MOUSE_BUTTON_MASK_LEFT
 	w._input(e)
 func mouse(p:Vector2,down:bool)->void:
 	var e:=InputEventMouseButton.new()
@@ -121,9 +122,15 @@ func _test():
 	var index:int=w.backpack.items.find("")
 	assert(index>=0 and w.hud.bag_open)
 	var p:=art.get_global_transform_with_canvas().origin
-	mouse(p,true)
 	var dest:Vector2=w.hud.slot_visual_rect(index).get_center()
+	# A lost button cancels the real drag. The actual held pointer must
+	# advertise LEFT, just as a physical mouse/trackpad event does.
+	mouse(p,true)
 	aim(dest)
+	mouse(dest,false)
+	assert(not donut.stowed and slot_for("QA_RAINBOW")==-1 and w._drag_id.is_empty())
+	mouse(p,true)
+	aim(dest,true)
 	mouse(dest,false)
 	assert(donut.stowed and slot_for("QA_RAINBOW")==index)
 	select_slot("QA_RAINBOW")

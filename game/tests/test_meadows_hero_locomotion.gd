@@ -53,6 +53,14 @@ func _test():
 	var unique:Dictionary={}
 	for h in names:
 		assert(v.configure(h),h)
+		var expected_files:Dictionary={}
+		for own_face:StringName in Hero.OWN_FACES:
+			var view:Dictionary=v._hero.views[String(own_face)]
+			for cell:Dictionary in [view.idle]+view.walk:expected_files[cell.file]=true
+		assert(v._atlases.size()==expected_files.size())
+		for path:String in expected_files:
+			assert(v._atlases.has(path) and v._atlases[path].resource_path==Hero.ROOT+path)
+
 		for dir in Hero.FACES:
 			var angle:=Hero.FACES.find(dir)*PI/4.
 			var movement:=Vector2.from_angle(angle)

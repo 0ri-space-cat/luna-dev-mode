@@ -5,11 +5,12 @@ extends RefCounted
 var _entries: Dictionary = {}
 const MAX_TOMBSTONES := 128
 var _tombstones: Dictionary = {}
-# F6 opts into a stable sorted registry order. Only the keys are cached;
-# every reader still resolves its weak reference, even within the same
-# frame. Direct free, retirement and reparenting cannot expose stale bodies.
+# F6 opts into a stable sorted registry order. Cache the ordered weak
+# references with their keys, never resolved nodes. Every reader still
+# resolves and validates every reference; no frame lease for a stale body.
 var cache_sorted_ids:=false
 var _sorted_ids:Array[String]=[]
+var _sorted_refs:Array[WeakRef]=[]
 var _order_dirty:=true
 
 func _invalidate_live_ids()->void:
@@ -22,11 +23,23 @@ func _ordered_keys()->Array[String]:
 	keys.sort()
 	if cache_sorted_ids:
 		_sorted_ids=keys
+		_sorted_refs.clear()
+		for identity:String in keys:_sorted_refs.append(_entries[identity]["ref"])
 		_order_dirty=false
 	return keys
 
 func live_entities_in_order()->Array[Node]:
 	var result:Array[Node]=[]
+	if cache_sorted_ids:
+		var keys:=_ordered_keys()
+		for i in keys.size():
+			var live:Object=_sorted_refs[i].get_ref()
+			if is_instance_valid(live):
+				result.append(live as Node)
+			else:
+				_entries.erase(keys[i])
+				_invalidate_live_ids()
+		return result
 	for identity:String in _ordered_keys():
 		var body:=get_entity(identity)
 		if is_instance_valid(body):result.append(body)
@@ -171,6 +184,14 @@ func candidates_2d(origin_id: String, position: Vector2, target_group: String,
 
 func count_live() -> int:
 	var count := 0
+	if cache_sorted_ids:
+		var keys:=_ordered_keys()
+		for i in keys.size():
+			if is_instance_valid(_sorted_refs[i].get_ref()):count+=1
+			else:
+				_entries.erase(keys[i])
+				_invalidate_live_ids()
+		return count
 	for entity_id in _entries.keys():
 		if get_entity(str(entity_id)) != null:
 			count += 1
@@ -180,8 +201,12 @@ func count_live() -> int:
 func list_ids() -> Array[String]:
 	var result:Array[String]=[]
 	if cache_sorted_ids:
-		for identity:String in _ordered_keys():
-			if get_entity(identity)!=null:result.append(identity)
+		var keys:=_ordered_keys()
+		for i in keys.size():
+			if is_instance_valid(_sorted_refs[i].get_ref()):result.append(keys[i])
+			else:
+				_entries.erase(keys[i])
+				_invalidate_live_ids()
 		return result
 	for entity_id in _entries.keys():
 		if get_entity(str(entity_id)) != null:

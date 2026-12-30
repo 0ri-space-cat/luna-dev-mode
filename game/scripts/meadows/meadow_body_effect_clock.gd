@@ -5,6 +5,27 @@ const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Colors=preload("res://scripts/meadows/meadow_color_states.gd")
 const Thermal=preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 
+const Ashes=preload("res://scripts/meadows/meadow_from_ashes.gd")
+const Regeneration=preload("res://scripts/meadows/meadow_regeneration.gd")
+
+# A proven no-op pass for ordinary consumables, not a sleep/visibility rule.
+# Re-read live state each native tick: a new potion, temperature, charge,
+# rainbow recipe, or restored metadata immediately re-enters the usual path.
+# Food/drink cannot be compatible regeneration recipients; a residual phase
+# still goes through the normal cleanup. Every body keeps all physics clocks.
+static func idle_consumable(world:Node,body:Body)->bool:
+	return body.record.category in ["food","drink"] \
+		and body.thermal_state.is_empty() and body.electric_charge.is_empty() \
+		and body.life_suspended_remaining<=0. and body.tempo_remaining==0. and body.consumable_glow_remaining==0. \
+		and body.energy_remaining==0. and body.sink_remaining<=0. and not body.ghost_phased \
+		and body.root_remaining==0. and body.magnet_remaining==0. and body.angel_remaining==0. \
+		and body.alchemy_regen_remaining<=0. and body.consumable_flight_remaining==0. and body.jet_remaining==0. \
+		and body.glide_remaining==0. and body.stone_remaining==0. and body.alchemy_disposition.is_empty() \
+		and body.titan_remaining<=0. and body.potion_size_mode.is_empty() \
+		and not Colors.needs_tick(body) and not body.has_meta(Ashes.VISUAL) and not body.has_meta(Ashes.SPENT) \
+		and not body.has_meta(Regeneration.PHASE) and not world.module_runtime.self_duplicate.groups.has(body.entity_id)
+
+
 static func tick(world:Node,dt:float)->void:
 	if not world.pause_world.mode.is_empty():return
 	var world_delta:float=world.world_clock.sim_delta(dt)
@@ -12,6 +33,7 @@ static func tick(world:Node,dt:float)->void:
 	for candidate:Node in world.entities.live_entities_in_order():
 		var body:=candidate as Body
 		if not is_instance_valid(body) or body.stowed or body.magic_stasis_remaining>0.0 or body.has_meta(&"temporal_discrete"):continue
+		if idle_consumable(world,body):continue
 		var clock:float=luna_delta if body==world.actor else world_delta
 		var elapsed:=clock*body.local_time_scale()
 		if elapsed<=0.0:continue

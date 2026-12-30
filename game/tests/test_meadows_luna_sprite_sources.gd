@@ -15,6 +15,12 @@ func _test() -> void:
 	meadow.set_test_input(Vector2.ZERO)
 	await physics_frame
 	var luna = meadow.moon
+	# The first user movement should not synchronously unpack a new
+	# ground sheet; every permitted frame is ready before input.
+	assert(luna._cache.size()==56,str(luna._cache.size()))
+	for bank_key:String in luna._cache:
+		assert(not bank_key.begins_with("empty/run/south_east/") and not bank_key.begins_with("empty/run/south_west/"))
+
 	# A fresh walk starts on a passing foot. Turning just after a full
 	# stride must keep the contact cel, including across the sprint bank.
 	luna.show_pose(Vector2.ZERO,0.,false,0.)

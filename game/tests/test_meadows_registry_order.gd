@@ -27,6 +27,25 @@ func _test():
 	assert(r.register_entity("A",b,"LUNA") and r.list_ids()==["A","Z"] and not r.was_deleted("A"))
 	r.unregister_entity("Z")
 	assert(r.list_ids()==["A"] and r.live_entities_in_order()==[b])
+
+	# Each cached reader independently revalidates weak references. A direct
+	# free must be pruned even if list_ids() was not called first.
+	var d:=Node2D.new()
+	root.add_child(d)
+	assert(r.register_entity("D",d,"FOX") and r.live_entities_in_order()==[b,d])
+	d.free()
+	assert(r.live_entities_in_order()==[b] and r.list_ids()==["A"])
+	var replacement:=Node2D.new()
+	root.add_child(replacement)
+	assert(r.register_entity("D",replacement,"FOX") and r.live_entities_in_order()==[b,replacement])
+	replacement.free()
+	assert(r.count_live()==1 and r.live_entities_in_order()==[b])
+	# With no cached traversal F5/Adventure keeps its established behaviour.
+	r.cache_sorted_ids=false
+	assert(r.list_ids()==["A"] and r.live_entities_in_order()==[b])
+	r.cache_sorted_ids=true
+	assert(r.list_ids()==["A"] and r.live_entities_in_order()==[b])
+
 	print("PASS F6 REGISTRY ORDER: stable sorted lookup, copy isolation, direct free, retirement, re-registration")
 	a.queue_free()
 	b.queue_free()

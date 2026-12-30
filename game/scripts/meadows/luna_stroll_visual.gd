@@ -140,6 +140,11 @@ var _idle: Dictionary = {}
 var _scale_calibration: Dictionary = {}
 var visual_scale_factor := 1.0
 var flip_empty_motion_x := false
+# Only the small, approved ordinary ground banks are shared. They are
+# immutable draw resources, not per-player pose/physics/material state.
+# Resource generation is paid once on scene load, not on the first step
+# in each direction or again after a staged save/rewind.
+static var _common_ground_cels:Dictionary={}
 var _cache: Dictionary = {}
 var _cel: Texture2D
 var _anchor := Vector2.ZERO
@@ -275,6 +280,7 @@ func _ready() -> void:
 		_scale_calibration = sizes
 	for key in doc.get("idle", {}).get("files", {}):
 		_idle[key] = load(BANK + str(doc["idle"]["files"][key]))
+	_warm_ground_cels()
 	_load_nudge_banks()
 	_load_jump_registry()
 	_load_air_cast_registry()
@@ -587,6 +593,19 @@ func _registered_scale(clip: Dictionary) -> float:
 
 func _registered_walk(clip: Dictionary) -> bool:
 	return clip.get("registration", "") == "whole_registered_f6"
+
+func _warm_ground_cels()->void:
+	if not _common_ground_cels.is_empty():
+		_cache=_common_ground_cels
+		return
+	for mode:String in ["walk","run"]:
+		for heading:StringName in DIRECTIONS:
+			var key:="empty/"+mode+"/"+String(heading)
+			var clip:=_verified_locomotion(key)
+			if clip.is_empty():continue
+			for i in clip.frames.size():_motion_cel(key,clip,i)
+	_common_ground_cels=_cache
+
 
 func _motion_cel(key: String, clip: Dictionary, slot: int) -> Texture2D:
 	var cache_key := "%s/%d" % [key, slot]
