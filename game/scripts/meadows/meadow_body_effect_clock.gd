@@ -8,14 +8,17 @@ const Thermal=preload("res://scripts/skeleton/thermal_reactions_2d.gd")
 const Ashes=preload("res://scripts/meadows/meadow_from_ashes.gd")
 const Regeneration=preload("res://scripts/meadows/meadow_regeneration.gd")
 
-# A proven no-op pass for ordinary consumables, not a sleep/visibility rule.
-# Re-read live state each native tick: a new potion, temperature, charge,
-# rainbow recipe, or restored metadata immediately re-enters the usual path.
-# Food/drink cannot be compatible regeneration recipients; a residual phase
-# still goes through the normal cleanup. Every body keeps all physics clocks.
+# A proven no-op pass, not a sleep/visibility rule. Re-read live state
+# every native tick: a new potion, temperature, charge, rainbow recipe or
+# restored metadata immediately re-enters the usual path. Regeneration is
+# the only body-clock effect that can start via a module without a timer or
+# metadata, so its live token/instance/temporary grant is the final guard.
+# Food/drink cannot be compatible regeneration recipients.
 static func idle_consumable(world:Node,body:Body)->bool:
-	return body.record.category in ["food","drink"] \
-		and body.thermal_state.is_empty() and body.electric_charge.is_empty() \
+	return body.record.category in ["food","drink"] and idle_body(world,body)
+
+static func idle_body(world:Node,body:Body)->bool:
+	return body.thermal_state.is_empty() and body.electric_charge.is_empty() \
 		and body.life_suspended_remaining<=0. and body.tempo_remaining==0. and body.consumable_glow_remaining==0. \
 		and body.energy_remaining==0. and body.sink_remaining<=0. and not body.ghost_phased \
 		and body.root_remaining==0. and body.magnet_remaining==0. and body.angel_remaining==0. \
@@ -23,7 +26,8 @@ static func idle_consumable(world:Node,body:Body)->bool:
 		and body.glide_remaining==0. and body.stone_remaining==0. and body.alchemy_disposition.is_empty() \
 		and body.titan_remaining<=0. and body.potion_size_mode.is_empty() \
 		and not Colors.needs_tick(body) and not body.has_meta(Ashes.VISUAL) and not body.has_meta(Ashes.SPENT) \
-		and not body.has_meta(Regeneration.PHASE) and not world.module_runtime.self_duplicate.groups.has(body.entity_id)
+		and not body.has_meta(Regeneration.PHASE) and not world.module_runtime.self_duplicate.groups.has(body.entity_id) \
+		and (body.record.category in ["food","drink"] or (body.temporary_ability!=Regeneration.ABILITY and not body.record.has_enabled_ability_instance(Regeneration.ABILITY) and not body.record.lists_ability(Regeneration.ABILITY)))
 
 
 static func tick(world:Node,dt:float)->void:
@@ -33,7 +37,7 @@ static func tick(world:Node,dt:float)->void:
 	for candidate:Node in world.entities.live_entities_in_order():
 		var body:=candidate as Body
 		if not is_instance_valid(body) or body.stowed or body.magic_stasis_remaining>0.0 or body.has_meta(&"temporal_discrete"):continue
-		if idle_consumable(world,body):continue
+		if idle_body(world,body):continue
 		var clock:float=luna_delta if body==world.actor else world_delta
 		var elapsed:=clock*body.local_time_scale()
 		if elapsed<=0.0:continue

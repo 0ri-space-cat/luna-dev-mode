@@ -76,22 +76,42 @@ func _physics_process(dt: float) -> void:
 # possible footprint until the next pass, even through a chain of pushes.
 # Do not use the camera or a cached location ID to cull real collisions.
 func _candidate_pairs(bodies:Array[Body],budget:float)->Array[Vector2i]:
-	var intervals:Array[Dictionary]=[]
-	for i in bodies.size():
+	# Rebuild from live native positions on every pass; a previous solve may
+	# change them. Separate numeric lanes avoid one Dictionary per body and
+	# repeated string-key lookups inside the sort and sweep. Keep full float
+	# precision (PackedFloat64Array, not Vector4) at near-touch boundaries.
+	var count:=bodies.size()
+	var left:=PackedFloat64Array()
+	var right:=PackedFloat64Array()
+	var low:=PackedFloat64Array()
+	var high:=PackedFloat64Array()
+	left.resize(count)
+	right.resize(count)
+	low.resize(count)
+	high.resize(count)
+	var order:Array[int]=[]
+	order.resize(count)
+	for i in count:
 		var body:=bodies[i]
 		var start:Vector2=_starts.get(body,body.position)
 		var extent:=body.group_foot_radius()+start.distance_to(body.position)+budget
-		intervals.append({"index":i,"left":start.x-extent,"right":start.x+extent,
-			"low":start.y-extent,"high":start.y+extent})
-	intervals.sort_custom(func(a,b):return a.left<b.left if a.left!=b.left else a.index<b.index)
+		left[i]=start.x-extent
+		right[i]=start.x+extent
+		low[i]=start.y-extent
+		high[i]=start.y+extent
+		order[i]=i
+	order.sort_custom(func(a:int,b:int):return left[a]<left[b] if left[a]!=left[b] else a<b)
 	var result:Array[Vector2i]=[]
-	for i in intervals.size():
-		var a:=intervals[i]
-		for j in range(i+1,intervals.size()):
-			var b:=intervals[j]
-			if b.left>a.right:break
-			if b.low>a.high or b.high<a.low:continue
-			result.append(Vector2i(mini(a.index,b.index),maxi(a.index,b.index)))
+	for i in count:
+		var a:=order[i]
+		var end:=right[a]
+		var bottom:=low[a]
+		var top:=high[a]
+		for j in range(i+1,count):
+			var b:=order[j]
+			if left[b]>end:break
+			if low[b]>top or high[b]<bottom:continue
+			result.append(Vector2i(mini(a,b),maxi(a,b)))
 	# Preserve the old stable registry order for the actual sequential solver.
 	result.sort_custom(func(a,b):return a.x<b.x if a.x!=b.x else a.y<b.y)
 	return result

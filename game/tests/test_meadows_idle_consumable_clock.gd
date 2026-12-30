@@ -20,23 +20,23 @@ func check_guards(b:Body):
  for key in ["energy_remaining","sink_remaining","root_remaining","magnet_remaining","angel_remaining","alchemy_regen_remaining","consumable_flight_remaining","jet_remaining","glide_remaining","stone_remaining","titan_remaining","life_suspended_remaining","tempo_remaining","consumable_glow_remaining"]:
   assert(float(b.get(key))==0.0,key)
   b.set(key,.25)
-  assert(not Clock.idle_consumable(w,b),key)
+  assert(not Clock.idle_body(w,b),key)
   b.set(key,0.)
  for key in ["thermal_state","electric_charge","alchemy_disposition"]:
   b.set(key,{"probe":true})
-  assert(not Clock.idle_consumable(w,b),key)
+  assert(not Clock.idle_body(w,b),key)
   b.set(key,{})
  b.ghost_phased=true
- assert(not Clock.idle_consumable(w,b))
+ assert(not Clock.idle_body(w,b))
  b.ghost_phased=false
  b.potion_size_mode="GROW"
- assert(not Clock.idle_consumable(w,b))
+ assert(not Clock.idle_body(w,b))
  b.potion_size_mode=""
  for key in [Clock.Ashes.VISUAL,Clock.Ashes.SPENT,Clock.Regeneration.PHASE,Colors.META]:
   b.set_meta(key,{} if key==Colors.META else .25)
-  assert(not Clock.idle_consumable(w,b),str(key))
+  assert(not Clock.idle_body(w,b),str(key))
   b.remove_meta(key)
- assert(Clock.idle_consumable(w,b))
+ assert(Clock.idle_body(w,b))
 func _test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz
@@ -52,8 +52,26 @@ func _test():
  assert(is_instance_valid(donut) and is_instance_valid(drink))
  await frames(.15)
  assert(not Clock.idle_consumable(w,w.actor))
+ var fox:Body=w._fox
+ assert(Clock.idle_body(w,fox) and Clock.idle_body(w,w.actor))
+ check_guards(fox)
+ check_guards(w.actor)
+ # Every representation of a newly granted passive regeneration module
+ # wakes the clock immediately; no edit, transfer or stamp needs to notify it.
+ var original:=fox.record.get_component("ABILITY_SET")
+ var had_component:=fox.record.has_component("ABILITY_SET")
+ for modules in [{"ids":["REGENERATION"]},{"instances":{"QA_IDLE_REGEN":{"ability_id":"REGENERATION","enabled":true,"protected":false}}}]:
+  assert(fox.record.set_component("ABILITY_SET",modules))
+  assert(not Clock.idle_body(w,fox))
+ if had_component:assert(fox.record.set_component("ABILITY_SET",original))
+ else:fox.record.remove_component("ABILITY_SET")
+ assert(Clock.idle_body(w,fox))
+ fox.temporary_ability="REGENERATION"
+ assert(not Clock.idle_body(w,fox))
+ fox.temporary_ability=""
+ assert(Clock.idle_body(w,fox))
  for b:Body in [donut,drink]:
-  assert(Clock.idle_consumable(w,b))
+  assert(Clock.idle_body(w,b))
   check_guards(b)
  # An ordinary item still moves under real impulses even though there
  # is no body-effect clock work. No region/screen or motion is disabled.

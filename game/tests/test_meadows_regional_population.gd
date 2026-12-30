@@ -160,7 +160,19 @@ func compare_native_mask(body:Body):
 	body.walls=original
 	body._update_wall_mask(body.motion.elevation)
 
+# Optional reproducible comparison of actual physical profile rows before,
+# after the complete FORWARD and after REWIND, not a synthetic replay.
+func proof_snapshot(path:String,stage:String)->void:
+	if path.is_empty():return
+	var state:=Profile.make(w)
+	assert(not state.is_empty())
+	var file:=FileAccess.open(path+"_"+stage+".json",FileAccess.WRITE)
+	assert(file!=null)
+	file.store_string(JSON.stringify({"world":state.world,"regeneration":state.regeneration,"clock":w.world_clock.snapshot()}, "",true,true))
+
 func _test():
+	var proof:=OS.get_environment("LUNA_REGIONAL_STATE_PROOF")
+	if not proof.is_empty():seed(123456)
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
@@ -287,6 +299,8 @@ func _test():
 	assert(w.hud.activate_tool("time-button"))
 	w.utility_artifacts.time_direction="FORWARD"
 	w.utility_artifacts.time_forward.qa_disable_episodes=true
+	if not proof.is_empty():w.utility_artifacts.time_forward._rng.seed=234567
+	proof_snapshot(proof,"before")
 	var start_minute:float=w.world_clock.minute_of_day()
 	var forward_start:=Time.get_ticks_msec()
 	for down in [true,false]:
@@ -307,11 +321,13 @@ func _test():
 	print("QA actual FORWARD wall msec: ",Time.get_ticks_msec()-forward_start," pace ",forward_pace)
 	assert(w.world_clock.minute_of_day()-start_minute>=59.)
 	assert(w.entities.list_ids()==ids and not history.selection().is_empty())
+	proof_snapshot(proof,"after")
 	w.utility_artifacts.time_direction="REWIND"
 	assert(w.request_history_jump())
 	await frames(.3)
 	w=current_scene.world
 	assert(w.entities.list_ids()==ids and w.entities.get_entity(CONTACT_FOX).location_id==w.LevelID)
 	assert(w.world_clock.minute_of_day()<1085)
+	proof_snapshot(proof,"rewind")
 	print("PASS F6 regional population: 84 live bodies, contact pairs ",compared,"/",all,", profile bytes ",encoded,", full history bytes ",history_bytes,", ",hz," Hz")
 	quit()
