@@ -706,6 +706,50 @@ func hit(point: Vector2) -> String:
 			if owner_view.magic.slots[i]>=0 and point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
 	return ""
 
+# Same visible hit geometry used for the close-range HUD gesture.
+# No extra targets for decorative diary, empty tool slots or spell icons.
+func hack_contact_rect(id:String)->Rect2:
+	var scale_px:=vital_block_scale()
+	match id:
+		"PORTRAIT":
+			var radius:float=(PORTRAIT_RADIUS+3.)*scale_px
+			return Rect2(PORTRAIT_CENTER*scale_px-Vector2.ONE*radius,Vector2.ONE*radius*2.)
+		"HEALTH","MANA","STAMINA":return Rect2(vital_row_rect(["HEALTH","MANA","STAMINA"].find(id)).position*scale_px,vital_row_rect(["HEALTH","MANA","STAMINA"].find(id)).size*scale_px)
+		"MINIMAP":return map_rect() if map_visible and not blind_map_hidden else Rect2()
+		"CLOCK":return clock_rect()
+		"BACKPACK":return _bag_art.get_global_rect() if is_instance_valid(_bag_art) and _bag_art.visible else Rect2()
+		"WAND_SLOT":
+			var r:=53.*vitals_scale(get_viewport_rect().size)
+			return Rect2(tool_center()-Vector2.ONE*r,Vector2.ONE*r*2.)
+	if bag_open:
+		var slot: int = -1
+		if id.begins_with("BACKPACK_SLOT_") and id.trim_prefix("BACKPACK_SLOT_").is_valid_int():
+			slot=int(id.trim_prefix("BACKPACK_SLOT_"))
+		elif id.begins_with("ITEM_"):slot=items.find(id.trim_prefix("ITEM_"))
+		if slot>=0 and slot<items.size():return slot_visual_rect(slot)
+	return Rect2()
+
+func hack_contact_round(id:String)->bool:return id=="PORTRAIT" or id=="WAND_SLOT"
+
+func draw_hud_contact_outline(id:String,rect:Rect2,phase:float)->void:
+	var k:=vitals_scale(get_viewport_rect().size)
+	var points:=PackedVector2Array()
+	if hack_contact_round(id):
+		for i in 48:points.append(rect.get_center()+Vector2.from_angle(TAU*float(i)/48.)*(rect.size.x*.5+1.5*k))
+	else:
+		var q:=rect.grow(1.5*k)
+		var radius:=minf(12.*k,minf(q.size.x,q.size.y)*.45)
+		var centers:=[q.position+Vector2.ONE*radius,Vector2(q.end.x-radius,q.position.y+radius),q.end-Vector2.ONE*radius,Vector2(q.position.x+radius,q.end.y-radius)]
+		for corner in 4:
+			for step in 13:
+				var angle:=PI+corner*PI*.5+float(step)/12.*PI*.5
+				points.append(centers[corner]+Vector2.from_angle(angle)*radius)
+	var hovered:=hit(owner_view._pointer_for_action())==id
+	for i in points.size():
+		var ink:=Color.from_hsv(fposmod(phase+float(i)/points.size(),1.),.55,1.,.45 if hovered else .30)
+		draw_line(points[i],points[(i+1)%points.size()],ink,maxf(1.,1.65*k),true)
+
+
 func anchor_for(id: String) -> Vector2:
 	match id:
 		"PORTRAIT":return vitals_anchor(PORTRAIT_CENTER)
@@ -1254,6 +1298,10 @@ func _draw() -> void:
 		corners(anchor_for(target),selection_extent(target),Color("#a8f3ff"))
 
 	draw_set_transform(Vector2.ZERO)
+	if not blind_map_hidden:
+		for id:String in owner_view._hud_contact_previews:
+			var rect:Rect2=hack_contact_rect(id)
+			if rect.has_area():draw_hud_contact_outline(id,rect,owner_view._hud_contact_phase)
 	if not owner_view._consume_offer.is_empty():
 		var rect:Rect2=owner_view._consume_offer.rect
 		var k:=vitals_scale(get_viewport_rect().size)

@@ -2156,6 +2156,7 @@ func _process(dt: float) -> void:
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),
 		get_window().has_focus() and _can_use_scene_controls() and not (is_instance_valid(remote) and remote.has_focus_mode()) and _drag_id.is_empty() and not _pane_motion.dragging, dt)
 	map_drag.tick(self)
+	_refresh_hud_contacts(dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
 
@@ -2301,10 +2302,82 @@ func _hud_portrait_reachable()->bool:
 	var contact:=Vector2(clampf(center.x,visible.position.x,visible.end.x),clampf(center.y,visible.position.y,visible.end.y))
 	return contact.distance_to(center)<=reach
 
-func _open_hud_target(point:Vector2,id:String)->bool:
+# Physical contact with the actual HUD. The advanced cursor's old H
+# shortcut remains independent, but a close click no longer needs it.
+const HUD_ARTIFACT_TARGETS:={"hourglass":"HOURGLASS","time-button":"TIME_BUTTON","gravity-gun":"GRAVITY_GUN","compass":"GRAVITY_COMPASS","camera":"CAMERA"}
+var _hud_contact_previews:Array[String]=[]
+var _hud_contact_phase:=0.
+var _hud_contact_press:=""
+var _hud_contact_start:=Vector2.INF
+var _hud_contact_tool:=""
+var _hud_tool_lease:=""
+
+func _hud_tool_rights(tool:String)->bool:
+	return vortex==null and not tool.is_empty() and HUD_ARTIFACT_TARGETS.has(tool) and developer_demo and access.wand_mode==AccessState.DEVELOPER and projection.carried and hud.active_tool()==tool and tool_is_carried(tool) and is_instance_valid(actor) and actor.entity_id==ENTITY_ID and actor.accepts_player_input() and not actor.stowed and not _selected_pocket()
+
+func _hud_tool_editor_allowed(id:String)->bool:
+	return _hud_tool_rights(_hud_tool_lease) and HUD_ARTIFACT_TARGETS.get(_hud_tool_lease,"")==id
+
+func _artifact_edit_available(tool:String)->bool:
+	return _time_artifact_reachable(tool) or (_hud_tool_lease==tool and _hud_tool_editor_allowed(HUD_ARTIFACT_TARGETS.get(tool,"")))
+
+func _hud_contact_base()->bool:
+	return hud.visible and (not is_instance_valid(diary) or not diary.opened) and not player_life.active() and _can_use_scene_controls() and not get_tree().paused and observer.luna_eyes_open and not _underside_figure_active and not hud.catalog_open and not _selected_pocket() and not _pane_motion.dragging and _drag_id.is_empty() and not map_drag.busy() and not _magic_shift and not fire.channel_active() and not comic_nudge.busy() and is_instance_valid(actor) and actor.entity_id==ENTITY_ID and not actor.is_attached() and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) and (not is_instance_valid(remote) or not remote.has_focus_mode())
+
+func _hud_contact_rect_reachable(id:String)->bool:
+	var rect:Rect2=hud.hack_contact_rect(id)
+	if not rect.has_area() or not is_instance_valid(moon) or not is_instance_valid(moon._sprite) or not moon._sprite.is_visible_in_tree() or moon._sprite.texture==null:return false
+	var art:Sprite2D=moon._sprite
+	var transform:=art.get_global_transform_with_canvas()
+	var visible:=transform*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+	var margin:=maxf(4.,8.*hud.vitals_scale(get_viewport_rect().size))
+	var overlap:=visible.intersection(rect.grow(margin)).intersection(get_viewport_rect())
+	if not overlap.has_area():return false
+	# Sample the actual painted alpha only inside the small contact patch.
+	# Transparent atlas corners and merely pointing at the HUD are not access.
+	var inv:=transform.affine_inverse()
+	var stride:=maxf(2.,5.*hud.vitals_scale(get_viewport_rect().size))
+	var nx:=maxi(1,ceili(overlap.size.x/stride))
+	var ny:=maxi(1,ceili(overlap.size.y/stride))
+	for y in range(ny+1):
+		for x in range(nx+1):
+			var sample:=overlap.position+overlap.size*Vector2(float(x)/nx,float(y)/ny)
+			if hud.hack_contact_round(id) and sample.distance_to(rect.get_center())>rect.size.x*.5+margin:continue
+			if art.is_pixel_opaque(inv*sample):return true
+	return false
+
+func _hud_contact_eligible(id:String)->bool:
+	if id=="WAND_SLOT":
+		var tool:=hud.active_tool()
+		return _hud_tool_rights(tool) and not (tool=="camera" and (white_void.active or luna_door.in_room))
+	if not can_pick_advanced():return false
+	if id not in ["PORTRAIT","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK"] and not id.begins_with("BACKPACK_SLOT_") and not id.begins_with("ITEM_"):return false
+	if (id.begins_with("BACKPACK_SLOT_") or id.begins_with("ITEM_")) and not hud.bag_open:return false
+	return not Editor.editable_tabs(target_schema(id).get("tabs",{})).is_empty()
+
+func _hud_contact_at(point:Vector2)->String:
+	if not point.is_finite() or not _hud_contact_base():return ""
+	var id:=hud.hit(point)
+	if not id.is_empty() and _hud_contact_eligible(id) and _hud_contact_rect_reachable(id):return id
+	return ""
+
+func _refresh_hud_contacts(dt:float)->void:
+	_hud_contact_previews.clear()
+	if not _hud_contact_base():return
+	_hud_contact_phase=fposmod(_hud_contact_phase+dt*.22,1.)
+	var ids:Array[String]=["PORTRAIT","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK","WAND_SLOT"]
+	if hud.bag_open:
+		for i in hud.items.size():
+			ids.append("BACKPACK_SLOT_%d"%i if hud.items[i].is_empty() else "ITEM_"+hud.items[i])
+	for id:String in ids:
+		if _hud_contact_rect_reachable(id) and _hud_contact_eligible(id):_hud_contact_previews.append(id)
+
+func _open_hud_target(point:Vector2,id:String,near:=false)->bool:
 	if not _time_target_allowed() or not _target.is_empty() or not _drag_id.is_empty():return false
 	if not point.is_finite() or not get_viewport_rect().has_point(point) or hud.hit(point)!=id:return false
-	if id=="PORTRAIT":
+	if near:
+		if _hud_contact_at(point)!=id:return false
+	elif id=="PORTRAIT":
 		if not _hud_portrait_reachable():return false
 	elif window_limit:return false
 	elif id not in ["HEALTH","MANA","STAMINA","MINIMAP","BACKPACK"] and not id.begins_with("BACKPACK_SLOT_"):return false
@@ -2313,6 +2386,64 @@ func _open_hud_target(point:Vector2,id:String)->bool:
 	var opened:=open_target(id)
 	hud.surveying=false
 	return opened
+
+func _open_hud_contact(point:Vector2,id:String)->bool:
+	if _hud_contact_at(point)!=id:return false
+	if id=="CLOCK":return _open_time_target("CLOCK",point)
+	if id!="WAND_SLOT":return _open_hud_target(point,id,true)
+	var tool:=hud.active_tool()
+	_hud_tool_lease=tool
+	var target_id:String=HUD_ARTIFACT_TARGETS[tool]
+	var spec:=target_schema(target_id)
+	if Editor.editable_tabs(spec.get("tabs",{})).is_empty() or not pause_world.begin(Pause.EDITOR,layer,actor):
+		_hud_tool_lease=""
+		return false
+	fire.cancel_windup()
+	_ordinary_target=false
+	_target=target_id
+	_hud_contact_previews.clear()
+	set_hack_backdrop(true)
+	_open_window(target_id,spec,point)
+	return true
+
+func _cancel_hud_contact_press()->void:
+	_hud_contact_press=""
+	_hud_contact_start=Vector2.INF
+	_hud_contact_tool=""
+
+func _route_hud_contact(event:InputEvent)->bool:
+	if not _hud_contact_press.is_empty():
+		if event is InputEventMouseMotion:
+			if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+				_cancel_hud_contact_press()
+				return true
+			if event.position.distance_to(_hud_contact_start)>=12.:
+				var id:=_hud_contact_press
+				var source:=_hud_contact_start
+				_cancel_hud_contact_press()
+				# A dragged artifact or pocket item remains a physical drag;
+				# an unlocked minimap pin remains a pin drag, not a click.
+				var press:=InputEventMouseButton.new()
+				press.position=source;press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true
+				if id=="WAND_SLOT" or id.begins_with("ITEM_"):
+					if _handle_bag_drag_button(press):_handle_bag_motion(event)
+				elif id=="MINIMAP" and map_drag.route(self,press):map_drag.route(self,event)
+			return true
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			var id:=_hud_contact_press
+			var start:=_hud_contact_start
+			var tool:=_hud_contact_tool
+			_cancel_hud_contact_press()
+			if not event.canceled and event.position.distance_to(start)<12. and (id!="WAND_SLOT" or hud.active_tool()==tool):_open_hud_contact(event.position,id)
+			return true
+		if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed):_cancel_hud_contact_press()
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT or not event.pressed or event.shift_pressed or event.ctrl_pressed or event.alt_pressed or event.meta_pressed:return false
+	var id:=_hud_contact_at(event.position)
+	if id.is_empty():return false
+	_hud_contact_press=id
+	_hud_contact_start=event.position
+	_hud_contact_tool=hud.active_tool()
+	return true
 
 func _open_meta_target(point: Vector2) -> bool:
 	var id := _meta_target_at(point)
@@ -2673,6 +2804,7 @@ func cancel_shell_capture()->void:
 # Only pointer-owned holds end when leaving the game frame. Keyboard
 # channels still receive their own releases while the game retains focus.
 func cancel_shell_pointer()->void:
+	_cancel_hud_contact_press()
 	_consume_offer.clear()
 	_consume_press_id=""
 	_clear_potion_click()
@@ -3037,6 +3169,9 @@ func _input(event: InputEvent) -> void:
 		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse or event is InputEventPanGesture:
 		_aim_pointer = event.position
+	if _route_hud_contact(event):
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(diary) and diary.route(event):
 		return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.route(event):
@@ -3402,7 +3537,7 @@ func _hack_at(point:Vector2)->bool:
 	# the attack must never fall through to a creature behind a HUD element.
 	var hud_id:=hud.hit(point) if point.is_finite() else ""
 	if not hud_id.is_empty():
-		return _open_time_target("CLOCK",point) if hud_id=="CLOCK" else _open_hud_target(point,hud_id)
+		return _open_time_target("CLOCK",point) if hud_id=="CLOCK" else _open_hud_target(point,hud_id,_hud_contact_at(point)==hud_id)
 	# Every existing reachable world target keeps its independent checks.
 	var ground_tool:=_showcase_tool_at(point)
 	var time_targets:Dictionary={"hourglass":"HOURGLASS","time-button":"TIME_BUTTON","gravity-gun":"GRAVITY_GUN","compass":"GRAVITY_COMPASS","camera":"CAMERA"}
@@ -3615,7 +3750,7 @@ func set_hack_backdrop(active: bool, hacking := true) -> void:
 		_fx_time = 0.0
 		_fx.material.set_shader_parameter(&"elapsed",0.0)
 		# Proto-Luna's wand is the only tool that corrupts the world's signal.
-		_hack_tv = hacking and hud.active_tool()=="wand"
+		_hack_tv = hacking and (hud.active_tool()=="wand" or not _hud_tool_lease.is_empty())
 		_fx.material.set_shader_parameter(&"hacking",_hack_tv)
 		_fx.material.set_shader_parameter(&"strength",HACK_TV_STRENGTH if _hack_tv else 0.58)
 	_fx.visible = active
@@ -3633,6 +3768,7 @@ func open_target(id: String) -> bool:
 	hud.target=""
 	_ordinary_target = id != "LUNA" and is_instance_valid(entities.get_entity(id))
 	_target=id
+	_hud_contact_previews.clear()
 	set_hack_backdrop(true)
 	_open_window(id,spec,hud.screen(hud.anchor_for(id)))
 	return true
@@ -3671,7 +3807,10 @@ func _visual_for_target(id: String,known_body:EntityBody=null) -> Sprite2D:
 	return null
 
 func _selection_rect(id: String, center: Vector2, visual: Sprite2D) -> Rect2:
+	if _hud_tool_editor_allowed(id):return hud.hack_contact_rect("WAND_SLOT")
 	if bag_traveler.active() and id=="BACKPACK_SLOT_%d"%bag_traveler.active_slot:return bag_traveler.screen_cell()
+	var contact_rect:Rect2=hud.hack_contact_rect(id)
+	if contact_rect.has_area():return contact_rect
 	if is_instance_valid(visual) and visual.texture != null:
 		var frame := visual.get_rect()
 		return visual.get_global_transform_with_canvas()*frame
@@ -3696,6 +3835,17 @@ func _open_window(id: String, spec: Dictionary, near: Vector2, keep_cast_pose :=
 	_size_draft = null
 	_edit_size_ink_clock = 0.0
 	var editor_spec := spec.duplicate()
+	# HUD and artifact editors show their existing actual artwork. They are
+	# not blank entity cards, and they cannot be copied/deleted as creatures.
+	match id:
+		"HEALTH","MANA","STAMINA":editor_spec["portrait"]=Hud.RESOURCE_ICONS[["HEALTH","MANA","STAMINA"].find(id)]
+		"MINIMAP":editor_spec["portrait"]=hud.map_art()
+		"PORTRAIT":editor_spec["portrait"]=hud._portrait
+		"HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA":
+			var tool:String=HUD_ARTIFACT_TARGETS.find_key(id)
+			if not tool.is_empty():editor_spec["portrait"]=hud.showcase_tool_art(tool)
+	if id.begins_with("BACKPACK_SLOT_"):editor_spec["portrait"]=hud._bag_art.texture
+	if id.begins_with("ITEM_"):editor_spec["portrait"]=hud.pocket_art(id.trim_prefix("ITEM_"))
 	var body := entities.get_entity(id) as EntityBody
 	if _can_wand_fauna_action(body):
 		editor_spec["can_copy"] = body.get_parameter("alive") and entities.count_live() < _entity_limit() \
@@ -3728,6 +3878,7 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 	return obstacles
 
 func close_target() -> void:
+	_hud_tool_lease=""
 	_wand_glitch.clear()
 	if is_instance_valid(reflected_cast):reflected_cast.clear_lease()
 	var body := entities.get_entity(_target) as EntityBody
@@ -3748,7 +3899,7 @@ func close_target() -> void:
 	pause_world.finish()
 
 func target_schema(id: String) -> Dictionary:
-	if not can_pick_advanced():return {}
+	if not can_pick_advanced() and not _hud_tool_editor_allowed(id):return {}
 	if is_instance_valid(luna_door) and (id==luna_door.addresses.ROOT or id.begins_with(luna_door.addresses.PREFIX)):
 		return luna_door.addresses.spec(id)
 	match id:
@@ -3787,23 +3938,23 @@ func target_schema(id: String) -> Dictionary:
 		"MINIMAP":return _single("Мини-карта","Карта",{"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.zoom_steps})
 		"CLOCK":return _single("Время суток","Время",{"id":"TIME","kind":"time","value":hud.clock_string()})
 		"HOURGLASS":
-			if not _hourglass_reachable():return {}
+			if not _artifact_edit_available("hourglass"):return {}
 			return _single("Песочные часы","Время",{"id":"AFFECTS_LUNA","label":"AFFECTS_LUNA","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna})
 		"TIME_BUTTON":
-			if not _time_artifact_reachable("time-button"):return {}
+			if not _artifact_edit_available("time-button"):return {}
 			return _single("Кнопка времени","Время",{"id":"TIME_DIRECTION","label":"TIME_DIRECTION","caption_ru":"Направление времени","kind":"enum","value":utility_artifacts.time_direction,"choices":[{"name":"REWIND","value":"REWIND"},{"name":"FORWARD","value":"FORWARD"}]})
 		"GRAVITY_GUN":
-			if not _time_artifact_reachable("gravity-gun"):return {}
+			if not _artifact_edit_available("gravity-gun"):return {}
 			return _single("Гравипушка","Физика",{"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.0,"max":10.0,"step":0.1,"value":utility_artifacts.reverse_pull_threshold})
 		"GRAVITY_COMPASS":
-			if not _time_artifact_reachable("compass"):return {}
+			if not _artifact_edit_available("compass"):return {}
 			var groups:Array=[]
 			var captions:Dictionary={"AFFECTS_LUNA":"Влияет на Луну","AFFECTS_CREATURES":"Влияет на существ","AFFECTS_OBJECTS":"Влияет на предметы"}
 			for key in utility_artifacts.GRAVITY_GROUPS:
 				groups.append({"id":key,"label":key,"caption_ru":captions[key],"kind":"bool","value":utility_artifacts.gravity_groups[key]})
 			return {"title":"Гравитационный компас","tabs":{"Физика":groups}}
 		"CAMERA":
-			if not _time_artifact_reachable("camera"):return {}
+			if not _artifact_edit_available("camera"):return {}
 			return {"title":"Камера","tabs":{"Камера":[
 				{"id":"CAMERA_MODE","label":"CAMERA_MODE","caption_ru":"Режим камеры","kind":"enum","value":"LOCKED" if utility_artifacts.camera_locked else "FOLLOW","choices":[{"name":"FOLLOW","value":"FOLLOW"},{"name":"LOCKED","value":"LOCKED"}]},
 				{"id":"FOLLOW_TARGET","label":"FOLLOW_TARGET","caption_ru":"Цель наблюдения","kind":"enum","value":utility_artifacts.camera_target,"choices":utility_artifacts.camera_choices()}]}}
@@ -4041,7 +4192,7 @@ func commit_target(id: String, values: Dictionary) -> bool:
 		values=values.duplicate()
 		values.erase("see_invisible_CODE")
 		values.see_invisible=parsed.value
-	if id!=_target or not can_pick_advanced() or pause_world.mode!=Pause.EDITOR:return false
+	if id!=_target or (not can_pick_advanced() and not _hud_tool_editor_allowed(id)) or pause_world.mode!=Pause.EDITOR:return false
 	var schema:=target_schema(id)
 	var edits: Dictionary={}
 	for tab in schema.get("tabs",{}):
@@ -4074,7 +4225,7 @@ func commit_target(id: String, values: Dictionary) -> bool:
 			editor.reject_value(field, "Объект не принимает это значение.")
 			return false
 	if id=="CAMERA":
-		if not _time_artifact_reachable("camera") or not utility_artifacts.configure_camera(values.get("CAMERA_MODE","LOCKED" if utility_artifacts.camera_locked else "FOLLOW"),values.get("FOLLOW_TARGET",utility_artifacts.camera_target)):
+		if not _artifact_edit_available("camera") or not utility_artifacts.configure_camera(values.get("CAMERA_MODE","LOCKED" if utility_artifacts.camera_locked else "FOLLOW"),values.get("FOLLOW_TARGET",utility_artifacts.camera_target)):
 			editor.reject_value("FOLLOW_TARGET","Неверное значение.")
 			return false
 		close_target()
@@ -4132,18 +4283,18 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			if is_instance_valid(daylight):daylight.present()
 			return true
 		"HOURGLASS":
-			if field != "AFFECTS_LUNA" or not value is bool or not _hourglass_reachable():return false
+			if field != "AFFECTS_LUNA" or not value is bool or not _artifact_edit_available("hourglass"):return false
 			world_clock.affects_luna = value
 			return true
 		"TIME_BUTTON":
-			if field!="TIME_DIRECTION" or not value is String or value not in ["REWIND","FORWARD"] or not _time_artifact_reachable("time-button"):return false
+			if field!="TIME_DIRECTION" or not value is String or value not in ["REWIND","FORWARD"] or not _artifact_edit_available("time-button"):return false
 			utility_artifacts.time_direction=value
 			return true
 		"GRAVITY_GUN":
-			if field!="REVERSE_PULL_THRESHOLD" or not _time_artifact_reachable("gravity-gun"):return false
+			if field!="REVERSE_PULL_THRESHOLD" or not _artifact_edit_available("gravity-gun"):return false
 			return utility_artifacts.set_reverse_pull_threshold(value)
 		"GRAVITY_COMPASS":
-			if not _time_artifact_reachable("compass") or not utility_artifacts.gravity_groups.has(field) or not value is bool:return false
+			if not _artifact_edit_available("compass") or not utility_artifacts.gravity_groups.has(field) or not value is bool:return false
 			utility_artifacts.gravity_groups[field]=value
 			return true
 		"BACKPACK":
@@ -4466,6 +4617,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	_cancel_hud_contact_press()
 	clear_tool_use_pose()
 	_cancel_wheel_drag_candidate()
 	montage_seams.cancel()
@@ -4497,7 +4649,7 @@ func _reposition_panels() -> void:
 				return
 			near = body.get_global_transform_with_canvas().origin + Vector2(0, -18)
 		else:
-			near = hud.screen(hud.anchor_for(_target))
+			near = hud.tool_center() if _hud_tool_editor_allowed(_target) else hud.screen(hud.anchor_for(_target))
 		var visual: Sprite2D = null if _target == "PORTRAIT" else _visual_for_target(_target)
 		var rect := _selection_rect(_target,near,visual)
 		var avoid := _hack_window_avoid(_target)
