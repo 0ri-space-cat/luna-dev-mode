@@ -87,13 +87,34 @@ func read_group(part:String,buf:PackedByteArray):
 			look.x = .86
 		elif part=="body" and nv<=240 and (color.r>.96 or color.r<.15):
 			look = Vector2(.60,.49)
+		# Keep source colours as binding IDs. Only the displayed paint changes.
+		var swatch = color.to_html(false)
+		var ink = color
+		if swatch=="ff97cb": ink=Color("f399c4")
+		if swatch=="ff509e": ink=Color("f266a6")
+		if part.begins_with("boot") and nv==240:
+			if swatch=="fff9ff": ink=Color("f5e2fb")
+			if swatch=="924cc3": ink=Color("833fb7")
 		for j in nv:
 			var v = Vector3(buf.decode_s16(i),buf.decode_s16(i+2),buf.decode_s16(i+4))/7200.
 			if part=="hat" and color.to_html(false) in ["ffdb83","ffe1fa"]:
 				v.z += .009
+			elif part=="face" and (nv==5112 or swatch=="ffb69e"):
+				# Round the cheek and carry its blush, leaving lenses and mouth clear.
+				v.x *= 1.+.055*exp(-pow((v.y-1.665)/.052,2.))
+			elif part=="locks":
+				var curl = 1.-smoothstep(1.32,1.67,v.y)
+				v.x -= .037*curl*smoothstep(.1,.45,-v.x)
+				v.z += .032*sin((1.6-v.y)*17.)*curl
+			elif part.begins_with("boot"):
+				# Round the toe and follow it with the sole and both laces.
+				var toe = smoothstep(.042,.21,v.z)*(1.-smoothstep(.16,.29,v.y))
+				var axis = HALF_WIDTH if side=="R" else -HALF_WIDTH
+				v.x += (v.x-axis)*.078*toe
+				v.z += .012*toe
 			i += 6
 			verts.append(v)
-			colors.append(color)
+			colors.append(ink)
 			uv.append(look)
 			if part.begins_with("boot"):
 				# Sock follows shin, cuff cross-fades to the rigid shoe.

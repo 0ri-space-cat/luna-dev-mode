@@ -11,4 +11,4 @@ void vertex(){
 	v.z-=.007;
 	POSITION=PROJECTION_MATRIX*v;
 }
-void fragment(){ALBEDO=vec3(.144,.112,.239);}
+void fragment(){if(UV.x<.025){discard;} ALBEDO=vec3(.068,.15,.275);}

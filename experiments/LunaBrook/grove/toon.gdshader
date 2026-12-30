@@ -22,5 +22,16 @@ void fragment(){
 	vec3 high=tint*vec3(1.074,1.053,1.)+vec3(.064,.037,.008);
 	vec3 col=mix(low,mid,smoothstep(-.17,-.084,d));
 	col=mix(col,high,smoothstep(.51,.61,d));
+	// Leaf colour is organised by whole masses. Dark teal stays on the
+	// underside, and pale, unoutlined tufts share the field's warm light.
+	float top=smoothstep(-.26,.28,d+.041*scallop);
+	vec3 shade=mix(tint,tint*vec3(.59,.83,.97)+vec3(.0,.012,.065),.74);
+	vec3 leaf=mix(shade,tint,top);
+	leaf+=vec3(.045,.037,.006)*smoothstep(.69,.77,d);
+	if(tint.g>tint.r && tint.g>tint.b*.58 && tint.b<.64){
+		col=leaf;
+	}
+	if(UV.x<.025){col=tint;}
+	if(tint.r>.88 && tint.g>.51 && tint.b>.65){col=mix(col,tint,.76);}
 	ALBEDO=col;
 }

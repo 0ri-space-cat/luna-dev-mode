@@ -20,23 +20,29 @@ float cloud(vec2 p){
 }
 void fragment(){
 	vec2 p=world.xz;
-	vec2 q=vec2(p.x,p.y+.22*p.x+.13*sin(p.x*1.9));
-	float edge=1.-smoothstep(.0,.32,UV.x);
-	float lane=1.-smoothstep(.28,1.52,abs(p.x+.59*p.y-1.05-.46*cos(1.05*p.y)));
-	float light=.31+.32*cloud(p*1.25)+.073*sin(p.x*1.8+p.y*.67)+lane*.19;
-	float dash=cloud(q*vec2(1.7,7.3)+2.);
-	float pigment=cloud(q*vec2(6.,22.));
-	float fleck=cloud(q*vec2(13.,47.));
-	light+=.139*(dash-.5)+.084*(pigment-.5)+.046*(fleck-.5);
-	light+=.056*smoothstep(.57,.61,dash*.72+pigment*.28)+.115*edge;
-	vec3 grass=mix(vec3(.491,.733,.326),vec3(.85,.902,.359),smoothstep(.05,.96,light));
-	grass=mix(grass,vec3(.974,.97,.562),.26*smoothstep(.765,.79,dash*.75+pigment*.25));
-	grass=mix(grass,vec3(.31,.645,.425),UV.y);
+	// Source grass at ba19d5c, lower midtone #a7c90f, central #b8d319,
+	// light #ccdd21. Break up broad washes with short, irregular brush tips.
+	vec2 q=vec2(p.x,p.y+.27*p.x+.051*sin(p.x*1.67)+.054*sin(p.y*2.7));
+	float pigment=cloud(q*vec2(11.,13.)+2.7);
+	float tooth=cloud(q*vec2(25.,37.)+1.9);
+	q+=vec2(.068,.102)*(pigment-.5)+.047*(tooth-.5);
+	float sun=cloud(q*vec2(.41,.70)+.7);
+	float patch=cloud(q*vec2(1.04,2.47));
+	float brush=cloud(q*vec2(3.39,7.31));
+	float light=.38*sun+.32*patch+.07*brush+.03*pigment+.129;
+	light+=.066*(1.-smoothstep(.0,.40,UV.x));
+	float tip=.51*brush+.27*pigment+.17*tooth+.05*sun;
+	float glaze=smoothstep(.33,.365,tip)-.93+smoothstep(.607,.651,tip);
+	vec3 grass=mix(vec3(.597,.754,.092),vec3(.731,.826,.106),smoothstep(.27,.51,light));
+	grass=mix(grass,vec3(.838,.882,.144),smoothstep(.51,.748,light));
+	grass+=vec3(.049,.028,.012)*glaze;
+	grass+=vec3(.016,.01,.004)*(tooth-.5);
+	grass=mix(grass,vec3(.36,.651,.194),UV.y*.75);
 	vec2 v=p-feet;
-	float shadow=length((v-vec2(.14,.02))*vec2(1.73,2.83));
+	float shadow=length((v-vec2(.11,.02))*vec2(1.78,2.96));
 	float ao=length((v-vec2(.01,.02))*vec2(2.78,4.52));
-	grass=mix(grass,vec3(.17,.37,.31),.44*(1.-smoothstep(.85,1.06,shadow))+.34*(1.-smoothstep(.28,1.,ao)));
-	float tree=1.-smoothstep(1.46,2.18,length((p-vec2(-4.84,5.86))*vec2(.77,1.32))+.23*(pigment+dash));
-	grass=mix(grass,vec3(.21,.41,.38),tree*(.21+.15*smoothstep(.15,.43,cloud(p*2.7))));
+	grass=mix(grass,vec3(.21,.36,.25),.39*(1.-smoothstep(.91,1.04,shadow))+.35*(1.-smoothstep(.28,1.,ao)));
+	float tree=1.-smoothstep(1.46,2.18,length((p-vec2(-4.84,5.86))*vec2(.77,1.32))+.23*(pigment+brush));
+	grass=mix(grass,vec3(.26,.465,.26),tree*(.20+.13*smoothstep(.15,.43,cloud(p*2.7))));
 	ALBEDO=grass*tint;
 }

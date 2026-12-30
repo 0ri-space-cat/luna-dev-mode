@@ -69,7 +69,7 @@ func meadow(side:int):
 		var x = far_bank(z) if left else bank(z)
 		var y = ground(x+side*.10,z)
 		var h = .028*sin(16.*z)+.015*cos(8.*z)
-		for vtx in [[.10,.002,"bbdc58"],[.033,-.012,"d2e861"],[-.018,-.073+h,"97c74a"],[-.026,-.112+h,"487c54"],[.013,-.156+h,"533669"],[.003,-.289,"8b5190"],[-.077,-.37,"614e87"],[-.125,-.86,"433976"]]:
+		for vtx in [[.10,.002,"bcd122"],[.033,-.012,"cddd28"],[-.018,-.073+h,"97c74a"],[-.026,-.112+h,"487c54"],[.013,-.156+h,"533669"],[.003,-.289,"8b5190"],[-.077,-.37,"614e87"],[-.125,-.86,"433976"]]:
 			point(Vector3(x+vtx[0]*side,y+vtx[1],z),Color(vtx[2]))
 		stitch(8)
 	surface(root,label+"Bank",paint)
@@ -94,13 +94,13 @@ func terrace():
 			var out = recess if q>0. and q<1. else 0.
 			var dark = 1.-smoothstep(.42,1.24,absf(x-DROP))
 			var shade = key+.28*dark+(.26 if q<.1 else .0)
-			var top = Color("b762b0").lerp(Color("764294"),shade)
-			var mid = Color("8750a7").lerp(Color("4a357c"),shade)
-			var low = Color("492c75").lerp(Color("32335f"),shade)
+			var top = Color("b950c3").lerp(Color("752199"),shade)
+			var mid = Color("9d35b9").lerp(Color("561987"),shade)
+			var low = Color("6c289a").lerp(Color("3a196f"),shade)
 			for a in [[y-.086,0.,0.,low],[y-.21,out,.0,mid],[y-.40,out,.0,top],[.64+.16*sin(4.*x),out,.08,mid],[.43+.16*sin(4.*x),out+.03,.08,mid],[.16,out+.09,-.02,low],[-1.,out+.16,-.02,low]]:
-				point(Vector3(x+a[2],a[0],z+a[1]),a[3])
+				point(Vector3(x+a[2],a[0],z+a[1]),Color(a[3],key*2.5),Vector2(q,y-a[0]))
 			stitch(7)
-	surface(root,"Basalt",paint)
+	surface(root,"Basalt",material(preload("res://grove/rock.gdshader")))
 	# Keep the channel undercut closed as it makes the lip.
 	grid_start()
 	for j in 17:
@@ -111,28 +111,28 @@ func terrace():
 		stitch(3)
 	surface(root,"Weir",paint)
 	grid_start()
-	for j in 145:
-		var x = lerpf(-11.,END,j/144.)
+	for j in 386:
+		var x = lerpf(-11.,END,j/385.)
 		var z = wall(x)
 		var y = shelf(x,z)-.093*(1.-smoothstep(.775,.94,absf(x-DROP)))
-		var h = sin(27.*x)*.029+.019*cos(12.*x)
-		for p in [[0.,0.,"c1e057"],[.098,-.03,"ecf572"],[.177,-.081+h,"cde246"],[.21,-.158+h,"78ad51"],[.202,-.197+h,"453366"],[-.05,-.238+h,"563968"]]:
+		var h = .028*sin(44.*x)+.015*cos(13.*x)-.049*(j%2)
+		for p in [[0.,0.,"c1e057"],[.098,-.021,"d4df24"],[.177,-.052+h*.5,"d8e524"],[.21,-.088+h,"aac61a"],[.202,-.111+h,"493068"],[-.05,-.238+h,"563968"]]:
 			point(Vector3(x,y+p[1],z+p[0]),Color(p[2]))
 		stitch(6)
 	surface(root,"CrestLip",paint)
 	for side in [-1,1]:
 		grid_start()
 		for j in 51:
-			for i in 51:
-				var u = i/50.
+			for i in 137:
+				var u = i/136.
 				var outer = -11. if side<0 else END
 				var x = lerpf(DROP+side*(HALF-.092),outer,u)
-				var z = lerpf(lerpf(wall(x)+.035,LIP+.014,(1.-smoothstep(.73,1.19,absf(x-DROP)))),-13.,j/50.)
-				x += (water_axis(z)-DROP)*(1.-u)
+				var z = lerpf(lerpf(wall(x)+.055,LIP+.014,(1.-smoothstep(.73,1.19,absf(x-DROP)))),-13.,j/50.)
+				x += (water_axis(z)-DROP)*(1.-u)*smoothstep(.0,3.,float(j))
 				var inlet = absf(x-water_axis(z))
 				var notch = (1.-smoothstep(.76,.92,inlet))*.104
 				point(Vector3(x,shelf(x,z)-notch,z),Color.WHITE,Vector2(u*3.2,0.))
-			stitch(51)
+			stitch(137)
 		surface(root,"HighGrass"+str(side),lawn)
 
 func basin():

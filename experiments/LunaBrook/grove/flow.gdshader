@@ -8,24 +8,28 @@ void vertex(){
 }
 void fragment(){
 	float t=flow_time;
-	float across=UV.x;
 	float h=UV.y;
-	float m=smoothstep(6.33,6.99,h);
-	float pool=1.-smoothstep(.0,.44,world.y+.30);
-	float s=across+.0048*sin(h*5.+across*40.-t*3.7);
-	float cell=.5+.5*sin(s*45.+sin(15.*s)*1.3);
-	float strand=.5+.5*sin(s*97.+sin(21.*s));
-	float current=h*6.2-t*8.6;
-	vec3 col=mix(vec3(.045,.76,.898),vec3(.095,.56,.903),m);
-	col=mix(col,vec3(.06,.388,.799),smoothstep(.29,.48,abs(across-.5))*.74);
-	col+=vec3(.014,.146,.081)*mix(.25,1.,m)*smoothstep(.44,.62,cell);
-	col+=vec3(.05,.074,.04)*smoothstep(.73,.84,strand);
-	float veins=smoothstep(.91,.989,strand)*smoothstep(.03,.53,cos(current*.67+12.*s));
-	veins+=smoothstep(.80,.912,cell)*smoothstep(.36,.76,cos(current+sin(s*10.)*4.5));
-	float lip=1.-smoothstep(.013,.113,abs(h-6.57+.027*sin(s*35.+t*2.7)));
-	float rim=1.-smoothstep(.009,.028,min(across,1.-across));
-	float glints=smoothstep(.80,.99,cos(h*10.-t*3.1+sin(s*12.+t)*.72))*(1.-m)*smoothstep(.42,.86,cos(18.*s+h*4.));
-	col=mix(col,vec3(.38,1.,.992),.65*pool+.44*lip);
-	col=mix(col,vec3(.89,1.,1.),clamp(veins*mix(.08,.84,m)+lip*.95+.92*rim+glints*.77,0.,1.));
-	ALBEDO=col;
+	float curtain=smoothstep(6.38,7.,h);
+	float s=UV.x+.005*sin(4.3*h+UV.x*32.-t*3.);
+	float lane=sin(s*22.+.67*cos(s*26.));
+	float moving=h*4.2-t*5.2;
+	float mist=1.-smoothstep(-.19,.57,world.y);
+	vec3 c=mix(vec3(.065,.745,.856),vec3(.137,.809,.90),curtain);
+	c=mix(c,vec3(.086,.608,.852),.68*smoothstep(.22,.255,lane));
+	c=mix(c,vec3(.412,.896,.947),.76*mist);
+	float crest=6.565+.029*sin(s*36.+t*2.)+.024*sin(s*61.-t*3.);
+	float brush=.074+.085*pow(.5+.5*cos(s*69.+1.2*sin(s*33.)),3.);
+	float white=1.-smoothstep(brush-.029,brush,abs(h-crest));
+	float streams=0.;
+	for(int j=0;j<4;j++){
+		float a=float(j);
+		float u=.102+.248*a+.051*sin(a*12.+.77);
+		float drop=.5+.5*cos(moving+2.54*a);
+		float w=.006+.009*drop;
+		streams+= (1.-smoothstep(w,w+.006,abs(s-u)))*smoothstep(.07,.46,drop);
+	}
+	float flicks=smoothstep(.95,.99,sin(h*9.8-t*3.5+sin(s*11.)*.7))*smoothstep(.01,.571,cos(s*18.+h*3.));
+	float rim=1.-smoothstep(.006,.017,min(s,1.-s));
+	float paint=max(white,max(.72*rim,mix(.68*flicks,.83*streams,curtain)));
+	ALBEDO=mix(c,vec3(.895,.99,.986),paint);
 }

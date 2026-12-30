@@ -55,7 +55,7 @@ func branch(base:Vector3,rows:Array):
 		for i in 14:
 			var a=TAU*i/14.
 			var p=Vector3(r[0]+r[3]*cos(a),r[1],r[2]+r[3]*sin(a))
-			var col=Color("da716c").lerp(Color("8c3f72"),.31+.13*sin(3.*a)+.15*sin(7.*a))
+			var col=Color("ff8875").lerp(Color("8c3f72"),.31+.13*sin(3.*a)+.15*sin(7.*a))
 			if r[1]>3.58: col=col.lerp(Color("65355d"),.44)
 			point(base+p,col,Vector2(1.25,0))
 		stitch(14,true)
@@ -72,45 +72,47 @@ func tree():
 		branch(base,[[dx,-.12,dz,.15],[dx*.73,.086,dz*.78,.218],[dx*.24,.34,dz*.32,.195],[.0,.56,.0,.08]])
 	surface(root,"RowanTrunk",toon,base)
 	shadows.append([base+Vector3(1.09,0,.08),1.9,.84])
-	var crown=base+Vector3(-1.11,5.48,.0)
-	for a in [[-.75,-.53,.1,1.03],[.22,-.45,.19,.834],[1.15,-.27,.086,.74],[1.86,.125,0,.53],[1.55,.59,.22,.82],[.70,.96,.0,1.1],[-.26,1.23,-.16,1.26],[-1.53,.56,-.1,1.04]]:
-		var p = crown+Vector3(a[0],a[1],a[2])
-		var r = a[3]
-		var col = Color("246464") if a[1]<.5 else Color("84b639")
-		if a[1]<.5:
-			lobe(p-Vector3.UP*.13,Vector3(1.2,.93,.97)*r,Color("21436b"),.09,.12,26,Vector2(1.32,0))
-		lobe(p,Vector3(1.21,.92,1.)*r,col,.09,.13,26,Vector2(1.24,0))
-	# Layer small scalloped sprays on the lit face of each crown.
-	for a in [[-1.14,.0,.89,1.1],[-.24,.23,1.04,.94],[.79,.18,.89,.76],[1.52,.23,.55,.68],[1.51,.83,.62,.68],[.57,.944,1.1,.98],[-.51,1.24,1.08,1.]]:
-		var p=crown+Vector3(a[0],a[1],a[2])
-		var r=a[3]
-		var light=Color("bcd938") if a[1]>.6 else Color("78ae38")
-		for j in 7:
-			var t=TAU*j/7.
-			var d=Vector3(cos(t)*.49,sin(t)*.32,.08*sin(t*3.))*r
-			var col=light.darkened(.16) if j>=4 else light
-			lobe(p+d,Vector3(.461,.46,.49)*r,col,rng.randf_range(-.23,.23),.12,18,Vector2(1.,0))
-		lobe(p+Vector3(0,.13,.239)*r,Vector3(.64,.54,.42)*r,light,.12,.08,18,Vector2(.94,0))
-	for i in 12:
-		var a=TAU*i/12.
-		var p = base+Vector3(.56+.46*cos(a),4.87+.22*sin(a),.34+.42*sin(a))
-		lobe(p,Vector3(.42,.37,.45),Color("185066") if i<6 else Color("286859"),.18,.13,18,Vector2(1.05,0))
-	for i in 8:
-		var a=TAU*i/8.
-		var p=base+Vector3(.58+.42*cos(a),5.13+.34*sin(a),.88+.12*sin(2.*a))
-		lobe(p,Vector3(.33,.31,.33),Color("81b732") if i<5 else Color("4a963d"),.01,.12,18,Vector2(1.06,0))
+	# The crown reads as overlapping oak-leaf silhouettes. Each one is a
+	# single curved, closed volume with a continuous scalloped perimeter.
+	var crown=base+Vector3(-1.03,5.86,.0)
+	for a in [[-.48,.26,.0,1.49,1.24,0],[.55,.09,.0,1.35,1.13,0],[1.55,.26,.02,.78,.96,0],[1.58,-.72,.13,.71,.67,1],[.51,-.39,.38,1.01,.71,1],[.42,.84,.42,1.46,1.38,2],[1.55,.32,.6,.81,.76,2],[.53,-.42,.84,.79,.63,3],[1.41,.4,1.05,.79,.56,3],[.22,.84,1.17,.91,.72,4],[.77,.35,1.53,.78,.62,4],[1.69,.99,1.23,.83,.62,3]]:
+		var radius=Vector3(a[3],a[4],a[4]*.49)
+		clump(crown+Vector3(a[0],a[1],a[2]),radius,a[5],a[0]*2.37+a[1],1.22)
 	surface(root,"RowanCanopy",toon,crown)
 
+const LEAF = ["074669","126775","438f50","8abb28","d0df23"]
+
+func clump(center:Vector3,r:Vector3,tone:int,phase:float,ink:float):
+	const N=60
+	grid_start()
+	var tint=Color(LEAF[tone])
+	var rot=Basis(Vector3.RIGHT,-.39)*Basis(Vector3.BACK,.36*sin(phase*3.1))
+	var lobes=5 if sin(phase)>.12 else 6
+	# Traverse from back to front. Lobes pinch together and flatten
+	# into a continuous centre rather than a cluster of small spheres.
+	for j in 13:
+		var t=PI*(j/12.-.5)
+		var d=cos(t)
+		for i in N:
+			var a=-TAU*i/N
+			var wave=lobes*a+phase+.55*sin(a*2.+phase)
+			var notch=pow(maxf(.0,.5+.5*cos(wave)),.41)
+			var scallop=.621+.403*notch+.061*sin(3.*a+phase)+.051*cos(2.*a)
+			var radial=d*lerpf(1.,scallop,d*d)
+			var p=Vector3(radial*cos(a),radial*sin(a),sin(t)*(1.+.07*sin(3.*a)*d))
+			# The arch leans toward its brightest end.
+			p.x+=.145*p.y*sin(phase)
+			point(center+rot*(p*r),tint,Vector2(ink,.0))
+		stitch(N,true)
+
 func bush(base:Vector3,size:float,palette:int):
-	var dark=[Color("225767"),Color("297968"),Color("519144")][palette]
-	var light=[Color("298475"),Color("57a444"),Color("9ac239")][palette]
-	for i in 7:
-		var a = TAU*i/7.
-		var r = size*(.43+.095*cos(2.1*a))
-		var p = base+Vector3(.58*cos(a),.31+.13*cos(a*3.),.403*sin(a))*size
-		var col = dark.lerp(light,rng.randf_range(.0,.56))
-		lobe(p,Vector3(1.09,1.,.98)*r,col,.16*cos(a),.081,14,Vector2(.94,.16))
-	lobe(base+Vector3.UP*.53*size,Vector3(.6,.58,.52)*size,light,-.077,.106,18,Vector2(.95,.18))
+	var seed0=base.x*1.97+base.z*3.97
+	var hue=mini(palette,2)
+	clump(base+Vector3(-.14,.33,-.03)*size,Vector3(1.09,.77,.71)*size,hue,seed0,.95)
+	clump(base+Vector3(.32,.43,.29)*size,Vector3(.81,.645,.59)*size,hue+1,seed0+1.41,1.03)
+	clump(base+Vector3(-.415,.24,.57)*size,Vector3(.598,.534,.43)*size,hue+1,seed0+2.7,.92)
+	if size>.66:
+		clump(base+Vector3(.42,.12,.67)*size,Vector3(.555,.448,.38)*size,hue,seed0+4.17,.91)
 
 func blade(p:Vector3,d:Vector3,width:float,col:Color,ink:=.73):
 	var axis=d.normalized()
@@ -119,12 +121,12 @@ func blade(p:Vector3,d:Vector3,width:float,col:Color,ink:=.73):
 	grid_start()
 	for j in 8:
 		var t=j/7.
-		var r=width*pow(sin(.001+3.139*t),.59)*(.65+.58*t)
-		var center=p+d*t+Vector3.UP*(.108*d.length()*sin(t*PI))+Vector3.BACK*.056*t*t
+		var r=width*pow(sin(.001+3.139*t),.455)*(.63+.71*t)
+		var center=p+d*t+Vector3.UP*(.108*d.length()*sin(t*PI))+Vector3.BACK*minf(.056,d.length()*.18)*t*t
 		for i in 8:
 			var a = TAU*i/8.
 			var s = side*cos(a)+ortho*.45*sin(a)
-			point(center+s*r,Color("246b57" if ink>.01 else "8db448").lerp(col,smoothstep(.04,.51,t)),Vector2(ink,t*t))
+			point(center+s*r,Color("246b57" if ink>.01 else "a9c718").lerp(col,smoothstep(.04,.51,t)),Vector2(ink,t*t*(.24 if ink==0. else .71)))
 		stitch(8,true)
 
 func fan(base:Vector3,size:float,col:Color):
@@ -160,15 +162,15 @@ func spot(a):
 
 
 func blossom(p:Vector3,r:float,pink:bool):
-	var rot = Basis(Vector3.RIGHT,rng.randf_range(.62,1.14))*Basis(Vector3.UP,rng.randf_range(0.,TAU))
-	var petals = Color("ff9cde") if pink else Color("fffdeb")
+	var rot = Basis(Vector3.RIGHT,rng.randf_range(.74,1.04))*Basis(Vector3.UP,rng.randf_range(0.,TAU))
+	var petals = Color("fa9ff4") if pink else Color("fffdeb")
 	var n = 5
 	for j in n:
 		var angle = TAU*j/n
 		var petal = rot*Basis(Vector3.UP,angle)*Basis(Vector3.BACK,.18)
 		var q = p+petal*Vector3.RIGHT*r*.568
 		lobe(q,Vector3(.58,.222,.452)*r,petals,.0,.014,10,Vector2(.6,.56),petal)
-	lobe(p+rot*Vector3.UP*r*.22,Vector3(.384,.26,.384)*r,Color("ffcc47"),.0,.0,12,Vector2(.61,.55),rot)
+	lobe(p+rot*Vector3.UP*r*.22,Vector3(.384,.26,.384)*r,Color("ffd33f"),.0,.0,12,Vector2(.61,.55),rot)
 
 func bunch(x:float,z:float,r:float,pink:bool,count:int,up:=false):
 	var base=pos(x,z,up)
@@ -191,7 +193,7 @@ func rand_height(i:int):
 func shard(base:Vector3,h:float,tilt:float,r:float):
 	var turn=Basis(Vector3.BACK,tilt)
 	var tip = base+turn*Vector3.UP*h
-	var shades = ["9947d3","dc71f6","ae46d8","ed88ff","ae62ec","9c47d3"]
+	var shades = ["9138d4","d447ed","a123dc","f78dfc","bb43fa","aa21e7"]
 	for i in 6:
 		var a = TAU*(i+.22)/6.
 		var b = TAU*(i+1.22)/6.
@@ -243,17 +245,31 @@ func beds():
 	for a in [[-2.95,2.16,.073,2],[-1.81,3.45,.092,1],[-1.57,3.42,.054,1],[-1.16,5.82,.086,3],[.95,5.14,.065,1],[2.43,2.84,.093,2],[2.78,2.93,.077,1],[4.89,1.18,.081,2],[3.66,4.46,.079,1],[1.27,-1.84,.069,2],[1.53,-2.,.058,1],[3.27,-4.41,.069,3],[2.03,-5.42,.067,1],[.16,-4.6,.096,2],[-2.09,.22,.077,1]]:
 		bunch(a[0],a[1],a[2],false,a[3])
 	surface(root,"Daisies",toon)
-	# Small, low-contrast blades leave a clear swathe along the walking line.
-	for i in 246:
-		var z=rng.randf_range(-6.,7.74)
-		var x=rng.randf_range(-6.42,6.88)
-		if (x<1.28 and x>-.63 and z<2.82 and z>-.96) or x<Land.bank(z)+.19 or absf(x+.59*z-1.05-.46*cos(1.05*z))<.55: continue
+	# Butter-yellow, broad-tipped grass. A few bunches, each with a
+	# dominant blade and two lower sweeps, keep the clearing open.
+	var places=[]
+	var grass_rng=RandomNumberGenerator.new()
+	grass_rng.seed=173
+	for i in 180:
+		var z=grass_rng.randf_range(-6.,7.14)
+		var x=grass_rng.randf_range(-5.38,6.42)
+		var site=Vector2(x,z)
+		if x<Land.bank(z)+.28 or (site-Vector2(.14,1.14)).length()<1.47: continue
+		var clear=true
+		for other in places:
+			if (site-other).length()<.97: clear=false
+		for shadow in shadows:
+			if (site-Vector2(shadow[0].x,shadow[0].z)).length()<shadow[1]+.28: clear=false
+		if not clear: continue
+		places.append(site)
 		var p=pos(x,z)
-		var r=rng.randf_range(.048,.139)
-		var col=Color("f9fc76") if i%3 else Color("a8cf3e")
-		for j in [-1,0,1]:
-			var d=Vector3(j*.89+.35,.64+.44*cos(j*2.3),.0)*r
-			blade(p,d,.237*r,col,.0)
+		var r=grass_rng.randf_range(.134,.209)
+		var lean=grass_rng.randf_range(-.36,.41)
+		for j in [-2,-1,0,1,2]:
+			var h=(1.-absf(j)*.214)*grass_rng.randf_range(.81,1.12)
+			var tip=Vector3(j*.529+lean,h*1.04,.04+.23*sin(j*4.3))*r
+			var col=Color("f7ed36") if abs(j)<2 else Color("dfdf17")
+			blade(p+Vector3(j*.155*r,-.014,.0),tip,r*.252,col,.0)
 	surface(root,"Grasses",toon)
 	for a in [[-6.02,7.42,.65,.79],[-4.56,7.74,.66,.64],[-3.06,8.51,.74,.54],[2.13,8.99,.74,.65],[4.21,8.62,.92,.79],[5.28,7.93,.84,.83],[6.05,7.49,.96,.96],[6.48,6.11,.93,.95]]:
 		var p=pos(a[0],a[1])+Vector3.UP*a[2]
