@@ -49,6 +49,18 @@ func face_east():
 func actual_pose(b:Node)->String:
 	var art:Node=b.get_meta(&"named_hero_visual")
 	return art._sprite.texture.resource_path.get_file().get_basename() if art._sprite.texture.resource_path.contains("/warning/") else ""
+func assert_recoil_palette(heading:StringName):
+	var key:="interactions/hack_recoil/"+String(heading)
+	var mat:ShaderMaterial=w.moon._sprite.material
+	assert(mat==w.moon.palette.pose_material and w.moon.palette.has_pose(key,0))
+	var row:Dictionary=w.moon.palette.pose_rows[key]["0"]
+	var idle:Dictionary=w.moon.palette.pose_rows["empty/idle/"+String(heading)]["0"]
+	assert(row.rgb==idle.rgb and mat.get_shader_parameter("cel_y")==Vector2(7.,567.))
+	for i in w.moon.palette.UNIFORMS.size():
+		var delta:Array=idle.rgb[i]
+		var expected:=Vector3(delta[0],delta[1],delta[2])
+		assert(mat.get_shader_parameter(w.moon.palette.UNIFORMS[i]).is_equal_approx(expected))
+	assert(float(mat.get_shader_parameter("idle_weight"))==0. and not mat.get_shader_parameter("special_eye_active"))
 func other_direction(m:Node,heading:StringName,facing:Vector2):
 	assert(place(w.actor,Vector2(650,430)) and place(m,Vector2(525,460)))
 	m.walk_remaining=3.
@@ -68,6 +80,7 @@ func other_direction(m:Node,heading:StringName,facing:Vector2):
 			touched=true
 		if w.moon.visual_state=="hack_recoil":
 			assert(w.moon._sprite.texture.resource_path.ends_with("/hack_recoil/"+String(heading)+".webp") and w.moon.has_hand_grip())
+			assert_recoil_palette(heading)
 			recoiled=true
 		if m.miya_swat.is_empty():break
 	assert(touched and recoiled,str([heading,touched,recoiled,m.miya_swat]))
@@ -138,6 +151,7 @@ func _test():
 		if w.moon.visual_state=="hack_recoil":
 			recoil_grip=w.moon.to_global(w.moon.right_hand_grip())
 			assert(w.moon.has_hand_grip() and w.moon._sprite.texture.resource_path.ends_with("/hack_recoil/east.webp"))
+			assert_recoil_palette(&"east")
 		if phase.is_empty():break
 	assert(hit_grip.is_finite() and recoil_grip.is_finite() and recoil_grip.y<hit_grip.y-15.,str([hit_grip,recoil_grip,seen]))
 	assert(seen.has("raise") and seen.has("touch") and seen.has("follow") and m.miya_swat.is_empty())

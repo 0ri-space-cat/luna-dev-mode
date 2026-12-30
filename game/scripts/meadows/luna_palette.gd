@@ -14,6 +14,13 @@ func _init() -> void:
 		push_error("Missing Meadows Luna palette catalog")
 		return
 	pose_rows = doc.get("poses", {})
+	# Recoil drawings come from the corresponding approved idle masters at
+	# twice the original density. Keep their family grade, with the actual
+	# registered 560-pixel drawn span (not the idle atlas pixel coordinates).
+	for heading in ["east","south","west"]:
+		var idle:Dictionary=pose_rows.get("empty/idle/"+heading,{}).get("0",{})
+		if not idle.is_empty():
+			pose_rows["interactions/hack_recoil/"+heading]={"0":{"y":[7.0,567.0],"rgb":idle.rgb.duplicate(true)}}
 	# Full drawn airborne cels use the same display palette and ambient
 	# as the approved standing/walking atlas, with measured RGB deltas.
 	var air:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"air_pose_palette.json"))

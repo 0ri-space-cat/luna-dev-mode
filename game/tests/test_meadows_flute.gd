@@ -33,7 +33,12 @@ func _test():
 	assert(fox.set_parameter("behavior_mode","WANDER"))
 	assert(fox.set_parameter("luna_relation","NEUTRAL"))
 	await _frames(2)
-	# Outside Q, arrows remain ordinary movement.
+	# The visible input hint must agree with the actual contextual key.
+	assert(f._hint.text=="Удерживай E   •   ↑ ↓ ← →")
+	_key(KEY_Q,true)
+	_key(KEY_Q,false)
+	assert(not f.playing)
+	# Outside E, arrows do not enter a flute phrase.
 	_key(KEY_UP,true)
 	_key(KEY_UP,false)
 	assert(f.music.phrase.is_empty() and not f.playing)

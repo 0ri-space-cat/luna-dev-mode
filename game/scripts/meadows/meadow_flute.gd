@@ -52,7 +52,7 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	plate.content_margin_bottom = 5.0
 	_hint.add_theme_stylebox_override("normal",plate)
 	_hint.add_theme_constant_override("outline_size",0)
-	_hint.text = "Удерживай Q   •   ↑ ↓ ← →"
+	_hint.text = "Удерживай E   •   ↑ ↓ ← →"
 	overlay.add_child(_hint)
 	overlay.add_child(_notes)
 	_style(_rift_notes,19,Color("#c6fbff"))

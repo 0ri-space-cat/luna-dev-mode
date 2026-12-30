@@ -988,7 +988,7 @@ func show_hack_recoil(heading:StringName,elevation:float)->bool:
 	var f:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/560.
 	var shape:=Vector2(f,f*body_squeeze_ratio)
 	_luna_sprite.texture=_cel
-	_luna_sprite.material=_native_pose
+	_luna_sprite.material=palette.pose_material
 	_luna_sprite.flip_h=false
 	_luna_sprite.z_index=0
 	_luna_sprite.scale=shape
@@ -1004,6 +1004,10 @@ func show_hack_recoil(heading:StringName,elevation:float)->bool:
 	_hide_contact=false
 	flip_empty_motion_x=false
 	visual_scale_factor=_pose_scale(heading,"idle",0)
+	_apply_edge_finish(source_key,_cel)
+	palette.select(source_key,0)
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
+	_clear_lenses()
 	return true
 
 # A new artwork bank only changes the visual pose; the caster and its
