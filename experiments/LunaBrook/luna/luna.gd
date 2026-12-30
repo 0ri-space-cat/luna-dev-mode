@@ -12,10 +12,18 @@ var wand: MeshInstance3D
 var lids := []
 
 func _ready():
-	var model = Model.new()
-	model.build(self)
-	rig = model.skeleton
-	joints = model.bones
+	if has_node("LunaRig"):
+		rig=$LunaRig
+	elif ResourceLoader.exists("res://LunaRig.scn"):
+		rig=load("res://LunaRig.scn").instantiate()
+		add_child(rig)
+	else:
+		var model = Model.new()
+		model.build(self)
+		rig = model.skeleton
+	joints={}
+	for i in rig.get_bone_count():
+		joints[String(rig.get_bone_name(i))]=i
 	wand = rig.get_node("Wand")
 	for i in 6:
 		lids.append(rig.get_node("Blink"+str(i)))

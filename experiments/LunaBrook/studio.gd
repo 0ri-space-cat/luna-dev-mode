@@ -5,6 +5,7 @@ var walk := false
 var mannequins := []
 var camera := Camera3D.new()
 func _ready():
+	RenderingServer.set_default_clear_color(Color("e6f4df"))
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.rotation.x = -.45559867
@@ -19,6 +20,9 @@ func _ready():
 		mannequins.append(actor)
 
 func _unhandled_key_input(event):
+	if event.pressed and event.keycode in [KEY_1,KEY_ESCAPE]:
+		get_tree().change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+		return
 	if event.pressed and not event.echo and event.keycode==KEY_SPACE:
 		walk = not walk
 
