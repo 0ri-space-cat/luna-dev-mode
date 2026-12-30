@@ -14,6 +14,9 @@ var max_hair:=0.
 var max_hat:=0.
 var max_independent:=0.
 var walk_cycles:=0.
+var arm_range:Dictionary={}
+var hair_range:Dictionary={}
+var max_hair_tip_travel:=0.
 var run_cycles:=0.
 var previous_support:Dictionary={}
 var previous_actual:Dictionary={}
@@ -81,6 +84,22 @@ func check_pose():
 				previous_support.erase(suffix);previous_actual.erase(suffix)
 		else:
 			previous_support.erase(suffix);previous_actual.erase(suffix)
+	# Measure actual articulated arm and curl displacement, not just
+	# a nonzero rotation on an otherwise rigid-looking pose.
+	for suffix:String in ["L","R"]:
+		var shoulder:float=rig.get_bone_pose_rotation(g.joints["Shoulder"+suffix]).get_euler().x
+		var wrist:float=rig.get_bone_pose_rotation(g.joints["Wrist"+suffix]).get_euler().x
+		for k:String in ["Shoulder"+suffix,"Wrist"+suffix]:
+			var v:float=shoulder if k.begins_with("Shoulder") else wrist
+			var r:Vector2=arm_range.get(k,Vector2(v,v))
+			arm_range[k]=Vector2(minf(r.x,v),maxf(r.y,v))
+	var head:Transform3D=rig.get_bone_global_pose(g.joints.Head)
+	for i in 12:
+		var name:="HairTip%d"%i
+		var tip:Vector3=head.affine_inverse()*rig.get_bone_global_pose(g.joints[name]).origin
+		if hair_range.has(name):
+			max_hair_tip_travel=maxf(max_hair_tip_travel,tip.distance_to(hair_range[name]))
+		else:hair_range[name]=tip
 	for i in 12:
 		max_hair=maxf(max_hair,rig.get_bone_pose_rotation(g.joints["HairTip%d"%i]).angle_to(Quaternion.IDENTITY))
 	max_hat=maxf(max_hat,rig.get_bone_pose_rotation(g.joints.HatTip).angle_to(Quaternion.IDENTITY))
@@ -148,6 +167,12 @@ func _test():
 	assert(support_samples>hz and max_joint_error<.001)
 	assert(max_support_error<.08 and max_support_slide<.030,"Actual grounded shoes slide or cannot reach their anchors")
 	assert(max_hair>.16 and max_hat>.12 and max_independent>.045,"Secondary physics is visually too weak or the locks move together")
+	for suffix:String in ["L","R"]:
+		var srange:Vector2=arm_range["Shoulder"+suffix]
+		var wrange:Vector2=arm_range["Wrist"+suffix]
+		assert(srange.y-srange.x>.75 and wrange.y-wrange.x>.20,str([suffix,srange,wrange]))
+	assert(max_hair_tip_travel>.09,"Actual styled curl tips must change position")
+	print("LIVING RANGE shoulder/wrist ",arm_range," hair travel ",max_hair_tip_travel)
 	print("CADENCE walk footsteps/s ",walk_cycles*2./.8," run footsteps/s ",run_cycles*2./.43," independent curls radians ",max_independent)
 	assert(walk_cycles>.80 and walk_cycles<1.65 and run_cycles>.48 and run_cycles<1.25,"Cadence must be comfortable without tiny repeated steps")
 	print("PASS MOTION: independent articulated curls, weighted hat curl/pom, planted support, realistic cadence, turn, jump, settle ",hz)

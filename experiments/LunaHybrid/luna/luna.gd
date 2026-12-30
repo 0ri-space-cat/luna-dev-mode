@@ -58,12 +58,12 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 	var bob = lerpf(-.068-.026*cos(2.*a+.32),-.092+.042*cos(2.*a-.69),run)
 	var pelvis = Vector3(.026*swing*amount*(1.-air),Model.PELVIS+amount*bob*(1.-air)-.025*air,.018*amount*sin(a*2.+.35)*(1.-air))
 	rig.set_bone_pose_position(joints.Pelvis,pelvis)
-	var breath = .005*sin(3.*time)*(1.-amount)
+	var breath = .008*sin(2.4*time)*(1.-amount)
 	rig.set_bone_pose_position(joints.Spine,Vector3.UP*(1.04-Model.PELVIS+breath))
-	rot("Spine",-.035+amount*(.065+.150*run)*(1.-air)-.09*air*rising,.043*amount*swing*(1.-air),.09*amount*cos(a)*(1.-air))
+	rot("Spine",-.035+amount*(.065+.150*run)*(1.-air)-.10*air*rising+.012*sin(2.4*time)*(1.-amount),.074*amount*swing*(1.-air)+.017*sin(time*1.6)*(1.-amount),.15*amount*cos(a-.25)*(1.-air))
 	var heading:=wrapf(rotation.y,-PI,PI)
 	var look:float=-signf(heading)*.47*smoothstep(.35,1.15,absf(heading))*(1.-smoothstep(1.45,2.15,absf(heading)))
-	rot("Head",-.169-.042*amount-.08*amount*run+.019*amount*sin(a*2.-.42)*(1.-air),-.025*amount*swing*(1.-air),look-.06*amount*cos(a))
+	rot("Head",-.169-.042*amount-.08*amount*run+.038*amount*sin(a*2.-.42)*(1.-air)-.055*air*rising,.038*amount*swing*(1.-air)+.018*sin(time*1.31)*(1.-amount),look-.095*amount*cos(a-.3)+.025*sin(time*1.1)*(1.-amount))
 	rot("Locks",0.) # Individual weighted locks are driven by secondary motion.
 	for s in [-1,1]:
 		var suffix = "L" if s<0 else "R"
@@ -82,13 +82,29 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 			toe=lerpf(toe,float(data.toe),1.-air)
 		var hip = pelvis+Vector3.RIGHT*Model.HALF_WIDTH*s
 		solve(suffix,hip,goal,toe)
-		# Opposite arm swing with a real bend at elbow and wrist; the
-		# shoulder no longer rotates an entire rigid sleeve.
-		var arm = (-.44-.32*run)*cos(TAU*p+.12)*amount*(1.-air)
-		rot("Shoulder"+suffix,arm-.24*air*rising,s*(.075+.28*air),s*.035*amount)
-		var elbow:=-(.15+.46*run)*amount*(.75+.25*sin(TAU*p+.32))-.22*air
-		rot("Elbow"+suffix,elbow,s*.032*amount)
-		rot("Wrist"+suffix,-.08*amount*cos(TAU*p+.55),s*.045*amount)
+		# Contralateral, relaxed arm carriage. Shoulder opens as the
+		# arm reaches behind, elbow folds on forward swing and the
+		# wrist trails. At takeoff the arms lift independently; descending
+		# hands open for balance. Don't lock both at one fixed angle.
+		var arm_phase:float=TAU*p
+		var forward:=sin(arm_phase-.68)
+		if feet.has(suffix) and amount>.10:
+			var opposite:String="R" if suffix=="L" else "L"
+			if feet.has(opposite):
+				var our_foot:Vector3=feet[suffix].goal
+				var other_foot:Vector3=feet[opposite].goal
+				var contact_swing:=clampf((our_foot.z-other_foot.z)/.52,-1.,1.)
+				forward=lerpf(forward,contact_swing,.58)
+		var walk_arm:=(.66+.36*run)*forward*amount
+		var spread:float=.105+.065*amount+.08*run*amount*(.5+.5*cos(arm_phase))
+		var idle:float=(1.-amount)*(1.-air)
+		var rise_arm:=lerpf(-.22,-.78,(rising+1.)*.5)
+		var jump_arm:=rise_arm+float(s)*.18*air
+		var jump_spread:=.35+.24*(1.-rising)*.5
+		rot("Shoulder"+suffix,walk_arm*(1.-air)+jump_arm*air+.032*sin(time*1.8+float(s))*idle,s*(spread*(1.-air)+jump_spread*air)+.022*sin(time*1.25+float(s))*idle,s*.095*amount*cos(arm_phase-.24))
+		var elbow:float=-(.13+.42*run)*amount*(.65-.35*forward)*(1.-air)-(.22+.39*maxf(0.,rising))*air-.045*idle
+		rot("Elbow"+suffix,elbow,s*(.042+.051*amount*cos(arm_phase))*amount)
+		rot("Wrist"+suffix,-.17*amount*sin(arm_phase-1.10)*(1.-air)+.14*air*rising+.03*sin(time*1.75+float(s))*idle,s*(.07*amount*cos(arm_phase-.5)+.055*air))
 	var t = fposmod(time,6.8)
 	var lid = roundi(5.*(1.-smoothstep(.043,.142,minf(absf(t-3.39),absf(t-5.97)))))
 	for i in 6: lids[i].visible=i==lid

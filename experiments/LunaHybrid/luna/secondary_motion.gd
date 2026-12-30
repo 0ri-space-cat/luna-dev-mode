@@ -63,9 +63,9 @@ func update(dt:float,velocity:Vector3,amount:float,run:float,phase:float,time:fl
 	var stride:=sin(a*2.)*amount
 	# The meadow's steady light breeze is spatial. It is not tied to
 	# the character's local facing and is visible even while standing.
-	var wind_world:=Vector3(.32+.16*sin(time*1.3),0.,.12+.14*cos(time*.93))
+	var wind_world:=Vector3(.46*sin(time*.78)+.18*sin(time*1.7),0.,.32*cos(time*.64)+.16*cos(time*1.15))
 	var wind_local:=body_basis.inverse()*wind_world
-	var idle_wind:=Vector3(.085*wind_local.z,.018*sin(time*1.65),-.085*wind_local.x)*(1.-.55*amount)
+	var idle_wind:=Vector3(.22*wind_local.z,.046*sin(time*1.65),-.22*wind_local.x)*(1.-.35*amount)
 	var breeze:=sin(time*1.65)*.025+sin(time*2.7+.3)*.012
 	# Root hat follows the skull with just a small elastic shift. Curl
 	# and hanging pom have visibly more delay and amplitude.
@@ -85,21 +85,21 @@ func update(dt:float,velocity:Vector3,amount:float,run:float,phase:float,time:fl
 	# different phases/frequencies so the ends fan instead of moving as
 	# one rigid plate. Front bangs and facial details remain anchored.
 	var local:=Vector3(
-		.073*local_velocity.z+.009*last_accel.z-.010*last_accel.y,
-		-.034*last_turn,
-		-.051*local_velocity.x-.008*last_accel.x)
+		.115*local_velocity.z+.013*last_accel.z-.013*last_accel.y,
+		-.047*last_turn,
+		-.082*local_velocity.x-.012*last_accel.x)
 	for i in 12:
 		var lag:=float(i)*.54
 		var flutter:=Vector3(
-			(.035+.022*run)*sin(a*2.-lag)*amount+breeze*sin(time*.8+lag),
-			.028*sin(a-lag)*amount,
-			(.042+.018*run)*sin(a-lag*.8)*amount)
-		var offset:=float(i%3-1)*.025
+			(.068+.040*run)*sin(a*2.-lag)*amount+breeze*sin(time*.8+lag),
+			.068*sin(a-lag)*amount,
+			(.070+.053*run)*sin(a-lag*.8)*amount)
+		var offset:=float(i%3-1)*.042
 		var mid:=local+flutter+idle_wind*.68+Vector3(.04*air,offset*amount,.023*sin(time*2.+lag))
-		var limit:=Vector3(.43,.25,.34)
+		var limit:=Vector3(.61,.40,.48)
 		# Short side curls sit near the lenses; keep them from crossing
 		# the cheeks. Outer/back ends get the full dynamic range.
 		if i>=10:limit*=.62
 		_spring("HairMid%d"%i,mid,dt,3.0+float(i%4)*.20,.69,limit)
-		var end:=local*1.32+flutter*1.8+idle_wind*1.45+Vector3(.035*sin(a-lag)*amount+.030*sin(time*1.55+lag),.025*sin(time*2.+lag),.035*sin(a*2.-lag)*amount)
+		var end:=local*1.42+flutter*2.15+idle_wind*1.75+Vector3(.035*sin(a-lag)*amount+.030*sin(time*1.55+lag),.025*sin(time*2.+lag),.035*sin(a*2.-lag)*amount)
 		_spring("HairTip%d"%i,end,dt,2.0+float(i%3)*.18,.53,limit*1.25)

@@ -18,10 +18,10 @@ void fragment() {
 	vec3 local_base = mix(base,clamp(tint*dot(base,luma),vec3(0.),vec3(1.)),fabric*recolor_strength);
 	float d = dot(n, normalize(vec3(-.52, .78, .43)));
 	// Broad cel bands. Tint the shadow instead of adding specular light.
-	float half_light = smoothstep(-.19, -.04, d);
-	float sunlight = smoothstep(.47, .60, d);
-	vec3 shade = mix(local_base * vec3(.57,.48,.69)+vec3(.027,.008,.025),local_base,half_light);
-	shade = mix(shade,local_base*vec3(1.05,1.035,1.06)+vec3(.012,.008,.014),sunlight);
+	float half_light = smoothstep(-.22, -.01, d);
+	float sunlight = smoothstep(.48, .67, d);
+	vec3 shade = mix(local_base * vec3(.64,.55,.72)+vec3(.019,.006,.020),local_base,half_light);
+	shade = mix(shade,local_base*vec3(1.03,1.025,1.04)+vec3(.008,.006,.01),sunlight);
 	// No glossy camera-dependent highlight: a clean drawn shade family.
 	ALBEDO = mix(local_base,shade,UV.y);
 }

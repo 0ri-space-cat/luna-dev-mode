@@ -18,6 +18,7 @@ var ids := PackedInt32Array()
 var weights := PackedFloat32Array()
 var lock_ranges:Array[Vector2]=[]
 var lock_depth_centres:Array[float]=[]
+var rig_lock_ranges:Array[Vector2]=[]
 
 func bone(label:String, parent:String, origin:Vector3):
 	var i = skeleton.add_bone(label)
@@ -98,11 +99,21 @@ func prepare_locks(buf:PackedByteArray):
 		for point:Vector3 in samples:depth+=point.z
 		lock_depth_centres.append(depth/float(samples.size()))
 		lock_ranges.append(Vector2(ymin,ymax))
-		var mid:=lock_section(samples,ymin+span*.57,span*.16)
-		var tip:=lock_section(samples,ymin+span*.22,span*.17)
-		# Apply the same volume calibration used by the mesh below.
-		mid=volume_lock(mid,group)
-		tip=volume_lock(tip,group)
+		# Rig the final draped sculpt, not the old wind-swept outline.
+		# The middle/tip locations and skin gradients must agree with the
+		# curved geometry. Otherwise curls bend around an invisible hinge.
+		var shaped:=PackedVector3Array()
+		var ymin_shaped:=INF
+		var ymax_shaped:=-INF
+		for point:Vector3 in samples:
+			var shaped_point:=volume_lock(point,group)
+			shaped.append(shaped_point)
+			ymin_shaped=minf(ymin_shaped,shaped_point.y)
+			ymax_shaped=maxf(ymax_shaped,shaped_point.y)
+		var shaped_span:=maxf(.1,ymax_shaped-ymin_shaped)
+		rig_lock_ranges.append(Vector2(ymin_shaped,ymax_shaped))
+		var mid:=lock_section(shaped,ymin_shaped+shaped_span*.57,shaped_span*.16)
+		var tip:=lock_section(shaped,ymin_shaped+shaped_span*.22,shaped_span*.17)
 		bone("HairMid%d"%group,"Head",mid)
 		bone("HairTip%d"%group,"HairMid%d"%group,tip)
 		group+=1
@@ -117,7 +128,17 @@ func lock_section(samples:PackedVector3Array,y:float,band:float)->Vector3:
 
 func volume_lock(v:Vector3,group:int)->Vector3:
 	var curl:=1.-smoothstep(1.32,1.67,v.y)
-	v.x-=.037*curl*smoothstep(.1,.45,-v.x)
+	# The authored three wide swept strands should no longer look
+	# frozen in a permanent gust. Redistribute tips around the back
+	# of the head, taking the root and mid/tip rig through the same map.
+	if group in [7,8,9]:
+		var hang:=1.-smoothstep(1.36,1.82,v.y)
+		var pivot:=Vector3(-.13,1.76,-.13)
+		var droop:float=[.63,.70,.43][group-7]*hang
+		var behind:float=-[.34,.46,.54][group-7]*hang
+		v=pivot+Basis(Vector3.UP,behind)*Basis(Vector3.BACK,droop)*(v-pivot)
+	else:
+		v.x-=.019*curl*smoothstep(.1,.45,-v.x)
 	v.z+=.032*sin((1.6-v.y)*17.)*curl
 	v.x*=1.10
 	v.y=1.76+(v.y-1.76)*1.045
@@ -172,32 +193,37 @@ func read_group(part:String,buf:PackedByteArray):
 		var first_index = idx.size()
 		var short_side = "L" if buf.decode_s16(i)<0 else "R"
 		var look = Vector2(1.,1.)
-		# The glasses and facial details already contain their own dark strokes.
+		# Ink is deliberately assigned to major shapes, not every
+		# intersecting piece of sculpt. Tiny seams, bands, decorations,
+		# lace and individual curl overlaps are defined by color alone.
 		if part=="face":
-			look = Vector2(.70 if nv==5112 else .33,.34) if color.to_html(false)=="ffcfb4" else Vector2(0.,0.)
+			look=Vector2(.58 if nv==5112 else .0,.20) if color.to_html(false)=="ffcfb4" else Vector2.ZERO
 		elif part.begins_with("Blink"):
-			look = Vector2.ZERO
-		elif part=="locks" or part=="hair":
-			look = Vector2(.77,.85)
-		elif part=="hat" and nv<400:
-			look = Vector2(.48,.78) if nv!=336 else Vector2(1.,.86)
-			if color.to_html(false) in ["ffdb83","ffe1fa"]:look=Vector2(0.,.30)
-			if nv==252:look=Vector2(0.,.80) # actual band edge, no double hull
+			look=Vector2.ZERO
+		elif part=="locks":
+			look=Vector2(.81,.68)
+		elif part=="hair":
+			look=Vector2(.68,.62)
+		elif part=="hat":
+			look=Vector2(.90,.82) if nv in [336,480] else Vector2.ZERO
+			if color.to_html(false)=="ffd2ea":look=Vector2(.0,.30) if group_index!=15 else Vector2(.55,.35)
+			elif nv==252 or nv==144:look=Vector2(0.,.56)
 		elif part.begins_with("boot"):
-			look.x = .86
-		elif part=="body" and color.to_html(false) in ["190f21","fff9ff"]:
-			# Real narrow seam and emblem geometry is already painted
-			# dark/white; an additional inverted hull creates black specks.
-			look = Vector2(0.,.20)
-		elif part=="body" and color.to_html(false)=="ffcfb4":
-			look = Vector2(.25,.34)
+			look=Vector2(.77,.65) if group_index in [0,1,6,7,8] else Vector2(0.,.30)
+			if group_index in [0,7,8]:look.x=.24
+		elif part.begins_with("arm"):
+			look=Vector2(.87,.75) if group_index==2 else Vector2(.53,.32) if group_index==1 else Vector2(0.,.24)
+		elif part=="body":
+			look=Vector2(.92,.74) if group_index in [4,7,11,16,17] else Vector2(0.,.32)
+			if group_index in [16,17]:look.x=.50
+			if group_index in [13,15]:look.x=.25
 		# Keep source colours as binding IDs. Only the displayed paint changes.
 		var swatch = color.to_html(false)
 		var ink = color
 		if swatch=="ff97cb":
 			# Deliberate pink families per sculpted lock. A subtle separation
 			# of the overlapped curls makes the silhouette less like plastic.
-			var tones:Array[Color]=[Color("f396c8"),Color("e782ba"),Color("f8a7d2"),Color("ed87bd")]
+			var tones:Array[Color]=[Color("f396c8"),Color("ed88c0"),Color("f8a1cf"),Color("f08cc3")]
 			ink=tones[group_index%tones.size()] if part=="locks" else (Color("f5a0ce") if group_index in [4,6,7,8] else Color("ef89c2"))
 		if swatch=="ff509e": ink=Color("f266a6")
 		if part.begins_with("boot") and nv==240:
@@ -235,7 +261,9 @@ func read_group(part:String,buf:PackedByteArray):
 					# stay registered even while the crown flexes.
 					v.y+=smoothstep(.68,1.,radius)*(.073*sin(atan2(v.z,v.x)*2.+.55)+.024*cos(atan2(v.z,v.x)+.4))
 					v.z*=.9
-				elif nv==252:v.z*=.90
+				elif nv==252:
+					v.z*=.90
+					v.y-=.009
 				elif swatch=="ffd2ea":v.z*=1.13
 				else:
 					# The actual fitted crown/band share depth at their seam.
@@ -265,6 +293,7 @@ func read_group(part:String,buf:PackedByteArray):
 				if part=="face" and swatch=="381c35":
 					v.x*=1.16
 					v.y=1.662+(v.y-1.662)*1.22
+					v.z+=.008
 				v.x *= 1.12
 				v.y = 1.81+(v.y-1.81)*1.10
 				v.z *= 1.05
@@ -286,9 +315,8 @@ func read_group(part:String,buf:PackedByteArray):
 			elif part=="body":
 				bind("Pelvis","Spine",smoothstep(.89,1.23,v.y))
 			elif part=="locks":
-				var r:Vector2=lock_ranges[group_index]
-				var raw_y:float=1.76+(v.y-1.76)/1.045
-				var t:=clampf((r.y-raw_y)/maxf(.1,r.y-r.x),0.,1.)
+				var r:Vector2=rig_lock_ranges[group_index]
+				var t:=clampf((r.y-v.y)/maxf(.1,r.y-r.x),0.,1.)
 				if t<.58:bind("Head","HairMid%d"%group_index,smoothstep(.05,.58,t))
 				else:bind("HairMid%d"%group_index,"HairTip%d"%group_index,smoothstep(.58,.98,t))
 			elif part=="hat":
