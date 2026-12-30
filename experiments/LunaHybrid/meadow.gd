@@ -153,7 +153,7 @@ func _unhandled_key_input(e:InputEvent):
 	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=.86
 	if e.is_action_pressed("camera_close") and not e.is_echo():view_ratio=.72
 	if e.keycode==KEY_F8 and e.pressed and not e.echo:stage.set_underlayer(not stage.underlayer_visible)
-	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.set_adapted_art(not stage.adapted_art)
+	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.cycle_art()
 
 func _unhandled_input(e:InputEvent):
 	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()

@@ -1,6 +1,7 @@
 extends Node3D
 ## One continuous author-approved illustration, with an independent, bounded
 ## 3D playable meadow. No duplicate art polygons placed in front of actors.
+const CEL_ADAPTATION_2:=preload("res://art/meadow-cel-adaptation-2.png")
 const CEL_ADAPTATION:=preload("res://art/meadow-cel-adaptation.png")
 const SOURCE:=preload("res://art/meadow.webp")
 const MARGIN:=preload("res://art/meadow-camera.webp")
@@ -50,6 +51,8 @@ const WET_FAR = [[471,169],[489,151],[521,149],[552,149],[582,143],[587,154],[55
 const WET_STREAM = [[830,136],[866,123],[918,122],[962,128],[989,143],[978,153],[943,151],[910,145],[876,143],[843,148]]
 
 var adapted_art:=false
+var art_variant:=0
+var alternative_material:StandardMaterial3D
 var alternative_plate:MeshInstance3D
 var camera:Camera3D
 var collision_bodies:Array[StaticBody3D]=[]
@@ -98,6 +101,7 @@ func setup(cam:Camera3D):
 	_waterfall("PaintedFarWaterfall",Rect2(477,29,133,139),FAR)
 	_waterfall("PaintedNearWaterfall",Rect2(106,195,145,142),NEAR)
 	var flat:=StandardMaterial3D.new()
+	alternative_material=flat
 	flat.albedo_texture=CEL_ADAPTATION
 	flat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	flat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -240,8 +244,16 @@ func set_underlayer(enabled:bool):
 	for m:MeshInstance3D in underlayer_meshes:m.visible=enabled
 
 func set_adapted_art(enabled:bool):
-	adapted_art=enabled
+	set_art_variant(1 if enabled else 0)
+
+func set_art_variant(index:int):
+	art_variant=posmod(index,3)
+	adapted_art=art_variant!=0
+	alternative_material.albedo_texture=CEL_ADAPTATION_2 if art_variant==2 else CEL_ADAPTATION
 	_update_art_visibility()
+
+func cycle_art():
+	set_art_variant(art_variant+1)
 
 func _update_art_visibility():
 	for n:String in ["OriginalMeadow","CameraReserve","PaintedFarWaterfall","PaintedNearWaterfall"]:

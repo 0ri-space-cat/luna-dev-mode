@@ -29,6 +29,9 @@ func _test():
 	tap(KEY_F9);await frames(15)
 	assert(w.stage.adapted_art and w.stage.alternative_plate.visible and not w.stage.get_node("OriginalMeadow").visible)
 	await shot("01-adapted")
+	tap(KEY_F9);await frames(3)
+	assert(w.stage.art_variant==2 and w.stage.alternative_plate.visible)
+	await shot("01b-adapted-2")
 	# Point selected independently for each accessible side of the art.
 	for px:Vector2 in [Vector2(268,302),Vector2(1072,303),Vector2(546,175),Vector2(385,630)]:
 		var p:Vector3=w.stage.ground_point(px)
