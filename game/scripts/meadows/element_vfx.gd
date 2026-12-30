@@ -1,7 +1,7 @@
 extends Node2D
 ## Visual-only. The caller supplies phases, actual flight/contact and optional
 ## world-space target contour. Nothing here changes mana, thermal state or bodies.
-enum Element { FIRE, ICE, BOLT, WIND, WATER }
+enum Element { FIRE, ICE, BOLT, WIND, WATER, LOVE=12 }
 const INK := Color("#4c2456")
 const MAGENTA := Color("#d33f8c")
 const ORANGE := Color("#ff8449")
@@ -23,6 +23,8 @@ const ICE_STORM_COUNT:=30
 const FIRE_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_fire_channel/"
 const BOLT_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_bolt_channel/"
 const FIRE_SMOKE_COUNT:=12
+const LOVE_CHANNEL_BANK:="res://assets/meadows_slice/fx/love_spell/"
+const LoveArt=preload("res://scripts/meadows/meadow_love_spell_art.gd")
 
 # Creature casts share the palette with the wand but fit the emitting body.
 var emitter_scale:=0.0
@@ -80,12 +82,14 @@ var _held_art_visual_end:=Vector2.INF
 var _fire_smoke_textures:Array[Texture2D]=[]
 var _fire_smoke_sprites:Array[Sprite2D]=[]
 var _fire_smoke_active:=false
+var _love_art:Node2D
 
 
 
 func present(kind: int, from: Vector2, to: Vector2, windup: float,
 		progress: float, impact_time: float, landed: bool = true,keep_storm:=false,keep_held_art:=false) -> void:
 	element = kind
+	if is_instance_valid(_love_art):_love_art.clear()
 	_hide_short_sprite()
 	_hide_wind_sprite()
 	if not keep_storm:_hide_ice_storm()
@@ -538,6 +542,23 @@ func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_ori
 	queue_redraw()
 
 
+func preload_love_art()->void:
+	if is_instance_valid(_love_art):return
+	_love_art=LoveArt.new()
+	add_child(_love_art)
+
+func present_love_charge(point:Vector2,progress:float)->void:
+	present(Element.LOVE,point,point,progress,0.,-1.)
+	if is_instance_valid(_love_art):_love_art.charge(point,progress)
+
+func present_love_projectile(muzzle:Vector2,head:Vector2,heading:Vector2,age:float,which:int)->void:
+	present(Element.LOVE,head,head,0.,1.,-1.)
+	if is_instance_valid(_love_art):_love_art.projectile(muzzle,head,heading,age,which)
+
+func present_love_impact(point:Vector2,age:float,heading:Vector2,blocked:bool)->void:
+	present(Element.LOVE,point,point,0.,1.,age)
+	if is_instance_valid(_love_art):_love_art.impact(point,age,heading,blocked)
+
 func present_fire_contact(point: Vector2, seconds: float, ignited: bool) -> void:
 	present(Element.FIRE, point, point, 0.0, 1.0, seconds)
 	_small_contact = not ignited
@@ -657,6 +678,7 @@ func _draw_channel()->void:
 			_wind_cone(contact,age,growth,1.0)
 
 func clear() -> void:
+	if is_instance_valid(_love_art):_love_art.clear()
 	_hide_short_sprite()
 	_hide_wind_sprite()
 	_hide_ice_storm()

@@ -422,7 +422,7 @@ static func restore(w: Node,d: Dictionary) -> bool:
 	if not valid_envelope(d) or not is_instance_valid(w.utility_artifacts) or w.passenger_routes.active() or not w.blind_passages.valid_snapshot(d.get("blind_trials",[])) or not d.world.get("entities") is Array: return false
 	# Reject a valid generic Adventure loadout containing an unimplemented
 	# Meadows spell before touching any live world or active wand.
-	var staged_magic:=WandMagic.new()
+	var staged_magic:=WandMagic.new(true)
 	if not staged_magic.restore(d.get("magic",{})):return false
 	for config in staged_magic.loadouts.values():
 		if not config.slots.all(func(spell):return spell==-1 or spell in Lake.CASTABLE_SPELLS):return false

@@ -449,7 +449,7 @@ var _ambient_patrols: Dictionary = {}
 var tool_window := ToolWindow.new()
 var pause_world:=Pause.new()
 var _pause_menu: Control
-var magic:=Magic.new()
+var magic:=Magic.new(true)
 var backpack:=Backpack.new()
 # The edited decimal can exceed machine integers. Only the visible prefix is interactive.
 var _bag_capacity := "6"
@@ -2072,8 +2072,8 @@ func _process(dt: float) -> void:
 	_sync_consume_offer()
 	if history_jump_pending or not is_instance_valid(actor):return
 	wand_custody.sync(self)
-	var tint:Color=Magic.SPELLS[magic.selected].get("color",Color("#dec2fa")) if magic.selected>=0 else Color("#dec2fa")
-	moon.present_magic_stance(_magic_mode() or (bag_traveler.active() and bag_traveler.magic_held and bag_traveler._can_cast()),tint,dt)
+	var tint:Color=magic.catalogue()[magic.selected].get("color",Color("#dec2fa")) if magic.selected>=0 else Color("#dec2fa")
+	moon.present_magic_stance(_magic_mode() or (bag_traveler.active() and bag_traveler.magic_held and bag_traveler._can_cast()),tint,dt,magic.selected==Magic.LOVE)
 	blind_passages.observe()
 	_blindout.visible=blind_passages.dark()
 	hud.set_blind_map_hidden(_blindout.visible)
@@ -4117,7 +4117,7 @@ func target_schema(id: String) -> Dictionary:
 		var slot:=int(id.trim_prefix("SPELL_"))
 		if slot<0 or slot>=magic.slots.size() or magic.slots[slot]<0:return {}
 		var i: int=magic.slots[slot]
-		return _single(Magic.SPELLS[i].name,"Заклинание",_readonly("POWER",magic.power(i)))
+		return _single(magic.catalogue()[i].name,"Заклинание",_readonly("POWER",magic.power(i)))
 	if id.begins_with("BACKPACK_SLOT_") and id.trim_prefix("BACKPACK_SLOT_").is_valid_int():
 		var slot:=int(id.trim_prefix("BACKPACK_SLOT_"))
 		if slot<0 or slot>=hud.items.size() or not hud.items[slot].is_empty():return {}

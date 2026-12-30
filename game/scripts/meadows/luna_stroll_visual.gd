@@ -815,14 +815,16 @@ func show_flute(elevation: float) -> void:
 
 # Preparation is a stream of soft elemental vapor behind the heroine.
 # It follows the real raised pose; the sprite remains untouched.
-func present_magic_stance(active:bool,tint:Color,dt:float)->void:
+func present_magic_stance(active:bool,tint:Color,dt:float,love:=false)->void:
 	if _luna_sprite.texture==null:
 		_magic_haze.present(false,tint,dt,0.,Vector2.ZERO,0,false)
 		return
 	var rect:=_luna_sprite.transform*_luna_sprite.get_rect()
 	var base_height:=IDLE_HEIGHT_WORLD*body_visual_size*body_squeeze_ratio*visual_scale_factor
 	var feet:=Vector2(0.,rect.end.y)
-	_magic_haze.present(active,tint,dt,base_height,feet,_luna_sprite.z_index,_luna_sprite.visible)
+	var body:=get_parent() as Body
+	var airborne:=is_instance_valid(body) and not body.motion.grounded and visual_state!="swim"
+	_magic_haze.present(active,tint,dt,base_height,feet,_luna_sprite.z_index,_luna_sprite.visible,love,airborne)
 
 # Hand-drawn source cels are registered by actual foot and palm
 # coordinates, just like locomotion and the canonical magic banks. Only

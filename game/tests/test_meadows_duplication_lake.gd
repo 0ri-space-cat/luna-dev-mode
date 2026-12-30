@@ -106,8 +106,11 @@ func _test() -> void:
 	_hold_at(first,true)
 	assert(w._target==Pair.ORIGINAL and w.editor.visible,"reverse physical target opens actual editor")
 	assert(not w.commit_target(Pair.ORIGINAL,{"ACCESS_LEVEL_CODE":"ACCESS_LEVEL = ROOT"}))
-	assert(w.commit_target(Pair.ORIGINAL,{"ACCESS_LEVEL_CODE":"ACCESS_LEVEL = ORDINARY","SPELL_POWER_0":13}))
+	assert(w.editor.entries["Заклинания"].any(func(spec):return spec.id=="SPELL_ENABLED_12"))
+	assert(not w.commit_target(Pair.ORIGINAL,{"SPELL_ENABLED_12":true}),"no fifth physical slot")
+	assert(w.commit_target(Pair.ORIGINAL,{"ACCESS_LEVEL_CODE":"ACCESS_LEVEL = ORDINARY","SPELL_POWER_0":13,"SPELL_ENABLED_3":false,"SPELL_ENABLED_12":true}))
 	assert(w.magic.loadouts[Pair.ORIGINAL].powers[0]==13 and w.magic.loadouts[Pair.DUPLICATE].powers[0]!=13)
+	assert(w.magic.loadouts[Pair.ORIGINAL].slots==[0,1,2,12] and w.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
 	assert(lake.modes[Pair.ORIGINAL]=="ORDINARY" and lake.modes[Pair.DUPLICATE]=="DEVELOPER")
 	# Move into the same actual water volume. No button or direct copy call.
 	_point(original,contact)

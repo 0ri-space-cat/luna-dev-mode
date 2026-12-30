@@ -816,7 +816,7 @@ func other_at(screen: Vector2) -> String:
 	var margin:=9.0/maxf(.001,minf(transform.x.length(),transform.y.length()))
 	return (Pair.DUPLICATE if view.wand_pair.retained==Pair.ORIGINAL else Pair.ORIGINAL) if other_art.get_rect().grow(margin).has_point(transform.affine_inverse()*screen) else ""
 
-const CASTABLE_SPELLS:=[0,1,2,3,10,4,5,6,7,8,9,11]
+const CASTABLE_SPELLS:=[0,1,2,3,12,10,4,5,6,7,8,9,11]
 
 func open_other(screen: Vector2) -> bool:
 	var id:=other_at(screen)
@@ -833,8 +833,9 @@ func open_other(screen: Vector2) -> bool:
 		if i==view.Magic.HACK:continue
 		if i==4:spells.append({"id":"SPELL_CATEGORY_SPACE_TIME","label":"Пространственно-временные","kind":"group"})
 		if i==view.Magic.SUPERNOVA:spells.append({"id":"SUPERNOVA_WARNING","label":"Нестабильное заклинание.","kind":"warning","value":"Рекомендуем не включать до отладки."})
-		spells.append({"id":"SPELL_ENABLED_"+str(i),"label":view.Magic.SPELLS[i].name,"kind":"bool","value":view.magic.loadouts[id].slots.has(i)})
-		spells.append({"id":"SPELL_POWER_"+str(i),"label":view.Magic.SPELLS[i].id,"kind":"int","value":view.magic.loadouts[id].powers[i],"min":1,"max":view.Magic.POWER_LIMITS[i],"step":1})
+		spells.append({"id":"SPELL_ENABLED_"+str(i),"label":view.magic.catalogue()[i].name,"kind":"bool","value":view.magic.loadouts[id].slots.has(i)})
+		if i==view.Magic.LOVE:continue # visual-only until its effect is authored
+		spells.append({"id":"SPELL_POWER_"+str(i),"label":view.magic.catalogue()[i].id,"kind":"int","value":view.magic.loadouts[id].powers[i],"min":1,"max":view.magic.catalogue_limits()[i],"step":1})
 	spells.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
 	spells.append({"id":"SPELL_ENABLED_"+str(view.Magic.HACK),"label":view.Magic.SPELLS[view.Magic.HACK].name,"glitch":true,"kind":"bool","value":view.magic.loadouts[id].slots.has(view.Magic.HACK)})
 	view.set_hack_backdrop(true)
@@ -857,7 +858,7 @@ func commit_other(id: String,values: Dictionary) -> bool:
 		elif field.begins_with("SPELL_POWER_") and field.trim_prefix("SPELL_POWER_").is_valid_int():
 			var index:=int(field.trim_prefix("SPELL_POWER_"))
 			var value: Variant=values[field]
-			if index not in CASTABLE_SPELLS or index==view.Magic.HACK or not value is int or value<1 or value>view.Magic.POWER_LIMITS[index]:return false
+			if index not in CASTABLE_SPELLS or index in [view.Magic.HACK,view.Magic.LOVE] or not value is int or value<1 or value>view.magic.catalogue_limits()[index]:return false
 			powers[index]=value
 		elif field.begins_with("SPELL_ENABLED_") and field.trim_prefix("SPELL_ENABLED_").is_valid_int():
 			var index:=int(field.trim_prefix("SPELL_ENABLED_"))
@@ -867,7 +868,7 @@ func commit_other(id: String,values: Dictionary) -> bool:
 	# Stage the actual shared slot validator. Release slots first so the
 	# transaction is independent of click/dictionary ordering; a rejected
 	# fifth slot never partially changes mode or spell power.
-	var staged: RefCounted=view.Magic.new()
+	var staged: RefCounted=view.Magic.new(true)
 	staged.loadouts[id]=view.magic.loadouts[id].duplicate(true)
 	for i in enabled:
 		if not enabled[i] and not staged.set_enabled(id,i,false):return false

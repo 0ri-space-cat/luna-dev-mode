@@ -93,6 +93,7 @@ const SPELL_ART: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/spells/lightning.svg"),
 	preload("res://assets/meadows_slice/ui/spells/wind.svg"),
 	preload("res://assets/meadows_slice/ui/spells/signal.svg"),
+	preload("res://assets/meadows_slice/ui/spells/love.svg"),
 ]
 const SPELL_COUNT := 4
 const CLOCK_SIZE := Vector2(110.0, 34.0)
@@ -1651,25 +1652,25 @@ func draw_tools() -> void:
 			_set_tool_draw_scale(offset, _hover_scales[3 + i])
 			var p := Vector2.ZERO
 			var spell: int=owner_view.magic.slots[i]
-			var art_index:=4 if spell==owner_view.Magic.HACK else spell
+			var art_index:=4 if spell==owner_view.Magic.HACK else (5 if spell==owner_view.Magic.LOVE else spell)
 			if spell<0:continue
 			var chosen: bool = spell == owner_view.magic.selected
 			var cooldown: float = owner_view.magic.cooldowns[spell]
 			var shade := Vector2.ONE * (SPELL_RADIUS + 11.0)
 			draw_texture_rect(_soft_shadow, Rect2(p + Vector2(0, 2.0) - shade, shade * 2.0),
 				false, STICKER_SHADOW_TINT)
-			if spell in [0,1,2,3,owner_view.Magic.HACK]:
+			if spell in [0,1,2,3,owner_view.Magic.HACK,owner_view.Magic.LOVE]:
 				var art_size := _spell_images[art_index].get_size()
 				var icon_size := art_size * (40.0 / maxf(art_size.x, art_size.y))
 				draw_texture_rect(SmallArt.sampling_texture(_spell_images[art_index]), Rect2(p - icon_size * 0.5, icon_size),
 					false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			else:
-				var label:String="Эхо" if spell==6 else ("Нова" if spell==owner_view.Magic.SUPERNOVA else owner_view.magic.SPELLS[spell].name)
+				var label:String="Эхо" if spell==6 else ("Нова" if spell==owner_view.Magic.SUPERNOVA else owner_view.magic.catalogue()[spell].name)
 				draw_string(PIXEL,p+Vector2(-20,3),label,HORIZONTAL_ALIGNMENT_CENTER,40,9,Color("#c1aacd") if cooldown>0.0 else Color.WHITE)
 			if chosen:
 				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)
 			if cooldown > 0.0:
-				var duration: float = owner_view.magic.SPELLS[spell]["cooldown"]
+				var duration: float = owner_view.magic.catalogue()[spell]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
 		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])

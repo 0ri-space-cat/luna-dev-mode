@@ -29,7 +29,13 @@ const ElementRay=preload("res://scripts/meadows/meadow_element_module.gd")
 const CHANNEL_REACH:=228.0
 const CHANNEL_MANA_PER_SECOND:=[21.0,18.0,24.0,16.0]
 const CHANNEL_PULSE:=.32
-const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND]
+const IMPLEMENTED := [Effect.Element.FIRE, Effect.Element.ICE, Effect.Element.BOLT, Effect.Element.WIND,Effect.Element.LOVE]
+const LOVE_RELEASE:=.205
+const LOVE_SPEED:=875.
+const LOVE_MANA_PER_SECOND:=18.
+func release_time(spell:int)->float:return LOVE_RELEASE if spell==Effect.Element.LOVE else RELEASE_TIMES[spell]
+func flight_speed(spell:int)->float:return LOVE_SPEED if spell==Effect.Element.LOVE else FLIGHT_SPEEDS[spell]
+func channel_mana(spell:int)->float:return LOVE_MANA_PER_SECOND if spell==Effect.Element.LOVE else CHANNEL_MANA_PER_SECOND[spell]
 
 class BurnCue extends Node2D:
 	# Layered flames live behind the actual animated creature.
@@ -108,6 +114,8 @@ var impact_pos := Vector2.ZERO
 var terminal: StringName = &""
 var last_receiver: StringName = &""
 var releases := 0
+var _love_next:=0
+var love_variant:=-1
 var _head := Vector2.ZERO
 var _travel := Vector2.ZERO
 var _start := Vector2.ZERO
@@ -136,12 +144,14 @@ func _ready() -> void:
 	add_child(fx)
 	fx.preload_short_projectiles()
 	fx.preload_wind_cels()
+	fx.preload_love_art()
 	channel_fx.z_index=3
 	add_child(channel_fx)
 	channel_fx.preload_wind_cels()
 	channel_fx.preload_ice_storm()
 	channel_fx.preload_held_art(Effect.Element.FIRE,Effect.FIRE_CHANNEL_BANK)
 	channel_fx.preload_held_art(Effect.Element.BOLT,Effect.BOLT_CHANNEL_BANK)
+	channel_fx.preload_held_art(Effect.Element.LOVE,Effect.LOVE_CHANNEL_BANK)
 	channel_fx.preload_fire_smoke()
 	add_child(electric)
 	electric.pulse_damage.connect(func(body: Node): creature_harmed.emit(body))
@@ -231,7 +241,7 @@ func can_start(magic: RefCounted, mana: float) -> bool:
 
 func _has_budget(magic: RefCounted, mana: float, spell_index: int) -> bool:
 	return spell_index in IMPLEMENTED and magic.selected == spell_index \
-		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(Magic.SPELLS[spell_index]["mana"])
+		and magic.cooldowns[spell_index] <= 0.0 and mana >= float(magic.catalogue()[spell_index]["mana"])
 
 func begin(target: Vector3, origin: Vector2, spell_index: int, fallback_heading: Vector2 = Vector2.RIGHT, water_target:=false, airborne:=false, projected_pointer:=Vector2.INF) -> bool:
 	if not target.is_finite():
@@ -263,13 +273,13 @@ func channel_active()->bool:return _channel_element>=0
 
 # Long casts replace the pending short release, never emit a second free shot.
 func begin_channel(world:Node,spell:int)->bool:
-	if not spell in IMPLEMENTED or clock<0.0 or clock>=RELEASE_TIMES[spell] or not _has_budget(world.magic,world.mana,spell):return false
+	if not spell in IMPLEMENTED or clock<0.0 or clock>=release_time(spell) or not _has_budget(world.magic,world.mana,spell):return false
 	# If the remaining mana only buys a short spell, keep that legitimate
 	# release instead of swallowing all mana for an invisible channel.
-	if world.mana<float(Magic.SPELLS[spell]["mana"])+float(CHANNEL_MANA_PER_SECOND[spell])*.12:return false
+	if world.mana<float(world.magic.catalogue()[spell]["mana"])+float(channel_mana(spell))*.12:return false
 	cancel_windup()
 	_channel_element=spell
-	world.mana=maxf(0.0,world.mana-float(Magic.SPELLS[spell]["mana"]))
+	world.mana=maxf(0.0,world.mana-float(world.magic.catalogue()[spell]["mana"]))
 	_channel_age=0.0
 	_channel_pulse=0.0
 	_attack_source=world.actor
@@ -280,7 +290,7 @@ func begin_channel(world:Node,spell:int)->bool:
 
 func finish_channel(world:Node)->void:
 	if not channel_active():return
-	world.magic.cooldowns[_channel_element]=float(Magic.SPELLS[_channel_element]["cooldown"])
+	world.magic.cooldowns[_channel_element]=float(world.magic.catalogue()[_channel_element]["cooldown"])
 	_channel_element=-1
 	channel_fx.clear()
 
@@ -288,8 +298,8 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 	if not channel_active() or dt<=0.0 or world.mana<=0.0:return 0.0
 	var caster:Body=world.actor
 	var spell:int=_channel_element
-	var spent:=minf(world.mana,dt*float(CHANNEL_MANA_PER_SECOND[spell]))
-	var time:=spent/float(CHANNEL_MANA_PER_SECOND[spell])
+	var spent:=minf(world.mana,dt*float(channel_mana(spell)))
+	var time:=spent/float(channel_mana(spell))
 	_channel_age+=time
 	_channel_pulse-=time
 	# The pointer specifies a direction, never a fuse/end position.
@@ -360,9 +370,12 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 		channel_fx.present_wand_wind(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),1.0,_channel_age,true,visual_axis)
 	elif spell==Effect.Element.ICE:
 		channel_fx.present_wand_ice_storm(muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age,visual_axis)
-	elif spell in [Effect.Element.FIRE,Effect.Element.BOLT]:
+	elif spell in [Effect.Element.FIRE,Effect.Element.BOLT,Effect.Element.LOVE]:
 		channel_fx.present_wand_held_art(spell,muzzle,ElementRay.project(endpoint),ElementRay.project(origin),_channel_age,visual_axis)
 	else:channel_fx.present_channel(spell,muzzle,ElementRay.project(endpoint),_channel_age)
+	# Love visuals observe the same physical stop plane, but have no yet
+	# authored damage, reaction, or permanent world effect.
+	if spell==Effect.Element.LOVE:return spent
 	if _channel_pulse>0.0:return spent
 	_channel_pulse=CHANNEL_PULSE
 	var power:int=world.magic.power(spell)
@@ -373,7 +386,7 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 			_notify_spell_hit(body,"WIND",heading)
 			hostile_hit.emit(caster,body)
 		return spent
-	var effect:String=Magic.SPELLS[spell]["effect"]
+	var effect:String=world.magic.catalogue()[spell]["effect"]
 	var contacts:Dictionary={}
 	for angle:float in ([0.0] if spell==Effect.Element.BOLT else [0.0,-.15,.15]):
 		var axis:=heading.rotated(angle)
@@ -393,14 +406,14 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 # projectile, cost, recovery and cooldown; advancing the clock prevents a
 # second release when the physics step crosses the old threshold.
 func release_airborne_tap(world:Node,may_cast:bool)->float:
-	if not may_cast or world.actor.motion.grounded or channel_active() or clock<0.0 or clock>=RELEASE_TIMES[element] or not _has_budget(world.magic,world.mana,element):return 0.0
-	clock=RELEASE_TIMES[element]
+	if not may_cast or world.actor.motion.grounded or channel_active() or clock<0.0 or clock>=release_time(element) or not _has_budget(world.magic,world.mana,element):return 0.0
+	clock=release_time(element)
 	var tip:=_show_cast_pose(world,world.moon.CAST_LEVEL)
 	return _release(world,tip)
 
 
 func cancel_windup() -> void:
-	if clock >= 0.0 and clock < RELEASE_TIMES[element]:
+	if clock >= 0.0 and clock < release_time(element):
 		clock = -1.0
 		fx.clear()
 
@@ -410,23 +423,24 @@ func advance(active_time: float, world: Node, may_cast: bool, environment_time :
 	var world_dt := active_time if environment_time < 0.0 else environment_time
 	var spent := 0.0
 	if clock >= 0.0:
-		if clock < RELEASE_TIMES[element] and (not may_cast or not _has_budget(world.magic, world.mana, element)):
+		if clock < release_time(element) and (not may_cast or not _has_budget(world.magic, world.mana, element)):
 			cancel_windup()
 		else:
 			var before := clock
 			clock += active_time
-			if before < RELEASE_TIMES[element] and clock >= RELEASE_TIMES[element]:
+			if before < release_time(element) and clock >= release_time(element):
 				var tip: Vector2 = _show_cast_pose(world,world.moon.CAST_LEVEL)
 				spent = _release(world, tip)
-			if clock < RELEASE_TIMES[element]:
-				var charge := clock / float(RELEASE_TIMES[element])
+			if clock < release_time(element):
+				var charge := clock / float(release_time(element))
 				var pose: int = world.moon.CAST_LEVEL
 				if charge < .43:
 					pose = world.moon.CAST_READY if charge < .215 else world.moon.CAST_MIDDLE
 				var tip := _show_cast_pose(world,pose)
 				if charge >= .43:
 					var p: Vector2 = world.actor.position + tip - Vector2(0, world.actor.motion.elevation)
-					fx.present(element, p, p + _cast_heading, (charge-.43)/.57, 0.0, -1.0)
+					if element==Effect.Element.LOVE:fx.present_love_charge(p,(charge-.43)/.57)
+					else:fx.present(element, p, p + _cast_heading, (charge-.43)/.57, 0.0, -1.0)
 			elif _hold_wand():
 				# Hold the authored extended-hand cel until confirmed contact or
 				# the final visible portion of wind, not an arbitrary cast clock.
@@ -491,16 +505,19 @@ func _release(world: Node, tip: Vector2) -> float:
 		if aim_height > 0.0:
 			height = lerpf(caster.motion.elevation + caster.body_height() * .74,aim_height,.22)
 	var planar := intended - origin
-	var speed: float = FLIGHT_SPEEDS[element] if element != Effect.Element.WIND else 960.0
+	var speed: float = flight_speed(element) if element != Effect.Element.WIND else 960.0
 	var min_duration := .043 if element == Effect.Element.BOLT else .075
 	var duration := clampf(planar.length() / speed, min_duration, MAX_FLIGHT)
 	var drag := SkeletonElevationBody2D.AIR_DRAG
 	var time_with_drag := (1.0 - exp(-drag * duration)) / drag
 	var shot_velocity := (planar / time_with_drag).limit_length(speed)
 	var vertical := (intended_height - height) / duration + SkeletonElevationBody2D.GRAVITY * duration * 0.5
-	var spell: Dictionary = Magic.SPELLS[element]
+	var spell: Dictionary = world.magic.catalogue()[element]
 	world.magic.cooldowns[element] = float(spell["cooldown"])
 	releases += 1
+	if element==Effect.Element.LOVE:
+		love_variant=_love_next
+		_love_next=posmod(_love_next+1,4)
 	terminal = &""
 	last_receiver = &""
 	_reacted = false
@@ -553,6 +570,10 @@ func _release(world: Node, tip: Vector2) -> float:
 	shot.flight_ended.connect(_finished)
 	add_child(shot)
 	shot._marker.hide()
+	if element==Effect.Element.LOVE:
+		# The critter is painted light, not a physical animal. The generic
+		# tiny flask shadow would look like a black pixel on the grass.
+		shot.hide()
 	shot.launch_velocity(origin, height, shot_velocity, vertical, caster.motion.snapshot()["anchor"])
 	return float(spell["mana"])
 
@@ -658,6 +679,7 @@ func _apply_contact(effects: Array, body: Node, _contact: Vector2, _water: Node,
 	if not is_instance_valid(body):
 		return false
 	var effect: String = effects[0]["id"]
+	if effect=="LOVE_VISUAL":return false
 	if effect == "ELECTRO":
 		_reacted = electric.can_start(body, null)
 		if _reacted:
@@ -715,6 +737,8 @@ func _update_effect(delta: float) -> void:
 		elif element == Effect.Element.WIND:
 			var progress := lerpf(.20,1.0,smoothstep(0.0,.136,impact_clock))
 			fx.present_wand_wind(_visual_muzzle,_gust_end,_gust_origin,progress,impact_clock)
+		elif element==Effect.Element.LOVE:
+			fx.present_love_impact(impact_pos,impact_clock,_travel,terminal==&"wall")
 		elif element == Effect.Element.BOLT:
 			fx.target_outline = _outline(_receiver) if _reacted else PackedVector2Array()
 			fx.present(element, _visual_muzzle, impact_pos, 0.0, 1.0, impact_clock)
@@ -726,6 +750,7 @@ func _update_effect(delta: float) -> void:
 			duration = .20 if trapped else 1.34
 		elif element == Effect.Element.BOLT:
 			duration = .60
+		elif element==Effect.Element.LOVE:duration=.55
 		if impact_clock > duration:
 			impact_clock = -1.0
 			fx.clear()
@@ -742,7 +767,8 @@ func _update_effect(delta: float) -> void:
 		# while the long cast has a separate live branching beam.
 		var visible_head := (_visual_muzzle + p - _start).lerp(p,smoothstep(0.0,.078,_air_age))
 		if element==Effect.Element.BOLT:visible_head=p
-		fx.present_projectile(element,_visual_muzzle,visible_head,_travel,_air_age/.32,true)
+		if element==Effect.Element.LOVE:fx.present_love_projectile(_visual_muzzle,visible_head,_travel,_air_age,love_variant)
+		else:fx.present_projectile(element,_visual_muzzle,visible_head,_travel,_air_age/.32,true)
 
 	for body in bodies:
 		sync_body_effect(body, delta)

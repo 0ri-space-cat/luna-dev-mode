@@ -48,7 +48,7 @@ func present(magic, near: Vector2, screen: Vector2) -> void:
 		if spell < 0:
 			continue
 		var button := Button.new()
-		button.text = "%d   %s" % [slot + 1, magic.SPELLS[spell]["name"]]
+		button.text = "%d   %s" % [slot + 1, magic.catalogue()[spell]["name"]]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.toggle_mode = true
 		button.button_pressed = spell == magic.selected

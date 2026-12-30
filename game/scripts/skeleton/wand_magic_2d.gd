@@ -3,6 +3,7 @@ extends RefCounted
 ## Values are DEV tuning, not a new consumable recipe catalogue.
 const SUPERNOVA := 10
 const HACK := 11
+const LOVE := 12 # Explicit F6-only catalogue extension; legacy IDs never move.
 const HACK_EFFECT := "WAND_SIGNAL"
 const SPELLS := [
 	{"id": "FIREBALL", "name": "Огонь", "effect": "PYRO", "power": 8, "mana": 10.0, "cooldown": 1.0, "color": Color("f6a065")},
@@ -22,6 +23,12 @@ const Portion = preload("res://scripts/skeleton/flask_portion_2d.gd")
 const Pair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const POWER_LIMITS := [20, 40, 16, 24, 180, 180, 60, 5, 8, 5, 32, 1]
 const POWER_DEFAULTS := [8, 7, 8, 16, 120, 120, 10, 3, 6, 5, 20, 1]
+# The new F6 spell has no author-approved target effect yet. It has a
+# fixed visual-only payload, not a secretly damaging or persistent entity.
+const MEADOWS_SPELLS := SPELLS + [{"id":"LOVE_SPELL","name":"Love Spell","effect":"LOVE_VISUAL","power":1,"mana":8.0,"cooldown":.55,"color":Color("#ff8294")}]
+const MEADOWS_POWER_LIMITS := POWER_LIMITS + [1]
+const MEADOWS_POWER_DEFAULTS := POWER_DEFAULTS + [1]
+var meadows_catalogue:=false
 # Physical settings and selection belong to the wand. Spell recovery belongs
 # to the caster and is deliberately shared across both instances.
 var loadouts := {Pair.ORIGINAL: _defaults()}
@@ -35,8 +42,20 @@ var slots: Array:
 		return loadouts[retained]["slots"]
 
 
-static func _defaults() -> Dictionary:
-	return {"slots": [0, 1, 2, 3], "selected": 0, "powers": POWER_DEFAULTS.duplicate()}
+func _init(enable_meadows:=false)->void:
+	meadows_catalogue=enable_meadows
+	if meadows_catalogue:
+		loadouts={Pair.ORIGINAL:_defaults(true)}
+		cooldowns.append(0.0)
+
+static func _defaults(meadows:=false) -> Dictionary:
+	return {"slots":[0,1,2,3],"selected":0,"powers":(MEADOWS_POWER_DEFAULTS if meadows else POWER_DEFAULTS).duplicate()}
+
+func catalogue()->Array:
+	return MEADOWS_SPELLS if meadows_catalogue else SPELLS
+
+func catalogue_limits()->Array:
+	return MEADOWS_POWER_LIMITS if meadows_catalogue else POWER_LIMITS
 
 
 func sync_pair(identity: String, has_duplicate: bool) -> void:
@@ -72,7 +91,7 @@ func power(index: int) -> int:
 
 
 func set_enabled(identity: String, index: int, enabled: bool) -> bool:
-	if not loadouts.has(identity) or index < 0 or index >= SPELLS.size():
+	if not loadouts.has(identity) or index < 0 or index >= catalogue().size():
 		return false
 	var config: Dictionary = loadouts[identity]
 	var positions: Array = config["slots"]
@@ -98,8 +117,8 @@ func set_enabled(identity: String, index: int, enabled: bool) -> bool:
 
 
 func set_power(identity: String, index: int, value: Variant) -> bool:
-	if not loadouts.has(identity) or index < 0 or index >= SPELLS.size() or not value is int \
-			or value < 1 or value > POWER_LIMITS[index]:
+	if not loadouts.has(identity) or index < 0 or index >= catalogue().size() or not value is int \
+			or value < 1 or value > catalogue_limits()[index]:
 		return false
 	loadouts[identity]["powers"][index] = value
 	return true
@@ -129,7 +148,7 @@ static func _integer_between(value: Variant, low: int, high: int) -> bool:
 		and float(value) == floorf(float(value)) and float(value) >= low and float(value) <= high
 
 
-static func _validated_config(raw: Variant, catalogue_size: int) -> Dictionary:
+static func _validated_config(raw: Variant, catalogue_size: int, meadows:=false) -> Dictionary:
 	if not raw is Dictionary or raw.size() != 3:
 		return {}
 	var positions: Variant = raw.get("slots")
@@ -152,11 +171,11 @@ static func _validated_config(raw: Variant, catalogue_size: int) -> Dictionary:
 	if (seen.is_empty() and choice != -1) or (not seen.is_empty() and not seen.has(int(choice))):
 		return {}
 	for index in powers.size():
-		if not _integer_between(powers[index], 1, POWER_LIMITS[index]):
+		if not _integer_between(powers[index], 1, (MEADOWS_POWER_LIMITS if meadows else POWER_LIMITS)[index]):
 			return {}
 		result["powers"].append(int(powers[index]))
-	for index in range(catalogue_size, SPELLS.size()):
-		result["powers"].append(POWER_DEFAULTS[index])
+	for index in range(catalogue_size, MEADOWS_SPELLS.size() if meadows else SPELLS.size()):
+		result["powers"].append((MEADOWS_POWER_DEFAULTS if meadows else POWER_DEFAULTS)[index])
 	return result
 
 
@@ -166,7 +185,7 @@ func restore(raw: Variant) -> bool:
 	var slot: Variant = raw.get("selected")
 	var times: Variant = raw.get("cooldowns")
 	var shot: Variant = raw.get("shot")
-	if not times is Array or times.size() not in [4, 10, SPELLS.size()] or not shot is Dictionary:
+	if not times is Array or times.size() not in ([4,10,12,13] if meadows_catalogue else [4,10,12]) or not shot is Dictionary:
 		return false
 	var catalogue_size: int = times.size()
 	if not _integer_between(slot, -1, catalogue_size - 1) or (raw.size() == 3 and catalogue_size != 4):
@@ -174,7 +193,7 @@ func restore(raw: Variant) -> bool:
 	for index in times.size():
 		var time: Variant = times[index]
 		if typeof(time) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(time)) \
-				or float(time) < 0.0 or float(time) > SPELLS[index]["cooldown"]:
+				or float(time) < 0.0 or float(time) > catalogue()[index]["cooldown"]:
 			return false
 	if not shot.is_empty():
 		if not Portion.valid_snapshot(shot, true):
@@ -187,7 +206,7 @@ func restore(raw: Variant) -> bool:
 	if raw.size() == 3:
 		if slot < 0:
 			return false
-		next_loadouts[Pair.ORIGINAL] = _defaults()
+		next_loadouts[Pair.ORIGINAL] = _defaults(meadows_catalogue)
 		next_loadouts[Pair.ORIGINAL]["selected"] = int(slot)
 	else:
 		var records: Variant = raw.get("loadouts")
@@ -197,7 +216,7 @@ func restore(raw: Variant) -> bool:
 		for identity in records:
 			if identity not in [Pair.ORIGINAL, Pair.DUPLICATE]:
 				return false
-			var config := _validated_config(records[identity], catalogue_size)
+			var config := _validated_config(records[identity], catalogue_size,meadows_catalogue)
 			if config.is_empty():
 				return false
 			next_loadouts[identity] = config

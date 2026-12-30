@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "fps": 11.0,
+  "half_height": 209,
+  "width_ratio": 0.23,
+  "width_cap": 51.0,
+  "forward_width": 0.4,
+  "sag": 0.0,
+  "frames": [
+    {
+      "file": "rainbow-0.webp",
+      "width": 800,
+      "height": 325,
+      "anchor_x": 4,
+      "anchor_y": 190
+    },
+    {
+      "file": "rainbow-1.webp",
+      "width": 800,
+      "height": 331,
+      "anchor_x": 4,
+      "anchor_y": 197
+    },
+    {
+      "file": "rainbow-2.webp",
+      "width": 800,
+      "height": 342,
+      "anchor_x": 4,
+      "anchor_y": 206
+    },
+    {
+      "file": "rainbow-3.webp",
+      "width": 800,
+      "height": 344,
+      "anchor_x": 4,
+      "anchor_y": 209
+    }
+  ]
+}
