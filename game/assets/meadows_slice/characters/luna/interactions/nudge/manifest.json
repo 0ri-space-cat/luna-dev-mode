@@ -179,6 +179,546 @@
           ]
         }
       ]
+    },
+    "south/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south-palm-0.webp",
+          "foot": [
+            203.0,
+            702
+          ]
+        },
+        {
+          "file": "south-palm-1.webp",
+          "foot": [
+            203.5,
+            702
+          ]
+        },
+        {
+          "file": "south-palm-2.webp",
+          "foot": [
+            203.0,
+            702
+          ]
+        }
+      ]
+    },
+    "south/wand": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south-wand-0.webp",
+          "foot": [
+            234.0,
+            702
+          ]
+        },
+        {
+          "file": "south-wand-1.webp",
+          "foot": [
+            213.5,
+            702
+          ]
+        },
+        {
+          "file": "south-wand-2.webp",
+          "foot": [
+            212.0,
+            702
+          ]
+        }
+      ]
+    },
+    "south/tool": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south-tool-0.webp",
+          "foot": [
+            210.5,
+            702
+          ],
+          "grip": [
+            118,
+            318
+          ]
+        },
+        {
+          "file": "south-tool-1.webp",
+          "foot": [
+            213.0,
+            702
+          ],
+          "grip": [
+            149,
+            294
+          ]
+        },
+        {
+          "file": "south-tool-2.webp",
+          "foot": [
+            214.0,
+            702
+          ],
+          "grip": [
+            123,
+            326
+          ]
+        }
+      ]
+    },
+    "north/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north-palm-0.webp",
+          "foot": [
+            185.0,
+            702
+          ]
+        },
+        {
+          "file": "north-palm-1.webp",
+          "foot": [
+            185.0,
+            702
+          ]
+        },
+        {
+          "file": "north-palm-2.webp",
+          "foot": [
+            189.0,
+            702
+          ]
+        }
+      ]
+    },
+    "north/wand": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north-wand-0.webp",
+          "foot": [
+            185.5,
+            702
+          ]
+        },
+        {
+          "file": "north-wand-1.webp",
+          "foot": [
+            185.0,
+            702
+          ]
+        },
+        {
+          "file": "north-wand-2.webp",
+          "foot": [
+            190.0,
+            702
+          ]
+        }
+      ]
+    },
+    "north/tool": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north-tool-0.webp",
+          "foot": [
+            185.0,
+            702
+          ],
+          "grip": [
+            311,
+            300
+          ]
+        },
+        {
+          "file": "north-tool-1.webp",
+          "foot": [
+            185.0,
+            702
+          ],
+          "grip": [
+            371,
+            299
+          ]
+        },
+        {
+          "file": "north-tool-2.webp",
+          "foot": [
+            190.0,
+            702
+          ],
+          "grip": [
+            317,
+            303
+          ]
+        }
+      ]
+    },
+    "south_east/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south_east-palm-0.webp",
+          "foot": [
+            214.5,
+            702
+          ]
+        },
+        {
+          "file": "south_east-palm-1.webp",
+          "foot": [
+            189.5,
+            702
+          ]
+        },
+        {
+          "file": "south_east-palm-2.webp",
+          "foot": [
+            213.5,
+            702
+          ]
+        }
+      ]
+    },
+    "south_east/wand": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south_east-wand-0.webp",
+          "foot": [
+            225.0,
+            702
+          ]
+        },
+        {
+          "file": "south_east-wand-1.webp",
+          "foot": [
+            198.0,
+            702
+          ]
+        },
+        {
+          "file": "south_east-wand-2.webp",
+          "foot": [
+            215.5,
+            702
+          ]
+        }
+      ]
+    },
+    "south_east/tool": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south_east-tool-0.webp",
+          "foot": [
+            215.5,
+            702
+          ],
+          "grip": [
+            121,
+            298
+          ]
+        },
+        {
+          "file": "south_east-tool-1.webp",
+          "foot": [
+            191.0,
+            702
+          ],
+          "grip": [
+            310,
+            341
+          ]
+        },
+        {
+          "file": "south_east-tool-2.webp",
+          "foot": [
+            212.0,
+            702
+          ],
+          "grip": [
+            133,
+            324
+          ]
+        }
+      ]
+    },
+    "south_west/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south_west-palm-0.webp",
+          "foot": [
+            204.0,
+            702
+          ]
+        },
+        {
+          "file": "south_west-palm-1.webp",
+          "foot": [
+            227.0,
+            702
+          ]
+        },
+        {
+          "file": "south_west-palm-2.webp",
+          "foot": [
+            203.0,
+            702
+          ]
+        }
+      ]
+    },
+    "south_west/wand": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south_west-wand-0.webp",
+          "foot": [
+            248.0,
+            702
+          ]
+        },
+        {
+          "file": "south_west-wand-1.webp",
+          "foot": [
+            307.5,
+            702
+          ]
+        },
+        {
+          "file": "south_west-wand-2.webp",
+          "foot": [
+            227.0,
+            702
+          ]
+        }
+      ]
+    },
+    "south_west/tool": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "south_west-tool-0.webp",
+          "foot": [
+            210.5,
+            702
+          ],
+          "grip": [
+            69,
+            317
+          ]
+        },
+        {
+          "file": "south_west-tool-1.webp",
+          "foot": [
+            223.0,
+            702
+          ],
+          "grip": [
+            57,
+            336
+          ]
+        },
+        {
+          "file": "south_west-tool-2.webp",
+          "foot": [
+            210.0,
+            702
+          ],
+          "grip": [
+            88,
+            341
+          ]
+        }
+      ]
+    },
+    "north_east/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north_east-palm-0.webp",
+          "foot": [
+            201.0,
+            702
+          ]
+        },
+        {
+          "file": "north_east-palm-1.webp",
+          "foot": [
+            192.5,
+            702
+          ]
+        },
+        {
+          "file": "north_east-palm-2.webp",
+          "foot": [
+            198.5,
+            702
+          ]
+        }
+      ]
+    },
+    "north_east/wand": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north_east-wand-0.webp",
+          "foot": [
+            202.5,
+            702
+          ]
+        },
+        {
+          "file": "north_east-wand-1.webp",
+          "foot": [
+            195.0,
+            702
+          ]
+        },
+        {
+          "file": "north_east-wand-2.webp",
+          "foot": [
+            199.0,
+            702
+          ]
+        }
+      ]
+    },
+    "north_east/tool": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north_east-tool-0.webp",
+          "foot": [
+            202.0,
+            702
+          ],
+          "grip": [
+            297,
+            334
+          ]
+        },
+        {
+          "file": "north_east-tool-1.webp",
+          "foot": [
+            196.5,
+            702
+          ],
+          "grip": [
+            364,
+            287
+          ]
+        },
+        {
+          "file": "north_east-tool-2.webp",
+          "foot": [
+            199.5,
+            702
+          ],
+          "grip": [
+            282,
+            336
+          ]
+        }
+      ]
+    },
+    "north_west/palm": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north_west-palm-0.webp",
+          "foot": [
+            200.0,
+            702
+          ]
+        },
+        {
+          "file": "north_west-palm-1.webp",
+          "foot": [
+            210.0,
+            702
+          ]
+        },
+        {
+          "file": "north_west-palm-2.webp",
+          "foot": [
+            201.0,
+            702
+          ]
+        }
+      ]
+    },
+    "north_west/wand": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north_west-wand-0.webp",
+          "foot": [
+            202.5,
+            702
+          ]
+        },
+        {
+          "file": "north_west-wand-1.webp",
+          "foot": [
+            297.0,
+            702
+          ]
+        },
+        {
+          "file": "north_west-wand-2.webp",
+          "foot": [
+            204.5,
+            702
+          ]
+        }
+      ]
+    },
+    "north_west/tool": {
+      "drawn_height": 690,
+      "frames": [
+        {
+          "file": "north_west-tool-0.webp",
+          "foot": [
+            200.5,
+            702
+          ],
+          "grip": [
+            91,
+            340
+          ]
+        },
+        {
+          "file": "north_west-tool-1.webp",
+          "foot": [
+            238.0,
+            702
+          ],
+          "grip": [
+            51,
+            300
+          ]
+        },
+        {
+          "file": "north_west-tool-2.webp",
+          "foot": [
+            201.5,
+            702
+          ],
+          "grip": [
+            94,
+            349
+          ]
+        }
+      ]
     }
   }
 }

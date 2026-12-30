@@ -21,6 +21,12 @@ func _init() -> void:
 		push_error("Missing Meadows airborne palette catalog")
 	else:
 		pose_rows.merge(air.poses,false)
+	# Same calibrated family palette across the eight whole-cel swat banks.
+	var nudge:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"nudge_pose_palette.json"))
+	if not nudge is Dictionary or not nudge.get("poses",{}) is Dictionary:
+		push_error("Missing Meadows comic nudge palette catalog")
+	else:
+		pose_rows.merge(nudge.poses,false)
 	pose_material.shader = SHADER
 
 func has_pose(bank: String, slot: int) -> bool:

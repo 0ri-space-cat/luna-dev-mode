@@ -896,7 +896,7 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 
 func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->bool:
 	var key:="%s/%s"%[heading,mode]
-	if slot not in [0,1,2] or not _nudge_banks.has(key) or eyes_closed:return false
+	if slot not in [0,1,2] or not _nudge_banks.has(key) or (eyes_closed and heading not in [&"north",&"north_east",&"north_west"]):return false
 	var bank:Dictionary=_nudge_banks[key]
 	var frame:Dictionary=bank.frames[slot]
 	var foot:=Vector2(float(frame.foot[0]),float(frame.foot[1]))
@@ -904,7 +904,7 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	var scale_xy:=Vector2(draw_scale,draw_scale*body_squeeze_ratio)
 	_cel=_nudge_cels[key][slot]
 	_luna_sprite.texture=_cel
-	_luna_sprite.material=_native_pose
+	_luna_sprite.material=palette.pose_material
 	_luna_sprite.flip_h=false
 	_luna_sprite.z_index=0
 	_luna_sprite.position=-foot*scale_xy-Vector2(0,elevation)
@@ -921,6 +921,10 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	_hide_contact=false
 	flip_empty_motion_x=false
 	visual_scale_factor=_pose_scale(heading,"idle",0)
+	_apply_edge_finish(source_key,_cel)
+	palette.select(source_key,slot)
+	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
+	_clear_lenses()
 	return true
 
 # A startled hand retracts only after the actual registered contact. Opposite

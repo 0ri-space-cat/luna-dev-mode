@@ -51,8 +51,8 @@ func tick(world:Node,dt:float)->void:
 	var facing:StringName=world.moon.DIRECTIONS[posmod(roundi(heading.angle()/(PI/4.0)),8)]
 	var mode:="wand" if tool=="wand" else ("palm" if tool.is_empty() else "tool")
 	var frame:=0 if age<WINDUP else (1 if age<.19 else 2)
-	# If an authored bank exists, show its actual full cel and grip. The
-	# unreviewed angles retain the existing art rather than mirroring hands.
+	# Authored full cels and grips in all eight directions. A face-visible
+	# closed-eye action keeps compatible fallback art until its eyes are drawn.
 	if world.moon.show_comic_nudge(facing,mode,frame,caster.motion.elevation):
 		# The actual held tool follows the new grip in this same physics
 		# frame (the usual render pass also reconciles it). No one-frame lag.

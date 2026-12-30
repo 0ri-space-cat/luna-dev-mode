@@ -27,9 +27,10 @@ func trial(direction:String,mode:String)->bool:
 	var a:Node=w.actor
 	var fox:Node=w._fox
 	var point:=Vector2(650,493)
-	var side:=1.0 if direction=="east" else -1.0
+	var angle:float=float(w.moon.DIRECTIONS.find(StringName(direction)))*PI/4.0
+	var side:=Vector2.from_angle(angle)
 	place(a,point)
-	place(fox,point+Vector2(side*42.,0.))
+	place(fox,point+side*42.)
 	await frames(3)
 	var before:int=w.comic_nudge.contacts
 	var screen:Vector2=w._hack_pick_rect(fox).get_center()
@@ -50,11 +51,14 @@ func trial(direction:String,mode:String)->bool:
 		assert(art.texture.resource_path.ends_with(frame.file),art.texture.resource_path)
 		var foot:=Vector2(float(frame.foot[0]),float(frame.foot[1]))
 		assert((art.transform*foot).distance_to(Vector2(0,-a.motion.elevation))<.01)
-		assert(art.material==w.moon._native_pose)
+		assert(art.material==w.moon.palette.pose_material and w.moon.palette.has_pose(w.moon.source_key,slot))
+		var colors:Array=w.moon.palette.pose_rows[w.moon.source_key][str(slot)].rgb
+		assert(art.material.get_shader_parameter("fabric_delta").is_equal_approx(Vector3(colors[1][0],colors[1][1],colors[1][2])))
 		if reference_scale==Vector2.ZERO:reference_scale=art.scale
 		assert(art.scale.is_equal_approx(reference_scale),"no scaling between attack cels")
 		if mode=="tool":
 			assert(w.moon.has_hand_grip() and is_instance_valid(w._equipped_art) and w._equipped_art.visible)
+			assert(art.texture.get_image().get_pixelv(Vector2i(frame.grip[0],frame.grip[1])).a>.6)
 			var grip:=Vector2(float(frame.grip[0]),float(frame.grip[1]))
 			assert(w.moon.right_hand_grip().distance_to(art.transform*grip)<.01)
 			assert(w._equipped_art.position.distance_to(w.moon.right_hand_grip())<.01,"actual pult stays attached to authored grip")
@@ -80,18 +84,18 @@ func _test():
 	w=host.world
 	w.cam.position_smoothing_enabled=false
 	assert(w._fox.set_parameter("behavior_mode","IDLE"))
-	assert(w.moon._nudge_banks.size()>=6)
+	assert(w.moon._nudge_banks.size()==24)
 	assert(w.hud.activate_tool("wand"))
-	for n in ["east","west"]:
+	for n in w.moon.DIRECTIONS:
 		if not await trial(n,"wand"):quit(1);return
 	assert(w.hud.activate_tool("remote"))
-	for n in ["east","west"]:
+	for n in w.moon.DIRECTIONS:
 		if not await trial(n,"tool"):quit(1);return
 	assert(w.hud.activate_tool("wand"))
 	var drop:=Vector2(530,493)
 	assert(w.projection.drop_at(drop,w._entity_location(drop)))
 	w._restore_ground_wand(drop,0.0)
-	for n in ["east","west"]:
+	for n in w.moon.DIRECTIONS:
 		if not await trial(n,"palm"):quit(1);return
-	print("PASS comic nudge art: 18 native side cels, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
+	print("PASS comic nudge art: 72 native cels in all eight directions, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
 	quit()
