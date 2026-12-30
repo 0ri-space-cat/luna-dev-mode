@@ -2314,7 +2314,13 @@ func _step_target_preview(pointer: Vector2, dt: float) -> void:
 			_target_preview_clock=fposmod(_target_preview_clock+dt,_wand_preview_inks.size()*.8)
 			_target_preview.present(door_art,PinkRain.editor_ink(_target_preview_clock,_wand_preview_inks),1.0)
 			return
-	var body := _preview_body(pointer)
+	var body:EntityBody
+	# Self-stamping remains discoverable by an intentional hold, not an
+	# unsolicited hover hint. Once captured, outline the actual intended
+	# subject using the same existing selection contour as other targets.
+	if is_instance_valid(utility_artifacts) and hud.active_tool()=="stamp" and utility_artifacts.reality_stamp._self_hold>=0.0:
+		body=actor # _step_self_hack already validated the held gesture this frame.
+	else:body=_preview_body(pointer)
 	var art := _visual_for_target(body.entity_id) if is_instance_valid(body) else null
 	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture == null:
 		_clear_target_preview()
@@ -4410,6 +4416,12 @@ func _pocket_fauna_at(screen:Vector2)->EntityBody:
 	# Only when silhouettes overlap choose painted pixels in the actual
 	# y-sorted order, not the centre of a creature hidden behind another.
 	if candidates.size()<2:return closest
+	var painted:=_frontmost_painted_body(candidates,screen)
+	return painted if is_instance_valid(painted) else closest
+
+# Shared selection for actual overlapping painted entities. Single-target
+# generous rectangles remain unchanged; only competition needs alpha.
+func _frontmost_painted_body(candidates:Array[Dictionary],screen:Vector2)->EntityBody:
 	var painted:EntityBody
 	var painted_z:=-INF
 	var painted_y:=-INF
@@ -4426,7 +4438,7 @@ func _pocket_fauna_at(screen:Vector2)->EntityBody:
 			painted_z=depth
 			painted_y=y
 			painted_order=order
-	return painted if is_instance_valid(painted) else closest
+	return painted
 
 func _body_at_screen(screen: Vector2) -> EntityBody:
 	for id: String in _inventory_bodies:

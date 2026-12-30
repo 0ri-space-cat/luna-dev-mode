@@ -145,10 +145,32 @@ func unload_template() -> bool:
 	var row := current()
 	return not marks.values().any(func(mark):return not mark.get("rift",false)) and not row.is_empty() and bank.stamp_transfer(view.ENTITY_ID,row.id,false)
 
+# The self hold is intentionally separate from an ordinary creature
+# stamp, but the two share the same visible world. Only when Luna's
+# comfortable rectangle overlaps another living silhouette do we need
+# to resolve the actual front painted pixel (including already marked
+# creatures that would otherwise be excluded from a new target).
+func _self_overlap_paint(screen:Vector2)->Body:
+	var self_body:Body=view.actor
+	if not is_instance_valid(self_body) or not view._hack_pick_rect(self_body).has_point(screen):return null
+	var self_art:Sprite2D=view._visual_for_target(self_body.entity_id)
+	if not is_instance_valid(self_art) or self_art.texture==null or not self_art.is_visible_in_tree():return null
+	var candidates:Array[Dictionary]=[{"body":self_body,"art":self_art}]
+	for id:String in view.entities.list_ids():
+		var b:=view.entities.get_entity(id) as Body
+		if b==self_body or not Runtime.living(b) or not view._hack_body_visible(b) or b.location_id!=self_body.location_id:continue
+		if not view._hack_pick_rect(b).has_point(screen):continue
+		var art:Sprite2D=view._visual_for_target(id)
+		if is_instance_valid(art) and art.texture!=null and art.is_visible_in_tree():
+			candidates.append({"body":b,"art":art})
+	return view._frontmost_painted_body(candidates,screen) if candidates.size()>1 else null
+
 func target_at(screen: Vector2, scanner: bool) -> Body:
 	if not screen.is_finite() or not view.hud.hit(screen).is_empty(): return null
 	var row := current()
 	if not scanner and row.is_empty(): return null
+	var overlap:Body=null if scanner else _self_overlap_paint(screen)
+	if overlap==view.actor:return null
 	var best: Body
 	var distance := INF
 	for id: String in view.entities.list_ids():
@@ -158,6 +180,9 @@ func target_at(screen: Vector2, scanner: bool) -> Body:
 		if not fauna and not (scanner and (PropForms.is_lamp(b) or PropForms.known(PropForms.form(b)))): continue
 		if not scanner and (not Runtime.compatible(b,row.ability_id,true) or marks.has(id) or not b.temporary_ability.is_empty() or b.uses_module(row.ability_id)): continue
 		if not view._hack_body_reachable(b): continue
+		if is_instance_valid(overlap):
+			if b==overlap:return b
+			continue
 		var art: Sprite2D = view._visual_for_target(id)
 		if not is_instance_valid(art) or not art.visible: continue
 		var rect: Rect2 = art.get_global_transform_with_canvas() * art.get_rect() if PropForms.is_lamp(b) else view._hack_pick_rect(b)
@@ -243,7 +268,9 @@ func _can_self_hold(point: Vector2) -> bool:
 	for id in marks:
 		var other: Body=marks[id].body.get_ref()
 		if is_instance_valid(other) and other.record.category=="player":return false
-	return view._hack_pick_rect(body).has_point(point)
+	if not view._hack_pick_rect(body).has_point(point):return false
+	var painted:=_self_overlap_paint(point)
+	return not is_instance_valid(painted) or painted==body
 
 func start_self_hold(point: Vector2) -> bool:
 	cancel_self_hold()
