@@ -167,6 +167,12 @@ func _test():
 			unique[hue]=true
 			hues[hue]=true
 		assert(w.editor.echo_hue==-1. and w.pause_world.mode.is_empty())
+		var proof:=OS.get_environment("LUNA_RIFT_ECHO_PROOF")
+		if not proof.is_empty():
+			DirAccess.make_dir_recursive_absolute(proof)
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(proof.path_join("echo-%d.png"%i))==OK)
+
 		w.rift.states[Rift.tool_key("wand")].delay=5.
 		await frames(1.05)
 		assert(w.rift._hack_panels.is_empty())

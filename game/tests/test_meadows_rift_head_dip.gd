@@ -86,11 +86,20 @@ func _test():
 	interact()
 	assert(w.rift.dip_busy(),"E at genuine reach")
 	var leaned:=false
+	var proof:=OS.get_environment("LUNA_RIFT_PEEK_PROOF")
+	var shown:Dictionary={}
+	if not proof.is_empty():DirAccess.make_dir_recursive_absolute(proof)
 	for i in hz*3:
 		await physics_frame
 		assert(is_zero_approx(w.moon.rotation))
 		if w.rift._dip_phase=="LEAN" and not planted.is_finite():planted=hero.position
 		if w.rift.dip_busy():assert(w.moon.direction==(&"east" if sign_side>0. else &"west"))
+		if not proof.is_empty() and w.moon.peek_frame>=0 and not shown.has(w.moon.peek_frame):
+			var f:int=w.moon.peek_frame
+			await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(proof.path_join("peek-%d.png"%f))==OK)
+			shown[f]=true
 		if w.rift._dip_phase=="HOLD":
 			leaned=true
 			assert(w.moon.peek_frame==3 and w.moon.visual_state=="braced_peek")

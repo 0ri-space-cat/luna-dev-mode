@@ -241,6 +241,8 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.hide()
 				return moon.get_global_transform_with_canvas()*grip
 			var edge := 52. if profile_wand else clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
+			if id=="camera":edge=40.
+			if id=="compass":edge=38.
 			var size: float = moon.body_visual_size if tracked else actor.body_size
 			_equipped_art.scale = Vector2.ONE*size*edge/maxf(art.get_width(),art.get_height())
 			_equipped_art.position = grip
@@ -278,6 +280,10 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.position += Vector2(side*handle.x,-handle.y)*extent
 			else:
 				_equipped_art.flip_h = left
+				# In the two authored open-palm idle views, rest these compact
+				# devices on the actual palm, not the pocket/torso silhouette.
+				if id in ["camera","compass"] and moon.handheld_on_palm():
+					_equipped_art.offset.y=-art.get_height()*.32
 			if moon.visual_state=="nudge":
 				# A visible drawn fist already encodes depth. Keeping the tool
 				# behind the old idle silhouette hides it in the NW strike.
@@ -1385,7 +1391,8 @@ func _physics_process(dt: float) -> void:
 		elif actor.motion.vertical_speed < 0.0:
 			_landing_jump_until = pending_jump
 	super._physics_process(dt)
-	if hud.active_tool()=="remote" and tool_is_carried("remote") and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and actor.motion.grounded:
+	var palm_tool:String=hud.active_tool()
+	if palm_tool in ["remote","camera","compass"] and tool_is_carried(palm_tool) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and actor.motion.grounded:
 		moon.present_handheld_idle(actor.motion.elevation)
 	if is_instance_valid(flute):
 		flute.tick(dt)
