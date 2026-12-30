@@ -113,6 +113,8 @@ var alchemy_regen_remaining := 0.0
 var body_obstacle_enabled := false
 var energy_remaining := 0.0
 var sprinting := false
+# Scene tuning, not a mutable Entity property. Adventure keeps its default.
+var player_sprint_multiplier := 1.45
 var vortex_captured := false
 var stowed := false:
 	set(value):
@@ -1746,7 +1748,7 @@ func movement_multiplier() -> float:
 	if energy_remaining > 0.0:
 		multiplier *= 2.0
 	if sprinting:
-		multiplier *= 1.45
+		multiplier *= player_sprint_multiplier if accepts_player_input() else 1.45
 	if thermal_state.get("mode") == "chill":
 		multiplier *= 0.5
 	if titan_remaining > 0.0:

@@ -70,10 +70,10 @@ func _test():
 	assert(w.click_walk.active and w.click_walk.running)
 	await frames(roundi(.35*hz))
 	var run_dist:float=a.position.distance_to(start)
-	assert(run_dist>walk_dist*1.25 and w.stamina<99.,"run must really be faster and consume stamina: %s"%str([walk_dist,run_dist,w.stamina]))
-	key(KEY_W,true)
+	assert(run_dist>walk_dist*1.6 and w.stamina<99.,"run must really be faster and consume stamina: %s"%str([walk_dist,run_dist,w.stamina]))
+	key(KEY_UP,true)
 	assert(not w.click_walk.active and not w.click_walk.running)
-	key(KEY_W,false)
+	key(KEY_UP,false)
 	place(a,start)
 	await frames(3)
 	p=w.get_viewport().get_canvas_transform()*goal

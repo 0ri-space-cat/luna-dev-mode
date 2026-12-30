@@ -1692,7 +1692,11 @@ func _keyboard_movement() -> Vector2:
 		return Vector2.ZERO
 	if hud.map_large or map_drag.busy():
 		return Vector2.ZERO
-	return Vector2.ZERO if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()) else super._keyboard_movement()
+	if (is_instance_valid(utility_artifacts) and utility_artifacts.has_window()) or tool_window.visible or hud.catalog_open or (is_instance_valid(notebook) and notebook.has_focus_mode()) or (is_instance_valid(remote) and remote.has_focus_mode()):return Vector2.ZERO
+	return Vector2(
+		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
+	).limit_length()
 
 
 func _layout_mount_rider(mount:EntityBody)->void:
@@ -2625,8 +2629,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_last_ground_click=Vector2.INF
 		# Cancel at the key edge, before modal routing/the next physics
-		# frame. A stale auto movement vector must not own WASD.
-		if _event_key(event) in [KEY_W,KEY_A,KEY_S,KEY_D] and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and is_instance_valid(click_walk):click_walk.cancel()
+		# frame. A stale auto movement vector must not own either movement layout.
+		if _event_key(event) in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT] and not (is_instance_valid(flute) and flute.playing) and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and is_instance_valid(click_walk):click_walk.cancel()
 	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.MAGIC:
 		_release_magic_gesture(event.is_canceled())
 		_magic_shift=false
@@ -2914,7 +2918,9 @@ func _input(event: InputEvent) -> void:
 				if not passenger_routes.board():_try_ride_interaction()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-				_perform_interaction(_pointer_for_action(),event.shift_pressed)
+				# A selected flute owns the held E gesture instead of an incidental pointed entity.
+				if not (not _selected_pocket() and is_instance_valid(flute) and flute.begin_interaction()):
+					_perform_interaction(_pointer_for_action(),event.shift_pressed)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.RUN and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 				if _can_use_scene_controls(true):_run_toggled=not _run_toggled

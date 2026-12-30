@@ -19,7 +19,7 @@ static func key_name(key: Key) -> String:
 
 static func guide() -> Array:
 	return [
-		["W A S D", "Ходьба"], ["ЛКМ", "Идти / взломать"],
+		["WASD / ↑↓←→", "Ходьба"], ["ЛКМ", "Идти / взломать"],
 		[key_name(RUN), "Бег (переключить)"], ["Пробел", "Прыжок"],
 		[key_name(ITEM), "Действие / способность"],
 		[key_name(CARRY), "Захват / отпустить"], [key_name(RIDE), "Сесть / слезть"],

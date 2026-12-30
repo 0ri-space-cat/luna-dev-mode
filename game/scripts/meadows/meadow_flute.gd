@@ -1,6 +1,6 @@
 extends Node
 ## A held instrument, using Adventure's shared four-note language and real animal
-## interest. A phrase is resolved once, on release, never on a matching prefix.
+## interest. Author 30.12: a full phrase resolves immediately while E is held.
 const Music = preload("res://scripts/runtime2d/flute_2d.gd")
 const Duration = preload("res://scripts/runtime2d/active_duration_2d.gd")
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
@@ -88,6 +88,7 @@ func begin_interaction() -> bool:
 	last_melody = ""
 	_draw_notes = ""
 	view.fire.cancel_windup()
+	view.click_walk.cancel()
 	view.apply_player_input(Vector2.ZERO)
 	return true
 
@@ -103,10 +104,7 @@ func route(event: InputEvent) -> bool:
 	if key == KEY_E and playing:
 		if event.echo:return true
 		if not event.pressed:
-			var phrase: String = music.phrase
 			cancel(false)
-			last_melody = Music.resolve(phrase)
-			perform(last_melody)
 		return true
 	if not playing:
 		return false
@@ -118,6 +116,13 @@ func route(event: InputEvent) -> bool:
 				(_players[NOTE_KEYS[key]] as AudioStreamPlayer).play()
 			_draw_notes = Music.arrows(music.phrase)
 			_note_age = .44
+			var resolved := Music.resolve(music.phrase)
+			if not resolved.is_empty():
+				last_melody = resolved
+				perform(resolved)
+				music.clear()
+			elif music.phrase.length() >= Music.MAX_NOTES:
+				music.clear()
 		return true
 	# Ordinary movement cannot interfere with the melody. Opening another
 	# surface or switching control cancels instead of submitting a partial tune.

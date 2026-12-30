@@ -54,12 +54,13 @@ func _test():
 	assert(world.actor.position.distance_to(origin)<2.0)
 	_key(KEY_E,false)
 	assert(not f.playing and f.attraction.remaining==0.0 and f.last_melody=="")
-	# M02 is not applied on a completed prefix until key release.
+	# M02 resolves immediately, while E is still held; release cannot repeat it.
 	_key(KEY_E,true)
 	_phrase("M02")
-	assert(f.music.phrase==Music.PHRASES["M02"] and f.attraction.remaining==0.0)
+	assert(f.playing and f.music.phrase.is_empty() and f.last_melody=="M02" and f.attraction.remaining>0.0)
+	var remaining:float=f.attraction.remaining
 	_key(KEY_E,false)
-	assert(f.last_melody=="M02" and f.attraction.remaining>0.0)
+	assert(f.last_melody=="M02" and f.attraction.remaining==remaining)
 	var initial: float=fox.position.distance_to(world.actor.position)
 	await _frames(40)
 	assert(fox.music_interest.is_finite() and fox.position.distance_to(world.actor.position)<initial)
@@ -70,9 +71,10 @@ func _test():
 	_key(KEY_E,false)
 	await _frames(3)
 	assert(fox.get_parameter("asleep"))
-	# Map/escape cancel a partial or complete phrase rather than fire it.
+	# Map/escape cancel an incomplete phrase without firing it.
 	_key(KEY_E,true)
-	_phrase("M02")
+	_key(KEY_UP,true)
+	_key(KEY_UP,false)
 	_key(KEY_M,true)
 	_key(KEY_M,false)
 	assert(not f.playing and world.hud.map_large)
@@ -82,7 +84,8 @@ func _test():
 	_key(KEY_M,false)
 	assert(not world.hud.map_large)
 	_key(KEY_E,true)
-	_phrase("M02")
+	_key(KEY_UP,true)
+	_key(KEY_UP,false)
 	assert(world.hud.activate_tool("wand"))
 	await _frames(3)
 	assert(not f.playing)

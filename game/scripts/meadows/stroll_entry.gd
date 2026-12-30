@@ -431,7 +431,8 @@ func _physics_process(dt: float) -> void:
 		_gait = move_toward(_gait, (1.0 if run else 0.86) if not movement.is_zero_approx() else 0.0, player_dt * 5.0)
 		var drive := Vector2(movement.x,movement.y * 0.72)
 		var body := actor as EntityBody
-		# Use the Adventure body's existing sprint multiplier; never modify its MOVE_SPEED.
+		# Pre-alpha run tuning is distinct from the universal MOVE_SPEED parameter.
+		body.player_sprint_multiplier = 1.95
 		body.sprinting = (run and not body.squeeze_jammed() and body.accepts_player_input() and _gait > 0.79 and not drive.is_zero_approx() and body.motion.grounded) or (bool(body.get_meta(&"lake_flee_sprint",false)) and body.get_parameter("ai_enabled") and body.motion.grounded)
 		apply_player_input(drive * _gait)
 		moon.body_visual_size = body.body_size
