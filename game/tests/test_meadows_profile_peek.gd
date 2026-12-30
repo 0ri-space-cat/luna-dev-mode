@@ -64,11 +64,11 @@ func _test():
 	var v:Node=w.moon._profile_visual
 	assert(w.moon.can_braced_peek() and w.active_character_key()=="LUNA")
 	# An incomplete bank cannot start interaction or emit a fake pin.
-	assert(v.configure("yuki"))
+	assert(v.configure("oni"))
 	assert(not w.moon.can_braced_peek())
 	assert(not w.moon.peek_pin(3,1.,0.).is_finite())
 	assert(w.rift.head_dip_candidate().is_empty())
-	for hero_key:String in ["chibi","ori","toffi","leya","miya"]:
+	for hero_key:String in ["chibi","ori","toffi","leya","miya","yuki"]:
 		var cells:=Bank.special_frames(hero_key,"peek",true)
 		assert(cells.size()==4 and v.configure(hero_key))
 		for side in [1.,-1.]:
@@ -101,7 +101,7 @@ func _test():
 					assert(absf(grip.x-w.rift._near_edge(w.rift.geometry["SANDBOX_RIFT"],grip.y,side))<8.)
 					assert(w.rift._head_rift(w.actor)=="SANDBOX_RIFT")
 					assert(w.rift.contaminated(id))
-					assert(float(v._native_material.get_shader_parameter("peek_noise_amount"))>.85)
+					assert(float(v._native_material.get_shader_parameter("peek_noise_amount"))>.85,str([hero_key,side,f,w.rift._dip_phase,v._native_material.get_shader_parameter("peek_noise_amount")]))
 					assert(is_equal_approx(float(v._native_material.get_shader_parameter("peek_neck_y")),w.moon.peek_pin(f,side,w.actor.motion.elevation,true).y))
 					assert(float(w.moon.palette.pose_material.get_shader_parameter("peek_noise_amount"))==0.)
 			assert(held and seen.size()==4,str(seen))
@@ -115,5 +115,5 @@ func _test():
 	assert(w.moon._profile_visual._native_material.get_shader_parameter("peek_noise_amount")==0.)
 	assert(w.moon.peek_frame==-1 and w.active_character_key()=="LUNA")
 	assert(not Profile.available(true).has("LUNA_CHIBI"))
-	print("PASS profile peek: actual E, Chibi, Ori, Toffi, Leia and Miya own cels, both contour sides, head/palm/neck, shader clearance, incomplete bank refused; ",hz," ",root.size)
+	print("PASS profile peek: actual E, Chibi, Ori, Toffi, Leia, Miya and Yuki own cels, both contour sides, head/palm/neck, shader clearance, incomplete bank refused; ",hz," ",root.size)
 	quit()
