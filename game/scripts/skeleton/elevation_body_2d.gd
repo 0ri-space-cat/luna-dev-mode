@@ -11,6 +11,10 @@ const JUMP_SPEED := 295.0
 # Opt-in by the actual scene/form, so other bodies and Adventure keep their arc.
 const QUICK_JUMP_SPEED := 650.0
 const QUICK_JUMP_GRAVITY := 1950.0
+# External weightlessness is a gentle push from the ground, not the
+# full-speed arcade jump without its deceleration. Personal hacked
+# GRAVITY_SCALE remains an independent physical multiplier.
+const WEIGHTLESS_PUSH_SPEED := 42.0
 const FLIGHT_ACCELERATION := 940.0
 const WALK_SPEED := 175.0
 const SWIM_SPEED := 120.0
@@ -119,6 +123,10 @@ func _ready() -> void:
 func jump() -> void:
 	if world_motion_scale <= 0.0 or squeeze_jammed(): return
 	if motion.grounded and not is_attached():
+		if is_zero_approx(world_gravity_multiplier) and _current_water()==null and not can_fly():
+			_take_off(WEIGHTLESS_PUSH_SPEED*_load_factor())
+			motion.quick_jump=false
+			return
 		var quick:=quick_jump_enabled and _current_water()==null and not can_fly()
 		_take_off((QUICK_JUMP_SPEED if quick else JUMP_SPEED) * _load_factor())
 		motion.quick_jump=quick and not motion.grounded

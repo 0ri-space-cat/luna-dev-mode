@@ -141,20 +141,20 @@ func _test():
 	w.world_clock.affects_luna=true
 	await equip("compass")
 	center=w.hud.tool_center()+w.hud.COMPASS_CENTER*w.hud.compass_scale()
-	# Zero gravity remains zero through actual tool change and jumping.
+	# Zero gravity remains zero through actual tool change and a gentle push.
 	drag(center,center-Vector2(0,66)*w.hud.compass_scale())
 	await frames(2)
 	assert(a.world_gravity_multiplier==0.)
 	tap(KEY_SPACE)
 	await frames(ceili(.15*hz))
-	assert(not a.motion.grounded and a.motion.vertical_speed>640.)
+	assert(not a.motion.grounded and not a.motion.quick_jump and absf(a.motion.vertical_speed-a.WEIGHTLESS_PUSH_SPEED)<.1)
 	var height:float=a.motion.elevation
 	await proof("04-weightless-jump")
 	# Ordinary compass E works midair, restores gravity; locked camera
 	# neither follows nor changes the true flight.
 	aim(w.hud.tool_center());tap(KEY_E)
 	await frames(ceili(.12*hz))
-	assert(a.world_gravity_multiplier==1. and a.motion.elevation>height and w.cam.position==anchor)
+	assert(a.world_gravity_multiplier==1. and not a.motion.grounded and a.motion.vertical_speed<0. and absf(a.motion.elevation-height)<8. and w.cam.position==anchor)
 	var snap:Dictionary=Profile.make(w)
 	assert(not snap.is_empty() and snap.gravity==0 and snap.camera_locked)
 	await frames(2*hz)

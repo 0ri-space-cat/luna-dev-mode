@@ -4203,6 +4203,10 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 			if not body.accepts_player_input() or SwimControl.can_drive(body):continue
 			var traveler:EntityBody=body._carrier if body.is_riding() else body
 			if is_instance_valid(traveler) and not jumped.has(traveler) and not traveler.is_attached() and (traveler==body or traveler._current_water()==null):
+				# A dial commit and Space may arrive within one frame. Use
+				# the actual field choice for this body, not the prior tick.
+				if is_instance_valid(utility_artifacts):
+					traveler.world_gravity_multiplier=utility_artifacts.gravity_for(utility_artifacts.gravity_group(traveler),traveler.position,traveler.motion.elevation)
 				traveler.jump()
 				jumped[traveler]=true
 	else:super.apply_player_input(movement,jump_requested)
