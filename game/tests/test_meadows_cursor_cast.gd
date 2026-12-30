@@ -47,7 +47,9 @@ func _test() -> void:
 			assert(scene.moon.direction == &"east")
 		if scene.fire.fx.drawable and scene.fire.fx.flight <= 0.0 and scene.fire.fx.charge > .1:
 			var bank: Dictionary = scene.moon._catalog[scene.moon.cast_bank(&"east")]
-			var frame: Dictionary = bank["frames"][scene.moon.CAST_LEVEL]
+			# The authored aim controller can choose middle/lower even when
+			# the logical phase is CAST_LEVEL. Check the actually displayed cel.
+			var frame: Dictionary = bank["frames"][scene.moon.cast_pose_frame]
 			var tip: Array = frame["tip"]
 			var foot: Array = frame["foot"]
 			var wand_star: Vector2 = scene.actor.position + Vector2(tip[0]-foot[0],tip[1]-foot[1]) * scene.moon._sprite.scale

@@ -472,6 +472,7 @@ func open_field_guide() -> bool:
 		return false
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
+	view._cancel_bag_drag()
 	_observe_fauna()
 	field_guide.present(_encountered.values(),false)
 	return true
@@ -484,6 +485,7 @@ func open_lab() -> bool:
 	view.apply_player_input(Vector2.ZERO)
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
 		return false
+	view._cancel_bag_drag()
 	_lab_open = true
 	brewing.present()
 	return true
@@ -520,6 +522,7 @@ func open_catalog() -> bool:
 	_observe_fauna()
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
 		return false
+	view._cancel_bag_drag()
 	_catalog_open = true
 	_catalog_hud_visible = view.hud.visible
 	view.hud.hide()
@@ -989,6 +992,7 @@ func open_tamagotchi() -> bool:
 	view.apply_player_input(Vector2.ZERO)
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor):
 		return false
+	view._cancel_bag_drag()
 	_tama_open = true
 	_tama_hud_visible = view.hud.visible
 	view._clear_target_preview()
@@ -1135,6 +1139,7 @@ func open_stamp() -> bool:
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor): return false
+	view._cancel_bag_drag()
 	_stamp_open = true
 	_stamp_hud_visible = view.hud.visible
 	view.hud.hide()

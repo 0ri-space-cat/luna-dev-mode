@@ -209,6 +209,11 @@ var drag_world_edge := 34.0
 var drag_world_lift := 0.0
 var drag_world_rotation := 0.0
 var drag_world_blend := 0.0
+# Living bodies keep the actual illustrated cel, facing and material while
+# their pointer preview is detached from the world. This is purely visual.
+var _drag_fauna_preview:=Sprite2D.new()
+var _drag_fauna_source_scale:=Vector2.ONE
+var _drag_fauna_extent:=Vector2.ONE
 var available_tools: Array[String] = ["wand"]
 var tool_index := 0
 var wheel_open := false
@@ -244,6 +249,9 @@ func setup(view: Node) -> void:
 	_native_icon_layer.draw.connect(_draw_native_icons)
 	_native_badge_layer.draw.connect(_draw_native_badges)
 	_native_drag_layer.draw.connect(_draw_native_drag)
+	_native_drag_layer.add_child(_drag_fauna_preview)
+	_drag_fauna_preview.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_drag_fauna_preview.hide()
 	# A broad, gradual alpha falloff, not an ink-edged solid backing.
 	var vital_gradient:=Gradient.new()
 	vital_gradient.offsets=PackedFloat32Array([0.0,.43,.57,.71,.86,1.0])
@@ -563,6 +571,44 @@ func pocket_art(id:String)->Texture2D:
 	var key:=item_art_key(id)
 	if key.begins_with("@prop/"):return preload("res://scripts/meadows/meadow_prop_forms.gd").texture(key.trim_prefix("@prop/"))
 	return art("inventory/items/"+key)
+
+
+func prepare_drag_fauna(source:Sprite2D,zoom:float)->void:
+	clear_drag_fauna()
+	if not is_instance_valid(source) or source.texture==null:return
+	var preview:=_drag_fauna_preview
+	var bounds:=preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(source)
+	preview.texture=source.texture
+	preview.region_enabled=source.region_enabled
+	preview.region_rect=source.region_rect
+	preview.hframes=source.hframes
+	preview.vframes=source.vframes
+	preview.frame=source.frame
+	preview.flip_h=source.flip_h
+	preview.flip_v=source.flip_v
+	preview.material=source.material.duplicate() as Material if source.material!=null else null
+	preview.modulate=source.modulate*source.self_modulate
+	preview.offset=source.get_rect().get_center()-bounds.get_center()
+	_drag_fauna_source_scale=source.scale.abs()*zoom
+	_drag_fauna_extent=bounds.size*_drag_fauna_source_scale
+
+
+func clear_drag_fauna()->void:
+	_drag_fauna_preview.hide()
+	_drag_fauna_preview.texture=null
+	_drag_fauna_preview.material=null
+
+
+func sync_drag_fauna()->void:
+	var preview:=_drag_fauna_preview
+	if preview.texture==null or dragged_item.is_empty():
+		preview.hide()
+		return
+	var card:=34.0*vitals_scale(get_viewport_rect().size)/maxf(1.,maxf(_drag_fauna_extent.x,_drag_fauna_extent.y))
+	preview.scale=_drag_fauna_source_scale*lerpf(card,1.,drag_world_blend)
+	preview.position=drag_screen-Vector2(0,drag_world_lift*drag_world_blend)
+	preview.rotation=drag_tilt+drag_world_rotation*drag_world_blend
+	preview.show()
 
 
 func active_tool() -> String:
@@ -1148,7 +1194,8 @@ func _draw() -> void:
 			var held_center := drag_screen-Vector2(0,drag_world_lift*drag_world_blend)
 			draw_set_transform(held_center,drag_tilt+drag_world_rotation*drag_world_blend)
 			var rotation:=drag_tilt+drag_world_rotation*drag_world_blend
-			_native_drag_calls.append({"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"tint":Color.WHITE})
+			if _drag_fauna_preview.texture==null:
+				_native_drag_calls.append({"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"tint":Color.WHITE})
 			var rift_key:String=owner_view.rift.hud_key("wand") if dragged_item=="WAND_TOOL" else ("T:"+dragged_item.trim_prefix("TOOL_PREVIEW/") if dragged_item.begins_with("TOOL_PREVIEW/") else "B:"+dragged_item)
 			rift_icon_calls.append({"key":rift_key,"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"drag":true})
 			draw_set_transform(Vector2.ZERO)

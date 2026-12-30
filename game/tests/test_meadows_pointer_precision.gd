@@ -133,7 +133,7 @@ func _test() -> void:
 	await _frames(42)
 	await _shot("02-двойной-размер")
 	await _apply()
-	await _open("Поведение")
+	await _open("Физика")
 	var speed := meadow.editor.controls["speed"] as HSlider
 	var old_speed := speed.value
 	var wheel := InputEventMouseButton.new()
@@ -161,23 +161,23 @@ func _test() -> void:
 	await _apply()
 	var top_speed: float = fox.get_parameter("speed")
 	assert(is_equal_approx(top_speed,2.7))
-	await _open("Поведение")
+	await _open("Физика")
 	assert(_value("speed").text == "1\u202F000\u202F000")
 	await _type("speed","99999999999999999999999")
 	await _apply()
 	assert(is_equal_approx(float(fox.get_parameter("speed")),top_speed))
-	await _open("Поведение")
+	await _open("Физика")
 	assert(_value("speed").text.replace("\u202F","") == "99999999999999999999999")
 	await _type("speed","1")
 	await _apply()
 	var base_run := await _run()
-	await _open("Поведение")
+	await _open("Физика")
 	await _type("speed","1,2")
 	await _apply()
 	var modest := await _run()
 	assert(modest > base_run * 1.12 and modest < base_run * 1.26,
 		"The normal range must give a useful but small physical change.")
-	await _open("Поведение")
+	await _open("Физика")
 	await _type("speed","1000000")
 	await _apply()
 	var peak := await _run()
@@ -269,6 +269,9 @@ func _watch_fast_fox() -> void:
 		previous_phase = next_phase
 		if i in [9,20,31,42]:
 			await _shot("03-бег-%02d" % i)
+			# Capturing a rendered frame can advance more fixed ticks at 30
+			# render FPS. Resume the next single-tick measurement at its actual phase.
+			previous_phase=meadow._fox_cel._fox_step_phase
 	assert(moving_poses >= 20)
 	assert(fox.position.distance_to(destination) >= fox.foot_radius()+meadow.actor.foot_radius())
 	assert(fox.position.distance_to(start) > 125.0)

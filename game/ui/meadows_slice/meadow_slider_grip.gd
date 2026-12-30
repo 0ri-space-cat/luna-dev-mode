@@ -44,13 +44,15 @@ func _gui_input(event: InputEvent) -> void:
 		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			_end_drag()
 			return
-		var distance: float = event.position.x - _start_x
+		# GUI events are local to the scaled editor. The same small physical
+		# pointer motion should advance one dial step at every viewport size.
+		var distance: float = (event.position.x - _start_x)*get_global_transform_with_canvas().x.length()
 		if slider.is_layout_rtl():
 			distance = -distance
 		# Gentle motion is precise; a long sweep past the rail can reach
 		# extremes without repeatedly grabbing the handle.
 		var extra := maxf(absf(distance)-FAR_DRAG,0.0)
-		var steps := floorf((absf(distance)+extra*extra*.035)/PIXELS_PER_STEP)
+		var steps := floorf((absf(distance)+extra*extra*.035+.0001)/PIXELS_PER_STEP)
 		var before := slider.value
 		slider.value = _start_value + signf(distance)*steps*slider.step
 		_changed = _changed or not is_equal_approx(before,slider.value)

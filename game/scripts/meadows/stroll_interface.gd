@@ -4130,6 +4130,7 @@ func _clear_bag_drag() -> void:
 		_drag_world_art.self_modulate.a = _drag_source_alpha
 	_drag_world_art = null
 	hud.dragged_item = ""
+	hud.clear_drag_fauna()
 	hud.drag_world_tex = null
 	hud.drag_world_blend = 0.0
 	hud.drag_world_rotation = 0.0
@@ -4170,6 +4171,7 @@ func _track_bag_pointer(point: Vector2) -> void:
 
 	_drag_follow.retarget(point,hud.vitals_scale(get_viewport_rect().size))
 	hud.drag_screen = _drag_follow.current
+	hud.sync_drag_fauna()
 	hud.queue_redraw()
 
 
@@ -4181,6 +4183,7 @@ func _update_drag_presentation(dt: float) -> void:
 	hud.drag_tilt = _drag_follow.tilt
 	var in_world: bool = hud.hit(_drag_follow.target).is_empty() and _bag_slot_at(_drag_follow.target)<0
 	hud.drag_world_blend = lerpf(hud.drag_world_blend,1.0 if in_world else 0.0,1.0-exp(-dt*22.0))
+	hud.sync_drag_fauna()
 	hud.queue_redraw()
 
 
@@ -4188,6 +4191,7 @@ func _prepare_drag_presentation(screen: Vector2) -> void:
 	_drag_follow.begin(screen)
 	hud.drag_screen = screen
 	_drag_world_art = null
+	hud.clear_drag_fauna()
 	var zoom := get_viewport().get_canvas_transform().y.length()
 	if _drag_id == DRAG_WAND:
 		hud.drag_world_tex = _ground_wand.texture
@@ -4215,6 +4219,7 @@ func _prepare_drag_presentation(screen: Vector2) -> void:
 			var visual:=_visual_for_target(_drag_id)
 			if not is_instance_valid(visual) or visual.texture==null:return
 			hud.drag_world_tex=visual.texture
+			hud.prepare_drag_fauna(visual,zoom)
 			hud.drag_world_edge=maxf(visual.texture.get_width()*absf(visual.scale.x),visual.texture.get_height()*absf(visual.scale.y))*zoom
 			hud.drag_world_lift=0.0
 			hud.drag_world_rotation=0.0
@@ -4388,6 +4393,7 @@ func _pocket_fauna_at(screen:Vector2)->EntityBody:
 	if not hud.bag_open or window_limit or not can_pick_advanced():return null
 	var closest:EntityBody
 	var best:=INF
+	var candidates:Array[Dictionary]=[]
 	for id:String in entities.list_ids():
 		var body:=entities.get_entity(id) as EntityBody
 		if not _pocket_fauna_reachable(body):continue
@@ -4395,11 +4401,32 @@ func _pocket_fauna_at(screen:Vector2)->EntityBody:
 		if not is_instance_valid(art) or art.texture==null or not art.is_visible_in_tree():continue
 		var rect:=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
 		if not rect.has_point(screen):continue
+		candidates.append({"body":body,"art":art})
 		var distance:=screen.distance_squared_to(rect.get_center())
 		if distance<best:
 			best=distance
 			closest=body
-	return closest
+	# Keep the generous usual grab area and the cheap single-candidate path.
+	# Only when silhouettes overlap choose painted pixels in the actual
+	# y-sorted order, not the centre of a creature hidden behind another.
+	if candidates.size()<2:return closest
+	var painted:EntityBody
+	var painted_z:=-INF
+	var painted_y:=-INF
+	var painted_order:=-1
+	for candidate:Dictionary in candidates:
+		var body:EntityBody=candidate.body
+		var art:Sprite2D=candidate.art
+		if not art.is_pixel_opaque(art.get_global_transform_with_canvas().affine_inverse()*screen):continue
+		var depth:float=body.z_index+art.z_index if art.z_as_relative else art.z_index
+		var y:=body.global_position.y
+		var order:=body.get_index()
+		if painted==null or depth>painted_z or (depth==painted_z and (y>painted_y or (is_equal_approx(y,painted_y) and order>painted_order))):
+			painted=body
+			painted_z=depth
+			painted_y=y
+			painted_order=order
+	return painted if is_instance_valid(painted) else closest
 
 func _body_at_screen(screen: Vector2) -> EntityBody:
 	for id: String in _inventory_bodies:
