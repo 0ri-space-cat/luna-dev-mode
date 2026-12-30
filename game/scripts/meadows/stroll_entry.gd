@@ -35,6 +35,7 @@ const CAMERA_HAT_MARGIN := 264.0
 const CAMERA_SIDE_MARGIN := 108.0
 const CAMERA_FOOT_MARGIN := 25.0
 const Ground = preload("res://scripts/meadows/meadow_ground_contour.gd")
+const PortalWallSurface=preload("res://scripts/meadows/meadow_portal_wall_surface.gd")
 const LakeGeometry = preload("res://scripts/meadows/meadow_lake_geometry.gd")
 # Preserve the original storage/spawn reference, not a traversal boundary.
 const FIELD := Rect2(162, 325, 978, 238)
@@ -46,6 +47,7 @@ const TreeBase := Rect2(TREE_FOOT - Vector2(20, 10), Vector2(40, 20))
 @export var qa_maple_enabled := false
 var layer := Node2D.new()
 var tree_visual: Sprite2D
+var portal_cliff_visual:Sprite2D
 var moon := Visual.new()
 var cam := Camera2D.new()
 var route := Router.new()
@@ -129,9 +131,11 @@ func _mount_region_geometry(id:String)->void:
 	_surfaces.append(deck)
 	for wall:Dictionary in region.walls:
 		var analytic:=wall.duplicate(true)
-		if not region.segments.is_empty():analytic.native_boundary_band=true
+		var real_cliff:bool=wall.get("portal_wall_surface",false)
+		if not region.segments.is_empty() and not real_cliff:analytic.native_boundary_band=true
 		_walls.append(analytic)
-		if region.segments.is_empty():recovery_region_edges[id].append(_build_wall(wall))
+		if region.segments.is_empty() or real_cliff:
+			recovery_region_edges[id].append(_build_wall(wall,null,not real_cliff))
 	if not region.segments.is_empty():
 		var edge:=StaticBody2D.new()
 		edge.name="PaintedMeadowEdge" if id==LevelID else "RegionEdge_"+id
@@ -330,6 +334,11 @@ func _build_art() -> void:
 	painted_margin.z_index = -20
 	add_child(painted_margin)
 	_daylight_backgrounds.append(painted_margin)
+	portal_cliff_visual=Sprite2D.new()
+	portal_cliff_visual.name="PortalCliff"
+	PortalWallSurface.setup_art(portal_cliff_visual)
+	add_child(portal_cliff_visual)
+	_daylight_backgrounds.append(portal_cliff_visual)
 	var fall_material := ShaderMaterial.new()
 	fall_material.shader = FALL_EDGES
 	for spec in [["far",Vector2(477,29)], ["near",Vector2(106,195)]]:
@@ -343,6 +352,7 @@ func _build_art() -> void:
 		fall.position = spec[1]
 		add_child(fall)
 		_fall_frames.append(fall)
+	move_child(portal_cliff_visual,get_child_count()-1)
 	for id:String in spatial.regions:
 		var region:Dictionary=spatial.regions[id]
 		if region.kind!="POLYGON":continue

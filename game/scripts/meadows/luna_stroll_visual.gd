@@ -195,6 +195,9 @@ var _jump_cels:Dictionary={}
 var _jump_closed_cels:Dictionary={}
 var _jump_grip:=Vector2.INF
 var _jump_was_air:=false
+var _portal_outlet_body:=0
+var _portal_outlet_axis:=Vector2.ZERO
+var _portal_outlet_lift:=0.
 var _jump_land_time:=0.0
 var jump_frame:=-1
 
@@ -477,7 +480,28 @@ func _present_profile(input:Vector2,distance:float,running:bool,elevation:float,
 	_luna_sprite.hide()
 	queue_redraw()
 
+# The wall's true outlet impulse chooses a registered forward air pose.
+# This is only presentation, never a new jump or a second impulse.
+func begin_wall_outlet_pose(body:Body,axis:Vector2)->bool:
+	if not is_instance_valid(body) or body!=get_parent() or body.motion.grounded or body.motion.vertical_speed<=0. or axis.is_zero_approx():return false
+	_portal_outlet_body=body.get_instance_id()
+	_portal_outlet_axis=axis.normalized()
+	_portal_outlet_lift=body.motion.vertical_speed
+	show_pose(Vector2.ZERO,0.,false,body.motion.elevation,_portal_outlet_axis)
+	return true
+
+func _wall_outlet_facing()->Vector2:
+	if _portal_outlet_body==0:return Vector2.ZERO
+	var body:=get_parent() as Body
+	if not is_instance_valid(body) or body.get_instance_id()!=_portal_outlet_body or body.motion.grounded or body.stowed or body.is_attached():
+		_portal_outlet_body=0
+		_portal_outlet_axis=Vector2.ZERO
+		_portal_outlet_lift=0.
+	return _portal_outlet_axis
+
 func show_pose(input: Vector2, distance: float, running: bool, elevation: float, preview_facing: Vector2 = Vector2.ZERO, actual_delta:Vector2=Vector2.INF) -> void:
+	var outlet:=_wall_outlet_facing()
+	if not outlet.is_zero_approx() and input.length_squared()<=.002:preview_facing=outlet
 	if _profile_key!="LUNA":
 		if peek_frame>=0:
 			_apply_braced_peek(elevation)
@@ -887,7 +911,8 @@ func _load_jump_registry()->void:
 func _present_quick_jump(body:Body,lift:float)->bool:
 	# Projection follows the actual ballistic phase. No animation clock
 	# delays takeoff, changes air control, or predicts a landing.
-	var quick:=is_instance_valid(body) and body.motion.quick_jump and not body.is_attached() and not body.has_passenger()
+	var outlet:=not _wall_outlet_facing().is_zero_approx()
+	var quick:=is_instance_valid(body) and (body.motion.quick_jump or outlet) and not body.is_attached() and not body.has_passenger()
 	if quick:
 		_jump_land_time=0.
 	elif _jump_was_air:
@@ -899,7 +924,7 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	var key:=String(direction)
 	var slot:=3
 	if quick:
-		var ratio:=body.motion.vertical_speed/maxf(1.,body.QUICK_JUMP_SPEED*body._load_factor())
+		var ratio:=body.motion.vertical_speed/maxf(1.,_portal_outlet_lift if outlet else body.QUICK_JUMP_SPEED*body._load_factor())
 		slot=0 if ratio>.40 else (2 if ratio<-.30 else 1)
 	if not _jump_cels.has(key):
 		var textures:Array[Texture2D]=[]

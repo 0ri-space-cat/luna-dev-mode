@@ -5,6 +5,7 @@ signal traversed(from_slot: int)
 
 const Body = preload("res://scripts/skeleton/entity_body_2d.gd")
 const PortalOptics = preload("res://scripts/meadows/meadow_portal_optics.gd")
+const WallSurface=preload("res://scripts/meadows/meadow_portal_wall_surface.gd")
 const PortalPresentation = preload("res://scripts/meadows/meadow_portal_presentation.gd")
 const PortalFlow=preload("res://scripts/meadows/meadow_portal_flow.gd")
 var flow:=PortalFlow.new()
@@ -13,7 +14,7 @@ const SPACING := 64.0
 const MIN_SCALE := .36
 const FIT_GRACE := 1.15
 const MAX_SCALE := 1.55
-const WALL_MAX_SCALE := 1.22
+const WALL_MAX_SCALE := WallSurface.MAX_SCALE
 const SCALE_STEP := 1.17
 const CLOSE_LIMIT := 137.0
 const CLOSE_SECONDS := .66
@@ -21,9 +22,9 @@ const WORLD_DISCONNECT := 6.0
 const ALPHA_FALL_SECONDS := 12.0
 # Only this visible, dry piece of the painted cliff is a wall aperture.
 # Its visual anchor is separate from the safe ground where travelers emerge.
-const FALLS_FACE := Rect2(632.,50.,94.,99.)
-const CLIFF_FOOT := Vector3(678.,146.,0.)
-const CLIFF_ARRIVAL := Vector3(678.,180.,0.)
+const FALLS_FACE := WallSurface.FACE
+const CLIFF_FOOT := WallSurface.FOOT
+const CLIFF_ARRIVAL := WallSurface.ARRIVAL
 const FLOOR_LAUNCH_SPEED := 224.0
 const WALL_EXIT_SPEED := 118.0
 const WALL_EXIT_LIFT := 76.0
@@ -43,6 +44,7 @@ var aim_scale := 1.0
 var _sizes: Array[float] = [1.,1.]
 var _opening: Array[float]=[1.,1.]
 var _aim: Dictionary = {}
+var _cliff_ink:Image
 var _preview := Node2D.new()
 const REJECT_SECONDS := .22
 var _rejected_slot := -1
@@ -149,7 +151,9 @@ func _aim_active() -> bool:
 func adjust_aim(screen: Vector2, steps: float) -> bool:
 	if not _aim_active() or not screen.is_finite() or not is_finite(steps) or not view.hud.hit(screen).is_empty():
 		return false
-	var wall := FALLS_FACE.has_point(view.get_viewport().get_canvas_transform().affine_inverse()*screen)
+	var at:Vector2=view.get_viewport().get_canvas_transform().affine_inverse()*screen
+	var wall := _wall_at(at)
+	if not wall and _cliff_ink_at(at):return false
 	var limit := WALL_MAX_SCALE if wall else MAX_SCALE
 	# A capped wall preview must not shrink the floor setting on zoom-in.
 	if steps >= 0.0 and aim_scale >= limit:
@@ -180,6 +184,23 @@ func update_aim(screen: Vector2) -> void:
 	_preview.queue_redraw()
 
 
+func _cliff_ink_at(point:Vector2)->bool:
+	if not WallSurface.ART_RECT.has_point(point) or not is_instance_valid(view.actor) or view.actor.location_id!=WallSurface.LOCATION:return false
+	if not is_instance_valid(view.portal_cliff_visual) or not view.portal_cliff_visual.is_visible_in_tree() or view.portal_cliff_visual.texture==null:return false
+	if _cliff_ink==null:
+		_cliff_ink=view.portal_cliff_visual.texture.get_image()
+		if _cliff_ink!=null and _cliff_ink.is_compressed():_cliff_ink.decompress()
+	if _cliff_ink==null or _cliff_ink.is_empty():return false
+	var uv:Vector2=(point-WallSurface.ART_RECT.position)/WallSurface.ART_RECT.size
+	var pix:=Vector2i((uv*Vector2(_cliff_ink.get_size())).floor())
+	return _cliff_ink.get_pixelv(pix).a>.50
+
+func _wall_at(point:Vector2)->bool:
+	if not WallSurface.visible_face_contains(point) or not _cliff_ink_at(point):return false
+	# The click is meaningful only on the present real high wall, not
+	# anywhere inside an old hard-coded rectangle in an unrelated room.
+	return view._walls.any(func(row):return row.get("portal_wall_high",false) and row.bounds==WallSurface.MAIN_BOUNDS and float(row.height)>=WallSurface.HEIGHT)
+
 func _candidate(screen: Vector2) -> Dictionary:
 	if not _aim_active() or not screen.is_finite() \
 			or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
@@ -188,7 +209,11 @@ func _candidate(screen: Vector2) -> Dictionary:
 	if not _eligible(body):
 		return {}
 	var cursor := view.get_viewport().get_canvas_transform().affine_inverse() * screen
-	var wall := FALLS_FACE.has_point(cursor)
+	var wall := _wall_at(cursor)
+	# The side shoulders are visible solid rock, not a floating floor.
+	# In particular, a stationary pointer during camera re-framing
+	# must not draw an invalid floor ellipse over the painted wall.
+	if not wall and _cliff_ink_at(cursor):return {}
 	var height := 0.0 if wall else body.motion.elevation
 	var point := _planar(CLIFF_ARRIVAL) if wall else cursor + Vector2(0,height)
 	var size := minf(aim_scale,WALL_MAX_SCALE) if wall else aim_scale
@@ -196,6 +221,7 @@ func _candidate(screen: Vector2) -> Dictionary:
 	var valid: bool = point.distance_to(body.position) >= MOUTH*size + body.foot_radius() \
 		and view._can_drop_at(body,point,height,view.get_viewport_rect().size.length()/view.cam.zoom.x) and _arrival_safe(body,point,height) \
 		and view.route.locations.has(body.location_id) and view._entity_location(point)==body.location_id
+	if valid and wall:valid=WallSurface.aperture_fits(size)
 	if valid and not wall and size>1.0:
 		# Larger rings cannot overhang a bank or put half their opening in water.
 		for offset: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -776,7 +802,9 @@ func _launch_wall_outlet(body:Body,arrival:Vector3,art:Vector3)->void:
 	if normal.is_zero_approx():normal=Vector2.DOWN
 	var incoming:Vector2=body._impulse_velocity
 	body._impulse_velocity=incoming.slide(normal)+normal*maxf(WALL_EXIT_SPEED,absf(incoming.dot(normal)))
-	if not body.squeeze_jammed():body.motion.add_impulse(WALL_EXIT_LIFT)
+	if not body.squeeze_jammed():
+		body.motion.add_impulse(WALL_EXIT_LIFT)
+		if body==view.actor and is_instance_valid(view.moon):view.moon.begin_wall_outlet_pose(body,normal)
 
 
 func _mouth_screen(point: Vector3) -> Vector2:

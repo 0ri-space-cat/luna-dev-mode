@@ -1,4 +1,5 @@
 extends RefCounted
+const PortalWallSurface=preload("res://scripts/meadows/meadow_portal_wall_surface.gd")
 const Clock=preload("res://scripts/runtime2d/world_clock_2d.gd")
 const ObservationSurfaces=preload("res://scripts/meadows/meadow_observation_surfaces.gd")
 ## Ordinary F6 spaces share one world plane, but not one implicit address.
@@ -130,6 +131,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			"MEADOW":
 				if id!=MEADOW_ID:return _fail("Meadow provider belongs to its original address")
 				region={"bounds":MEADOW_ART,"deck":{"bounds":Ground.LIMIT,"height":0.0,"outline":PackedVector2Array(Ground.RIM)},"walls":Ground.outside_bands(),"segments":Ground.contact_segments(),"water":[]}
+				region.walls.append_array(PortalWallSurface.walls())
 			"LAKE":
 				if id!=Lake.ID:return _fail("Lake provider belongs to its original address")
 				var water:Array=[]

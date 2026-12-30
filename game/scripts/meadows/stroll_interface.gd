@@ -1792,6 +1792,26 @@ func _update_camera() -> void:
 			var floor_y: float = camera_subject().position.y + CAMERA_FOOT_MARGIN - half
 			var target_y := minf(cam.position.y,maxf(floor_y,top + half))
 			cam.position.y = _camera_axis(target_y,half,CAMERA_ART.position.y,CAMERA_ART.end.y)
+		_frame_nearby_wall_aperture()
+
+# A full-height opening at the upper bank must not disappear behind
+# the top-left HUD. Frame it only after an actual wall portal exists,
+# and only while the normal player camera remains near its safe exit.
+func _frame_nearby_wall_aperture()->void:
+	if not is_instance_valid(utility_artifacts) or not is_instance_valid(actor) or actor.location_id!=PortalWallSurface.LOCATION:return
+	var p:=utility_artifacts.portals
+	if not is_instance_valid(p) or not p._wall_ends.any(func(value):return value):return
+	var focus:=camera_subject()
+	if not is_instance_valid(focus) or focus.location_id!=PortalWallSurface.LOCATION:return
+	var d:=focus.position.distance_to(Vector2(PortalWallSurface.ARRIVAL.x,PortalWallSurface.ARRIVAL.y))
+	var weight:=1.-smoothstep(165.,370.,d)
+	if weight<=0.:return
+	var half:=get_viewport_rect().size/(2.*cam.zoom)
+	var target_x:=clampf(PortalWallSurface.FOOT.x,focus.position.x+CAMERA_SIDE_MARGIN-half.x,focus.position.x-CAMERA_SIDE_MARGIN+half.x)
+	var top:=PortalWallSurface.FACE.position.y-14.
+	var target_y:=maxf(top+half.y,focus.position.y+CAMERA_FOOT_MARGIN-half.y)
+	cam.position.x=_camera_axis(lerpf(cam.position.x,target_x,weight),half.x,CAMERA_ART.position.x,CAMERA_ART.end.x)
+	cam.position.y=_camera_axis(lerpf(cam.position.y,minf(cam.position.y,target_y),weight),half.y,CAMERA_ART.position.y,CAMERA_ART.end.y)
 
 
 func return_to_luna() -> bool:
