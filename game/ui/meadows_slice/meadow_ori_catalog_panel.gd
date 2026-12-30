@@ -296,7 +296,7 @@ func _ready() -> void:
 	hide()
 
 
-## Forms: {id, label, group?, portrait?, studied, boss?, available?, colors?, slots?, default_size?, default_speed?}.
+## Forms: {id, label, group?, portrait?, studied, boss?, available?, colors?, slots?, default_size?, max_size?, default_speed?}.
 ## Colors: {id, label, tint?, portrait?}; use authored texture variants for exact preview.
 ## Bank: {id, label, description?, icon?, available?, forms?}; id is the real unique token, not ability type.
 func present(forms: Array, bank: Array, summon_allowed: bool) -> void:
@@ -523,6 +523,7 @@ func _refresh_options() -> void:
 	set_hint("")
 	_clear(_abilities)
 	_parameters.visible = not _selected.is_empty()
+	_size_slider.max_value = float(_selected.get("max_size",2.0))
 	_size_slider.value = float(_selected.get("default_size",1.0))
 	_speed_slider.value = float(_selected.get("default_speed",2.0))
 	var colors: Array = _selected.get("colors",[])
@@ -616,8 +617,9 @@ func _layout_portrait() -> void:
 	var natural := minf(base.size.x/used.size.x,base.size.y/used.size.y)
 	var pin := Fauna.STANDING_CONTACT if _selected.get("id") == "fox" else Vector2(.5,.985)
 	var support := base.get_center()+(pin-Vector2(.5,.5))*used.size*natural
-	var ratio := pow(_size_slider.value/float(_selected.get("default_size",1.0)),.45)
-	var fit := minf(natural*ratio,minf((support.y-5.0)/(used.size.y*pin.y),(_stage.size.x-18.0)/used.size.x))
+	var largest := minf((support.y-5.0)/(used.size.y*pin.y),(_stage.size.x-18.0)/used.size.x)
+	var ratio := pow(_size_slider.value/_size_slider.max_value,.28)
+	var fit := largest*ratio
 	_portrait.size = art.get_size()*fit
 	# Keep full texture UVs for coat masks while anchoring the visible sprite to the platform.
 	_portrait.position = support-(used.position+used.size*pin)*fit

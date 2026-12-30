@@ -8,6 +8,7 @@ const Turtle = preload("res://scripts/meadows/turtle_coat_profile.gd")
 const CatSprite = preload("res://scripts/meadows/meadow_cat_visual.gd")
 const PRINT = preload("res://assets/meadows_slice/fx/catalog_rain.gdshader")
 const Rain = preload("res://scripts/meadows/pink_rain.gd")
+const MAX_CATALOG_SIZE := 3.0
 const FOX_IDLE = preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 var view: Node
 const Bank = preload("res://scripts/meadows/meadow_ability_bank.gd")
@@ -24,6 +25,7 @@ func forms(encounters: Dictionary) -> Array:
 		var form: Dictionary = encounters[id].duplicate()
 		form.merge({"group":"Луговая фауна","studied":true,"available":true,"slots":4,
 			"default_size":.8 if id == "turtle" else 1.0,
+			"max_size":minf(MAX_CATALOG_SIZE,float(view.parameters.get_spec(id,"size").get("max",2.0))),
 			"default_speed":.9 if id == "fox" else (.4 if id == "turtle" else 2.0)},true)
 		if id == "cat":
 			form["portrait"] = CatSprite.Art.SPAWN_CAT
@@ -59,7 +61,7 @@ func find_support(body_size: float = 1.0, anchor:Body=null) -> Vector2:
 			if (anchor==view.actor and not visible.has_point(canvas*(point-Vector2(0,30)))) or not _safe(point,body_size,anchor):
 				continue
 			if absf(offset.x) >= 92.0 or offset.y >= 88.0:
-				if _clear_silhouette(point):
+				if _clear_silhouette(point,body_size):
 					return point
 				if not open_side.is_finite():
 					open_side = point
@@ -68,13 +70,14 @@ func find_support(body_size: float = 1.0, anchor:Body=null) -> Vector2:
 	return open_side if open_side.is_finite() else fallback
 
 
-func _clear_silhouette(point: Vector2) -> bool:
+func _clear_silhouette(point: Vector2,body_size: float=1.0) -> bool:
 	for id: String in view.entities.list_ids():
 		var body := view.entities.get_entity(id) as Body
 		if body == null or body == view.actor or body.stowed or not body.visible or not body.record.has_role("CREATURE"):
 			continue
 		var offset := body.position-Vector2(0,body.motion.elevation)-point
-		if absf(offset.x) < 83.0 and absf(offset.y) < 75.0:
+		var scale := .5*(body_size+body.body_size)
+		if absf(offset.x) < 83.0*scale and absf(offset.y) < 75.0*scale:
 			return false
 	return true
 
@@ -102,11 +105,13 @@ func _safe(point: Vector2, body_size: float = 1.0, anchor:Body=null,source:Dicti
 			or view._entity_location(point) != view.actor.get_world_location_id():
 		return false
 	var radius := Body.FOOT_RADIUS*body_size
-	if not view.actor.fits_walls_at(point,0.0,radius):
+	var support := Body.ElevationMotion.new()
+	support.safe_margin = 14.0*body_size
+	if not support._has_support(point,0.0,view.actor.surfaces,true) or not view.actor.fits_walls_at(point,0.0,radius):
 		return false
 	for id: String in view.entities.list_ids():
 		var other := view.entities.get_entity(id) as Body
-		if other != null and not other.stowed and absf(other.motion.elevation) < other.body_height() \
+		if other != null and not other.stowed and 0.0 < other.motion.elevation+other.body_height() and other.motion.elevation < Body.BODY_HEIGHT*body_size \
 				and other.position.distance_to(point) < radius+other.foot_radius():
 			return false
 	return true
@@ -117,7 +122,11 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	var child_speed := float(settings.get("speed",form.get("default_speed",2.0)))
 	if not is_finite(child_size) or not is_finite(child_speed):
 		return false
-	child_size = snappedf(clampf(child_size,.5,2.0),.1)
+	var kind := str(form.get("id",""))
+	if kind not in ["fox","turtle","cat"] or not view.species_available(kind):return false
+	var maximum := minf(MAX_CATALOG_SIZE,float(view.parameters.get_spec(kind,"size").get("max",2.0)))
+	if child_size < .5 or child_size > maximum or not view.parameters.normalize(kind,"size",child_size).get("ok",false):return false
+	child_size = snappedf(child_size,.1)
 	child_speed = snappedf(clampf(child_speed,0.0,5.0),.1)
 	if not allowed(source) or not point.is_finite() or not _safe(point,child_size,null,source) or not form.get("studied",false):
 		return false
@@ -125,8 +134,7 @@ func begin(form: Dictionary, color_id: String, point: Vector2, settings: Diction
 	if selected.size() != tokens.size():
 		return false
 	var owner: String = view.actor.entity_id
-	var kind := str(form.get("id",""))
-	if kind not in ["fox","turtle","cat"] or not view.species_available(kind) or not form.get("available",false) or form.get("boss",false):
+	if not form.get("available",false) or form.get("boss",false):
 		return false
 	var coat := &"original"
 	var chosen := {}

@@ -45,17 +45,20 @@ vec3 coated(vec3 base, vec2 uv) {
 		return base * (1. - clamp(weights.r + weights.g + weights.b, 0., 1.))
 			+ skin * weights.r + shell * weights.g + trim * weights.b;
 	}
-	// In the fox cels, both the ear rim and crown cross a hard R/G
-	// classification seam. Use the actual paint gradient through that seam.
-	// Keep the painted mask as a weak hint, never a binary cut in light fur.
+	// Continuous source-paint dye: no spatial classification or mask seam.
+	// The gentle chromatic transition follows the original peach/purple shading.
 	if (fox_continuous_dye) {
-		float warm = smoothstep(-.095, .070, base.g - base.b);
-		float fur_zone = mix(warm, weights.r, .065);
 		float value = dot(base, vec3(.2126, .7152, .0722));
-		float chroma = max(base.r, max(base.g,base.b)) - min(base.r,min(base.g,base.b));
-		float reach = smoothstep(.035,.145,chroma) * smoothstep(.28,.50,value);
-		float tone = mix(smoothstep(.45,.97,value),smoothstep(.59,.995,value),warm);
-		weights = vec3(reach*fur_zone,reach*(1.-fur_zone),tone);
+		float chroma = max(base.r,max(base.g,base.b))-min(base.r,min(base.g,base.b));
+		float fur_zone = smoothstep(-.17,.20,base.g-base.b);
+		float tone = clamp((value-.30)/.69,0.,1.);
+		vec3 fur_dye = paint_ramp(fur_shadow.rgb,fur_mid.rgb,fur_light.rgb,tone);
+		vec3 accent_dye = paint_ramp(accent_shadow.rgb,accent_mid.rgb,accent_light.rgb,tone);
+		vec3 dye = mix(accent_dye,fur_dye,fur_zone);
+		float luma = dot(dye,vec3(.2126,.7152,.0722));
+		vec3 vibrant = clamp(mix(vec3(luma),dye,1.42),vec3(0.),vec3(1.));
+		float coverage = smoothstep(.025,.115,chroma)*smoothstep(.23,.48,value);
+		return mix(base,vibrant,coverage);
 	}
 	vec3 fur = paint_ramp(fur_shadow.rgb, fur_mid.rgb, fur_light.rgb, weights.b);
 	vec3 accent = paint_ramp(accent_shadow.rgb, accent_mid.rgb, accent_light.rgb, weights.b);
@@ -68,15 +71,5 @@ vec3 coated(vec3 base, vec2 uv) {
 	vec3 cream_shift = vec3(-.043, .014, .135) * cream;
 	vec3 coral_shift = vec3(-.113, -.022, .149) * coral;
 	vec3 pearl = clamp(base + mix(cream_shift, coral_shift, smoothstep(.015, .092, base.r - base.g)) * cream_cooling, vec3(0.), vec3(1.));
-	if (!fox_continuous_dye) {
-		return pearl * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
-	}
-	// Both masks can contribute at filtered edges. Keep the sum bounded
-	// and reserve the darkest source ink for the outline and ear details.
-	float coverage = weights.r + weights.g;
-	vec3 dye = (fur * weights.r + accent * weights.g) / max(coverage, .0001);
-	float lightness = dot(dye, vec3(.2126, .7152, .0722));
-	vec3 saturated = clamp(mix(vec3(lightness), dye, 1.24), vec3(0.), vec3(1.));
-	float ink_guard = smoothstep(.16, .32, max(base.r, max(base.g, base.b)));
-	return mix(pearl, saturated, min(coverage, 1.) * ink_guard);
+	return pearl * (1. - clamp(weights.r + weights.g, 0., 1.)) + fur * weights.r + accent * weights.g;
 }

@@ -105,12 +105,19 @@ func _test() -> void:
 	assert(fox.size.x < nominal_width and (fox.position + fox.size * foot_uv).is_equal_approx(contact))
 	catalog._size_slider.value = 2.0
 	assert(fox.size.x > nominal_width and (fox.position + fox.size * foot_uv).is_equal_approx(contact))
+	var medium_width := fox.size.x
+	assert(catalog._size_slider.max_value == 3.0)
+	catalog._size_slider.value = 3.0
+	assert(fox.size.x > medium_width and (fox.position + fox.size * foot_uv).is_equal_approx(contact))
 	catalog._size_slider.value = 1.3
 	catalog._speed_slider.value = 2.4
 	var proof := OS.get_environment("LUNA_TOOL_PROOF")
 	if not proof.is_empty():
-		for i: int in 16: await process_frame
-		await RenderingServer.frame_post_draw
+		for sample in [1,4,8,glacier]:
+			catalog._palette.value=sample
+			for i: int in 16: await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(proof.path_join("palette-%d.png"%sample))==OK)
 		assert(root.get_texture().get_image().save_png(proof.path_join("01-catalog.png")) == OK)
 	if compact:
 		_enter(world)
@@ -174,7 +181,37 @@ func _test() -> void:
 		assert(restored.material.get_shader_parameter("fur_mid").is_equal_approx(color))
 		assert(world.remote.apply_color(world.entities.get_entity(id),-1.))
 		assert(not restored.material.get_shader_parameter("coat_enabled"))
-		print("PASS F6 catalog/remote profile ",root.size," @",Engine.physics_ticks_per_second)
+		# Use the full-size slider in the actual catalog, not an oversized QA entity.
+		world.actor.position = Vector2(525,470)
+		world.actor.motion.reset_on_surface(world.actor.position,0.0)
+		assert(world.hud.activate_tool("catalog"))
+		_enter(world)
+		assert(catalog.visible and catalog._selected.id == "fox")
+		catalog._open_card.pressed.emit()
+		var form: Dictionary = catalog._selected
+		assert(form.max_size == 3.0)
+		var point: Vector2 = tools.summons.find_support(3.0)
+		assert(point.is_finite(), "Full-sized fox has a real legal support.")
+		assert(not tools.summons.begin(form,"glacier",point,{"size":3.1},no_tokens))
+		assert(not tools.summons.begin(form,"glacier",world.actor.position,{"size":3.0},no_tokens))
+		catalog._size_slider.value = 3.0
+		catalog._palette.value = glacier
+		if not proof.is_empty():
+			for i in 20:await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(proof.path_join("06-max-preview.png"))==OK)
+		catalog._summon.pressed.emit()
+		assert(is_instance_valid(tools.summons.pending))
+		var large_rain: Rain = tools.summons.pending.get_child(0)
+		large_rain.set_process(false)
+		large_rain.advance(Rain.LENGTH+.01)
+		for i in 3:await physics_frame
+		var large = world.entities.get_entity(tools.summons.live_id)
+		assert(is_instance_valid(large) and is_equal_approx(large.get_parameter("size"),3.0))
+		if not proof.is_empty():
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(proof.path_join("07-max-born.png"))==OK)
+		print("PASS F6 catalog/remote profile and 3x size ",root.size," @",Engine.physics_ticks_per_second)
 		quit()
 		return
 	# Read the selected speed through real movement, not only the registry.
