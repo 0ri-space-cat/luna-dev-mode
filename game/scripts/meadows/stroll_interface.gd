@@ -576,6 +576,7 @@ func _ready() -> void:
 		qa_turtle_enabled = true
 	super._ready()
 	if not is_instance_valid(actor):return
+	moon._elemental_leap.warm()
 	layer.add_child(rift)
 	rift.setup(self)
 	wand_projection.setup(self)
@@ -1525,7 +1526,7 @@ func _physics_process(dt: float) -> void:
 	moon.eyes_closed=not observer.luna_eyes_open or actor.get_parameter("asleep")
 	if pending_jump >= Engine.get_physics_frames() and _landing_controls_free():
 		if actor.motion.grounded:
-			actor.jump()
+			_jump_with_elemental_leap(actor)
 		elif actor.motion.vertical_speed < 0.0:
 			_landing_jump_until = pending_jump
 	super._physics_process(dt)
@@ -1576,6 +1577,7 @@ func _physics_process(dt: float) -> void:
 	rift.tick(dt)
 	magic.tick(dt)
 	var player_dt := _actor_delta(dt)
+	moon.advance_elemental_leap(player_dt,actor)
 	if not actor.stowed:
 		mana=minf(RESOURCE_MAX,mana+4.0*player_dt)
 		if not passenger_routes.active():stamina = clampf(stamina + (-SPRINT_STAMINA_PER_SECOND if actor.sprinting else REST_STAMINA_PER_SECOND) * player_dt, 0.0, RESOURCE_MAX)
@@ -4478,6 +4480,12 @@ func _event_key(event: InputEventKey) -> Key:
 	return event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 
 
+func _jump_with_elemental_leap(traveler:EntityBody)->void:
+	var prepared:=traveler==actor and traveler.motion.grounded and _magic_mode() and magic.selected in [0,1,2,3,Magic.LOVE]
+	traveler.jump()
+	if prepared and not traveler.motion.grounded and traveler.motion.vertical_speed>0.:
+		moon.begin_elemental_leap(magic.selected,traveler)
+
 func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 	if wand_projection.phantom_active():
 		super.apply_player_input(Vector2.ZERO,false)
@@ -4507,7 +4515,7 @@ func apply_player_input(movement:Vector2,jump_requested:bool=false)->void:
 				# the actual field choice for this body, not the prior tick.
 				if is_instance_valid(utility_artifacts):
 					traveler.world_gravity_multiplier=utility_artifacts.gravity_for(utility_artifacts.gravity_group(traveler),traveler.position,traveler.motion.elevation)
-				traveler.jump()
+				_jump_with_elemental_leap(traveler)
 				jumped[traveler]=true
 	else:super.apply_player_input(movement,jump_requested)
 

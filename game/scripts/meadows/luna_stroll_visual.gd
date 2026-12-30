@@ -172,6 +172,7 @@ var _sprite:Sprite2D:
 	get:return _luna_sprite if _profile_key=="LUNA" else _profile_visual._sprite
 
 var _magic_haze:=preload("res://scripts/meadows/meadow_magic_haze.gd").new()
+var _elemental_leap:=preload("res://scripts/meadows/meadow_elemental_leap.gd").new()
 const NUDGE_BANK:="res://assets/meadows_slice/characters/luna/interactions/nudge/"
 var _nudge_banks:Dictionary={}
 var _nudge_cels:Dictionary={}
@@ -269,6 +270,7 @@ func _ready() -> void:
 	add_child(_profile_visual)
 	_profile_visual.hide()
 	add_child(_magic_haze)
+	add_child(_elemental_leap)
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(BANK + "manifest.json"))
 	if not doc is Dictionary:
 		push_error("Missing Meadows sprite registry")
@@ -812,6 +814,24 @@ func show_flute(elevation: float) -> void:
 	visual_state = "flute"
 	_hide_contact = false
 
+
+# Only a verified successful player takeoff calls this. The effect is
+# independently anchored to the start's actual support/elevation.
+func begin_elemental_leap(spell:int,body:Body)->bool:
+	if not is_instance_valid(body) or _profile_key!="LUNA" or not _luna_sprite.is_visible_in_tree():return false
+	var origin:=body.global_position-Vector2(0.,body.motion.elevation)
+	return _elemental_leap.begin(spell,origin,body.motion.elevation,IDLE_HEIGHT_WORLD*body_visual_size*body_squeeze_ratio,_luna_sprite.z_index)
+
+func advance_elemental_leap(dt:float,body:Body)->void:
+	if not is_instance_valid(body):
+		_elemental_leap.clear()
+		return
+	if _elemental_leap.kind<0:return
+	var sole_y:=INF
+	if _luna_sprite.texture!=null:
+		var bounds:=preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(_luna_sprite)
+		sole_y=_luna_sprite.to_global(Vector2(bounds.get_center().x,bounds.end.y)).y
+	_elemental_leap.advance(dt,body.motion.elevation,body.global_position-Vector2(0.,body.motion.elevation),_profile_key=="LUNA" and not body.stowed and _luna_sprite.is_visible_in_tree(),sole_y)
 
 # Preparation is a stream of soft elemental vapor behind the heroine.
 # It follows the real raised pose; the sprite remains untouched.
