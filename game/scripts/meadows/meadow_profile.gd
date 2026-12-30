@@ -946,6 +946,8 @@ static func _portals_valid(rows: Array,p: Node) -> bool:
 	return true
 
 static func _restore_portals(rows: Array,p: Node) -> void:
+	# Restoring a settled aperture never replays its cosmetic shot reveal.
+	p._opening.assign([1.,1.])
 	for i in 2:
 		var row: Dictionary=rows[i]
 		if row.is_empty():

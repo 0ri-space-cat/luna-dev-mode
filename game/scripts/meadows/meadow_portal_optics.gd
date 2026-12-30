@@ -63,28 +63,35 @@ static func aperture_size(wall: bool, size: float) -> Vector2:
 	return (Vector2(WALL_WIDTH,WALL_HEIGHT) if wall else Vector2(FLOOR_WIDTH,FLOOR_HEIGHT))*size
 
 
-static func aperture_center(point: Vector3, wall: bool) -> Vector2:
-	return Vector2(point.x,point.y-point.z-(WALL_HEIGHT*.5 if wall else 0.0))
+static func aperture_center(point: Vector3, wall: bool, size:=1.0) -> Vector2:
+	# A resized vertical aperture grows up from its actual wall-foot anchor.
+	return Vector2(point.x,point.y-point.z-(WALL_HEIGHT*.5*size if wall else 0.0))
 
 
 ## world is the Meadows interface_demo scene; mouth coordinates use world X/Y + elevation.
 ## Slot is 0 for cyan or 1 for amber. The destination can be INF while unpaired.
 func present(world: Node, slot: int, from: Vector3, to: Vector3,
-		wall: bool, linked: bool, phase: float, flash: float, destination_wall: bool, size := 1.0, destination_size := 1.0) -> void:
+		wall: bool, linked: bool, phase: float, flash: float, destination_wall: bool, size := 1.0, destination_size := 1.0, opening:=1.0) -> void:
 	visible = from.is_finite()
 	if not visible:
 		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	var aperture := aperture_size(wall,size)
-	position = aperture_center(from,wall)
+	position = aperture_center(from,wall,size)
 	z_index = 0 if wall else -1
 	_glass.size = aperture * 1.20
 	_glass.position = -_glass.size * 0.50
+	_glass.pivot_offset = _glass.size*.5
+	# Keep the real aperture dimensions and destination optics stable;
+	# only the visible pane blooms outward from the precise shot center.
+	var bloom:=maxf(.075,smoothstep(0.,1.,opening))
+	_glass.scale = Vector2.ONE*bloom
+	_glass.modulate.a=lerpf(.72,1.,bloom)
 	var use_view := linked and to.is_finite()
 	_ink.set_shader_parameter(&"rim", COLORS[clampi(slot, 0, 1)])
 	_ink.set_shader_parameter(&"paired", linked)
 	_ink.set_shader_parameter(&"phase", phase)
-	_ink.set_shader_parameter(&"flash", flash)
+	_ink.set_shader_parameter(&"flash", maxf(flash,.65*(1.-bloom)))
 	_ink.set_shader_parameter(&"has_view", use_view)
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if use_view else SubViewport.UPDATE_DISABLED
 	if use_view:

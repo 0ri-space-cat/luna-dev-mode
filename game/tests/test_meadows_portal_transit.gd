@@ -233,7 +233,10 @@ func _test() -> void:
 	assert(art._exit_clip.visible and art._exit_clip.size.x<art._sprite_size.x*.85)
 	assert(is_equal_approx(art._exit_clip.size.y,art._sprite_size.y))
 	await _ticks(38)
-	assert(actor.visible and actor.position.distance_to(Vector2(Pair.CLIFF_ARRIVAL.x,Pair.CLIFF_ARRIVAL.y))<22.)
+	# The wall mouth now ejects the actual body instead of restoring it
+	# to a stationary pose at the old ground point. The exit remains
+	# within its local dry corridor, moving outward from the cliff.
+	assert(actor.visible and actor.position.y>Pair.CLIFF_ARRIVAL.y+2. and actor.position.distance_to(Vector2(Pair.CLIFF_ARRIVAL.x,Pair.CLIFF_ARRIVAL.y))<85.)
 	print("MEADOWS PORTAL TRANSIT OK — synchronized masks, three alternating launches, steering exit, void, cliff pair")
 	world.queue_free()
 	await process_frame

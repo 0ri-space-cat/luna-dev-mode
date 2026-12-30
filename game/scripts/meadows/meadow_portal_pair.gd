@@ -25,6 +25,9 @@ const FALLS_FACE := Rect2(632.,50.,94.,99.)
 const CLIFF_FOOT := Vector3(678.,146.,0.)
 const CLIFF_ARRIVAL := Vector3(678.,180.,0.)
 const FLOOR_LAUNCH_SPEED := 224.0
+const WALL_EXIT_SPEED := 118.0
+const WALL_EXIT_LIFT := 76.0
+const OPEN_SECONDS := .26
 const FLOOR_FLIP_SECONDS := .73
 const FLOOR_TOUCHDOWN_SECONDS := .15
 const FLOOR_MOUTH_RADII := Vector2(45.,22.)
@@ -38,6 +41,7 @@ var _points: Array[Vector3] = [Vector3.INF,Vector3.INF]
 var _art_points: Array[Vector3] = [Vector3.INF,Vector3.INF]
 var aim_scale := 1.0
 var _sizes: Array[float] = [1.,1.]
+var _opening: Array[float]=[1.,1.]
 var _aim: Dictionary = {}
 var _preview := Node2D.new()
 const REJECT_SECONDS := .22
@@ -100,6 +104,7 @@ func clear_pair() -> void:
 	_art_points = [Vector3.INF,Vector3.INF]
 	_wall_ends = [false,false]
 	_sizes = [1.,1.]
+	_opening=[1.,1.]
 	_travelers.clear()
 	_flash = 0.0
 	flow.clear()
@@ -217,8 +222,8 @@ func _has_spacing(candidate: Dictionary, slot: int) -> bool:
 func spacing_clear(candidate: Dictionary, other_point: Vector3, other_art: Vector3, other_wall: bool, other_size: float) -> bool:
 	var size: float = candidate.size
 	var clearance := maxf(SPACING*maxf(size,other_size),MOUTH*(size+other_size))
-	var gap := PortalOptics.aperture_center(candidate.art,candidate.wall) \
-		- PortalOptics.aperture_center(other_art,other_wall)
+	var gap := PortalOptics.aperture_center(candidate.art,candidate.wall,size) \
+		- PortalOptics.aperture_center(other_art,other_wall,other_size)
 	var radii := (PortalOptics.aperture_size(candidate.wall,size) \
 		+ PortalOptics.aperture_size(other_wall,other_size))*.5
 	return _planar(candidate.point).distance_to(_planar(other_point)) >= clearance \
@@ -228,7 +233,7 @@ func _draw_preview() -> void:
 	if _aim.is_empty():
 		return
 	var radius := PortalOptics.aperture_size(_aim.wall,_aim.size)*.5*.953
-	var center := _preview.to_local(PortalOptics.aperture_center(_aim.art,_aim.wall))
+	var center := _preview.to_local(PortalOptics.aperture_center(_aim.art,_aim.wall,_aim.size))
 	var color := Color("#e6d8ff") if _aim.valid else Color("#ffa0a1")
 	# One color can be blocked while the other still fits. Mark the rejected
 	# shot at the reticle without hiding the valid alternative underneath.
@@ -322,6 +327,7 @@ func _commit_candidate(candidate:Dictionary,which:int)->bool:
 	_art_points[which] = candidate.art
 	_wall_ends[which] = candidate.wall
 	_sizes[which] = candidate.size
+	_opening[which]=0.
 	reset_traveler_trace()
 	pair_changed.emit(pair_mask())
 	_draw_windows()
@@ -348,6 +354,8 @@ func tick(delta: float) -> void:
 		else:_preview.queue_redraw()
 	_flash = maxf(0.0,_flash-delta)
 	_clock = fposmod(_clock+delta * 1.50,TAU)
+	for i in 2:
+		if _points[i].is_finite():_opening[i]=minf(1.,_opening[i]+delta/OPEN_SECONDS)
 	_tick_route(delta)
 	_tick_other_routes(view.world_clock.sim_delta(delta))
 	_draw_windows()
@@ -408,6 +416,7 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		body.motion.reset_on_surface(exit,end.z)
 		body.apply_placement_headroom(body.placement_headroom(exit,end.z,body.body_size,true))
 		body.location_id = view._entity_location(exit)
+		if _wall_ends[1-slot]:_launch_wall_outlet(body,end,_art_points[1-slot])
 		body._sync_projection()
 		_flash = .22
 		traversed.emit(slot)
@@ -641,6 +650,7 @@ func _restore_actor(arrived: bool) -> void:
 	body.collision_mask = _route["mask"]
 	body.set_physics_process(_route["physics"])
 	body.show()
+	if arrived and _route["exit_wall"]:_launch_wall_outlet(body,anchor,_route["exit_art"])
 	body._sync_projection()
 	_finish_player_arrival(body,old_location,anchor)
 	view.moon.show()
@@ -722,6 +732,7 @@ func _tick_other_routes(dt:float)->void:
 		body._impulse_velocity=trip.impulse if arrived else Vector2.ZERO
 		body.velocity=trip.velocity if arrived else Vector2.ZERO
 		body.direction=trip.direction if arrived else Vector2.ZERO
+		if arrived and _wall_ends[1-slot]:_launch_wall_outlet(body,anchor,_art_points[1-slot])
 		if arrived and trip.get("rift_open",false) and not body.squeeze_jammed():
 			body.motion.add_impulse(FLOOR_LAUNCH_SPEED*.74)
 			body._impulse_velocity+=_planar(trip.entry).direction_to(_planar(anchor))*72.
@@ -757,13 +768,24 @@ func _find_return(body: Body, saved: Vector3, location:="",filter:=Callable(),cl
 	return Vector3.INF
 
 
+# The wall artwork sits at its actual foot; the validated arrival is
+# slightly forward on real ground. Preserve tangential momentum but ensure
+# a genuine outward push and a small physical lift, not a standing spawn.
+func _launch_wall_outlet(body:Body,arrival:Vector3,art:Vector3)->void:
+	var normal:=_planar(arrival).direction_to(_planar(art))*-1.
+	if normal.is_zero_approx():normal=Vector2.DOWN
+	var incoming:Vector2=body._impulse_velocity
+	body._impulse_velocity=incoming.slide(normal)+normal*maxf(WALL_EXIT_SPEED,absf(incoming.dot(normal)))
+	if not body.squeeze_jammed():body.motion.add_impulse(WALL_EXIT_LIFT)
+
+
 func _mouth_screen(point: Vector3) -> Vector2:
 	return Vector2(point.x,point.y-point.z)
 
 
 func _draw_windows() -> void:
 	for slot in _optics.size():
-		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash,_wall_ends[1-slot],_sizes[slot],_sizes[1-slot])
+		_optics[slot].present(view,slot,_art_points[slot],_points[1-slot],_wall_ends[slot],pair_mask()==3,_clock,_flash,_wall_ends[1-slot],_sizes[slot],_sizes[1-slot],_opening[slot])
 
 
 func _eligible(body: Body) -> bool:
