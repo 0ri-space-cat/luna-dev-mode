@@ -13,13 +13,14 @@ const EYES := KEY_V
 const BAG := KEY_I
 const MAP := KEY_M
 const ABILITY := ITEM
+const MOVE_GUIDE := "WASD"
 
 static func key_name(key: Key) -> String:
 	return OS.get_keycode_string(key)
 
 static func guide() -> Array:
 	return [
-		["WASD / ↑↓←→", "Ходьба"], ["ЛКМ", "Идти / взломать"],
+		[MOVE_GUIDE, "Ходьба (+ стрелки)"], ["ЛКМ", "Идти / взлом / действие"],
 		[key_name(RUN), "Бег (переключить)"], ["Пробел", "Прыжок"],
 		[key_name(ITEM), "Действие / способность"],
 		[key_name(CARRY), "Захват / отпустить"], [key_name(RIDE), "Сесть / слезть"],

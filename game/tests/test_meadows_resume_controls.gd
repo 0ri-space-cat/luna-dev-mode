@@ -29,7 +29,9 @@ func _test():
 		key(KEY_SPACE)
 		for i in hz*2:
 			await frames(1)
-			if world.actor.motion.vertical_speed<0. and world.actor.motion.elevation<9.:break
+			# The faster approved jump may travel >9 units in its final
+			# tick. Observe the actual descending pre-landing frame.
+			if world.actor.motion.vertical_speed<0. and world.actor.motion.elevation<maxf(9.,absf(world.actor.motion.vertical_speed)/hz*1.6):break
 		assert(not world.actor.motion.grounded)
 		key(KEY_SPACE)
 		assert(world._landing_jump_until>=Engine.get_physics_frames())

@@ -117,8 +117,14 @@ func has_pending_routes()->bool:
 func handle_key(key: Key) -> void:
 	if phase in [Phase.CROSSING,Phase.FLOOR_FLIGHT] and key == KEY_X:
 		clear_pair()
-	elif phase == Phase.FALL and key == KEY_ESCAPE:
-		_restore_actor(false)
+	elif key == KEY_ESCAPE and phase != Phase.READY:
+		# Falling after a broken pair retains its established emergency return.
+		# Every other busy phase can open the same real pause menu without
+		# committing, rewinding or destroying the in-flight transaction.
+		if phase == Phase.FALL:
+			_restore_actor(false)
+			if phase == Phase.RETURN_PENDING:view._pause_meadows()
+		else:view._pause_meadows()
 
 
 static func delay_for(distance: float, separate_screen := false) -> float:

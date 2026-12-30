@@ -1012,7 +1012,7 @@ func _casting_allowed() -> bool:
 	if not is_instance_valid(actor) or not actor.accepts_player_input() or actor.has_passenger() or actor.is_attached() or SwimControl.can_drive(actor):
 		return false
 	return actor.record.category=="player" and active_character_key()=="LUNA" and developer_demo and projection.carried and hud.active_tool() == "wand" and _can_use_scene_controls(true) \
-		and not hud.catalog_open and _drag_id.is_empty() and (cursor_aim_enabled or (_route_input if _driven else _keyboard_movement()).is_zero_approx())
+		and not hud.catalog_open and not _selected_pocket() and _drag_id.is_empty() and (cursor_aim_enabled or (_route_input if _driven else _keyboard_movement()).is_zero_approx())
 
 
 func request_cast_at(screen: Vector2) -> bool:
@@ -2059,7 +2059,7 @@ func _preview_body(pointer: Vector2) -> EntityBody:
 			or (is_instance_valid(remote) and remote.has_focus_mode()):
 		return null
 	# Match pointer dispatch: consumables and open-bag pickups keep their click.
-	if _selected_pocket() and hud.active_tool() == "wand":
+	if _selected_pocket():
 		return null
 	if hud.bag_open and _body_reachable_for_drag(pointer):
 		return null
@@ -2574,7 +2574,7 @@ func _click_walk_allowed()->bool:
 		and (not is_instance_valid(flute) or not flute.playing) and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) and (not is_instance_valid(remote) or not remote.has_focus_mode())
 
 func _portal_mouse_mode()->bool:
-	return is_instance_valid(utility_artifacts) and hud.active_tool()=="portal-gun" and tool_is_carried("portal-gun")
+	return is_instance_valid(utility_artifacts) and hud.active_tool()=="portal-gun" and tool_is_carried("portal-gun") and not _selected_pocket()
 
 
 func _begin_magic_gesture(screen:Vector2,source:int)->bool:
@@ -2872,10 +2872,6 @@ func _input(event: InputEvent) -> void:
 		return # Pass it to GUI controls, not cursor aim or a spell.
 	if event is InputEventMouse or event is InputEventPanGesture:
 		_aim_pointer = event.position
-	if event is InputEventPanGesture and is_instance_valid(utility_artifacts) \
-			and absf(event.delta.y)>absf(event.delta.x) and (utility_artifacts.portals.adjust_aim(event.position,-event.delta.y*.45) or _zoom_prism(-event.delta.y*.45)):
-		get_viewport().set_input_as_handled()
-		return
 	if is_instance_valid(diary) and diary.route(event):
 		return
 	if is_instance_valid(utility_artifacts) and utility_artifacts.route(event):
@@ -2912,6 +2908,12 @@ func _input(event: InputEvent) -> void:
 			var map_key: Key = event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
 			if map_key in [KEY_ESCAPE,KEY_M]:hud.toggle_world_map()
 		elif event is InputEventMouse or event is InputEventGesture: hud._world_map.route(event)
+		get_viewport().set_input_as_handled()
+		return
+	# Wheel and trackpad gestures have one owner. The visible inventory,
+	# drag, tool wheel and protected HUD never leak a zoom or spell selection
+	# to the world; the map and other actual editors have already routed.
+	if _route_context_scroll(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and not event.echo:
@@ -3022,16 +3024,7 @@ func _input(event: InputEvent) -> void:
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
 				_select_spell_slot(int(key)-int(KEY_1))
 	elif event is InputEventMouseButton and _target.is_empty():
-		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-			if event.pressed:
-				if is_instance_valid(utility_artifacts) and utility_artifacts.portals.adjust_aim(event.position,-step*(event.factor if event.factor > 0.0 else 1.0)):
-					get_viewport().set_input_as_handled()
-				elif _zoom_prism(-step * (event.factor if event.factor>0. else 1.)):
-					get_viewport().set_input_as_handled()
-				elif hud.wheel_open or _select_spell_slot(magic.cycle_slot(step)):
-					get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.ctrl_pressed and hud.active_tool()=="portal-gun" and hud.hit(event.position).is_empty() and _drag_id.is_empty()):
+		if event.button_index == MOUSE_BUTTON_RIGHT or (event.button_index == MOUSE_BUTTON_LEFT and event.ctrl_pressed and hud.active_tool()=="portal-gun" and hud.hit(event.position).is_empty() and _drag_id.is_empty()):
 			if event.pressed and _portal_mouse_mode():
 				utility_artifacts.place_portal(event.position,1)
 				get_viewport().set_input_as_handled()
@@ -3067,6 +3060,25 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_click_move(event.position,repeat_ground):
 				get_viewport().set_input_as_handled()
+
+
+# Mouse wheel and native two-finger pan share contextual ownership, but
+# only deliberate discrete wheel ticks select spells. Pan inertia cannot
+# accidentally change the spell while aiming on a Mac trackpad.
+func _route_context_scroll(event:InputEvent)->bool:
+	var wheel:bool=event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]
+	var pan:bool=event is InputEventPanGesture
+	if not wheel and not pan:return false
+	if not _target.is_empty():return false # The actual editor owns its sliders.
+	if wheel and not event.pressed:return true
+	if hud.bag_open or hud.wheel_open or hud.surveying or not _drag_id.is_empty() or _pane_motion.dragging or _selected_pocket():return true
+	if not hud.hit(event.position).is_empty():return true
+	if pan and absf(event.delta.y)<=absf(event.delta.x):return true
+	var steps:float=-event.delta.y*.45 if pan else (1. if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1.)*(event.factor if event.factor>0. else 1.)
+	if is_instance_valid(utility_artifacts) and utility_artifacts.portals.adjust_aim(event.position,steps):return true
+	if _zoom_prism(steps):return true
+	if wheel:_select_spell_slot(magic.cycle_slot(-1 if steps>0. else 1))
+	return true
 
 
 func _pointer_for_action() -> Vector2:
@@ -3231,7 +3243,7 @@ func _spell_world_pointer(screen:Vector2)->Vector2:
 func _use_equipped_tool(screen: Vector2) -> bool:
 	# Shift with click or Q is the wand's cast. Remote's quick secondary color
 	# action is routed by its own controller, never a fallback after a cast.
-	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls(true) or not _drag_id.is_empty():return false
+	if hud.active_tool()!="wand" or not projection.carried or _selected_pocket() or not _can_use_scene_controls(true) or not _drag_id.is_empty():return false
 	if magic.selected in [SpatialWand.PHANTOM,SpatialWand.SUPERNOVA]:return request_cast_at(luna_screen())
 	return request_cast_at(_spell_world_pointer(screen))
 

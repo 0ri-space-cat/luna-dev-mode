@@ -331,7 +331,7 @@ func _paint_guide() -> void:
 		_label(entries[i][1],origin+Vector2(120,23),17,TEXT)
 
 const GUIDE_GROUPS := [
-	["Движение", "#c4d9ff", ["W A S D","ЛКМ",Controls.RUN,"Пробел"]],
+	["Движение", "#c4d9ff", [Controls.MOVE_GUIDE,"ЛКМ",Controls.RUN,"Пробел"]],
 	["Действия", "#ffd0f4", [Controls.ITEM,Controls.CARRY,Controls.RIDE,Controls.EYES,"ПКМ"]],
 	["Инструменты", "#d5bdff", ["Shift","ЛКМ/Q","Enter","Tab","1–4"]],
 	["Мир и интерфейс", "#ffe2a3", ["ЛКМ/ПКМ",Controls.CLEAR,Controls.BAG,Controls.MAP,"Esc"]],
@@ -366,6 +366,9 @@ func _guide_key(key: String, at: Vector2, tint: Color) -> void:
 	_outline(cap,tint.lightened(.7),1)
 	var size_px := 14 if key.length()>5 else (16 if key.length()>3 else 18)
 	var w := ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
+	while w>width-6. and size_px>10:
+		size_px-=1
+		w=ThemeDB.fallback_font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x
 	_label(key,at+Vector2(round((width-w)/2.0),2),size_px,Color("#27163e"))
 
 # Rects returned here are the same geometry used by the painted menu;

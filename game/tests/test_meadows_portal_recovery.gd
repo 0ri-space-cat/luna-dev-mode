@@ -41,6 +41,31 @@ func _test()->void:
 	pair.tick(pair.duration+.1)
 	assert(not actor.visible and pair.takes_input() and not world._profile_quiet())
 	assert(actor.collision_layer==0 and actor.collision_mask==0 and not actor.is_physics_processing())
+	# Escape in RETURN_PENDING must pause without restoring an illegal
+	# landing point, consuming the transaction, or permitting a save.
+	var esc:=InputEventKey.new()
+	esc.keycode=KEY_ESCAPE
+	esc.physical_keycode=KEY_ESCAPE
+	esc.pressed=true
+	Input.parse_input_event(esc)
+	Input.flush_buffered_events()
+	esc=esc.duplicate()
+	esc.pressed=false
+	Input.parse_input_event(esc)
+	Input.flush_buffered_events()
+	await process_frame
+	assert(paused and world._pause_menu.visible and not actor.visible)
+	assert(not world.save_meadow_profile())
+	esc=esc.duplicate()
+	esc.pressed=true
+	Input.parse_input_event(esc)
+	Input.flush_buffered_events()
+	esc=esc.duplicate()
+	esc.pressed=false
+	Input.parse_input_event(esc)
+	Input.flush_buffered_events()
+	await process_frame
+	assert(not paused and not actor.visible)
 	world._decks.assign(supports)
 	pair.tick(.3)
 	assert(pair.phase==Pair.Phase.READY and actor.visible and actor.is_physics_processing())

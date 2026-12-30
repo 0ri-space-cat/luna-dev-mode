@@ -30,7 +30,7 @@ func _run() -> void:
 	var guide := Controls.guide()
 	var by_key:Dictionary={}
 	for row in guide:by_key[row[0]]=row[1]
-	assert(by_key["ЛКМ"]=="Идти / взломать" and by_key["ЛКМ/Q"]=="Колдовать с Shift")
+	assert(by_key["ЛКМ"]=="Идти / взлом / действие" and by_key[Controls.MOVE_GUIDE]=="Ходьба (+ стрелки)" and by_key["ЛКМ/Q"]=="Колдовать с Shift")
 	assert(by_key["Z"]=="Бег (переключить)" and by_key["Tab"]=="Выбор инструмента")
 	assert(by_key["E"]=="Действие / способность")
 	assert(by_key["ЛКМ/ПКМ"]=="Синий / оранжевый портал")
