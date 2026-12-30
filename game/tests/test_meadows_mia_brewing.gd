@@ -87,11 +87,11 @@ func _test() -> void:
 		await _capture(proof.path_join("01-lab.jpg"))
 	lab._brew.pressed.emit()
 	lab._brew.pressed.emit()
-	for i: int in 60:
-		if not proof.is_empty():
-			await _capture(proof.path_join("frame-%03d.jpg" % i))
-		else: await process_frame
-	assert(not lab.visible and world.pause_world.mode.is_empty())
+	if not proof.is_empty():
+		for i: int in 60:await _capture(proof.path_join("frame-%03d.jpg" % i))
+	else:
+		await create_timer(.75,true).timeout
+	assert(not lab.visible and world.pause_world.mode.is_empty() and world.hud.visible)
 	assert(tools.recipe_brewed(HEAL) and remote._can_print(HEAL))
 	assert(world.backpack.items.count("BREWED_VIAL_1") == 1 and world.entities.get_entity("BREWED_VIAL_2") == null)
 	var drink = world.entities.get_entity("BREWED_VIAL_1")

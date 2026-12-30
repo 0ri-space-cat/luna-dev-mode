@@ -53,6 +53,7 @@ var _catalog_hud_visible := true
 var lab_panel := Lab.new()
 var brewing := Brewing.new()
 var _lab_open := false
+var _lab_hud_visible := true
 var stamp_panel := Stamp.new()
 const RealityStamp = preload("res://scripts/meadows/meadow_reality_stamp.gd")
 var reality_stamp: RealityStamp
@@ -494,6 +495,8 @@ func open_lab() -> bool:
 		return false
 	view._cancel_bag_drag()
 	_lab_open = true
+	_lab_hud_visible=view.hud.visible
+	view.hud.hide()
 	brewing.present()
 	return true
 
@@ -513,6 +516,7 @@ func _dismiss_lab() -> void:
 		return
 	_lab_open = false
 	brewing.cancel()
+	view.hud.visible=_lab_hud_visible
 	lab_panel.hide()
 	view.pause_world.finish()
 
@@ -950,6 +954,8 @@ func preview(which: String) -> bool:
 		"stamp":
 			stamp_panel.present([])
 		"lab":
+			_lab_hud_visible=view.hud.visible
+			view.hud.hide()
 			var elements: Array[Dictionary] = []
 			for id: String in Recipes.ELEMENTS:
 				elements.append({"id":id,"label":id})
@@ -1138,6 +1144,8 @@ func _close_preview() -> void:
 		view.hud.visible = _scanner_hud_visible
 	elif _qa_preview == "catalog":
 		view.hud.visible = _catalog_hud_visible
+	elif _qa_preview == "lab":
+		view.hud.visible=_lab_hud_visible
 	_qa_preview = ""
 	scanner_session.clear()
 	scanner_panel.hide()

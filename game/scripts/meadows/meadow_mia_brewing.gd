@@ -19,7 +19,8 @@ var _serial := 0
 
 func present() -> void:
 	var entries: Array[Dictionary] = []
-	entries.assign(CHOICES)
+	for id:String in Recipes.ELEMENTS:
+		entries.append({"id":id,"label":id})
 	panel.present(entries)
 
 
@@ -27,7 +28,7 @@ func refresh(elements: Array[String]) -> void:
 	var recipe := Recipes.resolve(elements)
 	var known := _is_live_recipe(elements,recipe)
 	panel.set_result(Recipes.NAMES[recipe] if known else "",VIAL if known else null,known)
-	panel.set_note("Лечит и постепенно восстанавливает здоровье" if known else 		("Нужна Этерна" if not elements.is_empty() and "Eterna" not in elements else ("Не сочетаются" if not elements.is_empty() and recipe.is_empty() else "")))
+	panel.set_note("Не сочетаются" if not elements.is_empty() and recipe.is_empty() else "")
 
 
 func _is_live_recipe(elements: Array[String], recipe: String) -> bool:

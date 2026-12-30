@@ -1,15 +1,20 @@
 extends CenterContainer
-## A small alchemical instrument: three physical rune seats and a flask chamber.
+## Exact approved Quiet Shelf (pastel and glass), with the real brewing contract.
 signal recipe_changed(elements: Array[String])
 signal brew_requested(elements: Array[String])
 signal dismissed
 
+const Art = preload("res://ui/meadows_slice/meadow_lab_quiet_art.gd")
 const FONT = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#244966")
-const LIGHT := Color("#f1f8ff")
-const BLUE := Color("#3d66af")
-const LINE := Color("#9bbdd5")
-const RUNE_COLOR := {"heart":"#f48bc1","leaf":"#64dfb5","spark":"#ffc673","clock":"#9d9aff"}
+const BASE := Color("#edf6fc")
+const EDGE := Color("#9bbdd5")
+const LINE := Color("#bad7eb")
+const ACCENT := Color("#719ec0")
+const TILE := Color("#e4f1fb")
+const SELECTED := Color("#d2e8fa")
+const HOVER := Color("#f3faff")
+const CIRCLE := Color("#e9f4fc")
 
 var _picks: Array[String] = []
 var _seats: Array[String] = ["","",""]
@@ -18,33 +23,15 @@ var _choices: Control
 var _altar: Altar
 var _result: Label
 var _note: Label
-var _flask: TextureRect
 var _brew: Button
 var _mixing := false
+var _can_brew := false
 var _chamber: FlaskLight
 var _slots: Array[RuneButton] = []
 var _runes: Array[RuneButton] = []
 
-# All stone paths are original instrument glyphs, not letters or ordinary UI symbols.
-static func paths(motif: String) -> Array:
-	match motif:
-		"heart":
-			return [[Vector2(0,-15),Vector2(-10,-5),Vector2(0,6),Vector2(10,-5),Vector2(0,-15)],
-				[Vector2(0,6),Vector2(0,16)],[Vector2(-7,9),Vector2(0,2),Vector2(7,9)]]
-		"leaf":
-			return [[Vector2(-10,14),Vector2(3,2),Vector2(7,-14)],[Vector2(3,2),Vector2(-8,-9),Vector2(-13,-5),Vector2(-6,3),Vector2(3,2),Vector2(13,1),Vector2(15,-7)]]
-		"spark":
-			return [[Vector2(-12,10),Vector2(0,-14),Vector2(12,10),Vector2(-12,10)],
-				[Vector2(-7,0),Vector2(0,5),Vector2(7,0)], [Vector2(0,10),Vector2(0,16)]]
-		"clock":
-			return [[Vector2(-11,-11),Vector2(11,-11),Vector2(0,0),Vector2(-11,11),Vector2(11,11),Vector2(0,0),Vector2(-11,-11)],
-				[Vector2(-14,0),Vector2(-8,0)],[Vector2(8,0),Vector2(14,0)]]
-	return [[Vector2(-10,10),Vector2(-11,-4),Vector2(0,-14),Vector2(11,-4),Vector2(10,10),Vector2(-10,10)],
-		[Vector2(-6,3),Vector2(0,-4),Vector2(6,3)]]
-
-static func ink(entry: Dictionary) -> Color:
-	return Color(RUNE_COLOR.get(entry.get("motif",""),"#91bbff"))
-
+func _draw()->void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#16365650"))
 
 class RuneButton extends Button:
 	var owner_panel: Control
@@ -56,365 +43,343 @@ class RuneButton extends Button:
 
 	func _ready() -> void:
 		flat = true
+		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 		mouse_entered.connect(func(): hover = true; queue_redraw())
 		mouse_exited.connect(func(): hover = false; queue_redraw())
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
 
 	func _draw() -> void:
-		var c := Vector2(16,size.y*.5) if seat < 0 and size.x>80 else size*.5
-		var tint := Color(entry.get("glow","#91bbff"))
-		if seat >= 0:
-			var r := size.x*.5 - 2
-			draw_arc(c,r+1.0,0,TAU,64,Color("#dcecffb2"),1.2,true)
-			draw_circle(c,r-2,Color("#bad7eb"),true,-1,true)
-			draw_circle(c,r-7,Color("#f3faff"),true,-1,true)
-			draw_arc(c,r-8,0,TAU,64,Color("#90b7e5a5"),1.1,true)
-			draw_arc(c,r-3,-2.62,-.52,32,Color("#f0f7ffbf"),1.5,true)
-			for i: int in 8:
-				var v := Vector2.from_angle(i*TAU/8)
-				draw_line(c+v*(r-5.0),c+v*(r-2.0),Color("#c1ddfcaf"),1.2,true)
-			if not rune_id.is_empty() or hover or has_focus():
-				draw_arc(c,r-1,0,TAU,64,tint.lerp(Color.WHITE,.24),2.0,true)
+		var style:Dictionary=Art.STYLES.get(rune_id.to_lower(),{})
+		var c:=size*.5 if seat>=0 or size.x<80 else Vector2(31.5 if rune_id=="Odio" else 19.,size.y*.5)
+		if seat>=0:
+			var r:=size.x*.5-1.0
+			var cup:Array=style.get("cup",[])
+			var fill:=Color(cup[0]) if not cup.is_empty() else CIRCLE
+			var edge:=Color(cup[1]) if not cup.is_empty() else ACCENT
+			var glimmer:=Color(cup[3]) if not cup.is_empty() else LINE
+			if hover:fill=fill.lerp(Color.WHITE,.08)
+			draw_circle(c,r,fill,true,-1,true)
+			draw_arc(c,r-1,0.,TAU,96,edge,2.,true)
+			draw_arc(c,r-5,0.,TAU,96,glimmer,1.,true)
 			if rune_id.is_empty():
-				draw_arc(c,17,-2.72,-.41,24,Color("#759ccaab"),1.0,true)
-				draw_arc(c,17,.41,2.72,24,Color("#759ccaab"),1.0,true)
-				for v in [Vector2(-5,0),Vector2(5,0),Vector2(0,-5),Vector2(0,5)]:
-					draw_line(c,c+v,Color("#a8c9f3cb"),1.4,true)
+				for i in 16:
+					var a:float=TAU*i/16.
+					draw_arc(c,9.,a,a+.09,4,ACCENT,1.,true)
+				draw_line(c-Vector2(6.5,0),c+Vector2(6.5,0),ACCENT,1.35,true)
+				draw_line(c-Vector2(0,6.5),c+Vector2(0,6.5),ACCENT,1.35,true)
 				return
-		elif hover or has_focus():
-			draw_circle(c,17,Color(.42,.60,.85,.23),true,-1,true)
-		if rune_id.is_empty(): return
-		var k := 1.12 if seat >= 0 else .46
-		if lit and seat < 0: modulate.a = .53
-		else: modulate.a = 1.0
-		_stone(c,k,tint)
-
-	func _stone(c: Vector2,k: float,tint: Color) -> void:
-		var polygon := PackedVector2Array([Vector2(-19,-20),Vector2(-5,-28),Vector2(15,-24),
-			Vector2(24,-11),Vector2(22,14),Vector2(10,26),Vector2(-11,23),Vector2(-24,10),Vector2(-25,-8)])
-		var face := PackedVector2Array()
-		var base := PackedVector2Array()
-		for p in polygon:
-			face.append(c+p*k)
-			base.append(c+(p+Vector2(0,4))*k)
-		draw_circle(c,29*k,Color(tint.r,tint.g,tint.b,.18 if seat >= 0 else .10),true,-1,true)
-		draw_colored_polygon(base,Color("#192b51"))
-		draw_colored_polygon(face,Color("#304963").lerp(tint,.21))
-		draw_colored_polygon(PackedVector2Array([face[0],face[1],face[2],c+Vector2(11,-17)*k,c+Vector2(-12,-14)*k]),Color("#94aac7").lerp(tint,.32))
-		draw_colored_polygon(PackedVector2Array([face[3],face[4],face[5],c+Vector2(14,12)*k,c+Vector2(15,-13)*k]),Color("#273654").lerp(tint,.14))
-		var outline := face.duplicate()
-		outline.append(face[0])
-		draw_polyline(outline,Color("#b9d1f6").lerp(tint,.40),1.2*k,true)
-		for path: Array in entry.get("paths",[]):
-			var line := PackedVector2Array()
-			for p: Vector2 in path: line.append(c+p*k)
-			draw_polyline(line,Color(tint.r,tint.g,tint.b,.28),5.4*k,true)
-			draw_polyline(line,tint.lerp(Color.WHITE,.28),1.75*k,true)
+		elif size.x>=80 and (hover or lit):
+			var bg:=StyleBoxFlat.new()
+			bg.bg_color=SELECTED
+			bg.border_color=LINE
+			bg.set_border_width_all(1)
+			bg.set_corner_radius_all(10)
+			draw_style_box(bg,Rect2(Vector2.ZERO,size))
+		if rune_id.is_empty() or style.is_empty():return
+		var n:=63.0 if seat>=0 else (26.0 if size.x>=80 else minf(50.,size.x))
+		var at:=Rect2(c-Vector2.ONE*n*.5,Vector2.ONE*n)
+		draw_texture_rect_region(Art.RUNES,at,Art.rune_rect(rune_id,seat>=0))
 
 	func _get_drag_data(_where: Vector2) -> Variant:
-		if rune_id.is_empty() or owner_panel._mixing:
-			return null
-		var preview := RuneButton.new()
-		preview.custom_minimum_size = Vector2(59,59)
-		preview.size = Vector2(59,59)
-		preview.rune_id = rune_id
-		preview.entry = entry
-		preview.position = Vector2(-29,-29)
-		var cursor := Control.new()
+		if rune_id.is_empty() or owner_panel._mixing:return null
+		var preview:=RuneButton.new()
+		preview.custom_minimum_size=Vector2(59,59)
+		preview.size=Vector2(59,59)
+		preview.rune_id=rune_id
+		preview.entry=entry
+		preview.position=Vector2(-29,-29)
+		var cursor:=Control.new()
 		cursor.add_child(preview)
 		set_drag_preview(cursor)
 		return {"lab_rune":rune_id,"seat":seat,"owner":owner_panel}
 
 	func _can_drop_data(_where: Vector2,data: Variant) -> bool:
-		return seat >= 0 and not owner_panel._mixing and data is Dictionary \
-			and data.get("owner") == owner_panel and owner_panel._elements.has(data.get("lab_rune",""))
+		return seat>=0 and not owner_panel._mixing and data is Dictionary \
+			and data.get("owner")==owner_panel and owner_panel._elements.has(data.get("lab_rune",""))
 
 	func _drop_data(_where: Vector2,data: Variant) -> void:
 		owner_panel._place(data["lab_rune"],seat)
 
-
 class Altar extends Control:
-	const ANCHORS := [Vector2(.50,.20),Vector2(.25,.65),Vector2(.75,.65)]
+	const ANCHORS := [Vector2(435,149),Vector2(345.5,304.018547),Vector2(524.5,304.018547)]
 	var charge := 0.0
 	var brew := -1.0
-
-	func _draw() -> void:
-		var center := size*Vector2(.50,.50)
-		for radius: float in [102,115]:
-			draw_arc(center,radius,0,TAU,96,Color("#bad7eb"),1.0,true)
-		var points := PackedVector2Array()
-		for u: Vector2 in ANCHORS: points.append(size*u)
-		points.append(points[0])
-		var wire := Color("#78acd890").lerp(Color("#8fe5fa"),charge*.71)
-		if brew >= 0: wire = wire.lerp(Color("#e0c3ff"),sin(brew*PI))
-		draw_polyline(points,Color(wire.r,wire.g,wire.b,.16),7.0,true)
-		draw_polyline(points,wire,1.5,true)
-		for i: int in 3:
-			draw_line(center,points[i],Color("#89b9e46b"),1.0,true)
-		var core := PackedVector2Array()
-		for i: int in 6: core.append(center+Vector2.from_angle(i*TAU/6-PI/2)*15)
-		draw_colored_polygon(core,Color("#b6dbff").lerp(Color("#b1f1f7"),charge))
-		draw_circle(center,7,Color("#315588"),true,-1,true)
-
+	func _draw()->void:
+		draw_texture_rect(Art.ALTAR,Rect2(Vector2.ZERO,size),false)
 
 class FlaskLight extends Control:
+	const FLUID = preload("res://assets/meadows_slice/ui/tools/lab_quiet_shelf/fluid.gdshader")
+	const LEVELS := [191.0,143.0,95.0,47.0]
 	var progress := -1.0
+	var count := 0
+	var surface_y := 191.0
+	var wave_amp:=0.0
+	var phase:=0.0
+	var dye:=Color("#e9add1")
+	var _material:ShaderMaterial
+	var _motion:Tween
 
-	func _draw() -> void:
-		var p := size*Vector2(.5,.75)
-		for r: float in [37.0,54.0]:
-			var line := PackedVector2Array()
-			for i: int in 49: line.append(p+Vector2.from_angle(i*TAU/48)*Vector2(r,r*.21))
-			draw_polyline(line,Color("#85a9dfba"),1.0,true)
-		if progress < 0: return
-		var strength := sin(progress*PI)
-		for j: int in range(5,0,-1):
-			draw_circle(p-Vector2(0,24),23.0+float(j)*7.0,Color(.46,.51,1.0,.07*strength),true,-1,true)
-		for i: int in 12:
-			var t := fposmod(progress*1.25+i*.163,1.0)
-			var pos := p+Vector2(cos(t*TAU+i)*lerpf(16.0,61.0,t),-t*104.0)
-			var hue := Color("#5386e0" if i%2 else "#ad71db")
-			hue.a = .80*sin(t*PI)*strength
-			draw_circle(pos,2.0+float(i%3)*.65,hue,true,-1,true)
+	func _ready()->void:
+		_material=ShaderMaterial.new()
+		_material.shader=FLUID
+		var body:=_glass(Art.BODY)
+		body.material=_material
+		add_child(body)
+		add_child(_glass(Art.FRONT))
+		_paint()
 
+	func _glass(texture:Texture2D)->TextureRect:
+		var glass:=TextureRect.new()
+		glass.texture=texture
+		glass.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		glass.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		glass.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		glass.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		return glass
+
+	func reset()->void:
+		if is_instance_valid(_motion):_motion.kill()
+		count=0
+		surface_y=LEVELS[0]
+		wave_amp=0.
+		phase=0.
+		_paint()
+
+	func set_fill(next:int,tint:Color)->void:
+		dye=tint
+		if next==count:
+			_paint()
+			return
+		if is_instance_valid(_motion):_motion.kill()
+		var from:=surface_y
+		count=clampi(next,0,3)
+		var target:float=LEVELS[count]
+		_motion=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_motion.tween_method(func(t:float):
+			var ease:=1.-pow(1.-t,3.)
+			var bob:=signf(from-target)*2.1*sin(t*PI*2.7)*sin(t*PI)
+			surface_y=lerpf(from,target,ease)-bob
+			wave_amp=1.45+5.7*sin(t*PI)*pow(1.-t,.55) if count>0 else 2.4*(1.-t)
+			phase=t*5.4
+			_paint(),0.,1.,.51)
+
+	func _paint()->void:
+		if _material==null:return
+		_material.set_shader_parameter("level",surface_y)
+		_material.set_shader_parameter("liquid",dye)
+		_material.set_shader_parameter("wave_amp",wave_amp)
+		_material.set_shader_parameter("phase",phase)
+		_material.set_shader_parameter("bubble_lift",count*2.+9.)
+		_material.set_shader_parameter("filled",surface_y<190.7 or count>0)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Mia 02, Quiet Shelf. Local coordinates of the 870 x 530 authored plate.
-	var frame := Panel.new()
-	frame.custom_minimum_size = Vector2(870,530)
-	frame.add_theme_stylebox_override("panel",_skin(Color("#edf6fc"),LINE,24,0,2))
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	# The frame and all offsets come from the accepted 1280x800 source.
+	var frame:=Panel.new()
+	frame.custom_minimum_size=Vector2(870,530)
+	frame.add_theme_stylebox_override("panel",_skin(BASE,EDGE,24,2))
 	add_child(frame)
-	var title := _label("Лаборатория",19)
-	title.position = Vector2(28,26)
+	var inset:=Panel.new()
+	inset.position=Vector2(8,8)
+	inset.size=Vector2(854,514)
+	inset.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	inset.add_theme_stylebox_override("panel",_skin(Color.TRANSPARENT,LINE,17,1))
+	frame.add_child(inset)
+	var title:=_label("Лаборатория",19)
+	title.position=Vector2(28,31)
 	frame.add_child(title)
-	var cross := _button("×")
-	cross.position = Vector2(821,21)
-	cross.size = Vector2(34,34)
-	cross.pressed.connect(func(): dismissed.emit())
+	var cross:=_button("×")
+	cross.position=Vector2(821,21)
+	cross.size=Vector2(34,34)
+	cross.pressed.connect(func():dismissed.emit())
 	frame.add_child(cross)
-	_choices = Control.new()
-	_choices.position = Vector2(27,73)
-	_choices.size = Vector2(211,383)
+	_choices=Control.new()
+	_choices.position=Vector2(27,73)
+	_choices.size=Vector2(211,383)
+	_choices.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	frame.add_child(_choices)
-	_altar = Altar.new()
-	_altar.position = Vector2(256,80)
-	_altar.size = Vector2(358,345)
-	_altar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_altar=Altar.new()
+	_altar.size=Vector2(870,530)
+	_altar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	frame.add_child(_altar)
-	for i: int in 3:
-		var socket := RuneButton.new()
-		socket.owner_panel = self
-		socket.seat = i
-		socket.size = Vector2(88,88)
+	for i in 3:
+		var socket:=RuneButton.new()
+		socket.owner_panel=self
+		socket.seat=i
+		socket.size=Vector2(85,85)
 		socket.pressed.connect(_remove.bind(i))
 		_altar.add_child(socket)
 		_slots.append(socket)
 	_altar.resized.connect(_move_sockets)
-	var right := PanelContainer.new()
-	right.position = Vector2(620,77)
-	right.size = Vector2(219,330)
-	right.add_theme_stylebox_override("panel",_skin(Color("#e9f4fc"),LINE,12,10,1))
-	frame.add_child(right)
-	var stage := VBoxContainer.new()
-	stage.add_theme_constant_override("separation",7)
-	right.add_child(stage)
-	var glass := PanelContainer.new()
-	glass.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	glass.custom_minimum_size = Vector2(180,144)
-	glass.add_theme_stylebox_override("panel",_skin(Color("#f2f7ff"),Color("#a0bce5"),10,3,1))
-	stage.add_child(glass)
-	_chamber = FlaskLight.new()
-	_chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glass.add_child(_chamber)
-	_flask = TextureRect.new()
-	_flask.custom_minimum_size = Vector2(134,126)
-	_flask.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_flask.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_flask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_flask.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_flask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glass.add_child(_flask)
-	_result = _label("",11)
-	_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result.custom_minimum_size.y = 20
-	stage.add_child(_result)
-	_note = _label("",9)
-	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size.y = 37
-	stage.add_child(_note)
-	_brew = _button("Сварить",true)
-	_brew.text = "Создать"
-	_brew.position = Vector2(352,469)
-	_brew.size = Vector2(166,41)
+	_chamber=FlaskLight.new()
+	_chamber.position=Vector2(620,77)
+	_chamber.size=Vector2(219,330)
+	_chamber.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	frame.add_child(_chamber)
+	_result=_label("",9)
+	_result.position=Vector2(620,357)
+	_result.size=Vector2(219,25)
+	_result.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_result.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	frame.add_child(_result)
+	_note=_label("",8)
+	_note.position=Vector2(620,380)
+	_note.size=Vector2(219,37)
+	_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_note.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	frame.add_child(_note)
+	_brew=_button("Создать",true)
+	_brew.position=Vector2(352,469)
+	_brew.size=Vector2(166,41)
 	frame.add_child(_brew)
 	_brew.pressed.connect(func():
-		if not _brew.disabled: brew_requested.emit(_picks.duplicate()))
+		if not _brew.disabled:brew_requested.emit(_picks.duplicate()))
 	hide()
 
-
-func present(elements: Array[Dictionary], selected: Array[String] = []) -> void:
+func present(elements:Array[Dictionary],selected:Array[String]=[])->void:
 	_elements.clear()
-	_seats = ["","",""]
+	_seats=["","",""]
 	for supplied in elements:
-		var id := str(supplied.get("id",""))
-		if id.is_empty() or _elements.has(id): continue
-		var entry: Dictionary = supplied.duplicate()
-		entry["glow"] = ink(entry)
-		entry["paths"] = paths(entry.get("motif",""))
-		_elements[id] = entry
-	var index := 0
+		var id:=str(supplied.get("id",""))
+		if id.is_empty() or _elements.has(id):continue
+		var entry:Dictionary=supplied.duplicate()
+		entry["label"]=Art.STYLES.get(id.to_lower(),{}).get("name",entry.get("label",id))
+		_elements[id]=entry
+	var index:=0
 	for id in selected:
-		if index < 3 and _elements.has(id) and id not in _seats:
-			_seats[index] = id
-			index += 1
+		if index<3 and _elements.has(id) and id not in _seats:
+			_seats[index]=id
+			index+=1
+	_chamber.reset()
 	_rebuild_shelf()
 	_sync()
 	show()
 	_move_sockets()
 
-
-func _rebuild_shelf() -> void:
+func _rebuild_shelf()->void:
 	_runes.clear()
 	for child in _choices.get_children():
 		_choices.remove_child(child)
 		child.queue_free()
-	for id: String in _elements:
-		var entry: Dictionary = _elements[id]
-		var index := _runes.size()
-		var cell := PanelContainer.new()
-		cell.position = Vector2(54.25 if index==14 else (index%2)*108.5,floori(index/2.0)*48.5)
-		cell.size = Vector2(102.5,42.5)
-		cell.add_theme_stylebox_override("panel",_skin(Color("#f3faff"),LINE,9,2,1))
-		_choices.add_child(cell)
-		var rune := RuneButton.new()
-		rune.owner_panel = self
-		rune.rune_id = id
-		rune.entry = entry
-		rune.tooltip_text = str(entry.get("label",id))
-		rune.custom_minimum_size = Vector2(96,36)
+	for id:String in _elements:
+		var entry:Dictionary=_elements[id]
+		var index:=_runes.size()
+		var rune:=RuneButton.new()
+		rune.owner_panel=self
+		rune.rune_id=id
+		rune.entry=entry
+		rune.tooltip_text=str(entry.get("label",id))
+		rune.position=Vector2(54.25 if index==14 else (index%2)*108.5,floori(index/2.0)*48.625)
+		rune.size=Vector2(102.5,42.625)
 		rune.pressed.connect(_change.bind(id))
-		cell.add_child(rune)
+		_choices.add_child(rune)
 		_runes.append(rune)
-		var name := _label(rune.tooltip_text,8)
-		name.position = Vector2(33,0)
-		name.size = Vector2(62,36)
-		name.clip_text = true
-		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name:=_label(rune.tooltip_text,8)
+		name.position=Vector2(51.5 if id=="Odio" else 39.,0)
+		name.size=Vector2(51.0 if id=="Odio" else 63.5,42.625)
+		name.clip_text=true
+		name.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		name.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		rune.add_child(name)
 
-
-func _move_sockets() -> void:
-	for i: int in _slots.size():
-		_slots[i].position = _altar.size*Altar.ANCHORS[i]-_slots[i].size*.5
+func _move_sockets()->void:
+	for i:int in _slots.size():
+		_slots[i].position=Altar.ANCHORS[i]-_slots[i].size*.5
 	_altar.queue_redraw()
 
-
-func _change(id: String) -> void:
-	if _mixing or not _elements.has(id): return
-	var old := _seats.find(id)
-	if old >= 0:
-		_remove(old)
+func _change(id:String)->void:
+	if _mixing or not _elements.has(id):return
+	var old:=_seats.find(id)
+	if old>=0:_remove(old)
 	else:
-		var free_index := _seats.find("")
-		if free_index >= 0: _place(id,free_index)
+		var free_index:=_seats.find("")
+		if free_index>=0:_place(id,free_index)
 
-
-func _place(id: String,seat: int) -> void:
-	if _mixing or seat < 0 or seat >= 3 or not _elements.has(id) or _seats[seat] == id: return
-	var from := _seats.find(id)
-	if from >= 0:
-		_seats[from] = _seats[seat]
-	_seats[seat] = id
+func _place(id:String,seat:int)->void:
+	if _mixing or seat<0 or seat>=3 or not _elements.has(id) or _seats[seat]==id:return
+	var from:=_seats.find(id)
+	if from>=0:_seats[from]=_seats[seat]
+	_seats[seat]=id
 	_sync()
 
-
-func _remove(i: int) -> void:
-	if _mixing or _seats[i].is_empty(): return
-	_seats[i] = ""
+func _remove(i:int)->void:
+	if _mixing or _seats[i].is_empty():return
+	_seats[i]=""
 	_sync()
 
-
-func _sync() -> void:
-	_picks.assign(_seats.filter(func(id): return not id.is_empty()))
-	for i: int in _slots.size():
-		var socket := _slots[i]
-		socket.rune_id = _seats[i]
-		socket.entry = _elements.get(_seats[i],{})
-		socket.tooltip_text = str(socket.entry.get("label",""))
+func _sync()->void:
+	_picks.assign(_seats.filter(func(id):return not id.is_empty()))
+	for i:int in _slots.size():
+		var socket:=_slots[i]
+		socket.rune_id=_seats[i]
+		socket.entry=_elements.get(_seats[i],{})
+		socket.tooltip_text=str(socket.entry.get("label",""))
 		socket.queue_redraw()
 	for rune in _runes:
-		rune.lit = rune.rune_id in _picks
+		rune.lit=rune.rune_id in _picks
 		rune.queue_redraw()
-	_altar.charge = float(_picks.size())/3.0
+	_altar.charge=float(_picks.size())/3.
 	_altar.queue_redraw()
 	set_result("")
 	recipe_changed.emit(_picks.duplicate())
 
+func set_result(label:String,_portrait:Texture2D=null,can_brew:=false)->void:
+	_result.text=label
+	_result.add_theme_font_size_override("font_size",8 if label.length()>24 else 9)
+	_note.text=""
+	var tint:=Color("#e9add1")
+	if not _picks.is_empty() and label!="Зелье лечения":
+		var style:Dictionary=Art.STYLES.get(_picks.back().to_lower(),{})
+		tint=Color(style.get("profile",["#266388","#9edffb","#82c8e2"])[2])
+	_chamber.set_fill(_picks.size(),tint)
+	_can_brew=can_brew and not _picks.is_empty()
+	_brew.disabled=not _can_brew or _mixing
 
-func set_result(label: String, portrait: Texture2D = null, can_brew := false) -> void:
-	_result.text = label
-	_note.text = ""
-	_flask.texture = portrait
-	_brew.disabled = not can_brew or _picks.is_empty()
+func set_note(words:String)->void:
+	_note.text=words
 
-
-func set_note(words: String) -> void:
-	_note.text = words
-
-
-func set_mixing(on: bool) -> void:
-	_mixing = on
-	_brew.disabled = on or _flask.texture == null
+func set_mixing(on:bool)->void:
+	_mixing=on
+	_brew.disabled=on or not _can_brew
 	if not on:
-		_chamber.progress = -1.0
-		_altar.brew = -1.0
-		_chamber.queue_redraw()
-		_altar.queue_redraw()
-		_flask.modulate = Color.WHITE
+		_chamber.progress=-1.
+		_altar.brew=-1.
+		_chamber.modulate=Color.WHITE
 
+func set_brew_progress(progress:float)->void:
+	_chamber.progress=progress
+	_altar.brew=progress
+	_chamber.modulate=Color.WHITE.lerp(Color(1.,1.,1.,.72),sin(progress*PI))
 
-func set_brew_progress(progress: float) -> void:
-	_chamber.progress = progress
-	_altar.brew = progress
-	_chamber.queue_redraw()
-	_altar.queue_redraw()
-	_flask.modulate = Color.WHITE.lerp(Color("#ddd0ff"),.49*sin(progress*PI))
-
-
-func _label(words: String,pts: int) -> Label:
-	var label := Label.new()
-	label.text = words
+func _label(words:String,pts:int)->Label:
+	var label:=Label.new()
+	label.text=words
 	label.add_theme_font_override("font",FONT)
 	label.add_theme_font_size_override("font_size",pts)
 	label.add_theme_color_override("font_color",INK)
 	return label
 
-
-func _button(words: String,primary := false) -> Button:
-	var button := Button.new()
-	button.text = words
-	button.custom_minimum_size.y = 34
+func _button(words:String,primary:=false)->Button:
+	var button:=Button.new()
+	button.text=words
+	button.custom_minimum_size.y=34
 	button.add_theme_font_override("font",FONT)
-	button.add_theme_font_size_override("font_size",11)
-	for state: String in ["normal","hover","pressed"]:
-		button.add_theme_color_override("font_color" if state == "normal" else "font_"+state+"_color",Color.WHITE if primary else INK)
-	button.add_theme_stylebox_override("normal",_skin(BLUE if primary else LIGHT,LINE,7,7,1))
-	button.add_theme_stylebox_override("hover",_skin(Color("#567fc7") if primary else Color("#cbe2f9"),BLUE,7,7,1))
-	button.add_theme_stylebox_override("pressed",_skin(Color("#30548e") if primary else Color("#b6d5f3"),BLUE,7,7,1))
-	button.add_theme_stylebox_override("disabled",_skin(Color("#deebfa"),LINE,7,7,1))
-	button.add_theme_color_override("font_disabled_color",Color("#587493"))
+	button.add_theme_font_size_override("font_size",10 if primary else 11)
+	for state:String in ["normal","hover","pressed","disabled"]:
+		var fill:Color={"normal":SELECTED if primary else TILE,"hover":HOVER,"pressed":SELECTED,"disabled":TILE}[state]
+		button.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",INK if state!="disabled" else INK.lerp(BASE,.3))
+		button.add_theme_stylebox_override(state,_skin(fill,ACCENT if state!="disabled" else LINE,9,1))
 	return button
 
-
-func _skin(fill: Color,edge: Color,radius: int,padding: int,border: int) -> StyleBoxFlat:
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = fill
-	skin.border_color = edge
+func _skin(fill:Color,edge:Color,radius:int,border:int)->StyleBoxFlat:
+	var skin:=StyleBoxFlat.new()
+	skin.bg_color=fill
+	skin.border_color=edge
 	skin.set_border_width_all(border)
 	skin.set_corner_radius_all(radius)
-	for side: int in 4: skin.set_content_margin(side,padding)
 	return skin
