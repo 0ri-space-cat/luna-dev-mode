@@ -855,6 +855,18 @@ func spawn_named_hero(key:String,point:Vector2,height:float,identity:="")->Entit
 	return body
 
 # Opt-in playtest only. These actors are not assigned campaign story homes.
+# Author's named sandbox includes a transferable donor for Scanner practice.
+# Do not install artificial properties in the ordinary campaign/meadow.
+func seed_named_audit_donor()->bool:
+	# Existing recipes are available for this explicit playtest, not the campaign.
+	if is_instance_valid(remote):remote._seen_props["DONUT"]=true
+	if is_instance_valid(utility_artifacts):utility_artifacts.brewing.learned["ALC-R12"]=true
+	if not is_instance_valid(_fox) or not _fox.record.get_component("ABILITY_SET").is_empty():return false
+	return _fox.record.set_component("ABILITY_SET",{"instances":{
+		"AUDIT_FOX_GLOW":{"ability_id":"GLOW","enabled":true,"protected":false},
+		"AUDIT_FOX_DESCENT":{"ability_id":"SLOW_FALL","enabled":true,"protected":false}
+	}})
+
 func spawn_named_hero_trial()->int:
 	var count:=0
 	var origin:Vector2=actor.position
@@ -2611,6 +2623,35 @@ func _try_world_click_hack(point:Vector2)->bool:
 		return true
 	return false
 
+# 30.12 author audit: the selected targeted tool owns an ordinary world
+# click over its real target. Empty ground is still movement, except for a
+# loaded capsule whose next click is intentionally a release.
+func _try_world_tool_primary(screen:Vector2)->bool:
+	if not is_instance_valid(utility_artifacts) or not _can_use_scene_controls() or not hud.hit(screen).is_empty() or hud.bag_open or _selected_pocket() or not _drag_id.is_empty() or not observer.luna_eyes_open:return false
+	var tool:String=hud.active_tool()
+	if not tool_is_carried(tool):return false
+	match tool:
+		"gravity-gun":
+			if utility_artifacts.pull_held():
+				utility_artifacts.cancel_pull()
+				return true
+			if not is_instance_valid(utility_artifacts._pull_target(screen,actor)):return false
+			click_walk.cancel()
+			utility_artifacts.pull_item(screen,true)
+			return true
+		"remote","scanner","stamp","laptop":
+			if not is_instance_valid(_preview_body(screen)):return false
+			click_walk.cancel()
+			_apply_targeted_tool(screen)
+			return true
+		"tamagotchi":
+			var capsule:Node=utility_artifacts.capsule
+			if not capsule.occupied() and not capsule.busy() and not is_instance_valid(capsule.aim(screen)):return false
+			click_walk.cancel()
+			capsule.use(screen)
+			return true
+	return false
+
 func _try_click_move(screen:Vector2,sprint:=false)->bool:
 	if _portal_mouse_mode() or not _click_walk_allowed() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty():return false
 	if not click_walk.begin(screen,actor,sprint):return false
@@ -2977,6 +3018,8 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _magic_shift and hud.active_tool()=="wand":
 				_begin_magic_gesture(event.position,1)
+				get_viewport().set_input_as_handled()
+			elif event.pressed and _try_world_tool_primary(event.position):
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_world_click_hack(event.position):
 				get_viewport().set_input_as_handled()

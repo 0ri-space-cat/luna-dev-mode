@@ -265,7 +265,9 @@ func _random_paint(body:Body,art:Sprite2D,corrupted:=false)->bool:
 func randomize_fox()->bool:return randomize_target(preview_target(view._aim_pointer))
 
 func open_spawn()->bool:
-	if not _free_aim(view._aim_pointer) or not mode.is_empty():return false
+	if not _can_use() or is_instance_valid(fx) or is_instance_valid(pending_spawn) or not mode.is_empty():return false
+	# The menu is independent of cursor position. Only the subsequent physical
+	# placement validates reach, occupancy and geometry.
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
 	discover_props()

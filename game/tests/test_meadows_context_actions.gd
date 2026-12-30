@@ -54,9 +54,9 @@ func _test():
 	w.cam.position_smoothing_enabled=false
 	await frames(5)
 	var pointed:Vector2=w._hack_pick_rect(fox).get_center()
-	# Regular clicks on hackable, paintable and scannable bodies walk, never
-	# run a hidden editor or a tool as a fallback.
-	for tool in ["remote","scanner","stamp","laptop","tamagotchi","tamagotchi-care","gravity-gun","compass","camera","time-button","hourglass","bestiary","catalog","mia-lab","luna-door","prism","flute"]:
+	# Non-targeted tools leave ground clicks to walking. Targeted actions are
+	# tested below with their actual primary button.
+	for tool in ["tamagotchi-care","compass","camera","time-button","hourglass","bestiary","catalog","mia-lab","luna-door","prism","flute"]:
 		assert(w.hud.activate_tool(tool),tool)
 		click(pointed)
 		assert(w._target.is_empty() and not u.has_window() and not w.remote.has_focus_mode() and not w.notebook.has_focus_mode() and not u.pull_held() and not u.capsule.busy() and not u.time_forward.active(),tool)
@@ -75,13 +75,13 @@ func _test():
 	w.fire.cancel_windup()
 	assert(w.hud.activate_tool("remote"))
 	aim(pointed)
-	tap(KEY_E)
+	click(pointed)
 	assert(w.remote.mode=="appearance")
 	tap(KEY_ESCAPE)
 	await frames(3)
 	assert(w.hud.activate_tool("scanner"))
 	aim(pointed)
-	tap(KEY_E)
+	click(pointed)
 	assert(u._scanner_open)
 	tap(KEY_ESCAPE)
 	await frames(2)
@@ -137,5 +137,5 @@ func _test():
 	assert(w.hud.wheel_open)
 	tap(KEY_TAB)
 	assert(not w.hud.wheel_open)
-	print("PASS F6 context actions: 18 independent pointer modes, explicit E, LMB and Shift+Q, inventory, 6 tool windows, portal mouse exception and Tab ",root.size," @",hz)
+	print("PASS F6 context actions: independent pointer modes, targeted LMB, explicit E and Shift+Q, inventory, 6 tool windows, portal mouse exception and Tab ",root.size," @",hz)
 	quit()

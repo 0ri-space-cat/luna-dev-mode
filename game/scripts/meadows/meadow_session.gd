@@ -120,8 +120,10 @@ func _ready() -> void:
 	history_blueprint_source=null
 	mount_game(scene)
 	world.meta_host=self
-	if named_preview and world.spawn_named_hero_trial()!=7:
-		push_warning("Some named playtest actors could not fit on this support")
+	if named_preview:
+		if world.spawn_named_hero_trial()!=7:
+			push_warning("Some named playtest actors could not fit on this support")
+		world.seed_named_audit_donor()
 	if rift_preview:
 		preload("res://scripts/meadows/meadow_travel.gd").move_to_address(world,world.actor,"QA_SPATIAL_TEMPLATE")
 	cursor_drag.setup(self)
