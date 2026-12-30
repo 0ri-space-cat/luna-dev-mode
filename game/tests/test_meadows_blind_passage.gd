@@ -125,6 +125,17 @@ func _test():
 	assert(w.hud.wheel_open)
 	key(KEY_V,false)
 	assert(w.blind_passages.busy() and not w._profile_quiet())
+	var pending_return:Dictionary=w.blind_passages.pending.duplicate(true)
+	tap(KEY_ESCAPE)
+	await process_frame
+	assert(paused and w._pause_menu.visible and not w.save_meadow_profile())
+	for i in 4:await process_frame
+	assert(w.blind_passages.pending==pending_return and w.actor.location_id==Inside)
+	await capture("02b-pending-pause")
+	tap(KEY_ESCAPE)
+	# Resume may immediately perform the ordinary legal return. Never
+	# change failure into success, or acquire a second pending return.
+	assert(not paused)
 	key(KEY_V,true) # cannot overwrite the latched failure
 	key(KEY_V,false)
 	await wake(false)

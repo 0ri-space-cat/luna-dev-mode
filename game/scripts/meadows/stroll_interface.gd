@@ -2751,6 +2751,11 @@ func _input(event: InputEvent) -> void:
 			montage_seams.cancel()
 	swim_control.release_key(event)
 	if history_jump_pending or blind_passages.busy():
+		# A dream return may wait indefinitely for a legal physical anchor.
+		# Let Escape pause that wait, without completing or undoing it.
+		# A history rewind is a separate short atomic scene replacement.
+		if not history_jump_pending and event is InputEventKey and event.pressed and not event.echo and _event_key(event)==KEY_ESCAPE:
+			_pause_meadows()
 		get_viewport().set_input_as_handled()
 		return
 	if passenger_routes.active():
@@ -3001,9 +3006,9 @@ func _input(event: InputEvent) -> void:
 				if not passenger_routes.board():_try_ride_interaction()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.ITEM and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-				# A selected flute owns the held E gesture instead of an incidental pointed entity.
-				if not (not _selected_pocket() and is_instance_valid(flute) and flute.begin_interaction()):
-					_perform_interaction(_pointer_for_action(),event.shift_pressed)
+				# Select one context before acting (including flute holds);
+				# a blind threshold or safety interaction must not be bypassed.
+				_perform_interaction(_pointer_for_action(),event.shift_pressed)
 				get_viewport().set_input_as_handled()
 			elif key == Controls.RUN and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 				if _can_use_scene_controls(true):_run_toggled=not _run_toggled
@@ -3113,6 +3118,9 @@ func _interaction_context(screen:Vector2)->String:
 		var blind_gate:=_authored_gate_candidate() if not blind_passages.definitions.is_empty() else {}
 		if not blind_gate.is_empty() and blind_passages.owns_door(blind_gate.door):return "GATE"
 	if (actor.record.category!="player" or (tool=="stamp" and not actor.temporary_ability.is_empty())) and not module_runtime.directed.active_id(actor).is_empty():return "ABILITY"
+	# A selected, usable flute owns ordinary held E even over incidental
+	# pointed creatures. The physical exceptions above retain precedence.
+	if tool=="flute" and is_instance_valid(flute) and flute.available():return "FLUTE"
 	var pointed:=screen.is_finite() and get_viewport_rect().has_point(screen) and hud.hit(screen).is_empty()
 	# Explicit self-contained tool action when one is equipped. Local
 	# thresholds remain accessible with the neutral wand, or by aiming at

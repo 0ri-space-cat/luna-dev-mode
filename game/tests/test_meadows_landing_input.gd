@@ -2,6 +2,15 @@ extends SceneTree
 
 const Session = preload("res://scenes/meadows/meadow_session.tscn")
 
+# Physical movement in the real current layout, not a legacy GUI action.
+func _physical_movement(code:Key,down:bool)->void:
+	var e:=InputEventKey.new()
+	e.physical_keycode=code
+	e.keycode=code
+	e.pressed=down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
 func _initialize():
 	call_deferred("_test")
 
@@ -25,12 +34,12 @@ func _test():
 	for i in 12: await physics_frame
 	var world: Node = host.world
 	var body: Node = world.actor
-	Input.action_press("ui_right")
+	_physical_movement(KEY_RIGHT,true)
 	await physics_frame
 	var first: float = body.velocity.x
 	for i in 8: await physics_frame
 	assert(first > body.velocity.x * 0.4 and first < body.velocity.x)
-	Input.action_release("ui_right")
+	_physical_movement(KEY_RIGHT,false)
 	await physics_frame
 	assert(body.velocity.is_zero_approx())
 	for mode in ["early", "cancel", "late"]:
@@ -38,7 +47,9 @@ func _test():
 		await physics_frame
 		assert(body.motion.vertical_speed > 0)
 		for i in hz:
-			if body.motion.vertical_speed < 0 and body.motion.elevation < (60 if mode == "early" else 14):
+			# "Early" means outside the actual .10s buffer, not a
+			# historical height tied to the previous, floaty jump.
+			if body.motion.vertical_speed < 0 and (mode=="early" or body.motion.elevation<maxf(14.,absf(body.motion.vertical_speed)/hz*1.6)):
 				break
 			await physics_frame
 		assert(not body.motion.grounded)

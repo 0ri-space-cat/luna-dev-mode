@@ -1,6 +1,15 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 
+# Physical movement in the real current layout, not a legacy GUI action.
+func _physical_movement(code:Key,down:bool)->void:
+	var e:=InputEventKey.new()
+	e.physical_keycode=code
+	e.keycode=code
+	e.pressed=down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
 func _initialize() -> void:
 	call_deferred("_test")
 
@@ -33,7 +42,7 @@ func _fire(element: int, offset: Vector2, expected: Vector2, turn_now := false) 
 	meadow.magic.select(element)
 	if turn_now:
 		# Reverse before the next physics tick updates the west-facing pose.
-		Input.action_press("ui_right")
+		_physical_movement(KEY_RIGHT,true)
 	var modifier:=InputEventKey.new()
 	modifier.keycode=KEY_SHIFT
 	modifier.physical_keycode=KEY_SHIFT
@@ -45,7 +54,7 @@ func _fire(element: int, offset: Vector2, expected: Vector2, turn_now := false) 
 	modifier.pressed=false
 	meadow._input(modifier)
 	if turn_now:
-		Input.action_release("ui_right")
+		_physical_movement(KEY_RIGHT,false)
 	assert(meadow.fire.clock >= 0.0, "Q must cast even if the pointer is close or exactly overlaps Luna.")
 	assert(meadow.fire._cast_heading.dot(expected) > .9999, "Expected %s, got %s" % [expected, meadow.fire._cast_heading])
 	assert((meadow.fire.aim - origin).dot(expected) > 180.0)

@@ -1,6 +1,15 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
 
+# Physical movement in the real current layout, not a legacy GUI action.
+func _physical_movement(code:Key,down:bool)->void:
+	var e:=InputEventKey.new()
+	e.physical_keycode=code
+	e.keycode=code
+	e.pressed=down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
 func _initialize() -> void:
 	call_deferred("_test")
 
@@ -186,7 +195,7 @@ func _test() -> void:
 	assert(not hud.catalog_open)
 	_key(KEY_M)
 	assert(hud.map_large)
-	Input.action_press("ui_right")
+	_physical_movement(KEY_RIGHT,true)
 	var under_map: Vector2 = scene.actor.position
 	var world_flow: float = scene._water_seconds
 	for i in 45:
@@ -203,7 +212,7 @@ func _test() -> void:
 	assert(not hud.map_large)
 	for i in 18:
 		await physics_frame
-	Input.action_release("ui_right")
+	_physical_movement(KEY_RIGHT,false)
 	assert(scene.actor.position.x > under_map.x+4.0,"Closing the map restores normal input.")
 	scene.set_test_input(Vector2.RIGHT)
 	var start: Vector2 = scene.actor.position

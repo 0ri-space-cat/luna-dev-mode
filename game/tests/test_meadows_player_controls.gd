@@ -6,6 +6,15 @@ var host: Node
 var world: Node
 var hz := 60
 
+# Physical movement in the real current layout, not a legacy GUI action.
+func _physical_movement(code:Key,down:bool)->void:
+	var e:=InputEventKey.new()
+	e.physical_keycode=code
+	e.keycode=code
+	e.pressed=down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
 func _initialize():
 	call_deferred("_test")
 
@@ -149,9 +158,9 @@ func _test():
 	place(actor,Vector2(588,524))
 	key(KEY_R)
 	assert(world.click_walk.active and not actor.is_riding())
-	Input.action_press("ui_left")
+	_physical_movement(KEY_LEFT,true)
 	await frames(3)
-	Input.action_release("ui_left")
+	_physical_movement(KEY_LEFT,false)
 	assert(not world.click_walk.active and not actor.is_riding())
 	key(KEY_R)
 	await frames(hz)
@@ -162,9 +171,9 @@ func _test():
 	key(KEY_R)
 	assert(actor.is_riding())
 	var before: Vector2 = fox.position
-	Input.action_press("ui_left")
+	_physical_movement(KEY_LEFT,true)
 	await frames(hz/3)
-	Input.action_release("ui_left")
+	_physical_movement(KEY_LEFT,false)
 	assert(fox.position.x < before.x-3.)
 	key(KEY_R)
 	assert(not actor.is_riding())
@@ -195,9 +204,17 @@ func _test():
 	place(fox,Vector2(712,524))
 	await frames(1)
 	var target: Vector2 = world._hack_pick_rect(fox).get_center()
-	# Pointer clicks are movement even over a valid pull target.
-	click(target)
-	assert(world.click_walk.active and not tools.pull_held())
+	# A valid pull target now claims primary LMB; free ground above
+	# still chooses movement. The pointer release ends its own capture.
+	button(target,true)
+	assert(tools.pull_held() and not world.click_walk.active)
+	button(target,false)
+	assert(not tools.pull_held() and not world.click_walk.active)
+	# The real gun applies its normal impulse and a short cooldown.
+	await frames(roundi(.5*hz))
+	place(fox,Vector2(712,524))
+	await frames(2)
+	target=world._hack_pick_rect(fox).get_center()
 	move_pointer(target,target,false)
 	key(KEY_F)
 	assert(tools.pull_held() and not world.click_walk.active)
@@ -205,7 +222,7 @@ func _test():
 	assert(tools.pull_held(),"A latched F pull follows ordinary cursor motion")
 	key(KEY_F)
 	assert(not tools.pull_held())
-	# F toggles, focus loss releases, and a normal click never fires the gun.
+	# F still toggles; focus loss releases the latched pull.
 	await frames(hz)
 	place(fox,Vector2(712,524))
 	await frames(1)

@@ -4,6 +4,15 @@ const Hero=preload("res://scripts/meadows/meadow_hero_locomotion.gd")
 var host:Node
 var w:Node
 var hz:=60
+# Physical movement in the real current layout, not a legacy GUI action.
+func _physical_movement(code:Key,down:bool)->void:
+	var e:=InputEventKey.new()
+	e.physical_keycode=code
+	e.keycode=code
+	e.pressed=down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
 func _initialize():call_deferred("_test")
 func ticks(n:int):
 	for i in n:await physics_frame
@@ -92,7 +101,7 @@ func _test():
 	var previous_player_body:Vector2=actor.position
 	var a_slots:Dictionary={}
 	var b_slots:Dictionary={}
-	Input.action_press("ui_right")
+	_physical_movement(KEY_RIGHT,true)
 	for i in range(hz):
 		await physics_frame
 		var da:Vector2=actor.position-previous_a
@@ -105,7 +114,7 @@ func _test():
 		if v2.active_cel>=0:b_slots[v2.active_cel]=true
 		check_frame(v,actor.motion.elevation)
 		check_frame(v2,fox.motion.elevation)
-	Input.action_release("ui_right")
+	_physical_movement(KEY_RIGHT,false)
 	assert(actor.position.distance_to(previous_player_body)>5. and a_slots.size()>=2 and not b_slots.is_empty(),str([actor.position,previous_player_body,a_slots,b_slots]))
 	assert(v.step(Vector2(200,0),Vector2.RIGHT,true,0.) and v.active_cel==-1,"teleport doesn't walk")
 	assert(v.step(Vector2.RIGHT*5.,Vector2.ZERO,true,0.) and v.active_cel==-1,"external displacement doesn't walk")
