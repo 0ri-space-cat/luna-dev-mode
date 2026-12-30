@@ -80,9 +80,16 @@ func _test():
 	assert(not u.pull_held() and fox._impulse_velocity==impulse and u._pull_cooldown==0.)
 	# Previously active peg/compass and prism cannot quietly receive focus.
 	pocket("compass")
+	var vial:Node=w._inventory_bodies["HEALTH_POTION"]
+	assert(vial.set_parameter("portions",2))
 	var g:int=u.gravity_index
-	click(w.hud.tool_center()+w.hud.COMPASS_CENTER*w.hud.compass_scale()+Vector2(0,66)*w.hud.compass_scale())
+	var former_dial:Vector2=w.hud.tool_center()+w.hud.COMPASS_CENTER*w.hud.compass_scale()+Vector2(0,66)*w.hud.compass_scale()
+	click(former_dial)
 	assert(not u.compass_dragging and u.gravity_index==g)
+	# If the old dial is now free world space, this deliberately active
+	# potion may throw exactly one real portion, never change gravity.
+	if w.reflected_cast.potion_in_flight():assert(vial.get_parameter("portions")==1)
+	else:assert(vial.get_parameter("portions")==2)
 	pocket("prism")
 	await frames(3)
 	assert(not w.prism_held() and not w._prism_glass.visible)

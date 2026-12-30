@@ -898,7 +898,7 @@ func _lab_chaos(row:Dictionary,source:Dictionary={},phase:=-1)->bool:
 	var brew=world.utility_artifacts.brewing
 	if (source.is_empty() and not brew.held()) or brew._serial>=1000000 or brew._mix!=null or not puddles.capacity_available():return false
 	# No more than the finite pool capacity, counting vials already in flight.
-	var incoming:=0
+	var incoming:=1 if is_instance_valid(world.reflected_cast) and world.reflected_cast.potion_in_flight() else 0
 	for id:String in world._pending_item_landings:
 		var vial:Node=world.entities.get_entity(id)
 		if is_instance_valid(vial) and vial.has_meta(Puddles.SHATTER_META):incoming+=1

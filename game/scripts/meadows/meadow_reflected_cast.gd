@@ -30,6 +30,9 @@ var _potion_hold:=-1.0
 var _drink_id:=""
 var _drink_slot:=-1
 var _flight_age:=0.0
+var _flight_spin:=1.0
+var _vial_visual_offset:=Vector2.ZERO
+var _vial_visual_transition:=.18
 var last_reason: StringName=&""
 var last_receiver: StringName=&""
 var last_bounced:=false
@@ -110,16 +113,27 @@ func tick(dt: float) -> void:
 	if is_instance_valid(shot) and not shot.is_queued_for_deletion() and is_instance_valid(_glyph):
 		_flight_age+=world.world_clock.sim_delta(dt)
 		_glyph.position=shot.projected_position()-shot.position
-		_glyph.modulate.a=.78+.22*sin(_flight_age*36.0)
+		if _kind=="signal":_glyph.modulate.a=.78+.22*sin(_flight_age*36.0)
+		else:
+			# The illustration's hand and the compact physical body have
+			# different projection heights. Start at its registered palm,
+			# converge before contact, then follow the real swept projectile.
+			_glyph.position+=_vial_visual_offset*(1.-smoothstep(0.,_vial_visual_transition,_flight_age))
+			if _flight_age>=_vial_visual_transition:_glyph.z_index=0
+			_glyph.rotation=_flight_age*9.0*_flight_spin
 
-func _spawn(kind: String,effects: Array,heading: Vector2,source: String="DOSE") -> void:
+func _spawn(kind: String,effects: Array,heading: Vector2,source: String="DOSE",vial_visual:Dictionary={},launch:Dictionary={}) -> void:
 	_dose_source=source
 	_kind=kind
+	_flight_spin=1.0 if heading.x>=0.0 else -1.0
 	last_reason=&""
 	last_receiver=&""
 	last_bounced=false
 	reflection_count=0
 	_flight_age=0.0
+	_vial_visual_offset=Vector2.ZERO
+	_vial_visual_transition=float(launch.get("visual_time",.18))
+	if kind=="drink":world.face_tool_target(_caster.position+heading*100.)
 	shot=Portion.new()
 	shot.surfaces=world._surfaces
 	shot.walls=world._walls
@@ -134,17 +148,34 @@ func _spawn(kind: String,effects: Array,heading: Vector2,source: String="DOSE") 
 	shot.projectile_tint=Color("#d990f8") if kind=="signal" else Color("#98f3cf")
 	add_child(shot)
 	shot.planar_impact.connect(_observe_bounce)
-	shot._marker.self_modulate.a=0.0 if kind=="signal" else 1.0
+	shot._marker.self_modulate.a=0.0
 	if kind=="signal":
 		_glyph=Sprite2D.new()
 		_glyph.texture=GLYPH
 		_glyph.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 		_glyph.scale=Vector2.ONE*(19.0/GLYPH.get_width())
 		shot.add_child(_glyph)
-	else:_glyph=null
+	else:
+		_glyph=Sprite2D.new()
+		_glyph.texture=vial_visual.get("texture",world.hud.art("inventory/items/potion"))
+		_glyph.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		_glyph.material=vial_visual.get("material")
+		_glyph.modulate=vial_visual.get("modulate",Color.WHITE)
+		if _glyph.texture!=null:_glyph.scale=Vector2.ONE*(31.0/maxf(_glyph.texture.get_width(),_glyph.texture.get_height()))
+		shot.add_child(_glyph)
 	var height: float=_caster.motion.elevation+_caster.body_height()*.52
-	shot.launch(_caster.position,height,heading,_caster.motion.snapshot()["anchor"])
-	if is_instance_valid(_glyph):_glyph.position=shot.projected_position()-shot.position
+	if launch.is_empty():shot.launch(_caster.position,height,heading,_caster.motion.snapshot()["anchor"])
+	else:shot.launch_velocity(_caster.position,height,launch.planar,launch.vertical,_caster.motion.snapshot()["anchor"])
+	if is_instance_valid(_glyph):
+		_glyph.position=shot.projected_position()-shot.position
+		if kind=="drink" and world.moon.has_hand_grip():
+			var grip:Vector2=shot.to_local(world.moon.to_global(world.moon.right_hand_grip()))
+			if grip.is_finite():
+				_vial_visual_offset=grip-_glyph.position
+				_glyph.position=grip
+				# The registered palm is visibly in front of this cel.
+				# Return to ordinary world sorting once the bottle leaves it.
+				if not world.moon.direction in [&"north",&"north_east",&"north_west"]:_glyph.z_index=1
 
 func _observe_bounce(collider: Object,_speed: float) -> void:
 	# The shared Portion decides whether this impact was admissible first.
@@ -172,11 +203,18 @@ func _finished(reason: StringName,_point: Vector3,body: Node) -> void:
 	last_receiver=StringName(body.entity_id) if is_instance_valid(body) else &""
 	last_bounced=shot.bounced and reflection_count==1
 
-func _landed(effects: Array,receiver: Body,_point: Vector2,_water: Variant,_height: float,_heading: Vector2) -> bool:
-	if not is_instance_valid(receiver):return true
+func _landed(effects: Array,receiver: Body,at: Vector2,_water: Variant,height: float,_heading: Vector2) -> bool:
 	if _kind=="drink":
-		world._apply_meadow_dose(receiver,effects,_dose_source)
+		if is_instance_valid(receiver):
+			world._apply_meadow_dose(receiver,effects,_dose_source)
+			# Liquid from an actual grounded target reaches its feet; never
+			# teleport the pool to another floor underneath a flying body.
+			if receiver.motion.grounded:
+				world.rift.puddles.spill_throw(_dose_source,effects,receiver.position,receiver.motion.elevation,_location,receiver)
+		else:
+			world.rift.puddles.spill_throw(_dose_source,effects,at,height,_location)
 		return true
+	if not is_instance_valid(receiver):return true
 	if effects!=[{"id":Magic.HACK_EFFECT,"value":1}] or last_reason!=&"body":return true
 	_receipt={"target":receiver.entity_id,"instance":receiver.get_instance_id(),"caster":_caster_id,"location":_location,"wand":_wand,"mode":_launch_mode,"reflected":last_bounced}
 	_dispatch.call_deferred()
@@ -251,6 +289,60 @@ func end_potion_hold(screen: Vector2) -> bool:
 	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return true
 	var effects: Array=world.rift.dose(item)
 	var source:=item.entity_id
+	var visual:=_vial_visual(item)
 	if world._consume_meadow_portion(item,slot):
-		_spawn("drink",effects,_aim(screen),source)
+		_spawn("drink",effects,_aim(screen),source,visual)
 	return true
+
+# Mouse throw is the same finite dose transaction as the established E
+# gesture. The pointer determines heading and a modest ballistic arc;
+# swept physics still determines what the bottle actually strikes.
+func _mouse_launch(screen:Vector2)->Dictionary:
+	var address:Vector3=world._projected_drop_address(screen)
+	var point:=Vector2(address.x,address.y)
+	var z:=address.z
+	for id:String in world.entities.list_ids():
+		var body:Body=world.entities.get_entity(id)
+		if body==_caster or not world._hack_body_visible(body) or not body.get_parameter("alive") or body.get_world_location_id()!=_location:continue
+		if world._hack_pick_rect(body).has_point(screen):
+			point=body.position
+			z=body.motion.elevation+body.body_height()*.45
+			break
+	var delta:=point-_caster.position
+	var distance:=minf(delta.length(),180.)
+	if distance<8.:return {}
+	var time:=clampf(distance/285.,.19,.64)
+	var heading:=delta.normalized()
+	var start_z:=_caster.motion.elevation+_caster.body_height()*.52
+	# Air drag is part of the same common elevation motion, not a homing ray.
+	var planar_speed:=minf(Portion.SPEED,distance*Body.AIR_DRAG/(1.-exp(-Body.AIR_DRAG*time)))
+	var vertical:=clampf((z-start_z+.5*Body.GRAVITY*time*time)/time,-160.,180.)
+	return {"planar":heading*planar_speed,"vertical":vertical,"visual_time":minf(.20,maxf(.035,time*.5))}
+
+
+func throw_selected(screen:Vector2)->bool:
+	if busy() or not _controls() or is_instance_valid(world.fire.shot) or world.fire.clock>=0.0 or not world.rift.puddles.capacity_available():return false
+	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return false
+	var item:=_selected_drink()
+	if not is_instance_valid(item):return false
+	_bind_caster()
+	var launch:=_mouse_launch(screen)
+	if launch.is_empty():return false
+	var visual:=_vial_visual(item)
+	var effects:Array=world.rift.dose(item)
+	var source:=item.entity_id
+	var slot:int=world.hud.slot_selected
+	if not world._consume_meadow_portion(item,slot):return false
+	_spawn("drink",effects,(launch.planar as Vector2).normalized(),source,visual,launch)
+	return true
+
+
+func potion_in_flight()->bool:
+	return _kind=="drink" and is_instance_valid(shot) and not shot.is_queued_for_deletion()
+
+# Carry the real drawn bottle and its pigment, never the temporary record or
+# a synthetic colored projectile. Duplicate its material before freeing it.
+func _vial_visual(item:Body)->Dictionary:
+	var art:=item.get_meta(&"loose_art",null) as Sprite2D
+	if not is_instance_valid(art) or art.texture==null:return {}
+	return {"texture":art.texture,"material":art.material.duplicate() if is_instance_valid(art.material) else null,"modulate":art.modulate}

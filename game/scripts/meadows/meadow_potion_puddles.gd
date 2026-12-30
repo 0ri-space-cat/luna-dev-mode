@@ -75,10 +75,30 @@ func spill(body:Body)->bool:
 	var height:float=contact.z if contact.is_finite() else body.motion.elevation
 	var location:String=world._entity_location(at)
 	if not _supported(at,height,location):return false
-	var id:="PUDDLE_"+body.entity_id
+	return _add_pool("PUDDLE_"+body.entity_id,body.food_effects,at,height,location)
+
+
+# A deliberately thrown dose owns an independent liquid contact ledger even
+# when its source bottle still has portions. The directly hit body has already
+# received this dose, so it cannot receive it a second time from the splash.
+func spill_throw(source:String,effects:Array,at:Vector2,height:float,location:String,receiver:Body=null)->bool:
+	if not capacity_available() or not supported_effects(effects) or not _supported(at,height,location):return false
+	var stem:="PUDDLE_THROW_%08x_"%abs(source.hash())
+	var id:=""
+	for i in range(LIMIT+1):
+		var candidate:=stem+str(i)
+		if not rows.has(candidate) and not is_instance_valid(world.entities.get_entity(candidate.trim_prefix("PUDDLE_"))):
+			id=candidate;break
+	if id.is_empty():return false
+	var hit:Array=[]
+	if is_instance_valid(receiver) and receiver.record.category in CATEGORIES:hit.append(receiver.entity_id)
+	return _add_pool(id,effects,at,height,location,hit)
+
+
+func _add_pool(id:String,effects:Array,at:Vector2,height:float,location:String,hit:Array=[])->bool:
 	if rows.has(id):return false
 	var radius:=RADIUS+float(abs(id.hash())%9)
-	var row:Dictionary={"point":[at.x,at.y],"height":height,"location":location,"remaining":LIFETIME,"radius":radius,"effects":body.food_effects.duplicate(true),"hit":[]}
+	var row:Dictionary={"point":[at.x,at.y],"height":height,"location":location,"remaining":LIFETIME,"radius":radius,"effects":effects.duplicate(true),"hit":hit.duplicate()}
 	rows[id]=row
 	_outlines[id]=_outline(id,row)
 	queue_redraw()
@@ -143,7 +163,7 @@ func tick(dt:float)->void:
 			world._apply_meadow_dose(body,row.effects,id)
 			# A contacted creature retains its own colors during digital jitter;
 			# any actual potion pigment is independently applied by the dose.
-			world.rift.affected_body(identity)
+			if not id.begins_with("PUDDLE_THROW_"):world.rift.affected_body(identity)
 	queue_redraw()
 
 func _pigment(row:Dictionary,age:float)->Color:
@@ -163,12 +183,17 @@ func _draw()->void:
 		if age<.25:gain=maxf(.10,gain)
 		var fade:=smoothstep(0.,.9,float(row.remaining))
 		var ink:=_pigment(row,age)
+		# Ordinary bottles carry their actual ingredient color. The earlier
+		# corrupted-rift pool is deliberately left at its established matte.
+		# Stronger pigment makes the finite liquid legible on yellow grass.
+		var direct:=id.begins_with("PUDDLE_THROW_")
+		if direct and not row.effects.any(func(e):return e.id in ["COLOR","RAINBOW"]):ink=Color("#ef63b1")
 		var shape:=PackedVector2Array()
 		for p:Vector2 in outline:shape.append(center+p*gain)
-		draw_colored_polygon(shape,Color(ink.darkened(.23),.27*fade))
+		draw_colored_polygon(shape,Color(ink.darkened(.23),(.39 if direct else .27)*fade))
 		var inner:=PackedVector2Array()
 		for p:Vector2 in outline:inner.append(center+p*gain*.91)
-		draw_colored_polygon(inner,Color(ink,.29*fade))
+		draw_colored_polygon(inner,Color(ink,(.44 if direct else .29)*fade))
 		# Translucent liquid has a softly doubled meniscus, not a flat marker.
 		var sheen:=PackedVector2Array()
 		for p:Vector2 in outline:sheen.append(center+p*gain*.70+Vector2(-2.,-3.)*gain)

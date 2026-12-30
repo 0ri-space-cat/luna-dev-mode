@@ -506,6 +506,11 @@ const HACK_TV_STRENGTH:=0.68
 var _consumables:={}
 var _consume_offer:Dictionary={}
 var _consume_press_id:=""
+var _potion_pointer_id:=""
+var _potion_pointer_start:=Vector2.INF
+var _potion_pointer_canceled:=false
+var _last_potion_click:=Vector2.INF
+var _last_potion_click_ms:=0
 var _inventory_bodies: Dictionary = {}
 var _drag_id := ""
 var _drag_slot := -1
@@ -2630,6 +2635,8 @@ func _notification(what: int) -> void:
 func cancel_shell_capture()->void:
 	_consume_offer.clear()
 	_consume_press_id=""
+	_clear_potion_click()
+	_last_potion_click=Vector2.INF
 	if not is_instance_valid(fire):return
 	clear_tool_use_pose()
 	_last_ground_click=Vector2.INF
@@ -2668,6 +2675,8 @@ func cancel_shell_capture()->void:
 func cancel_shell_pointer()->void:
 	_consume_offer.clear()
 	_consume_press_id=""
+	_clear_potion_click()
+	_last_potion_click=Vector2.INF
 	if not is_instance_valid(fire):return
 	_cancel_wheel_drag_candidate()
 	if _magic_source==1:_end_magic_gesture(true)
@@ -2761,6 +2770,46 @@ func _try_world_click_hack(point:Vector2)->bool:
 # 30.12 author audit: the selected targeted tool owns an ordinary world
 # click over its real target. Empty ground is still movement, except for a
 # loaded capsule whose next click is intentionally a release.
+func _clear_potion_click()->void:
+	_potion_pointer_id=""
+	_potion_pointer_start=Vector2.INF
+	_potion_pointer_canceled=false
+
+
+func _begin_world_potion_click(event:InputEventMouseButton)->bool:
+	if not _selected_pocket() or not _drag_id.is_empty() or not event.position.is_finite() or not get_viewport_rect().has_point(event.position) or not hud.hit(event.position).is_empty():return false
+	var body:=_inventory_bodies.get(backpack.items[hud.slot_selected]) as EntityBody
+	if not is_instance_valid(body) or body.record.category!="drink":return false
+	_potion_pointer_id=body.entity_id
+	_potion_pointer_start=event.position
+	_potion_pointer_canceled=event.shift_pressed or event.ctrl_pressed or event.alt_pressed or event.meta_pressed
+	return true
+
+
+func _route_captured_potion(event:InputEvent)->bool:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.double_click and _last_potion_click.is_finite() and event.position.distance_to(_last_potion_click)<13. and Time.get_ticks_msec()-_last_potion_click_ms<550 and _can_use_scene_controls() and hud.hit(event.position).is_empty():
+		_last_potion_click=Vector2.INF
+		return true
+	if _potion_pointer_id.is_empty():return false
+	if event is InputEventKey and event.pressed and not event.echo:
+		_potion_pointer_canceled=true
+		return false
+	if event is InputEventMouseMotion:
+		_aim_pointer=event.position
+		if not (event.button_mask&MOUSE_BUTTON_MASK_LEFT):_clear_potion_click()
+		elif event.position.distance_to(_potion_pointer_start)>12. or not get_viewport_rect().has_point(event.position) or not hud.hit(event.position).is_empty():_potion_pointer_canceled=true
+		return true
+	if not (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed):return false
+	var id:=_potion_pointer_id
+	var valid:bool=not _potion_pointer_canceled and not event.canceled and event.position.distance_to(_potion_pointer_start)<=12. and _selected_pocket() and backpack.items[hud.slot_selected]==id
+	_clear_potion_click()
+	if valid and is_instance_valid(reflected_cast) and reflected_cast.throw_selected(event.position):
+		click_walk.cancel()
+		_last_potion_click=event.position
+		_last_potion_click_ms=Time.get_ticks_msec()
+	return true # A failed/canceled throw must never become walking or hacking.
+
+
 func _try_world_tool_primary(screen:Vector2)->bool:
 	if not is_instance_valid(utility_artifacts) or not _can_use_scene_controls() or not hud.hit(screen).is_empty() or hud.bag_open or _selected_pocket() or not _drag_id.is_empty() or not observer.luna_eyes_open:return false
 	var tool:String=hud.active_tool()
@@ -2807,6 +2856,9 @@ func _input(event: InputEvent) -> void:
 		# Cancel at the key edge, before modal routing/the next physics
 		# frame. A stale auto movement vector must not own either movement layout.
 		if _event_key(event) in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT] and not (is_instance_valid(flute) and flute.playing) and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and is_instance_valid(click_walk):click_walk.cancel()
+	if _route_captured_potion(event):
+		get_viewport().set_input_as_handled()
+		return
 	# A released/aborted self-click belongs to the captured gesture, even if
 	# a different panel would normally own the release. A tap beside the
 	# body still walks; a tap directly on Luna is deliberately a no-op.
@@ -3152,6 +3204,11 @@ func _input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed and _magic_shift and hud.active_tool()=="wand" and hud.hit(event.position).is_empty() and not hud.bag_open and _drag_id.is_empty():
 				_begin_magic_gesture(event.position,1)
+				get_viewport().set_input_as_handled()
+				return
+			# The active drink owns a deliberate free-world click; its
+			# inventory slot and context button still own normal UI input.
+			if event.pressed and _begin_world_potion_click(event):
 				get_viewport().set_input_as_handled()
 				return
 			if _handle_bag_drag_button(event):
