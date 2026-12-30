@@ -4,6 +4,12 @@ const Session=preload("res://scenes/meadows/meadow_session.tscn")
 var w:Node
 var host:Node
 var hz:=60
+var proof:=OS.get_environment("LUNA_NUDGE_CONTACT_PROOF")
+func shot(label:String)->void:
+	if proof.is_empty():return
+	RenderingServer.frame_post_draw.connect(func():
+		assert(root.get_texture().get_image().save_png(proof.path_join(label+".png"))==OK),CONNECT_ONE_SHOT)
+
 func _initialize():call_deferred("_test")
 func frames(n:int):
 	for i in n:await physics_frame
@@ -105,6 +111,7 @@ func _test():
 			await physics_frame
 			if w.comic_nudge.contacts>contacts:break
 		assert(w.comic_nudge.contacts==contacts+1,str([size,fox.body_size,gap,w.comic_nudge.last_target]))
+		shot("size-%s-contact"%str(size))
 		speeds.append(fox._impulse_velocity.length())
 		launches.append(fox.motion.vertical_speed)
 		var start:Vector2=fox.position
@@ -112,6 +119,7 @@ func _test():
 		for i in ceili(.7*hz):
 			await physics_frame
 			max_gap=maxf(max_gap,fox.position.distance_to(start))
+			if i==roundi(.23*hz):shot("size-%s-flight"%str(size))
 		travel.append(max_gap)
 	assert(speeds[0]>speeds[1]*6.0 and speeds[0]>1100.0 and launches[0]>150.0,str(speeds))
 	assert(speeds[2]<speeds[1]*.25 and absf(launches[2])<5.0,str(speeds))

@@ -297,6 +297,13 @@ func _apply_coat_swatches(palette: Array, cooling: float) -> void:
 		modulate = Color.WHITE
 
 
+# The speed dial can produce less than one of the old idle deadband
+# pixels per fixed tick. An actually directed ground step still belongs to
+# the distance-based gait; tiny passive contact drift does not.
+static func _directed_ground_step(body:EntityBody,travel:Vector2)->bool:
+	return body.motion.grounded and not body.is_attached() and not body.direction.is_zero_approx() and travel.dot(body.direction.normalized())>.002
+
+
 func _physics_process(dt: float) -> void:
 	var body := get_parent() as EntityBody
 	if body.magic_stasis_remaining>0.0:return
@@ -337,6 +344,8 @@ func _physics_process(dt: float) -> void:
 	if fox_motion:
 		_animate_fox(body, travel, dt)
 		return
+	var deliberate:=_directed_ground_step(body,travel)
+	var moving:=travel.length()>.17 or deliberate
 	if body.is_carried():
 		_was_held=true
 		pose="held"
@@ -355,7 +364,7 @@ func _physics_process(dt: float) -> void:
 		pose="flight"
 		frame_idx=0
 		if absf(travel.x)>.08:_facing=travel.x<0
-	elif travel.length() > .17:
+	elif moving:
 		var previous_step := floori(gait / step_distance) % 4
 		gait += travel.length()
 		var step := floori(gait / step_distance) % 4
@@ -363,7 +372,7 @@ func _physics_process(dt: float) -> void:
 		if step != previous_step and frame_idx == 0 and body.motion.grounded \
 				and not body.direction.is_zero_approx() and travel.dot(body.direction.normalized()) > .17 and travel.length() < 12.0:
 			paw_contact.emit(body.global_position-Vector2(0,_shadow_height(body)), body.body_size)
-		if absf(travel.x) > .08: _facing = travel.x < 0
+		if absf(travel.x)>.08 or (deliberate and absf(travel.x)>.002):_facing=travel.x<0.
 	elif fposmod(phase,blink_period) > blink_period - .17:
 		frame_idx = 3
 	var angry:=not angry_cels.is_empty() and AttackDrive.expression_active(body)
@@ -375,7 +384,10 @@ func _physics_process(dt: float) -> void:
 		elif stage.get("phase")=="LUNGE":
 			pose="attack_lunge"
 		if frame_idx==3:frame_idx=0
-		if frame_idx==0 or travel.length()<=.17:
+		# Cel zero is also a moving gait cel, not proof of standing.
+		# During a genuine retreat face the displacement, even on cel zero;
+		# only a stationary body or the deliberate anticipation faces its target.
+		if stage.get("phase")=="WINDUP" or not moving:
 			var hostile:EntityBody=body.world_registry.get_entity(body.brain.last_target_id)
 			if is_instance_valid(hostile) and absf(hostile.position.x-body.position.x)>.1:
 				_facing=hostile.position.x<body.position.x
@@ -644,7 +656,8 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 		if not active or not body.get_parameter("ai_enabled"):
 			held_reaction = &"none"
 	_was_held = carried
-	var move := travel.length() > .21 and not carried
+	var deliberate:=_directed_ground_step(body,travel)
+	var move := (travel.length()>.21 or deliberate) and not carried
 	var index := 0
 	var force := 0.0
 	var eyelid := 0.0
@@ -716,12 +729,12 @@ func _animate_fox(body: EntityBody, travel: Vector2, dt: float) -> void:
 	z_index = 4 if carried else 0
 	if carried:
 		_facing = true
-	elif absf(travel.x) > .12 and pose != "window_fall":
-		_facing = travel.x < 0
+	elif (absf(travel.x)>.12 or (deliberate and absf(travel.x)>.002)) and pose!="window_fall":
+		_facing=travel.x<0.
 	elif pose == "sniff" and not body.has_meta(&"temporal_facing"):
 		_facing = not bool(body.get("face_right"))
 	tail_phase += dt * (12.0 if pose == "panic" else (10.0 if pose == "trot" else (7.5 if carried else IDLE_TAIL_SPEED)))
-	if angry and not move:
+	if angry and (not move or pose=="attack_windup"):
 		var hostile:EntityBody=body.world_registry.get_entity(body.brain.last_target_id)
 		if is_instance_valid(hostile) and absf(hostile.position.x-body.position.x)>.1:
 			_facing=hostile.position.x<body.position.x

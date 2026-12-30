@@ -5,6 +5,21 @@ const Session=preload("res://scenes/meadows/meadow_session.tscn")
 var w:Node
 var host:Node
 var hz:=60
+var proof:=OS.get_environment("LUNA_NUDGE_ART_PROOF")
+var shots:Dictionary={}
+func shot(key:String,slot:int,closed:bool)->void:
+	if proof.is_empty():return
+	var direction:=key.get_slice("/",0)
+	if direction not in ["east","south_west","north"] or (closed and direction!="east"):return
+	var label:=key.replace("/","_")+"_%d_%s"%[slot,"closed" if closed else "open"]
+	if shots.has(label):return
+	shots[label]=true
+	RenderingServer.frame_post_draw.connect(func():
+		if w.moon.visual_state!="nudge" or w.moon.source_key!="interactions/nudge/"+key or w.moon.nudge_frame!=slot or w.moon.eyes_closed!=closed:
+			shots.erase(label)
+			return
+		assert(root.get_texture().get_image().save_png(proof.path_join(label+".png"))==OK),CONNECT_ONE_SHOT)
+
 func _initialize():call_deferred("_test")
 func frames(n:int):
 	for i in n:await physics_frame
@@ -73,6 +88,7 @@ func trial(direction:String,mode:String,closed:=false)->bool:
 		else:
 			assert(not w.moon.has_hand_grip() and not w._equipped_art.visible,"no borrowed item in palm/wand artwork")
 		used[slot]=true
+		shot(key,slot,closed)
 	assert(used.size()==3,str([key,used]))
 	assert(w.comic_nudge.contacts==before+1)
 	await frames(3)
@@ -86,6 +102,11 @@ func hold_eyes(on:bool):
 	w.get_viewport().push_input(e,true)
 	await frames(3)
 	assert(w.observer.luna_eyes_open!=on and w.moon.eyes_closed==on)
+	if not proof.is_empty():
+		# Compare the settled visual state, not the intentional fade while
+		# the player opens or closes their eyes between groups of captures.
+		await frames(ceili((w.EYE_TRANSITION_SECONDS+.08)*hz))
+		assert(is_equal_approx(w._eye_clock,1.0 if on else 0.0))
 func all_trials(mode:String):
 	for closed:bool in [false,true]:
 		await hold_eyes(closed)
@@ -115,5 +136,9 @@ func _test():
 	assert(w.projection.drop_at(drop,w._entity_location(drop)))
 	w._restore_ground_wand(drop,0.0)
 	await all_trials("palm")
+	if not proof.is_empty() and shots.size()!=36:
+		push_error(str(["native nudge capture count",shots.size(),shots.keys()]))
+		quit(1)
+		return
 	print("PASS comic nudge art: 72 native cels with 41 illustrated closed-eye lens patches and 31 eye-free, all eight directions, actual V, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
 	quit()
