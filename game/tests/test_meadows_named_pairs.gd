@@ -112,7 +112,7 @@ func _test():
 	assert(body(ta).get_meta(&"named_hero_visual")._sprite.texture.resource_path.ends_with("/encounter/hug_high.webp"))
 	assert(body(tb).get_meta(&"named_hero_visual")._sprite.texture.resource_path.ends_with("/encounter/hug_low.webp"))
 	assert(body(ta).get_meta(&"named_hero_visual")._sprite.flip_h!=body(tb).get_meta(&"named_hero_visual")._sprite.flip_h)
-	assert(absf(body(ta).position.distance_to(body(tb).position)-54.)<5.)
+	assert(absf(body(ta).position.distance_to(body(tb).position)-54.*Pairs.Bank.stature("toffi"))<5.)
 	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_END pairs ",Engine.get_process_frames())
 	assert(w.world_clock.set_pace_scale(0.))
 	var stopped:=stage()

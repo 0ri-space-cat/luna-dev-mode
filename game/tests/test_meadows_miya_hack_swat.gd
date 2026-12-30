@@ -85,6 +85,15 @@ func other_direction(m:Node,heading:StringName,facing:Vector2):
 		if m.miya_swat.is_empty():break
 	assert(touched and recoiled,str([heading,touched,recoiled,m.miya_swat]))
 
+func proof(name:String):
+	var dest:=OS.get_environment("LUNA_MIYA_SWAT_PROOF")
+	if dest.is_empty() or DisplayServer.get_name()=="headless":return
+	DirAccess.make_dir_recursive_absolute(dest)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image:=root.get_texture().get_image()
+	assert(image.save_png(dest.path_join(name+".png"))==OK)
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -146,9 +155,11 @@ func _test():
 		if phase=="TOUCH":
 			var grip:=Reaction._grip(w)
 			assert(grip.is_finite() and Reaction.palm_world(m,m.miya_swat.face).distance_to(grip)<=Reaction.CONTACT_EPS)
+			if not hit_grip.is_finite():await proof("touch")
 			hit_grip=grip
 			assert(pose=="touch")
 		if w.moon.visual_state=="hack_recoil":
+			if not recoil_grip.is_finite():await proof("recoil")
 			recoil_grip=w.moon.to_global(w.moon.right_hand_grip())
 			assert(w.moon.has_hand_grip() and w.moon._sprite.texture.resource_path.ends_with("/hack_recoil/east.webp"))
 			assert_recoil_palette(&"east")

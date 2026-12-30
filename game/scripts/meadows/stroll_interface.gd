@@ -3878,6 +3878,9 @@ func _hack_window_avoid(id: String) -> Array[Rect2]:
 	return obstacles
 
 func close_target() -> void:
+	# Return the editor-owned wand pose to the registered hand immediately.
+	# In particular Miya's follow-up uses this real hand before the next tick.
+	var release_editor_cast:bool=_ordinary_target and is_instance_valid(moon) and moon.visual_state=="cast"
 	_hud_tool_lease=""
 	_wand_glitch.clear()
 	if is_instance_valid(reflected_cast):reflected_cast.clear_lease()
@@ -3897,6 +3900,8 @@ func close_target() -> void:
 	editor.hide()
 	set_hack_backdrop(false)
 	pause_world.finish()
+	if release_editor_cast and is_instance_valid(actor) and actor.motion.grounded:
+		moon.show_pose(Vector2.ZERO,0.,false,actor.motion.elevation)
 
 func target_schema(id: String) -> Dictionary:
 	if not can_pick_advanced() and not _hud_tool_editor_allowed(id):return {}

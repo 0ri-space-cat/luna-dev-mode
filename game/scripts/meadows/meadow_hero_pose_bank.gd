@@ -5,6 +5,18 @@ const ROOT:="res://assets/meadows_slice/characters/hero_locomotion/"
 const DIRECTIONS:=["south","south_east","east","north_east","north"]
 const PROFILE_HERO:={"ORI":"ori","LEIA":"leya","TOFFI":"toffi","MIA":"miya","YUKI":"yuki","ONI":"oni"}
 const SPECIAL_COUNTS:={"ride":2,"knockdown":4,"weightless":2,"carry":5,"flute":2,"peek":4}
+# Relative illustrated stature at SIZE 1, common to NPCs and avatar profiles.
+# Original source cels, proportions, registration and physics stats are intact.
+# Luna's hat is not the reference for head size. Toffi is deliberately tallest;
+# Chibi retains her existing separate (non-playable) scale.
+const WORLD_STATURE:={"ori":1.10,"leya":1.12,"miya":1.10,"yuki":1.08,"oni":1.10,"toffi":1.25,"chibi":1.0}
+
+static func stature(hero:String)->float:
+	return WORLD_STATURE.get(hero,1.0)
+
+static func world_unit(hero:String,source_unit:float)->float:
+	return source_unit*stature(hero)
+
 const RUN_SLOTS:=4
 const PROFILE_REQUIREMENTS:=["air","run","hold","eyes","ride","knockdown","weightless","carry","flute","peek","swim","portrait","integration"]
 

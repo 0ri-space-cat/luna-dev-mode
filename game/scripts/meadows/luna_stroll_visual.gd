@@ -48,7 +48,7 @@ func _profile_peek_pin(frame:int,side:float,lift:float,pin:String)->Vector2:
 	var pivot:=Vector2(cel.pivot[0],cel.pivot[1])
 	var offset:=source-pivot
 	if side<0.:offset.x=-offset.x
-	var unit:float=float(cel.unit)*body_visual_size
+	var unit:float=_profile_visual.Bank.world_unit(_profile_visual.hero_key,float(cel.unit))*body_visual_size
 	return _profile_visual.to_global(offset*Vector2(unit,unit*body_squeeze_ratio)-Vector2(0.,lift))
 
 func peek_pin(frame:int,side:float,lift:float,neck:=false)->Vector2:
@@ -1314,7 +1314,8 @@ func _draw() -> void:
 	# The body can rotate on its side, but the contact stays on the grass.
 	# Spread it beneath the torso instead of turning the shadow upright.
 	var center:=Vector2((Fall.side(body)*24.0*laid if posed>=0 else sin(lean)*88.0)*body_visual_size,-_shadow_height)
-	var extent:=Vector2(lerpf(68.0,170.0,laid),lerpf(18.0,26.0,laid))*body_visual_size
+	var stature:float=1. if _profile_key=="LUNA" else _profile_visual.Bank.stature(_profile_visual.hero_key)
+	var extent:=Vector2(lerpf(68.0,170.0,laid),lerpf(18.0,26.0,laid))*body_visual_size*stature
 	draw_set_transform(center.rotated(-lean),-lean)
 	draw_texture_rect(_shadow,Rect2(-extent*.5,extent),false,Color(1,1,1,0.65*(1.0-smoothstep(0.0,9.0,lake_immersion))))
 	draw_set_transform(Vector2.ZERO)

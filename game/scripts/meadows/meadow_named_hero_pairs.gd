@@ -5,6 +5,7 @@ extends RefCounted
 ## changed AI parameters, collision exceptions, or temporary duplicate actors.
 const Hero=preload("res://scripts/meadows/meadow_named_hero_body.gd")
 const Registry=preload("res://scripts/meadows/meadow_named_heroes.gd")
+const Bank=preload("res://scripts/meadows/meadow_hero_pose_bank.gd")
 const REACTIONS:={"leya":"POINT_AND_JUMP","toffi":"HUG","ori":"CATALOG","yuki":"WHISPER_AND_RUN","miya":"NOD_AND_WHISPER","oni":"DATA_EXCHANGE"}
 # Revision zero is staging only. Installing a future illustrated performance
 # increments that identity, so a rehearsal never consumes its real easter egg.
@@ -47,7 +48,7 @@ static func _gap(a:Hero,b:Hero)->float:
 	# Leave room for the authored full silhouettes, not just feet. Specific
 	# future pose banks can register their own physical/visual contact spacing.
 	var kind:=_kind(a)
-	var total:=a.body_size+b.body_size
+	var total:=(a.body_size+b.body_size)*Bank.stature(kind)
 	if kind=="toffi":
 		# Two profile torsos meet while the complementary near arms reach
 		# around each other. Registration scales with their real body sizes.
@@ -67,9 +68,9 @@ static func _compatible(a:Hero,b:Hero,ground_phase:=true)->bool:
 	return not ground_phase or (absf(a.motion.elevation-b.motion.elevation)<=2. and a.position.distance_to(b.position)<=maxf(SEARCH_RADIUS,_gap(a,b)+28.))
 
 static func _oni_palms_level(a:Hero,b:Hero)->bool:
-	var ay:=ONI_PALM_RISE*a.body_size+a.motion.elevation
-	var by:=ONI_PALM_RISE*b.body_size+b.motion.elevation
-	return absf(ay-by)<=maxf(.5,ONI_PALM_HALF_HEIGHT*(a.body_size+b.body_size)-2.)
+	var ay:=ONI_PALM_RISE*Bank.stature("oni")*a.body_size+a.motion.elevation
+	var by:=ONI_PALM_RISE*Bank.stature("oni")*b.body_size+b.motion.elevation
+	return absf(ay-by)<=maxf(.5,ONI_PALM_HALF_HEIGHT*Bank.stature("oni")*(a.body_size+b.body_size)-2.)
 
 static func _horizontal(kind:String)->bool:
 	return kind in ["leya","toffi","miya","oni","ori","yuki"]

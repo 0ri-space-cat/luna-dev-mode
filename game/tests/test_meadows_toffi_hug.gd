@@ -41,7 +41,7 @@ func assert_hug(a:String,b:String,expected_high:String)->bool:
 	assert(art(high)._sprite.texture.resource_path.ends_with("/encounter/hug_high.webp") and art(low)._sprite.texture.resource_path.ends_with("/encounter/hug_low.webp"))
 	assert(art(a)._sprite.flip_h!=art(b)._sprite.flip_h and body(a).meeting_face.dot(body(b).meeting_face)<-.99)
 	assert(art(a).registered_foot().distance_to(Vector2(0,-body(a).motion.elevation))<.01 and art(b).registered_foot().distance_to(Vector2(0,-body(b).motion.elevation))<.01)
-	assert(absf(body(a).position.distance_to(body(b).position)-27.*(body(a).body_size+body(b).body_size))<5.)
+	assert(absf(body(a).position.distance_to(body(b).position)-27.*Pairs.Bank.stature("toffi")*(body(a).body_size+body(b).body_size))<5.)
 	# Near paws reach the physical partner's torso at this registered canvas,
 	# not empty space at a fabricated shared position.
 	assert(absf(paw_x(high,true)-body(low).global_position.x)<20.*body(low).body_size,str([paw_x(high,true),body(low).position]))

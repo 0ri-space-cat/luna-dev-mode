@@ -15,7 +15,7 @@ func mount(body:Node,key:String,shadow:Sprite2D)->bool:
 	_body=body
 	_previous=body.global_position
 	_shadow=shadow
-	_shadow_base=shadow.scale
+	_shadow_base=shadow.scale*Bank.stature(key)
 	return configure(key)
 
 # The editor owns only a visual draft. Reproject the currently registered

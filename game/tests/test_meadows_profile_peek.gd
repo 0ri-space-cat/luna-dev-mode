@@ -35,11 +35,12 @@ func check_pin(cel:Dictionary,name:String,actual:Vector2,mirrored:bool):
 func near_peek(side:float)->bool:
 	# Character art has its own reach, so deliberately find the actual
 	# authored near contour rather than hardcode Luna's body offset.
-	for dx in range(40,121,3):
-		if not place(Vector2(5250.-float(dx)*side,420)):continue
-		await frames(.035)
-		var candidate:Dictionary=w.rift.head_dip_candidate()
-		if not candidate.is_empty() and candidate.side==side:return true
+	for dy:float in [0.,8.,-8.,16.,-16.]:
+		for dx in range(40,121,3):
+			if not place(Vector2(5250.-float(dx)*side,420.+dy)):continue
+			await frames(.035)
+			var candidate:Dictionary=w.rift.head_dip_candidate()
+			if not candidate.is_empty() and candidate.side==side:return true
 	return false
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
@@ -67,7 +68,7 @@ func _test():
 		assert(cells.size()==4 and v.configure(hero_key))
 		for side in [1.,-1.]:
 			await frames(.4)
-			assert(await near_peek(side),"authored palm/head reach")
+			assert(await near_peek(side),str(["authored palm/head reach",hero_key,side]))
 			var planted:=Vector2.INF
 			interact()
 			assert(w.rift.dip_busy() and not w.rift.contaminated(id))

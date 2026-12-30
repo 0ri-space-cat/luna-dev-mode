@@ -2,6 +2,7 @@ extends RefCounted
 ## Physical, non-damaging rejection of a forbidden wand edit. Miya's authored
 ## palm meets Luna's actual anatomical grip, not a cursor or dummy hitbox.
 const Hero=preload("res://scripts/meadows/meadow_named_hero_body.gd")
+const Bank=preload("res://scripts/meadows/meadow_hero_pose_bank.gd")
 const PALM:=Vector2(105.,-197.)*.50228311 # underside of palm (325,258), pivot (220,455)
 const MAX_APPROACH:=112.
 const CONTACT_EPS:=6.
@@ -27,7 +28,7 @@ static func _grip(w:Node)->Vector2:
 
 static func _palm_local(b:Hero,side:int)->Vector2:
 	var size:float=b.body_size
-	return Vector2(PALM.x*side,PALM.y*b.visual_squeeze_ratio(size))*size-Vector2(0.,b.motion.elevation)
+	return Vector2(PALM.x*side,PALM.y*b.visual_squeeze_ratio(size))*size*Bank.stature("miya")-Vector2(0.,b.motion.elevation)
 
 static func palm_world(b:Hero,side:int)->Vector2:return b.position+_palm_local(b,side)
 

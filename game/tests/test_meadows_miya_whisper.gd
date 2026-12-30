@@ -53,7 +53,7 @@ func observe(a:String,b:String,seen:Dictionary)->bool:
 	if not pb.is_empty():seen[b][pb]=true
 	if pa=="nod" and pb=="nod":seen["both_nod"]=true
 	return art(a).registered_foot().distance_to(Vector2(0,-first.motion.elevation))<.01 and art(b).registered_foot().distance_to(Vector2(0,-second.motion.elevation))<.01 \
-		and absf(first.position.distance_to(second.position)-80.)<8. and art(a)._sprite.flip_h!=art(b)._sprite.flip_h
+		and absf(first.position.distance_to(second.position)-80.*Pairs.Bank.stature("miya"))<8. and art(a)._sprite.flip_h!=art(b)._sprite.flip_h
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz

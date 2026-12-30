@@ -184,7 +184,7 @@ func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:
 		var planar_step:=distance if directed and distance>.002 and distance<=limit and actual_delta.dot(voluntary_intent)>0. else 0.
 		var depth_step:=absf(vertical) if absf(vertical)>.002 and absf(vertical)<=limit and vertical*vertical_intent>0. else 0.
 		var stroke:=Vector2(planar_step,depth_step).length()
-		if visual_dt!=0. and stroke>0.:gait_distance=fposmod(gait_distance+stroke/maxf(body_size,.05),float(_hero.stride_world))
+		if visual_dt!=0. and stroke>0.:gait_distance=fposmod(gait_distance+stroke/maxf(body_size*Bank.stature(hero_key),.05),float(_hero.stride_world))
 		_state_is_swim=true
 		return _present_registered_swim(elevation,body_size,squeeze)
 	if _state_is_swim:gait_distance=0.
@@ -214,7 +214,7 @@ func step(actual_delta:Vector2,voluntary_intent:Vector2,grounded:bool,elevation:
 	if _state_is_run!=running:gait_distance=0.
 	if moving:
 		var stride:=float(_hero.stride_world)*(_run_stride_factor if running else 1.)
-		gait_distance=fposmod(gait_distance+distance/maxf(body_size,.05),stride)
+		gait_distance=fposmod(gait_distance+distance/maxf(body_size*Bank.stature(hero_key),.05),stride)
 	elif _state_is_walk:
 		gait_distance=0.
 	_state_is_walk=moving
@@ -326,7 +326,8 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 		return false
 	var anchor:=Vector2(frame.pivot[0],frame.pivot[1])
 	if mirrored:anchor.x=rect.size.x-anchor.x
-	var unit:float=frame.unit*body_size
+	var base_unit:=Bank.world_unit(hero_key,float(frame.unit))
+	var unit:float=base_unit*body_size
 	var scale_xy:=Vector2(unit,unit*squeeze)
 	_sprite.texture=tex
 	_sprite.z_index=0
@@ -343,7 +344,7 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 	_sprite.position=-anchor*scale_xy-Vector2(0.,elevation)
 	_sprite.show()
 	active_cel=slot
-	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"base_unit":float(frame.unit),"mirror":mirrored,"walking":walking}
+	_last_displayed={"file":frame.file,"rect":rect,"original_anchor":Vector2(frame.pivot[0],frame.pivot[1]),"anchor":anchor,"unit":unit,"base_unit":base_unit,"mirror":mirrored,"walking":walking}
 	_apply_lens_overlay(frame.file,rect)
 	if frame.get("grip") is Array:
 		var grip:=Vector2(frame.grip[0],frame.grip[1])
