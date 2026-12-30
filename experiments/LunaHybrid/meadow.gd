@@ -1,5 +1,5 @@
 extends Node3D
-const Stage=preload("res://world/painted_stage.gd")
+const Stage=preload("res://world/sculpted_stage.gd")
 const LunaModel=preload("res://luna/luna.gd")
 const SHADOW=preload("res://world/shadow.gdshader")
 const START_PIXEL:=Vector2(638,515)
@@ -45,7 +45,7 @@ func _ready():
 	add_child(camera)
 	camera.current=true
 	stage=Stage.new()
-	stage.name="PaintedWorld"
+	stage.name="SculptedWorld"
 	add_child(stage)
 	stage.setup(camera)
 	player=CharacterBody3D.new()
@@ -146,6 +146,7 @@ func _physics_process(dt:float):
 	var active:=input.length_squared()>.001
 	sprint=move_toward(sprint,1. if active and Input.is_action_pressed("sprint") else 0.,dt*5.5)
 	var speed:=lerpf(WALK,RUN,sprint)
+	if stage.in_water(player.position):speed*=.58
 	var planar:=Vector2(player.velocity.x,player.velocity.z).move_toward(input*speed,dt*(ACCEL if active else STOP))
 	player.velocity.x=planar.x
 	player.velocity.z=planar.y
@@ -156,7 +157,7 @@ func _physics_process(dt:float):
 	jump_queued=false
 	var prev:=player.position
 	player.move_and_slide()
-	if player.position.y<-2.:
+	if player.position.y<-3.:
 		reset_player()
 		return
 	var real_velocity:Vector3=(player.position-prev)/maxf(.001,dt)
@@ -190,8 +191,7 @@ func _physics_process(dt:float):
 	_update_camera(dt)
 
 func _update_camera(dt:float):
-	# Orthographic dolly within the painted field: neither changes the
-	# projection angle nor reveals the back of a decorative matte.
+	# Framing uses the spatial stage bounds, not a cropped backdrop.
 	camera_ratio=move_toward(camera_ratio,view_ratio,dt*.72)
 	var centre:=player.position+Vector3.UP*.85
 	var ref:=Vector2(centre.x,centre.z*Stage.S-(centre.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT

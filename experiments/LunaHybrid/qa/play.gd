@@ -1,7 +1,7 @@
 extends SceneTree
 # Run the real Meadow entry point, not a bespoke render fixture.
 const Meadow=preload("res://meadow.tscn")
-const Stage=preload("res://world/painted_stage.gd")
+const Stage=preload("res://world/sculpted_stage.gd")
 var w:Node
 var hz:=60
 var proof:=""
@@ -35,7 +35,7 @@ func _test():
 	assert(source.distance_to(Stage.VIEW*.5)<1.5,str(source))
 	assert(w.stage.collision_bodies.size()>=7 and w.stage.foreground.size()==4)
 	await shot("00-meadow")
-	# Show the actual art projection without the hero for visual comparison.
+	# Show the actual spatial art without the hero for visual comparison.
 	w.player.visible=false;w.shadow.visible=false
 	w.set_physics_process(false)
 	await shot("00b-paint")
@@ -135,5 +135,5 @@ func _test():
 	await tick(hz)
 	assert(absf(w.camera_ratio-1.)<.01 and w.camera_pan.length()<.50)
 	await shot("camera-return")
-	print("PASS HYBRID: 8 directions, real CharacterBody3D floor/wall, jump height ",top-initial.y,"; cliff contacts ",contacts,"; landed on real elevated platform; geometry and capsule scale; masked fabric recolor; reversible dolly; animated source atlas; ",hz," Hz")
+	print("PASS HYBRID: 8 directions, real CharacterBody3D floor/wall, jump height ",top-initial.y,"; cliff contacts ",contacts,"; landed on real elevated platform; geometry and capsule scale; masked fabric recolor; reversible dolly; animated spatial water; ",hz," Hz")
 	quit()

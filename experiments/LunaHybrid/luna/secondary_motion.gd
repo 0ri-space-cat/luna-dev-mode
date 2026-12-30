@@ -67,13 +67,10 @@ func update(dt:float,velocity:Vector3,amount:float,run:float,phase:float,time:fl
 	var wind_local:=body_basis.inverse()*wind_world
 	var idle_wind:=Vector3(.22*wind_local.z,.046*sin(time*1.65),-.22*wind_local.x)*(1.-.35*amount)
 	var breeze:=sin(time*1.65)*.025+sin(time*2.7+.3)*.012
-	# Root hat follows the skull with just a small elastic shift. Curl
-	# and hanging pom have visibly more delay and amplitude.
-	var hat_root:=Vector3(
-		clampf(.013*local_velocity.z+.0025*last_accel.z,-.055,.055)+.018*stride,
-		-.018*last_turn,
-		-.004*last_accel.x+.018*side)
-	_spring("HatRoot",hat_root,dt,4.2,.82,Vector3(.075,.10,.08))
+	# The brim and band must never lift off the scalp during a fast
+	# reversal. Keep the fitted root rigidly seated on the head; only
+	# the free crown/curl and pom retain their spring motion.
+	_spring("HatRoot",Vector3.ZERO,dt,4.2,.82,Vector3.ZERO)
 	var upper:=Vector3(
 		.036*local_velocity.z+.009*last_accel.z-.011*last_accel.y+.047*stride+breeze,
 		-.038*last_turn,
