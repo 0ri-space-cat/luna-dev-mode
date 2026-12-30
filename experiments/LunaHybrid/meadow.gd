@@ -1,15 +1,18 @@
 extends Node3D
-const Stage=preload("res://world/sculpted_stage.gd")
+const Stage=preload("res://world/hybrid_stage.gd")
+const Playtest=preload("res://mechanics/playtest_mechanics.gd")
+const BASE_SCALE:=.70
 const LunaModel=preload("res://luna/luna.gd")
 const SHADOW=preload("res://world/shadow.gdshader")
 const START_PIXEL:=Vector2(638,515)
-const WALK:=1.75
-const RUN:=3.35
+const WALK:=1.25
+const RUN:=2.45
 const GRAVITY:=19.0
-const JUMP:=6.65
+const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
 var stage:Node3D
+var gameplay:Node3D
 var camera:Camera3D
 var player:CharacterBody3D
 var girl:Node3D
@@ -28,8 +31,8 @@ var steps:=0
 var reset_count:=0
 var physical_size:=1.0
 var collider:CollisionShape3D
-var view_ratio:=1.0
-var camera_ratio:=1.0
+var view_ratio:=.86
+var camera_ratio:=.86
 var camera_pan:=Vector2.ZERO
 
 func _ready():
@@ -37,7 +40,7 @@ func _ready():
 	camera=Camera3D.new()
 	camera.name="ReferenceCamera"
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-	camera.size=Stage.HEIGHT
+	camera.size=Stage.HEIGHT*camera_ratio
 	camera.rotation=Vector3(-Stage.PITCH,0,0)
 	camera.position=Stage.FOCUS+camera.basis.z*Stage.DISTANCE
 	camera.near=.1
@@ -45,13 +48,13 @@ func _ready():
 	add_child(camera)
 	camera.current=true
 	stage=Stage.new()
-	stage.name="SculptedWorld"
+	stage.name="HybridWorld"
 	add_child(stage)
 	stage.setup(camera)
 	player=CharacterBody3D.new()
 	player.name="LunaBody"
 	player.collision_layer=2
-	player.collision_mask=1
+	player.collision_mask=1|4|8
 	player.floor_snap_length=.15
 	player.floor_max_angle=deg_to_rad(52.)
 	player.safe_margin=.025
@@ -59,14 +62,14 @@ func _ready():
 	collider=CollisionShape3D.new()
 	collider.name="PhysicalBody"
 	var capsule:=CapsuleShape3D.new()
-	capsule.radius=.21
-	capsule.height=1.42
+	capsule.radius=.21*BASE_SCALE/1.05
+	capsule.height=1.42*BASE_SCALE/1.05
 	collider.shape=capsule
-	collider.position.y=.71
+	collider.position.y=capsule.height*.5
 	player.add_child(collider)
 	girl=LunaModel.new()
 	girl.name="Luna"
-	girl.scale=Vector3.ONE*1.05
+	girl.scale=Vector3.ONE*BASE_SCALE
 	player.add_child(girl)
 	girl.rotation.y=.35
 	shadow_mat=ShaderMaterial.new()
@@ -74,19 +77,22 @@ func _ready():
 	shadow=MeshInstance3D.new()
 	shadow.name="ContactShadow"
 	var q:=PlaneMesh.new()
-	q.size=Vector2(1.05,.82)
+	q.size=Vector2(1.05,.82)*BASE_SCALE/1.05
 	shadow.mesh=q
 	shadow.material_override=shadow_mat
 	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shadow)
 	start_pos=Stage.ground_point(START_PIXEL)+Vector3.UP*.10
 	reset_player()
+	gameplay=Playtest.new()
+	add_child(gameplay)
+	gameplay.setup(self)
 
 func _setup_actions():
 	var bindings:Dictionary={
 		"walk_left":[KEY_A,KEY_LEFT],"walk_right":[KEY_D,KEY_RIGHT],
 		"walk_forward":[KEY_W,KEY_UP],"walk_back":[KEY_S,KEY_DOWN],
-		"sprint":[KEY_SHIFT],"jump":[KEY_SPACE],"reset_meadow":[KEY_R],
+		"sprint":[KEY_Z,KEY_META],"jump":[KEY_SPACE],"reset_meadow":[KEY_R],
 		"camera_wide":[KEY_1],"camera_close":[KEY_2]
 	}
 	for a:String in bindings:
@@ -98,12 +104,22 @@ func _setup_actions():
 
 func set_body_size(value:float)->bool:
 	if not is_finite(value) or value<.55 or value>1.55:return false
+	# A physical growth operation must fit its actual new collision.
+	var candidate:=CapsuleShape3D.new()
+	candidate.radius=.21*value*BASE_SCALE/1.05
+	candidate.height=1.42*value*BASE_SCALE/1.05
+	var q:=PhysicsShapeQueryParameters3D.new()
+	q.shape=candidate
+	q.transform=Transform3D(Basis.IDENTITY,player.global_position+Vector3.UP*(candidate.height*.5+.053))
+	q.collision_mask=1|4|8
+	q.exclude=[player.get_rid()]
+	if value>physical_size and not player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return false
 	physical_size=value
-	girl.scale=Vector3.ONE*(1.05*value)
+	girl.scale=Vector3.ONE*(BASE_SCALE*value)
 	var capsule:=collider.shape as CapsuleShape3D
-	capsule.radius=.21*value
-	capsule.height=1.42*value
-	collider.position.y=.71*value
+	capsule.radius=.21*value*BASE_SCALE/1.05
+	capsule.height=1.42*value*BASE_SCALE/1.05
+	collider.position.y=capsule.height*.5
 	girl.reset_motion()
 	return true
 
@@ -131,21 +147,29 @@ func reset_visual_motion():
 	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
+	if is_instance_valid(gameplay) and gameplay.modal():return
 	if e.is_action_pressed("jump") and not e.is_echo():jump_queued=true
 	if e.is_action_pressed("reset_meadow") and not e.is_echo():reset_player()
-	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=1.0
+	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=.86
 	if e.is_action_pressed("camera_close") and not e.is_echo():view_ratio=.72
+	if e.keycode==KEY_F8 and e.pressed and not e.echo:stage.set_underlayer(not stage.underlayer_visible)
+
+func _unhandled_input(e:InputEvent):
+	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()
 
 func _physics_process(dt:float):
 	if not is_instance_valid(player):return
 	steps+=1
 	clock+=dt
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
+	if is_instance_valid(gameplay):input=gameplay.input_direction(input)
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001
-	sprint=move_toward(sprint,1. if active and Input.is_action_pressed("sprint") else 0.,dt*5.5)
-	var speed:=lerpf(WALK,RUN,sprint)
+	var wants_run:bool=Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run)
+	sprint=move_toward(sprint,1. if active and wants_run else 0.,dt*5.5)
+	var base_speed:float=gameplay.luna_speed if is_instance_valid(gameplay) else WALK
+	var speed:=lerpf(base_speed,base_speed*(RUN/WALK),sprint)
 	if stage.in_water(player.position):speed*=.58
 	var planar:=Vector2(player.velocity.x,player.velocity.z).move_toward(input*speed,dt*(ACCEL if active else STOP))
 	player.velocity.x=planar.x
@@ -153,7 +177,11 @@ func _physics_process(dt:float):
 	if player.is_on_floor():
 		player.velocity.y=0.
 		if jump_queued:player.velocity.y=JUMP
-	else:player.velocity.y-=GRAVITY*dt
+	else:
+		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.
+		player.velocity.y-=GRAVITY*g*dt
+		# Hybrid presentation does not support a character leaving the image's physical layer.
+		if player.position.y>1.16 and player.velocity.y>0.:player.velocity.y=0.
 	jump_queued=false
 	var prev:=player.position
 	player.move_and_slide()
@@ -175,6 +203,9 @@ func _physics_process(dt:float):
 	air=move_toward(air,0. if player.is_on_floor() else 1.,dt*11.)
 	var rising:=clampf(player.velocity.y/JUMP,-1.,1.)
 	girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
+	if is_instance_valid(gameplay):
+		gameplay.pose_tool(dt)
+		gameplay.tick(dt)
 	var ray:=PhysicsRayQueryParameters3D.create(player.position+Vector3.UP*.21,player.position-Vector3.UP*6.,1)
 	ray.exclude=[player.get_rid()]
 	var contact:=get_world_3d().direct_space_state.intersect_ray(ray)
@@ -187,6 +218,7 @@ func _physics_process(dt:float):
 		shadow.scale=Vector3.ONE*physical_size*(1.+.26*altitude)
 		shadow_mat.set_shader_parameter("height",altitude)
 	else:shadow.visible=false
+	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
 	stage.animate(clock)
 	_update_camera(dt)
 
@@ -202,7 +234,7 @@ func _update_camera(dt:float):
 	# The normal wide composition stays still. At a real elevated ledge
 	# or a jump near an edge, frame the entire body using the approved
 	# camera reserve. The close camera follows within the same bounds.
-	var room:=Vector2(90.,245.)*physical_size
+	var room:=Vector2(72.,190.)*physical_size
 	var need_low:=Vector2(foot.x+room.x-half.x,foot.y+25.-half.y)
 	var need_high:=Vector2(foot.x-room.x+half.x,foot.y-room.y+half.y)
 	var desired:=Vector2.ZERO.lerp(ref,(1.-smoothstep(.72,1.,camera_ratio)))

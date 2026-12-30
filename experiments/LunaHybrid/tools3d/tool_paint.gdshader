@@ -1,0 +1,14 @@
+shader_type spatial;
+render_mode unshaded, cull_back, fog_disabled;
+uniform vec4 ink : source_color = vec4(.8,.5,.75,1.);
+uniform vec4 tint : source_color = vec4(1.);
+uniform float recolor_strength = 0.0;
+varying vec3 world_n;
+void vertex(){ world_n=MODEL_NORMAL_MATRIX*NORMAL; }
+void fragment(){
+ vec3 base=mix(ink.rgb, ink.rgb*tint.rgb,recolor_strength);
+ float d=dot(normalize(world_n),normalize(vec3(-.52,.78,.43)));
+ vec3 shade=mix(base*vec3(.69,.60,.77)+vec3(.012,.006,.02),base,smoothstep(-.22,-.01,d));
+ shade=mix(shade,base*vec3(1.05,1.04,1.06)+vec3(.008,.003,.008),smoothstep(.48,.67,d));
+ ALBEDO=shade;
+}

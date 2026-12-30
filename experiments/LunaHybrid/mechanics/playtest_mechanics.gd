@@ -1,0 +1,542 @@
+extends Node3D
+## Explicit 3D adapters for the approved F6 UI. Presentation comes from
+## HybridHUD (original source), fox state from the real shared EntityRecord,
+## all gameplay targeting and contacts from 3D physics queries.
+const FoxBody=preload("res://mechanics/fox_body.gd")
+const Rain=preload("res://mechanics/color_rain.gd")
+const FX=preload("res://mechanics/spatial_fx.gd")
+const Tools=preload("res://tools3d/held_tools.gd")
+const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
+const PAINT_COLORS:=["#e2647b","#e99b69","#eac866","#a3c963","#69c183","#61c5b7","#8dbfff","#718ee2","#ac83e4","#e18fc5","#e2647b"]
+const GRAVITY_STRENGTHS:=[1.,.5,.25,1.5,0.,5.]
+const SPELL_COST={0:10.,1:8.,2:12.,3:6.,12:8.}
+const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,12:.55}
+const STREAM_COST={0:21.,1:18.,2:24.,3:16.,12:18.}
+const REACH:=3.1
+const SPELL_REACH:=4.0
+const BODY_MASK:=1|4|8
+const PICK_MASK:=1|4
+var world:Node3D
+var hud:CanvasLayer
+var foxes:Dictionary={}
+var serial:=0
+var active_tool:="wand"
+var spell:=0
+var mana:=100.
+var health:=100.
+var stamina:=100.
+var gravity_index:=0
+var gravity_groups:Dictionary={"AFFECTS_LUNA":true,"AFFECTS_CREATURES":true,"AFFECTS_OBJECTS":true}
+var luna_gravity:=1.
+var luna_speed:=1.25
+var mouse_pos:=Vector2.ZERO
+var click_goal:=Vector3.INF
+var click_run:=false
+var last_click:=Vector3.INF
+var last_click_time:=-10.
+var cast_button:=false
+var cast_age:=0.
+var magic_held:=false
+var pending_spell:=-1
+var pending_delay:=0.
+var pending_aim:=Vector3.INF
+var cast_channel:=false
+var channel_pulse:=0.
+var cooldowns:Dictionary={}
+var projectiles:Array[Dictionary]=[]
+var channel_fx:Node3D
+var pull_target:RigidBody3D
+var pull_held:=false
+var pull_fx:Node3D
+var held_mesh:Node3D
+var held_name:=""
+var tool_show:=0.
+var tool_blend:=0.
+var tool_aim:=Vector3.FORWARD
+var capsule:RigidBody3D
+var capsule_flight:Dictionary={}
+var physics_clock:=0.
+var capsule_node:Node3D
+var remote_target:=""
+var last_spell_contact:=""
+var releases:=0
+var rejected_edits:=0
+var eye_hold:=false
+var fx_nodes:Array[Node3D]=[]
+func setup(owner:Node3D):
+	world=owner
+	name="SpatialMechanics"
+	var source:=load("res://ui/hybrid_hud.gd")
+	if source!=null:
+		hud=source.new()
+		world.add_child(hud)
+		hud.tool_selected.connect(select_tool)
+		hud.spell_selected.connect(select_spell)
+		hud.hack_commit.connect(apply_hack)
+		hud.hack_copy.connect(copy_entity)
+		hud.hack_delete.connect(delete_entity)
+		hud.remote_action.connect(remote_action)
+		hud.compass_changed.connect(set_gravity_index)
+		hud.hud_action.connect(handle_hud_action)
+		hud.set_spell_slots([0,1,2,3])
+	else:push_error("HybridHUD not installed")
+	# Place the fox beside, not underneath, Luna, on real playable ground.
+	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
+func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue:float=-1.)->RigidBody3D:
+	var base:=floor_point(at)
+	if not base.is_finite():return null
+	serial+=1
+	var id:="MEADOWS_FOX" if serial==1 else "MEADOWS_FOX_%d"%serial
+	var body:=FoxBody.new()
+	body.name=id
+	body.setup(id,world.player,params)
+	add_child(body)
+	body.global_position=base+Vector3.UP*.08
+	if not body.can_place(body.global_position,body.size_current):
+		body.queue_free()
+		return null
+	body.paint_color=paint;body.remote_hue=hue
+	if hue>=0.:body.model.set_fur_color(paint)
+	foxes[id]=body
+	return body
+func floor_point(at:Vector3)->Vector3:
+	# Bounded real stage only, never pick the original artwork plane.
+	if not at.is_finite():return Vector3.INF
+	var p:Vector3=at
+	p.y=world.stage.height_at(Vector2(p.x,p.z),-4.)
+	if p.y< -3. or not world.stage.is_walkable(p):return Vector3.INF
+	return p
+func select_tool(id:String):
+	if id not in ["wand","remote","gravity-gun","compass","tamagotchi"]:return
+	active_tool=id
+	cancel_pointer()
+	if is_instance_valid(hud):hud.select_tool(id)
+func select_spell(id:int):
+	if id not in [0,1,2,3,12]:return
+	spell=id
+	if is_instance_valid(hud):hud.set_spell(id)
+func set_gravity_index(idx:int):
+	gravity_index=clampi(idx,0,GRAVITY_STRENGTHS.size()-1)
+	if is_instance_valid(hud):hud.set_gravity_index(gravity_index)
+	show_tool(world.player.global_position+world.girl.global_basis.z)
+func gravity_for(group:String)->float:
+	return float(GRAVITY_STRENGTHS[gravity_index]) if gravity_groups.get(group,true) else 1.
+func modal()->bool:return is_instance_valid(hud) and hud.is_modal_open()
+func cursor_ray(screen:Vector2,mask:int=PICK_MASK)->Dictionary:
+	if not screen.is_finite():return {}
+	var p:Vector3=world.camera.project_ray_origin(screen)
+	var direction:Vector3=world.camera.project_ray_normal(screen)
+	var req:=PhysicsRayQueryParameters3D.create(p,p+direction*70.,mask)
+	req.exclude=[world.player.get_rid()]
+	return world.get_world_3d().direct_space_state.intersect_ray(req)
+func aim_point(screen:Vector2)->Vector3:
+	var hit:=cursor_ray(screen)
+	if not hit.is_empty():return hit.position
+	var ray:Vector3=world.camera.project_ray_normal(screen)
+	var origin:Vector3=world.camera.project_ray_origin(screen)
+	if absf(ray.y)<.001:return origin+ray*10.
+	var dist:=maxf(0.,-origin.y/ray.y)
+	return origin+ray*dist
+func target_fox(screen:Vector2)->RigidBody3D:
+	var hit:=cursor_ray(screen)
+	if not hit.is_empty() and hit.collider is FoxBody and not hit.collider.stored:
+		var body:RigidBody3D=hit.collider
+		if _near(body):return body
+	return null
+func _near(body:Node3D)->bool:
+	if not is_instance_valid(body) or body.stored or body.global_position.distance_to(world.player.global_position)>REACH*1.35:return false
+	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position+Vector3.UP*.40,1|8)
+	q.exclude=[world.player.get_rid()]
+	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+func open_hack(body:RigidBody3D):
+	if not _near(body) or not is_instance_valid(hud):return
+	click_goal=Vector3.INF
+	show_tool(body.global_position+Vector3.UP*.45)
+	hud.show_hack(body.entity_id,body.target_schema(),world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
+func _luna_spec()->Dictionary:
+	var params:=Params.new()
+	var fields:Array[Dictionary]=[]
+	for k:String in ["size","speed","gravity_scale"]:
+		var f:Dictionary=params.get_spec("player",k)
+		f["value"]={"size":world.physical_size,"speed":luna_speed,"gravity_scale":luna_gravity}[k]
+		if k=="size":f["min"]=.55;f["max"]=1.55
+		fields.append(f)
+	return {"title":"Луна","tabs":{"Физика":fields},"can_copy":false,"can_delete":false}
+func _compass_spec()->Dictionary:
+	var fields:Array[Dictionary]=[]
+	for k:String in gravity_groups:
+		fields.append({"id":k,"label":k,"caption_ru":{"AFFECTS_LUNA":"Влияет на Луну","AFFECTS_CREATURES":"Влияет на существ","AFFECTS_OBJECTS":"Влияет на предметы"}[k],"kind":"bool","value":gravity_groups[k]})
+	return {"title":"Гравитационный компас","tabs":{"Физика":fields}}
+func apply_hack(id:String,values:Dictionary):
+	if id=="LUNA":
+		# The experimental self-hack is deliberately physical only.
+		var validated:Dictionary={}
+		var p:=Params.new()
+		for key:String in values:
+			var k:=Params.storage_id(key)
+			if k not in ["size","speed","gravity_scale"]:return
+			var c:Dictionary=p.normalize("player",k,values[key])
+			if not c.get("ok",false):return
+			if k=="size" and (float(c.value)<.55 or float(c.value)>1.55):return
+			validated[k]=c.value
+		if validated.has("size"):
+			if not world.set_body_size(float(validated.size)):return
+		if validated.has("speed"):luna_speed=float(validated.speed)
+		if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
+		hud.close_hack();return
+	if id=="GRAVITY_COMPASS":
+		for key:String in values:
+			if not gravity_groups.has(key) or not values[key] is bool:return
+		gravity_groups.merge(values,true);hud.close_hack();return
+	var body:RigidBody3D=foxes.get(id)
+	if not _near(body) or not body.apply_changes(values):
+		rejected_edits+=1
+		if is_instance_valid(hud.editor):hud.editor.validation_error="Недостаточно места или недопустимое значение."
+		return
+	hud.close_hack()
+	show_tool(body.global_position+Vector3.UP*.40)
+func copy_entity(id:String):
+	var b:RigidBody3D=foxes.get(id)
+	if not _near(b):return
+	for i in 10:
+		var a:=float(i)*TAU/10.
+		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
+		var new_body:=spawn_fox(target,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue)
+		if is_instance_valid(new_body):
+			new_body.hp=b.hp;hud.close_hack();return
+func delete_entity(id:String):
+	var b:RigidBody3D=foxes.get(id)
+	if not _near(b):return
+	if capsule==b:return
+	if pull_target==b:release_pull()
+	foxes.erase(id);b.queue_free();hud.close_hack()
+func handle_hud_action(action:String):
+	if action=="PORTRAIT" and active_tool=="wand":
+		click_goal=Vector3.INF
+		hud.show_hack("LUNA",_luna_spec(),world.camera.unproject_position(world.player.global_position+Vector3.UP*.8))
+func open_remote(body:RigidBody3D):
+	if not _near(body):return
+	remote_target=body.entity_id
+	click_goal=Vector3.INF
+	show_tool(body.global_position+Vector3.UP*.4)
+	hud.show_remote(body.entity_id,"Лиса",null,null,body.remote_hue)
+func remote_action(action:String,payload:Dictionary):
+	if action=="appearance_applied":
+		var body:RigidBody3D=foxes.get(str(payload.get("entity_id","")))
+		if not _near(body):return
+		var hue:=clampf(float(payload.get("hue",-1.)),-1.,1.)
+		var target:=FoxBody.COLOR_ORIGINAL
+		if hue>=0.:
+			var p:=hue*10.;var i:=mini(9,floori(p))
+			target=Color(PAINT_COLORS[i]).lerp(Color(PAINT_COLORS[i+1]),p-i)
+		body.begin_recolor(target,hue)
+		var rain:=Rain.new(body);add_child(rain)
+	elif action=="spawn_selected":
+		var id:=str(payload.get("id","")).to_lower()
+		if id=="fox":
+			for i in 12:
+				var dir:Vector3=world.girl.global_basis.z.rotated(Vector3.UP,TAU*float(i)/12.)
+				var p:Vector3=world.player.global_position+dir*1.2
+				if is_instance_valid(spawn_fox(p)):
+					hud.close_remote();break
+func release_pull():
+	if is_instance_valid(pull_target):pull_target.held=false
+	pull_target=null;pull_held=false
+	if is_instance_valid(pull_fx):pull_fx.queue_free()
+	pull_fx=null
+func start_pull(body:RigidBody3D):
+	if not _near(body):return
+	release_pull()
+	pull_target=body;pull_held=true;body.held=true
+	click_goal=Vector3.INF
+	show_tool(body.global_position+Vector3.UP*.4)
+func repel(body:RigidBody3D):
+	if not _near(body):return
+	var dir:Vector3=(body.global_position-world.player.global_position).normalized()
+	body.apply_central_impulse(dir*2.6+Vector3.UP*.45)
+	show_tool(body.global_position+Vector3.UP*.4)
+func start_capsule(screen:Vector2):
+	if not capsule_flight.is_empty():return
+	var occupied:bool=is_instance_valid(capsule) and capsule.stored
+	var body:RigidBody3D=capsule if occupied else target_fox(screen)
+	if not is_instance_valid(body) or (not occupied and (not _near(body) or not bool(body.get_parameter("alive")))):return
+	var aim:=aim_point(screen)
+	var landing:=floor_point(aim)
+	if occupied and (not landing.is_finite() or not body.can_place(landing,body.size_current) or landing.distance_to(world.player.global_position)>REACH*1.45):return
+	var start:Vector3=world.player.global_position+Vector3.UP*.65
+	capsule_flight={"body":body,"release":occupied,"start":start,"end":landing if occupied else body.global_position+Vector3.UP*.40,"age":0.}
+	capsule_node=Tools.make("pokeball")
+	if not is_instance_valid(capsule_node):capsule_flight.clear();return
+	add_child(capsule_node)
+	capsule_node.global_position=start
+	click_goal=Vector3.INF
+	show_tool(capsule_flight.end)
+func _tick_capsule(dt:float):
+	if capsule_flight.is_empty():return
+	var b:RigidBody3D=capsule_flight.body
+	if not is_instance_valid(b):_cancel_ball();return
+	capsule_flight.age+=dt
+	var u:=clampf(float(capsule_flight.age)/.42,0.,1.)
+	var dest:Vector3=capsule_flight.end if capsule_flight.release else b.global_position+Vector3.UP*.40*b.size_current
+	if is_instance_valid(capsule_node):
+		capsule_node.global_position=(capsule_flight.start as Vector3).lerp(dest,u)+Vector3.UP*(.40*sin(u*PI))
+		capsule_node.rotate_y(dt*8.)
+	if u<1.:return
+	if capsule_flight.release:
+		if b.release_at(dest):capsule=null
+	else:
+		if _near(b) and bool(b.get_parameter("alive")):release_pull();b.capture();capsule=b
+	var e:=FX.new();add_child(e);e.burst(12,dest)
+	_cancel_ball()
+	hud.set_ball_occupied(is_instance_valid(capsule))
+func _cancel_ball():
+	capsule_flight.clear()
+	if is_instance_valid(capsule_node):capsule_node.queue_free()
+	capsule_node=null
+func show_tool(aim:Vector3):
+	tool_aim=aim
+	tool_show=.34
+func begin_spell():
+	if pending_spell>=0 or spell not in SPELL_COST or float(cooldowns.get(spell,0.))>0. or mana<float(SPELL_COST[spell]):return
+	cast_button=true;cast_age=0.;cast_channel=false;channel_pulse=0.
+	click_goal=Vector3.INF
+	show_tool(aim_point(mouse_pos))
+func finish_spell():
+	if not cast_button:return
+	cast_button=false
+	if cast_channel:
+		cooldowns[spell]=SPELL_COOLDOWN[spell]
+		cast_channel=false
+		if is_instance_valid(channel_fx):channel_fx.queue_free()
+		channel_fx=null
+	elif cast_age<.24:
+		pending_spell=spell
+		pending_delay=.085
+		pending_aim=aim_point(mouse_pos)
+		show_tool(pending_aim)
+func _muzzle(aim:Vector3)->Vector3:
+	if is_instance_valid(held_mesh) and held_mesh.visible:
+		return held_mesh.to_global(Vector3(.519,.855,0.)*.56) if active_tool=="wand" else held_mesh.to_global(Vector3(0.,0.,.20))
+	var pos:Vector3=world.player.global_position+Vector3.UP*(.65*world.physical_size)
+	var dir:=pos.direction_to(aim)
+	return pos+dir*.20
+func _release_spell(id:int,locked_aim:=Vector3.INF):
+	if mana<float(SPELL_COST[id]) or float(cooldowns.get(id,0.))>0.:return
+	mana-=float(SPELL_COST[id])
+	cooldowns[id]=SPELL_COOLDOWN[id]
+	releases+=1
+	last_spell_contact=""
+	var at:=locked_aim if locked_aim.is_finite() else aim_point(mouse_pos)
+	show_tool(at)
+	var start:=_muzzle(at)
+	var axis:=start.direction_to(at)
+	if axis.is_zero_approx():axis=world.girl.global_basis.z.normalized()
+	if id in [2,3]:
+		var end:=_spell_ray(start,start+axis*SPELL_REACH,id)
+		var effect:=FX.new();add_child(effect);effect.duration=.20 if id==2 else .29;effect.beam(id,start,end)
+	else:
+		var v:=FX.new();add_child(v);v.projectile(id);v.global_position=start;v.basis=Basis(Quaternion(Vector3.BACK,axis))
+		projectiles.append({"node":v,"spell":id,"pos":start,"vel":axis*(8. if id==0 else 6.),"left":SPELL_REACH})
+func _spell_ray(start:Vector3,end:Vector3,id:int)->Vector3:
+	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
+	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():return end
+	if hit.collider is FoxBody:
+		hit.collider.spell_contact(id,start.direction_to(end))
+		last_spell_contact=hit.collider.entity_id
+	return hit.position
+func _tick_projectiles(dt:float):
+	for i in range(projectiles.size()-1,-1,-1):
+		var r:Dictionary=projectiles[i]
+		var start:Vector3=r.pos
+		var delta:Vector3=r.vel*dt
+		var end:=start+delta
+		var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
+		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+		r.left-=delta.length();r.pos=end
+		if not hit.is_empty() or r.left<=0.:
+			if not hit.is_empty():
+				end=hit.position
+				if hit.collider is FoxBody:
+					hit.collider.spell_contact(r.spell,r.vel.normalized())
+					last_spell_contact=hit.collider.entity_id
+			var v:=FX.new();add_child(v);v.burst(r.spell,end)
+			r.node.queue_free();projectiles.remove_at(i)
+		else:r.node.global_position=end
+func _tick_magic(dt:float):
+	if not cast_button:return
+	cast_age+=dt
+	show_tool(aim_point(mouse_pos))
+	if cast_age>=.24 and not cast_channel:
+		if mana<float(SPELL_COST[spell])+1.:
+			finish_spell();return
+		mana-=float(SPELL_COST[spell]);releases+=1;cast_channel=true
+		channel_pulse=0.
+		channel_fx=FX.new();add_child(channel_fx)
+	if not cast_channel:return
+	mana=maxf(0.,mana-float(STREAM_COST[spell])*dt)
+	if mana<=0.:finish_spell();return
+	channel_pulse-=dt
+	var target:=aim_point(mouse_pos)
+	var start:=_muzzle(target)
+	var axis:=start.direction_to(target)
+	if axis.is_zero_approx():axis=world.girl.global_basis.z.normalized()
+	var end:=start+axis*SPELL_REACH
+	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
+	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():end=hit.position
+	if channel_pulse<=0.:
+		channel_pulse=.24
+		if not hit.is_empty() and hit.collider is FoxBody:
+			hit.collider.spell_contact(spell,axis)
+			last_spell_contact=hit.collider.entity_id
+	# Keep the stream straight and physically clipped, independent of cursor distance.
+	if is_instance_valid(channel_fx):channel_fx.beam(spell,start,end)
+func cancel_pointer():
+	pending_spell=-1
+	release_pull()
+	if cast_button:
+		if cast_channel:finish_spell()
+		else:cast_button=false
+func _notification(what:int):
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:cancel_pointer()
+func _input(e:InputEvent):
+	# A release must never stick because the cursor moved over an editor.
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
+		if pull_held:release_pull()
+		if cast_button:finish_spell()
+	if e is InputEventMouseMotion:mouse_pos=e.position
+	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:magic_held=e.pressed
+func handle_input(e:InputEvent)->bool:
+	if modal():return false
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_Q and active_tool=="wand":
+			var next:=12 if spell!=12 else 0
+			select_spell(next);return true
+		if e.keycode==KEY_E:
+			if active_tool=="gravity-gun":
+				var b:=target_fox(mouse_pos)
+				if b:repel(b);return true
+			if active_tool=="compass":set_gravity_index(posmod(gravity_index+1,6));return true
+		if e.keycode==KEY_ENTER and active_tool=="remote" and is_instance_valid(hud):
+			if hud.has_method("show_remote_spawner"):
+				var art=load("res://assets/meadows_slice/ui/hack/fox-portrait.png")
+				var entries:Array[Dictionary]=[{"id":"fox","label":"Лиса","name":"Лиса","category":"Существа","texture":art,"art":art,"description":"Луговая фауна"}]
+				hud.show_remote_spawner(entries)
+				return true
+		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
+			var index:=int(e.keycode-KEY_3)
+			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
+	if e is InputEventMouseButton and e.pressed:
+		if not world.get_viewport().get_visible_rect().has_point(e.position):return false
+		if is_instance_valid(hud) and hud.is_pointer_over_ui(e.position):return false
+		mouse_pos=e.position
+		var b:=target_fox(e.position)
+		if e.button_index==MOUSE_BUTTON_RIGHT and active_tool=="gravity-gun" and is_instance_valid(b):repel(b);return true
+		if e.button_index!=MOUSE_BUTTON_LEFT:return false
+		match active_tool:
+			"wand":
+				if magic_held or Input.is_key_pressed(KEY_SHIFT):begin_spell();return true
+				if is_instance_valid(b):open_hack(b);return true
+				var p:=floor_point(aim_point(mouse_pos))
+				if p.is_finite():
+					click_run=e.double_click or (physics_clock-last_click_time<.29 and p.distance_to(last_click)<.18)
+					click_goal=p;last_click=p;last_click_time=physics_clock
+					return true
+			"remote":
+				if is_instance_valid(b):open_remote(b);return true
+			"gravity-gun":
+				if is_instance_valid(b):start_pull(b);return true
+			"compass":
+				if is_instance_valid(hud):hud.show_hack("GRAVITY_COMPASS",_compass_spec(),e.position);return true
+			"tamagotchi":start_capsule(e.position);return true
+	return false
+func input_direction(raw:Vector2)->Vector2:
+	if modal():click_goal=Vector3.INF;return Vector2.ZERO
+	if raw.length_squared()>.01:click_goal=Vector3.INF;click_run=false;return raw
+	if click_goal.is_finite():
+		var d:=Vector2(click_goal.x-world.player.position.x,click_goal.z-world.player.position.z)
+		if d.length()<.09:click_goal=Vector3.INF;click_run=false;return Vector2.ZERO
+		return d.normalized()
+	return raw
+func _ensure_held():
+	if held_name==active_tool and is_instance_valid(held_mesh):return
+	if is_instance_valid(held_mesh):held_mesh.queue_free()
+	var id:="pokeball" if active_tool=="tamagotchi" else active_tool
+	held_mesh=Tools.make(id)
+	held_name=active_tool
+	if is_instance_valid(held_mesh):
+		world.girl.rig.add_child(held_mesh)
+		held_mesh.hide()
+func pose_tool(dt:float):
+	_ensure_held()
+	if not is_instance_valid(held_mesh):return
+	tool_show=maxf(0.,tool_show-dt)
+	if pull_held and is_instance_valid(pull_target):show_tool(pull_target.global_position+Vector3.UP*.4)
+	var active:=tool_show>0. or cast_button or pull_held
+	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
+	held_mesh.visible=tool_blend>.08
+	if tool_blend<.01:return
+	var girl:Node3D=world.girl
+	var rig:Skeleton3D=girl.rig
+	var shoulder_i:int=girl.joints.ShoulderR
+	var spine:Transform3D=rig.get_bone_global_pose(girl.joints.Spine)
+	var shoulder:Vector3=rig.get_bone_global_pose(shoulder_i).origin
+	var local_aim:Vector3=girl.to_local(tool_aim)
+	var dir:=shoulder.direction_to(local_aim)
+	if dir.length_squared()<.01:dir=Vector3.FORWARD
+	dir.y=clampf(dir.y,-.58,.68);dir=dir.normalized()
+	var parent_dir:=spine.basis.orthonormalized().inverse()*dir
+	var pose:=Quaternion(Vector3.DOWN,parent_dir)
+	rig.set_bone_pose_rotation(shoulder_i,rig.get_bone_pose_rotation(shoulder_i).slerp(pose,tool_blend))
+	rig.set_bone_pose_rotation(girl.joints.ElbowR,rig.get_bone_pose_rotation(girl.joints.ElbowR).slerp(Quaternion(Vector3.RIGHT,-.31),tool_blend))
+	rig.set_bone_pose_rotation(girl.joints.WristR,rig.get_bone_pose_rotation(girl.joints.WristR).slerp(Quaternion.IDENTITY,tool_blend))
+	var wrist:Transform3D=rig.get_bone_global_pose(girl.joints.WristR)
+	var grip:=wrist*Vector3(.012,-.056,.022)
+	held_mesh.position=grip
+	var forward:=grip.direction_to(local_aim)
+	if forward.length_squared()<.01:forward=dir
+	var tool_axis:=Vector3(.519,.855,0.) if active_tool=="wand" else Vector3.FORWARD
+	held_mesh.basis=Basis(Quaternion(tool_axis.normalized(),forward.normalized()))
+func tick(dt:float):
+	physics_clock+=dt
+	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
+	if not cast_channel:mana=minf(100.,mana+dt*4.)
+	if pending_spell>=0:
+		pending_delay-=dt
+		if pending_delay<=0.:
+			var id:=pending_spell;pending_spell=-1
+			_release_spell(id,pending_aim)
+	_tick_magic(dt);_tick_projectiles(dt);_tick_capsule(dt)
+	if pull_held:
+		if not _near(pull_target):release_pull()
+		else:
+			var approach:Vector3=pull_target.global_position-world.player.global_position
+			approach.y=0.
+			if approach.length_squared()<.01:approach=world.girl.global_basis.z
+			var to:Vector3=world.player.global_position+approach.normalized()*.83+Vector3.UP*.43
+			var error:Vector3=to-pull_target.global_position
+			var force:Vector3=error*32.-pull_target.linear_velocity*8.+Vector3.UP*minf(pull_target.mass*19.,42.)
+			# Finite Newton force: real mass changes acceleration, a massive
+			# boulder cannot be lifted like a tiny fox.
+			pull_target.apply_central_force(force.limit_length(65.))
+			if not is_instance_valid(pull_fx):pull_fx=FX.new();add_child(pull_fx)
+			var endpoint:Vector3=pull_target.global_position+Vector3.UP*.33*pull_target.size_current
+			pull_fx.beam(-2,_muzzle(endpoint),endpoint)
+
+	for k in foxes.keys():
+		var b:RigidBody3D=foxes[k]
+		if not is_instance_valid(b):foxes.erase(k);continue
+		b.gravity_multiplier=gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS")
+		if b.global_position.y< -3. and not b.stored:
+			b.global_position=world.start_pos+Vector3(1.1,.1,-.3);b.linear_velocity=Vector3.ZERO
+	if is_instance_valid(hud):
+		hud.set_status([health,mana,stamina],[100.,100.,100.])
+		var uv:Vector2=world.stage.source_point(world.player.global_position)/world.stage.VIEW
+		var markers:Dictionary={}
+		for k in foxes:
+			var f:RigidBody3D=foxes[k]
+			if is_instance_valid(f) and not f.stored:markers[k]={"kind":"fox","position":world.stage.source_point(f.global_position)/world.stage.VIEW}
+		hud.set_position_marker(world.camera.unproject_position(world.player.global_position+Vector3.UP*.40),uv,markers)
+		hud.set_time(720+floori(physics_clock/4.))
+		for k in cooldowns:hud.set_spell_cooldown(k,cooldowns[k])

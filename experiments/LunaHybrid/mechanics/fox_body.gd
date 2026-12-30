@@ -1,0 +1,228 @@
+extends RigidBody3D
+## 3D counterpart of a Meadows registered fox. Shared schema/normalizer,
+## real rigid mass, world collision, material bounce and artificial-intelligence
+## force; the model animates measured displacement instead of moving a sprite.
+const Fox = preload("res://fox/fox.gd")
+const Params = preload("res://scripts/skeleton/entity_parameters_2d.gd")
+const Record = preload("res://scripts/core/entity_record.gd")
+const BASE_RADIUS:=.245
+const BASE_HEIGHT:=.77
+const BASE_SCALE:=.82
+const COLOR_ORIGINAL:=Color("#ffdba8")
+var entity_id:="MEADOWS_FOX"
+var brain:Node3D
+var model:Node3D
+var record:RefCounted
+var parameters:=Params.new()
+var collider:CollisionShape3D
+var size_current:=1.
+var size_goal:=1.
+var stored:=false
+var held:=false
+var hp:=100
+var frozen:=0.
+var burned:=0.
+var burn_clock:=0.
+var phase:=0.
+var phase_time:=0.
+var previous:=Vector3.ZERO
+var wander_dir:=Vector3.ZERO
+var wander_timer:=0.
+var paint_color:=COLOR_ORIGINAL
+var remote_hue:=-1.
+var color_from:=COLOR_ORIGINAL
+var color_progress:=1.
+var gravity_multiplier:=1.
+var grounded:=false
+var rng:=RandomNumberGenerator.new()
+var collision_ready:=false
+func setup(id:String,target:Node3D,overrides:Dictionary={}):
+	entity_id=id
+	brain=target
+	var defaults:Dictionary={"alive":true,"ai_enabled":true,"behavior_mode":"WANDER","speed":1.25,"mass":1.,"size":1.,"gravity_scale":1.,"max_health":100,"health":100,"bounciness":0.}
+	defaults.merge(overrides,true)
+	record=Record.new(id,"fox","Лиса",parameters,defaults)
+	hp=int(record.get_parameter("health"))
+	rng.seed=abs(id.hash())+47
+func _ready():
+	if record==null:setup(entity_id,brain)
+	collision_layer=4
+	collision_mask=1|2|4|8
+	lock_rotation=true
+	contact_monitor=true
+	max_contacts_reported=6
+	can_sleep=false
+	continuous_cd=true
+	linear_damp=1.6
+	angular_damp=5.0
+	physics_material_override=PhysicsMaterial.new()
+	physics_material_override.friction=.68
+	model=Fox.new();model.name="FoxModel";add_child(model);model.position.y=.021
+	collider=CollisionShape3D.new();collider.name="RealFoxCollision";add_child(collider)
+	collision_ready=true
+	size_current=float(record.get_parameter("size"))
+	size_goal=size_current
+	_write_size(size_current)
+	_sync_physics()
+	previous=global_position
+func shape_at(value:float)->CapsuleShape3D:
+	var s:=CapsuleShape3D.new()
+	s.radius=BASE_RADIUS*value
+	s.height=BASE_HEIGHT*value
+	return s
+func _write_size(value:float):
+	if not collision_ready:return
+	var shape:=shape_at(value)
+	# No shared mutable shape between original or clone.
+	collider.shape=shape
+	collider.position.y=shape.height*.5+.013
+	model.scale=Vector3.ONE*(BASE_SCALE*value)
+	size_current=value
+func can_place(point:Vector3,value:float)->bool:
+	if not point.is_finite() or not is_inside_tree():return false
+	var shape:=shape_at(value)
+	var query:=PhysicsShapeQueryParameters3D.new()
+	query.shape=shape
+	query.transform=Transform3D(Basis.IDENTITY,point+Vector3.UP*(shape.height*.5+.055))
+	query.collision_mask=1|2|4|8|8
+	query.exclude=[get_rid()]
+	query.margin=.006
+	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+func _sync_physics():
+	mass=float(record.get_parameter("mass"))
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
+	physics_material_override.bounce=float(record.get_parameter("bounciness"))
+func get_parameter(key:String)->Variant:
+	if key=="health":return hp
+	return record.get_parameter(key) if record!=null else null
+const EDITABLE:=["alive","asleep","max_health","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
+func target_schema()->Dictionary:
+	var tabs:Dictionary={}
+	for tab:String in ["Общее","Физика","Разум","Поведение","Отношения"]:
+		var keys:Array=[]
+		match tab:
+			"Общее":keys=["alive","max_health","asleep"]
+			"Физика":keys=["size","speed","mass","bounciness","gravity_scale"]
+			"Разум":keys=["ai_enabled"]
+			"Поведение":keys=["behavior_mode"]
+			"Отношения":keys=["luna_relation"]
+		var fields:Array[Dictionary]=[]
+		for key:String in keys:
+			var field:Dictionary=parameters.get_spec("fox",key).duplicate(true)
+			field["value"]=get_parameter(key)
+			if key=="size":field["label"]="SIZE"
+			if key=="behavior_mode":
+				for choice:Dictionary in field["choices"]:
+					choice["name"]={"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует","CHASE":"Догоняет","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
+			fields.append(field)
+		tabs[tab]=fields
+	var result:Dictionary={"title":"Лиса","subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":true,"omit_empty_tabs":true}
+	var path:="res://assets/meadows_slice/ui/hack/fox-portrait.png"
+	if ResourceLoader.exists(path):result["portrait"]=load(path)
+	return result
+func apply_changes(changes:Dictionary)->bool:
+	if stored or changes.is_empty():return false
+	var normalized:Dictionary={}
+	for raw in changes:
+		var key:String=Params.storage_id(str(raw))
+		if key not in EDITABLE:return false
+		var check:Dictionary=parameters.normalize("fox",key,changes[raw])
+		if not check.get("ok",false):return false
+		normalized[key]=check.value
+	if normalized.has("size") and not can_place(global_position,float(normalized.size)):return false
+	# All edits are validated before any real property is committed.
+	for key:String in normalized:
+		record.set_parameter(key,normalized[key])
+	if normalized.has("size"):size_goal=float(normalized.size)
+	if normalized.has("max_health"):hp=mini(hp,int(normalized.max_health))
+	_sync_physics()
+	return true
+func begin_recolor(tint:Color,hue:float):
+	color_from=paint_color
+	paint_color=tint
+	remote_hue=hue
+	color_progress=-.19
+	model.set_color_wave(color_from,paint_color,0.)
+func _step_recolor(dt:float):
+	if color_progress>=1.:return
+	color_progress=minf(1.,color_progress+dt/1.12)
+	model.set_color_wave(color_from,paint_color,clampf(color_progress,0.,1.))
+func damage(value:int):
+	if stored or not bool(record.get_parameter("alive")):return
+	hp=maxi(0,hp-value)
+	if hp==0:record.set_parameter("alive",false)
+func spell_contact(spell:int,axis:Vector3):
+	match spell:
+		0:damage(8);burned=2.2;burn_clock=.62
+		1:frozen=3.0
+		2:damage(8);apply_central_impulse(axis.normalized()*.20)
+		3:apply_central_impulse(axis.normalized()*2.2+Vector3.UP*.34)
+		12:pass # Visual-only in F6; do not invent harm.
+func capture():
+	if stored:return
+	stored=true
+	held=false
+	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	freeze=true
+	collision_layer=0;collision_mask=0
+	hide()
+func release_at(point:Vector3)->bool:
+	if not stored or not can_place(point,size_current):return false
+	global_position=point+Vector3.UP*.03
+	previous=global_position
+	linear_velocity=Vector3.ZERO
+	stored=false
+	collision_layer=4;collision_mask=1|2|4|8
+	freeze=false
+	show()
+	model.reset_motion()
+	return true
+func _physics_process(dt:float):
+	if not collision_ready or stored:return
+	phase_time+=dt
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
+	if absf(size_current-size_goal)>.001:
+		var next:=lerpf(size_current,size_goal,1.-exp(-dt*12.))
+		if can_place(global_position,next) or next<size_current:_write_size(next)
+		else:
+			size_goal=size_current;record.set_parameter("size",size_current)
+	elif size_current!=size_goal:_write_size(size_goal)
+	frozen=maxf(0.,frozen-dt)
+	if burned>0.:
+		burned=maxf(0.,burned-dt);burn_clock-=dt
+		if burn_clock<=0.:damage(2);burn_clock=.62
+	_step_recolor(dt)
+	var query:=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.09,global_position-Vector3.UP*.13,1)
+	query.exclude=[get_rid()]
+	var contact:=get_world_3d().direct_space_state.intersect_ray(query)
+	grounded=not contact.is_empty() and absf(linear_velocity.y)<.8
+	var travel:=Vector2(linear_velocity.x,linear_velocity.z)
+	if not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
+		var mode:=str(record.get_parameter("behavior_mode"))
+		if mode=="AUTO":
+			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
+		var desired:=Vector3.ZERO
+		if mode=="WANDER":
+			wander_timer-=dt
+			if wander_timer<=0.:
+				wander_timer=rng.randf_range(.8,2.4)
+				wander_dir=Vector3(cos(rng.randf()*TAU),0.,sin(rng.randf()*TAU)).normalized() if rng.randf()>.22 else Vector3.ZERO
+			desired=wander_dir*float(record.get_parameter("speed"))*.78
+		elif is_instance_valid(brain) and mode in ["FOLLOW","CHASE","FLEE"]:
+			var d:=brain.global_position-global_position;d.y=0.
+			var stopping:=.85 if mode=="FOLLOW" else .42
+			if mode=="FLEE":d=-d;stopping=0.
+			if d.length()>stopping:desired=d.normalized()*float(record.get_parameter("speed"))*(1.0 if mode=="CHASE" else .78)
+		if frozen>0.:desired=Vector3.ZERO
+		var error:=desired-Vector3(linear_velocity.x,0.,linear_velocity.z)
+		apply_central_force(error.limit_length(3.)*mass*4.)
+	elif frozen>0. and grounded:
+		apply_central_force(-Vector3(linear_velocity.x,0.,linear_velocity.z)*mass*7.)
+	if travel.length()>.07:
+		var yaw:=atan2(travel.x,travel.y)
+		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*9.))
+	var moved:float=Vector2(global_position.x-previous.x,global_position.z-previous.z).length()
+	phase=fposmod(phase+moved/maxf(.16,.36*size_current),1.)
+	previous=global_position
+	var strength:=clampf(travel.length()/1.25,0.,1.)
+	model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(linear_velocity.y/4.,-1.,1.),dt,linear_velocity,grounded)

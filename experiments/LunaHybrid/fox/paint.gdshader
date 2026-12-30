@@ -1,0 +1,37 @@
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled;
+
+varying vec3 world_n;
+varying vec3 base;
+varying float fur;
+varying float height;
+uniform vec4 fur_from : source_color = vec4(1.,.86,.66,1.);
+uniform vec4 fur_to : source_color = vec4(1.,.86,.66,1.);
+uniform float recolor_strength = 0.0;
+uniform float previous_strength = 0.0;
+uniform float wave = 1.0;
+uniform float ground_y = 0.0;
+uniform float height_scale = 1.0;
+void vertex() {
+ world_n = MODEL_NORMAL_MATRIX * NORMAL;
+ base = COLOR.rgb;
+ fur = UV.y;
+ height = (MODEL_MATRIX * vec4(VERTEX,1.)).y;
+}
+void fragment() {
+ vec3 n=normalize(world_n);
+ vec3 luma=vec3(.2126,.7152,.0722);
+ float h=clamp((height-ground_y)/max(.01,2.1*height_scale),0.,1.);
+ float fill=smoothstep(1.0-wave*1.17,1.10-wave*1.17,h);
+ vec3 a=fur_from.rgb/max(.05,dot(fur_from.rgb,luma));
+ vec3 b=fur_to.rgb/max(.05,dot(fur_to.rgb,luma));
+ vec3 from=clamp(a*dot(base,luma),vec3(0.),vec3(1.));
+ vec3 to=clamp(b*dot(base,luma),vec3(0.),vec3(1.));
+ vec3 local_base=mix(mix(base,from,fur*previous_strength),mix(base,to,fur*recolor_strength),fill);
+ float d=dot(n,normalize(vec3(-.52,.78,.43)));
+ float half_light=smoothstep(-.26,-.04,d);
+ float sunlight=smoothstep(.50,.70,d);
+ vec3 shade=mix(local_base*vec3(.71,.61,.76)+vec3(.016,.006,.02),local_base,half_light);
+ shade=mix(shade,local_base*vec3(1.03,1.025,1.04)+vec3(.008,.006,.01),sunlight);
+ ALBEDO=mix(shade,local_base,1.-UV.x);
+}
