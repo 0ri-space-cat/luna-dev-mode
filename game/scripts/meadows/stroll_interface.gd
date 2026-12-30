@@ -2055,6 +2055,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if is_instance_valid(luna_door) and not luna_door.placement_available():luna_door.clear_placement_preview()
 	_sync_consume_offer()
 	if history_jump_pending or not is_instance_valid(actor):return
 	wand_custody.sync(self)
@@ -2764,6 +2765,7 @@ func _notification(what: int) -> void:
 # native window. Cancel before the shell pauses the world, not on resume:
 # release events will no longer be sent to this viewport.
 func cancel_shell_capture()->void:
+	if is_instance_valid(luna_door):luna_door.cancel_pointer_capture()
 	_consume_offer.clear()
 	_consume_press_id=""
 	_clear_potion_click()
@@ -2804,6 +2806,7 @@ func cancel_shell_capture()->void:
 # Only pointer-owned holds end when leaving the game frame. Keyboard
 # channels still receive their own releases while the game retains focus.
 func cancel_shell_pointer()->void:
+	if is_instance_valid(luna_door):luna_door.cancel_pointer_capture()
 	_cancel_hud_contact_press()
 	_consume_offer.clear()
 	_consume_press_id=""
@@ -2947,6 +2950,10 @@ func _try_world_tool_primary(screen:Vector2)->bool:
 	var tool:String=hud.active_tool()
 	if not tool_is_carried(tool):return false
 	match tool:
+		"luna-door":
+			# Selected door is a prospective placement, not a held sprite
+			# or a ground walk after a rejected click.
+			return luna_door.place_from_cursor(screen)
 		"gravity-gun":
 			if utility_artifacts.pull_held():
 				utility_artifacts.cancel_pull()
@@ -2976,6 +2983,7 @@ func _try_click_move(screen:Vector2,sprint:=false)->bool:
 	return true
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouse and is_instance_valid(luna_door):luna_door.note_pointer(event.position)
 	# Two successful ground clicks near the same screen point are a run.
 	# An intervening UI/tool/hack click consumes the candidacy, never
 	# turning a later ordinary click into an unintended sprint.
@@ -4726,6 +4734,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	if is_instance_valid(luna_door):luna_door.cancel_context_press()
 	_cancel_hud_contact_press()
 	clear_tool_use_pose()
 	_cancel_wheel_drag_candidate()

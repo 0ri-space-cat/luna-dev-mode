@@ -127,9 +127,21 @@ func _test():
 	var aborted_at:Vector2=a.position
 	press(KEY_E)
 	assert(links.busy())
-	w._decks.clear()
+	# Remove only the real prospective destination's supporting surface.
+	# Clearing the entire world also deletes the departure floor and makes
+	# a legitimate abort immediately fall, unlike an invalid *exit*.
+	var target:Dictionary=links.trip.target
+	var removed:=0
+	for i in range(w._decks.size()-1,-1,-1):
+		var surface:Dictionary=w._decks[i]
+		if not Door.Body.ElevationMotion.surface_contains(surface,target.point):continue
+		assert(not Door.Body.ElevationMotion.surface_contains(surface,aborted_at))
+		w._decks.remove_at(i)
+		removed+=1
+	assert(removed>0 and a.motion._has_support(aborted_at,a.motion.elevation,w._decks,true))
+	assert(not a.motion._has_support(target.point,target.height,w._decks,true))
 	await seconds(2.6)
-	assert(not links.busy() and not links.active() and a.position.distance_to(aborted_at)<2.0)
+	assert(not links.busy() and not links.active() and a.position.distance_to(aborted_at)<2.0,str([a.position,aborted_at,a.location_id,links.busy(),links.active()]))
 	w._decks.assign(surfaces)
 	# Once programmed, the ordinary crossing does not need editing rights.
 	w.access.set_wand_mode("PLAYFUL")

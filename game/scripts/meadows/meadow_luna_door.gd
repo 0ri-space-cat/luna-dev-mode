@@ -45,6 +45,19 @@ var _room_threshold := DoorAppearance.new()
 var _fade_layer := CanvasLayer.new()
 var _fade := ColorRect.new()
 var _hint := Label.new()
+var _hint_plate:StyleBoxFlat
+var _hint_invalid_plate:StyleBoxFlat
+var _showing_preview_hint:=false
+var _collect := Label.new()
+var _collect_press:Node
+var _collect_pressed:=false
+var _placement_pointer_live:=false
+# Pure presentation of the prospective footpoint; never a second door.
+var _placement_preview := Sprite2D.new()
+var _placement_ring:=Line2D.new()
+var _placement_material:=ShaderMaterial.new()
+var _placement_address := Vector3.INF
+var _placement_valid := false
 var _room_clock := 0.0
 
 
@@ -77,6 +90,21 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	_room_art.add_child(_room_threshold)
 	view.layer.add_child(_room_art)
 	_room_art.hide()
+	_placement_preview.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	_placement_material.shader=preload("res://assets/meadows_slice/fx/luna_door_placement.gdshader")
+	_placement_preview.material=_placement_material
+	_placement_preview.z_index=8
+	_placement_preview.hide()
+	view.layer.add_child(_placement_preview)
+	_placement_ring.z_index=9
+	_placement_ring.width=2.2
+	_placement_ring.antialiased=true
+	_placement_ring.closed=true
+	for i in 48:
+		var theta:=TAU*float(i)/48.
+		_placement_ring.add_point(Vector2(cos(theta)*HALF_THRESHOLD,sin(theta)*7.))
+	_placement_ring.hide()
+	view.layer.add_child(_placement_ring)
 	_fade_layer.layer = 68
 	view.add_child(_fade_layer)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -94,6 +122,10 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	plate.content_margin_right = 10
 	plate.content_margin_top = 5
 	plate.content_margin_bottom = 5
+	_hint_plate=plate
+	_hint_invalid_plate=plate.duplicate() as StyleBoxFlat
+	_hint_invalid_plate.bg_color=Color("#fff1f2f3")
+	_hint_invalid_plate.border_color=Color("#db91a7")
 	_hint.add_theme_stylebox_override("normal",plate)
 	_hint.add_theme_font_override("font",FONT)
 	_hint.add_theme_font_size_override("font_size",14)
@@ -101,6 +133,17 @@ func setup(owner: Node, overlay: CanvasLayer) -> void:
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(_hint)
 	_hint.hide()
+	var collect_plate:=plate.duplicate() as StyleBoxFlat
+	collect_plate.bg_color=Color("#edf7fff3")
+	collect_plate.border_color=Color("#8fb8d7")
+	_collect.add_theme_stylebox_override("normal",collect_plate)
+	_collect.add_theme_font_override("font",FONT)
+	_collect.add_theme_font_size_override("font_size",14)
+	_collect.add_theme_color_override("font_color",Color("#355771"))
+	_collect.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_collect.text="Забрать"
+	overlay.add_child(_collect)
+	_collect.hide()
 
 
 func running() -> bool:
@@ -124,7 +167,7 @@ func ground_door() -> Dictionary:
 
 
 func _available() -> bool:
-	return phase == Phase.IDLE and view._can_use_scene_controls() and not view.get_tree().paused \
+	return is_instance_valid(view) and view.is_inside_tree() and phase == Phase.IDLE and view._can_use_scene_controls() and not view.get_tree().paused \
 		and not view.hud.bag_open and not view.hud.catalog_open \
 		and not view.actor.is_attached() and not view.actor.has_passenger() \
 		and not view.utility_artifacts.capsule.busy() and not view.utility_artifacts.portals.takes_input() \
@@ -136,7 +179,18 @@ func _available() -> bool:
 func may_place_at(point: Vector2, height: float) -> bool:
 	if view.actor.position.distance_to(point) < view.actor.foot_radius()+30.0:
 		return false
-	return threshold_supported(point,height)
+	if not threshold_supported(point,height):return false
+	# A whole threshold must fit, not only its center. The shallow actual
+	# base may not intersect a creature or a carried/deployed object.
+	var left:=point-Vector2(HALF_THRESHOLD,0.)
+	var right:=point+Vector2(HALF_THRESHOLD,0.)
+	for identity:String in view.entities.list_ids():
+		var other:=view.entities.get_entity(identity) as Body
+		if not is_instance_valid(other) or other.stowed:continue
+		if other.motion.elevation>=height+DOOR_HEIGHT or other.motion.elevation+other.body_height()<=height:continue
+		var closest:=Geometry2D.get_closest_point_to_segment(other.position,left,right)
+		if other.position.distance_to(closest)<other.foot_radius()+6.:return false
+	return true
 
 func threshold_supported(point: Vector2,height: float,half_width := HALF_THRESHOLD) -> bool:
 	# Both sides of the actual narrow threshold stand on the same plane.
@@ -150,18 +204,95 @@ func threshold_supported(point: Vector2,height: float,half_width := HALF_THRESHO
 	return support._support_exit(point-Vector2(half_width,0),point+Vector2(half_width,0),view._decks)>=1.0
 
 
-func place_from_cursor(screen: Vector2) -> bool:
-	if not held():
-		return false
-	if not _available() or not screen.is_finite() or not view.hud.hit(screen).is_empty():
-		return true # Own the action while selected, even on an invalid target.
-	# Direct E placement uses the chosen location, not the drag's
-	# automatic reach clamp. An invalid target must not place elsewhere.
+func placement_available()->bool:
+	return _available() and held() and view.observer.luna_eyes_open and not view._selected_pocket() and view._drag_id.is_empty() and not view._pane_motion.dragging
+
+func placement_address(screen:Vector2)->Vector3:
+	if not _placement_pointer_live or not placement_available() or not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():return Vector3.INF
+	# On the actual painted creature/item/player, the click is not a
+	# free floor address behind its head. No hidden alpha padding blocks it.
+	for identity:String in view.entities.list_ids():
+		var body:=view.entities.get_entity(identity) as Body
+		if not is_instance_valid(body) or body.stowed or not body.visible or body.location_id!=view.actor.location_id:continue
+		if body!=view.actor and not view._hack_body_visible(body):continue
+		var art:Sprite2D=view.moon._sprite if body==view.actor else view._visual_for_target(identity)
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+		var local:=art.get_global_transform_with_canvas().affine_inverse()*screen
+		if art.get_rect().has_point(local) and art.is_pixel_opaque(local):return Vector3.INF
+	if not view._showcase_tool_at(screen).is_empty() or view._ground_wand_hit(screen):return Vector3.INF
 	var raw:Vector3=view._projected_drop_address(screen)
-	if not raw.is_finite() or view.actor.position.distance_to(Vector2(raw.x,raw.y))>view.WandPolicy.REACH_PX:return true
-	var at:Vector3=view._tool_floor_address(ID,screen)
+	if not raw.is_finite() or view.actor.position.distance_to(Vector2(raw.x,raw.y))>view.WandPolicy.REACH_PX:return Vector3.INF
+	return view._tool_floor_address(ID,screen)
+
+func clear_placement_preview()->void:
+	if is_instance_valid(_placement_preview):_placement_preview.hide()
+	if is_instance_valid(_placement_ring):_placement_ring.hide()
+	_placement_address=Vector3.INF
+	_placement_valid=false
+	if _showing_preview_hint:
+		if is_instance_valid(_hint):_hint.hide()
+		_showing_preview_hint=false
+	if is_instance_valid(_collect) and _collect.visible and not _collect_available():_collect.hide()
+
+func note_pointer(point:Vector2)->void:
+	_placement_pointer_live=point.is_finite() and view.get_viewport_rect().has_point(point)
+
+func cancel_context_press()->void:
+	_collect_pressed=false
+	_collect_press=null
+
+func cancel_pointer_capture()->void:
+	_placement_pointer_live=false
+	cancel_context_press()
+	clear_placement_preview()
+
+func present_placement()->bool:
+	if not _placement_pointer_live or not placement_available():
+		clear_placement_preview()
+		return false
+	_collect.hide()
+	var screen:Vector2=view._pointer_for_action()
+	if not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
+		clear_placement_preview()
+		return false
+	var art:Texture2D=view.hud.showcase_tool_art(ID)
+	if art==null:
+		clear_placement_preview()
+		return false
+	var raw:Vector3=view._projected_drop_address(screen)
+	if not raw.is_finite():
+		clear_placement_preview()
+		return false
+	_placement_address=placement_address(screen)
+	_placement_valid=_placement_address.is_finite()
+	var shown:=_placement_address if _placement_valid else raw
+	_placement_preview.texture=art
+	_placement_preview.scale=DoorAppearance.open_scale(art)
+	_placement_preview.position=Vector2(shown.x,shown.y-shown.z-DOOR_HEIGHT*.5)
+	_placement_material.set_shader_parameter("legal",_placement_valid)
+	_placement_preview.show()
+	_placement_ring.position=Vector2(shown.x,shown.y-shown.z)
+	_placement_ring.default_color=Color("#b7ffe9c9") if _placement_valid else Color("#ffa0a7d6")
+	_placement_ring.show()
+	_hint.visible=true
+	_showing_preview_hint=true
+	var label:="ЛКМ  ·  Поставить" if _placement_valid else ("Слишком далеко" if view.actor.position.distance_to(Vector2(raw.x,raw.y))>view.WandPolicy.REACH_PX else "Нет места")
+	_style_hint(_placement_valid)
+	if _hint.text!=label:
+		_hint.text=label
+		_hint.reset_size()
+	_position_hint(_placement_preview)
+	return true
+
+func place_from_cursor(screen: Vector2) -> bool:
+	if not held():return false
+	# Both E and LMB use the identical fresh physical validator. A stale
+	# ghost, invalid floor or lost focus may never move the door elsewhere.
+	var at:=placement_address(screen)
 	if at.is_finite():
+		view.click_walk.cancel()
 		view._place_showcase_tool(ID,Vector2(at.x,at.y),at.z)
+		clear_placement_preview()
 	return true
 
 
@@ -394,7 +525,35 @@ func near_exit() -> bool:
 		and view.actor.motion.elevation < 65.0
 
 
+# Collecting is an explicit UI action, not the same click as moving,
+# entering or hacking the door. Recheck the original node on release.
+func _collect_available()->bool:
+	return not in_room and _available() and view.observer.luna_eyes_open and not view._selected_pocket() and view._drag_id.is_empty() and near_home() and (not addresses.owns_near() or addresses.nearest()==addresses.ROOT)
+
+func _route_collect(event:InputEvent)->bool:
+	if event is InputEventMouseMotion and _collect_pressed and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_collect_pressed=false
+		_collect_press=null
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT:return false
+	if event.pressed:
+		_collect_pressed=false
+		_collect_press=null
+		if not _collect.visible or not _collect_available() or not _collect.get_global_rect().has_point(event.position):return false
+		_collect_press=ground_door().get("node")
+		_collect_pressed=is_instance_valid(_collect_press)
+		return _collect_pressed
+	if not _collect_pressed:return false
+	var original:=_collect_press
+	_collect_pressed=false
+	_collect_press=null
+	if not is_instance_valid(original) or event.canceled or not _collect.visible or not _collect_available() or not _collect.get_global_rect().has_point(event.position) or ground_door().get("node")!=original:return true
+	if view._pick_showcase_tool(ID):
+		_collect.hide()
+		_hint.hide()
+	return true
+
 func route(event: InputEvent) -> bool:
+	if _route_collect(event):return true
 	if addresses.busy():return true
 	if not running():
 		return false
@@ -459,27 +618,46 @@ func update_camera() -> void:
 func present(dt:=0.0) -> void:
 	if not addresses.busy():addresses.tick(dt)
 	if moving_between_rooms():
+		clear_placement_preview()
 		_hint.hide()
+		_collect.hide()
 		return
+	if present_placement():return
 	var item := ground_door()
 	var address_id:=addresses.nearest() if not in_room else ""
 	var address_row:=addresses.row_for(address_id)
 	var show := near_exit() if in_room else (_available() and (not address_row.is_empty() or (not item.is_empty() and near_home())))
 	_hint.visible = show
-	if not show:
-		return
+	_collect.visible=show and _collect_available()
+	if not _collect.visible:cancel_context_press()
+	if not show:return
+	_style_hint(true)
 	var label := "E  ·  Вернуться" if in_room else "E  ·  Войти"
 	if not in_room and addresses.active() and view.hud.active_tool()!="portal-gun":label+="   X · Закрыть"
 	if _hint.text != label:
 		_hint.text = label
 		_hint.reset_size()
 	var sprite: Sprite2D = _room_door if in_room else (address_row.icon if not address_row.is_empty() else item["icon"])
+	_position_hint(sprite)
+
+func _style_hint(valid:bool)->void:
+	var plate:=_hint_plate if valid else _hint_invalid_plate
+	var ink:=Color("#47295e") if valid else Color("#8b3e50")
+	if _hint.get_theme_stylebox("normal")!=plate:_hint.add_theme_stylebox_override("normal",plate)
+	if _hint.get_theme_color("font_color")!=ink:_hint.add_theme_color_override("font_color",ink)
+
+func _position_hint(sprite:Sprite2D)->void:
 	var origin: Vector2 = sprite.get_global_transform_with_canvas().origin
 	var half_width: float = sprite.texture.get_width()*sprite.get_global_transform_with_canvas().get_scale().x*.5
 	var size := _hint.get_combined_minimum_size()
 	var viewport: Vector2 = view.get_viewport_rect().size
-	_hint.position = Vector2(clampf(origin.x+half_width+10.0,8.0,viewport.x-size.x-8.0),
-		clampf(origin.y-8.0,8.0,viewport.y-size.y-8.0))
+	var collect_size:=_collect.get_combined_minimum_size() if _collect.visible else Vector2.ZERO
+	var height:=size.y+(collect_size.y+5. if _collect.visible else 0.)
+	_hint.position = Vector2(clampf(origin.x+half_width+10.0,8.0,viewport.x-maxf(size.x,collect_size.x)-8.0),
+		clampf(origin.y-8.0,8.0,viewport.y-height-8.0))
+	if _collect.visible:
+		_collect.position=_hint.position+Vector2(0,size.y+5.)
+		_collect.reset_size()
 
 func restore_room(point: Vector2,motion: Dictionary) -> bool:
 	if not ROOM.has_point(point) or not enter(true): return false
