@@ -14,7 +14,7 @@ fps=${LUNA_QA_FPS:-30}
 size=${LUNA_QA_SIZE:-1280x800}
 godot_bin=${GODOT_BIN:-godot}
 [[ $display =~ ^[0-9]+$ && $fps =~ ^(30|60)$ && $size =~ ^(1280x800|1024x640)$ ]] || exit 2
-for dependency in Xorg xauth xdpyinfo python3 "$godot_bin"; do command -v "$dependency" >/dev/null || { echo "Missing: $dependency" >&2; exit 1; }; done
+for dependency in Xorg xauth xdpyinfo python3 cc "$godot_bin"; do command -v "$dependency" >/dev/null || { echo "Missing: $dependency" >&2; exit 1; }; done
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/luna-gl.XXXXXXXX")
 xpid=""
 cleanup() {
@@ -63,9 +63,12 @@ cookie=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
 xauth -f "$tmp/Xauthority" add "127.0.0.1:$display" MIT-MAGIC-COOKIE-1 "$cookie"
 unset cookie
 export DISPLAY="127.0.0.1:$display" XAUTHORITY="$tmp/Xauthority"
-# TCP loopback is supported on the isolated renderer even when Unix
-# sockets are disabled. Keep authentication; never use -ac.
-Xorg ":$display" -config "$tmp/xorg.conf" -noreset -nolisten local -nolisten unix -listen tcp -auth "$XAUTHORITY" -logfile "$tmp/Xorg.log" -novtswitch >"$tmp/Xorg.stdout" 2>&1 &
+# TCP is needed on some isolated cloud hosts; constrain BOTH IPv4 and
+# IPv6 sockets to loopback, plus the private cookie. Never use -ac.
+cc -shared -fPIC "$project/tools/qa_cloud_loopback.c" -o "$tmp/loopback.so" -ldl
+xorg_bin=$(command -v Xorg)
+[[ -x /usr/lib/xorg/Xorg ]] && xorg_bin=/usr/lib/xorg/Xorg
+LD_PRELOAD="$tmp/loopback.so" "$xorg_bin" ":$display" -config "$tmp/xorg.conf" -noreset -nolisten local -nolisten unix -listen tcp -auth "$XAUTHORITY" -logfile "$tmp/Xorg.log" -novtswitch >"$tmp/Xorg.stdout" 2>&1 &
 xpid=$!
 ready=false
 for attempt in {1..20}; do
@@ -81,4 +84,10 @@ export LUNA_MODULE_FPS="$fps" LUNA_MODULE_VIEWPORT="${size%x*}"
 if [[ ! -d "$project/.godot/imported" ]]; then
   "$godot_bin" --headless --path "$project" --editor --import
 fi
-"$godot_bin" --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy --path "$project" --resolution "$size" --fixed-fps "$fps" --write-movie "$output" "$@"
+# Screenshot probes use actual native frame capture, rather than producing a
+# redundant movie, while preserving the original default movie workflow.
+if [[ ${LUNA_QA_CAPTURE_ONLY:-0} == 1 ]]; then
+  "$godot_bin" --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy --path "$project" --resolution "$size" --fixed-fps "$fps" "$@"
+else
+  "$godot_bin" --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy --path "$project" --resolution "$size" --fixed-fps "$fps" --write-movie "$output" "$@"
+fi

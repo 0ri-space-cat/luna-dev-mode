@@ -51,50 +51,74 @@ func _test():
 	assert(w.hud.activate_tool("wand") and w.magic.select(0))
 	assert(luna._air_cast_banks.size()==8)
 	var seen:Dictionary={}
-	for i in 8:
-		place(a,Vector2(590,493))
-		await frames(.08)
-		w.mana=100.
-		w.magic.cooldowns[0]=0.
-		var heading:StringName=luna.DIRECTIONS[i]
-		var p:Vector2=w.get_viewport().get_canvas_transform()*(a.position+Vector2.from_angle(i*PI/4.)*115.)
-		tap(KEY_SPACE)
-		await frames(.08)
-		assert(a.motion.quick_jump and not a.motion.grounded)
-		# Every authored cel is registered against the true airborne body.
-		for slot in 4:
-			var tip:Vector2=luna.show_cast(heading,slot,a.motion.elevation,true)
-			var cel:Sprite2D=luna._sprite
-			var r:Dictionary=luna._air_cast_banks[String(heading)].frames[slot]
-			assert(luna.source_key=="interactions/air_cast/"+String(heading) and luna.cast_pose_frame==slot and cel.material==luna.palette.pose_material and luna.palette.has_pose(luna.source_key,slot))
-			var colors:Array=luna.palette.pose_rows[luna.source_key][str(slot)].rgb
-			assert(cel.material.get_shader_parameter("fabric_delta").is_equal_approx(Vector3(colors[1][0],colors[1][1],colors[1][2])))
-			assert(cel.texture.resource_path.ends_with(r.file))
-			assert((cel.transform*Vector2(r.foot[0],r.foot[1])).distance_to(Vector2(0,-a.motion.elevation))<.01)
-			assert((cel.transform*Vector2(r.tip[0],r.tip[1])).distance_to(tip-Vector2(0,a.motion.elevation))<.01)
-			if r.tip_visible:assert(cel.texture.get_image().get_pixelv(Vector2i(r.tip[0],r.tip[1])).a>.5,str([heading,slot]))
-			seen[cel.texture.resource_path]=true
-		# Genuine held spell while already airborne, then a landing without releasing.
-		aim(p)
-		key(KEY_SHIFT,true)
-		click(p,true)
-		await frames(.37)
-		assert(a.motion.quick_jump and w.fire.channel_active(),str([heading,a.motion.elevation,w.fire.channel_active()]))
-		assert(luna.source_key.begins_with("interactions/air_cast/"),luna.source_key)
-		var actual:Dictionary=luna._air_cast_banks[String(luna.direction)].frames[luna.cast_pose_frame]
-		var muzzle:Vector2=luna._sprite.to_global(Vector2(actual.tip[0],actual.tip[1]))
-		assert(muzzle.distance_to(w.fire.channel_fx.to_global(w.fire.channel_fx.start))<26.,str([muzzle,w.fire.channel_fx.start]))
-		await frames(.31)
-		assert(a.motion.grounded and w.fire.channel_active() and luna.visual_state=="cast" and not luna.source_key.begins_with("interactions/air_cast/"),str([a.motion.grounded,luna.source_key]))
-		click(p,false)
-		key(KEY_SHIFT,false)
-		await frames(.26)
-		assert(not w.fire.channel_active() and not luna.source_key.begins_with("interactions/air_cast/"))
+	var open_geometry:Dictionary={}
+	var closed_seen:Dictionary={}
+	for closed:bool in [false,true]:
+		key(KEY_V,closed)
+		await frames(.12)
+		assert(w.observer.luna_eyes_open!=closed and luna.eyes_closed==closed)
+		for i in 8:
+			place(a,Vector2(590,493))
+			await frames(.08)
+			w.mana=100.
+			w.magic.cooldowns[0]=0.
+			var heading:StringName=luna.DIRECTIONS[i]
+			var p:Vector2=w.get_viewport().get_canvas_transform()*(a.position+Vector2.from_angle(i*PI/4.)*115.)
+			tap(KEY_SPACE)
+			await frames(.08)
+			assert(a.motion.quick_jump and not a.motion.grounded)
+			# Every authored cel is registered against the true airborne body.
+			for slot in 4:
+				var tip:Vector2=luna.show_cast(heading,slot,a.motion.elevation,true)
+				var cel:Sprite2D=luna._sprite
+				var r:Dictionary=luna._air_cast_banks[String(heading)].frames[slot]
+				assert(luna.source_key=="interactions/air_cast/"+String(heading) and luna.cast_pose_frame==slot and cel.material==luna.palette.pose_material and luna.palette.has_pose(luna.source_key,slot))
+				var colors:Array=luna.palette.pose_rows[luna.source_key][str(slot)].rgb
+				assert(cel.material.get_shader_parameter("fabric_delta").is_equal_approx(Vector3(colors[1][0],colors[1][1],colors[1][2])))
+				assert(cel.texture.resource_path.ends_with(r.file))
+				assert((cel.transform*Vector2(r.foot[0],r.foot[1])).distance_to(Vector2(0,-a.motion.elevation))<.01)
+				assert((cel.transform*Vector2(r.tip[0],r.tip[1])).distance_to(tip-Vector2(0,a.motion.elevation))<.01)
+				if r.tip_visible:assert(cel.texture.get_image().get_pixelv(Vector2i(r.tip[0],r.tip[1])).a>.5,str([heading,slot]))
+				var patch:bool=r.has("closed_patch")
+				assert(patch!=bool(r.get("eye_free",false)))
+				assert(cel.material.get_shader_parameter("special_eye_active")== (closed and patch),str([heading,slot,closed,patch]))
+				var geometry:Dictionary=luna.cast_aim_geometry(heading,slot)
+				var geometry_key:="%s/%d"%[heading,slot]
+				if closed:assert(geometry==open_geometry[geometry_key],str([heading,slot,geometry]))
+				else:open_geometry[geometry_key]=geometry
+				if closed and patch:
+					var rect:Array=r.closed_patch
+					var size:=cel.texture.get_size()
+					assert(cel.material.get_shader_parameter("special_eye_target").is_equal_approx(Vector4(rect[0]/size.x,rect[1]/size.y,(rect[0]+rect[2])/size.x,(rect[1]+rect[3])/size.y)))
+					closed_seen[geometry_key]=true
+				seen[cel.texture.resource_path]=true
+			# Genuine held spell while already airborne, then a landing without releasing.
+			aim(p)
+			key(KEY_SHIFT,true)
+			click(p,true)
+			await frames(.37)
+			assert(a.motion.quick_jump and w.fire.channel_active(),str([heading,a.motion.elevation,w.fire.channel_active()]))
+			assert(luna.source_key.begins_with("interactions/air_cast/"),luna.source_key)
+			var actual:Dictionary=luna._air_cast_banks[String(luna.direction)].frames[luna.cast_pose_frame]
+			assert(luna.palette.pose_material.get_shader_parameter("special_eye_active")== (closed and actual.has("closed_patch")))
+			var muzzle:Vector2=luna._sprite.to_global(Vector2(actual.tip[0],actual.tip[1]))
+			assert(muzzle.distance_to(w.fire.channel_fx.to_global(w.fire.channel_fx.start))<26.,str([muzzle,w.fire.channel_fx.start]))
+			await frames(.31)
+			assert(a.motion.grounded and w.fire.channel_active() and luna.visual_state=="cast" and not luna.source_key.begins_with("interactions/air_cast/"),str([a.motion.grounded,luna.source_key]))
+			assert(not luna.palette.pose_material.get_shader_parameter("special_eye_active"))
+			click(p,false)
+			key(KEY_SHIFT,false)
+			await frames(.26)
+			assert(not w.fire.channel_active() and not luna.source_key.begins_with("interactions/air_cast/"))
+	key(KEY_V,false)
+	await frames(.12)
+	assert(w.observer.luna_eyes_open and not luna.eyes_closed)
+	assert(closed_seen.size()==20)
 	assert(seen.size()==32)
 	# Only the normal spell pathway opts in, hidden/self/nudge casts keep their own poses.
 	tap(KEY_SPACE)
 	await frames(.08)
 	luna.show_cast(&"east",luna.CAST_LEVEL,a.motion.elevation)
 	assert(not luna.source_key.begins_with("interactions/air_cast/"))
-	print("PASS real airborne wand cast: 32 cels, 8 directions, real held release and landing, current muzzle and fallback ",hz," ",root.size)
+	print("PASS real airborne wand cast: 32 cels both eye states, 20 authored patches + 12 rear, identical aim, actual V/Shift/Space/LMB and landing ",hz," ",root.size)
 	quit()

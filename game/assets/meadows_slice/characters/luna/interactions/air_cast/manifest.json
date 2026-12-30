@@ -18,7 +18,19 @@
             261,
             376
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            234,
+            160,
+            21,
+            31
+          ],
+          "closed_atlas": [
+            222,
+            45,
+            21,
+            31
+          ]
         },
         {
           "file": "east-1.webp",
@@ -34,7 +46,19 @@
             324,
             275
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            236,
+            160,
+            19,
+            33
+          ],
+          "closed_atlas": [
+            249,
+            45,
+            19,
+            33
+          ]
         },
         {
           "file": "east-2.webp",
@@ -50,7 +74,19 @@
             258,
             368
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            237,
+            158,
+            21,
+            33
+          ],
+          "closed_atlas": [
+            274,
+            45,
+            21,
+            33
+          ]
         },
         {
           "file": "east-3.webp",
@@ -66,7 +102,19 @@
             304,
             329
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            237,
+            158,
+            19,
+            33
+          ],
+          "closed_atlas": [
+            301,
+            45,
+            19,
+            33
+          ]
         }
       ]
     },
@@ -87,7 +135,19 @@
             171,
             386
           ],
-          "tip_visible": false
+          "tip_visible": false,
+          "closed_patch": [
+            77,
+            158,
+            23,
+            33
+          ],
+          "closed_atlas": [
+            165,
+            87,
+            23,
+            33
+          ]
         },
         {
           "file": "west-1.webp",
@@ -103,7 +163,19 @@
             134,
             269
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            189,
+            158,
+            23,
+            33
+          ],
+          "closed_atlas": [
+            194,
+            87,
+            23,
+            33
+          ]
         },
         {
           "file": "west-2.webp",
@@ -119,7 +191,19 @@
             114,
             354
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            153,
+            159,
+            23,
+            33
+          ],
+          "closed_atlas": [
+            223,
+            87,
+            23,
+            33
+          ]
         },
         {
           "file": "west-3.webp",
@@ -135,7 +219,19 @@
             118,
             329
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            151,
+            159,
+            23,
+            33
+          ],
+          "closed_atlas": [
+            252,
+            87,
+            23,
+            33
+          ]
         }
       ]
     },
@@ -156,7 +252,19 @@
             79,
             356
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            129,
+            152,
+            86,
+            35
+          ],
+          "closed_atlas": [
+            3,
+            3,
+            86,
+            35
+          ]
         },
         {
           "file": "south-1.webp",
@@ -172,7 +280,19 @@
             83,
             350
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            130,
+            152,
+            86,
+            35
+          ],
+          "closed_atlas": [
+            95,
+            3,
+            86,
+            35
+          ]
         },
         {
           "file": "south-2.webp",
@@ -188,7 +308,19 @@
             85,
             360
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            129,
+            151,
+            86,
+            36
+          ],
+          "closed_atlas": [
+            187,
+            3,
+            86,
+            36
+          ]
         },
         {
           "file": "south-3.webp",
@@ -204,7 +336,19 @@
             93,
             350
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            130,
+            152,
+            86,
+            35
+          ],
+          "closed_atlas": [
+            279,
+            3,
+            86,
+            35
+          ]
         }
       ]
     },
@@ -225,7 +369,8 @@
             280,
             347
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north-1.webp",
@@ -241,7 +386,8 @@
             297,
             260
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north-2.webp",
@@ -257,7 +403,8 @@
             269,
             358
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north-3.webp",
@@ -273,7 +420,8 @@
             286,
             294
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         }
       ]
     },
@@ -294,7 +442,19 @@
             132,
             379
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            192,
+            161,
+            68,
+            34
+          ],
+          "closed_atlas": [
+            371,
+            3,
+            68,
+            34
+          ]
         },
         {
           "file": "south_east-1.webp",
@@ -310,7 +470,19 @@
             280,
             283
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            191,
+            161,
+            67,
+            34
+          ],
+          "closed_atlas": [
+            3,
+            45,
+            67,
+            34
+          ]
         },
         {
           "file": "south_east-2.webp",
@@ -326,7 +498,19 @@
             180,
             344
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            191,
+            161,
+            67,
+            35
+          ],
+          "closed_atlas": [
+            76,
+            45,
+            67,
+            35
+          ]
         },
         {
           "file": "south_east-3.webp",
@@ -342,7 +526,19 @@
             203,
             323
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            192,
+            161,
+            67,
+            34
+          ],
+          "closed_atlas": [
+            149,
+            45,
+            67,
+            34
+          ]
         }
       ]
     },
@@ -363,7 +559,19 @@
             58,
             312
           ],
-          "tip_visible": false
+          "tip_visible": false,
+          "closed_patch": [
+            85,
+            188,
+            71,
+            35
+          ],
+          "closed_atlas": [
+            326,
+            45,
+            71,
+            35
+          ]
         },
         {
           "file": "south_west-1.webp",
@@ -379,7 +587,19 @@
             147,
             302
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            207,
+            188,
+            74,
+            36
+          ],
+          "closed_atlas": [
+            403,
+            45,
+            74,
+            36
+          ]
         },
         {
           "file": "south_west-2.webp",
@@ -395,7 +615,19 @@
             109,
             362
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            176,
+            190,
+            73,
+            35
+          ],
+          "closed_atlas": [
+            3,
+            87,
+            73,
+            35
+          ]
         },
         {
           "file": "south_west-3.webp",
@@ -411,7 +643,19 @@
             125,
             337
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "closed_patch": [
+            171,
+            190,
+            77,
+            36
+          ],
+          "closed_atlas": [
+            82,
+            87,
+            77,
+            36
+          ]
         }
       ]
     },
@@ -432,7 +676,8 @@
             269,
             334
           ],
-          "tip_visible": false
+          "tip_visible": false,
+          "eye_free": true
         },
         {
           "file": "north_west-1.webp",
@@ -448,7 +693,8 @@
             108,
             234
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north_west-2.webp",
@@ -464,7 +710,8 @@
             261,
             330
           ],
-          "tip_visible": false
+          "tip_visible": false,
+          "eye_free": true
         },
         {
           "file": "north_west-3.webp",
@@ -480,7 +727,8 @@
             111,
             279
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         }
       ]
     },
@@ -501,7 +749,8 @@
             253,
             355
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north_east-1.webp",
@@ -517,7 +766,8 @@
             307,
             242
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north_east-2.webp",
@@ -533,7 +783,8 @@
             231,
             357
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         },
         {
           "file": "north_east-3.webp",
@@ -549,7 +800,8 @@
             283,
             282
           ],
-          "tip_visible": true
+          "tip_visible": true,
+          "eye_free": true
         }
       ]
     }

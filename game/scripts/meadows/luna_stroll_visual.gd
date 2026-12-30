@@ -174,6 +174,7 @@ const JUMP_LAND_TIME:=.105
 const AIR_CAST_BANK:=BANK+"interactions/air_cast/"
 var _air_cast_banks:Dictionary={}
 var _air_cast_cels:Dictionary={}
+var _air_cast_eye_atlas:Texture2D
 var _jump_banks:Dictionary={}
 var _jump_cels:Dictionary={}
 var _jump_closed_cels:Dictionary={}
@@ -688,7 +689,7 @@ func cast_aim_geometry(heading:StringName,slot:=CAST_LEVEL)->Dictionary:
 	var body:=get_parent() as Body
 	var frame:Dictionary
 	var scale_pixels:Vector2
-	if is_instance_valid(body) and body.motion.quick_jump and not body.motion.grounded and not body.is_attached() and not body.has_passenger() and (not eyes_closed or heading in [&"north",&"north_east",&"north_west"]) and _air_cast_banks.has(String(heading)):
+	if is_instance_valid(body) and body.motion.quick_jump and not body.motion.grounded and not body.is_attached() and not body.has_passenger() and _air_cast_banks.has(String(heading)):
 		var bank:Dictionary=_air_cast_banks[String(heading)]
 		frame=bank.frames[slot]
 		var f:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
@@ -932,16 +933,20 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	palette.select(source_key,slot)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
 	_clear_lenses()
-	if closed:
-		var patch:Array=frame.closed_patch
-		var atlas:Array=frame.closed_atlas
-		var size:=_cel.get_size()
-		var atlas_size:=_nudge_eye_atlas.get_size()
-		palette.pose_material.set_shader_parameter(&"special_eye_atlas",_nudge_eye_atlas)
-		palette.pose_material.set_shader_parameter(&"special_eye_target",Vector4(patch[0]/size.x,patch[1]/size.y,(patch[0]+patch[2])/size.x,(patch[1]+patch[3])/size.y))
-		palette.pose_material.set_shader_parameter(&"special_eye_uv",Vector4(atlas[0]/atlas_size.x,atlas[1]/atlas_size.y,(atlas[0]+atlas[2])/atlas_size.x,(atlas[1]+atlas[3])/atlas_size.y))
-		palette.pose_material.set_shader_parameter(&"special_eye_active",true)
+	if closed:_apply_special_eye_patch(frame,_nudge_eye_atlas)
 	return true
+
+# Common source-relative lens registration: the actual full-body drawing and
+# alpha stay unchanged, only the own authored eyelids are sampled before grade.
+func _apply_special_eye_patch(frame:Dictionary,texture:Texture2D)->void:
+	var patch:Array=frame.closed_patch
+	var atlas:Array=frame.closed_atlas
+	var size:=_cel.get_size()
+	var atlas_size:=texture.get_size()
+	palette.pose_material.set_shader_parameter(&"special_eye_atlas",texture)
+	palette.pose_material.set_shader_parameter(&"special_eye_target",Vector4(patch[0]/size.x,patch[1]/size.y,(patch[0]+patch[2])/size.x,(patch[1]+patch[3])/size.y))
+	palette.pose_material.set_shader_parameter(&"special_eye_uv",Vector4(atlas[0]/atlas_size.x,atlas[1]/atlas_size.y,(atlas[0]+atlas[2])/atlas_size.x,(atlas[1]+atlas[3])/atlas_size.y))
+	palette.pose_material.set_shader_parameter(&"special_eye_active",true)
 
 # A startled hand retracts only after the actual registered contact. Opposite
 # side views are distinct anatomical right-hand art, never a mirrored fist.
@@ -989,7 +994,6 @@ func _load_air_cast_registry()->void:
 func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
 	var body:=get_parent() as Body
 	if not is_instance_valid(body) or not body.motion.quick_jump or body.motion.grounded or body.is_attached() or body.has_passenger():return Vector2.INF
-	if eyes_closed and heading not in [&"north",&"north_east",&"north_west"]:return Vector2.INF
 	var key:=String(heading)
 	if not _air_cast_banks.has(key):return Vector2.INF
 	var bank:Dictionary=_air_cast_banks[key]
@@ -1001,6 +1005,11 @@ func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
 			textures.append(texture)
 		_air_cast_cels[key]=textures
 	var frame:Dictionary=bank.frames[slot]
+	var closed:=eyes_closed and not bool(frame.get("eye_free",false))
+	if closed:
+		if not frame.has("closed_patch") or not frame.has("closed_atlas"):return Vector2.INF
+		if _air_cast_eye_atlas==null:_air_cast_eye_atlas=load(AIR_CAST_BANK+"closed-lenses.webp") as Texture2D
+		if _air_cast_eye_atlas==null:return Vector2.INF
 	var foot:=Vector2(frame.foot[0],frame.foot[1])
 	var tip:=Vector2(frame.tip[0],frame.tip[1])
 	var size_world:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
@@ -1027,6 +1036,7 @@ func _air_cast_tip(heading:StringName,slot:int,elevation:float)->Vector2:
 	palette.select(source_key,slot)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
 	_clear_lenses()
+	if closed:_apply_special_eye_patch(frame,_air_cast_eye_atlas)
 	return (tip-foot)*draw_scale
 
 func show_cast(heading: StringName, slot: int, elevation: float, allow_air_art:=false) -> Vector2:
