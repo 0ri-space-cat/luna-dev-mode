@@ -6,6 +6,23 @@ shader_type canvas_item;
 #include "res://assets/meadows_slice/fx/peek_head_noise.gdshaderinc"
 #include "res://assets/meadows_slice/fx/lake_waterline.gdshaderinc"
 uniform vec4 source_bounds = vec4(0.0,0.0,1.0,1.0);
+// Measured per-cel material alignment, not an overall filter and not a
+// silhouette/alpha rescale. The default branch is an exact no-op.
+uniform int cel_palette_family = 0;
+uniform vec4 cel_palette_delta = vec4(0.0);
+vec3 align_cel_pigment(vec3 c) {
+	float shade = dot(c,vec3(0.2126,0.7152,0.0722));
+	float ink = 1.0-smoothstep(0.10,0.43,shade);
+	float pigment = 0.0;
+	if (cel_palette_family == 1) {
+		pigment = smoothstep(0.48,0.75,c.b)*smoothstep(0.10,0.19,c.b-c.r)
+			*smoothstep(0.08,0.18,c.b-c.g)*smoothstep(0.10,0.30,c.r);
+	} else if (cel_palette_family == 2) {
+		pigment = smoothstep(0.72,0.93,c.r)*smoothstep(0.12,0.25,c.r-c.g)
+			*smoothstep(0.05,0.13,c.g-c.b)*(1.0-smoothstep(0.15,0.32,c.b));
+	}
+	return clamp(c*(1.0-cel_palette_delta.a*ink)+cel_palette_delta.rgb*pigment,vec3(0.0),vec3(1.0));
+}
 // Only the registered iris of Oni's drawn palm cel. Clock comes from the
 // physical encounter state rather than wall time; STOP and rewind agree.
 uniform sampler2D encounter_eye_mask : filter_linear;
@@ -30,6 +47,8 @@ void fragment() {
 		vec4 lens = texture(profile_lens_atlas,mix(profile_lens_uv.xy,profile_lens_uv.zw,q));
 		native_color.rgb = mix(native_color.rgb,lens.rgb,lens.a);
 	}
+	// Apply the small source-alignment before player-selected pigments.
+	if (cel_palette_family != 0) native_color.rgb = align_cel_pigment(native_color.rgb);
 	COLOR = native_color * sprite_tint;
 	COLOR.rgb = rain_mix(temporary_hero_pigment(remote_hero_pigment(COLOR.rgb)),local_uv);
 	if (encounter_eye_mode > 0.5) {

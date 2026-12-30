@@ -8,6 +8,23 @@ const SPECIAL_COUNTS:={"ride":2,"knockdown":4,"weightless":2,"carry":5,"flute":2
 const RUN_SLOTS:=4
 const PROFILE_REQUIREMENTS:=["air","run","hold","eyes","ride","knockdown","weightless","carry","flute","peek","swim","portrait","integration"]
 
+# Only confirmed mismatched native cels. RGB offsets, then ink shoulder
+# strength, plus pigment family (1 = blue, 2 = orange). All other cels
+# remain byte-for-byte rendered as before. Original drawings are untouched.
+const CEL_PALETTE:={
+	"miya/run/south-3.webp":[1,Vector4(-.025,-.030,-.022,.12)],
+	"miya/hold/south-run-0.webp":[1,Vector4(0.,-.035,-.010,.08)],
+	"miya/hold/south-run-3.webp":[1,Vector4(-.050,-.068,-.020,.22)],
+	"miya/hold/south_east-run-0.webp":[1,Vector4(-.055,-.075,-.015,.22)],
+	"toffi/swim/north-2.webp":[2,Vector4(-.005,-.015,.008,.48)],
+	"toffi/swim/north_east-2.webp":[2,Vector4(-.008,-.035,.075,.65)],
+	"toffi/hold/north-swim-2.webp":[2,Vector4(0.,-.004,0.,.25)],
+	"toffi/hold/north_east-swim-2.webp":[2,Vector4(0.,-.005,0.,.31)],
+}
+static func palette_for_file(file:String)->Array:
+	return CEL_PALETTE.get(file,[0,Vector4.ZERO])
+
+
 static func _finite(value:Variant)->bool:
 	return (value is float or value is int) and is_finite(float(value))
 

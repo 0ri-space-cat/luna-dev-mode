@@ -15,6 +15,7 @@ var _hero:Dictionary={}
 var _atlases:Dictionary={}
 var _sprite:=Sprite2D.new()
 var _native_material:=ShaderMaterial.new()
+var _palette_file:=""
 var hero_key:=""
 var facing:StringName=&"south"
 var gait_distance:=0.
@@ -73,6 +74,9 @@ func configure(key:String)->bool:
 	_last_displayed.clear()
 	_atlases.clear()
 	hero_key=key.to_lower()
+	_palette_file=""
+	_native_material.set_shader_parameter("cel_palette_family",0)
+	_native_material.set_shader_parameter("cel_palette_delta",Vector4.ZERO)
 	_native_material.set_shader_parameter("encounter_eye_mode",0.)
 	_native_material.set_shader_parameter("peek_noise_amount",0.)
 	_native_material.set_shader_parameter("lake_wading",false)
@@ -322,6 +326,11 @@ func _render_frame(frame:Dictionary,mirrored:bool,elevation:float,body_size:floa
 	_sprite.region_rect=rect
 	var atlas_size:=tex.get_size()
 	_native_material.set_shader_parameter("source_bounds",Vector4(rect.position.x/atlas_size.x,rect.position.y/atlas_size.y,rect.end.x/atlas_size.x,rect.end.y/atlas_size.y))
+	if frame.file!=_palette_file:
+		_palette_file=frame.file
+		var tone:=Bank.palette_for_file(_palette_file)
+		_native_material.set_shader_parameter("cel_palette_family",tone[0])
+		_native_material.set_shader_parameter("cel_palette_delta",tone[1])
 	_sprite.flip_h=mirrored
 	_sprite.scale=scale_xy
 	_sprite.position=-anchor*scale_xy-Vector2(0.,elevation)
