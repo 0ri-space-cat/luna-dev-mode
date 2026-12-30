@@ -475,7 +475,7 @@ func show_tab(tab: String) -> void:
 		row.clip_contents = true
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		list.add_child(row)
-		row.set_meta("comment_field", field.get("comment_key",key))
+		row.set_meta("comment_field", "" if field.get("glitch",false) or field.get("kind","") in ["group","warning","hidden_code"] else field.get("comment_key",key))
 		_comment_rows.append(row)
 		var accent := Panel.new()
 		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -708,6 +708,7 @@ func _focus_target_control(field: Dictionary, mode: String) -> void:
 	row.add_child(drop)
 	_layout(drop,Rect2(134,2,110,22))
 	controls["target_group"] = drop
+	_register_comment_only(row,"target_group")
 
 
 func _choice_dropdown(drop: OptionButton) -> void:
@@ -799,6 +800,7 @@ func _draw_relationship_cards() -> void:
 			_relationship_cards.erase(key)
 			_stage_relations()
 			show_tab("Отношения"))
+		_register_comment_only(row,"luna_relation")
 	var unused: Array[String] = []
 	for key: String in _relation_targets:
 		if not _relationship_cards.has(key):
@@ -918,6 +920,23 @@ func _set_row_caption(row: Control, translated: bool) -> void:
 	label.modulate.a = 1.0
 
 
+func _register_comment_only(row:Control,key:String)->void:
+	if echo_hue>=0.0:return
+	# These controls already have a localized caption or a species portrait;
+	# keep their layout and text, but let the same hover thought visit them.
+	row.set_meta("comment_field",key)
+	var accent:=Panel.new()
+	accent.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var edge:=_row_focus_style.duplicate() as StyleBoxFlat
+	edge.bg_color=Color.TRANSPARENT
+	accent.add_theme_stylebox_override("panel",edge)
+	row.add_child(accent)
+	accent.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	accent.hide()
+	row.set_meta("hover_accent",accent)
+	_comment_rows.append(row)
+
+
 func _set_row_hover(row: Control) -> void:
 	if _hover_row == row:
 		return
@@ -925,10 +944,11 @@ func _set_row_hover(row: Control) -> void:
 		_caption_tween.kill()
 	if is_instance_valid(_hover_row):
 		(_hover_row.get_meta("hover_accent") as Panel).hide()
-		_set_row_caption(_hover_row,false)
+		if _hover_row.has_meta("caption"):_set_row_caption(_hover_row,false)
 	_hover_row = row
 	if is_instance_valid(_hover_row):
 		(_hover_row.get_meta("hover_accent") as Panel).show()
+		if not _hover_row.has_meta("caption"):return
 		_set_row_caption(_hover_row,true)
 		var label := _hover_row.get_meta("caption") as Label
 		label.modulate.a = .62
@@ -954,13 +974,14 @@ func _step_comment_hover(at: Vector2, dt: float, enabled: bool) -> void:
 	if row == null:
 		_clear_row_hover()
 		return
+	var changed := _hover_row != row
 	_set_row_hover(row)
 	var key := str(row.get_meta("comment_field"))
 	var line := Comments.line_for(_comment_speaker,id,key)
 	if line.is_empty():
 		_clear_comment()
 		return
-	if key != _comment_key:
+	if key != _comment_key or changed:
 		_clear_comment()
 		_comment_key = key
 	_comment_timer += dt

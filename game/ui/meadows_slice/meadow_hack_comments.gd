@@ -1,5 +1,5 @@
 extends RefCounted
-## Authored common voice only. Creature abilities do not have hover dialogue.
+## Common Luna voice. Creature abilities and unlabelled hidden code remain silent.
 const LUNA := {
 	"alive": "ОНО ЖИВОЕ! Или... или нет? Я что, сделала зомби?",
 	"asleep": "Проснись и пой, самурай. А, нет, ошиблась игрой. ",
@@ -21,9 +21,43 @@ const LUNA := {
 	"stamina": "Теперь я могу бегать еще быстрее! Ну все, у чернушек нет ни единого шанса меня догнать, мухаха! ",
 	"slot_capacity": "Места в инвентаре много не бывает. Давай добавим еще штук тридцать. Ну, или триста. Лишним точно не будет.",
 	"power": "В каком смысле заклинания можно сделать еще сильнее? Вы шутите, да?",
+	"size": "Карманная версия? А если наоборот?.. Ой, карман порвётся!",
+	"color": "Новый цвет! Только не надо теперь весь мир перекрашивать... Хотя подождите.",
+	"sense_range": "А насколько далеко ты меня видишь? Кажется, я очень плохо прячусь.",
+	"follow_distance": "Да-да, личное пространство. Даже у самых обнимательных зверьков.",
+	"target_group": "Кто цель? Чур, не меня! Я сегодня уже набегалась.",
+	"luna_relation": "У них тоже есть мнение друг о друге. Интересно, что же они думают обо мне?",
+	"run_up_distance": "Надо сначала разбежаться. Раз, два... Ой, не в дерево!",
+	"pounce_power": "Прыгучесть, но с разбега. Вот бы мне так!",
+	"zoom": "Ближе... Ещё ближе. О, вот теперь я вижу, куда вообще иду.",
+	"time": "Ой, уже столько времени? Я же только на минуточку вышла погулять!",
+	"affects_luna": "То есть я тоже считаюсь? Ну спасибо, я уж думала, меня забыли.",
+	"hourglass_affects_luna": "А песок и меня заметил? Ну конечно. Даже часам от меня никуда не деться.",
+	"affects_creatures": "А зверьки? Надеюсь, у них не закружится голова.",
+	"affects_objects": "Представляю, какая будет путаница со всеми этими вещами. Хм...",
+	"time_direction": "У времени есть направление. А я-то думала, у него просто очень плотный график.",
+	"reverse_pull_threshold": "У этой штуки даже тяга с характером. Ну и кто здесь волшебница?!",
+	"camera_mode": "Камера, ну смотри в одну сторону и не вертись! Ой, я же сама верчусь.",
+	"follow_target": "А кого сегодня снимаем? Чур, без фотографий, где я моргнула.",
+	"slot_max_health": "Даже у ячейки есть здоровье?! Рюкзак, обещаю быть с тобой аккуратнее.",
+	"access_level": "Кажется, моя палочка гораздо умнее, чем делает вид. Вот хитрюга.",
+	"see_invisible": "Хм... А сколько всего я могла раньше не заметить?",
+	"window_limit": "Странное название. Почему у курсора вообще есть границы?",
+	"game_frame": "Рамка... Какая странная рамка. Интересно.",
+	"target_location": "У двери есть адрес? Хм, надеюсь, письма ей тоже доставляют.",
+	"profile": "Так необычно взглянуть на себя со стороны...",
+	"spell_enabled": "Оставим это заклинание? Ну, лишней магии вроде бы не бывает...",
+
 }
 
 
 static func line_for(speaker: String, target: String, field: String) -> String:
-	var key := "hud_max_health" if target == "HEALTH" and field == "max_health" else field.to_lower()
-	return LUNA.get(key, "") if speaker == "luna" else ""
+	if speaker != "luna":return ""
+	var key := field.to_lower()
+	if key == "max_health":
+		if target == "HEALTH":key="hud_max_health"
+		elif target.begins_with("BACKPACK_SLOT_"):key="slot_max_health"
+	elif key == "affects_luna" and target == "HOURGLASS":key="hourglass_affects_luna"
+	elif key.begins_with("spell_power_") and key.trim_prefix("spell_power_").is_valid_int():key="power"
+	elif key.begins_with("spell_enabled_") and key.trim_prefix("spell_enabled_").is_valid_int():key="spell_enabled"
+	return LUNA.get(key, "")

@@ -127,7 +127,8 @@ func _test() -> void:
 	assert(label.text == "Черепахи")
 	assert(label.get_theme_font("font").get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.get_theme_font_size("font_size")).x <= label.size.x)
 	turtle_row.get_node("RelationRemove").pressed.emit()
-	assert(editor._comment_rows.is_empty() and not editor._comment_panel.visible)
+	assert(not editor._comment_panel.visible)
+	assert(editor._comment_rows.size()==2 and editor._comment_rows.all(func(row):return row.get_meta("comment_field")=="luna_relation"))
 	var capture := OS.get_environment("RELATIONS_CAPTURE")
 	if not capture.is_empty():
 		for i: int in 35: await process_frame

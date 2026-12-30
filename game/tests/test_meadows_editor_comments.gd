@@ -10,11 +10,10 @@ func _initialize() -> void:
 
 func _test() -> void:
 	var path := OS.get_environment("HACK_COMMENT_QA_PATH")
-	root.content_scale_size = Vector2i(1280,800)
-	root.size = Vector2i(1280,800)
-	if not path.is_empty():
-		root.content_scale_size = Vector2i(1280,720)
-		root.size = Vector2i(1280,720)
+	var viewport:=Vector2i(1024,640) if OS.get_environment("LUNA_COMMENT_VIEWPORT")=="1024" else Vector2i(1280,800)
+	Engine.physics_ticks_per_second=30 if OS.get_environment("LUNA_COMMENT_FPS")=="30" else 60
+	root.content_scale_size=viewport
+	root.size=viewport
 	var scene = Entry.instantiate()
 	root.add_child(scene)
 	await physics_frame
@@ -114,9 +113,12 @@ func _test() -> void:
 		await process_frame
 		for field_row: Control in ui._comment_rows:
 			var row_area := Rect2(Vector2.ZERO, field_row.size)
+			var comment_key:=str(field_row.get_meta("comment_field"))
+			assert(comment_key.is_empty() or not Comments.line_for("luna","MEADOWS_FOX",comment_key).is_empty(),comment_key)
 			for widget in field_row.get_children():
 				if widget is Range or widget is BaseButton or widget is LineEdit or widget is TextureRect:
 					assert(row_area.encloses(widget.get_rect()), str(field_row.get_meta("comment_field"), widget, widget.get_rect(), row_area))
+			if not field_row.has_meta("caption"):continue
 			var field_label := field_row.get_child(1) as Label
 			assert(field_label.position.x == ui.ROW_LABEL_BOUNDS.position.x)
 			var pts := field_label.get_theme_font_size("font_size")
@@ -124,6 +126,53 @@ func _test() -> void:
 			var line_font := field_label.get_theme_font("font") as FontVariation
 			assert(line_font == ui._row_font and line_font.spacing_glyph == ui.ROW_LABEL_TRACKING)
 			assert(line_font.get_string_size(field_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pts).x <= field_label.size.x, field_label.text + " should not be truncated")
+	# Physical size and HUD/tool fields were missing from the authored bank.
+	for key:String in ["size","sense_range","follow_distance","target_group","luna_relation","speed","gravity_scale","mass","bounciness"]:
+		assert(not Comments.line_for("luna","MEADOWS_FOX",key).is_empty(),key)
+	for target:String in ["HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK","HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA","PLAYER_CURSOR","GAME_FRAME"]:
+		var schema:Dictionary=scene.target_schema(target)
+		for tab_fields:Array in Editor.editable_tabs(schema.get("tabs",{})).values():
+			for field:Dictionary in tab_fields:
+				assert(not Comments.line_for("luna",target,field.id).is_empty(),str([target,field.id]))
+	assert(Comments.line_for("luna","HOURGLASS","AFFECTS_LUNA")!=Comments.line_for("luna","GRAVITY_COMPASS","AFFECTS_LUNA"))
+	assert(Comments.line_for("luna","BACKPACK_SLOT_2","MAX_HEALTH")!=Comments.line_for("luna","HEALTH","max_health"))
+	assert(Comments.line_for("luna","WAND","ACCESS_LEVEL_CODE").is_empty())
+	assert(Comments.line_for("luna","MEADOWS_FOX","ABILITY_GLOW").is_empty())
+	ui.show_tab("Физика")
+	await process_frame
+	var size_row:Control=ui._comment_rows[0]
+	assert(size_row.get_meta("comment_field")=="size")
+	ui._step_comment_hover(size_row.get_global_rect().get_center(),.5,true)
+	assert(ui._comment_panel.visible and ui._comment_line.text==Comments.line_for("luna","MEADOWS_FOX","size"))
+	if not path.is_empty():
+		Input.warp_mouse(size_row.get_global_rect().get_center())
+		for i in 45:await process_frame
+		assert(ui._comment_panel.visible and ui._comment_line.text==Comments.line_for("luna","MEADOWS_FOX","size"))
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(path.get_basename()+"-size.png")==OK)
+	ui.show_tab("Поведение")
+	ui.pending["behavior_mode"]="CHASE"
+	ui.show_tab("Поведение")
+	await process_frame
+	var nested:Control
+	for candidate:Control in ui._comment_rows:
+		if candidate.get_meta("comment_field")=="target_group":nested=candidate
+	assert(is_instance_valid(nested) and ui.controls.has("target_group"))
+	ui._step_comment_hover(nested.get_global_rect().get_center(),.5,true)
+	assert(ui._comment_panel.visible and ui._comment_line.text==Comments.line_for("luna","MEADOWS_FOX","target_group"))
+	if not path.is_empty():
+		Input.warp_mouse(nested.get_global_rect().get_center())
+		for i in 45:await process_frame
+		assert(ui._comment_panel.visible and ui._comment_line.text==Comments.line_for("luna","MEADOWS_FOX","target_group"))
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(path.get_basename()+"-target.png")==OK)
+	if ui.entries.has("Отношения"):
+		ui.show_tab("Отношения")
+		await process_frame
+		if not ui._comment_rows.is_empty():
+			var relation:Control=ui._comment_rows[0]
+			ui._step_comment_hover(relation.get_global_rect().get_center(),.5,true)
+			assert(ui._comment_panel.visible and ui._comment_line.text==Comments.line_for("luna","MEADOWS_FOX","luna_relation"))
 	assert(scene.commit_target("MEADOWS_FOX", {"ai_enabled":false}))
 	assert(not fox.get_parameter("ai_enabled"))
 	print("MEADOWS EDITOR COMMENTS OK — dense rows, new violet fill, delayed Luna bubble, edge fit, live edit")
