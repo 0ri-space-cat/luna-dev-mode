@@ -147,6 +147,7 @@ func _test():
 	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" else Vector2i(1280,800)
 	host=Session.instantiate()
+	host.profile_hacking_enabled=false # isolated legacy Chibi art gate
 	host.profile_path="user://qa_skin_%d.json"%OS.get_process_id()
 	host.display_path=host.profile_path+".cfg"
 	Prefs.write_mode("WINDOWED",host.display_path)

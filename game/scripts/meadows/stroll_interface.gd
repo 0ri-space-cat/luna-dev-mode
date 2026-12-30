@@ -281,6 +281,12 @@ func _tool_hand_active(id:String)->bool:
 		"catalog","mia-lab":return false # This is its own full interface, not a palm-sized prop.
 	return _tool_use_actor==actor and _tool_use_id==id and _tool_use_remaining>0.
 
+func _profile_tool_active(id:String)->bool:
+	if id=="luna-door" or id.is_empty() or not tool_is_carried(id):return false
+	if qa_profile_enabled:return not (id=="tamagotchi" and utility_artifacts.capsule.busy())
+	if id=="wand":return _ordinary_target and not _target.is_empty() and editor.visible
+	return _tool_hand_active(id)
+
 func _present_equipped_art() -> Vector2:
 	if not is_instance_valid(_equipped_art):
 		_equipped_art = Sprite2D.new()
@@ -290,7 +296,11 @@ func _present_equipped_art() -> Vector2:
 	var profile_held:=active_character_key()!="LUNA" and moon.has_hand_grip()
 	var profile_wand:=id=="wand" and profile_held
 	var main_luna:=active_character_key()=="LUNA"
-	var use_now:=_tool_hand_active(id) if main_luna else id!="luna-door" and not (id=="tamagotchi" and utility_artifacts.capsule.busy())
+	var use_now:=_tool_hand_active(id) if main_luna else _profile_tool_active(id)
+	if not main_luna and not qa_profile_enabled and moon.visual_state=="idle" and actor.motion.grounded and not actor.is_attached() and not actor.has_passenger() and not Knockdown.active(actor):
+		if use_now!=moon._profile_visual._holding:
+			moon.profile_holding=use_now
+			moon.show_pose(Vector2.ZERO,0.,false,actor.motion.elevation)
 	if main_luna and use_now and moon.visual_state=="idle" and actor.motion.grounded and not actor.is_attached():
 		var heading:=_registered_gun_heading(id)
 		if not heading.is_zero_approx():
@@ -532,9 +542,12 @@ const WandPair = preload("res://scripts/skeleton/wand_pair_2d.gd")
 const UndersideProbe = preload("res://scripts/meadows/meadow_underside_probe.gd")
 const UndersideView = preload("res://scripts/meadows/meadow_underside_view.gd")
 @export var qa_underside_enabled := false
-# Explicit fixture for the real protected profile transaction. The ordinary
-# prototype has no unfinished skin choices until art acceptance.
+# Main profiles are available only from a real close portrait edit in
+# the public sandbox. QA can exercise isolated bank presentation and the
+# older explicit editor shortcut; neither flag grants story progression.
 @export var qa_profile_enabled:=false
+@export var profile_hacking_enabled:=false
+var _profile_contact_lease:=false
 const PlayerProfile=preload("res://scripts/meadows/meadow_player_profile.gd")
 var player_profile:=PlayerProfile.new()
 var wand_pair: WandPair
@@ -1368,7 +1381,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
 	var held_id:String=hud.active_tool()
-	moon.profile_holding=active_character_key()!="LUNA" and (held_id=="wand" or (held_id in ToolShowcase.GROUND_EDGE and held_id!="luna-door")) and tool_is_carried(held_id) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and not Knockdown.active(actor)
+	moon.profile_holding=active_character_key()!="LUNA" and (held_id=="wand" or (held_id in ToolShowcase.GROUND_EDGE and held_id!="luna-door")) and _profile_tool_active(held_id) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and not Knockdown.active(actor)
 	wand_projection.tick_phantom(dt)
 	blind_passages.tick()
 	montage_seams.tick(dt)
@@ -2384,7 +2397,9 @@ func _open_hud_target(point:Vector2,id:String,near:=false)->bool:
 	elif id not in ["HEALTH","MANA","STAMINA","MINIMAP","BACKPACK"] and not id.begins_with("BACKPACK_SLOT_"):return false
 	if id.begins_with("BACKPACK_SLOT_") and not hud.bag_open:return false
 	hud.surveying=true
+	_profile_contact_lease=near and id=="PORTRAIT" and profile_hacking_enabled
 	var opened:=open_target(id)
+	if not opened:_profile_contact_lease=false
 	hud.surveying=false
 	return opened
 
@@ -3814,17 +3829,26 @@ func active_character_key() -> String:
 	return player_profile.active
 
 func profile_key_permitted(key:Variant)->bool:
-	return player_profile.permitted(key,qa_profile_enabled)
+	return player_profile.permitted(key,qa_profile_enabled or profile_hacking_enabled)
 
-func restore_player_profile_key(key:String)->bool:
+func _profile_editor_allowed()->bool:
+	return qa_profile_enabled or (profile_hacking_enabled and _profile_contact_lease)
+
+func restore_player_profile_key(key:String,validated_snapshot:=false)->bool:
+	# A validated world restore is distinct from a live gameplay edit.
+	# Non-Luna keys cannot be requested through an ordinary unrelated click.
+	if key!="LUNA" and not validated_snapshot and not _profile_editor_allowed():return false
 	if not profile_key_permitted(key) or not moon.configure_profile(key):return false
-	if not player_profile.set_active(key,qa_profile_enabled):return false
+	if not player_profile.set_active(key,qa_profile_enabled or profile_hacking_enabled):return false
 	moon._sprite.modulate=_luna_tint
 	if is_instance_valid(hud):hud.refresh_player_profile(key)
 	return true
 
+func _profile_commit_reachable()->bool:
+	return _profile_editor_allowed() and _hud_portrait_reachable() and (qa_profile_enabled or (_profile_contact_lease and _hud_contact_rect_reachable("PORTRAIT")))
+
 func _commit_profile_choice(key:Variant)->bool:
-	if not profile_key_permitted(key) or _target!="PORTRAIT" or pause_world.mode!=Pause.EDITOR or not can_pick_advanced() or not _hud_portrait_reachable():return false
+	if not profile_key_permitted(key) or _target!="PORTRAIT" or pause_world.mode!=Pause.EDITOR or not can_pick_advanced() or not _profile_commit_reachable():return false
 	fire.cancel_windup()
 	_end_magic_gesture(true)
 	_magic_shift=false
@@ -3994,6 +4018,7 @@ func close_target() -> void:
 	# In particular Miya's follow-up uses this real hand before the next tick.
 	var release_editor_cast:bool=_ordinary_target and is_instance_valid(moon) and moon.visual_state=="cast"
 	_hud_tool_lease=""
+	_profile_contact_lease=false
 	_wand_glitch.clear()
 	if is_instance_valid(reflected_cast):reflected_cast.clear_lease()
 	var body := entities.get_entity(_target) as EntityBody
@@ -4041,9 +4066,9 @@ func target_schema(id: String) -> Dictionary:
 				if not tabs.has(tab):tabs[tab]=[]
 				tabs[tab].append(spec)
 				if field=="see_invisible":tabs[tab].append({"id":"see_invisible_CODE","kind":"hidden_code","code_for":"see_invisible","value":"SEE_INVISIBLE = "+("ON" if spec.value else "OFF")})
-			if id=="PORTRAIT" and qa_profile_enabled and PlayerProfile.available(qa_profile_enabled).size()>1:
+			if id=="PORTRAIT" and _profile_editor_allowed() and PlayerProfile.available(qa_profile_enabled or profile_hacking_enabled).size()>1:
 				var choices:Array=[]
-				for key:String in PlayerProfile.available(qa_profile_enabled):choices.append({"name":PlayerProfile.NAMES[key],"value":key})
+				for key:String in PlayerProfile.available(qa_profile_enabled or profile_hacking_enabled):choices.append({"name":PlayerProfile.NAMES[key],"value":key})
 				tabs["Профиль"]=[{"id":"PROFILE","label":"PROFILE","caption_ru":"Профиль","kind":"enum","value":active_character_key(),"choices":choices}]
 			return {"title":PlayerProfile.NAMES.get(active_character_key(),"Луна"),"tabs":tabs}
 		"HEALTH":
@@ -4336,7 +4361,7 @@ func commit_target(id: String, values: Dictionary) -> bool:
 			editor.reject_value(field, "Введите целое число.")
 			return false
 		if id=="PORTRAIT" and field=="PROFILE":
-			if not profile_key_permitted(value) or not _hud_portrait_reachable():return false
+			if not profile_key_permitted(value) or not _profile_commit_reachable():return false
 			continue
 		if id in ["LUNA","PORTRAIT","HEALTH"] and not parameters.normalize("player",field,value).get("ok",false):
 			editor.reject_value(field, "Объект не принимает это значение.")
@@ -4383,7 +4408,7 @@ func _apply_field(id:String,field:String,value:Variant)->bool:
 			if id=="PORTRAIT" and field=="PROFILE":return _commit_profile_choice(value)
 			if not actor.set_parameter(field,value):return false
 			if field=="color":
-				_luna_tint=value
+				_luna_tint=PlayerProfile.visual_tint(value)
 				moon._sprite.modulate=_luna_tint
 			return true
 		"MEADOW_MAPLE":

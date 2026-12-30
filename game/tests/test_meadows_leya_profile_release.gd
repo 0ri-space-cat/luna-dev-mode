@@ -73,6 +73,8 @@ func _test():
 	assert(Bank.ready_profile("LEIA") and Bank.missing_profile_banks("LEIA").is_empty())
 	assert("LEIA" in preload("res://scripts/meadows/meadow_player_profile.gd").available(true))
 	host=Session.instantiate()
+	# Isolated proof of the old explicit bank gate, not the public entry.
+	host.profile_hacking_enabled=false
 	host.profile_path="user://qa_leya_release_%d.json"%OS.get_process_id()
 	host.display_path=host.profile_path+".cfg"
 	Prefs.write_mode("WINDOWED",host.display_path)

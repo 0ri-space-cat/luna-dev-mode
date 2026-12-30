@@ -424,6 +424,7 @@ func _tab_tile(slot: int, selected: bool) -> AtlasTexture:
 func _add_present_tabs() -> void:
 	for canonical: String in TAB_NAMES:
 		var tab: String="Заклинания" if canonical=="Поведение" and entries.has("Заклинания") else canonical
+		if canonical=="Облик" and entries.has("Профиль") and not entries.has("Облик"):tab="Профиль"
 		if not entries.has(tab):
 			continue
 		var place := _slot_tabs.size()
@@ -444,7 +445,7 @@ func show_tab(tab: String) -> void:
 	var tab_index := maxi(0,_slot_tabs.find(tab))
 	if tabs != null: tabs.texture = _cut(TAB_ART,Rect2(0,64*tab_index,318,64))
 	for name: String in _tab_tiles:
-		_tab_tiles[name].texture = _tab_tile(TAB_NAMES.find("Поведение" if name=="Заклинания" else name),name == tab)
+		_tab_tiles[name].texture = _tab_tile(TAB_NAMES.find("Поведение" if name=="Заклинания" else ("Облик" if name=="Профиль" else name)),name == tab)
 	if section != null: section.text = tab.to_upper()
 	controls.clear()
 	for c in list.get_children():

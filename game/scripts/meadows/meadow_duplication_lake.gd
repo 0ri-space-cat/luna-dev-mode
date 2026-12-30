@@ -485,7 +485,7 @@ func mount_hero(body: Body) -> void:
 	hero_art[body.entity_id]=visual
 	if is_instance_valid(view.daylight):view.daylight.present()
 	visual.body_visual_size=body.body_size
-	visual._sprite.modulate=body.get_parameter("color")
+	visual._sprite.modulate=view.PlayerProfile.visual_tint(body.get_parameter("color"))
 	# Stable per-instance variation; independently seeded wandering brains,
 	# even when several copies wake up in the same frame after loading.
 	var seed:=absi(body.entity_id.hash())
@@ -681,7 +681,7 @@ func select_body(id: String,together:=false,restoring:=false) -> bool:
 	# Switch the actual observer/caster, never move either body.
 	view.actor=target
 	view.moon=hero_art[id]
-	view._luna_tint=target.get_parameter("color")
+	view._luna_tint=view.PlayerProfile.visual_tint(target.get_parameter("color"))
 	view.reset_player_travel_trace()
 	view.utility_artifacts.portals.reset_traveler_trace()
 	view.utility_artifacts.rewind_motion.discard_interval()
@@ -994,7 +994,7 @@ func tick(_dt: float) -> void:
 		if not is_instance_valid(body) or body==view.actor:continue
 		var visual: HeroArt=hero_art[id]
 		visual.body_visual_size=body.body_size
-		visual._sprite.modulate=body.get_parameter("color")
+		visual._sprite.modulate=view.PlayerProfile.visual_tint(body.get_parameter("color"))
 		var facing:=Vector2.ZERO
 		if body.has_meta(&"temporal_facing"):
 			facing=body.get_meta(&"temporal_facing")

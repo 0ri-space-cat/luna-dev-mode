@@ -251,7 +251,7 @@ static func write(w: Node,path := PATH) -> bool:
 # Authoring data, not runtime state. A staged world needs the same level
 # geometry, authored residents and QA fixture options as the actual source.
 static func copy_world_blueprint(source:Node,target:Node)->void:
-	for field in ["location_catalog_path","starting_location","qa_placeholder_cat","qa_breakable_enabled","qa_maple_enabled","qa_stone_enabled","qa_wood_enabled","qa_turtle_enabled","qa_turtle_palette_enabled","qa_underside_enabled","qa_profile_enabled","developer_demo","tool_showcase_enabled","remote_enabled","notebook_enabled","cursor_aim_enabled"]:
+	for field in ["location_catalog_path","starting_location","qa_placeholder_cat","qa_breakable_enabled","qa_maple_enabled","qa_stone_enabled","qa_wood_enabled","qa_turtle_enabled","qa_turtle_palette_enabled","qa_underside_enabled","qa_profile_enabled","profile_hacking_enabled","developer_demo","tool_showcase_enabled","remote_enabled","notebook_enabled","cursor_aim_enabled"]:
 		target.set(field,source.get(field))
 	target.authored_console_anchors=source.authored_console_anchors.duplicate(true)
 	target.authored_breakable_rocks.assign(source.authored_breakable_rocks)
@@ -305,7 +305,9 @@ static func load_scene(owner: Node,path := PATH) -> bool:
 		elif not from_title:candidate.location_catalog_path=owner.location_catalog_path
 		if use_session:
 			candidate.display_path = active.display_path if hosted else owner.display_path
-			if hosted and active_world.qa_profile_enabled:candidate.history_blueprint_source=active_world
+			if hosted:
+				candidate.profile_hacking_enabled=active_world.profile_hacking_enabled
+				if active_world.qa_profile_enabled:candidate.history_blueprint_source=active_world
 		elif is_instance_valid(active_world) and active_world.get("qa_profile_enabled")==true:
 			copy_world_blueprint(active_world,candidate)
 		candidate.hide()
@@ -741,8 +743,8 @@ static func restore(w: Node,d: Dictionary) -> bool:
 		w.remote.fox_hue=float(d.remote.hue)
 		if not w.remote.restore_paint(d.remote.get("painted",{})):return false
 	for id in ids:Colors.present(w,w.entities.get_entity(id),ids[id].category=="player")
-	w._luna_tint=w.actor.get_parameter("color")
-	if not w.restore_player_profile_key(String(PlayerProfile.canonical_saved(d.get("hero_profile",PlayerProfile.LUNA)))):return false
+	w._luna_tint=PlayerProfile.visual_tint(w.actor.get_parameter("color"))
+	if not w.restore_player_profile_key(String(PlayerProfile.canonical_saved(d.get("hero_profile",PlayerProfile.LUNA))),true):return false
 	w.moon._sprite.modulate=w._luna_tint
 	w._prev=w.actor.position
 	w._tool_last_player_position=w.actor.position
