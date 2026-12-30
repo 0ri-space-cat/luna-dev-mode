@@ -103,7 +103,19 @@ func _trial(id: String, cancel: bool) -> void:
 	target = root.get_canvas_transform() * beyond
 	assert(hud.bag_open and hud.hit(target).is_empty())
 	_drag(source,target)
-	assert(not body.stowed and hud.items[slot].is_empty() and hud.slot_selected == -1)
+	assert(body.stowed and hud.items[slot]==id,"Blocked distant endpoint must not snap to a nearer place.")
+	# Find the same previously legal nearby corridor, but deliberately
+	# release at its actual point rather than relying on implicit clamping.
+	var legal:=Vector2.INF
+	for f in [.32,.4,.48,.56,.64,.72]:
+		var point:Vector2=luna.position.lerp(fox.position,f)
+		var cursor:Vector2=root.get_canvas_transform()*point
+		if hud.hit(cursor).is_empty() and meadow._reachable_pocket_drop(body,point,0.).is_finite():
+			legal=point
+			break
+	assert(legal.is_finite())
+	_drag(source,root.get_canvas_transform()*legal)
+	assert(not body.stowed and hud.items[slot].is_empty() and hud.slot_selected == -1 and body.position.distance_to(legal)<.05)
 	for i in 90:
 		await physics_frame
 		if body.motion.grounded:

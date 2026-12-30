@@ -101,11 +101,19 @@ func _test() -> void:
 			assert(scene.fire.clock >= 0.0)
 			scene.fire.cancel_windup()
 	print("Map interruption OK")
+	var legal_drop:=Vector2.INF
+	for i in 32:
+		var target:Vector2=scene.actor.position+Vector2.from_angle(i*TAU/32.)*100.
+		var screen:Vector2=root.get_canvas_transform()*(target-Vector2(0,scene.actor.motion.elevation))
+		if hud.hit(screen).is_empty() and scene._tool_floor_address("wand",screen).is_finite():
+			legal_drop=screen
+			break
+	assert(legal_drop.is_finite())
 	_mouse(tool,true)
-	_move(outside)
-	_mouse(outside,false)
+	_move(legal_drop)
+	_mouse(legal_drop,false)
 	assert(not hud.wheel_open and not hud.tool_down and hud.active_tool() == "wand" and scene.fire.clock < 0.0)
-	# Dragging off the slot now drops the wand. Recover it before testing Q.
+	# Drag off the slot to an actual supported reachable point, then recover.
 	assert(not scene.tool_is_carried("wand"))
 	var modifier_2:=InputEventKey.new()
 	modifier_2.keycode=KEY_SHIFT

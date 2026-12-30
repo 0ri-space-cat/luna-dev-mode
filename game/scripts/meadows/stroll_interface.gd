@@ -2662,6 +2662,7 @@ func cancel_shell_capture()->void:
 # channels still receive their own releases while the game retains focus.
 func cancel_shell_pointer()->void:
 	if not is_instance_valid(fire):return
+	_cancel_wheel_drag_candidate()
 	if _magic_source==1:_end_magic_gesture(true)
 	if _self_mouse_hold:_clear_self_hold()
 	if _mouse_hack_hold:
@@ -2999,6 +3000,9 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event) == KEY_ESCAPE:
 			hud.cancel_catalog_press()
 			hud.catalog_open = false
+		get_viewport().set_input_as_handled()
+		return
+	if _route_wheel_drag(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _handle_bag_motion(event):
@@ -4297,6 +4301,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 func _cancel_pointer_gesture() -> void:
 	clear_tool_use_pose()
+	_cancel_wheel_drag_candidate()
 	montage_seams.cancel()
 	bag_traveler.cancel_drag()
 	map_drag.cancel()
@@ -4364,6 +4369,71 @@ func _clear_bag_drag() -> void:
 	hud.queue_redraw()
 
 
+# A wheel click selects normally. Moving a pressed, carried artifact
+# outside its click slop converts that SAME pointer capture to an ordinary
+# physical drop, without changing the selected tool or creating an item.
+var _wheel_drag_candidate := ""
+var _wheel_drag_start := Vector2.INF
+
+func _cancel_wheel_drag_candidate()->void:
+	if not _wheel_drag_candidate.is_empty() and is_instance_valid(hud):hud.cancel_wheel_press()
+	_wheel_drag_candidate=""
+	_wheel_drag_start=Vector2.INF
+
+func _start_wheel_tool_drag(point:Vector2)->bool:
+	var id:=_wheel_drag_candidate
+	var source:=_wheel_drag_start
+	_cancel_wheel_drag_candidate()
+	if id.is_empty() or not hud.wheel_open or not tool_is_carried(id):return false
+	hud.toggle_tool_wheel()
+	if not _can_use_scene_controls() or not _drag_id.is_empty():return false
+	click_walk.cancel()
+	fire.cancel_windup()
+	clear_tool_use_pose()
+	_drag_id=DRAG_WAND if id=="wand" else DRAG_PREVIEW_PREFIX+id
+	_drag_slot=0
+	_tool_press_age=TOOL_DRAG_HOLD
+	_tool_press_pointer=point
+	_drag_start=source
+	_prepare_drag_presentation(source)
+	_track_bag_pointer(point)
+	return true
+
+func _route_wheel_drag(event:InputEvent)->bool:
+	if not _wheel_drag_candidate.is_empty():
+		if not hud.wheel_open or not tool_is_carried(_wheel_drag_candidate):
+			_cancel_wheel_drag_candidate()
+			return false
+		if event is InputEventMouseMotion:
+			if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+				_cancel_wheel_drag_candidate()
+			elif event.position.distance_to(_wheel_drag_start)>=12.:
+				_start_wheel_tool_drag(event.position)
+			return true
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			if event.canceled:
+				_cancel_wheel_drag_candidate()
+			elif event.position.distance_to(_wheel_drag_start)>=12.:
+				if _start_wheel_tool_drag(event.position):_handle_bag_drag_button(event)
+			else:
+				# Release under the ordinary wheel's own click contract.
+				_wheel_drag_candidate=""
+				_wheel_drag_start=Vector2.INF
+				hud.mouse_up(event.position)
+			return true
+		if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed):
+			_cancel_wheel_drag_candidate()
+	if not hud.wheel_open or not tool_showcase_enabled or not _drag_id.is_empty():return false
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		var id:String=hud.wheel_tool(hud.wheel_slot_at(event.position))
+		if not id.is_empty() and tool_is_carried(id):
+			_wheel_drag_candidate=id
+			_wheel_drag_start=event.position
+			hud.mouse_down(event.position)
+			return true
+	return false
+
+
 func _handle_bag_motion(event: InputEvent) -> bool:
 	if not event is InputEventMouseMotion or _drag_id.is_empty():
 		return false
@@ -4427,7 +4497,7 @@ func _prepare_drag_presentation(screen: Vector2) -> void:
 		_drag_world_art = _ground_wand if _drag_slot < 0 else null
 	elif _drag_id.begins_with(DRAG_PREVIEW_PREFIX):
 		var id := _drag_id.trim_prefix(DRAG_PREVIEW_PREFIX)
-		var art := ToolShowcase.visual(id)
+		var art:Texture2D = hud.showcase_tool_art(id)
 		if art == null:
 			return
 		var edge: float = ToolShowcase.GROUND_EDGE.get(id,34.0)
@@ -4867,13 +4937,11 @@ func _projected_drop_address(screen:Vector2)->Vector3:
 	return result
 
 func _tool_floor_address(id:String,screen:Vector2)->Vector3:
+	if not screen.is_finite() or not get_viewport_rect().has_point(screen):return Vector3.INF
 	var at:=_projected_drop_address(screen)
-	# Clamp a long drag to arm's reach, then validate the actual support there.
-	var delta:=Vector2(at.x,at.y)-actor.position
-	if delta.length()>WandPolicy.REACH_PX:
-		var near:=actor.position+delta.limit_length(WandPolicy.REACH_PX-0.1)
-		at=_projected_drop_address(get_viewport().get_canvas_transform()*(near-Vector2(0,actor.motion.elevation)))
-	return at if _tool_floor_clear(id,Vector2(at.x,at.y),at.z) else Vector3.INF
+	# A placement is at the actual projected pointer, or not at all.
+	# Reach, wall, support and occupied space remain physical constraints.
+	return at if at.is_finite() and _tool_floor_clear(id,Vector2(at.x,at.y),at.z) else Vector3.INF
 
 # Compatibility for the few flat-threshold callers. New placements use
 # the whole address, including its actual continuous height.
@@ -5243,45 +5311,30 @@ func _forget_item_portal_trace(body: EntityBody) -> void:
 		utility_artifacts.portals.forget_traveler(body)
 
 
-## A world drop is a throw in the cursor's direction, not a request to place an
-## item at unreachable scenery. Use the exact point when legal, otherwise land
-## on the nearest valid part of that reach ray. A failed throw retains the item.
+## Direct dragging means the actual cursor's legal floor address. Never
+## silently shorten it to arm's reach or slide it past a blocking creature.
+## Physical thrown potions will own their separate flight/impact law.
 func _reachable_pocket_drop(body: EntityBody, point: Vector2, height: float) -> Vector3:
 	if not point.is_finite() or not is_finite(height):return Vector3.INF
 	var offset := point - actor.position
+	var distance := offset.length()
+	if distance>WandPolicy.REACH_PX or not _can_drop_at(body,point,height):return Vector3.INF
 	var direction := offset.normalized()
-	var minimum := actor.foot_radius() + body.foot_radius() + 2.0
-	var distance := minf(offset.length(), WandPolicy.REACH_PX)
-	# A clear endpoint alone can put the item behind a creature. Sweep
-	# the item's footprint along the reach ray, including its release lift.
+	# Retain the continuous reach corridor: an otherwise legal endpoint
+	# behind a living blocker cannot teleport through that body.
 	for other in entities.live_entities_in_order():
 		if not other is EntityBody or other==actor or other==body or other.stowed or not other.get_parameter("alive"):continue
-		var delta: Vector2 = other.position-actor.position
-		var along := direction.dot(delta)
+		var delta:Vector2=other.position-actor.position
+		var along:=direction.dot(delta)
 		if along<=0.:continue
-		var radius: float = body.foot_radius()+other.foot_radius()
-		var chord := radius*radius - pow(direction.cross(delta),2.)
+		var radius:float=body.foot_radius()+other.foot_radius()
+		var chord:=radius*radius-pow(direction.cross(delta),2.)
 		if chord<=0.:continue
-		var entry := along-sqrt(chord)
+		var entry:=along-sqrt(chord)
 		if entry>=distance:continue
-		var lift := lerpf(actor.motion.elevation,height,clampf(entry/maxf(offset.length(),.01),0.,1.)) + _pocket_release_lift(body)
-		if lift < other.motion.elevation+other.body_height() and lift+body.body_height()>other.motion.elevation:
-			distance = entry-.1
-	if distance>=offset.length() and _can_drop_at(body,point,height):
-		return Vector3(point.x,point.y,height)
-	distance = minf(distance,WandPolicy.REACH_PX-.1)
-	while distance >= minimum:
-		var candidate: Vector2 = actor.position + direction * distance
-		var h:=height
-		var trace:=actor.motion._ramp_trace(actor.position,candidate,_decks)
-		if not trace.is_empty():
-			if float(trace.fraction)<1.-ElevationBody.ElevationMotion.EPSILON:
-				distance-=5.
-				continue
-			h=float(trace.height)
-		if _can_drop_at(body,candidate,h):return Vector3(candidate.x,candidate.y,h)
-		distance -= 5.0
-	return Vector3.INF
+		var lift:=lerpf(actor.motion.elevation,height,clampf(entry/maxf(distance,.01),0.,1.))+_pocket_release_lift(body)
+		if lift<other.motion.elevation+other.body_height() and lift+body.body_height()>other.motion.elevation:return Vector3.INF
+	return Vector3(point.x,point.y,height)
 
 
 func _pocket_release_lift(body: EntityBody) -> float:
