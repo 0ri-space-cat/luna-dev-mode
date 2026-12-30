@@ -64,6 +64,7 @@ func bind(a:String,b:String="",t:float=0.):
 
 func read_group(part:String,buf:PackedByteArray):
 	var i = 0
+	var group_index:=0
 	var side = part.right(1)
 	while i < buf.size():
 		var color = Color8(buf[i],buf[i+1],buf[i+2])
@@ -76,21 +77,30 @@ func read_group(part:String,buf:PackedByteArray):
 		var look = Vector2(1.,1.)
 		# The glasses and facial details already contain their own dark strokes.
 		if part=="face":
-			look = Vector2(.85,.34) if color.to_html(false)=="ffcfb4" else Vector2(0.,0.)
+			look = Vector2(.70 if nv==5112 else .33,.34) if color.to_html(false)=="ffcfb4" else Vector2(0.,0.)
 		elif part.begins_with("Blink"):
 			look = Vector2.ZERO
 		elif part=="locks" or part=="hair":
-			look = Vector2(.87,.75)
+			look = Vector2(.77,.85)
 		elif part=="hat" and nv<400:
-			look = Vector2(.65,.78) if nv!=336 else Vector2(1.,.86)
+			look = Vector2(.48,.78) if nv!=336 else Vector2(1.,.86)
+			if color.to_html(false) in ["ffdb83","ffe1fa"]:look=Vector2(0.,.30)
 		elif part.begins_with("boot"):
 			look.x = .86
-		elif part=="body" and nv<=240 and (color.r>.96 or color.r<.15):
-			look = Vector2(.60,.49)
+		elif part=="body" and color.to_html(false) in ["190f21","fff9ff"]:
+			# Real narrow seam and emblem geometry is already painted
+			# dark/white; an additional inverted hull creates black specks.
+			look = Vector2(0.,.20)
+		elif part=="body" and color.to_html(false)=="ffcfb4":
+			look = Vector2(.25,.34)
 		# Keep source colours as binding IDs. Only the displayed paint changes.
 		var swatch = color.to_html(false)
 		var ink = color
-		if swatch=="ff97cb": ink=Color("f38fc6")
+		if swatch=="ff97cb":
+			# Deliberate pink families per sculpted lock. A subtle separation
+			# of the overlapped curls makes the silhouette less like plastic.
+			var tones:Array[Color]=[Color("f396c8"),Color("e782ba"),Color("f8a7d2"),Color("ed87bd")]
+			ink=tones[group_index%tones.size()] if part=="locks" else (Color("f5a0ce") if group_index in [4,6,7,8] else Color("ef89c2"))
 		if swatch=="ff509e": ink=Color("f266a6")
 		if part.begins_with("boot") and nv==240:
 			if swatch=="fff9ff": ink=Color("f5e2fb")
@@ -132,7 +142,18 @@ func read_group(part:String,buf:PackedByteArray):
 					var centre:=.096*signf(v.x)
 					v.x=centre+(v.x-centre)*eye_scale
 					v.y=1.755+(v.y-1.755)*lerpf(1.,eye_scale,.6)
-				if part=="face" and swatch=="381c35":v.x*=1.14
+				if part=="face" and swatch=="2b1632" and nv==920:
+					# Thicken the actual glasses ring, not an image overlay.
+					var centre:=.097*signf(v.x)
+					var radial:=Vector2((v.x-centre)/.072,(v.y-1.756)/.078)
+					var rr:=radial.length()
+					if rr>.01:
+						var factor:float=(1.+(rr-1.)*1.28)/rr
+						v.x=centre+(v.x-centre)*factor
+						v.y=1.756+(v.y-1.756)*factor
+				if part=="face" and swatch=="381c35":
+					v.x*=1.16
+					v.y=1.662+(v.y-1.662)*1.22
 				v.x *= 1.12
 				v.y = 1.81+(v.y-1.81)*1.10
 				v.z *= 1.05
@@ -164,6 +185,7 @@ func read_group(part:String,buf:PackedByteArray):
 
 		if part=="hat" and nv==480:
 			soften_crown(start,first_index)
+		group_index+=1
 
 # Split just the coarse crown, projecting each edge midpoint onto the two
 # endpoint tangent planes. Existing vertices and decorations stay in place.
@@ -210,7 +232,7 @@ func leg(side:String):
 	const N = 24
 	for j in PROFILE.size():
 		var y = PROFILE[j][0]
-		var radius = PROFILE[j][1]
+		var radius = PROFILE[j][1]*1.075
 		for k in N:
 			var theta = TAU*k/N
 			var z = .004*exp(-pow((y-KNEE)/.038,2.))-.009*(1.-smoothstep(.37,.49,y))
@@ -240,6 +262,24 @@ func finish(label:String,skin:Skin):
 		idx[i+2] = b
 	for i in normals.size():
 		normals[i] = normals[i].normalized() if normals[i].length_squared()>.00001 else Vector3.UP
+	# Weld only lighting normals across coincident compatible vertices.
+	# The original topology, bone weights, garment regions and sharp folds
+	# are untouched. This removes split sphere seams under cel shading.
+	var seams:Dictionary={}
+	for i in verts.size():
+		var p:=verts[i]*5000.
+		var tag:=Vector4i(roundi(p.x),roundi(p.y),roundi(p.z),int(colors[i].to_rgba32()))
+		if not seams.has(tag):seams[tag]=[]
+		seams[tag].append(i)
+	var smooth:=normals.duplicate()
+	for group:Array in seams.values():
+		if group.size()<2:continue
+		for i:int in group:
+			var total:=Vector3.ZERO
+			for j:int in group:
+				if normals[i].dot(normals[j])>.82:total+=normals[j]
+			if total.length_squared()>.0001:smooth[i]=total.normalized()
+	normals=smooth
 	var data = []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = verts

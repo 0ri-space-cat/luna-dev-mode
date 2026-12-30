@@ -14,5 +14,5 @@ window/stretch/aspect="keep"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d=3
 environment/defaults/default_clear_color=Color(0.13,0.54,0.96,1)
