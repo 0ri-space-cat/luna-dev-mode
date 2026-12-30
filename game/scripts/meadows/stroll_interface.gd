@@ -234,10 +234,14 @@ func _present_equipped_art() -> Vector2:
 		_equipped_art.offset = Vector2.ZERO
 		_equipped_art.texture = HandArt.sampling_texture(art)
 		if art != null:
-			var tracked: bool = moon.has_hand_grip() and not actor.is_riding() and not actor.vortex_captured
+			var tracked: bool = moon.has_hand_grip() and not actor.vortex_captured
+			var mounted_grip:bool=actor.is_riding() and tracked
+			# Draw a registered object above the seated hand, below the mount's
+			# foreground. Never float the generic standing anchor above a saddle.
+			_equipped_art.z_index=4 if mounted_grip else 0
 			if tracked:
 				grip = moon.right_hand_grip()
-			elif id == "remote":
+			elif id == "remote" or actor.is_riding():
 				_equipped_art.hide()
 				return moon.get_global_transform_with_canvas()*grip
 			var edge := 52. if profile_wand else clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
@@ -258,7 +262,7 @@ func _present_equipped_art() -> Vector2:
 			elif id == "remote":
 				# Grip the base, leaving the dial clear of the fingers. The right
 				# hand is on screen left in front views, screen right from behind.
-				var palm := moon.handheld_on_palm()
+				var palm:bool = moon.handheld_on_palm() or mounted_grip
 				var outward := -1.0 if moon.direction in [&"south",&"south_west",&"west"] else 1.0
 				# The dedicated swat cels place the active fist differently from
 				# the ordinary idle pose. Orient from its actual registered side.
@@ -269,7 +273,7 @@ func _present_equipped_art() -> Vector2:
 				if profile_held:
 					var grip_left:=moon.direction in [&"south",&"south_east",&"west",&"north_west"]
 					_equipped_art.rotation=deg_to_rad(-22. if grip_left else 22.)
-				else:_equipped_art.rotation = deg_to_rad(26.0 if palm else outward*angle)
+				else:_equipped_art.rotation = deg_to_rad(26.0*side if mounted_grip else 26.0 if palm else outward*angle)
 				_equipped_art.offset.y = -art.get_height()*0.45
 				_equipped_art.show_behind_parent = not palm and moon.direction in [&"west",&"south_west",&"north_west",&"north",&"north_east"]
 			elif id in ["gravity-gun","portal-gun"] or (profile_held and id=="scanner"):
@@ -282,7 +286,7 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.flip_h = left
 				# In the two authored open-palm idle views, rest these compact
 				# devices on the actual palm, not the pocket/torso silhouette.
-				if id in ["camera","compass","prism"] and moon.handheld_on_palm():
+				if id in ["camera","compass","prism"] and (moon.handheld_on_palm() or mounted_grip):
 					_equipped_art.offset.y=-art.get_height()*.32
 			if moon.visual_state=="nudge":
 				# A visible drawn fist already encodes depth. Keeping the tool
@@ -3196,6 +3200,9 @@ func _try_ride_interaction(target:EntityBody=null,remaining:=0.85)->bool:
 		var gap:=mount.position-actor.position
 		if target!=null and mount!=target:continue
 		if gap.length()>80.0 or not mount._can_attach(actor,false):continue
+		# The automatic same-height approach cannot make an unreachable
+		# saddle reachable. Match the actual boarding reach before walking.
+		if absf(mount.motion.elevation+mount._attachment_height(false)-actor.motion.elevation)>actor.BOARD_HEIGHT:continue
 		candidates.append(mount)
 	candidates.sort_custom(func(a,b):return actor.position.distance_squared_to(a.position)<actor.position.distance_squared_to(b.position))
 	for mount in candidates:

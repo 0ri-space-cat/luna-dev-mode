@@ -19,6 +19,10 @@ func tap(code:Key):
 		e.keycode=code
 		e.physical_keycode=code
 		w._input(e)
+func aim(point:Vector2):
+	var e:=InputEventMouseMotion.new()
+	e.position=point
+	root.push_input(e,true)
 func place(body:Body,point:Vector2,location:String):
 	assert(not body.is_attached() and not body.has_passenger())
 	assert(Travel._place(w,body,point,0.,location),str([body.entity_id,point]))
@@ -172,12 +176,18 @@ func _test():
 	grip(turtle,original_scale,true)
 	assert(turtle.record.get_components()==token and turtle.body_size==turtle_size and w.entities.list_ids()==identities and w.backpack.items==bag)
 	assert(w.hud.activate_tool("time-button"))
+	# Explicit E over the held tool, rather than accidentally taking the
+	# adjacent gate. The same key has a distinct physical context.
+	aim(w.hud.tool_center())
+	assert(w._interaction_context(w._pointer_for_action())=="TIME")
 	tap(KEY_E)
-	assert(not w.utility_artifacts.time_forward.active(),"existing FORWARD restriction for attachments remains")
+	assert(not w.utility_artifacts.time_forward.active() and a.location_id==Third,"existing FORWARD restriction for attachments remains")
 	await frames(1.2)
 	var mark:Dictionary=w.world_history._records.back()
 	var saved:Dictionary=JSON.parse_string(mark.encoded.get_string_from_utf8())
 	assert(saved.world.entities.any(func(row):return row.id==turtle.entity_id and row.attachment.carrier_id==a.entity_id and row.attachment.carried))
+	aim(root.size*.5)
+	assert(w._interaction_context(w._pointer_for_action())=="GATE")
 	tap(KEY_E)
 	await frames(.32)
 	assert(a.location_id==w.LevelID and turtle.location_id==w.LevelID)
@@ -187,13 +197,15 @@ func _test():
 	var released:Sprite2D=w._visual_for_target(turtle.entity_id)
 	assert(released.z_index==0 and released.ground_contact.visible and released.pose!="held" and released.scale.is_equal_approx(original_scale))
 	# Ordinary world clock records a preceding mounted/carry state; use
-	# actual Q history restoration rather than node-level snapshot tricks.
+	# actual E over the time-button rather than node-level snapshot tricks.
 	assert(w.world_clock.set_pace_scale(4.))
 	while w.world_history.now<float(mark.stamp)+60.12:await physics_frame
 	assert(w.world_clock.set_pace_scale(1.))
 	assert(w.hud.activate_tool("time-button"))
 	assert(w.world_history.selection().stamp==mark.stamp)
 	w.utility_artifacts.time_direction="REWIND"
+	aim(w.hud.tool_center())
+	assert(w._interaction_context(w._pointer_for_action())=="TIME")
 	tap(KEY_E)
 	for i in 12:
 		await process_frame
@@ -212,6 +224,9 @@ func _test():
 	tap(KEY_F)
 	await frames(.4)
 	assert(turtle.motion.grounded and not turtle.is_attached())
+	assert(w.hud.activate_tool("wand"))
+	aim(root.size*.5)
+	assert(w._interaction_context(w._pointer_for_action())=="GATE")
 	tap(KEY_E)
 	await frames(.2)
 	assert(a.location_id==w.LevelID)

@@ -37,7 +37,7 @@ func _test():
 		assert(hud.activate_tool(id))
 		assert(hud.active_tool()==id)
 		if id not in ["wand","tamagotchi","tamagotchi-care"]:
-			var source:Texture2D=Showcase.PRISM if id=="prism" else load(Showcase.ROOT+id+".webp")
+			var source:Texture2D=Showcase.PRISM if id=="prism" else load(Showcase.ROOT+("luna-door-compact" if id=="luna-door" else id)+".webp")
 			assert(hud.showcase_tool_art(id)==source and source.get_size()==hud.showcase_tool_art(id).get_size(),id)
 		await frames(2)
 		if id in ["wand","hourglass","laptop","catalog","time-button","stamp","tamagotchi","bestiary"]:

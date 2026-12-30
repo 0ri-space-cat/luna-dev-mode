@@ -17,6 +17,13 @@ const FOX_PALM_REGION := Rect2(318,70,605,1094)
 const FOX_PALM_FOOT := Vector2(649,1158)
 const FOX_PALM_GRIP := Vector2(632,658)
 const FOX_PALM_SCALE := 228.0 / 1080.0
+# Only the interiors of the original lenses: Luna's own illustrated closed
+# eyelids from the approved south-east jump master. Coordinates refer to the
+# complete original atlases, not the trimmed Sprite2D regions.
+const FOX_LENSES = preload(BANK + "interactions/fox-closed-lenses.webp")
+const FOX_LENS_TARGETS := [Rect2(645,345,146,80),Rect2(300,248,67,40),Rect2(891,317,69,39)]
+const FOX_LENS_ATLAS := [Rect2(0,0,146,80),Rect2(148,0,67,40),Rect2(217,0,69,39)]
+const FOX_RIDE_GRIPS := [Vector2(312,435),Vector2(330,508)]
 
 # Drawn window/rift interaction, using one planted ground pivot.
 const PEEK_BANK := BANK + "interactions/braced_peek/"
@@ -1103,6 +1110,19 @@ func show_cast(heading: StringName, slot: int, elevation: float, allow_air_art:=
 	return (tip - foot) * draw_scale
 
 
+func _apply_fox_lenses(slot:int,source:Texture2D)->void:
+	_clear_lenses()
+	if not eyes_closed:return
+	var target:Rect2=FOX_LENS_TARGETS[slot]
+	var patch:Rect2=FOX_LENS_ATLAS[slot]
+	var source_size:=source.get_size()
+	var atlas_size:=FOX_LENSES.get_size()
+	palette.pose_material.set_shader_parameter(&"special_eye_atlas",FOX_LENSES)
+	palette.pose_material.set_shader_parameter(&"special_eye_target",Vector4(target.position.x/source_size.x,target.position.y/source_size.y,target.end.x/source_size.x,target.end.y/source_size.y))
+	palette.pose_material.set_shader_parameter(&"special_eye_uv",Vector4(patch.position.x/atlas_size.x,patch.position.y/atlas_size.y,patch.end.x/atlas_size.x,patch.end.y/atlas_size.y))
+	palette.pose_material.set_shader_parameter(&"special_eye_active",true)
+
+
 func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: Vector2, progress: float) -> void:
 	visual_state = "fox_ride"
 	_hide_contact = true
@@ -1118,6 +1138,7 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 		_profile_visual.present_profile_rider(contact,fox_west,slot,rider_scale,body_squeeze_ratio,eyes_closed)
 		_luna_sprite.hide()
 		return
+	direction=&"west" if fox_west else &"east"
 	_luna_sprite.texture = _ride_cels[slot]
 	_luna_sprite.flip_h = fox_west
 	# Use the actual player's scale. Mounting never changes it.
@@ -1130,6 +1151,7 @@ func show_fox_ride(saddle: Vector2, fox_west: bool, rider_scale: float, entry: V
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("interactions/fox-ride",slot)
 	_apply_edge_finish("", _luna_sprite.texture)
+	_apply_fox_lenses(slot+1,FOX_RIDE)
 
 
 func show_fox_carry(elevation: float, step_motion: float) -> Vector2:
@@ -1149,7 +1171,7 @@ func has_hand_grip() -> bool:
 	if _profile_key!="LUNA":return _profile_visual.registered_grip().is_finite()
 	# A comic swat has its own registered anatomical grip, not a guess
 	# from a distant idle cell. Other nonlocomotion artwork remains separate.
-	return (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_luna_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
+	return _has_ride_grip() or (visual_state=="hack_recoil" and _recoil_grip.is_finite()) or (visual_state=="jump" and _jump_grip.is_finite()) or (visual_state=="nudge" and _nudge_grip.is_finite()) or (_luna_sprite.material == palette.pose_material and visual_state in ["idle","walk","run"])
 
 
 func sync_profile_eyes()->void:
@@ -1163,8 +1185,16 @@ func present_handheld_idle(elevation: float) -> void:
 		_open_palm(elevation,0.0)
 
 
+func _has_ride_grip()->bool:
+	return _profile_key=="LUNA" and visual_state in ["fox_ride","ride"] and _luna_sprite.texture in _ride_cels
+
+
 func right_hand_grip() -> Vector2:
 	if _profile_key!="LUNA":return _profile_visual.registered_grip()
+	if _has_ride_grip():
+		var pin:Vector2=FOX_RIDE_GRIPS[_ride_cels.find(_luna_sprite.texture)]
+		if _luna_sprite.flip_h:pin.x=600.-pin.x
+		return _luna_sprite.transform*pin
 	if visual_state=="hack_recoil" and _recoil_grip.is_finite():return _luna_sprite.transform*_recoil_grip
 	if visual_state=="jump" and _jump_grip.is_finite():return _luna_sprite.transform*_jump_grip
 	if visual_state=="nudge" and _nudge_grip.is_finite():return _luna_sprite.transform*_nudge_grip
@@ -1194,6 +1224,7 @@ func _open_palm(elevation: float, step_motion: float) -> Vector2:
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.0)
 	palette.select("interactions/fox-palm",0)
 	_apply_edge_finish("", _luna_sprite.texture)
+	_apply_fox_lenses(0,FOX_PALM)
 	return (FOX_PALM_GRIP - FOX_PALM_FOOT) * carry_scale + Vector2(0,step_bob-elevation)
 
 
