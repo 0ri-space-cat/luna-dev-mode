@@ -655,16 +655,18 @@ func _find_body(from: Vector3, finish: Vector3, _reflected: bool, _effects: Arra
 	var found: Node
 	var best := INF
 	for body in bodies:
-		if not is_instance_valid(body) or not body.visible or body.stowed:
+		if not is_instance_valid(body) or body == _attack_source or not body.visible or body.stowed:
 			continue
-		var distance := Portion.body_contact_distance(body, from, finish)
-		if distance < best:
-			best = distance
+		# Use the same exact swept cylinder interval as sustained magic.
+		# The older closest-XY center sample missed descending shots that
+		# entered a creature's upper edge, and put the flash inside bodies.
+		var fraction := ElementRay.body_contact_fraction(body,from,finish)
+		if fraction < best:
+			best = fraction
 			found = body
 	_body_contact = Vector3.INF
 	if is_instance_valid(found):
-		var length := Vector2(from.x,from.y).distance_to(Vector2(finish.x,finish.y))
-		_body_contact = from.lerp(finish,clampf(best / maxf(length,.001),0.0,1.0))
+		_body_contact = from.lerp(finish,clampf(best,0.0,1.0))
 	return found
 
 func _emit_hostile_hit(body: Node) -> void:
