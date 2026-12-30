@@ -72,7 +72,10 @@ func _test():
 			assert(luna.has_hand_grip() and grip.is_equal_approx(expected))
 			assert(cel.texture.get_image().get_pixelv(Vector2i(row.grip[0],row.grip[1])).a>.6)
 			w._present_equipped_art()
+			assert(not w._equipped_art.visible) # Selection alone is not use.
+			w._render_registered_tool(tool)
 			assert(w._equipped_art.visible and w._equipped_art.position.is_equal_approx(grip))
+			w._present_equipped_art()
 			seen[slot]=true
 			unique[cel.texture.resource_path]=true
 		assert(seen.size()==4 and ground_land and actor.motion.grounded and luna.visual_state!="jump",str([facing,seen,ground_land,luna.visual_state]))

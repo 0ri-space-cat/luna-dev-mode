@@ -56,7 +56,11 @@ func _test()->void:
 			await shot(area+"-02-board-%d"%side)
 			await frames(.42)
 			assert(w.moon.visual_state=="ride" and w._attachment_progress>=.99 and a.position.is_equal_approx(turtle.position))
+			assert(not w._equipped_art.visible)
+			w._render_registered_tool(w.hud.active_tool())
 			assert(w._equipped_art.visible and w.moon.has_hand_grip() and w._equipped_art.position.distance_to(w.moon.right_hand_grip())<.05)
+			w._present_equipped_art()
+			assert(not w._equipped_art.visible)
 			await shot(area+"-03-settled-%d"%side)
 			var start:=turtle.position
 			await walk(KEY_D if side<0 else KEY_A,.4)

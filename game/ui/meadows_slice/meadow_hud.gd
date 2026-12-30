@@ -437,6 +437,7 @@ func toggle_world_map() -> void:
 	map_large = not map_large
 	_world_map.visible = map_large
 	if map_large:
+		if is_instance_valid(owner_view):owner_view.clear_tool_use_pose()
 		_world_map.open_atlas()
 		refresh_map_player()
 	else: _world_map.close_atlas()
@@ -721,6 +722,7 @@ func anchor_for(id: String) -> Vector2:
 
 func toggle_bag() -> void:
 	bag_open = not bag_open
+	if bag_open and is_instance_valid(owner_view):owner_view.clear_tool_use_pose()
 	slot_selected = -1
 	queue_redraw()
 
@@ -730,7 +732,9 @@ func toggle_tool_wheel() -> void:
 	wheel_open = not wheel_open
 	tool_down = false
 	_wheel_pick_on_release = false
-	if wheel_open:slot_selected = -1
+	if wheel_open:
+		slot_selected = -1
+		if is_instance_valid(owner_view):owner_view.clear_tool_use_pose()
 	queue_redraw()
 
 func mouse_down(point: Vector2) -> bool:
@@ -755,6 +759,7 @@ func mouse_down(point: Vector2) -> bool:
 				_wheel_press_position = point
 				_wheel_pick_on_release = false
 				wheel_open = true
+				if is_instance_valid(owner_view):owner_view.clear_tool_use_pose()
 			return true
 		"MINIMAP":toggle_world_map();return true
 	if id.begins_with("SPELL_"):
@@ -798,6 +803,7 @@ func activate_tool(id: String) -> bool:
 	var index := available_tools.find(id)
 	if index < 0 or not owner_view.tool_is_carried(id):
 		return false
+	if tool_index!=index:owner_view.clear_tool_use_pose()
 	tool_index = index
 	slot_selected = -1
 	queue_redraw()

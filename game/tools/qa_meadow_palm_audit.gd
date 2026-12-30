@@ -30,10 +30,39 @@ func _test():
    await frames(.16)
    for code:Key in keys:held(code,false)
    await frames(.22)
+   assert(not w._equipped_art.visible and not w.moon.handheld_on_palm())
+   # Real action for each tool, after an ordinary empty-handed walk.
+   var tool_point:Vector2=w.hud.tool_center()
+   var e:=InputEventMouseMotion.new();e.position=tool_point
+   w.get_viewport().push_input(e,true)
+   var compass_center:Vector2=tool_point+w.hud.COMPASS_CENTER*w.hud.compass_scale()
+   match tool:
+    "prism":
+     var scroll:=InputEventMouseButton.new()
+     scroll.position=w.luna_screen()+Vector2(99,0)
+     scroll.button_index=MOUSE_BUTTON_WHEEL_UP;scroll.pressed=true
+     w.get_viewport().push_input(scroll,true)
+    "camera":tap(KEY_E)
+    "compass":
+     var press:=InputEventMouseButton.new()
+     press.position=compass_center;press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true
+     w.get_viewport().push_input(press,true)
+    "remote":tap(KEY_ENTER)
+   await frames(.06)
+   w._present_equipped_art()
    assert(w.moon.handheld_on_palm() and w._equipped_art.visible,str([tool,w.moon.visual_state,w.moon.direction]))
    assert(w._equipped_art.position.distance_to(w.moon.right_hand_grip())<.05)
    assert(w._equipped_art.offset.y<0.)
-   await proof(tool+"-"+str(face.x))
+   await proof(tool+"-active-"+str(face.x))
+   match tool:
+    "camera":tap(KEY_E)
+    "compass":
+     var release:=InputEventMouseButton.new()
+     release.position=compass_center;release.button_index=MOUSE_BUTTON_LEFT
+     w.get_viewport().push_input(release,true)
+    "remote":tap(KEY_ESCAPE)
+   await frames(.48)
+   assert(not w._equipped_art.visible)
    # Standing artwork does not leak into the authored airborne pose.
    tap(KEY_SPACE);await frames(.12)
    assert(w.moon.visual_state=="jump" and not w.moon.handheld_on_palm())
@@ -41,9 +70,12 @@ func _test():
    # presentation after it has consumed the latest physical pose.
    if DisplayServer.get_name()=="headless":w._present_equipped_art()
    else:await RenderingServer.frame_post_draw
+   assert(not w._equipped_art.visible)
+   w._render_registered_tool(tool)
    assert(w._equipped_art.visible and w._equipped_art.position.distance_to(w.moon.right_hand_grip())<.05,str([tool,w.moon.direction,w.moon.jump_frame,w.moon.has_hand_grip(),w._equipped_art.visible,w._equipped_art.position,w.moon.right_hand_grip()]))
+   w._present_equipped_art()
    await frames(.62)
- print("PASS actual prism/camera/compass/remote palm idle and airborne grip ",hz," ",root.size)
+ print("PASS prism/camera/compass/remote selection hidden, registered palm and airborne art ",hz," ",root.size)
  quit()
 func held(code:Key,down:bool):
  var e:=InputEventKey.new()

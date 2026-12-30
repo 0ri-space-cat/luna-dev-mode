@@ -212,24 +212,116 @@ const NamedHackReactions=preload("res://scripts/meadows/meadow_named_hack_reacti
 var _aim_pointer := Vector2.INF
 const HandArt = preload("res://scripts/meadows/meadow_small_art.gd")
 var _equipped_art: Sprite2D
+# Selection is inventory state, not a held object. Only a successful
+# intentional action gets this transient presentation lease. Continuous
+# actions use their real controllers below rather than a guessed timeout.
+const TOOL_USE_POSE_SECONDS := .38
+var _tool_use_id := ""
+var _tool_use_actor: EntityBody
+var _tool_use_remaining := 0.0
+var _tool_use_heading := Vector2.ZERO
+
+func clear_tool_use_pose() -> void:
+	_tool_use_id=""
+	_tool_use_actor=null
+	_tool_use_remaining=0.
+	_tool_use_heading=Vector2.ZERO
+	if is_instance_valid(_equipped_art):_equipped_art.hide()
+
+func show_tool_use_pose(id:String,heading:=Vector2.ZERO) -> void:
+	if not is_instance_valid(actor) or id=="luna-door" or hud.active_tool()!=id or not tool_is_carried(id):return
+	_tool_use_id=id
+	_tool_use_actor=actor
+	_tool_use_remaining=TOOL_USE_POSE_SECONDS
+	_tool_use_heading=heading.normalized() if heading.is_finite() else Vector2.ZERO
+
+func face_tool_target(point:Vector2)->void:
+	if active_character_key()!="LUNA" or not actor.motion.grounded or actor.is_attached() or actor.has_passenger():return
+	var heading:=point-actor.position
+	if heading.length_squared()>.01:
+		moon.show_pose(Vector2.ZERO,0.,false,actor.motion.elevation,heading)
+
+func _registered_gun_heading(id:String)->Vector2:
+	if id=="gravity-gun" and is_instance_valid(utility_artifacts) and utility_artifacts.pull_held():
+		var delta:Vector2=utility_artifacts._pull_body.position-actor.position
+		if delta.length_squared()>.01:return delta.normalized()
+	if id=="portal-gun" and _tool_use_id==id and _tool_use_actor==actor and _tool_use_remaining>0.:return _tool_use_heading
+	return Vector2.ZERO
+
+func _step_tool_use_pose(dt:float) -> void:
+	if _tool_use_id.is_empty():return
+	if not is_instance_valid(actor) or actor!=_tool_use_actor or hud.active_tool()!=_tool_use_id or not tool_is_carried(_tool_use_id) or actor.stowed or not _drag_id.is_empty() or _selected_pocket() or hud.bag_open or hud.wheel_open or hud.map_large or hud.catalog_open or Knockdown.active(actor):
+		clear_tool_use_pose()
+		return
+	_tool_use_remaining=maxf(0.,_tool_use_remaining-dt)
+	if _tool_use_remaining<=0.:clear_tool_use_pose()
+
+# No persistent idle icon merely because a tool is selected. An open
+# instrument editor, actual pull/drag or strike owns its own presentation.
+func _tool_hand_active(id:String)->bool:
+	if id=="luna-door" or id=="wand" or id.is_empty() or not tool_is_carried(id) or _selected_pocket() or hud.bag_open or hud.wheel_open or hud.map_large or hud.catalog_open or not _drag_id.is_empty():return false
+	if comic_nudge.busy() and comic_nudge.tool==id:return true
+	if id=="tamagotchi":return false # The real thrown/returning ball owns its sole visible art.
+	if not is_instance_valid(utility_artifacts):return false
+	match id:
+		"gravity-gun":return utility_artifacts.pull_held()
+		"compass":
+			if utility_artifacts.compass_dragging:return true
+		"hourglass":return utility_artifacts.hourglass_dragging
+		"prism":
+			if _pane_motion.dragging:return true
+		"remote":
+			if is_instance_valid(remote) and remote.has_focus_mode():return true
+		"laptop":return is_instance_valid(notebook) and notebook.has_focus_mode()
+		"scanner":return utility_artifacts._scanner_open
+		"stamp":
+			if utility_artifacts._stamp_open:return true
+		"tamagotchi-care":return utility_artifacts._tama_open
+		"bestiary":return utility_artifacts.field_guide.visible
+		"catalog","mia-lab":return false # This is its own full interface, not a palm-sized prop.
+	return _tool_use_actor==actor and _tool_use_id==id and _tool_use_remaining>0.
 
 func _present_equipped_art() -> Vector2:
 	if not is_instance_valid(_equipped_art):
 		_equipped_art = Sprite2D.new()
 		_equipped_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		moon.add_child(_equipped_art)
-	var left := moon.direction in [&"west", &"north_west", &"south_west"]
-	var side := -1.0 if left else 1.0
-	var grip: Vector2 = Vector2(side*22.0,-60.0*moon.body_squeeze_ratio)*actor.body_size - Vector2(0,actor.motion.elevation)
 	var id: String = hud.active_tool()
 	var profile_held:=active_character_key()!="LUNA" and moon.has_hand_grip()
 	var profile_wand:=id=="wand" and profile_held
-	var show_item: bool = (active_character_key()=="LUNA" or moon.has_hand_grip()) and (id in ToolShowcase.GROUND_EDGE or profile_wand) and tool_is_carried(id) and not actor.stowed \
+	var main_luna:=active_character_key()=="LUNA"
+	var use_now:=_tool_hand_active(id) if main_luna else id!="luna-door" and not (id=="tamagotchi" and utility_artifacts.capsule.busy())
+	if main_luna and use_now and moon.visual_state=="idle" and actor.motion.grounded and not actor.is_attached():
+		var heading:=_registered_gun_heading(id)
+		if not heading.is_zero_approx():
+			var facing:StringName=moon.DIRECTIONS[posmod(roundi(heading.angle()/(PI/4.)),8)]
+			if moon.direction!=facing:moon.show_pose(Vector2.ZERO,0.,false,actor.motion.elevation,heading)
+		elif id in ["camera","compass","prism","hourglass","time-button","tamagotchi-care","bestiary"] and moon.direction not in [&"south",&"south_east"]:
+			# Self-contained devices use the existing front open-palm cel.
+			# Do not display a camera on the back of a rear-facing sprite.
+			moon.show_pose(Vector2.ZERO,0.,false,actor.motion.elevation,Vector2.DOWN)
+	if main_luna and use_now and id in ["remote","camera","compass","prism","hourglass","scanner","time-button","tamagotchi-care","bestiary"] and actor.motion.grounded and not actor.is_attached():
+		moon.present_handheld_idle(actor.motion.elevation)
+	var show_item: bool = use_now and moon.has_hand_grip() and (id in ToolShowcase.GROUND_EDGE or profile_wand) and tool_is_carried(id) and not actor.stowed \
 		and not actor.has_passenger() and not Knockdown.active(actor) and _drag_id.is_empty() \
 		and not (id=="flute" and is_instance_valid(flute) and flute.playing) and fire.clock<0.0
-	_equipped_art.visible = show_item
+	if not show_item:
+		_equipped_art.hide()
+		return moon.get_global_transform_with_canvas()*Vector2(0.,-60.*moon.body_visual_size-actor.motion.elevation)
+	return _render_registered_tool(id)
+
+# Pure art registration for an explicitly active tool. It does not choose
+# gameplay context: callers already own the visual gesture.
+func _render_registered_tool(id:String)->Vector2:
+	var left := moon.direction in [&"west", &"north_west", &"south_west"]
+	var side := -1.0 if left else 1.0
+	var grip:Vector2=Vector2(0.,-60.*moon.body_visual_size-actor.motion.elevation)
+	var profile_held:=active_character_key()!="LUNA" and moon.has_hand_grip()
+	var profile_wand:=id=="wand" and profile_held
+	var show_item:bool=id!="luna-door" and moon.has_hand_grip() and not actor.vortex_captured and (id in ToolShowcase.GROUND_EDGE or profile_wand)
+	_equipped_art.visible=show_item
 	if show_item:
-		var art:Texture2D = WAND_GROUND_ART if profile_wand else ToolShowcase.visual(id)
+		var art:Texture2D = WAND_GROUND_ART if profile_wand else hud.showcase_tool_art(id)
 		_equipped_art.rotation = 0.0
 		_equipped_art.offset = Vector2.ZERO
 		_equipped_art.texture = HandArt.sampling_texture(art)
@@ -241,7 +333,7 @@ func _present_equipped_art() -> Vector2:
 			_equipped_art.z_index=4 if mounted_grip else 0
 			if tracked:
 				grip = moon.right_hand_grip()
-			elif id == "remote" or actor.is_riding():
+			else:
 				_equipped_art.hide()
 				return moon.get_global_transform_with_canvas()*grip
 			var edge := 52. if profile_wand else clampf(float(ToolShowcase.GROUND_EDGE[id]),32.,52.)
@@ -278,10 +370,17 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.show_behind_parent = not palm and moon.direction in [&"west",&"south_west",&"north_west",&"north",&"north_east"]
 			elif id in ["gravity-gun","portal-gun"] or (profile_held and id=="scanner"):
 				# Both source images point left. Mirror around the handle.
-				_equipped_art.flip_h = not left
+				var aim:=_registered_gun_heading(id) if active_character_key()=="LUNA" else Vector2.ZERO
+				var gun_side:=side if absf(aim.x)<.001 else signf(aim.x)
+				_equipped_art.flip_h = gun_side>0.
+				if not aim.is_zero_approx():
+					_equipped_art.rotation=wrapf(aim.angle()-(0. if gun_side>0. else PI),-PI,PI)
 				var handle := Vector2(0.27,0.22) if id == "gravity-gun" else (Vector2(.16,.27) if id=="scanner" else Vector2(0.26,0.08))
 				var extent := art.get_size() * _equipped_art.scale
-				_equipped_art.position += Vector2(side*handle.x,-handle.y)*extent
+				_equipped_art.position += (Vector2(gun_side*handle.x,-handle.y)*extent).rotated(_equipped_art.rotation)
+				# A backward pull across the body and a rear-facing hand are
+				# naturally partly occluded. Never paint the gun over a backpack.
+				_equipped_art.show_behind_parent=moon.direction in [&"north",&"north_west",&"north_east"] or (not aim.is_zero_approx() and side!=gun_side)
 			else:
 				_equipped_art.flip_h = left
 				# In the two authored open-palm idle views, rest these compact
@@ -1254,6 +1353,7 @@ func _landing_controls_free() -> bool:
 		and not utility_artifacts.portals.takes_input() and not SwimControl.can_drive(actor)
 
 func _physics_process(dt: float) -> void:
+	_step_tool_use_pose(dt)
 	if _magic_source!=0 and (not is_instance_valid(actor) or not _magic_mode()):_end_magic_gesture(true)
 	if comic_nudge.busy() and not comic_nudge.available(self):comic_nudge.cancel()
 	var pending_jump := _landing_jump_until
@@ -1261,7 +1361,7 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(actor):swim_control.tick()
 	if history_jump_pending or not is_instance_valid(actor):return
 	var held_id:String=hud.active_tool()
-	moon.profile_holding=active_character_key()!="LUNA" and (held_id=="wand" or held_id in ToolShowcase.GROUND_EDGE) and tool_is_carried(held_id) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and not Knockdown.active(actor)
+	moon.profile_holding=active_character_key()!="LUNA" and (held_id=="wand" or (held_id in ToolShowcase.GROUND_EDGE and held_id!="luna-door")) and tool_is_carried(held_id) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and not Knockdown.active(actor)
 	wand_projection.tick_phantom(dt)
 	blind_passages.tick()
 	montage_seams.tick(dt)
@@ -1409,9 +1509,6 @@ func _physics_process(dt: float) -> void:
 		elif actor.motion.vertical_speed < 0.0:
 			_landing_jump_until = pending_jump
 	super._physics_process(dt)
-	var palm_tool:String=hud.active_tool()
-	if palm_tool in ["remote","camera","compass","prism"] and tool_is_carried(palm_tool) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and actor.motion.grounded:
-		moon.present_handheld_idle(actor.motion.elevation)
 	if is_instance_valid(flute):
 		flute.tick(dt)
 		if flute.playing:
@@ -1760,7 +1857,9 @@ func _begin_prism_drag(at: Vector2) -> bool:
 func _zoom_prism(steps: float) -> bool:
 	if not prism_held() or not is_finite(steps) or not _drag_id.is_empty() or not _can_use_scene_controls():
 		return false
+	var before:=_prism_zoom_target
 	_prism_zoom_target = clampf(_prism_zoom_target * pow(1.22,clampf(steps,-12.,12.)),PRISM_ZOOM_MIN,PRISM_ZOOM_MAX)
+	if not is_equal_approx(before,_prism_zoom_target):show_tool_use_pose("prism")
 	return true
 
 
@@ -1988,7 +2087,7 @@ func _process(dt: float) -> void:
 			if luna_door.in_room: _update_eye_focus(dt)
 			return
 	if actor.stowed:
-		if active_character_key()!="LUNA" and is_instance_valid(_equipped_art):_equipped_art.hide()
+		clear_tool_use_pose()
 		# The real meadow continues to render, but no perception-dependent
 		# overlay or world pointer may use Luna's external visual.
 		if is_instance_valid(_underside_view):
@@ -2527,6 +2626,7 @@ func _notification(what: int) -> void:
 # release events will no longer be sent to this viewport.
 func cancel_shell_capture()->void:
 	if not is_instance_valid(fire):return
+	clear_tool_use_pose()
 	_last_ground_click=Vector2.INF
 	comic_nudge.cancel()
 	_magic_shift=false
@@ -3216,7 +3316,10 @@ func _apply_targeted_tool(point:Vector2)->bool:
 	if not is_instance_valid(body):return false
 	match hud.active_tool():
 		"scanner":return utility_artifacts.open_scanner(body)
-		"stamp":return utility_artifacts.reality_stamp.apply(body)
+		"stamp":
+			var applied:=utility_artifacts.reality_stamp.apply(body)
+			if applied:show_tool_use_pose("stamp")
+			return applied
 		"remote":return remote.open_target(point)
 		"laptop":return notebook.open_host(point)
 	return false
@@ -3257,6 +3360,7 @@ func _use_equipped_tool(screen: Vector2) -> bool:
 
 
 func _pause_meadows() -> void:
+	clear_tool_use_pose()
 	comic_nudge.cancel()
 	_end_magic_gesture(true)
 	_magic_shift=false
@@ -4192,6 +4296,7 @@ func _bag_slot_at(screen: Vector2) -> int:
 
 
 func _cancel_pointer_gesture() -> void:
+	clear_tool_use_pose()
 	montage_seams.cancel()
 	bag_traveler.cancel_drag()
 	map_drag.cancel()
@@ -5524,7 +5629,14 @@ func _open_ordinary_body(chosen: EntityBody) -> bool:
 	_target = chosen.entity_id
 	hud.target = ""
 	set_hack_backdrop(true)
-	_open_window(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18))
+	# The wand belongs to the actual authored cast cel, not a floating icon.
+	# Show it for the deliberately opened hack editor only; no idle wand.
+	var wand_pose:=active_character_key()=="LUNA" and actor.motion.grounded and not actor.is_attached() and not actor.has_passenger()
+	if wand_pose:
+		var heading:Vector2=chosen.position-actor.position
+		var facing:StringName=moon.direction if heading.length_squared()<.01 else moon.DIRECTIONS[posmod(roundi(heading.angle()/(PI/4.)),8)]
+		moon.show_cast(facing,moon.CAST_LEVEL,actor.motion.elevation)
+	_open_window(_target, spec, chosen.get_global_transform_with_canvas().origin + Vector2(0, -18),wand_pose)
 	return true
 
 
@@ -5829,6 +5941,7 @@ func restore_meadow_profile(data: Dictionary) -> bool:
 	if bag_traveler.busy() or player_life.active() or script_recovery.busy() or (is_instance_valid(black_void) and black_void.active):return false
 	var ok:=MeadowProfile.restore(self,data)
 	if ok:
+		clear_tool_use_pose()
 		editor._clear_detached_reaction()
 		world_history.reset()
 	return ok

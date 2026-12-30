@@ -607,7 +607,10 @@ func _observe_fauna() -> void:
 func place_portal(screen: Vector2, slot: int) -> bool:
 	if not portals._aim_active() or not view.hud.hit(screen).is_empty():
 		return false
-	portals.place_at_screen(screen,slot)
+	if portals.place_at_screen(screen,slot):
+		var aim:Vector2=(view.get_viewport().get_canvas_transform().affine_inverse()*screen)-view.actor.position
+		view.face_tool_target(view.actor.position+aim)
+		view.show_tool_use_pose("portal-gun",aim)
 	return true
 
 
@@ -623,7 +626,9 @@ func cycle_compass() -> bool:
 	if view.hud.active_tool() != "compass" or not view.tool_is_carried("compass") \
 			or not view._can_use_scene_controls(true) or has_window():
 		return false
-	return _cycle_compass_effect()
+	var changed:=_cycle_compass_effect()
+	if changed:view.show_tool_use_pose("compass")
+	return changed
 
 func corrupt_compass(source:Dictionary,choice:int)->bool:
 	if source.get("id")!="compass" or not view.rift.source_live(source) or choice<0 or choice>=Mountain.STRENGTHS.size() or choice==gravity_index:return false
@@ -647,7 +652,9 @@ func toggle_camera() -> bool:
 	if view.hud.active_tool() != "camera" or not view.tool_is_carried("camera") \
 			or not view._can_use_scene_controls() or has_window():
 		return false
-	return _toggle_camera_effect()
+	var changed:=_toggle_camera_effect()
+	if changed:view.show_tool_use_pose("camera")
+	return changed
 
 func corrupt_camera(source:Dictionary)->bool:
 	return source.get("id")=="camera" and view.rift.source_live(source) and _toggle_camera_effect()
@@ -876,9 +883,9 @@ func press_time_button() -> bool:
 			or not view._can_use_scene_controls(time_direction=="REWIND") or has_window():
 		return false
 	if time_direction=="FORWARD":
-		time_forward.begin()
+		if time_forward.begin():view.show_tool_use_pose("time-button")
 		return true
-	view.request_history_jump()
+	if view.request_history_jump():view.show_tool_use_pose("time-button")
 	return true # No fake/local rewind when the actual preceding hour is unavailable.
 
 
@@ -1175,6 +1182,7 @@ func open_scanner(body: Body) -> bool:
 	view.fire.cancel_windup()
 	view.apply_player_input(Vector2.ZERO)
 	if not view.pause_world.begin(view.Pause.EDITOR,view.layer,view.actor): return false
+	view.face_tool_target(body.position)
 	_scanner_open = true
 	_scanner_hud_visible = view.hud.visible
 	view.hud.hide()

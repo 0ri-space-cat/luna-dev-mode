@@ -165,6 +165,8 @@ func cancel_throw() -> void:
 
 
 func _hand(side: float) -> Vector2:
+	if is_instance_valid(view.moon) and view.moon.has_hand_grip():
+		return view.moon.to_global(view.moon.right_hand_grip())
 	return view.actor.global_position + Vector2(side * 13.0,-view.actor.motion.elevation - 59.0)
 
 
@@ -185,6 +187,8 @@ func _throw(pet: Body, releasing: bool, landing: Vector2, height: float,
 		_ground_alpha=_ground_icon.modulate.a
 		_ground_icon.modulate.a=0.
 		ground_width=_ground_icon.texture.get_width()*absf(_ground_icon.global_scale.x)
+	if not physical_ground:
+		view.face_tool_target(landing if releasing else pet.position)
 	var start:Vector2=hand.call()
 	var ground := func() -> Vector2:
 		return view.layer.to_global(landing - Vector2(0,height)) if releasing \

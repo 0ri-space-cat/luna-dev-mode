@@ -69,20 +69,21 @@ func equip(id: String):
 	click(hud.screen(hub)+(hud.wheel_slot(hub,slot)-hub)*hud.compass_scale())
 	await frames(2)
 	assert(not hud.wheel_open and hud.active_tool()==id)
-	if id!="wand":
-		assert(world._equipped_art.is_visible_in_tree() and world._equipped_art.texture!=null)
-
+	# Selecting the tool no longer puts an icon in Luna's hand.
+	assert(not world._equipped_art.visible)
 	if id in ["portal-gun", "gravity-gun"]:
 		var original: StringName = world.moon.direction
 		for facing in [&"west", &"east"]:
-			world.moon.direction = facing
-			var socket: Vector2 = world._present_equipped_art()
+			# Geometric contract of the same renderer used in action.
+			world.moon.show_pose(Vector2.ZERO,0.,false,0.,Vector2.LEFT if facing==&"west" else Vector2.RIGHT)
+			var socket: Vector2 = world._render_registered_tool(id)
 			var gun: Sprite2D = world._equipped_art
-			assert(gun.flip_h == (facing == &"east"))
+			assert(gun.visible and gun.flip_h == (facing == &"east"))
 			var center := gun.get_global_transform_with_canvas().origin
 			assert(center.x > socket.x if gun.flip_h else center.x < socket.x)
 		world.moon.direction = original
 		world._present_equipped_art()
+		assert(not world._equipped_art.visible)
 
 func check_grip(id: String):
 	var luna: Node = world.moon
@@ -92,21 +93,21 @@ func check_grip(id: String):
 		var heading := Vector2.from_angle(i*PI/4.)
 		luna.show_pose(Vector2.ZERO,0.,false,0.,heading)
 		if id=="remote":luna.present_handheld_idle(0.)
-		world._present_equipped_art()
+		world._render_registered_tool(id)
 		assert(luna.handheld_on_palm()==(id=="remote" and i in [1,2]))
 		assert(held.visible)
 		if id in ["remote","compass"]:assert(held.position.is_equal_approx(luna.right_hand_grip()))
 		var point := held.position
 		luna.show_pose(Vector2.ZERO,0.,false,24.,heading)
 		if id=="remote":luna.present_handheld_idle(24.)
-		world._present_equipped_art()
+		world._render_registered_tool(id)
 		assert(held.position.is_equal_approx(point-Vector2(0,24)))
 		for sprint in [false,true]:
 			var seen := {}
 			for frame in 64:
 				luna.show_pose(heading,4.0,sprint,0.)
 				if seen.has(luna._hand_frame):continue
-				var socket: Vector2 = world._present_equipped_art()
+				var socket: Vector2 = world._render_registered_tool(id)
 				assert(held.visible)
 				var grip: Vector2 = luna.right_hand_grip()
 				if id=="remote":
@@ -127,10 +128,12 @@ func check_grip(id: String):
 			assert(seen.size()==4 and seen[0].distance_to(seen[1])+seen[0].distance_to(seen[2])>1.0,str([luna.source_key,seen]))
 	if id=="remote":
 		luna.show_weightless(.02,12.)
-		world._present_equipped_art()
+		world._render_registered_tool(id)
 		assert(not held.visible)
 	luna.direction=previous
 	luna.show_pose(Vector2.ZERO,0.,false,0.)
+	world._present_equipped_art()
+	assert(not held.visible)
 
 
 func place(body: Node, at: Vector2):

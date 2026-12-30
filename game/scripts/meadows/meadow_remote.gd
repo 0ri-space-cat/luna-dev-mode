@@ -184,6 +184,7 @@ func open_target(point:Vector2)->bool:
 		view.pause_world.finish()
 		return false
 	view.fire.cancel_windup()
+	view.face_tool_target(body.position)
 	mode="appearance"
 	_target_body=body
 	_target_art=art
@@ -241,7 +242,11 @@ func randomize_target(body:Body)->bool:
 	if not _can_use() or not is_instance_valid(body) or is_instance_valid(fx):return false
 	var art:Sprite2D=view._visual_for_target(body.entity_id)
 	if not _available(body,art) or not TargetPaint.prepare(body,art):return false
-	return _random_paint(body,art)
+	var used:=_random_paint(body,art)
+	if used:
+		view.face_tool_target(body.position)
+		view.show_tool_use_pose("remote")
+	return used
 
 func corrupted_ground_color(body:Body,source:Dictionary)->bool:
 	if source.get("id")!="remote" or not view.rift.source_live(source) or not mode.is_empty() or is_instance_valid(fx) or not is_instance_valid(body):return false
@@ -362,7 +367,9 @@ func place_at(screen: Vector2) -> bool:
 	mode = ""
 	draft_item = ""
 	ghost.hide()
-	return _start_print(item,point,height)
+	var printed:=_start_print(item,point,height)
+	if printed:view.show_tool_use_pose("remote")
+	return printed
 
 func corrupted_ground_print(item:String,point:Vector2,source:Dictionary,scale_factor:=1.0)->bool:
 	if source.get("id")!="remote" or not view.rift.source_live(source) or not _can_print(item) or created>=MAX_CREATED or not mode.is_empty() or is_instance_valid(fx) or is_instance_valid(pending_spawn):return false
