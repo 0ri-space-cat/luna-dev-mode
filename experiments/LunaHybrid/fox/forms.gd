@@ -11,6 +11,12 @@ func _init():
  outline.shader = preload("res://fox/line.gdshader")
  paint.next_pass = outline
 
+func tail_joint_offsets()->Array[Vector3]:
+ return [Vector3.ZERO,Vector3(.192,.406,-.703),Vector3(.058,.574,-.243)]
+
+func tail_weights(v:Vector3)->Vector2:
+ return Vector2(smoothstep(.22,.85,-v.z),smoothstep(.76,1.30,-v.z))
+
 func finish(parent:Node3D,label:String,origin:=Vector3.ZERO,localize:=false,stroke:=true) -> MeshInstance3D:
  var obj := MeshInstance3D.new()
  obj.name=label
@@ -36,6 +42,8 @@ func finish(parent:Node3D,label:String,origin:=Vector3.ZERO,localize:=false,stro
   var c:=colors[i]
   var mask:float=1. if c.is_equal_approx(fur) else 0.
   if label=="Tail" and not c.is_equal_approx(Color("fff0dc")):mask=1.
+  if c.a<.99:mask=1.
+  colors[i].a=1.
   u.append(Vector2(1. if stroke else 0.,mask))
   if localize:verts[i]-=origin
  arrays[Mesh.ARRAY_VERTEX]=verts
@@ -51,7 +59,7 @@ func finish(parent:Node3D,label:String,origin:=Vector3.ZERO,localize:=false,stro
    rig.add_bone(["Hip","Knee","Ankle"][i] if localize else ["Root","Brush","Curl"][i])
    if i>0:rig.set_bone_parent(i,i-1)
    var joint:=Vector3(0.,-.20 if i==1 else (-.17 if i==2 else 0.),0.)
-   if not localize:joint=[Vector3.ZERO,Vector3(.192,.406,-.703),Vector3(.058,.574,-.243)][i]
+   if not localize:joint=tail_joint_offsets()[i]
    rig.set_bone_rest(i,Transform3D(Basis.IDENTITY,joint))
    rig.set_bone_pose_position(i,joint)
   var bones:=PackedInt32Array()
@@ -60,7 +68,8 @@ func finish(parent:Node3D,label:String,origin:=Vector3.ZERO,localize:=false,stro
    var lower:=smoothstep(.12,.29,-v.y)
    var foot:=smoothstep(.28,.43,-v.y)
    if not localize:
-    lower=smoothstep(.22,.85,-v.z);foot=smoothstep(.76,1.30,-v.z)
+    var tail_weight:=tail_weights(v)
+    lower=tail_weight.x;foot=tail_weight.y
    bones.append_array(PackedInt32Array([0,1,2,0]))
    weights.append_array(PackedFloat32Array([1.-lower,maxf(0.,lower-foot),foot,0.]))
   arrays[Mesh.ARRAY_BONES]=bones

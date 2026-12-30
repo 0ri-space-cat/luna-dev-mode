@@ -65,6 +65,28 @@ func _ready():
 	_write_size(size_current)
 	_sync_physics()
 	previous=global_position
+func set_body_style(variant:int):
+	# A visual comparison, not a despawn/respawn. The actual RigidBody,
+	# record, collision/RID, captured state and color wave survive.
+	if not is_instance_valid(model) or model.body_variant==variant:return
+	var old:Node3D=model
+	var previous_transform:Transform3D=old.transform
+	var face:int=old.face_variant
+	remove_child(old)
+	model=Fox.new(variant);model.name="FoxModel"
+	add_child(model)
+	model.transform=previous_transform
+	model.set_face_variant(face)
+	if color_progress<1.:
+		model.set_fur_color(color_from,0. if color_from.is_equal_approx(COLOR_ORIGINAL) else 1.)
+		model.set_color_wave(color_from,paint_color,clampf(color_progress,0.,1.))
+	elif remote_hue>=0.:
+		model.set_fur_color(paint_color)
+	else:
+		model.set_fur_color(COLOR_ORIGINAL,0.)
+	model.reset_motion()
+	old.queue_free()
+
 func shape_at(value:float)->CapsuleShape3D:
 	var s:=CapsuleShape3D.new()
 	s.radius=BASE_RADIUS*value

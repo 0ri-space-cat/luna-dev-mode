@@ -1,10 +1,15 @@
 extends Node3D
 ## Retained Astra sculpt, with individual joints, facial animation and body motion.
 const Sculpt=preload("res://fox/sculpt.gd")
+const MeadowSculpt=preload("res://fox/meadow_fox.gd")
+const BODY_VARIANTS:=["Original Astra","Meadow peach"]
 const DISPLAY_SCALE:=.58
 const ORIGINAL_COAT:=Color("ffdba8")
 var model:=Node3D.new()
-var sculpt=Sculpt.new()
+var sculpt:RefCounted
+var body_variant:=1
+var head_rest:=Vector3.ZERO
+var tail_rest:=Vector3.ZERO
 var head:MeshInstance3D
 var tail:MeshInstance3D
 var paws:Array[MeshInstance3D]=[]
@@ -34,7 +39,9 @@ var blink_open_time:=.115
 var blink_rng:=RandomNumberGenerator.new()
 
 
-func _init()->void:
+func _init(variant:int=1)->void:
+ body_variant=clampi(variant,0,1)
+ sculpt=MeadowSculpt.new() if body_variant==1 else Sculpt.new()
  add_child(model)
  model.name="Sculpt"
  model.scale=Vector3.ONE*DISPLAY_SCALE
@@ -43,6 +50,8 @@ func _init()->void:
  face_bank=head.get_node("Face0")
  tail=model.get_node("Tail")
  torso=model.get_node("Torso")
+ head_rest=head.position
+ tail_rest=tail.position
  for s in [-1,1]:
   for j in [-1,1]:
    var paw:MeshInstance3D=model.get_node("Paw%d_%d"%[s,j])
@@ -178,10 +187,10 @@ func pose(phase:float,amount:float,time:float,run:float=0.,air:float=0.,rising:f
  var look_cycle:=fposmod(time,6.8)
  var look:float=(smoothstep(3.84,4.54,look_cycle)-smoothstep(5.35,6.17,look_cycle))*(1.-a)
  head.rotation=Vector3(-.09+.026*sin(time*3.)+.07*a*sin(phase+PI*.5)-.08*rising*airborne,.12*look-.037*turn_speed+.028*sin(time*2.4),.026*sin(time*2.)+.07*look+.022*turn_speed)
- head.position.y=1.063+bob+breath+.012*a*cos(phase*2.)
+ head.position.y=head_rest.y+bob+breath+.012*a*cos(phase*2.)
  _advance_blink(time)
- tail.rotation=Vector3(.048*sin(time*4.)+.11*a*sin(phase),-.10+.14*sin(time*2.8)-turn_speed*.052,.055*sin(time*2.3)+.036*a*cos(phase))
- tail.position.y=.446+bob
+ tail.rotation=Vector3(.036*sin(time*4.)+.075*a*sin(phase),-.06+.19*sin(time*2.8)-turn_speed*.052,.042*sin(time*2.3)+.036*a*cos(phase)) if body_variant==1 else Vector3(.048*sin(time*4.)+.11*a*sin(phase),-.10+.14*sin(time*2.8)-turn_speed*.052,.055*sin(time*2.3)+.036*a*cos(phase))
+ tail.position.y=tail_rest.y+bob
  var tail_rig:Skeleton3D=tail.get_node("TailRig")
  tail_rig.set_bone_pose_rotation(1,Quaternion.from_euler(Vector3(.050*sin(time*4.-.60)+.035*a*cos(phase-.5),-.048*sin(time*2.8-.45)-turn_speed*.017,.025*sin(time*3.-.66))))
  tail_rig.set_bone_pose_rotation(2,Quaternion.from_euler(Vector3(.062*sin(time*4.-1.)+.031*a*cos(phase-.9),-.056*sin(time*2.8-.8)-turn_speed*.02,.028*sin(time*3.-1.05))))

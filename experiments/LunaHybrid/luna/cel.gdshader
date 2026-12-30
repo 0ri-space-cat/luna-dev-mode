@@ -7,6 +7,7 @@ varying float fabric;
 uniform vec4 fabric_tint : source_color = vec4(.57,.30,.76,1.);
 uniform float recolor_strength = 0.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
+uniform float join_detail : hint_range(0.0,1.0) = 1.0;
 void vertex() {
 	world_n = MODEL_NORMAL_MATRIX * NORMAL;
 	base = COLOR.rgb;
@@ -29,5 +30,13 @@ void fragment() {
 	// Use a view-facing normal so the line follows the real posed surface,
 	// not fixed front/back strokes that appear through the arm.
 	float seam = smoothstep(.19,.62,UV2.y) * (1.-smoothstep(.12,.31,abs(normalize(NORMAL).z)));
-	ALBEDO = mix(painted, vec3(.225,.105,.254), seam*sleeve_detail*.82);
+	float mask=max(0.0,-UV2.y);
+	float pom=step(2.5,mask)*(1.-step(4.,mask));
+	float strong=step(4.,mask)*(1.-step(5.,mask));
+	float band=step(5.,mask);
+	if(mask>=5.) {mask-=5.;}
+	else if(mask>=4.) {mask-=4.;}
+	float join = smoothstep(.18,.70,mask)*(1.-smoothstep(.065,mix(.19,.28,strong),abs(normalize(NORMAL).z)))*(1.-pom);
+	float lip=smoothstep(mix(.10,.55,band),mix(.60,.67,band),mask-1.)*(1.-pom);
+	ALBEDO = mix(mix(painted, vec3(.225,.105,.254), seam*sleeve_detail*.82),vec3(.20,.10,.245),max(join*mix(.76,.88,strong)*(1.-band),lip*mix(.94,.60,band))*join_detail);
 }

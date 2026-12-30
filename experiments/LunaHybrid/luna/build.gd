@@ -255,8 +255,19 @@ func read_group(part:String,buf:PackedByteArray):
 		# This is a geometric material region, not a threshold over a
 		# rendered image. Preserve the skin, eyes, hair, prints and seams.
 		ink.a=1. if (part in ["hat","body","armL","armR","bootL","bootR"] and swatch in ["924cc3","7734a4","713385"]) else 0.
+		# The hat band is a fitted seven-ring bevel, not a flat cylinder.
+		# Find the top/bottom authored lip in each angular cross-section
+		# instead of drawing a screen-space line through its curved volume.
+		var band_lips:Dictionary={}
+		if part=="hat" and group_index==16:
+			for n in nv:
+				var p=Vector3(buf.decode_s16(i+n*6),buf.decode_s16(i+n*6+2),buf.decode_s16(i+n*6+4))/7200.
+				var a:=posmod(roundi(atan2(p.z/.338,(p.x+.035)/.350)*36./TAU),36)
+				var lips:Vector2=band_lips.get(a,Vector2(INF,-INF))
+				band_lips[a]=Vector2(minf(lips.x,p.y),maxf(lips.y,p.y))
 		for j in nv:
 			var v = Vector3(buf.decode_s16(i),buf.decode_s16(i+2),buf.decode_s16(i+4))/7200.
+			var source_v:Vector3=v
 			if part=="hat" and color.to_html(false) in ["ffdb83","ffe1fa"]:
 				v.z += .009
 			elif part=="face" and (nv==5112 or swatch=="ffb69e"):
@@ -333,7 +344,38 @@ func read_group(part:String,buf:PackedByteArray):
 			var sleeve_inner:=0.
 			if part.begins_with("arm") and group_index==2:
 				sleeve_inner=(1.-smoothstep(.205,.275,absf(v.x)))*smoothstep(.987,1.038,v.y)*(1.-smoothstep(1.38,1.448,v.y))
-			contour.append(Vector2(overlap,sleeve_inner))
+			# Signed UV2.y distinguishes the older sleeve-only refinement
+			# from the new, independently reversible authored join ink.
+			# Select the actual garment and hair components, not every
+			# polygon along a colour change and never the facial features.
+			var join_ink:=0.
+			if part=="hair" and group_index in [0,1,2,3,4,5,6,7,8,9,10]:
+				var forward:=smoothstep(-.075,.055,v.z)
+				join_ink=.83*forward*smoothstep(1.54,1.66,v.y)
+			elif part=="locks" and group_index in [10,11]:
+				join_ink=.48*smoothstep(-.13,-.02,v.z)*smoothstep(1.48,1.63,v.y)
+			elif part=="body" and group_index in [18,19]:
+				join_ink=4.+.91
+			elif part=="body" and group_index==15:
+				join_ink=.94
+			elif part=="body" and group_index in [16,17]:
+				join_ink=4.+.95*(1.-smoothstep(.88,.96,v.y))
+			elif part.begins_with("boot") and group_index==4:
+				# Dark lip only across the physical top ring. The stripe,
+				# laces, and entire leg paint are left intact.
+				join_ink=lerpf(.72,2.12,smoothstep(.420,.440,source_v.y))
+				if source_v.y<.363:join_ink=.62
+			elif part=="hat" and group_index==16:
+				var a:=posmod(roundi(atan2(source_v.z/.338,(source_v.x+.035)/.350)*36./TAU),36)
+				var lips:Vector2=band_lips[a]
+				var lip_dist:=minf(absf(source_v.y-lips.x),absf(lips.y-source_v.y))
+				join_ink=5.+.90+(.77*smoothstep(-.05,.10,source_v.z)*(1.-smoothstep(.003,.009,lip_dist)))
+			elif part=="hat" and group_index in range(5,16):
+				# The pom is one collection of round tuft volumes. Give
+				# them a shallow coarse common silhouette, still behind
+				# adjacent lobes, rather than black internal petal seams.
+				join_ink=3.0+.68
+			contour.append(Vector2(overlap,sleeve_inner-join_ink))
 			if part.begins_with("boot"):
 				# Sock follows shin, cuff cross-fades to the rigid shoe.
 				bind("Foot"+side,"Shin"+side,smoothstep(.222,.315,v.y))

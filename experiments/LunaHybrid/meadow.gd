@@ -160,6 +160,7 @@ func _unhandled_key_input(e:InputEvent):
 	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.cycle_art()
 	if e.keycode==KEY_F10 and e.pressed and not e.echo:contact_shadows_enabled=not contact_shadows_enabled
 	if e.keycode==KEY_F11 and e.pressed and not e.echo:gameplay.cycle_fox_face()
+	if e.keycode==KEY_F12 and e.pressed and not e.echo:gameplay.cycle_fox_body()
 
 func _unhandled_input(e:InputEvent):
 	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()
