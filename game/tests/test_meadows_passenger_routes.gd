@@ -25,6 +25,22 @@ func tap(code:Key):
 		e.keycode=code
 		e.physical_keycode=code
 		w.get_viewport().push_input(e,true)
+func held(code:Key,down:bool):
+	var e:=InputEventKey.new()
+	e.keycode=code
+	e.physical_keycode=code
+	e.pressed=down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+func proof(label:String):
+	var path:=OS.get_environment("LUNA_PASSENGER_PROOF")
+	if path.is_empty():return
+	assert(DisplayServer.get_name()!="headless")
+	DirAccess.make_dir_recursive_absolute(path)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(path.path_join(label+".png"))==OK)
+	print("CAPTURE ",label)
 func place(point:Vector2,region:String):
 	assert(Travel._place(w,w.actor,point,0.,region),str([point,region]))
 func invalid_catalogs():
@@ -53,7 +69,6 @@ func invalid_catalogs():
 		assert(not space.import_catalog(bad,router) and space.passenger_routes==stable,kind)
 func board():
 	place(Vector2(240,440),w.LevelID)
-	w.set_test_input(Vector2.ZERO)
 	tap(KEY_R)
 	assert(w.passenger_routes.active() and w.passenger_routes.phase=="RUN",str(w.passenger_routes.phase))
 	assert(w.actor.location_id==Buffer and not w._profile_quiet() and not w.hud.visible)
@@ -90,6 +105,7 @@ func _test():
 	board()
 	await frames(.6)
 	assert(w.actor.position.x>5385. and w.passenger_routes.frame_art.visible)
+	await proof("ride-running")
 	assert(not w.save_meadow_profile() and not FileAccess.file_exists(host.profile_path))
 	assert(not Profile.restore(w,Profile.make(w)))
 	tap(KEY_ESCAPE)
@@ -104,32 +120,40 @@ func _test():
 	tap(KEY_E)
 	assert(w.passenger_routes.active())
 	# Holding travel direction cannot break the frame.
-	w.set_test_input(Vector2.RIGHT)
+	held(KEY_D,true)
 	await wait_arrival(false)
+	held(KEY_D,false)
+	await proof("arrival-normal")
 	assert(breaks.is_empty() and w.actor.entity_id==identity and w.entities.list_ids().size()==count)
 	assert(w.world_clock.precise_minute_of_day()>start)
 	# A brief vertical input stays a harmless loading animation.
 	place(Vector2(240,440),w.LevelID)
 	tap(KEY_E)
 	assert(w.passenger_routes.active())
-	w.set_test_input(Vector2.UP)
+	held(KEY_W,true)
 	await frames(.15)
-	w.set_test_input(Vector2.ZERO)
+	held(KEY_W,false)
 	await wait_arrival(false)
 	assert(breaks.is_empty())
 	# Actual continuous movement across the visible frame, then native
 	# vertical fall in a separate location, followed by the secret shore.
 	board()
-	w.set_test_input(Vector2.UP)
+	held(KEY_W,true)
 	var saw_fall:=false
+	var captured_crack:=false
 	for i in hz*14:
 		await physics_frame
+		if w.passenger_routes.phase=="CRACK" and not captured_crack:
+			captured_crack=true
+			await proof("frame-crack")
 		if w.actor.location_id==Fall:
+			if not saw_fall:await proof("real-fall")
 			saw_fall=true
 			assert(w.actor.motion.elevation>0. or w.actor.motion.grounded)
 		if not w.passenger_routes.active():break
-	w.set_test_input(Vector2.ZERO)
+	held(KEY_W,false)
 	await wait_arrival(true)
+	await proof("arrival-secret")
 	assert(saw_fall and breaks==[Ride] and w.actor.entity_id==identity)
 	place(Vector2(8100,450),Edge)
 	tap(KEY_E)

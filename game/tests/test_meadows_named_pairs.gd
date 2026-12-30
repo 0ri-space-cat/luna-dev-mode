@@ -81,6 +81,7 @@ func _test():
 	var odd:=make("leya",4,Vector2(650,543))
 	var ta:=make("toffi",0,Vector2(340,375))
 	var tb:=make("toffi",1,Vector2(470,375))
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_BEGIN pairs ",Engine.get_process_frames())
 	var before_dist:=body(la).position.distance_to(body(lb).position)
 	assert(before_dist>154.)
 	var before_a:=body(la).position
@@ -112,6 +113,7 @@ func _test():
 	assert(body(tb).get_meta(&"named_hero_visual")._sprite.texture.resource_path.ends_with("/encounter/hug_low.webp"))
 	assert(body(ta).get_meta(&"named_hero_visual")._sprite.flip_h!=body(tb).get_meta(&"named_hero_visual")._sprite.flip_h)
 	assert(absf(body(ta).position.distance_to(body(tb).position)-54.)<5.)
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_END pairs ",Engine.get_process_frames())
 	assert(w.world_clock.set_pace_scale(0.))
 	var stopped:=stage()
 	var p:=body(la).position

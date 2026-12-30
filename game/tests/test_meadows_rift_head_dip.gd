@@ -83,6 +83,7 @@ func _test():
 	place(Vector2(5250.-75.*sign_side,420))
 	await frames(.1)
 	var planted:=Vector2.INF
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_BEGIN rift-peek ",Engine.get_process_frames())
 	interact()
 	assert(w.rift.dip_busy(),"E at genuine reach")
 	var leaned:=false
@@ -114,6 +115,7 @@ func _test():
 	assert(leaned,"No actual planted head dip")
 	await frames(.85)
 	assert(not w.rift.dip_busy() and w.moon.peek_frame<0 and is_zero_approx(w.moon.rotation))
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_END rift-peek ",Engine.get_process_frames())
 	assert(w.rift.contaminated(id))
 	# Avoid a random teleport while verifying genuine return gate.
 	w.rift.states[key].delay=5.

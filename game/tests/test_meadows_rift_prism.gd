@@ -160,6 +160,7 @@ func _test():
 	var key:=Rift.tool_key("prism")
 	var anchor:Vector2=w._showcase_ground["prism"].point
 	var zoom:float=w._prism_zoom_target
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_BEGIN prism-ground ",Engine.get_process_frames())
 	arm("prism",814)
 	var on_ticks:=0
 	var phases:=0
@@ -191,6 +192,7 @@ func _test():
 		was=active
 		if phases>=3 and not active and not expected:break
 	assert(phases==3 and not saved.is_empty())
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_END prism-ground ",Engine.get_process_frames())
 	# Restored snapshot reconstructs the active visual window from the saved
 	# step/delay, without starting a separate wall-time lease.
 	w.rift.restore(saved)

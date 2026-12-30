@@ -157,6 +157,7 @@ func _test() -> void:
 	# The same body alternates mouths until it steers past the oval.
 	var launches: Array[int] = []
 	portals.traversed.connect(func(slot: int): launches.append(slot))
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_BEGIN portal-loop ",Engine.get_process_frames())
 	await _approach(world,portals,mouth)
 	for i in 50:
 		await physics_frame
@@ -186,6 +187,7 @@ func _test() -> void:
 	assert(actor.motion.grounded and world.moon.visible and portals.phase == Pair.Phase.READY)
 	assert(actor.position.distance_to(near)>Pair.FLOOR_MOUTH_RADII.x and launches.size()==3)
 	await _capture("07 — Луна вышла из петли и приземлилась")
+	if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_END portal-loop ",Engine.get_process_frames())
 	_key(world,KEY_X)
 	# A far pair retains the waiting stage and can be cleared once the body has emerged.
 	await _place(world,portals,mouth,far)

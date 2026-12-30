@@ -141,6 +141,7 @@ func _test():
 	await setup_tool("wand")
 	var hues:Dictionary={}
 	for i in 4:
+		if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_BEGIN infected-",i," ",Engine.get_process_frames())
 		arm("wand",173+i)
 		await frames(.25)
 		assert(w.rift._hack_panels.size()>0)
@@ -176,6 +177,7 @@ func _test():
 		w.rift.states[Rift.tool_key("wand")].delay=5.
 		await frames(1.05)
 		assert(w.rift._hack_panels.is_empty())
+		if OS.get_environment("LUNA_MOVIE_MARKERS")=="1":print("VIDEO_END infected-",i," ",Engine.get_process_frames())
 	assert(hues.size()==8,str(hues))
 	print("PASS F6 RAINBOW ECHO: actual ground wand, all eight shades, stable opaque half-size windows, no pause or ordinary editor change")
 	host.queue_free()
