@@ -30,10 +30,10 @@ func _run() -> void:
 	var guide := Controls.guide()
 	var by_key:Dictionary={}
 	for row in guide:by_key[row[0]]=row[1]
-	assert(by_key["ЛКМ"]=="Идти / взлом / действие" and by_key[Controls.MOVE_GUIDE]=="Ходьба (+ стрелки)" and by_key["ЛКМ/Q"]=="Колдовать с Shift")
-	assert(by_key["Z"]=="Бег (переключить)" and by_key["Tab"]=="Выбор инструмента")
-	assert(by_key["E"]=="Действие / способность")
-	assert(by_key["ЛКМ/ПКМ"]=="Синий / оранжевый портал")
+	assert(by_key["ЛКМ"]=="Идти / взлом / действие" and by_key[Controls.MOVE_GUIDE]=="Ходьба (+ стрелки)" and by_key["⇧ + ЛКМ"]=="Короткий / долгий каст")
+	assert(by_key["2×ЛКМ"]=="Бежать к точке" and by_key["Tab"]=="Круг инструментов")
+	assert(by_key["E"]=="Действие / взять / ехать")
+	assert(by_key["ЛКМ/E"]=="Синий / оранжевый портал" and by_key["E·иконка"]=="Окно / действие прибора")
 	for row in guide:
 		assert(ThemeDB.fallback_font.get_string_size(row[1],HORIZONTAL_ALIGNMENT_LEFT,-1,16).x < 260.0,row)
 	assert(change_scene_to_file(TITLE) == OK)
@@ -99,7 +99,7 @@ func _run() -> void:
 	var scaled:=Rect2(stage.position+panel.position*stage.scale,panel.size*stage.scale)
 	assert(Rect2(Vector2.ZERO,pause.size).encloses(scaled),str([pause.size,scaled]))
 	for entry in guide:
-		assert(guide_font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_KEY_WIDTH)
+		assert(guide_font.get_string_size(entry[0],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_KEY_WIDTH,str(entry))
 		assert(guide_font.get_string_size(entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,pause.PAUSE_GUIDE_FONT_SIZE).x < pause.PAUSE_COLUMN_WIDTH-pause.PAUSE_KEY_WIDTH-11)
 	meadow._pause_menu._buttons.front().grab_focus()
 

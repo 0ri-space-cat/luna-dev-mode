@@ -18,16 +18,16 @@ const MOVE_GUIDE := "WASD"
 static func key_name(key: Key) -> String:
 	return OS.get_keycode_string(key)
 
+# Only the basic interaction grammar. Alternate legacy shortcuts stay
+# functional, but the normal guide no longer asks players to memorize them.
 static func guide() -> Array:
 	return [
 		[MOVE_GUIDE, "Ходьба (+ стрелки)"], ["ЛКМ", "Идти / взлом / действие"],
-		[key_name(RUN), "Бег (переключить)"], ["Пробел", "Прыжок"],
-		[key_name(ITEM), "Действие / способность"],
-		[key_name(CARRY), "Захват / отпустить"], [key_name(RIDE), "Сесть / слезть"],
-		[key_name(EYES), "Закрыть глаза (держать)"], ["ПКМ", "Толкнуть / шлёпнуть"],
-		["Shift", "Магический режим"], ["ЛКМ/Q", "Колдовать с Shift"],
-		["Enter", "Окно инструмента"], ["Tab", "Выбор инструмента"],
-		["1–4", "Выбор заклинания"], ["ЛКМ/ПКМ", "Синий / оранжевый портал"],
-		[key_name(CLEAR), "Убрать порталы / дверь"], [key_name(BAG), "Рюкзак"],
-		[key_name(MAP), "Карта"], ["Esc", "Назад / пауза"],
+		["2×ЛКМ", "Бежать к точке"], ["Пробел", "Прыжок"],
+		[key_name(ITEM), "Действие / взять / ехать"],
+		[key_name(EYES), "Закрыть глаза (держать)"], ["ПКМ", "Шлёпнуть (E при атаке)"],
+		["Shift", "Магическая стойка"], ["⇧ + ЛКМ", "Короткий / долгий каст"],
+		["E·иконка", "Окно / действие прибора"], [key_name(WHEEL), "Круг инструментов"],
+		["ЛКМ/E", "Синий / оранжевый портал"], ["ЛКМ·HUD", "Карта / рюкзак / выбор"],
+		["Esc", "Назад / пауза"],
 	]

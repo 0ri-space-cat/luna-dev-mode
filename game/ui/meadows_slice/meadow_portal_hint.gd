@@ -2,10 +2,10 @@ extends Control
 ## One-shot control reminder, anchored to Luna in screen space, never takes input.
 const HintPath := "user://meadows_tool_hints.cfg"
 const Duration := 5.0
-const WIDTH := 198.0
+const WIDTH := 213.0
 const HEIGHT := 73.0
-const CUES := ["ЛКМ","ПКМ","X"]
-const ACTIONS := ["Синий портал","Оранжевый портал","Убрать порталы"]
+const CUES := ["ЛКМ","E","E"]
+const ACTIONS := ["Синий портал","Оранжевый портал","На иконке: убрать"]
 const TINTS := [Color("#51c2ff"),Color("#ffaa4f"),Color("#c4a4e8")]
 
 var remaining := 0.0
@@ -62,7 +62,7 @@ func present(held: bool, ready_to_play: bool, anchor: Vector2, viewport: Vector2
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	var widths := [165.0,192.0,177.0]
+	var widths := [165.0,192.0,201.0]
 	for i in CUES.size():
 		var y := 25.0*i
 		var x := 6.0*i

@@ -4340,8 +4340,12 @@ func route(event: InputEvent) -> bool:
 					_select_target(_hover)
 				get_viewport().set_input_as_handled()
 		return true
-	if key not in [KEY_ENTER, KEY_KP_ENTER] or not _can_open(true):
-		return false
+	if key not in [KEY_ENTER, KEY_KP_ENTER] or not open_home():return false
+	get_viewport().set_input_as_handled()
+	return true
+
+func open_home()->bool:
+	if not _can_open(true):return false
 	view.fire.cancel_windup()
 	_item_context = ""
 	host_id = ""
@@ -4355,7 +4359,6 @@ func route(event: InputEvent) -> bool:
 	else:
 		_wm.focus_app("scripts")
 	_start_opening()
-	get_viewport().set_input_as_handled()
 	return true
 
 

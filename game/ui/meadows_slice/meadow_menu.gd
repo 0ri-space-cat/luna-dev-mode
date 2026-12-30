@@ -331,10 +331,10 @@ func _paint_guide() -> void:
 		_label(entries[i][1],origin+Vector2(120,23),17,TEXT)
 
 const GUIDE_GROUPS := [
-	["Движение", "#c4d9ff", [Controls.MOVE_GUIDE,"ЛКМ",Controls.RUN,"Пробел"]],
-	["Действия", "#ffd0f4", [Controls.ITEM,Controls.CARRY,Controls.RIDE,Controls.EYES,"ПКМ"]],
-	["Инструменты", "#d5bdff", ["Shift","ЛКМ/Q","Enter","Tab","1–4"]],
-	["Мир и интерфейс", "#ffe2a3", ["ЛКМ/ПКМ",Controls.CLEAR,Controls.BAG,Controls.MAP,"Esc"]],
+	["Движение", "#c4d9ff", [Controls.MOVE_GUIDE,"ЛКМ","2×ЛКМ","Пробел"]],
+	["Действия", "#ffd0f4", [Controls.ITEM,Controls.EYES,"ПКМ"]],
+	["Инструменты", "#d5bdff", ["Shift","⇧ + ЛКМ","E·иконка","Tab"]],
+	["Мир и интерфейс", "#ffe2a3", ["ЛКМ/E","ЛКМ·HUD","Esc"]],
 ]
 
 func _guide_star(center: Vector2, radius: float, tint: Color) -> void:

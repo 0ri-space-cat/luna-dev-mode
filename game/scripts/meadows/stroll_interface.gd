@@ -3324,8 +3324,7 @@ func _input(event: InputEvent) -> void:
 				if _magic_mode():_begin_magic_gesture(_pointer_for_action(),2)
 				get_viewport().set_input_as_handled()
 			elif key in [KEY_ENTER, KEY_KP_ENTER] and not _selected_pocket():
-				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab() or utility_artifacts.open_stamp())
-				if opened or _toggle_tool_window():
+				if _open_active_tool_interface():
 					get_viewport().set_input_as_handled()
 			elif key in [KEY_1,KEY_2,KEY_3,KEY_4]:
 				_select_spell_slot(int(key)-int(KEY_1))
@@ -3409,6 +3408,73 @@ func _aim_near(screen:Vector2,point:Vector2,height:float)->bool:
 	return screen.distance_to(projected)<65.0*cam.zoom.x
 
 
+# Pointed ordinary animals are chosen from the actual rendered silhouette.
+# No wand permissions are required for an ordinary physical interaction.
+func _context_creature_at(screen:Vector2)->EntityBody:
+	if not screen.is_finite() or not get_viewport_rect().has_point(screen) or not hud.hit(screen).is_empty() or not observer.luna_eyes_open:return null
+	var candidates:Array[Dictionary]=[]
+	var closest:EntityBody
+	var best:=INF
+	for id:String in entities.list_ids():
+		var b:=entities.get_entity(id) as EntityBody
+		if not _hack_body_visible(b) or b.location_id!=actor.location_id or actor.position.distance_to(b.position)>80.:continue
+		if not supports_pocket_fauna(b.record.category) and not b.record.has_role("CREATURE"):continue
+		var art:=_visual_for_target(id)
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:continue
+		var rect:=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+		if not rect.has_point(screen):continue
+		candidates.append({"body":b,"art":art})
+		var distance:=screen.distance_squared_to(rect.get_center())
+		if distance<best:
+			best=distance
+			closest=b
+	if candidates.size()<2:return closest
+	var painted:=_frontmost_painted_body(candidates,screen)
+	return painted if is_instance_valid(painted) else closest
+
+func _context_attachment_pointed(screen:Vector2)->String:
+	if not screen.is_finite() or not hud.hit(screen).is_empty() or not observer.luna_eyes_open or _magic_mode():return ""
+	var body:EntityBody=actor._carrier if actor.is_riding() else (actor._rider if actor.has_passenger() and actor._rider.is_carried_by(actor) else null)
+	if not is_instance_valid(body):return ""
+	var art:=_visual_for_target(body.entity_id)
+	if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture==null:return ""
+	var rect:=art.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+	if not rect.has_point(screen):return ""
+	return "DISMOUNT" if actor.is_riding() else "HAND_DROP"
+
+func _context_animal_action(screen:Vector2)->String:
+	if _magic_mode() or hud.bag_open or not hud.hit(screen).is_empty():return ""
+	if actor.is_riding():return "DISMOUNT"
+	if actor.has_passenger() and actor._rider.is_carried_by(actor):return "HAND_DROP"
+	var b:=_context_creature_at(screen)
+	if not is_instance_valid(b) or actor.is_attached() or actor.has_passenger():return ""
+	# A truly attacking animal is a defensive interaction, not a saddle
+	# or a cuddle. Merely chasing, wandering, or being hostile in data
+	# does not select a strike; the optional RMB gesture remains available.
+	if b is Fauna and b.is_pursuing(actor.entity_id) and b.brain.last_resolved_mode=="ATTACK" and b.can_attack_target(actor) and comic_nudge.available(self):
+		return "DEFEND"
+	if b._can_act() and b._allows_ride() and b._can_attach(actor,false) and absf(b.motion.elevation+b._attachment_height(false)-actor.motion.elevation)<=actor.BOARD_HEIGHT:
+		return "RIDE_TARGET"
+	if b._allows_pickup() and b.motion.grounded and b.position.distance_to(actor.position)<=actor.BOARD_RADIUS and actor._can_attach(b,true):
+		return "HAND_PICK"
+	# A deliberately aimed but incompatible animal is not a self-hack or
+	# an unintended interaction with scenery behind it.
+	return "ANIMAL_BLOCKED"
+
+func _open_active_tool_interface()->bool:
+	if _selected_pocket() or not is_instance_valid(utility_artifacts):return false
+	match hud.active_tool():
+		"remote":return remote.open_spawn()
+		"laptop":return notebook.open_home()
+		"tamagotchi-care":return utility_artifacts.open_tamagotchi()
+		"hourglass":return utility_artifacts.open_hourglass()
+		"bestiary":return utility_artifacts.open_field_guide()
+		"catalog":return utility_artifacts.open_catalog()
+		"mia-lab":return utility_artifacts.open_lab()
+		"stamp":return utility_artifacts.open_stamp()
+		"wand":return _toggle_tool_window()
+	return false
+
 func _interaction_context(screen:Vector2)->String:
 	var tool:String=hud.active_tool()
 	var held:=tool_is_carried(tool)
@@ -3428,10 +3494,17 @@ func _interaction_context(screen:Vector2)->String:
 	# pointed creatures. The physical exceptions above retain precedence.
 	if tool=="flute" and is_instance_valid(flute) and flute.available():return "FLUTE"
 	var pointed:=screen.is_finite() and get_viewport_rect().has_point(screen) and hud.hit(screen).is_empty()
+	# One deliberate E command owns the orange portal; hover its equipped
+	# icon and E clears the pair. RMB/Ctrl+LMB/X remain optional shortcuts.
+	if _portal_mouse_mode():
+		if pointed:return "PORTAL_ORANGE"
+		if hud.hit(screen)=="WAND_SLOT":return "PORTAL_CLEAR"
+	var menu_tool:bool=held and tool in ["remote","laptop","tamagotchi-care","bestiary","catalog","mia-lab","stamp","hourglass","wand"]
+	if menu_tool and hud.hit(screen)=="WAND_SLOT":return "TOOL_MENU"
 	# Explicit self-contained tool action when one is equipped. Local
 	# thresholds remain accessible with the neutral wand, or by aiming at
 	# their physical location; E over a tool icon explicitly uses that tool.
-	var direct: String = {"compass":"COMPASS","camera":"CAMERA","time-button":"TIME","flute":"FLUTE"}.get(tool,"") if held else ""
+	var direct: String = {"compass":"COMPASS","camera":"CAMERA","time-button":"TIME","flute":"FLUTE","luna-door":"DOOR_PLACE"}.get(tool,"") if held else ""
 	if not direct.is_empty() and hud.hit(screen)=="WAND_SLOT":return direct
 	if (actor.is_attached() or actor.has_passenger()) and not _attached_gate_candidate().is_empty():return "GATE"
 	if pointed and (_ground_wand_hit(screen) or (not _showcase_tool_at(screen).is_empty() and _showcase_tool_at(screen)!=LunaDoor.ID)):
@@ -3440,7 +3513,19 @@ func _interaction_context(screen:Vector2)->String:
 	if pointed and held:
 		if tool in ["scanner","stamp","remote","laptop"] and is_instance_valid(_preview_body(screen)):return "TARGET_TOOL"
 		if tool=="tamagotchi" and is_instance_valid(utility_artifacts.capsule.aim(screen)):return "CAPSULE"
+	# Directly pointed visible door outranks a nearby but unpointed rift.
+	if pointed and is_instance_valid(luna_door):
+		if luna_door.addresses.owns_near() and not luna_door.addresses.target_at(screen).is_empty():return "ADDRESS"
+		if luna_door.near_home() and _showcase_tool_at(screen)==LunaDoor.ID:return "DOOR_ENTER"
 	if pointed and not dialogue.candidate(screen).is_empty():return "DIALOGUE"
+	if pointed:
+		var attachment:=_context_attachment_pointed(screen)
+		if not attachment.is_empty():return attachment
+	# Aimed neutral hand interactions outrank incidental scenery. Keep
+	# gates with attached passengers and explicit active tools above them.
+	if pointed and (tool=="wand" or tool.is_empty() or not held):
+		var animal:=_context_animal_action(screen)
+		if animal in ["RIDE_TARGET","HAND_PICK","ANIMAL_BLOCKED","DEFEND"]:return animal
 	# A physical threshold, never a successful side effect, selects context.
 	if is_instance_valid(ancient_console) and ancient_console.reachable():
 		if direct.is_empty() or _aim_near(screen,ancient_console.points[actor.location_id],ancient_console.heights[actor.location_id]):return "CONSOLE"
@@ -3458,6 +3543,9 @@ func _interaction_context(screen:Vector2)->String:
 	if is_instance_valid(luna_door) and luna_door.near_home():
 		if direct.is_empty() or not luna_door.addresses.target_at(screen).is_empty() or _showcase_tool_at(screen)==LunaDoor.ID:return "DOOR_ENTER"
 	if not direct.is_empty():return direct
+	if pointed and (tool=="wand" or tool.is_empty() or not held):
+		var animal:=_context_animal_action(screen)
+		if animal in ["DISMOUNT","HAND_DROP"]:return animal
 	if held:
 		match tool:
 			"remote":return "REMOTE_FREE"
@@ -3466,6 +3554,7 @@ func _interaction_context(screen:Vector2)->String:
 			"tamagotchi":return "CAPSULE"
 			"luna-door":return "DOOR_PLACE"
 			"flute":return "FLUTE"
+			"tamagotchi-care","bestiary","catalog","mia-lab","hourglass":return "TOOL_MENU"
 			"compass":return "COMPASS"
 			"camera":return "CAMERA"
 			"time-button":return "TIME"
@@ -3487,6 +3576,21 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 			if is_instance_valid(reflected_cast) and reflected_cast.begin_potion_hold():return true
 			return _apply_active(screen,true)
 		"ABILITY":return module_runtime.directed.request_player(screen)
+		"TOOL_MENU":return _open_active_tool_interface()
+		"PORTAL_ORANGE":return utility_artifacts.place_portal(screen,1)
+		"PORTAL_CLEAR":return utility_artifacts.clear_portals()
+		"RIDE_TARGET":
+			var target:=_context_creature_at(screen)
+			return is_instance_valid(target) and _try_ride_interaction(target)
+		"DISMOUNT":return _try_ride_interaction()
+		"HAND_DROP":return carry_interaction.interact(self)
+		"HAND_PICK":
+			var target:=_context_creature_at(screen)
+			if not is_instance_valid(target):return false
+			moon.show_pose(Vector2.ZERO,0.,false,actor.motion.elevation,target.position-actor.position)
+			return carry_interaction.interact(self,target)
+		"DEFEND":return comic_nudge.begin(self,screen)
+		"ANIMAL_BLOCKED":return false
 		"SHAKE_GRIP":return module_runtime.grip.shake_target(actor)
 		"RELEASE_HUG":return module_runtime.hug.let_go(actor)
 		"DIALOGUE":return dialogue.begin(dialogue.candidate(screen))

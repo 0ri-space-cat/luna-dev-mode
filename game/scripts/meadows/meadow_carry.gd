@@ -9,7 +9,7 @@ const Fall=preload("res://scripts/meadows/meadow_knockdown.gd")
 const LIFT_SECONDS:=.25
 var tracks:Dictionary={}
 
-func interact(view:Node)->bool:
+func interact(view:Node,pointed:Body=null)->bool:
 	var actor:Body=view.actor
 	if not view._can_use_scene_controls(true) or hud_blocks(view) or not is_instance_valid(actor) or not actor._can_act() or actor.ghost_phased or actor.is_attached() or Fall.active(actor):return false
 	if actor.has_passenger():
@@ -20,6 +20,7 @@ func interact(view:Node)->bool:
 	var candidates:Array[Body]=[]
 	for id:String in view.entities.list_ids():
 		var body:=view.entities.get_entity(id) as Body
+		if is_instance_valid(pointed) and body!=pointed:continue
 		if not view._hack_body_visible(body) or body.location_id!=actor.location_id or body.is_queued_for_deletion() or not body.motion.grounded or body.ghost_phased or body.vortex_captured or body.sink_remaining>0. or body.has_meta(&"temporal_discrete") or body.accepts_player_input():continue
 		if not body.get_parameter("alive") and (view._starts_alive(body.record.category) or body.record.has_role("CREATURE")):continue
 		if not body._allows_pickup() or body.position.distance_to(actor.position)>actor.BOARD_RADIUS or not view._item_is_in_front(body):continue
