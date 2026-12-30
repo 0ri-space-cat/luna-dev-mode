@@ -82,8 +82,14 @@ static func paint(ui:CanvasItem,fraction:float,dragging:bool,secret:=0) -> void:
 		ui.draw_line(axis*(ARC_RADIUS+7.0),axis*(ARC_RADIUS+6.6+extent),_color_at(t),1.5,true)
 	var p:=secret_point(secret) if secret!=0 else point(fraction)
 	if secret!=0:
-		# A short elastic tether appears only while the ball is off its track.
-		ui.draw_line(point(0.0 if secret<0 else 1.0),p,Color("#d2b4f1b0"),2.0,true)
+		# Author 30.12: the discovered extension follows the same circle,
+		# never a chord. Preserve the hidden range and pointer geometry.
+		var a:=deg_to_rad(START_DEG-OVERPULL_DEG if secret<0 else END_DEG)
+		var b:=deg_to_rad(START_DEG if secret<0 else END_DEG+OVERPULL_DEG)
+		ui.draw_arc(Vector2.ZERO,ARC_RADIUS,a,b,24,Color("#37214448"),15,true)
+		ui.draw_arc(Vector2.ZERO,ARC_RADIUS,a,b,24,DARK,12,true)
+		ui.draw_arc(Vector2.ZERO,ARC_RADIUS,a,b,24,LAV,9,true)
+		ui.draw_arc(Vector2.ZERO,ARC_RADIUS,a,b,24,_color_at(0.0 if secret<0 else 1.0),5.5,true)
 	var r:=10.0 if dragging else 8.6
 	ui.draw_circle(p+Vector2(0,2.0),r+3,Color("#37214455"),true,-1,true)
 	ui.draw_circle(p,r+2,DARK,true,-1,true)
