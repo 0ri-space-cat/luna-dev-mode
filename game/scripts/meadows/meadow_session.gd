@@ -682,6 +682,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _update_clipped_pointer(event):
+			# The virtual window clamps the visible pointer and consumes the
+			# native mouse event. A release must nevertheless unwind any
+			# world gesture owned by that physical button, not keep a beam
+			# pulling a body (or spending mana) until the pointer returns.
+			if (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed) or (event is InputEventMouseMotion and not (event.button_mask&MOUSE_BUTTON_MASK_LEFT)):
+				_leave_game_pointer()
 			get_viewport().set_input_as_handled()
 			return
 		if _resizing_window:

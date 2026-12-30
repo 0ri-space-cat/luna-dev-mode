@@ -729,6 +729,12 @@ func cancel_pull() -> void:
 	_pull_fx_timer = 0.0
 
 
+# Losing the physical pointer capture is not the same as toggling the
+# intentional keyboard latch. Full modal/focus loss still cancels both.
+func cancel_pointer_pull() -> void:
+	if not _pull_key_latched:cancel_pull()
+
+
 func pull_pointer(event: InputEvent) -> bool:
 	if not pull_held(): return false
 	if event is InputEventMouseMotion:

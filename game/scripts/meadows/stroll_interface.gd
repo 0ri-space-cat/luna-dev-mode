@@ -2857,6 +2857,7 @@ func cancel_shell_pointer()->void:
 	_last_potion_click=Vector2.INF
 	if not is_instance_valid(fire):return
 	_cancel_wheel_drag_candidate()
+	if is_instance_valid(utility_artifacts):utility_artifacts.cancel_pointer_pull()
 	if _magic_source==1:_end_magic_gesture(true)
 	if _self_mouse_hold:_clear_self_hold()
 	if _mouse_hack_hold:
