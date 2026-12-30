@@ -38,14 +38,19 @@
               335
             ],
             "entry": "entry"
-          },
+          }
+        ],
+        "rifts": [
           {
-            "door": "RIFT_SANDBOX_ENTER",
+            "id": "MEADOW_PLAYTEST_RIFT",
             "point": [
-              420,
+              530,
               440
             ],
-            "entry": "entry"
+            "width": 70,
+            "bottom": 8,
+            "top": 205,
+            "depth": 22
           }
         ]
       }
@@ -199,10 +204,6 @@
     {
       "id": "LUNA_ROOM_DOOR",
       "destination": "MEADOWS_DOOR_TEST_SESSION"
-    },
-    {
-      "id": "RIFT_SANDBOX_ENTER",
-      "destination": "ET_RIFT_SANDBOX"
     },
     {
       "id": "RIFT_SANDBOX_RETURN",

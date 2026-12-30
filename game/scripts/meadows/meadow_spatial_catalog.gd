@@ -336,7 +336,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 		if not _read_phenomena(data,region,entries,id,prepared_phenomena,bridge_ids,conditional_gate_ids,conditional_gate_heights):return false
 		if not _read_observation_gates(data,region,entries,id,bridge_ids,conditional_gate_ids,conditional_gate_heights):return false
 		var raw_rifts:Variant=data.get("rifts",[])
-		if not raw_rifts is Array or raw_rifts.size()>8 or (not raw_rifts.is_empty() and kind!="POLYGON"):return _fail("Invalid rift list "+id)
+		if not raw_rifts is Array or raw_rifts.size()>8:return _fail("Invalid rift list "+id)
 		for rift_row in raw_rifts:
 			if not rift_row is Dictionary or not rift_row.keys().all(func(k):return k in ["id","point","width","bottom","top","depth","height"]):return _fail("Invalid rift "+id)
 			var identity:Variant=rift_row.get("id")
@@ -350,7 +350,7 @@ func import_catalog(document:Dictionary,router:RefCounted)->bool:
 			if not _number(width,24.,90.) or not _number(bottom,0.,45.) or not _number(top,float(bottom)+34.,300.) or not _number(depth,8.,35.) or not _number(height,0.,180.) or not _dry_anchor(region,point,float(height)):return _fail("Invalid physical rift "+identity)
 			var footprint:=Rect2(point-Vector2(float(width)*.5,float(depth)),Vector2(float(width),float(depth)*2.))
 			if not _rect_inside(region,footprint) or region.water.any(func(w):return footprint.intersects(w.bounds)):return _fail("Rift needs clear dry space "+identity)
-			for obstacle:Dictionary in region.walls+region.terraces+region.slabs+region.stair_steps+region.observation_gates:
+			for obstacle:Dictionary in region.walls+region.get("terraces",[])+region.get("slabs",[])+region.get("stair_steps",[])+region.get("observation_gates",[]):
 				if footprint.intersects(obstacle.bounds) and float(obstacle.height)>float(height)+float(bottom) and float(obstacle.get("bottom",0.))<float(height)+float(top):return _fail("Rift overlaps solid "+identity)
 			for other in prepared_rifts.values():
 				if other.location==id and footprint.intersects(other.footprint):return _fail("Overlapping rifts "+identity)

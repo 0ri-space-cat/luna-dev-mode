@@ -54,9 +54,8 @@ func _test():
 	w.cam.position_smoothing_enabled=false
 	assert(not Profile.available(true).has("LUNA_CHIBI"))
 	assert(w.actor.location_id=="ET_MEADOWS_ART_TEST")
-	assert(place(Vector2(400,440)))
-	await frames(.15)
-	interact()
+	# Existing legacy sandbox stays addressable only to isolated QA/old saves.
+	assert(Travel.move_to_address(w,w.actor,"ET_RIFT_SANDBOX"))
 	await frames(.6)
 	assert(w.actor.location_id=="ET_RIFT_SANDBOX")
 	var id:String=w.actor.entity_id

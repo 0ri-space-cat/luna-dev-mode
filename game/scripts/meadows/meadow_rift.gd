@@ -244,11 +244,19 @@ func _held_rift()->String:
 	var ground:Vector2=inverse*hud.drag_screen+Vector2(0,world.actor.motion.elevation)
 	for id:String in geometry:
 		var spec:Dictionary=geometry[id]
-		if spec.location!=world.actor.location_id or absf(ground.y-spec.point.y)>spec.depth+5.0 or world.actor.position.distance_to(spec.point)>world.WandPolicy.REACH_PX:continue
+		if spec.location!=world.actor.location_id or world.actor.position.distance_to(spec.point)>world.WandPolicy.REACH_PX:continue
+		# A held drawing can enter the visible vertical face above its foot.
+		# When the hand is already alongside the tear, the direct cursor
+		# position may be on its face rather than on the floor beneath it.
+		# Keep the real depth requirement for ordinary ground-address drags.
+		var face:=_projected_polygon(spec)
+		var cursor_world:Vector2=inverse*hud.drag_screen
+		var face_reach:bool=absf(world.actor.position.y-spec.point.y)<=spec.depth+5. and Geometry2D.is_point_in_polygon(cursor_world,face)
+		if absf(ground.y-spec.point.y)>spec.depth+5. and not face_reach:continue
 		var reach_from:=Vector3(world.actor.position.x,world.actor.position.y,world.actor.motion.elevation+13.)
 		var reach_to:=Vector3(spec.point.x,spec.point.y,spec.bottom+10.)
 		if not Body.segment_clears_walls(reach_from,reach_to,world._walls):continue
-		if not Geometry2D.intersect_polygons(projected,_projected_polygon(spec)).is_empty():return id
+		if not Geometry2D.intersect_polygons(projected,face).is_empty():return id
 	return ""
 
 func observe_drag()->void:
