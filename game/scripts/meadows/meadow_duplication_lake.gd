@@ -174,6 +174,9 @@ func _leave_camera() -> void:
 func _valid_travel() -> bool:
 	return view._can_use_scene_controls() and not view.get_tree().paused and not view.actor.stowed and not view.actor.is_attached() and not view.actor.has_passenger() and not view.hud.bag_open and view._drag_id.is_empty() and not view.utility_artifacts.portals.takes_input() and not view.utility_artifacts.capsule.busy()
 
+func can_interact_body(other:Body)->bool:
+	return _valid_travel() and is_instance_valid(other) and other!=view.actor and hero_art.has(other.entity_id) and not other.stowed and other.get_parameter("alive") and other.accepts_player_input() and other.location_id==view.actor.location_id and other.position.distance_to(view.actor.position)<105.0 and not other.is_attached() and not other.has_passenger()
+
 func interaction_candidate()->String:
 	if not _valid_travel():return ""
 	var p:Vector2=view.actor.position

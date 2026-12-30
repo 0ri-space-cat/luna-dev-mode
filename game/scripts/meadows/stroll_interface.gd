@@ -3471,6 +3471,10 @@ func _context_animal_action(screen:Vector2)->String:
 	if actor.has_passenger() and actor._rider.is_carried_by(actor):return "HAND_DROP"
 	var b:=_context_creature_at(screen)
 	if not is_instance_valid(b) or actor.is_attached() or actor.has_passenger():return ""
+	# A deliberately controlled mirror body is not an animal. Use the
+	# exact pointed observer, not the nearest arbitrary eligible copy.
+	if is_instance_valid(duplication_lake) and duplication_lake.hero_art.has(b.entity_id):
+		return "LAKE_BODY" if duplication_lake.can_interact_body(b) else "ANIMAL_BLOCKED"
 	# A truly attacking animal is a defensive interaction, not a saddle
 	# or a cuddle. Merely chasing, wandering, or being hostile in data
 	# does not select a strike; the optional RMB gesture remains available.
@@ -3548,7 +3552,7 @@ func _interaction_context(screen:Vector2)->String:
 	# gates with attached passengers and explicit active tools above them.
 	if pointed and (tool=="wand" or tool.is_empty() or not held):
 		var animal:=_context_animal_action(screen)
-		if animal in ["RIDE_TARGET","HAND_PICK","ANIMAL_BLOCKED","DEFEND"]:return animal
+		if animal in ["RIDE_TARGET","HAND_PICK","ANIMAL_BLOCKED","DEFEND","LAKE_BODY"]:return animal
 	# A physical threshold, never a successful side effect, selects context.
 	if is_instance_valid(ancient_console) and ancient_console.reachable():
 		if direct.is_empty() or _aim_near(screen,ancient_console.points[actor.location_id],ancient_console.heights[actor.location_id]):return "CONSOLE"
@@ -3632,6 +3636,9 @@ func _perform_interaction(screen:Vector2,together:=false)->bool:
 		"GATE":return _use_authored_spatial_gate()
 		"PASSENGER_RIDE":return passenger_routes.board()
 		"MONTAGE_SEAM":return montage_seams.begin(screen)
+		"LAKE_BODY":
+			var target:=_context_creature_at(screen)
+			return duplication_lake.can_interact_body(target) and duplication_lake.select_body(target.entity_id,together)
 		"LAKE":return duplication_lake.interact(together)
 		"DOOR_ENTER":return luna_door.enter()
 		"DOOR_PLACE":return luna_door.place_from_cursor(screen)

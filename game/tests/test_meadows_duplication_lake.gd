@@ -32,6 +32,13 @@ func _motion(point: Vector2) -> void:
 	e.position=point
 	e.button_mask=MOUSE_BUTTON_MASK_LEFT if _test_left else 0
 	root.push_input(e,true)
+func _contact_capture(label:String)->void:
+	var path:=OS.get_environment("MEADOWS_LAKE_CONTACT_PROOF")
+	if path.is_empty() or DisplayServer.get_name()=="headless":return
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute(path)
+	assert(root.get_texture().get_image().save_png(path.path_join(label+".png"))==OK)
+
 func _point(body: Node,p: Vector2) -> void:
 	body.position=p
 	body.location_id=w._entity_location(p)
@@ -136,6 +143,7 @@ func _test() -> void:
 	await _frames(3)
 	_key(KEY_E)
 	assert(w.actor==clone and clone.accepts_player_input() and not original.accepts_player_input(),"E switches original observer without moving either")
+	await _contact_capture("01-controlled-clone")
 	w.return_to_luna()
 	assert(w.actor==original and original.accepts_player_input() and not clone.accepts_player_input())
 	assert(not w.projection.carried,"switching the observer cannot teleport the physical wand")
@@ -144,17 +152,30 @@ func _test() -> void:
 	_point(original,Vector2(contact.x-220,660))
 	_point(clone,original.position+Vector2(55,0))
 	# Recover the physical wand, rather than assigning control without one.
+	# Wand is a real falling object. Let it settle, then explicitly aim at
+	# the painted floor wand instead of reusing the stale clone cursor.
+	for i in 90:
+		if w._wand_drop_motion.grounded:break
+		await physics_frame
 	_point(original,w.projection.ground_position+Vector2(15,0))
+	await _frames(3)
+	var wand_center:Vector2=w._ground_wand.get_global_transform_with_canvas()*w._ground_wand.get_rect().get_center()
+	_motion(wand_center)
+	assert(w._interaction_context(wand_center)=="PICK_TOOL",str([wand_center,w._interaction_context(wand_center)]))
 	_key(KEY_E)
 	assert(w.projection.carried)
+	await _contact_capture("02-original-wand-recovered")
 	_point(original,Vector2(contact.x-220,660))
 	_point(clone,original.position+Vector2(55,0))
 	_point(clone_two,original.position+Vector2(110,0))
 	await _frames(3)
 	_assign_player(clone)
 	_assign_player(clone_two)
+	# Two valid observers are available; aim at the one actually desired.
+	_motion(w._hack_pick_rect(clone).get_center())
 	_key(KEY_E,true)
 	assert(w.actor==clone and original.accepts_player_input() and clone.accepts_player_input() and lake.dual)
+	await _contact_capture("03-dual-observer")
 	var a: Vector2=original.position
 	var b: Vector2=clone.position
 	var c: Vector2=clone_two.position
