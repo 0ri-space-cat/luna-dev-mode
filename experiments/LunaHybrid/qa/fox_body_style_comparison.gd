@@ -35,28 +35,26 @@ func _test():
 	var shape:RID=fox.collider.shape.get_rid()
 	var id:String=fox.entity_id
 	var before:Vector3=fox.global_position
-	assert(fox.model.body_variant==2 and fox.model.face_variant==2)
+	assert(fox.model.body_variant==3 and fox.model.face_variant==2)
 	await shot("00-new-fox-luna")
-	tap(KEY_F12);await frames(3)
-	assert(fox.model.body_variant==0 and fox.model.face_variant==2)
-	assert(fox.get_rid()==rid and fox.collider.shape.get_rid()==shape and fox.entity_id==id)
-	assert(Vector2(fox.global_position.x-before.x,fox.global_position.z-before.z).length()<.02)
-	await shot("01-old-fox-luna")
-	tap(KEY_F12);await frames(3)
-	assert(fox.model.body_variant==1 and fox.get_rid()==rid)
-	await shot("01b-peach-fox-luna")
-	tap(KEY_F12);await frames(3)
-	assert(fox.model.body_variant==2 and fox.get_rid()==rid)
+	for index in [4,0,1,2,3]:
+		tap(KEY_F12);await frames(3)
+		assert(fox.model.body_variant==index and fox.model.face_variant==2)
+		assert(fox.get_rid()==rid and fox.collider.shape.get_rid()==shape and fox.entity_id==id)
+		assert(Vector2(fox.global_position.x-before.x,fox.global_position.z-before.z).length()<.02)
+		await shot("01-style-%d"%index)
 	# Exercise the actual live recolor path, then switch without losing it.
 	fox.begin_recolor(Color("#85b7ef"),.66)
 	await frames(ceili(.65*hz))
 	var wave:float=fox.color_progress
 	assert(wave>0. and wave<1.)
 	tap(KEY_F12);await frames(3)
-	assert(fox.model.body_variant==0 and fox.color_progress>wave and is_equal_approx(fox.remote_hue,.66))
-	tap(KEY_F12);await frames(3)
-	tap(KEY_F12);await frames(ceili(.9*hz))
-	assert(fox.model.body_variant==2 and fox.color_progress>=1. and fox.paint_color==Color("#85b7ef"))
+	assert(fox.model.body_variant==4 and fox.color_progress>wave and is_equal_approx(fox.remote_hue,.66))
+	for index in [0,1,2,3]:
+		tap(KEY_F12);await frames(2)
+		assert(fox.model.body_variant==index)
+	await frames(ceili(.9*hz))
+	assert(fox.model.body_variant==3 and fox.color_progress>=1. and fox.paint_color==Color("#85b7ef"))
 	await shot("02-new-fox-recolored")
 	# The physical actor remains movable, and the same motion pose is used.
 	fox.spell_contact(3,Vector3(1.,0.,-.25).normalized())

@@ -21,7 +21,7 @@ var hud:CanvasLayer
 var foxes:Dictionary={}
 var serial:=0
 var fox_face_variant:=2
-var fox_body_variant:=2
+var fox_body_variant:=3
 var active_tool:="wand"
 var spell:=0
 var mana:=100.
@@ -110,7 +110,7 @@ func cycle_fox_face():
 		if is_instance_valid(body):body.model.set_face_variant(fox_face_variant)
 
 func cycle_fox_body():
-	fox_body_variant=posmod(fox_body_variant+1,3)
+	fox_body_variant=posmod(fox_body_variant+1,5)
 	for body in foxes.values():
 		if is_instance_valid(body):body.set_body_style(fox_body_variant)
 

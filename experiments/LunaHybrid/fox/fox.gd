@@ -3,12 +3,14 @@ extends Node3D
 const Sculpt=preload("res://fox/sculpt.gd")
 const MeadowSculpt=preload("res://fox/meadow_fox.gd")
 const StorybookSculpt=preload("res://fox/storybook_fox.gd")
-const BODY_VARIANTS:=["Original Astra","Meadow peach","Storybook meadow fox"]
+const PlushSculpt=preload("res://fox/plush_fox.gd")
+const FluffySculpt=preload("res://fox/fluffy_fox.gd")
+const BODY_VARIANTS:=["Original Astra","Meadow peach","Storybook meadow fox","Plush concept 2","Fluffy concept 4"]
 const DISPLAY_SCALE:=.58
 const ORIGINAL_COAT:=Color("ffdba8")
 var model:=Node3D.new()
 var sculpt:RefCounted
-var body_variant:=2
+var body_variant:=3
 var head_rest:=Vector3.ZERO
 var tail_rest:=Vector3.ZERO
 var head:MeshInstance3D
@@ -40,9 +42,14 @@ var blink_open_time:=.115
 var blink_rng:=RandomNumberGenerator.new()
 
 
-func _init(variant:int=2)->void:
- body_variant=clampi(variant,0,2)
- sculpt=StorybookSculpt.new() if body_variant==2 else (MeadowSculpt.new() if body_variant==1 else Sculpt.new())
+func _init(variant:int=3)->void:
+ body_variant=clampi(variant,0,BODY_VARIANTS.size()-1)
+ match body_variant:
+  0:sculpt=Sculpt.new()
+  1:sculpt=MeadowSculpt.new()
+  2:sculpt=StorybookSculpt.new()
+  3:sculpt=PlushSculpt.new()
+  4:sculpt=FluffySculpt.new()
  add_child(model)
  model.name="Sculpt"
  model.scale=Vector3.ONE*DISPLAY_SCALE
