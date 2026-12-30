@@ -20,7 +20,9 @@ const SHORT_BANK:="res://assets/meadows_slice/fx/wand_projectiles/"
 const WIND_BANK:="res://assets/meadows_slice/fx/wand_wind/"
 const ICE_STORM_BANK:="res://assets/meadows_slice/fx/wand_ice_storm/"
 const ICE_STORM_COUNT:=30
+const ICE_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_ice_channel/"
 const FIRE_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_fire_channel/"
+const FIRE_ROUND_BANK:=FIRE_CHANNEL_BANK+"rounded/"
 const BOLT_CHANNEL_BANK:="res://assets/meadows_slice/fx/wand_bolt_channel/"
 const FIRE_SMOKE_COUNT:=12
 const LOVE_CHANNEL_BANK:="res://assets/meadows_slice/fx/love_spell/"
@@ -322,9 +324,19 @@ func _hide_ice_storm()->void:
 	_ice_storm_visual_end=Vector2.INF
 
 func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float,aim_axis:=Vector2.ZERO)->void:
-	present(Element.ICE,muzzle,endpoint,0.,1.,-1.,true,true)
-	_channel=true
-	_channel_age=age
+	# A complete drawn snowstorm cel gives the held spell a continuous
+	# silhouette. Independently transported flakes and shards supply
+	# motion, not the entire mass of the storm.
+	var drawn:=_held_art_banks.has(Element.ICE)
+	if drawn:
+		present_wand_held_art(Element.ICE,muzzle,endpoint,physical_origin,age,aim_axis,true)
+		if not drawable:
+			_hide_ice_storm()
+			return
+	else:
+		present(Element.ICE,muzzle,endpoint,0.,1.,-1.,true,true)
+		_channel=true
+		_channel_age=age
 	if _ice_storm_sprites.is_empty():return
 	var ray:=endpoint-physical_origin
 	var axis:=ray.normalized()
@@ -334,15 +346,15 @@ func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vect
 		drawable=false
 		queue_redraw()
 		return
-	var growth:=smoothstep(0.,.16,age)
-	_ice_storm_visual_end=_held_straight_endpoint(muzzle,endpoint,physical_origin,aim_axis)
+	var growth:=smoothstep(0.,.13 if drawn else .16,age)
+	_ice_storm_visual_end=_held_art_visual_end if drawn else _held_straight_endpoint(muzzle,endpoint,physical_origin,aim_axis)
 	lane=muzzle.direction_to(_ice_storm_visual_end)
 	var span:=muzzle.distance_to(_ice_storm_visual_end)*growth
 	# Widen transverse to the actual force axis, not the slightly
 	# lowered visual spine; even particle centres must stay on the
 	# near side before the shader clips their outer crystal pixels.
 	var normal:=Vector2(-lane.y,lane.x)
-	var width:=minf(minf(ray.length()*.18,38.),forward*.40)*growth
+	var width:=minf(minf(ray.length()*(.23 if drawn else .18),48. if drawn else 38.),forward*.40)*growth
 	_ice_storm_clip_point=to_global(endpoint)
 	_ice_storm_clip_direction=to_global(physical_origin).direction_to(_ice_storm_clip_point)
 	_ice_storm_material.set_shader_parameter("wind_clip_point",_ice_storm_clip_point)
@@ -355,14 +367,18 @@ func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vect
 		# Low-discrepancy phase spacing: independently drifting crystals
 		# stream out from the wand, with no global randomness or state save.
 		var u:=fposmod(age*2.45+float(i)/float(ICE_STORM_COUNT)+.017*sin(i*7.3),1.)
+		# With the complete core, these independent bits skim its edge
+		# and leave the large crystal silhouettes legible.
 		var envelope:=u*width
 		var wobble:=sin(age*10.+float(i)*4.3+u*5.0)
-		var center:=muzzle+lane*(span*u)+normal*wobble*envelope
+		var side:=1. if i%2==0 else -1.
+		var transverse:=((.63*side+.37*wobble) if drawn else wobble)*envelope
+		var center:=muzzle+lane*(span*u)+normal*transverse
 		# Transverse drift is measured around the visible ray; keep
 		# centers on the real unblocked side of its physical stop-plane.
 		center-=axis*maxf(0.,(center-endpoint).dot(axis))
 		var diameter:float=(30.+float(i%3)*3. if index==5 else (18.+float(i%4)*2.4 if flake else 17.+float(i%4)*2.9))
-		diameter=minf(diameter*growth*(.80+.20*u),minf(2.*span*u,forward*.55))
+		diameter=minf(diameter*growth*(.80+.20*u)*(.68 if drawn else 1.),minf(2.*span*u,forward*.55))
 		var fade:=smoothstep(0.,.10,u)*(1.-smoothstep(.84,1.,u))*growth
 		if diameter<1. or fade<.025:
 			particle.hide()
@@ -370,7 +386,8 @@ func present_wand_ice_storm(muzzle:Vector2,endpoint:Vector2,physical_origin:Vect
 		particle.position=center
 		particle.rotation=age*(3.4 if i%2==0 else -2.6)+float(i)*.7 if flake else lane.angle()+wobble*.46
 		particle.scale=Vector2.ONE*diameter/maxf(particle.texture.get_width(),particle.texture.get_height())
-		particle.modulate=Color(1.,1.,1.,fade*.98)
+		particle.modulate=Color(1.,1.,1.,fade*(.77 if drawn else .98))
+		particle.z_index=1 if drawn else 0
 		particle.show()
 	queue_redraw()
 
@@ -483,11 +500,11 @@ func _hide_held_art()->void:
 	held_art_kind=-1
 	_held_art_visual_end=Vector2.INF
 
-func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float,aim_axis:=Vector2.ZERO)->void:
+func present_wand_held_art(kind:int,muzzle:Vector2,endpoint:Vector2,physical_origin:Vector2,age:float,aim_axis:=Vector2.ZERO,keep_storm:=false)->void:
 	if not _held_art_banks.has(kind):
 		present_channel(kind,muzzle,endpoint,age)
 		return
-	present(kind,muzzle,endpoint,0.,1.,-1.,true,false,true)
+	present(kind,muzzle,endpoint,0.,1.,-1.,true,keep_storm,true)
 	_channel=true
 	_channel_age=age
 	var ray:=endpoint-physical_origin

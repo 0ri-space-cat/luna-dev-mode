@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "fps": 15.0,
+  "half_height": 139.0,
+  "width_ratio": 0.21,
+  "width_cap": 46.0,
+  "forward_width": 0.39,
+  "sag": 0.38,
+  "frames": [
+    {
+      "file": "fire-0.webp",
+      "width": 620,
+      "height": 225,
+      "anchor_x": 3,
+      "anchor_y": 129
+    },
+    {
+      "file": "fire-1.webp",
+      "width": 620,
+      "height": 225,
+      "anchor_x": 3,
+      "anchor_y": 132
+    },
+    {
+      "file": "fire-2.webp",
+      "width": 620,
+      "height": 236,
+      "anchor_x": 3,
+      "anchor_y": 139
+    },
+    {
+      "file": "fire-3.webp",
+      "width": 620,
+      "height": 218,
+      "anchor_x": 3,
+      "anchor_y": 129
+    }
+  ]
+}

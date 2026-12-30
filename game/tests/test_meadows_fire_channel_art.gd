@@ -66,7 +66,7 @@ func check_plume(c:Node)->int:
 	assert(c.drawable and art.visible and c.held_art_kind==Effect.Element.FIRE and c.element==Effect.Element.FIRE)
 	var slot:int=c.held_art_frame
 	assert(slot in [0,1,2,3])
-	assert(art.texture.resource_path.ends_with("wand_fire_channel/fire-%d.webp"%slot))
+	assert(art.texture.resource_path.ends_with("wand_fire_channel/rounded/fire-%d.webp"%slot))
 	assert(art.position.is_equal_approx(c.start))
 	assert(Vector2.from_angle(art.rotation).dot(c.lane)>.999)
 	var bank:Dictionary=c._held_art_banks[Effect.Element.FIRE]
@@ -83,8 +83,14 @@ func check_plume(c:Node)->int:
 	assert(m.get_shader_parameter("wind_clip_direction").is_equal_approx(d))
 	var extent:float=maxf(-art.offset.y,art.texture.get_height()+art.offset.y)*art.scale.y
 	var forward:float=(c.to_global(c.contact)-c.to_global(c.start)).dot(d)
-	assert(extent<=minf(40.,forward*.39)*growth+.02 and extent>0.)
+	assert(extent<=minf(46.,forward*.39)*growth+.02 and extent>0.)
 	return slot
+func snap(name:String):
+	var d:=OS.get_environment("LUNA_FIRE_PROOF")
+	if d.is_empty() or DisplayServer.get_name()=="headless":return
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute(d)
+	assert(root.get_texture().get_image().save_png(d.path_join(name+".png"))==OK)
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -118,8 +124,10 @@ func _test():
 		await physics_frame
 		if c._held_art_sprite.visible:seen[check_plume(c)]=true
 	assert(seen.size()==4 and w.mana<94. and fox.thermal_state.get("mode") in ["burn","heat"],str([seen,fox.thermal_state,w.mana]))
+	await snap("01-contact")
 	var first_smoke:=visible_smoke(c)
 	await frames(.13)
+	await snap("02-contact-phase")
 	var second_smoke:=visible_smoke(c)
 	var movers:=0
 	var variety:Dictionary={}
@@ -134,6 +142,7 @@ func _test():
 	await frames(.16)
 	assert(c._held_art_sprite.visible and c._held_art_clip_direction.dot(before)<-.9)
 	check_plume(c)
+	await snap("03-left")
 	finish(cursor)
 	assert(not w.fire.channel_active() and not c._held_art_sprite.visible and c.held_art_frame==-1 and visible_smoke(c).is_empty() and not c._fire_smoke_active)
 	# A wall physically protects the fox and clips the artwork.
@@ -151,6 +160,7 @@ func _test():
 	assert(c._held_art_sprite.visible)
 	check_plume(c)
 	assert(not visible_smoke(c).is_empty())
+	await snap("04-wall")
 	assert(fox.thermal_state.is_empty(),str(fox.thermal_state))
 	finish(cursor)
 	remove_wall(blocked)
@@ -179,12 +189,16 @@ func _test():
 	cursor=screen(Vector2(815,545))
 	start(cursor)
 	var air_seen:=false
+	var air_full:=false
 	for i in ceili(.55*hz):
 		await physics_frame
 		if not a.motion.grounded and c._held_art_sprite.visible:
 			check_plume(c)
 			air_seen=air_seen or c._held_art_clip_direction.y>.07
-	assert(air_seen)
+			if not air_full and c._held_art_clip_direction.y>.07 and c._channel_age>=.13:
+				air_full=true
+				await snap("05-air")
+	assert(air_seen and air_full)
 	finish(cursor)
 	await frames(2.4)
 	# Short fire uses the original compact projectile bank only.
@@ -200,5 +214,35 @@ func _test():
 		short_seen=short_seen or w.fire.fx._short_sprite.visible
 		assert(not c._held_art_sprite.visible and visible_smoke(c).is_empty())
 	assert(short_seen)
+	await frames(2.4)
+	place(a,Vector2(590,440))
+	place(fox,Vector2(445,530))
+	await frames(.15)
+	w.mana=100.
+	cursor=screen(a.position+Vector2(200,-120))
+	start(cursor)
+	await frames(.43)
+	var full:Dictionary={}
+	for i in ceili(.42*hz):
+		await physics_frame
+		if c._held_art_sprite.visible:
+			var frame:=check_plume(c)
+			if not full.has(frame):
+				full[frame]=true
+				await snap("06-full-cel-%d"%frame)
+	assert(full.size()==4,str(full))
+	var near:Vector2=c.start+c.lane*18.
+	aim(screen(near))
+	await frames(.10)
+	var near_length:float=c.start.distance_to(c._held_art_visual_end)
+	check_plume(c)
+	await snap("07-near")
+	aim(screen(c.start+c.lane*150.))
+	await frames(.10)
+	assert(absf(c.start.distance_to(c._held_art_visual_end)-near_length)<.5)
+	check_plume(c)
+	await snap("08-far")
+	finish(cursor)
+	assert(not c._held_art_sprite.visible and visible_smoke(c).is_empty())
 	print("PASS drawn sustained flame and dark independent smoke: four fire cels, four moving smoke cels, actual heat, wall, air, release and short separation ",hz," ",root.size)
 	quit()

@@ -149,7 +149,9 @@ func _ready() -> void:
 	add_child(channel_fx)
 	channel_fx.preload_wind_cels()
 	channel_fx.preload_ice_storm()
-	channel_fx.preload_held_art(Effect.Element.FIRE,Effect.FIRE_CHANNEL_BANK)
+	channel_fx.preload_held_art(Effect.Element.ICE,Effect.ICE_CHANNEL_BANK)
+	channel_fx.preload_held_art(Effect.Element.FIRE,Effect.FIRE_ROUND_BANK)
+	channel_fx.preload_held_art(Effect.Element.FIRE,Effect.FIRE_CHANNEL_BANK) # original preserved as fallback
 	channel_fx.preload_held_art(Effect.Element.BOLT,Effect.BOLT_CHANNEL_BANK)
 	channel_fx.preload_held_art(Effect.Element.LOVE,Effect.LOVE_CHANNEL_BANK)
 	channel_fx.preload_fire_smoke()
