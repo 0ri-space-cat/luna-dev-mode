@@ -682,6 +682,7 @@ func _over_tool_button(point: Vector2) -> bool:
 
 
 func hit(point: Vector2) -> String:
+	if is_instance_valid(owner_view) and (owner_view._consume_offer.get("rect",Rect2()) as Rect2).has_point(point):return "CONSUME_ACTION"
 	var p := logical(point)
 	var q := point / vital_block_scale()
 	if q.distance_to(PORTRAIT_CENTER) <= PORTRAIT_RADIUS+3.0:return "PORTRAIT"
@@ -1248,6 +1249,24 @@ func _draw() -> void:
 		if not blind_map_hidden and not id.is_empty() and id != "LUNA_DIARY":corners(anchor_for(id),selection_extent(id),Color("#a8f3ff"))
 	if not blind_map_hidden and not target.is_empty():
 		corners(anchor_for(target),selection_extent(target),Color("#a8f3ff"))
+
+	draw_set_transform(Vector2.ZERO)
+	if not owner_view._consume_offer.is_empty():
+		var rect:Rect2=owner_view._consume_offer.rect
+		var k:=vitals_scale(get_viewport_rect().size)
+		var hover:=rect.has_point(owner_view._pointer_for_action())
+		var plate:=slot_plate(Color("#9273b4") if hover else Color("#76578f"),roundi(10.*k))
+		plate.border_color=Color("#efdcff")
+		plate.set_border_width_all(maxi(1,roundi(1.5*k)))
+		plate.shadow_color=Color("#39244390")
+		plate.shadow_size=maxi(1,roundi(3.*k))
+		plate.shadow_offset=Vector2(0,2.*k)
+		draw_style_box(plate,rect)
+		var title:String=owner_view._consume_offer.label
+		var font_size:=maxi(12,roundi(15.*k))
+		var baseline:=rect.get_center().y+(PIXEL.get_ascent(font_size)-PIXEL.get_descent(font_size))*.5
+		draw_string(PIXEL,Vector2(rect.position.x,baseline),title,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,font_size,Color("#fff6ff"))
+
 
 func _draw_creature_health() -> void:
 	var scale_px := vitals_scale(get_viewport_rect().size)

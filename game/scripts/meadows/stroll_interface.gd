@@ -504,6 +504,8 @@ var _fx_time:=0.0
 var _hack_tv:=false
 const HACK_TV_STRENGTH:=0.68
 var _consumables:={}
+var _consume_offer:Dictionary={}
+var _consume_press_id:=""
 var _inventory_bodies: Dictionary = {}
 var _drag_id := ""
 var _drag_slot := -1
@@ -2048,6 +2050,7 @@ func _update_eye_focus(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	_sync_consume_offer()
 	if history_jump_pending or not is_instance_valid(actor):return
 	wand_custody.sync(self)
 	var tint:Color=Magic.SPELLS[magic.selected].get("color",Color("#dec2fa")) if magic.selected>=0 else Color("#dec2fa")
@@ -2625,6 +2628,8 @@ func _notification(what: int) -> void:
 # native window. Cancel before the shell pauses the world, not on resume:
 # release events will no longer be sent to this viewport.
 func cancel_shell_capture()->void:
+	_consume_offer.clear()
+	_consume_press_id=""
 	if not is_instance_valid(fire):return
 	clear_tool_use_pose()
 	_last_ground_click=Vector2.INF
@@ -2661,6 +2666,8 @@ func cancel_shell_capture()->void:
 # Only pointer-owned holds end when leaving the game frame. Keyboard
 # channels still receive their own releases while the game retains focus.
 func cancel_shell_pointer()->void:
+	_consume_offer.clear()
+	_consume_press_id=""
 	if not is_instance_valid(fire):return
 	_cancel_wheel_drag_candidate()
 	if _magic_source==1:_end_magic_gesture(true)
@@ -3000,6 +3007,9 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event) == KEY_ESCAPE:
 			hud.cancel_catalog_press()
 			hud.catalog_open = false
+		get_viewport().set_input_as_handled()
+		return
+	if _route_consume_offer(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _route_wheel_drag(event):
@@ -4207,6 +4217,94 @@ func _use_authored_spatial_gate()->bool:
 	return preload("res://scripts/meadows/meadow_travel.gd").move_to_address(self,actor,destination.address,gate.entry)
 
 
+# A contextual dose is an explicit button, never a click on the item itself.
+# Its identity is stable between pointer press/release, and all mutations use
+# the same actual body/portion transaction as the existing keyboard action.
+func _consume_offer_allowed()->bool:
+	return _can_use_scene_controls() and not get_tree().paused and not hud.catalog_open \
+		and _drag_id.is_empty() and not _pane_motion.dragging and observer.luna_eyes_open and not _underside_figure_active \
+		and not dialogue.active() and not player_life.active() and not _magic_shift \
+		and (not is_instance_valid(diary) or not diary.opened) and (not is_instance_valid(flute) or not flute.playing) \
+		and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) and (not is_instance_valid(remote) or not remote.has_focus_mode())
+
+
+func _dose_candidate(body:EntityBody,slot:int)->bool:
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not _consumables.has(body.entity_id) \
+			or body.record.category not in ["food","drink"] or not body.get_parameter("edible") or int(body.get_parameter("portions"))<1:return false
+	if slot>=0:
+		return hud.bag_open and slot==hud.slot_selected and slot<backpack.items.size() and backpack.slot_solid(slot) and backpack.items[slot]==body.entity_id and body.stowed
+	return not body.stowed and _bag_body_reachable(body)
+
+
+func _sync_consume_offer()->void:
+	if not is_instance_valid(actor) or not _consume_offer_allowed():
+		_consume_offer.clear()
+		_consume_press_id=""
+		return
+	var pointer:=_pointer_for_action()
+	var body:EntityBody
+	var slot:=-1
+	var bounds:=Rect2()
+	if _selected_pocket():
+		slot=hud.slot_selected
+		body=_inventory_bodies.get(backpack.items[slot]) as EntityBody
+		if _dose_candidate(body,slot):
+			bounds=hud.slot_visual_rect(slot)
+			# Leave every other visible inventory slot clickable.
+			for i in range(slot%hud.BAG_COLUMNS,hud.items.size(),hud.BAG_COLUMNS):
+				bounds=bounds.merge(hud.slot_visual_rect(i))
+	else:
+		var old:=_inventory_bodies.get(str(_consume_offer.get("id",""))) as EntityBody
+		var retained:bool=_consume_offer.get("slot",-2)==-1 and _dose_candidate(old,-1) and (_consume_offer.get("hover",Rect2()) as Rect2).has_point(pointer)
+		body=old if retained else _body_at_screen(pointer) if pointer.is_finite() and hud.hit(pointer).is_empty() else null
+		if _dose_candidate(body,-1):
+			var art:=body.get_meta(&"loose_art",null) as Sprite2D
+			if is_instance_valid(art):
+				bounds=art.get_global_transform_with_canvas()*art.get_rect()
+			else:
+				var p:=body.get_global_transform_with_canvas().origin
+				bounds=Rect2(p-Vector2(20,36),Vector2(40,40))
+	if not _dose_candidate(body,slot) or bounds.size==Vector2.ZERO:
+		_consume_offer.clear()
+		return
+	var k:float=hud.vitals_scale(get_viewport_rect().size)
+	var label:="Выпить" if body.record.category=="drink" else "Съесть"
+	var font_size:=maxi(12,roundi(15.*k))
+	var text_width:float=hud.PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+	var size:=Vector2(maxf(86.*k,text_width+18.*k),28.*k)
+	var point:=Vector2(bounds.get_center().x-size.x*.5,bounds.position.y-size.y-6.*k)
+	point=point.clamp(Vector2.ONE*4.,get_viewport_rect().size-size-Vector2.ONE*4.)
+	var rect:=Rect2(point,size)
+	_consume_offer={"id":body.entity_id,"slot":slot,"rect":rect,"hover":rect.merge(bounds).grow(5.*k),"label":label}
+
+
+func _route_consume_offer(event:InputEvent)->bool:
+	if event is InputEventKey and event.pressed and not event.echo:_consume_press_id=""
+	if event is InputEventMouseMotion and not _consume_press_id.is_empty() and not (event.button_mask&MOUSE_BUTTON_MASK_LEFT):
+		_consume_press_id=""
+	if not (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT):return false
+	_sync_consume_offer()
+	var rect:Rect2=_consume_offer.get("rect",Rect2())
+	if event.pressed:
+		if not rect.has_point(event.position):return false
+		_consume_press_id=str(_consume_offer.id)
+		return true
+	if _consume_press_id.is_empty():return false
+	var id:=_consume_press_id
+	_consume_press_id=""
+	if event.canceled or not rect.has_point(event.position) or id!=_consume_offer.get("id",""):return true
+	var slot:int=_consume_offer.slot
+	var body:=_inventory_bodies.get(id) as EntityBody
+	if not _consume_offer_allowed() or not _dose_candidate(body,slot):return true
+	var effects:Array=rift.dose(body)
+	if _consume_meadow_portion(body,slot):
+		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
+		fire.cancel_windup()
+		_apply_meadow_dose(actor,effects,id)
+	_sync_consume_offer()
+	return true
+
+
 func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	var rewind_air:=not _selected_pocket() and not keyboard and is_instance_valid(utility_artifacts) and hud.active_tool()=="time-button" and utility_artifacts.time_direction=="REWIND"
 	if not _can_use_scene_controls(rewind_air or hud.active_tool()=="compass") or not screen.is_finite() or (not keyboard and not hud.hit(screen).is_empty()) or not _drag_id.is_empty():
@@ -4234,19 +4332,26 @@ func _apply_active(screen: Vector2, keyboard: bool = false) -> bool:
 	return true
 
 func _consume_meadow_portion(body: EntityBody,slot: int) -> bool:
-	if not is_instance_valid(body) or slot<0 or slot>=backpack.items.size() or backpack.items[slot]!=body.entity_id or not body.stowed or not body.get_parameter("edible"):return false
+	if not is_instance_valid(body) or not body.get_parameter("edible"):return false
+	if slot<0:
+		if not _dose_candidate(body,-1):return false
+	elif slot>=backpack.items.size() or backpack.items[slot]!=body.entity_id or not body.stowed:return false
 	var portions:=int(body.get_parameter("portions"))
 	if portions<1 or not body.set_parameter("portions",portions-1):return false
 	if portions==1:
 		var id: String=body.entity_id
-		backpack.items[slot]=""
-		hud.slot_selected=-1
+		if slot>=0:
+			backpack.items[slot]=""
+			hud.slot_selected=-1
 		_inventory_bodies.erase(id)
 		_consumables.erase(id)
 		_pending_item_landings.erase(id)
 		hud.instance_item_art.erase(id)
+		fire.untrack_body(body)
 		entities.unregister_entity(id)
 		rift.forget_body(id)
+		body.hide()
+		body.set_physics_process(false)
 		body.queue_free()
 		_refresh_bag()
 	return true
