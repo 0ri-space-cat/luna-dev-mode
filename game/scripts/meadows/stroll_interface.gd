@@ -2463,35 +2463,54 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:_last_ground_click=Vector2.INF
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(fire):
-		comic_nudge.cancel()
-		_magic_shift=false
-		bag_traveler.magic_held=false
-		_end_magic_gesture(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_shell_capture()
+
+# A virtual desktop modal takes ownership of input just like losing the
+# native window. Cancel before the shell pauses the world, not on resume:
+# release events will no longer be sent to this viewport.
+func cancel_shell_capture()->void:
+	if not is_instance_valid(fire):return
+	_last_ground_click=Vector2.INF
+	comic_nudge.cancel()
+	_magic_shift=false
+	bag_traveler.magic_held=false
+	_end_magic_gesture(true)
+	_mouse_hack_hold=false
+	if wand_projection.phantom_active():wand_projection.end_phantom()
+	_release_eye_hold()
+	_landing_jump_until = -1
+	swim_control.clear()
+	bridge_hesitation.cancel()
+	if is_instance_valid(black_void):black_void.clear_input()
+	script_recovery.clear_input()
+	if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.stop()
+	bag_traveler.cancel_drag()
+	if bag_traveler.active():actor.direction=Vector2.ZERO
+	if is_instance_valid(click_walk):click_walk.cancel()
+	if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
+	if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
+	_clear_target_preview()
+	_clear_self_hold()
+	fire.cancel_windup()
+	_cancel_pointer_gesture()
+	_tab_clock = -1.0
+	if is_instance_valid(utility_artifacts):
+		utility_artifacts.capsule.cancel_throw()
+		utility_artifacts.cancel_pull()
+		utility_artifacts.reality_stamp.cancel_flight_input()
+	if is_instance_valid(flute): flute.cancel()
+
+
+# Only pointer-owned holds end when leaving the game frame. Keyboard
+# channels still receive their own releases while the game retains focus.
+func cancel_shell_pointer()->void:
+	if not is_instance_valid(fire):return
+	if _magic_source==1:_end_magic_gesture(true)
+	if _mouse_hack_hold:
 		_mouse_hack_hold=false
-		if wand_projection.phantom_active():wand_projection.end_phantom()
-		_release_eye_hold()
-		_landing_jump_until = -1
-		swim_control.clear()
-		bridge_hesitation.cancel()
-		if is_instance_valid(black_void):black_void.clear_input()
-		script_recovery.clear_input()
-		if is_instance_valid(utility_artifacts):utility_artifacts.time_forward.stop()
-		bag_traveler.cancel_drag()
-		if bag_traveler.active():actor.direction=Vector2.ZERO
-		if is_instance_valid(click_walk):click_walk.cancel()
-		if is_instance_valid(reflected_cast):reflected_cast.cancel_hold()
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
-		_clear_target_preview()
-		_clear_self_hold()
-		fire.cancel_windup()
-		_cancel_pointer_gesture()
-		_tab_clock = -1.0
-		if is_instance_valid(utility_artifacts):
-			utility_artifacts.capsule.cancel_throw()
-			utility_artifacts.cancel_pull()
-			utility_artifacts.reality_stamp.cancel_flight_input()
-		if is_instance_valid(flute): flute.cancel()
+
 
 func _click_walk_allowed()->bool:
 	return _can_use_scene_controls() and not get_tree().paused and not hud.catalog_open and _drag_id.is_empty() and not _pane_motion.dragging and observer.luna_eyes_open and not _underside_figure_active \

@@ -99,6 +99,8 @@ func _draw() -> void:
 
 func _leave_game_pointer() -> void:
 	if not is_instance_valid(world): return
+	if world.has_method("cancel_shell_pointer"):
+		world.call("cancel_shell_pointer")
 	if world.has_method("_cancel_pointer_gesture"):
 		world.call("_cancel_pointer_gesture")
 	if world.has_method("_clear_target_preview"):

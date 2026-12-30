@@ -776,6 +776,7 @@ func minimize_window(by_luna: bool=false) -> void:
 	if desktop.is_menu_open(): desktop.close_menu()
 	if desktop.is_app_open(): desktop.close_app()
 	_leave_game_pointer()
+	if not outside:world.cancel_shell_capture()
 	_minimize_previous_pause=get_tree().paused
 	get_tree().paused=true
 	minimized=true
@@ -794,6 +795,7 @@ func set_display_mode(mode: String) -> bool:
 	if outside: return false
 	if minimized: restore_window()
 	if closed: return false
+	if mode!=display_mode and is_instance_valid(world):world.cancel_shell_capture()
 	_stop_window_drag()
 	_window_offset=Vector2.ZERO
 	_release_virtual_pointer()
