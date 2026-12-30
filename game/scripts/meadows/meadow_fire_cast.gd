@@ -308,6 +308,11 @@ func tick_channel(world:Node,screen:Vector2,dt:float)->float:
 	var pointed:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen
 	var target:=point_for_click(pointed)
 	var local_pointer:=pointed-caster.position+Vector2(0.,caster.motion.elevation)
+	var target_delta:=Vector2(target.x,target.y)-caster.position
+	# Use this frame’s resolved planar aim, not the last held ray. Preserve
+	# heading on overlap rather than flipping when the cursor crosses the rod.
+	if target_delta.length_squared()>AIM_EPSILON*AIM_EPSILON:
+		_cast_heading=target_delta.normalized()
 	var intent:Vector2=world.moon.cast_screen_intent(local_pointer,_cast_heading)
 	_projected_aim=pointed
 	var tip:=_show_cast_pose(world,world.moon.CAST_LEVEL)

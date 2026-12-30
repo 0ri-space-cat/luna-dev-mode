@@ -106,6 +106,10 @@ func trial(slot:int,index:int,near:=false,wall:=false)->Dictionary:
 			angle=actual_axis.dot(target_axis)
 			# The illustration must not point into the opposite half-plane.
 			assert(angle>.35,str(["wand aim",slot,index,angle,aimed_slot,released_direction]))
+			# A north-west target previously selected the front-facing SW cel;
+			# the actual rendered rod was nearly 60 degrees off.
+			if index==5 and not near and not wall:
+				assert(released_direction==&"north_west" and angle>.90,str(["depth-facing",released_direction,angle]))
 			await shot("release-%d-%d-%d-%d"%[slot,index,int(near),int(wall)])
 		if released and w.fire._hold_wand():
 			assert(w.moon.cast_pose_frame==aimed_slot and w.moon.direction==released_direction,str(["hold",slot,index,w.moon.cast_pose_frame,aimed_slot]))

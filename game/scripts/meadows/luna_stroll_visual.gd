@@ -782,6 +782,9 @@ func cast_screen_axis(local_pointer:Vector2,local_tip:Vector2,intent:Vector2)->V
 
 func aim_cast_pose(local_pointer:Vector2,fallback:Vector2,previous: StringName=&"",previous_slot:=CAST_LEVEL)->Dictionary:
 	var intent:=cast_screen_intent(local_pointer,fallback)
+	# A visible rod is primary, but nearby projected angles should not
+	# turn Luna toward the opposite depth of the real target.
+	var planar_intent:=fallback.normalized() if fallback.is_finite() and fallback.length_squared()>.01 else intent
 	var selected:={"heading":&"east","slot":CAST_LEVEL}
 	var best:=-INF
 	for i in DIRECTIONS.size():
@@ -796,7 +799,7 @@ func aim_cast_pose(local_pointer:Vector2,fallback:Vector2,previous: StringName=&
 			if not geometry.visible:continue
 			var axis:Vector2=geometry.axis
 			var aim:=cast_screen_axis(local_pointer,geometry.tip,intent)
-			var score:=.72*axis.dot(aim)+.28*axis.dot(intent)+.045*nominal.dot(intent)-(.025 if slot!=CAST_LEVEL else 0.)
+			var score:=.72*axis.dot(aim)+.28*axis.dot(intent)+.045*nominal.dot(intent)+.20*nominal.dot(planar_intent)-(.025 if slot!=CAST_LEVEL else 0.)
 			# Retain a perfectly reasonable pose at an angular boundary;
 			# tiny mouse/foot changes should not make the arm jitter.
 			if heading==previous and slot==previous_slot:score+=.022
