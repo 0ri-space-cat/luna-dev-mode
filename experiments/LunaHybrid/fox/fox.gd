@@ -2,12 +2,13 @@ extends Node3D
 ## Retained Astra sculpt, with individual joints, facial animation and body motion.
 const Sculpt=preload("res://fox/sculpt.gd")
 const MeadowSculpt=preload("res://fox/meadow_fox.gd")
-const BODY_VARIANTS:=["Original Astra","Meadow peach"]
+const StorybookSculpt=preload("res://fox/storybook_fox.gd")
+const BODY_VARIANTS:=["Original Astra","Meadow peach","Storybook meadow fox"]
 const DISPLAY_SCALE:=.58
 const ORIGINAL_COAT:=Color("ffdba8")
 var model:=Node3D.new()
 var sculpt:RefCounted
-var body_variant:=1
+var body_variant:=2
 var head_rest:=Vector3.ZERO
 var tail_rest:=Vector3.ZERO
 var head:MeshInstance3D
@@ -39,9 +40,9 @@ var blink_open_time:=.115
 var blink_rng:=RandomNumberGenerator.new()
 
 
-func _init(variant:int=1)->void:
- body_variant=clampi(variant,0,1)
- sculpt=MeadowSculpt.new() if body_variant==1 else Sculpt.new()
+func _init(variant:int=2)->void:
+ body_variant=clampi(variant,0,2)
+ sculpt=StorybookSculpt.new() if body_variant==2 else (MeadowSculpt.new() if body_variant==1 else Sculpt.new())
  add_child(model)
  model.name="Sculpt"
  model.scale=Vector3.ONE*DISPLAY_SCALE
