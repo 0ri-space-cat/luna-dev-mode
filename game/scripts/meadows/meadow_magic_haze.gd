@@ -6,8 +6,8 @@ const FLOW_SECONDS:=1.65
 const HEART=preload("res://assets/meadows_slice/fx/love_spell/heart.png")
 const CLOUD_COUNT:=38
 const TRAIL_COUNT:=28
-const TRAIL_LIFE:=.66
-const TRAIL_RATE:=.036
+const TRAIL_LIFE:=.34
+const TRAIL_RATE:=.024
 var field:=ColorRect.new()
 var aura_material:=ShaderMaterial.new()
 var phase:=0.0
@@ -96,7 +96,7 @@ func _love_trail(height:float,feet:Vector2,time:float,emit:bool)->void:
 			var idx:=_trail_next
 			_trail_next=posmod(_trail_next+1,TRAIL_COUNT)
 			var side:=1. if idx%2==0 else -1.
-			_trail_state[idx]={"point":world_feet+Vector2(side*(height*.09+float(idx%5)*3.),3.),"age":0.,"side":side,"width":height*(.052+.012*float(idx%3))}
+			_trail_state[idx]={"point":world_feet+Vector2(side*(height*.055+float(idx%5)*1.8),3.),"age":0.,"side":side,"width":height*(.052+.012*float(idx%3))}
 	else:_trail_clock=0.
 	for i in TRAIL_COUNT:
 		var row:=_trail_state[i]
@@ -109,10 +109,10 @@ func _love_trail(height:float,feet:Vector2,time:float,emit:bool)->void:
 			_trail_state[i]={}
 			_trail[i].hide()
 			continue
-		var p:Vector2=row.point+Vector2(float(row.side)*u*24.,u*35.)
+		var p:Vector2=row.point+Vector2(float(row.side)*u*9.,u*19.)
 		_present_heart(_trail[i],to_local(p),float(row.width)*(1.-.24*u),strength*(1.-smoothstep(.25,1.,u)))
 
-func present(active:bool,tint:Color,dt:float,body_height:float,feet:Vector2,sprite_z:int,body_visible:bool,love:=false,airborne:=false)->void:
+func present(active:bool,tint:Color,dt:float,body_height:float,feet:Vector2,sprite_z:int,body_visible:bool,love:=false,airborne:=false,leap_owned:=false)->void:
 	var time:=maxf(0.,dt)
 	strength=move_toward(strength,1. if active and body_visible else 0.,time*(7. if active else 4.5))
 	visible=strength>.005 and body_visible
@@ -128,8 +128,22 @@ func present(active:bool,tint:Color,dt:float,body_height:float,feet:Vector2,spri
 	field.visible=not love
 	if love:
 		_ensure_love_pool()
-		_love_cloud(height,feet)
-		_love_trail(height,feet,time,active and airborne)
+		love_visible=true
+		if airborne:
+			# One owner in the air: no upright charging halo scattered
+			# around Luna while the dedicated takeoff paints the foot cloud.
+			for s in _cloud:s.hide()
+			if leap_owned:
+				for i in TRAIL_COUNT:
+					_trail[i].hide()
+					_trail_state[i]={}
+				_trail_clock=0.
+				_previous_feet=Vector2.INF
+			else:
+				_love_trail(height,feet,time,active)
+		else:
+			_love_cloud(height,feet)
+			_love_trail(height,feet,time,false)
 		return
 	if love_visible:_clear_love()
 	field.size=Vector2(height*1.04,height*1.30)

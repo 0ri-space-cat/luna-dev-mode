@@ -46,6 +46,7 @@ func _test():
 	assert(w.hud.activate_tool("wand"))
 	assert(Travel._place(w,w.actor,Vector2(790,475),0.,w._entity_location(Vector2(790,475))))
 	assert(Travel._place(w,w._fox,Vector2(445,530),0.,w._entity_location(Vector2(445,530))))
+	assert(w._fox.set_parameter("behavior_mode","IDLE") and w._fox.set_parameter("ai_enabled",false))
 	await frames(6)
 	var actor:Node=w.actor
 	var effect:Node=w.moon._elemental_leap
@@ -72,6 +73,11 @@ func _test():
 		assert(effect.kind==spell and effect.launches==prev+1 and effect.origin.distance_to(origin)<.02)
 		while effect.visible and effect.age<.085:await physics_frame
 		assert(effect.visible and effect.extent>0. and effect.z_index==w.moon._sprite.z_index-1)
+		if spell==Magic.LOVE:
+			var animal:Sprite2D=effect._love_animal
+			assert(animal.visible and animal.region_enabled and animal.texture==effect.LOVE_HAMSTER)
+			assert(absf(animal.global_position.y+animal.region_rect.size.y*animal.scale.y-origin.y)<.05,"hamster rises from the real support")
+			assert(animal.region_rect.size.y>0. and animal.region_rect.size.y<=animal.texture.get_height())
 		await snap("spell-%02d-1-ignition"%spell)
 		# A second physical press in the air cannot produce another jump.
 		tap(KEY_SPACE)
@@ -83,15 +89,39 @@ func _test():
 			for s:Sprite2D in effect._sprites:
 				if s.visible:assert(s.global_position.distance_to(origin)<.03,"art stays pinned to launch support")
 		else:
-			assert(effect._hearts.filter(func(s):return s.visible).size()>=9)
+			var visible:Array=effect._hearts.filter(func(s):return s.visible)
+			assert(visible.size()>=24 and effect._love_animal.visible)
+			assert(w.moon._magic_haze._cloud.all(func(s):return not s.visible) and w.moon._magic_haze._trail.all(func(s):return not s.visible),"no second scattered halo in flight")
+			var spread:=Rect2(visible[0].global_position,Vector2.ZERO)
+			for heart:Sprite2D in visible:spread=spread.expand(heart.global_position)
+			assert(spread.size.x<=effect.hero_height*.39 and spread.size.y<=effect.hero_height*.24,"dense cloud")
+			assert(absf(effect._love_animal.global_position.y+effect._love_animal.region_rect.size.y*effect._love_animal.scale.y-origin.y)<.05)
+			print("LOVE trampoline: ",effect._love_animal.region_rect," hearts=",visible.size()," spread=",spread.size)
 		await snap("spell-%02d-2-lift"%spell)
+		if spell==Magic.LOVE:
+			while effect.age<.29:await physics_frame
+			var animal:Sprite2D=effect._love_animal
+			assert(animal.visible and effect._love_retract_start<0.)
+			var actual_rise:float=actor.motion.elevation-effect.launch_elevation
+			assert(actual_rise>90. and animal.region_rect.size.y*animal.scale.y>=actual_rise,"extends the entire rise")
+			assert(is_equal_approx(animal.scale.x,animal.scale.y))
+			var bounds:=preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(w.moon._sprite)
+			var sole:float=w.moon._sprite.to_global(Vector2(bounds.get_center().x,bounds.end.y)).y
+			var crown:float=animal.global_position.y+effect.HAMSTER_CROWN.y*animal.scale.y
+			assert(absf(crown-sole)<14.,str([crown,sole,actual_rise]))
+			await snap("spell-%02d-2b-apex"%spell)
 		while effect.visible and effect.age<.34:await physics_frame
 		assert(effect.visible and effect.phase==2)
 		await snap("spell-%02d-3-dissipate"%spell)
+		if spell==Magic.LOVE:
+			while effect.visible and effect.age<.43:await physics_frame
+			assert(effect._love_retract_start>=0.)
+			await snap("spell-%02d-4-retract"%spell)
 		key(KEY_SHIFT,false)
 		await land()
 		await frames(ceili(.32*hz))
 		assert(not effect.visible and effect.kind<0)
+		if spell==Magic.LOVE:assert(not effect._love_animal.visible and effect._hearts.all(func(s):return not s.visible))
 	assert(w.entities.count_live()==count and w._decks.size()==decks and actor.get_parameter("health")==hp)
 	print("PASS ELEMENTAL LEAPS: real five spell takeoffs, three drawn phases tied to actual support, no double jump, unchanged jump physics/entities/terrain, lossless presentation ",hz," ",root.size)
 	quit()

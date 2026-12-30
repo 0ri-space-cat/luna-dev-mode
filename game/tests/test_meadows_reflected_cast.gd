@@ -163,7 +163,11 @@ func _test()->void:
 	move_body(original,Vector2(Geometry.BANK.position.x+430,Geometry.BANK.end.y-28))
 	await frames(12)
 	w.magic.cooldowns[Magic.HACK]=0.0
-	await cast_at(Vector2(original.position.x,Geometry.BANK.end.y+32))
+	# Keep the requested ray inside the actual viewport. The old +32
+	# aim crossed the bottom edge (802.6 on 800px) and was rightly refused.
+	var terminal:=Vector2(original.position.x,Geometry.BANK.end.y+8.)
+	assert(root.get_visible_rect().has_point(screen(terminal)) and w.hud.hit(screen(terminal)).is_empty())
+	await cast_at(terminal)
 	assert(w.reflected_cast.last_reason==&"wall" and not w.reflected_cast.last_bounced and w._target.is_empty())
 	# Two close reflective colliders are a deterministic narrow physical
 	# fixture using the same real wall builder. After the shot leaves the

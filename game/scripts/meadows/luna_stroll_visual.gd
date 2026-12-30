@@ -872,7 +872,7 @@ func present_magic_stance(active:bool,tint:Color,dt:float,love:=false)->void:
 	var feet:=Vector2(0.,rect.end.y)
 	var body:=get_parent() as Body
 	var airborne:=is_instance_valid(body) and not body.motion.grounded and visual_state!="swim"
-	_magic_haze.present(active,tint,dt,base_height,feet,_luna_sprite.z_index,_luna_sprite.visible,love,airborne)
+	_magic_haze.present(active,tint,dt,base_height,feet,_luna_sprite.z_index,_luna_sprite.visible,love,airborne,_elemental_leap.kind==_elemental_leap.LOVE)
 
 # Hand-drawn source cels are registered by actual foot and palm
 # coordinates, just like locomotion and the canonical magic banks. Only

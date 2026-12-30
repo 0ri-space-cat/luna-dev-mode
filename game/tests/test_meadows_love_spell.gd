@@ -120,7 +120,8 @@ func _test():
 	# the true elevated feet in world coordinates, not following the face.
 	key(KEY_SPACE,true);key(KEY_SPACE,false)
 	await frames(ceili(.22*hz))
-	assert(not w.actor.motion.grounded and visible_count(haze._trail)>=2)
+	assert(not w.actor.motion.grounded and visible_count(haze._cloud)==0 and visible_count(haze._trail)==0)
+	assert(w.moon._elemental_leap.kind==Magic.LOVE and visible_count(w.moon._elemental_leap._hearts)>=24)
 	await snap("02-jump-heart-trail")
 	key(KEY_SHIFT,false)
 	await frames(hz)
