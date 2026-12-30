@@ -153,6 +153,7 @@ func _unhandled_key_input(e:InputEvent):
 	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=.86
 	if e.is_action_pressed("camera_close") and not e.is_echo():view_ratio=.72
 	if e.keycode==KEY_F8 and e.pressed and not e.echo:stage.set_underlayer(not stage.underlayer_visible)
+	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.set_adapted_art(not stage.adapted_art)
 
 func _unhandled_input(e:InputEvent):
 	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()
@@ -229,8 +230,9 @@ func _update_camera(dt:float):
 	var ref:=Vector2(centre.x,centre.z*Stage.S-(centre.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var foot:=Vector2(player.position.x,player.position.z*Stage.S-(player.position.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var half:Vector2=Stage.VIEW*.5*camera_ratio
-	var low:Vector2=Stage.ART_BOUNDS.position-Stage.VIEW*.5+half
-	var high:Vector2=Stage.ART_BOUNDS.end-Stage.VIEW*.5-half
+	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art else Stage.ART_BOUNDS
+	var low:Vector2=art_bounds.position-Stage.VIEW*.5+half
+	var high:Vector2=art_bounds.end-Stage.VIEW*.5-half
 	# The normal wide composition stays still. At a real elevated ledge
 	# or a jump near an edge, frame the entire body using the approved
 	# camera reserve. The close camera follows within the same bounds.

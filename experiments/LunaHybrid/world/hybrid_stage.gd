@@ -1,6 +1,7 @@
 extends Node3D
 ## One continuous author-approved illustration, with an independent, bounded
 ## 3D playable meadow. No duplicate art polygons placed in front of actors.
+const CEL_ADAPTATION:=preload("res://art/meadow-cel-adaptation.png")
 const SOURCE:=preload("res://art/meadow.webp")
 const MARGIN:=preload("res://art/meadow-camera.webp")
 const FAR:=preload("res://art/falls_far.webp")
@@ -48,6 +49,8 @@ const WET_LEFT = [[148,317],[165,299],[190,288],[211,280],[233,282],[246,295],[2
 const WET_FAR = [[471,169],[489,151],[521,149],[552,149],[582,143],[587,154],[558,169],[517,180],[481,180]]
 const WET_STREAM = [[830,136],[866,123],[918,122],[962,128],[989,143],[978,153],[943,151],[910,145],[876,143],[843,148]]
 
+var adapted_art:=false
+var alternative_plate:MeshInstance3D
 var camera:Camera3D
 var collision_bodies:Array[StaticBody3D]=[]
 var falls:Array[ShaderMaterial]=[]
@@ -94,6 +97,14 @@ func setup(cam:Camera3D):
 	# authored pixel rectangles, behind all interactive elements.
 	_waterfall("PaintedFarWaterfall",Rect2(477,29,133,139),FAR)
 	_waterfall("PaintedNearWaterfall",Rect2(106,195,145,142),NEAR)
+	var flat:=StandardMaterial3D.new()
+	flat.albedo_texture=CEL_ADAPTATION
+	flat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	flat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	flat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	_plate("CelAdaptation",Rect2(Vector2.ZERO,VIEW),-18.9,flat)
+	alternative_plate=get_node("CelAdaptation")
+	alternative_plate.hide()
 	_make_collision()
 	_make_wet_contact()
 
@@ -225,7 +236,15 @@ func set_underlayer(enabled:bool):
 			if body!=floor:mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.material_override=mat
 			add_child(m);underlayer_meshes.append(m)
+	_update_art_visibility()
+	for m:MeshInstance3D in underlayer_meshes:m.visible=enabled
+
+func set_adapted_art(enabled:bool):
+	adapted_art=enabled
+	_update_art_visibility()
+
+func _update_art_visibility():
 	for n:String in ["OriginalMeadow","CameraReserve","PaintedFarWaterfall","PaintedNearWaterfall"]:
 		var art:=get_node_or_null(n)
-		if is_instance_valid(art):art.visible=not enabled
-	for m:MeshInstance3D in underlayer_meshes:m.visible=enabled
+		if is_instance_valid(art):art.visible=not underlayer_visible and not adapted_art
+	if is_instance_valid(alternative_plate):alternative_plate.visible=adapted_art and not underlayer_visible
