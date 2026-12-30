@@ -282,7 +282,7 @@ func _present_equipped_art() -> Vector2:
 				_equipped_art.flip_h = left
 				# In the two authored open-palm idle views, rest these compact
 				# devices on the actual palm, not the pocket/torso silhouette.
-				if id in ["camera","compass"] and moon.handheld_on_palm():
+				if id in ["camera","compass","prism"] and moon.handheld_on_palm():
 					_equipped_art.offset.y=-art.get_height()*.32
 			if moon.visual_state=="nudge":
 				# A visible drawn fist already encodes depth. Keeping the tool
@@ -1392,7 +1392,7 @@ func _physics_process(dt: float) -> void:
 			_landing_jump_until = pending_jump
 	super._physics_process(dt)
 	var palm_tool:String=hud.active_tool()
-	if palm_tool in ["remote","camera","compass"] and tool_is_carried(palm_tool) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and actor.motion.grounded:
+	if palm_tool in ["remote","camera","compass","prism"] and tool_is_carried(palm_tool) and not actor.stowed and not actor.is_attached() and not actor.has_passenger() and _drag_id.is_empty() and actor.motion.grounded:
 		moon.present_handheld_idle(actor.motion.elevation)
 	if is_instance_valid(flute):
 		flute.tick(dt)

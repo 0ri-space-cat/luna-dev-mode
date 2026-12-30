@@ -20,7 +20,7 @@ func _test():
  w.cam.position_smoothing_enabled=false
  place(w.actor,Vector2(590,493))
  place(w._fox,Vector2(820,570))
- for tool:String in ["camera","compass","remote"]:
+ for tool:String in ["prism","camera","compass","remote"]:
   assert(w.hud.activate_tool(tool))
   for face:Vector2 in [Vector2.DOWN,Vector2(1,1)]:
    place(w.actor,Vector2(590,493))
@@ -43,7 +43,7 @@ func _test():
    else:await RenderingServer.frame_post_draw
    assert(w._equipped_art.visible and w._equipped_art.position.distance_to(w.moon.right_hand_grip())<.05,str([tool,w.moon.direction,w.moon.jump_frame,w.moon.has_hand_grip(),w._equipped_art.visible,w._equipped_art.position,w.moon.right_hand_grip()]))
    await frames(.62)
- print("PASS actual camera/compass/remote palm idle and airborne grip ",hz," ",root.size)
+ print("PASS actual prism/camera/compass/remote palm idle and airborne grip ",hz," ",root.size)
  quit()
 func held(code:Key,down:bool):
  var e:=InputEventKey.new()

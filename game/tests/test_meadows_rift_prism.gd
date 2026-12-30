@@ -126,6 +126,14 @@ func make_sign(p:Vector2,id:String)->Node2D:
 	w._prism_inscriptions.add_child(sign)
 	return sign
 
+func capture_prism(name:String):
+	var dir:=OS.get_environment("LUNA_RIFT_PRISM_PROOF")
+	if dir.is_empty():return
+	assert(DisplayServer.get_name()!="headless")
+	DirAccess.make_dir_recursive_absolute(dir)
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(dir.path_join(name+".png"))==OK)
+
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz
@@ -148,6 +156,7 @@ func _test():
 	var far:=make_sign(Vector2(730,400),"GRAVITY_FORCE")
 	await frames(.1)
 	assert(not a.visible and not b.visible and not far.visible)
+	await capture_prism("ground-dormant")
 	var key:=Rift.tool_key("prism")
 	var anchor:Vector2=w._showcase_ground["prism"].point
 	var zoom:float=w._prism_zoom_target
@@ -169,13 +178,16 @@ func _test():
 		if active:
 			on_ticks+=1
 			assert(a._rift_active and b._rift_active and a._rift_sprite.material.shader==Wave)
-			if not was:phases+=1
+			if not was:
+				phases+=1
+				if phases==1:await capture_prism("ground-reveal")
 			if saved.is_empty() and expected:
 				saved=w.rift.snapshot()
 				assert(saved[key].has("sequence"))
 		elif was:
 			assert(abs(on_ticks-hz*.5)<=2,str(["pulse duration ticks",on_ticks]))
 			on_ticks=0
+			if phases==1:await capture_prism("ground-hide")
 		was=active
 		if phases>=3 and not active and not expected:break
 	assert(phases==3 and not saved.is_empty())
@@ -199,6 +211,7 @@ func _test():
 		if center.is_finite():drift=maxf(drift,center.distance_to(Vector2(.5,.52)))
 		assert(w._prism_zoom_target==zoom and w._pane_motion._target==Vector2(.5,.52))
 	assert(drift>.001 and drift<.02 and w._prism_glass.visible)
+	await capture_prism("held-glitch")
 	print("PASS F6 RIFT PRISM: three half-second room-wide inscription pulses on both actual rune nodes, exact shared glitch shader, no lens or physical displacement, snapshot restore, carry/pickup and gentle held twitches")
 	host.queue_free()
 	await process_frame
