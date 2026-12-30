@@ -7,6 +7,8 @@ var host:Node
 var hz:=60
 var proof:=OS.get_environment("LUNA_NUDGE_ART_PROOF")
 var shots:Dictionary={}
+var low:=OS.get_environment("LUNA_NUDGE_LOW")=="1"
+func source_prefix()->String:return "interactions/nudge_low/" if low else "interactions/nudge/"
 func shot(key:String,slot:int,closed:bool)->void:
 	if proof.is_empty():return
 	var direction:=key.get_slice("/",0)
@@ -15,7 +17,7 @@ func shot(key:String,slot:int,closed:bool)->void:
 	if shots.has(label):return
 	shots[label]=true
 	RenderingServer.frame_post_draw.connect(func():
-		if w.moon.visual_state!="nudge" or w.moon.source_key!="interactions/nudge/"+key or w.moon.nudge_frame!=slot or w.moon.eyes_closed!=closed:
+		if w.moon.visual_state!="nudge" or w.moon.source_key!=source_prefix()+key or w.moon.nudge_frame!=slot or w.moon.eyes_closed!=closed:
 			shots.erase(label)
 			return
 		assert(root.get_texture().get_image().save_png(proof.path_join(label+".png"))==OK),CONNECT_ONE_SHOT)
@@ -45,7 +47,7 @@ func trial(direction:String,mode:String,closed:=false)->bool:
 	var angle:float=float(w.moon.DIRECTIONS.find(StringName(direction)))*PI/4.0
 	var side:=Vector2.from_angle(angle)
 	place(a,point)
-	place(fox,point+side*42.)
+	place(fox,point+side*(42. if low else 58.))
 	await frames(3)
 	var before:int=w.comic_nudge.contacts
 	var screen:Vector2=w._hack_pick_rect(fox).get_center()
@@ -54,11 +56,12 @@ func trial(direction:String,mode:String,closed:=false)->bool:
 	var key:=direction+"/"+mode
 	var used:Dictionary={}
 	var reference_scale:=Vector2.ZERO
-	var bank:Dictionary=w.moon._nudge_banks[key]
+	assert(w.comic_nudge.low_contact==low,str([direction,mode,low,w.comic_nudge.low_contact,fox.body_size]))
+	var bank:Dictionary=(w.moon._nudge_low_banks if low else w.moon._nudge_banks)[key]
 	for i in ceili(.35*hz):
 		await physics_frame
 		if w.moon.visual_state!="nudge":continue
-		assert(w.moon.source_key=="interactions/nudge/"+key and not w.moon._sprite.flip_h,str([mode,w.moon.source_key]))
+		assert(w.moon.source_key==source_prefix()+key and not w.moon._sprite.flip_h,str([mode,w.moon.source_key]))
 		var slot:int=w.moon.nudge_frame
 		assert(slot in [0,1,2])
 		var frame:Dictionary=bank.frames[slot]
@@ -126,7 +129,8 @@ func _test():
 	w=host.world
 	w.cam.position_smoothing_enabled=false
 	assert(w._fox.set_parameter("behavior_mode","IDLE"))
-	assert(w.moon._nudge_banks.size()==24)
+	assert(w.moon._nudge_banks.size()==24 and w.moon._nudge_low_banks.size()==24)
+	if not low:assert(w._fox.set_parameter("size",1.9))
 	assert(w.hud.activate_tool("wand"))
 	await all_trials("wand")
 	assert(w.hud.activate_tool("remote"))
@@ -140,5 +144,5 @@ func _test():
 		push_error(str(["native nudge capture count",shots.size(),shots.keys()]))
 		quit(1)
 		return
-	print("PASS comic nudge art: 72 native cels with 41 illustrated closed-eye lens patches and 31 eye-free, all eight directions, actual V, fixed soles, registered held grip, actual wand/tool/palm and recovery ",hz)
+	print("PASS comic nudge art: 72 native cels, all directions, actual V, fixed soles, registered held grip, actual wand/tool/palm, recovery and relative-height selection; low=",low," ",hz)
 	quit()

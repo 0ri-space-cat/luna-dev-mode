@@ -24,6 +24,7 @@ var caster:Body
 var tool:=""
 var contacts:=0
 var last_target:=""
+var low_contact:=false
 func busy()->bool:return age>=0.0
 func available(world:Node)->bool:
 	return world._can_use_scene_controls() and world.active_character_key()=="LUNA" and not world._selected_pocket() and not world._magic_shift and not world.fire.channel_active() and world.fire.clock<0.0 and world._drag_id.is_empty() and not world.actor.is_attached() and not world.actor.has_passenger() and not world.module_runtime.hug.involved(world.actor)
@@ -51,6 +52,9 @@ func begin(world:Node,screen:Vector2)->bool:
 	if heading.length_squared()<.01:heading=Vector2.RIGHT
 	heading=heading.normalized()
 	last_target=""
+	# Lock the presentation at wind-up from the same real reachable target
+	# that the contact sweep will test again; never steer the blow afterward.
+	low_contact=_is_low_target(world,_find_contact(world))
 	age=0.0
 	return true
 
@@ -58,6 +62,7 @@ func cancel()->void:
 	age=-1.0
 	caster=null
 	tool=""
+	low_contact=false
 
 func tick(world:Node,dt:float)->void:
 	if not busy():return
@@ -75,7 +80,7 @@ func tick(world:Node,dt:float)->void:
 	var frame:=0 if age<WINDUP else (1 if age<.19 else 2)
 	# Authored full cels, grips and own drawn lens patches in all eight
 	# directions; no open-eye art replaces a held closed-eye action.
-	if world.moon.show_comic_nudge(facing,mode,frame,caster.motion.elevation):
+	if world.moon.show_comic_nudge(facing,mode,frame,caster.motion.elevation,low_contact):
 		# The actual held tool follows the new grip in this same physics
 		# frame (the usual render pass also reconciles it). No one-frame lag.
 		world._present_equipped_art()
@@ -119,7 +124,17 @@ func strike_reach()->float:
 			amount=TOOL_FIST_REACH+minf(24.,clampf(float(Tools.GROUND_EDGE.get(tool,32.)),32.,52.)*.42)
 	return amount*maxf(.05,caster.body_size)
 
-func _contact(world:Node)->void:
+func _is_low_target(world:Node,target:Body)->bool:
+	if not is_instance_valid(target):return false
+	var art:Sprite2D=world._visual_for_target(target.entity_id)
+	if not is_instance_valid(art) or art.texture==null:return false
+	var drawn:=Sockets.visible_bounds(art)
+	var height:=absf(drawn.size.y*art.global_scale.y)+target.motion.elevation-caster.motion.elevation
+	# Match a creature’s real projected silhouette, not its species or
+	# a hidden size flag. Relative visual height remains correct at scale.
+	return height<world.moon.IDLE_HEIGHT_WORLD*caster.body_size*.57
+
+func _find_contact(world:Node)->Body:
 	var best:Body=null
 	var best_gap:=INF
 	var reach:=strike_reach()
@@ -142,6 +157,10 @@ func _contact(world:Node)->void:
 		if gap.length()<best_gap:
 			best_gap=gap.length()
 			best=other
+	return best
+
+func _contact(world:Node)->void:
+	var best:=_find_contact(world)
 	if not is_instance_valid(best):return
 	best.take_nonlethal_damage(1,false)
 	var speed:=push_velocity(caster,best)

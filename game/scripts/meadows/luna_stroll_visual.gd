@@ -174,6 +174,10 @@ var _sprite:Sprite2D:
 var _magic_haze:=preload("res://scripts/meadows/meadow_magic_haze.gd").new()
 var _elemental_leap:=preload("res://scripts/meadows/meadow_elemental_leap.gd").new()
 const NUDGE_BANK:="res://assets/meadows_slice/characters/luna/interactions/nudge/"
+const NUDGE_LOW_BANK:=BANK+"interactions/nudge_low/"
+var _nudge_low_banks:Dictionary={}
+var _nudge_low_cels:Dictionary={}
+var _nudge_low_eye_atlas:Texture2D
 var _nudge_banks:Dictionary={}
 var _nudge_cels:Dictionary={}
 var _nudge_eye_atlas:Texture2D
@@ -874,7 +878,11 @@ func present_magic_stance(active:bool,tint:Color,dt:float,love:=false)->void:
 # coordinates, just like locomotion and the canonical magic banks. Only
 # add an authored bank when all three cels have been checked.
 func _load_nudge_banks()->void:
-	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(NUDGE_BANK+"manifest.json"))
+	_load_nudge_registry(NUDGE_BANK,_nudge_banks,_nudge_cels)
+	_load_nudge_registry(NUDGE_LOW_BANK,_nudge_low_banks,_nudge_low_cels)
+
+func _load_nudge_registry(folder:String,banks:Dictionary,cels:Dictionary)->void:
+	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(folder+"manifest.json"))
 	if not data is Dictionary:return
 	for key:String in data.get("banks",{}):
 		var row:Variant=data.banks[key]
@@ -886,14 +894,14 @@ func _load_nudge_banks()->void:
 			if not cel is Dictionary or not cel.get("file","") is String or not cel.get("foot",[]) is Array or cel.foot.size()!=2:
 				good=false
 				break
-			var tex:=load(NUDGE_BANK+cel.file) as Texture2D
+			var tex:=load(folder+cel.file) as Texture2D
 			if tex==null:
 				good=false
 				break
 			art.append(tex)
 		if good:
-			_nudge_banks[key]=row
-			_nudge_cels[key]=art
+			banks[key]=row
+			cels[key]=art
 
 func _load_jump_registry()->void:
 	var data:Variant=JSON.parse_string(FileAccess.get_file_as_string(JUMP_BANK+"manifest.json"))
@@ -974,20 +982,27 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	_clear_lenses()
 	return true
 
-func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->bool:
+func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float,low:=false)->bool:
 	var key:="%s/%s"%[heading,mode]
-	if slot not in [0,1,2] or not _nudge_banks.has(key):return false
-	var bank:Dictionary=_nudge_banks[key]
+	low=low and _nudge_low_banks.has(key)
+	var banks:=_nudge_low_banks if low else _nudge_banks
+	var cels:=_nudge_low_cels if low else _nudge_cels
+	if slot not in [0,1,2] or not banks.has(key):return false
+	var bank:Dictionary=banks[key]
 	var frame:Dictionary=bank.frames[slot]
 	var closed:=eyes_closed and not bool(frame.get("eye_free",false))
 	if closed:
 		if not frame.has("closed_patch") or not frame.has("closed_atlas"):return false
-		if _nudge_eye_atlas==null:_nudge_eye_atlas=load(NUDGE_BANK+"closed-lenses.webp") as Texture2D
-		if _nudge_eye_atlas==null:return false
+		if low:
+			if _nudge_low_eye_atlas==null:_nudge_low_eye_atlas=load(NUDGE_LOW_BANK+"closed-lenses.webp") as Texture2D
+			if _nudge_low_eye_atlas==null:return false
+		else:
+			if _nudge_eye_atlas==null:_nudge_eye_atlas=load(NUDGE_BANK+"closed-lenses.webp") as Texture2D
+			if _nudge_eye_atlas==null:return false
 	var foot:=Vector2(float(frame.foot[0]),float(frame.foot[1]))
 	var draw_scale:=IDLE_HEIGHT_WORLD*_pose_scale(heading,"idle",0)*body_visual_size/float(bank.drawn_height)
 	var scale_xy:=Vector2(draw_scale,draw_scale*body_squeeze_ratio)
-	_cel=_nudge_cels[key][slot]
+	_cel=cels[key][slot]
 	_luna_sprite.texture=_cel
 	_luna_sprite.material=palette.pose_material
 	_luna_sprite.flip_h=false
@@ -995,7 +1010,7 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	_luna_sprite.position=-foot*scale_xy-Vector2(0,elevation)
 	_luna_sprite.scale=scale_xy
 	_nudge_grip=Vector2(float(frame.grip[0]),float(frame.grip[1])) if frame.has("grip") else Vector2.INF
-	source_key="interactions/nudge/"+key
+	source_key=("interactions/nudge_low/" if low else "interactions/nudge/")+key
 	visual_state="nudge"
 	nudge_frame=slot
 	direction=heading
@@ -1010,7 +1025,7 @@ func show_comic_nudge(heading:StringName,mode:String,slot:int,elevation:float)->
 	palette.select(source_key,slot)
 	palette.pose_material.set_shader_parameter(&"idle_weight",0.)
 	_clear_lenses()
-	if closed:_apply_special_eye_patch(frame,_nudge_eye_atlas)
+	if closed:_apply_special_eye_patch(frame,_nudge_low_eye_atlas if low else _nudge_eye_atlas)
 	return true
 
 # Common source-relative lens registration: the actual full-body drawing and

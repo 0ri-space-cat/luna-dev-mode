@@ -34,6 +34,10 @@ func _init() -> void:
 		push_error("Missing Meadows comic nudge palette catalog")
 	else:
 		pose_rows.merge(nudge.poses,false)
+	var low:Variant=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"nudge_low_pose_palette.json"))
+	if not low is Dictionary or not low.get("poses",{}) is Dictionary:
+		push_error("Missing Meadows low-contact nudge palette catalog")
+	else:pose_rows.merge(low.poses,false)
 	pose_material.shader = SHADER
 
 func has_pose(bank: String, slot: int) -> bool:
