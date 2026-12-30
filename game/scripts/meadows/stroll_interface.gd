@@ -3546,8 +3546,22 @@ func _interaction_context(screen:Vector2)->String:
 	# One deliberate E command owns the orange portal; hover its equipped
 	# icon and E clears the pair. RMB/Ctrl+LMB/X remain optional shortcuts.
 	if _portal_mouse_mode():
-		if pointed:return "PORTAL_ORANGE"
 		if hud.hit(screen)=="WAND_SLOT":return "PORTAL_CLEAR"
+		if pointed:
+			# E at an actual threshold is still ordinary physical
+			# interaction, not a second portal fired at a stale cursor.
+			# Away from the threshold (or aiming elsewhere near it),
+			# E remains the orange shot; RMB is always its manual alias.
+			var physical_gate:=_authored_gate_candidate()
+			if not physical_gate.is_empty() and (actor.position.distance_to(physical_gate.point)<=18. or _aim_near(screen,physical_gate.point,physical_gate.height)):
+				return "GATE"
+			if is_instance_valid(duplication_lake):
+				var lake_action:=duplication_lake.interaction_candidate()
+				if lake_action in ["ENTER_LAKE","EXIT_LAKE"]:
+					var lake_gate:=spatial.gate_near(actor.location_id,actor.position,85.,actor.motion.elevation)
+					if not lake_gate.is_empty() and (actor.position.distance_to(lake_gate.point)<=18. or _aim_near(screen,lake_gate.point,lake_gate.height)):
+						return "LAKE"
+			return "PORTAL_ORANGE"
 	var menu_tool:bool=held and tool in ["remote","laptop","tamagotchi-care","bestiary","catalog","mia-lab","stamp","hourglass","wand"]
 	if menu_tool and hud.hit(screen)=="WAND_SLOT":return "TOOL_MENU"
 	# Explicit self-contained tool action when one is equipped. Local

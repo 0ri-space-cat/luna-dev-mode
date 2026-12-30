@@ -22,6 +22,21 @@ func fire_portal(point:Vector2,slot:int):
 		e.pressed=down
 		root.push_input(e,true)
 
+func local_screen(point:Vector2)->Vector2:
+	return w.get_viewport().get_canvas_transform()*point
+
+func aim_world(point:Vector2):
+	var e:=InputEventMouseMotion.new()
+	e.position=s.frame.position+local_screen(point)*s.frame.size/Vector2(s.game_viewport.size)
+	root.push_input(e,true)
+
+func snap(name:String):
+	var d:=OS.get_environment("LUNA_CROSS_PORTAL_PROOF")
+	if d.is_empty() or DisplayServer.get_name()=="headless":return
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute(d)
+	assert(root.get_texture().get_image().save_png(d.path_join(name+".png"))==OK)
+
 func approach(point:Vector2):
 	at(w.actor,point-Vector2(44,0))
 	p.reset_traveler_trace()
@@ -76,10 +91,19 @@ func _test():
 	assert(w.hud.activate_tool("portal-gun"))
 	fire_portal(MEADOW_MOUTH,0)
 	assert(p.pair_mask()==1 and p.endpoint_location(0)==w.LevelID)
+	# At an ordinary approach distance, an intentional orange shot
+	# elsewhere is unchanged, and aiming at the genuine doorway
+	# chooses E traversal. At the physical threshold it also works
+	# with the existing stale pointer from the portal shot.
+	at(a,Lake.MEADOW_GATE-Vector2(45,0));await frames(3)
+	assert(w._interaction_context(local_screen(a.position-Vector2(120,0)))=="PORTAL_ORANGE")
+	assert(w._interaction_context(local_screen(Lake.MEADOW_GATE-Vector2(0,24)))=="LAKE")
 	at(a,Lake.MEADOW_GATE)
+	await snap("01-meadow-arrival-gate")
 	press(KEY_E)
 	await frames(8)
 	assert(a.location_id==Lake.ID and p.pair_mask()==1)
+	await snap("02-lake-after-E")
 	at(a,LAKE_MOUTH-Vector2(75,0))
 	await frames(3)
 	fire_portal(LAKE_MOUTH,1)
@@ -170,9 +194,14 @@ func _test():
 	at(a,LAKE_MOUTH-Vector2(75,0))
 	await frames(3)
 	fire_portal(LAKE_MOUTH,1)
-	at(a,Lake.CAVE_GATE)
+	at(a,Lake.CAVE_GATE+Vector2(45,0))
+	await frames(3)
+	aim_world(Lake.CAVE_GATE-Vector2(0,24))
+	assert(w._interaction_context(local_screen(Lake.CAVE_GATE-Vector2(0,24)))=="LAKE")
 	press(KEY_E)
 	await frames(8)
+	assert(a.location_id==w.LevelID)
+	await snap("03-meadow-return-E")
 	at(a,MEADOW_MOUTH+Vector2(0,80))
 	await frames(3)
 	fire_portal(MEADOW_MOUTH,0)
