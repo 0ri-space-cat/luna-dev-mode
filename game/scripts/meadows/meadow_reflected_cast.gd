@@ -198,10 +198,14 @@ func _contact_body(from: Vector3,finish: Vector3,reflected: bool,_effects: Array
 			found=body
 	return found
 
-func _finished(reason: StringName,_point: Vector3,body: Node) -> void:
+func _finished(reason: StringName,point: Vector3,body: Node) -> void:
 	last_reason=reason
 	last_receiver=StringName(body.entity_id) if is_instance_valid(body) else &""
 	last_bounced=shot.bounced and reflection_count==1
+	# Terminal wall impact does not invoke Portion.landed. Use its actual
+	# collision-side position; the liquid cannot cross to the far side.
+	if _kind=="drink" and reason==&"wall":
+		world.rift.puddles.spill_throw(_dose_source,shot.effects,Vector2(point.x,point.y),point.z,_location)
 
 func _landed(effects: Array,receiver: Body,at: Vector2,_water: Variant,height: float,_heading: Vector2) -> bool:
 	if _kind=="drink":
@@ -211,6 +215,8 @@ func _landed(effects: Array,receiver: Body,at: Vector2,_water: Variant,height: f
 			# teleport the pool to another floor underneath a flying body.
 			if receiver.motion.grounded:
 				world.rift.puddles.spill_throw(_dose_source,effects,receiver.position,receiver.motion.elevation,_location,receiver)
+			else:
+				world.rift.puddles.spill_throw(_dose_source,effects,at,height,_location,receiver)
 		else:
 			world.rift.puddles.spill_throw(_dose_source,effects,at,height,_location)
 		return true
@@ -287,6 +293,7 @@ func end_potion_hold(screen: Vector2) -> bool:
 		world._apply_active(screen,true)
 		return true
 	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return true
+	if not world.rift.puddles.throw_capacity_available():return true
 	var effects: Array=world.rift.dose(item)
 	var source:=item.entity_id
 	var visual:=_vial_visual(item)
@@ -321,7 +328,7 @@ func _mouse_launch(screen:Vector2)->Dictionary:
 
 
 func throw_selected(screen:Vector2)->bool:
-	if busy() or not _controls() or is_instance_valid(world.fire.shot) or world.fire.clock>=0.0 or not world.rift.puddles.capacity_available():return false
+	if busy() or not _controls() or is_instance_valid(world.fire.shot) or world.fire.clock>=0.0 or not world.rift.puddles.throw_capacity_available():return false
 	if not screen.is_finite() or not world.get_viewport_rect().has_point(screen) or not world.hud.hit(screen).is_empty():return false
 	var item:=_selected_drink()
 	if not is_instance_valid(item):return false
