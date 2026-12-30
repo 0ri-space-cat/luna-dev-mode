@@ -175,6 +175,7 @@ var _air_cast_banks:Dictionary={}
 var _air_cast_cels:Dictionary={}
 var _jump_banks:Dictionary={}
 var _jump_cels:Dictionary={}
+var _jump_closed_cels:Dictionary={}
 var _jump_grip:=Vector2.INF
 var _jump_was_air:=false
 var _jump_land_time:=0.0
@@ -839,9 +840,6 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	_jump_was_air=quick
 	if not quick and (not is_instance_valid(body) or not body.motion.grounded):_jump_land_time=0.
 	if not quick and _jump_land_time<=0.:return false
-	# Until the authored closed-eye variant exists, use the existing eye
-	# presentation for the visible face directions, never open the eyes by art.
-	if eyes_closed and direction not in [&"north",&"north_east",&"north_west"]:return false
 	if not _jump_banks.has(String(direction)):return false
 	var key:=String(direction)
 	var slot:=3
@@ -862,6 +860,16 @@ func _present_quick_jump(body:Body,lift:float)->bool:
 	var f:=IDLE_HEIGHT_WORLD*_pose_scale(direction,"idle",0)*body_visual_size/float(bank.drawn_height)
 	var scale_xy:=Vector2(f,f*body_squeeze_ratio)
 	_cel=_jump_cels[key][slot]
+	# Same full body/anchor/contact and own illustrated eyelids. A rear-facing
+	# cel has no visible eyes and is explicitly registered as such.
+	if eyes_closed and not bool(frame.get("eye_free",false)):
+		var closed_file:String=frame.get("closed_file","")
+		if closed_file.is_empty():return false
+		if not _jump_closed_cels.has(closed_file):
+			var closed_art:=load(JUMP_BANK+closed_file) as Texture2D
+			if closed_art==null or closed_art.get_size()!=_cel.get_size():return false
+			_jump_closed_cels[closed_file]=closed_art
+		_cel=_jump_closed_cels[closed_file]
 	_luna_sprite.texture=_cel
 	_luna_sprite.material=palette.pose_material
 	_luna_sprite.flip_h=false

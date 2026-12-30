@@ -13,7 +13,8 @@
           "grip": [
             109,
             371
-          ]
+          ],
+          "closed_file": "east-0-closed.webp"
         },
         {
           "file": "east-1.webp",
@@ -24,7 +25,8 @@
           "grip": [
             107,
             343
-          ]
+          ],
+          "closed_file": "east-1-closed.webp"
         },
         {
           "file": "east-2.webp",
@@ -35,7 +37,8 @@
           "grip": [
             102,
             350
-          ]
+          ],
+          "closed_file": "east-2-closed.webp"
         },
         {
           "file": "east-3.webp",
@@ -46,7 +49,8 @@
           "grip": [
             125,
             376
-          ]
+          ],
+          "closed_file": "east-3-closed.webp"
         }
       ]
     },
@@ -62,7 +66,8 @@
           "grip": [
             50,
             303
-          ]
+          ],
+          "closed_file": "west-0-closed.webp"
         },
         {
           "file": "west-1.webp",
@@ -73,7 +78,8 @@
           "grip": [
             58,
             277
-          ]
+          ],
+          "closed_file": "west-1-closed.webp"
         },
         {
           "file": "west-2.webp",
@@ -84,7 +90,8 @@
           "grip": [
             30,
             312
-          ]
+          ],
+          "closed_file": "west-2-closed.webp"
         },
         {
           "file": "west-3.webp",
@@ -95,7 +102,8 @@
           "grip": [
             70,
             349
-          ]
+          ],
+          "closed_file": "west-3-closed.webp"
         }
       ]
     },
@@ -111,7 +119,8 @@
           "grip": [
             131,
             300
-          ]
+          ],
+          "closed_file": "south-0-closed.webp"
         },
         {
           "file": "south-1.webp",
@@ -122,7 +131,8 @@
           "grip": [
             118,
             299
-          ]
+          ],
+          "closed_file": "south-1-closed.webp"
         },
         {
           "file": "south-2.webp",
@@ -133,7 +143,8 @@
           "grip": [
             106,
             310
-          ]
+          ],
+          "closed_file": "south-2-closed.webp"
         },
         {
           "file": "south-3.webp",
@@ -144,7 +155,8 @@
           "grip": [
             111,
             321
-          ]
+          ],
+          "closed_file": "south-3-closed.webp"
         }
       ]
     },
@@ -160,7 +172,8 @@
           "grip": [
             284,
             347
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north-1.webp",
@@ -171,7 +184,8 @@
           "grip": [
             285,
             318
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north-2.webp",
@@ -182,7 +196,8 @@
           "grip": [
             299,
             326
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north-3.webp",
@@ -193,7 +208,8 @@
           "grip": [
             283,
             338
-          ]
+          ],
+          "eye_free": true
         }
       ]
     },
@@ -209,7 +225,8 @@
           "grip": [
             114,
             376
-          ]
+          ],
+          "closed_file": "south_east-0-closed.webp"
         },
         {
           "file": "south_east-1.webp",
@@ -220,7 +237,8 @@
           "grip": [
             104,
             342
-          ]
+          ],
+          "closed_file": "south_east-1-closed.webp"
         },
         {
           "file": "south_east-2.webp",
@@ -231,7 +249,8 @@
           "grip": [
             102,
             349
-          ]
+          ],
+          "closed_file": "south_east-2-closed.webp"
         },
         {
           "file": "south_east-3.webp",
@@ -242,7 +261,8 @@
           "grip": [
             125,
             375
-          ]
+          ],
+          "closed_file": "south_east-3-closed.webp"
         }
       ]
     },
@@ -258,7 +278,8 @@
           "grip": [
             41,
             300
-          ]
+          ],
+          "closed_file": "south_west-0-closed.webp"
         },
         {
           "file": "south_west-1.webp",
@@ -269,7 +290,8 @@
           "grip": [
             59,
             292
-          ]
+          ],
+          "closed_file": "south_west-1-closed.webp"
         },
         {
           "file": "south_west-2.webp",
@@ -280,7 +302,8 @@
           "grip": [
             35,
             320
-          ]
+          ],
+          "closed_file": "south_west-2-closed.webp"
         },
         {
           "file": "south_west-3.webp",
@@ -291,7 +314,8 @@
           "grip": [
             55,
             391
-          ]
+          ],
+          "closed_file": "south_west-3-closed.webp"
         }
       ]
     },
@@ -307,7 +331,8 @@
           "grip": [
             268,
             295
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north_east-1.webp",
@@ -318,7 +343,8 @@
           "grip": [
             286,
             284
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north_east-2.webp",
@@ -329,7 +355,8 @@
           "grip": [
             294,
             312
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north_east-3.webp",
@@ -340,7 +367,8 @@
           "grip": [
             288,
             319
-          ]
+          ],
+          "eye_free": true
         }
       ]
     },
@@ -356,7 +384,8 @@
           "grip": [
             286,
             301
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north_west-1.webp",
@@ -367,7 +396,8 @@
           "grip": [
             264,
             320
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north_west-2.webp",
@@ -378,7 +408,8 @@
           "grip": [
             280,
             313
-          ]
+          ],
+          "eye_free": true
         },
         {
           "file": "north_west-3.webp",
@@ -389,7 +420,8 @@
           "grip": [
             267,
             343
-          ]
+          ],
+          "eye_free": true
         }
       ]
     }

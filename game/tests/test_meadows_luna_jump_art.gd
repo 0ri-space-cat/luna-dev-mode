@@ -77,15 +77,40 @@ func _test():
 			unique[cel.texture.resource_path]=true
 		assert(seen.size()==4 and ground_land and actor.motion.grounded and luna.visual_state!="jump",str([facing,seen,ground_land,luna.visual_state]))
 	assert(unique.size()==32)
-	# Held-eye front jump stays on existing eye-closure-compatible art,
-	# not an open-eye jump cel. Genuine physics still occurs.
-	luna.direction=&"south"
-	w.observer.luna_eyes_open=false
-	tap(KEY_SPACE)
-	await frames(4)
-	assert(actor.motion.quick_jump and luna.visual_state!="jump")
-	w.observer.luna_eyes_open=true
-	await frames(hz)
-	assert(actor.motion.grounded and luna.visual_state!="jump")
-	print("PASS Luna drawn jump art: 8 real facings, 32 cels, body anchors, tool grip, ground-only landing, eye context ",hz," ",root.size)
+	# Same real ballistic phase/contacts through held V, without switching
+	# into a grounded fallback during a jump with visible eyes.
+	var closed_unique:Dictionary={}
+	var rear_unique:Dictionary={}
+	var down:=InputEventKey.new()
+	down.keycode=KEY_V;down.physical_keycode=KEY_V;down.pressed=true
+	w.get_viewport().push_input(down,true)
+	await frames(3)
+	assert(not w.observer.luna_eyes_open and luna.eyes_closed)
+	for i in 8:
+		var facing:StringName=luna.DIRECTIONS[i]
+		luna.direction=facing
+		await frames(2)
+		tap(KEY_SPACE)
+		var seen:Dictionary={}
+		for j in range(hz+10):
+			await physics_frame
+			if luna.visual_state!="jump":continue
+			var row:Dictionary=luna._jump_banks[String(facing)].frames[luna.jump_frame]
+			var cel:Sprite2D=luna._sprite
+			var rear:bool=row.get("eye_free",false)
+			var expected:String=row.file if rear else row.closed_file
+			assert(cel.texture.resource_path.ends_with("/"+expected),str([facing,luna.jump_frame,cel.texture.resource_path,expected]))
+			assert(luna.eyes_closed and luna.has_hand_grip() and luna.right_hand_grip().is_equal_approx(cel.transform*Vector2(row.grip[0],row.grip[1])))
+			assert(cel.material==luna.palette.pose_material)
+			seen[luna.jump_frame]=true
+			if rear:rear_unique[expected]=true
+			else:closed_unique[expected]=true
+		assert(seen.size()==4 and actor.motion.grounded,str([facing,seen]))
+	assert(closed_unique.size()==20 and rear_unique.size()==12)
+	var up:=InputEventKey.new()
+	up.keycode=KEY_V;up.physical_keycode=KEY_V;up.pressed=false
+	w.get_viewport().push_input(up,true)
+	await frames(3)
+	assert(w.observer.luna_eyes_open and not luna.eyes_closed and actor.motion.grounded and luna.visual_state!="jump")
+	print("PASS Luna jump: 32 original cels, 20 authored closed eyes and 12 eye-free rear cels, all directions, actual V/Space, unchanged contact and grip ",hz," ",root.size)
 	quit()
