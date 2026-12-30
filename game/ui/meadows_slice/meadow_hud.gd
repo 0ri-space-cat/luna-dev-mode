@@ -116,7 +116,9 @@ const RESOURCE_ICONS: Array[Texture2D] = [
 const PORTRAIT_HALO = preload("res://assets/meadows_slice/ui/vitals/light/ring-halo.png")
 const BAR_HALO = preload("res://assets/meadows_slice/ui/vitals/light/bar-halo.png")
 const VITAL_MAGNIFICATION := 1.38
-const VITAL_SHADOW_TINT := Color(1.0, 1.0, 1.0, .80)
+const VITAL_SHADOW_TINT := Color(1.0, 1.0, 1.0, .70)
+const VITAL_SHADOW_RECT := Rect2(-91.5,-79.77,567.,276.55)
+const VITAL_LABEL_SIZE := 10.0
 const BAG_EDGE = preload("res://assets/meadows_slice/ui/inventory/backpack_edge.gdshader")
 const PORTRAIT_CENTER := Vector2(63, 61)
 const PORTRAIT_RADIUS := 47.0
@@ -235,7 +237,8 @@ var _art := {}
 var _portrait: Texture2D
 var _luna_portrait:Texture2D
 var _soft_shadow := GradientTexture2D.new()
-var _vital_shadow := GradientTexture2D.new()
+var _vital_shadow := preload("res://assets/meadows_slice/ui/vitals/light/backing.png")
+static var _vital_soft_matte:Texture2D
 
 func setup(view: Node) -> void:
 	owner_view = view
@@ -253,16 +256,16 @@ func setup(view: Node) -> void:
 	_native_drag_layer.add_child(_drag_fauna_preview)
 	_drag_fauna_preview.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_drag_fauna_preview.hide()
-	# A broad, gradual alpha falloff, not an ink-edged solid backing.
-	var vital_gradient:=Gradient.new()
-	vital_gradient.offsets=PackedFloat32Array([0.0,.43,.57,.71,.86,1.0])
-	vital_gradient.colors=PackedColorArray([Color("#160d2f9b"),Color("#160d2f9b"),Color("#160d2f77"),Color("#160d2f3d"),Color("#160d2f10"),Color("#160d2f00")])
-	_vital_shadow.gradient=vital_gradient
-	_vital_shadow.fill=GradientTexture2D.FILL_RADIAL
-	_vital_shadow.fill_from=Vector2(.5,.5)
-	_vital_shadow.fill_to=Vector2(1.0,.5)
-	_vital_shadow.width=1024
-	_vital_shadow.height=512
+	# Preserve the existing matte's silhouette, but make an optically
+	# diffused copy with clear padding on every edge. Cache it across
+	# sessions/history restores; do not modify the authored texture.
+	if _vital_soft_matte==null:
+		var source:=_vital_shadow.get_image()
+		var padded:=Image.create_empty(1080,476,false,Image.FORMAT_RGBA8)
+		padded.blit_rect(source,Rect2i(Vector2i.ZERO,source.get_size()),Vector2i(140,96))
+		padded.resize(22,10,Image.INTERPOLATE_LANCZOS)
+		padded.resize(1080,476,Image.INTERPOLATE_CUBIC)
+		_vital_soft_matte=ImageTexture.create_from_image(padded)
 
 	if view.tool_showcase_enabled:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -1374,11 +1377,29 @@ func draw_vital_bar(bar: Rect2, c: Color, fraction: float) -> void:
 	draw_polygon(face, PackedColorArray([c, core, core, c, bevel, bevel]))
 	gauge_edge(face, c.lerp(Color.WHITE, .75), 1.20)
 
+# Rasterize the existing pixel typeface at the final physical font size,
+# rather than scaling a tiny 10 px glyph bitmap with the gauge transform.
+# Both labels fit the unchanged hit rectangle even with three-digit values.
+func vital_text_layout(index:int,amount:String)->Dictionary:
+	var scale_px:=vital_block_scale()
+	var row:=vital_row_rect(index)
+	var left:=roundf((row.position.x+30.)*scale_px)
+	var right:=roundf((row.end.x-6.)*scale_px)
+	var baseline:=roundf((row.position.y+13.)*scale_px)
+	var font_size:=maxi(7,roundi(VITAL_LABEL_SIZE*scale_px))
+	var measure:=Vector2.ZERO
+	while true:
+		measure=Vector2(PIXEL.get_string_size(RESOURCE_WORDS[index],HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x,PIXEL.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x)
+		if measure.x+measure.y+maxf(3.,4.*scale_px)<=right-left or font_size<=7:break
+		font_size-=1
+	return {"label":Vector2(left,baseline),"amount":Vector2(roundf(right-measure.y),baseline),"widths":measure,"size":font_size}
+
 func draw_vitals() -> void:
 	var vals: Array = owner_view.vitals()
 	var maxs: Array = owner_view.max_vitals()
-	draw_texture_rect(_vital_shadow,Rect2(-35,-25,458,169),false,VITAL_SHADOW_TINT)
+	draw_texture_rect(_vital_soft_matte,VITAL_SHADOW_RECT,false,VITAL_SHADOW_TINT)
 	draw_portrait()
+	var scale_px:=vital_block_scale()
 	for i in 3:
 		var row := vital_row_rect(i)
 		var bar := Rect2(row.position + Vector2(30, 18), Vector2(VITAL_WIDTH - 36, 10))
@@ -1386,12 +1407,16 @@ func draw_vitals() -> void:
 		draw_vital_bar(bar, RESOURCE_COLORS[i], fraction)
 		var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
 		draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
-		draw_string(PIXEL, row.position + Vector2(30, 13), RESOURCE_WORDS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#fff7ff"))
 		# Recovery is fractional. Show spendable whole points, not a rounded
 		# number that can advertise a cast before its cost is available.
 		var amount := "%d / %d" % [floori(vals[i]), roundi(maxs[i])]
-		var amount_width := PIXEL.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(PIXEL, Vector2(bar.end.x - amount_width, row.position.y + 13), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#fff7ff"))
+		var layout:=vital_text_layout(i,amount)
+		draw_set_transform(Vector2.ZERO)
+		var ink:=Color("#fff7ff")
+		for entry in [[layout.label,RESOURCE_WORDS[i]],[layout.amount,amount]]:
+			draw_string(PIXEL,entry[0]+Vector2(0,1),entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,layout.size,Color("#291638ba"))
+			draw_string(PIXEL,entry[0],entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,layout.size,ink)
+		draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*scale_px)
 
 func draw_clock() -> void:
 	var face := clock_rect()

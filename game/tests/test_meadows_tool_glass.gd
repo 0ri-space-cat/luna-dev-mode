@@ -28,7 +28,10 @@ func _test():
 	var colors:Dictionary={}
 	assert(hud._native_icon_layer.texture_filter==CanvasItem.TEXTURE_FILTER_LINEAR)
 	assert(hud._native_icon_layer.material.shader.resource_path.ends_with("native_icon_sampling.gdshader"))
-	assert(hud._vital_shadow.width==1024 and hud._vital_shadow.fill==GradientTexture2D.FILL_RADIAL)
+	assert(hud._vital_shadow.resource_path.ends_with("/vitals/light/backing.png"))
+	var matte:Image=hud._vital_shadow.get_image()
+	assert(matte.get_width()==800 and matte.get_height()==284)
+	assert(matte.get_pixel(0,140).a<.01 and matte.get_pixel(400,140).a>.5 and matte.get_pixel(799,140).a<.01)
 	for id in hud.available_tools:
 		assert(hud.TOOL_GLASS_BY_ID.has(id),id)
 		var tint:Color=hud.tool_glass(id)
