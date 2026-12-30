@@ -19,6 +19,8 @@ const SLOT_CARD := Rect2(-30, -30, SLOT_CARD_SIDE, SLOT_CARD_SIDE)
 const TOOL_FROM_CORNER := Vector2(79, 73)
 const TOOL_ICON_RADIUS := 65.0
 const SPELL_RADIUS := 19.0
+# Visual only: enlarge the whole spell sticker, not its click zone or position.
+const SPELL_VISUAL_SCALE := 1.075
 const SPELL_REACH := 102.0
 const SPELL_FIRST_ANGLE := -113.0
 const SPELL_ANGLE_STEP := -25.0
@@ -1693,7 +1695,7 @@ func draw_tools() -> void:
 	if active_tool() == "wand":
 		for i in (SPELL_COUNT if owner_view.active_character_key()=="LUNA" else 0):
 			var offset := Vector2.from_angle(deg_to_rad(SPELL_FIRST_ANGLE + i * SPELL_ANGLE_STEP)) * SPELL_REACH
-			_set_tool_draw_scale(offset, _hover_scales[3 + i])
+			_set_tool_draw_scale(offset, _hover_scales[3 + i] * SPELL_VISUAL_SCALE)
 			var p := Vector2.ZERO
 			var spell: int=owner_view.magic.slots[i]
 			var art_index:=4 if spell==owner_view.Magic.HACK else (5 if spell==owner_view.Magic.LOVE else spell)
