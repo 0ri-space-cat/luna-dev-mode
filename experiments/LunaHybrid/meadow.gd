@@ -3,8 +3,8 @@ const Stage=preload("res://world/painted_stage.gd")
 const LunaModel=preload("res://luna/luna.gd")
 const SHADOW=preload("res://world/shadow.gdshader")
 const START_PIXEL:=Vector2(638,515)
-const WALK:=2.05
-const RUN:=3.90
+const WALK:=1.75
+const RUN:=3.35
 const GRAVITY:=19.0
 const JUMP:=6.65
 const ACCEL:=22.
@@ -104,6 +104,7 @@ func set_body_size(value:float)->bool:
 	capsule.radius=.21*value
 	capsule.height=1.42*value
 	collider.position.y=.71*value
+	girl.reset_motion()
 	return true
 
 func set_fabric_color(value:Color,strength:float):
@@ -122,7 +123,12 @@ func reset_player():
 	last_input=Vector2.ZERO
 	jump_queued=false
 	reset_count+=1
-	if is_instance_valid(girl):girl.rotation.y=.35
+	if is_instance_valid(girl):
+		reset_visual_motion()
+
+func reset_visual_motion():
+	girl.rotation.y=.35
+	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
 	if e.is_action_pressed("jump") and not e.is_echo():jump_queued=true
@@ -153,22 +159,21 @@ func _physics_process(dt:float):
 	if player.position.y<-2.:
 		reset_player()
 		return
-	if active:
-		# The eight original drawn angles favour a readable side face,
-		# rather than a mathematically exact side view. Preserve that
-		# artistic convention without changing the physical trajectory.
-		var yaw:=atan2(dir.x,dir.z)
-		var heading:=absf(yaw)
-		var bias:=deg_to_rad(20.)*smoothstep(deg_to_rad(40.),PI*.5,heading)*(1.-smoothstep(PI*.5,deg_to_rad(133.),heading))
-		girl.rotation.y=lerp_angle(girl.rotation.y,yaw-signf(yaw)*bias,1.-exp(-dt*20.))
+	var real_velocity:Vector3=(player.position-prev)/maxf(.001,dt)
+	var travel:=Vector2(real_velocity.x,real_velocity.z)
+	if travel.length()>.12:
+		# The BODY follows the physical travel direction. A mild neck
+		# turn preserves the expressive 3/4 face without lateral skating.
+		var yaw:=atan2(travel.x,travel.y)
+		girl.rotation.y=lerp_angle(girl.rotation.y,yaw,1.-exp(-dt*12.))
 	var moved:=Vector2(player.position.x-prev.x,player.position.z-prev.z).length()
 	var effect:=clampf(moved/maxf(.001,dt*speed),0.,1.)
 	amount=move_toward(amount,effect,dt*9.)
-	var cycle:=lerpf(LunaModel.STEP,.462,sprint)/(1.-lerpf(LunaModel.SWING,.615,sprint))
+	var cycle:=LunaModel.Gait.cycle(sprint)*girl.scale.x
 	if player.is_on_floor():phase=fposmod(phase+moved/cycle,1.)
 	air=move_toward(air,0. if player.is_on_floor() else 1.,dt*11.)
 	var rising:=clampf(player.velocity.y/JUMP,-1.,1.)
-	girl.pose(phase,amount,clock,sprint,air,rising)
+	girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
 	var ray:=PhysicsRayQueryParameters3D.create(player.position+Vector3.UP*.21,player.position-Vector3.UP*6.,1)
 	ray.exclude=[player.get_rid()]
 	var contact:=get_world_3d().direct_space_state.intersect_ray(ray)

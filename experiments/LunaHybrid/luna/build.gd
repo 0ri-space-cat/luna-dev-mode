@@ -16,6 +16,8 @@ var colors := PackedColorArray()
 var uv := PackedVector2Array()
 var ids := PackedInt32Array()
 var weights := PackedFloat32Array()
+var lock_ranges:Array[Vector2]=[]
+var lock_depth_centres:Array[float]=[]
 
 func bone(label:String, parent:String, origin:Vector3):
 	var i = skeleton.add_bone(label)
@@ -37,14 +39,27 @@ func build(parent):
 	bone("Spine","Pelvis",Vector3.UP*1.04)
 	bone("Head","Spine",Vector3.UP*1.49)
 	bone("Locks","Head",Vector3.UP*1.65)
+	# Connected sculpted hat bones, separate from the head and face.
+	bone("HatRoot","Head",Vector3(0.,1.94,0.))
+	bone("HatCurl","HatRoot",Vector3(-.12,2.29,0.))
+	bone("HatTip","HatCurl",Vector3(-.50,2.06,0.))
 	for s in [-1,1]:
 		var suffix = "L" if s<0 else "R"
 		bone("Shoulder"+suffix,"Spine",Vector3(s*.18,1.39,0))
+		bone("Elbow"+suffix,"Shoulder"+suffix,Vector3(s*.235,1.125,.012))
+		bone("Wrist"+suffix,"Elbow"+suffix,Vector3(s*.235,.90,.018))
 		bone("Thigh"+suffix,"Pelvis",Vector3(s*HALF_WIDTH,PELVIS,0))
 		bone("Shin"+suffix,"Thigh"+suffix,Vector3(s*HALF_WIDTH,KNEE,0))
 		bone("Foot"+suffix,"Shin"+suffix,Vector3(s*HALF_WIDTH,ANKLE,0))
+	var lines=FileAccess.get_file_as_string("res://luna/luna.meshdata").split("\n",false)
+	# Use the actual sculpted locks to author the bone locations. Every long
+	# clump has a root anchored to the head and its own mid/tip chain.
+	for line in lines:
+		var fields=line.split(" ")
+		if fields[0]=="locks":
+			prepare_locks(Marshalls.base64_to_raw(fields[2]).decompress(int(fields[1]),FileAccess.COMPRESSION_DEFLATE))
 	var skin = skeleton.create_skin_from_rest_transforms()
-	for line in FileAccess.get_file_as_string("res://luna/luna.meshdata").split("\n",false):
+	for line in lines:
 		var fields = line.split(" ")
 		var part = fields[0]
 		var buf = Marshalls.base64_to_raw(fields[2]).decompress(int(fields[1]),FileAccess.COMPRESSION_DEFLATE)
@@ -61,6 +76,88 @@ func build(parent):
 func bind(a:String,b:String="",t:float=0.):
 	ids.append_array(PackedInt32Array([bones[a],bones.get(b,0),0,0]))
 	weights.append_array(PackedFloat32Array([1.-t,t,0.,0.]))
+
+func prepare_locks(buf:PackedByteArray):
+	var i:=0
+	var group:=0
+	while i<buf.size():
+		var nv:int=buf.decode_u16(i+3)
+		var ni:int=buf.decode_u16(i+5)
+		i+=7
+		var samples:=PackedVector3Array()
+		var ymin:=INF
+		var ymax:=-INF
+		for j in nv:
+			var v:=Vector3(buf.decode_s16(i),buf.decode_s16(i+2),buf.decode_s16(i+4))/7200.
+			i+=6
+			samples.append(v)
+			ymin=minf(ymin,v.y);ymax=maxf(ymax,v.y)
+		i+=ni*2
+		var span:=maxf(.1,ymax-ymin)
+		var depth:=0.
+		for point:Vector3 in samples:depth+=point.z
+		lock_depth_centres.append(depth/float(samples.size()))
+		lock_ranges.append(Vector2(ymin,ymax))
+		var mid:=lock_section(samples,ymin+span*.57,span*.16)
+		var tip:=lock_section(samples,ymin+span*.22,span*.17)
+		# Apply the same volume calibration used by the mesh below.
+		mid=volume_lock(mid,group)
+		tip=volume_lock(tip,group)
+		bone("HairMid%d"%group,"Head",mid)
+		bone("HairTip%d"%group,"HairMid%d"%group,tip)
+		group+=1
+
+func lock_section(samples:PackedVector3Array,y:float,band:float)->Vector3:
+	var total:=Vector3.ZERO
+	var n:=0
+	for v:Vector3 in samples:
+		if absf(v.y-y)<=band:total+=v;n+=1
+	if n>0:return total/float(n)
+	return samples[samples.size()/2]
+
+func volume_lock(v:Vector3,group:int)->Vector3:
+	var curl:=1.-smoothstep(1.32,1.67,v.y)
+	v.x-=.037*curl*smoothstep(.1,.45,-v.x)
+	v.z+=.032*sin((1.6-v.y)*17.)*curl
+	v.x*=1.10
+	v.y=1.76+(v.y-1.76)*1.045
+	# A fan of layered curls rather than one flat sheet. Closed convex
+	# clumps retain their thickness and roots remain anchored to the head.
+	var center:float=lock_depth_centres[group]
+	var r:Vector2=lock_ranges[group]
+	var tail:=1.-smoothstep(r.x+(r.y-r.x)*.18,r.y,v.y)
+	# Scale each curl around its own cross-section: real rounded mass,
+	# not simply pushing the whole sheet farther away from the head.
+	v.z=(center+(v.z-center)*(1.+.48*tail))*1.12-.018*curl*sin(float(group)*1.93)
+	return v
+
+func bind_blend(a:int,b:int,t:float):
+	var mix_weights:Dictionary={}
+	for k in 4:
+		var ia:int=ids[a*4+k]
+		var ib:int=ids[b*4+k]
+		mix_weights[ia]=float(mix_weights.get(ia,0.))+weights[a*4+k]*(1.-t)
+		mix_weights[ib]=float(mix_weights.get(ib,0.))+weights[b*4+k]*t
+	var ordered:Array=mix_weights.keys()
+	ordered.sort_custom(func(x,y):return float(mix_weights[x])>float(mix_weights[y]))
+	var total:=0.
+	for k in mini(4,ordered.size()):total+=float(mix_weights[ordered[k]])
+	for k in 4:
+		ids.append(int(ordered[k]) if k<ordered.size() else 0)
+		weights.append(float(mix_weights[ordered[k]])/maxf(.0001,total) if k<ordered.size() else 0.)
+
+func bind_hat(v:Vector3,nv:int,swatch:String):
+	if swatch=="ffd2ea":bind("HatTip");return
+	if nv in [336,252,144]:bind("HatRoot");return
+	# Root holds the brim, band and lower crown. The curled upper mass
+	# can bend and the pom is one real volume following its tip.
+	# Crown's bottom ring stays attached to the pink band. The low
+	# curled free end lies well to the left, so its independent weight
+	# increases only beyond the crown base, not at the band seam.
+	var upper:=clampf(maxf(smoothstep(2.07,2.35,v.y),smoothstep(.35,.52,-v.x)),0.,1.)
+	var tip:=smoothstep(.31,.53,-v.x)*upper
+	ids.append_array(PackedInt32Array([bones.HatRoot,bones.HatCurl,bones.HatTip,0]))
+	weights.append_array(PackedFloat32Array([1.-upper,upper-tip,tip,0.]))
 
 func read_group(part:String,buf:PackedByteArray):
 	var i = 0
@@ -85,6 +182,7 @@ func read_group(part:String,buf:PackedByteArray):
 		elif part=="hat" and nv<400:
 			look = Vector2(.48,.78) if nv!=336 else Vector2(1.,.86)
 			if color.to_html(false) in ["ffdb83","ffe1fa"]:look=Vector2(0.,.30)
+			if nv==252:look=Vector2(0.,.80) # actual band edge, no double hull
 		elif part.begins_with("boot"):
 			look.x = .86
 		elif part=="body" and color.to_html(false) in ["190f21","fff9ff"]:
@@ -116,9 +214,7 @@ func read_group(part:String,buf:PackedByteArray):
 				# Round the cheek and carry its blush, leaving lenses and mouth clear.
 				v.x *= 1.+.055*exp(-pow((v.y-1.665)/.052,2.))
 			elif part=="locks":
-				var curl = 1.-smoothstep(1.32,1.67,v.y)
-				v.x -= .037*curl*smoothstep(.1,.45,-v.x)
-				v.z += .032*sin((1.6-v.y)*17.)*curl
+				v=volume_lock(v,group_index)
 			elif part.begins_with("boot"):
 				# Round the toe and follow it with the sole and both laces.
 				var toe = smoothstep(.042,.21,v.z)*(1.-smoothstep(.16,.29,v.y))
@@ -131,7 +227,22 @@ func read_group(part:String,buf:PackedByteArray):
 			# hid the eyes whenever the model turned sideways.
 			if part=="hat":
 				v.y += .070-.13*v.x-.075*v.z
-				v.z *= .77
+				# Restore thickness in profile without lowering the brim into
+				# Luna's face. A soft warped rim is genuinely spatial.
+				if nv in [336,144]:
+					var radius:=clampf(Vector2(v.x/.62,v.z/.5).length(),0.,1.)
+					# Bend only the free rim; the unwarped inner seat and band
+					# stay registered even while the crown flexes.
+					v.y+=smoothstep(.68,1.,radius)*(.073*sin(atan2(v.z,v.x)*2.+.55)+.024*cos(atan2(v.z,v.x)+.4))
+					v.z*=.9
+				elif nv==252:v.z*=.90
+				elif swatch=="ffd2ea":v.z*=1.13
+				else:
+					# The actual fitted crown/band share depth at their seam.
+					# Expand only the upper and free curled portion, not the
+					# seated base; embroidered stars follow the same warp.
+					var bulk:=maxf(smoothstep(2.07,2.35,v.y),smoothstep(.35,.52,-v.x))
+					v.z*=lerpf(.90,1.14,bulk)
 			elif part=="face" or part.begins_with("Blink"):
 				# Keep sclera, iris, pupil, highlight and closed lids registered.
 				# At gameplay size the inner eye was barely readable.
@@ -159,9 +270,7 @@ func read_group(part:String,buf:PackedByteArray):
 				v.z *= 1.05
 			elif part=="hair":
 				v.x *= 1.075
-			elif part=="locks":
-				v.x *= 1.10
-				v.y = 1.76+(v.y-1.76)*1.045
+
 			i += 6
 			verts.append(v)
 			colors.append(ink)
@@ -170,13 +279,20 @@ func read_group(part:String,buf:PackedByteArray):
 				# Sock follows shin, cuff cross-fades to the rigid shoe.
 				bind("Foot"+side,"Shin"+side,smoothstep(.222,.315,v.y))
 			elif part.begins_with("arm"):
-				bind("Shoulder"+side)
+				if v.y<1.01:bind("Elbow"+side,"Wrist"+side,1.-smoothstep(.86,1.01,v.y))
+				else:bind("Shoulder"+side,"Elbow"+side,1.-smoothstep(1.045,1.23,v.y))
 			elif part=="body" and color.to_html(false)=="ff509e":
 				bind("Pelvis","Thigh"+short_side,.78*(1.-smoothstep(.795,.924,v.y)))
 			elif part=="body":
 				bind("Pelvis","Spine",smoothstep(.89,1.23,v.y))
 			elif part=="locks":
-				bind("Head","Locks",1.-smoothstep(1.25,1.74,v.y))
+				var r:Vector2=lock_ranges[group_index]
+				var raw_y:float=1.76+(v.y-1.76)/1.045
+				var t:=clampf((r.y-raw_y)/maxf(.1,r.y-r.x),0.,1.)
+				if t<.58:bind("Head","HairMid%d"%group_index,smoothstep(.05,.58,t))
+				else:bind("HairMid%d"%group_index,"HairTip%d"%group_index,smoothstep(.58,.98,t))
+			elif part=="hat":
+				bind_hat(v,nv,swatch)
 			else:
 				bind("Head")
 		for j in ni:
@@ -217,7 +333,7 @@ func soften_crown(first:int,first_index:int):
 				verts.append(center+offset.limit_length(.026)*.27)
 				colors.append(colors[a])
 				uv.append(uv[a])
-				bind("Head")
+				bind_blend(a,b,.5)
 			points.append(mid[key])
 		for j in 3:
 			tri(original[i+j],points[j],points[(j+2)%3])
