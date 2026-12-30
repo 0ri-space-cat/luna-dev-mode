@@ -360,6 +360,8 @@ var _known_map_points: Dictionary = {}
 var _tab_clock:=-1.0
 var _self_hold := -1.0
 var _self_hold_origin := Vector2.INF
+var _self_mouse_hold := false
+var _self_mouse_sprint := false
 var _self_windup := -1.0
 var _self_spec := {}
 var _target:=""
@@ -2418,7 +2420,20 @@ func hold_step(dt: float) -> void:
 		hud.surveying=true
 
 
-func _can_hold_self_hack(point: Vector2) -> bool:
+# A small, invisible screen-space circle follows the real drawn body (including
+# size, current elevation and view zoom). It is not a second physics body.
+func _self_click_bounds()->Rect2:
+	if not is_instance_valid(actor) or actor.stowed or not is_instance_valid(moon._sprite) or moon._sprite.texture==null:return Rect2()
+	return moon._sprite.get_global_transform_with_canvas()*preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(moon._sprite)
+
+func _self_click_zone(point:Vector2)->bool:
+	if not point.is_finite():return false
+	var rect:=_self_click_bounds()
+	if not rect.has_area():return false
+	var radius:=maxf(14.,rect.size.y*.51)
+	return point.distance_to(rect.get_center())<=radius
+
+func _can_hold_self_hack(point: Vector2, mouse:=false) -> bool:
 	if is_instance_valid(duplication_lake) and not duplication_lake.other_at(point).is_empty(): return false
 	return can_pick_advanced() and _can_use_scene_controls() and not get_tree().paused \
 		and observer.luna_eyes_open and not _underside_figure_active and not hud.catalog_open \
@@ -2426,13 +2441,15 @@ func _can_hold_self_hack(point: Vector2) -> bool:
 		and (not is_instance_valid(notebook) or not notebook.has_focus_mode()) \
 		and (not is_instance_valid(remote) or not remote.has_focus_mode()) \
 		and get_viewport_rect().has_point(point) and hud.hit(point).is_empty() \
-		and world_hit(point).is_empty() and not is_instance_valid(_pick_ordinary_item(point))
+		and (_self_click_zone(point) and not _magic_shift if mouse else world_hit(point).is_empty()) and not is_instance_valid(_pick_ordinary_item(point))
 
 
 func _clear_self_hold() -> void:
 	if is_instance_valid(utility_artifacts):utility_artifacts.reality_stamp.cancel_self_hold()
 	_self_hold = -1.0
 	_self_hold_origin = Vector2.INF
+	_self_mouse_hold=false
+	_self_mouse_sprint=false
 
 
 func _start_self_hold(point: Vector2) -> bool:
@@ -2444,6 +2461,15 @@ func _start_self_hold(point: Vector2) -> bool:
 	_self_hold_origin = point
 	return true
 
+
+func _start_mouse_self_hold(point:Vector2,sprint:bool)->bool:
+	if not _can_hold_self_hack(point,true):return false
+	click_walk.cancel()
+	_self_hold=0.
+	_self_hold_origin=point
+	_self_mouse_hold=true
+	_self_mouse_sprint=sprint
+	return true
 
 func _step_self_hack(dt: float) -> void:
 	if is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp.step_self_hold(dt):return
@@ -2459,7 +2485,7 @@ func _step_self_hack(dt: float) -> void:
 		return
 	if _self_hold < 0.0:
 		return
-	if not _can_hold_self_hack(_aim_pointer) or _aim_pointer.distance_to(_self_hold_origin) > SELF_HACK_SLOP:
+	if not _can_hold_self_hack(_aim_pointer,_self_mouse_hold) or (not _self_mouse_hold and _aim_pointer.distance_to(_self_hold_origin) > SELF_HACK_SLOP):
 		_clear_self_hold()
 		return
 	_self_hold += dt
@@ -2493,7 +2519,7 @@ func _open_reflected_self_hack() -> bool:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:_last_ground_click=Vector2.INF
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		cancel_shell_capture()
 
 # A virtual desktop modal takes ownership of input just like losing the
@@ -2537,6 +2563,7 @@ func cancel_shell_capture()->void:
 func cancel_shell_pointer()->void:
 	if not is_instance_valid(fire):return
 	if _magic_source==1:_end_magic_gesture(true)
+	if _self_mouse_hold:_clear_self_hold()
 	if _mouse_hack_hold:
 		_mouse_hack_hold=false
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
@@ -2672,6 +2699,19 @@ func _input(event: InputEvent) -> void:
 		# Cancel at the key edge, before modal routing/the next physics
 		# frame. A stale auto movement vector must not own either movement layout.
 		if _event_key(event) in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT] and not (is_instance_valid(flute) and flute.playing) and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and is_instance_valid(click_walk):click_walk.cancel()
+	# A released/aborted self-click belongs to the captured gesture, even if
+	# a different panel would normally own the release. A tap beside the
+	# body still walks; a tap directly on Luna is deliberately a no-op.
+	if _self_mouse_hold:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			var walk:bool=not event.canceled and _can_hold_self_hack(event.position,true) and not _self_click_bounds().has_point(event.position)
+			var sprint:=_self_mouse_sprint
+			_clear_self_hold()
+			if walk:_try_click_move(event.position,sprint)
+			get_viewport().set_input_as_handled()
+			return
+		if (event is InputEventMouseMotion and (not (event.button_mask & MOUSE_BUTTON_MASK_LEFT) or not _can_hold_self_hack(event.position,true))) or (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed):
+			_clear_self_hold()
 	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.MAGIC:
 		_release_magic_gesture(event.is_canceled())
 		_magic_shift=false
@@ -3022,6 +3062,8 @@ func _input(event: InputEvent) -> void:
 			elif event.pressed and _try_world_tool_primary(event.position):
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_world_click_hack(event.position):
+				get_viewport().set_input_as_handled()
+			elif event.pressed and _start_mouse_self_hold(event.position,repeat_ground):
 				get_viewport().set_input_as_handled()
 			elif event.pressed and _try_click_move(event.position,repeat_ground):
 				get_viewport().set_input_as_handled()
