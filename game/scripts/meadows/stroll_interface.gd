@@ -1829,7 +1829,7 @@ func _layout_mount_rider(mount:EntityBody)->void:
 
 
 func prism_held() -> bool:
-	return is_instance_valid(actor) and not actor.stowed and hud.active_tool() == "prism" and tool_is_carried("prism")
+	return is_instance_valid(actor) and not actor.stowed and hud.active_tool() == "prism" and tool_is_carried("prism") and not _selected_pocket()
 
 
 func _begin_prism_drag(at: Vector2) -> bool:
@@ -3102,7 +3102,7 @@ func _input(event: InputEvent) -> void:
 					hud.toggle_tool_wheel()
 				get_viewport().set_input_as_handled()
 			elif key == Controls.CARRY:
-				if hud.active_tool()=="gravity-gun" and tool_is_carried("gravity-gun"):
+				if hud.active_tool()=="gravity-gun" and tool_is_carried("gravity-gun") and not _selected_pocket():
 					utility_artifacts.toggle_pull(_pointer_for_action())
 				else:carry_interaction.interact(self)
 				get_viewport().set_input_as_handled()
@@ -3126,7 +3126,7 @@ func _input(event: InputEvent) -> void:
 			elif key == Controls.TOOL:
 				if _magic_mode():_begin_magic_gesture(_pointer_for_action(),2)
 				get_viewport().set_input_as_handled()
-			elif key in [KEY_ENTER, KEY_KP_ENTER]:
+			elif key in [KEY_ENTER, KEY_KP_ENTER] and not _selected_pocket():
 				var opened := is_instance_valid(utility_artifacts) and (utility_artifacts.open_tamagotchi() or utility_artifacts.open_hourglass() or utility_artifacts.open_field_guide() or utility_artifacts.open_catalog() or utility_artifacts.open_lab() or utility_artifacts.open_stamp())
 				if opened or _toggle_tool_window():
 					get_viewport().set_input_as_handled()
@@ -3330,7 +3330,7 @@ func _apply_targeted_tool(point:Vector2)->bool:
 
 
 func _hack_at(point:Vector2)->bool:
-	if hud.active_tool()!="wand" or not projection.carried or not _can_use_scene_controls():return false
+	if hud.active_tool()!="wand" or not projection.carried or _selected_pocket() or not _can_use_scene_controls():return false
 	# UI consumes a deliberate hack hit even when its permissions refuse it;
 	# the attack must never fall through to a creature behind a HUD element.
 	var hud_id:=hud.hit(point) if point.is_finite() else ""
@@ -4274,7 +4274,7 @@ func pocket_portions(id: String) -> int:
 
 
 func _toggle_tool_window() -> bool:
-	if active_character_key()!="LUNA" or not _can_use_scene_controls() or hud.active_tool() != "wand" or not projection.carried:
+	if active_character_key()!="LUNA" or not _can_use_scene_controls() or hud.active_tool() != "wand" or not projection.carried or _selected_pocket():
 		return false
 	fire.cancel_windup()
 	_cancel_bag_drag()

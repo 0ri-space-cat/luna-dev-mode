@@ -78,7 +78,7 @@ func unlocked_props() -> Array[Dictionary]:
 func has_focus_mode() -> bool:return not mode.is_empty()
 
 func _can_use() -> bool:
-	return view._can_use_scene_controls() and not view.actor.stowed and not view.get_tree().paused and view.hud.active_tool()=="remote" and view.tool_is_carried("remote") and not view.hud.catalog_open and view._drag_id.is_empty() and view.observer.luna_eyes_open and not view._underside_figure_active and not (view.hud.bag_open and view._selected_pocket())
+	return view._can_use_scene_controls() and not view.actor.stowed and not view.get_tree().paused and view.hud.active_tool()=="remote" and view.tool_is_carried("remote") and not view.hud.catalog_open and view._drag_id.is_empty() and view.observer.luna_eyes_open and not view._underside_figure_active and not view._selected_pocket()
 
 func _available(body: Body,art: Sprite2D)->bool:
 	if not is_instance_valid(body) or body.stowed or body.is_carried() or body._rider!=null or not body.is_visible_in_tree() or body.has_meta(&"antimemetic_fixed") or (body!=view.actor and not view._body_reachable(body)):return false

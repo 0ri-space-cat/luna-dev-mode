@@ -4271,7 +4271,7 @@ func _candidate(point: Vector2) -> String:
 func _can_open(allow_air := false) -> bool:
 	return not has_focus_mode() and view._can_use_scene_controls(allow_air) \
 		and not view.hud.catalog_open and view.hud.active_tool() == "laptop" \
-		and view.tool_is_carried("laptop") and view._drag_id.is_empty()
+		and view.tool_is_carried("laptop") and view._drag_id.is_empty() and not view._selected_pocket()
 
 
 func preview_host(point: Vector2) -> Body:

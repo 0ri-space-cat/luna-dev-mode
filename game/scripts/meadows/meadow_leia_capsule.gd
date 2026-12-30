@@ -31,7 +31,7 @@ func held() -> bool:
 func _can_throw() -> bool:
 	return held() and not get_tree().paused and view._can_use_scene_controls() \
 		and view._drag_id.is_empty() and not view.hud.catalog_open \
-		and view.observer.luna_eyes_open and not view.actor.is_attached()
+		and view.observer.luna_eyes_open and not view.actor.is_attached() and not view._selected_pocket()
 
 
 func aim(screen: Vector2) -> Body:

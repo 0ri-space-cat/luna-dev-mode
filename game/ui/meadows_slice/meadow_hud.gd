@@ -643,7 +643,7 @@ func _draw_compass_field(tools:Node) -> void:
 
 func hourglass_arc_visible() -> bool:
 	return is_instance_valid(owner_view) and active_tool()=="hourglass" and owner_view.tool_is_carried("hourglass") \
-		and not wheel_open and not catalog_open and not map_large and not surveying
+		and not owner_view._selected_pocket() and not wheel_open and not catalog_open and not map_large and not surveying
 
 
 func hourglass_arc_fraction(point: Vector2) -> float:
@@ -697,7 +697,7 @@ func hit(point: Vector2) -> String:
 	var k := vitals_scale(get_viewport_rect().size)
 	if hourglass_arc_hit(point):return "HOURGLASS_ARC"
 	if not wheel_open and _over_tool_button(point):return "WAND_SLOT"
-	if active_tool() == "wand" and owner_view.projection.carried and owner_view.active_character_key()=="LUNA":
+	if active_tool() == "wand" and owner_view.projection.carried and owner_view.active_character_key()=="LUNA" and not owner_view._selected_pocket():
 		for i in SPELL_COUNT:
 			if owner_view.magic.slots[i]>=0 and point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
 	return ""
@@ -754,6 +754,13 @@ func mouse_down(point: Vector2) -> bool:
 			return true
 		"BACKPACK":toggle_bag();return true
 		"WAND_SLOT":
+			# One active item. First deliberate tap of the artifact leaves
+			# the backpack selection; a following tap opens its tool ring.
+			if owner_view._selected_pocket():
+				slot_selected=-1
+				cancel_wheel_press()
+				queue_redraw()
+				return true
 			if owner_view.tool_showcase_enabled or active_tool() != "wand" or owner_view.projection.carried:
 				slot_selected = -1
 				tool_down = true
@@ -1178,7 +1185,7 @@ func _draw() -> void:
 				draw_circle(dot,3.8,color,true,-1.0,true)
 			else:
 				draw_arc(dot,3.7,0,TAU,18,color,1.0,true)
-	if is_instance_valid(tools) and active_tool()=="compass" and owner_view.tool_is_carried("compass") and not wheel_open and not catalog_open and not map_large and not surveying:
+	if is_instance_valid(tools) and active_tool()=="compass" and owner_view.tool_is_carried("compass") and not owner_view._selected_pocket() and not wheel_open and not catalog_open and not map_large and not surveying:
 		_draw_compass_field(tools)
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 	if wheel_open:
@@ -1540,6 +1547,11 @@ func draw_tools() -> void:
 	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 	if not owner_view.tool_is_carried(active_tool()):
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
+		return
+	if owner_view._selected_pocket() and owner_view.tool_showcase_enabled:
+		# The carried artifact remains reachable, without the misleading
+		# spell/compass selection decoration of the currently inactive tool.
+		paint_showcase_tool(Vector2.ZERO,51.,active_tool(),.72,false)
 		return
 	if active_tool() == "wand":
 		for i in (SPELL_COUNT if owner_view.active_character_key()=="LUNA" else 0):

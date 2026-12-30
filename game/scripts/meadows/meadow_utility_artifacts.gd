@@ -337,6 +337,9 @@ func _route_compass(event:InputEvent) -> bool:
 		gravity_index = 0
 		compass_dragging = false
 		return true
+	if view._selected_pocket():
+		cancel_compass_drag()
+		return false
 	if view.hud.active_tool()!="compass" or (not compass_dragging and not pinned and not view._can_use_scene_controls(true)):
 		cancel_compass_drag()
 		return false
@@ -836,7 +839,7 @@ func _show_pull_fx(body:Body,actor:Body,reverse:bool)->void:
 
 
 func pull_item(screen: Vector2, hold:=false, latch:=false) -> bool:
-	if view.hud.active_tool() != "gravity-gun" or not view.tool_is_carried("gravity-gun") \
+	if view._selected_pocket() or view.hud.active_tool() != "gravity-gun" or not view.tool_is_carried("gravity-gun") \
 			or not view._can_use_scene_controls() or has_window() or not view._drag_id.is_empty():
 		return false
 	if get_tree().paused or _pull_cooldown > 0.0 or not screen.is_finite() or not view.get_viewport_rect().has_point(screen) or not view.hud.hit(screen).is_empty():
