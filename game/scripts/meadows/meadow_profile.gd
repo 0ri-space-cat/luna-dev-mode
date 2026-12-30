@@ -168,7 +168,9 @@ static func make(w: Node, reconcile:=true) -> Dictionary:
 	for i in 2:
 		var p: Vector3 = u.portals._points[i]
 		var art: Vector3 = u.portals._art_points[i]
-		portals.append({"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {})
+		var row:Dictionary={"point":[p.x,p.y,p.z],"art":[art.x,art.y,art.z],"size":u.portals._sizes[i],"wall":u.portals._wall_ends[i],"location_id":u.portals.endpoint_location(i)} if p.is_finite() else {}
+		if not row.is_empty() and row.wall:row.surface_id=u.portals.wall_mouth_id(p,art,float(row.size))
+		portals.append(row)
 	return {"format":Store.FORMAT,"kind":KIND,"version":VERSION,"world":world,"script_recovery":w.script_recovery.snapshot(),"time_direction":u.time_direction,"forward_episodes":u.time_forward.episodes.snapshot(),"reverse_pull_threshold":u.reverse_pull_threshold,
 		"loose_tool_velocity":w.loose_tools.snapshot(w),"rift_states":w.rift.snapshot(),"potion_puddles":w.rift.puddles.snapshot(),"observation_gates":w.observation_gates.snapshot(),"observation_surfaces":w.observation_surfaces.snapshot(),"fragile_supports":w.observation_surfaces.fragile_snapshot(),"carrier_heights":w.observation_surfaces.carrier_snapshot(),"breakables":w.breakable_terrain.snapshot(),"ice_cells":w.ice_support.snapshot(),"crystal_defense":w.module_runtime.crystal.snapshot(),"from_ashes":w.module_runtime.ashes.snapshot(),"regeneration":w.module_runtime.regeneration.snapshot(),"self_duplicate":w.module_runtime.self_duplicate.snapshot(),"time_jump":w.module_runtime.time_jump.snapshot(),"burrow":w.module_runtime.burrow.snapshot(),"claw_grip":w.module_runtime.grip.snapshot(),"strong_hug":w.module_runtime.hug.snapshot(),"call_help":w.module_runtime.call_help.snapshot(),"clock":w.world_clock.snapshot(),"diary":w.diary.model.snapshot(),
 		"bag":w.backpack.snapshot(),"bag_durability":w.bag_traveler.snapshot_durability(),"capacity":w._bag_capacity,"slot":w.hud.slot_selected,
@@ -941,8 +943,14 @@ static func _portals_valid(rows: Array,p: Node) -> bool:
 		if p.view._entity_location(Vector2(row.art[0],row.art[1]))!=location:return false
 		var foot := Vector3(row.point[0],row.point[1],row.point[2])
 		var art := Vector3(row.art[0],row.art[1],row.art[2])
-		if row.wall and (foot!=p.CLIFF_ARRIVAL or art!=p.CLIFF_FOOT or row.size>p.WALL_MAX_SCALE):return false
-		if not row.wall and row.point!=row.art:return false
+		if row.wall:
+			# Old saves may contain a settled portal on the retired giant
+			# prototype wall. Keep the profile and its other valid mouth,
+			# but do not restore a floating/impossible aperture.
+			if not row.has("surface_id") and p.WallSurface.legacy_wall(art,foot,float(row.size)):continue
+			var id:String=p.wall_mouth_id(foot,art,float(row.size))
+			if id.is_empty() or not row.get("surface_id","") is String or row.get("surface_id","")!=id:return false
+		elif row.point!=row.art:return false
 		if not first.is_empty():return p.spacing_clear(first,foot,art,row.wall,row.size)
 		first={"point":foot,"art":art,"wall":row.wall,"size":row.size}
 	return true
@@ -952,6 +960,10 @@ static func _restore_portals(rows: Array,p: Node) -> void:
 	p._opening.assign([1.,1.])
 	for i in 2:
 		var row: Dictionary=rows[i]
+		if not row.is_empty() and row.wall and not row.has("surface_id"):
+			var foot:=Vector3(row.point[0],row.point[1],row.point[2])
+			var art:=Vector3(row.art[0],row.art[1],row.art[2])
+			if p.WallSurface.legacy_wall(art,foot,float(row.size)):row={}
 		if row.is_empty():
 			p._points[i]=Vector3.INF
 			p._art_points[i]=Vector3.INF

@@ -685,7 +685,50 @@ func _over_tool_button(point: Vector2) -> bool:
 	return point.distance_to(tool_center()) < 53.0 * vitals_scale(get_viewport_rect().size)
 
 
+func portal_size_visible()->bool:
+	return is_instance_valid(owner_view) and is_instance_valid(owner_view.utility_artifacts) and not blind_map_hidden and not catalog_open and not wheel_open and not bag_open and not map_large and not surveying and owner_view.utility_artifacts.portals._aim_active()
+
+func portal_size_rect()->Rect2:
+	var k:=vitals_scale(get_viewport_rect().size)
+	return Rect2(tool_center()+Vector2(-186,-18)*k,Vector2(127,36)*k)
+
+func portal_size_hit(point:Vector2)->String:
+	if not portal_size_visible():return ""
+	var rect:=portal_size_rect()
+	if not rect.has_point(point):return ""
+	var u:float=(point.x-rect.position.x)/rect.size.x
+	if u<.27:return "PORTAL_SIZE_DEC"
+	if u>.73:return "PORTAL_SIZE_INC"
+	return "PORTAL_SIZE_DISPLAY"
+
+var _portal_size_shell:StyleBoxFlat
+
+func _draw_portal_size(tools:Node)->void:
+	if not portal_size_visible():return
+	var rect:=Rect2(Vector2(-186,-18),Vector2(127,36))
+	if _portal_size_shell==null:
+		_portal_size_shell=StyleBoxFlat.new()
+		_portal_size_shell.bg_color=Color("#fff6fff2")
+		_portal_size_shell.border_color=Color("#805d9f")
+		_portal_size_shell.set_border_width_all(2)
+		_portal_size_shell.set_corner_radius_all(17)
+		_portal_size_shell.shadow_color=Color("#21133255")
+		_portal_size_shell.shadow_size=3
+		_portal_size_shell.shadow_offset=Vector2(0,2)
+	draw_style_box(_portal_size_shell,rect)
+	draw_circle(Vector2(-169,0),12.5,Color("#d6c3ef"),true,-1.,true)
+	draw_circle(Vector2(-76,0),12.5,Color("#d6c3ef"),true,-1.,true)
+	var ink:=Color("#453160")
+	for x:float in [-169.,-76.]:draw_line(Vector2(x-5,0),Vector2(x+5,0),ink,2.4,true)
+	draw_line(Vector2(-76,-5),Vector2(-76,5),ink,2.4,true)
+	var font:=ThemeDB.fallback_font
+	var label:="%d%%"%roundi(tools.portals.aim_scale*100.)
+	var width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+	draw_string(font,Vector2(-122.5-width*.5,5),label,HORIZONTAL_ALIGNMENT_LEFT,-1.,15,ink)
+
 func hit(point: Vector2) -> String:
+	var portal_size:=portal_size_hit(point)
+	if not portal_size.is_empty():return portal_size
 	if is_instance_valid(owner_view) and (owner_view._consume_offer.get("rect",Rect2()) as Rect2).has_point(point):return "CONSUME_ACTION"
 	var p := logical(point)
 	var q := point / vital_block_scale()
@@ -1234,6 +1277,7 @@ func _draw() -> void:
 				draw_circle(dot,3.8,color,true,-1.0,true)
 			else:
 				draw_arc(dot,3.7,0,TAU,18,color,1.0,true)
+		_draw_portal_size(tools)
 	if is_instance_valid(tools) and active_tool()=="compass" and owner_view.tool_is_carried("compass") and not owner_view._selected_pocket() and not wheel_open and not catalog_open and not map_large and not surveying:
 		_draw_compass_field(tools)
 	draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)

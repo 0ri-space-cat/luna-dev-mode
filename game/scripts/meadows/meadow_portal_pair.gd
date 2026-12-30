@@ -11,7 +11,8 @@ const PortalFlow=preload("res://scripts/meadows/meadow_portal_flow.gd")
 var flow:=PortalFlow.new()
 const MOUTH := 24.0
 const SPACING := 64.0
-const MIN_SCALE := .36
+const MIN_SCALE := .20
+const SUGGESTED_SMALL_SCALE:=.36
 const FIT_GRACE := 1.15
 const MAX_SCALE := 1.55
 const WALL_MAX_SCALE := WallSurface.MAX_SCALE
@@ -20,18 +21,18 @@ const CLOSE_LIMIT := 137.0
 const CLOSE_SECONDS := .66
 const WORLD_DISCONNECT := 6.0
 const ALPHA_FALL_SECONDS := 12.0
-# Only this visible, dry piece of the painted cliff is a wall aperture.
-# Its visual anchor is separate from the safe ground where travelers emerge.
-const FALLS_FACE := WallSurface.FACE
-const CLIFF_FOOT := WallSurface.FOOT
-const CLIFF_ARRIVAL := WallSurface.ARRIVAL
+# Previous fixed cliff coordinates are retained solely for old save
+# migration; the actual current mouths are surface-authored.
+const CLIFF_FOOT := WallSurface.LEGACY_FOOT
+const CLIFF_ARRIVAL := WallSurface.LEGACY_ARRIVAL
 const FLOOR_LAUNCH_SPEED := 224.0
 const WALL_EXIT_SPEED := 118.0
 const WALL_EXIT_LIFT := 76.0
 const OPEN_SECONDS := .26
 const FLOOR_FLIP_SECONDS := .73
 const FLOOR_TOUCHDOWN_SECONDS := .15
-const FLOOR_MOUTH_RADII := Vector2(45.,22.)
+const FLOOR_MOUTH_RADII := Vector2(PortalOptics.FLOOR_WIDTH,PortalOptics.FLOOR_HEIGHT)*.5*.953
+const FLOOR_ENTRY_RADII:=Vector2(MOUTH*PortalOptics.FLOOR_WIDTH/94.,MOUTH)
 enum Phase { READY, CROSSING, DISCONNECTED, FALL, FLOOR_FLIGHT, RETURN_PENDING }
 var phase := Phase.READY
 var elapsed := 0.0
@@ -44,7 +45,9 @@ var aim_scale := 1.0
 var _sizes: Array[float] = [1.,1.]
 var _opening: Array[float]=[1.,1.]
 var _aim: Dictionary = {}
-var _cliff_ink:Image
+var _last_world_aim:=Vector2.INF
+var _last_aim_location:=""
+var _size_press:=""
 var _preview := Node2D.new()
 const REJECT_SECONDS := .22
 var _rejected_slot := -1
@@ -148,19 +151,16 @@ func _aim_active() -> bool:
 		and view.hud.slot_selected < 0 and view._drag_id.is_empty() and not view.hud.bag_open
 
 
+# The requested scale belongs to the gun, not the current surface.
+# A small wall never silently changes the selected size.
+func adjust_scale(steps:float)->bool:
+	if not _aim_active() or not is_finite(steps):return false
+	aim_scale=clampf(aim_scale*pow(SCALE_STEP,clampf(steps,-4.,4.)),MIN_SCALE,MAX_SCALE)
+	view.hud.queue_redraw()
+	return true
+
 func adjust_aim(screen: Vector2, steps: float) -> bool:
-	if not _aim_active() or not screen.is_finite() or not is_finite(steps) or not view.hud.hit(screen).is_empty():
-		return false
-	var at:Vector2=view.get_viewport().get_canvas_transform().affine_inverse()*screen
-	var wall := _wall_at(at)
-	if not wall and _cliff_ink_at(at):return false
-	var limit := WALL_MAX_SCALE if wall else MAX_SCALE
-	# A capped wall preview must not shrink the floor setting on zoom-in.
-	if steps >= 0.0 and aim_scale >= limit:
-		update_aim(screen)
-		return true
-	var base := minf(aim_scale,limit) if steps < 0.0 else aim_scale
-	aim_scale = clampf(base*pow(SCALE_STEP,clampf(steps,-4.0,4.0)),MIN_SCALE,limit)
+	if not screen.is_finite() or not view.hud.hit(screen).is_empty() or not adjust_scale(steps):return false
 	update_aim(screen)
 	return true
 
@@ -172,7 +172,33 @@ func _clear_rejection() -> void:
 	_preview.queue_redraw()
 
 
+func route_size_control(event:InputEvent)->bool:
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT:
+		if event is InputEventKey and event.pressed:_size_press=""
+		return false
+	var hit:String=view.hud.portal_size_hit(event.position)
+	if event.pressed:
+		_size_press=hit
+		return not hit.is_empty()
+	if _size_press.is_empty():return false
+	var pressed:=_size_press
+	_size_press=""
+	if not event.canceled and pressed==hit and _aim_active():
+		if pressed=="PORTAL_SIZE_DEC":adjust_scale(-1.)
+		elif pressed=="PORTAL_SIZE_INC":adjust_scale(1.)
+		update_aim(event.position)
+	return true
+
 func update_aim(screen: Vector2) -> void:
+	if not _aim_active():
+		_last_world_aim=Vector2.INF
+		_last_aim_location=""
+		_size_press=""
+	elif not view.hud.portal_size_hit(screen).is_empty() and _last_world_aim.is_finite() and _last_aim_location==view.actor.location_id:
+		screen=view.get_viewport().get_canvas_transform()*_last_world_aim
+	elif screen.is_finite() and view.get_viewport_rect().has_point(screen) and view.hud.hit(screen).is_empty():
+		_last_world_aim=view.get_viewport().get_canvas_transform().affine_inverse()*screen
+		_last_aim_location=view.actor.location_id
 	var candidate := _candidate(screen)
 	if _rejected_slot>=0 and (candidate.is_empty() or screen.distance_to(_reject_at)>12.0 or candidate.slots[_rejected_slot]):
 		_clear_rejection()
@@ -184,22 +210,36 @@ func update_aim(screen: Vector2) -> void:
 	_preview.queue_redraw()
 
 
-func _cliff_ink_at(point:Vector2)->bool:
-	if not WallSurface.ART_RECT.has_point(point) or not is_instance_valid(view.actor) or view.actor.location_id!=WallSurface.LOCATION:return false
-	if not is_instance_valid(view.portal_cliff_visual) or not view.portal_cliff_visual.is_visible_in_tree() or view.portal_cliff_visual.texture==null:return false
-	if _cliff_ink==null:
-		_cliff_ink=view.portal_cliff_visual.texture.get_image()
-		if _cliff_ink!=null and _cliff_ink.is_compressed():_cliff_ink.decompress()
-	if _cliff_ink==null or _cliff_ink.is_empty():return false
-	var uv:Vector2=(point-WallSurface.ART_RECT.position)/WallSurface.ART_RECT.size
-	var pix:=Vector2i((uv*Vector2(_cliff_ink.get_size())).floor())
-	return _cliff_ink.get_pixelv(pix).a>.50
+func wall_surface_at(point:Vector2)->Dictionary:
+	if not is_instance_valid(view.actor):return {}
+	return WallSurface.at(view.actor.location_id,point)
+
+# A visible face alone is insufficient: the real original solid bank
+# must still exist behind the mouth, and its normal exit be supported.
+func _surface_live(surface:Dictionary,x:float)->bool:
+	var edge:=WallSurface.physical_edge(surface,x)
+	if not edge.is_finite():return false
+	var probe:=edge-Vector2(0.,8.)
+	return view._walls.any(func(row):return row.get("bounds",Rect2()).has_point(probe) and float(row.get("height",0.))>=1.)
 
 func _wall_at(point:Vector2)->bool:
-	if not WallSurface.visible_face_contains(point) or not _cliff_ink_at(point):return false
-	# The click is meaningful only on the present real high wall, not
-	# anywhere inside an old hard-coded rectangle in an unrelated room.
-	return view._walls.any(func(row):return row.get("portal_wall_high",false) and row.bounds==WallSurface.MAIN_BOUNDS and float(row.height)>=WallSurface.HEIGHT)
+	var surface:=wall_surface_at(point)
+	return not surface.is_empty() and WallSurface.face_contains(surface,point) and _surface_live(surface,point.x)
+
+func wall_mouth_id(point:Vector3,art:Vector3,size:float)->String:
+	var location:String=view._entity_location(_planar(point))
+	var id:=WallSurface.id_for(location,art,point,size)
+	return id if not id.is_empty() and _surface_live(WallSurface.by_id(id),art.x) else ""
+
+func _floor_aperture_supported(body:Body,point:Vector2,height:float,size:float,require_dry:=false)->bool:
+	# The whole rim must be on its actual support, regardless of scale.
+	# Shallow water may meet a normally placed rim; a dry center and the
+	# separate current law still decide whether the portal takes in water.
+	for i in 16:
+		var edge:=point+Vector2.from_angle(i*TAU/16.)*FLOOR_MOUTH_RADII*size
+		if not body.motion._has_support(edge,height,view._decks,true) or not body.fits_walls_at(edge,height,2.) or (require_dry and not body._is_dry(edge,height)):
+			return false
+	return true
 
 func _candidate(screen: Vector2) -> Dictionary:
 	if not _aim_active() or not screen.is_finite() \
@@ -209,31 +249,34 @@ func _candidate(screen: Vector2) -> Dictionary:
 	if not _eligible(body):
 		return {}
 	var cursor := view.get_viewport().get_canvas_transform().affine_inverse() * screen
-	var wall := _wall_at(cursor)
-	# The side shoulders are visible solid rock, not a floating floor.
-	# In particular, a stationary pointer during camera re-framing
-	# must not draw an invalid floor ellipse over the painted wall.
-	if not wall and _cliff_ink_at(cursor):return {}
-	var height := 0.0 if wall else body.motion.elevation
-	var point := _planar(CLIFF_ARRIVAL) if wall else cursor + Vector2(0,height)
-	var size := minf(aim_scale,WALL_MAX_SCALE) if wall else aim_scale
-	var art := CLIFF_FOOT if wall else Vector3(point.x,point.y,height)
-	var valid: bool = point.distance_to(body.position) >= MOUTH*size + body.foot_radius() \
-		and view._can_drop_at(body,point,height,view.get_viewport_rect().size.length()/view.cam.zoom.x) and _arrival_safe(body,point,height) \
-		and view.route.locations.has(body.location_id) and view._entity_location(point)==body.location_id
-	if valid and wall:valid=WallSurface.aperture_fits(size)
-	if valid and not wall and size>1.0:
-		# Larger rings cannot overhang a bank or put half their opening in water.
-		for offset: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-			var edge := point+offset*FLOOR_MOUTH_RADII*size
-			if not body.motion._has_support(edge,height,view._decks,true) or not body._is_dry(edge,height) \
-					or not body.fits_walls_at(edge,height,2.0):
-				valid = false
-				break
-	var candidate := {"art":art,"point":Vector3(point.x,point.y,height),"wall":wall,"size":size}
-	var slots := [valid and _has_spacing(candidate,0),valid and _has_spacing(candidate,1)]
-	candidate["slots"] = slots
-	candidate["valid"] = slots[0] or slots[1]
+	var surface:=wall_surface_at(cursor)
+	var wall:=not surface.is_empty()
+	var height:=0. if wall else body.motion.elevation
+	var size:=aim_scale
+	var art:=Vector3(cursor.x,cursor.y+height,height)
+	var point:=Vector2(art.x,art.y)
+	var geometry_ok:=true
+	if wall:
+		art=WallSurface.anchor(surface,cursor.x)
+		var arrived:=WallSurface.arrival(surface,cursor.x)
+		# A click on a blocked painted part still gets a red outline, but
+		# never a clamped, auto-shrunken or magically redirected shot.
+		if not art.is_finite() or not arrived.is_finite():
+			art=Vector3(cursor.x,cursor.y+PortalOptics.WALL_HEIGHT*size*.5,0.)
+			point=cursor
+			geometry_ok=false
+		else:
+			point=_planar(arrived)
+			geometry_ok=WallSurface.face_contains(surface,cursor) and _surface_live(surface,art.x) and WallSurface.aperture_fits(surface,art,size)
+	var valid:bool=geometry_ok and point.distance_to(body.position)>=MOUTH*size+body.foot_radius() \
+			and view._can_drop_at(body,point,height,view.get_viewport_rect().size.length()/view.cam.zoom.x) and _arrival_safe(body,point,height) \
+			and view.route.locations.has(body.location_id) and view._entity_location(point)==body.location_id
+	if valid and not wall:valid=_floor_aperture_supported(body,point,height,size)
+	var candidate:Dictionary={"art":art,"point":Vector3(point.x,point.y,height),"wall":wall,"size":size,"surface":surface.get("id",""),"geometry_ok":geometry_ok}
+	if wall:candidate["cursor"]=cursor
+	var slots:=[valid and _has_spacing(candidate,0),valid and _has_spacing(candidate,1)]
+	candidate["slots"]=slots
+	candidate["valid"]=slots[0] or slots[1]
 	return candidate
 
 
@@ -260,7 +303,15 @@ func _draw_preview() -> void:
 		return
 	var radius := PortalOptics.aperture_size(_aim.wall,_aim.size)*.5*.953
 	var center := _preview.to_local(PortalOptics.aperture_center(_aim.art,_aim.wall,_aim.size))
-	var color := Color("#e6d8ff") if _aim.valid else Color("#ffa0a1")
+	var color := Color("#bafbe2") if _aim.valid else Color("#ff8e9e")
+	if _aim.wall:
+		var surface:=WallSurface.by_id(_aim.get("surface",""))
+		if not surface.is_empty():
+			var outline:=PackedVector2Array()
+			for p:Vector2 in surface.face:outline.append(_preview.to_local(p))
+			outline.append(outline[0])
+			_preview.draw_polyline(outline,Color("#241b36",.75),3.0,true)
+			_preview.draw_polyline(outline,Color("#a8e8f7",.88) if _aim.valid else Color("#ff8e9e",.92),1.6,true)
 	# One color can be blocked while the other still fits. Mark the rejected
 	# shot at the reticle without hiding the valid alternative underneath.
 	if _rejected_slot>=0:
@@ -289,8 +340,12 @@ func _draw_preview() -> void:
 				_preview.draw_circle(dot,3.8,Color("#302652a0"),true,-1.0,true)
 				_preview.draw_circle(dot,2.7,PortalOptics.COLORS[slot],true,-1.0,true)
 	else:
+		var marker:Vector2=center
+		if _aim.wall:
+			var surface:=WallSurface.by_id(_aim.get("surface",""))
+			if not surface.is_empty() and _aim.has("cursor"):marker=_preview.to_local(_aim.cursor)
 		for arm: Vector2 in [Vector2(4,4),Vector2(-4,4)]:
-			_preview.draw_line(center-arm,center+arm,Color(color,.82),1.5,true)
+			_preview.draw_line(marker-arm,marker+arm,Color(color,.92),1.9,true)
 
 
 func place_at_screen(screen: Vector2, which: int) -> bool:
@@ -312,9 +367,7 @@ func place_ground_corruption(source:Dictionary,point:Vector2,which:int,requested
 	var height:float=source.height
 	var size:=clampf(requested_size if is_finite(requested_size) else aim_scale,MIN_SCALE,MAX_SCALE)
 	if point.distance_to(Vector2(source.point))<MOUTH*size+8. or not view.rift.ground_drop_safe(source,point,height):return false
-	for offset:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-		var edge:=point+offset*FLOOR_MOUTH_RADII*size
-		if not view.actor.motion._has_support(edge,height,view._decks,true) or not view.actor._is_dry(edge,height) or not view.actor.fits_walls_at(edge,height,2.):return false
+	if not _floor_aperture_supported(view.actor,point,height,size,true):return false
 	var candidate:Dictionary={"art":Vector3(point.x,point.y,height),"point":Vector3(point.x,point.y,height),"wall":false,"size":size}
 	return _has_spacing(candidate,which) and _commit_candidate(candidate,which)
 
@@ -332,9 +385,7 @@ func place_under_corruption(source:Dictionary,body:Body,which:int)->bool:
 	var base_size:float=body.get_parameter("size")
 	if not body.valid_precise_size(base_size) or not is_equal_approx(body._active_body_size(base_size),body.body_size):return false
 	if not _arrival_safe(body,point,height) or not _arrival_safe(body,_planar(_points[other]),_points[other].z,1.,0.,body.location_id,true):return false
-	for offset:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-		var edge:=point+offset*FLOOR_MOUTH_RADII*size
-		if not body.motion._has_support(edge,height,view._decks,true) or not body._is_dry(edge,height) or not body.fits_walls_at(edge,height,2.):return false
+	if not _floor_aperture_supported(body,point,height,size,true):return false
 	var at:=Vector3(point.x,point.y,height)
 	var candidate:Dictionary={"art":at,"point":at,"wall":false,"size":size}
 	if not _has_spacing(candidate,which):return false
@@ -402,7 +453,7 @@ func tick(delta: float) -> void:
 		if latched:
 			latched = false
 			for slot in 2:
-				if point.distance_to(_planar(_points[slot])) <= MOUTH*_sizes[slot]+8.0:
+				if ((point-_planar(_points[slot]))/(_entry_radii(slot)+Vector2.ONE*8.)).length_squared()<=1.:
 					latched = true
 		elif not prior.is_empty() and _step_through(body,prior["point"],prior["height"]):
 			latched = true
@@ -420,9 +471,10 @@ func _step_through(body: Body, previous: Vector2, previous_height: float) -> boo
 		if absf(body.motion.elevation-start.z) > 2.0 or absf(previous_height-start.z) > 2.0:
 			continue
 		var mouth := _planar(start)
-		var radius := MOUTH*_sizes[slot]
-		if previous.distance_to(mouth) <= radius \
-				or Geometry2D.get_closest_point_to_segment(mouth,previous,point).distance_to(mouth) > radius:
+		var radii:=_entry_radii(slot)
+		var before:Vector2=(previous-mouth)/radii
+		var after:Vector2=(point-mouth)/radii
+		if before.length_squared()<=1. or Geometry2D.get_closest_point_to_segment(Vector2.ZERO,before,after).length_squared()>1.:
 			continue
 		var end := _points[1-slot]
 		var exit := _planar(end)
@@ -470,17 +522,38 @@ func _arrival_size(body: Body, slot: int) -> float:
 	return target
 
 
+func _entry_radii(slot:int)->Vector2:
+	return (Vector2.ONE*MOUTH if _wall_ends[slot] else FLOOR_ENTRY_RADII)*_sizes[slot]
+
+func inlet_radius(slot:int,direction:Vector2)->float:
+	var radii:=_entry_radii(slot)
+	return minf(radii.x,radii.y) if direction.is_zero_approx() else 1./(direction.normalized()/radii).length()
+
 func _aperture_fits(body: Body, slot: int, relative_size: float,head:=-1.) -> bool:
-	if body.foot_radius()*relative_size > MOUTH*_sizes[slot]*FIT_GRACE:
-		return false
-	return not _wall_ends[slot] or (body.body_height()*relative_size if head<0. else head) <= PortalOptics.WALL_HEIGHT*.78*_sizes[slot]*FIT_GRACE
+	if body.foot_radius()*relative_size > MOUTH*_sizes[slot]*FIT_GRACE:return false
+	if not _wall_ends[slot]:return true
+	# The art layer intentionally projects a human body much taller than
+	# its ground-plane collision cylinder. A vertical door must match the
+	# apparent standing body, not the small foot collider alone.
+	var nominal:=body.body_height()*relative_size
+	var art:Sprite2D=view._visual_for_target(body.entity_id,body)
+	if body.record.category=="player":
+		nominal=228.*body.body_size*relative_size
+		if head>=0.:nominal*=clampf(head/maxf(.01,Body.BODY_HEIGHT*body.body_size*relative_size),0.,1.)
+		elif body.body_height()<Body.BODY_HEIGHT*body.body_size:nominal*=body.visual_squeeze_ratio(body.body_size)
+	elif is_instance_valid(art) and "visual_height" in art:
+		nominal=float(art.visual_height)*body.body_size*relative_size
+	elif is_instance_valid(art) and art.texture!=null:
+		var bounds:Rect2=preload("res://scripts/meadows/meadow_ability_sockets.gd").visible_bounds(art)
+		nominal=maxf(nominal,bounds.size.y*absf(art.global_scale.y)*relative_size)
+	return nominal<=PortalOptics.WALL_HEIGHT*.95*_sizes[slot]*FIT_GRACE
 
 
 func _apply_transfer_size(body: Body, target: float) -> void:
 	if not is_equal_approx(float(body.get_parameter("size")),target):
 		body.apply_precise_size(target)
 	if body == view.actor:
-		view.moon.body_visual_size = target
+		view.moon.body_visual_size = body.body_size
 
 
 func _begin_route(body: Body, safe_entry: Vector2, height: float, slot: int,rift_open:=false) -> void:

@@ -1794,21 +1794,27 @@ func _update_camera() -> void:
 			cam.position.y = _camera_axis(target_y,half,CAMERA_ART.position.y,CAMERA_ART.end.y)
 		_frame_nearby_wall_aperture()
 
-# A full-height opening at the upper bank must not disappear behind
-# the top-left HUD. Frame it only after an actual wall portal exists,
-# and only while the normal player camera remains near its safe exit.
+# Frame a real nearby opening if its actual height would put it behind
+# the resource HUD. No mountain-specific anchor or fabricated surface.
 func _frame_nearby_wall_aperture()->void:
-	if not is_instance_valid(utility_artifacts) or not is_instance_valid(actor) or actor.location_id!=PortalWallSurface.LOCATION:return
+	if not is_instance_valid(utility_artifacts) or not is_instance_valid(actor):return
 	var p:=utility_artifacts.portals
-	if not is_instance_valid(p) or not p._wall_ends.any(func(value):return value):return
+	if not is_instance_valid(p):return
 	var focus:=camera_subject()
-	if not is_instance_valid(focus) or focus.location_id!=PortalWallSurface.LOCATION:return
-	var d:=focus.position.distance_to(Vector2(PortalWallSurface.ARRIVAL.x,PortalWallSurface.ARRIVAL.y))
+	if not is_instance_valid(focus):return
+	var chosen:=-1
+	var d:=370.
+	for i in 2:
+		if not p._wall_ends[i] or p.endpoint_location(i)!=focus.location_id:continue
+		var candidate:float=focus.position.distance_to(Vector2(p._points[i].x,p._points[i].y))
+		if candidate<d:d=candidate;chosen=i
+	if chosen<0:return
 	var weight:=1.-smoothstep(165.,370.,d)
 	if weight<=0.:return
+	var at:Vector3=p._art_points[chosen]
 	var half:=get_viewport_rect().size/(2.*cam.zoom)
-	var target_x:=clampf(PortalWallSurface.FOOT.x,focus.position.x+CAMERA_SIDE_MARGIN-half.x,focus.position.x-CAMERA_SIDE_MARGIN+half.x)
-	var top:=PortalWallSurface.FACE.position.y-14.
+	var target_x:=clampf(at.x,focus.position.x+CAMERA_SIDE_MARGIN-half.x,focus.position.x-CAMERA_SIDE_MARGIN+half.x)
+	var top:float=at.y-at.z-p.PortalOptics.WALL_HEIGHT*p._sizes[chosen]-14.
 	var target_y:=maxf(top+half.y,focus.position.y+CAMERA_FOOT_MARGIN-half.y)
 	cam.position.x=_camera_axis(lerpf(cam.position.x,target_x,weight),half.x,CAMERA_ART.position.x,CAMERA_ART.end.x)
 	cam.position.y=_camera_axis(lerpf(cam.position.y,minf(cam.position.y,target_y),weight),half.y,CAMERA_ART.position.y,CAMERA_ART.end.y)
@@ -3239,6 +3245,9 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and not event.echo and _event_key(event) == KEY_ESCAPE:
 			hud.cancel_catalog_press()
 			hud.catalog_open = false
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(utility_artifacts) and utility_artifacts.portals.route_size_control(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _route_consume_offer(event):

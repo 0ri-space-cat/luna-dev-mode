@@ -62,25 +62,26 @@ func _test() -> void:
 	assert(portals._preview.visible and portals._aim.valid and portals._aim.size==1.)
 	assert(not portals._aim.wall)
 	var spell: int = world.magic.selected
-	for i in 7:
+	for i in 12:
 		_button(world,small,MOUSE_BUTTON_WHEEL_DOWN)
 	assert(is_equal_approx(portals.aim_scale,Pair.MIN_SCALE) and world.magic.selected==spell)
 	assert(is_equal_approx(portals._aim.size,Pair.MIN_SCALE))
+	portals.aim_scale=Pair.SUGGESTED_SMALL_SCALE
 	_button(world,small,MOUSE_BUTTON_LEFT)
-	assert(portals.pair_mask()==1 and is_equal_approx(portals._sizes[0],Pair.MIN_SCALE))
+	assert(portals.pair_mask()==1 and is_equal_approx(portals._sizes[0],Pair.SUGGESTED_SMALL_SCALE))
 	for i in 10:
 		_button(world,large,MOUSE_BUTTON_WHEEL_UP)
 	assert(is_equal_approx(portals.aim_scale,Pair.MAX_SCALE))
 	await _capture("01 — Маленький вход и предпросмотр большого выхода")
 	_button(world,large,MOUSE_BUTTON_RIGHT)
 	assert(portals.pair_mask()==3 and is_equal_approx(portals._sizes[1],Pair.MAX_SCALE))
-	assert(is_equal_approx(portals._optics[1]._glass.size.x/portals._optics[0]._glass.size.x,Pair.MAX_SCALE/Pair.MIN_SCALE))
+	assert(is_equal_approx(portals._optics[1]._glass.size.x/portals._optics[0]._glass.size.x,Pair.MAX_SCALE/Pair.SUGGESTED_SMALL_SCALE))
 	assert(not portals._aperture_fits(actor,0,1.0))
 	assert(not portals._aperture_fits(fox,0,1.0))
 	# The body is a little wider than the strict physics radius, but the
 	# grace band still admits it and scales it at the far end.
 	assert(fox.set_parameter("size",.85))
-	assert(fox.foot_radius()>Pair.MOUTH*Pair.MIN_SCALE)
+	assert(fox.foot_radius()>Pair.MOUTH*Pair.SUGGESTED_SMALL_SCALE)
 	assert(portals._aperture_fits(fox,0,1.0))
 	assert(fox.set_parameter("size",1.0))
 	_at(fox,start)
@@ -101,7 +102,7 @@ func _test() -> void:
 		await physics_frame
 		if crossed[0]>0: break
 	assert(crossed[0]==1 and fox.position.distance_to(large)<15.)
-	assert(is_equal_approx(float(fox.get_parameter("size")),.5*Pair.MAX_SCALE/Pair.MIN_SCALE))
+	assert(is_equal_approx(float(fox.get_parameter("size")),.5*Pair.MAX_SCALE/Pair.SUGGESTED_SMALL_SCALE))
 	_pointer(world,Vector2(4,4))
 	await _ticks(2)
 	await _capture("02 — Лисичка выросла на выходе")
@@ -116,14 +117,15 @@ func _test() -> void:
 	assert(is_equal_approx(float(fox.get_parameter("size")),.5))
 	portals.clear_pair()
 	_at(fox,Vector2(806,385))
-	_at(actor,Vector2(602,228))
+	_at(actor,Vector2(430,300))
 	await _ticks(3)
-	var wall := Vector2(676,96)
+	var wall := Vector2(420,110)
+	portals.aim_scale=.60
 	var pan := InputEventPanGesture.new()
 	pan.position = world.get_viewport().get_canvas_transform()*wall
 	pan.delta = Vector2(0,5.)
 	world._input(pan)
-	assert(portals._aim.wall and portals._aim.valid and portals._aim.size<Pair.WALL_MAX_SCALE)
+	assert(portals._aim.wall and portals._aim.valid and portals._aim.size<Pair.WALL_MAX_SCALE,str([portals._aim,pan.position,world.hud.hit(pan.position)]))
 	await _capture("03 — Вертикальный предпросмотр на скале")
 	var wall_size: float = portals._aim.size
 	_button(world,wall,MOUSE_BUTTON_LEFT)

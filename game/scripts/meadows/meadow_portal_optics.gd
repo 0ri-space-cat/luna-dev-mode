@@ -4,7 +4,7 @@ const APERTURE = preload("res://assets/meadows_slice/fx/meadow_portal_aperture.g
 const PLATE = preload("res://assets/meadows_slice/world/meadow.webp")
 const LAKE_PLATE=preload("res://assets/meadows_slice/world/duplication_lake.webp")
 const LakeGeometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
-const FLOOR_WIDTH := 94.0
+const FLOOR_WIDTH := 108.0
 const FLOOR_HEIGHT := 45.0
 const FLOOR_INNER_RADII := Vector2(FLOOR_WIDTH,FLOOR_HEIGHT)*.5*.918
 const SKY_RECT := Rect2(1038,0,180,49)
@@ -26,7 +26,6 @@ var _meadow_sky:=AtlasTexture.new()
 var _cave_roof:=AtlasTexture.new()
 var _authored_sky:=AtlasTexture.new()
 var _plate := Sprite2D.new()
-var _cliff:=Sprite2D.new()
 var _actors: Dictionary = {}
 
 
@@ -53,9 +52,6 @@ func _ready() -> void:
 	_plate.centered = false
 	_plate.z_index = -20
 	_world.add_child(_plate)
-	WallSurface.setup_art(_cliff)
-	_world.add_child(_cliff)
-	_cliff.hide()
 	_ink.shader = APERTURE
 	_ink.set_shader_parameter(&"destination", _view.get_texture())
 	_glass.material = _ink
@@ -121,10 +117,6 @@ func _update_destination(world: Node, to: Vector3, wall: bool, size: float) -> v
 		_sky.scale=Vector2(VIEW_SIZE)/_sky.texture.get_size()
 	_sky.visible = not wall
 	_plate.visible = wall
-	_cliff.visible=wall and location==WallSurface.LOCATION and is_instance_valid(world.portal_cliff_visual)
-	if _cliff.visible:
-		_cliff.material=world.portal_cliff_visual.material
-		_cliff.modulate=world.portal_cliff_visual.modulate
 	if wall:
 		center = center.clamp(VIEW_CLAMP_RECT.position + padding,VIEW_CLAMP_RECT.end - padding)
 	else:

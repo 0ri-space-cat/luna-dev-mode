@@ -82,14 +82,15 @@ func _inlet(slot:int)->Dictionary:
 			sample=(center-heading*minf(8.,radius*.5)).clamp(inner.position,inner.end)
 		var approach:=center-sample
 		var gap:=approach.length()
-		if gap>=radius or world._entity_location(sample)!=scope or world.ice_support.frozen_at(sample):continue
+		var effective_radius:float=pair.inlet_radius(slot,approach)
+		if gap>=effective_radius or world._entity_location(sample)!=scope or world.ice_support.frozen_at(sample):continue
 		var alignment:=1.0 if gap<.02 else approach.normalized().dot(heading)
 		if alignment<=.2:continue
 		var intake_height:=minf(volume.surface-.01,p.z+2.)
 		if not _clear_line(Vector3(sample.x,sample.y,intake_height),Vector3(p.x,p.y,p.z+.05)):continue
 		# Bounded fraction of a real current; strength is zero at the edge,
 		# never a duplicate full-water volume.
-		var strength:=minf(MAX_FLOW_SPEED,volume.flow.length()*(1.0-gap/radius)*alignment)
+		var strength:=minf(MAX_FLOW_SPEED,volume.flow.length()*(1.0-gap/effective_radius)*alignment)
 		if strength<.5 or strength<=float(best.get("strength",0.0)):continue
 		best={"sample":sample,"intake_height":intake_height,"heading":heading,"strength":strength}
 	return best

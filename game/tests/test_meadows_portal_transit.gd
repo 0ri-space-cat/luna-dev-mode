@@ -1,5 +1,6 @@
 extends SceneTree
 const Entry = preload("res://scenes/meadows/interface_demo.tscn")
+const Surface=preload("res://scripts/meadows/meadow_portal_wall_surface.gd")
 const Pair = preload("res://scripts/meadows/meadow_portal_pair.gd")
 const Ecology = preload("res://scripts/meadows/meadow_antimemetic.gd")
 
@@ -204,12 +205,16 @@ func _test() -> void:
 	# Validated wall target and walkable arrival at the foot of the falls.
 	_at(world,Vector2(674,260))
 	await _ticks(3)
-	_click(world,Vector2(676,96))
-	assert(portals._wall_ends[0] and portals._points[0]==Pair.CLIFF_ARRIVAL,str(portals._points))
-	_click(world,Vector2(609,282),MOUSE_BUTTON_RIGHT)
+	portals.aim_scale=.244
+	assert(actor.set_parameter("size",.5))
+	actor.apply_size_potion("SHRINK",18.)
+	var arrival:=Surface.arrival(Surface.by_id("FALLS_CENTRAL"),708.)
+	_click(world,Vector2(708,92))
+	assert(portals._wall_ends[0] and portals._points[0].is_equal_approx(arrival),str(portals._points))
+	_click(world,Vector2(650,270),MOUSE_BUTTON_RIGHT)
 	assert(portals.pair_mask()==3)
 	_at(world,Vector2(552,249))
-	world._fox.position = Vector2(618,289)
+	world._fox.position = Vector2(655,275)
 	world._fox.motion.reset_on_surface(world._fox.position,0.0)
 	await _ticks(4)
 	assert(portals._optics[0]._sky.visible and not portals._optics[0]._plate.visible)
@@ -218,7 +223,7 @@ func _test() -> void:
 	await _capture("08 — Разные виды из связанной пары")
 	world._fox.position = Vector2(800,380)
 	world._fox.motion.reset_on_surface(world._fox.position,0.0)
-	_at(world,Vector2(609,309))
+	_at(world,Vector2(650,277))
 	portals.reset_traveler_trace()
 	await _ticks(3)
 	assert(portals._optics[0]._actors.has(&"LUNA"),str([actor.position,actor.visible,portals._points]))
@@ -227,7 +232,7 @@ func _test() -> void:
 	portals.reset_traveler_trace()
 	await _ticks(2)
 	assert(not portals._optics[0]._actors.has(&"LUNA"))
-	await _approach(world,portals,Vector2(609,282))
+	await _approach(world,portals,Vector2(650,270))
 	await _ticks(27)
 	assert(art._split_surfaces == [false,true] and not art._entry_clip.visible)
 	assert(art._exit_clip.visible and art._exit_clip.size.x<art._sprite_size.x*.85)
@@ -236,7 +241,7 @@ func _test() -> void:
 	# The wall mouth now ejects the actual body instead of restoring it
 	# to a stationary pose at the old ground point. The exit remains
 	# within its local dry corridor, moving outward from the cliff.
-	assert(actor.visible and actor.position.y>Pair.CLIFF_ARRIVAL.y+2. and actor.position.distance_to(Vector2(Pair.CLIFF_ARRIVAL.x,Pair.CLIFF_ARRIVAL.y))<85.)
+	assert(actor.visible and actor.position.y>arrival.y+2. and actor.position.distance_to(Vector2(arrival.x,arrival.y))<85.)
 	print("MEADOWS PORTAL TRANSIT OK — synchronized masks, three alternating launches, steering exit, void, cliff pair")
 	world.queue_free()
 	await process_frame
