@@ -20,9 +20,10 @@ func key(code:Key,down:bool):
 func tap(code:Key):
 	key(code,true)
 	key(code,false)
-func aim(p:Vector2):
+func aim(p:Vector2,held:=false):
 	var event:=InputEventMouseMotion.new()
 	event.position=p
+	event.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	w.get_viewport().push_input(event,true)
 func button(p:Vector2,down:bool,which:=MOUSE_BUTTON_LEFT):
 	var event:=InputEventMouseButton.new()
@@ -145,7 +146,7 @@ func _test():
 	var endpoint:Vector2=w.fire.channel_fx.contact
 	var last:Vector2=w._magic_hold_pointer
 	# UI cannot redirect a held ray to an arbitrary world coordinate.
-	aim(w.hud.tool_center())
+	aim(w.hud.tool_center(),true)
 	await frames(3)
 	assert(w._magic_hold_pointer==last and w.fire.channel_active(),str([last,w._magic_hold_pointer]))
 	assert(w._history_checkpoint().is_empty() and not w.save_meadow_profile(),"channel must block transient snapshot")

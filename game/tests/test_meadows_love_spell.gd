@@ -22,9 +22,10 @@ func mouse(p:Vector2,down:bool):
 	var e:=InputEventMouseButton.new()
 	e.button_index=MOUSE_BUTTON_LEFT;e.position=p;e.pressed=down
 	w.get_viewport().push_input(e,true)
-func aim(p:Vector2):
+func aim(p:Vector2,held:=false):
 	var e:=InputEventMouseMotion.new()
 	e.position=p
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	w.get_viewport().push_input(e,true)
 func screen(p:Vector2)->Vector2:return w.get_viewport().get_canvas_transform()*p
 func place(b:Node,p:Vector2):
@@ -184,9 +185,9 @@ func _test():
 	var axis:Vector2=w.fire._channel_visual_axis
 	assert((c._held_art_visual_end-c.start).normalized().dot(axis)>.995)
 	var cursor_near:=screen(c.start+axis*16.)
-	aim(cursor_near);await frames(ceili(.12*hz))
+	aim(cursor_near,true);await frames(ceili(.12*hz))
 	var near_length:float=w.fire.channel_fx._held_straight_endpoint(c.start,Ray.project(w.fire._channel_ray_destination),Ray.project(w.fire._channel_ray_origin),w.fire._channel_visual_axis).distance_to(c.start)
-	aim(screen(c.start+w.fire._channel_visual_axis*180.));await frames(ceili(.12*hz))
+	aim(screen(c.start+w.fire._channel_visual_axis*180.),true);await frames(ceili(.12*hz))
 	var far_length:float=w.fire.channel_fx._held_straight_endpoint(c.start,Ray.project(w.fire._channel_ray_destination),Ray.project(w.fire._channel_ray_origin),w.fire._channel_visual_axis).distance_to(c.start)
 	assert(absf(near_length-w.fire.CHANNEL_REACH)<.5 and absf(far_length-w.fire.CHANNEL_REACH)<.5,str([near_length,far_length]))
 	await snap("05-rainbow-channel")

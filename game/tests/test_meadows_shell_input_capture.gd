@@ -126,6 +126,38 @@ func _test():
 	assert(not w.fire.channel_active() and w._magic_source==0,"Mouse release outside frame leaked")
 	key(KEY_SHIFT,false)
 	stopped("pointer outside")
+	# A native motion with no left button is proof that its release was
+	# lost. This must also work inside the game, without leaving the frame.
+	await start_channel(true)
+	var p:=spell_point()
+	aim(p+Vector2(12,0),true)
+	await frames(2)
+	assert(w.fire.channel_active(),"Valid held tracking must continue")
+	await proof("04-pointer-held")
+	var count:int=w.fire.releases
+	var before:float=w.mana
+	aim(p+Vector2(12,0),false)
+	await frames(3)
+	print("MISSING RELEASE channel=",w.fire.channel_active()," source=",w._magic_source," mana=",w.mana," before=",before)
+	assert(not w.fire.channel_active() and w._magic_source==0 and w._magic_shift,"Lost pointer release inside game must cease channel but not Shift")
+	assert(w.mana>=before-.01 and w.fire.releases==count)
+	await proof("05-pointer-recovered")
+	key(KEY_SHIFT,false)
+	await ready_cast()
+	count=w.fire.releases
+	key(KEY_SHIFT,true)
+	mouse(spell_point(),true)
+	assert(w._magic_source==1 and w.fire.clock>=0.)
+	aim(spell_point()+Vector2(10,0),false)
+	await frames(ceili(.65*hz))
+	assert(w._magic_source==0 and w.fire.releases==count and w.fire.clock<0. and w.mana>=99.99,"Lost release during windup must cancel without firing")
+	key(KEY_SHIFT,false)
+	await start_channel(false)
+	aim(spell_point()+Vector2(18,0),false)
+	await frames(3)
+	assert(w.fire.channel_active() and w._magic_source==2,"Mouse motion cannot cancel keyboard cast")
+	key(KEY_Q,false);key(KEY_SHIFT,false)
+	stopped("keyboard remains independent")
 	# Normal short/held action remains possible and canceling never consumes
 	# more mana than the already-completed portion of the channel.
 	await start_channel(true)

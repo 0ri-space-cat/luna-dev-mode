@@ -16,9 +16,10 @@ func key(code:Key,down:bool):
 	e.physical_keycode=code
 	e.pressed=down
 	root.push_input(e,true)
-func aim(point:Vector2):
+func aim(point:Vector2,held:=false):
 	var e:=InputEventMouseMotion.new()
 	e.position=point
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	root.push_input(e,true)
 func click(point:Vector2,down:bool):
 	var e:=InputEventMouseButton.new()
@@ -112,7 +113,7 @@ func _test():
 	print("BOLT SOURCE QA ",[c.start,c.contact,c._held_art_visual_end,c._held_art_sprite.scale,c._held_art_sprite.rotation,c.held_art_frame])
 	var before:Vector2=c._held_art_clip_direction
 	cursor=screen(a.position+Vector2(-180,0))
-	aim(cursor)
+	aim(cursor,true)
 	await frames(.16)
 	assert(c._held_art_sprite.visible and c._held_art_clip_direction.dot(before)<-.9)
 	check_arc(c)

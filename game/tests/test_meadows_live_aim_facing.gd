@@ -24,7 +24,7 @@ func _test():
 		place(a,start);place(fox,start+bearing*135.)
 		await frames(1)
 		cursor=w._hack_pick_rect(fox).get_center()
-		mouse(cursor)
+		mouse(cursor,true)
 		await frames(ceili(.10*hz))
 		assert(w.fire.channel_active() and w.fire.releases==count)
 		var facing:StringName=w.fire._cast_facing

@@ -16,9 +16,10 @@ func key(code:Key,down:bool):
 	e.physical_keycode=code
 	e.pressed=down
 	root.push_input(e,true)
-func aim(point:Vector2):
+func aim(point:Vector2,held:=false):
 	var e:=InputEventMouseMotion.new()
 	e.position=point
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	root.push_input(e,true)
 func click(point:Vector2,down:bool):
 	var e:=InputEventMouseButton.new()
@@ -180,17 +181,17 @@ func _test():
 			await snap("03-full-cel-%d"%frame)
 	assert(phases.size()==4,str(phases))
 	var near:Vector2=c.start+c.lane*18.
-	aim(screen(near))
+	aim(screen(near),true)
 	await frames(.10)
 	var near_length:float=c.start.distance_to(c._ice_storm_visual_end)
 	check_storm(c)
 	await snap("04-near")
-	aim(screen(c.start+c.lane*150.))
+	aim(screen(c.start+c.lane*150.),true)
 	await frames(.10)
 	assert(absf(c.start.distance_to(c._ice_storm_visual_end)-near_length)<.5)
 	check_storm(c)
 	await snap("05-far")
-	aim(screen(a.position+Vector2(-150,-120)))
+	aim(screen(a.position+Vector2(-150,-120)),true)
 	await frames(.15)
 	check_storm(c)
 	assert(c.lane.x<-.5)

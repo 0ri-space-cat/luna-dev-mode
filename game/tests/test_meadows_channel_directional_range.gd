@@ -16,9 +16,10 @@ func key(code:Key,down:bool):
 	e.pressed=down
 	w.get_viewport().push_input(e,true)
 func screen(p:Vector2)->Vector2:return w.get_viewport().get_canvas_transform()*p
-func aim(p:Vector2):
+func aim(p:Vector2,held:=false):
 	var e:=InputEventMouseMotion.new()
 	e.position=screen(p)
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	w.get_viewport().push_input(e,true)
 func mouse(p:Vector2,down:bool):
 	var e:=InputEventMouseButton.new()
@@ -77,13 +78,13 @@ func _test():
 		assert(w.fire.channel_active())
 		var muzzle:Vector2=w.fire.channel_fx.start
 		var near:=muzzle+Vector2(18,0)
-		aim(near)
+		aim(near,true)
 		await frames(ceili(.12*hz))
 		var near_len:=projected_range()
 		var near_axis:Vector2=w.fire._channel_visual_axis
 		check_straight(spell)
 		var far:Vector2=w.fire.channel_fx.start+near_axis*140.
-		aim(far)
+		aim(far,true)
 		await frames(ceili(.12*hz))
 		var far_len:=projected_range()
 		check_straight(spell)
@@ -91,7 +92,7 @@ func _test():
 		# This reproduces the reported pointer below Luna, with the
 		# old SW pose whose drawn rod pointed almost straight left.
 		var down:Vector2=a.position+Vector2(-40,52)
-		aim(down)
+		aim(down,true)
 		await frames(ceili(.12*hz))
 		var facing:StringName=w.fire._cast_facing
 		var rod:Vector2=w.moon.cast_aim_geometry(facing,w.fire._cast_visual_slot).axis
@@ -118,12 +119,12 @@ func _test():
 		assert(not a.motion.grounded and w.fire.channel_active())
 		muzzle=w.fire.channel_fx.start
 		near=muzzle+Vector2(20,0)
-		aim(near)
+		aim(near,true)
 		await frames(2)
 		near_len=projected_range()
 		near_axis=w.fire._channel_visual_axis
 		far=w.fire.channel_fx.start+near_axis*140.
-		aim(far)
+		aim(far,true)
 		await frames(2)
 		far_len=projected_range()
 		assert(not a.motion.grounded and absf(near_len-w.fire.CHANNEL_REACH)<.5 and absf(far_len-w.fire.CHANNEL_REACH)<.5,str([spell,"air",near_len,far_len]))

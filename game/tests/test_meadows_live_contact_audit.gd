@@ -16,8 +16,9 @@ func push_key(code:Key,down:bool):
 	var event:=InputEventKey.new()
 	event.keycode=code;event.physical_keycode=code;event.pressed=down
 	w.get_viewport().push_input(event,true)
-func mouse(p:Vector2):
+func mouse(p:Vector2,held:=false):
 	var event:=InputEventMouseMotion.new();event.position=p
+	event.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	w.get_viewport().push_input(event,true)
 func button(p:Vector2,down:bool):
 	var event:=InputEventMouseButton.new()

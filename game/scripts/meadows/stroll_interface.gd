@@ -3062,6 +3062,11 @@ func _input(event: InputEvent) -> void:
 		bag_traveler.magic_held=false
 	if _magic_source==2 and event is InputEventKey and not event.pressed and _event_key(event)==Controls.TOOL:
 		_release_magic_gesture(event.is_canceled())
+	# A lost native release is also visible in the next motion's button
+	# mask, even entirely inside the game. Cancel without converting the
+	# windup into a short cast; keyboard-held magic is independent.
+	if _magic_source==1 and event is InputEventMouseMotion and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_end_magic_gesture(true)
 	if _magic_source==1 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		_release_magic_gesture(event.is_canceled())
 		get_viewport().set_input_as_handled()

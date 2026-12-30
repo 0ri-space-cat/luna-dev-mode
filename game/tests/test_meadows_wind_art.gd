@@ -16,9 +16,10 @@ func key(code:Key,down:bool):
 	e.physical_keycode=code
 	e.pressed=down
 	root.push_input(e,true)
-func aim(point:Vector2):
+func aim(point:Vector2,held:=false):
 	var e:=InputEventMouseMotion.new()
 	e.position=point
+	e.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
 	root.push_input(e,true)
 func click(point:Vector2,down:bool):
 	var e:=InputEventMouseButton.new()
@@ -167,7 +168,7 @@ func _test():
 	remove_wall(blocked)
 	await frames(.1)
 	cursor=world_screen(a.position+Vector2(-150,0))
-	aim(cursor)
+	aim(cursor,true)
 	await frames(.15)
 	assert(w.fire.channel_active() and w.fire.channel_fx._wind_sprite.visible and w.fire.channel_fx._wind_clip_direction.dot(previous_lane)<-.9)
 	check_sprite(w.fire.channel_fx,w.fire.channel_fx.contact,smoothstep(0.,.13,w.fire.channel_fx._channel_age))
