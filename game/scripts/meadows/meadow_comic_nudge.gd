@@ -3,11 +3,21 @@ extends RefCounted
 ## not when the pointer first goes down. It never works through a wall.
 const Body=preload("res://scripts/skeleton/entity_body_2d.gd")
 const Fauna=preload("res://scripts/skeleton/fauna_body_2d.gd")
+const Tools=preload("res://scripts/meadows/meadow_tool_showcase.gd")
+const Sockets=preload("res://scripts/meadows/meadow_ability_sockets.gd")
 const WINDUP:=.105
 const RECOVERY:=.30
 const NORMAL_PUSH_SPEED:=95.0
 const MAX_COMIC_SPEED:=1800.0
 const MAX_COMIC_LIFT:=250.0
+# Ground-plane equivalents of the actual strike cel, measured conservatively
+# from the planted foot to the hand / crescent at the east and west poses.
+# The wand art reaches 94..101 world px, the palm 70..72, tool fist 65..68.
+# The old 35 px foot-only reach did not even reach the visible hand.
+const WAND_REACH:=90.
+const PALM_REACH:=66.
+const TOOL_FIST_REACH:=63.
+const CONTACT_RADIUS:=8.
 var age:=-1.0
 var heading:=Vector2.RIGHT
 var caster:Body
@@ -24,7 +34,19 @@ func begin(world:Node,screen:Vector2)->bool:
 	if tool=="portal-gun":return false
 	var projected:Vector2=world.get_viewport().get_canvas_transform().affine_inverse()*screen
 	var addressed:Vector3=world.fire.point_for_click(projected)
-	heading=Vector2(addressed.x,addressed.y)-caster.position
+	# If the player deliberately points to a visible creature's drawn
+	# head/tail, aim its body plane instead of the projected screen point.
+	# This is only the initial direction, never a homing target.
+	var candidates:Array[Dictionary]=[]
+	for id:String in world.entities.list_ids():
+		var body:Body=world.entities.get_entity(id)
+		if not body is Fauna or not world._hack_body_visible(body) or body.get_world_location_id()!=caster.get_world_location_id():continue
+		var art:Sprite2D=world._visual_for_target(id)
+		if not is_instance_valid(art) or art.texture==null or not art.is_visible_in_tree():continue
+		var local:=art.get_global_transform_with_canvas().affine_inverse()*screen
+		if Sockets.visible_bounds(art).has_point(local) and art.is_pixel_opaque(local):candidates.append({"body":body,"art":art})
+	var pointed:Body=world._frontmost_painted_body(candidates,screen) if not candidates.is_empty() else null
+	heading=(pointed.position if is_instance_valid(pointed) else Vector2(addressed.x,addressed.y))-caster.position
 	if heading.length_squared()<.01:heading=world.moon.locomotion_heading()
 	if heading.length_squared()<.01:heading=Vector2.RIGHT
 	heading=heading.normalized()
@@ -49,7 +71,7 @@ func tick(world:Node,dt:float)->void:
 		cancel()
 		return
 	var facing:StringName=world.moon.DIRECTIONS[posmod(roundi(heading.angle()/(PI/4.0)),8)]
-	var mode:="wand" if tool=="wand" else ("palm" if tool.is_empty() else "tool")
+	var mode:=strike_mode()
 	var frame:=0 if age<WINDUP else (1 if age<.19 else 2)
 	# Authored full cels, grips and own drawn lens patches in all eight
 	# directions; no open-eye art replaces a held closed-eye action.
@@ -84,16 +106,39 @@ static func push_velocity(source:Body,target:Body)->Vector2:
 	var loft:=MAX_COMIC_LIFT*smoothstep(1.05,4.0,size_ratio)*clampf(mass_factor,.15,1.0)
 	return Vector2(planar,loft)
 
+func strike_mode()->String:
+	return "wand" if tool=="wand" else ("palm" if tool.is_empty() or tool=="luna-door" else "tool")
+
+func strike_reach()->float:
+	var amount:=PALM_REACH
+	match strike_mode():
+		"wand":amount=WAND_REACH
+		"tool":
+			# The held object is registered on the fist, not a second wand.
+			# Credit its actual displayed half extent, conservatively.
+			amount=TOOL_FIST_REACH+minf(24.,clampf(float(Tools.GROUND_EDGE.get(tool,32.)),32.,52.)*.42)
+	return amount*maxf(.05,caster.body_size)
+
 func _contact(world:Node)->void:
 	var best:Body=null
 	var best_gap:=INF
+	var reach:=strike_reach()
+	var tip:=caster.position+heading*reach
+	var width:=CONTACT_RADIUS*maxf(.05,caster.body_size)
 	for id:String in world.entities.list_ids():
 		var other:Body=world.entities.get_entity(id)
 		if not other is Fauna or not world._hack_body_visible(other) or not other.get_parameter("alive") or other.is_attached() or other.get_world_location_id()!=caster.get_world_location_id():continue
 		if absf(other.motion.elevation-caster.motion.elevation)>maxf(10.0,caster.body_height()*.28):continue
 		var gap:=other.position-caster.position
-		var reach:=maxf(clampf(35.0*caster.body_size,24.0,56.0),caster.foot_radius()+12.0)+other.foot_radius()
-		if gap.length()>reach or gap.normalized().dot(heading)<.54 or not caster._clear_step(other.position,minf(caster.motion.elevation,other.motion.elevation),other):continue
+		# A swept, finite arm capsule. Large bodies can be contacted at
+		# their edge, but the swing cannot hit an unrelated subject behind
+		# Luna, through a solid wall, or outside the painted reach.
+		if gap.dot(heading)<=0. or gap.length()>reach+other.foot_radius()+width:continue
+		var closest:=Geometry2D.get_closest_point_to_segment(other.position,caster.position,tip)
+		if closest.distance_to(other.position)>other.foot_radius()+width:continue
+		var from:=Vector3(caster.position.x,caster.position.y,caster.motion.elevation+caster.body_height()*.55)
+		var to:=Vector3(other.position.x,other.position.y,other.motion.elevation+other.body_height()*.45)
+		if not Body.segment_clears_walls(from,to,world._walls):continue
 		if gap.length()<best_gap:
 			best_gap=gap.length()
 			best=other
