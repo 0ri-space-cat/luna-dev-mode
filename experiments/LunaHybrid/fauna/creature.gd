@@ -45,7 +45,7 @@ func face_features(h:Node3D,w:float,hh:float,d:float,axolotl:bool):
   ell(eye,"Highlight",Vector3(-.011,hh*.13,.018),Vector3(.013,.018,.006),"fff7f5",Basis.IDENTITY,false)
   eyes.append(eye)
   var blush:=Vector3(side*w*.65,-hh*.29,d*.69)
-  ell(h,"Cheek%d"%side,blush,Vector3(w*.16,hh*.095,.014),"ed91ad" if axolotl else "f0d99e",Basis(Vector3.UP,.47*side),false)
+  ell(h,"Cheek%d"%side,blush,Vector3(w*.16,hh*.095,.014),tint("ed91ad") if axolotl else "f0d99e",Basis(Vector3.UP,.47*side),false)
  var points:Array[Vector3]=[]
  for i in 11:
   var x:float=lerpf(-w*.21,w*.21,i/10.)
@@ -56,7 +56,7 @@ func foot(label:String,p:Vector3,size:Vector3,c,fore:bool):
  ell(j,"SoftPaw",Vector3(0.,-.055,.035 if fore else -.01),size,c)
  # Soft toe pads give a clear species silhouette without detached toes.
  for i in [-1,0,1]:
-  ell(j,"Toe%d"%i,Vector3(i*size.x*.46,-.085,size.z*.71),Vector3(size.x*.20,.025,.024),"ffe2c1" if species=="turtle" else "ffe0eb",Basis.IDENTITY,false)
+  ell(j,"Toe%d"%i,Vector3(i*size.x*.46,-.085,size.z*.71),Vector3(size.x*.20,.025,.024),"ffe2c1" if species=="turtle" else tint("ffe0eb"),Basis.IDENTITY,false)
  pivots.append(j)
 func shell_point(x:float,z:float)->Vector3:
  return Vector3(x,.24+.30*sqrt(maxf(.0,1.-pow(x/.31,2.)-pow((z+.02)/.40,2.))),z)
@@ -96,27 +96,30 @@ func build_turtle():
  tail=joint("TailBase",Vector3(0,.17,-.38))
  ell(tail,"Tail",Vector3(0,-.012,-.09),Vector3(.065,.061,.126),tint("b4c680"))
 func build_axo():
+ # All pigmented skin participates in the same Remote wave, including
+ # translucent-looking fins and gills. Their differing base luminance
+ # retains contrast; eyes and the smile remain the character’s ink.
  ell(self,"Body",Vector3(0,.205,-.085),Vector3(.215,.173,.337),tint("f5b1ca"))
- ell(self,"Belly",Vector3(0,.12,-.045),Vector3(.187,.092,.272),"ffe0e8",Basis.IDENTITY,false)
+ ell(self,"Belly",Vector3(0,.12,-.045),Vector3(.187,.092,.272),tint("ffe0e8"),Basis.IDENTITY,false)
  head=joint("Head",Vector3(0,.26,.225))
  ell(head,"Head",Vector3.ZERO,Vector3(.295,.213,.231),tint("ffd0dd"))
- ell(head,"Chin",Vector3(0,-.10,.115),Vector3(.209,.1,.132),"ffe7eb",Basis.IDENTITY,false)
+ ell(head,"Chin",Vector3(0,-.10,.115),Vector3(.209,.1,.132),tint("ffe7eb"),Basis.IDENTITY,false)
  face_features(head,.295,.213,.231,true)
  # Three rounded feathery gills on each side, visibly separate petals.
  for side in [-1,1]:
   for i in 3:
    var j:=joint("Gill%d_%d"%[side,i],Vector3(side*.23,.035+(i-1)*.056,-.045-(i-1)*.018),head)
    j.rotation.z=side*deg_to_rad(-38.+float(i)*29.)
-   ell(j,"Stem",Vector3(side*.085,.027,0),Vector3(.116,.032,.039),"d983aa")
-   ell(j,"Petal",Vector3(side*.166,.041,0),Vector3(.089,.052,.044),"f39abc")
+   ell(j,"Stem",Vector3(side*.085,.027,0),Vector3(.116,.032,.039),tint("d983aa"))
+   ell(j,"Petal",Vector3(side*.166,.041,0),Vector3(.089,.052,.044),tint("f39abc"))
    for k in [-1,1]:
-    ell(j,"Frill%d"%k,Vector3(side*.15,.041+k*.042,.003),Vector3(.054,.028,.027),"f6b2cf",Basis(Vector3.BACK,side*k*.46),false)
+    ell(j,"Frill%d"%k,Vector3(side*.15,.041+k*.042,.003),Vector3(.054,.028,.027),tint("f6b2cf"),Basis(Vector3.BACK,side*k*.46),false)
    fins.append(j)
  for side in [-1,1]:
   foot("Front%d"%side,Vector3(side*.17,.12,.13),Vector3(.077,.060,.094),tint("eaa4c4"),true)
   foot("Rear%d"%side,Vector3(side*.17,.12,-.28),Vector3(.079,.060,.085),tint("eaa4c4"),false)
  tail=joint("TailBase",Vector3(0,.19,-.34))
- ell(tail,"Fin",Vector3(0,.01,-.19),Vector3(.052,.126,.31),"f19fc3")
+ ell(tail,"Fin",Vector3(0,.01,-.19),Vector3(.052,.126,.31),tint("f19fc3"))
  ell(tail,"TailMuscle",Vector3(0,-.022,-.115),Vector3(.091,.080,.21),tint("f8bdd3"))
 func _ready():
  sculpt.paint.set_shader_parameter("height_scale",.36)

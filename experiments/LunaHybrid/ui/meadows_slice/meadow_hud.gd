@@ -1599,7 +1599,7 @@ func draw_catalog() -> void:
 				border.border_color = SELECT_CORE if width == 1 else Color(SELECT_GLOW,.23 if width == 6 else .56)
 				border.set_border_width_all(width)
 				draw_style_box(border,tile)
-		paint_tool_foreground(tile.position + Vector2(tile.size.x * .5-9,35),57.0,id,1.0)
+		paint_tool_foreground(tile.position + Vector2(tile.size.x * .5,43),57.0,id,1.0)
 		# Stars sit in their own target; clicking them never changes the active tool.
 		var star := catalog_star(tile)
 		var pinned := favorites.has(id)

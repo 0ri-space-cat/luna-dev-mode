@@ -305,10 +305,19 @@ func open_editor(title: String, art: Texture2D, mask: Texture2D, baseline_hue: f
 	var reset := _button("")
 	reset.name = "RestoreOriginalColor"
 	reset.custom_minimum_size = Vector2(38,35)
+	reset.tooltip_text = "Исходный цвет"
 	reset.draw.connect(func():
-		var c := reset.size*.5
-		reset.draw_arc(c,8.,-2.0,3.55,32,INK,2.,true)
-		reset.draw_polyline(PackedVector2Array([c+Vector2(-10,-8),c+Vector2(-8,-3),c+Vector2(-3,-5)]),INK,2.,true))
+		# One continuous counterclockwise reset mark. The arrowhead is
+		# derived from the exact arc tangent, not drawn as a detached chevron.
+		var c := reset.size*.5 + Vector2(0,0.5)
+		var start := -PI*.64
+		var radius := 7.5
+		var normal := Vector2.from_angle(start)
+		var tangent := Vector2(-normal.y,normal.x)
+		var tip := c+normal*radius
+		var wing := tip+tangent*4.8
+		reset.draw_arc(c,radius,start,start+TAU-1.30,32,INK,2.,true)
+		reset.draw_polyline(PackedVector2Array([wing+normal*3.1,tip,wing-normal*3.1]),INK,2.,true))
 	reset.pressed.connect(func():
 		if is_instance_valid(hue_wheel):
 			hue_wheel.value = -1.0

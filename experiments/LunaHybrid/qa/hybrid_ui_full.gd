@@ -47,6 +47,12 @@ func _test():
 		if DisplayServer.get_name()!="headless":
 			var image:=texture.get_image()
 			assert(not image.is_empty() and image.get_used_rect().has_area(),id)
+			var occupied:=image.get_used_rect()
+			var center:=Vector2(occupied.get_center())
+			var error:=center.distance_to(Vector2(image.get_size())*.5)
+			print(id," thumbnail center error ",error)
+			assert(error<=4.,id+" preview off-center")
+			assert(Rect2i(Vector2i.ZERO,image.get_size()).encloses(occupied.grow(5)),id+" clipped preview")
 	key(KEY_ESCAPE);await frames(3)
 	assert(not ui.hud.catalog_open)
 	ui.select_tool("hourglass");await frames(2)

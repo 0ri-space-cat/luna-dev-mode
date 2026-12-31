@@ -34,5 +34,25 @@ func _populate():
 	var side:=Vector3(2.9,1.7,2.4) if tool_id in ["gravity-gun","portal-gun","scanner"] else Vector3(1.1,2.4,4.0) if tool_id in ["time-button","laptop"] else Vector3(1.7,1.35,3.8)
 	camera.position=mid+side
 	camera.look_at(mid)
-	camera.size=maxf(a.size.x,maxf(a.size.y,a.size.z))*1.28
+	# Fit the actual projected silhouette, not the midpoint of a world-space
+	# AABB. The latter is visibly off-center for crescent wands, long guns
+	# and other asymmetric props in the three-quarter camera.
+	var plane:=camera.global_basis.inverse()
+	var lo:=Vector2(INF,INF)
+	var hi:=Vector2(-INF,-INF)
+	for child in model.get_children():
+		if not child is MeshInstance3D:continue
+		var mesh:Mesh=child.mesh
+		for surface in mesh.get_surface_count():
+			var verts:PackedVector3Array=mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for vertex in verts:
+				var p:Vector3=plane*(child.global_transform*vertex-mid)
+				var q:=Vector2(p.x,p.y)
+				lo=lo.min(q);hi=hi.max(q)
+	if lo.is_finite() and hi.is_finite():
+		var center:Vector2=(lo+hi)*.5
+		camera.position+=camera.global_basis*Vector3(center.x,center.y,0.)
+		camera.size=maxf(hi.x-lo.x,hi.y-lo.y)*1.24
+	else:
+		camera.size=maxf(a.size.x,maxf(a.size.y,a.size.z))*1.28
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE

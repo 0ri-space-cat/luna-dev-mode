@@ -151,7 +151,7 @@ static func _poly(p:Node3D, pts:PackedVector2Array,pos:Vector3,depth:float,col:S
 		for q in [a,b,b,a]:
 			var local:=v.size()-k
 			v.append(Vector3(q.x,q.y,depth*(.5 if local<2 else -.5)));n.append(normal)
-		ids.append_array([k,k+2,k+1,k,k+3,k+2])
+		ids.append_array([k,k+1,k+2,k,k+2,k+3])
 	_add(p,_mesh_shell(v,n,ids),pos,basis,col,stroke)
 
 static func _remote(p:Node3D):
@@ -267,11 +267,11 @@ static func _ball(p:Node3D):
 			for j in 48:
 				var k:=row*49+j
 				ids.append_array([k,k+49,k+1,k+1,k+49,k+50])
-		_add(p,_mesh_shell(v,n,ids),center,Basis.IDENTITY,["c89ae9","513161","f1e8fa"][half],.004 if half!=1 else .002,half==0)
+		_add(p,_mesh_shell(v,n,ids),center,Basis.IDENTITY,["f9ca4e","644438","fff0d3"][half],.004 if half!=1 else .002,half==0)
 	var face:=Basis(Vector3.RIGHT,PI*.5)
-	_cyl(p,center+Vector3(0,0,.183),.079,.037,"60406f",face,.0035)
-	_cyl(p,center+Vector3(0,0,.210),.056,.023,"ddd5e4",face,.002)
-	_sphere(p,center+Vector3(0,0,.228),Vector3(.081,.081,.022),"fffaff",.001)
+	_cyl(p,center+Vector3(0,0,.183),.079,.037,"835937",face,.0035)
+	_cyl(p,center+Vector3(0,0,.210),.056,.023,"ffe5a0",face,.002)
+	_sphere(p,center+Vector3(0,0,.228),Vector3(.081,.081,.022),"fff9e6",.001)
 
 static func _wand(p:Node3D):
 	# The original rig's crescent and handle are authored in build.gd;
@@ -281,6 +281,16 @@ static func _wand(p:Node3D):
 	build.paint.next_pass=ShaderMaterial.new()
 	build.paint.next_pass.shader=preload("res://luna/line.gdshader")
 	build.make_wand()
+	# Retain the canonical grip, shaft and muzzle. The 2D reference gives
+	# far more visual weight to the open moon than the slender shaft.
+	var hub:=Vector3(.519,.855,0)*.559
+	for j in build.verts.size():
+		var ink:Color=build.colors[j];ink.a=1.
+		if ink.is_equal_approx(Color("ff7fb9")):
+			build.verts[j]-=Vector3(.519,.855,0)*.072
+		elif not ink.is_equal_approx(Color("ce9ae7")):
+			var q:Vector3=build.verts[j]-hub
+			build.verts[j]=hub+q*Vector3(1.34,1.34,1.13)
 	for j in build.verts.size():
 		build.uv.append(Vector2(.86,.8));build.contour.append(Vector2.ZERO)
 	build.finish("Wand",null)
@@ -307,24 +317,34 @@ static func _arc(p:Node3D,center:Vector3,rad:Vector2,a:float,b:float,col:String,
 		path.append(center+Vector3(cos(t)*rad.x,sin(t)*rad.y,0))
 	_tube(p,path,r,r,col,outline)
 
+
 static func _portal(p:Node3D):
 	var z:=Basis(Vector3.RIGHT,PI*.5)
-	_sphere(p,Vector3(0,.12,-.08),Vector3(.34,.31,.60),"f2eaf4",.004,true)
-	_sphere(p,Vector3(0,.025,-.03),Vector3(.28,.11,.44),"d7c6e8",.002)
+	# Original white pod extends well past the dark emitter collar.
+	_sphere(p,Vector3(0,.14,-.205),Vector3(.35,.34,.72),"f4edf5",.004,true)
+	_sphere(p,Vector3(0,.032,-.135),Vector3(.30,.11,.52),"dac9ea",.002)
 	_box(p,Vector3(0,.03,0),Vector3(.15,.23,.20),.047,"433959",.003)
-	for i in 3:
-		_cyl(p,Vector3(0,.12,.17+i*.06),.145-i*.012,.082,"433959",z,.003)
-	_ring(p,Vector3(0,.12,.32),.117,.026,z,"2be3f4",.002)
-	_cyl(p,Vector3(0,.12,.33),.085,.020,"231c36",z,.002)
+	_cyl(p,Vector3(0,.14,.12),.151,.19,"51455f",z,.004)
+	_cyl(p,Vector3(0,.14,.246),.157,.081,"3e3455",z,.003)
+	_cyl(p,Vector3(0,.14,.306),.14,.057,"463a5b",z,.003)
+	_ring(p,Vector3(0,.14,.338),.120,.019,z,"2be3f4",.002)
+	_cyl(p,Vector3(0,.14,.342),.098,.020,"231c36",z,.003)
+	for s in [-1,1]:
+		_box(p,Vector3(s*.143,.14,.095),Vector3(.024,.068,.12),.012,"9b8cb2",.002)
+	# Long three articulated claws arc around the emitter then curl forward
+	# into a distinct tip, rather than disappearing into the short barrel.
 	for i in 3:
 		var path:=PackedVector3Array()
-		var a:=TAU*i/3
-		for j in 17:
-			var t:=float(j)/16.
-			var rad:=.13+.09*sin(t*PI)
-			path.append(Vector3(cos(a)*rad,.12+sin(a)*rad,.11+t*.27))
-		_tube(p,path,.021,.022,"4f496b",.003)
-		_sphere(p,path[-1],Vector3.ONE*.045,"d7c6e8",.001)
+		var a:=TAU*i/3.+.24
+		var spokes:=Vector3(cos(a),sin(a),0)
+		var base:=Vector3(0,.14,.031)+spokes*.148
+		_sphere(p,base,Vector3.ONE*.083,"6e6385",.0025)
+		for j in 35:
+			var t:=float(j)/34.
+			var rad:=.148+.114*sin(t*PI*.88)-.014*t
+			path.append(Vector3(0,.14,.031+t*.425)+spokes*rad)
+		_tube(p,path,.024,.021,"514b6f",.003)
+		_sphere(p,path[-1],Vector3.ONE*.049,"d7c6e8",.002)
 
 static func _scanner(p:Node3D):
 	_box(p,Vector3(0,-.015,-.03),Vector3(.16,.27,.15),.049,"8ea7d8",.004,Basis(Vector3.RIGHT,-.21),true)
@@ -358,28 +378,47 @@ static func _stamp(p:Node3D):
 	_arc(p,Vector3(0,.145,.012),Vector2(.147,.22),.15,PI-.15,"e6edfd",.030,.001)
 	for s in [-1,1]:_sphere(p,Vector3(s*.147,.145,0),Vector3(.069,.09,.08),"a0d8f8",.003)
 
+
 static func _prism(p:Node3D):
-	var pts:=PackedVector2Array([Vector2(-.29,-.12),Vector2(.29,-.12),Vector2(0,.39)])
-	_poly(p,pts,Vector3.ZERO,.21,"9180cf",.007)
-	var f:=Vector3(0,0,.112)
-	_poly(p,PackedVector2Array([Vector2(-.26,-.097),Vector2(.26,-.097),Vector2(0,.35)]),f,.012,"af9fe2",.001)
-	_poly(p,PackedVector2Array([Vector2(-.23,-.09),Vector2(.21,-.09),Vector2(.102,.095)]),f+Vector3(0,0,.009),.008,"87e5e7",0.)
-	_poly(p,PackedVector2Array([Vector2(0,.34),Vector2(.11,.15),Vector2(-.03,.15)]),f+Vector3(0,0,.012),.008,"f4edf7",0.)
-	_poly(p,PackedVector2Array([Vector2(.11,.15),Vector2(.25,-.09),Vector2(.03,.07)]),f+Vector3(0,0,.012),.008,"5c97d2",0.)
+	# A real faceted triangular glass prism with clipped corners, a clear
+	# beveled rim and the original lavender / cyan / pink refractions.
+	var pts:=PackedVector2Array([Vector2(-.29,-.12),Vector2(.24,-.12),Vector2(.29,-.085),Vector2(.037,.365),Vector2(.006,.382),Vector2(-.032,.366),Vector2(-.30,-.084)])
+	_poly(p,pts,Vector3.ZERO,.135,"a39add",.004)
+	var f:=Vector3(0,0,.071)
+	var top:=Vector2(.005,.344)
+	var left:=Vector2(-.265,-.093)
+	var right:=Vector2(.252,-.093)
+	var join:=Vector2(.032,.030)
+	var bottom:=Vector2(.032,-.059)
+	_poly(p,PackedVector2Array([left,right,top]),f,.009,"ddd2fa",0.)
+	_poly(p,PackedVector2Array([left,join,top]),f+Vector3(0,0,.005),.007,"9e8edc",0.)
+	_poly(p,PackedVector2Array([top,join,right]),f+Vector3(0,0,.005),.007,"8d81cb",0.)
+	_poly(p,PackedVector2Array([join,right,left]),f+Vector3(0,0,.005),.007,"75d5e0",0.)
+	_poly(p,PackedVector2Array([left,join,bottom]),f+Vector3(0,0,.009),.004,"b2aff5",0.)
+	_poly(p,PackedVector2Array([join,Vector2(.112,.165),Vector2(.165,.070)]),f+Vector3(0,0,.009),.004,"f0a3de",0.)
+	_poly(p,PackedVector2Array([join,Vector2(.165,.070),right]),f+Vector3(0,0,.009),.004,"6ba9ce",0.)
+	# Shaped physical bevel facets catch the same pale rim on both faces.
+	for z in [-.076,.084]:
+		_poly(p,PackedVector2Array([Vector2(-.28,-.109),Vector2(.26,-.109),Vector2(.254,-.086),Vector2(-.257,-.086)]),Vector3(0,0,z),.010,"c6ebf0",0.)
+		_poly(p,PackedVector2Array([Vector2(-.28,-.103),Vector2(-.258,-.087),Vector2(.007,.342),Vector2(-.012,.362)]),Vector3(0,0,z),.010,"ece5ff",0.)
+	_poly(p,PackedVector2Array([Vector2(-.125,.106),Vector2(-.097,.105),Vector2(-.051,.193),Vector2(-.079,.193)]),f+Vector3(0,0,.013),.004,"fff8eb",0.)
+	_poly(p,PackedVector2Array([Vector2(-.164,.052),Vector2(-.133,.054),Vector2(-.114,.083),Vector2(-.143,.083)]),f+Vector3(0,0,.013),.004,"fff8eb",0.)
+
 
 static func _hourglass(p:Node3D):
+	# Amber / peach / golden sand with pale lilac as a supporting accent.
 	for s in [-1,1]:
-		_cyl(p,Vector3(0,.10+s*.30,0),.19,.065,"c58ade",Basis.IDENTITY,.004)
-		_cyl(p,Vector3(0,.10+s*.255,0),.164,.030,"eebbf6",Basis.IDENTITY,.002)
-		_sphere(p,Vector3(0,.10+s*.15,0),Vector3(.281,.30,.281),"f4bace",.004)
-		_sphere(p,Vector3(0,.10+s*.191,.063),Vector3(.235,.105,.225),"eeac5d",.002)
-		_sphere(p,Vector3(-.07,.10+s*.11,.125),Vector3(.034,.083,.012),"fde8d4",0.)
-	_cyl(p,Vector3(0,.10,0),.044,.13,"eeac5d",Basis.IDENTITY,.001)
+		_cyl(p,Vector3(0,.10+s*.30,0),.19,.065,"f0b955",Basis.IDENTITY,.004)
+		_cyl(p,Vector3(0,.10+s*.255,0),.164,.030,"ffe2a0",Basis.IDENTITY,.002)
+		_sphere(p,Vector3(0,.10+s*.15,0),Vector3(.281,.30,.281),"ffdbc0",.004)
+		_sphere(p,Vector3(0,.10+s*.191,.063),Vector3(.235,.105,.225),"f9c64b",.002)
+		_sphere(p,Vector3(-.07,.10+s*.11,.125),Vector3(.034,.083,.012),"fff2d6",0.)
+	_cyl(p,Vector3(0,.10,0),.025,.13,"ffbf42",Basis.IDENTITY,.001)
 	var path:=PackedVector3Array()
 	for i in 49:
 		var t:=float(i)/48.
 		path.append(Vector3(sin(TAU*t)*.207,-.18+t*.56,cos(TAU*t)*.165))
-	_tube(p,path,.038,.038,"dba5ed",.004)
+	_tube(p,path,.038,.038,"e2a8e8",.004)
 
 static func _time(p:Node3D):
 	_cyl(p,Vector3(0,.015,0),.252,.15,"56145d",Basis.IDENTITY,.005)
@@ -391,17 +430,43 @@ static func _time(p:Node3D):
 	for s in [-1,1]:
 		_poly(p,PackedVector2Array([Vector2(-.065,0),Vector2(.028,-.055),Vector2(.028,.055)]),Vector3(s*.06,.246,0),.009,"fedf9e",.001,Basis(Vector3.RIGHT,-PI*.5))
 
+
 static func _flute(p:Node3D):
+	# Five hollow-topped hexagonal crystal tubes; tapered facets and
+	# individual cut tips replicate the sculpted crystal pan flute.
 	for i in 5:
 		var l:=.56-i*.073
-		var pos:=Vector3((i-2)*.103,.25-l*.5,0)
-		_cyl(p,pos,.052,l,"85a0f7",Basis.IDENTITY,.003)
-		_sphere(p,pos-Vector3(0,l*.5,0),Vector3(.104,.12,.104),"b986db",.002)
-		_ring(p,pos+Vector3(0,l*.5,0),.052,.013,Basis.IDENTITY,"d6bdf8",.003)
-		_cyl(p,pos+Vector3(0,l*.5-.007,0),.038,.012,"4c478d",Basis.IDENTITY,0.)
-		_box(p,pos+Vector3(-.024,.026,.047),Vector3(.014,l*.76,.012),.005,"d6bdf8",0.)
-	for y in [.11,.18]:_box(p,Vector3(0,y,.003),Vector3(.55,.038,.14),.014,"e6ba89",.003)
-	_star(p,Vector3(0,.147,.102),.065,"f8d979")
+		var x:float=(i-2)*.103
+		var top:=.25
+		var tip:=top-l
+		for facet in 8:
+			var a:=TAU*facet/8.+PI/8.
+			var b:=TAU*(facet+1)/8.+PI/8.
+			var u:=Vector3(cos(a),0,sin(a));var v:=Vector3(cos(b),0,sin(b))
+			var r0:=.052
+			# Separate planar faces, not a smooth cylinder.
+			var face:=[Vector3(x,top,0)+u*r0,Vector3(x,top,0)+v*r0,Vector3(x,tip+.10,0)+v*r0*.94,Vector3(x,tip+.10,0)+u*r0*.94]
+			_facet(p,[face[0],face[3],face[2],face[1]],["aabefb","77a1f0","8ebbf4","b7a4f0","a088dc","8f82c9","9f99e8","aab9ff"][facet],.0018)
+			_facet(p,[face[3],Vector3(x,tip,0),face[2]],["c0a3ed","a385e9","b0a7f6","c4abf5","9875d0","b799e7","d9bcff","bca0f2"][facet],.0018)
+		# Real rim with an inset darker bore; the interior is not a painted hole.
+		var rim:=TorusMesh.new();rim.inner_radius=.036;rim.outer_radius=.055;rim.rings=8;rim.ring_segments=12
+		_add(p,rim,Vector3(x,top,0),Basis.IDENTITY,"d6bdf8",.002)
+		_cyl(p,Vector3(x,top-.021,0),.039,.012,"554392",Basis.IDENTITY,.001)
+		# A subtle actual seam picks out the facets in the original illustration.
+		var line:=PackedVector3Array([Vector3(x-.020,top-.032,.046),Vector3(x-.020,tip+.096,.044),Vector3(x,tip+.015,.008)])
+		_tube(p,line,.0035,.0035,"e0cbff",0.)
+	for y in [.11,.18]:_box(p,Vector3(0,y,.003),Vector3(.55,.038,.135),.014,"edb955",.003)
+	_diamond(p,Vector3(0,.147,.102),.076,"ffda76")
+
+# Surface of a closed faceted solid, clockwise for Godot's front face.
+static func _facet(p:Node3D,face:Array,col:String,stroke:float):
+	var v:=PackedVector3Array(face)
+	var normal:Vector3=(v[2]-v[0]).cross(v[1]-v[0]).normalized()
+	var n:=PackedVector3Array()
+	var ids:=PackedInt32Array()
+	for q in v:n.append(normal)
+	for j in range(1,v.size()-1):ids.append_array([0,j,j+1])
+	_add(p,_mesh_shell(v,n,ids),Vector3.ZERO,Basis.IDENTITY,col,stroke)
 
 static func _bestiary(p:Node3D):
 	# Cream field guide; olive spine, stitched border and three relief creatures.
@@ -457,17 +522,35 @@ static func _laptop(p:Node3D):
 	for i in 2:_box(p,Vector3((i-.5)*.133,.239,-.077),Vector3(.038,.013,.012),.003,"f0deee",0.)
 	for s in [-1,1]:_sphere(p,Vector3(s*.26,.405,-.18),Vector3(.08,.069,.072),"d063bd",.002)
 
+
 static func _lab(p:Node3D):
-	_sphere(p,Vector3(0,.15,0),Vector3(.34,.38,.34),"c4e4fd",.004)
-	_sphere(p,Vector3(0,.087,.05),Vector3(.29,.225,.245),"3fb2fb",.001)
-	_sphere(p,Vector3(.06,.06,.12),Vector3(.16,.13,.117),"a18cf9",0.)
-	_sphere(p,Vector3(-.065,.20,.155),Vector3(.049,.10,.016),"eef8fe",0.)
-	_cyl(p,Vector3(0,.346,0),.073,.143,"eef8fe",Basis.IDENTITY,.003)
-	_cyl(p,Vector3(0,.427,0),.109,.064,"6a9bec",Basis.IDENTITY,.003)
-	_sphere(p,Vector3(0,.431,0),Vector3(.214,.056,.214),"3fb2fb",.002)
-	_ring(p,Vector3(0,.16,0),.178,.026,Basis(Vector3.RIGHT,.32),"68ebec",.002)
-	_sphere(p,Vector3(0,-.01,.15),Vector3(.09,.09,.054),"eef8fe",.003)
-	_sphere(p,Vector3(0,-.01,.177),Vector3(.052,.052,.022),"68ebec",.001)
+	# Canonical portable alchemy flask: sapphire faceted cap, glass neck,
+	# tapered round bulb, liquid and the cyan relief around its lower band.
+	_sphere(p,Vector3(0,.12,0),Vector3(.40,.38,.35),"d2edff",.004)
+	# Rounded shoulder connects organically to its long narrow neck.
+	_sphere(p,Vector3(0,.267,0),Vector3(.218,.265,.218),"d2edff",.002)
+	_cyl(p,Vector3(0,.347,0),.079,.145,"eaf7fb",Basis.IDENTITY,.003)
+	_cyl(p,Vector3(0,.392,0),.09,.046,"6da7ed",Basis.IDENTITY,.002)
+	var cap:=CylinderMesh.new();cap.top_radius=.103;cap.bottom_radius=.113;cap.height=.073;cap.radial_segments=8
+	_add(p,cap,Vector3(0,.442,0),Basis.IDENTITY,"75b3f4",.003)
+	var top:=CylinderMesh.new();top.top_radius=.080;top.bottom_radius=.103;top.height=.028;top.radial_segments=8
+	_add(p,top,Vector3(0,.488,0),Basis.IDENTITY,"baebff",.002)
+	_sphere(p,Vector3(0,.104,.062),Vector3(.345,.249,.258),"3ba9ec",.001)
+	_sphere(p,Vector3(.035,.058,.120),Vector3(.206,.157,.15),"9b8df6",0.)
+	_sphere(p,Vector3(-.05,.16,.154),Vector3(.082,.086,.038),"6de7e8",0.)
+	_sphere(p,Vector3(-.065,.205,.168),Vector3(.042,.083,.016),"f7fcff",0.)
+	# Two swept cyan strips run from the sides toward the lower clasp.
+	for s in [-1,1]:
+		var path:=PackedVector3Array()
+		for i in 31:
+			var t:=float(i)/30.
+			var y:=lerpf(.11,-.017,t)
+			var theta:=lerpf(1.43,.34,t)
+			var bulb:=sqrt(maxf(.0,1.-pow((y-.12)/.19,2.)))
+			path.append(Vector3(s*sin(theta)*.209*bulb,y,cos(theta)*.196*bulb))
+		_tube(p,path,.021,.017,"49e4ee",.0025)
+	_sphere(p,Vector3(0,-.015,.15),Vector3(.108,.108,.060),"eef8fe",.003)
+	_sphere(p,Vector3(0,-.015,.181),Vector3(.070,.070,.035),"49d8f6",.002)
 
 static func _door(p:Node3D):
 	var pts:=PackedVector2Array([Vector2(-.2,-.12),Vector2(.2,-.12),Vector2(.2,.36),Vector2(.15,.45),Vector2(0,.53),Vector2(-.15,.45),Vector2(-.2,.36)])
@@ -477,7 +560,20 @@ static func _door(p:Node3D):
 	_poly(p,inner,Vector3(0,0,.06),.022,"573ea8",.002)
 	for i in 4:_box(p,Vector3(-.113+i*.075,.11,.078),Vector3(.063,.41,.010),.004,"575abb",.001)
 	_sphere(p,Vector3(.128,.11,.10),Vector3(.051,.051,.035),"f8d979",.002)
-	_arc(p,Vector3(-.023,.35,.092),Vector2(.058,.058),.8,5.3,"e8dad3",.021,.001)
+	var moon:=PackedVector2Array()
+	var outer:=.054
+	var inset:=.028
+	var inner_radius:=.046
+	var junc:=(outer*outer+inset*inset-inner_radius*inner_radius)/(2.*inset)
+	var a:=acos(junc/outer)
+	var b:=acos((junc-inset)/inner_radius)
+	for j in 25:
+		var t:=lerpf(a,TAU-a,float(j)/24.)
+		moon.append(Vector2(cos(t),sin(t))*outer)
+	for j in 25:
+		var t:=lerpf(TAU-b,b,float(j)/24.)
+		moon.append(Vector2(inset,0)+Vector2(cos(t),sin(t))*inner_radius)
+	_poly(p,moon,Vector3(0,.325,.096),.015,"ffe6a4",.0015,Basis(Vector3.BACK,-.30))
 	for q in [Vector3(-.13,.37,.09),Vector3(.07,.22,.09),Vector3(-.07,.03,.09)]:_star(p,q,.022,"e8dad3",.001)
 	_diamond(p,Vector3(0,.49,.078),.068,"f8d979")
 	for s in [-1,1]:_box(p,Vector3(s*.192,-.09,.03),Vector3(.064,.12,.135),.015,"d384e5",.003)
@@ -485,8 +581,8 @@ static func _door(p:Node3D):
 static func _care(p:Node3D):
 	_box(p,Vector3(0,.135,0),Vector3(.39,.49,.125),.069,"fac72e",.005)
 	for s in [-1,1]:
-		_poly(p,PackedVector2Array([Vector2(-.059,-.015),Vector2(.059,-.015),Vector2(0,.11)]),Vector3(s*.115,.354,0),.09,"fac72e",.003)
-		_poly(p,PackedVector2Array([Vector2(-.032,0),Vector2(.032,0),Vector2(0,.062)]),Vector3(s*.115,.386,.052),.012,"e28a3b",.001)
+		_poly(p,PackedVector2Array([Vector2(-.059,-.015),Vector2(.059,-.015),Vector2(0,.11)]),Vector3(s*.115,.346,0),.105,"fac72e",.0025)
+		_poly(p,PackedVector2Array([Vector2(-.032,0),Vector2(.032,0),Vector2(0,.062)]),Vector3(s*.115,.378,.057),.013,"ff9d40",.001)
 	_box(p,Vector3(0,.21,.076),Vector3(.284,.184,.023),.019,"3f3f1c",.004)
 	_box(p,Vector3(-.089,.018,.076),Vector3(.108,.033,.026),.008,"8c4558",.002)
 	_box(p,Vector3(-.089,.018,.084),Vector3(.032,.108,.026),.007,"8c4558",.002)
