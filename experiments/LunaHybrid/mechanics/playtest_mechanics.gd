@@ -120,6 +120,7 @@ var catalog:Node
 var prism:Node
 var flute:Node
 var self_hack:Node
+var direct_hack:Node
 var wands:Node
 var eye_hold:=false
 var eyes:Node
@@ -177,6 +178,7 @@ func setup(owner:Node3D):
 	inventory=preload("res://mechanics/artifact_custody_3d.gd").new();add_child(inventory);inventory.setup(world,self)
 	wands=preload("res://mechanics/wand_pair_3d.gd").new();add_child(wands);wands.setup(world,self)
 	self_hack=preload("res://mechanics/self_hack_3d.gd").new();add_child(self_hack);self_hack.setup(self)
+	direct_hack=preload("res://mechanics/direct_hack_3d.gd").new();add_child(direct_hack);direct_hack.setup(self)
 	pockets=preload("res://mechanics/pocket_consumables_3d.gd").new();add_child(pockets);pockets.setup(world,self)
 	door_runtime=preload("res://mechanics/door_runtime_3d.gd").new();add_child(door_runtime);door_runtime.setup(self)
 	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
@@ -232,6 +234,9 @@ func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue
 	body.global_position=base+Vector3.UP*.08
 	if not body.can_place(body.global_position,body.size_current):
 		body.queue_free()
+		return null
+	if is_instance_valid(script_recovery) and not script_recovery.permit_population_spawn():
+		body.queue_free();serial-=1
 		return null
 	body.paint_color=paint if hue>=0. else body.original_color;body.remote_hue=hue
 	if hue>=0.:body.model.set_fur_color(paint)
@@ -402,6 +407,7 @@ func _open_clock_hack():
 	var fields:Array[Dictionary]=[{"id":"TIME","kind":"time","value":hud.hud.clock_string()}]
 	hud.show_clock_hack({"title":"Время суток","tabs":{"Время":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false})
 func apply_hack(id:String,values:Dictionary):
+	if id=="PLAYER_CURSOR":direct_hack.commit_cursor(values);return
 	if id=="CLOCK":
 		if not hud.clock_hack_open() or not clock_hack_valid():return
 		if values.is_empty():hud.close_hack();return
@@ -452,7 +458,9 @@ func apply_hack(id:String,values:Dictionary):
 		gravity_groups.merge(values,true);hud.close_hack();return
 	var body:RigidBody3D=foxes.get(id)
 	var leased:bool=is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id)
-	if (not hidden_hack.lease_valid(body) if leased else not ordinary_hack_reachable(body)) or not body.apply_changes(values):
+	var direct_leased:bool=is_instance_valid(direct_hack) and direct_hack.owns_editor(id)
+	var valid:bool=hidden_hack.lease_valid(body) if leased else direct_hack.body_lease_valid(body) if direct_leased else ordinary_hack_reachable(body)
+	if not valid or not body.apply_changes(values):
 		rejected_edits+=1
 		if is_instance_valid(hud.editor):hud.editor.validation_error="Недостаточно места или недопустимое значение."
 		return
@@ -476,8 +484,7 @@ func delete_entity(id:String):
 func handle_hud_action(action:String):
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
-	if action=="CLOCK":_open_clock_hack();return
-	if action=="PORTRAIT" and is_instance_valid(self_hack) and not (is_instance_valid(ride) and ride.busy()):self_hack.open_now()
+	if action in ["CLOCK","PORTRAIT"]:return # ordinary HUD click never opens a hidden editor
 func open_remote(body:RigidBody3D):
 	if not tool_is_carried("remote") or not _near(body):return
 	remote_target=body.entity_id
@@ -964,6 +971,7 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(direct_hack):direct_hack.cancel()
 	if is_instance_valid(ride):ride.cancel_pending()
 	if is_instance_valid(self_hack):self_hack.cancel()
 	if is_instance_valid(stamp_runtime):stamp_runtime.cancel_hold()
@@ -981,7 +989,7 @@ func _notification(what:int):
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		magic_held=false;cancel_pointer()
 func _input(e:InputEvent):
-	if not (is_instance_valid(ride) and ride.busy()) and is_instance_valid(self_hack) and self_hack.route(e):get_viewport().set_input_as_handled();return
+	if is_instance_valid(direct_hack) and direct_hack.route_world(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
@@ -1035,10 +1043,11 @@ func handle_input(e:InputEvent)->bool:
 			if e.keycode==KEY_E:pockets.consume_active()
 			return true
 		if is_instance_valid(stamp_runtime) and stamp_runtime.route_key(e):return true
+		if e.keycode==KEY_E and is_instance_valid(direct_hack) and direct_hack.begin_e():return true
 		if e.keycode==KEY_E and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
-		if e.keycode==KEY_E and is_instance_valid(pockets) and pockets.pick_pointed(mouse_pos):return true
+		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(pockets) and pockets.pick_pointed(mouse_pos):return true
 		if e.keycode==KEY_X and is_instance_valid(door_runtime) and door_runtime.pickup_or_collapse():return true
-		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
+		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
 		if e.keycode==KEY_R and is_instance_valid(ride):return ride.interact(target_fox(mouse_pos))
 		if e.keycode==KEY_F and active_tool!="gravity-gun" and is_instance_valid(hand_carry):return hand_carry.interact(target_fox(mouse_pos))
 		if e.keycode==KEY_E and active_tool in ["wand","remote"] and is_instance_valid(hand_carry):
@@ -1046,11 +1055,7 @@ func handle_input(e:InputEvent)->bool:
 			if is_instance_valid(pointed) and is_instance_valid(ride) and ride.interact(pointed):return true
 			if is_instance_valid(pointed) and hand_carry.interact(pointed):return true
 		if not tool_is_carried(active_tool):return false
-		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(pockets) and pockets.open_editor(mouse_pos):return true
 		if e.keycode==KEY_E and active_tool=="flute":return flute.begin()
-		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(door_runtime) and door_runtime.open_editor(mouse_pos):return true
-		if e.keycode==KEY_H and active_tool=="wand" and wands.open_other(mouse_pos):return true
-		if e.keycode==KEY_H and active_tool=="wand" and _open_gravity_gun(mouse_pos):return true
 		if e.keycode in [KEY_E,KEY_Q,KEY_ENTER] and active_tool=="camera":
 			camera_runtime.toggle();return true
 		if active_tool=="portal-gun":
@@ -1077,6 +1082,7 @@ func handle_input(e:InputEvent)->bool:
 				var b:=target_fox(mouse_pos)
 				if b:repel(b);return true
 			if active_tool=="compass":set_gravity_index((gravity_index+1)%4 if gravity_index<4 else 0);return true
+		if e.keycode==KEY_E and is_instance_valid(direct_hack) and direct_hack.begin_self():return true
 		if e.keycode==KEY_ENTER and active_tool=="remote" and is_instance_valid(hud):
 			if hud.has_method("show_remote_spawner"):
 				var art=load("res://fauna/fox-portrait.png")
@@ -1115,14 +1121,10 @@ func handle_input(e:InputEvent)->bool:
 		match active_tool:
 			"wand":
 				if magic_held or Input.is_key_pressed(KEY_SHIFT):begin_spell();return true
-				if is_instance_valid(pockets) and pockets.open_editor(e.position):return true
-				if is_instance_valid(door_runtime) and door_runtime.open_editor(e.position):return true
-				if wands.open_other(e.position):return true
-				if camera_runtime.try_open(e.position):return true
-				if _open_gravity_gun(e.position):return true
-				var direct:=ordinary_hack_target(e.position)
-				if is_instance_valid(direct):open_hack(direct);return true
-				if is_instance_valid(self_hack) and self_hack.start(e.position,e.double_click):return true
+				# Clicking a real creature/ground item does not walk through
+				# or secretly hack it before the cursor flag is enabled.
+				var pointed:Dictionary=cursor_ray(e.position)
+				if pointed.get("collider") is RigidBody3D or registered_hack_clone(pointed.get("collider")):return true
 				var p:=floor_point(aim_point(mouse_pos))
 				if p.is_finite():
 					click_run=e.double_click or (physics_clock-last_click_time<.29 and p.distance_to(last_click)<.18)
@@ -1209,6 +1211,15 @@ func pose_tool(dt:float):
 		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
 		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 		return
+	var self_progress:float=direct_hack.self_progress() if is_instance_valid(direct_hack) else -1.
+	if self_progress>=0. and active_tool=="wand":
+		var amount:=smoothstep(0.,1.,self_progress)
+		var start:Vector3=world.player.global_position+world.girl.global_basis.z*1.30+Vector3.UP*.65*world.physical_size
+		var chest:Vector3=world.girl.to_global(Vector3(0.,1.17,.02))
+		tool_aim=start.lerp(chest,amount);tool_blend=amount;tool_show=0.
+		held_mesh.visible=amount>.08
+		grip.pose(world.girl,tool_aim,amount)
+		return
 	tool_show=maxf(0.,tool_show-dt)
 	if pull_held and is_instance_valid(pull_target):show_tool(_pull_point(pull_target))
 	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)
@@ -1249,6 +1260,7 @@ func _sync_ice_prisons(dt:float):
 
 func tick(dt:float):
 	if is_instance_valid(self_hack):self_hack.tick(dt)
+	if is_instance_valid(direct_hack):direct_hack.tick(dt)
 	if is_instance_valid(flute):flute.tick(world_clock.sim_delta(dt),dt)
 	if is_instance_valid(alchemy):alchemy.tick(dt)
 	if is_instance_valid(phantom_wand):phantom_wand.tick(dt)

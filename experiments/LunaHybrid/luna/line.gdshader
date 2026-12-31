@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+uniform float hack_highlight : hint_range(0.0,1.0) = 0.0;
 uniform float stroke = 1.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
 uniform float join_detail : hint_range(0.0,1.0) = 1.0;
@@ -23,7 +24,7 @@ void vertex(){
 	else if(detail>=3.) {mask=detail-3.;}
 	float join = min(mask,1.0)*join_detail;
 	stroke_width=max(UV.x,join*mix(mix(.72,1.02,strong),.64,band));
-	pos.xy += n.xy * (pixels / pixels_per_m) * stroke_width * stroke * mix(1.0,.95,inner);
+	pos.xy += n.xy * ((pixels+hack_highlight*1.7) / pixels_per_m) * stroke_width * stroke * mix(1.0,.95,inner);
 	// Larger depth offset keeps intersection seams behind the painted forms.
 	float depth_offset = mix(.052+.025*(1.-UV.x), .012+.012*(1.-UV.x), UV2.x);
 	// The sleeve/corpus join needs slightly nearer ink to remain visible
@@ -42,4 +43,5 @@ void fragment(){
 	ALBEDO = mix(mix(ink,vec3(.26,.143,.29),max(0.0,UV2.y)*sleeve_detail*.25),vec3(.19,.095,.23),clamp(-UV2.y,0.0,1.0)*join_detail*.65);
 
  ALBEDO*=daylight_ambient;
+ ALBEDO=mix(ALBEDO,mix(vec3(.21,.92,1.),vec3(1.,.32,.76),step(.5,fract(FRAGCOORD.y*.071))),hack_highlight);
 }

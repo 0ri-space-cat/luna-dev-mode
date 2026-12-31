@@ -2,6 +2,7 @@ extends Node
 ## Single technical reservation pool. All future script batches must use the
 ## same `reserve_batch` preflight before committing any world mutation.
 const LIMIT:=512.0
+const POPULATION_LIMIT:=48 # working 3D solver load guard; count real active bodies
 const NOVA_WORK:=288.0
 const WARNING_WORK:=320.0
 const WORK_DECAY:=80.0
@@ -41,6 +42,23 @@ func reserve_batch(work:int,owners:int)->bool:
 		_incident(ceili(cost),owners,"SCRIPTS")
 		return false
 	return true
+func population_count()->int:
+	var count:=0
+	for b in gameplay.foxes.values():
+		if is_instance_valid(b) and not b.is_queued_for_deletion() and not b.stored and not b.portal_pending():count+=1
+	if is_instance_valid(gameplay.world.lake):
+		for b in gameplay.world.lake.clones.values():
+			if is_instance_valid(b) and not b.is_queued_for_deletion() and not b.portal_in_transit:count+=1
+	return count
+func permit_population_spawn()->bool:
+	if busy():return false
+	var cost:=population_count()+1
+	if cost>POPULATION_LIMIT:_incident(cost,0,"POPULATION");return false
+	return true
+func show_editor_access(id:String):
+	if not busy() and is_instance_valid(gameplay.hud.editor) and gameplay.hud.editor.visible and gameplay.hud.editor.id==id and gameplay.wands.hack_wand_developer():report.show_access(id)
+func close_editor_access():
+	if is_instance_valid(report):report.access_closed()
 func _incident(cost:int,owners:int,source:String):
 	serial+=1
 	incident_date=report.local_date()
@@ -59,7 +77,7 @@ func _suspend():
 	pending=false;active=true;remaining=DURATION
 	gameplay.cancel_pointer();gameplay.release_pull();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
 	gameplay.magic_held=false
-	report.show_overload(history.back(),int(LIMIT),incident_date)
+	report.show_overload(history.back(),POPULATION_LIMIT if history.back().source=="POPULATION" else int(LIMIT),incident_date)
 	get_tree().paused=true
 func _process(dt:float):
 	if pending and not get_tree().paused:_suspend()
@@ -81,7 +99,7 @@ func restore(data:Dictionary)->bool:
 	for row in data.history:
 		expected+=1
 		if not row is Dictionary or not row.has_all(["id","time","cost","scripts","source"]):return false
-		if row.id!=expected or not row.time is float or not is_finite(row.time) or row.time<previous or row.time>data.active_seconds or not row.cost is int or row.cost<=LIMIT or row.source not in ["SUPERNOVA","SCRIPTS"] or not row.scripts is int or (row.scripts!=0 if row.source=="SUPERNOVA" else row.scripts<1 or row.scripts>16):return false
+		if row.id!=expected or not row.time is float or not is_finite(row.time) or row.time<previous or row.time>data.active_seconds or not row.cost is int or row.cost<=(POPULATION_LIMIT if row.source=="POPULATION" else LIMIT) or row.source not in ["SUPERNOVA","SCRIPTS","POPULATION"] or not row.scripts is int or (row.scripts!=0 if row.source in ["SUPERNOVA","POPULATION"] else row.scripts<1 or row.scripts>16):return false
 		previous=row.time
 	serial=data.serial;active_seconds=data.active_seconds;reserved_work=data.reserved_work;history.assign(data.history.duplicate(true));return true
 func _exit_tree():

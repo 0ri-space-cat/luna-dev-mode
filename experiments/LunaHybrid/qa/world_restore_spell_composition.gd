@@ -103,7 +103,7 @@ func _test():
 
 	await _near_body("wand-copy")
 	var cp:=aim_at("wand-copy")
-	click(cp);await frames(2)
+	w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.controls.has("SPELL_ENABLED_6"))
 	await toggle(0);await toggle(1);await toggle(6);await toggle(10)
 	var slider:HSlider=ui.editor.controls["SPELL_POWER_6"]
@@ -112,7 +112,7 @@ func _test():
 	slider.value=3
 	await save_editor()
 	assert(not ui.editor.visible and ws.magic.loadouts[Pair.DUPLICATE].slots==[6,10,2,3] and ws.magic.loadouts[Pair.DUPLICATE].powers[6]==3,str([ui.editor.validation_error,ui.editor.pending]))
-	motion(cp);tap(KEY_E);await frames(3)
+	motion(cp);tap(KEY_F);await frames(3)
 	click(ui.hud.spell_center(0));await frames(2)
 	assert(ws.retained_body=="wand-copy" and g.spell==6 and g.time_echo.authorized())
 	w.player.position=w.lake.gate_point()+Vector3.UP*.1;w.player.velocity=Vector3.ZERO

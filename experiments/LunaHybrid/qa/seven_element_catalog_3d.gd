@@ -31,7 +31,7 @@ func _test():
 	assert(ws.duplicate_exists and ws.magic.loadouts[Pair.DUPLICATE].slots==Magic.STARTER_ELEMENTS)
 	await _near_body("wand-copy")
 	var cp:=aim_at("wand-copy")
-	click(cp);await frames(2);assert(ui.editor.visible)
+	w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(ui.editor.visible)
 	for id in 16:assert(ui.editor.controls.has("SPELL_ENABLED_"+str(id)))
 	await toggle(15);await save_editor()
 	assert(ui.editor.visible and not ui.editor.validation_error.is_empty())
@@ -40,7 +40,7 @@ func _test():
 	var slots:Array=ws.magic.loadouts[Pair.DUPLICATE].slots
 	assert(not ui.editor.visible and slots.size()==4 and slots.has(1) and slots.has(2) and slots.has(15) and slots.has(3),str(slots))
 	assert(ws.magic.loadouts[Pair.ORIGINAL].slots==Magic.STARTER_ELEMENTS)
-	motion(cp);tap(KEY_E);await frames(3);assert(ws.retained_body=="wand-copy" and ui.magic.slots==slots)
+	motion(cp);tap(KEY_F);await frames(3);assert(ws.retained_body=="wand-copy" and ui.magic.slots==slots)
 	for id in [1,2,15]:
 		click(ui.hud.spell_center(slots.find(id)));await frames(2);assert(g.spell==id)
 	await shot("02-unlocked-flora")

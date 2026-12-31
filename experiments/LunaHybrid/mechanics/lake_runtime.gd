@@ -69,13 +69,6 @@ func _input(e:InputEvent):
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
 		if is_instance_valid(world.gameplay.stamp_runtime) and world.gameplay.stamp_runtime.route_key(e):get_viewport().set_input_as_handled();return
 		if travel():get_viewport().set_input_as_handled();return
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not e.shift_pressed and not world.gameplay.magic_held and not Input.is_key_pressed(KEY_SHIFT) and world.gameplay.eyes_open() and world.gameplay.tool_is_carried("wand") and world.gameplay.active_tool=="wand" and not world.gameplay.hud.is_pointer_over_ui(e.position):
-		var hit:Dictionary=world.gameplay.cursor_ray(e.position,2|1|4)
-		var b:Node3D=hit.get("collider")
-		if is_instance_valid(b) and b is Clone and world.gameplay.ordinary_hack_reachable(b):
-			world.gameplay.click_goal=Vector3.INF
-			world.gameplay.hud.show_hack(b.entity_id,clone_spec(b),e.position)
-			get_viewport().set_input_as_handled()
 func clone_spec(b:Node3D)->Dictionary:
 	var params:=Params.new();var fields:Array[Dictionary]=[]
 	for k in ["size","speed","gravity_scale","ai_enabled"]:
@@ -95,7 +88,10 @@ func apply_hack(id:String,values:Dictionary):
 	var b:Node3D=clones.get(id)
 	var lease:Node=world.gameplay.hidden_hack
 	var leased:bool=is_instance_valid(lease) and lease.owns_editor(id)
-	if not is_instance_valid(b) or b.portal_in_transit or (not lease.lease_valid(b) if leased else not world.gameplay.ordinary_hack_reachable(b)):return
+	var direct:Node=world.gameplay.direct_hack
+	var direct_leased:bool=is_instance_valid(direct) and direct.owns_editor(id)
+	var valid_reach:bool=lease.lease_valid(b) if leased else direct.body_lease_valid(b) if direct_leased else world.gameplay.ordinary_hack_reachable(b)
+	if not is_instance_valid(b) or b.portal_in_transit or not valid_reach:return
 	var p:=Params.new();var valid:Dictionary={}
 	for k:String in values:
 		if k not in ["size","speed","gravity_scale"] and (leased or k!="ai_enabled"):return
@@ -156,6 +152,7 @@ func spawn_portal_clone(at:Vector3,size_value:float,outgoing:Vector3,yaw:float,s
 			if p.y< -4. or stage.in_water(p):continue
 			p.y+=.065
 			if pair._clear_position(p,stage,shape,world.player):flee=p;break
+	if not world.gameplay.script_recovery.permit_population_spawn():return null
 	portal_serial+=1
 	var id:="LUNA_PORTAL_COPY_%d"%portal_serial
 	var mat:ShaderMaterial=world.girl.rig.get_node("body").material_override

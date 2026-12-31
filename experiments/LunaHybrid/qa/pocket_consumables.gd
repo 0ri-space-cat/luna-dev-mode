@@ -83,7 +83,7 @@ func test():
  await screenshot("02-physical-donut")
  tap(KEY_I);await frames(2);assert(not ui.hud.bag_open)
  var screen:=aim("DONUT")
- click(screen);await frames(2)
+ w.girl.rotation.y=atan2(r.body.global_position.x-w.player.global_position.x,r.body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*1.2))
  assert(ui.editor.visible and ui.editor.id=="DONUT")
  assert(ui.editor.controls.has("HEAL_ENABLED") and ui.editor.controls.has("portions"))
  await toggle_field("HEAL_ENABLED")
@@ -94,7 +94,7 @@ func test():
  assert(not ui.editor.visible and r.portions==2 and r.effects==[{"id":"HEAL","value":20}],str([r.portions,r.effects,ui.editor.pending]))
  assert(r.body.get_rid()==rid and r.model==model)
  # E points to actual grounded body; it stows the same physical identity.
- motion(aim("DONUT"));tap(KEY_E);await frames(2)
+ motion(aim("DONUT"));tap(KEY_F);await frames(2)
  assert(r.slot>=0 and p.slots[r.slot]=="DONUT" and r.body.freeze and r.body.get_rid()==rid)
  assert(not p.pickup_flight.is_empty() and r.model==model)
  await frames(ceili(hz*.30));assert(p.pickup_flight.is_empty() and not r.body.visible)

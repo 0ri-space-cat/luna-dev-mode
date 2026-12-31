@@ -1,0 +1,343 @@
+extends Node
+## Unified direct-hack input authority. No cursor-driven world selection
+## before the actual PLAYER_CURSOR parameter has been edited.
+const Stage=preload("res://world/hybrid_stage.gd")
+const CURSOR_ID:="PLAYER_CURSOR"
+const SIMPLE:=1.
+const COMPLEX:=2.5
+const SYSTEM_HOLD:=3.
+const SELF_SILENCE:=3.
+const SELF_TOTAL:=6.
+const CURSOR_REACH:=36.*Stage.UNIT
+const Fox=preload("res://mechanics/fox_body.gd")
+const OUTLINES:=["res://fox/line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
+var game:Node
+var flags:Dictionary={"HACK_VIA_CURSOR":false,"DRAG_ENTITIES":false,"DRAG_PLAYER":false}
+var pending:Dictionary={}
+var lease:Dictionary={}
+var e_down:=false
+var mouse_down:=false
+var mouse_candidate:Dictionary={}
+var drag:Dictionary={}
+var hud_down:=false
+var highlighted:Node3D
+var inks:Array[ShaderMaterial]=[]
+var last_target:=""
+func setup(g:Node):
+	game=g;name="DirectHack";process_mode=Node.PROCESS_MODE_ALWAYS
+func authority()->bool:return game.self_hack.authority()
+func controls()->bool:return game.self_hack.controls() and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
+func cursor_enabled()->bool:return bool(flags.HACK_VIA_CURSOR) and authority()
+func busy()->bool:return not pending.is_empty() or not mouse_candidate.is_empty() or hud_down or not drag.is_empty()
+func _forward()->Vector3:
+	var f:Vector3=game.world.girl.global_basis.z;f.y=0.;return f.normalized()
+func _facing(at:Vector3)->bool:
+	var d:Vector3=at-game.world.player.global_position;d.y=0.
+	return d.length()>.025 and d.normalized().dot(_forward())>=.50
+func _valid_body(b:Node3D)->bool:
+	if not is_instance_valid(b) or b.is_queued_for_deletion() or not b.is_visible_in_tree() or (b.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
+	if b is Fox:return game.foxes.get(b.entity_id)==b and not b.stored and not b.portal_pending() and not b.earth_encased and not b.hand_carried and not b.mounted
+	return game.registered_hack_clone(b) and not b.portal_in_transit
+func _screen_of(b:Node3D)->Vector2:
+	return game.world.camera.unproject_position(b.global_position+Vector3.UP*b.collider.shape.height*.55)
+func _screen_reach()->float:
+	var cam:Camera3D=game.world.camera
+	var center:=game.get_viewport().get_visible_rect().get_center()
+	var unit:=cam.project_position(center+Vector2.RIGHT,30.).distance_to(cam.project_position(center,30.))
+	return CURSOR_REACH/maxf(.00001,unit)
+func _screen_facing(point:Vector2)->bool:
+	if not point.is_finite() or not game.get_viewport().get_visible_rect().has_point(point):return false
+	var pos:Vector3=game.world.player.global_position+Vector3.UP*.12
+	var cam:Camera3D=game.world.camera
+	var origin:=cam.unproject_position(pos);var forward:=cam.unproject_position(pos+_forward())-origin
+	var d:=point-origin
+	return d.length()>6. and d.length()<=_screen_reach() and d.normalized().dot(forward.normalized())>=.45
+func _cursor_near()->bool:
+	return not game.hud.is_pointer_over_ui(game.mouse_pos) and _screen_facing(game.mouse_pos)
+func _clock_near()->bool:
+	var rect:Rect2=game.hud.hud.clock_rect()
+	return _screen_facing(rect.get_center()) and game.hud.hud.hit(rect.get_center())=="CLOCK"
+func _artifact_at(b:RigidBody3D)->Vector2:
+	# Use actual first-hit ray and target geometry, never an invisible ID.
+	var cam:Camera3D=game.world.camera
+	for delta:Vector3 in [Vector3.ZERO,Vector3.UP*.04,Vector3.DOWN*.025,Vector3.RIGHT*.025]:
+		var p:=cam.unproject_position(b.global_position+delta)
+		if not game.get_viewport().get_visible_rect().has_point(p) or game.hud.is_pointer_over_ui(p):continue
+		var h:Dictionary=game.cursor_ray(p)
+		if h.get("collider")==b:return p
+	return Vector2.INF
+func _artifact_candidates()->Array[Dictionary]:
+	var out:Array[Dictionary]=[]
+	for id:String in game.inventory.records:
+		var r:Dictionary=game.inventory.records[id];var b:RigidBody3D=r.body
+		if r.carried or not is_instance_valid(b) or not _facing(b.global_position):continue
+		var can:bool=false
+		match id:
+			"wand","wand-copy":can=game.wands.can_edit(id)
+			"camera":can=game.camera_runtime._can_edit()
+			"gravity-gun":can=game._gravity_gun_edit_allowed()
+		if not can:continue
+		var screen:=_artifact_at(b)
+		if screen.is_finite():out.append({"kind":"tool","id":id,"body":b,"point":screen,"duration":COMPLEX})
+	for id:String in game.pockets.records:
+		var r:Dictionary=game.pockets.records[id];var b:RigidBody3D=r.body
+		if r.kind!="food" or not is_instance_valid(b) or not _facing(b.global_position) or not game.pockets._reachable(r):continue
+		var screen:=_artifact_at(b)
+		if screen.is_finite():out.append({"kind":"food","id":id,"body":b,"point":screen,"duration":SIMPLE})
+	for row:Dictionary in [game.door_runtime.root_row]+game.door_runtime.ends:
+		if row.is_empty():continue
+		var b:RigidBody3D=row.body
+		if not is_instance_valid(b) or not _facing(b.global_position) or not game.door_runtime._can_edit(row):continue
+		var screen:=_artifact_at(b)
+		if screen.is_finite():out.append({"kind":"door","id":row.id,"body":b,"point":screen,"duration":COMPLEX})
+	return out
+func _choose()->Dictionary:
+	var candidates:Array[Dictionary]=_artifact_candidates()
+	for b:Node3D in game.foxes.values()+game.world.lake.clones.values():
+		if _valid_body(b) and _facing(b.global_position) and game.ordinary_hack_reachable(b):
+			candidates.append({"kind":"body","id":b.entity_id,"body":b,"duration":COMPLEX})
+	var origin:Vector3=game.world.player.global_position
+	candidates.sort_custom(func(a,b):return a.body.global_position.distance_squared_to(origin)<b.body.global_position.distance_squared_to(origin))
+	if not candidates.is_empty():return candidates.front()
+	if _clock_near():return {"kind":"clock","id":"CLOCK","duration":COMPLEX,"point":game.hud.hud.clock_rect().get_center()}
+	# The tiny, actual cursor is the fallback system target, never a
+	# privilege granted by clicking empty space. No passive hint.
+	if _cursor_near():return {"kind":"cursor","id":CURSOR_ID,"duration":COMPLEX,"point":game.mouse_pos}
+	return {}
+func _stamp(row:Dictionary):
+	game.cancel_pointer()
+	pending=row.duplicate();pending.elapsed=0.;pending.token=game.wands.hack_wand_token();pending.stage=game.world.stage.get_instance_id();pending.reset=game.world.reset_count;pending.anchor=game.world.player.global_position
+	game.click_goal=Vector3.INF;game.click_run=false
+func begin_e()->bool:
+	if not controls():return false
+	e_down=true
+	var row:=_choose()
+	if row.is_empty():return false
+	_stamp(row);return true
+func begin_self()->bool:
+	if not controls() or not e_down or not _choose().is_empty():return false
+	_stamp({"kind":"self_e","id":"LUNA","duration":SELF_TOTAL});return true
+func self_progress()->float:
+	if pending.get("kind","")=="self_e" and float(pending.elapsed)>=SELF_SILENCE:return clampf((float(pending.elapsed)-SELF_SILENCE)/(SELF_TOTAL-SELF_SILENCE),0.,1.)
+	if pending.get("kind","")=="self_mouse":return clampf(float(pending.elapsed)/SYSTEM_HOLD,0.,1.)
+	return -1.
+func cancel():
+	_finish_drag(false)
+	pending.clear();mouse_candidate.clear();mouse_down=false;hud_down=false
+	_clear_ink()
+func _same(row:Dictionary)->bool:
+	return authority() and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
+func _valid_pending()->bool:
+	if not controls() or not _same(pending):return false
+	var kind:String=pending.kind
+	if kind=="body":
+		var b:Node3D=pending.body
+		return _valid_body(b) and _facing(b.global_position) and game.ordinary_hack_reachable(b)
+	if kind in ["tool","food","door"]:
+		for c:Dictionary in _artifact_candidates():
+			if c.id==pending.id and c.body==pending.body:pending.point=c.point;return true
+		return false
+	if kind=="cursor":return _cursor_near() and game.mouse_pos.distance_to(pending.point)<8.
+	if kind=="clock":return _clock_near()
+	if kind=="clock_mouse":return cursor_enabled() and hud_down and game.hud.hud.hit(game.mouse_pos)=="CLOCK" and game.mouse_pos.distance_to(pending.point)<16.
+	if kind=="self_e":return e_down and _choose().is_empty() and game.world.player.global_position.distance_to(pending.anchor)<.12
+	if kind=="self_mouse":return cursor_enabled() and mouse_down and game.self_hack.zone(game.mouse_pos) and not game.self_hack.other_target(game.mouse_pos) and game.world.player.global_position.distance_to(pending.anchor)<.12
+	return false
+func _open_body(b:Node3D,remote:bool):
+	if not _valid_body(b) or not controls():return
+	var spec:Dictionary=game.world.lake.clone_spec(b) if game.registered_hack_clone(b) else b.target_schema()
+	if remote and not game.ordinary_hack_reachable(b):spec["can_copy"]=false;spec["can_delete"]=false;spec["hide_identity_actions"]=true
+	lease={"id":b.entity_id,"instance":b.get_instance_id(),"body":b,"remote":remote,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	game.click_goal=Vector3.INF;game.click_run=false
+	game.hud.show_hack(b.entity_id,spec,_screen_of(b))
+	last_target=b.entity_id
+func owns_editor(id:String)->bool:return not lease.is_empty() and lease.id==id
+func body_lease_valid(b:Node3D)->bool:
+	return not lease.is_empty() and _same(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==lease.id and _valid_body(b) and b.get_instance_id()==lease.instance and (cursor_enabled() if lease.remote else game.ordinary_hack_reachable(b))
+func _open_cursor():
+	var fields:Array[Dictionary]=[]
+	for k:String in flags:fields.append({"id":k,"label":k,"kind":"bool","value":flags[k]})
+	lease={"id":CURSOR_ID,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count,"remote":false}
+	game.hud.show_hack(CURSOR_ID,{"title":"Курсор","tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},game.mouse_pos)
+	last_target=CURSOR_ID
+func commit_cursor(values:Dictionary)->bool:
+	if not owns_editor(CURSOR_ID) or not _same(lease) or not game.hud.editor.visible or game.hud.editor.id!=CURSOR_ID or not game.eyes_open():return false
+	for k:String in values:
+		if not flags.has(k) or not values[k] is bool:return false
+	flags.merge(values,true)
+	game.hud.close_hack();lease.clear();return true
+func _finish():
+	var row:=pending.duplicate();pending.clear();_clear_ink()
+	match String(row.kind):
+		"body":_open_body(row.body,false)
+		"cursor":_open_cursor()
+		"clock","clock_mouse":game._open_clock_hack()
+		"self_e","self_mouse":game.self_hack.open_now()
+		"food":game.pockets.open_editor(row.point)
+		"door":game.door_runtime.open_editor(row.point)
+		"tool":
+			match String(row.id):
+				"wand","wand-copy":game.wands.open_other(row.point)
+				"camera":game.camera_runtime.try_open(row.point)
+				"gravity-gun":game._open_gravity_gun(row.point)
+func _pointed_body(screen:Vector2)->Node3D:
+	if game.hud.is_pointer_over_ui(screen):return null
+	var h:Dictionary=game.cursor_ray(screen,1|2|4)
+	var b:Node3D=h.get("collider")
+	return b if _valid_body(b) else null
+# Physical same-region cursor drag. The actual model is temporarily
+# previewed at the cursor; the same stationary body reserves its source
+# location. Only a real checked dry landing commits a move. No substitute
+# sprite, body creation, hidden cross-region transport or early mutation.
+func _drag_allowed(b:Node3D)->bool:
+	if not controls() or not is_instance_valid(b):return false
+	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor()
+	return bool(flags.DRAG_ENTITIES) and _valid_body(b) and b is Fox and b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))
+func dragging_player()->bool:return not drag.is_empty() and drag.body==game.world.player
+func _drag_still_valid()->bool:
+	if drag.is_empty() or not _same(drag) or not controls():return false
+	var b:Node3D=drag.body
+	return is_instance_valid(b) and (bool(flags.DRAG_PLAYER) if b==game.world.player else bool(flags.DRAG_ENTITIES) and _valid_body(b) and not b.in_stasis() and bool(b.get_parameter("alive")))
+func _start_drag(row:Dictionary,screen:Vector2)->bool:
+	var body:Node3D=row.body
+	if not _drag_allowed(body):return false
+	var visual:Node3D=game.world.girl if body==game.world.player else body.model
+	var cam:Camera3D=game.world.camera
+	var at:Vector3=visual.global_position
+	var depth:float=-cam.to_local(at).z
+	pending.clear();_clear_ink()
+	drag={"body":body,"visual":visual,"local":visual.position,"start":at,"point":row.point,"depth":depth,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	if body==game.world.player:
+		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.jump_queued=false
+	else:
+		drag.velocity=body.linear_velocity;drag.angular=body.angular_velocity
+		body.held=true;body.local_history_epoch+=1;body.freeze=true;body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
+	game.click_goal=Vector3.INF;game.click_run=false
+	_preview_drag(screen)
+	return true
+func _preview_drag(screen:Vector2):
+	if drag.is_empty() or not is_instance_valid(drag.visual):return
+	var cam:Camera3D=game.world.camera
+	var delta:=cam.project_position(screen,float(drag.depth))-cam.project_position(drag.point,float(drag.depth))
+	drag.visual.global_position=Vector3(drag.start)+delta
+func _drag_destination(screen:Vector2)->Vector3:
+	if not _drag_still_valid() or game.hud.is_pointer_over_ui(screen) or not game.get_viewport().get_visible_rect().has_point(screen):return Vector3.INF
+	var body:Node3D=drag.body
+	if not is_instance_valid(body):return Vector3.INF
+	var cam:Camera3D=game.world.camera
+	# Preserve the original cursor-to-foot offset for a precise real drop.
+	var origin_foot:=cam.unproject_position(body.global_position)
+	var foot_screen:=screen+(origin_foot-Vector2(drag.point))
+	if not game.get_viewport().get_visible_rect().has_point(foot_screen):return Vector3.INF
+	var excluded:Array[RID]=[body.get_rid()]
+	var start:=cam.project_ray_origin(foot_screen)
+	var ray:=PhysicsRayQueryParameters3D.create(start,start+cam.project_ray_normal(foot_screen)*70.,1|2|4);ray.exclude=excluded
+	var hit:Dictionary=game.world.get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or not hit.collider is StaticBody3D or (hit.normal as Vector3).y<cos(game.world.player.floor_max_angle):return Vector3.INF
+	var at:Vector3=hit.position
+	if (at.x>20.)!=(body.global_position.x>20.) or not game.world.stage.is_walkable(at) or game.world.stage.in_water(at):return Vector3.INF
+	var dest:Vector3=at+Vector3.UP*game.spatial_wand.CLEARANCE
+	var shape:CapsuleShape3D=game.world.collider.shape if body==game.world.player else body.collider.shape
+	if not game.spatial_wand._dry_support(shape,dest,excluded) or not game.spatial_wand._space(shape,dest,excluded):return Vector3.INF
+	return dest
+func _finish_drag(commit:bool,screen:=Vector2.INF):
+	if drag.is_empty():return
+	var dest:=_drag_destination(screen) if commit else Vector3.INF
+	var row:=drag.duplicate();drag.clear()
+	var b:Node3D=row.body
+	if is_instance_valid(row.visual):row.visual.position=row.local
+	if not is_instance_valid(b):return
+	if b==game.world.player:
+		if dest.is_finite():game.spatial_wand._move_player(dest)
+		else:b.velocity=row.velocity
+	else:
+		b.held=false;b.freeze=false;b.local_history_epoch+=1;b.sleeping=false
+		if dest.is_finite():b.relocate_local(dest);game.portals.locks[b.get_instance_id()]=b
+		else:b.linear_velocity=row.velocity;b.angular_velocity=row.angular
+func route_world(e:InputEvent)->bool:
+	if e is InputEventKey and e.physical_keycode==KEY_E and not e.pressed:
+		e_down=false
+		if pending.get("kind","")=="self_e":cancel();return true
+		return false
+	if e is InputEventMouse:game.mouse_pos=e.position
+	if e is InputEventMouseMotion:
+		if not drag.is_empty():
+			if not (e.button_mask&MOUSE_BUTTON_MASK_LEFT) or not _drag_still_valid():cancel()
+			else:_preview_drag(e.position)
+			return true
+		if not mouse_candidate.is_empty() and e.position.distance_to(mouse_candidate.point)>12.:
+			var row:=mouse_candidate.duplicate();mouse_candidate.clear()
+			if _start_drag(row,e.position):return true
+			if pending.get("kind","")=="self_mouse":cancel()
+		return not mouse_candidate.is_empty()
+	if not e is InputEventMouseButton or e.button_index!=MOUSE_BUTTON_LEFT:return false
+	if not e.pressed:
+		if mouse_down:
+			mouse_down=false
+			if not drag.is_empty():_finish_drag(not e.canceled,e.position);mouse_candidate.clear();return true
+			if pending.get("kind","")=="self_mouse":cancel();return true
+			var selected:Dictionary=mouse_candidate.duplicate();mouse_candidate.clear()
+			if not selected.is_empty() and not e.canceled and cursor_enabled() and controls() and _pointed_body(e.position)==selected.body:_open_body(selected.body,true)
+			return true
+		return false
+	if not controls() or game.hud.is_pointer_over_ui(e.position) or e.shift_pressed:return false
+	if not cursor_enabled() and not flags.DRAG_ENTITIES and not flags.DRAG_PLAYER:return false
+	var b:=_pointed_body(e.position)
+	if is_instance_valid(b) and (cursor_enabled() or _drag_allowed(b)):
+		mouse_down=true;mouse_candidate={"body":b,"point":e.position};return true
+	if game.self_hack.zone(e.position) and not game.self_hack.other_target(e.position) and (cursor_enabled() or _drag_allowed(game.world.player)):
+		if cursor_enabled():_stamp({"kind":"self_mouse","id":"LUNA","duration":SYSTEM_HOLD})
+		mouse_down=true;mouse_candidate={"body":game.world.player,"point":e.position}
+		return true
+	return false
+func route_hud(e:InputEvent)->bool:
+	if not e is InputEventMouseButton or e.button_index!=MOUSE_BUTTON_LEFT:return false
+	game.mouse_pos=e.position
+	if not e.pressed:
+		if not hud_down:return false
+		hud_down=false
+		if pending.get("kind","")=="clock_mouse":cancel()
+		return true
+	if not cursor_enabled() or not controls() or game.hud.hud.hit(e.position)!="CLOCK":return false
+	_stamp({"kind":"clock_mouse","id":"CLOCK","point":e.position,"duration":SYSTEM_HOLD});hud_down=true;return true
+func tick(dt:float):
+	if pending.is_empty():return
+	if not _valid_pending():cancel();return
+	pending.elapsed+=dt
+	if pending.kind=="body":
+		_set_ink(pending.body);game.show_tool(pending.body.global_position+Vector3.UP*.45)
+	elif pending.kind in ["tool","food","door"]:
+		_set_ink(pending.body);game.show_tool(pending.body.global_position)
+	if pending.elapsed>=pending.duration:_finish()
+func _clear_ink():
+	for mat in inks:
+		if is_instance_valid(mat):mat.set_shader_parameter("hack_highlight",0.)
+	inks.clear();highlighted=null
+func _set_ink(b:Node3D):
+	if b==highlighted:return
+	_clear_ink()
+	if not is_instance_valid(b):return
+	var model:Node3D=b.model if "model" in b else b.girl if "girl" in b else b
+	var seen:Dictionary={}
+	for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		var materials:Array[Material]=[]
+		if mesh.material_override!=null:materials.append(mesh.material_override)
+		elif mesh.mesh!=null:
+			for i in mesh.mesh.get_surface_count():materials.append(mesh.get_active_material(i))
+		for mat in materials:
+			var m:=mat
+			while is_instance_valid(m):
+				if m is ShaderMaterial and is_instance_valid(m.shader) and m.shader.resource_path in OUTLINES and not seen.has(m.get_instance_id()):
+					seen[m.get_instance_id()]=true;inks.append(m);m.set_shader_parameter("hack_highlight",1.)
+				m=m.next_pass
+	highlighted=b
+func _process(_dt:float):
+	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
+	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not authority()):cancel()
+	if not drag.is_empty():
+		if not _drag_still_valid():cancel()
+		else:_preview_drag(game.mouse_pos)
+		return
+	if not pending.is_empty():return
+	if cursor_enabled() and controls():_set_ink(_pointed_body(game.mouse_pos))
+	else:_clear_ink()

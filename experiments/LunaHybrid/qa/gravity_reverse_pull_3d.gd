@@ -78,7 +78,7 @@ func test():
 	button(at,false);await frames(hz);assert(not g.inventory.carried("gravity-gun"))
 	tap(KEY_3);await frames(3);var gp:=point_gun();assert(gp.is_finite())
 	var token:String=g.wands.hack_wand_token();g.wands.modes[token]="PLAYFUL";click(gp);await frames(2);assert(not g.hud.editor.visible and g.reverse_pull_threshold==3.)
-	g.wands.modes[token]="DEVELOPER";click(gp);await frames(2);assert(g.hud.editor.visible and g.hud.editor.id=="GRAVITY_GUN",str([gp,g._gravity_gun_edit_allowed()]))
+	g.wands.modes[token]="DEVELOPER";w.girl.rotation.y=atan2(g.inventory.records["gravity-gun"].body.global_position.x-w.player.global_position.x,g.inventory.records["gravity-gun"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(g.hud.editor.visible and g.hud.editor.id=="GRAVITY_GUN",str([gp,g._gravity_gun_edit_allowed()]))
 	g.hud.editor.pending["REVERSE_PULL_THRESHOLD"]=11.;await save();assert(g.hud.editor.visible and g.reverse_pull_threshold==3.)
 	var slider:HSlider=g.hud.editor.controls["REVERSE_PULL_THRESHOLD"];slider.value=10.;await save();assert(not g.hud.editor.visible and g.reverse_pull_threshold==10.)
 	motion(gp);tap(KEY_E);await frames(4);assert(g.active_tool=="gravity-gun" and g.inventory.carried("gravity-gun"))

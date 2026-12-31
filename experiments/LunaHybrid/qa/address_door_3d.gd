@@ -59,7 +59,7 @@ func run():
 	await shot("01-placed-closed")
 	await walk_to(door.root_row.point+Vector3.BACK*.68)
 	g.select_tool("wand");await frames(2)
-	var point:=aim_door(door.root_row);move(point);tap(KEY_H);await frames(1)
+	var point:=aim_door(door.root_row);move(point);w.girl.rotation.y=atan2(door.root_row.body.global_position.x-w.player.global_position.x,door.root_row.body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(g.hud.editor.visible and g.hud.editor.id==door.ROOT and g.hud.editor.controls.has("TARGET_LOCATION"))
 	assert(not door.commit(door.ROOT,{"TARGET_LOCATION":"META_WHITE_VOID"}));assert(door.root_row.target=="")
 	assert(door.commit(door.ROOT,{"TARGET_LOCATION":"DUPLICATION_LAKE"}));assert(not g.hud.editor.visible)

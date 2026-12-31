@@ -103,7 +103,7 @@ func _test():
 	ws.modes[Pair.ORIGINAL]="ORDINARY"
 	click(cp);await frames(1);assert(not ui.editor.visible)
 	ws.modes[Pair.ORIGINAL]="DEVELOPER"
-	motion(cp);tap(KEY_H);await frames(2)
+	w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id==Pair.DUPLICATE)
 	assert(ui.editor.controls.has("SPELL_ENABLED_12") and ui.editor.controls.has("SPELL_ENABLED_11")==ws.supports_spell(11))
 	if ws.supports_spell(11):assert(not ui.editor.controls["SPELL_ENABLED_11"].button_pressed)
@@ -116,7 +116,7 @@ func _test():
 	ui.editor._scroll.ensure_control_visible(sw);await process_frame
 	toggle(9);await save_editor()
 	assert(ws.magic.loadouts[Pair.DUPLICATE].slots.has(9) and not ws.magic.loadouts[Pair.ORIGINAL].slots.has(9))
-	motion(cp);tap(KEY_E);await frames(3);assert(ws.retained_body=="wand-copy")
+	motion(cp);tap(KEY_F);await frames(3);assert(ws.retained_body=="wand-copy")
 	click(ui.hud.spell_center(0));await frames(2);assert(g.spell==9)
 	w.player.position=w.lake.gate_point()+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/3);tap(KEY_E);await frames(hz/3);assert(not w.lake.inside)
 	w.player.position=preload("res://world/hybrid_stage.gd").ground_point(Vector2(640,420))+Vector3.UP*.08;w.player.velocity=Vector3.ZERO

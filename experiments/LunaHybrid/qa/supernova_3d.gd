@@ -77,11 +77,11 @@ func _test():
 	var wet:Vector2=w.camera.unproject_position(Lake.ground_point(Vector2(640.,shoreline-25.)))
 	assert(ws._wet_point(wet).is_finite());await drag_wand(wet)
 	assert(ws.duplicate_exists);await frames(ceili(hz*.65));await _near_body("wand-copy")
-	var cp:=aim_at("wand-copy");motion(cp);tap(KEY_H);await frames(2)
+	var cp:=aim_at("wand-copy");w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id==Pair.DUPLICATE and ui.editor.controls.has("SPELL_ENABLED_10"))
 	assert(not ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_10":true}))
 	assert(ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_0":false,"SPELL_ENABLED_10":true}))
-	motion(cp);tap(KEY_E);await frames(3);assert(ws.retained_body=="wand-copy")
+	motion(cp);tap(KEY_F);await frames(3);assert(ws.retained_body=="wand-copy")
 	g.select_spell(10);assert(g.spell==10 and ws.magic.slots.has(10));assert(ws.magic.loadouts[Pair.ORIGINAL].slots==[0,1,2,3])
 	# Return to real meadow where ordinary bodies already exist.
 	w.player.position=w.lake.gate_point()+Vector3.UP*.1;w.player.velocity=Vector3.ZERO

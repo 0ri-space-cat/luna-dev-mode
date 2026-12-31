@@ -76,7 +76,7 @@ func pointed_camera()->Vector2:
 	return Vector2.INF
 func open_camera_editor():
 	tap(KEY_3);await frames(2)
-	click(pointed_camera());await frames(1)
+	w.girl.rotation.y=atan2(inv.records["camera"].body.global_position.x-w.player.global_position.x,inv.records["camera"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id=="CAMERA" and ui.editor.controls.keys()==["CAMERA_MODE","FOLLOW_TARGET"])
 func choose_camera(mode:String,target:String):
 	for id in ["CAMERA_MODE","FOLLOW_TARGET"]:

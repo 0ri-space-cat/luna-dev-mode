@@ -247,6 +247,10 @@ func _physics_process(real_dt:float):
 		gameplay.ride.advance(dt,real_dt)
 		_finish_frame(real_dt)
 		return
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack) and gameplay.direct_hack.dragging_player():
+		player.velocity=Vector3.ZERO;jump_queued=false
+		_finish_frame(real_dt)
+		return
 	_step_body_size(dt)
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)

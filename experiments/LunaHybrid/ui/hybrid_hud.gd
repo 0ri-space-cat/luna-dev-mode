@@ -256,7 +256,9 @@ func set_blind_trial_dark(dark:bool)->void:
 func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	close_remote()
 	editor.open_target(entity_id,spec,near,get_viewport().get_visible_rect().size)
-	if editor.visible: editor.place_near(near,get_viewport().get_visible_rect().size)
+	if editor.visible:
+		editor.place_near(near,get_viewport().get_visible_rect().size)
+		if entity_id in ["LUNA","CLOCK","PLAYER_CURSOR"] and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
 # The clock owns only its own pause; normal editors and menu are unchanged.
 func clock_hack_open()->bool:return _clock_pause and is_instance_valid(editor) and editor.visible and editor.id=="CLOCK"
 func show_clock_hack(spec:Dictionary):
@@ -266,6 +268,7 @@ func show_clock_hack(spec:Dictionary):
 	_clock_previous_process=process_mode
 	_clock_pause=true;process_mode=Node.PROCESS_MODE_ALWAYS;get_tree().paused=true
 func close_hack() -> void:
+	if is_instance_valid(editor) and editor.visible and editor.id in ["LUNA","CLOCK","PLAYER_CURSOR"] and is_instance_valid(script_recovery):script_recovery.close_editor_access()
 	if is_instance_valid(editor): editor.hide()
 	if _clock_pause:
 		_clock_pause=false;_owns_click=false;process_mode=_clock_previous_process;get_tree().paused=false
@@ -432,6 +435,9 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return
 	var mechanics:Node=get_parent().gameplay
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.direct_hack):
+		if mechanics.direct_hack.mouse_down and mechanics.direct_hack.route_world(event):get_viewport().set_input_as_handled();return
+		if mechanics.direct_hack.route_hud(event):get_viewport().set_input_as_handled();return
 	# Both hands are physically occupied. Escape retains the normal pause;
 	# other gameplay gestures bypass tool/food HUD and are routed by carry.
 	if is_instance_valid(mechanics) and ((is_instance_valid(mechanics.hand_carry) and mechanics.hand_carry.busy()) or (is_instance_valid(mechanics.ride) and mechanics.ride.busy())):

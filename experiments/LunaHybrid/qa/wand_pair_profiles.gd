@@ -110,7 +110,7 @@ func _test():
 	ws.modes[Pair.ORIGINAL]="ORDINARY"
 	click(cp);await frames(1);assert(not ui.editor.visible)
 	ws.modes[Pair.ORIGINAL]="DEVELOPER"
-	motion(cp);tap(KEY_H);await frames(2)
+	w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id==Pair.DUPLICATE)
 	assert(ui.editor.controls.has("SPELL_ENABLED_12") and ui.editor.controls.has("SPELL_ENABLED_11")==ws.supports_spell(11))
 	if ws.supports_spell(11):assert(not ui.editor.controls["SPELL_ENABLED_11"].button_pressed)
@@ -123,7 +123,7 @@ func _test():
 	await shot("03-rejected-fifth")
 	await toggle(0);await save_editor()
 	assert(not ui.editor.visible and ws.magic.loadouts[Pair.DUPLICATE].slots==[12,1,2,3] and ws.magic.loadouts[Pair.ORIGINAL].slots==[0,1,2,3])
-	click(cp);await frames(2)
+	w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.controls["SPELL_ENABLED_12"].button_pressed and not ui.editor.controls["SPELL_ENABLED_0"].button_pressed)
 	await shot("04-edited-other-four")
 	var expected_copy:Array=[12,1,2,3]
@@ -138,7 +138,7 @@ func _test():
 	else:tap(KEY_ESCAPE);await frames(1)
 	# E exchanges the two persistent bodies; no additional inventory
 	# slot or fourth-entry duplication. Recovery remains caster-shared.
-	motion(cp);tap(KEY_E);await frames(3)
+	motion(cp);tap(KEY_F);await frames(3)
 	assert(ws.retained_body=="wand-copy" and inv.physical_carried("wand-copy") and not inv.physical_carried("wand") and inv.carried("wand"))
 	assert(g.held_mesh==copy_model and copy.body.get_rid()==copy_rid and orig.body.get_rid()==orig_rid)
 	assert(ui.magic.slots==expected_copy and ws.magic.slots==expected_copy and g.spell==1)

@@ -158,6 +158,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet()->bool:
+	if is_instance_valid(g.direct_hack) and g.direct_hack.busy():return false
 	if is_instance_valid(g.ride) and g.ride.busy():return false
 	for service in [g.earth_spell,g.water_spell,g.flora_spell]:
 		if is_instance_valid(service) and service.active():return false
@@ -211,6 +212,7 @@ func _quiet()->bool:
 # rewinding physical data. Unchanged extension records retain identity.
 func _extension_fingerprint()->Dictionary:
 	var out:Dictionary={}
+	if is_instance_valid(g.direct_hack) and g.direct_hack.flags.values().has(true):out.cursor=g.direct_hack.flags.duplicate(true)
 	if "catalog" in g and is_instance_valid(g.catalog):out.catalog=g.catalog.known.duplicate(true)
 	if "alchemy" in g and is_instance_valid(g.alchemy):
 		out.alchemy={"learned":g.alchemy.learned.duplicate(true),"serial":g.alchemy.serial,"initial_bound":g.alchemy.initial_bound,"rng":str(g.alchemy.rng.state)}

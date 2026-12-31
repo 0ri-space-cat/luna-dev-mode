@@ -108,10 +108,10 @@ func _test():
 	assert(ws._wet_point(wet).is_finite());await drag_wand(wet)
 	assert(ws.duplicate_exists and inv.physical_carried("wand") and not inv.physical_carried("wand-copy"))
 	await frames(ceili(hz*.65));await _near_body("wand-copy")
-	var cp:=aim_at("wand-copy");motion(cp);tap(KEY_H);await frames(2);assert(ui.editor.visible and ui.editor.id==Pair.DUPLICATE)
+	var cp:=aim_at("wand-copy");w.girl.rotation.y=atan2(inv.records["wand-copy"].body.global_position.x-w.player.global_position.x,inv.records["wand-copy"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(ui.editor.visible and ui.editor.id==Pair.DUPLICATE)
 	var free_spell:int=ws.magic.loadouts[Pair.DUPLICATE].slots[3]
 	await toggle(free_spell);await toggle(11);await save_editor();assert(not ui.editor.visible and ws.magic.loadouts[Pair.DUPLICATE].slots.has(11))
-	motion(cp);tap(KEY_E);await frames(3);assert(ws.retained_body=="wand-copy" and inv.physical_carried("wand-copy"))
+	motion(cp);tap(KEY_F);await frames(3);assert(ws.retained_body=="wand-copy" and inv.physical_carried("wand-copy"))
 	var slot:int=ws.magic.slots.find(11);click(ui.hud.spell_center(slot));await frames(2);assert(g.spell==11 and fx.authorized() and fx.profile_fixture==null)
 	await clone_check()
 	g.mana=100.;g.cooldowns.clear()
