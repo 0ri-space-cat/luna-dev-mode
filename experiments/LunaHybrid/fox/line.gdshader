@@ -5,7 +5,7 @@ void vertex(){
  vec3 n = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
  vec4 pos = MODELVIEW_MATRIX * vec4(VERTEX,1.);
  float pixels_per_m = luna_toon_pixels_per_metre(VIEWPORT_SIZE.y,PROJECTION_MATRIX[1][1]);
- float pixels = clamp(pixels_per_m * .016,1.10,2.0);
+ float pixels = luna_toon_ink_px(pixels_per_m,.016,1.10,2.0);
  pos.xy += n.xy * (pixels / pixels_per_m) * UV.x;
  pos.z -= .028;
  POSITION = PROJECTION_MATRIX*pos;

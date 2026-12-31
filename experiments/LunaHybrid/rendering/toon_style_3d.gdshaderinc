@@ -15,3 +15,9 @@ vec3 luna_toon_ramp(vec3 paint,float d,vec2 shadow_band,vec2 sun_band,
 float luna_toon_pixels_per_metre(float viewport_height,float projection_y) {
  return .5 * viewport_height * abs(projection_y);
 }
+
+// Orthographic ink. Limit coverage in screen pixels, independent of model
+// size. Callers keep their authored detail masks, palette and depth offsets.
+float luna_toon_ink_px(float pixels_per_m, float metres, float low, float high) {
+ return clamp(pixels_per_m * metres, low, high);
+}
