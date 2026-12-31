@@ -3,14 +3,18 @@ extends Node3D
 ## Click the maple with the wand; the stock hacking editor is used unchanged.
 const Meadow=preload("res://meadow.tscn")
 const Stage=preload("res://world/hybrid_stage.gd")
-const Maple=preload("res://world/maple_relief.gd")
+const Maple=preload("res://world/maple_organic.gd")
 var world:Node3D
 var tree:StaticBody3D
 func _ready():
  world=Meadow.instantiate();add_child(world)
- tree=Maple.new();world.add_child(tree);tree.position=Stage.ground_point(Vector2(410,489))
+ set_variant(0)
  world.gameplay.hud.hack_commit.disconnect(world.gameplay.apply_hack)
  world.gameplay.hud.hack_commit.connect(_commit)
+func set_variant(index:int):
+ if is_instance_valid(tree):
+  world.remove_child(tree);tree.queue_free()
+ tree=Maple.new();tree.variant=index;world.add_child(tree);tree.position=Stage.ground_point(Vector2(410,489))
 func _commit(id:String,values:Dictionary):
  if id!="ITEM_MAPLE":world.gameplay.apply_hack(id,values);return
  if values.has("size"):tree.set_tree_size(float(values.size))
@@ -32,6 +36,8 @@ func pick_at(screen:Vector2)->bool:
  return not hit.is_empty() and hit.collider==tree.pick
 func _input(e:InputEvent):
  if not is_instance_valid(world) or not is_instance_valid(tree):return
+ if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_F8:
+  if not world.gameplay.modal():set_variant(1-tree.variant);get_viewport().set_input_as_handled()
  if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_F7:
   if not world.gameplay.modal():open_tree_hack();get_viewport().set_input_as_handled()
  if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and world.gameplay.active_tool=="wand" and not world.gameplay.magic_held and not world.gameplay.modal() and not world.gameplay.hud.is_pointer_over_ui(e.position):
